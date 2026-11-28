@@ -1,6 +1,6 @@
 import { MAIN_CHAT } from '../../src/core/app-contract.ts';
 export type RowMark = 'needs' | 'work' | 'watch' | 'sched' | 'plug' | 'idle';
-export type SideRow = { key: string; title: string; mark: RowMark; meta: string; opens?: string[]; link?: string };
+export type SideRow = { key: string; title: string; mark: RowMark; meta: string; opens?: string[] };
 export type ChatGroup = { title: 'Today' | 'This week' | 'Older'; rows: SideRow[] };
 export type Sidebar = { pinned: SideRow; needs: SideRow[]; chats: ChatGroup[]; jobs: SideRow[]; kagelets: SideRow[]; connectors: SideRow[] };
 export const MAIN_ROW: SideRow = { key: MAIN_CHAT, title: 'Kage', mark: 'idle', meta: '', opens: [MAIN_CHAT] };
@@ -39,8 +39,8 @@ function chatGroups(rows: Fields[], now: number): ChatGroup[] {
 
 function needsRows(rows: Fields[], now: number): SideRow[] {
   return rows.flatMap(r => {
-    const key = text(r.thread), title = text(r.what), at = Date.parse(text(r.when) ?? ''), link = text(r.link);
-    return key && title && !Number.isNaN(at) ? [{ at, row: { key, title, mark: 'needs' as const, meta: ageLabel(at, now), opens: [key], ...(link && { link }) } }] : [];
+    const key = text(r.thread), title = text(r.what), at = Date.parse(text(r.when) ?? '');
+    return key && title && !Number.isNaN(at) ? [{ at, row: { key, title, mark: 'needs' as const, meta: ageLabel(at, now), opens: [key] } }] : [];
   }).sort((a, b) => b.at - a.at).map(n => n.row);
 }
 
@@ -58,7 +58,7 @@ function kageletRows(rows: Fields[], now: number): SideRow[] {
   return rows.flatMap((r): SideRow[] => {
     const key = text(r.name), state = text(r.state), chat = text(r.key);
     if (!key || !state) return [];
-    const opens = chat ? [`${chat}#side-kagelet-${key}`] : [];
+    const opens = chat ? [chat] : [];
     if (state !== 'runs') return [{ key, title: key, mark: 'idle', meta: state, opens }];
     const needs = isFields(r.result) && typeof r.result.needs === 'string';
     const meta = typeof r.lastRun === 'number' ? ageLabel(r.lastRun, now) : '';

@@ -2,7 +2,7 @@ import { log } from '../runtime/log.ts'
 import { limitLine, pauseLine } from '../core/board.ts'
 import { openWaiting } from '../core/ledgers.ts'
 import { findSecret, safeReply } from '../core/outbound.ts'
-import { sessionKey, type Conversation } from '../core/conversations.ts'
+import { parseSessionKey, sessionKey, type Conversation } from '../core/conversations.ts'
 import type { Delivery, Dispatcher } from '../core/sessions.ts'
 import { RELAY_CHANNEL, relayChannelOf, ssmEligible } from '../core/ssm.ts'
 import type { Task } from '../core/task.ts'
@@ -46,9 +46,18 @@ function lostWhilePaused({ limits }: Options): { refused: string } | undefined {
 const macTask = (chat: string, place: string, text: string) =>
   taskAsOwner({ content: typedInApp(text), meta: { channel: 'mac', thread_ts: chat, place, permalink: '' }, origin: { channel: 'mac', ts: '' } })
 
+function threadOf(o: Options, key: string): { conversation: Conversation; place: string } | undefined {
+  const saved = o.store.conversation(key)
+  if (saved) return saved
+  const asked = openWaiting(o.ledgers.text('waiting')).some(w => w.thread === key)
+  const parsed = asked ? parseSessionKey(key, o.botDm) : undefined
+  if (!parsed || parsed.agent || parsed.lane || parsed.conversation.connector !== 'slack' || !parsed.conversation.thread) return undefined
+  return { conversation: parsed.conversation, place: o.placeOf(key) }
+}
+
 function tell(o: Options, key: string, text: string): { ok: true; held?: true } | { refused: string } {
-  const { d, store, closedTo, noteTrust, failed } = o
-  const c = store.conversation(key)
+  const { d, closedTo, noteTrust, failed } = o
+  const c = threadOf(o, key)
   if (!c) return { refused: 'no thread with that key' }
   const { connector, chat, thread } = c.conversation
   if (connector !== 'slack' && connector !== 'mac') return { refused: 'tell works on Slack threads and Mac chats only for now' }

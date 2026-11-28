@@ -89,12 +89,12 @@ test('the main Kage chat is pinned first as Kage, and never listed again among t
   assert.deepEqual(readSidebar(empty, { type: 'threads', rows: rows.slice(0, 1) }, NOW).pinned, { key: 'dm', title: 'Kage', mark: 'idle', meta: '', opens: ['dm'] })
 })
 
-test('each row says which chats it can open, best first, and a question in Slack keeps its link', () => {
-  const s1 = readSidebar(empty, { type: 'jobs', jobs: [{ id: 'j1', key: 'C0TEST1:1.1', paused: false, trigger: null, when: 'daily', prompt: 'Digest' }], kagelets: [{ name: 'seo', key: 'C0TEST2:2.2', state: 'runs' }] }, NOW)
+test('each row says which chats it can open, best first', () => {
+  const s1 = readSidebar(empty, { type: 'jobs', jobs: [{ id: 'j1', key: 'C0TEST1:1.1', paused: false, trigger: null, when: 'daily', prompt: 'Digest' }], kagelets: [{ name: 'seo', key: 'C0TEST2:2.2#side-kagelet-seo', state: 'runs' }] }, NOW)
   assert.deepEqual(s1.jobs[0]!.opens, ['C0TEST1:1.1#side-job-j1', 'C0TEST1:1.1'])
   assert.deepEqual(s1.kagelets[0]!.opens, ['C0TEST2:2.2#side-kagelet-seo'])
   const s2 = readSidebar(empty, { type: 'waiting', rows: [{ when: new Date(NOW).toISOString(), place: 'DM', thread: 'D0TEST1:3.3', what: 'Merge it?', link: 'https://x.slack.com/archives/D0TEST1/p3' }] }, NOW)
-  assert.deepEqual([s2.needs[0]!.opens, s2.needs[0]!.link], [['D0TEST1:3.3'], 'https://x.slack.com/archives/D0TEST1/p3'])
+  assert.deepEqual(s2.needs[0]!.opens, ['D0TEST1:3.3'])
   const s3 = readSidebar(empty, { type: 'threads', rows: [{ key: 'C0TEST1:1.1', place: '#ops', connector: 'slack', state: 'idle', lastSeen: NOW }] }, NOW)
   assert.deepEqual(s3.chats[0]!.rows[0]!.opens, ['C0TEST1:1.1'])
 })

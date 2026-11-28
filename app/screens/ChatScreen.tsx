@@ -80,11 +80,13 @@ function useStickToEnd(count: number) {
   return end;
 }
 
-function Body({ state, items, pending, problem, open, onOpen }: { state: ChatState; items: ChatItem[]; pending?: string; problem?: string; open?: string; onOpen: (key: string) => void }) {
+function Body({ state, items, pending, problem, open, onOpen, asking }: { state: ChatState; items: ChatItem[]; pending?: string; problem?: string; open?: string; onOpen: (key: string) => void; asking: boolean }) {
   const end = useStickToEnd(items.length + (pending ? 1 : 0));
   let content: ReactNode;
   if (!state.log && !state.problem) content = <Skeleton lines={[55, 0, 95, 88, 92, 60]} />;
-  else if (state.log && !items.length) content = <EmptyState glyph="hi" lead="Nothing here yet">Kage has not written to this chat yet.</EmptyState>;
+  else if (state.log && !items.length) content = asking
+    ? <EmptyState glyph="hi" lead="Kage asked you this in Slack">Answer here, and Kage picks it up in that thread.</EmptyState>
+    : <EmptyState glyph="hi" lead="Nothing here yet">Kage has not written to this chat yet.</EmptyState>;
   else content = items.map(item => <Item key={item.key} item={item} open={open === item.key} onOpen={onOpen} />);
   const trouble = problem ?? (state.problem && (state.problem.kind === 'failed' ? state.problem.why : PROBLEMS[state.problem.kind]));
   return (
@@ -149,7 +151,7 @@ export function ChatScreen({ nav, tools, chat, working }: { nav: ReactNode; tool
       panelOpen={Boolean(work)}
       onClosePanel={() => setOpen(undefined)}
     >
-      <Body state={state} items={items} pending={pending} problem={send.problem} open={open} onOpen={key => setOpen(o => (o === key ? undefined : key))} />
+      <Body asking={chat.mark === 'needs'} state={state} items={items} pending={pending} problem={send.problem} open={open} onOpen={key => setOpen(o => (o === key ? undefined : key))} />
     </Shell>
   );
 }

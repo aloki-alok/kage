@@ -77,18 +77,18 @@ export function App() {
   const sidebar = useLiveSidebar(health?.kind === 'ready');
   const [openKey, setOpenKey] = useState<string>();
   const [composing, setComposing] = useState(false);
-  const [started, setStarted] = useState<SideRow>();
+  const [chosen, setChosen] = useState<SideRow>();
   const ready = health?.kind === 'ready';
   const compose = useCallback(() => { setComposing(true); setOpenKey(undefined); }, []);
   useNewChatKey(ready, compose);
 
   const listed = sidebar && [sidebar.pinned, ...sidebar.chats.flatMap(group => group.rows)].find(row => row.key === openKey);
-  const chat = listed ?? (started?.key === openKey ? started : undefined);
-  const open = (key: string) => { setComposing(false); setOpenKey(key); };
+  const chat = listed ?? (chosen?.key === openKey ? chosen : undefined);
+  const open = (row: SideRow) => { setComposing(false); setChosen(row); setOpenKey(row.key); };
   const nav = sidebar && <SidebarNav sidebar={sidebar} selected={composing ? undefined : openKey} onSelect={open} />;
   const tools = ready && <IconButton label="New chat (⌘N)" onClick={compose}><Icon name="edit" /></IconButton>;
 
-  if (ready && composing) return <NewChat nav={nav} tools={tools} onStarted={(key, title) => { setStarted({ key, title, mark: 'work', meta: 'Mac · now' }); open(key); }} />;
+  if (ready && composing) return <NewChat nav={nav} tools={tools} onStarted={(key, title) => open({ key, title, mark: 'work', meta: 'Mac · now' })} />;
   if (ready && chat) return <ChatScreen nav={nav} tools={tools} chat={chat} working={chat.mark === 'work'} />;
   return (
     <Shell nav={nav} title="Kage" tools={tools}>
