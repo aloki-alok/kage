@@ -46,6 +46,7 @@ function owner(o: { result?: string; paused?: Pause; waiting?: string; threads?:
     },
     store: {
       conversation: (key: string) => threads[key] && { conversation: threads[key], place: `#${key}` },
+      seen: (key: string, c: { connector: string; chat: string; thread?: string; kind: string }) => { calls.push(`seen ${key}`); threads[key] = c },
       setRelayAllow: (key: string, on: boolean) => { if (on) relay.add(key); else relay.delete(key) },
       relayAllowed: () => [...relay],
       threadsIn: (chat: string) => Object.keys(threads).filter(k => threads[k]!.connector === 'slack' && threads[k]!.chat === chat && !k.includes('#')),
@@ -118,11 +119,16 @@ test('the app starts a new Mac chat as an owner task in a session of its own, na
 })
 
 test('a Slack thread where Kage asked the owner, with no session yet, takes the answer like a reply in that thread', () => {
-  const waiting = `2026-11-01T00:00:00.000Z\topen\tD0TEST1:3.3\t\tmerge it?\n`
-  const t = owner({ waiting })
+  const asked = ['D0TEST1:3.3', 'wa:9', 'D0TEST1:5.5#side-job-x', 'ag/D0TEST1:6.6'].map(k => `2026-11-01T00:00:00.000Z\topen\t${k}\t\tq\n`).join('')
+  const answered = `${asked}2026-11-01T00:01:00.000Z\tanswered\tD0TEST1:3.3\t\t\n`
+  const t = owner({ waiting: asked })
   assert.deepEqual(t.c.tell('D0TEST1:3.3', 'yes, merge it'), { ok: true })
+  assert.deepEqual(t.calls, ['seen D0TEST1:3.3', 'closed D0TEST1:3.3', 'trust D0TEST1:3.3', 'task D0TEST1:3.3'])
+  const waiting = answered
+  t.calls.length = 0
+  assert.deepEqual(t.c.tell('D0TEST1:3.3', 'and the next one'), { ok: true })
   assert.deepEqual(t.calls, ['closed D0TEST1:3.3', 'trust D0TEST1:3.3', 'task D0TEST1:3.3'])
   const task = t.tasks[0] as { fromOwner: boolean; meta: { channel: string; thread_ts: string } }
   assert.deepEqual([task.fromOwner, task.meta.channel, task.meta.thread_ts], [true, 'D0TEST1', '3.3'])
-  for (const key of ['wa:9', 'D0TEST1:3.3#side-job-x', 'nope', 'D0TEST1:4.4']) assert.deepEqual(owner({ waiting }).c.tell(key, 'x'), { refused: 'no thread with that key' }, key)
+  for (const key of ['wa:9', 'D0TEST1:5.5#side-job-x', 'ag/D0TEST1:6.6', 'nope', 'D0TEST1:4.4']) assert.deepEqual(owner({ waiting }).c.tell(key, 'x'), { refused: 'no thread with that key' }, key)
 })

@@ -52,7 +52,9 @@ function threadOf(o: Options, key: string): { conversation: Conversation; place:
   const asked = openWaiting(o.ledgers.text('waiting')).some(w => w.thread === key)
   const parsed = asked ? parseSessionKey(key, o.botDm) : undefined
   if (!parsed || parsed.agent || parsed.lane || parsed.conversation.connector !== 'slack' || !parsed.conversation.thread) return undefined
-  return { conversation: parsed.conversation, place: o.placeOf(key) }
+  const place = o.placeOf(key)
+  o.store.seen(key, parsed.conversation, place, Date.now())
+  return { conversation: parsed.conversation, place }
 }
 
 function tell(o: Options, key: string, text: string): { ok: true; held?: true } | { refused: string } {
