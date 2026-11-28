@@ -45,6 +45,18 @@ test('a job is a watch when a trigger wakes it, a schedule otherwise, and idle w
   assert.deepEqual(jobs.map(j => [j.title, j.mark, j.meta]), [['Watch deploy alerts', 'watch', 'live'], ['Morning digest', 'sched', 'every day at 08:30'], ['Cost check', 'idle', 'paused']])
 })
 
+test('a kagelet that needs the owner says so, a broken or paused one is idle, and a running one shows its last run', () => {
+  const kagelets = [
+    { name: 'cost-watch', state: 'runs', tools: [], costToday: 0, avg7: 0, lastRun: NOW - 2 * HOUR, result: { at: NOW, summary: 's', needs: 'raise the cap?' } },
+    { name: 'release-notes', state: 'runs', tools: [], costToday: 0, avg7: 0, lastRun: NOW - 10 * MIN, cron: '0 9 * * 5' },
+    { name: 'inbox', state: 'paused', tools: [], costToday: 0, avg7: 0 },
+    { name: 'broken-one', state: 'broken', error: 'bad file', tools: [], costToday: 0, avg7: 0 },
+    { state: 'runs' },
+  ]
+  const sidebar = readSidebar(empty, { type: 'jobs', jobs: [], kagelets }, NOW)
+  assert.deepEqual(sidebar.kagelets.map(k => [k.title, k.mark, k.meta]), [['cost-watch', 'needs', '2h'], ['release-notes', 'sched', '10m'], ['inbox', 'idle', 'paused'], ['broken-one', 'idle', 'broken']])
+})
+
 test('a connector shows on, off, or what it needs to be set up', () => {
   const rows = [
     { name: 'email', state: 'on', step: '' },

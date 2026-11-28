@@ -51,6 +51,17 @@ function jobRows(rows: Fields[]): SideRow[] {
   });
 }
 
+function kageletRows(rows: Fields[], now: number): SideRow[] {
+  return rows.flatMap((r): SideRow[] => {
+    const key = text(r.name), state = text(r.state);
+    if (!key || !state) return [];
+    if (state !== 'runs') return [{ key, title: key, mark: 'idle', meta: state }];
+    const needs = isFields(r.result) && typeof r.result.needs === 'string';
+    const meta = typeof r.lastRun === 'number' ? ageLabel(r.lastRun, now) : '';
+    return [{ key, title: key, mark: needs ? 'needs' : 'sched', meta }];
+  });
+}
+
 function connectorRows(rows: Fields[]): SideRow[] {
   return rows.flatMap(r => {
     const key = text(r.name), state = text(r.state);
@@ -67,8 +78,8 @@ export function readSidebar(before: Sidebar, answer: unknown, now: number): Side
     case 'waiting': return rows ? { ...before, needs: needsRows(rows, now) } : before;
     case 'connectors': return rows ? { ...before, connectors: connectorRows(rows) } : before;
     case 'jobs': {
-      const jobs = rowsOf(answer, 'jobs');
-      return jobs ? { ...before, jobs: jobRows(jobs) } : before;
+      const jobs = rowsOf(answer, 'jobs'), kagelets = rowsOf(answer, 'kagelets');
+      return jobs && kagelets ? { ...before, jobs: jobRows(jobs), kagelets: kageletRows(kagelets, now) } : before;
     }
     default: return before;
   }
