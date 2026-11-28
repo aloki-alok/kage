@@ -242,6 +242,15 @@ test('a change in the hub reaches an open page over the event stream, without a 
   assert.match(await live.until(s => s.includes('"working"')), /"state":"working"/)
 })
 
+test('a hub answer that holds a secret reaches the event stream as an error, never as the secret', { timeout: 5_000 }, async t => {
+  const { port, signIn } = await setup(t, q => ({ type: q.type, rows: [{ key: KEY }] }))
+  const live = stream(port, await signIn())
+  t.after(live.close)
+  const text = await live.until(s => s.includes('event: connectors'))
+  assert.match(text, /event: threads\ndata: \{"type":"threads","error":"the hub answered with something the page may not see"\}/)
+  assert.ok(!text.includes(KEY))
+})
+
 test('the event stream needs a session', { timeout: 5_000 }, async t => {
   const { port, hub } = await setup(t)
   const live = stream(port, 'kage_app=1.abc.def')
