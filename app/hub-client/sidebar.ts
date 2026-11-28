@@ -66,7 +66,7 @@ function kageletBrief(r: Fields, name: string, state: string): KageletBrief {
 const NAME_MAX = 48;
 
 export function jobName(prompt: string): string {
-  const clause = prompt.replace(/^\s*\([^)]*\)\s*/, '').split(/[.:;(]\s|[.:;]$|\(/)[0]!.trim();
+  const clause = prompt.replace(/\s*\([^)]*(?:\)|$)\s*/g, ' ').split(/[.:;]\s|[.:;]$/)[0]!.trim();
   if (clause.length <= NAME_MAX) return clause;
   const cut = clause.slice(0, NAME_MAX + 1);
   return `${cut.slice(0, cut.lastIndexOf(' ')).replace(/[,\s]+$/, '')}…`;
@@ -108,7 +108,7 @@ function connectorRows(rows: Fields[]): SideRow[] {
   return rows.flatMap(r => {
     const key = text(r.name), state = text(r.state);
     if (!key || !state) return [];
-    return [{ kind: 'connector' as const, key, title: sourceOf(key), mark: state === 'on' ? ('plug' as const) : ('idle' as const), meta: state === 'unset' ? 'set up' : state }];
+    return [{ kind: 'connector' as const, key, title: sourceOf(key), mark: state === 'on' ? ('plug' as const) : ('idle' as const), meta: state === 'unset' ? 'not set up' : state }];
   });
 }
 

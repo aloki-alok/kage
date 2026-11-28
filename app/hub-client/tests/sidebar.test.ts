@@ -66,6 +66,8 @@ test('a job is a watch when a trigger wakes it, a schedule otherwise, and paused
     ['job', 'Lead desk post-call watch for Morgan and Priya…', 'paused · #ops', 'pause', ''],
   ])
   assert.equal(jobName('(for Priya) check the leads. Then post.'), 'check the leads')
+  assert.equal(jobName('Zenco (org 12345) hourly watch: dial counts'), 'Zenco hourly watch')
+  assert.equal(jobName('Probe wake for the owner (Ryu'), 'Probe wake for the owner')
   assert.equal(readSidebar(empty, { type: 'jobs', jobs: [{ id: 'j9', paused: false, place: '#ops', trigger: null, when: 'daily', prompt: '' }], kagelets: [] }, NOW).jobs[0]?.title, '#ops')
 })
 
@@ -91,7 +93,7 @@ test('a connector shows on, off, or what it needs to be set up', () => {
   assert.deepEqual(connectors, [
     { kind: 'connector', key: 'email', title: 'Email', mark: 'plug', meta: 'on' },
     { kind: 'connector', key: 'voice', title: 'Voice', mark: 'idle', meta: 'off' },
-    { kind: 'connector', key: 'github', title: 'GitHub', mark: 'idle', meta: 'set up' },
+    { kind: 'connector', key: 'github', title: 'GitHub', mark: 'idle', meta: 'not set up' },
   ])
 })
 
