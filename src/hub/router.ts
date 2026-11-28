@@ -74,7 +74,7 @@ import { startTelemetry } from './telemetry.ts'
 import { noticeOf, ownerLines } from '../core/messages.ts'
 import { postEvent } from '../core/post-kinds.ts'
 import { answersInThread, blockedTask, planDrop } from '../core/blocks.ts'
-import { unanswered } from '../core/ledgers.ts'
+import { unanswered, waitingRows } from '../core/ledgers.ts'
 import { issueReporter } from '../runtime/issue-report.ts'
 import { ownerJobs } from './owner-jobs.ts'
 import { selfCheck } from './self-check.ts'
@@ -366,6 +366,7 @@ const watcher = configWatcher({
 const reload = watcher.check
 listenForSessions(HUB.sock, d, { ownerKey: OWNER_KEY, ...replies, failed, health: () => health.lines(Date.now()), healthRows: () => health.rows(Date.now()), schedules: jobs, tell: commands.tell, say: commands.say, away: slack.afk?.command, jobs: ownerJobs({ store, dir: DIR, jobs, tune: schedules.tune }), relay: commands.relay, update: stable => fastForward(CODE, stable), trust: trust.command, reload, paused: () => limits.paused(), limitCounts: () => limits.counts,
   threads: () => threadRows(savedThreadsIn(HUB.db), d.status(Date.now())),
+  waiting: () => waitingRows(ledgers.text('waiting'), placeOf),
   end: (key, cut) => stopThread(key, cut), kagelet: (action, name) => action === 'unhold' ? Promise.resolve(ownerLines.holdsLifted(name, deferred.unhold(name, Date.now()))) : kag.manager.manage({ action, name }, Date.now()),
   quiesce: () => { const now = Date.now(); limits.drain(now); return d.unquiet(now).filter(u => u.why !== 'just active' && u.why !== 'open in a terminal') }, callCode: voice?.issueCode })
 

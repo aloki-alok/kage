@@ -168,6 +168,11 @@ test('a threads question gets the saved thread rows', async t => {
   assert.deepEqual(await askHub(t, 'threads', { threads: () => rows }), { type: 'threads', rows })
 })
 
+test('a waiting question gets the open asks', async t => {
+  const rows = [{ when: '2026-11-28T03:00:00.000Z', place: '#test', thread: 'C0TEST1:2.2', what: 'Ship it?', link: 'https://x.test/a' }]
+  assert.deepEqual(await askHub(t, 'waiting', { waiting: () => rows }), { type: 'waiting', rows })
+})
+
 test('only a connected session acts as one: a holder or a socket with no hello gets no answer and changes nothing, a refused hello is cut, and a session asks for permission', async t => {
   const stopped: string[] = [], removed: string[] = [], added: string[] = []
   const d = new Dispatcher<ToSession>(
