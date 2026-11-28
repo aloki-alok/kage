@@ -13,6 +13,7 @@ import type { SideRow, Sidebar } from '../hub-client/sidebar.ts';
 import { ApprovalCard } from './ApprovalCard.tsx';
 import { DetailsPanel } from './Details.tsx';
 import { useChatLog, type ChatState } from './useChatLog.ts';
+import { readPref, writePref } from '../host/prefs.ts';
 import styles from './App.module.css';
 
 type Work = Extract<ChatItem, { kind: 'work' }>;
@@ -135,20 +136,11 @@ function useStopKeys(working: boolean, panelOpen: boolean, stop: () => void) {
 }
 
 const DETAILS_KEY = 'kage.details';
-function storedOpen(): boolean {
-  try {
-    return localStorage.getItem(DETAILS_KEY) !== 'closed';
-  } catch (e) {
-    if (e instanceof DOMException) return true;
-    throw e;
-  }
-}
-
 function useDetailsOpen() {
-  const [open, setOpen] = useState(storedOpen);
+  const [open, setOpen] = useState(() => readPref(DETAILS_KEY) !== 'closed');
   const set = useCallback((next: boolean) => {
     setOpen(next);
-    try { localStorage.setItem(DETAILS_KEY, next ? 'open' : 'closed'); } catch (e) { if (!(e instanceof DOMException)) throw e; }
+    writePref(DETAILS_KEY, next ? 'open' : 'closed');
   }, []);
   return [open, set] as const;
 }
