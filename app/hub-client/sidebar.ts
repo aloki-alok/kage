@@ -143,3 +143,12 @@ export function matchRows(sidebar: Sidebar, query: string): SideRow[] {
   };
   return [...sidebar.needs, ...sidebar.chats.flatMap(g => g.rows), ...sidebar.kagelets, ...sidebar.jobs].filter(hit).slice(0, MATCHES_SHOWN);
 }
+
+const SLACK_MESSAGE = /^[CDG][A-Z0-9]+:(\d+\.\d+)$/;
+
+export function chatKeyOf(row: { key: string; opens?: string[] }, known: readonly string[]): string {
+  const saved = row.opens?.find(k => known.includes(k));
+  if (saved) return saved;
+  const ts = SLACK_MESSAGE.exec(row.key)?.[1];
+  return (ts && known.find(k => SLACK_MESSAGE.exec(k)?.[1] === ts)) || (row.opens?.[0] ?? row.key);
+}

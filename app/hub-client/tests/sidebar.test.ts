@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { jobName, MAIN_ROW, matchRows, readSidebar, rowId, type Sidebar } from '../sidebar.ts'
+import { chatKeyOf, jobName, MAIN_ROW, matchRows, readSidebar, rowId, type Sidebar } from '../sidebar.ts'
 
 const NOW = new Date(2026, 10, 29, 15, 0).getTime()
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR
@@ -144,4 +144,12 @@ test('a job and a kagelet keep the details the panel shows, read at the boundary
   ] }, NOW)
   assert.deepEqual(s.jobs[0]!.info, { kind: 'job', id: 'j1', place: '#ops', when: 'hourly, next 13:00', next: Date.parse('2026-11-29T13:00:00.000Z'), model: 'sonnet', blocked: ['db_write'], prompt: 'Dials watch', paused: false })
   assert.deepEqual(s.kagelets[0]!.info, { kind: 'kagelet', name: 'seo', state: 'runs', cron: '0 9 * * *', tools: ['WebSearch'], lastRun: NOW - HOUR, next: NOW + HOUR, costToday: 0.5, avg7: 0.25, summary: 'ranked 3rd', needs: 'approve the post?', why: 'track ranking', model: 'haiku' })
+})
+
+test('a row opens the first of its chats Kage has saved, and an ask posted in another channel finds its chat by the same Slack message', () => {
+  const known = ['C0TEST1:5.5', 'C0TEST2:1795877359.124079']
+  assert.equal(chatKeyOf({ key: 'K', opens: ['C0NONE:1.1', 'C0TEST1:5.5'] }, known), 'C0TEST1:5.5')
+  assert.equal(chatKeyOf({ key: 'D0TEST9:1795877359.124079', opens: ['D0TEST9:1795877359.124079'] }, known), 'C0TEST2:1795877359.124079')
+  assert.equal(chatKeyOf({ key: 'D0TEST9:2.2', opens: ['D0TEST9:2.2'] }, known), 'D0TEST9:2.2')
+  assert.equal(chatKeyOf({ key: 'mac:7' }, known), 'mac:7')
 })

@@ -9,7 +9,7 @@ import { AskCard, AnsweredAsk } from '../design/AskCard.tsx';
 import { PanelBody, PanelHead, PanelLine, PanelSection } from '../design/Panel.tsx';
 import { MAIN_CHAT, type AppCard } from '../../src/core/app-contract.ts';
 import { act, cardsIn, chatItems, type ChatItem, type Note, type WorkStep } from '../hub-client/chat.ts';
-import type { SideRow, Sidebar } from '../hub-client/sidebar.ts';
+import { chatKeyOf, type SideRow, type Sidebar } from '../hub-client/sidebar.ts';
 import { ApprovalCard } from './ApprovalCard.tsx';
 import { DetailsPanel } from './Details.tsx';
 import { useChatLog, type ChatState } from './useChatLog.ts';
@@ -184,7 +184,7 @@ function heading(row: SideRow): { title: string; sub?: string } {
 type Props = { nav: ReactNode; navFoot: ReactNode; tools: ReactNode; row: SideRow; sidebar: Sidebar; cards: Cards; notes: Note[]; names: Record<string, string>; onOpen: (row: SideRow) => void };
 
 export function ChatScreen({ nav, navFoot, tools, row, sidebar, cards, notes, names, onOpen }: Props) {
-  const key = row.opens?.find(k => sidebar.known.includes(k)) ?? row.opens?.[0] ?? row.key, working = row.mark === 'work';
+  const key = chatKeyOf(row, sidebar.known), working = row.mark === 'work';
   const state = useChatLog(key);
   const entries = state.log?.entries ?? [];
   const items = chatItems(entries, working, key === MAIN_CHAT ? notes : []);
