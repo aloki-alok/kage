@@ -1,6 +1,7 @@
 import { statSync } from 'node:fs'
-import type { ChatEntry } from '../core/app-contract.ts'
+import type { AppCard, ChatEntry } from '../core/app-contract.ts'
 import { chatEntries, maskSecrets } from '../core/chat.ts'
+import { approvalPreview } from '../core/preview.ts'
 import { appToken, linkToken, readToken } from './owner-key.ts'
 import { newLines } from './transcript-tail.ts'
 
@@ -19,13 +20,24 @@ export function chatPage(file: string, after: number | undefined, mask: (s: stri
 
 const leaves = (v: unknown): string[] => typeof v === 'string' ? [v] : v && typeof v === 'object' ? Object.values(v).flatMap(leaves) : []
 
-type Reader = { project: string; idOf: (key: string) => string | undefined; keys: () => string[]; ownerKey: string; secrets: object }
+type Masking = { ownerKey: string; secrets: object }
+type Reader = Masking & { project: string; idOf: (key: string) => string | undefined; keys: () => string[] }
+const knownTo = (o: Masking, keys: string[]) => [...leaves(o.secrets), o.ownerKey, readToken(o.ownerKey), appToken(o.ownerKey), ...[...new Set(keys)].map(k => linkToken(o.ownerKey, k))]
 
 export function chatReader(o: Reader) {
   return (key: string, after?: number): { session: string } & ChatPage => {
     const session = o.idOf(key)
     if (!session) return { session: '', entries: [], next: 0 }
-    const known = [...leaves(o.secrets), o.ownerKey, readToken(o.ownerKey), appToken(o.ownerKey), ...[...new Set([key, ...o.keys()])].map(k => linkToken(o.ownerKey, k))]
+    const known = knownTo(o, [key, ...o.keys()])
     return { session, ...chatPage(`${o.project}/${session}.jsonl`, after, s => maskSecrets(s, known)) }
+  }
+}
+
+type OpenCard = Omit<AppCard, 'preview'> & { input: Record<string, unknown> }
+
+export function cardList(o: Masking & { open: () => OpenCard[] }) {
+  return (): AppCard[] => {
+    const open = o.open(), known = knownTo(o, open.map(c => c.key))
+    return open.map(({ input, ...c }) => ({ ...c, preview: maskSecrets(approvalPreview(c.tool, input), known) }))
   }
 }

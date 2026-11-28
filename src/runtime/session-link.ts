@@ -1,6 +1,7 @@
 import { chmodSync, mkdirSync, readdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { createServer, type Socket } from 'node:net'
 import type { connectorRows } from '../core/connect.ts'
+import type { AppCard } from '../core/app-contract.ts'
 import type { ChatPage } from './chat-page.ts'
 import type { ProbeArg } from './probe-jobs.ts'
 import { dirname, join } from 'node:path'
@@ -62,6 +63,8 @@ type Options = Replies & {
   jobRows?: () => { jobs: ReturnType<typeof scheduleRows>; kagelets: KageletRow[] }
   connectors?: () => ReturnType<typeof connectorRows>
   chat?: (key: string, after?: number) => ({ session: string } & ChatPage) | { refused: string }
+  cards?: () => AppCard[]
+  verdict?: (id: string, behavior: 'allow' | 'deny', always?: true) => boolean
   end?: (key: string, cut: boolean) => string
   kagelet?: (action: PanelAction, name: string) => Promise<string>
   away?: (c: AfkCommand) => Promise<string>
@@ -70,7 +73,7 @@ type Options = Replies & {
 }
 type Link = { d: Dispatcher<ToSession>; o: Options; dir: string; owned: Set<string> }
 type Conn = { sock: Socket; key: string; held: string; send: (m: ToSession) => void }
-type Msg = Partial<FromSession> & { key?: unknown; after?: unknown; id?: unknown; text?: unknown; pid?: unknown; name?: unknown; action?: unknown; ownerKey?: unknown; readToken?: unknown; linkToken?: unknown }
+type Msg = Partial<FromSession> & { behavior?: unknown; always?: unknown; key?: unknown; after?: unknown; id?: unknown; text?: unknown; pid?: unknown; name?: unknown; action?: unknown; ownerKey?: unknown; readToken?: unknown; linkToken?: unknown }
 
 export function listenForSessions(path: string, d: Dispatcher<ToSession>, o: Options) {
   try { unlinkSync(path) } catch {}
@@ -146,6 +149,9 @@ const COMMANDS: Record<string, Command> = {
   connectors: read(({ o }, c) => answer(c, 'connectors', { rows: o.connectors?.() ?? [] })),
   chat: owner(({ o }, c, m) => answer(c, 'chat', typeof m.key !== 'string' ? { refused: 'say which chat to read' }
     : o.chat?.(m.key, typeof m.after === 'number' ? m.after : undefined) ?? { refused: 'this hub cannot show chats' })),
+  cards: owner(({ o }, c) => answer(c, 'cards', { rows: o.cards?.() ?? [] })),
+  verdict: owner(({ o }, c, m) => answer(c, 'verdict', typeof m.id !== 'string' || !['allow', 'deny'].includes(m.behavior as string) ? { refused: 'answer allow or deny' }
+    : !o.verdict ? { refused: 'this hub cannot answer cards' } : o.verdict(m.id, m.behavior as 'allow' | 'deny', m.always === true || undefined) ? { ok: true } : { refused: 'that card is already answered or gone' })),
   update: update(({ o }, c, m) => {
     if (!o.update) return answer(c, 'update', { refused: 'this hub cannot update itself' })
     void o.update((m as { stable?: unknown }).stable === true).then(r => answer(c, 'update', r), (e: Error) => answer(c, 'update', { refused: e.message }))

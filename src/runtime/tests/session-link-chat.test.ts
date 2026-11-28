@@ -14,6 +14,7 @@ const until = async (ok: () => boolean) => { for (let i = 0; i < 100 && !ok(); i
 
 function hub(t: { after: (f: () => void) => void }) {
   const asked: [string, number | undefined][] = []
+  const verdicts: unknown[][] = []
   const d = new Dispatcher<ToSession>(
     { start: () => {}, stop: () => {}, lastActivity: () => 0, busy: () => false },
     { max: 4, idleMs: 9e9, connectMs: 9e9, evictMs: 0, newId: () => 'id1', saved: {} },
@@ -22,6 +23,8 @@ function hub(t: { after: (f: () => void) => void }) {
   const server = listenForSessions(sock, d, {
     ownerKey: KEY, mail: () => {}, wa: () => {}, voice: () => {}, sms: () => {}, gh: () => {}, failed: () => {}, schedules: { add: () => undefined, remove: () => {} },
     start: text => ({ ok: true, key: `mac:${text.length}` }),
+    cards: () => [{ id: 'abcde', key: 'slack:C1:5.5', tool: 'Bash', preview: 'ls', at: 1 }],
+    verdict: (id, behavior, always) => { verdicts.push([id, behavior, always]); return id === 'abcde' },
     chat: (key, after) => { asked.push([key, after]); return { session: 's1', entries: [{ kind: 'asked', at: 1, text: 'hi' }], next: 42 } },
   })
   t.after(() => server.close())
@@ -34,7 +37,7 @@ function hub(t: { after: (f: () => void) => void }) {
     await until(() => got.length > 0)
     return got[0] ? JSON.parse(got[0]) : undefined
   }
-  return { asked, ask }
+  return { asked, verdicts, ask }
 }
 
 test('the owner key reads one chat from a cursor, and the answer carries its entries and the next cursor', async t => {
@@ -56,4 +59,15 @@ test('only the owner key starts a Mac chat, and an empty one is refused before t
   assert.deepEqual(await h.ask({ type: 'start', ownerKey: KEY, text: 'hello' }), { type: 'start', ok: true, key: 'mac:5' })
   assert.deepEqual(await h.ask({ type: 'start', ownerKey: KEY, text: '  ' }), { type: 'start', refused: 'empty message' })
   assert.match((await h.ask({ type: 'start', readToken: readToken(KEY), text: 'hello' }))?.refused ?? '', /owner key/)
+})
+
+test('only the owner key lists the open approval cards and answers one, and an answer to a gone card is refused', async t => {
+  const h = hub(t)
+  assert.deepEqual(await h.ask({ type: 'cards', ownerKey: KEY }), { type: 'cards', rows: [{ id: 'abcde', key: 'slack:C1:5.5', tool: 'Bash', preview: 'ls', at: 1 }] })
+  assert.match((await h.ask({ type: 'cards', readToken: readToken(KEY) }))?.refused ?? '', /owner key/)
+  assert.deepEqual(await h.ask({ type: 'verdict', ownerKey: KEY, id: 'abcde', behavior: 'allow', always: true }), { type: 'verdict', ok: true })
+  assert.deepEqual(await h.ask({ type: 'verdict', ownerKey: KEY, id: 'zzzzz', behavior: 'deny' }), { type: 'verdict', refused: 'that card is already answered or gone' })
+  assert.deepEqual(await h.ask({ type: 'verdict', ownerKey: KEY, id: 'abcde', behavior: 'maybe' }), { type: 'verdict', refused: 'answer allow or deny' })
+  assert.match((await h.ask({ type: 'verdict', readToken: readToken(KEY), id: 'abcde', behavior: 'allow' }))?.refused ?? '', /owner key/)
+  assert.deepEqual(h.verdicts, [['abcde', 'allow', true], ['zzzzz', 'deny', undefined]])
 })

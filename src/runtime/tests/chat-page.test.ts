@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { appendFileSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { chatPage, chatReader } from '../chat-page.ts'
+import { cardList, chatPage, chatReader } from '../chat-page.ts'
 import { appToken, linkToken, readToken } from '../owner-key.ts'
 
 const said = (text: string) => JSON.stringify({ type: 'user', message: { content: text } }) + '\n'
@@ -47,4 +47,11 @@ test('a chat read through the hub hides the owner key, the tokens made from it a
   assert.ok('entries' in page && page.session === 's1' && page.entries.length === leaks.length)
   assert.ok(leaks.every(l => !JSON.stringify(page).includes(l)))
   assert.deepEqual(read('other'), { session: '', entries: [], next: 0 })
+})
+
+test('the approval cards the app shows carry what the call would do, with the owner key, its tokens and every saved secret hidden', () => {
+  const owner = 'c3'.repeat(32), secrets = { slack: { bot: 'xyz-bot-secret-1' } }
+  const command = `curl -H "x: ${secrets.slack.bot}" -d ${linkToken(owner, 'CTEST1:5.5')} ${readToken(owner)}`
+  const cards = cardList({ open: () => [{ id: 'abcde', key: 'CTEST1:5.5', tool: 'Bash', input: { command }, at: 7 }], ownerKey: owner, secrets })
+  assert.deepEqual(cards(), [{ id: 'abcde', key: 'CTEST1:5.5', tool: 'Bash', preview: 'curl -H "x: [secret]" -d [secret] [secret]', at: 7 }])
 })

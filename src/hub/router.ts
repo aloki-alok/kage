@@ -53,7 +53,7 @@ import { trustFor } from './trust.ts'
 import { listenForSessions, restoreHolds, routeReply } from '../runtime/session-link.ts'
 import { fastForward } from '../runtime/self-update.ts'
 import { ownerKey, readToken } from '../runtime/owner-key.ts'
-import { chatReader } from '../runtime/chat-page.ts'
+import { cardList, chatReader } from '../runtime/chat-page.ts'
 import { openStore, type Inbox } from '../runtime/store.ts'
 import { costRecorder, openLedgers, runEvents } from '../runtime/ledger.ts'
 import { ownerClaude } from '../runtime/owner-claude.ts'
@@ -369,7 +369,7 @@ listenForSessions(HUB.sock, d, { ownerKey: OWNER_KEY, ...replies, failed, health
   threads: () => threadRows(savedThreadsIn(HUB.db), d.status(Date.now())),
   waiting: () => waitingRows(ledgers.text('waiting'), placeOf),
   jobRows: () => { const now = Date.now(); return { jobs: scheduleRowsIn(HUB.db, placeOf, now), kagelets: kageletListRows(readKagelets(kageletsDir(DIR)), ledgers, now) } },
-  connectors: () => connectorSetupRows(ENV_FILE, { config, secrets }), chat: chatReader({ project: PROJECT, idOf: k => d.saved()[k], keys: () => [...Object.keys(d.saved()), ...savedThreadsIn(HUB.db).map(t => t.key)], ownerKey: OWNER_KEY, secrets }),
+  connectors: () => connectorSetupRows(ENV_FILE, { config, secrets }), chat: chatReader({ project: PROJECT, idOf: k => d.saved()[k], keys: () => [...Object.keys(d.saved()), ...savedThreadsIn(HUB.db).map(t => t.key)], ownerKey: OWNER_KEY, secrets }), cards: cardList({ open: () => deferred.open(Date.now()), ownerKey: OWNER_KEY, secrets }), verdict: ownerVerdict,
   end: (key, cut) => stopThread(key, cut), kagelet: (action, name) => action === 'unhold' ? Promise.resolve(ownerLines.holdsLifted(name, deferred.unhold(name, Date.now()))) : kag.manager.manage({ action, name }, Date.now()),
   quiesce: () => { const now = Date.now(); limits.drain(now); return d.unquiet(now).filter(u => u.why !== 'just active' && u.why !== 'open in a terminal') }, callCode: voice?.issueCode })
 
