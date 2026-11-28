@@ -33,11 +33,11 @@ export function chatReader(o: Reader) {
   }
 }
 
-type OpenCard = Omit<AppCard, 'preview'> & { input: Record<string, unknown> }
+type OpenCard = Omit<AppCard, 'preview' | 'always'> & { input: Record<string, unknown> }
 
 export function cardList(o: Masking & { open: () => OpenCard[] }) {
   return (): AppCard[] => {
     const open = o.open(), known = knownTo(o, open.map(c => c.key))
-    return open.map(({ input, ...c }) => ({ ...c, preview: maskSecrets(approvalPreview(c.tool, input), known) }))
+    return open.map(({ input, ...c }) => ({ ...c, preview: maskSecrets(approvalPreview(c.tool, input), known), always: c.tool === 'Bash' && c.key.includes('#side-kagelet-') }))
   }
 }

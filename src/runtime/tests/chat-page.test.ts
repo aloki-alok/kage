@@ -49,9 +49,14 @@ test('a chat read through the hub hides the owner key, the tokens made from it a
   assert.deepEqual(read('other'), { session: '', entries: [], next: 0 })
 })
 
-test('the approval cards the app shows carry what the call would do, with the owner key, its tokens and every saved secret hidden', () => {
+test("the approval cards the app shows carry what the call would do, with the owner key, its tokens and every saved secret hidden, and only a kagelet's command offers always", () => {
   const owner = 'c3'.repeat(32), secrets = { slack: { bot: 'xyz-bot-secret-1' } }
   const command = `curl -H "x: ${secrets.slack.bot}" -d ${linkToken(owner, 'CTEST1:5.5')} ${readToken(owner)}`
-  const cards = cardList({ open: () => [{ id: 'abcde', key: 'CTEST1:5.5', tool: 'Bash', input: { command }, at: 7 }], ownerKey: owner, secrets })
-  assert.deepEqual(cards(), [{ id: 'abcde', key: 'CTEST1:5.5', tool: 'Bash', preview: 'curl -H "x: [secret]" -d [secret] [secret]', at: 7 }])
+  const kagelet = 'CTEST1:5.5#side-kagelet-dials'
+  const cards = cardList({ open: () => [{ id: 'abcde', key: 'CTEST1:5.5', tool: 'Bash', input: { command }, at: 7 }, { id: 'fghij', key: kagelet, tool: 'Bash', input: { command: 'ls' }, at: 8 }, { id: 'kmnop', key: kagelet, tool: 'Write', input: { file_path: 'a' }, at: 9 }], ownerKey: owner, secrets })
+  assert.deepEqual(cards(), [
+    { id: 'abcde', key: 'CTEST1:5.5', tool: 'Bash', preview: 'curl -H "x: [secret]" -d [secret] [secret]', at: 7, always: false },
+    { id: 'fghij', key: kagelet, tool: 'Bash', preview: 'ls', at: 8, always: true },
+    { id: 'kmnop', key: kagelet, tool: 'Write', preview: 'a\n', at: 9, always: false },
+  ])
 })
