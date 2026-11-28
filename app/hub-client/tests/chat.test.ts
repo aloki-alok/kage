@@ -142,6 +142,9 @@ test("Kage's plumbing (loading a tool) is not a step, so it never counts as work
 test('a note Kage already showed is not shown again, so an hourly warning reads once', () => {
   const notes = [{ at: 1, text: 'GitHub refused the check' }, { at: 2, text: 'Slack is back' }, { at: 3, text: 'GitHub refused the check' }]
   assert.deepEqual(chatItems([], false, notes).map(i => i.kind === 'work' ? '' : i.text), ['GitHub refused the check', 'Slack is back'])
+  const day = 24 * 60 * 60 * 1000
+  const daily = [{ at: 1, text: 'Nothing new today' }, { at: 1 + day, text: 'Nothing new today' }]
+  assert.deepEqual(chatItems([], false, daily).map(i => i.kind === 'work' ? '' : i.text), ['Nothing new today', 'Nothing new today'])
 })
 
 test("a refusal reads as the owner's next step: bridge errors by their status, and Kage's own reason as a sentence", () => {

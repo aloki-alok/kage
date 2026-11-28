@@ -56,6 +56,7 @@ function workItem(g: Group, last: boolean, working: boolean): ChatItem {
 }
 
 export type Note = { at: number; text: string };
+const REPEAT_QUIET_MS = 24 * 60 * 60 * 1000;
 export const PLUMBING: ReadonlySet<string> = new Set(['ToolSearch']);
 
 export function chatItems(entries: readonly ChatEntry[], working: boolean, notes: readonly Note[] = []): ChatItem[] {
@@ -69,12 +70,12 @@ export function chatItems(entries: readonly ChatEntry[], working: boolean, notes
   };
   let group: Group | undefined;
   let next = 0;
-  const said = new Set<string>();
+  const shown = new Map<string, number>();
   const notesUntil = (at: number) => {
     for (; next < notes.length && notes[next]!.at <= at; next++) {
       const n = notes[next]!;
-      if (said.has(n.text)) continue;
-      said.add(n.text);
+      if (n.at - (shown.get(n.text) ?? -Infinity) < REPEAT_QUIET_MS) continue;
+      shown.set(n.text, n.at);
       group = undefined;
       out.push({ kind: 'reply', key: once(`note-${n.at}`), text: n.text });
     }
