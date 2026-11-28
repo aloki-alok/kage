@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Shell } from '../design/Shell.tsx';
-import { Bubble, CodeBlock, Prose, StepLine } from '../design/Chat.tsx';
+import { Bubble, CodeBlock, Markdown, StepLine } from '../design/Chat.tsx';
 import { Composer } from '../design/Composer.tsx';
 import { Banner, EmptyState, Skeleton } from '../design/Feedback.tsx';
 import { Button } from '../design/Button.tsx';
@@ -19,7 +19,6 @@ const PROBLEMS: Record<NonNullable<ChatState['problem']>['kind'], string> = {
   failed: 'Kage could not show this chat.',
 };
 
-const paragraphs = (text: string) => text.split(/\n{2,}/).map((p, i) => <p key={i} className={styles.lines}>{p}</p>);
 const LONG = 600;
 
 function Asked({ text }: { text: string }) {
@@ -36,7 +35,7 @@ function Asked({ text }: { text: string }) {
 function Item({ item, open, onOpen }: { item: ChatItem; open: boolean; onOpen: (key: string) => void }) {
   switch (item.kind) {
     case 'asked': return <Asked text={item.text} />;
-    case 'note': case 'reply': return <Prose>{paragraphs(item.text)}</Prose>;
+    case 'note': case 'reply': return <Markdown text={item.text} />;
     case 'work': return <StepLine state={item.state} text={item.summary} took={item.took} open={open} onOpen={() => onOpen(item.key)} />;
   }
 }

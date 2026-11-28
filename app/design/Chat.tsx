@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Mark } from './Mark.tsx';
 import { Icon } from './Icon.tsx';
+import { markdownBlocks, type Block, type Span } from './markdown.ts';
 import styles from './Chat.module.css';
 
 export function Bubble({ children }: { children: ReactNode }) {
@@ -9,6 +10,34 @@ export function Bubble({ children }: { children: ReactNode }) {
 
 export function Prose({ children }: { children: ReactNode }) {
   return <div className={styles.prose}>{children}</div>;
+}
+
+function Spans({ spans }: { spans: Span[] }) {
+  return spans.map((s, i) => {
+    switch (s.kind) {
+      case 'bold': return <strong key={i}>{s.text}</strong>;
+      case 'italic': return <em key={i}>{s.text}</em>;
+      case 'code': return <code key={i}>{s.text}</code>;
+      case 'link': return <a key={i} href={s.href} target="_blank" rel="noreferrer">{s.text}</a>;
+      case 'text': return s.text;
+    }
+  });
+}
+
+function MarkdownBlock({ block }: { block: Block }) {
+  switch (block.kind) {
+    case 'p': return <p><Spans spans={block.spans} /></p>;
+    case 'h': return <p className={styles.heading}><Spans spans={block.spans} /></p>;
+    case 'code': return <CodeBlock code={block.text} />;
+    case 'list': {
+      const items = block.items.map((spans, i) => <li key={i}><Spans spans={spans} /></li>);
+      return block.ordered ? <ol>{items}</ol> : <ul>{items}</ul>;
+    }
+  }
+}
+
+export function Markdown({ text }: { text: string }) {
+  return <div className={styles.prose}>{markdownBlocks(text).map((block, i) => <MarkdownBlock key={i} block={block} />)}</div>;
 }
 
 export function CodeBlock({ code }: { code: string }) {
