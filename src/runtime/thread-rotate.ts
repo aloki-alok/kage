@@ -16,6 +16,7 @@ type RotatorOptions = {
   idOf: (key: string) => string | undefined
   hasTranscript: (id: string) => boolean
   ready: (key: string) => 'ready' | 'busy' | 'blocked'
+  pendingApproval?: (key: string) => boolean
   reset: (key: string) => void
   event?: (key: string, kind: 'compaction' | 'session.rotate', detail: string, id: string) => void
 }
@@ -42,7 +43,7 @@ export function threadRotator(o: RotatorOptions) {
     return { ...task, content: `${rotateCarry(sentTexts(lines), count, chars, transcript(oldId))}\n${task.content}` }
   }
   const rotating = (key: string, id: string, lines: string[]) => {
-    if (o.ready(key) !== 'ready') return undefined
+    if (o.ready(key) !== 'ready' || o.pendingApproval?.(key)) return undefined
     if (rotateDue(key, contextTokens(lines), o.limit())) return 'tokens'
     if (rotateDue(key, compactions(o.state, key, id).count, o.compactionLimit?.() ?? 0)) return 'compactions'
     return undefined
@@ -62,6 +63,7 @@ export function threadRotator(o: RotatorOptions) {
       return { id, resumable: o.hasTranscript(id) && !rotating(key, id, tailOf(transcript(id))) }
     },
     before(key: string, task: Task): Task {
+      if (task.keepSession) return task
       const id = o.idOf(key)
       if (task.deltaOf && task.deltaOf !== id) return withCarry(task, task.deltaOf, tailOf(transcript(task.deltaOf)))
       if (!id || task.deltaOf === id) return task

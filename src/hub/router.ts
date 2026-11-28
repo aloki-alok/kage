@@ -142,7 +142,7 @@ function stopThread(key: string, cut: boolean): string {
   return stopLine(main, schedules.list(key).map(s => s.prompt.slice(0, 60)), lanes.length)
 }
 const PROJECT = claudeProject(process.cwd())
-const rotator = threadRotator({ project: PROJECT, state: store, limit: () => config.harness?.rotateTokens ?? 200_000, compactionLimit: () => config.harness?.rotateCompactions ?? 0, carry: () => ({ count: config.harness?.jobCarry ?? 5, chars: config.harness?.jobCarryChars ?? 500 }), idOf: k => d.saved()[k], hasTranscript: id => tmux.hasTranscript(id), ready: k => d.ready(k), reset: k => d.reset(k), event: (key, kind, detail, id) => ledgers.event({ kind, who: key, detail, trace: '', transcript: `${PROJECT}/${id}.jsonl` }) })
+const rotator = threadRotator({ project: PROJECT, state: store, limit: () => config.harness?.rotateTokens ?? 200_000, compactionLimit: () => config.harness?.rotateCompactions ?? 0, carry: () => ({ count: config.harness?.jobCarry ?? 5, chars: config.harness?.jobCarryChars ?? 500 }), idOf: k => d.saved()[k], hasTranscript: id => tmux.hasTranscript(id), ready: k => d.ready(k), pendingApproval: k => deferred.pending(k, Date.now()), reset: k => d.reset(k), event: (key, kind, detail, id) => ledgers.event({ kind, who: key, detail, trace: '', transcript: `${PROJECT}/${id}.jsonl` }) })
 const toSession = (key: string, task: Task) => {
   if (closedTo(key, task)) return 'sent'
   if (limits.hold(key, task, Date.now())) return 'held'
