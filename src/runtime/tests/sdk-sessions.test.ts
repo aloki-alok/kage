@@ -1,6 +1,6 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createSdkMcpServer, tool } from '@anthropic-ai/claude-agent-sdk'
@@ -24,7 +24,8 @@ import { sdkSessions } from '../sdk-sessions.ts'
 import { limitPause } from '../limit-pause.ts'
 import { openStore } from '../store.ts'
 import { fakeSdk } from './fake-sdk.ts'
-import { deferredApprovals, liveApprovals } from '../deferred-approvals.ts'
+import { answerDeferred, deferredApprovals, liveApprovals } from '../deferred-approvals.ts'
+import { threadRotator } from '../thread-rotate.ts'
 
 const tick = (ms = 5) => new Promise(r => setTimeout(r, ms))
 const ID = '11111111-1111-4111-8111-111111111111'
@@ -128,6 +129,35 @@ test('a failed compaction record does not interrupt the task or lose its complet
     assert.equal(t.turns.length, 1)
     assert.deepEqual(t.turns[0]!.slice(1), [['Task from Sam: hi'], undefined, true])
   } finally { t.s.runner.stop('C1:5.5') }
+})
+
+test('a deferred approval keeps its session while waiting and while retrying the exact held step', async () => {
+  const t = setup({ deferred: true })
+  const key = 'C1:5.5', command = 'printf held-step'
+  const project = mkdtempSync(join(tmpdir(), 'kage-card-rotation-'))
+  const state = openStore(':memory:')
+  const rotator = threadRotator({ project, state, limit: () => 0, compactionLimit: () => 2, carry: () => ({ count: 5, chars: 500 }),
+    idOf: k => t.d.saved()[k], hasTranscript: () => true, ready: k => t.d.ready(k), reset: k => t.d.reset(k), pendingApproval: k => t.approvals.pending(k, Date.now()) })
+  try {
+    t.d.task(key, t.task(), Date.now())
+    await tick()
+    const old = t.d.saved()[key]!
+    writeFileSync(join(project, `${old}.jsonl`), JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Bash', input: { command } }] } }) + '\n')
+    rotator.compacted(key, old, 'auto-1')
+    rotator.compacted(key, old, 'auto-2')
+    assert.equal((await t.sdk.runs[0]!.options.canUseTool('Bash', { command }, { signal: signal() })).interrupt, true)
+    t.sdk.runs[0]!.emit({ type: 'result', total_cost_usd: 0 })
+    await tick()
+    assert.equal(t.d.ready(key), 'ready')
+    assert.deepEqual(rotator.sessionOf(key), { id: old, resumable: true })
+    assert.equal(answerDeferred(t.approvals, (k, task) => { t.d.task(k, rotator.before(k, task), Date.now()) }, t.idOf(t.posts[0]!), 'allow', Date.now()), true)
+    await tick()
+    assert.equal(t.d.saved()[key], old)
+    assert.equal(t.sdk.runs.length, 1)
+    assert.match(t.sdk.runs[0]!.said.at(-1)!, /Approval answer:/)
+    assert.deepEqual(await t.sdk.runs[0]!.options.canUseTool('Bash', { command }, { signal: signal() }), { behavior: 'allow', updatedInput: { command } })
+    assert.equal(t.approvals.take(key, 'Bash', { command }, Date.now()), false)
+  } finally { t.s.runner.stop(key); state.close(); rmSync(project, { recursive: true, force: true }) }
 })
 
 async function kageTools(run: { options: any }) {
