@@ -262,6 +262,7 @@ Write logs to stderr only. In a tmux pane, stdout carries the channel protocol, 
 | `terminal-secret.ts` | The hidden token prompt at a terminal: a dot per character and the length while typing, the kind and length once taken, and a retry on the wrong token. Piped input is read whole. |
 | `schedule-list.ts` | Reads active and paused schedules and their missing tools for the socket and `kage schedule list`. |
 | `chat-page.ts` | One page of a session's chat from a byte cursor, the newest 1 MB at most, with the owner key, the tokens made from it and every saved secret masked. The hub's `chat` question answers with it, and its `cards` question lists the open approval cards with the same masking. |
+| `app-details.ts` | What the Mac app's details panel reads from the hub: one kagelet's job, objective and newest runs with secrets masked, and today's spend against the 7-day average. |
 | `topics.ts` | A thread's topic: the first words of the first ask in its transcript, read once from the head of the file and kept. `kage top` and the Mac app's chat titles show it. |
 | `owner-notes.ts` | Kage's notes to the owner from the last week, newest 200, so the Mac app's pinned Kage chat shows them without Slack. |
 | `thread-list.ts` | The saved sessions and their places, connectors and last activity, newest first, for the socket and `kage thread list`. |

@@ -26,6 +26,8 @@ test('the page may take only the listed actions, by POST only', () => {
   assert.deepEqual(at('POST', '/api/act/end'), { kind: 'act', action: 'end' })
   assert.deepEqual(at('POST', '/api/act/start'), { kind: 'act', action: 'start' })
   assert.deepEqual(at('POST', '/api/act/verdict'), { kind: 'act', action: 'verdict' })
+  assert.deepEqual(at('POST', '/api/act/kagelet'), { kind: 'act', action: 'kagelet' })
+  assert.deepEqual(at('POST', '/api/act/job'), { kind: 'act', action: 'job' })
   assert.equal(at('GET', '/api/act/tell').kind, 'refuse')
   for (const name of ['quiesce', 'reload', 'update', 'hold', 'tell/x', ''])
     assert.deepEqual(at('POST', `/api/act/${name}`), { kind: 'refuse', status: 404, why: 'the app may not do that' }, name)
@@ -44,12 +46,19 @@ test('an action takes only its own fields, each of the right type', () => {
   assert.deepEqual(actionFields('verdict', { id: 'abcde', behavior: 'deny' }), { id: 'abcde', behavior: 'deny', always: false })
   for (const body of [{ id: 'abcde', behavior: 'maybe' }, { behavior: 'allow' }, { id: 'abcde', behavior: 'allow', always: 'yes' }])
     assert.equal(actionFields('verdict', body), undefined, JSON.stringify(body))
+  assert.deepEqual(actionFields('kagelet', { name: 'dials', action: 'run', key: 'x' }), { name: 'dials', action: 'run' })
+  for (const action of ['remove', 'revoke', 'unhold', 'tune']) assert.equal(actionFields('kagelet', { name: 'dials', action }), undefined, action)
+  assert.deepEqual(actionFields('job', { id: 'j1', action: 'pause' }), { id: 'j1', action: 'pause' })
+  for (const action of ['rm', 'add', 'tune', 'run']) assert.equal(actionFields('job', { id: 'j1', action }), undefined, action)
 })
 
 test("the page reads the open approval cards and Kage's notes to the owner by GET only", () => {
   assert.deepEqual(at('GET', '/api/cards'), { kind: 'cards' })
   assert.equal(at('POST', '/api/cards').kind, 'refuse')
   assert.deepEqual(at('GET', '/api/notes'), { kind: 'notes' })
+  assert.deepEqual(at('GET', '/api/kagelet?name=dials'), { kind: 'kagelet', name: 'dials' })
+  assert.equal(at('GET', '/api/kagelet').kind, 'refuse')
+  assert.deepEqual(at('GET', '/api/spend'), { kind: 'ask', question: 'spend' })
   assert.equal(at('POST', '/api/notes').kind, 'refuse')
 })
 

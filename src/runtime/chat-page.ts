@@ -49,3 +49,8 @@ export function noteList(o: Masking & { list: () => OwnerNote[]; keys: () => str
     return o.list().map(n => ({ at: n.at, text: maskSecrets(n.text, known) }))
   }
 }
+
+export const masker = (o: Masking, keys: string[]) => {
+  const known = knownTo(o, keys)
+  return (s: string) => maskSecrets(s, known)
+}

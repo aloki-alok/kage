@@ -245,6 +245,9 @@ test('a signed-in page reads the open cards and notes as the owner, and a read m
   assert.equal((await call(port, 'GET', '/api/notes', { cookie, 'sec-fetch-site': 'cross-site' })).status, 403)
   assert.equal((await call(port, 'GET', '/api/notes', { cookie })).status, 200)
   assert.deepEqual(hub.asked.at(-1), { type: 'notes', ownerKey: KEY })
+  assert.equal((await call(port, 'GET', '/api/kagelet?name=dials', { cookie, 'sec-fetch-site': 'cross-site' })).status, 403)
+  assert.equal((await call(port, 'GET', '/api/kagelet?name=dials', { cookie })).status, 200)
+  assert.deepEqual(hub.asked.at(-1), { type: 'kageletInfo', name: 'dials', ownerKey: KEY })
 })
 
 function stream(port: number, cookie: string) {

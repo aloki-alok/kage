@@ -1,9 +1,9 @@
 export { MAIN_CHAT, isSlackThreadKey } from './conversations.ts'
 export const APP_PORT = 8798
 export const APP_STREAMED = ['threads', 'waiting', 'jobs', 'connectors'] as const
-const APP_QUESTIONS = ['board', 'health', ...APP_STREAMED] as const
+const APP_QUESTIONS = ['board', 'health', 'spend', ...APP_STREAMED] as const
 export type AppQuestion = (typeof APP_QUESTIONS)[number]
-const APP_ACTIONS = ['tell', 'end', 'start', 'verdict'] as const
+const APP_ACTIONS = ['tell', 'end', 'start', 'verdict', 'kagelet', 'job'] as const
 export type AppAction = (typeof APP_ACTIONS)[number]
 export const APP_COOKIE = 'kage_app'
 export const APP_BRIDGE_MARK = 'kage-app-bridge'
@@ -29,6 +29,7 @@ export type AppRoute =
   | { kind: 'chat'; key: string; after?: number }
   | { kind: 'cards' }
   | { kind: 'notes' }
+  | { kind: 'kagelet'; name: string }
   | { kind: 'file'; path: string }
 
 const refuse = (status: 400 | 404 | 405 | 421, why: string): AppRoute => ({ kind: 'refuse', status, why })
@@ -40,8 +41,10 @@ const isAction = (name: string): name is AppAction => (APP_ACTIONS as readonly s
 
 export function actionFields(action: AppAction, body: unknown): Record<string, string | boolean> | undefined {
   if (typeof body !== 'object' || body === null) return undefined
-  const { key, text, cut, id, behavior, always } = body as Record<string, unknown>
+  const { key, text, cut, id, behavior, always, name, action: verb } = body as Record<string, unknown>
   switch (action) {
+    case 'kagelet': return typeof name === 'string' && (verb === 'run' || verb === 'pause' || verb === 'resume') ? { name, action: verb } : undefined
+    case 'job': return typeof id === 'string' && (verb === 'pause' || verb === 'resume') ? { id, action: verb } : undefined
     case 'start': return typeof text === 'string' ? { text } : undefined
     case 'verdict': return typeof id === 'string' && (behavior === 'allow' || behavior === 'deny') && (always === undefined || typeof always === 'boolean') ? { id, behavior, always: always === true } : undefined
     case 'tell': return typeof key === 'string' && typeof text === 'string' ? { key, text } : undefined
@@ -79,6 +82,7 @@ export function appRoute(method: string, url: string, host: string | undefined, 
   if (pathname === '/api/chat') return get ? chatRoute(searchParams) : wrongMethod
   if (pathname === '/api/cards') return get ? { kind: 'cards' } : wrongMethod
   if (pathname === '/api/notes') return get ? { kind: 'notes' } : wrongMethod
+  if (pathname === '/api/kagelet') return !get ? wrongMethod : searchParams.get('name') ? { kind: 'kagelet', name: searchParams.get('name')! } : refuse(400, 'say which kagelet')
   if (pathname.startsWith('/api/act/')) {
     const name = pathname.slice('/api/act/'.length)
     if (!post) return wrongMethod
