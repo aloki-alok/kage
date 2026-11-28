@@ -36,10 +36,16 @@ export async function follow(h: Hub, live: Live) {
       onState(live, t, m)
       onStop(h, live, t, m)
       onLimit(t, m)
+      onCompact(h, live, m)
       if (m.type === 'result') onResult(h, live, t, m)
     }
   } catch (e) { log('session ended', logKey(live.key), e) }
   afterEnd(h, live, t)
+}
+
+function onCompact({ o }: Hub, live: Live, m: SDKMessage) {
+  if (m.type !== 'system' || m.subtype !== 'compact_boundary' || m.session_id !== live.s.id || m.compact_metadata.trigger !== 'auto') return
+  try { o.onCompact?.(live.key, live.s.id, m.uuid) } catch { log('compaction record failed', logKey(live.key)) }
 }
 
 function onState(live: Live, t: Turn, m: SDKMessage) {

@@ -35,6 +35,7 @@ function setup(o: { saved?: Record<string, string>; transcript?: boolean; silent
   const dropped: string[] = []
   const keysDropped: string[] = []
   const results: [string, number, boolean][] = []
+  const compactions: [string, string, string][] = []
   const tokens: (Tokens | undefined)[] = []
   const blocks: [string, string[], string | null][] = []
   const drops: [string, string[], string][] = []
@@ -77,6 +78,7 @@ function setup(o: { saved?: Record<string, string>; transcript?: boolean; silent
     restartMs: o.restartMs ?? 10,
     ...o.deferred && { deferred: approvals },
     onResult: (key, total, resumed, _limited, _error, used) => { results.push([key, total, resumed]); tokens.push(used); o.onResult?.(key, total, resumed, used) },
+    onCompact: (key, id, uuid) => { compactions.push([key, id, uuid]) },
     ...o.onMcp && { onMcp: o.onMcp },
     budgetOf: key => o.budgets?.[key],
     modelOf: key => o.models?.[key],
@@ -93,8 +95,38 @@ function setup(o: { saved?: Record<string, string>; transcript?: boolean; silent
     origin: { channel: o.channel ?? 'C1', ts: '5.5' },
   })
   const idOf = (text: string) => cardAt(openLedgers(dir).text('posted'), 'DBOT', `9.${posts.lastIndexOf(text) + 1}`)!
-  return { sdk, posts, d, s, task, idOf, approvals, results, tokens, blocks, drops, turns, call, servers, tools, keysDropped }
+  return { sdk, posts, d, s, task, idOf, approvals, results, compactions, tokens, blocks, drops, turns, call, servers, tools, keysDropped }
 }
+
+test('only automatic compaction in the running session reaches the rotation recorder', async () => {
+  const t = setup()
+  t.d.task('C1:5.5', t.task(), Date.now())
+  await tick()
+  const run = t.sdk.runs[0]!
+  const id = t.d.saved()['C1:5.5']!
+  run.emit({ type: 'system', subtype: 'compact_boundary', session_id: id, uuid: 'compact-auto', compact_metadata: { trigger: 'auto', pre_tokens: 170_000 } })
+  run.emit({ type: 'system', subtype: 'compact_boundary', session_id: 'other-session', uuid: 'compact-other', compact_metadata: { trigger: 'auto', pre_tokens: 170_000 } })
+  run.emit({ type: 'system', subtype: 'compact_boundary', session_id: id, uuid: 'compact-manual', compact_metadata: { trigger: 'manual', pre_tokens: 170_000 } })
+  await tick()
+  assert.deepEqual(t.compactions, [['C1:5.5', id, 'compact-auto']])
+  assert.deepEqual(t.turns, [])
+  t.s.runner.stop('C1:5.5')
+})
+
+test('a failed compaction record does not interrupt the task or lose its completion', async () => {
+  const t = setup()
+  try {
+    t.d.task('C1:5.5', t.task(), Date.now())
+    await tick()
+    t.compactions.push = () => { throw new Error('record unavailable') }
+    const run = t.sdk.runs[0]!
+    run.emit({ type: 'system', subtype: 'compact_boundary', session_id: t.d.saved()['C1:5.5'], uuid: 'compact-auto', compact_metadata: { trigger: 'auto', pre_tokens: 170_000 } })
+    run.emit({ type: 'result', total_cost_usd: 0 })
+    await tick()
+    assert.equal(t.turns.length, 1)
+    assert.deepEqual(t.turns[0]!.slice(1), [['Task from Sam: hi'], undefined, true])
+  } finally { t.s.runner.stop('C1:5.5') }
+})
 
 async function kageTools(run: { options: any }) {
   const server = run.options.mcpServers.kage.instance
