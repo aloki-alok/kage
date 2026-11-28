@@ -66,7 +66,7 @@ export function CodeBlock({ code, wrap = false }: { code: string; wrap?: boolean
 export function Bars({ on, of = 5 }: { on: number; of?: number }) {
   const lit = Math.max(0, Math.min(of, on));
   return (
-    <span className={styles.bars} role="img" aria-label={`${lit} of ${of}`}>
+    <span className={styles.bars} role="img" aria-label={lit === of ? 'Done' : `${lit} of ${of} done`}>
       {'▰'.repeat(lit)}<span className={styles.off}>{'▰'.repeat(of - lit)}</span>
     </span>
   );
@@ -82,7 +82,7 @@ type StepLineProps = {
 };
 
 export function StepLine({ text, took, state, progress = 5, open = false, onOpen }: StepLineProps) {
-  const lead = state === 'live' ? <Mark kind="work" /> : state === 'failed' ? <Mark kind="failed" /> : <Bars on={progress} />;
+  const lead = state === 'live' ? <Mark kind="work" label="Running" /> : state === 'failed' ? <Mark kind="failed" label="Failed" /> : <Bars on={progress} />;
   const body = (
     <>
       {lead}
