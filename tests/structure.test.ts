@@ -98,7 +98,7 @@ const COMMENTS: Record<string, RegExp | 'prose'> = {
   ts: SLASHED, js: SLASHED, mjs: SLASHED, swift: SLASHED,
   sh: HASHED, yml: HASHED, yaml: HASHED, py: HASHED, toml: HASHED, gitignore: HASHED,
   html: /<!--|^\s*(\/\/|\/\*)|  \/\/ /,
-  md: 'prose', json: 'prose', txt: 'prose', svg: 'prose', plist: 'prose', png: 'prose', jpg: 'prose', woff2: 'prose',
+  md: 'prose', json: 'prose', txt: 'prose', svg: 'prose', plist: 'prose', png: 'prose', jpg: 'prose', woff2: 'prose', 'node-version': 'prose',
 }
 const syntaxOf = (f: string, head: string) => {
   const name = f.split('/').pop()!
