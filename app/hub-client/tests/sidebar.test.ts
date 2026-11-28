@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { MAIN_ROW, matchRows, readSidebar, rowId, type Sidebar } from '../sidebar.ts'
+import { jobName, MAIN_ROW, matchRows, readSidebar, rowId, type Sidebar } from '../sidebar.ts'
 
 const NOW = new Date(2026, 10, 29, 15, 0).getTime()
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR
@@ -36,6 +36,8 @@ test('each chat state gets the mark the design gives it, and a quiet chat shows 
     readSidebar(empty, { type: 'threads', rows: [{ key: state, place: state, connector: 'slack', state, lastSeen: NOW }] }, NOW).chats[0]!.rows[0]!.mark)
   assert.deepEqual(marks, ['needs', 'work', 'work', 'watch', 'channel', 'channel', 'channel', 'channel'])
   const glyph = (key: string, connector: string) => readSidebar(empty, { type: 'threads', rows: [{ key, place: 'p', connector, state: 'quiet', lastSeen: NOW }] }, NOW).chats[0]!.rows[0]!.mark
+  const groupDm = readSidebar(empty, { type: 'threads', rows: [{ key: 'C0TEST9:1.1', place: 'group DM: Bo, Sam', connector: 'slack', state: 'quiet', lastSeen: NOW }] }, NOW).chats[0]!.rows[0]!.mark
+  assert.equal(groupDm, 'dm')
   assert.deepEqual([glyph('D0TEST1:1.1', 'slack'), glyph('mac:1', 'mac'), glyph('mail:1', 'email'), glyph('wa:1', 'whatsapp'), glyph('gh:1', 'github')], ['dm', 'mac', 'mail', 'voice', 'code'])
 })
 
@@ -59,10 +61,12 @@ test('a job is a watch when a trigger wakes it, a schedule otherwise, and paused
   ]
   const { jobs } = readSidebar(empty, { type: 'jobs', jobs: rows, kagelets: [] }, NOW)
   assert.deepEqual(jobs.map(j => [j.kind, j.title, j.sub, j.mark, j.meta]), [
-    ['job', 'Watch deploy alerts', 'live', 'watch', '#ops'],
-    ['job', 'Morning digest', 'every day at 08:30', 'sched', 'DM with Kage'],
-    ['job', 'Lead desk post-call watch for Morgan and Priya…', 'paused', 'pause', '#ops'],
+    ['job', 'Watch deploy alerts', 'live · #ops', 'watch', ''],
+    ['job', 'Morning digest', 'every day at 08:30 · DM with Kage', 'sched', ''],
+    ['job', 'Lead desk post-call watch for Morgan and Priya…', 'paused · #ops', 'pause', ''],
   ])
+  assert.equal(jobName('(for Priya) check the leads. Then post.'), 'check the leads')
+  assert.equal(readSidebar(empty, { type: 'jobs', jobs: [{ id: 'j9', paused: false, place: '#ops', trigger: null, when: 'daily', prompt: '' }], kagelets: [] }, NOW).jobs[0]?.title, '#ops')
 })
 
 test('a kagelet that needs the owner says so, a broken one shows failed, a paused one shows paused, and a running one shows its last run', () => {

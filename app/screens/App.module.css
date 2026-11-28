@@ -19,3 +19,5 @@
 .connectors li { display: flex; justify-content: space-between; color: var(--text-2); }
 .connectorState { color: var(--text-3); }
 @media (hover: hover) and (pointer: fine) { .wake summary:hover, .connectors summary:hover { color: var(--text-2); } }
+.quiet { font-size: 13px; color: var(--text-3); margin: 8px 0; }
+.end { height: 12px; }

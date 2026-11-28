@@ -48,11 +48,13 @@ function Wake({ text }: { text: string }) {
   );
 }
 
-function Item({ item, open, onOpen }: { item: ChatItem; open: boolean; onOpen: (key: string) => void }) {
+type Names = (id: string) => string | undefined;
+
+function Item({ item, open, onOpen, names }: { item: ChatItem; open: boolean; onOpen: (key: string) => void; names: Names }) {
   switch (item.kind) {
     case 'asked': return <Asked text={item.text} who={item.who} />;
     case 'wake': return <Wake text={item.text} />;
-    case 'note': case 'reply': return <Markdown text={item.text} />;
+    case 'note': case 'reply': return <Markdown text={item.text} names={names} />;
     case 'work': return <StepLine state={item.state} text={item.summary} took={item.took} open={open} onOpen={() => onOpen(item.key)} />;
   }
 }
@@ -98,16 +100,19 @@ function useStickToEnd(count: number) {
 
 export type Cards = { all: AppCard[]; placeOf: (key: string) => string | undefined; answered: (id: string) => void };
 
-function Body({ state, items, pending, problem, open, onOpen, after }: { state: ChatState; items: ChatItem[]; pending?: string; problem?: string; open?: string; onOpen: (key: string) => void; after: ReactNode[] }) {
+type BodyProps = { state: ChatState; items: ChatItem[]; pending?: string; problem?: string; open?: string; onOpen: (key: string) => void; after: ReactNode[]; names: Names; quiet?: string };
+
+function Body({ state, items, pending, problem, open, onOpen, after, names, quiet }: BodyProps) {
   const end = useStickToEnd(items.length + (pending ? 1 : 0) + after.length);
   const trouble = problem ?? (state.problem && (state.problem.kind === 'failed' ? state.problem.why : PROBLEMS[state.problem.kind]));
   return (
     <>
       {trouble && <div className={styles.banner}><Banner>{trouble}</Banner></div>}
-      {!state.log && !state.problem ? <Skeleton lines={[55, 0, 95, 88, 92, 60]} /> : items.map(item => <Item key={item.key} item={item} open={open === item.key} onOpen={onOpen} />)}
+      {!state.log && !state.problem ? <Skeleton lines={[55, 0, 95, 88, 92, 60]} /> : items.map(item => <Item key={item.key} item={item} open={open === item.key} onOpen={onOpen} names={names} />)}
+      {state.log && !items.length && !after.length && quiet && <p className={styles.quiet}>{quiet}</p>}
       {after}
       {pending && <div className={styles.pending}><Bubble>{pending}</Bubble></div>}
-      <div ref={end} />
+      <div ref={end} className={styles.end} />
     </>
   );
 }
@@ -159,10 +164,10 @@ function heading(row: SideRow): { title: string; sub?: string } {
   }
 }
 
-type Props = { nav: ReactNode; navFoot: ReactNode; tools: ReactNode; row: SideRow; sidebar: Sidebar; cards: Cards; notes: Note[]; onOpen: (row: SideRow) => void };
+type Props = { nav: ReactNode; navFoot: ReactNode; tools: ReactNode; row: SideRow; sidebar: Sidebar; cards: Cards; notes: Note[]; names: Record<string, string>; onOpen: (row: SideRow) => void };
 
-export function ChatScreen({ nav, navFoot, tools, row, sidebar, cards, notes, onOpen }: Props) {
-  const key = row.opens?.[0] ?? row.key, working = row.mark === 'work';
+export function ChatScreen({ nav, navFoot, tools, row, sidebar, cards, notes, names, onOpen }: Props) {
+  const key = row.opens?.find(k => sidebar.known.includes(k)) ?? row.opens?.[0] ?? row.key, working = row.mark === 'work';
   const state = useChatLog(key);
   const entries = state.log?.entries ?? [];
   const items = chatItems(entries, working, key === MAIN_CHAT ? notes : []);
@@ -209,7 +214,7 @@ export function ChatScreen({ nav, navFoot, tools, row, sidebar, cards, notes, on
       panelOpen={panelOpen}
       onClosePanel={() => (shownSteps.length ? setSteps(undefined) : setDetailsOpen(false))}
     >
-      <Body state={state} items={items} pending={pending} problem={send.problem} open={steps} onOpen={k => setSteps(s => (s === k ? undefined : k))} after={after} />
+      <Body state={state} items={items} pending={pending} problem={send.problem} open={steps} onOpen={k => setSteps(s => (s === k ? undefined : k))} after={after} names={id => names[id]} quiet={row.kind === 'kagelet' || row.kind === 'job' ? `${row.title} has not run here yet.` : undefined} />
     </Shell>
   );
 }

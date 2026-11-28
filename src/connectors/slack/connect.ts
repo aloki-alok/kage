@@ -105,8 +105,8 @@ export async function connectSlack(o: Options) {
     try { await hear(m, source) } finally { k.replaying.delete(m.ts) }
   }
   const allow = (l: { teammates: string[]; trusted: string[]; apps: string[] }) => { ids.teammates = l.teammates; ids.trusted = l.trusted; ids.apps = l.apps }
-  const { placeOf, nameOf, knownNames } = dir
-  return { ids, ownerName, botUser, transport, failed, seen, notifyOwner: k.notifyOwner, placeOf, nameOf, knownNames, afk: k.afk, replay, allow, say: sayAsOwner({ user, ids, hub: o.hub, hear }), start: () => transport.start() }
+  const { placeOf, nameOf, knownNames, nameMap } = dir
+  return { ids, ownerName, botUser, transport, failed, seen, notifyOwner: k.notifyOwner, placeOf, nameOf, knownNames, nameMap, afk: k.afk, replay, allow, say: sayAsOwner({ user, ids, hub: o.hub, hear }), start: () => transport.start() }
 }
 
 async function slackIds(o: Options) {

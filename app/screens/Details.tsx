@@ -10,7 +10,7 @@ import styles from './Details.module.css';
 
 const usd = (n: number) => `$${n.toFixed(2)}`;
 const clock = (at: number, now: number) => {
-  const d = new Date(at), time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const d = new Date(at), time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   return new Date(now).toDateString() === d.toDateString() ? time : `${d.toLocaleDateString([], { weekday: 'short' })} ${time}`;
 };
 
@@ -65,7 +65,7 @@ function ChatDetails({ row, entries, cards, sidebar, onOpen, onSteps }: { row: S
   const here = [...sidebar.kagelets, ...sidebar.jobs].filter(r => r.opens?.some(k => baseOf(k) === baseOf(row.key)));
   const did = [
     { text: 'Replies', value: String(o.replies) },
-    { text: 'Files changed', value: String(o.files.length) },
+    ...o.files.length ? [{ text: 'Files changed', value: String(o.files.length) }] : [],
     ...o.scheduled ? [{ text: 'Jobs set', value: String(o.scheduled) }] : [],
     ...o.failed ? [{ text: 'Steps that failed', value: String(o.failed) }] : [],
   ];

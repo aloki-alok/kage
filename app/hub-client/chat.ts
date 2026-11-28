@@ -64,9 +64,12 @@ export function chatItems(entries: readonly ChatEntry[], working: boolean, notes
   const seen = new Map<number, number>();
   let group: Group | undefined;
   let next = 0;
+  const said = new Set<string>();
   const notesUntil = (at: number) => {
     for (; next < notes.length && notes[next]!.at <= at; next++) {
       const n = notes[next]!, twin = seen.get(n.at) ?? 0;
+      if (said.has(n.text)) continue;
+      said.add(n.text);
       seen.set(n.at, twin + 1);
       group = undefined;
       out.push({ kind: 'reply', key: twin ? `note-${n.at}-${twin}` : `note-${n.at}`, text: n.text });

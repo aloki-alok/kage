@@ -69,6 +69,7 @@ type Options = Replies & {
   notes?: () => OwnerNote[]
   kageletInfo?: (name: string) => KageletInfo | { refused: string }
   spend?: () => { today: number; turns: number; average?: number }
+  people?: () => Record<string, string>
   verdict?: (id: string, behavior: 'allow' | 'deny', always?: true) => boolean
   end?: (key: string, cut: boolean) => string
   kagelet?: (action: PanelAction, name: string) => Promise<string>
@@ -158,6 +159,7 @@ const COMMANDS: Record<string, Command> = {
   notes: owner(({ o }, c) => answer(c, 'notes', { rows: o.notes?.() ?? [] })),
   kageletInfo: owner(({ o }, c, m) => answer(c, 'kageletInfo', typeof m.name !== 'string' ? { refused: 'say which kagelet' } : o.kageletInfo?.(m.name) ?? { refused: 'this hub cannot show kagelets' })),
   spend: read(({ o }, c) => answer(c, 'spend', o.spend?.() ?? { today: 0, turns: 0 })),
+  people: owner(({ o }, c) => answer(c, 'people', { names: o.people?.() ?? {} })),
   verdict: owner(({ o }, c, m) => answer(c, 'verdict', typeof m.id !== 'string' || !['allow', 'deny'].includes(m.behavior as string) ? { refused: 'answer allow or deny' }
     : !o.verdict ? { refused: 'this hub cannot answer cards' } : o.verdict(m.id, m.behavior as 'allow' | 'deny', m.always === true || undefined) ? { ok: true } : { refused: 'that card is already answered or gone' })),
   update: update(({ o }, c, m) => {

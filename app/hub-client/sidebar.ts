@@ -38,7 +38,7 @@ function chatGroups(rows: Fields[], now: number): ChatGroup[] {
     if (!key || !place || !state || isLane(key)) return [];
     const connector = text(r.connector) ?? 'slack', topic = text(r.topic);
     const sub = topic ? (connector === 'slack' ? place : `${sourceOf(connector)} · ${place}`) : connector === 'slack' ? undefined : sourceOf(connector);
-    const row: SideRow = { kind: 'chat', key, title: topic ?? place, ...(sub && { sub }), mark: CHAT_MARKS[state] ?? glyphOf(connector, key), meta: at ? ageLabel(at, now) : '', opens: [key] };
+    const row: SideRow = { kind: 'chat', key, title: topic ?? place, ...(sub && { sub }), mark: CHAT_MARKS[state] ?? glyphOf(connector, key, place), meta: at ? ageLabel(at, now) : '', opens: [key] };
     return [{ at, row }];
   }).sort((a, b) => b.at - a.at);
   const titles: ChatGroup['title'][] = ['Today', 'This week', 'Older'];
@@ -47,7 +47,7 @@ function chatGroups(rows: Fields[], now: number): ChatGroup[] {
 
 const isLane = (key: string) => key.includes('#side-');
 const GLYPHS: Record<string, RowMark> = { mac: 'mac', email: 'mail', voice: 'voice', siri: 'voice', sms: 'voice', whatsapp: 'voice', meeting: 'voice', github: 'code' };
-const glyphOf = (connector: string, key: string): RowMark => GLYPHS[connector] ?? (/^D[A-Z0-9]+:/.test(key) ? 'dm' : 'channel');
+const glyphOf = (connector: string, key: string, place: string): RowMark => GLYPHS[connector] ?? (/^D[A-Z0-9]+:/.test(key) || /^(group )?DM\b/.test(place) ? 'dm' : 'channel');
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
 const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
 const when = (v: unknown) => { const at = Date.parse(text(v) ?? ''); return Number.isNaN(at) ? undefined : at; };
@@ -66,7 +66,7 @@ function kageletBrief(r: Fields, name: string, state: string): KageletBrief {
 const NAME_MAX = 48;
 
 export function jobName(prompt: string): string {
-  const clause = prompt.split(/[.:;(]\s|[.:;]$|\(/)[0]!.trim();
+  const clause = prompt.replace(/^\s*\([^)]*\)\s*/, '').split(/[.:;(]\s|[.:;]$|\(/)[0]!.trim();
   if (clause.length <= NAME_MAX) return clause;
   const cut = clause.slice(0, NAME_MAX + 1);
   return `${cut.slice(0, cut.lastIndexOf(' ')).replace(/[,\s]+$/, '')}…`;
@@ -82,12 +82,13 @@ function needsRows(rows: Fields[], now: number): SideRow[] {
 
 function jobRows(rows: Fields[]): SideRow[] {
   return rows.flatMap((r): SideRow[] => {
-    const key = text(r.id), prompt = text(r.prompt) ?? text(r.place), chat = text(r.key), place = text(r.place) ?? '';
-    if (!key || !prompt) return [];
+    const key = text(r.id), prompt = text(r.prompt) ?? '', chat = text(r.key), place = text(r.place) ?? '';
+    if (!key) return [];
     const opens = chat ? [chat.includes('#') ? chat : `${chat}#side-job-${key}`, chat] : [];
-    const base = { kind: 'job' as const, key, title: jobName(prompt), meta: place, opens, info: jobInfo(r, key, prompt, place) };
-    if (r.paused === true) return [{ ...base, sub: 'paused', mark: 'pause' }];
-    return [{ ...base, sub: text(r.when) ?? '', mark: r.trigger ? 'watch' : 'sched' }];
+    const at = (what: string) => [what, place].filter(Boolean).join(' · ');
+    const base = { kind: 'job' as const, key, title: jobName(prompt) || place || key, meta: '', opens, info: jobInfo(r, key, prompt, place) };
+    if (r.paused === true) return [{ ...base, sub: at('paused'), mark: 'pause' }];
+    return [{ ...base, sub: at(text(r.when) ?? ''), mark: r.trigger ? 'watch' : 'sched' }];
   });
 }
 

@@ -88,7 +88,7 @@ export function App() {
   }, []);
   useEffect(check, [check]);
   const live = useLiveSidebar(health?.kind === 'ready');
-  const { cards, notes, answered } = useInbox(health?.kind === 'ready');
+  const { cards, notes, names, answered } = useInbox(health?.kind === 'ready');
   const sidebar = live;
   const [openRow, setOpenRow] = useState<SideRow>();
   const [composing, setComposing] = useState(false);
@@ -105,7 +105,7 @@ export function App() {
   if (ready && composing) return <NewChat nav={nav} navFoot={navFoot} tools={tools} onStarted={(key, title) => open({ kind: 'chat', key, title, mark: 'work', meta: 'now', opens: [key] })} />;
   const places = sidebar ? [...sidebar.chats.flatMap(group => group.rows), ...sidebar.kagelets, ...sidebar.jobs] : [];
   const placeOf = (key: string) => places.find(r => r.key === key || r.opens?.includes(key))?.title;
-  if (ready && row && sidebar) return <ChatScreen nav={nav} navFoot={navFoot} tools={tools} row={row} sidebar={sidebar} cards={{ all: cards, placeOf, answered }} notes={notes} onOpen={open} />;
+  if (ready && row && sidebar) return <ChatScreen nav={nav} navFoot={navFoot} tools={tools} row={row} sidebar={sidebar} cards={{ all: cards, placeOf, answered }} notes={notes} names={names} onOpen={open} />;
   return (
     <Shell nav={nav} navFoot={navFoot} title="Kage" tools={tools}>
       <Body health={health} checking={checking} onRetry={check} />

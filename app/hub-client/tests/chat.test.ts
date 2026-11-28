@@ -123,3 +123,8 @@ test("Kage's plumbing (loading a tool) is not a step, so it never counts as work
   assert.deepEqual(items.map(i => i.kind === 'work' ? [i.summary, i.steps.map(s => s.id)] : i.kind), [['Ran 1 command', ['b']]])
   assert.deepEqual(chatItems([step('a', 'ToolSearch'), result('a')], false), [])
 })
+
+test('a note Kage already showed is not shown again, so an hourly warning reads once', () => {
+  const notes = [{ at: 1, text: 'GitHub refused the check' }, { at: 2, text: 'Slack is back' }, { at: 3, text: 'GitHub refused the check' }]
+  assert.deepEqual(chatItems([], false, notes).map(i => i.kind === 'work' ? '' : i.text), ['GitHub refused the check', 'Slack is back'])
+})

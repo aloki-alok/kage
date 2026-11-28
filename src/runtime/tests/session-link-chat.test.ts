@@ -27,6 +27,7 @@ function hub(t: { after: (f: () => void) => void }) {
     notes: () => [{ at: 2, text: 'Slack is back' }],
     kageletInfo: name => (name === 'dials' ? { name, job: 'count dials', runs: [] } : { refused: `no kagelet is named ${name}` }),
     spend: () => ({ today: 2, turns: 3 }),
+    people: () => ({ U0TEST1: 'Bo Test' }),
     verdict: (id, behavior, always) => { verdicts.push([id, behavior, always]); return id === 'abcde' },
     chat: (key, after) => { asked.push([key, after]); return { session: 's1', entries: [{ kind: 'asked', at: 1, text: 'hi' }], next: 42 } },
   })
@@ -87,4 +88,10 @@ test("only the owner key reads a kagelet's details, and any reader sees today's 
   assert.deepEqual(await h.ask({ type: 'kageletInfo', ownerKey: KEY, name: 'gone' }), { type: 'kageletInfo', refused: 'no kagelet is named gone' })
   assert.match((await h.ask({ type: 'kageletInfo', readToken: readToken(KEY), name: 'dials' }))?.refused ?? '', /owner key/)
   assert.deepEqual(await h.ask({ type: 'spend', readToken: readToken(KEY) }), { type: 'spend', today: 2, turns: 3 })
+})
+
+test('only the owner key reads the names Kage knows for Slack ids', async t => {
+  const h = hub(t)
+  assert.deepEqual(await h.ask({ type: 'people', ownerKey: KEY }), { type: 'people', names: { U0TEST1: 'Bo Test' } })
+  assert.match((await h.ask({ type: 'people', readToken: readToken(KEY) }))?.refused ?? '', /owner key/)
 })

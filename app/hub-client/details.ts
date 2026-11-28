@@ -69,3 +69,15 @@ export async function fetchSpend(): Promise<Spend | undefined> {
   const got = await getJson('/api/spend');
   return got.status === 'closed' ? undefined : readSpend(got.status, got.body);
 }
+
+const SLACK_ID = /^[UW][A-Z0-9]{2,}$/;
+
+export function readPeople(status: number, body: unknown): Record<string, string> {
+  if (status !== 200 || !isObject(body) || !isObject(body.names)) return {};
+  return Object.fromEntries(Object.entries(body.names).filter((e): e is [string, string] => SLACK_ID.test(e[0]) && typeof e[1] === 'string'));
+}
+
+export async function fetchPeople(): Promise<Record<string, string>> {
+  const got = await getJson('/api/people');
+  return got.status === 'closed' ? {} : readPeople(got.status, got.body);
+}

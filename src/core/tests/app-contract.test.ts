@@ -59,6 +59,7 @@ test("the page reads the open approval cards and Kage's notes to the owner by GE
   assert.deepEqual(at('GET', '/api/kagelet?name=dials'), { kind: 'kagelet', name: 'dials' })
   assert.equal(at('GET', '/api/kagelet').kind, 'refuse')
   assert.deepEqual(at('GET', '/api/spend'), { kind: 'ask', question: 'spend' })
+  assert.deepEqual(at('GET', '/api/people'), { kind: 'people' })
   assert.equal(at('POST', '/api/notes').kind, 'refuse')
 })
 
