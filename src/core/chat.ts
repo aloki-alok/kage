@@ -56,12 +56,22 @@ function fromAssistant(b: Block, at: number, mask: Mask): ChatEntry[] {
   return [{ kind: 'step', at, id: b.id ?? '', tool: toolName(b.name), title: short(stepTitle(i)), detail: cut(detailOf(i)) }]
 }
 
+const PERSON = /^(?:Task from [^:\n]{1,60}|[A-Z][A-Za-z]{1,20} task from [^:\n]{1,160}|From the owner, typed in the Kage app|Teammate task \([^,)\n]*, ([^,)\n]+), not the owner\)):\s*/
+
+function taskEntry(content: string, at: number, mask: Mask): ChatEntry {
+  const tagged = content.startsWith('<channel '), body = channelBody(content).trim()
+  const person = PERSON.exec(body)
+  if (tagged && !person) return { kind: 'wake', at, text: mask(body) }
+  if (!person) return { kind: 'asked', at, text: mask(body) }
+  return { kind: 'asked', at, text: mask(body.slice(person[0].length)), ...person[1] && { who: mask(person[1].trim()) } }
+}
+
 function entriesOf(raw: string, mask: Mask): ChatEntry[] {
   let r: Line
   try { r = JSON.parse(raw) } catch { return [] }
   if (r.isMeta) return []
   const at = Date.parse(r.timestamp ?? '') || 0, content = r.message?.content
-  if (r.type === 'user' && typeof content === 'string') return [{ kind: 'asked', at, text: mask(channelBody(content).trim()) }]
+  if (r.type === 'user' && typeof content === 'string') return [taskEntry(content, at, mask)]
   if (!Array.isArray(content)) return []
   if (r.type === 'assistant') return (content as Block[]).flatMap(b => fromAssistant(b, at, mask))
   if (r.type === 'user') return (content as Block[]).filter(b => b.type === 'tool_result').map(b => resultOf(b, at, mask))

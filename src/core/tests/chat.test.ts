@@ -8,12 +8,27 @@ const assistant = (...content: object[]) => line({ type: 'assistant', message: {
 const results = (...content: object[]) => line({ type: 'user', message: { content } })
 const none = (s: string) => s
 
-test('a thread message shows its whole body without the channel tag, and a typed line shows as it was typed', () => {
-  const task = '<channel source="kage" channel="C1" thread_ts="5.5" place="DM" permalink="">\nTask from Sam: check the deploy\nand the logs\n</channel>'
-  assert.deepEqual(chatEntries([line({ type: 'user', message: { content: task } }), line({ type: 'user', message: { content: 'look again' } })], none), [
-    { kind: 'asked', at: Date.parse(at), text: 'Task from Sam: check the deploy\nand the logs' },
+const task = (body: string) => line({ type: 'user', message: { content: `<channel source="kage" channel="C1" thread_ts="5.5" place="DM" permalink="">\n${body}\n</channel>` } })
+
+test('a message from a person shows only what they wrote, a teammate is named, and a typed line shows as it was typed', () => {
+  assert.deepEqual(chatEntries([
+    task('Task from Sam: check the deploy\nand the logs'),
+    task('Teammate task (U0TEST1, Bo Test, not the owner): <@U0KAGE> why is the dialer slow?'),
+    task('From the owner, typed in the Kage app: ship it'),
+    task('WhatsApp task from Alok (their own message in WhatsApp): are calls ok?'),
+    line({ type: 'user', message: { content: 'look again' } }),
+  ], none), [
+    { kind: 'asked', at: Date.parse(at), text: 'check the deploy\nand the logs' },
+    { kind: 'asked', at: Date.parse(at), text: '<@U0KAGE> why is the dialer slow?', who: 'Bo Test' },
+    { kind: 'asked', at: Date.parse(at), text: 'ship it' },
+    { kind: 'asked', at: Date.parse(at), text: 'are calls ok?' },
     { kind: 'asked', at: Date.parse(at), text: 'look again' },
   ])
+})
+
+test("a task Kage gave itself (a scheduled run, a tripwire, an approval answer) is a wake, not a person's message", () => {
+  const wakes = ['Scheduled run of job ab12 (0 * * * *): count dials', 'Tripwire of job b7a1 (*/15 * * * *): the probe ran', 'Approval answer: The owner said yes', 'You are the kagelet "seo", run by Kage']
+  assert.deepEqual(chatEntries(wakes.map(task), none).map(e => [e.kind, 'text' in e ? e.text : '']), wakes.map(w => ['wake', w]))
 })
 
 test("Kage's reply, its own words and each tool step come out in order, with the step's full input", () => {

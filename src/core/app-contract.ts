@@ -11,7 +11,8 @@ export const OPEN_TOKEN_MS = 60_000
 export const APP_SESSION_MS = 30 * 24 * 3_600_000
 
 export type ChatEntry =
-  | { kind: 'asked' | 'note' | 'reply'; at: number; text: string }
+  | { kind: 'asked'; at: number; text: string; who?: string }
+  | { kind: 'note' | 'reply' | 'wake'; at: number; text: string }
   | { kind: 'step'; at: number; id: string; tool: string; title: string; detail: string }
   | { kind: 'result'; at: number; of: string; text: string; failed: boolean; images: number }
 
