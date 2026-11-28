@@ -1,9 +1,6 @@
+import type { ChatEntry } from './app-contract.ts'
 import { REPLY_TOOL, short, stepTitle, toolName } from './transcript.ts'
 
-export type ChatEntry =
-  | { kind: 'asked' | 'note' | 'reply'; at: number; text: string }
-  | { kind: 'step'; at: number; id: string; tool: string; title: string; detail: string }
-  | { kind: 'result'; at: number; of: string; text: string; failed: boolean; images: number }
 
 const KEEP = 20_000
 export const TOKEN_SHAPES: [RegExp, string][] = [

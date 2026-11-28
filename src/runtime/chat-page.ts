@@ -1,5 +1,6 @@
 import { statSync } from 'node:fs'
-import { chatEntries, maskSecrets, type ChatEntry } from '../core/chat.ts'
+import type { ChatEntry } from '../core/app-contract.ts'
+import { chatEntries, maskSecrets } from '../core/chat.ts'
 import { linkToken, readToken } from './owner-key.ts'
 import { newLines } from './transcript-tail.ts'
 

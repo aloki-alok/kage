@@ -9,6 +9,11 @@ export const APP_BRIDGE_MARK = 'kage-app-bridge'
 export const OPEN_TOKEN_MS = 60_000
 export const APP_SESSION_MS = 30 * 24 * 3_600_000
 
+export type ChatEntry =
+  | { kind: 'asked' | 'note' | 'reply'; at: number; text: string }
+  | { kind: 'step'; at: number; id: string; tool: string; title: string; detail: string }
+  | { kind: 'result'; at: number; of: string; text: string; failed: boolean; images: number }
+
 export type AppRoute =
   | { kind: 'refuse'; status: 400 | 404 | 405 | 421; why: string }
   | { kind: 'ping' }
