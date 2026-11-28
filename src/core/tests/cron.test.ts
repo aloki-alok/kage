@@ -163,6 +163,20 @@ describe('a schedule in words', () => {
     assert.equal(cadence('0 9 6 11 1'), '0 9 6 11 1')
     assert.equal(cadence('*/7 * * * *'), '*/7 * * * *')
   })
+  test('hour steps and hour lists read as plain English', () => {
+    assert.equal(cadence('0 * * * *'), 'hourly')
+    assert.equal(cadence('0 */2 * * *'), 'every 2 hours')
+    assert.equal(cadence('0 */4 * * *'), 'every 4 hours')
+    assert.equal(cadence('15 */3 * * *'), 'every 3 hours at :15')
+    assert.equal(cadence('0 11,16,22 * * *'), 'daily at 11:00, 16:00 and 22:00')
+    assert.equal(cadence('30 4,10,16,22 * * *'), 'daily at 04:30, 10:30, 16:30 and 22:30')
+    assert.equal(cadence('0 14-22/2,12 * * *'), 'daily at 12:00, 14:00, 16:00, 18:00, 20:00 and 22:00')
+    assert.equal(cadence('5 10-20/2,22 * * *'), 'daily at 10:05, 12:05, 14:05, 16:05, 18:05, 20:05 and 22:05')
+    assert.equal(cadence('0 9 * * 1'), 'daily at 09:00, Mondays')
+    assert.equal(cadence('0 0-23/2 * * *'), 'every 2 hours')
+    assert.equal(cadence('0 1-23/2 * * *'), '12 times a day')
+    assert.equal(cadence('0 9,11,13,15,17,19,21,23,1 * * *'), '9 times a day')
+  })
 })
 
 test('a schedule prompt reads without the Slack ids the hub needs', () => {
