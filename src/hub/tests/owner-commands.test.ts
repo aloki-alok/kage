@@ -119,11 +119,11 @@ test('the app starts a new Mac chat as an owner task in a session of its own, na
 })
 
 test('a Slack thread where Kage asked the owner, with no session yet, takes the answer like a reply in that thread', () => {
-  const asked = ['D0TEST1:3.3', 'wa:9', 'D0TEST1:5.5#side-job-x', 'ag/D0TEST1:6.6'].map(k => `2026-11-01T00:00:00.000Z\topen\t${k}\t\tMerge PR 2391?\n`).join('')
+  const asked = ['D0TEST1:3.3', 'wa:9', 'D0TEST1:5.5#side-job-x', 'ag/D0TEST1:6.6'].map(k => `2026-11-01T00:00:00.000Z\topen\t${k}\t\t<@U0TEST1> <!channel> Merge PR 2391 after the staging checks pass and the migration ran, ok? 🚀\n`).join('')
   const answered = `${asked}2026-11-01T00:01:00.000Z\tanswered\tD0TEST1:3.3\t\t\n`
   const t = owner({ waiting: asked })
   assert.deepEqual(t.c.tell('D0TEST1:3.3', 'yes, merge it'), { ok: true })
-  assert.deepEqual(t.calls, ['seen D0TEST1:3.3 Merge PR 2391?', 'closed D0TEST1:3.3', 'trust D0TEST1:3.3', 'task D0TEST1:3.3'])
+  assert.deepEqual(t.calls, ['seen D0TEST1:3.3 Merge PR 2391 after the staging checks pass and the migratio', 'closed D0TEST1:3.3', 'trust D0TEST1:3.3', 'task D0TEST1:3.3'])
   const waiting = answered
   t.calls.length = 0
   assert.deepEqual(t.c.tell('D0TEST1:3.3', 'and the next one'), { ok: true })

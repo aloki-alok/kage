@@ -46,13 +46,15 @@ function lostWhilePaused({ limits }: Options): { refused: string } | undefined {
 const macTask = (chat: string, place: string, text: string) =>
   taskAsOwner({ content: typedInApp(text), meta: { channel: 'mac', thread_ts: chat, place, permalink: '' }, origin: { channel: 'mac', ts: '' } })
 
+const placeFromQuestion = (what: string) => [...what.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim()].slice(0, 60).join('').trim()
+
 function threadOf(o: Options, key: string): { conversation: Conversation; place: string } | undefined {
   const saved = o.store.conversation(key)
   if (saved) return saved
   const question = openWaiting(o.ledgers.text('waiting')).find(w => w.thread === key)
   const parsed = question && isSlackThreadKey(key) ? parseSessionKey(key, o.botDm) : undefined
   if (!question || !parsed) return undefined
-  const place = question.what.slice(0, 60) || o.placeOf(key)
+  const place = placeFromQuestion(question.what) || o.placeOf(key)
   o.store.seen(key, parsed.conversation, place, Date.now())
   return { conversation: parsed.conversation, place }
 }
