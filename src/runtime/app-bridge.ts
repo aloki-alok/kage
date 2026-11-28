@@ -57,7 +57,7 @@ function parsedJson(text: string): unknown {
   }
 }
 
-async function ask(json: Json, res: ServerResponse, sock: string, question: { type: AppQuestion | AppAction } & ({ readToken: string } | { ownerKey: string })) {
+async function ask(json: Json, res: ServerResponse, sock: string, question: { type: AppQuestion | AppAction | 'chat'; key?: string; after?: number } & ({ readToken: string } | { ownerKey: string })) {
   try {
     const answer = await askSocket<{ refused?: string }>(sock, question)
     json(res, answer.refused ? 403 : 200, answer)
@@ -79,6 +79,27 @@ async function serveFile(json: Json, req: IncomingMessage, res: ServerResponse, 
   }
 }
 
+type Owner = { json: Json; sock: string; ownerKey: string; signedIn: (req: IncomingMessage) => boolean }
+
+function asOwner({ json, sock, ownerKey, signedIn }: Owner) {
+  function readChat(req: IncomingMessage, res: ServerResponse, { key, after }: Extract<AppRoute, { kind: 'chat' }>) {
+    if (!signedIn(req)) return json(res, 401, { error: 'run kage app to sign in' })
+    const site = req.headers['sec-fetch-site']
+    if (site !== undefined && site !== 'same-origin') return json(res, 403, { error: 'only the app itself may read a chat' })
+    return ask(json, res, sock, { type: 'chat', key, ...after !== undefined && { after }, ownerKey })
+  }
+  async function act(req: IncomingMessage, res: ServerResponse, action: AppAction) {
+    if (!signedIn(req)) return json(res, 401, { error: 'run kage app to sign in' })
+    if (req.headers.origin !== `http://${req.headers.host}`) return json(res, 403, { error: 'only the app itself may act' })
+    const body = await readBody(req, ACTION_BYTES)
+    if (!body) return json(res, 413, { error: 'that request is too large' })
+    const fields = actionFields(action, parsedJson(body.toString('utf8')))
+    if (!fields) return json(res, 400, { error: `that is not a valid ${action}` })
+    return ask(json, res, sock, { type: action, ...fields, ownerKey })
+  }
+  return { act, readChat }
+}
+
 export function appBridge(o: Bridge) {
   const now = o.now ?? Date.now
   const read = readToken(o.ownerKey), opener = appToken(o.ownerKey)
@@ -91,15 +112,7 @@ export function appBridge(o: Bridge) {
   const signedIn = (req: IncomingMessage) => sessions.valid(cookieValue(req.headers.cookie, APP_COOKIE))
   const json = jsonHiding(reveals)
 
-  async function act(req: IncomingMessage, res: ServerResponse, action: AppAction) {
-    if (!signedIn(req)) return json(res, 401, { error: 'run kage app to sign in' })
-    if (req.headers.origin !== `http://${req.headers.host}`) return json(res, 403, { error: 'only the app itself may act' })
-    const body = await readBody(req, ACTION_BYTES)
-    if (!body) return json(res, 413, { error: 'that request is too large' })
-    const fields = actionFields(action, parsedJson(body.toString('utf8')))
-    if (!fields) return json(res, 400, { error: `that is not a valid ${action}` })
-    return ask(json, res, o.sock, { type: action, ...fields, ownerKey: o.ownerKey })
-  }
+  const { act, readChat } = asOwner({ json, sock: o.sock, ownerKey: o.ownerKey, signedIn })
 
   async function answer(req: IncomingMessage, res: ServerResponse, route: AppRoute) {
     switch (route.kind) {
@@ -116,6 +129,7 @@ export function appBridge(o: Bridge) {
         return res.end()
       case 'ask': return signedIn(req) ? ask(json, res, o.sock, { type: route.question, readToken: read }) : json(res, 401, { error: 'run kage app to sign in' })
       case 'act': return act(req, res, route.action)
+      case 'chat': return readChat(req, res, route)
       case 'events':
         if (!signedIn(req)) return json(res, 401, { error: 'run kage app to sign in' })
         res.writeHead(200, { ...SAFE_HEADERS, 'content-type': 'text/event-stream', 'cache-control': 'no-store' })

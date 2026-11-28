@@ -18,6 +18,7 @@ export type AppRoute =
   | { kind: 'ask'; question: AppQuestion }
   | { kind: 'events' }
   | { kind: 'act'; action: AppAction }
+  | { kind: 'chat'; key: string; after?: number }
   | { kind: 'file'; path: string }
 
 const refuse = (status: 400 | 404 | 405 | 421, why: string): AppRoute => ({ kind: 'refuse', status, why })
@@ -35,6 +36,13 @@ export function actionFields(action: AppAction, body: unknown): Record<string, s
     case 'tell': return typeof text === 'string' ? { key, text } : undefined
     case 'end': return cut === undefined || typeof cut === 'boolean' ? { key, cut: cut === true } : undefined
   }
+}
+
+function chatRoute(params: URLSearchParams): AppRoute {
+  const key = params.get('key'), after = params.get('after')
+  if (!key) return refuse(400, 'say which chat to read')
+  if (after === null) return { kind: 'chat', key }
+  return /^\d{1,15}$/.test(after) ? { kind: 'chat', key, after: Number(after) } : refuse(400, 'after is a byte count')
 }
 
 function staticPath(pathname: string): AppRoute {
@@ -57,6 +65,7 @@ export function appRoute(method: string, url: string, host: string | undefined, 
   if (pathname === '/open') return get ? { kind: 'open', token: searchParams.get('t') ?? '' } : wrongMethod
   if (pathname === '/api/ping') return get ? { kind: 'ping' } : wrongMethod
   if (pathname === '/api/events') return get ? { kind: 'events' } : wrongMethod
+  if (pathname === '/api/chat') return get ? chatRoute(searchParams) : wrongMethod
   if (pathname.startsWith('/api/act/')) {
     const name = pathname.slice('/api/act/'.length)
     if (!post) return wrongMethod

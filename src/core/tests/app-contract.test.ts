@@ -43,6 +43,15 @@ test('the page opens one live stream of changes, by GET only', () => {
   assert.equal(at('POST', '/api/events').kind, 'refuse')
 })
 
+test('the page reads one chat by its key, from an optional byte cursor, by GET only', () => {
+  assert.deepEqual(at('GET', '/api/chat?key=slack%3AC1%3A5.5&after=10'), { kind: 'chat', key: 'slack:C1:5.5', after: 10 })
+  assert.deepEqual(at('GET', '/api/chat?key=dm'), { kind: 'chat', key: 'dm' })
+  for (const bad of ['/api/chat', '/api/chat?key=', '/api/chat?key=dm&after=-1', '/api/chat?key=dm&after=ten', '/api/chat?key=dm&after=1e3']) {
+    assert.equal(at('GET', bad).kind === 'refuse' && (at('GET', bad) as { status: number }).status, 400, bad)
+  }
+  assert.equal(at('POST', '/api/chat?key=dm').kind, 'refuse')
+})
+
 test('a request path that is not a valid URL gets 400, so a web page cannot crash the bridge with one', () => {
   for (const url of ['//[', '//a:b'])
     assert.deepEqual(at('GET', url), { kind: 'refuse', status: 400, why: 'that path is not valid' }, url)

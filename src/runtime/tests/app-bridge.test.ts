@@ -216,6 +216,24 @@ test('an action from another page, with no session, or with a bad body never rea
   assert.deepEqual(hub.asked.filter(q => q.type === 'tell'), [])
 })
 
+test('a signed-in page reads a chat through the hub as the owner, and with no session the hub is never asked', async t => {
+  const { port, hub, signIn } = await setup(t, q => ({ type: q.type, session: 's1', entries: [], next: 9 }))
+  assert.equal((await call(port, 'GET', '/api/chat?key=dm&after=4')).status, 401)
+  const cookie = await signIn()
+  const r = await call(port, 'GET', '/api/chat?key=dm&after=4', { cookie })
+  assert.equal(r.status, 200, r.body)
+  assert.deepEqual(JSON.parse(r.body), { type: 'chat', session: 's1', entries: [], next: 9 })
+  assert.deepEqual(hub.asked, [{ type: 'chat', key: 'dm', after: 4, ownerKey: KEY }])
+})
+
+test("a chat read that the browser marks as from another page gets 403, so another local port's page cannot load it", async t => {
+  const { port, hub, signIn } = await setup(t, q => ({ type: q.type, session: 's1', entries: [], next: 9 }))
+  const cookie = await signIn()
+  for (const site of ['same-site', 'cross-site', 'none']) assert.equal((await call(port, 'GET', '/api/chat?key=dm', { cookie, 'sec-fetch-site': site })).status, 403, site)
+  assert.equal((await call(port, 'GET', '/api/chat?key=dm', { cookie, 'sec-fetch-site': 'same-origin' })).status, 200)
+  assert.equal(hub.asked.length, 1)
+})
+
 function stream(port: number, cookie: string) {
   let text = ''
   const req = request({ host: '127.0.0.1', port, path: '/api/events', headers: { host: `127.0.0.1:${port}`, cookie } })

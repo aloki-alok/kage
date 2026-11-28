@@ -11,6 +11,7 @@ The owner can do everything in the app that they do in Slack or in their termina
 3. A request to act must carry the session cookie and the loopback Host (ADR 0027), and its `Origin` must be the bridge's own origin. Any other request to act gets 403 and never reaches the hub.
 4. A task the owner types in the app is an owner task, with the owner's tools and trust. The guards for teammates, agents and outside text stay as they are (ADR 0004, 0005), because they protect the owner from other people, not from themselves.
 5. A chat started in the app is a Mac chat. It has its own session, and its replies show only in the app.
+6. Reading a chat with `GET /api/chat?key=<key>&after=<bytes>` also goes to the hub with the owner key, not the read token. A transcript holds every thread's private words, and an owner thread's read token must not reach them. The hub masks each saved secret, the owner key and the tokens made from it before the answer leaves. The bridge refuses a read that the browser marks with a `Sec-Fetch-Site` other than `same-origin`.
 
 ## Why
 
@@ -21,4 +22,5 @@ The `Origin` check is what makes a session cookie safe to act with. A browser se
 ## How it is checked
 
 - `src/core/tests/app-contract.test.ts`: only the listed actions route, and only by POST.
-- `src/runtime/tests/app-bridge.test.ts`: an action without a session, with another `Origin`, or with none gets 401 or 403 and never reaches the hub. A listed action reaches the fake hub with the owner key.
+- `src/runtime/tests/session-link-chat.test.ts` and `src/runtime/tests/chat-page.test.ts`: only the owner key reads a chat, and no secret survives in one.
+- `src/runtime/tests/app-bridge.test.ts`: a chat read from another page gets 403. An action without a session, with another `Origin`, or with none gets 401 or 403 and never reaches the hub. A listed action reaches the fake hub with the owner key.
