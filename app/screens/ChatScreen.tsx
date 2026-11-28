@@ -5,8 +5,8 @@ import { Composer } from '../design/Composer.tsx';
 import { Banner, EmptyState, Skeleton } from '../design/Feedback.tsx';
 import { Button } from '../design/Button.tsx';
 import { PanelBody, PanelHead, PanelLine, PanelSection } from '../design/Panel.tsx';
-import type { AppCard } from '../../src/core/app-contract.ts';
-import { act, cardsIn, chatItems, type ChatItem, type WorkStep } from '../hub-client/chat.ts';
+import { MAIN_CHAT, type AppCard } from '../../src/core/app-contract.ts';
+import { act, cardsIn, chatItems, type ChatItem, type Note, type WorkStep } from '../hub-client/chat.ts';
 import { ApprovalCard } from './ApprovalCard.tsx';
 import type { SideRow } from '../hub-client/sidebar.ts';
 import { useChatLog, type ChatState } from './useChatLog.ts';
@@ -121,10 +121,10 @@ function useStopKeys(working: boolean, panelOpen: boolean, stop: () => void) {
   }, [working, panelOpen, stop]);
 }
 
-export function ChatScreen({ nav, tools, chat, working, cards }: { nav: ReactNode; tools: ReactNode; chat: SideRow; working: boolean; cards: Cards }) {
+export function ChatScreen({ nav, tools, chat, working, cards, notes }: { nav: ReactNode; tools: ReactNode; chat: SideRow; working: boolean; cards: Cards; notes: Note[] }) {
   const state = useChatLog(chat.key);
   const entries = state.log?.entries ?? [];
-  const items = chatItems(entries, working);
+  const items = chatItems(entries, working, chat.key === MAIN_CHAT ? notes : []);
   const asked = entries.filter(e => e.kind === 'asked').length;
   const [send, setSend] = useState<Send>({ draft: '', sending: false });
   const [open, setOpen] = useState<string>();
@@ -144,8 +144,8 @@ export function ChatScreen({ nav, tools, chat, working, cards }: { nav: ReactNod
   const stop = () => void act('end', { key: chat.key, cut: true }).then(r => setSend(s => ({ ...s, problem: r.ok ? undefined : r.why })));
   useStopKeys(working, Boolean(work), stop);
 
-  const shown = cardsIn(cards.all, chat.key).map(card =>
-    <ApprovalCard key={card.id} card={card} place={card.key === chat.key ? undefined : cards.placeOf(card.key)} onAnswered={cards.answered} />);
+  const shown = cardsIn(cards.all, chat).map(card =>
+    <ApprovalCard key={card.id} card={card} place={chat.key === MAIN_CHAT ? cards.placeOf(card.key) : undefined} onAnswered={cards.answered} />);
   const offline = state.problem && state.problem.kind !== 'failed' ? PROBLEMS[state.problem.kind] : undefined;
   return (
     <Shell

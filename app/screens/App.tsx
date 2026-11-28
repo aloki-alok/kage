@@ -7,7 +7,7 @@ import { openLive } from '../hub-client/live.ts';
 import { MAIN_ROW, readSidebar, type Sidebar } from '../hub-client/sidebar.ts';
 import { SidebarNav } from './SidebarNav.tsx';
 import { ChatScreen } from './ChatScreen.tsx';
-import { useCards } from './useCards.ts';
+import { useInbox } from './useInbox.ts';
 import { NewChat } from './NewChat.tsx';
 import { IconButton } from '../design/Button.tsx';
 import { Icon } from '../design/Icon.tsx';
@@ -76,7 +76,7 @@ export function App() {
   }, []);
   useEffect(check, [check]);
   const live = useLiveSidebar(health?.kind === 'ready');
-  const { cards, answered } = useCards(health?.kind === 'ready');
+  const { cards, notes, answered } = useInbox(health?.kind === 'ready');
   const sidebar = live && cards.length ? { ...live, pinned: { ...live.pinned, mark: live.pinned.mark === 'work' ? 'work' as const : 'needs' as const, meta: cards.length === 1 ? '1 card waits' : `${cards.length} cards wait` } } : live;
   const [openKey, setOpenKey] = useState<string>();
   const [composing, setComposing] = useState(false);
@@ -95,7 +95,7 @@ export function App() {
   if (ready && composing) return <NewChat nav={nav} tools={tools} onStarted={(key, title) => open({ key, title, mark: 'work', meta: 'Mac · now' })} />;
   const rows = sidebar ? [...sidebar.chats.flatMap(group => group.rows), ...sidebar.kagelets] : [];
   const placeOf = (key: string) => rows.find(row => row.key === key || row.opens?.includes(key))?.title;
-  if (ready && chat) return <ChatScreen nav={nav} tools={tools} chat={chat} working={chat.mark === 'work'} cards={{ all: cards, placeOf, answered }} />;
+  if (ready && chat) return <ChatScreen nav={nav} tools={tools} chat={chat} working={chat.mark === 'work'} cards={{ all: cards, placeOf, answered }} notes={notes} />;
   return (
     <Shell nav={nav} title="Kage" tools={tools}>
       <Body health={health} checking={checking} onRetry={check} />

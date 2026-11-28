@@ -3,6 +3,7 @@ import { MAIN_CHAT, type AppAction, type AppCard, type ChatEntry } from '../../s
 export type ChatLog = { session: string; next: number; entries: ChatEntry[] };
 type Trouble = { kind: 'signed-out' } | { kind: 'hub-down' } | { kind: 'closed' } | { kind: 'failed'; why: string };
 export type CardsRead = { kind: 'cards'; cards: AppCard[] } | Trouble;
+export type NotesRead = { kind: 'notes'; notes: Note[] } | Trouble;
 export type ChatRead =
   | { kind: 'page'; page: ChatLog }
   | { kind: 'signed-out' }
@@ -52,11 +53,24 @@ function workItem(g: Group, last: boolean, working: boolean): ChatItem {
   return { kind: 'work', key: g.key, summary, state, ...(took && { took }), steps: g.steps };
 }
 
-export function chatItems(entries: readonly ChatEntry[], working: boolean): ChatItem[] {
+export type Note = { at: number; text: string };
+
+export function chatItems(entries: readonly ChatEntry[], working: boolean, notes: readonly Note[] = []): ChatItem[] {
   const out: (ChatItem | Group)[] = [];
   const steps = new Map<string, { s: WorkStep; g: Group }>();
+  const seen = new Map<number, number>();
   let group: Group | undefined;
+  let next = 0;
+  const notesUntil = (at: number) => {
+    for (; next < notes.length && notes[next]!.at <= at; next++) {
+      const n = notes[next]!, twin = seen.get(n.at) ?? 0;
+      seen.set(n.at, twin + 1);
+      group = undefined;
+      out.push({ kind: 'reply', key: twin ? `note-${n.at}-${twin}` : `note-${n.at}`, text: n.text });
+    }
+  };
   entries.forEach((e, i) => {
+    if (e.kind !== 'result') notesUntil(e.at);
     if (e.kind === 'asked' || e.kind === 'note' || e.kind === 'reply') {
       group = undefined;
       return out.push({ kind: e.kind, key: `${i}`, text: e.text });
@@ -75,6 +89,7 @@ export function chatItems(entries: readonly ChatEntry[], working: boolean): Chat
     group.steps.push(s);
     group.to = Math.max(group.to, e.at);
   });
+  notesUntil(Infinity);
   return out.map((item, i, all) => ('kind' in item ? item : workItem(item, i === all.length - 1, working)));
 }
 
@@ -117,7 +132,17 @@ export function readCards(status: number, body: unknown): CardsRead {
   return { kind: 'cards', cards: body.rows.filter(isCard) };
 }
 
-export const cardsIn = (cards: readonly AppCard[], key: string) => (key === MAIN_CHAT ? [...cards] : cards.filter(c => c.key === key));
+const isNote = (n: unknown): n is Note => isObject(n) && num(n.at) && str(n.text);
+
+export function readNotes(status: number, body: unknown): NotesRead {
+  const bad = trouble(status, body);
+  if (bad) return bad;
+  if (!isObject(body) || !Array.isArray(body.rows)) return { kind: 'failed', why: UNREADABLE };
+  return { kind: 'notes', notes: body.rows.filter(isNote) };
+}
+
+export const cardsIn = (cards: readonly AppCard[], chat: { key: string; opens?: string[] }) =>
+  chat.key === MAIN_CHAT ? [...cards] : cards.filter(c => c.key === chat.key || chat.opens?.includes(c.key));
 
 export function readChatPage(status: number, body: unknown): ChatRead {
   const bad = trouble(status, body);
@@ -156,6 +181,13 @@ export function fetchCards(): Promise<CardsRead> {
   return reached(async () => {
     const res = await fetch('/api/cards', { credentials: 'same-origin', cache: 'no-store' });
     return readCards(res.status, await bodyOf(res));
+  }, { kind: 'closed' });
+}
+
+export function fetchNotes(): Promise<NotesRead> {
+  return reached(async () => {
+    const res = await fetch('/api/notes', { credentials: 'same-origin', cache: 'no-store' });
+    return readNotes(res.status, await bodyOf(res));
   }, { kind: 'closed' });
 }
 

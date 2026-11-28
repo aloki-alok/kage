@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { ChatEntry } from '../../../src/core/app-contract.ts'
 import { MAIN_CHAT, type AppCard } from '../../../src/core/app-contract.ts'
-import { cardsIn, chatItems, joinPage, readCards, readChatPage, type ChatLog } from '../chat.ts'
+import { cardsIn, chatItems, joinPage, readCards, readChatPage, readNotes, type ChatLog } from '../chat.ts'
 
 const S = 1_000
 const asked = (text: string, at = 0): ChatEntry => ({ kind: 'asked', at, text })
@@ -63,15 +63,32 @@ test('a chat answer is read at the boundary: bad entries are dropped, and each s
 const card = (id: string, key: string): AppCard => ({ id, key, tool: 'Bash', preview: 'ls', at: 1, always: false })
 
 test('the open cards are read at the boundary: bad rows are dropped, and each status says what the page should show', () => {
-  assert.deepEqual(readCards(200, { type: 'cards', rows: [card('a', 'k1'), { id: 'b', key: 'k1' }, 'junk'] }), { kind: 'cards', cards: [card('a', 'k1')] })
+  assert.deepEqual(readCards(200, { type: 'cards', rows: [card('a', 'k1'), { id: 'b', key: 'k1' }, { ...card('c', 'k1'), always: 'yes' }, 'junk'] }), { kind: 'cards', cards: [card('a', 'k1')] })
   assert.deepEqual(readCards(401, null), { kind: 'signed-out' })
   assert.deepEqual(readCards(503, null), { kind: 'hub-down' })
   assert.deepEqual(readCards(200, { rows: 'x' }), { kind: 'failed', why: 'Kage answered with something the app cannot read' })
 })
 
-test('a chat shows its own cards, and the pinned Kage chat shows every card, since Slack posted them all to the owner', () => {
+test('a chat shows the cards of every session it opens, and the pinned Kage chat shows every card, since Slack posted them all to the owner', () => {
   const cards = [card('a', 'k1'), card('b', 'k2')]
-  assert.deepEqual(cardsIn(cards, 'k1'), [card('a', 'k1')])
-  assert.deepEqual(cardsIn(cards, 'k3'), [])
-  assert.deepEqual(cardsIn(cards, MAIN_CHAT), cards)
+  assert.deepEqual(cardsIn(cards, { key: 'k1' }), [card('a', 'k1')])
+  assert.deepEqual(cardsIn(cards, { key: 'k3' }), [])
+  assert.deepEqual(cardsIn(cards, { key: 'dials', opens: ['k2'] }), [card('b', 'k2')])
+  assert.deepEqual(cardsIn(cards, { key: MAIN_CHAT }), cards)
+})
+
+test("Kage's notes to the owner sit in the chat by time and split a run of steps, with keys that stay put as the log grows", () => {
+  const notes = [{ at: 5, text: 'Slack is back' }, { at: 50, text: 'A kagelet stopped' }]
+  const entries = [asked('go', 1), step('a', 'Bash', 2), step('b', 'Bash', 9)]
+  const items = chatItems(entries, false, notes)
+  assert.deepEqual(items.map(i => [i.kind, i.key, i.kind === 'work' ? i.summary : i.text]), [
+    ['asked', '0', 'go'], ['work', '1', 'Ran 1 command'], ['reply', 'note-5', 'Slack is back'], ['work', '2', 'Ran 1 command'], ['reply', 'note-50', 'A kagelet stopped'],
+  ])
+  assert.deepEqual(chatItems([...entries, asked('more', 60)], false, notes).map(i => i.key), ['0', '1', 'note-5', '2', 'note-50', '3'])
+})
+
+test("Kage's notes are read at the boundary: bad rows are dropped, and trouble reads like any other answer", () => {
+  assert.deepEqual(readNotes(200, { type: 'notes', rows: [{ at: 1, text: 'ok' }, { at: '1', text: 'x' }, { at: 2 }] }), { kind: 'notes', notes: [{ at: 1, text: 'ok' }] })
+  assert.deepEqual(readNotes(401, null), { kind: 'signed-out' })
+  assert.deepEqual(readNotes(200, {}), { kind: 'failed', why: 'Kage answered with something the app cannot read' })
 })
