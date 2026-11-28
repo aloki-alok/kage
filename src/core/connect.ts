@@ -41,8 +41,15 @@ export function connectorStep(name: ConnectorName, s: ConnectorState): string {
   return `needs ${and(s.missing)}: run kage connector on ${name} in a terminal to be asked (docs/settings.md, "${DOCS[name]}")`
 }
 
+export function connectorRows(states: ReturnType<typeof connectorStates>) {
+  const connectors = Object.entries(states) as [ConnectorName, ConnectorState][]
+  return connectors.map(([name, state]) => ({
+    name, state: state.state, ...(state.state === 'unset' && { missing: state.missing }), step: connectorStep(name, state),
+  }))
+}
+
 export const connectLines = (states: Record<ConnectorName, ConnectorState>) =>
-  Object.entries(states).map(([name, s]) => `${s.state.padEnd(7)}${name.padEnd(10)}${connectorStep(name as ConnectorName, s)}`.trimEnd())
+  connectorRows(states).map(({ name, state, step }) => `${state.padEnd(7)}${name.padEnd(10)}${step}`.trimEnd())
 
 export const OFF_NOTES: Partial<Record<ConnectorName, string>> = {
   browser: 'The extension stays in Chrome until you remove it at chrome://extensions.',

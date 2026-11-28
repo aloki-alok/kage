@@ -82,6 +82,7 @@ Shared homes (update this table when you add one):
 | Saved threads and their live state | `src/runtime/thread-list.ts` (`savedThreadsIn`) and `src/core/board.ts` (`threadRows`) |
 | Open asks shown by the waiting list | `src/core/ledgers.ts` (`waitingRows`) |
 | Schedule and kagelet lists | `src/runtime/schedule-list.ts` (`scheduleRowsIn`) and `src/runtime/kagelets/files.ts` (`kageletListRows`) |
+| Connector setup state and next step | `src/core/connect.ts` (`connectorRows`) |
 | Keep state across a restart | the store from `openStore` in `src/runtime/store.ts`: `store.load(name)` and `store.save(name, value)` (type `Saved`) |
 | Who may start a task, a task line | `src/core/gate.ts` |
 | A log line, and an address, number or chat id in it | `src/runtime/log.ts` (`log`, `logRef`, `logKey`) |

@@ -179,6 +179,11 @@ test('a jobs question gets the schedules and kagelets', async t => {
   assert.deepEqual(await askHub(t, 'jobs', { jobRows: () => ({ jobs, kagelets }) }), { type: 'jobs', jobs, kagelets })
 })
 
+test('a connectors question gets the connector setup rows', async t => {
+  const rows = [{ name: 'siri' as const, state: 'unset' as const, missing: ['siriToken'], step: 'run kage connector on siri' }]
+  assert.deepEqual(await askHub(t, 'connectors', { connectors: () => rows }), { type: 'connectors', rows })
+})
+
 test('only a connected session acts as one: a holder or a socket with no hello gets no answer and changes nothing, a refused hello is cut, and a session asks for permission', async t => {
   const stopped: string[] = [], removed: string[] = [], added: string[] = []
   const d = new Dispatcher<ToSession>(

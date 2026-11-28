@@ -1,6 +1,6 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { choiceAsk, connectAsks, connectLines, connectorStates, halfSetLines, type ConnectorName } from '../connect.ts'
+import { choiceAsk, connectAsks, connectLines, connectorRows, connectorStates, halfSetLines, type ConnectorName } from '../connect.ts'
 import type { Config, Secrets } from '../config.ts'
 
 const settings = (config: Partial<Config>, secrets: Partial<Secrets> = {}) => ({ config: { version: 1, ...config } as Config, secrets: secrets as Secrets })
@@ -41,6 +41,19 @@ describe('kage connect lists every connector with the one step left', () => {
       'unset  sms       needs connectors.sms.from, connectors.sms.publicUrl, connectors.sms.telnyxPublicKey and telnyxApiKey: run kage connector on sms in a terminal to be asked (docs/settings.md, "SMS")',
     ].map(l => l.trimEnd()))
   })
+})
+
+test('connector rows give the setup step and only the names of missing settings', () => {
+  const states = connectorStates(settings({ connectors: { voice: { on: false } } }, { browserToken: 'fixture-secret' }))
+  const rows = connectorRows(states)
+  assert.deepEqual(rows.map(row => row.name), Object.keys(states))
+  assert.deepEqual(rows.find(row => row.name === 'browser'), { name: 'browser', state: 'on', step: '' })
+  assert.deepEqual(rows.find(row => row.name === 'voice'), { name: 'voice', state: 'off', step: 'run kage connector on voice to turn it back on' })
+  assert.deepEqual(rows.find(row => row.name === 'meeting'), {
+    name: 'meeting', state: 'unset', missing: ['meetingToken'],
+    step: 'needs meetingToken: run kage connector on meeting in a terminal to be asked (docs/settings.md, "Voice and calls")',
+  })
+  assert.doesNotMatch(JSON.stringify(rows), /fixture-secret|partial/)
 })
 
 describe('kage doctor names a connector left half set up', () => {
