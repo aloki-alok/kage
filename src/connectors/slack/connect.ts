@@ -37,6 +37,7 @@ export type Hub = {
   status(): string
   heard(m: { chat: string; thread?: string; quoted: string }): void
   sent?(kind: string, channel: string): void
+  noted?(text: string): void
   ownerWrote?(chat: string, thread: string, text: string): void
   kageletsIn?(chat: string, thread: string): { name: string; people: string[] }[]; kageletAsk?(chat: string, thread: string, name: string, from: string, text: string): string
   channelPost?(post: ChannelPost): void
@@ -91,7 +92,7 @@ export async function connectSlack(o: Options) {
     o, ids, bot, user, dir, ownerName, replaying: new Set(), loops: loopGuard({ perWindow: 20, windowMs: 60_000, hops: 4 }),
     react: (channel, ts, name) => (channel === ids.botDm ? bot : user).reactions.add({ channel, timestamp: ts, name }).then(() => true, () => false),
     unreact: (channel, ts, name) => void (channel === ids.botDm ? bot : user).reactions.remove({ channel, timestamp: ts, name }).catch(() => {}),
-    notifyOwner: text => bot.chat.postMessage({ channel: ids.botDm, text }).then(() => { o.hub.sent?.(`notice:${noticeOf(text)}`, ids.botDm); return true }, e => (log('owner DM failed', e?.data?.error ?? e), false)),
+    notifyOwner: text => { o.hub.noted?.(text); return bot.chat.postMessage({ channel: ids.botDm, text }).then(() => { o.hub.sent?.(`notice:${noticeOf(text)}`, ids.botDm); return true }, e => (log('owner DM failed', e?.data?.error ?? e), false)) },
     kagePosted: ts => { const tsv = o.hub.posted(); return postedBy(tsv, ids.botDm, ts) !== undefined || cardAt(tsv, ids.botDm, ts) !== undefined },
   }
   k.afk = o.afk && startAfk({ dir: o.dir, title: o.title, ownerName, ids, bot, user, ...o.afk, notify: k.notifyOwner, contextOf: async m => (await dir.contextOf(m)).text, placeOf: dir.placeOf, nameOf: dir.nameOf })

@@ -24,6 +24,7 @@ function hub(t: { after: (f: () => void) => void }) {
     ownerKey: KEY, mail: () => {}, wa: () => {}, voice: () => {}, sms: () => {}, gh: () => {}, failed: () => {}, schedules: { add: () => undefined, remove: () => {} },
     start: text => ({ ok: true, key: `mac:${text.length}` }),
     cards: () => [{ id: 'abcde', key: 'slack:C1:5.5', tool: 'Bash', preview: 'ls', at: 1, always: false }],
+    notes: () => [{ at: 2, text: 'Slack is back' }],
     verdict: (id, behavior, always) => { verdicts.push([id, behavior, always]); return id === 'abcde' },
     chat: (key, after) => { asked.push([key, after]); return { session: 's1', entries: [{ kind: 'asked', at: 1, text: 'hi' }], next: 42 } },
   })
@@ -70,4 +71,10 @@ test('only the owner key lists the open approval cards and answers one, and an a
   assert.deepEqual(await h.ask({ type: 'verdict', ownerKey: KEY, id: 'abcde', behavior: 'maybe' }), { type: 'verdict', refused: 'answer allow or deny' })
   assert.match((await h.ask({ type: 'verdict', readToken: readToken(KEY), id: 'abcde', behavior: 'allow' }))?.refused ?? '', /owner key/)
   assert.deepEqual(h.verdicts, [['abcde', 'allow', true], ['zzzzz', 'deny', undefined]])
+})
+
+test("only the owner key reads Kage's notes to the owner", async t => {
+  const h = hub(t)
+  assert.deepEqual(await h.ask({ type: 'notes', ownerKey: KEY }), { type: 'notes', rows: [{ at: 2, text: 'Slack is back' }] })
+  assert.match((await h.ask({ type: 'notes', readToken: readToken(KEY) }))?.refused ?? '', /owner key/)
 })

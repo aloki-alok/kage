@@ -28,6 +28,7 @@ export type AppRoute =
   | { kind: 'act'; action: AppAction }
   | { kind: 'chat'; key: string; after?: number }
   | { kind: 'cards' }
+  | { kind: 'notes' }
   | { kind: 'file'; path: string }
 
 const refuse = (status: 400 | 404 | 405 | 421, why: string): AppRoute => ({ kind: 'refuse', status, why })
@@ -77,6 +78,7 @@ export function appRoute(method: string, url: string, host: string | undefined, 
   if (pathname === '/api/events') return get ? { kind: 'events' } : wrongMethod
   if (pathname === '/api/chat') return get ? chatRoute(searchParams) : wrongMethod
   if (pathname === '/api/cards') return get ? { kind: 'cards' } : wrongMethod
+  if (pathname === '/api/notes') return get ? { kind: 'notes' } : wrongMethod
   if (pathname.startsWith('/api/act/')) {
     const name = pathname.slice('/api/act/'.length)
     if (!post) return wrongMethod

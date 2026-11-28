@@ -3,6 +3,7 @@ import type { AppCard, ChatEntry } from '../core/app-contract.ts'
 import { chatEntries, maskSecrets } from '../core/chat.ts'
 import { approvalPreview } from '../core/preview.ts'
 import { appToken, linkToken, readToken } from './owner-key.ts'
+import type { OwnerNote } from './owner-notes.ts'
 import { newLines } from './transcript-tail.ts'
 
 const TAIL = 1_000_000
@@ -39,5 +40,12 @@ export function cardList(o: Masking & { open: () => OpenCard[] }) {
   return (): AppCard[] => {
     const open = o.open(), known = knownTo(o, open.map(c => c.key))
     return open.map(({ input, ...c }) => ({ ...c, preview: maskSecrets(approvalPreview(c.tool, input), known), always: c.tool === 'Bash' && c.key.includes('#side-kagelet-') }))
+  }
+}
+
+export function noteList(o: Masking & { list: () => OwnerNote[] }) {
+  return (): OwnerNote[] => {
+    const known = knownTo(o, [])
+    return o.list().map(n => ({ at: n.at, text: maskSecrets(n.text, known) }))
   }
 }

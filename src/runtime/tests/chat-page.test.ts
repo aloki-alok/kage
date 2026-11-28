@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { appendFileSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { cardList, chatPage, chatReader } from '../chat-page.ts'
+import { cardList, chatPage, chatReader, noteList } from '../chat-page.ts'
 import { appToken, linkToken, readToken } from '../owner-key.ts'
 
 const said = (text: string) => JSON.stringify({ type: 'user', message: { content: text } }) + '\n'
@@ -59,4 +59,10 @@ test("the approval cards the app shows carry what the call would do, with the ow
     { id: 'fghij', key: kagelet, tool: 'Bash', preview: 'ls', at: 8, always: true },
     { id: 'kmnop', key: kagelet, tool: 'Write', preview: 'a\n', at: 9, always: false },
   ])
+})
+
+test("Kage's notes to the owner reach the app with the owner key, its tokens and every saved secret hidden", () => {
+  const owner = 'd4'.repeat(32), secrets = { slack: { bot: 'xyz-bot-secret-1' } }
+  const notes = noteList({ list: () => [{ at: 3, text: `Slack token ${secrets.slack.bot} and ${readToken(owner)}` }], ownerKey: owner, secrets })
+  assert.deepEqual(notes(), [{ at: 3, text: 'Slack token [secret] and [secret]' }])
 })

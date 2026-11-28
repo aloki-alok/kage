@@ -3,6 +3,7 @@ import { createServer, type Socket } from 'node:net'
 import type { connectorRows } from '../core/connect.ts'
 import type { AppCard } from '../core/app-contract.ts'
 import type { ChatPage } from './chat-page.ts'
+import type { OwnerNote } from './owner-notes.ts'
 import type { ProbeArg } from './probe-jobs.ts'
 import { dirname, join } from 'node:path'
 import type { waitingRows } from '../core/ledgers.ts'
@@ -64,6 +65,7 @@ type Options = Replies & {
   connectors?: () => ReturnType<typeof connectorRows>
   chat?: (key: string, after?: number) => ({ session: string } & ChatPage) | { refused: string }
   cards?: () => AppCard[]
+  notes?: () => OwnerNote[]
   verdict?: (id: string, behavior: 'allow' | 'deny', always?: true) => boolean
   end?: (key: string, cut: boolean) => string
   kagelet?: (action: PanelAction, name: string) => Promise<string>
@@ -150,6 +152,7 @@ const COMMANDS: Record<string, Command> = {
   chat: owner(({ o }, c, m) => answer(c, 'chat', typeof m.key !== 'string' ? { refused: 'say which chat to read' }
     : o.chat?.(m.key, typeof m.after === 'number' ? m.after : undefined) ?? { refused: 'this hub cannot show chats' })),
   cards: owner(({ o }, c) => answer(c, 'cards', { rows: o.cards?.() ?? [] })),
+  notes: owner(({ o }, c) => answer(c, 'notes', { rows: o.notes?.() ?? [] })),
   verdict: owner(({ o }, c, m) => answer(c, 'verdict', typeof m.id !== 'string' || !['allow', 'deny'].includes(m.behavior as string) ? { refused: 'answer allow or deny' }
     : !o.verdict ? { refused: 'this hub cannot answer cards' } : o.verdict(m.id, m.behavior as 'allow' | 'deny', m.always === true || undefined) ? { ok: true } : { refused: 'that card is already answered or gone' })),
   update: update(({ o }, c, m) => {

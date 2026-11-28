@@ -234,7 +234,7 @@ test("a chat read that the browser marks as from another page gets 403, so anoth
   assert.equal(hub.asked.length, 1)
 })
 
-test('a signed-in page reads the open cards as the owner, and a read marked as from another page never reaches the hub', async t => {
+test('a signed-in page reads the open cards and notes as the owner, and a read marked as from another page never reaches the hub', async t => {
   const { port, hub, signIn } = await setup(t, q => ({ type: q.type, rows: [] }))
   assert.equal((await call(port, 'GET', '/api/cards')).status, 401)
   const cookie = await signIn()
@@ -242,6 +242,9 @@ test('a signed-in page reads the open cards as the owner, and a read marked as f
   const r = await call(port, 'GET', '/api/cards', { cookie, 'sec-fetch-site': 'same-origin' })
   assert.deepEqual([r.status, JSON.parse(r.body)], [200, { type: 'cards', rows: [] }])
   assert.deepEqual(hub.asked, [{ type: 'cards', ownerKey: KEY }])
+  assert.equal((await call(port, 'GET', '/api/notes', { cookie, 'sec-fetch-site': 'cross-site' })).status, 403)
+  assert.equal((await call(port, 'GET', '/api/notes', { cookie })).status, 200)
+  assert.deepEqual(hub.asked.at(-1), { type: 'notes', ownerKey: KEY })
 })
 
 function stream(port: number, cookie: string) {

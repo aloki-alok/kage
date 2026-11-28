@@ -46,9 +46,11 @@ test('an action takes only its own fields, each of the right type', () => {
     assert.equal(actionFields('verdict', body), undefined, JSON.stringify(body))
 })
 
-test('the page reads the open approval cards by GET only', () => {
+test("the page reads the open approval cards and Kage's notes to the owner by GET only", () => {
   assert.deepEqual(at('GET', '/api/cards'), { kind: 'cards' })
   assert.equal(at('POST', '/api/cards').kind, 'refuse')
+  assert.deepEqual(at('GET', '/api/notes'), { kind: 'notes' })
+  assert.equal(at('POST', '/api/notes').kind, 'refuse')
 })
 
 test('the page opens one live stream of changes, by GET only', () => {

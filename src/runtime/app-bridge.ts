@@ -57,7 +57,7 @@ function parsedJson(text: string): unknown {
   }
 }
 
-async function ask(json: Json, res: ServerResponse, sock: string, question: { type: AppQuestion | AppAction | 'chat' | 'cards'; key?: string; after?: number } & ({ readToken: string } | { ownerKey: string })) {
+async function ask(json: Json, res: ServerResponse, sock: string, question: { type: AppQuestion | AppAction | 'chat' | 'cards' | 'notes'; key?: string; after?: number } & ({ readToken: string } | { ownerKey: string })) {
   try {
     const answer = await askSocket<{ refused?: string }>(sock, question)
     json(res, answer.refused ? 403 : 200, answer)
@@ -82,11 +82,11 @@ async function serveFile(json: Json, req: IncomingMessage, res: ServerResponse, 
 type Owner = { json: Json; sock: string; ownerKey: string; signedIn: (req: IncomingMessage) => boolean }
 
 function asOwner({ json, sock, ownerKey, signedIn }: Owner) {
-  function read(req: IncomingMessage, res: ServerResponse, route: Extract<AppRoute, { kind: 'chat' | 'cards' }>) {
+  function read(req: IncomingMessage, res: ServerResponse, route: Extract<AppRoute, { kind: 'chat' | 'cards' | 'notes' }>) {
     if (!signedIn(req)) return json(res, 401, { error: 'run kage app to sign in' })
     const site = req.headers['sec-fetch-site']
     if (site !== undefined && site !== 'same-origin') return json(res, 403, { error: 'only the app itself may read this' })
-    if (route.kind === 'cards') return ask(json, res, sock, { type: 'cards', ownerKey })
+    if (route.kind !== 'chat') return ask(json, res, sock, { type: route.kind, ownerKey })
     return ask(json, res, sock, { type: 'chat', key: route.key, ...route.after !== undefined && { after: route.after }, ownerKey })
   }
   async function act(req: IncomingMessage, res: ServerResponse, action: AppAction) {
@@ -130,7 +130,7 @@ export function appBridge(o: Bridge) {
         return res.end()
       case 'ask': return signedIn(req) ? ask(json, res, o.sock, { type: route.question, readToken: read }) : json(res, 401, { error: 'run kage app to sign in' })
       case 'act': return act(req, res, route.action)
-      case 'chat': case 'cards': return readAsOwner(req, res, route)
+      case 'chat': case 'cards': case 'notes': return readAsOwner(req, res, route)
       case 'events':
         if (!signedIn(req)) return json(res, 401, { error: 'run kage app to sign in' })
         res.writeHead(200, { ...SAFE_HEADERS, 'content-type': 'text/event-stream', 'cache-control': 'no-store' })
