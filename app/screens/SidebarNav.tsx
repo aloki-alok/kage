@@ -92,13 +92,8 @@ export function SidebarNav({ sidebar, home, ...open }: { sidebar: Sidebar; home:
   );
 }
 
-export function ConnectorsFoot({ rows }: { rows: SideRow[] }) {
+export function ConnectorsFoot({ rows, selected, onOpen }: { rows: SideRow[]; selected: boolean; onOpen: () => void }) {
   if (!rows.length) return null;
-  const on = rows.filter(r => r.meta === 'on').length;
-  return (
-    <details className={styles.connectors}>
-      <summary>{on} of {rows.length} connectors on</summary>
-      <ul>{rows.map(r => <li key={r.key}><span>{r.title}</span><span className={styles.connectorState}>{r.meta}</span></li>)}</ul>
-    </details>
-  );
+  const off = rows.filter(r => r.meta !== 'on').length;
+  return <NavRow title="Connectors" meta={off ? `${off} off` : undefined} mark="plug" selected={selected} onSelect={onOpen} />;
 }

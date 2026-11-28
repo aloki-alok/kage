@@ -19,7 +19,7 @@ const CHAT_MARKS: Record<string, RowMark> = { asking: 'needs', working: 'work', 
 const isFields = (v: unknown): v is Fields => typeof v === 'object' && v !== null && !Array.isArray(v);
 const text = (v: unknown) => (typeof v === 'string' ? v : undefined);
 const rowsOf = (body: Fields, field: string) => (Array.isArray(body[field]) ? (body[field] as unknown[]).filter(isFields) : undefined);
-const sourceOf = (name: string) => SOURCES[name] ?? name.charAt(0).toUpperCase() + name.slice(1);
+export const sourceOf = (name: string) => SOURCES[name] ?? name.charAt(0).toUpperCase() + name.slice(1);
 
 export function ageLabel(at: number, now: number): string {
   const ago = now - at;

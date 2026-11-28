@@ -12,13 +12,7 @@
 .wake summary svg { flex: none; transition: transform 160ms ease; }
 .wake[open] summary svg { transform: rotate(90deg); }
 .wake p { margin: 6px 0 0 18px; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
-.connectors { font-size: 11.5px; color: var(--text-3); width: 100%; }
-.connectors summary { cursor: pointer; list-style: none; padding: 2px 0; }
-.connectors summary::-webkit-details-marker { display: none; }
-.connectors ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; }
-.connectors li { display: flex; justify-content: space-between; color: var(--text-2); }
-.connectorState { color: var(--text-3); }
-@media (hover: hover) and (pointer: fine) { .wake summary:hover, .connectors summary:hover { color: var(--text-2); } }
+@media (hover: hover) and (pointer: fine) { .wake summary:hover { color: var(--text-2); } }
 .quiet { font-size: 13px; color: var(--text-3); margin: 8px 0; }
 .end { height: 12px; }
 .earlier { display: flex; justify-content: center; padding-block: 4px 12px; }

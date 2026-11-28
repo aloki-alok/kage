@@ -9,6 +9,7 @@ import { ConnectorsFoot, SidebarNav, type Home } from './SidebarNav.tsx';
 import { ChatScreen } from './ChatScreen.tsx';
 import { useInbox } from './useInbox.ts';
 import { NewChat } from './NewChat.tsx';
+import { Connectors } from './Connectors.tsx';
 import { IconButton } from '../design/Button.tsx';
 import { Icon } from '../design/Icon.tsx';
 import type { SideRow } from '../hub-client/sidebar.ts';
@@ -91,18 +92,19 @@ export function App() {
   const { cards, notes, names, answered } = useInbox(health?.kind === 'ready');
   const sidebar = live;
   const [openRow, setOpenRow] = useState<SideRow>();
-  const [composing, setComposing] = useState(false);
+  const [view, setView] = useState<'row' | 'new' | 'connectors'>('row');
   const ready = health?.kind === 'ready';
-  const compose = useCallback(() => { setComposing(true); setOpenRow(undefined); }, []);
+  const compose = useCallback(() => { setView('new'); setOpenRow(undefined); }, []);
   useNewChatKey(ready, compose);
 
   const row = sidebar && (openRow ? freshRow(sidebar, openRow) : sidebar.pinned);
-  const open = (next: SideRow) => { setComposing(false); setOpenRow(next); };
-  const nav = sidebar && <SidebarNav sidebar={sidebar} home={homeStatus(sidebar, cards.length)} selected={composing || !row ? undefined : rowId(row)} onSelect={open} />;
-  const navFoot = sidebar && <ConnectorsFoot rows={sidebar.connectors} />;
+  const open = (next: SideRow) => { setView('row'); setOpenRow(next); };
+  const nav = sidebar && <SidebarNav sidebar={sidebar} home={homeStatus(sidebar, cards.length)} selected={view !== 'row' || !row ? undefined : rowId(row)} onSelect={open} />;
+  const navFoot = sidebar && <ConnectorsFoot rows={sidebar.connectors} selected={view === 'connectors'} onOpen={() => setView('connectors')} />;
   const tools = ready && <IconButton label="New chat (⌘N)" onClick={compose}><Icon name="edit" /></IconButton>;
 
-  if (ready && composing) return <NewChat nav={nav} navFoot={navFoot} tools={tools} onStarted={(key, title) => open({ kind: 'chat', key, title, mark: 'work', meta: 'now', opens: [key] })} />;
+  if (ready && view === 'connectors') return <Connectors nav={nav} navFoot={navFoot} tools={tools} />;
+  if (ready && view === 'new') return <NewChat nav={nav} navFoot={navFoot} tools={tools} onStarted={(key, title) => open({ kind: 'chat', key, title, mark: 'work', meta: 'now', opens: [key] })} />;
   const places = sidebar ? [...sidebar.chats.flatMap(group => group.rows), ...sidebar.kagelets, ...sidebar.jobs] : [];
   const placeOf = (key: string) => places.find(r => r.key === key || r.opens?.includes(key))?.title;
   if (ready && row && sidebar) return <ChatScreen nav={nav} navFoot={navFoot} tools={tools} row={row} sidebar={sidebar} cards={{ all: cards, placeOf, answered }} notes={notes} names={names} onOpen={open} />;
