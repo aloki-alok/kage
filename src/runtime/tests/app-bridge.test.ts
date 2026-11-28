@@ -233,13 +233,14 @@ function stream(port: number, cookie: string) {
 
 test('a change in the hub reaches an open page over the event stream, without a reload', { timeout: 5_000 }, async t => {
   let state = 'quiet'
-  const { port, signIn } = await setup(t, q => (q.type === 'threads' ? { type: 'threads', rows: [{ key: 'C0TEST1:1.1', state }] } : { type: q.type, rows: [] }))
+  const { port, hub, signIn } = await setup(t, q => (q.type === 'threads' ? { type: 'threads', rows: [{ key: 'C0TEST1:1.1', state }] } : { type: q.type, rows: [] }))
   const live = stream(port, await signIn())
   t.after(live.close)
   assert.equal(await live.opened, 200)
   assert.match(await live.until(s => s.includes('"quiet"')), /event: threads\ndata: \{"type":"threads","rows":\[\{"key":"C0TEST1:1.1","state":"quiet"\}\]\}\n\n/)
   state = 'working'
   assert.match(await live.until(s => s.includes('"working"')), /"state":"working"/)
+  assert.deepEqual([...new Set(hub.asked.map(q => q.type))].sort(), ['connectors', 'jobs', 'threads', 'waiting'])
 })
 
 test('a hub answer that holds a secret reaches the event stream as an error, never as the secret', { timeout: 5_000 }, async t => {

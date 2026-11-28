@@ -1,5 +1,6 @@
 export const APP_PORT = 8798
-export const APP_QUESTIONS = ['board', 'health', 'threads', 'waiting', 'jobs', 'connectors'] as const
+export const APP_STREAMED = ['threads', 'waiting', 'jobs', 'connectors'] as const
+const APP_QUESTIONS = ['board', 'health', ...APP_STREAMED] as const
 export type AppQuestion = (typeof APP_QUESTIONS)[number]
 const APP_ACTIONS = ['tell', 'end'] as const
 export type AppAction = (typeof APP_ACTIONS)[number]

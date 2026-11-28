@@ -1,5 +1,5 @@
 import type { ServerResponse } from 'node:http'
-import { APP_QUESTIONS, type AppQuestion } from '../core/app-contract.ts'
+import { APP_STREAMED, type AppQuestion } from '../core/app-contract.ts'
 import { askSocket, HUB_GONE } from './hub-client.ts'
 
 type Events = { sock: string; readToken: string; reveals: (body: string) => boolean; everyMs: number }
@@ -26,7 +26,7 @@ export function appEvents(o: Events) {
     if (polling) return
     polling = true
     try {
-      for (const question of APP_QUESTIONS) {
+      for (const question of APP_STREAMED) {
         const data = await answerOf(o, question)
         if (last.get(question) === data) continue
         last.set(question, data)

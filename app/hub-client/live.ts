@@ -1,4 +1,4 @@
-const STREAMED = ['threads', 'waiting', 'jobs', 'connectors'] as const;
+import { APP_STREAMED } from '../../src/core/app-contract.ts';
 
 function parsed(data: string): unknown {
   try {
@@ -11,6 +11,6 @@ function parsed(data: string): unknown {
 
 export function openLive(onAnswer: (answer: unknown) => void): () => void {
   const source = new EventSource('/api/events');
-  for (const question of STREAMED) source.addEventListener(question, event => onAnswer(parsed((event as MessageEvent<string>).data)));
+  for (const question of APP_STREAMED) source.addEventListener(question, event => onAnswer(parsed((event as MessageEvent<string>).data)));
   return () => source.close();
 }
