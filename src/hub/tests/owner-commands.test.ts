@@ -55,7 +55,7 @@ function owner(o: { result?: string; paused?: Pause; waiting?: string; threads?:
     limits: { paused: () => paused, counts: { limitHits: 0 } }, MAX: 4, placeOf: (k: string) => `#${k}`,
     closedTo: (key: string) => calls.push(`closed ${key}`), noteTrust: (key: string) => calls.push(`trust ${key}`),
     failed: () => calls.push('failed'), dropRelay: (key: string) => calls.push(`drop ${key}`), botDm: 'DTEST', post: async () => ({ channel: 'X', ts: '1' }),
-    newId: () => 'm2', deliver: (c: object, task: unknown, place: string) => { calls.push(`deliver ${JSON.stringify(c)} ${place}`); tasks.push(task); return o.result ?? 'sent' },
+    newId: () => 'm2', mainPlace: 'DM with Kage', deliver: (c: object, task: unknown, place: string) => { calls.push(`deliver ${JSON.stringify(c)} ${place}`); tasks.push(task); return o.result ?? 'sent' },
   } as never)
   return { c, calls, tasks, relay, pause: (p: Pause) => { paused = p } }
 }
@@ -131,4 +131,12 @@ test('a Slack thread where Kage asked the owner, with no session yet, takes the 
   const task = t.tasks[0] as { fromOwner: boolean; meta: { channel: string; thread_ts: string } }
   assert.deepEqual([task.fromOwner, task.meta.channel, task.meta.thread_ts], [true, 'D0TEST1', '3.3'])
   for (const key of ['wa:9', 'D0TEST1:5.5#side-job-x', 'ag/D0TEST1:6.6', 'nope', 'D0TEST1:4.4']) assert.deepEqual(owner({ waiting }).c.tell(key, 'x'), { refused: 'no thread with that key' }, key)
+})
+
+test('the main Kage chat takes a message even before its first session, as a new message in the DM with Kage', () => {
+  const t = owner({ waiting: '' })
+  assert.deepEqual(t.c.tell('dm', 'hello'), { ok: true })
+  assert.deepEqual(t.calls, ['seen dm DM with Kage', 'closed dm', 'trust dm', 'task dm'])
+  const task = t.tasks[0] as { fromOwner: boolean; meta: { channel: string; thread_ts: string } }
+  assert.deepEqual([task.fromOwner, task.meta.channel, task.meta.thread_ts], [true, 'DTEST', ''])
 })

@@ -2,7 +2,7 @@ import { log } from '../runtime/log.ts'
 import { limitLine, pauseLine } from '../core/board.ts'
 import { openWaiting } from '../core/ledgers.ts'
 import { findSecret, safeReply } from '../core/outbound.ts'
-import { isSlackThreadKey, parseSessionKey, sessionKey, type Conversation } from '../core/conversations.ts'
+import { MAIN_CHAT, isSlackThreadKey, parseSessionKey, sessionKey, type Conversation } from '../core/conversations.ts'
 import type { Delivery, Dispatcher } from '../core/sessions.ts'
 import { RELAY_CHANNEL, relayChannelOf, ssmEligible } from '../core/ssm.ts'
 import type { Task } from '../core/task.ts'
@@ -18,7 +18,7 @@ type Options = {
   placeOf: (key: string) => string; closedTo: (key: string, task: Task) => void; noteTrust: (key: string, task: Task) => void
   failed: (m: ToSession) => void; dropRelay: (key: string) => void
   botDm: string; post: (text: string, at?: { channel: string; thread_ts: string; kind: Conversation['kind'] }) => Promise<{ channel: string; ts: string }>
-  deliver: (c: Conversation, task: Task, place: string) => Delivery; newId: () => string
+  deliver: (c: Conversation, task: Task, place: string) => Delivery; newId: () => string; mainPlace: string
 }
 
 function status(o: Options): string {
@@ -51,6 +51,11 @@ const placeFromQuestion = (what: string) => [...what.replace(/<[^>]*>/g, '').rep
 function threadOf(o: Options, key: string): { conversation: Conversation; place: string } | undefined {
   const saved = o.store.conversation(key)
   if (saved) return saved
+  if (key === MAIN_CHAT && o.botDm) {
+    const main: Conversation = { connector: 'slack', chat: o.botDm, kind: 'dm', agentDm: true }
+    o.store.seen(key, main, o.mainPlace, Date.now())
+    return { conversation: main, place: o.mainPlace }
+  }
   const question = openWaiting(o.ledgers.text('waiting')).find(w => w.thread === key)
   const parsed = question && isSlackThreadKey(key) ? parseSessionKey(key, o.botDm) : undefined
   if (!question || !parsed) return undefined
