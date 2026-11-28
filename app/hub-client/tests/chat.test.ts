@@ -1,0 +1,60 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import type { ChatEntry } from '../../../src/core/app-contract.ts'
+import { chatItems, joinPage, readChatPage, type ChatLog } from '../chat.ts'
+
+const S = 1_000
+const asked = (text: string, at = 0): ChatEntry => ({ kind: 'asked', at, text })
+const step = (id: string, tool: string, at = 0, title = id): ChatEntry => ({ kind: 'step', at, id, tool, title, detail: `${tool} ${id}` })
+const result = (of: string, at = 0, failed = false): ChatEntry => ({ kind: 'result', at, of, text: `out ${of}`, failed, images: 0 })
+
+test('a run of steps folds into one line that counts what Kage did, with each step and its result kept for the details', () => {
+  const items = chatItems([
+    asked('why did dials drop?'),
+    step('a', 'Bash', 0), result('a', 2 * S), step('b', 'Bash'), result('b'), step('c', 'Read'), result('c'),
+    step('d', 'Grep'), step('e', 'browser navigate'), result('e', 38 * S),
+    { kind: 'reply', at: 40 * S, text: 'One carrier failed.' },
+  ], false)
+  assert.deepEqual(items.map(i => i.kind), ['asked', 'work', 'reply'])
+  const work = items[1]!
+  assert.ok(work.kind === 'work')
+  assert.equal(work.summary, 'Ran 2 commands, read 1 file, searched once, used the browser once')
+  assert.equal(work.took, '38s')
+  assert.equal(work.state, 'done')
+  assert.deepEqual(work.steps.map(s => [s.id, s.result?.text]), [['a', 'out a'], ['b', 'out b'], ['c', 'out c'], ['d', undefined], ['e', 'out e']])
+})
+
+test("Kage's own words show in the chat between step lines, since in a terminal session they are its answer", () => {
+  const items = chatItems([step('a', 'Bash'), { kind: 'note', at: 0, text: 'The handoff is saved.' }, step('b', 'Read')], false)
+  assert.deepEqual(items.map(i => [i.kind, i.kind === 'work' ? i.summary : i.text]), [['work', 'Ran 1 command'], ['note', 'The handoff is saved.'], ['work', 'Read 1 file']])
+})
+
+test('a failed step marks its group failed, and an unanswered last step is live only while Kage works', () => {
+  const failed = chatItems([step('a', 'Bash'), result('a', 0, true)], false)[0]!
+  assert.equal(failed.kind === 'work' && failed.state, 'failed')
+  const open = [asked('go'), step('a', 'Bash', 0, 'Deploy the hub')]
+  const live = chatItems(open, true)[1]!
+  assert.ok(live.kind === 'work' && live.state === 'live' && live.summary === 'Deploy the hub')
+  assert.equal((chatItems(open, false)[1] as { state: string }).state, 'done')
+})
+
+test('a tool the table does not know still counts, so a new tool never hides a step', () => {
+  const work = chatItems([step('a', 'schedule'), step('b', 'slack read thread')], false)[0]!
+  assert.equal(work.kind === 'work' && work.summary, 'Used 2 tools')
+})
+
+test('a page joins the log it follows, and a page from another session starts the log over', () => {
+  const log: ChatLog = { session: 's1', next: 10, entries: [asked('one')] }
+  assert.deepEqual(joinPage(log, { session: 's1', next: 20, entries: [asked('two')] }), { session: 's1', next: 20, entries: [asked('one'), asked('two')] })
+  assert.equal(joinPage(log, { session: 's2', next: 5, entries: [asked('new')] }), undefined)
+  assert.deepEqual(joinPage(undefined, { session: 's2', next: 5, entries: [asked('new')] }), { session: 's2', next: 5, entries: [asked('new')] })
+})
+
+test('a chat answer is read at the boundary: bad entries are dropped, and each status says what the page should show', () => {
+  const body = { type: 'chat', session: 's1', next: 4, entries: [asked('ok'), { kind: 'step', id: 3 }, 'junk', result('a')] }
+  assert.deepEqual(readChatPage(200, body), { kind: 'page', page: { session: 's1', next: 4, entries: [asked('ok'), result('a')] } })
+  assert.deepEqual(readChatPage(401, null), { kind: 'signed-out' })
+  assert.deepEqual(readChatPage(503, null), { kind: 'hub-down' })
+  assert.deepEqual(readChatPage(403, { refused: 'no chat has that key' }), { kind: 'failed', why: 'no chat has that key' })
+  assert.deepEqual(readChatPage(200, { session: 's1' }), { kind: 'failed', why: 'Kage answered with something the app cannot read' })
+})

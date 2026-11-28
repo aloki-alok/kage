@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, type KeyboardEvent } from 'react';
 import { Icon } from './Icon.tsx';
 import { IconButton } from './Button.tsx';
+import { Spinner } from './Mark.tsx';
 import styles from './Composer.module.css';
 
 type ComposerProps = {
@@ -11,14 +12,15 @@ type ComposerProps = {
   onStop?: () => void;
   onAttach?: () => void;
   working?: boolean;
+  busy?: boolean;
   offline?: string;
 };
 
 const tallest = 240;
 
-export function Composer({ value, placeholder, onChange, onSend, onStop, onAttach, working = false, offline }: ComposerProps) {
+export function Composer({ value, placeholder, onChange, onSend, onStop, onAttach, working = false, busy = false, offline }: ComposerProps) {
   const field = useRef<HTMLTextAreaElement>(null);
-  const canSend = !offline && value.trim().length > 0;
+  const canSend = !offline && !busy && value.trim().length > 0;
 
   useLayoutEffect(() => {
     const el = field.current;
@@ -27,11 +29,10 @@ export function Composer({ value, placeholder, onChange, onSend, onStop, onAttac
     el.style.height = `${Math.min(el.scrollHeight, tallest)}px`;
   }, [value]);
 
-  function sendOnCommandEnter(event: KeyboardEvent<HTMLTextAreaElement>) {
-    if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && canSend) {
-      event.preventDefault();
-      onSend();
-    }
+  function sendOnEnter(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
+    event.preventDefault();
+    if (canSend) onSend();
   }
 
   return (
@@ -45,14 +46,14 @@ export function Composer({ value, placeholder, onChange, onSend, onStop, onAttac
         aria-label={placeholder}
         disabled={Boolean(offline)}
         onChange={event => onChange(event.target.value)}
-        onKeyDown={sendOnCommandEnter}
+        onKeyDown={sendOnEnter}
       />
       <div className={styles.row}>
         {onAttach && <IconButton label="Attach a file" onClick={onAttach} disabled={Boolean(offline)}><Icon name="plus" /></IconButton>}
-        <span className={styles.hint}>⌘↵ to send</span>
+        <span className={styles.hint}>↵ to send, ⇧↵ for a new line</span>
         {working && onStop
           ? <button type="button" className={styles.send} data-stop onClick={onStop} aria-label="Stop"><Icon name="stop" size={14} /></button>
-          : <button type="button" className={styles.send} onClick={onSend} disabled={!canSend} aria-label="Send"><Icon name="send" size={14} /></button>}
+          : <button type="button" className={styles.send} onClick={onSend} disabled={!canSend} aria-label="Send" aria-busy={busy || undefined}>{busy ? <Spinner cell={2} /> : <Icon name="send" size={14} />}</button>}
       </div>
     </div>
   );

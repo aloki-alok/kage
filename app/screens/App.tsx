@@ -6,6 +6,7 @@ import { fetchHealth, type Health } from '../hub-client/health.ts';
 import { openLive } from '../hub-client/live.ts';
 import { readSidebar, type Sidebar } from '../hub-client/sidebar.ts';
 import { SidebarNav } from './SidebarNav.tsx';
+import { ChatScreen } from './ChatScreen.tsx';
 import styles from './App.module.css';
 
 const BANNERS: Record<'hub-down' | 'closed', string> = {
@@ -24,7 +25,7 @@ function Body({ health, checking, onRetry }: { health: Health | undefined; check
     case 'failed':
       return <div className={styles.banner}><Banner onRetry={onRetry} retrying={checking}>Kage answered with an error ({health.status}). Its log is in kage logs.</Banner></div>;
     case 'ready':
-      return <EmptyState glyph="hi" lead="Kage is running">Your chats and jobs show up here next.</EmptyState>;
+      return <EmptyState glyph="hi" lead="Kage is running">Pick a chat on the left to read it and talk to Kage.</EmptyState>;
   }
 }
 
@@ -57,9 +58,13 @@ export function App() {
   }, []);
   useEffect(check, [check]);
   const sidebar = useLiveSidebar(health?.kind === 'ready');
+  const [openKey, setOpenKey] = useState<string>();
+  const chat = sidebar?.chats.flatMap(group => group.rows).find(row => row.key === openKey);
+  const nav = sidebar && <SidebarNav sidebar={sidebar} selected={openKey} onSelect={setOpenKey} />;
 
+  if (health?.kind === 'ready' && chat) return <ChatScreen nav={nav} chat={chat} working={chat.mark === 'work'} />;
   return (
-    <Shell nav={sidebar && <SidebarNav sidebar={sidebar} />} title="Kage">
+    <Shell nav={nav} title="Kage">
       <Body health={health} checking={checking} onRetry={check} />
     </Shell>
   );

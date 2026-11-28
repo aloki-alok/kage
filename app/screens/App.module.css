@@ -1,2 +1,6 @@
 .banner { margin-bottom: 22px; }
 .navGap { height: 14px; }
+.pending { opacity: 0.55; }
+.lines { white-space: pre-line; }
+.folded { display: flex; flex-direction: column; align-items: flex-end; margin-bottom: 22px; }
+.folded > :first-child { margin-bottom: 6px; }
