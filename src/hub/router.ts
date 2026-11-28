@@ -369,7 +369,7 @@ listenForSessions(HUB.sock, d, { ownerKey: OWNER_KEY, ...replies, failed, health
   threads: () => threadRows(savedThreadsIn(HUB.db), d.status(Date.now())),
   waiting: () => waitingRows(ledgers.text('waiting'), placeOf),
   jobRows: () => { const now = Date.now(); return { jobs: scheduleRowsIn(HUB.db, placeOf, now), kagelets: kageletListRows(readKagelets(kageletsDir(DIR)), ledgers, now) } },
-  connectors: () => connectorSetupRows(ENV_FILE, { config, secrets }), chat: chatReader({ project: PROJECT, idOf: k => d.saved()[k], ownerKey: OWNER_KEY, secrets }),
+  connectors: () => connectorSetupRows(ENV_FILE, { config, secrets }), chat: chatReader({ project: PROJECT, idOf: k => d.saved()[k], keys: () => Object.keys(d.saved()), ownerKey: OWNER_KEY, secrets }),
   end: (key, cut) => stopThread(key, cut), kagelet: (action, name) => action === 'unhold' ? Promise.resolve(ownerLines.holdsLifted(name, deferred.unhold(name, Date.now()))) : kag.manager.manage({ action, name }, Date.now()),
   quiesce: () => { const now = Date.now(); limits.drain(now); return d.unquiet(now).filter(u => u.why !== 'just active' && u.why !== 'open in a terminal') }, callCode: voice?.issueCode })
 

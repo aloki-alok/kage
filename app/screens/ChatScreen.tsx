@@ -98,12 +98,13 @@ function Body({ state, items, pending, problem, open, onOpen }: { state: ChatSta
   );
 }
 
-type Send = { draft: string; sending: boolean; pending?: string; askedAt: number; problem?: string };
+type Send = { draft: string; sending: boolean; pending?: { text: string; session?: string; askedAt: number }; problem?: string };
 
 function useStopKeys(working: boolean, panelOpen: boolean, stop: () => void) {
   useEffect(() => {
     if (!working) return;
     const onKey = (event: KeyboardEvent) => {
+      if (event.isComposing) return;
       const esc = event.key === 'Escape' && !panelOpen && !event.defaultPrevented;
       if (!esc && !(event.key === '.' && event.metaKey)) return;
       event.preventDefault();
@@ -119,19 +120,20 @@ export function ChatScreen({ nav, chat, working }: { nav: ReactNode; chat: SideR
   const entries = state.log?.entries ?? [];
   const items = chatItems(entries, working);
   const asked = entries.filter(e => e.kind === 'asked').length;
-  const [send, setSend] = useState<Send>({ draft: '', sending: false, askedAt: 0 });
+  const [send, setSend] = useState<Send>({ draft: '', sending: false });
   const [open, setOpen] = useState<string>();
   const work = items.find((i): i is Work => i.kind === 'work' && i.key === open);
-  const pending = send.pending && asked <= send.askedAt ? send.pending : undefined;
+  const sent = send.pending;
+  const pending = sent && sent.session === state.log?.session && asked <= sent.askedAt ? sent.text : undefined;
 
-  useEffect(() => { setOpen(undefined); setSend({ draft: '', sending: false, askedAt: 0 }); }, [chat.key]);
+  useEffect(() => { setOpen(undefined); setSend({ draft: '', sending: false }); }, [chat.key]);
 
   async function tell() {
     const text = send.draft.trim();
     if (!text || send.sending) return;
     setSend(s => ({ ...s, sending: true, problem: undefined }));
     const r = await act('tell', { key: chat.key, text });
-    setSend(s => (r.ok ? { draft: '', sending: false, pending: text, askedAt: asked } : { ...s, sending: false, problem: r.why }));
+    setSend(s => (r.ok ? { draft: '', sending: false, pending: { text, session: state.log?.session, askedAt: asked } } : { ...s, sending: false, problem: r.why }));
   }
   const stop = () => void act('end', { key: chat.key, cut: true }).then(r => setSend(s => ({ ...s, problem: r.ok ? undefined : r.why })));
   useStopKeys(working, Boolean(work), stop);

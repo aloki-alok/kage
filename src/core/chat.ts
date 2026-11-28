@@ -20,34 +20,37 @@ const detailOf = (i: Record<string, unknown>) => typeof i.command === 'string' ?
 
 type Block = { type?: string; id?: string; tool_use_id?: string; text?: string; name?: string; input?: Record<string, unknown>; is_error?: boolean; content?: unknown }
 type Line = { type?: string; isMeta?: boolean; timestamp?: string; message?: { content?: unknown } }
+type Mask = (s: string) => string
 
-function resultOf(b: Block, at: number): ChatEntry {
+const maskedLeaves = (v: unknown, mask: Mask): unknown =>
+  typeof v === 'string' ? mask(v)
+    : Array.isArray(v) ? v.map(x => maskedLeaves(x, mask))
+      : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [mask(k), maskedLeaves(x, mask)])) : v
+
+function resultOf(b: Block, at: number, mask: Mask): ChatEntry {
   const parts: Block[] = typeof b.content === 'string' ? [{ type: 'text', text: b.content }] : Array.isArray(b.content) ? b.content : []
-  const text = parts.filter(p => p.type === 'text').map(p => p.text ?? '').join('\n')
+  const text = mask(parts.filter(p => p.type === 'text').map(p => p.text ?? '').join('\n'))
   return { kind: 'result', at, of: b.tool_use_id ?? '', text: cut(text), failed: b.is_error === true, images: parts.filter(p => p.type === 'image').length }
 }
 
-function fromAssistant(b: Block, at: number): ChatEntry[] {
-  if (b.type === 'text' && b.text?.trim()) return [{ kind: 'note', at, text: b.text.trim() }]
+function fromAssistant(b: Block, at: number, mask: Mask): ChatEntry[] {
+  if (b.type === 'text' && b.text?.trim()) return [{ kind: 'note', at, text: mask(b.text.trim()) }]
   if (b.type !== 'tool_use' || !b.name) return []
-  const i = b.input ?? {}
+  const i = maskedLeaves(b.input ?? {}, mask) as Record<string, unknown>
   if (REPLY_TOOL.test(b.name)) return [{ kind: 'reply', at, text: String(i.text ?? '') }]
   return [{ kind: 'step', at, id: b.id ?? '', tool: toolName(b.name), title: short(stepTitle(i)), detail: cut(detailOf(i)) }]
 }
 
-function entriesOf(raw: string): ChatEntry[] {
+function entriesOf(raw: string, mask: Mask): ChatEntry[] {
   let r: Line
   try { r = JSON.parse(raw) } catch { return [] }
   if (r.isMeta) return []
   const at = Date.parse(r.timestamp ?? '') || 0, content = r.message?.content
-  if (r.type === 'user' && typeof content === 'string') return [{ kind: 'asked', at, text: channelBody(content).trim() }]
+  if (r.type === 'user' && typeof content === 'string') return [{ kind: 'asked', at, text: mask(channelBody(content).trim()) }]
   if (!Array.isArray(content)) return []
-  if (r.type === 'assistant') return (content as Block[]).flatMap(b => fromAssistant(b, at))
-  if (r.type === 'user') return (content as Block[]).filter(b => b.type === 'tool_result').map(b => resultOf(b, at))
+  if (r.type === 'assistant') return (content as Block[]).flatMap(b => fromAssistant(b, at, mask))
+  if (r.type === 'user') return (content as Block[]).filter(b => b.type === 'tool_result').map(b => resultOf(b, at, mask))
   return []
 }
 
-const masked = (e: ChatEntry, mask: (s: string) => string): ChatEntry =>
-  e.kind === 'step' ? { ...e, title: mask(e.title), detail: mask(e.detail) } : { ...e, text: mask(e.text) }
-
-export const chatEntries = (lines: readonly string[], mask: (s: string) => string): ChatEntry[] => lines.flatMap(entriesOf).map(e => masked(e, mask))
+export const chatEntries = (lines: readonly string[], mask: Mask): ChatEntry[] => lines.flatMap(raw => entriesOf(raw, mask))

@@ -68,3 +68,22 @@ test('the mask hides known secret values, longest first, and token shapes it was
   assert.equal(maskSecrets('slack xoxb-1-2-abc and Bearer abc.def.ghi', []), 'slack [token] and Bearer [token]')
   assert.equal(maskSecrets('short ab stays', ['ab', '']), 'short ab stays')
 })
+
+test('a secret with quotes, backslashes or line breaks is masked in a step input, which the chat shows as escaped JSON', () => {
+  const pem = '-----BEGIN KEY-----\nMIIEabc"def\\ghi\n-----END KEY-----'
+  const mask = (t: string) => maskSecrets(t, [pem])
+  const [step] = chatEntries([assistant({ type: 'tool_use', id: 't1', name: 'Write', input: { file_path: '/k.pem', content: pem } })], mask)
+  assert.ok(step!.kind === 'step' && !step!.detail.includes('MIIEabc'), JSON.stringify(step))
+})
+
+test('a secret that runs across the cut point is masked before the cut, so no part of it shows', () => {
+  const secret = 'zz-secret-value-zz'
+  const mask = (t: string) => maskSecrets(t, [secret])
+  const long = `${'x'.repeat(19_990)}${secret}`
+  const [step, result] = chatEntries([
+    assistant({ type: 'tool_use', id: 't1', name: 'Bash', input: { command: `${'y'.repeat(110)} ${secret}` } }),
+    results({ type: 'tool_result', tool_use_id: 't1', content: long }),
+  ], mask)
+  assert.ok(step!.kind === 'step' && !step!.title.includes('zz-secret'), step!.kind === 'step' ? step!.title : '')
+  assert.ok(result!.kind === 'result' && !result!.text.includes('zz-secret'))
+})
