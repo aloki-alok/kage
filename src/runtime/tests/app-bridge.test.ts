@@ -223,7 +223,8 @@ test('a signed-in page reads a chat through the hub as the owner, and with no se
   const r = await call(port, 'GET', '/api/chat?key=dm&after=4', { cookie })
   assert.equal(r.status, 200, r.body)
   assert.deepEqual(JSON.parse(r.body), { type: 'chat', session: 's1', entries: [], next: 9 })
-  assert.deepEqual(hub.asked, [{ type: 'chat', key: 'dm', after: 4, ownerKey: KEY }])
+  await call(port, 'GET', '/api/chat?key=dm&before=8', { cookie })
+  assert.deepEqual(hub.asked, [{ type: 'chat', key: 'dm', after: 4, ownerKey: KEY }, { type: 'chat', key: 'dm', before: 8, ownerKey: KEY }])
 })
 
 test("a chat read that the browser marks as from another page gets 403, so another local port's page cannot load it", async t => {

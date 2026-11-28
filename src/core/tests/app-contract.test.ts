@@ -68,10 +68,11 @@ test('the page opens one live stream of changes, by GET only', () => {
   assert.equal(at('POST', '/api/events').kind, 'refuse')
 })
 
-test('the page reads one chat by its key, from an optional byte cursor, by GET only', () => {
-  assert.deepEqual(at('GET', '/api/chat?key=slack%3AC1%3A5.5&after=10'), { kind: 'chat', key: 'slack:C1:5.5', after: 10 })
+test('the page reads one chat by its key, after or before an optional byte cursor, by GET only', () => {
+  assert.deepEqual(at('GET', '/api/chat?key=slack%3AC1%3A5.5&after=10'), { kind: 'chat', key: 'slack:C1:5.5', at: { after: 10 } })
+  assert.deepEqual(at('GET', '/api/chat?key=dm&before=0'), { kind: 'chat', key: 'dm', at: { before: 0 } })
   assert.deepEqual(at('GET', '/api/chat?key=dm'), { kind: 'chat', key: 'dm' })
-  for (const bad of ['/api/chat', '/api/chat?key=', '/api/chat?key=dm&after=-1', '/api/chat?key=dm&after=ten', '/api/chat?key=dm&after=1e3']) {
+  for (const bad of ['/api/chat', '/api/chat?key=', '/api/chat?key=dm&after=-1', '/api/chat?key=dm&after=ten', '/api/chat?key=dm&after=1e3', '/api/chat?key=dm&before=x', '/api/chat?key=dm&after=1&before=2']) {
     assert.equal(at('GET', bad).kind === 'refuse' && (at('GET', bad) as { status: number }).status, 400, bad)
   }
   assert.equal(at('POST', '/api/chat?key=dm').kind, 'refuse')

@@ -57,7 +57,7 @@ function parsedJson(text: string): unknown {
   }
 }
 
-async function ask(json: Json, res: ServerResponse, sock: string, question: { type: AppQuestion | AppAction | 'chat' | 'cards' | 'notes' | 'kageletInfo' | 'people'; key?: string; after?: number; name?: string } & ({ readToken: string } | { ownerKey: string })) {
+async function ask(json: Json, res: ServerResponse, sock: string, question: { type: AppQuestion | AppAction | 'chat' | 'cards' | 'notes' | 'kageletInfo' | 'people'; key?: string; after?: number; before?: number; name?: string } & ({ readToken: string } | { ownerKey: string })) {
   try {
     const answer = await askSocket<{ refused?: string }>(sock, question)
     json(res, answer.refused ? 403 : 200, answer)
@@ -88,7 +88,7 @@ function asOwner({ json, sock, ownerKey, signedIn }: Owner) {
     if (site !== undefined && site !== 'same-origin') return json(res, 403, { error: 'only the app itself may read this' })
     if (route.kind === 'kagelet') return ask(json, res, sock, { type: 'kageletInfo', name: route.name, ownerKey })
     if (route.kind !== 'chat') return ask(json, res, sock, { type: route.kind, ownerKey })
-    return ask(json, res, sock, { type: 'chat', key: route.key, ...route.after !== undefined && { after: route.after }, ownerKey })
+    return ask(json, res, sock, { type: 'chat', key: route.key, ...route.at, ownerKey })
   }
   async function act(req: IncomingMessage, res: ServerResponse, action: AppAction) {
     if (!signedIn(req)) return json(res, 401, { error: 'run kage app to sign in' })

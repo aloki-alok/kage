@@ -27,7 +27,7 @@ export type AppRoute =
   | { kind: 'ask'; question: AppQuestion }
   | { kind: 'events' }
   | { kind: 'act'; action: AppAction }
-  | { kind: 'chat'; key: string; after?: number }
+  | { kind: 'chat'; key: string; at?: ChatCursor }
   | { kind: 'cards' }
   | { kind: 'notes' }
   | { kind: 'kagelet'; name: string }
@@ -54,11 +54,15 @@ export function actionFields(action: AppAction, body: unknown): Record<string, s
   }
 }
 
+export type ChatCursor = { after: number } | { before: number }
+
 function chatRoute(params: URLSearchParams): AppRoute {
-  const key = params.get('key'), after = params.get('after')
+  const key = params.get('key'), after = params.get('after'), before = params.get('before')
   if (!key) return refuse(400, 'say which chat to read')
-  if (after === null) return { kind: 'chat', key }
-  return /^\d{1,15}$/.test(after) ? { kind: 'chat', key, after: Number(after) } : refuse(400, 'after is a byte count')
+  if (after === null && before === null) return { kind: 'chat', key }
+  const count = after ?? before ?? ''
+  if (after !== null && before !== null || !/^\d{1,15}$/.test(count)) return refuse(400, 'give one byte count, after or before')
+  return { kind: 'chat', key, at: after !== null ? { after: Number(count) } : { before: Number(count) } }
 }
 
 function staticPath(pathname: string): AppRoute {

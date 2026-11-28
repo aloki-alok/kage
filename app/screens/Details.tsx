@@ -60,7 +60,7 @@ function Today({ sidebar, cards, onOpen }: { sidebar: Sidebar; cards: AppCard[];
 const nextOf = (row: SideRow) => (row.info?.kind === 'job' ? row.info.next ?? Infinity : Infinity);
 const baseOf = (key: string) => key.split('#')[0]!;
 
-function ChatDetails({ row, entries, cards, sidebar, onOpen, onSteps }: { row: SideRow; entries: readonly ChatEntry[]; cards: AppCard[]; sidebar: Sidebar; onOpen: (row: SideRow) => void; onSteps?: () => void }) {
+function ChatDetails({ row, entries, whole, cards, sidebar, onOpen, onSteps }: { row: SideRow; entries: readonly ChatEntry[]; whole?: boolean; cards: AppCard[]; sidebar: Sidebar; onOpen: (row: SideRow) => void; onSteps?: () => void }) {
   const o = chatOutcome(entries), mine = cardsIn(cards, row);
   const here = [...sidebar.kagelets, ...sidebar.jobs].filter(r => r.opens?.some(k => baseOf(k) === baseOf(row.key)));
   const did = [
@@ -72,7 +72,7 @@ function ChatDetails({ row, entries, cards, sidebar, onOpen, onSteps }: { row: S
   return (
     <>
       {mine.length > 0 && <PanelSection title="Waiting on you"><PanelLine mark="needs">{mine.length} approval card{mine.length === 1 ? '' : 's'}</PanelLine></PanelSection>}
-      <PanelSection title="What Kage did" aside={o.steps ? `${o.steps} steps` : undefined}>
+      <PanelSection title={whole === false ? 'What Kage did lately' : 'What Kage did'} aside={o.steps ? `${o.steps} steps` : undefined}>
         {o.steps || o.replies ? <Receipt lines={did} /> : <PanelLine mark="idle">Nothing yet</PanelLine>}
         {onSteps && o.steps > 0 && <PanelActions><Button size="small" onClick={onSteps}>Every step</Button></PanelActions>}
       </PanelSection>
@@ -139,7 +139,7 @@ function KageletDetails({ k }: { k: KageletBrief }) {
 
 const TITLES: Record<SideRow['kind'], string> = { main: 'Today', chat: 'This chat', needs: 'This chat', job: 'Job', kagelet: 'Kagelet', connector: 'Connector' };
 
-export function DetailsPanel(p: { row: SideRow; entries: readonly ChatEntry[]; cards: AppCard[]; sidebar: Sidebar; onOpen: (row: SideRow) => void; onSteps?: () => void; onClose: () => void }) {
+export function DetailsPanel(p: { row: SideRow; entries: readonly ChatEntry[]; whole?: boolean; cards: AppCard[]; sidebar: Sidebar; onOpen: (row: SideRow) => void; onSteps?: () => void; onClose: () => void }) {
   const { row } = p;
   let body: ReactNode;
   if (row.kind === 'main') body = <Today sidebar={p.sidebar} cards={cardsIn(p.cards, row)} onOpen={p.onOpen} />;

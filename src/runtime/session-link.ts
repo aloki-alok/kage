@@ -1,7 +1,7 @@
 import { chmodSync, mkdirSync, readdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { createServer, type Socket } from 'node:net'
 import type { connectorRows } from '../core/connect.ts'
-import type { AppCard } from '../core/app-contract.ts'
+import type { AppCard, ChatCursor } from '../core/app-contract.ts'
 import type { ChatPage } from './chat-page.ts'
 import type { OwnerNote } from './owner-notes.ts'
 import type { KageletInfo } from './app-details.ts'
@@ -64,7 +64,7 @@ type Options = Replies & {
   waiting?: () => ReturnType<typeof waitingRows>
   jobRows?: () => { jobs: ReturnType<typeof scheduleRows>; kagelets: KageletRow[] }
   connectors?: () => ReturnType<typeof connectorRows>
-  chat?: (key: string, after?: number) => ({ session: string } & ChatPage) | { refused: string }
+  chat?: (key: string, at?: ChatCursor) => ({ session: string } & ChatPage) | { refused: string }
   cards?: () => AppCard[]
   notes?: () => OwnerNote[]
   kageletInfo?: (name: string) => KageletInfo | { refused: string }
@@ -79,7 +79,7 @@ type Options = Replies & {
 }
 type Link = { d: Dispatcher<ToSession>; o: Options; dir: string; owned: Set<string> }
 type Conn = { sock: Socket; key: string; held: string; send: (m: ToSession) => void }
-type Msg = Partial<FromSession> & { behavior?: unknown; always?: unknown; key?: unknown; after?: unknown; id?: unknown; text?: unknown; pid?: unknown; name?: unknown; action?: unknown; ownerKey?: unknown; readToken?: unknown; linkToken?: unknown }
+type Msg = Partial<FromSession> & { behavior?: unknown; always?: unknown; key?: unknown; after?: unknown; before?: unknown; id?: unknown; text?: unknown; pid?: unknown; name?: unknown; action?: unknown; ownerKey?: unknown; readToken?: unknown; linkToken?: unknown }
 
 export function listenForSessions(path: string, d: Dispatcher<ToSession>, o: Options) {
   try { unlinkSync(path) } catch {}
@@ -154,7 +154,7 @@ const COMMANDS: Record<string, Command> = {
   jobs: read(({ o }, c) => answer(c, 'jobs', o.jobRows?.() ?? { jobs: [], kagelets: [] })),
   connectors: read(({ o }, c) => answer(c, 'connectors', { rows: o.connectors?.() ?? [] })),
   chat: owner(({ o }, c, m) => answer(c, 'chat', typeof m.key !== 'string' ? { refused: 'say which chat to read' }
-    : o.chat?.(m.key, typeof m.after === 'number' ? m.after : undefined) ?? { refused: 'this hub cannot show chats' })),
+    : o.chat?.(m.key, typeof m.after === 'number' ? { after: m.after } : typeof m.before === 'number' ? { before: m.before } : undefined) ?? { refused: 'this hub cannot show chats' })),
   cards: owner(({ o }, c) => answer(c, 'cards', { rows: o.cards?.() ?? [] })),
   notes: owner(({ o }, c) => answer(c, 'notes', { rows: o.notes?.() ?? [] })),
   kageletInfo: owner(({ o }, c, m) => answer(c, 'kageletInfo', typeof m.name !== 'string' ? { refused: 'say which kagelet' } : o.kageletInfo?.(m.name) ?? { refused: 'this hub cannot show kagelets' })),

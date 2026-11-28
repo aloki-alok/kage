@@ -1,22 +1,30 @@
 import { statSync } from 'node:fs'
-import type { AppCard, ChatEntry } from '../core/app-contract.ts'
+import type { AppCard, ChatCursor, ChatEntry } from '../core/app-contract.ts'
 import { chatEntries, maskSecrets } from '../core/chat.ts'
 import { approvalPreview } from '../core/preview.ts'
 import { appToken, linkToken, readToken } from './owner-key.ts'
 import type { OwnerNote } from './owner-notes.ts'
-import { newLines } from './transcript-tail.ts'
+import { linesBefore, newLines } from './transcript-tail.ts'
 
 const TAIL = 1_000_000
 const MOST = 32_000_000
 const sizeOf = (file: string) => { try { return statSync(file).size } catch { return 0 } }
-export type ChatPage = { entries: ChatEntry[]; next: number }
+export type ChatPage = { entries: ChatEntry[]; next: number; from: number }
+const SPAN = { span: TAIL, most: MOST }
 
 export function chatPage(file: string, after: number | undefined, mask: (s: string) => string): ChatPage {
   const size = sizeOf(file)
-  const follows = after !== undefined && after <= size && size - after <= MOST
-  const start = follows ? after : Math.max(0, size - TAIL)
-  const { lines, offset } = newLines(file, start)
-  return { entries: chatEntries(lines, mask), next: offset }
+  if (after !== undefined && after <= size && size - after <= MOST) {
+    const { lines, offset } = newLines(file, after)
+    return { entries: chatEntries(lines, mask), next: offset, from: after }
+  }
+  const w = linesBefore(file, size, SPAN)
+  return { entries: chatEntries(w.lines, mask), next: w.to, from: w.from }
+}
+
+export function earlierPage(file: string, before: number, mask: (s: string) => string): ChatPage {
+  const w = linesBefore(file, Math.min(before, sizeOf(file)), SPAN)
+  return { entries: chatEntries(w.lines, mask), next: w.to, from: w.from }
 }
 
 const leaves = (v: unknown): string[] => typeof v === 'string' ? [v] : v && typeof v === 'object' ? Object.values(v).flatMap(leaves) : []
@@ -26,11 +34,12 @@ type Reader = Masking & { project: string; idOf: (key: string) => string | undef
 const knownTo = (o: Masking, keys: string[]) => [...leaves(o.secrets), o.ownerKey, readToken(o.ownerKey), appToken(o.ownerKey), ...[...new Set(keys)].map(k => linkToken(o.ownerKey, k))]
 
 export function chatReader(o: Reader) {
-  return (key: string, after?: number): { session: string } & ChatPage => {
+  return (key: string, at?: ChatCursor): { session: string } & ChatPage => {
     const session = o.idOf(key)
-    if (!session) return { session: '', entries: [], next: 0 }
+    if (!session) return { session: '', entries: [], next: 0, from: 0 }
     const known = knownTo(o, [key, ...o.keys()])
-    return { session, ...chatPage(`${o.project}/${session}.jsonl`, after, s => maskSecrets(s, known)) }
+    const file = `${o.project}/${session}.jsonl`, mask = (s: string) => maskSecrets(s, known)
+    return { session, ...at && 'before' in at ? earlierPage(file, at.before, mask) : chatPage(file, at?.after, mask) }
   }
 }
 

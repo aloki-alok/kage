@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { appendFileSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { cardList, chatPage, chatReader, noteList } from '../chat-page.ts'
+import { cardList, chatPage, chatReader, earlierPage, noteList } from '../chat-page.ts'
 import { appToken, linkToken, readToken } from '../owner-key.ts'
 
 const said = (text: string) => JSON.stringify({ type: 'user', message: { content: text } }) + '\n'
@@ -37,6 +37,32 @@ test('a first page reads only the newest part of a long transcript, and a cursor
   assert.deepEqual(texts(chatPage(join(file, 'missing'), undefined, none)), [])
 })
 
+test('a cut first page says where it starts, and pages before it walk back to the first line, even past a line over 1 MB', () => {
+  const file = join(mkdtempSync(join(tmpdir(), 'kage-chat-')), 's.jsonl')
+  const big = 'x'.repeat(1_100_000)
+  writeFileSync(file, said('first') + said(big) + said('y'.repeat(600_000)) + said('newest'))
+  const tail = chatPage(file, undefined, none)
+  assert.equal(texts(tail).at(-1), 'newest')
+  assert.ok(tail.from > 0)
+  const seen = [...texts(tail)]
+  for (let from = tail.from, pages = 0; from > 0; pages++) {
+    assert.ok(pages < 5, 'the walk back stops')
+    const page = earlierPage(file, from, none)
+    assert.ok(page.from < from)
+    seen.unshift(...texts(page))
+    from = page.from
+  }
+  assert.deepEqual(seen.map(t => t.slice(0, 5)), ['first', 'xxxxx', 'yyyyy', 'newes'])
+  assert.equal(chatPage(file, undefined, none).next, tail.next)
+})
+
+test('a first page of a short transcript starts at the first line, so the app offers nothing earlier', () => {
+  const file = join(mkdtempSync(join(tmpdir(), 'kage-chat-')), 's.jsonl')
+  writeFileSync(file, said('one') + '{"type":"user","mess')
+  const page = chatPage(file, undefined, none)
+  assert.deepEqual([texts(page), page.from, page.next], [['one'], 0, said('one').length])
+})
+
 test('a chat read through the hub hides the owner key, the tokens made from it and every saved secret, and a chat with no session yet reads as empty', () => {
   const project = mkdtempSync(join(tmpdir(), 'kage-chat-')), owner = 'b2'.repeat(32)
   const secrets = { slack: { bot: 'xyz-bot-secret-1', user: 'xyz-user-secret-2' }, waha: { WAHA_API_KEY: 'waha-secret-value-3' } }
@@ -46,7 +72,7 @@ test('a chat read through the hub hides the owner key, the tokens made from it a
   const page = read('K')
   assert.ok('entries' in page && page.session === 's1' && page.entries.length === leaks.length)
   assert.ok(leaks.every(l => !JSON.stringify(page).includes(l)))
-  assert.deepEqual(read('other'), { session: '', entries: [], next: 0 })
+  assert.deepEqual(read('other'), { session: '', entries: [], next: 0, from: 0 })
 })
 
 test("the approval cards the app shows carry what the call would do, with the owner key, its tokens and every saved secret hidden, and only a kagelet's command offers always", () => {

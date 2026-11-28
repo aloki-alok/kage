@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { ChatEntry } from '../../../src/core/app-contract.ts'
 import { MAIN_CHAT, type AppCard } from '../../../src/core/app-contract.ts'
-import { cardsIn, chatItems, joinPage, readCards, readChatPage, readNotes, type ChatLog } from '../chat.ts'
+import { cardsIn, chatItems, earlierJoin, joinPage, readCards, readChatPage, readNotes, type ChatLog } from '../chat.ts'
 
 const S = 1_000
 const asked = (text: string, at = 0): ChatEntry => ({ kind: 'asked', at, text })
@@ -45,16 +45,22 @@ test('a tool the table does not know still counts, so a new tool never hides a s
 })
 
 test('a page joins the log it follows, and a page from another session starts the log over', () => {
-  const log: ChatLog = { session: 's1', next: 10, entries: [asked('one')] }
-  assert.deepEqual(joinPage(log, { session: 's1', next: 20, entries: [asked('two')] }), { session: 's1', next: 20, entries: [asked('one'), asked('two')] })
-  assert.equal(joinPage(log, { session: 's2', next: 5, entries: [asked('new')] }), undefined)
-  assert.deepEqual(joinPage(undefined, { session: 's2', next: 5, entries: [asked('new')] }), { session: 's2', next: 5, entries: [asked('new')] })
+  const log: ChatLog = { session: 's1', next: 10, from: 4, entries: [asked('one')] }
+  assert.deepEqual(joinPage(log, { session: 's1', next: 20, from: 10, entries: [asked('two')] }), { session: 's1', next: 20, from: 4, entries: [asked('one'), asked('two')] })
+  assert.equal(joinPage(log, { session: 's2', next: 5, from: 0, entries: [asked('new')] }), undefined)
+  assert.deepEqual(joinPage(undefined, { session: 's2', next: 5, from: 0, entries: [asked('new')] }), { session: 's2', next: 5, from: 0, entries: [asked('new')] })
+})
+
+test('an earlier page goes in front of the log and moves its start back, and one from another session is dropped', () => {
+  const log: ChatLog = { session: 's1', next: 30, from: 12, entries: [asked('late')] }
+  assert.deepEqual(earlierJoin(log, { session: 's1', next: 12, from: 0, entries: [asked('early')] }), { session: 's1', next: 30, from: 0, entries: [asked('early'), asked('late')] })
+  assert.equal(earlierJoin(log, { session: 's2', next: 9, from: 0, entries: [asked('other')] }), undefined)
 })
 
 test('a chat answer is read at the boundary: bad entries are dropped, and each status says what the page should show', () => {
   const wake: ChatEntry = { kind: 'wake', at: 0, text: 'Scheduled run' }, bo: ChatEntry = { kind: 'asked', at: 0, text: 'hi', who: 'Bo' }
-  const body = { type: 'chat', session: 's1', next: 4, entries: [asked('ok'), { kind: 'step', id: 3 }, 'junk', result('a'), wake, bo, { kind: 'asked', at: 0, text: 'x', who: 7 }] }
-  assert.deepEqual(readChatPage(200, body), { kind: 'page', page: { session: 's1', next: 4, entries: [asked('ok'), result('a'), wake, bo] } })
+  const body = { type: 'chat', session: 's1', next: 4, from: 2, entries: [asked('ok'), { kind: 'step', id: 3 }, 'junk', result('a'), wake, bo, { kind: 'asked', at: 0, text: 'x', who: 7 }] }
+  assert.deepEqual(readChatPage(200, body), { kind: 'page', page: { session: 's1', next: 4, from: 2, entries: [asked('ok'), result('a'), wake, bo] } })
   assert.deepEqual(readChatPage(401, null), { kind: 'signed-out' })
   assert.deepEqual(readChatPage(503, null), { kind: 'hub-down' })
   assert.deepEqual(readChatPage(403, { refused: 'no chat has that key' }), { kind: 'failed', why: 'no chat has that key' })

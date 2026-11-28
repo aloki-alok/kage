@@ -101,7 +101,7 @@ function useStickToEnd(count: number) {
 
 export type Cards = { all: AppCard[]; placeOf: (key: string) => string | undefined; answered: (id: string) => void };
 
-type BodyProps = { state: ChatState; items: ChatItem[]; pending?: string; problem?: string; open?: string; onOpen: (key: string) => void; after: ReactNode[]; names: Names; quiet?: string };
+type BodyProps = { state: ChatState & { earlier: () => void }; items: ChatItem[]; pending?: string; problem?: string; open?: string; onOpen: (key: string) => void; after: ReactNode[]; names: Names; quiet?: string };
 
 function Body({ state, items, pending, problem, open, onOpen, after, names, quiet }: BodyProps) {
   const end = useStickToEnd(items.length + (pending ? 1 : 0) + after.length);
@@ -109,6 +109,7 @@ function Body({ state, items, pending, problem, open, onOpen, after, names, quie
   return (
     <>
       {trouble && <div className={styles.banner}><Banner>{trouble}</Banner></div>}
+      {state.log && state.log.from > 0 && <div className={styles.earlier}><Button tone="quiet" size="small" busy={state.loadingEarlier} onClick={state.earlier}>Show earlier messages</Button></div>}
       {!state.log && !state.problem ? <Skeleton lines={[55, 0, 95, 88, 92, 60]} /> : items.map(item => <Item key={item.key} item={item} open={open === item.key} onOpen={onOpen} names={names} />)}
       {state.log && !items.length && !after.length && quiet && <p className={styles.quiet}>{quiet}</p>}
       {after}
@@ -192,7 +193,7 @@ export function ChatScreen({ nav, navFoot, tools, row, sidebar, cards, notes, na
   const { title, sub } = heading(row);
   const panel = shownSteps.length
     ? <StepsView works={shownSteps} onBack={() => setSteps(undefined)} />
-    : <DetailsPanel row={{ ...row, key }} entries={entries} cards={cards.all} sidebar={sidebar} onOpen={onOpen} onSteps={() => setSteps('all')} onClose={() => setDetailsOpen(false)} />;
+    : <DetailsPanel row={{ ...row, key }} entries={entries} whole={state.log ? state.log.from === 0 : undefined} cards={cards.all} sidebar={sidebar} onOpen={onOpen} onSteps={() => setSteps('all')} onClose={() => setDetailsOpen(false)} />;
   const toggle = <IconButton label={detailsOpen ? 'Hide details' : 'Show details'} pressed={detailsOpen} onClick={() => setDetailsOpen(!detailsOpen)}><Icon name="panel" /></IconButton>;
   return (
     <Shell
