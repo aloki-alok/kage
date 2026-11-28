@@ -17,6 +17,12 @@ export function openWaiting(tsv: string): Waiting[] {
   return [...open.values()].flat()
 }
 
+export function waitingRows(tsv: string, placeOf: (key: string) => string) {
+  return openWaiting(tsv).sort((a, b) => b.when.localeCompare(a.when)).map(({ when, thread, what, link }) => ({
+    when, place: placeOf(thread), thread, what, link,
+  }))
+}
+
 const OWNER_ASK_ONCE_MS = 24 * 3600_000
 
 export function ownerMayBeAsked(tsv: string, thread: string, now: number, windowMs = OWNER_ASK_ONCE_MS): boolean {

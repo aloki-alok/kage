@@ -1,6 +1,6 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { ago, boardAnswer, boardRows, refusedLine, FOLDED, liveThreadLines, topicOf, statusSummary, type Row, nextRuns, watchingNext, whenLabel, type Live, clockTime, limitLine, pauseLine, stopLine } from '../board.ts'
+import { ago, boardAnswer, boardRows, refusedLine, FOLDED, liveThreadLines, topicOf, statusSummary, type Row, nextRuns, watchingNext, whenLabel, type Live, clockTime, limitLine, pauseLine, stopLine, threadRows, scheduleRows } from '../board.ts'
 import type { Schedule } from '../cron.ts'
 import { startsSince } from '../boots.ts'
 
@@ -228,4 +228,36 @@ test("the board answer: a refusal is said in plain words and never read as a boa
   const board = { type: 'board', live: [], waiting: [], held: [], max: 4 }
   assert.deepEqual(boardAnswer(board), { live: board })
   for (const r of [undefined, null, 7, { type: 'health', lines: [] }, { type: 'board' }, { type: 'board', live: 'x' }]) assert.equal(boardAnswer(r), undefined, JSON.stringify(r))
+})
+
+test('thread rows keep saved places and timestamps and use the board state', () => {
+  const saved = [
+    { key: 'wa:fixture', place: 'WhatsApp', connector: 'whatsapp', lastSeen: 2000 },
+    { key: 'C0TEST1:1.1', place: '#test', connector: 'slack', lastSeen: 0 },
+    { key: 'dm', place: 'dm', connector: null, lastSeen: null },
+  ]
+  const live: Live = {
+    live: [{ key: 'wa:fixture', state: 'busy', quietMs: 0 }, { key: 'C0TEST1:2.2', state: 'watching', quietMs: 0 }],
+    waiting: ['C0TEST1:1.1'], held: ['wa:fixture'], max: 4,
+  }
+  assert.deepEqual(threadRows(saved, live), [
+    { key: 'wa:fixture', place: 'WhatsApp', connector: 'whatsapp', state: 'held', lastSeen: 2000 },
+    { key: 'C0TEST1:1.1', place: '#test', connector: 'slack', state: 'queued', lastSeen: 0 },
+    { key: 'dm', place: 'dm', connector: 'slack', state: 'closed', lastSeen: null },
+  ])
+  assert.equal(threadRows(saved, { ...live, held: [] })[0]?.state, 'working')
+})
+
+test('schedule rows keep the CLI fields for active, watching and paused jobs', () => {
+  const now = new Date(2026, 10, 28, 8)
+  const job: Schedule = { id: 'daily', key: 'dm', cron: '0 9 * * *', prompt: 'Check it', recurring: false, fromOwner: false, created: 1, lastFired: 0, model: 'haiku' }
+  const watch = { ...job, id: 'watch', cron: '@reply', model: undefined }
+  const paused = { ...job, id: 'paused' }
+  const missing = new Map([['daily', ['mcp__fixture__read']]])
+  const common = { place: 'DM with Kage', key: 'dm', fromOwner: false, recurring: false, trigger: null, prompt: 'Check it' }
+  assert.deepEqual(scheduleRows([job, watch], [paused], missing, () => common.place, now.getTime()), [
+    { ...common, id: 'daily', paused: false, when: 'daily at 09:00, once, next 09:00', next: new Date(2026, 10, 28, 9).toISOString(), model: 'haiku', blocked: ['mcp__fixture__read'] },
+    { ...common, id: 'watch', paused: false, when: 'when someone writes, until cancelled', next: null, model: null, blocked: [] },
+    { ...common, id: 'paused', paused: true, when: 'daily at 09:00, paused (kage schedule resume paused)', next: null, model: 'haiku', blocked: [] },
+  ])
 })

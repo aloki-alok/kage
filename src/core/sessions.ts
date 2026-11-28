@@ -1,4 +1,4 @@
-
+import type { Live } from './board.ts'
 export type Delivery = 'sent' | 'starting' | 'queued' | 'held' | 'failed'
 export const startFailedNote = (place: string, why: string | undefined, scheduled = false) =>
   `Kage could not start a session for ${scheduled ? `a scheduled run in ${place}, so that run did not happen` : `${place}, so that message has no answer yet`}.${why ? ` Cause: ${why.replace(/\s+/g, ' ').slice(0, 200)}.` : ''}
@@ -155,7 +155,7 @@ export class Dispatcher<M> {
 
   status(now: number) {
     const asking = new Set(this.#perms.values())
-    const state = (k: string) => {
+    const state = (k: string): Live['live'][number]['state'] => {
       if (!this.#conns.has(k)) return 'starting'
       const b = this.#busyKind(k)
       return b === true ? 'busy' : asking.has(k) ? 'asking' : b === 'watching' ? 'watching' : 'quiet'
