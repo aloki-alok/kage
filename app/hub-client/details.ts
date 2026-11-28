@@ -18,18 +18,19 @@ function linkOf(href: string): Link {
 }
 
 export function chatOutcome(entries: readonly ChatEntry[]): ChatOutcome {
-  const files = new Set<string>(), hrefs = new Set<string>(), linking = new Set<string>();
+  const files = new Set<string>(), hrefs = new Set<string>(), linking = new Set<string>(), plumbing = new Set<string>();
   let replies = 0, scheduled = 0, failed = 0, steps = 0;
   const cite = (text: string) => { for (const m of text.matchAll(URL_IN_TEXT)) hrefs.add(m[0]); };
   for (const e of entries) {
     if (e.kind === 'reply') { replies++; cite(e.text); }
+    if (e.kind === 'step' && PLUMBING.has(e.tool)) plumbing.add(e.id);
     if (e.kind === 'step' && !PLUMBING.has(e.tool)) {
       steps++;
       if (EDITS.test(e.tool) && e.title) files.add(e.title);
       if (SCHEDULES.test(e.tool)) scheduled++;
       if (MAKES_LINKS.test(e.detail)) linking.add(e.id);
     }
-    if (e.kind === 'result') {
+    if (e.kind === 'result' && !plumbing.has(e.of)) {
       if (e.failed) failed++;
       if (linking.has(e.of)) cite(e.text);
     }

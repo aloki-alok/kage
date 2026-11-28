@@ -13,7 +13,7 @@ test("a chat's outcome says what Kage changed: replies, files it edited, links i
     step('d', 'Bash', 'gh pr create --fill'), result('d', 'https://github.com/acme/app/pull/42\n'),
     step('e', 'Bash', 'npm test'), result('e', 'boom', true),
     step('f', 'schedule', 'check the PR in an hour'),
-    step('g', 'Read', '/repo/README.md'),
+    step('g', 'Read', '/repo/README.md'), step('h', 'ToolSearch', 'select:Foo'), result('h', 'no match', true),
     { kind: 'reply', at: 61_000, text: 'Opened https://github.com/acme/app/pull/42 and see <https://grafana.example/d/x|the board>.' },
   ]
   assert.deepEqual(chatOutcome(entries), {
@@ -34,7 +34,7 @@ test("a kagelet's details are read at the boundary: bad runs are dropped, and a 
   const body = { type: 'kageletInfo', name: 'seo', job: 'track rank', objective: 'rank top 3', runs: [{ at: 1, usd: 0.2, status: 'ok', report: 'rank 3' }, { at: 'x' }, { at: 2, usd: 0, status: 'weird', report: '' }] }
   assert.deepEqual(readKageletInfo(200, body), { kind: 'info', info: { name: 'seo', job: 'track rank', objective: 'rank top 3', runs: [{ at: 1, usd: 0.2, status: 'ok', report: 'rank 3' }] } })
   assert.deepEqual(readKageletInfo(403, { refused: 'no kagelet is named seo' }), { kind: 'failed', why: 'no kagelet is named seo' })
-  assert.deepEqual(readKageletInfo(200, { name: 'seo' }), { kind: 'failed', why: 'Kage answered with something the app cannot read' })
+  assert.deepEqual(readKageletInfo(200, { name: 'seo' }), { kind: 'failed', why: 'Kage sent something the app could not show. Try again, or update with kage update.' })
 })
 
 test("today's spend is read at the boundary, and the average is left out when Kage has none", () => {
