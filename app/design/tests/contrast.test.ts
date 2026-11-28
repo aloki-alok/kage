@@ -22,6 +22,9 @@ const PAIRS: { fg: string, layers: string[], min: number, use: string }[] = [
   { fg: 'orange-text', layers: ['bg'], min: TEXT, use: 'Needs you label' },
   { fg: 'orange', layers: ['bg'], min: MARK, use: 'Needs you pixel mark' },
   { fg: 'orange', layers: ['side'], min: MARK, use: 'Needs you mark in the sidebar' },
+  { fg: 'orange', layers: ['fill-strong', 'side'], min: MARK, use: 'Needs you mark on the selected sidebar row' },
+  { fg: 'text-2', layers: ['fill', 'bg'], min: TEXT, use: 'open step line and banner text' },
+  { fg: 'text-3', layers: ['fill', 'bg'], min: TEXT, use: 'step time on the open step line' },
 ]
 
 for (const theme of THEMES) {

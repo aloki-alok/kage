@@ -1,0 +1,26 @@
+.empty {
+  display: grid; justify-items: center; gap: 6px; text-align: center;
+  max-width: 340px; margin: 0 auto; padding: 48px 16px;
+}
+.lead { margin-top: 14px; font-size: 15px; font-weight: 600; text-wrap: balance; }
+.text { color: var(--text-2); text-wrap: pretty; }
+.action { margin-top: 12px; }
+
+.skeleton { display: grid; gap: 10px; padding: 4px 0; }
+.bone {
+  display: block; height: 10px; border-radius: 5px; background: var(--fill-strong);
+  animation: breathe 1.6s ease-in-out infinite alternate;
+}
+.bone:nth-child(3n) { margin-bottom: 8px; }
+
+.banner {
+  display: flex; align-items: center; gap: 12px; min-height: 36px; padding: 6px 8px 6px 14px;
+  border-radius: var(--r-ctl); background: var(--well); box-shadow: inset 0 0 0 0.5px var(--edge);
+}
+.bannerText { flex: 1; min-width: 0; color: var(--text-2); }
+
+@keyframes breathe { to { opacity: 0.45; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .bone { animation: none; }
+}

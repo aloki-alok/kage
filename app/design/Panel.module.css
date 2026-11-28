@@ -1,0 +1,26 @@
+.head {
+  display: flex; align-items: center; gap: 10px; height: 52px; flex: none;
+  padding: 0 10px 0 18px; border-bottom: 0.5px solid var(--hair); white-space: nowrap; min-width: 0;
+}
+.title { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.aside { color: var(--text-3); font: 400 10.5px var(--dep); text-transform: uppercase; letter-spacing: 0.06em; flex: none; }
+.close { margin-left: auto; display: flex; align-items: center; gap: 4px; color: var(--text-3); flex: none; }
+
+.body {
+  overflow-y: auto; overscroll-behavior: contain; min-height: 0; padding: 18px 18px 24px;
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; align-content: start;
+}
+.section { min-width: 0; }
+.sectionHead { margin-bottom: 8px; }
+
+.line { display: flex; align-items: center; gap: 10px; min-height: 26px; font-size: 13px; color: var(--text-2); }
+.line code { font: 400 12px var(--mono); color: var(--text); }
+.lineText { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.took { font: 400 11px var(--dep); color: var(--text-3); flex: none; }
+
+.receipt { font: 400 11.5px/1.75 var(--mono); color: var(--text-3); }
+.receiptLine { display: flex; gap: 12px; }
+.receiptLine span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.receiptLine b { font-weight: 400; color: var(--text); font-variant-numeric: tabular-nums; }
+
+.actions { display: flex; gap: 8px; margin-top: 12px; }
