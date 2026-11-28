@@ -139,6 +139,7 @@ KAGE_SMS=on
 KAGE_SMS_PROVIDER=telnyx
 KAGE_SMS_FROM=+14155550100
 KAGE_SMS_PORT=8794
+KAGE_APP_PORT=8799
 KAGE_SMS_PER_HOUR=40
 KAGE_SMS_PER_MINUTE=20
 KAGE_SMS_PUBLIC_URL=https://kage.example.test/sms
@@ -324,6 +325,8 @@ describe('what the hub needs to run', () => {
     assert.match(bad({ connectors: { whatsapp: { hookPort: 99999 } } }), /whatsapp\.hookPort/)
     assert.match(bad({ tripwires: { hookPort: 80 } }), /tripwires\.hookPort/)
     assert.equal(bad({ tripwires: { hookPort: 0 } }), undefined)
+    for (const port of [0, 80, 70000]) assert.match(bad({ app: { port } }), /app\.port/, String(port))
+    assert.equal(bad({ app: { port: 8798 } }), undefined)
     assert.ok(!('error' in checkSettings({ version: 1, harness: { memory: '~/mem dir' }, connectors: { voice: { port: 8790 } } } as Config, secrets)))
   })
   test('a wrong people entry is refused by the schema, and an agent owner who is not a person or an agent too', () => {

@@ -1,0 +1,58 @@
+export const APP_PORT = 8798
+const APP_QUESTIONS = ['board', 'health'] as const
+export type AppQuestion = (typeof APP_QUESTIONS)[number]
+export const APP_COOKIE = 'kage_app'
+export const APP_BRIDGE_MARK = 'kage-app-bridge'
+export const OPEN_TOKEN_MS = 60_000
+export const APP_SESSION_MS = 30 * 24 * 3_600_000
+
+export type AppRoute =
+  | { kind: 'refuse'; status: 400 | 404 | 405 | 421; why: string }
+  | { kind: 'ping' }
+  | { kind: 'mint' }
+  | { kind: 'stop' }
+  | { kind: 'open'; token: string }
+  | { kind: 'ask'; question: AppQuestion }
+  | { kind: 'file'; path: string }
+
+const refuse = (status: 400 | 404 | 405 | 421, why: string): AppRoute => ({ kind: 'refuse', status, why })
+const wrongMethod = refuse(405, 'that method is not allowed here')
+
+const loopbackHost = (host: string | undefined, port: number) => host === `127.0.0.1:${port}` || host === `localhost:${port}`
+const isQuestion = (name: string): name is AppQuestion => (APP_QUESTIONS as readonly string[]).includes(name)
+
+function staticPath(pathname: string): AppRoute {
+  let decoded: string
+  try { decoded = decodeURIComponent(pathname) } catch { return refuse(400, 'that path is not valid') }
+  const parts = decoded.split('/').filter(Boolean)
+  if (parts.some(p => p.startsWith('.') || /[\\\0]/.test(p))) return refuse(404, 'no such file')
+  const last = parts.at(-1)
+  return { kind: 'file', path: !last || !last.includes('.') ? 'index.html' : parts.join('/') }
+}
+
+export function appRoute(method: string, url: string, host: string | undefined, port: number): AppRoute {
+  if (!loopbackHost(host, port)) return refuse(421, 'only this computer may open the app')
+  const parsed = URL.parse(url, 'http://app.invalid')
+  if (!parsed) return refuse(400, 'that path is not valid')
+  const { pathname, searchParams } = parsed
+  const post = method === 'POST', get = method === 'GET'
+  if (pathname === '/mint') return post ? { kind: 'mint' } : wrongMethod
+  if (pathname === '/stop') return post ? { kind: 'stop' } : wrongMethod
+  if (pathname === '/open') return get ? { kind: 'open', token: searchParams.get('t') ?? '' } : wrongMethod
+  if (pathname === '/api/ping') return get ? { kind: 'ping' } : wrongMethod
+  if (pathname.startsWith('/api/')) {
+    const name = pathname.slice('/api/'.length)
+    if (!get) return wrongMethod
+    return isQuestion(name) ? { kind: 'ask', question: name } : refuse(404, 'the app may not ask that')
+  }
+  return get || method === 'HEAD' ? staticPath(pathname) : wrongMethod
+}
+
+const TYPES: Record<string, string> = {
+  html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', json: 'application/json',
+  webmanifest: 'application/manifest+json', svg: 'image/svg+xml', png: 'image/png', ico: 'image/x-icon', woff2: 'font/woff2',
+}
+export const contentType = (path: string) => TYPES[path.split('.').pop() ?? ''] ?? 'application/octet-stream'
+
+export const cookieValue = (header: string | undefined, name: string) =>
+  header?.split(';').map(c => c.trim()).find(c => c.startsWith(`${name}=`))?.slice(name.length + 1)

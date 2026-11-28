@@ -53,6 +53,7 @@ export const Config = z.strictObject({
   jev: z.strictObject({ agents: strings, threshold: money, model: text, url: text, ackWords: yes }).optional(),
   telemetry: z.strictObject({ on: yes, endpoint: text }).optional(),
   screen: z.strictObject({ shotLongSide: count, lookElements: count }).optional(),
+  app: z.strictObject({ port: count }).optional(),
   top: z.strictObject({ threadCostBar: money }).optional(), trust: z.strictObject({ mode: z.enum(['off', 'shadow', 'on']).optional() }).optional(),
   slack: z.strictObject({ transport: z.enum(['auto', 'socket', 'http']).optional(), publicUrl: z.string().regex(/^https:\/\/\S+$/).nullable().optional() }).optional(),
   tunnel: z.strictObject({ provider: z.enum(['tailscale', 'off']).optional(), targets: strings }).optional(),
@@ -156,6 +157,7 @@ export const KEYS: Row[] = [
   R('KAGE_SMS', 'connectors.sms.on', onoff), R('KAGE_SMS_PROVIDER', 'connectors.sms.provider'), R('KAGE_SMS_FROM', 'connectors.sms.from'), R('KAGE_SMS_PORT', 'connectors.sms.port', int),
   R('KAGE_SMS_PER_HOUR', 'connectors.sms.perHour', int), R('KAGE_SMS_PER_MINUTE', 'connectors.sms.perMinute', int), R('KAGE_SMS_PUBLIC_URL', 'connectors.sms.publicUrl'),
   R('KAGE_SMS_ACCOUNT_SID', 'connectors.sms.accountSid'), R('KAGE_SMS_TELNYX_PUBLIC_KEY', 'connectors.sms.telnyxPublicKey'),
+  R('KAGE_APP_PORT', 'app.port', int),
   R('KAGE_COMMANDS', 'connectors.commands', commands),
   R('SLACK_APP_TOKEN', 'slack.app', str, true), R('SLACK_USER_TOKEN', 'slack.user', str, true), R('SLACK_BOT_TOKEN', 'slack.bot', str, true), R('SLACK_SIGNING_SECRET', 'slack.signing', str, true),
   R('KAGE_AWS_ACCESS_KEY_ID', 'aws.accessKeyId', str, true), R('KAGE_AWS_SECRET_ACCESS_KEY', 'aws.secretAccessKey', str, true),
@@ -257,6 +259,8 @@ export function badValue(c: Config): string | undefined {
   const k = c.connectors
   for (const [path, v] of [['voice.port', k?.voice?.port], ['siri.port', k?.siri?.port], ['github.port', k?.github?.port], ['meeting.port', k?.meeting?.port], ['browser.port', k?.browser?.port], ['whatsapp.hookPort', k?.whatsapp?.hookPort], ['sms.port', k?.sms?.port]] as const)
     if (v != null && !(Number.isInteger(v) && v >= 1024 && v <= 65535)) return `connectors.${path} must be a port from 1024 to 65535`
+  const app = c.app?.port
+  if (app != null && !(Number.isInteger(app) && app >= 1024 && app <= 65535)) return 'app.port must be a port from 1024 to 65535'
   const hook = c.tripwires?.hookPort
   if (hook && !(Number.isInteger(hook) && hook >= 1024 && hook <= 65535)) return 'tripwires.hookPort must be 0 (off) or a port from 1024 to 65535'
 }

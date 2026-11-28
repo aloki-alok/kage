@@ -24,6 +24,7 @@ export function ownerKey(dir: string): { key: string; made: boolean } {
 
 export const linkToken = (key: string, thread: string) => createHmac('sha256', key).update(thread).digest('hex')
 export const readToken = (key: string) => createHmac('sha256', key).update('\0read').digest('hex')
+export const appToken = (key: string) => createHmac('sha256', key).update('\0app').digest('hex')
 export const paneHello = (thread: string, env: NodeJS.ProcessEnv = process.env) => ({ type: 'hello' as const, key: thread, linkToken: env.KAGE_LINK_TOKEN ?? '' })
 
 export function sameSecret(given: unknown, want: string): boolean {

@@ -7,4 +7,5 @@ const repoRoot = fileURLToPath(new URL('..', import.meta.url));
 export default defineConfig({
   plugins: [react()],
   server: { fs: { allow: [repoRoot] } },
+  build: { assetsInlineLimit: 0 },
 });

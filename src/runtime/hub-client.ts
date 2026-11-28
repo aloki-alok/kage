@@ -13,7 +13,7 @@ export function askSocket<T>(SOCK: string, question: object, timeoutMs = 5000): 
       const i = buf.indexOf('\n')
       if (i < 0) return
       s.destroy()
-      res(JSON.parse(buf.slice(0, i)) as T)
+      try { res(JSON.parse(buf.slice(0, i)) as T) } catch (badLine) { rej(badLine) }
     })
     s.on('error', () => rej(new Error('down')))
   })

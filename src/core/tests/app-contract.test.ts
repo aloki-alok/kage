@@ -1,0 +1,66 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { appRoute, contentType, cookieValue } from '../app-contract.ts'
+
+const PORT = 18798
+const at = (method: string, url: string, host = `127.0.0.1:${PORT}`) => appRoute(method, url, host, PORT)
+
+test('a request from any Host but this computer on the app port is refused, so a rebound name cannot read the app', () => {
+  for (const host of ['evil.example:18798', `127.0.0.1:${PORT + 1}`, '127.0.0.1', `0.0.0.0:${PORT}`, `[::1]:${PORT}`, undefined])
+    assert.deepEqual(appRoute('GET', '/api/health', host, PORT).kind, 'refuse', String(host))
+  assert.equal(at('GET', '/api/health', `localhost:${PORT}`).kind, 'ask')
+})
+
+test('the page may ask only the listed read questions', () => {
+  assert.deepEqual(at('GET', '/api/health'), { kind: 'ask', question: 'health' })
+  assert.deepEqual(at('GET', '/api/board'), { kind: 'ask', question: 'board' })
+  for (const name of ['restart', 'say', 'relay', 'jobs', 'board/x', ''])
+    assert.deepEqual(at('GET', `/api/${name}`), { kind: 'refuse', status: 404, why: 'the app may not ask that' }, name)
+  assert.equal(at('POST', '/api/health').kind, 'refuse')
+})
+
+test('a request path that is not a valid URL gets 400, so a web page cannot crash the bridge with one', () => {
+  for (const url of ['//[', '//a:b'])
+    assert.deepEqual(at('GET', url), { kind: 'refuse', status: 400, why: 'that path is not valid' }, url)
+})
+
+test('mint and stop take only POST, and open takes its one-time token from the URL', () => {
+  assert.deepEqual(at('POST', '/mint'), { kind: 'mint' })
+  assert.deepEqual(at('POST', '/stop'), { kind: 'stop' })
+  assert.equal(at('GET', '/mint').kind, 'refuse')
+  assert.equal(at('GET', '/stop').kind, 'refuse')
+  assert.deepEqual(at('GET', '/open?t=abc'), { kind: 'open', token: 'abc' })
+  assert.deepEqual(at('GET', '/open'), { kind: 'open', token: '' })
+})
+
+test('a page path serves a built file, and a path with no file name falls back to the app page', () => {
+  assert.deepEqual(at('GET', '/'), { kind: 'file', path: 'index.html' })
+  assert.deepEqual(at('GET', '/chats/today'), { kind: 'file', path: 'index.html' })
+  assert.deepEqual(at('GET', '/assets/index-abc.js'), { kind: 'file', path: 'assets/index-abc.js' })
+  assert.deepEqual(at('HEAD', '/manifest.webmanifest'), { kind: 'file', path: 'manifest.webmanifest' })
+  assert.equal(at('POST', '/').kind, 'refuse')
+})
+
+test('a path cannot climb out of the built folder or reach a hidden file', () => {
+  for (const url of ['/%2e%2e/%2e%2e/owner.key', '/assets/..%2f..%2fowner.key', '/.env', '/a/.git/config', '/x%5c..%5cy.js', '/a%00.js']) {
+    const route = at('GET', url)
+    assert.equal(route.kind === 'file' && route.path.includes('..'), false, url)
+  }
+  assert.equal(at('GET', '/.env').kind, 'refuse')
+  assert.equal(at('GET', '/a%00.js').kind, 'refuse')
+  assert.equal(at('GET', '/assets/..%2f..%2fowner.key').kind, 'refuse')
+  assert.equal(at('GET', '/%E0%A4%A').kind, 'refuse')
+})
+
+test('a built file gets its content type, and an unknown one is served as bytes', () => {
+  assert.equal(contentType('index.html'), 'text/html; charset=utf-8')
+  assert.equal(contentType('manifest.webmanifest'), 'application/manifest+json')
+  assert.equal(contentType('assets/x.woff2'), 'font/woff2')
+  assert.equal(contentType('notes'), 'application/octet-stream')
+})
+
+test('the session cookie is read by its exact name', () => {
+  assert.equal(cookieValue('a=1; kage_app=s1; b=2', 'kage_app'), 's1')
+  assert.equal(cookieValue('kage_app_old=x', 'kage_app'), undefined)
+  assert.equal(cookieValue(undefined, 'kage_app'), undefined)
+})

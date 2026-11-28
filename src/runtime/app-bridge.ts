@@ -1,0 +1,109 @@
+import { createHmac, randomBytes } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { join } from 'node:path'
+import { APP_BRIDGE_MARK, APP_COOKIE, APP_SESSION_MS, OPEN_TOKEN_MS, appRoute, contentType, cookieValue, type AppQuestion, type AppRoute } from '../core/app-contract.ts'
+import { askSocket } from './hub-client.ts'
+import { appToken, readToken, sameSecret } from './owner-key.ts'
+
+type Bridge = { port: number; sock: string; ownerKey: string; dist: string; now?: () => number; onStop?: () => void }
+
+const SAFE_HEADERS = { 'x-frame-options': 'DENY', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' }
+const PAGE_POLICY = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'"
+const SESSION_SHAPE = /^(\d+)\.([0-9a-f]{32})\.([0-9a-f]{64})$/
+const HUB_GONE = new Set(['down', 'silent'])
+const NO_FILE = new Set(['ENOENT', 'EISDIR', 'ENOTDIR'])
+
+function signedSessions(ownerKey: string, now: () => number) {
+  const sign = (body: string) => createHmac('sha256', ownerKey).update(`\0app-session ${body}`).digest('hex')
+  return {
+    make() { const body = `${now()}.${randomBytes(16).toString('hex')}`; return `${body}.${sign(body)}` },
+    valid(cookie: string | undefined) {
+      const m = SESSION_SHAPE.exec(cookie ?? '')
+      const age = m ? now() - Number(m[1]) : NaN
+      return !!m && age >= 0 && age < APP_SESSION_MS && sameSecret(m[3], sign(`${m[1]}.${m[2]}`))
+    },
+  }
+}
+
+function oneTimeTokens(now: () => number) {
+  const until = new Map<string, number>()
+  const dropExpired = () => { for (const [token, end] of until) if (end <= now()) until.delete(token) }
+  return {
+    make() { dropExpired(); const token = randomBytes(24).toString('hex'); until.set(token, now() + OPEN_TOKEN_MS); return token },
+    use(token: string) { dropExpired(); return until.delete(token) },
+  }
+}
+
+type Json = (res: ServerResponse, status: number, value: object) => void
+
+const jsonHiding = (hidden: string[]): Json => function json(res, status, value) {
+  const body = JSON.stringify(value)
+  if (hidden.some(secret => body.includes(secret))) return json(res, 502, { error: 'the hub answered with something the page may not see' })
+  res.writeHead(status, { ...SAFE_HEADERS, 'content-type': 'application/json', 'cache-control': 'no-store' })
+  res.end(body)
+}
+
+async function ask(json: Json, res: ServerResponse, sock: string, question: { type: AppQuestion; readToken: string }) {
+  try {
+    const answer = await askSocket<{ refused?: string }>(sock, question)
+    json(res, answer.refused ? 403 : 200, answer)
+  } catch (e) {
+    if (!HUB_GONE.has((e as Error).message)) throw e
+    json(res, 503, { error: 'Kage is not running' })
+  }
+}
+
+async function serveFile(json: Json, req: IncomingMessage, res: ServerResponse, path: string) {
+  try {
+    const body = await readFile(path)
+    const cache = path.includes('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache'
+    res.writeHead(200, { ...SAFE_HEADERS, 'content-type': contentType(path), 'content-security-policy': PAGE_POLICY, 'cache-control': cache })
+    res.end(req.method === 'HEAD' ? undefined : body)
+  } catch (e) {
+    if (!NO_FILE.has((e as NodeJS.ErrnoException).code ?? '')) throw e
+    json(res, 404, { error: 'no such file' })
+  }
+}
+
+export function appBridge(o: Bridge) {
+  const now = o.now ?? Date.now
+  const read = readToken(o.ownerKey), opener = appToken(o.ownerKey)
+  const hidden = [o.ownerKey, read, opener]
+  const sessions = signedSessions(o.ownerKey, now), links = oneTimeTokens(now)
+  let port = o.port
+
+  const fromOwner = (req: IncomingMessage) => sameSecret(req.headers.authorization, `Bearer ${opener}`)
+  const json = jsonHiding(hidden)
+
+  async function answer(req: IncomingMessage, res: ServerResponse, route: AppRoute) {
+    switch (route.kind) {
+      case 'refuse': return json(res, route.status, { error: route.why })
+      case 'ping': return json(res, 200, { app: APP_BRIDGE_MARK })
+      case 'mint': return fromOwner(req) ? json(res, 200, { url: `http://127.0.0.1:${port}/open?t=${links.make()}` }) : json(res, 401, { error: 'run kage app to open the app' })
+      case 'stop':
+        if (!fromOwner(req)) return json(res, 401, { error: 'run kage app stop to stop the app' })
+        res.once('finish', () => o.onStop?.())
+        return json(res, 200, { stopped: true })
+      case 'open':
+        if (!links.use(route.token)) return json(res, 401, { error: 'this link was used or is too old. Run kage app again' })
+        res.writeHead(303, { ...SAFE_HEADERS, location: '/', 'set-cookie': `${APP_COOKIE}=${sessions.make()}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${APP_SESSION_MS / 1000}` })
+        return res.end()
+      case 'ask': return sessions.valid(cookieValue(req.headers.cookie, APP_COOKIE)) ? ask(json, res, o.sock, { type: route.question, readToken: read }) : json(res, 401, { error: 'run kage app to sign in' })
+      case 'file': return serveFile(json, req, res, join(o.dist, route.path))
+    }
+  }
+
+  const server = createServer({ requestTimeout: 10_000 }, (req, res) => {
+    answer(req, res, appRoute(req.method ?? 'GET', req.url ?? '/', req.headers.host, port)).catch((e: Error) => {
+      console.error('kage app bridge:', e.name, e.message)
+      if (!res.headersSent) json(res, 500, { error: 'the app bridge failed on this request' })
+    })
+  })
+  const listening = new Promise<number>((resolve, reject) => {
+    server.once('error', reject)
+    server.listen(o.port, '127.0.0.1', () => resolve(port = (server.address() as AddressInfo).port))
+  })
+  return { listening, close: () => { server.closeAllConnections(); server.close() } }
+}
