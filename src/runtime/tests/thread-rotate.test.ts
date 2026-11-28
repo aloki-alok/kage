@@ -11,20 +11,43 @@ const turn = (tokens: number, said?: string) => JSON.stringify({ type: 'assistan
   content: said ? [{ type: 'tool_use', name: 'mcp__kage__reply', input: { text: said } }] : [] } }) + '\n'
 const task = (deltaOf?: string) => ({ ...taskAsOther({ content: 'Task from Sam: next', meta: { channel: 'CTEST1', thread_ts: '1.1', place: '#test', permalink: '' }, origin: { channel: 'CTEST1', ts: '2.2' } }), ...(deltaOf && { deltaOf }) })
 
-function rig(tokens: number) {
+function rig(tokens: number, compactionLimit = 0) {
   const project = mkdtempSync(join(tmpdir(), 'kage-rotate-'))
   const ids: Record<string, string> = { [KEY]: 'S1', [`${KEY}#side-x`]: 'S9' }
   writeFileSync(join(project, 'S1.jsonl'), turn(tokens, 'first post'))
   writeFileSync(join(project, 'S9.jsonl'), turn(900_000))
   const resets: string[] = []
+  const kept = new Map<string, unknown>()
+  const state = { load: (name: string) => kept.get(name), save: (name: string, value: unknown) => { kept.set(name, value) } }
   let ready: 'ready' | 'busy' | 'blocked' = 'ready'
   const r = threadRotator({
-    project, limit: () => 200_000, carry: () => ({ count: 5, chars: 500 }),
+    project, state, compactionLimit: () => compactionLimit, limit: () => 200_000, carry: () => ({ count: 5, chars: 500 }),
     idOf: k => ids[k], hasTranscript: id => id !== 'S0', ready: () => ready,
     reset: k => { resets.push(k); delete ids[k] },
   })
   return { r, project, resets, ids, setReady: (s: typeof ready) => { ready = s }, done: () => rmSync(project, { recursive: true, force: true }) }
 }
+
+test('repeated compaction below the token limit rotates only at the next safe task boundary', () => {
+  const t = rig(170_000, 2)
+  try {
+    t.setReady('busy')
+    t.r.compacted?.(KEY, 'S1', 'compact-1')
+    appendFileSync(join(t.project, 'S1.jsonl'), turn(45_000))
+    t.r.compacted?.(KEY, 'S1', 'compact-2')
+    assert.equal(t.r.before(KEY, task()).content, 'Task from Sam: next')
+    assert.deepEqual(t.resets, [])
+    t.setReady('ready')
+    assert.deepEqual(t.r.sessionOf(KEY), { id: 'S1', resumable: false })
+    const next = t.r.before(KEY, task())
+    assert.match(next.content, /new session[^]*S1\.jsonl/)
+    assert.deepEqual(t.resets, [KEY])
+    t.ids[KEY] = 'S2'
+    writeFileSync(join(t.project, 'S2.jsonl'), turn(45_000))
+    assert.deepEqual(t.r.sessionOf(KEY), { id: 'S2', resumable: true })
+    assert.equal(t.r.before(KEY, task()).content, 'Task from Sam: next')
+  } finally { t.done() }
+})
 
 test('a thread past the limit starts a new session with the carry, and reports itself not resumable so the thread is sent whole', () => {
   const t = rig(250_000)
