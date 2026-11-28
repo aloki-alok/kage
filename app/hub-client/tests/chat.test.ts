@@ -99,3 +99,8 @@ test('a note after a running step leaves that step live, and a note at the same 
   const tied = chatItems([asked('go', 5)], false, [{ at: 5, text: 'one' }, { at: 5, text: 'two' }])
   assert.deepEqual(tied.map(i => i.key), ['note-5', 'note-5-1', '0'])
 })
+
+test('a step whose result never came is done once Kage answers after it, even while Kage still works', () => {
+  const items = chatItems([asked('go', 1), step('a', 'Bash', 2), { kind: 'reply', at: 3, text: 'Done.' }], true, [{ at: 4, text: 'doctor: all good' }])
+  assert.deepEqual(items.map(i => i.kind === 'work' ? i.state : i.kind), ['asked', 'done', 'reply', 'reply'])
+})

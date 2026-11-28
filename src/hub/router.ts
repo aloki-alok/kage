@@ -107,7 +107,7 @@ for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) process.on(sig, () =
 process.on('uncaughtException', e => { log('crashed', e); noteExit(DIR, 'crash', e); process.exit(1) })
 const COMMANDS = new Map<string, string>(Object.entries(conn.commands ?? {}))
 const store = openStore(HUB.db)
-const deferred = deferredApprovals(store, v => ledgers.add('card-verdicts', cardVerdictCells(v)), () => kl.denyHoldDays ?? 7), notes = ownerNotes(store)
+const deferred = deferredApprovals(store, v => ledgers.add('card-verdicts', cardVerdictCells(v)), () => kl.denyHoldDays ?? 7), notes = ownerNotes(store), sessionKeys = () => [...Object.keys(d.saved()), ...savedThreadsIn(HUB.db).map(t => t.key)]
 const answerCard = (id: string, behavior: 'allow' | 'deny', always?: true) => answerDeferred(deferred, (key, task) => { if (toSession(key, task) === 'failed') failed(task) }, id, behavior, Date.now(), always && (c => kag.alwaysAllow(c.key, c.tool, c.input)))
 const SSM_SOCK = `${DIR}/ssm.sock`, SSM_SHIM = `${CODE}/src/cli/ssm-plugin-shim`, relayOk = (key: string) => store.relayOk(key) || sdk?.ownerTurn(key) === true
 const ssm = ssmRelay({ path: SSM_SOCK, plugin: findPlugin(undefined, [SSM_SHIM]), trusted: relayOk, turnOf: key => store.relayOk(key) ? undefined : sdk?.turnOf(key), log })
@@ -370,7 +370,7 @@ listenForSessions(HUB.sock, d, { ownerKey: OWNER_KEY, ...replies, failed, health
   threads: () => threadRows(savedThreadsIn(HUB.db), d.status(Date.now())),
   waiting: () => waitingRows(ledgers.text('waiting'), placeOf),
   jobRows: () => { const now = Date.now(); return { jobs: scheduleRowsIn(HUB.db, placeOf, now), kagelets: kageletListRows(readKagelets(kageletsDir(DIR)), ledgers, now) } },
-  connectors: () => connectorSetupRows(ENV_FILE, { config, secrets }), chat: chatReader({ project: PROJECT, idOf: k => d.saved()[k], keys: () => [...Object.keys(d.saved()), ...savedThreadsIn(HUB.db).map(t => t.key)], ownerKey: OWNER_KEY, secrets }), cards: cardList({ open: () => deferred.open(Date.now()), ownerKey: OWNER_KEY, secrets }), notes: noteList({ list: () => notes.list(Date.now()), keys: () => [...Object.keys(d.saved()), ...savedThreadsIn(HUB.db).map(t => t.key)], ownerKey: OWNER_KEY, secrets }), verdict: ownerVerdict,
+  connectors: () => connectorSetupRows(ENV_FILE, { config, secrets }), chat: chatReader({ project: PROJECT, idOf: k => d.saved()[k], keys: sessionKeys, ownerKey: OWNER_KEY, secrets }), cards: cardList({ open: () => deferred.open(Date.now()), ownerKey: OWNER_KEY, secrets }), notes: noteList({ list: () => notes.list(Date.now()), keys: sessionKeys, ownerKey: OWNER_KEY, secrets }), verdict: ownerVerdict,
   end: (key, cut) => stopThread(key, cut), kagelet: (action, name) => action === 'unhold' ? Promise.resolve(ownerLines.holdsLifted(name, deferred.unhold(name, Date.now()))) : kag.manager.manage({ action, name }, Date.now()),
   quiesce: () => { const now = Date.now(); limits.drain(now); return d.unquiet(now).filter(u => u.why !== 'just active' && u.why !== 'open in a terminal') }, callCode: voice?.issueCode })
 
