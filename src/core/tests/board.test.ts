@@ -246,6 +246,8 @@ test('thread rows keep saved places and timestamps and use the board state', () 
     { key: 'dm', place: 'dm', connector: 'slack', state: 'closed', lastSeen: null },
   ])
   assert.equal(threadRows(saved, { ...live, held: [] })[0]?.state, 'working')
+  assert.equal(threadRows(saved, live, k => (k === 'C0TEST1:1.1' ? 'why did dials drop' : undefined))[1]?.topic, 'why did dials drop')
+  assert.equal('topic' in threadRows(saved, live, () => undefined)[0]!, false)
 })
 
 test('schedule rows keep the CLI fields for active, watching and paused jobs', () => {

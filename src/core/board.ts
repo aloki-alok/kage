@@ -57,11 +57,12 @@ function hubStates(live: Live | undefined) {
   return hub
 }
 
-export function threadRows(saved: { key: string; place: string; connector: string | null; lastSeen: number | null }[], live: Live) {
+export function threadRows(saved: { key: string; place: string; connector: string | null; lastSeen: number | null }[], live: Live, topicOf: (key: string) => string | undefined = () => undefined) {
   const hub = hubStates(live)
-  return saved.map(({ key, place, connector, lastSeen }) => ({
-    key, place, connector: connector ?? 'slack', state: hub.get(key)?.state ?? 'closed', lastSeen,
-  }))
+  return saved.map(({ key, place, connector, lastSeen }) => {
+    const topic = topicOf(key)
+    return { key, place, connector: connector ?? 'slack', state: hub.get(key)?.state ?? 'closed', lastSeen, ...topic && { topic } }
+  })
 }
 
 export function boardRows(known: Known[], live: Live | undefined, activity: Map<string, number>, next: Map<string, number>, now: number, showEnded = false): { rows: Row[] } {
