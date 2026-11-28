@@ -37,7 +37,7 @@ test('a first page reads only the newest part of a long transcript, and a cursor
   assert.deepEqual(texts(chatPage(join(file, 'missing'), undefined, none)), [])
 })
 
-test('a chat read through the hub hides the owner key, the tokens made from it and every saved secret, and an unknown chat is refused', () => {
+test('a chat read through the hub hides the owner key, the tokens made from it and every saved secret, and a chat with no session yet reads as empty', () => {
   const project = mkdtempSync(join(tmpdir(), 'kage-chat-')), owner = 'b2'.repeat(32)
   const secrets = { slack: { bot: 'xyz-bot-secret-1', user: 'xyz-user-secret-2' }, waha: { WAHA_API_KEY: 'waha-secret-value-3' } }
   const leaks = [owner, readToken(owner), appToken(owner), linkToken(owner, 'K'), linkToken(owner, 'other'), ...Object.values(secrets).flatMap(Object.values)]
@@ -46,5 +46,5 @@ test('a chat read through the hub hides the owner key, the tokens made from it a
   const page = read('K')
   assert.ok('entries' in page && page.session === 's1' && page.entries.length === leaks.length)
   assert.ok(leaks.every(l => !JSON.stringify(page).includes(l)))
-  assert.deepEqual(read('other'), { refused: 'no chat has that key' })
+  assert.deepEqual(read('other'), { session: '', entries: [], next: 0 })
 })

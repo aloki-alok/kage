@@ -100,4 +100,10 @@ test('a multi-line key is masked line by line, so a dropped last newline or line
 
 test('two secrets that overlap are both hidden, with no tail left over', () => {
   assert.equal(maskSecrets('x aaaa-1111-bbbb-2222-cccc y', ['aaaa-1111-bbbb', 'bbbb-2222-cccc']), 'x [secret] y')
+  assert.equal(maskSecrets('x aaaa-1111-bbbb-2222-cccc y', ['bbbb-2222-cccc', 'aaaa-1111-bbbb']), 'x [secret] y')
+})
+
+test('a multi-line secret that is not a key block is still hidden line by line, under line numbers', () => {
+  const value = 'first-line-of-secret\nsecond-line-of-secret\n'
+  assert.equal(maskSecrets('     1\tfirst-line-of-secret\n     2\tsecond-line-of-secret', [value]), '     1\t[secret]\n     2\t[secret]')
 })

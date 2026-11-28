@@ -22,9 +22,9 @@ const leaves = (v: unknown): string[] => typeof v === 'string' ? [v] : v && type
 type Reader = { project: string; idOf: (key: string) => string | undefined; keys: () => string[]; ownerKey: string; secrets: object }
 
 export function chatReader(o: Reader) {
-  return (key: string, after?: number): ({ session: string } & ChatPage) | { refused: string } => {
+  return (key: string, after?: number): { session: string } & ChatPage => {
     const session = o.idOf(key)
-    if (!session) return { refused: 'no chat has that key' }
+    if (!session) return { session: '', entries: [], next: 0 }
     const known = [...leaves(o.secrets), o.ownerKey, readToken(o.ownerKey), appToken(o.ownerKey), ...[...new Set([key, ...o.keys()])].map(k => linkToken(o.ownerKey, k))]
     return { session, ...chatPage(`${o.project}/${session}.jsonl`, after, s => maskSecrets(s, known)) }
   }

@@ -57,7 +57,7 @@ function useNewChatKey(on: boolean, start: () => void) {
   useEffect(() => {
     if (!on) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key.toLowerCase() !== 'n' || !(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey) return;
+      if (event.key.toLowerCase() !== 'n' || !event.metaKey || event.shiftKey || event.altKey) return;
       event.preventDefault();
       start();
     };
