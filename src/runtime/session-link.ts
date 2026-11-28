@@ -3,8 +3,9 @@ import { createServer, type Socket } from 'node:net'
 import type { ProbeArg } from './probe-jobs.ts'
 import { dirname, join } from 'node:path'
 import type { waitingRows } from '../core/ledgers.ts'
-import type { LimitCounts, threadRows } from '../core/board.ts'
+import type { LimitCounts, scheduleRows, threadRows } from '../core/board.ts'
 import { PANEL_KEYS, type PanelAction } from '../core/kagelets/view.ts'
+import type { KageletRow } from '../core/kagelets/kagelet.ts'
 import type { Dispatcher } from '../core/sessions.ts'
 import type { Reloaded } from '../core/settings.ts'
 import { isJobLane } from '../core/conversations.ts'
@@ -55,6 +56,7 @@ type Options = Replies & {
   healthRows?: () => object[]
   threads?: () => ReturnType<typeof threadRows>
   waiting?: () => ReturnType<typeof waitingRows>
+  jobRows?: () => { jobs: ReturnType<typeof scheduleRows>; kagelets: KageletRow[] }
   end?: (key: string, cut: boolean) => string
   kagelet?: (action: PanelAction, name: string) => Promise<string>
   away?: (c: AfkCommand) => Promise<string>
@@ -135,6 +137,7 @@ const COMMANDS: Record<string, Command> = {
   health: read(({ o }, c) => answer(c, 'health', { lines: o.health?.() ?? [], rows: o.healthRows?.() ?? [] })),
   threads: read(({ o }, c) => answer(c, 'threads', { rows: o.threads?.() ?? [] })),
   waiting: read(({ o }, c) => answer(c, 'waiting', { rows: o.waiting?.() ?? [] })),
+  jobs: read(({ o }, c) => answer(c, 'jobs', o.jobRows?.() ?? { jobs: [], kagelets: [] })),
   update: update(({ o }, c, m) => {
     if (!o.update) return answer(c, 'update', { refused: 'this hub cannot update itself' })
     void o.update((m as { stable?: unknown }).stable === true).then(r => answer(c, 'update', r), (e: Error) => answer(c, 'update', { refused: e.message }))

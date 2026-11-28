@@ -1,5 +1,6 @@
 import { startsLine, type Starts } from './boots.ts'
-import { CRON_RECURRING_TTL, cronJobsFromTranscript, nextRun, type Schedule } from './cron.ts'
+import { CRON_RECURRING_TTL, REPLY, cadence, cronJobsFromTranscript, nextRun, promptPreview, type Schedule } from './cron.ts'
+import { triggerLine } from './tripwire.ts'
 
 export type Live = {
   live: { key: string; state: 'busy' | 'asking' | 'starting' | 'watching' | 'quiet'; quietMs: number }[]
@@ -100,6 +101,23 @@ export function whenLabel(t: number | undefined, now: number): string {
   if (t === undefined) return '-'
   const d = new Date(t)
   return d.toDateString() === new Date(now).toDateString() ? hhmm(d) : `${DAYS[d.getDay()]} ${hhmm(d)}`
+}
+
+const dayLabel = (at: number) => new Date(at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+
+export function scheduleRows(active: Schedule[], pausedJobs: Schedule[], missing: ReadonlyMap<string, string[]>, placeOf: (key: string) => string, now: number) {
+  const jobs = [...active.map(job => ({ job, paused: false })), ...pausedJobs.map(job => ({ job, paused: true }))]
+  return jobs.map(({ job, paused }) => {
+    const next = paused || job.cron === REPLY ? undefined : nextRun(job.cron, new Date(now), 8 * DAY)
+    const when = paused ? `${cadence(job.cron)}, paused (kage schedule resume ${job.id})` : job.cron === REPLY
+      ? `${cadence(job.cron)}, until ${job.ends ? dayLabel(job.ends) : 'cancelled'}`
+      : `${cadence(job.cron)}${job.recurring ? '' : ', once'}${next ? `, next ${whenLabel(next.getTime(), now)}` : ''}`
+    return {
+      id: job.id, paused, place: placeOf(job.key), key: job.key, fromOwner: job.fromOwner, recurring: job.recurring,
+      when, next: next?.toISOString() ?? null, model: job.model ?? null, trigger: job.trigger ? triggerLine(job.trigger) : null,
+      blocked: missing.get(job.id) ?? [], prompt: promptPreview(job.prompt),
+    }
+  })
 }
 
 export function watchingNext(lines: string[], now: number): number | undefined {

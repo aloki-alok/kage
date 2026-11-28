@@ -173,6 +173,12 @@ test('a waiting question gets the open asks', async t => {
   assert.deepEqual(await askHub(t, 'waiting', { waiting: () => rows }), { type: 'waiting', rows })
 })
 
+test('a jobs question gets the schedules and kagelets', async t => {
+  const jobs = [{ id: 'watch', paused: false, place: 'DM with Kage', key: 'dm', fromOwner: true, recurring: true, when: 'when someone writes, until cancelled', next: null, model: null, trigger: null, blocked: [], prompt: 'Check the fixture' }]
+  const kagelets = [{ name: 'broken', state: 'broken' as const, error: 'Needs front matter', tools: [], costToday: 0, avg7: 0 }]
+  assert.deepEqual(await askHub(t, 'jobs', { jobRows: () => ({ jobs, kagelets }) }), { type: 'jobs', jobs, kagelets })
+})
+
 test('only a connected session acts as one: a holder or a socket with no hello gets no answer and changes nothing, a refused hello is cut, and a session asks for permission', async t => {
   const stopped: string[] = [], removed: string[] = [], added: string[] = []
   const d = new Dispatcher<ToSession>(

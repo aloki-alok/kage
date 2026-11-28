@@ -1,6 +1,6 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { ago, boardAnswer, boardRows, refusedLine, FOLDED, liveThreadLines, topicOf, statusSummary, type Row, nextRuns, watchingNext, whenLabel, type Live, clockTime, limitLine, pauseLine, stopLine, threadRows } from '../board.ts'
+import { ago, boardAnswer, boardRows, refusedLine, FOLDED, liveThreadLines, topicOf, statusSummary, type Row, nextRuns, watchingNext, whenLabel, type Live, clockTime, limitLine, pauseLine, stopLine, threadRows, scheduleRows } from '../board.ts'
 import type { Schedule } from '../cron.ts'
 import { startsSince } from '../boots.ts'
 
@@ -246,4 +246,18 @@ test('thread rows keep saved places and timestamps and use the board state', () 
     { key: 'dm', place: 'dm', connector: 'slack', state: 'closed', lastSeen: null },
   ])
   assert.equal(threadRows(saved, { ...live, held: [] })[0]?.state, 'working')
+})
+
+test('schedule rows keep the CLI fields for active, watching and paused jobs', () => {
+  const now = new Date(2026, 10, 28, 8)
+  const job: Schedule = { id: 'daily', key: 'dm', cron: '0 9 * * *', prompt: 'Check it', recurring: false, fromOwner: false, created: 1, lastFired: 0, model: 'haiku' }
+  const watch = { ...job, id: 'watch', cron: '@reply', model: undefined }
+  const paused = { ...job, id: 'paused' }
+  const missing = new Map([['daily', ['mcp__fixture__read']]])
+  const common = { place: 'DM with Kage', key: 'dm', fromOwner: false, recurring: false, trigger: null, prompt: 'Check it' }
+  assert.deepEqual(scheduleRows([job, watch], [paused], missing, () => common.place, now.getTime()), [
+    { ...common, id: 'daily', paused: false, when: 'daily at 09:00, once, next 09:00', next: new Date(2026, 10, 28, 9).toISOString(), model: 'haiku', blocked: ['mcp__fixture__read'] },
+    { ...common, id: 'watch', paused: false, when: 'when someone writes, until cancelled', next: null, model: null, blocked: [] },
+    { ...common, id: 'paused', paused: true, when: 'daily at 09:00, paused (kage schedule resume paused)', next: null, model: 'haiku', blocked: [] },
+  ])
 })
