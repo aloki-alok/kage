@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 import { connect } from 'node:net'
-import { asOwner, needHub, SOCK } from './home.ts'
+import { asOwner, DB, needHub, SOCK } from './home.ts'
 import { pickChannel, pickThread } from './pick-thread.ts'
 import { outputFlags, printJson } from './output.ts'
 
 if (process.env.KAGE_CLAUDE) { console.error('This shell runs inside Kage: a session cannot change the relay list.'); process.exit(1) }
-needHub()
+needHub(DB)
 const out = outputFlags(process.argv.slice(2))
 const [action = '', arg = '', channelArg = ''] = out.args
 const wholeChannel = action !== 'list' && arg === 'channel'

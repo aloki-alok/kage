@@ -12,7 +12,7 @@ export const notRunning = (): never => { console.error(errVoice.says("I'm not ru
 export const ENV_FILE = envFilePath()
 export const DIR = dirname(ENV_FILE)
 export const { db: DB, sock: SOCK, log: HUB_LOG } = hubFiles(DIR)
-export const needHub = () => { if (!existsSync(DB) || !existsSync(SOCK)) notRunning() }
+export const needHub = (...also: string[]) => { if (![SOCK, ...also].every(f => existsSync(f))) notRunning() }
 export const settingsExist = () => hasSettings(ENV_FILE)
 export const settings = (): ReturnType<typeof readSettings> => { try { return readSettings(ENV_FILE) } catch { return { config: { version: 1 }, secrets: {}, failed: () => [] } } }
 export const CWD = tilde(settings().config.harness?.cwd || process.env.KAGE_CWD || process.env.HOME!, process.env.HOME!)

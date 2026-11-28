@@ -1,6 +1,5 @@
 import { BOT_SCOPES, USER_SCOPES, missingScopes, withScopes, type Missing } from '../core/slack-scopes.ts'
-
-export const SLACK_API = process.env.KAGE_SLACK_API || 'https://slack.com/api'
+import { SLACK_API } from './config-files.ts'
 
 type Fetch = typeof fetch
 

@@ -2,10 +2,10 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { readFileSync, rmSync } from 'node:fs'
 import { connect, type Socket } from 'node:net'
-import { asOwner, CWD, DIR, needHub, notRunning, SOCK } from './home.ts'
+import { asOwner, CWD, DB, DIR, needHub, notRunning, SOCK } from './home.ts'
 import { pickThread } from './pick-thread.ts'
 
-needHub()
+needHub(DB)
 
 const { key, place } = await pickThread(process.argv.slice(2).join(' '))
 

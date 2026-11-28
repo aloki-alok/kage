@@ -127,7 +127,7 @@ test('a fixed value has one home, so changing it is one edit', () => {
     [/kage\.db/, ['src/runtime/config-files.ts', 'src/runtime/path-guards.ts']],
     [/['/]hub\.log/, ['src/runtime/config-files.ts', 'src/runtime/path-guards.ts', 'hub.ts']],
     [/\b87(87|89|90|91|93|94)\b/, ['src/core/connect.ts']],
-    [/slack\.com\/api/, ['src/runtime/slack-scopes.ts', 'hub.ts']],
+    [/slack\.com\/api/, ['src/runtime/config-files.ts', 'hub.ts']],
   ]
   const ownPackage = /^(extension|meetbot|metabot)\//
   const strays = homes.flatMap(([value, home]) => files.filter(f => !ownPackage.test(f) && !home.includes(f) && value.test(code(f))).map(f => `${f}: ${value.source}`))

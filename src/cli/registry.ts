@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { SLACK_API } from '../runtime/slack-scopes.ts'
+import { SLACK_API } from '../runtime/config-files.ts'
 import { findPeople, type Person } from '../core/gate.ts'
 import { add, kindOf, ownerPerson, remove, type Entry, pastedId } from '../core/registry.ts'
 import { registryOf, withRegistry } from '../core/config.ts'

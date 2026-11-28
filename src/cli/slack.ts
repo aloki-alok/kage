@@ -1,10 +1,11 @@
 import { spawnSync } from 'node:child_process'
 import { installUrl, manifestUrl, pasteSteps, upgradeSteps } from '../core/slack-scopes.ts'
-import { addScopes, authTest, checkScopes, SLACK_API } from '../runtime/slack-scopes.ts'
+import { addScopes, authTest, checkScopes } from '../runtime/slack-scopes.ts'
 import { SECRETS } from '../core/secret-prompt.ts'
 import { askSecret } from '../runtime/terminal-secret.ts'
 import { errVoice, flicker, voice } from './voice.ts'
 import { settings } from './home.ts'
+import { SLACK_API } from '../runtime/config-files.ts'
 
 const { secrets } = settings()
 const tokens = { user: secrets.slack?.user, bot: secrets.slack?.bot }

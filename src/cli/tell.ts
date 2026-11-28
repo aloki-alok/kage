@@ -17,7 +17,7 @@ if (!span) { console.error(`${USAGE}\n--timeout takes a number and s, m or h, li
 const timeoutMs = Number(span[1]) * UNIT[span[2]!]!
 const [arg = '', ...words] = args.filter((a, i) => a !== '--wait' && (at < 0 || (i !== at && i !== at + 1)))
 if (process.env.KAGE_CLAUDE) { console.error('This shell runs inside Kage: a session cannot speak as the owner.'); process.exit(1) }
-needHub()
+needHub(DB)
 const text = (words.length === 1 && words[0] === '-' ? readFileSync(0, 'utf8') : words.join(' ')).trim()
 if (!arg || !text) { console.error(USAGE); process.exit(2) }
 

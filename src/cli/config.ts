@@ -7,7 +7,7 @@ import { readSettings, setKey, updateConfig, updateSecrets } from '../runtime/co
 import { readFileSync } from 'node:fs'
 import { keyHelp, settingDocs, settingsOverview } from '../core/setting-docs.ts'
 import { outputFlags, printJson } from './output.ts'
-import { SLACK_API } from '../runtime/slack-scopes.ts'
+import { SLACK_API } from '../runtime/config-files.ts'
 
 const die = (msg: string): never => { console.error(msg); process.exit(1) }
 const [cmd = '', key = '', ...rest] = process.argv.slice(2)
