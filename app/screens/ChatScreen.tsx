@@ -147,19 +147,19 @@ function Body({ state, items, pending, problem, open, onOpen, after, names, quie
 
 type Send = { draft: string; sending: boolean; pending?: { text: string; session?: string; askedAt: number }; problem?: string };
 
-function useStopKeys(working: boolean, panelOpen: boolean, stop: () => void) {
+function useStopKeys(working: boolean, stop: () => void) {
   useEffect(() => {
     if (!working) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.isComposing) return;
-      const esc = event.key === 'Escape' && !panelOpen && !event.defaultPrevented && event.target instanceof HTMLTextAreaElement;
+      const esc = event.key === 'Escape' && !event.defaultPrevented && event.target instanceof HTMLTextAreaElement;
       if (!esc && !(event.key === '.' && event.metaKey)) return;
       event.preventDefault();
       stop();
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [working, panelOpen, stop]);
+  }, [working, stop]);
 }
 
 const DETAILS_KEY = 'kage.details';
@@ -169,7 +169,8 @@ function useDetailsOpen() {
     setOpen(next);
     writePref(DETAILS_KEY, next ? 'open' : 'closed');
   }, []);
-  return [open, set] as const;
+  const hide = useCallback(() => setOpen(false), []);
+  return [open, set, hide] as const;
 }
 
 const ago = (meta: string) => (/^\d+[mh]$/.test(meta) ? `asked ${meta} ago` : meta === 'now' ? 'asked just now' : `asked ${meta}`);
@@ -192,7 +193,7 @@ export function ChatScreen({ nav, navFoot, tools, row, sidebar, cards, notes, na
   const asked = entries.filter(e => e.kind === 'asked').length;
   const [send, setSend] = useState<Send>({ draft: '', sending: false });
   const [steps, setSteps] = useState<string>();
-  const [detailsOpen, setDetailsOpen] = useDetailsOpen();
+  const [detailsOpen, setDetailsOpen, hideDetails] = useDetailsOpen();
   const works = items.filter((i): i is Work => i.kind === 'work');
   const shownSteps = steps === 'all' ? works : works.filter(w => w.key === steps);
   const sent = send.pending;
@@ -209,7 +210,7 @@ export function ChatScreen({ nav, navFoot, tools, row, sidebar, cards, notes, na
   }
   const stop = () => void act('end', { key, cut: true }).then(r => setSend(s => ({ ...s, problem: r.ok ? undefined : r.why })));
   const panelOpen = shownSteps.length > 0 || detailsOpen;
-  useStopKeys(working, panelOpen, stop);
+  useStopKeys(working, stop);
 
   const after = cardsIn(cards.all, { key, opens: row.opens }).map(card =>
     <ApprovalCard key={card.id} card={card} place={key === MAIN_CHAT ? cards.placeOf(card.key) : undefined} onAnswered={cards.answered} />);
@@ -230,7 +231,7 @@ export function ChatScreen({ nav, navFoot, tools, row, sidebar, cards, notes, na
       composer={<Composer value={send.draft} onChange={draft => setSend(s => ({ ...s, draft }))} onSend={() => void tell()} onStop={stop} working={working} busy={send.sending} placeholder={row.kind === 'needs' && !send.pending ? 'Answer Kage' : 'Reply to Kage'} offline={offline} focusOn={key} />}
       panel={panel}
       panelOpen={panelOpen}
-      onClosePanel={() => (shownSteps.length ? setSteps(undefined) : setDetailsOpen(false))}
+      onClosePanel={() => (shownSteps.length ? setSteps(undefined) : hideDetails())}
     >
       <Body state={state} items={items} pending={pending} problem={send.problem} open={steps} onOpen={k => setSteps(s => (s === k ? undefined : k))} after={after} names={id => names[id]} quiet={row.kind === 'kagelet' || row.kind === 'job' ? `${row.title} has not run here yet.` : undefined} />
     </Shell>

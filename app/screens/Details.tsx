@@ -135,7 +135,7 @@ function KageletDetails({ k }: { k: KageletBrief }) {
       {(k.summary || k.needs) && <PanelSection title="Latest report">{k.summary && <p className={styles.text}>{k.summary}</p>}{k.needs && <PanelLine mark="needs">{k.needs}</PanelLine>}</PanelSection>}
       {info?.objective && <PanelSection title="Goal"><p className={styles.text}>{info.objective}</p></PanelSection>}
       <PanelSection title="Spend"><Receipt lines={[{ text: 'Today', value: usd(k.costToday) }, { text: '7-day average', value: usd(k.avg7) }]} /></PanelSection>
-      {info && info.runs.length > 0 && <PanelSection title="Runs">{info.runs.map(r => <PanelLine key={r.at} mark={RUN_MARK[r.status]} took={ageLabel(r.at, now)}>{r.report.split('\n')[0]}</PanelLine>)}</PanelSection>}
+      {info && info.runs.length > 0 && <PanelSection title="Runs">{info.runs.map((r, i) => <PanelLine key={`${r.at}-${i}`} mark={RUN_MARK[r.status]} took={ageLabel(r.at, now)}>{r.report.split('\n')[0]}</PanelLine>)}</PanelSection>}
       {read?.kind === 'failed' && <PanelLine mark="failed">Could not load this kagelet's runs. {read.why}</PanelLine>}
       {k.tools.length > 0 && <PanelSection title="Tools"><div className={styles.chips}>{k.tools.map(t => <span key={t}>{t}</span>)}</div></PanelSection>}
       {info && <details className={styles.job}><summary>Instructions</summary><Markdown text={info.job} /></details>}

@@ -18,10 +18,8 @@ function useConnectors() {
   useEffect(() => {
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const pull = () => void fetchConnectors().then(got => {
-      if (stopped) return;
-      setList(got ?? 'failed');
-      timer = setTimeout(pull, EVERY_MS);
+    const pull = () => void fetchConnectors().then(got => { if (!stopped) setList(got ?? 'failed'); }).finally(() => {
+      if (!stopped) timer = setTimeout(pull, EVERY_MS);
     });
     pull();
     return () => { stopped = true; clearTimeout(timer); };

@@ -19,7 +19,8 @@ export function Shell({ nav, navFoot, title, sub, tools, children, composer, pan
   useEffect(() => {
     if (!panelOpen || !onClosePanel) return;
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !event.defaultPrevented) onClosePanel();
+      const inField = event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLInputElement;
+      if (event.key === 'Escape' && !event.defaultPrevented && !inField) onClosePanel();
     };
     document.addEventListener('keydown', closeOnEscape);
     return () => document.removeEventListener('keydown', closeOnEscape);

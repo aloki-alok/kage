@@ -64,7 +64,11 @@ async function open() {
   if (typeof minted === 'string' || !minted.ok) return die(`The app answered ${said(minted)}. Its log is ${LOG}.`)
   const { url } = (await minted.json()) as { url: string }
   const [command, ...args] = appWindowCommand(url, process.platform, existsSync)
-  if (command === CHROME_MAC) spawn(command, args, { detached: true, stdio: 'ignore' }).unref()
+  if (command === CHROME_MAC) {
+    const chrome = spawn(command, args, { detached: true, stdio: 'ignore' })
+    chrome.once('error', () => spawnSync('open', [url], { stdio: 'ignore', timeout: 5_000 }))
+    chrome.unref()
+  }
   if (command === CHROME_MAC || spawnSync(command!, args, { stdio: 'ignore', timeout: 5_000 }).status === 0) console.log('Opened Kage.')
   else console.log(`Open this link in your browser within a minute: ${url}`)
 }
