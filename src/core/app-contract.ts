@@ -1,3 +1,4 @@
+export { MAIN_CHAT } from './conversations.ts'
 export const APP_PORT = 8798
 export const APP_STREAMED = ['threads', 'waiting', 'jobs', 'connectors'] as const
 const APP_QUESTIONS = ['board', 'health', ...APP_STREAMED] as const

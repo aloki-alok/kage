@@ -14,11 +14,13 @@ function Group({ title, rows, selected, onSelect }: { title: string; rows: SideR
 }
 
 export function SidebarNav({ sidebar, selected, onSelect }: { sidebar: Sidebar } & Pick) {
-  const chats = new Set(sidebar.chats.flatMap(g => g.rows.map(r => r.key)));
+  const chats = new Set([sidebar.pinned.key, ...sidebar.chats.flatMap(g => g.rows.map(r => r.key))]);
   const openable = (key: string) => chats.has(key) && onSelect?.(key);
   return (
     <>
       <SearchField />
+      <div className={styles.navGap} />
+      <NavRow title={sidebar.pinned.title} mark={sidebar.pinned.mark} selected={sidebar.pinned.key === selected} onSelect={onSelect && (() => onSelect(sidebar.pinned.key))} />
       <div className={styles.navGap} />
       <Group title="Needs you" rows={sidebar.needs} selected={selected} onSelect={openable} />
       {sidebar.chats.map(group => <Group key={group.title} title={group.title} rows={group.rows} selected={selected} onSelect={onSelect} />)}

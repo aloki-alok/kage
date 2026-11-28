@@ -1,7 +1,9 @@
+import { MAIN_CHAT } from '../../src/core/app-contract.ts';
 export type RowMark = 'needs' | 'work' | 'watch' | 'sched' | 'plug' | 'idle';
 export type SideRow = { key: string; title: string; mark: RowMark; meta: string };
 export type ChatGroup = { title: 'Today' | 'This week' | 'Older'; rows: SideRow[] };
-export type Sidebar = { needs: SideRow[]; chats: ChatGroup[]; jobs: SideRow[]; kagelets: SideRow[]; connectors: SideRow[] };
+export type Sidebar = { pinned: SideRow; needs: SideRow[]; chats: ChatGroup[]; jobs: SideRow[]; kagelets: SideRow[]; connectors: SideRow[] };
+export const MAIN_ROW: SideRow = { key: MAIN_CHAT, title: 'Kage', mark: 'idle', meta: '' };
 
 type Fields = Record<string, unknown>;
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR;
@@ -74,7 +76,11 @@ export function readSidebar(before: Sidebar, answer: unknown, now: number): Side
   if (!isFields(answer) || answer.error !== undefined) return before;
   const rows = rowsOf(answer, 'rows');
   switch (answer.type) {
-    case 'threads': return rows ? { ...before, chats: chatGroups(rows, now) } : before;
+    case 'threads': {
+      if (!rows) return before;
+      const main = rows.find(r => r.key === MAIN_CHAT);
+      return { ...before, pinned: { ...MAIN_ROW, mark: CHAT_MARKS[text(main?.state) ?? ''] ?? 'idle' }, chats: chatGroups(rows.filter(r => r !== main), now) };
+    }
     case 'waiting': return rows ? { ...before, needs: needsRows(rows, now) } : before;
     case 'connectors': return rows ? { ...before, connectors: connectorRows(rows) } : before;
     case 'jobs': {

@@ -4,7 +4,7 @@ import { Kbd } from '../design/Button.tsx';
 import { Banner, EmptyState, Skeleton } from '../design/Feedback.tsx';
 import { fetchHealth, type Health } from '../hub-client/health.ts';
 import { openLive } from '../hub-client/live.ts';
-import { readSidebar, type Sidebar } from '../hub-client/sidebar.ts';
+import { MAIN_ROW, readSidebar, type Sidebar } from '../hub-client/sidebar.ts';
 import { SidebarNav } from './SidebarNav.tsx';
 import { ChatScreen } from './ChatScreen.tsx';
 import { NewChat } from './NewChat.tsx';
@@ -33,7 +33,7 @@ function Body({ health, checking, onRetry }: { health: Health | undefined; check
   }
 }
 
-const EMPTY: Sidebar = { needs: [], chats: [], jobs: [], kagelets: [], connectors: [] };
+const EMPTY: Sidebar = { pinned: MAIN_ROW, needs: [], chats: [], jobs: [], kagelets: [], connectors: [] };
 
 function useLiveSidebar(on: boolean): Sidebar | undefined {
   const [answers, setAnswers] = useState<Map<string, unknown>>(new Map());
@@ -82,7 +82,7 @@ export function App() {
   const compose = useCallback(() => { setComposing(true); setOpenKey(undefined); }, []);
   useNewChatKey(ready, compose);
 
-  const listed = sidebar?.chats.flatMap(group => group.rows).find(row => row.key === openKey);
+  const listed = sidebar && [sidebar.pinned, ...sidebar.chats.flatMap(group => group.rows)].find(row => row.key === openKey);
   const chat = listed ?? (started?.key === openKey ? started : undefined);
   const open = (key: string) => { setComposing(false); setOpenKey(key); };
   const nav = sidebar && <SidebarNav sidebar={sidebar} selected={composing ? undefined : openKey} onSelect={open} />;

@@ -1,10 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readSidebar, type Sidebar } from '../sidebar.ts'
+import { MAIN_ROW, readSidebar, type Sidebar } from '../sidebar.ts'
 
 const NOW = new Date(2026, 10, 29, 15, 0).getTime()
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR
-const empty: Sidebar = { needs: [], chats: [], jobs: [], kagelets: [], connectors: [] }
+const empty: Sidebar = { pinned: MAIN_ROW, needs: [], chats: [], jobs: [], kagelets: [], connectors: [] }
 
 test('chats group as Today, This week and Older, newest first, each row with its source and state', () => {
   const rows = [
@@ -76,4 +76,15 @@ test('an answer of the wrong shape or an error event leaves that section as it w
   assert.deepEqual(readSidebar(before, { type: 'waiting', error: 'Kage is not running' }, NOW), before)
   assert.deepEqual(readSidebar(before, { type: 'waiting', rows: 'nope' }, NOW), before)
   assert.deepEqual(readSidebar(before, null, NOW), before)
+})
+
+test('the main Kage chat is pinned first as Kage, and never listed again among the chats', () => {
+  const rows = [
+    { key: 'C0TEST1:2.2', place: '#ops', connector: 'slack', state: 'idle', lastSeen: NOW - 5 * MIN },
+    { key: 'dm', place: 'DM with Kage', connector: 'slack', state: 'working', lastSeen: NOW - 10 * DAY },
+  ]
+  const s = readSidebar(empty, { type: 'threads', rows }, NOW)
+  assert.deepEqual(s.pinned, { key: 'dm', title: 'Kage', mark: 'work', meta: '' })
+  assert.deepEqual(s.chats.flatMap(g => g.rows.map(r => r.key)), ['C0TEST1:2.2'])
+  assert.deepEqual(readSidebar(empty, { type: 'threads', rows: rows.slice(0, 1) }, NOW).pinned, { key: 'dm', title: 'Kage', mark: 'idle', meta: '' })
 })
