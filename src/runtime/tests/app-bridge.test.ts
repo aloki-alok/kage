@@ -181,6 +181,41 @@ test('a hub reply that is not JSON gets 500, and the next request still works', 
   assert.equal((await call(port, 'GET', '/api/health', { cookie })).status, 200)
 })
 
+function act(port: number, action: string, body: string, headers: Record<string, string>): Promise<Reply> {
+  return new Promise((done, fail) => {
+    const req = request({ host: '127.0.0.1', port, method: 'POST', path: `/api/act/${action}`, headers: { host: `127.0.0.1:${port}`, 'content-type': 'application/json', ...headers } }, res => {
+      let text = ''
+      res.on('data', c => { text += c })
+      res.on('end', () => done({ status: res.statusCode!, headers: res.headers, body: text }))
+    })
+    req.on('error', fail)
+    req.end(body)
+  })
+}
+
+test('an action from the app reaches the hub as the owner, with only its own fields', async t => {
+  const { port, hub, signIn } = await setup(t, q => ({ type: q.type, ok: true }))
+  const cookie = await signIn()
+  const r = await act(port, 'tell', JSON.stringify({ key: 'C0TEST1:1.1', text: 'ship it', ownerKey: 'forged', type: 'quiesce' }), { cookie, origin: `http://127.0.0.1:${port}` })
+  assert.equal(r.status, 200, r.body)
+  assert.deepEqual(hub.asked, [{ type: 'tell', key: 'C0TEST1:1.1', text: 'ship it', ownerKey: KEY }])
+  assert.ok(!r.body.includes(KEY))
+})
+
+test('an action from another page, with no session, or with a bad body never reaches the hub', async t => {
+  const { port, hub, signIn } = await setup(t)
+  const cookie = await signIn()
+  const body = JSON.stringify({ key: 'dm', text: 'hi' })
+  assert.equal((await act(port, 'tell', body, { cookie, origin: 'http://127.0.0.1:3000' })).status, 403)
+  assert.equal((await act(port, 'tell', body, { cookie, origin: 'http://evil.example' })).status, 403)
+  assert.equal((await act(port, 'tell', body, { cookie })).status, 403)
+  assert.equal((await act(port, 'tell', body, { origin: `http://127.0.0.1:${port}` })).status, 401)
+  assert.equal((await act(port, 'tell', 'not json', { cookie, origin: `http://127.0.0.1:${port}` })).status, 400)
+  assert.equal((await act(port, 'tell', JSON.stringify({ key: 'dm' }), { cookie, origin: `http://127.0.0.1:${port}` })).status, 400)
+  assert.equal((await act(port, 'tell', 'x'.repeat(70_000), { cookie, origin: `http://127.0.0.1:${port}` })).status, 413)
+  assert.deepEqual(hub.asked.filter(q => q.type === 'tell'), [])
+})
+
 function stream(port: number, cookie: string) {
   let text = ''
   const req = request({ host: '127.0.0.1', port, path: '/api/events', headers: { host: `127.0.0.1:${port}`, cookie } })

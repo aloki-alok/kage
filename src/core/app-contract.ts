@@ -1,6 +1,8 @@
 export const APP_PORT = 8798
 export const APP_QUESTIONS = ['board', 'health', 'threads', 'waiting', 'jobs', 'connectors'] as const
 export type AppQuestion = (typeof APP_QUESTIONS)[number]
+const APP_ACTIONS = ['tell', 'end'] as const
+export type AppAction = (typeof APP_ACTIONS)[number]
 export const APP_COOKIE = 'kage_app'
 export const APP_BRIDGE_MARK = 'kage-app-bridge'
 export const OPEN_TOKEN_MS = 60_000
@@ -14,6 +16,7 @@ export type AppRoute =
   | { kind: 'open'; token: string }
   | { kind: 'ask'; question: AppQuestion }
   | { kind: 'events' }
+  | { kind: 'act'; action: AppAction }
   | { kind: 'file'; path: string }
 
 const refuse = (status: 400 | 404 | 405 | 421, why: string): AppRoute => ({ kind: 'refuse', status, why })
@@ -21,6 +24,17 @@ const wrongMethod = refuse(405, 'that method is not allowed here')
 
 const loopbackHost = (host: string | undefined, port: number) => host === `127.0.0.1:${port}` || host === `localhost:${port}`
 const isQuestion = (name: string): name is AppQuestion => (APP_QUESTIONS as readonly string[]).includes(name)
+const isAction = (name: string): name is AppAction => (APP_ACTIONS as readonly string[]).includes(name)
+
+export function actionFields(action: AppAction, body: unknown): Record<string, string | boolean> | undefined {
+  if (typeof body !== 'object' || body === null) return undefined
+  const { key, text, cut } = body as Record<string, unknown>
+  if (typeof key !== 'string') return undefined
+  switch (action) {
+    case 'tell': return typeof text === 'string' ? { key, text } : undefined
+    case 'end': return cut === undefined || typeof cut === 'boolean' ? { key, cut: cut === true } : undefined
+  }
+}
 
 function staticPath(pathname: string): AppRoute {
   let decoded: string
@@ -42,6 +56,11 @@ export function appRoute(method: string, url: string, host: string | undefined, 
   if (pathname === '/open') return get ? { kind: 'open', token: searchParams.get('t') ?? '' } : wrongMethod
   if (pathname === '/api/ping') return get ? { kind: 'ping' } : wrongMethod
   if (pathname === '/api/events') return get ? { kind: 'events' } : wrongMethod
+  if (pathname.startsWith('/api/act/')) {
+    const name = pathname.slice('/api/act/'.length)
+    if (!post) return wrongMethod
+    return isAction(name) ? { kind: 'act', action: name } : refuse(404, 'the app may not do that')
+  }
   if (pathname.startsWith('/api/')) {
     const name = pathname.slice('/api/'.length)
     if (!get) return wrongMethod

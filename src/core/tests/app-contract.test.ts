@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { appRoute, contentType, cookieValue } from '../app-contract.ts'
+import { actionFields, appRoute, contentType, cookieValue } from '../app-contract.ts'
 
 const PORT = 18798
 const at = (method: string, url: string, host = `127.0.0.1:${PORT}`) => appRoute(method, url, host, PORT)
@@ -19,6 +19,23 @@ test('the page may ask only the listed read questions', () => {
   for (const name of ['restart', 'say', 'relay', 'job', 'quiesce', 'update', 'board/x', ''])
     assert.deepEqual(at('GET', `/api/${name}`), { kind: 'refuse', status: 404, why: 'the app may not ask that' }, name)
   assert.equal(at('POST', '/api/health').kind, 'refuse')
+})
+
+test('the page may take only the listed actions, by POST only', () => {
+  assert.deepEqual(at('POST', '/api/act/tell'), { kind: 'act', action: 'tell' })
+  assert.deepEqual(at('POST', '/api/act/end'), { kind: 'act', action: 'end' })
+  assert.equal(at('GET', '/api/act/tell').kind, 'refuse')
+  for (const name of ['quiesce', 'reload', 'update', 'hold', 'tell/x', ''])
+    assert.deepEqual(at('POST', `/api/act/${name}`), { kind: 'refuse', status: 404, why: 'the app may not do that' }, name)
+})
+
+test('an action takes only its own fields, each of the right type', () => {
+  assert.deepEqual(actionFields('tell', { key: 'C0TEST1:1.1', text: 'hi', ownerKey: 'x', type: 'quiesce' }), { key: 'C0TEST1:1.1', text: 'hi' })
+  assert.deepEqual(actionFields('end', { key: 'dm', cut: true }), { key: 'dm', cut: true })
+  assert.deepEqual(actionFields('end', { key: 'dm' }), { key: 'dm', cut: false })
+  for (const body of [null, 'x', { key: 1, text: 'hi' }, { key: 'dm' }, { text: 'hi' }])
+    assert.equal(actionFields('tell', body), undefined, JSON.stringify(body))
+  assert.equal(actionFields('end', { key: 'dm', cut: 'yes' }), undefined)
 })
 
 test('the page opens one live stream of changes, by GET only', () => {

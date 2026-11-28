@@ -3,7 +3,8 @@ import { readFile } from 'node:fs/promises'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
-import { APP_BRIDGE_MARK, APP_COOKIE, APP_SESSION_MS, OPEN_TOKEN_MS, appRoute, contentType, cookieValue, type AppQuestion, type AppRoute } from '../core/app-contract.ts'
+import { APP_BRIDGE_MARK, APP_COOKIE, APP_SESSION_MS, OPEN_TOKEN_MS, actionFields, appRoute, contentType, cookieValue, type AppAction, type AppQuestion, type AppRoute } from '../core/app-contract.ts'
+import { readBody } from '../connectors/webhook.ts'
 import { appEvents } from './app-events.ts'
 import { askSocket, HUB_GONE } from './hub-client.ts'
 import { appToken, readToken, sameSecret } from './owner-key.ts'
@@ -45,7 +46,18 @@ const jsonHiding = (reveals: (body: string) => boolean): Json => function json(r
   res.end(body)
 }
 
-async function ask(json: Json, res: ServerResponse, sock: string, question: { type: AppQuestion; readToken: string }) {
+const ACTION_BYTES = 64 * 1024
+
+function parsedJson(text: string): unknown {
+  try {
+    return JSON.parse(text)
+  } catch (e) {
+    if (!(e instanceof SyntaxError)) throw e
+    return undefined
+  }
+}
+
+async function ask(json: Json, res: ServerResponse, sock: string, question: { type: AppQuestion | AppAction } & ({ readToken: string } | { ownerKey: string })) {
   try {
     const answer = await askSocket<{ refused?: string }>(sock, question)
     json(res, answer.refused ? 403 : 200, answer)
@@ -79,6 +91,16 @@ export function appBridge(o: Bridge) {
   const signedIn = (req: IncomingMessage) => sessions.valid(cookieValue(req.headers.cookie, APP_COOKIE))
   const json = jsonHiding(reveals)
 
+  async function act(req: IncomingMessage, res: ServerResponse, action: AppAction) {
+    if (!signedIn(req)) return json(res, 401, { error: 'run kage app to sign in' })
+    if (req.headers.origin !== `http://${req.headers.host}`) return json(res, 403, { error: 'only the app itself may act' })
+    const body = await readBody(req, ACTION_BYTES)
+    if (!body) return json(res, 413, { error: 'that request is too large' })
+    const fields = actionFields(action, parsedJson(body.toString('utf8')))
+    if (!fields) return json(res, 400, { error: `that is not a valid ${action}` })
+    return ask(json, res, o.sock, { type: action, ...fields, ownerKey: o.ownerKey })
+  }
+
   async function answer(req: IncomingMessage, res: ServerResponse, route: AppRoute) {
     switch (route.kind) {
       case 'refuse': return json(res, route.status, { error: route.why })
@@ -93,6 +115,7 @@ export function appBridge(o: Bridge) {
         res.writeHead(303, { ...SAFE_HEADERS, location: '/', 'set-cookie': `${APP_COOKIE}=${sessions.make()}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${APP_SESSION_MS / 1000}` })
         return res.end()
       case 'ask': return signedIn(req) ? ask(json, res, o.sock, { type: route.question, readToken: read }) : json(res, 401, { error: 'run kage app to sign in' })
+      case 'act': return act(req, res, route.action)
       case 'events':
         if (!signedIn(req)) return json(res, 401, { error: 'run kage app to sign in' })
         res.writeHead(200, { ...SAFE_HEADERS, 'content-type': 'text/event-stream', 'cache-control': 'no-store' })
