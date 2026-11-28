@@ -115,6 +115,7 @@ function useEarlierOnScroll(state: ChatState & { earlier: () => void }) {
     if (box && fromBottom.current !== undefined) box.scrollTop = box.scrollHeight - fromBottom.current;
     fromBottom.current = undefined;
   }, [from]);
+  useEffect(() => { if (!state.loadingEarlier) fromBottom.current = undefined; }, [state.loadingEarlier]);
   useEffect(() => {
     const el = top.current;
     if (!el || !can) return;

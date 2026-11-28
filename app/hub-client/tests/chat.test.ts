@@ -55,6 +55,7 @@ test('an earlier page goes in front of the log and moves its start back, and one
   const log: ChatLog = { session: 's1', next: 30, from: 12, entries: [asked('late')] }
   assert.deepEqual(earlierJoin(log, { session: 's1', next: 12, from: 0, entries: [asked('early')] }), { session: 's1', next: 30, from: 0, entries: [asked('early'), asked('late')] })
   assert.equal(earlierJoin(log, { session: 's2', next: 9, from: 0, entries: [asked('other')] }), undefined)
+  assert.deepEqual(earlierJoin(log, { session: 's1', next: 12, from: 12, entries: [] }), { ...log, from: 0 })
 })
 
 test('a chat answer is read at the boundary: bad entries are dropped, and each status says what the page should show', () => {
@@ -89,9 +90,17 @@ test("Kage's notes to the owner sit in the chat by time and split a run of steps
   const entries = [asked('go', 1), step('a', 'Bash', 2), step('b', 'Bash', 9)]
   const items = chatItems(entries, false, notes)
   assert.deepEqual(items.map(i => [i.kind, i.key, i.kind === 'work' ? i.summary : i.text]), [
-    ['asked', '0', 'go'], ['work', '1', 'Ran 1 command'], ['reply', 'note-5', 'Slack is back'], ['work', '2', 'Ran 1 command'], ['reply', 'note-50', 'A kagelet stopped'],
+    ['asked', 'asked-1', 'go'], ['work', 'work-a', 'Ran 1 command'], ['reply', 'note-5', 'Slack is back'], ['work', 'work-b', 'Ran 1 command'], ['reply', 'note-50', 'A kagelet stopped'],
   ])
-  assert.deepEqual(chatItems([...entries, asked('more', 60)], false, notes).map(i => i.key), ['0', '1', 'note-5', '2', 'note-50', '3'])
+  assert.deepEqual(chatItems([...entries, asked('more', 60)], false, notes).map(i => i.key), ['asked-1', 'work-a', 'note-5', 'work-b', 'note-50', 'asked-60'])
+})
+
+test('an earlier page put in front of the log leaves every key it already had in place, so an open step stays open', () => {
+  const entries = [asked('go', 10), step('a', 'Bash', 11), result('a', 12), { kind: 'reply' as const, at: 13, text: 'done' }, asked('again', 13)]
+  const keys = chatItems(entries, false).map(i => i.key)
+  const grown = chatItems([asked('first', 1), step('z', 'Read', 2), ...entries], false).map(i => i.key)
+  assert.deepEqual(grown.slice(-keys.length), keys)
+  assert.equal(new Set(grown).size, grown.length)
 })
 
 test("Kage's notes are read at the boundary: bad rows are dropped, and trouble reads like any other answer", () => {
@@ -104,7 +113,7 @@ test('a note after a running step leaves that step live, and a note at the same 
   const running = chatItems([asked('go', 1), step('a', 'Bash', 2, 'Running tests')], true, [{ at: 3, text: 'doctor: all good' }])
   assert.deepEqual(running.map(i => [i.kind, i.kind === 'work' ? i.state : i.text]), [['asked', 'go'], ['work', 'live'], ['reply', 'doctor: all good']])
   const tied = chatItems([asked('go', 5)], false, [{ at: 5, text: 'one' }, { at: 5, text: 'two' }])
-  assert.deepEqual(tied.map(i => i.key), ['note-5', 'note-5-1', '0'])
+  assert.deepEqual(tied.map(i => i.key), ['note-5', 'note-5-1', 'asked-5'])
 })
 
 test('a step whose result never came is done once Kage answers after it, even while Kage still works', () => {
@@ -143,4 +152,9 @@ test("a refusal reads as the owner's next step: bridge errors by their status, a
   assert.equal(whyRefused(502, null), 'Something went wrong (502). Try again, or run kage logs to see why.')
   assert.equal(whyRefused(403, { refused: 'that card is already answered or gone' }), 'That card is already answered or gone.')
   assert.equal(whyRefused(400, { error: 'say which chat to read' }), 'Say which chat to read.')
+})
+
+test("Kage's own words after a step mark the step done, as a reply does, while the owner's notes do not", () => {
+  const items = chatItems([asked('go', 1), step('a', 'Bash', 2), { kind: 'note', at: 3, text: 'looking' }], true)
+  assert.deepEqual(items.map(i => [i.kind, i.kind === 'work' ? i.state : i.text]), [['asked', 'go'], ['work', 'done'], ['note', 'looking']])
 })

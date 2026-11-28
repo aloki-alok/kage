@@ -61,29 +61,33 @@ export const PLUMBING: ReadonlySet<string> = new Set(['ToolSearch']);
 export function chatItems(entries: readonly ChatEntry[], working: boolean, notes: readonly Note[] = []): ChatItem[] {
   const out: (ChatItem | Group)[] = [];
   const steps = new Map<string, { s: WorkStep; g: Group }>();
-  const seen = new Map<number, number>();
+  const seen = new Map<string, number>();
+  const once = (base: string) => {
+    const twin = seen.get(base) ?? 0;
+    seen.set(base, twin + 1);
+    return twin ? `${base}-${twin}` : base;
+  };
   let group: Group | undefined;
   let next = 0;
   const said = new Set<string>();
   const notesUntil = (at: number) => {
     for (; next < notes.length && notes[next]!.at <= at; next++) {
-      const n = notes[next]!, twin = seen.get(n.at) ?? 0;
+      const n = notes[next]!;
       if (said.has(n.text)) continue;
       said.add(n.text);
-      seen.set(n.at, twin + 1);
       group = undefined;
-      out.push({ kind: 'reply', key: twin ? `note-${n.at}-${twin}` : `note-${n.at}`, text: n.text });
+      out.push({ kind: 'reply', key: once(`note-${n.at}`), text: n.text });
     }
   };
-  entries.forEach((e, i) => {
+  entries.forEach(e => {
     if (e.kind !== 'result') notesUntil(e.at);
     if (e.kind === 'asked') {
       group = undefined;
-      return out.push({ kind: 'asked', key: `${i}`, text: e.text, ...(e.who && { who: e.who }) });
+      return out.push({ kind: 'asked', key: once(`asked-${e.at}`), text: e.text, ...(e.who && { who: e.who }) });
     }
     if (e.kind === 'note' || e.kind === 'reply' || e.kind === 'wake') {
       group = undefined;
-      return out.push({ kind: e.kind, key: `${i}`, text: e.text });
+      return out.push({ kind: e.kind, key: once(`${e.kind === 'note' ? 'said' : e.kind}-${e.at}`), text: e.text });
     }
     if (e.kind === 'result') {
       const found = steps.get(e.of);
@@ -93,7 +97,7 @@ export function chatItems(entries: readonly ChatEntry[], working: boolean, notes
       return;
     }
     if (e.kind !== 'step' || PLUMBING.has(e.tool)) return;
-    if (!group) out.push(group = { key: `${i}`, steps: [], from: e.at, to: e.at });
+    if (!group) out.push(group = { key: once(`work-${e.id}`), steps: [], from: e.at, to: e.at });
     const s: WorkStep = { id: e.id, tool: e.tool, title: e.title, detail: e.detail };
     steps.set(e.id, { s, g: group });
     group.steps.push(s);
@@ -112,6 +116,7 @@ export function joinPage(log: ChatLog | undefined, page: ChatLog): ChatLog | und
 
 export function earlierJoin(log: ChatLog, page: ChatLog): ChatLog | undefined {
   if (log.session !== page.session) return undefined;
+  if (page.from >= log.from) return { ...log, from: 0 };
   return { ...log, from: page.from, entries: [...page.entries, ...log.entries] };
 }
 
