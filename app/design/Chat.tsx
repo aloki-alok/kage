@@ -31,7 +31,7 @@ function MarkdownBlock({ block }: { block: Block }) {
     case 'code': return <CodeBlock code={block.text} />;
     case 'list': {
       const items = block.items.map((spans, i) => <li key={i}><Spans spans={spans} /></li>);
-      return block.ordered ? <ol>{items}</ol> : <ul>{items}</ul>;
+      return block.ordered ? <ol start={block.start}>{items}</ol> : <ul>{items}</ul>;
     }
   }
 }

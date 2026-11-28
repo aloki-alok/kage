@@ -1,5 +1,5 @@
 export type Span = { kind: 'text' | 'bold' | 'italic' | 'code'; text: string } | { kind: 'link'; text: string; href: string };
-export type Block = { kind: 'p' | 'h'; spans: Span[] } | { kind: 'list'; ordered: boolean; items: Span[][] } | { kind: 'code'; text: string };
+export type Block = { kind: 'p' | 'h'; spans: Span[] } | { kind: 'list'; ordered: boolean; start: number; items: Span[][] } | { kind: 'code'; text: string };
 
 const INLINE = /`([^`\n]+)`|\*\*([^*\n]+)\*\*|\*([^*\s][^*\n]*)\*|(?<![\w])_([^_\s][^_\n]*)_(?![\w])|\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)|<(https?:\/\/[^|>\s]+)(?:\|([^>\n]+))?>/g;
 
@@ -25,6 +25,20 @@ export function markdownSpans(text: string): Span[] {
 }
 
 const FENCE = /^\s*```/;
+const TICKS = '```';
+const LANGUAGE = /^[\w+-]*$/;
+
+function fencedCode(lines: string[], i: number): { text: string; end: number } {
+  const first = lines[i]!.trim().slice(TICKS.length);
+  if (first.length >= TICKS.length && first.endsWith(TICKS)) return { text: first.slice(0, -TICKS.length), end: i };
+  const body = LANGUAGE.test(first) ? [] : [first];
+  while (++i < lines.length && !FENCE.test(lines[i]!)) {
+    const line = lines[i]!.trimEnd();
+    if (line.endsWith(TICKS)) return { text: [...body, line.slice(0, -TICKS.length)].join('\n'), end: i };
+    body.push(lines[i]!);
+  }
+  return { text: body.join('\n'), end: i };
+}
 const ITEM = /^\s*(?:[-*•]|(\d+)[.)])\s+(.*)$/;
 const HEAD = /^#{1,6}\s+(.*)$/;
 
@@ -41,13 +55,13 @@ export function markdownBlocks(source: string): Block[] {
     const item = ITEM.exec(line), head = HEAD.exec(line);
     if (FENCE.test(line) || item || head || !line.trim()) flush();
     if (FENCE.test(line)) {
-      const body: string[] = [];
-      while (++i < lines.length && !FENCE.test(lines[i]!)) body.push(lines[i]!);
-      out.push({ kind: 'code', text: body.join('\n') });
+      const code = fencedCode(lines, i);
+      out.push({ kind: 'code', text: code.text });
+      i = code.end;
     } else if (item) {
       const ordered = item[1] !== undefined, last = out.at(-1), spans = markdownSpans(item[2]!);
       if (last?.kind === 'list' && last.ordered === ordered) last.items.push(spans);
-      else out.push({ kind: 'list', ordered, items: [spans] });
+      else out.push({ kind: 'list', ordered, start: ordered ? Number(item[1]) : 1, items: [spans] });
     } else if (head) {
       out.push({ kind: 'h', spans: markdownSpans(head[1]!) });
     } else if (line.trim()) {
