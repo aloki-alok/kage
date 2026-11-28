@@ -36,12 +36,12 @@ test('kage say keeps the outbound rules: no secret into a shared thread, no crow
 
 type Pause = { until: number; held: number; draining?: true } | undefined
 function owner(o: { result?: string; paused?: Pause; threads?: Record<string, { connector: string; chat: string; thread?: string; kind: string }> } = {}) {
-  const calls: string[] = [], relay = new Set<string>(['CTEST1:1.1'])
+  const calls: string[] = [], relay = new Set<string>(['CTEST1:1.1']), tasks: unknown[] = []
   let paused = o.paused
   const threads = o.threads ?? { 'CTEST1:1.1': { connector: 'slack', chat: 'CTEST1', thread: '1.1', kind: 'channel' }, 'wa:1': { connector: 'whatsapp', chat: '1', kind: 'chat' } }
   const c = ownerCommands({
     d: {
-      task: (key: string) => { calls.push(`task ${key}`); return o.result ?? 'sent' },
+      task: (key: string, task: unknown) => { calls.push(`task ${key}`); tasks.push(task); return o.result ?? 'sent' },
       status: () => ({ live: [{ key: 'CTEST1:1.1', state: 'quiet', quietMs: 300_000 }, { key: 'CTEST2:2.2', state: 'busy', quietMs: 0 }], waiting: ['CTEST3:3.3'], held: ['CTEST4:4.4'] }),
     },
     store: {
@@ -54,8 +54,9 @@ function owner(o: { result?: string; paused?: Pause; threads?: Record<string, { 
     limits: { paused: () => paused, counts: { limitHits: 0 } }, MAX: 4, placeOf: (k: string) => `#${k}`,
     closedTo: (key: string) => calls.push(`closed ${key}`), noteTrust: (key: string) => calls.push(`trust ${key}`),
     failed: () => calls.push('failed'), dropRelay: (key: string) => calls.push(`drop ${key}`), botDm: 'DTEST', post: async () => ({ channel: 'X', ts: '1' }),
+    newId: () => 'm2', deliver: (c: object, task: unknown, place: string) => { calls.push(`deliver ${JSON.stringify(c)} ${place}`); tasks.push(task); return o.result ?? 'sent' },
   } as never)
-  return { c, calls, relay, pause: (p: Pause) => { paused = p } }
+  return { c, calls, tasks, relay, pause: (p: Pause) => { paused = p } }
 }
 
 test('kage status lists live, waiting and held sessions, the open questions, and a pause first', () => {
@@ -68,7 +69,7 @@ test('kage status lists live, waiting and held sessions, the open questions, and
 
 test('kage thread send reaches only a known Slack thread, never while paused, and says when the thread is held or the session fails', () => {
   assert.deepEqual(owner().c.tell('CTEST9:9.9', 'x'), { refused: 'no thread with that key' })
-  assert.deepEqual(owner().c.tell('wa:1', 'x'), { refused: 'tell works on Slack threads only for now' })
+  assert.deepEqual(owner().c.tell('wa:1', 'x'), { refused: 'tell works on Slack threads and Mac chats only for now' })
   assert.match((owner({ paused: { until: 0, held: 0, draining: true } }).c.tell('CTEST1:1.1', 'x') as { refused: string }).refused, /^Kage is stopping for a restart or a stop, so it would be lost/)
   const t = owner()
   assert.deepEqual(t.c.tell('CTEST1:1.1', 'x'), { ok: true })
@@ -97,4 +98,21 @@ test('kage relay takes a channel Kage has a thread in, never a DM, and a channel
   assert.deepEqual(t.c.relay('deny', 'CTEST1:1.1'), { refused: 'its whole channel CTEST1 is listed, so deny the channel instead' })
   assert.deepEqual(t.c.relay('deny', 'CTEST1'), { ok: true, keys: ['CTEST1:1.1'] })
   assert.deepEqual(t.calls, ['drop CTEST1:1.1', 'drop CTEST1:2.2'])
+})
+
+test("a Mac chat takes the owner's words like a Slack thread, framed as typed in the app", () => {
+  const t = owner({ threads: { 'mac:m1': { connector: 'mac', chat: 'm1', kind: 'chat' } } })
+  assert.deepEqual(t.c.tell('mac:m1', 'check the deploy'), { ok: true })
+  assert.deepEqual(t.calls, ['closed mac:m1', 'trust mac:m1', 'task mac:m1'])
+  assert.deepEqual(t.tasks.map(x => { const k = x as { fromOwner: boolean; content: string; meta: { channel: string; thread_ts: string } }; return [k.fromOwner, k.content, k.meta.channel, k.meta.thread_ts] }), [[true, 'From the owner, typed in the Kage app: check the deploy', 'mac', 'm1']])
+})
+
+test('the app starts a new Mac chat as an owner task in a session of its own, named by its first line', () => {
+  const t = owner()
+  assert.deepEqual(t.c.start('Why did dials drop?\nlook at Tuesday'), { ok: true, key: 'mac:m2' })
+  assert.deepEqual(t.calls, ['deliver {"connector":"mac","chat":"m2","kind":"chat"} Why did dials drop?'])
+  assert.equal((t.tasks[0] as { fromOwner: boolean }).fromOwner, true)
+  assert.deepEqual(owner().c.start('   '), { refused: 'empty message' })
+  assert.deepEqual(owner({ result: 'failed' }).c.start('hi'), { refused: 'could not start a session for this chat' })
+  assert.match((owner({ paused: { until: 0, held: 0, draining: true } }).c.start('hi') as { refused: string }).refused, /^Kage is stopping/)
 })

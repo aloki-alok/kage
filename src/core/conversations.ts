@@ -5,9 +5,11 @@ const OFF_SLACK = {
   voice: { prefix: 'voice:', kind: 'chat' },
   sms: { prefix: 'sms:', kind: 'chat' },
   github: { prefix: 'gh:', kind: 'chat' },
+  mac: { prefix: 'mac:', kind: 'chat', ownerOnly: true },
 } as const
 type OffSlack = keyof typeof OFF_SLACK
 export const isOffSlack = (connector: string): connector is OffSlack => Object.hasOwn(OFF_SLACK, connector)
+export const onlyOwnerSpeaks = (connector: string) => isOffSlack(connector) && 'ownerOnly' in OFF_SLACK[connector]
 
 export type Conversation = {
   connector: 'slack' | OffSlack

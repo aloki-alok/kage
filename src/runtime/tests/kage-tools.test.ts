@@ -814,6 +814,14 @@ describe("a session's Kage tools", () => {
     assert.match((await s.call('reply', { channel: 'github', thread_ts: 'gh:acme/app/7', text: 'only for you', private: true })).text, /^sent via/)
     assert.deepEqual(s.out, ['gh fixed'])
   })
+  test('a Mac chat reply stays in the app: nothing is posted to Slack or handed to a connector', async () => {
+    const s = setup()
+    s.t.onTask(s.task({ channel: 'mac', thread_ts: 'm1' }))
+    assert.equal((await s.call('reply', { channel: 'mac', thread_ts: 'm1', text: 'done' })).text, 'shown in the Kage app')
+    assert.equal((await s.call('reply', { channel: 'mac', thread_ts: 'm1', text: 'just you', private: true })).text, 'shown in the Kage app')
+    assert.deepEqual(s.out, [])
+    assert.deepEqual(s.posts, [])
+  })
   test('a reply the hub cannot take (it is restarting) fails, so the session tries again instead of believing it went', async () => {
     const s = setup({ hubDown: true })
     s.t.onTask(s.task({ channel: 'email', thread_ts: 'mail:<r@x>' }))

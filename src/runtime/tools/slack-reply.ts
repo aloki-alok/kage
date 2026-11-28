@@ -49,6 +49,7 @@ function replyRefusal(c: ToolContext, a: ReplyArgs, key: string, dmLinkHeld: (te
 }
 
 const OFF_SLACK_REPLIES: Record<string, (c: ToolContext, a: ReplyArgs, key: string) => Promise<Result | undefined> | Result | undefined> = {
+  mac: () => ({ text: 'shown in the Kage app' }),
   voice(c, a) {
     if (a.private) return { isError: true, text: 'refused: a voice call has no private reply' }
     if (c.o.send({ type: 'voice', text: a.text }) === false) return { isError: true, text: HUB_DOWN }

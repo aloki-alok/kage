@@ -1,4 +1,5 @@
 export const typedInTerminal = (text: string) => `From the owner, typed in the terminal: ${text}`
+export const typedInApp = (text: string) => `From the owner, typed in the Kage app: ${text}`
 export type Task = {
   type: 'task'
   content: string

@@ -1,4 +1,4 @@
-import { isOffSlack } from './conversations.ts'
+import { isOffSlack, onlyOwnerSpeaks } from './conversations.ts'
 import { senderOf, teammateOf } from './gate.ts'
 import { decide, type TrustLine, type TrustMode } from './trust.ts'
 
@@ -52,7 +52,7 @@ export function readOnlyQuery(sql: string, maxRows: number): { sql: string } | {
 }
 
 type Asker = { fromOwner: boolean; content: string; meta: { channel: string }; source?: string; agent?: { app: string; person?: string }; outsider?: string }
-const mayRead = (t: Asker, ownerDm: string) => !(ownerDm && t.meta.channel === ownerDm && !t.fromOwner) && !t.outsider && !isOffSlack(t.meta.channel) && !t.source?.startsWith('meeting:') && !t.agent
+const mayRead = (t: Asker, ownerDm: string) => !(ownerDm && t.meta.channel === ownerDm && !t.fromOwner) && !t.outsider && (!isOffSlack(t.meta.channel) || onlyOwnerSpeaks(t.meta.channel)) && !t.source?.startsWith('meeting:') && !t.agent
 
 type TurnAsker = { reader: boolean; owner: boolean; teammate?: string }
 export const turnAskers = (tasks: Asker[], ownerDm: string): TurnAsker[] =>
