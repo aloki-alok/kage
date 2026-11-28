@@ -49,7 +49,7 @@ function fencedCode(lines: string[], i: number): { text: string; end: number } {
   }
   return { text: body.join('\n'), end: i };
 }
-const ITEM = /^\s*(?:[-*•]|(\d+)[.)])\s+(.*)$/;
+const ITEM = /^\s*(?:[-*•◦▪]|(\d+)[.)])\s+(.*)$/;
 const HEAD = /^#{1,6}\s+(.*)$/;
 const PIPE = /^\s*\|/;
 const SEPARATOR = /^:?-+:?$/;
