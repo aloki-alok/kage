@@ -23,11 +23,18 @@ test("a chat's outcome says what Kage changed: replies, files it edited, links i
     scheduled: 1,
     failed: 1,
     steps: 7,
+    moreLinks: 0,
   })
 })
 
+test('a chat that cites many links shows the first eight and counts the rest', () => {
+  const urls = Array.from({ length: 11 }, (_, i) => `https://example.com/${i}`).join(' ')
+  const o = chatOutcome([{ kind: 'reply', at: 0, text: urls }])
+  assert.deepEqual([o.links.length, o.moreLinks], [8, 3])
+})
+
 test('a chat with nothing done yet has an empty outcome', () => {
-  assert.deepEqual(chatOutcome([{ kind: 'asked', at: 0, text: 'hi' }]), { replies: 0, files: [], links: [], scheduled: 0, failed: 0, steps: 0 })
+  assert.deepEqual(chatOutcome([{ kind: 'asked', at: 0, text: 'hi' }]), { replies: 0, files: [], links: [], scheduled: 0, failed: 0, steps: 0, moreLinks: 0 })
 })
 
 test("a kagelet's details are read at the boundary: bad runs are dropped, and a refusal says why", () => {

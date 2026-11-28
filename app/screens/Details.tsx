@@ -18,7 +18,7 @@ const clock = (at: number, now: number) => {
 function Rows({ rows, onOpen, now }: { rows: SideRow[]; onOpen: (row: SideRow) => void; now?: number }) {
   return rows.map(row => (
     <button key={`${row.kind}:${row.key}`} type="button" className={styles.link} onClick={() => onOpen(row)}>
-      <PanelLine mark={row.mark} took={now && row.info?.kind === 'job' && row.info.next ? clock(row.info.next, now) : row.meta}>{row.title}</PanelLine>
+      <PanelLine mark={row.mark} took={now && row.info?.next ? clock(row.info.next, now) : row.meta}>{row.title}</PanelLine>
     </button>
   ));
 }
@@ -32,14 +32,19 @@ function SpendLines({ spend }: { spend?: Spend }) {
 
 function useSpend() {
   const [spend, setSpend] = useState<Spend>();
-  useEffect(() => { void fetchSpend().then(setSpend); }, []);
+  useEffect(() => {
+    const pull = () => void fetchSpend().then(setSpend);
+    pull();
+    const timer = setInterval(pull, 60_000);
+    return () => clearInterval(timer);
+  }, []);
   return spend;
 }
 
 function Today({ sidebar, cards, onOpen }: { sidebar: Sidebar; cards: AppCard[]; onOpen: (row: SideRow) => void }) {
   const spend = useSpend(), now = Date.now();
   const working = sidebar.chats.flatMap(g => g.rows).filter(r => r.mark === 'work');
-  const soon = sidebar.jobs.filter(j => j.info?.kind === 'job' && j.info.next !== undefined).sort((a, b) => nextOf(a) - nextOf(b)).slice(0, 4);
+  const soon = [...sidebar.jobs, ...sidebar.kagelets].filter(r => nextOf(r) < Infinity).sort((a, b) => nextOf(a) - nextOf(b)).slice(0, 4);
   const attention = sidebar.kagelets.filter(k => k.mark === 'needs' || k.mark === 'failed');
   const off = sidebar.connectors.filter(c => c.meta !== 'on');
   return (
@@ -59,7 +64,7 @@ function Today({ sidebar, cards, onOpen }: { sidebar: Sidebar; cards: AppCard[];
   );
 }
 
-const nextOf = (row: SideRow) => (row.info?.kind === 'job' ? row.info.next ?? Infinity : Infinity);
+const nextOf = (row: SideRow) => (row.info?.kind === 'kagelet' && row.info.state === 'paused' ? Infinity : row.info?.next ?? Infinity);
 const baseOf = (key: string) => key.split('#')[0]!;
 
 function ChatDetails({ row, entries, whole, cards, sidebar, onOpen, onSteps }: { row: SideRow; entries: readonly ChatEntry[]; whole?: boolean; cards: AppCard[]; sidebar: Sidebar; onOpen: (row: SideRow) => void; onSteps?: () => void }) {
@@ -78,7 +83,7 @@ function ChatDetails({ row, entries, whole, cards, sidebar, onOpen, onSteps }: {
         {o.steps || o.replies ? <Receipt lines={did} /> : <PanelLine mark="idle">Nothing yet</PanelLine>}
         {onSteps && o.steps > 0 && <PanelActions><Button size="small" onClick={onSteps}>Every step</Button></PanelActions>}
       </PanelSection>
-      {o.links.length > 0 && <PanelSection title="Links">{o.links.map(l => <a key={l.href} className={styles.ext} href={l.href} target="_blank" rel="noreferrer">{l.label}</a>)}</PanelSection>}
+      {o.links.length > 0 && <PanelSection title="Links" aside={o.moreLinks ? `${o.moreLinks} more in the chat` : undefined}>{o.links.map(l => <a key={l.href} className={styles.ext} href={l.href} target="_blank" rel="noreferrer">{l.label}</a>)}</PanelSection>}
       {o.files.length > 0 && <PanelSection title="Files changed">{o.files.map(f => <div key={f} className={styles.file} title={f}><b>{f.split('/').pop()}</b><span>{f.split('/').slice(0, -1).join('/')}</span></div>)}</PanelSection>}
       {here.length > 0 && <PanelSection title="Automations in this chat"><Rows rows={here} onOpen={onOpen} /></PanelSection>}
     </>

@@ -3,7 +3,7 @@ import { getJson } from './fetch.ts';
 import type { ChatEntry } from '../../src/core/app-contract.ts';
 
 export type Link = { href: string; label: string };
-export type ChatOutcome = { replies: number; files: string[]; links: Link[]; scheduled: number; failed: number; steps: number };
+export type ChatOutcome = { replies: number; files: string[]; links: Link[]; moreLinks: number; scheduled: number; failed: number; steps: number };
 
 const EDITS = /^(Edit|MultiEdit|Write|NotebookEdit)$/;
 const SCHEDULES = /^(schedule|kagelet)$/;
@@ -35,8 +35,8 @@ export function chatOutcome(entries: readonly ChatEntry[]): ChatOutcome {
       if (linking.has(e.of)) cite(e.text);
     }
   }
-  const links = [...hrefs].flatMap(h => (URL.canParse(h) ? [linkOf(h)] : [])).slice(0, LINKS_SHOWN);
-  return { replies, files: [...files], links, scheduled, failed, steps };
+  const all = [...hrefs].flatMap(h => (URL.canParse(h) ? [linkOf(h)] : []));
+  return { replies, files: [...files], links: all.slice(0, LINKS_SHOWN), moreLinks: Math.max(0, all.length - LINKS_SHOWN), scheduled, failed, steps };
 }
 
 export type RunStatus = 'ok' | 'failed' | 'running' | 'paused for cost';
