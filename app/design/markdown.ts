@@ -1,7 +1,14 @@
-export type Span = { kind: 'text' | 'bold' | 'italic' | 'code'; text: string } | { kind: 'link'; text: string; href: string };
-export type Block = { kind: 'p' | 'h'; spans: Span[] } | { kind: 'list'; ordered: boolean; start: number; items: Span[][] } | { kind: 'code'; text: string };
+export type Span =
+  | { kind: 'text' | 'bold' | 'italic' | 'code'; text: string }
+  | { kind: 'link'; text: string; href: string }
+  | { kind: 'mention'; id: string };
+export type Block =
+  | { kind: 'p' | 'h'; spans: Span[] }
+  | { kind: 'list'; ordered: boolean; start: number; items: Span[][] }
+  | { kind: 'code'; text: string }
+  | { kind: 'table'; head: Span[][]; rows: Span[][][] };
 
-const INLINE = /`([^`\n]+)`|\*\*([^*\n]+)\*\*|\*([^*\s][^*\n]*)\*|(?<![\w])_([^_\s][^_\n]*)_(?![\w])|\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)|<(https?:\/\/[^|>\s]+)(?:\|([^>\n]+))?>/g;
+const INLINE = /`([^`\n]+)`|\*\*([^*\n]+)\*\*|\*([^*\s][^*\n]*)\*|(?<![\w])_([^_\s][^_\n]*)_(?![\w])|\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)|<(https?:\/\/[^|>\s]+)(?:\|([^>\n]+))?>|<@([A-Z0-9]+)>|<#([A-Z0-9]+)\|([^>\n]+)>|(https?:\/\/[^\s<>|]*[^\s<>|.,);:])/g;
 
 function spanOf(m: RegExpExecArray): Span {
   if (m[1] !== undefined) return { kind: 'code', text: m[1] };
@@ -9,6 +16,9 @@ function spanOf(m: RegExpExecArray): Span {
   if (m[3] !== undefined) return { kind: 'bold', text: m[3] };
   if (m[4] !== undefined) return { kind: 'italic', text: m[4] };
   if (m[5] !== undefined) return { kind: 'link', text: m[5], href: m[6]! };
+  if (m[9] !== undefined) return { kind: 'mention', id: m[9] };
+  if (m[10] !== undefined) return { kind: 'text', text: `#${m[11]!}` };
+  if (m[12] !== undefined) return { kind: 'link', text: m[12], href: m[12] };
   return { kind: 'link', text: m[8] ?? m[7]!, href: m[7]! };
 }
 
@@ -41,6 +51,38 @@ function fencedCode(lines: string[], i: number): { text: string; end: number } {
 }
 const ITEM = /^\s*(?:[-*•]|(\d+)[.)])\s+(.*)$/;
 const HEAD = /^#{1,6}\s+(.*)$/;
+const PIPE = /^\s*\|/;
+const SEPARATOR = /^:?-+:?$/;
+
+function splitRow(line: string): string[] {
+  let body = line.trim();
+  if (body.startsWith('|')) body = body.slice(1);
+  if (body.endsWith('|')) body = body.slice(0, -1);
+  return body.split('|').map(cell => cell.trim());
+}
+
+function isSeparator(line: string): boolean {
+  if (!PIPE.test(line)) return false;
+  const cells = splitRow(line);
+  return cells.length > 0 && cells.every(cell => SEPARATOR.test(cell));
+}
+
+function tableAt(lines: string[], i: number): boolean {
+  return PIPE.test(lines[i]!) && i + 1 < lines.length && isSeparator(lines[i + 1]!);
+}
+
+function tableBlock(lines: string[], i: number): { block: Block; end: number } {
+  const head = splitRow(lines[i]!).map(cell => markdownSpans(cell));
+  const rows: Span[][][] = [];
+  let j = i + 2;
+  while (j < lines.length && PIPE.test(lines[j]!)) {
+    const row = splitRow(lines[j]!).map(cell => markdownSpans(cell));
+    while (row.length < head.length) row.push([]);
+    rows.push(row);
+    j++;
+  }
+  return { block: { kind: 'table', head, rows }, end: j - 1 };
+}
 
 export function markdownBlocks(source: string): Block[] {
   const lines = source.replace(/\r\n/g, '\n').split('\n');
@@ -52,9 +94,13 @@ export function markdownBlocks(source: string): Block[] {
   };
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]!;
-    const item = ITEM.exec(line), head = HEAD.exec(line);
-    if (FENCE.test(line) || item || head || !line.trim()) flush();
-    if (FENCE.test(line)) {
+    const item = ITEM.exec(line), head = HEAD.exec(line), table = tableAt(lines, i);
+    if (FENCE.test(line) || item || head || table || !line.trim()) flush();
+    if (table) {
+      const built = tableBlock(lines, i);
+      out.push(built.block);
+      i = built.end;
+    } else if (FENCE.test(line)) {
       const code = fencedCode(lines, i);
       out.push({ kind: 'code', text: code.text });
       i = code.end;

@@ -12,32 +12,51 @@ export function Prose({ children }: { children: ReactNode }) {
   return <div className={styles.prose}>{children}</div>;
 }
 
-function Spans({ spans }: { spans: Span[] }) {
+type Names = (id: string) => string | undefined;
+
+function Spans({ spans, names }: { spans: Span[]; names?: Names }) {
   return spans.map((s, i) => {
     switch (s.kind) {
       case 'bold': return <strong key={i}>{s.text}</strong>;
       case 'italic': return <em key={i}>{s.text}</em>;
       case 'code': return <code key={i}>{s.text}</code>;
       case 'link': return <a key={i} href={s.href} target="_blank" rel="noreferrer">{s.text}</a>;
+      case 'mention': return <span key={i} className={styles.mention}>@{names?.(s.id) ?? 'someone'}</span>;
       case 'text': return s.text;
     }
   });
 }
 
-function MarkdownBlock({ block }: { block: Block }) {
+function Table({ block, names }: { block: { head: Span[][]; rows: Span[][][] }; names?: Names }) {
+  return (
+    <div className={styles.tableWrap}>
+      <table className={styles.table}>
+        <thead><tr>{block.head.map((cell, i) => <th key={i}><Spans spans={cell} names={names} /></th>)}</tr></thead>
+        <tbody>
+          {block.rows.map((row, r) => (
+            <tr key={r}>{row.map((cell, c) => <td key={c}><Spans spans={cell} names={names} /></td>)}</tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function MarkdownBlock({ block, names }: { block: Block; names?: Names }) {
   switch (block.kind) {
-    case 'p': return <p><Spans spans={block.spans} /></p>;
-    case 'h': return <p className={styles.heading}><Spans spans={block.spans} /></p>;
+    case 'p': return <p><Spans spans={block.spans} names={names} /></p>;
+    case 'h': return <p className={styles.heading}><Spans spans={block.spans} names={names} /></p>;
     case 'code': return <CodeBlock code={block.text} />;
+    case 'table': return <Table block={block} names={names} />;
     case 'list': {
-      const items = block.items.map((spans, i) => <li key={i}><Spans spans={spans} /></li>);
+      const items = block.items.map((spans, i) => <li key={i}><Spans spans={spans} names={names} /></li>);
       return block.ordered ? <ol start={block.start}>{items}</ol> : <ul>{items}</ul>;
     }
   }
 }
 
-export function Markdown({ text }: { text: string }) {
-  return <div className={styles.prose}>{markdownBlocks(text).map((block, i) => <MarkdownBlock key={i} block={block} />)}</div>;
+export function Markdown({ text, names }: { text: string; names?: Names }) {
+  return <div className={styles.prose}>{markdownBlocks(text).map((block, i) => <MarkdownBlock key={i} block={block} names={names} />)}</div>;
 }
 
 export function CodeBlock({ code }: { code: string }) {
