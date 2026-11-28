@@ -1,5 +1,5 @@
 export const APP_PORT = 8798
-const APP_QUESTIONS = ['board', 'health'] as const
+export const APP_QUESTIONS = ['board', 'health', 'threads', 'waiting', 'jobs', 'connectors'] as const
 export type AppQuestion = (typeof APP_QUESTIONS)[number]
 export const APP_COOKIE = 'kage_app'
 export const APP_BRIDGE_MARK = 'kage-app-bridge'
@@ -13,6 +13,7 @@ export type AppRoute =
   | { kind: 'stop' }
   | { kind: 'open'; token: string }
   | { kind: 'ask'; question: AppQuestion }
+  | { kind: 'events' }
   | { kind: 'file'; path: string }
 
 const refuse = (status: 400 | 404 | 405 | 421, why: string): AppRoute => ({ kind: 'refuse', status, why })
@@ -40,6 +41,7 @@ export function appRoute(method: string, url: string, host: string | undefined, 
   if (pathname === '/stop') return post ? { kind: 'stop' } : wrongMethod
   if (pathname === '/open') return get ? { kind: 'open', token: searchParams.get('t') ?? '' } : wrongMethod
   if (pathname === '/api/ping') return get ? { kind: 'ping' } : wrongMethod
+  if (pathname === '/api/events') return get ? { kind: 'events' } : wrongMethod
   if (pathname.startsWith('/api/')) {
     const name = pathname.slice('/api/'.length)
     if (!get) return wrongMethod

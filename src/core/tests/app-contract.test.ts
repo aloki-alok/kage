@@ -14,9 +14,16 @@ test('a request from any Host but this computer on the app port is refused, so a
 test('the page may ask only the listed read questions', () => {
   assert.deepEqual(at('GET', '/api/health'), { kind: 'ask', question: 'health' })
   assert.deepEqual(at('GET', '/api/board'), { kind: 'ask', question: 'board' })
-  for (const name of ['restart', 'say', 'relay', 'jobs', 'board/x', ''])
+  for (const question of ['threads', 'waiting', 'jobs', 'connectors'])
+    assert.deepEqual(at('GET', `/api/${question}`), { kind: 'ask', question }, question)
+  for (const name of ['restart', 'say', 'relay', 'job', 'quiesce', 'update', 'board/x', ''])
     assert.deepEqual(at('GET', `/api/${name}`), { kind: 'refuse', status: 404, why: 'the app may not ask that' }, name)
   assert.equal(at('POST', '/api/health').kind, 'refuse')
+})
+
+test('the page opens one live stream of changes, by GET only', () => {
+  assert.deepEqual(at('GET', '/api/events'), { kind: 'events' })
+  assert.equal(at('POST', '/api/events').kind, 'refuse')
 })
 
 test('a request path that is not a valid URL gets 400, so a web page cannot crash the bridge with one', () => {

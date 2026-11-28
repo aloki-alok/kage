@@ -44,7 +44,7 @@ async function setup(t: { after: (f: () => void) => void }, answer: (q: Record<s
   writeFileSync(join(dir, 'owner.key'), KEY)
   const hub = fakeHub(dir, answer)
   const stops: number[] = []
-  const bridge = appBridge({ port: 0, sock: hub.sock, ownerKey: KEY, dist, now, onStop: () => stops.push(1) })
+  const bridge = appBridge({ port: 0, sock: hub.sock, ownerKey: KEY, dist, now, onStop: () => stops.push(1), eventsEveryMs: 50 })
   const port = await bridge.listening
   t.after(() => { bridge.close(); hub.close() })
   const mint = async () => JSON.parse((await call(port, 'POST', '/mint', { authorization: `Bearer ${appToken(KEY)}` })).body) as { url: string }
@@ -179,6 +179,40 @@ test('a hub reply that is not JSON gets 500, and the next request still works', 
   const cookie = await signIn()
   assert.equal((await call(port, 'GET', '/api/health', { cookie })).status, 500)
   assert.equal((await call(port, 'GET', '/api/health', { cookie })).status, 200)
+})
+
+function stream(port: number, cookie: string) {
+  let text = ''
+  const req = request({ host: '127.0.0.1', port, path: '/api/events', headers: { host: `127.0.0.1:${port}`, cookie } })
+  const opened = new Promise<number>((done, fail) => {
+    req.on('response', res => { res.setEncoding('utf8'); res.on('data', c => { text += c }); done(res.statusCode ?? 0) })
+    req.on('error', fail)
+  })
+  req.end()
+  const until = async (seen: (text: string) => boolean) => {
+    for (let i = 0; i < 200 && !seen(text); i++) await new Promise(r => setTimeout(r, 10))
+    return text
+  }
+  return { opened, until, close: () => req.destroy() }
+}
+
+test('a change in the hub reaches an open page over the event stream, without a reload', { timeout: 5_000 }, async t => {
+  let state = 'quiet'
+  const { port, signIn } = await setup(t, q => (q.type === 'threads' ? { type: 'threads', rows: [{ key: 'C0TEST1:1.1', state }] } : { type: q.type, rows: [] }))
+  const live = stream(port, await signIn())
+  t.after(live.close)
+  assert.equal(await live.opened, 200)
+  assert.match(await live.until(s => s.includes('"quiet"')), /event: threads\ndata: \{"type":"threads","rows":\[\{"key":"C0TEST1:1.1","state":"quiet"\}\]\}\n\n/)
+  state = 'working'
+  assert.match(await live.until(s => s.includes('"working"')), /"state":"working"/)
+})
+
+test('the event stream needs a session', { timeout: 5_000 }, async t => {
+  const { port, hub } = await setup(t)
+  const live = stream(port, 'kage_app=1.abc.def')
+  t.after(live.close)
+  assert.equal(await live.opened, 401)
+  assert.deepEqual(hub.asked, [])
 })
 
 test('only the owner terminal can stop the bridge', async t => {

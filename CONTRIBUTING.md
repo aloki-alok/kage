@@ -261,6 +261,7 @@ Write logs to stderr only. In a tmux pane, stdout carries the channel protocol, 
 | `terminal-secret.ts` | The hidden token prompt at a terminal: a dot per character and the length while typing, the kind and length once taken, and a retry on the wrong token. Piped input is read whole. |
 | `hub-client.ts` | The client end of that socket: one question to the running hub, one answer. Node modules only, because the shell scripts read settings through `src/cli/home.ts`, which imports it. |
 | `app-bridge.ts` | The loopback server behind `kage app` (ADR 0027): it trades a one-time link for a signed session cookie, asks the hub only with the read token, refuses an answer that holds a secret, and serves the built app with a strict content policy. |
+| `app-events.ts` | The app's live stream: while a page is open, it asks the hub each app question once a second with the read token and sends a page only the answers that changed, as server-sent events. |
 | `self-update.ts` | The fast-forward behind `kage update` that the hub runs for an owner thread: fetch origin, refuse local changes or commits, merge `--ff-only` origin's `main` or the `stable` tag, and answer with what moved. The caller names no ref. `src/cli/update.ts` asks for it from a session. |
 | `protocol.ts` | The messages on that socket. |
 | `slack-read-tools.ts` | The two Slack read tools the owner's own task gets (`slack_search`, `slack_read`): a Slack task, or an owner-verified voice call, where they load up front so a live call skips tool discovery. |

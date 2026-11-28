@@ -4,15 +4,15 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { APP_BRIDGE_MARK, APP_COOKIE, APP_SESSION_MS, OPEN_TOKEN_MS, appRoute, contentType, cookieValue, type AppQuestion, type AppRoute } from '../core/app-contract.ts'
-import { askSocket } from './hub-client.ts'
+import { appEvents } from './app-events.ts'
+import { askSocket, HUB_GONE } from './hub-client.ts'
 import { appToken, readToken, sameSecret } from './owner-key.ts'
 
-type Bridge = { port: number; sock: string; ownerKey: string; dist: string; now?: () => number; onStop?: () => void }
+type Bridge = { port: number; sock: string; ownerKey: string; dist: string; now?: () => number; onStop?: () => void; eventsEveryMs?: number }
 
 const SAFE_HEADERS = { 'x-frame-options': 'DENY', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' }
 const PAGE_POLICY = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'"
 const SESSION_SHAPE = /^(\d+)\.([0-9a-f]{32})\.([0-9a-f]{64})$/
-const HUB_GONE = new Set(['down', 'silent'])
 const NO_FILE = new Set(['ENOENT', 'EISDIR', 'ENOTDIR'])
 
 function signedSessions(ownerKey: string, now: () => number) {
@@ -38,9 +38,9 @@ function oneTimeTokens(now: () => number) {
 
 type Json = (res: ServerResponse, status: number, value: object) => void
 
-const jsonHiding = (hidden: string[]): Json => function json(res, status, value) {
+const jsonHiding = (reveals: (body: string) => boolean): Json => function json(res, status, value) {
   const body = JSON.stringify(value)
-  if (hidden.some(secret => body.includes(secret))) return json(res, 502, { error: 'the hub answered with something the page may not see' })
+  if (reveals(body)) return json(res, 502, { error: 'the hub answered with something the page may not see' })
   res.writeHead(status, { ...SAFE_HEADERS, 'content-type': 'application/json', 'cache-control': 'no-store' })
   res.end(body)
 }
@@ -70,12 +70,14 @@ async function serveFile(json: Json, req: IncomingMessage, res: ServerResponse, 
 export function appBridge(o: Bridge) {
   const now = o.now ?? Date.now
   const read = readToken(o.ownerKey), opener = appToken(o.ownerKey)
-  const hidden = [o.ownerKey, read, opener]
+  const reveals = (body: string) => [o.ownerKey, read, opener].some(secret => body.includes(secret))
   const sessions = signedSessions(o.ownerKey, now), links = oneTimeTokens(now)
+  const events = appEvents({ sock: o.sock, readToken: read, reveals, everyMs: o.eventsEveryMs ?? 1_000 })
   let port = o.port
 
   const fromOwner = (req: IncomingMessage) => sameSecret(req.headers.authorization, `Bearer ${opener}`)
-  const json = jsonHiding(hidden)
+  const signedIn = (req: IncomingMessage) => sessions.valid(cookieValue(req.headers.cookie, APP_COOKIE))
+  const json = jsonHiding(reveals)
 
   async function answer(req: IncomingMessage, res: ServerResponse, route: AppRoute) {
     switch (route.kind) {
@@ -90,7 +92,11 @@ export function appBridge(o: Bridge) {
         if (!links.use(route.token)) return json(res, 401, { error: 'this link was used or is too old. Run kage app again' })
         res.writeHead(303, { ...SAFE_HEADERS, location: '/', 'set-cookie': `${APP_COOKIE}=${sessions.make()}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${APP_SESSION_MS / 1000}` })
         return res.end()
-      case 'ask': return sessions.valid(cookieValue(req.headers.cookie, APP_COOKIE)) ? ask(json, res, o.sock, { type: route.question, readToken: read }) : json(res, 401, { error: 'run kage app to sign in' })
+      case 'ask': return signedIn(req) ? ask(json, res, o.sock, { type: route.question, readToken: read }) : json(res, 401, { error: 'run kage app to sign in' })
+      case 'events':
+        if (!signedIn(req)) return json(res, 401, { error: 'run kage app to sign in' })
+        res.writeHead(200, { ...SAFE_HEADERS, 'content-type': 'text/event-stream', 'cache-control': 'no-store' })
+        return events.open(res)
       case 'file': return serveFile(json, req, res, join(o.dist, route.path))
     }
   }
@@ -105,5 +111,5 @@ export function appBridge(o: Bridge) {
     server.once('error', reject)
     server.listen(o.port, '127.0.0.1', () => resolve(port = (server.address() as AddressInfo).port))
   })
-  return { listening, close: () => { server.closeAllConnections(); server.close() } }
+  return { listening, close: () => { events.close(); server.closeAllConnections(); server.close() } }
 }

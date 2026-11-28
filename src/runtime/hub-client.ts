@@ -1,6 +1,8 @@
 import { existsSync } from 'node:fs'
 import { connect } from 'node:net'
 
+export const HUB_GONE: ReadonlySet<string> = new Set(['down', 'silent'])
+
 export function askSocket<T>(SOCK: string, question: object, timeoutMs = 5000): Promise<T> {
   return new Promise((res, rej) => {
     if (!existsSync(SOCK)) return rej(new Error('down'))
