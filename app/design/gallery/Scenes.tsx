@@ -20,18 +20,20 @@ export type SceneName = 'needs' | 'done' | 'stress' | 'empty' | 'loading' | 'off
 
 type Row = (typeof data.chats)[number];
 
+const keepEmpty = (value: string) => value.length;
+
 function Rows({ rows, selected }: { rows: Row[]; selected?: string }) {
   return <>{rows.map(row => <NavRow key={row.title} {...row} selected={row.title === selected} />)}</>;
 }
 
 function Sidebar({ scene }: { scene: SceneName }) {
   const current = scene === 'stress' ? data.longTitle : data.chats[0]?.title;
-  if (scene === 'loading') return <><SearchField /><div className={styles.navSkeleton}><Skeleton lines={[40, 90, 70, 80, 35, 85, 60]} /></div></>;
-  if (scene === 'empty') return <SearchField />;
+  if (scene === 'loading') return <><SearchField value="" onChange={keepEmpty} /><div className={styles.navSkeleton}><Skeleton lines={[40, 90, 70, 80, 35, 85, 60]} /></div></>;
+  if (scene === 'empty') return <SearchField value="" onChange={keepEmpty} />;
   const chatRows = scene === 'done' ? data.chats.map(row => (row.mark === 'needs' ? { ...row, mark: 'done' as const, meta: 'now' } : row)) : data.chats;
   return (
     <>
-      <SearchField />
+      <SearchField value="" onChange={keepEmpty} />
       <div className={styles.navGap} />
       {scene === 'needs' && <NavGroup title="Needs you" count={1}><NavRow title="Retry 1,204 calls?" mark="needs" meta="now" /></NavGroup>}
       {scene === 'stress' && <NavGroup title="Needs you" count={20}><NavRow title={data.longTitle} mark="needs" meta="now" selected /></NavGroup>}

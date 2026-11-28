@@ -1,14 +1,17 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Shell } from '../design/Shell.tsx';
 import { Bubble, CodeBlock, Markdown, StepLine } from '../design/Chat.tsx';
 import { Composer } from '../design/Composer.tsx';
-import { Banner, EmptyState, Skeleton } from '../design/Feedback.tsx';
-import { Button } from '../design/Button.tsx';
+import { Banner, Skeleton } from '../design/Feedback.tsx';
+import { Button, IconButton } from '../design/Button.tsx';
+import { Icon } from '../design/Icon.tsx';
+import { AskCard, AnsweredAsk } from '../design/AskCard.tsx';
 import { PanelBody, PanelHead, PanelLine, PanelSection } from '../design/Panel.tsx';
 import { MAIN_CHAT, type AppCard } from '../../src/core/app-contract.ts';
 import { act, cardsIn, chatItems, type ChatItem, type Note, type WorkStep } from '../hub-client/chat.ts';
+import type { SideRow, Sidebar } from '../hub-client/sidebar.ts';
 import { ApprovalCard } from './ApprovalCard.tsx';
-import type { SideRow } from '../hub-client/sidebar.ts';
+import { DetailsPanel } from './Details.tsx';
 import { useChatLog, type ChatState } from './useChatLog.ts';
 import styles from './App.module.css';
 
@@ -23,20 +26,32 @@ const PROBLEMS: Record<NonNullable<ChatState['problem']>['kind'], string> = {
 
 const LONG = 600;
 
-function Asked({ text }: { text: string }) {
+function Asked({ text, who }: { text: string; who?: string }) {
   const [all, setAll] = useState(false);
-  if (text.length <= LONG || all) return <Bubble>{text}</Bubble>;
+  const long = text.length > LONG && !all;
   return (
     <div className={styles.folded}>
-      <Bubble>{`${text.slice(0, LONG).trimEnd()}…`}</Bubble>
-      <Button tone="quiet" size="small" onClick={() => setAll(true)}>Show all {text.length.toLocaleString()} characters</Button>
+      {who && <span className={styles.who}>{who}</span>}
+      <Bubble>{long ? `${text.slice(0, LONG).trimEnd()}…` : text}</Bubble>
+      {long && <Button tone="quiet" size="small" onClick={() => setAll(true)}>Show all {text.length.toLocaleString()} characters</Button>}
     </div>
+  );
+}
+
+function Wake({ text }: { text: string }) {
+  const first = text.split('\n')[0]!;
+  return (
+    <details className={styles.wake}>
+      <summary><Icon name="next" size={12} /><span>{first}</span></summary>
+      {text !== first && <p>{text.slice(first.length).trim()}</p>}
+    </details>
   );
 }
 
 function Item({ item, open, onOpen }: { item: ChatItem; open: boolean; onOpen: (key: string) => void }) {
   switch (item.kind) {
-    case 'asked': return <Asked text={item.text} />;
+    case 'asked': return <Asked text={item.text} who={item.who} />;
+    case 'wake': return <Wake text={item.text} />;
     case 'note': case 'reply': return <Markdown text={item.text} />;
     case 'work': return <StepLine state={item.state} text={item.summary} took={item.took} open={open} onOpen={() => onOpen(item.key)} />;
   }
@@ -47,21 +62,20 @@ function StepDetail({ step }: { step: WorkStep }) {
   const shots = result?.images ? `${result.images} screenshot${result.images === 1 ? '' : 's'}` : undefined;
   return (
     <PanelSection title={step.title ? `${step.tool} · ${step.title}` : step.tool} aside={shots}>
-      <CodeBlock code={step.detail} />
+      <CodeBlock code={step.detail} wrap />
       {!result && <PanelLine mark="work">Running</PanelLine>}
       {result && result.failed && <PanelLine mark="failed">Failed</PanelLine>}
-      {result?.text && <CodeBlock code={result.text} />}
+      {result?.text && <CodeBlock code={result.text} wrap />}
     </PanelSection>
   );
 }
 
-function StepsPanel({ work, onClose }: { work: Work; onClose: () => void }) {
+function StepsView({ works, onBack }: { works: Work[]; onBack: () => void }) {
+  const title = works.length === 1 ? works[0]!.summary : 'Every step';
   return (
     <>
-      <PanelHead title={work.summary} aside={work.took} onClose={onClose} />
-      <PanelBody>
-        {work.steps.map(step => <StepDetail key={step.id} step={step} />)}
-      </PanelBody>
+      <PanelHead title={title} aside={works.length === 1 ? works[0]!.took : undefined} onClose={onBack} />
+      <PanelBody>{works.flatMap(w => w.steps).map(step => <StepDetail key={step.id} step={step} />)}</PanelBody>
     </>
   );
 }
@@ -84,20 +98,14 @@ function useStickToEnd(count: number) {
 
 export type Cards = { all: AppCard[]; placeOf: (key: string) => string | undefined; answered: (id: string) => void };
 
-function Body({ state, items, pending, problem, open, onOpen, asking, cards }: { state: ChatState; items: ChatItem[]; pending?: string; problem?: string; open?: string; onOpen: (key: string) => void; asking: boolean; cards: ReactNode[] }) {
-  const end = useStickToEnd(items.length + (pending ? 1 : 0) + cards.length);
-  let content: ReactNode;
-  if (!state.log && !state.problem) content = <Skeleton lines={[55, 0, 95, 88, 92, 60]} />;
-  else if (state.log && !items.length && !cards.length) content = asking
-    ? <EmptyState glyph="hi" lead="Kage asked you this in Slack">Answer here, and Kage picks it up in that thread.</EmptyState>
-    : <EmptyState glyph="hi" lead="Ask Kage anything">It answers here, and you can watch every step it takes.</EmptyState>;
-  else content = items.map(item => <Item key={item.key} item={item} open={open === item.key} onOpen={onOpen} />);
+function Body({ state, items, pending, problem, open, onOpen, after }: { state: ChatState; items: ChatItem[]; pending?: string; problem?: string; open?: string; onOpen: (key: string) => void; after: ReactNode[] }) {
+  const end = useStickToEnd(items.length + (pending ? 1 : 0) + after.length);
   const trouble = problem ?? (state.problem && (state.problem.kind === 'failed' ? state.problem.why : PROBLEMS[state.problem.kind]));
   return (
     <>
       {trouble && <div className={styles.banner}><Banner>{trouble}</Banner></div>}
-      {content}
-      {cards}
+      {!state.log && !state.problem ? <Skeleton lines={[55, 0, 95, 88, 92, 60]} /> : items.map(item => <Item key={item.key} item={item} open={open === item.key} onOpen={onOpen} />)}
+      {after}
       {pending && <div className={styles.pending}><Bubble>{pending}</Bubble></div>}
       <div ref={end} />
     </>
@@ -121,44 +129,87 @@ function useStopKeys(working: boolean, panelOpen: boolean, stop: () => void) {
   }, [working, panelOpen, stop]);
 }
 
-export function ChatScreen({ nav, tools, chat, working, cards, notes }: { nav: ReactNode; tools: ReactNode; chat: SideRow; working: boolean; cards: Cards; notes: Note[] }) {
-  const state = useChatLog(chat.key);
+const DETAILS_KEY = 'kage.details';
+function storedOpen(): boolean {
+  try {
+    return localStorage.getItem(DETAILS_KEY) !== 'closed';
+  } catch (e) {
+    if (e instanceof DOMException) return true;
+    throw e;
+  }
+}
+
+function useDetailsOpen() {
+  const [open, setOpen] = useState(storedOpen);
+  const set = useCallback((next: boolean) => {
+    setOpen(next);
+    try { localStorage.setItem(DETAILS_KEY, next ? 'open' : 'closed'); } catch (e) { if (!(e instanceof DOMException)) throw e; }
+  }, []);
+  return [open, set] as const;
+}
+
+const ago = (meta: string) => (/^\d+[mh]$/.test(meta) ? `asked ${meta} ago` : meta === 'now' ? 'asked just now' : `asked ${meta}`);
+
+function heading(row: SideRow): { title: string; sub?: string } {
+  switch (row.kind) {
+    case 'main': return { title: 'Kage' };
+    case 'needs': return { title: row.sub ?? 'Kage asked you', sub: ago(row.meta) };
+    case 'kagelet': return { title: row.title, sub: 'kagelet' };
+    default: return { title: row.title, sub: row.sub };
+  }
+}
+
+type Props = { nav: ReactNode; navFoot: ReactNode; tools: ReactNode; row: SideRow; sidebar: Sidebar; cards: Cards; notes: Note[]; onOpen: (row: SideRow) => void };
+
+export function ChatScreen({ nav, navFoot, tools, row, sidebar, cards, notes, onOpen }: Props) {
+  const key = row.opens?.[0] ?? row.key, working = row.mark === 'work';
+  const state = useChatLog(key);
   const entries = state.log?.entries ?? [];
-  const items = chatItems(entries, working, chat.key === MAIN_CHAT ? notes : []);
+  const items = chatItems(entries, working, key === MAIN_CHAT ? notes : []);
   const asked = entries.filter(e => e.kind === 'asked').length;
   const [send, setSend] = useState<Send>({ draft: '', sending: false });
-  const [open, setOpen] = useState<string>();
-  const work = items.find((i): i is Work => i.kind === 'work' && i.key === open);
+  const [steps, setSteps] = useState<string>();
+  const [detailsOpen, setDetailsOpen] = useDetailsOpen();
+  const works = items.filter((i): i is Work => i.kind === 'work');
+  const shownSteps = steps === 'all' ? works : works.filter(w => w.key === steps);
   const sent = send.pending;
   const pending = sent && sent.session === state.log?.session && asked <= sent.askedAt ? sent.text : undefined;
 
-  useEffect(() => { setOpen(undefined); setSend({ draft: '', sending: false }); }, [chat.key]);
+  useEffect(() => { setSteps(undefined); setSend({ draft: '', sending: false }); }, [key]);
 
   async function tell() {
     const text = send.draft.trim();
     if (!text || send.sending) return;
     setSend(s => ({ ...s, sending: true, problem: undefined }));
-    const r = await act('tell', { key: chat.key, text });
+    const r = await act('tell', { key, text });
     setSend(s => (r.ok ? { draft: '', sending: false, pending: { text, session: state.log?.session, askedAt: asked } } : { ...s, sending: false, problem: r.why }));
   }
-  const stop = () => void act('end', { key: chat.key, cut: true }).then(r => setSend(s => ({ ...s, problem: r.ok ? undefined : r.why })));
-  useStopKeys(working, Boolean(work), stop);
+  const stop = () => void act('end', { key, cut: true }).then(r => setSend(s => ({ ...s, problem: r.ok ? undefined : r.why })));
+  const panelOpen = shownSteps.length > 0 || detailsOpen;
+  useStopKeys(working, panelOpen, stop);
 
-  const shown = cardsIn(cards.all, chat).map(card =>
-    <ApprovalCard key={card.id} card={card} place={chat.key === MAIN_CHAT ? cards.placeOf(card.key) : undefined} onAnswered={cards.answered} />);
+  const after = cardsIn(cards.all, { key, opens: row.opens }).map(card =>
+    <ApprovalCard key={card.id} card={card} place={key === MAIN_CHAT ? cards.placeOf(card.key) : undefined} onAnswered={cards.answered} />);
+  if (row.kind === 'needs') after.push(send.pending ? <AnsweredAsk key="ask" text="Answer sent to Kage" /> : <AskCard key="ask" tag="Kage asked you" question={row.title} actions={null} />);
   const offline = state.problem && state.problem.kind !== 'failed' ? PROBLEMS[state.problem.kind] : undefined;
+  const { title, sub } = heading(row);
+  const panel = shownSteps.length
+    ? <StepsView works={shownSteps} onBack={() => setSteps(undefined)} />
+    : <DetailsPanel row={{ ...row, key }} entries={entries} cards={cards.all} sidebar={sidebar} onOpen={onOpen} onSteps={() => setSteps('all')} onClose={() => setDetailsOpen(false)} />;
+  const toggle = <IconButton label={detailsOpen ? 'Hide details' : 'Show details'} pressed={detailsOpen} onClick={() => setDetailsOpen(!detailsOpen)}><Icon name="panel" /></IconButton>;
   return (
     <Shell
       nav={nav}
-      title={chat.title}
-      sub={chat.meta}
-      tools={tools}
-      composer={<Composer value={send.draft} onChange={draft => setSend(s => ({ ...s, draft }))} onSend={() => void tell()} onStop={stop} working={working} busy={send.sending} placeholder="Reply to Kage" offline={offline} />}
-      panel={work && <StepsPanel work={work} onClose={() => setOpen(undefined)} />}
-      panelOpen={Boolean(work)}
-      onClosePanel={() => setOpen(undefined)}
+      navFoot={navFoot}
+      title={title}
+      sub={sub}
+      tools={<>{toggle}{tools}</>}
+      composer={<Composer value={send.draft} onChange={draft => setSend(s => ({ ...s, draft }))} onSend={() => void tell()} onStop={stop} working={working} busy={send.sending} placeholder={row.kind === 'needs' && !send.pending ? 'Answer Kage' : 'Reply to Kage'} offline={offline} />}
+      panel={panel}
+      panelOpen={panelOpen}
+      onClosePanel={() => (shownSteps.length ? setSteps(undefined) : setDetailsOpen(false))}
     >
-      <Body asking={chat.mark === 'needs' && !send.pending} state={state} items={items} pending={pending} problem={send.problem} open={open} onOpen={key => setOpen(o => (o === key ? undefined : key))} cards={shown} />
+      <Body state={state} items={items} pending={pending} problem={send.problem} open={steps} onOpen={k => setSteps(s => (s === k ? undefined : k))} after={after} />
     </Shell>
   );
 }

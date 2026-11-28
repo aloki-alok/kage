@@ -26,6 +26,7 @@
   padding: 12px 14px; margin: 2px 0 14px; white-space: pre; overflow-x: auto;
 }
 .code code { background: none; padding: 0; font-size: inherit; }
+.code[data-wrap] { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 320px; overflow-y: auto; }
 .code:focus-visible { outline: none; box-shadow: 0 0 0 1.5px var(--text-2); }
 
 .bars { font: 400 11px var(--dep); letter-spacing: 1px; color: var(--text-2); white-space: nowrap; flex: none; }

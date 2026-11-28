@@ -1,9 +1,15 @@
 import { MAIN_CHAT } from '../../src/core/app-contract.ts';
-export type RowMark = 'needs' | 'work' | 'watch' | 'sched' | 'plug' | 'idle';
-export type SideRow = { key: string; title: string; mark: RowMark; meta: string; opens?: string[] };
+export type RowMark = 'needs' | 'work' | 'watch' | 'sched' | 'plug' | 'failed' | 'idle' | 'channel' | 'dm' | 'mac' | 'mail' | 'voice' | 'code' | 'pause';
+export type RowKind = 'main' | 'chat' | 'needs' | 'job' | 'kagelet' | 'connector';
+export type JobInfo = { kind: 'job'; id: string; place: string; when: string; next?: number; model?: string; trigger?: string; blocked: string[]; prompt: string; paused: boolean };
+export type KageletBrief = {
+  kind: 'kagelet'; name: string; state: string; error?: string; cron?: string; after?: string; tools: string[]; lastRun?: number; next?: number;
+  costToday: number; avg7: number; summary?: string; needs?: string; why?: string; model?: string;
+};
+export type SideRow = { kind: RowKind; key: string; title: string; sub?: string; mark: RowMark; meta: string; opens?: string[]; info?: JobInfo | KageletBrief };
 export type ChatGroup = { title: 'Today' | 'This week' | 'Older'; rows: SideRow[] };
-export type Sidebar = { pinned: SideRow; needs: SideRow[]; chats: ChatGroup[]; jobs: SideRow[]; kagelets: SideRow[]; connectors: SideRow[] };
-export const MAIN_ROW: SideRow = { key: MAIN_CHAT, title: 'Kage', mark: 'idle', meta: '', opens: [MAIN_CHAT] };
+export type Sidebar = { pinned: SideRow; needs: SideRow[]; chats: ChatGroup[]; known: string[]; jobs: SideRow[]; kagelets: SideRow[]; connectors: SideRow[] };
+export const MAIN_ROW: SideRow = { kind: 'main', key: MAIN_CHAT, title: 'Kage', mark: 'idle', meta: '', opens: [MAIN_CHAT] };
 
 type Fields = Record<string, unknown>;
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR;
@@ -29,28 +35,59 @@ const groupOf = (at: number, now: number): ChatGroup['title'] => (at >= startOfD
 function chatGroups(rows: Fields[], now: number): ChatGroup[] {
   const chats = rows.flatMap(r => {
     const key = text(r.key), place = text(r.place), state = text(r.state), at = typeof r.lastSeen === 'number' ? r.lastSeen : 0;
-    if (!key || !place || !state) return [];
-    const source = sourceOf(text(r.connector) ?? 'slack');
-    return [{ at, row: { key, title: place, mark: CHAT_MARKS[state] ?? 'idle', meta: at ? `${source} · ${ageLabel(at, now)}` : source, opens: [key] } }];
+    if (!key || !place || !state || isLane(key)) return [];
+    const connector = text(r.connector) ?? 'slack', topic = text(r.topic);
+    const sub = topic ? (connector === 'slack' ? place : `${sourceOf(connector)} · ${place}`) : connector === 'slack' ? undefined : sourceOf(connector);
+    const row: SideRow = { kind: 'chat', key, title: topic ?? place, ...(sub && { sub }), mark: CHAT_MARKS[state] ?? glyphOf(connector, key), meta: at ? ageLabel(at, now) : '', opens: [key] };
+    return [{ at, row }];
   }).sort((a, b) => b.at - a.at);
   const titles: ChatGroup['title'][] = ['Today', 'This week', 'Older'];
   return titles.map(title => ({ title, rows: chats.filter(c => groupOf(c.at, now) === title).map(c => c.row) })).filter(g => g.rows.length);
 }
 
+const isLane = (key: string) => key.includes('#side-');
+const GLYPHS: Record<string, RowMark> = { mac: 'mac', email: 'mail', voice: 'voice', siri: 'voice', sms: 'voice', whatsapp: 'voice', meeting: 'voice', github: 'code' };
+const glyphOf = (connector: string, key: string): RowMark => GLYPHS[connector] ?? (/^D[A-Z0-9]+:/.test(key) ? 'dm' : 'channel');
+const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
+const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
+const when = (v: unknown) => { const at = Date.parse(text(v) ?? ''); return Number.isNaN(at) ? undefined : at; };
+
+function jobInfo(r: Fields, id: string, prompt: string, place: string): JobInfo {
+  const next = when(r.next), model = text(r.model), trigger = text(r.trigger);
+  return { kind: 'job', id, place, when: text(r.when) ?? '', ...(next !== undefined && { next }), ...(model && { model }), ...(trigger && { trigger }), blocked: strings(r.blocked), prompt, paused: r.paused === true };
+}
+
+function kageletBrief(r: Fields, name: string, state: string): KageletBrief {
+  const result = isFields(r.result) ? r.result : {};
+  const pick = { error: text(r.error), cron: text(r.cron), after: text(r.after), lastRun: num(r.lastRun), next: num(r.next), summary: text(result.summary), needs: text(result.needs), why: text(r.why), model: text(r.model) };
+  const kept = Object.fromEntries(Object.entries(pick).filter(([, v]) => v !== undefined && v !== ''));
+  return { kind: 'kagelet', name, state, tools: strings(r.tools), costToday: num(r.costToday) ?? 0, avg7: num(r.avg7) ?? 0, ...kept };
+}
+const NAME_MAX = 48;
+
+export function jobName(prompt: string): string {
+  const clause = prompt.split(/[.:;(]\s|[.:;]$|\(/)[0]!.trim();
+  if (clause.length <= NAME_MAX) return clause;
+  const cut = clause.slice(0, NAME_MAX + 1);
+  return `${cut.slice(0, cut.lastIndexOf(' ')).replace(/[,\s]+$/, '')}…`;
+}
+
 function needsRows(rows: Fields[], now: number): SideRow[] {
   return rows.flatMap(r => {
-    const key = text(r.thread), title = text(r.what), at = Date.parse(text(r.when) ?? '');
-    return key && title && !Number.isNaN(at) ? [{ at, row: { key, title, mark: 'needs' as const, meta: ageLabel(at, now), opens: [key] } }] : [];
+    const key = text(r.thread), title = text(r.what), at = Date.parse(text(r.when) ?? ''), place = text(r.place);
+    if (!key || !title || Number.isNaN(at)) return [];
+    return [{ at, row: { kind: 'needs' as const, key, title, ...(place && { sub: place }), mark: 'needs' as const, meta: ageLabel(at, now), opens: [key] } }];
   }).sort((a, b) => b.at - a.at).map(n => n.row);
 }
 
 function jobRows(rows: Fields[]): SideRow[] {
   return rows.flatMap((r): SideRow[] => {
-    const key = text(r.id), title = text(r.prompt) ?? text(r.place), chat = text(r.key);
-    if (!key || !title) return [];
+    const key = text(r.id), prompt = text(r.prompt) ?? text(r.place), chat = text(r.key), place = text(r.place) ?? '';
+    if (!key || !prompt) return [];
     const opens = chat ? [chat.includes('#') ? chat : `${chat}#side-job-${key}`, chat] : [];
-    if (r.paused === true) return [{ key, title, mark: 'idle', meta: 'paused', opens }];
-    return [{ key, title, mark: r.trigger ? 'watch' : 'sched', meta: text(r.when) ?? '', opens }];
+    const base = { kind: 'job' as const, key, title: jobName(prompt), meta: place, opens, info: jobInfo(r, key, prompt, place) };
+    if (r.paused === true) return [{ ...base, sub: 'paused', mark: 'pause' }];
+    return [{ ...base, sub: text(r.when) ?? '', mark: r.trigger ? 'watch' : 'sched' }];
   });
 }
 
@@ -58,11 +95,11 @@ function kageletRows(rows: Fields[], now: number): SideRow[] {
   return rows.flatMap((r): SideRow[] => {
     const key = text(r.name), state = text(r.state), chat = text(r.key);
     if (!key || !state) return [];
-    const opens = chat ? [chat] : [];
-    if (state !== 'runs') return [{ key, title: key, mark: 'idle', meta: state, opens }];
+    const opens = chat ? [chat] : [], info = kageletBrief(r, key, state);
+    if (state !== 'runs') return [{ kind: 'kagelet', key, title: key, mark: state === 'broken' ? 'failed' : 'pause', meta: state, opens, info }];
     const needs = isFields(r.result) && typeof r.result.needs === 'string';
     const meta = typeof r.lastRun === 'number' ? ageLabel(r.lastRun, now) : '';
-    return [{ key, title: key, mark: needs ? 'needs' : 'sched', meta, opens }];
+    return [{ kind: 'kagelet', key, title: key, mark: needs ? 'needs' : 'sched', meta, opens, info }];
   });
 }
 
@@ -70,7 +107,7 @@ function connectorRows(rows: Fields[]): SideRow[] {
   return rows.flatMap(r => {
     const key = text(r.name), state = text(r.state);
     if (!key || !state) return [];
-    return [{ key, title: sourceOf(key), mark: state === 'on' ? ('plug' as const) : ('idle' as const), meta: state === 'unset' ? 'set up' : state }];
+    return [{ kind: 'connector' as const, key, title: sourceOf(key), mark: state === 'on' ? ('plug' as const) : ('idle' as const), meta: state === 'unset' ? 'set up' : state }];
   });
 }
 
@@ -81,7 +118,8 @@ export function readSidebar(before: Sidebar, answer: unknown, now: number): Side
     case 'threads': {
       if (!rows) return before;
       const main = rows.find(r => r.key === MAIN_CHAT);
-      return { ...before, pinned: { ...MAIN_ROW, mark: CHAT_MARKS[text(main?.state) ?? ''] ?? 'idle' }, chats: chatGroups(rows.filter(r => r !== main), now) };
+      const known = rows.flatMap(r => text(r.key) ?? []).filter(k => k !== MAIN_CHAT);
+      return { ...before, pinned: { ...MAIN_ROW, mark: CHAT_MARKS[text(main?.state) ?? ''] ?? 'idle' }, chats: chatGroups(rows.filter(r => r !== main), now), known };
     }
     case 'waiting': return rows ? { ...before, needs: needsRows(rows, now) } : before;
     case 'connectors': return rows ? { ...before, connectors: connectorRows(rows) } : before;
@@ -91,4 +129,16 @@ export function readSidebar(before: Sidebar, answer: unknown, now: number): Side
     }
     default: return before;
   }
+}
+
+export const rowId = (row: SideRow) => `${row.kind}:${row.key}`;
+const MATCHES_SHOWN = 50;
+
+export function matchRows(sidebar: Sidebar, query: string): SideRow[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const hit = (row: SideRow) => {
+    const hay = `${row.title} ${row.sub ?? ''} ${row.meta}`.toLowerCase();
+    return words.every(w => hay.includes(w));
+  };
+  return [...sidebar.needs, ...sidebar.chats.flatMap(g => g.rows), ...sidebar.kagelets, ...sidebar.jobs].filter(hit).slice(0, MATCHES_SHOWN);
 }

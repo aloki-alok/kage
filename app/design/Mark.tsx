@@ -7,11 +7,20 @@ const pixelArt = {
   watch: ['.....', '.###.', '##.##', '.###.', '.....'],
   sched: ['.###.', '#.#.#', '#.###', '#...#', '.###.'],
   plug: ['#.#', '#.#', '###', '###', '.#.'],
+  channel: ['.#.#.', '#####', '.#.#.', '#####', '.#.#.'],
+  dm: ['#####', '#...#', '#...#', '#####', '#....'],
+  mac: ['#####', '#...#', '#####', '.....', '#####'],
+  mail: ['#####', '##.##', '#.#.#', '#...#', '#####'],
+  voice: ['..#..', '.###.', '.###.', '..#..', '.###.'],
+  code: ['.#.#.', '#...#', '.....', '#...#', '.#.#.'],
+  pause: ['#.#', '#.#', '#.#', '#.#', '#.#'],
 } as const;
+
+export type Glyph = 'channel' | 'dm' | 'mac' | 'mail' | 'voice' | 'code' | 'pause';
 
 const ringCells = [[0, 0], [1, 0], [2, 0], [2, 1], [2, 2], [1, 2], [0, 2], [0, 1]] as const;
 
-type MarkKind = keyof typeof pixelArt | 'work' | 'idle';
+export type MarkKind = keyof typeof pixelArt | 'work' | 'idle';
 
 function PixelArt({ rows, cell }: { rows: readonly string[]; cell: number }) {
   const width = (rows[0]?.length ?? 0) * cell;

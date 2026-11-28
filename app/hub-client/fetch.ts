@@ -1,0 +1,30 @@
+export type Got = { status: number; body: unknown } | { status: 'closed' };
+
+async function bodyOf(res: Response): Promise<unknown> {
+  try {
+    return await res.json();
+  } catch (e) {
+    if (!(e instanceof SyntaxError)) throw e;
+    return null;
+  }
+}
+
+export async function getJson(path: string): Promise<Got> {
+  try {
+    const res = await fetch(path, { credentials: 'same-origin', cache: 'no-store' });
+    return { status: res.status, body: await bodyOf(res) };
+  } catch (e) {
+    if (!(e instanceof TypeError)) throw e;
+    return { status: 'closed' };
+  }
+}
+
+export async function postJson(path: string, fields: object): Promise<Got> {
+  try {
+    const res = await fetch(path, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(fields) });
+    return { status: res.status, body: await bodyOf(res) };
+  } catch (e) {
+    if (!(e instanceof TypeError)) throw e;
+    return { status: 'closed' };
+  }
+}

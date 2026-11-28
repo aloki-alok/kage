@@ -4,8 +4,8 @@ import { Kbd } from '../design/Button.tsx';
 import { Banner, EmptyState, Skeleton } from '../design/Feedback.tsx';
 import { fetchHealth, type Health } from '../hub-client/health.ts';
 import { openLive } from '../hub-client/live.ts';
-import { MAIN_ROW, readSidebar, type Sidebar } from '../hub-client/sidebar.ts';
-import { SidebarNav } from './SidebarNav.tsx';
+import { MAIN_ROW, readSidebar, rowId, type Sidebar } from '../hub-client/sidebar.ts';
+import { ConnectorsFoot, SidebarNav, type Home } from './SidebarNav.tsx';
 import { ChatScreen } from './ChatScreen.tsx';
 import { useInbox } from './useInbox.ts';
 import { NewChat } from './NewChat.tsx';
@@ -34,7 +34,19 @@ function Body({ health, checking, onRetry }: { health: Health | undefined; check
   }
 }
 
-const EMPTY: Sidebar = { pinned: MAIN_ROW, needs: [], chats: [], jobs: [], kagelets: [], connectors: [] };
+const EMPTY: Sidebar = { pinned: MAIN_ROW, needs: [], chats: [], known: [], jobs: [], kagelets: [], connectors: [] };
+
+function homeStatus(sidebar: Sidebar, cards: number): Home {
+  const waiting = cards + sidebar.needs.length, working = sidebar.pinned.mark === 'work';
+  const wait = waiting ? `${waiting} wait${waiting === 1 ? 's' : ''} for you` : '';
+  return { working, urgent: waiting > 0, status: working ? ['Working', wait].filter(Boolean).join(' · ') : wait || 'All quiet' };
+}
+
+function freshRow(sidebar: Sidebar, row: SideRow): SideRow {
+  const id = rowId(row);
+  const lists = [[sidebar.pinned], sidebar.needs, ...sidebar.chats.map(g => g.rows), sidebar.jobs, sidebar.kagelets];
+  return lists.flat().find(r => rowId(r) === id) ?? row;
+}
 
 function useLiveSidebar(on: boolean): Sidebar | undefined {
   const [answers, setAnswers] = useState<Map<string, unknown>>(new Map());
@@ -77,27 +89,25 @@ export function App() {
   useEffect(check, [check]);
   const live = useLiveSidebar(health?.kind === 'ready');
   const { cards, notes, answered } = useInbox(health?.kind === 'ready');
-  const sidebar = live && cards.length ? { ...live, pinned: { ...live.pinned, mark: live.pinned.mark === 'work' ? 'work' as const : 'needs' as const, meta: cards.length === 1 ? '1 card waits' : `${cards.length} cards wait` } } : live;
-  const [openKey, setOpenKey] = useState<string>();
+  const sidebar = live;
+  const [openRow, setOpenRow] = useState<SideRow>();
   const [composing, setComposing] = useState(false);
-  const [chosen, setChosen] = useState<SideRow>();
   const ready = health?.kind === 'ready';
-  const compose = useCallback(() => { setComposing(true); setOpenKey(undefined); }, []);
+  const compose = useCallback(() => { setComposing(true); setOpenRow(undefined); }, []);
   useNewChatKey(ready, compose);
 
-  const current = openKey ?? sidebar?.pinned.key;
-  const listed = sidebar && [sidebar.pinned, ...sidebar.chats.flatMap(group => group.rows)].find(row => row.key === current);
-  const chat = listed ?? (chosen?.key === current ? chosen : undefined);
-  const open = (row: SideRow) => { setComposing(false); setChosen(row); setOpenKey(row.key); };
-  const nav = sidebar && <SidebarNav sidebar={sidebar} selected={composing ? undefined : current} onSelect={open} />;
+  const row = sidebar && (openRow ? freshRow(sidebar, openRow) : sidebar.pinned);
+  const open = (next: SideRow) => { setComposing(false); setOpenRow(next); };
+  const nav = sidebar && <SidebarNav sidebar={sidebar} home={homeStatus(sidebar, cards.length)} selected={composing || !row ? undefined : rowId(row)} onSelect={open} />;
+  const navFoot = sidebar && <ConnectorsFoot rows={sidebar.connectors} />;
   const tools = ready && <IconButton label="New chat (⌘N)" onClick={compose}><Icon name="edit" /></IconButton>;
 
-  if (ready && composing) return <NewChat nav={nav} tools={tools} onStarted={(key, title) => open({ key, title, mark: 'work', meta: 'Mac · now' })} />;
-  const rows = sidebar ? [...sidebar.chats.flatMap(group => group.rows), ...sidebar.kagelets] : [];
-  const placeOf = (key: string) => rows.find(row => row.key === key || row.opens?.includes(key))?.title;
-  if (ready && chat) return <ChatScreen nav={nav} tools={tools} chat={chat} working={chat.mark === 'work'} cards={{ all: cards, placeOf, answered }} notes={notes} />;
+  if (ready && composing) return <NewChat nav={nav} navFoot={navFoot} tools={tools} onStarted={(key, title) => open({ kind: 'chat', key, title, mark: 'work', meta: 'now', opens: [key] })} />;
+  const places = sidebar ? [...sidebar.chats.flatMap(group => group.rows), ...sidebar.kagelets, ...sidebar.jobs] : [];
+  const placeOf = (key: string) => places.find(r => r.key === key || r.opens?.includes(key))?.title;
+  if (ready && row && sidebar) return <ChatScreen nav={nav} navFoot={navFoot} tools={tools} row={row} sidebar={sidebar} cards={{ all: cards, placeOf, answered }} notes={notes} onOpen={open} />;
   return (
-    <Shell nav={nav} title="Kage" tools={tools}>
+    <Shell nav={nav} navFoot={navFoot} title="Kage" tools={tools}>
       <Body health={health} checking={checking} onRetry={check} />
     </Shell>
   );

@@ -1,4 +1,5 @@
 import { MAIN_CHAT, type AppAction, type AppCard, type ChatEntry } from '../../src/core/app-contract.ts';
+import { getJson, postJson } from './fetch.ts';
 
 export type ChatLog = { session: string; next: number; entries: ChatEntry[] };
 type Trouble = { kind: 'signed-out' } | { kind: 'hub-down' } | { kind: 'closed' } | { kind: 'failed'; why: string };
@@ -14,7 +15,8 @@ export type ChatRead =
 type Result = Extract<ChatEntry, { kind: 'result' }>;
 export type WorkStep = { id: string; tool: string; title: string; detail: string; result?: Pick<Result, 'text' | 'failed' | 'images'> };
 export type ChatItem =
-  | { kind: 'asked' | 'note' | 'reply'; key: string; text: string }
+  | { kind: 'asked'; key: string; text: string; who?: string }
+  | { kind: 'note' | 'reply' | 'wake'; key: string; text: string }
   | { kind: 'work'; key: string; summary: string; state: 'live' | 'done' | 'failed'; took?: string; steps: WorkStep[] };
 
 type Count = { test: (tool: string) => boolean; one: string; many: (n: number) => string };
@@ -54,6 +56,7 @@ function workItem(g: Group, last: boolean, working: boolean): ChatItem {
 }
 
 export type Note = { at: number; text: string };
+export const PLUMBING: ReadonlySet<string> = new Set(['ToolSearch']);
 
 export function chatItems(entries: readonly ChatEntry[], working: boolean, notes: readonly Note[] = []): ChatItem[] {
   const out: (ChatItem | Group)[] = [];
@@ -71,7 +74,11 @@ export function chatItems(entries: readonly ChatEntry[], working: boolean, notes
   };
   entries.forEach((e, i) => {
     if (e.kind !== 'result') notesUntil(e.at);
-    if (e.kind === 'asked' || e.kind === 'note' || e.kind === 'reply') {
+    if (e.kind === 'asked') {
+      group = undefined;
+      return out.push({ kind: 'asked', key: `${i}`, text: e.text, ...(e.who && { who: e.who }) });
+    }
+    if (e.kind === 'note' || e.kind === 'reply' || e.kind === 'wake') {
       group = undefined;
       return out.push({ kind: e.kind, key: `${i}`, text: e.text });
     }
@@ -82,7 +89,7 @@ export function chatItems(entries: readonly ChatEntry[], working: boolean, notes
       found.g.to = Math.max(found.g.to, e.at);
       return;
     }
-    if (e.kind !== 'step') return;
+    if (e.kind !== 'step' || PLUMBING.has(e.tool)) return;
     if (!group) out.push(group = { key: `${i}`, steps: [], from: e.at, to: e.at });
     const s: WorkStep = { id: e.id, tool: e.tool, title: e.title, detail: e.detail };
     steps.set(e.id, { s, g: group });
@@ -100,26 +107,27 @@ export function joinPage(log: ChatLog | undefined, page: ChatLog): ChatLog | und
   return { session: page.session, next: page.next, entries: [...log.entries, ...page.entries] };
 }
 
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
-const str = (v: unknown) => typeof v === 'string';
-const num = (v: unknown) => typeof v === 'number';
+export const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
+export const str = (v: unknown) => typeof v === 'string';
+export const num = (v: unknown) => typeof v === 'number';
 
 function isEntry(e: unknown): e is ChatEntry {
   if (!isObject(e) || !num(e.at)) return false;
   switch (e.kind) {
-    case 'asked': case 'note': case 'reply': return str(e.text);
+    case 'asked': return str(e.text) && (e.who === undefined || str(e.who));
+    case 'note': case 'reply': case 'wake': return str(e.text);
     case 'step': return str(e.id) && str(e.tool) && str(e.title) && str(e.detail);
     case 'result': return str(e.of) && str(e.text) && typeof e.failed === 'boolean' && num(e.images);
     default: return false;
   }
 }
 
-const UNREADABLE = 'Kage answered with something the app cannot read';
+export const UNREADABLE = 'Kage answered with something the app cannot read';
 
-function trouble(status: number, body: unknown): Trouble | undefined {
+export function trouble(status: number, body: unknown): Trouble | undefined {
   if (status === 401) return { kind: 'signed-out' };
   if (status === 503) return { kind: 'hub-down' };
-  if (status !== 200) return { kind: 'failed', why: isObject(body) && str(body.refused) ? String(body.refused) : isObject(body) && str(body.error) ? String(body.error) : `Kage answered with an error (${status})` };
+  if (status !== 200) return { kind: 'failed', why: whyRefused(status, body) };
   return undefined;
 }
 
@@ -152,54 +160,31 @@ export function readChatPage(status: number, body: unknown): ChatRead {
   return { kind: 'page', page: { session: String(body.session), next: Number(body.next), entries: body.entries.filter(isEntry) } };
 }
 
-async function bodyOf(res: Response): Promise<unknown> {
-  try {
-    return await res.json();
-  } catch (e) {
-    if (!(e instanceof SyntaxError)) throw e;
-    return null;
-  }
-}
+const CLOSED = 'The app stopped. Run kage app in your terminal to open it again.';
 
-async function reached<T>(go: () => Promise<T>, closed: T): Promise<T> {
-  try {
-    return await go();
-  } catch (e) {
-    if (!(e instanceof TypeError)) throw e;
-    return closed;
-  }
+async function read<T>(path: string, parse: (status: number, body: unknown) => T, closed: T): Promise<T> {
+  const got = await getJson(path);
+  return got.status === 'closed' ? closed : parse(got.status, got.body);
 }
 
 export function fetchChatPage(key: string, after?: number): Promise<ChatRead> {
   const query = new URLSearchParams({ key, ...(after !== undefined && { after: String(after) }) });
-  return reached(async () => {
-    const res = await fetch(`/api/chat?${query}`, { credentials: 'same-origin', cache: 'no-store' });
-    return readChatPage(res.status, await bodyOf(res));
-  }, { kind: 'closed' });
+  return read(`/api/chat?${query}`, readChatPage, { kind: 'closed' });
 }
 
-export function fetchCards(): Promise<CardsRead> {
-  return reached(async () => {
-    const res = await fetch('/api/cards', { credentials: 'same-origin', cache: 'no-store' });
-    return readCards(res.status, await bodyOf(res));
-  }, { kind: 'closed' });
-}
-
-export function fetchNotes(): Promise<NotesRead> {
-  return reached(async () => {
-    const res = await fetch('/api/notes', { credentials: 'same-origin', cache: 'no-store' });
-    return readNotes(res.status, await bodyOf(res));
-  }, { kind: 'closed' });
-}
+export const fetchCards = (): Promise<CardsRead> => read('/api/cards', readCards, { kind: 'closed' });
+export const fetchNotes = (): Promise<NotesRead> => read('/api/notes', readNotes, { kind: 'closed' });
 
 export type ActResult = { ok: true; text?: string; key?: string } | { ok: false; why: string };
 
-export function act(action: AppAction, fields: Record<string, string | boolean>): Promise<ActResult> {
-  return reached(async () => {
-    const res = await fetch(`/api/act/${action}`, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(fields) });
-    const body: unknown = await bodyOf(res);
-    if (res.ok && isObject(body) && !str(body.refused)) return { ok: true, ...(str(body.text) && { text: String(body.text) }), ...(str(body.key) && { key: String(body.key) }) };
-    const why = isObject(body) && str(body.refused) ? String(body.refused) : isObject(body) && str(body.error) ? String(body.error) : `Kage answered with an error (${res.status})`;
-    return { ok: false, why };
-  }, { ok: false, why: 'The app stopped. Run kage app in your terminal to open it again.' });
+export function whyRefused(status: number, body: unknown): string {
+  return isObject(body) && str(body.refused) ? String(body.refused) : isObject(body) && str(body.error) ? String(body.error) : `Kage answered with an error (${status})`;
+}
+
+export async function act(action: AppAction, fields: Record<string, string | boolean>): Promise<ActResult> {
+  const got = await postJson(`/api/act/${action}`, fields);
+  if (got.status === 'closed') return { ok: false, why: CLOSED };
+  const { status, body } = got;
+  if (status >= 200 && status < 300 && isObject(body) && !str(body.refused)) return { ok: true, ...(str(body.text) && { text: String(body.text) }), ...(str(body.key) && { key: String(body.key) }) };
+  return { ok: false, why: whyRefused(status, body) };
 }

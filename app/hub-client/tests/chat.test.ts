@@ -52,8 +52,9 @@ test('a page joins the log it follows, and a page from another session starts th
 })
 
 test('a chat answer is read at the boundary: bad entries are dropped, and each status says what the page should show', () => {
-  const body = { type: 'chat', session: 's1', next: 4, entries: [asked('ok'), { kind: 'step', id: 3 }, 'junk', result('a')] }
-  assert.deepEqual(readChatPage(200, body), { kind: 'page', page: { session: 's1', next: 4, entries: [asked('ok'), result('a')] } })
+  const wake: ChatEntry = { kind: 'wake', at: 0, text: 'Scheduled run' }, bo: ChatEntry = { kind: 'asked', at: 0, text: 'hi', who: 'Bo' }
+  const body = { type: 'chat', session: 's1', next: 4, entries: [asked('ok'), { kind: 'step', id: 3 }, 'junk', result('a'), wake, bo, { kind: 'asked', at: 0, text: 'x', who: 7 }] }
+  assert.deepEqual(readChatPage(200, body), { kind: 'page', page: { session: 's1', next: 4, entries: [asked('ok'), result('a'), wake, bo] } })
   assert.deepEqual(readChatPage(401, null), { kind: 'signed-out' })
   assert.deepEqual(readChatPage(503, null), { kind: 'hub-down' })
   assert.deepEqual(readChatPage(403, { refused: 'no chat has that key' }), { kind: 'failed', why: 'no chat has that key' })
@@ -103,4 +104,22 @@ test('a note after a running step leaves that step live, and a note at the same 
 test('a step whose result never came is done once Kage answers after it, even while Kage still works', () => {
   const items = chatItems([asked('go', 1), step('a', 'Bash', 2), { kind: 'reply', at: 3, text: 'Done.' }], true, [{ at: 4, text: 'doctor: all good' }])
   assert.deepEqual(items.map(i => i.kind === 'work' ? i.state : i.kind), ['asked', 'done', 'reply', 'reply'])
+})
+
+test("a wake shows as its own quiet item that splits steps, and a teammate's message keeps their name", () => {
+  const items = chatItems([
+    { kind: 'wake', at: 0, text: 'Scheduled run of job ab12 (0 * * * *): count dials\nmore detail' },
+    step('a', 'Bash'), { kind: 'wake', at: 1, text: 'Tripwire of job b7' }, step('b', 'Bash'),
+    { kind: 'asked', at: 2, text: 'why?', who: 'Bo Test' },
+  ], false)
+  assert.deepEqual(items.map(i => [i.kind, i.kind === 'work' ? i.summary : i.text]), [
+    ['wake', 'Scheduled run of job ab12 (0 * * * *): count dials\nmore detail'], ['work', 'Ran 1 command'], ['wake', 'Tripwire of job b7'], ['work', 'Ran 1 command'], ['asked', 'why?'],
+  ])
+  assert.equal((items[4] as { who?: string }).who, 'Bo Test')
+})
+
+test("Kage's plumbing (loading a tool) is not a step, so it never counts as work", () => {
+  const items = chatItems([step('a', 'ToolSearch'), result('a'), step('b', 'Bash'), result('b')], false)
+  assert.deepEqual(items.map(i => i.kind === 'work' ? [i.summary, i.steps.map(s => s.id)] : i.kind), [['Ran 1 command', ['b']]])
+  assert.deepEqual(chatItems([step('a', 'ToolSearch'), result('a')], false), [])
 })

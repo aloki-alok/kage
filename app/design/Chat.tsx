@@ -59,8 +59,8 @@ export function Markdown({ text, names }: { text: string; names?: Names }) {
   return <div className={styles.prose}>{markdownBlocks(text).map((block, i) => <MarkdownBlock key={i} block={block} names={names} />)}</div>;
 }
 
-export function CodeBlock({ code }: { code: string }) {
-  return <pre className={styles.code} tabIndex={0}><code>{code}</code></pre>;
+export function CodeBlock({ code, wrap = false }: { code: string; wrap?: boolean }) {
+  return <pre className={styles.code} data-wrap={wrap || undefined} tabIndex={0}><code>{code}</code></pre>;
 }
 
 export function Bars({ on, of = 5 }: { on: number; of?: number }) {

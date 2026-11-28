@@ -23,7 +23,7 @@
   padding: 0 12px 0 20px; border-bottom: 0.5px solid var(--hair); white-space: nowrap;
 }
 .title { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.sub { color: var(--text-3); font: 400 10.5px var(--dep); text-transform: uppercase; letter-spacing: 0.06em; flex: none; }
+.sub { color: var(--text-3); font-size: 12px; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }
 .tools { margin-left: auto; display: flex; align-items: center; gap: 4px; flex: none; }
 
 .scroll {

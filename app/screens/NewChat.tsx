@@ -1,11 +1,11 @@
 import { useState, type ReactNode } from 'react';
 import { Shell } from '../design/Shell.tsx';
 import { Composer } from '../design/Composer.tsx';
-import { Banner, EmptyState } from '../design/Feedback.tsx';
+import { Banner } from '../design/Feedback.tsx';
 import { act } from '../hub-client/chat.ts';
 import styles from './App.module.css';
 
-export function NewChat({ nav, tools, onStarted }: { nav: ReactNode; tools: ReactNode; onStarted: (key: string, title: string) => void }) {
+export function NewChat({ nav, navFoot, tools, onStarted }: { nav: ReactNode; navFoot: ReactNode; tools: ReactNode; onStarted: (key: string, title: string) => void }) {
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState<string>();
@@ -23,10 +23,9 @@ export function NewChat({ nav, tools, onStarted }: { nav: ReactNode; tools: Reac
   }
 
   return (
-    <Shell nav={nav} title="New chat" sub="Mac" tools={tools}
+    <Shell nav={nav} navFoot={navFoot} title="New chat" tools={tools}
       composer={<Composer value={draft} onChange={setDraft} onSend={() => void start()} busy={sending} placeholder="Ask Kage anything" />}>
       {problem && <div className={styles.banner}><Banner>{problem}</Banner></div>}
-      <EmptyState glyph="hi" lead="Start a chat">Ask Kage anything. This chat stays on your Mac, and Kage answers here.</EmptyState>
     </Shell>
   );
 }
