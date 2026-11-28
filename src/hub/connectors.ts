@@ -11,6 +11,7 @@ import { connectVoice } from '../connectors/voice.ts'
 import { connectSiri, siriTitle, siriWords } from '../connectors/siri.ts'
 import { connectSms } from '../connectors/sms.ts'
 import { smsSender } from '../connectors/sms-send.ts'
+import { hubFiles } from '../runtime/config-files.ts'
 import { openSmsStore } from '../runtime/sms-store.ts'
 import { smsProvider } from '../core/sms.ts'
 import { bridgeClock, startWhatsApp, wahaSeen, wahaUrl } from '../connectors/whatsapp.ts'
@@ -165,7 +166,7 @@ function startSms(o: Options) {
   const creds = provider === 'twilio' ? c?.accountSid && secrets.twilioAuthToken : secrets.telnyxApiKey && c?.telnyxPublicKey
   if (!c || c.on === false || !c.from || !c.publicUrl || !creds) return undefined
   const keys = { accountSid: c.accountSid ?? undefined, twilioAuthToken: secrets.twilioAuthToken ?? undefined, telnyxApiKey: secrets.telnyxApiKey ?? undefined }
-  const store = openSmsStore(`${DIR}/kage.db`)
+  const store = openSmsStore(hubFiles(DIR).db)
   const connector = connectSms({
     provider, from: c.from, port: c.port || 8793, publicUrl: c.publicUrl, perHour: c.perHour || 30, perMinute: c.perMinute || 30,
     twilioAuthToken: keys.twilioAuthToken, telnyxPublicKey: c.telnyxPublicKey ?? undefined,
