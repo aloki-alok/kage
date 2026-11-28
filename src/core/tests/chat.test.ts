@@ -1,0 +1,70 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { chatEntries, maskSecrets } from '../chat.ts'
+
+const at = '2026-11-29T10:00:00.000Z'
+const line = (o: object) => JSON.stringify({ timestamp: at, ...o })
+const assistant = (...content: object[]) => line({ type: 'assistant', message: { content } })
+const results = (...content: object[]) => line({ type: 'user', message: { content } })
+const none = (s: string) => s
+
+test('a thread message shows its whole body without the channel tag, and a typed line shows as it was typed', () => {
+  const task = '<channel source="kage" channel="C1" thread_ts="5.5" place="DM" permalink="">\nTask from Sam: check the deploy\nand the logs\n</channel>'
+  assert.deepEqual(chatEntries([line({ type: 'user', message: { content: task } }), line({ type: 'user', message: { content: 'look again' } })], none), [
+    { kind: 'asked', at: Date.parse(at), text: 'Task from Sam: check the deploy\nand the logs' },
+    { kind: 'asked', at: Date.parse(at), text: 'look again' },
+  ])
+})
+
+test("Kage's reply, its own words and each tool step come out in order, with the step's full input", () => {
+  const entries = chatEntries([assistant(
+    { type: 'text', text: 'Looking.' },
+    { type: 'tool_use', id: 't1', name: 'Bash', input: { command: 'git status\ngit log -1', description: 'Show status' } },
+    { type: 'tool_use', id: 't2', name: 'mcp__plugin_kage_kage__reply', input: { text: 'Done: 3 calls fixed' } },
+    { type: 'thinking', thinking: 'hmm' },
+  )], none)
+  assert.deepEqual(entries.map(e => e.kind), ['note', 'step', 'reply'])
+  assert.deepEqual(entries[1], { kind: 'step', at: Date.parse(at), id: 't1', tool: 'Bash', title: 'Show status', detail: 'git status\ngit log -1' })
+  assert.equal(entries[2]!.kind === 'reply' && entries[2]!.text, 'Done: 3 calls fixed')
+})
+
+test('a tool result names its step, says whether it failed, and counts its screenshots', () => {
+  const entries = chatEntries([results(
+    { type: 'tool_result', tool_use_id: 't1', content: 'clean' },
+    { type: 'tool_result', tool_use_id: 't2', is_error: true, content: [{ type: 'text', text: 'denied' }, { type: 'image', source: { type: 'base64', data: 'AAAA' } }] },
+  )], none)
+  assert.deepEqual(entries, [
+    { kind: 'result', at: Date.parse(at), of: 't1', text: 'clean', failed: false, images: 0 },
+    { kind: 'result', at: Date.parse(at), of: 't2', text: 'denied', failed: true, images: 1 },
+  ])
+})
+
+test("a tool without a command shows its input, an MCP tool reads as words, and a huge output is cut with the size it lost", () => {
+  const [step, result] = chatEntries([
+    assistant({ type: 'tool_use', id: 't1', name: 'mcp__claude_ai_Slack__slack_read_thread', input: { channel_id: 'C1' } }),
+    results({ type: 'tool_result', tool_use_id: 't1', content: 'x'.repeat(30_000) }),
+  ], none)
+  assert.deepEqual(step, { kind: 'step', at: Date.parse(at), id: 't1', tool: 'slack read thread', title: '', detail: '{\n  "channel_id": "C1"\n}' })
+  assert.ok(result!.kind === 'result' && result!.text.length < 21_000 && result!.text.endsWith('(10000 more characters)'))
+})
+
+test('lines that are not messages, not JSON, or injected by Claude Code leave nothing', () => {
+  assert.deepEqual(chatEntries(['not json', line({ type: 'system', subtype: 'x' }), line({ type: 'user', isMeta: true, message: { content: 'caveat' } })], none), [])
+})
+
+test('every text in the chat goes through the mask', () => {
+  const masked = chatEntries([
+    line({ type: 'user', message: { content: 'key s3cr3t-value' } }),
+    assistant({ type: 'tool_use', id: 't1', name: 'Bash', input: { command: 'echo s3cr3t-value' } }),
+    results({ type: 'tool_result', tool_use_id: 't1', content: 's3cr3t-value' }),
+  ], s => s.replaceAll('s3cr3t-value', '[secret]'))
+  assert.equal(masked.length, 3)
+  assert.ok(masked.every(e => JSON.stringify(e).includes('[secret]')))
+  assert.ok(!JSON.stringify(masked).includes('s3cr3t-value'))
+})
+
+test('the mask hides known secret values, longest first, and token shapes it was never told about', () => {
+  assert.equal(maskSecrets('a abcdef123456 b abcdef1234567890', ['abcdef123456', 'abcdef1234567890']), 'a [secret] b [secret]')
+  assert.equal(maskSecrets('slack xoxb-1-2-abc and Bearer abc.def.ghi', []), 'slack [token] and Bearer [token]')
+  assert.equal(maskSecrets('short ab stays', ['ab', '']), 'short ab stays')
+})

@@ -1,0 +1,51 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtempSync } from 'node:fs'
+import { connect } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { Dispatcher } from '../../core/sessions.ts'
+import type { ToSession } from '../protocol.ts'
+import { readToken } from '../owner-key.ts'
+import { listenForSessions } from '../session-link.ts'
+
+const KEY = 'a1'.repeat(32)
+const until = async (ok: () => boolean) => { for (let i = 0; i < 100 && !ok(); i++) await new Promise(r => setTimeout(r, 10)) }
+
+function hub(t: { after: (f: () => void) => void }) {
+  const asked: [string, number | undefined][] = []
+  const d = new Dispatcher<ToSession>(
+    { start: () => {}, stop: () => {}, lastActivity: () => 0, busy: () => false },
+    { max: 4, idleMs: 9e9, connectMs: 9e9, evictMs: 0, newId: () => 'id1', saved: {} },
+  )
+  const sock = join(mkdtempSync(join(tmpdir(), 'kage-chat-')), 's.sock')
+  const server = listenForSessions(sock, d, {
+    ownerKey: KEY, mail: () => {}, wa: () => {}, voice: () => {}, sms: () => {}, gh: () => {}, failed: () => {}, schedules: { add: () => undefined, remove: () => {} },
+    chat: (key, after) => { asked.push([key, after]); return { session: 's1', entries: [{ kind: 'asked', at: 1, text: 'hi' }], next: 42 } },
+  })
+  t.after(() => server.close())
+  const ask = async (m: object) => {
+    await until(() => server.listening)
+    const c = connect(sock), got: string[] = []
+    c.on('data', b => got.push(...String(b).split('\n').filter(Boolean)))
+    t.after(() => c.destroy())
+    c.write(JSON.stringify(m) + '\n')
+    await until(() => got.length > 0)
+    return got[0] ? JSON.parse(got[0]) : undefined
+  }
+  return { asked, ask }
+}
+
+test('the owner key reads one chat from a cursor, and the answer carries its entries and the next cursor', async t => {
+  const h = hub(t)
+  assert.deepEqual(await h.ask({ type: 'chat', ownerKey: KEY, key: 'slack:C1:5.5', after: 7 }), { type: 'chat', session: 's1', entries: [{ kind: 'asked', at: 1, text: 'hi' }], next: 42 })
+  await h.ask({ type: 'chat', ownerKey: KEY, key: 'slack:C1:5.5', after: 'soon' })
+  assert.deepEqual(h.asked, [['slack:C1:5.5', 7], ['slack:C1:5.5', undefined]])
+})
+
+test("an owner thread's read token cannot read a chat, since a transcript holds every thread's private words", async t => {
+  const h = hub(t)
+  assert.match((await h.ask({ type: 'chat', readToken: readToken(KEY), key: 'slack:C1:5.5' }))?.refused ?? '', /owner key/)
+  assert.deepEqual((await h.ask({ type: 'chat', ownerKey: KEY })), { type: 'chat', refused: 'say which chat to read' })
+  assert.deepEqual(h.asked, [])
+})

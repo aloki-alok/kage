@@ -190,6 +190,7 @@ Write logs to stderr only. In a tmux pane, stdout carries the channel protocol, 
 | `auto-update.ts` | Whether the hub may move its own checkout to origin's `stable` tag, the link to what changed, and `soakGate`: whether a commit ran long enough on the owner's hub to be released. |
 | `release.ts` | The next version and the release notes from merged PR titles. |
 | `preview.ts` | How an approval shows the call it asks about. |
+| `chat.ts` | One session's transcript as a chat for the app: what was asked, Kage's notes and replies, and each tool step with its full input and its result, every text masked. `maskSecrets` hides known secret values and token shapes. |
 | `transcript.ts` | Turning a Claude Code transcript line into a line a person can follow. `src/runtime/transcript-tail.ts` reads the new lines from disk. |
 | `telemetry.ts` | What an event row may tell the world (ADR 0019): fixed words and numbers per kind, the crash fingerprint, the OTLP body, whether telemetry is on, and the session env that never sends content. |
 | `stats.ts` | What `kage stats` shows: spend per day, per connector and per model, tokens per turn by kind of thread, runs, refusals, turn time, hub starts, the outcomes of reports to the Kage repo and posts per kind (`post-kinds.ts`), from rows Kage already keeps (no content). `src/cli/stats.ts` reads them. |
@@ -260,6 +261,7 @@ Write logs to stderr only. In a tmux pane, stdout carries the channel protocol, 
 | `owner-key.ts` | The owner key (`owner.key` in the config folder, mode 600): the hub makes it once, the `kage` commands send it, and no session may read it. Each tmux pane's link token is made from it and its thread key, and so are the read token an owner thread's session gets and the app token `kage app` sends to the bridge. Node modules only, because `src/cli/home.ts` imports it. |
 | `terminal-secret.ts` | The hidden token prompt at a terminal: a dot per character and the length while typing, the kind and length once taken, and a retry on the wrong token. Piped input is read whole. |
 | `schedule-list.ts` | Reads active and paused schedules and their missing tools for the socket and `kage schedule list`. |
+| `chat-page.ts` | One page of a session's chat from a byte cursor, the newest 1 MB at most, with the owner key, the tokens made from it and every saved secret masked. The hub's `chat` question answers with it. |
 | `thread-list.ts` | The saved sessions and their places, connectors and last activity, newest first, for the socket and `kage thread list`. |
 | `hub-client.ts` | The client end of that socket: one question to the running hub, one answer. Node modules only, because the shell scripts read settings through `src/cli/home.ts`, which imports it. |
 | `app-bridge.ts` | The loopback server behind `kage app` (ADR 0027): it trades a one-time link for a signed session cookie, asks the hub only with the read token, refuses an answer that holds a secret, and serves the built app with a strict content policy. |
