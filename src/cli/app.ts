@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { APP_BRIDGE_MARK, APP_PORT } from '../core/app-contract.ts'
+import { appWindowCommand, CHROME_MAC } from '../core/app-window.ts'
 import { appBridge } from '../runtime/app-bridge.ts'
 import { appToken, readOwnerKey } from '../runtime/owner-key.ts'
 import { DIR, SOCK, needHub, settings } from './home.ts'
@@ -62,8 +63,9 @@ async function open() {
   if (typeof minted !== 'string' && minted.status === 401) die(`The app on port ${PORT} was started with an older owner key. End it (lsof -ti :${PORT} gives its process id), then run kage app again.`)
   if (typeof minted === 'string' || !minted.ok) return die(`The app answered ${said(minted)}. Its log is ${LOG}.`)
   const { url } = (await minted.json()) as { url: string }
-  const opener = process.platform === 'darwin' ? 'open' : 'xdg-open'
-  if (spawnSync(opener, [url], { stdio: 'ignore', timeout: 5_000 }).status === 0) console.log('Opened Kage in your browser.')
+  const [command, ...args] = appWindowCommand(url, process.platform, existsSync)
+  if (command === CHROME_MAC) spawn(command, args, { detached: true, stdio: 'ignore' }).unref()
+  if (command === CHROME_MAC || spawnSync(command!, args, { stdio: 'ignore', timeout: 5_000 }).status === 0) console.log('Opened Kage.')
   else console.log(`Open this link in your browser within a minute: ${url}`)
 }
 
