@@ -1,6 +1,8 @@
-import type { AppAction, ChatEntry } from '../../src/core/app-contract.ts';
+import { MAIN_CHAT, type AppAction, type AppCard, type ChatEntry } from '../../src/core/app-contract.ts';
 
 export type ChatLog = { session: string; next: number; entries: ChatEntry[] };
+type Trouble = { kind: 'signed-out' } | { kind: 'hub-down' } | { kind: 'closed' } | { kind: 'failed'; why: string };
+export type CardsRead = { kind: 'cards'; cards: AppCard[] } | Trouble;
 export type ChatRead =
   | { kind: 'page'; page: ChatLog }
   | { kind: 'signed-out' }
@@ -98,10 +100,28 @@ function isEntry(e: unknown): e is ChatEntry {
 
 const UNREADABLE = 'Kage answered with something the app cannot read';
 
-export function readChatPage(status: number, body: unknown): ChatRead {
+function trouble(status: number, body: unknown): Trouble | undefined {
   if (status === 401) return { kind: 'signed-out' };
   if (status === 503) return { kind: 'hub-down' };
   if (status !== 200) return { kind: 'failed', why: isObject(body) && str(body.refused) ? String(body.refused) : isObject(body) && str(body.error) ? String(body.error) : `Kage answered with an error (${status})` };
+  return undefined;
+}
+
+const isCard = (c: unknown): c is AppCard =>
+  isObject(c) && str(c.id) && str(c.key) && str(c.tool) && str(c.preview) && num(c.at) && typeof c.always === 'boolean';
+
+export function readCards(status: number, body: unknown): CardsRead {
+  const bad = trouble(status, body);
+  if (bad) return bad;
+  if (!isObject(body) || !Array.isArray(body.rows)) return { kind: 'failed', why: UNREADABLE };
+  return { kind: 'cards', cards: body.rows.filter(isCard) };
+}
+
+export const cardsIn = (cards: readonly AppCard[], key: string) => (key === MAIN_CHAT ? [...cards] : cards.filter(c => c.key === key));
+
+export function readChatPage(status: number, body: unknown): ChatRead {
+  const bad = trouble(status, body);
+  if (bad) return bad;
   if (!isObject(body) || !str(body.session) || !num(body.next) || !Array.isArray(body.entries)) return { kind: 'failed', why: UNREADABLE };
   return { kind: 'page', page: { session: String(body.session), next: Number(body.next), entries: body.entries.filter(isEntry) } };
 }
@@ -129,6 +149,13 @@ export function fetchChatPage(key: string, after?: number): Promise<ChatRead> {
   return reached(async () => {
     const res = await fetch(`/api/chat?${query}`, { credentials: 'same-origin', cache: 'no-store' });
     return readChatPage(res.status, await bodyOf(res));
+  }, { kind: 'closed' });
+}
+
+export function fetchCards(): Promise<CardsRead> {
+  return reached(async () => {
+    const res = await fetch('/api/cards', { credentials: 'same-origin', cache: 'no-store' });
+    return readCards(res.status, await bodyOf(res));
   }, { kind: 'closed' });
 }
 

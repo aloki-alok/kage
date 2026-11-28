@@ -5,7 +5,9 @@ import { Composer } from '../design/Composer.tsx';
 import { Banner, EmptyState, Skeleton } from '../design/Feedback.tsx';
 import { Button } from '../design/Button.tsx';
 import { PanelBody, PanelHead, PanelLine, PanelSection } from '../design/Panel.tsx';
-import { act, chatItems, type ChatItem, type WorkStep } from '../hub-client/chat.ts';
+import type { AppCard } from '../../src/core/app-contract.ts';
+import { act, cardsIn, chatItems, type ChatItem, type WorkStep } from '../hub-client/chat.ts';
+import { ApprovalCard } from './ApprovalCard.tsx';
 import type { SideRow } from '../hub-client/sidebar.ts';
 import { useChatLog, type ChatState } from './useChatLog.ts';
 import styles from './App.module.css';
@@ -80,11 +82,13 @@ function useStickToEnd(count: number) {
   return end;
 }
 
-function Body({ state, items, pending, problem, open, onOpen, asking }: { state: ChatState; items: ChatItem[]; pending?: string; problem?: string; open?: string; onOpen: (key: string) => void; asking: boolean }) {
-  const end = useStickToEnd(items.length + (pending ? 1 : 0));
+export type Cards = { all: AppCard[]; placeOf: (key: string) => string | undefined; answered: (id: string) => void };
+
+function Body({ state, items, pending, problem, open, onOpen, asking, cards }: { state: ChatState; items: ChatItem[]; pending?: string; problem?: string; open?: string; onOpen: (key: string) => void; asking: boolean; cards: ReactNode[] }) {
+  const end = useStickToEnd(items.length + (pending ? 1 : 0) + cards.length);
   let content: ReactNode;
   if (!state.log && !state.problem) content = <Skeleton lines={[55, 0, 95, 88, 92, 60]} />;
-  else if (state.log && !items.length) content = asking
+  else if (state.log && !items.length && !cards.length) content = asking
     ? <EmptyState glyph="hi" lead="Kage asked you this in Slack">Answer here, and Kage picks it up in that thread.</EmptyState>
     : <EmptyState glyph="hi" lead="Ask Kage anything">It answers here, and you can watch every step it takes.</EmptyState>;
   else content = items.map(item => <Item key={item.key} item={item} open={open === item.key} onOpen={onOpen} />);
@@ -93,6 +97,7 @@ function Body({ state, items, pending, problem, open, onOpen, asking }: { state:
     <>
       {trouble && <div className={styles.banner}><Banner>{trouble}</Banner></div>}
       {content}
+      {cards}
       {pending && <div className={styles.pending}><Bubble>{pending}</Bubble></div>}
       <div ref={end} />
     </>
@@ -116,7 +121,7 @@ function useStopKeys(working: boolean, panelOpen: boolean, stop: () => void) {
   }, [working, panelOpen, stop]);
 }
 
-export function ChatScreen({ nav, tools, chat, working }: { nav: ReactNode; tools: ReactNode; chat: SideRow; working: boolean }) {
+export function ChatScreen({ nav, tools, chat, working, cards }: { nav: ReactNode; tools: ReactNode; chat: SideRow; working: boolean; cards: Cards }) {
   const state = useChatLog(chat.key);
   const entries = state.log?.entries ?? [];
   const items = chatItems(entries, working);
@@ -139,6 +144,8 @@ export function ChatScreen({ nav, tools, chat, working }: { nav: ReactNode; tool
   const stop = () => void act('end', { key: chat.key, cut: true }).then(r => setSend(s => ({ ...s, problem: r.ok ? undefined : r.why })));
   useStopKeys(working, Boolean(work), stop);
 
+  const shown = cardsIn(cards.all, chat.key).map(card =>
+    <ApprovalCard key={card.id} card={card} place={card.key === chat.key ? undefined : cards.placeOf(card.key)} onAnswered={cards.answered} />);
   const offline = state.problem && state.problem.kind !== 'failed' ? PROBLEMS[state.problem.kind] : undefined;
   return (
     <Shell
@@ -151,7 +158,7 @@ export function ChatScreen({ nav, tools, chat, working }: { nav: ReactNode; tool
       panelOpen={Boolean(work)}
       onClosePanel={() => setOpen(undefined)}
     >
-      <Body asking={chat.mark === 'needs' && !send.pending} state={state} items={items} pending={pending} problem={send.problem} open={open} onOpen={key => setOpen(o => (o === key ? undefined : key))} />
+      <Body asking={chat.mark === 'needs' && !send.pending} state={state} items={items} pending={pending} problem={send.problem} open={open} onOpen={key => setOpen(o => (o === key ? undefined : key))} cards={shown} />
     </Shell>
   );
 }
