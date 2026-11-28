@@ -18,7 +18,7 @@ The app is a client of the running hub, and it reaches the hub through a bridge:
 1. `kage app` starts the bridge if it is not running, asks it for a one-time token, and opens the page in the default browser with that token in the URL.
 2. The bridge is its own process (`src/runtime/app-bridge.ts`), so a new bridge never restarts the hub. It listens on `127.0.0.1` only, on `app.port`, and refuses any request whose Host is not that loopback address.
 3. The bridge trades the one-time token for a session cookie (`HttpOnly`, `SameSite=Strict`). A request with no session, or a used or wrong token, gets 401.
-4. The bridge reads the owner key and asks the hub over its socket with the read token made from it, so the page can only read. The page never sees the key or either token, and it may ask only the questions `src/core/app-contract.ts` lists. Both sides import that file.
+4. The bridge reads the owner key and asks the hub over its socket with the read token made from it. ADR 0028 adds the listed actions the app takes as the owner. The page never sees the key or either token, and it may ask only the questions `src/core/app-contract.ts` lists. Both sides import that file.
 5. The bridge serves the built page from `app/dist`, which `npm --prefix app run build` writes.
 
 The stack is React, Vite and TypeScript, pinned to exact versions in `app/package.json`. Radix gives the menus, dialogs and tooltips their keyboard and screen reader behavior. The look lives in `app/design/tokens.css` and CSS Modules, with no utility class framework, so one file changes every color, size and font.

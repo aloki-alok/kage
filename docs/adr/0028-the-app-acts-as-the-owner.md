@@ -1,0 +1,24 @@
+# 0028. The app acts as the owner, through a listed set of actions
+
+Status: Accepted. Changes step 4 of ADR 0027, where the page could only read.
+
+## Decision
+
+The owner can do everything in the app that they do in Slack or in their terminal: chat with Kage, stop a turn, answer an approval, pause a job, turn a connector on. Slack becomes one connector, not the way in.
+
+1. The page asks the bridge for an action with `POST /api/act/<name>`. `src/core/app-contract.ts` lists every action the app may take. A name not on the list gets 404.
+2. The bridge sends a listed action to the hub with the owner key. The page never sees the key, as in ADR 0027.
+3. A request to act must carry the session cookie and the loopback Host (ADR 0027), and its `Origin` must be the bridge's own origin. Any other request to act gets 403 and never reaches the hub.
+4. A task the owner types in the app is an owner task, with the owner's tools and trust. The guards for teammates, agents and outside text stay as they are (ADR 0004, 0005), because they protect the owner from other people, not from themselves.
+5. A chat started in the app is a Mac chat. It has its own session, and its replies show only in the app.
+
+## Why
+
+The app is meant to replace Slack for the owner, so a page that can only read leaves the work in Slack.
+
+The `Origin` check is what makes a session cookie safe to act with. A browser sends the cookie with any request to 127.0.0.1, even from another program's page on another local port, because a cookie is not scoped by port. That page cannot set its `Origin` to the bridge's origin, so the bridge can tell its own page from any other.
+
+## How it is checked
+
+- `src/core/tests/app-contract.test.ts`: only the listed actions route, and only by POST.
+- `src/runtime/tests/app-bridge.test.ts`: an action without a session, with another `Origin`, or with none gets 401 or 403 and never reaches the hub. A listed action reaches the fake hub with the owner key.
