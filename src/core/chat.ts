@@ -4,14 +4,29 @@ import { REPLY_TOOL, short, stepTitle, toolName } from './transcript.ts'
 
 const KEEP = 20_000
 export const TOKEN_SHAPES: [RegExp, string][] = [
+  [/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g, '[private key]'],
   [/\b(?:xox[abposr]-[\w-]+|xapp-[\w-]+|gh[pousr]_\w{20,}|github_pat_\w{20,}|sk-[\w-]{20,}|AKIA[0-9A-Z]{16})/g, '[token]'],
   [/\bBearer\s+[\w.~+/=-]{8,}/gi, 'Bearer [token]'],
 ]
 
+const PIECE = 8
+const piecesOf = (value: string) => [value, ...value.split('\n').map(line => line.trim())].filter(v => v.length >= PIECE)
+
+function secretSpans(text: string, known: readonly string[]): [number, number][] {
+  const spans: [number, number][] = []
+  for (const v of new Set(known.flatMap(piecesOf))) {
+    for (let i = text.indexOf(v); i >= 0; i = text.indexOf(v, i + 1)) spans.push([i, i + v.length])
+  }
+  return spans.sort((a, b) => a[0] - b[0])
+}
+
 export function maskSecrets(text: string, known: readonly string[]): string {
-  const values = known.filter(k => k.length >= 8).sort((a, b) => b.length - a.length)
-  const plain = values.reduce((t, v) => t.replaceAll(v, '[secret]'), text)
-  return TOKEN_SHAPES.reduce((t, [re, to]) => t.replace(re, to), plain)
+  let out = '', at = 0
+  for (const [from, to] of secretSpans(text, known)) {
+    if (from >= at) out += `${text.slice(at, from)}[secret]`
+    at = Math.max(at, to)
+  }
+  return TOKEN_SHAPES.reduce((t, [re, to]) => t.replace(re, to), out + text.slice(at))
 }
 
 const cut = (s: string) => s.length > KEEP ? `${s.slice(0, KEEP)}\n(${s.length - KEEP} more characters)` : s

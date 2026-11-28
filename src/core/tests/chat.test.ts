@@ -84,6 +84,20 @@ test('a secret that runs across the cut point is masked before the cut, so no pa
     assistant({ type: 'tool_use', id: 't1', name: 'Bash', input: { command: `${'y'.repeat(110)} ${secret}` } }),
     results({ type: 'tool_result', tool_use_id: 't1', content: long }),
   ], mask)
-  assert.ok(step!.kind === 'step' && !step!.title.includes('zz-secret'), step!.kind === 'step' ? step!.title : '')
+  assert.ok(step!.kind === 'step' && !step!.title.includes('zz-sec'), step!.kind === 'step' ? step!.title : '')
   assert.ok(result!.kind === 'result' && !result!.text.includes('zz-secret'))
+})
+
+test('a multi-line key is masked line by line, so a dropped last newline or line numbers before each line still hide it', () => {
+  const pem = '-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA1x9vQ2\nZm9vYmFyYmF6cXV4cXV1\n-----END RSA PRIVATE KEY-----\n'
+  const numbered = pem.trimEnd().split('\n').map((l, i) => `${String(i + 1).padStart(6)}\t${l}`).join('\n')
+  for (const shown of [pem.trimEnd(), numbered, `here it is: ${pem.trim()}`]) {
+    const out = maskSecrets(shown, [pem])
+    assert.ok(!out.includes('MIIEowIBAAKCAQEA') && !out.includes('Zm9vYmFyYmF6'), out)
+  }
+  assert.equal(maskSecrets('-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXk\n-----END OPENSSH PRIVATE KEY-----', []), '[private key]')
+})
+
+test('two secrets that overlap are both hidden, with no tail left over', () => {
+  assert.equal(maskSecrets('x aaaa-1111-bbbb-2222-cccc y', ['aaaa-1111-bbbb', 'bbbb-2222-cccc']), 'x [secret] y')
 })
