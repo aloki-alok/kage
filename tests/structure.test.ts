@@ -5,8 +5,8 @@ import { existsSync, readFileSync } from 'node:fs'
 import { posix } from 'node:path'
 
 const root = new URL('..', import.meta.url).pathname
-const files = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '*.ts', '*.js'], { cwd: root, encoding: 'utf8' }).split('\n')
-  .filter(f => f && !/(^|\/)tests\//.test(f) && !f.startsWith('docs/'))
+const files = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '*.ts', '*.tsx', '*.js'], { cwd: root, encoding: 'utf8' }).split('\n')
+  .filter(f => f && !/(^|\/)tests\//.test(f) && !f.startsWith('docs/') && !f.startsWith('app/specimens/'))
 const text = new Map(files.map(f => [f, readFileSync(`${root}/${f}`, 'utf8')]))
 const code = (f: string) => text.get(f)!.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '$1')
 const scripts = execFileSync('git', ['ls-files', '*.sh', 'tests/*.ts'], { cwd: root, encoding: 'utf8' }).split('\n').filter(f => f && !f.endsWith('.test.ts')).map(f => readFileSync(`${root}/${f}`, 'utf8'))
@@ -14,6 +14,7 @@ const lines = (f: string) => text.get(f)!.split('\n').slice(0, -1).filter(l => !
 const inDir = (d: string) => files.filter(f => f.startsWith(`${d}/`) && f.endsWith('.ts') && !f.slice(d.length + 1).includes('/'))
 const under = (d: string) => files.filter(f => f.startsWith(`${d}/`) && f.endsWith('.ts') && !f.includes('/tests/'))
 const importsOf = (f: string) => [...code(f).matchAll(/(?:\bfrom|^import|\bimport\(|\brequire\()\s*['"](\.[^'"]*)['"]/gm)].map(m => posix.join(posix.dirname(f), m[1]!))
+const packagesOf = (f: string) => [...code(f).matchAll(/(?:\bfrom|^import|\bimport\()\s*['"]([^.'"][^'"]*)['"]/gm)].map(m => m[1]!)
 
 const MAX_LINES = 300
 const EXPORT_LAYERS = ['src/core', 'src/runtime', 'src/connectors', 'src/hub', 'src/cli', 'plugin', 'metabot', 'meetbot', 'evals']
@@ -60,6 +61,30 @@ test('the hub and the plugin never import a kage command (cli/)', () => {
   assert.deepEqual([...inDir('src/hub'), ...inDir('plugin')].filter(f => importsOf(f).some(p => p.startsWith('src/cli/'))), [], 'move what both need into src/runtime/ or src/core/')
 })
 
+test('the app keeps one UI for every platform: design/ knows nothing of Kage, and only host/ and hub-client/ reach outside (ADR 0027)', () => {
+  const app = files.filter(f => f.startsWith('app/') && /\.tsx?$/.test(f) && !f.endsWith('vite.config.ts'))
+  const part = (p: string) => p.startsWith('app/') ? p.split('/')[1]! : p.startsWith('src/core/app-contract') ? 'contract' : 'kage'
+  const mayImport: Record<string, string[]> = {
+    design: ['design'],
+    screens: ['design', 'screens', 'hub-client', 'host', 'contract'],
+    'hub-client': ['hub-client', 'contract'],
+    host: ['host'],
+  }
+  const platform = /\b(Notification|EventSource|fetch|localStorage|navigator\.(clipboard|setAppBadge|serviceWorker))\b|__TAURI/
+  const reachesOut: Record<string, RegExp> = { 'hub-client': /\b(Notification|navigator\.)/, host: /\b(EventSource|fetch)\b/ }
+  const breaks = app.flatMap(f => {
+    const own = part(f)
+    const allowed = mayImport[own] ?? [own, 'design', 'screens', 'hub-client', 'host', 'contract']
+    return [
+      ...importsOf(f).map(part).filter(p => !allowed.includes(p)).map(p => `${f} imports ${p}/`),
+      ...packagesOf(f).filter(p => p.startsWith('@tauri-apps') && own !== 'host').map(p => `${f} imports ${p}`),
+      ...(platform.test(code(f)) && !(own in reachesOut) ? [`${f} touches a platform API`] : []),
+      ...(own in reachesOut && reachesOut[own]!.test(code(f)) ? [`${f} reaches outside its job`] : []),
+    ]
+  })
+  assert.deepEqual(breaks, [], 'screens go through hub-client/ for data and host/ for the platform, and design/ imports only design/')
+})
+
 test(`a source file is ${MAX_LINES} lines or fewer, imports aside, and a long one never grows`, () => {
   const long = files.filter(f => lines(f) > MAX_LINES)
   check('longFiles', long, Object.keys(DEBT.longFiles))
@@ -96,6 +121,7 @@ const SLASHED = /^\s*(\/\/|\/\*|\*\s|\*$)|  \/\/ /
 const HASHED = /^\s*#(?!!)|\s{2,}#\s/
 const COMMENTS: Record<string, RegExp | 'prose'> = {
   ts: SLASHED, js: SLASHED, mjs: SLASHED, swift: SLASHED,
+  tsx: /^\s*(\/\/|\/\*|\*\s|\*$|\{\/\*)|  \/\/ |\{\/\*/, css: /\/\*/,
   sh: HASHED, yml: HASHED, yaml: HASHED, py: HASHED, toml: HASHED, gitignore: HASHED,
   html: /<!--|^\s*(\/\/|\/\*)|  \/\/ /,
   json: /^\s*(\/\/|\/\*)/, svg: /<!--/,

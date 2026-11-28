@@ -1,0 +1,56 @@
+@import '@fontsource-variable/jetbrains-mono';
+
+@font-face { font-family: 'Departure Mono'; src: url('./fonts/DepartureMono-Regular.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'Geist Pixel Square'; src: url('../../docs/brand/fonts/GeistPixel-Square.woff2') format('woff2'); font-display: swap; }
+
+:root {
+  color-scheme: light dark;
+
+  --bg: light-dark(color-mix(in oklab, #f2efe9 35%, #ffffff), #121110);
+  --side: light-dark(#f2efe9, color-mix(in oklab, #121110 94%, #efe9df));
+  --text: light-dark(#16140f, #efe9df);
+  --orange: light-dark(#f04a00, #ff4f00);
+  --orange-text: light-dark(#c23c00, #ff4f00);
+
+  --text-2: color-mix(in oklab, var(--text) 78%, var(--bg));
+  --text-3: color-mix(in oklab, var(--text) 63%, var(--bg));
+  --fill: color-mix(in oklab, var(--text) 6%, transparent);
+  --fill-strong: color-mix(in oklab, var(--text) 9%, transparent);
+  --hair: color-mix(in oklab, var(--text) 9%, transparent);
+  --edge: color-mix(in oklab, var(--text) 12%, transparent);
+  --well: color-mix(in oklab, var(--text) 3.5%, var(--bg));
+  --primary-hover: color-mix(in oklab, var(--text) 86%, var(--bg));
+
+  --ring: light-dark(var(--edge), rgb(255 255 255 / 0.14));
+  --shade-far: light-dark(rgb(0 0 0 / 0.28), rgb(0 0 0 / 0.5));
+  --shade-near: light-dark(rgb(0 0 0 / 0.18), rgb(0 0 0 / 0.3));
+  --lift: 0 0 0 0.5px var(--ring), 0 24px 60px -12px var(--shade-far), 0 8px 20px -8px var(--shade-near);
+  --rest: 0 1px 2px rgb(0 0 0 / 0.04);
+
+  --ui: -apple-system, system-ui, sans-serif;
+  --mono: 'JetBrains Mono Variable', ui-monospace, monospace;
+  --pixel: 'Geist Pixel Square', 'JetBrains Mono Variable', monospace;
+  --dep: 'Departure Mono', 'JetBrains Mono Variable', monospace;
+
+  --r-win: 12px;
+  --r-card: 12px;
+  --r-ctl: 7px;
+  --h-ctl: 28px;
+  --side-w: 232px;
+  --panel-w: 360px;
+  --col-w: 640px;
+
+  --z-panel: 10;
+  --z-sheet: 20;
+  --z-menu: 30;
+  --z-toast: 40;
+}
+
+[data-theme=light] { color-scheme: light; }
+[data-theme=dark] { color-scheme: dark; }
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+body { font: 13px/1.45 var(--ui); background: var(--bg); color: var(--text); -webkit-font-smoothing: antialiased; }
+code, pre, kbd { font-feature-settings: "calt" 0, "liga" 0; }
+svg { display: block; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: default; }
