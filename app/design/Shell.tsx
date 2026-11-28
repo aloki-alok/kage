@@ -39,7 +39,7 @@ export function Shell({ nav, navFoot, title, sub, tools, children, composer, pan
             {sub && <span className={styles.sub}>{sub}</span>}
             {tools && <span className={styles.tools}>{tools}</span>}
           </header>
-          <div className={styles.scroll}>
+          <div className={styles.scroll} data-scroller>
             <div className={styles.column}>{children}</div>
           </div>
           {composer && <div className={styles.dock}><div className={styles.column}>{composer}</div></div>}

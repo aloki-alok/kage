@@ -70,7 +70,7 @@ function useNewChatKey(on: boolean, start: () => void) {
   useEffect(() => {
     if (!on) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key.toLowerCase() !== 'n' || !event.metaKey || event.shiftKey || event.altKey) return;
+      if (event.key.toLowerCase() !== 'n' || !event.metaKey || event.shiftKey || event.altKey || document.querySelector('[role=dialog]')) return;
       event.preventDefault();
       start();
     };

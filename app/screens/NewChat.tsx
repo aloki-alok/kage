@@ -24,7 +24,7 @@ export function NewChat({ nav, navFoot, tools, onStarted }: { nav: ReactNode; na
 
   return (
     <Shell nav={nav} navFoot={navFoot} title="New chat" tools={tools}
-      composer={<Composer value={draft} onChange={setDraft} onSend={() => void start()} busy={sending} placeholder="What should Kage do?" />}>
+      composer={<Composer value={draft} onChange={setDraft} onSend={() => void start()} busy={sending} placeholder="What should Kage do?" focusOn="new" />}>
       {problem && <div className={styles.banner}><Banner>{problem}</Banner></div>}
     </Shell>
   );

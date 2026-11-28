@@ -6,6 +6,7 @@ const paths = {
   send: <path d="M8 13V3M4 7l4-4 4 4" />,
   stop: <rect x="4.5" y="4.5" width="7" height="7" rx="1" fill="currentColor" stroke="none" />,
   close: <path d="m4 4 8 8M12 4l-8 8" />,
+  back: <path d="M10 3.5 5.5 8l4.5 4.5" />,
   next: <path d="m6 3.5 4.5 4.5L6 12.5" />,
   more: <><circle cx="3.5" cy="8" r="0.6" /><circle cx="8" cy="8" r="0.6" /><circle cx="12.5" cy="8" r="0.6" /></>,
 } as const;

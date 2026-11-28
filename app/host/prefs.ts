@@ -14,3 +14,5 @@ export function writePref(key: string, value: string): void {
     if (!(e instanceof DOMException)) throw e;
   }
 }
+
+export const roomy = () => matchMedia('(min-width: 1100px)').matches;

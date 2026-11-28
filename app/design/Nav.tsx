@@ -15,10 +15,12 @@ type NavRowProps = {
   onSelect?: () => void;
 };
 
+const SAID: Partial<Record<NonNullable<NavRowProps['mark']>, string>> = { needs: 'Needs you', work: 'Working', failed: 'Failed', pause: 'Paused', watch: 'Watching' };
+
 export function NavRow({ title, sub, mark = 'idle', meta, selected = false, onSelect }: NavRowProps) {
   return (
     <button type="button" className={styles.row} data-two={sub ? true : undefined} aria-current={selected || undefined} onClick={onSelect} title={sub ? `${title}\n${sub}` : title}>
-      <Mark kind={mark} />
+      <Mark kind={mark} label={SAID[mark]} />
       <span className={styles.lines}>
         <span className={styles.line}>
           <span className={styles.title}>{title}</span>
@@ -36,7 +38,7 @@ export function NavHome({ status, working, urgent, selected, onSelect }: { statu
       <span className={styles.tile} aria-hidden><Cast text="k" size="glyph" /></span>
       <span className={styles.lines}>
         <span className={styles.homeTitle}>Kage</span>
-        <span className={styles.homeStatus} data-urgent={urgent || undefined}>{working && <Mark kind="work" />}{status}</span>
+        <span className={styles.homeStatus} data-urgent={urgent || undefined} aria-live="polite">{working && <Mark kind="work" />}{status}</span>
       </span>
     </button>
   );
@@ -44,9 +46,16 @@ export function NavHome({ status, working, urgent, selected, onSelect }: { statu
 
 export function NavTabs<T extends string>({ tabs, value, onChange }: { tabs: readonly { id: T; label: string }[]; value: T; onChange: (id: T) => void }) {
   return (
-    <div className={styles.tabs} role="tablist">
+    <div className={styles.tabs} role="tablist" onKeyDown={event => {
+      const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+      if (!step) return;
+      event.preventDefault();
+      const at = tabs.findIndex(t => t.id === value), next = tabs[(at + step + tabs.length) % tabs.length]!;
+      onChange(next.id);
+      event.currentTarget.querySelector<HTMLButtonElement>(`[data-tab="${next.id}"]`)?.focus();
+    }}>
       {tabs.map(t => (
-        <button key={t.id} type="button" role="tab" aria-selected={t.id === value} className={styles.tab} onClick={() => onChange(t.id)}>{t.label}</button>
+        <button key={t.id} type="button" role="tab" data-tab={t.id} aria-selected={t.id === value} tabIndex={t.id === value ? 0 : -1} className={styles.tab} onClick={() => onChange(t.id)}>{t.label}</button>
       ))}
     </div>
   );

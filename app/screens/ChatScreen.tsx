@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Shell } from '../design/Shell.tsx';
 import { Bubble, CodeBlock, Markdown, StepLine } from '../design/Chat.tsx';
 import { Composer } from '../design/Composer.tsx';
@@ -13,7 +13,7 @@ import type { SideRow, Sidebar } from '../hub-client/sidebar.ts';
 import { ApprovalCard } from './ApprovalCard.tsx';
 import { DetailsPanel } from './Details.tsx';
 import { useChatLog, type ChatState } from './useChatLog.ts';
-import { readPref, writePref } from '../host/prefs.ts';
+import { readPref, roomy, writePref } from '../host/prefs.ts';
 import styles from './App.module.css';
 
 type Work = Extract<ChatItem, { kind: 'work' }>;
@@ -73,11 +73,11 @@ function StepDetail({ step }: { step: WorkStep }) {
   );
 }
 
-function StepsView({ works, onBack }: { works: Work[]; onBack: () => void }) {
+function StepsView({ works, onBack, onClose }: { works: Work[]; onBack: () => void; onClose: () => void }) {
   const title = works.length === 1 ? works[0]!.summary : 'Every step';
   return (
     <>
-      <PanelHead title={title} aside={works.length === 1 ? works[0]!.took : undefined} onClose={onBack} />
+      <PanelHead title={title} aside={works.length === 1 ? works[0]!.took : undefined} onBack={onBack} onClose={onClose} />
       <PanelBody>{works.flatMap(w => w.steps).map(step => <StepDetail key={step.id} step={step} />)}</PanelBody>
     </>
   );
@@ -101,15 +101,40 @@ function useStickToEnd(count: number) {
 
 export type Cards = { all: AppCard[]; placeOf: (key: string) => string | undefined; answered: (id: string) => void };
 
+function useEarlierOnScroll(state: ChatState & { earlier: () => void }) {
+  const top = useRef<HTMLDivElement>(null);
+  const fromBottom = useRef<number>(undefined);
+  const from = state.log?.from ?? 0, can = from > 0 && !state.loadingEarlier, { earlier } = state;
+  const load = useCallback(() => {
+    const box = top.current?.closest('[data-scroller]');
+    if (box) fromBottom.current = box.scrollHeight - box.scrollTop;
+    earlier();
+  }, [earlier]);
+  useLayoutEffect(() => {
+    const box = top.current?.closest('[data-scroller]');
+    if (box && fromBottom.current !== undefined) box.scrollTop = box.scrollHeight - fromBottom.current;
+    fromBottom.current = undefined;
+  }, [from]);
+  useEffect(() => {
+    const el = top.current;
+    if (!el || !can) return;
+    const watch = new IntersectionObserver(([seen]) => { if (seen?.isIntersecting) load(); });
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [can, load]);
+  return { top, load };
+}
+
 type BodyProps = { state: ChatState & { earlier: () => void }; items: ChatItem[]; pending?: string; problem?: string; open?: string; onOpen: (key: string) => void; after: ReactNode[]; names: Names; quiet?: string };
 
 function Body({ state, items, pending, problem, open, onOpen, after, names, quiet }: BodyProps) {
   const end = useStickToEnd(items.length + (pending ? 1 : 0) + after.length);
+  const earlier = useEarlierOnScroll(state);
   const trouble = problem ?? (state.problem && (state.problem.kind === 'failed' ? state.problem.why : PROBLEMS[state.problem.kind]));
   return (
     <>
       {trouble && <div className={styles.banner}><Banner>{trouble}</Banner></div>}
-      {state.log && state.log.from > 0 && <div className={styles.earlier}><Button tone="quiet" size="small" busy={state.loadingEarlier} onClick={state.earlier}>Show earlier messages</Button></div>}
+      {state.log && state.log.from > 0 && <div ref={earlier.top} className={styles.earlier}><Button tone="quiet" size="small" busy={state.loadingEarlier} onClick={earlier.load}>Show earlier messages</Button></div>}
       {!state.log && !state.problem ? <Skeleton lines={[55, 0, 95, 88, 92, 60]} /> : items.map(item => <Item key={item.key} item={item} open={open === item.key} onOpen={onOpen} names={names} />)}
       {state.log && !items.length && !after.length && quiet && <p className={styles.quiet}>{quiet}</p>}
       {after}
@@ -126,7 +151,7 @@ function useStopKeys(working: boolean, panelOpen: boolean, stop: () => void) {
     if (!working) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.isComposing) return;
-      const esc = event.key === 'Escape' && !panelOpen && !event.defaultPrevented;
+      const esc = event.key === 'Escape' && !panelOpen && !event.defaultPrevented && event.target instanceof HTMLTextAreaElement;
       if (!esc && !(event.key === '.' && event.metaKey)) return;
       event.preventDefault();
       stop();
@@ -138,7 +163,7 @@ function useStopKeys(working: boolean, panelOpen: boolean, stop: () => void) {
 
 const DETAILS_KEY = 'kage.details';
 function useDetailsOpen() {
-  const [open, setOpen] = useState(() => readPref(DETAILS_KEY) !== 'closed');
+  const [open, setOpen] = useState(() => readPref(DETAILS_KEY) !== 'closed' && roomy());
   const set = useCallback((next: boolean) => {
     setOpen(next);
     writePref(DETAILS_KEY, next ? 'open' : 'closed');
@@ -191,7 +216,7 @@ export function ChatScreen({ nav, navFoot, tools, row, sidebar, cards, notes, na
   const offline = state.problem && state.problem.kind !== 'failed' ? PROBLEMS[state.problem.kind] : undefined;
   const { title, sub } = heading(row);
   const panel = shownSteps.length
-    ? <StepsView works={shownSteps} onBack={() => setSteps(undefined)} />
+    ? <StepsView works={shownSteps} onBack={() => { setSteps(undefined); setDetailsOpen(true); }} onClose={() => { setSteps(undefined); setDetailsOpen(false); }} />
     : <DetailsPanel row={{ ...row, key }} entries={entries} whole={state.log ? state.log.from === 0 : undefined} cards={cards.all} sidebar={sidebar} onOpen={onOpen} onSteps={() => setSteps('all')} onClose={() => setDetailsOpen(false)} />;
   const toggle = <IconButton label={detailsOpen ? 'Hide details' : 'Show details'} pressed={detailsOpen} onClick={() => setDetailsOpen(!detailsOpen)}><Icon name="panel" /></IconButton>;
   return (
@@ -201,7 +226,7 @@ export function ChatScreen({ nav, navFoot, tools, row, sidebar, cards, notes, na
       title={title}
       sub={sub}
       tools={<>{toggle}{tools}</>}
-      composer={<Composer value={send.draft} onChange={draft => setSend(s => ({ ...s, draft }))} onSend={() => void tell()} onStop={stop} working={working} busy={send.sending} placeholder={row.kind === 'needs' && !send.pending ? 'Answer Kage' : 'Reply to Kage'} offline={offline} />}
+      composer={<Composer value={send.draft} onChange={draft => setSend(s => ({ ...s, draft }))} onSend={() => void tell()} onStop={stop} working={working} busy={send.sending} placeholder={row.kind === 'needs' && !send.pending ? 'Answer Kage' : 'Reply to Kage'} offline={offline} focusOn={key} />}
       panel={panel}
       panelOpen={panelOpen}
       onClosePanel={() => (shownSteps.length ? setSteps(undefined) : setDetailsOpen(false))}

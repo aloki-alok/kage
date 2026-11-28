@@ -51,7 +51,7 @@ function Chats({ sidebar, ...open }: { sidebar: Sidebar } & Open) {
 function useSearchKey(input: React.RefObject<HTMLInputElement | null>) {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key.toLowerCase() !== 'k' || !event.metaKey || event.shiftKey || event.altKey) return;
+      if (event.key.toLowerCase() !== 'k' || !event.metaKey || event.shiftKey || event.altKey || document.querySelector('[role=dialog]')) return;
       event.preventDefault();
       input.current?.focus();
       input.current?.select();

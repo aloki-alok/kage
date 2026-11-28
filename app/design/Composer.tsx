@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type KeyboardEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, type KeyboardEvent } from 'react';
 import { Icon } from './Icon.tsx';
 import { IconButton } from './Button.tsx';
 import { Spinner } from './Mark.tsx';
@@ -14,12 +14,14 @@ type ComposerProps = {
   working?: boolean;
   busy?: boolean;
   offline?: string;
+  focusOn?: string;
 };
 
 const tallest = 240;
 
-export function Composer({ value, placeholder, onChange, onSend, onStop, onAttach, working = false, busy = false, offline }: ComposerProps) {
+export function Composer({ value, placeholder, onChange, onSend, onStop, onAttach, working = false, busy = false, offline, focusOn }: ComposerProps) {
   const field = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => { if (focusOn !== undefined) field.current?.focus(); }, [focusOn]);
   const canSend = !offline && !busy && value.trim().length > 0;
 
   useLayoutEffect(() => {
