@@ -16,8 +16,8 @@ test('chats group as Today, This week and Older, newest first, each row with its
   ]
   const { chats } = readSidebar(empty, { type: 'threads', rows }, NOW)
   assert.deepEqual(chats.map(g => [g.title, g.rows.map(r => r.key)]), [['Today', ['C0TEST1:2.2', 'wa:1']], ['This week', ['mail:1']], ['Older', ['voice:1']]])
-  assert.deepEqual(chats[0]!.rows[0], { key: 'C0TEST1:2.2', title: '#ops', mark: 'work', meta: 'Slack · 5m' })
-  assert.deepEqual(chats[0]!.rows[1], { key: 'wa:1', title: 'Asha', mark: 'needs', meta: 'WhatsApp · 2h' })
+  assert.deepEqual(chats[0]!.rows[0], { key: 'C0TEST1:2.2', title: '#ops', mark: 'work', meta: 'Slack · 5m', opens: ['C0TEST1:2.2'] })
+  assert.deepEqual(chats[0]!.rows[1], { key: 'wa:1', title: 'Asha', mark: 'needs', meta: 'WhatsApp · 2h', opens: ['wa:1'] })
 })
 
 test('each chat state gets the mark the design gives it', () => {
@@ -32,7 +32,7 @@ test('Needs you lists what waits on the owner, newest first', () => {
     { when: new Date(NOW - 30_000).toISOString(), place: 'DM with Kage', thread: 'dm', what: 'Approve the deploy?', link: '' },
   ]
   const { needs } = readSidebar(empty, { type: 'waiting', rows }, NOW)
-  assert.deepEqual(needs, [{ key: 'dm', title: 'Approve the deploy?', mark: 'needs', meta: 'now' }, { key: 'C0TEST1:1.1', title: 'Retry 1,204 calls?', mark: 'needs', meta: '3h' }])
+  assert.deepEqual(needs, [{ key: 'dm', title: 'Approve the deploy?', mark: 'needs', meta: 'now', opens: ['dm'] }, { key: 'C0TEST1:1.1', title: 'Retry 1,204 calls?', mark: 'needs', meta: '3h', opens: ['C0TEST1:1.1'] }])
 })
 
 test('a job is a watch when a trigger wakes it, a schedule otherwise, and idle when paused', () => {
@@ -84,7 +84,17 @@ test('the main Kage chat is pinned first as Kage, and never listed again among t
     { key: 'dm', place: 'DM with Kage', connector: 'slack', state: 'working', lastSeen: NOW - 10 * DAY },
   ]
   const s = readSidebar(empty, { type: 'threads', rows }, NOW)
-  assert.deepEqual(s.pinned, { key: 'dm', title: 'Kage', mark: 'work', meta: '' })
+  assert.deepEqual(s.pinned, { key: 'dm', title: 'Kage', mark: 'work', meta: '', opens: ['dm'] })
   assert.deepEqual(s.chats.flatMap(g => g.rows.map(r => r.key)), ['C0TEST1:2.2'])
-  assert.deepEqual(readSidebar(empty, { type: 'threads', rows: rows.slice(0, 1) }, NOW).pinned, { key: 'dm', title: 'Kage', mark: 'idle', meta: '' })
+  assert.deepEqual(readSidebar(empty, { type: 'threads', rows: rows.slice(0, 1) }, NOW).pinned, { key: 'dm', title: 'Kage', mark: 'idle', meta: '', opens: ['dm'] })
+})
+
+test('each row says which chats it can open, best first, and a question in Slack keeps its link', () => {
+  const s1 = readSidebar(empty, { type: 'jobs', jobs: [{ id: 'j1', key: 'C0TEST1:1.1', paused: false, trigger: null, when: 'daily', prompt: 'Digest' }], kagelets: [{ name: 'seo', key: 'C0TEST2:2.2', state: 'runs' }] }, NOW)
+  assert.deepEqual(s1.jobs[0]!.opens, ['C0TEST1:1.1#side-job-j1', 'C0TEST1:1.1'])
+  assert.deepEqual(s1.kagelets[0]!.opens, ['C0TEST2:2.2#side-kagelet-seo'])
+  const s2 = readSidebar(empty, { type: 'waiting', rows: [{ when: new Date(NOW).toISOString(), place: 'DM', thread: 'D0TEST1:3.3', what: 'Merge it?', link: 'https://x.slack.com/archives/D0TEST1/p3' }] }, NOW)
+  assert.deepEqual([s2.needs[0]!.opens, s2.needs[0]!.link], [['D0TEST1:3.3'], 'https://x.slack.com/archives/D0TEST1/p3'])
+  const s3 = readSidebar(empty, { type: 'threads', rows: [{ key: 'C0TEST1:1.1', place: '#ops', connector: 'slack', state: 'idle', lastSeen: NOW }] }, NOW)
+  assert.deepEqual(s3.chats[0]!.rows[0]!.opens, ['C0TEST1:1.1'])
 })

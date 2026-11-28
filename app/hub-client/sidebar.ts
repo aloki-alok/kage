@@ -1,9 +1,9 @@
 import { MAIN_CHAT } from '../../src/core/app-contract.ts';
 export type RowMark = 'needs' | 'work' | 'watch' | 'sched' | 'plug' | 'idle';
-export type SideRow = { key: string; title: string; mark: RowMark; meta: string };
+export type SideRow = { key: string; title: string; mark: RowMark; meta: string; opens?: string[]; link?: string };
 export type ChatGroup = { title: 'Today' | 'This week' | 'Older'; rows: SideRow[] };
 export type Sidebar = { pinned: SideRow; needs: SideRow[]; chats: ChatGroup[]; jobs: SideRow[]; kagelets: SideRow[]; connectors: SideRow[] };
-export const MAIN_ROW: SideRow = { key: MAIN_CHAT, title: 'Kage', mark: 'idle', meta: '' };
+export const MAIN_ROW: SideRow = { key: MAIN_CHAT, title: 'Kage', mark: 'idle', meta: '', opens: [MAIN_CHAT] };
 
 type Fields = Record<string, unknown>;
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR;
@@ -31,7 +31,7 @@ function chatGroups(rows: Fields[], now: number): ChatGroup[] {
     const key = text(r.key), place = text(r.place), state = text(r.state), at = typeof r.lastSeen === 'number' ? r.lastSeen : 0;
     if (!key || !place || !state) return [];
     const source = sourceOf(text(r.connector) ?? 'slack');
-    return [{ at, row: { key, title: place, mark: CHAT_MARKS[state] ?? 'idle', meta: at ? `${source} · ${ageLabel(at, now)}` : source } }];
+    return [{ at, row: { key, title: place, mark: CHAT_MARKS[state] ?? 'idle', meta: at ? `${source} · ${ageLabel(at, now)}` : source, opens: [key] } }];
   }).sort((a, b) => b.at - a.at);
   const titles: ChatGroup['title'][] = ['Today', 'This week', 'Older'];
   return titles.map(title => ({ title, rows: chats.filter(c => groupOf(c.at, now) === title).map(c => c.row) })).filter(g => g.rows.length);
@@ -39,28 +39,30 @@ function chatGroups(rows: Fields[], now: number): ChatGroup[] {
 
 function needsRows(rows: Fields[], now: number): SideRow[] {
   return rows.flatMap(r => {
-    const key = text(r.thread), title = text(r.what), at = Date.parse(text(r.when) ?? '');
-    return key && title && !Number.isNaN(at) ? [{ at, row: { key, title, mark: 'needs' as const, meta: ageLabel(at, now) } }] : [];
+    const key = text(r.thread), title = text(r.what), at = Date.parse(text(r.when) ?? ''), link = text(r.link);
+    return key && title && !Number.isNaN(at) ? [{ at, row: { key, title, mark: 'needs' as const, meta: ageLabel(at, now), opens: [key], ...(link && { link }) } }] : [];
   }).sort((a, b) => b.at - a.at).map(n => n.row);
 }
 
 function jobRows(rows: Fields[]): SideRow[] {
   return rows.flatMap((r): SideRow[] => {
-    const key = text(r.id), title = text(r.prompt) ?? text(r.place);
+    const key = text(r.id), title = text(r.prompt) ?? text(r.place), chat = text(r.key);
     if (!key || !title) return [];
-    if (r.paused === true) return [{ key, title, mark: 'idle', meta: 'paused' }];
-    return [{ key, title, mark: r.trigger ? 'watch' : 'sched', meta: text(r.when) ?? '' }];
+    const opens = chat ? [chat.includes('#') ? chat : `${chat}#side-job-${key}`, chat] : [];
+    if (r.paused === true) return [{ key, title, mark: 'idle', meta: 'paused', opens }];
+    return [{ key, title, mark: r.trigger ? 'watch' : 'sched', meta: text(r.when) ?? '', opens }];
   });
 }
 
 function kageletRows(rows: Fields[], now: number): SideRow[] {
   return rows.flatMap((r): SideRow[] => {
-    const key = text(r.name), state = text(r.state);
+    const key = text(r.name), state = text(r.state), chat = text(r.key);
     if (!key || !state) return [];
-    if (state !== 'runs') return [{ key, title: key, mark: 'idle', meta: state }];
+    const opens = chat ? [`${chat}#side-kagelet-${key}`] : [];
+    if (state !== 'runs') return [{ key, title: key, mark: 'idle', meta: state, opens }];
     const needs = isFields(r.result) && typeof r.result.needs === 'string';
     const meta = typeof r.lastRun === 'number' ? ageLabel(r.lastRun, now) : '';
-    return [{ key, title: key, mark: needs ? 'needs' : 'sched', meta }];
+    return [{ key, title: key, mark: needs ? 'needs' : 'sched', meta, opens }];
   });
 }
 
