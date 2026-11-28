@@ -98,17 +98,18 @@ const COMMENTS: Record<string, RegExp | 'prose'> = {
   ts: SLASHED, js: SLASHED, mjs: SLASHED, swift: SLASHED,
   sh: HASHED, yml: HASHED, yaml: HASHED, py: HASHED, toml: HASHED, gitignore: HASHED,
   html: /<!--|^\s*(\/\/|\/\*)|  \/\/ /,
-  md: 'prose', json: 'prose', txt: 'prose', svg: 'prose', plist: 'prose', png: 'prose', jpg: 'prose', woff2: 'prose', 'node-version': 'prose',
+  json: /^\s*(\/\/|\/\*)/, svg: /<!--/,
+  md: 'prose', txt: 'prose', plist: 'prose', png: 'prose', jpg: 'prose', woff2: 'prose', 'node-version': 'prose',
 }
-const syntaxOf = (f: string, head: string) => {
+const syntaxOf = (f: string, firstLine: string) => {
   const name = f.split('/').pop()!
   if (name.startsWith('LICENSE')) return 'prose'
-  if (!name.includes('.')) return head.startsWith('#!') && head.includes('node') ? SLASHED : head.startsWith('#!') ? HASHED : undefined
+  if (!name.includes('.')) return !firstLine.startsWith('#!') ? undefined : /\bnode\b/.test(firstLine) ? SLASHED : HASHED
   return COMMENTS[name.split('.').pop()!]
 }
-const tracked = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard'], { cwd: root, encoding: 'utf8' }).split('\n').filter(f => f && !(f.startsWith('docs/') && f.endsWith('.ts')))
+const tracked = execFileSync('git', ['ls-files'], { cwd: root, encoding: 'utf8' }).split('\n').filter(f => f && existsSync(`${root}/${f}`) && !(f.startsWith('docs/') && f.endsWith('.ts')))
 const codeFiles = tracked.map(f => ({ f, body: readFileSync(`${root}/${f}`, 'utf8') })).flatMap(({ f, body }) => {
-  const syntax = syntaxOf(f, body.slice(0, 40))
+  const syntax = syntaxOf(f, body.split('\n', 1)[0]!)
   return syntax === 'prose' ? [] : [{ f, body, syntax }]
 })
 
