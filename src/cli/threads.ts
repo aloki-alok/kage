@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { existsSync } from 'node:fs'
-import { DatabaseSync } from 'node:sqlite'
+import { savedThreadsIn } from '../runtime/thread-list.ts'
 import { boardAnswer } from '../core/board.ts'
 import { askHub, DB, SOCK } from './home.ts'
 import { outputFlags, printJson } from './output.ts'
@@ -8,10 +8,7 @@ import { outputFlags, printJson } from './output.ts'
 const out = outputFlags(process.argv.slice(2))
 if (out.args.length) { console.error('Usage: kage thread list [--json]'); process.exit(2) }
 if (!existsSync(DB)) { console.error(`No ${DB} yet: start Kage first.`); process.exit(3) }
-const db = new DatabaseSync(DB, { readOnly: true })
-const saved = db.prepare(`select s.key, coalesce(c.place, s.key) as place, c.last_seen as lastSeen from sessions s
-  left join conversations c using (key) order by c.last_seen desc nulls last`).all() as { key: string; place: string; lastSeen: number | null }[]
-db.close()
+const saved = savedThreadsIn(DB)
 const board = existsSync(SOCK) ? boardAnswer(await askHub<unknown>({ type: 'board' }).catch(() => undefined)) : undefined
 const live = new Map(board && 'live' in board ? board.live.live.map(t => [t.key, t.state]) : [])
 const rows = saved.map(r => ({ key: r.key, place: r.place, state: live.get(r.key) ?? 'idle', lastSeen: r.lastSeen === null ? null : new Date(r.lastSeen).toISOString() }))

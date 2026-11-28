@@ -14,7 +14,7 @@ const KEY = 'a1'.repeat(32)
 const task = (content: string): Task => ({ type: 'task', content, fromOwner: true, meta: { channel: 'C1', thread_ts: '5.5', place: '#g', permalink: '' }, origin: { channel: 'C1', ts: '5.5' } })
 const until = async (ok: () => boolean) => { for (let i = 0; i < 100 && !ok(); i++) await new Promise(r => setTimeout(r, 10)) }
 
-const READ_COMMANDS: Record<string, object> = { board: {}, health: {} }
+const READ_COMMANDS: Record<string, object> = { board: {}, health: {}, threads: {} }
 const OWNER_COMMANDS: Record<string, object> = {
   ...READ_COMMANDS, hold: { key: 'H', pid: process.pid }, end: { key: 'A' }, quiesce: {}, reload: {}, callcode: {},
   tell: { key: 'A', text: 'deploy prod' }, say: { text: 'hi' }, relay: { action: 'allow', key: 'A' }, trust: { action: 'revoke', id: 'T1' }, kagelet: { action: 'run', name: 'deploys' }, stop: { key: 'A' }, away: { minutes: 30 }, job: { action: 'rm', id: 'j1' },
@@ -34,7 +34,7 @@ function hub(t: { after: (f: () => void) => void }) {
   const server = listenForSessions(sock, d, {
     ownerKey: KEY, mail: () => {}, wa: () => {}, voice: () => {}, sms: () => {}, gh: () => {}, failed: () => {}, schedules: { add: () => undefined, remove: () => {} },
     tell: did('tell', { ok: true as const }), say: did('say', Promise.resolve({ ok: true as const, channel: 'DTEST', ts: '1.1' })), relay: did('relay', { ok: true as const, keys: [] }), trust: did('trust', { ok: true as const, text: 'revoked T1' }),
-    reload: did('reload', { changed: [], restart: [], count: 0 }), paused: did('board', undefined), health: did('health', []), end: did('end', 'ended'),
+    reload: did('reload', { changed: [], restart: [], count: 0 }), paused: did('board', undefined), health: did('health', []), threads: did('threads', []), end: did('end', 'ended'),
     quiesce: did('quiesce', []), callCode: did('callcode', '1234'), kagelet: did('kagelet', Promise.resolve('done')), away: did('away', Promise.resolve('AFK on')), jobs: did('job', { text: 'Removed j1.' }),
   })
   t.after(() => server.close())
@@ -73,7 +73,7 @@ test('a connection without the owner key is refused every owner command, and not
     assert.equal(r?.type, type, `${type} with the key: no answer`)
     assert.doesNotMatch(r.refused ?? '', /owner key/, `${type} with the key was refused`)
   }
-  assert.deepEqual([...h.acted].sort(), ['away', 'board', 'callcode', 'end', 'health', 'job', 'kagelet', 'quiesce', 'relay', 'reload', 'say', 'stop A', 'tell', 'trust'])
+  assert.deepEqual([...h.acted].sort(), ['away', 'board', 'callcode', 'end', 'health', 'job', 'kagelet', 'quiesce', 'relay', 'reload', 'say', 'stop A', 'tell', 'threads', 'trust'])
   assert.deepEqual(h.d.status(0).held, ['H'])
 })
 
@@ -102,10 +102,13 @@ test("an owner thread's read token answers kage status and the board, and is ref
   assert.notEqual(read, linkToken(KEY, 'A'))
   for (const [type, args] of Object.entries(OWNER_COMMANDS)) {
     const r = await h.ask({ type, ...args, readToken: read })
-    if (type in READ_COMMANDS) assert.equal(r.refused, undefined, `${type} with the read token was refused`)
+    if (type in READ_COMMANDS) {
+      assert.equal(r?.type, type, `${type} with the read token: no answer`)
+      assert.equal(r.refused, undefined, `${type} with the read token was refused`)
+    }
     else assert.match(r.refused ?? '', /owner key/, `${type} took the read token`)
   }
-  assert.deepEqual([...h.acted].sort(), ['board', 'health'])
+  assert.deepEqual([...h.acted].sort(), ['board', 'health', 'threads'])
   assert.match((await h.ask({ type: 'board', readToken: linkToken(KEY, 'A') })).refused ?? '', /owner's threads/)
 })
 

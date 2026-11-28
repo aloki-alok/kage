@@ -79,6 +79,7 @@ Shared homes (update this table when you add one):
 |---|---|
 | Read a webhook body, check a bearer token | `src/connectors/webhook.ts` (`readBody`, `bearerOk`) |
 | A conversation, its session key, its connector | `src/core/conversations.ts` |
+| Saved threads and their live state | `src/runtime/thread-list.ts` (`savedThreadsIn`) and `src/core/board.ts` (`threadRows`) |
 | Keep state across a restart | the store from `openStore` in `src/runtime/store.ts`: `store.load(name)` and `store.save(name, value)` (type `Saved`) |
 | Who may start a task, a task line | `src/core/gate.ts` |
 | A log line, and an address, number or chat id in it | `src/runtime/log.ts` (`log`, `logRef`, `logKey`) |

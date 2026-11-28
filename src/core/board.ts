@@ -48,11 +48,23 @@ const ORDER: State[] = ['asking', 'working', 'starting', 'watching', 'queued', '
 const LABEL: Record<State, string> = { asking: 'asks you', working: 'working', starting: 'starting', watching: 'watching', queued: 'queued', held: 'in terminal', quiet: 'quiet', closed: 'closed' }
 const FROM_HUB = { busy: 'working', asking: 'asking', starting: 'starting', watching: 'watching', quiet: 'quiet' } as const
 
-export function boardRows(known: Known[], live: Live | undefined, activity: Map<string, number>, next: Map<string, number>, now: number, showEnded = false): { rows: Row[] } {
+function hubStates(live: Live | undefined) {
   const hub = new Map<string, { state: State; quietMs?: number }>()
   for (const l of live?.live ?? []) hub.set(l.key, { state: FROM_HUB[l.state], quietMs: l.quietMs })
   for (const k of live?.waiting ?? []) hub.set(k, { state: 'queued' })
   for (const k of live?.held ?? []) hub.set(k, { state: 'held' })
+  return hub
+}
+
+export function threadRows(saved: { key: string; place: string; connector: string | null; lastSeen: number | null }[], live: Live) {
+  const hub = hubStates(live)
+  return saved.map(({ key, place, connector, lastSeen }) => ({
+    key, place, connector: connector ?? 'slack', state: hub.get(key)?.state ?? 'closed', lastSeen,
+  }))
+}
+
+export function boardRows(known: Known[], live: Live | undefined, activity: Map<string, number>, next: Map<string, number>, now: number, showEnded = false): { rows: Row[] } {
+  const hub = hubStates(live)
   const rows: Row[] = []
   for (const k of known) {
     const h = hub.get(k.key)
