@@ -130,7 +130,7 @@ function isEntry(e: unknown): e is ChatEntry {
   }
 }
 
-export const UNREADABLE = 'Kage answered with something the app cannot read';
+export const UNREADABLE = 'Kage sent something the app could not show. Try again, or update with kage update.';
 
 export function trouble(status: number, body: unknown): Trouble | undefined {
   if (status === 401) return { kind: 'signed-out' };
@@ -186,7 +186,7 @@ export const fetchNotes = (): Promise<NotesRead> => read('/api/notes', readNotes
 export type ActResult = { ok: true; text?: string; key?: string } | { ok: false; why: string };
 
 export function whyRefused(status: number, body: unknown): string {
-  return isObject(body) && str(body.refused) ? String(body.refused) : isObject(body) && str(body.error) ? String(body.error) : `Kage answered with an error (${status})`;
+  return isObject(body) && str(body.refused) ? String(body.refused) : isObject(body) && str(body.error) ? String(body.error) : `Something went wrong (${status}). Try again, or run kage logs to see why.`;
 }
 
 export async function act(action: AppAction, fields: Record<string, string | boolean>): Promise<ActResult> {

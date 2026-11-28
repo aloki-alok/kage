@@ -76,7 +76,7 @@ export function SidebarNav({ sidebar, home, ...open }: { sidebar: Sidebar; home:
       <NavHome {...home} selected={open.selected === rowId(sidebar.pinned)} onSelect={() => open.onSelect(sidebar.pinned)} />
       <div className={styles.navGap} />
       {found ? (
-        found.length ? <Group title="Results" rows={found} {...open} /> : <p className={styles.navNone}>No match for “{query.trim()}”</p>
+        found.length ? <Group title="Results" rows={found} {...open} /> : <p className={styles.navNone}>Nothing matches “{query.trim()}”</p>
       ) : (
         <>
           <NavTabs tabs={TABS} value={tab} onChange={setTab} />

@@ -18,13 +18,13 @@ export function NewChat({ nav, navFoot, tools, onStarted }: { nav: ReactNode; na
     const r = await act('start', { text });
     setSending(false);
     if (!r.ok) return setProblem(r.why);
-    if (!r.key) return setProblem('Kage started the chat but did not say where it is. Look for it on the left.');
+    if (!r.key) return setProblem('Started. Open it from the list on the left.');
     onStarted(r.key, text.split('\n')[0]!.slice(0, 60));
   }
 
   return (
     <Shell nav={nav} navFoot={navFoot} title="New chat" tools={tools}
-      composer={<Composer value={draft} onChange={setDraft} onSend={() => void start()} busy={sending} placeholder="Ask Kage anything" />}>
+      composer={<Composer value={draft} onChange={setDraft} onSend={() => void start()} busy={sending} placeholder="What should Kage do?" />}>
       {problem && <div className={styles.banner}><Banner>{problem}</Banner></div>}
     </Shell>
   );

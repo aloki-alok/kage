@@ -10,7 +10,7 @@ export function PanelHead({ title, aside, onClose }: { title: string; aside?: st
     <header className={styles.head}>
       <h2 className={styles.title} title={title}>{title}</h2>
       {aside && <span className={styles.aside}>{aside}</span>}
-      <span className={styles.close}><Kbd>esc</Kbd><IconButton label="Close the panel" onClick={onClose}><Icon name="close" size={14} /></IconButton></span>
+      <span className={styles.close}><Kbd>esc</Kbd><IconButton label="Close details" onClick={onClose}><Icon name="close" size={14} /></IconButton></span>
     </header>
   );
 }

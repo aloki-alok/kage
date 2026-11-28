@@ -64,7 +64,7 @@ test('a chat answer is read at the boundary: bad entries are dropped, and each s
   assert.deepEqual(readChatPage(401, null), { kind: 'signed-out' })
   assert.deepEqual(readChatPage(503, null), { kind: 'hub-down' })
   assert.deepEqual(readChatPage(403, { refused: 'no chat has that key' }), { kind: 'failed', why: 'no chat has that key' })
-  assert.deepEqual(readChatPage(200, { session: 's1' }), { kind: 'failed', why: 'Kage answered with something the app cannot read' })
+  assert.deepEqual(readChatPage(200, { session: 's1' }), { kind: 'failed', why: 'Kage sent something the app could not show. Try again, or update with kage update.' })
 })
 
 const card = (id: string, key: string): AppCard => ({ id, key, tool: 'Bash', preview: 'ls', at: 1, always: false })
@@ -73,7 +73,7 @@ test('the open cards are read at the boundary: bad rows are dropped, and each st
   assert.deepEqual(readCards(200, { type: 'cards', rows: [card('a', 'k1'), { id: 'b', key: 'k1' }, { ...card('c', 'k1'), always: 'yes' }, 'junk'] }), { kind: 'cards', cards: [card('a', 'k1')] })
   assert.deepEqual(readCards(401, null), { kind: 'signed-out' })
   assert.deepEqual(readCards(503, null), { kind: 'hub-down' })
-  assert.deepEqual(readCards(200, { rows: 'x' }), { kind: 'failed', why: 'Kage answered with something the app cannot read' })
+  assert.deepEqual(readCards(200, { rows: 'x' }), { kind: 'failed', why: 'Kage sent something the app could not show. Try again, or update with kage update.' })
 })
 
 test('a chat shows the cards of every session it opens, and the pinned Kage chat shows every card, since Slack posted them all to the owner', () => {
@@ -97,7 +97,7 @@ test("Kage's notes to the owner sit in the chat by time and split a run of steps
 test("Kage's notes are read at the boundary: bad rows are dropped, and trouble reads like any other answer", () => {
   assert.deepEqual(readNotes(200, { type: 'notes', rows: [{ at: 1, text: 'ok' }, { at: '1', text: 'x' }, { at: 2 }] }), { kind: 'notes', notes: [{ at: 1, text: 'ok' }] })
   assert.deepEqual(readNotes(401, null), { kind: 'signed-out' })
-  assert.deepEqual(readNotes(200, {}), { kind: 'failed', why: 'Kage answered with something the app cannot read' })
+  assert.deepEqual(readNotes(200, {}), { kind: 'failed', why: 'Kage sent something the app could not show. Try again, or update with kage update.' })
 })
 
 test('a note after a running step leaves that step live, and a note at the same moment as an entry sits before it with its own key', () => {

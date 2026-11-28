@@ -22,7 +22,7 @@ const PROBLEMS: Record<NonNullable<ChatState['problem']>['kind'], string> = {
   'signed-out': 'The app is signed out. Run kage app in your terminal to sign in again.',
   'hub-down': 'Kage is not running on this Mac. Your chats are saved. Start it with kage start.',
   closed: 'The app stopped. Run kage app in your terminal to open it again.',
-  failed: 'Kage could not show this chat.',
+  failed: 'Could not load this chat. Try again in a moment.',
 };
 
 const LONG = 600;
@@ -34,7 +34,7 @@ function Asked({ text, who }: { text: string; who?: string }) {
     <div className={styles.folded}>
       {who && <span className={styles.who}>{who}</span>}
       <Bubble>{long ? `${text.slice(0, LONG).trimEnd()}…` : text}</Bubble>
-      {long && <Button tone="quiet" size="small" onClick={() => setAll(true)}>Show all {text.length.toLocaleString()} characters</Button>}
+      {long && <Button tone="quiet" size="small" onClick={() => setAll(true)}>Show the full message</Button>}
     </div>
   );
 }
@@ -152,7 +152,6 @@ function heading(row: SideRow): { title: string; sub?: string } {
   switch (row.kind) {
     case 'main': return { title: 'Kage' };
     case 'needs': return { title: row.sub ?? 'Kage asked you', sub: ago(row.meta) };
-    case 'kagelet': return { title: row.title, sub: 'kagelet' };
     default: return { title: row.title, sub: row.sub };
   }
 }
@@ -188,7 +187,7 @@ export function ChatScreen({ nav, navFoot, tools, row, sidebar, cards, notes, na
 
   const after = cardsIn(cards.all, { key, opens: row.opens }).map(card =>
     <ApprovalCard key={card.id} card={card} place={key === MAIN_CHAT ? cards.placeOf(card.key) : undefined} onAnswered={cards.answered} />);
-  if (row.kind === 'needs') after.push(send.pending ? <AnsweredAsk key="ask" text="Answer sent to Kage" /> : <AskCard key="ask" tag="Kage asked you" question={row.title} actions={null} />);
+  if (row.kind === 'needs') after.push(send.pending ? <AnsweredAsk key="ask" text="Sent" /> : <AskCard key="ask" tag="Kage asked you" question={row.title} actions={null} />);
   const offline = state.problem && state.problem.kind !== 'failed' ? PROBLEMS[state.problem.kind] : undefined;
   const { title, sub } = heading(row);
   const panel = shownSteps.length

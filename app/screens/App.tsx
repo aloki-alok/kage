@@ -23,12 +23,12 @@ function Body({ health, checking, onRetry }: { health: Health | undefined; check
   if (!health) return <Skeleton lines={[55, 0, 95, 88, 92, 60]} />;
   switch (health.kind) {
     case 'signed-out':
-      return <EmptyState glyph="hi" lead="Open Kage from your terminal">Run <Kbd>kage app</Kbd> on this Mac. It opens this page signed in.</EmptyState>;
+      return <EmptyState glyph="hi" lead="Open Kage from your terminal">Run <Kbd>kage app</Kbd> on this Mac.</EmptyState>;
     case 'hub-down':
     case 'closed':
       return <div className={styles.banner}><Banner onRetry={onRetry} retrying={checking}>{BANNERS[health.kind]}</Banner></div>;
     case 'failed':
-      return <div className={styles.banner}><Banner onRetry={onRetry} retrying={checking}>Kage answered with an error ({health.status}). Its log is in kage logs.</Banner></div>;
+      return <div className={styles.banner}><Banner onRetry={onRetry} retrying={checking}>Something went wrong ({health.status}). Try again, or run kage logs to see why.</Banner></div>;
     case 'ready':
       return <Skeleton lines={[55, 0, 95, 88, 92, 60]} />;
   }
@@ -38,7 +38,7 @@ const EMPTY: Sidebar = { pinned: MAIN_ROW, needs: [], chats: [], known: [], jobs
 
 function homeStatus(sidebar: Sidebar, cards: number): Home {
   const waiting = cards + sidebar.needs.length, working = sidebar.pinned.mark === 'work';
-  const wait = waiting ? `${waiting} wait${waiting === 1 ? 's' : ''} for you` : '';
+  const wait = waiting ? `${waiting} need${waiting === 1 ? 's' : ''} you` : '';
   return { working, urgent: waiting > 0, status: working ? ['Working', wait].filter(Boolean).join(' · ') : wait || 'All quiet' };
 }
 

@@ -8,6 +8,7 @@ import { chatOutcome, fetchKageletInfo, fetchSpend, type InfoRead, type KageletR
 import { ageLabel, type JobInfo, type KageletBrief, type SideRow, type Sidebar } from '../hub-client/sidebar.ts';
 import styles from './Details.module.css';
 
+const NEEDS_SHOWN = 6;
 const usd = (n: number) => `$${n.toFixed(2)}`;
 const clock = (at: number, now: number) => {
   const d = new Date(at), time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
@@ -24,7 +25,7 @@ function Rows({ rows, onOpen, now }: { rows: SideRow[]; onOpen: (row: SideRow) =
 
 function SpendLines({ spend }: { spend?: Spend }) {
   if (!spend) return null;
-  const lines = [{ text: `Today, ${spend.turns} turn${spend.turns === 1 ? '' : 's'}`, value: usd(spend.today) }];
+  const lines = [{ text: 'Today', value: usd(spend.today) }];
   if (spend.average !== undefined) lines.push({ text: '7-day average', value: usd(spend.average) });
   return <PanelSection title="Spend"><Receipt lines={lines} /></PanelSection>;
 }
@@ -43,13 +44,14 @@ function Today({ sidebar, cards, onOpen }: { sidebar: Sidebar; cards: AppCard[];
   const off = sidebar.connectors.filter(c => c.meta !== 'on');
   return (
     <>
-      <PanelSection title="Waiting on you" aside={String(sidebar.needs.length + cards.length)}>
-        {cards.length > 0 && <PanelLine mark="needs">{cards.length} approval card{cards.length === 1 ? '' : 's'}</PanelLine>}
-        <Rows rows={sidebar.needs.slice(0, 6)} onOpen={onOpen} />
-        {!cards.length && !sidebar.needs.length && <PanelLine mark="done">Nothing</PanelLine>}
+      <PanelSection title="Needs you" aside={String(sidebar.needs.length + cards.length)}>
+        {cards.length > 0 && <PanelLine mark="needs">{cards.length} to approve</PanelLine>}
+        <Rows rows={sidebar.needs.slice(0, NEEDS_SHOWN)} onOpen={onOpen} />
+        {sidebar.needs.length > NEEDS_SHOWN && <PanelLine mark="idle">{sidebar.needs.length - NEEDS_SHOWN} more in Needs you on the left</PanelLine>}
+        {!cards.length && !sidebar.needs.length && <PanelLine mark="done">Nothing waiting</PanelLine>}
       </PanelSection>
       {working.length > 0 && <PanelSection title="Working now"><Rows rows={working} onOpen={onOpen} /></PanelSection>}
-      {attention.length > 0 && <PanelSection title="Kagelets to check"><Rows rows={attention} onOpen={onOpen} /></PanelSection>}
+      {attention.length > 0 && <PanelSection title="Kagelets that need a look"><Rows rows={attention} onOpen={onOpen} /></PanelSection>}
       {soon.length > 0 && <PanelSection title="Coming up"><Rows rows={soon} onOpen={onOpen} now={now} /></PanelSection>}
       <SpendLines spend={spend} />
       {off.length > 0 && <PanelSection title="Connectors off">{off.map(c => <PanelLine key={c.key} mark="idle" took={c.meta}>{c.title}</PanelLine>)}</PanelSection>}
@@ -66,19 +68,19 @@ function ChatDetails({ row, entries, whole, cards, sidebar, onOpen, onSteps }: {
   const did = [
     { text: 'Replies', value: String(o.replies) },
     ...o.files.length ? [{ text: 'Files changed', value: String(o.files.length) }] : [],
-    ...o.scheduled ? [{ text: 'Jobs set', value: String(o.scheduled) }] : [],
-    ...o.failed ? [{ text: 'Steps that failed', value: String(o.failed) }] : [],
+    ...o.scheduled ? [{ text: 'Automations set', value: String(o.scheduled) }] : [],
+    ...o.failed ? [{ text: 'Steps that hit an error', value: String(o.failed) }] : [],
   ];
   return (
     <>
-      {mine.length > 0 && <PanelSection title="Waiting on you"><PanelLine mark="needs">{mine.length} approval card{mine.length === 1 ? '' : 's'}</PanelLine></PanelSection>}
+      {mine.length > 0 && <PanelSection title="Needs you"><PanelLine mark="needs">{mine.length} to approve</PanelLine></PanelSection>}
       <PanelSection title={whole === false ? 'What Kage did lately' : 'What Kage did'} aside={o.steps ? `${o.steps} steps` : undefined}>
         {o.steps || o.replies ? <Receipt lines={did} /> : <PanelLine mark="idle">Nothing yet</PanelLine>}
         {onSteps && o.steps > 0 && <PanelActions><Button size="small" onClick={onSteps}>Every step</Button></PanelActions>}
       </PanelSection>
       {o.links.length > 0 && <PanelSection title="Links">{o.links.map(l => <a key={l.href} className={styles.ext} href={l.href} target="_blank" rel="noreferrer">{l.label}</a>)}</PanelSection>}
       {o.files.length > 0 && <PanelSection title="Files changed">{o.files.map(f => <div key={f} className={styles.file} title={f}><b>{f.split('/').pop()}</b><span>{f.split('/').slice(0, -1).join('/')}</span></div>)}</PanelSection>}
-      {here.length > 0 && <PanelSection title="Runs on its own here"><Rows rows={here} onOpen={onOpen} /></PanelSection>}
+      {here.length > 0 && <PanelSection title="Automations in this chat"><Rows rows={here} onOpen={onOpen} /></PanelSection>}
     </>
   );
 }
@@ -99,8 +101,8 @@ function JobDetails({ job }: { job: JobInfo }) {
         <PanelActions><Control label={job.paused ? 'Resume' : 'Pause'} run={() => act('job', { id: job.id, action: job.paused ? 'resume' : 'pause' })} /></PanelActions>
       </PanelSection>
       <PanelSection title="What it does"><p className={styles.text}>{job.prompt}</p></PanelSection>
-      {job.blocked.length > 0 && <PanelSection title="Missing tools">{job.blocked.map(t => <PanelLine key={t} mark="failed">{t}</PanelLine>)}</PanelSection>}
-      <PanelSection title="Where"><Receipt lines={[{ text: 'Posts in', value: job.place }, ...job.model ? [{ text: 'Model', value: job.model }] : []]} /></PanelSection>
+      {job.blocked.length > 0 && <PanelSection title="Tools it cannot use">{job.blocked.map(t => <PanelLine key={t} mark="failed">{t}</PanelLine>)}</PanelSection>}
+      <PanelSection title="Where"><Receipt lines={[{ text: 'Replies go to', value: job.place }, ...job.model ? [{ text: 'Model', value: job.model }] : []]} /></PanelSection>
     </>
   );
 }
@@ -119,7 +121,7 @@ function KageletDetails({ k }: { k: KageletBrief }) {
   return (
     <>
       <PanelSection title="State">
-        <PanelLine mark={k.state === 'broken' ? 'failed' : paused ? 'pause' : 'sched'} took={k.next ? `next ${clock(k.next, now)}` : undefined}>{k.state === 'broken' ? `Broken: ${k.error ?? 'its file cannot be read'}` : paused ? 'Paused' : k.after ? `Runs after ${k.after}` : 'Runs on schedule'}</PanelLine>
+        <PanelLine mark={k.state === 'broken' ? 'failed' : paused ? 'pause' : 'sched'} took={k.next ? `next ${clock(k.next, now)}` : undefined}>{k.state === 'broken' ? `Broken: ${k.error ?? 'Kage cannot read its file'}` : paused ? 'Paused' : k.after ? `Runs after ${k.after}` : 'Runs on schedule'}</PanelLine>
         <PanelActions>
           {!paused && k.state !== 'broken' && <Control label="Run now" run={() => act('kagelet', { name: k.name, action: 'run' })} />}
           {k.state !== 'broken' && <Control label={paused ? 'Resume' : 'Pause'} run={() => act('kagelet', { name: k.name, action: paused ? 'resume' : 'pause' })} />}
@@ -129,9 +131,9 @@ function KageletDetails({ k }: { k: KageletBrief }) {
       {info?.objective && <PanelSection title="Goal"><p className={styles.text}>{info.objective}</p></PanelSection>}
       <PanelSection title="Spend"><Receipt lines={[{ text: 'Today', value: usd(k.costToday) }, { text: '7-day average', value: usd(k.avg7) }]} /></PanelSection>
       {info && info.runs.length > 0 && <PanelSection title="Runs">{info.runs.map(r => <PanelLine key={r.at} mark={RUN_MARK[r.status]} took={ageLabel(r.at, now)}>{r.report.split('\n')[0]}</PanelLine>)}</PanelSection>}
-      {read?.kind === 'failed' && <PanelLine mark="failed">{read.why}</PanelLine>}
+      {read?.kind === 'failed' && <PanelLine mark="failed">Could not load this kagelet's runs. {read.why}</PanelLine>}
       {k.tools.length > 0 && <PanelSection title="Tools"><div className={styles.chips}>{k.tools.map(t => <span key={t}>{t}</span>)}</div></PanelSection>}
-      {info && <details className={styles.job}><summary>Job</summary><Markdown text={info.job} /></details>}
+      {info && <details className={styles.job}><summary>Instructions</summary><Markdown text={info.job} /></details>}
       {k.why && <PanelSection title="Why it exists"><p className={styles.text}>{k.why}</p></PanelSection>}
     </>
   );
