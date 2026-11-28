@@ -33,7 +33,7 @@ test('a chat with nothing done yet has an empty outcome', () => {
 test("a kagelet's details are read at the boundary: bad runs are dropped, and a refusal says why", () => {
   const body = { type: 'kageletInfo', name: 'seo', job: 'track rank', objective: 'rank top 3', runs: [{ at: 1, usd: 0.2, status: 'ok', report: 'rank 3' }, { at: 'x' }, { at: 2, usd: 0, status: 'weird', report: '' }] }
   assert.deepEqual(readKageletInfo(200, body), { kind: 'info', info: { name: 'seo', job: 'track rank', objective: 'rank top 3', runs: [{ at: 1, usd: 0.2, status: 'ok', report: 'rank 3' }] } })
-  assert.deepEqual(readKageletInfo(403, { refused: 'no kagelet is named seo' }), { kind: 'failed', why: 'no kagelet is named seo' })
+  assert.deepEqual(readKageletInfo(403, { refused: 'no kagelet is named seo' }), { kind: 'failed', why: 'No kagelet is named seo.' })
   assert.deepEqual(readKageletInfo(200, { name: 'seo' }), { kind: 'failed', why: 'Kage sent something the app could not show. Try again, or update with kage update.' })
 })
 

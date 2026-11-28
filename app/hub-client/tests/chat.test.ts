@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { ChatEntry } from '../../../src/core/app-contract.ts'
 import { MAIN_CHAT, type AppCard } from '../../../src/core/app-contract.ts'
-import { cardsIn, chatItems, earlierJoin, joinPage, readCards, readChatPage, readNotes, type ChatLog } from '../chat.ts'
+import { cardsIn, chatItems, earlierJoin, joinPage, readCards, readChatPage, readNotes, whyRefused, type ChatLog } from '../chat.ts'
 
 const S = 1_000
 const asked = (text: string, at = 0): ChatEntry => ({ kind: 'asked', at, text })
@@ -63,7 +63,7 @@ test('a chat answer is read at the boundary: bad entries are dropped, and each s
   assert.deepEqual(readChatPage(200, body), { kind: 'page', page: { session: 's1', next: 4, from: 2, entries: [asked('ok'), result('a'), wake, bo] } })
   assert.deepEqual(readChatPage(401, null), { kind: 'signed-out' })
   assert.deepEqual(readChatPage(503, null), { kind: 'hub-down' })
-  assert.deepEqual(readChatPage(403, { refused: 'no chat has that key' }), { kind: 'failed', why: 'no chat has that key' })
+  assert.deepEqual(readChatPage(403, { refused: 'no chat has that key' }), { kind: 'failed', why: 'No chat has that key.' })
   assert.deepEqual(readChatPage(200, { session: 's1' }), { kind: 'failed', why: 'Kage sent something the app could not show. Try again, or update with kage update.' })
 })
 
@@ -133,4 +133,14 @@ test("Kage's plumbing (loading a tool) is not a step, so it never counts as work
 test('a note Kage already showed is not shown again, so an hourly warning reads once', () => {
   const notes = [{ at: 1, text: 'GitHub refused the check' }, { at: 2, text: 'Slack is back' }, { at: 3, text: 'GitHub refused the check' }]
   assert.deepEqual(chatItems([], false, notes).map(i => i.kind === 'work' ? '' : i.text), ['GitHub refused the check', 'Slack is back'])
+})
+
+test("a refusal reads as the owner's next step: bridge errors by their status, and Kage's own reason as a sentence", () => {
+  assert.equal(whyRefused(401, { error: 'run kage app to sign in' }), 'Signed out. Run kage app in your terminal to sign in again.')
+  assert.equal(whyRefused(403, { error: 'only the app itself may act' }), 'Open Kage with kage app and try there.')
+  assert.equal(whyRefused(413, { error: 'that request is too large' }), 'That message is too long. Shorten it and send again.')
+  assert.equal(whyRefused(503, { error: 'Kage is not running' }), 'Kage is not running on this Mac. Start it with kage start.')
+  assert.equal(whyRefused(502, null), 'Something went wrong (502). Try again, or run kage logs to see why.')
+  assert.equal(whyRefused(403, { refused: 'that card is already answered or gone' }), 'That card is already answered or gone.')
+  assert.equal(whyRefused(400, { error: 'say which chat to read' }), 'Say which chat to read.')
 })

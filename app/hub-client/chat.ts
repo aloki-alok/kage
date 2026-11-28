@@ -185,8 +185,20 @@ export const fetchNotes = (): Promise<NotesRead> => read('/api/notes', readNotes
 
 export type ActResult = { ok: true; text?: string; key?: string } | { ok: false; why: string };
 
+const BY_STATUS: Record<number, string> = {
+  401: 'Signed out. Run kage app in your terminal to sign in again.',
+  403: 'Open Kage with kage app and try there.',
+  413: 'That message is too long. Shorten it and send again.',
+  503: 'Kage is not running on this Mac. Start it with kage start.',
+};
+
+const sentence = (s: string) => `${s.charAt(0).toUpperCase()}${s.slice(1)}${/[.!?]$/.test(s) ? '' : '.'}`;
+
 export function whyRefused(status: number, body: unknown): string {
-  return isObject(body) && str(body.refused) ? String(body.refused) : isObject(body) && str(body.error) ? String(body.error) : `Something went wrong (${status}). Try again, or run kage logs to see why.`;
+  if (isObject(body) && str(body.refused)) return sentence(String(body.refused));
+  if (BY_STATUS[status]) return BY_STATUS[status];
+  if (isObject(body) && str(body.error) && status < 500) return sentence(String(body.error));
+  return `Something went wrong (${status}). Try again, or run kage logs to see why.`;
 }
 
 export async function act(action: AppAction, fields: Record<string, string | boolean>): Promise<ActResult> {
