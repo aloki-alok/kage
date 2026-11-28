@@ -29,7 +29,7 @@ function Body({ health, checking, onRetry }: { health: Health | undefined; check
     case 'failed':
       return <div className={styles.banner}><Banner onRetry={onRetry} retrying={checking}>Kage answered with an error ({health.status}). Its log is in kage logs.</Banner></div>;
     case 'ready':
-      return <EmptyState glyph="hi" lead="Kage is running">Pick a chat on the left to read it and talk to Kage.</EmptyState>;
+      return <Skeleton lines={[55, 0, 95, 88, 92, 60]} />;
   }
 }
 
@@ -82,10 +82,11 @@ export function App() {
   const compose = useCallback(() => { setComposing(true); setOpenKey(undefined); }, []);
   useNewChatKey(ready, compose);
 
-  const listed = sidebar && [sidebar.pinned, ...sidebar.chats.flatMap(group => group.rows)].find(row => row.key === openKey);
-  const chat = listed ?? (chosen?.key === openKey ? chosen : undefined);
+  const current = openKey ?? sidebar?.pinned.key;
+  const listed = sidebar && [sidebar.pinned, ...sidebar.chats.flatMap(group => group.rows)].find(row => row.key === current);
+  const chat = listed ?? (chosen?.key === current ? chosen : undefined);
   const open = (row: SideRow) => { setComposing(false); setChosen(row); setOpenKey(row.key); };
-  const nav = sidebar && <SidebarNav sidebar={sidebar} selected={composing ? undefined : openKey} onSelect={open} />;
+  const nav = sidebar && <SidebarNav sidebar={sidebar} selected={composing ? undefined : current} onSelect={open} />;
   const tools = ready && <IconButton label="New chat (⌘N)" onClick={compose}><Icon name="edit" /></IconButton>;
 
   if (ready && composing) return <NewChat nav={nav} tools={tools} onStarted={(key, title) => open({ key, title, mark: 'work', meta: 'Mac · now' })} />;

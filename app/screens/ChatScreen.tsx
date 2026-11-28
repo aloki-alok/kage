@@ -86,7 +86,7 @@ function Body({ state, items, pending, problem, open, onOpen, asking }: { state:
   if (!state.log && !state.problem) content = <Skeleton lines={[55, 0, 95, 88, 92, 60]} />;
   else if (state.log && !items.length) content = asking
     ? <EmptyState glyph="hi" lead="Kage asked you this in Slack">Answer here, and Kage picks it up in that thread.</EmptyState>
-    : <EmptyState glyph="hi" lead="Nothing here yet">Kage has not written to this chat yet.</EmptyState>;
+    : <EmptyState glyph="hi" lead="Ask Kage anything">It answers here, and you can watch every step it takes.</EmptyState>;
   else content = items.map(item => <Item key={item.key} item={item} open={open === item.key} onOpen={onOpen} />);
   const trouble = problem ?? (state.problem && (state.problem.kind === 'failed' ? state.problem.why : PROBLEMS[state.problem.kind]));
   return (
