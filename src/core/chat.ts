@@ -58,8 +58,13 @@ function fromAssistant(b: Block, at: number, mask: Mask): ChatEntry[] {
 
 const PERSON = /^(?:Task from [^:\n]{1,60}|[A-Z][A-Za-z]{1,20} task from [^:\n]{1,160}|From the owner, typed in the Kage app|Teammate task \([^,)\n]*, ([^,)\n]+), not the owner\)):\s*/
 
+export const ADDED_BY_KAGE = /\n+(?=\(Agents you can address:|\(This is the owner's answer|Conversation so far|New in the thread since)/
+const NOTICE = /^<task-notification>[\s\S]*?(?:<summary>([\s\S]*?)<\/summary>|<\/task-notification>)/
+
 function taskEntry(content: string, at: number, mask: Mask): ChatEntry {
-  const tagged = content.startsWith('<channel '), body = channelBody(content).trim()
+  const notice = NOTICE.exec(content)
+  if (notice) return { kind: 'wake', at, text: mask(notice[1]?.trim() || 'A background task finished') }
+  const tagged = content.startsWith('<channel '), body = channelBody(content).trim().split(ADDED_BY_KAGE)[0]!
   const person = PERSON.exec(body)
   if (tagged && !person) return { kind: 'wake', at, text: mask(body) }
   if (!person) return { kind: 'asked', at, text: mask(body) }
