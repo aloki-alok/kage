@@ -2,7 +2,7 @@ import { log } from '../runtime/log.ts'
 import { limitLine, pauseLine } from '../core/board.ts'
 import { openWaiting } from '../core/ledgers.ts'
 import { findSecret, safeReply } from '../core/outbound.ts'
-import { parseSessionKey, sessionKey, type Conversation } from '../core/conversations.ts'
+import { isSlackThreadKey, parseSessionKey, sessionKey, type Conversation } from '../core/conversations.ts'
 import type { Delivery, Dispatcher } from '../core/sessions.ts'
 import { RELAY_CHANNEL, relayChannelOf, ssmEligible } from '../core/ssm.ts'
 import type { Task } from '../core/task.ts'
@@ -49,10 +49,10 @@ const macTask = (chat: string, place: string, text: string) =>
 function threadOf(o: Options, key: string): { conversation: Conversation; place: string } | undefined {
   const saved = o.store.conversation(key)
   if (saved) return saved
-  const asked = openWaiting(o.ledgers.text('waiting')).some(w => w.thread === key)
-  const parsed = asked ? parseSessionKey(key, o.botDm) : undefined
-  if (!parsed || parsed.agent || parsed.lane || parsed.conversation.connector !== 'slack' || !parsed.conversation.thread) return undefined
-  const place = o.placeOf(key)
+  const question = openWaiting(o.ledgers.text('waiting')).find(w => w.thread === key)
+  const parsed = question && isSlackThreadKey(key) ? parseSessionKey(key, o.botDm) : undefined
+  if (!question || !parsed) return undefined
+  const place = question.what.slice(0, 60) || o.placeOf(key)
   o.store.seen(key, parsed.conversation, place, Date.now())
   return { conversation: parsed.conversation, place }
 }

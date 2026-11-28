@@ -151,7 +151,7 @@ export function ChatScreen({ nav, tools, chat, working }: { nav: ReactNode; tool
       panelOpen={Boolean(work)}
       onClosePanel={() => setOpen(undefined)}
     >
-      <Body asking={chat.mark === 'needs'} state={state} items={items} pending={pending} problem={send.problem} open={open} onOpen={key => setOpen(o => (o === key ? undefined : key))} />
+      <Body asking={chat.mark === 'needs' && !send.pending} state={state} items={items} pending={pending} problem={send.problem} open={open} onOpen={key => setOpen(o => (o === key ? undefined : key))} />
     </Shell>
   );
 }

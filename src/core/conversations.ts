@@ -57,6 +57,11 @@ export function parseSessionKey(key: string, botDm = ''): { agent?: string; lane
   return { ...(agent && { agent }), ...(lane && { lane: lane as Lane }), conversation }
 }
 
+export function isSlackThreadKey(key: string): boolean {
+  const parsed = parseSessionKey(key)
+  return !!parsed && !parsed.agent && !parsed.lane && parsed.conversation.connector === 'slack' && !!parsed.conversation.thread
+}
+
 export function placeFor(placeOf: (key: string) => string | undefined, key: string): string {
   const m = KEY.exec(key)!
   return placeOf(key) ?? (m[1] || m[3] ? `${placeOf(m[2]!) ?? key}${m[3] ? ' (side)' : ''}` : key)

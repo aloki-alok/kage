@@ -1,6 +1,6 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { isJobLane, jobLane, modelFor, matchThreads, threadOfJobLane, parseSessionKey, placeFor, sessionKey, slackConversation, slackLinkKey, type Conversation } from '../conversations.ts'
+import { isSlackThreadKey, isJobLane, jobLane, modelFor, matchThreads, threadOfJobLane, parseSessionKey, placeFor, sessionKey, slackConversation, slackLinkKey, type Conversation } from '../conversations.ts'
 
 const DM = 'DBOT00001'
 
@@ -150,4 +150,9 @@ test('a job lane runs on its own schedule\'s model first, then harness.jobModel'
   assert.equal(modelFor('C1:5.5#side-job-j2', 'sonnet', other, own), 'sonnet')
   assert.equal(modelFor('C1:5.5#side-job-j2', undefined, other, own), undefined)
   assert.equal(modelFor('C1:5.5', 'sonnet', other, own), 'other:C1:5.5')
+})
+
+test('only a plain Slack thread key counts as a Slack thread, not a lane, another agent, the main DM or another connector', () => {
+  assert.equal(isSlackThreadKey('D0TEST1:3.3'), true)
+  for (const k of ['D0TEST1:3.3#side-job-x', 'ag/D0TEST1:3.3', 'dm', 'wa:9', 'mac:m1', 'nope']) assert.equal(isSlackThreadKey(k), false, k)
 })

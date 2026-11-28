@@ -1,12 +1,13 @@
 import { NavGroup, NavRow, SearchField } from '../design/Nav.tsx';
 import type { SideRow, Sidebar } from '../hub-client/sidebar.ts';
+import { isSlackThreadKey } from '../../src/core/app-contract.ts';
 import styles from './App.module.css';
 
 type Open = { selected?: string; onSelect?: (chat: SideRow) => void };
 type Rows = { rows: SideRow[]; chats: Set<string>; answers?: boolean } & Open;
 
 function Row({ row, chats, answers = false, selected, onSelect }: { row: SideRow } & Omit<Rows, 'rows'>) {
-  const chat = row.opens?.find(key => chats.has(key)) ?? (answers ? row.opens?.[0] : undefined);
+  const chat = row.opens?.find(key => chats.has(key)) ?? (answers ? row.opens?.find(isSlackThreadKey) : undefined);
   const go = chat && onSelect ? () => onSelect({ ...row, key: chat }) : undefined;
   return <NavRow title={row.title} mark={row.mark} meta={row.meta} selected={!!chat && chat === selected} onSelect={go} />;
 }
