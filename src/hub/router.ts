@@ -31,6 +31,7 @@ import { Dispatcher, mixRunners, startFailedNote } from '../core/sessions.ts'
 import { hubFiles, setKey, sweepKeptCopies, tidyPeople } from '../runtime/config-files.ts'
 import { configWatcher } from '../runtime/config-watch.ts'
 import { DEFAULT_MODEL } from '../core/config.ts'
+import { PORTS } from '../core/connect.ts'
 import type { Task } from '../core/task.ts'
 import type { ToSession } from '../runtime/protocol.ts'
 import { homeThread, postAsKage, sessionTools, threadPing } from '../runtime/kage-tools.ts'
@@ -215,7 +216,7 @@ const tmux = tmuxPanes({
 const MEM = memoryDirs(process.env.HOME!, ENV_FILE, harness)
 const recordCost = costRecorder(ledgers)
 rmSync(`${DIR}/browser-seen`, { force: true })
-const browser = secrets.browserToken ? connectBrowser({ token: secrets.browserToken, port: conn.browser?.port || 8791,
+const browser = secrets.browserToken ? connectBrowser({ token: secrets.browserToken, port: conn.browser?.port || PORTS.browser,
   onPoll: (at, v) => writeFileSync(`${DIR}/browser-seen`, `${at} ${v ?? ''}`.trim(), { mode: 0o600 }) }) : undefined
 void browser?.listening.then(port => log(`browser on: 127.0.0.1:${port}/browser`), e => log('browser could not listen', e))
 const browserBlock = (conn.browser?.block ?? []).join(',')

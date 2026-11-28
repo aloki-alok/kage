@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process'
 import { installUrl, manifestUrl, pasteSteps, upgradeSteps } from '../core/slack-scopes.ts'
-import { addScopes, authTest, checkScopes } from '../runtime/slack-scopes.ts'
+import { addScopes, authTest, checkScopes, SLACK_API } from '../runtime/slack-scopes.ts'
 import { SECRETS } from '../core/secret-prompt.ts'
 import { askSecret } from '../runtime/terminal-secret.ts'
 import { errVoice, flicker, voice } from './voice.ts'
@@ -27,7 +27,7 @@ if (cmd === 'upgrade') {
   const missing = await checkScopes(tokens)
   if (!missing.bot.length && !missing.user.length) { console.log(voice.says('Your Slack app already has every permission I need.')); process.exit(0) }
   const auth = await authTest(tokens.bot!)
-  const info = auth?.botId ? await fetch(`https://slack.com/api/bots.info?bot=${auth.botId}`, { headers: { Authorization: `Bearer ${tokens.bot}` } }).then(r => r.json() as Promise<{ bot?: { app_id?: string } }>).catch(() => undefined) : undefined
+  const info = auth?.botId ? await fetch(`${SLACK_API}/bots.info?bot=${auth.botId}`, { headers: { Authorization: `Bearer ${tokens.bot}` } }).then(r => r.json() as Promise<{ bot?: { app_id?: string } }>).catch(() => undefined) : undefined
   const appId = info?.bot?.app_id
   const team = auth?.teamId
   if (!appId || !team) die("Slack didn't tell me which app is mine. Open https://api.slack.com/apps, pick the app, click App Manifest, and add the missing scopes under oauth_config.scopes.")
