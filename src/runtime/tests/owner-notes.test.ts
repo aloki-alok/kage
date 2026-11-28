@@ -16,3 +16,8 @@ test("Kage's notes to the owner are kept oldest first, for a week, and only the 
   assert.equal(kept.length, 200)
   assert.deepEqual([kept[0]?.text, kept.at(-1)?.text], ['note 5', 'note 204'])
 })
+
+test('a note the store cannot save is dropped, so the message to the owner still goes out', () => {
+  const notes = ownerNotes({ load: () => [], save: () => { throw new Error('disk I/O error') } })
+  assert.doesNotThrow(() => notes.add('Slack is down', 0))
+})

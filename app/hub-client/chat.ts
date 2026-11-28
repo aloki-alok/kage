@@ -90,7 +90,8 @@ export function chatItems(entries: readonly ChatEntry[], working: boolean, notes
     group.to = Math.max(group.to, e.at);
   });
   notesUntil(Infinity);
-  return out.map((item, i, all) => ('kind' in item ? item : workItem(item, i === all.length - 1, working)));
+  const lastWork = out.findLastIndex(item => !('kind' in item));
+  return out.map((item, i) => ('kind' in item ? item : workItem(item, i === lastWork, working)));
 }
 
 export function joinPage(log: ChatLog | undefined, page: ChatLog): ChatLog | undefined {

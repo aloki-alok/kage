@@ -43,9 +43,9 @@ export function cardList(o: Masking & { open: () => OpenCard[] }) {
   }
 }
 
-export function noteList(o: Masking & { list: () => OwnerNote[] }) {
+export function noteList(o: Masking & { list: () => OwnerNote[]; keys: () => string[] }) {
   return (): OwnerNote[] => {
-    const known = knownTo(o, [])
+    const known = knownTo(o, o.keys())
     return o.list().map(n => ({ at: n.at, text: maskSecrets(n.text, known) }))
   }
 }

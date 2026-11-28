@@ -92,3 +92,10 @@ test("Kage's notes are read at the boundary: bad rows are dropped, and trouble r
   assert.deepEqual(readNotes(401, null), { kind: 'signed-out' })
   assert.deepEqual(readNotes(200, {}), { kind: 'failed', why: 'Kage answered with something the app cannot read' })
 })
+
+test('a note after a running step leaves that step live, and a note at the same moment as an entry sits before it with its own key', () => {
+  const running = chatItems([asked('go', 1), step('a', 'Bash', 2, 'Running tests')], true, [{ at: 3, text: 'doctor: all good' }])
+  assert.deepEqual(running.map(i => [i.kind, i.kind === 'work' ? i.state : i.text]), [['asked', 'go'], ['work', 'live'], ['reply', 'doctor: all good']])
+  const tied = chatItems([asked('go', 5)], false, [{ at: 5, text: 'one' }, { at: 5, text: 'two' }])
+  assert.deepEqual(tied.map(i => i.key), ['note-5', 'note-5-1', '0'])
+})
