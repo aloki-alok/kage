@@ -1,0 +1,67 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readSidebar, type Sidebar } from '../sidebar.ts'
+
+const NOW = new Date(2026, 10, 29, 15, 0).getTime()
+const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR
+const empty: Sidebar = { needs: [], chats: [], jobs: [], kagelets: [], connectors: [] }
+
+test('chats group as Today, This week and Older, newest first, each row with its source and state', () => {
+  const rows = [
+    { key: 'C0TEST1:2.2', place: '#ops', connector: 'slack', state: 'working', lastSeen: NOW - 5 * MIN },
+    { key: 'wa:1', place: 'Asha', connector: 'whatsapp', state: 'asking', lastSeen: NOW - 2 * HOUR },
+    { key: 'mail:1', place: 'Invoice', connector: 'email', state: 'closed', lastSeen: NOW - 3 * DAY },
+    { key: 'voice:1', place: 'Call', connector: 'voice', state: 'quiet', lastSeen: NOW - 40 * DAY },
+    { key: 'bad', place: 7 },
+  ]
+  const { chats } = readSidebar(empty, { type: 'threads', rows }, NOW)
+  assert.deepEqual(chats.map(g => [g.title, g.rows.map(r => r.key)]), [['Today', ['C0TEST1:2.2', 'wa:1']], ['This week', ['mail:1']], ['Older', ['voice:1']]])
+  assert.deepEqual(chats[0]!.rows[0], { key: 'C0TEST1:2.2', title: '#ops', mark: 'work', meta: 'Slack · 5m' })
+  assert.deepEqual(chats[0]!.rows[1], { key: 'wa:1', title: 'Asha', mark: 'needs', meta: 'WhatsApp · 2h' })
+})
+
+test('each chat state gets the mark the design gives it', () => {
+  const marks = ['asking', 'working', 'starting', 'watching', 'queued', 'held', 'quiet', 'closed'].map(state =>
+    readSidebar(empty, { type: 'threads', rows: [{ key: state, place: state, connector: 'slack', state, lastSeen: NOW }] }, NOW).chats[0]!.rows[0]!.mark)
+  assert.deepEqual(marks, ['needs', 'work', 'work', 'watch', 'idle', 'idle', 'idle', 'idle'])
+})
+
+test('Needs you lists what waits on the owner, newest first', () => {
+  const rows = [
+    { when: new Date(NOW - 3 * HOUR).toISOString(), place: '#ops', thread: 'C0TEST1:1.1', what: 'Retry 1,204 calls?', link: '' },
+    { when: new Date(NOW - 30_000).toISOString(), place: 'DM with Kage', thread: 'dm', what: 'Approve the deploy?', link: '' },
+  ]
+  const { needs } = readSidebar(empty, { type: 'waiting', rows }, NOW)
+  assert.deepEqual(needs, [{ key: 'dm', title: 'Approve the deploy?', mark: 'needs', meta: 'now' }, { key: 'C0TEST1:1.1', title: 'Retry 1,204 calls?', mark: 'needs', meta: '3h' }])
+})
+
+test('a job is a watch when a trigger wakes it, a schedule otherwise, and idle when paused', () => {
+  const rows = [
+    { id: 'j1', paused: false, place: '#ops', trigger: 'a message in #alerts', when: 'live', prompt: 'Watch deploy alerts' },
+    { id: 'j2', paused: false, place: 'DM with Kage', trigger: null, when: 'every day at 08:30', prompt: 'Morning digest' },
+    { id: 'j3', paused: true, place: '#ops', trigger: null, when: 'paused', prompt: 'Cost check' },
+  ]
+  const { jobs } = readSidebar(empty, { type: 'jobs', jobs: rows, kagelets: [] }, NOW)
+  assert.deepEqual(jobs.map(j => [j.title, j.mark, j.meta]), [['Watch deploy alerts', 'watch', 'live'], ['Morning digest', 'sched', 'every day at 08:30'], ['Cost check', 'idle', 'paused']])
+})
+
+test('a connector shows on, off, or what it needs to be set up', () => {
+  const rows = [
+    { name: 'email', state: 'on', step: '' },
+    { name: 'voice', state: 'off', step: 'run kage connector on voice to turn it back on' },
+    { name: 'github', state: 'unset', missing: ['githubSecret'], step: 'run kage connector on github' },
+  ]
+  const { connectors } = readSidebar(empty, { type: 'connectors', rows }, NOW)
+  assert.deepEqual(connectors, [
+    { key: 'email', title: 'Email', mark: 'plug', meta: 'on' },
+    { key: 'voice', title: 'Voice', mark: 'idle', meta: 'off' },
+    { key: 'github', title: 'GitHub', mark: 'idle', meta: 'set up' },
+  ])
+})
+
+test('an answer of the wrong shape or an error event leaves that section as it was', () => {
+  const before = readSidebar(empty, { type: 'waiting', rows: [{ when: new Date(NOW).toISOString(), place: 'p', thread: 't', what: 'w', link: '' }] }, NOW)
+  assert.deepEqual(readSidebar(before, { type: 'waiting', error: 'Kage is not running' }, NOW), before)
+  assert.deepEqual(readSidebar(before, { type: 'waiting', rows: 'nope' }, NOW), before)
+  assert.deepEqual(readSidebar(before, null, NOW), before)
+})

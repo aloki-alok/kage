@@ -1,0 +1,75 @@
+export type RowMark = 'needs' | 'work' | 'watch' | 'sched' | 'plug' | 'idle';
+export type SideRow = { key: string; title: string; mark: RowMark; meta: string };
+export type ChatGroup = { title: 'Today' | 'This week' | 'Older'; rows: SideRow[] };
+export type Sidebar = { needs: SideRow[]; chats: ChatGroup[]; jobs: SideRow[]; kagelets: SideRow[]; connectors: SideRow[] };
+
+type Fields = Record<string, unknown>;
+const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR;
+const SOURCES: Record<string, string> = { slack: 'Slack', whatsapp: 'WhatsApp', email: 'Email', voice: 'Voice', mac: 'Mac', github: 'GitHub', siri: 'Siri', sms: 'SMS', meeting: 'Meetings', browser: 'Browser' };
+const CHAT_MARKS: Record<string, RowMark> = { asking: 'needs', working: 'work', starting: 'work', watching: 'watch' };
+
+const isFields = (v: unknown): v is Fields => typeof v === 'object' && v !== null && !Array.isArray(v);
+const text = (v: unknown) => (typeof v === 'string' ? v : undefined);
+const rowsOf = (body: Fields, field: string) => (Array.isArray(body[field]) ? (body[field] as unknown[]).filter(isFields) : undefined);
+const sourceOf = (name: string) => SOURCES[name] ?? name.charAt(0).toUpperCase() + name.slice(1);
+
+export function ageLabel(at: number, now: number): string {
+  const ago = now - at;
+  if (ago < MIN) return 'now';
+  if (ago < HOUR) return `${Math.floor(ago / MIN)}m`;
+  if (ago < DAY) return `${Math.floor(ago / HOUR)}h`;
+  return new Date(at).toLocaleDateString('en-GB', ago < 7 * DAY ? { weekday: 'short' } : { day: 'numeric', month: 'short' });
+}
+
+const startOfDay = (now: number) => new Date(now).setHours(0, 0, 0, 0);
+const groupOf = (at: number, now: number): ChatGroup['title'] => (at >= startOfDay(now) ? 'Today' : now - at < 7 * DAY ? 'This week' : 'Older');
+
+function chatGroups(rows: Fields[], now: number): ChatGroup[] {
+  const chats = rows.flatMap(r => {
+    const key = text(r.key), place = text(r.place), state = text(r.state), at = typeof r.lastSeen === 'number' ? r.lastSeen : 0;
+    if (!key || !place || !state) return [];
+    const source = sourceOf(text(r.connector) ?? 'slack');
+    return [{ at, row: { key, title: place, mark: CHAT_MARKS[state] ?? 'idle', meta: at ? `${source} · ${ageLabel(at, now)}` : source } }];
+  }).sort((a, b) => b.at - a.at);
+  const titles: ChatGroup['title'][] = ['Today', 'This week', 'Older'];
+  return titles.map(title => ({ title, rows: chats.filter(c => groupOf(c.at, now) === title).map(c => c.row) })).filter(g => g.rows.length);
+}
+
+function needsRows(rows: Fields[], now: number): SideRow[] {
+  return rows.flatMap(r => {
+    const key = text(r.thread), title = text(r.what), at = Date.parse(text(r.when) ?? '');
+    return key && title && !Number.isNaN(at) ? [{ at, row: { key, title, mark: 'needs' as const, meta: ageLabel(at, now) } }] : [];
+  }).sort((a, b) => b.at - a.at).map(n => n.row);
+}
+
+function jobRows(rows: Fields[]): SideRow[] {
+  return rows.flatMap((r): SideRow[] => {
+    const key = text(r.id), title = text(r.prompt) ?? text(r.place);
+    if (!key || !title) return [];
+    if (r.paused === true) return [{ key, title, mark: 'idle', meta: 'paused' }];
+    return [{ key, title, mark: r.trigger ? 'watch' : 'sched', meta: text(r.when) ?? '' }];
+  });
+}
+
+function connectorRows(rows: Fields[]): SideRow[] {
+  return rows.flatMap(r => {
+    const key = text(r.name), state = text(r.state);
+    if (!key || !state) return [];
+    return [{ key, title: sourceOf(key), mark: state === 'on' ? ('plug' as const) : ('idle' as const), meta: state === 'unset' ? 'set up' : state }];
+  });
+}
+
+export function readSidebar(before: Sidebar, answer: unknown, now: number): Sidebar {
+  if (!isFields(answer) || answer.error !== undefined) return before;
+  const rows = rowsOf(answer, 'rows');
+  switch (answer.type) {
+    case 'threads': return rows ? { ...before, chats: chatGroups(rows, now) } : before;
+    case 'waiting': return rows ? { ...before, needs: needsRows(rows, now) } : before;
+    case 'connectors': return rows ? { ...before, connectors: connectorRows(rows) } : before;
+    case 'jobs': {
+      const jobs = rowsOf(answer, 'jobs');
+      return jobs ? { ...before, jobs: jobRows(jobs) } : before;
+    }
+    default: return before;
+  }
+}

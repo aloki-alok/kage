@@ -3,6 +3,9 @@ import { Shell } from '../design/Shell.tsx';
 import { Kbd } from '../design/Button.tsx';
 import { Banner, EmptyState, Skeleton } from '../design/Feedback.tsx';
 import { fetchHealth, type Health } from '../hub-client/health.ts';
+import { openLive } from '../hub-client/live.ts';
+import { readSidebar, type Sidebar } from '../hub-client/sidebar.ts';
+import { SidebarNav } from './SidebarNav.tsx';
 import styles from './App.module.css';
 
 const BANNERS: Record<'hub-down' | 'closed', string> = {
@@ -25,6 +28,26 @@ function Body({ health, checking, onRetry }: { health: Health | undefined; check
   }
 }
 
+const EMPTY: Sidebar = { needs: [], chats: [], jobs: [], kagelets: [], connectors: [] };
+
+function useLiveSidebar(on: boolean): Sidebar | undefined {
+  const [answers, setAnswers] = useState<Map<string, unknown>>(new Map());
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (!on) return;
+    const tick = setInterval(() => setNow(Date.now()), 30_000);
+    const close = openLive(answer => {
+      const type = typeof answer === 'object' && answer !== null ? (answer as { type?: unknown }).type : undefined;
+      if (typeof type !== 'string') return;
+      setAnswers(before => new Map(before).set(type, answer));
+      setNow(Date.now());
+    });
+    return () => { clearInterval(tick); close(); };
+  }, [on]);
+  if (!on || !answers.size) return undefined;
+  return [...answers.values()].reduce<Sidebar>((sidebar, answer) => readSidebar(sidebar, answer, now), EMPTY);
+}
+
 export function App() {
   const [health, setHealth] = useState<Health>();
   const [checking, setChecking] = useState(false);
@@ -33,9 +56,10 @@ export function App() {
     fetchHealth().then(setHealth).finally(() => setChecking(false));
   }, []);
   useEffect(check, [check]);
+  const sidebar = useLiveSidebar(health?.kind === 'ready');
 
   return (
-    <Shell nav={null} title="Kage">
+    <Shell nav={sidebar && <SidebarNav sidebar={sidebar} />} title="Kage">
       <Body health={health} checking={checking} onRetry={check} />
     </Shell>
   );
