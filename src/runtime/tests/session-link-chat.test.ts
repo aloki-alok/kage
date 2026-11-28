@@ -21,6 +21,7 @@ function hub(t: { after: (f: () => void) => void }) {
   const sock = join(mkdtempSync(join(tmpdir(), 'kage-chat-')), 's.sock')
   const server = listenForSessions(sock, d, {
     ownerKey: KEY, mail: () => {}, wa: () => {}, voice: () => {}, sms: () => {}, gh: () => {}, failed: () => {}, schedules: { add: () => undefined, remove: () => {} },
+    start: text => ({ ok: true, key: `mac:${text.length}` }),
     chat: (key, after) => { asked.push([key, after]); return { session: 's1', entries: [{ kind: 'asked', at: 1, text: 'hi' }], next: 42 } },
   })
   t.after(() => server.close())
@@ -48,4 +49,11 @@ test("an owner thread's read token cannot read a chat, since a transcript holds 
   assert.match((await h.ask({ type: 'chat', readToken: readToken(KEY), key: 'slack:C1:5.5' }))?.refused ?? '', /owner key/)
   assert.deepEqual((await h.ask({ type: 'chat', ownerKey: KEY })), { type: 'chat', refused: 'say which chat to read' })
   assert.deepEqual(h.asked, [])
+})
+
+test('only the owner key starts a Mac chat, and an empty one is refused before the hub sees it', async t => {
+  const h = hub(t)
+  assert.deepEqual(await h.ask({ type: 'start', ownerKey: KEY, text: 'hello' }), { type: 'start', ok: true, key: 'mac:5' })
+  assert.deepEqual(await h.ask({ type: 'start', ownerKey: KEY, text: '  ' }), { type: 'start', refused: 'empty message' })
+  assert.match((await h.ask({ type: 'start', readToken: readToken(KEY), text: 'hello' }))?.refused ?? '', /owner key/)
 })

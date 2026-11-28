@@ -24,6 +24,7 @@ test('the page may ask only the listed read questions', () => {
 test('the page may take only the listed actions, by POST only', () => {
   assert.deepEqual(at('POST', '/api/act/tell'), { kind: 'act', action: 'tell' })
   assert.deepEqual(at('POST', '/api/act/end'), { kind: 'act', action: 'end' })
+  assert.deepEqual(at('POST', '/api/act/start'), { kind: 'act', action: 'start' })
   assert.equal(at('GET', '/api/act/tell').kind, 'refuse')
   for (const name of ['quiesce', 'reload', 'update', 'hold', 'tell/x', ''])
     assert.deepEqual(at('POST', `/api/act/${name}`), { kind: 'refuse', status: 404, why: 'the app may not do that' }, name)
@@ -36,6 +37,8 @@ test('an action takes only its own fields, each of the right type', () => {
   for (const body of [null, 'x', { key: 1, text: 'hi' }, { key: 'dm' }, { text: 'hi' }])
     assert.equal(actionFields('tell', body), undefined, JSON.stringify(body))
   assert.equal(actionFields('end', { key: 'dm', cut: 'yes' }), undefined)
+  assert.deepEqual(actionFields('start', { text: 'why did dials drop?', key: 'C0TEST1:1.1' }), { text: 'why did dials drop?' })
+  assert.equal(actionFields('start', { text: 3 }), undefined)
 })
 
 test('the page opens one live stream of changes, by GET only', () => {

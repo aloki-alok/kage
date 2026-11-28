@@ -47,6 +47,7 @@ type Options = Replies & {
   schedules: Pick<ReturnType<typeof scheduler>, 'add' | 'remove'>
   callCode?: () => string
   tell?: (key: string, text: string) => { ok: true; held?: true } | { refused: string }
+  start?: (text: string) => { ok: true; key: string } | { refused: string }
   say?: (text: string, at?: { channel: string; thread_ts: string }) => Promise<{ ok: true; channel: string; ts: string } | { refused: string }>
   relay?: (action: string, key?: string) => { ok: true; keys: string[] } | { refused: string }
   trust?: (action: string, id: string) => { ok: true; text: string } | { refused: string }
@@ -159,6 +160,10 @@ const COMMANDS: Record<string, Command> = {
   tell: owner(({ o }, c, m) => {
     if (typeof m.key !== 'string' || typeof m.text !== 'string') return
     answer(c, 'tell', !m.text.trim() ? { refused: 'empty message' } : o.tell?.(m.key, m.text.trim()) ?? { refused: 'this hub cannot take messages' })
+  }),
+  start: owner(({ o }, c, m) => {
+    if (typeof m.text !== 'string') return
+    answer(c, 'start', !m.text.trim() ? { refused: 'empty message' } : o.start?.(m.text) ?? { refused: 'this hub cannot start chats' })
   }),
   job: owner(({ o }, c, m) => answer(c, 'job', o.jobs ? o.jobs(m) : { refused: 'this hub cannot change jobs from the terminal' })),
   away: owner((l, c, m) => away(l, c, m as { back?: unknown; until?: unknown; minutes?: unknown; note?: unknown })),

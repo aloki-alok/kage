@@ -2,7 +2,7 @@ export const APP_PORT = 8798
 export const APP_STREAMED = ['threads', 'waiting', 'jobs', 'connectors'] as const
 const APP_QUESTIONS = ['board', 'health', ...APP_STREAMED] as const
 export type AppQuestion = (typeof APP_QUESTIONS)[number]
-const APP_ACTIONS = ['tell', 'end'] as const
+const APP_ACTIONS = ['tell', 'end', 'start'] as const
 export type AppAction = (typeof APP_ACTIONS)[number]
 export const APP_COOKIE = 'kage_app'
 export const APP_BRIDGE_MARK = 'kage-app-bridge'
@@ -36,6 +36,7 @@ const isAction = (name: string): name is AppAction => (APP_ACTIONS as readonly s
 export function actionFields(action: AppAction, body: unknown): Record<string, string | boolean> | undefined {
   if (typeof body !== 'object' || body === null) return undefined
   const { key, text, cut } = body as Record<string, unknown>
+  if (action === 'start') return typeof text === 'string' ? { text } : undefined
   if (typeof key !== 'string') return undefined
   switch (action) {
     case 'tell': return typeof text === 'string' ? { key, text } : undefined

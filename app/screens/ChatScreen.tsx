@@ -115,7 +115,7 @@ function useStopKeys(working: boolean, panelOpen: boolean, stop: () => void) {
   }, [working, panelOpen, stop]);
 }
 
-export function ChatScreen({ nav, chat, working }: { nav: ReactNode; chat: SideRow; working: boolean }) {
+export function ChatScreen({ nav, tools, chat, working }: { nav: ReactNode; tools: ReactNode; chat: SideRow; working: boolean }) {
   const state = useChatLog(chat.key);
   const entries = state.log?.entries ?? [];
   const items = chatItems(entries, working);
@@ -144,6 +144,7 @@ export function ChatScreen({ nav, chat, working }: { nav: ReactNode; chat: SideR
       nav={nav}
       title={chat.title}
       sub={chat.meta}
+      tools={tools}
       composer={<Composer value={send.draft} onChange={draft => setSend(s => ({ ...s, draft }))} onSend={() => void tell()} onStop={stop} working={working} busy={send.sending} placeholder="Reply to Kage" offline={offline} />}
       panel={work && <StepsPanel work={work} onClose={() => setOpen(undefined)} />}
       panelOpen={Boolean(work)}

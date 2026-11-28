@@ -132,13 +132,13 @@ export function fetchChatPage(key: string, after?: number): Promise<ChatRead> {
   }, { kind: 'closed' });
 }
 
-export type ActResult = { ok: true; text?: string } | { ok: false; why: string };
+export type ActResult = { ok: true; text?: string; key?: string } | { ok: false; why: string };
 
 export function act(action: AppAction, fields: Record<string, string | boolean>): Promise<ActResult> {
   return reached(async () => {
     const res = await fetch(`/api/act/${action}`, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(fields) });
     const body: unknown = await bodyOf(res);
-    if (res.ok && isObject(body) && !str(body.refused)) return { ok: true, ...(str(body.text) && { text: String(body.text) }) };
+    if (res.ok && isObject(body) && !str(body.refused)) return { ok: true, ...(str(body.text) && { text: String(body.text) }), ...(str(body.key) && { key: String(body.key) }) };
     const why = isObject(body) && str(body.refused) ? String(body.refused) : isObject(body) && str(body.error) ? String(body.error) : `Kage answered with an error (${res.status})`;
     return { ok: false, why };
   }, { ok: false, why: 'The app stopped. Run kage app in your terminal to open it again.' });

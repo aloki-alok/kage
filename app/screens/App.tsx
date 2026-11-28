@@ -7,6 +7,10 @@ import { openLive } from '../hub-client/live.ts';
 import { readSidebar, type Sidebar } from '../hub-client/sidebar.ts';
 import { SidebarNav } from './SidebarNav.tsx';
 import { ChatScreen } from './ChatScreen.tsx';
+import { NewChat } from './NewChat.tsx';
+import { IconButton } from '../design/Button.tsx';
+import { Icon } from '../design/Icon.tsx';
+import type { SideRow } from '../hub-client/sidebar.ts';
 import styles from './App.module.css';
 
 const BANNERS: Record<'hub-down' | 'closed', string> = {
@@ -49,6 +53,19 @@ function useLiveSidebar(on: boolean): Sidebar | undefined {
   return [...answers.values()].reduce<Sidebar>((sidebar, answer) => readSidebar(sidebar, answer, now), EMPTY);
 }
 
+function useNewChatKey(on: boolean, start: () => void) {
+  useEffect(() => {
+    if (!on) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key.toLowerCase() !== 'n' || !(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      start();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [on, start]);
+}
+
 export function App() {
   const [health, setHealth] = useState<Health>();
   const [checking, setChecking] = useState(false);
@@ -59,12 +76,22 @@ export function App() {
   useEffect(check, [check]);
   const sidebar = useLiveSidebar(health?.kind === 'ready');
   const [openKey, setOpenKey] = useState<string>();
-  const chat = sidebar?.chats.flatMap(group => group.rows).find(row => row.key === openKey);
-  const nav = sidebar && <SidebarNav sidebar={sidebar} selected={openKey} onSelect={setOpenKey} />;
+  const [composing, setComposing] = useState(false);
+  const [started, setStarted] = useState<SideRow>();
+  const ready = health?.kind === 'ready';
+  const compose = useCallback(() => { setComposing(true); setOpenKey(undefined); }, []);
+  useNewChatKey(ready, compose);
 
-  if (health?.kind === 'ready' && chat) return <ChatScreen nav={nav} chat={chat} working={chat.mark === 'work'} />;
+  const listed = sidebar?.chats.flatMap(group => group.rows).find(row => row.key === openKey);
+  const chat = listed ?? (started?.key === openKey ? started : undefined);
+  const open = (key: string) => { setComposing(false); setOpenKey(key); };
+  const nav = sidebar && <SidebarNav sidebar={sidebar} selected={composing ? undefined : openKey} onSelect={open} />;
+  const tools = ready && <IconButton label="New chat (⌘N)" onClick={compose}><Icon name="edit" /></IconButton>;
+
+  if (ready && composing) return <NewChat nav={nav} tools={tools} onStarted={(key, title) => { setStarted({ key, title, mark: 'work', meta: 'Mac · now' }); open(key); }} />;
+  if (ready && chat) return <ChatScreen nav={nav} tools={tools} chat={chat} working={chat.mark === 'work'} />;
   return (
-    <Shell nav={nav} title="Kage">
+    <Shell nav={nav} title="Kage" tools={tools}>
       <Body health={health} checking={checking} onRetry={check} />
     </Shell>
   );
