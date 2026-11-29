@@ -13,7 +13,7 @@
 .top { display: flex; align-items: center; justify-content: flex-end; gap: 2px; height: 52px; flex: none; }
 .nav { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-top: 6px; }
 .foot {
-  flex: none; display: flex; align-items: center; gap: 14px; padding: 12px 10px 2px;
+  flex: none; display: flex; align-items: center; gap: 10px; padding: 12px 10px 2px;
   border-top: 0.5px solid var(--hair); font-size: 12px; white-space: nowrap;
 }
 
