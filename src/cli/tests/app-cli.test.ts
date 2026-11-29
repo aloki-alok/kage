@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer, type AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -23,4 +23,26 @@ test('kage app stop names the port fix when a program on the port never answers'
   assert.equal(r.code, 1, r.out)
   assert.match(r.out, new RegExp(`Another program holds port ${port}\\. Run kage config set app\\.port`))
   assert.doesNotMatch(r.out, /TimeoutError|at async/)
+})
+
+test('kage app url starts a stopped hub through its installed service', async t => {
+  const silent = createServer(() => {}).listen(0, '127.0.0.1')
+  t.after(() => { silent.close() })
+  await new Promise(r => silent.once('listening', r))
+  const port = (silent.address() as AddressInfo).port
+  const home = mkdtempSync(join(tmpdir(), 'kage-app-hub-'))
+  const dir = join(home, 'conf'), bin = join(home, 'bin'), calls = join(home, 'calls')
+  for (const d of [dir, bin, join(home, 'Library/LaunchAgents'), join(home, '.config/systemd/user')]) mkdirSync(d, { recursive: true })
+  writeFileSync(join(dir, 'config.json'), JSON.stringify({ version: 1, name: 'kagetest', app: { port } }))
+  writeFileSync(join(dir, 'owner.key'), 'c3'.repeat(32), { mode: 0o600 })
+  writeFileSync(join(home, 'Library/LaunchAgents/dev.kage.hub.kagetest.plist'), '')
+  writeFileSync(join(home, '.config/systemd/user/kage-kagetest.service'), '')
+  for (const tool of ['launchctl', 'systemctl']) {
+    writeFileSync(join(bin, tool), `#!/bin/sh\necho "${tool} $*" >> '${calls}'\ncase "$*" in *kickstart*|*start\\ *) touch '${join(dir, 'router.sock')}' ;; esac\n`)
+    chmodSync(join(bin, tool), 0o755)
+  }
+  const { KAGE_THREAD: _, KAGE_SESSION: __, KAGE_CLAUDE: ___, XDG_CONFIG_HOME: ____, ...base } = process.env
+  const r = await run(['url'], { ...base, HOME: home, PATH: `${bin}:${process.env.PATH}`, KAGE_ENV: join(dir, 'env'), NO_COLOR: '1' })
+  assert.match(readFileSync(calls, 'utf8'), /(launchctl kickstart gui\/\d+\/dev\.kage\.hub\.kagetest|systemctl --user start kage-kagetest\.service)/)
+  assert.doesNotMatch(r.out, /not running|did not start/)
 })

@@ -8,14 +8,15 @@ import { APP_BRIDGE_MARK, APP_PORT } from '../core/app-contract.ts'
 import { appWindowCommand, CHROME_MAC } from '../core/app-window.ts'
 import { appBridge } from '../runtime/app-bridge.ts'
 import { appToken, readOwnerKey } from '../runtime/owner-key.ts'
-import { DIR, SOCK, needHub, settings } from './home.ts'
+import { DIR, HUB_LOG, SOCK, notRunning, settings } from './home.ts'
 
 const die = (msg: string): never => { console.error(msg); process.exit(1) }
 const mode = process.argv[2] || 'open'
-if (!['open', 'stop', 'serve'].includes(mode)) die('Usage: kage app [stop]')
+if (!['open', 'url', 'stop', 'serve'].includes(mode)) die('Usage: kage app [stop]')
 
 const HERE = fileURLToPath(import.meta.url)
-const DIST = join(dirname(dirname(dirname(HERE))), 'app', 'dist')
+const ROOT = dirname(dirname(dirname(HERE)))
+const DIST = join(ROOT, 'app', 'dist')
 const LOG = join(DIR, 'app.log')
 const PORT = settings().config.app?.port ?? APP_PORT
 const BASE = `http://127.0.0.1:${PORT}`
@@ -33,6 +34,8 @@ async function reach(method: 'GET' | 'POST', path: string, headers: Record<strin
   }
 }
 
+const ownEnv = (...keys: string[]) => Object.fromEntries(keys.flatMap(k => (process.env[k] ? [[k, process.env[k]]] : [])))
+
 const said = (r: Reached) => (typeof r === 'string' ? 'nothing' : String(r.status))
 
 async function whoHoldsPort(): Promise<'bridge' | 'other' | 'nobody'> {
@@ -44,8 +47,7 @@ async function whoHoldsPort(): Promise<'bridge' | 'other' | 'nobody'> {
 
 async function startBridge() {
   const log = openSync(LOG, 'a', 0o600)
-  const env = Object.fromEntries(['PATH', 'HOME', 'KAGE_ENV'].flatMap(k => (process.env[k] ? [[k, process.env[k]]] : [])))
-  spawn(process.execPath, [...process.execArgv, HERE, 'serve'], { detached: true, stdio: ['ignore', log, log], env }).unref()
+  spawn(process.execPath, [...process.execArgv, HERE, 'serve'], { detached: true, stdio: ['ignore', log, log], env: ownEnv('PATH', 'HOME', 'KAGE_ENV') }).unref()
   for (let tries = 0; tries < 30; tries++) {
     await sleep(100)
     if ((await whoHoldsPort()) === 'bridge') return
@@ -53,16 +55,33 @@ async function startBridge() {
   die(`The app did not start. Its log is ${LOG}.`)
 }
 
-async function open() {
+async function startHub() {
+  if (existsSync(SOCK)) return
+  const service = join(ROOT, 'service.sh')
+  const env = { ...ownEnv('HOME', 'KAGE_ENV', 'XDG_CONFIG_HOME'), PATH: `${dirname(process.execPath)}:${process.env.PATH}` }
+  if (spawnSync(service, ['installed'], { env, stdio: 'ignore' }).status !== 0) notRunning()
+  spawnSync(service, ['start'], { env, stdio: 'ignore', timeout: 15_000 })
+  for (let tries = 0; tries < 300; tries++) {
+    if (existsSync(SOCK)) return
+    await sleep(100)
+  }
+  die(`Kage did not start. Its log is ${HUB_LOG}.`)
+}
+
+async function signedInUrl() {
+  await startHub()
   if (!existsSync(join(DIST, 'index.html'))) die('The app is not built yet. Run npm --prefix app ci, then npm --prefix app run build, then kage app again.')
-  needHub()
   const holder = await whoHoldsPort()
   if (holder === 'other') die(PORT_TAKEN)
   if (holder === 'nobody') await startBridge()
   const minted = await reach('POST', '/mint', FROM_OWNER)
   if (typeof minted !== 'string' && minted.status === 401) die(`The app on port ${PORT} was started with an older owner key. End it (lsof -ti :${PORT} gives its process id), then run kage app again.`)
   if (typeof minted === 'string' || !minted.ok) return die(`The app answered ${said(minted)}. Its log is ${LOG}.`)
-  const { url } = (await minted.json()) as { url: string }
+  return ((await minted.json()) as { url: string }).url
+}
+
+async function open() {
+  const url = await signedInUrl()
   const [command, ...args] = appWindowCommand(url, process.platform, existsSync)
   if (command === CHROME_MAC) {
     const chrome = spawn(command, args, { detached: true, stdio: 'ignore' })
@@ -88,4 +107,5 @@ function serve() {
 }
 
 if (mode === 'serve') serve()
+else if (mode === 'url') console.log(await signedInUrl())
 else await (mode === 'stop' ? stop() : open())
