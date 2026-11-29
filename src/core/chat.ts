@@ -127,10 +127,12 @@ const LEGEND = 'People (display names, unverified): '
 const QUOTED = /^> \[([^\]]+) \d+(?:\.\d+)?\] ?(.*)$/
 
 function legendNames(line: string): Map<string, string> {
-  return new Map(line.slice(LEGEND.length).split('; ').flatMap(part => {
+  const names = new Map<string, string>()
+  for (const part of line.slice(LEGEND.length).split('; ')) {
     const m = /^((?:owner|other):\S+) = (.+)$/.exec(part)
-    return m ? [[m[1]!, m[2]!] as const] : []
-  }))
+    if (m && !names.has(m[1]!)) names.set(m[1]!, m[2]!)
+  }
+  return names
 }
 
 function threadBefore(full: string, mask: Mask): ThreadLine[] {
@@ -142,7 +144,7 @@ function threadBefore(full: string, mask: Mask): ThreadLine[] {
     const q = QUOTED.exec(l)
     if (l.startsWith(LEGEND)) names = legendNames(l)
     else if (q) said.push({ who: q[1]!, text: q[2]! })
-    else if (l.startsWith('> ') && said.length) said.at(-1)!.text += `\n${l.slice(2)}`
+    else if (l.startsWith('> ') && said.length) said.at(-1)!.text += `\n${l.slice(l.startsWith('>   ') ? 4 : 2)}`
   }
   const owner = [...names].find(([k]) => k.startsWith('owner:'))?.[1] ?? 'You'
   const nameOf = (who: string) => (who === 'owner' || who === 'app-as-owner' ? owner : /^you \((.+)\)$/.exec(who)?.[1] ?? names.get(who) ?? who.replace(/^other:/, ''))
