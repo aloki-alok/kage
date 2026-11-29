@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from 'react';
-import { Shell } from '../design/Shell.tsx';
+import { useState } from 'react';
+import { Shell, type SideParts } from '../design/Shell.tsx';
 import { Composer } from '../design/Composer.tsx';
 import { Banner } from '../design/Feedback.tsx';
 import { Hero } from '../design/Hero.tsx';
@@ -9,7 +9,7 @@ import type { SideRow, Sidebar } from '../hub-client/sidebar.ts';
 import { usd, useSpend } from './Details.tsx';
 import styles from './App.module.css';
 
-function greeting(hour: number) {
+export function greeting(hour: number) {
   return hour < 5 ? 'Up late' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
 }
 
@@ -31,9 +31,9 @@ function TodayAtAGlance({ sidebar, approvals, onOpen, onDecide }: { sidebar: Sid
   );
 }
 
-type NewChatProps = { nav: ReactNode; navFoot: ReactNode; sidebar?: Sidebar; approvals: number; onOpen: (row: SideRow) => void; onDecide: () => void; onStarted: (key: string, title: string) => void };
+type NewChatProps = { side: SideParts; sidebar?: Sidebar; approvals: number; onOpen: (row: SideRow) => void; onDecide: () => void; onStarted: (key: string, title: string) => void };
 
-export function NewChat({ nav, navFoot, sidebar, approvals, onOpen, onDecide, onStarted }: NewChatProps) {
+export function NewChat({ side, sidebar, approvals, onOpen, onDecide, onStarted }: NewChatProps) {
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState<string>();
@@ -51,7 +51,7 @@ export function NewChat({ nav, navFoot, sidebar, approvals, onOpen, onDecide, on
   }
 
   return (
-    <Shell nav={nav} navFoot={navFoot} title="New chat">
+    <Shell side={side} title="New chat">
       <div className={styles.welcome}>
         <Hero word="kage" />
         <p className={styles.greeting}>{greeting(new Date().getHours())}</p>

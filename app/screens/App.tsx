@@ -8,7 +8,7 @@ import { Banner, EmptyState, Skeleton } from '../design/Feedback.tsx';
 import { fetchHealth, type Health } from '../hub-client/health.ts';
 import { openLive } from '../hub-client/live.ts';
 import { MAIN_ROW, readSidebar, rowId, type Sidebar } from '../hub-client/sidebar.ts';
-import { ConnectorsFoot, SidebarNav, type Home } from './SidebarNav.tsx';
+import { sideParts, useNavState, type Home } from './SidebarNav.tsx';
 import { ChatScreen } from './ChatScreen.tsx';
 import { useInbox } from './useInbox.ts';
 import { NewChat } from './NewChat.tsx';
@@ -40,9 +40,8 @@ function Body({ health, checking, onRetry }: { health: Health | undefined; check
 const EMPTY: Sidebar = { pinned: MAIN_ROW, needs: [], chats: [], known: [], jobs: [], kagelets: [], connectors: [] };
 
 function homeStatus(sidebar: Sidebar, cards: number): Home {
-  const waiting = cards + sidebar.needs.length, working = sidebar.pinned.mark === 'work';
-  const wait = waiting ? `${waiting} need${waiting === 1 ? 's' : ''} you` : '';
-  return { working, urgent: waiting > 0, status: working ? ['Working', wait].filter(Boolean).join(' · ') : wait || 'All quiet' };
+  const working = sidebar.chats.find(g => g.title === 'Working')?.rows.length ?? 0;
+  return { needs: cards + sidebar.needs.length, working: working + (sidebar.pinned.mark === 'work' ? 1 : 0) };
 }
 
 function freshRow(sidebar: Sidebar, row: SideRow): SideRow {
@@ -110,23 +109,26 @@ export function App() {
   const ready = health?.kind === 'ready';
   const decisions = useDecisions(sidebar, cards);
   const compose = useCallback(() => { setView('new'); setOpenRow(undefined); }, []);
+  const nav = useNavState();
   useNewChatKey(ready, compose);
 
   const row = sidebar && (openRow ? freshRow(sidebar, openRow) : sidebar.pinned);
   const openChat = (next: SideRow) => { setView('row'); setOpenRow(next); };
   const decide = (at?: string) => { setView('decide'); decisions.goTo(at); };
   const open = (next: SideRow) => (next.kind === 'needs' ? decide(rowId(next)) : openChat(next));
-  const nav = sidebar && <SidebarNav sidebar={sidebar} home={homeStatus(sidebar, cards.length)} selected={view === 'decide' ? decisions.current?.id : view !== 'row' || !row ? undefined : rowId(row)} composing={view === 'new'} onNew={ready ? compose : undefined} onSelect={open} />;
-  const navFoot = sidebar && <ConnectorsFoot rows={sidebar.connectors} selected={view === 'connectors'} onOpen={() => setView('connectors')} />;
+  const side = sidebar ? sideParts({
+    nav, sidebar, home: homeStatus(sidebar, cards.length), selected: view === 'decide' ? decisions.current?.id : view !== 'row' || !row ? undefined : rowId(row),
+    composing: view === 'new', onNew: ready ? compose : undefined, onSelect: open, connectorsOpen: view === 'connectors', onConnectors: () => setView('connectors'),
+  }) : { body: undefined };
 
   const places = sidebar ? [...sidebar.chats.flatMap(group => group.rows), ...sidebar.kagelets, ...sidebar.jobs] : [];
   const placeOf = (key: string) => places.find(r => r.key === key || r.opens?.includes(key))?.title;
-  if (ready && view === 'connectors') return <Connectors nav={nav} navFoot={navFoot} />;
-  if (ready && view === 'decide') return <Decide nav={nav} navFoot={navFoot} decisions={decisions} placeOf={placeOf} onCardAnswered={answered} onOpenChat={openChat} />;
-  if (ready && view === 'new') return <NewChat nav={nav} navFoot={navFoot} sidebar={sidebar} approvals={cards.length} onOpen={open} onDecide={() => decide()} onStarted={(key, title) => open({ kind: 'chat', key, title, mark: 'work', meta: 'now', opens: [key] })} />;
-  if (ready && row && sidebar) return <ChatScreen nav={nav} navFoot={navFoot} row={row} sidebar={sidebar} cards={{ all: cards, placeOf, answered }} notes={notes} names={names} onOpen={open} />;
+  if (ready && view === 'connectors') return <Connectors side={side} />;
+  if (ready && view === 'decide') return <Decide side={side} decisions={decisions} placeOf={placeOf} onCardAnswered={answered} onOpenChat={openChat} />;
+  if (ready && view === 'new') return <NewChat side={side} sidebar={sidebar} approvals={cards.length} onOpen={open} onDecide={() => decide()} onStarted={(key, title) => open({ kind: 'chat', key, title, mark: 'work', meta: 'now', opens: [key] })} />;
+  if (ready && row && sidebar) return <ChatScreen side={side} row={row} sidebar={sidebar} cards={{ all: cards, placeOf, answered }} notes={notes} names={names} onOpen={open} />;
   return (
-    <Shell nav={nav} navFoot={navFoot} title="Kage">
+    <Shell side={side} title="Kage">
       <Body health={health} checking={checking} onRetry={check} />
     </Shell>
   );

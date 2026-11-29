@@ -1,18 +1,20 @@
 import { useEffect, useRef, useState } from 'react';
-import { NavGroup, NavHome, NavMore, NavRow, NavTabs, SearchField } from '../design/Nav.tsx';
+import { IconButton } from '../design/Button.tsx';
+import { Icon } from '../design/Icon.tsx';
+import { NavGreeting, NavGroup, NavLink, NavMore, NavRow, SearchField } from '../design/Nav.tsx';
+import type { SideParts } from '../design/Shell.tsx';
 import type { SideRow, Sidebar } from '../hub-client/sidebar.ts';
 import { matchRows, rowId } from '../hub-client/sidebar.ts';
+import { greeting } from './NewChat.tsx';
 import styles from './App.module.css';
 
-type Tab = 'chats' | 'automations';
-const TABS = [{ id: 'chats', label: 'Chats' }, { id: 'automations', label: 'Automations' }] as const;
 const NEEDS_SHOWN = 5;
 
 type Open = { selected?: string; onSelect: (row: SideRow) => void };
 
-function Rows({ rows, selected, onSelect }: { rows: SideRow[] } & Open) {
+function Rows({ rows, quiet, selected, onSelect }: { rows: SideRow[]; quiet?: boolean } & Open) {
   return rows.map(row => (
-    <NavRow key={rowId(row)} title={row.title} sub={row.sub} mark={row.mark} meta={row.meta} selected={rowId(row) === selected} onSelect={() => onSelect(row)} />
+    <NavRow key={rowId(row)} title={row.title} sub={row.sub} state={quiet ? undefined : row.mark} meta={row.meta || row.sub} selected={rowId(row) === selected} onSelect={() => onSelect(row)} />
   ));
 }
 
@@ -26,8 +28,8 @@ function Needs({ rows, ...open }: { rows: SideRow[] } & Open) {
   if (!rows.length) return null;
   const shown = all ? rows : rows.slice(0, NEEDS_SHOWN);
   return (
-    <NavGroup title="Needs you" count={rows.length}>
-      <Rows rows={shown} {...open} />
+    <NavGroup title="Needs you" count={rows.length} tone="needs">
+      <Rows rows={shown} quiet {...open} />
       {rows.length > NEEDS_SHOWN && <NavMore label={all ? 'Show fewer' : `Show ${rows.length - NEEDS_SHOWN} more`} onClick={() => setAll(a => !a)} />}
     </NavGroup>
   );
@@ -48,53 +50,62 @@ function Chats({ sidebar, ...open }: { sidebar: Sidebar } & Open) {
   );
 }
 
-function useSearchKey(input: React.RefObject<HTMLInputElement | null>) {
+export function useNavState() {
+  const [automations, setAutomations] = useState(false);
+  const [searching, setSearching] = useState(false);
+  const [query, setQuery] = useState('');
+  const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key.toLowerCase() !== 'k' || !event.metaKey || event.shiftKey || event.altKey || document.querySelector('[role=dialog]')) return;
       event.preventDefault();
+      setSearching(true);
       input.current?.focus();
       input.current?.select();
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [input]);
+  }, []);
+  useEffect(() => { if (searching) input.current?.focus(); }, [searching]);
+  const closeSearch = () => { setSearching(false); setQuery(''); };
+  return { automations, setAutomations, searching, setSearching, closeSearch, query, setQuery, input };
 }
 
-export type Home = { status: string; working: boolean; urgent: boolean };
+export type NavState = ReturnType<typeof useNavState>;
+export type Home = { needs: number; working: number };
 
-export function SidebarNav({ sidebar, home, composing, onNew, ...open }: { sidebar: Sidebar; home: Home; composing: boolean; onNew?: () => void } & Open) {
-  const [tab, setTab] = useState<Tab>('chats');
-  const [query, setQuery] = useState('');
-  const input = useRef<HTMLInputElement>(null);
-  useSearchKey(input);
-  const found = query.trim() ? matchRows(sidebar, query) : undefined;
+type SideProps = { nav: NavState; sidebar: Sidebar; home: Home; composing: boolean; onNew?: () => void; connectorsOpen: boolean; onConnectors: () => void } & Open;
+
+export function sideParts({ nav, sidebar, home, composing, onNew, connectorsOpen, onConnectors, ...open }: SideProps): SideParts {
+  const off = sidebar.connectors.filter(r => r.meta !== 'on').length;
+  return {
+    tools: <>
+      <IconButton label="Search ⌘K" pressed={nav.searching} onClick={() => (nav.searching ? nav.closeSearch() : nav.setSearching(true))}><Icon name="search" /></IconButton>
+      {onNew && <IconButton label="New chat ⌘N" pressed={composing} onClick={onNew}><Icon name="plus" /></IconButton>}
+    </>,
+    body: <SidebarBody nav={nav} sidebar={sidebar} home={home} {...open} />,
+    foot: <>
+      <NavLink label="Automations" current={nav.automations} onClick={() => nav.setAutomations(on => !on)} />
+      {sidebar.connectors.length > 0 && <NavLink label="Connectors" current={connectorsOpen} onClick={onConnectors} />}
+      {off > 0 && <span className={styles.footMeta}>{off} off</span>}
+    </>,
+  };
+}
+
+function SidebarBody({ nav, sidebar, home, ...open }: { nav: NavState; sidebar: Sidebar; home: Home } & Open) {
+  const found = nav.query.trim() ? matchRows(sidebar, nav.query) : undefined;
   return (
     <>
-      <SearchField ref={input} value={query} onChange={setQuery} />
-      <div className={styles.navGap} />
-      {onNew && <NavRow title="New chat" mark="compose" meta="⌘N" selected={composing} onSelect={onNew} />}
-      <NavHome {...home} selected={open.selected === rowId(sidebar.pinned)} onSelect={() => open.onSelect(sidebar.pinned)} />
-      <div className={styles.navGap} />
+      {nav.searching && <SearchField ref={nav.input} value={nav.query} onChange={nav.setQuery} onClose={nav.closeSearch} />}
+      <NavGreeting greeting={greeting(new Date().getHours())} {...home} selected={open.selected === rowId(sidebar.pinned)} onSelect={() => open.onSelect(sidebar.pinned)} />
       {found ? (
-        found.length ? <Group title="Results" rows={found} {...open} /> : <p className={styles.navNone}>Nothing matches “{query.trim()}”</p>
-      ) : (
+        found.length ? <Group title="Results" rows={found} {...open} /> : <p className={styles.navNone}>Nothing matches “{nav.query.trim()}”</p>
+      ) : nav.automations ? (
         <>
-          <NavTabs tabs={TABS} value={tab} onChange={setTab} />
-          {tab === 'chats'
-            ? <Chats sidebar={sidebar} {...open} />
-            : <>
-                <Group title="Kagelets" rows={sidebar.kagelets} {...open} />
-                <Group title="Jobs" rows={sidebar.jobs} {...open} />
-              </>}
+          <Group title="Kagelets" rows={sidebar.kagelets} {...open} />
+          <Group title="Jobs" rows={sidebar.jobs} {...open} />
         </>
-      )}
+      ) : <Chats sidebar={sidebar} {...open} />}
     </>
   );
-}
-
-export function ConnectorsFoot({ rows, selected, onOpen }: { rows: SideRow[]; selected: boolean; onOpen: () => void }) {
-  if (!rows.length) return null;
-  const off = rows.filter(r => r.meta !== 'on').length;
-  return <NavRow title="Connectors" meta={off ? `${off} off` : undefined} mark="plug" selected={selected} onSelect={onOpen} />;
 }

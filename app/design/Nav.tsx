@@ -1,63 +1,49 @@
 import { forwardRef, type ComponentProps, type ReactNode } from 'react';
 import { Mark } from './Mark.tsx';
 import { Cast } from './Cast.tsx';
-import { Label, Count } from './Label.tsx';
 import { Icon } from './Icon.tsx';
 import { Kbd } from './Button.tsx';
 import styles from './Nav.module.css';
 
+type MarkKind = ComponentProps<typeof Mark>['kind'];
+
 type NavRowProps = {
   title: string;
   sub?: string;
-  mark?: ComponentProps<typeof Mark>['kind'];
+  state?: MarkKind;
   meta?: ReactNode;
   selected?: boolean;
   onSelect?: () => void;
 };
 
-const SAID: Partial<Record<NonNullable<NavRowProps['mark']>, string>> = { needs: 'Needs you', work: 'Working', failed: 'Failed', pause: 'Paused', watch: 'Watching' };
+const SAID: Partial<Record<MarkKind, string>> = { needs: 'Needs you', work: 'Working', failed: 'Failed', pause: 'Paused' };
 
-export function NavRow({ title, sub, mark = 'idle', meta, selected = false, onSelect }: NavRowProps) {
+export function NavRow({ title, sub, state, meta, selected = false, onSelect }: NavRowProps) {
+  const said = state && SAID[state];
   return (
-    <button type="button" className={styles.row} data-two={sub ? true : undefined} aria-current={selected || undefined} onClick={onSelect} title={sub ? `${title}\n${sub}` : title}>
-      <Mark kind={mark} label={SAID[mark]} />
-      <span className={styles.lines}>
-        <span className={styles.line}>
-          <span className={styles.title}>{title}</span>
-          {meta ? <span className={styles.meta}>{meta}</span> : null}
-        </span>
-        {sub && <span className={styles.sub}>{sub}</span>}
-      </span>
+    <button type="button" className={styles.row} aria-current={selected || undefined} onClick={onSelect} title={sub ? `${title}\n${sub}` : title}>
+      <span className={styles.title}>{title}</span>
+      {said ? <span className={styles.state}><Mark kind={state} label={said} /></span> : meta ? <span className={styles.meta}>{meta}</span> : null}
     </button>
   );
 }
 
-export function NavHome({ status, working, urgent, selected, onSelect }: { status: string; working: boolean; urgent: boolean; selected: boolean; onSelect: () => void }) {
+type GreetingProps = { greeting: string; needs: number; working: number; selected: boolean; onSelect: () => void };
+
+export function NavGreeting({ greeting, needs, working, selected, onSelect }: GreetingProps) {
+  const waits = needs ? `${needs} need${needs === 1 ? 's' : ''} you` : '';
+  const busy = working ? `${working} working` : '';
   return (
-    <button type="button" className={styles.home} aria-current={selected || undefined} onClick={onSelect}>
-      <span className={styles.tile} aria-hidden><Cast text="k" size="tile" /></span>
-      <span className={styles.lines}>
-        <span className={styles.homeTitle}>Kage</span>
-        <span className={styles.homeStatus} data-urgent={urgent || undefined} aria-live="polite">{working && <Mark kind="work" />}{status}</span>
+    <button type="button" className={styles.hello} aria-current={selected || undefined} onClick={onSelect} aria-label={`Open the Kage chat. ${[waits, busy].filter(Boolean).join(', ') || 'All quiet'}`}>
+      <span className={styles.word}><Cast text="kage" size="hello" /></span>
+      <span className={styles.greeting}>{greeting}</span>
+      <span className={styles.status} aria-live="polite">
+        {waits && <span className={styles.waits}>{waits}</span>}
+        {waits && busy && ' · '}
+        {busy}
+        {!waits && !busy && 'All quiet'}
       </span>
     </button>
-  );
-}
-
-export function NavTabs<T extends string>({ tabs, value, onChange }: { tabs: readonly { id: T; label: string }[]; value: T; onChange: (id: T) => void }) {
-  return (
-    <div className={styles.tabs} role="tablist" onKeyDown={event => {
-      const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
-      if (!step) return;
-      event.preventDefault();
-      const at = tabs.findIndex(t => t.id === value), next = tabs[(at + step + tabs.length) % tabs.length]!;
-      onChange(next.id);
-      event.currentTarget.querySelector<HTMLButtonElement>(`[data-tab="${next.id}"]`)?.focus();
-    }}>
-      {tabs.map(t => (
-        <button key={t.id} type="button" role="tab" data-tab={t.id} aria-selected={t.id === value} tabIndex={t.id === value ? 0 : -1} className={styles.tab} onClick={() => onChange(t.id)}>{t.label}</button>
-      ))}
-    </div>
   );
 }
 
@@ -65,18 +51,25 @@ export function NavMore({ label, onClick }: { label: string; onClick: () => void
   return <button type="button" className={styles.more} onClick={onClick}>{label}</button>;
 }
 
-export function NavGroup({ title, count, children }: { title: string; count?: number; children: ReactNode }) {
+export function NavGroup({ title, count, tone, children }: { title: string; count?: number; tone?: 'needs'; children: ReactNode }) {
   return (
     <section className={styles.group} aria-label={title}>
-      <div className={styles.head}><Label aside={count === undefined ? undefined : <Count n={count} />}>{title}</Label></div>
+      <h3 className={styles.head} data-tone={tone}>
+        <span>{title}</span>
+        {count !== undefined && <span className={styles.count}>{count}</span>}
+      </h3>
       {children}
     </section>
   );
 }
 
-type SearchProps = { value: string; onChange: (value: string) => void };
+export function NavLink({ label, current, onClick }: { label: string; current: boolean; onClick: () => void }) {
+  return <button type="button" className={styles.link} aria-pressed={current} onClick={onClick}>{label}</button>;
+}
 
-export const SearchField = forwardRef<HTMLInputElement, SearchProps>(function SearchField({ value, onChange }, ref) {
+type SearchProps = { value: string; onChange: (value: string) => void; onClose?: () => void };
+
+export const SearchField = forwardRef<HTMLInputElement, SearchProps>(function SearchField({ value, onChange, onClose }, ref) {
   return (
     <label className={styles.search}>
       <Icon name="search" size={14} />
@@ -88,7 +81,12 @@ export const SearchField = forwardRef<HTMLInputElement, SearchProps>(function Se
         aria-label="Search chats and automations"
         value={value}
         onChange={event => onChange(event.target.value)}
-        onKeyDown={event => { if (event.key === 'Escape' && value) { event.preventDefault(); onChange(''); } }}
+        onKeyDown={event => {
+          if (event.key !== 'Escape') return;
+          event.preventDefault();
+          if (value) onChange('');
+          else onClose?.();
+        }}
       />
       {!value && <span className={styles.key}><Kbd>⌘K</Kbd></span>}
     </label>

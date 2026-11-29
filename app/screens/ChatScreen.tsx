@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { Shell } from '../design/Shell.tsx';
+import { Shell, type SideParts } from '../design/Shell.tsx';
 import { Attachments, Bubble, CodeBlock, Markdown, StepLine, type Attachment } from '../design/Chat.tsx';
 import { Composer } from '../design/Composer.tsx';
 import { Banner, Skeleton } from '../design/Feedback.tsx';
@@ -205,9 +205,9 @@ function heading(row: SideRow): { title: string; sub?: string } {
   }
 }
 
-type Props = { nav: ReactNode; navFoot: ReactNode; row: SideRow; sidebar: Sidebar; cards: Cards; notes: Note[]; names: Record<string, string>; onOpen: (row: SideRow) => void };
+type Props = { side: SideParts; row: SideRow; sidebar: Sidebar; cards: Cards; notes: Note[]; names: Record<string, string>; onOpen: (row: SideRow) => void };
 
-export function ChatScreen({ nav, navFoot, row, sidebar, cards, notes, names, onOpen }: Props) {
+export function ChatScreen({ side, row, sidebar, cards, notes, names, onOpen }: Props) {
   const key = chatKeyOf(row, sidebar.known), working = row.mark === 'work';
   const state = useChatLog(key);
   const entries = state.log?.entries ?? [];
@@ -245,8 +245,7 @@ export function ChatScreen({ nav, navFoot, row, sidebar, cards, notes, names, on
   const toggle = <IconButton label={detailsOpen ? 'Hide details' : 'Show details'} pressed={detailsOpen} onClick={() => setDetailsOpen(!detailsOpen)}><Icon name="panel" /></IconButton>;
   return (
     <Shell
-      nav={nav}
-      navFoot={navFoot}
+      side={side}
       title={title}
       sub={sub}
       tools={toggle}

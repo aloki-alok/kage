@@ -1,10 +1,10 @@
 import { useEffect, type ReactNode } from 'react';
-import { Wordmark } from './Cast.tsx';
 import styles from './Shell.module.css';
 
+export type SideParts = { tools?: ReactNode; body: ReactNode; foot?: ReactNode };
+
 type ShellProps = {
-  nav: ReactNode;
-  navFoot?: ReactNode;
+  side: SideParts;
   title: string;
   sub?: ReactNode;
   tools?: ReactNode;
@@ -15,7 +15,7 @@ type ShellProps = {
   onClosePanel?: () => void;
 };
 
-export function Shell({ nav, navFoot, title, sub, tools, children, composer, panel, panelOpen = false, onClosePanel }: ShellProps) {
+export function Shell({ side, title, sub, tools, children, composer, panel, panelOpen = false, onClosePanel }: ShellProps) {
   useEffect(() => {
     if (!panelOpen || !onClosePanel) return;
     const closeOnEscape = (event: KeyboardEvent) => {
@@ -30,9 +30,9 @@ export function Shell({ nav, navFoot, title, sub, tools, children, composer, pan
     <div className={styles.frame}>
       <div className={styles.window} data-panel={panelOpen || undefined}>
         <nav className={styles.side} aria-label="Kage">
-          <div className={styles.top} data-tauri-drag-region><Wordmark /></div>
-          <div className={styles.nav}>{nav}</div>
-          {navFoot && <div className={styles.foot}>{navFoot}</div>}
+          <div className={styles.top} data-tauri-drag-region>{side.tools}</div>
+          <div className={styles.nav}>{side.body}</div>
+          {side.foot && <div className={styles.foot}>{side.foot}</div>}
         </nav>
         <main className={styles.main}>
           <header className={styles.bar} data-tauri-drag-region>

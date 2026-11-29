@@ -1,11 +1,11 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 import type { AppCard } from '../../src/core/app-contract.ts';
 import { AskCard } from '../design/AskCard.tsx';
 import { Button } from '../design/Button.tsx';
 import { Composer } from '../design/Composer.tsx';
 import { Banner } from '../design/Feedback.tsx';
 import { Party } from '../design/Party.tsx';
-import { Shell } from '../design/Shell.tsx';
+import { Shell, type SideParts } from '../design/Shell.tsx';
 import { act } from '../hub-client/chat.ts';
 import { afterAnswer, answerFor, decisionQueue, pick, sameThread, stillListed, type Decision } from '../hub-client/decisions.ts';
 import { rowId, type SideRow, type Sidebar } from '../hub-client/sidebar.ts';
@@ -83,11 +83,11 @@ function Ask({ decision, sending, onAnswer, onSkip, onOpen }: AskProps) {
 }
 
 type DecideProps = {
-  nav: ReactNode; navFoot: ReactNode; decisions: Decisions;
+  side: SideParts; decisions: Decisions;
   placeOf: (key: string) => string | undefined; onCardAnswered: (id: string) => void; onOpenChat: (row: SideRow) => void;
 };
 
-export function Decide({ nav, navFoot, decisions, placeOf, onCardAnswered, onOpenChat }: DecideProps) {
+export function Decide({ side, decisions, placeOf, onCardAnswered, onOpenChat }: DecideProps) {
   const { queue, index, current, go, done } = decisions;
   const [drafts, setDrafts] = useState<Readonly<Record<string, string>>>({});
   const [sending, setSending] = useState<string>();
@@ -109,7 +109,7 @@ export function Decide({ nav, navFoot, decisions, placeOf, onCardAnswered, onOpe
 
   const ask = current?.kind === 'ask' ? current : undefined;
   return (
-    <Shell nav={nav} navFoot={navFoot} title="Needs you" sub={current && `${index + 1} of ${queue.length}`}
+    <Shell side={side} title="Needs you" sub={current && `${index + 1} of ${queue.length}`}
       composer={ask && <Composer value={draft} onChange={text => current && setDrafts(d => ({ ...d, [current.id]: text }))} onSend={() => void answer(draft)} busy={sending !== undefined} placeholder="Or answer in your own words" />}>
       {problem && <div className={styles.banner}><Banner>{problem}</Banner></div>}
       {!current && <Party word="done">Nothing waits on you.</Party>}

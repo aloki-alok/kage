@@ -1,6 +1,5 @@
 .banner { margin-bottom: 22px; }
 .decision { border: 0; margin: 0; padding: 0; min-width: 0; }
-.navGap { height: 14px; }
 .pending { opacity: 0.55; }
 .note { color: var(--text-3); }
 .welcome { min-height: calc(100dvh - 104px); display: grid; align-content: center; gap: 16px; padding-bottom: 40px; }
@@ -13,6 +12,7 @@
 .folded { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; margin-bottom: 22px; }
 .folded > * { margin: 0; }
 .who { font-size: 11.5px; color: var(--text-3); }
+.footMeta { margin-left: auto; color: var(--text-3); }
 .navNone { margin: 4px 8px; font-size: 12px; color: var(--text-3); }
 .wake { margin: 0 0 16px; font-size: 12px; color: var(--text-3); }
 .wake summary { display: flex; align-items: center; gap: 6px; cursor: pointer; list-style: none; min-width: 0; }

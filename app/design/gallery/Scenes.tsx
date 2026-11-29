@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { Shell } from '../Shell.tsx';
-import { NavGroup, NavRow, SearchField } from '../Nav.tsx';
+import { NavGreeting, NavGroup, NavLink, NavRow, SearchField } from '../Nav.tsx';
 import { Attachments, Bubble, Prose, CodeBlock, StepLine } from '../Chat.tsx';
 import { AskCard, AnsweredAsk } from '../AskCard.tsx';
 import { Composer } from '../Composer.tsx';
@@ -10,8 +10,6 @@ import { Party } from '../Party.tsx';
 import { Button, IconButton } from '../Button.tsx';
 import { Menu } from '../Overlays.tsx';
 import { Icon } from '../Icon.tsx';
-import { Mark } from '../Mark.tsx';
-import { Dep } from '../Label.tsx';
 import { EmptyState, Skeleton, Banner } from '../Feedback.tsx';
 import * as data from './fixtures.ts';
 import styles from './gallery.module.css';
@@ -23,29 +21,30 @@ type Row = (typeof data.chats)[number];
 const keepEmpty = (value: string) => value.length;
 
 function Rows({ rows, selected }: { rows: Row[]; selected?: string }) {
-  return <>{rows.map(row => <NavRow key={row.title} {...row} selected={row.title === selected} />)}</>;
+  return <>{rows.map(row => <NavRow key={row.title} title={row.title} state={row.mark} meta={row.meta} selected={row.title === selected} />)}</>;
 }
 
 function Sidebar({ scene }: { scene: SceneName }) {
   const current = scene === 'stress' ? data.longTitle : data.chats[0]?.title;
-  if (scene === 'loading') return <><SearchField value="" onChange={keepEmpty} /><div className={styles.navSkeleton}><Skeleton lines={[40, 90, 70, 80, 35, 85, 60]} /></div></>;
-  if (scene === 'empty') return <SearchField value="" onChange={keepEmpty} />;
+  const hello = <NavGreeting greeting="Good afternoon" needs={scene === 'needs' ? 1 : scene === 'stress' ? 20 : 0} working={1} selected={false} onSelect={() => undefined} />;
+  if (scene === 'loading') return <>{hello}<div className={styles.navSkeleton}><Skeleton lines={[40, 90, 70, 80, 35, 85, 60]} /></div></>;
+  if (scene === 'empty') return hello;
   const chatRows = scene === 'done' ? data.chats.map(row => (row.mark === 'needs' ? { ...row, mark: 'done' as const, meta: 'now' } : row)) : data.chats;
   return (
     <>
-      <SearchField value="" onChange={keepEmpty} />
-      <div className={styles.navGap} />
-      {scene === 'needs' && <NavGroup title="Needs you" count={1}><NavRow title="Retry 1,204 calls?" mark="needs" meta="now" /></NavGroup>}
-      {scene === 'stress' && <NavGroup title="Needs you" count={20}><NavRow title={data.longTitle} mark="needs" meta="now" selected /></NavGroup>}
-      <NavGroup title="Chats" count={scene === 'stress' ? 500 : chatRows.length}><Rows rows={scene === 'stress' ? data.manyChats : chatRows} selected={current} /></NavGroup>
+      {scene === 'stress' && <SearchField value="" onChange={keepEmpty} />}
+      {hello}
+      {scene === 'needs' && <NavGroup title="Needs you" count={1} tone="needs"><NavRow title="Retry 1,204 calls?" meta="now" /></NavGroup>}
+      {scene === 'stress' && <NavGroup title="Needs you" count={20} tone="needs"><NavRow title={data.longTitle} meta="now" selected /></NavGroup>}
+      <NavGroup title="Today" count={scene === 'stress' ? 500 : chatRows.length}><Rows rows={scene === 'stress' ? data.manyChats : chatRows} selected={current} /></NavGroup>
       <NavGroup title="Jobs" count={data.jobs.length}><Rows rows={data.jobs} /></NavGroup>
       <NavGroup title="Kagelets" count={data.kagelets.length}><Rows rows={data.kagelets} /></NavGroup>
     </>
   );
 }
 
-function Connectors({ offline }: { offline: boolean }) {
-  return <><Mark kind={offline ? 'failed' : 'plug'} /><Dep>{offline ? 'Hub not reachable' : 'Slack  GitHub  Email'}</Dep></>;
+function SideFoot({ offline }: { offline: boolean }) {
+  return <><NavLink label="Automations" current={false} onClick={() => undefined} /><NavLink label="Connectors" current={false} onClick={() => undefined} /><span className={styles.footMeta}>{offline ? 'Hub not reachable' : '1 off'}</span></>;
 }
 
 function FoundPanel({ onClose }: { onClose: () => void }) {
@@ -139,8 +138,11 @@ export function Scene({ scene, panel, menuOpen }: { scene: SceneName; panel: boo
   const title = scene === 'stress' ? data.longTitle : scene === 'empty' ? 'New chat' : scene === 'loading' ? '' : 'Why did dials drop on Tuesday?';
   return (
     <Shell
-      nav={<Sidebar scene={scene} />}
-      navFoot={<Connectors offline={scene === 'offline'} />}
+      side={{
+        tools: <><IconButton label="Search ⌘K"><Icon name="search" /></IconButton><IconButton label="New chat ⌘N"><Icon name="plus" /></IconButton></>,
+        body: <Sidebar scene={scene} />,
+        foot: <SideFoot offline={scene === 'offline'} />,
+      }}
       title={title}
       sub={scene === 'empty' || scene === 'loading' ? undefined : 'Slack · #ops'}
       tools={<Tools panelOpen={panelOpen} onToggle={() => setPanelOpen(open => !open)} menuOpen={menuOpen} />}

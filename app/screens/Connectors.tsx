@@ -1,5 +1,5 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { Shell } from '../design/Shell.tsx';
+import { useEffect, useState } from 'react';
+import { Shell, type SideParts } from '../design/Shell.tsx';
 import { Mark } from '../design/Mark.tsx';
 import { Button } from '../design/Button.tsx';
 import { Skeleton, Banner } from '../design/Feedback.tsx';
@@ -51,12 +51,12 @@ function Row({ c, now }: { c: ConnectorView; now: number }) {
   );
 }
 
-export function Connectors({ nav, navFoot }: { nav: ReactNode; navFoot: ReactNode }) {
+export function Connectors({ side }: { side: SideParts }) {
   const list = useConnectors(), now = Date.now();
   const look = Array.isArray(list) ? list.filter(c => c.state === 'trouble').length : 0;
   const sub = !Array.isArray(list) ? undefined : look ? `${look} need${look === 1 ? 's' : ''} a look` : `${list.filter(c => c.state === 'on').length} of ${list.length} on`;
   return (
-    <Shell nav={nav} navFoot={navFoot} title="Connectors" sub={sub}>
+    <Shell side={side} title="Connectors" sub={sub}>
       {list === undefined && <Skeleton lines={[70, 60, 75, 55]} />}
       {list === 'failed' && <div className={styles.banner}><Banner>Could not load connectors. Kage tries again in a few seconds.</Banner></div>}
       {Array.isArray(list) && <ul className={styles.list}>{list.map(c => <Row key={c.name} c={c} now={now} />)}</ul>}
