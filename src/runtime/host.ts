@@ -17,7 +17,8 @@ const CHILD_ENV = Object.fromEntries(Object.entries({ PATH: process.env.PATH, TZ
 type Found = { gauges: Reading['gauges']; counters: Reading['counters']; missing: Reading['missing'] }
 type Source = { name: string; read: (f: Found) => Promise<void> }
 
-const exec = (cmd: string, args: string[]) => promisify(execFile)(cmd, args, { timeout: PROBE_TIMEOUT_MS, maxBuffer: OUTPUT_LIMIT, encoding: 'utf8', env: CHILD_ENV }).then(r => r.stdout)
+export const hostExec = (cmd: string, args: string[], timeout = PROBE_TIMEOUT_MS) => promisify(execFile)(cmd, args, { timeout, maxBuffer: OUTPUT_LIMIT, encoding: 'utf8', env: CHILD_ENV }).then(r => r.stdout)
+const exec = (cmd: string, args: string[]) => hostExec(cmd, args)
 const withTimeout = <T>(p: Promise<T>) => Promise.race([p, new Promise<never>((_, no) => setTimeout(() => no(new Error(`timed out after ${PROBE_TIMEOUT_MS} ms`)), PROBE_TIMEOUT_MS).unref())])
 const file = (path: string) => withTimeout(readFile(path, 'utf8'))
 
