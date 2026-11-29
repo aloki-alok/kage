@@ -7,6 +7,7 @@
     "frontendDist": "stage/ui"
   },
   "app": {
+    "withGlobalTauri": true,
     "windows": [],
     "security": {
       "csp": null

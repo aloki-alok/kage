@@ -1,4 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { APP_STREAMED } from '../../src/core/app-contract.ts';
+import { notify, setBadge } from '../host/alerts.ts';
+import { alertsBetween, badgeCount } from '../hub-client/alerts.ts';
 import { Shell } from '../design/Shell.tsx';
 import { Kbd } from '../design/Button.tsx';
 import { Banner, EmptyState, Skeleton } from '../design/Feedback.tsx';
@@ -49,7 +52,7 @@ function freshRow(sidebar: Sidebar, row: SideRow): SideRow {
   return lists.flat().find(r => rowId(r) === id) ?? row;
 }
 
-function useLiveSidebar(on: boolean): Sidebar | undefined {
+function useLiveSidebar(on: boolean): { sidebar?: Sidebar; complete: boolean } {
   const [answers, setAnswers] = useState<Map<string, unknown>>(new Map());
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
@@ -57,14 +60,26 @@ function useLiveSidebar(on: boolean): Sidebar | undefined {
     const tick = setInterval(() => setNow(Date.now()), 30_000);
     const close = openLive(answer => {
       const type = typeof answer === 'object' && answer !== null ? (answer as { type?: unknown }).type : undefined;
-      if (typeof type !== 'string') return;
+      if (typeof type !== 'string' || (answer as { error?: unknown }).error !== undefined) return;
       setAnswers(before => new Map(before).set(type, answer));
       setNow(Date.now());
     });
     return () => { clearInterval(tick); close(); };
   }, [on]);
-  if (!on || !answers.size) return undefined;
-  return [...answers.values()].reduce<Sidebar>((sidebar, answer) => readSidebar(sidebar, answer, now), EMPTY);
+  if (!on || !answers.size) return { complete: false };
+  const sidebar = [...answers.values()].reduce<Sidebar>((s, answer) => readSidebar(s, answer, now), EMPTY);
+  return { sidebar, complete: APP_STREAMED.every(t => answers.has(t)) };
+}
+
+function useAlerts(sidebar: Sidebar | undefined, cards: number) {
+  const seen = useRef<Sidebar>(undefined);
+  useEffect(() => {
+    if (!sidebar) return;
+    for (const a of alertsBetween(seen.current, sidebar)) notify(a.title, a.body);
+    seen.current = sidebar;
+  }, [sidebar]);
+  const count = badgeCount(sidebar, cards);
+  useEffect(() => setBadge(count), [count]);
 }
 
 function useNewChatKey(on: boolean, start: () => void) {
@@ -88,9 +103,9 @@ export function App() {
     fetchHealth().then(setHealth).finally(() => setChecking(false));
   }, []);
   useEffect(check, [check]);
-  const live = useLiveSidebar(health?.kind === 'ready');
+  const { sidebar, complete } = useLiveSidebar(health?.kind === 'ready');
   const { cards, notes, names, answered } = useInbox(health?.kind === 'ready');
-  const sidebar = live;
+  useAlerts(complete ? sidebar : undefined, cards.length);
   const [openRow, setOpenRow] = useState<SideRow>();
   const [view, setView] = useState<'row' | 'new' | 'connectors'>('row');
   const ready = health?.kind === 'ready';

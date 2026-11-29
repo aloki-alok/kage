@@ -4,12 +4,15 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Arc, Mutex};
 use tauri::webview::{NewWindowResponse, PageLoadEvent};
-use tauri::{Manager, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::{AppHandle, Manager, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri_plugin_notification::NotificationExt;
 
 type KageOrigin = Arc<Mutex<Option<String>>>;
 
 fn main() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_notification::init())
+        .invoke_handler(tauri::generate_handler![alert, badge])
         .setup(|app| {
             let resources = app.path().resource_dir()?;
             let kage: KageOrigin = Arc::default();
@@ -33,6 +36,16 @@ fn main() {
         })
         .run(tauri::generate_context!())
         .expect("Kage could not open its window");
+}
+
+#[tauri::command]
+fn alert(app: AppHandle, title: String, body: String) -> Result<(), String> {
+    app.notification().builder().title(title).body(body).show().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn badge(window: WebviewWindow, count: i64) -> Result<(), String> {
+    window.set_badge_count((count > 0).then_some(count)).map_err(|e| e.to_string())
 }
 
 fn is_starting_page(url: &Url) -> bool {
