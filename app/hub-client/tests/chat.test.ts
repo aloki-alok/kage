@@ -203,3 +203,14 @@ test('a reply the tool refused never reached the owner, so only the retry that w
   const items = chatItems([asked('compare them', 0), reply('r1', 1), refused, reply('r2', 3), shown], false)
   assert.deepEqual(items.map(i => [i.kind, i.kind === 'work' ? i.summary : i.text]), [['asked', 'compare them'], ['reply', 'Running the comparison now.']])
 })
+
+test("in a turn where Kage never called its reply tool, its closing words are the answer and read as one, while its notes on the way stay quiet", () => {
+  const note = (text: string, at: number): ChatEntry => ({ kind: 'note', at, text })
+  const turn = [asked('does CloakBrowser save tokens?', 1), note('Checking what it does.', 2), step('a', 'Bash', 3), note('No, it gets past bot checks.', 4)]
+  const done = chatItems(turn, false)
+  assert.deepEqual(done.map(i => [i.kind, i.kind === 'work' ? i.summary : i.text]), [
+    ['asked', 'does CloakBrowser save tokens?'], ['note', 'Checking what it does.'], ['work', 'Ran 1 command'], ['reply', 'No, it gets past bot checks.'],
+  ])
+  assert.equal(chatItems(turn, true).at(-1)!.kind, 'note')
+  assert.equal(chatItems([...turn, step('b', 'Bash', 5)], false).at(-2)!.kind, 'note')
+})
