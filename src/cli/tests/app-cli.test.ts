@@ -25,24 +25,39 @@ test('kage app stop names the port fix when a program on the port never answers'
   assert.doesNotMatch(r.out, /TimeoutError|at async/)
 })
 
-test('kage app url starts a stopped hub through its installed service', async t => {
+async function urlWithStoppedHub(t: { after: (fn: () => void) => void }, leftover: 'none' | 'stale socket file') {
   const silent = createServer(() => {}).listen(0, '127.0.0.1')
   t.after(() => { silent.close() })
   await new Promise(r => silent.once('listening', r))
   const port = (silent.address() as AddressInfo).port
   const home = mkdtempSync(join(tmpdir(), 'kage-app-hub-'))
-  const dir = join(home, 'conf'), bin = join(home, 'bin'), calls = join(home, 'calls')
+  const dir = join(home, 'conf'), bin = join(home, 'bin'), calls = join(home, 'calls'), sock = join(dir, 'router.sock')
   for (const d of [dir, bin, join(home, 'Library/LaunchAgents'), join(home, '.config/systemd/user')]) mkdirSync(d, { recursive: true })
   writeFileSync(join(dir, 'config.json'), JSON.stringify({ version: 1, name: 'kagetest', app: { port } }))
   writeFileSync(join(dir, 'owner.key'), 'c3'.repeat(32), { mode: 0o600 })
   writeFileSync(join(home, 'Library/LaunchAgents/dev.kage.hub.kagetest.plist'), '')
   writeFileSync(join(home, '.config/systemd/user/kage-kagetest.service'), '')
+  if (leftover === 'stale socket file') writeFileSync(sock, '')
+  writeFileSync(join(bin, 'fake-hub.mjs'), `import { createServer } from 'node:net'\nimport { rmSync } from 'node:fs'\nrmSync(process.argv[2], { force: true })\ncreateServer(c => c.end('{}\\n')).listen(process.argv[2])\nsetTimeout(() => process.exit(0), 20000)\n`)
   for (const tool of ['launchctl', 'systemctl']) {
-    writeFileSync(join(bin, tool), `#!/bin/sh\necho "${tool} $*" >> '${calls}'\ncase "$*" in *kickstart*|*start\\ *) touch '${join(dir, 'router.sock')}' ;; esac\n`)
+    writeFileSync(join(bin, tool), `#!/bin/sh\necho "${tool} $*" >> '${calls}'\ncase "$*" in *kickstart*|*start\\ *) '${process.execPath}' '${join(bin, 'fake-hub.mjs')}' '${sock}' >/dev/null 2>&1 & ;; esac\n`)
     chmodSync(join(bin, tool), 0o755)
   }
   const { KAGE_THREAD: _, KAGE_SESSION: __, KAGE_CLAUDE: ___, XDG_CONFIG_HOME: ____, ...base } = process.env
   const r = await run(['url'], { ...base, HOME: home, PATH: `${bin}:${process.env.PATH}`, KAGE_ENV: join(dir, 'env'), NO_COLOR: '1' })
-  assert.match(readFileSync(calls, 'utf8'), /(launchctl kickstart gui\/\d+\/dev\.kage\.hub\.kagetest|systemctl --user start kage-kagetest\.service)/)
+  return { ...r, calls: readFileSync(calls, 'utf8') }
+}
+
+const SERVICE_START = /(launchctl kickstart gui\/\d+\/dev\.kage\.hub\.kagetest|systemctl --user start kage-kagetest\.service)/
+
+test('kage app url starts a stopped hub through its installed service', async t => {
+  const r = await urlWithStoppedHub(t, 'none')
+  assert.match(r.calls, SERVICE_START)
+  assert.doesNotMatch(r.out, /not running|did not start/)
+})
+
+test('kage app url starts the hub when a dead hub left its socket file behind', async t => {
+  const r = await urlWithStoppedHub(t, 'stale socket file')
+  assert.match(r.calls, SERVICE_START)
   assert.doesNotMatch(r.out, /not running|did not start/)
 })

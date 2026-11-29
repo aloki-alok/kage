@@ -120,12 +120,12 @@ test('an export is used outside its file: by another source file, or by its own 
 const SLASHED = /^\s*(\/\/|\/\*|\*\s|\*$)|  \/\/ /
 const HASHED = /^\s*#(?!!)|\s{2,}#\s/
 const COMMENTS: Record<string, RegExp | 'prose'> = {
-  ts: SLASHED, js: SLASHED, mjs: SLASHED, swift: SLASHED,
+  ts: SLASHED, js: SLASHED, mjs: SLASHED, swift: SLASHED, rs: SLASHED,
   tsx: /^\s*(\/\/|\/\*|\*\s|\*$|\{\/\*)|  \/\/ |\{\/\*/, css: /\/\*/,
   sh: HASHED, yml: HASHED, yaml: HASHED, py: HASHED, toml: HASHED, gitignore: HASHED,
   html: /<!--|^\s*(\/\/|\/\*)|  \/\/ /,
   json: /^\s*(\/\/|\/\*)/, svg: /<!--/,
-  md: 'prose', txt: 'prose', plist: 'prose', png: 'prose', jpg: 'prose', woff2: 'prose', 'node-version': 'prose',
+  md: 'prose', txt: 'prose', plist: 'prose', png: 'prose', jpg: 'prose', woff2: 'prose', 'node-version': 'prose', lock: 'prose',
 }
 const syntaxOf = (f: string, firstLine: string) => {
   const name = f.split('/').pop()!

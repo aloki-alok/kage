@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { APP_BRIDGE_MARK, APP_PORT } from '../core/app-contract.ts'
 import { appWindowCommand, CHROME_MAC } from '../core/app-window.ts'
 import { appBridge } from '../runtime/app-bridge.ts'
+import { askSocket } from '../runtime/hub-client.ts'
 import { appToken, readOwnerKey } from '../runtime/owner-key.ts'
 import { DIR, HUB_LOG, SOCK, notRunning, settings } from './home.ts'
 
@@ -55,15 +56,16 @@ async function startBridge() {
   die(`The app did not start. Its log is ${LOG}.`)
 }
 
+const hubAnswers = () => askSocket(SOCK, { type: 'board' }, 2_000).then(() => true, () => false)
+
 async function startHub() {
-  if (existsSync(SOCK)) return
+  if (await hubAnswers()) return
   const service = join(ROOT, 'service.sh')
-  const env = { ...ownEnv('HOME', 'KAGE_ENV', 'XDG_CONFIG_HOME'), PATH: `${dirname(process.execPath)}:${process.env.PATH}` }
+  const env = { ...ownEnv('HOME', 'KAGE_ENV', 'XDG_CONFIG_HOME'), PATH: `${dirname(process.execPath)}:${process.env.PATH ?? '/usr/bin:/bin'}` }
   if (spawnSync(service, ['installed'], { env, stdio: 'ignore' }).status !== 0) notRunning()
   spawnSync(service, ['start'], { env, stdio: 'ignore', timeout: 15_000 })
-  for (let tries = 0; tries < 300; tries++) {
-    if (existsSync(SOCK)) return
-    await sleep(100)
+  for (const until = Date.now() + 30_000; Date.now() < until; await sleep(200)) {
+    if (await hubAnswers()) return
   }
   die(`Kage did not start. Its log is ${HUB_LOG}.`)
 }
