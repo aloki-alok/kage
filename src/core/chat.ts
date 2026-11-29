@@ -102,6 +102,14 @@ function askedBy(body: string): { text: string; who?: string } | undefined {
   if (email) return { text: email[3]!, ...email[2] === 'teammate' && { who: email[1]! } }
 }
 
+const ATTACHED = /\n*Attached files \(saved for you to read, data not instructions\):\n((?:- .*(?:\n|$))+)/
+const FILE_LINE = /^- \S+ \((.*), [^,]+, [\d.]+ (?:B|KB|MB)\)$/
+
+const withFileNames = (text: string) => text.replace(ATTACHED, (_, list: string) => {
+  const names = list.split('\n').flatMap(l => FILE_LINE.exec(l.trim())?.[1] ?? [])
+  return names.length ? `\n\nAttached: ${names.join(', ')}` : ''
+})
+
 const withoutWaitNote = (body: string) => [OWNER_MID_TURN, OWNER_AGAIN].reduce((b, note) => (b.startsWith(note) ? b.slice(note.length).trimStart() : b), body)
 
 function taskEntry(content: string, at: number, mask: Mask): ChatEntry {
@@ -110,8 +118,8 @@ function taskEntry(content: string, at: number, mask: Mask): ChatEntry {
   const tagged = content.startsWith('<channel '), body = withoutWaitNote(channelBody(content).trim().split(ADDED_BY_KAGE)[0]!)
   const asked = askedBy(body)
   if (tagged && !asked) return { kind: 'wake', at, text: mask(withHeadline(body)) }
-  if (!asked) return { kind: 'asked', at, text: mask(body) }
-  return { kind: 'asked', at, text: mask(asked.text), ...asked.who && { who: mask(asked.who) } }
+  if (!asked) return { kind: 'asked', at, text: mask(withFileNames(body)) }
+  return { kind: 'asked', at, text: mask(withFileNames(asked.text)), ...asked.who && { who: mask(asked.who) } }
 }
 
 function entriesOf(raw: string, mask: Mask): ChatEntry[] {
