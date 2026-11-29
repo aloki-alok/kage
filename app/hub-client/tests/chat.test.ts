@@ -183,15 +183,16 @@ test('Kage shows it is thinking from the moment a message is sent until a step r
   assert.equal(thinking([asked, reply], false), false);
 });
 
-test("in a turn where Kage replied, its other words are its own wrap-up and stay out of the chat, as in Slack, and steps around them stay one line", () => {
+test("in a turn where Kage replied, its notes on the way stay, and its words after the last reply fold into a summary, so nothing is lost", () => {
   const note = (text: string, at: number): ChatEntry => ({ kind: 'note', at, text })
   const items = chatItems([
     asked('run the benchmark', 1), step('a', 'Bash', 2), note('Checking the GPT run.', 3), step('b', 'Bash', 4),
-    { kind: 'reply', at: 5, text: 'Alok, the list wins.' }, note('I sent Alok the result.', 6),
-    asked('and Gemini?', 7), note('Its CLI is blocked.', 8),
+    { kind: 'reply', at: 5, id: 'r1', text: 'Alok, the list wins.' }, note('I sent Alok the result.', 6), note('Both merges were declined.', 7),
+    asked('and Gemini?', 8), note('Its CLI is blocked.', 9),
   ], false)
   assert.deepEqual(items.map(i => [i.kind, i.kind === 'work' ? i.summary : i.text]), [
-    ['asked', 'run the benchmark'], ['work', 'Ran 2 commands'], ['reply', 'Alok, the list wins.'],
+    ['asked', 'run the benchmark'], ['work', 'Ran 1 command'], ['note', 'Checking the GPT run.'], ['work', 'Ran 1 command'], ['reply', 'Alok, the list wins.'],
+    ['summary', 'I sent Alok the result.\n\nBoth merges were declined.'],
     ['asked', 'and Gemini?'], ['reply', 'Its CLI is blocked.'],
   ])
 })
