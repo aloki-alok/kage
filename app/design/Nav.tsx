@@ -16,7 +16,7 @@ type NavRowProps = {
   onSelect?: () => void;
 };
 
-const SAID: Partial<Record<MarkKind, string>> = { needs: 'Needs you', work: 'Working', failed: 'Failed', pause: 'Paused' };
+const SAID: Partial<Record<MarkKind, string>> = { needs: 'Needs you', work: 'Working', failed: 'Failed', pause: 'Paused', watch: 'Watching' };
 
 export function NavRow({ title, sub, state, meta, selected = false, onSelect }: NavRowProps) {
   const said = state && SAID[state];
