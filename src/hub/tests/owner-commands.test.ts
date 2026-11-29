@@ -81,6 +81,13 @@ test('kage thread send reaches only a known Slack thread, never while paused, an
   assert.equal(f.calls.at(-1), 'failed')
 })
 
+test('a message to a Slack thread says where the owner typed it: the Kage app or the terminal', () => {
+  const t = owner()
+  t.c.tell('CTEST1:1.1', 'from the app', 'app')
+  t.c.tell('CTEST1:1.1', 'from the terminal', 'terminal')
+  assert.deepEqual(t.tasks.map(task => (task as { content: string }).content), ['From the owner, typed in the Kage app: from the app', 'From the owner, typed in the terminal: from the terminal'])
+})
+
 test('kage relay takes only a plain Slack thread key, allows only a known thread, and a deny drops the relay', () => {
   const t = owner()
   assert.deepEqual(t.c.relay('allow', 'CTEST1:1.1#side-x'), { refused: 'that is not a Slack thread key or channel id (a lane or a whole DM is never listed)' })
