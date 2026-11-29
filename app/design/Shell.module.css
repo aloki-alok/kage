@@ -10,7 +10,7 @@
   display: flex; flex-direction: column; min-height: 0;
   padding: 0 10px 12px; background: var(--side); border-right: 0.5px solid var(--hair);
 }
-.top { display: flex; align-items: center; height: 52px; padding-left: 78px; flex: none; }
+.top { display: flex; align-items: center; height: 52px; padding-left: 92px; flex: none; }
 .nav { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-top: 6px; }
 .foot {
   flex: none; display: flex; align-items: center; gap: 10px; padding: 12px 8px 4px;
