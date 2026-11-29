@@ -34,15 +34,16 @@ export function NavGreeting({ greeting, needs, working, selected, onSelect }: Gr
   const waits = needs ? `${needs} need${needs === 1 ? 's' : ''} you` : '';
   const busy = working ? `${working} working` : '';
   return (
-    <button type="button" className={styles.hello} aria-current={selected || undefined} onClick={onSelect} aria-label={`Open the Kage chat. ${[waits, busy].filter(Boolean).join(', ') || 'All quiet'}`}>
+    <button type="button" className={styles.hello} aria-current={selected || undefined} onClick={onSelect} aria-label={['Open the Kage chat', waits, busy].filter(Boolean).join('. ')}>
       <span className={styles.word}><Cast text="kage" size="hello" /></span>
       <span className={styles.greeting}>{greeting}</span>
-      <span className={styles.status} aria-live="polite">
-        {waits && <span className={styles.waits}>{waits}</span>}
-        {waits && busy && ' · '}
-        {busy}
-        {!waits && !busy && 'All quiet'}
-      </span>
+      {(waits || busy) && (
+        <span className={styles.status} aria-live="polite">
+          {waits && <span className={styles.waits}>{waits}</span>}
+          {waits && busy && ' · '}
+          {busy}
+        </span>
+      )}
     </button>
   );
 }

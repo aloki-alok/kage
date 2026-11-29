@@ -49,12 +49,11 @@ function Today({ sidebar, cards, onOpen }: { sidebar: Sidebar; cards: AppCard[];
   const off = sidebar.connectors.filter(c => c.meta !== 'on');
   return (
     <>
-      <PanelSection title="Needs you" aside={String(sidebar.needs.length + cards.length)}>
+      {sidebar.needs.length + cards.length > 0 && <PanelSection title="Needs you" aside={String(sidebar.needs.length + cards.length)}>
         {cards.length > 0 && <PanelLine mark="needs">{cards.length} to approve</PanelLine>}
         <Rows rows={sidebar.needs.slice(0, NEEDS_SHOWN)} onOpen={onOpen} />
         {sidebar.needs.length > NEEDS_SHOWN && <PanelLine mark="idle">{sidebar.needs.length - NEEDS_SHOWN} more in Needs you on the left</PanelLine>}
-        {!cards.length && !sidebar.needs.length && <PanelLine mark="done">Nothing waiting</PanelLine>}
-      </PanelSection>
+      </PanelSection>}
       {working.length > 0 && <PanelSection title="Working now"><Rows rows={working} onOpen={onOpen} /></PanelSection>}
       {attention.length > 0 && <PanelSection title="Kagelets that need a look"><Rows rows={attention} onOpen={onOpen} /></PanelSection>}
       {soon.length > 0 && <PanelSection title="Coming up"><Rows rows={soon} onOpen={onOpen} now={now} /></PanelSection>}
