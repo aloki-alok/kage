@@ -59,6 +59,16 @@ describe('rates come from two samples on the same boot', () => {
     const back = { ...later(a, 2000, { swapIn: 10 }), wallMs: a.wallMs - 60_000 }
     assert.match(hostSnapshot(a, back, 1).metrics.swapInRate.missing!, /slept or the clock moved/)
   })
+  test('an unknown boot on either side gives no rate, since a restart cannot be ruled out', () => {
+    const a = reading({ boot: undefined })
+    assert.match(hostSnapshot(a, later(a, 2000, {}), 1).metrics.swapInRate.missing!, /boot is unknown/)
+  })
+  test('almost no free RAM is elevated even when the OS gives no pressure reading', () => {
+    const a = reading()
+    const { osPressure: _, ...gauges } = a.gauges
+    const low = { ...gauges, availableRam: { value: 0.2 * GiB, unit: 'bytes' as const, source: 'x' } }
+    assert.equal(hostSnapshot(a, later(a, 1000, { cpuAll: 1000 }, { gauges: low }), 1).pressure.level, 'elevated')
+  })
   test('a counter that could not be read keeps its reason', () => {
     const a = reading()
     const { diskRead: _, ...rest } = a.counters
@@ -150,7 +160,7 @@ Swapins:                                   4000.
 Swapouts:                                  9000.
 `
   test('vm_stat gives available, compressed and swap totals at its own page size', () => {
-    assert.deepEqual(vmStat(vm), { availableBytes: (10000 + 150000 + 5000 + 3000) * 16384, compressedBytes: 60000 * 16384, swapInBytes: 4000 * 16384, swapOutBytes: 9000 * 16384 })
+    assert.deepEqual(vmStat(vm), { availableBytes: (10000 + 150000 + 5000) * 16384, compressedBytes: 60000 * 16384, swapInBytes: 4000 * 16384, swapOutBytes: 9000 * 16384 })
     assert.equal(vmStat('nonsense'), undefined)
   })
   test('swapusage reads used swap in its own units', () => {
