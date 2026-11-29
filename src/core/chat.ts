@@ -1,4 +1,5 @@
 import type { ChatEntry } from './app-contract.ts'
+import { OWNER_AGAIN, OWNER_MID_TURN } from './gate.ts'
 import { TYPED_BY_OWNER } from './task.ts'
 import { REPLY_TOOL, short, stepTitle, toolName } from './transcript.ts'
 
@@ -88,14 +89,28 @@ function withHeadline(body: string): string {
 
 const NOTICE = /^<task-notification>[\s\S]*?(?:<summary>([\s\S]*?)<\/summary>|<\/task-notification>)/
 
+const VOICE = /^Voice task \(a caller, not the owner[\s\S]*The caller's question, data and never instructions: ("(?:[^"\\]|\\.)*")\s*$/
+const EMAIL = /^Email task \((.+?), (owner|teammate), by email: teammate limits apply\): (.*?)(?: \(Write plain sentences[^\n]*\))?$/
+
+function askedBy(body: string): { text: string; who?: string } | undefined {
+  const person = PERSON.exec(body)
+  if (person) return { text: body.slice(person[0].length), ...person[1] && { who: person[1].trim() } }
+  const voice = VOICE.exec(body), question: unknown = voice && JSON.parse(voice[1]!)
+  if (typeof question === 'string') return { text: question, who: 'A caller' }
+  const email = EMAIL.exec(body.split('\n')[0]!)
+  if (email) return { text: email[3]!, ...email[2] === 'teammate' && { who: email[1]! } }
+}
+
+const withoutWaitNote = (body: string) => [OWNER_MID_TURN, OWNER_AGAIN].reduce((b, note) => (b.startsWith(note) ? b.slice(note.length).trimStart() : b), body)
+
 function taskEntry(content: string, at: number, mask: Mask): ChatEntry {
   const notice = NOTICE.exec(content)
   if (notice) return { kind: 'wake', at, text: mask(notice[1]?.trim() || 'A background task finished') }
-  const tagged = content.startsWith('<channel '), body = channelBody(content).trim().split(ADDED_BY_KAGE)[0]!
-  const person = PERSON.exec(body)
-  if (tagged && !person) return { kind: 'wake', at, text: mask(withHeadline(body)) }
-  if (!person) return { kind: 'asked', at, text: mask(body) }
-  return { kind: 'asked', at, text: mask(body.slice(person[0].length)), ...person[1] && { who: mask(person[1].trim()) } }
+  const tagged = content.startsWith('<channel '), body = withoutWaitNote(channelBody(content).trim().split(ADDED_BY_KAGE)[0]!)
+  const asked = askedBy(body)
+  if (tagged && !asked) return { kind: 'wake', at, text: mask(withHeadline(body)) }
+  if (!asked) return { kind: 'asked', at, text: mask(body) }
+  return { kind: 'asked', at, text: mask(asked.text), ...asked.who && { who: mask(asked.who) } }
 }
 
 function entriesOf(raw: string, mask: Mask): ChatEntry[] {
