@@ -20,7 +20,7 @@ export function mixRunners<M>(panes: Runner<M>, next: Runner<M>, onPane: Set<str
 
 export class Dispatcher<M> {
   #runner: Runner<M>
-  #opts: { max: number; idleMs: number; connectMs: number; evictMs: number; newId: () => string; onSent?: (key: string, m: M) => void }
+  #opts: { max: number; idleMs: number; connectMs: number; evictMs: number; newId: () => string; onSent?: (key: string, m: M) => void; onAccepted?: (key: string, m: M) => void }
   #ids: Map<string, string>
   #live = new Set<string>()
   #conns = new Map<string, (m: M) => void>()
@@ -33,7 +33,7 @@ export class Dispatcher<M> {
   #perms = new Map<string, string>()
   #startedAt = new Map<string, number>()
 
-  constructor(w: Runner<M>, o: { max: number; idleMs: number; connectMs: number; evictMs: number; newId: () => string; saved?: Record<string, string>; onSent?: (key: string, m: M) => void }) {
+  constructor(w: Runner<M>, o: { max: number; idleMs: number; connectMs: number; evictMs: number; newId: () => string; saved?: Record<string, string>; onSent?: (key: string, m: M) => void; onAccepted?: (key: string, m: M) => void }) {
     this.#runner = w
     this.#opts = o
     this.#ids = new Map(Object.entries(o.saved ?? {}))
@@ -48,6 +48,12 @@ export class Dispatcher<M> {
 
   lastStartError(): string | undefined { return this.#startError }
   task(key: string, msg: M, now: number): Delivery {
+    const delivery = this.#deliver(key, msg, now)
+    if (delivery !== 'failed') this.#opts.onAccepted?.(key, msg)
+    return delivery
+  }
+
+  #deliver(key: string, msg: M, now: number): Delivery {
     this.#touched.set(key, now)
     this.#ending.delete(key)
     const send = this.#conns.get(key)

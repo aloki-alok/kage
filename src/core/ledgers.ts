@@ -17,6 +17,11 @@ export function openWaiting(tsv: string): Waiting[] {
   return [...open.values()].flat()
 }
 
+export function answeredAsk(m: { meta: { channel: string; thread_ts: string }; scheduled?: boolean }, waitingTsv: string): string | undefined {
+  const thread = `${m.meta.channel}:${m.meta.thread_ts}`
+  return !m.scheduled && openWaiting(waitingTsv).some(i => i.thread === thread) ? thread : undefined
+}
+
 export function waitingRows(tsv: string, placeOf: (key: string) => string) {
   return openWaiting(tsv).sort((a, b) => b.when.localeCompare(a.when)).map(({ when, thread, what, link }) => ({
     when, place: placeOf(thread), thread, what, link,
