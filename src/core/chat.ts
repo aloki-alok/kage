@@ -35,7 +35,7 @@ const channelBody = (s: string) => /^<channel [^>]*>\n([\s\S]*?)\n?<\/channel>\s
 const detailOf = (i: Record<string, unknown>) => typeof i.command === 'string' ? i.command : JSON.stringify(i, null, 2)
 
 type Block = { type?: string; id?: string; tool_use_id?: string; text?: string; name?: string; input?: Record<string, unknown>; is_error?: boolean; content?: unknown }
-type Line = { type?: string; isMeta?: boolean; timestamp?: string; message?: { content?: unknown } }
+type Line = { type?: string; isMeta?: boolean; isCompactSummary?: boolean; timestamp?: string; message?: { content?: unknown } }
 type Mask = (s: string) => string
 
 const maskedLeaves = (v: unknown, mask: Mask): unknown =>
@@ -75,7 +75,7 @@ function taskEntry(content: string, at: number, mask: Mask): ChatEntry {
 function entriesOf(raw: string, mask: Mask): ChatEntry[] {
   let r: Line
   try { r = JSON.parse(raw) } catch { return [] }
-  if (r.isMeta) return []
+  if (r.isMeta || r.isCompactSummary) return []
   const at = Date.parse(r.timestamp ?? '') || 0, content = r.message?.content
   if (r.type === 'user' && typeof content === 'string') return [taskEntry(content, at, mask)]
   if (!Array.isArray(content)) return []
