@@ -21,3 +21,10 @@ test('a saved file shows only to the signed-in app, a picture inline and anythin
   assert.equal((await call(port, 'GET', '/api/file?ref=C0TEST1_1.1/F0TEST9-gone.png', { cookie, 'sec-fetch-site': 'same-origin' })).status, 404)
   assert.equal(hub.asked.length, 0)
 })
+
+test('a saved file over 25 MB is refused, so one huge upload cannot stall the app', async t => {
+  const { port, signIn } = await setup(t)
+  const cookie = await signIn()
+  const huge = await call(port, 'GET', '/api/file?ref=C0TEST1_1.1/F0TEST4-huge.png', { cookie, 'sec-fetch-site': 'same-origin' })
+  assert.equal(huge.status, 413)
+})

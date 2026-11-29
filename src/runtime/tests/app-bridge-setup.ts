@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -46,6 +46,8 @@ export async function setup(t: { after: (f: () => void) => void }, answer: (q: R
   writeFileSync(join(thread, 'F0TEST1-image.png'), PNG)
   writeFileSync(join(thread, 'F0TEST2-chart.svg'), '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>')
   symlinkSync(join(dir, 'owner.key'), join(thread, 'F0TEST3-key.png'))
+  writeFileSync(join(thread, 'F0TEST4-huge.png'), '')
+  truncateSync(join(thread, 'F0TEST4-huge.png'), 26 * 1024 * 1024)
   const hub = fakeHub(dir, answer)
   const stops: number[] = []
   const bridge = appBridge({ port: 0, sock: hub.sock, ownerKey: KEY, dist, files, now, onStop: () => stops.push(1), eventsEveryMs: 50 })
