@@ -1,5 +1,5 @@
 import { forwardRef, type ComponentProps, type ReactNode } from 'react';
-import { Mark } from './Mark.tsx';
+import type { Mark } from './Mark.tsx';
 import { Cast } from './Cast.tsx';
 import { Icon } from './Icon.tsx';
 import { Kbd } from './Button.tsx';
@@ -17,13 +17,15 @@ type NavRowProps = {
 };
 
 const SAID: Partial<Record<MarkKind, string>> = { needs: 'Needs you', work: 'Working', failed: 'Failed', pause: 'Paused', watch: 'Watching' };
+const CHAR: Partial<Record<MarkKind, string>> = { needs: '!', failed: 'x', pause: '=', watch: 'o' };
 
 export function NavRow({ title, sub, state, meta, selected = false, onSelect }: NavRowProps) {
   const said = state && SAID[state];
   return (
     <button type="button" className={styles.row} aria-current={selected || undefined} onClick={onSelect} title={sub ? `${title}\n${sub}` : title}>
+      <span className={styles.char} data-state={said ? state : undefined} role={said ? 'img' : undefined} aria-label={said || undefined} aria-hidden={said ? undefined : true}>{(state && CHAR[state]) ?? (state === 'work' ? '' : '·')}</span>
       <span className={styles.title}>{title}</span>
-      {said ? <span className={styles.state}><Mark kind={state} label={said} /></span> : meta ? <span className={styles.meta}>{meta}</span> : null}
+      {meta ? <span className={styles.meta}>{meta}</span> : null}
     </button>
   );
 }
@@ -52,10 +54,10 @@ export function NavMore({ label, onClick }: { label: string; onClick: () => void
   return <button type="button" className={styles.more} onClick={onClick}>{label}</button>;
 }
 
-export function NavGroup({ title, count, tone, children }: { title: string; count?: number; tone?: 'needs'; children: ReactNode }) {
+export function NavGroup({ title, count, children }: { title: string; count?: number; children: ReactNode }) {
   return (
     <section className={styles.group} aria-label={title}>
-      <h3 className={styles.head} data-tone={tone}>
+      <h3 className={styles.head}>
         <span>{title}</span>
         {count !== undefined && <span className={styles.count}>{count}</span>}
       </h3>

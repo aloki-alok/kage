@@ -12,9 +12,9 @@ const NEEDS_SHOWN = 5;
 
 type Open = { selected?: string; onSelect: (row: SideRow) => void };
 
-function Rows({ rows, quiet, selected, onSelect }: { rows: SideRow[]; quiet?: boolean } & Open) {
+function Rows({ rows, selected, onSelect }: { rows: SideRow[] } & Open) {
   return rows.map(row => (
-    <NavRow key={rowId(row)} title={row.title} sub={row.sub} state={quiet ? undefined : row.mark} meta={row.meta || row.sub} selected={rowId(row) === selected} onSelect={() => onSelect(row)} />
+    <NavRow key={rowId(row)} title={row.title} sub={row.sub} state={row.mark} meta={row.meta || row.sub} selected={rowId(row) === selected} onSelect={() => onSelect(row)} />
   ));
 }
 
@@ -28,8 +28,8 @@ function Needs({ rows, ...open }: { rows: SideRow[] } & Open) {
   if (!rows.length) return null;
   const shown = all ? rows : rows.slice(0, NEEDS_SHOWN);
   return (
-    <NavGroup title="Needs you" count={rows.length} tone="needs">
-      <Rows rows={shown} quiet {...open} />
+    <NavGroup title="Needs you" count={rows.length}>
+      <Rows rows={shown} {...open} />
       {rows.length > NEEDS_SHOWN && <NavMore label={all ? 'Show fewer' : `Show ${rows.length - NEEDS_SHOWN} more`} onClick={() => setAll(a => !a)} />}
     </NavGroup>
   );

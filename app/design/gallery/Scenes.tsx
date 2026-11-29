@@ -34,8 +34,8 @@ function Sidebar({ scene }: { scene: SceneName }) {
     <>
       {scene === 'stress' && <SearchField value="" onChange={keepEmpty} />}
       {hello}
-      {scene === 'needs' && <NavGroup title="Needs you" count={1} tone="needs"><NavRow title="Retry 1,204 calls?" meta="now" /></NavGroup>}
-      {scene === 'stress' && <NavGroup title="Needs you" count={20} tone="needs"><NavRow title={data.longTitle} meta="now" selected /></NavGroup>}
+      {scene === 'needs' && <NavGroup title="Needs you" count={1}><NavRow title="Retry 1,204 calls?" meta="now" /></NavGroup>}
+      {scene === 'stress' && <NavGroup title="Needs you" count={20}><NavRow title={data.longTitle} meta="now" selected /></NavGroup>}
       <NavGroup title="Today" count={scene === 'stress' ? 500 : chatRows.length}><Rows rows={scene === 'stress' ? data.manyChats : chatRows} selected={current} /></NavGroup>
       <NavGroup title="Jobs" count={data.jobs.length}><Rows rows={data.jobs} /></NavGroup>
       <NavGroup title="Kagelets" count={data.kagelets.length}><Rows rows={data.kagelets} /></NavGroup>

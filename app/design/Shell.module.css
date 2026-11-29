@@ -9,25 +9,16 @@
 .side {
   display: flex; flex-direction: column; min-height: 0;
   padding: 0 10px 12px; border-right: 0.5px solid var(--hair);
-  background:
-    linear-gradient(var(--frost), var(--frost)),
-    radial-gradient(90% 38% at 0% 24%, var(--glow-ember), transparent 72%),
-    radial-gradient(100% 42% at 100% 82%, var(--glow-sky), transparent 72%),
-    radial-gradient(70% 24% at 78% 2%, var(--glow-sand), transparent 72%),
-    var(--side);
 }
 .top { display: flex; align-items: center; justify-content: flex-end; gap: 2px; height: 52px; flex: none; }
 .nav { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-top: 6px; }
 .foot {
   flex: none; display: flex; align-items: center; gap: 14px; padding: 12px 10px 2px;
-  border-top: 0.5px solid var(--hair); font-size: 12px;
+  border-top: 0.5px solid var(--hair); font-size: 12px; white-space: nowrap;
 }
 
 .main { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-width: 0; min-height: 0; background: var(--bg); }
 
-@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-  .side { background: var(--side); }
-}
 .bar {
   display: flex; align-items: center; gap: 10px; height: 52px; min-width: 0;
   padding: 0 12px 0 20px; border-bottom: 0.5px solid var(--hair); white-space: nowrap;
