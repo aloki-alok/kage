@@ -1,4 +1,4 @@
-import { MAIN_CHAT, type AppAction, type AppCard, type ChatCursor, type ChatEntry, type SavedFile } from '../../src/core/app-contract.ts';
+import { MAIN_CHAT, type AppAction, type AppCard, type ChatCursor, type ChatEntry, type SavedFile, type ThreadLine } from '../../src/core/app-contract.ts';
 import { getJson, postJson } from './fetch.ts';
 
 export type ChatLog = { session: string; next: number; from: number; entries: ChatEntry[] };
@@ -15,7 +15,7 @@ export type ChatRead =
 type Result = Extract<ChatEntry, { kind: 'result' }>;
 export type WorkStep = { id: string; tool: string; title: string; detail: string; result?: Pick<Result, 'text' | 'failed' | 'images'> };
 export type ChatItem =
-  | { kind: 'asked'; key: string; text: string; who?: string; files?: SavedFile[] }
+  | { kind: 'asked'; key: string; text: string; who?: string; files?: SavedFile[]; before?: ThreadLine[] }
   | { kind: 'sent'; key: string; name: string; ref?: string }
   | { kind: 'note' | 'reply' | 'wake' | 'summary'; key: string; text: string }
   | { kind: 'work'; key: string; summary: string; state: 'live' | 'done' | 'failed'; took?: string; steps: WorkStep[] };
@@ -127,7 +127,7 @@ export function chatItems(all: readonly ChatEntry[], working: boolean, notes: re
     if (e.kind !== 'result') notesUntil(e.at);
     if (e.kind === 'asked') {
       group = undefined;
-      return out.push({ kind: 'asked', key: once(`asked-${e.at}`), text: e.text, ...(e.who && { who: e.who }), ...(e.files && { files: e.files }) });
+      return out.push({ kind: 'asked', key: once(`asked-${e.at}`), text: e.text, ...(e.who && { who: e.who }), ...(e.files && { files: e.files }), ...(e.before && { before: e.before }) });
     }
     if (e.kind === 'sent') {
       group = undefined;
@@ -173,11 +173,13 @@ export const str = (v: unknown) => typeof v === 'string';
 export const num = (v: unknown) => typeof v === 'number';
 
 const isSavedFile = (f: unknown) => isObject(f) && str(f.name) && str(f.type) && (f.ref === undefined || str(f.ref));
+const isThreadLine = (l: unknown) => isObject(l) && str(l.who) && str(l.text);
 
 function isEntry(e: unknown): e is ChatEntry {
   if (!isObject(e) || !num(e.at)) return false;
   switch (e.kind) {
-    case 'asked': return str(e.text) && (e.who === undefined || str(e.who)) && (e.files === undefined || (Array.isArray(e.files) && e.files.every(isSavedFile)));
+    case 'asked': return str(e.text) && (e.who === undefined || str(e.who)) && (e.files === undefined || (Array.isArray(e.files) && e.files.every(isSavedFile)))
+      && (e.before === undefined || (Array.isArray(e.before) && e.before.every(isThreadLine)));
     case 'sent': return str(e.id) && str(e.name) && (e.ref === undefined || str(e.ref));
     case 'note': case 'wake': return str(e.text);
     case 'reply': return str(e.text) && (e.id === undefined || str(e.id));
