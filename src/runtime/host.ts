@@ -12,12 +12,13 @@ const OUTPUT_LIMIT = 4 << 20
 const TOP_PROCESSES = 20
 const MAC_DATA_VOLUME = '/System/Volumes/Data'
 
-const CHILD_ENV = Object.fromEntries(Object.entries({ PATH: process.env.PATH, TZ: process.env.TZ, LC_ALL: 'C' }).filter(([, v]) => v !== undefined))
+const CHILD_ENV = Object.fromEntries(Object.entries({ PATH: process.env.PATH, TZ: process.env.TZ, HOME: process.env.HOME, XDG_RUNTIME_DIR: process.env.XDG_RUNTIME_DIR, DOCKER_HOST: process.env.DOCKER_HOST, DOCKER_CONTEXT: process.env.DOCKER_CONTEXT, CONTAINER_HOST: process.env.CONTAINER_HOST, LC_ALL: 'C' }).filter(([, v]) => v !== undefined))
 
 type Found = { gauges: Reading['gauges']; counters: Reading['counters']; missing: Reading['missing'] }
 type Source = { name: string; read: (f: Found) => Promise<void> }
 
-const exec = (cmd: string, args: string[]) => promisify(execFile)(cmd, args, { timeout: PROBE_TIMEOUT_MS, maxBuffer: OUTPUT_LIMIT, encoding: 'utf8', env: CHILD_ENV }).then(r => r.stdout)
+export const hostExec = (cmd: string, args: string[], timeout = PROBE_TIMEOUT_MS) => promisify(execFile)(cmd, args, { timeout, maxBuffer: OUTPUT_LIMIT, encoding: 'utf8', env: CHILD_ENV }).then(r => r.stdout)
+const exec = (cmd: string, args: string[]) => hostExec(cmd, args)
 const withTimeout = <T>(p: Promise<T>) => Promise.race([p, new Promise<never>((_, no) => setTimeout(() => no(new Error(`timed out after ${PROBE_TIMEOUT_MS} ms`)), PROBE_TIMEOUT_MS).unref())])
 const file = (path: string) => withTimeout(readFile(path, 'utf8'))
 
