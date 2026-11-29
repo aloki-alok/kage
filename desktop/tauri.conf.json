@@ -4,7 +4,7 @@
   "version": "0.7.0",
   "identifier": "dev.kage.app",
   "build": {
-    "frontendDist": "ui"
+    "frontendDist": "stage/ui"
   },
   "app": {
     "windows": [],

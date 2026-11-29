@@ -25,9 +25,7 @@
     cursor: default;
   }
   main { display: grid; justify-items: center; gap: 14px; max-width: 420px; padding: 0 24px; text-align: center; }
-  svg { width: 44px; height: 44px; }
-  svg rect.tile { fill: var(--text); }
-  svg g { fill: var(--bg); }
+  img { display: block; width: 44px; height: 44px; }
   p { margin: 0; color: var(--text-3); }
   #reason { color: var(--text); white-space: pre-wrap; -webkit-user-select: text; user-select: text; cursor: text; }
   button {
@@ -48,17 +46,10 @@
 </head>
 <body>
 <main>
-  <svg viewBox="0 0 512 512" aria-hidden="true">
-    <rect class="tile" width="512" height="512" rx="112"/>
-    <g>
-      <rect x="156" y="136" width="48" height="240"/>
-      <rect x="204" y="232" width="48" height="48"/>
-      <rect x="252" y="184" width="48" height="48"/>
-      <rect x="300" y="136" width="48" height="48"/>
-      <rect x="252" y="280" width="48" height="48"/>
-      <rect x="300" y="328" width="48" height="48"/>
-    </g>
-  </svg>
+  <picture>
+    <source srcset="icon-light.png" media="(prefers-color-scheme: light)">
+    <img src="icon-dark.png" alt="" width="44" height="44">
+  </picture>
   <p id="starting" role="status">Starting Kage</p>
   <p id="reason" role="alert" hidden></p>
   <button id="again" type="button" hidden onclick="location.reload()">Try again</button>

@@ -12,12 +12,13 @@ CACHE="$HERE/cache"
 NODE_TAR="node-$NODE_VERSION-darwin-arm64.tar.gz"
 
 [[ "$(uname -s)-$(uname -m)" == Darwin-arm64 ]] || { echo "Build the Mac app on an Apple silicon Mac." >&2; exit 1; }
-for tool in cargo rsvg-convert npm; do
+for tool in cargo npm; do
   command -v "$tool" >/dev/null || { echo "$tool is missing. Install it, then run desktop/build.sh again." >&2; exit 1; }
 done
 
 rm -rf "$STAGE"
-mkdir -p "$STAGE/kage" "$STAGE/node/bin" "$CACHE"
+mkdir -p "$STAGE/kage" "$STAGE/node/bin" "$STAGE/ui" "$CACHE"
+cp "$HERE/ui/index.html" "$ROOT/docs/brand/icon-dark.png" "$ROOT/docs/brand/icon-light.png" "$STAGE/ui/"
 
 echo "Building the app page"
 npm --prefix "$ROOT/app" ci --no-audit --no-fund --loglevel=error
@@ -35,8 +36,7 @@ echo "$NODE_SHA256  $CACHE/$NODE_TAR" | shasum -a 256 -c --status || { rm -f "$C
 tar -xzf "$CACHE/$NODE_TAR" -C "$STAGE/node" --strip-components=1 "node-$NODE_VERSION-darwin-arm64/bin/node" "node-$NODE_VERSION-darwin-arm64/LICENSE"
 
 echo "Making the icons"
-rsvg-convert -w 1024 -h 1024 "$HERE/icon.svg" -o "$STAGE/icon.png"
-(cd "$HERE" && npx --yes "$TAURI_CLI" icon "$STAGE/icon.png" -o icons >/dev/null)
+(cd "$HERE" && npx --yes "$TAURI_CLI" icon "$ROOT/docs/brand/icon-mac.png" -o icons >/dev/null)
 
 echo "Building Kage.app"
 (cd "$HERE" && npx --yes "$TAURI_CLI" build)
