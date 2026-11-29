@@ -225,3 +225,9 @@ test('a wake starts a new turn, so words Kage says after a background job finish
     ['asked', 'run the benchmark'], ['reply', 'Running, results in 20 min.'], ['wake', 'Agent "Benchmark" finished'], ['reply', 'GPT got 19 of 19.'],
   ])
 })
+
+test('a reply from a hub that sends no call id still shows, so the app works before the hub restarts', () => {
+  const page = readChatPage(200, { session: 's', next: 1, from: 0, entries: [{ kind: 'reply', at: 1, text: 'Done.' }] })
+  assert.equal(page.kind === 'page' && page.page.entries.length, 1)
+  assert.deepEqual(chatItems(page.kind === 'page' ? page.page.entries : [], false).map(i => i.kind), ['reply'])
+})

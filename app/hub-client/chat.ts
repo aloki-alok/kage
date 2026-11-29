@@ -92,7 +92,7 @@ function spokenByTurn(entries: readonly ChatEntry[], working: boolean): Shown[] 
       const rest = entries.slice(i).filter((n, j) => turnOf[i + j] === t && afterReply(i + j));
       return [{ kind: 'summary', at: e.at, text: rest.map(n => (n.kind === 'note' ? n.text : '')).join('\n\n') }];
     }
-    return !lastReply.has(t) && t !== live && closing.get(t) === i ? [{ kind: 'reply', at: e.at, id: '', text: e.text }] : [e];
+    return !lastReply.has(t) && t !== live && closing.get(t) === i ? [{ kind: 'reply', at: e.at, text: e.text }] : [e];
   });
 }
 
@@ -168,7 +168,7 @@ function isEntry(e: unknown): e is ChatEntry {
   switch (e.kind) {
     case 'asked': return str(e.text) && (e.who === undefined || str(e.who));
     case 'note': case 'wake': return str(e.text);
-    case 'reply': return str(e.text) && str(e.id);
+    case 'reply': return str(e.text) && (e.id === undefined || str(e.id));
     case 'step': return str(e.id) && str(e.tool) && str(e.title) && str(e.detail);
     case 'result': return str(e.of) && str(e.text) && typeof e.failed === 'boolean' && num(e.images);
     default: return false;
