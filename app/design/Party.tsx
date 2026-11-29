@@ -2,14 +2,15 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Cast } from './Cast.tsx';
 import styles from './Party.module.css';
 
-type Piece = { x: number; y: number; opacity: number; size: number; glyph?: string };
+export type Piece = { x: number; y: number; opacity: number; size: number; glyph?: string };
+type Point = { x: number; y: number };
 
 function seeded(seed: number) {
   let state = seed;
   return () => (state = (state * 16807) % 2147483647) / 2147483647;
 }
 
-function scatter(host: HTMLElement, count: number, seed: number): Piece[] {
+export function scatter(host: HTMLElement, count: number, seed: number, centreOf: (box: DOMRect) => Point = box => ({ x: box.width * 0.6, y: 60 })): Piece[] {
   const next = seeded(seed);
   const box = host.getBoundingClientRect();
   const keepClear = [...host.querySelectorAll<HTMLElement>('[data-keep-clear]')].map(el => {
@@ -17,8 +18,7 @@ function scatter(host: HTMLElement, count: number, seed: number): Piece[] {
     return { l: b.left - box.left - 14, t: b.top - box.top - 10, r: b.right - box.left + 14, b: b.bottom - box.top + 10 };
   });
   const isClear = (x: number, y: number) => x > 10 && y > 10 && x < box.width - 10 && y < box.height - 10 && !keepClear.some(k => x > k.l && x < k.r && y > k.t && y < k.b);
-  const centreX = box.width * 0.6;
-  const centreY = 60;
+  const { x: centreX, y: centreY } = centreOf(box);
   const pieces: Piece[] = [];
   for (let tries = 0; pieces.length < count && tries < count * 40; tries++) {
     const angle = next() * Math.PI * 2;

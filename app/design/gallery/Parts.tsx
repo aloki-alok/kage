@@ -3,6 +3,8 @@ import { Button, IconButton, Kbd } from '../Button.tsx';
 import { Icon } from '../Icon.tsx';
 import { Label } from '../Label.tsx';
 import { Cast } from '../Cast.tsx';
+import { Hero } from '../Hero.tsx';
+import { Tallies, Tally } from '../Tally.tsx';
 import { List, ListRow } from '../List.tsx';
 import { Dialog, Toasts } from '../Overlays.tsx';
 import { StepLine } from '../Chat.tsx';
@@ -35,6 +37,8 @@ function Sheet() {
       <section><Label>Hub down</Label><Banner onRetry={() => undefined}>Kage's hub is not running on this Mac.</Banner><div className={styles.gap} /><Banner onRetry={() => undefined} retrying>Trying the hub again.</Banner></section>
       <section><Label>Loading</Label><Skeleton lines={[60, 90, 75]} /></section>
       <section><Label>Empty</Label><EmptyState glyph="zz" lead="No jobs yet" action={<Button>New job</Button>}>Ask Kage to watch something or run a check on a clock.</EmptyState></section>
+      <section><Label>Hero</Label><Hero word="kage" /></section>
+      <section><Label>Tallies</Label><Tallies><Tally value={5} label="need you" tone="needs" onOpen={() => {}} /><Tally index={1} value={0} label="working now" /><Tally index={2} value={27.48} label="spent today" format={n => `$${n.toFixed(2)}`} /></Tallies></section>
       <section><Label>Cast</Label><div className={styles.line}><Cast text="kage" size="word" /><Cast text="ok" size="glyph" /></div></section>
     </div>
   );

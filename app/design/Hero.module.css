@@ -1,0 +1,14 @@
+.hero { position: relative; height: 200px; display: grid; place-items: center; }
+.word { position: relative; animation: rise 520ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+
+.burst { position: absolute; inset: 0; pointer-events: none; }
+.burst i, .burst b { position: absolute; animation: fly 760ms cubic-bezier(0.16, 0.84, 0.24, 1) backwards; }
+.burst i { background: var(--text); }
+.burst b { font-family: var(--pixel); font-weight: 400; color: var(--text); line-height: 1; }
+
+@keyframes fly { from { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(0.3); } }
+@keyframes rise { from { opacity: 0; transform: translateY(6px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .word, .burst i, .burst b { animation: none; }
+}

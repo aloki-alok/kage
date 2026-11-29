@@ -9,13 +9,13 @@ import { ageLabel, type JobInfo, type KageletBrief, type SideRow, type Sidebar }
 import styles from './Details.module.css';
 
 const NEEDS_SHOWN = 6;
-const usd = (n: number) => `$${n.toFixed(2)}`;
+export const usd = (n: number) => `$${n.toFixed(2)}`;
 const clock = (at: number, now: number) => {
   const d = new Date(at), time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   return new Date(now).toDateString() === d.toDateString() ? time : `${d.toLocaleDateString([], { weekday: 'short' })} ${time}`;
 };
 
-function Rows({ rows, onOpen, now }: { rows: SideRow[]; onOpen: (row: SideRow) => void; now?: number }) {
+export function Rows({ rows, onOpen, now }: { rows: SideRow[]; onOpen: (row: SideRow) => void; now?: number }) {
   return rows.map(row => (
     <button key={`${row.kind}:${row.key}`} type="button" className={styles.link} onClick={() => onOpen(row)}>
       <PanelLine mark={row.mark} took={now && row.info?.next ? clock(row.info.next, now) : row.meta}>{row.title}</PanelLine>
@@ -30,7 +30,7 @@ function SpendLines({ spend }: { spend?: Spend }) {
   return <PanelSection title="Spend"><Receipt lines={lines} /></PanelSection>;
 }
 
-function useSpend() {
+export function useSpend() {
   const [spend, setSpend] = useState<Spend>();
   useEffect(() => {
     const pull = () => void fetchSpend().then(setSpend);

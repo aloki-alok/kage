@@ -2,6 +2,12 @@
 .navGap { height: 14px; }
 .pending { opacity: 0.55; }
 .note { color: var(--text-3); }
+.welcome { min-height: calc(100dvh - 104px); display: grid; align-content: center; gap: 16px; padding-bottom: 40px; }
+.greeting { text-align: center; color: var(--text-3); font-size: 13px; margin: -4px 0 8px; animation: greet 520ms 200ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+.glance { display: grid; gap: 12px; margin-top: 12px; }
+.pickUp { display: grid; }
+@keyframes greet { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .greeting { animation: none; } }
 .note > div { font-size: 13px; }
 .held { font-size: 12px; color: var(--text-3); text-align: right; margin: -14px 0 18px; }
 .folded { display: flex; flex-direction: column; align-items: flex-end; margin-bottom: 22px; }

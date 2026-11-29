@@ -104,7 +104,7 @@ export function App() {
   const tools = ready && <IconButton label="New chat (⌘N)" onClick={compose}><Icon name="edit" /></IconButton>;
 
   if (ready && view === 'connectors') return <Connectors nav={nav} navFoot={navFoot} tools={tools} />;
-  if (ready && view === 'new') return <NewChat nav={nav} navFoot={navFoot} tools={tools} onStarted={(key, title) => open({ kind: 'chat', key, title, mark: 'work', meta: 'now', opens: [key] })} />;
+  if (ready && view === 'new') return <NewChat nav={nav} navFoot={navFoot} tools={tools} sidebar={sidebar} approvals={cards.length} onOpen={open} onStarted={(key, title) => open({ kind: 'chat', key, title, mark: 'work', meta: 'now', opens: [key] })} />;
   const places = sidebar ? [...sidebar.chats.flatMap(group => group.rows), ...sidebar.kagelets, ...sidebar.jobs] : [];
   const placeOf = (key: string) => places.find(r => r.key === key || r.opens?.includes(key))?.title;
   if (ready && row && sidebar) return <ChatScreen nav={nav} navFoot={navFoot} tools={tools} row={row} sidebar={sidebar} cards={{ all: cards, placeOf, answered }} notes={notes} names={names} onOpen={open} />;
