@@ -35,6 +35,28 @@ export function Attachments({ files, side = 'end' }: { files: readonly Attachmen
   );
 }
 
+export type QuotedLine = { who: string; text: string };
+
+function Quote({ line }: { line: QuotedLine }) {
+  return <blockquote className={styles.quote}><span className={styles.quoteWho}>{line.who}</span><span className={styles.quoteText}>{line.text}</span></blockquote>;
+}
+
+export function ThreadBefore({ lines }: { lines: readonly QuotedLine[] }) {
+  const [first, ...rest] = lines;
+  if (!first) return null;
+  return (
+    <div className={styles.thread}>
+      <Quote line={first} />
+      {rest.length > 0 && (
+        <details className={styles.threadMore}>
+          <summary><Icon name="next" size={12} /><span>{rest.length} more in the thread</span></summary>
+          {rest.map((line, i) => <Quote key={i} line={line} />)}
+        </details>
+      )}
+    </div>
+  );
+}
+
 export function Prose({ children }: { children: ReactNode }) {
   return <div className={styles.prose}>{children}</div>;
 }
