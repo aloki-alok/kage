@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { chatEntries, maskSecrets } from '../chat.ts'
 import { emailTaskLine } from '../email.ts'
-import { OWNER_AGAIN, OWNER_MID_TURN, voiceTaskLine } from '../gate.ts'
+import { OWNER_AGAIN, OWNER_MID_TURN, taskLine, voiceTaskLine } from '../gate.ts'
 import { fileLines } from '../slack-files.ts'
 
 const at = '2026-11-29T10:00:00.000Z'
@@ -195,4 +195,9 @@ test("files someone attached show by name, not as the paths Kage saved them to",
   ], [])
   const [e] = chatEntries([task(`Task from Sam: how long does a customer stay?\n\n${files}`)], none)
   assert.equal(e!.kind === 'asked' && e!.text, 'how long does a customer stay?\n\nAttached: image.png, Insight, part (1).docx')
+})
+
+test('a message that only tagged Kage reads as a tag, not as the note Kage gets about it', () => {
+  const [e] = chatEntries([task(taskLine('', { name: 'Sam' }))], none)
+  assert.deepEqual(e, { kind: 'asked', at: Date.parse(at), text: 'Tagged Kage' })
 })
