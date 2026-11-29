@@ -71,6 +71,7 @@ const WAKE_HEADLINES: Headline[] = [
   { line: /^This job started a new session\./, says: () => 'The job moved to a new session' },
   { line: /^Watch \S+ ended after (\d+) days\./, says: m => `The watch ended after ${m[1]} days` },
   { line: /^Kagelet "([^"]+)" works in this thread and needs something from you/, says: m => `Kagelet ${m[1]} needs something` },
+  { line: /^(Nightly|Weekly) dream(?: for the kagelet "([^"]+)")?\. Nobody wrote a new message/, says: m => `${m[1]} dream${m[2] ? ` for kagelet ${m[2]}` : ''}` },
   { line: /^Approval answer: The owner said (yes|no) to the card for (\S+?)\./, says: m => `You said ${m[1]} to ${m[2]}` },
 ]
 
