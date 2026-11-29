@@ -17,6 +17,8 @@ test('a saved file shows only to the signed-in app, a picture inline and anythin
   assert.equal(svg.status, 200)
   assert.equal(svg.headers['content-type'], 'application/octet-stream')
   assert.match(String(svg.headers['content-disposition']), /^attachment/)
+  assert.equal(svg.body, '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>')
+  assert.ok(image.body.startsWith('\uFFFDPNG'))
   assert.equal((await call(port, 'GET', '/api/file?ref=C0TEST1_1.1/F0TEST3-key.png', { cookie, 'sec-fetch-site': 'same-origin' })).status, 404)
   assert.equal((await call(port, 'GET', '/api/file?ref=C0TEST1_1.1/F0TEST9-gone.png', { cookie, 'sec-fetch-site': 'same-origin' })).status, 404)
   assert.equal(hub.asked.length, 0)
