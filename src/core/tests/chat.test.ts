@@ -1,6 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { chatEntries, maskSecrets } from '../chat.ts'
+import { emailTaskLine } from '../email.ts'
+import { OWNER_AGAIN, OWNER_MID_TURN, voiceTaskLine } from '../gate.ts'
 
 const at = '2026-11-29T10:00:00.000Z'
 const line = (o: object) => JSON.stringify({ timestamp: at, ...o })
@@ -162,4 +164,21 @@ test('a wake opens with a short headline in plain words, and the hub text it cam
   assert.equal(headline('Agent "Audit perf" finished'), 'Agent "Audit perf" finished')
   const [scheduled] = chatEntries([task('Scheduled run of job ab12cd34 (0 * * * *), set up earlier in this thread. Nobody wrote a new message.\nCount dials.\nThen post.')], none)
   assert.equal(scheduled!.kind === 'wake' && scheduled!.text, 'Scheduled run: Count dials.\nScheduled run of job ab12cd34 (0 * * * *), set up earlier in this thread. Nobody wrote a new message.\nCount dials.\nThen post.')
+})
+
+test("a person's message reads as theirs even under the note Kage adds when it waited, and a caller or an email sender is named", () => {
+  const asks = chatEntries([
+    task(`${OWNER_AGAIN}\nTask from Alok: yes\n(This is the owner's answer in your DM to what you asked them privately.)`),
+    task(`${OWNER_MID_TURN}\nTask from Alok: open prod reads`),
+    task(voiceTaskLine('What can you do for Ryu?')),
+    task(`${emailTaskLine('Sam Test <sam@example.test>', 'teammate', 'get on this')}\nReply with the reply tool, channel "email".`),
+    task(emailTaskLine('Alok <owner@example.test>', 'owner', 'post your findings')),
+  ], none)
+  assert.deepEqual(asks.map(e => [e.kind, 'text' in e ? e.text : '', e.kind === 'asked' ? e.who : undefined]), [
+    ['asked', 'yes', undefined],
+    ['asked', 'open prod reads', undefined],
+    ['asked', 'What can you do for Ryu?', 'A caller'],
+    ['asked', 'get on this', 'Sam Test <sam@example.test>'],
+    ['asked', 'post your findings', undefined],
+  ])
 })
