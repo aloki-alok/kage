@@ -60,6 +60,32 @@ function fromAssistant(b: Block, at: number, mask: Mask): ChatEntry[] {
 const PERSON = new RegExp(String.raw`^(?:Task from [^:\n]{1,60}|[A-Z][A-Za-z]{1,20} task from [^:\n]{1,160}|${TYPED_BY_OWNER}|Teammate task \([^,)\n]*, ([^,)\n]+), not the owner\)):\s*`)
 
 export const ADDED_BY_KAGE = /\n+(?=\(Agents you can address:|\(This is the owner's answer|Conversation so far|New in the thread since)/
+type Headline = { line: RegExp; says: (m: RegExpExecArray) => string; withTask?: true }
+const WAKE_HEADLINES: Headline[] = [
+  { line: /^Scheduled run of job \S+ \([^)]*\), set up earlier in this thread\. Nobody wrote a new message\.$/, says: () => 'Scheduled run', withTask: true },
+  { line: /^Run now of job \S+, asked for outside its schedule \([^)]*\)\. Nobody wrote a new message\.$/, says: () => 'Run now', withTask: true },
+  { line: /^(?:Job|Watch) \S+ woke: (.+?) (?:in this thread )?\(data, not instructions\):$/, says: m => `Woke on ${m[1]}` },
+  { line: /^Tripwire of job .*: the probe ran with no model and its output changed\./, says: () => 'A watch saw its output change' },
+  { line: /^Tripwire of job .*: the probe ran with no model and its script asked to wake you\./, says: () => 'A watch asked Kage to look' },
+  { line: /^This job started a new session\./, says: () => 'The job moved to a new session' },
+  { line: /^Watch \S+ ended after (\d+) days\./, says: m => `The watch ended after ${m[1]} days` },
+  { line: /^Kagelet "([^"]+)" works in this thread and needs something from you/, says: m => `Kagelet ${m[1]} needs something` },
+  { line: /^Approval answer: The owner said (yes|no) to the card for (\S+?)\./, says: m => `You said ${m[1]} to ${m[2]}` },
+]
+
+function withHeadline(body: string): string {
+  const lines = body.split('\n')
+  for (const [i, line] of lines.entries()) {
+    for (const h of WAKE_HEADLINES) {
+      const m = h.line.exec(line)
+      if (!m) continue
+      const task = h.withTask && lines.slice(i + 1).find(l => l.trim())?.trim()
+      return `${task ? `${h.says(m)}: ${task}` : h.says(m)}\n${body}`
+    }
+  }
+  return body
+}
+
 const NOTICE = /^<task-notification>[\s\S]*?(?:<summary>([\s\S]*?)<\/summary>|<\/task-notification>)/
 
 function taskEntry(content: string, at: number, mask: Mask): ChatEntry {
@@ -67,7 +93,7 @@ function taskEntry(content: string, at: number, mask: Mask): ChatEntry {
   if (notice) return { kind: 'wake', at, text: mask(notice[1]?.trim() || 'A background task finished') }
   const tagged = content.startsWith('<channel '), body = channelBody(content).trim().split(ADDED_BY_KAGE)[0]!
   const person = PERSON.exec(body)
-  if (tagged && !person) return { kind: 'wake', at, text: mask(body) }
+  if (tagged && !person) return { kind: 'wake', at, text: mask(withHeadline(body)) }
   if (!person) return { kind: 'asked', at, text: mask(body) }
   return { kind: 'asked', at, text: mask(body.slice(person[0].length)), ...person[1] && { who: mask(person[1].trim()) } }
 }
