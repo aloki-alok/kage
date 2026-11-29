@@ -39,6 +39,7 @@ function Body({ health, trouble, checking, onRetry }: { health: Health | undefin
 }
 
 const TROUBLE_RECHECK_MS = 5_000;
+const DOWN_RECHECK_MS = 10_000;
 const EMPTY: Sidebar = { pinned: MAIN_ROW, needs: [], chats: [], known: [], jobs: [], kagelets: [], connectors: [] };
 
 function homeStatus(sidebar: Sidebar, cards: number): Home {
@@ -52,10 +53,9 @@ function freshRow(sidebar: Sidebar, row: SideRow): SideRow {
   return lists.flat().find(r => rowId(r) === id) ?? row;
 }
 
-function useLiveSidebar(health: Health | undefined, onTrouble: (why: string) => void): { sidebar?: Sidebar; complete: boolean } {
+function useLiveSidebar(on: boolean, attempt: number, onTrouble: (why: string) => void, onFine: () => void): { sidebar?: Sidebar; complete: boolean } {
   const [answers, setAnswers] = useState<Map<string, unknown>>(new Map());
   const [now, setNow] = useState(Date.now);
-  const on = health?.kind === 'ready';
   useEffect(() => {
     if (!on) return;
     const tick = setInterval(() => setNow(Date.now()), 30_000);
@@ -64,9 +64,10 @@ function useLiveSidebar(health: Health | undefined, onTrouble: (why: string) => 
       if (typeof type !== 'string') return;
       setAnswers(before => new Map(before).set(type, answer));
       setNow(Date.now());
+      onFine();
     }, onTrouble);
     return () => { clearInterval(tick); close(); };
-  }, [on, health, onTrouble]);
+  }, [on, attempt, onTrouble, onFine]);
   if (!on || !answers.size) return { complete: false };
   const sidebar = [...answers.values()].reduce<Sidebar>((s, answer) => readSidebar(s, answer, now), EMPTY);
   return { sidebar, complete: APP_STREAMED.every(t => answers.has(t)) };
@@ -112,7 +113,15 @@ export function App() {
     lastTrouble.current = Date.now();
     check();
   }, [check]);
-  const { sidebar, complete } = useLiveSidebar(health, onTrouble);
+  const [attempt, setAttempt] = useState(0);
+  const onFine = useCallback(() => setTrouble(undefined), []);
+  const retry = useCallback(() => { setTrouble(undefined); setAttempt(n => n + 1); check(); }, [check]);
+  useEffect(() => {
+    if (health?.kind !== 'hub-down' && health?.kind !== 'closed') return;
+    const again = setInterval(check, DOWN_RECHECK_MS);
+    return () => clearInterval(again);
+  }, [health, check]);
+  const { sidebar, complete } = useLiveSidebar(health?.kind === 'ready', attempt, onTrouble, onFine);
   const { cards, notes, names, answered } = useInbox(health?.kind === 'ready');
   useAlerts(sidebar, complete, cards.length);
   const [openRow, setOpenRow] = useState<SideRow>();
@@ -140,7 +149,7 @@ export function App() {
   if (ready && row && sidebar) return <ChatScreen side={side} row={row} sidebar={sidebar} cards={{ all: cards, placeOf, answered }} notes={notes} names={names} onOpen={open} />;
   return (
     <Shell side={side} title="Kage">
-      <Body health={health} trouble={trouble} checking={checking} onRetry={() => { setTrouble(undefined); check(); }} />
+      <Body health={health} trouble={trouble} checking={checking} onRetry={retry} />
     </Shell>
   );
 }
