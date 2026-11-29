@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { AppCard } from '../../../src/core/app-contract.ts';
-import { answerFor, decisionQueue, nextAfter, pick, sameThread, stillListed } from '../decisions.ts';
+import { afterAnswer, answerFor, decisionQueue, nextAfter, pick, sameThread, stillListed } from '../decisions.ts';
 import { rowId, type SideRow } from '../sidebar.ts';
 
 const ask = (key: string, title: string): SideRow => ({ kind: 'needs', key, title, mark: 'needs', meta: '1h', opens: [key] });
@@ -52,4 +52,12 @@ test('answering one ask hides every ask in its thread, since Kage closes them to
   const queue = decisionQueue([ask('C0TEST1:1.1', 'Delete the branch?'), ask('C0TEST2:2.2', 'Deploy?'), ask('C0TEST1:1.1', 'Force-push main?')], [card('a', 1)], new Set());
   assert.deepEqual(sameThread(queue, queue[1]!), [queue[1]!.id, queue[3]!.id]);
   assert.deepEqual(sameThread(queue, queue[0]!), [queue[0]!.id]);
+});
+
+test('after an answer closes a thread, the queue moves to the next decision in place and skips none', () => {
+  const queue = decisionQueue([ask('T:1', 'A1?'), ask('U:1', 'B?'), ask('T:1', 'A2?'), ask('V:1', 'D?'), ask('W:1', 'E?')], [], new Set());
+  const after = afterAnswer(queue, queue[2]!);
+  assert.deepEqual(after.closed, [queue[0]!.id, queue[2]!.id]);
+  assert.equal(after.next, queue[3]!.id);
+  assert.equal(afterAnswer(queue, queue[4]!).next, queue[3]!.id);
 });

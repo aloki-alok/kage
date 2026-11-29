@@ -7,7 +7,7 @@ import { Banner } from '../design/Feedback.tsx';
 import { Party } from '../design/Party.tsx';
 import { Shell } from '../design/Shell.tsx';
 import { act } from '../hub-client/chat.ts';
-import { answerFor, decisionQueue, nextAfter, pick, sameThread, stillListed, type Decision } from '../hub-client/decisions.ts';
+import { afterAnswer, answerFor, decisionQueue, pick, sameThread, stillListed, type Decision } from '../hub-client/decisions.ts';
 import { rowId, type SideRow, type Sidebar } from '../hub-client/sidebar.ts';
 import { ApprovalCard } from './ApprovalCard.tsx';
 import styles from './App.module.css';
@@ -31,9 +31,9 @@ export function useDecisions(sidebar: Sidebar | undefined, cards: readonly AppCa
       setAt({ id: queue[next]!.id, index: next });
     },
     done(decision: Decision) {
-      const closed = sameThread(queue, decision);
+      const { closed, next } = afterAnswer(queue, decision);
       setAnswered(before => new Set([...before, ...closed]));
-      setAt({ id: nextAfter(queue.filter(d => d.id === decision.id || !closed.includes(d.id)), decision.id, index), index });
+      setAt({ id: next, index });
     },
   };
 }

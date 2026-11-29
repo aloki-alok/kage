@@ -33,3 +33,9 @@ export function sameThread(queue: readonly Decision[], decision: Decision): stri
   if (decision.kind !== 'ask') return [decision.id];
   return queue.filter(d => d.kind === 'ask' && d.row.key === decision.row.key).map(d => d.id);
 }
+
+export function afterAnswer(queue: readonly Decision[], decision: Decision): { closed: string[]; next?: string } {
+  const closed = sameThread(queue, decision);
+  const rest = queue.filter(d => d.id === decision.id || !closed.includes(d.id));
+  return { closed, next: nextAfter(rest, decision.id, rest.findIndex(d => d.id === decision.id)) };
+}

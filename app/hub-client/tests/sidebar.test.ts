@@ -156,5 +156,6 @@ test('a row opens the first of its chats Kage has saved, and an ask posted in an
 
 test('the same ask recorded twice in one thread shows once', () => {
   const row = { when: new Date(NOW).toISOString(), place: '#ops', thread: 'C0TEST1:1.1', what: 'Retry?', link: '' };
-  assert.equal(readSidebar(empty, { type: 'waiting', rows: [row, { ...row, when: new Date(NOW - 60_000).toISOString() }] }, NOW).needs.length, 1);
+  const needs = readSidebar(empty, { type: 'waiting', rows: [{ ...row, when: new Date(NOW - 2 * 3_600_000).toISOString() }, row] }, NOW).needs;
+  assert.deepEqual(needs.map(r => r.meta), ['now']);
 });
