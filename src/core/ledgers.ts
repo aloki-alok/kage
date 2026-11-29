@@ -12,7 +12,7 @@ export function openWaiting(tsv: string): Waiting[] {
   for (const line of tsv.split('\n')) {
     const [when = '', status, thread = '', link = '', what = '', kind = '', reach = '', who = '', would = ''] = line.split('\t')
     if (status === 'answered' || status === 'expired') open.delete(thread)
-    else if (status === 'open') open.set(thread, [...(open.get(thread) ?? []), { when, thread, link, what, ...kind && { kind, reach, who, would } }])
+    else if (status === 'open') open.set(thread, [...(open.get(thread) ?? []), { when, thread, link: link === thread ? '' : link, what, ...kind && { kind, reach, who, would } }])
   }
   return [...open.values()].flat()
 }

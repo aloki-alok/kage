@@ -59,7 +59,7 @@ function reportTool(c: ToolContext, name: string): KageTool {
       if (!needs) return { text: 'reported' }
       await c.post(key, a.channel, a.thread_ts, `*${name} needs:* ${needs}`)
       if (c.o.toManager) return { text: `reported. Your manager has your need (${c.o.toManager(needs)}): its answer comes with a later run.` }
-      c.append('waiting', ['open', key, c.links.get(key) ?? key, `${name} needs: ${needs}`])
+      c.append('waiting', ['open', key, c.links.get(key) ?? '', `${name} needs: ${needs}`])
       return { text: 'reported, and what you need is posted in the thread for your manager and the owner' }
     },
   }
