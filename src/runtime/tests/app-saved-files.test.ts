@@ -1,0 +1,23 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { call, setup } from './app-bridge-setup.ts'
+
+test('a saved file shows only to the signed-in app, a picture inline and anything else as a download, and a link out of the files folder is refused', async t => {
+  const { port, hub, signIn } = await setup(t)
+  const ref = '/api/file?ref=C0TEST1_1.1/F0TEST1-image.png'
+  assert.equal((await call(port, 'GET', ref)).status, 401)
+  const cookie = await signIn()
+  assert.equal((await call(port, 'GET', ref, { cookie, 'sec-fetch-site': 'cross-site' })).status, 403)
+  const image = await call(port, 'GET', ref, { cookie, 'sec-fetch-site': 'same-origin' })
+  assert.equal(image.status, 200)
+  assert.equal(image.headers['content-type'], 'image/png')
+  assert.equal(image.headers['x-content-type-options'], 'nosniff')
+  assert.equal(image.headers['content-disposition'], undefined)
+  const svg = await call(port, 'GET', '/api/file?ref=C0TEST1_1.1/F0TEST2-chart.svg', { cookie, 'sec-fetch-site': 'same-origin' })
+  assert.equal(svg.status, 200)
+  assert.equal(svg.headers['content-type'], 'application/octet-stream')
+  assert.match(String(svg.headers['content-disposition']), /^attachment/)
+  assert.equal((await call(port, 'GET', '/api/file?ref=C0TEST1_1.1/F0TEST3-key.png', { cookie, 'sec-fetch-site': 'same-origin' })).status, 404)
+  assert.equal((await call(port, 'GET', '/api/file?ref=C0TEST1_1.1/F0TEST9-gone.png', { cookie, 'sec-fetch-site': 'same-origin' })).status, 404)
+  assert.equal(hub.asked.length, 0)
+})

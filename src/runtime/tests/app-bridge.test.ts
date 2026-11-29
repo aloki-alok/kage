@@ -1,60 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
-import { createServer } from 'node:net'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { request } from 'node:http'
 import { appToken, readToken } from '../owner-key.ts'
-import { appBridge } from '../app-bridge.ts'
-
-const KEY = 'b2'.repeat(32)
-type Reply = { status: number; headers: Record<string, string | string[] | undefined>; body: string }
-
-function call(port: number, method: string, path: string, headers: Record<string, string> = {}): Promise<Reply> {
-  return new Promise((done, fail) => {
-    const req = request({ host: '127.0.0.1', port, method, path, headers: { host: `127.0.0.1:${port}`, ...headers } }, res => {
-      let body = ''
-      res.on('data', c => { body += c })
-      res.on('end', () => done({ status: res.statusCode!, headers: res.headers, body }))
-    })
-    req.on('error', fail)
-    req.end()
-  })
-}
-
-function fakeHub(dir: string, answer: (q: Record<string, unknown>) => object | string) {
-  const sock = join(dir, 'hub.sock')
-  const asked: Record<string, unknown>[] = []
-  const server = createServer(c => c.on('data', b => {
-    const q = JSON.parse(String(b).trim()) as Record<string, unknown>
-    asked.push(q)
-    const reply = answer(q)
-    c.end((typeof reply === 'string' ? reply : JSON.stringify(reply)) + '\n')
-  }))
-  server.listen(sock)
-  return { sock, asked, close: () => server.close() }
-}
-
-async function setup(t: { after: (f: () => void) => void }, answer: (q: Record<string, unknown>) => object | string = q => ({ type: q.type, lines: ['ok'] }), now = () => 1_000_000) {
-  const dir = mkdtempSync(join(tmpdir(), 'kage-app-'))
-  const dist = join(dir, 'dist')
-  mkdirSync(dist)
-  writeFileSync(join(dist, 'index.html'), '<!doctype html><title>Kage</title>')
-  writeFileSync(join(dir, 'owner.key'), KEY)
-  const hub = fakeHub(dir, answer)
-  const stops: number[] = []
-  const bridge = appBridge({ port: 0, sock: hub.sock, ownerKey: KEY, dist, now, onStop: () => stops.push(1), eventsEveryMs: 50 })
-  const port = await bridge.listening
-  t.after(() => { bridge.close(); hub.close() })
-  const mint = async () => JSON.parse((await call(port, 'POST', '/mint', { authorization: `Bearer ${appToken(KEY)}` })).body) as { url: string }
-  const signIn = async () => {
-    const { url } = await mint()
-    const opened = await call(port, 'GET', new URL(url).pathname + new URL(url).search)
-    return String(opened.headers['set-cookie']).split(';')[0]!
-  }
-  return { port, hub, mint, signIn, stops }
-}
+import { KEY, call, setup, type Reply } from './app-bridge-setup.ts'
 
 test('a page with no session, or a wrong one, gets 401 and the hub is never asked', async t => {
   const { port, hub } = await setup(t)
@@ -302,3 +250,4 @@ test('only the owner terminal can stop the bridge', async t => {
   assert.equal((await call(port, 'POST', '/stop', { authorization: `Bearer ${appToken(KEY)}` })).status, 200)
   assert.deepEqual(stops, [1])
 })
+
