@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { ChatEntry } from '../../../src/core/app-contract.ts'
 import { MAIN_CHAT, type AppCard } from '../../../src/core/app-contract.ts'
-import { cardsIn, chatItems, earlierJoin, joinPage, readCards, readChatPage, readNotes, whyRefused, type ChatLog } from '../chat.ts'
+import { cardsIn, chatItems, earlierJoin, joinPage, readCards, readChatPage, readAct, readNotes, whyRefused, type ChatLog } from '../chat.ts'
 
 const S = 1_000
 const asked = (text: string, at = 0): ChatEntry => ({ kind: 'asked', at, text })
@@ -161,3 +161,10 @@ test("Kage's own words after a step mark the step done, as a reply does, while t
   const items = chatItems([asked('go', 1), step('a', 'Bash', 2), { kind: 'note', at: 3, text: 'looking' }], true)
   assert.deepEqual(items.map(i => [i.kind, i.kind === 'work' ? i.state : i.text]), [['asked', 'go'], ['work', 'done'], ['note', 'looking']])
 })
+
+test('a tell the hub holds for an open terminal comes back as sent and held', () => {
+  assert.deepEqual(readAct(200, { ok: true, held: true }), { ok: true, held: true });
+  assert.deepEqual(readAct(200, { ok: true }), { ok: true });
+  assert.deepEqual(readAct(200, { ok: true, key: 'mac:1', text: 'done' }), { ok: true, key: 'mac:1', text: 'done' });
+  assert.deepEqual(readAct(403, { refused: 'no thread with that key' }), { ok: false, why: 'No thread with that key.' });
+});

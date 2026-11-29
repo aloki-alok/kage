@@ -126,7 +126,7 @@ function useEarlierOnScroll(state: ChatState & { earlier: () => void }) {
   return { top, load };
 }
 
-type BodyProps = { state: ChatState & { earlier: () => void }; items: ChatItem[]; pending?: string; problem?: string; open?: string; onOpen: (key: string) => void; after: ReactNode[]; names: Names; quiet?: string };
+type BodyProps = { state: ChatState & { earlier: () => void }; items: ChatItem[]; pending?: { text: string; held?: true }; problem?: string; open?: string; onOpen: (key: string) => void; after: ReactNode[]; names: Names; quiet?: string };
 
 function Body({ state, items, pending, problem, open, onOpen, after, names, quiet }: BodyProps) {
   const end = useStickToEnd(items.length + (pending ? 1 : 0) + after.length);
@@ -139,13 +139,14 @@ function Body({ state, items, pending, problem, open, onOpen, after, names, quie
       {!state.log && !state.problem ? <Skeleton lines={[55, 0, 95, 88, 92, 60]} /> : items.map(item => <Item key={item.key} item={item} open={open === item.key} onOpen={onOpen} names={names} />)}
       {state.log && !items.length && !after.length && quiet && <p className={styles.quiet}>{quiet}</p>}
       {after}
-      {pending && <div className={styles.pending}><Bubble>{pending}</Bubble></div>}
+      {pending && <div className={styles.pending}><Bubble>{pending.text}</Bubble></div>}
+      {pending?.held && <p className={styles.held}>Waiting. This chat is open in your terminal, so Kage reads this when you close it there.</p>}
       <div ref={end} className={styles.end} />
     </>
   );
 }
 
-type Send = { draft: string; sending: boolean; pending?: { text: string; session?: string; askedAt: number }; problem?: string };
+type Send = { draft: string; sending: boolean; pending?: { text: string; session?: string; askedAt: number; held?: true }; problem?: string };
 
 function useStopKeys(working: boolean, stop: () => void) {
   useEffect(() => {
@@ -197,7 +198,7 @@ export function ChatScreen({ nav, navFoot, tools, row, sidebar, cards, notes, na
   const works = items.filter((i): i is Work => i.kind === 'work');
   const shownSteps = steps === 'all' ? works : works.filter(w => w.key === steps);
   const sent = send.pending;
-  const pending = sent && sent.session === state.log?.session && asked <= sent.askedAt ? sent.text : undefined;
+  const pending = sent && sent.session === state.log?.session && asked <= sent.askedAt ? sent : undefined;
 
   useEffect(() => { setSteps(undefined); setSend({ draft: '', sending: false }); }, [key]);
 
@@ -206,7 +207,7 @@ export function ChatScreen({ nav, navFoot, tools, row, sidebar, cards, notes, na
     if (!text || send.sending) return;
     setSend(s => ({ ...s, sending: true, problem: undefined }));
     const r = await act('tell', { key, text });
-    setSend(s => (r.ok ? { draft: '', sending: false, pending: { text, session: state.log?.session, askedAt: asked } } : { ...s, sending: false, problem: r.why }));
+    setSend(s => (r.ok ? { draft: '', sending: false, pending: { text, session: state.log?.session, askedAt: asked, ...(r.held && { held: r.held }) } } : { ...s, sending: false, problem: r.why }));
   }
   const stop = () => void act('end', { key, cut: true }).then(r => setSend(s => ({ ...s, problem: r.ok ? undefined : r.why })));
   const panelOpen = shownSteps.length > 0 || detailsOpen;

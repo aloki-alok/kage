@@ -189,7 +189,7 @@ export function fetchChatPage(key: string, at?: ChatCursor): Promise<ChatRead> {
 export const fetchCards = (): Promise<CardsRead> => read('/api/cards', readCards, { kind: 'closed' });
 export const fetchNotes = (): Promise<NotesRead> => read('/api/notes', readNotes, { kind: 'closed' });
 
-export type ActResult = { ok: true; text?: string; key?: string } | { ok: false; why: string };
+export type ActResult = { ok: true; text?: string; key?: string; held?: true } | { ok: false; why: string };
 
 const BY_STATUS: Record<number, string> = {
   401: 'Signed out. Run kage app in your terminal to sign in again.',
@@ -207,10 +207,12 @@ export function whyRefused(status: number, body: unknown): string {
   return `Something went wrong (${status}). Try again, or run kage logs to see why.`;
 }
 
+export function readAct(status: number, body: unknown): ActResult {
+  if (status >= 200 && status < 300 && isObject(body) && !str(body.refused)) return { ok: true, ...(str(body.text) && { text: String(body.text) }), ...(str(body.key) && { key: String(body.key) }), ...(body.held === true && { held: true as const }) };
+  return { ok: false, why: whyRefused(status, body) };
+}
+
 export async function act(action: AppAction, fields: Record<string, string | boolean>): Promise<ActResult> {
   const got = await postJson(`/api/act/${action}`, fields);
-  if (got.status === 'closed') return { ok: false, why: CLOSED };
-  const { status, body } = got;
-  if (status >= 200 && status < 300 && isObject(body) && !str(body.refused)) return { ok: true, ...(str(body.text) && { text: String(body.text) }), ...(str(body.key) && { key: String(body.key) }) };
-  return { ok: false, why: whyRefused(status, body) };
+  return got.status === 'closed' ? { ok: false, why: CLOSED } : readAct(got.status, got.body);
 }
