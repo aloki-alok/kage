@@ -7,7 +7,7 @@ export type KageletBrief = {
   costToday: number; avg7: number; summary?: string; needs?: string; why?: string; model?: string;
 };
 export type SideRow = { kind: RowKind; key: string; title: string; sub?: string; mark: RowMark; meta: string; opens?: string[]; info?: JobInfo | KageletBrief };
-export type ChatGroup = { title: 'Today' | 'This week' | 'Older'; rows: SideRow[] };
+export type ChatGroup = { title: 'Working' | 'Today' | 'This week' | 'Older'; rows: SideRow[] };
 export type Sidebar = { pinned: SideRow; needs: SideRow[]; chats: ChatGroup[]; known: string[]; jobs: SideRow[]; kagelets: SideRow[]; connectors: SideRow[] };
 export const MAIN_ROW: SideRow = { kind: 'main', key: MAIN_CHAT, title: 'Kage', mark: 'idle', meta: '', opens: [MAIN_CHAT] };
 
@@ -31,6 +31,7 @@ export function ageLabel(at: number, now: number): string {
 
 const startOfDay = (now: number) => new Date(now).setHours(0, 0, 0, 0);
 const groupOf = (at: number, now: number): ChatGroup['title'] => (at >= startOfDay(now) ? 'Today' : now - at < 7 * DAY ? 'This week' : 'Older');
+const groupOfRow = (row: SideRow, at: number, now: number): ChatGroup['title'] => (row.mark === 'work' ? 'Working' : groupOf(at, now));
 
 function chatGroups(rows: Fields[], now: number): ChatGroup[] {
   const chats = rows.flatMap(r => {
@@ -41,8 +42,8 @@ function chatGroups(rows: Fields[], now: number): ChatGroup[] {
     const row: SideRow = { kind: 'chat', key, title: topic ?? place, ...(sub && { sub }), mark: CHAT_MARKS[state] ?? glyphOf(connector, key, place), meta: at ? ageLabel(at, now) : '', opens: [key] };
     return [{ at, row }];
   }).sort((a, b) => b.at - a.at);
-  const titles: ChatGroup['title'][] = ['Today', 'This week', 'Older'];
-  return titles.map(title => ({ title, rows: chats.filter(c => groupOf(c.at, now) === title).map(c => c.row) })).filter(g => g.rows.length);
+  const titles: ChatGroup['title'][] = ['Working', 'Today', 'This week', 'Older'];
+  return titles.map(title => ({ title, rows: chats.filter(c => groupOfRow(c.row, c.at, now) === title).map(c => c.row) })).filter(g => g.rows.length);
 }
 
 const isLane = (key: string) => key.includes('#side-');
