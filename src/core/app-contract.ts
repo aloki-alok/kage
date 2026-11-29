@@ -70,7 +70,7 @@ function chatRoute(params: URLSearchParams): AppRoute {
   return { kind: 'chat', key, at: after !== null ? { after: Number(count) } : { before: Number(count) } }
 }
 
-const SAVED_REF = /^[\w-][\w.-]*\/[\w-][\w.-]*$/
+const SAVED_REF = /^[\w-][\w.-]*\/[\w-][\w. -]*$/
 const savedRoute = (ref: string | null): AppRoute => ref && SAVED_REF.test(ref) ? { kind: 'saved', ref } : refuse(400, 'name one saved file as its thread folder and file name')
 
 function staticPath(pathname: string): AppRoute {

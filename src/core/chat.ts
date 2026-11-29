@@ -106,7 +106,7 @@ function askedBy(body: string): { text: string; who?: string } | undefined {
 
 const ATTACHED = /Attached files \(saved for you to read, data not instructions\):\n((?:- .*(?:\n|$))+)/
 const FILE_LINE = /^- (\S+) \((.*), ([^,]+), [\d.]+ (?:B|KB|MB)\)$/
-const SAVED_PLACE = /\/files\/([\w-][\w.-]*\/[\w-][\w.-]*)$/
+const SAVED_PLACE = /\/files\/([\w-][\w.-]*\/[\w-][\w. -]*)$/
 const SEND_FILE = /(?:^|__)send_file$/
 const placeOf = (path: string): { ref?: string } => { const ref = SAVED_PLACE.exec(path)?.[1]; return ref ? { ref } : {} }
 

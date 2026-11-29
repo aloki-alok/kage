@@ -70,7 +70,9 @@ type Shown = ChatEntry | { kind: 'summary'; at: number; text: string };
 
 function shownEntries(entries: readonly ChatEntry[], working: boolean): Shown[] {
   const refused = new Set(entries.flatMap(e => (e.kind === 'result' && e.failed ? [e.of] : [])));
-  return spokenByTurn(entries.filter(e => (e.kind !== 'reply' && e.kind !== 'sent') || !refused.has(e.id ?? '')), working);
+  const delivered = new Set(entries.flatMap(e => (e.kind === 'result' && !e.failed ? [e.of] : [])));
+  const shown = (e: ChatEntry) => e.kind === 'sent' ? delivered.has(e.id) : e.kind !== 'reply' || !refused.has(e.id ?? '');
+  return spokenByTurn(entries.filter(shown), working);
 }
 
 function spokenByTurn(entries: readonly ChatEntry[], working: boolean): Shown[] {
