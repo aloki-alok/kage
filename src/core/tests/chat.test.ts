@@ -140,3 +140,8 @@ test('a multi-line secret that is not a key block is still hidden line by line, 
   const value = 'first-line-of-secret\nsecond-line-of-secret\n'
   assert.equal(maskSecrets('     1\tfirst-line-of-secret\n     2\tsecond-line-of-secret', [value]), '     1\t[secret]\n     2\t[secret]')
 })
+
+test("the summary Claude Code writes when it frees up room is not the owner's message, so it never shows as a bubble from them", () => {
+  const summary = line({ type: 'user', isCompactSummary: true, isVisibleInTranscriptOnly: true, message: { content: 'This session is being continued from a previous conversation that ran out of context.' } })
+  assert.deepEqual(chatEntries([summary], none), [])
+})
