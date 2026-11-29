@@ -11,9 +11,10 @@ export const OPEN_TOKEN_MS = 60_000
 export const APP_SESSION_MS = 30 * 24 * 3_600_000
 
 export type SavedFile = { name: string; type: string; ref?: string }
+export type ThreadLine = { who: string; text: string }
 
 export type ChatEntry =
-  | { kind: 'asked'; at: number; text: string; who?: string; files?: SavedFile[] }
+  | { kind: 'asked'; at: number; text: string; who?: string; files?: SavedFile[]; before?: ThreadLine[] }
   | { kind: 'sent'; at: number; id: string; name: string; ref?: string }
   | { kind: 'note' | 'wake'; at: number; text: string }
   | { kind: 'reply'; at: number; id?: string; text: string }

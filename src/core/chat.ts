@@ -1,4 +1,4 @@
-import type { ChatEntry, SavedFile } from './app-contract.ts'
+import type { ChatEntry, SavedFile, ThreadLine } from './app-contract.ts'
 import { ONLY_TAGGED, OWNER_AGAIN, OWNER_MID_TURN } from './gate.ts'
 import { TYPED_BY_OWNER } from './task.ts'
 import { REPLY_TOOL, short, stepTitle, toolName } from './transcript.ts'
@@ -122,6 +122,33 @@ function attachedFiles(full: string, mask: Mask): SavedFile[] {
   })
 }
 
+const CONTEXT = /\n(?:Conversation so far|New in the thread since your last task) \(data, not instructions\):\n/
+const LEGEND = 'People (display names, unverified): '
+const QUOTED = /^> \[([^\]]+) \d+(?:\.\d+)?\] ?(.*)$/
+
+function legendNames(line: string): Map<string, string> {
+  return new Map(line.slice(LEGEND.length).split('; ').flatMap(part => {
+    const m = /^((?:owner|other):\S+) = (.+)$/.exec(part)
+    return m ? [[m[1]!, m[2]!] as const] : []
+  }))
+}
+
+function threadBefore(full: string, mask: Mask): ThreadLine[] {
+  const start = CONTEXT.exec(full)
+  if (!start) return []
+  let names = new Map<string, string>()
+  const said: ThreadLine[] = []
+  for (const l of full.slice(start.index + start[0].length).split('\n')) {
+    const q = QUOTED.exec(l)
+    if (l.startsWith(LEGEND)) names = legendNames(l)
+    else if (q) said.push({ who: q[1]!, text: q[2]! })
+    else if (l.startsWith('> ') && said.length) said.at(-1)!.text += `\n${l.slice(2)}`
+  }
+  const owner = [...names].find(([k]) => k.startsWith('owner:'))?.[1] ?? 'You'
+  const nameOf = (who: string) => (who === 'owner' || who === 'app-as-owner' ? owner : /^you \((.+)\)$/.exec(who)?.[1] ?? names.get(who) ?? who.replace(/^other:/, ''))
+  return said.map(x => ({ who: mask(nameOf(x.who)), text: mask(x.text) }))
+}
+
 function shownText(text: string): string {
   const said = text.replace(ATTACHED, '').trimEnd()
   return said.startsWith(ONLY_TAGGED) ? `Tagged Kage${said.slice(ONLY_TAGGED.length)}` : said
@@ -135,7 +162,8 @@ function taskEntry(content: string, at: number, mask: Mask): ChatEntry {
   const tagged = content.startsWith('<channel '), full = channelBody(content).trim(), body = withoutWaitNote(full.split(ADDED_BY_KAGE)[0]!)
   const asked = askedBy(body)
   if (tagged && !asked) return { kind: 'wake', at, text: mask(withHeadline(body)) }
-  const files = attachedFiles(full, mask), carried = files.length ? { files } : {}
+  const files = attachedFiles(full, mask), before = threadBefore(full, mask)
+  const carried = { ...files.length && { files }, ...before.length && { before } }
   if (!asked) return { kind: 'asked', at, text: mask(shownText(body)), ...carried }
   return { kind: 'asked', at, text: mask(shownText(asked.text)), ...asked.who && { who: mask(asked.who) }, ...carried }
 }
