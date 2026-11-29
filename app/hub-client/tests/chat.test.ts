@@ -182,3 +182,16 @@ test('Kage shows it is thinking from the moment a message is sent until a step r
   assert.equal(thinking([asked, live], true), false);
   assert.equal(thinking([asked, reply], false), false);
 });
+
+test("in a turn where Kage replied, its other words are its own wrap-up and stay out of the chat, as in Slack, and steps around them stay one line", () => {
+  const note = (text: string, at: number): ChatEntry => ({ kind: 'note', at, text })
+  const items = chatItems([
+    asked('run the benchmark', 1), step('a', 'Bash', 2), note('Checking the GPT run.', 3), step('b', 'Bash', 4),
+    { kind: 'reply', at: 5, text: 'Alok, the list wins.' }, note('I sent Alok the result.', 6),
+    asked('and Gemini?', 7), note('Its CLI is blocked.', 8),
+  ], false)
+  assert.deepEqual(items.map(i => [i.kind, i.kind === 'work' ? i.summary : i.text]), [
+    ['asked', 'run the benchmark'], ['work', 'Ran 2 commands'], ['reply', 'Alok, the list wins.'],
+    ['asked', 'and Gemini?'], ['note', 'Its CLI is blocked.'],
+  ])
+})
