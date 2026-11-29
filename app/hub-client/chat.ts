@@ -85,13 +85,15 @@ function spokenByTurn(entries: readonly ChatEntry[], working: boolean): Shown[] 
   });
   const live = working ? turn : undefined;
   const afterReply = (i: number) => entries[i]!.kind === 'note' && i > (lastReply.get(turnOf[i]!) ?? Infinity);
+  const tailOf = new Map<number, string[]>();
+  entries.forEach((e, i) => { if (e.kind === 'note' && afterReply(i)) tailOf.set(turnOf[i]!, [...tailOf.get(turnOf[i]!) ?? [], e.text]); });
   return entries.flatMap((e, i): Shown[] => {
     const t = turnOf[i]!;
     if (e.kind !== 'note') return [e];
     if (afterReply(i)) {
-      if (afterReply(i - 1) && turnOf[i - 1] === t) return [];
-      const rest = entries.slice(i).filter((_, j) => turnOf[i + j] === t && afterReply(i + j));
-      return [{ kind: 'summary', at: e.at, text: rest.map(n => (n.kind === 'note' ? n.text : '')).join('\n\n') }];
+      const tail = tailOf.get(t);
+      tailOf.delete(t);
+      return tail ? [{ kind: 'summary', at: e.at, text: tail.join('\n\n') }] : [];
     }
     return !lastReply.has(t) && t !== live && closing.get(t) === i ? [{ kind: 'reply', at: e.at, text: e.text }] : [e];
   });
