@@ -8,6 +8,10 @@
 
   --bg: light-dark(color-mix(in oklab, #f2efe9 35%, #ffffff), #121110);
   --side: light-dark(#f2efe9, color-mix(in oklab, #121110 94%, #efe9df));
+  --glow-ember: light-dark(#f0a37f, #b2462a);
+  --glow-sky: light-dark(#9cc0de, #2d4f6e);
+  --glow-sand: light-dark(#f3d39a, #c9933f);
+  --frost: light-dark(rgb(246 242 236 / 0.62), rgb(28 26 24 / 0.66));
   --text: light-dark(#16140f, #efe9df);
   --orange: light-dark(#dc4200, #ff4f00);
   --orange-text: light-dark(#c23c00, #ff4f00);
@@ -51,7 +55,6 @@
 
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 body { font: 13px/1.45 var(--ui); background: var(--bg); color: var(--text); -webkit-font-smoothing: antialiased; }
-:root[data-glass] body { background: transparent; }
 code, pre, kbd { font-feature-settings: "calt" 0, "liga" 0; }
 svg { display: block; }
 button { font: inherit; color: inherit; background: none; border: 0; cursor: default; }
