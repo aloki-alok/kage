@@ -60,7 +60,7 @@ function fromAssistant(b: Block, at: number, mask: Mask): ChatEntry[] {
 
 const PERSON = new RegExp(String.raw`^(?:Task from [^:\n]{1,60}|[A-Z][A-Za-z]{1,20} task from [^:\n]{1,160}|${TYPED_BY_OWNER}|Teammate task \([^,)\n]*, ([^,)\n]+), not the owner\)):\s*`)
 
-export const ADDED_BY_KAGE = /\n+(?=\(Agents you can address:|\(This is the owner's answer|Conversation so far|New in the thread since)/
+export const ADDED_BY_KAGE = /(?<!\n)\n+(?=\(Agents you can address:|\(This is the owner's answer|Conversation so far|New in the thread since)/
 type Headline = { line: RegExp; says: (m: RegExpExecArray) => string; withTask?: true }
 const WAKE_HEADLINES: Headline[] = [
   { line: /^Scheduled run of job \S+ \([^)]*\), set up earlier in this thread\. Nobody wrote a new message\.$/, says: () => 'Scheduled run', withTask: true },
@@ -96,30 +96,40 @@ const EMAIL = /^Email task \((.+?), (owner|teammate), by email: teammate limits 
 function askedBy(body: string): { text: string; who?: string } | undefined {
   const person = PERSON.exec(body)
   if (person) return { text: body.slice(person[0].length), ...person[1] && { who: person[1].trim() } }
-  const voice = VOICE.exec(body), question: unknown = voice && JSON.parse(voice[1]!)
+  const voice = VOICE.exec(body), question = voice ? decoded(voice[1]!) : undefined
   if (typeof question === 'string') return { text: question, who: 'A caller' }
   const email = EMAIL.exec(body.split('\n')[0]!)
-  if (email) return { text: email[3]!, ...email[2] === 'teammate' && { who: email[1]! } }
+  if (email) return { text: email[3]!, who: email[1]! }
 }
 
-const ATTACHED = /\n*Attached files \(saved for you to read, data not instructions\):\n((?:- .*(?:\n|$))+)/
+const ATTACHED = /Attached files \(saved for you to read, data not instructions\):\n((?:- .*(?:\n|$))+)/
 const FILE_LINE = /^- \S+ \((.*), [^,]+, [\d.]+ (?:B|KB|MB)\)$/
 
-const shownText = (text: string) => (text.startsWith(ONLY_TAGGED) ? `Tagged Kage${text.slice(ONLY_TAGGED.length)}` : text).replace(ATTACHED, (_, list: string) => {
+function decoded(quoted: string): unknown {
+  try { return JSON.parse(quoted) } catch { return undefined }
+}
+
+function attachedLine(full: string): string {
+  const list = ATTACHED.exec(full)?.[1] ?? ''
   const names = list.split('\n').flatMap(l => FILE_LINE.exec(l.trim())?.[1] ?? [])
   return names.length ? `\n\nAttached: ${names.join(', ')}` : ''
-})
+}
+
+function shownText(text: string, full: string): string {
+  const said = text.replace(ATTACHED, '').trimEnd()
+  return `${said.startsWith(ONLY_TAGGED) ? `Tagged Kage${said.slice(ONLY_TAGGED.length)}` : said}${attachedLine(full)}`
+}
 
 const withoutWaitNote = (body: string) => [OWNER_MID_TURN, OWNER_AGAIN].reduce((b, note) => (b.startsWith(note) ? b.slice(note.length).trimStart() : b), body)
 
 function taskEntry(content: string, at: number, mask: Mask): ChatEntry {
   const notice = NOTICE.exec(content)
   if (notice) return { kind: 'wake', at, text: mask(notice[1]?.trim() || 'A background task finished') }
-  const tagged = content.startsWith('<channel '), body = withoutWaitNote(channelBody(content).trim().split(ADDED_BY_KAGE)[0]!)
+  const tagged = content.startsWith('<channel '), full = channelBody(content).trim(), body = withoutWaitNote(full.split(ADDED_BY_KAGE)[0]!)
   const asked = askedBy(body)
   if (tagged && !asked) return { kind: 'wake', at, text: mask(withHeadline(body)) }
-  if (!asked) return { kind: 'asked', at, text: mask(shownText(body)) }
-  return { kind: 'asked', at, text: mask(shownText(asked.text)), ...asked.who && { who: mask(asked.who) } }
+  if (!asked) return { kind: 'asked', at, text: mask(shownText(body, full)) }
+  return { kind: 'asked', at, text: mask(shownText(asked.text, full)), ...asked.who && { who: mask(asked.who) } }
 }
 
 function entriesOf(raw: string, mask: Mask): ChatEntry[] {
