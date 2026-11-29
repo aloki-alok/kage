@@ -46,6 +46,9 @@ describe('the ledgers', () => {
     ].join('')
     assert.deepEqual(openWaiting(rows), [{ when: 't2', thread: 'C2:2.2', link: 'link2', what: 'Restart the router?' }])
   })
+  test('a question saved with its thread key in place of a link reads with no link, so no list shows the key as one', () => {
+    assert.deepEqual(openWaiting(tsvRow(['t1', 'open', 'D0TEST1:1.1', 'D0TEST1:1.1', 'Deploy docs?'])), [{ when: 't1', thread: 'D0TEST1:1.1', link: '', what: 'Deploy docs?' }])
+  })
   test('an expired question is closed like an answered one', () => {
     const rows = [tsvRow(['t1', 'open', 'C1:1.1', 'l', 'old']), tsvRow(['t2', 'expired', 'C1:1.1', '', ''])].join('')
     assert.deepEqual(openWaiting(rows), [])
