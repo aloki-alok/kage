@@ -183,6 +183,8 @@ describe('rows say what each thread is, and old ended sessions fold away (#257)'
     assert.equal(topicOf('<channel source="kage" place="DM">\nTeammate task (U0AAA0001, Bo Test, not the owner): <@U0BBB0002> why is   the dialer slow?'), 'why is the dialer slow?')
     assert.equal(topicOf('<channel source="kage">\n'), undefined)
     assert.equal(topicOf('Scheduled check in #ops: count the open P1s'), 'count the open P1s')
+    assert.equal(topicOf('<channel source="kage" place="Mac">\nFrom the owner, typed in the Kage app: Hey howdy ?'), 'Hey howdy ?')
+    assert.equal(topicOf('From the owner, typed in the terminal: did you push it to staging first?'), 'did you push it to staging first?')
     assert.equal(topicOf('<channel source="kage">\nScheduled run of job ea27ece0 (*/15 * * * *), set up earlier. Nobody wrote a new message.\nLead pipeline monitor for the sales team, read-only.'), 'Lead pipeline monitor for the sales')
     assert.equal(topicOf('<channel source="kage">\nTripwire of job ab12 (*/15 * * * *): the probe ran with no model and its output changed.\nBefore: MOBILE=443\nAfter: MOBILE=10\nPost when stock is low'), 'Post when stock is low')
     assert.equal(topicOf('<channel source="kage">\n</channel>'), undefined)

@@ -15,12 +15,14 @@ test('a message from a person shows only what they wrote, a teammate is named, a
     task('Task from Sam: check the deploy\nand the logs'),
     task('Teammate task (U0TEST1, Bo Test, not the owner): <@U0KAGE> why is the dialer slow?'),
     task('From the owner, typed in the Kage app: ship it'),
+    task('From the owner, typed in the terminal: did you push it to staging first?'),
     task('WhatsApp task from Alok (their own message in WhatsApp): are calls ok?'),
     line({ type: 'user', message: { content: 'look again' } }),
   ], none), [
     { kind: 'asked', at: Date.parse(at), text: 'check the deploy\nand the logs' },
     { kind: 'asked', at: Date.parse(at), text: '<@U0KAGE> why is the dialer slow?', who: 'Bo Test' },
     { kind: 'asked', at: Date.parse(at), text: 'ship it' },
+    { kind: 'asked', at: Date.parse(at), text: 'did you push it to staging first?' },
     { kind: 'asked', at: Date.parse(at), text: 'are calls ok?' },
     { kind: 'asked', at: Date.parse(at), text: 'look again' },
   ])
