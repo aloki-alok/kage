@@ -14,7 +14,7 @@ test('opening the app alerts nothing, so a full list of old asks never floods th
 test('a new ask alerts once, with its place, and an ask already listed stays quiet', () => {
   const before = sidebar([ask('C0TEST1:1.1', 'Merge it?', '#ops')], []);
   const after = sidebar([ask('C0TEST1:1.1', 'Merge it?', '#ops'), ask('C0TEST2:2.2', 'Deploy now?', 'DM with Kage')], []);
-  assert.deepEqual(alertsBetween(before, after), [{ title: 'Kage needs you', body: 'Deploy now? · DM with Kage', key: 'needs:C0TEST2:2.2:Deploy now?' }]);
+  assert.deepEqual(alertsBetween(before, after), [{ title: 'Kage needs you', body: 'Deploy now? · DM with Kage' }]);
   assert.deepEqual(alertsBetween(after, after), []);
 });
 
@@ -22,8 +22,8 @@ test('a chat that stops working says it finished, and one that only asks next al
   const before = sidebar([], [row('mac:m1', 'Draft the update', 'work', 'Mac'), row('C0TEST3:3.3', 'Check deploy', 'work')]);
   const after = sidebar([ask('C0TEST3:3.3', 'Deploy it?', '#ops')], [row('mac:m1', 'Draft the update', 'mac', 'Mac'), row('C0TEST3:3.3', 'Check deploy', 'needs')]);
   assert.deepEqual(alertsBetween(before, after), [
-    { title: 'Kage needs you', body: 'Deploy it? · #ops', key: 'needs:C0TEST3:3.3:Deploy it?' },
-    { title: 'Kage finished', body: 'Draft the update · Mac', key: 'chat:mac:m1' },
+    { title: 'Kage needs you', body: 'Deploy it? · #ops' },
+    { title: 'Kage finished', body: 'Draft the update · Mac' },
   ]);
 });
 

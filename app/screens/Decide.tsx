@@ -7,7 +7,7 @@ import { Banner } from '../design/Feedback.tsx';
 import { Party } from '../design/Party.tsx';
 import { Shell } from '../design/Shell.tsx';
 import { act } from '../hub-client/chat.ts';
-import { decisionQueue, nextAfter, pick, stillListed, type Decision } from '../hub-client/decisions.ts';
+import { answerFor, decisionQueue, nextAfter, pick, sameThread, stillListed, type Decision } from '../hub-client/decisions.ts';
 import { rowId, type SideRow, type Sidebar } from '../hub-client/sidebar.ts';
 import { ApprovalCard } from './ApprovalCard.tsx';
 import styles from './App.module.css';
@@ -30,9 +30,10 @@ export function useDecisions(sidebar: Sidebar | undefined, cards: readonly AppCa
       const next = (index + step + queue.length) % queue.length;
       setAt({ id: queue[next]!.id, index: next });
     },
-    done(id: string) {
-      setAnswered(before => new Set(before).add(id));
-      setAt({ id: nextAfter(queue, id, index), index });
+    done(decision: Decision) {
+      const closed = sameThread(queue, decision);
+      setAnswered(before => new Set([...before, ...closed]));
+      setAt({ id: nextAfter(queue.filter(d => d.id === decision.id || !closed.includes(d.id)), decision.id, index), index });
     },
   };
 }
@@ -99,11 +100,11 @@ export function Decide({ nav, navFoot, decisions, placeOf, onCardAnswered, onOpe
     if (current?.kind !== 'ask' || !settled || sending !== undefined || !text.trim()) return;
     setSending(text);
     setProblem(undefined);
-    const r = await act('tell', { key: current.row.key, text: text.trim() });
+    const r = await act('tell', { key: current.row.key, text: answerFor(current.row.title, text, sameThread(queue, current).length) });
     setSending(undefined);
     if (!r.ok) return setProblem(r.why);
     setDrafts(({ [current.id]: _sent, ...rest }) => rest);
-    done(current.id);
+    done(current);
   }
 
   const ask = current?.kind === 'ask' ? current : undefined;
@@ -113,7 +114,7 @@ export function Decide({ nav, navFoot, decisions, placeOf, onCardAnswered, onOpe
       {problem && <div className={styles.banner}><Banner>{problem}</Banner></div>}
       {!current && <Party word="done">Nothing waits on you.</Party>}
       <fieldset className={styles.decision} disabled={!settled}>
-      {current?.kind === 'card' && <ApprovalCard key={current.id} card={current.card} place={placeOf(current.card.key)} onAnswered={id => { onCardAnswered(id); done(current.id); }} />}
+      {current?.kind === 'card' && <ApprovalCard key={current.id} card={current.card} place={placeOf(current.card.key)} onAnswered={id => { onCardAnswered(id); done(current); }} />}
       {ask && <Ask key={ask.id} decision={ask} sending={sending} onAnswer={text => void answer(text)} onSkip={queue.length > 1 ? () => go(1) : undefined} onOpen={() => onOpenChat(ask.row)} />}
       </fieldset>
     </Shell>

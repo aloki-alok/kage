@@ -77,7 +77,7 @@ function needsRows(rows: Fields[], now: number): SideRow[] {
     const key = text(r.thread), title = text(r.what), at = Date.parse(text(r.when) ?? ''), place = text(r.place);
     if (!key || !title || Number.isNaN(at)) return [];
     return [{ at, row: { kind: 'needs' as const, key, title, ...(place && { sub: place }), mark: 'needs' as const, meta: ageLabel(at, now), opens: [key] } }];
-  }).sort((a, b) => b.at - a.at).map(n => n.row);
+  }).sort((a, b) => b.at - a.at).map(n => n.row).filter((row, i, all) => all.findIndex(r => rowId(r) === rowId(row)) === i);
 }
 
 function jobRows(rows: Fields[]): SideRow[] {

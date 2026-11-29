@@ -153,3 +153,8 @@ test('a row opens the first of its chats Kage has saved, and an ask posted in an
   assert.equal(chatKeyOf({ key: 'D0TEST9:2.2', opens: ['D0TEST9:2.2'] }, known), 'D0TEST9:2.2')
   assert.equal(chatKeyOf({ key: 'mac:7' }, known), 'mac:7')
 })
+
+test('the same ask recorded twice in one thread shows once', () => {
+  const row = { when: new Date(NOW).toISOString(), place: '#ops', thread: 'C0TEST1:1.1', what: 'Retry?', link: '' };
+  assert.equal(readSidebar(empty, { type: 'waiting', rows: [row, { ...row, when: new Date(NOW - 60_000).toISOString() }] }, NOW).needs.length, 1);
+});

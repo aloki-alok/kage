@@ -24,3 +24,12 @@ export function nextAfter(queue: readonly { id: string }[], answeredId: string, 
   const rest = queue.filter(d => d.id !== answeredId);
   return rest[Math.min(index, rest.length - 1)]?.id;
 }
+
+export function answerFor(question: string, words: string, openInThread: number): string {
+  return openInThread > 1 ? `${words.trim()} (answering "${question}")` : words.trim();
+}
+
+export function sameThread(queue: readonly Decision[], decision: Decision): string[] {
+  if (decision.kind !== 'ask') return [decision.id];
+  return queue.filter(d => d.kind === 'ask' && d.row.key === decision.row.key).map(d => d.id);
+}

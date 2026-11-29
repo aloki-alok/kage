@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { AppCard } from '../../../src/core/app-contract.ts';
-import { decisionQueue, nextAfter, pick, stillListed } from '../decisions.ts';
+import { answerFor, decisionQueue, nextAfter, pick, sameThread, stillListed } from '../decisions.ts';
 import { rowId, type SideRow } from '../sidebar.ts';
 
 const ask = (key: string, title: string): SideRow => ({ kind: 'needs', key, title, mark: 'needs', meta: '1h', opens: [key] });
@@ -40,4 +40,16 @@ test('two asks open in one thread are two decisions, so an answer meant for one 
   assert.equal(new Set(queue.map(d => d.id)).size, 2);
   assert.equal(pick(queue, queue[1]!.id, 0), 1);
   assert.deepEqual(decisionQueue([ask('C0TEST1:1.1', 'Delete the branch?'), ask('C0TEST1:1.1', 'Force-push main?')], [], new Set([queue[0]!.id])).map(d => d.id), [queue[1]!.id]);
+});
+
+test('an answer names its question only when the thread has two asks open, so a lone Yes stays the plain word the hub learns from', () => {
+  assert.equal(answerFor('Force-push main?', 'Yes', 2), 'Yes (answering "Force-push main?")');
+  assert.equal(answerFor('Force-push main?', '  only after CI  ', 2), 'only after CI (answering "Force-push main?")');
+  assert.equal(answerFor('Force-push main?', ' Yes ', 1), 'Yes');
+});
+
+test('answering one ask hides every ask in its thread, since Kage closes them together', () => {
+  const queue = decisionQueue([ask('C0TEST1:1.1', 'Delete the branch?'), ask('C0TEST2:2.2', 'Deploy?'), ask('C0TEST1:1.1', 'Force-push main?')], [card('a', 1)], new Set());
+  assert.deepEqual(sameThread(queue, queue[1]!), [queue[1]!.id, queue[3]!.id]);
+  assert.deepEqual(sameThread(queue, queue[0]!), [queue[0]!.id]);
 });
