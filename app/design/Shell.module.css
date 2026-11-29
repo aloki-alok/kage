@@ -20,7 +20,7 @@
 .main { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-width: 0; min-height: 0; background: var(--bg); }
 
 :global(:root[data-glass]) .window { background: transparent; }
-:global(:root[data-glass]) .side { background: color-mix(in oklab, var(--side) 45%, transparent); }
+:global(:root[data-glass]) .side { background: color-mix(in oklab, var(--side) 86%, transparent); }
 @media (prefers-reduced-transparency: reduce) {
   :global(:root[data-glass]) .side { background: var(--side); }
 }
