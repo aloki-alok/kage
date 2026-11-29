@@ -132,7 +132,7 @@ export function readSidebar(before: Sidebar, answer: unknown, now: number): Side
   }
 }
 
-export const rowId = (row: SideRow) => `${row.kind}:${row.key}`;
+export const rowId = (row: SideRow) => (row.kind === 'needs' ? `needs:${row.key}:${row.title}` : `${row.kind}:${row.key}`);
 const MATCHES_SHOWN = 50;
 
 export function matchRows(sidebar: Sidebar, query: string): SideRow[] {

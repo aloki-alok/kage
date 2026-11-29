@@ -44,6 +44,7 @@ const SETTLE_MS = 500;
 function useSettled(id: string | undefined) {
   const [settled, setSettled] = useState<string>();
   useEffect(() => {
+    setSettled(undefined);
     const timer = setTimeout(() => setSettled(id), SETTLE_MS);
     return () => clearTimeout(timer);
   }, [id]);
