@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Arc, Mutex};
 use tauri::webview::{NewWindowResponse, PageLoadEvent};
-use tauri::{AppHandle, Manager, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::{AppHandle, LogicalPosition, Manager, TitleBarStyle, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use tauri_plugin_notification::NotificationExt;
 
 type KageOrigin = Arc<Mutex<Option<String>>>;
@@ -21,6 +21,9 @@ fn main() {
                 .title("Kage")
                 .inner_size(1240.0, 820.0)
                 .min_inner_size(720.0, 480.0)
+                .title_bar_style(TitleBarStyle::Overlay)
+                .hidden_title(true)
+                .traffic_light_position(LogicalPosition::new(18.0, 20.0))
                 .on_navigation(move |url| stays_in_kage(url, &allowed) || open_in_browser(url))
                 .on_new_window(|url, _| {
                     open_in_browser(&url);
