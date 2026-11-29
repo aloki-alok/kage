@@ -34,6 +34,7 @@ export type AppRoute =
   | { kind: 'kagelet'; name: string }
   | { kind: 'people' }
   | { kind: 'file'; path: string }
+  | { kind: 'saved'; ref: string }
 
 const refuse = (status: 400 | 404 | 405 | 421, why: string): AppRoute => ({ kind: 'refuse', status, why })
 const wrongMethod = refuse(405, 'that method is not allowed here')
@@ -66,6 +67,9 @@ function chatRoute(params: URLSearchParams): AppRoute {
   return { kind: 'chat', key, at: after !== null ? { after: Number(count) } : { before: Number(count) } }
 }
 
+const SAVED_REF = /^[\w-][\w.-]*\/[\w-][\w.-]*$/
+const savedRoute = (ref: string | null): AppRoute => ref && SAVED_REF.test(ref) ? { kind: 'saved', ref } : refuse(400, 'name one saved file as its thread folder and file name')
+
 function staticPath(pathname: string): AppRoute {
   let decoded: string
   try { decoded = decodeURIComponent(pathname) } catch { return refuse(400, 'that path is not valid') }
@@ -90,6 +94,7 @@ export function appRoute(method: string, url: string, host: string | undefined, 
   if (pathname === '/api/cards') return get ? { kind: 'cards' } : wrongMethod
   if (pathname === '/api/notes') return get ? { kind: 'notes' } : wrongMethod
   if (pathname === '/api/people') return get ? { kind: 'people' } : wrongMethod
+  if (pathname === '/api/file') return get ? savedRoute(searchParams.get('ref')) : wrongMethod
   if (pathname === '/api/kagelet') return !get ? wrongMethod : searchParams.get('name') ? { kind: 'kagelet', name: searchParams.get('name')! } : refuse(400, 'say which kagelet')
   if (pathname.startsWith('/api/act/')) {
     const name = pathname.slice('/api/act/'.length)
