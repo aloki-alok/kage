@@ -1,4 +1,4 @@
-import { MAIN_CHAT, type AppAction, type AppCard, type ChatCursor, type ChatEntry } from '../../src/core/app-contract.ts';
+import { MAIN_CHAT, type AppAction, type AppCard, type ChatCursor, type ChatEntry, type SavedFile } from '../../src/core/app-contract.ts';
 import { getJson, postJson } from './fetch.ts';
 
 export type ChatLog = { session: string; next: number; from: number; entries: ChatEntry[] };
@@ -15,7 +15,8 @@ export type ChatRead =
 type Result = Extract<ChatEntry, { kind: 'result' }>;
 export type WorkStep = { id: string; tool: string; title: string; detail: string; result?: Pick<Result, 'text' | 'failed' | 'images'> };
 export type ChatItem =
-  | { kind: 'asked'; key: string; text: string; who?: string }
+  | { kind: 'asked'; key: string; text: string; who?: string; files?: SavedFile[] }
+  | { kind: 'sent'; key: string; name: string; ref?: string }
   | { kind: 'note' | 'reply' | 'wake' | 'summary'; key: string; text: string }
   | { kind: 'work'; key: string; summary: string; state: 'live' | 'done' | 'failed'; took?: string; steps: WorkStep[] };
 
@@ -69,7 +70,7 @@ type Shown = ChatEntry | { kind: 'summary'; at: number; text: string };
 
 function shownEntries(entries: readonly ChatEntry[], working: boolean): Shown[] {
   const refused = new Set(entries.flatMap(e => (e.kind === 'result' && e.failed ? [e.of] : [])));
-  return spokenByTurn(entries.filter(e => e.kind !== 'reply' || !refused.has(e.id)), working);
+  return spokenByTurn(entries.filter(e => (e.kind !== 'reply' && e.kind !== 'sent') || !refused.has(e.id ?? '')), working);
 }
 
 function spokenByTurn(entries: readonly ChatEntry[], working: boolean): Shown[] {
@@ -122,7 +123,11 @@ export function chatItems(all: readonly ChatEntry[], working: boolean, notes: re
     if (e.kind !== 'result') notesUntil(e.at);
     if (e.kind === 'asked') {
       group = undefined;
-      return out.push({ kind: 'asked', key: once(`asked-${e.at}`), text: e.text, ...(e.who && { who: e.who }) });
+      return out.push({ kind: 'asked', key: once(`asked-${e.at}`), text: e.text, ...(e.who && { who: e.who }), ...(e.files && { files: e.files }) });
+    }
+    if (e.kind === 'sent') {
+      group = undefined;
+      return out.push({ kind: 'sent', key: once(`sent-${e.id}`), name: e.name, ...(e.ref && { ref: e.ref }) });
     }
     if (e.kind === 'note' || e.kind === 'reply' || e.kind === 'wake' || e.kind === 'summary') {
       group = undefined;
@@ -163,10 +168,13 @@ export const isObject = (v: unknown): v is Record<string, unknown> => typeof v =
 export const str = (v: unknown) => typeof v === 'string';
 export const num = (v: unknown) => typeof v === 'number';
 
+const isSavedFile = (f: unknown) => isObject(f) && str(f.name) && str(f.type) && (f.ref === undefined || str(f.ref));
+
 function isEntry(e: unknown): e is ChatEntry {
   if (!isObject(e) || !num(e.at)) return false;
   switch (e.kind) {
-    case 'asked': return str(e.text) && (e.who === undefined || str(e.who));
+    case 'asked': return str(e.text) && (e.who === undefined || str(e.who)) && (e.files === undefined || (Array.isArray(e.files) && e.files.every(isSavedFile)));
+    case 'sent': return str(e.id) && str(e.name) && (e.ref === undefined || str(e.ref));
     case 'note': case 'wake': return str(e.text);
     case 'reply': return str(e.text) && (e.id === undefined || str(e.id));
     case 'step': return str(e.id) && str(e.tool) && str(e.title) && str(e.detail);
