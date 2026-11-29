@@ -1,6 +1,8 @@
 .banner { margin-bottom: 22px; }
 .navGap { height: 14px; }
 .pending { opacity: 0.55; }
+.note { color: var(--text-3); }
+.note > div { font-size: 13px; }
 .held { font-size: 12px; color: var(--text-3); text-align: right; margin: -14px 0 18px; }
 .folded { display: flex; flex-direction: column; align-items: flex-end; margin-bottom: 22px; }
 .folded > :first-child { margin-bottom: 6px; }

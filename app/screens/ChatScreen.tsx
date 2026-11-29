@@ -41,10 +41,11 @@ function Asked({ text, who }: { text: string; who?: string }) {
 
 function Wake({ text }: { text: string }) {
   const first = text.split('\n')[0]!;
+  if (text.trim() === first.trim()) return <p className={styles.wake}>{first}</p>;
   return (
     <details className={styles.wake}>
       <summary><Icon name="next" size={12} /><span>{first}</span></summary>
-      {text !== first && <p>{text.slice(first.length).trim()}</p>}
+      <p>{text.slice(first.length).trim()}</p>
     </details>
   );
 }
@@ -55,7 +56,8 @@ function Item({ item, open, onOpen, names }: { item: ChatItem; open: boolean; on
   switch (item.kind) {
     case 'asked': return <Asked text={item.text} who={item.who} />;
     case 'wake': return <Wake text={item.text} />;
-    case 'note': case 'reply': return <Markdown text={item.text} names={names} />;
+    case 'note': return <div className={styles.note}><Markdown text={item.text} names={names} /></div>;
+    case 'reply': return <Markdown text={item.text} names={names} />;
     case 'work': return <StepLine state={item.state} text={item.summary} took={item.took} open={open} onOpen={() => onOpen(item.key)} />;
   }
 }

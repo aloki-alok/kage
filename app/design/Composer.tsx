@@ -52,7 +52,6 @@ export function Composer({ value, placeholder, onChange, onSend, onStop, onAttac
       />
       <div className={styles.row}>
         {onAttach && <IconButton label="Attach a file" onClick={onAttach} disabled={Boolean(offline)}><Icon name="plus" /></IconButton>}
-        <span className={styles.hint}>↵ to send, ⇧↵ for a new line</span>
         {working && onStop
           ? <button type="button" className={styles.send} data-stop onClick={onStop} aria-label="Stop"><Icon name="stop" size={14} /></button>
           : <button type="button" className={styles.send} onClick={onSend} disabled={!canSend} aria-label="Send" aria-busy={busy || undefined}>{busy ? <Spinner cell={2} /> : <Icon name="send" size={14} />}</button>}
