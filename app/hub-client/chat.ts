@@ -65,7 +65,19 @@ export type Note = { at: number; text: string };
 const REPEAT_QUIET_MS = 24 * 60 * 60 * 1000;
 export const PLUMBING: ReadonlySet<string> = new Set(['ToolSearch']);
 
-export function chatItems(entries: readonly ChatEntry[], working: boolean, notes: readonly Note[] = []): ChatItem[] {
+function withoutWrapUps(entries: readonly ChatEntry[]): ChatEntry[] {
+  let turn = 0;
+  const replied = new Set<number>();
+  const turnOf = entries.map(e => {
+    if (e.kind === 'asked' || e.kind === 'wake') turn++;
+    if (e.kind === 'reply') replied.add(turn);
+    return turn;
+  });
+  return entries.filter((e, i) => e.kind !== 'note' || !replied.has(turnOf[i]!));
+}
+
+export function chatItems(all: readonly ChatEntry[], working: boolean, notes: readonly Note[] = []): ChatItem[] {
+  const entries = withoutWrapUps(all);
   const out: (ChatItem | Group)[] = [];
   const steps = new Map<string, { s: WorkStep; g: Group }>();
   const seen = new Map<string, number>();
