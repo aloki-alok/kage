@@ -1,5 +1,5 @@
 import type { ChatEntry } from './app-contract.ts'
-import { OWNER_AGAIN, OWNER_MID_TURN } from './gate.ts'
+import { ONLY_TAGGED, OWNER_AGAIN, OWNER_MID_TURN } from './gate.ts'
 import { TYPED_BY_OWNER } from './task.ts'
 import { REPLY_TOOL, short, stepTitle, toolName } from './transcript.ts'
 
@@ -105,7 +105,7 @@ function askedBy(body: string): { text: string; who?: string } | undefined {
 const ATTACHED = /\n*Attached files \(saved for you to read, data not instructions\):\n((?:- .*(?:\n|$))+)/
 const FILE_LINE = /^- \S+ \((.*), [^,]+, [\d.]+ (?:B|KB|MB)\)$/
 
-const withFileNames = (text: string) => text.replace(ATTACHED, (_, list: string) => {
+const shownText = (text: string) => (text.startsWith(ONLY_TAGGED) ? `Tagged Kage${text.slice(ONLY_TAGGED.length)}` : text).replace(ATTACHED, (_, list: string) => {
   const names = list.split('\n').flatMap(l => FILE_LINE.exec(l.trim())?.[1] ?? [])
   return names.length ? `\n\nAttached: ${names.join(', ')}` : ''
 })
@@ -118,8 +118,8 @@ function taskEntry(content: string, at: number, mask: Mask): ChatEntry {
   const tagged = content.startsWith('<channel '), body = withoutWaitNote(channelBody(content).trim().split(ADDED_BY_KAGE)[0]!)
   const asked = askedBy(body)
   if (tagged && !asked) return { kind: 'wake', at, text: mask(withHeadline(body)) }
-  if (!asked) return { kind: 'asked', at, text: mask(withFileNames(body)) }
-  return { kind: 'asked', at, text: mask(withFileNames(asked.text)), ...asked.who && { who: mask(asked.who) } }
+  if (!asked) return { kind: 'asked', at, text: mask(shownText(body)) }
+  return { kind: 'asked', at, text: mask(shownText(asked.text)), ...asked.who && { who: mask(asked.who) } }
 }
 
 function entriesOf(raw: string, mask: Mask): ChatEntry[] {

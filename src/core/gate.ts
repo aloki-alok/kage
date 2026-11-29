@@ -80,10 +80,12 @@ export function quoteMessage(
   return body.split('\n').map((l, i) => `> ${i === 0 ? `[${who} ${x.ts}] ` : ''}${l}`).join('\n')
 }
 
+export const ONLY_TAGGED = '(empty: they only tagged you)'
+
 export function taskLine(text: string, from: { name: string; teammate?: string }): string {
   let t = noChannelTag(text)
   if (from.teammate) t = oneLine(t)
-  t ||= '(empty: they only tagged you)'
+  t ||= ONLY_TAGGED
   return from.teammate ? `Teammate task (${from.teammate}, ${from.name}, not the owner): ${t}` : `Task from ${from.name}: ${t}`
 }
 
