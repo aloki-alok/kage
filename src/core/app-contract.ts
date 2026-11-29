@@ -10,8 +10,11 @@ export const APP_BRIDGE_MARK = 'kage-app-bridge'
 export const OPEN_TOKEN_MS = 60_000
 export const APP_SESSION_MS = 30 * 24 * 3_600_000
 
+export type SavedFile = { name: string; type: string; ref?: string }
+
 export type ChatEntry =
-  | { kind: 'asked'; at: number; text: string; who?: string }
+  | { kind: 'asked'; at: number; text: string; who?: string; files?: SavedFile[] }
+  | { kind: 'sent'; at: number; id: string; name: string; ref?: string }
   | { kind: 'note' | 'wake'; at: number; text: string }
   | { kind: 'reply'; at: number; id?: string; text: string }
   | { kind: 'step'; at: number; id: string; tool: string; title: string; detail: string }

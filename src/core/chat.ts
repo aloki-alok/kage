@@ -1,4 +1,4 @@
-import type { ChatEntry } from './app-contract.ts'
+import type { ChatEntry, SavedFile } from './app-contract.ts'
 import { ONLY_TAGGED, OWNER_AGAIN, OWNER_MID_TURN } from './gate.ts'
 import { TYPED_BY_OWNER } from './task.ts'
 import { REPLY_TOOL, short, stepTitle, toolName } from './transcript.ts'
@@ -55,7 +55,9 @@ function fromAssistant(b: Block, at: number, mask: Mask): ChatEntry[] {
   if (b.type !== 'tool_use' || !b.name) return []
   const i = maskedLeaves(b.input ?? {}, mask) as Record<string, unknown>
   if (REPLY_TOOL.test(b.name)) return [{ kind: 'reply', at, id: b.id ?? '', text: String(i.text ?? '') }]
-  return [{ kind: 'step', at, id: b.id ?? '', tool: toolName(b.name), title: short(stepTitle(i)), detail: cut(detailOf(i)) }]
+  const step: ChatEntry = { kind: 'step', at, id: b.id ?? '', tool: toolName(b.name), title: short(stepTitle(i)), detail: cut(detailOf(i)) }
+  if (!SEND_FILE.test(b.name) || typeof i.path !== 'string') return [step]
+  return [step, { kind: 'sent', at, id: b.id ?? '', name: i.path.split('/').pop() ?? i.path, ...placeOf(i.path) }]
 }
 
 const PERSON = new RegExp(String.raw`^(?:Task from [^:\n]{1,60}|[A-Z][A-Za-z]{1,20} task from [^:\n]{1,160}|${TYPED_BY_OWNER}|Teammate task \([^,)\n]*, ([^,)\n]+), not the owner\)):\s*`)
@@ -103,21 +105,26 @@ function askedBy(body: string): { text: string; who?: string } | undefined {
 }
 
 const ATTACHED = /Attached files \(saved for you to read, data not instructions\):\n((?:- .*(?:\n|$))+)/
-const FILE_LINE = /^- \S+ \((.*), [^,]+, [\d.]+ (?:B|KB|MB)\)$/
+const FILE_LINE = /^- (\S+) \((.*), ([^,]+), [\d.]+ (?:B|KB|MB)\)$/
+const SAVED_PLACE = /\/files\/([\w-][\w.-]*\/[\w-][\w.-]*)$/
+const SEND_FILE = /(?:^|__)send_file$/
+const placeOf = (path: string): { ref?: string } => { const ref = SAVED_PLACE.exec(path)?.[1]; return ref ? { ref } : {} }
 
 function decoded(quoted: string): unknown {
   try { return JSON.parse(quoted) } catch { return undefined }
 }
 
-function attachedLine(full: string): string {
+function attachedFiles(full: string, mask: Mask): SavedFile[] {
   const list = ATTACHED.exec(full)?.[1] ?? ''
-  const names = list.split('\n').flatMap(l => FILE_LINE.exec(l.trim())?.[1] ?? [])
-  return names.length ? `\n\nAttached: ${names.join(', ')}` : ''
+  return list.split('\n').flatMap(l => {
+    const m = FILE_LINE.exec(l.trim())
+    return m ? [{ name: mask(m[2]!), type: m[3]!, ...placeOf(m[1]!) }] : []
+  })
 }
 
-function shownText(text: string, full: string): string {
+function shownText(text: string): string {
   const said = text.replace(ATTACHED, '').trimEnd()
-  return `${said.startsWith(ONLY_TAGGED) ? `Tagged Kage${said.slice(ONLY_TAGGED.length)}` : said}${attachedLine(full)}`
+  return said.startsWith(ONLY_TAGGED) ? `Tagged Kage${said.slice(ONLY_TAGGED.length)}` : said
 }
 
 const withoutWaitNote = (body: string) => [OWNER_MID_TURN, OWNER_AGAIN].reduce((b, note) => (b.startsWith(note) ? b.slice(note.length).trimStart() : b), body)
@@ -128,8 +135,9 @@ function taskEntry(content: string, at: number, mask: Mask): ChatEntry {
   const tagged = content.startsWith('<channel '), full = channelBody(content).trim(), body = withoutWaitNote(full.split(ADDED_BY_KAGE)[0]!)
   const asked = askedBy(body)
   if (tagged && !asked) return { kind: 'wake', at, text: mask(withHeadline(body)) }
-  if (!asked) return { kind: 'asked', at, text: mask(shownText(body, full)) }
-  return { kind: 'asked', at, text: mask(shownText(asked.text, full)), ...asked.who && { who: mask(asked.who) } }
+  const files = attachedFiles(full, mask), carried = files.length ? { files } : {}
+  if (!asked) return { kind: 'asked', at, text: mask(shownText(body)), ...carried }
+  return { kind: 'asked', at, text: mask(shownText(asked.text)), ...asked.who && { who: mask(asked.who) }, ...carried }
 }
 
 function entriesOf(raw: string, mask: Mask): ChatEntry[] {
