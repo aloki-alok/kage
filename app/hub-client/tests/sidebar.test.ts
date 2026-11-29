@@ -15,9 +15,19 @@ test('chats group as Today, This week and Older, newest first, each titled by it
     { key: 'bad', place: 7 },
   ]
   const { chats } = readSidebar(empty, { type: 'threads', rows }, NOW)
-  assert.deepEqual(chats.map(g => [g.title, g.rows.map(r => r.key)]), [['Today', ['C0TEST1:2.2', 'wa:1']], ['This week', ['mail:1']], ['Older', ['voice:1']]])
+  assert.deepEqual(chats.map(g => [g.title, g.rows.map(r => r.key)]), [['Working', ['C0TEST1:2.2']], ['Today', ['wa:1']], ['This week', ['mail:1']], ['Older', ['voice:1']]])
   assert.deepEqual(chats[0]!.rows[0], { kind: 'chat', key: 'C0TEST1:2.2', title: 'why did dials drop', sub: '#ops', mark: 'work', meta: '5m', opens: ['C0TEST1:2.2'] })
-  assert.deepEqual(chats[0]!.rows[1], { kind: 'chat', key: 'wa:1', title: 'Asha', sub: 'WhatsApp', mark: 'needs', meta: '2h', opens: ['wa:1'] })
+  assert.deepEqual(chats[1]!.rows[0], { kind: 'chat', key: 'wa:1', title: 'Asha', sub: 'WhatsApp', mark: 'needs', meta: '2h', opens: ['wa:1'] })
+})
+
+test('every chat Kage is working on sits in Working at the top, however old it is', () => {
+  const rows = [
+    { key: 'C0TEST1:1.1', place: '#ops', connector: 'slack', state: 'starting', lastSeen: NOW - 3 * DAY },
+    { key: 'C0TEST1:2.2', place: '#ops', connector: 'slack', state: 'working', lastSeen: NOW - 5 * MIN },
+    { key: 'C0TEST1:3.3', place: '#ops', connector: 'slack', state: 'quiet', lastSeen: NOW - 10 * MIN },
+  ]
+  const { chats } = readSidebar(empty, { type: 'threads', rows }, NOW)
+  assert.deepEqual(chats.map(g => [g.title, g.rows.map(r => r.key)]), [['Working', ['C0TEST1:2.2', 'C0TEST1:1.1']], ['Today', ['C0TEST1:3.3']]])
 })
 
 test("a job's or a kagelet's own lane is not a chat in the list, but it stays a chat they can open", () => {
