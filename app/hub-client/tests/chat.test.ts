@@ -261,6 +261,17 @@ test('a file shows as sent only once its upload went through, so a send still ru
   assert.deepEqual(items.map(i => i.kind === 'work' ? i.state : i.kind), ['asked', 'live'])
 })
 
+test('a message keeps the thread before it, and a thread line of the wrong shape drops the entry at the boundary', () => {
+  const before = [{ who: 'Amazon Q', text: 'MCP tool failing (P1)' }]
+  const page = readChatPage(200, { session: 's', next: 1, from: 0, entries: [
+    { kind: 'asked', at: 1, text: 'check this', before },
+    { kind: 'asked', at: 2, text: 'b', before: [{ who: 'x' }] },
+  ] })
+  assert.deepEqual(page.kind === 'page' && page.page.entries.map(e => e.at), [1])
+  const [item] = chatItems(page.kind === 'page' ? page.page.entries : [], false)
+  assert.deepEqual(item!.kind === 'asked' && item!.before, before)
+})
+
 test('files are read at the boundary: a bad file or a sent entry with no name is dropped', () => {
   const page = readChatPage(200, { session: 's', next: 1, from: 0, entries: [
     { kind: 'asked', at: 1, text: 'a', files: [{ name: 'x.png', type: 'image/png', ref: 'C0TEST1_1.1/x.png' }] },
