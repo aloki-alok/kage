@@ -75,8 +75,8 @@ async function folders(procs: Proc[], probes: Probe[]): Promise<Record<number, s
 async function readResources(probes: Probe[]): Promise<ResourceReading> {
   const procs = await processes(probes)
   const [cpu, dirs, sockets] = await Promise.all([
-    cpuTimes(procs, probes),
-    folders(procs, probes),
+    probe('cpu times', () => cpuTimes(procs, probes), {}, probes),
+    probe('folders', () => folders(procs, probes), {}, probes),
     probe('lsof sockets', async () => lsofSockets(await hostExec('lsof', ['-nP', '-iTCP', '-sTCP:LISTEN,ESTABLISHED', '-FpTn'], SOCKET_TIMEOUT_MS)), [] as Socket[], probes),
   ])
   return { monoMs: performance.now(), procs: procs.map(({ time: _, ...p }) => p), cpuSeconds: cpu, folders: dirs, sockets }
@@ -88,7 +88,7 @@ async function engine(e: Engine, probes: Probe[]) {
   return { engine: e, stats, inspected }
 }
 
-const countedIn = (e: Engine) => process.platform === 'linux' ? `the ${ENGINE_NAME[e]} engine group above` : `the ${ENGINE_NAME[e]} VM's memory`
+const countedIn = (e: Engine) => process.platform === 'linux' ? `the ${ENGINE_NAME[e]} engine total` : `the ${ENGINE_NAME[e]} VM's memory`
 
 export async function containers(probes: Probe[]): Promise<ContainerRow[]> {
   return containerRows(await Promise.all((['docker', 'podman'] as const).map(e => engine(e, probes))), countedIn)

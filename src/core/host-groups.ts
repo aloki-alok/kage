@@ -25,11 +25,14 @@ const idOf = (p: Identity) => `${p.pid}@${p.startedAt}`
 
 function anchorOf(p: Proc | undefined, byPid: Map<number, Proc>): Proc | undefined {
   const seen = new Set<number>()
+  let nearest: Proc | undefined
   for (let cur = p, depth = 0; cur && depth < MAX_DEPTH && !seen.has(cur.pid); depth++) {
-    if (cur.label.kind !== 'process') return cur
+    if (cur.label.kind === 'container-engine') return cur
+    if (cur.label.kind !== 'process') nearest ??= cur
     seen.add(cur.pid)
     cur = byPid.get(cur.ppid)
   }
+  return nearest
 }
 
 type Draft = { anchor?: Proc; members: Proc[] }

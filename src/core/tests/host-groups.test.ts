@@ -10,7 +10,7 @@ const proc = (pid: number, ppid: number, comm: string, args: string, rss = 100, 
 
 describe('a process gets a label only from an allowlist', () => {
   test('known tools are named from their command line, without keeping it', () => {
-    assert.deepEqual(labelOf('node', 'node /x/typescript/lib/tsserver.js --cancellationPipeName /tmp/a'), { kind: 'language-server', name: 'TypeScript server', evidence: 'its command line names TypeScript server' })
+    assert.deepEqual(labelOf('node', 'node /x/typescript/lib/tsserver.js --cancellationPipeName /tmp/a'), { kind: 'language-server', name: 'TypeScript server', evidence: 'its program is TypeScript server' })
     assert.equal(labelOf('node', 'node /repo/node_modules/.bin/vite --port 5173').name, 'Vite')
     assert.equal(labelOf('node', 'node hub.ts').kind, 'kage')
     assert.equal(labelOf('claude', 'claude --dangerously-skip-permissions').kind, 'claude')

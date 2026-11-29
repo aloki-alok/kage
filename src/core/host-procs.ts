@@ -33,7 +33,18 @@ const ENGINE_COMMS: [RegExp, string][] = [
   [/^(qemu-system-.*|vfkit|krunkit|limactl|colima|OrbStack.*|com\.apple\.Virtualization\.VirtualMachine)$/, 'container VM'],
 ]
 
+const INTERPRETER = /^(node|nodejs|bun|deno|python[\d.]*|ruby)$/
+
+function programHead(args: string): string {
+  const t = args.trim().split(/\s+/)
+  if (!INTERPRETER.test(t[0]?.split('/').pop() ?? '')) return `${t[0] ?? ''} ${t[1] ?? ''}`
+  let i = 1
+  for (; t[i]?.startsWith('-'); i++) if (t[i] === '-m') return `${t[i + 1] ?? ''} ${t[i + 2] ?? ''}`
+  return `${t[i] ?? ''} ${t[i + 1] ?? ''}`
+}
+
 export function safeName(comm: string): string {
+  if (comm.includes('://')) return 'renamed process'
   const base = comm.split('/').filter(Boolean).pop() ?? ''
   const word = base.split(/\s/)[0]!
   if (!word || /[=:@]/.test(word)) return 'renamed process'
@@ -43,10 +54,12 @@ export function safeName(comm: string): string {
 const appOf = (comm: string) => /^\/(?:[^/]+\/)*?([^/]+)\.app\/Contents\//.exec(comm)?.[1]
 
 export function labelOf(comm: string, args: string): Label {
-  for (const [re, kind, name] of ARG_RULES) if (re.test(args)) return { kind, name, evidence: `its command line names ${name}` }
   const base = safeName(comm)
   if (base === 'claude') return { kind: 'claude', name: 'Claude Code session', evidence: 'its process name is claude' }
-  for (const [re, name] of ENGINE_COMMS) if (re.test(base) || re.test(comm)) return { kind: 'container-engine', name, evidence: `its process name is ${base}` }
+  const head = programHead(args)
+  for (const [re, kind, name] of ARG_RULES) if (re.test(head)) return { kind, name, evidence: `its program is ${name}` }
+  const last = comm.split('/').pop() ?? ''
+  for (const [re, name] of ENGINE_COMMS) if (re.test(base) || re.test(last)) return { kind: 'container-engine', name, evidence: `its process name is ${base}` }
   const app = appOf(comm)
   if (app) { const name = app.replace(/[^\w .+-]/g, '').slice(0, NAME_LIMIT); return { kind: 'app', name, evidence: `it runs from ${name}.app` } }
   return { kind: 'process', name: base, evidence: 'grouped by process name only' }
