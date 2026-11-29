@@ -195,3 +195,11 @@ test("in a turn where Kage replied, its other words are its own wrap-up and stay
     ['asked', 'and Gemini?'], ['note', 'Its CLI is blocked.'],
   ])
 })
+
+test('a reply the tool refused never reached the owner, so only the retry that went through shows', () => {
+  const reply = (id: string, at: number): ChatEntry => ({ kind: 'reply', at, id, text: 'Running the comparison now.' })
+  const refused: ChatEntry = { kind: 'result', at: 2, of: 'r1', text: 'Input validation error', failed: true, images: 0 }
+  const shown: ChatEntry = { kind: 'result', at: 4, of: 'r2', text: 'shown in the Kage app', failed: false, images: 0 }
+  const items = chatItems([asked('compare them', 0), reply('r1', 1), refused, reply('r2', 3), shown], false)
+  assert.deepEqual(items.map(i => [i.kind, i.kind === 'work' ? i.summary : i.text]), [['asked', 'compare them'], ['reply', 'Running the comparison now.']])
+})

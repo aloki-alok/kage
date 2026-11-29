@@ -58,7 +58,7 @@ test("Kage's reply, its own words and each tool step come out in order, with the
   )], none)
   assert.deepEqual(entries.map(e => e.kind), ['note', 'step', 'reply'])
   assert.deepEqual(entries[1], { kind: 'step', at: Date.parse(at), id: 't1', tool: 'Bash', title: 'Show status', detail: 'git status\ngit log -1' })
-  assert.equal(entries[2]!.kind === 'reply' && entries[2]!.text, 'Done: 3 calls fixed')
+  assert.deepEqual(entries[2], { kind: 'reply', at: Date.parse(at), id: 't2', text: 'Done: 3 calls fixed' })
 })
 
 test('a tool result names its step, says whether it failed, and counts its screenshots', () => {
