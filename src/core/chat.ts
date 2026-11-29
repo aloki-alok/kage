@@ -1,4 +1,5 @@
 import type { ChatEntry } from './app-contract.ts'
+import { TYPED_BY_OWNER } from './task.ts'
 import { REPLY_TOOL, short, stepTitle, toolName } from './transcript.ts'
 
 
@@ -56,7 +57,7 @@ function fromAssistant(b: Block, at: number, mask: Mask): ChatEntry[] {
   return [{ kind: 'step', at, id: b.id ?? '', tool: toolName(b.name), title: short(stepTitle(i)), detail: cut(detailOf(i)) }]
 }
 
-const PERSON = /^(?:Task from [^:\n]{1,60}|[A-Z][A-Za-z]{1,20} task from [^:\n]{1,160}|From the owner, typed in the Kage app|Teammate task \([^,)\n]*, ([^,)\n]+), not the owner\)):\s*/
+const PERSON = new RegExp(String.raw`^(?:Task from [^:\n]{1,60}|[A-Z][A-Za-z]{1,20} task from [^:\n]{1,160}|${TYPED_BY_OWNER}|Teammate task \([^,)\n]*, ([^,)\n]+), not the owner\)):\s*`)
 
 export const ADDED_BY_KAGE = /\n+(?=\(Agents you can address:|\(This is the owner's answer|Conversation so far|New in the thread since)/
 const NOTICE = /^<task-notification>[\s\S]*?(?:<summary>([\s\S]*?)<\/summary>|<\/task-notification>)/

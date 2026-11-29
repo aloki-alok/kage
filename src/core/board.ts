@@ -1,5 +1,6 @@
 import { startsLine, type Starts } from './boots.ts'
 import { CRON_RECURRING_TTL, REPLY, cadence, cronJobsFromTranscript, nextRun, promptPreview, type Schedule } from './cron.ts'
+import { TYPED_BY_OWNER } from './task.ts'
 import { triggerLine } from './tripwire.ts'
 
 export type Live = {
@@ -36,7 +37,7 @@ export type State = 'asking' | 'working' | 'starting' | 'watching' | 'queued' | 
 export type Row = { key: string; place: string; connector: string; state: State; label: string; ageMs: number; next?: number; topic?: string }
 export const FOLDED = '+ended'
 
-const ASKER = /^(Task from [^:\n]{1,60}|Teammate task \([^)\n]{0,120}\)|Scheduled check[^:\n]{0,60}|[A-Z][^:\n]{0,40} task[^:\n]{0,60}):\s*/
+const ASKER = new RegExp(String.raw`^(Task from [^:\n]{1,60}|${TYPED_BY_OWNER}|Teammate task \([^)\n]{0,120}\)|Scheduled check[^:\n]{0,60}|[A-Z][^:\n]{0,40} task[^:\n]{0,60}):\s*`)
 const PREAMBLE = /^(Scheduled run of job|Tripwire of job|This job started a new session|Job \w+ woke)\b|^(Before|After|Context):|^<\//
 export function topicOf(firstAsk: string): string | undefined {
   const body = firstAsk.replace(/^<channel[^>]*>\s*/, '').split('\n').map(l => l.trim()).find(l => l && !l.startsWith('>') && !PREAMBLE.test(l))
