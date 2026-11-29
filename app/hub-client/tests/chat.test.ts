@@ -27,7 +27,7 @@ test('a run of steps folds into one line that counts what Kage did, with each st
 
 test("Kage's own words show in the chat between step lines, since in a terminal session they are its answer", () => {
   const items = chatItems([step('a', 'Bash'), { kind: 'note', at: 0, text: 'The handoff is saved.' }, step('b', 'Read')], false)
-  assert.deepEqual(items.map(i => [i.kind, i.kind === 'work' ? i.summary : i.text]), [['work', 'Ran 1 command'], ['note', 'The handoff is saved.'], ['work', 'Read 1 file']])
+  assert.deepEqual(items.map(i => [i.kind, i.kind === 'work' ? i.summary : 'text' in i ? i.text : i.name]), [['work', 'Ran 1 command'], ['note', 'The handoff is saved.'], ['work', 'Read 1 file']])
 })
 
 test('a failed step marks its group failed, and an unanswered last step is live only while Kage works', () => {
@@ -89,7 +89,7 @@ test("Kage's notes to the owner sit in the chat by time and split a run of steps
   const notes = [{ at: 5, text: 'Slack is back' }, { at: 50, text: 'A kagelet stopped' }]
   const entries = [asked('go', 1), step('a', 'Bash', 2), step('b', 'Bash', 9)]
   const items = chatItems(entries, false, notes)
-  assert.deepEqual(items.map(i => [i.kind, i.key, i.kind === 'work' ? i.summary : i.text]), [
+  assert.deepEqual(items.map(i => [i.kind, i.key, i.kind === 'work' ? i.summary : 'text' in i ? i.text : i.name]), [
     ['asked', 'asked-1', 'go'], ['work', 'work-a', 'Ran 1 command'], ['reply', 'note-5', 'Slack is back'], ['work', 'work-b', 'Ran 1 command'], ['reply', 'note-50', 'A kagelet stopped'],
   ])
   assert.deepEqual(chatItems([...entries, asked('more', 60)], false, notes).map(i => i.key), ['asked-1', 'work-a', 'note-5', 'work-b', 'note-50', 'asked-60'])
@@ -111,7 +111,7 @@ test("Kage's notes are read at the boundary: bad rows are dropped, and trouble r
 
 test('a note after a running step leaves that step live, and a note at the same moment as an entry sits before it with its own key', () => {
   const running = chatItems([asked('go', 1), step('a', 'Bash', 2, 'Running tests')], true, [{ at: 3, text: 'doctor: all good' }])
-  assert.deepEqual(running.map(i => [i.kind, i.kind === 'work' ? i.state : i.text]), [['asked', 'go'], ['work', 'live'], ['reply', 'doctor: all good']])
+  assert.deepEqual(running.map(i => [i.kind, i.kind === 'work' ? i.state : 'text' in i ? i.text : i.name]), [['asked', 'go'], ['work', 'live'], ['reply', 'doctor: all good']])
   const tied = chatItems([asked('go', 5)], false, [{ at: 5, text: 'one' }, { at: 5, text: 'two' }])
   assert.deepEqual(tied.map(i => i.key), ['note-5', 'note-5-1', 'asked-5'])
 })
@@ -127,7 +127,7 @@ test("a wake shows as its own quiet item that splits steps, and a teammate's mes
     step('a', 'Bash'), { kind: 'wake', at: 1, text: 'Tripwire of job b7' }, step('b', 'Bash'),
     { kind: 'asked', at: 2, text: 'why?', who: 'Bo Test' },
   ], false)
-  assert.deepEqual(items.map(i => [i.kind, i.kind === 'work' ? i.summary : i.text]), [
+  assert.deepEqual(items.map(i => [i.kind, i.kind === 'work' ? i.summary : 'text' in i ? i.text : i.name]), [
     ['wake', 'Scheduled run of job ab12 (0 * * * *): count dials\nmore detail'], ['work', 'Ran 1 command'], ['wake', 'Tripwire of job b7'], ['work', 'Ran 1 command'], ['asked', 'why?'],
   ])
   assert.equal((items[4] as { who?: string }).who, 'Bo Test')
@@ -141,10 +141,10 @@ test("Kage's plumbing (loading a tool) is not a step, so it never counts as work
 
 test('a note Kage already showed is not shown again, so an hourly warning reads once', () => {
   const notes = [{ at: 1, text: 'GitHub refused the check' }, { at: 2, text: 'Slack is back' }, { at: 3, text: 'GitHub refused the check' }]
-  assert.deepEqual(chatItems([], false, notes).map(i => i.kind === 'work' ? '' : i.text), ['GitHub refused the check', 'Slack is back'])
+  assert.deepEqual(chatItems([], false, notes).map(i => i.kind === 'work' ? '' : 'text' in i ? i.text : i.name), ['GitHub refused the check', 'Slack is back'])
   const day = 24 * 60 * 60 * 1000
   const daily = [{ at: 1, text: 'Nothing new today' }, { at: 1 + day, text: 'Nothing new today' }]
-  assert.deepEqual(chatItems([], false, daily).map(i => i.kind === 'work' ? '' : i.text), ['Nothing new today', 'Nothing new today'])
+  assert.deepEqual(chatItems([], false, daily).map(i => i.kind === 'work' ? '' : 'text' in i ? i.text : i.name), ['Nothing new today', 'Nothing new today'])
 })
 
 test("a refusal reads as the owner's next step: bridge errors by their status, and Kage's own reason as a sentence", () => {
@@ -159,7 +159,7 @@ test("a refusal reads as the owner's next step: bridge errors by their status, a
 
 test("Kage's own words after a step mark the step done, as a reply does, while the owner's notes do not", () => {
   const items = chatItems([asked('go', 1), step('a', 'Bash', 2), { kind: 'note', at: 3, text: 'looking' }], true)
-  assert.deepEqual(items.map(i => [i.kind, i.kind === 'work' ? i.state : i.text]), [['asked', 'go'], ['work', 'done'], ['note', 'looking']])
+  assert.deepEqual(items.map(i => [i.kind, i.kind === 'work' ? i.state : 'text' in i ? i.text : i.name]), [['asked', 'go'], ['work', 'done'], ['note', 'looking']])
 })
 
 test('a tell the hub holds for an open terminal comes back as sent and held', () => {
@@ -190,7 +190,7 @@ test("in a turn where Kage replied, its notes on the way stay, and its words aft
     { kind: 'reply', at: 5, id: 'r1', text: 'Alok, the list wins.' }, note('I sent Alok the result.', 6), note('Both merges were declined.', 7),
     asked('and Gemini?', 8), note('Its CLI is blocked.', 9),
   ], false)
-  assert.deepEqual(items.map(i => [i.kind, i.kind === 'work' ? i.summary : i.text]), [
+  assert.deepEqual(items.map(i => [i.kind, i.kind === 'work' ? i.summary : 'text' in i ? i.text : i.name]), [
     ['asked', 'run the benchmark'], ['work', 'Ran 1 command'], ['note', 'Checking the GPT run.'], ['work', 'Ran 1 command'], ['reply', 'Alok, the list wins.'],
     ['summary', 'I sent Alok the result.\n\nBoth merges were declined.'],
     ['asked', 'and Gemini?'], ['reply', 'Its CLI is blocked.'],
@@ -202,14 +202,14 @@ test('a reply the tool refused never reached the owner, so only the retry that w
   const refused: ChatEntry = { kind: 'result', at: 2, of: 'r1', text: 'Input validation error', failed: true, images: 0 }
   const shown: ChatEntry = { kind: 'result', at: 4, of: 'r2', text: 'shown in the Kage app', failed: false, images: 0 }
   const items = chatItems([asked('compare them', 0), reply('r1', 1), refused, reply('r2', 3), shown], false)
-  assert.deepEqual(items.map(i => [i.kind, i.kind === 'work' ? i.summary : i.text]), [['asked', 'compare them'], ['reply', 'Running the comparison now.']])
+  assert.deepEqual(items.map(i => [i.kind, i.kind === 'work' ? i.summary : 'text' in i ? i.text : i.name]), [['asked', 'compare them'], ['reply', 'Running the comparison now.']])
 })
 
 test("in a turn where Kage never called its reply tool, its closing words are the answer and read as one, while its notes on the way stay quiet", () => {
   const note = (text: string, at: number): ChatEntry => ({ kind: 'note', at, text })
   const turn = [asked('does CloakBrowser save tokens?', 1), note('Checking what it does.', 2), step('a', 'Bash', 3), note('No, it gets past bot checks.', 4)]
   const done = chatItems(turn, false)
-  assert.deepEqual(done.map(i => [i.kind, i.kind === 'work' ? i.summary : i.text]), [
+  assert.deepEqual(done.map(i => [i.kind, i.kind === 'work' ? i.summary : 'text' in i ? i.text : i.name]), [
     ['asked', 'does CloakBrowser save tokens?'], ['note', 'Checking what it does.'], ['work', 'Ran 1 command'], ['reply', 'No, it gets past bot checks.'],
   ])
   assert.equal(chatItems(turn, true).at(-1)!.kind, 'note')
@@ -221,7 +221,7 @@ test('a wake starts a new turn, so words Kage says after a background job finish
     asked('run the benchmark', 1), { kind: 'reply', at: 2, id: 'r1', text: 'Running, results in 20 min.' },
     { kind: 'wake', at: 3, text: 'Agent "Benchmark" finished' }, { kind: 'note', at: 4, text: 'GPT got 19 of 19.' },
   ], false)
-  assert.deepEqual(items.map(i => [i.kind, i.kind === 'work' ? i.summary : i.text]), [
+  assert.deepEqual(items.map(i => [i.kind, i.kind === 'work' ? i.summary : 'text' in i ? i.text : i.name]), [
     ['asked', 'run the benchmark'], ['reply', 'Running, results in 20 min.'], ['wake', 'Agent "Benchmark" finished'], ['reply', 'GPT got 19 of 19.'],
   ])
 })

@@ -90,7 +90,7 @@ function spokenByTurn(entries: readonly ChatEntry[], working: boolean): Shown[] 
     if (e.kind !== 'note') return [e];
     if (afterReply(i)) {
       if (afterReply(i - 1) && turnOf[i - 1] === t) return [];
-      const rest = entries.slice(i).filter((n, j) => turnOf[i + j] === t && afterReply(i + j));
+      const rest = entries.slice(i).filter((_, j) => turnOf[i + j] === t && afterReply(i + j));
       return [{ kind: 'summary', at: e.at, text: rest.map(n => (n.kind === 'note' ? n.text : '')).join('\n\n') }];
     }
     return !lastReply.has(t) && t !== live && closing.get(t) === i ? [{ kind: 'reply', at: e.at, text: e.text }] : [e];
