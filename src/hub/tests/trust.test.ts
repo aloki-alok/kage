@@ -34,6 +34,13 @@ describe('the hub learns from what the owner types', () => {
     s.hub.heard('C1:5.5', owner('', { content: typedInApp('yes'), meta: { channel: 'mac', thread_ts: 'chat-1', place: 'Kage app', permalink: '' } }))
     assert.deepEqual(s.store.trustLines().map(l => [l.who, l.answer, l.link]), [['UTEAM0001', 'yes', 'C1:5.5']])
   })
+  test('a teammate who writes the app owner prefix earns no line', () => {
+    const s = setup()
+    ask(s)
+    s.hub.heard('C1:5.5', { ...teammate('UTEAM0001'), content: `Teammate task (UTEAM0001, Sam, not the owner): ${typedInApp('yes')}` })
+    s.hub.heard('C1:5.5', owner('', { content: typedInApp('yes'), fromOwner: false }))
+    assert.deepEqual(s.store.trustLines(), [])
+  })
   test('a once yes and a no are kept as such', () => {
     const s = setup()
     ask(s)
