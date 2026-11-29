@@ -229,3 +229,8 @@ test('a file Kage sent shows as its own entry with its place in the files folder
   assert.deepEqual(entries.map(e => e.kind), ['step', 'sent'])
   assert.deepEqual(entries[1], { kind: 'sent', at: Date.parse(at), id: 't9', name: 'report.csv', ref: 'C0TEST1_1.1/report.csv' })
 })
+
+test('a file Kage sent with a space in its name keeps its place, so its picture still shows', () => {
+  const entries = chatEntries([assistant({ type: 'tool_use', id: 't9', name: 'mcp__kage__send_file', input: { path: '/home/test/.config/kage/files/C0TEST1_1.1/Sales chart.png' } })], none)
+  assert.deepEqual(entries[1], { kind: 'sent', at: Date.parse(at), id: 't9', name: 'Sales chart.png', ref: 'C0TEST1_1.1/Sales chart.png' })
+})

@@ -247,12 +247,18 @@ test("a message keeps its files, a file Kage sent shows on its own, and one the 
   const items = chatItems([
     { kind: 'asked', at: 1, text: 'look', files },
     { kind: 'sent', at: 2, id: 's1', name: 'report.csv', ref: 'C0TEST1_1.1/report.csv' },
+    { kind: 'result', at: 2, of: 's1', text: 'sent', failed: false, images: 0 },
     { kind: 'sent', at: 3, id: 's2', name: 'secrets.csv' },
     { kind: 'result', at: 4, of: 's2', text: 'refused', failed: true, images: 0 },
   ], false)
   assert.deepEqual(items.map(i => i.kind), ['asked', 'sent'])
   assert.deepEqual(items[0]!.kind === 'asked' && items[0]!.files, files)
   assert.deepEqual(items[1]!.kind === 'sent' && [items[1]!.name, items[1]!.ref], ['report.csv', 'C0TEST1_1.1/report.csv'])
+})
+
+test('a file shows as sent only once its upload went through, so a send still running shows as a live step', () => {
+  const items = chatItems([asked('chart it', 1), step('s1', 'mcp__kage__send_file', 2), { kind: 'sent', at: 2, id: 's1', name: 'chart.png' }], true)
+  assert.deepEqual(items.map(i => i.kind === 'work' ? i.state : i.kind), ['asked', 'live'])
 })
 
 test('files are read at the boundary: a bad file or a sent entry with no name is dropped', () => {
