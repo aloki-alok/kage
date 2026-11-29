@@ -65,24 +65,32 @@ export type Note = { at: number; text: string };
 const REPEAT_QUIET_MS = 24 * 60 * 60 * 1000;
 export const PLUMBING: ReadonlySet<string> = new Set(['ToolSearch']);
 
-function shownEntries(entries: readonly ChatEntry[]): ChatEntry[] {
+function shownEntries(entries: readonly ChatEntry[], working: boolean): ChatEntry[] {
   const refused = new Set(entries.flatMap(e => (e.kind === 'result' && e.failed ? [e.of] : [])));
-  return withoutWrapUps(entries.filter(e => e.kind !== 'reply' || !refused.has(e.id)));
+  return spokenByTurn(entries.filter(e => e.kind !== 'reply' || !refused.has(e.id)), working);
 }
 
-function withoutWrapUps(entries: readonly ChatEntry[]): ChatEntry[] {
+function spokenByTurn(entries: readonly ChatEntry[], working: boolean): ChatEntry[] {
   let turn = 0;
   const replied = new Set<number>();
-  const turnOf = entries.map(e => {
+  const closing = new Map<number, number>();
+  const turnOf = entries.map((e, i) => {
     if (e.kind === 'asked' || e.kind === 'wake') turn++;
     if (e.kind === 'reply') replied.add(turn);
+    if (e.kind !== 'result') closing.set(turn, i);
     return turn;
   });
-  return entries.filter((e, i) => e.kind !== 'note' || !replied.has(turnOf[i]!));
+  const live = working ? turn : undefined;
+  return entries.flatMap((e, i): ChatEntry[] => {
+    const t = turnOf[i]!;
+    if (e.kind !== 'note') return [e];
+    if (replied.has(t)) return [];
+    return t !== live && closing.get(t) === i ? [{ kind: 'reply', at: e.at, id: '', text: e.text }] : [e];
+  });
 }
 
 export function chatItems(all: readonly ChatEntry[], working: boolean, notes: readonly Note[] = []): ChatItem[] {
-  const entries = shownEntries(all);
+  const entries = shownEntries(all, working);
   const out: (ChatItem | Group)[] = [];
   const steps = new Map<string, { s: WorkStep; g: Group }>();
   const seen = new Map<string, number>();
