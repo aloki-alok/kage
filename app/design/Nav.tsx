@@ -35,7 +35,7 @@ export function NavRow({ title, sub, mark = 'idle', meta, selected = false, onSe
 export function NavHome({ status, working, urgent, selected, onSelect }: { status: string; working: boolean; urgent: boolean; selected: boolean; onSelect: () => void }) {
   return (
     <button type="button" className={styles.home} aria-current={selected || undefined} onClick={onSelect}>
-      <span className={styles.tile} aria-hidden><Cast text="k" size="glyph" /></span>
+      <span className={styles.tile} aria-hidden><Cast text="k" size="tile" /></span>
       <span className={styles.lines}>
         <span className={styles.homeTitle}>Kage</span>
         <span className={styles.homeStatus} data-urgent={urgent || undefined} aria-live="polite">{working && <Mark kind="work" />}{status}</span>

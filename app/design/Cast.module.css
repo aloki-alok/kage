@@ -1,4 +1,5 @@
 .cast { position: relative; display: inline-block; line-height: 1; white-space: nowrap; font-family: var(--pixel); font-weight: 400; color: var(--text); }
+.cast[data-size=tile] { font-size: 20px; margin-top: -3px; }
 .cast[data-size=word] { font-size: 22px; margin-top: -2px; }
 .cast[data-size=glyph] { font-size: 40px; }
 .cast[data-size=party] { font-size: 54px; letter-spacing: -0.02em; }
