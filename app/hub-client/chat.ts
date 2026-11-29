@@ -16,7 +16,7 @@ type Result = Extract<ChatEntry, { kind: 'result' }>;
 export type WorkStep = { id: string; tool: string; title: string; detail: string; result?: Pick<Result, 'text' | 'failed' | 'images'> };
 export type ChatItem =
   | { kind: 'asked'; key: string; text: string; who?: string }
-  | { kind: 'note' | 'reply' | 'wake'; key: string; text: string }
+  | { kind: 'note' | 'reply' | 'wake' | 'summary'; key: string; text: string }
   | { kind: 'work'; key: string; summary: string; state: 'live' | 'done' | 'failed'; took?: string; steps: WorkStep[] };
 
 type Count = { test: (tool: string) => boolean; one: string; many: (n: number) => string };
@@ -65,27 +65,34 @@ export type Note = { at: number; text: string };
 const REPEAT_QUIET_MS = 24 * 60 * 60 * 1000;
 export const PLUMBING: ReadonlySet<string> = new Set(['ToolSearch']);
 
-function shownEntries(entries: readonly ChatEntry[], working: boolean): ChatEntry[] {
+type Shown = ChatEntry | { kind: 'summary'; at: number; text: string };
+
+function shownEntries(entries: readonly ChatEntry[], working: boolean): Shown[] {
   const refused = new Set(entries.flatMap(e => (e.kind === 'result' && e.failed ? [e.of] : [])));
   return spokenByTurn(entries.filter(e => e.kind !== 'reply' || !refused.has(e.id)), working);
 }
 
-function spokenByTurn(entries: readonly ChatEntry[], working: boolean): ChatEntry[] {
+function spokenByTurn(entries: readonly ChatEntry[], working: boolean): Shown[] {
   let turn = 0;
-  const replied = new Set<number>();
+  const lastReply = new Map<number, number>();
   const closing = new Map<number, number>();
   const turnOf = entries.map((e, i) => {
     if (e.kind === 'asked' || e.kind === 'wake') turn++;
-    if (e.kind === 'reply') replied.add(turn);
+    if (e.kind === 'reply') lastReply.set(turn, i);
     if (e.kind !== 'result') closing.set(turn, i);
     return turn;
   });
   const live = working ? turn : undefined;
-  return entries.flatMap((e, i): ChatEntry[] => {
+  const afterReply = (i: number) => entries[i]!.kind === 'note' && i > (lastReply.get(turnOf[i]!) ?? Infinity);
+  return entries.flatMap((e, i): Shown[] => {
     const t = turnOf[i]!;
     if (e.kind !== 'note') return [e];
-    if (replied.has(t)) return [];
-    return t !== live && closing.get(t) === i ? [{ kind: 'reply', at: e.at, id: '', text: e.text }] : [e];
+    if (afterReply(i)) {
+      if (afterReply(i - 1) && turnOf[i - 1] === t) return [];
+      const rest = entries.slice(i).filter((n, j) => turnOf[i + j] === t && afterReply(i + j));
+      return [{ kind: 'summary', at: e.at, text: rest.map(n => (n.kind === 'note' ? n.text : '')).join('\n\n') }];
+    }
+    return !lastReply.has(t) && t !== live && closing.get(t) === i ? [{ kind: 'reply', at: e.at, id: '', text: e.text }] : [e];
   });
 }
 
@@ -117,7 +124,7 @@ export function chatItems(all: readonly ChatEntry[], working: boolean, notes: re
       group = undefined;
       return out.push({ kind: 'asked', key: once(`asked-${e.at}`), text: e.text, ...(e.who && { who: e.who }) });
     }
-    if (e.kind === 'note' || e.kind === 'reply' || e.kind === 'wake') {
+    if (e.kind === 'note' || e.kind === 'reply' || e.kind === 'wake' || e.kind === 'summary') {
       group = undefined;
       return out.push({ kind: e.kind, key: once(`${e.kind === 'note' ? 'said' : e.kind}-${e.at}`), text: e.text });
     }

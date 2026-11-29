@@ -20,6 +20,7 @@
 .wake summary span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wake summary svg { flex: none; transition: transform 160ms ease; }
 .wake[open] summary svg { transform: rotate(90deg); }
+.summaryBody { margin: 6px 0 0 18px; }
 .wake p { margin: 6px 0 0 18px; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
 @media (hover: hover) and (pointer: fine) { .wake summary:hover { color: var(--text-2); } }
 .quiet { font-size: 13px; color: var(--text-3); margin: 8px 0; }

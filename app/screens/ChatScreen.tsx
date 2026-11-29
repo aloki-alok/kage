@@ -52,10 +52,20 @@ function Wake({ text }: { text: string }) {
 
 type Names = (id: string) => string | undefined;
 
+function Summary({ text, names }: { text: string; names: Names }) {
+  return (
+    <details className={styles.wake}>
+      <summary><Icon name="next" size={12} /><span>Kage's summary</span></summary>
+      <div className={`${styles.note} ${styles.summaryBody}`}><Markdown text={text} names={names} /></div>
+    </details>
+  );
+}
+
 function Item({ item, open, onOpen, names }: { item: ChatItem; open: boolean; onOpen: (key: string) => void; names: Names }) {
   switch (item.kind) {
     case 'asked': return <Asked text={item.text} who={item.who} />;
     case 'wake': return <Wake text={item.text} />;
+    case 'summary': return <Summary text={item.text} names={names} />;
     case 'note': return <div className={styles.note}><Markdown text={item.text} names={names} /></div>;
     case 'reply': return <Markdown text={item.text} names={names} />;
     case 'work': return <StepLine state={item.state} text={item.summary} took={item.took} open={open} onOpen={() => onOpen(item.key)} />;
