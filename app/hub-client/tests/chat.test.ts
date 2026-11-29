@@ -197,6 +197,16 @@ test("in a turn where Kage replied, its notes on the way stay, and its words aft
   ])
 })
 
+test("Kage's words after its last reply show once, in one summary, even with a step between them", () => {
+  const note = (text: string, at: number): ChatEntry => ({ kind: 'note', at, text })
+  const items = chatItems([
+    asked('q', 1), { kind: 'reply', at: 2, id: 'r1', text: 'R' }, note('AAA', 3), step('s1', 'Bash', 4), result('s1', 5), note('BBB', 6),
+  ], false)
+  assert.deepEqual(items.map(i => [i.kind, i.kind === 'work' ? i.summary : 'text' in i ? i.text : i.name]), [
+    ['asked', 'q'], ['reply', 'R'], ['summary', 'AAA\n\nBBB'], ['work', 'Ran 1 command'],
+  ])
+})
+
 test('a reply the tool refused never reached the owner, so only the retry that went through shows', () => {
   const reply = (id: string, at: number): ChatEntry => ({ kind: 'reply', at, id, text: 'Running the comparison now.' })
   const refused: ChatEntry = { kind: 'result', at: 2, of: 'r1', text: 'Input validation error', failed: true, images: 0 }
