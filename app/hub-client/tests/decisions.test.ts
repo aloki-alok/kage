@@ -2,15 +2,15 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { AppCard } from '../../../src/core/app-contract.ts';
 import { decisionQueue, nextAfter, pick, stillListed } from '../decisions.ts';
-import type { SideRow } from '../sidebar.ts';
+import { rowId, type SideRow } from '../sidebar.ts';
 
 const ask = (key: string, title: string): SideRow => ({ kind: 'needs', key, title, mark: 'needs', meta: '1h', opens: [key] });
 const card = (id: string, at: number): AppCard => ({ id, key: 'C0TEST9:9.9', tool: 'Bash', preview: 'ls', at, always: false });
 
 test('approval cards come first, oldest first, then asks in the order the sidebar lists them, and an answered one drops out', () => {
-  const sidebarOrder = [ask('C0TEST3:3.3', 'Newest?'), ask('C0TEST2:2.2', 'Middle?'), ask('C0TEST1:1.1', 'Oldest?')];
-  const queue = decisionQueue(sidebarOrder, [card('c', 30), card('b', 20), card('a', 10)], new Set(['needs:C0TEST2:2.2', 'card:b']));
-  assert.deepEqual(queue.map(d => d.id), ['card:a', 'card:c', 'needs:C0TEST3:3.3', 'needs:C0TEST1:1.1']);
+  const [newest, middle, oldest] = [ask('C0TEST3:3.3', 'Newest?'), ask('C0TEST2:2.2', 'Middle?'), ask('C0TEST1:1.1', 'Oldest?')];
+  const queue = decisionQueue([newest!, middle!, oldest!], [card('c', 30), card('b', 20), card('a', 10)], new Set([rowId(middle!), 'card:b']));
+  assert.deepEqual(queue.map(d => d.id), ['card:a', 'card:c', rowId(newest!), rowId(oldest!)]);
 });
 
 test('the queue keeps its place: the same decision while it waits, and the next one once it is answered', () => {
@@ -33,4 +33,11 @@ test('after an answer the queue moves to a named decision, the next one in place
   assert.equal(nextAfter(queue, 'y', 1), 'z');
   assert.equal(nextAfter(queue, 'z', 2), 'y');
   assert.equal(nextAfter([{ id: 'x' }], 'x', 0), undefined);
+});
+
+test('two asks open in one thread are two decisions, so an answer meant for one never goes to the other', () => {
+  const queue = decisionQueue([ask('C0TEST1:1.1', 'Delete the branch?'), ask('C0TEST1:1.1', 'Force-push main?')], [], new Set());
+  assert.equal(new Set(queue.map(d => d.id)).size, 2);
+  assert.equal(pick(queue, queue[1]!.id, 0), 1);
+  assert.deepEqual(decisionQueue([ask('C0TEST1:1.1', 'Delete the branch?'), ask('C0TEST1:1.1', 'Force-push main?')], [], new Set([queue[0]!.id])).map(d => d.id), [queue[1]!.id]);
 });
