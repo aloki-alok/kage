@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { chatEntries, maskSecrets } from '../chat.ts'
 import { emailTaskLine } from '../email.ts'
 import { OWNER_AGAIN, OWNER_MID_TURN, voiceTaskLine } from '../gate.ts'
+import { fileLines } from '../slack-files.ts'
 
 const at = '2026-11-29T10:00:00.000Z'
 const line = (o: object) => JSON.stringify({ timestamp: at, ...o })
@@ -185,4 +186,13 @@ test("a person's message reads as theirs even under the note Kage adds when it w
     ['asked', 'get on this', 'Sam Test <sam@example.test>'],
     ['asked', 'post your findings', undefined],
   ])
+})
+
+test("files someone attached show by name, not as the paths Kage saved them to", () => {
+  const files = fileLines([
+    { path: '/tmp/kage-files/F0TEST1-image.png', name: 'image.png', type: 'image/png', size: 2048 },
+    { path: '/tmp/kage-files/F0TEST2-Insight__1_.docx', name: 'Insight, part (1).docx', type: 'application/msword', size: 300_000 },
+  ], [])
+  const [e] = chatEntries([task(`Task from Sam: how long does a customer stay?\n\n${files}`)], none)
+  assert.equal(e!.kind === 'asked' && e!.text, 'how long does a customer stay?\n\nAttached: image.png, Insight, part (1).docx')
 })
