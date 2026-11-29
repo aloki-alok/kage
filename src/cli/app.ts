@@ -104,7 +104,7 @@ async function stop() {
 }
 
 function serve() {
-  const bridge = appBridge({ port: PORT, sock: SOCK, ownerKey: KEY, dist: DIST, onStop: () => process.exit(0) })
+  const bridge = appBridge({ port: PORT, sock: SOCK, ownerKey: KEY, dist: DIST, files: join(DIR, 'files'), onStop: () => process.exit(0) })
   bridge.listening.then(port => console.error(`kage app: listening on 127.0.0.1:${port}`), (e: NodeJS.ErrnoException) => die(e.code === 'EADDRINUSE' ? PORT_TAKEN : `The app could not start: ${e.message}`))
 }
 

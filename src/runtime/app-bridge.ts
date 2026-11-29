@@ -1,20 +1,22 @@
 import { createHmac, randomBytes } from 'node:crypto'
-import { readFile } from 'node:fs/promises'
+import { readFile, realpath, stat } from 'node:fs/promises'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { join } from 'node:path'
+import { join, sep } from 'node:path'
 import { APP_BRIDGE_MARK, APP_COOKIE, APP_SESSION_MS, OPEN_TOKEN_MS, actionFields, appRoute, contentType, cookieValue, type AppAction, type AppQuestion, type AppRoute } from '../core/app-contract.ts'
 import { readBody } from '../connectors/webhook.ts'
 import { appEvents } from './app-events.ts'
 import { askSocket, HUB_GONE } from './hub-client.ts'
 import { appToken, readToken, sameSecret } from './owner-key.ts'
 
-type Bridge = { port: number; sock: string; ownerKey: string; dist: string; now?: () => number; onStop?: () => void; eventsEveryMs?: number }
+type Bridge = { port: number; sock: string; ownerKey: string; dist: string; files: string; now?: () => number; onStop?: () => void; eventsEveryMs?: number }
 
 const SAFE_HEADERS = { 'x-frame-options': 'DENY', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' }
 const PAGE_POLICY = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'"
 const SESSION_SHAPE = /^(\d+)\.([0-9a-f]{32})\.([0-9a-f]{64})$/
 const NO_FILE = new Set(['ENOENT', 'EISDIR', 'ENOTDIR'])
+const PICTURES: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' }
+const SAVED_MOST = 25 * 1024 * 1024
 
 function signedSessions(ownerKey: string, now: () => number) {
   const sign = (body: string) => createHmac('sha256', ownerKey).update(`\0app-session ${body}`).digest('hex')
@@ -79,13 +81,38 @@ async function serveFile(json: Json, req: IncomingMessage, res: ServerResponse, 
   }
 }
 
+async function inside(root: string, path: string): Promise<string | undefined> {
+  try {
+    const [top, real] = await Promise.all([realpath(root), realpath(path)])
+    return real.startsWith(top + sep) && (await stat(real)).isFile() ? real : undefined
+  } catch (e) {
+    if (!NO_FILE.has((e as NodeJS.ErrnoException).code ?? '')) throw e
+  }
+}
+
+async function serveSaved(json: Json, res: ServerResponse, files: string, ref: string) {
+  const real = await inside(files, join(files, ref))
+  if (!real) return json(res, 404, { error: 'no such file' })
+  if ((await stat(real)).size > SAVED_MOST) return json(res, 413, { error: 'that file is too large to show here' })
+  const name = ref.split('/').pop()!, picture = PICTURES[name.split('.').pop()!.toLowerCase()]
+  res.writeHead(200, {
+    ...SAFE_HEADERS, 'content-security-policy': "default-src 'none'; sandbox", 'cache-control': 'private, max-age=3600',
+    'content-type': picture ?? 'application/octet-stream', ...!picture && { 'content-disposition': `attachment; filename="${name}"` },
+  })
+  res.end(await readFile(real))
+}
+
 type Owner = { json: Json; sock: string; ownerKey: string; signedIn: (req: IncomingMessage) => boolean }
 
 function asOwner({ json, sock, ownerKey, signedIn }: Owner) {
-  function read(req: IncomingMessage, res: ServerResponse, route: Extract<AppRoute, { kind: 'chat' | 'cards' | 'notes' | 'kagelet' | 'people' }>) {
-    if (!signedIn(req)) return json(res, 401, { error: 'run kage app to sign in' })
+  function refusal(req: IncomingMessage, res: ServerResponse) {
+    if (!signedIn(req)) return json(res, 401, { error: 'run kage app to sign in' }), true
     const site = req.headers['sec-fetch-site']
-    if (site !== undefined && site !== 'same-origin') return json(res, 403, { error: 'only the app itself may read this' })
+    if (site !== undefined && site !== 'same-origin') return json(res, 403, { error: 'only the app itself may read this' }), true
+    return false
+  }
+  function read(req: IncomingMessage, res: ServerResponse, route: Extract<AppRoute, { kind: 'chat' | 'cards' | 'notes' | 'kagelet' | 'people' }>) {
+    if (refusal(req, res)) return
     if (route.kind === 'kagelet') return ask(json, res, sock, { type: 'kageletInfo', name: route.name, ownerKey })
     if (route.kind !== 'chat') return ask(json, res, sock, { type: route.kind, ownerKey })
     return ask(json, res, sock, { type: 'chat', key: route.key, ...route.at, ownerKey })
@@ -99,7 +126,7 @@ function asOwner({ json, sock, ownerKey, signedIn }: Owner) {
     if (!fields) return json(res, 400, { error: `that is not a valid ${action}` })
     return ask(json, res, sock, { type: action, ...fields, via: 'app', ownerKey })
   }
-  return { act, read }
+  return { act, read, refusal }
 }
 
 export function appBridge(o: Bridge) {
@@ -114,7 +141,7 @@ export function appBridge(o: Bridge) {
   const signedIn = (req: IncomingMessage) => sessions.valid(cookieValue(req.headers.cookie, APP_COOKIE))
   const json = jsonHiding(reveals)
 
-  const { act, read: readAsOwner } = asOwner({ json, sock: o.sock, ownerKey: o.ownerKey, signedIn })
+  const { act, read: readAsOwner, refusal } = asOwner({ json, sock: o.sock, ownerKey: o.ownerKey, signedIn })
 
   async function answer(req: IncomingMessage, res: ServerResponse, route: AppRoute) {
     switch (route.kind) {
@@ -137,6 +164,7 @@ export function appBridge(o: Bridge) {
         res.writeHead(200, { ...SAFE_HEADERS, 'content-type': 'text/event-stream', 'cache-control': 'no-store' })
         return events.open(res)
       case 'file': return serveFile(json, req, res, join(o.dist, route.path))
+      case 'saved': return refusal(req, res) ? undefined : serveSaved(json, res, o.files, route.ref)
     }
   }
 
