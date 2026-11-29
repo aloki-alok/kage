@@ -84,7 +84,7 @@ function ChatDetails({ row, entries, whole, cards, sidebar, onOpen, onSteps }: {
         {onSteps && o.steps > 0 && <PanelActions><Button size="small" onClick={onSteps}>Every step</Button></PanelActions>}
       </PanelSection>
       {o.links.length > 0 && <PanelSection title="Links" aside={o.moreLinks ? `${o.moreLinks} more in the chat` : undefined}>{o.links.map(l => <a key={l.href} className={styles.ext} href={l.href} target="_blank" rel="noreferrer">{l.label}</a>)}</PanelSection>}
-      {o.files.length > 0 && <PanelSection title="Files changed">{o.files.map(f => <div key={f} className={styles.file} title={f}><b>{f.split('/').pop()}</b><span>{f.split('/').slice(0, -1).join('/')}</span></div>)}</PanelSection>}
+      {o.files.length > 0 && <PanelSection title="Files changed">{o.files.map(f => <div key={f} className={styles.file} title={f}><b>{f.split('/').pop()}</b><span><bdi>{f.split('/').slice(0, -1).join('/')}</bdi></span></div>)}</PanelSection>}
       {here.length > 0 && <PanelSection title="Automations in this chat"><Rows rows={here} onOpen={onOpen} /></PanelSection>}
     </>
   );
