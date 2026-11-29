@@ -13,3 +13,8 @@ session.env
 coverage/
 .claude/settings.local.json
 CLAUDE.local.md
+desktop/target/
+desktop/stage/
+desktop/cache/
+desktop/icons/
+desktop/gen/
