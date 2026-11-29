@@ -171,6 +171,7 @@ test("a person's message reads as theirs even under the note Kage adds when it w
     task(`${OWNER_AGAIN}\nTask from Alok: yes\n(This is the owner's answer in your DM to what you asked them privately.)`),
     task(`${OWNER_MID_TURN}\nTask from Alok: open prod reads`),
     task(voiceTaskLine('What can you do for Ryu?')),
+    task(`${voiceTaskLine('And for Priya?')}\nReply with the reply tool, channel "voice".`),
     task(`${emailTaskLine('Sam Test <sam@example.test>', 'teammate', 'get on this')}\nReply with the reply tool, channel "email".`),
     task(emailTaskLine('Alok <owner@example.test>', 'owner', 'post your findings')),
   ], none)
@@ -178,6 +179,7 @@ test("a person's message reads as theirs even under the note Kage adds when it w
     ['asked', 'yes', undefined],
     ['asked', 'open prod reads', undefined],
     ['asked', 'What can you do for Ryu?', 'A caller'],
+    ['asked', 'And for Priya?', 'A caller'],
     ['asked', 'get on this', 'Sam Test <sam@example.test>'],
     ['asked', 'post your findings', undefined],
   ])
