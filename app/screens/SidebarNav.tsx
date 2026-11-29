@@ -63,7 +63,7 @@ function useSearchKey(input: React.RefObject<HTMLInputElement | null>) {
 
 export type Home = { status: string; working: boolean; urgent: boolean };
 
-export function SidebarNav({ sidebar, home, ...open }: { sidebar: Sidebar; home: Home } & Open) {
+export function SidebarNav({ sidebar, home, composing, onNew, ...open }: { sidebar: Sidebar; home: Home; composing: boolean; onNew?: () => void } & Open) {
   const [tab, setTab] = useState<Tab>('chats');
   const [query, setQuery] = useState('');
   const input = useRef<HTMLInputElement>(null);
@@ -73,6 +73,7 @@ export function SidebarNav({ sidebar, home, ...open }: { sidebar: Sidebar; home:
     <>
       <SearchField ref={input} value={query} onChange={setQuery} />
       <div className={styles.navGap} />
+      {onNew && <NavRow title="New chat" mark="compose" meta="⌘N" selected={composing} onSelect={onNew} />}
       <NavHome {...home} selected={open.selected === rowId(sidebar.pinned)} onSelect={() => open.onSelect(sidebar.pinned)} />
       <div className={styles.navGap} />
       {found ? (

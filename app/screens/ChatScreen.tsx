@@ -186,9 +186,9 @@ function heading(row: SideRow): { title: string; sub?: string } {
   }
 }
 
-type Props = { nav: ReactNode; navFoot: ReactNode; tools: ReactNode; row: SideRow; sidebar: Sidebar; cards: Cards; notes: Note[]; names: Record<string, string>; onOpen: (row: SideRow) => void };
+type Props = { nav: ReactNode; navFoot: ReactNode; row: SideRow; sidebar: Sidebar; cards: Cards; notes: Note[]; names: Record<string, string>; onOpen: (row: SideRow) => void };
 
-export function ChatScreen({ nav, navFoot, tools, row, sidebar, cards, notes, names, onOpen }: Props) {
+export function ChatScreen({ nav, navFoot, row, sidebar, cards, notes, names, onOpen }: Props) {
   const key = chatKeyOf(row, sidebar.known), working = row.mark === 'work';
   const state = useChatLog(key);
   const entries = state.log?.entries ?? [];
@@ -230,7 +230,7 @@ export function ChatScreen({ nav, navFoot, tools, row, sidebar, cards, notes, na
       navFoot={navFoot}
       title={title}
       sub={sub}
-      tools={<>{toggle}{tools}</>}
+      tools={toggle}
       composer={<Composer value={send.draft} onChange={draft => setSend(s => ({ ...s, draft }))} onSend={() => void tell()} onStop={stop} working={working} busy={send.sending} placeholder={row.kind === 'needs' && !send.pending ? 'Answer Kage' : 'Reply to Kage'} offline={offline} focusOn={key} />}
       panel={panel}
       panelOpen={panelOpen}

@@ -51,12 +51,12 @@ function Row({ c, now }: { c: ConnectorView; now: number }) {
   );
 }
 
-export function Connectors({ nav, navFoot, tools }: { nav: ReactNode; navFoot: ReactNode; tools: ReactNode }) {
+export function Connectors({ nav, navFoot }: { nav: ReactNode; navFoot: ReactNode }) {
   const list = useConnectors(), now = Date.now();
   const look = Array.isArray(list) ? list.filter(c => c.state === 'trouble').length : 0;
   const sub = !Array.isArray(list) ? undefined : look ? `${look} need${look === 1 ? 's' : ''} a look` : `${list.filter(c => c.state === 'on').length} of ${list.length} on`;
   return (
-    <Shell nav={nav} navFoot={navFoot} title="Connectors" sub={sub} tools={tools}>
+    <Shell nav={nav} navFoot={navFoot} title="Connectors" sub={sub}>
       {list === undefined && <Skeleton lines={[70, 60, 75, 55]} />}
       {list === 'failed' && <div className={styles.banner}><Banner>Could not load connectors. Kage tries again in a few seconds.</Banner></div>}
       {Array.isArray(list) && <ul className={styles.list}>{list.map(c => <Row key={c.name} c={c} now={now} />)}</ul>}

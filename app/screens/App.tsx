@@ -13,8 +13,7 @@ import { ChatScreen } from './ChatScreen.tsx';
 import { useInbox } from './useInbox.ts';
 import { NewChat } from './NewChat.tsx';
 import { Connectors } from './Connectors.tsx';
-import { IconButton } from '../design/Button.tsx';
-import { Icon } from '../design/Icon.tsx';
+import { Decide, useDecisions } from './Decide.tsx';
 import type { SideRow } from '../hub-client/sidebar.ts';
 import styles from './App.module.css';
 
@@ -107,24 +106,27 @@ export function App() {
   const { cards, notes, names, answered } = useInbox(health?.kind === 'ready');
   useAlerts(sidebar, complete, cards.length);
   const [openRow, setOpenRow] = useState<SideRow>();
-  const [view, setView] = useState<'row' | 'new' | 'connectors'>('row');
+  const [view, setView] = useState<'row' | 'new' | 'connectors' | 'decide'>('row');
   const ready = health?.kind === 'ready';
+  const decisions = useDecisions(sidebar, cards);
   const compose = useCallback(() => { setView('new'); setOpenRow(undefined); }, []);
   useNewChatKey(ready, compose);
 
   const row = sidebar && (openRow ? freshRow(sidebar, openRow) : sidebar.pinned);
-  const open = (next: SideRow) => { setView('row'); setOpenRow(next); };
-  const nav = sidebar && <SidebarNav sidebar={sidebar} home={homeStatus(sidebar, cards.length)} selected={view !== 'row' || !row ? undefined : rowId(row)} onSelect={open} />;
+  const openChat = (next: SideRow) => { setView('row'); setOpenRow(next); };
+  const decide = (at?: string) => { setView('decide'); decisions.goTo(at); };
+  const open = (next: SideRow) => (next.kind === 'needs' ? decide(rowId(next)) : openChat(next));
+  const nav = sidebar && <SidebarNav sidebar={sidebar} home={homeStatus(sidebar, cards.length)} selected={view === 'decide' ? decisions.current?.id : view !== 'row' || !row ? undefined : rowId(row)} composing={view === 'new'} onNew={ready ? compose : undefined} onSelect={open} />;
   const navFoot = sidebar && <ConnectorsFoot rows={sidebar.connectors} selected={view === 'connectors'} onOpen={() => setView('connectors')} />;
-  const tools = ready && <IconButton label="New chat (⌘N)" onClick={compose}><Icon name="edit" /></IconButton>;
 
-  if (ready && view === 'connectors') return <Connectors nav={nav} navFoot={navFoot} tools={tools} />;
-  if (ready && view === 'new') return <NewChat nav={nav} navFoot={navFoot} tools={tools} sidebar={sidebar} approvals={cards.length} onOpen={open} onStarted={(key, title) => open({ kind: 'chat', key, title, mark: 'work', meta: 'now', opens: [key] })} />;
   const places = sidebar ? [...sidebar.chats.flatMap(group => group.rows), ...sidebar.kagelets, ...sidebar.jobs] : [];
   const placeOf = (key: string) => places.find(r => r.key === key || r.opens?.includes(key))?.title;
-  if (ready && row && sidebar) return <ChatScreen nav={nav} navFoot={navFoot} tools={tools} row={row} sidebar={sidebar} cards={{ all: cards, placeOf, answered }} notes={notes} names={names} onOpen={open} />;
+  if (ready && view === 'connectors') return <Connectors nav={nav} navFoot={navFoot} />;
+  if (ready && view === 'decide') return <Decide nav={nav} navFoot={navFoot} decisions={decisions} placeOf={placeOf} onCardAnswered={answered} onOpenChat={openChat} />;
+  if (ready && view === 'new') return <NewChat nav={nav} navFoot={navFoot} sidebar={sidebar} approvals={cards.length} onOpen={open} onDecide={() => decide()} onStarted={(key, title) => open({ kind: 'chat', key, title, mark: 'work', meta: 'now', opens: [key] })} />;
+  if (ready && row && sidebar) return <ChatScreen nav={nav} navFoot={navFoot} row={row} sidebar={sidebar} cards={{ all: cards, placeOf, answered }} notes={notes} names={names} onOpen={open} />;
   return (
-    <Shell nav={nav} navFoot={navFoot} title="Kage" tools={tools}>
+    <Shell nav={nav} navFoot={navFoot} title="Kage">
       <Body health={health} checking={checking} onRetry={check} />
     </Shell>
   );
