@@ -99,7 +99,7 @@ function askedBy(body: string): { text: string; who?: string } | undefined {
   const person = PERSON.exec(body)
   if (person) {
     const text = body.slice(person[0].length)
-    if (text.startsWith(HEARD_BY_SIRI)) return { text: text.slice(HEARD_BY_SIRI.length), who: 'Said to Siri' }
+    if (person[0].startsWith('Task from ') && text.startsWith(HEARD_BY_SIRI)) return { text: text.slice(HEARD_BY_SIRI.length), who: 'Said to Siri' }
     return { text, ...person[1] && { who: person[1].trim() } }
   }
   const voice = VOICE.exec(body), question = voice ? decoded(voice[1]!) : undefined
