@@ -4,6 +4,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { log } from '../runtime/log.ts'
 import { oneLine } from '../core/text.ts'
+import { HEARD_BY_SIRI } from '../core/task.ts'
 import { repliesIn } from '../core/transcript.ts'
 import { bearerOk, hourCap, listen, readBody } from './webhook.ts'
 
@@ -22,8 +23,8 @@ const MAX_SPOKEN = 450
 const TITLE_WORDS = 8
 
 export const siriWords = (words: string) =>
-  `From Siri, heard, not typed: ${oneLine(words)}\n`
-  + '(Siri reads your reply aloud if it comes within a few seconds: then answer in one to three plain sentences, no markdown, no links. '
+  `${HEARD_BY_SIRI}${oneLine(words)}\n`
+  + `(Siri reads your reply aloud if it comes within a few seconds: then answer in one to three plain sentences, no markdown, no links. `
   + 'For longer work, do it and post the result here when done. If you need something from me, ask one specific question. '
   + 'Misheard words are easy to act on, so a one-way step still needs my yes in this thread or on a card.)'
 

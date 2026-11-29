@@ -1,6 +1,6 @@
 import { startsLine, type Starts } from './boots.ts'
 import { CRON_RECURRING_TTL, REPLY, cadence, cronJobsFromTranscript, nextRun, promptPreview, type Schedule } from './cron.ts'
-import { TYPED_BY_OWNER } from './task.ts'
+import { HEARD_BY_SIRI, TYPED_BY_OWNER } from './task.ts'
 import { triggerLine } from './tripwire.ts'
 
 export type Live = {
@@ -41,7 +41,7 @@ const ASKER = new RegExp(String.raw`^(Task from [^:\n]{1,60}|${TYPED_BY_OWNER}|T
 const PREAMBLE = /^(Scheduled run of job|Tripwire of job|This job started a new session|Job \w+ woke)\b|^(Before|After|Context):|^<\//
 export function topicOf(firstAsk: string): string | undefined {
   const body = firstAsk.replace(/^<channel[^>]*>\s*/, '').split('\n').map(l => l.trim()).find(l => l && !l.startsWith('>') && !PREAMBLE.test(l))
-  const words = body?.replace(ASKER, '').replace(/<@[A-Z0-9]+>/g, '').split(/\s+/).filter(Boolean).slice(0, 6)
+  const words = body?.replace(ASKER, '').replace(HEARD_BY_SIRI, '').replace(/<@[A-Z0-9]+>/g, '').split(/\s+/).filter(Boolean).slice(0, 6)
   return words?.length ? words.join(' ') : undefined
 }
 

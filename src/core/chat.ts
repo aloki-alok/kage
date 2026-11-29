@@ -1,6 +1,6 @@
 import type { ChatEntry, SavedFile, ThreadLine } from './app-contract.ts'
 import { ONLY_TAGGED, OWNER_AGAIN, OWNER_MID_TURN } from './gate.ts'
-import { TYPED_BY_OWNER } from './task.ts'
+import { HEARD_BY_SIRI, TYPED_BY_OWNER } from './task.ts'
 import { REPLY_TOOL, short, stepTitle, toolName } from './transcript.ts'
 
 
@@ -62,7 +62,7 @@ function fromAssistant(b: Block, at: number, mask: Mask): ChatEntry[] {
 
 const PERSON = new RegExp(String.raw`^(?:Task from [^:\n]{1,60}|[A-Z][A-Za-z]{1,20} task from [^:\n]{1,160}|${TYPED_BY_OWNER}|Teammate task \([^,)\n]*, ([^,)\n]+), not the owner\)):\s*`)
 
-export const ADDED_BY_KAGE = /(?<!\n)\n+(?=\(Agents you can address:|\(This is the owner's answer|Conversation so far|New in the thread since)/
+export const ADDED_BY_KAGE = /(?<!\n)\n+(?=\(Agents you can address:|\(This is the owner's answer|\(Siri reads your reply aloud|Conversation so far|New in the thread since)/
 type Headline = { line: RegExp; says: (m: RegExpExecArray) => string; withTask?: true }
 const WAKE_HEADLINES: Headline[] = [
   { line: /^Scheduled run of job \S+ \([^)]*\), set up earlier in this thread\. Nobody wrote a new message\.$/, says: () => 'Scheduled run', withTask: true },
@@ -97,7 +97,11 @@ const EMAIL = /^Email task \((.+?), (owner|teammate), by email: teammate limits 
 
 function askedBy(body: string): { text: string; who?: string } | undefined {
   const person = PERSON.exec(body)
-  if (person) return { text: body.slice(person[0].length), ...person[1] && { who: person[1].trim() } }
+  if (person) {
+    const text = body.slice(person[0].length)
+    if (text.startsWith(HEARD_BY_SIRI)) return { text: text.slice(HEARD_BY_SIRI.length), who: 'Said to Siri' }
+    return { text, ...person[1] && { who: person[1].trim() } }
+  }
   const voice = VOICE.exec(body), question = voice ? decoded(voice[1]!) : undefined
   if (typeof question === 'string') return { text: question, who: 'A caller' }
   const email = EMAIL.exec(body.split('\n')[0]!)
