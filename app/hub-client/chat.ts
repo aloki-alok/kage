@@ -65,6 +65,11 @@ export type Note = { at: number; text: string };
 const REPEAT_QUIET_MS = 24 * 60 * 60 * 1000;
 export const PLUMBING: ReadonlySet<string> = new Set(['ToolSearch']);
 
+function shownEntries(entries: readonly ChatEntry[]): ChatEntry[] {
+  const refused = new Set(entries.flatMap(e => (e.kind === 'result' && e.failed ? [e.of] : [])));
+  return withoutWrapUps(entries.filter(e => e.kind !== 'reply' || !refused.has(e.id)));
+}
+
 function withoutWrapUps(entries: readonly ChatEntry[]): ChatEntry[] {
   let turn = 0;
   const replied = new Set<number>();
@@ -77,7 +82,7 @@ function withoutWrapUps(entries: readonly ChatEntry[]): ChatEntry[] {
 }
 
 export function chatItems(all: readonly ChatEntry[], working: boolean, notes: readonly Note[] = []): ChatItem[] {
-  const entries = withoutWrapUps(all);
+  const entries = shownEntries(all);
   const out: (ChatItem | Group)[] = [];
   const steps = new Map<string, { s: WorkStep; g: Group }>();
   const seen = new Map<string, number>();
@@ -147,7 +152,8 @@ function isEntry(e: unknown): e is ChatEntry {
   if (!isObject(e) || !num(e.at)) return false;
   switch (e.kind) {
     case 'asked': return str(e.text) && (e.who === undefined || str(e.who));
-    case 'note': case 'reply': case 'wake': return str(e.text);
+    case 'note': case 'wake': return str(e.text);
+    case 'reply': return str(e.text) && str(e.id);
     case 'step': return str(e.id) && str(e.tool) && str(e.title) && str(e.detail);
     case 'result': return str(e.of) && str(e.text) && typeof e.failed === 'boolean' && num(e.images);
     default: return false;

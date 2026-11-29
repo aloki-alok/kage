@@ -53,7 +53,7 @@ function fromAssistant(b: Block, at: number, mask: Mask): ChatEntry[] {
   if (b.type === 'text' && b.text?.trim()) return [{ kind: 'note', at, text: mask(b.text.trim()) }]
   if (b.type !== 'tool_use' || !b.name) return []
   const i = maskedLeaves(b.input ?? {}, mask) as Record<string, unknown>
-  if (REPLY_TOOL.test(b.name)) return [{ kind: 'reply', at, text: String(i.text ?? '') }]
+  if (REPLY_TOOL.test(b.name)) return [{ kind: 'reply', at, id: b.id ?? '', text: String(i.text ?? '') }]
   return [{ kind: 'step', at, id: b.id ?? '', tool: toolName(b.name), title: short(stepTitle(i)), detail: cut(detailOf(i)) }]
 }
 

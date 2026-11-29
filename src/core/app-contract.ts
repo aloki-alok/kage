@@ -12,7 +12,8 @@ export const APP_SESSION_MS = 30 * 24 * 3_600_000
 
 export type ChatEntry =
   | { kind: 'asked'; at: number; text: string; who?: string }
-  | { kind: 'note' | 'reply' | 'wake'; at: number; text: string }
+  | { kind: 'note' | 'wake'; at: number; text: string }
+  | { kind: 'reply'; at: number; id: string; text: string }
   | { kind: 'step'; at: number; id: string; tool: string; title: string; detail: string }
   | { kind: 'result'; at: number; of: string; text: string; failed: boolean; images: number }
 
