@@ -48,13 +48,14 @@ export function ask({ o }: Pick<Hub, 'o'>, key: string, s: Session, tool: string
   return new Promise<{ behavior: 'allow'; updatedInput: Record<string, unknown> } | { behavior: 'deny'; message: string }>(resolve => {
     const done = (b: 'allow' | 'deny') => {
       s.asks.delete(id)
+      o.live?.drop(id)
       resolve(b === 'allow' ? { behavior: 'allow', updatedInput: input } : { behavior: 'deny', message: 'The owner did not approve this.' })
     }
     if (signal.aborted) return done('deny')
     s.asks.set(id, done)
     signal.addEventListener('abort', () => done('deny'), { once: true })
     s.kage.askOwner({ id, tool, description, preview: approvalPreview(tool, input) }).then(
-      () => { if (s.asks.has(id)) o.hub().permission(key, id) },
+      () => { if (s.asks.has(id)) { o.hub().permission(key, id); o.live?.add({ id, key, tool, input, at: Date.now() }) } },
       e => { log('permission prompt failed', e?.data?.error ?? e); done('deny') },
     )
   })

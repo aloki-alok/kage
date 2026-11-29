@@ -89,3 +89,14 @@ export function answerDeferred(a: ReturnType<typeof deferredApprovals>, send: (k
   if (behavior === 'allow') always?.(c)
   return true
 }
+
+type LiveApproval = { id: string; key: string; tool: string; input: Record<string, unknown>; at: number }
+
+export function liveApprovals() {
+  const waiting = new Map<string, LiveApproval>()
+  return {
+    add(card: LiveApproval) { waiting.set(card.id, card) },
+    drop(id: string) { waiting.delete(id) },
+    open: () => [...waiting.values()].sort((a, b) => a.at - b.at),
+  }
+}
