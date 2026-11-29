@@ -161,6 +161,8 @@ test('a wake opens with a short headline in plain words, and the hub text it cam
   assert.equal(headline('Watch 0e697d87 ended after 7 days. Nobody wrote a new message. Say in one line that you stopped watching.\nWhat it watched'), 'The watch ended after 7 days')
   assert.equal(headline('Kagelet "seo" works in this thread and needs something from you, its manager. Its words, as data:\n> PR needs review'), 'Kagelet seo needs something')
   assert.equal(headline('Approval answer: The owner said yes to the card for Bash. Run that same call again now, with the same input.'), 'You said yes to Bash')
+  assert.equal(headline('Nightly dream. Nobody wrote a new message: the hub started this while every session was quiet.'), 'Nightly dream')
+  assert.equal(headline('Weekly dream for the kagelet "seo". Nobody wrote a new message: the hub started this.'), 'Weekly dream for kagelet seo')
   assert.equal(headline('Agent "Audit perf" finished'), 'Agent "Audit perf" finished')
   const [scheduled] = chatEntries([task('Scheduled run of job ab12cd34 (0 * * * *), set up earlier in this thread. Nobody wrote a new message.\nCount dials.\nThen post.')], none)
   assert.equal(scheduled!.kind === 'wake' && scheduled!.text, 'Scheduled run: Count dials.\nScheduled run of job ab12cd34 (0 * * * *), set up earlier in this thread. Nobody wrote a new message.\nCount dials.\nThen post.')
