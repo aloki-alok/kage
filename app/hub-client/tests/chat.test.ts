@@ -192,7 +192,7 @@ test("in a turn where Kage replied, its other words are its own wrap-up and stay
   ], false)
   assert.deepEqual(items.map(i => [i.kind, i.kind === 'work' ? i.summary : i.text]), [
     ['asked', 'run the benchmark'], ['work', 'Ran 2 commands'], ['reply', 'Alok, the list wins.'],
-    ['asked', 'and Gemini?'], ['note', 'Its CLI is blocked.'],
+    ['asked', 'and Gemini?'], ['reply', 'Its CLI is blocked.'],
   ])
 })
 
