@@ -18,6 +18,17 @@ describe('a process gets a label only from an allowlist', () => {
     assert.equal(labelOf('/Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Helper.app/Contents/MacOS/Google Chrome Helper', '').name, 'Google Chrome')
     assert.deepEqual(labelOf('python3', 'python3 job.py'), { kind: 'process', name: 'python3', evidence: 'grouped by process name only' })
   })
+  test('only the program and its script or subcommand name a tool, never words later in the line', () => {
+    assert.equal(labelOf('git', 'git commit -m bump vite').kind, 'process')
+    assert.equal(labelOf('claude', 'claude -p why does next dev crash').kind, 'claude')
+    assert.equal(labelOf('bash', "bash -c 'tail -f vite'").kind, 'process')
+    assert.equal(labelOf('node', 'node /repo/node_modules/.bin/next dev --port 3000').name, 'Next.js')
+    assert.equal(labelOf('python3', 'python3 -m uvicorn app:app').name, 'uvicorn')
+    assert.equal(labelOf('python3', 'python3 manage.py runserver').name, 'Django')
+    assert.equal(labelOf('node', 'node /x/@anthropic-ai/claude-code/cli.js').kind, 'claude')
+    assert.equal(labelOf('/Applications/Docker.app/Contents/MacOS/Docker Desktop', '').name, 'Docker engine')
+    assert.equal(safeName('https://u:pw@h/sk-live-PLANTED'), 'renamed process')
+  })
   test('secrets in argv, URLs and environment-shaped titles never reach a label', () => {
     const cases: [string, string][] = [
       ['node', 'node server.js --token=sk-live-PLANTED'],
@@ -89,6 +100,10 @@ describe('processes group under the nearest named ancestor', () => {
       proc(40, 1, '/Applications/Slack.app/Contents/MacOS/Slack', '', 100), proc(41, 1, '/Applications/Slack.app/Contents/Frameworks/Slack Helper.app/Contents/MacOS/Slack Helper', '', 60),
     ]))
     assert.deepEqual(g.map(x => [x.name, x.residentBytes / 1024 / 1024, x.processes.length]), [['Docker engine', 143, 6], ['Slack', 160, 2]].sort((a, b) => (b[1] as number) - (a[1] as number)))
+  })
+  test('a dev server inside a container counts in the engine total, not as its own group', () => {
+    const g = resourceGroups(reading([proc(20, 1, 'containerd-shim', 'containerd-shim', 8), proc(21, 20, 'python3', 'python3 -m uvicorn app:app', 50)]))
+    assert.deepEqual(g.map(x => [x.name, x.processes.length]), [['Docker engine', 2]])
   })
   test('a parent loop does not hang', () => {
     assert.equal(resourceGroups(reading([proc(5, 6, 'a', 'a'), proc(6, 5, 'b', 'b')])).length, 2)
