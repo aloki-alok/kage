@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Arc, Mutex};
 use tauri::webview::{NewWindowResponse, PageLoadEvent};
+use tauri::window::{Effect, EffectState, EffectsBuilder};
 use tauri::{AppHandle, LogicalPosition, Manager, TitleBarStyle, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use tauri_plugin_notification::NotificationExt;
 
@@ -24,6 +25,8 @@ fn main() {
                 .title_bar_style(TitleBarStyle::Overlay)
                 .hidden_title(true)
                 .traffic_light_position(LogicalPosition::new(18.0, 28.0))
+                .transparent(true)
+                .effects(EffectsBuilder::new().effect(Effect::Sidebar).state(EffectState::FollowsWindowActiveState).build())
                 .on_navigation(move |url| stays_in_kage(url, &allowed) || open_in_browser(url))
                 .on_new_window(|url, _| {
                     open_in_browser(&url);
