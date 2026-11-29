@@ -22,7 +22,7 @@ const BANNERS: Record<'hub-down' | 'closed', string> = {
   closed: 'The app stopped. Run kage app in your terminal to open it again.',
 };
 
-function Body({ health, checking, onRetry }: { health: Health | undefined; checking: boolean; onRetry: () => void }) {
+function Body({ health, trouble, checking, onRetry }: { health: Health | undefined; trouble?: string; checking: boolean; onRetry: () => void }) {
   if (!health) return <Skeleton lines={[55, 0, 95, 88, 92, 60]} />;
   switch (health.kind) {
     case 'signed-out':
@@ -33,10 +33,12 @@ function Body({ health, checking, onRetry }: { health: Health | undefined; check
     case 'failed':
       return <div className={styles.banner}><Banner onRetry={onRetry} retrying={checking}>Something went wrong ({health.status}). Try again, or run kage logs to see why.</Banner></div>;
     case 'ready':
+      if (trouble) return <div className={styles.banner}><Banner onRetry={onRetry} retrying={checking}>{trouble}. Try again, or run kage logs to see why.</Banner></div>;
       return <Skeleton lines={[55, 0, 95, 88, 92, 60]} />;
   }
 }
 
+const TROUBLE_RECHECK_MS = 5_000;
 const EMPTY: Sidebar = { pinned: MAIN_ROW, needs: [], chats: [], known: [], jobs: [], kagelets: [], connectors: [] };
 
 function homeStatus(sidebar: Sidebar, cards: number): Home {
@@ -50,20 +52,21 @@ function freshRow(sidebar: Sidebar, row: SideRow): SideRow {
   return lists.flat().find(r => rowId(r) === id) ?? row;
 }
 
-function useLiveSidebar(on: boolean): { sidebar?: Sidebar; complete: boolean } {
+function useLiveSidebar(health: Health | undefined, onTrouble: (why: string) => void): { sidebar?: Sidebar; complete: boolean } {
   const [answers, setAnswers] = useState<Map<string, unknown>>(new Map());
   const [now, setNow] = useState(Date.now);
+  const on = health?.kind === 'ready';
   useEffect(() => {
     if (!on) return;
     const tick = setInterval(() => setNow(Date.now()), 30_000);
     const close = openLive(answer => {
-      const type = typeof answer === 'object' && answer !== null ? (answer as { type?: unknown }).type : undefined;
-      if (typeof type !== 'string' || (answer as { error?: unknown }).error !== undefined) return;
+      const type = (answer as { type?: unknown }).type;
+      if (typeof type !== 'string') return;
       setAnswers(before => new Map(before).set(type, answer));
       setNow(Date.now());
-    });
+    }, onTrouble);
     return () => { clearInterval(tick); close(); };
-  }, [on]);
+  }, [on, health, onTrouble]);
   if (!on || !answers.size) return { complete: false };
   const sidebar = [...answers.values()].reduce<Sidebar>((s, answer) => readSidebar(s, answer, now), EMPTY);
   return { sidebar, complete: APP_STREAMED.every(t => answers.has(t)) };
@@ -96,12 +99,20 @@ function useNewChatKey(on: boolean, start: () => void) {
 export function App() {
   const [health, setHealth] = useState<Health>();
   const [checking, setChecking] = useState(false);
+  const [trouble, setTrouble] = useState<string>();
   const check = useCallback(() => {
     setChecking(true);
     fetchHealth().then(setHealth).finally(() => setChecking(false));
   }, []);
   useEffect(check, [check]);
-  const { sidebar, complete } = useLiveSidebar(health?.kind === 'ready');
+  const lastTrouble = useRef(0);
+  const onTrouble = useCallback((why: string) => {
+    setTrouble(why);
+    if (Date.now() - lastTrouble.current < TROUBLE_RECHECK_MS) return;
+    lastTrouble.current = Date.now();
+    check();
+  }, [check]);
+  const { sidebar, complete } = useLiveSidebar(health, onTrouble);
   const { cards, notes, names, answered } = useInbox(health?.kind === 'ready');
   useAlerts(sidebar, complete, cards.length);
   const [openRow, setOpenRow] = useState<SideRow>();
@@ -129,7 +140,7 @@ export function App() {
   if (ready && row && sidebar) return <ChatScreen side={side} row={row} sidebar={sidebar} cards={{ all: cards, placeOf, answered }} notes={notes} names={names} onOpen={open} />;
   return (
     <Shell side={side} title="Kage">
-      <Body health={health} checking={checking} onRetry={check} />
+      <Body health={health} trouble={trouble} checking={checking} onRetry={() => { setTrouble(undefined); check(); }} />
     </Shell>
   );
 }
