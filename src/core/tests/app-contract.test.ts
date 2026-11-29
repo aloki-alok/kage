@@ -123,3 +123,11 @@ test('the session cookie is read by its exact name', () => {
   assert.equal(cookieValue('kage_app_old=x', 'kage_app'), undefined)
   assert.equal(cookieValue(undefined, 'kage_app'), undefined)
 })
+
+test('a saved file is named by its thread folder and its file name only, so no path can climb out of the files folder', () => {
+  assert.deepEqual(at('GET', '/api/file?ref=C0TEST1_1795.1/F0TEST1-image.png'), { kind: 'saved', ref: 'C0TEST1_1795.1/F0TEST1-image.png' })
+  for (const ref of ['', 'image.png', '../owner.key', 'C0TEST1_1.1/../../owner.key', 'a/b/c.png', '.hidden/x.png', 'C0TEST1_1.1/.env', 'C0TEST1_1.1%2F..%2Fx', 'C0TEST1_1.1/a b.png', 'C0TEST1_1.1\\x.png'])
+    assert.equal(at('GET', `/api/file?ref=${ref}`).kind, 'refuse', ref)
+  assert.equal(at('GET', '/api/file').kind, 'refuse')
+  assert.equal(at('POST', '/api/file?ref=C0TEST1_1.1/x.png').kind, 'refuse')
+})
