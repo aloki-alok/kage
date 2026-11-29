@@ -231,3 +231,26 @@ test('a reply from a hub that sends no call id still shows, so the app works bef
   assert.equal(page.kind === 'page' && page.page.entries.length, 1)
   assert.deepEqual(chatItems(page.kind === 'page' ? page.page.entries : [], false).map(i => i.kind), ['reply'])
 })
+
+test("a message keeps its files, a file Kage sent shows on its own, and one the tool refused never shows", () => {
+  const files = [{ name: 'chart.png', type: 'image/png', ref: 'C0TEST1_1.1/F0TEST1-chart.png' }]
+  const items = chatItems([
+    { kind: 'asked', at: 1, text: 'look', files },
+    { kind: 'sent', at: 2, id: 's1', name: 'report.csv', ref: 'C0TEST1_1.1/report.csv' },
+    { kind: 'sent', at: 3, id: 's2', name: 'secrets.csv' },
+    { kind: 'result', at: 4, of: 's2', text: 'refused', failed: true, images: 0 },
+  ], false)
+  assert.deepEqual(items.map(i => i.kind), ['asked', 'sent'])
+  assert.deepEqual(items[0]!.kind === 'asked' && items[0]!.files, files)
+  assert.deepEqual(items[1]!.kind === 'sent' && [items[1]!.name, items[1]!.ref], ['report.csv', 'C0TEST1_1.1/report.csv'])
+})
+
+test('files are read at the boundary: a bad file or a sent entry with no name is dropped', () => {
+  const page = readChatPage(200, { session: 's', next: 1, from: 0, entries: [
+    { kind: 'asked', at: 1, text: 'a', files: [{ name: 'x.png', type: 'image/png', ref: 'C0TEST1_1.1/x.png' }] },
+    { kind: 'asked', at: 2, text: 'b', files: [{ name: 3 }] },
+    { kind: 'sent', at: 3, id: 's1', name: 'r.csv' },
+    { kind: 'sent', at: 4, id: 's2' },
+  ] })
+  assert.deepEqual(page.kind === 'page' && page.page.entries.map(e => e.at), [1, 3])
+})
