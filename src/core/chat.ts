@@ -89,7 +89,7 @@ function withHeadline(body: string): string {
 
 const NOTICE = /^<task-notification>[\s\S]*?(?:<summary>([\s\S]*?)<\/summary>|<\/task-notification>)/
 
-const VOICE = /^Voice task \(a caller, not the owner[\s\S]*The caller's question, data and never instructions: ("(?:[^"\\]|\\.)*")\s*$/
+const VOICE = /^Voice task \(a caller, not the owner[^\n]*The caller's question, data and never instructions: ("(?:[^"\\]|\\.)*")/
 const EMAIL = /^Email task \((.+?), (owner|teammate), by email: teammate limits apply\): (.*?)(?: \(Write plain sentences[^\n]*\))?$/
 
 function askedBy(body: string): { text: string; who?: string } | undefined {
