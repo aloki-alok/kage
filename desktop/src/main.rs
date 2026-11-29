@@ -2,25 +2,30 @@
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::{Arc, Mutex};
 use tauri::webview::{NewWindowResponse, PageLoadEvent};
 use tauri::{Manager, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+
+type KageOrigin = Arc<Mutex<Option<String>>>;
 
 fn main() {
     tauri::Builder::default()
         .setup(|app| {
             let resources = app.path().resource_dir()?;
+            let kage: KageOrigin = Arc::default();
+            let allowed = kage.clone();
             WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title("Kage")
                 .inner_size(1240.0, 820.0)
                 .min_inner_size(720.0, 480.0)
-                .on_navigation(|url| stays_in_kage(url) || open_in_browser(url))
+                .on_navigation(move |url| stays_in_kage(url, &allowed) || open_in_browser(url))
                 .on_new_window(|url, _| {
                     open_in_browser(&url);
                     NewWindowResponse::Deny
                 })
                 .on_page_load(move |window, load| {
                     if load.event() == PageLoadEvent::Finished && is_starting_page(load.url()) {
-                        open_signed_in(window, resources.clone());
+                        open_signed_in(window, resources.clone(), kage.clone());
                     }
                 })
                 .build()?;
@@ -31,11 +36,11 @@ fn main() {
 }
 
 fn is_starting_page(url: &Url) -> bool {
-    url.scheme() == "tauri" || url.host_str() == Some("tauri.localhost")
+    url.scheme() == "tauri" && url.host_str() == Some("localhost")
 }
 
-fn stays_in_kage(url: &Url) -> bool {
-    is_starting_page(url) || (url.scheme() == "http" && url.host_str() == Some("127.0.0.1"))
+fn stays_in_kage(url: &Url, kage: &KageOrigin) -> bool {
+    is_starting_page(url) || kage.lock().is_ok_and(|origin| origin.as_deref() == Some(url.origin().ascii_serialization().as_str()))
 }
 
 fn open_in_browser(url: &Url) -> bool {
@@ -45,9 +50,12 @@ fn open_in_browser(url: &Url) -> bool {
     false
 }
 
-fn open_signed_in(window: WebviewWindow, resources: PathBuf) {
+fn open_signed_in(window: WebviewWindow, resources: PathBuf, kage: KageOrigin) {
     std::thread::spawn(move || match signed_in_url(&resources) {
         Ok(url) => {
+            if let Ok(mut origin) = kage.lock() {
+                *origin = Some(url.origin().ascii_serialization());
+            }
             let _ = window.navigate(url);
         }
         Err(reason) => {
@@ -68,9 +76,40 @@ fn signed_in_url(resources: &Path) -> Result<Url, String> {
     }
     let url = Url::parse(String::from_utf8_lossy(&out.stdout).trim())
         .map_err(|_| "Kage answered with a link it could not read.".to_string())?;
-    if stays_in_kage(&url) && !is_starting_page(&url) {
+    if url.scheme() == "http" && url.host_str() == Some("127.0.0.1") {
         Ok(url)
     } else {
         Err("Kage answered with a link outside this Mac.".into())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn signed_in_at(origin: &str) -> KageOrigin {
+        Arc::new(Mutex::new(Some(origin.to_string())))
+    }
+
+    fn url(text: &str) -> Url {
+        Url::parse(text).unwrap()
+    }
+
+    #[test]
+    fn the_window_stays_on_the_signed_in_origin_only() {
+        let kage = signed_in_at("http://127.0.0.1:8798");
+        assert!(stays_in_kage(&url("http://127.0.0.1:8798/chat/dm"), &kage));
+        assert!(!stays_in_kage(&url("http://127.0.0.1:3000/"), &kage));
+        assert!(!stays_in_kage(&url("https://127.0.0.1:8798/"), &kage));
+        assert!(!stays_in_kage(&url("http://localhost:8798/"), &kage));
+        assert!(!stays_in_kage(&url("https://example.com/"), &kage));
+    }
+
+    #[test]
+    fn before_sign_in_only_the_starting_page_loads() {
+        let kage: KageOrigin = Arc::default();
+        assert!(stays_in_kage(&url("tauri://localhost/index.html"), &kage));
+        assert!(!stays_in_kage(&url("http://127.0.0.1:8798/"), &kage));
+        assert!(!stays_in_kage(&url("http://tauri.localhost:8798/"), &kage));
     }
 }
