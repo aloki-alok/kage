@@ -7,7 +7,7 @@ import { Banner } from '../design/Feedback.tsx';
 import { Party } from '../design/Party.tsx';
 import { Shell } from '../design/Shell.tsx';
 import { act } from '../hub-client/chat.ts';
-import { decisionQueue, pick, stillListed, type Decision } from '../hub-client/decisions.ts';
+import { decisionQueue, nextAfter, pick, stillListed, type Decision } from '../hub-client/decisions.ts';
 import { rowId, type SideRow, type Sidebar } from '../hub-client/sidebar.ts';
 import { ApprovalCard } from './ApprovalCard.tsx';
 import styles from './App.module.css';
@@ -24,21 +24,31 @@ export function useDecisions(sidebar: Sidebar | undefined, cards: readonly AppCa
   const index = pick(queue, at.id, at.index);
   return {
     queue, index, current: queue[index],
-    goTo: (id?: string) => setAt({ id, index: 0 }),
+    goTo: (id?: string) => setAt({ id: id ?? queue[0]?.id, index: 0 }),
     go(step: number) {
       if (queue.length < 2) return;
       const next = (index + step + queue.length) % queue.length;
       setAt({ id: queue[next]!.id, index: next });
     },
     done(id: string) {
-      const rest = queue.filter(d => d.id !== id);
       setAnswered(before => new Set(before).add(id));
-      setAt({ id: rest[Math.min(index, rest.length - 1)]?.id, index });
+      setAt({ id: nextAfter(queue, id, index), index });
     },
   };
 }
 
 export type Decisions = ReturnType<typeof useDecisions>;
+
+const SETTLE_MS = 500;
+
+function useSettled(id: string | undefined) {
+  const [settled, setSettled] = useState<string>();
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(id), SETTLE_MS);
+    return () => clearTimeout(timer);
+  }, [id]);
+  return id !== undefined && settled === id;
+}
 
 function useMoveKeys(go: (step: number) => void) {
   useEffect(() => {
@@ -77,30 +87,34 @@ type DecideProps = {
 
 export function Decide({ nav, navFoot, decisions, placeOf, onCardAnswered, onOpenChat }: DecideProps) {
   const { queue, index, current, go, done } = decisions;
-  const [draft, setDraft] = useState('');
+  const [drafts, setDrafts] = useState<Readonly<Record<string, string>>>({});
   const [sending, setSending] = useState<string>();
+  const settled = useSettled(current?.id);
+  const draft = current ? drafts[current.id] ?? '' : '';
   const [problem, setProblem] = useState<string>();
   useMoveKeys(step => { go(step); setProblem(undefined); });
 
   async function answer(text: string) {
-    if (current?.kind !== 'ask' || sending !== undefined || !text.trim()) return;
+    if (current?.kind !== 'ask' || !settled || sending !== undefined || !text.trim()) return;
     setSending(text);
     setProblem(undefined);
     const r = await act('tell', { key: current.row.key, text: text.trim() });
     setSending(undefined);
     if (!r.ok) return setProblem(r.why);
-    setDraft('');
+    setDrafts(({ [current.id]: _sent, ...rest }) => rest);
     done(current.id);
   }
 
   const ask = current?.kind === 'ask' ? current : undefined;
   return (
     <Shell nav={nav} navFoot={navFoot} title="Needs you" sub={current && `${index + 1} of ${queue.length}`}
-      composer={ask && <Composer value={draft} onChange={setDraft} onSend={() => void answer(draft)} busy={sending !== undefined} placeholder="Or answer in your own words" />}>
+      composer={ask && <Composer value={draft} onChange={text => current && setDrafts(d => ({ ...d, [current.id]: text }))} onSend={() => void answer(draft)} busy={sending !== undefined} placeholder="Or answer in your own words" />}>
       {problem && <div className={styles.banner}><Banner>{problem}</Banner></div>}
       {!current && <Party word="done">Nothing waits on you.</Party>}
+      <fieldset className={styles.decision} disabled={!settled}>
       {current?.kind === 'card' && <ApprovalCard key={current.id} card={current.card} place={placeOf(current.card.key)} onAnswered={id => { onCardAnswered(id); done(current.id); }} />}
       {ask && <Ask key={ask.id} decision={ask} sending={sending} onAnswer={text => void answer(text)} onSkip={queue.length > 1 ? () => go(1) : undefined} onOpen={() => onOpenChat(ask.row)} />}
+      </fieldset>
     </Shell>
   );
 }

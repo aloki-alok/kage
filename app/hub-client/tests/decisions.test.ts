@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { AppCard } from '../../../src/core/app-contract.ts';
-import { decisionQueue, pick, stillListed } from '../decisions.ts';
+import { decisionQueue, nextAfter, pick, stillListed } from '../decisions.ts';
 import type { SideRow } from '../sidebar.ts';
 
 const ask = (key: string, title: string): SideRow => ({ kind: 'needs', key, title, mark: 'needs', meta: '1h', opens: [key] });
@@ -9,8 +9,8 @@ const card = (id: string, at: number): AppCard => ({ id, key: 'C0TEST9:9.9', too
 
 test('approval cards come first, oldest first, then asks in the order the sidebar lists them, and an answered one drops out', () => {
   const sidebarOrder = [ask('C0TEST3:3.3', 'Newest?'), ask('C0TEST2:2.2', 'Middle?'), ask('C0TEST1:1.1', 'Oldest?')];
-  const queue = decisionQueue(sidebarOrder, [card('b', 20), card('a', 10)], new Set(['needs:C0TEST2:2.2', 'card:b']));
-  assert.deepEqual(queue.map(d => d.id), ['card:a', 'needs:C0TEST3:3.3', 'needs:C0TEST1:1.1']);
+  const queue = decisionQueue(sidebarOrder, [card('c', 30), card('b', 20), card('a', 10)], new Set(['needs:C0TEST2:2.2', 'card:b']));
+  assert.deepEqual(queue.map(d => d.id), ['card:a', 'card:c', 'needs:C0TEST3:3.3', 'needs:C0TEST1:1.1']);
 });
 
 test('the queue keeps its place: the same decision while it waits, and the next one once it is answered', () => {
@@ -24,6 +24,13 @@ test('the queue keeps its place: the same decision while it waits, and the next 
 
 test('an answer stays hidden only while Kage still lists it, so a new ask in the same thread shows again', () => {
   const answered = new Set(['needs:C0TEST1:1.1', 'card:a']);
-  assert.equal(stillListed(answered, ['needs:C0TEST1:1.1', 'card:a', 'card:b']), answered);
+  assert.deepEqual([...stillListed(answered, ['needs:C0TEST1:1.1', 'card:a', 'card:b'])], [...answered]);
   assert.deepEqual([...stillListed(answered, ['card:a'])], ['card:a']);
+});
+
+test('after an answer the queue moves to a named decision, the next one in place, so a list change cannot swap what is on screen', () => {
+  const queue = [{ id: 'x' }, { id: 'y' }, { id: 'z' }];
+  assert.equal(nextAfter(queue, 'y', 1), 'z');
+  assert.equal(nextAfter(queue, 'z', 2), 'y');
+  assert.equal(nextAfter([{ id: 'x' }], 'x', 0), undefined);
 });

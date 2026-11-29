@@ -19,3 +19,8 @@ export function stillListed(answered: ReadonlySet<string>, listed: readonly stri
   const kept = [...answered].filter(id => listed.includes(id));
   return kept.length === answered.size ? answered : new Set(kept);
 }
+
+export function nextAfter(queue: readonly { id: string }[], answeredId: string, index: number): string | undefined {
+  const rest = queue.filter(d => d.id !== answeredId);
+  return rest[Math.min(index, rest.length - 1)]?.id;
+}

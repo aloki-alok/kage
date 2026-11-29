@@ -1,4 +1,5 @@
 .banner { margin-bottom: 22px; }
+.decision { border: 0; margin: 0; padding: 0; min-width: 0; }
 .navGap { height: 14px; }
 .pending { opacity: 0.55; }
 .note { color: var(--text-3); }
