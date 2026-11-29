@@ -125,7 +125,7 @@ const COMMENTS: Record<string, RegExp | 'prose'> = {
   sh: HASHED, yml: HASHED, yaml: HASHED, py: HASHED, toml: HASHED, gitignore: HASHED,
   html: /<!--|^\s*(\/\/|\/\*)|  \/\/ /,
   json: /^\s*(\/\/|\/\*)/, svg: /<!--/,
-  md: 'prose', txt: 'prose', plist: 'prose', png: 'prose', jpg: 'prose', woff2: 'prose', 'node-version': 'prose', lock: 'prose',
+  md: 'prose', txt: 'prose', plist: 'prose', png: 'prose', jpg: 'prose', tiff: 'prose', woff2: 'prose', 'node-version': 'prose', lock: 'prose',
 }
 const syntaxOf = (f: string, firstLine: string) => {
   const name = f.split('/').pop()!
