@@ -8,7 +8,7 @@ import { Icon } from '../design/Icon.tsx';
 import { AskCard, AnsweredAsk } from '../design/AskCard.tsx';
 import { PanelBody, PanelHead, PanelLine, PanelSection } from '../design/Panel.tsx';
 import { MAIN_CHAT, type AppCard } from '../../src/core/app-contract.ts';
-import { act, cardsIn, chatItems, type ChatItem, type Note, type WorkStep } from '../hub-client/chat.ts';
+import { act, cardsIn, chatItems, thinking, type ChatItem, type Note, type WorkStep } from '../hub-client/chat.ts';
 import { chatKeyOf, type SideRow, type Sidebar } from '../hub-client/sidebar.ts';
 import { ApprovalCard } from './ApprovalCard.tsx';
 import { DetailsPanel } from './Details.tsx';
@@ -128,10 +128,11 @@ function useEarlierOnScroll(state: ChatState & { earlier: () => void }) {
   return { top, load };
 }
 
-type BodyProps = { state: ChatState & { earlier: () => void }; items: ChatItem[]; pending?: { text: string; held?: true }; problem?: string; open?: string; onOpen: (key: string) => void; after: ReactNode[]; names: Names; quiet?: string };
+type BodyProps = { state: ChatState & { earlier: () => void }; items: ChatItem[]; working: boolean; pending?: { text: string; held?: true }; problem?: string; open?: string; onOpen: (key: string) => void; after: ReactNode[]; names: Names; quiet?: string };
 
-function Body({ state, items, pending, problem, open, onOpen, after, names, quiet }: BodyProps) {
-  const end = useStickToEnd(items.length + (pending ? 1 : 0) + after.length);
+function Body({ state, items, working, pending, problem, open, onOpen, after, names, quiet }: BodyProps) {
+  const busy = Boolean(state.log) && thinking(items, working, pending && { held: pending.held === true });
+  const end = useStickToEnd(items.length + (pending ? 1 : 0) + after.length + (busy ? 1 : 0));
   const earlier = useEarlierOnScroll(state);
   const trouble = problem ?? (state.problem && (state.problem.kind === 'failed' ? state.problem.why : PROBLEMS[state.problem.kind]));
   return (
@@ -142,6 +143,7 @@ function Body({ state, items, pending, problem, open, onOpen, after, names, quie
       {state.log && !items.length && !after.length && quiet && <p className={styles.quiet}>{quiet}</p>}
       {after}
       {pending && <div className={styles.pending}><Bubble>{pending.text}</Bubble></div>}
+      {busy && <StepLine state="live" text="Thinking" />}
       {pending?.held && <p className={styles.held}>Waiting. This chat is open in your terminal, so Kage reads this when you close it there.</p>}
       <div ref={end} className={styles.end} />
     </>
@@ -236,7 +238,7 @@ export function ChatScreen({ nav, navFoot, row, sidebar, cards, notes, names, on
       panelOpen={panelOpen}
       onClosePanel={() => (shownSteps.length ? setSteps(undefined) : hideDetails())}
     >
-      <Body state={state} items={items} pending={pending} problem={send.problem} open={steps} onOpen={k => setSteps(s => (s === k ? undefined : k))} after={after} names={id => names[id]} quiet={row.kind === 'kagelet' || row.kind === 'job' ? `${row.title} has not run here yet.` : undefined} />
+      <Body state={state} items={items} working={working} pending={pending} problem={send.problem} open={steps} onOpen={k => setSteps(s => (s === k ? undefined : k))} after={after} names={id => names[id]} quiet={row.kind === 'kagelet' || row.kind === 'job' ? `${row.title} has not run here yet.` : undefined} />
     </Shell>
   );
 }

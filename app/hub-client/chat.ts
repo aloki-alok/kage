@@ -55,6 +55,12 @@ function workItem(g: Group, last: boolean, working: boolean): ChatItem {
   return { kind: 'work', key: g.key, summary, state, ...(took && { took }), steps: g.steps };
 }
 
+export function thinking(items: readonly ChatItem[], working: boolean, sent?: { held: boolean }): boolean {
+  if (sent) return !sent.held;
+  const last = items.at(-1);
+  return working && !(last?.kind === 'work' && last.state === 'live');
+}
+
 export type Note = { at: number; text: string };
 const REPEAT_QUIET_MS = 24 * 60 * 60 * 1000;
 export const PLUMBING: ReadonlySet<string> = new Set(['ToolSearch']);

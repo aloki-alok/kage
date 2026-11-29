@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { ChatEntry } from '../../../src/core/app-contract.ts'
 import { MAIN_CHAT, type AppCard } from '../../../src/core/app-contract.ts'
-import { cardsIn, chatItems, earlierJoin, joinPage, readCards, readChatPage, readAct, readNotes, whyRefused, type ChatLog } from '../chat.ts'
+import { cardsIn, chatItems, earlierJoin, joinPage, readCards, readChatPage, readAct, readNotes, thinking, whyRefused, type ChatItem, type ChatLog } from '../chat.ts'
 
 const S = 1_000
 const asked = (text: string, at = 0): ChatEntry => ({ kind: 'asked', at, text })
@@ -167,4 +167,18 @@ test('a tell the hub holds for an open terminal comes back as sent and held', ()
   assert.deepEqual(readAct(200, { ok: true }), { ok: true });
   assert.deepEqual(readAct(200, { ok: true, key: 'mac:1', text: 'done' }), { ok: true, key: 'mac:1', text: 'done' });
   assert.deepEqual(readAct(403, { refused: 'no thread with that key' }), { ok: false, why: 'No thread with that key.' });
+});
+
+test('Kage shows it is thinking from the moment a message is sent until a step runs', () => {
+  const asked: ChatItem = { kind: 'asked', key: 'a', text: 'hi' };
+  const reply: ChatItem = { kind: 'reply', key: 'r', text: 'Looking.' };
+  const live: ChatItem = { kind: 'work', key: 'w', summary: 'Ran 1 command', state: 'live', steps: [] };
+  const done: ChatItem = { ...live, state: 'done' };
+  assert.equal(thinking([reply], false, { held: false }), true);
+  assert.equal(thinking([reply], false, { held: true }), false);
+  assert.equal(thinking([asked], true), true);
+  assert.equal(thinking([asked, reply], true), true);
+  assert.equal(thinking([asked, done], true), true);
+  assert.equal(thinking([asked, live], true), false);
+  assert.equal(thinking([asked, reply], false), false);
 });
