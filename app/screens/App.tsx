@@ -71,13 +71,13 @@ function useLiveSidebar(on: boolean): { sidebar?: Sidebar; complete: boolean } {
   return { sidebar, complete: APP_STREAMED.every(t => answers.has(t)) };
 }
 
-function useAlerts(sidebar: Sidebar | undefined, cards: number) {
+function useAlerts(sidebar: Sidebar | undefined, complete: boolean, cards: number) {
   const seen = useRef<Sidebar>(undefined);
   useEffect(() => {
-    if (!sidebar) return;
+    if (!sidebar || !complete) return;
     for (const a of alertsBetween(seen.current, sidebar)) notify(a.title, a.body);
     seen.current = sidebar;
-  }, [sidebar]);
+  }, [sidebar, complete]);
   const count = badgeCount(sidebar, cards);
   useEffect(() => setBadge(count), [count]);
 }
@@ -105,7 +105,7 @@ export function App() {
   useEffect(check, [check]);
   const { sidebar, complete } = useLiveSidebar(health?.kind === 'ready');
   const { cards, notes, names, answered } = useInbox(health?.kind === 'ready');
-  useAlerts(complete ? sidebar : undefined, cards.length);
+  useAlerts(sidebar, complete, cards.length);
   const [openRow, setOpenRow] = useState<SideRow>();
   const [view, setView] = useState<'row' | 'new' | 'connectors'>('row');
   const ready = health?.kind === 'ready';
