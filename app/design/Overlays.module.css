@@ -21,6 +21,14 @@
 .dialog:focus { outline: none; }
 .dialogTitle { font-size: 15px; font-weight: 600; margin-bottom: 6px; }
 .dialogText { color: var(--text-2); margin-bottom: 14px; }
+.lightbox {
+  position: fixed; z-index: var(--z-sheet); inset: 32px; display: grid; place-items: center; align-content: center; gap: 10px;
+  animation: appear 220ms cubic-bezier(0.2, 0.8, 0.2, 1); pointer-events: none;
+}
+.lightbox:focus { outline: none; }
+.lightboxClose { display: contents; cursor: zoom-out; }
+.lightboxClose img { pointer-events: auto; cursor: zoom-out; max-width: 100%; max-height: calc(100dvh - 104px); border-radius: var(--r-card); box-shadow: var(--lift); }
+.lightboxName { font-size: 12px; font-weight: 400; color: light-dark(rgb(255 255 255 / 0.9), var(--text-2)); }
 .dialogActions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
 
 .viewport {
@@ -43,5 +51,5 @@
 @keyframes fade { from { opacity: 0; } }
 
 @media (prefers-reduced-motion: reduce) {
-  .menu, .dialog, .toast { animation: fade 160ms ease-out; }
+  .menu, .dialog, .lightbox, .toast { animation: fade 160ms ease-out; }
 }

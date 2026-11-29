@@ -69,3 +69,20 @@ export function Toasts({ items, onDismiss }: { items: ToastItem[]; onDismiss: (i
     </Toast.Provider>
   );
 }
+
+export function Lightbox({ src, name, children }: { src: string; name: string; children: ReactNode }) {
+  return (
+    <RadixDialog.Root>
+      <RadixDialog.Trigger asChild>{children}</RadixDialog.Trigger>
+      <RadixDialog.Portal>
+        <RadixDialog.Overlay className={styles.scrim} />
+        <RadixDialog.Content className={styles.lightbox} aria-describedby={undefined}>
+          <RadixDialog.Close asChild>
+            <button type="button" className={styles.lightboxClose} aria-label={`Close ${name}`}><img src={src} alt={name} /></button>
+          </RadixDialog.Close>
+          <RadixDialog.Title className={styles.lightboxName}>{name}</RadixDialog.Title>
+        </RadixDialog.Content>
+      </RadixDialog.Portal>
+    </RadixDialog.Root>
+  );
+}

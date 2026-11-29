@@ -1,11 +1,38 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Mark } from './Mark.tsx';
 import { Icon } from './Icon.tsx';
+import { Lightbox } from './Overlays.tsx';
 import { markdownBlocks, type Block, type Span } from './markdown.ts';
 import styles from './Chat.module.css';
 
 export function Bubble({ children }: { children: ReactNode }) {
   return <div className={styles.bubble}>{children}</div>;
+}
+
+export type Attachment = { name: string; picture?: string };
+
+function Picture({ name, src }: { name: string; src: string }) {
+  const [broken, setBroken] = useState(false);
+  if (broken) return <FileChip name={name} />;
+  return (
+    <Lightbox src={src} name={name}>
+      <button type="button" className={styles.thumb} aria-label={`Open ${name}`}>
+        <img src={src} alt={name} loading="lazy" onError={() => setBroken(true)} />
+      </button>
+    </Lightbox>
+  );
+}
+
+function FileChip({ name }: { name: string }) {
+  return <span className={styles.file}><Icon name="file" size={14} /><bdi>{name}</bdi></span>;
+}
+
+export function Attachments({ files, side = 'end' }: { files: readonly Attachment[]; side?: 'start' | 'end' }) {
+  return (
+    <div className={styles.attachments} data-side={side}>
+      {files.map((f, i) => f.picture ? <Picture key={i} name={f.name} src={f.picture} /> : <FileChip key={i} name={f.name} />)}
+    </div>
+  );
 }
 
 export function Prose({ children }: { children: ReactNode }) {

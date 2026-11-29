@@ -8,6 +8,7 @@ const paths = {
   close: <path d="m4 4 8 8M12 4l-8 8" />,
   back: <path d="M10 3.5 5.5 8l4.5 4.5" />,
   next: <path d="m6 3.5 4.5 4.5L6 12.5" />,
+  file: <><path d="M4 2.5h5L12 5.5v8H4z" /><path d="M9 2.5v3h3" /></>,
   more: <><circle cx="3.5" cy="8" r="0.6" /><circle cx="8" cy="8" r="0.6" /><circle cx="12.5" cy="8" r="0.6" /></>,
 } as const;
 

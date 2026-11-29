@@ -4,6 +4,15 @@
   font-size: 15px; line-height: 1.6; overflow-wrap: anywhere; white-space: pre-wrap;
 }
 
+.attachments { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px; max-width: 78%; margin: 0 0 22px auto; justify-content: flex-end; }
+.attachments[data-side=start] { margin-left: 0; justify-content: flex-start; }
+.thumb { padding: 0; border: 0; background: var(--fill); border-radius: var(--r-card); overflow: hidden; cursor: zoom-in; box-shadow: 0 0 0 0.5px var(--ring); transition: scale 120ms ease-out; }
+.thumb:active { scale: 0.97; }
+.thumb img { display: block; height: 132px; max-width: 240px; object-fit: cover; }
+.file { display: inline-flex; align-items: center; gap: 6px; height: 30px; max-width: 100%; padding: 0 10px; border-radius: var(--r-ctl); background: var(--fill); font-size: 13px; color: var(--text-2); }
+.file bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file svg { flex: none; color: var(--text-3); }
+
 .prose { font-size: 15px; line-height: 1.6; text-wrap: pretty; overflow-wrap: break-word; }
 .prose p { margin-bottom: 12px; white-space: pre-line; }
 .prose ul, .prose ol { margin: 0 0 12px; padding-left: 1.3em; }

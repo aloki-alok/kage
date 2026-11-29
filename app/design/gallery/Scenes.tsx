@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { Shell } from '../Shell.tsx';
 import { NavGroup, NavRow, SearchField } from '../Nav.tsx';
-import { Bubble, Prose, CodeBlock, StepLine } from '../Chat.tsx';
+import { Attachments, Bubble, Prose, CodeBlock, StepLine } from '../Chat.tsx';
 import { AskCard, AnsweredAsk } from '../AskCard.tsx';
 import { Composer } from '../Composer.tsx';
 import { PanelHead, PanelBody, PanelSection, PanelLine, Receipt, PanelActions } from '../Panel.tsx';
@@ -93,6 +93,7 @@ function Thread({ scene, onStep }: { scene: SceneName; onStep: () => void }) {
     <>
       {scene === 'offline' && <div className={styles.banner}><Banner onRetry={() => undefined}>Kage's hub is not running on this Mac. Your chats are saved.</Banner></div>}
       <Bubble>Dials dropped about 30% on Tuesday afternoon. Can you find out why?</Bubble>
+      <Attachments files={[{ name: 'dialer-dashboard.png', picture: '/icon.png' }, { name: 'tuesday-dials.csv' }]} />
       <StepLine state="done" text="Read 4 log files and ran 2 queries" took="38s" open={scene !== 'done'} onOpen={onStep} />
       {scene === 'stress'
         ? <Prose>{data.longReply.map(text => <p key={text}>{text}</p>)}<CodeBlock code={data.wideCode} /></Prose>
@@ -107,6 +108,7 @@ function DoneTail({ onStep }: { onStep: () => void }) {
     <>
       <AnsweredAsk text="You said retry · 14:52" />
       <StepLine state="done" text="Retried 1,204 calls on the backup carrier" took="4m 12s" open onOpen={onStep} />
+      <Attachments side="start" files={[{ name: 'wrong-numbers.csv' }]} />
       <Party word="done">1,198 people got their call today. <em>The 6 wrong numbers are on the right.</em></Party>
     </>
   );

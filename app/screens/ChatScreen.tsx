@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Shell } from '../design/Shell.tsx';
-import { Bubble, CodeBlock, Markdown, StepLine } from '../design/Chat.tsx';
+import { Attachments, Bubble, CodeBlock, Markdown, StepLine, type Attachment } from '../design/Chat.tsx';
 import { Composer } from '../design/Composer.tsx';
 import { Banner, Skeleton } from '../design/Feedback.tsx';
 import { Button, IconButton } from '../design/Button.tsx';
 import { Icon } from '../design/Icon.tsx';
 import { AskCard, AnsweredAsk } from '../design/AskCard.tsx';
 import { PanelBody, PanelHead, PanelLine, PanelSection } from '../design/Panel.tsx';
-import { MAIN_CHAT, type AppCard } from '../../src/core/app-contract.ts';
+import { MAIN_CHAT, type AppCard, type SavedFile } from '../../src/core/app-contract.ts';
 import { act, cardsIn, chatItems, thinking, type ChatItem, type Note, type WorkStep } from '../hub-client/chat.ts';
 import { chatKeyOf, type SideRow, type Sidebar } from '../hub-client/sidebar.ts';
 import { ApprovalCard } from './ApprovalCard.tsx';
@@ -26,15 +26,21 @@ const PROBLEMS: Record<NonNullable<ChatState['problem']>['kind'], string> = {
 };
 
 const LONG = 600;
+const PICTURE = /\.(png|jpe?g|gif|webp)$/i;
 
-function Asked({ text, who }: { text: string; who?: string }) {
+function attachment({ name, ref }: Omit<SavedFile, 'type'>): Attachment {
+  return ref && PICTURE.test(ref) ? { name, picture: `/api/file?ref=${encodeURIComponent(ref)}` } : { name };
+}
+
+function Asked({ text, who, files = [] }: { text: string; who?: string; files?: readonly SavedFile[] }) {
   const [all, setAll] = useState(false);
   const long = text.length > LONG && !all;
   return (
     <div className={styles.folded}>
       {who && <span className={styles.who}>{who}</span>}
-      <Bubble>{long ? `${text.slice(0, LONG).trimEnd()}…` : text}</Bubble>
+      {text && <Bubble>{long ? `${text.slice(0, LONG).trimEnd()}…` : text}</Bubble>}
       {long && <Button tone="quiet" size="small" onClick={() => setAll(true)}>Show the full message</Button>}
+      {files.length > 0 && <Attachments files={files.map(attachment)} />}
     </div>
   );
 }
@@ -63,7 +69,8 @@ function Summary({ text, names }: { text: string; names: Names }) {
 
 function Item({ item, open, onOpen, names }: { item: ChatItem; open: boolean; onOpen: (key: string) => void; names: Names }) {
   switch (item.kind) {
-    case 'asked': return <Asked text={item.text} who={item.who} />;
+    case 'asked': return <Asked text={item.text} who={item.who} files={item.files} />;
+    case 'sent': return <Attachments files={[attachment(item)]} side="start" />;
     case 'wake': return <Wake text={item.text} />;
     case 'summary': return <Summary text={item.text} names={names} />;
     case 'note': return <div className={styles.note}><Markdown text={item.text} names={names} /></div>;
