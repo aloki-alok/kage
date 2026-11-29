@@ -198,7 +198,7 @@ test('an action from the app reaches the hub as the owner, with only its own fie
   const cookie = await signIn()
   const r = await act(port, 'tell', JSON.stringify({ key: 'C0TEST1:1.1', text: 'ship it', ownerKey: 'forged', type: 'quiesce' }), { cookie, origin: `http://127.0.0.1:${port}` })
   assert.equal(r.status, 200, r.body)
-  assert.deepEqual(hub.asked, [{ type: 'tell', key: 'C0TEST1:1.1', text: 'ship it', ownerKey: KEY }])
+  assert.deepEqual(hub.asked, [{ type: 'tell', key: 'C0TEST1:1.1', text: 'ship it', via: 'app', ownerKey: KEY }])
   assert.ok(!r.body.includes(KEY))
 })
 

@@ -43,8 +43,11 @@ function lostWhilePaused({ limits }: Options): { refused: string } | undefined {
   if (paused) return { refused: `${paused.draining ? 'Kage is stopping for a restart or a stop' : 'Kage is paused by the usage limit'}, so it would be lost. ${pauseLine(paused)} Tell it again after that` }
 }
 
-const macTask = (chat: string, place: string, text: string) =>
-  taskAsOwner({ content: typedInApp(text), meta: { channel: 'mac', thread_ts: chat, place, permalink: '' }, origin: { channel: 'mac', ts: '' } })
+type TypedIn = 'app' | 'terminal'
+const typedIn = (where: TypedIn, text: string) => (where === 'app' ? typedInApp : typedInTerminal)(text)
+
+const macTask = (chat: string, place: string, content: string) =>
+  taskAsOwner({ content, meta: { channel: 'mac', thread_ts: chat, place, permalink: '' }, origin: { channel: 'mac', ts: '' } })
 
 const placeFromQuestion = (what: string) => [...what.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim()].slice(0, 60).join('').trim()
 
@@ -64,7 +67,7 @@ function threadOf(o: Options, key: string): { conversation: Conversation; place:
   return { conversation: parsed.conversation, place }
 }
 
-function tell(o: Options, key: string, text: string): { ok: true; held?: true } | { refused: string } {
+function tell(o: Options, key: string, text: string, where: TypedIn): { ok: true; held?: true } | { refused: string } {
   const { d, closedTo, noteTrust, failed } = o
   const c = threadOf(o, key)
   if (!c) return { refused: 'no thread with that key' }
@@ -72,8 +75,8 @@ function tell(o: Options, key: string, text: string): { ok: true; held?: true } 
   if (connector !== 'slack' && connector !== 'mac') return { refused: 'tell works on Slack threads and Mac chats only for now' }
   const paused = lostWhilePaused(o)
   if (paused) return paused
-  const task = connector === 'mac' ? macTask(chat, c.place, text) : taskAsOwner({
-    content: typedInTerminal(text),
+  const task = connector === 'mac' ? macTask(chat, c.place, typedIn(where, text)) : taskAsOwner({
+    content: typedIn(where, text),
     meta: { channel: chat, thread_ts: thread ?? '', place: c.place, permalink: '' },
     origin: { channel: chat, ts: '' },
   })
@@ -91,7 +94,7 @@ function start(o: Options, said: string): { ok: true; key: string } | { refused:
   const paused = lostWhilePaused(o)
   if (paused) return paused
   const conversation: Conversation = { connector: 'mac', chat: o.newId(), kind: 'chat' }, place = text.split('\n')[0]!.slice(0, 60)
-  const task = macTask(conversation.chat, place, text)
+  const task = macTask(conversation.chat, place, typedInApp(text))
   log('start a Mac chat')
   if (o.deliver(conversation, task, place) === 'failed') { o.failed(task); return { refused: 'could not start a session for this chat' } }
   return { ok: true, key: sessionKey(conversation) }
@@ -128,7 +131,7 @@ async function say(o: Options, text: string, at?: { channel: string; thread_ts: 
 export function ownerCommands(o: Options) {
   return {
     status: () => status(o),
-    tell: (key: string, text: string) => tell(o, key, text),
+    tell: (key: string, text: string, where: TypedIn) => tell(o, key, text, where),
     start: (text: string) => start(o, text),
     relay: (action: string, key?: string) => relay(o, action, key),
     say: (text: string, at?: { channel: string; thread_ts: string }) => say(o, text, at),

@@ -69,15 +69,15 @@ test('kage status lists live, waiting and held sessions, the open questions, and
 })
 
 test('kage thread send reaches only a known Slack thread, never while paused, and says when the thread is held or the session fails', () => {
-  assert.deepEqual(owner().c.tell('CTEST9:9.9', 'x'), { refused: 'no thread with that key' })
-  assert.deepEqual(owner().c.tell('wa:1', 'x'), { refused: 'tell works on Slack threads and Mac chats only for now' })
-  assert.match((owner({ paused: { until: 0, held: 0, draining: true } }).c.tell('CTEST1:1.1', 'x') as { refused: string }).refused, /^Kage is stopping for a restart or a stop, so it would be lost/)
+  assert.deepEqual(owner().c.tell('CTEST9:9.9', 'x', 'terminal'), { refused: 'no thread with that key' })
+  assert.deepEqual(owner().c.tell('wa:1', 'x', 'terminal'), { refused: 'tell works on Slack threads and Mac chats only for now' })
+  assert.match((owner({ paused: { until: 0, held: 0, draining: true } }).c.tell('CTEST1:1.1', 'x', 'terminal') as { refused: string }).refused, /^Kage is stopping for a restart or a stop, so it would be lost/)
   const t = owner()
-  assert.deepEqual(t.c.tell('CTEST1:1.1', 'x'), { ok: true })
+  assert.deepEqual(t.c.tell('CTEST1:1.1', 'x', 'terminal'), { ok: true })
   assert.deepEqual(t.calls, ['closed CTEST1:1.1', 'trust CTEST1:1.1', 'task CTEST1:1.1'])
-  assert.deepEqual(owner({ result: 'held' }).c.tell('CTEST1:1.1', 'x'), { ok: true, held: true })
+  assert.deepEqual(owner({ result: 'held' }).c.tell('CTEST1:1.1', 'x', 'terminal'), { ok: true, held: true })
   const f = owner({ result: 'failed' })
-  assert.deepEqual(f.c.tell('CTEST1:1.1', 'x'), { refused: 'could not start a session there' })
+  assert.deepEqual(f.c.tell('CTEST1:1.1', 'x', 'terminal'), { refused: 'could not start a session there' })
   assert.equal(f.calls.at(-1), 'failed')
 })
 
@@ -110,7 +110,7 @@ test('kage relay takes a channel Kage has a thread in, never a DM, and a channel
 
 test("a Mac chat takes the owner's words like a Slack thread, framed as typed in the app", () => {
   const t = owner({ threads: { 'mac:m1': { connector: 'mac', chat: 'm1', kind: 'chat' } } })
-  assert.deepEqual(t.c.tell('mac:m1', 'check the deploy'), { ok: true })
+  assert.deepEqual(t.c.tell('mac:m1', 'check the deploy', 'app'), { ok: true })
   assert.deepEqual(t.calls, ['closed mac:m1', 'trust mac:m1', 'task mac:m1'])
   assert.deepEqual(t.tasks.map(x => { const k = x as { fromOwner: boolean; content: string; meta: { channel: string; thread_ts: string } }; return [k.fromOwner, k.content, k.meta.channel, k.meta.thread_ts] }), [[true, 'From the owner, typed in the Kage app: check the deploy', 'mac', 'm1']])
 })
@@ -129,20 +129,20 @@ test('a Slack thread where Kage asked the owner, with no session yet, takes the 
   const asked = ['D0TEST1:3.3', 'wa:9', 'D0TEST1:5.5#side-job-x', 'ag/D0TEST1:6.6'].map(k => `2026-11-01T00:00:00.000Z\topen\t${k}\t\t<@U0TEST1> <!channel> Merge PR 2391 after the staging checks pass and the migration ran, ok? 🚀\n`).join('')
   const answered = `${asked}2026-11-01T00:01:00.000Z\tanswered\tD0TEST1:3.3\t\t\n`
   const t = owner({ waiting: asked })
-  assert.deepEqual(t.c.tell('D0TEST1:3.3', 'yes, merge it'), { ok: true })
+  assert.deepEqual(t.c.tell('D0TEST1:3.3', 'yes, merge it', 'terminal'), { ok: true })
   assert.deepEqual(t.calls, ['seen D0TEST1:3.3 Merge PR 2391 after the staging checks pass and the migratio', 'closed D0TEST1:3.3', 'trust D0TEST1:3.3', 'task D0TEST1:3.3'])
   const waiting = answered
   t.calls.length = 0
-  assert.deepEqual(t.c.tell('D0TEST1:3.3', 'and the next one'), { ok: true })
+  assert.deepEqual(t.c.tell('D0TEST1:3.3', 'and the next one', 'terminal'), { ok: true })
   assert.deepEqual(t.calls, ['closed D0TEST1:3.3', 'trust D0TEST1:3.3', 'task D0TEST1:3.3'])
   const task = t.tasks[0] as { fromOwner: boolean; meta: { channel: string; thread_ts: string } }
   assert.deepEqual([task.fromOwner, task.meta.channel, task.meta.thread_ts], [true, 'D0TEST1', '3.3'])
-  for (const key of ['wa:9', 'D0TEST1:5.5#side-job-x', 'ag/D0TEST1:6.6', 'nope', 'D0TEST1:4.4']) assert.deepEqual(owner({ waiting }).c.tell(key, 'x'), { refused: 'no thread with that key' }, key)
+  for (const key of ['wa:9', 'D0TEST1:5.5#side-job-x', 'ag/D0TEST1:6.6', 'nope', 'D0TEST1:4.4']) assert.deepEqual(owner({ waiting }).c.tell(key, 'x', 'terminal'), { refused: 'no thread with that key' }, key)
 })
 
 test('the main Kage chat takes a message even before its first session, as a new message in the DM with Kage', () => {
   const t = owner({ waiting: '' })
-  assert.deepEqual(t.c.tell('dm', 'hello'), { ok: true })
+  assert.deepEqual(t.c.tell('dm', 'hello', 'terminal'), { ok: true })
   assert.deepEqual(t.calls, ['seen dm DM with Kage', 'closed dm', 'trust dm', 'task dm'])
   const task = t.tasks[0] as { fromOwner: boolean; meta: { channel: string; thread_ts: string } }
   assert.deepEqual([task.fromOwner, task.meta.channel, task.meta.thread_ts], [true, 'DTEST', ''])

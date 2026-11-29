@@ -57,7 +57,7 @@ function parsedJson(text: string): unknown {
   }
 }
 
-async function ask(json: Json, res: ServerResponse, sock: string, question: { type: AppQuestion | AppAction | 'chat' | 'cards' | 'notes' | 'kageletInfo' | 'people'; key?: string; after?: number; before?: number; name?: string } & ({ readToken: string } | { ownerKey: string })) {
+async function ask(json: Json, res: ServerResponse, sock: string, question: { type: AppQuestion | AppAction | 'chat' | 'cards' | 'notes' | 'kageletInfo' | 'people'; via?: 'app'; key?: string; after?: number; before?: number; name?: string } & ({ readToken: string } | { ownerKey: string })) {
   try {
     const answer = await askSocket<{ refused?: string }>(sock, question)
     json(res, answer.refused ? 403 : 200, answer)
@@ -97,7 +97,7 @@ function asOwner({ json, sock, ownerKey, signedIn }: Owner) {
     if (!body) return json(res, 413, { error: 'that request is too large' })
     const fields = actionFields(action, parsedJson(body.toString('utf8')))
     if (!fields) return json(res, 400, { error: `that is not a valid ${action}` })
-    return ask(json, res, sock, { type: action, ...fields, ownerKey })
+    return ask(json, res, sock, { type: action, ...fields, via: 'app', ownerKey })
   }
   return { act, read }
 }

@@ -49,7 +49,7 @@ type Options = Replies & {
   failed: (m: ToSession) => void
   schedules: Pick<ReturnType<typeof scheduler>, 'add' | 'remove'>
   callCode?: () => string
-  tell?: (key: string, text: string) => { ok: true; held?: true } | { refused: string }
+  tell?: (key: string, text: string, where: 'app' | 'terminal') => { ok: true; held?: true } | { refused: string }
   start?: (text: string) => { ok: true; key: string } | { refused: string }
   say?: (text: string, at?: { channel: string; thread_ts: string }) => Promise<{ ok: true; channel: string; ts: string } | { refused: string }>
   relay?: (action: string, key?: string) => { ok: true; keys: string[] } | { refused: string }
@@ -175,7 +175,7 @@ const COMMANDS: Record<string, Command> = {
   }),
   tell: owner(({ o }, c, m) => {
     if (typeof m.key !== 'string' || typeof m.text !== 'string') return
-    answer(c, 'tell', !m.text.trim() ? { refused: 'empty message' } : o.tell?.(m.key, m.text.trim()) ?? { refused: 'this hub cannot take messages' })
+    answer(c, 'tell', !m.text.trim() ? { refused: 'empty message' } : o.tell?.(m.key, m.text.trim(), (m as { via?: unknown }).via === 'app' ? 'app' : 'terminal') ?? { refused: 'this hub cannot take messages' })
   }),
   start: owner(({ o }, c, m) => {
     if (typeof m.text !== 'string') return
