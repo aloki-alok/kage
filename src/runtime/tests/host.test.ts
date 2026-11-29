@@ -4,8 +4,8 @@ import { hostSampler, parsePs } from '../host.ts'
 
 describe('ps lines become process identities', () => {
   test('pid, start time and resident bytes, largest first, with no footprint guessed from RSS', () => {
-    const out = parsePs('    1 10824 Sat Oct 17 20:26:37 2026 /sbin/init\n  812 204800 Sun Nov  1 09:00:00 2026 node hub.ts --flag\nbad line\n')
-    assert.deepEqual(out.map(p => [p.pid, p.residentBytes, p.command]), [[812, 204800 * 1024, 'node hub.ts --flag'], [1, 10824 * 1024, '/sbin/init']])
+    const out = parsePs('    1 10824 Sat Oct 17 20:26:37 2026 /sbin/init\n  812 204800 Sun Nov  1 09:00:00 2026 /usr/bin/node\nbad line\n')
+    assert.deepEqual(out.map(p => [p.pid, p.residentBytes, p.command]), [[812, 204800 * 1024, '/usr/bin/node'], [1, 10824 * 1024, '/sbin/init']])
     assert.equal(out[0]!.startedAt, new Date('Nov  1 09:00:00 2026').toISOString())
     assert.equal(out[0]!.footprint.value, undefined)
     assert.match(out[0]!.footprint.missing!, /resident bytes only/)

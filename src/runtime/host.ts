@@ -12,10 +12,12 @@ const OUTPUT_LIMIT = 4 << 20
 const TOP_PROCESSES = 20
 const MAC_DATA_VOLUME = '/System/Volumes/Data'
 
+const CHILD_ENV = Object.fromEntries(Object.entries({ PATH: process.env.PATH, TZ: process.env.TZ, LC_ALL: 'C' }).filter(([, v]) => v !== undefined))
+
 type Found = { gauges: Reading['gauges']; counters: Reading['counters']; missing: Reading['missing'] }
 type Source = { name: string; read: (f: Found) => Promise<void> }
 
-const exec = (cmd: string, args: string[]) => promisify(execFile)(cmd, args, { timeout: PROBE_TIMEOUT_MS, maxBuffer: OUTPUT_LIMIT, encoding: 'utf8', env: { PATH: process.env.PATH, LC_ALL: 'C' } }).then(r => r.stdout)
+const exec = (cmd: string, args: string[]) => promisify(execFile)(cmd, args, { timeout: PROBE_TIMEOUT_MS, maxBuffer: OUTPUT_LIMIT, encoding: 'utf8', env: CHILD_ENV }).then(r => r.stdout)
 const withTimeout = <T>(p: Promise<T>) => Promise.race([p, new Promise<never>((_, no) => setTimeout(() => no(new Error(`timed out after ${PROBE_TIMEOUT_MS} ms`)), PROBE_TIMEOUT_MS).unref())])
 const file = (path: string) => withTimeout(readFile(path, 'utf8'))
 
@@ -67,7 +69,7 @@ const linux: Source[] = [
 const mac: Source[] = [
   { name: 'vm_stat', read: async f => {
     const v = vmStat(await exec('vm_stat', []))
-    put(f, 'availableRam', v?.availableBytes, 'bytes', 'vm_stat free + inactive + speculative + purgeable', 'unreadable vm_stat output')
+    put(f, 'availableRam', v?.availableBytes, 'bytes', 'vm_stat free + inactive + speculative', 'unreadable vm_stat output')
     put(f, 'compressedRam', v?.compressedBytes, 'bytes', 'vm_stat pages occupied by compressor', 'unreadable vm_stat output')
     count(f, 'swapIn', v?.swapInBytes, 'vm_stat Swapins', 'unreadable vm_stat output')
     count(f, 'swapOut', v?.swapOutBytes, 'vm_stat Swapouts', 'unreadable vm_stat output')
@@ -123,13 +125,13 @@ async function read(): Promise<Reading> {
   let processes: ProcessIdentity[] = [], bootId: string | undefined
   const extra: Source[] = [
     { name: 'statfs', read: g => freeDisk(g, volume) },
-    { name: 'ps', read: async () => { processes = parsePs(await exec('ps', ['-A', '-o', 'pid=,rss=,lstart=,args='])) } },
+    { name: 'ps', read: async () => { processes = parsePs(await exec('ps', ['-A', '-o', 'pid=,rss=,lstart=,comm='])) } },
     { name: 'boot', read: async () => { bootId = await boot() } },
   ]
   const own = process.platform === 'darwin' ? mac : process.platform === 'linux' ? linux : []
   const probes = await Promise.all([...shared, ...own, ...extra].map(s => runSource(s, f)))
   if (!own.length) for (const g of ['availableRam', 'compressedRam', 'osPressure', 'swapUsed'] as const) f.gauges[g] = { missing: `${process.platform} is not supported yet`, unsupported: true, source: 'none' }
-  return { host: hostname(), boot: bootId, wallMs: Date.now(), monoMs: performance.now(), dataVolume: volume, ...f, processes, probes }
+  return { host: hostname(), boot: bootId, wallMs: Date.now(), monoMs: performance.now(), dataVolume: volume, gauges: { ...f.gauges }, counters: { ...f.counters }, missing: { ...f.missing }, processes, probes }
 }
 
 export function hostSampler() {

@@ -11,11 +11,11 @@ const pages = (text: string, label: string) => {
 export function vmStat(text: string): { availableBytes: number; compressedBytes: number; swapInBytes: number; swapOutBytes: number } | undefined {
   const size = /page size of (\d+) bytes/.exec(text)
   const free = pages(text, 'Pages free'), inactive = pages(text, 'Pages inactive'), spec = pages(text, 'Pages speculative')
-  const purgeable = pages(text, 'Pages purgeable'), compressor = pages(text, 'Pages occupied by compressor')
+  const compressor = pages(text, 'Pages occupied by compressor')
   const ins = pages(text, 'Swapins'), outs = pages(text, 'Swapouts')
-  if (!size || [free, inactive, spec, purgeable, compressor, ins, outs].some(n => n === undefined)) return undefined
+  if (!size || [free, inactive, spec, compressor, ins, outs].some(n => n === undefined)) return undefined
   const page = Number(size[1])
-  return { availableBytes: (free! + inactive! + spec! + purgeable!) * page, compressedBytes: compressor! * page, swapInBytes: ins! * page, swapOutBytes: outs! * page }
+  return { availableBytes: (free! + inactive! + spec!) * page, compressedBytes: compressor! * page, swapInBytes: ins! * page, swapOutBytes: outs! * page }
 }
 
 export function swapUsage(text: string): number | undefined {

@@ -45,6 +45,7 @@ const CLOCK_SLACK_MS = 2000
 
 function gapProblem(prev: Reading | undefined, cur: Reading): string | undefined {
   if (!prev) return 'first sample: a rate needs two'
+  if (!prev.boot || !cur.boot) return 'the boot is unknown, so a restart between samples cannot be ruled out'
   if (prev.boot !== cur.boot) return 'the machine restarted between samples'
   const dt = cur.monoMs - prev.monoMs
   if (dt <= 0) return 'no time passed between samples'
@@ -84,6 +85,7 @@ export function pressure(m: Record<MetricName, Metric>): HostSnapshot['pressure'
   if (avail !== undefined && total && avail / total < RAM_CRITICAL_SHARE && out !== undefined && out > 0) critical.push(`only ${Math.round(avail / total * 100)}% of RAM is free and the OS is swapping out`)
   if (critical.length) return { level: 'critical', because: critical }
   if (os === OS_PRESSURE.warn) elevated.push('the OS reports memory pressure')
+  if (avail !== undefined && total && avail / total < RAM_CRITICAL_SHARE) elevated.push(`only ${Math.round(avail / total * 100)}% of RAM is free`)
   const paging = (inn ?? 0) + (out ?? 0)
   if (paging > PAGING_ELEVATED) elevated.push(`paging ${(paging / MiB).toFixed(1)} MiB/s`)
   if (cpu !== undefined && cpu >= CPU_ELEVATED) elevated.push(`CPU ${Math.round(cpu)}% busy`)
