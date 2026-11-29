@@ -24,7 +24,13 @@
       "stage/node/": "node/"
     },
     "macOS": {
-      "minimumSystemVersion": "13.0"
+      "minimumSystemVersion": "13.0",
+      "dmg": {
+        "background": "dmg/background.tiff",
+        "windowSize": { "width": 620, "height": 368 },
+        "appPosition": { "x": 147, "y": 176 },
+        "applicationFolderPosition": { "x": 473, "y": 176 }
+      }
     }
   }
 }
