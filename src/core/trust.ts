@@ -58,7 +58,7 @@ type OpenAsk = AskRef & { thread: string; would: string }
 export const openTypedAsks = (waitingTsv: string, thread: string): OpenAsk[] =>
   openWaiting(waitingTsv).filter(i => i.thread === thread && i.kind && i.reach && i.who).map(i => ({ thread, who: i.who!, kind: i.kind!, reach: i.reach!, would: i.would ?? '' }))
 
-const OWNER_PREFIX = /^(?:Task from [^:\n]*|From the owner, typed in the terminal): /
+const OWNER_PREFIX = /^(?:Task from [^:\n]*|From the owner, typed in the (?:terminal|Kage app)): /
 
 export function ownerWords(content: string): string | undefined {
   const prefix = OWNER_PREFIX.exec(content)
