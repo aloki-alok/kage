@@ -214,3 +214,13 @@ test("in a turn where Kage never called its reply tool, its closing words are th
   assert.equal(chatItems(turn, true).at(-1)!.kind, 'note')
   assert.equal(chatItems([...turn, step('b', 'Bash', 5)], false).at(-2)!.kind, 'note')
 })
+
+test('a wake starts a new turn, so words Kage says after a background job finishes still show, even when it replied before the wake', () => {
+  const items = chatItems([
+    asked('run the benchmark', 1), { kind: 'reply', at: 2, id: 'r1', text: 'Running, results in 20 min.' },
+    { kind: 'wake', at: 3, text: 'Agent "Benchmark" finished' }, { kind: 'note', at: 4, text: 'GPT got 19 of 19.' },
+  ], false)
+  assert.deepEqual(items.map(i => [i.kind, i.kind === 'work' ? i.summary : i.text]), [
+    ['asked', 'run the benchmark'], ['reply', 'Running, results in 20 min.'], ['wake', 'Agent "Benchmark" finished'], ['reply', 'GPT got 19 of 19.'],
+  ])
+})
