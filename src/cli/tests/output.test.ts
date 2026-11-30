@@ -33,3 +33,11 @@ test('with no jq on the PATH, --jq says how to get it', () => {
   assert.equal(r.status, 1)
   assert.match(r.stderr, /needs jq on your PATH/)
 })
+
+test('rows larger than the pipe all reach stdout when the command exits right after printing them', () => {
+  const rows = 'Array.from({ length: 5000 }, (_, i) => ({ id: i, note: "x".repeat(20) }))'
+  const r = run(`await printJson(${rows}); process.exit(0)`)
+  assert.equal(r.status, 0, r.stderr)
+  assert.ok(r.stdout.length > 65536, `only ${r.stdout.length} bytes`)
+  assert.equal((JSON.parse(r.stdout) as unknown[]).length, 5000)
+})
