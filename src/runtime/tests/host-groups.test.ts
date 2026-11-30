@@ -10,7 +10,8 @@ import { resourceSampler } from '../host-groups.ts'
 
 const SERVER = `
 const http = require('node:http'), net = require('node:net')
-const s = http.createServer((_, res) => res.end('ok')).listen(0, '127.0.0.1', () => {
+const busy = ms => { const end = Date.now() + ms; while (Date.now() < end); }
+const s = http.createServer((_, res) => { busy(20); res.end('ok') }).listen(0, '127.0.0.1', () => {
   const port = s.address().port
   const c = net.connect(port, '127.0.0.1', () => process.stdout.write(port + '\\n'))
   setInterval(() => c.write('GET / HTTP/1.1\\r\\nHost: x\\r\\n\\r\\n'), 200)
