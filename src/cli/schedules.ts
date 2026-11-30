@@ -18,7 +18,7 @@ const rows = [...schedulesIn(db).map(s => ({ s, paused: false })), ...pausedJobs
     : `${cadence(s.cron)}${s.recurring ? '' : ', once'}${next ? `, next ${whenLabel(next.getTime(), Date.now())}` : ''}`
   return { id: s.id, paused, place: place(s.key), key: s.key, fromOwner: s.fromOwner, recurring: s.recurring, when, next: next?.toISOString() ?? null, model: s.model ?? null, trigger: s.trigger ? triggerLine(s.trigger) : null, blocked: missing.get(s.id) ?? [], prompt: promptPreview(s.prompt) }
 })
-if (out.json) { printJson(rows, out.jq); process.exit(0) }
+if (out.json) { await printJson(rows, out.jq); process.exit(0) }
 if (!rows.length) { console.log('No schedules or watches.'); process.exit(0) }
 const width = process.stdout.columns || 80
 const fit = (line: string) => (line.length > width ? `${line.slice(0, width - 1)}…` : line)
