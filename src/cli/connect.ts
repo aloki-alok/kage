@@ -25,7 +25,7 @@ if (!settingsExist()) die(`No settings in ${DIR}. Run kage setup first.`)
 const state = () => connectorStates(readSettings(ENV_FILE))
 const change = (write: () => void) => { try { write() } catch (e) { die((e as Error).message) } }
 
-if (!name && out.json) { printJson(Object.entries(state()).map(([connector, s]) => ({ name: connector, ...s })), out.jq); process.exit(0) }
+if (!name && out.json) { await printJson(Object.entries(state()).map(([connector, s]) => ({ name: connector, ...s })), out.jq); process.exit(0) }
 if (!name) { console.log(connectLines(state()).join('\n')); process.exit(0) }
 if (!NAMES.includes(name as ConnectorName)) die(`kage connector on takes github, browser, email, voice, siri, whatsapp, meeting or sms, not ${name}.`)
 const n = name as ConnectorName

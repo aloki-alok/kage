@@ -19,7 +19,7 @@ await Promise.all([host.sample(), groups.sample(probes)])
 await new Promise(r => setTimeout(r, OBSERVE_MS))
 const [snap, found, inside] = await Promise.all([host.sample(), groups.sample([]), boxes])
 const resources = { windowMs: found[0]?.activity.windowMs ?? 0, groups: found, containers: inside, probes }
-if (out.json) { printJson({ ...snap, resources }, out.jq); process.exit(0) }
+if (out.json) { await printJson({ ...snap, resources }, out.jq); process.exit(0) }
 
 const size = (n: number) => n >= 1024 ** 3 ? `${(n / 1024 ** 3).toFixed(1)} GiB` : `${Math.round(n / 1024 ** 2)} MiB`
 const shown = (m: Metric, fmt: (n: number) => string) => m.value === undefined ? `unknown (${m.missing})` : fmt(m.value)
