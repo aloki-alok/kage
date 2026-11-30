@@ -105,8 +105,8 @@ describe('a mistyped command gets the closest real one', () => {
 describe('kage with an unknown word', () => {
   const kage = (...args: string[]) => spawnSync('bash', [new URL('../../../setup.sh', import.meta.url).pathname, ...args], { encoding: 'utf8', env: { ...process.env, NO_COLOR: '1', KAGE_CLAUDE: '' } })
   test('never suggests the word back, and names the noun of a verb', () => {
-    const r = kage('app')
+    const r = kage('save')
     assert.equal(r.status, 2)
-    assert.match(r.stderr, /No command "app"\. Did you mean kage slack app\?/)
+    assert.match(r.stderr, /No command "save"\. Did you mean kage slack save\?/)
   })
 })
