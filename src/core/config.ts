@@ -29,7 +29,7 @@ export const Config = z.strictObject({
   version: z.literal(1),
   name: z.string().optional(),
   owner: z.strictObject({ channel: z.enum(['slack', 'whatsapp']).optional() }).optional(),
-  harness: z.strictObject({ runtime: text, route: text, cwd: text, memory: text, ownerMemory: text, maxSessions: count, idleMinutes: count, jobModel: text, jobFreshEvery: count, jobCarry: count, jobCarryChars: count, rotateTokens: count, commandOutputChars: count, jobLaneDefault: yes, leanSessions: yes, jobCatchUpHours: count, jobCatchUpStaggerSeconds: count, sandbox: z.union([z.boolean(), z.literal('teammates')]).optional(), pluginsOff: strings }).optional(),
+  harness: z.strictObject({ runtime: text, route: text, cwd: text, memory: text, ownerMemory: text, maxSessions: count, idleMinutes: count, jobModel: text, jobFreshEvery: count, jobCarry: count, jobCarryChars: count, rotateTokens: count, rotateCompactions: count, commandOutputChars: count, jobLaneDefault: yes, leanSessions: yes, jobCatchUpHours: count, jobCatchUpStaggerSeconds: count, sandbox: z.union([z.boolean(), z.literal('teammates')]).optional(), pluginsOff: strings }).optional(),
   people: z.strictObject({
     teammates: z.array(teammate).optional(),
     agents: z.array(z.strictObject({ app: z.string(), owner: z.string().optional(), tag: z.string().optional() }).refine(a => appEntry(agentLine(a)) !== undefined)).optional(),
@@ -124,6 +124,7 @@ const partOf = (c: Config, part: keyof Parts) => {
 }
 export const KEYS: Row[] = [
   R('KAGE_NAME', 'name'),
+  R('KAGE_ROTATE_COMPACTIONS', 'harness.rotateCompactions', int),
   R('KAGE_RUNTIME', 'harness.runtime'), R('KAGE_ROUTE', 'harness.route'), R('KAGE_CWD', 'harness.cwd'), R('KAGE_MEMORY', 'harness.memory'),
   R('KAGE_TRIPWIRES_MAX_POSTS', 'tripwires.maxPosts', int), R('KAGE_TRIPWIRES_CATCH_UP_MAX', 'tripwires.catchUpMax', int), R('KAGE_TRIPWIRES_SEEN_MAX', 'tripwires.seenMax', int),
   R('KAGE_TRIPWIRES_HOOK_PORT', 'tripwires.hookPort', int), R('KAGE_TRIPWIRES_HOOK_HOST', 'tripwires.hookHost'), R('KAGE_TRIPWIRES_HOOK_PER_HOUR', 'tripwires.hookPerHour', int),
@@ -270,7 +271,7 @@ export function checkSettings(c: Config, s: Secrets): { name: string; teammates:
 }
 
 const SAFE = [/^kagelets\.(max|dailyUsd|totalDailyUsd|chainUsd|needsPerDay|askRunsPerHour|notesKept|noteChars|measureMinutes|trendRuns|turnStallMinutes|incidentsPerHour)$/, /^waiting\.expireHours$/, /^report\.perDay$/, /^top\.threadCostBar$/, /^afk\.(on|model)$/, /^harness\.(jobModel|jobFreshEvery|jobCarry|jobCarryChars|rotateTokens|jobLaneDefault|jobCatchUpHours|jobCatchUpStaggerSeconds)$/, /^jev\.(threshold|model|ackWords)$/, /^tripwires\.(timeoutSec|maxKb|failPing|patternMax|lineMax|maxPosts|catchUpMax|seenMax|hookPerHour|swapAfter|shadowWindowMin|swapUndoDays)$/,
-  /^connectors\.(voice|siri|github|meeting|browser|whatsapp|sms)\.(port|max|perHour|hookPort)$/, /^connectors\.siri\.waitSeconds$/, /^connectors\.sms\.perMinute$/, /^connectors\.whatsapp\.(model|checkMinutes)$/]
+  /^harness\.rotateCompactions$/, /^connectors\.(voice|siri|github|meeting|browser|whatsapp|sms)\.(port|max|perHour|hookPort)$/, /^connectors\.siri\.waitSeconds$/, /^connectors\.sms\.perMinute$/, /^connectors\.whatsapp\.(model|checkMinutes)$/]
 export function settingTier(key: string): 'safe' | 'power' | 'never' {
   const parts = key.split('.')
   if (!key || parts.some(p => !p || ['__proto__', 'constructor', 'prototype'].includes(p)) || ['secrets', 'version', 'unknown'].includes(parts[0]!)) return 'never'

@@ -48,6 +48,8 @@ const ATTRS: Partial<Record<KageEvent['kind'], (d: string) => Attrs>> = {
     return { ...cost != null && { cost_usd: cost }, report: /no report/.test(d) ? 'no' : 'yes', ...ms != null && { ms }, ...first != null && { first_post_ms: first } }
   },
   tool: d => ({ outcome: /\brefused\b/.test(d) ? 'refused' : /\bfailed\b/.test(d) ? 'failed' : 'ok' }),
+  compaction: d => ({ count: num(field(d, 'count')) ?? 0 }),
+  'session.rotate': d => ({ reason: oneOf(field(d, 'reason'), ['tokens', 'compactions']), compactions: num(field(d, 'compactions')) ?? 0 }),
   report: d => ({ outcome: oneOf(d.split(' ')[0], ['ok', 'needs', 'failed']) }),
   tripwire: d => {
     const ms = num(field(d, 'ms'))

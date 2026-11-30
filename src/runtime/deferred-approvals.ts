@@ -83,7 +83,7 @@ export function answerDeferred(a: ReturnType<typeof deferredApprovals>, send: (k
   const c = a.answer(id, behavior, now, !!always)
   if (!c) return false
   const text = behavior === 'allow' ? `The owner said yes to the card for ${c.tool}. Run that same call again now, with the same input.` : `The owner said no to the card for ${c.tool}. Do not run it. Tell the thread you stopped.`
-  send(c.key, { ...c.task, content: `Approval answer: ${text}` })
+  send(c.key, { ...c.task, keepSession: true, content: `Approval answer: ${text}` })
   if (behavior === 'allow') always?.(c)
   return true
 }

@@ -10,7 +10,7 @@ const ev = (kind: EventKind, detail: string): KageEvent =>
 
 test('priority zero: no planted name, id, email, path or text leaves, for any kind and any detail', () => {
   const details = [PLANTED.join(' '), `$0.12, ${PLANTED.join(' ')}`, `tick job=${PLANTED[1]} outcome=same ms=40 note=${PLANTED[5]}`, `scheduled ${PLANTED[0]}`, `ok ${PLANTED[3]}`, `${PLANTED[6]} refused: ${PLANTED[5]}`]
-  for (const kind of KINDS) for (const d of details) {
+  for (const kind of [...KINDS, 'compaction', 'session.rotate'] as const) for (const d of details) {
     const out = JSON.stringify(toTelemetry(ev(kind, d)) ?? {})
     for (const p of PLANTED) assert.ok(!out.toLowerCase().includes(p.toLowerCase()), `${kind} leaked "${p}" from "${d}": ${out}`)
   }
@@ -28,6 +28,9 @@ test('every string value that leaves is a fixed word, every other value a finite
 })
 
 test('the known shapes give their counts and codes', () => {
+  assert.deepEqual(toTelemetry(ev('compaction', 'count=2'))?.attrs, { count: 2 })
+  assert.deepEqual(toTelemetry(ev('session.rotate', 'reason=compactions compactions=2'))?.attrs, { reason: 'compactions', compactions: 2 })
+  assert.deepEqual(toTelemetry(ev('session.rotate', 'reason=private-text compactions=Infinity'))?.attrs, { reason: 'other', compactions: 0 })
   assert.deepEqual(toTelemetry(ev('run.end', '$0.19, no report'))?.attrs, { cost_usd: 0.19, report: 'no' })
   assert.deepEqual(toTelemetry(ev('run.end', '$1.05, reported'))?.attrs, { cost_usd: 1.05, report: 'yes' })
   assert.deepEqual(toTelemetry(ev('run.end', '$0.19, no report, ms=30000 first_post_ms=4200'))?.attrs, { cost_usd: 0.19, report: 'no', ms: 30000, first_post_ms: 4200 })
