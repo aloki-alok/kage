@@ -51,7 +51,7 @@ export type SdkOptions = {
   options: Options
   ownerMemory: string; ownMemory?: string; sharedTools?: readonly string[]
   readToken?: string
-  codeDir: string; sandbox?: (ownerThread: boolean) => boolean; commandOutput?: () => number | undefined
+  codeDir: string; sandbox?: (ownerThread: boolean) => boolean; commandOutput?: () => number | undefined; compactTokens?: () => number | undefined
   envFile: string
   onStart?: () => void; onMcp?: (q: Query) => void
   onResult?: (key: string, totalUsd: number, resumed: boolean, limited: boolean, error?: string, tokens?: Tokens) => void
@@ -102,6 +102,8 @@ function queryOptions(h: Hub, key: string, s: Session, full: boolean, resumed: b
   const { KAGE_THREAD: _, ...env } = process.env
   const outputChars = String(o.commandOutput?.() ?? 3000)
   const longOutput = outputChars !== '0' && !env.CLAUDE_CODE_SHELL_PREFIX && { CLAUDE_CODE_SHELL_PREFIX: `${o.codeDir}/src/runtime/long-output.sh`, KAGE_OUTPUT_CHARS: outputChars }
+  const compactAt = String(o.compactTokens?.() ?? 200_000)
+  const compactWindow = compactAt !== '0' && !env.CLAUDE_CODE_AUTO_COMPACT_WINDOW && { CLAUDE_CODE_AUTO_COMPACT_WINDOW: compactAt }
   const budget = o.budgetOf?.(key)
   const grant = o.grantOf?.(key)
   const owners = !full && !s.connectors ? o.lean?.() : undefined
@@ -121,7 +123,7 @@ function queryOptions(h: Hub, key: string, s: Session, full: boolean, resumed: b
     systemPrompt: { type: 'preset', preset: 'claude_code' },
     mcpServers: { ...o.options.mcpServers, ...owners && grantServers(owners.mcp, grant), kage: server },
     disallowedTools: [...o.options.disallowedTools ?? [], 'CronCreate', 'CronDelete', 'CronList'],
-    env: { ...env, ...certFileEnv(), ...longOutput, CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS: '1', KAGE_SESSION: '1', ...read, ...ssmToken && { KAGE_SSM_TOKEN: ssmToken, KAGE_SSM_SOCK: o.ssm!.sock, KAGE_SSM_SHIM: o.ssm!.shim, PATH: `${o.ssm!.shim}:${env.PATH}` }, ...keysToken && { KAGE_KEYS_TOKEN: keysToken, KAGE_KEYS_SOCK: o.keys!.sock } },
+    env: { ...env, ...certFileEnv(), ...longOutput, ...compactWindow, CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS: '1', KAGE_SESSION: '1', ...read, ...ssmToken && { KAGE_SSM_TOKEN: ssmToken, KAGE_SSM_SOCK: o.ssm!.sock, KAGE_SSM_SHIM: o.ssm!.shim, PATH: `${o.ssm!.shim}:${env.PATH}` }, ...keysToken && { KAGE_KEYS_TOKEN: keysToken, KAGE_KEYS_SOCK: o.keys!.sock } },
     canUseTool: canUse(h, key, s),
     hooks: { PreToolUse: [{ onFailure: 'block', hooks: [preToolUse(h, key, s)] }] },
   }

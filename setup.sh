@@ -58,6 +58,7 @@ Watch|schedule resume|<id>|Run a paused job again|kage schedule resume ab12cd34
 Watch|schedule tune|<id> --cron, --probe, --ignore, --reads, --writes or --needs|Change a job in place|kage schedule tune ab12cd34 --cron "*/10 * * * *"
 Watch|top||The live console: every thread, its feed, attach and stop, by mouse or keys|kage top
 Watch|app|[stop]|Open the Kage app in your browser, signed in. Only this computer can reach it. With stop, close the app bridge|kage app
+Watch|mem show|[--json]|Why this machine is slow: RAM pressure, swapping now, CPU and disk, then memory and CPU by app, dev server, language server, Kage session and container, with ports, clients and whether each was active, measured over one second. It never stops anything, and works with no hub running|kage mem show
 Watch|thread list|[--json]|Every thread Kage has, newest first: place, key, live state and last activity|kage thread list
 Watch|thread follow|[place or key] [--replies]|Follow every step every session takes, as it happens: every thread, or only the threads with exactly that place or key. --replies prints only replies|kage thread follow dm --replies
 Watch|thread attach|[place or link]|Take a thread into this terminal, by its place or its Slack link in quotes; Kage gets it back when you quit|kage thread attach "https://example.slack.com/archives/C0123ABC/p1700000000123456"
@@ -124,7 +125,9 @@ cmd_help() {
 }
 
 unknown() {
-  local guess; guess="$(node -e 'import("./src/core/cli-help.ts").then(m=>{const s=m.suggest(process.argv[1],process.argv.slice(2));if(s)console.log(s)})' "$1" $(printf '%s\n' "$COMMANDS" | cut -d'|' -f2) 2>/dev/null || true)"
+  local names=() name guess
+  while IFS= read -r name; do names+=("$name"); done < <(cut -d'|' -f2 <<<"$COMMANDS")
+  guess="$(node -e 'import("./src/core/cli-help.ts").then(m=>{const s=m.suggest(process.argv[1],process.argv.slice(2));if(s)console.log(s)})' "$1" "${names[@]}" 2>/dev/null || true)"
   printf 'No command "%s".%s Run kage help for the list.\n' "$1" "${guess:+ Did you mean kage $guess?}" >&2
   exit 2
 }
@@ -409,6 +412,10 @@ case "${1:-}" in
   release) node src/cli/release.ts "${@:2}" ;;
   dream) node src/cli/dream.ts "${@:2}" ;;
   top) node src/cli/top.ts "${@:2}" ;;
+  mem) case "${2:-show}" in
+      show) node src/cli/mem.ts "${@:3}" ;;
+      *) verbs mem ;;
+    esac ;;
   thread) case "${2:-}" in
       list) node src/cli/threads.ts "${@:3}" ;;
       follow) node src/cli/watch.ts "${@:3}" ;;

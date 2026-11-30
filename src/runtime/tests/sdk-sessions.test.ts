@@ -30,7 +30,7 @@ const tick = (ms = 5) => new Promise(r => setTimeout(r, ms))
 const ID = '11111111-1111-4111-8111-111111111111'
 const signal = () => new AbortController().signal
 
-function setup(o: { saved?: Record<string, string>; transcript?: boolean; silent?: boolean; dmFails?: boolean; grants?: Record<string, string[]>; allows?: Record<string, string[]>; review?: boolean | { release: boolean; said?: 'run' | 'hold' }; holdDays?: number; onReview?: () => void; manager?: boolean; budgets?: Record<string, number>; models?: Record<string, string>; trusted?: string[]; deferred?: boolean; browser?: boolean; restartMs?: number; sandbox?: boolean | 'teammates'; onResult?: (key: string, total: number, resumed: boolean, tokens?: Tokens) => void; lean?: { model?: string; effort?: string; mcp: Record<string, unknown>; permissions?: Record<string, unknown> }; onMcp?: (q: unknown) => void; trustedPeople?: { ids: string[] }; ownerMemory?: string; commandOutput?: number } = {}) {
+function setup(o: { saved?: Record<string, string>; transcript?: boolean; silent?: boolean; dmFails?: boolean; grants?: Record<string, string[]>; allows?: Record<string, string[]>; review?: boolean | { release: boolean; said?: 'run' | 'hold' }; holdDays?: number; onReview?: () => void; manager?: boolean; budgets?: Record<string, number>; models?: Record<string, string>; trusted?: string[]; deferred?: boolean; browser?: boolean; restartMs?: number; sandbox?: boolean | 'teammates'; onResult?: (key: string, total: number, resumed: boolean, tokens?: Tokens) => void; lean?: { model?: string; effort?: string; mcp: Record<string, unknown>; permissions?: Record<string, unknown> }; onMcp?: (q: unknown) => void; trustedPeople?: { ids: string[] }; ownerMemory?: string; commandOutput?: number; compactTokens?: number } = {}) {
   const sdk = fakeSdk(o)
   const dropped: string[] = []
   const keysDropped: string[] = []
@@ -70,7 +70,7 @@ function setup(o: { saved?: Record<string, string>; transcript?: boolean; silent
     ...o.review !== undefined && { reviewHeld: async () => { o.onReview?.(); return typeof o.review === 'boolean' ? { release: o.review, said: o.review ? 'run' as const : 'hold' as const } : o.review! } },
     ownerMemory: o.ownerMemory ?? '/owner', ownMemory: '/own-memory',
     envFile: '/cfg/env',
-    codeDir: '/code/kage', sandbox: owner => sandboxed(o.sandbox ?? true, owner), ...o.commandOutput !== undefined && { commandOutput: () => o.commandOutput! },
+    codeDir: '/code/kage', sandbox: owner => sandboxed(o.sandbox ?? true, owner), ...o.commandOutput !== undefined && { commandOutput: () => o.commandOutput! }, ...o.compactTokens !== undefined && { compactTokens: () => o.compactTokens! },
     ssm: { sock: '/cfg/ssm.sock', shim: '/code/kage/cli/ssm-plugin-shim', issue: (key, owner) => owner || o.trusted?.includes(key) ? `tok-${key}` : undefined, drop: key => { dropped.push(key) } },
     readToken: 'read-test',
     keys: { sock: '/cfg/keys.sock', issue: (key, owner) => owner || o.trusted?.includes(key) ? `key-${key}` : undefined, drop: key => { keysDropped.push(key) } },
@@ -1244,6 +1244,29 @@ describe('Kage sessions on the Agent SDK', () => {
       await tick()
       assert.equal(own.sdk.runs[0]!.options.env.CLAUDE_CODE_SHELL_PREFIX, '/owner/own-prefix.sh', 'the owner\'s own prefix is kept')
     } finally { if (outer) process.env.CLAUDE_CODE_SHELL_PREFIX = outer; else delete process.env.CLAUDE_CODE_SHELL_PREFIX }
+  })
+  test('every session compacts its context at harness.compactTokens, 200000 by default, and 0 or an owner-set window leaves Claude Code\'s own', async () => {
+    const outer = process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW
+    delete process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW
+    try {
+      const t = setup()
+      t.d.task('C1:5.5', t.task(), 0)
+      await tick()
+      assert.equal(t.sdk.runs[0]!.options.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW, '200000')
+      const set = setup({ compactTokens: 300000 })
+      set.d.task('C1:5.5', set.task(), 0)
+      await tick()
+      assert.equal(set.sdk.runs[0]!.options.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW, '300000')
+      const off = setup({ compactTokens: 0 })
+      off.d.task('C1:5.5', off.task(), 0)
+      await tick()
+      assert.equal(off.sdk.runs[0]!.options.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW, undefined)
+      process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW = '150000'
+      const own = setup({ compactTokens: 300000 })
+      own.d.task('C1:5.5', own.task(), 0)
+      await tick()
+      assert.equal(own.sdk.runs[0]!.options.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW, '150000', 'the owner\'s own window in session.env is kept')
+    } finally { if (outer) process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW = outer; else delete process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW }
   })
   test('with harness.sandbox off a session gets no OS sandbox, and the token files and config.json stay denied to the file tools', async () => {
     const t = setup({ sandbox: false })
