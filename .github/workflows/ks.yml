@@ -14,7 +14,7 @@ jobs:
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: lts/*
-      - run: uvx --from git+https://github.com/aloki-alok/kagestack@34cf846a048a7a6f172f315f222e22d4d2e1a78f ks ci --base "$BASE"
+          node-version-file: .node-version
+      - run: uvx --from git+https://github.com/aloki-alok/kagestack@24809c002cbbe401ae4cf4b0bb4e2821e9b1777c ks ci --base "$BASE"
         env:
           BASE: origin/${{ github.base_ref }}
