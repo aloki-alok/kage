@@ -102,14 +102,17 @@ describe('kage writes the replies', () => {
   })
 
   test('a failed send keeps the chat waiting, and never over a newer message', async () => {
-    const { d, tick } = rig()
-    await handle(msg('old'), d)
-    d.send = async () => { tick(1_000); await handle(msg('new'), d); throw new Error('meta down') }
-    assert.equal(await answerWaiting(d, KEY, good), 'failed_send')
-    const [chat] = waitingChats(d).chats
-    assert.deepEqual(chat?.lines.map(l => l.text), ['old', 'new'])
-    d.send = async () => {}
-    assert.equal(await answerWaiting(d, KEY, good), 'sent')
+    const { d, sent, tick } = rig()
+    const comment = (id: string): MetaEvent => ({ kind: 'comment', channel: 'facebook_comment', pageId: 'P1', user: 'U1', id, postId: 'POST', text: id, at: NOW })
+    const thread = 'facebook_comment:P1:U1'
+    await handle(comment('c-old'), d)
+    const send = d.send
+    d.send = async () => { tick(1_000); await handle(comment('c-new'), d); throw new Error('meta down') }
+    assert.equal(await answerWaiting(d, thread, good), 'failed_send')
+    assert.equal(waitingChats(d).chats.length, 1)
+    d.send = send
+    assert.equal(await answerWaiting(d, thread, good), 'sent')
+    assert.deepEqual(sent.map(r => r.body.recipient), [{ comment_id: 'c-new' }])
   })
 
   test('no holding line goes to a chat Kage answered while other holding lines were going out', async () => {
