@@ -141,4 +141,16 @@ describe('one lead message, start to finish', () => {
     await handle(msg('second'), d)
     assert.deepEqual(seen, [2, 4])
   })
+
+  test('a message written before the last reply went out is still the line the model answers', async () => {
+    const lastSeen: string[] = []
+    const { d } = rig()
+    let clock = NOW + 5_000
+    d.now = () => clock
+    d.model = async (m, json) => { if (json) lastSeen.push(m.at(-1)!.content); return json ? answer() : 'SEND' }
+    await handle(msg('form answers'), d)
+    clock += 5_000
+    await handle({ ...msg('Is anyone available to chat?'), at: NOW + 1_000 }, d)
+    assert.deepEqual(lastSeen, ['form answers', 'Is anyone available to chat?'])
+  })
 })
