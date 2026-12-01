@@ -86,7 +86,7 @@ export async function handle(ev: MetaEvent, d: Deps, newerWaiting = false): Prom
   return deliver(a)
 }
 
-export type WaitingChat = { thread: string; channel: MetaEvent['channel']; since: number; name?: string; adId?: string; lines: Line[] }
+type WaitingChat = { thread: string; channel: MetaEvent['channel']; since: number; name?: string; adId?: string; lines: Line[] }
 
 export function waitingChats(d: Deps): { system: string; chats: WaitingChat[] } {
   const { job, pack } = d.read()
