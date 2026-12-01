@@ -44,7 +44,7 @@ export async function handle(ev: MetaEvent, d: Deps): Promise<string> {
     return done('human')
   }
   if (ev.kind === 'echo') return done('our_echo')
-  d.store.addLine(key, ev.at || start, 'lead', ev.text)
+  d.store.addLine(key, start, 'lead', ev.text)
   if (decision.act === 'skip') return done(decision.why)
 
   const { job, pack } = d.read()
