@@ -27,6 +27,8 @@ export function parseConfig(raw: unknown, dir: string): Config {
       historyLines: num(c.historyLines, 20, 1),
       publicCommentLine: text(c.publicCommentLine, ''),
       fallbackReply: text(c.fallbackReply, ''),
+      writer: c.writer === 'kage' ? 'kage' : 'model',
+      holdMinutes: num(c.holdMinutes, 5, 1),
     },
     model: { baseUrl: text(m.baseUrl, 'https://api.openai.com/v1'), model: text(m.model, 'gpt-5.4-mini'), timeoutMs: num(m.timeoutMs, 30_000, 1000) },
     port: num(c.port, 8795, 1),

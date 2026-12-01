@@ -16,7 +16,7 @@ function rig(o: { mode?: 'dry' | 'team' | 'live' | 'off'; model?: string; guard?
   const store = openStore(':memory:')
   const d: Deps = {
     store, now: () => NOW,
-    settings: { brand: 'Acme', mode: o.mode ?? 'live', ourAppId: 'APP', team: o.team ?? [], limits: { repliesPerLeadPerDay: 2, humanQuietHours: 72 }, maxChars: 600, historyLines: 20, publicCommentLine: '', fallbackReply: '' },
+    settings: { brand: 'Acme', mode: o.mode ?? 'live', ourAppId: 'APP', team: o.team ?? [], limits: { repliesPerLeadPerDay: 2, humanQuietHours: 72 }, maxChars: 600, historyLines: 20, publicCommentLine: '', fallbackReply: '', writer: 'model', holdMinutes: 5 },
     read: () => ({ job: 'Be kind.', pack }),
     model: async (_m, json) => (json ? o.model ?? answer() : o.guard ?? 'SEND'),
     send: async r => { sent.push(r) },
