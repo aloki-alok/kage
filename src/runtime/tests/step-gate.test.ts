@@ -1,6 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { stepGate, type StepMode } from '../step-gate.ts'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { hubSteps, stepGate, type StepMode } from '../step-gate.ts'
+import { openLedgers } from '../ledger.ts'
+import type { TrustLine } from '../../core/trust.ts'
 import { stepOf, stepReach } from '../../core/step.ts'
 
 const FILES: Record<string, string> = { '_plans/invoice/create_invoice.py': "env['account.move'].create({'move_type': 'out_invoice'})" }
@@ -11,7 +16,7 @@ function setup(o: { mode?: StepMode; jev?: { routine: number; owner: number } | 
   const answer = o.jev ?? { routine: 0.97, owner: 0.05 }
   const gate = stepGate({
     mode: () => o.mode ?? 'on',
-    covered: (who, reach) => (o.lines ?? []).some(([w, r]) => w === who && r === reach) ? 'T7' : undefined,
+    covered: (who, _step, reach) => (o.lines ?? []).some(([w, r]) => w === who && r === reach) ? 'T7' : undefined,
     ...answer !== 'none' && { jev: async (masked: string) => { asked.push(masked); return 'error' in answer ? answer : { run: answer.routine >= 0.9 && answer.owner <= 0.3, ...answer } } },
     read: path => FILES[path],
     record: (_key, who, v, mode) => records.push(`${who} ${v.by} ${v.run ? 'run' : 'ask'} ${mode}`),
@@ -137,4 +142,15 @@ test('once a step starts in the background, no later step in that thread is clea
     t.gate.started('C1:1.1', 'tu1', c, SAM)
     assert.deepEqual(await t.gate.allow('C1:1.1'), { ok: true }, c)
   }
+})
+
+test("the hub clears a teammate's script in a folder they have a folder yes for, with no Jev, and nothing outside it or for anyone else", async () => {
+  const home = mkdtempSync(join(tmpdir(), 'kage-steps-'))
+  for (const [dir, body] of [['plans/acme-invoice', 'print(1)'], ['plans/cleanup', 'print(2)']] as const) { mkdirSync(join(home, dir), { recursive: true }); writeFileSync(join(home, dir, 'run.py'), body) }
+  const line: TrustLine = { id: 'T9', who: SAM, kind: 'step', reach: '~/plans/*-invoice/*.py', answer: 'yes', once: false, link: 'test', at: new Date().toISOString(), state: 'live' }
+  const gate = hubSteps({ mode: () => 'on', lines: () => [line], home, ledgers: openLedgers(home) })
+  const run = async (key: string, command: string, who = SAM) => { gate.started(key, 'tu', command, who); return (await gate.allow(key)).ok }
+  assert.equal(await run('C1:1.1', 'cd ~/plans/acme-invoice && prod-odoo-shell run.py 2>&1 | tail -3'), true)
+  assert.equal(await run('C2:1.1', 'prod-odoo-shell ~/plans/cleanup/run.py'), false)
+  assert.equal(await run('C3:1.1', 'prod-odoo-shell ~/plans/acme-invoice/run.py', 'U0OTHER'), false)
 })
