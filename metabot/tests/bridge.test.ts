@@ -102,9 +102,9 @@ describe('kage writes the replies', () => {
   })
 
   test('a failed send keeps the chat waiting, and never over a newer message', async () => {
-    const { d } = rig()
+    const { d, tick } = rig()
     await handle(msg('old'), d)
-    d.send = async () => { await handle(msg('new'), d); throw new Error('meta down') }
+    d.send = async () => { tick(1_000); await handle(msg('new'), d); throw new Error('meta down') }
     assert.equal(await answerWaiting(d, KEY, good), 'failed_send')
     const [chat] = waitingChats(d).chats
     assert.deepEqual(chat?.lines.map(l => l.text), ['old', 'new'])

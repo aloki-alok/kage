@@ -106,15 +106,21 @@ export async function answerWaiting(d: Deps, key: string, answer: unknown): Prom
   if (checked.answer.missed) d.missed(checked.answer.missed)
   d.store.unpark(key)
   const outcome = await turn(d, w.ev, key, w.since).deliver(checked.answer)
-  if (outcome === 'failed_send') d.store.park(key, w.ev, w.since)
+  if (outcome === 'failed_send') d.store.repark(key, w.ev, w.since)
   return outcome
 }
 
+const META_REPLY_WINDOW_MS = 24 * 3_600_000
+
 export async function holdLate(d: Deps): Promise<void> {
-  const late = d.store.waiting().filter(w => !w.held && d.now() - w.since >= d.settings.holdMinutes * 60_000)
-  for (const w of late) {
-    d.store.markHeld(w.key)
-    const { done, fallback } = turn(d, w.ev, w.key, w.since)
+  for (const { key } of d.store.waiting()) {
+    const w = d.store.waiting().find(x => x.key === key)
+    if (!w) continue
+    const age = d.now() - w.since
+    if (age >= META_REPLY_WINDOW_MS) { d.store.unpark(key); turn(d, w.ev, key, w.since).done('kage_expired'); continue }
+    if (w.held || age < d.settings.holdMinutes * 60_000) continue
+    d.store.markHeld(key)
+    const { done, fallback } = turn(d, w.ev, key, w.since)
     done(await fallback('kage_late'))
   }
 }
