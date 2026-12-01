@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { heldCommand } from './held.ts'
 import { INTERPRETERS, commandWords, executedFiles } from './shell-words.ts'
 
-export type Step = { command: string; scripts: { path: string; sha: string }[]; bodies: { path: string; text: string }[]; unread: string[]; decoded: string[]; ran: { ran: string; args: string[]; remote: boolean }[] }
+export type Step = { command: string; scripts: { path: string; sha: string; dir: string | undefined }[]; bodies: { path: string; text: string }[]; unread: string[]; decoded: string[]; ran: { ran: string; args: string[]; remote: boolean }[] }
 
 const MAX_BODY = 64_000
 const DYNAMIC_SCRIPT = /(?:^|[\s;&|(])(?:\S*\/)?(?:python3?|node|bash|sh|zsh|ruby|perl|deno|bun|[\w.-]*-shell|[\w-]*sql)\s+(?:-[\w-]+\s+)*["']?(?:`(?!\s*cat\s)|\$\((?!\s*(?:cat\s|<)))/
@@ -14,7 +14,7 @@ const joinDir = (dir: string | undefined, file: string) => !dir || /^[/~]/.test(
 
 export function stepOf(command: string, read: (path: string, dir: string | undefined) => string | undefined): Step {
   const step: Step = { command, scripts: [], bodies: [], unread: [], decoded: [], ran: [] }
-  const add = (path: string, text: string) => { if (step.bodies.some(b => b.path === path && b.text === text)) return; step.bodies.push({ path, text }); step.scripts.push({ path, sha: sha12(text) }) }
+  const add = (path: string, text: string, dir: string | undefined) => { if (step.bodies.some(b => b.path === path && b.text === text)) return; step.bodies.push({ path, text }); step.scripts.push({ path, sha: sha12(text), dir }) }
   const written = new Map<string, string>()
   for (const e of executedFiles(command)) {
     if ('written' in e) { written.set(joinDir(e.dir, e.written), e.text); continue }
@@ -23,9 +23,9 @@ export function stepOf(command: string, read: (path: string, dir: string | undef
     if (e.remote) { step.unread.push(`${e.file} on another machine`); continue }
     const text = written.get(joinDir(e.dir, e.file)) ?? read(e.file, e.dir)
     if (text === undefined || text.length > MAX_BODY || text.includes('\0')) { if (e.how === 'runner' || scriptLike(e.file)) step.unread.push(e.file); continue }
-    add(e.file, text)
+    add(e.file, text, e.dir)
     const at = joinDir(e.dir, e.file).replace(/\/?[^/]*$/, '') || undefined
-    for (const [, named] of text.matchAll(NAMED_FILE)) { const body = read(named!, at); if (body !== undefined && body.length <= MAX_BODY) add(named!, body) }
+    for (const [, named] of text.matchAll(NAMED_FILE)) { const body = read(named!, at); if (body !== undefined && body.length <= MAX_BODY) add(named!, body, at) }
   }
   if (DYNAMIC_SCRIPT.test(command)) step.unread.push('a script named by a command')
   if (/\bbase64\s+(-d|-D|--decode)\b/.test(command)) step.decoded = commandWords(command).filter(w => BASE64_WORD.test(w)).map(w => Buffer.from(w, 'base64').toString('utf8'))
@@ -111,6 +111,15 @@ const MASKS: [RegExp, string | ((m: string, ...g: string[]) => string)][] = [
 ]
 
 export const maskForJev = (command: string) => MASKS.reduce((text, [rule, to]) => text.replace(rule, to as string), command).slice(0, 2000)
+
+const GLUE = new Set(['echo', 'printf', 'cat', 'ls', 'head', 'tail', 'grep', 'wc', 'mkdir', 'date', 'sleep', 'tee', 'jq', 'awk', 'sort', 'uniq', 'cut', 'tr', 'test', 'true', 'pwd'])
+const globOf = (pattern: string) => new RegExp(`^${pattern.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '[^/]*')}$`)
+
+export function folderCovers(step: Step, pattern: string, at: (path: string, dir: string | undefined) => string): boolean {
+  const glob = globOf(pattern), paths = new Set(step.scripts.map(x => x.path))
+  if (step.unread.length || step.decoded.length || !step.scripts.length || !step.scripts.every(x => glob.test(at(x.path, x.dir)))) return false
+  return step.ran.every(r => (GLUE.has(r.ran) && !r.args.includes('-i')) || r.args.some(a => paths.has(a)))
+}
 
 const STEP_BARS = { routine: 0.9, owner: 0.3 }
 

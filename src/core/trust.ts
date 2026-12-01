@@ -38,9 +38,10 @@ function repoForm(reach: string): string | undefined {
 }
 
 const PINNED_STEP = /^[^\s@]{1,150}@[0-9a-f]{12}$/
+const stepFolder = (reach: string) => /^[\w./~*-]{1,200}$/.test(reach) && reach.includes('*') && !reach.includes('**') && reach.slice(0, reach.indexOf('*')).split('/').filter(x => x && x !== '~').length >= 2
 
 export const reachForm = (kind: string, reach: string): string | undefined =>
-  kind === 'site-read' ? siteForm(reach) : kind === 'repo-read' ? repoForm(reach) : kind === 'step' ? (PINNED_STEP.test(reach.trim()) ? reach.trim() : undefined) : oneLine(reach)
+  kind === 'site-read' ? siteForm(reach) : kind === 'repo-read' ? repoForm(reach) : kind === 'step' ? (PINNED_STEP.test(reach.trim()) || stepFolder(reach.trim()) ? reach.trim() : undefined) : oneLine(reach)
 
 export type Decision = { do: 'go' | 'no'; line: TrustLine } | { do: 'ask'; why: 'never-learn' | 'unknown-kind' | 'no-line' }
 

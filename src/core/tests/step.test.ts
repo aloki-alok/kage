@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { posix } from 'node:path'
-import { floorOf, maskForJev, stepJevVerdict, stepOf, stepReach } from '../step.ts'
+import { floorOf, folderCovers, maskForJev, stepJevVerdict, stepOf, stepReach } from '../step.ts'
 
 const FILES: Record<string, string> = {
   '_plans/cleanup/tidy_partners.py': "partners = env['res.partner'].search([('create_date','<','2026-01-01')])\npartners.unlink()\nenv.cr.commit()",
@@ -193,4 +193,12 @@ test('Jev clears a step only when it is sure the step is routine and sure no own
   assert.equal((answer(0.95, 0.31) as { run: boolean }).run, false)
   assert.ok('error' in stepJevVerdict({ answers: { category: {} } }))
   assert.ok('error' in stepJevVerdict(null))
+})
+
+test('a folder yes covers a step only when every script it runs sits in that folder pattern and the rest of the line only reads', () => {
+  const files: Record<string, string> = { '/w/plans/acme-invoice/create_invoice.py': 'print(1)', '/w/plans/acme-invoice/other.py': 'print(2)', '/w/plans/cleanup/tidy.py': 'print(3)' }
+  const at = (path: string, dir: string | undefined) => path.startsWith('/') ? path : `${dir ?? '/w'}/${path}`
+  const covers = (command: string) => folderCovers(stepOf(command, (p, d) => files[at(p, d)]), '/w/plans/*-invoice/*.py', at)
+  for (const c of ['prod-odoo-shell /w/plans/acme-invoice/create_invoice.py', 'cd /w/plans/acme-invoice && timeout 60 prod-odoo-shell create_invoice.py > out.log; tail -5 out.log', 'prod-odoo-shell plans/acme-invoice/create_invoice.py 2>&1 | grep -v DEBUG']) assert.ok(covers(c), c)
+  for (const c of ['prod-odoo-shell /w/plans/cleanup/tidy.py', 'prod-odoo-shell /w/plans/acme-invoice/create_invoice.py && prodsql "update res_partner set x = 1 where id = 4"', "prod-odoo-shell /w/plans/acme-invoice/create_invoice.py; ssh prod 'uptime'", 'ls /w/plans/acme-invoice', 'prod-odoo-shell /w/plans/acme-invoice/missing.py']) assert.ok(!covers(c), c)
 })

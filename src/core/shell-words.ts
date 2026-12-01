@@ -73,6 +73,7 @@ export function commands(line: string, subs: string[]): Cmd[] {
     else if (c === '|' && line[i + 1] !== '|') end(x, true)
     else if (';&|()`'.includes(c) || (c === '$' && line[i + 1] === '(')) { const bg = c === '&' && line[i + 1] !== '&' && line[i + 1] !== '>' && !'<>|'.includes(line[i - 1] ?? ''); if (c === '$' || ((c === '&' || c === '|') && line[i + 1] === c)) i++; end(x, false, bg) }
     else if (c === '<' && line[i + 1] === '<' && line[i + 2] !== '<') i = heredocStart(x, i)
+    else if ((c === '>' || c === '<') && line[i + 1] === '&') { if (/^\d$/.test(x.w ?? '')) x.w = undefined; word(x); i++; while (/[0-9-]/.test(line[i + 1] ?? '')) i++ }
     else if (c === '>' || c === '<') {
       if (/^\d$/.test(x.w ?? '')) x.w = undefined
       word(x)
