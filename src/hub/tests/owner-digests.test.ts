@@ -16,7 +16,7 @@ function setup(sent: boolean) {
   at = '2026-11-08T12:00:00Z'
   ledgers.add('waiting', ['open', 'C2:2.2', 'l2', 'Run the new check?'])
   const notes: string[] = []
-  const d = ownerDigests({ dir, ledgers, store: {} as Store, placeOf: k => k, costTracked: false, expireHours: () => 72,
+  const d = ownerDigests({ dir, ledgers, store: { trustLines: () => [] } as unknown as Store, placeOf: k => k, costTracked: false, expireHours: () => 72,
     notify: async t => { notes.push(t); return sent } })
   return { d, ledgers, notes }
 }
@@ -35,7 +35,7 @@ describe('the daily note drops a question nobody answered in time', () => {
     const ledgers = openLedgers(dir, () => '2026-11-06T00:00:00Z')
     ledgers.add('waiting', ['open', 'C1:1.1', 'l1', 'Merge the old PR?'])
     const late = openLedgers(dir, () => '2026-11-10T05:09:00Z')
-    const d = ownerDigests({ dir, ledgers, store: {} as Store, placeOf: k => k, costTracked: false, expireHours: () => 72,
+    const d = ownerDigests({ dir, ledgers, store: { trustLines: () => [] } as unknown as Store, placeOf: k => k, costTracked: false, expireHours: () => 72,
       notify: async () => { late.add('waiting', ['open', 'C1:1.1', 'l1', 'And the new one?']); return true } })
     await d.dailyNote(now)
     assert.deepEqual(openWaiting(ledgers.text('waiting')).map(i => i.what), ['Merge the old PR?', 'And the new one?'])
@@ -75,10 +75,25 @@ describe('the daily note lists each step Kage took alone (#667)', () => {
     clock = '2026-11-09T20:00:00Z'
     ledgers.add('trust-steps', ['C1:2.2', 'UTEAM0001', 'prod-read', 'db.example.test', 'T2'])
     const notes: string[] = []
-    const d = ownerDigests({ dir, ledgers, store: {} as Store, placeOf: k => k, costTracked: false, expireHours: () => 72, notify: async t => { notes.push(t); return true } })
+    const d = ownerDigests({ dir, ledgers, store: { trustLines: () => [] } as unknown as Store, placeOf: k => k, costTracked: false, expireHours: () => 72, notify: async t => { notes.push(t); return true } })
     await d.dailyNote(now)
     assert.match(notes[0]!, /Steps Kage took on its own \(1\)[\s\S]*db\.example\.test \(line T2\)/)
     assert.doesNotMatch(notes[0]!, /old\.example\.test/)
     assert.match(ledgers.events('2026-11-09').filter(e => e.kind === 'daily-note').map(e => e.detail).join(), /1 steps/)
+  })
+})
+
+describe('the daily note proposes a yes the owner keeps giving once, one time only (#793)', () => {
+  test('three yes once to one step are proposed with the command that saves them, and the next note does not repeat it', async () => {
+    const dir = mkdtempSync(`${tmpdir()}/digests-`)
+    const ledgers = openLedgers(dir, () => '2026-11-09T20:00:00Z')
+    const at = (d: number) => new Date(now - d * 86_400_000).toISOString()
+    const lines = [1, 2, 3].map(d => ({ id: `T${d}`, who: 'UTEAM0001', kind: 'step', reach: '_plans/x/run.py@0123456789ab', answer: 'yes' as const, once: true, link: 'l', at: at(d), state: 'live' }))
+    const notes: string[] = []
+    const d = ownerDigests({ dir, ledgers, store: { trustLines: () => lines } as unknown as Store, placeOf: k => k, costTracked: false, expireHours: () => 72, notify: async t => { notes.push(t); return true } })
+    await d.dailyNote(now)
+    assert.match(notes[0]!, /kage trust add UTEAM0001 step _plans\/x\/run\.py@0123456789ab/)
+    await d.dailyNote(now + 86_400_000)
+    assert.equal(notes.filter(n => /kage trust add/.test(n)).length, 1)
   })
 })
