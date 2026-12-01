@@ -116,34 +116,41 @@ export function commandWords(line: string, depth = 0): string[] {
   return depth >= DEPTH ? words : [...words, ...subs.flatMap(x => [x, ...commandWords(x, depth + 1)])]
 }
 
-type Executed = { file: string; dir: string | undefined; remote: boolean; how: 'runner' | 'command' } | { unknown: string }
+type Executed = { file: string; dir: string | undefined; remote: boolean; how: 'runner' | 'command' } | { unknown: string } | { written: string; dir: string | undefined; text: string }
+type At = { remote: boolean; depth: number; dir: string | undefined; vars: Map<string, string>; fromText: boolean }
 
 const SOURCES = new Set(['source', '.'])
 const SQL_TOOL = /^(psql|mysql|sqlite3|mongo|mongosh|[\w-]*sql)$/
 const READERS = new Set(['cat', 'grep', 'rg', 'wc', 'head', 'tail', 'sort', 'uniq', 'cut', 'tr', 'jq', 'awk', 'sed', 'read', 'while', 'diff', 'base64', 'shasum', 'md5', 'xxd', 'column', 'less', 'more', 'tee', 'paste', 'comm', 'join'])
-const CODE_FLAG = /^-(c|e|m|-eval|-command)$/
+const CODE_FLAG = /^-(c|e|m|p|-eval|-print|-command)$/
+const TEXT_SOURCES = new Set(['echo', 'printf'])
+const expand = (word: string, vars: Map<string, string>) => word.replace(/\$\{?(\w+)\}?/g, (m, name: string) => vars.get(name) ?? m)
 
-export function executedFiles(line: string, remote = false, depth = 0): Executed[] {
+export function executedFiles(line: string, remote = false, depth = 0, vars = new Map<string, string>()): Executed[] {
   if (depth >= DEPTH) return [{ unknown: 'a command nested too deep to read' }]
   const subs: string[] = []
-  let dir: string | undefined
+  let dir: string | undefined, before = ''
   const found = commands(line, subs).flatMap(c => {
-    const { tool, rest } = unwrap(c.argv)
-    if (tool === 'cd') { dir = positional(rest)[0]; return [] }
-    return executedBy(c, { remote, depth, dir })
+    const { tool, rest } = unwrap(c.argv), fromText = c.piped && TEXT_SOURCES.has(before)
+    before = tool
+    for (const a of tool === 'export' ? rest : tool ? [] : c.argv) { const m = /^(\w+)=(.*)$/s.exec(a); if (m) vars.set(m[1]!, expand(m[2]!, vars)) }
+    if (tool === 'cd') { dir = expand(positional(rest)[0] ?? '', vars) || undefined; return [] }
+    const out = c.argv.indexOf('>'), target = out >= 0 ? c.argv[out + 1] : tool === 'tee' ? positional(rest)[0] : undefined
+    if (c.heredoc !== undefined && target) return [{ written: expand(target, vars), dir, text: c.heredoc }]
+    return executedBy(c, { remote, depth, dir, vars, fromText })
   })
-  const readIn = (x: string): Executed[] => { const f = /^\s*(?:cat\s+|<\s*)([^\s;&|]+)\s*$/.exec(x)?.[1]; return f ? [/[$`*?]/.test(f) ? { unknown: 'a file named by a variable' } : { file: f, dir, remote, how: 'runner' }] : [] }
-  return [...found, ...subs.flatMap(x => [...readIn(x), ...executedFiles(x, remote, depth + 1)])]
+  const readIn = (x: string): Executed[] => { const f = /^\s*(?:cat\s+|<\s*)([^\s;&|]+)\s*$/.exec(x)?.[1]; if (!f) return []; const e = expand(f, vars); return [/[$`*?]/.test(e) ? { unknown: 'a file named by a variable' } : { file: e, dir, remote, how: 'runner' }] }
+  return [...found, ...subs.flatMap(x => [...readIn(x), ...executedFiles(x, remote, depth + 1, vars)])]
 }
 
-function executedBy({ argv, heredoc, piped }: Cmd, at: { remote: boolean; depth: number; dir: string | undefined }): Executed[] {
-  const file = (word: string, how: 'runner' | 'command' = 'runner'): Executed => /[$`*?]/.test(word) ? { unknown: 'a script named by a variable or a command' } : { file: word, dir: at.dir, remote: at.remote, how }
-  const nested = (text: string, remote = at.remote) => executedFiles(text, remote, at.depth + 1)
+function executedBy({ argv, heredoc, piped }: Cmd, at: At): Executed[] {
+  const file = (word: string, how: 'runner' | 'command' = 'runner'): Executed => { const e = expand(word, at.vars); return /[$`*?]/.test(e) ? { unknown: 'a script named by a variable or a command' } : { file: e, dir: at.dir, remote: at.remote, how } }
+  const nested = (text: string, remote = at.remote) => executedFiles(text, remote, at.depth + 1, at.vars)
   const { tool, rest, path } = unwrap(argv)
   const fed = READERS.has(tool) ? [] : argv.flatMap((a, i) => argv[i - 1] === '<' ? [file(a)] : [])
   const runner = SHELLS.has(tool) || INTERPRETERS.has(tool) || SQL_TOOL.test(tool) || tool.endsWith('-shell') || tool === 'ssh'
   if (runner && argv.some(a => base(a) === 'xargs')) return [...fed, { unknown: 'arguments read at run time by xargs' }]
-  if (runner && tool !== 'ssh' && piped && !rest.some(a => CODE_FLAG.test(a)) && !positional(rest).length) return [...fed, { unknown: 'code piped into a runner' }]
+  if (runner && tool !== 'ssh' && piped && !at.fromText && !rest.some(a => CODE_FLAG.test(a)) && !positional(rest).length) return [...fed, { unknown: 'code piped into a runner' }]
   if (tool === 'ssh') {
     let r = after(after(rest, SSH_VALUED).slice(1), SSH_VALUED)
     if (r[0] === '--') r = r.slice(1)

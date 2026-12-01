@@ -88,6 +88,11 @@ test("a script's body is judged, not its name", () => {
   assert.equal(floor('prod-odoo-shell _plans/invoice/create_invoice.py'), undefined)
 })
 
+test('a file the same step writes with a heredoc is judged on that heredoc, and a variable set earlier in the line is followed', () => {
+  for (const c of ["cat > q.sql <<'SQL'\nselect count(*) from leads\nSQL\nprodsql -f q.sql", "S=_plans/read; prod-odoo-shell $S/count.py", "S=_plans/read && prodsql \"select 1 where id in ($(cat $S/count.py))\"", 'echo "select 1" | prodsql', "ssh prod \"node -p 'process.version'\""]) assert.equal(floor(c), undefined, c)
+  for (const c of ["cat > q.sql <<'SQL'\ndelete from leads\nSQL\nprodsql -f q.sql", "cat > q.sql <<'SQL'\nselect 1\nSQL\nprodsql -f q.sql\ncat > q.sql <<'SQL'\ndelete from leads\nSQL\nprodsql -f q.sql", "S=_plans/user; prod-odoo-shell $S/deactivate.py", 'cat q.sql | prodsql']) assert.ok(floor(c), c)
+})
+
 test('a script a runner gets through a variable or a command, not a plain path, hits the floor, because Kage cannot read it first', () => {
   for (const c of ['S=/tmp/x; prod-odoo-shell "$S/stripe.py"', 'prod-odoo-shell $TMPDIR/check.py', 'python3 `ls *.py | head -1`', 'bash "$(mktemp)"']) assert.match(floor(c) ?? '', /cannot read/, c)
   assert.equal(floor("python3 -c 'print(1)'"), undefined)

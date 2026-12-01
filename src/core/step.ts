@@ -5,7 +5,7 @@ import { commandWords, executedFiles } from './shell-words.ts'
 export type Step = { command: string; scripts: { path: string; sha: string }[]; bodies: { path: string; text: string }[]; unread: string[]; decoded: string[] }
 
 const MAX_BODY = 64_000
-const DYNAMIC_SCRIPT = /(?:^|[\s;&|(])(?:\S*\/)?(?:python3?|node|bash|sh|zsh|ruby|perl|deno|bun|[\w.-]*-shell|[\w-]*sql)\s+(?:-[\w-]+\s+)*["']?(?:`|\$\()/
+const DYNAMIC_SCRIPT = /(?:^|[\s;&|(])(?:\S*\/)?(?:python3?|node|bash|sh|zsh|ruby|perl|deno|bun|[\w.-]*-shell|[\w-]*sql)\s+(?:-[\w-]+\s+)*["']?(?:`(?!\s*cat\s)|\$\((?!\s*(?:cat\s|<)))/
 const BASE64_WORD = /^[A-Za-z0-9+/]{12,}={0,2}$/
 const NAMED_FILE = /['"]([\w./~-]+\.(?:sql|sh|py))['"]/g
 const sha12 = (text: string) => createHash('sha256').update(text).digest('hex').slice(0, 12)
@@ -15,10 +15,12 @@ const joinDir = (dir: string | undefined, file: string) => !dir || /^[/~]/.test(
 export function stepOf(command: string, read: (path: string, dir: string | undefined) => string | undefined): Step {
   const step: Step = { command, scripts: [], bodies: [], unread: [], decoded: [] }
   const add = (path: string, text: string) => { if (step.bodies.some(b => b.path === path)) return; step.bodies.push({ path, text }); step.scripts.push({ path, sha: sha12(text) }) }
+  const written = new Map<string, string>()
   for (const e of executedFiles(command)) {
+    if ('written' in e) { written.set(joinDir(e.dir, e.written), e.text); continue }
     if ('unknown' in e) { step.unread.push(e.unknown); continue }
     if (e.remote) { step.unread.push(`${e.file} on another machine`); continue }
-    const text = read(e.file, e.dir)
+    const text = written.get(joinDir(e.dir, e.file)) ?? read(e.file, e.dir)
     if (text === undefined || text.length > MAX_BODY || text.includes('\0')) { if (e.how === 'runner' || scriptLike(e.file)) step.unread.push(e.file); continue }
     add(e.file, text)
     const at = joinDir(e.dir, e.file).replace(/\/?[^/]*$/, '') || undefined
