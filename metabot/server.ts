@@ -63,12 +63,13 @@ export function threadQueue(q: QueueDeps): (evs: MetaEvent[]) => void {
   const chains = new Map<string, Promise<unknown>>(), newest = new Map<string, string>()
   return evs => {
     for (const ev of evs) {
+      const logged = (outcome: Promise<string>) => outcome.then(o => q.log(`${ev.channel} ${ev.kind} ${o}`), e => q.log(`${ev.channel} ${ev.kind} error ${e instanceof Error ? e.message : e}`))
+      if (ev.kind === 'echo') { void logged(q.run(ev, false)); continue }
       const key = threadKey(ev), arrived = q.now()
-      if (ev.kind !== 'echo') newest.set(key, ev.id)
+      newest.set(key, ev.id)
       const next = (chains.get(key) ?? Promise.resolve())
-        .then(() => ev.kind === 'echo' ? undefined : q.wait(Math.max(0, arrived + q.settleMs - q.now())))
-        .then(() => q.run(ev, ev.kind !== 'echo' && newest.get(key) !== ev.id))
-        .then(outcome => q.log(`${ev.channel} ${ev.kind} ${outcome}`), e => q.log(`${ev.channel} ${ev.kind} error ${e instanceof Error ? e.message : e}`))
+        .then(() => q.wait(Math.max(0, arrived + q.settleMs - q.now())))
+        .then(() => logged(q.run(ev, newest.get(key) !== ev.id)))
         .finally(() => { if (chains.get(key) === next) { chains.delete(key); newest.delete(key) } })
       chains.set(key, next)
     }

@@ -31,7 +31,7 @@ export async function handle(ev: MetaEvent, d: Deps, newerWaiting = false): Prom
     if (!s.fallbackReply || !sendsTo(s.mode, ev.user, s.team)) return why
     try { for (const r of replyRequests(ev, s.fallbackReply, s.publicCommentLine)) await d.send(r) } catch { return `${why}_failed_send` }
     d.store.addLine(key, d.now(), 'bot', s.fallbackReply)
-    d.store.saveThread(key, counted(t, start))
+    d.store.saveThread(key, counted(d.store.thread(key), start))
     return `${why}_fallback`
   }
   if (s.mode === 'off' && ev.kind !== 'echo') return 'off'
@@ -40,7 +40,7 @@ export async function handle(ev: MetaEvent, d: Deps, newerWaiting = false): Prom
   const decision = decide(ev, t, start, s.ourAppId, s.limits)
   if (decision.act === 'human') {
     d.store.saveThread(key, { day: t?.day ?? new Date(start).toISOString().slice(0, 10), repliesToday: t?.repliesToday ?? 0, humanAt: start })
-    d.store.addLine(key, ev.at || start, 'person', '[a person answered in the Meta inbox]')
+    d.store.addLine(key, start, 'person', '[a person answered in the Meta inbox]')
     return done('human')
   }
   if (ev.kind === 'echo') return done('our_echo')
@@ -64,7 +64,7 @@ export async function handle(ev: MetaEvent, d: Deps, newerWaiting = false): Prom
   if (sendsTo(s.mode, ev.user, s.team)) {
     try { for (const r of replyRequests(ev, a.reply, s.publicCommentLine)) await d.send(r) } catch { return done('failed_send', a.label) }
     d.store.addLine(key, d.now(), 'bot', a.reply)
-    d.store.saveThread(key, counted(t, start))
+    d.store.saveThread(key, counted(d.store.thread(key), start))
     outcome = 'sent'
   } else d.store.addLine(key, d.now(), 'draft', `[${a.label}] ${a.reply}`)
 
