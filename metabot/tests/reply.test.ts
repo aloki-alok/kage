@@ -186,4 +186,16 @@ describe('a burst of messages in one thread', () => {
     assert.notEqual(await handle(msg('second'), d), 'sent')
     assert.equal(sent.length, 0)
   })
+
+  test('a person who answers while a reply is held gets no fallback line on top', async () => {
+    const { d, sent } = rig({ guard: 'HOLD: wrong price' })
+    d.settings.fallbackReply = 'Thanks!'
+    d.model = async (_m, json) => {
+      if (json) await handle({ kind: 'echo', channel: 'messenger', pageId: 'P1', user: 'U1', id: 'e-held', appId: 'INBOX', at: NOW }, d)
+      return json ? answer() : 'HOLD: wrong price'
+    }
+    assert.equal(await handle(msg(), d), 'human_took_over')
+    assert.equal(sent.length, 0)
+  })
 })
+
