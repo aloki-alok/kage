@@ -76,7 +76,7 @@ People|post|<dm or thread> <text>|Post as Kage in the DM with Kage or in a Slack
 People|waiting list||What Kage waits on you for, newest first, with a link to each|kage waiting list
 People|away|on [--until HH:MM] [note], or off|Set AFK mode: Kage watches threads that mention you and phones you for a P0. off ends it and says who wanted what|kage away on --until 18:30 at the dentist
 People|relay|allow <place or key>, allow channel <#name or id>, deny <same> or list|Let one thread, or every thread in a channel, use the SSM relay (ssh to hosts behind AWS SSM) though a teammate asked for its work. list shows who may|kage relay allow prod-monitor
-People|trust|list or revoke <id>|Show what Kage learned from your yeses, one line per teammate, kind and reach. revoke takes one back. Money, deletes, outside sends, production writes and secrets always ask|kage trust list
+People|trust|list, add <teammate id> <kind> <reach>, or revoke <id>|Show what Kage learned from your yeses, one line per teammate, kind and reach. add saves a standing yes from your terminal, and revoke takes one back. Money, deletes, outside sends, production writes and secrets always ask|kage trust list
 People|call||Kage phones you, and the call can do anything you can (needs KAGE_CALL_COMMAND)|kage call'
 
 help_for() {

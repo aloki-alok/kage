@@ -80,6 +80,23 @@ export function answerLines(asks: OpenAsk[], words: string): (AskRef & { answer:
   return [{ who: ask.who, kind: ask.kind, reach: ask.reach, answer, once: answer === 'yes' && /\bonce\b/i.test(plain) }]
 }
 
+const PROPOSE_AFTER = 3, PROPOSE_DAYS = 14, DAY = 86_400_000
+const PASTE_SAFE = /^[\w./~@*:-]+$/
+const tripleOf = (a: AskRef) => `${a.who}\t${a.kind}\t${a.reach}`
+
+export function proposals(lines: TrustLine[], proposed: string, now: number): AskRef[] {
+  const done = new Set(proposed.split('\n').filter(Boolean).map(l => l.split('\t').slice(-3).join('\t')))
+  const settled = new Set(lines.filter(l => !(l.answer === 'yes' && l.once)).map(tripleOf))
+  const counts = new Map<string, { ask: AskRef; n: number }>()
+  for (const l of lines.filter(l => l.answer === 'yes' && l.once && isLearnable(l.kind) && now - Date.parse(l.at) <= PROPOSE_DAYS * DAY)) {
+    const k = tripleOf(l), c = counts.get(k) ?? { ask: { who: l.who, kind: l.kind, reach: l.reach }, n: 0 }
+    counts.set(k, { ...c, n: c.n + 1 })
+  }
+  return [...counts.entries()].filter(([k, c]) => c.n >= PROPOSE_AFTER && !settled.has(k) && !done.has(k) && PASTE_SAFE.test(c.ask.reach)).map(([, c]) => c.ask)
+}
+
+export const proposalLine = (ps: AskRef[]) => ps.length ? [`*You said yes once to each of these ${PROPOSE_AFTER} times or more (${ps.length})*`, ...ps.map(p => `• <@${p.who}> ${p.kind} on ${oneLine(p.reach)}: \`kage trust add ${p.who} ${p.kind} ${oneLine(p.reach)}\``), 'Each is proposed once. Nothing is saved until you run the command.'].join('\n') : undefined
+
 export const savedLine = (a: AskRef) => `A yes saves this for <@${a.who}>: ${a.kind} on ${a.reach}, from now on. Say "yes once" to keep it to this time.`
 
 export function receiptLine(steps: string[][]): string | undefined {

@@ -112,6 +112,17 @@ describe('the owner commands', () => {
     const id = s.store.addTrustLine({ who: 'UTEAM0001', kind: 'prod-read', reach: 'h', answer: 'yes', once: false, link: 'l' }, 1)
     assert.deepEqual(s.hub.command('revoke', id), { ok: true, text: `revoked ${id}` })
     assert.deepEqual(s.hub.command('revoke', id), { refused: `no line ${id} to revoke` })
-    assert.deepEqual(s.hub.command('nope', 'all'), { refused: 'use revoke' })
+    assert.deepEqual(s.hub.command('nope', 'all'), { refused: 'use add or revoke' })
+  })
+  test('add saves a standing yes from the owner terminal, in its canonical form, and refuses a kind that never learns, a bad reach or a bad id', () => {
+    const s = setup()
+    assert.deepEqual(s.hub.command('add', 'UTEAM0001 step ~/work/plans/*-invoice/*.py'), { ok: true, text: 'added T1' })
+    assert.deepEqual(s.hub.command('add', 'UTEAM0002 prod-read prod'), { ok: true, text: 'added T2' })
+    assert.deepEqual(s.store.trustLines().map(l => [l.who, l.kind, l.reach, l.answer, l.once, l.state]), [['UTEAM0001', 'step', '~/work/plans/*-invoice/*.py', 'yes', false, 'live'], ['UTEAM0002', 'prod-read', 'prod', 'yes', false, 'live']])
+    for (const [line, why] of [['UTEAM0001 money pay the invoice', /never learns/], ['UTEAM0001 prod-shell anything', /never learns/], ['UTEAM0001 step *', /no step form/], ['UTEAM0001 step _plans/x.py', /no step form/], ['bob step ~/a/b/*.py', /Slack user id/], ['UTEAM0001 prod-read', /no prod-read form/]] as const) {
+      const r = s.hub.command('add', line)
+      assert.ok('refused' in r && why.test(r.refused), `${line}: ${JSON.stringify(r)}`)
+    }
+    assert.equal(s.store.trustLines().length, 2)
   })
 })

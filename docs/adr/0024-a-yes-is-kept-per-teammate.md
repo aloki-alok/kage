@@ -1,6 +1,6 @@
 # 0024. A yes from the owner is kept per teammate, kind and reach
 
-Status: Accepted. Cards for a teammate's tool call and a kagelet's approvals are not on the record yet. ADR 0027 adds the learnable kind `step`, a prod shell step pinned to its exact command and scripts.
+Status: Accepted. Cards for a teammate's tool call and a kagelet's approvals are not on the record yet. ADR 0027 adds the learnable kind `step`, a prod shell step pinned to its exact command and scripts. `kage trust add` in the owner's terminal also writes a line, and the daily note proposes one for a yes the owner gives once 3 times, but never writes it.
 
 ## Decision
 
