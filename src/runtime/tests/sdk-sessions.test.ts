@@ -41,6 +41,7 @@ function setup(o: { saved?: Record<string, string>; transcript?: boolean; silent
   const turns: [string, string[], object | undefined, true | undefined][] = []
   const tools: [string, string, string | undefined][] = []
   const posts: string[] = []
+  const steps: string[] = []
   const slack = {
     chat: { postMessage: async (a: { channel: string; text: string }) => {
       if (o.dmFails) throw new Error('slack down')
@@ -84,6 +85,7 @@ function setup(o: { saved?: Record<string, string>; transcript?: boolean; silent
     onDropped: (key, turn, reason) => { drops.push([key, turn.map(t => t.content), reason]) },
     onTurn: (key, tasks, limit, done) => { turns.push([key, tasks.map(t => t.content), limit, done]) },
     onTool: (key, tool, refused) => { tools.push([key, tool, refused]) },
+    steps: { started: (key, id, command, who) => { steps.push(`start ${key} ${id} ${who} ${command}`) }, ended: (key, id) => { steps.push(`end ${key} ${id ?? 'all'}`) } },
   })
   let n = 0
   d = new Dispatcher<ToSession>(s.runner, { max: 2, idleMs: 60_000, connectMs: 60_000, evictMs: 1, newId: () => ID.slice(0, -1) + n++, ...o.saved && { saved: o.saved } })
@@ -93,7 +95,7 @@ function setup(o: { saved?: Record<string, string>; transcript?: boolean; silent
     origin: { channel: o.channel ?? 'C1', ts: '5.5' },
   })
   const idOf = (text: string) => cardAt(openLedgers(dir).text('posted'), 'DBOT', `9.${posts.lastIndexOf(text) + 1}`)!
-  return { sdk, posts, d, s, task, idOf, approvals, results, tokens, blocks, drops, turns, call, servers, tools, keysDropped }
+  return { sdk, posts, d, s, task, idOf, approvals, results, tokens, blocks, drops, turns, call, servers, tools, keysDropped, steps }
 }
 
 async function kageTools(run: { options: any }) {
@@ -193,6 +195,52 @@ describe('Kage sessions on the Agent SDK', () => {
     assert.deepEqual(t.turns.map(x => [x[1], x[3]]), [[['Task from Sam: one'], true], [['Task from the owner: two'], true], [['Task from Sam: three'], true]])
     t.s.runner.stop('C1:5.5')
     assert.deepEqual(t.turns.at(-1)![1], ['Task from Sam: four'])
+  })
+  test("the owner's answer that a teammate's turn never read runs after it with the owner's tools and the SSM relay token (#789)", async () => {
+    const t = setup({ browser: true, transcript: true })
+    t.d.task('C1:5.5', t.task({ fromOwner: false, content: 'Task from Sam: send the test mail' }), 0)
+    await tick()
+    const lean = t.sdk.runs[0]!
+    lean.emit({ type: 'system', subtype: 'session_state_changed', state: 'running' })
+    assert.equal(lean.options.env.KAGE_SSM_TOKEN, undefined)
+    t.d.task('C1:5.5', t.task({ content: 'Task from the owner: sure' }), 1)
+    await tick()
+    lean.emit({ type: 'result', total_cost_usd: 1 })
+    await tick()
+    const guard = async (tool_name: string) => (await lean.options.hooks.PreToolUse[0].hooks[0]({ hook_event_name: 'PreToolUse', tool_name, tool_input: {} }, undefined, { signal: signal() })).hookSpecificOutput?.permissionDecision
+    assert.equal(await guard('mcp__gmail__search'), 'deny')
+    lean.emit({ type: 'command_lifecycle', command_uuid: lean.uuids[1], state: 'completed' })
+    lean.emit({ type: 'result', total_cost_usd: 1 })
+    lean.emit({ type: 'system', subtype: 'session_state_changed', state: 'idle' })
+    await tick(30)
+    const owner = t.sdk.runs.at(-1)!
+    assert.notEqual(owner, lean)
+    assert.match(String(owner.said.at(-1)), /runs now with the owner's tools[^\n]*\nTask from the owner: sure/)
+    assert.deepEqual(await owners(owner), { connectors: true, browser: true })
+    assert.equal(owner.options.env.KAGE_SSM_TOKEN, 'tok-C1:5.5')
+    t.s.runner.stop('C1:5.5')
+  })
+  test("a teammate's shell step is reported to the step gate with the teammate from the hub's task line, the owner's never is, and a tool result or the turn's end clears it (#790)", async () => {
+    const t = setup({ transcript: true })
+    t.d.task('C1:5.5', t.task({ fromOwner: false, content: 'Teammate task (U0SAM1, Sam, not the owner): Task from Sam: check prod' }), 0)
+    await tick()
+    const run = t.sdk.runs[0]!
+    run.emit({ type: 'system', subtype: 'session_state_changed', state: 'running' })
+    const hook = (command: string, id: string) => run.options.hooks.PreToolUse[0].hooks[0]({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command } }, id, { signal: signal() })
+    await hook("ssh prod 'uptime'", 'tu1')
+    assert.deepEqual(t.steps, ["start C1:5.5 tu1 U0SAM1 ssh prod 'uptime'"])
+    run.emit({ type: 'user', parent_tool_use_id: null, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'tu1', content: 'up 3 days' }] } })
+    await tick()
+    assert.deepEqual(t.steps.at(-1), 'end C1:5.5 tu1')
+    run.emit({ type: 'result', total_cost_usd: 1 })
+    await tick()
+    assert.deepEqual(t.steps.at(-1), 'end C1:5.5 all')
+    const own = setup({ transcript: true })
+    own.d.task('C2:5.5', own.task({ channel: 'C2', content: 'Task from the owner: check prod' }), 0)
+    await tick()
+    await own.sdk.runs[0]!.options.hooks.PreToolUse[0].hooks[0]({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: "ssh prod 'uptime'" } }, 'tu9', { signal: signal() })
+    assert.deepEqual(own.steps.filter(x => x.startsWith('start')), [])
+    t.s.runner.stop('C1:5.5'); own.s.runner.stop('C2:5.5')
   })
   test('a task sent between a turn\'s result and its idle state ends as done at the result of the turn the CLI started it in', async () => {
     const t = setup()
@@ -366,7 +414,7 @@ describe('Kage sessions on the Agent SDK', () => {
     assert.equal(await guard('mcp__gmail__search'), 'deny')
     t.sdk.runs[0]!.emit({ type: 'result', total_cost_usd: 1 })
     await tick()
-    assert.equal(await guard('mcp__gmail__search'), undefined)
+    assert.equal(await guard('mcp__gmail__search'), 'deny')
     t.s.runner.stop('C1:5.5')
   })
   test("after a hub restart, the owner's thread resumes with Kage's owner-only tools on its first task (#274)", async () => {
@@ -1276,7 +1324,7 @@ describe('Kage sessions on the Agent SDK', () => {
     assert.equal(o.settings.sandbox, undefined)
     for (const r of ['Read(//cfg/secrets.json)', 'Read(//cfg/env*)', 'Read(//cfg/session.env)', 'Edit(//cfg/config.json)']) assert.ok(o.settings.permissions.deny.includes(r), r)
   })
-  test('an owner-trusted thread gets the SSM relay token and socket in its env, any other thread gets neither, and the sandbox stays whole (#161)', async () => {
+  test('an owner-trusted thread gets the SSM relay token and socket in its env, any other thread gets neither but still runs the stand-in first, so ssh fails at once instead of hanging in the sandbox (#161, #787)', async () => {
     const t = setup({ trusted: ['C1:5.5'] })
     t.d.task('C1:5.5', t.task(), 0)
     t.d.task('C2:5.5', t.task({ channel: 'C2', fromOwner: false }), 0)
@@ -1290,15 +1338,15 @@ describe('Kage sessions on the Agent SDK', () => {
     const other = t.sdk.runs[1]!.options
     assert.equal(other.env.KAGE_SSM_TOKEN, undefined)
     assert.equal(other.env.KAGE_SSM_SOCK, undefined)
-    assert.equal(other.env.PATH, process.env.PATH, 'no token, no stand-in on PATH')
+    assert.equal(other.env.PATH, `/code/kage/cli/ssm-plugin-shim:${process.env.PATH}`, 'no token, and still the stand-in first on PATH')
   })
-  test('every session with a relay token also gets the stand-in folder in KAGE_SSM_SHIM, and a session with none does not', async () => {
+  test('every session gets the stand-in folder in KAGE_SSM_SHIM, with a relay token or without one (#787)', async () => {
     const t = setup({ trusted: ['C1:5.5'] })
     t.d.task('C1:5.5', t.task(), 0)
     t.d.task('C2:5.5', t.task({ channel: 'C2', fromOwner: false }), 0)
     await tick()
     assert.equal(t.sdk.runs[0]!.options.env.KAGE_SSM_SHIM, '/code/kage/cli/ssm-plugin-shim')
-    assert.equal(t.sdk.runs[1]!.options.env.KAGE_SSM_SHIM, undefined)
+    assert.equal(t.sdk.runs[1]!.options.env.KAGE_SSM_SHIM, '/code/kage/cli/ssm-plugin-shim')
   })
   test("the owner's message in a teammate's thread reopens it with the relay tokens, and the relay is open only while a turn is the owner's alone", async () => {
     const t = setup({ transcript: true })

@@ -19,9 +19,9 @@ test('with no tmux session for this name, no pane is running and nothing throws'
   assert.equal(t.runner.busy('C1:1.1'), false)
 })
 
-test('a pane launches claude with the sandbox settings, and the SSM token only when one was issued', () => {
+test('a pane launches claude with the sandbox settings and the SSM stand-in first on PATH, and the token only when one was issued (#787)', () => {
   const settings = { autoMemoryDirectory: '/m', ...protectConfig('/c/kage/env', '/code', '/home/o', true) }
-  const a = paneArgs({ key: 'C1:1.1', id: 'id1', project: '/p', cwd: '/w', envFile: '/c/kage/env', claude: 'claude --x', settings, linkToken: 'link-C1' })
+  const a = paneArgs({ key: 'C1:1.1', id: 'id1', project: '/p', cwd: '/w', envFile: '/c/kage/env', claude: 'claude --x', settings, linkToken: 'link-C1', shim: '/code/cli/ssm-plugin-shim' })
   const run = a.at(-1)!
   assert.equal(run.match(/--settings/g)?.length, 2, 'one per branch of the resume/new loop')
   assert.ok(run.includes('--settings "$KAGE_PANE_SETTINGS"'))
@@ -33,8 +33,9 @@ test('a pane launches claude with the sandbox settings, and the SSM token only w
   assert.equal(sent.autoMemoryDirectory, '/m')
   assert.equal(env.KAGE_SSM_TOKEN, undefined)
   assert.equal(env.KAGE_LINK_TOKEN, 'link-C1')
-  assert.equal(env.PATH, undefined)
-  const b = paneArgs({ key: 'C1:1.1', id: 'id1', project: '/p', cwd: '/w', envFile: '/c/kage/env', claude: 'claude', settings, linkToken: 'link-C1', ssm: { token: 'tok', sock: '/c/kage/ssm.sock', shim: '/code/cli/ssm-plugin-shim' } })
+  assert.equal(env.PATH, `/code/cli/ssm-plugin-shim:${process.env.PATH}`)
+  assert.equal(env.KAGE_SSM_SOCK, undefined)
+  const b = paneArgs({ key: 'C1:1.1', id: 'id1', project: '/p', cwd: '/w', envFile: '/c/kage/env', claude: 'claude', settings, linkToken: 'link-C1', shim: '/code/cli/ssm-plugin-shim', ssm: { token: 'tok', sock: '/c/kage/ssm.sock' } })
   assert.ok(b.includes('KAGE_SSM_TOKEN=tok') && b.includes('KAGE_SSM_SOCK=/c/kage/ssm.sock'))
   assert.ok(b.includes(`PATH=/code/cli/ssm-plugin-shim:${process.env.PATH}`))
 })

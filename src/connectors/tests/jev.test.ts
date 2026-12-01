@@ -1,6 +1,6 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { jevAfk, jevCheck, jevTriage } from '../jev.ts'
+import { jevAfk, jevCheck, jevStep, jevTriage } from '../jev.ts'
 import type { JevConfig } from '../../core/jev.ts'
 
 const config: JevConfig = { key: 'apikey_secret', model: 'jev-latest', threshold: 0.5, agents: ['A0AGENT01'], url: 'https://jev.example.com/v1' }
@@ -147,3 +147,19 @@ describe('AFK triage with Jev', () => {
     clearTimeout(alive)
   })
 })
+
+describe('asking Jev about a teammate step (#792)', () => {
+  test('Jev gets the masked command alone, and its answer becomes a run or not', async () => {
+    const { f, calls } = answering(200, { answers: { category: { probabilities: { routine: 0.96 } }, needs_owner: { noul: 0.04 } } })
+    assert.deepEqual(await jevStep(config, { fetch: f })('ssh prod uptime'), { run: true, routine: 0.96, owner: 0.04 })
+    const sent = JSON.parse(String(calls[0]!.init.body))
+    assert.equal(sent.state, 'Command: ssh prod uptime')
+    assert.deepEqual(Object.keys(sent.questions), ['category', 'needs_owner'])
+  })
+  test('a failed call, an HTTP error or an answer with no scores is an error, never a run', async () => {
+    assert.ok('error' in await jevStep(config, { fetch: answering(401, {}).f })('x'))
+    assert.ok('error' in await jevStep(config, { fetch: answering(200, { answers: {} }).f })('x'))
+    assert.ok('error' in await jevStep(config, { fetch: (async () => { throw new TypeError('offline') }) as unknown as typeof fetch })('x'))
+  })
+})
+

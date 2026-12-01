@@ -126,4 +126,16 @@ describe('a reach has one form, so a reworded ask still matches its line', () =>
     assert.equal(reachForm('site-read', 'not a site at all'), undefined)
     assert.equal(reachForm('money', 'Pay the invoice'), 'Pay the invoice')
   })
+  test('a yes always to a step covers only that exact pinned step, and a reach that is not a pinned step cannot be saved (#791)', () => {
+    const pinned = '_plans/invoice/create_invoice.py@0123456789ab'
+    assert.equal(reachForm('step', pinned), pinned)
+    for (const r of ['prod-odoo-shell anything', '_plans/x.py', 'x@0123', 'a b@0123456789ab']) assert.equal(reachForm('step', r), undefined, r)
+    assert.equal(decide([line('step', pinned)], { who: 'UTEAM0001', kind: 'step', reach: pinned }).do, 'go')
+    assert.equal(decide([line('step', pinned)], { who: 'UTEAM0001', kind: 'step', reach: '_plans/invoice/create_invoice.py@ffffffffffff' }).do, 'ask')
+    assert.equal(decide([line('step', pinned)], { who: 'UOTHER001', kind: 'step', reach: pinned }).do, 'ask')
+  })
+  test('a step yes may name a folder pattern with a fixed folder of two parts or more before its first star, never a pattern that reaches everywhere', () => {
+    for (const r of ['~/work/plans/*-invoice/*.py', '/srv/jobs/*.py']) assert.equal(reachForm('step', r), r, r)
+    for (const r of ['*', '~/*', '/x/*.py', '~/a/**/b.py', '~/a/b/**/c.py', 'a b/*/x.py', '~/a/b/*.py; rm']) assert.equal(reachForm('step', r), undefined, r)
+  })
 })
