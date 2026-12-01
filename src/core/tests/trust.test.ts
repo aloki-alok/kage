@@ -134,4 +134,8 @@ describe('a reach has one form, so a reworded ask still matches its line', () =>
     assert.equal(decide([line('step', pinned)], { who: 'UTEAM0001', kind: 'step', reach: '_plans/invoice/create_invoice.py@ffffffffffff' }).do, 'ask')
     assert.equal(decide([line('step', pinned)], { who: 'UOTHER001', kind: 'step', reach: pinned }).do, 'ask')
   })
+  test('a step yes may name a folder pattern with a fixed folder of two parts or more before its first star, never a pattern that reaches everywhere', () => {
+    for (const r of ['~/work/plans/*-invoice/*.py', '/srv/jobs/*.py']) assert.equal(reachForm('step', r), r, r)
+    for (const r of ['*', '~/*', '/x/*.py', '~/a/**/b.py', '~/a/b/**/c.py', 'a b/*/x.py', '~/a/b/*.py; rm']) assert.equal(reachForm('step', r), undefined, r)
+  })
 })
