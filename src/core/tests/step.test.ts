@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { posix } from 'node:path'
 import { floorOf, maskForJev, stepJevVerdict, stepOf, stepReach } from '../step.ts'
 
 const FILES: Record<string, string> = {
@@ -16,8 +17,12 @@ const FILES: Record<string, string> = {
   'cleanup.sh': 'rm -rf /var/lib/odoo/filestore\n',
   'report.sql': 'SELECT id, name FROM res_partner LIMIT 10;',
   'wipe.sql': 'DELETE FROM queue_job;',
+  'drop.sh': 'psql -c "DELETE FROM users"\n',
+  'run.py': 'import subprocess\nq = open("q.sql").read()\nsubprocess.run(["ssh", "h", q])\n',
+  'q.sql': 'DELETE FROM users;\n',
+  'tidy.sh': 'echo tidy\n',
 }
-const read = (path: string) => FILES[path.replace(/^\.\//, '')]
+const read = (path: string, dir?: string) => FILES[posix.join(dir ?? '.', path)]
 const floor = (command: string) => floorOf(stepOf(command, read))
 
 const FLOOR = [
@@ -88,6 +93,20 @@ test('a script a runner gets through a variable or a command, not a plain path, 
   assert.equal(floor("python3 -c 'print(1)'"), undefined)
 })
 
+test('a script run by its path, by source or by eval has its body judged, the same as one run through bash', () => {
+  for (const c of ['bash drop.sh', './drop.sh', 'source drop.sh', '. ./drop.sh', 'eval "$(cat drop.sh)"', 'cd sub && ../drop.sh']) assert.ok(floor(c), c)
+  assert.equal(floor('./tidy.sh'), undefined)
+})
+
+test('a script that reads its SQL from another file is judged on that file too', () => {
+  assert.match(floor('python3 run.py') ?? '', /delete.*q\.sql/)
+})
+
+test('a file run on another machine, or arguments fed in at run time, hit the floor because Kage cannot read them first', () => {
+  for (const c of ["ssh h './tidy.sh'", "ssh h 'bash tidy.sh'", "ssh h 'cd /x && ./cleanup.sh'", `ssh h 'psql -c "$(cat /tmp/q)"'`, "ssh h 'odoo shell < /tmp/x.py'", "ssh h 'bash ~/scripts/x.sh'", 'xargs -a q.sql -I{} ssh h {}', 'docker exec odoo python3 /app/clean.py']) assert.match(floor(c) ?? '', /cannot read/, c)
+  for (const c of ["ssh prod 'tail -100 /var/log/odoo/odoo.log | grep ERROR'", "ssh prod 'wc -l < /var/log/syslog'", '/opt/homebrew/bin/gh pr view 12', "python3 -c 'print(1)'"]) assert.equal(floor(c), undefined, c)
+})
+
 test('a script Kage cannot read hits the floor, and so does one too big to read', () => {
   assert.match(floor('prod-odoo-shell _plans/missing/script.py')!, /cannot read/)
   const big = floorOf(stepOf('bash huge.sh', () => 'x'.repeat(70_000)))
@@ -110,6 +129,12 @@ test('what Jev sees is the command alone, with personal and secret values masked
   assert.ok(m.length <= 2000)
 })
 
+test('Jev never sees a value compared in SQL, the body of a heredoc, or a known token', () => {
+  const m = maskForJev(`psql -c "select * from customers where name='Priya Sharma' and city in ('Pune','Goa')" && curl -u sk_live_abc123def456: https://x.io && cat > s.py <<'E'\nPASS=hunter2\nE`)
+  for (const leak of ['Priya', 'Pune', 'Goa', 'sk_live_abc123def456', 'hunter2']) assert.ok(!m.includes(leak), `${leak} leaked: ${m}`)
+  assert.match(m, /where name=/)
+})
+
 test("a standing yes pins the exact step: the same command and script give the same reach, a changed script or argument gives a new one", () => {
   const reach = (command: string, edit = '') => stepReach(stepOf(command, p => read(p) === undefined ? undefined : `${read(p)}${edit}`))
   const base = reach('prod-odoo-shell _plans/invoice/create_invoice.py')
@@ -118,6 +143,7 @@ test("a standing yes pins the exact step: the same command and script give the s
   assert.notEqual(reach('prod-odoo-shell _plans/invoice/create_invoice.py', '\n# edited'), base)
   assert.notEqual(reach('prod-odoo-shell _plans/invoice/create_invoice.py --post'), base)
   assert.match(reach(`ssh prod 'tail -100 /var/log/odoo/odoo.log'`), /^ssh@[0-9a-f]{12}$/)
+  assert.notEqual(stepReach(stepOf('./tidy.sh', () => 'echo a')), stepReach(stepOf('./tidy.sh', () => 'echo b')))
   assert.ok(reach(`prod-odoo-shell ${'a/'.repeat(120)}x.py`).length <= 200)
 })
 

@@ -1,28 +1,31 @@
 import { createHash } from 'node:crypto'
-import { commandWords, heldCommand } from './held.ts'
+import { heldCommand } from './held.ts'
+import { commandWords, executedFiles } from './shell-words.ts'
 
 export type Step = { command: string; scripts: { path: string; sha: string }[]; bodies: { path: string; text: string }[]; unread: string[]; decoded: string[] }
 
-const SCRIPT = /^[\w./~-]+\.(py|sql|sh|bash|zsh|js|mjs|ts|rb)$/
 const MAX_BODY = 64_000
-const RUNNERS = new Set(['python', 'python3', 'node', 'bash', 'sh', 'zsh', 'ruby', 'perl', 'deno', 'bun', 'tsx', 'ts-node', '<', '-f', '--file'])
-const runs = (word: string | undefined) => !!word && (RUNNERS.has(word.slice(word.lastIndexOf('/') + 1)) || /-shell$/.test(word))
-const DYNAMIC_SCRIPT = /(?:^|[\s;&|(/])(?:python3?|node|bash|sh|zsh|ruby|perl|deno|bun|tsx|ts-node|[\w.-]*-shell)\s+(?:-[\w-]+\s+)*["']?[$`]|(?:\s-f|--file)\s+["']?[$`]/
+const DYNAMIC_SCRIPT = /(?:^|[\s;&|(])(?:\S*\/)?(?:python3?|node|bash|sh|zsh|ruby|perl|deno|bun|[\w.-]*-shell|[\w-]*sql)\s+(?:-[\w-]+\s+)*["']?(?:`|\$\()/
 const BASE64_WORD = /^[A-Za-z0-9+/]{12,}={0,2}$/
+const NAMED_FILE = /['"]([\w./~-]+\.(?:sql|sh|py))['"]/g
 const sha12 = (text: string) => createHash('sha256').update(text).digest('hex').slice(0, 12)
+const scriptLike = (file: string) => /^\.\.?\//.test(file) || /\.(py|sql|sh|bash|zsh|js|mjs|ts|rb)$/.test(file)
+const joinDir = (dir: string | undefined, file: string) => !dir || /^[/~]/.test(file) ? file : `${dir}/${file}`
 
 export function stepOf(command: string, read: (path: string, dir: string | undefined) => string | undefined): Step {
-  const words = commandWords(command)
   const step: Step = { command, scripts: [], bodies: [], unread: [], decoded: [] }
-  const dirAt = (i: number) => words.slice(0, i).reduce<string | undefined>((dir, w, j) => words[j - 1] === 'cd' ? w : dir, undefined)
-  for (const [path, dir] of new Map(words.flatMap((w, i) => SCRIPT.test(w) && runs(words[i - 1]) ? [[w, dirAt(i)] as const] : []))) {
-    const text = read(path, dir)
-    if (text === undefined || text.length > MAX_BODY) { step.unread.push(path); continue }
-    step.bodies.push({ path, text })
-    step.scripts.push({ path, sha: sha12(text) })
+  const add = (path: string, text: string) => { if (step.bodies.some(b => b.path === path)) return; step.bodies.push({ path, text }); step.scripts.push({ path, sha: sha12(text) }) }
+  for (const e of executedFiles(command)) {
+    if ('unknown' in e) { step.unread.push(e.unknown); continue }
+    if (e.remote) { step.unread.push(`${e.file} on another machine`); continue }
+    const text = read(e.file, e.dir)
+    if (text === undefined || text.length > MAX_BODY || text.includes('\0')) { if (e.how === 'runner' || scriptLike(e.file)) step.unread.push(e.file); continue }
+    add(e.file, text)
+    const at = joinDir(e.dir, e.file).replace(/\/?[^/]*$/, '') || undefined
+    for (const [, named] of text.matchAll(NAMED_FILE)) { const body = read(named!, at); if (body !== undefined && body.length <= MAX_BODY) add(named!, body) }
   }
-  if (DYNAMIC_SCRIPT.test(command)) step.unread.push('a script named by a variable or a command')
-  if (/\bbase64\s+(-d|-D|--decode)\b/.test(command)) step.decoded = words.filter(w => BASE64_WORD.test(w)).map(w => Buffer.from(w, 'base64').toString('utf8'))
+  if (DYNAMIC_SCRIPT.test(command)) step.unread.push('a script named by a command')
+  if (/\bbase64\s+(-d|-D|--decode)\b/.test(command)) step.decoded = commandWords(command).filter(w => BASE64_WORD.test(w)).map(w => Buffer.from(w, 'base64').toString('utf8'))
   return step
 }
 
@@ -68,10 +71,13 @@ export function floorOf(step: Step): string | undefined {
 }
 
 const MASKS: [RegExp, string][] = [
+  [/(<<-?\s*['"]?(\w+)['"]?)[^\n]*\n[\s\S]*?\n\2(?=\n|$)/g, '$1 <heredoc> $2'],
+  [/((?:=|<>|!=|\b(?:i?like|in|values)\s*\(?|,)\s*)'[^']*'/gi, "$1'<v>'"],
   [/\/(Users|home)\/[^/\s'"]+/g, '~'],
   [/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, '<email>'],
   [/([?&][\w.-]+=)[^&\s'"]+/g, '$1<value>'],
   [/\b(key|token|secret|password|passwd|auth|bearer)(\s*[=:]\s*|\s+)[^\s'"]+/gi, '$1$2<secret>'],
+  [/\b(sk|pk|rk)_(live|test)_\w+|\bxox[abposr]-[\w-]+|\b(AKIA|ASIA)[A-Z0-9]{16}\b|(?<=\bcurl\b[^|;&\n]*)(-u|--user)\s+\S+/g, '<secret>'],
   [/[A-Za-z0-9_+/=-]{24,}/g, '<secret>'],
   [/\+?\d[\d\s-]{7,}\d/g, '<number>'],
   [/\d{6,}/g, '<number>'],

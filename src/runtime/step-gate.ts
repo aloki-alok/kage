@@ -19,9 +19,11 @@ type StepGateOptions = {
 }
 
 const NO_RELAY = 'no relay for this session'
+const BACKGROUND = /(?:^|[^&|>])&\s*(?:$|[;)\n])|\b(nohup|setsid|disown|systemd-run|launchctl|crontab|at)\s|\b(screen\s+-\w*d|tmux\s+new\S*\s[^;&|]*-d)/
 
 export function stepGate(o: StepGateOptions) {
   const running = new Map<string, Map<string, Running>>()
+  const backgrounded = new Set<string>()
 
   async function judge(r: Running & { who: string }): Promise<Verdict> {
     const step = stepOf(r.command, o.read), reach = stepReach(step)
@@ -42,7 +44,8 @@ export function stepGate(o: StepGateOptions) {
   }
 
   return {
-    started(key: string, id: string, command: string, who: string | undefined) {
+    started(key: string, id: string, command: string, who: string | undefined, background = false) {
+      if (background || BACKGROUND.test(command)) backgrounded.add(key)
       const steps = running.get(key) ?? new Map<string, Running>()
       steps.set(id, { command, who })
       running.set(key, steps)
@@ -59,6 +62,7 @@ export function stepGate(o: StepGateOptions) {
       const mode = o.mode()
       const steps = [...running.get(key)?.values() ?? []]
       if (mode === 'off' || steps.length !== 1) return { ok: false, why: mode === 'off' || !steps.length ? NO_RELAY : `${NO_RELAY}: several shell steps run at once, so none is cleared` }
+      if (backgrounded.has(key)) return { ok: false, why: `${NO_RELAY}: a step in this thread was started in the background and may still be running, so no step here is cleared without the owner` }
       const r = steps[0]!
       if (!r.who) return { ok: false, why: `${NO_RELAY}: only a listed teammate's own turn can have a step cleared` }
       const first = !r.verdict

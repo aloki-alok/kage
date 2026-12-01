@@ -119,3 +119,20 @@ test('a cleared step holds its relay only while that tool call runs, so a later 
   await unsure.gate.allow('C1:1.1')
   assert.equal(unsure.gate.passOf('C1:1.1'), undefined)
 })
+
+test('once a step starts in the background, no later step in that thread is cleared, because its process may still open a relay', async () => {
+  for (const [command, background] of [["bash -c 'sleep 5; ssh h uptime' &", false], ['nohup ./watch.sh > out.log', false], ['setsid ./watch.sh', false], ["ssh prod 'uptime'", true]] as const) {
+    const t = setup()
+    t.gate.started('C1:1.1', 'tu1', command, SAM, background)
+    assert.equal((await t.gate.allow('C1:1.1')).ok, false, command)
+    t.gate.ended('C1:1.1', 'tu1')
+    t.gate.ended('C1:1.1')
+    t.gate.started('C1:1.1', 'tu2', 'sleep 10', SAM)
+    const r = await t.gate.allow('C1:1.1')
+    assert.equal(r.ok, false, command)
+    assert.match((r as { why: string }).why, /background/)
+  }
+  const t = setup()
+  t.gate.started('C1:1.1', 'tu1', "ssh prod 'uptime' && ls", SAM)
+  assert.deepEqual(await t.gate.allow('C1:1.1'), { ok: true })
+})

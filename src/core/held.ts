@@ -1,110 +1,13 @@
-type Cmd = { argv: string[]; piped: boolean; heredoc?: string }
+import { DEPTH, INTERPRETERS, SHELLS, SSH_VALUED, after, base, commands, positional, unwrap, type Cmd } from './shell-words.ts'
 
 const PROTECTED = new Set(['main', 'master', 'production', 'prod', 'release', 'stable'])
 const WRITE_METHODS = /^(POST|PUT|PATCH|DELETE)$/i
 const SYSTEM_DIR = /^\/+(etc|usr|bin|sbin|System|Library|root|opt|boot|lib|lib64|private\/etc)(\/|$)|^\/+(private\/)?var\/(?!tmp\/|folders\/)/
-const DEPTH = 4
-const REDIRECTS = new Set(['>', '<', '<<'])
 
-type Lex = { line: string; subs: string[]; out: Cmd[]; argv: string[]; w: string | undefined; piped: boolean; heredoc: string | undefined; delims: { word: string; strip: boolean }[] }
-
-const word = (x: Lex) => { if (x.w !== undefined) x.argv.push(x.w); x.w = undefined }
-const end = (x: Lex, pipe: boolean) => { word(x); if (x.argv.length) x.out.push({ argv: x.argv, piped: x.piped, ...x.heredoc !== undefined && { heredoc: x.heredoc } }); x.argv = []; x.piped = pipe; x.heredoc = undefined }
-function sub(x: Lex, open: number): number {
-  const { line } = x
-  let depth = 0
-  for (let j = open; j < line.length; j++) { if (line[j] === '(') depth++; else if (line[j] === ')' && --depth === 0) { x.subs.push(line.slice(open + 1, j)); return j } }
-  x.subs.push(line.slice(open + 1))
-  return line.length
-}
-
-function doubleQuoted(x: Lex, i: number): number {
-  const { line } = x
-  let s = ''
-  for (i++; i < line.length && line[i] !== '"'; i++) {
-    if (line[i] === '\\' && i + 1 < line.length) s += line[++i]
-    else if (line[i] === '$' && line[i + 1] === '(') { const j = sub(x, i + 1); s += line.slice(i, j + 1); i = j }
-    else if (line[i] === '`') { const j = line.indexOf('`', i + 1); x.subs.push(line.slice(i + 1, j < 0 ? undefined : j)); i = j < 0 ? line.length : j }
-    else s += line[i]
-  }
-  x.w = (x.w ?? '') + s
-  return i
-}
-
-function newline(x: Lex, i: number): number {
-  const { line } = x
-  let at = i + 1
-  const bodies = x.delims.map(d => {
-    const lines: string[] = []
-    while (at < line.length) {
-      const nl = line.indexOf('\n', at), l = line.slice(at, nl < 0 ? undefined : nl)
-      at = nl < 0 ? line.length : nl + 1
-      if ((d.strip ? l.replace(/^\t+/, '') : l) === d.word) break
-      lines.push(l)
-    }
-    return lines.join('\n')
-  })
-  if (x.delims.length) { x.heredoc = bodies.join('\n'); x.delims.length = 0; i = at - 1 }
-  end(x, false)
-  return i
-}
-
-function heredocStart(x: Lex, i: number): number {
-  const { line } = x
-  word(x); i += 2
-  const strip = line[i] === '-'
-  if (strip) i++
-  while (line[i] === ' ') i++
-  let d = ''
-  for (; i < line.length && !/[\s;&|<>()]/.test(line[i]!); i++) if (!`'"\\`.includes(line[i]!)) d += line[i]
-  i--
-  x.delims.push({ word: d, strip }); x.argv.push('<<')
-  return i
-}
-
-function commands(line: string, subs: string[]): Cmd[] {
-  const x: Lex = { line, subs, out: [], argv: [], w: undefined, piped: false, heredoc: undefined, delims: [] }
-  for (let i = 0; i < line.length; i++) {
-    const c = line[i]!
-    if (c === "'") { const j = line.indexOf("'", i + 1); x.w = (x.w ?? '') + line.slice(i + 1, j < 0 ? undefined : j); i = j < 0 ? line.length : j }
-    else if (c === '"') i = doubleQuoted(x, i)
-    else if (c === '\\') { if (line[i + 1] === '\n') i++; else x.w = (x.w ?? '') + (line[++i] ?? '') }
-    else if (c === '#' && x.w === undefined) { const j = line.indexOf('\n', i); i = j < 0 ? line.length : j - 1 }
-    else if (c === '\n') i = newline(x, i)
-    else if (c === ' ' || c === '\t') word(x)
-    else if (c === '|' && line[i + 1] !== '|') end(x, true)
-    else if (';&|()`'.includes(c) || (c === '$' && line[i + 1] === '(')) { if (c === '$' || ((c === '&' || c === '|') && line[i + 1] === c)) i++; end(x, false) }
-    else if (c === '<' && line[i + 1] === '<' && line[i + 2] !== '<') i = heredocStart(x, i)
-    else if (c === '>' || c === '<') {
-      if (/^\d$/.test(x.w ?? '')) x.w = undefined
-      word(x)
-      if (line[i + 1] === c || (c === '>' && line[i + 1] === '|')) i += c === '<' ? 2 : 1
-      x.argv.push(c)
-    }
-    else x.w = (x.w ?? '') + c
-  }
-  end(x, false)
-  return x.out
-}
-
-const base = (word: string) => word.slice(word.lastIndexOf('/') + 1)
-const flag = (a: string) => a.startsWith('-')
-function skip(args: string[], from = 0, valued: string[] = []): number {
-  let i = from
-  while (i < args.length && flag(args[i]!)) i += valued.includes(args[i]!) ? 2 : 1
-  return i
-}
-const after = (args: string[], valued: string[] = []) => args.slice(skip(args, 0, valued))
-const positional = (args: string[], valued: string[] = []) => args.filter((a, i) => !flag(a) && !valued.includes(args[i - 1] ?? ''))
 const short = (args: string[], letter: string) => args.some(a => /^-[a-zA-Z]+$/.test(a) && a.includes(letter))
 const valuesOf = (args: string[], names: string[]) => args.flatMap((a, i) => names.includes(args[i - 1] ?? '') ? [a] : names.flatMap(n => a.startsWith(`${n}=`) ? [a.slice(n.length + 1)] : []))
 
-const WRAPPERS: Record<string, string[]> = { env: ['-u', '-C', '-S'], nohup: [], time: [], command: [], exec: [], nice: ['-n'], busybox: [], stdbuf: [], npx: ['-p', '--package'],
-  xargs: ['-n', '-I', '-P', '-L', '-s', '-d', '-E', '-a'], timeout: ['-s', '-k'], then: [], do: [], else: [], elif: [], if: [], while: [], until: [], '!': [], '{': [] }
-const SSH_VALUED = ['-i', '-p', '-l', '-o', '-F', '-J', '-L', '-R', '-D', '-b', '-c', '-E', '-e', '-m', '-O', '-Q', '-S', '-W', '-w', '-B']
 const EXEC_VALUED = ['-u', '--user', '-w', '--workdir', '-e', '--env', '--env-file', '--detach-keys', '--index', '--name', '--entrypoint', '-v', '--volume', '-p', '--publish', '-l', '--label']
-const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh'])
-const INTERPRETERS = new Set(['python', 'python3', 'node', 'ruby', 'perl', 'deno', 'bun'])
 const DELETE_CODE = /\b(rmtree|rmSync|rm_r|rm_rf|unlinkSync|rmdirSync)\b|\bos\.(remove|unlink|rmdir|removedirs)\b|\bfs\.(promises\.)?(rm|rmdir|unlink)\b/
 const WEB_CODE = /\b(requests|httpx|session|axios)\.(post|put|patch|delete)\b|method\s*[:=]\s*['"](POST|PUT|PATCH|DELETE)['"]|urlopen\([^)]*data=/i
 const RUNS_CODE = /\b(os\.system|os\.popen|subprocess|child_process|execSync|spawn\w*|system)\s*\(|\bsubprocess\b|`/
@@ -202,18 +105,6 @@ function dbStep(tool: string, rest: string[], argv: string[], piped: boolean, he
 
 const sys = (f: string) => SYSTEM_DIR.test(f)
 
-function unwrap(argv: string[]): { tool: string; rest: string[] } {
-  const args = argv.filter((a, i) => !REDIRECTS.has(a) && argv[i - 1] !== '>' && argv[i - 1] !== '<')
-  let at = 0
-  while (at < args.length && /^\w+=/.test(args[at]!)) at++
-  for (let t = base(args[at] ?? ''); t in WRAPPERS && !(t === 'command' && /^-[vV]$/.test(args[at + 1] ?? '')); t = base(args[at] ?? '')) {
-    at = skip(args, at + 1, WRAPPERS[t])
-    if (t === 'env') while (at < args.length && /^\w+=/.test(args[at]!)) at++
-    if (t === 'timeout') at++
-  }
-  return { tool: base(args[at] ?? ''), rest: args.slice(at + 1) }
-}
-
 function dockerStep(tool: string, rest: string[], inner: (x: string[]) => string | undefined): string | undefined {
   const [sub = '', ...more] = tool === 'docker-compose' ? ['compose', ...rest] : after(rest, ['-H', '--host', '--context', '-c', '--config', '-l', '--log-level'])
   const [cs = '', ...cm] = sub === 'compose' ? after(more, ['-f', '--file', '-p', '--project-name', '--env-file', '--profile', '--project-directory']) : []
@@ -280,9 +171,3 @@ function check(line: string, depth: number): string | undefined {
 }
 
 export const heldCommand = (command: string): string | undefined => check(command, 0)
-
-export function commandWords(line: string, depth = 0): string[] {
-  const subs: string[] = []
-  const words = commands(line, subs).flatMap(c => [...c.argv, ...c.heredoc === undefined ? [] : [c.heredoc]])
-  return depth >= DEPTH ? words : [...words, ...subs.flatMap(x => [x, ...commandWords(x, depth + 1)])]
-}
