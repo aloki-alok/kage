@@ -174,5 +174,17 @@ describe('a burst of messages in one thread', () => {
     await handle({ kind: 'echo', channel: 'messenger', pageId: 'P1', user: 'U1', id: 'e-late', appId: 'INBOX', at: NOW + 3_000 }, d)
     assert.deepEqual(store.history('messenger:P1:U1', 10).map(l => l.who), ['lead', 'person'])
   })
+
+  test('a person who answers while the bot is writing still takes the thread', async () => {
+    const { d, sent } = rig()
+    let echoed = false
+    d.model = async (_m, json) => {
+      if (json && !echoed) { echoed = true; await handle({ kind: 'echo', channel: 'messenger', pageId: 'P1', user: 'U1', id: 'e-mid', appId: 'INBOX', at: NOW }, d) }
+      return json ? answer() : 'SEND'
+    }
+    assert.equal(await handle(msg('first'), d), 'sent')
+    assert.notEqual(await handle(msg('second'), d), 'sent')
+    assert.equal(sent.length, 1)
+  })
 })
 
