@@ -6,7 +6,7 @@ import type { AddressInfo } from 'node:net'
 import { mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { pruneMissed, webhook } from '../server.ts'
+import { pruneMissed, threadQueue, webhook } from '../server.ts'
 import type { MetaEvent } from '../meta.ts'
 
 async function up(got: MetaEvent[][]): Promise<{ url: string; server: Server }> {
@@ -62,5 +62,25 @@ describe('the missed questions file', () => {
 
   test('a missing file is fine', () => {
     pruneMissed(join(mkdtempSync(join(tmpdir(), 'metabot-')), 'missed.jsonl'), Date.now())
+  })
+})
+
+describe('the thread queue', () => {
+  const ev = (id: string, user = 'U1'): MetaEvent => ({ kind: 'message', channel: 'messenger', pageId: 'P1', user, id, text: id, at: 1 })
+
+  test('answers a burst once, after the last message, and keeps other threads apart', async () => {
+    const runs: string[] = [], waits: number[] = []
+    let clock = 0
+    const push = threadQueue({
+      settleMs: 10_000, now: () => clock, log: () => {},
+      wait: async ms => { waits.push(ms) },
+      run: async (e, superseded) => { runs.push(`${e.id}:${superseded ? 'saved' : 'answered'}`); return 'ok' },
+    })
+    push([ev('form'), ev('other', 'U2')])
+    clock = 4_000
+    push([ev('anyone there?')])
+    await new Promise(r => setTimeout(r, 20))
+    assert.deepEqual(runs.sort(), ['anyone there?:answered', 'form:saved', 'other:answered'])
+    assert.deepEqual(waits.sort((a, b) => a - b), [10_000, 10_000, 10_000])
   })
 })

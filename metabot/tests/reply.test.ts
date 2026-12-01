@@ -154,3 +154,14 @@ describe('one lead message, start to finish', () => {
     assert.deepEqual(lastSeen, ['form answers', 'Is anyone available to chat?'])
   })
 })
+
+describe('a burst of messages in one thread', () => {
+  test('a message with a newer one waiting is saved for context but not answered', async () => {
+    const { d, store, sent } = rig()
+    assert.equal(await handle(msg('Can I learn more?'), d, true), 'superseded')
+    assert.equal(sent.length, 0)
+    assert.deepEqual(store.history('messenger:P1:U1', 10).map(l => l.text), ['Can I learn more?'])
+    assert.equal(await handle(msg('form answers'), d), 'sent')
+    assert.equal(sent.length, 1)
+  })
+})
