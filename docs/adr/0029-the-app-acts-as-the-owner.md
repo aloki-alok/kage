@@ -1,14 +1,14 @@
-# 0028. The app acts as the owner, through a listed set of actions
+# 0029. The app acts as the owner, through a listed set of actions
 
-Status: Accepted. Changes step 4 of ADR 0027, where the page could only read.
+Status: Accepted. Changes step 4 of ADR 0028, where the page could only read.
 
 ## Decision
 
 The owner can do everything in the app that they do in Slack or in their terminal: chat with Kage, stop a turn, answer an approval, pause a job, turn a connector on. Slack becomes one connector, not the way in.
 
 1. The page asks the bridge for an action with `POST /api/act/<name>`. `src/core/app-contract.ts` lists every action the app may take. A name not on the list gets 404.
-2. The bridge sends a listed action to the hub with the owner key. The page never sees the key, as in ADR 0027.
-3. A request to act must carry the session cookie and the loopback Host (ADR 0027), and its `Origin` must be the bridge's own origin. Any other request to act gets 403 and never reaches the hub.
+2. The bridge sends a listed action to the hub with the owner key. The page never sees the key, as in ADR 0028.
+3. A request to act must carry the session cookie and the loopback Host (ADR 0028), and its `Origin` must be the bridge's own origin. Any other request to act gets 403 and never reaches the hub.
 4. A task the owner types in the app is an owner task, with the owner's tools and trust. The guards for teammates, agents and outside text stay as they are (ADR 0004, 0005), because they protect the owner from other people, not from themselves.
 5. A chat started in the app is a Mac chat. It has its own session, and its replies show only in the app.
 6. Reading a chat with `GET /api/chat?key=<key>&after=<bytes>` also goes to the hub with the owner key, not the read token. A transcript holds every thread's private words, and an owner thread's read token must not reach them. The hub masks each saved secret, the owner key and the tokens made from it before the answer leaves. The bridge refuses a read that the browser marks with a `Sec-Fetch-Site` other than `same-origin`.

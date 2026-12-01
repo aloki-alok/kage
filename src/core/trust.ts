@@ -6,7 +6,7 @@ import { oneLine } from './text.ts'
 
 export type TrustMode = 'off' | 'shadow' | 'on'
 
-const LEARNABLE = ['prod-read', 'site-read', 'repo-read']
+const LEARNABLE = ['prod-read', 'site-read', 'repo-read', 'step']
 const NEVER_LEARN = ['ssm-relay', 'money', 'delete', 'send-outside', 'prod-deploy', 'prod-write', 'prod-shell', 'secret', 'product', 'owner-shell']
 export const ASK_KINDS = [...LEARNABLE, ...NEVER_LEARN]
 export const isLearnable = (kind: string) => LEARNABLE.includes(kind)
@@ -39,8 +39,10 @@ function repoForm(reach: string): string | undefined {
   return url && owner && repo && SEGMENT.test(owner) && SEGMENT.test(repo) && repo !== '..' ? `${url.hostname}/${owner}/${repo}`.toLowerCase() : undefined
 }
 
+const PINNED_STEP = /^[^\s@]{1,150}@[0-9a-f]{12}$/
+
 export const reachForm = (kind: string, reach: string): string | undefined =>
-  kind === 'site-read' ? siteForm(reach) : kind === 'repo-read' ? repoForm(reach) : oneLine(reach)
+  kind === 'site-read' ? siteForm(reach) : kind === 'repo-read' ? repoForm(reach) : kind === 'step' ? (PINNED_STEP.test(reach.trim()) ? reach.trim() : undefined) : oneLine(reach)
 
 export type Decision = { do: 'go' | 'no'; line: TrustLine } | { do: 'ask'; why: 'never-learn' | 'unknown-kind' | 'no-line' }
 

@@ -61,7 +61,7 @@ test('the hub and the plugin never import a kage command (cli/)', () => {
   assert.deepEqual([...inDir('src/hub'), ...inDir('plugin')].filter(f => importsOf(f).some(p => p.startsWith('src/cli/'))), [], 'move what both need into src/runtime/ or src/core/')
 })
 
-test('the app keeps one UI for every platform: design/ knows nothing of Kage, and only host/ and hub-client/ reach outside (ADR 0027)', () => {
+test('the app keeps one UI for every platform: design/ knows nothing of Kage, and only host/ and hub-client/ reach outside (ADR 0028)', () => {
   const app = files.filter(f => f.startsWith('app/') && /\.tsx?$/.test(f) && !f.endsWith('vite.config.ts'))
   const part = (p: string) => p.startsWith('app/') ? p.split('/')[1]! : p.startsWith('src/core/app-contract') ? 'contract' : 'kage'
   const mayImport: Record<string, string[]> = {

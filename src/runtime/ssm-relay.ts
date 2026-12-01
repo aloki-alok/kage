@@ -16,7 +16,17 @@ export function findPlugin(pathEnv = process.env.PATH ?? '', skip: string[] = []
   }
 }
 
-export function ssmRelay(o: { path: string; trusted: (key: string) => boolean; turnOf?: (key: string) => string | undefined; everyMs?: number; log: (...a: unknown[]) => void; plugin: string | undefined; max?: number }) {
+type Clear = (key: string) => Promise<{ ok: true } | { ok: false; why: string }>
+const NO_RELAY = 'no relay for this session'
+
+async function refusal(key: string | undefined, trusted: (key: string) => boolean, clear: Clear | undefined): Promise<string | undefined> {
+  if (!key) return NO_RELAY
+  if (trusted(key)) return undefined
+  const c = clear ? await clear(key) : undefined
+  return c?.ok ? undefined : c?.why ?? NO_RELAY
+}
+
+export function ssmRelay(o: { path: string; trusted: (key: string) => boolean; clear?: Clear; turnOf?: (key: string) => string | undefined; everyMs?: number; log: (...a: unknown[]) => void; plugin: string | undefined; max?: number }) {
   const tokens = new Map<string, string>()
   const keyOf = new Map<string, string>()
   let active = 0
@@ -24,7 +34,7 @@ export function ssmRelay(o: { path: string; trusted: (key: string) => boolean; t
   const server = createServer({ allowHalfOpen: true }, s => {
     s.on('error', () => {})
     let buf = ''
-    const onData = (chunk: Buffer) => {
+    const onData = async (chunk: Buffer) => {
       buf += chunk
       const i = buf.indexOf('\n')
       if (i < 0) { if (buf.length > 16384) { s.off('data', onData); refuse(s, 'header too long') } return }
@@ -33,8 +43,8 @@ export function ssmRelay(o: { path: string; trusted: (key: string) => boolean; t
       const rest = Buffer.from(buf.slice(i + 1), 'binary')
       const h = (() => { try { const j = JSON.parse(buf.slice(0, i)) as { token?: unknown; args?: unknown }; return typeof j.token === 'string' ? { token: j.token, args: j.args } : undefined } catch { return undefined } })()
       if (!h) return refuse(s, 'expected one JSON line: {token, args}')
-      const key = tokens.get(h.token)
-      if (!key || !o.trusted(key)) return refuse(s, 'no relay for this session')
+      const key = tokens.get(h.token), refused = await refusal(key, o.trusted, o.clear)
+      if (refused || !key) return refuse(s, refused ?? NO_RELAY)
       const c = startSessionCall(h.args)
       if ('error' in c) { o.log('ssm relay refused for', key, c.error); return refuse(s, c.error) }
       if (!o.plugin) return refuse(s, "session-manager-plugin is not on the hub's PATH")
@@ -66,7 +76,7 @@ export function ssmRelay(o: { path: string; trusted: (key: string) => boolean; t
   chmodSync(o.path, 0o600)
   return {
     issue(key: string, ownerSession = false) {
-      if (!ssmEligible(key) || !(ownerSession || o.trusted(key))) return
+      if (!ssmEligible(key) || !(ownerSession || o.trusted(key) || o.clear)) return
       this.drop(key)
       const t = randomBytes(24).toString('hex')
       tokens.set(t, key); keyOf.set(key, t)

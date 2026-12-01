@@ -200,6 +200,7 @@ Kage keeps each yes you give a teammate, so it stops asking the same thing again
 | Setting | Default | Effect |
 |---|---|---|
 | `trust.mode` | `shadow` | `shadow` skips no ask. It writes your lines, shows each typed ask with the line a yes will save, and logs what Kage would have done next to your real answer. `on` skips an ask that a line covers and folds the same open ask into one. A no line stops the step. `off` does nothing. |
+| `trust.steps` | `off` | How a teammate's shell step that reaches prod is decided (ADR 0027). `off` refuses it, as before. `shadow` decides and logs each step but clears none. `on` runs a step that passes the floor when you said yes always to that exact step for that teammate, or when Jev is sure it is routine. Money, deletes, destroys and permission changes always ask you. |
 
 ## AFK mode
 
