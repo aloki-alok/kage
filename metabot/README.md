@@ -62,8 +62,22 @@ App Review needs `pages_messaging` to reply in DMs and to comments, `pages_manag
 | `port` | `8795` | The local port. |
 | `packDir` | `<folder>/pack` | Where the facts and `links.md` are. The bot reads them for each message, so changes apply at once. |
 | `sinkUrl` | `""` | Where a lead goes once they leave an email or phone and have a real need: a POST with `sinkToken` as the Bearer token, once per thread, and only when the reply was sent. Empty means no sink. |
+| `writer` | `model` | Who writes the replies. `model` calls the model API. `kage` parks each chat until a Kage kagelet answers it through the bridge. |
+| `holdMinutes` | `5` | With `writer: kage`, a chat that waits this long gets `fallbackReply` once. Kage's answer still goes out when it comes. |
 | `settleSeconds` | `10` | How long a thread must be quiet before the bot answers. A lead's burst of messages gets one answer, to the last one. |
 | `linesKeptDays` | `30` | Chat lines, seen ids and event rows older than this are deleted. |
+
+## Let Kage write the replies
+
+With `writer: kage` the bot never calls the model. It parks each chat, and a Kage kagelet answers it over three routes on the same port. Each one needs `Authorization: Bearer <bridgeToken>` from `secrets.json`, and the routes answer 404 when no `bridgeToken` is set.
+
+| Route | Gives |
+|---|---|
+| `GET /bridge/wake` | `{"wake": true, "context": {"waiting": 2}}`, the shape a Kage tripwire probe reads. `wake` is false when nothing waits. |
+| `GET /bridge/waiting` | `system`, the same rules, job and knowledge the model would get, and `chats`: each chat's `thread`, `channel`, `since` and `lines`. |
+| `POST /bridge/answer` | Takes `{"thread", "answer": {"reply", "label", "lead", "missed"}}`. The answer goes through the same link, price and secret check, then out. It answers `{"outcome"}`: `sent`, `human_took_over` (a person answered first), `not_waiting`, or `held_check: <why>` (fix the reply and send it again). |
+
+The second model check does not run on Kage's answers. The fixed check does.
 
 ## See what it did
 

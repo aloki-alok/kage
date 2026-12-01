@@ -1,3 +1,4 @@
+import { createHash, timingSafeEqual } from 'node:crypto'
 import { appendFileSync, existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { createServer, type IncomingMessage, type RequestListener } from 'node:http'
 import { homedir } from 'node:os'
@@ -9,7 +10,7 @@ import { threadKey } from './decide.ts'
 import { graphPost } from './graph.ts'
 import { metaEvents, type MetaEvent } from './meta.ts'
 import { chat } from './model.ts'
-import { handle } from './reply.ts'
+import { answerWaiting, handle, holdLate, waitingChats } from './reply.ts'
 import { openStore } from './store.ts'
 
 const MAX_BODY = 1_000_000
@@ -24,10 +25,28 @@ function readBody(req: IncomingMessage): Promise<Buffer | undefined> {
   })
 }
 
-export function webhook(o: { verifyToken: string; appSecret: string; onEvents: (evs: MetaEvent[]) => void }): RequestListener {
+type Bridge = { token: string; waiting: () => { system: string; chats: unknown[] }; answer: (thread: string, answer: unknown) => Promise<string> }
+const digest = (s: string) => createHash('sha256').update(s).digest()
+const json = (res: Parameters<RequestListener>[1], body: unknown) => res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(body))
+
+async function bridgeRoute(b: Bridge | undefined, path: string, req: IncomingMessage, res: Parameters<RequestListener>[1]) {
+  if (!b?.token) { res.writeHead(404).end(); return }
+  if (!timingSafeEqual(digest(req.headers.authorization ?? ''), digest(`Bearer ${b.token}`))) { res.writeHead(401).end(); return }
+  if (path === '/bridge/wake' && req.method === 'GET') { const n = b.waiting().chats.length; json(res, { wake: n > 0, context: { waiting: n } }); return }
+  if (path === '/bridge/waiting' && req.method === 'GET') { json(res, b.waiting()); return }
+  if (path !== '/bridge/answer' || req.method !== 'POST') { res.writeHead(404).end(); return }
+  const body = await readBody(req)
+  let v: { thread?: unknown; answer?: unknown } = {}
+  try { v = JSON.parse(body?.toString('utf8') ?? '') as typeof v } catch { v = {} }
+  if (typeof v.thread !== 'string') { res.writeHead(400).end(); return }
+  json(res, { outcome: await b.answer(v.thread, v.answer) })
+}
+
+export function webhook(o: { verifyToken: string; appSecret: string; onEvents: (evs: MetaEvent[]) => void; bridge?: Bridge }): RequestListener {
   return async (req, res) => {
     const url = new URL(req.url ?? '/', 'http://x')
     if (url.pathname === '/health') { res.writeHead(200).end('ok'); return }
+    if (url.pathname.startsWith('/bridge/')) { await bridgeRoute(o.bridge, url.pathname, req, res); return }
     if (url.pathname !== '/webhook') { res.writeHead(404).end(); return }
     if (req.method === 'GET') {
       const ok = o.verifyToken && url.searchParams.get('hub.mode') === 'subscribe' && url.searchParams.get('hub.verify_token') === o.verifyToken
@@ -102,7 +121,9 @@ export function serve(dir = process.env.METABOT_DIR || join(homedir(), '.config'
     pruneMissed(join(dir, 'missed.jsonl'), before)
   }
   setInterval(prune, 6 * 3_600_000).unref()
-  const server = createServer(webhook({ verifyToken: sec.verifyToken, appSecret: sec.appSecret, onEvents }))
+  if (cfg.settings.writer === 'kage') setInterval(() => void holdLate(deps).catch(e => log(`hold error ${e instanceof Error ? e.message : e}`)), 30_000).unref()
+  const bridge = { token: sec.bridgeToken, waiting: () => waitingChats(deps), answer: (thread: string, answer: unknown) => answerWaiting(deps, thread, answer) }
+  const server = createServer(webhook({ verifyToken: sec.verifyToken, appSecret: sec.appSecret, onEvents, bridge }))
   server.listen(cfg.port, '127.0.0.1', () => log(`listening on 127.0.0.1:${cfg.port}, mode ${cfg.settings.mode}`))
   return server
 }

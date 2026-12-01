@@ -5,7 +5,7 @@ import type { ModelSettings } from './model.ts'
 import type { Pack } from './prompt.ts'
 import type { Settings } from './reply.ts'
 
-export type Secrets = { appSecret: string; verifyToken: string; pageToken: string; modelKey: string; sinkToken: string }
+export type Secrets = { appSecret: string; verifyToken: string; pageToken: string; modelKey: string; sinkToken: string; bridgeToken: string }
 export type Config = { settings: Settings; model: ModelSettings; port: number; packDir: string; sinkUrl: string; linesKeptDays: number; settleSeconds: number }
 
 const MODES: Mode[] = ['off', 'dry', 'team', 'live']
@@ -46,7 +46,7 @@ export const loadConfig = (dir: string) => parseConfig(readJson(join(dir, 'confi
 export function loadSecrets(dir: string): Secrets {
   const s = readJson(join(dir, 'secrets.json')) as Record<string, unknown>
   const get = (k: string) => text(s[k], '')
-  return { appSecret: get('appSecret'), verifyToken: get('verifyToken'), pageToken: get('pageToken'), modelKey: get('modelKey'), sinkToken: get('sinkToken') }
+  return { appSecret: get('appSecret'), verifyToken: get('verifyToken'), pageToken: get('pageToken'), modelKey: get('modelKey'), sinkToken: get('sinkToken'), bridgeToken: get('bridgeToken') }
 }
 
 export function readJobAndPack(dir: string, packDir: string): { job: string; pack: Pack } {
