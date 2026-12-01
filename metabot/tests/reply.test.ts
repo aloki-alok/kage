@@ -182,9 +182,8 @@ describe('a burst of messages in one thread', () => {
       if (json && !echoed) { echoed = true; await handle({ kind: 'echo', channel: 'messenger', pageId: 'P1', user: 'U1', id: 'e-mid', appId: 'INBOX', at: NOW }, d) }
       return json ? answer() : 'SEND'
     }
-    assert.equal(await handle(msg('first'), d), 'sent')
+    assert.equal(await handle(msg('first'), d), 'human_took_over')
     assert.notEqual(await handle(msg('second'), d), 'sent')
-    assert.equal(sent.length, 1)
+    assert.equal(sent.length, 0)
   })
 })
-
