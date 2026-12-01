@@ -121,7 +121,7 @@ test('a cleared step holds its relay only while that tool call runs, so a later 
 })
 
 test('once a step starts in the background, no later step in that thread is cleared, because its process may still open a relay', async () => {
-  for (const [command, background] of [["bash -c 'sleep 5; ssh h uptime' &", false], ['nohup ./watch.sh > out.log', false], ['setsid ./watch.sh', false], ["ssh prod 'uptime'", true]] as const) {
+  for (const [command, background] of [["bash -c 'sleep 5; ssh h uptime' &", false], ['(sleep 60; ssh prod "$(cat /tmp/next)") & echo started', false], ['sleep 100 & echo done', false], ['ssh prod uptime 2>&1 & true', false], ['nohup ./watch.sh > out.log', false], ['setsid ./watch.sh', false], ["ssh prod 'uptime'", true]] as const) {
     const t = setup()
     t.gate.started('C1:1.1', 'tu1', command, SAM, background)
     assert.equal((await t.gate.allow('C1:1.1')).ok, false, command)
@@ -133,6 +133,6 @@ test('once a step starts in the background, no later step in that thread is clea
     assert.match((r as { why: string }).why, /background/)
   }
   const t = setup()
-  t.gate.started('C1:1.1', 'tu1', "ssh prod 'uptime' && ls", SAM)
+  t.gate.started('C1:1.1', 'tu1', "ssh prod 'uptime' 2>&1 && curl -s 'https://x.io/?a=1&b=2' &>/dev/null", SAM)
   assert.deepEqual(await t.gate.allow('C1:1.1'), { ok: true })
 })
