@@ -14,7 +14,7 @@ const echo = (): MetaEvent => ({ kind: 'echo', channel: 'messenger', pageId: 'P1
 const good = { reply: 'Plans start at $10: https://www.acme-shop.com/pricing', label: 'self_serve', lead: {} }
 
 function rig() {
-  const sent: GraphRequest[] = [], modelCalls: number[] = []
+  const sent: GraphRequest[] = [], modelCalls: number[] = [], missed: string[] = []
   let clock = NOW
   const d: Deps = {
     store: openStore(':memory:'), now: () => clock,
@@ -22,9 +22,9 @@ function rig() {
     read: () => ({ job: 'Be kind.', pack }),
     model: async () => { modelCalls.push(1); return '' },
     send: async r => { sent.push(r) },
-    missed: () => {},
+    missed: q => { missed.push(q) },
   }
-  return { d, sent, modelCalls, tick: (ms: number) => { clock += ms } }
+  return { d, sent, modelCalls, missed, tick: (ms: number) => { clock += ms } }
 }
 const texts = (sent: GraphRequest[]) => sent.map(r => (r.body.message as { text: string }).text)
 
@@ -90,4 +90,45 @@ describe('kage writes the replies', () => {
     assert.equal(chats[0]?.since, NOW)
     assert.deepEqual(chats[0]?.lines.map(l => l.text), ['first', 'second'])
   })
+
+  test('a reply goes under the newest comment of a waiting thread, and a missed question is kept', async () => {
+    const { d, sent, missed } = rig()
+    const comment = (id: string): MetaEvent => ({ kind: 'comment', channel: 'facebook_comment', pageId: 'P1', user: 'U1', id, postId: 'POST', text: id, at: NOW })
+    await handle(comment('c-old'), d)
+    await handle(comment('c-new'), d)
+    assert.equal(await answerWaiting(d, 'facebook_comment:P1:U1', { ...good, missed: 'Do you support Tamil?' }), 'sent')
+    assert.deepEqual(sent[0]?.body.recipient, { comment_id: 'c-new' })
+    assert.deepEqual(missed, ['Do you support Tamil?'])
+  })
+
+  test('a failed send keeps the chat waiting, and never over a newer message', async () => {
+    const { d } = rig()
+    await handle(msg('old'), d)
+    d.send = async () => { await handle(msg('new'), d); throw new Error('meta down') }
+    assert.equal(await answerWaiting(d, KEY, good), 'failed_send')
+    const [chat] = waitingChats(d).chats
+    assert.deepEqual(chat?.lines.map(l => l.text), ['old', 'new'])
+    d.send = async () => {}
+    assert.equal(await answerWaiting(d, KEY, good), 'sent')
+  })
+
+  test('no holding line goes to a chat Kage answered while other holding lines were going out', async () => {
+    const { d, sent, tick } = rig()
+    await handle({ ...msg('a'), user: 'U2' }, d)
+    await handle(msg('b'), d)
+    tick(6 * 60_000)
+    const send = d.send
+    d.send = async r => { await send(r); if ((r.body.recipient as { id: string }).id === 'U2') await answerWaiting(d, KEY, good) }
+    await holdLate(d)
+    assert.deepEqual(sent.map(r => `${(r.body.recipient as { id: string }).id}:${(r.body.message as { text: string }).text}`), ['U2:Thanks! The team will reply here shortly.', `U1:${good.reply}`])
+  })
+
+  test('a chat Kage never answered is dropped after 24 hours, when Meta no longer lets us reply', async () => {
+    const { d, tick } = rig()
+    await handle(msg(), d)
+    tick(24 * 3_600_000)
+    await holdLate(d)
+    assert.equal(waitingChats(d).chats.length, 0)
+  })
 })
+
