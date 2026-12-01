@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { heldCommand } from './held.ts'
 import { commandWords, executedFiles } from './shell-words.ts'
 
-export type Step = { command: string; scripts: { path: string; sha: string }[]; bodies: { path: string; text: string }[]; unread: string[]; decoded: string[] }
+export type Step = { command: string; scripts: { path: string; sha: string }[]; bodies: { path: string; text: string }[]; unread: string[]; decoded: string[]; ran: { ran: string; args: string[]; remote: boolean }[] }
 
 const MAX_BODY = 64_000
 const DYNAMIC_SCRIPT = /(?:^|[\s;&|(])(?:\S*\/)?(?:python3?|node|bash|sh|zsh|ruby|perl|deno|bun|[\w.-]*-shell|[\w-]*sql)\s+(?:-[\w-]+\s+)*["']?(?:`(?!\s*cat\s)|\$\((?!\s*(?:cat\s|<)))/
@@ -13,11 +13,12 @@ const scriptLike = (file: string) => /^\.\.?\//.test(file) || /\.(py|sql|sh|bash
 const joinDir = (dir: string | undefined, file: string) => !dir || /^[/~]/.test(file) ? file : `${dir}/${file}`
 
 export function stepOf(command: string, read: (path: string, dir: string | undefined) => string | undefined): Step {
-  const step: Step = { command, scripts: [], bodies: [], unread: [], decoded: [] }
-  const add = (path: string, text: string) => { if (step.bodies.some(b => b.path === path)) return; step.bodies.push({ path, text }); step.scripts.push({ path, sha: sha12(text) }) }
+  const step: Step = { command, scripts: [], bodies: [], unread: [], decoded: [], ran: [] }
+  const add = (path: string, text: string) => { if (step.bodies.some(b => b.path === path && b.text === text)) return; step.bodies.push({ path, text }); step.scripts.push({ path, sha: sha12(text) }) }
   const written = new Map<string, string>()
   for (const e of executedFiles(command)) {
     if ('written' in e) { written.set(joinDir(e.dir, e.written), e.text); continue }
+    if ('ran' in e) { step.ran.push(e); continue }
     if ('unknown' in e) { step.unread.push(e.unknown); continue }
     if (e.remote) { step.unread.push(`${e.file} on another machine`); continue }
     const text = written.get(joinDir(e.dir, e.file)) ?? read(e.file, e.dir)
@@ -34,6 +35,7 @@ export function stepOf(command: string, read: (path: string, dir: string | undef
 const SQL_DESTROY = /\b(delete\s+from|drop\s+(table|schema|database|index|view|column|role|user|function|trigger|sequence|type|extension)|truncate\s+(table\s+)?\w+|alter\s+table\s+\S+\s+drop)\b/i
 const SQL_PERMISSION = /\b(grant\s+[\s\S]+?\s+(on|to)\s|revoke\s+[\s\S]+?\s+(on|from)\s)/i
 const UPDATE_EVERY_ROW = /^\s*update\s+\S+\s+set\b(?![\s\S]*\bwhere\b)/i
+const SQL_ACCESS = /\bset\b[^;]*\bpassword\s*=|\bpg_(terminate|cancel)_backend\b|\bpg_drop_replication_slot\b|\blo_unlink\b/i
 
 function sqlFloor(text: string): string | undefined {
   for (const statement of text.replace(/--[^\n]*/g, '').split(';')) {
@@ -41,51 +43,73 @@ function sqlFloor(text: string): string | undefined {
     if (SQL_DESTROY.test(bare)) return 'a database delete'
     if (SQL_PERMISSION.test(bare)) return 'a permission change'
     if (UPDATE_EVERY_ROW.test(bare)) return 'a database update of every row'
+    if (SQL_ACCESS.test(bare)) return 'a change to database access or sessions'
   }
   return undefined
 }
 
 const CODE_RULES: [RegExp, string][] = [
   [/\.(unlink|delete)\(|\b(rmtree|rmSync|unlinkSync|rmdirSync)\b|\bos\.(remove|unlink|rmdir)\b/, 'a delete in the script'],
-  [/['"]active['"]\s*:\s*False|\.(action_archive|toggle_active)\(|['"]state['"]\s*:\s*['"](suspended|cancel(led)?|blocked|disabled)['"]/, 'a deactivation in the script'],
-  [/\b(stripe|razorpay)\.|\b(purchase|refund|payout|capture)\w*\s*\(|['"](balance|credit|credits|discount\w*|auto_renew|price|list_price|amount_total)['"]\s*:/, 'a money change in the script'],
-  [/\bgroups?_\w+|res\.groups|totp_secret|['"]password['"]\s*:|\.password\s*=|\bsudo\(\)\.write\(/, 'a permission change in the script'],
+  [/['"]active['"]\s*:\s*False|\.(action_archive|toggle_active|button_cancel|action_cancel)\(|['"]state['"]\s*:\s*['"](suspended|cancel(led)?|blocked|disabled)['"]/, 'a deactivation in the script'],
+  [/\b(stripe|razorpay)\.|(purchase|refund|payout|capture)\w*\s*\(|\b(payment\.transaction|account\.payment)\b|['"](balance|credit|credits|discount\w*|auto_renew|price|list_price|amount_total)['"]\s*:/, 'a money change in the script'],
+  [/\bgroups?_\w+|res\.groups|res\.users\.apikeys|totp_secret|['"]password['"]\s*:|\.password\s*=|\bsudo\(\)\.write\(/, 'a permission change in the script'],
 ]
 
+const LITERALS = /'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)"/g
+const LISTS = /\[([^\]]*)\]/g
+const literalFloor = (text: string) => [...[...text.matchAll(LITERALS)].map(m => m[1] ?? m[2] ?? ''), ...[...text.matchAll(LISTS)].map(m => [...m[1]!.matchAll(LITERALS)].map(x => x[1] ?? x[2]).join(' '))].map(t => heldCommand(t) ?? sqlFloor(t)).find(Boolean)
+
 function bodyFloor(path: string, text: string): string | undefined {
-  if (/\.(sh|bash|zsh)$/.test(path)) return heldCommand(text) ?? wordsFloor(text)
+  if (/\.(sh|bash|zsh)$/.test(path)) return floorOf(stepOf(text, () => undefined), false)
   if (path.endsWith('.sql')) return sqlFloor(text)
   if (SQL_DESTROY.test(text)) return 'a database delete in the script'
-  return CODE_RULES.find(([rule]) => rule.test(text))?.[1]
+  return CODE_RULES.find(([rule]) => rule.test(text))?.[1] ?? literalFloor(text)
 }
 
-const wordsFloor = (text: string) => commandWords(text).map(sqlFloor).find(Boolean)
 const PIPED_TO_SHELL = /\|\s*(sh|bash|zsh)\b(?!\s+-c)/
+const PATTERN_TOOLS = new Set(['grep', 'egrep', 'fgrep', 'zgrep', 'rg', 'ag', 'ack', 'git'])
+const REMOTE_CHANGE = /^(rm|rmdir|unlink|shred|truncate|mv|chmod|chown|chgrp|usermod|useradd|userdel|groupadd|groupdel|gpasswd|passwd|chpasswd|visudo|iptables|ip6tables|ufw|nft|kill|pkill|killall|reboot|shutdown|dd)$/
+const TEMP_ONLY = (r: Step['ran'][number]) => /^(rm|unlink)$/.test(r.ran) && r.args.filter(x => !x.startsWith('-')).every(x => /^\/tmp\//.test(x) && !x.includes('..'))
+const REMOTE_READ = /^(-L|-S|--list|status|-l)$/
+const ACCESS_FILE = />>?\s*\S*(authorized_keys|sudoers)\b/
+const SUDO_READ = /\bsudo\s+(-\S+\s+)*(?=(journalctl|cat|tail|head|less|grep|zgrep|zcat|ls|du|df|ss|lsof|ps|find|docker\s+(ps|logs|inspect|stats|images)|systemctl\s+(status|show|list-units|list-timers|is-active))\b)/g
 
-export function floorOf(step: Step): string | undefined {
-  if (step.unread.length) return `a script Kage cannot read (${step.unread.join(', ')})`
-  for (const text of [step.command, ...step.decoded]) {
-    const reason = heldCommand(text) ?? wordsFloor(text) ?? sqlFloor(text) ?? (PIPED_TO_SHELL.test(text) ? 'running code piped into a shell' : undefined)
-    if (reason) return reason
-  }
-  for (const b of step.bodies) { const reason = bodyFloor(b.path, b.text); if (reason) return `${reason} (${b.path})` }
+function ranFloor(r: Step['ran'][number]): string | undefined {
+  if (r.remote && (REMOTE_CHANGE.test(r.ran) || (r.ran === 'sed' && r.args.some(a => /^-[a-zA-Z]*i/.test(a)))) && !r.args.some(a => REMOTE_READ.test(a)) && !TEMP_ONLY(r)) return `a change on another machine (${r.ran})`
+  return PATTERN_TOOLS.has(r.ran) ? undefined : r.args.map(sqlFloor).find(Boolean)
+}
+
+export function floorOf(step: Step, unreadAsks = true): string | undefined {
+  if (unreadAsks && step.unread.length) return `a script Kage cannot read (${step.unread.join(', ')})`
+  if (ACCESS_FILE.test(step.command)) return 'a change to who can log in'
+  const held = heldCommand(step.command.replace(SUDO_READ, '')) ?? (PIPED_TO_SHELL.test(step.command) ? 'running code piped into a shell' : undefined)
+  const reason = held ?? step.ran.map(ranFloor).find(Boolean) ?? step.decoded.map(t => heldCommand(t) ?? sqlFloor(t)).find(Boolean)
+  if (reason) return reason
+  for (const b of step.bodies) { const r = bodyFloor(b.path, b.text); if (r) return `${r} (${b.path})` }
   return undefined
 }
 
-const MASKS: [RegExp, string][] = [
-  [/(<<-?\s*['"]?(\w+)['"]?)[^\n]*\n[\s\S]*?\n\2(?=\n|$)/g, '$1 <heredoc> $2'],
-  [/((?:=|<>|!=|\b(?:i?like|in|values)\s*\(?|,)\s*)'[^']*'/gi, "$1'<v>'"],
+const MASKS: [RegExp, string | ((m: string, ...g: string[]) => string)][] = [
+  [/(<<-?\s*(['"]?)([^\s'"<>;&|()]+)\2)([^\n]*)\n[\s\S]*?\n\3(?=\n|$)/g, '$1$4 <heredoc> $3'],
+  [/"(?:[^"\\]|\\.)*"/g, m => m.replace(/(?<!(?:^|\s)--?[\w-]+\s+)(E?'(?:[^']|'')*'|\$\$[\s\S]*?\$\$)/g, "'<v>'")],
+  [/((?:=|<>|!=|\b(?:i?like|in|values)\s*\(?|,)\s*)'(?:[^']|'')*'/gi, "$1'<v>'"],
+  [/("[\w.-]+"\s*:\s*)"[^"]*"/g, '$1"<v>"'],
+  [/(\w+:\/\/)[^/\s:@]+:[^@\s/]+@/g, '$1<secret>@'],
+  [/(authorization:\s*)(\w+\s+)?[^\s'"]+/gi, '$1<secret>'],
+  [/\b(\w*(?:pass|pwd|token|secret|key)\w*)=\S+/gi, '$1=<secret>'],
+  [/(?<=\bmysql\w*\b[^|;&\n]*\s)-p\S+/g, '-p<secret>'],
   [/\/(Users|home)\/[^/\s'"]+/g, '~'],
   [/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, '<email>'],
   [/([?&][\w.-]+=)[^&\s'"]+/g, '$1<value>'],
   [/\b(key|token|secret|password|passwd|auth|bearer)(\s*[=:]\s*|\s+)[^\s'"]+/gi, '$1$2<secret>'],
   [/\b(sk|pk|rk)_(live|test)_\w+|\bxox[abposr]-[\w-]+|\b(AKIA|ASIA)[A-Z0-9]{16}\b|(?<=\bcurl\b[^|;&\n]*)(-u|--user)\s+\S+/g, '<secret>'],
+  [/\b[A-Z][a-z]+(?:\s+[A-Z][a-z']+)+\b/g, '<name>'],
   [/[A-Za-z0-9_+/=-]{24,}/g, '<secret>'],
   [/\+?\d[\d\s-]{7,}\d/g, '<number>'],
   [/\d{6,}/g, '<number>'],
 ]
 
-export const maskForJev = (command: string) => MASKS.reduce((text, [rule, to]) => text.replace(rule, to), command).slice(0, 2000)
+export const maskForJev = (command: string) => MASKS.reduce((text, [rule, to]) => text.replace(rule, to as string), command).slice(0, 2000)
 
 const STEP_BARS = { routine: 0.9, owner: 0.3 }
 

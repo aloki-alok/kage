@@ -116,7 +116,7 @@ export function commandWords(line: string, depth = 0): string[] {
   return depth >= DEPTH ? words : [...words, ...subs.flatMap(x => [x, ...commandWords(x, depth + 1)])]
 }
 
-type Executed = { file: string; dir: string | undefined; remote: boolean; how: 'runner' | 'command' } | { unknown: string } | { written: string; dir: string | undefined; text: string }
+type Executed = { file: string; dir: string | undefined; remote: boolean; how: 'runner' | 'command' } | { unknown: string } | { written: string; dir: string | undefined; text: string } | { ran: string; args: string[]; remote: boolean }
 type At = { remote: boolean; depth: number; dir: string | undefined; vars: Map<string, string>; fromText: boolean }
 
 const SOURCES = new Set(['source', '.'])
@@ -143,7 +143,13 @@ export function executedFiles(line: string, remote = false, depth = 0, vars = ne
   return [...found, ...subs.flatMap(x => [...readIn(x), ...executedFiles(x, remote, depth + 1, vars)])]
 }
 
-function executedBy({ argv, heredoc, piped }: Cmd, at: At): Executed[] {
+function executedBy(c: Cmd, at: At): Executed[] {
+  const { tool, rest } = unwrap(c.argv)
+  const nests = tool === 'ssh' || tool === 'eval' || (SHELLS.has(tool) && (c.heredoc !== undefined || rest.some(a => /^-[a-z]*c[a-z]*$/.test(a))))
+  return [{ ran: tool, args: nests ? [] : [...rest, ...c.heredoc === undefined ? [] : [c.heredoc]], remote: at.remote }, ...filesBy(c, at)]
+}
+
+function filesBy({ argv, heredoc, piped }: Cmd, at: At): Executed[] {
   const file = (word: string, how: 'runner' | 'command' = 'runner'): Executed => { const e = expand(word, at.vars); return /[$`*?]/.test(e) ? { unknown: 'a script named by a variable or a command' } : { file: e, dir: at.dir, remote: at.remote, how } }
   const nested = (text: string, remote = at.remote) => executedFiles(text, remote, at.depth + 1, at.vars)
   const { tool, rest, path } = unwrap(argv)

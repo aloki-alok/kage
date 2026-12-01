@@ -19,7 +19,8 @@ type StepGateOptions = {
 }
 
 const NO_RELAY = 'no relay for this session'
-const BACKGROUND = /(?:^|[^&|>])&\s*(?:$|[;)\n])|\b(nohup|setsid|disown|systemd-run|launchctl|crontab|at)\s|\b(screen\s+-\w*d|tmux\s+new\S*\s[^;&|]*-d)/
+const BACKGROUND = /(?<![&|>])&(?![&>])|\b(nohup|setsid|disown|systemd-run|launchctl)\s|\bcrontab\s+(?!-l\b)|(?:^|[;&|(]\s*)at\s|\b(screen\s+-\w*d|tmux\s+new\S*\s[^;&|]*-d)/
+const backgrounds = (command: string) => BACKGROUND.test(command.replace(/\bhttps?:\/\/\S+/g, ''))
 
 export function stepGate(o: StepGateOptions) {
   const running = new Map<string, Map<string, Running>>()
@@ -45,7 +46,7 @@ export function stepGate(o: StepGateOptions) {
 
   return {
     started(key: string, id: string, command: string, who: string | undefined, background = false) {
-      if (background || BACKGROUND.test(command)) backgrounded.add(key)
+      if (background || backgrounds(command)) backgrounded.add(key)
       const steps = running.get(key) ?? new Map<string, Running>()
       steps.set(id, { command, who })
       running.set(key, steps)

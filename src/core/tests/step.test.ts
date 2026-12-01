@@ -21,6 +21,15 @@ const FILES: Record<string, string> = {
   'run.py': 'import subprocess\nq = open("q.sql").read()\nsubprocess.run(["ssh", "h", q])\n',
   'q.sql': 'DELETE FROM users;\n',
   'tidy.sh': 'echo tidy\n',
+  'py/shellrm.py': 'import os\nos.system("rm -rf /x")',
+  'py/sublist.py': 'import subprocess\nsubprocess.run(["rm", "-rf", "/srv/x"])',
+  'py/credit.py': 'env.cr.execute("update res_partner set credit=0")',
+  'py/pw.py': 'env.cr.execute("UPDATE res_users SET password=%s WHERE id=4", [x])',
+  'py/refund.py': 'order._create_refund()',
+  'py/cancel.py': 'inv.button_cancel()',
+  'py/pay.py': 'env["payment.transaction"].create({"amount": 5})',
+  'py/apikey.py': 'env["res.users.apikeys"].create({})',
+  'py/invoice_post.py': "inv = env['account.move'].create({'move_type': 'out_invoice'})\ninv.action_post()",
 }
 const read = (path: string, dir?: string) => FILES[posix.join(dir ?? '.', path)]
 const floor = (command: string) => floorOf(stepOf(command, read))
@@ -112,6 +121,20 @@ test('a file run on another machine, or arguments fed in at run time, hit the fl
   for (const c of ["ssh prod 'tail -100 /var/log/odoo/odoo.log | grep ERROR'", "ssh prod 'wc -l < /var/log/syslog'", '/opt/homebrew/bin/gh pr view 12', "python3 -c 'print(1)'"]) assert.equal(floor(c), undefined, c)
 })
 
+test('a script body that deletes through a shell call, updates every row, spends, refunds, cancels or grants keys hits the floor; posting an invoice does not', () => {
+  for (const f of ['shellrm', 'sublist', 'credit', 'pw', 'refund', 'cancel', 'pay', 'apikey']) assert.ok(floor(`python3 py/${f}.py`), f)
+  assert.equal(floor('python3 py/invoice_post.py'), undefined)
+})
+
+test('on another machine, changing users, keys, files, the firewall or database sessions hits the floor', () => {
+  for (const c of ["ssh prod 'usermod -aG sudo bob'", "ssh prod 'useradd x'", "ssh prod 'passwd x'", "ssh prod 'chmod 777 /srv/x'", "ssh prod 'chown root x'", "ssh prod 'echo key >> ~/.ssh/authorized_keys'", "ssh prod 'mv /srv/a /dev/null'", "ssh prod 'rm /home/ubuntu/x.log'", "ssh prod 'unlink x'", "ssh prod 'truncate -s 0 /srv/a.log'", "ssh prod 'sed -i s/a/b/ /srv/app.conf'", "ssh prod 'iptables -F'", "ssh prod 'ufw disable'", 'prodsql "select pg_terminate_backend(pid) from pg_stat_activity"', 'prodsql "select pg_cancel_backend(42)"']) assert.ok(floor(c), c)
+})
+
+test('a read that only names a delete, or reads logs as root, does not hit the floor', () => {
+  for (const c of ['grep -rn "drop table" src', 'git log -S"drop column" --oneline', `ssh prod 'tail -500 /var/log/odoo/odoo.log | grep -i "delete from"'`, "ssh prod 'sudo journalctl -u odoo -n 50'", "ssh prod 'sudo tail -50 /var/log/odoo/odoo.log'", "ssh prod 'docker logs x > /tmp/a.txt; grep E /tmp/a.txt; rm /tmp/a.txt'"]) assert.equal(floor(c), undefined, c)
+  for (const c of ["ssh prod 'sudo systemctl restart odoo'", "ssh prod 'sudo rm /srv/x'", "ssh prod 'rm /tmp/../srv/x'", "ssh prod 'rm /tmp/a /srv/b'", 'prodsql "drop table x"']) assert.ok(floor(c), c)
+})
+
 test('a script Kage cannot read hits the floor, and so does one too big to read', () => {
   assert.match(floor('prod-odoo-shell _plans/missing/script.py')!, /cannot read/)
   const big = floorOf(stepOf('bash huge.sh', () => 'x'.repeat(70_000)))
@@ -137,6 +160,11 @@ test('what Jev sees is the command alone, with personal and secret values masked
 test('Jev never sees a value compared in SQL, the body of a heredoc, or a known token', () => {
   const m = maskForJev(`psql -c "select * from customers where name='Priya Sharma' and city in ('Pune','Goa')" && curl -u sk_live_abc123def456: https://x.io && cat > s.py <<'E'\nPASS=hunter2\nE`)
   for (const leak of ['Priya', 'Pune', 'Goa', 'sk_live_abc123def456', 'hunter2']) assert.ok(!m.includes(leak), `${leak} leaked: ${m}`)
+  for (const c of ["cat <<'MY-EOF' | psql\nselect Alice\nMY-EOF", 'PGPASSWORD=hunter2 psql -c "select 1"', 'mysql -uroot -phunter2 -e "select 1"', 'psql postgresql://user:hunter2@host/db', 'curl -H "Authorization: Basic hunter2==" https://x', `psql -c "select * from t where 'Alice Roe' = name or n between 'Alice' and 'Bob'"`, `curl -d '{"name":"Alice Roe"}' https://x`, 'prodsql "select 1" --customer "Alice Roe"']) {
+    const masked = maskForJev(c)
+    for (const leak of ['Alice', 'hunter2']) assert.ok(!masked.includes(leak), `${leak} leaked: ${masked}`)
+  }
+  assert.ok(!maskForJev(`curl -d '{"owner":"alice roe"}' https://x`).includes('alice'))
   assert.match(m, /where name=/)
 })
 
