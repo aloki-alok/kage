@@ -33,7 +33,7 @@ const soleTeammate = (turn: { task: Task }[]) => { const ids = new Set(turn.map(
 
 export function preToolUse({ o }: Hub, key: string, s: Session): HookCallback {
   return async (input, toolUseID) => {
-    const i = input as { tool_name: string; tool_input?: Record<string, string> }
+    const i = input as { tool_name: string; tool_input?: Record<string, unknown> }
     const grant = o.grantOf?.(key)
     const path = toolRefusal(i.tool_name, i.tool_input ?? {}, s.turn.some(x => senderOf(x.task) === 'agent') ? 'agent' : senderNow(o, s), { ...o, side: key.includes('#side-') }) ?? (key === DREAM_KEY && o.ownMemory ? dreamNoteRefusal(i.tool_name, i.tool_input ?? {}, o.ownMemory) : undefined), held = grant && grantRefusal(i.tool_name, grant, i.tool_input ?? {}, o.allowOf?.(key))
     const step = !!held && !path && i.tool_name === 'Bash' && shellGrant(grant!), command = { command: String(i.tool_input?.command ?? '') }
@@ -41,7 +41,7 @@ export function preToolUse({ o }: Hub, key: string, s: Session): HookCallback {
     const review = step && !taken && !deniedAt && wait !== 'same' ? await o.reviewHeld?.(key, command.command) : undefined, released = taken || !!review?.release, card = step && !released && !deniedAt && !wait && o.deferred && s.turn.length ? await defer({ o }, key, s, 'Bash', `A kagelet's one-way step: ${heldCommand(command.command)}. Reply \`always\` to run it and let this exact command run with no ask from now on.`, command, review?.said) : undefined
     const reason = released ? undefined : deniedAt ? `Held back: the owner said no to this exact step on ${new Date(deniedAt).toLocaleDateString('en-CA')}. Do not run it or ask again. Tell the thread you stopped.` : card?.interrupt || wait === 'same' ? `Held: ${heldCommand(command.command)} is a one-way step. The owner's card is posted, so it is not in your needs. Go on with the rest of the job; when they answer, a new task says so.` : held || path
     if (grant) o.onTool?.(key, i.tool_name, reason || undefined)
-    if (!reason && toolUseID && i.tool_name === 'Bash' && senderNow(o, s) !== 'owner') o.steps?.started(key, toolUseID, command.command, soleTeammate(s.turn))
+    if (!reason && toolUseID && i.tool_name === 'Bash' && senderNow(o, s) !== 'owner') o.steps?.started(key, toolUseID, command.command, soleTeammate(s.turn), i.tool_input?.run_in_background === true)
     return reason ? { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } } : released ? { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'allow' } } : {}
   }
 }

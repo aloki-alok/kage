@@ -63,7 +63,7 @@ export type SdkOptions = {
   budgetOf?: (key: string) => number | undefined
   modelOf?: (key: string) => string | undefined
   ssm?: { sock: string; shim: string; issue: (key: string, ownerSession: boolean) => string | undefined; drop: (key: string) => void }
-  steps?: { started: (key: string, id: string, command: string, who: string | undefined) => void; ended: (key: string, id?: string) => void }
+  steps?: { started: (key: string, id: string, command: string, who: string | undefined, background?: boolean) => void; ended: (key: string, id?: string) => void }
   deferred?: ReturnType<typeof deferredApprovals>
   keys?: { sock: string; issue: (key: string, ownerSession: boolean) => string | undefined; drop: (key: string) => void }
   restartMs?: number
