@@ -58,10 +58,10 @@ test('a standing yes for this teammate and this exact step runs it with no Jev c
 
 test('Jev clears a step it is sure is routine, and sees only the masked command', async () => {
   const t = setup()
-  t.gate.started('C1:1.1', 'tu1', "ssh prod 'grep alok@omnidim.io /var/log/odoo/odoo.log'", SAM)
+  t.gate.started('C1:1.1', 'tu1', "ssh prod 'grep alok@example.com /var/log/odoo/odoo.log'", SAM)
   assert.deepEqual(await t.gate.allow('C1:1.1'), { ok: true })
   assert.equal(t.asked.length, 1)
-  assert.ok(!t.asked[0]!.includes('alok@omnidim.io'))
+  assert.ok(!t.asked[0]!.includes('alok@example.com'))
 })
 
 test('a step Jev is unsure about, or one asked while Jev is down, is refused with the reach a yes always would save', async () => {
