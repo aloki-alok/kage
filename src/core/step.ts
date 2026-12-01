@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { heldCommand } from './held.ts'
-import { commandWords, executedFiles } from './shell-words.ts'
+import { INTERPRETERS, commandWords, executedFiles } from './shell-words.ts'
 
 export type Step = { command: string; scripts: { path: string; sha: string }[]; bodies: { path: string; text: string }[]; unread: string[]; decoded: string[]; ran: { ran: string; args: string[]; remote: boolean }[] }
 
@@ -69,14 +69,14 @@ function bodyFloor(path: string, text: string): string | undefined {
 const PIPED_TO_SHELL = /\|\s*(sh|bash|zsh)\b(?!\s+-c)/
 const PATTERN_TOOLS = new Set(['grep', 'egrep', 'fgrep', 'zgrep', 'rg', 'ag', 'ack', 'git'])
 const REMOTE_CHANGE = /^(rm|rmdir|unlink|shred|truncate|mv|chmod|chown|chgrp|usermod|useradd|userdel|groupadd|groupdel|gpasswd|passwd|chpasswd|visudo|iptables|ip6tables|ufw|nft|kill|pkill|killall|reboot|shutdown|dd)$/
+const READ_FORM = (r: Step['ran'][number]) => (/^ip6?tables$/.test(r.ran) && /^(-L|-S|--list)$/.test(r.args[0] ?? '')) || (r.ran === 'ufw' && r.args[0] === 'status')
 const TEMP_ONLY = (r: Step['ran'][number]) => /^(rm|unlink)$/.test(r.ran) && r.args.filter(x => !x.startsWith('-')).every(x => /^\/tmp\//.test(x) && !x.includes('..'))
-const REMOTE_READ = /^(-L|-S|--list|status|-l)$/
 const ACCESS_FILE = />>?\s*\S*(authorized_keys|sudoers)\b/
-const SUDO_READ = /\bsudo\s+(-\S+\s+)*(?=(journalctl|cat|tail|head|less|grep|zgrep|zcat|ls|du|df|ss|lsof|ps|find|docker\s+(ps|logs|inspect|stats|images)|systemctl\s+(status|show|list-units|list-timers|is-active))\b)/g
+const SUDO_READ = /\bsudo\s+(-\S+\s+)*(?=(journalctl|cat|tail|head|less|grep|zgrep|zcat|ls|du|df|ss|lsof|ps|find|docker\s+(ps|logs|inspect|stats|images)|systemctl\s+(status|show|list-units|list-timers|is-active))\b(?![^;&|\n]*(--vacuum|--rotate|--flush|--relinquish|\s-K\b|--kill|-delete|-exec|-ok\b)))/g
 
 function ranFloor(r: Step['ran'][number]): string | undefined {
-  if (r.remote && (REMOTE_CHANGE.test(r.ran) || (r.ran === 'sed' && r.args.some(a => /^-[a-zA-Z]*i/.test(a)))) && !r.args.some(a => REMOTE_READ.test(a)) && !TEMP_ONLY(r)) return `a change on another machine (${r.ran})`
-  return PATTERN_TOOLS.has(r.ran) ? undefined : r.args.map(sqlFloor).find(Boolean)
+  if (r.remote && (REMOTE_CHANGE.test(r.ran) || (r.ran === 'sed' && r.args.some(a => /^-[a-zA-Z]*i/.test(a)))) && !READ_FORM(r) && !TEMP_ONLY(r)) return `a change on another machine (${r.ran})`
+  return PATTERN_TOOLS.has(r.ran) ? undefined : r.args.map(a => sqlFloor(a) ?? (INTERPRETERS.has(r.ran) ? literalFloor(a) : undefined)).find(Boolean)
 }
 
 export function floorOf(step: Step, unreadAsks = true): string | undefined {
@@ -89,6 +89,7 @@ export function floorOf(step: Step, unreadAsks = true): string | undefined {
   return undefined
 }
 
+const SQL_WORDS = new Set(['select', 'insert', 'update', 'delete', 'drop', 'truncate', 'alter', 'grant', 'revoke', 'create', 'from', 'table', 'set', 'where', 'into', 'values', 'join', 'order', 'group', 'limit'])
 const MASKS: [RegExp, string | ((m: string, ...g: string[]) => string)][] = [
   [/(<<-?\s*(['"]?)([^\s'"<>;&|()]+)\2)([^\n]*)\n[\s\S]*?\n\3(?=\n|$)/g, '$1$4 <heredoc> $3'],
   [/"(?:[^"\\]|\\.)*"/g, m => m.replace(/(?<!(?:^|\s)--?[\w-]+\s+)(E?'(?:[^']|'')*'|\$\$[\s\S]*?\$\$)/g, "'<v>'")],
@@ -96,14 +97,14 @@ const MASKS: [RegExp, string | ((m: string, ...g: string[]) => string)][] = [
   [/("[\w.-]+"\s*:\s*)"[^"]*"/g, '$1"<v>"'],
   [/(\w+:\/\/)[^/\s:@]+:[^@\s/]+@/g, '$1<secret>@'],
   [/(authorization:\s*)(\w+\s+)?[^\s'"]+/gi, '$1<secret>'],
-  [/\b(\w*(?:pass|pwd|token|secret|key)\w*)=\S+/gi, '$1=<secret>'],
-  [/(?<=\bmysql\w*\b[^|;&\n]*\s)-p\S+/g, '-p<secret>'],
+  [/\b(\w*(?:pass|pwd|token|secret|key)\w*)=[^\s;&|]+/gi, '$1=<secret>'],
+  [/(?<=\bmysql\w*\b[^|;&\n]*\s)-p[^\s;&|]+/g, '-p<secret>'],
   [/\/(Users|home)\/[^/\s'"]+/g, '~'],
   [/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, '<email>'],
   [/([?&][\w.-]+=)[^&\s'"]+/g, '$1<value>'],
   [/\b(key|token|secret|password|passwd|auth|bearer)(\s*[=:]\s*|\s+)[^\s'"]+/gi, '$1$2<secret>'],
   [/\b(sk|pk|rk)_(live|test)_\w+|\bxox[abposr]-[\w-]+|\b(AKIA|ASIA)[A-Z0-9]{16}\b|(?<=\bcurl\b[^|;&\n]*)(-u|--user)\s+\S+/g, '<secret>'],
-  [/\b[A-Z][a-z]+(?:\s+[A-Z][a-z']+)+\b/g, '<name>'],
+  [/\b[A-Z][a-z]+(?:\s+[A-Z][a-z']+)+\b/g, m => m.split(/\s+/).some(w => SQL_WORDS.has(w.toLowerCase())) ? m : '<name>'],
   [/[A-Za-z0-9_+/=-]{24,}/g, '<secret>'],
   [/\+?\d[\d\s-]{7,}\d/g, '<number>'],
   [/\d{6,}/g, '<number>'],

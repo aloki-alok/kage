@@ -130,6 +130,11 @@ test('on another machine, changing users, keys, files, the firewall or database 
   for (const c of ["ssh prod 'usermod -aG sudo bob'", "ssh prod 'useradd x'", "ssh prod 'passwd x'", "ssh prod 'chmod 777 /srv/x'", "ssh prod 'chown root x'", "ssh prod 'echo key >> ~/.ssh/authorized_keys'", "ssh prod 'mv /srv/a /dev/null'", "ssh prod 'rm /home/ubuntu/x.log'", "ssh prod 'unlink x'", "ssh prod 'truncate -s 0 /srv/a.log'", "ssh prod 'sed -i s/a/b/ /srv/app.conf'", "ssh prod 'iptables -F'", "ssh prod 'ufw disable'", 'prodsql "select pg_terminate_backend(pid) from pg_stat_activity"', 'prodsql "select pg_cancel_backend(42)"']) assert.ok(floor(c), c)
 })
 
+test('SQL fed by a heredoc to a tool over ssh, or quoted inside inline code, hits the floor; a stray word never makes a remote change a read', () => {
+  for (const c of ['ssh prod psql <<X\ndrop table x;\nX', "ssh prod 'psql' <<X\ndelete from users;\nX", 'ssh prod docker exec -i db psql <<X\ndelete from users;\nX', `python3 -c "c.execute('drop table x')"`, `node -e "db.query('delete from users')"`, "ssh prod 'rm status /srv/x'", "ssh prod 'rm -l /srv/x'", "ssh prod 'chmod -S x'", 'sudo journalctl --vacuum-time=1s', "ssh prod 'sudo journalctl --vacuum-size=1M'", 'sudo ss -K dst 1.2.3.4', 'sudo find /srv -delete']) assert.ok(floor(c), c)
+  for (const c of ["ssh prod 'iptables -L -n'", "ssh prod 'ufw status'", "ssh prod 'sudo journalctl -u odoo -n 20'"]) assert.equal(floor(c), undefined, c)
+})
+
 test('a read that only names a delete, or reads logs as root, does not hit the floor', () => {
   for (const c of ['grep -rn "drop table" src', 'git log -S"drop column" --oneline', `ssh prod 'tail -500 /var/log/odoo/odoo.log | grep -i "delete from"'`, "ssh prod 'sudo journalctl -u odoo -n 50'", "ssh prod 'sudo tail -50 /var/log/odoo/odoo.log'", "ssh prod 'docker logs x > /tmp/a.txt; grep E /tmp/a.txt; rm /tmp/a.txt'"]) assert.equal(floor(c), undefined, c)
   for (const c of ["ssh prod 'sudo systemctl restart odoo'", "ssh prod 'sudo rm /srv/x'", "ssh prod 'rm /tmp/../srv/x'", "ssh prod 'rm /tmp/a /srv/b'", 'prodsql "drop table x"']) assert.ok(floor(c), c)
@@ -165,6 +170,7 @@ test('Jev never sees a value compared in SQL, the body of a heredoc, or a known 
     for (const leak of ['Alice', 'hunter2']) assert.ok(!masked.includes(leak), `${leak} leaked: ${masked}`)
   }
   assert.ok(!maskForJev(`curl -d '{"owner":"alice roe"}' https://x`).includes('alice'))
+  for (const [c, kept] of [['prodsql "Delete From Users"', /Delete From Users/], ['export PGPASSWORD=hunter2; psql', /<secret>; psql/], ['mysql -phunter2; ls', /<secret>; ls/]] as const) assert.match(maskForJev(c), kept, c)
   assert.match(m, /where name=/)
 })
 

@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { floorOf, maskForJev, stepOf, stepReach } from '../core/step.ts'
+import { executedFiles } from '../core/shell-words.ts'
 import { decide, type TrustLine } from '../core/trust.ts'
 import type { Ledgers } from './ledger.ts'
 import { log, logKey } from './log.ts'
@@ -19,8 +20,7 @@ type StepGateOptions = {
 }
 
 const NO_RELAY = 'no relay for this session'
-const BACKGROUND = /(?<![&|>])&(?![&>])|\b(nohup|setsid|disown|systemd-run|launchctl)\s|\bcrontab\s+(?!-l\b)|(?:^|[;&|(]\s*)at\s|\b(screen\s+-\w*d|tmux\s+new\S*\s[^;&|]*-d)/
-const backgrounds = (command: string) => BACKGROUND.test(command.replace(/\bhttps?:\/\/\S+/g, ''))
+const backgrounds = (command: string) => executedFiles(command).some(e => 'ran' in e && e.background)
 
 export function stepGate(o: StepGateOptions) {
   const running = new Map<string, Map<string, Running>>()
