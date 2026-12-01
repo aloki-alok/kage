@@ -80,6 +80,7 @@ export function answerLines(asks: OpenAsk[], words: string): (AskRef & { answer:
 }
 
 const PROPOSE_AFTER = 3, PROPOSE_DAYS = 14, DAY = 86_400_000
+const PASTE_SAFE = /^[\w./~@*:-]+$/
 const tripleOf = (a: AskRef) => `${a.who}\t${a.kind}\t${a.reach}`
 
 export function proposals(lines: TrustLine[], proposed: string, now: number): AskRef[] {
@@ -90,7 +91,7 @@ export function proposals(lines: TrustLine[], proposed: string, now: number): As
     const k = tripleOf(l), c = counts.get(k) ?? { ask: { who: l.who, kind: l.kind, reach: l.reach }, n: 0 }
     counts.set(k, { ...c, n: c.n + 1 })
   }
-  return [...counts.entries()].filter(([k, c]) => c.n >= PROPOSE_AFTER && !settled.has(k) && !done.has(k)).map(([, c]) => c.ask)
+  return [...counts.entries()].filter(([k, c]) => c.n >= PROPOSE_AFTER && !settled.has(k) && !done.has(k) && PASTE_SAFE.test(c.ask.reach)).map(([, c]) => c.ask)
 }
 
 export const proposalLine = (ps: AskRef[]) => ps.length ? [`*You said yes once to each of these ${PROPOSE_AFTER} times or more (${ps.length})*`, ...ps.map(p => `• <@${p.who}> ${p.kind} on ${oneLine(p.reach)}: \`kage trust add ${p.who} ${p.kind} ${oneLine(p.reach)}\``), 'Each is proposed once. Nothing is saved until you run the command.'].join('\n') : undefined

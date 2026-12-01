@@ -156,4 +156,7 @@ describe('a yes the owner keeps giving once is proposed as a standing yes (#793)
     assert.deepEqual(proposals([once(1, { kind: 'money', reach: 'r' }), once(2, { kind: 'money', reach: 'r' }), once(3, { kind: 'money', reach: 'r' })], '', now), [])
     assert.deepEqual(proposals([once(20), once(21), once(22)], '', now), [])
   })
+  test('a reach with shell or Slack syntax is never proposed, because the owner pastes the command', () => {
+    for (const reach of ['$(touch${IFS}/tmp/x)@0123456789ab', '`<!channel>`@0123456789ab', 'a;rm@0123456789ab']) assert.deepEqual(proposals([once(1, { reach }), once(2, { reach }), once(3, { reach })], '', now), [], reach)
+  })
 })
