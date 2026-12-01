@@ -27,8 +27,10 @@ export async function handle(ev: MetaEvent, d: Deps, newerWaiting = false): Prom
     d.store.event({ at: start, key, kind: ev.kind, outcome, ...(label ? { label } : {}), ms: d.now() - start })
     return outcome
   }
+  const personAnswered = () => (d.store.thread(key)?.humanAt ?? -Infinity) >= start
   const fallback = async (why: string) => {
     if (!s.fallbackReply || !sendsTo(s.mode, ev.user, s.team)) return why
+    if (personAnswered()) return 'human_took_over'
     try { for (const r of replyRequests(ev, s.fallbackReply, s.publicCommentLine)) await d.send(r) } catch { return `${why}_failed_send` }
     d.store.addLine(key, d.now(), 'bot', s.fallbackReply)
     d.store.saveThread(key, counted(d.store.thread(key), start))
@@ -61,6 +63,7 @@ export async function handle(ev: MetaEvent, d: Deps, newerWaiting = false): Prom
   if (!verdict.send) { d.store.addLine(key, d.now(), 'draft', `[held by guard: ${verdict.reason}] ${a.reply}`); return done(await fallback('held_guard'), a.label) }
 
   let outcome = 'drafted'
+  if (personAnswered()) return done('human_took_over', a.label)
   if (sendsTo(s.mode, ev.user, s.team)) {
     try { for (const r of replyRequests(ev, a.reply, s.publicCommentLine)) await d.send(r) } catch { return done('failed_send', a.label) }
     d.store.addLine(key, d.now(), 'bot', a.reply)
