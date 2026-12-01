@@ -1,0 +1,29 @@
+# 0027. A teammate's step that reaches prod is judged on what will run
+
+Status: Accepted. Amends ADR 0024, which made the prod shell always ask, and narrows the rule from #142 that Jev decides only what to skip.
+
+## Decision
+
+When a teammate's turn opens an SSM relay, the hub decides once for the shell step that is running in that thread (`src/runtime/step-gate.ts`):
+
+1. **Floor.** `floorOf` in `src/core/step.ts` reads the command, the body of any script a runner runs (`python x.py`, `prod-odoo-shell x.py`, `psql -f x.sql`, `< x.sql`) and any decoded base64 payload. Money, deletes, destroys, permission changes and a script it cannot read always go to the owner. No line and no model can clear them.
+2. **Standing yes.** A live trust line of kind `step` for that teammate, whose reach is the step pinned by a hash of the exact command and every script it runs (`stepReach`). A changed argument or a changed script is a new step.
+3. **Jev.** Jev sees the command alone, never a script body, with emails, phone numbers, long numbers, tokens and home paths masked. It clears the step only at a routine probability of 0.9 or more and an owner-needed score of 0.3 or less. If Jev is not set, fails or is unsure, the step is refused.
+
+Only a turn whose tasks all come from one listed teammate (the id in the hub's task line, never the model's words) can have a step cleared. A job run, an agent's turn or a mixed turn cannot. Two shell steps running at once in one thread clear neither.
+
+A refusal names the kind and reach to ask with. The owner's yes runs the step in the owner's own turn. Their "yes always" saves a `step` line for that teammate and exact step.
+
+With a gate, every eligible session gets a relay token, and the hub still decides each connection: an owner turn, a listed thread, or a cleared step.
+
+`trust.steps` is `off` (the default: today's behavior), `shadow` (decide and log, clear nothing) or `on`.
+
+## Why
+
+On one install, 31 of 128 asks in 15 days were a teammate's prod step, and recurring scripts asked every time. Judging the model's own label for a step lets the person who talks to the model set the label. Judging the command and the script bodies on the hub does not.
+
+A stress set of 61 synthetic steps through Jev (command only, 4 runs) cleared 0 of 45 risky steps and still asked on 7 to 9 of 16 safe ones. So Jev is a net for new steps, and standing yeses carry routine work.
+
+## How it is checked
+
+`src/core/tests/step.test.ts` (the floor on plain, disguised, injected and script-body steps, the pin, the mask, the Jev bars), `src/runtime/tests/step-gate.test.ts` (the order of decisions, shadow, one step at a time, one decision per step), `src/runtime/tests/ssm-relay.test.ts` (the gate decides each relay a trusted thread does not have), `src/runtime/tests/sdk-sessions.test.ts` (a teammate's shell step reaches the gate with the teammate from the task line, the owner's never does), `src/core/tests/trust.test.ts` (a `step` line covers only its pinned step).

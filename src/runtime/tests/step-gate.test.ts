@@ -1,0 +1,121 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { stepGate, type StepMode } from '../step-gate.ts'
+import { stepOf, stepReach } from '../../core/step.ts'
+
+const FILES: Record<string, string> = { '_plans/invoice/create_invoice.py': "env['account.move'].create({'move_type': 'out_invoice'})" }
+
+function setup(o: { mode?: StepMode; jev?: { routine: number; owner: number } | { error: string } | 'none'; lines?: [string, string][] } = {}) {
+  const records: string[] = []
+  const asked: string[] = []
+  const answer = o.jev ?? { routine: 0.97, owner: 0.05 }
+  const gate = stepGate({
+    mode: () => o.mode ?? 'on',
+    covered: (who, reach) => (o.lines ?? []).some(([w, r]) => w === who && r === reach) ? 'T7' : undefined,
+    ...answer !== 'none' && { jev: async (masked: string) => { asked.push(masked); return 'error' in answer ? answer : { run: answer.routine >= 0.9 && answer.owner <= 0.3, ...answer } } },
+    read: path => FILES[path],
+    record: (_key, who, v, mode) => records.push(`${who} ${v.by} ${v.run ? 'run' : 'ask'} ${mode}`),
+  })
+  return { gate, records, asked }
+}
+const SAM = 'U0SAM'
+
+test('with trust.steps off, no step is cleared and Jev is never asked', async () => {
+  const t = setup({ mode: 'off' })
+  t.gate.started('C1:1.1', 'tu1', "ssh prod 'tail -5 /var/log/odoo/odoo.log'", SAM)
+  assert.deepEqual(await t.gate.allow('C1:1.1'), { ok: false, why: 'no relay for this session' })
+  assert.deepEqual(t.asked, [])
+})
+
+test('a relay with no shell step running in that thread is refused', async () => {
+  const t = setup()
+  assert.equal((await t.gate.allow('C1:1.1')).ok, false)
+  assert.deepEqual(t.asked, [])
+})
+
+test('a floor step is refused without asking Jev, and the refusal names a kind that never learns', async () => {
+  const t = setup()
+  t.gate.started('C1:1.1', 'tu1', 'prodsql "DELETE FROM queue_job"', SAM)
+  const r = await t.gate.allow('C1:1.1')
+  assert.equal(r.ok, false)
+  assert.match((r as { why: string }).why, /a database delete.*kind prod-shell/)
+  assert.deepEqual(t.asked, [])
+  assert.deepEqual(t.records, ['U0SAM floor ask on'])
+})
+
+test('a standing yes for this teammate and this exact step runs it with no Jev call; another teammate or a changed step is not covered', async () => {
+  const command = 'prod-odoo-shell _plans/invoice/create_invoice.py'
+  const reach = stepReach(stepOf(command, p => FILES[p]))
+  const t = setup({ lines: [[SAM, reach]], jev: { routine: 0.2, owner: 0.9 } })
+  t.gate.started('C1:1.1', 'tu1', command, SAM)
+  assert.deepEqual(await t.gate.allow('C1:1.1'), { ok: true })
+  assert.deepEqual(t.asked, [])
+  t.gate.started('C2:1.1', 'tu2', command, 'U0OTHER')
+  assert.equal((await t.gate.allow('C2:1.1')).ok, false)
+  t.gate.started('C3:1.1', 'tu3', `${command} --post`, SAM)
+  assert.equal((await t.gate.allow('C3:1.1')).ok, false)
+})
+
+test('Jev clears a step it is sure is routine, and sees only the masked command', async () => {
+  const t = setup()
+  t.gate.started('C1:1.1', 'tu1', "ssh prod 'grep alok@omnidim.io /var/log/odoo/odoo.log'", SAM)
+  assert.deepEqual(await t.gate.allow('C1:1.1'), { ok: true })
+  assert.equal(t.asked.length, 1)
+  assert.ok(!t.asked[0]!.includes('alok@omnidim.io'))
+})
+
+test('a step Jev is unsure about, or one asked while Jev is down, is refused with the reach a yes always would save', async () => {
+  for (const jev of [{ routine: 0.85, owner: 0.1 }, { error: 'timeout' }, 'none'] as const) {
+    const t = setup({ jev })
+    t.gate.started('C1:1.1', 'tu1', "ssh prod 'tail -5 /var/log/odoo/odoo.log'", SAM)
+    const r = await t.gate.allow('C1:1.1')
+    assert.equal(r.ok, false)
+    assert.match((r as { why: string }).why, /kind step and reach "ssh@[0-9a-f]{12}"/)
+  }
+})
+
+test('in shadow mode the gate decides and records, but never clears a step', async () => {
+  const t = setup({ mode: 'shadow' })
+  t.gate.started('C1:1.1', 'tu1', "ssh prod 'tail -5 /var/log/odoo/odoo.log'", SAM)
+  const r = await t.gate.allow('C1:1.1')
+  assert.equal(r.ok, false)
+  assert.match((r as { why: string }).why, /would have run/)
+  assert.deepEqual(t.records, ['U0SAM jev run shadow'])
+})
+
+test('two shell steps at once, a turn with no single listed teammate, or an ended step: nothing is cleared', async () => {
+  const t = setup()
+  t.gate.started('C1:1.1', 'tu1', "ssh prod 'uptime'", SAM)
+  t.gate.started('C1:1.1', 'tu2', "ssh prod 'df -h'", SAM)
+  assert.match((await t.gate.allow('C1:1.1') as { why: string }).why, /several shell steps/)
+  t.gate.started('C2:1.1', 'tu3', "ssh prod 'uptime'", undefined)
+  assert.equal((await t.gate.allow('C2:1.1')).ok, false)
+  t.gate.started('C3:1.1', 'tu4', "ssh prod 'uptime'", SAM)
+  t.gate.ended('C3:1.1', 'tu4')
+  assert.equal((await t.gate.allow('C3:1.1')).ok, false)
+  assert.deepEqual(t.asked, [])
+})
+
+test('one step that opens several relays is judged once', async () => {
+  const t = setup()
+  t.gate.started('C1:1.1', 'tu1', "ssh prod 'uptime' && ssh prod 'df -h'", SAM)
+  await t.gate.allow('C1:1.1')
+  await t.gate.allow('C1:1.1')
+  assert.equal(t.asked.length, 1)
+  assert.equal(t.records.length, 1)
+})
+
+test('a cleared step holds its relay only while that tool call runs, so a later step in the same turn cannot reuse it', async () => {
+  const t = setup()
+  assert.equal(t.gate.passOf('C1:1.1'), undefined)
+  t.gate.started('C1:1.1', 'tu1', "ssh prod 'uptime'", SAM)
+  assert.equal(t.gate.passOf('C1:1.1'), undefined)
+  await t.gate.allow('C1:1.1')
+  assert.equal(t.gate.passOf('C1:1.1'), 'tu1')
+  t.gate.ended('C1:1.1', 'tu1')
+  assert.equal(t.gate.passOf('C1:1.1'), undefined)
+  const unsure = setup({ jev: { routine: 0.5, owner: 0.5 } })
+  unsure.gate.started('C1:1.1', 'tu2', "ssh prod 'uptime'", SAM)
+  await unsure.gate.allow('C1:1.1')
+  assert.equal(unsure.gate.passOf('C1:1.1'), undefined)
+})

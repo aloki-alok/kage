@@ -1,6 +1,6 @@
 # 0024. A yes from the owner is kept per teammate, kind and reach
 
-Status: Accepted. Cards for a teammate's tool call and a kagelet's approvals are not on the record yet.
+Status: Accepted. Cards for a teammate's tool call and a kagelet's approvals are not on the record yet. ADR 0027 adds the learnable kind `step`, a prod shell step pinned to its exact command and scripts.
 
 ## Decision
 
