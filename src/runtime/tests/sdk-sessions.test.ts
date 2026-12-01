@@ -194,6 +194,30 @@ describe('Kage sessions on the Agent SDK', () => {
     t.s.runner.stop('C1:5.5')
     assert.deepEqual(t.turns.at(-1)![1], ['Task from Sam: four'])
   })
+  test("the owner's answer that a teammate's turn never read runs after it with the owner's tools and the SSM relay token (#789)", async () => {
+    const t = setup({ browser: true, transcript: true })
+    t.d.task('C1:5.5', t.task({ fromOwner: false, content: 'Task from Sam: send the test mail' }), 0)
+    await tick()
+    const lean = t.sdk.runs[0]!
+    lean.emit({ type: 'system', subtype: 'session_state_changed', state: 'running' })
+    assert.equal(lean.options.env.KAGE_SSM_TOKEN, undefined)
+    t.d.task('C1:5.5', t.task({ content: 'Task from the owner: sure' }), 1)
+    await tick()
+    lean.emit({ type: 'result', total_cost_usd: 1 })
+    await tick()
+    const guard = async (tool_name: string) => (await lean.options.hooks.PreToolUse[0].hooks[0]({ hook_event_name: 'PreToolUse', tool_name, tool_input: {} }, undefined, { signal: signal() })).hookSpecificOutput?.permissionDecision
+    assert.equal(await guard('mcp__gmail__search'), 'deny')
+    lean.emit({ type: 'command_lifecycle', command_uuid: lean.uuids[1], state: 'completed' })
+    lean.emit({ type: 'result', total_cost_usd: 1 })
+    lean.emit({ type: 'system', subtype: 'session_state_changed', state: 'idle' })
+    await tick(30)
+    const owner = t.sdk.runs.at(-1)!
+    assert.notEqual(owner, lean)
+    assert.match(String(owner.said.at(-1)), /runs now with the owner's tools[^\n]*\nTask from the owner: sure/)
+    assert.deepEqual(await owners(owner), { connectors: true, browser: true })
+    assert.equal(owner.options.env.KAGE_SSM_TOKEN, 'tok-C1:5.5')
+    t.s.runner.stop('C1:5.5')
+  })
   test('a task sent between a turn\'s result and its idle state ends as done at the result of the turn the CLI started it in', async () => {
     const t = setup()
     t.d.task('C1:5.5', t.task({ fromOwner: false, content: 'Task from Sam: one' }), 0)
@@ -366,7 +390,7 @@ describe('Kage sessions on the Agent SDK', () => {
     assert.equal(await guard('mcp__gmail__search'), 'deny')
     t.sdk.runs[0]!.emit({ type: 'result', total_cost_usd: 1 })
     await tick()
-    assert.equal(await guard('mcp__gmail__search'), undefined)
+    assert.equal(await guard('mcp__gmail__search'), 'deny')
     t.s.runner.stop('C1:5.5')
   })
   test("after a hub restart, the owner's thread resumes with Kage's owner-only tools on its first task (#274)", async () => {

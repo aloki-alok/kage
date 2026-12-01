@@ -2,7 +2,7 @@ import { threadKind } from '../core/ledgers.ts'
 import type { Query, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import { log, logKey } from './log.ts'
 import { channelTag, type Inbox } from './sdk-inbox.ts'
-import { lowestSender, OWNER_AGAIN, senderOf } from '../core/gate.ts'
+import { lowest, lowestSender, OWNER_AGAIN, senderOf } from '../core/gate.ts'
 import type { Limit } from './limit-pause.ts'
 import type { Task } from '../core/task.ts'
 import type { ToSession } from './protocol.ts'
@@ -100,7 +100,9 @@ function onResult(h: Hub, live: Live, t: Turn, m: Extract<SDKMessage, { type: 'r
     const again = s.sender === 'owner' ? [] : s.turn.filter(x => (!x.mid || x.read) && senderOf(x.task) === 'owner').map(x => x.task)
     s.again.push(...again)
     const done = s.turn.filter(x => (!x.mid || x.read) && !again.includes(x.task)).map(x => x.task)
-    s.turn = s.turn.filter(x => x.mid && !x.read).map(x => ({ ...x, mid: false })); if (s.turn.length) s.sender = lowestSender(s.turn.map(x => x.task))
+    s.turn = s.turn.filter(x => x.mid && !x.read).map(x => ({ ...x, mid: false }))
+    const leftover = s.turn.length ? lowestSender(s.turn.map(x => x.task)) : undefined
+    if (leftover) s.sender = live.full || !s.sender ? leftover : lowest([s.sender, leftover])
     if (done.length) o.onTurn?.(key, done, undefined, true)
   }
   if (!live.sawState) { s.state = 'idle'; sendAgain(live) }
