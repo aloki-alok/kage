@@ -36,10 +36,16 @@ export async function follow(h: Hub, live: Live) {
       onState(live, t, m)
       onStop(h, live, t, m)
       onLimit(t, m)
+      onToolResults(h, live, m)
       if (m.type === 'result') onResult(h, live, t, m)
     }
   } catch (e) { log('session ended', logKey(live.key), e) }
   afterEnd(h, live, t)
+}
+
+function onToolResults({ o }: Hub, { key }: Live, m: SDKMessage) {
+  if (m.type !== 'user' || !Array.isArray(m.message.content)) return
+  for (const b of m.message.content) if (b.type === 'tool_result') o.steps?.ended(key, b.tool_use_id)
 }
 
 function onState(live: Live, t: Turn, m: SDKMessage) {
@@ -88,6 +94,7 @@ function turnModel({ spent }: Hub, live: Live, used: Record<string, { costUSD: n
 
 function onResult(h: Hub, live: Live, t: Turn, m: Extract<SDKMessage, { type: 'result' }>) {
   const { key, s } = live, { o } = h
+  o.steps?.ended(key)
   o.onResult?.(key, m.total_cost_usd, live.resumed, !!t.limit, m.is_error ? m.subtype : undefined, m.usage && { input: m.usage.input_tokens, cacheWrite: m.usage.cache_creation_input_tokens ?? 0, cacheRead: m.usage.cache_read_input_tokens ?? 0, output: m.usage.output_tokens, who: threadKind(key, senderNow(o, s)), ...turnModel(h, live, m.modelUsage) })
   if (t.limit) {
     const tasks = [...s.turn.map(x => x.task), ...s.held.splice(0)]
@@ -112,6 +119,7 @@ function afterEnd({ o }: Hub, live: Live, t: Turn) {
   const { key, s } = live
   if (t.limit && (s.turn.length || s.held.length)) o.onTurn?.(key, [...s.turn.splice(0).map(x => x.task), ...s.held.splice(0)], limitNote(t))
   denyAll(s)
+  o.steps?.ended(key)
   s.state = 'idle'
   if (s.stopped) return
   const lost = s.turn.filter(x => x.task.handoff)

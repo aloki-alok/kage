@@ -280,3 +280,9 @@ function check(line: string, depth: number): string | undefined {
 }
 
 export const heldCommand = (command: string): string | undefined => check(command, 0)
+
+export function commandWords(line: string, depth = 0): string[] {
+  const subs: string[] = []
+  const words = commands(line, subs).flatMap(c => [...c.argv, ...c.heredoc === undefined ? [] : [c.heredoc]])
+  return depth >= DEPTH ? words : [...words, ...subs.flatMap(x => [x, ...commandWords(x, depth + 1)])]
+}

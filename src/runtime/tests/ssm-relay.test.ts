@@ -18,13 +18,13 @@ const call = (region = 'us-west-1', op = 'StartSession') => [
   region, op, '', JSON.stringify({ Target: ID, DocumentName: 'AWS-StartSSHSession', Parameters: { portNumber: ['22'] } }), `https://ssm.${region}.amazonaws.com`]
 const header = (token: string, args = call()) => JSON.stringify({ token, args })
 
-function setup(o: { max?: number; trusted?: (k: string) => boolean; plugin?: string | undefined; turnOf?: (k: string) => string | undefined } = {}) {
+function setup(o: { max?: number; trusted?: (k: string) => boolean; plugin?: string | undefined; turnOf?: (k: string) => string | undefined; clear?: (k: string) => Promise<{ ok: true } | { ok: false; why: string }> } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'kage-ssm-'))
   const plugin = join(dir, 'session-manager-plugin')
   writeFileSync(plugin, `#!/usr/bin/env node\nrequire('node:fs').appendFileSync(${JSON.stringify(dir + '/args')}, JSON.stringify(process.argv.slice(2)) + '\\n')\nprocess.stdin.pipe(process.stdout)\n`)
   chmodSync(plugin, 0o755)
   const sock = join(dir, 'ssm.sock')
-  const relay = ssmRelay({ path: sock, plugin: 'plugin' in o ? o.plugin : plugin, max: o.max, trusted: o.trusted ?? (() => true), ...o.turnOf && { turnOf: o.turnOf, everyMs: 20 }, log: (...a) => logs.push(a.join(' ')) })
+  const relay = ssmRelay({ path: sock, plugin: 'plugin' in o ? o.plugin : plugin, max: o.max, trusted: o.trusted ?? (() => true), ...o.clear && { clear: o.clear }, ...o.turnOf && { turnOf: o.turnOf, everyMs: 20 }, log: (...a) => logs.push(a.join(' ')) })
   open.push(relay)
   return { dir, sock, relay, args: () => existsSync(join(dir, 'args')) ? readFileSync(join(dir, 'args'), 'utf8').trim().split('\n').filter(Boolean).map(l => JSON.parse(l) as string[]) : [] }
 }
@@ -136,6 +136,30 @@ describe('the SSM relay', () => {
     const ok = await client(t.sock, header(token))
     assert.match(await ok.until(/^ok\n/), /^ok\n/)
     ok.s.end()
+  })
+  test("with a step gate, every eligible session gets a token, and for a thread with no owner turn or listing the gate decides each relay (#789)", async () => {
+    let verdict: { ok: true } | { ok: false; why: string } = { ok: false, why: 'no relay for this session: a database delete' }
+    const asked: string[] = []
+    const t = setup({ trusted: () => false, clear: async k => { asked.push(k); return verdict } })
+    assert.equal(t.relay.issue('mail:abc'), undefined)
+    const token = t.relay.issue('C9:1.1')!
+    assert.ok(token)
+    const refused = await client(t.sock, header(token))
+    assert.match(await refused.until(/\n/), /^error: no relay for this session: a database delete\n/)
+    assert.deepEqual(t.args(), [])
+    verdict = { ok: true }
+    const ok = await client(t.sock, header(token))
+    assert.match(await ok.until(/^ok\n/), /^ok\n/)
+    ok.s.end()
+    assert.deepEqual(asked, ['C9:1.1', 'C9:1.1'])
+  })
+  test('a trusted thread never asks the step gate', async () => {
+    const asked: string[] = []
+    const t = setup({ trusted: () => true, clear: async k => { asked.push(k); return { ok: false, why: 'x' } } })
+    const ok = await client(t.sock, header(t.relay.issue('C1:5.5')!))
+    assert.match(await ok.until(/^ok\n/), /^ok\n/)
+    ok.s.end()
+    assert.deepEqual(asked, [])
   })
   test('a relay held to a turn lives through that turn and is cut once the turn ends, so a later turn cannot reuse it', async () => {
     let turn: string | undefined = 'turn-1'
