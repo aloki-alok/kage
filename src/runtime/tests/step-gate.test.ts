@@ -132,7 +132,9 @@ test('once a step starts in the background, no later step in that thread is clea
     assert.equal(r.ok, false, command)
     assert.match((r as { why: string }).why, /background/)
   }
-  const t = setup()
-  t.gate.started('C1:1.1', 'tu1', "ssh prod 'uptime' 2>&1 && curl -s 'https://x.io/?a=1&b=2' &>/dev/null", SAM)
-  assert.deepEqual(await t.gate.allow('C1:1.1'), { ok: true })
+  for (const c of ["ssh prod 'uptime' 2>&1 && curl -s 'https://x.io/?a=1&b=2' &>/dev/null", 'ssh prod uptime; echo "a & b"; grep "R&D" f', 'ssh prod uptime; echo $((1&3)) |& cat', 'ssh prod uptime; echo "$((1&3))"', `curl "api.x.io/?a=1&b=2"; ssh prod uptime`]) {
+    const t = setup()
+    t.gate.started('C1:1.1', 'tu1', c, SAM)
+    assert.deepEqual(await t.gate.allow('C1:1.1'), { ok: true }, c)
+  }
 })

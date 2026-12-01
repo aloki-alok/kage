@@ -1,12 +1,12 @@
 export const DEPTH = 4
-export type Cmd = { argv: string[]; piped: boolean; heredoc?: string }
+export type Cmd = { argv: string[]; piped: boolean; heredoc?: string; bg?: true }
 
 const REDIRECTS = new Set(['>', '<', '<<'])
 
 type Lex = { line: string; subs: string[]; out: Cmd[]; argv: string[]; w: string | undefined; piped: boolean; heredoc: string | undefined; delims: { word: string; strip: boolean }[] }
 
 const word = (x: Lex) => { if (x.w !== undefined) x.argv.push(x.w); x.w = undefined }
-const end = (x: Lex, pipe: boolean) => { word(x); if (x.argv.length) x.out.push({ argv: x.argv, piped: x.piped, ...x.heredoc !== undefined && { heredoc: x.heredoc } }); x.argv = []; x.piped = pipe; x.heredoc = undefined }
+const end = (x: Lex, pipe: boolean, bg = false) => { word(x); if (x.argv.length) x.out.push({ argv: x.argv, piped: x.piped, ...x.heredoc !== undefined && { heredoc: x.heredoc }, ...bg && { bg: true as const } }); else if (bg && x.out.length) x.out[x.out.length - 1]!.bg = true; x.argv = []; x.piped = pipe; x.heredoc = undefined }
 function sub(x: Lex, open: number): number {
   const { line } = x
   let depth = 0
@@ -69,8 +69,9 @@ export function commands(line: string, subs: string[]): Cmd[] {
     else if (c === '#' && x.w === undefined) { const j = line.indexOf('\n', i); i = j < 0 ? line.length : j - 1 }
     else if (c === '\n') i = newline(x, i)
     else if (c === ' ' || c === '\t') word(x)
+    else if (c === '$' && line.startsWith('((', i + 1)) { const j = line.indexOf('))', i); x.w = (x.w ?? '') + line.slice(i, j < 0 ? undefined : j + 2); i = j < 0 ? line.length : j + 1 }
     else if (c === '|' && line[i + 1] !== '|') end(x, true)
-    else if (';&|()`'.includes(c) || (c === '$' && line[i + 1] === '(')) { if (c === '$' || ((c === '&' || c === '|') && line[i + 1] === c)) i++; end(x, false) }
+    else if (';&|()`'.includes(c) || (c === '$' && line[i + 1] === '(')) { const bg = c === '&' && line[i + 1] !== '&' && line[i + 1] !== '>' && !'<>|'.includes(line[i - 1] ?? ''); if (c === '$' || ((c === '&' || c === '|') && line[i + 1] === c)) i++; end(x, false, bg) }
     else if (c === '<' && line[i + 1] === '<' && line[i + 2] !== '<') i = heredocStart(x, i)
     else if (c === '>' || c === '<') {
       if (/^\d$/.test(x.w ?? '')) x.w = undefined
@@ -116,13 +117,22 @@ export function commandWords(line: string, depth = 0): string[] {
   return depth >= DEPTH ? words : [...words, ...subs.flatMap(x => [x, ...commandWords(x, depth + 1)])]
 }
 
-type Executed = { file: string; dir: string | undefined; remote: boolean; how: 'runner' | 'command' } | { unknown: string } | { written: string; dir: string | undefined; text: string } | { ran: string; args: string[]; remote: boolean }
+type Executed = { file: string; dir: string | undefined; remote: boolean; how: 'runner' | 'command' } | { unknown: string } | { written: string; dir: string | undefined; text: string } | { ran: string; args: string[]; remote: boolean; background: boolean }
 type At = { remote: boolean; depth: number; dir: string | undefined; vars: Map<string, string>; fromText: boolean }
 
 const SOURCES = new Set(['source', '.'])
 const SQL_TOOL = /^(psql|mysql|sqlite3|mongo|mongosh|[\w-]*sql)$/
 const READERS = new Set(['cat', 'grep', 'rg', 'wc', 'head', 'tail', 'sort', 'uniq', 'cut', 'tr', 'jq', 'awk', 'sed', 'read', 'while', 'diff', 'base64', 'shasum', 'md5', 'xxd', 'column', 'less', 'more', 'tee', 'paste', 'comm', 'join'])
 const CODE_FLAG = /^-(c|e|m|p|-eval|-print|-command)$/
+const DETACHERS = new Set(['nohup', 'setsid', 'disown', 'systemd-run', 'at', 'batch'])
+function detaches(argv: string[]): boolean {
+  const words = argv.filter(a => !/^\w+=/.test(a)), [first = '', ...rest] = words.map(base)
+  if (DETACHERS.has(first)) return true
+  if (first === 'screen') return rest.some(a => /^-\w*d/.test(a))
+  if (first === 'tmux') return rest.some(a => a.startsWith('new')) && rest.includes('-d')
+  if (first === 'launchctl') return /^(load|bootstrap|submit|start|kickstart)$/.test(rest[0] ?? '')
+  return first === 'crontab' && !rest.some(a => /^-[lr]$/.test(a)) && rest.length > 0
+}
 const TEXT_SOURCES = new Set(['echo', 'printf'])
 const expand = (word: string, vars: Map<string, string>) => word.replace(/\$\{?(\w+)\}?/g, (m, name: string) => vars.get(name) ?? m)
 
@@ -140,13 +150,13 @@ export function executedFiles(line: string, remote = false, depth = 0, vars = ne
     return executedBy(c, { remote, depth, dir, vars, fromText })
   })
   const readIn = (x: string): Executed[] => { const f = /^\s*(?:cat\s+|<\s*)([^\s;&|]+)\s*$/.exec(x)?.[1]; if (!f) return []; const e = expand(f, vars); return [/[$`*?]/.test(e) ? { unknown: 'a file named by a variable' } : { file: e, dir, remote, how: 'runner' }] }
-  return [...found, ...subs.flatMap(x => [...readIn(x), ...executedFiles(x, remote, depth + 1, vars)])]
+  return [...found, ...subs.filter(x => !x.startsWith('(')).flatMap(x => [...readIn(x), ...executedFiles(x, remote, depth + 1, vars)])]
 }
 
 function executedBy(c: Cmd, at: At): Executed[] {
   const { tool, rest } = unwrap(c.argv)
   const nests = tool === 'ssh' || tool === 'eval' || (SHELLS.has(tool) && (c.heredoc !== undefined || rest.some(a => /^-[a-z]*c[a-z]*$/.test(a))))
-  return [{ ran: tool, args: nests ? [] : [...rest, ...c.heredoc === undefined ? [] : [c.heredoc]], remote: at.remote }, ...filesBy(c, at)]
+  return [{ ran: tool, args: nests ? [] : [...rest, ...c.heredoc === undefined ? [] : [c.heredoc]], remote: at.remote, background: !!c.bg || detaches(c.argv) }, ...filesBy(c, at)]
 }
 
 function filesBy({ argv, heredoc, piped }: Cmd, at: At): Executed[] {
@@ -160,7 +170,8 @@ function filesBy({ argv, heredoc, piped }: Cmd, at: At): Executed[] {
   if (tool === 'ssh') {
     let r = after(after(rest, SSH_VALUED).slice(1), SSH_VALUED)
     if (r[0] === '--') r = r.slice(1)
-    return [...fed, ...r.length ? nested(r.join(' '), true) : [], ...heredoc === undefined ? [] : nested(heredoc, true)]
+    const fedRemote: Executed[] = heredoc !== undefined && r.length && !SHELLS.has(base(r[0]!)) ? [{ ran: unwrap(r).tool, args: [heredoc], remote: true, background: false }] : []
+    return [...fed, ...fedRemote, ...r.length ? nested(r.join(' '), true) : [], ...heredoc === undefined ? [] : nested(heredoc, true)]
   }
   if (tool === 'eval') return [...fed, ...nested(rest.join(' '))]
   if (SOURCES.has(tool)) return [...fed, ...rest.slice(0, 1).map(f => file(f))]
