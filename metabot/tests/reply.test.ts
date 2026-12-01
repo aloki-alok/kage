@@ -164,4 +164,15 @@ describe('a burst of messages in one thread', () => {
     assert.equal(await handle(msg('form answers'), d), 'sent')
     assert.equal(sent.length, 1)
   })
+
+  test("a person's inbox reply is stored at the time the bot saw it, after the lead line it answers", async () => {
+    const { d, store } = rig({ mode: 'dry' })
+    let clock = NOW + 10_000
+    d.now = () => clock
+    await handle(msg('lead asks'), d)
+    clock += 1_000
+    await handle({ kind: 'echo', channel: 'messenger', pageId: 'P1', user: 'U1', id: 'e-late', appId: 'INBOX', at: NOW + 3_000 }, d)
+    assert.deepEqual(store.history('messenger:P1:U1', 10).map(l => l.who), ['lead', 'person'])
+  })
 })
+

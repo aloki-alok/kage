@@ -83,4 +83,21 @@ describe('the thread queue', () => {
     assert.deepEqual(runs.sort(), ['anyone there?:answered', 'form:saved', 'other:answered'])
     assert.deepEqual(waits.sort((a, b) => a - b), [6_000, 6_000, 10_000])
   })
+
+  test("a person's inbox reply during the wait is handled before the waiting lead message", async () => {
+    const runs: string[] = []
+    let release!: () => void
+    const push = threadQueue({
+      settleMs: 10_000, now: () => 0, log: () => {},
+      wait: () => new Promise<void>(r => { release = r }),
+      run: async e => { runs.push(e.id); return 'ok' },
+    })
+    push([ev('lead')])
+    await new Promise(r => setTimeout(r, 5))
+    push([{ kind: 'echo', channel: 'messenger', pageId: 'P1', user: 'U1', id: 'inbox', appId: 'INBOX', at: 1 }])
+    await new Promise(r => setTimeout(r, 5))
+    release()
+    await new Promise(r => setTimeout(r, 5))
+    assert.deepEqual(runs, ['inbox', 'lead'])
+  })
 })
