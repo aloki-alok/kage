@@ -1,4 +1,4 @@
-import { describe, test } from 'node:test'
+import { after, describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHmac } from 'node:crypto'
 import { createServer, type Server } from 'node:http'
@@ -99,5 +99,51 @@ describe('the thread queue', () => {
     release()
     await new Promise(r => setTimeout(r, 5))
     assert.deepEqual(runs, ['inbox', 'lead'])
+  })
+})
+
+describe('the Kage bridge', () => {
+  const open: Server[] = []
+  after(() => { for (const s of open) { s.closeAllConnections(); s.close() } })
+  async function bridged(token: string, waiting: unknown[] = []) {
+    const answers: unknown[] = []
+    const server = createServer(webhook({ verifyToken: 'vt', appSecret: 'app-secret', onEvents: () => {},
+      bridge: { token, waiting: () => ({ system: 'rules', chats: waiting }), answer: async (thread, answer) => { answers.push({ thread, answer }); return 'sent' } } }))
+    open.push(server)
+    await new Promise<void>(r => server.listen(0, '127.0.0.1', r))
+    return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, server, answers }
+  }
+  const auth = { authorization: 'Bearer bridge-token' }
+
+  test('every bridge path needs the bridge token, and is off without one', async () => {
+    const on = await bridged('bridge-token')
+    for (const path of ['/bridge/wake', '/bridge/waiting']) {
+      assert.equal((await fetch(`${on.url}${path}`)).status, 401)
+      assert.equal((await fetch(`${on.url}${path}`, { headers: { authorization: 'Bearer nope' } })).status, 401)
+    }
+    assert.equal((await fetch(`${on.url}/bridge/answer`, { method: 'POST', body: '{}' })).status, 401)
+    on.server.close()
+    const off = await bridged('')
+    assert.equal((await fetch(`${off.url}/bridge/wake`, { headers: { authorization: 'Bearer ' } })).status, 404)
+    off.server.close()
+  })
+
+  test('wake asks Kage to wake only when a chat waits, in the tripwire shape', async () => {
+    const idle = await bridged('bridge-token')
+    assert.deepEqual(await (await fetch(`${idle.url}/bridge/wake`, { headers: auth })).json(), { wake: false, context: { waiting: 0 } })
+    idle.server.close()
+    const busy = await bridged('bridge-token', [{ thread: 'T1' }, { thread: 'T2' }])
+    assert.deepEqual(await (await fetch(`${busy.url}/bridge/wake`, { headers: auth })).json(), { wake: true, context: { waiting: 2 } })
+    assert.deepEqual(await (await fetch(`${busy.url}/bridge/waiting`, { headers: auth })).json(), { system: 'rules', chats: [{ thread: 'T1' }, { thread: 'T2' }] })
+    busy.server.close()
+  })
+
+  test('an answer reaches the bot with its thread and comes back with the outcome', async () => {
+    const b = await bridged('bridge-token')
+    const res = await fetch(`${b.url}/bridge/answer`, { method: 'POST', headers: auth, body: JSON.stringify({ thread: 'T1', answer: { reply: 'Hi!' } }) })
+    assert.deepEqual(await res.json(), { outcome: 'sent' })
+    assert.deepEqual(b.answers, [{ thread: 'T1', answer: { reply: 'Hi!' } }])
+    assert.equal((await fetch(`${b.url}/bridge/answer`, { method: 'POST', headers: auth, body: 'not json' })).status, 400)
+    b.server.close()
   })
 })
