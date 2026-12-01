@@ -21,7 +21,7 @@ export type Deps = {
 
 const sinkable = (label: Label, lead: Lead) => label !== 'needs_info' && label !== 'not_a_fit' && !!(lead.email || lead.phone)
 
-export async function handle(ev: MetaEvent, d: Deps): Promise<string> {
+export async function handle(ev: MetaEvent, d: Deps, newerWaiting = false): Promise<string> {
   const start = d.now(), s = d.settings, key = threadKey(ev)
   const done = (outcome: string, label?: Label) => {
     d.store.event({ at: start, key, kind: ev.kind, outcome, ...(label ? { label } : {}), ms: d.now() - start })
@@ -46,6 +46,7 @@ export async function handle(ev: MetaEvent, d: Deps): Promise<string> {
   if (ev.kind === 'echo') return done('our_echo')
   d.store.addLine(key, start, 'lead', ev.text)
   if (decision.act === 'skip') return done(decision.why)
+  if (newerWaiting) return done('superseded')
 
   const { job, pack } = d.read()
   const history = d.store.history(key, s.historyLines)

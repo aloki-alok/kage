@@ -81,6 +81,6 @@ describe('the thread queue', () => {
     push([ev('anyone there?')])
     await new Promise(r => setTimeout(r, 20))
     assert.deepEqual(runs.sort(), ['anyone there?:answered', 'form:saved', 'other:answered'])
-    assert.deepEqual(waits.sort((a, b) => a - b), [10_000, 10_000, 10_000])
+    assert.deepEqual(waits.sort((a, b) => a - b), [6_000, 6_000, 10_000])
   })
 })

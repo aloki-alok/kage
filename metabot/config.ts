@@ -6,7 +6,7 @@ import type { Pack } from './prompt.ts'
 import type { Settings } from './reply.ts'
 
 export type Secrets = { appSecret: string; verifyToken: string; pageToken: string; modelKey: string; sinkToken: string }
-export type Config = { settings: Settings; model: ModelSettings; port: number; packDir: string; sinkUrl: string; linesKeptDays: number }
+export type Config = { settings: Settings; model: ModelSettings; port: number; packDir: string; sinkUrl: string; linesKeptDays: number; settleSeconds: number }
 
 const MODES: Mode[] = ['off', 'dry', 'team', 'live']
 const num = (v: unknown, d: number, min: number) => (typeof v === 'number' && Number.isFinite(v) && v >= min ? v : d)
@@ -33,6 +33,7 @@ export function parseConfig(raw: unknown, dir: string): Config {
     packDir: text(c.packDir, join(dir, 'pack')),
     sinkUrl: text(c.sinkUrl, ''),
     linesKeptDays: num(c.linesKeptDays, 30, 1),
+    settleSeconds: num(c.settleSeconds, 10, 0),
   }
 }
 

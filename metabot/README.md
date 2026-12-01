@@ -62,6 +62,7 @@ App Review needs `pages_messaging` to reply in DMs and to comments, `pages_manag
 | `port` | `8795` | The local port. |
 | `packDir` | `<folder>/pack` | Where the facts and `links.md` are. The bot reads them for each message, so changes apply at once. |
 | `sinkUrl` | `""` | Where a lead goes once they leave an email or phone and have a real need: a POST with `sinkToken` as the Bearer token, once per thread, and only when the reply was sent. Empty means no sink. |
+| `settleSeconds` | `10` | How long a thread must be quiet before the bot answers. A lead's burst of messages gets one answer, to the last one. |
 | `linesKeptDays` | `30` | Chat lines, seen ids and event rows older than this are deleted. |
 
 ## See what it did

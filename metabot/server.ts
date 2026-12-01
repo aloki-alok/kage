@@ -53,6 +53,28 @@ export function pruneMissed(file: string, before: number) {
   renameSync(`${file}.tmp`, file)
 }
 
+type QueueDeps = {
+  settleMs: number; now: () => number; log: (line: string) => void
+  wait: (ms: number) => Promise<unknown>
+  run: (ev: MetaEvent, newerWaiting: boolean) => Promise<string>
+}
+
+export function threadQueue(q: QueueDeps): (evs: MetaEvent[]) => void {
+  const chains = new Map<string, Promise<unknown>>(), newest = new Map<string, string>()
+  return evs => {
+    for (const ev of evs) {
+      const key = threadKey(ev), arrived = q.now()
+      if (ev.kind !== 'echo') newest.set(key, ev.id)
+      const next = (chains.get(key) ?? Promise.resolve())
+        .then(() => ev.kind === 'echo' ? undefined : q.wait(Math.max(0, arrived + q.settleMs - q.now())))
+        .then(() => q.run(ev, ev.kind !== 'echo' && newest.get(key) !== ev.id))
+        .then(outcome => q.log(`${ev.channel} ${ev.kind} ${outcome}`), e => q.log(`${ev.channel} ${ev.kind} error ${e instanceof Error ? e.message : e}`))
+        .finally(() => { if (chains.get(key) === next) { chains.delete(key); newest.delete(key) } })
+      chains.set(key, next)
+    }
+  }
+}
+
 export function serve(dir = process.env.METABOT_DIR || join(homedir(), '.config', 'kage', 'metabot')) {
   const cfg = loadConfig(dir), sec = loadSecrets(dir)
   const store = openStore(join(dir, 'metabot.db'))
@@ -68,16 +90,11 @@ export function serve(dir = process.env.METABOT_DIR || join(homedir(), '.config'
     } } : {}),
     missed: (q: string) => appendFileSync(join(dir, 'missed.jsonl'), `${JSON.stringify({ at: new Date().toISOString(), question: q })}\n`, { mode: 0o600 }),
   }
-  const chains = new Map<string, Promise<unknown>>()
-  const onEvents = (evs: MetaEvent[]) => {
-    for (const ev of evs) {
-      const key = threadKey(ev)
-      const next = (chains.get(key) ?? Promise.resolve()).then(() => handle(ev, deps))
-        .then(outcome => log(`${ev.channel} ${ev.kind} ${outcome}`), e => log(`${ev.channel} ${ev.kind} error ${e instanceof Error ? e.message : e}`))
-        .finally(() => { if (chains.get(key) === next) chains.delete(key) })
-      chains.set(key, next)
-    }
-  }
+  const onEvents = threadQueue({
+    settleMs: cfg.settleSeconds * 1000, now: Date.now, log,
+    wait: ms => new Promise(r => setTimeout(r, ms)),
+    run: (ev, newerWaiting) => handle(ev, deps, newerWaiting),
+  })
   const prune = () => {
     const before = Date.now() - cfg.linesKeptDays * 86_400_000
     store.prune(before)
