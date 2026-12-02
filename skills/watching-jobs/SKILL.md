@@ -7,7 +7,7 @@ A model poll costs a full run each tick, even when nothing changed. Pick the che
 
 ## Pick how the job wakes
 
-1. If the job waits on posts in a Slack channel, call schedule with on_channel: the channel id, match (a regex, optional) and bots=true if bot posts count. A post wakes the job at once, and nothing polls. A group DM or a DM cannot be watched, because Kage hears no channel posts there: use a probe (3) on the data behind the posts.
+1. If the job waits on posts in a Slack channel, call schedule with on_channel: the channel id, match (a regex, optional) and bots=true if bot posts count. A post wakes the job at once, and nothing polls.
 2. If something outside can call a URL when it happens (an alert, a deploy, a form), call schedule with hook=true. The result holds the URL and its secret once: give both to the asker in the thread and never post the secret anywhere else.
 3. If the job reads one fixed command (a script, a query, a status call), call schedule with a cron and probe set to that command. The command runs with no model, and you wake only when its output changes.
 4. If the owner says to keep watching or keep working on something that has a number to move, such as open P1s, it is a goal, not a watch: make a kagelet with an objective (kagelets skill), so every run sees the number and works toward it. A watch is for an event to catch, such as a deploy that finishes.
@@ -23,13 +23,7 @@ There is no fixed recipe. Choose the proof that fits the job, and weigh four thi
 3. How much history exists. Read the channel's past posts, or run the probe command now and compare it with what the old job reported.
 4. Whether the asker relies on the job. A job a person acts on at once needs more proof.
 
-To move a live job, make the cheaper job a twin: `schedule` with `shadow_of` set to the old job's id and `live_prompt` set to what it does once live. Its own prompt says to act on nothing and to end every run with `shadow_verdict` (act or quiet). Never remove the old job yourself. The hub pairs the old job's posts and prod writes with the twin's verdicts, swaps the twin in after `tripwires.swapAfter` matches, and stops for the owner on any miss (ADR 0017). The old job must post what it does in its thread, or the hub has nothing to pair. When the owner asks to undo a swap, call `restore_job` with the old job's id. If a job is new and cheap to miss, skip the proof and say so.
-
-A twin proves only that the new job does what the old one did. If the move changes what the job posts on purpose (only on a change, a daily summary), no twin can match: make the new job, pause the old one so it can come back, and tell the people who read it in its thread.
-
-Write into the live prompt the exact command or tool each read uses, the one the old job used. A twin that picks another tool can be refused and then judge on half the data. Read the reason on the twin's first verdicts before you trust the swap: it names what the run could not check.
-
-Three things are not your call, because code fixes them: probe scripts are pinned, a channel is read again after a Slack reconnect, and a job is never stopped silently.
+To move a live job, make the cheaper job a twin: `schedule` with `shadow_of` set to the old job's id and `live_prompt` set to what it does once live. Its own prompt says to act on nothing and to end every run with `shadow_verdict` (act or quiet). Never remove the old job yourself. The hub pairs the old job's posts and prod writes with the twin's verdicts, swaps the twin in after `tripwires.swapAfter` matches, and stops for the owner on any miss (ADR 0017). The old job must post what it does in its thread, or the hub has nothing to pair. When the owner asks to undo a swap, call `restore_job` with the old job's id. If a job is new and cheap to miss, skip the proof and say so. Three things are not your call, because code fixes them: probe scripts are pinned, a channel is read again after a Slack reconnect, and a job is never stopped silently.
 
 ## Make the probe safe
 
@@ -41,9 +35,6 @@ Three things are not your call, because code fixes them: probe scripts are pinne
 6. Pass ignore, a list of regexes, for lines that change on every run: timestamps, durations, request ids, counters you do not care about.
 7. If the script itself knows when the job matters (a count over a limit, a reply not yet flagged), make its last stdout line a JSON object with a boolean `wake` and an optional `context` object. That line then decides the wake in place of a changed output, and the run you wake into gets only the context. Prefer it to a long ignore list.
 8. A probe that must remember what it already saw (replies already flagged, the last id it read) keeps that in `$KAGE_JOB_STATE_DIR`, a private folder that lasts between runs and goes away with the job. `$KAGE_JOB_ID` names the job. Never keep that state in the thread's files folder, because the probe pins what it names.
-9. A probe that sees nothing looks the same as a probe whose query failed. Make the script prove each read came back: a section with no result, an error from the query tool, or a non-zero exit is a failure, not a quiet run. Wake once for a new failure and remember it in the state folder, so a lasting outage does not wake a model every tick. Match error text only on the tool that reports errors there, because some tools print a harmless error-looking log line on every run.
-10. Keep the probe's output under `tripwires.maxKb`. Past it the hub cuts the output and adds `[truncated]`, so the last line is no longer your wake JSON. Trim long sections yourself and keep the parts the woken run needs.
-11. After you edit a probe script, re-pin it: `tune_job` with the same command. Until then the probe is refused on every tick.
 
 ## Tune only from a person's task
 
