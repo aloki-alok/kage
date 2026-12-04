@@ -1,5 +1,8 @@
 import { execFile } from 'node:child_process'
-import { doctorBug, doctorNews, failureNews, repeatedFailures, type FailuresTold } from '../core/doctor.ts'
+import { inspect } from 'node:util'
+import { doctorBug, doctorNews, failureNews, repeatedFailures, type FailureSeen, type FailuresTold } from '../core/doctor.ts'
+import { errorCode } from '../core/telemetry.ts'
+import { oneLine } from '../core/text.ts'
 import type { IssueReport } from '../core/issue-report.ts'
 
 type Options = {
@@ -34,11 +37,28 @@ export function doctorWatch(o: Options) {
   }
 }
 
-export function failureWatch(o: Pick<Options, 'store' | 'say'> & { events: () => { kind: string; detail: string }[]; day: () => string; atLeast: () => number }) {
+export function failureWatch(o: Pick<Options, 'store' | 'say'> & { events: () => { kind: string; detail: string }[]; day: () => string; atLeast: () => number; seen?: () => Record<string, FailureSeen> }) {
   return async () => {
     const before = (o.store.load('failures-told') ?? { day: '', told: [] }) as FailuresTold
-    const n = failureNews(repeatedFailures(o.events(), o.atLeast()), before, o.day())
+    const n = failureNews(repeatedFailures(o.events(), o.atLeast()), before, o.day(), o.seen?.())
     if (n.dm && !await o.say(n.dm)) return
     o.store.save('failures-told', n.told)
+  }
+}
+
+const utcDay = (t: number) => new Date(t).toISOString().slice(0, 10)
+const argText = (a: unknown) => typeof a === 'string' ? a : a instanceof Error ? a.message : inspect(a, { breakLength: Infinity })
+
+export function failureSeen() {
+  let day = '', byCode: Record<string, FailureSeen> = {}
+  return {
+    see(args: unknown[], now: number) {
+      const code = errorCode(args[0])
+      if (!code) return
+      if (utcDay(now) !== day) { day = utcDay(now); byCode = {} }
+      const was = byCode[code]?.at ?? []
+      byCode[code] = { at: [...was, new Date(now).toTimeString().slice(0, 5)].slice(-3), last: oneLine(args.slice(1).map(argText).join(' ')).slice(0, 200) }
+    },
+    on: (d: string) => d === day ? byCode : {},
   }
 }
