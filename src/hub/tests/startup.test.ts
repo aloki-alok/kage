@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { importCrons, replayMissed } from '../startup.ts'
 import { whatsappCards } from '../whatsapp-cards.ts'
-import { callOwner } from '../phone-owner.ts'
+import { callOwner, callPerson } from '../phone-owner.ts'
 
 const flush = () => new Promise(r => setTimeout(r, 10))
 
@@ -67,4 +67,15 @@ test('the owner call needs a dialer command and voice, passes the call code and 
   assert.equal(await callOwner(`printf "%s %s" "$KAGE_CALL_CODE" "$KAGE_CALL_REASON" > ${dir}/out`, voice, 'the deploy is stuck'), '')
   assert.equal(readFileSync(join(dir, 'out'), 'utf8'), '1234 the deploy is stuck')
   assert.equal(await callOwner('exit 3', voice, 'r'), 'dialer exited 3')
+})
+
+test('a person call passes who and why, never an owner call code, and reports a failing dialer', async () => {
+  assert.equal(await callPerson(undefined, 'kevin', 'r'), 'no connectors.call.command')
+  const dir = mkdtempSync(join(tmpdir(), 'kage-call-'))
+  process.env.KAGE_CALL_CODE = '9999'
+  try {
+    assert.equal(await callPerson(`printf "%s|%s|%s" "$KAGE_CALL_WHO" "$KAGE_CALL_REASON" "\${KAGE_CALL_CODE-unset}" > ${dir}/out`, 'kevin', 'calls shed at capacity'), '')
+  } finally { delete process.env.KAGE_CALL_CODE }
+  assert.equal(readFileSync(join(dir, 'out'), 'utf8'), 'kevin|calls shed at capacity|unset')
+  assert.equal(await callPerson('exit 4', 'kevin', 'r'), 'dialer exited 4')
 })
