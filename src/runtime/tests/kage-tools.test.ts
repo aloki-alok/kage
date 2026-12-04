@@ -2690,5 +2690,18 @@ describe("report_issue: a session files a bug or an idea to the Kage repo, on th
       assert.deepEqual(dials(s), ['dial sam: calls  failing since 11:05'])
       assert.match(s.ledgers.text('phone-calls'), /\tsam\tC1:5\.5\t\tcalled\tcalls  failing since 11:05\n?$/)
     })
+    test('a job is marked owner-made only when the owner alone asked for it, never from a teammate or a job run', async () => {
+      const made = async (tasks: (s: ReturnType<typeof setup>) => Task[]) => {
+        const s = setup()
+        for (const t of tasks(s)) s.deliver(t)
+        assert.equal((await s.call('schedule', { cron: '*/15 * * * *', prompt: 'watch' })).isError, undefined)
+        return s.jobs[0].byOwner
+      }
+      assert.equal(await made(s => [s.task()]), true)
+      assert.equal(await made(s => [s.task({ fromOwner: false })]), false)
+      assert.equal(await made(s => [s.task(), s.task({ fromOwner: false })]), false)
+      assert.equal(await made(s => [{ ...s.task(), agent: { app: 'AMOMO' } }]), false)
+      assert.equal(await made(s => [{ ...s.task(), job: 'J1', scheduled: true }]), false)
+    })
   })
 })
