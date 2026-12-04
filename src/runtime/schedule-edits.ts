@@ -20,10 +20,10 @@ const inTwinPair = (store: Store, id: string) => !!store.jobState(id).shadow || 
 
 export function handOver(store: Store, s: Schedule) {
   const old = store.jobState(s.id).replaces
-  if (!old) return
+  if (!old || !store.removeSchedule(old, s.key)) return
   const { replaces: _, ...state } = store.jobState(s.id)
   store.setJobState(s.id, state)
-  if (store.removeSchedule(old, s.key)) log('job', s.id, 'took over from', old, 'and removed it, for', s.key)
+  log('job', s.id, 'took over from', old, 'and removed it, for', s.key)
 }
 
 export const listOf = (store: Store, key: string) => store.schedules().filter(s => s.key === threadOfJobLane(key))

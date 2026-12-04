@@ -892,6 +892,8 @@ describe("a session's Kage tools", () => {
     const r = await s.call('schedule', { cron: '0 * * * *', prompt: 'hourly check', replaces: 'j1' })
     assert.equal(r.isError, true)
     assert.match(r.text, /a job's own run may not replace a job/)
+    s.t.onTask(s.task())
+    assert.match((await s.call('schedule', { cron: '0 * * * *', prompt: 'SHADOW', shadow_of: 'j1', live_prompt: 'live', replaces: 'j1' })).text, /either replaces another or shadows it/)
   })
   test('only the owner\'s own task may make a twin, because a twin replaces a job by itself (ADR 0017)', async () => {
     const s = setup()

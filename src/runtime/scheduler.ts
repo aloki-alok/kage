@@ -205,6 +205,7 @@ function tick(k: Clock, now: number) {
   dropEnded(k, drop, firing)
   wakeSettled(k, now, true)
   for (const s of fire) {
+    if (!store.schedules().some(x => x.id === s.id)) continue
     try { fireOne(k, s, now, late[s.id], catchUp.staggerSeconds) } catch (e) { log('schedule run failed', s.id, e) }
   }
 }
