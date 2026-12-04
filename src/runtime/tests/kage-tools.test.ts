@@ -2653,6 +2653,7 @@ describe("report_issue: a session files a bug or an idea to the Kage repo, on th
       assert.match(stranger.text, /owner, sam/)
       const elsewhere = await s.call('phone', { channel: 'COTHER', thread_ts: '1.1', who: 'owner', reason: 'r' })
       assert.equal(elsewhere.isError, true)
+      assert.match(s.ledgers.text('phone-calls'), /\towner\tCOTHER:1\.1\t\trefused: no task\t/)
       assert.deepEqual(dials(s), [])
     })
     test('one call per person per 20 minutes, and a failed dial does not count', async () => {
@@ -2670,6 +2671,13 @@ describe("report_issue: a session files a bug or an idea to the Kage repo, on th
       assert.match(again.text, /already phoned sam/)
       assert.equal((await ask(s, 'owner')).isError, undefined)
       assert.deepEqual(dials(s), ['dial sam: calls are failing', 'dial owner: calls are failing'])
+    })
+    test('calls to one person in the same moment ring once', async () => {
+      const s = setup({ phone: PHONE })
+      s.deliver(s.task())
+      const results = await Promise.all([ask(s, 'sam'), ask(s, 'Sam'), ask(s, ' sam ')])
+      assert.deepEqual(results.map(r => r.isError ?? false), [false, true, true])
+      assert.deepEqual(dials(s), ['dial sam: calls are failing'])
     })
     test('with no dialer set, there is no phone tool', () => {
       assert.equal(setup().t.tools.some(t => t.name === 'phone'), false)

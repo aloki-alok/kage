@@ -5,6 +5,8 @@ import type { KageTool, Result, ToolContext } from '../kage-tools.ts'
 type Phone = NonNullable<ToolContext['o']['phone']>
 
 const OWNER = 'owner'
+const DIALING = 'dialing', CALLED = 'called', FAILED = 'failed:'
+const DIAL_OUTCOMES = [DIALING, CALLED, FAILED]
 
 export function phoneTools(c: ToolContext): KageTool[] {
   const { o } = c
@@ -33,14 +35,15 @@ function phone(c: ToolContext, p: Phone): KageTool {
         c.append('phone-calls', [who, key, job, outcome, reason])
         c.o.event?.('tool', `phone ${outcome.split(':')[0]} who=${who}`)
       }
-      if (!c.ownerTask.has(key)) return refusal(`no task came from ${key}`)
+      if (!c.ownerTask.has(key)) { note('refused: no task'); return refusal(`no task came from ${key}`) }
       if (!ownersOnly(c.o.turn?.() ?? [], p)) { note('refused: not the owner'); return refusal("only the owner's own task, or a run of a job the owner made, may phone") }
       if (!people().includes(who)) { note('refused: not listed'); return refusal(`${who || 'nobody'} is not listed. Who: ${people().join(', ')}`) }
       const since = new Date(Date.now() - CALL_GAP).toISOString()
-      const last = c.ledger('phone-calls', since).split('\n').map(l => l.split('\t')).findLast(r => r[1] === who && r[4] === 'called')
-      if (last) { note('refused: called recently'); return refusal(`already phoned ${who} at ${last[0]}. Post in the thread instead.`) }
+      const last = c.ledger('phone-calls', since).split('\n').map(l => l.split('\t')).findLast(r => r[1] === who && DIAL_OUTCOMES.some(o => r[4]?.startsWith(o)))
+      if (last && !last[4]?.startsWith(FAILED)) { note('refused: called recently'); return refusal(`already phoned ${who} at ${last[0]}. Post in the thread instead.`) }
+      note(DIALING)
       const failed = await p.dial(who, reason)
-      note(failed ? `failed: ${failed}` : 'called')
+      note(failed ? `${FAILED} ${failed}` : CALLED)
       return failed ? { isError: true, text: `the call to ${who} did not go out: ${failed}` } : { text: `phoning ${who} now` }
     },
   }
