@@ -56,6 +56,12 @@ test("a tool asks ownerNow() whether this is the owner's turn, never the per-tas
   assert.deepEqual(files.filter(f => f !== 'src/runtime/kage-tools.ts' && /\bownerTask\.get\(/.test(code(f))), [])
 })
 
+test('logs go to stderr: only a hook that answers Claude Code writes to stdout, since in a tmux pane stdout carries the channel protocol', () => {
+  const hookAnswers = ['plugin/private-data-guard.ts']
+  const writers = [...['src/core', 'src/runtime', 'src/connectors', 'src/hub', 'plugin'].flatMap(under), 'hub.ts'].filter(f => !hookAnswers.includes(f) && /\bconsole\.(log|info)\(|\bprocess\.stdout\.write\(/.test(code(f)))
+  assert.deepEqual(writers, [], 'use log() from src/runtime/log.ts or console.error')
+})
+
 test('the hub and the plugin never import a kage command (cli/)', () => {
   assert.deepEqual([...inDir('src/hub'), ...inDir('plugin')].filter(f => importsOf(f).some(p => p.startsWith('src/cli/'))), [], 'move what both need into src/runtime/ or src/core/')
 })
