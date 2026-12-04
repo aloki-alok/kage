@@ -71,8 +71,6 @@ tests/setup-rehearsal.sh
 
 There is no build. Node runs the TypeScript files as they are, so write only syntax it can strip (`erasableSyntaxOnly` in `tsconfig.json` enforces it). A running hub restarts into new code by itself once every session is quiet (`src/runtime/code-stamp.ts`).
 
-Write logs to stderr only. In a tmux pane, stdout carries the channel protocol, so a stray `console.log` breaks it.
-
 ## Words
 
 | Word | Means |
