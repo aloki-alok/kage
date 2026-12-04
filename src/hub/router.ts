@@ -2,11 +2,11 @@
 import { execFileSync, spawn } from 'node:child_process'
 import { whatsappCards } from './whatsapp-cards.ts'
 import { callOwner, callPerson } from './phone-owner.ts'
-import { importCrons, replayMissed, startupNotes } from './startup.ts'
+import { claimHub, exitOnSignals, importCrons, importThreadsFile, nameUnnamed, replayMissed, startupNotes } from './startup.ts'
 import { ownerChannel } from '../core/owner-channel.ts'
 import { wahaToOwner, wahaUrl } from '../connectors/whatsapp.ts'
 import { randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname } from 'node:path'
 import { load } from './config.ts'
@@ -46,7 +46,6 @@ import { cardVerdictCells } from '../core/held-review.ts'
 import { limitPause } from '../runtime/limit-pause.ts'
 import { findPlugin, ssmRelay } from '../runtime/ssm-relay.ts'
 import { keyProxy } from '../runtime/key-proxy.ts'
-import { askSocket } from '../runtime/hub-client.ts'
 import { trustFor } from './trust.ts'
 import { listenForSessions, restoreHolds, routeReply } from '../runtime/session-link.ts'
 import { fastForward } from '../runtime/self-update.ts'
@@ -58,8 +57,7 @@ import { EVENT_DAYS } from '../core/events.ts'
 import { claudeProject, tmuxPanes } from '../runtime/tmux-panes.ts'
 import { readCommand } from '../runtime/kagelets/manager.ts'
 import { kageletDeliver } from '../runtime/kagelets/notes.ts'
-import { hubLock } from '../runtime/hub-lock.ts'
-import { noteExit, rotate } from '../runtime/hub-log.ts'
+import { rotate } from '../runtime/hub-log.ts'
 import { hubKagelets } from './kagelets.ts'
 import { ownerCommands } from './owner-commands.ts'
 import { turnReplies } from '../connectors/siri.ts'
@@ -85,22 +83,12 @@ const health = connectorHealth(Date.now())
 tapLog(a => health.see(a, Date.now()))
 const DIR = dirname(ENV_FILE), HUB = hubFiles(DIR)
 const CODE = dirname(dirname(dirname(fileURLToPath(import.meta.url))))
-if (await askSocket(HUB.sock, { type: 'board' }, 2000).then(() => true, () => false)) {
-  log('another hub is running and answers on its socket, so this one exits')
-  process.exit(0)
-}
-if (!await hubLock(`${DIR}/hub.lock`)) {
-  log('another hub holds the hub lock, so this one exits')
-  process.exit(0)
-}
-const THREADS = `${DIR}/threads.json`
+await claimHub(DIR, HUB.sock)
 const CLAUDE = process.env.KAGE_CLAUDE || (log('KAGE_CLAUDE is not set: start Kage with kage start'), process.exit(1))
 if (process.platform === 'darwin') spawn('caffeinate', ['-i', '-w', String(process.pid)], { stdio: 'ignore' }).on('error', () => {}).unref()
 const MAX = harness.maxSessions || 4
 const IDLE_MIN = harness.idleMinutes || 30
-process.on('unhandledRejection', e => log('unhandled', e))
-for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) process.on(sig, () => { log(`stopped by ${sig}`); noteExit(DIR, 'restart'); process.exit(0) })
-process.on('uncaughtException', e => { log('crashed', e); noteExit(DIR, 'crash', e); process.exit(1) })
+exitOnSignals(DIR)
 const COMMANDS = new Map<string, string>(Object.entries(conn.commands ?? {}))
 
 const store = openStore(HUB.db)
@@ -192,17 +180,8 @@ function ownerVerdict(id: string, behavior: 'allow' | 'deny', always?: true): bo
 }
 const waCardsOut = whatsappCards({ channel: () => config.owner?.channel, ...waSay && { say: waSay }, name: NAME, verdict: ownerVerdict })
 
-if (existsSync(THREADS)) {
-  const r = store.importThreads(JSON.parse(readFileSync(THREADS, 'utf8')), slack.ids.botDm, Date.now())
-  log(`moved threads.json into the store: ${r.imported} threads${r.skipped.length ? `, skipped ${r.skipped.join(' ')}` : ''}`)
-  renameSync(THREADS, `${THREADS}.imported`)
-}
-void (async () => {
-  for (const t of store.unnamed()) {
-    const place = await slack.placeOf(t.chat).catch(() => t.chat)
-    if (place !== t.chat) store.name(t.key, place)
-  }
-})()
+importThreadsFile(store, `${DIR}/threads.json`, slack.ids.botDm)
+void nameUnnamed(store, slack.placeOf)
 
 const { key: OWNER_KEY, made: OWNER_KEY_IS_NEW } = ownerKey(DIR)
 const tmux = tmuxPanes({
