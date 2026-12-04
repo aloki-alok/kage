@@ -52,7 +52,7 @@ test('the hub wires every part and listens, on a fake Slack in a throwaway home'
     })
     hub.kill('SIGKILL')
     await exited
-    assert.ok(listening, out)
+    assert.ok(listening, /EADDRINUSE[^\n]*8796/.test(out) ? 'port 8796 is taken, likely by a Kage running over HTTP: stop it, then run this test again' : out)
     assert.match(out, /listening as kage \(@kage\) over HTTP/)
     assert.doesNotMatch(out, /\[kage\] (crashed|unhandled)/)
     assert.ok(slack.calls.some(c => c.startsWith('/api/auth.test')), 'the Slack clients use KAGE_SLACK_API')
