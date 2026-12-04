@@ -321,7 +321,7 @@ Email is on when `connectors.email.address`, `connectors.email.queue` and `conne
 | `connectors.voice.model` | none | The model a call's session uses, such as `sonnet` or `haiku` for faster spoken answers. With none, calls use the same model as your threads. |
 | `connectors.voice.on` | on | `false` turns voice off. |
 | `connectors.call.command` | none | The command `kage call` and an AFK P0 run to phone you. It gets a one-time code in `$KAGE_CALL_CODE`, and for a P0 the reason in `$KAGE_CALL_REASON`. The `phone` tool runs it too, with no code: it gets `owner` or a listed name in `$KAGE_CALL_WHO` and the reason in `$KAGE_CALL_REASON`. |
-| `connectors.call.people` | none | Names besides you that the `phone` tool may ring (`["kevin"]`). Your own task, or a run of a job you made, may ring you or one of them, at most once per person per 20 minutes. Your command maps each name to a number, so no number reaches a session. |
+| `connectors.call.people` | none | Names besides you that the `phone` tool may ring (`["sam"]`). Your own task, or a run of a job you made, may ring you or one of them, at most once per person per 20 minutes. Your command maps each name to a number, so no number reaches a session. |
 
 ## Ask Kage from Siri
 

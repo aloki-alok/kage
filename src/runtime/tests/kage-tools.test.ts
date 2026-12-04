@@ -2606,7 +2606,7 @@ describe("report_issue: a session files a bug or an idea to the Kage repo, on th
   })
 
   describe('phone', () => {
-    const PHONE = { people: ['kevin'], ownerJobs: ['J1'] }
+    const PHONE = { people: ['sam'], ownerJobs: ['J1'] }
     const dials = (s: ReturnType<typeof setup>) => s.routed.filter(r => r.startsWith('dial '))
     const ask = (s: ReturnType<typeof setup>, who: string, reason = 'calls are failing') => s.call('phone', { channel: 'C1', thread_ts: '5.5', who, reason })
 
@@ -2615,18 +2615,18 @@ describe("report_issue: a session files a bug or an idea to the Kage repo, on th
       s.deliver(s.task())
       const me = await ask(s, 'owner')
       assert.equal(me.isError, undefined)
-      const kevin = await ask(s, 'Kevin', 'shed at capacity')
-      assert.equal(kevin.isError, undefined)
-      assert.deepEqual(dials(s), ['dial owner: calls are failing', 'dial kevin: shed at capacity'])
+      const sam = await ask(s, 'Sam', 'shed at capacity')
+      assert.equal(sam.isError, undefined)
+      assert.deepEqual(dials(s), ['dial owner: calls are failing', 'dial sam: shed at capacity'])
       assert.match(s.ledgers.text('phone-calls'), /\towner\tC1:5\.5\t\tcalled\t/)
-      assert.match(s.ledgers.text('phone-calls'), /\tkevin\tC1:5\.5\t\tcalled\tshed at capacity/)
+      assert.match(s.ledgers.text('phone-calls'), /\tsam\tC1:5\.5\t\tcalled\tshed at capacity/)
     })
     test('a run of a job the owner made may phone, even when an alarm woke it at teammate trust', async () => {
       const s = setup({ phone: PHONE })
       s.deliver({ ...s.task({ fromOwner: false }), job: 'J1', scheduled: true })
-      assert.equal((await ask(s, 'kevin')).isError, undefined)
-      assert.deepEqual(dials(s), ['dial kevin: calls are failing'])
-      assert.match(s.ledgers.text('phone-calls'), /\tkevin\tC1:5\.5\tJ1\tcalled\t/)
+      assert.equal((await ask(s, 'sam')).isError, undefined)
+      assert.deepEqual(dials(s), ['dial sam: calls are failing'])
+      assert.match(s.ledgers.text('phone-calls'), /\tsam\tC1:5\.5\tJ1\tcalled\t/)
     })
     test('a teammate, an agent, a job a teammate made, or a mixed turn never phones', async () => {
       const cases: ((s: ReturnType<typeof setup>) => Task[])[] = [
@@ -2650,7 +2650,7 @@ describe("report_issue: a session files a bug or an idea to the Kage repo, on th
       s.deliver(s.task())
       const stranger = await ask(s, '+15550100')
       assert.equal(stranger.isError, true)
-      assert.match(stranger.text, /owner, kevin/)
+      assert.match(stranger.text, /owner, sam/)
       const elsewhere = await s.call('phone', { channel: 'COTHER', thread_ts: '1.1', who: 'owner', reason: 'r' })
       assert.equal(elsewhere.isError, true)
       assert.deepEqual(dials(s), [])
@@ -2658,18 +2658,18 @@ describe("report_issue: a session files a bug or an idea to the Kage repo, on th
     test('one call per person per 20 minutes, and a failed dial does not count', async () => {
       const failing = setup({ phone: { ...PHONE, fail: 'dialer exited 1' } })
       failing.deliver(failing.task())
-      const f = await ask(failing, 'kevin')
+      const f = await ask(failing, 'sam')
       assert.equal(f.isError, true)
       assert.match(f.text, /dialer exited 1/)
       assert.match(failing.ledgers.text('phone-calls'), /\tfailed: dialer exited 1\t/)
       const s = setup({ phone: PHONE, dir: failing.dir })
       s.deliver(s.task())
-      assert.equal((await ask(s, 'kevin')).isError, undefined)
-      const again = await ask(s, 'kevin')
+      assert.equal((await ask(s, 'sam')).isError, undefined)
+      const again = await ask(s, 'sam')
       assert.equal(again.isError, true)
-      assert.match(again.text, /already phoned kevin/)
+      assert.match(again.text, /already phoned sam/)
       assert.equal((await ask(s, 'owner')).isError, undefined)
-      assert.deepEqual(dials(s), ['dial kevin: calls are failing', 'dial owner: calls are failing'])
+      assert.deepEqual(dials(s), ['dial sam: calls are failing', 'dial owner: calls are failing'])
     })
     test('with no dialer set, there is no phone tool', () => {
       assert.equal(setup().t.tools.some(t => t.name === 'phone'), false)

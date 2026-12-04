@@ -70,12 +70,12 @@ test('the owner call needs a dialer command and voice, passes the call code and 
 })
 
 test('a person call passes who and why, never an owner call code, and reports a failing dialer', async () => {
-  assert.equal(await callPerson(undefined, 'kevin', 'r'), 'no connectors.call.command')
+  assert.equal(await callPerson(undefined, 'sam', 'r'), 'no connectors.call.command')
   const dir = mkdtempSync(join(tmpdir(), 'kage-call-'))
   process.env.KAGE_CALL_CODE = '9999'
   try {
-    assert.equal(await callPerson(`printf "%s|%s|%s" "$KAGE_CALL_WHO" "$KAGE_CALL_REASON" "\${KAGE_CALL_CODE-unset}" > ${dir}/out`, 'kevin', 'calls shed at capacity'), '')
+    assert.equal(await callPerson(`printf "%s|%s|%s" "$KAGE_CALL_WHO" "$KAGE_CALL_REASON" "\${KAGE_CALL_CODE-unset}" > ${dir}/out`, 'sam', 'calls shed at capacity'), '')
   } finally { delete process.env.KAGE_CALL_CODE }
-  assert.equal(readFileSync(join(dir, 'out'), 'utf8'), 'kevin|calls shed at capacity|unset')
-  assert.equal(await callPerson('exit 4', 'kevin', 'r'), 'dialer exited 4')
+  assert.equal(readFileSync(join(dir, 'out'), 'utf8'), 'sam|calls shed at capacity|unset')
+  assert.equal(await callPerson('exit 4', 'sam', 'r'), 'dialer exited 4')
 })
