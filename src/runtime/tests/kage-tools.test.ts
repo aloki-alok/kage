@@ -75,7 +75,7 @@ function fakeSlack() {
   return { calls, posts, bot: client('bot'), user: client('owner') }
 }
 
-function setup(o: { noHook?: boolean; settings?: { set(key: string, value: unknown): void }; hubDown?: boolean; dir?: string; kagelet?: string; dreaming?: string; dbRead?: { command: () => string | undefined; maxRows: number; timeoutMs?: number }; approve?: (tool: string, description: string, input: Record<string, unknown>) => Promise<boolean>; browser?: { call(op: string, args: Record<string, unknown>): Promise<unknown>; block: string[] }; meetbot?: { join(link: string): string }; screen?: ScreenRecorder; foreignAgents?: () => readonly string[]; flagKnowledge?: (f: NewFlag) => void; dreamLessons?: (l: DreamLesson[], d?: Dismissal[]) => string; report?: SessionReport; trust?: { mode: TrustMode; lines: TrustLine[] }; dbRoutes?: { routes: Record<string, string>; teammateRoutes?: string[]; maxRows: number } } = {}) {
+function setup(o: { noHook?: boolean; settings?: { set(key: string, value: unknown): void }; hubDown?: boolean; dir?: string; kagelet?: string; dreaming?: string; dbRead?: { command: () => string | undefined; maxRows: number; timeoutMs?: number }; approve?: (tool: string, description: string, input: Record<string, unknown>) => Promise<boolean>; browser?: { call(op: string, args: Record<string, unknown>): Promise<unknown>; block: string[] }; meetbot?: { join(link: string): string }; screen?: ScreenRecorder; foreignAgents?: () => readonly string[]; flagKnowledge?: (f: NewFlag) => void; dreamLessons?: (l: DreamLesson[], d?: Dismissal[]) => string; report?: SessionReport; trust?: { mode: TrustMode; lines: TrustLine[] }; dbRoutes?: { routes: Record<string, string>; teammateRoutes?: string[]; maxRows: number }; phone?: { people: string[]; ownerJobs?: string[]; fail?: string } } = {}) {
   const slack = fakeSlack()
   const dir = o.dir ?? mkdtempSync(join(tmpdir(), 'kage-tools-'))
   const ledgers = openLedgers(dir)
@@ -97,6 +97,7 @@ function setup(o: { noHook?: boolean; settings?: { set(key: string, value: unkno
     },
     afk: async c => { out.push(`afk ${JSON.stringify(c)}`); return 'AFK on' }, foreignAgents: o.foreignAgents,
     turn: () => turn, kagelet: o.kagelet, dreaming: o.dreaming, settings: o.settings, flagKnowledge: o.flagKnowledge, dreamLessons: o.dreamLessons, report: o.report, kageletMemory: { propose: (name: string, a: unknown, thread: string) => { out.push(`propose ${name} ${thread} ${JSON.stringify(a)}`); return 'proposed' }, decide: (d: unknown) => { out.push(`decide ${JSON.stringify(d)}`); return 'decided' }, open: () => 'open ones', notes: () => [] } as any, dbRead: o.dbRead, dbRoutes: o.dbRoutes && { routes: () => o.dbRoutes!.routes, teammateRoutes: () => o.dbRoutes!.teammateRoutes ?? [], maxRows: o.dbRoutes.maxRows }, approve: o.approve, trust: o.trust && { mode: () => o.trust!.mode, lines: () => o.trust!.lines }, browser: o.browser, meetbot: o.meetbot, screen: o.screen, event: (kind, detail) => { events.push(`${kind} ${detail}`) },
+    phone: o.phone && { people: () => o.phone!.people, ownerJob: id => (o.phone!.ownerJobs ?? []).includes(id), dial: async (who, reason) => { routed.push(`dial ${who}: ${reason}`); return o.phone!.fail ?? '' } },
     onReport: r => { routed.push(`report ${JSON.stringify(r)}`) }, toManager: text => { routed.push(`manager ${text}`); return 'sent' },
     tellKagelet: (name, text, run) => { routed.push(`tell ${name}${run ? ' now' : ''}: ${text}`); return `told ${name}` }, message: (to, text) => { routed.push(`message ${to} ${text}`); return `sent to ${to}` },
     kagelets: { list: () => 'the list', manage: async (a, ask) => { out.push(`manage ${JSON.stringify(a)}`); return ask ? `asked: ${await ask({ kagelet: a.name, tools: 'mcp__gmail__send', job: 'j' })}` : 'managed' } },
@@ -2601,6 +2602,78 @@ describe("report_issue: a session files a bug or an idea to the Kage repo, on th
       assert.equal(has(setup()), false)
       assert.equal(has(setup({ dreaming: 'd', dbRoutes: { routes: routes(dir), maxRows: 200 } })), false)
       assert.equal(has(setup({ kagelet: 'calls', dbRoutes: { routes: routes(dir), maxRows: 200 } })), false)
+    })
+  })
+
+  describe('phone', () => {
+    const PHONE = { people: ['kevin'], ownerJobs: ['J1'] }
+    const dials = (s: ReturnType<typeof setup>) => s.routed.filter(r => r.startsWith('dial '))
+    const ask = (s: ReturnType<typeof setup>, who: string, reason = 'calls are failing') => s.call('phone', { channel: 'C1', thread_ts: '5.5', who, reason })
+
+    test('the owner on their own task phones themself or a listed person, and each call is in the ledger', async () => {
+      const s = setup({ phone: PHONE })
+      s.deliver(s.task())
+      const me = await ask(s, 'owner')
+      assert.equal(me.isError, undefined)
+      const kevin = await ask(s, 'Kevin', 'shed at capacity')
+      assert.equal(kevin.isError, undefined)
+      assert.deepEqual(dials(s), ['dial owner: calls are failing', 'dial kevin: shed at capacity'])
+      assert.match(s.ledgers.text('phone-calls'), /\towner\tC1:5\.5\t\tcalled\t/)
+      assert.match(s.ledgers.text('phone-calls'), /\tkevin\tC1:5\.5\t\tcalled\tshed at capacity/)
+    })
+    test('a run of a job the owner made may phone, even when an alarm woke it at teammate trust', async () => {
+      const s = setup({ phone: PHONE })
+      s.deliver({ ...s.task({ fromOwner: false }), job: 'J1', scheduled: true })
+      assert.equal((await ask(s, 'kevin')).isError, undefined)
+      assert.deepEqual(dials(s), ['dial kevin: calls are failing'])
+      assert.match(s.ledgers.text('phone-calls'), /\tkevin\tC1:5\.5\tJ1\tcalled\t/)
+    })
+    test('a teammate, an agent, a job a teammate made, or a mixed turn never phones', async () => {
+      const cases: ((s: ReturnType<typeof setup>) => Task[])[] = [
+        s => [s.task({ fromOwner: false })],
+        s => [{ ...s.task(), agent: { app: 'AMOMO' } }],
+        s => [{ ...s.task({ fromOwner: false }), job: 'J2', scheduled: true }],
+        s => [{ ...s.task({ fromOwner: false }), job: 'J1', scheduled: true }, s.task({ fromOwner: false })],
+        () => [],
+      ]
+      for (const tasks of cases) {
+        const s = setup({ phone: PHONE })
+        for (const t of tasks(s)) s.deliver(t)
+        const r = await ask(s, 'owner')
+        assert.equal(r.isError, true)
+        assert.deepEqual(dials(s), [])
+        if (tasks(s).length) assert.match(s.ledgers.text('phone-calls'), /\trefused: /)
+      }
+    })
+    test('only the owner or a listed person is phoned, and only from a task thread', async () => {
+      const s = setup({ phone: PHONE })
+      s.deliver(s.task())
+      const stranger = await ask(s, '+15550100')
+      assert.equal(stranger.isError, true)
+      assert.match(stranger.text, /owner, kevin/)
+      const elsewhere = await s.call('phone', { channel: 'COTHER', thread_ts: '1.1', who: 'owner', reason: 'r' })
+      assert.equal(elsewhere.isError, true)
+      assert.deepEqual(dials(s), [])
+    })
+    test('one call per person per 20 minutes, and a failed dial does not count', async () => {
+      const failing = setup({ phone: { ...PHONE, fail: 'dialer exited 1' } })
+      failing.deliver(failing.task())
+      const f = await ask(failing, 'kevin')
+      assert.equal(f.isError, true)
+      assert.match(f.text, /dialer exited 1/)
+      assert.match(failing.ledgers.text('phone-calls'), /\tfailed: dialer exited 1\t/)
+      const s = setup({ phone: PHONE, dir: failing.dir })
+      s.deliver(s.task())
+      assert.equal((await ask(s, 'kevin')).isError, undefined)
+      const again = await ask(s, 'kevin')
+      assert.equal(again.isError, true)
+      assert.match(again.text, /already phoned kevin/)
+      assert.equal((await ask(s, 'owner')).isError, undefined)
+      assert.deepEqual(dials(s), ['dial kevin: calls are failing', 'dial owner: calls are failing'])
+    })
+    test('with no dialer set, there is no phone tool', () => {
+      assert.equal(setup().t.tools.some(t => t.name === 'phone'), false)
+      assert.equal(setup({ phone: PHONE, kagelet: 'k' }).t.tools.some(t => t.name === 'phone'), false)
     })
   })
 })
