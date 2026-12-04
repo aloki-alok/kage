@@ -34,6 +34,7 @@ Every rule here exists because a claim made without a read cost a correction. Ea
 7. Before you assign someone a code change, check whether a setting or an existing option already does it. A read of the module costs less than a correction.
 8. Before you bypass a library method with a private call, read the library's docs and latest release for a supported route, and keep its normal method for the normal case. A private call breaks on the next upgrade and hides the fix from the next reader.
 9. To give a whole team a skill, commit the skill's files into the repo's own skills folder. A plugin setting reaches only the people who accept an install prompt.
+10. After a yes to merge and deploy, merge into the main branch first, then deploy from that branch. If the merge is blocked, wait for it and do not deploy the pull request's commit meanwhile. A deploy from the main branch is the one people can audit and roll back.
 
 ## Shell habits
 
