@@ -883,6 +883,18 @@ describe("a session's Kage tools", () => {
     assert.equal(dms.length, 1)
     assert.match(dms[0]!, /tw missed an event of job j1/)
   })
+  test('schedule passes replaces through to the hub, and a job\'s own run may not replace a job (#777)', async () => {
+    const s = setup()
+    s.t.onTask(s.task())
+    assert.equal((await s.call('schedule', { cron: '0 * * * *', prompt: 'hourly check', replaces: 'j1' })).isError, undefined)
+    assert.equal(s.jobs.at(-1).replaces, 'j1')
+    s.t.onTask({ ...s.task(), scheduled: true, job: 'j9' })
+    const r = await s.call('schedule', { cron: '0 * * * *', prompt: 'hourly check', replaces: 'j1' })
+    assert.equal(r.isError, true)
+    assert.match(r.text, /a job's own run may not replace a job/)
+    s.t.onTask(s.task())
+    assert.match((await s.call('schedule', { cron: '0 * * * *', prompt: 'SHADOW', shadow_of: 'j1', live_prompt: 'live', replaces: 'j1' })).text, /either replaces another or shadows it/)
+  })
   test('only the owner\'s own task may make a twin, because a twin replaces a job by itself (ADR 0017)', async () => {
     const s = setup()
     s.t.onTask(s.task({ fromOwner: false }))

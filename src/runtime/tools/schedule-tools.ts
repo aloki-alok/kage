@@ -8,7 +8,7 @@ import type { ProbeArg } from '../probe-jobs.ts'
 
 type Jobs = NonNullable<ToolContext['o']['schedules']>
 type Afk = NonNullable<ToolContext['o']['afk']>
-type ScheduleArgs = { cron?: string; prompt: string; model?: string; needs?: string[]; recurring?: boolean; lane?: boolean; probe?: ProbeArg; on_channel?: { channel: string; match?: string; bots?: boolean }; hook?: boolean; shadow_of?: string; live_prompt?: string }
+type ScheduleArgs = { cron?: string; prompt: string; model?: string; needs?: string[]; recurring?: boolean; lane?: boolean; probe?: ProbeArg; on_channel?: { channel: string; match?: string; bots?: boolean }; hook?: boolean; shadow_of?: string; live_prompt?: string; replaces?: string }
 
 export function scheduleTools(c: ToolContext): KageTool[] {
   return [...c.o.schedules ? jobTools(c, c.o.schedules) : [], ...c.o.afk ? awayTools(c, c.o.afk) : []]
@@ -59,6 +59,7 @@ function scheduleTool(c: ToolContext, jobs: Jobs): KageTool {
         writes: z.array(z.string()).optional().describe('files the command writes besides a redirect or tee. They are not pinned'),
       }).optional().describe('a clock schedule only. The command is pinned when set, with every script it names: an edited script stops the probe until a new yes. A teammate\'s probe needs the owner\'s yes on a card'),
       shadow_of: s.optional().describe('make this job a twin of that job id in this thread: it runs beside it and acts on nothing. Each run ends with shadow_verdict. The hub swaps it in by itself after enough real events where both agree, and stops for the owner on any miss (ADR 0017)'),
+      replaces: s.optional().describe('the id of a job in this thread that this one takes over from. The hub removes that job once this one\'s first run lands, so both never run. Use it instead of telling this job to unschedule the other'),
       live_prompt: s.optional().describe('with shadow_of: the prompt this twin runs once it swaps in and acts for real'),
       model: s.optional().describe('the model this job\'s runs use, e.g. haiku for a job that only checks and reports. Default: harness.jobModel, else the sessions\' model. Needs the job\'s own lane'),
       needs: z.array(z.string()).optional().describe('the MCP tools the job\'s action needs, by their full name (mcp__server__tool). Kage checks them on its clock with no model and tells the owner once when one is gone, before a run needs it. It loads nothing: a job a teammate asked for, and every event or watch wake, runs with a teammate\'s trust and gets none of the owner\'s MCP tools'),
@@ -83,7 +84,7 @@ async function runSchedule(c: ToolContext, jobs: Jobs, args: Record<string, unkn
   }
   const turn = c.o.turn?.() ?? []
   const byOwner = turn.length > 0 && turn.every(t => t.fromOwner && !t.agent) && !c.jobRun()
-  const no = await jobs.add({ ...job, byOwner, ...(a.shadow_of && { shadow: { of: a.shadow_of, live: a.live_prompt! } }) })
+  const no = await jobs.add({ ...job, byOwner, ...(a.shadow_of && { shadow: { of: a.shadow_of, live: a.live_prompt! } }), ...(a.replaces && { replaces: a.replaces }) })
   if (no) return { isError: true, text: no }
   const poll = !job.trigger && job.cron !== REPLY && job.recurring && !a.probe && c.ownerOnly(args) && !c.jobRun()
     ? ' It runs a model on every run. If it only watches for a change, give it a probe. If each run does work (a draft, a review, research), make it a kagelet instead (kagelets skill) and unschedule this one.' : ''
@@ -93,6 +94,8 @@ async function runSchedule(c: ToolContext, jobs: Jobs, args: Record<string, unkn
 function scheduleRefusal(c: ToolContext, a: ScheduleArgs) {
   if (!a.shadow_of !== !a.live_prompt?.trim()) return 'a twin needs both shadow_of and live_prompt'
   if (a.shadow_of && c.jobRun()) return 'refused: a job\'s own run may not make a twin. Suggest it in your report.'
+  if (a.replaces && c.jobRun()) return 'refused: a job\'s own run may not replace a job. Suggest it in your report.'
+  if (a.replaces && a.shadow_of) return 'a job either replaces another or shadows it, not both'
   if (a.shadow_of && !c.ownerOnly(a as Record<string, unknown>)) return 'only the owner\'s own task may make a twin: it removes the job it shadows by itself once proven'
   if (a.model && a.model !== 'haiku' && !c.ownerOnly(a as Record<string, unknown>)) return 'a teammate\'s job may only move to haiku, a cheaper model. Another model needs the owner\'s own task'
   return undefined
