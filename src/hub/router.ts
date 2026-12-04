@@ -1,12 +1,12 @@
 #!/usr/bin/env node
-import { execFileSync, spawn } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import { whatsappCards } from './whatsapp-cards.ts'
 import { callOwner, callPerson } from './phone-owner.ts'
 import { claimHub, exitOnSignals, importCrons, importThreadsFile, nameUnnamed, replayMissed, startupNotes } from './startup.ts'
 import { ownerChannel } from '../core/owner-channel.ts'
 import { wahaToOwner, wahaUrl } from '../connectors/whatsapp.ts'
 import { randomUUID } from 'node:crypto'
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname } from 'node:path'
 import { load } from './config.ts'
@@ -17,9 +17,6 @@ import { connectSlack } from '../connectors/slack/connect.ts'
 import { jevAfk, jevCheck, jevStep, jevTriage } from '../connectors/jev.ts'
 import { jevConfig } from '../core/jev.ts'
 import { hubSteps } from '../runtime/step-gate.ts'
-import { connectBrowser } from '../connectors/browser.ts'
-import { screenRecorder } from '../runtime/screen.ts'
-import { blockList, unreadableBlocks } from '../core/browser.ts'
 import { memoryDirs, sandboxed } from '../core/guards.ts'
 import { protectConfig } from '../runtime/path-guards.ts'
 import { stopLine } from '../core/board.ts'
@@ -32,7 +29,6 @@ import { Dispatcher, mixRunners, startFailedNote } from '../core/sessions.ts'
 import { hubFiles, setKey, sweepKeptCopies } from '../runtime/config-files.ts'
 import { configWatcher } from '../runtime/config-watch.ts'
 import { DEFAULT_MODEL } from '../core/config.ts'
-import { PORTS } from '../core/connect.ts'
 import type { Task } from '../core/task.ts'
 import type { ToSession } from '../runtime/protocol.ts'
 import { homeThread, postAsKage, sessionTools, threadPing } from '../runtime/kage-tools.ts'
@@ -59,6 +55,8 @@ import { readCommand } from '../runtime/kagelets/manager.ts'
 import { kageletDeliver } from '../runtime/kagelets/notes.ts'
 import { rotate } from '../runtime/hub-log.ts'
 import { hubKagelets } from './kagelets.ts'
+import { startBrowser } from './browser-start.ts'
+import { loadSdk, sdkSessionOptions } from './sdk-setup.ts'
 import { ownerCommands } from './owner-commands.ts'
 import { turnReplies } from '../connectors/siri.ts'
 import { startConnectors } from './connectors.ts'
@@ -195,30 +193,12 @@ const tmux = tmuxPanes({
 })
 const MEM = memoryDirs(process.env.HOME!, ENV_FILE, harness)
 const recordCost = costRecorder(ledgers)
-rmSync(`${DIR}/browser-seen`, { force: true })
-const browser = secrets.browserToken ? connectBrowser({ token: secrets.browserToken, port: conn.browser?.port || PORTS.browser,
-  onPoll: (at, v) => writeFileSync(`${DIR}/browser-seen`, `${at} ${v ?? ''}`.trim(), { mode: 0o600 }) }) : undefined
-void browser?.listening.then(port => log(`browser on: 127.0.0.1:${port}/browser`), e => log('browser could not listen', e))
-const browserBlock = (conn.browser?.block ?? []).join(',')
-const BROWSER_BLOCK = blockList(browserBlock), SCREEN = process.platform === 'darwin' ? screenRecorder({ folder: `${DIR}/screen`, code: CODE, longSide: config.screen?.shotLongSide || 1280, lookElements: config.screen?.lookElements || 60 }) : undefined
-for (const e of unreadableBlocks(browserBlock)) log(`connectors.browser.block: "${e}" is not a site, so it blocks nothing`)
-const sdkLib = harness.runtime === 'tmux' ? undefined : await (async () => ({
-  lib: await import('@anthropic-ai/claude-agent-sdk'),
-  claude: execFileSync('/bin/sh', ['-c', 'command -v claude'], { encoding: 'utf8' }).trim(),
-}))().catch((e: Error) => {
-  console.error(`Agent SDK not usable (${e.message}), so threads open as tmux panes. Run npm ci, then restart.`)
-  return undefined
-})
+const { browser, BROWSER_BLOCK, SCREEN } = startBrowser({ dir: DIR, code: CODE, token: secrets.browserToken, browser: conn.browser, screen: config.screen })
+const sdkLib = harness.runtime === 'tmux' ? undefined : await loadSdk()
 const kag = hubKagelets({ dir: DIR, kl, mem: MEM, store, ledgers, runs, title: Title, notify: text => void owner.say(text), hasSdk: () => !!sdk,
   runNow: (id, now, lead) => schedules.runNow(id, now, lead), toSession: (key, task) => toSession(key, task), lanes: { busy: key => d.ready(key) === 'busy', last: key => runner.lastActivity(key), cut: key => void d.endThread(key, true) },
   idle: key => !isClosed(key) && d.ready(key) === 'ready' && d.startsNow(key, Date.now()), paused: now => limits.paused(now)?.until, tripwires: () => config.tripwires, readRoutes: () => config.dbRead?.routes ?? {}, openHome: homeThread({ title: Title, bot, user, ids: slack.ids }) })
-const sessionOptions = (claude: string) => ({
-  cwd: process.cwd(),
-  settingSources: ['user', 'project', 'local'] as ('user' | 'project' | 'local')[],
-  plugins: [{ type: 'local' as const, path: CODE }],
-  settings: { autoMemoryDirectory: MEM.own, ...harness.pluginsOff?.length && { enabledPlugins: Object.fromEntries(harness.pluginsOff.map(p => [p, false])) } },
-  pathToClaudeCodeExecutable: claude,
-})
+const sessionOptions = (claude: string) => sdkSessionOptions({ code: CODE, ownMemory: MEM.own, pluginsOff: harness.pluginsOff, claude })
 const needs = needsWatch({ store, placeOf, notify: t => owner.say(t), probesOn: () => tripwireCfg(config.tripwires ?? {}).on, ...sdkLib && { look: sdkLook(sdkLib.lib.query as Parameters<typeof sdkLook>[0], sessionOptions(sdkLib.claude)) } })
 const reporter = config.report?.enabled !== false ? issueReporter({ code: CODE, repo: config.report?.repo ?? undefined, version: () => VERSION, perDay: config.report?.perDay ?? 3, names: slack.knownNames, redact: config.report?.redact }) : undefined
 const sdk = sdkLib ? sdkSessions({
