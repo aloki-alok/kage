@@ -13,7 +13,7 @@ const OLD_READ_COMMAND = 'db-read-command'
 const STANDING = 'standing-approvals'
 const commands = (store: Pick<Store, 'load'>) => (store.load(READ_COMMANDS) ?? {}) as Record<string, string>
 export const readCommand = (envCommand: string | undefined, store: Pick<Store, 'load'>, kagelet: string) =>
-  envCommand || commands(store)[kagelet] || (store.load(OLD_READ_COMMAND) as string | undefined)
+  commands(store)[kagelet] || envCommand || (store.load(OLD_READ_COMMAND) as string | undefined)
 const standings = (store: Pick<Store, 'load'>) => (store.load(STANDING) ?? {}) as Standing
 
 const OWNERS_HOME = 'owners'
@@ -25,6 +25,7 @@ type Options = { dir: string; max: number; ledgers: { text(name: 'runs' | 'costs
   measures?: { approved: (name: string) => string | undefined; approve: (name: string, command: string) => string | undefined; forget: (name: string) => void }
   openHome?: (owners: string[], name: string) => Promise<string>
   ownersMax?: number
+  routes?: () => Record<string, string>
 }
 type Had = Kagelet | undefined
 type Refuse = (why: string) => string
@@ -163,15 +164,16 @@ function fileText(a: Manage, { by, model, modelWhy, goal, had }: Shape, approved
 }
 
 function readCommandOf(o: Options, a: Manage, tools: string[], refuse: Refuse): { command?: string } | string {
-  let command: string | undefined
-  if (tools.includes(DB_READ) && !o.envCommand) {
-    const known = [...new Set([...Object.values(commands(o.store)), o.store.load(OLD_READ_COMMAND) as string | undefined].filter((c): c is string => !!c))]
-    command = a.read_command?.trim() || commands(o.store)[a.name] || (known.length === 1 ? known[0] : undefined)
-    if (!known.length) return refuse(`${DB_READ} reads through the install's read command, and none is set: the owner sets kagelets.dbRead.command`)
-    if (!command) return refuse(`${DB_READ}: pass read_command, one of the install's read commands`)
-    if (!known.includes(command)) return refuse(`a kagelet never gets a read command the install does not already have: the owner sets kagelets.dbRead.command`)
-  }
-  return { command }
+  if (!tools.includes(DB_READ)) return {}
+  const routes = o.routes?.() ?? {}, own = commands(o.store)[a.name], named = a.read_command?.trim()
+  const command = named && Object.hasOwn(routes, named) ? routes[named] : named
+  const approved = [...Object.values(commands(o.store)), o.store.load(OLD_READ_COMMAND) as string | undefined].filter((c): c is string => !!c)
+  const known = [...new Set([o.envCommand, ...Object.values(routes), ...approved].filter((c): c is string => !!c))]
+  if (!known.length) return refuse(`${DB_READ} reads through the install's read command, and none is set: the owner sets kagelets.dbRead.command`)
+  if (command) return known.includes(command) ? { command } : refuse(`a kagelet never gets a read command the install does not already have: the owner sets kagelets.dbRead.command or a dbRead.routes route`)
+  if (own || o.envCommand) return {}
+  const only = [...new Set(approved)]
+  return only.length === 1 ? { command: only[0] } : refuse(`${DB_READ}: pass read_command, one of the install's read commands or a dbRead.routes name`)
 }
 
 function grantPlan(o: Options, a: Manage, tools: string[], had: Had, fresh: string[], measure: string | undefined) {

@@ -21,7 +21,7 @@ A kagelet is a teammate for one job. It runs on its own schedule in a thread, at
 The code decides each tool's tier, so the model cannot raise one.
 
 1. Grant read tools (WebSearch, WebFetch, db_read) at save, with no card. They change nothing.
-2. db_read runs only the install's own read command (kagelets.dbRead.command, or one the owner approved before, named in read_command). A kagelet never brings a new command, because a command is code the owner did not review.
+2. db_read runs only a read command the owner already wrote or approved. By default that is kagelets.dbRead.command. To read another database, name one of the owner's dbRead.routes in read_command (for example prod), and that route wins for this kagelet. A kagelet never brings a new command, because a command is code the owner did not review.
 3. Every MCP tool that is not act counts as a write tool, a reading one too. The owner approves it on a card the first time, and that yes stands for every later kagelet that asks for the same tool. The owner sees the no-card grants in their daily note.
 4. Never give a kagelet an act tool (prod, money, customers, access, deletes). Its run reports what it needs, and you ask the owner each time, because an act needs a person's yes per use.
 5. A kagelet always has its thread tools, with no grant: reply, edit and delete its own posts, and make_canvas and edit_canvas for a canvas in its thread's channel. Each one reaches only its own thread, so a kagelet that keeps a board or record makes the canvas itself, and saves the canvas id in its memory.
