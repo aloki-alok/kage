@@ -1,5 +1,8 @@
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { log } from '../runtime/log.ts'
+import { askSocket } from '../runtime/hub-client.ts'
+import { hubLock } from '../runtime/hub-lock.ts'
+import { noteExit } from '../runtime/hub-log.ts'
 import { readSettings } from '../runtime/config-files.ts'
 import { unknownNames } from '../core/config.ts'
 import { clearUpdatedFrom, updatedNote } from '../runtime/auto-update.ts'
@@ -51,5 +54,36 @@ export function replayMissed(store: Pick<Store, 'unhandled' | 'handled'>, replay
     const replay = replayOf(r.connector)
     if (replay) void replay(r.source, r.payload).catch(e => log('replay failed', r.source, e))
     else { log('cannot replay', r.source, '(its connector is off)'); store.handled(r.source) }
+  }
+}
+
+export async function claimHub(dir: string, sock: string) {
+  if (await askSocket(sock, { type: 'board' }, 2000).then(() => true, () => false)) {
+    log('another hub is running and answers on its socket, so this one exits')
+    process.exit(0)
+  }
+  if (!await hubLock(`${dir}/hub.lock`)) {
+    log('another hub holds the hub lock, so this one exits')
+    process.exit(0)
+  }
+}
+
+export function exitOnSignals(dir: string) {
+  process.on('unhandledRejection', e => log('unhandled', e))
+  for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) process.on(sig, () => { log(`stopped by ${sig}`); noteExit(dir, 'restart'); process.exit(0) })
+  process.on('uncaughtException', e => { log('crashed', e); noteExit(dir, 'crash', e); process.exit(1) })
+}
+
+export function importThreadsFile(store: Pick<Store, 'importThreads'>, file: string, botDm: string) {
+  if (!existsSync(file)) return
+  const r = store.importThreads(JSON.parse(readFileSync(file, 'utf8')), botDm, Date.now())
+  log(`moved threads.json into the store: ${r.imported} threads${r.skipped.length ? `, skipped ${r.skipped.join(' ')}` : ''}`)
+  renameSync(file, `${file}.imported`)
+}
+
+export async function nameUnnamed(store: Pick<Store, 'unnamed' | 'name'>, placeOf: (chat: string) => Promise<string>) {
+  for (const t of store.unnamed()) {
+    const place = await placeOf(t.chat).catch(() => t.chat)
+    if (place !== t.chat) store.name(t.key, place)
   }
 }
