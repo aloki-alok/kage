@@ -326,3 +326,9 @@ test('a failure whose last line holds a secret shows its kind, never the line (#
   assert.doesNotMatch(n.dm!, /hunter2/)
   assert.match(n.dm!, /probe_failed: 3 times, last at 09:10\. Its last line holds a .+, so run kage logs to see it/)
 })
+
+test('a long last line is cut to 200 characters only after the secret check, so a secret at the cut is still caught (#775)', () => {
+  const dm = (last: string) => failureNews([{ kind: 'hub_job', count: 3 }], { day: '', told: [] }, '2026-11-24', { hub_job: { at: ['09:10'], last } }).dm!
+  assert.equal(dm('x'.repeat(300)).split('Last error: ')[1], 'x'.repeat(200))
+  assert.doesNotMatch(dm(`${'x'.repeat(190)} password=abcdefghijkl1234`), /passwor/)
+})

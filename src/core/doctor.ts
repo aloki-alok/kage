@@ -176,7 +176,7 @@ export function repeatedFailures(events: { kind: string; detail: string }[], atL
 
 export type FailureSeen = { at: string[]; last: string }
 
-const lastError = (last: string) => { const kind = findSecret(last); return kind ? ` Its last line holds a ${kind}, so run kage logs to see it` : ` Last error: ${last}` }
+const lastError = (last: string) => { const kind = findSecret(last); return kind ? ` Its last line holds a ${kind}, so run kage logs to see it` : ` Last error: ${last.slice(0, 200)}` }
 const failureLine = (f: Failure, seen?: FailureSeen) => `• ${f.kind}: ${f.count} times${seen ? `, last at ${seen.at.join(', ')}.${lastError(seen.last)}` : ''}`
 
 export function failureNews(found: Failure[], before: FailuresTold, day: string, seen: Record<string, FailureSeen> = {}): { told: FailuresTold; dm?: string } {

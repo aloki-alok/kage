@@ -120,3 +120,9 @@ test('the failure DM names the failing job, its times and its last error line, f
   assert.deepEqual(Object.keys(seen.on(day)).sort(), ['probe_failed', 'session_ended'])
   assert.deepEqual(seen.on('2026-11-30'), {})
 })
+
+test('failure lines in the same minute record one time, and a multi-line error becomes one line (#775)', () => {
+  const seen = failureSeen(), t = new Date(2026, 10, 24, 9, 10).getTime(), day = new Date(t).toISOString().slice(0, 10)
+  for (let i = 0; i < 5; i++) seen.see(['job x failed', new Error('boom\n  at line two')], t + i * 1000)
+  assert.deepEqual(seen.on(day).hub_job, { at: ['09:10'], last: 'boom at line two' })
+})

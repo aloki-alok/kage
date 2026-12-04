@@ -56,8 +56,8 @@ export function failureSeen() {
       const code = errorCode(args[0])
       if (!code) return
       if (utcDay(now) !== day) { day = utcDay(now); byCode = {} }
-      const was = byCode[code]?.at ?? []
-      byCode[code] = { at: [...was, new Date(now).toTimeString().slice(0, 5)].slice(-3), last: oneLine(args.slice(1).map(argText).join(' ')).slice(0, 200) }
+      const was = byCode[code]?.at ?? [], at = new Date(now).toTimeString().slice(0, 5)
+      byCode[code] = { at: (was.at(-1) === at ? was : [...was, at]).slice(-3), last: oneLine(args.slice(1).map(argText).join(' ')).slice(0, 2000) }
     },
     on: (d: string) => d === day ? byCode : {},
   }
