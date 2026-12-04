@@ -2679,9 +2679,16 @@ describe("report_issue: a session files a bug or an idea to the Kage repo, on th
       assert.deepEqual(results.map(r => r.isError ?? false), [false, true, true])
       assert.deepEqual(dials(s), ['dial sam: calls are failing'])
     })
-    test('with no dialer set, there is no phone tool', () => {
+    test('with no dialer set, there is no phone tool, and a kagelet or the nightly dream never gets one', () => {
       assert.equal(setup().t.tools.some(t => t.name === 'phone'), false)
-      assert.equal(setup({ phone: PHONE, kagelet: 'k' }).t.tools.some(t => t.name === 'phone'), false)
+      for (const o of [{ kagelet: 'k' }, { dreaming: 'd' }, { dreamLessons: () => '' }]) assert.equal(setup({ ...o, phone: PHONE }).t.tools.some(t => t.name === 'phone'), false, JSON.stringify(o))
+    })
+    test('a reason with control characters still rings, flattened, and leaves a ledger row', async () => {
+      const s = setup({ phone: PHONE })
+      s.deliver(s.task())
+      assert.equal((await ask(s, 'sam', 'calls\u0000 failing\nsince 11:05\u001b')).isError, undefined)
+      assert.deepEqual(dials(s), ['dial sam: calls  failing since 11:05'])
+      assert.match(s.ledgers.text('phone-calls'), /\tsam\tC1:5\.5\t\tcalled\tcalls  failing since 11:05\n?$/)
     })
   })
 })

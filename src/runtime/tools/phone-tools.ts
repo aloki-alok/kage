@@ -10,7 +10,7 @@ const DIAL_OUTCOMES = [DIALING, CALLED, FAILED]
 
 export function phoneTools(c: ToolContext): KageTool[] {
   const { o } = c
-  return o.phone && !o.kagelet && !o.dreaming ? [phone(c, o.phone)] : []
+  return o.phone && !o.kagelet && !o.dreaming && !o.dreamLessons ? [phone(c, o.phone)] : []
 }
 
 const ownersOnly = (turn: Task[], p: Phone) =>
@@ -29,7 +29,7 @@ function phone(c: ToolContext, p: Phone): KageTool {
     },
     async run(args) {
       const key = `${String(args.channel)}:${String(args.thread_ts)}`, who = String(args.who ?? '').trim().toLowerCase()
-      const reason = String(args.reason ?? '').trim().slice(0, 300)
+      const reason = String(args.reason ?? '').replace(/[\x00-\x1f\x7f]/g, ' ').trim().slice(0, 300)
       const job = c.job() ?? ''
       const note = (outcome: string) => {
         c.append('phone-calls', [who, key, job, outcome, reason])
