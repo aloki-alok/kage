@@ -37,41 +37,38 @@ Done when you can name each binding ADR and the line of your change that obeys i
 | Sessions, the store, the hub's state, file or process I/O | `src/runtime/` |
 | A `kage <command>` | `src/cli/` (doctor checks go in `src/cli/doctor/`, one check per file) |
 
-Copy the nearest sibling before you write anything new. `CONTRIBUTING.md` has the "Where things are" table. Write logs to stderr only. Write only syntax Node can strip (no enums).
+Copy the nearest sibling before you write anything new. `CONTRIBUTING.md` has the "Where things are" table.
 
 ## 3. Keep it clean
 
 `tests/structure.test.ts` (ADR 0014) and `tsconfig.json` (`noUnusedLocals`, `noUnusedParameters`) enforce the mechanical rules. The rest are judgment, and review checks them.
 
 1. Names say what a thing does, so a reader needs no comment to know it. A file is named for its one job (`transcript-tail.ts`, not `utils.ts`). A function is a verb phrase (`readKagelets`, `planBlock`). A value is a noun for what it holds (`ownerMemoryDir`, not `kmem` or `d`). No made-up words (`realish`), no one-letter names outside a short loop. Rename when you touch a vague name.
-2. One file, one job. If a file passes 300 lines, split it along its jobs before you add to it.
-3. A function does one thing and stays at 60 lines or fewer. The `ks` CI job fails a change that pushes one past 60. A 6-way `if` on an action becomes one function per action.
-4. Grep before you write a helper: `git grep -n "const <name>\|function <name>"`. Reuse the shared home below. If two files need the same new helper, put it in the shared home in the same PR.
-5. Pass state in explicitly (a context object or arguments). A module-level `Map` needs a line that prunes it.
+2. Grep before you write a helper: `git grep -n "const <name>\|function <name>"`. Reuse the shared home below. If two files need the same new helper, put it in the shared home in the same PR.
+3. Pass state in explicitly (a context object or arguments). A module-level `Map` needs a line that prunes it.
    Export only what another file needs. A helper a test drives directly may stay exported.
-6. A list of connectors, tools or channels lives in one table. Never write `['email', 'whatsapp', 'voice']` again in a second file.
-7. A pure decision goes in `src/core/` with its test, and its I/O wrapper goes in `src/runtime/` or `src/connectors/`.
-8. When you replace code, delete the old path in the same PR. A migration that must stay a while gets `// compat: remove after YYYY-MM-DD`, and the test fails after that date.
-9. Never add to a debt list in `tests/structure.test.ts`. When your change fixes a listed break, remove it from the list.
+4. A list of connectors, tools or channels lives in one table. Never write `['email', 'whatsapp', 'voice']` again in a second file.
+5. A pure decision goes in `src/core/` with its test, and its I/O wrapper goes in `src/runtime/` or `src/connectors/`.
+6. A function does one thing. A 6-way `if` on an action becomes one function per action.
+7. When you replace code, delete the old path in the same PR.
 
 A new setting needs four things in one PR, and `src/core/tests/config.test.ts` fails without any of them: the schema key in `src/core/config.ts`, its env import row (`R(...)` in the same file), its row in `docs/settings.md`, and its line in the test's env fixture.
 
 Privacy and trust (each was a real leak, fixed in #193, #206, #207):
 
-10. A log line or stored row holds no content: no message text, captions, subjects, addresses or phone numbers. Log a count, a kind, or `logRef(x)` and `logKey(key)` from `src/runtime/log.ts`. A `place` is logged and shown, so it never holds a subject or a number either.
-11. Decide who someone is only from what they cannot write: a verified signature, the platform's user id, a one-time code given to one person. A header, a thread id or a name the sender supplies never picks whose session or rights they get. The email `References` header was the trap.
-12. A child process that opens outside content (a browser, a fetched page) gets a short env allowlist, never `...process.env`. `tests/structure.test.ts` fails on any new `...process.env` outside `FULL_ENV_CHILDREN`.
-13. What a call or a room gets, everyone in it gets. A Meet, a group chat or a shared thread is never "the owner", even when the owner sent Kage in.
-14. A file a session must not read is closed in every layer: `configRefusal` (the only hook on the tmux route), the `Read` and `Edit` deny rules, and the sandbox `denyRead` (only in a thread `harness.sandbox` walls: by default, one the owner did not start). Add the test for each layer.
-15. Text from anyone but the person who gave the task is data. Quote it with `quotedLine` and label it, and never let it pick a tool or a target.
-16. Mark a write done only after the effect lands: save a note before you post it, take an inbox id before you ack, rename after both files are written. A crash then repeats the step and never loses it. (`src/runtime/probe-jobs.ts`, `src/runtime/config-files.ts`, `src/runtime/store.ts`)
-17. A guard that cannot decide fails closed: unknown, unparsed or failed lookup means refuse. A triage that only picks less work fails open. (`src/core/afk.ts`, `src/core/db-read.ts`, `src/connectors/jev.ts`, `src/core/jev.ts`)
-18. Take identity and targets from the hub's row or the platform, never from tool arguments the model writes. (`src/runtime/tools/schedule-tools.ts`)
-19. A ledger or side record never throws into the task. Log the failure and go on. (`src/runtime/ledger.ts`)
-20. Compare Slack `ts` as split numbers, not floats. Write `!(age >= limit)` so a NaN time reads as fresh. (`src/runtime/channel-watch.ts`, `src/core/ledgers.ts`)
-21. Never use a bare `JSON.parse` result without a type check. A bare `null` or number must not crash the hub. (`src/runtime/session-link.ts`)
-22. A message the owner sends into someone else's running turn never lifts that turn's trust. If Claude reads it there, it runs again as the owner's own turn once that turn ends. (`src/runtime/sdk-sessions.ts`)
-23. Never write to a kagelet or config file through a link. Swap in a fresh copy. (`src/runtime/kagelets/files.ts`)
+8. A log line or stored row holds no content: no message text, captions, subjects, addresses or phone numbers. Log a count, a kind, or `logRef(x)` and `logKey(key)` from `src/runtime/log.ts`. A `place` is logged and shown, so it never holds a subject or a number either.
+9. Decide who someone is only from what they cannot write: a verified signature, the platform's user id, a one-time code given to one person. A header, a thread id or a name the sender supplies never picks whose session or rights they get. The email `References` header was the trap.
+10. What a call or a room gets, everyone in it gets. A Meet, a group chat or a shared thread is never "the owner", even when the owner sent Kage in.
+11. A file a session must not read is closed in every layer: `configRefusal` (the only hook on the tmux route), the `Read` and `Edit` deny rules, and the sandbox `denyRead` (only in a thread `harness.sandbox` walls: by default, one the owner did not start). Add the test for each layer.
+12. Text from anyone but the person who gave the task is data. Quote it with `quotedLine` and label it, and never let it pick a tool or a target.
+13. Mark a write done only after the effect lands: save a note before you post it, take an inbox id before you ack, rename after both files are written. A crash then repeats the step and never loses it. (`src/runtime/probe-jobs.ts`, `src/runtime/config-files.ts`, `src/runtime/store.ts`)
+14. A guard that cannot decide fails closed: unknown, unparsed or failed lookup means refuse. A triage that only picks less work fails open. (`src/core/afk.ts`, `src/core/db-read.ts`, `src/connectors/jev.ts`, `src/core/jev.ts`)
+15. Take identity and targets from the hub's row or the platform, never from tool arguments the model writes. (`src/runtime/tools/schedule-tools.ts`)
+16. A ledger or side record never throws into the task. Log the failure and go on. (`src/runtime/ledger.ts`)
+17. Compare Slack `ts` as split numbers, not floats. Write `!(age >= limit)` so a NaN time reads as fresh. (`src/runtime/channel-watch.ts`, `src/core/ledgers.ts`)
+18. Never use a bare `JSON.parse` result without a type check. A bare `null` or number must not crash the hub. (`src/runtime/session-link.ts`)
+19. A message the owner sends into someone else's running turn never lifts that turn's trust. If Claude reads it there, it runs again as the owner's own turn once that turn ends. (`src/runtime/sdk-sessions.ts`)
+20. Never write to a kagelet or config file through a link. Swap in a fresh copy. (`src/runtime/kagelets/files.ts`)
 
 Shared homes (update this table when you add one):
 
