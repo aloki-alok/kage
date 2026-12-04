@@ -81,7 +81,9 @@ async function runSchedule(c: ToolContext, jobs: Jobs, args: Record<string, unkn
     const why = await probeCard(c, `Run the command ${a.probe.command} on a clock (${job.cron}), as you, with no model, and wake a session when its output changes. Scripts it names are pinned.`, { cron: job.cron, probe: a.probe })
     if (why) return { isError: true, text: why }
   }
-  const no = await jobs.add({ ...job, ...(a.shadow_of && { shadow: { of: a.shadow_of, live: a.live_prompt! } }) })
+  const turn = c.o.turn?.() ?? []
+  const byOwner = turn.length > 0 && turn.every(t => t.fromOwner && !t.agent) && !c.jobRun()
+  const no = await jobs.add({ ...job, byOwner, ...(a.shadow_of && { shadow: { of: a.shadow_of, live: a.live_prompt! } }) })
   if (no) return { isError: true, text: no }
   const poll = !job.trigger && job.cron !== REPLY && job.recurring && !a.probe && c.ownerOnly(args) && !c.jobRun()
     ? ' It runs a model on every run. If it only watches for a change, give it a probe. If each run does work (a draft, a review, research), make it a kagelet instead (kagelets skill) and unschedule this one.' : ''

@@ -37,7 +37,7 @@ export function ownerJobs(d: Deps) {
   function add(key: string, s: z.infer<typeof spec>): Answer {
     const built = jobFromSpec(s, d.jobs.hookUrl, folderOf(key))
     if (typeof built === 'string') return { refused: built }
-    const no = d.jobs.add(key, built.job, Date.now())
+    const no = d.jobs.add(key, { ...built.job, byOwner: true }, Date.now())
     return no ? { refused: no } : { text: jobSetLine(built.job, built.token, d.jobs.hookUrl) }
   }
   function pause(id: string): Answer {

@@ -134,6 +134,15 @@ describe('Kage sessions on the Agent SDK', () => {
     assert.deepEqual(t.posts, [])
     t.s.runner.stop('C1:5.5')
   })
+  test('an alarm-woken job phones with no card to the owner: the phone tool decides who may ring', async () => {
+    const t = setup()
+    t.d.task('C1:5.5', { ...t.task({ fromOwner: false }), job: 'J1', scheduled: true }, 0)
+    await tick()
+    const r = await Promise.race([t.sdk.runs[0]!.options.canUseTool('mcp__kage__phone', { who: 'owner', reason: 'r' }, { signal: signal() }), tick(30).then(() => ({ behavior: 'held on a card' }))])
+    assert.equal(r.behavior, 'allow')
+    assert.deepEqual(t.posts, [])
+    t.s.runner.stop('C1:5.5')
+  })
   test("a teammate's, an agent's or an email's session loads none of the owner's tools; the owner's message reopens it with them on the same conversation (#317)", async () => {
     for (const other of [{ fromOwner: false }, { channel: 'email' }]) {
       const t = setup({ browser: true, transcript: true })

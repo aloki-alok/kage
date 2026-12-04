@@ -74,6 +74,7 @@ export type Schedule = {
   prompt: string
   recurring: boolean
   fromOwner: boolean
+  byOwner?: true
   created: number
   lastFired: number
   lane?: true

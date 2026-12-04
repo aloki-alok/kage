@@ -61,7 +61,7 @@ export const Config = z.strictObject({
   connectors: z.strictObject({
     email: z.strictObject({ on: yes, address: text, queue: text, ownerEmail: text, region: text }).optional(),
     voice: z.strictObject({ on: yes, port: count, max: count, perHour: count, model: text }).optional(),
-    call: z.strictObject({ command: text }).optional(),
+    call: z.strictObject({ command: text, people: z.array(z.string().regex(/^[a-z][a-z0-9-]{0,31}$/)).optional() }).optional(),
     siri: z.strictObject({ on: yes, port: count, perHour: count, waitSeconds: count }).optional(),
     github: z.strictObject({ login: text, userId: z.number().int().positive().optional(), port: count, perHour: count, app: z.strictObject({ id: z.number().int().positive(), slug: z.string().regex(/^[a-z0-9][a-z0-9-]*$/) }).optional(), accounts: strings, approve: z.strictObject({ policyRepo: z.string().regex(/^[A-Za-z0-9._-]{1,100}$/).optional() }).optional(), fix: z.strictObject({ mode: z.enum(['off', 'shadow', 'on']).optional(), perPr: count }).optional() }).optional(),
     meeting: z.strictObject({ port: count, perHour: count, agentApi: text, agentId: count }).optional(),
@@ -147,7 +147,7 @@ export const KEYS: Row[] = [
   R('KAGE_OWNER_EMAIL', 'connectors.email.ownerEmail'), R('KAGE_AWS_REGION', 'connectors.email.region'),
   R('KAGE_VOICE', 'connectors.voice.on', onoff), R('KAGE_VOICE_PORT', 'connectors.voice.port', int), R('KAGE_VOICE_MAX', 'connectors.voice.max', int),
   R('KAGE_VOICE_PER_HOUR', 'connectors.voice.perHour', int), R('KAGE_VOICE_MODEL', 'connectors.voice.model'),
-  R('KAGE_SIRI', 'connectors.siri.on', onoff), R('KAGE_SIRI_PORT', 'connectors.siri.port', int), R('KAGE_SIRI_PER_HOUR', 'connectors.siri.perHour', int), R('KAGE_SIRI_WAIT_SECONDS', 'connectors.siri.waitSeconds', int), R('KAGE_CALL_COMMAND', 'connectors.call.command'),
+  R('KAGE_SIRI', 'connectors.siri.on', onoff), R('KAGE_SIRI_PORT', 'connectors.siri.port', int), R('KAGE_SIRI_PER_HOUR', 'connectors.siri.perHour', int), R('KAGE_SIRI_WAIT_SECONDS', 'connectors.siri.waitSeconds', int), R('KAGE_CALL_COMMAND', 'connectors.call.command'), R('KAGE_CALL_PEOPLE', 'connectors.call.people', list),
   R('KAGE_GITHUB_LOGIN', 'connectors.github.login'), R('KAGE_GITHUB_PORT', 'connectors.github.port', int), R('KAGE_GITHUB_PER_HOUR', 'connectors.github.perHour', int),
   R('KAGE_GITHUB_APP_ID', 'connectors.github.app.id', int), R('KAGE_GITHUB_APP_SLUG', 'connectors.github.app.slug'), R('KAGE_GITHUB_ACCOUNTS', 'connectors.github.accounts', list), R('KAGE_GITHUB_USER_ID', 'connectors.github.userId', int),
   R('KAGE_MEETING_PORT', 'connectors.meeting.port', int), R('KAGE_MEETING_PER_HOUR', 'connectors.meeting.perHour', int), R('KAGE_MEETING_AGENT_API', 'connectors.meeting.agentApi'), R('KAGE_MEETING_AGENT_ID', 'connectors.meeting.agentId', int),

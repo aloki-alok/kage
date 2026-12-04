@@ -147,6 +147,15 @@ test('owner trust comes from the hub, never from the session', () => {
   t.s.add('C2:1.1', { ...job, id: 'j2' }, at('2026-11-03T10:01:00'))
   assert.equal(t.store.schedules().find(s => s.id === 'j2')!.fromOwner, true)
 })
+test('a job the owner asked for in a shared thread stays owner-made, through a move, while its runs keep the thread trust', () => {
+  const t = setup()
+  t.s.add('C1:5.5', { ...job, byOwner: true }, at('2026-11-03T10:01:00'))
+  t.s.add('C1:5.5', { ...job, id: 'j2' }, at('2026-11-03T10:01:00'))
+  const [mine, theirs] = t.store.schedules()
+  assert.deepEqual([mine!.fromOwner, mine!.byOwner, theirs!.byOwner], [false, true, undefined])
+  assert.equal(t.s.move('C1:5.5', 'j1', 'C1:9.9', 1), undefined)
+  assert.equal(t.store.schedules().find(s => s.id === 'j1')!.byOwner, true)
+})
 test('a cron that never runs is refused, a leap day is not, and a dated cron set up here runs every year', () => {
   const t = setup()
   assert.match(t.s.add('C1:5.5', { ...job, cron: '0 0 30 2 *' }, at('2026-11-03T10:01:00'))!, /never runs/)

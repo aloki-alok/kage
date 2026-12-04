@@ -35,7 +35,7 @@ test('add makes a clock job, a one-shot, a probe, a channel watch and a webhook 
   const hook = h.ask({ type: 'job', action: 'add', key: THREAD, spec: { hook: true, prompt: 'triage the alert' } })
   const byId = new Map(h.store.schedules().map(s => [s.id, s]))
   const s = (r: object) => byId.get(idIn((r as { text: string }).text))!
-  assert.deepEqual([s(clock).cron, s(clock).recurring, s(clock).fromOwner, s(clock).lane], ['0 9 * * 1-5', true, true, true])
+  assert.deepEqual([s(clock).cron, s(clock).recurring, s(clock).fromOwner, s(clock).byOwner, s(clock).lane], ['0 9 * * 1-5', true, true, true, true])
   assert.equal(s(once).recurring, false)
   assert.equal(s(probe).trigger?.kind, 'probe')
   assert.deepEqual(s(chan).trigger, { kind: 'channel', channel: 'C0TEST2', bots: false, match: 'deploy' })
