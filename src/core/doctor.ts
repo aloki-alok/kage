@@ -174,12 +174,17 @@ export function repeatedFailures(events: { kind: string; detail: string }[], atL
   return [...counts].filter(([, n]) => n >= atLeast).sort((a, b) => b[1] - a[1]).map(([kind, count]) => ({ kind, count }))
 }
 
-export function failureNews(found: Failure[], before: FailuresTold, day: string): { told: FailuresTold; dm?: string } {
+export type FailureSeen = { at: string[]; last: string }
+
+const lastError = (last: string) => { const kind = findSecret(last); return kind ? ` Its last line holds a ${kind}, so run kage logs to see it` : ` Last error: ${last.slice(0, 200)}` }
+const failureLine = (f: Failure, seen?: FailureSeen) => `• ${f.kind}: ${f.count} times${seen ? `, last at ${seen.at.join(', ')}.${lastError(seen.last)}` : ''}`
+
+export function failureNews(found: Failure[], before: FailuresTold, day: string, seen: Record<string, FailureSeen> = {}): { told: FailuresTold; dm?: string } {
   const already = before.day === day ? before.told : []
   const fresh = found.filter(f => !already.includes(f.kind))
   const told = { day, told: [...already, ...fresh.map(f => f.kind)] }
   if (!fresh.length) return { told }
-  return { told, dm: ['Kage hit the same failure again and again today. kage logs shows each one:', ...fresh.map(f => `• ${f.kind}: ${f.count} times`)].join('\n') }
+  return { told, dm: ['Kage hit the same failure again and again today. kage logs shows each one:', ...fresh.map(f => failureLine(f, seen[f.kind]))].join('\n') }
 }
 
 const ERROR_CODES = ['ENOENT', 'EACCES', 'EPERM', 'EEXIST', 'EISDIR', 'ENOTDIR', 'EMFILE', 'EPIPE', 'ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'ENOTFOUND', 'EAI_AGAIN', 'ERR_MODULE_NOT_FOUND']
