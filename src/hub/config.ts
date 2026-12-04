@@ -1,7 +1,7 @@
 import { WebClient } from '@slack/web-api'
 import { checkSettings } from '../core/config.ts'
 import { SLACK_PORT, slackTransport } from '../core/slack-transport.ts'
-import { envFilePath, readSettings } from '../runtime/config-files.ts'
+import { envFilePath, readSettings, SLACK_API } from '../runtime/config-files.ts'
 import { log, logger } from '../runtime/log.ts'
 import { noteExit } from '../runtime/hub-log.ts'
 import { dirname } from 'node:path'
@@ -29,7 +29,7 @@ export function load() {
     TEAMMATE_EMAILS,
     TRUSTED_APPS,
     slackHttp: slackTransport(settings) === 'http' ? { secret: settings.secrets.slack!.signing!, port: SLACK_PORT } : undefined,
-    bot: new WebClient(settings.secrets.slack!.bot!, { logger }),
-    user: new WebClient(settings.secrets.slack!.user!, { logger }),
+    bot: new WebClient(settings.secrets.slack!.bot!, { logger, slackApiUrl: `${SLACK_API}/` }),
+    user: new WebClient(settings.secrets.slack!.user!, { logger, slackApiUrl: `${SLACK_API}/` }),
   }
 }
