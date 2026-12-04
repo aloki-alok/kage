@@ -309,3 +309,20 @@ test('failureNews tells each repeated kind once a day with its count, and starts
   assert.equal(failureNews([{ kind: 'meetbot_unreachable', count: 5 }, { kind: 'hub_job', count: 3 }], again.told, '2026-11-24').dm, undefined)
   assert.match(failureNews([{ kind: 'meetbot_unreachable', count: 3 }], again.told, '2026-11-25').dm!, /meetbot_unreachable: 3 times/)
 })
+
+test('failureNews names when each failure happened and its last log line, so the owner need not open kage logs (#775)', () => {
+  const seen = { probe_failed: { at: ['09:10', '10:15', '11:20'], last: 'job-a1 exit 1 psql: CalledProcessError' } }
+  const n = failureNews([{ kind: 'probe_failed', count: 3 }, { kind: 'hub_job', count: 3 }], { day: '', told: [] }, '2026-11-24', seen)
+  assert.equal(n.dm, [
+    'Kage hit the same failure again and again today. kage logs shows each one:',
+    '• probe_failed: 3 times, last at 09:10, 10:15, 11:20. Last error: job-a1 exit 1 psql: CalledProcessError',
+    '• hub_job: 3 times',
+  ].join('\n'))
+})
+
+test('a failure whose last line holds a secret shows its kind, never the line (#775)', () => {
+  const seen = { probe_failed: { at: ['09:10'], last: 'job-a1 psql password=hunter2hunter2 refused' } }
+  const n = failureNews([{ kind: 'probe_failed', count: 3 }], { day: '', told: [] }, '2026-11-24', seen)
+  assert.doesNotMatch(n.dm!, /hunter2/)
+  assert.match(n.dm!, /probe_failed: 3 times, last at 09:10\. Its last line holds a .+, so run kage logs to see it/)
+})
