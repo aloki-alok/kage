@@ -106,7 +106,7 @@ test('a Slack mention becomes a mention span and a channel ref becomes text', ()
 })
 
 test("Slack's bullets, nested ones included, read as list items", () => {
-  const blocks = markdownBlocks('Status:\n• Dials are up\n  ◦ Zenco is back\n• Mail is fine')
+  const blocks = markdownBlocks('Status:\n• Builds are up\n  ◦ Acme is back\n• Mail is fine')
   assert.deepEqual(blocks.map(b => b.kind), ['p', 'list'])
   assert.equal(blocks[1]!.kind === 'list' && blocks[1]!.items.length, 3)
 })

@@ -29,7 +29,7 @@ function Sheet() {
       <section><Label aside="04">Connectors</Label>
         <List label="Connectors">
           <ListRow mark={<Mark kind="done" />} title="Slack" detail="Two workspaces" action={<Button size="small" tone="quiet">Manage</Button>} />
-          <ListRow mark={<Mark kind="done" />} title="GitHub" detail="aloki-alok" action={<Button size="small" tone="quiet">Manage</Button>} />
+          <ListRow mark={<Mark kind="done" />} title="GitHub" detail="sam-test" action={<Button size="small" tone="quiet">Manage</Button>} />
           <ListRow mark={<Mark kind="needs" />} title="Email" detail="The sign-in expired" action={<Button size="small" tone="primary">Reconnect</Button>} />
           <ListRow mark={<Mark kind="idle" />} title="WhatsApp" detail="Not connected" action={<Button size="small">Connect</Button>} />
         </List>

@@ -91,7 +91,7 @@ function Thread({ scene, onStep }: { scene: SceneName; onStep: () => void }) {
   return (
     <>
       {scene === 'offline' && <div className={styles.banner}><Banner onRetry={() => undefined}>Kage's hub is not running on this Mac. Your chats are saved.</Banner></div>}
-      <ThreadBefore lines={[{ who: 'Dialer alerts', text: 'Dial success rate fell below 70% (P1)\n1 firing, 0 resolved' }, { who: 'Priya', text: 'Seeing the same on the Tuesday batch.' }]} />
+      <ThreadBefore lines={[{ who: 'Checkout alerts', text: 'Checkout error rate rose above 2% (P1)\n1 firing, 0 resolved' }, { who: 'Priya', text: 'Seeing the same on staging.' }]} />
       <Bubble>Dials dropped about 30% on Tuesday afternoon. Can you find out why?</Bubble>
       <Attachments files={[{ name: 'dialer-dashboard.png', picture: '/icon.png' }, { name: 'tuesday-dials.csv' }]} />
       <StepLine state="done" text="Read 4 log files and ran 2 queries" took="38s" open={scene !== 'done'} onOpen={onStep} />

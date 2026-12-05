@@ -262,7 +262,7 @@ test('a file shows as sent only once its upload went through, so a send still ru
 })
 
 test('a message keeps the thread before it, and a thread line of the wrong shape drops the entry at the boundary', () => {
-  const before = [{ who: 'Amazon Q', text: 'MCP tool failing (P1)' }]
+  const before = [{ who: 'Alert Bot', text: 'Checkout errors rising (P1)' }]
   const page = readChatPage(200, { session: 's', next: 1, from: 0, entries: [
     { kind: 'asked', at: 1, text: 'check this', before },
     { kind: 'asked', at: 2, text: 'b', before: [{ who: 'x' }] },

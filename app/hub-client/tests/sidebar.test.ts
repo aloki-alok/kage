@@ -8,7 +8,7 @@ const empty: Sidebar = { pinned: MAIN_ROW, needs: [], chats: [], known: [], jobs
 
 test('chats group as Today, This week and Older, newest first, each titled by its topic with its place under it', () => {
   const rows = [
-    { key: 'C0TEST1:2.2', place: '#ops', connector: 'slack', state: 'working', lastSeen: NOW - 5 * MIN, topic: 'why did dials drop' },
+    { key: 'C0TEST1:2.2', place: '#ops', connector: 'slack', state: 'working', lastSeen: NOW - 5 * MIN, topic: 'why did builds drop' },
     { key: 'wa:1', place: 'Asha', connector: 'whatsapp', state: 'asking', lastSeen: NOW - 2 * HOUR },
     { key: 'mail:1', place: 'Invoice', connector: 'email', state: 'closed', lastSeen: NOW - 3 * DAY },
     { key: 'voice:1', place: 'Call', connector: 'voice', state: 'quiet', lastSeen: NOW - 40 * DAY },
@@ -16,7 +16,7 @@ test('chats group as Today, This week and Older, newest first, each titled by it
   ]
   const { chats } = readSidebar(empty, { type: 'threads', rows }, NOW)
   assert.deepEqual(chats.map(g => [g.title, g.rows.map(r => r.key)]), [['Working', ['C0TEST1:2.2']], ['Today', ['wa:1']], ['This week', ['mail:1']], ['Older', ['voice:1']]])
-  assert.deepEqual(chats[0]!.rows[0], { kind: 'chat', key: 'C0TEST1:2.2', title: 'why did dials drop', sub: '#ops', mark: 'work', meta: '5m', opens: ['C0TEST1:2.2'] })
+  assert.deepEqual(chats[0]!.rows[0], { kind: 'chat', key: 'C0TEST1:2.2', title: 'why did builds drop', sub: '#ops', mark: 'work', meta: '5m', opens: ['C0TEST1:2.2'] })
   assert.deepEqual(chats[1]!.rows[0], { kind: 'chat', key: 'wa:1', title: 'Asha', sub: 'WhatsApp', mark: 'needs', meta: '2h', opens: ['wa:1'] })
 })
 
@@ -67,17 +67,17 @@ test('a job is a watch when a trigger wakes it, a schedule otherwise, and paused
   const rows = [
     { id: 'j1', paused: false, place: '#ops', trigger: 'a message in #alerts', when: 'live', prompt: 'Watch deploy alerts' },
     { id: 'j2', paused: false, place: 'DM with Kage', trigger: null, when: 'every day at 08:30', prompt: 'Morning digest. Read the inbox and post five lines.' },
-    { id: 'j3', paused: true, place: '#ops', trigger: null, when: 'paused', prompt: 'Lead desk post-call watch for Morgan and Priya in the war room thread, every lead' },
+    { id: 'j3', paused: true, place: '#ops', trigger: null, when: 'paused', prompt: 'Release desk night watch for Robin and Priya in the deploy thread, every build' },
   ]
   const { jobs } = readSidebar(empty, { type: 'jobs', jobs: rows, kagelets: [] }, NOW)
   assert.deepEqual(jobs.map(j => [j.kind, j.title, j.sub, j.mark, j.meta]), [
     ['job', 'Watch deploy alerts', 'live · #ops', 'watch', ''],
     ['job', 'Morning digest', 'every day at 08:30 · DM with Kage', 'sched', ''],
-    ['job', 'Lead desk post-call watch for Morgan and Priya…', 'paused · #ops', 'pause', ''],
+    ['job', 'Release desk night watch for Robin and Priya in…', 'paused · #ops', 'pause', ''],
   ])
-  assert.equal(jobName('(for Priya) check the leads. Then post.'), 'check the leads')
-  assert.equal(jobName('Zenco (org 12345) hourly watch: dial counts'), 'Zenco hourly watch')
-  assert.equal(jobName('Probe wake for the owner (Ryu'), 'Probe wake for the owner')
+  assert.equal(jobName('(for Priya) check the builds. Then post.'), 'check the builds')
+  assert.equal(jobName('Acme (org 12345) hourly watch: build counts'), 'Acme hourly watch')
+  assert.equal(jobName('Probe wake for the owner (Sam'), 'Probe wake for the owner')
   assert.equal(readSidebar(empty, { type: 'jobs', jobs: [{ id: 'j9', paused: false, place: '#ops', trigger: null, when: 'daily', prompt: '' }], kagelets: [] }, NOW).jobs[0]?.title, '#ops')
 })
 
@@ -137,22 +137,22 @@ test('each row says which chats it can open, best first', () => {
 
 test('search finds rows by every word in any order, across needs, chats of any age, kagelets and jobs', () => {
   let s = readSidebar(empty, { type: 'threads', rows: [
-    { key: 'C1:1.1', place: '#prod-alerts', connector: 'slack', state: 'idle', lastSeen: NOW - 40 * DAY, topic: 'why did dials drop' },
+    { key: 'C1:1.1', place: '#prod-alerts', connector: 'slack', state: 'idle', lastSeen: NOW - 40 * DAY, topic: 'why did builds drop' },
     { key: 'C1:2.2', place: '#ops', connector: 'slack', state: 'idle', lastSeen: NOW, topic: 'deploy the hub' },
   ] }, NOW)
-  s = readSidebar(s, { type: 'jobs', jobs: [{ id: 'j1', paused: false, place: '#prod-alerts', trigger: null, when: 'hourly', prompt: 'Dials watch for Zenco' }], kagelets: [{ name: 'dials-check', state: 'paused' }] }, NOW)
-  assert.deepEqual(matchRows(s, 'DIALS').map(rowId), ['chat:C1:1.1', 'kagelet:dials-check', 'job:j1'])
+  s = readSidebar(s, { type: 'jobs', jobs: [{ id: 'j1', paused: false, place: '#prod-alerts', trigger: null, when: 'hourly', prompt: 'Builds watch for Acme' }], kagelets: [{ name: 'builds-check', state: 'paused' }] }, NOW)
+  assert.deepEqual(matchRows(s, 'BUILDS').map(rowId), ['chat:C1:1.1', 'kagelet:builds-check', 'job:j1'])
   assert.deepEqual(matchRows(s, 'prod drop').map(rowId), ['chat:C1:1.1'])
   assert.deepEqual(matchRows(s, 'nothing here'), [])
 })
 
 test('a job and a kagelet keep the details the panel shows, read at the boundary', () => {
   const s = readSidebar(empty, { type: 'jobs', jobs: [
-    { id: 'j1', key: 'C1:1.1', paused: false, place: '#ops', trigger: null, when: 'hourly, next 13:00', next: '2026-11-29T13:00:00.000Z', model: 'sonnet', blocked: ['db_write'], prompt: 'Dials watch' },
+    { id: 'j1', key: 'C1:1.1', paused: false, place: '#ops', trigger: null, when: 'hourly, next 13:00', next: '2026-11-29T13:00:00.000Z', model: 'sonnet', blocked: ['db_write'], prompt: 'Builds watch' },
   ], kagelets: [
     { name: 'seo', key: 'C2:2.2#side-kagelet-seo', state: 'runs', cron: '0 9 * * *', tools: ['WebSearch'], lastRun: NOW - HOUR, next: NOW + HOUR, costToday: 0.5, avg7: 0.25, result: { at: NOW, summary: 'ranked 3rd', needs: 'approve the post?' }, why: 'track ranking', model: 'haiku', link: 'https://x.slack.com/archives/C2/p2' },
   ] }, NOW)
-  assert.deepEqual(s.jobs[0]!.info, { kind: 'job', id: 'j1', place: '#ops', when: 'hourly, next 13:00', next: Date.parse('2026-11-29T13:00:00.000Z'), model: 'sonnet', blocked: ['db_write'], prompt: 'Dials watch', paused: false })
+  assert.deepEqual(s.jobs[0]!.info, { kind: 'job', id: 'j1', place: '#ops', when: 'hourly, next 13:00', next: Date.parse('2026-11-29T13:00:00.000Z'), model: 'sonnet', blocked: ['db_write'], prompt: 'Builds watch', paused: false })
   assert.deepEqual(s.kagelets[0]!.info, { kind: 'kagelet', name: 'seo', state: 'runs', cron: '0 9 * * *', tools: ['WebSearch'], lastRun: NOW - HOUR, next: NOW + HOUR, costToday: 0.5, avg7: 0.25, summary: 'ranked 3rd', needs: 'approve the post?', why: 'track ranking', model: 'haiku' })
 })
 
