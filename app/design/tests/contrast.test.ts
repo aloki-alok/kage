@@ -11,20 +11,17 @@ const MARK = 3
 const PAIRS: { fg: string, layers: string[], min: number, use: string }[] = [
   { fg: 'text', layers: ['bg'], min: TEXT, use: 'chat text' },
   { fg: 'text-2', layers: ['bg'], min: TEXT, use: 'secondary text, step lines' },
-  { fg: 'text-3', layers: ['bg'], min: TEXT, use: 'times, placeholders, headers' },
+  { fg: 'text-3', layers: ['bg'], min: TEXT, use: 'times, placeholders, headers, sidebar meta' },
   { fg: 'text-3', layers: ['well'], min: TEXT, use: 'work panel meta' },
-  { fg: 'text-3', layers: ['side'], min: TEXT, use: 'sidebar meta' },
-  { fg: 'text-3', layers: ['fill', 'side'], min: TEXT, use: 'search field in the sidebar' },
-  { fg: 'text', layers: ['fill-strong', 'side'], min: TEXT, use: 'selected sidebar row' },
+  { fg: 'text', layers: ['fill', 'bg'], min: TEXT, use: 'selected sidebar row' },
   { fg: 'text-2', layers: ['well'], min: TEXT, use: 'panel step lines' },
   { fg: 'bg', layers: ['text'], min: TEXT, use: 'primary button label' },
   { fg: 'bg', layers: ['primary-hover'], min: TEXT, use: 'primary button on hover' },
   { fg: 'orange-text', layers: ['bg'], min: TEXT, use: 'Needs you label' },
-  { fg: 'orange', layers: ['bg'], min: MARK, use: 'Needs you pixel mark' },
-  { fg: 'orange', layers: ['side'], min: MARK, use: 'Needs you mark in the sidebar' },
-  { fg: 'orange', layers: ['fill-strong', 'side'], min: MARK, use: 'Needs you mark on the selected sidebar row' },
+  { fg: 'orange', layers: ['bg'], min: MARK, use: 'Needs you mark, in the chat and the sidebar' },
+  { fg: 'orange', layers: ['fill', 'bg'], min: MARK, use: 'Needs you mark on the selected sidebar row' },
   { fg: 'text-2', layers: ['fill', 'bg'], min: TEXT, use: 'open step line and banner text' },
-  { fg: 'text-3', layers: ['fill', 'bg'], min: TEXT, use: 'step time on the open step line' },
+  { fg: 'text-3', layers: ['fill', 'bg'], min: TEXT, use: 'step time on the open step line, and the sidebar search field' },
 ]
 
 for (const theme of THEMES) {
