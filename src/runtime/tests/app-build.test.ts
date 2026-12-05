@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ensureAppBuilt } from '../app-build.ts'
@@ -58,6 +58,21 @@ test('a new app screen builds the page again', () => {
   writeFileSync(join(app, 'screens', 'jobs.tsx'), 'export {}')
   ensureAppBuilt(app, npm.run)
   assert.deepEqual(npm.calls, ['ci', 'run build'])
+})
+
+test('a renamed app file with the same content builds the page again', () => {
+  const app = sourceTree(), npm = fakeNpm(app)
+  ensureAppBuilt(app, npm.run)
+  npm.calls.length = 0
+  renameSync(join(app, 'screens', 'home.tsx'), join(app, 'screens', 'start.tsx'))
+  ensureAppBuilt(app, npm.run)
+  assert.deepEqual(npm.calls, ['ci', 'run build'])
+})
+
+test('a shell with NODE_ENV=production still installs the build tools', () => {
+  const app = sourceTree(), seen: string[][] = []
+  ensureAppBuilt(app, args => { seen.push(args); return false })
+  assert.ok(seen[0]!.includes('--include=dev'))
 })
 
 test('the installed packages and the built page do not count as source', () => {
