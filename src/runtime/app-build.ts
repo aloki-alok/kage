@@ -7,6 +7,7 @@ type AppBuild = { ready: true } | { failed: string }
 
 const NOT_SOURCE = new Set(['node_modules', 'dist'])
 const BUILT_FROM = '.built-from'
+const BUNDLED_FROM_OUTSIDE = join('..', 'src', 'core', 'app-contract.ts')
 
 function sourceHash(appDir: string): string {
   const hash = createHash('sha256')
@@ -19,6 +20,7 @@ function sourceHash(appDir: string): string {
     }
   }
   walk('')
+  hash.update(BUNDLED_FROM_OUTSIDE).update('\0').update(readFileSync(join(appDir, BUNDLED_FROM_OUTSIDE)))
   return hash.digest('hex')
 }
 
