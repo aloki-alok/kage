@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { APP_BRIDGE_MARK, APP_PORT } from '../core/app-contract.ts'
 import { appWindowCommand, CHROME_MAC } from '../core/app-window.ts'
 import { appBridge } from '../runtime/app-bridge.ts'
+import { ensureAppBuilt } from '../runtime/app-build.ts'
 import { askSocket } from '../runtime/hub-client.ts'
 import { appToken, readOwnerKey } from '../runtime/owner-key.ts'
 import { DIR, HUB_LOG, SOCK, notRunning, settings } from './home.ts'
@@ -17,7 +18,8 @@ if (!['open', 'url', 'stop', 'serve'].includes(mode)) die('Usage: kage app [stop
 
 const HERE = fileURLToPath(import.meta.url)
 const ROOT = dirname(dirname(dirname(HERE)))
-const DIST = join(ROOT, 'app', 'dist')
+const APP = join(ROOT, 'app')
+const DIST = join(APP, 'dist')
 const LOG = join(DIR, 'app.log')
 const PORT = settings().config.app?.port ?? APP_PORT
 const BASE = `http://127.0.0.1:${PORT}`
@@ -70,9 +72,16 @@ async function startHub() {
   die(`Kage did not start. Its log is ${HUB_LOG}.`)
 }
 
+function buildStep(args: string[]) {
+  if (args[0] === 'ci') console.error('Building the app page for this version of Kage.')
+  return spawnSync('npm', args, { cwd: APP, stdio: ['ignore', 2, 2] }).status === 0
+}
+
 async function signedInUrl() {
   await startHub()
-  if (!existsSync(join(DIST, 'index.html'))) die('The app is not built yet. Run npm --prefix app ci, then npm --prefix app run build, then kage app again.')
+  const built = ensureAppBuilt(APP, buildStep)
+  if ('failed' in built) die(`I could not build the app page: ${built.failed}. Its output is above.`)
+  if (!existsSync(join(DIST, 'index.html'))) die('The app page is missing from this install. Run the install line again, then kage app.')
   const holder = await whoHoldsPort()
   if (holder === 'other') die(PORT_TAKEN)
   if (holder === 'nobody') await startBridge()

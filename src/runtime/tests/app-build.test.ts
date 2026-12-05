@@ -1,0 +1,89 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { ensureAppBuilt } from '../app-build.ts'
+
+const sourceTree = () => {
+  const app = join(mkdtempSync(join(tmpdir(), 'kage-app-build-')), 'app')
+  mkdirSync(join(app, 'screens'), { recursive: true })
+  writeFileSync(join(app, 'package.json'), '{}')
+  writeFileSync(join(app, 'package-lock.json'), '{}')
+  writeFileSync(join(app, 'screens', 'home.tsx'), 'export {}')
+  return app
+}
+
+const fakeNpm = (app: string, ok = true) => {
+  const calls: string[] = []
+  const run = (args: string[]) => {
+    const step = args.filter(a => !a.startsWith('-')).join(' ')
+    calls.push(step)
+    if (!ok) return false
+    if (step === 'ci') mkdirSync(join(app, 'node_modules'), { recursive: true })
+    if (step === 'run build') { rmSync(join(app, 'dist'), { recursive: true, force: true }); mkdirSync(join(app, 'dist')); writeFileSync(join(app, 'dist', 'index.html'), '<html>') }
+    return true
+  }
+  return { run, calls }
+}
+
+test('a fresh install has no built page, so the first kage app installs the app packages and builds it', () => {
+  const app = sourceTree(), npm = fakeNpm(app)
+  assert.deepEqual(ensureAppBuilt(app, npm.run), { ready: true })
+  assert.deepEqual(npm.calls, ['ci', 'run build'])
+  assert.ok(existsSync(join(app, 'dist', 'index.html')))
+})
+
+test('a page built from the same source is used as it is', () => {
+  const app = sourceTree(), npm = fakeNpm(app)
+  ensureAppBuilt(app, npm.run)
+  npm.calls.length = 0
+  assert.deepEqual(ensureAppBuilt(app, npm.run), { ready: true })
+  assert.deepEqual(npm.calls, [])
+})
+
+test('an update that changes the app source builds the page again', () => {
+  const app = sourceTree(), npm = fakeNpm(app)
+  ensureAppBuilt(app, npm.run)
+  npm.calls.length = 0
+  writeFileSync(join(app, 'screens', 'home.tsx'), 'export const changed = 1')
+  ensureAppBuilt(app, npm.run)
+  assert.deepEqual(npm.calls, ['ci', 'run build'])
+})
+
+test('a new app screen builds the page again', () => {
+  const app = sourceTree(), npm = fakeNpm(app)
+  ensureAppBuilt(app, npm.run)
+  npm.calls.length = 0
+  writeFileSync(join(app, 'screens', 'jobs.tsx'), 'export {}')
+  ensureAppBuilt(app, npm.run)
+  assert.deepEqual(npm.calls, ['ci', 'run build'])
+})
+
+test('the installed packages and the built page do not count as source', () => {
+  const app = sourceTree(), npm = fakeNpm(app)
+  ensureAppBuilt(app, npm.run)
+  npm.calls.length = 0
+  writeFileSync(join(app, 'node_modules', 'extra.js'), '')
+  writeFileSync(join(app, 'dist', 'extra.js'), '')
+  ensureAppBuilt(app, npm.run)
+  assert.deepEqual(npm.calls, [])
+})
+
+test('a failed build says which step failed and builds again next time', () => {
+  const app = sourceTree()
+  const failed = ensureAppBuilt(app, fakeNpm(app, false).run)
+  assert.ok('failed' in failed && failed.failed.includes('npm ci'))
+  const npm = fakeNpm(app)
+  ensureAppBuilt(app, npm.run)
+  assert.deepEqual(npm.calls, ['ci', 'run build'])
+})
+
+test('a copy with only the built page, as in the Mac app, is served as it is and never built', () => {
+  const app = join(mkdtempSync(join(tmpdir(), 'kage-app-build-')), 'app')
+  mkdirSync(join(app, 'dist'), { recursive: true })
+  writeFileSync(join(app, 'dist', 'index.html'), '<html>')
+  const npm = fakeNpm(app)
+  assert.deepEqual(ensureAppBuilt(app, npm.run), { ready: true })
+  assert.deepEqual(npm.calls, [])
+})
