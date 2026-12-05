@@ -142,3 +142,10 @@ test('lines that start with > or Slack\'s &gt; form one quote, and lists and cod
 test('Slack strikethrough ~text~ reads as struck text', () => {
   assert.deepEqual(markdownSpans('was ~old~ now'), [{ kind: 'text', text: 'was ' }, { kind: 'strike', text: 'old' }, { kind: 'text', text: ' now' }])
 })
+
+test('a bare URL stops before an escaped > and keeps an escaped & in its query', () => {
+  assert.deepEqual(markdownSpans('(https://z.dev&gt;) https://x.dev/?a=1&amp;b=2'), [
+    { kind: 'text', text: '(' }, { kind: 'link', text: 'https://z.dev', href: 'https://z.dev' }, { kind: 'text', text: '>) ' },
+    { kind: 'link', text: 'https://x.dev/?a=1&b=2', href: 'https://x.dev/?a=1&b=2' },
+  ])
+})
