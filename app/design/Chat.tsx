@@ -68,6 +68,7 @@ function Spans({ spans, names }: { spans: Span[]; names?: Names }) {
     switch (s.kind) {
       case 'bold': return <strong key={i}>{s.text}</strong>;
       case 'italic': return <em key={i}>{s.text}</em>;
+      case 'strike': return <s key={i}>{s.text}</s>;
       case 'code': return <code key={i}>{s.text}</code>;
       case 'link': return <a key={i} href={s.href} target="_blank" rel="noreferrer">{s.text}</a>;
       case 'mention': return <span key={i} className={styles.mention}>@{names?.(s.id) ?? 'someone'}</span>;
@@ -97,6 +98,7 @@ function MarkdownBlock({ block, names }: { block: Block; names?: Names }) {
     case 'h': return <p className={styles.heading}><Spans spans={block.spans} names={names} /></p>;
     case 'code': return <CodeBlock code={block.text} />;
     case 'table': return <Table block={block} names={names} />;
+    case 'quote': return <blockquote className={styles.mdQuote}>{block.blocks.map((inner, i) => <MarkdownBlock key={i} block={inner} names={names} />)}</blockquote>;
     case 'list': {
       const items = block.items.map((spans, i) => <li key={i}><Spans spans={spans} names={names} /></li>);
       return block.ordered ? <ol start={block.start}>{items}</ol> : <ul>{items}</ul>;

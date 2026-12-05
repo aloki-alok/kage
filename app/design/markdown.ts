@@ -1,36 +1,41 @@
 export type Span =
-  | { kind: 'text' | 'bold' | 'italic' | 'code'; text: string }
+  | { kind: 'text' | 'bold' | 'italic' | 'strike' | 'code'; text: string }
   | { kind: 'link'; text: string; href: string }
   | { kind: 'mention'; id: string };
 export type Block =
   | { kind: 'p' | 'h'; spans: Span[] }
   | { kind: 'list'; ordered: boolean; start: number; items: Span[][] }
   | { kind: 'code'; text: string }
-  | { kind: 'table'; head: Span[][]; rows: Span[][][] };
+  | { kind: 'table'; head: Span[][]; rows: Span[][][] }
+  | { kind: 'quote'; blocks: Block[] };
 
-const INLINE = /`([^`\n]+)`|\*\*([^*\n]+)\*\*|\*([^*\s][^*\n]*)\*|(?<![\w])_([^_\s][^_\n]*)_(?![\w])|\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)|<(https?:\/\/[^|>\s]+)(?:\|([^>\n]+))?>|<@([A-Z0-9]+)>|<#([A-Z0-9]+)\|([^>\n]+)>|(https?:\/\/[^\s<>|]*[^\s<>|.,);:])/g;
+const INLINE = /`([^`\n]+)`|\*\*([^*\n]+)\*\*|\*([^*\s][^*\n]*)\*|(?<![\w])_([^_\s][^_\n]*)_(?![\w])|\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)|<(https?:\/\/[^|>\s]+)(?:\|([^>\n]+))?>|<@([A-Z0-9]+)>|<#([A-Z0-9]+)\|([^>\n]+)>|(https?:\/\/(?:(?!&[lg]t;)[^\s<>|])*(?!&[lg]t;)[^\s<>|.,);:])|(?<![\w])~([^~\s][^~\n]*)~(?![\w])/g;
+
+const ENTITY: Record<string, string> = { '&lt;': '<', '&gt;': '>', '&amp;': '&' };
+const unescape = (text: string) => text.replace(/&(?:lt|gt|amp);/g, e => ENTITY[e]!);
 
 function spanOf(m: RegExpExecArray): Span {
-  if (m[1] !== undefined) return { kind: 'code', text: m[1] };
-  if (m[2] !== undefined) return { kind: 'bold', text: m[2] };
-  if (m[3] !== undefined) return { kind: 'bold', text: m[3] };
-  if (m[4] !== undefined) return { kind: 'italic', text: m[4] };
-  if (m[5] !== undefined) return { kind: 'link', text: m[5], href: m[6]! };
+  if (m[1] !== undefined) return { kind: 'code', text: unescape(m[1]) };
+  if (m[2] !== undefined) return { kind: 'bold', text: unescape(m[2]) };
+  if (m[3] !== undefined) return { kind: 'bold', text: unescape(m[3]) };
+  if (m[4] !== undefined) return { kind: 'italic', text: unescape(m[4]) };
+  if (m[5] !== undefined) return { kind: 'link', text: unescape(m[5]), href: unescape(m[6]!) };
   if (m[9] !== undefined) return { kind: 'mention', id: m[9] };
-  if (m[10] !== undefined) return { kind: 'text', text: `#${m[11]!}` };
-  if (m[12] !== undefined) return { kind: 'link', text: m[12], href: m[12] };
-  return { kind: 'link', text: m[8] ?? m[7]!, href: m[7]! };
+  if (m[10] !== undefined) return { kind: 'text', text: `#${unescape(m[11]!)}` };
+  if (m[12] !== undefined) return { kind: 'link', text: unescape(m[12]), href: unescape(m[12]) };
+  if (m[13] !== undefined) return { kind: 'strike', text: unescape(m[13]) };
+  return { kind: 'link', text: unescape(m[8] ?? m[7]!), href: unescape(m[7]!) };
 }
 
 export function markdownSpans(text: string): Span[] {
   const out: Span[] = [];
   let at = 0;
   for (const m of text.matchAll(INLINE)) {
-    if (m.index > at) out.push({ kind: 'text', text: text.slice(at, m.index) });
+    if (m.index > at) out.push({ kind: 'text', text: unescape(text.slice(at, m.index)) });
     out.push(spanOf(m));
     at = m.index + m[0].length;
   }
-  if (at < text.length) out.push({ kind: 'text', text: text.slice(at) });
+  if (at < text.length) out.push({ kind: 'text', text: unescape(text.slice(at)) });
   return out;
 }
 
@@ -51,6 +56,7 @@ function fencedCode(lines: string[], i: number): { text: string; end: number } {
 }
 const ITEM = /^\s*(?:[-*•◦▪]|(\d+)[.)])\s+(.*)$/;
 const HEAD = /^#{1,6}\s+(.*)$/;
+const QUOTE = /^\s*(?:>|&gt;) ?(.*)$/;
 const PIPE = /^\s*\|/;
 const SEPARATOR = /^:?-+:?$/;
 
@@ -96,13 +102,19 @@ export function markdownBlocks(source: string): Block[] {
     const line = lines[i]!;
     const item = ITEM.exec(line), head = HEAD.exec(line), table = tableAt(lines, i);
     if (FENCE.test(line) || item || head || table || !line.trim()) flush();
-    if (table) {
+    if (QUOTE.test(line)) {
+      flush();
+      const inner: string[] = [];
+      for (; i < lines.length && QUOTE.test(lines[i]!); i++) inner.push(QUOTE.exec(lines[i]!)![1]!);
+      i--;
+      out.push({ kind: 'quote', blocks: markdownBlocks(inner.join('\n')) });
+    } else if (table) {
       const built = tableBlock(lines, i);
       out.push(built.block);
       i = built.end;
     } else if (FENCE.test(line)) {
       const code = fencedCode(lines, i);
-      out.push({ kind: 'code', text: code.text });
+      out.push({ kind: 'code', text: unescape(code.text) });
       i = code.end;
     } else if (item) {
       const ordered = item[1] !== undefined, last = out.at(-1), spans = markdownSpans(item[2]!);
