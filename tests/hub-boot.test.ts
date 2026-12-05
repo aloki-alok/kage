@@ -58,6 +58,6 @@ test('the hub wires every part and listens, on a fake Slack in a throwaway home'
     assert.ok(slack.calls.some(c => c.startsWith('/api/auth.test')), 'the Slack clients use KAGE_SLACK_API')
   } finally {
     slack.close()
-    rmSync(home, { recursive: true, force: true })
+    rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
   }
 })
