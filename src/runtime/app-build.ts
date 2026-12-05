@@ -27,9 +27,9 @@ function sourceHash(appDir: string): string {
 function importClosure(entry: string): string[] {
   const seen = new Set<string>()
   const visit = (path: string) => {
-    if (seen.has(path)) return
+    if (seen.has(path) || !existsSync(path)) return
     seen.add(path)
-    for (const [, spec] of readFileSync(path, 'utf8').matchAll(/(?:\bfrom\s+|\bimport\s*\(\s*)['"](\.[^'"]+)['"]/g)) visit(resolve(dirname(path), spec!))
+    for (const [, spec] of readFileSync(path, 'utf8').matchAll(/(?:\bfrom\s+|\bimport\s*\(?\s*)['"](\.[^'"]+)['"]/g)) visit(resolve(dirname(path), spec!))
   }
   visit(entry)
   return [...seen].sort()

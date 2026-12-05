@@ -85,6 +85,17 @@ test('imports in double quotes or loaded later with import() count too', () => {
   }
 })
 
+test('a path named only in a comment is skipped, and a side-effect import is followed', () => {
+  const app = sourceTree(), npm = fakeNpm(app), core = join(app, '..', 'src', 'core')
+  writeFileSync(join(core, 'app-contract.ts'), "import './setup.ts'\n// see import(\"./gone.ts\")\nexport const APP_PORT = 1")
+  writeFileSync(join(core, 'setup.ts'), 'export {}')
+  assert.deepEqual(ensureAppBuilt(app, npm.run), { ready: true })
+  npm.calls.length = 0
+  writeFileSync(join(core, 'setup.ts'), 'export const changed = 1')
+  ensureAppBuilt(app, npm.run)
+  assert.deepEqual(npm.calls, ['ci', 'run build'])
+})
+
 test('a new app screen builds the page again', () => {
   const app = sourceTree(), npm = fakeNpm(app)
   ensureAppBuilt(app, npm.run)
