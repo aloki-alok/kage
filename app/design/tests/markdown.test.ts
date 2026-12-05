@@ -110,3 +110,35 @@ test("Slack's bullets, nested ones included, read as list items", () => {
   assert.deepEqual(blocks.map(b => b.kind), ['p', 'list'])
   assert.equal(blocks[1]!.kind === 'list' && blocks[1]!.items.length, 3)
 })
+
+test('Slack escapes &lt; &gt; and &amp; in text and code, and the chat shows the real characters', () => {
+  assert.deepEqual(markdownSpans('a &lt;b&gt; &amp;amp; `x &gt; 1`'), [
+    { kind: 'text', text: 'a <b> &amp; ' }, { kind: 'code', text: 'x > 1' },
+  ])
+  assert.deepEqual(markdownBlocks('```\nif a &lt; b &amp;&amp; c\n```'), [{ kind: 'code', text: 'if a < b && c' }])
+})
+
+test('an escaped angle bracket never turns into a link or a mention', () => {
+  assert.deepEqual(markdownSpans('&lt;https://x.dev|y&gt; &lt;@U1&gt;'), [
+    { kind: 'text', text: '<' }, { kind: 'link', text: 'https://x.dev', href: 'https://x.dev' }, { kind: 'text', text: '|y> <@U1>' },
+  ])
+})
+
+test('lines that start with > or Slack\'s &gt; form one quote, and lists and code inside it still read', () => {
+  const blocks = markdownBlocks('Sent to them:\n&gt; Open items:\n&gt; • one: 10 runs\n&gt; • two: 1 run\n&gt;\n&gt; ```{"a":1}```\n> Questions:\n> 1. When?\nSource: the log.')
+  assert.deepEqual(blocks, [
+    { kind: 'p', spans: [{ kind: 'text', text: 'Sent to them:' }] },
+    { kind: 'quote', blocks: [
+      { kind: 'p', spans: [{ kind: 'text', text: 'Open items:' }] },
+      { kind: 'list', ordered: false, start: 1, items: [[{ kind: 'text', text: 'one: 10 runs' }], [{ kind: 'text', text: 'two: 1 run' }]] },
+      { kind: 'code', text: '{"a":1}' },
+      { kind: 'p', spans: [{ kind: 'text', text: 'Questions:' }] },
+      { kind: 'list', ordered: true, start: 1, items: [[{ kind: 'text', text: 'When?' }]] },
+    ] },
+    { kind: 'p', spans: [{ kind: 'text', text: 'Source: the log.' }] },
+  ])
+})
+
+test('Slack strikethrough ~text~ reads as struck text', () => {
+  assert.deepEqual(markdownSpans('was ~old~ now'), [{ kind: 'text', text: 'was ' }, { kind: 'strike', text: 'old' }, { kind: 'text', text: ' now' }])
+})
