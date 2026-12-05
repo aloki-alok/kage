@@ -50,7 +50,7 @@ test('the hub wires every part and listens, on a fake Slack in a throwaway home'
       hub.stderr.on('data', () => { if (out.includes('[kage] listening as ')) { clearTimeout(timer); ok(true) } })
       hub.on('exit', () => { clearTimeout(timer); ok(false) })
     })
-    try { process.kill(-hub.pid!, 'SIGKILL') } catch {  }
+    try { process.kill(-hub.pid!, 'SIGKILL') } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ESRCH') throw e }
     await exited
     assert.ok(listening, /EADDRINUSE[^\n]*8796/.test(out) ? 'port 8796 is taken, likely by a Kage running over HTTP: stop it, then run this test again' : out)
     assert.match(out, /listening as kage \(@kage\) over HTTP/)
