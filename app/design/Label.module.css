@@ -1,0 +1,7 @@
+.label {
+  font: 400 10.5px var(--dep); text-transform: uppercase; letter-spacing: 0.06em;
+  color: var(--text-3); display: flex; justify-content: space-between; gap: 12px;
+}
+.aside { font-variant-numeric: tabular-nums; flex: none; }
+
+.dep { font: 400 10.5px var(--dep); text-transform: uppercase; letter-spacing: 0.06em; }

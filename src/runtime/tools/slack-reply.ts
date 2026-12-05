@@ -49,6 +49,7 @@ function replyRefusal(c: ToolContext, a: ReplyArgs, key: string, dmLinkHeld: (te
 }
 
 const OFF_SLACK_REPLIES: Record<string, (c: ToolContext, a: ReplyArgs, key: string) => Promise<Result | undefined> | Result | undefined> = {
+  mac: () => ({ text: 'shown in the Kage app' }),
   voice(c, a) {
     if (a.private) return { isError: true, text: 'refused: a voice call has no private reply' }
     if (c.o.send({ type: 'voice', text: a.text }) === false) return { isError: true, text: HUB_DOWN }
@@ -99,7 +100,7 @@ async function slackReply(c: ToolContext, a: ReplyArgs, key: string): Promise<Re
   if (layout) return { isError: true, text: layout }
   const { via, where: at } = a.private ? await c.post(key, c.o.botDm(), c.dmThread.get(key), a.text) : await c.post(key, a.channel, a.thread_ts, a.text, a.tag_agent ? { tag: c.agents.get(key)?.tag } : {}, a.mark === 'ack')
   markTask(c, key, a.mark)
-  if (ask && on === 'owner' && !openWaiting(c.ledger('waiting')).some(i => i.thread === key && i.what.trim().toLowerCase() === ask.toLowerCase())) c.append('waiting', ['open', key, c.links.get(key) ?? key, ask, ...typed ? [typed.kind, typed.reach, typed.who, verdict.would] : []])
+  if (ask && on === 'owner' && !openWaiting(c.ledger('waiting')).some(i => i.thread === key && i.what.trim().toLowerCase() === ask.toLowerCase())) c.append('waiting', ['open', key, c.links.get(key) ?? '', ask, ...typed ? [typed.kind, typed.reach, typed.who, verdict.would] : []])
   return { text: `sent via ${via} (${at}; pass these to edit_message or delete_message)` }
 }
 

@@ -1,0 +1,15 @@
+type Invoke = (command: string, args: Record<string, unknown>) => Promise<unknown>;
+
+const tauriInvoke = (): Invoke | undefined => (window as { __TAURI__?: { core?: { invoke?: Invoke } } }).__TAURI__?.core?.invoke;
+
+function call(command: string, args: Record<string, unknown>) {
+  tauriInvoke()?.(command, args).catch((e: unknown) => console.error(`kage ${command}`, e));
+}
+
+export function notify(title: string, body: string) {
+  if (!document.hasFocus()) call('alert', { title, body });
+}
+
+export function setBadge(count: number) {
+  call('badge', { count });
+}

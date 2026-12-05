@@ -134,6 +134,7 @@ describe('who may read a named route', () => {
     assert.equal(readers({ agent: { app: 'A0TEST1' } }).reader, false)
     assert.equal(readers({ agent: { app: 'A0TEST1', person: 'U0TEST1' } }).reader, false)
     assert.equal(readers({ meta: { channel: 'sms' } }).reader, false)
+    assert.equal(readers({ fromOwner: true, content: 'From the owner, typed in the Kage app: x', meta: { channel: 'mac' } }).reader, true)
     assert.equal(readers({ meta: { channel: 'D0TEST1' } }, 'D0TEST1').reader, false)
     assert.equal(readers({ fromOwner: true, content: 'Task from Sam: x', meta: { channel: 'D0TEST1' } }, 'D0TEST1').reader, true)
   })

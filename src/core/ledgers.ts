@@ -12,9 +12,20 @@ export function openWaiting(tsv: string): Waiting[] {
   for (const line of tsv.split('\n')) {
     const [when = '', status, thread = '', link = '', what = '', kind = '', reach = '', who = '', would = ''] = line.split('\t')
     if (status === 'answered' || status === 'expired') open.delete(thread)
-    else if (status === 'open') open.set(thread, [...(open.get(thread) ?? []), { when, thread, link, what, ...kind && { kind, reach, who, would } }])
+    else if (status === 'open') open.set(thread, [...(open.get(thread) ?? []), { when, thread, link: link === thread ? '' : link, what, ...kind && { kind, reach, who, would } }])
   }
   return [...open.values()].flat()
+}
+
+export function answeredAsk(m: { meta: { channel: string; thread_ts: string }; scheduled?: boolean }, waitingTsv: string): string | undefined {
+  const thread = `${m.meta.channel}:${m.meta.thread_ts}`
+  return !m.scheduled && openWaiting(waitingTsv).some(i => i.thread === thread) ? thread : undefined
+}
+
+export function waitingRows(tsv: string, placeOf: (key: string) => string) {
+  return openWaiting(tsv).sort((a, b) => b.when.localeCompare(a.when)).map(({ when, thread, what, link }) => ({
+    when, place: placeOf(thread), thread, what, link,
+  }))
 }
 
 const OWNER_ASK_ONCE_MS = 24 * 3600_000

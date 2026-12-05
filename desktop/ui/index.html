@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kage</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: light-dark(color-mix(in oklab, #f2efe9 35%, #ffffff), #121110);
+    --text: light-dark(#16140f, #efe9df);
+    --text-3: color-mix(in oklab, var(--text) 63%, var(--bg));
+    --fill: color-mix(in oklab, var(--text) 6%, transparent);
+    --fill-strong: color-mix(in oklab, var(--text) 9%, transparent);
+  }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font: 13px/1.45 -apple-system, system-ui, sans-serif;
+    display: grid;
+    place-items: center;
+    -webkit-user-select: none;
+    user-select: none;
+    cursor: default;
+  }
+  main { display: grid; justify-items: center; gap: 14px; max-width: 420px; padding: 0 24px; text-align: center; }
+  img { display: block; width: 44px; height: 44px; }
+  p { margin: 0; color: var(--text-3); }
+  #reason { color: var(--text); white-space: pre-wrap; -webkit-user-select: text; user-select: text; cursor: text; }
+  button {
+    font: inherit;
+    color: var(--text);
+    background: var(--fill);
+    border: 0;
+    border-radius: 6px;
+    padding: 5px 14px;
+  }
+  button:active { background: var(--fill-strong); transform: scale(0.97); transition: transform 100ms ease-out; }
+  [hidden] { display: none; }
+  @media (prefers-reduced-motion: no-preference) {
+    #starting { animation: breathe 2.4s ease-in-out infinite; }
+    @keyframes breathe { 50% { opacity: 0.55; } }
+  }
+</style>
+</head>
+<body>
+<main>
+  <picture>
+    <source srcset="icon-light.png" media="(prefers-color-scheme: light)">
+    <img src="icon-dark.png" alt="" width="44" height="44">
+  </picture>
+  <p id="starting" role="status">Starting Kage</p>
+  <p id="reason" role="alert" hidden></p>
+  <button id="again" type="button" hidden onclick="location.reload()">Try again</button>
+</main>
+<script>
+  function showFailure(reason) {
+    document.getElementById('starting').hidden = true;
+    const line = document.getElementById('reason');
+    line.textContent = reason || 'Kage could not open.';
+    line.hidden = false;
+    document.getElementById('again').hidden = false;
+  }
+</script>
+</body>
+</html>

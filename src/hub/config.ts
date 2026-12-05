@@ -1,5 +1,6 @@
 import { WebClient } from '@slack/web-api'
-import { checkSettings } from '../core/config.ts'
+import { connectorRows, connectorStates } from '../core/connect.ts'
+import { checkSettings, type Config, type Secrets } from '../core/config.ts'
 import { SLACK_PORT, slackTransport } from '../core/slack-transport.ts'
 import { envFilePath, readSettings, SLACK_API } from '../runtime/config-files.ts'
 import { log, logger } from '../runtime/log.ts'
@@ -32,4 +33,12 @@ export function load() {
     bot: new WebClient(settings.secrets.slack!.bot!, { logger, slackApiUrl: `${SLACK_API}/` }),
     user: new WebClient(settings.secrets.slack!.user!, { logger, slackApiUrl: `${SLACK_API}/` }),
   }
+}
+
+export function connectorSetupRows(envFile: string, loaded: { config: Config; secrets: Secrets }) {
+  let settings = loaded
+  try { settings = readSettings(envFile) } catch (error) {
+    log('could not read connector settings', error instanceof Error ? error.name : 'unknown error')
+  }
+  return connectorRows(connectorStates(settings))
 }

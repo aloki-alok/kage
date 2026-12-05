@@ -57,6 +57,7 @@ Watch|schedule pause|<id>|Stop a job running and keep it, with its state|kage sc
 Watch|schedule resume|<id>|Run a paused job again|kage schedule resume ab12cd34
 Watch|schedule tune|<id> --cron, --probe, --ignore, --reads, --writes or --needs|Change a job in place|kage schedule tune ab12cd34 --cron "*/10 * * * *"
 Watch|top||The live console: every thread, its feed, attach and stop, by mouse or keys|kage top
+Watch|app|[stop]|Open the Kage app in your browser, signed in. Only this computer can reach it. With stop, close the app bridge|kage app
 Watch|mem show|[--json]|Why this machine is slow: RAM pressure, swapping now, CPU and disk, then memory and CPU by app, dev server, language server, Kage session and container, with ports, clients and whether each was active, measured over one second. It never stops anything, and works with no hub running|kage mem show
 Watch|thread list|[--json]|Every thread Kage has, newest first: place, key, live state and last activity|kage thread list
 Watch|thread follow|[place or key] [--replies]|Follow every step every session takes, as it happens: every thread, or only the threads with exactly that place or key. --replies prints only replies|kage thread follow dm --replies
@@ -368,6 +369,7 @@ case "${1:-}" in
       *) verbs connector ;;
     esac ;;
   tunnel) node src/cli/tunnel.ts "${2:-on}" ;;
+  app) node src/cli/app.ts "${2:-open}" ;;
   login) cmd_claude_login ;;
   completion) cmd_completion "${2:-}" ;;
   post) node src/cli/post.ts "${@:2}" ;;

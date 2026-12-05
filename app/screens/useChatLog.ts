@@ -1,0 +1,50 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { earlierJoin, fetchChatPage, joinPage, type ChatLog, type ChatRead } from '../hub-client/chat.ts';
+
+export type ChatState = { log?: ChatLog; problem?: Exclude<ChatRead, { kind: 'page' }>; loadingEarlier?: boolean };
+
+const EVERY_MS = 1_000;
+
+export function useChatLog(key: string): ChatState & { earlier: () => void } {
+  const [state, setState] = useState<ChatState>({});
+  const log = useRef<ChatLog>(undefined);
+  useEffect(() => {
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    log.current = undefined;
+    setState({});
+    async function pull(): Promise<void> {
+      const read = await fetchChatPage(key, log.current && { after: log.current.next });
+      if (stopped) return;
+      if (read.kind !== 'page') {
+        setState(s => ({ ...s, log: log.current, problem: read }));
+      } else {
+        const joined = joinPage(log.current, read.page);
+        if (!joined) {
+          log.current = undefined;
+          return pull();
+        }
+        const grew = joined.entries.length !== log.current?.entries.length;
+        log.current = joined;
+        setState(before => (grew || before.problem || !before.log ? { log: joined, loadingEarlier: before.loadingEarlier } : before));
+      }
+      timer = setTimeout(() => void pull(), EVERY_MS);
+    }
+    void pull();
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, [key]);
+  const earlier = useCallback(() => {
+    const now = log.current;
+    if (!now || now.from === 0 || state.loadingEarlier) return;
+    setState(s => ({ ...s, loadingEarlier: true }));
+    void fetchChatPage(key, { before: now.from }).then(read => {
+      const joined = read.kind === 'page' && log.current ? earlierJoin(log.current, read.page) : undefined;
+      if (joined) log.current = joined;
+      setState(s => ({ ...s, log: log.current, loadingEarlier: false, ...(read.kind !== 'page' && { problem: read }) }));
+    });
+  }, [key, state.loadingEarlier]);
+  return { ...state, earlier };
+}

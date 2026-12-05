@@ -1,0 +1,84 @@
+import { isObject, num, PLUMBING, str, UNREADABLE, whyRefused } from './chat.ts';
+import { getJson } from './fetch.ts';
+import type { ChatEntry } from '../../src/core/app-contract.ts';
+
+export type Link = { href: string; label: string };
+export type ChatOutcome = { replies: number; files: string[]; links: Link[]; moreLinks: number; scheduled: number; failed: number; steps: number };
+
+const EDITS = /^(Edit|MultiEdit|Write|NotebookEdit)$/;
+const SCHEDULES = /^(schedule|kagelet)$/;
+const MAKES_LINKS = /\bgh (pr|issue) create\b|\bgit push\b/;
+const URL_IN_TEXT = /https?:\/\/[^\s<>|)"'`]+[^\s<>|)"'`.,;:]/g;
+const GITHUB = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/(pull|issues)\/(\d+)/;
+const LINKS_SHOWN = 8;
+
+function linkOf(href: string): Link {
+  const gh = GITHUB.exec(href);
+  return { href, label: gh ? `${gh[1]}#${gh[3]}` : new URL(href).hostname };
+}
+
+export function chatOutcome(entries: readonly ChatEntry[]): ChatOutcome {
+  const files = new Set<string>(), hrefs = new Set<string>(), linking = new Set<string>(), plumbing = new Set<string>();
+  let replies = 0, scheduled = 0, failed = 0, steps = 0;
+  const cite = (text: string) => { for (const m of text.matchAll(URL_IN_TEXT)) hrefs.add(m[0]); };
+  for (const e of entries) {
+    if (e.kind === 'reply') { replies++; cite(e.text); }
+    if (e.kind === 'step' && PLUMBING.has(e.tool)) plumbing.add(e.id);
+    if (e.kind === 'step' && !PLUMBING.has(e.tool)) {
+      steps++;
+      if (EDITS.test(e.tool) && e.title) files.add(e.title);
+      if (SCHEDULES.test(e.tool)) scheduled++;
+      if (MAKES_LINKS.test(e.detail)) linking.add(e.id);
+    }
+    if (e.kind === 'result' && !plumbing.has(e.of)) {
+      if (e.failed) failed++;
+      if (linking.has(e.of)) cite(e.text);
+    }
+  }
+  const all = [...hrefs].flatMap(h => (URL.canParse(h) ? [linkOf(h)] : []));
+  return { replies, files: [...files], links: all.slice(0, LINKS_SHOWN), moreLinks: Math.max(0, all.length - LINKS_SHOWN), scheduled, failed, steps };
+}
+
+export type RunStatus = 'ok' | 'failed' | 'running' | 'paused for cost';
+export type KageletRun = { at: number; usd: number; status: RunStatus; report: string };
+export type KageletInfo = { name: string; job: string; objective?: string; runs: KageletRun[] };
+export type InfoRead = { kind: 'info'; info: KageletInfo } | { kind: 'failed'; why: string } | { kind: 'closed' };
+export type Spend = { today: number; turns: number; average?: number };
+
+const STATUSES: readonly string[] = ['ok', 'failed', 'running', 'paused for cost'];
+const isRun = (r: unknown): r is KageletRun =>
+  isObject(r) && num(r.at) && num(r.usd) && str(r.report) && STATUSES.includes(String(r.status));
+
+export function readKageletInfo(status: number, body: unknown): InfoRead {
+  if (status !== 200) return { kind: 'failed', why: whyRefused(status, body) };
+  if (!isObject(body) || !str(body.name) || !str(body.job) || !Array.isArray(body.runs)) return { kind: 'failed', why: UNREADABLE };
+  const objective = str(body.objective) ? String(body.objective) : undefined;
+  return { kind: 'info', info: { name: String(body.name), job: String(body.job), ...(objective && { objective }), runs: body.runs.filter(isRun) } };
+}
+
+export function readSpend(status: number, body: unknown): Spend | undefined {
+  if (status !== 200 || !isObject(body) || !num(body.today) || !num(body.turns)) return undefined;
+  return { today: Number(body.today), turns: Number(body.turns), ...(num(body.average) && { average: Number(body.average) }) };
+}
+
+export async function fetchKageletInfo(name: string): Promise<InfoRead> {
+  const got = await getJson(`/api/kagelet?${new URLSearchParams({ name })}`);
+  return got.status === 'closed' ? { kind: 'closed' } : readKageletInfo(got.status, got.body);
+}
+
+export async function fetchSpend(): Promise<Spend | undefined> {
+  const got = await getJson('/api/spend');
+  return got.status === 'closed' ? undefined : readSpend(got.status, got.body);
+}
+
+const SLACK_ID = /^[UW][A-Z0-9]{2,}$/;
+
+export function readPeople(status: number, body: unknown): Record<string, string> {
+  if (status !== 200 || !isObject(body) || !isObject(body.names)) return {};
+  return Object.fromEntries(Object.entries(body.names).filter((e): e is [string, string] => SLACK_ID.test(e[0]) && typeof e[1] === 'string'));
+}
+
+export async function fetchPeople(): Promise<Record<string, string>> {
+  const got = await getJson('/api/people');
+  return got.status === 'closed' ? {} : readPeople(got.status, got.body);
+}

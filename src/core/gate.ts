@@ -77,13 +77,15 @@ export function quoteMessage(
   const who = mine ? `you (${self.title})`
     : x.user !== owner ? `other:${x.user ?? 'bot'}` : x.client_msg_id ? 'owner' : 'app-as-owner'
   const body = noChannelTag(x.text ?? '')
-  return body.split('\n').map((l, i) => `> ${i === 0 ? `[${who} ${x.ts}] ` : ''}${l}`).join('\n')
+  return body.split(/\r\n|[\n\r\v\f\u0085\u2028\u2029]/).map((l, i) => `${i === 0 ? `> [${who} ${x.ts}] ` : '>   '}${l}`).join('\n')
 }
+
+export const ONLY_TAGGED = '(empty: they only tagged you)'
 
 export function taskLine(text: string, from: { name: string; teammate?: string }): string {
   let t = noChannelTag(text)
   if (from.teammate) t = oneLine(t)
-  t ||= '(empty: they only tagged you)'
+  t ||= ONLY_TAGGED
   return from.teammate ? `Teammate task (${from.teammate}, ${from.name}, not the owner): ${t}` : `Task from ${from.name}: ${t}`
 }
 
@@ -92,7 +94,7 @@ export function teammateOf(content: string): { id: string; name: string } | unde
   return m ? { id: m[1]!, name: m[2]! } : undefined
 }
 
-export const plainName = (name: string) => name.replace(/[<>]/g, '').replace(/\s+/g, ' ').trim()
+export const plainName = (name: string) => name.normalize('NFKC').replace(/[<>]/g, '').replace(/;/g, ',').replace(/\s+/g, ' ').trim()
 
 export type Person = { id: string; name?: string; real_name?: string; deleted?: boolean; is_bot?: boolean; profile?: { display_name?: string } }
 export function findPeople(people: Person[], query: string): { id: string; name: string }[] {

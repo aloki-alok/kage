@@ -1,9 +1,16 @@
 import { chmodSync, mkdirSync, readdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { createServer, type Socket } from 'node:net'
+import type { connectorRows } from '../core/connect.ts'
+import type { AppCard, ChatCursor } from '../core/app-contract.ts'
+import type { ChatPage } from './chat-page.ts'
+import type { OwnerNote } from './owner-notes.ts'
+import type { KageletInfo } from './app-details.ts'
 import type { ProbeArg } from './probe-jobs.ts'
 import { dirname, join } from 'node:path'
-import type { LimitCounts } from '../core/board.ts'
+import type { waitingRows } from '../core/ledgers.ts'
+import type { LimitCounts, scheduleRows, threadRows } from '../core/board.ts'
 import { PANEL_KEYS, type PanelAction } from '../core/kagelets/view.ts'
+import type { KageletRow } from '../core/kagelets/kagelet.ts'
 import type { Dispatcher } from '../core/sessions.ts'
 import type { Reloaded } from '../core/settings.ts'
 import { isJobLane } from '../core/conversations.ts'
@@ -42,7 +49,8 @@ type Options = Replies & {
   failed: (m: ToSession) => void
   schedules: Pick<ReturnType<typeof scheduler>, 'add' | 'remove'>
   callCode?: () => string
-  tell?: (key: string, text: string) => { ok: true; held?: true } | { refused: string }
+  tell?: (key: string, text: string, where: 'app' | 'terminal') => { ok: true; held?: true } | { refused: string }
+  start?: (text: string) => { ok: true; key: string } | { refused: string }
   say?: (text: string, at?: { channel: string; thread_ts: string }) => Promise<{ ok: true; channel: string; ts: string } | { refused: string }>
   relay?: (action: string, key?: string) => { ok: true; keys: string[] } | { refused: string }
   trust?: (action: string, id: string) => { ok: true; text: string } | { refused: string }
@@ -52,6 +60,17 @@ type Options = Replies & {
   quiesce?: () => { key: string; why: string }[]
   health?: () => string[]
   healthRows?: () => object[]
+  threads?: () => ReturnType<typeof threadRows>
+  waiting?: () => ReturnType<typeof waitingRows>
+  jobRows?: () => { jobs: ReturnType<typeof scheduleRows>; kagelets: KageletRow[] }
+  connectors?: () => ReturnType<typeof connectorRows>
+  chat?: (key: string, at?: ChatCursor) => ({ session: string } & ChatPage) | { refused: string }
+  cards?: () => AppCard[]
+  notes?: () => OwnerNote[]
+  kageletInfo?: (name: string) => KageletInfo | { refused: string }
+  spend?: () => { today: number; turns: number; average?: number }
+  people?: () => Record<string, string>
+  verdict?: (id: string, behavior: 'allow' | 'deny', always?: true) => boolean
   end?: (key: string, cut: boolean) => string
   kagelet?: (action: PanelAction, name: string) => Promise<string>
   away?: (c: AfkCommand) => Promise<string>
@@ -60,7 +79,7 @@ type Options = Replies & {
 }
 type Link = { d: Dispatcher<ToSession>; o: Options; dir: string; owned: Set<string> }
 type Conn = { sock: Socket; key: string; held: string; send: (m: ToSession) => void }
-type Msg = Partial<FromSession> & { key?: unknown; id?: unknown; text?: unknown; pid?: unknown; name?: unknown; action?: unknown; ownerKey?: unknown; readToken?: unknown; linkToken?: unknown }
+type Msg = Partial<FromSession> & { behavior?: unknown; always?: unknown; key?: unknown; after?: unknown; before?: unknown; id?: unknown; text?: unknown; pid?: unknown; name?: unknown; action?: unknown; ownerKey?: unknown; readToken?: unknown; linkToken?: unknown }
 
 export function listenForSessions(path: string, d: Dispatcher<ToSession>, o: Options) {
   try { unlinkSync(path) } catch {}
@@ -130,6 +149,19 @@ const COMMANDS: Record<string, Command> = {
     answer(c, 'board', { ...d.status(Date.now()), ...(paused && { paused }), ...(limitCounts && { limitCounts }) })
   }),
   health: read(({ o }, c) => answer(c, 'health', { lines: o.health?.() ?? [], rows: o.healthRows?.() ?? [] })),
+  threads: read(({ o }, c) => answer(c, 'threads', { rows: o.threads?.() ?? [] })),
+  waiting: read(({ o }, c) => answer(c, 'waiting', { rows: o.waiting?.() ?? [] })),
+  jobs: read(({ o }, c) => answer(c, 'jobs', o.jobRows?.() ?? { jobs: [], kagelets: [] })),
+  connectors: read(({ o }, c) => answer(c, 'connectors', { rows: o.connectors?.() ?? [] })),
+  chat: owner(({ o }, c, m) => answer(c, 'chat', typeof m.key !== 'string' ? { refused: 'say which chat to read' }
+    : o.chat?.(m.key, typeof m.after === 'number' ? { after: m.after } : typeof m.before === 'number' ? { before: m.before } : undefined) ?? { refused: 'this hub cannot show chats' })),
+  cards: owner(({ o }, c) => answer(c, 'cards', { rows: o.cards?.() ?? [] })),
+  notes: owner(({ o }, c) => answer(c, 'notes', { rows: o.notes?.() ?? [] })),
+  kageletInfo: owner(({ o }, c, m) => answer(c, 'kageletInfo', typeof m.name !== 'string' ? { refused: 'say which kagelet' } : o.kageletInfo?.(m.name) ?? { refused: 'this hub cannot show kagelets' })),
+  spend: read(({ o }, c) => answer(c, 'spend', o.spend?.() ?? { today: 0, turns: 0 })),
+  people: owner(({ o }, c) => answer(c, 'people', { names: o.people?.() ?? {} })),
+  verdict: owner(({ o }, c, m) => answer(c, 'verdict', typeof m.id !== 'string' || !['allow', 'deny'].includes(m.behavior as string) ? { refused: 'answer allow or deny' }
+    : !o.verdict ? { refused: 'this hub cannot answer cards' } : o.verdict(m.id, m.behavior as 'allow' | 'deny', m.always === true || undefined) ? { ok: true } : { refused: 'that card is already answered or gone' })),
   update: update(({ o }, c, m) => {
     if (!o.update) return answer(c, 'update', { refused: 'this hub cannot update itself' })
     void o.update((m as { stable?: unknown }).stable === true).then(r => answer(c, 'update', r), (e: Error) => answer(c, 'update', { refused: e.message }))
@@ -143,7 +175,11 @@ const COMMANDS: Record<string, Command> = {
   }),
   tell: owner(({ o }, c, m) => {
     if (typeof m.key !== 'string' || typeof m.text !== 'string') return
-    answer(c, 'tell', !m.text.trim() ? { refused: 'empty message' } : o.tell?.(m.key, m.text.trim()) ?? { refused: 'this hub cannot take messages' })
+    answer(c, 'tell', !m.text.trim() ? { refused: 'empty message' } : o.tell?.(m.key, m.text.trim(), (m as { via?: unknown }).via === 'app' ? 'app' : 'terminal') ?? { refused: 'this hub cannot take messages' })
+  }),
+  start: owner(({ o }, c, m) => {
+    if (typeof m.text !== 'string') return
+    answer(c, 'start', !m.text.trim() ? { refused: 'empty message' } : o.start?.(m.text) ?? { refused: 'this hub cannot start chats' })
   }),
   job: owner(({ o }, c, m) => answer(c, 'job', o.jobs ? o.jobs(m) : { refused: 'this hub cannot change jobs from the terminal' })),
   away: owner((l, c, m) => away(l, c, m as { back?: unknown; until?: unknown; minutes?: unknown; note?: unknown })),

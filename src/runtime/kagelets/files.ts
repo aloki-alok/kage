@@ -1,5 +1,5 @@
 import { lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { NAME, setPaused } from '../../core/kagelets/kagelet.ts'
+import { kageletRows, NAME, setPaused } from '../../core/kagelets/kagelet.ts'
 
 export const kageletsDir = (dir: string) => `${dir}/kagelets`
 export const jobPath = (dir: string, name: string) => `${dir}/${name}/job.md`
@@ -18,6 +18,10 @@ export function readKagelets(dir: string) {
   let names: string[] = []
   try { names = readdirSync(dir).filter(f => hasKagelet(dir, f)) } catch {}
   return names.flatMap(name => { try { return [{ name, text: readFileSync(jobPath(dir, name), 'utf8') }] } catch { return [] } })
+}
+
+export function kageletListRows(files: ReturnType<typeof readKagelets>, ledgers: { text(name: 'runs' | 'costs' | 'reports'): string }, now: number) {
+  return kageletRows(files, { runs: ledgers.text('runs'), costs: ledgers.text('costs'), reports: ledgers.text('reports'), now })
 }
 
 export function writeJob(dir: string, name: string, text: string) {

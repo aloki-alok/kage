@@ -5,9 +5,11 @@ const OFF_SLACK = {
   voice: { prefix: 'voice:', kind: 'chat' },
   sms: { prefix: 'sms:', kind: 'chat' },
   github: { prefix: 'gh:', kind: 'chat' },
+  mac: { prefix: 'mac:', kind: 'chat', ownerOnly: true },
 } as const
 type OffSlack = keyof typeof OFF_SLACK
 export const isOffSlack = (connector: string): connector is OffSlack => Object.hasOwn(OFF_SLACK, connector)
+export const onlyOwnerSpeaks = (connector: string) => isOffSlack(connector) && 'ownerOnly' in OFF_SLACK[connector]
 
 export type Conversation = {
   connector: 'slack' | OffSlack
@@ -17,6 +19,7 @@ export type Conversation = {
   agentDm?: true
 }
 export type Lane = 'main' | `side-${string}`
+export const MAIN_CHAT = 'dm'
 
 export function slackConversation(m: { channel: string; ts: string; thread_ts?: string; channel_type?: string }, botDm: string, kagePosted: (ts: string) => boolean): Conversation {
   const kind = m.channel_type === 'im' ? 'dm' : m.channel_type === 'mpim' ? 'group' : 'channel'
@@ -31,7 +34,7 @@ export const modelFor = (key: string, jobModel: string | null | undefined, other
   isJobLane(key) ? ofJob(key.split('#side-job-')[1]!) || jobModel || undefined : other(key)
 
 export function sessionKey(c: Conversation, o: { agent?: string; lane?: Lane } = {}): string {
-  const base = c.connector !== 'slack' ? `${OFF_SLACK[c.connector].prefix}${c.chat}` : c.agentDm ? 'dm' : `${c.chat}:${c.thread}`
+  const base = c.connector !== 'slack' ? `${OFF_SLACK[c.connector].prefix}${c.chat}` : c.agentDm ? MAIN_CHAT : `${c.chat}:${c.thread}`
   const lane = o.lane && o.lane !== 'main' ? `#${o.lane}` : ''
   return `${o.agent ? `${o.agent}/` : ''}${base}${lane}`
 }
@@ -44,7 +47,7 @@ export function parseSessionKey(key: string, botDm = ''): { agent?: string; lane
   if (key.includes('#') && !lane) return
   let conversation: Conversation
   const off = (Object.keys(OFF_SLACK) as OffSlack[]).find(c => base.startsWith(OFF_SLACK[c].prefix) && base.length > OFF_SLACK[c].prefix.length)
-  if (base === 'dm') conversation = { connector: 'slack', chat: botDm, kind: 'dm', agentDm: true }
+  if (base === MAIN_CHAT) conversation = { connector: 'slack', chat: botDm, kind: 'dm', agentDm: true }
   else if (off) conversation = { connector: off, chat: base.slice(OFF_SLACK[off].prefix.length), kind: OFF_SLACK[off].kind }
   else {
     const s = /^([A-Z0-9]+):(\d+\.\d+)$/.exec(base)
@@ -52,6 +55,11 @@ export function parseSessionKey(key: string, botDm = ''): { agent?: string; lane
     conversation = { connector: 'slack', chat: s[1]!, thread: s[2]!, kind: s[1]!.startsWith('D') ? 'dm' : 'channel' }
   }
   return { ...(agent && { agent }), ...(lane && { lane: lane as Lane }), conversation }
+}
+
+export function isSlackThreadKey(key: string): boolean {
+  const parsed = parseSessionKey(key)
+  return !!parsed && !parsed.agent && !parsed.lane && parsed.conversation.connector === 'slack' && !!parsed.conversation.thread
 }
 
 export function placeFor(placeOf: (key: string) => string | undefined, key: string): string {

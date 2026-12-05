@@ -226,6 +226,14 @@ What `kage top` shows.
 |---|---|---|
 | `top.threadCostBar` | `5` | Dollars. A thread that cost this much or more today shows its cost in the warning color in `kage top`. |
 
+## The Kage app
+
+What `kage app` opens in your browser.
+
+| Setting | Default | Effect |
+|---|---|---|
+| `app.port` | `8798` | The port the app listens on, on this computer only. Change it when another program holds `8798`, then run `kage app stop` and `kage app`. |
+
 ## Telemetry
 
 Counts and failure codes from this install, sent to an OpenTelemetry (OTLP) endpoint so the people who build Kage see what breaks. Message text, prompts, replies and tool input are never sent. Kage's own records hold no names, ids or paths. Claude Code's records also carry the signed-in account's email and ids, and the Kage receiver drops them before storing (ADR 0019). `kage telemetry` says whether it is on, and `kage telemetry show` prints the exact next batch.

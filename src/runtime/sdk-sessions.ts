@@ -13,7 +13,7 @@ import { ask, canUse, denyAll, preToolUse } from './sdk-permissions.ts'
 import { follow, type Live } from './sdk-stream.ts'
 import type { Dispatcher, Runner } from '../core/sessions.ts'
 import type { sessionTools } from './kage-tools.ts'
-import type { deferredApprovals } from './deferred-approvals.ts'
+import type { deferredApprovals, liveApprovals } from './deferred-approvals.ts'
 import type { Review } from './kagelets/review.ts'
 import type { Limit } from './limit-pause.ts'
 import type { Task } from '../core/task.ts'
@@ -65,6 +65,7 @@ export type SdkOptions = {
   ssm?: { sock: string; shim: string; issue: (key: string, ownerSession: boolean) => string | undefined; drop: (key: string) => void }
   steps?: { started: (key: string, id: string, command: string, who: string | undefined, background?: boolean) => void; ended: (key: string, id?: string) => void }
   deferred?: ReturnType<typeof deferredApprovals>
+  live?: ReturnType<typeof liveApprovals>
   keys?: { sock: string; issue: (key: string, ownerSession: boolean) => string | undefined; drop: (key: string) => void }
   restartMs?: number
   lean?: () => Lean | undefined

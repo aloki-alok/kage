@@ -1,6 +1,6 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { ownerMayBeAsked, costRows, threadKind, trailEvent, trailLine, askedFrom, cardAt, dailyDue, expiredWaiting, grantsLine, heldLine, lastTotals, openWaiting, dailyAverage, postedBy, spendSince, unanswered, staleWaiting, selfReview, tsvRow, turnCost } from '../ledgers.ts'
+import { ownerMayBeAsked, costRows, threadKind, trailEvent, trailLine, askedFrom, cardAt, dailyDue, expiredWaiting, grantsLine, heldLine, lastTotals, openWaiting, answeredAsk, dailyAverage, postedBy, spendSince, unanswered, staleWaiting, selfReview, tsvRow, turnCost } from '../ledgers.ts'
 import type { Task } from '../task.ts'
 
 describe('the daily note of what waits on the owner', () => {
@@ -45,6 +45,9 @@ describe('the ledgers', () => {
       tsvRow(['t3', 'answered', 'C1:1.1', '', '']),
     ].join('')
     assert.deepEqual(openWaiting(rows), [{ when: 't2', thread: 'C2:2.2', link: 'link2', what: 'Restart the router?' }])
+  })
+  test('a question saved with its thread key in place of a link reads with no link, so no list shows the key as one', () => {
+    assert.deepEqual(openWaiting(tsvRow(['t1', 'open', 'D0TEST1:1.1', 'D0TEST1:1.1', 'Deploy docs?'])), [{ when: 't1', thread: 'D0TEST1:1.1', link: '', what: 'Deploy docs?' }])
   })
   test('an expired question is closed like an answered one', () => {
     const rows = [tsvRow(['t1', 'open', 'C1:1.1', 'l', 'old']), tsvRow(['t2', 'expired', 'C1:1.1', '', ''])].join('')
@@ -289,4 +292,13 @@ describe('one owner ask per thread', () => {
     const rows = asked + row('2026-11-04T02:00:00Z', 'expired', 'C1:1.1')
     assert.equal(ownerMayBeAsked(rows, 'C1:1.1', now), true)
   })
+})
+
+test("a message into a thread answers that thread's open ask the moment it arrives, and a scheduled run never does", () => {
+  const waiting = ['2026-11-29T10:00\topen\tC0TEST1:5.5\t\tMerge it?', '2026-11-29T10:01\topen\tC0TEST2:6.6\t\tDeploy?', '2026-11-29T10:02\tanswered\tC0TEST2:6.6\t\t'].join('\n')
+  const into = (channel: string, thread_ts: string, scheduled?: true) => ({ meta: { channel, thread_ts }, ...scheduled && { scheduled } })
+  assert.equal(answeredAsk(into('C0TEST1', '5.5'), waiting), 'C0TEST1:5.5')
+  assert.equal(answeredAsk(into('C0TEST1', '5.5', true), waiting), undefined)
+  assert.equal(answeredAsk(into('C0TEST2', '6.6'), waiting), undefined)
+  assert.equal(answeredAsk(into('C0TEST3', '7.7'), waiting), undefined)
 })

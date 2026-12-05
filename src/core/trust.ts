@@ -1,5 +1,7 @@
+import { ADDED_BY_KAGE } from './chat.ts'
 import { cardAnswer } from './gate.ts'
 import { openWaiting } from './ledgers.ts'
+import { TYPED_BY_OWNER } from './task.ts'
 import { oneLine } from './text.ts'
 
 export type TrustMode = 'off' | 'shadow' | 'on'
@@ -60,8 +62,7 @@ type OpenAsk = AskRef & { thread: string; would: string }
 export const openTypedAsks = (waitingTsv: string, thread: string): OpenAsk[] =>
   openWaiting(waitingTsv).filter(i => i.thread === thread && i.kind && i.reach && i.who).map(i => ({ thread, who: i.who!, kind: i.kind!, reach: i.reach!, would: i.would ?? '' }))
 
-const OWNER_PREFIX = /^(?:Task from [^:\n]*|From the owner, typed in the terminal): /
-const ADDED_BY_KAGE = /\n+(?=\(Agents you can address:|\(This is the owner's answer|Conversation so far|New in the thread since)/
+const OWNER_PREFIX = new RegExp(`^(?:Task from [^:\\n]*|${TYPED_BY_OWNER}): `)
 
 export function ownerWords(content: string): string | undefined {
   const prefix = OWNER_PREFIX.exec(content)

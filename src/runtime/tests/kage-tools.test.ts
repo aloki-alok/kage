@@ -5,7 +5,7 @@ import { existsSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } fro
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { liveCronJobs } from '../../core/cron.ts'
-import { cardAt } from '../../core/ledgers.ts'
+import { answeredAsk, cardAt } from '../../core/ledgers.ts'
 import { openLedgers } from '../ledger.ts'
 import { homeThread, postAsKage, sessionTools } from '../kage-tools.ts'
 import { shadowSwaps } from '../shadow-swap.ts'
@@ -110,6 +110,12 @@ function setup(o: { noHook?: boolean; settings?: { set(key: string, value: unkno
   })
   const deliver = (m: Task) => { turn.push(m); t.onTask(m) }
   return { ...slack, dir, ledgers, out, t, call, task, jobs, tuned, events, routed, turn, deliver }
+}
+
+function arrive(s: ReturnType<typeof setup>, m: ReturnType<ReturnType<typeof setup>['task']>) {
+  const thread = answeredAsk(m, s.ledgers.text('waiting'))
+  if (thread) s.ledgers.add('waiting', ['answered', thread, '', ''])
+  s.t.onTask(m)
 }
 
 describe("a session's Kage tools", () => {
@@ -815,6 +821,14 @@ describe("a session's Kage tools", () => {
     assert.match((await s.call('reply', { channel: 'github', thread_ts: 'gh:acme/app/7', text: 'only for you', private: true })).text, /^sent via/)
     assert.deepEqual(s.out, ['gh fixed'])
   })
+  test('a Mac chat reply stays in the app: nothing is posted to Slack or handed to a connector', async () => {
+    const s = setup()
+    s.t.onTask(s.task({ channel: 'mac', thread_ts: 'm1' }))
+    assert.equal((await s.call('reply', { channel: 'mac', thread_ts: 'm1', text: 'done' })).text, 'shown in the Kage app')
+    assert.equal((await s.call('reply', { channel: 'mac', thread_ts: 'm1', text: 'just you', private: true })).text, 'shown in the Kage app')
+    assert.deepEqual(s.out, [])
+    assert.deepEqual(s.posts, [])
+  })
   test('a reply the hub cannot take (it is restarting) fails, so the session tries again instead of believing it went', async () => {
     const s = setup({ hubDown: true })
     s.t.onTask(s.task({ channel: 'email', thread_ts: 'mail:<r@x>' }))
@@ -946,7 +960,7 @@ describe("a session's Kage tools", () => {
     s.t.onTask(s.task())
     await s.call('reply', { channel: 'C1', thread_ts: '5.5', text: 'PR?', waiting: 'Open a PR?', waiting_on: 'owner' })
     assert.match((await s.call('waiting', {})).text, /Open a PR\?/)
-    s.t.onTask(s.task())
+    arrive(s, s.task())
     assert.equal((await s.call('waiting', {})).text, 'nothing is waiting')
     assert.match(s.ledgers.text('posted'), /C1\t9\.1\tbot\tC1:5\.5\n/)
   })
@@ -1141,7 +1155,7 @@ describe("a session's Kage tools", () => {
     const s = setup()
     s.t.onTask(s.task())
     await s.call('reply', { channel: 'C1', thread_ts: '5.5', text: 'PR?', waiting: 'Open a PR?', waiting_on: 'owner' })
-    s.t.onTask(s.task())
+    arrive(s, s.task())
     const posted = s.posts.length
     const r = await s.call('reply', { channel: 'C1', thread_ts: '5.5', text: 'Shall I open the PR now?', waiting: 'Open the PR now?', waiting_on: 'owner' })
     assert.equal(r.isError, true)
@@ -1162,16 +1176,10 @@ describe("a session's Kage tools", () => {
     const s = setup()
     s.t.onTask(s.task())
     await s.call('reply', { channel: 'C1', thread_ts: '5.5', text: 'PR?', waiting: 'Open a PR?', waiting_on: 'owner' })
-    s.t.onTask({ ...s.task(), origin: { channel: 'C1', ts: '' }, scheduled: true })
+    arrive(s, { ...s.task(), origin: { channel: 'C1', ts: '' }, scheduled: true })
     assert.match((await s.call('waiting', {})).text, /Open a PR\?/)
-    s.t.onTask({ ...s.task(), origin: { channel: 'C1', ts: '' } })
+    arrive(s, { ...s.task(), origin: { channel: 'C1', ts: '' } })
     assert.equal((await s.call('waiting', {})).text, 'nothing is waiting')
-  })
-  test('a task logs an answer only when its thread had an open question', async () => {
-    const s = setup()
-    s.t.onTask(s.task())
-    s.t.onTask(s.task())
-    assert.doesNotMatch(s.ledgers.text('waiting'), /answered/)
   })
   test('away and back switch AFK on the owner\'s task only', async () => {
     const s = setup()

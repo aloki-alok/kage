@@ -1,0 +1,44 @@
+.button {
+  height: var(--h-ctl); padding: 0 12px; border-radius: var(--r-ctl);
+  display: inline-grid; grid-auto-flow: column; gap: 6px; place-items: center;
+  font: 500 13px var(--ui); white-space: nowrap; flex: none;
+  background: var(--fill); color: var(--text);
+  transition: transform 100ms ease-out, background-color 120ms ease-out;
+}
+.button[data-tone=primary] { background: var(--text); color: var(--bg); }
+.button[data-tone=quiet] { background: transparent; color: var(--text-2); }
+.button[data-tone=inverse] { background: color-mix(in oklab, var(--bg) 14%, transparent); color: var(--bg); }
+.button[data-size=small] { height: 24px; padding: 0 10px; font-size: 12px; }
+.button:active:not(:disabled) { transform: scale(0.97); }
+.button:disabled { opacity: 0.4; }
+.button[data-busy] { opacity: 1; color: var(--text-2); }
+.button[data-tone=primary][data-busy] { color: var(--bg); }
+
+@media (hover: hover) and (pointer: fine) {
+  .button:hover:not(:disabled) { background: var(--fill-strong); }
+  .button[data-tone=primary]:hover:not(:disabled) { background: var(--primary-hover); }
+  .button[data-tone=quiet]:hover:not(:disabled) { background: var(--fill); color: var(--text); }
+  .button[data-tone=inverse]:hover:not(:disabled) { background: color-mix(in oklab, var(--bg) 24%, transparent); }
+  .icon:hover { background: var(--fill); color: var(--text); }
+}
+
+.button:focus-visible, .icon:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--text-2); }
+
+.icon {
+  width: 26px; height: 26px; border-radius: 6px; flex: none;
+  display: grid; place-items: center; color: var(--text-2);
+  transition: transform 100ms ease-out;
+}
+.icon:active { transform: scale(0.94); }
+.icon[aria-pressed=true] { background: var(--fill-strong); color: var(--text); }
+
+.kbd {
+  font: 400 11px var(--mono); color: var(--text-3);
+  border: 0.5px solid var(--hair); border-bottom-width: 1px; border-radius: 4px;
+  padding: 0 5px; line-height: 18px; display: inline-block;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .button, .icon { transition: none; }
+  .button:active:not(:disabled), .icon:active { transform: none; }
+}

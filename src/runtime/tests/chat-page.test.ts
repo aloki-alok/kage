@@ -1,0 +1,94 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { appendFileSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { cardList, chatPage, chatReader, earlierPage, noteList } from '../chat-page.ts'
+import { appToken, linkToken, readToken } from '../owner-key.ts'
+
+const said = (text: string) => JSON.stringify({ type: 'user', message: { content: text } }) + '\n'
+const texts = (p: ReturnType<typeof chatPage>) => p.entries.map(e => 'text' in e ? e.text : '')
+const none = (s: string) => s
+
+test('a page from a cursor holds only the lines written after it, and a half-written line waits for the next page', () => {
+  const file = join(mkdtempSync(join(tmpdir(), 'kage-chat-')), 's.jsonl')
+  writeFileSync(file, said('one') + said('two'))
+  const first = chatPage(file, undefined, none)
+  assert.deepEqual(texts(first), ['one', 'two'])
+  appendFileSync(file, said('three') + '{"type":"user","mess')
+  const second = chatPage(file, first.next, none)
+  assert.deepEqual(texts(second), ['three'])
+  assert.deepEqual(texts(chatPage(file, second.next, none)), [])
+})
+
+test('a page after a cursor keeps a line over 1 MB, so a big screenshot result still reaches its step', () => {
+  const file = join(mkdtempSync(join(tmpdir(), 'kage-chat-')), 's.jsonl')
+  writeFileSync(file, said('one'))
+  const first = chatPage(file, undefined, none)
+  appendFileSync(file, said('y'.repeat(1_200_000)) + said('after'))
+  assert.deepEqual(chatPage(file, first.next, none).entries.length, 2)
+})
+
+test('a first page reads only the newest part of a long transcript, and a cursor past the end starts over from there', () => {
+  const file = join(mkdtempSync(join(tmpdir(), 'kage-chat-')), 's.jsonl')
+  writeFileSync(file, said('x'.repeat(2_000_000)) + said('newest'))
+  assert.deepEqual(texts(chatPage(file, undefined, none)), ['newest'])
+  assert.deepEqual(texts(chatPage(file, 10_000_000, none)), ['newest'])
+  assert.deepEqual(texts(chatPage(join(file, 'missing'), undefined, none)), [])
+})
+
+test('a cut first page says where it starts, and pages before it walk back to the first line, even past a line over 1 MB', () => {
+  const file = join(mkdtempSync(join(tmpdir(), 'kage-chat-')), 's.jsonl')
+  const big = 'x'.repeat(1_100_000)
+  writeFileSync(file, said('first') + said(big) + said('y'.repeat(600_000)) + said('newest'))
+  const tail = chatPage(file, undefined, none)
+  assert.equal(texts(tail).at(-1), 'newest')
+  assert.ok(tail.from > 0)
+  const seen = [...texts(tail)]
+  for (let from = tail.from, pages = 0; from > 0; pages++) {
+    assert.ok(pages < 5, 'the walk back stops')
+    const page = earlierPage(file, from, none)
+    assert.ok(page.from < from)
+    seen.unshift(...texts(page))
+    from = page.from
+  }
+  assert.deepEqual(seen.map(t => t.slice(0, 5)), ['first', 'xxxxx', 'yyyyy', 'newes'])
+  assert.equal(chatPage(file, undefined, none).next, tail.next)
+})
+
+test('a first page of a short transcript starts at the first line, so the app offers nothing earlier', () => {
+  const file = join(mkdtempSync(join(tmpdir(), 'kage-chat-')), 's.jsonl')
+  writeFileSync(file, said('one') + '{"type":"user","mess')
+  const page = chatPage(file, undefined, none)
+  assert.deepEqual([texts(page), page.from, page.next], [['one'], 0, said('one').length])
+})
+
+test('a chat read through the hub hides the owner key, the tokens made from it and every saved secret, and a chat with no session yet reads as empty', () => {
+  const project = mkdtempSync(join(tmpdir(), 'kage-chat-')), owner = 'b2'.repeat(32)
+  const secrets = { slack: { bot: 'xyz-bot-secret-1', user: 'xyz-user-secret-2' }, waha: { WAHA_API_KEY: 'waha-secret-value-3' } }
+  const leaks = [owner, readToken(owner), appToken(owner), linkToken(owner, 'K'), linkToken(owner, 'other'), ...Object.values(secrets).flatMap(Object.values)]
+  writeFileSync(join(project, 's1.jsonl'), leaks.map(said).join(''))
+  const read = chatReader({ project, idOf: k => k === 'K' ? 's1' : undefined, keys: () => ['K', 'other'], ownerKey: owner, secrets })
+  const page = read('K')
+  assert.ok('entries' in page && page.session === 's1' && page.entries.length === leaks.length)
+  assert.ok(leaks.every(l => !JSON.stringify(page).includes(l)))
+  assert.deepEqual(read('other'), { session: '', entries: [], next: 0, from: 0 })
+})
+
+test("the approval cards the app shows carry what the call would do, with the owner key, its tokens and every saved secret hidden, and only a kagelet's command offers always", () => {
+  const owner = 'c3'.repeat(32), secrets = { slack: { bot: 'xyz-bot-secret-1' } }
+  const command = `curl -H "x: ${secrets.slack.bot}" -d ${linkToken(owner, 'CTEST1:5.5')} ${readToken(owner)}`
+  const kagelet = 'CTEST1:5.5#side-kagelet-dials'
+  const cards = cardList({ open: () => [{ id: 'abcde', key: 'CTEST1:5.5', tool: 'Bash', input: { command }, at: 7 }, { id: 'fghij', key: kagelet, tool: 'Bash', input: { command: 'ls' }, at: 8 }, { id: 'kmnop', key: kagelet, tool: 'Write', input: { file_path: 'a' }, at: 9 }], ownerKey: owner, secrets })
+  assert.deepEqual(cards(), [
+    { id: 'abcde', key: 'CTEST1:5.5', tool: 'Bash', preview: 'curl -H "x: [secret]" -d [secret] [secret]', at: 7, always: false },
+    { id: 'fghij', key: kagelet, tool: 'Bash', preview: 'ls', at: 8, always: true },
+    { id: 'kmnop', key: kagelet, tool: 'Write', preview: 'a\n', at: 9, always: false },
+  ])
+})
+
+test("Kage's notes to the owner reach the app with the owner key, its tokens and every saved secret hidden", () => {
+  const owner = 'd4'.repeat(32), secrets = { slack: { bot: 'xyz-bot-secret-1' } }
+  const notes = noteList({ list: () => [{ at: 3, text: `Slack token ${secrets.slack.bot} and ${readToken(owner)}, pane ${linkToken(owner, 'K')}` }], keys: () => ['K'], ownerKey: owner, secrets })
+  assert.deepEqual(notes(), [{ at: 3, text: 'Slack token [secret] and [secret], pane [secret]' }])
+})

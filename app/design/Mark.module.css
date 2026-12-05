@@ -1,0 +1,20 @@
+.mark { flex: none; width: 12px; display: grid; place-items: center; color: var(--text-3); }
+.mark[data-kind=needs], .mark[data-kind=failed] { color: var(--orange); }
+.mark[data-kind=work], .mark[data-kind=done] { color: var(--text); }
+.mark:is([data-kind=channel], [data-kind=dm], [data-kind=mac], [data-kind=mail], [data-kind=voice], [data-kind=code], [data-kind=pause]) { opacity: 0.55; }
+
+.ring rect { animation: chase 720ms step-end infinite; opacity: 0.08; }
+
+@keyframes chase {
+  0% { opacity: 1; }
+  12.5% { opacity: 0.55; }
+  25% { opacity: 0.25; }
+  37.5% { opacity: 0.08; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ring rect { animation: none; }
+  .ring rect:nth-child(1) { opacity: 1; }
+  .ring rect:nth-child(8) { opacity: 0.55; }
+  .ring rect:nth-child(7) { opacity: 0.25; }
+}

@@ -54,5 +54,5 @@ export function slackDirectory(user: WebClient, ids: Ids, title: string) {
     return { text, files: msgs.flatMap(x => (x as { files?: SlackFile[] }).files ?? []) }
   }
 
-  return { nameOf, placeOf, contextOf, knownNames: () => [...names.values()] }
+  return { nameOf, placeOf, contextOf, knownNames: () => [...names.values()], nameMap: () => Object.fromEntries(names) }
 }

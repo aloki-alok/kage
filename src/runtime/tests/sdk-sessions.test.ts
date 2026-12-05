@@ -24,7 +24,7 @@ import { sdkSessions } from '../sdk-sessions.ts'
 import { limitPause } from '../limit-pause.ts'
 import { openStore } from '../store.ts'
 import { fakeSdk } from './fake-sdk.ts'
-import { deferredApprovals } from '../deferred-approvals.ts'
+import { deferredApprovals, liveApprovals } from '../deferred-approvals.ts'
 
 const tick = (ms = 5) => new Promise(r => setTimeout(r, ms))
 const ID = '11111111-1111-4111-8111-111111111111'
@@ -52,7 +52,7 @@ function setup(o: { saved?: Record<string, string>; transcript?: boolean; silent
     users: { info: async () => ({}) },
   }
   const dir = mkdtempSync(join(tmpdir(), 'kage-sdk-'))
-  const approvals = deferredApprovals(openStore(':memory:'), undefined, () => o.holdDays ?? 0)
+  const approvals = deferredApprovals(openStore(':memory:'), undefined, () => o.holdDays ?? 0), live = liveApprovals()
   const servers: Parameters<typeof createSdkMcpServer>[0][] = []
   const call = (name: string, args: object) => (servers.at(-1)!.tools!.find(x => x.name === name)!.handler as any)(args, {})
   let d!: Dispatcher<ToSession>
@@ -76,7 +76,7 @@ function setup(o: { saved?: Record<string, string>; transcript?: boolean; silent
     readToken: 'read-test',
     keys: { sock: '/cfg/keys.sock', issue: (key, owner) => owner || o.trusted?.includes(key) ? `key-${key}` : undefined, drop: key => { keysDropped.push(key) } },
     restartMs: o.restartMs ?? 10,
-    ...o.deferred && { deferred: approvals },
+    ...o.deferred && { deferred: approvals }, live,
     onResult: (key, total, resumed, _limited, _error, used) => { results.push([key, total, resumed]); tokens.push(used); o.onResult?.(key, total, resumed, used) },
     ...o.onMcp && { onMcp: o.onMcp },
     budgetOf: key => o.budgets?.[key],
@@ -95,7 +95,7 @@ function setup(o: { saved?: Record<string, string>; transcript?: boolean; silent
     origin: { channel: o.channel ?? 'C1', ts: '5.5' },
   })
   const idOf = (text: string) => cardAt(openLedgers(dir).text('posted'), 'DBOT', `9.${posts.lastIndexOf(text) + 1}`)!
-  return { sdk, posts, d, s, task, idOf, approvals, results, tokens, blocks, drops, turns, call, servers, tools, keysDropped, steps }
+  return { sdk, posts, d, s, task, idOf, approvals, live, results, tokens, blocks, drops, turns, call, servers, tools, keysDropped, steps }
 }
 
 async function kageTools(run: { options: any }) {
@@ -1488,6 +1488,24 @@ describe('Kage sessions on the Agent SDK', () => {
     const id2 = t.idOf(t.posts.at(-1)!)
     t.d.verdict(id2, { type: 'verdict', request_id: id2, behavior: 'deny' })
     assert.equal((await other).behavior, 'deny')
+  })
+  test('an approval waiting on the owner is listed for the app with its tool and input, and leaves the list once answered or when its session ends', async () => {
+    const t = setup()
+    t.d.task('C1:5.5', t.task(), 0)
+    await tick()
+    const ask = t.sdk.runs[0]!.options.canUseTool('Bash', { command: 'ls' }, { signal: signal() })
+    await tick()
+    const id = t.idOf(t.posts.at(-1)!)
+    assert.deepEqual(t.live.open().map(({ at: _at, ...c }) => c), [{ id, key: 'C1:5.5', tool: 'Bash', input: { command: 'ls' } }])
+    t.d.verdict(id, { type: 'verdict', request_id: id, behavior: 'allow' })
+    await ask
+    assert.deepEqual(t.live.open(), [])
+    const again = t.sdk.runs[0]!.options.canUseTool('Bash', { command: 'pwd' }, { signal: signal() })
+    await tick()
+    assert.equal(t.live.open().length, 1)
+    t.sdk.runs[0]!.end()
+    await again
+    assert.deepEqual(t.live.open(), [])
   })
   test('a save gets no generic card: the tool decides by tier and raises its own card for a write tool; only a yes passes', async () => {
     const t = setup({ manager: true })

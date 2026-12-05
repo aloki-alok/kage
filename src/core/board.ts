@@ -1,5 +1,7 @@
 import { startsLine, type Starts } from './boots.ts'
-import { CRON_RECURRING_TTL, cronJobsFromTranscript, nextRun, type Schedule } from './cron.ts'
+import { CRON_RECURRING_TTL, REPLY, cadence, cronJobsFromTranscript, nextRun, promptPreview, type Schedule } from './cron.ts'
+import { HEARD_BY_SIRI, TYPED_BY_OWNER } from './task.ts'
+import { triggerLine } from './tripwire.ts'
 
 export type Live = {
   live: { key: string; state: 'busy' | 'asking' | 'starting' | 'watching' | 'quiet'; quietMs: number }[]
@@ -35,11 +37,11 @@ export type State = 'asking' | 'working' | 'starting' | 'watching' | 'queued' | 
 export type Row = { key: string; place: string; connector: string; state: State; label: string; ageMs: number; next?: number; topic?: string }
 export const FOLDED = '+ended'
 
-const ASKER = /^(Task from [^:\n]{1,60}|Teammate task \([^)\n]{0,120}\)|Scheduled check[^:\n]{0,60}|[A-Z][^:\n]{0,40} task[^:\n]{0,60}):\s*/
+const ASKER = new RegExp(String.raw`^(Task from [^:\n]{1,60}|${TYPED_BY_OWNER}|Teammate task \([^)\n]{0,120}\)|Scheduled check[^:\n]{0,60}|[A-Z][^:\n]{0,40} task[^:\n]{0,60}):\s*`)
 const PREAMBLE = /^(Scheduled run of job|Tripwire of job|This job started a new session|Job \w+ woke)\b|^(Before|After|Context):|^<\//
 export function topicOf(firstAsk: string): string | undefined {
   const body = firstAsk.replace(/^<channel[^>]*>\s*/, '').split('\n').map(l => l.trim()).find(l => l && !l.startsWith('>') && !PREAMBLE.test(l))
-  const words = body?.replace(ASKER, '').replace(/<@[A-Z0-9]+>/g, '').split(/\s+/).filter(Boolean).slice(0, 6)
+  const words = body?.replace(ASKER, '').replace(HEARD_BY_SIRI, '').replace(/<@[A-Z0-9]+>/g, '').split(/\s+/).filter(Boolean).slice(0, 6)
   return words?.length ? words.join(' ') : undefined
 }
 
@@ -48,11 +50,24 @@ const ORDER: State[] = ['asking', 'working', 'starting', 'watching', 'queued', '
 const LABEL: Record<State, string> = { asking: 'asks you', working: 'working', starting: 'starting', watching: 'watching', queued: 'queued', held: 'in terminal', quiet: 'quiet', closed: 'closed' }
 const FROM_HUB = { busy: 'working', asking: 'asking', starting: 'starting', watching: 'watching', quiet: 'quiet' } as const
 
-export function boardRows(known: Known[], live: Live | undefined, activity: Map<string, number>, next: Map<string, number>, now: number, showEnded = false): { rows: Row[] } {
+function hubStates(live: Live | undefined) {
   const hub = new Map<string, { state: State; quietMs?: number }>()
   for (const l of live?.live ?? []) hub.set(l.key, { state: FROM_HUB[l.state], quietMs: l.quietMs })
   for (const k of live?.waiting ?? []) hub.set(k, { state: 'queued' })
   for (const k of live?.held ?? []) hub.set(k, { state: 'held' })
+  return hub
+}
+
+export function threadRows(saved: { key: string; place: string; connector: string | null; lastSeen: number | null }[], live: Live, topicOf: (key: string) => string | undefined = () => undefined) {
+  const hub = hubStates(live)
+  return saved.map(({ key, place, connector, lastSeen }) => {
+    const topic = topicOf(key)
+    return { key, place, connector: connector ?? 'slack', state: hub.get(key)?.state ?? 'closed', lastSeen, ...topic && { topic } }
+  })
+}
+
+export function boardRows(known: Known[], live: Live | undefined, activity: Map<string, number>, next: Map<string, number>, now: number, showEnded = false): { rows: Row[] } {
+  const hub = hubStates(live)
   const rows: Row[] = []
   for (const k of known) {
     const h = hub.get(k.key)
@@ -88,6 +103,23 @@ export function whenLabel(t: number | undefined, now: number): string {
   if (t === undefined) return '-'
   const d = new Date(t)
   return d.toDateString() === new Date(now).toDateString() ? hhmm(d) : `${DAYS[d.getDay()]} ${hhmm(d)}`
+}
+
+const dayLabel = (at: number) => new Date(at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+
+export function scheduleRows(active: Schedule[], pausedJobs: Schedule[], missing: ReadonlyMap<string, string[]>, placeOf: (key: string) => string, now: number) {
+  const jobs = [...active.map(job => ({ job, paused: false })), ...pausedJobs.map(job => ({ job, paused: true }))]
+  return jobs.map(({ job, paused }) => {
+    const next = paused || job.cron === REPLY ? undefined : nextRun(job.cron, new Date(now), 8 * DAY)
+    const when = paused ? `${cadence(job.cron)}, paused (kage schedule resume ${job.id})` : job.cron === REPLY
+      ? `${cadence(job.cron)}, until ${job.ends ? dayLabel(job.ends) : 'cancelled'}`
+      : `${cadence(job.cron)}${job.recurring ? '' : ', once'}${next ? `, next ${whenLabel(next.getTime(), now)}` : ''}`
+    return {
+      id: job.id, paused, place: placeOf(job.key), key: job.key, fromOwner: job.fromOwner, recurring: job.recurring,
+      when, next: next?.toISOString() ?? null, model: job.model ?? null, trigger: job.trigger ? triggerLine(job.trigger) : null,
+      blocked: missing.get(job.id) ?? [], prompt: promptPreview(job.prompt),
+    }
+  })
 }
 
 export function watchingNext(lines: string[], now: number): number | undefined {

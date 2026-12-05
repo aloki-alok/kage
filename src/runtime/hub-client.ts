@@ -1,6 +1,8 @@
 import { existsSync } from 'node:fs'
 import { connect } from 'node:net'
 
+export const HUB_GONE: ReadonlySet<string> = new Set(['down', 'silent'])
+
 export function askSocket<T>(SOCK: string, question: object, timeoutMs = 5000): Promise<T> {
   return new Promise((res, rej) => {
     if (!existsSync(SOCK)) return rej(new Error('down'))
@@ -13,7 +15,7 @@ export function askSocket<T>(SOCK: string, question: object, timeoutMs = 5000): 
       const i = buf.indexOf('\n')
       if (i < 0) return
       s.destroy()
-      res(JSON.parse(buf.slice(0, i)) as T)
+      try { res(JSON.parse(buf.slice(0, i)) as T) } catch (badLine) { rej(badLine) }
     })
     s.on('error', () => rej(new Error('down')))
   })

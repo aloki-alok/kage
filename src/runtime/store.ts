@@ -127,6 +127,10 @@ function conversationsOf(db: DatabaseSync) {
     const conversation: Conversation = { connector: r.connector, chat: r.chat, kind: r.kind, ...(r.thread !== null && { thread: r.thread }), ...(r.agent_dm && { agentDm: true as const }) }
     return { key: r.key as string, conversation, place: r.place as string, firstSeen: Number(r.first_seen), lastSeen: Number(r.last_seen) }
   },
+  chatPlace(key: string): string | undefined {
+    const r = db.prepare('select place from conversations where chat = ? and place != key order by last_seen desc limit 1').get(key.split(':')[0]!) as { place: string } | undefined
+    return r?.place
+  },
   sessions(): Record<string, string> {
     return Object.fromEntries((db.prepare('select key, claude_id from sessions').all() as { key: string; claude_id: string }[]).map(r => [r.key, r.claude_id]))
   },

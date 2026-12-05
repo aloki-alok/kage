@@ -12,7 +12,7 @@ import type { ChannelReply } from './protocol.ts'
 import { addressed, foreignAgentRefusal, mentionedIds } from '../core/agents.ts'
 import { filesFolderName } from '../core/conversations.ts'
 import { lowestSender, plainName, teammateOf, type Sender } from '../core/gate.ts'
-import { openWaiting, postedBy } from '../core/ledgers.ts'
+import { postedBy } from '../core/ledgers.ts'
 import { postEvent } from '../core/post-kinds.ts'
 import type { Ledgers } from './ledger.ts'
 import { layoutRefusal, ownerPost, safeReply, secretRefusal, splitForSlack, type Signer } from '../core/outbound.ts'
@@ -253,7 +253,7 @@ async function changeForPeople({ o, Title, user, append, sentForPeople }: Thread
 }
 
 function onTask(t: Thread, m: Task) {
-  const { o, filesOf, taskChannels, ownerTask, seenIds, askers, scheduledRun, agents, dmThread, unanswered, links, append, ledger } = t
+  const { o, filesOf, taskChannels, ownerTask, seenIds, askers, scheduledRun, agents, dmThread, unanswered, links } = t
   const key = `${m.meta.channel}:${m.meta.thread_ts}`
   try { mkdirSync(filesOf(m.meta.channel, m.meta.thread_ts), { recursive: true, mode: 0o700 }) } catch (e) { log('files folder', e) }
   taskChannels.add(m.meta.channel)
@@ -270,7 +270,6 @@ function onTask(t: Thread, m: Task) {
   if (answersInThread(m)) unanswered.set(key, [...unanswered.get(key) ?? [], m.origin])
   t.where = m.meta.permalink ? `<${m.meta.permalink}|${m.meta.place}>` : m.meta.place
   links.set(key, m.meta.permalink || m.meta.place)
-  if (!m.scheduled && openWaiting(ledger('waiting')).some(i => i.thread === key)) append('waiting', ['answered', key, '', ''])
 }
 
 async function askOwner(t: Thread, p: { id: string; tool: string; description: string; preview: string }) {

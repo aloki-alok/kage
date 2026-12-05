@@ -38,7 +38,7 @@ test('the hub wires every part and listens, on a fake Slack in a throwaway home'
   const slack = await fakeSlack(), home = homeWithSettings()
   try {
     const hub = spawn(process.execPath, [ROUTER], {
-      cwd: home,
+      cwd: home, detached: true,
       env: { PATH: process.env.PATH, HOME: home, TMUX_TMPDIR: join(home, 'tmux'), KAGE_SLACK_API: slack.url, KAGE_CLAUDE: '/bin/false', KAGE_TELEMETRY: 'off' },
     })
     let out = ''
@@ -50,7 +50,7 @@ test('the hub wires every part and listens, on a fake Slack in a throwaway home'
       hub.stderr.on('data', () => { if (out.includes('[kage] listening as ')) { clearTimeout(timer); ok(true) } })
       hub.on('exit', () => { clearTimeout(timer); ok(false) })
     })
-    hub.kill('SIGKILL')
+    try { process.kill(-hub.pid!, 'SIGKILL') } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ESRCH') throw e }
     await exited
     assert.ok(listening, /EADDRINUSE[^\n]*8796/.test(out) ? 'port 8796 is taken, likely by a Kage running over HTTP: stop it, then run this test again' : out)
     assert.match(out, /listening as kage \(@kage\) over HTTP/)

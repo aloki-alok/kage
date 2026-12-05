@@ -1,0 +1,134 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { actionFields, appRoute, contentType, cookieValue } from '../app-contract.ts'
+
+const PORT = 18798
+const at = (method: string, url: string, host = `127.0.0.1:${PORT}`) => appRoute(method, url, host, PORT)
+
+test('a request from any Host but this computer on the app port is refused, so a rebound name cannot read the app', () => {
+  for (const host of ['evil.example:18798', `127.0.0.1:${PORT + 1}`, '127.0.0.1', `0.0.0.0:${PORT}`, `[::1]:${PORT}`, undefined])
+    assert.deepEqual(appRoute('GET', '/api/health', host, PORT).kind, 'refuse', String(host))
+  assert.equal(at('GET', '/api/health', `localhost:${PORT}`).kind, 'ask')
+})
+
+test('the page may ask only the listed read questions', () => {
+  assert.deepEqual(at('GET', '/api/health'), { kind: 'ask', question: 'health' })
+  assert.deepEqual(at('GET', '/api/board'), { kind: 'ask', question: 'board' })
+  for (const question of ['threads', 'waiting', 'jobs', 'connectors'])
+    assert.deepEqual(at('GET', `/api/${question}`), { kind: 'ask', question }, question)
+  for (const name of ['restart', 'say', 'relay', 'job', 'quiesce', 'update', 'board/x', ''])
+    assert.deepEqual(at('GET', `/api/${name}`), { kind: 'refuse', status: 404, why: 'the app may not ask that' }, name)
+  assert.equal(at('POST', '/api/health').kind, 'refuse')
+})
+
+test('the page may take only the listed actions, by POST only', () => {
+  assert.deepEqual(at('POST', '/api/act/tell'), { kind: 'act', action: 'tell' })
+  assert.deepEqual(at('POST', '/api/act/end'), { kind: 'act', action: 'end' })
+  assert.deepEqual(at('POST', '/api/act/start'), { kind: 'act', action: 'start' })
+  assert.deepEqual(at('POST', '/api/act/verdict'), { kind: 'act', action: 'verdict' })
+  assert.deepEqual(at('POST', '/api/act/kagelet'), { kind: 'act', action: 'kagelet' })
+  assert.deepEqual(at('POST', '/api/act/job'), { kind: 'act', action: 'job' })
+  assert.equal(at('GET', '/api/act/tell').kind, 'refuse')
+  for (const name of ['quiesce', 'reload', 'update', 'hold', 'tell/x', ''])
+    assert.deepEqual(at('POST', `/api/act/${name}`), { kind: 'refuse', status: 404, why: 'the app may not do that' }, name)
+})
+
+test('an action takes only its own fields, each of the right type', () => {
+  assert.deepEqual(actionFields('tell', { key: 'C0TEST1:1.1', text: 'hi', ownerKey: 'x', type: 'quiesce' }), { key: 'C0TEST1:1.1', text: 'hi' })
+  assert.deepEqual(actionFields('end', { key: 'dm', cut: true }), { key: 'dm', cut: true })
+  assert.deepEqual(actionFields('end', { key: 'dm' }), { key: 'dm', cut: false })
+  for (const body of [null, 'x', { key: 1, text: 'hi' }, { key: 'dm' }, { text: 'hi' }])
+    assert.equal(actionFields('tell', body), undefined, JSON.stringify(body))
+  assert.equal(actionFields('end', { key: 'dm', cut: 'yes' }), undefined)
+  assert.deepEqual(actionFields('start', { text: 'why did dials drop?', key: 'C0TEST1:1.1' }), { text: 'why did dials drop?' })
+  assert.equal(actionFields('start', { text: 3 }), undefined)
+  assert.deepEqual(actionFields('verdict', { id: 'abcde', behavior: 'allow', always: true, key: 'dm' }), { id: 'abcde', behavior: 'allow', always: true })
+  assert.deepEqual(actionFields('verdict', { id: 'abcde', behavior: 'deny' }), { id: 'abcde', behavior: 'deny', always: false })
+  for (const body of [{ id: 'abcde', behavior: 'maybe' }, { behavior: 'allow' }, { id: 'abcde', behavior: 'allow', always: 'yes' }])
+    assert.equal(actionFields('verdict', body), undefined, JSON.stringify(body))
+  assert.deepEqual(actionFields('kagelet', { name: 'dials', action: 'run', key: 'x' }), { name: 'dials', action: 'run' })
+  for (const action of ['remove', 'revoke', 'unhold', 'tune']) assert.equal(actionFields('kagelet', { name: 'dials', action }), undefined, action)
+  assert.deepEqual(actionFields('job', { id: 'j1', action: 'pause' }), { id: 'j1', action: 'pause' })
+  for (const action of ['rm', 'add', 'tune', 'run']) assert.equal(actionFields('job', { id: 'j1', action }), undefined, action)
+})
+
+test("the page reads the open approval cards and Kage's notes to the owner by GET only", () => {
+  assert.deepEqual(at('GET', '/api/cards'), { kind: 'cards' })
+  assert.equal(at('POST', '/api/cards').kind, 'refuse')
+  assert.deepEqual(at('GET', '/api/notes'), { kind: 'notes' })
+  assert.deepEqual(at('GET', '/api/kagelet?name=dials'), { kind: 'kagelet', name: 'dials' })
+  assert.equal(at('GET', '/api/kagelet').kind, 'refuse')
+  assert.deepEqual(at('GET', '/api/spend'), { kind: 'ask', question: 'spend' })
+  assert.deepEqual(at('GET', '/api/people'), { kind: 'people' })
+  assert.equal(at('POST', '/api/notes').kind, 'refuse')
+})
+
+test('the page opens one live stream of changes, by GET only', () => {
+  assert.deepEqual(at('GET', '/api/events'), { kind: 'events' })
+  assert.equal(at('POST', '/api/events').kind, 'refuse')
+})
+
+test('the page reads one chat by its key, after or before an optional byte cursor, by GET only', () => {
+  assert.deepEqual(at('GET', '/api/chat?key=slack%3AC1%3A5.5&after=10'), { kind: 'chat', key: 'slack:C1:5.5', at: { after: 10 } })
+  assert.deepEqual(at('GET', '/api/chat?key=dm&before=0'), { kind: 'chat', key: 'dm', at: { before: 0 } })
+  assert.deepEqual(at('GET', '/api/chat?key=dm'), { kind: 'chat', key: 'dm' })
+  for (const bad of ['/api/chat', '/api/chat?key=', '/api/chat?key=dm&after=-1', '/api/chat?key=dm&after=ten', '/api/chat?key=dm&after=1e3', '/api/chat?key=dm&before=x', '/api/chat?key=dm&after=1&before=2']) {
+    assert.equal(at('GET', bad).kind === 'refuse' && (at('GET', bad) as { status: number }).status, 400, bad)
+  }
+  assert.equal(at('POST', '/api/chat?key=dm').kind, 'refuse')
+})
+
+test('a request path that is not a valid URL gets 400, so a web page cannot crash the bridge with one', () => {
+  for (const url of ['//[', '//a:b'])
+    assert.deepEqual(at('GET', url), { kind: 'refuse', status: 400, why: 'that path is not valid' }, url)
+})
+
+test('mint and stop take only POST, and open takes its one-time token from the URL', () => {
+  assert.deepEqual(at('POST', '/mint'), { kind: 'mint' })
+  assert.deepEqual(at('POST', '/stop'), { kind: 'stop' })
+  assert.equal(at('GET', '/mint').kind, 'refuse')
+  assert.equal(at('GET', '/stop').kind, 'refuse')
+  assert.deepEqual(at('GET', '/open?t=abc'), { kind: 'open', token: 'abc' })
+  assert.deepEqual(at('GET', '/open'), { kind: 'open', token: '' })
+})
+
+test('a page path serves a built file, and a path with no file name falls back to the app page', () => {
+  assert.deepEqual(at('GET', '/'), { kind: 'file', path: 'index.html' })
+  assert.deepEqual(at('GET', '/chats/today'), { kind: 'file', path: 'index.html' })
+  assert.deepEqual(at('GET', '/assets/index-abc.js'), { kind: 'file', path: 'assets/index-abc.js' })
+  assert.deepEqual(at('HEAD', '/manifest.webmanifest'), { kind: 'file', path: 'manifest.webmanifest' })
+  assert.equal(at('POST', '/').kind, 'refuse')
+})
+
+test('a path cannot climb out of the built folder or reach a hidden file', () => {
+  for (const url of ['/%2e%2e/%2e%2e/owner.key', '/assets/..%2f..%2fowner.key', '/.env', '/a/.git/config', '/x%5c..%5cy.js', '/a%00.js']) {
+    const route = at('GET', url)
+    assert.equal(route.kind === 'file' && route.path.includes('..'), false, url)
+  }
+  assert.equal(at('GET', '/.env').kind, 'refuse')
+  assert.equal(at('GET', '/a%00.js').kind, 'refuse')
+  assert.equal(at('GET', '/assets/..%2f..%2fowner.key').kind, 'refuse')
+  assert.equal(at('GET', '/%E0%A4%A').kind, 'refuse')
+})
+
+test('a built file gets its content type, and an unknown one is served as bytes', () => {
+  assert.equal(contentType('index.html'), 'text/html; charset=utf-8')
+  assert.equal(contentType('manifest.webmanifest'), 'application/manifest+json')
+  assert.equal(contentType('assets/x.woff2'), 'font/woff2')
+  assert.equal(contentType('notes'), 'application/octet-stream')
+})
+
+test('the session cookie is read by its exact name', () => {
+  assert.equal(cookieValue('a=1; kage_app=s1; b=2', 'kage_app'), 's1')
+  assert.equal(cookieValue('kage_app_old=x', 'kage_app'), undefined)
+  assert.equal(cookieValue(undefined, 'kage_app'), undefined)
+})
+
+test('a saved file is named by its thread folder and its file name only, so no path can climb out of the files folder', () => {
+  assert.deepEqual(at('GET', '/api/file?ref=C0TEST1_1795.1/F0TEST1-image.png'), { kind: 'saved', ref: 'C0TEST1_1795.1/F0TEST1-image.png' })
+  assert.deepEqual(at('GET', '/api/file?ref=C0TEST1_1.1/Sales%20chart.png'), { kind: 'saved', ref: 'C0TEST1_1.1/Sales chart.png' })
+  for (const ref of ['', 'image.png', '../owner.key', 'C0TEST1_1.1/../../owner.key', 'a/b/c.png', '.hidden/x.png', 'C0TEST1_1.1/.env', 'C0TEST1_1.1%2F..%2Fx', 'C0TEST1_1.1/%20x.png', 'C0TEST1_1.1\\x.png'])
+    assert.equal(at('GET', `/api/file?ref=${ref}`).kind, 'refuse', ref)
+  assert.equal(at('GET', '/api/file').kind, 'refuse')
+  assert.equal(at('POST', '/api/file?ref=C0TEST1_1.1/x.png').kind, 'refuse')
+})

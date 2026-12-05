@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { TOKEN_SHAPES } from './chat.ts'
 
 type IssueKind = 'bug' | 'idea' | 'feedback'
 export type IssueReport = { kind: IssueKind; title: string; what: string; expected: string; steps?: string }
@@ -13,8 +14,7 @@ export function repoFromRemote(remote: string, setting?: string): string | undef
 }
 
 const SCRUBS: [RegExp, string][] = [
-  [/\b(?:xox[abposr]-[\w-]+|xapp-[\w-]+|gh[pousr]_\w{20,}|github_pat_\w{20,}|sk-[\w-]{20,}|AKIA[0-9A-Z]{16})/g, '[token]'],
-  [/\bBearer\s+[\w.~+/=-]{8,}/gi, 'Bearer [token]'],
+  ...TOKEN_SHAPES,
   [/<#[A-Z0-9]+(?:\|[^>]*)?>/g, '[channel]'],
   [/<@[A-Z0-9]+(?:\|[^>]*)?>/g, '[person]'],
   [/https?:\/\/[^\s<>|]+/g, '[link]'],

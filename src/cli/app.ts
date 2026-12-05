@@ -1,0 +1,122 @@
+#!/usr/bin/env node
+import { spawn, spawnSync } from 'node:child_process'
+import { existsSync, openSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
+import { fileURLToPath } from 'node:url'
+import { APP_BRIDGE_MARK, APP_PORT } from '../core/app-contract.ts'
+import { appWindowCommand, CHROME_MAC } from '../core/app-window.ts'
+import { appBridge } from '../runtime/app-bridge.ts'
+import { ensureAppBuilt } from '../runtime/app-build.ts'
+import { askSocket } from '../runtime/hub-client.ts'
+import { appToken, readOwnerKey } from '../runtime/owner-key.ts'
+import { DIR, HUB_LOG, SOCK, notRunning, settings } from './home.ts'
+
+const die = (msg: string): never => { console.error(msg); process.exit(1) }
+const mode = process.argv[2] || 'open'
+if (!['open', 'url', 'stop', 'serve'].includes(mode)) die('Usage: kage app [stop]')
+
+const HERE = fileURLToPath(import.meta.url)
+const ROOT = dirname(dirname(dirname(HERE)))
+const APP = join(ROOT, 'app')
+const DIST = join(APP, 'dist')
+const LOG = join(DIR, 'app.log')
+const PORT = settings().config.app?.port ?? APP_PORT
+const BASE = `http://127.0.0.1:${PORT}`
+const KEY = readOwnerKey(DIR) || die('Kage could not read its owner key. Run kage app in your own terminal, not from a Kage session.')
+const FROM_OWNER = { authorization: `Bearer ${appToken(KEY)}` }
+const PORT_TAKEN = `Another program holds port ${PORT}. Run kage config set app.port <a free port>, then kage app again.`
+
+const refused = (e: unknown) => (e as { cause?: { code?: string } }).cause?.code === 'ECONNREFUSED'
+
+type Reached = Response | 'nobody' | 'mute'
+
+async function reach(method: 'GET' | 'POST', path: string, headers: Record<string, string> = {}): Promise<Reached> {
+  try { return await fetch(BASE + path, { method, headers, signal: AbortSignal.timeout(3_000) }) } catch (e) {
+    return refused(e) ? 'nobody' : 'mute'
+  }
+}
+
+const ownEnv = (...keys: string[]) => Object.fromEntries(keys.flatMap(k => (process.env[k] ? [[k, process.env[k]]] : [])))
+
+const said = (r: Reached) => (typeof r === 'string' ? 'nothing' : String(r.status))
+
+async function whoHoldsPort(): Promise<'bridge' | 'other' | 'nobody'> {
+  const ping = await reach('GET', '/api/ping')
+  if (ping === 'nobody') return 'nobody'
+  if (ping === 'mute') return 'other'
+  return (await ping.text()) === JSON.stringify({ app: APP_BRIDGE_MARK }) ? 'bridge' : 'other'
+}
+
+async function startBridge() {
+  const log = openSync(LOG, 'a', 0o600)
+  spawn(process.execPath, [...process.execArgv, HERE, 'serve'], { detached: true, stdio: ['ignore', log, log], env: ownEnv('PATH', 'HOME', 'KAGE_ENV') }).unref()
+  for (let tries = 0; tries < 30; tries++) {
+    await sleep(100)
+    if ((await whoHoldsPort()) === 'bridge') return
+  }
+  die(`The app did not start. Its log is ${LOG}.`)
+}
+
+const hubAnswers = () => askSocket(SOCK, { type: 'board' }, 2_000).then(() => true, () => false)
+
+async function startHub() {
+  if (await hubAnswers()) return
+  const service = join(ROOT, 'service.sh')
+  const env = { ...ownEnv('HOME', 'KAGE_ENV', 'XDG_CONFIG_HOME'), PATH: `${dirname(process.execPath)}:${process.env.PATH ?? '/usr/bin:/bin'}` }
+  if (spawnSync(service, ['installed'], { env, stdio: 'ignore' }).status !== 0) notRunning()
+  spawnSync(service, ['start'], { env, stdio: 'ignore', timeout: 15_000 })
+  for (const until = Date.now() + 30_000; Date.now() < until; await sleep(200)) {
+    if (await hubAnswers()) return
+  }
+  die(`Kage did not start. Its log is ${HUB_LOG}.`)
+}
+
+function buildStep(args: string[]) {
+  if (args[0] === 'ci') console.error('Building the app page for this version of Kage.')
+  return spawnSync('npm', args, { cwd: APP, stdio: ['ignore', 2, 2] }).status === 0
+}
+
+async function signedInUrl() {
+  await startHub()
+  const built = ensureAppBuilt(APP, buildStep)
+  if ('failed' in built) die(`I could not build the app page: ${built.failed}. Its output is above.`)
+  if (!existsSync(join(DIST, 'index.html'))) die('The app page is missing from this install. Run the install line again, then kage app.')
+  const holder = await whoHoldsPort()
+  if (holder === 'other') die(PORT_TAKEN)
+  if (holder === 'nobody') await startBridge()
+  const minted = await reach('POST', '/mint', FROM_OWNER)
+  if (typeof minted !== 'string' && minted.status === 401) die(`The app on port ${PORT} was started with an older owner key. End it (lsof -ti :${PORT} gives its process id), then run kage app again.`)
+  if (typeof minted === 'string' || !minted.ok) return die(`The app answered ${said(minted)}. Its log is ${LOG}.`)
+  return ((await minted.json()) as { url: string }).url
+}
+
+async function open() {
+  const url = await signedInUrl()
+  const [command, ...args] = appWindowCommand(url, process.platform, existsSync)
+  if (command === CHROME_MAC) {
+    const chrome = spawn(command, args, { detached: true, stdio: 'ignore' })
+    chrome.once('error', () => spawnSync('open', [url], { stdio: 'ignore', timeout: 5_000 }))
+    chrome.unref()
+  }
+  if (command === CHROME_MAC || spawnSync(command!, args, { stdio: 'ignore', timeout: 5_000 }).status === 0) console.log('Opened Kage.')
+  else console.log(`Open this link in your browser within a minute: ${url}`)
+}
+
+async function stop() {
+  const holder = await whoHoldsPort()
+  if (holder === 'nobody') return console.log('The app is not open.')
+  if (holder === 'other') die(PORT_TAKEN)
+  const stopped = await reach('POST', '/stop', FROM_OWNER)
+  if (typeof stopped === 'string' || !stopped.ok) die(`The app did not stop (it answered ${said(stopped)}). End it with lsof -ti :${PORT}, then kill.`)
+  console.log('Closed the app.')
+}
+
+function serve() {
+  const bridge = appBridge({ port: PORT, sock: SOCK, ownerKey: KEY, dist: DIST, files: join(DIR, 'files'), onStop: () => process.exit(0) })
+  bridge.listening.then(port => console.error(`kage app: listening on 127.0.0.1:${port}`), (e: NodeJS.ErrnoException) => die(e.code === 'EADDRINUSE' ? PORT_TAKEN : `The app could not start: ${e.message}`))
+}
+
+if (mode === 'serve') serve()
+else if (mode === 'url') console.log(await signedInUrl())
+else await (mode === 'stop' ? stop() : open())

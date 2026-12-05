@@ -1,6 +1,7 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { ago, boardAnswer, boardRows, refusedLine, FOLDED, liveThreadLines, topicOf, statusSummary, type Row, nextRuns, watchingNext, whenLabel, type Live, clockTime, limitLine, pauseLine, stopLine } from '../board.ts'
+import { siriWords } from '../../connectors/siri.ts'
+import { ago, boardAnswer, boardRows, refusedLine, FOLDED, liveThreadLines, topicOf, statusSummary, type Row, nextRuns, watchingNext, whenLabel, type Live, clockTime, limitLine, pauseLine, stopLine, threadRows, scheduleRows } from '../board.ts'
 import type { Schedule } from '../cron.ts'
 import { startsSince } from '../boots.ts'
 
@@ -183,6 +184,9 @@ describe('rows say what each thread is, and old ended sessions fold away (#257)'
     assert.equal(topicOf('<channel source="kage" place="DM">\nTeammate task (U0AAA0001, Bo Test, not the owner): <@U0BBB0002> why is   the dialer slow?'), 'why is the dialer slow?')
     assert.equal(topicOf('<channel source="kage">\n'), undefined)
     assert.equal(topicOf('Scheduled check in #ops: count the open P1s'), 'count the open P1s')
+    assert.equal(topicOf('<channel source="kage" place="Mac">\nFrom the owner, typed in the Kage app: Hey howdy ?'), 'Hey howdy ?')
+    assert.equal(topicOf(`<channel source="kage" place="DM with Kage">\nTask from Sam: ${siriWords('check the black friday numbers')}`), 'check the black friday numbers')
+    assert.equal(topicOf('From the owner, typed in the terminal: did you push it to staging first?'), 'did you push it to staging')
     assert.equal(topicOf('<channel source="kage">\nScheduled run of job ea27ece0 (*/15 * * * *), set up earlier. Nobody wrote a new message.\nLead pipeline monitor for the sales team, read-only.'), 'Lead pipeline monitor for the sales')
     assert.equal(topicOf('<channel source="kage">\nTripwire of job ab12 (*/15 * * * *): the probe ran with no model and its output changed.\nBefore: MOBILE=443\nAfter: MOBILE=10\nPost when stock is low'), 'Post when stock is low')
     assert.equal(topicOf('<channel source="kage">\n</channel>'), undefined)
@@ -228,4 +232,38 @@ test("the board answer: a refusal is said in plain words and never read as a boa
   const board = { type: 'board', live: [], waiting: [], held: [], max: 4 }
   assert.deepEqual(boardAnswer(board), { live: board })
   for (const r of [undefined, null, 7, { type: 'health', lines: [] }, { type: 'board' }, { type: 'board', live: 'x' }]) assert.equal(boardAnswer(r), undefined, JSON.stringify(r))
+})
+
+test('thread rows keep saved places and timestamps and use the board state', () => {
+  const saved = [
+    { key: 'wa:fixture', place: 'WhatsApp', connector: 'whatsapp', lastSeen: 2000 },
+    { key: 'C0TEST1:1.1', place: '#test', connector: 'slack', lastSeen: 0 },
+    { key: 'dm', place: 'dm', connector: null, lastSeen: null },
+  ]
+  const live: Live = {
+    live: [{ key: 'wa:fixture', state: 'busy', quietMs: 0 }, { key: 'C0TEST1:2.2', state: 'watching', quietMs: 0 }],
+    waiting: ['C0TEST1:1.1'], held: ['wa:fixture'], max: 4,
+  }
+  assert.deepEqual(threadRows(saved, live), [
+    { key: 'wa:fixture', place: 'WhatsApp', connector: 'whatsapp', state: 'held', lastSeen: 2000 },
+    { key: 'C0TEST1:1.1', place: '#test', connector: 'slack', state: 'queued', lastSeen: 0 },
+    { key: 'dm', place: 'dm', connector: 'slack', state: 'closed', lastSeen: null },
+  ])
+  assert.equal(threadRows(saved, { ...live, held: [] })[0]?.state, 'working')
+  assert.equal(threadRows(saved, live, k => (k === 'C0TEST1:1.1' ? 'why did dials drop' : undefined))[1]?.topic, 'why did dials drop')
+  assert.equal('topic' in threadRows(saved, live, () => undefined)[0]!, false)
+})
+
+test('schedule rows keep the CLI fields for active, watching and paused jobs', () => {
+  const now = new Date(2026, 10, 28, 8)
+  const job: Schedule = { id: 'daily', key: 'dm', cron: '0 9 * * *', prompt: 'Check it', recurring: false, fromOwner: false, created: 1, lastFired: 0, model: 'haiku' }
+  const watch = { ...job, id: 'watch', cron: '@reply', model: undefined }
+  const paused = { ...job, id: 'paused' }
+  const missing = new Map([['daily', ['mcp__fixture__read']]])
+  const common = { place: 'DM with Kage', key: 'dm', fromOwner: false, recurring: false, trigger: null, prompt: 'Check it' }
+  assert.deepEqual(scheduleRows([job, watch], [paused], missing, () => common.place, now.getTime()), [
+    { ...common, id: 'daily', paused: false, when: 'daily at 09:00, once, next 09:00', next: new Date(2026, 10, 28, 9).toISOString(), model: 'haiku', blocked: ['mcp__fixture__read'] },
+    { ...common, id: 'watch', paused: false, when: 'when someone writes, until cancelled', next: null, model: null, blocked: [] },
+    { ...common, id: 'paused', paused: true, when: 'daily at 09:00, paused (kage schedule resume paused)', next: null, model: 'haiku', blocked: [] },
+  ])
 })

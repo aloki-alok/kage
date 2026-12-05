@@ -1,0 +1,182 @@
+import { createHmac, randomBytes } from 'node:crypto'
+import { readFile, realpath, stat } from 'node:fs/promises'
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { join, sep } from 'node:path'
+import { APP_BRIDGE_MARK, APP_COOKIE, APP_SESSION_MS, OPEN_TOKEN_MS, actionFields, appRoute, contentType, cookieValue, type AppAction, type AppQuestion, type AppRoute } from '../core/app-contract.ts'
+import { readBody } from '../connectors/webhook.ts'
+import { appEvents } from './app-events.ts'
+import { askSocket, HUB_GONE } from './hub-client.ts'
+import { appToken, readToken, sameSecret } from './owner-key.ts'
+
+type Bridge = { port: number; sock: string; ownerKey: string; dist: string; files: string; now?: () => number; onStop?: () => void; eventsEveryMs?: number }
+
+const SAFE_HEADERS = { 'x-frame-options': 'DENY', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' }
+const PAGE_POLICY = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'"
+const SESSION_SHAPE = /^(\d+)\.([0-9a-f]{32})\.([0-9a-f]{64})$/
+const NO_FILE = new Set(['ENOENT', 'EISDIR', 'ENOTDIR'])
+const PICTURES: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' }
+const SAVED_MOST = 25 * 1024 * 1024
+
+function signedSessions(ownerKey: string, now: () => number) {
+  const sign = (body: string) => createHmac('sha256', ownerKey).update(`\0app-session ${body}`).digest('hex')
+  return {
+    make() { const body = `${now()}.${randomBytes(16).toString('hex')}`; return `${body}.${sign(body)}` },
+    valid(cookie: string | undefined) {
+      const m = SESSION_SHAPE.exec(cookie ?? '')
+      const age = m ? now() - Number(m[1]) : NaN
+      return !!m && age >= 0 && age < APP_SESSION_MS && sameSecret(m[3], sign(`${m[1]}.${m[2]}`))
+    },
+  }
+}
+
+function oneTimeTokens(now: () => number) {
+  const until = new Map<string, number>()
+  const dropExpired = () => { for (const [token, end] of until) if (end <= now()) until.delete(token) }
+  return {
+    make() { dropExpired(); const token = randomBytes(24).toString('hex'); until.set(token, now() + OPEN_TOKEN_MS); return token },
+    use(token: string) { dropExpired(); return until.delete(token) },
+  }
+}
+
+type Json = (res: ServerResponse, status: number, value: object) => void
+
+const jsonHiding = (reveals: (body: string) => boolean): Json => function json(res, status, value) {
+  const body = JSON.stringify(value)
+  if (reveals(body)) return json(res, 502, { error: 'the hub answered with something the page may not see' })
+  res.writeHead(status, { ...SAFE_HEADERS, 'content-type': 'application/json', 'cache-control': 'no-store' })
+  res.end(body)
+}
+
+const ACTION_BYTES = 64 * 1024
+
+function parsedJson(text: string): unknown {
+  try {
+    return JSON.parse(text)
+  } catch (e) {
+    if (!(e instanceof SyntaxError)) throw e
+    return undefined
+  }
+}
+
+async function ask(json: Json, res: ServerResponse, sock: string, question: { type: AppQuestion | AppAction | 'chat' | 'cards' | 'notes' | 'kageletInfo' | 'people'; via?: 'app'; key?: string; after?: number; before?: number; name?: string } & ({ readToken: string } | { ownerKey: string })) {
+  try {
+    const answer = await askSocket<{ refused?: string }>(sock, question)
+    json(res, answer.refused ? 403 : 200, answer)
+  } catch (e) {
+    if (!HUB_GONE.has((e as Error).message)) throw e
+    json(res, 503, { error: 'Kage is not running' })
+  }
+}
+
+async function serveFile(json: Json, req: IncomingMessage, res: ServerResponse, path: string) {
+  try {
+    const body = await readFile(path)
+    const cache = path.includes('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache'
+    res.writeHead(200, { ...SAFE_HEADERS, 'content-type': contentType(path), 'content-security-policy': PAGE_POLICY, 'cache-control': cache })
+    res.end(req.method === 'HEAD' ? undefined : body)
+  } catch (e) {
+    if (!NO_FILE.has((e as NodeJS.ErrnoException).code ?? '')) throw e
+    json(res, 404, { error: 'no such file' })
+  }
+}
+
+async function inside(root: string, path: string): Promise<string | undefined> {
+  try {
+    const [top, real] = await Promise.all([realpath(root), realpath(path)])
+    return real.startsWith(top + sep) && (await stat(real)).isFile() ? real : undefined
+  } catch (e) {
+    if (!NO_FILE.has((e as NodeJS.ErrnoException).code ?? '')) throw e
+  }
+}
+
+async function serveSaved(json: Json, res: ServerResponse, files: string, ref: string) {
+  const real = await inside(files, join(files, ref))
+  if (!real) return json(res, 404, { error: 'no such file' })
+  if ((await stat(real)).size > SAVED_MOST) return json(res, 413, { error: 'that file is too large to show here' })
+  const name = ref.split('/').pop()!, picture = PICTURES[name.split('.').pop()!.toLowerCase()]
+  res.writeHead(200, {
+    ...SAFE_HEADERS, 'content-security-policy': "default-src 'none'; sandbox", 'cache-control': 'private, max-age=3600',
+    'content-type': picture ?? 'application/octet-stream', ...!picture && { 'content-disposition': `attachment; filename="${name}"` },
+  })
+  res.end(await readFile(real))
+}
+
+type Owner = { json: Json; sock: string; ownerKey: string; signedIn: (req: IncomingMessage) => boolean }
+
+function asOwner({ json, sock, ownerKey, signedIn }: Owner) {
+  function refusal(req: IncomingMessage, res: ServerResponse) {
+    if (!signedIn(req)) return json(res, 401, { error: 'run kage app to sign in' }), true
+    const site = req.headers['sec-fetch-site']
+    if (site !== undefined && site !== 'same-origin') return json(res, 403, { error: 'only the app itself may read this' }), true
+    return false
+  }
+  function read(req: IncomingMessage, res: ServerResponse, route: Extract<AppRoute, { kind: 'chat' | 'cards' | 'notes' | 'kagelet' | 'people' }>) {
+    if (refusal(req, res)) return
+    if (route.kind === 'kagelet') return ask(json, res, sock, { type: 'kageletInfo', name: route.name, ownerKey })
+    if (route.kind !== 'chat') return ask(json, res, sock, { type: route.kind, ownerKey })
+    return ask(json, res, sock, { type: 'chat', key: route.key, ...route.at, ownerKey })
+  }
+  async function act(req: IncomingMessage, res: ServerResponse, action: AppAction) {
+    if (!signedIn(req)) return json(res, 401, { error: 'run kage app to sign in' })
+    if (req.headers.origin !== `http://${req.headers.host}`) return json(res, 403, { error: 'only the app itself may act' })
+    const body = await readBody(req, ACTION_BYTES)
+    if (!body) return json(res, 413, { error: 'that request is too large' })
+    const fields = actionFields(action, parsedJson(body.toString('utf8')))
+    if (!fields) return json(res, 400, { error: `that is not a valid ${action}` })
+    return ask(json, res, sock, { type: action, ...fields, via: 'app', ownerKey })
+  }
+  return { act, read, refusal }
+}
+
+export function appBridge(o: Bridge) {
+  const now = o.now ?? Date.now
+  const read = readToken(o.ownerKey), opener = appToken(o.ownerKey)
+  const reveals = (body: string) => [o.ownerKey, read, opener].some(secret => body.includes(secret))
+  const sessions = signedSessions(o.ownerKey, now), links = oneTimeTokens(now)
+  const events = appEvents({ sock: o.sock, readToken: read, reveals, everyMs: o.eventsEveryMs ?? 1_000 })
+  let port = o.port
+
+  const fromOwner = (req: IncomingMessage) => sameSecret(req.headers.authorization, `Bearer ${opener}`)
+  const signedIn = (req: IncomingMessage) => sessions.valid(cookieValue(req.headers.cookie, APP_COOKIE))
+  const json = jsonHiding(reveals)
+
+  const { act, read: readAsOwner, refusal } = asOwner({ json, sock: o.sock, ownerKey: o.ownerKey, signedIn })
+
+  async function answer(req: IncomingMessage, res: ServerResponse, route: AppRoute) {
+    switch (route.kind) {
+      case 'refuse': return json(res, route.status, { error: route.why })
+      case 'ping': return json(res, 200, { app: APP_BRIDGE_MARK })
+      case 'mint': return fromOwner(req) ? json(res, 200, { url: `http://127.0.0.1:${port}/open?t=${links.make()}` }) : json(res, 401, { error: 'run kage app to open the app' })
+      case 'stop':
+        if (!fromOwner(req)) return json(res, 401, { error: 'run kage app stop to stop the app' })
+        res.once('finish', () => o.onStop?.())
+        return json(res, 200, { stopped: true })
+      case 'open':
+        if (!links.use(route.token)) return json(res, 401, { error: 'this link was used or is too old. Run kage app again' })
+        res.writeHead(303, { ...SAFE_HEADERS, location: '/', 'set-cookie': `${APP_COOKIE}=${sessions.make()}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${APP_SESSION_MS / 1000}` })
+        return res.end()
+      case 'ask': return signedIn(req) ? ask(json, res, o.sock, { type: route.question, readToken: read }) : json(res, 401, { error: 'run kage app to sign in' })
+      case 'act': return act(req, res, route.action)
+      case 'chat': case 'cards': case 'notes': case 'kagelet': case 'people': return readAsOwner(req, res, route)
+      case 'events':
+        if (!signedIn(req)) return json(res, 401, { error: 'run kage app to sign in' })
+        res.writeHead(200, { ...SAFE_HEADERS, 'content-type': 'text/event-stream', 'cache-control': 'no-store' })
+        return events.open(res)
+      case 'file': return serveFile(json, req, res, join(o.dist, route.path))
+      case 'saved': return refusal(req, res) ? undefined : serveSaved(json, res, o.files, route.ref)
+    }
+  }
+
+  const server = createServer({ requestTimeout: 10_000 }, (req, res) => {
+    answer(req, res, appRoute(req.method ?? 'GET', req.url ?? '/', req.headers.host, port)).catch((e: Error) => {
+      console.error('kage app bridge:', e.name, e.message)
+      if (!res.headersSent) json(res, 500, { error: 'the app bridge failed on this request' })
+    })
+  })
+  const listening = new Promise<number>((resolve, reject) => {
+    server.once('error', reject)
+    server.listen(o.port, '127.0.0.1', () => resolve(port = (server.address() as AddressInfo).port))
+  })
+  return { listening, close: () => { events.close(); server.closeAllConnections(); server.close() } }
+}

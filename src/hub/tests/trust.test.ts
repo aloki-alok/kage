@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { openLedgers } from '../../runtime/ledger.ts'
 import { openStore } from '../../runtime/store.ts'
-import type { Task } from '../../core/task.ts'
+import { typedInApp, type Task } from '../../core/task.ts'
 import type { TrustMode } from '../../core/trust.ts'
 import { trustHub } from '../trust.ts'
 
@@ -27,6 +27,19 @@ describe('the hub learns from what the owner types', () => {
     s.hub.heard('C1:5.5', owner('yes'))
     const [line] = s.store.trustLines()
     assert.deepEqual([line!.who, line!.kind, line!.reach, line!.answer, line!.once, line!.state, line!.link], ['UTEAM0001', 'prod-read', 'db.example.test', 'yes', false, 'live', 'https://x/p'])
+  })
+  test('a yes typed in the Kage app writes a live line, like one typed in the terminal', () => {
+    const s = setup()
+    ask(s)
+    s.hub.heard('C1:5.5', owner('', { content: typedInApp('yes'), meta: { channel: 'mac', thread_ts: 'chat-1', place: 'Kage app', permalink: '' } }))
+    assert.deepEqual(s.store.trustLines().map(l => [l.who, l.answer, l.link]), [['UTEAM0001', 'yes', 'C1:5.5']])
+  })
+  test('a teammate who writes the app owner prefix earns no line', () => {
+    const s = setup()
+    ask(s)
+    s.hub.heard('C1:5.5', { ...teammate('UTEAM0001'), content: `Teammate task (UTEAM0001, Sam, not the owner): ${typedInApp('yes')}` })
+    s.hub.heard('C1:5.5', owner('', { content: typedInApp('yes'), fromOwner: false }))
+    assert.deepEqual(s.store.trustLines(), [])
   })
   test('a once yes and a no are kept as such', () => {
     const s = setup()

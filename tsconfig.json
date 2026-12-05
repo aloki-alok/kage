@@ -14,5 +14,5 @@
     "noUnusedLocals": true,
     "noUnusedParameters": true
   },
-  "exclude": ["node_modules", "meetbot"]
+  "exclude": ["node_modules", "meetbot", "app", "desktop"]
 }
