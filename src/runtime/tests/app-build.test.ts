@@ -72,6 +72,19 @@ test('an update that changes only a file the app contract re-exports from builds
   assert.deepEqual(npm.calls, ['ci', 'run build'])
 })
 
+test('imports in double quotes or loaded later with import() count too', () => {
+  const app = sourceTree(), npm = fakeNpm(app), core = join(app, '..', 'src', 'core')
+  writeFileSync(join(core, 'app-contract.ts'), 'export { MAIN_CHAT } from "./conversations.ts"\nexport const later = () => import("./later.ts")')
+  writeFileSync(join(core, 'later.ts'), 'export const LATER = 1')
+  ensureAppBuilt(app, npm.run)
+  for (const file of ['conversations.ts', 'later.ts']) {
+    npm.calls.length = 0
+    writeFileSync(join(core, file), `export const changed = '${file}'`)
+    ensureAppBuilt(app, npm.run)
+    assert.deepEqual(npm.calls, ['ci', 'run build'], file)
+  }
+})
+
 test('a new app screen builds the page again', () => {
   const app = sourceTree(), npm = fakeNpm(app)
   ensureAppBuilt(app, npm.run)

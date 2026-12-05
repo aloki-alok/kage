@@ -29,7 +29,7 @@ function importClosure(entry: string): string[] {
   const visit = (path: string) => {
     if (seen.has(path)) return
     seen.add(path)
-    for (const [, spec] of readFileSync(path, 'utf8').matchAll(/\bfrom\s+'(\.[^']+)'/g)) visit(resolve(dirname(path), spec!))
+    for (const [, spec] of readFileSync(path, 'utf8').matchAll(/(?:\bfrom\s+|\bimport\s*\(\s*)['"](\.[^'"]+)['"]/g)) visit(resolve(dirname(path), spec!))
   }
   visit(entry)
   return [...seen].sort()
