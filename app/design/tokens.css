@@ -9,7 +9,7 @@
   --bg: light-dark(color-mix(in oklab, #f2efe9 35%, #ffffff), #121110);
   --text: light-dark(#16140f, #efe9df);
   --orange: light-dark(#dc4200, #ff4f00);
-  --orange-text: light-dark(#c23c00, #ff4f00);
+  --orange-text: light-dark(#c03b00, #ff4f00);
 
   --text-2: color-mix(in oklab, var(--text) 78%, var(--bg));
   --text-3: color-mix(in oklab, var(--text) 63%, var(--bg));
