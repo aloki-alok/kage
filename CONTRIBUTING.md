@@ -71,8 +71,6 @@ tests/setup-rehearsal.sh
 
 There is no build. Node runs the TypeScript files as they are, so write only syntax it can strip (`erasableSyntaxOnly` in `tsconfig.json` enforces it). A running hub restarts into new code by itself once every session is quiet (`src/runtime/code-stamp.ts`).
 
-Write logs to stderr only. In a tmux pane, stdout carries the channel protocol, so a stray `console.log` breaks it.
-
 ## Words
 
 | Word | Means |
@@ -106,7 +104,9 @@ Write logs to stderr only. In a tmux pane, stdout carries the channel protocol, 
 | `src/hub/whatsapp-cards.ts` | An approval card sent to the owner on WhatsApp when they picked that channel, with a four-digit code, and their `yes` or `no` reply answering that card once. |
 | `src/hub/phone-owner.ts` | Calling the owner: runs `connectors.call.command` with a one-time voice code and the reason, and says why when it cannot. |
 | `src/hub/self-check.ts` | The hourly doctor run (`src/runtime/doctor-watch.ts`) wired to the owner DM, the event ledger and, on a hub whose gh login can push to the Kage repo (checked at each filing), `fileFound` for a check that did not run, inside `report.perDay`. |
-| `src/hub/startup.ts` | What the hub does once at start after it connects: adopts cron jobs exported from tmux panes, tells the owner about an update, unplaced settings or missing Slack scopes, and replays messages the last run heard but never handled. |
+| `src/hub/startup.ts` | What the hub does once at start: exits when another hub already runs, sets the exit handlers, and after it connects moves an old `threads.json` into the store, names unnamed threads, adopts cron jobs exported from tmux panes, tells the owner about an update, unplaced settings or missing Slack scopes, and replays messages the last run heard but never handled. |
+| `src/hub/browser-start.ts` | Starts the Chrome extension's connector when a browser token is set, reads `connectors.browser.block`, and makes the screen recorder on macOS. |
+| `src/hub/sdk-setup.ts` | Loads the Agent SDK and finds `claude`, or falls back to tmux panes, and builds the options every SDK session starts with: Kage as a plugin, its memory folder and the plugins the owner turned off. |
 | `plugin/server.ts` | For tmux panes only: serves Kage's tools over MCP inside each pane and relays approvals. |
 | `plugin/private-data-guard.ts` | The plugin hook (`hooks/hooks.json`) that runs the rules in `src/core/guards.ts` and `src/runtime/path-guards.ts` inside tmux panes. The SDK runner applies the same rules in process. |
 | `plugin/turn-end.ts` | The plugin's Stop hook: marks the end of a pane's turn, so `src/runtime/pane-turn.ts` can give the owner's folded-in message its own turn with the owner's tools. |

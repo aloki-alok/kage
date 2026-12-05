@@ -175,7 +175,7 @@ function manageKageletTool(c: ToolContext, team: Team): KageTool {
       schedule: s.optional().describe('save: a 5-field cron in local time, e.g. "0 9 * * 1-5"'),
       after: s.optional().describe('save: the kagelet whose report output starts this one, as a chain step (at most 5 deep, no cycles); schedule may then be left out'),
       tools: z.array(s).optional().describe('save: its grant, by full tool name: WebSearch, WebFetch, db_read, outside MCP tools, or all for every built-in tool (shell, files, web) in a sandbox with one-way steps held; an MCP tool is still named'),
-      read_command: s.optional().describe('save with db_read and no kagelets.dbRead.command: one of the read commands the owner already approved. Leave out to keep this kagelet\'s own'),
+      read_command: s.optional().describe('save with db_read: a dbRead.routes name (prod), or a read command the owner already approved. It wins over kagelets.dbRead.command for this kagelet. Leave out to keep this kagelet\'s own'),
       job: s.optional().describe('save: what to do on each run, complete on its own'),
       why: s.optional().describe('save: one line on why it exists'),
       model: s.optional().describe(`save: ${DEFAULT_MODEL} (the default, leave out), or ${MODELS.filter(m => m !== DEFAULT_MODEL).join(', ')}, for a job that needs it. Leave out to keep the kagelet's own`),

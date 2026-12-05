@@ -8,7 +8,7 @@ import { newLines } from './transcript-tail.ts'
 import type { Delivery } from '../core/sessions.ts'
 import type { Task } from '../core/task.ts'
 import { probeJobs, tripwireCfg, type TripwireSettings, type TuneArg } from './probe-jobs.ts'
-import { add, adopt, listOf, move, tune, WATCH_DAYS, type NewJob } from './schedule-edits.ts'
+import { add, adopt, handOver, listOf, move, tune, WATCH_DAYS, type NewJob } from './schedule-edits.ts'
 import type { Store } from './store.ts'
 import { taskAsOther, taskAsOwner } from '../core/gate.ts'
 
@@ -92,6 +92,7 @@ function run(k: Clock, s: Schedule, content: string, fromOwner = s.fromOwner, no
   }
   if (o.deliver(key, task) === 'failed') { if (notify) o.failed(task); return false }
   if (fresh) store.save('jobRuns', { ...(store.load('jobRuns') as Record<string, number> ?? {}), [key]: fresh.next })
+  handOver(store, s)
   return true
 }
 
@@ -204,6 +205,7 @@ function tick(k: Clock, now: number) {
   dropEnded(k, drop, firing)
   wakeSettled(k, now, true)
   for (const s of fire) {
+    if (!store.schedules().some(x => x.id === s.id)) continue
     try { fireOne(k, s, now, late[s.id], catchUp.staggerSeconds) } catch (e) { log('schedule run failed', s.id, e) }
   }
 }

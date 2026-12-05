@@ -1,9 +1,9 @@
 import { execFile } from 'node:child_process'
-import { doctorWatch, failureWatch, runDoctor } from '../runtime/doctor-watch.ts'
+import { doctorWatch, failureSeen, failureWatch, runDoctor } from '../runtime/doctor-watch.ts'
 import { fileFound } from '../runtime/issue-report.ts'
 import { canPushToKage } from '../runtime/repo-access.ts'
 import { reportsToday } from '../core/issue-report.ts'
-import { log } from '../runtime/log.ts'
+import { log, tapLog } from '../runtime/log.ts'
 import type { Ledgers } from '../runtime/ledger.ts'
 import type { Store } from '../runtime/store.ts'
 import type { SessionReport } from '../runtime/tools/report-tools.ts'
@@ -22,6 +22,8 @@ export function selfCheck(o: { code: string; store: Store; ledgers: Ledgers; say
     } } })
   setTimeout(() => void doctor().catch(e => log('doctor check failed', e)), 5 * 60_000).unref()
   const today = () => new Date().toISOString().slice(0, 10)
-  const failures = failureWatch({ store: o.store, say: o.say, events: () => o.ledgers.events(today()), day: today, atLeast: () => o.failureRepeats })
+  const seen = failureSeen()
+  tapLog(args => seen.see(args, Date.now()))
+  const failures = failureWatch({ store: o.store, say: o.say, events: () => o.ledgers.events(today()), day: today, atLeast: () => o.failureRepeats, seen: () => seen.on(today()) })
   return async () => { await failures().catch(e => log('failure count failed', e)); await doctor() }
 }

@@ -34,6 +34,7 @@ type Options = {
   idle: (key: string) => boolean; paused: (now: number) => number | undefined
   openHome?: (owners: string[], name: string) => Promise<string>
   tripwires: () => Config['tripwires']
+  readRoutes?: () => Record<string, string>
 }
 type Granted = { grants: Map<string, string[]>; models: Map<string, string>; allows: Map<string, string[]>; refused: boolean }
 type Caps = { each: ReturnType<typeof dailyCap>; total: ReturnType<typeof totalCap>; chain: ReturnType<typeof chainCap> }
@@ -142,7 +143,7 @@ export function hubKagelets(o: Options) {
     event: (who, detail) => ledgers.event({ kind: 'objective', who, trace: '', chain: '', detail }) })
   const reviewHeld = reviewOf(o, dir)
   const board = (key: string) => { const k = parsed().find(x => x.key === key); return k && measures.board(k.name, k.objective) }
-  const manager = kageletManager({ dir, max: h.max, ledgers, sync: syncNow, runNow: o.runNow, store, envCommand: kl.dbRead?.command ?? undefined, log, measures, ...(kl.ownersMax !== undefined && { ownersMax: kl.ownersMax }), ...(o.openHome && { openHome: o.openHome }) })
+  const manager = kageletManager({ dir, max: h.max, ledgers, sync: syncNow, runNow: o.runNow, store, envCommand: kl.dbRead?.command ?? undefined, log, measures, ...(o.readRoutes && { routes: o.readRoutes }), ...(kl.ownersMax !== undefined && { ownersMax: kl.ownersMax }), ...(o.openHome && { openHome: o.openHome }) })
   const notes = ownerNotes(store, () => ({ kept: kl.notesKept ?? NOTE_CAP.kept, chars: kl.noteChars ?? NOTE_CAP.chars }))
   const routes = kageletRoutes({ dir, store, ledgers, runs: o.runs, deliver: kageletDeliver(notes, o.toSession, board),
     idle: o.idle, granted: key => g.grants.has(key), paused: o.paused, capUsd: h.caps.each, chainUsd: h.caps.chain, log, memory: name => kmem.notes(name), done: incidents.ended })

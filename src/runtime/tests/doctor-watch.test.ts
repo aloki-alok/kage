@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, writeFileSync, chmodSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { doctorWatch, failureWatch, runDoctor } from '../doctor-watch.ts'
+import { doctorWatch, failureSeen, failureWatch, runDoctor } from '../doctor-watch.ts'
 
 function setup(outs: string[], sent = true, o: { fileOk?: () => boolean; canFile?: boolean; clock?: { t: number } } = {}) {
   const saved = new Map<string, unknown>(), dms: string[] = [], events: string[] = [], filed: string[] = []
@@ -102,4 +102,27 @@ test('failureWatch DMs a failure that repeated past report.failureRepeats once, 
   await watch(); await watch()
   assert.equal(dms.length, 2)
   assert.match(dms[1]!, /meetbot_unreachable: 3 times/)
+})
+
+test('the failure DM names the failing job, its times and its last error line, from the log lines that counted it (#775)', async () => {
+  const seen = failureSeen(), dms: string[] = [], day = new Date(2026, 10, 24, 12, 25).toISOString().slice(0, 10)
+  for (const [h, m] of [[9, 10], [10, 15], [11, 20], [12, 25]] as const) seen.see(['tripwire probe failed', 'job-a1', 'exit 1', 'psql: CalledProcessError'], new Date(2026, 10, 24, h, m).getTime())
+  seen.see(['session ended'], new Date(2026, 10, 24, 12, 30).getTime())
+  seen.see(['a plain line', 'job-a1'], new Date(2026, 10, 24, 12, 31).getTime())
+  const watch = failureWatch({
+    events: () => Array.from({ length: 4 }, () => ({ kind: 'error', detail: 'probe_failed' })), day: () => day, atLeast: () => 3,
+    seen: () => seen.on(day),
+    store: { load: () => undefined, save: () => {} },
+    say: async t => { dms.push(t); return true },
+  })
+  await watch()
+  assert.match(dms[0]!, /• probe_failed: 4 times, last at 10:15, 11:20, 12:25\. Last error: job-a1 exit 1 psql: CalledProcessError/)
+  assert.deepEqual(Object.keys(seen.on(day)).sort(), ['probe_failed', 'session_ended'])
+  assert.deepEqual(seen.on('2026-11-30'), {})
+})
+
+test('failure lines in the same minute record one time, and a multi-line error becomes one line (#775)', () => {
+  const seen = failureSeen(), t = new Date(2026, 10, 24, 9, 10).getTime(), day = new Date(t).toISOString().slice(0, 10)
+  for (let i = 0; i < 5; i++) seen.see(['job x failed', new Error('boom\n  at line two')], t + i * 1000)
+  assert.deepEqual(seen.on(day).hub_job, { at: ['09:10'], last: 'boom at line two' })
 })

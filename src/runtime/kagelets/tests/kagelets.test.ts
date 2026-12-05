@@ -127,7 +127,7 @@ test('no more than the cap run: past it, a kagelet is logged and gets no schedul
   assert.match(logs.join('\n'), /c does not run: .*2 kagelets/)
 })
 
-function manager(max = 10, envCommand?: string, openHome?: (owners: string[], name: string) => Promise<string>, ownersMax?: number) {
+function manager(max = 10, envCommand?: string, openHome?: (owners: string[], name: string) => Promise<string>, ownersMax?: number, routes?: Record<string, string>) {
   const dir = mkdtempSync(`${tmpdir()}/spec-`)
   const ran: string[] = [], synced: number[] = [], logs: string[] = [], grants: string[][] = []
   const reports: string[] = []
@@ -137,7 +137,7 @@ function manager(max = 10, envCommand?: string, openHome?: (owners: string[], na
     dir, max, ledgers: { events: () => [], text: (n: string) => n === 'reports' ? reports.join('') : '', add: (n, cells) => { if (n === 'grants') grants.push(cells) } },
     sync: now => { synced.push(now) },
     runNow: id => { ran.push(id); return undefined },
-    store, envCommand, log: l => logs.push(l), ...(openHome && { openHome }), ...(ownersMax !== undefined && { ownersMax }),
+    store, envCommand, log: l => logs.push(l), ...(openHome && { openHome }), ...(ownersMax !== undefined && { ownersMax }), ...(routes && { routes: () => routes }),
     measures: { approved: n => measured[n], approve: (n, c) => c.includes('changed-under-pin') ? 'the file changed' : void (measured[n] = c), forget: n => { delete measured[n] } },
   })
   return { dir, m, ran, synced, reports, store, logs, grants, measured }
@@ -381,6 +381,19 @@ test('a kagelet never gets a read command the install does not already have', as
   assert.equal(readCommand(undefined, one.store, 'calls'), '~/bin/only-sql')
   assert.deepEqual(o.cards, [])
   assert.doesNotMatch(JSON.stringify([...t.grants, ...one.grants]) + t.logs.join('') + one.logs.join(''), /-sql/)
+})
+
+test('a kagelet that names one of the owner\'s read routes reads that database, past the install\'s kagelet command', async () => {
+  const t = manager(10, '~/bin/gtm-sql', undefined, undefined, { prod: '~/bin/prod-sql', gtm: '~/bin/gtm-sql' }), o = owner(true)
+  assert.match(await t.m.manage({ action: 'save', name: 'calls', ...calls, read_command: 'prod' }, 1, o.ask), /saved calls/)
+  assert.equal(readCommand('~/bin/gtm-sql', t.store, 'calls'), '~/bin/prod-sql')
+  assert.match(await t.m.manage({ action: 'save', name: 'calls', ...calls, schedule: '0 10 * * *' }, 2, o.ask), /saved calls/)
+  assert.equal(readCommand('~/bin/gtm-sql', t.store, 'calls'), '~/bin/prod-sql')
+  assert.match(await t.m.manage({ action: 'save', name: 'other', ...calls }, 3, o.ask), /saved other/)
+  assert.equal(readCommand('~/bin/gtm-sql', t.store, 'other'), '~/bin/gtm-sql')
+  assert.match(await t.m.manage({ action: 'save', name: 'odd', ...calls, read_command: 'billing' }, 4, o.ask), /not saved: a kagelet never gets a read command the install does not already have/)
+  assert.deepEqual(o.cards, [])
+  assert.doesNotMatch(JSON.stringify(t.grants) + t.logs.join(''), /-sql/)
 })
 
 test('removing the last db_read kagelet keeps the read command the owner approved, so the next one may use it', async () => {

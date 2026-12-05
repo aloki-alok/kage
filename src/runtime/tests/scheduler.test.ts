@@ -740,3 +740,69 @@ test('a schedule keeps its own model, checked when it is saved, and only for a r
   t.s.add('C1:5.5', { ...job, id: 'j6' }, now)
   assert.equal('model' in t.store.schedules().find(x => x.id === 'j6')!, false)
 })
+
+test('a job made to replace another removes it when it first runs, so both never run (#777)', () => {
+  const t = setup()
+  const now = at('2026-11-16T10:01:00')
+  assert.equal(t.s.add('C1:5.5', job, now), undefined)
+  assert.equal(t.s.add('C1:5.5', { ...job, id: 'j2', cron: '0 * * * *', replaces: 'j1' }, now), undefined)
+  t.s.tick(at('2026-11-16T10:15:05'))
+  assert.deepEqual(t.store.schedules().map(s => s.id).sort(), ['j1', 'j2'])
+  t.s.tick(at('2026-11-16T11:00:05'))
+  assert.deepEqual(t.store.schedules().map(s => s.id), ['j2'])
+  assert.equal(t.store.jobState('j2').replaces, undefined)
+  const runs = t.ran.length
+  t.s.tick(at('2026-11-16T11:15:05'))
+  assert.equal(t.ran.length, runs)
+})
+
+test('a replacing job whose first run reaches no session keeps the old job until a run lands (#777)', () => {
+  const t = setup()
+  const now = at('2026-11-16T10:01:00')
+  t.s.add('C1:5.5', job, now)
+  t.s.add('C1:5.5', { ...job, id: 'j2', cron: '0 * * * *', replaces: 'j1' }, now)
+  t.fresh.failing = true
+  t.s.tick(at('2026-11-16T11:00:05'))
+  assert.deepEqual(t.store.schedules().map(s => s.id).sort(), ['j1', 'j2'])
+  assert.equal(t.store.jobState('j2').replaces, 'j1')
+})
+
+test('replaces names a job in the same thread, not itself, a twin or a twinned job (#777)', () => {
+  const t = setup()
+  const now = at('2026-11-16T10:00:00')
+  assert.equal(t.s.add('C1:5.5', job, now), undefined)
+  assert.equal(t.s.add('C2:1.1', { ...job, id: 'k1' }, now), undefined)
+  assert.match(t.s.add('C1:5.5', { ...job, id: 'x1', replaces: 'nope' }, now) ?? '', /no job nope in this thread to replace/)
+  assert.match(t.s.add('C1:5.5', { ...job, id: 'x5', replaces: 'x5' }, now) ?? '', /no job x5 in this thread to replace/)
+  assert.match(t.s.add('C1:5.5', { ...job, id: 'x2', replaces: 'k1' }, now) ?? '', /no job k1 in this thread to replace/)
+  assert.equal(t.s.add('C1:5.5', { ...job, id: 'tw', shadow: { of: 'j1', live: 'l' } }, now), undefined)
+  assert.match(t.s.add('C1:5.5', { ...job, id: 'x3', replaces: 'tw' }, now) ?? '', /twin pair/)
+  assert.match(t.s.add('C1:5.5', { ...job, id: 'x4', replaces: 'j1' }, now) ?? '', /twin pair/)
+})
+
+test('a watch that replaces a clock job and wakes in the tick the clock job is due stops that job from running in the same tick (#777)', () => {
+  const t = setup()
+  t.s.add('C1:5.5', job, at('2026-11-16T10:00:00'))
+  t.s.add('C1:5.5', { ...watch, id: 'w2', replaces: 'j1' }, at('2026-11-16T10:00:00'))
+  t.s.tick(at('2026-11-16T10:13:00'))
+  t.advance(at('2026-11-16T10:13:30'))
+  t.s.heard({ chat: 'C1', thread: '5.5', quoted: '> [other:U9 7.7] org 12 is down' })
+  t.s.tick(at('2026-11-16T10:15:05'))
+  assert.deepEqual(t.sent.map(([key]) => key), ['C1:5.5'])
+  assert.deepEqual(t.store.schedules().map(s => s.id), ['w2'])
+})
+
+test('a replaced job that is paused or gone when the new job runs keeps the link, so it is removed once it is back (#777)', () => {
+  const t = setup()
+  const now = at('2026-11-16T10:01:00')
+  t.s.add('C1:5.5', job, now)
+  t.s.add('C1:5.5', { ...job, id: 'j2', cron: '0 * * * *', replaces: 'j1' }, now)
+  const j1 = t.store.schedules().find(s => s.id === 'j1')!
+  t.store.removeSchedule('j1')
+  t.s.tick(at('2026-11-16T11:00:05'))
+  assert.equal(t.store.jobState('j2').replaces, 'j1')
+  t.store.addSchedule(j1)
+  t.s.tick(at('2026-11-16T12:00:05'))
+  assert.deepEqual(t.store.schedules().map(s => s.id), ['j2'])
+  assert.equal(t.store.jobState('j2').replaces, undefined)
+})
