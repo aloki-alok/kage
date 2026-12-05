@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join, relative, resolve } from 'node:path'
 
 type RunNpm = (args: string[]) => boolean
 type AppBuild = { ready: true } | { failed: string }
@@ -20,8 +20,19 @@ function sourceHash(appDir: string): string {
     }
   }
   walk('')
-  hash.update(BUNDLED_FROM_OUTSIDE).update('\0').update(readFileSync(join(appDir, BUNDLED_FROM_OUTSIDE)))
+  for (const path of importClosure(join(appDir, BUNDLED_FROM_OUTSIDE))) hash.update(relative(appDir, path)).update('\0').update(readFileSync(path)).update('\0')
   return hash.digest('hex')
+}
+
+function importClosure(entry: string): string[] {
+  const seen = new Set<string>()
+  const visit = (path: string) => {
+    if (seen.has(path)) return
+    seen.add(path)
+    for (const [, spec] of readFileSync(path, 'utf8').matchAll(/\bfrom\s+'(\.[^']+)'/g)) visit(resolve(dirname(path), spec!))
+  }
+  visit(entry)
+  return [...seen].sort()
 }
 
 export function ensureAppBuilt(appDir: string, npm: RunNpm): AppBuild {

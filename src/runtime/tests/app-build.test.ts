@@ -9,7 +9,8 @@ const sourceTree = () => {
   const root = mkdtempSync(join(tmpdir(), 'kage-app-build-')), app = join(root, 'app')
   mkdirSync(join(app, 'screens'), { recursive: true })
   mkdirSync(join(root, 'src', 'core'), { recursive: true })
-  writeFileSync(join(root, 'src', 'core', 'app-contract.ts'), 'export const APP_PORT = 1')
+  writeFileSync(join(root, 'src', 'core', 'app-contract.ts'), "export { MAIN_CHAT } from './conversations.ts'\nexport const APP_PORT = 1")
+  writeFileSync(join(root, 'src', 'core', 'conversations.ts'), "export const MAIN_CHAT = 'main'")
   writeFileSync(join(app, 'package.json'), '{}')
   writeFileSync(join(app, 'package-lock.json'), '{}')
   writeFileSync(join(app, 'screens', 'home.tsx'), 'export {}')
@@ -57,7 +58,16 @@ test('an update that changes only the app contract, which the page bundles, buil
   const app = sourceTree(), npm = fakeNpm(app)
   ensureAppBuilt(app, npm.run)
   npm.calls.length = 0
-  writeFileSync(join(app, '..', 'src', 'core', 'app-contract.ts'), 'export const APP_PORT = 2')
+  writeFileSync(join(app, '..', 'src', 'core', 'app-contract.ts'), "export { MAIN_CHAT } from './conversations.ts'\nexport const APP_PORT = 2")
+  ensureAppBuilt(app, npm.run)
+  assert.deepEqual(npm.calls, ['ci', 'run build'])
+})
+
+test('an update that changes only a file the app contract re-exports from builds the page again', () => {
+  const app = sourceTree(), npm = fakeNpm(app)
+  ensureAppBuilt(app, npm.run)
+  npm.calls.length = 0
+  writeFileSync(join(app, '..', 'src', 'core', 'conversations.ts'), "export const MAIN_CHAT = 'dm'")
   ensureAppBuilt(app, npm.run)
   assert.deepEqual(npm.calls, ['ci', 'run build'])
 })
