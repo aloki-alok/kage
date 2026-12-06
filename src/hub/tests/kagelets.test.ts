@@ -143,7 +143,7 @@ test('the hub measures a job\'s objective on the same clock, and a removed job l
   for (const id of ['j1', 'j2', 'j3']) { store.addSchedule(job(id)); assert.equal(kag.jobGoals.approve(id, measure), undefined) }
   await kag.measure(0)
   assert.match(kag.jobGoals.board(job('j1'))!, /^Objective: No stale items\nNumber: 4 \(target <= 0, not met\)/)
-  assert.deepEqual(kag.trends().map(t => [t.who, t.key, t.value, t.movedAt]), [['job j1', 'CTEST1:1.1', 4, 0], ['job j2', 'CTEST1:1.1', 4, 0], ['job j3', 'CTEST1:1.1', 4, 0]])
+  assert.deepEqual(kag.trends(0).map(t => [t.who, t.key, t.value, t.movedAt]), [['job j1', 'CTEST1:1.1', 4, 0], ['job j2', 'CTEST1:1.1', 4, 0], ['job j3', 'CTEST1:1.1', 4, 0]])
   store.removeSchedule('j1')
   store.removeSchedule('j2')
   store.removeSchedule('j3')

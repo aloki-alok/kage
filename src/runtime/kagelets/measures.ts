@@ -4,6 +4,7 @@ import { buildProbe, tripwireCfg, type TripwireSettings } from '../probe-jobs.ts
 import { pin, runProbe } from '../probes.ts'
 import type { Store } from '../store.ts'
 
+const STALE_RUNS = 3
 type Measured = { name: string; by: 'owner' | 'kage'; paused: boolean; objective?: Objective }
 
 export function kageletMeasures(o: {
@@ -37,7 +38,11 @@ export function kageletMeasures(o: {
     approve,
     approved: (name: string) => { const p = approved()[name]; return p && !pinsChanged(p.pins, pin(p.command)).length ? p.command : undefined },
     readings: (name: string) => trend(name),
-    lastMoved: (name: string) => readings()[name]?.moved,
+    lastMoved(name: string, measure: string, now: number) {
+      const r = readings()[name], last = r?.list.at(-1)
+      if (r?.measure !== measure || !last || last.value === undefined || !(now - last.at <= STALE_RUNS * o.settings().measureMinutes * 60_000)) return undefined
+      return r.moved
+    },
     known: () => [...new Set([...Object.keys(readings()), ...Object.keys(approved())])],
     board: (name: string, objective: Objective | undefined) => objective && scoreboard(objective, trend(name, objective.measure)),
     forget(name: string) {
