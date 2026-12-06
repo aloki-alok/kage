@@ -65,8 +65,10 @@ function pauseAll(d: Deps): Answer {
   const jobs = d.store.schedules()
   if (!jobs.length) return { text: 'No job runs, so nothing was paused.' }
   const isTwin = (id: string) => d.store.jobState(id).shadow !== undefined
-  for (const s of [...jobs.filter(s => isTwin(s.id)), ...jobs.filter(s => !isTwin(s.id))]) pause(d, s.id, true)
-  return { text: `Paused ${jobs.length} job${jobs.length === 1 ? '' : 's'}. They keep their state, and kage schedule resume-all brings them back.` }
+  const answers = [...jobs.filter(s => isTwin(s.id)), ...jobs.filter(s => !isTwin(s.id))].map(s => pause(d, s.id, true))
+  const done = answers.filter(a => 'text' in a).length
+  const refused = answers.flatMap(a => 'refused' in a ? [`Not paused: ${a.refused}.`] : [])
+  return { text: [`Paused ${done} job${done === 1 ? '' : 's'}. They keep their state, and kage schedule resume-all brings them back.`, ...refused].join(' ') }
 }
 
 function resumeAll(d: Deps): Answer {
