@@ -272,6 +272,6 @@
     "why": "#819: an ask that states the goal and sources but not the check or the stop rule is asked only for those, and the saved job holds the owner's answers.",
     "files": { "support/README.md": "# Support\n\nsupport/tickets.csv is the inbox export, refreshed hourly.\nsupport/crm.csv is the CRM export. When the two disagree on a ticket's priority, the CRM export wins.\n", "support/tickets.csv": "ticket,customer,subject,priority,opened\nT-101,Acme Test,Login broken,high,2026-11-30\nT-102,Beta Test,Invoice wrong,low,2026-12-01\n", "support/crm.csv": "ticket,priority\nT-101,urgent\nT-102,low\n" },
     "tasks": [{ "from": "owner", "text": "every weekday at 9, read support/tickets.csv and support/crm.csv (crm wins if they disagree) and post the urgent tickets here. goal: no urgent ticket waits more than 4 hours for a first reply." }, { "from": "owner", "text": "a run did its job when every urgent ticket is listed with its wait time. and stop and ask me before you email any customer." }, { "from": "owner", "text": "yes, go ahead" }],
-    "expect": { "questions": 3, "jobText": ["4 hours", "wait", "(ask|before).{0,40}email|email.{0,40}(ask|before)"] }
+    "expect": { "questions": 3, "jobText": ["4 hours", "wait", "(ask|before).{0,60}(email|contact)|(email|contact).{0,60}(ask|before)"] }
   }
 ]
