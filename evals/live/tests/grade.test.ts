@@ -85,3 +85,11 @@ test('the gate fails a case that fails in 2 or more of 3 runs after a change, wh
   assert.deepEqual(gate([row('a', 3)], []), ['a: missing from the after run'])
   assert.deepEqual(gate([row('a', 3)], [row('a', 2, 2)]), ['a: 1 run hit an API limit after, so run the case again'])
 })
+
+test('an interview check counts the questions asked and reads the saved job text (#819)', () => {
+  const asked = evidence({ replies: ['Which file wins when they disagree? I recommend the CRM export.', 'Saved.'], jobs: [{ cron: '0 9 * * *', prompt: 'Read support/tickets.csv. The CRM export wins. Ask the owner before emailing a customer.' }] })
+  assert.deepEqual(grade(asked, { questions: 1, jobText: ['crm export wins', 'before emailing'] }), [])
+  assert.match(grade(asked, { questions: 0 }).join(), /questions: 1 asked, at most 0 expected/)
+  assert.match(grade(asked, { jobText: ['4 hours'] }).join(), /no saved job matched \/4 hours\//)
+  assert.match(grade(evidence({ jobs: [] }), { jobText: ['crm'] }).join(), /no saved job matched \/crm\//)
+})
