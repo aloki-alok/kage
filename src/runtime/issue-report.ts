@@ -51,22 +51,27 @@ const Reverts = z.array(z.object({ url: z.string(), mergedAt: z.string() }))
 const Events = z.array(z.object({ event: z.string(), created_at: z.string() }))
 type Found = Omit<WorkResult, 'place'> & { key: string }
 
-export const ghWorkResults = (sh: Run = run) => async (links: { key: string; ref: string }[], since: string): Promise<Found[]> => {
+async function linkedWork(sh: Run, key: string, ref: string, since: string): Promise<Found | undefined> {
   const after = (at: string | null | undefined) => !!at && Date.parse(at) >= Date.parse(since)
+  const [repo, n] = ref.split('#') as [string, string]
+  const it = Issue.parse(JSON.parse(await sh('gh', ['api', `repos/${repo}/issues/${n}`])))
+  const base = { key, ref, url: it.html_url }
+  if (it.pull_request?.merged_at) {
+    const revert = Reverts.parse(JSON.parse(await sh('gh', ['pr', 'list', '--repo', repo, '--state', 'merged', '--search', `"Reverts ${ref}" in:body`, '--json', 'url,mergedAt']))).find(r => after(r.mergedAt))
+    return revert && { kind: 'reverted', ...base, by: revert.url }
+  }
+  if (it.pull_request) return it.state === 'closed' && after(it.closed_at) ? { kind: 'closed', ...base } : undefined
+  if (it.state !== 'open') return undefined
+  const reopened = Events.parse(JSON.parse(await sh('gh', ['api', `repos/${repo}/issues/${n}/events`]))).some(e => e.event === 'reopened' && after(e.created_at))
+  return reopened ? { kind: 'reopened', ...base } : undefined
+}
+
+export const ghWorkResults = (sh: Run = run) => async (links: { key: string; ref: string }[], since: string): Promise<Found[]> => {
   const found: Found[] = []
   for (const { key, ref } of links) {
-    const [repo, n] = ref.split('#') as [string, string]
     try {
-      const it = Issue.parse(JSON.parse(await sh('gh', ['api', `repos/${repo}/issues/${n}`])))
-      const base = { key, ref, url: it.html_url }
-      if (it.pull_request?.merged_at) {
-        const revert = Reverts.parse(JSON.parse(await sh('gh', ['pr', 'list', '--repo', repo, '--state', 'merged', '--search', `"Reverts ${ref}" in:body`, '--json', 'url,mergedAt']))).find(r => after(r.mergedAt))
-        if (revert) found.push({ kind: 'reverted', ...base, by: revert.url })
-      } else if (it.pull_request) {
-        if (it.state === 'closed' && after(it.closed_at)) found.push({ kind: 'closed', ...base })
-      } else if (it.state === 'open' && Events.parse(JSON.parse(await sh('gh', ['api', `repos/${repo}/issues/${n}/events`]))).some(e => e.event === 'reopened' && after(e.created_at))) {
-        found.push({ kind: 'reopened', ...base })
-      }
+      const work = await linkedWork(sh, key, ref, since)
+      if (work) found.push(work)
     } catch (e) { log('dream could not read linked work', ref, e) }
   }
   return found
