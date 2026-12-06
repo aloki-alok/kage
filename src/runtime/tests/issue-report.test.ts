@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { fileFound, issueReporter } from '../issue-report.ts'
+import { fileFound, ghIssueLinks, issueReporter } from '../issue-report.ts'
 
 test('the reporter reads the repo from the checkout origin, and files with gh, the body on stdin', async () => {
   const calls: [string, string[], string | undefined][] = []
@@ -50,4 +50,14 @@ test('a bug the hub found itself is filed once, and a repeat with the same finge
   assert.deepEqual(await fileFound(rep, r), { outcome: 'commented', repo: 'a/kage', url: 'https://github.com/a/kage/issues/7' })
   assert.deepEqual([filed.length, comments], [1, [7]])
   assert.deepEqual(await fileFound({ ...rep, repo: async () => undefined }, r), { outcome: 'no repo', repo: '', url: '' })
+})
+
+test('a repo counts as public only when GitHub says private is false, and the thread link goes on stdin (#820)', async () => {
+  const calls: string[][] = []
+  const links = (out: string) => ghIssueLinks(async (cmd, args, input) => { calls.push([cmd, ...args, input ?? '']); return out })
+  assert.equal(await links('false\n').visible('test-org/app'), true)
+  assert.equal(await links('true\n').visible('test-org/app'), false)
+  assert.equal(await links('').visible('test-org/app'), false)
+  await links('').comment('test-org/app', 42, 'Slack thread for this issue: https://x/C1/5.5')
+  assert.deepEqual(calls.at(-1), ['gh', 'issue', 'comment', '42', '--repo', 'test-org/app', '--body-file', '-', 'Slack thread for this issue: https://x/C1/5.5'])
 })

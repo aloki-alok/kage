@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process'
 import { issueBody, reportFingerprint, repoFromRemote, type IssueReport } from '../core/issue-report.ts'
 import type { SessionReport } from './tools/report-tools.ts'
+import type { IssueLinks } from './tools/issue-link-tools.ts'
 
 type Run = (cmd: string, args: string[], input?: string) => Promise<string>
 
@@ -36,3 +37,8 @@ export async function fileFound(r: Omit<SessionReport, 'names'>, report: IssueRe
   const { labels, body } = issueBody(report, r.system, fingerprint)
   return { outcome: 'filed', repo, url: await r.file(repo, report.title, body, labels) }
 }
+
+export const ghIssueLinks = (sh: Run = run): IssueLinks => ({
+  visible: async repo => (await sh('gh', ['api', `repos/${repo}`, '--jq', '.private'])).trim() === 'false',
+  comment: async (repo, number, body) => { await sh('gh', ['issue', 'comment', String(number), '--repo', repo, '--body-file', '-'], body) },
+})
