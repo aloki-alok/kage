@@ -73,7 +73,7 @@ test('a clock job a model runs often is listed with its spend and the probe comm
   assert.doesNotMatch(text, /cc in/)
 })
 
-test('a probe, an event job, a reply watch, a one-shot and a job that ran under 20 times are not listed as polls', () => {
+test('a probe, an event job, a reply watch, a one-shot, a job under 20 runs and a job with no lane of its own are not listed as polls', () => {
   const lane = (id: string) => `C1:1.1#side-job-${id}`
   const ids = ['pr', 'ev', 're', 'on', 'lo']
   const costs = ids.map(id => tsvRow([at(now - DAY), lane(id), '5', '5'])).join('')
@@ -84,7 +84,9 @@ test('a probe, an event job, a reply watch, a one-shot and a job that ran under 
     { ...sched('re'), lane: true as const, cron: '@reply' },
     { ...sched('on'), lane: true as const, recurring: false },
     { ...sched('lo'), lane: true as const },
+    sched('th'),
   ]
-  const ran = ['pr', 'ev', 're', 'on'].map(id => runs(id, 'C1:1.1', 40)).join('') + runs('lo', 'C1:1.1', 19)
-  assert.doesNotMatch(retro({ ...base, schedules: jobs, runs: ran, posted, costs }).join('\n'), /Jobs a model polls/)
+  const ran = ['pr', 'ev', 're', 'on', 'th'].map(id => runs(id, 'C1:1.1', 40)).join('') + runs('lo', 'C1:1.1', 19)
+  const thread = tsvRow([at(now - DAY), 'C1:1.1', '7', '7'])
+  assert.doesNotMatch(retro({ ...base, schedules: jobs, runs: ran, posted, costs: costs + thread }).join('\n'), /Jobs a model polls/)
 })

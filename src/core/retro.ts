@@ -48,7 +48,7 @@ function pollJobs(schedules: Schedule[], runs: Map<string, number>, spent: { key
   const usd = new Map(spent.map(s => [s.key, s.usd]))
   const found = schedules
     .filter(s => s.recurring && !s.trigger && s.cron !== REPLY && s.cron !== EVENT && (runs.get(s.id) ?? 0) >= MANY_RUNS)
-    .map(s => ({ s, ran: runs.get(s.id)!, usd: usd.get(jobLane(s.key, s.id)) ?? 0 }))
+    .map(s => ({ s, ran: runs.get(s.id)!, usd: s.lane && !s.key.includes('#') ? usd.get(jobLane(s.key, s.id)) ?? 0 : 0 }))
     .filter(p => p.usd > 0)
     .sort((a, b) => b.usd - a.usd)
     .slice(0, POLLS_SHOWN)
