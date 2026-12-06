@@ -17,7 +17,7 @@ function setup(o: { tripwires?: Record<string, unknown>; store?: ReturnType<type
   const store = o.store ?? openStore(':memory:')
   store.seen(KEY, { connector: 'slack', chat: 'C1', thread: '5.5', kind: 'channel' }, '#ops', 0)
   const sent: [string, Task][] = [], events: { kind: string; who: string; detail: string }[] = [], pings: string[] = [], failed: Task[] = []
-  const ran: string[] = [], busy = new Set<string>(), blocked = new Set<string>(), dms: string[] = []
+  const ran: string[] = [], busy = new Set<string>(), blocked = new Set<string>(), dms: string[] = [], hold = { on: false }
   const conf = { on: true, timeoutSec: 5, failPing: 3, ...o.tripwires }
   const state = { pingOk: true, delivery: 'sent' as Delivery | 'throw', seenState: [] as (string | undefined)[] }
   const make = () => scheduler({
@@ -31,13 +31,13 @@ function setup(o: { tripwires?: Record<string, unknown>; store?: ReturnType<type
       return state.delivery
     },
     ready: key => blocked.has(key) ? 'blocked' : busy.has(key) ? 'busy' : 'ready',
-    trusted: () => true,
+    trusted: () => true, held: () => hold.on,
     tripwires: () => conf, event: e => events.push(e), ping: async (s, text) => { if (!state.pingOk) return false; pings.push(`${s.id}: ${text}`); return true }, owner: text => dms.push(text),
   })
   const data = join(dir, 'data.txt'), script = join(dir, 'probe.sh')
   writeFileSync(data, 'one\n'); writeFileSync(script, `cat ${data}\n`)
   const tw = (action: string) => events.filter(e => e.kind === 'tripwire' && e.detail.startsWith(`${action} `))
-  return { dir, store, s: make(), make, sent, events, pings, dms, failed, ran, busy, blocked, conf, state, tw, data, script, command: `sh ${script}` }
+  return { dir, store, s: make(), make, hold, sent, events, pings, dms, failed, ran, busy, blocked, conf, state, tw, data, script, command: `sh ${script}` }
 }
 type T = ReturnType<typeof setup>
 const add = (t: T, probe: Record<string, unknown> = { command: t.command }, extra: Record<string, unknown> = {}) =>
@@ -189,6 +189,19 @@ test('a busy job lane holds the wake without losing it', async () => {
   assert.equal(t.sent.length, 0)
   t.busy.clear()
   await tick(t, 3)
+  assert.equal(t.sent.length, 1)
+})
+
+test('a budget hold keeps a probe wake for after the hold, and never tells the owner the thread is held', async () => {
+  const t = setup({ tripwires: { failPing: 2 } })
+  await baseline(t)
+  writeFileSync(t.data, 'two\n')
+  t.hold.on = true
+  for (const n of [2, 3, 4]) await tick(t, n)
+  assert.equal(t.sent.length, 0)
+  assert.deepEqual(t.dms, [])
+  t.hold.on = false
+  await tick(t, 5)
   assert.equal(t.sent.length, 1)
 })
 

@@ -29,6 +29,7 @@ type Options = {
   trusted: (key: string) => boolean
   ran?: (s: Schedule, at: number) => void
   board?: (s: Schedule) => string | undefined
+  held?: (now: number) => boolean
   tripwires?: () => TripwireSettings
   event?: (e: { kind: 'tripwire'; who: string; trace: string; detail: string }) => void
   ping?: (s: Schedule, text: string) => Promise<boolean>
@@ -99,6 +100,7 @@ function run(k: Clock, s: Schedule, content: string, fromOwner = s.fromOwner, no
 }
 
 function probeWake(k: Clock, s: Schedule, text: string, now: number) {
+  if (k.o.held?.(now)) return 'busy'
   const r = k.o.ready(laneOf(s))
   if (r === 'blocked') return 'blocked'
   if (r === 'busy' && now - (k.wakeSince.get(s.id) ?? k.wakeSince.set(s.id, now).get(s.id)!) < BUSY_WAIT) return 'busy'
@@ -147,6 +149,7 @@ function runWoken(k: Clock, id: string, w: Woken, s: Schedule, now: number) {
 }
 
 function wakeSettled(k: Clock, now: number, onTick: boolean) {
+  if (k.o.held?.(now)) return
   const byId = new Map(k.store.schedules().map(s => [s.id, s]))
   wakeWatches(k, now, byId)
   for (const [id, w] of [...k.woken]) {
@@ -183,7 +186,7 @@ function dropEnded(k: Clock, drop: string[], firing: Set<string>) {
 function fireOne(k: Clock, s: Schedule, now: number, l: Late | undefined, staggerSeconds: number) {
   const { o, store } = k
   if (s.trigger?.kind === 'probe' && tripwireCfg(o.tripwires?.() ?? {}).on) { store.fired(s.id, now); k.probes.start(s, now); return }
-  const r = o.ready(laneOf(s))
+  const r = o.held?.(now) ? 'blocked' : o.ready(laneOf(s))
   if (r === 'blocked') { k.dueSince.delete(s.id); return }
   if (r === 'busy' && now - (k.dueSince.get(s.id) ?? k.dueSince.set(s.id, now).get(s.id)!) < BUSY_WAIT) return
   if (l && now < k.nextLate) return

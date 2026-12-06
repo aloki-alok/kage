@@ -26,6 +26,7 @@ function setup(result: Delivery = 'sent', catchUp?: { hours: number; staggerSeco
   const project = mkdtempSync(join(tmpdir(), 'kage-job-'))
   const fresh = { every: 20, carry: 5, chars: 500, posted: '', lanes: true, failing: false }
   const clock = { t: 0 }
+  const hold = { on: false }
   const timers: { at: number; fn: (now: number) => void }[] = []
   const s = scheduler({
     job: { end: k => ended.push(k), freshEvery: () => fresh.every, carryCount: () => fresh.carry, carryChars: () => fresh.chars, laneDefault: () => fresh.lanes, posted: () => fresh.posted, project, ...(catchUp && { catchUp: () => catchUp }) },
@@ -34,6 +35,7 @@ function setup(result: Delivery = 'sent', catchUp?: { hours: number; staggerSeco
     ready: key => blocked.has(key) ? 'blocked' : busy.has(key) ? 'busy' : 'ready',
     trusted: key => owner.has(key),
     now: () => clock.t,
+    held: () => hold.on,
     soon: (fn, ms) => { timers.push({ at: clock.t + ms, fn }) },
     ...(board && { board }),
   })
@@ -41,7 +43,7 @@ function setup(result: Delivery = 'sent', catchUp?: { hours: number; staggerSeco
     clock.t = to
     for (const x of timers.filter(x => x.at <= to)) { timers.splice(timers.indexOf(x), 1); x.fn(to) }
   }
-  return { project, store, s, ended, fresh, sent, failed, ran, busy, blocked, owner, breakAt: (k: string) => { breakOn = k }, advance }
+  return { project, store, s, ended, hold, fresh, sent, failed, ran, busy, blocked, owner, breakAt: (k: string) => { breakOn = k }, advance }
 }
 const job = { id: 'j1', cron: '*/15 * * * *', prompt: 'check the queue', recurring: true }
 const at = (s: string) => new Date(s).getTime()
@@ -830,4 +832,24 @@ test('a job with an objective sees the number and its trend in every run; a job 
   assert.match(content('j1'), /Since the last measure: 5 to 3, down 2, toward the target\./)
   assert.match(content('j1'), /check the queue$/)
   assert.doesNotMatch(content('j2'), /Objective:/)
+})
+
+test('a budget hold keeps clock jobs, event wakes and reply watches from running a turn, loses none, and an owner run now still runs', () => {
+  const t = setup()
+  t.s.add('C1:5.5', job, at('2026-11-03T10:01:00'))
+  t.s.add('C1:5.5', { id: 'e1', cron: EVENT, prompt: 'check the alert', recurring: true, trigger: hook }, at('2026-11-03T10:01:00'))
+  t.s.add('C2:1.1', { id: 'w1', cron: '@reply', prompt: 'answer them', recurring: true }, at('2026-11-03T10:01:00'))
+  t.hold.on = true
+  t.s.wake('e1', ['> one'])
+  t.s.heard({ chat: 'C2', thread: '1.1', quoted: '> hi' })
+  t.s.tick(at('2026-11-03T10:15:05'))
+  t.s.tick(at('2026-11-03T10:30:05'))
+  assert.equal(t.sent.length, 0)
+  assert.deepEqual(t.ran, [])
+  t.s.runNow('j1', at('2026-11-03T10:31:00'))
+  assert.deepEqual(t.sent.map(([k]) => k), ['C1:5.5#side-job-j1'])
+  t.hold.on = false
+  t.s.tick(at('2026-11-03T10:45:05'))
+  assert.deepEqual(t.sent.map(([k]) => k).sort(), ['C1:5.5#side-job-e1', 'C1:5.5#side-job-j1', 'C1:5.5#side-job-j1', 'C2:1.1'].sort())
+  assert.match(t.sent.find(([k]) => k === 'C2:1.1')![1].content, /> hi/)
 })
