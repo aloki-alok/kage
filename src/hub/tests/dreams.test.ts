@@ -134,3 +134,10 @@ test("the dream's task lists the open flags from the ledger (#541)", async () =>
   await n.d().dream(NIGHT)
   assert.match(n.sent[0]!, /f1 wrong deploy\.md \(key CTEST1:1\.1\)/)
 })
+
+test('the dream task names each job or kagelet whose number went flat for 7 days, in its thread\'s place (#821)', async () => {
+  const objective = { objective: 'No stale cards', measure: '/m.sh', target: { op: '<=' as const, n: 0 } }
+  const n = night({ placeOf: k => k === 'CTEST1:1.1' ? '#ops' : k, trends: () => [{ who: 'job a1b2c3d4', key: 'CTEST1:1.1', objective, value: 4, movedAt: NIGHT - 8 * 24 * 3600_000 }] })
+  await n.d().dream(NIGHT)
+  assert.match(n.sent[0]!, /job a1b2c3d4 in #ops: "No stale cards" has stayed at 4 for 8 days, target <= 0/)
+})

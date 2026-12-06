@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process'
 import { readFileSync, statSync, writeFileSync } from 'node:fs'
 import { log } from '../runtime/log.ts'
 import { selfReview } from '../core/ledgers.ts'
-import { chatText, dreamDue, dreamTask, openFlags, threadsSince, type Dismissal, type DreamLesson, type DreamLimits } from '../core/dream.ts'
+import { chatText, dreamDue, dreamTask, openFlags, stalledResults, threadsSince, type Dismissal, type DreamLesson, type DreamLimits, type Trend } from '../core/dream.ts'
 import { applyLessons } from '../runtime/dream-lessons.ts'
 import { dreamInput, dreamsDue, kageletDreamTask } from '../core/kagelets/memory.ts'
 import { kageletRows } from '../core/kagelets/kagelet.ts'
@@ -29,6 +29,7 @@ type Options = {
   deliver: (c: Conversation, task: Task, place: string, lane: Lane) => string | undefined
   toSession: (key: string, task: Task) => string | undefined
   limits: () => DreamLimits
+  trends?: () => (Omit<Trend, 'place'> & { key: string })[]
 }
 type Dreams = { o: Options; dreamt: string; ownsRepo: Promise<boolean> }
 
@@ -50,7 +51,7 @@ async function dream(d: Dreams, now: number) {
   const mistakes = selfReview(o.ledgers.text('waiting', iso), lastDay(o, now), iso, o.placeOf)
   const c: Conversation = { connector: 'slack', chat: o.botDm, kind: 'dm', agentDm: true }
   const task = taskAsOwner({
-    content: dreamTask(o.mem, threads, iso, { dir: `${o.code}/skills`, pr: await d.ownsRepo }, mistakes, o.hasSdk, { own: listMemory(o.mem.own, true), owner: listMemory(o.mem.owner, false) }, openFlags(o.ledgers.text('flags'))),
+    content: dreamTask(o.mem, threads, iso, { dir: `${o.code}/skills`, pr: await d.ownsRepo }, mistakes, o.hasSdk, { own: listMemory(o.mem.own, true), owner: listMemory(o.mem.owner, false) }, openFlags(o.ledgers.text('flags')), stalledResults((o.trends?.() ?? []).map(t => ({ ...t, place: o.placeOf(t.key) })), now)),
     meta: { channel: o.botDm, thread_ts: '', place: `DM with ${o.title} (dream)`, permalink: '' },
     origin: { channel: o.botDm, ts: '' },
     scheduled: true,

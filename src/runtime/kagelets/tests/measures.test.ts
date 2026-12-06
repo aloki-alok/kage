@@ -116,3 +116,24 @@ test('a job\'s readings and approvals are kept apart from a kagelet of the same 
   assert.deepEqual(t.m.readings('fude'), [])
   assert.equal(t.m.approved('fude'), undefined)
 })
+
+test('the hub remembers when each number last changed, so a flat trend is visible past the kept readings (#821)', async () => {
+  const t = setup()
+  const value = join(t.dir, 'value')
+  const cmd = t.script(`echo "value: $(cat ${value})"`)
+  const H = 61 * 60_000
+  for (const [i, v] of ['5', '5', '5', '5', '3', '3'].entries()) { writeFileSync(value, v); await t.m.tick([kagelet(cmd)], i * H) }
+  assert.deepEqual(t.m.lastMoved('fude', cmd, 6 * H), { value: 3, at: 4 * H })
+  assert.equal(t.m.lastMoved('fude', cmd, 9 * H), undefined, 'a number not measured for 3 measure intervals is unknown, not flat')
+  assert.equal(t.m.lastMoved('fude', 'another-command', 6 * H), undefined)
+  assert.equal(t.m.lastMoved('kane', cmd, 6 * H), undefined)
+  writeFileSync(value, 'oops')
+  await t.m.tick([kagelet(cmd)], 6 * H)
+  assert.equal(t.m.lastMoved('fude', cmd, 6 * H), undefined, 'a failed last reading is unknown, not flat')
+  writeFileSync(value, '3')
+  await t.m.tick([kagelet(cmd)], 7 * H)
+  assert.deepEqual(t.m.lastMoved('fude', cmd, 7 * H), { value: 3, at: 4 * H })
+  const other = t.script(`echo "value: $(cat ${value})"`)
+  await t.m.tick([kagelet(other)], 8 * H)
+  assert.deepEqual(t.m.lastMoved('fude', other, 8 * H), { value: 3, at: 8 * H }, 'a new measure starts its own clock')
+})

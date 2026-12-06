@@ -140,7 +140,7 @@ function jobMeasures(o: Options) {
   const m = kageletMeasures({ kind: 'job', store, tripwires: () => o.tripwires() ?? {}, settings: () => ({ measureMinutes: kl.measureMinutes || 60, trendRuns: kl.trendRuns || 5 }),
     event: (who, detail) => ledgers.event({ kind: 'objective', who: `job ${who}`, trace: '', chain: '', detail }) })
   return {
-    approve: m.approve, forget: m.forget,
+    approve: m.approve, forget: m.forget, lastMoved: m.lastMoved,
     board: (s: Schedule) => s.objective && m.board(s.id, s.objective),
     tick(now: number) {
       const jobs = store.schedules(), kept = new Set([...jobs.map(s => s.id), ...['paused-jobs', 'swapped-out'].flatMap(name => Object.keys((store.load(name) ?? {}) as object))])
@@ -174,6 +174,10 @@ export function hubKagelets(o: Options) {
     peopleIn: (chat: string, thread: string) => askable(parsed(), chat, thread).map(k => ({ name: k.name, people: [...k.people ?? [], ...k.owners ?? []] })),
     measure: (now: number) => Promise.all([measures.tick(parsed(), now).catch(e => log('kagelet measure failed', e)), jobGoals.tick(now)]),
     jobGoals,
+    trends: (now = Date.now()) => [
+      ...parsed().flatMap(k => { const m = k.objective && !k.paused && measures.lastMoved(k.name, k.objective.measure, now); return m && k.objective ? [{ who: `kagelet ${k.name}`, key: k.key, objective: k.objective, value: m.value, movedAt: m.at }] : [] }),
+      ...store.schedules().flatMap(s => { const m = s.objective && jobGoals.lastMoved(s.id, s.objective.measure, now); return m && s.objective ? [{ who: `job ${s.id}`, key: s.key, objective: s.objective, value: m.value, movedAt: m.at }] : [] }),
+    ],
     lanes: () => g.grants.keys(),
     grantOf: (key: string) => g.grants.get(key) ?? (key.includes('#side-kagelet-') || key.includes('#side-kdream-') ? [] : undefined),
     modelOf: (key: string) => g.models.get(key),
