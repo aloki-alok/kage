@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process'
 import { readFileSync, statSync, writeFileSync } from 'node:fs'
 import { log } from '../runtime/log.ts'
 import { selfReview } from '../core/ledgers.ts'
-import { chatText, dreamDue, dreamTask, openFlags, stalledResults, threadsSince, type Dismissal, type DreamLesson, type DreamLimits, type Trend } from '../core/dream.ts'
+import { chatText, dreamDue, dreamTask, openFlags, stalledResults, threadsSince, workResultLines, type Dismissal, type DreamLesson, type DreamLimits, type Trend, type WorkResult } from '../core/dream.ts'
 import { applyLessons } from '../runtime/dream-lessons.ts'
 import { dreamInput, dreamsDue, kageletDreamTask } from '../core/kagelets/memory.ts'
 import { kageletRows } from '../core/kagelets/kagelet.ts'
@@ -30,11 +30,28 @@ type Options = {
   toSession: (key: string, task: Task) => string | undefined
   limits: () => DreamLimits
   trends?: () => (Omit<Trend, 'place'> & { key: string })[]
+  workResults?: (links: { key: string; ref: string }[], since: string) => Promise<(Omit<WorkResult, 'place'> & { key: string })[]>
 }
 type Dreams = { o: Options; dreamt: string; ownsRepo: Promise<boolean> }
 
 const KDREAMT = 'kagelet-dream-last', THREADS = 'dream-threads', SPENT = 'dream-kept'
 const lastDay = (o: Options, now: number) => [new Date(now - DAY), new Date(now)].flatMap(t => o.ledgers.events(t.toISOString().slice(0, 10)))
+
+const LINKS_DAYS = 30, LINKS_MAX = 30
+
+async function linkedWork(o: Options, since: string, now: number): Promise<string[]> {
+  if (!o.workResults) return []
+  const cutoff = now - LINKS_DAYS * DAY, seen = new Set<string>()
+  const links = o.ledgers.text('issue-links').split('\n').flatMap(line => {
+    const [at, key, ref] = line.split('\t')
+    if (!at || !key || !ref || !(Date.parse(at) >= cutoff) || seen.has(`${key} ${ref}`)) return []
+    seen.add(`${key} ${ref}`)
+    return [{ key, ref }]
+  }).slice(-LINKS_MAX)
+  return links.length ? workResultLines((await o.workResults(links, since)).map(r => ({ ...r, place: o.placeOf(r.key) }))) : []
+}
+
+const linkedWorkOrNone = (o: Options, since: string, now: number) => linkedWork(o, since, now).catch((e: unknown) => { log('dream could not read linked work', e); return [] })
 
 async function dream(d: Dreams, now: number) {
   const { o } = d
@@ -51,7 +68,7 @@ async function dream(d: Dreams, now: number) {
   const mistakes = selfReview(o.ledgers.text('waiting', iso), lastDay(o, now), iso, o.placeOf)
   const c: Conversation = { connector: 'slack', chat: o.botDm, kind: 'dm', agentDm: true }
   const task = taskAsOwner({
-    content: dreamTask(o.mem, threads, iso, { dir: `${o.code}/skills`, pr: await d.ownsRepo }, mistakes, o.hasSdk, { own: listMemory(o.mem.own, true), owner: listMemory(o.mem.owner, false) }, openFlags(o.ledgers.text('flags')), stalledResults((o.trends?.() ?? []).map(t => ({ ...t, place: o.placeOf(t.key) })), now)),
+    content: dreamTask(o.mem, threads, iso, { dir: `${o.code}/skills`, pr: await d.ownsRepo }, mistakes, o.hasSdk, { own: listMemory(o.mem.own, true), owner: listMemory(o.mem.owner, false) }, openFlags(o.ledgers.text('flags')), [...stalledResults((o.trends?.() ?? []).map(t => ({ ...t, place: o.placeOf(t.key) })), now), ...await linkedWorkOrNone(o, iso, now)]),
     meta: { channel: o.botDm, thread_ts: '', place: `DM with ${o.title} (dream)`, permalink: '' },
     origin: { channel: o.botDm, ts: '' },
     scheduled: true,

@@ -1,7 +1,10 @@
 import { execFile } from 'node:child_process'
+import { z } from 'zod'
 import { issueBody, reportFingerprint, repoFromRemote, type IssueReport } from '../core/issue-report.ts'
 import type { SessionReport } from './tools/report-tools.ts'
 import type { IssueLinks } from './tools/issue-link-tools.ts'
+import type { WorkResult } from '../core/dream.ts'
+import { log } from './log.ts'
 
 type Run = (cmd: string, args: string[], input?: string) => Promise<string>
 
@@ -42,3 +45,34 @@ export const ghIssueLinks = (sh: Run = run): IssueLinks => ({
   visible: async repo => (await sh('gh', ['api', `repos/${repo}`, '--jq', '.private'])).trim() === 'false',
   comment: async (repo, number, body) => { await sh('gh', ['issue', 'comment', String(number), '--repo', repo, '--body-file', '-'], body) },
 })
+
+const Issue = z.object({ state: z.string(), closed_at: z.string().nullable(), html_url: z.string(), pull_request: z.object({ merged_at: z.string().nullable() }).optional() })
+const Reverts = z.array(z.object({ url: z.string(), mergedAt: z.string() }))
+type Found = Omit<WorkResult, 'place'> & { key: string }
+
+async function linkedWork(sh: Run, key: string, ref: string, since: string): Promise<Found | undefined> {
+  const after = (at: string | null | undefined) => !!at && Date.parse(at) >= Date.parse(since)
+  const [repo, n] = ref.split('#') as [string, string]
+  const it = Issue.parse(JSON.parse(await sh('gh', ['api', `repos/${repo}/issues/${n}`])))
+  const base = { key, ref, url: it.html_url }
+  if (it.pull_request?.merged_at) {
+    const revert = Reverts.parse(JSON.parse(await sh('gh', ['pr', 'list', '--repo', repo, '--state', 'merged', '--search', `"Reverts ${ref}" in:body`, '--json', 'url,mergedAt']))).find(r => after(r.mergedAt))
+    return revert && { kind: 'reverted', ...base, by: revert.url }
+  }
+  if (it.pull_request) return it.state === 'closed' && after(it.closed_at) ? { kind: 'closed', ...base } : undefined
+  if (it.state !== 'open') return undefined
+  const reopened = (await sh('gh', ['api', '--paginate', `repos/${repo}/issues/${n}/events`, '--jq', '.[] | select(.event == "reopened") | .created_at'])).split('\n').some(at => after(at.trim()))
+  return reopened ? { kind: 'reopened', ...base } : undefined
+}
+
+export const ghWorkResults = (sh: Run = run, clock = Date.now) => async (links: { key: string; ref: string }[], since: string, budgetMs = 60_000): Promise<Found[]> => {
+  const found: Found[] = [], stop = clock() + budgetMs
+  for (const [i, { key, ref }] of links.entries()) {
+    if (clock() >= stop) { log('dream stopped reading linked work at its time budget', `${links.length - i} left`); break }
+    try {
+      const work = await linkedWork(sh, key, ref, since)
+      if (work) found.push(work)
+    } catch (e) { log('dream could not read linked work', ref, e) }
+  }
+  return found
+}

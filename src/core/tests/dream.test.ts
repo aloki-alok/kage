@@ -1,6 +1,6 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { chatText, checkDream, dreamDue, dreamTask, flagRow, openFlags, threadsSince, DREAM_LIMITS, type DreamLesson, type KnowledgeFlag, stalledResults } from '../dream.ts'
+import { chatText, checkDream, dreamDue, dreamTask, flagRow, openFlags, threadsSince, DREAM_LIMITS, type DreamLesson, type KnowledgeFlag, stalledResults, workResultLines } from '../dream.ts'
 
 process.env.TZ = 'Asia/Kolkata'
 const HOUR = 3600_000, DAY = 24 * HOUR
@@ -212,4 +212,18 @@ test('a job or kagelet whose number has not moved for 7 days, short of its targe
   assert.match(capped, /job 9 stayed flat/)
   assert.doesNotMatch(capped, /job 10 stayed flat/)
   assert.match(capped, /4 more not shown/)
+})
+
+test('a reverted pull request, one closed unmerged, and a reopened issue reach the dream with their links (#821)', () => {
+  const lines = workResultLines([
+    { kind: 'reverted', ref: 'test-org/app#7', url: 'https://github.com/test-org/app/pull/7', by: 'https://github.com/test-org/app/pull/9', place: '#ops' },
+    { kind: 'closed', ref: 'test-org/app#8', url: 'https://github.com/test-org/app/pull/8', place: '#ops' },
+    { kind: 'reopened', ref: 'test-org/app#42', url: 'https://github.com/test-org/app/issues/42', place: '#support' },
+  ])
+  assert.deepEqual(lines, [
+    'test-org/app#7 from #ops was reverted by https://github.com/test-org/app/pull/9: https://github.com/test-org/app/pull/7',
+    'test-org/app#8 from #ops was closed without merging: https://github.com/test-org/app/pull/8',
+    'test-org/app#42 from #support was reopened after it was closed: https://github.com/test-org/app/issues/42',
+  ])
+  assert.match(dreamTask({ own: '/m/kage', owner: '/m/owner' }, [], 'x', undefined, '', true, undefined, [], lines), /was reverted by https:\/\/github\.com\/test-org\/app\/pull\/9/)
 })
