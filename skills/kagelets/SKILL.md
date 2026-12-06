@@ -16,6 +16,17 @@ A kagelet is a teammate for one job. It runs on its own schedule in a thread, at
 7. Save it with manage_kagelet save and a one-line why, then unschedule the old schedule if there was one. Two jobs that do the same check report twice.
 8. Hand it off in one line, in the thread where it was decided: its name, its job, when it first runs, and that it posts its work in that thread. For example: handed to fude (blog drafts), first draft Wednesday, it posts here, and I step in if it stalls. The people in the thread learn who does the work now, and where to look.
 
+## Interview the owner before you save a job
+
+A person who hands over a job leaves out what they do without thinking. A kagelet that guesses gets corrected run after run, so ask before you save.
+
+1. Read the thread, the job's files and its sources first. Count an answer as given only when the task or those files state it.
+2. The job needs five answers: what it is for (the result, not the steps), where its information comes from, which source wins when two disagree, how to check a run did its job, and when to stop and ask a person.
+3. Ask the owner for one missing answer per message, the hardest first. Give your recommended answer with it, so a yes is a full reply. Never ask for an answer the task or the files already give, and never ask the same thing twice.
+4. Stop after five questions, or when the owner says to go ahead. Take your recommended answer for anything still open, and say so in one line.
+5. If the task already gives all five answers, ask nothing and save the job.
+6. Write each answer into the job: the result as its objective, then its sources and which one wins, its check and its stop rule in the job text.
+
 ## What a kagelet may use
 
 The code decides each tool's tier, so the model cannot raise one.
