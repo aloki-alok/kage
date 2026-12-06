@@ -14,7 +14,7 @@ export function kageletMeasures(o: {
   event: (who: string, detail: string) => void
 }) {
   const READINGS = `${o.kind ?? 'kagelet'}-readings`, APPROVED = `${o.kind ?? 'kagelet'}-measures`
-  const readings = () => (o.store.load(READINGS) ?? {}) as Record<string, { measure: string; list: Reading[] }>
+  const readings = () => (o.store.load(READINGS) ?? {}) as Record<string, { measure: string; list: Reading[]; moved?: { value: number; at: number } }>
   const trend = (name: string, measure?: string) => { const r = readings()[name]; return r && (measure === undefined || r.measure === measure) ? r.list : [] }
   const approved = () => (o.store.load(APPROVED) ?? {}) as Record<string, Probe>
   const running = new Set<string>()
@@ -37,6 +37,7 @@ export function kageletMeasures(o: {
     approve,
     approved: (name: string) => { const p = approved()[name]; return p && !pinsChanged(p.pins, pin(p.command)).length ? p.command : undefined },
     readings: (name: string) => trend(name),
+    lastMoved: (name: string) => readings()[name]?.moved,
     known: () => [...new Set([...Object.keys(readings()), ...Object.keys(approved())])],
     board: (name: string, objective: Objective | undefined) => objective && scoreboard(objective, trend(name, objective.measure)),
     forget(name: string) {
@@ -52,7 +53,9 @@ export function kageletMeasures(o: {
         const era = forgotten.get(k.name)
         const r = await measure({ ...k, objective: k.objective }, now).finally(() => running.delete(k.name))
         if (forgotten.get(k.name) !== era) continue
-        o.store.save(READINGS, { ...readings(), [k.name]: { measure: k.objective.measure, list: [...trend(k.name, k.objective.measure), r].slice(-s.trendRuns) } })
+        const was = readings()[k.name], kept = was?.measure === k.objective.measure ? was.moved : undefined
+        const moved = r.value === undefined || r.value === kept?.value ? kept : { value: r.value, at: now }
+        o.store.save(READINGS, { ...readings(), [k.name]: { measure: k.objective.measure, list: [...trend(k.name, k.objective.measure), r].slice(-s.trendRuns), ...moved && { moved } } })
         o.event(k.name, r.value === undefined ? 'measure failed' : meets(r.value, k.objective.target) ? 'measure met' : 'measure working')
       }
     },

@@ -116,3 +116,16 @@ test('a job\'s readings and approvals are kept apart from a kagelet of the same 
   assert.deepEqual(t.m.readings('fude'), [])
   assert.equal(t.m.approved('fude'), undefined)
 })
+
+test('the hub remembers when each number last changed, so a flat trend is visible past the kept readings (#821)', async () => {
+  const t = setup()
+  const value = join(t.dir, 'value')
+  const cmd = t.script(`echo "value: $(cat ${value})"`)
+  const H = 61 * 60_000
+  for (const [i, v] of ['5', '5', '5', '5', '3', '3'].entries()) { writeFileSync(value, v); await t.m.tick([kagelet(cmd)], i * H) }
+  assert.deepEqual(t.m.lastMoved('fude'), { value: 3, at: 4 * H })
+  writeFileSync(value, 'oops')
+  await t.m.tick([kagelet(cmd)], 6 * H)
+  assert.deepEqual(t.m.lastMoved('fude'), { value: 3, at: 4 * H })
+  assert.equal(t.m.lastMoved('kane'), undefined)
+})
