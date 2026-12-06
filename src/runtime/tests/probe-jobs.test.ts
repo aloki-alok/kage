@@ -369,3 +369,35 @@ test('a pending note counts one try per tick, so the owner is told on the failPi
   await tick(t, 5)
   assert.deepEqual([t.store.jobState('p1').pending?.tries, t.dms.length], [3, 1])
 })
+
+test('tune with a command turns a recurring clock job into a probe job that records a baseline and then wakes only on a change', async () => {
+  const t = setup()
+  t.s.add(KEY, { id: 'p1', cron: '* * * * *', prompt: 'say what changed', recurring: true } as never, T0)
+  t.s.add(KEY, { id: 'w1', cron: '@reply', prompt: 'answer', recurring: true } as never, T0)
+  t.s.add(KEY, { id: 'o1', cron: '0 9 * * *', prompt: 'remind me', recurring: false } as never, T0)
+  assert.match(t.s.tune(KEY, 'p1', { cron: '*/5 * * * *' }, minute(1)) ?? '', /not a probe job/)
+  assert.match(t.s.tune(KEY, 'w1', { command: t.command }, minute(1)) ?? '', /clock schedule/)
+  assert.match(t.s.tune(KEY, 'o1', { command: t.command }, minute(1)) ?? '', /must recur/)
+  assert.match(t.s.tune(KEY, 'p1', { command: t.command, ignore: ['(a+)+'] }, minute(1)) ?? '', /nested quantifier/)
+  assert.equal(t.store.schedules().find(s => s.id === 'p1')!.trigger, undefined)
+  assert.equal(t.s.tune(KEY, 'p1', { command: t.command }, minute(1)), undefined)
+  const tr = t.store.schedules().find(s => s.id === 'p1')!.trigger as { kind: string; probe: { command: string; pins: Record<string, string> } }
+  assert.deepEqual([tr.kind, tr.probe.command, Object.keys(tr.probe.pins)], ['probe', t.command, [t.script]])
+  await tick(t, 2)
+  assert.equal(t.sent.length, 0)
+  writeFileSync(t.data, 'two\n')
+  await tick(t, 3)
+  assert.equal(t.sent.length, 1)
+})
+
+test('tune refuses to make a probe job of a clock job that needs your MCP tools, because a probe wake loads none of them', () => {
+  const t = setup()
+  const send = 'mcp__claude_ai_Mail__send'
+  t.s.add(KEY, { id: 'p1', cron: '* * * * *', prompt: 'mail the change', recurring: true, needs: [send] } as never, T0)
+  assert.match(t.s.tune(KEY, 'p1', { command: t.command }, minute(1)) ?? '', new RegExp(`needs ${send}.*teammate's trust`))
+  assert.match(t.s.tune(KEY, 'p1', { command: t.command, needs: [send, 'mcp__x__y'] }, minute(1)) ?? '', /teammate's trust/)
+  assert.equal(t.store.schedules()[0]!.trigger, undefined)
+  assert.deepEqual(t.store.schedules()[0]!.needs, [send])
+  assert.equal(t.s.tune(KEY, 'p1', { command: t.command, needs: [] }, minute(1)), undefined)
+  assert.equal(t.store.schedules()[0]!.trigger?.kind, 'probe')
+})

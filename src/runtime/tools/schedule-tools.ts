@@ -202,7 +202,7 @@ function tuneJobTool(c: ToolContext, jobs: Jobs): KageTool {
   const { s } = c
   return {
     name: 'tune_job',
-    description: 'Change a job of this thread: the MCP tools it needs (any job), or a probe job\'s ignore regexes, reads, writes, command or cron. Only the owner\'s task may call it, or a teammate\'s task with the owner\'s yes on a card. A run woken by a job may never call it: it puts the change it suggests in its report. A new ignore or command restarts the job\'s baseline, so it wakes nothing by itself.',
+    description: 'Change a job of this thread: the MCP tools it needs (any job), or a probe job\'s ignore regexes, reads, writes, command or cron. A command on a recurring clock job with no probe makes it a probe job. Only the owner\'s task may call it, or a teammate\'s task with the owner\'s yes on a card. A run woken by a job may never call it: it puts the change it suggests in its report. A new ignore or command restarts the job\'s baseline, so it wakes nothing by itself.',
     shape: {
       id: s.describe('the job id'), channel: s.describe('channel attribute from the task tag'), thread_ts: s.describe('thread_ts attribute from the task tag'),
       cron: s.optional(), command: s.optional(),

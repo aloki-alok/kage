@@ -43,7 +43,9 @@ export function toolless(needs: string[] | undefined, missing: string[] | undefi
   return outside.length && outside.every(t => missing?.includes(t)) ? outside : []
 }
 
+export const wakeLacks = (needs: string[] | undefined) => (needs ?? []).filter(t => !teammateHas(t))
+
 export function twinLacks(old: Schedule, twin: Schedule, o: { ownerThread: boolean; probesOn: boolean }): string[] {
   if (runTrust(old, o) !== 'owner' || runTrust(twin, o) === 'owner') return []
-  return (old.needs ?? []).filter(t => !teammateHas(t))
+  return wakeLacks(old.needs)
 }
