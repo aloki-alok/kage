@@ -351,3 +351,10 @@ test('opening the store waits while the old hub flushes its log on exit, instead
   while (Date.now() < until) assert.doesNotThrow(() => openStore(path).close())
   await new Promise(r => old.once('exit', r))
 })
+
+test('a schedule keeps its objective across a restart', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kage-sched-'))
+  const objective = { objective: 'Every item moves within 7 days', measure: '/x/stale-items.sh', target: { op: '<=' as const, n: 0 } }
+  openStore(join(dir, 'kage.db')).addSchedule({ id: 'j1', key: 'C1:5.5', cron: '0 9 * * *', prompt: 'p', recurring: true, fromOwner: true, created: 1, lastFired: 0, objective })
+  assert.deepEqual(openStore(join(dir, 'kage.db')).schedules()[0]!.objective, objective)
+})

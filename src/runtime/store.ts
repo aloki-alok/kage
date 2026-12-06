@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite'
 import { isJobLane, parseSessionKey, threadOfJobLane, type Conversation } from '../core/conversations.ts'
 import type { Schedule } from '../core/cron.ts'
+import { objectiveOf, type Objective } from '../core/objective.ts'
 import { relayChannelOf } from '../core/ssm.ts'
 import type { JobState, Trigger } from '../core/tripwire.ts'
 import type { KageletMessage, MessageState } from '../core/kagelets/message.ts'
@@ -63,10 +64,19 @@ export type Store = ReturnType<typeof openStore>
 export type Saved = { load(name: string): unknown; save(name: string, value: unknown): void }
 export type Inbox = { take(source: string, connector: string, payload: string | null): boolean; handled(source: string): void; has(source: string): boolean }
 
+const objectiveLines = (o: Objective) => ({ objective: o.objective, measure: o.measure, target: `${o.target.op} ${o.target.n}` })
+function objectiveRow(text: unknown): { objective?: Objective } {
+  if (typeof text !== 'string') return {}
+  const row: unknown = JSON.parse(text)
+  if (typeof row !== 'object' || row === null) return {}
+  const parsed = objectiveOf(new Map(Object.entries(row).filter((e): e is [string, string] => typeof e[1] === 'string')))
+  return parsed && !('error' in parsed) ? { objective: parsed } : {}
+}
+
 const toSchedule = (r: Record<string, any>): Schedule => ({
   id: r.id, key: r.key, cron: r.cron, prompt: r.prompt, recurring: r.recurring === 1, fromOwner: r.from_owner === 1, ...(r.by_owner === 1 && { byOwner: true as const }),
   created: Number(r.created), lastFired: Number(r.last_fired), ...(r.ends != null && { ends: Number(r.ends) }), ...(r.lane === 1 && { lane: true as const }),
-  ...(r.trigger != null && { trigger: JSON.parse(r.trigger) }), ...(r.needs != null && { needs: JSON.parse(r.needs) }), ...(r.model != null && { model: r.model }),
+  ...(r.trigger != null && { trigger: JSON.parse(r.trigger) }), ...(r.needs != null && { needs: JSON.parse(r.needs) }), ...(r.model != null && { model: r.model }), ...objectiveRow(r.objective),
 })
 
 export const pausedJobsIn = (path: string): Schedule[] => readDb(path, [], db => {
@@ -99,6 +109,7 @@ function migrate(db: DatabaseSync) {
   if (!scheduleCols.has('needs')) db.exec('alter table schedules add column needs text')
   if (!scheduleCols.has('model')) db.exec('alter table schedules add column model text')
   if (!scheduleCols.has('by_owner')) db.exec('alter table schedules add column by_owner integer')
+  if (!scheduleCols.has('objective')) db.exec('alter table schedules add column objective text')
   if (!inboxCols.has('delivered')) db.exec('alter table inbox add column delivered integer not null default 0')
   if (!inboxCols.has('held_until')) db.exec('alter table inbox add column held_until integer')
 }
@@ -163,8 +174,8 @@ function conversationsOf(db: DatabaseSync) {
 function schedulesOf(db: DatabaseSync) {
   return {
   addSchedule(s: Schedule) {
-    db.prepare('insert into schedules (id, key, cron, prompt, recurring, from_owner, by_owner, created, last_fired, ends, lane, trigger, needs, model) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) on conflict (id) do nothing')
-      .run(s.id, s.key, s.cron, s.prompt, s.recurring ? 1 : 0, s.fromOwner ? 1 : 0, s.byOwner ? 1 : null, s.created, s.lastFired, s.ends ?? null, s.lane ? 1 : null, s.trigger ? JSON.stringify(s.trigger) : null, s.needs?.length ? JSON.stringify(s.needs) : null, s.model ?? null)
+    db.prepare('insert into schedules (id, key, cron, prompt, recurring, from_owner, by_owner, created, last_fired, ends, lane, trigger, needs, model, objective) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) on conflict (id) do nothing')
+      .run(s.id, s.key, s.cron, s.prompt, s.recurring ? 1 : 0, s.fromOwner ? 1 : 0, s.byOwner ? 1 : null, s.created, s.lastFired, s.ends ?? null, s.lane ? 1 : null, s.trigger ? JSON.stringify(s.trigger) : null, s.needs?.length ? JSON.stringify(s.needs) : null, s.model ?? null, s.objective ? JSON.stringify(objectiveLines(s.objective)) : null)
   },
   schedules: (): Schedule[] => (db.prepare('select * from schedules order by created').all() as Record<string, any>[]).map(toSchedule),
   tuneSchedule(id: string, cron: string, trigger: Trigger, resetBaseline: boolean) {
