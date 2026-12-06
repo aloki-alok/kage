@@ -76,9 +76,12 @@ test('rm, pause, resume and tune name the job, and tune sends only what changes'
   await w.kage(['tune', 'ab12cd34', '--cron', '*/10 * * * *', '--ignore', 'ago$'])
   assert.equal((await w.kage(['tune', 'ab12cd34'])).status, 2)
   assert.equal((await w.kage(['rm'])).status, 2)
+  for (const verb of ['pause-all', 'resume-all']) assert.equal((await w.kage([verb])).status, 0)
+  assert.equal((await w.kage(['pause-all', 'ab12cd34'])).status, 2)
   assert.deepEqual(w.asked, [
     { action: 'rm', id: 'ab12cd34' }, { action: 'pause', id: 'ab12cd34' }, { action: 'resume', id: 'ab12cd34' },
     { action: 'tune', id: 'ab12cd34', change: { cron: '*/10 * * * *', ignore: ['ago$'] } },
+    { action: 'pause-all' }, { action: 'resume-all' },
   ])
 })
 
