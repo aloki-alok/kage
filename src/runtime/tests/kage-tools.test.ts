@@ -2850,7 +2850,7 @@ describe('link_issue: a thread and the issue it works on link to each other once
     const clients = [t.s.bot.chat, t.s.user.chat] as { postMessage: (a: never) => Promise<unknown> }[]
     const real = clients.map(c => c.postMessage)
     for (const c of clients) c.postMessage = async () => { throw Object.assign(new Error('x'), { data: { error: 'ratelimited' } }) }
-    await t.call(URL).catch(() => undefined)
+    await assert.rejects(t.call(URL))
     clients.forEach((c, i) => { c.postMessage = real[i]! })
     assert.deepEqual([t.comments.length, t.posted()], [1, 0])
     assert.equal((await t.call(URL)).isError, undefined)
