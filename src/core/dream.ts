@@ -159,3 +159,12 @@ const resultsStep = (results: string[]) => [
   ...results.length > RESULTS_SHOWN ? [`   ${results.length - RESULTS_SHOWN} more not shown: tomorrow's dream lists them again.`] : [],
   '   For each, find the cause in its thread or job, then propose one change: an edit to the job, a lesson through dream_lessons, or a note. Name the change in your reply. A result with no clear cause is reported in your reply as it is, never turned into a lesson.',
 ].join('\n')
+
+export type WorkResult = { kind: 'reverted' | 'closed' | 'reopened'; ref: string; url: string; by?: string; place: string }
+
+export function workResultLines(results: WorkResult[]): string[] {
+  return results.map(r => {
+    const what = r.kind === 'reverted' ? `was reverted by ${r.by}` : r.kind === 'closed' ? 'was closed without merging' : 'was reopened after it was closed'
+    return `${r.ref} from ${r.place} ${what}: ${r.url}`
+  })
+}
