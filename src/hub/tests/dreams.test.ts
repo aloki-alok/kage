@@ -141,3 +141,13 @@ test('the dream task names each job or kagelet whose number went flat for 7 days
   await n.d().dream(NIGHT)
   assert.match(n.sent[0]!, /job a1b2c3d4 in #ops: "No stale cards" has stayed at 4 for 8 days, target <= 0/)
 })
+
+test('the dream reads the issues and pull requests its threads linked in the last 30 days, and names what went wrong with each (#821)', async () => {
+  const asked: [string[], string][] = []
+  const rows = ['2026-10-01T00:00:00Z\tCOLD:1.1\ttest-org/app#1', '2026-11-01T00:00:00Z\tCTEST1:1.1\ttest-org/app#7', '2026-11-02T00:00:00Z\tCTEST1:1.1\ttest-org/app#7'].join('\n')
+  const n = night({ placeOf: k => k === 'CTEST1:1.1' ? '#ops' : k, ledgers: { events: () => [], text: (name: string) => name === 'issue-links' ? rows : '' } as never,
+    workResults: async (links, since) => { asked.push([links.map(l => `${l.key} ${l.ref}`), since]); return [{ kind: 'reverted', key: 'CTEST1:1.1', ref: 'test-org/app#7', url: 'https://github.com/test-org/app/pull/7', by: 'https://github.com/test-org/app/pull/9' }] } })
+  await n.d().dream(NIGHT)
+  assert.deepEqual(asked.map(a => a[0]), [['CTEST1:1.1 test-org/app#7']])
+  assert.match(n.sent[0]!, /test-org\/app#7 from #ops was reverted by https:\/\/github\.com\/test-org\/app\/pull\/9: https:\/\/github\.com\/test-org\/app\/pull\/7/)
+})
