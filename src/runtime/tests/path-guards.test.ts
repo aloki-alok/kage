@@ -399,7 +399,7 @@ describe("a session's shell cannot run a kage command that acts as the owner", (
       no(`KAGE_CLAUDE= kage ${sub}`)
     }
     no('unset KAGE_CLAUDE; kage tell dm hi')
-    for (const sub of ['thread send dm hi', 'thread attach C1:5.5', 'thread stop C1:5.5', 'kagelet stop triage', 'kagelet start triage', 'kagelet add triage', 'config reload', 'person add UTEST1', 'person rm UTEST1', 'post dm hi', 'away on', 'away off', 'schedule add --cron x --prompt y', 'schedule rm ab12', 'schedule pause ab12', 'schedule resume ab12', 'schedule tune ab12 --cron x']) {
+    for (const sub of ['thread send dm hi', 'thread attach C1:5.5', 'thread stop C1:5.5', 'kagelet stop triage', 'kagelet start triage', 'kagelet add triage', 'config reload', 'person add UTEST1', 'person rm UTEST1', 'post dm hi', 'away on', 'away off', 'schedule add --cron x --prompt y', 'schedule rm ab12', 'schedule pause ab12', 'schedule resume ab12', 'schedule pause-all', 'schedule resume-all', 'schedule tune ab12 --cron x']) {
       no(`kage ${sub}`)
       no(`KAGE_CLAUDE= kage ${sub}`)
       no(`~/kage/setup.sh ${sub}`)

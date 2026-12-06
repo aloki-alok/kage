@@ -55,6 +55,8 @@ Watch|schedule view|<id>|One job in full, with its last 10 runs|kage schedule vi
 Watch|schedule rm|<id>|Remove a job|kage schedule rm ab12cd34
 Watch|schedule pause|<id>|Stop a job running and keep it, with its state|kage schedule pause ab12cd34
 Watch|schedule resume|<id>|Run a paused job again|kage schedule resume ab12cd34
+Watch|schedule pause-all||Stop every job running and keep each, with its state|kage schedule pause-all
+Watch|schedule resume-all||Run again every job that pause-all stopped|kage schedule resume-all
 Watch|schedule tune|<id> --cron, --probe, --ignore, --reads, --writes or --needs|Change a job in place|kage schedule tune ab12cd34 --cron "*/10 * * * *"
 Watch|top||The live console: every thread, its feed, attach and stop, by mouse or keys|kage top
 Watch|app|[stop]|Open the Kage app in your browser, signed in. Only this computer can reach it. With stop, close the app bridge|kage app
@@ -406,7 +408,7 @@ case "${1:-}" in
   telemetry) node src/cli/telemetry.ts "${@:2}" ;;
   schedule) case "${2:-}" in
       list) node src/cli/schedules.ts "${@:3}" ;;
-      add|view|rm|pause|resume|tune) node src/cli/schedule.ts "${@:2}" ;;
+      add|view|rm|pause|resume|pause-all|resume-all|tune) node src/cli/schedule.ts "${@:2}" ;;
       *) verbs schedule ;;
     esac ;;
   release) node src/cli/release.ts "${@:2}" ;;
