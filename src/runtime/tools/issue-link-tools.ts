@@ -6,41 +6,67 @@ export type IssueLinks = {
   comment(repo: string, number: number, body: string): Promise<void>
 }
 
-const GITHUB_ISSUE = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/(issues|pull)\/(\d+)\/?$/
+type Args = { url: string; channel: string; thread_ts: string }
+type Linked = { key: string; repo: string; n: string; ref: string; url: string }
+
+const GITHUB_ISSUE = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/(issues|pull)\/(\d+)(?:[/?#].*)?$/
 
 export function issueLinkTools(c: ToolContext): KageTool[] {
   const links = c.o.issueLinks
   if (!links) return []
   const { s } = c
+  const busy = new Set<string>()
   return [{
     name: 'link_issue',
-    description: 'When this thread starts work on a GitHub issue or pull request, or opens one, link them once: Kage posts the link here and comments this thread\'s link on the issue. Calling it again for the same issue does nothing.',
+    description: 'When this thread starts work on a GitHub issue or pull request, or opens one, link them once: Kage comments this thread\'s link on the issue as the owner, and posts the issue link here. Calling it again for the same issue does nothing. Only the owner\'s own task links with no card.',
     shape: { url: s.describe('the issue or pull request URL, https://github.com/<owner>/<repo>/issues/<n> or /pull/<n>'), channel: s.describe('channel attribute from the task tag'), thread_ts: s.describe('thread_ts attribute from the task tag') },
-    run: args => linkIssue(c, links, args as { url: string; channel: string; thread_ts: string }),
+    async run(args) {
+      const a = args as Args
+      const l = parsed(a)
+      if (typeof l === 'string') return { isError: true, text: l }
+      const claim = `${l.key} ${l.ref}`
+      if (busy.has(claim)) return { text: `already linking ${l.ref} from this thread. Nothing more to do.` }
+      busy.add(claim)
+      try { return await linkIssue(c, links, a, l) } finally { busy.delete(claim) }
+    },
   }]
 }
 
-async function linkIssue(c: ToolContext, links: IssueLinks, a: { url: string; channel: string; thread_ts: string }): Promise<Result> {
-  const key = `${a.channel}:${a.thread_ts}`
-  if (!c.ownerTask.has(key)) return { isError: true, text: 'refused: link an issue from your own thread only' }
+function parsed(a: Args): Linked | string {
   const m = GITHUB_ISSUE.exec(a.url.trim())
-  if (!m) return { isError: true, text: 'refused: give a GitHub issue or pull request URL, https://github.com/<owner>/<repo>/issues/<n> or /pull/<n>' }
-  const [, repo, , n] = m as unknown as [string, string, string, string]
-  const ref = `${repo}#${n}`
-  if (c.ledger('issue-links').split('\n').some(l => { const cells = l.split('\t'); return cells[1] === key && cells[2] === ref })) return { text: `already linked: ${ref} and this thread link to each other. Nothing posted.` }
-  if (!c.ownerOnly(a) && !await publicRepo(links, repo)) return { isError: true, text: `refused: ${repo} is not a public repo, or GitHub did not say, so a teammate's thread does not link it. Nothing posted.` }
-  const thread = await threadLink(c, a)
-  if (!thread) return { isError: true, text: 'Slack gave no link for this thread, so nothing was linked. Try again later.' }
-  try { await links.comment(repo, Number(n), `Slack thread for this issue: ${thread}`) } catch (e) { log('link_issue comment failed', ref, e); return { isError: true, text: `gh could not comment on ${ref}, so nothing was linked. Try again later.` } }
-  c.append('issue-links', [key, ref])
-  await c.post(key, a.channel, a.thread_ts, `Tracked in ${a.url.trim()}`)
-  return { text: `linked: ${ref} has this thread's link, and the issue link is posted here.` }
+  if (!m) return 'refused: give a GitHub issue or pull request URL, https://github.com/<owner>/<repo>/issues/<n> or /pull/<n>'
+  const [, repo, kind, n] = m as unknown as [string, string, string, string]
+  const lower = repo.toLowerCase()
+  return { key: `${a.channel}:${a.thread_ts}`, repo: lower, n, ref: `${lower}#${n}`, url: `https://github.com/${repo}/${kind}/${n}` }
+}
+
+const done = (c: ToolContext, l: Linked) => new Set(c.ledger('issue-links').split('\n').flatMap(line => { const [, key, ref, effect] = line.split('\t'); return key === l.key && ref === l.ref ? [effect] : [] }))
+
+async function linkIssue(c: ToolContext, links: IssueLinks, a: Args, l: Linked): Promise<Result> {
+  if (!c.ownerTask.has(l.key)) return { isError: true, text: 'refused: link an issue from your own thread only' }
+  if (c.jobRun()) return { isError: true, text: 'refused: a job\'s own run does not link issues. Name the issue in your report.' }
+  const thread = c.links.get(l.key)
+  if (!thread?.startsWith('https://')) return { isError: true, text: 'this thread has no Slack link yet, so nothing was linked. Try again from a message in the thread.' }
+  const did = done(c, l)
+  if (did.has('comment') && did.has('post')) return { text: `already linked: ${l.ref} and this thread link to each other. Nothing posted.` }
+  if (!did.has('comment')) {
+    const no = await mayComment(c, links, a, l)
+    if (no) return { isError: true, text: no }
+    try { await links.comment(l.repo, Number(l.n), `Slack thread for this issue: ${thread}`) } catch (e) { log('link_issue comment failed', l.ref, e); return { isError: true, text: `gh could not comment on ${l.ref}, so nothing was linked. Try again later.` } }
+    c.append('issue-links', [l.key, l.ref, 'comment'])
+  }
+  await c.post(l.key, a.channel, a.thread_ts, `Tracked in ${l.url}`)
+  c.append('issue-links', [l.key, l.ref, 'post'])
+  return { text: `linked: ${l.ref} has this thread's link, and the issue link is posted here.` }
+}
+
+async function mayComment(c: ToolContext, links: IssueLinks, a: Args, l: Linked): Promise<string | undefined> {
+  if (c.ownerActs(a)) return undefined
+  if (!c.ownerOnly(a) && !await publicRepo(links, l.repo)) return `refused: ${l.repo} is not a public repo, or GitHub did not say, so a teammate's thread does not link it. Nothing posted.`
+  if (!c.o.approve) return 'refused: commenting on an issue from this task needs the owner\'s yes on a card, and this session cannot show one'
+  return await c.o.approve('link_issue', `Comment this thread's link on ${l.ref} as you, and post ${l.url} in the thread.`, { issue: l.ref }) ? undefined : 'The owner said no. Nothing was linked.'
 }
 
 async function publicRepo(links: IssueLinks, repo: string): Promise<boolean> {
   try { return await links.visible(repo) } catch (e) { log('link_issue could not read repo visibility', repo, e); return false }
-}
-
-async function threadLink(c: ToolContext, a: { channel: string; thread_ts: string }): Promise<string | undefined> {
-  try { return (await c.user.chat.getPermalink({ channel: a.channel, message_ts: a.thread_ts })).permalink } catch (e) { log('link_issue got no thread link', e); return undefined }
 }

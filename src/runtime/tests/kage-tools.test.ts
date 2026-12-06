@@ -2780,54 +2780,79 @@ describe("report_issue: a session files a bug or an idea to the Kage repo, on th
 })
 
 describe('link_issue: a thread and the issue it works on link to each other once (#820)', () => {
-  const run = (o: { public?: string[]; visibleFails?: boolean; commentFails?: boolean } = {}) => {
-    const comments: string[] = []
-    const s = setup({ issueLinks: {
-      visible: async repo => { if (o.visibleFails) throw new Error('gh: 502'); return (o.public ?? []).includes(repo) },
-      comment: async (repo, n, body) => { if (o.commentFails) throw new Error('gh: 502'); comments.push(`${repo}#${n} ${body}`) },
-    } })
-    return { s, comments, call: (url: string, thread_ts = '5.5') => s.call('link_issue', { channel: 'C1', thread_ts, url }) }
+  const run = (o: { public?: string[]; visibleFails?: boolean; commentFails?: boolean; yes?: boolean; noCard?: boolean } = {}) => {
+    const comments: string[] = [], cards: string[] = []
+    const s = setup({
+      issueLinks: {
+        visible: async repo => { if (o.visibleFails) throw new Error('gh: 502'); return (o.public ?? []).includes(repo) },
+        comment: async (repo, n, body) => { await new Promise(r => setTimeout(r, 5)); if (o.commentFails) throw new Error('gh: 502'); comments.push(`${repo}#${n} ${body}`) },
+      },
+      approve: o.noCard ? undefined : async (_t, d) => { cards.push(d); return o.yes ?? true },
+    })
+    const posted = () => s.calls.filter(c => c.startsWith('bot post C1') && c.includes('github.com')).length
+    return { s, comments, cards, posted, call: (url: string, thread_ts = '5.5') => s.call('link_issue', { channel: 'C1', thread_ts, url }) }
   }
   const URL = 'https://github.com/test-org/app/issues/42'
-  test('the owner\'s thread posts the issue link and comments the thread\'s link on the issue, each once', async () => {
+  test('the owner\'s own thread links with no card: the issue gets the thread\'s link and the thread gets the issue link, each once', async () => {
     const t = run()
     t.s.t.onTask(t.s.task())
     assert.equal((await t.call(URL)).isError, undefined)
-    assert.deepEqual(t.comments, ['test-org/app#42 Slack thread for this issue: https://x/C1/5.5'])
-    assert.equal(t.s.calls.filter(c => c.startsWith('bot post C1') && c.includes(URL)).length, 1)
-    const again = await t.call(URL)
-    assert.match(again.text, /already linked/)
+    assert.deepEqual(t.comments, ['test-org/app#42 Slack thread for this issue: https://x/p'])
+    assert.equal(t.posted(), 1)
+    assert.deepEqual(t.cards, [])
+    assert.match((await t.call('https://github.com/Test-Org/App/issues/42#issuecomment-1')).text, /already linked/)
     assert.equal(t.comments.length, 1)
-    assert.equal(t.s.calls.filter(c => c.startsWith('bot post C1') && c.includes(URL)).length, 1)
-    assert.deepEqual(t.s.ledgers.text('issue-links').trim().split('\n').map(l => l.split('\t').slice(1)), [['C1:5.5', 'test-org/app#42']])
+    assert.equal(t.posted(), 1)
   })
-  test('a pull request links the same way, and another thread links the same issue again', async () => {
+  test('two calls at once comment once', async () => {
+    const t = run()
+    t.s.t.onTask(t.s.task())
+    await Promise.all([t.call(URL), t.call(URL)])
+    assert.equal(t.comments.length, 1)
+  })
+  test('a pull request link in any common form links, and another thread links the same issue again', async () => {
     const t = run()
     t.s.t.onTask(t.s.task())
     t.s.t.onTask(t.s.task({ thread_ts: '6.6' }))
-    assert.equal((await t.call('https://github.com/test-org/app/pull/7')).isError, undefined)
+    assert.equal((await t.call('https://github.com/test-org/app/pull/7/files?w=1')).isError, undefined)
     assert.equal((await t.call(URL)).isError, undefined)
     assert.equal((await t.call(URL, '6.6')).isError, undefined)
-    assert.equal(t.comments.length, 3)
+    assert.deepEqual(t.comments.map(c => c.split(' ')[0]), ['test-org/app#7', 'test-org/app#42', 'test-org/app#42'])
   })
-  test('a teammate\'s thread links only an issue in a public repo, and a failed check links nothing', async () => {
-    for (const [o, ok] of [[{ public: ['test-org/app'] }, true], [{}, false], [{ public: ['test-org/app'], visibleFails: true }, false]] as [Parameters<typeof run>[0], boolean][]) {
+  test('a teammate\'s thread links only a public repo and only on the owner\'s card; a no, no card, or a failed check links nothing', async () => {
+    for (const [o, ok] of [[{ public: ['test-org/app'] }, true], [{}, false], [{ public: ['test-org/app'], visibleFails: true }, false], [{ public: ['test-org/app'], yes: false }, false], [{ public: ['test-org/app'], noCard: true }, false]] as [Parameters<typeof run>[0], boolean][]) {
       const t = run(o)
       t.s.t.onTask(t.s.task({ fromOwner: false }))
       const r = await t.call(URL)
       assert.equal(r.isError, ok ? undefined : true, JSON.stringify(o))
       assert.equal(t.comments.length, ok ? 1 : 0, JSON.stringify(o))
-      assert.equal(t.s.calls.some(c => c.includes(URL)), ok, JSON.stringify(o))
+      assert.equal(t.posted(), ok ? 1 : 0, JSON.stringify(o))
     }
+    const t = run({ public: ['test-org/app'] })
+    t.s.t.onTask(t.s.task({ fromOwner: false }))
+    await t.call(URL)
+    assert.match(t.cards[0]!, /test-org\/app#42/)
   })
-  test('a link that is not a GitHub issue or pull request is refused, and a failed comment records nothing, so the next call tries again', async () => {
+  test('an agent\'s task needs the owner\'s card, and a job\'s own run never links', async () => {
+    const agent = run({ public: ['test-org/app'], yes: false })
+    agent.s.t.onTask({ ...agent.s.task({ fromOwner: false }), agent: { app: 'ATEST0001', tag: 'UAGENT001' } })
+    assert.equal((await agent.call(URL)).isError, true)
+    assert.equal(agent.cards.length, 1)
+    assert.equal(agent.comments.length, 0)
+    const job = run()
+    job.s.t.onTask({ ...job.s.task(), scheduled: true, job: 'j1' })
+    assert.equal((await job.call(URL)).isError, true)
+    assert.deepEqual([job.comments.length, job.cards.length], [0, 0])
+  })
+  test('a link that is not a GitHub issue or pull request is refused, and a failed comment posts and records nothing, so the next call tries again', async () => {
     const t = run()
     t.s.t.onTask(t.s.task())
-    for (const bad of ['https://example.test/issues/1', 'https://github.com/test-org/app', 'github.com/test-org/app/issues/x'])
+    for (const bad of ['https://example.test/issues/1', 'https://github.com/test-org/app', 'github.com/test-org/app/issues/x', 'https://github.com/test-org/app/issues/42x'])
       assert.equal((await t.call(bad)).isError, true, bad)
     const f = run({ commentFails: true })
     f.s.t.onTask(f.s.task())
     assert.equal((await f.call(URL)).isError, true)
+    assert.equal(f.posted(), 0)
     assert.equal(f.s.ledgers.text('issue-links').trim(), '')
   })
 })
