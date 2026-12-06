@@ -2844,6 +2844,28 @@ describe('link_issue: a thread and the issue it works on link to each other once
     assert.equal((await job.call(URL)).isError, true)
     assert.deepEqual([job.comments.length, job.cards.length], [0, 0])
   })
+  test('a post that fails after the comment landed is retried without a second comment (#820)', async () => {
+    const t = run()
+    t.s.t.onTask(t.s.task())
+    const clients = [t.s.bot.chat, t.s.user.chat] as { postMessage: (a: never) => Promise<unknown> }[]
+    const real = clients.map(c => c.postMessage)
+    for (const c of clients) c.postMessage = async () => { throw Object.assign(new Error('x'), { data: { error: 'ratelimited' } }) }
+    await t.call(URL).catch(() => undefined)
+    clients.forEach((c, i) => { c.postMessage = real[i]! })
+    assert.deepEqual([t.comments.length, t.posted()], [1, 0])
+    assert.equal((await t.call(URL)).isError, undefined)
+    assert.deepEqual([t.comments.length, t.posted()], [1, 1])
+  })
+  test('an agent tagged into the owner\'s own thread needs the owner\'s card, and a thread with no Slack link links nothing', async () => {
+    const t = run({ yes: false })
+    t.s.t.onTask({ ...t.s.task(), agent: { app: 'ATEST0001', tag: 'UAGENT001' } })
+    assert.equal((await t.call(URL)).isError, true)
+    assert.deepEqual([t.cards.length, t.comments.length], [1, 0])
+    const bare = run()
+    bare.s.t.onTask({ ...bare.s.task(), meta: { ...bare.s.task().meta, permalink: '' } })
+    assert.equal((await bare.call(URL)).isError, true)
+    assert.equal(bare.comments.length, 0)
+  })
   test('a link that is not a GitHub issue or pull request is refused, and a failed comment posts and records nothing, so the next call tries again', async () => {
     const t = run()
     t.s.t.onTask(t.s.task())
