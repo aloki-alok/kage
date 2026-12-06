@@ -1,6 +1,6 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { chatText, checkDream, dreamDue, dreamTask, flagRow, openFlags, threadsSince, DREAM_LIMITS, type DreamLesson, type KnowledgeFlag } from '../dream.ts'
+import { chatText, checkDream, dreamDue, dreamTask, flagRow, openFlags, threadsSince, DREAM_LIMITS, type DreamLesson, type KnowledgeFlag, stalledResults } from '../dream.ts'
 
 process.env.TZ = 'Asia/Kolkata'
 const HOUR = 3600_000, DAY = 24 * HOUR
@@ -187,4 +187,22 @@ describe('knowledge flags from a working session (#541)', () => {
     assert.match(t, /dismiss/)
     assert.doesNotMatch(dreamTask({ own: '/m/kage', owner: '/m/owner' }, [], 'x', undefined, '', true), /flag/i)
   })
+})
+
+test('a job or kagelet whose number has not moved for 7 days, short of its target, reaches the dream as a result to act on (#821)', () => {
+  const DAY = 24 * 3600_000, now = 30 * DAY
+  const objective = { objective: 'No stale cards', measure: '/m.sh', target: { op: '<=' as const, n: 0 } }
+  const lines = stalledResults([
+    { who: 'job a1b2c3d4', place: '#ops', objective, value: 4, movedAt: now - 8 * DAY },
+    { who: 'kagelet fude', place: '#blog', objective, value: 3, movedAt: now - 2 * DAY },
+    { who: 'job e5f6a7b8', place: '#ops', objective, value: 0, movedAt: now - 9 * DAY },
+    { who: 'job c9d0e1f2', place: '#ops', objective, movedAt: now - 9 * DAY },
+  ], now)
+  assert.deepEqual(lines, ['job a1b2c3d4 in #ops: "No stale cards" has stayed at 4 for 8 days, target <= 0'])
+  const t = dreamTask({ own: '/m/kage', owner: '/m/owner' }, [], 'x', undefined, '', true, undefined, [], lines)
+  assert.match(t, /job a1b2c3d4 in #ops: "No stale cards" has stayed at 4 for 8 days/)
+  assert.match(t, /propose one change/i)
+  assert.match(t, /no clear cause/i)
+  assert.match(t, /at most 5 lines/)
+  assert.doesNotMatch(dreamTask({ own: '/m/kage', owner: '/m/owner' }, [], 'x'), /Results since the last dream/)
 })
