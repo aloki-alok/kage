@@ -94,6 +94,7 @@ function setup(o: { noHook?: boolean; settings?: { set(key: string, value: unkno
       tune: (id, t) => { tuned.push([id, t]) },
       hookUrl: id => o.noHook ? undefined : `http://127.0.0.1:3198/hook/${id}`,
       move: (id, to) => { if (!jobs.some(j => j.id === id)) return `no job ${id} in this thread`; jobs.find(j => j.id === id).key = to },
+      measures: { approve: (id, command) => { if (command.includes('/tmp/')) return 'a temp path'; out.push(`measure ${id} ${command}`) }, forget: id => { out.push(`forget ${id}`) } },
     },
     afk: async c => { out.push(`afk ${JSON.stringify(c)}`); return 'AFK on' }, foreignAgents: o.foreignAgents,
     turn: () => turn, kagelet: o.kagelet, dreaming: o.dreaming, settings: o.settings, flagKnowledge: o.flagKnowledge, dreamLessons: o.dreamLessons, report: o.report, kageletMemory: { propose: (name: string, a: unknown, thread: string) => { out.push(`propose ${name} ${thread} ${JSON.stringify(a)}`); return 'proposed' }, decide: (d: unknown) => { out.push(`decide ${JSON.stringify(d)}`); return 'decided' }, open: () => 'open ones', notes: () => [] } as any, dbRead: o.dbRead, dbRoutes: o.dbRoutes && { routes: () => o.dbRoutes!.routes, teammateRoutes: () => o.dbRoutes!.teammateRoutes ?? [], maxRows: o.dbRoutes.maxRows }, approve: o.approve, trust: o.trust && { mode: () => o.trust!.mode, lines: () => o.trust!.lines }, browser: o.browser, meetbot: o.meetbot, screen: o.screen, event: (kind, detail) => { events.push(`${kind} ${detail}`) },
@@ -303,6 +304,44 @@ describe("a session's Kage tools", () => {
       const r = await s.call('schedule', { channel: 'C1', thread_ts: '5.5', ...a })
       assert.doesNotMatch(r.text, /kagelet/)
     }
+  })
+  test('a schedule takes an objective: the owner\'s measure is approved at once, a teammate\'s only on a card, and a bad target or a one-shot is refused (#818)', async () => {
+    const a = { channel: 'C1', thread_ts: '5.5', cron: '0 9 * * 1-5', prompt: 'flag stale cards', objective: 'Every item moves within 7 days', measure: '/srv/stale.sh', target: '<= 0' }
+    const owner = setup()
+    owner.t.onTask(owner.task())
+    assert.match((await owner.call('schedule', a)).text, /^Kage schedule [0-9a-f]{8} set/)
+    assert.deepEqual(owner.jobs[0].objective, { objective: 'Every item moves within 7 days', measure: '/srv/stale.sh', target: { op: '<=', n: 0 } })
+    assert.ok(owner.out.includes(`measure ${owner.jobs[0].id} /srv/stale.sh`))
+    const cards: string[] = []
+    const yes = setup({ approve: async (_t, d) => { cards.push(d); return true } })
+    yes.t.onTask(yes.task({ fromOwner: false }))
+    assert.match((await yes.call('schedule', a)).text, /^Kage schedule/)
+    assert.equal(cards.length, 1)
+    assert.match(cards[0]!, /\/srv\/stale\.sh/)
+    assert.ok(yes.out.some(l => l.startsWith('measure ')))
+    const no = setup({ approve: async () => false })
+    no.t.onTask(no.task({ fromOwner: false }))
+    assert.equal((await no.call('schedule', a)).isError, true)
+    assert.deepEqual(no.jobs, [])
+    for (const bad of [{ target: 'zero' }, { measure: undefined }, { recurring: false }, { measure: '/tmp/x.sh' }]) {
+      const s = setup()
+      s.t.onTask(s.task())
+      assert.equal((await s.call('schedule', { ...a, ...bad })).isError, true, JSON.stringify(bad))
+      assert.deepEqual(s.jobs, [], JSON.stringify(bad))
+    }
+  })
+  test('a recurring job made with no objective is told to propose one in one line in its thread and not wait; one with an objective, a one-shot or a watch is not (#818)', async () => {
+    const made = async (a: Record<string, unknown>) => { const s = setup(); s.t.onTask(s.task()); return (await s.call('schedule', { channel: 'C1', thread_ts: '5.5', ...a })).text }
+    const probe = await made({ cron: '0 9 * * 1-5', prompt: 'post what changed', probe: { command: 'gh pr list' } })
+    assert.match(probe, /no objective/i)
+    assert.match(probe, /one line in this thread/)
+    assert.match(probe, /without waiting for an answer, schedule it again with objective, measure and target, and replaces set to [0-9a-f]{8}\./)
+    assert.match(await made({ cron: '0 9 * * 1-5', prompt: 'post the weekly summary' }), /make it a kagelet instead[\s\S]*no objective[\s\S]*give the kagelet that objective\./)
+    for (const a of [
+      { cron: '0 9 * * 1-5', prompt: 'p', objective: 'o', measure: '/srv/m.sh', target: '>= 1' },
+      { cron: '0 9 * * *', prompt: 'remind me', recurring: false },
+      { cron: '@reply', prompt: 'answer questions here' },
+    ]) assert.doesNotMatch(await made(a), /no objective/i, JSON.stringify(a))
   })
   test('a probe schedule from the owner is stored at once; a teammate\'s waits for one card that shows the command, and none without a card', async () => {
     const a = { channel: 'C1', thread_ts: '5.5', cron: '*/5 * * * *', prompt: 'say what changed', probe: { command: 'gh pr list', ignore: ['^ts='] } }
