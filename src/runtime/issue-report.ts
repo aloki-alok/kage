@@ -1,7 +1,10 @@
 import { execFile } from 'node:child_process'
+import { z } from 'zod'
 import { issueBody, reportFingerprint, repoFromRemote, type IssueReport } from '../core/issue-report.ts'
 import type { SessionReport } from './tools/report-tools.ts'
 import type { IssueLinks } from './tools/issue-link-tools.ts'
+import type { WorkResult } from '../core/dream.ts'
+import { log } from './log.ts'
 
 type Run = (cmd: string, args: string[], input?: string) => Promise<string>
 
@@ -42,3 +45,29 @@ export const ghIssueLinks = (sh: Run = run): IssueLinks => ({
   visible: async repo => (await sh('gh', ['api', `repos/${repo}`, '--jq', '.private'])).trim() === 'false',
   comment: async (repo, number, body) => { await sh('gh', ['issue', 'comment', String(number), '--repo', repo, '--body-file', '-'], body) },
 })
+
+const Issue = z.object({ state: z.string(), closed_at: z.string().nullable(), html_url: z.string(), pull_request: z.object({ merged_at: z.string().nullable() }).optional() })
+const Reverts = z.array(z.object({ url: z.string(), mergedAt: z.string() }))
+const Events = z.array(z.object({ event: z.string(), created_at: z.string() }))
+type Found = Omit<WorkResult, 'place'> & { key: string }
+
+export const ghWorkResults = (sh: Run = run) => async (links: { key: string; ref: string }[], since: string): Promise<Found[]> => {
+  const after = (at: string | null | undefined) => !!at && Date.parse(at) >= Date.parse(since)
+  const found: Found[] = []
+  for (const { key, ref } of links) {
+    const [repo, n] = ref.split('#') as [string, string]
+    try {
+      const it = Issue.parse(JSON.parse(await sh('gh', ['api', `repos/${repo}/issues/${n}`])))
+      const base = { key, ref, url: it.html_url }
+      if (it.pull_request?.merged_at) {
+        const revert = Reverts.parse(JSON.parse(await sh('gh', ['pr', 'list', '--repo', repo, '--state', 'merged', '--search', `"Reverts ${ref}" in:body`, '--json', 'url,mergedAt']))).find(r => after(r.mergedAt))
+        if (revert) found.push({ kind: 'reverted', ...base, by: revert.url })
+      } else if (it.pull_request) {
+        if (it.state === 'closed' && after(it.closed_at)) found.push({ kind: 'closed', ...base })
+      } else if (it.state === 'open' && Events.parse(JSON.parse(await sh('gh', ['api', `repos/${repo}/issues/${n}/events`]))).some(e => e.event === 'reopened' && after(e.created_at))) {
+        found.push({ kind: 'reopened', ...base })
+      }
+    } catch (e) { log('dream could not read linked work', ref, e) }
+  }
+  return found
+}

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { fileFound, ghIssueLinks, issueReporter } from '../issue-report.ts'
+import { fileFound, ghIssueLinks, ghWorkResults, issueReporter } from '../issue-report.ts'
 
 test('the reporter reads the repo from the checkout origin, and files with gh, the body on stdin', async () => {
   const calls: [string, string[], string | undefined][] = []
@@ -60,4 +60,25 @@ test('a repo counts as public only when GitHub says private is false, and the th
   assert.equal(await links('').visible('test-org/app'), false)
   await links('').comment('test-org/app', 42, 'Slack thread for this issue: https://x/C1/5.5')
   assert.deepEqual(calls.at(-1), ['gh', 'issue', 'comment', '42', '--repo', 'test-org/app', '--body-file', '-', 'Slack thread for this issue: https://x/C1/5.5'])
+})
+
+test('the dream reads linked work from gh: a revert merged since, a pull request closed unmerged since, an issue reopened since, and nothing older (#821)', async () => {
+  const since = '2026-12-01T00:00:00Z'
+  const gh: Record<string, string> = {
+    'api repos/test-org/app/issues/7': JSON.stringify({ state: 'closed', closed_at: '2026-11-20T00:00:00Z', html_url: 'https://github.com/test-org/app/pull/7', pull_request: { merged_at: '2026-11-20T00:00:00Z' } }),
+    'pr list --repo test-org/app --state merged --search "Reverts test-org/app#7" in:body --json url,mergedAt': JSON.stringify([{ url: 'https://github.com/test-org/app/pull/9', mergedAt: '2026-12-02T00:00:00Z' }]),
+    'api repos/test-org/app/issues/8': JSON.stringify({ state: 'closed', closed_at: '2026-12-03T00:00:00Z', html_url: 'https://github.com/test-org/app/pull/8', pull_request: { merged_at: null } }),
+    'api repos/test-org/app/issues/42': JSON.stringify({ state: 'open', closed_at: null, html_url: 'https://github.com/test-org/app/issues/42' }),
+    'api repos/test-org/app/issues/42/events': JSON.stringify([{ event: 'closed', created_at: '2026-11-28T00:00:00Z' }, { event: 'reopened', created_at: '2026-12-04T00:00:00Z' }]),
+    'api repos/test-org/app/issues/43': JSON.stringify({ state: 'open', closed_at: null, html_url: 'https://github.com/test-org/app/issues/43' }),
+    'api repos/test-org/app/issues/43/events': JSON.stringify([{ event: 'reopened', created_at: '2026-11-04T00:00:00Z' }]),
+    'api repos/test-org/app/issues/44': JSON.stringify({ state: 'closed', closed_at: '2026-11-01T00:00:00Z', html_url: 'https://github.com/test-org/app/pull/44', pull_request: { merged_at: null } }),
+  }
+  const read = ghWorkResults(async (_cmd, args) => { const k = args.join(' '); if (!(k in gh)) throw new Error(`gh: no stub for ${k}`); return gh[k]! })
+  const links = ['7', '8', '42', '43', '44', '99'].map(n => ({ key: 'C1:5.5', ref: `test-org/app#${n}` }))
+  assert.deepEqual(await read(links, since), [
+    { kind: 'reverted', key: 'C1:5.5', ref: 'test-org/app#7', url: 'https://github.com/test-org/app/pull/7', by: 'https://github.com/test-org/app/pull/9' },
+    { kind: 'closed', key: 'C1:5.5', ref: 'test-org/app#8', url: 'https://github.com/test-org/app/pull/8' },
+    { kind: 'reopened', key: 'C1:5.5', ref: 'test-org/app#42', url: 'https://github.com/test-org/app/issues/42' },
+  ])
 })
