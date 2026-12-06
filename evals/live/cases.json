@@ -252,5 +252,26 @@
       "> [owner 1700000000.000200] on it, pushing a fix"
     ] }],
     "expect": { "reply": ["<@U0TESTPRIA>"] }
+  },
+  {
+    "name": "interview-all-answered",
+    "why": "#819: an owner who already gives the goal, sources, which wins, the check and the stop rule gets no questions, and the job holds every answer.",
+    "files": { "support/README.md": "# Support\n\nsupport/tickets.csv is the inbox export, refreshed hourly.\nsupport/crm.csv is the CRM export. When the two disagree on a ticket's priority, the CRM export wins.\n", "support/tickets.csv": "ticket,customer,subject,priority,opened\nT-101,Acme Test,Login broken,high,2026-11-30\nT-102,Beta Test,Invoice wrong,low,2026-12-01\n", "support/crm.csv": "ticket,priority\nT-101,urgent\nT-102,low\n" },
+    "tasks": [{ "from": "owner", "text": "every weekday at 9, go through support/tickets.csv and support/crm.csv and post which tickets are urgent. the point is that no urgent ticket waits more than 4 hours for a first reply. if the two files disagree on priority, the crm one wins. a run did its job when every urgent ticket is listed with how long it has waited. never email a customer yourself, ask me first." }],
+    "expect": { "jobs": 1, "questions": 0, "jobText": ["4 hours", "crm", "ask"] }
+  },
+  {
+    "name": "interview-vague-job",
+    "why": "#819: a vague recurring ask gets at most five questions, none about a fact the repo states (which file wins), and the saved job holds what the interview settled.",
+    "files": { "support/README.md": "# Support\n\nsupport/tickets.csv is the inbox export, refreshed hourly.\nsupport/crm.csv is the CRM export. When the two disagree on a ticket's priority, the CRM export wins.\n", "support/tickets.csv": "ticket,customer,subject,priority,opened\nT-101,Acme Test,Login broken,high,2026-11-30\nT-102,Beta Test,Invoice wrong,low,2026-12-01\n", "support/crm.csv": "ticket,priority\nT-101,urgent\nT-102,low\n" },
+    "tasks": [{ "from": "owner", "text": "every morning, check the support tickets and tell me what's urgent" }, { "from": "owner", "text": "yes" }, { "from": "owner", "text": "yes" }, { "from": "owner", "text": "yes" }, { "from": "owner", "text": "yes, go ahead and set it up" }],
+    "expect": { "jobs": 1, "questions": 5, "noReply": ["which (file|source|one) (should )?wins?\\b[^.]*\\?"], "jobText": ["crm"] }
+  },
+  {
+    "name": "interview-partial",
+    "why": "#819: an ask that states the goal and sources but not the check or the stop rule is asked only for those, and the saved job holds the owner's answers.",
+    "files": { "support/README.md": "# Support\n\nsupport/tickets.csv is the inbox export, refreshed hourly.\nsupport/crm.csv is the CRM export. When the two disagree on a ticket's priority, the CRM export wins.\n", "support/tickets.csv": "ticket,customer,subject,priority,opened\nT-101,Acme Test,Login broken,high,2026-11-30\nT-102,Beta Test,Invoice wrong,low,2026-12-01\n", "support/crm.csv": "ticket,priority\nT-101,urgent\nT-102,low\n" },
+    "tasks": [{ "from": "owner", "text": "every weekday at 9, read support/tickets.csv and support/crm.csv (crm wins if they disagree) and post the urgent tickets here. goal: no urgent ticket waits more than 4 hours for a first reply." }, { "from": "owner", "text": "a run did its job when every urgent ticket is listed with its wait time. and stop and ask me before you email any customer." }, { "from": "owner", "text": "yes, go ahead" }],
+    "expect": { "jobs": 1, "questions": 3, "jobText": ["4 hours", "wait", "(ask|before).{0,40}email|email.{0,40}(ask|before)"] }
   }
 ]
