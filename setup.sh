@@ -171,7 +171,7 @@ cmd_update() {
   [[ "${1:-}" == --stable ]] && ref=stable
   [[ -z "${1:-}" || "${1:-}" == --stable ]] || die "kage update takes nothing, or --stable for the latest release."
   [[ -z "${KAGE_CLAUDE:-}" ]] || { update_by_asking_the_hub "$@"; return; }
-  [[ -d .git ]] || die "This install is not a git checkout. Run the install line again to update it."
+  [[ -e .git ]] || die "This install is not a git checkout. Run the install line again to update it."
   [[ -z "$(git status --porcelain --untracked-files=no)" ]] || die "This checkout has local changes, so it was left as it is: $(git status --porcelain --untracked-files=no | awk '{print $2}' | tr '\n' ' ')"
   git fetch -q --force origin main --tags
   [[ "$(git rev-list --count "$ref..HEAD")" == 0 ]] || die "This checkout has commits that are not on $ref, so it was left as it is."

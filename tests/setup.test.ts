@@ -172,6 +172,26 @@ describe('kage update says what is new in plain words', () => {
   })
 })
 
+describe('kage update works when the install is a git worktree, whose .git is a file', () => {
+  test('it updates instead of saying the install is not a git checkout', async () => {
+    const w = world()
+    const origin = join(w.root, 'origin.git'), other = join(w.root, 'other')
+    await git(w.dir, 'init', '-q', '-b', 'main', '--separate-git-dir', join(w.root, 'repo.git'))
+    assert.ok(statSync(join(w.dir, '.git')).isFile())
+    await git(w.dir, 'add', '-A')
+    await git(w.dir, 'commit', '-qm', 'base')
+    await git(w.root, 'clone', '-q', '--bare', w.dir, origin)
+    await git(w.dir, 'remote', 'add', 'origin', origin)
+    await git(w.dir, 'fetch', '-q', 'origin')
+    await git(w.root, 'clone', '-q', origin, other)
+    await git(other, 'commit', '-q', '--allow-empty', '-m', 'fix: a newer thing')
+    await git(other, 'push', '-q', 'origin', 'main')
+    const r = await w.run(['update'], '')
+    assert.equal(r.code, 0, r.out)
+    assert.match(r.out, /✦ Got the new version\./)
+  })
+})
+
 describe('kage update inside a Kage session goes through the hub and prints the same lines', () => {
   const hub = (w: ReturnType<typeof world>, answer: object) => {
     const asked: object[] = []
