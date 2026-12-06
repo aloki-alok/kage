@@ -75,7 +75,7 @@ function fakeSlack() {
   return { calls, posts, bot: client('bot'), user: client('owner') }
 }
 
-function setup(o: { noHook?: boolean; settings?: { set(key: string, value: unknown): void }; hubDown?: boolean; dir?: string; kagelet?: string; dreaming?: string; dbRead?: { command: () => string | undefined; maxRows: number; timeoutMs?: number }; approve?: (tool: string, description: string, input: Record<string, unknown>) => Promise<boolean>; browser?: { call(op: string, args: Record<string, unknown>): Promise<unknown>; block: string[] }; meetbot?: { join(link: string): string }; screen?: ScreenRecorder; foreignAgents?: () => readonly string[]; flagKnowledge?: (f: NewFlag) => void; dreamLessons?: (l: DreamLesson[], d?: Dismissal[]) => string; report?: SessionReport; trust?: { mode: TrustMode; lines: TrustLine[] }; dbRoutes?: { routes: Record<string, string>; teammateRoutes?: string[]; maxRows: number }; phone?: { people: string[]; ownerJobs?: string[]; fail?: string } } = {}) {
+function setup(o: { noHook?: boolean; settings?: { set(key: string, value: unknown): void }; hubDown?: boolean; dir?: string; kagelet?: string; dreaming?: string; dbRead?: { command: () => string | undefined; maxRows: number; timeoutMs?: number }; approve?: (tool: string, description: string, input: Record<string, unknown>) => Promise<boolean>; browser?: { call(op: string, args: Record<string, unknown>): Promise<unknown>; block: string[] }; meetbot?: { join(link: string): string }; screen?: ScreenRecorder; foreignAgents?: () => readonly string[]; flagKnowledge?: (f: NewFlag) => void; dreamLessons?: (l: DreamLesson[], d?: Dismissal[]) => string; report?: SessionReport; trust?: { mode: TrustMode; lines: TrustLine[] }; dbRoutes?: { routes: Record<string, string>; teammateRoutes?: string[]; maxRows: number }; phone?: { people: string[]; ownerJobs?: string[]; fail?: string }; refuseAdd?: string } = {}) {
   const slack = fakeSlack()
   const dir = o.dir ?? mkdtempSync(join(tmpdir(), 'kage-tools-'))
   const ledgers = openLedgers(dir)
@@ -88,7 +88,7 @@ function setup(o: { noHook?: boolean; settings?: { set(key: string, value: unkno
   const t = sessionTools({
     title: 'Kage', owner: () => 'UOWNER001', bot: slack.bot as any, user: slack.user as any, botDm: () => 'DBOT', dir, ledgers, send: m => { if (o.hubDown) return false; out.push(`${m.type} ${m.text}`) }, memory: { own: '/own', owner: '/owner' },
     schedules: {
-      add: j => { jobs.push({ ...j, key: 'C1:5.5', created: 0, lastFired: 0 }) },
+      add: j => { if (o.refuseAdd) return o.refuseAdd; jobs.push({ ...j, key: 'C1:5.5', created: 0, lastFired: 0 }) },
       remove: id => { jobs.splice(jobs.findIndex(j => j.id === id), 1) },
       list: () => jobs,
       tune: (id, t) => { tuned.push([id, t]) },
@@ -323,6 +323,10 @@ describe("a session's Kage tools", () => {
     no.t.onTask(no.task({ fromOwner: false }))
     assert.equal((await no.call('schedule', a)).isError, true)
     assert.deepEqual(no.jobs, [])
+    const full = setup({ refuseAdd: 'this thread already has 50 schedules' })
+    full.t.onTask(full.task())
+    assert.equal((await full.call('schedule', a)).isError, true)
+    assert.ok(full.out.some(l => l.startsWith('forget ')), 'a refused job leaves its measure approval behind')
     for (const bad of [{ target: 'zero' }, { measure: undefined }, { recurring: false }, { measure: '/tmp/x.sh' }]) {
       const s = setup()
       s.t.onTask(s.task())
@@ -337,6 +341,15 @@ describe("a session's Kage tools", () => {
     assert.match(probe, /one line in this thread/)
     assert.match(probe, /without waiting for an answer, schedule it again with objective, measure and target, and replaces set to [0-9a-f]{8}\./)
     assert.match(await made({ cron: '0 9 * * 1-5', prompt: 'post the weekly summary' }), /make it a kagelet instead[\s\S]*no objective[\s\S]*give the kagelet that objective\./)
+    const mate = setup()
+    mate.t.onTask(mate.task({ fromOwner: false }))
+    const asked = (await mate.call('schedule', { channel: 'C1', thread_ts: '5.5', cron: '0 9 * * 1-5', prompt: 'post the weekly summary' })).text
+    assert.match(asked, /no objective[\s\S]*one line in this thread/i)
+    assert.match(asked, /owner/)
+    assert.doesNotMatch(asked, /schedule it again|without waiting/)
+    const run = setup()
+    run.t.onTask({ ...run.task(), scheduled: true, job: 'j0' })
+    assert.doesNotMatch((await run.call('schedule', { channel: 'C1', thread_ts: '5.5', cron: '0 9 * * 1-5', prompt: 'post the weekly summary' })).text, /no objective/i)
     for (const a of [
       { cron: '0 9 * * 1-5', prompt: 'p', objective: 'o', measure: '/srv/m.sh', target: '>= 1' },
       { cron: '0 9 * * *', prompt: 'remind me', recurring: false },

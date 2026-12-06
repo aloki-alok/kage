@@ -12,7 +12,9 @@ export function objectiveOf(head: Map<string, string>): Objective | { error: str
   if (!objective || !measure || !target) return { error: 'an objective needs all three lines: objective, measure and target' }
   const t = TARGET.exec(target)
   if (!t) return { error: `target must be a comparison like "<= 2" or ">= 500", not "${target}"` }
-  return { objective, measure, target: { op: t[1] as Op, n: Number(t[2]) } }
+  const n = Number(t[2])
+  if (!Number.isSafeInteger(Math.trunc(n))) return { error: `target ${t[2]} is too large to compare exactly` }
+  return { objective, measure, target: { op: t[1] as Op, n } }
 }
 
 export function readValue(out: string): number | undefined {

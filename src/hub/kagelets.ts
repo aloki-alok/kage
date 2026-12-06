@@ -143,7 +143,7 @@ function jobMeasures(o: Options) {
     approve: m.approve, forget: m.forget,
     board: (s: Schedule) => s.objective && m.board(s.id, s.objective),
     tick(now: number) {
-      const jobs = store.schedules(), kept = new Set([...jobs.map(s => s.id), ...Object.keys((store.load('paused-jobs') ?? {}) as object)])
+      const jobs = store.schedules(), kept = new Set([...jobs.map(s => s.id), ...['paused-jobs', 'swapped-out'].flatMap(name => Object.keys((store.load(name) ?? {}) as object))])
       for (const id of m.known()) if (!kept.has(id)) m.forget(id)
       return m.tick(jobs.flatMap(s => s.objective ? [{ name: s.id, by: 'kage' as const, paused: false, objective: s.objective }] : []), now).catch(e => log('job measure failed', e))
     },

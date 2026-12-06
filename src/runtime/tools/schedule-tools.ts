@@ -99,7 +99,7 @@ async function runSchedule(c: ToolContext, jobs: Jobs, args: Record<string, unkn
   const poll = !job.trigger && job.cron !== REPLY && job.recurring && !a.probe && c.ownerOnly(args) && !c.jobRun()
     ? ' It runs a model on every run. If it only watches for a change, give it a probe. If each run does work (a draft, a review, research), make it a kagelet instead (kagelets skill) and unschedule this one.' : ''
   const propose = !goal && job.recurring && job.cron !== REPLY && job.cron !== EVENT && !a.shadow_of && !c.jobRun()
-    ? ` This job has no objective, so nobody can tell whether it works. Propose one in one line in this thread: the result it is for, the number you will count, and the target, for example "I'll count cards older than 7 days and aim for 0, say if that's wrong". Then, without waiting for an answer, ${poll ? 'give the kagelet that objective' : `schedule it again with objective, measure and target, and replaces set to ${job.id}`}.` : ''
+    ? ` This job has no objective, so nobody can tell whether it works. Propose one in one line in this thread: the result it is for, the number you will count, and the target, for example "I'll count cards older than 7 days and aim for 0, say if that's wrong". ${!c.ownerOnly(args) ? 'Say that the owner sets it, because the hub runs its measure as a command.' : `Then, without waiting for an answer, ${poll ? 'give the kagelet that objective' : `schedule it again with objective, measure and target, and replaces set to ${job.id}`}.`}` : ''
   return { text: `${jobSetLine(job, token, jobs.hookUrl)}${poll}${propose}` }
 }
 

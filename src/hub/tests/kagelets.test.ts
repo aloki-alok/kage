@@ -130,7 +130,7 @@ test('a kagelet past kagelets.max gets no lane, model or allow lines, and one ov
   assert.match(ledgers.text('waiting'), /\topen\tCTEST1:1700000000\.123456\t.*\tkagelet posts .*daily cap/)
 })
 
-test('the hub measures a job\'s objective on the same clock, and a removed job leaves no approval or readings behind, while a paused one keeps them (#818)', async () => {
+test('the hub measures a job\'s objective on the same clock, and a removed job leaves no approval or readings behind, while a paused or swapped-out one keeps them (#818)', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'kage-hub-jobgoal-'))
   const measure = join(dir, 'stale.sh')
   writeFileSync(measure, '#!/bin/sh\necho "value: 4"\n', { mode: 0o755 })
@@ -140,13 +140,16 @@ test('the hub measures a job\'s objective on the same clock, and a removed job l
     runs: runEvents(ledgers, () => 't1'), title: 'Kage', notify: () => {}, hasSdk: () => true, runNow: () => undefined, toSession: () => 'sent', lanes: { busy: () => false, last: () => 0, cut: () => {} },
     idle: () => true, paused: () => undefined, tripwires: () => ({}) })
   const job = (id: string) => ({ id, key: 'CTEST1:1.1', cron: '0 9 * * *', prompt: 'p', recurring: true, fromOwner: true, created: 0, lastFired: 0, objective: { objective: 'No stale items', measure, target: { op: '<=' as const, n: 0 } } })
-  for (const id of ['j1', 'j2']) { store.addSchedule(job(id)); assert.equal(kag.jobGoals.approve(id, measure), undefined) }
+  for (const id of ['j1', 'j2', 'j3']) { store.addSchedule(job(id)); assert.equal(kag.jobGoals.approve(id, measure), undefined) }
   await kag.measure(0)
   assert.match(kag.jobGoals.board(job('j1'))!, /^Objective: No stale items\nNumber: 4 \(target <= 0, not met\)/)
   store.removeSchedule('j1')
   store.removeSchedule('j2')
+  store.removeSchedule('j3')
   store.save('paused-jobs', { j2: { job: job('j2') } })
+  store.save('swapped-out', { j3: { job: job('j3') } })
   await kag.measure(61 * 60_000)
   assert.match(kag.jobGoals.board(job('j1'))!, /Number: not measured yet/)
   assert.match(kag.jobGoals.board(job('j2'))!, /Number: 4/)
+  assert.match(kag.jobGoals.board(job('j3'))!, /Number: 4/)
 })
