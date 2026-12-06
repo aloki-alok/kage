@@ -80,6 +80,7 @@ import { answersInThread, blockedTask, planDrop } from '../core/blocks.ts'
 import { answeredAsk, unanswered, waitingRows } from '../core/ledgers.ts'
 import { ghIssueLinks, ghWorkResults, issueReporter } from '../runtime/issue-report.ts'
 import { ownerJobs } from './owner-jobs.ts'
+import { jobBudget } from './job-budget.ts'
 import { selfCheck } from './self-check.ts'
 
 const { ENV_FILE, NAME, Title, TEAMMATES, TRUSTED_PEOPLE, TEAMMATE_EMAILS, TRUSTED_APPS, config, secrets, bot, user, slackHttp } = load()
@@ -281,7 +282,7 @@ const schedules = scheduler({ store, failed, jobStateDir: `${DIR}/job-state`,
   deliver: kageletDeliver(kag.notes, toSession, kag.board),
   ready: key => d.ready(key),
   trusted: key => store.trust(key) === true, job: { end: k => d.reset(k), project: PROJECT, carryChars: () => config.harness?.jobCarryChars ?? 500, laneDefault: () => config.harness?.jobLaneDefault ?? true, freshEvery: () => config.harness?.jobFreshEvery ?? 20, carryCount: () => config.harness?.jobCarry ?? 5, posted: () => ledgers.text('posted'), catchUp: () => ({ hours: config.harness?.jobCatchUpHours ?? 12, staggerSeconds: config.harness?.jobCatchUpStaggerSeconds ?? 15 }) },
-  ran: j => ledgers.add('runs', [j.id, j.key]), board: kag.jobGoals.board,
+  ran: j => ledgers.add('runs', [j.id, j.key]), board: kag.jobGoals.board, held: jobBudget({ cap: () => config.jobs?.dailyUsd, costs: () => ledgers.text('costs'), tell: t => void owner.say(t), store }).held,
   tripwires: () => config.tripwires ?? {}, event: e => ledgers.event(e), owner: t => void owner.say(t), ping: (s, text) => pingThread(s.key, text, s.id),
 })
 importCrons(DIR, runningAtStart.size, schedules, t => void owner.say(t))

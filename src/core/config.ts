@@ -35,6 +35,7 @@ export const Config = z.strictObject({
     agents: z.array(z.strictObject({ app: z.string(), owner: z.string().optional(), tag: z.string().optional() }).refine(a => appEntry(agentLine(a)) !== undefined)).optional(),
   }).optional(),
   waiting: z.strictObject({ expireHours: count }).optional(),
+  jobs: z.strictObject({ dailyUsd: money }).optional(),
   report: z.strictObject({ enabled: yes, perDay: count, repo: text, redact: strings, failureRepeats: count }).optional(),
   dream: z.strictObject({ minChats: count, minConfidence: z.number().min(0).max(1).optional(), maxNew: count, maxOutdated: count }).optional(),
   kagelets: z.strictObject({
@@ -134,7 +135,7 @@ export const KEYS: Row[] = [
   R('KAGE_DREAM_MIN_CHATS', 'dream.minChats', int), R('KAGE_DREAM_MIN_CONFIDENCE', 'dream.minConfidence', num), R('KAGE_DREAM_MAX_NEW', 'dream.maxNew', int), R('KAGE_DREAM_MAX_OUTDATED', 'dream.maxOutdated', int),
   R('KAGE_REPORT_ENABLED', 'report.enabled', onoff), R('KAGE_REPORT_PER_DAY', 'report.perDay', int), R('KAGE_REPORT_REPO', 'report.repo'), R('KAGE_REPORT_REDACT', 'report.redact', list), R('KAGE_REPORT_FAILURE_REPEATS', 'report.failureRepeats', int),
   R('KAGE_MAX_KAGELETS', 'kagelets.max', int), R('KAGE_KAGELET_OWNERS_MAX', 'kagelets.ownersMax', int), R('KAGE_KAGELET_NEEDS_PER_DAY', 'kagelets.needsPerDay', int), R('KAGE_KAGELET_ASK_RUNS_PER_HOUR', 'kagelets.askRunsPerHour', int), R('KAGE_KAGELET_NOTES_KEPT', 'kagelets.notesKept', int), R('KAGE_KAGELET_NOTE_CHARS', 'kagelets.noteChars', int), R('KAGE_KAGELET_MEASURE_MINUTES', 'kagelets.measureMinutes', int), R('KAGE_KAGELET_TREND_RUNS', 'kagelets.trendRuns', int), R('KAGE_KAGELET_TURN_STALL_MINUTES', 'kagelets.turnStallMinutes', int), R('KAGE_KAGELET_INCIDENTS_PER_HOUR', 'kagelets.incidentsPerHour', int), R('KAGE_KAGELET_RELEASE', 'kagelets.release'), R('KAGE_KAGELET_REVIEWS_PER_DAY', 'kagelets.reviewsPerDay', int), R('KAGE_KAGELET_REVIEW_MODEL', 'kagelets.reviewModel'), R('KAGE_KAGELET_REVIEW_MIN_VERDICTS', 'kagelets.reviewMinVerdicts', int), R('KAGE_KAGELET_REVIEW_MIN_AGREEMENT', 'kagelets.reviewMinAgreement', num), R('KAGE_KAGELET_REVIEW_EVIDENCE_DAYS', 'kagelets.reviewEvidenceDays', int), R('KAGE_KAGELET_DENY_HOLD_DAYS', 'kagelets.denyHoldDays', int), R('KAGE_KAGELET_DAILY_USD', 'kagelets.dailyUsd', num),
-  R('KAGE_KAGELET_TOTAL_DAILY_USD', 'kagelets.totalDailyUsd', num), R('KAGE_KAGELET_CHAIN_USD', 'kagelets.chainUsd', num),
+  R('KAGE_KAGELET_TOTAL_DAILY_USD', 'kagelets.totalDailyUsd', num), R('KAGE_KAGELET_CHAIN_USD', 'kagelets.chainUsd', num), R('KAGE_JOBS_DAILY_USD', 'jobs.dailyUsd', num),
   R('KAGE_DB_READ_COMMAND', 'kagelets.dbRead.command'), R('KAGE_DB_READ_MAX_ROWS', 'kagelets.dbRead.maxRows', int),
   R('KAGE_AUTO_UPDATE', 'autoUpdate', onoff), R('KAGE_ASK_OTHER_AGENTS', 'askOtherAgents', onoff), R('KAGE_SHARED_TOOLS', 'sharedTools', list),
   R('KAGE_AFK', 'afk.on', onoff), R('KAGE_AFK_MODEL', 'afk.model'),
@@ -273,7 +274,7 @@ export function checkSettings(c: Config, s: Secrets): { name: string; teammates:
   return { name, teammates: partOf(c, 'user') ?? [], trusted: partOf(c, 'trusted') ?? [], emails: partOf(c, 'email') ?? [], apps: (c.people?.agents ?? []).map(agentLine) }
 }
 
-const SAFE = [/^kagelets\.(max|dailyUsd|totalDailyUsd|chainUsd|needsPerDay|askRunsPerHour|notesKept|noteChars|measureMinutes|trendRuns|turnStallMinutes|incidentsPerHour)$/, /^waiting\.expireHours$/, /^report\.perDay$/, /^top\.threadCostBar$/, /^afk\.(on|model)$/, /^harness\.(jobModel|jobFreshEvery|jobCarry|jobCarryChars|rotateTokens|compactTokens|jobLaneDefault|jobCatchUpHours|jobCatchUpStaggerSeconds)$/, /^jev\.(threshold|model|ackWords)$/, /^tripwires\.(timeoutSec|maxKb|failPing|patternMax|lineMax|maxPosts|catchUpMax|seenMax|hookPerHour|swapAfter|shadowWindowMin|swapUndoDays)$/,
+const SAFE = [/^kagelets\.(max|dailyUsd|totalDailyUsd|chainUsd|needsPerDay|askRunsPerHour|notesKept|noteChars|measureMinutes|trendRuns|turnStallMinutes|incidentsPerHour)$/, /^waiting\.expireHours$/, /^jobs\.dailyUsd$/, /^report\.perDay$/, /^top\.threadCostBar$/, /^afk\.(on|model)$/, /^harness\.(jobModel|jobFreshEvery|jobCarry|jobCarryChars|rotateTokens|compactTokens|jobLaneDefault|jobCatchUpHours|jobCatchUpStaggerSeconds)$/, /^jev\.(threshold|model|ackWords)$/, /^tripwires\.(timeoutSec|maxKb|failPing|patternMax|lineMax|maxPosts|catchUpMax|seenMax|hookPerHour|swapAfter|shadowWindowMin|swapUndoDays)$/,
   /^connectors\.(voice|siri|github|meeting|browser|whatsapp|sms)\.(port|max|perHour|hookPort)$/, /^connectors\.siri\.waitSeconds$/, /^connectors\.sms\.perMinute$/, /^connectors\.whatsapp\.(model|checkMinutes)$/]
 export function settingTier(key: string): 'safe' | 'power' | 'never' {
   const parts = key.split('.')

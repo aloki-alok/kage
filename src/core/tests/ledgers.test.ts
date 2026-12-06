@@ -1,6 +1,6 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { ownerMayBeAsked, costRows, threadKind, trailEvent, trailLine, askedFrom, cardAt, dailyDue, expiredWaiting, grantsLine, heldLine, lastTotals, openWaiting, answeredAsk, dailyAverage, postedBy, spendSince, unanswered, staleWaiting, selfReview, tsvRow, turnCost } from '../ledgers.ts'
+import { ownerMayBeAsked, costRows, threadKind, trailEvent, trailLine, askedFrom, cardAt, dailyDue, expiredWaiting, grantsLine, heldLine, lastTotals, openWaiting, answeredAsk, dailyAverage, postedBy, spendSince, jobSpendSince, unanswered, staleWaiting, selfReview, tsvRow, turnCost } from '../ledgers.ts'
 import type { Task } from '../task.ts'
 
 describe('the daily note of what waits on the owner', () => {
@@ -151,6 +151,17 @@ describe('the cost ledger', () => {
       tsvRow(['2026-11-06T02:00:00Z', 'dm', '0.2', '9.2']),
     ].join('')
     assert.deepEqual(spendSince(tsv, Date.parse('2026-11-05T00:00:00Z')), [{ key: 'C1:1.1', usd: 0.75, turns: 2, models: [] }, { key: 'dm', usd: 0.2, turns: 1, models: [] }])
+  })
+  test('job spend counts only job lane turns since a time, so a thread, a kagelet or a dream never counts', () => {
+    const tsv = [
+      tsvRow(['2026-11-05T23:00:00Z', 'C1:1.1#side-job-j1', '5', '5']),
+      tsvRow(['2026-11-06T01:00:00Z', 'C1:1.1#side-job-j1', '0.4', '5.4']),
+      tsvRow(['2026-11-06T02:00:00Z', 'dm#side-job-j2', '0.35', '0.35']),
+      tsvRow(['2026-11-06T02:00:00Z', 'C1:1.1', '3', '3']),
+      tsvRow(['2026-11-06T02:00:00Z', 'dm#side-kagelet-deploys', '2', '2']),
+    ].join('')
+    assert.equal(jobSpendSince(tsv, Date.parse('2026-11-06T00:00:00Z')), 0.75)
+    assert.equal(jobSpendSince('', 0), 0)
   })
   test('spend per thread names each model its turns ran on, most spend first (#283)', () => {
     const t = (model: string) => ['1', '0', '0', '1', 'kagelet', model]

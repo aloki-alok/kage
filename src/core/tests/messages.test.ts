@@ -34,6 +34,7 @@ const cases: [string, string][] = [
   [L.slackDown(), 'Slack has not reconnected for 6 minutes, so I may miss tags. I keep retrying. If it lasts, run `kage logs` on the Mac.'],
   [L.eventJobsPaused(1), '1 event job is paused because tripwires are off. Run `kage config set tripwires.on true` to turn it back on.'],
   [L.eventJobsPaused(3), '3 event jobs are paused because tripwires are off. Run `kage config set tripwires.on true` to turn them back on.'],
+  [L.jobsOverBudget('$5.20', '$5.00'), 'Jobs are held: they spent $5.20 today, at the daily job budget of $5.00 (jobs.dailyUsd). They run again after midnight, or when you raise the budget. Probes keep checking, and nothing they find is lost.'],
   [L.jobHookOff('deploy-watch'), 'A webhook call for job deploy-watch could not run: job webhooks are off (tripwires.hookPort is 0, or tripwires.on is false). The call was dropped.'],
   [L.holdsLifted('ops', 2), 'Lifted 2 deny holds on ops. It may ask about those steps again.'],
   [L.holdsLifted('ops', 1), 'Lifted 1 deny hold on ops. It may ask about those steps again.'],

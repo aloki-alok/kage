@@ -103,3 +103,18 @@ test('kage schedule list shows a paused job as paused, and view shows one job wi
   assert.match(view.stdout, /\$0\.02, no report, ms=4000/)
   assert.equal((await w.kage(['view', 'nope'])).status, 1)
 })
+
+test('kage schedule list shows the day\'s job spend, against the daily budget when one is set', async t => {
+  const w = world(t)
+  w.store.seen('C0TEST1:5.5', { connector: 'slack', chat: 'C0TEST1', thread: '5.5', kind: 'channel' } as never, '#general', 0)
+  w.store.addSchedule({ id: 'aa11bb22', key: 'C0TEST1:5.5', cron: '0 9 * * *', prompt: 'post the standup', recurring: true, fromOwner: true, created: 1, lastFired: 0 })
+  const l = openLedgers(w.dir)
+  l.add('costs', ['C0TEST1:5.5#side-job-aa11bb22', '0.5', '0.5'])
+  l.add('costs', ['C0TEST1:5.5', '3', '3'])
+  l.close()
+  assert.match((await w.kage(['list'])).stdout, /^Jobs spent \$0\.50 today\. No daily budget \(jobs\.dailyUsd\)\.\n/)
+  writeFileSync(join(w.dir, 'config.json'), '{"version":1,"jobs":{"dailyUsd":2}}')
+  assert.match((await w.kage(['list'])).stdout, /^Jobs spent \$0\.50 today of the \$2\.00 budget \(jobs\.dailyUsd\)\.\n/)
+  const rows = JSON.parse((await w.kage(['list', '--json'])).stdout) as { id: string }[]
+  assert.deepEqual(rows.map(r => r.id), ['aa11bb22'])
+})

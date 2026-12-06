@@ -1,4 +1,5 @@
 import { quotedLine } from './text.ts'
+import { isJobLane } from './conversations.ts'
 import type { KageEvent } from './events.ts'
 import type { Task } from './task.ts'
 import { tsAfter } from './thread-delta.ts'
@@ -114,6 +115,8 @@ export function spendSince(tsv: string, since: number): { key: string; usd: numb
   }
   return [...by.values()].sort((a, b) => b.usd - a.usd).map(({ spent, ...k }) => ({ ...k, models: [...spent].sort((a, b) => b[1] - a[1]).map(([m]) => m) }))
 }
+export const jobSpendSince = (tsv: string, since: number) =>
+  Math.round(spendSince(tsv, since).filter(r => isJobLane(r.key)).reduce((a, r) => a + r.usd, 0) * 1e6) / 1e6
 
 export function dailyAverage(tsv: string, midnight: number, days = 7): number | undefined {
   const DAY = 86_400_000, rows = costRows(tsv).filter(r => r.at < midnight)
