@@ -75,7 +75,7 @@ function fakeSlack() {
   return { calls, posts, bot: client('bot'), user: client('owner') }
 }
 
-function setup(o: { noHook?: boolean; settings?: { set(key: string, value: unknown): void }; hubDown?: boolean; dir?: string; kagelet?: string; dreaming?: string; dbRead?: { command: () => string | undefined; maxRows: number; timeoutMs?: number }; approve?: (tool: string, description: string, input: Record<string, unknown>) => Promise<boolean>; browser?: { call(op: string, args: Record<string, unknown>): Promise<unknown>; block: string[] }; meetbot?: { join(link: string): string }; screen?: ScreenRecorder; foreignAgents?: () => readonly string[]; flagKnowledge?: (f: NewFlag) => void; dreamLessons?: (l: DreamLesson[], d?: Dismissal[]) => string; report?: SessionReport; trust?: { mode: TrustMode; lines: TrustLine[] }; dbRoutes?: { routes: Record<string, string>; teammateRoutes?: string[]; maxRows: number }; phone?: { people: string[]; ownerJobs?: string[]; fail?: string }; refuseAdd?: string } = {}) {
+function setup(o: { noHook?: boolean; settings?: { set(key: string, value: unknown): void }; hubDown?: boolean; dir?: string; kagelet?: string; dreaming?: string; dbRead?: { command: () => string | undefined; maxRows: number; timeoutMs?: number }; approve?: (tool: string, description: string, input: Record<string, unknown>) => Promise<boolean>; browser?: { call(op: string, args: Record<string, unknown>): Promise<unknown>; block: string[] }; meetbot?: { join(link: string): string }; screen?: ScreenRecorder; foreignAgents?: () => readonly string[]; flagKnowledge?: (f: NewFlag) => void; dreamLessons?: (l: DreamLesson[], d?: Dismissal[]) => string; report?: SessionReport; trust?: { mode: TrustMode; lines: TrustLine[] }; dbRoutes?: { routes: Record<string, string>; teammateRoutes?: string[]; maxRows: number }; phone?: { people: string[]; ownerJobs?: string[]; fail?: string }; refuseAdd?: string; issueLinks?: Parameters<typeof sessionTools>[0]['issueLinks'] } = {}) {
   const slack = fakeSlack()
   const dir = o.dir ?? mkdtempSync(join(tmpdir(), 'kage-tools-'))
   const ledgers = openLedgers(dir)
@@ -99,6 +99,7 @@ function setup(o: { noHook?: boolean; settings?: { set(key: string, value: unkno
     afk: async c => { out.push(`afk ${JSON.stringify(c)}`); return 'AFK on' }, foreignAgents: o.foreignAgents,
     turn: () => turn, kagelet: o.kagelet, dreaming: o.dreaming, settings: o.settings, flagKnowledge: o.flagKnowledge, dreamLessons: o.dreamLessons, report: o.report, kageletMemory: { propose: (name: string, a: unknown, thread: string) => { out.push(`propose ${name} ${thread} ${JSON.stringify(a)}`); return 'proposed' }, decide: (d: unknown) => { out.push(`decide ${JSON.stringify(d)}`); return 'decided' }, open: () => 'open ones', notes: () => [] } as any, dbRead: o.dbRead, dbRoutes: o.dbRoutes && { routes: () => o.dbRoutes!.routes, teammateRoutes: () => o.dbRoutes!.teammateRoutes ?? [], maxRows: o.dbRoutes.maxRows }, approve: o.approve, trust: o.trust && { mode: () => o.trust!.mode, lines: () => o.trust!.lines }, browser: o.browser, meetbot: o.meetbot, screen: o.screen, event: (kind, detail) => { events.push(`${kind} ${detail}`) },
     phone: o.phone && { people: () => o.phone!.people, ownerJob: id => (o.phone!.ownerJobs ?? []).includes(id), dial: async (who, reason) => { routed.push(`dial ${who}: ${reason}`); return o.phone!.fail ?? '' } },
+    issueLinks: o.issueLinks,
     onReport: r => { routed.push(`report ${JSON.stringify(r)}`) }, toManager: text => { routed.push(`manager ${text}`); return 'sent' },
     tellKagelet: (name, text, run) => { routed.push(`tell ${name}${run ? ' now' : ''}: ${text}`); return `told ${name}` }, message: (to, text) => { routed.push(`message ${to} ${text}`); return `sent to ${to}` },
     kagelets: { list: () => 'the list', manage: async (a, ask) => { out.push(`manage ${JSON.stringify(a)}`); return ask ? `asked: ${await ask({ kagelet: a.name, tools: 'mcp__gmail__send', job: 'j' })}` : 'managed' } },
@@ -2775,5 +2776,58 @@ describe("report_issue: a session files a bug or an idea to the Kage repo, on th
       assert.equal(await made(s => [{ ...s.task(), agent: { app: 'AMOMO' } }]), false)
       assert.equal(await made(s => [{ ...s.task(), job: 'J1', scheduled: true }]), false)
     })
+  })
+})
+
+describe('link_issue: a thread and the issue it works on link to each other once (#820)', () => {
+  const run = (o: { public?: string[]; visibleFails?: boolean; commentFails?: boolean } = {}) => {
+    const comments: string[] = []
+    const s = setup({ issueLinks: {
+      visible: async repo => { if (o.visibleFails) throw new Error('gh: 502'); return (o.public ?? []).includes(repo) },
+      comment: async (repo, n, body) => { if (o.commentFails) throw new Error('gh: 502'); comments.push(`${repo}#${n} ${body}`) },
+    } })
+    return { s, comments, call: (url: string, thread_ts = '5.5') => s.call('link_issue', { channel: 'C1', thread_ts, url }) }
+  }
+  const URL = 'https://github.com/test-org/app/issues/42'
+  test('the owner\'s thread posts the issue link and comments the thread\'s link on the issue, each once', async () => {
+    const t = run()
+    t.s.t.onTask(t.s.task())
+    assert.equal((await t.call(URL)).isError, undefined)
+    assert.deepEqual(t.comments, ['test-org/app#42 Slack thread for this issue: https://x/C1/5.5'])
+    assert.equal(t.s.calls.filter(c => c.startsWith('bot post C1') && c.includes(URL)).length, 1)
+    const again = await t.call(URL)
+    assert.match(again.text, /already linked/)
+    assert.equal(t.comments.length, 1)
+    assert.equal(t.s.calls.filter(c => c.startsWith('bot post C1') && c.includes(URL)).length, 1)
+    assert.deepEqual(t.s.ledgers.text('issue-links').trim().split('\n').map(l => l.split('\t').slice(1)), [['C1:5.5', 'test-org/app#42']])
+  })
+  test('a pull request links the same way, and another thread links the same issue again', async () => {
+    const t = run()
+    t.s.t.onTask(t.s.task())
+    t.s.t.onTask(t.s.task({ thread_ts: '6.6' }))
+    assert.equal((await t.call('https://github.com/test-org/app/pull/7')).isError, undefined)
+    assert.equal((await t.call(URL)).isError, undefined)
+    assert.equal((await t.call(URL, '6.6')).isError, undefined)
+    assert.equal(t.comments.length, 3)
+  })
+  test('a teammate\'s thread links only an issue in a public repo, and a failed check links nothing', async () => {
+    for (const [o, ok] of [[{ public: ['test-org/app'] }, true], [{}, false], [{ public: ['test-org/app'], visibleFails: true }, false]] as [Parameters<typeof run>[0], boolean][]) {
+      const t = run(o)
+      t.s.t.onTask(t.s.task({ fromOwner: false }))
+      const r = await t.call(URL)
+      assert.equal(r.isError, ok ? undefined : true, JSON.stringify(o))
+      assert.equal(t.comments.length, ok ? 1 : 0, JSON.stringify(o))
+      assert.equal(t.s.calls.some(c => c.includes(URL)), ok, JSON.stringify(o))
+    }
+  })
+  test('a link that is not a GitHub issue or pull request is refused, and a failed comment records nothing, so the next call tries again', async () => {
+    const t = run()
+    t.s.t.onTask(t.s.task())
+    for (const bad of ['https://example.test/issues/1', 'https://github.com/test-org/app', 'github.com/test-org/app/issues/x'])
+      assert.equal((await t.call(bad)).isError, true, bad)
+    const f = run({ commentFails: true })
+    f.s.t.onTask(f.s.task())
+    assert.equal((await f.call(URL)).isError, true)
+    assert.equal(f.s.ledgers.text('issue-links').trim(), '')
   })
 })

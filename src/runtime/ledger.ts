@@ -7,7 +7,7 @@ import { eventRow, whoOf, type EventKind, type KageEvent } from '../core/events.
 import { COST_FLAG } from '../core/kagelets/kagelet.ts'
 import { postedEvent } from '../core/post-kinds.ts'
 
-type LedgerName = 'flags' | 'issue-reports' | 'waiting' | 'posted' | 'prod-actions' | 'costs' | 'runs' | 'commands' | 'reports' | 'db-reads' | 'phone-calls' | 'grants' | 'verdicts' | 'card-verdicts' | 'boots' | 'trust-steps' | 'trust-shadow' | 'trust-proposals'
+type LedgerName = 'flags' | 'issue-reports' | 'issue-links' | 'waiting' | 'posted' | 'prod-actions' | 'costs' | 'runs' | 'commands' | 'reports' | 'db-reads' | 'phone-calls' | 'grants' | 'verdicts' | 'card-verdicts' | 'boots' | 'trust-steps' | 'trust-shadow' | 'trust-proposals'
 export type Ledgers = ReturnType<typeof openLedgers>
 
 function schema(db: DatabaseSync) {
