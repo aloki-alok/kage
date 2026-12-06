@@ -4,7 +4,7 @@ import { EVENT, nextRun, parseCron, REPLY, type Schedule } from '../core/cron.ts
 import { modelRefusal } from '../core/config.ts'
 import { buildProbe, tripwireCfg, type ProbeArg, type TripwireSettings, type TuneArg } from './probe-jobs.ts'
 import { safePattern, type Trigger } from '../core/tripwire.ts'
-import { twinLacks } from '../core/job-needs.ts'
+import { twinLacks, wakeLacks } from '../core/job-needs.ts'
 import { pin } from './probes.ts'
 import type { Store } from './store.ts'
 
@@ -116,6 +116,8 @@ function toProbe(o: Host, s: Schedule, t: TuneArg, now: number, setNeeds: () => 
   const probe = { command: t.command!, ...t.ignore && { ignore: t.ignore }, ...t.reads && { reads: t.reads }, ...t.writes && { writes: t.writes } }
   const trigger = triggerOf(o, { ...s, probe }, s.cron === REPLY, s.cron === EVENT)
   if (typeof trigger === 'string' || !trigger) return trigger ?? 'the probe command is empty'
+  const lacks = wakeLacks(t.needs ?? s.needs)
+  if (lacks.length) return `${s.id} needs ${lacks.join(', ')}, but a probe wake runs with a teammate's trust, which loads none of your MCP tools, so its runs could not do that step. Keep it on its clock, or give it needs it can use with the command.`
   const cron = t.cron ?? s.cron
   try { parseCron(cron) } catch (e) { return (e as Error).message }
   if (!nextRun(cron, new Date(now), RUNS_WITHIN)) return `${cron} never runs`

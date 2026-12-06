@@ -389,3 +389,15 @@ test('tune with a command turns a recurring clock job into a probe job that reco
   await tick(t, 3)
   assert.equal(t.sent.length, 1)
 })
+
+test('tune refuses to make a probe job of a clock job that needs your MCP tools, because a probe wake loads none of them', () => {
+  const t = setup()
+  const send = 'mcp__claude_ai_Mail__send'
+  t.s.add(KEY, { id: 'p1', cron: '* * * * *', prompt: 'mail the change', recurring: true, needs: [send] } as never, T0)
+  assert.match(t.s.tune(KEY, 'p1', { command: t.command }, minute(1)) ?? '', new RegExp(`needs ${send}.*teammate's trust`))
+  assert.match(t.s.tune(KEY, 'p1', { command: t.command, needs: [send, 'mcp__x__y'] }, minute(1)) ?? '', /teammate's trust/)
+  assert.equal(t.store.schedules()[0]!.trigger, undefined)
+  assert.deepEqual(t.store.schedules()[0]!.needs, [send])
+  assert.equal(t.s.tune(KEY, 'p1', { command: t.command, needs: [] }, minute(1)), undefined)
+  assert.equal(t.store.schedules()[0]!.trigger?.kind, 'probe')
+})
