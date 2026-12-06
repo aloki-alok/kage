@@ -105,3 +105,14 @@ test('a paused kagelet, or one with no objective, is not measured', async () => 
   assert.deepEqual(t.m.readings('fude'), [])
   assert.equal(t.m.board('kane', undefined), undefined)
 })
+
+test('a job\'s readings and approvals are kept apart from a kagelet of the same name', async () => {
+  const t = setup()
+  const jobs = kageletMeasures({ store: t.store, kind: 'job', settings: () => ({ measureMinutes: 60, trendRuns: 3 }), tripwires: () => ({}), event: () => {} })
+  const cmd = t.script('echo "value: 4"')
+  assert.equal(jobs.approve('fude', cmd), undefined)
+  await jobs.tick([kagelet(cmd, 'kage')], 0)
+  assert.deepEqual(jobs.readings('fude').map(r => r.value), [4])
+  assert.deepEqual(t.m.readings('fude'), [])
+  assert.equal(t.m.approved('fude'), undefined)
+})

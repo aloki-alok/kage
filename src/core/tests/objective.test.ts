@@ -8,7 +8,7 @@ test('an objective is three lines or none: a measure with no target, or a bad ta
   assert.deepEqual(objectiveOf(head({ objective: 'Keep signup errors low', measure: './errors.sh', target: '<= 2' })),
     { objective: 'Keep signup errors low', measure: './errors.sh', target: { op: '<=', n: 2 } })
   assert.match((objectiveOf(head({ objective: 'x', measure: './m.sh' })) as { error: string }).error, /objective, measure and target/)
-  for (const bad of ['about 2', '<= two', '=< 2', '2'])
+  for (const bad of ['about 2', '<= two', '=< 2', '2', '<= 1000000000000000000000'])
     assert.match((objectiveOf(head({ objective: 'x', measure: './m.sh', target: bad })) as { error: string }).error, /target/, bad)
   assert.deepEqual((objectiveOf(head({ objective: 'x', measure: 'm', target: '>=500' })) as { target: unknown }).target, { op: '>=', n: 500 })
 })

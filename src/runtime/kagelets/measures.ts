@@ -4,16 +4,16 @@ import { buildProbe, tripwireCfg, type TripwireSettings } from '../probe-jobs.ts
 import { pin, runProbe } from '../probes.ts'
 import type { Store } from '../store.ts'
 
-const READINGS = 'kagelet-readings'
-const APPROVED = 'kagelet-measures'
 type Measured = { name: string; by: 'owner' | 'kage'; paused: boolean; objective?: Objective }
 
 export function kageletMeasures(o: {
+  kind?: 'kagelet' | 'job'
   store: Pick<Store, 'load' | 'save'>
   settings: () => { measureMinutes: number; trendRuns: number }
   tripwires: () => TripwireSettings
   event: (who: string, detail: string) => void
 }) {
+  const READINGS = `${o.kind ?? 'kagelet'}-readings`, APPROVED = `${o.kind ?? 'kagelet'}-measures`
   const readings = () => (o.store.load(READINGS) ?? {}) as Record<string, { measure: string; list: Reading[] }>
   const trend = (name: string, measure?: string) => { const r = readings()[name]; return r && (measure === undefined || r.measure === measure) ? r.list : [] }
   const approved = () => (o.store.load(APPROVED) ?? {}) as Record<string, Probe>
@@ -37,6 +37,7 @@ export function kageletMeasures(o: {
     approve,
     approved: (name: string) => { const p = approved()[name]; return p && !pinsChanged(p.pins, pin(p.command)).length ? p.command : undefined },
     readings: (name: string) => trend(name),
+    known: () => [...new Set([...Object.keys(readings()), ...Object.keys(approved())])],
     board: (name: string, objective: Objective | undefined) => objective && scoreboard(objective, trend(name, objective.measure)),
     forget(name: string) {
       const { [name]: _r, ...r } = readings(), { [name]: _a, ...a } = approved()

@@ -1,3 +1,4 @@
+import type { Objective } from './objective.ts'
 import type { Trigger } from './tripwire.ts'
 
 const FIELDS = [['minute', 0, 59], ['hour', 0, 23], ['day of month', 1, 31], ['month', 1, 12], ['day of week', 0, 7]] as const
@@ -82,6 +83,7 @@ export type Schedule = {
   ends?: number
   needs?: string[]
   model?: string
+  objective?: Objective
 }
 
 export type RunTrust = 'owner' | 'teammate' | 'wake'

@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { awayCommand } from '../../core/afk.ts'
-import { REPLY } from '../../core/cron.ts'
+import { EVENT, REPLY } from '../../core/cron.ts'
+import { objectiveOf, type Objective } from '../../core/objective.ts'
 import { tempPaths } from '../../core/tripwire.ts'
 import { jobFromSpec, jobSetLine } from '../job-spec.ts'
 import type { KageTool, Result, ToolContext } from '../kage-tools.ts'
@@ -8,7 +9,7 @@ import type { ProbeArg } from '../probe-jobs.ts'
 
 type Jobs = NonNullable<ToolContext['o']['schedules']>
 type Afk = NonNullable<ToolContext['o']['afk']>
-type ScheduleArgs = { cron?: string; prompt: string; model?: string; needs?: string[]; recurring?: boolean; lane?: boolean; probe?: ProbeArg; on_channel?: { channel: string; match?: string; bots?: boolean }; hook?: boolean; shadow_of?: string; live_prompt?: string; replaces?: string }
+type ScheduleArgs = { cron?: string; prompt: string; model?: string; needs?: string[]; recurring?: boolean; lane?: boolean; probe?: ProbeArg; on_channel?: { channel: string; match?: string; bots?: boolean }; hook?: boolean; shadow_of?: string; live_prompt?: string; replaces?: string; objective?: string; measure?: string; target?: string }
 
 export function scheduleTools(c: ToolContext): KageTool[] {
   return [...c.o.schedules ? jobTools(c, c.o.schedules) : [], ...c.o.afk ? awayTools(c, c.o.afk) : []]
@@ -61,6 +62,9 @@ function scheduleTool(c: ToolContext, jobs: Jobs): KageTool {
       shadow_of: s.optional().describe('make this job a twin of that job id in this thread: it runs beside it and acts on nothing. Each run ends with shadow_verdict. The hub swaps it in by itself after enough real events where both agree, and stops for the owner on any miss (ADR 0017)'),
       replaces: s.optional().describe('the id of a job in this thread that this one takes over from. The hub removes that job once this one\'s first run lands, so both never run. Use it instead of telling this job to unschedule the other'),
       live_prompt: s.optional().describe('with shadow_of: the prompt this twin runs once it swaps in and acts for real'),
+      objective: s.optional().describe('the result this job is for, not its steps: "every item moves within 7 days", not "post the summary". Give objective, measure and target together'),
+      measure: s.optional().describe('with objective: a fixed command that prints exactly one line "value: <n>". The hub runs it hourly with no model, and every run sees the number and its trend. A teammate\'s measure needs the owner\'s yes on a card'),
+      target: s.optional().describe('with objective: the comparison the number must meet, e.g. "<= 0" or ">= 500"'),
       model: s.optional().describe('the model this job\'s runs use, e.g. haiku for a job that only checks and reports. Default: harness.jobModel, else the sessions\' model. Needs the job\'s own lane'),
       needs: z.array(z.string()).optional().describe('the MCP tools the job\'s action needs, by their full name (mcp__server__tool). Kage checks them on its clock with no model and tells the owner once when one is gone, before a run needs it. It loads nothing: a job a teammate asked for, and every event or watch wake, runs with a teammate\'s trust and gets none of the owner\'s MCP tools'),
       channel: s.optional().describe('with probe: channel attribute from the task tag'),
@@ -74,7 +78,9 @@ async function runSchedule(c: ToolContext, jobs: Jobs, args: Record<string, unkn
   const a = args as ScheduleArgs
   const refusal = scheduleRefusal(c, a)
   if (refusal) return { isError: true, text: refusal }
-  const built = jobFromSpec(a, jobs.hookUrl, folderOf(c, args), [a.live_prompt])
+  const goal = goalOf(a)
+  if (typeof goal === 'string') return { isError: true, text: goal }
+  const built = jobFromSpec(a, jobs.hookUrl, folderOf(c, args), [a.live_prompt, a.measure])
   if (typeof built === 'string') return { isError: true, text: built }
   if (built.job.trigger && !c.o.approve) return { isError: true, text: 'webhook and channel jobs need the Agent SDK runner: this session cannot show the owner a card' }
   const { job, token } = built
@@ -82,13 +88,35 @@ async function runSchedule(c: ToolContext, jobs: Jobs, args: Record<string, unkn
     const why = await probeCard(c, `Run the command ${a.probe.command} on a clock (${job.cron}), as you, with no model, and wake a session when its output changes. Scripts it names are pinned.`, { cron: job.cron, probe: a.probe })
     if (why) return { isError: true, text: why }
   }
+  if (goal) {
+    const why = await measureRefusal(c, jobs, job.id, goal, args)
+    if (why) return { isError: true, text: why }
+  }
   const turn = c.o.turn?.() ?? []
   const byOwner = turn.length > 0 && turn.every(t => t.fromOwner && !t.agent) && !c.jobRun()
-  const no = await jobs.add({ ...job, byOwner, ...(a.shadow_of && { shadow: { of: a.shadow_of, live: a.live_prompt! } }), ...(a.replaces && { replaces: a.replaces }) })
-  if (no) return { isError: true, text: no }
+  const no = await jobs.add({ ...job, byOwner, ...(goal && { objective: goal }), ...(a.shadow_of && { shadow: { of: a.shadow_of, live: a.live_prompt! } }), ...(a.replaces && { replaces: a.replaces }) })
+  if (no) { if (goal) jobs.measures?.forget(job.id); return { isError: true, text: no } }
   const poll = !job.trigger && job.cron !== REPLY && job.recurring && !a.probe && c.ownerOnly(args) && !c.jobRun()
     ? ' It runs a model on every run. If it only watches for a change, give it a probe. If each run does work (a draft, a review, research), make it a kagelet instead (kagelets skill) and unschedule this one.' : ''
-  return { text: `${jobSetLine(job, token, jobs.hookUrl)}${poll}` }
+  const propose = !goal && job.recurring && job.cron !== REPLY && job.cron !== EVENT && !a.shadow_of && !c.jobRun()
+    ? ` This job has no objective, so nobody can tell whether it works. Propose one in one line in this thread: the result it is for, the number you will count, and the target, for example "I'll count cards older than 7 days and aim for 0, say if that's wrong". ${!c.ownerOnly(args) ? 'Say that the owner sets it, because the hub runs its measure as a command.' : `Then, without waiting for an answer, ${poll ? 'give the kagelet that objective' : `schedule it again with objective, measure and target, and replaces set to ${job.id}`}.`}` : ''
+  return { text: `${jobSetLine(job, token, jobs.hookUrl)}${poll}${propose}` }
+}
+
+function goalOf(a: ScheduleArgs): Objective | string | undefined {
+  if (!a.objective && !a.measure && !a.target) return undefined
+  if (a.recurring === false) return 'a one-time job has no trend to watch: drop the objective, or make the job recur'
+  const goal = objectiveOf(new Map(Object.entries({ objective: a.objective ?? '', measure: a.measure ?? '', target: a.target ?? '' })))
+  return goal && 'error' in goal ? goal.error : goal
+}
+
+async function measureRefusal(c: ToolContext, jobs: Jobs, id: string, goal: Objective, args: Record<string, unknown>): Promise<string | undefined> {
+  if (!jobs.measures) return 'this hub runs no measures, so a job cannot carry an objective here'
+  if (!c.ownerOnly(args)) {
+    const why = await probeCard(c, `Run the measure ${goal.measure} every hour, as you, with no model, so job runs see the number toward "${goal.objective}" (target ${goal.target.op} ${goal.target.n}). Scripts it names are pinned.`, { measure: goal.measure })
+    if (why) return why
+  }
+  return jobs.measures.approve(id, goal.measure)
 }
 
 function scheduleRefusal(c: ToolContext, a: ScheduleArgs) {
