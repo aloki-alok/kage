@@ -1,4 +1,5 @@
-import type { Schedule } from './cron.ts'
+import { jobLane } from './conversations.ts'
+import { EVENT, REPLY, type Schedule } from './cron.ts'
 import { spendSince } from './ledgers.ts'
 
 const DAY = 24 * 3600_000, WEEK = 7 * DAY
@@ -33,9 +34,24 @@ export function retro(o: {
       quiet.push(`• ${s.id} in ${o.placeOf(s.key)}: ran ${ran} times this week, posted ${posted} time${posted === 1 ? '' : 's'}. To stop it, tag Kage in that thread with "unschedule ${s.id}".`)
     }
   }
+  const polls = pollJobs(o.schedules, runs, spendSince(o.costs, since), o.placeOf)
   const top = spendSince(o.costs, since).slice(0, 3)
   const spend = o.costTracked === false
     ? (quiet.length ? ['_Spend is not tracked while threads run as tmux panes, only on the Agent SDK runner._'] : [])
     : top.length ? ['*Most spent this week*', ...top.map(t => `• $${t.usd.toFixed(2)} ${o.placeOf(t.key)} (${t.turns} turns)`)] : []
-  return [...(quiet.length ? ['*Schedules that run a lot and rarely say anything*', ...quiet] : []), ...spend]
+  return [...(quiet.length ? ['*Schedules that run a lot and rarely say anything*', ...quiet] : []), ...polls, ...spend]
+}
+
+const POLLS_SHOWN = 5
+
+function pollJobs(schedules: Schedule[], runs: Map<string, number>, spent: { key: string; usd: number }[], placeOf: (key: string) => string): string[] {
+  const usd = new Map(spent.map(s => [s.key, s.usd]))
+  const found = schedules
+    .filter(s => s.recurring && !s.trigger && s.cron !== REPLY && s.cron !== EVENT && (runs.get(s.id) ?? 0) >= MANY_RUNS)
+    .map(s => ({ s, ran: runs.get(s.id)!, usd: usd.get(jobLane(s.key, s.id)) ?? 0 }))
+    .filter(p => p.usd > 0)
+    .sort((a, b) => b.usd - a.usd)
+    .slice(0, POLLS_SHOWN)
+  return found.length ? ['*Jobs a model polls*', ...found.map(p =>
+    `• ${p.s.id} in ${placeOf(p.s.key)}: a model ran it ${p.ran} times this week for $${p.usd.toFixed(2)}. If each run checks one fixed command, \`kage schedule tune ${p.s.id} --probe "<command>"\` runs that command with no model and wakes one only when its output changes.`)] : []
 }
