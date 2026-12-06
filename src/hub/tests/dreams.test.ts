@@ -151,3 +151,9 @@ test('the dream reads the issues and pull requests its threads linked in the las
   assert.deepEqual(asked.map(a => a[0]), [['CTEST1:1.1 test-org/app#7']])
   assert.match(n.sent[0]!, /test-org\/app#7 from #ops was reverted by https:\/\/github\.com\/test-org\/app\/pull\/9: https:\/\/github\.com\/test-org\/app\/pull\/7/)
 })
+
+test('a failure while reading linked work still sends the dream (#821)', async () => {
+  const n = night({ ledgers: { events: () => [], text: (name: string) => { if (name === 'issue-links') throw new Error('disk'); return '' } } as never, workResults: async () => [] })
+  await n.d().dream(NIGHT)
+  assert.equal(n.sent.length, 1)
+})

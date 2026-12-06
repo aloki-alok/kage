@@ -48,7 +48,6 @@ export const ghIssueLinks = (sh: Run = run): IssueLinks => ({
 
 const Issue = z.object({ state: z.string(), closed_at: z.string().nullable(), html_url: z.string(), pull_request: z.object({ merged_at: z.string().nullable() }).optional() })
 const Reverts = z.array(z.object({ url: z.string(), mergedAt: z.string() }))
-const Events = z.array(z.object({ event: z.string(), created_at: z.string() }))
 type Found = Omit<WorkResult, 'place'> & { key: string }
 
 async function linkedWork(sh: Run, key: string, ref: string, since: string): Promise<Found | undefined> {
@@ -62,13 +61,14 @@ async function linkedWork(sh: Run, key: string, ref: string, since: string): Pro
   }
   if (it.pull_request) return it.state === 'closed' && after(it.closed_at) ? { kind: 'closed', ...base } : undefined
   if (it.state !== 'open') return undefined
-  const reopened = Events.parse(JSON.parse(await sh('gh', ['api', `repos/${repo}/issues/${n}/events`]))).some(e => e.event === 'reopened' && after(e.created_at))
+  const reopened = (await sh('gh', ['api', '--paginate', `repos/${repo}/issues/${n}/events`, '--jq', '.[] | select(.event == "reopened") | .created_at'])).split('\n').some(at => after(at.trim()))
   return reopened ? { kind: 'reopened', ...base } : undefined
 }
 
-export const ghWorkResults = (sh: Run = run) => async (links: { key: string; ref: string }[], since: string): Promise<Found[]> => {
-  const found: Found[] = []
-  for (const { key, ref } of links) {
+export const ghWorkResults = (sh: Run = run, clock = Date.now) => async (links: { key: string; ref: string }[], since: string, budgetMs = 60_000): Promise<Found[]> => {
+  const found: Found[] = [], stop = clock() + budgetMs
+  for (const [i, { key, ref }] of links.entries()) {
+    if (clock() >= stop) { log('dream stopped reading linked work at its time budget', `${links.length - i} left`); break }
     try {
       const work = await linkedWork(sh, key, ref, since)
       if (work) found.push(work)

@@ -69,9 +69,9 @@ test('the dream reads linked work from gh: a revert merged since, a pull request
     'pr list --repo test-org/app --state merged --search "Reverts test-org/app#7" in:body --json url,mergedAt': JSON.stringify([{ url: 'https://github.com/test-org/app/pull/9', mergedAt: '2026-12-02T00:00:00Z' }]),
     'api repos/test-org/app/issues/8': JSON.stringify({ state: 'closed', closed_at: '2026-12-03T00:00:00Z', html_url: 'https://github.com/test-org/app/pull/8', pull_request: { merged_at: null } }),
     'api repos/test-org/app/issues/42': JSON.stringify({ state: 'open', closed_at: null, html_url: 'https://github.com/test-org/app/issues/42' }),
-    'api repos/test-org/app/issues/42/events': JSON.stringify([{ event: 'closed', created_at: '2026-11-28T00:00:00Z' }, { event: 'reopened', created_at: '2026-12-04T00:00:00Z' }]),
+    'api --paginate repos/test-org/app/issues/42/events --jq .[] | select(.event == "reopened") | .created_at': '2026-11-02T00:00:00Z\n2026-12-04T00:00:00Z\n',
     'api repos/test-org/app/issues/43': JSON.stringify({ state: 'open', closed_at: null, html_url: 'https://github.com/test-org/app/issues/43' }),
-    'api repos/test-org/app/issues/43/events': JSON.stringify([{ event: 'reopened', created_at: '2026-11-04T00:00:00Z' }]),
+    'api --paginate repos/test-org/app/issues/43/events --jq .[] | select(.event == "reopened") | .created_at': '2026-11-04T00:00:00Z\n',
     'api repos/test-org/app/issues/44': JSON.stringify({ state: 'closed', closed_at: '2026-11-01T00:00:00Z', html_url: 'https://github.com/test-org/app/pull/44', pull_request: { merged_at: null } }),
   }
   const read = ghWorkResults(async (_cmd, args) => { const k = args.join(' '); if (!(k in gh)) throw new Error(`gh: no stub for ${k}`); return gh[k]! })
@@ -81,4 +81,12 @@ test('the dream reads linked work from gh: a revert merged since, a pull request
     { kind: 'closed', key: 'C1:5.5', ref: 'test-org/app#8', url: 'https://github.com/test-org/app/pull/8' },
     { kind: 'reopened', key: 'C1:5.5', ref: 'test-org/app#42', url: 'https://github.com/test-org/app/issues/42' },
   ])
+})
+
+test('the gh reader stops at its time budget and returns what it found so far (#821)', async () => {
+  let now = 0
+  const pr = (n: number) => JSON.stringify({ state: 'closed', closed_at: '2026-12-03T00:00:00Z', html_url: `https://github.com/test-org/app/pull/${n}`, pull_request: { merged_at: null } })
+  const read = ghWorkResults(async (_cmd, args) => { now += 40_000; return pr(Number(args[1]!.split('/').at(-1))) }, () => now)
+  const links = [1, 2, 3, 4].map(n => ({ key: 'C1:5.5', ref: `test-org/app#${n}` }))
+  assert.deepEqual((await read(links, '2026-12-01T00:00:00Z', 60_000)).map(r => r.ref), ['test-org/app#1', 'test-org/app#2'])
 })
