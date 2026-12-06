@@ -8,9 +8,9 @@ const at = (s: string) => new Date(s).getTime()
 const row = (when: string, usd: string) => tsvRow([new Date(at(when)).toISOString(), 'C0TEST1:5.5#side-job-ab12cd34', usd, usd])
 
 function setup(cap: number | null | undefined) {
-  const told: string[] = [], o = { cap, costs: '' }
-  const b = jobBudget({ cap: () => o.cap, costs: () => o.costs, tell: t => told.push(t), store: openStore(':memory:') })
-  return { b, o, told }
+  const told: string[] = [], since: number[] = [], o = { cap, costs: '' }
+  const b = jobBudget({ cap: () => o.cap, costs: from => { since.push(from); return o.costs }, tell: t => told.push(t), store: openStore(':memory:') })
+  return { b, o, told, since }
 }
 
 test('jobs run under the daily budget, and with no budget set they always run', () => {
@@ -31,6 +31,7 @@ test('at the budget jobs are held for the rest of the day, the owner hears once,
   assert.equal(t.told.length, 1)
   assert.match(t.told[0]!, /\$2\.10 today.*\$2\.00.*jobs\.dailyUsd.*midnight/)
   assert.equal(t.b.held(at('2026-11-07T00:00:30')), false)
+  assert.deepEqual([...new Set(t.since)], [at('2026-11-06T00:00:00'), at('2026-11-07T00:00:00')])
   t.o.costs += row('2026-11-07T08:00:00', '2')
   assert.equal(t.b.held(at('2026-11-07T09:00:00')), true)
   assert.equal(t.told.length, 2)

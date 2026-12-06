@@ -2,7 +2,7 @@ import { jobSpendSince } from '../core/ledgers.ts'
 import { ownerLines } from '../core/messages.ts'
 import type { Store } from '../runtime/store.ts'
 
-type Options = { cap: () => number | null | undefined; costs: () => string; tell: (text: string) => void; store: Pick<Store, 'load' | 'save'> }
+type Options = { cap: () => number | null | undefined; costs: (since: number) => string; tell: (text: string) => void; store: Pick<Store, 'load' | 'save'> }
 
 const TOLD = 'job-budget-told'
 const READ_EVERY_MS = 60_000
@@ -12,7 +12,7 @@ export function jobBudget(o: Options) {
   let read = { at: -Infinity, midnight: 0, usd: 0 }
   const spent = (now: number) => {
     const midnight = new Date(now).setHours(0, 0, 0, 0)
-    if (midnight !== read.midnight || now - read.at >= READ_EVERY_MS) read = { at: now, midnight, usd: jobSpendSince(o.costs(), midnight) }
+    if (midnight !== read.midnight || now - read.at >= READ_EVERY_MS) read = { at: now, midnight, usd: jobSpendSince(o.costs(midnight), midnight) }
     return read.usd
   }
   function held(now: number): boolean {
