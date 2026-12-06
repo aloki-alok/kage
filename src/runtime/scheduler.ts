@@ -28,6 +28,7 @@ type Options = {
   ready: (key: string) => 'ready' | 'busy' | 'blocked'
   trusted: (key: string) => boolean
   ran?: (s: Schedule, at: number) => void
+  board?: (s: Schedule) => string | undefined
   tripwires?: () => TripwireSettings
   event?: (e: { kind: 'tripwire'; who: string; trace: string; detail: string }) => void
   ping?: (s: Schedule, text: string) => Promise<boolean>
@@ -77,8 +78,9 @@ function run(k: Clock, s: Schedule, content: string, fromOwner = s.fromOwner, no
   if (lacks) { log(lacks); o.event?.({ kind: 'tripwire', who: s.key, trace: '', detail: `skip job=${s.id} reason=no-tools` }); return true }
   const c = store.conversation(s.key)
   if (!c) { log('schedule for an unknown thread', s.id, s.key); return false }
+  const board = o.board?.(s)
   const task = (fromOwner && o.trusted(s.key) ? taskAsOwner : taskAsOther)({
-    content,
+    content: board ? `${board}\n\n${content}` : content,
     meta: { channel: c.conversation.chat, thread_ts: c.conversation.thread ?? '', place: c.place, permalink: '' },
     origin: { channel: c.conversation.chat, ts: '' },
     scheduled: true, job: s.id,

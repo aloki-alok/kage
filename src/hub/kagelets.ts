@@ -23,6 +23,7 @@ import { cardVerdicts, reviewEvidence } from '../core/held-review.ts'
 import { syncKagelets } from '../runtime/kagelets/sync.ts'
 import type { Ledgers, runEvents } from '../runtime/ledger.ts'
 import type { Store } from '../runtime/store.ts'
+import type { Schedule } from '../core/cron.ts'
 
 type Options = {
   dir: string; kl: NonNullable<Config['kagelets']>; mem: { own: string; owner: string }
@@ -134,6 +135,21 @@ function hubOf(o: Options): Hub {
   return { o, dir, g, kmem, max: kl.max || 10, caps: { each: dailyCap(kl), total: totalCap(kl), chain: chainCap(kl) }, incidents: incidentsOf(o, dir, g) }
 }
 
+function jobMeasures(o: Options) {
+  const { kl, store, ledgers } = o
+  const m = kageletMeasures({ kind: 'job', store, tripwires: () => o.tripwires() ?? {}, settings: () => ({ measureMinutes: kl.measureMinutes || 60, trendRuns: kl.trendRuns || 5 }),
+    event: (who, detail) => ledgers.event({ kind: 'objective', who: `job ${who}`, trace: '', chain: '', detail }) })
+  return {
+    approve: m.approve, forget: m.forget,
+    board: (s: Schedule) => s.objective && m.board(s.id, s.objective),
+    tick(now: number) {
+      const jobs = store.schedules(), kept = new Set([...jobs.map(s => s.id), ...Object.keys((store.load('paused-jobs') ?? {}) as object)])
+      for (const id of m.known()) if (!kept.has(id)) m.forget(id)
+      return m.tick(jobs.flatMap(s => s.objective ? [{ name: s.id, by: 'kage' as const, paused: false, objective: s.objective }] : []), now).catch(e => log('job measure failed', e))
+    },
+  }
+}
+
 export function hubKagelets(o: Options) {
   const { kl, store, ledgers } = o
   const h = hubOf(o), { dir, g, kmem, incidents } = h
@@ -141,6 +157,7 @@ export function hubKagelets(o: Options) {
   const parsed = () => parsedIn(dir)
   const measures = kageletMeasures({ store, tripwires: () => o.tripwires() ?? {}, settings: () => ({ measureMinutes: kl.measureMinutes || 60, trendRuns: kl.trendRuns || 5 }),
     event: (who, detail) => ledgers.event({ kind: 'objective', who, trace: '', chain: '', detail }) })
+  const jobGoals = jobMeasures(o)
   const reviewHeld = reviewOf(o, dir)
   const board = (key: string) => { const k = parsed().find(x => x.key === key); return k && measures.board(k.name, k.objective) }
   const manager = kageletManager({ dir, max: h.max, ledgers, sync: syncNow, runNow: o.runNow, store, envCommand: kl.dbRead?.command ?? undefined, log, measures, ...(o.readRoutes && { routes: o.readRoutes }), ...(kl.ownersMax !== undefined && { ownersMax: kl.ownersMax }), ...(o.openHome && { openHome: o.openHome }) })
@@ -155,7 +172,8 @@ export function hubKagelets(o: Options) {
     ask: (chat: string, thread: string, name: string, from: string, text: string, now = Date.now()) => ask(t, chat, thread, name, from, text, now),
     alwaysAllow: (key: string, tool: string, input: Record<string, unknown>) => alwaysAllow(o, dir, key, tool, input),
     peopleIn: (chat: string, thread: string) => askable(parsed(), chat, thread).map(k => ({ name: k.name, people: [...k.people ?? [], ...k.owners ?? []] })),
-    measure: (now: number) => measures.tick(parsed(), now).catch(e => log('kagelet measure failed', e)),
+    measure: (now: number) => Promise.all([measures.tick(parsed(), now).catch(e => log('kagelet measure failed', e)), jobGoals.tick(now)]),
+    jobGoals,
     lanes: () => g.grants.keys(),
     grantOf: (key: string) => g.grants.get(key) ?? (key.includes('#side-kagelet-') || key.includes('#side-kdream-') ? [] : undefined),
     modelOf: (key: string) => g.models.get(key),

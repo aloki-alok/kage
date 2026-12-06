@@ -6,10 +6,11 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { EVENT } from '../../core/cron.ts'
+import { kageletMeasures } from '../kagelets/measures.ts'
 import { scheduler } from '../scheduler.ts'
 import { openStore } from '../store.ts'
 
-function setup(result: Delivery = 'sent', catchUp?: { hours: number; staggerSeconds: number }) {
+function setup(result: Delivery = 'sent', catchUp?: { hours: number; staggerSeconds: number }, board?: Parameters<typeof scheduler>[0]['board']) {
   const store = openStore(':memory:')
   store.seen('C1:5.5', { connector: 'slack', chat: 'C1', thread: '5.5', kind: 'channel' }, '#ops', 0)
   store.seen('C2:1.1', { connector: 'slack', chat: 'C2', thread: '1.1', kind: 'channel' }, '#two', 0)
@@ -34,6 +35,7 @@ function setup(result: Delivery = 'sent', catchUp?: { hours: number; staggerSeco
     trusted: key => owner.has(key),
     now: () => clock.t,
     soon: (fn, ms) => { timers.push({ at: clock.t + ms, fn }) },
+    ...(board && { board }),
   })
   const advance = (to: number) => {
     clock.t = to
@@ -805,4 +807,27 @@ test('a replaced job that is paused or gone when the new job runs keeps the link
   t.s.tick(at('2026-11-16T12:00:05'))
   assert.deepEqual(t.store.schedules().map(s => s.id), ['j2'])
   assert.equal(t.store.jobState('j2').replaces, undefined)
+})
+
+test('a job with an objective sees the number and its trend in every run; a job without one sees no scoreboard (#818)', async () => {
+  const store = openStore(':memory:')
+  const measures = kageletMeasures({ store, kind: 'job', settings: () => ({ measureMinutes: 60, trendRuns: 5 }), tripwires: () => ({}), event: () => {} })
+  const dir = mkdtempSync(join(tmpdir(), 'kage-goal-'))
+  const measure = join(dir, 'stale.sh')
+  const objective = { objective: 'Every item moves within 7 days', measure, target: { op: '<=' as const, n: 0 } }
+  const t = setup('sent', undefined, s => s.objective && measures.board(s.id, s.objective))
+  t.s.add('C1:5.5', { ...job, objective }, at('2026-11-03T10:01:00'))
+  t.s.add('C1:5.5', { ...job, id: 'j2' }, at('2026-11-03T10:01:00'))
+  assert.equal(measures.approve('j1', measure), undefined)
+  for (const [n, when] of [[5, 0], [3, 3_600_000]] as const) {
+    writeFileSync(measure, `#!/bin/sh\necho "value: ${n}"\n`, { mode: 0o755 })
+    assert.equal(measures.approve('j1', measure), undefined)
+    await measures.tick(t.store.schedules().filter(s => s.objective).map(s => ({ name: s.id, by: 'kage' as const, paused: false, objective: s.objective })), when)
+  }
+  t.s.tick(at('2026-11-03T10:15:05'))
+  const content = (id: string) => t.sent.find(([key]) => key.endsWith(id))![1].content
+  assert.match(content('j1'), /^Objective: Every item moves within 7 days\nNumber: 3 \(target <= 0, not met\)\. Trend, oldest first: 5, 3/)
+  assert.match(content('j1'), /Since the last measure: 5 to 3, down 2, toward the target\./)
+  assert.match(content('j1'), /check the queue$/)
+  assert.doesNotMatch(content('j2'), /Objective:/)
 })
