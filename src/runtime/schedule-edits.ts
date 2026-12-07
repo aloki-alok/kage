@@ -63,7 +63,9 @@ export function add(o: Host, from: string, j: NewJob, now: number): string | und
     if (!listOf(store, key).some(s => s.id === j.replaces)) return `no job ${j.replaces} in this thread to replace`
     if (inTwinPair(store, j.replaces)) return `job ${j.replaces} is in a twin pair: end the twin first, then replace the job`
   }
-  const { probe: _, shadow, byOwner, replaces, ...plain } = j
+  const { probe: _, shadow, byOwner, replaces, ends: asked, ...rest } = j
+  const ends = shadow ? listOf(store, key).find(s => s.id === shadow.of)?.ends : asked
+  const plain = { ...rest, ...(ends && { ends }) }
   const made: Schedule = { ...plain, lane: undefined, ...(trigger && { trigger }), key, fromOwner: o.trusted(key), created: now, lastFired: 0 }
   const lacks = shadow ? twinLacks(listOf(store, key).find(s => s.id === shadow.of)!, made, { ownerThread: o.trusted(key), probesOn: tripwireCfg(o.tripwires?.() ?? {}).on }) : []
   if (lacks.length) return `job ${shadow!.of} needs ${lacks.join(', ')}, and a twin woken by a post, a hook or a probe runs with a teammate's trust, which loads none of your MCP tools, so it could never do that step. Keep ${shadow!.of} on its clock, or shadow it with a clock twin.`

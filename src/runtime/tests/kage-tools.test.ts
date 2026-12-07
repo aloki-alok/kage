@@ -987,6 +987,12 @@ describe("a session's Kage tools", () => {
     assert.equal(r.isError, true)
     assert.match(r.text, /only the owner's own task may make a twin/)
   })
+  test('a twin needs no until, because it takes the end of the job it shadows (#780)', async () => {
+    const s = setup()
+    s.t.onTask(s.task())
+    const r = await s.call('schedule', { channel: 'C1', thread_ts: '5.5', cron: '*/15 * * * *', prompt: 'SHADOW', shadow_of: 'j1', live_prompt: 'live' })
+    assert.equal(r.isError, undefined, r.text)
+  })
   test('shadow_verdict records the run\'s own job from the task, never from its arguments, and only in a job run (ADR 0017)', async () => {
     const s = setup()
     s.t.onTask(s.task())

@@ -65,7 +65,7 @@ function scheduleTool(c: ToolContext, jobs: Jobs): KageTool {
       objective: s.optional().describe('the result this job is for, not its steps: "every item moves within 7 days", not "post the summary". Give objective, measure and target together'),
       measure: s.optional().describe('with objective: a fixed command that prints exactly one line "value: <n>". The hub runs it hourly with no model, and every run sees the number and its trend. A teammate\'s measure needs the owner\'s yes on a card'),
       target: s.optional().describe('with objective: the comparison the number must meet, e.g. "<= 0" or ">= 500"'),
-      until: s.optional().describe('needed on every recurring job except @reply: the last day it runs, as YYYY-MM-DD, after which the hub removes it. "never" only when the person asked for no end. Turn a vague stop ("until it ships", "for a while") into a day, and say the day back'),
+      until: s.optional().describe('needed on every recurring job except @reply and a twin, which takes the end of the job it shadows: the last day it runs, as YYYY-MM-DD, after which the hub removes it. "never" only when the person asked for no end. Turn a vague stop ("until it ships", "for a while") into a day, and say the day back'),
       model: s.optional().describe('the model this job\'s runs use, e.g. haiku for a job that only checks and reports. Default: harness.jobModel, else the sessions\' model. Needs the job\'s own lane'),
       needs: z.array(z.string()).optional().describe('the MCP tools the job\'s action needs, by their full name (mcp__server__tool). Kage checks them on its clock with no model and tells the owner once when one is gone, before a run needs it. It loads nothing: a job a teammate asked for, and every event or watch wake, runs with a teammate\'s trust and gets none of the owner\'s MCP tools'),
       channel: s.optional().describe('with probe: channel attribute from the task tag'),
@@ -79,7 +79,7 @@ async function runSchedule(c: ToolContext, jobs: Jobs, args: Record<string, unkn
   const a = args as ScheduleArgs
   const refusal = scheduleRefusal(c, a)
   if (refusal) return { isError: true, text: refusal }
-  if (a.recurring !== false && a.cron !== REPLY && a.until === undefined) return { isError: true, text: `a recurring job needs an end, so it stops once its work is done: ${UNTIL_HELP}. Turn a vague stop ("until it ships", "for a while") into a day, and say that day back in your reply. A job's own run can never remove its job.` }
+  if (a.recurring !== false && a.cron !== REPLY && !a.shadow_of && a.until === undefined) return { isError: true, text: `a recurring job needs an end, so it stops once its work is done: ${UNTIL_HELP}. Turn a vague stop ("until it ships", "for a while") into a day, and say that day back in your reply. A job's own run can never remove its job.` }
   const goal = goalOf(a)
   if (typeof goal === 'string') return { isError: true, text: goal }
   const built = jobFromSpec(a, jobs.hookUrl, folderOf(c, args), [a.live_prompt, a.measure])

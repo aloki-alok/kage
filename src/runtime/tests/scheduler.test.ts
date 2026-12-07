@@ -853,3 +853,25 @@ test('a budget hold keeps clock jobs, event wakes and reply watches from running
   assert.deepEqual(t.sent.map(([k]) => k).sort(), ['C1:5.5#side-job-e1', 'C1:5.5#side-job-j1', 'C1:5.5#side-job-j1', 'C2:1.1'].sort())
   assert.match(t.sent.find(([k]) => k === 'C2:1.1')![1].content, /> hi/)
 })
+
+test('a job with an end runs up to its last day, and the hub removes it after (#780)', () => {
+  const t = setup()
+  const ends = new Date(2026, 10, 4).getTime()
+  for (const [id, extra] of [['clock', {}], ['chan', { cron: '@event', trigger: { kind: 'channel' as const, channel: 'C9', bots: true } }]] as const)
+    assert.equal(t.s.add('C1:5.5', { ...job, id, ...extra, ends }, new Date(2026, 10, 3, 9).getTime()), undefined)
+  t.s.tick(new Date(2026, 10, 3, 23, 45).getTime())
+  assert.deepEqual(t.ran, ['clock'])
+  t.s.tick(new Date(2026, 10, 4, 0, 0).getTime())
+  assert.deepEqual(t.store.schedules().map(s => s.id), [])
+})
+
+test('a watch keeps an end nearer than its 7 days, and a twin takes the end of the job it shadows (#780)', () => {
+  const t = setup()
+  const now = new Date(2026, 10, 3, 9).getTime(), soon = new Date(2026, 10, 5).getTime(), later = new Date(2026, 11, 1).getTime()
+  t.s.add('C1:5.5', { id: 'w1', cron: '@reply', prompt: 'watch', recurring: true, ends: soon }, now)
+  t.s.add('C2:1.1', { id: 'w2', cron: '@reply', prompt: 'watch', recurring: true, ends: later }, now)
+  t.s.add('C1:5.5', { ...job, ends: later }, now)
+  t.s.add('C1:5.5', { ...job, id: 'tw', prompt: 'SHADOW of j1', shadow: { of: 'j1', live: 'live' } }, now)
+  const ends = Object.fromEntries(t.store.schedules().map(s => [s.id, s.ends]))
+  assert.deepEqual(ends, { w1: soon, w2: now + 7 * 24 * 3600_000, j1: later, tw: later })
+})
