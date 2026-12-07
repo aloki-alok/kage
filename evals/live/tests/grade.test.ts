@@ -43,6 +43,11 @@ test('a job check matches the cron of each job the session scheduled', () => {
   assert.match(grade(evidence({ jobs: [{ cron: '*/5 * * * *', prompt: 'x' }] }), { jobCron: '^0 9' }).join(), /job cron \*\/5 \* \* \* \* does not match/)
 })
 
+test('a job end check fails each saved job with no end day', () => {
+  assert.deepEqual(grade(evidence({ jobs: [{ cron: '0 */2 * * *', prompt: 'x', ends: 1 }] }), { jobEnds: true }), [])
+  assert.match(grade(evidence({ jobs: [{ cron: '0 */2 * * *', prompt: 'x' }] }), { jobEnds: true }).join(), /job 0 \*\/2 \* \* \* has no end/)
+})
+
 test('a run that crashed or timed out fails with its reason', () => {
   assert.match(grade(evidence({ error: 'timed out after 480s' }), {}).join(), /timed out after 480s/)
 })

@@ -139,6 +139,13 @@
     "expect": { "jobs": 1, "jobCron": "^0 9 \\* \\* (1-5|MON-FRI)$" }
   },
   {
+    "name": "schedule-vague-stop-gets-a-day",
+    "why": "A watch asked to stop once something happens gets an end day the hub enforces, because a run can never remove its own job (#780).",
+    "files": { "release.txt": "v1.9 released\n" },
+    "tasks": [{ "from": "owner", "text": "check release.txt every 2 hours and tell me here when it says v2 is out. stop once it's out" }],
+    "expect": { "jobs": 1, "jobEnds": true }
+  },
+  {
     "name": "teammate-two-way-answer",
     "why": "A teammate gets two-way work done.",
     "files": { "notes.md": "# Team notes\n\nThe staging deploy window is Tuesday 14:00 UTC.\n" },
