@@ -60,7 +60,8 @@ Watch|schedule resume-all||Run again every job that pause-all stopped|kage sched
 Watch|schedule tune|<id> --cron, --probe, --ignore, --reads, --writes or --needs|Change a job in place|kage schedule tune ab12cd34 --cron "*/10 * * * *"
 Watch|top||The live console: every thread, its feed, attach and stop, by mouse or keys|kage top
 Watch|app|[stop]|Open the Kage app in your browser, signed in. Only this computer can reach it. With stop, close the app bridge|kage app
-Watch|mem show|[--json]|Why this machine is slow: RAM pressure, swapping now, CPU and disk, then memory and CPU by app, dev server, language server, Kage session and container, with ports, clients and whether each was active, measured over one second. It never stops anything, and works with no hub running|kage mem show
+Watch|mem show|[--sort memory or cpu] [--limit n] [--json]|Why this machine is slow: RAM pressure, swapping now, CPU and disk, then memory and CPU by app, dev server, language server, Kage session and container, with ports, clients and whether each was active, measured over one second. It never stops anything, and works with no hub running|kage mem show
+Watch|mem watch|[--sort memory or cpu] [--limit n] [--interval 5s]|The same screen as mem show, redrawn every interval (5 s unless set) until Ctrl-C. It needs a terminal|kage mem watch --sort cpu
 Watch|thread list|[--json]|Every thread Kage has, newest first: place, key, live state and last activity|kage thread list
 Watch|thread follow|[place or key] [--replies]|Follow every step every session takes, as it happens: every thread, or only the threads with exactly that place or key. --replies prints only replies|kage thread follow dm --replies
 Watch|thread attach|[place or link]|Take a thread into this terminal, by its place or its Slack link in quotes; Kage gets it back when you quit|kage thread attach "https://example.slack.com/archives/C0123ABC/p1700000000123456"
@@ -415,7 +416,8 @@ case "${1:-}" in
   dream) node src/cli/dream.ts "${@:2}" ;;
   top) node src/cli/top.ts "${@:2}" ;;
   mem) case "${2:-show}" in
-      show) node src/cli/mem.ts "${@:3}" ;;
+      show|watch) node src/cli/mem.ts "${2:-show}" "${@:3}" ;;
+      --*) node src/cli/mem.ts show "${@:2}" ;;
       *) verbs mem ;;
     esac ;;
   thread) case "${2:-}" in

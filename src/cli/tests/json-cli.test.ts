@@ -78,3 +78,14 @@ test('kagelet logs --json gives the kagelet and its runs', () => {
   assert.deepEqual(logs.runs, [])
   assert.equal(kage('kagelet', 'logs', '--json', 'jsontest').status, 0)
 })
+
+test('mem show --limit caps the JSON groups, a bad flag is usage, and watch with no terminal is refused toward show', () => {
+  const s = json('mem', 'show', '--sort', 'cpu', '--limit', '1') as { resources: { groups: unknown[] } }
+  assert.equal(s.resources.groups.length, 1)
+  const bad = kage('mem', 'show', '--sort', 'disk')
+  assert.equal(bad.status, 2)
+  assert.match(bad.stderr, /--sort takes memory or cpu/)
+  const piped = kage('mem', 'watch')
+  assert.equal(piped.status, 1)
+  assert.match(piped.stderr, /needs a terminal.*kage mem show/)
+})
