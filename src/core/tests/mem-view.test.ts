@@ -45,4 +45,7 @@ test('the screen opens with the verdict, lists groups in the asked order, and fi
   const narrow = memLines({ snap, groups, containers: [], failed: [], home: '/home/me', width: 40, sort: 'memory', limit: 1 })
   assert.ok(narrow.every(l => l.length <= 40), narrow.find(l => l.length > 40) ?? '')
   assert.ok(narrow.some(l => l.includes('browser')) && !narrow.some(l => l.includes('editor')))
+  const deep = { ...group('vite', 1 * GiB), folder: `/home/me/${'nested/'.repeat(30)}app`, listening: [5173] }
+  const piped = memLines({ snap, groups: [deep], containers: [], failed: [], home: '/home/me', width: Infinity, sort: 'memory', limit: 8 })
+  assert.ok(piped.some(l => l.endsWith('port 5173')))
 })

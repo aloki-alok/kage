@@ -7,7 +7,6 @@ import { containers, resourceSampler } from '../runtime/host-groups.ts'
 import { outputFlags, printJson } from './output.ts'
 
 const OBSERVE_MS = 1000
-const NO_TERMINAL_WIDTH = 120
 
 const [modeArg = 'show', ...rest] = process.argv.slice(2)
 const mode: MemMode = modeArg === 'watch' ? 'watch' : 'show'
@@ -16,6 +15,7 @@ if (mode === 'watch' && out.json) usage('kage mem watch draws a live screen. For
 const parsed = memArgs(out.args, mode)
 if ('error' in parsed) usage(parsed.error)
 const view: MemArgs = parsed
+if (mode === 'watch' && (!process.stdout.isTTY || !process.stdin.isTTY)) { console.error('kage mem watch needs a terminal. For one reading, run: kage mem show'); process.exit(1) }
 
 function usage(text: string): never {
   console.error(text)
@@ -32,7 +32,7 @@ async function reading() {
 }
 
 const screen = (r: Awaited<ReturnType<typeof reading>>) =>
-  memLines({ snap: r.snap, groups: r.found, containers: r.inside, failed: r.failed, home: homedir(), width: process.stdout.columns || NO_TERMINAL_WIDTH, sort: view.sort, limit: view.limit })
+  memLines({ snap: r.snap, groups: r.found, containers: r.inside, failed: r.failed, home: homedir(), width: process.stdout.isTTY ? process.stdout.columns : Infinity, sort: view.sort, limit: view.limit })
 
 await Promise.all([host.sample(), groups.sample([])])
 await new Promise(r => setTimeout(r, OBSERVE_MS))
@@ -46,9 +46,7 @@ if (mode === 'show') {
   process.exit(0)
 }
 
-if (!process.stdout.isTTY || !process.stdin.isTTY) { console.error('kage mem watch needs a terminal. For one reading, run: kage mem show'); process.exit(1) }
-
-process.on('SIGINT', () => { process.stdout.write('\x1b[?25h\n'); process.exit(0) })
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(sig, () => { process.stdout.write('\x1b[?25h\n'); process.exit(0) })
 process.stdout.write('\x1b[?25l')
 for (;;) {
   const started = Date.now()
