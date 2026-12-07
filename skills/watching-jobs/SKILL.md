@@ -14,6 +14,7 @@ A model poll costs a full run each tick, even when nothing changed. Pick the che
 5. Before you save any recurring job for the owner, interview them as the kagelets skill says, and write the answers into the job. Give a job that is not a kagelet its objective on schedule: objective (the result, not the step), measure and target. If nobody named one, say the one you picked in one line in the thread and set it without waiting, because a wrong goal costs one line and a missing one leaves every run blind to whether the job works.
 6. If the job needs judgment on every run (read a page, weigh a trend), it is work, not a watch. On the owner's task, make it a kagelet (kagelets skill), so it gets its own memory and a manager. On a teammate's task, use a plain schedule, which runs as a model poll in its own job lane.
 7. If you are unsure between 3 and 6, take 3 and add ignore lines. A probe that wakes too often costs little. A poll costs a run every tick.
+8. Give every recurring job an end with until: the last day it runs. A run can never remove its own job, so a stop written in the prompt never stops it. Turn a vague stop into a day (for a release watch, a few days past the release it waits for) and say the day back. Use never only when the person asked for no end.
 
 ## Prove it before you move a live job
 

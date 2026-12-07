@@ -1,5 +1,5 @@
 import { startsLine, type Starts } from './boots.ts'
-import { CRON_RECURRING_TTL, REPLY, cadence, cronJobsFromTranscript, nextRun, promptPreview, type Schedule } from './cron.ts'
+import { CRON_RECURRING_TTL, REPLY, cadence, lastDay, cronJobsFromTranscript, nextRun, promptPreview, type Schedule } from './cron.ts'
 import { HEARD_BY_SIRI, TYPED_BY_OWNER } from './task.ts'
 import { triggerLine } from './tripwire.ts'
 
@@ -113,7 +113,7 @@ export function scheduleRows(active: Schedule[], pausedJobs: Schedule[], missing
     const next = paused || job.cron === REPLY ? undefined : nextRun(job.cron, new Date(now), 8 * DAY)
     const when = paused ? `${cadence(job.cron)}, paused (kage schedule resume ${job.id})` : job.cron === REPLY
       ? `${cadence(job.cron)}, until ${job.ends ? dayLabel(job.ends) : 'cancelled'}`
-      : `${cadence(job.cron)}${job.recurring ? '' : ', once'}${next ? `, next ${whenLabel(next.getTime(), now)}` : ''}`
+      : `${cadence(job.cron)}${job.recurring ? '' : ', once'}${next ? `, next ${whenLabel(next.getTime(), now)}` : ''}${job.recurring ? `, ${job.ends ? `until ${lastDay(job.ends)}` : 'no end'}` : ''}`
     return {
       id: job.id, paused, place: placeOf(job.key), key: job.key, fromOwner: job.fromOwner, recurring: job.recurring,
       when, next: next?.toISOString() ?? null, model: job.model ?? null, trigger: job.trigger ? triggerLine(job.trigger) : null,

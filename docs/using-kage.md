@@ -41,7 +41,7 @@ The first start installs the Agent SDK and turns on the service: macOS or Linux 
 | Follow every step as it happens | `kage thread follow`, or `kage thread follow <place or key>` for exactly that thread, with `--replies` for only its replies |
 | Work in a thread yourself | `kage thread attach '<link>'` with the thread's Slack link ("Copy link" on any message in it, kept in quotes), or `kage thread attach <place>`. You get it at once (a running turn stops, as with Esc), and Kage gets it back when you quit. |
 | Read the hub log | `kage logs`, `kage logs 500`, or `kage logs -f` to follow it |
-| See every schedule and watch | `kage schedule list`: what runs, where, and when it runs next |
+| See every schedule and watch | `kage schedule list`: what runs, where, when it runs next, and the last day it runs |
 | Know before a job's tool is gone | Tell Kage which MCP tools a job's action needs ("this watch needs the dialer's place_call"). Every 10 minutes, with no model, Kage checks they are live and DMs you once when one is gone and once when it is back. `kage schedule list` shows such a job as `blocked: <tool>`. |
 | See what each thread spent | `kage cost`, or `kage cost 7` for a week |
 | Undo the weekly memory tidy | `kage dream undo` |
@@ -135,7 +135,7 @@ To change the limits, run `kage config set harness.maxSessions 6` or `kage confi
 
 ### Schedules and watches
 
-Ask in a thread: `@kage check the deploy every 30 minutes`, or `@kage tell me when Priya replies here`. Kage keeps the schedule itself, so it survives restarts, and a watch wakes only when someone writes in the thread. It waits until the thread has been quiet for about 4 seconds, so a few quick messages reach it together, and it never waits more than about 15 seconds. A watch ends by itself after 7 days.
+Ask in a thread: `@kage check the deploy every 30 minutes`, or `@kage tell me when Priya replies here`. Kage keeps the schedule itself, so it survives restarts, and a watch wakes only when someone writes in the thread. It waits until the thread has been quiet for about 4 seconds, so a few quick messages reach it together, and it never waits more than about 15 seconds. A watch ends by itself after 7 days. Every other recurring job gets an end day when Kage makes it, and Kage tells you that day. When you ask for a vague stop ("until it ships", "for a while"), Kage picks a day. Ask for no end and the job runs until you cancel it.
 
 ### What Kage does on its own
 

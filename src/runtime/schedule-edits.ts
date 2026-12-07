@@ -14,7 +14,7 @@ const RUNS_WITHIN = 4 * 366 * DAY
 export const WATCH_DAYS = 7
 
 type Host = { store: Store; trusted: (key: string) => boolean; tripwires?: () => TripwireSettings; job: { laneDefault: () => boolean } }
-export type NewJob = Pick<Schedule, 'id' | 'cron' | 'prompt' | 'recurring' | 'trigger' | 'needs' | 'model' | 'objective'> & { lane?: boolean; byOwner?: boolean; probe?: ProbeArg; shadow?: { of: string; live: string }; replaces?: string }
+export type NewJob = Pick<Schedule, 'id' | 'cron' | 'prompt' | 'recurring' | 'trigger' | 'needs' | 'model' | 'objective' | 'ends'> & { lane?: boolean; byOwner?: boolean; probe?: ProbeArg; shadow?: { of: string; live: string }; replaces?: string }
 
 const inTwinPair = (store: Store, id: string) => !!store.jobState(id).shadow || store.schedules().some(s => store.jobState(s.id).shadow?.of === id)
 
@@ -63,11 +63,13 @@ export function add(o: Host, from: string, j: NewJob, now: number): string | und
     if (!listOf(store, key).some(s => s.id === j.replaces)) return `no job ${j.replaces} in this thread to replace`
     if (inTwinPair(store, j.replaces)) return `job ${j.replaces} is in a twin pair: end the twin first, then replace the job`
   }
-  const { probe: _, shadow, byOwner, replaces, ...plain } = j
+  const { probe: _, shadow, byOwner, replaces, ends: asked, ...rest } = j
+  const ends = shadow ? listOf(store, key).find(s => s.id === shadow.of)?.ends : asked
+  const plain = { ...rest, ...(ends && { ends }) }
   const made: Schedule = { ...plain, lane: undefined, ...(trigger && { trigger }), key, fromOwner: o.trusted(key), created: now, lastFired: 0 }
   const lacks = shadow ? twinLacks(listOf(store, key).find(s => s.id === shadow.of)!, made, { ownerThread: o.trusted(key), probesOn: tripwireCfg(o.tripwires?.() ?? {}).on }) : []
   if (lacks.length) return `job ${shadow!.of} needs ${lacks.join(', ')}, and a twin woken by a post, a hook or a probe runs with a teammate's trust, which loads none of your MCP tools, so it could never do that step. Keep ${shadow!.of} on its clock, or shadow it with a clock twin.`
-  store.addSchedule({ ...plain, ...(trigger && { trigger }), key, fromOwner: o.trusted(key), ...(byOwner && { byOwner: true }), created: now, lastFired: 0, ...(lane ? { lane: true } : { lane: undefined }), ...(watch && { recurring: true, ends: now + WATCH_DAYS * DAY }), ...(event && { recurring: true }) })
+  store.addSchedule({ ...plain, ...(trigger && { trigger }), key, fromOwner: o.trusted(key), ...(byOwner && { byOwner: true }), created: now, lastFired: 0, ...(lane ? { lane: true } : { lane: undefined }), ...(watch && { recurring: true, ends: Math.min(j.ends ?? Infinity, now + WATCH_DAYS * DAY) }), ...(event && { recurring: true }) })
   if (shadow) store.setJobState(j.id, { ...store.jobState(j.id), shadow: { of: shadow.of, live: shadow.live, since: now } })
   if (replaces) store.setJobState(j.id, { ...store.jobState(j.id), replaces })
   log('scheduled', j.id, j.cron, 'for', key)

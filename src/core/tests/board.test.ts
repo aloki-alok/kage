@@ -267,3 +267,11 @@ test('schedule rows keep the CLI fields for active, watching and paused jobs', (
     { ...common, id: 'paused', paused: true, when: 'daily at 09:00, paused (kage schedule resume paused)', next: null, model: 'haiku', blocked: [] },
   ])
 })
+
+test('a recurring job with an end shows its last day, and one with none says so', () => {
+  const now = new Date(2026, 10, 28, 8).getTime()
+  const job: Schedule = { id: 'rel', key: 'dm', cron: '0 9 * * *', prompt: 'Check the release', recurring: true, fromOwner: true, created: 1, lastFired: 0, ends: new Date(2026, 11, 3).getTime() }
+  const [ends, open] = scheduleRows([job, { ...job, id: 'open', ends: undefined }], [], new Map(), () => 'dm', now)
+  assert.equal(ends?.when, 'daily at 09:00, next 09:00, until 2026-12-02')
+  assert.equal(open?.when, 'daily at 09:00, next 09:00, no end')
+})

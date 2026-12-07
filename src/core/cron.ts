@@ -66,6 +66,23 @@ export function nextRun(expr: string, from: Date, withinMs: number): Date | unde
 }
 
 export const REPLY = '@reply'
+export const UNTIL_HELP = 'until is "never" or the last day the job runs, as YYYY-MM-DD'
+
+export function endsFrom(until: string, now: number): { ends: number | undefined } | { error: string } {
+  if (until === 'never') return { ends: undefined }
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(until)
+  if (!m) return { error: UNTIL_HELP }
+  const [y, mo, d] = [Number(m[1]), Number(m[2]) - 1, Number(m[3])]
+  const day = new Date(y, mo, d)
+  if (day.getFullYear() !== y || day.getMonth() !== mo || day.getDate() !== d) return { error: `${until} is not a day: ${UNTIL_HELP}` }
+  const ends = new Date(y, mo, d + 1).getTime()
+  return ends <= now ? { error: `${until} is past: give a day from today on, or "never"` } : { ends }
+}
+
+export function lastDay(ends: number): string {
+  const d = new Date(ends - 1)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
 export const EVENT = '@event'
 
 export type Schedule = {

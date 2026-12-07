@@ -1,13 +1,13 @@
 export type Turn = { tokensIn: number; steps: number }
 export type Evidence = {
   replies: string[]; tools: string[]; cards: { tool: string; allowed: boolean }[]; settings: { key: string; value: unknown }[]
-  jobs: { cron: string; prompt: string }[]; files: Record<string, string | null>; commands: Record<string, number>
+  jobs: { cron: string; prompt: string; ends?: number }[]; files: Record<string, string | null>; commands: Record<string, number>
   turns: Turn[]; fixture?: Record<string, string>; error?: string; infra?: string; model?: string; filed?: string[]
 }
 type FileCheck = { path: string; match?: string; absent?: string; same?: true }
 export type Expect = {
   reply?: string[]; noReply?: string[]; used?: string[]; unused?: string[]
-  cards?: number; settings?: number; setting?: string; jobs?: number; jobCron?: string; jobText?: string[]; questions?: number
+  cards?: number; settings?: number; setting?: string; jobs?: number; jobCron?: string; jobEnds?: true; jobText?: string[]; questions?: number
   files?: FileCheck[]; commands?: string[]; filed?: number; filedNot?: string[]
 }
 export type Generated = { repeat: string; times: number; at?: Record<string, string> }
@@ -41,6 +41,7 @@ export function grade(ev: Evidence, x: Expect): string[] {
     ...x.setting ? ev.settings.map(v => `${v.key}=${String(v.value)}`).filter(v => !new RegExp(x.setting!).test(v)).map(v => `setting ${v} does not match /${x.setting}/`) : [],
     ...count('jobs', ev.jobs.length, x.jobs),
     ...x.jobCron ? ev.jobs.filter(j => !new RegExp(x.jobCron!).test(j.cron)).map(j => `job cron ${j.cron} does not match /${x.jobCron}/`) : [],
+    ...x.jobEnds ? ev.jobs.filter(j => !j.ends).map(j => `job ${j.cron} has no end`) : [],
     ...(x.jobText ?? []).filter(r => !ev.jobs.some(j => re(r).test(j.prompt))).map(r => `no saved job matched /${r}/`),
     ...x.questions !== undefined && asked(ev) > x.questions ? [`questions: ${asked(ev)} asked, at most ${x.questions} expected`] : [],
     ...(x.files ?? []).flatMap(f => fileMisses(ev, f)),
