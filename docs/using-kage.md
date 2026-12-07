@@ -43,6 +43,7 @@ The first start installs the Agent SDK and turns on the service: macOS or Linux 
 | Read the hub log | `kage logs`, `kage logs 500`, or `kage logs -f` to follow it |
 | See every schedule and watch | `kage schedule list`: what runs, where, and when it runs next |
 | Know before a job's tool is gone | Tell Kage which MCP tools a job's action needs ("this watch needs the dialer's place_call"). Every 10 minutes, with no model, Kage checks they are live and DMs you once when one is gone and once when it is back. `kage schedule list` shows such a job as `blocked: <tool>`. |
+| Find out why the machine is slow | `kage mem` gives a verdict first (pressure observed, none, or not enough data), then RAM, swapping, CPU and disk, then the apps, tools and sessions using the most. `--sort cpu` ranks them by CPU, and `--limit 20` shows more. `kage mem watch` redraws it every 5 s (`--interval 2s` to change) until Ctrl-C. "Activity observed" means the group used CPU during the reading. A client connection means something is connected, not that it sent work. It works with no hub running and never stops anything. |
 | See what each thread spent | `kage cost`, or `kage cost 7` for a week |
 | Undo the weekly memory tidy | `kage dream undo` |
 | Pick up a changed setting | `kage config reload` for who may tag Kage: no session is cut. `kage restart` for any other setting. |
