@@ -44,6 +44,12 @@ test('add makes a clock job, a one-shot, a probe, a channel watch and a webhook 
   assert.ok(!JSON.stringify(h.store.schedules()).includes(token))
 })
 
+test('add keeps the end day the owner gives, and the hub stops the job after it', () => {
+  const h = hub()
+  const r = h.ask({ type: 'job', action: 'add', key: THREAD, spec: { cron: '0 9 * * *', prompt: 'post the standup', until: '2099-01-02' } })
+  assert.equal(h.store.schedules().find(s => s.id === idIn((r as { text: string }).text))?.ends, new Date(2099, 0, 3).getTime())
+})
+
 test('add refuses a bad cron, a temp path, two triggers, an unknown thread and a field of the wrong type', () => {
   const h = hub()
   const no = (m: object) => { const r = h.ask({ type: 'job', ...m }); assert.ok('refused' in r, JSON.stringify(r)); return (r as { refused: string }).refused }

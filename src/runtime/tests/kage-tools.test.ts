@@ -216,8 +216,8 @@ describe("a session's Kage tools", () => {
   test('a schedule is checked, kept by the hub with the trust of the task that asked, listed and cancelled', async () => {
     const s = setup()
     s.t.onTask(s.task({ fromOwner: false }))
-    assert.equal((await s.call('schedule', { cron: '61 * * * *', prompt: 'x' })).isError, true)
-    const r = await s.call('schedule', { cron: '*/15 * * * *', prompt: 'check the queue' })
+    assert.equal((await s.call('schedule', { until: 'never', cron: '61 * * * *', prompt: 'x' })).isError, true)
+    const r = await s.call('schedule', { until: 'never', cron: '*/15 * * * *', prompt: 'check the queue' })
     assert.match(r.text, /^Kage schedule [0-9a-f]{8} set, recurring/)
     assert.deepEqual(liveCronJobs([{ timestamp: new Date().toISOString(), text: r.text }], 0, Date.now()), [])
     assert.deepEqual(s.jobs.map(j => [j.cron, j.prompt, j.recurring]), [['*/15 * * * *', 'check the queue', true]])
@@ -229,33 +229,51 @@ describe("a session's Kage tools", () => {
   test('a schedule may name its own model, which reaches the hub and shows in the list', async () => {
     const s = setup()
     s.t.onTask(s.task())
-    assert.equal((await s.call('schedule', { cron: '*/15 * * * *', prompt: 'check the queue', model: 'haiku' })).isError, undefined)
+    assert.equal((await s.call('schedule', { until: 'never', cron: '*/15 * * * *', prompt: 'check the queue', model: 'haiku' })).isError, undefined)
     assert.equal(s.jobs[0].model, 'haiku')
     assert.match((await s.call('schedules', {})).text, /\*\/15 \* \* \* \* on haiku check the queue/)
-    await s.call('schedule', { cron: '*/30 * * * *', prompt: 'plain' })
+    await s.call('schedule', { until: 'never', cron: '*/30 * * * *', prompt: 'plain' })
     assert.equal('model' in s.jobs[1], false)
+  })
+  test('a recurring job needs an end: a day the hub stops it on, or never', async () => {
+    const s = setup()
+    s.t.onTask(s.task())
+    const at = { cron: '*/15 * * * *', prompt: 'watch the release' }
+    const no = async (a: Record<string, unknown>) => { const r = await s.call('schedule', a); assert.equal(r.isError, true, r.text); return r.text }
+    assert.match(await no(at), /until/)
+    assert.match(await no({ ...at, until: 'when it ships' }), /until/)
+    assert.match(await no({ ...at, until: '2020-01-01' }), /past/)
+    assert.equal(s.jobs.length, 0)
+    const r = await s.call('schedule', { ...at, until: '2099-01-02' })
+    assert.match(r.text, /until 2099-01-02/)
+    assert.equal(s.jobs[0].ends, new Date(2099, 0, 3).getTime())
+    assert.match((await s.call('schedules', {})).text, /until 2099-01-02 watch the release/)
+    assert.equal((await s.call('schedule', { ...at, until: 'never' })).isError, undefined)
+    assert.equal('ends' in s.jobs[1], false)
+    assert.equal((await s.call('schedule', { ...at, recurring: false })).isError, undefined)
+    assert.equal((await s.call('schedule', { cron: '@reply', prompt: 'answer them' })).isError, undefined)
   })
   test('lane false reaches the hub as false, so the job runs in this thread', async () => {
     const s = setup()
     s.t.onTask(s.task())
-    await s.call('schedule', { cron: '*/15 * * * *', prompt: 'in the thread', lane: false })
-    await s.call('schedule', { cron: '*/15 * * * *', prompt: 'beside it', lane: true })
-    await s.call('schedule', { cron: '*/15 * * * *', prompt: 'default' })
+    await s.call('schedule', { until: 'never', cron: '*/15 * * * *', prompt: 'in the thread', lane: false })
+    await s.call('schedule', { until: 'never', cron: '*/15 * * * *', prompt: 'beside it', lane: true })
+    await s.call('schedule', { until: 'never', cron: '*/15 * * * *', prompt: 'default' })
     assert.deepEqual(s.jobs.map(j => j.lane), [false, true, undefined])
   })
   test('a teammate\'s task may only move a job to haiku', async () => {
     const s = setup()
     s.t.onTask(s.task({ fromOwner: false }))
-    assert.match((await s.call('schedule', { cron: '*/15 * * * *', prompt: 'p', model: 'opus' })).text, /only move to haiku/)
+    assert.match((await s.call('schedule', { until: 'never', cron: '*/15 * * * *', prompt: 'p', model: 'opus' })).text, /only move to haiku/)
     assert.equal(s.jobs.length, 0)
-    assert.equal((await s.call('schedule', { cron: '*/15 * * * *', prompt: 'p', model: 'haiku' })).isError, undefined)
+    assert.equal((await s.call('schedule', { until: 'never', cron: '*/15 * * * *', prompt: 'p', model: 'haiku' })).isError, undefined)
     assert.equal(s.jobs[0].model, 'haiku')
   })
   test('a schedule has exactly one trigger, a probe only on a clock, and a twin with both of its prompts', async () => {
     const s = setup()
     s.t.onTask(s.task())
     const at = { channel: 'C1', thread_ts: '5.5', prompt: 'check the queue' }
-    const refused = async (a: Record<string, unknown>) => (await s.call('schedule', { ...at, ...a })).text
+    const refused = async (a: Record<string, unknown>) => (await s.call('schedule', { until: 'never', ...at, ...a })).text
     assert.equal(await refused({}), 'give one of cron, on_channel or hook')
     assert.equal(await refused({ cron: '0 10 * * *', hook: true }), 'a job has one trigger: cron, on_channel or hook')
     assert.equal(await refused({ on_channel: { channel: 'C2' }, probe: { command: 'date' } }), 'a probe needs a clock cron')
@@ -272,7 +290,7 @@ describe("a session's Kage tools", () => {
       { prompt: 'say what changed', probe: { command: 'python3 /var/folders/ab/xyz/T/helper.py' } },
       { prompt: 'say what changed', probe: { command: 'cat /private/tmp/state.json' } },
     ]) {
-      const r = await s.call('schedule', { ...at, ...a })
+      const r = await s.call('schedule', { until: 'never', ...at, ...a })
       assert.equal(r.isError, true, JSON.stringify(a))
       assert.match(r.text, /temp folder/)
       assert.ok(r.text.includes(`${s.dir}/files/`), r.text)
@@ -281,18 +299,18 @@ describe("a session's Kage tools", () => {
     assert.equal((await s.call('tune_job', { channel: 'C1', thread_ts: '5.5', id: 'j1', command: 'sh /tmp/check.sh' })).isError, true)
     assert.deepEqual(s.tuned, [])
     for (const prompt of ['run python3 /Users/sam/.config/kage/files/C1-5.5/helper.py', 'run python3 /home/sam/tmp/helper.py', 'use the template folder', 'alert when df /tmp is over 90%', 'post the size of du -sh /tmp/kage-*'])
-      assert.match((await s.call('schedule', { ...at, prompt })).text, /^Kage schedule/, prompt)
+      assert.match((await s.call('schedule', { until: 'never', ...at, prompt })).text, /^Kage schedule/, prompt)
   })
   test('a schedule names the tools its action needs, so the hub can watch them (#377)', async () => {
     const s = setup()
     s.t.onTask(s.task())
-    await s.call('schedule', { cron: '*/15 * * * *', prompt: 'phone on-call when the alarm fires', needs: ['mcp__claude_ai_Dialer__place_call'] })
+    await s.call('schedule', { until: 'never', cron: '*/15 * * * *', prompt: 'phone on-call when the alarm fires', needs: ['mcp__claude_ai_Dialer__place_call'] })
     assert.deepEqual(s.jobs[0].needs, ['mcp__claude_ai_Dialer__place_call'])
   })
   test('the owner\'s recurring model poll is pointed at a kagelet when it is set; a probe, a one-shot or a teammate\'s ask is not', async () => {
     const owner = setup()
     owner.t.onTask(owner.task())
-    const poll = await owner.call('schedule', { channel: 'C1', thread_ts: '5.5', cron: '0 9 * * 1-5', prompt: 'draft the weekly signup report' })
+    const poll = await owner.call('schedule', { until: 'never', channel: 'C1', thread_ts: '5.5', cron: '0 9 * * 1-5', prompt: 'draft the weekly signup report' })
     assert.match(poll.text, /^Kage schedule [0-9a-f]{8} set/)
     assert.match(poll.text, /kagelet/)
     for (const [who, a] of [
@@ -302,12 +320,12 @@ describe("a session's Kage tools", () => {
     ] as const) {
       const s = setup()
       s.t.onTask(s.task({ fromOwner: who }))
-      const r = await s.call('schedule', { channel: 'C1', thread_ts: '5.5', ...a })
+      const r = await s.call('schedule', { until: 'never', channel: 'C1', thread_ts: '5.5', ...a })
       assert.doesNotMatch(r.text, /kagelet/)
     }
   })
   test('a schedule takes an objective: the owner\'s measure is approved at once, a teammate\'s only on a card, and a bad target or a one-shot is refused (#818)', async () => {
-    const a = { channel: 'C1', thread_ts: '5.5', cron: '0 9 * * 1-5', prompt: 'flag stale cards', objective: 'Every item moves within 7 days', measure: '/srv/stale.sh', target: '<= 0' }
+    const a = { until: 'never', channel: 'C1', thread_ts: '5.5', cron: '0 9 * * 1-5', prompt: 'flag stale cards', objective: 'Every item moves within 7 days', measure: '/srv/stale.sh', target: '<= 0' }
     const owner = setup()
     owner.t.onTask(owner.task())
     assert.match((await owner.call('schedule', a)).text, /^Kage schedule [0-9a-f]{8} set/)
@@ -336,7 +354,7 @@ describe("a session's Kage tools", () => {
     }
   })
   test('a recurring job made with no objective is told to propose one in one line in its thread and not wait; one with an objective, a one-shot or a watch is not (#818)', async () => {
-    const made = async (a: Record<string, unknown>) => { const s = setup(); s.t.onTask(s.task()); return (await s.call('schedule', { channel: 'C1', thread_ts: '5.5', ...a })).text }
+    const made = async (a: Record<string, unknown>) => { const s = setup(); s.t.onTask(s.task()); return (await s.call('schedule', { until: 'never', channel: 'C1', thread_ts: '5.5', ...a })).text }
     const probe = await made({ cron: '0 9 * * 1-5', prompt: 'post what changed', probe: { command: 'gh pr list' } })
     assert.match(probe, /no objective/i)
     assert.match(probe, /one line in this thread/)
@@ -344,13 +362,13 @@ describe("a session's Kage tools", () => {
     assert.match(await made({ cron: '0 9 * * 1-5', prompt: 'post the weekly summary' }), /make it a kagelet instead[\s\S]*no objective[\s\S]*give the kagelet that objective\./)
     const mate = setup()
     mate.t.onTask(mate.task({ fromOwner: false }))
-    const asked = (await mate.call('schedule', { channel: 'C1', thread_ts: '5.5', cron: '0 9 * * 1-5', prompt: 'post the weekly summary' })).text
+    const asked = (await mate.call('schedule', { until: 'never', channel: 'C1', thread_ts: '5.5', cron: '0 9 * * 1-5', prompt: 'post the weekly summary' })).text
     assert.match(asked, /no objective[\s\S]*one line in this thread/i)
     assert.match(asked, /owner/)
     assert.doesNotMatch(asked, /schedule it again|without waiting/)
     const run = setup()
     run.t.onTask({ ...run.task(), scheduled: true, job: 'j0' })
-    assert.doesNotMatch((await run.call('schedule', { channel: 'C1', thread_ts: '5.5', cron: '0 9 * * 1-5', prompt: 'post the weekly summary' })).text, /no objective/i)
+    assert.doesNotMatch((await run.call('schedule', { until: 'never', channel: 'C1', thread_ts: '5.5', cron: '0 9 * * 1-5', prompt: 'post the weekly summary' })).text, /no objective/i)
     for (const a of [
       { cron: '0 9 * * 1-5', prompt: 'p', objective: 'o', measure: '/srv/m.sh', target: '>= 1' },
       { cron: '0 9 * * *', prompt: 'remind me', recurring: false },
@@ -358,7 +376,7 @@ describe("a session's Kage tools", () => {
     ]) assert.doesNotMatch(await made(a), /no objective/i, JSON.stringify(a))
   })
   test('a probe schedule from the owner is stored at once; a teammate\'s waits for one card that shows the command, and none without a card', async () => {
-    const a = { channel: 'C1', thread_ts: '5.5', cron: '*/5 * * * *', prompt: 'say what changed', probe: { command: 'gh pr list', ignore: ['^ts='] } }
+    const a = { until: 'never', channel: 'C1', thread_ts: '5.5', cron: '*/5 * * * *', prompt: 'say what changed', probe: { command: 'gh pr list', ignore: ['^ts='] } }
     const owner = setup()
     owner.t.onTask(owner.task())
     assert.match((await owner.call('schedule', a)).text, /^Kage schedule [0-9a-f]{8} set/)
@@ -378,7 +396,7 @@ describe("a session's Kage tools", () => {
     pane.t.onTask(pane.task({ fromOwner: false }))
     assert.equal((await pane.call('schedule', a)).isError, true)
     assert.deepEqual(pane.jobs, [])
-    assert.match((await pane.call('schedule', { cron: '*/5 * * * *', prompt: 'x' })).text, /^Kage schedule/)
+    assert.match((await pane.call('schedule', { until: 'never', cron: '*/5 * * * *', prompt: 'x' })).text, /^Kage schedule/)
   })
   test('tune_job: the owner changes a job at once, a teammate only with the card, and a job\'s own run never', async () => {
     const cards: string[] = []
@@ -417,16 +435,16 @@ describe("a session's Kage tools", () => {
   test('a channel job is stored with a channel trigger and no clock, and bots wake it unless asked otherwise', async () => {
     const s = setup({ approve: async () => true })
     s.t.onTask(s.task({ fromOwner: true }))
-    const r = await s.call('schedule', { on_channel: { channel: 'C0TEST9', match: '^disk' }, prompt: 'look at the alert' })
+    const r = await s.call('schedule', { until: 'never', on_channel: { channel: 'C0TEST9', match: '^disk' }, prompt: 'look at the alert' })
     assert.match(r.text, /^Kage schedule [0-9a-f]{8} set, wakes on a post in channel C0TEST9/)
     assert.deepEqual(s.jobs.map(j => [j.cron, j.trigger]), [['@event', { kind: 'channel', channel: 'C0TEST9', match: '^disk', bots: true }]])
-    await s.call('schedule', { on_channel: { channel: 'C0TEST9', bots: false }, prompt: 'people only' })
+    await s.call('schedule', { until: 'never', on_channel: { channel: 'C0TEST9', bots: false }, prompt: 'people only' })
     assert.deepEqual(s.jobs[1].trigger, { kind: 'channel', channel: 'C0TEST9', bots: false })
   })
   test('a hook job keeps only the token hash, and shows the URL and the token once', async () => {
     const s = setup({ approve: async () => true })
     s.t.onTask(s.task({ fromOwner: true }))
-    const r = await s.call('schedule', { hook: true, prompt: 'look at the call' })
+    const r = await s.call('schedule', { until: 'never', hook: true, prompt: 'look at the call' })
     const token = /Token: (\S+)/.exec(r.text)![1]!
     assert.match(r.text, new RegExp(`URL: http://127\\.0\\.0\\.1:3198/hook/${s.jobs[0].id}`))
     assert.deepEqual(s.jobs[0].trigger, { kind: 'hook', tokenHash: createHash('sha256').update(token).digest('hex') })
@@ -436,17 +454,17 @@ describe("a session's Kage tools", () => {
   test('a hook is refused while the webhook is off, and a job needs exactly one of cron, channel or hook', async () => {
     const off = setup({ noHook: true, approve: async () => true })
     off.t.onTask(off.task({ fromOwner: true }))
-    assert.match((await off.call('schedule', { hook: true, prompt: 'x' })).text, /tripwires\.hookPort/)
+    assert.match((await off.call('schedule', { until: 'never', hook: true, prompt: 'x' })).text, /tripwires\.hookPort/)
     const s = setup({ approve: async () => true })
     s.t.onTask(s.task({ fromOwner: true }))
-    assert.equal((await s.call('schedule', { prompt: 'x' })).isError, true)
-    assert.equal((await s.call('schedule', { cron: '*/5 * * * *', hook: true, prompt: 'x' })).isError, true)
-    assert.equal((await s.call('schedule', { on_channel: { channel: 'C0TEST9' }, hook: true, prompt: 'x' })).isError, true)
+    assert.equal((await s.call('schedule', { until: 'never', prompt: 'x' })).isError, true)
+    assert.equal((await s.call('schedule', { until: 'never', cron: '*/5 * * * *', hook: true, prompt: 'x' })).isError, true)
+    assert.equal((await s.call('schedule', { until: 'never', on_channel: { channel: 'C0TEST9' }, hook: true, prompt: 'x' })).isError, true)
     assert.deepEqual(s.jobs, [])
     const pane = setup()
     pane.t.onTask(pane.task({ fromOwner: true }))
-    assert.equal((await pane.call('schedule', { on_channel: { channel: 'C0TEST9' }, prompt: 'x' })).isError, true)
-    assert.equal((await pane.call('schedule', { hook: true, prompt: 'x' })).isError, true)
+    assert.equal((await pane.call('schedule', { until: 'never', on_channel: { channel: 'C0TEST9' }, prompt: 'x' })).isError, true)
+    assert.equal((await pane.call('schedule', { until: 'never', hook: true, prompt: 'x' })).isError, true)
   })
   test('move_job takes a job to a real thread: a teammate within this channel, the owner anywhere, never a job run', async () => {
     const a = { channel: 'C1', thread_ts: '5.5', id: 'j1' }
@@ -953,19 +971,19 @@ describe("a session's Kage tools", () => {
   test('schedule passes replaces through to the hub, and a job\'s own run may not replace a job (#777)', async () => {
     const s = setup()
     s.t.onTask(s.task())
-    assert.equal((await s.call('schedule', { cron: '0 * * * *', prompt: 'hourly check', replaces: 'j1' })).isError, undefined)
+    assert.equal((await s.call('schedule', { until: 'never', cron: '0 * * * *', prompt: 'hourly check', replaces: 'j1' })).isError, undefined)
     assert.equal(s.jobs.at(-1).replaces, 'j1')
     s.t.onTask({ ...s.task(), scheduled: true, job: 'j9' })
-    const r = await s.call('schedule', { cron: '0 * * * *', prompt: 'hourly check', replaces: 'j1' })
+    const r = await s.call('schedule', { until: 'never', cron: '0 * * * *', prompt: 'hourly check', replaces: 'j1' })
     assert.equal(r.isError, true)
     assert.match(r.text, /a job's own run may not replace a job/)
     s.t.onTask(s.task())
-    assert.match((await s.call('schedule', { cron: '0 * * * *', prompt: 'SHADOW', shadow_of: 'j1', live_prompt: 'live', replaces: 'j1' })).text, /either replaces another or shadows it/)
+    assert.match((await s.call('schedule', { until: 'never', cron: '0 * * * *', prompt: 'SHADOW', shadow_of: 'j1', live_prompt: 'live', replaces: 'j1' })).text, /either replaces another or shadows it/)
   })
   test('only the owner\'s own task may make a twin, because a twin replaces a job by itself (ADR 0017)', async () => {
     const s = setup()
     s.t.onTask(s.task({ fromOwner: false }))
-    const r = await s.call('schedule', { cron: '*/15 * * * *', prompt: 'SHADOW', shadow_of: 'j1', live_prompt: 'live' })
+    const r = await s.call('schedule', { until: 'never', cron: '*/15 * * * *', prompt: 'SHADOW', shadow_of: 'j1', live_prompt: 'live' })
     assert.equal(r.isError, true)
     assert.match(r.text, /only the owner's own task may make a twin/)
   })
@@ -2767,7 +2785,7 @@ describe("report_issue: a session files a bug or an idea to the Kage repo, on th
       const made = async (tasks: (s: ReturnType<typeof setup>) => Task[]) => {
         const s = setup()
         for (const t of tasks(s)) s.deliver(t)
-        assert.equal((await s.call('schedule', { cron: '*/15 * * * *', prompt: 'watch' })).isError, undefined)
+        assert.equal((await s.call('schedule', { until: 'never', cron: '*/15 * * * *', prompt: 'watch' })).isError, undefined)
         return s.jobs[0].byOwner
       }
       assert.equal(await made(s => [s.task()]), true)

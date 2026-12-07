@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { awayCommand } from '../../core/afk.ts'
-import { EVENT, REPLY } from '../../core/cron.ts'
+import { EVENT, lastDay, REPLY, UNTIL_HELP } from '../../core/cron.ts'
 import { objectiveOf, type Objective } from '../../core/objective.ts'
 import { tempPaths } from '../../core/tripwire.ts'
 import { jobFromSpec, jobSetLine } from '../job-spec.ts'
@@ -9,7 +9,7 @@ import type { ProbeArg } from '../probe-jobs.ts'
 
 type Jobs = NonNullable<ToolContext['o']['schedules']>
 type Afk = NonNullable<ToolContext['o']['afk']>
-type ScheduleArgs = { cron?: string; prompt: string; model?: string; needs?: string[]; recurring?: boolean; lane?: boolean; probe?: ProbeArg; on_channel?: { channel: string; match?: string; bots?: boolean }; hook?: boolean; shadow_of?: string; live_prompt?: string; replaces?: string; objective?: string; measure?: string; target?: string }
+type ScheduleArgs = { cron?: string; prompt: string; model?: string; needs?: string[]; recurring?: boolean; lane?: boolean; probe?: ProbeArg; on_channel?: { channel: string; match?: string; bots?: boolean }; hook?: boolean; shadow_of?: string; live_prompt?: string; replaces?: string; objective?: string; measure?: string; target?: string; until?: string }
 
 export function scheduleTools(c: ToolContext): KageTool[] {
   return [...c.o.schedules ? jobTools(c, c.o.schedules) : [], ...c.o.afk ? awayTools(c, c.o.afk) : []]
@@ -45,7 +45,7 @@ function scheduleTool(c: ToolContext, jobs: Jobs): KageTool {
   const { s } = c
   return {
     name: 'schedule',
-    description: 'Run a prompt in this thread on a schedule (or once at a set time), or each time someone writes here. Use it instead of CronCreate: CronCreate jobs die when this session closes or Kage restarts, these do not. To wait for someone\'s message, use cron "@reply", never a minute cron: it runs only when a message arrives, and ends by itself after 7 days. A clock schedule runs until you cancel it with unschedule.',
+    description: 'Run a prompt in this thread on a schedule (or once at a set time), or each time someone writes here. Use it instead of CronCreate: CronCreate jobs die when this session closes or Kage restarts, these do not. To wait for someone\'s message, use cron "@reply", never a minute cron: it runs only when a message arrives, and ends by itself after 7 days. A recurring job stops after its until day, or when you cancel it with unschedule.',
     shape: {
       cron: s.optional().describe('"@reply" to run on each new message here, or a 5-field cron in local time: minute hour day-of-month month day-of-week, e.g. "*/15 9-18 * * 1-5"'),
       prompt: s.describe('what to do on each run, complete on its own: name the thread, the check, and when to stay quiet'),
@@ -65,6 +65,7 @@ function scheduleTool(c: ToolContext, jobs: Jobs): KageTool {
       objective: s.optional().describe('the result this job is for, not its steps: "every item moves within 7 days", not "post the summary". Give objective, measure and target together'),
       measure: s.optional().describe('with objective: a fixed command that prints exactly one line "value: <n>". The hub runs it hourly with no model, and every run sees the number and its trend. A teammate\'s measure needs the owner\'s yes on a card'),
       target: s.optional().describe('with objective: the comparison the number must meet, e.g. "<= 0" or ">= 500"'),
+      until: s.optional().describe('needed on every recurring job except @reply: the last day it runs, as YYYY-MM-DD, after which the hub removes it. "never" only when the person asked for no end. Turn a vague stop ("until it ships", "for a while") into a day, and say the day back'),
       model: s.optional().describe('the model this job\'s runs use, e.g. haiku for a job that only checks and reports. Default: harness.jobModel, else the sessions\' model. Needs the job\'s own lane'),
       needs: z.array(z.string()).optional().describe('the MCP tools the job\'s action needs, by their full name (mcp__server__tool). Kage checks them on its clock with no model and tells the owner once when one is gone, before a run needs it. It loads nothing: a job a teammate asked for, and every event or watch wake, runs with a teammate\'s trust and gets none of the owner\'s MCP tools'),
       channel: s.optional().describe('with probe: channel attribute from the task tag'),
@@ -78,6 +79,7 @@ async function runSchedule(c: ToolContext, jobs: Jobs, args: Record<string, unkn
   const a = args as ScheduleArgs
   const refusal = scheduleRefusal(c, a)
   if (refusal) return { isError: true, text: refusal }
+  if (a.recurring !== false && a.cron !== REPLY && a.until === undefined) return { isError: true, text: `a recurring job needs an end, so it stops once its work is done: ${UNTIL_HELP}. Turn a vague stop ("until it ships", "for a while") into a day, and say that day back in your reply. A job's own run can never remove its job.` }
   const goal = goalOf(a)
   if (typeof goal === 'string') return { isError: true, text: goal }
   const built = jobFromSpec(a, jobs.hookUrl, folderOf(c, args), [a.live_prompt, a.measure])
@@ -232,7 +234,7 @@ function schedulesTool(jobs: Jobs): KageTool {
     shape: {},
     async run() {
       const all = jobs.list()
-      return { text: all.length ? all.map(j => `${j.id} ${j.cron}${j.recurring ? '' : ' (once)'}${j.model ? ` on ${j.model}` : ''} ${j.prompt.split('\n')[0]!.slice(0, 120)}`).join('\n') : 'no schedules in this thread' }
+      return { text: all.length ? all.map(j => `${j.id} ${j.cron}${j.recurring ? '' : ' (once)'}${j.model ? ` on ${j.model}` : ''}${j.ends ? ` until ${lastDay(j.ends)}` : ''} ${j.prompt.split('\n')[0]!.slice(0, 120)}`).join('\n') : 'no schedules in this thread' }
     },
   }
 }

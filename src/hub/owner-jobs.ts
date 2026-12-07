@@ -11,7 +11,7 @@ const words = z.array(z.string())
 const probe = z.object({ command: z.string(), ignore: words.optional(), reads: words.optional(), writes: words.optional() }).strict()
 const spec = z.object({
   cron: z.string().optional(), prompt: z.string(), recurring: z.boolean().optional(), lane: z.boolean().optional(), model: z.string().optional(), needs: words.optional(),
-  probe: probe.optional(), on_channel: z.object({ channel: z.string(), match: z.string().optional(), bots: z.boolean().optional() }).strict().optional(), hook: z.boolean().optional(),
+  probe: probe.optional(), on_channel: z.object({ channel: z.string(), match: z.string().optional(), bots: z.boolean().optional() }).strict().optional(), hook: z.boolean().optional(), until: z.string().optional(),
 }).strict()
 const ask = z.discriminatedUnion('action', [
   z.object({ action: z.literal('add'), key: z.string(), spec }),
