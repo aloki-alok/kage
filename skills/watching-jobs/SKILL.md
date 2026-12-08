@@ -48,6 +48,12 @@ To move a live job, make the cheaper job a twin: `schedule` with `shadow_of` set
 6. When the source a timed job watches goes idle, suggest a slower schedule in the run's report and say when to speed it back up. A fast check on an idle source spends turns on nothing.
 7. When a run fails, its post names the job in plain words (whose job, what it is for), says in one sentence what broke and what that blocks, and ends with the one fix being done now. Never post a bare event name or a counter. A failure the reader cannot place costs them a turn to ask which one.
 
+## Write the alert a run posts
+
+1. Open every alert with what the job watches and why the owner asked for it, in plain words. An alert the owner cannot place costs them a turn to ask what it means.
+2. Then give the one change and what the owner should do. Put field names, flags and counters below that line or leave them out.
+3. If the change needs nothing from the owner, post nothing. An alert that says no action is needed still makes them stop and read it.
+
 ## Tell the asker how it wakes
 
 End your first reply with one line: what wakes the job and what that costs. For example: Runs a probe every 15 minutes, no model until the output changes. Or: Wakes on each bot post in the channel, no polling.
