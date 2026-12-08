@@ -74,6 +74,14 @@ test("a schedule made at the owner's trust runs at a teammate's once a teammate 
   t.owner.add('C1:5.5')
   assert.deepEqual(t.sent.map(x => x[1].fromOwner), [true, false])
 })
+test("a lane job the owner set up in a thread a teammate already wrote in runs at the owner's trust; one in the thread's session does not", () => {
+  const t = setup()
+  t.s.add('C1:5.5', { ...job, byOwner: true }, at('2026-11-03T10:01:00'))
+  t.fresh.lanes = false
+  t.s.add('C1:5.5', { ...job, id: 'j2', byOwner: true }, at('2026-11-03T10:01:00'))
+  t.s.tick(at('2026-11-03T10:15:05'))
+  assert.deepEqual(t.sent.map(x => [x[1].job, x[1].fromOwner]).sort(), [['j1', true], ['j2', false]])
+})
 test('a run that cannot reach a session is reported, and a one-shot is gone after it runs', () => {
   const t = setup('failed')
   t.s.add('C1:5.5', { ...job, recurring: false, cron: '15 10 3 11 *' }, new Date('2026-11-03T10:01:00').getTime())

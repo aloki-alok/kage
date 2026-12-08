@@ -195,6 +195,9 @@ describe("runTrust: whose trust a job's woken runs get", () => {
   const on = { ownerThread: true, probesOn: true }
   test("the owner's clock job in the owner's thread runs as the owner", () => assert.equal(runTrust(job(), on), 'owner'))
   test("the owner's clock job in a thread a teammate wrote in runs as a teammate", () => assert.equal(runTrust(job(), { ...on, ownerThread: false }), 'teammate'))
+  test("a clock job the owner set up on its own lane runs as the owner, even in a thread a teammate wrote in", () => assert.equal(runTrust(job({ fromOwner: false, byOwner: true, lane: true }), { ...on, ownerThread: false }), 'owner'))
+  test("a clock job the owner set up in the thread's own session runs as a teammate once a teammate wrote there", () => assert.equal(runTrust(job({ fromOwner: false, byOwner: true }), { ...on, ownerThread: false }), 'teammate'))
+  test("a reply watch the owner set up on its own lane still wakes at teammate trust", () => assert.equal(runTrust(job({ byOwner: true, lane: true, cron: EVENT }), { ...on, ownerThread: false }), 'wake'))
   test("a teammate's clock job runs as a teammate", () => assert.equal(runTrust(job({ fromOwner: false }), on), 'teammate'))
   test('an event, hook or watch job is woken as a teammate', () => {
     assert.equal(runTrust(job({ cron: EVENT, trigger: { kind: 'hook', tokenHash: 'x' } }), on), 'wake')
