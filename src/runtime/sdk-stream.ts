@@ -80,7 +80,8 @@ function onStop({ o }: Hub, { key, s }: Live, t: Turn, m: SDKMessage) {
 }
 
 function onRefused({ o }: Hub, m: SDKMessage) {
-  if (m.type === 'assistant' && !m.parent_tool_use_id && causeOfError(m.error)) o.onRun?.({ kind: 'refused', at: Date.now(), code: m.error! })
+  if (m.type !== 'assistant' || m.parent_tool_use_id || !m.error || !causeOfError(m.error)) return
+  o.onRun?.({ kind: 'refused', at: Date.now(), code: m.error })
 }
 
 function onLimit(t: Turn, m: SDKMessage) {
