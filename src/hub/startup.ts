@@ -8,7 +8,7 @@ import { unknownNames } from '../core/config.ts'
 import { clearUpdatedFrom, updatedNote } from '../runtime/auto-update.ts'
 import { checkScopes } from '../runtime/slack-scopes.ts'
 import { scopeDm } from '../core/slack-scopes.ts'
-import { ownerLines } from '../core/messages.ts'
+import { ownerLines, ownerNotice } from '../core/messages.ts'
 import type { scheduler } from '../runtime/scheduler.ts'
 import type { Store } from '../runtime/store.ts'
 
@@ -32,7 +32,7 @@ export function importCrons(dir: string, panes: number, schedules: Pick<ReturnTy
 export function startupNotes(o: { dir: string; code: string; version: string; envFile: string; store: Pick<Store, 'load' | 'save'>; say: (text: string) => Promise<boolean>; tokens: Parameters<typeof checkScopes>[0] }) {
   const { dir: DIR, store } = o
   const updated = updatedNote(DIR, o.code, o.version)
-  if (updated) { log(updated); void o.say(updated).then(sent => { if (sent) clearUpdatedFrom(DIR) }) }
+  if (updated) { log(updated); void o.say(ownerNotice('updated', updated)).then(sent => { if (sent) clearUpdatedFrom(DIR) }) }
   const unplaced = unknownNames(readSettings(o.envFile).config).join(', ')
   const told = `${DIR}/config-unknown-told`
   if (unplaced && (existsSync(told) ? readFileSync(told, 'utf8') : '') !== unplaced) {
@@ -42,7 +42,7 @@ export function startupNotes(o: { dir: string; code: string; version: string; en
   const SCOPES_TOLD = 'slack-scopes-told'
   void checkScopes(o.tokens).then(m => {
     const { send, told } = scopeDm(m, store.load(SCOPES_TOLD) as string | undefined)
-    if (send) void o.say(send).then(sent => { if (sent) store.save(SCOPES_TOLD, told) })
+    if (send) void o.say(ownerNotice('scopesMissing', send)).then(sent => { if (sent) store.save(SCOPES_TOLD, told) })
     else store.save(SCOPES_TOLD, told)
   }).catch(e => log(`scope check failed: ${e}`))
 }

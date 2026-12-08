@@ -1,8 +1,9 @@
+import { ownerNotice } from './messages.ts'
 import type { Live } from './board.ts'
 export type Delivery = 'sent' | 'starting' | 'queued' | 'held' | 'failed'
-export const startFailedNote = (place: string, why: string | undefined, scheduled = false) =>
+export const startFailedNote = (place: string, why: string | undefined, scheduled = false) => ownerNotice('startFailed',
   `Kage could not start a session for ${scheduled ? `a scheduled run in ${place}, so that run did not happen` : `${place}, so that message has no answer yet`}.${why ? ` Cause: ${why.replace(/\s+/g, ' ').slice(0, 200)}.` : ''}
-Run kage doctor and do the fix it names, then ${scheduled ? 'the next scheduled run tries again' : 'tag Kage there again'}.`
+Run kage doctor and do the fix it names, then ${scheduled ? 'the next scheduled run tries again' : 'tag Kage there again'}.`)
 type Unquiet = 'busy' | 'asking' | 'starting' | 'watching' | 'just active' | 'waiting for a slot' | 'open in a terminal'
 
 export type Runner<M = unknown> = { start(key: string, id: string, first?: M): void; stop(key: string): void; lastActivity(key: string): number; busy(key: string): boolean | 'watching'; outlivesHub?(key: string): boolean }

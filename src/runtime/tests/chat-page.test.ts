@@ -89,6 +89,6 @@ test("the approval cards the app shows carry what the call would do, with the ow
 
 test("Kage's notes to the owner reach the app with the owner key, its tokens and every saved secret hidden", () => {
   const owner = 'd4'.repeat(32), secrets = { slack: { bot: 'xyz-bot-secret-1' } }
-  const notes = noteList({ list: () => [{ at: 3, text: `Slack token ${secrets.slack.bot} and ${readToken(owner)}, pane ${linkToken(owner, 'K')}` }], keys: () => ['K'], ownerKey: owner, secrets })
-  assert.deepEqual(notes(), [{ at: 3, text: 'Slack token [secret] and [secret], pane [secret]' }])
+  const notes = noteList({ list: () => [{ at: 3, text: `Slack token ${secrets.slack.bot} and ${readToken(owner)}, pane ${linkToken(owner, 'K')}`, kind: 'incident' as const }], keys: () => ['K'], ownerKey: owner, secrets })
+  assert.deepEqual(notes(), [{ at: 3, text: 'Slack token [secret] and [secret], pane [secret]', kind: 'incident' }])
 })
