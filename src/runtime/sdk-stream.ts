@@ -8,6 +8,7 @@ import type { Task } from '../core/task.ts'
 import type { ToSession } from './protocol.ts'
 import { denyAll, senderNow } from './sdk-permissions.ts'
 import type { Hub, Session } from './sdk-sessions.ts'
+import { causeOfError } from '../core/runner-health.ts'
 
 export type Live = {
   key: string; s: Session; q: Query; inbox: Inbox; full: boolean; resumed: boolean
@@ -36,10 +37,14 @@ export async function follow(h: Hub, live: Live) {
       onState(live, t, m)
       onStop(h, live, t, m)
       onLimit(t, m)
+      onRefused(h, m)
       onToolResults(h, live, m)
       if (m.type === 'result') onResult(h, live, t, m)
     }
-  } catch (e) { log('session ended', logKey(live.key), e) }
+  } catch (e) {
+    log('session ended', logKey(live.key), e)
+    if (!live.s.stopped) h.o.onRun?.({ kind: 'crashed', at: Date.now(), detail: String((e as Error)?.message ?? e) })
+  }
   afterEnd(h, live, t)
 }
 
@@ -74,6 +79,10 @@ function onStop({ o }: Hub, { key, s }: Live, t: Turn, m: SDKMessage) {
   }
 }
 
+function onRefused({ o }: Hub, m: SDKMessage) {
+  if (m.type === 'assistant' && !m.parent_tool_use_id && causeOfError(m.error)) o.onRun?.({ kind: 'refused', at: Date.now(), code: m.error! })
+}
+
 function onLimit(t: Turn, m: SDKMessage) {
   if (m.type === 'rate_limit_event' && m.rate_limit_info.status === 'rejected') ({ rateLimitType: t.window } = m.rate_limit_info, t.resetsAt = m.rate_limit_info.resetsAt && (m.rate_limit_info.resetsAt < 1e12 ? m.rate_limit_info.resetsAt * 1000 : m.rate_limit_info.resetsAt))
   if (m.type === 'assistant' && !m.parent_tool_use_id) t.limit = m.error === 'rate_limit' || m.error === 'overloaded' ? m.error : undefined
@@ -95,6 +104,7 @@ function turnModel({ spent }: Hub, live: Live, used: Record<string, { costUSD: n
 function onResult(h: Hub, live: Live, t: Turn, m: Extract<SDKMessage, { type: 'result' }>) {
   const { key, s } = live, { o } = h
   o.steps?.ended(key)
+  if (!m.is_error) o.onRun?.({ kind: 'answered', at: Date.now() })
   o.onResult?.(key, m.total_cost_usd, live.resumed, !!t.limit, m.is_error ? m.subtype : undefined, m.usage && { input: m.usage.input_tokens, cacheWrite: m.usage.cache_creation_input_tokens ?? 0, cacheRead: m.usage.cache_read_input_tokens ?? 0, output: m.usage.output_tokens, who: threadKind(key, senderNow(o, s)), ...turnModel(h, live, m.modelUsage) })
   if (t.limit) {
     const tasks = [...s.turn.map(x => x.task), ...s.held.splice(0)]

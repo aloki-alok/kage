@@ -42,6 +42,7 @@ import { tripwireCfg } from '../runtime/probe-jobs.ts'
 import { sdkSessions } from '../runtime/sdk-sessions.ts'
 import { answerDeferred, deferredApprovals, liveApprovals } from '../runtime/deferred-approvals.ts'
 import { ownerNotes } from '../runtime/owner-notes.ts'
+import { runnerRecord } from '../core/runner-health.ts'
 import { topicReader } from '../runtime/topics.ts'
 import { cardVerdictCells } from '../core/held-review.ts'
 import { limitPause } from '../runtime/limit-pause.ts'
@@ -207,8 +208,9 @@ const kag = hubKagelets({ dir: DIR, kl, mem: MEM, store, ledgers, runs, title: T
 const sessionOptions = (claude: string) => sdkSessionOptions({ code: CODE, ownMemory: MEM.own, pluginsOff: harness.pluginsOff, claude })
 const needs = needsWatch({ store, placeOf, notify: t => owner.say(t), probesOn: () => tripwireCfg(config.tripwires ?? {}).on, ...sdkLib && { look: sdkLook(sdkLib.lib.query as Parameters<typeof sdkLook>[0], sessionOptions(sdkLib.claude)) } })
 const reporter = config.report?.enabled !== false ? issueReporter({ code: CODE, repo: config.report?.repo ?? undefined, version: () => VERSION, perDay: config.report?.perDay ?? 3, names: slack.knownNames, redact: config.report?.redact }) : undefined
+const runnerNow = runnerRecord(sdkLib ? 'sdk' : 'panes')
 const sdk = sdkLib ? sdkSessions({
-  sdk: sdkLib.lib,
+  sdk: sdkLib.lib, onRun: runnerNow.see,
   deferred, live,
   hub: () => d,
   tools: (key, send, approve, turn) => sessionTools({
@@ -330,7 +332,7 @@ const watcher = configWatcher({
   event: (kind, keys) => ledgers.event({ kind, who: 'config', trace: '', detail: keys.join(', ') }),
   restartWanted: yes => updates.restartWanted(yes),
 })
-listenForSessions(HUB.sock, d, { ownerKey: OWNER_KEY, ...replies, failed, health: () => health.lines(Date.now()), healthRows: () => health.rows(Date.now()), schedules: jobs, tell: commands.tell, start: commands.start, say: commands.say, away: slack.afk?.command, jobs: ownerJobs({ store, dir: DIR, jobs, tune: schedules.tune }), relay: commands.relay, update: stable => fastForward(CODE, stable), trust: trust.command, reload: watcher.check, paused: () => limits.paused(), limitCounts: () => limits.counts,
+listenForSessions(HUB.sock, d, { ownerKey: OWNER_KEY, ...replies, failed, health: () => health.lines(Date.now()), healthRows: () => health.rows(Date.now()), runner: runnerNow.now, schedules: jobs, tell: commands.tell, start: commands.start, say: commands.say, away: slack.afk?.command, jobs: ownerJobs({ store, dir: DIR, jobs, tune: schedules.tune }), relay: commands.relay, update: stable => fastForward(CODE, stable), trust: trust.command, reload: watcher.check, paused: () => limits.paused(), limitCounts: () => limits.counts,
   threads: () => threadRows(savedThreadsIn(HUB.db), d.status(Date.now()), k => { const id = d.saved()[k]; return id ? topics(id) : undefined }),
   waiting: () => waitingRows(ledgers.text('waiting'), placeOf),
   jobRows: () => { const now = Date.now(); return { jobs: scheduleRowsIn(HUB.db, placeOf, now), kagelets: kageletListRows(readKagelets(kageletsDir(DIR)), ledgers, now) } },

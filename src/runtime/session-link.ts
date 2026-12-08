@@ -60,6 +60,7 @@ type Options = Replies & {
   quiesce?: () => { key: string; why: string }[]
   health?: () => string[]
   healthRows?: () => object[]
+  runner?: () => object
   threads?: () => ReturnType<typeof threadRows>
   waiting?: () => ReturnType<typeof waitingRows>
   jobRows?: () => { jobs: ReturnType<typeof scheduleRows>; kagelets: KageletRow[] }
@@ -148,7 +149,7 @@ const COMMANDS: Record<string, Command> = {
     const limitCounts = o.limitCounts?.()
     answer(c, 'board', { ...d.status(Date.now()), ...(paused && { paused }), ...(limitCounts && { limitCounts }) })
   }),
-  health: read(({ o }, c) => answer(c, 'health', { lines: o.health?.() ?? [], rows: o.healthRows?.() ?? [] })),
+  health: read(({ o }, c) => answer(c, 'health', { lines: o.health?.() ?? [], rows: o.healthRows?.() ?? [], ...o.runner && { runner: o.runner() } })),
   threads: read(({ o }, c) => answer(c, 'threads', { rows: o.threads?.() ?? [] })),
   waiting: read(({ o }, c) => answer(c, 'waiting', { rows: o.waiting?.() ?? [] })),
   jobs: read(({ o }, c) => answer(c, 'jobs', o.jobRows?.() ?? { jobs: [], kagelets: [] })),

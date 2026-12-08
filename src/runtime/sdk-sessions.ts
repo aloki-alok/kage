@@ -19,6 +19,7 @@ import type { Limit } from './limit-pause.ts'
 import type { Task } from '../core/task.ts'
 import { MODELS } from '../core/config.ts'
 import type { ChannelReply, ToSession } from './protocol.ts'
+import type { RunnerEvent } from '../core/runner-health.ts'
 
 type Kage = ReturnType<typeof sessionTools>
 export type Sdk = {
@@ -54,6 +55,7 @@ export type SdkOptions = {
   codeDir: string; sandbox?: (ownerThread: boolean) => boolean; commandOutput?: () => number | undefined; compactTokens?: () => number | undefined
   envFile: string
   onStart?: () => void; onMcp?: (q: Query) => void
+  onRun?: (e: RunnerEvent) => void
   onResult?: (key: string, totalUsd: number, resumed: boolean, limited: boolean, error?: string, tokens?: Tokens) => void
   onBlocked?: (key: string, turn: Task[], category: string | null) => void
   onDropped?: (key: string, turn: Task[], reason: string, kind: string) => void
@@ -179,7 +181,11 @@ export function sdkSessions(o: SdkOptions) {
         kage: o.tools(key, m => o.toHub(key, m), (tool, description, input) => ask(h, key, s, tool, description, input, new AbortController().signal).then(r => r.behavior === 'allow'), () => s.turn.map(x => x.task)),
       }
       Object.assign(s, { id, stopped: false })
-      try { open(h, key, s) } catch (e) { sessions.delete(key); throw e }
+      try { open(h, key, s) } catch (e) {
+        sessions.delete(key)
+        o.onRun?.({ kind: 'start-failed', at: Date.now(), detail: String((e as Error)?.message ?? e) })
+        throw e
+      }
       sessions.set(key, s)
       o.onStart?.()
     },
