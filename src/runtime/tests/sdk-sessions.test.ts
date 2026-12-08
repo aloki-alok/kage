@@ -2005,6 +2005,7 @@ test('the runner reports each real run to the readiness record: an answer, a ref
   await tick()
   const run = t.sdk.runs[0]!
   run.emit({ type: 'result', total_cost_usd: 1 })
+  run.emit({ type: 'assistant', parent_tool_use_id: 'toolu_sub', error: 'authentication_failed', message: { stop_reason: 'stop_sequence', content: [] } })
   run.emit({ type: 'assistant', parent_tool_use_id: null, error: 'rate_limit', message: { stop_reason: 'stop_sequence', content: [] } })
   run.emit({ type: 'assistant', parent_tool_use_id: null, error: 'authentication_failed', message: { stop_reason: 'stop_sequence', content: [] } })
   run.emit({ type: 'result', total_cost_usd: 0, is_error: true })
@@ -2017,6 +2018,7 @@ test('the runner reports each real run to the readiness record: an answer, a ref
   quiet.d.task('C1:5.5', quiet.task(), 0)
   await tick()
   quiet.s.runner.stop('C1:5.5')
+  quiet.sdk.runs[0]!.crash('aborted by stop')
   await tick()
   assert.deepEqual(stopped, [])
   const broken: string[] = []

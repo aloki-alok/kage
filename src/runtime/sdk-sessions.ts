@@ -149,6 +149,13 @@ function sendTo({ o }: Hub, live: Live) {
   }
 }
 
+function openOrReport(h: Hub, key: string, s: Session, carried?: SDKUserMessage[]) {
+  try { open(h, key, s, carried) } catch (e) {
+    h.o.onRun?.({ kind: 'start-failed', at: Date.now(), detail: String((e as Error)?.message ?? e) })
+    throw e
+  }
+}
+
 function open(h: Hub, key: string, s: Session, carried: SDKUserMessage[] = []) {
   const { o } = h
   const carries = carried.length > 0
@@ -163,7 +170,7 @@ function open(h: Hub, key: string, s: Session, carried: SDKUserMessage[] = []) {
   const live: Live = {
     key, s, q, inbox, full, resumed, sawState: false, unseen: false, send: () => {},
     connect: () => { if (connected || s.stopped) return; connected = o.hub().connect(key, live.send); if (carries) s.state = 'running' },
-    reopen: unread => open(h, key, s, unread),
+    reopen: unread => openOrReport(h, key, s, unread),
   }
   live.send = sendTo(h, live)
   s.run = { q, inbox, send: live.send, started: Date.now() }
@@ -181,11 +188,7 @@ export function sdkSessions(o: SdkOptions) {
         kage: o.tools(key, m => o.toHub(key, m), (tool, description, input) => ask(h, key, s, tool, description, input, new AbortController().signal).then(r => r.behavior === 'allow'), () => s.turn.map(x => x.task)),
       }
       Object.assign(s, { id, stopped: false })
-      try { open(h, key, s) } catch (e) {
-        sessions.delete(key)
-        o.onRun?.({ kind: 'start-failed', at: Date.now(), detail: String((e as Error)?.message ?? e) })
-        throw e
-      }
+      try { openOrReport(h, key, s) } catch (e) { sessions.delete(key); throw e }
       sessions.set(key, s)
       o.onStart?.()
     },
