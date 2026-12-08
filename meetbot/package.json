@@ -7,5 +7,5 @@
   "engines": { "node": ">=22.18" },
   "scripts": { "start": "node bot.ts", "test": "node --test 'tests/*.test.ts'" },
   "dependencies": { "playwright-core": "1.65.1" },
-  "devDependencies": { "@types/ws": "8.18.2", "ws": "8.23.0" }
+  "devDependencies": { "@types/ws": "8.18.2", "ws": "8.23.1" }
 }
