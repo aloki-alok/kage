@@ -25,7 +25,7 @@ function hub(t: { after: (f: () => void) => void }) {
     ownerKey: KEY, mail: () => {}, wa: () => {}, voice: () => {}, sms: () => {}, gh: () => {}, failed: () => {}, schedules: { add: () => undefined, remove: () => {} },
     start: text => ({ ok: true, key: `mac:${text.length}` }),
     cards: () => [{ id: 'abcde', key: 'slack:C1:5.5', tool: 'Bash', preview: 'ls', at: 1, always: false }],
-    notes: () => [{ at: 2, text: 'Slack is back' }],
+    notes: () => [{ at: 2, text: 'Slack is back', kind: 'notice' as const }],
     kageletInfo: name => (name === 'dials' ? { name, job: 'count dials', runs: [] } : { refused: `no kagelet is named ${name}` }),
     spend: () => ({ today: 2, turns: 3 }),
     people: () => ({ U0TEST1: 'Bo Test' }),
@@ -80,7 +80,7 @@ test('only the owner key lists the open approval cards and answers one, and an a
 
 test("only the owner key reads Kage's notes to the owner", async t => {
   const h = hub(t)
-  assert.deepEqual(await h.ask({ type: 'notes', ownerKey: KEY }), { type: 'notes', rows: [{ at: 2, text: 'Slack is back' }] })
+  assert.deepEqual(await h.ask({ type: 'notes', ownerKey: KEY }), { type: 'notes', rows: [{ at: 2, text: 'Slack is back', kind: 'notice' }] })
   assert.match((await h.ask({ type: 'notes', readToken: readToken(KEY) }))?.refused ?? '', /owner key/)
 })
 

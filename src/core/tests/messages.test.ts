@@ -2,7 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { noticeOf, ownerLines as L } from '../messages.ts'
+import { noticeKind, noticeOf, ownerLines as L, ownerNotice } from '../messages.ts'
+import { startFailedNote } from '../sessions.ts'
 
 const cases: [string, string][] = [
   [L.emailHeld(['a@x.test', 'b@x.test'], 'outside domain', 'hi\nthere'), 'Held an email reply to a@x.test, b@x.test (outside domain). Send it yourself if it is fine:\nhi\nthere'],
@@ -67,4 +68,21 @@ test('a line the catalog wrote is known by its id, so a post of it counts under 
 test('every owner line has a case above', () => {
   const src = readFileSync(fileURLToPath(import.meta.url), 'utf8')
   assert.deepEqual(Object.keys(L).filter(k => !src.includes(`L.${k}(`)), [])
+})
+
+test('each owner line says what kind of alert it is, so the app can sort it without a task id (#838)', () => {
+  assert.equal(noticeKind(L.slackDown()), 'incident')
+  assert.equal(noticeKind(L.settingsRejected('bad json')), 'setup')
+  assert.equal(noticeKind(L.released('1.0.0', 'https://x.test/r')), 'update')
+  assert.equal(noticeKind(L.afkReplied('low', 'Sam', '#ops', 'asked for the deck', 'here it is')), 'result')
+  assert.equal(noticeKind(L.emailHeld(['a@x.test'], 'outside domain', 'hi')), 'notice')
+  assert.equal(noticeKind('a line no catalog entry wrote'), 'notice')
+})
+
+test('a line built outside the catalog is named where it is made: a failed start is an incident, an update an update, a doctor failure a setup problem', () => {
+  assert.equal(noticeKind(startFailedNote('#ops', 'spawn claude ENOENT')), 'incident')
+  assert.equal(noticeKind(ownerNotice('updated', 'Updated Kage from a to b.')), 'update')
+  assert.equal(noticeKind(ownerNotice('doctorFailing', 'FAIL  slack token')), 'setup')
+  assert.equal(noticeKind(ownerNotice('scopesMissing', 'Slack scopes missing')), 'setup')
+  assert.equal(noticeKind(ownerNotice('failuresRepeat', 'mail poll failed 3 times')), 'incident')
 })

@@ -54,4 +54,22 @@ function remember(id: string, text: string): string {
 export const ownerLines = Object.fromEntries(Object.entries(lines).map(([id, line]) =>
   [id, (...a: never[]) => remember(id, (line as (...a: never[]) => string)(...a))])) as typeof lines
 
+export type NoticeKind = 'incident' | 'setup' | 'update' | 'result' | 'notice'
+const BUILT_ELSEWHERE = { startFailed: 'incident', failuresRepeat: 'incident', doctorFailing: 'setup', scopesMissing: 'setup', updated: 'update' } as const satisfies Record<string, NoticeKind>
+type NoticeId = keyof typeof lines | keyof typeof BUILT_ELSEWHERE
+
+const KINDS: Record<NoticeId, NoticeKind> = {
+  ...BUILT_ELSEWHERE,
+  holdsLifted: 'result', emailHeld: 'notice', emailReplyFailed: 'incident', whatsappHeld: 'notice',
+  githubOverCap: 'notice', githubCommentFailed: 'incident', githubNoThread: 'incident', githubNeedsPerson: 'notice', githubSweepNeedsPerson: 'notice',
+  githubMergeRefused: 'incident', githubChecksDenied: 'setup', githubBadPolicy: 'setup', githubStillFailing: 'incident', githubFixSpent: 'notice', githubFailed: 'incident',
+  meetingOverCap: 'notice', meetingNoThread: 'incident', meetingFailed: 'incident',
+  smsOverCap: 'notice', smsAuthFailed: 'setup', smsReportUnposted: 'incident', smsReplyFailed: 'incident',
+  afkP0: 'incident', afkHeld: 'notice', afkReplied: 'result', agentLoopStopped: 'incident', slackDown: 'incident',
+  eventJobsPaused: 'setup', jobsOverBudget: 'notice', jobHookOff: 'setup', cronImportBad: 'setup', settingsUnplaced: 'setup', settingsRejected: 'setup',
+  updateNpmFailed: 'setup', releaseHeld: 'update', releaseStopped: 'incident', released: 'update', limitLost: 'incident',
+}
+
+export const ownerNotice = (id: keyof typeof BUILT_ELSEWHERE, text: string) => remember(id, text)
 export const noticeOf = (text: string) => said.get(text) ?? 'other'
+export const noticeKind = (text: string): NoticeKind => KINDS[said.get(text) as NoticeId] ?? 'notice'
