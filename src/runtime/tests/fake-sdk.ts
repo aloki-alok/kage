@@ -1,6 +1,9 @@
-export function fakeSdk(o: { silent?: boolean } = {}) {
+export function fakeSdk(o: { silent?: boolean; startFails?: string } = {}) {
   const runs: { options: any; said: string[]; uuids: (string | undefined)[]; emit: (m: object) => void; end: () => void; closed: boolean; set: object[] }[] = []
+  const crashes: ((why: string) => void)[] = []
   const query = ({ prompt, options }: { prompt: AsyncIterable<any>; options: any }) => {
+    if (o.startFails) throw new Error(o.startFails)
+    let crashed: Error | undefined
     const out: object[] = []
     let wake = () => {}
     let done = false
@@ -10,6 +13,7 @@ export function fakeSdk(o: { silent?: boolean } = {}) {
       end: () => { done = true; wake() },
     }
     runs.push(run)
+    crashes.push(why => { crashed = new Error(why); wake() })
     void (async () => { for await (const m of prompt) { run.said.push(m.message.content); run.uuids.push(m.uuid) } })()
     return {
       initializationResult: () => o.silent ? new Promise(() => {}) : Promise.resolve({}),
@@ -19,11 +23,12 @@ export function fakeSdk(o: { silent?: boolean } = {}) {
       async *[Symbol.asyncIterator]() {
         while (true) {
           while (out.length) yield out.shift()
+          if (crashed) throw crashed
           if (done) return
           await new Promise<void>(r => { wake = r })
         }
       },
     }
   }
-  return { runs, query }
+  return { runs, query, crash: (run: number, why: string) => crashes[run]?.(why) }
 }

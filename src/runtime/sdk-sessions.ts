@@ -19,6 +19,7 @@ import type { Limit } from './limit-pause.ts'
 import type { Task } from '../core/task.ts'
 import { MODELS } from '../core/config.ts'
 import type { ChannelReply, ToSession } from './protocol.ts'
+import type { RunnerEvent } from '../core/runner-health.ts'
 
 type Kage = ReturnType<typeof sessionTools>
 export type Sdk = {
@@ -54,6 +55,7 @@ export type SdkOptions = {
   codeDir: string; sandbox?: (ownerThread: boolean) => boolean; commandOutput?: () => number | undefined; compactTokens?: () => number | undefined
   envFile: string
   onStart?: () => void; onMcp?: (q: Query) => void
+  onRun?: (e: RunnerEvent) => void
   onResult?: (key: string, totalUsd: number, resumed: boolean, limited: boolean, error?: string, tokens?: Tokens) => void
   onBlocked?: (key: string, turn: Task[], category: string | null) => void
   onDropped?: (key: string, turn: Task[], reason: string, kind: string) => void
@@ -147,6 +149,13 @@ function sendTo({ o }: Hub, live: Live) {
   }
 }
 
+function openOrReport(h: Hub, key: string, s: Session, carried?: SDKUserMessage[]) {
+  try { open(h, key, s, carried) } catch (e) {
+    h.o.onRun?.({ kind: 'start-failed', at: Date.now(), detail: String((e as Error)?.message ?? e) })
+    throw e
+  }
+}
+
 function open(h: Hub, key: string, s: Session, carried: SDKUserMessage[] = []) {
   const { o } = h
   const carries = carried.length > 0
@@ -161,7 +170,7 @@ function open(h: Hub, key: string, s: Session, carried: SDKUserMessage[] = []) {
   const live: Live = {
     key, s, q, inbox, full, resumed, sawState: false, unseen: false, send: () => {},
     connect: () => { if (connected || s.stopped) return; connected = o.hub().connect(key, live.send); if (carries) s.state = 'running' },
-    reopen: unread => open(h, key, s, unread),
+    reopen: unread => openOrReport(h, key, s, unread),
   }
   live.send = sendTo(h, live)
   s.run = { q, inbox, send: live.send, started: Date.now() }
@@ -179,7 +188,7 @@ export function sdkSessions(o: SdkOptions) {
         kage: o.tools(key, m => o.toHub(key, m), (tool, description, input) => ask(h, key, s, tool, description, input, new AbortController().signal).then(r => r.behavior === 'allow'), () => s.turn.map(x => x.task)),
       }
       Object.assign(s, { id, stopped: false })
-      try { open(h, key, s) } catch (e) { sessions.delete(key); throw e }
+      try { openOrReport(h, key, s) } catch (e) { sessions.delete(key); throw e }
       sessions.set(key, s)
       o.onStart?.()
     },

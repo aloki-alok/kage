@@ -26,11 +26,12 @@ import { openStore } from '../store.ts'
 import { fakeSdk } from './fake-sdk.ts'
 import { deferredApprovals, liveApprovals } from '../deferred-approvals.ts'
 
+import type { RunnerEvent } from '../../core/runner-health.ts'
 const tick = (ms = 5) => new Promise(r => setTimeout(r, ms))
 const ID = '11111111-1111-4111-8111-111111111111'
 const signal = () => new AbortController().signal
 
-function setup(o: { saved?: Record<string, string>; transcript?: boolean; silent?: boolean; dmFails?: boolean; grants?: Record<string, string[]>; allows?: Record<string, string[]>; review?: boolean | { release: boolean; said?: 'run' | 'hold' }; holdDays?: number; onReview?: () => void; manager?: boolean; budgets?: Record<string, number>; models?: Record<string, string>; trusted?: string[]; deferred?: boolean; browser?: boolean; restartMs?: number; sandbox?: boolean | 'teammates'; onResult?: (key: string, total: number, resumed: boolean, tokens?: Tokens) => void; lean?: { model?: string; effort?: string; mcp: Record<string, unknown>; permissions?: Record<string, unknown> }; onMcp?: (q: unknown) => void; trustedPeople?: { ids: string[] }; ownerMemory?: string; commandOutput?: number; compactTokens?: number } = {}) {
+function setup(o: { saved?: Record<string, string>; transcript?: boolean; silent?: boolean; dmFails?: boolean; grants?: Record<string, string[]>; allows?: Record<string, string[]>; review?: boolean | { release: boolean; said?: 'run' | 'hold' }; holdDays?: number; onReview?: () => void; manager?: boolean; budgets?: Record<string, number>; models?: Record<string, string>; trusted?: string[]; deferred?: boolean; browser?: boolean; restartMs?: number; sandbox?: boolean | 'teammates'; onResult?: (key: string, total: number, resumed: boolean, tokens?: Tokens) => void; lean?: { model?: string; effort?: string; mcp: Record<string, unknown>; permissions?: Record<string, unknown> }; onMcp?: (q: unknown) => void; onRun?: (e: RunnerEvent) => void; startFails?: string; trustedPeople?: { ids: string[] }; ownerMemory?: string; commandOutput?: number; compactTokens?: number } = {}) {
   const sdk = fakeSdk(o)
   const dropped: string[] = []
   const keysDropped: string[] = []
@@ -79,6 +80,7 @@ function setup(o: { saved?: Record<string, string>; transcript?: boolean; silent
     ...o.deferred && { deferred: approvals }, live,
     onResult: (key, total, resumed, _limited, _error, used) => { results.push([key, total, resumed]); tokens.push(used); o.onResult?.(key, total, resumed, used) },
     ...o.onMcp && { onMcp: o.onMcp },
+    ...o.onRun && { onRun: o.onRun },
     budgetOf: key => o.budgets?.[key],
     modelOf: key => o.models?.[key],
     onBlocked: (key, turn, category) => { blocks.push([key, turn.map(t => t.content), category]) },
@@ -1994,4 +1996,34 @@ test('only the dream lane is kept from writing a new note in its own memory (#48
   }
   assert.equal(await decide('dm#side-dream'), 'deny')
   assert.equal(await decide('C1:5.5'), undefined)
+})
+
+test('the runner reports each real run to the readiness record: an answer, a refused account, a crash, a failed start, and nothing for a stop (#838)', async () => {
+  const seen: string[] = []
+  const t = setup({ onRun: e => { seen.push(e.kind === 'refused' ? `refused ${e.code}` : e.kind === 'answered' ? 'answered' : `${e.kind} ${e.detail}`) } })
+  t.d.task('C1:5.5', t.task(), 0)
+  await tick()
+  const run = t.sdk.runs[0]!
+  run.emit({ type: 'result', total_cost_usd: 1 })
+  run.emit({ type: 'assistant', parent_tool_use_id: 'toolu_sub', error: 'authentication_failed', message: { stop_reason: 'stop_sequence', content: [] } })
+  run.emit({ type: 'assistant', parent_tool_use_id: null, error: 'rate_limit', message: { stop_reason: 'stop_sequence', content: [] } })
+  run.emit({ type: 'assistant', parent_tool_use_id: null, error: 'authentication_failed', message: { stop_reason: 'stop_sequence', content: [] } })
+  run.emit({ type: 'result', total_cost_usd: 0, is_error: true })
+  t.sdk.crash(0, 'claude exited with code 1')
+  await tick()
+  assert.deepEqual(seen, ['answered', 'refused authentication_failed', 'crashed claude exited with code 1'])
+  t.s.runner.stop('C1:5.5')
+  const stopped: string[] = []
+  const quiet = setup({ onRun: e => { stopped.push(e.kind) } })
+  quiet.d.task('C1:5.5', quiet.task(), 0)
+  await tick()
+  quiet.s.runner.stop('C1:5.5')
+  quiet.sdk.crash(0, 'aborted by stop')
+  await tick()
+  assert.deepEqual(stopped, [])
+  const broken: string[] = []
+  const fails = setup({ startFails: 'spawn claude ENOENT', onRun: e => { broken.push(e.kind === 'start-failed' ? e.detail : e.kind) } })
+  fails.d.task('C1:5.5', fails.task(), 0)
+  await tick()
+  assert.deepEqual(broken, ['spawn claude ENOENT'])
 })

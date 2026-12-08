@@ -1,0 +1,48 @@
+import { oneLine } from './text.ts'
+
+const FIXES = {
+  'start-failed': 'Run kage doctor and do the fix it names. The next message tries again.',
+  crashed: 'Run kage doctor and do the fix it names. The next message tries again.',
+  'signed-out': 'Claude Code is signed out. Run claude in a terminal on this computer, sign in with /login, then send the message again.',
+  account: 'Your Claude account needs attention, such as billing or verification. Fix it at claude.ai, then send the message again.',
+  model: 'Kage asked for a model this account cannot use. Run kage doctor, or pick another model in Kage settings.',
+} as const
+type RunnerCause = keyof typeof FIXES
+
+const ERROR_CAUSES: Record<string, RunnerCause> = {
+  authentication_failed: 'signed-out', oauth_org_not_allowed: 'signed-out', cloud_credential_error: 'signed-out',
+  account_on_hold: 'account', verification_required: 'account', billing_error: 'account',
+  model_not_found: 'model',
+}
+
+export const causeOfError = (error: string | undefined): RunnerCause | undefined => error === undefined ? undefined : ERROR_CAUSES[error]
+
+export type RunnerEvent =
+  | { kind: 'answered'; at: number }
+  | { kind: 'start-failed' | 'crashed'; at: number; detail: string }
+  | { kind: 'refused'; at: number; code: string }
+
+export type RunnerHealth =
+  | { state: 'unchecked' }
+  | { state: 'ready'; at: number }
+  | { state: 'failing'; since: number; at: number; cause: RunnerCause; fix: string; detail?: string }
+
+function causeOf(e: Exclude<RunnerEvent, { kind: 'answered' }>): { cause: RunnerCause; detail?: string } {
+  if (e.kind === 'refused') return { cause: causeOfError(e.code) ?? 'crashed', detail: e.code }
+  const detail = oneLine(e.detail).slice(0, 200)
+  return { cause: e.kind, ...(detail && { detail }) }
+}
+
+export function afterRun(h: RunnerHealth, e: RunnerEvent): RunnerHealth {
+  if (e.kind === 'answered') return { state: 'ready', at: e.at }
+  const { cause, detail } = causeOf(e)
+  return { state: 'failing', since: h.state === 'failing' ? h.since : e.at, at: e.at, cause, fix: FIXES[cause], ...(detail && { detail }) }
+}
+
+export function runnerRecord(via: 'sdk' | 'panes') {
+  let health: RunnerHealth = { state: 'unchecked' }
+  return {
+    see: (e: RunnerEvent) => { health = afterRun(health, e) },
+    now: () => ({ via, ...health }),
+  }
+}
