@@ -162,6 +162,7 @@ function moveJobTool(c: ToolContext, jobs: Jobs): KageTool {
       if (!job) return { isError: true, text: `no job ${String(args.id)} in this thread` }
       const here = job.key.split(':')[0]!, to = String(args.to_channel ?? here), ts = String(args.to_thread_ts)
       if (to !== here && !c.ownerOnly(args)) return { isError: true, text: 'only the owner\'s own task may move a job to another channel. Ask the owner in this thread.' }
+      if (job.byOwner && !c.ownerOnly(args)) return { isError: true, text: 'only the owner\'s own task may move a job the owner set up. Ask the owner in this thread.' }
       const r = await c.user.conversations.replies({ channel: to, ts, limit: 1 }).catch(() => undefined)
       const first = r?.messages?.[0]
       if (!first || first.ts !== ts || (first.thread_ts && first.thread_ts !== ts)) return { isError: true, text: `no thread starts at ${ts} in ${to}: give the ts of its first message` }

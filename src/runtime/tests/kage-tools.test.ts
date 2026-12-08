@@ -488,6 +488,14 @@ describe("a session's Kage tools", () => {
     assert.match((await run.call('move_job', { ...a, to_thread_ts: '9.1' })).text, /own run may not move/)
     assert.equal(run.jobs[0].key, 'C1:5.5')
   })
+  test("a teammate may not move a job the owner set up, since it runs at the owner's trust wherever it goes (#835)", async () => {
+    const a = { channel: 'C1', thread_ts: '5.5', id: 'j1' }
+    const mate = setup()
+    mate.jobs.push({ id: 'j1', key: 'C1:5.5', cron: '*/15 * * * *', prompt: 'p', recurring: true, byOwner: true, lane: true })
+    mate.t.onTask(mate.task({ fromOwner: false }))
+    assert.match((await mate.call('move_job', { ...a, to_thread_ts: '9.1' })).text, /only the owner/)
+    assert.equal(mate.jobs[0].key, 'C1:5.5')
+  })
   test("a job's own run may not cancel a probe, channel or hook job: it reports instead, and any other task still can", async () => {
     const triggers = { p1: { kind: 'probe', probe: { command: 'x' } }, c1: { kind: 'channel', channel: 'C0TEST9', bots: true }, h1: { kind: 'hook', tokenHash: 'h' } }
     for (const [id, trigger] of Object.entries(triggers)) {
