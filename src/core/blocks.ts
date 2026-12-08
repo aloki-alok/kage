@@ -2,6 +2,7 @@ import { senderOf, teammateOf } from './gate.ts'
 import type { Task } from './task.ts'
 import { isOffSlack } from './conversations.ts'
 import { oneLine } from './text.ts'
+import { ADDED_BY_KAGE } from './chat.ts'
 
 export const OFF_LIMITS = "This is off-limits for me, so I won't continue this conversation."
 export const OWNER_BLOCKED = 'The safety check stopped my answer here, so I dropped it. Message me in this thread to start fresh.'
@@ -14,7 +15,7 @@ export const blockedTask = (turn: Task[]) => turn.find(x => senderOf(x) !== 'own
 
 export const TEAMMATE_DROPPED = 'A check on my machine stopped this message before I read it, so nothing ran. Please send it again in a bit.'
 
-const askOf = (t: Task | undefined) => t?.content.replace(/^(Teammate task \(.*?, not the owner\)|Task from .*?): /, '').split('\n\nConversation so far')[0]!.slice(0, 400)
+const askOf = (t: Task | undefined) => t?.content.replace(/^(Teammate task \(.*?, not the owner\)|Task from .*?): /, '').split(ADDED_BY_KAGE)[0]!.slice(0, 400)
 const placeOf = (t: Task | undefined) => t ? (t.meta.permalink ? `<${t.meta.permalink}|${t.meta.place}>` : t.meta.place) : 'a thread'
 
 export function planDrop(turn: Task[], reason: string): { reply?: string; dm?: string } {
