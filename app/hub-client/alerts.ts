@@ -1,3 +1,6 @@
+import type { AppCard } from '../../src/core/app-contract.ts';
+import type { Note, NoteKind } from './chat.ts';
+import type { Runner } from './health.ts';
 import { rowId, type SideRow, type Sidebar } from './sidebar.ts';
 
 export type Alert = { title: string; body: string };
@@ -18,4 +21,30 @@ export function alertsBetween(before: Sidebar | undefined, after: Sidebar): Aler
   ];
 }
 
-export const badgeCount = (sidebar: Sidebar | undefined, cards: number) => (sidebar?.needs.length ?? 0) + cards;
+export const badgeCount = (sidebar: Sidebar | undefined, cards: number, runner?: Runner) => (sidebar?.needs.length ?? 0) + cards + (runner?.state === 'failing' ? 1 : 0);
+
+export function runnerAlert(before: Runner | undefined, after: Runner): Alert | undefined {
+  if (!before || before.state === 'failing' || after.state !== 'failing') return undefined;
+  return { title: 'Kage cannot run Claude Code', body: after.fix };
+}
+
+export type OwnerAlert =
+  | { kind: 'decision'; id: string; at: number; key: string; tool: string; preview: string }
+  | { kind: 'question'; id: string; row: SideRow }
+  | { kind: 'runner'; id: 'runner'; at: number; since: number; fix: string; detail?: string }
+  | { kind: Exclude<NoteKind, 'notice'>; id: string; at: number; text: string };
+
+type Stream = { cards: readonly AppCard[]; needs: readonly SideRow[]; runner: Runner; notes: readonly Note[] };
+
+export function ownerAlerts({ cards, needs, runner, notes }: Stream): OwnerAlert[] {
+  const waiting: OwnerAlert[] = [
+    ...cards.map(c => ({ kind: 'decision' as const, id: `card:${c.id}`, at: c.at, key: c.key, tool: c.tool, preview: c.preview })),
+    ...needs.map(row => ({ kind: 'question' as const, id: rowId(row), row })),
+    ...(runner.state === 'failing' ? [{ kind: 'runner' as const, id: 'runner' as const, at: runner.at, since: runner.since, fix: runner.fix, ...(runner.detail && { detail: runner.detail }) }] : []),
+  ];
+  const told = notes
+    .filter((n): n is Note & { kind: Exclude<NoteKind, 'notice'> } => n.kind !== 'notice')
+    .map(n => ({ kind: n.kind, id: `note-${n.at}`, at: n.at, text: n.text }))
+    .sort((a, b) => b.at - a.at);
+  return [...waiting, ...told];
+}

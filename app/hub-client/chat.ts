@@ -62,7 +62,9 @@ export function thinking(items: readonly ChatItem[], working: boolean, sent?: { 
   return working && !(last?.kind === 'work' && last.state === 'live');
 }
 
-export type Note = { at: number; text: string };
+export const NOTE_KINDS = ['incident', 'setup', 'update', 'result', 'notice'] as const;
+export type NoteKind = (typeof NOTE_KINDS)[number];
+export type Note = { at: number; text: string; kind: NoteKind };
 const REPEAT_QUIET_MS = 24 * 60 * 60 * 1000;
 export const PLUMBING: ReadonlySet<string> = new Set(['ToolSearch']);
 
@@ -101,7 +103,7 @@ function spokenByTurn(entries: readonly ChatEntry[], working: boolean): Shown[] 
   });
 }
 
-export function chatItems(all: readonly ChatEntry[], working: boolean, notes: readonly Note[] = []): ChatItem[] {
+export function chatItems(all: readonly ChatEntry[], working: boolean, notes: readonly Pick<Note, 'at' | 'text'>[] = []): ChatItem[] {
   const entries = shownEntries(all, working);
   const out: (ChatItem | Group)[] = [];
   const steps = new Map<string, { s: WorkStep; g: Group }>();
@@ -208,13 +210,14 @@ export function readCards(status: number, body: unknown): CardsRead {
   return { kind: 'cards', cards: body.rows.filter(isCard) };
 }
 
-const isNote = (n: unknown): n is Note => isObject(n) && num(n.at) && str(n.text);
+const isNote = (n: unknown): n is Omit<Note, 'kind'> & { kind?: unknown } => isObject(n) && num(n.at) && str(n.text);
+const noteKind = (kind: unknown): NoteKind => NOTE_KINDS.find(k => k === kind) ?? 'notice';
 
 export function readNotes(status: number, body: unknown): NotesRead {
   const bad = trouble(status, body);
   if (bad) return bad;
   if (!isObject(body) || !Array.isArray(body.rows)) return { kind: 'failed', why: UNREADABLE };
-  return { kind: 'notes', notes: body.rows.filter(isNote) };
+  return { kind: 'notes', notes: body.rows.filter(isNote).map(n => ({ at: n.at, text: n.text, kind: noteKind(n.kind) })) };
 }
 
 export const cardsIn = (cards: readonly AppCard[], chat: { key: string; opens?: string[] }) =>

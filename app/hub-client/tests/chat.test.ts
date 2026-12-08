@@ -104,7 +104,8 @@ test('an earlier page put in front of the log leaves every key it already had in
 })
 
 test("Kage's notes are read at the boundary: bad rows are dropped, and trouble reads like any other answer", () => {
-  assert.deepEqual(readNotes(200, { type: 'notes', rows: [{ at: 1, text: 'ok' }, { at: '1', text: 'x' }, { at: 2 }] }), { kind: 'notes', notes: [{ at: 1, text: 'ok' }] })
+  assert.deepEqual(readNotes(200, { type: 'notes', rows: [{ at: 1, text: 'ok' }, { at: '1', text: 'x' }, { at: 2 }] }), { kind: 'notes', notes: [{ at: 1, text: 'ok', kind: 'notice' }] })
+  assert.deepEqual(readNotes(200, { rows: [{ at: 1, text: 'Slack is down', kind: 'incident' }, { at: 2, text: 'odd', kind: 'gossip' }] }), { kind: 'notes', notes: [{ at: 1, text: 'Slack is down', kind: 'incident' }, { at: 2, text: 'odd', kind: 'notice' }] })
   assert.deepEqual(readNotes(401, null), { kind: 'signed-out' })
   assert.deepEqual(readNotes(200, {}), { kind: 'failed', why: 'Kage sent something the app could not show. Try again, or update with kage update.' })
 })
