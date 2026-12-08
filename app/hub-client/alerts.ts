@@ -24,7 +24,7 @@ export function alertsBetween(before: Sidebar | undefined, after: Sidebar): Aler
 export const badgeCount = (sidebar: Sidebar | undefined, cards: number, runner?: Runner) => (sidebar?.needs.length ?? 0) + cards + (runner?.state === 'failing' ? 1 : 0);
 
 export function runnerAlert(before: Runner | undefined, after: Runner): Alert | undefined {
-  if (!before || before.state === 'failing' || after.state !== 'failing') return undefined;
+  if (!before || before.state === 'failing' || before.state === 'unknown' || after.state !== 'failing') return undefined;
   return { title: 'Kage cannot run Claude Code', body: after.fix };
 }
 
@@ -42,9 +42,14 @@ export function ownerAlerts({ cards, needs, runner, notes }: Stream): OwnerAlert
     ...needs.map(row => ({ kind: 'question' as const, id: rowId(row), row })),
     ...(runner.state === 'failing' ? [{ kind: 'runner' as const, id: 'runner' as const, at: runner.at, since: runner.since, fix: runner.fix, ...(runner.detail && { detail: runner.detail }) }] : []),
   ];
+  const sameMoment = new Map<number, number>();
   const told = notes
     .filter((n): n is Note & { kind: Exclude<NoteKind, 'notice'> } => n.kind !== 'notice')
-    .map(n => ({ kind: n.kind, id: `note-${n.at}`, at: n.at, text: n.text }))
+    .map(n => {
+      const twin = sameMoment.get(n.at) ?? 0;
+      sameMoment.set(n.at, twin + 1);
+      return { kind: n.kind, id: twin ? `note-${n.at}-${twin}` : `note-${n.at}`, at: n.at, text: n.text };
+    })
     .sort((a, b) => b.at - a.at);
   return [...waiting, ...told];
 }

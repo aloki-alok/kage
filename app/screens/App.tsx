@@ -87,6 +87,7 @@ function useAlerts(sidebar: Sidebar | undefined, complete: boolean, cards: numbe
     seen.current = sidebar;
   }, [sidebar, complete]);
   useEffect(() => {
+    if (runner.state === 'unknown') return;
     const a = runnerAlert(ran.current, runner);
     if (a) notify(a.title, a.body);
     ran.current = runner;
@@ -129,7 +130,7 @@ function useHealth() {
   const retry = useCallback(() => { setTrouble(undefined); setAttempt(n => n + 1); check(); }, [check]);
   useEffect(() => {
     if (!health || health.kind === 'signed-out' || health.kind === 'failed') return;
-    const again = setInterval(health.kind === 'ready' ? () => void fetchHealth().then(setHealth) : check, health.kind === 'ready' ? READY_RECHECK_MS : DOWN_RECHECK_MS);
+    const again = setInterval(health.kind === 'ready' ? () => void fetchHealth().then(next => { if (next.kind === 'ready') setHealth(next); }) : check, health.kind === 'ready' ? READY_RECHECK_MS : DOWN_RECHECK_MS);
     return () => clearInterval(again);
   }, [health?.kind, check]);
   return { health, checking, trouble, check, onTrouble, onFine, retry, attempt };

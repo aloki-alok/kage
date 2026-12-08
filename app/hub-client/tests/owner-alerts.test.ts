@@ -41,7 +41,7 @@ test('an unchecked or unknown runner is not an alert: nothing ran yet, so nothin
 test('the runner turning to failing sends one Mac notification with its fix, and staying failing or recovering sends none', () => {
   const ready = { state: 'ready' as const, via: 'sdk' as const, at: 1 };
   assert.deepEqual(runnerAlert(ready, failing), { title: 'Kage cannot run Claude Code', body: 'Sign in with /login.' });
-  assert.deepEqual(runnerAlert({ state: 'unknown' }, failing), { title: 'Kage cannot run Claude Code', body: 'Sign in with /login.' });
+  assert.equal(runnerAlert({ state: 'unknown' }, failing), undefined);
   assert.equal(runnerAlert(failing, { ...failing, at: 99 }), undefined);
   assert.equal(runnerAlert(failing, ready), undefined);
   assert.equal(runnerAlert(undefined, failing), undefined);
@@ -50,4 +50,9 @@ test('the runner turning to failing sends one Mac notification with its fix, and
 test('the Dock counts a failing runner beside the asks and cards', () => {
   assert.equal(badgeCount(undefined, 2, failing), 3);
   assert.equal(badgeCount(undefined, 2, { state: 'unchecked', via: 'sdk' }), 2);
+});
+
+test('two notes at the same moment are two alerts with their own ids', () => {
+  const ids = ownerAlerts({ cards: [], needs: [], runner: { state: 'unknown' }, notes: [{ at: 5, text: 'Slack is down', kind: 'incident' }, { at: 5, text: 'Mail failed', kind: 'incident' }] }).map(a => a.id);
+  assert.equal(new Set(ids).size, 2);
 });
