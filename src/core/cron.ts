@@ -107,7 +107,7 @@ export type RunTrust = 'owner' | 'teammate' | 'wake'
 
 export function runTrust(s: Schedule, o: { ownerThread: boolean; probesOn: boolean }): RunTrust {
   const clock = s.cron !== REPLY && s.cron !== EVENT && (!s.trigger || (s.trigger.kind === 'probe' && !o.probesOn))
-  return !clock ? 'wake' : o.ownerThread && s.fromOwner ? 'owner' : 'teammate'
+  return !clock ? 'wake' : (o.ownerThread && s.fromOwner) || (s.byOwner && s.lane) ? 'owner' : 'teammate'
 }
 
 const LATE = 10 * MINUTE
