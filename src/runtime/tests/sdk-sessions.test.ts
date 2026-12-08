@@ -2009,7 +2009,7 @@ test('the runner reports each real run to the readiness record: an answer, a ref
   run.emit({ type: 'assistant', parent_tool_use_id: null, error: 'rate_limit', message: { stop_reason: 'stop_sequence', content: [] } })
   run.emit({ type: 'assistant', parent_tool_use_id: null, error: 'authentication_failed', message: { stop_reason: 'stop_sequence', content: [] } })
   run.emit({ type: 'result', total_cost_usd: 0, is_error: true })
-  run.crash('claude exited with code 1')
+  t.sdk.crash(0, 'claude exited with code 1')
   await tick()
   assert.deepEqual(seen, ['answered', 'refused authentication_failed', 'crashed claude exited with code 1'])
   t.s.runner.stop('C1:5.5')
@@ -2018,7 +2018,7 @@ test('the runner reports each real run to the readiness record: an answer, a ref
   quiet.d.task('C1:5.5', quiet.task(), 0)
   await tick()
   quiet.s.runner.stop('C1:5.5')
-  quiet.sdk.runs[0]!.crash('aborted by stop')
+  quiet.sdk.crash(0, 'aborted by stop')
   await tick()
   assert.deepEqual(stopped, [])
   const broken: string[] = []
