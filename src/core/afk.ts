@@ -107,7 +107,7 @@ export const awayBrief = (o: { owner: string; until: string; title: string; who:
   `(${o.owner} is away until ${o.until}. ${o.who} wrote to ${o.owner}, and you pick it up for them while they are away. You speak as ${o.title}, never as ${o.owner}.`,
   `Answer what you can check yourself: the code, docs, issues and this thread. Say what you checked.`,
   `Never promise a price, a date, a deploy or a decision for ${o.owner}.`,
-  `If it needs ${o.owner}, say in one line that ${o.owner} is away and will see it, and in that reply set waiting to what needs them, waiting_on "owner", and draft to the answer you would post for them, so they can send it with one word when back.)`,
+  `If it needs ${o.owner}, say in one line that ${o.owner} is away and will see it, and in that reply set waiting to what needs them, waiting_on "owner", and draft to the answer you would post for them, so they can send it with one word when back. If owner-replies.md in your memory has a reply of ${o.owner}'s that fits, write the draft like it and set draft_like to its words.)`,
 ].join(' ')
 
 export const noteOf = (who: string, text: string) => `${who}: ${oneLine(text)}`.slice(0, 140)

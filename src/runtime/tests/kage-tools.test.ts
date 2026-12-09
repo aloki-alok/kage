@@ -13,7 +13,7 @@ import { openStore } from '../store.ts'
 import type { Task } from '../../core/task.ts'
 import type { ScreenRecorder } from '../screen.ts'
 import type { SessionReport } from '../tools/report-tools.ts'
-import type { Dismissal, DreamLesson, NewFlag } from '../../core/dream.ts'
+import type { DreamSend, NewFlag } from '../../core/dream.ts'
 import type { TrustLine, TrustMode } from '../../core/trust.ts'
 
 function fakeSlack() {
@@ -75,7 +75,7 @@ function fakeSlack() {
   return { calls, posts, bot: client('bot'), user: client('owner') }
 }
 
-function setup(o: { noHook?: boolean; settings?: { set(key: string, value: unknown): void }; hubDown?: boolean; dir?: string; kagelet?: string; dreaming?: string; dbRead?: { command: () => string | undefined; maxRows: number; timeoutMs?: number }; approve?: (tool: string, description: string, input: Record<string, unknown>) => Promise<boolean>; browser?: { call(op: string, args: Record<string, unknown>): Promise<unknown>; block: string[] }; meetbot?: { join(link: string): string }; screen?: ScreenRecorder; foreignAgents?: () => readonly string[]; flagKnowledge?: (f: NewFlag) => void; dreamLessons?: (l: DreamLesson[], d?: Dismissal[]) => string; report?: SessionReport; trust?: { mode: TrustMode; lines: TrustLine[] }; dbRoutes?: { routes: Record<string, string>; teammateRoutes?: string[]; maxRows: number }; phone?: { people: string[]; ownerJobs?: string[]; fail?: string }; refuseAdd?: string; issueLinks?: Parameters<typeof sessionTools>[0]['issueLinks'] } = {}) {
+function setup(o: { noHook?: boolean; settings?: { set(key: string, value: unknown): void }; hubDown?: boolean; dir?: string; kagelet?: string; dreaming?: string; dbRead?: { command: () => string | undefined; maxRows: number; timeoutMs?: number }; approve?: (tool: string, description: string, input: Record<string, unknown>) => Promise<boolean>; browser?: { call(op: string, args: Record<string, unknown>): Promise<unknown>; block: string[] }; meetbot?: { join(link: string): string }; screen?: ScreenRecorder; foreignAgents?: () => readonly string[]; flagKnowledge?: (f: NewFlag) => void; dreamLessons?: (a: DreamSend) => string; report?: SessionReport; trust?: { mode: TrustMode; lines: TrustLine[] }; dbRoutes?: { routes: Record<string, string>; teammateRoutes?: string[]; maxRows: number }; phone?: { people: string[]; ownerJobs?: string[]; fail?: string }; refuseAdd?: string; issueLinks?: Parameters<typeof sessionTools>[0]['issueLinks'] } = {}) {
   const slack = fakeSlack()
   const dir = o.dir ?? mkdtempSync(join(tmpdir(), 'kage-tools-'))
   const ledgers = openLedgers(dir)
@@ -1090,6 +1090,19 @@ describe("a session's Kage tools", () => {
     for (const draft of ['ping <@UOTHER001>', 'see <https://evil.invalid|the docs>']) {
       assert.match((await s.call('reply', { channel: 'C1', thread_ts: '5.5', text: 'ok', waiting: 'y', waiting_on: 'owner', draft })).text, /plain text/)
     }
+  })
+  test("a draft that copies a saved reply of the owner names it, and one the owner never gave is not named (#855)", async () => {
+    const s = setup()
+    s.ledgers.add('reply-patterns', ['C9:1.1', 'A teammate asks to move a demo', 'Friday works if the build is green, otherwise Monday.'])
+    s.t.onTask(s.task())
+    const r = await s.call('reply', { channel: 'C1', thread_ts: '5.5', text: 'Ryu is away.', waiting: 'Sam asks to move the demo', waiting_on: 'owner', draft: 'Friday works if the build is green.', draft_like: 'Friday works if the build is green' })
+    assert.doesNotMatch(r.text, /draft_like/)
+    assert.equal(openWaiting(s.ledgers.text('waiting'))[0]!.like, 'Friday works if the build is green, otherwise Monday.')
+    const s2 = setup()
+    s2.t.onTask(s2.task())
+    const r2 = await s2.call('reply', { channel: 'C1', thread_ts: '5.5', text: 'Ryu is away.', waiting: 'Sam asks to move the demo', waiting_on: 'owner', draft: 'Sure, Friday.', draft_like: 'Friday works if the build is green' })
+    assert.match(r2.text, /draft_like dropped/)
+    assert.equal(openWaiting(s2.ledgers.text('waiting'))[0]!.like, undefined)
   })
   test('a wait on a teammate tags them in the thread and stays off the owner\'s waiting list', async () => {
     const s = setup()
@@ -2419,7 +2432,7 @@ describe('flag_knowledge: a working session flags a missing or wrong note for th
   })
   test('dream_lessons passes each flag id and the dismissals to the hub', async () => {
     const seen: unknown[] = []
-    const s = setup({ dreamLessons: (l, d) => { seen.push(l.map(x => x.flag), d); return 'kept 0' } })
+    const s = setup({ dreamLessons: a => { seen.push(a.lessons.map(x => x.flag), a.dismiss); return 'kept 0' } })
     await s.call('dream_lessons', { lessons: [{ kind: 'outdated', file: 'deploy.md', text: 't', evidence: [], confidence: 0.9, flag: 'f1' }], dismiss: [{ flag: 'f2', reason: 'keys.md covers it' }] })
     assert.deepEqual(seen, [['f1'], [{ flag: 'f2', reason: 'keys.md covers it' }]])
   })

@@ -18,6 +18,8 @@ The nightly dream reads recent thread transcripts only while every session is qu
 
 The dream also notes what you said you would do later, such as "I'll check the deploy tomorrow". Only your own words in a thread count, never a teammate's. Your daily note names each promise on the day it is due.
 
+The dream also saves how you answered teammates, again only from your own words. When Kage drafts an answer for you, it follows the saved reply that fits, and your inbox shows that reply under the draft.
+
 Kage snapshots its memory before each dream. An undo restores that snapshot and archives the replaced state.
 
 The owner's memory is a separate source. The dream can inspect it for conflicts, but cannot change it.

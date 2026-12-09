@@ -2,9 +2,11 @@ import { execFile } from 'node:child_process'
 import { readFileSync, statSync, writeFileSync } from 'node:fs'
 import { log } from '../runtime/log.ts'
 import { selfReview } from '../core/ledgers.ts'
-import { chatText, dreamDue, dreamTask, openFlags, stalledResults, threadsSince, workResultLines, type Dismissal, type DreamLesson, type DreamLimits, type Trend, type WorkResult } from '../core/dream.ts'
-import { applyLessons } from '../runtime/dream-lessons.ts'
-import { checkPromises, ownerText, promiseRow, type OwnerPromise } from '../core/promises.ts'
+import { chatText, dreamDue, dreamTask, openFlags, stalledResults, threadsSince, workResultLines, type Dismissal, type DreamLimits, type DreamSend, type Trend, type WorkResult } from '../core/dream.ts'
+import { applyLessons, writeNote } from '../runtime/dream-lessons.ts'
+import { checkPromises, promiseRow, type OwnerPromise } from '../core/promises.ts'
+import { ownerText } from '../core/owner-words.ts'
+import { checkReplies, REPLIES_NOTE, repliesNote, replyRow, type ReplyPattern } from '../core/reply-patterns.ts'
 import { dreamInput, dreamsDue, kageletDreamTask } from '../core/kagelets/memory.ts'
 import { kageletRows } from '../core/kagelets/kagelet.ts'
 import type { Conversation, Lane } from '../core/conversations.ts'
@@ -78,17 +80,27 @@ async function dream(d: Dreams, now: number) {
   if (o.deliver(c, task, task.meta.place, 'side-dream') !== 'failed') writeFileSync(d.dreamt, String(now), { mode: 0o600 })
 }
 
-function keepPromises(o: Options, promises: OwnerPromise[]): string[] {
-  if (!promises.length) return []
-  const sessions = o.store.sessions(), keys = (o.store.load(THREADS) ?? []) as string[]
-  const owner = Object.fromEntries(keys.flatMap(k => sessions[k] ? [[k, ownerText(readFile(`${o.project}/${sessions[k]}.jsonl`).split('\n'))]] : []))
-  const r = checkPromises(promises, owner, { today: new Date().toISOString().slice(0, 10), known: o.ledgers.text('promises') })
-  for (const p of r.kept) o.ledgers.add('promises', promiseRow(p))
-  return [`promises kept ${r.kept.length}${r.kept.length ? `: ${r.kept.map(p => `${p.what} (${p.due})`).join('; ')}` : ''}`,
-    ...r.dropped.length ? [`promises dropped ${r.dropped.length}: ${r.dropped.map(d => `${d.promise.what} (${d.why})`).join('; ')}`] : []]
+const kept = (what: string, items: { why?: string; label: string }[]) => {
+  const ok = items.filter(x => !x.why), no = items.filter(x => x.why)
+  return [`${what} kept ${ok.length}${ok.length ? `: ${ok.map(x => x.label).join('; ')}` : ''}`, ...no.length ? [`${what} dropped ${no.length}: ${no.map(x => `${x.label} (${x.why})`).join('; ')}`] : []]
 }
 
-function lessons(o: Options, lessons: DreamLesson[], dismiss: Dismissal[] = [], promises: OwnerPromise[] = []) {
+function keepOwnerWords(o: Options, promises: OwnerPromise[], replies: ReplyPattern[]): string[] {
+  if (!promises.length && !replies.length) return []
+  const sessions = o.store.sessions(), keys = (o.store.load(THREADS) ?? []) as string[]
+  const owner = Object.fromEntries(keys.flatMap(k => sessions[k] ? [[k, ownerText(readFile(`${o.project}/${sessions[k]}.jsonl`).split('\n'))]] : []))
+  const p = checkPromises(promises, owner, { today: new Date().toISOString().slice(0, 10), known: o.ledgers.text('promises') })
+  for (const x of p.kept) o.ledgers.add('promises', promiseRow(x))
+  const r = checkReplies(replies, owner, o.ledgers.text('reply-patterns'))
+  for (const x of r.kept) o.ledgers.add('reply-patterns', replyRow(x))
+  if (r.kept.length) writeNote(o.mem.own, REPLIES_NOTE, repliesNote(o.ledgers.text('reply-patterns')), 'how the owner answers teammates, from their own words')
+  return [
+    ...promises.length ? kept('promises', [...p.kept.map(x => ({ label: `${x.what} (${x.due})` })), ...p.dropped.map(d => ({ label: d.promise.what, why: d.why }))]) : [],
+    ...replies.length ? kept('replies', [...r.kept.map(x => ({ label: x.asked })), ...r.dropped.map(d => ({ label: d.reply.asked, why: d.why }))]) : [],
+  ]
+}
+
+function lessons(o: Options, { lessons, dismiss = [], promises = [], replies = [] }: DreamSend) {
   const sessions = o.store.sessions(), flags = openFlags(o.ledgers.text('flags'))
   const keys = [...new Set([...(o.store.load(THREADS) ?? []) as string[], ...flags.map(f => f.key)])]
   const chats = Object.fromEntries(keys.flatMap(k => sessions[k] ? [[k, chatText(readFile(`${o.project}/${sessions[k]}.jsonl`).split('\n'))]] : []))
@@ -106,7 +118,7 @@ function lessons(o: Options, lessons: DreamLesson[], dismiss: Dismissal[] = [], 
     o.ledgers.add('flags', [d.flag, 'dismissed', d.reason])
     closed.add(d.flag)
   }
-  const said = [r.said, ...stale.length ? [`not dismissed: ${stale.map(d => `${d.flag} is not open`).join('; ')}`] : [], ...keepPromises(o, promises)].join('\n')
+  const said = [r.said, ...stale.length ? [`not dismissed: ${stale.map(d => `${d.flag} is not open`).join('; ')}`] : [], ...keepOwnerWords(o, promises, replies)].join('\n')
   log('dream lessons', said.replace(/\n/g, '; '))
   return said
 }
@@ -136,7 +148,7 @@ export function dreams(o: Options) {
   const d: Dreams = { o, dreamt: `${o.dir}/dream-sent`, ownsRepo: canPushToKage(args => new Promise((ok, no) => execFile('gh', args, { timeout: 15_000 }, (e, out) => e ? no(e) : ok(out)))) }
   return {
     dream: (now: number) => dream(d, now),
-    lessons: (l: DreamLesson[], dismiss?: Dismissal[], promises?: OwnerPromise[]) => lessons(o, l, dismiss, promises),
+    lessons: (a: DreamSend) => lessons(o, a),
     kageletDreams: (now: number) => kageletDreams(o, now),
   }
 }
