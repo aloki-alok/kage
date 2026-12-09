@@ -335,6 +335,17 @@ test('an owner tag ends with one comment on the issue, and a second finishing re
   } finally { t.gh.close() }
 })
 
+test('two finishing replies at the same moment still post one comment', async () => {
+  const t = await setup(0, 100, openStore(':memory:'), 0, 'shadow')
+  try {
+    commented.length = 0
+    await t.send(review(84, 'me'))
+    const key = t.tasks[0]!.key
+    await Promise.all([t.gh.commentTagged(key, 'Done.'), t.gh.commentTagged(key, 'Done again.')])
+    assert.equal(commented.length, 1)
+  } finally { t.gh.close() }
+})
+
 test('a tagger who is not the owner never gets a comment, even on a thread the owner tagged before', async () => {
   const t = await setup(0, 100, openStore(':memory:'), 0, 'shadow')
   try {

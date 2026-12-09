@@ -175,9 +175,9 @@ async function commentOn(o: Options, st: State, key: string, text: string) {
 async function commentTaggedOn(o: Options, st: State, key: string, text: string) {
   const tag = st.tagged[key]
   if (!tag) return
-  await postComment(o, st, tag.chat, tag.installation, text)
   delete st.tagged[key]
   o.saved.save('github-tagged', st.tagged)
+  await postComment(o, st, tag.chat, tag.installation, text)
 }
 
 function rememberTag(o: Options, st: State, key: string, e: Mention, chat: string) {
