@@ -160,7 +160,8 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | `outbound.ts` | What may go out: no crowd pings, no secrets in a thread, Slack-sized parts, code blocks narrow enough for the thread panel, and a guard's SEND or HOLD on a message leaving as the owner. |
 | `guards.ts` | Hook rules that need only the tool name and the sender: private sources, voice calls, agents' tasks (read and answer only), Slack posts only through Kage's tools. Where the two memory folders are. |
 | `ask-report.ts` | `kage trust asks`: the asks that reached the owner in 14 days, by teammate and kind, and how many came after a yes to the same thing. |
-| `promises.ts` | What the owner said they would do later: only their own words in a thread back one (`ownerText`), the check a promise passes before the `promises` ledger keeps it, and the daily note's list of promises due that day (#855). |
+| `owner-words.ts` | The owner's own words in a session transcript (`ownerText`): their tasks and the thread lines Kage marked as theirs, never a teammate's, and the check that a quote is one of them. |
+| `promises.ts` | What the owner said they would do later: only their own words in a thread back one, the check a promise passes before the `promises` ledger keeps it, and the daily note's list of promises due that day (#855). |
 | `inbox.ts` | The owner's inbox: every open item waiting on him, newest first, with Kage's draft, the daily note's list, and `send N` and `skip N` from his DM. |
 | `ledgers.ts` | Reading the ledgers: questions waiting on the owner, what Kage posted, what turns cost, the daily note. |
 | `thread-answer.ts` | Cards in a thread: the owner's words there that answer its one open card (tagged, a bare yes or no counts; untagged, the words must name the step), and the line that shows a card in a thread the owner is in. |

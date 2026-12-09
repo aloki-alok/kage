@@ -1,6 +1,7 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { checkPromises, duePromises, ownerText, promiseNote, promiseRow, type OwnerPromise } from '../promises.ts'
+import { checkPromises, duePromises, promiseNote, promiseRow, type OwnerPromise } from '../promises.ts'
+import { ownerText } from '../owner-words.ts'
 import { OWNER_MID_TURN, quoteMessage, taskLine } from '../gate.ts'
 import { fileLines } from '../slack-files.ts'
 
