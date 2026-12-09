@@ -31,7 +31,7 @@ Each step ends with a check. Go to the next step only when the check passes.
    ```
    Check: the last line is `All good`. Every `FAIL` line names its fix. Do that fix, then run the doctor again. On Linux, if `loginctl show-user "$USER" -p Linger` prints `Linger=no`, ask the person to run `sudo loginctl enable-linger $USER`, so Kage also starts at boot with no login.
 
-4. Tell the person to tag `@<name>` in any Slack thread. They get 🥷 when Kage picks the task up, then 🗡️ for a quick answer, 📜 when Kage waits on their reply, and ⚔️ when the task is done. A message that needed nothing, such as a thanks inside a thread, ends with 👍 in place of the 🥷. Each thread runs in its own Claude Code session.
+4. Tell the person to tag `@<name>` in any Slack thread. They get 🥷 when Kage picks the task up, then 🗡️ for a quick answer, 📜 when Kage waits on their reply, and ⚔️ when the task is done. A message that needed nothing, such as a thanks inside a thread, ends with 👍 in place of the 🥷. A turn that ends while its background work still runs (a test run, a CI watch) keeps the 🥷: the 👍 waits until that work ends and the turn it wakes has still posted nothing. Each thread runs in its own Claude Code session.
 
 ## Run it
 

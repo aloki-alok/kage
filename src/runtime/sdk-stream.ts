@@ -15,7 +15,7 @@ export type Live = {
   sawState: boolean; unseen: boolean
   send: (m: ToSession) => void; connect: () => void; reopen: (carried: SDKUserMessage[]) => void
 }
-type Turn = { blocked: boolean; started?: string; limit?: Limit['kind']; resetsAt?: number; window?: string }
+type Turn = { blocked: boolean; started?: string; limit?: Limit['kind']; resetsAt?: number; window?: string; background?: number; waiting?: boolean }
 
 export const HOOK_ENDINGS = ['blocked_by_hook', 'stopped_by_hook', 'dropped_by_hook', 'not_passed_on', 'no_verdict']
 const ownerAgain = (t: Task): Task => ({ ...t, content: `${OWNER_AGAIN}\n${t.content}` })
@@ -55,6 +55,7 @@ function onToolResults({ o }: Hub, { key }: Live, m: SDKMessage) {
 
 function onState(live: Live, t: Turn, m: SDKMessage) {
   const { s } = live
+  if (m.type === 'system' && m.subtype === 'background_tasks_changed') t.background = m.tasks.filter(x => !x.ambient).length
   if (m.type === 'system' && m.subtype === 'session_state_changed') { live.sawState = true; if (m.state === 'idle') for (const x of s.turn) x.mid = false; s.state = m.state; if (m.state === 'running') live.unseen = false; if (m.state === 'idle') sendAgain(live) }
   const life = m as { type: string; command_uuid?: string; state?: string }; if (life.type === 'command_lifecycle' && life.state === 'completed') for (const x of s.turn) if (x.uuid === life.command_uuid) x.read = true
   if (life.type === 'command_lifecycle') t.started = life.state === 'started' ? life.command_uuid : life.command_uuid === t.started ? undefined : t.started
@@ -121,7 +122,9 @@ function onResult(h: Hub, live: Live, t: Turn, m: Extract<SDKMessage, { type: 'r
     s.turn = s.turn.filter(x => x.mid && !x.read).map(x => ({ ...x, mid: false }))
     const leftover = s.turn.length ? lowestSender(s.turn.map(x => x.task)) : undefined
     if (leftover) s.sender = live.full || !s.sender ? leftover : lowest([s.sender, leftover])
-    if (done.length) o.onTurn?.(key, done, undefined, true)
+    const busy = !!t.background
+    if (done.length || t.waiting) o.onTurn?.(key, done, undefined, true, busy)
+    t.waiting = busy && (t.waiting || done.length > 0)
   }
   if (!live.sawState) { s.state = 'idle'; sendAgain(live) }
 }
