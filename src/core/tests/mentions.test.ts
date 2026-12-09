@@ -18,6 +18,19 @@ describe('Kage notes who mentioned the owner and whether the owner answered (#85
     assert.deepEqual(mentionEvent(msg({ user: 'UOWNER001', thread_ts: '10.1', text: 'on it' }), ids), { kind: 'reply', thread: 'C1:10.1' })
   })
 
+  test('an owner post at the top of the channel answers every open mention in that channel, and only there (#854 review)', () => {
+    const top = mentionEvent(msg({ user: 'UOWNER001', ts: '11.1', text: 'answered above' }), ids)!
+    const tsv = [row(1, mentionRow({ kind: 'mention', thread: 'C1:10.1', who: 'UTEAM0001', text: 'x' })), row(1, mentionRow({ kind: 'mention', thread: 'C2:10.1', who: 'UTEAM0001', text: 'y' }))].join('\n')
+    const kept = mentionToKeep(tsv, top)!
+    assert.deepEqual(kept, ['channel-reply', 'C1'])
+    assert.deepEqual(unrepliedMentions(`${tsv}\n${row(2, kept)}`, Date.parse(at(10))).map(m => m.thread), ['C2:10.1'])
+  })
+
+  test('a mention from a person in another workspace is skipped', () => {
+    assert.equal(mentionEvent({ ...msg({}), user_team: 'TOTHER01' }, { ...ids, team: 'THOME001' }), undefined)
+    assert.equal(mentionEvent({ ...msg({}), user_team: 'THOME001' }, { ...ids, team: 'THOME001' })?.kind, 'mention')
+  })
+
   test("an owner post is written only where a mention waits, so the ledger does not grow with every message", () => {
     const tsv = row(1, mentionRow({ kind: 'mention', thread: 'C1:1.1', who: 'UTEAM0001', text: 'x' }))
     assert.deepEqual(mentionToKeep(tsv, { kind: 'reply', thread: 'C1:1.1' }), ['reply', 'C1:1.1'])
@@ -51,8 +64,10 @@ describe('the daily note lists mentions the owner left unanswered for 2 hours (#
     assert.deepEqual(unrepliedMentions(`${again}\n${row(5, ['shown', 'C1:1.1'])}`, now).map(m => m.thread), ['C2:2.2'])
   })
 
-  test('a mention older than 3 days is left out', () => {
+  test('a mention older than 3 days is left out, but a newer one in the same thread still counts', () => {
     assert.deepEqual(unrepliedMentions(tsv, now + 4 * 24 * H), [])
+    const later = `${tsv}\n${row(90, mentionRow({ kind: 'mention', thread: 'C1:1.1', who: 'UTEAM0001', text: 'ping again' }))}`
+    assert.deepEqual(unrepliedMentions(later, now + 4 * 24 * H).map(m => m.text), ['ping again'])
   })
 
   test('the note names who, where, and what they said, with no broadcast tag', () => {
