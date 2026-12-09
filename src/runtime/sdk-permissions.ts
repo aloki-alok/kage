@@ -8,6 +8,7 @@ import { grantRefusal, shellGrant } from '../core/kagelets/kagelet.ts'
 import { heldCommand } from '../core/held.ts'
 import { approvalPreview } from '../core/preview.ts'
 import { eventNeedsCard } from '../core/tripwire.ts'
+import { cardInThread } from '../core/thread-answer.ts'
 import type { Review } from './kagelets/review.ts'
 import type { Task } from '../core/task.ts'
 import type { Hub, Session, SdkOptions } from './sdk-sessions.ts'
@@ -57,7 +58,7 @@ export function ask({ o }: Pick<Hub, 'o'>, key: string, s: Session, tool: string
     if (signal.aborted) return done('deny')
     s.asks.set(id, done)
     signal.addEventListener('abort', () => done('deny'), { once: true })
-    s.kage.askOwner({ id, tool, description, preview: approvalPreview(tool, input) }).then(
+    s.kage.askOwner({ id, tool, description, preview: approvalPreview(tool, input), thread: cardInThread({ key, ownerThread: s.ownerThread, sender: senderNow(o, s) }) }).then(
       () => { if (s.asks.has(id)) { o.hub().permission(key, id); o.live?.add({ id, key, tool, input, at: Date.now() }) } },
       e => { log('permission prompt failed', e?.data?.error ?? e); done('deny') },
     )
@@ -67,8 +68,8 @@ export function ask({ o }: Pick<Hub, 'o'>, key: string, s: Session, tool: string
 async function defer({ o }: Pick<Hub, 'o'>, key: string, s: Session, tool: string, description: string, input: Record<string, unknown>, review?: Review['said']) {
   const store = o.deferred!
   const id = requestId()
-  try { await s.kage.askOwner({ id, tool, description, preview: approvalPreview(tool, input) }) } catch (e: any) {
-    log('permission prompt failed', e?.data?.error ?? e)
+  try { await s.kage.askOwner({ id, tool, description, preview: approvalPreview(tool, input), thread: cardInThread({ key, ownerThread: s.ownerThread, sender: senderNow(o, s) }) }) } catch (e) {
+    log('permission prompt failed', (e as { data?: { error?: string } })?.data?.error ?? e)
     return { behavior: 'deny' as const, message: 'The owner did not approve this.' }
   }
   store.add({ id, key, tool, input, task: s.turn.at(-1)!.task, ...review && { review } }, Date.now())

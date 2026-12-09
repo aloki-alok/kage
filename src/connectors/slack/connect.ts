@@ -39,7 +39,7 @@ export type Hub = {
   sent?(kind: string, channel: string): void
   noted?(text: string): void
   ownerWrote?(chat: string, thread: string, text: string): void
-  threadVerdict?(chat: string, thread: string, text: string): 'allow' | 'deny' | undefined
+  threadVerdict?(chat: string, thread: string, text: string, tagged?: boolean): 'allow' | 'deny' | undefined
   kageletsIn?(chat: string, thread: string): { name: string; people: string[] }[]; kageletAsk?(chat: string, thread: string, name: string, from: string, text: string): string
   channelPost?(post: ChannelPost): void
   channelCatchUp?(history: ChannelHistory): void
@@ -173,6 +173,7 @@ async function onMessage(k: Slack, m: SlackMessage, failed: (task: Task) => Prom
   if (t.kind === 'drop') return dropped(k, m, t.reason)
   if (typedByPerson(m)) k.loops.person(thread)
   if (t.kind !== 'task') return control(k, m, t)
+  if (taggedCardAnswer(k, m, t)) return
   if (await agentSkipped(k, m, t, thread)) return
   const { pickedUp, answered } = await triaged(k, m, t, thread)
   if (answered) return
@@ -239,6 +240,14 @@ async function triaged(k: Slack, m: SlackMessage, t: TaskTrigger, thread: string
   void pickedUp.then(() => k.unreact(m.channel, m.ts, PICKED_UP))
   if (o.ackWords !== false) postHeard(k, m, t.text)
   return { pickedUp, answered: true }
+}
+
+function taggedCardAnswer(k: Slack, m: SlackMessage, t: TaskTrigger): boolean {
+  const { o, ids } = k
+  if (m.user !== ids.owner || m.channel === ids.botDm || !m.thread_ts || m.thread_ts === m.ts || m.fromSocket || t.side || t.agent) return false
+  const said = o.hub.threadVerdict?.(m.channel, m.thread_ts, t.text, true)
+  if (said) k.react(m.channel, m.ts, said === 'allow' ? 'white_check_mark' : 'x')
+  return !!said
 }
 
 async function awayHandOff(k: Slack, m: SlackMessage, brief: string): Promise<boolean> {
