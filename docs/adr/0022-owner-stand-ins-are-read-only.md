@@ -1,12 +1,12 @@
 # 0022. A stand-in that speaks as the owner is read-only and fails closed
 
-Status: Accepted.
+Status: Accepted. ADR 0030 replaces its line about sessions.
 
 ## Decision
 
 - The AFK stand-in and the WhatsApp stand-in run as a separate Claude with read-only memory and read-only GitHub, no MCP, settings or CLAUDE.md. (`src/core/afk.ts`, `src/core/whatsapp.ts`, `src/runtime/claude-once.ts`)
 - Every stand-in post passes the secret check, then a guard model that must answer exactly `SEND`. (`src/core/afk.ts`, `src/core/whatsapp.ts`)
-- The AFK stand-in never starts a session. Guests, Slack Connect people, bots and shared channels never get an answer, and an unknown lookup counts as outside. (`src/connectors/slack/afk.ts`, `src/core/afk.ts`)
+- The AFK stand-in never starts a session for a guest, an unlisted person or a DM. A listed teammate's question in a channel goes to a real Kage session at their trust (ADR 0030). Guests, Slack Connect people, bots and shared channels never get an answer, and an unknown lookup counts as outside. (`src/connectors/slack/afk.ts`, `src/core/afk.ts`)
 - A Jev outage never loses a P0. If Jev fails, the Claude triage runs, and the P0 call still goes out. (`src/connectors/jev.ts`, `src/connectors/slack/afk.ts`)
 - A failed status read leaves the owner's Slack status alone, because the owner may have set it since. (`src/connectors/slack/afk.ts`)
 - WhatsApp: only the owner's own `@kage` tag reaches a session. A forward's tag never starts a task. (`src/hub/connectors.ts`, `src/core/whatsapp.ts`)

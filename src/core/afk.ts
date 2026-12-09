@@ -103,10 +103,12 @@ export function parseTriage(out: string): { urgency: Urgency; note: string; wait
   return { urgency: m[1]!.toLowerCase() as Urgency, note: m[2]!.trim(), waits: m[3]!.toLowerCase() === 'yes', reply: /^none\.?$/i.test(reply) ? '' : reply }
 }
 
-export function standInReply(urgency: Urgency, o: { owner: string; until: string; title: string }): string {
-  if (urgency === 'low') return ''
-  return `${o.owner} is away until ${o.until}. I noted this and ${urgency === 'p0' ? 'I am calling them now' : 'will make sure they see it'}.`
-}
+export const awayBrief = (o: { owner: string; until: string; title: string; who: string }) => [
+  `(${o.owner} is away until ${o.until}. ${o.who} wrote to ${o.owner}, and you pick it up for them while they are away. You speak as ${o.title}, never as ${o.owner}.`,
+  `Answer what you can check yourself: the code, docs, issues and this thread. Say what you checked.`,
+  `Never promise a price, a date, a deploy or a decision for ${o.owner}.`,
+  `If it needs ${o.owner}, say in one line that ${o.owner} is away and will see it, and set reply's waiting to the answer you would give in their place, with waiting_on "owner", so they can send or change it when back.)`,
+].join(' ')
 
 export const noteOf = (who: string, text: string) => `${who}: ${oneLine(text)}`.slice(0, 140)
 

@@ -96,7 +96,7 @@ export async function connectSlack(o: Options) {
     notifyOwner: text => { o.hub.noted?.(text); return bot.chat.postMessage({ channel: ids.botDm, text }).then(() => { o.hub.sent?.(`notice:${noticeOf(text)}`, ids.botDm); return true }, e => (log('owner DM failed', e?.data?.error ?? e), false)) },
     kagePosted: ts => { const tsv = o.hub.posted(); return postedBy(tsv, ids.botDm, ts) !== undefined || cardAt(tsv, ids.botDm, ts) !== undefined },
   }
-  k.afk = o.afk && startAfk({ dir: o.dir, title: o.title, ownerName, ids, bot, user, ...o.afk, notify: k.notifyOwner, contextOf: async m => (await dir.contextOf(m)).text, placeOf: dir.placeOf, nameOf: dir.nameOf })
+  k.afk = o.afk && startAfk({ dir: o.dir, title: o.title, ownerName, ids, bot, user, ...o.afk, notify: k.notifyOwner, contextOf: async m => (await dir.contextOf(m)).text, placeOf: dir.placeOf, nameOf: dir.nameOf, handOff: (m, brief) => awayHandOff(k, m, brief) })
   const failed = (task: Task) => k.react(task.origin.channel, task.origin.ts, FAILED)
   const seen = (task: Task) => { k.unreact(task.origin.channel, task.origin.ts, PICKED_UP); void k.react(task.origin.channel, task.origin.ts, SEEN_REACTION) }
   const { transport, hear } = slackIntake(k, failed)
@@ -239,6 +239,20 @@ async function triaged(k: Slack, m: SlackMessage, t: TaskTrigger, thread: string
   void pickedUp.then(() => k.unreact(m.channel, m.ts, PICKED_UP))
   if (o.ackWords !== false) postHeard(k, m, t.text)
   return { pickedUp, answered: true }
+}
+
+async function awayHandOff(k: Slack, m: SlackMessage, brief: string): Promise<boolean> {
+  if (!m.user || !k.ids.teammates.includes(m.user) || m.channel_type === 'im' || m.channel_type === 'mpim') return false
+  const member = await k.bot.conversations.info({ channel: m.channel }).then(r => r.channel?.is_member === true, () => false)
+  if (!member) return false
+  try {
+    const task = await deliverTask(k, m, { kind: 'task', text: `${brief}\n\n${m.text ?? ''}` })
+    if (task) k.react(task.origin.channel, task.origin.ts, FAILED)
+    return !task
+  } catch (e) {
+    log('afk hand-off failed, the stand-in takes it', m.channel, e)
+    return false
+  }
 }
 
 async function deliverTask(k: Slack, m: SlackMessage, t: TaskTrigger, pickedUp?: Promise<boolean>): Promise<Task | undefined> {

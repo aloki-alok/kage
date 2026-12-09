@@ -1,4 +1,4 @@
-import { describe, test } from 'node:test'
+import { describe, mock, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { intake, ownerNote, connectSlack } from '../connect.ts'
 import { jevTriage, type Triage } from '../../jev.ts'
@@ -744,6 +744,38 @@ test("the owner's untagged words in a thread go to the thread's card, and the an
     assert.deepEqual(asked, [['CTEST2', '7.7', 'go ahead'], ['CTEST2', '7.7', 'thanks Sam']])
     assert.deepEqual(marks, ['white_check_mark'])
   } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test("while the owner is away, a listed teammate's question in a channel reaches Kage as a task with the away brief; anyone else's does not", async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kage-away-'))
+  const delivered: string[] = []
+  let kept: unknown
+  mock.timers.enable({ apis: ['setInterval'] })
+  try {
+    const base = threadClient([])
+    const client = {
+      ...base,
+      users: { info: async () => ({ user: { real_name: 'Sam Test', tz: 'UTC', team_id: 'TTEST' } }), profile: { get: async () => ({ profile: {} }), set: async () => ({ ok: true }) } },
+      conversations: { ...base.conversations, info: async () => ({ channel: { name: 'test', is_member: true } }) },
+    }
+    const bot = { ...client, auth: { test: async () => ({ team_id: 'TTEST', user_id: 'UBOT1' }) } }
+    const slack = await connectSlack({
+      dir, appToken: 'test', userToken: 'test', bot: bot as never, user: client as never,
+      name: 'kage', title: 'Kage', teammates: ['UTEST2'], apps: [],
+      afk: { memory: dir, model: 'test', saved: { load: () => kept, save: (_: string, v: unknown) => { kept = v } } as never, jev: async () => ({ urgency: 'normal', waits: true, lookup: false }) },
+      hub: { posted: () => '', handled: () => {}, heard: () => {}, ownerWrote: () => {}, deliver: (_c: unknown, t: { content: string }) => { delivered.push(t.content); return 'sent' } } as never,
+    })
+    await slack.afk!.command({ kind: 'afk', minutes: 60, note: '' })
+    await slack.replay('s1', JSON.stringify({ type: 'message', channel: 'CTEST2', channel_type: 'channel', ts: '7.8', user: 'UTEST2', client_msg_id: 'm1', text: '<@UTEST1> what port does the demo use?' }))
+    await slack.replay('s2', JSON.stringify({ type: 'message', channel: 'CTEST2', channel_type: 'channel', ts: '7.9', user: 'UTEST9', client_msg_id: 'm2', text: '<@UTEST1> and mine?' }))
+    for (let i = 0; i < 40; i++) await new Promise(r => setImmediate(r))
+    assert.equal(delivered.length, 1)
+    assert.match(delivered[0]!, /is away until/)
+    assert.match(delivered[0]!, /what port does the demo use\?/)
+  } finally {
+    mock.timers.reset()
     rmSync(dir, { recursive: true, force: true })
   }
 })

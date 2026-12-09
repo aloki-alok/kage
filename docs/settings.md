@@ -207,7 +207,7 @@ Kage keeps each yes you give a teammate, so it stops asking the same thing again
 
 | Setting | Default | Effect |
 |---|---|---|
-| `afk.on` | on | `false` turns AFK mode off. On, tell Kage you are stepping away in any words ("cover for me, lunch for an hour"). It watches threads that mention or DM you and stays quiet unless you are mentioned again or it is urgent. A P0 phones you through `connectors.call.command`. Say you are back in any words for the summary. Threads run as tmux panes cannot switch it yet. |
+| `afk.on` | on | `false` turns AFK mode off. On, tell Kage you are stepping away in any words ("cover for me, lunch for an hour"). It watches threads that mention or DM you. A listed teammate's question in a channel gets a real Kage answer at their trust, or a drafted answer on your waiting list when it needs you. Anyone else gets a guarded reply only when the stand-in can help. A P0 phones you through `connectors.call.command`. Say you are back in any words for the summary. Threads run as tmux panes cannot switch it yet. |
 | `afk.model` | `sonnet` | The model the stand-in uses. |
 
 ## Screen
