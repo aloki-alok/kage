@@ -139,17 +139,24 @@ function legendNames(line: string): Map<string, string> {
   return names
 }
 
-function threadBefore(full: string, mask: Mask): ThreadLine[] {
+function quotedContext(full: string): { said: ThreadLine[]; names: Map<string, string> } {
   const start = CONTEXT.exec(full)
-  if (!start) return []
   let names = new Map<string, string>()
   const said: ThreadLine[] = []
+  if (!start) return { said, names }
   for (const l of full.slice(start.index + start[0].length).split('\n')) {
     const q = QUOTED.exec(l)
     if (l.startsWith(LEGEND)) names = legendNames(l)
     else if (q) said.push({ who: q[1]!, text: q[2]! })
     else if (l.startsWith('> ') && said.length) said.at(-1)!.text += `\n${l.slice(l.startsWith('>   ') ? 4 : 2)}`
   }
+  return { said, names }
+}
+
+export const ownerQuoted = (full: string) => quotedContext(full).said.filter(x => x.who === 'owner').map(x => x.text)
+
+function threadBefore(full: string, mask: Mask): ThreadLine[] {
+  const { said, names } = quotedContext(full)
   const owner = [...names].find(([k]) => k.startsWith('owner:'))?.[1] ?? 'You'
   const nameOf = (who: string) => (who === 'owner' || who === 'app-as-owner' ? owner : /^you \((.+)\)$/.exec(who)?.[1] ?? names.get(who) ?? who.replace(/^other:/, ''))
   return said.map(x => ({ who: mask(nameOf(x.who)), text: mask(x.text) }))
@@ -161,6 +168,7 @@ function shownText(text: string): string {
 }
 
 const withoutWaitNote = (body: string) => [OWNER_MID_TURN, OWNER_AGAIN].reduce((b, note) => (b.startsWith(note) ? b.slice(note.length).trimStart() : b), body)
+export const taskBody = (content: string) => withoutWaitNote(channelBody(content).trim())
 
 function taskEntry(content: string, at: number, mask: Mask): ChatEntry {
   const notice = NOTICE.exec(content)

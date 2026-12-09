@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { openLedgers } from '../../runtime/ledger.ts'
 import { openWaiting } from '../../core/ledgers.ts'
 import { ownerDigests } from '../owner-digests.ts'
+import { duePromises, promiseRow } from '../../core/promises.ts'
 import type { Store } from '../../runtime/store.ts'
 
 const now = Date.parse('2026-11-10T05:10:00Z')
@@ -109,5 +110,20 @@ describe('the daily note proposes a yes the owner keeps giving once, one time on
     assert.match(notes[0]!, /kage trust add UTEAM0001 step _plans\/x\/run\.py@0123456789ab/)
     await d.dailyNote(now + 86_400_000)
     assert.equal(notes.filter(n => /kage trust add/.test(n)).length, 1)
+  })
+})
+
+describe('a promise the dream found comes back on its day (#855)', () => {
+  test('a promise due today is in the note once, and one due later waits', async () => {
+    const dir = mkdtempSync(`${tmpdir()}/digests-`)
+    const ledgers = openLedgers(dir, () => '2026-11-09T03:00:00Z')
+    ledgers.add('promises', promiseRow({ key: 'C1:1.1', quote: "I'll check the deploy tomorrow", what: 'Check the deploy', due: '2026-11-10' }))
+    ledgers.add('promises', promiseRow({ key: 'C2:2.2', quote: "I'll send it on Friday", what: 'Send the report', due: '2026-11-13' }))
+    const notes: string[] = []
+    const d = ownerDigests({ dir, ledgers, store: fakeStore(), placeOf: k => k, costTracked: false, expireHours: () => 72, notify: async t => { notes.push(t); return true } })
+    await d.dailyNote(now)
+    assert.match(notes[0]!, /You said you would \(1\)\*\n• C1:1\.1: Check the deploy/)
+    assert.doesNotMatch(notes[0]!, /Send the report/)
+    assert.deepEqual(duePromises(ledgers.text('promises'), '2026-11-13').map(p => p.what), ['Send the report'])
   })
 })
