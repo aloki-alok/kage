@@ -779,3 +779,26 @@ test("while the owner is away, a listed teammate's question in a channel reaches
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test("the owner's tagged bare yes in a thread answers its card and starts no task; a longer tagged message is a task", async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kage-tagged-card-'))
+  const asked: unknown[][] = [], marks: string[] = [], delivered: string[] = []
+  try {
+    const base = threadClient([])
+    const client = { ...base, reactions: { add: async (o: { name: string }) => { marks.push(o.name); return { ok: true } }, remove: async () => ({ ok: true }) } }
+    const bot = { ...client, auth: { test: async () => ({ team_id: 'TTEST', user_id: 'UBOT1' }) } }
+    const slack = await connectSlack({
+      dir, appToken: 'test', userToken: 'test', bot: bot as never, user: client as never,
+      name: 'kage', title: 'Kage', teammates: ['UTEST2'], apps: [],
+      hub: { posted: () => '', handled: () => {}, heard: () => {}, ownerWrote: () => {}, threadVerdict: (...a: unknown[]) => { asked.push(a); return a[2] === 'yes' ? 'allow' : undefined }, deliver: (_c: unknown, t: { content: string }) => { delivered.push(t.content); return 'sent' } } as never,
+    })
+    await slack.replay('s1', JSON.stringify({ type: 'message', channel: 'CTEST2', ts: '7.8', thread_ts: '7.7', user: 'UTEST1', client_msg_id: 'm1', text: '<@UBOT1> yes' }))
+    await slack.replay('s2', JSON.stringify({ type: 'message', channel: 'CTEST2', ts: '7.9', thread_ts: '7.7', user: 'UTEST1', client_msg_id: 'm2', text: '<@UBOT1> yes and check the logs' }))
+    assert.deepEqual(asked, [['CTEST2', '7.7', 'yes', true], ['CTEST2', '7.7', 'yes and check the logs', true]])
+    assert.ok(marks.includes('white_check_mark'))
+    assert.equal(delivered.length, 1)
+    assert.match(delivered[0]!, /yes and check the logs/)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})

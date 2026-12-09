@@ -199,7 +199,7 @@ You get 🥷 on your message when Kage picks it up. Then 🗡️ means a quick a
 
 When Claude needs your permission (an edit, a risky command), the prompt also comes to your DM with the bot. Answer there or in the terminal: whichever comes first wins.
 
-Reply `yes` or `no` in the card's thread. You can also answer in the Slack thread the card came from, with no tag, when that thread has one open card: write "go ahead", "run it" or "approved" to allow it, and "don't run it" or "deny" to deny it. Kage marks your message with ✅ or ❌. A bare "yes", "ok", "no", "lgtm" or "stop" there answers nothing, because it may be meant for your teammate. No other person's words answer a card. If a preview is too long to show in full, the card says how much is hidden: deny it and check in the terminal.
+Reply `yes` or `no` in the card's thread. You can also answer in the Slack thread the card came from, when that thread has one open card. If you already wrote in that thread, Kage posts one line there that names what waits, with no preview. Tag Kage and write a bare `yes`, `ok`, `lgtm` or `no` to answer the card. A longer tagged message stays a normal task, so a second request is never lost. With no tag, write "go ahead", "run it" or "approved" to allow it, and "don't run it" or "deny" to deny it. An untagged bare "yes", "ok", "lgtm" or "stop" answers nothing, because it may be meant for your teammate. Kage marks your answer with ✅ or ❌. While Kage's own question waits on you in that thread, your words there answer no card, so your answer goes to the question. No other person's words answer a card. If a preview is too long to show in full, the card says how much is hidden: deny it and check in the terminal.
 
 ## Security
 

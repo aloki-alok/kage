@@ -4,6 +4,7 @@ import type { WebClient } from '@slack/web-api'
 import { mkdirSync } from 'node:fs'
 import { z } from 'zod'
 import { log } from './log.ts'
+import { cardLine } from '../core/thread-answer.ts'
 import type { AfkCommand } from '../core/afk.ts'
 import type { Schedule } from '../core/cron.ts'
 import type { TuneArg } from './probe-jobs.ts'
@@ -168,7 +169,7 @@ export function sessionTools(o: SessionOptions) {
     tools,
     instructions: instructions(Title, o.memory, !!o.browser, o.kagelet ? { kagelet: o.kagelet } : o.dreaming ? { dreaming: o.dreaming } : undefined),
     onTask: (m: Task) => onTask(t, m),
-    askOwner: (p: { id: string; tool: string; description: string; preview: string }) => askOwner(t, p),
+    askOwner: (p: { id: string; tool: string; description: string; preview: string; thread?: { channel: string; thread_ts: string } }) => askOwner(t, p),
   }
 }
 
@@ -275,7 +276,7 @@ function onTask(t: Thread, m: Task) {
   links.set(key, m.meta.permalink || m.meta.place)
 }
 
-async function askOwner(t: Thread, p: { id: string; tool: string; description: string; preview: string }) {
+async function askOwner(t: Thread, p: { id: string; tool: string; description: string; preview: string; thread?: { channel: string; thread_ts: string } }) {
   const { o, bot, append } = t
   const MAX = 2500
   const description = slackPlain((p.description.length > 400 ? `${p.description.slice(0, 400)}...` : p.description).replaceAll('```', "'''").replace(/\s*\n\s*/g, ' '))
@@ -287,4 +288,8 @@ async function askOwner(t: Thread, p: { id: string; tool: string; description: s
   })
   append('posted', [o.botDm(), r.ts!, 'card', p.id])
   o.cardOut?.({ id: p.id, tool: p.tool, description, place: t.where, preview })
+  if (p.thread) void bot.chat.postMessage({ channel: p.thread.channel, thread_ts: p.thread.thread_ts, text: cardLine(p.tool), unfurl_links: false }).then(
+    m => append('posted', [p.thread!.channel, m.ts!, 'card-line', `${p.thread!.channel}:${p.thread!.thread_ts}`]),
+    e => log('could not show the card in the thread', e?.data?.error ?? e),
+  )
 }
