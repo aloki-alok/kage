@@ -127,3 +127,19 @@ describe('a promise the dream found comes back on its day (#855)', () => {
     assert.deepEqual(duePromises(ledgers.text('promises'), '2026-11-13').map(p => p.what), ['Send the report'])
   })
 })
+
+describe('a mention the owner left unanswered for 2 hours is in the note once (#854)', () => {
+  test('an old unanswered mention is listed and then marked shown, an answered one is not', async () => {
+    const dir = mkdtempSync(`${tmpdir()}/digests-`)
+    const ledgers = openLedgers(dir, () => '2026-11-10T01:00:00Z')
+    ledgers.add('mentions', ['mention', 'C1:1.1', 'UTEAM0001', '<@UOWNER001> billing bug?'])
+    ledgers.add('mentions', ['mention', 'C2:2.2', 'UTEAM0002', '<@UOWNER001> deploy window?'])
+    ledgers.add('mentions', ['reply', 'C2:2.2'])
+    const notes: string[] = []
+    const d = ownerDigests({ dir, ledgers, store: fakeStore(), placeOf: k => k, costTracked: false, expireHours: () => 72, notify: async t => { notes.push(t); return true } })
+    await d.dailyNote(now)
+    assert.match(notes[0]!, /Mentioned, no reply from you \(1\)\*\n• <@UTEAM0001> in C1:1\.1: <@UOWNER001> billing bug\?/)
+    assert.doesNotMatch(notes[0]!, /deploy window/)
+    assert.match(ledgers.text('mentions'), /\tshown\tC1:1\.1/)
+  })
+})

@@ -11,6 +11,7 @@ import { askedFrom, cardAt, postedBy } from '../../core/ledgers.ts'
 import type { Delivery } from '../../core/sessions.ts'
 import type { Task } from '../../core/task.ts'
 import { startAfk } from './afk.ts'
+import { mentionEvent, type MentionEvent } from '../../core/mentions.ts'
 import { sayAsOwner } from './say.ts'
 import { keepSocketUp, writeSlackStatus } from './socket.ts'
 import { slackHttp, type SlackIntake } from './http.ts'
@@ -39,6 +40,7 @@ export type Hub = {
   sent?(kind: string, channel: string): void
   noted?(text: string): void
   ownerWrote?(chat: string, thread: string, text: string): void
+  mention?(e: MentionEvent): void
   threadVerdict?(chat: string, thread: string, text: string, tagged?: boolean): 'allow' | 'deny' | undefined
   ownerInbox?(c: { action: 'send' | 'skip'; n: number }): Promise<string>
   kageletsIn?(chat: string, thread: string): { name: string; people: string[] }[]; kageletAsk?(chat: string, thread: string, name: string, from: string, text: string): string
@@ -168,6 +170,8 @@ async function onMessage(k: Slack, m: SlackMessage, failed: (task: Task) => Prom
   const { o, ids } = k
   if (isChannelPost(k, m)) try { o.hub.channelPost?.(postOf(k, m)) } catch (e) { log('channel post hook failed', e) }
   k.afk?.heard(m)
+  const mention = mentionEvent(m, ids)
+  if (mention) o.hub.mention?.(mention)
   const thread = `${m.channel}:${m.thread_ts ?? m.ts}`
   const t = classify(m, ids, cardOf(k, m), m.thread_ts ? o.hub.kageletsIn?.(m.channel, m.thread_ts) ?? [] : [])
   if (t.kind === 'kagelet-ask') { const said = o.hub.kageletAsk?.(m.channel, m.thread_ts!, t.name, m.user!, t.text); if (said) await k.bot.chat.postMessage({ channel: m.channel, thread_ts: m.thread_ts!, text: said }).then(() => o.hub.sent?.('notice:kagelet-ask', m.channel), () => {}); return }
