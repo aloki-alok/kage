@@ -211,7 +211,7 @@ function tuneJobTool(c: ToolContext, jobs: Jobs): KageTool {
       cron: s.optional(), command: s.optional(),
       ignore: z.array(z.string()).optional(), reads: z.array(z.string()).optional(), writes: z.array(z.string()).optional(),
       needs: z.array(z.string()).optional().describe('the full list of MCP tools the job needs; [] clears it'),
-      lane: z.literal(true).optional().describe('true moves a job that runs in this thread into its own lane, so its runs stop replaying this thread\'s history. Use it only when the job\'s prompt says all it needs'),
+      lane: z.literal(true).optional().describe('true moves a job that runs in this thread into its own lane, so its runs stop replaying this thread\'s history. Use it only when the job\'s prompt says all it needs. Only the owner\'s own task may set it'),
     },
     async run(args: Record<string, unknown>) {
       const { id, channel: _c, thread_ts: _t, ...change } = args as { id: string } & Record<string, unknown>
@@ -219,6 +219,7 @@ function tuneJobTool(c: ToolContext, jobs: Jobs): KageTool {
       if (!Object.keys(change).length) return { isError: true, text: 'nothing to change: give needs, lane, cron, command, ignore, reads or writes' }
       const temp = tempRefusal(c, args, typeof change.command === 'string' ? change.command : undefined)
       if (temp) return temp
+      if (change.lane && !c.ownerOnly(args)) return { isError: true, text: 'only the owner\'s own task may move a job to its own lane: a job the owner made runs there at the owner\'s trust. Ask the owner in this thread.' }
       if (!c.ownerOnly(args)) {
         const why = await probeCard(c, `Change job ${id}: ${Object.entries(change).map(([k, v]) => `${k} to ${JSON.stringify(v)}`).join(', ')}. Kage runs the command on its clock, as you, with no model. A path in reads or writes is not pinned, so a script listed there can change with no new yes.`, { id, ...change })
         if (why) return { isError: true, text: why }

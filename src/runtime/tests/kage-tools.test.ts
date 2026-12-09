@@ -432,6 +432,20 @@ describe("a session's Kage tools", () => {
     }
     assert.equal(cards.length, 1)
   })
+  test('tune_job lane: only the owner\'s own task moves a job to its own lane, because a job the owner made runs there at the owner\'s trust', async () => {
+    const cards: string[] = []
+    const base = { channel: 'C1', thread_ts: '5.5', id: 'j1', lane: true }
+    const mate = setup({ approve: async (_t: string, d: string) => { cards.push(d); return true } })
+    mate.t.onTask(mate.task({ fromOwner: false }))
+    const refused = await mate.call('tune_job', base)
+    assert.equal(refused.isError, true)
+    assert.match(refused.text, /owner's own task/)
+    assert.deepEqual([mate.tuned, cards], [[], []])
+    const owner = setup()
+    owner.t.onTask(owner.task())
+    assert.match((await owner.call('tune_job', base)).text, /tuned/)
+    assert.deepEqual(owner.tuned, [['j1', { lane: true }]])
+  })
   test('a channel job is stored with a channel trigger and no clock, and bots wake it unless asked otherwise', async () => {
     const s = setup({ approve: async () => true })
     s.t.onTask(s.task({ fromOwner: true }))
