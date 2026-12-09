@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { APP_STREAMED } from '../../src/core/app-contract.ts';
 import { notify, setBadge } from '../host/alerts.ts';
-import { alertsBetween, badgeCount } from '../hub-client/alerts.ts';
+import { alertsBetween, badgeCount, ownerAlerts, runnerAlert } from '../hub-client/alerts.ts';
 import { Shell } from '../design/Shell.tsx';
 import { Kbd } from '../design/Button.tsx';
 import { Banner, EmptyState, Skeleton } from '../design/Feedback.tsx';
-import { fetchHealth, type Health } from '../hub-client/health.ts';
+import { fetchHealth, type Health, type Runner } from '../hub-client/health.ts';
 import { openLive } from '../hub-client/live.ts';
 import { MAIN_ROW, readSidebar, rowId, type Sidebar } from '../hub-client/sidebar.ts';
 import { sideParts, useNavState, type Home } from './SidebarNav.tsx';
@@ -14,6 +14,9 @@ import { useInbox } from './useInbox.ts';
 import { NewChat } from './NewChat.tsx';
 import { Connectors } from './Connectors.tsx';
 import { Decide, useDecisions } from './Decide.tsx';
+import { Alerts } from './Alerts.tsx';
+import { Settings } from './Settings.tsx';
+import { Tabs } from '../design/Tabs.tsx';
 import type { SideRow } from '../hub-client/sidebar.ts';
 import styles from './App.module.css';
 
@@ -40,6 +43,8 @@ function Body({ health, trouble, checking, onRetry }: { health: Health | undefin
 
 const TROUBLE_RECHECK_MS = 5_000;
 const DOWN_RECHECK_MS = 10_000;
+const READY_RECHECK_MS = 15_000;
+const UNKNOWN: Runner = { state: 'unknown' };
 const EMPTY: Sidebar = { pinned: MAIN_ROW, needs: [], chats: [], known: [], jobs: [], kagelets: [], connectors: [] };
 
 function homeStatus(sidebar: Sidebar, cards: number): Home {
@@ -73,14 +78,21 @@ function useLiveSidebar(on: boolean, attempt: number, onTrouble: (why: string) =
   return { sidebar, complete: APP_STREAMED.every(t => answers.has(t)) };
 }
 
-function useAlerts(sidebar: Sidebar | undefined, complete: boolean, cards: number) {
+function useAlerts(sidebar: Sidebar | undefined, complete: boolean, cards: number, runner: Runner) {
   const seen = useRef<Sidebar>(undefined);
+  const ran = useRef<Runner>(undefined);
   useEffect(() => {
     if (!sidebar || !complete) return;
     for (const a of alertsBetween(seen.current, sidebar)) notify(a.title, a.body);
     seen.current = sidebar;
   }, [sidebar, complete]);
-  const count = badgeCount(sidebar, cards);
+  useEffect(() => {
+    if (runner.state === 'unknown') return;
+    const a = runnerAlert(ran.current, runner);
+    if (a) notify(a.title, a.body);
+    ran.current = runner;
+  }, [runner]);
+  const count = badgeCount(sidebar, cards, runner);
   useEffect(() => setBadge(count), [count]);
 }
 
@@ -97,7 +109,7 @@ function useNewChatKey(on: boolean, start: () => void) {
   }, [on, start]);
 }
 
-export function App() {
+function useHealth() {
   const [health, setHealth] = useState<Health>();
   const [checking, setChecking] = useState(false);
   const [trouble, setTrouble] = useState<string>();
@@ -117,15 +129,22 @@ export function App() {
   const onFine = useCallback(() => setTrouble(undefined), []);
   const retry = useCallback(() => { setTrouble(undefined); setAttempt(n => n + 1); check(); }, [check]);
   useEffect(() => {
-    if (health?.kind !== 'hub-down' && health?.kind !== 'closed') return;
-    const again = setInterval(check, DOWN_RECHECK_MS);
+    if (!health || health.kind === 'signed-out' || health.kind === 'failed') return;
+    const again = setInterval(health.kind === 'ready' ? () => void fetchHealth().then(next => { if (next.kind === 'ready') setHealth(next); }) : check, health.kind === 'ready' ? READY_RECHECK_MS : DOWN_RECHECK_MS);
     return () => clearInterval(again);
-  }, [health, check]);
+  }, [health?.kind, check]);
+  return { health, checking, trouble, check, onTrouble, onFine, retry, attempt };
+}
+
+export function App() {
+  const { health, checking, trouble, check, onTrouble, onFine, retry, attempt } = useHealth();
   const { sidebar, complete } = useLiveSidebar(health?.kind === 'ready', attempt, onTrouble, onFine);
   const { cards, notes, names, answered } = useInbox(health?.kind === 'ready');
-  useAlerts(sidebar, complete, cards.length);
+  const runner = health?.kind === 'ready' ? health.runner : UNKNOWN;
+  useAlerts(sidebar, complete, cards.length, runner);
   const [openRow, setOpenRow] = useState<SideRow>();
-  const [view, setView] = useState<'row' | 'new' | 'connectors' | 'decide'>('row');
+  const [view, setView] = useState<'row' | 'new' | 'connectors' | 'decide' | 'alerts' | 'settings'>('row');
+  const [tabKeys, setTabKeys] = useState(false);
   const ready = health?.kind === 'ready';
   const decisions = useDecisions(sidebar, cards);
   const compose = useCallback(() => { setView('new'); setOpenRow(undefined); }, []);
@@ -139,14 +158,20 @@ export function App() {
   const side = sidebar ? sideParts({
     nav, sidebar, home: homeStatus(sidebar, cards.length), selected: view === 'decide' ? decisions.current?.id : view !== 'row' || !row ? undefined : rowId(row),
     composing: view === 'new', onNew: ready ? compose : undefined, onSelect: open, connectorsOpen: view === 'connectors', onConnectors: () => setView('connectors'),
+    settingsOpen: view === 'settings', onSettings: () => setView('settings'),
   }) : { body: undefined };
+  const alerts = sidebar ? ownerAlerts({ cards, needs: sidebar.needs, runner, notes }) : [];
+  const homeTabs = <Tabs label="Kage" current={view === 'alerts' ? 'alerts' : 'conversation'} focused={tabKeys} onChange={(tab, byKeys) => { setTabKeys(byKeys); if (tab === 'alerts') setView('alerts'); else openChat(sidebar?.pinned ?? MAIN_ROW); }}
+    tabs={[{ id: 'conversation', label: 'Conversation' }, { id: 'alerts', label: 'Alerts', count: alerts.length }]} />;
 
   const places = sidebar ? [...sidebar.chats.flatMap(group => group.rows), ...sidebar.kagelets, ...sidebar.jobs] : [];
   const placeOf = (key: string) => places.find(r => r.key === key || r.opens?.includes(key))?.title;
   if (ready && view === 'connectors') return <Connectors side={side} />;
+  if (ready && view === 'settings') return <Settings side={side} runner={runner} checking={checking} onCheck={check} />;
+  if (ready && view === 'alerts') return <Alerts side={side} tabs={homeTabs} alerts={alerts} placeOf={placeOf} onDecide={decide} onSettings={() => setView('settings')} />;
   if (ready && view === 'decide') return <Decide side={side} decisions={decisions} placeOf={placeOf} onCardAnswered={answered} onOpenChat={openChat} />;
   if (ready && view === 'new') return <NewChat side={side} sidebar={sidebar} approvals={cards.length} onOpen={open} onDecide={() => decide()} onStarted={(key, title) => open({ kind: 'chat', key, title, mark: 'work', meta: 'now', opens: [key] })} />;
-  if (ready && row && sidebar) return <ChatScreen side={side} row={row} sidebar={sidebar} cards={{ all: cards, placeOf, answered }} notes={notes} names={names} onOpen={open} />;
+  if (ready && row && sidebar) return <ChatScreen side={side} row={row} sidebar={sidebar} cards={{ all: cards, placeOf, answered }} notes={notes} names={names} onOpen={open} tabs={row.kind === 'main' ? homeTabs : undefined} />;
   return (
     <Shell side={side} title="Kage">
       <Body health={health} trouble={trouble} checking={checking} onRetry={retry} />

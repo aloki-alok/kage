@@ -1,0 +1,5 @@
+.note { font-size: 13px; color: var(--text-2); overflow-wrap: anywhere; }
+.note > div { font-size: inherit; line-height: 1.5; }
+.note p, .note blockquote { margin: 0; font-size: inherit; line-height: 1.5; }
+.note blockquote { margin-top: 4px; padding-left: 10px; border-left: 2px solid var(--hair); }
+.act { display: flex; }

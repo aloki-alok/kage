@@ -74,9 +74,9 @@ export function useNavState() {
 export type NavState = ReturnType<typeof useNavState>;
 export type Home = { needs: number; working: number };
 
-type SideProps = { nav: NavState; sidebar: Sidebar; home: Home; composing: boolean; onNew?: () => void; connectorsOpen: boolean; onConnectors: () => void } & Open;
+type SideProps = { nav: NavState; sidebar: Sidebar; home: Home; composing: boolean; onNew?: () => void; connectorsOpen: boolean; onConnectors: () => void; settingsOpen: boolean; onSettings: () => void } & Open;
 
-export function sideParts({ nav, sidebar, home, composing, onNew, connectorsOpen, onConnectors, ...open }: SideProps): SideParts {
+export function sideParts({ nav, sidebar, home, composing, onNew, connectorsOpen, onConnectors, settingsOpen, onSettings, ...open }: SideProps): SideParts {
   const off = sidebar.connectors.filter(r => r.meta !== 'on').length;
   return {
     tools: <>
@@ -87,6 +87,7 @@ export function sideParts({ nav, sidebar, home, composing, onNew, connectorsOpen
     foot: <>
       <NavLink label="Automations" current={nav.automations} onClick={() => nav.setAutomations(on => !on)} />
       {sidebar.connectors.length > 0 && <NavLink label="Connectors" current={connectorsOpen} onClick={onConnectors} />}
+      <NavLink label="Settings" current={settingsOpen} onClick={onSettings} />
       {off > 0 && <span className={styles.footMeta}>{off} off</span>}
     </>,
   };
