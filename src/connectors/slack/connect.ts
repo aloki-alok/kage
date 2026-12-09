@@ -245,9 +245,14 @@ async function awayHandOff(k: Slack, m: SlackMessage, brief: string): Promise<bo
   if (!m.user || !k.ids.teammates.includes(m.user) || m.channel_type === 'im' || m.channel_type === 'mpim') return false
   const member = await k.bot.conversations.info({ channel: m.channel }).then(r => r.channel?.is_member === true, () => false)
   if (!member) return false
-  const task = await deliverTask(k, m, { kind: 'task', text: `${brief}\n\n${m.text ?? ''}` })
-  if (task) k.react(task.origin.channel, task.origin.ts, FAILED)
-  return !task
+  try {
+    const task = await deliverTask(k, m, { kind: 'task', text: `${brief}\n\n${m.text ?? ''}` })
+    if (task) k.react(task.origin.channel, task.origin.ts, FAILED)
+    return !task
+  } catch (e) {
+    log('afk hand-off failed, the stand-in takes it', m.channel, e)
+    return false
+  }
 }
 
 async function deliverTask(k: Slack, m: SlackMessage, t: TaskTrigger, pickedUp?: Promise<boolean>): Promise<Task | undefined> {

@@ -131,9 +131,16 @@ async function judge(away: Away, p: Seen) {
   away.save()
   log('afk triage', key, out.urgency, act)
   if (act.call) phone(o, who, place, where, out.note)
-  if (!outside && out.urgency !== 'low' && await o.handOff?.(msg, awayBrief({ owner: o.ownerName, until: when(before.until, before.tz), title: o.title, who }))) return
+  if (!outside && out.urgency !== 'low' && await handedOff(away, s, key, msg, awayBrief({ owner: o.ownerName, until: when(before.until, before.tz), title: o.title, who }))) return
   if (!act.post || !out.reply) return
   await replyFor(away, s, p, { who, place, where, all, out })
+}
+
+async function handedOff(away: Away, s: State, key: string, msg: SlackMessage, brief: string) {
+  if (!away.o.handOff || (s.replies[key] ?? 0) >= MAX_REPLIES || !await away.o.handOff(msg, brief)) return false
+  s.replies[key] = (s.replies[key] ?? 0) + 1
+  away.save()
+  return true
 }
 
 async function standIn(o: Options, before: State, x: { who: string; place: string; all: string; text: string }): Promise<Answer | null> {

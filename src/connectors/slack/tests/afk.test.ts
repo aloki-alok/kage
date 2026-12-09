@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import assert from 'node:assert/strict'
 import { startAfk } from '../afk.ts'
 import type { SlackMessage } from '../../../core/slack-message.ts'
-import type { Status } from '../../../core/afk.ts'
+import { MAX_REPLIES, type Status } from '../../../core/afk.ts'
 
 const ids = { owner: 'UOWN', bot: 'UBOT', botDm: 'DBOT', name: 'kage', team: 'TTEST' }
 const PRIOR: Status = { status_text: 'lunch', status_emoji: ':pizza:' }
@@ -120,5 +120,19 @@ test('while away, a low message starts no session, and a message no session take
       assert.equal(handed.length, urgency === 'low' ? 0 : 1, urgency)
       assert.deepEqual(s.posts, [], urgency)
     }
+  } finally { mock.timers.reset() }
+})
+
+test('one thread starts at most MAX_REPLIES sessions while the owner is away', async () => {
+  mock.timers.enable({ apis: ['setInterval', 'Date'], now: Date.UTC(2026, 0, 5, 9) })
+  try {
+    const handed: string[] = []
+    const s = stand('normal', { inside: true, handOff: async m => { handed.push(m.ts); return true } })
+    await s.afk.command({ kind: 'afk', minutes: 60, note: '' })
+    for (let i = 0; i < MAX_REPLIES + 3; i++) {
+      s.afk.heard(ping({ ts: `9.${i + 2}`, thread_ts: '9.1', text: `<@UOWN> one more thing ${i}` }))
+      await settle()
+    }
+    assert.equal(handed.length, MAX_REPLIES)
   } finally { mock.timers.reset() }
 })
