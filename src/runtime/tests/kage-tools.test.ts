@@ -918,6 +918,18 @@ describe("a session's Kage tools", () => {
     assert.match((await s.call('reply', { channel: 'github', thread_ts: 'gh:acme/app/7', text: 'only for you', private: true })).text, /^sent via/)
     assert.deepEqual(s.out, ['gh fixed'])
   })
+  test('a Slack reply that finishes the task is also handed to the hub for the issue it came from, and an ack, a question, a quick answer or a private reply is not', async () => {
+    const s = setup()
+    s.t.onTask(s.task())
+    await s.call('reply', { channel: 'C1', thread_ts: '5.5', text: 'On it', mark: 'ack' })
+    await s.call('reply', { channel: 'C1', thread_ts: '5.5', text: 'Which repo?', mark: 'question' })
+    await s.call('reply', { channel: 'C1', thread_ts: '5.5', text: 'quick', mark: 'answer' })
+    await s.call('reply', { channel: 'C1', thread_ts: '5.5', text: 'secret', private: true })
+    assert.deepEqual(s.out, [])
+    await s.call('reply', { channel: 'C1', thread_ts: '5.5', text: 'Fixed in a1b2c3d.', mark: 'done' })
+    await s.call('reply', { channel: 'C1', thread_ts: '5.5', text: 'Again.' })
+    assert.deepEqual(s.out, ['ghtag Fixed in a1b2c3d.', 'ghtag Again.'])
+  })
   test('a Mac chat reply stays in the app: nothing is posted to Slack or handed to a connector', async () => {
     const s = setup()
     s.t.onTask(s.task({ channel: 'mac', thread_ts: 'm1' }))

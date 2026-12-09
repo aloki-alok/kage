@@ -270,7 +270,7 @@ test('kage top runs, pauses, resumes and removes a kagelet through the manager; 
 
 test('a reply goes only to a conversation of its own channel: a text never reaches a voice, mail or WhatsApp session, nor they a text one', () => {
   const got: string[] = []
-  const o = { mail: (k: string) => got.push(`mail ${k}`), wa: (k: string) => got.push(`wa ${k}`), voice: (k: string, t: string) => got.push(`voice ${k} ${t}`), sms: (k: string, t: string) => got.push(`sms ${k} ${t}`), gh: (k: string, t: string) => got.push(`gh ${k} ${t}`) }
+  const o = { mail: (k: string) => got.push(`mail ${k}`), wa: (k: string) => got.push(`wa ${k}`), voice: (k: string, t: string) => got.push(`voice ${k} ${t}`), sms: (k: string, t: string) => got.push(`sms ${k} ${t}`), gh: (k: string, t: string) => got.push(`gh ${k} ${t}`), ghtag: (k: string, t: string) => got.push(`ghtag ${k} ${t}`) }
   routeReply('voice:abc', { type: 'voice', text: 'hi' }, o)
   routeReply('mail:<a@b>', { type: 'voice', text: 'x' }, o)
   routeReply('wa:1', { type: 'voice', text: 'x' }, o)
@@ -280,5 +280,6 @@ test('a reply goes only to a conversation of its own channel: a text never reach
   routeReply('sms:7', { type: 'wa', text: 'x' }, o)
   routeReply('gh:acme/app/7', { type: 'gh', text: 'fixed' }, o)
   routeReply('sms:7', { type: 'gh', text: 'x' }, o)
-  assert.deepEqual(got, ['voice voice:abc hi', 'sms sms:7 open at 9', 'gh gh:acme/app/7 fixed'])
+  routeReply('DB:100', { type: 'ghtag', text: 'answer' }, o)
+  assert.deepEqual(got, ['voice voice:abc hi', 'sms sms:7 open at 9', 'gh gh:acme/app/7 fixed', 'ghtag DB:100 answer'])
 })
