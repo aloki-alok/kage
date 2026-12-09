@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process'
 import { readFileSync, statSync, writeFileSync } from 'node:fs'
 import { log } from '../runtime/log.ts'
 import { selfReview } from '../core/ledgers.ts'
-import { chatText, dreamDue, dreamTask, openFlags, stalledResults, threadsSince, workResultLines, type Dismissal, type DreamLesson, type DreamLimits, type Trend, type WorkResult } from '../core/dream.ts'
+import { DREAM_KEY, chatText, dreamDue, dreamTask, openFlags, stalledResults, threadsSince, workResultLines, type Dismissal, type DreamLesson, type DreamLimits, type Trend, type WorkResult } from '../core/dream.ts'
 import { applyLessons } from '../runtime/dream-lessons.ts'
 import { dreamInput, dreamsDue, kageletDreamTask } from '../core/kagelets/memory.ts'
 import { kageletRows } from '../core/kagelets/kagelet.ts'
@@ -28,6 +28,7 @@ type Options = {
   paused: () => boolean; quiet: (now: number) => boolean
   deliver: (c: Conversation, task: Task, place: string, lane: Lane) => string | undefined
   toSession: (key: string, task: Task) => string | undefined
+  startFresh: (key: string) => void
   limits: () => DreamLimits
   trends?: () => (Omit<Trend, 'place'> & { key: string })[]
   workResults?: (links: { key: string; ref: string }[], since: string) => Promise<(Omit<WorkResult, 'place'> & { key: string })[]>
@@ -74,6 +75,7 @@ async function dream(d: Dreams, now: number) {
     scheduled: true,
   })
   log('dream starts, memory saved to', snap)
+  o.startFresh(DREAM_KEY)
   if (o.deliver(c, task, task.meta.place, 'side-dream') !== 'failed') writeFileSync(d.dreamt, String(now), { mode: 0o600 })
 }
 
