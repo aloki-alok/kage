@@ -205,17 +205,18 @@ function tuneJobTool(c: ToolContext, jobs: Jobs): KageTool {
   const { s } = c
   return {
     name: 'tune_job',
-    description: 'Change a job of this thread: the MCP tools it needs (any job), or a probe job\'s ignore regexes, reads, writes, command or cron. A command on a recurring clock job with no probe makes it a probe job. Only the owner\'s task may call it, or a teammate\'s task with the owner\'s yes on a card. A run woken by a job may never call it: it puts the change it suggests in its report. A new ignore or command restarts the job\'s baseline, so it wakes nothing by itself.',
+    description: 'Change a job of this thread: the MCP tools it needs or its own lane (any job), or a probe job\'s ignore regexes, reads, writes, command or cron. A command on a recurring clock job with no probe makes it a probe job. Only the owner\'s task may call it, or a teammate\'s task with the owner\'s yes on a card. A run woken by a job may never call it: it puts the change it suggests in its report. A new ignore or command restarts the job\'s baseline, so it wakes nothing by itself.',
     shape: {
       id: s.describe('the job id'), channel: s.describe('channel attribute from the task tag'), thread_ts: s.describe('thread_ts attribute from the task tag'),
       cron: s.optional(), command: s.optional(),
       ignore: z.array(z.string()).optional(), reads: z.array(z.string()).optional(), writes: z.array(z.string()).optional(),
       needs: z.array(z.string()).optional().describe('the full list of MCP tools the job needs; [] clears it'),
+      lane: z.literal(true).optional().describe('true moves a job that runs in this thread into its own lane, so its runs stop replaying this thread\'s history. Use it only when the job\'s prompt says all it needs'),
     },
     async run(args: Record<string, unknown>) {
       const { id, channel: _c, thread_ts: _t, ...change } = args as { id: string } & Record<string, unknown>
       if (c.jobRun()) return { isError: true, text: 'refused: a job\'s own run may not change its trigger. Put the change you suggest in your report: the owner or a teammate applies it.' }
-      if (!Object.keys(change).length) return { isError: true, text: 'nothing to change: give needs, cron, command, ignore, reads or writes' }
+      if (!Object.keys(change).length) return { isError: true, text: 'nothing to change: give needs, lane, cron, command, ignore, reads or writes' }
       const temp = tempRefusal(c, args, typeof change.command === 'string' ? change.command : undefined)
       if (temp) return temp
       if (!c.ownerOnly(args)) {

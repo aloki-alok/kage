@@ -188,6 +188,7 @@ function schedulesOf(db: DatabaseSync) {
     const r = db.prepare('select job_state from schedules where id = ?').get(id) as { job_state: string | null } | undefined
     return r?.job_state ? JSON.parse(r.job_state) : { fails: 0 }
   },
+  moveToLane(id: string) { db.prepare('update schedules set lane = 1 where id = ?').run(id) },
   setNeeds(id: string, needs: string[]) { db.prepare('update schedules set needs = ? where id = ?').run(needs.length ? JSON.stringify(needs) : null, id) },
   setJobState(id: string, state: JobState) { db.prepare('update schedules set job_state = ? where id = ?').run(JSON.stringify(state), id) },
   moveSchedule(id: string, from: string, to: string, fromOwner: boolean): boolean {
