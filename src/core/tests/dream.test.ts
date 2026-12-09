@@ -130,6 +130,7 @@ test("on the SDK runner the dream sends the owner's promises with a due day, fro
   const t = dreamTask({ own: '/m/kage', owner: '/m/owner' }, [{ place: '#support', file: '/p/a.jsonl', key: 'C1:1.1' }], 'x', undefined, '', true)
   assert.match(t, /as promises: key, the owner's exact words as quote, what as one short line, due as YYYY-MM-DD/)
   assert.match(t, /Never a teammate's line or yours/)
+  assert.match(t, /Send each in the same call as replies: key, asked .* and quote as the owner's exact words/)
   assert.doesNotMatch(dreamTask({ own: '/m/kage', owner: '/m/owner' }, [{ place: '#support', file: '/p/a.jsonl', key: 'C1:1.1' }], 'x'), /promises/)
   assert.doesNotMatch(dreamTask({ own: '/m/kage', owner: '/m/owner' }, [], 'x', undefined, '', true), /promises/)
 })

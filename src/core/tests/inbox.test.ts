@@ -25,6 +25,11 @@ describe('the inbox lists what waits on the owner, with Kage\'s draft', () => {
     assert.match(text, /`skip 2`/)
   })
 
+  test('a draft that copies a past reply of the owner quotes that reply under it (#855)', () => {
+    const tsv = row('2026-12-08T10:00:00.000Z', 'open', 'C1:2.2', '', 'Sam asks to move the demo', '', '', '', '', 'Friday works.', 'Friday works if the build is green')
+    assert.match(inboxNote(inboxItems(tsv), k => k)!, /Draft: Friday works\.\n {3}Like your reply: "Friday works if the build is green"/)
+  })
+
   test('no open item means no note', () => {
     assert.equal(inboxNote([], () => ''), undefined)
   })
