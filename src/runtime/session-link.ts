@@ -21,12 +21,13 @@ import type { Updated } from './self-update.ts'
 import { awayCommand, type AfkCommand } from '../core/afk.ts'
 import type { scheduler } from './scheduler.ts'
 
-const REPLY_PREFIX: Record<ChannelReply['type'], string> = { mail: 'mail:', wa: 'wa:', voice: 'voice:', sms: 'sms:', gh: 'gh:' }
-type Replies = Record<ChannelReply['type'], (key: string, text: string) => void>
+const REPLY_PREFIX: Record<ChannelReply['type'], string> = { mail: 'mail:', wa: 'wa:', voice: 'voice:', sms: 'sms:', gh: 'gh:', ghtag: '' }
+type Reply = (key: string, text: string) => void
+type Replies = Record<Exclude<ChannelReply['type'], 'ghtag'>, Reply> & { ghtag?: Reply }
 const isReplyType = (t: unknown): t is ChannelReply['type'] => typeof t === 'string' && Object.hasOwn(REPLY_PREFIX, t)
 
 export function routeReply(key: string, m: ChannelReply, o: Replies) {
-  if (key.startsWith(REPLY_PREFIX[m.type])) o[m.type](key, m.text)
+  if (key.startsWith(REPLY_PREFIX[m.type])) o[m.type]?.(key, m.text)
 }
 
 const holdFile = (dir: string, key: string) => join(dir, 'held', encodeURIComponent(key))

@@ -319,3 +319,58 @@ test('a fix whose task could not be delivered is not counted as started', async 
     assert.deepEqual(t.store.load('github-fix-seen') ?? {}, {})
   } finally { t.gh.close() }
 })
+
+test('an owner tag ends with one comment on the issue, and a second finishing reply stays in Slack', async () => {
+  const t = await setup(0, 100, openStore(':memory:'), 0, 'shadow')
+  try {
+    commented.length = 0
+    await t.send(review(80, 'me'))
+    const key = t.tasks[0]!.key
+    assert.match(t.tasks[0]!.content, /final reply is also posted on the issue/)
+    assert.doesNotMatch(t.tasks[0]!.content, /Ask before you[^.]*comment on GitHub/)
+    await t.gh.commentTagged(key, 'The call drops because of the retry. Fixed in a1b2c3d.')
+    assert.deepEqual(commented, [{ path: '/repos/acme/app/issues/80/comments', body: { body: 'The call drops because of the retry. Fixed in a1b2c3d.' } }])
+    await t.gh.commentTagged(key, 'One more thing.')
+    assert.equal(commented.length, 1)
+  } finally { t.gh.close() }
+})
+
+test('two finishing replies at the same moment still post one comment', async () => {
+  const t = await setup(0, 100, openStore(':memory:'), 0, 'shadow')
+  try {
+    commented.length = 0
+    await t.send(review(84, 'me'))
+    const key = t.tasks[0]!.key
+    await Promise.all([t.gh.commentTagged(key, 'Done.'), t.gh.commentTagged(key, 'Done again.')])
+    assert.equal(commented.length, 1)
+  } finally { t.gh.close() }
+})
+
+test('a tagger who is not the owner never gets a comment, even on a thread the owner tagged before', async () => {
+  const t = await setup(0, 100, openStore(':memory:'), 0, 'shadow')
+  try {
+    commented.length = 0
+    await t.send(review(81, 'kim'))
+    await t.gh.commentTagged(t.tasks[0]!.key, 'Here is what kim asked.')
+    await t.send(review(82, 'me'))
+    await t.send(review(82, 'kim'))
+    await t.gh.commentTagged(t.tasks[2]!.key, 'Answer for kim.')
+    assert.deepEqual(commented, [])
+  } finally { t.gh.close() }
+})
+
+test('the owner tag is remembered across a restart, and a comment that fails tells the owner without throwing', async () => {
+  const store = openStore(':memory:')
+  const first = await setup(0, 100, store, 0, 'shadow')
+  await first.send(review(83, 'me'))
+  const key = first.tasks[0]!.key
+  first.gh.close()
+  const t = await setup(0, 100, store, 0, 'shadow')
+  try {
+    commented.length = 0
+    await t.send(installed('deleted', 41, 'me'), 'installation')
+    await t.gh.commentTagged(key, 'Done.')
+    assert.equal(commented.length, 0)
+    assert.match(t.told.at(-1)!, /could not post on acme\/app#83/)
+  } finally { t.gh.close() }
+})
