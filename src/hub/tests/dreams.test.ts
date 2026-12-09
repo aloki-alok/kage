@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { dreams } from '../dreams.ts'
 import { openStore } from '../../runtime/store.ts'
-import { DREAM_LIMITS } from '../../core/dream.ts'
+import { DREAM_KEY, DREAM_LIMITS } from '../../core/dream.ts'
 import { writeJob } from '../../runtime/kagelets/files.ts'
 
 test("the dream's lessons are read from tonight's thread transcripts, and the nightly cap holds across calls (#488)", () => {
@@ -19,7 +19,7 @@ test("the dream's lessons are read from tonight's thread transcripts, and the ni
   store.save('dream-threads', ['CTEST1:1.1', 'CTEST2:2.2'])
   const d = dreams({ dir: root, code: root, title: 'Kage', botDm: 'DTEST', mem: { own, owner: join(root, 'owner') }, project, kagelets: join(root, 'k'), kmem: {} as never, hasSdk: true,
     store, ledgers: { events: () => [], text: () => '' } as never, placeOf: k => k, paused: () => false, quiet: () => true,
-    deliver: () => 'sent', toSession: () => 'sent', limits: () => ({ ...DREAM_LIMITS, maxNew: 1 }) })
+    deliver: () => 'sent', toSession: () => 'sent', startFresh: () => {}, limits: () => ({ ...DREAM_LIMITS, maxNew: 1 }) })
   const ev = (a: string, b: string) => [{ key: 'CTEST1:1.1', quote: a }, { key: 'CTEST2:2.2', quote: b }]
   assert.match(d.lessons([{ kind: 'new', file: 'merge.md', text: 'Merge commits, never squash.', confidence: 0.9, evidence: ev('never squash-merge Kage PRs', 'no squash merges on this repo') }]), /^kept 1: merge\.md/)
   assert.match(d.lessons([{ kind: 'new', file: 'small.md', text: 'Keep commits small.', confidence: 0.9, evidence: ev('keep commits small please', 'keep commits small please') }]), /dropped 1: small\.md \(over 0 new lessons tonight\)/)
@@ -35,7 +35,7 @@ test("the dream's task lists the files in both memory folders, read by the hub a
   const sent: string[] = []
   const d = dreams({ dir: root, code: root, title: 'Kage', botDm: 'DTEST', mem: { own, owner }, project: join(root, 'proj'), kagelets: join(root, 'k'), kmem: {} as never, hasSdk: true,
     store: openStore(':memory:'), ledgers: { events: () => [], text: () => '' } as never, placeOf: k => k, paused: () => false, quiet: () => true,
-    deliver: (_c, task) => { sent.push(task.content); return 'sent' }, toSession: () => 'sent', limits: () => DREAM_LIMITS })
+    deliver: (_c, task) => { sent.push(task.content); return 'sent' }, toSession: () => 'sent', startFresh: () => {}, limits: () => DREAM_LIMITS })
   await d.dream(new Date(2026, 10, 4, 3, 0).getTime())
   assert.equal(sent.length, 1)
   assert.match(sent[0]!, /kage-note\.md 1 KB/)
@@ -48,13 +48,22 @@ function night(o: Partial<Opts> = {}) {
   const root = mkdtempSync(join(tmpdir(), 'kage-dreams-')), own = join(root, 'own'), owner = join(root, 'owner'), kagelets = join(root, 'k')
   mkdirSync(own); mkdirSync(owner)
   const store = openStore(':memory:')
-  const sent: string[] = []
+  const sent: string[] = [], started: string[] = []
   let result = 'sent'
   const base: Opts = { dir: root, code: root, title: 'Kage', botDm: 'DTEST', mem: { own, owner }, project: join(root, 'proj'), kagelets, kmem: { notes: () => [] } as never, hasSdk: true,
     store, ledgers: { events: () => [], text: () => '' } as never, placeOf: k => k, paused: () => false, quiet: () => true,
-    deliver: (_c, task) => { sent.push(task.content); return result }, toSession: (key, _t) => { sent.push(key); return result }, limits: () => DREAM_LIMITS }
-  return { root, store, sent, kagelets, d: (x: Partial<Opts> = {}) => dreams({ ...base, ...o, ...x }), fail: (r: string) => { result = r } }
+    deliver: (_c, task) => { started.push(`deliver ${task.content.length > 0}`); sent.push(task.content); return result }, toSession: (key, _t) => { sent.push(key); return result }, limits: () => DREAM_LIMITS,
+    startFresh: key => { started.push(`fresh ${key}`) } }
+  return { root, store, sent, started, kagelets, d: (x: Partial<Opts> = {}) => dreams({ ...base, ...o, ...x }), fail: (r: string) => { result = r } }
 }
+
+test("each night's dream starts in a fresh session, so it never replays the nights before it", async () => {
+  const n = night()
+  await n.d({ paused: () => true }).dream(NIGHT)
+  assert.deepEqual(n.started, [])
+  await n.d().dream(NIGHT)
+  assert.deepEqual(n.started, [`fresh ${DREAM_KEY}`, 'deliver true'])
+})
 
 test('a dream runs only when not paused, and the night counts as dreamt only once the task was delivered', async () => {
   const n = night()
@@ -119,7 +128,7 @@ test('a flagged lesson closes its flag as fixed or merged, a dismissal closes it
   const added: string[][] = []
   const ledgers = { events: () => [], text: (name: string) => name === 'flags' ? rows.map(r => ['2026-11-24T00:00:00.000Z', ...r].join('\t')).join('\n') : '', add: (name: string, cells: string[]) => { added.push([name, ...cells]) } }
   const d = dreams({ dir: root, code: root, title: 'Kage', botDm: 'DTEST', mem: { own, owner: join(root, 'owner') }, project, kagelets: join(root, 'k'), kmem: {} as never, hasSdk: true,
-    store, ledgers: ledgers as never, placeOf: k => k, paused: () => false, quiet: () => true, deliver: () => 'sent', toSession: () => 'sent', limits: () => DREAM_LIMITS })
+    store, ledgers: ledgers as never, placeOf: k => k, paused: () => false, quiet: () => true, deliver: () => 'sent', toSession: () => 'sent', startFresh: () => {}, limits: () => DREAM_LIMITS })
   const said = d.lessons([
     { kind: 'outdated', file: 'deploy.md', text: 'The deploy script is bin/ship now.', confidence: 0.9, flag: 'f1', evidence: [{ key: 'CTEST1:1.1', quote: 'ship the hotfix please' }] },
     { kind: 'new', file: 'hub-port.md', text: 'The hub listens on 3199.', confidence: 0.9, flag: 'f3', evidence: [{ key: 'CTEST1:1.1', quote: 'ship the hotfix please' }, { key: 'CTEST1:1.1', quote: 'the hub port is 3199 now' }] },
