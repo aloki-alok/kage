@@ -721,11 +721,13 @@ describe("a session's Kage tools", () => {
     const s = setup()
     s.t.onTask(s.task())
     await s.t.askOwner({ id: 'aekbe', tool: 'Bash', description: 'merge', preview: 'gh pr merge 1 --token sekrit', thread: { channel: 'C1', thread_ts: '5.5' } })
+    await new Promise(r => setImmediate(r))
     const inThread = s.posts.filter(p => p.channel === 'C1')
     assert.equal(inThread.length, 1)
     assert.match(inThread[0]!.text, /Waiting on the owner's yes to run Bash/)
     assert.doesNotMatch(inThread[0]!.text, /sekrit|gh pr merge/)
     assert.equal(s.posts.filter(p => p.channel === 'DBOT').length, 1)
+    assert.ok(!s.ledgers.text('posted').split('\n').some(l => l.split('\t')[1] === 'C1' && l.split('\t')[3] === 'bot'), 'the line is not logged as an answer')
   })
   test("a card's description is capped and its Slack markup defused, so a link cannot disguise what is approved", async () => {
     const s = setup()

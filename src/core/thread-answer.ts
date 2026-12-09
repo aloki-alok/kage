@@ -18,10 +18,11 @@ export function threadCardAnswer(cards: Card[], chat: string, thread: string, te
   return YES.test(plain) || (tagged && TAGGED_YES.test(plain)) ? { id, behavior: 'allow' } : NO.test(plain) || (tagged && TAGGED_NO.test(plain)) ? { id, behavior: 'deny' } : undefined
 }
 
-export const threadVerdicts = (cards: () => Card[], verdict: (id: string, behavior: Answer['behavior'], always?: true) => boolean) =>
+export const threadVerdicts = (o: { cards: () => Card[]; asked: (thread: string) => boolean; verdict: (id: string, behavior: Answer['behavior'], always?: true) => boolean }) =>
   (chat: string, thread: string, text: string, tagged?: boolean): Answer['behavior'] | undefined => {
-    const a = threadCardAnswer(cards(), chat, thread, text, tagged)
-    return a && verdict(a.id, a.behavior, a.always) ? a.behavior : undefined
+    if (o.asked(`${chat}:${thread}`)) return undefined
+    const a = threadCardAnswer(o.cards(), chat, thread, text, tagged)
+    return a && o.verdict(a.id, a.behavior, a.always) ? a.behavior : undefined
   }
 
 const SLACK_THREAD = /^([A-Z0-9]+):(\d+\.\d+)$/

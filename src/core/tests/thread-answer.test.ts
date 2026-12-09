@@ -40,13 +40,19 @@ describe('the owner answers a card by writing in the thread it came from', () =>
 
   test('the hub answers the matching card through the owner verdict, and reports nothing when the verdict finds no waiting card', () => {
     const calls: unknown[][] = []
-    const answer = threadVerdicts(() => [card('abcde', 'CTEST1:1.1')], (...a) => { calls.push(a); return a[0] === 'abcde' })
+    const answer = threadVerdicts({ cards: () => [card('abcde', 'CTEST1:1.1')], asked: () => false, verdict: (...a) => { calls.push(a); return a[0] === 'abcde' } })
     assert.equal(answer('CTEST1', '9.9', 'yes', true), undefined)
     assert.equal(answer('CTEST1', '1.1', 'go ahead'), 'allow')
     assert.equal(answer('CTEST1', '1.1', 'always'), 'allow')
     assert.equal(answer('CTEST1', '9.9', 'go ahead'), undefined)
     assert.deepEqual(calls, [['abcde', 'allow', undefined], ['abcde', 'allow', true]])
-    assert.equal(threadVerdicts(() => [card('gone', 'CTEST1:1.1')], () => false)('CTEST1', '1.1', 'go ahead'), undefined)
+    assert.equal(threadVerdicts({ cards: () => [card('gone', 'CTEST1:1.1')], asked: () => false, verdict: () => false })('CTEST1', '1.1', 'go ahead'), undefined)
+  })
+
+  test("while Kage's own question waits on the owner in that thread, his words there answer no card, tagged or not", () => {
+    const answer = threadVerdicts({ cards: () => [card('abcde', 'CTEST1:1.1')], asked: t => t === 'CTEST1:1.1', verdict: () => assert.fail('no card is answered') })
+    assert.equal(answer('CTEST1', '1.1', 'yes', true), undefined)
+    assert.equal(answer('CTEST1', '1.1', 'go ahead'), undefined)
   })
 })
 

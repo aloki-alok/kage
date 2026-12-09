@@ -288,8 +288,8 @@ async function askOwner(t: Thread, p: { id: string; tool: string; description: s
   })
   append('posted', [o.botDm(), r.ts!, 'card', p.id])
   o.cardOut?.({ id: p.id, tool: p.tool, description, place: t.where, preview })
-  if (p.thread) await bot.chat.postMessage({ channel: p.thread.channel, thread_ts: p.thread.thread_ts, text: cardLine(p.tool), unfurl_links: false }).then(
-    m => append('posted', [p.thread!.channel, m.ts!, 'bot', `${p.thread!.channel}:${p.thread!.thread_ts}`]),
+  if (p.thread) void bot.chat.postMessage({ channel: p.thread.channel, thread_ts: p.thread.thread_ts, text: cardLine(p.tool), unfurl_links: false }).then(
+    m => append('posted', [p.thread!.channel, m.ts!, 'card-line', `${p.thread!.channel}:${p.thread!.thread_ts}`]),
     e => log('could not show the card in the thread', e?.data?.error ?? e),
   )
 }
