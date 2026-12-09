@@ -59,7 +59,7 @@ export type SdkOptions = {
   onResult?: (key: string, totalUsd: number, resumed: boolean, limited: boolean, error?: string, tokens?: Tokens) => void
   onBlocked?: (key: string, turn: Task[], category: string | null) => void
   onDropped?: (key: string, turn: Task[], reason: string, kind: string) => void
-  onTurn?: (key: string, tasks: Task[], limit?: Limit, done?: true) => void
+  onTurn?: (key: string, tasks: Task[], limit?: Limit, done?: true, busy?: boolean) => void
   grantOf?: (key: string) => string[] | undefined; allowOf?: (key: string) => string[]; reviewHeld?: (key: string, command: string) => Promise<Review>
   onTool?: (key: string, tool: string, refused?: string) => void
   budgetOf?: (key: string) => number | undefined

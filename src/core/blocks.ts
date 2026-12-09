@@ -1,5 +1,6 @@
 import { senderOf, teammateOf } from './gate.ts'
 import type { Task } from './task.ts'
+import { unanswered } from './ledgers.ts'
 import { isOffSlack } from './conversations.ts'
 import { oneLine } from './text.ts'
 import { ADDED_BY_KAGE } from './chat.ts'
@@ -51,4 +52,12 @@ export function planBlock(turn: Task[], category: string | null): BlockPlan {
     close ? `I replied “${OFF_LIMITS}” and closed the thread to teammates. Reply in it to reopen it.` : 'Nothing was posted. The next message there starts fresh.',
   ].join('\n')
   return { ...(reply && { reply }), dm, close }
+}
+
+export function unpostedOnceIdle(waiting: Map<string, Task[]>, key: string, tasks: Task[], posted: string, busy?: boolean): Task[] {
+  const open = unanswered([...waiting.get(key) ?? [], ...tasks], posted).filter(answersInThread)
+  waiting.delete(key)
+  if (!busy) return open
+  if (open.length) waiting.set(key, open)
+  return []
 }

@@ -40,6 +40,7 @@ function setup(o: { saved?: Record<string, string>; transcript?: boolean; silent
   const blocks: [string, string[], string | null][] = []
   const drops: [string, string[], string][] = []
   const turns: [string, string[], object | undefined, true | undefined][] = []
+  const busyAt: boolean[] = []
   const tools: [string, string, string | undefined][] = []
   const posts: string[] = []
   const steps: string[] = []
@@ -85,7 +86,7 @@ function setup(o: { saved?: Record<string, string>; transcript?: boolean; silent
     modelOf: key => o.models?.[key],
     onBlocked: (key, turn, category) => { blocks.push([key, turn.map(t => t.content), category]) },
     onDropped: (key, turn, reason) => { drops.push([key, turn.map(t => t.content), reason]) },
-    onTurn: (key, tasks, limit, done) => { turns.push([key, tasks.map(t => t.content), limit, done]) },
+    onTurn: (key, tasks, limit, done, busy) => { turns.push([key, tasks.map(t => t.content), limit, done]); busyAt.push(!!busy) },
     onTool: (key, tool, refused) => { tools.push([key, tool, refused]) },
     steps: { started: (key, id, command, who) => { steps.push(`start ${key} ${id} ${who} ${command}`) }, ended: (key, id) => { steps.push(`end ${key} ${id ?? 'all'}`) } },
   })
@@ -97,7 +98,7 @@ function setup(o: { saved?: Record<string, string>; transcript?: boolean; silent
     origin: { channel: o.channel ?? 'C1', ts: '5.5' },
   })
   const idOf = (text: string) => cardAt(openLedgers(dir).text('posted'), 'DBOT', `9.${posts.lastIndexOf(text) + 1}`)!
-  return { sdk, posts, d, s, task, idOf, approvals, live, results, tokens, blocks, drops, turns, call, servers, tools, keysDropped, steps }
+  return { sdk, posts, d, s, task, idOf, approvals, live, results, tokens, blocks, drops, turns, busyAt, call, servers, tools, keysDropped, steps }
 }
 
 async function kageTools(run: { options: any }) {
@@ -252,6 +253,25 @@ describe('Kage sessions on the Agent SDK', () => {
     await own.sdk.runs[0]!.options.hooks.PreToolUse[0].hooks[0]({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: "ssh prod 'uptime'" } }, 'tu9', { signal: signal() })
     assert.deepEqual(own.steps.filter(x => x.startsWith('start')), [])
     t.s.runner.stop('C1:5.5'); own.s.runner.stop('C2:5.5')
+  })
+  test('a turn that ends while its background command runs reports its tasks as busy, and the turn that command wakes reports the end of that work', async () => {
+    const t = setup()
+    t.d.task('C1:5.5', t.task({ content: 'Task from Sam: merge it' }), 0)
+    await tick()
+    const run = t.sdk.runs[0]!
+    run.emit({ type: 'system', subtype: 'session_state_changed', state: 'running' })
+    run.emit({ type: 'system', subtype: 'background_tasks_changed', tasks: [{ task_id: 'b1', task_type: 'local_bash', description: 'npm test' }, { task_id: 'w1', task_type: 'monitor', description: 'watch', ambient: true }] })
+    run.emit({ type: 'result', total_cost_usd: 1 })
+    run.emit({ type: 'system', subtype: 'session_state_changed', state: 'idle' })
+    await tick()
+    assert.deepEqual([t.turns.map(x => [x[1], x[3]]), t.busyAt], [[[['Task from Sam: merge it'], true]], [true]])
+    run.emit({ type: 'system', subtype: 'background_tasks_changed', tasks: [{ task_id: 'w1', task_type: 'monitor', description: 'watch', ambient: true }] })
+    run.emit({ type: 'system', subtype: 'session_state_changed', state: 'running' })
+    run.emit({ type: 'result', total_cost_usd: 2 })
+    run.emit({ type: 'result', total_cost_usd: 3 })
+    await tick()
+    assert.deepEqual([t.turns.map(x => [x[1], x[3]]), t.busyAt], [[[['Task from Sam: merge it'], true], [[], true]], [true, false]])
+    t.s.runner.stop('C1:5.5')
   })
   test('a task sent between a turn\'s result and its idle state ends as done at the result of the turn the CLI started it in', async () => {
     const t = setup()
