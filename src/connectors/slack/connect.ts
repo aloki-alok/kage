@@ -40,6 +40,7 @@ export type Hub = {
   noted?(text: string): void
   ownerWrote?(chat: string, thread: string, text: string): void
   threadVerdict?(chat: string, thread: string, text: string, tagged?: boolean): 'allow' | 'deny' | undefined
+  ownerInbox?(c: { action: 'send' | 'skip'; n: number }): Promise<string>
   kageletsIn?(chat: string, thread: string): { name: string; people: string[] }[]; kageletAsk?(chat: string, thread: string, name: string, from: string, text: string): string
   channelPost?(post: ChannelPost): void
   channelCatchUp?(history: ChannelHistory): void
@@ -202,6 +203,10 @@ function control(k: Slack, m: SlackMessage, t: Control) {
     return void underCard(`Request \`${t.request_id}\` is no longer waiting (its session ended or it was already answered). Tag the original thread again to redo it.`)
   }
   if (t.kind === 'card') return void underCard(`Reply \`yes\` or \`no\` here to answer this request.`)
+  if (t.kind === 'inbox') {
+    const said = o.hub.ownerInbox?.(t) ?? Promise.resolve('The inbox is not running.')
+    return void said.then(text => bot.chat.postMessage({ channel: m.channel, thread_ts: m.thread_ts ?? m.ts, text })).then(() => o.hub.sent?.('notice:inbox', m.channel), e => log('could not answer an inbox command', e?.data?.error ?? e))
+  }
   if (t.kind === 'status') {
     k.react(m.channel, m.ts, PICKED_UP)
     return void k.notifyOwner(o.hub.status())

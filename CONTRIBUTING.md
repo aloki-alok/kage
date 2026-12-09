@@ -101,6 +101,7 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | `src/hub/owner-jobs.ts` | Jobs from the owner's terminal (`kage schedule add`, `rm`, `pause`, `resume`, `tune`), checked where they enter the socket: the same job the `schedule` tool makes, through the same hub calls. A paused job waits in the store with its state until resume. `pause-all` marks what it paused, so `resume-all` brings back only those. |
 | `src/hub/job-budget.ts` | The daily job budget (`jobs.dailyUsd`): the day's job-lane spend from the costs ledger, read at most once a minute, the scheduler's hold at the budget, and the one DM a day that says so. |
 | `src/hub/read-routes.ts` | The named read routes in `dbRead.routes`, handed to a Slack session or a Mac chat only, so `db_read` reads a database through the hub. |
+| `src/hub/inbox.ts` | `send N` and `skip N` on the list the last daily note showed: posts the draft as Kage in its Slack thread, or drops the item. |
 | `src/hub/trust.ts` | The trust record in the hub: learns a line from the owner's typed answer to the one open typed ask in a thread, answers `kage trust revoke`. |
 | `src/hub/whatsapp-cards.ts` | An approval card sent to the owner on WhatsApp when they picked that channel, with a four-digit code, and their `yes` or `no` reply answering that card once. |
 | `src/hub/phone-owner.ts` | Calling the owner: runs `connectors.call.command` with a one-time voice code and the reason, and says why when it cannot. |
@@ -159,6 +160,7 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | `outbound.ts` | What may go out: no crowd pings, no secrets in a thread, Slack-sized parts, code blocks narrow enough for the thread panel, and a guard's SEND or HOLD on a message leaving as the owner. |
 | `guards.ts` | Hook rules that need only the tool name and the sender: private sources, voice calls, agents' tasks (read and answer only), Slack posts only through Kage's tools. Where the two memory folders are. |
 | `ask-report.ts` | `kage trust asks`: the asks that reached the owner in 14 days, by teammate and kind, and how many came after a yes to the same thing. |
+| `inbox.ts` | The owner's inbox: every open item waiting on him, newest first, with Kage's draft, the daily note's list, and `send N` and `skip N` from his DM. |
 | `ledgers.ts` | Reading the ledgers: questions waiting on the owner, what Kage posted, what turns cost, the daily note. |
 | `thread-answer.ts` | Cards in a thread: the owner's words there that answer its one open card (tagged, a bare yes or no counts; untagged, the words must name the step), and the line that shows a card in a thread the owner is in. |
 | `trust.ts` | The trust record's rules (#667, ADR 0024): which line covers an ask (one teammate, kind and reach), what a no or a once yes does, the kinds that always ask, how the owner's typed words become lines, `kage trust list` rows and the daily receipt. |

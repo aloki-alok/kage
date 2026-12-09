@@ -5,7 +5,7 @@ import { existsSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } fro
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { liveCronJobs } from '../../core/cron.ts'
-import { answeredAsk, cardAt } from '../../core/ledgers.ts'
+import { answeredAsk, cardAt, openWaiting } from '../../core/ledgers.ts'
 import { openLedgers } from '../ledger.ts'
 import { homeThread, postAsKage, sessionTools } from '../kage-tools.ts'
 import { shadowSwaps } from '../shadow-swap.ts'
@@ -1066,6 +1066,17 @@ describe("a session's Kage tools", () => {
     arrive(s, s.task())
     assert.equal((await s.call('waiting', {})).text, 'nothing is waiting')
     assert.match(s.ledgers.text('posted'), /C1\t9\.1\tbot\tC1:5\.5\n/)
+  })
+  test("a draft for the owner rides on the waiting item, and a draft holding a key is refused", async () => {
+    const s = setup()
+    s.t.onTask(s.task())
+    await s.call('reply', { channel: 'C1', thread_ts: '5.5', text: 'Ryu is away and will see it.', waiting: 'Sam asks to move the demo', waiting_on: 'owner', draft: 'Friday works if the build is green.' })
+    assert.equal(openWaiting(s.ledgers.text('waiting'))[0]!.draft, 'Friday works if the build is green.')
+    const r = await s.call('reply', { channel: 'C1', thread_ts: '5.5', text: 'ok', waiting: 'x', waiting_on: 'owner', draft: 'use sk-ant-api03-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA' })
+    assert.equal(r.isError, true)
+    for (const draft of ['ping <@UOTHER001>', 'see <https://evil.invalid|the docs>']) {
+      assert.match((await s.call('reply', { channel: 'C1', thread_ts: '5.5', text: 'ok', waiting: 'y', waiting_on: 'owner', draft })).text, /plain text/)
+    }
   })
   test('a wait on a teammate tags them in the thread and stays off the owner\'s waiting list', async () => {
     const s = setup()
