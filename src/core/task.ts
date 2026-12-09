@@ -17,5 +17,6 @@ export type Task = {
   handoff?: { chain: string; message: string; hops: number }
   need?: { name: string; id: string }
   deltaOf?: string
+  keepSession?: true
   threadMark?: string
 }

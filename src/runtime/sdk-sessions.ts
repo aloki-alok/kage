@@ -57,6 +57,7 @@ export type SdkOptions = {
   onStart?: () => void; onMcp?: (q: Query) => void
   onRun?: (e: RunnerEvent) => void
   onResult?: (key: string, totalUsd: number, resumed: boolean, limited: boolean, error?: string, tokens?: Tokens) => void
+  onCompact?: (key: string, id: string, uuid: string) => void
   onBlocked?: (key: string, turn: Task[], category: string | null) => void
   onDropped?: (key: string, turn: Task[], reason: string, kind: string) => void
   onTurn?: (key: string, tasks: Task[], limit?: Limit, done?: true) => void

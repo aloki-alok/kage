@@ -140,7 +140,7 @@ function stopThread(key: string, cut: boolean): string {
   return stopLine(main, schedules.list(key).map(s => s.prompt.slice(0, 60)), lanes.length)
 }
 const PROJECT = claudeProject(process.cwd()), topics = topicReader(PROJECT)
-const rotator = threadRotator({ project: PROJECT, limit: () => config.harness?.rotateTokens ?? 200_000, carry: () => ({ count: config.harness?.jobCarry ?? 5, chars: config.harness?.jobCarryChars ?? 500 }), idOf: k => d.saved()[k], hasTranscript: id => tmux.hasTranscript(id), ready: k => d.ready(k), reset: k => d.reset(k) })
+const rotator = threadRotator({ project: PROJECT, state: store, limit: () => config.harness?.rotateTokens ?? 200_000, compactionLimit: () => config.harness?.rotateCompactions ?? 0, carry: () => ({ count: config.harness?.jobCarry ?? 5, chars: config.harness?.jobCarryChars ?? 500 }), idOf: k => d.saved()[k], hasTranscript: id => tmux.hasTranscript(id), ready: k => d.ready(k), pendingApproval: k => deferred.pending(k, Date.now()), reset: k => d.reset(k), event: (key, kind, detail, id) => ledgers.event({ kind, who: key, detail, trace: '', transcript: `${PROJECT}/${id}.jsonl` }) })
 const toSession = (key: string, task: Task) => {
   if (closedTo(key, task)) return 'sent'
   if (limits.hold(key, task, Date.now())) return 'held'
@@ -242,7 +242,7 @@ const sdk = sdkLib ? sdkSessions({
   codeDir: CODE, readToken: readToken(OWNER_KEY), sandbox: owner => sandboxed(config.harness?.sandbox, owner), commandOutput: () => config.harness?.commandOutputChars, compactTokens: () => config.harness?.compactTokens,
   ssm: { sock: SSM_SOCK, shim: SSM_SHIM, issue: (key, owner) => ssm.issue(key, owner), drop: key => ssm.drop(key) }, steps,
   keys: { sock: KEYS_SOCK, issue: (key, owner) => keys.issue(key, owner), drop: key => keys.drop(key) },
-  onStart: () => store.saveSessions(d.saved()), lean: () => harness.leanSessions === false ? undefined : ownerClaude(),
+  onStart: () => store.saveSessions(d.saved()), lean: () => harness.leanSessions === false ? undefined : ownerClaude(), onCompact: (key, id, uuid) => rotator.compacted(key, id, uuid),
   onResult: (key, total, resumed, limited, error, tokens) => {
     const usd = recordCost(key, total, resumed, tokens), transcript = d.saved()[key] ? `${PROJECT}/${d.saved()[key]}.jsonl` : ''
     kag.routes.ended(key, usd ?? 0, transcript, Date.now(), limited, error)

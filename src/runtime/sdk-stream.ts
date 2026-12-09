@@ -39,6 +39,7 @@ export async function follow(h: Hub, live: Live) {
       onLimit(t, m)
       onRefused(h, m)
       onToolResults(h, live, m)
+      onCompact(h, live, m)
       if (m.type === 'result') onResult(h, live, t, m)
     }
   } catch (e) {
@@ -51,6 +52,11 @@ export async function follow(h: Hub, live: Live) {
 function onToolResults({ o }: Hub, { key }: Live, m: SDKMessage) {
   if (m.type !== 'user' || !Array.isArray(m.message.content)) return
   for (const b of m.message.content) if (b.type === 'tool_result') o.steps?.ended(key, b.tool_use_id)
+}
+
+function onCompact({ o }: Hub, live: Live, m: SDKMessage) {
+  if (m.type !== 'system' || m.subtype !== 'compact_boundary' || m.session_id !== live.s.id || m.compact_metadata.trigger !== 'auto') return
+  try { o.onCompact?.(live.key, live.s.id, m.uuid) } catch { log('compaction record failed', logKey(live.key)) }
 }
 
 function onState(live: Live, t: Turn, m: SDKMessage) {
