@@ -198,6 +198,6 @@ test("a reply the owner gave is saved from their words, and the hub writes it to
   assert.match(out, /replies kept 1: A teammate asks to move a demo/)
   assert.match(out, /A teammate asks to deploy \(the quote is not the owner's words/)
   assert.deepEqual(rows, [['CTEST1:1.1', 'A teammate asks to move a demo', 'Friday works if the build is green']])
-  assert.match(readFileSync(join(own, 'owner-replies.md'), 'utf8'), /A teammate asks to move a demo: "Friday works if the build is green"/)
+  assert.match(readFileSync(join(own, 'owner-replies.md'), 'utf8'), /^- "Friday works if the build is green"$/m)
   assert.match(readFileSync(join(own, 'MEMORY.md'), 'utf8'), /\[owner-replies\]\(owner-replies\.md\)/)
 })

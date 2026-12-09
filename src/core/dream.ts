@@ -2,7 +2,7 @@ import { isJobLane } from './conversations.ts'
 import { meets, type Objective } from './objective.ts'
 import { quotedLine } from './text.ts'
 import type { OwnerPromise } from './promises.ts'
-import type { ReplyPattern } from './reply-patterns.ts'
+import { REPLIES_NOTE, type ReplyPattern } from './reply-patterns.ts'
 
 const GAP = 12 * 3600_000
 export const DREAM_KEY = 'dm#side-dream'
@@ -107,6 +107,7 @@ const plain = (t: string) => t.toLowerCase().replace(/[\u2018\u2019]/g, "'").rep
 
 function lessonRefusal(l: DreamLesson, chats: Record<string, string>, lim: DreamLimits, notes: ReadonlySet<string> | undefined, flags: KnowledgeFlag[]): string | undefined {
   if (!NOTE.test(l.file)) return `${l.file} is not a plain note name`
+  if (l.file.toLowerCase() === REPLIES_NOTE) return `${l.file} is written by the hub from the owner's words`
   if (l.kind === 'outdated' && notes && !notes.has(l.file)) return `no note named ${l.file}`
   const flag = l.flag === undefined ? undefined : flags.find(f => f.id === l.flag)
   if (l.flag !== undefined && !flag) return `flag ${l.flag} is not open`

@@ -103,6 +103,10 @@ describe('a lesson is kept only when code confirms it (#488)', () => {
   test('low confidence is dropped', () => {
     assert.deepEqual(checkDream([lesson({ confidence: 0.5 })], chats).dropped.map(d => d.why), ['confidence 0.5 is below 0.7'])
   })
+  test("a lesson cannot write the owner-replies note, which only the hub writes from the owner's words (#855)", () => {
+    const r = checkDream([{ kind: 'new', file: 'Owner-Replies.md', text: 'x', confidence: 0.9, evidence: [{ key: 'A:1', quote: 'keep commits small please' }, { key: 'B:2', quote: 'keep commits small please' }] }], { 'A:1': 'keep commits small please', 'B:2': 'keep commits small please' })
+    assert.match(r.dropped[0]!.why, /written by the hub/)
+  })
   test('a bad note name is dropped, so a lesson never writes outside the memory folder', () => {
     for (const file of ['../x.md', 'MEMORY.md', '.dream-ledger.tsv', 'a/b.md', 'x.txt']) assert.equal(checkDream([lesson({ file })], chats).dropped.length, 1, file)
   })

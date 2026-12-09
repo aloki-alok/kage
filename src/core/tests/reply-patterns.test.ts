@@ -40,9 +40,10 @@ describe('a draft names the saved reply it copies (#855)', () => {
     assert.equal(savedReply('', 'Friday works if the build is green'), undefined)
   })
 
-  test('the memory note lists each question with the owner\'s words, newest first', () => {
+  test("the memory note holds only the owner's checked words, newest first, never the dream's own label", () => {
     const note = repliesNote(saved)
-    assert.ok(note.indexOf('demo link') < note.indexOf('move a demo'))
-    assert.match(note, /A teammate asks to move a demo: "Friday works if the build is green"/)
+    assert.ok(note.indexOf('staging link') < note.indexOf('Friday works'))
+    assert.match(note, /^- "Friday works if the build is green"$/m)
+    assert.doesNotMatch(note, /A teammate asks/)
   })
 })
