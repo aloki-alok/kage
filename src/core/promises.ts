@@ -8,7 +8,9 @@ type Dropped = { promise: OwnerPromise; why: string }
 const MAX_PROMISES = 10, AHEAD_DAYS = 30, LATE_DAYS = 1, MIN_QUOTE = 12, DAY = 86_400_000
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 const plain = (t: string) => t.toLowerCase().replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, ' ').trim()
+const QUOTE_MAX = 300, WHAT_MAX = 200
 const idOf = (key: string, quote: string) => `${key}\t${plain(quote)}`
+const stored = (p: OwnerPromise): OwnerPromise => ({ ...p, what: oneLine(p.what).slice(0, WHAT_MAX), quote: oneLine(p.quote).slice(0, QUOTE_MAX) })
 
 function contentText(c: unknown): string | undefined {
   if (typeof c === 'string') return c
@@ -30,7 +32,7 @@ export function ownerText(lines: string[]): string {
   return out.join('\n')
 }
 
-export const promiseRow = (p: OwnerPromise) => ['open', p.key, p.due, oneLine(p.what).slice(0, 200), oneLine(p.quote).slice(0, 300)]
+export const promiseRow = (p: OwnerPromise) => { const s = stored(p); return ['open', s.key, s.due, s.what, s.quote] }
 export const shownRow = (p: OwnerPromise) => ['shown', p.key, p.quote]
 
 function promisesOf(tsv: string): Map<string, OwnerPromise & { open: boolean }> {
@@ -60,7 +62,7 @@ function refusal(p: OwnerPromise, owner: Record<string, string>, today: number, 
 export function checkPromises(promises: OwnerPromise[], owner: Record<string, string>, o: { today: string; known: string }): { kept: OwnerPromise[]; dropped: Dropped[] } {
   const known = new Set(promisesOf(o.known).keys()), today = dayOf(o.today)
   const kept: OwnerPromise[] = [], dropped: Dropped[] = []
-  for (const p of promises) {
+  for (const p of promises.map(stored)) {
     const why = refusal(p, owner, today, known) ?? (kept.length >= MAX_PROMISES ? `over ${MAX_PROMISES} promises tonight` : undefined)
     if (why) { dropped.push({ promise: p, why }); continue }
     kept.push(p)
