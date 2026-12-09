@@ -199,7 +199,7 @@ You get 🥷 on your message when Kage picks it up. Then 🗡️ means a quick a
 
 When Claude needs your permission (an edit, a risky command), the prompt also comes to your DM with the bot. Answer there or in the terminal: whichever comes first wins.
 
-Reply `yes` or `no` in the card's thread. Only answers in your DM with the bot count. If a preview is too long to show in full, the card says how much is hidden: deny it and check in the terminal.
+Reply `yes` or `no` in the card's thread. You can also answer in the Slack thread the card came from, with no tag, when that thread has one open card: write "go ahead", "run it" or "approved" to allow it, and "don't run it", "stop" or "hold" to deny it. Kage marks your message with ✅ or ❌. A bare "yes", "ok" or "no" there answers nothing, because it may be meant for your teammate. No other person's words answer a card. If a preview is too long to show in full, the card says how much is hidden: deny it and check in the terminal.
 
 ## Security
 

@@ -727,3 +727,23 @@ test('an agent that keeps answering in one thread with no person between is stop
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test("the owner's untagged words in a thread go to the thread's card, and the answer is marked on his message", async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kage-thread-card-'))
+  const asked: string[][] = [], marks: string[] = []
+  try {
+    const client = { ...threadClient([]), reactions: { add: async (o: { name: string }) => { marks.push(o.name); return { ok: true } }, remove: async () => ({ ok: true }) } }
+    const slack = await connectSlack({
+      dir, appToken: 'test', userToken: 'test', bot: client as never, user: client as never,
+      name: 'kage', title: 'Kage', teammates: ['UTEST2'], apps: [],
+      hub: { posted: () => '', handled: () => {}, heard: () => {}, ownerWrote: () => {}, threadVerdict: (chat: string, thread: string, text: string) => { asked.push([chat, thread, text]); return text === 'go ahead' ? 'allow' : undefined }, deliver: () => assert.fail('an untagged post starts no task') } as never,
+    })
+    await slack.replay('s1', JSON.stringify({ type: 'message', channel: 'CTEST2', ts: '7.8', thread_ts: '7.7', user: 'UTEST1', client_msg_id: 'm1', text: 'go ahead' }))
+    await slack.replay('s2', JSON.stringify({ type: 'message', channel: 'CTEST2', ts: '7.9', thread_ts: '7.7', user: 'UTEST1', client_msg_id: 'm2', text: 'thanks Sam' }))
+    await slack.replay('s3', JSON.stringify({ type: 'message', channel: 'CTEST2', ts: '8.0', thread_ts: '7.7', user: 'UTEST2', client_msg_id: 'm3', text: 'go ahead' }))
+    assert.deepEqual(asked, [['CTEST2', '7.7', 'go ahead'], ['CTEST2', '7.7', 'thanks Sam']])
+    assert.deepEqual(marks, ['white_check_mark'])
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})

@@ -39,6 +39,7 @@ export type Hub = {
   sent?(kind: string, channel: string): void
   noted?(text: string): void
   ownerWrote?(chat: string, thread: string, text: string): void
+  threadVerdict?(chat: string, thread: string, text: string): 'allow' | 'deny' | undefined
   kageletsIn?(chat: string, thread: string): { name: string; people: string[] }[]; kageletAsk?(chat: string, thread: string, name: string, from: string, text: string): string
   channelPost?(post: ChannelPost): void
   channelCatchUp?(history: ChannelHistory): void
@@ -185,7 +186,10 @@ function dropped(k: Slack, m: SlackMessage, reason: keyof typeof DROPS) {
   if (typedByPerson(m) && m.channel !== ids.botDm && m.user !== ids.owner) {
     o.hub.heard({ chat: m.channel, ...(m.thread_ts && { thread: m.thread_ts }), quoted: quoted(k, m, m.text) })
   }
-  if (ownerNote(m, ids, reason)) o.hub.ownerWrote?.(m.channel, m.thread_ts!, m.text ?? '')
+  if (!ownerNote(m, ids, reason)) return
+  const said = m.fromSocket ? undefined : o.hub.threadVerdict?.(m.channel, m.thread_ts!, m.text ?? '')
+  if (said) k.react(m.channel, m.ts, said === 'allow' ? 'white_check_mark' : 'x')
+  o.hub.ownerWrote?.(m.channel, m.thread_ts!, m.text ?? '')
 }
 
 function control(k: Slack, m: SlackMessage, t: Control) {
