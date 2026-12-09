@@ -103,7 +103,7 @@ test("while away, a teammate's question starts a real Kage session with the away
     assert.equal(handed[0]![0], '9.1')
     assert.match(handed[0]![1], /Ryu is away until 10:00 am/)
     assert.match(handed[0]![1], /Never promise a price, a date, a deploy or a decision/)
-    assert.match(handed[0]![1], /waiting_on "owner"/)
+    assert.match(handed[0]![1], /waiting_on "owner", and draft/)
     assert.deepEqual(s.posts, [])
   } finally { mock.timers.reset() }
 })

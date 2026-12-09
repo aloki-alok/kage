@@ -1,5 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs'
-import { dailyDue, expiredWaiting, grantsLine, heldLine, staleWaiting } from '../core/ledgers.ts'
+import { dailyDue, expiredWaiting, grantsLine, heldLine } from '../core/ledgers.ts'
+import { inboxItems, inboxNote } from '../core/inbox.ts'
 import { proposalLine, proposals, receiptLine } from '../core/trust.ts'
 import { retro, retroDue } from '../core/retro.ts'
 import type { Ledgers } from '../runtime/ledger.ts'
@@ -16,23 +17,24 @@ export function ownerDigests(o: { dir: string; ledgers: Ledgers; store: Store; p
       const hours = o.expireHours(), tsv = o.ledgers.text('waiting')
       const expired = expiredWaiting(tsv, now, hours * 3600_000)
       const gone = new Set(expired.map(i => i.thread))
-      const stale = staleWaiting(tsv, now, 24 * 3600_000).filter(i => !gone.has(i.thread))
+      const inbox = inboxItems(tsv).filter(i => !gone.has(i.thread)), waiting = inboxNote(inbox, o.placeOf)
       const at = Date.parse(`${today}T05:00:00Z`)
       const noCard = grantsLine(o.ledgers.text('grants'), at - 24 * 3600_000, at)
       const released = heldLine([...o.ledgers.events(new Date(at - 24 * 3600_000).toISOString().slice(0, 10)), ...o.ledgers.events(today)], at - 24 * 3600_000, at)
-      const list = (title: string, items: typeof stale) => items.length ? [[`*${title} (${items.length})*`,
+      const list = (title: string, items: typeof expired) => items.length ? [[`*${title} (${items.length})*`,
         ...items.map(i => `• ${i.link ? `<${i.link}|${i.what}>` : i.what} (since ${i.when.slice(0, 10)})`)].join('\n')] : []
       const took = o.ledgers.text('trust-steps').split('\n').filter(Boolean).map(l => l.split('\t')).filter(([when = '']) => Date.parse(when) >= at - 24 * 3600_000 && Date.parse(when) < at).map(c => c.slice(1))
       const steps = receiptLine(took)
       const proposed = proposals(o.store.trustLines(), o.ledgers.text('trust-proposals'), now), propose = proposalLine(proposed)
-      const parts = [...list('Still waiting on you', stale), ...list(`Dropped after ${hours} h. Reply in its thread if one still matters`, expired), ...noCard ? [noCard] : [], ...released ? [released] : [], ...steps ? [steps] : [], ...propose ? [propose] : []]
+      const parts = [...waiting ? [waiting] : [], ...list(`Dropped after ${hours} h. Reply in its thread if one still matters`, expired), ...noCard ? [noCard] : [], ...released ? [released] : [], ...steps ? [steps] : [], ...propose ? [propose] : []]
       const sent = !parts.length || await o.notify(parts.join('\n\n'))
       if (!sent) return
-      const held = [stale.length && `${stale.length} waiting`, expired.length && `${expired.length} dropped`, noCard && 'grants', released && 'held releases', steps && `${took.length} steps`, propose && `${proposed.length} proposals`].filter(Boolean).join(', ')
+      const held = [inbox.length && `${inbox.length} waiting`, expired.length && `${expired.length} dropped`, noCard && 'grants', released && 'held releases', steps && `${took.length} steps`, propose && `${proposed.length} proposals`].filter(Boolean).join(', ')
       o.ledgers.event({ kind: 'daily-note', who: 'hub', trace: '', detail: `${today} ${parts.length ? `sent: ${held}` : 'nothing to say'}` })
       const still = new Set(expiredWaiting(o.ledgers.text('waiting'), now, hours * 3600_000).map(i => i.thread))
       for (const thread of gone) if (still.has(thread)) o.ledgers.add('waiting', ['expired', thread, '', ''])
       for (const p of proposed) o.ledgers.add('trust-proposals', [p.who, p.kind, p.reach])
+      o.store.save('inbox', inbox)
       writeFileSync(DAILY, today, { mode: 0o600 })
     },
     async weeklyRetro(now: number) {

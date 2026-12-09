@@ -1,4 +1,5 @@
 import { noChannelTag, oneLine, quotedLine } from './text.ts'
+import { inboxCommand } from './inbox.ts'
 import { FOOTER_ID } from './outbound.ts'
 import { agentTag, filesTag, postedAsItself, postedByTrustedApp, typedByPerson, type SlackMessage } from './slack-message.ts'
 import type { Task } from './task.ts'
@@ -15,6 +16,7 @@ type Trigger =
   | { kind: 'verdict'; request_id: string; behavior: 'allow' | 'deny'; always?: true }
   | { kind: 'drop'; reason: Drop }
   | { kind: 'kagelet-ask'; name: string; text: string }
+  | { kind: 'inbox'; action: 'send' | 'skip'; n: number }
 
 export const DROPS = {
   'not-tagged': 'it does not tag Kage',
@@ -63,7 +65,8 @@ export function classify(m: SlackMessage, ids: Ids, card?: string, kagelets: { n
       if (CARD_ALWAYS.test(plain)) return { kind: 'verdict', request_id: card, behavior: 'allow', always: true }
       return behavior ? { kind: 'verdict', request_id: card, behavior } : { kind: 'card', request_id: card }
     }
-    return task(text, true, filesTag(m))
+    const pick = inboxCommand(text)
+    return pick ? { kind: 'inbox', ...pick } : task(text, true, filesTag(m))
   }
   return task(text, isOwner, filesTag(m), agent)
 }
