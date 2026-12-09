@@ -162,6 +162,7 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | `ask-report.ts` | `kage trust asks`: the asks that reached the owner in 14 days, by teammate and kind, and how many came after a yes to the same thing. |
 | `owner-words.ts` | The owner's own words in a session transcript (`ownerText`): their tasks and the thread lines Kage marked as theirs, never a teammate's, and the check that a quote is one of them. |
 | `reply-patterns.ts` | How the owner answered teammates, kept only from their own words (`reply-patterns` ledger): the note the hub writes to Kage's memory for drafts, and the saved reply a draft names when it copies one (#855). |
+| `mentions.ts` | Who mentioned the owner in a channel Kage is in, and whether the owner posted in that thread since (`mentions` ledger): the daily note lists mentions left unanswered for 2 hours, up to 3 days old, once (#854). |
 | `promises.ts` | What the owner said they would do later: only their own words in a thread back one, the check a promise passes before the `promises` ledger keeps it, and the daily note's list of promises due that day (#855). |
 | `inbox.ts` | The owner's inbox: every open item waiting on him, newest first, with Kage's draft, the daily note's list, and `send N` and `skip N` from his DM. |
 | `ledgers.ts` | Reading the ledgers: questions waiting on the owner, what Kage posted, what turns cost, the daily note. |
