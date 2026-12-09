@@ -31,6 +31,7 @@ import { dreamTools } from './tools/dream-tools.ts'
 import { reportTools, type SessionReport } from './tools/report-tools.ts'
 import { issueLinkTools, type IssueLinks } from './tools/issue-link-tools.ts'
 import type { Dismissal, DreamLesson, NewFlag } from '../core/dream.ts'
+import type { OwnerPromise } from '../core/promises.ts'
 import { browserTools } from './tools/browser-tools.ts'
 import { screenTools } from './tools/screen-tools.ts'
 import { phoneTools } from './tools/phone-tools.ts'
@@ -109,7 +110,7 @@ type SessionOptions = {
   turn?: () => Task[]
   kagelet?: string
   dreaming?: string
-  dreamLessons?: (lessons: DreamLesson[], dismiss?: Dismissal[]) => string
+  dreamLessons?: (lessons: DreamLesson[], dismiss?: Dismissal[], promises?: OwnerPromise[]) => string
   flagKnowledge?: (f: NewFlag) => void
   report?: SessionReport
   issueLinks?: IssueLinks

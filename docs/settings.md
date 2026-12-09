@@ -194,7 +194,7 @@ If an open issue already has the same fingerprint, the card offers one `seen aga
 |---|---|---|
 | `waiting.expireHours` | `72` | A question that waited this long with no answer is dropped. The next daily note names it once under "Dropped", and a reply in its thread opens it again. |
 
-The daily note leads with your inbox: every question still waiting on you, newest first, numbered. When Kage wrote a draft answer for you, such as for a teammate's question while you were away, the draft shows under the item. Reply `send 2` in your DM with Kage to post item 2's draft in its Slack thread as Kage, or `skip 2` to drop the item. The numbers are the ones the last daily note showed. An item answered since then is refused.
+The daily note leads with your inbox: every question still waiting on you, newest first, numbered. When Kage wrote a draft answer for you, such as for a teammate's question while you were away, the draft shows under the item. Reply `send 2` in your DM with Kage to post item 2's draft in its Slack thread as Kage, or `skip 2` to drop the item. The numbers are the ones the last daily note showed. An item answered since then is refused. Under the inbox, the note lists what you said you would do that day, as the nightly dream found it in your own words.
 
 ## Trust record
 

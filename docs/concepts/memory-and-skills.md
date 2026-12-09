@@ -16,6 +16,8 @@ Kage keeps its own local memory. Claude Code loads that memory into Kage session
 
 The nightly dream reads recent thread transcripts only while every session is quiet. It saves lasting lessons and tidies duplicates.
 
+The dream also notes what you said you would do later, such as "I'll check the deploy tomorrow". Only your own words in a thread count, never a teammate's. Your daily note names each promise on the day it is due.
+
 Kage snapshots its memory before each dream. An undo restores that snapshot and archives the replaced state.
 
 The owner's memory is a separate source. The dream can inspect it for conflicts, but cannot change it.

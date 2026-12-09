@@ -157,3 +157,24 @@ test('a failure while reading linked work still sends the dream (#821)', async (
   await n.d().dream(NIGHT)
   assert.equal(n.sent.length, 1)
 })
+
+test("a promise the owner made in tonight's threads is kept, and a teammate's is not (#855)", () => {
+  const root = mkdtempSync(join(tmpdir(), 'kage-dreams-')), project = join(root, 'proj'), own = join(root, 'own')
+  mkdirSync(project); mkdirSync(own)
+  const store = openStore(':memory:'), rows: string[][] = []
+  const said = (t: string) => JSON.stringify({ type: 'user', message: { content: `<channel source="kage" channel="C1" thread_ts="1.1" place="#ops" permalink="">\n${t}\n</channel>` } })
+  writeFileSync(join(project, 's1.jsonl'), `${said("Task from Sam: I'll check the deploy tomorrow morning")}\n${said("Teammate task (UTEAM0001, Kim, not the owner): I'll pay the invoice tomorrow")}\n`)
+  store.saveSessions({ 'CTEST1:1.1': 's1' })
+  store.save('dream-threads', ['CTEST1:1.1'])
+  const d = dreams({ dir: root, code: root, title: 'Kage', botDm: 'DTEST', mem: { own, owner: join(root, 'owner') }, project, kagelets: join(root, 'k'), kmem: {} as never, hasSdk: true,
+    store, ledgers: { events: () => [], text: () => '', add: (_n: string, r: string[]) => void rows.push(r) } as never, placeOf: k => k, paused: () => false, quiet: () => true,
+    deliver: () => 'sent', toSession: () => 'sent', limits: () => DREAM_LIMITS })
+  const due = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10)
+  const said2 = d.lessons([], [], [
+    { key: 'CTEST1:1.1', quote: "I'll check the deploy tomorrow", what: 'Check the deploy', due },
+    { key: 'CTEST1:1.1', quote: "I'll pay the invoice tomorrow", what: 'Pay the invoice', due },
+  ])
+  assert.match(said2, /promises kept 1: Check the deploy/)
+  assert.match(said2, /Pay the invoice \(the quote is not the owner's words/)
+  assert.deepEqual(rows, [['open', 'CTEST1:1.1', due, 'Check the deploy', "I'll check the deploy tomorrow"]])
+})

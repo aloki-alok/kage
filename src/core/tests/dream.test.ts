@@ -126,6 +126,14 @@ test('on the SDK runner the dream sends lessons through dream_lessons with threa
   assert.doesNotMatch(old, /dream_lessons/)
 })
 
+test("on the SDK runner the dream sends the owner's promises with a due day, from the owner's words only (#855)", () => {
+  const t = dreamTask({ own: '/m/kage', owner: '/m/owner' }, [{ place: '#support', file: '/p/a.jsonl', key: 'C1:1.1' }], 'x', undefined, '', true)
+  assert.match(t, /as promises: key, the owner's exact words as quote, what as one short line, due as YYYY-MM-DD/)
+  assert.match(t, /Never a teammate's line or yours/)
+  assert.doesNotMatch(dreamTask({ own: '/m/kage', owner: '/m/owner' }, [{ place: '#support', file: '/p/a.jsonl', key: 'C1:1.1' }], 'x'), /promises/)
+  assert.doesNotMatch(dreamTask({ own: '/m/kage', owner: '/m/owner' }, [], 'x', undefined, '', true), /promises/)
+})
+
 describe('review fixes to the lesson check (#488)', () => {
   const chats = { 'C1:1.1': 'never squash-merge Kage PRs', 'C2:2.2': 'no squash merges on this repo' }
   const ev = [{ key: 'C1:1.1', quote: 'never squash-merge Kage PRs' }, { key: 'C2:2.2', quote: 'no squash merges on this repo' }]
