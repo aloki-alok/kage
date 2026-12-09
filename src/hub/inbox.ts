@@ -17,8 +17,11 @@ export function ownerInbox(o: { store: Store; ledgers: Ledgers; placeOf: (thread
       }
       const at = SLACK_THREAD.exec(item.thread)
       if (!at) return `Not done: item ${c.n} is not a Slack thread. Answer it where it came from.`
-      await o.post(at[1]!, at[2]!, item.draft)
-      o.ledgers.add('waiting', ['answered', item.thread, '', ''])
+      o.ledgers.add('waiting', ['sent', item.thread, '', ''])
+      try { await o.post(at[1]!, at[2]!, item.draft) } catch (e) {
+        o.ledgers.add('waiting', ['open', item.thread, item.link, item.what, '', '', '', '', item.draft])
+        return `Not posted: ${(e as Error).message}. It is back on your waiting list.`
+      }
       return `Posted the draft in ${o.placeOf(item.thread)}.`
     },
   }

@@ -65,7 +65,7 @@ export function classify(m: SlackMessage, ids: Ids, card?: string, kagelets: { n
       if (CARD_ALWAYS.test(plain)) return { kind: 'verdict', request_id: card, behavior: 'allow', always: true }
       return behavior ? { kind: 'verdict', request_id: card, behavior } : { kind: 'card', request_id: card }
     }
-    const pick = inboxCommand(text)
+    const pick = !m.thread_ts || m.thread_ts === m.ts ? inboxCommand(text) : undefined
     return pick ? { kind: 'inbox', ...pick } : task(text, true, filesTag(m))
   }
   return task(text, isOwner, filesTag(m), agent)

@@ -171,6 +171,7 @@ describe('what starts a task', () => {
     assert.deepEqual(classify(msg({ channel: DM, text: 'send 2' }), ids), { kind: 'inbox', action: 'send', n: 2 })
     assert.deepEqual(classify(msg({ channel: DM, text: 'Skip 1.' }), ids), { kind: 'inbox', action: 'skip', n: 1 })
     assert.deepEqual(classify(msg({ text: `<@${BOT}> send 2` }), ids), { kind: 'task', text: 'send 2' })
+    assert.deepEqual(classify(msg({ channel: DM, ts: '9.2', thread_ts: '9.1', text: 'send 2' }), ids), { kind: 'task', text: 'send 2' })
   })
   test('"side: <task>" from the owner runs beside a busy thread session, in its own', () => {
     assert.deepEqual(classify(msg({ text: '@kage side: check the queue' }), ids), { kind: 'task', text: 'check the queue', side: true })

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { openLedgers } from '../../runtime/ledger.ts'
-import { openWaiting } from '../../core/ledgers.ts'
+import { openWaiting, ownerMayBeAsked } from '../../core/ledgers.ts'
 import { inboxItems } from '../../core/inbox.ts'
 import { ownerInbox } from '../inbox.ts'
 import type { Store } from '../../runtime/store.ts'
@@ -30,6 +30,17 @@ describe('send and skip work the inbox the note showed', () => {
     assert.match(await s.inbox.act({ action: 'send', n }), /^Posted the draft in #C1:2\.2\./)
     assert.deepEqual(s.posts, [['C1', '2.2', 'Friday works if the build is green.']])
     assert.ok(!openWaiting(s.ledgers.text('waiting')).some(i => i.thread === 'C1:2.2'))
+    assert.ok(ownerMayBeAsked(s.ledgers.text('waiting'), 'C1:2.2', Date.parse('2026-12-09T09:00:00.000Z')), 'a sent draft is not the owner answering')
+    assert.match(await s.inbox.act({ action: 'send', n }), /already answered/)
+    assert.equal(s.posts.length, 1)
+  })
+
+  test('a post that fails puts the item back on the waiting list', async () => {
+    const s = setup()
+    const n = inboxItems(s.ledgers.text('waiting')).findIndex(i => i.thread === 'C1:2.2') + 1
+    const failing = ownerInbox({ store: { load: () => inboxItems(s.ledgers.text('waiting')) } as unknown as Store, ledgers: s.ledgers, placeOf: k => k, post: async () => { throw new Error('not_in_channel') } })
+    assert.match(await failing.act({ action: 'send', n }), /Not posted: not_in_channel/)
+    assert.equal(openWaiting(s.ledgers.text('waiting')).find(i => i.thread === 'C1:2.2')?.draft, 'Friday works if the build is green.')
   })
 
   test('skip closes an item and posts nothing; a second send of it is refused', async () => {

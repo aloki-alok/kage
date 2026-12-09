@@ -1074,6 +1074,9 @@ describe("a session's Kage tools", () => {
     assert.equal(openWaiting(s.ledgers.text('waiting'))[0]!.draft, 'Friday works if the build is green.')
     const r = await s.call('reply', { channel: 'C1', thread_ts: '5.5', text: 'ok', waiting: 'x', waiting_on: 'owner', draft: 'use sk-ant-api03-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA' })
     assert.equal(r.isError, true)
+    for (const draft of ['ping <@UOTHER001>', 'see <https://evil.invalid|the docs>']) {
+      assert.match((await s.call('reply', { channel: 'C1', thread_ts: '5.5', text: 'ok', waiting: 'y', waiting_on: 'owner', draft })).text, /plain text/)
+    }
   })
   test('a wait on a teammate tags them in the thread and stays off the owner\'s waiting list', async () => {
     const s = setup()

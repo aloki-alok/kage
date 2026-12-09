@@ -27,7 +27,7 @@ export function replyTool(c: ToolContext): KageTool {
       owner_asked: z.boolean().optional().describe('true only when the owner\'s own task line asks to post this secret in the thread. Ignored on a teammate\'s task.'),
       waiting: s.optional().describe('If this reply asks a question or offers something and the work waits on the answer: one line naming what waits ("Open a PR for lock_id?"). It stays on the waiting list until this thread gets a new task, even when the reply is private.'),
       waiting_on: s.optional().describe('With waiting: whose answer the work waits on. "owner" only for a one-way step (a deploy, a prod or database write, a merge, money, a send, a delete), a product or business choice, or something only the owner knows. Inside a job the owner already approved, decide the step yourself. A teammate\'s own test, data or decision: their Slack id (U...), and the reply tags them; it stays off the owner\'s waiting list.'),
-      draft: s.optional().describe('With waiting_on "owner" on a teammate\'s question that needs the owner: the answer you would post in this thread for the owner, written as Kage, if they agree. The owner can post it with one word from their inbox. Never a promise of a price, a date, a deploy or a decision.'),
+      draft: s.optional().describe('With waiting_on "owner" on a teammate\'s question that needs the owner: the answer you would post in this thread for the owner, written as Kage, if they agree. The owner can post it with one word from their inbox. Plain text, with no mention, tag or masked link. Never a promise of a price, a date, a deploy or a decision.'),
       wide: z.boolean().optional().describe('true only for a log or code where wrapped lines are fine. Never for a table.'),
       tag_agent: z.boolean().optional().describe('On a task another agent posted: true only when that agent must read this post (the answer to its ask, or a question to it). An agent hears only posts that tag it, so acks, progress and thanks stay untagged.'),
       kind: s.optional().describe('With waiting and waiting_on owner, when a teammate\'s task needs the owner\'s yes: what kind of step it is (prod-read, site-read, repo-read, or one that always asks: ssm-relay, money, delete, send-outside, prod-deploy, prod-write, prod-shell, secret, product, owner-shell). With reach. Once the owner said yes to this kind and reach for that teammate, Kage does not ask again.'),
@@ -48,6 +48,7 @@ export function replyTool(c: ToolContext): KageTool {
 function replyRefusal(c: ToolContext, a: ReplyArgs, key: string, dmLinkHeld: (text: string) => string | undefined) {
   return secretRefusal(a.text, { private: a.private, ownerAsked: a.owner_asked, fromOwner: c.ownerNow(key) })
     ?? (a.draft && findSecret(a.draft) ? 'not sent: the draft looks like it holds a key or secret. Write it without one' : undefined)
+    ?? (a.draft && /[<>]/.test(a.draft) ? 'not sent: a draft is plain text, with no mention, tag or masked link. Write names and bare URLs' : undefined)
     ?? (a.private ? undefined : foreignAgentRefusal(a.text, c.o.foreignAgents?.() ?? [], [c.agents.get(key)?.tag]) ?? c.unseenMention(a.text) ?? (a.channel.startsWith('D') ? undefined : dmLinkHeld(a.text)))
 }
 

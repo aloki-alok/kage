@@ -45,5 +45,7 @@ describe('the owner works the inbox from the DM', () => {
     const later = `${waiting}\n${row('2026-12-09T08:00:00.000Z', 'answered', 'C1:2.2', '', '')}`
     assert.match(inboxPick(shown, later, { action: 'send', n: 1 }).refused!, /already answered/)
     assert.equal(inboxPick(shown, waiting, { action: 'skip', n: 2 }).item?.thread, 'C1:1.1')
+    const reopened = `${later}\n${open('2026-12-09T09:00:00.000Z', 'C1:2.2', 'A new question', 'A new draft')}`
+    assert.match(inboxPick(shown, reopened, { action: 'send', n: 1 }).refused!, /already answered/)
   })
 })

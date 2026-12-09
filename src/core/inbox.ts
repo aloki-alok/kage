@@ -28,7 +28,7 @@ export function inboxCommand(text: string): Command | undefined {
 export function inboxPick(shown: Item[], waitingTsv: string, c: Command): { item?: Item; refused?: string } {
   const item = shown[c.n - 1]
   if (!item) return { refused: `no item ${c.n} in the last inbox` }
-  if (!openWaiting(waitingTsv).some(i => i.thread === item.thread)) return { refused: `item ${c.n} is already answered` }
+  if (!openWaiting(waitingTsv).some(i => i.thread === item.thread && i.when === item.when)) return { refused: `item ${c.n} is already answered` }
   if (c.action === 'send' && !item.draft) return { refused: `item ${c.n} has no draft. Answer it in its thread` }
   return { item }
 }
