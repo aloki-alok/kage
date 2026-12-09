@@ -23,9 +23,9 @@ import { noticeOf, ownerLines } from '../../core/messages.ts'
 import { seenUpTo, type SessionNow, type ThreadMark } from '../../core/thread-delta.ts'
 import { slackDirectory, type Directory } from './directory.ts'
 import { agentOf, taskText } from './task-text.ts'
+import { SEEN_REACTION } from '../../core/blocks.ts'
 
 const PICKED_UP = 'ninja'
-const SEEN = '+1'
 const WAITING = 'hourglass_flowing_sand'
 const FAILED = 'warning'
 const POST_SUBTYPES = new Set([undefined, 'bot_message', 'thread_broadcast', 'file_share'])
@@ -97,7 +97,7 @@ export async function connectSlack(o: Options) {
   }
   k.afk = o.afk && startAfk({ dir: o.dir, title: o.title, ownerName, ids, bot, user, ...o.afk, notify: k.notifyOwner, contextOf: async m => (await dir.contextOf(m)).text, placeOf: dir.placeOf, nameOf: dir.nameOf })
   const failed = (task: Task) => k.react(task.origin.channel, task.origin.ts, FAILED)
-  const seen = (task: Task) => { k.unreact(task.origin.channel, task.origin.ts, PICKED_UP); void k.react(task.origin.channel, task.origin.ts, SEEN) }
+  const seen = (task: Task) => { k.unreact(task.origin.channel, task.origin.ts, PICKED_UP); void k.react(task.origin.channel, task.origin.ts, SEEN_REACTION) }
   const { transport, hear } = slackIntake(k, failed)
   const replay = async (source: string, payload: string) => {
     const m = JSON.parse(payload) as SlackMessage

@@ -49,7 +49,8 @@ export function unanswered(tasks: Task[], posted: string): Task[] {
   const rows = posted.split('\n').filter(Boolean).map(l => l.split('\t'))
   return tasks.filter(t => {
     if (!t.origin.ts || t.scheduled || t.handoff || t.need || t.job) return false
-    return !rows.some(([, channel = '', ts = '', by = '']) => ANSWERS.has(by) && tsAfter(ts, t.origin.ts) && (channel === t.origin.channel || by === 'card'))
+    const thread = `${t.meta.channel}:${t.meta.thread_ts}`
+    return !rows.some(([, channel = '', ts = '', by = '', key = '']) => ANSWERS.has(by) && tsAfter(ts, t.origin.ts) && (channel === t.origin.channel || key === thread || by === 'card'))
   })
 }
 

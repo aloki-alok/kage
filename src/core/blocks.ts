@@ -9,6 +9,8 @@ export const OWNER_BLOCKED = 'The safety check stopped my answer here, so I drop
 
 type BlockPlan = { reply?: string; dm?: string; close: boolean }
 
+export const SEEN_REACTION = '+1'
+
 export const answersInThread = (t: Task) => !!t.origin.ts && !isOffSlack(t.meta.channel)
 
 export const blockedTask = (turn: Task[]) => turn.find(x => senderOf(x) !== 'owner') ?? turn.at(-1)
