@@ -37,3 +37,4 @@ Status, Decision, How it is checked. The Decision states the architecture as it 
 | [0027](0027-a-teammates-step-is-judged-on-what-runs.md) | A teammate's step that reaches prod is judged on what will run | Accepted |
 | [0028](0028-one-app-ui-with-thin-platform-shells.md) | The app is one web UI, and each platform adds only a thin shell | Accepted |
 | [0029](0029-the-app-acts-as-the-owner.md) | The app acts as the owner, through a listed set of actions | Accepted |
+| [0030](0030-away-mode-hands-teammates-to-kage.md) | While the owner is away, a teammate's question goes to a real Kage session | Accepted |

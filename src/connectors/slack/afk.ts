@@ -1,7 +1,7 @@
 import type { WebClient } from '@slack/web-api'
 import { log } from '../../runtime/log.ts'
 import { claudeOnce, emptyRoom } from '../../runtime/claude-once.ts'
-import { actOn, afkGuardPrompt, decideAfk, MAX_REPLIES, noteMention, noteOf, notePing, outsider, parseTriage, restoreTo, standInPrompt, standInReply, summaryOf, untilOf, type Afk, type AfkCommand, type Status, type Urgency } from '../../core/afk.ts'
+import { actOn, afkGuardPrompt, decideAfk, MAX_REPLIES, noteMention, noteOf, notePing, outsider, parseTriage, restoreTo, standInPrompt, awayBrief, summaryOf, untilOf, type Afk, type AfkCommand, type Status, type Urgency } from '../../core/afk.ts'
 import type { SlackMessage } from '../../core/slack-message.ts'
 import { findSecret, guardVerdict, safeReply } from '../../core/outbound.ts'
 import type { Saved } from '../../runtime/store.ts'
@@ -18,6 +18,7 @@ type Options = {
   nameOf: (id?: string) => Promise<string>
   call?: (reason: string) => Promise<string>
   jev?: JevAfk
+  handOff?: (m: SlackMessage, brief: string) => Promise<boolean>
 }
 type State = Afk & { tz: string; ours: string; prior?: Status }
 type Away = {
@@ -130,6 +131,7 @@ async function judge(away: Away, p: Seen) {
   away.save()
   log('afk triage', key, out.urgency, act)
   if (act.call) phone(o, who, place, where, out.note)
+  if (!outside && out.urgency !== 'low' && await o.handOff?.(msg, awayBrief({ owner: o.ownerName, until: when(before.until, before.tz), title: o.title, who }))) return
   if (!act.post || !out.reply) return
   await replyFor(away, s, p, { who, place, where, all, out })
 }
@@ -140,7 +142,7 @@ async function standIn(o: Options, before: State, x: { who: string; place: strin
   const sp = standInPrompt({ owner: o.ownerName, title: o.title, until, note: before.note, place: x.place, from: x.who, convo: x.all })
   const claudeOut = !j || j.lookup ? await claudeOnce({ model: o.model, system: sp.system, prompt: sp.prompt, cwd: o.memory, tools: 'Read,Grep,Glob,Bash', allowed: GH }).then(parseTriage, e => { if (!j) throw e; return null }) : null
   return j
-    ? { urgency: j.urgency, waits: j.waits, note: noteOf(x.who, x.text), reply: claudeOut?.reply || standInReply(j.urgency, { owner: o.ownerName, until, title: o.title }) }
+    ? { urgency: j.urgency, waits: j.waits, note: noteOf(x.who, x.text), reply: claudeOut?.reply ?? '' }
     : claudeOut
 }
 
