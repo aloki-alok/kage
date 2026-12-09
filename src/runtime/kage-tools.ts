@@ -35,7 +35,7 @@ import { screenTools } from './tools/screen-tools.ts'
 import { phoneTools } from './tools/phone-tools.ts'
 import type { ScreenRecorder } from './screen.ts'
 import { smsTools, type SmsCampaigns } from './tools/sms-tools.ts'
-import { answersInThread } from '../core/blocks.ts'
+import { answersInThread, SEEN_REACTION } from '../core/blocks.ts'
 import type { TrustLine, TrustMode } from '../core/trust.ts'
 
 export type Result = { text: string; isError?: true }
@@ -174,6 +174,7 @@ export function sessionTools(o: SessionOptions) {
 
 function react({ o, bot, user, asked }: Thread, channel: string, ts: string, name: string) {
   const c = channel === o.botDm() ? bot : user, at = `${channel}:${ts}`
+  void c.reactions.remove({ channel, timestamp: ts, name: SEEN_REACTION }).catch(e => { if (e?.data?.error !== 'no_reaction') log('could not take back the seen reaction', channel, e?.data?.error ?? e) })
   if (name === 'scroll') asked.add(at)
   else if (asked.delete(at)) void c.reactions.remove({ channel, timestamp: ts, name: 'scroll' }).catch(() => {})
   return c.reactions.add({ channel, timestamp: ts, name }).catch(() => {})

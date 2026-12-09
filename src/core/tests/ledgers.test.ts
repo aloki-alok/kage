@@ -251,6 +251,10 @@ describe('unanswered: a turn that ended with nothing posted for its message', ()
     const rows = row('C0TEST2', '300.0', 'bot') + row('C0TEST1', '300.0', 'deleted') + row('C0TEST1', '300.0', 'canvas')
     assert.equal(unanswered([task('C0TEST1', '200.5')], rows).length, 1)
   })
+  test('a private reply to the owner for this thread answers it, so the message gets no seen mark (#844)', () => {
+    assert.deepEqual(unanswered([task('C0TEST1', '200.5')], row('D0TEST9', '210.0', 'bot', 'C0TEST1:100.0')), [])
+    assert.equal(unanswered([task('C0TEST1', '200.5')], row('D0TEST9', '210.0', 'bot', 'C0TEST1:999.0')).length, 1)
+  })
   test('an approval card posted after the message means Kage is waiting on the owner, not done', () => {
     assert.deepEqual(unanswered([task('C0TEST1', '200.5')], row('D0TEST9', '210.0', 'card', 'p1')), [])
   })

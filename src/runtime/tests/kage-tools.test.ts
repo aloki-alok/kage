@@ -191,10 +191,16 @@ describe("a session's Kage tools", () => {
     assert.ok(!s.calls.some(c => c.includes('react')))
     await s.call('reply', { channel: 'C1', thread_ts: '5.5', text: 'Which org?', mark: 'question' })
     await s.call('reply', { channel: 'C1', thread_ts: '5.5', text: 'done', mark: 'done' })
-    assert.deepEqual(s.calls.filter(c => c.includes('react')), ['owner react C1 scroll', 'owner unreact C1 scroll', 'owner react C1 crossed_swords'])
+    assert.deepEqual(s.calls.filter(c => c.includes('react')), ['owner unreact C1 +1', 'owner react C1 scroll', 'owner unreact C1 +1', 'owner unreact C1 scroll', 'owner react C1 crossed_swords'])
     s.t.onTask(s.task({ channel: 'C2' }))
     await s.call('reply', { channel: 'C2', thread_ts: '5.5', text: '42', mark: 'answer' })
     assert.ok(s.calls.includes('owner react C2 dagger_knife'))
+  })
+  test('a reply that lands after the turn ended takes back the seen thumb, so the thumb never stands in for the answer (#844)', async () => {
+    const s = setup()
+    s.t.onTask(s.task())
+    await s.call('reply', { channel: 'C1', thread_ts: '5.5', text: 'the answer', mark: 'answer' })
+    assert.deepEqual(s.calls.filter(c => c.includes('react')), ['owner unreact C1 +1', 'owner react C1 dagger_knife'])
   })
   test('a long private reply stays in one thread: the parts after the first go under it, not loose in the DM', async () => {
     const s = setup()
