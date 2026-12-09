@@ -925,6 +925,7 @@ describe("a session's Kage tools", () => {
     await s.call('reply', { channel: 'C1', thread_ts: '5.5', text: 'Which repo?', mark: 'question' })
     await s.call('reply', { channel: 'C1', thread_ts: '5.5', text: 'quick', mark: 'answer' })
     await s.call('reply', { channel: 'C1', thread_ts: '5.5', text: 'secret', private: true })
+    await s.call('reply', { channel: 'C1', thread_ts: '5.5', text: 'Deploy it?', waiting: 'Deploy it?', waiting_on: 'owner' })
     assert.deepEqual(s.out, [])
     await s.call('reply', { channel: 'C1', thread_ts: '5.5', text: 'Fixed in a1b2c3d.', mark: 'done' })
     await s.call('reply', { channel: 'C1', thread_ts: '5.5', text: 'Again.' })
