@@ -155,7 +155,7 @@ const MATCHES_SHOWN = 50;
 export function matchRows(sidebar: Sidebar, query: string): SideRow[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   const hit = (row: SideRow) => {
-    const hay = `${row.title} ${row.sub ?? ''} ${row.meta}`.toLowerCase();
+    const hay = `${row.title} ${row.sub ?? ''} ${row.waiting ?? ''} ${row.meta}`.toLowerCase();
     return words.every(w => hay.includes(w));
   };
   return [...sidebar.needs, ...sidebar.chats.flatMap(g => g.rows), ...sidebar.kagelets, ...sidebar.jobs].filter(hit).slice(0, MATCHES_SHOWN);
@@ -199,6 +199,11 @@ export const cardQuestion = (card: Pick<AppCard, 'tool'>) => (card.tool === 'Bas
 const DM_ASK = /^D[A-Z0-9]+:$/;
 const holds = (row: SideRow, key: string) => row.key === key || (row.opens?.includes(key) ?? false) || (row.kind === 'main' && DM_ASK.test(key));
 
+export function nextWaiting(queue: readonly SideRow[], current: SideRow | undefined): SideRow | undefined {
+  const at = current ? queue.findIndex(r => rowId(r) === rowId(current)) : -1;
+  return queue[(at + 1) % queue.length];
+}
+
 export const asksIn = (needs: readonly SideRow[], row: SideRow) => needs.filter(n => holds(row, n.key));
 
 export function waitingSidebar(s: Sidebar, cards: readonly AppCard[]): { sidebar: Sidebar; queue: SideRow[] } {
@@ -211,7 +216,7 @@ export function waitingSidebar(s: Sidebar, cards: readonly AppCard[]): { sidebar
   const first = new Map<SideRow, string>();
   for (const w of waits) { const row = home(w.key); if (row && !first.has(row)) first.set(row, w.question); }
   const mark = (row: SideRow): SideRow => { const waiting = first.get(row); return waiting ? { ...row, waiting, mark: 'needs' } : row; };
-  const loose = s.needs.filter(n => !home(n.key)).map(({ sub, ...n }) => ({ ...n, title: sub ?? 'Kage asked you', waiting: n.title, ...(SLACK_MESSAGE.test(n.key) && { connector: 'slack' }) }));
+  const loose = s.needs.filter((n, i) => !home(n.key) && s.needs.findIndex(m => m.key === n.key) === i).map(({ sub, ...n }) => ({ ...n, title: sub ?? 'Kage asked you', waiting: n.title, ...(SLACK_MESSAGE.test(n.key) && { connector: 'slack' }) }));
   const sidebar = { ...s, pinned: mark(s.pinned), chats: s.chats.map(g => ({ ...g, rows: g.rows.map(mark) })), needs: loose };
   const marked = new Map([sidebar.pinned, ...sidebar.chats.flatMap(g => g.rows)].map(r => [r.key, r]));
   const queue = [...new Set(waits.map(w => home(w.key)?.key ?? w.key))].flatMap(key => {

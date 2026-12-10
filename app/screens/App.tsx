@@ -11,7 +11,7 @@ import { SideBrand } from '../design/Nav.tsx';
 import { copyText } from '../host/prefs.ts';
 import { claudeSignedOut, fetchHealth, type Health, type Runner } from '../hub-client/health.ts';
 import { openLive } from '../hub-client/live.ts';
-import { MAIN_ROW, readSidebar, rowId, waitingSidebar, type Sidebar } from '../hub-client/sidebar.ts';
+import { MAIN_ROW, nextWaiting as nextIn, readSidebar, rowId, waitingSidebar, type Sidebar } from '../hub-client/sidebar.ts';
 import { sideParts, useNavState, type Home } from './SidebarNav.tsx';
 import { ChatScreen } from './ChatScreen.tsx';
 import { useInbox } from './useInbox.ts';
@@ -54,11 +54,6 @@ function homeStatus(sidebar: Sidebar, waiting: number, onNextWaiting: () => void
   const working = sidebar.chats.find(g => g.title === 'Working')?.rows.length ?? 0;
   const trouble = sidebar.connectors.filter(c => c.meta === 'trouble').map(c => c.title);
   return { working: working + (sidebar.pinned.mark === 'work' ? 1 : 0), waiting, onNextWaiting, trouble };
-}
-
-function nextIn(queue: readonly SideRow[], current: SideRow | undefined): SideRow | undefined {
-  const at = current ? queue.findIndex(r => rowId(r) === rowId(current)) : -1;
-  return queue[(at + 1) % queue.length];
 }
 
 function freshRow(sidebar: Sidebar, row: SideRow): SideRow {

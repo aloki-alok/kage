@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { capRows, chatKeyOf, jobName, MAIN_ROW, matchRows, readSidebar, rowId, sidebarSections, waitingSidebar, type SideRow, type Sidebar } from '../sidebar.ts'
+import { capRows, chatKeyOf, jobName, MAIN_ROW, matchRows, nextWaiting, readSidebar, rowId, sidebarSections, waitingSidebar, type SideRow, type Sidebar } from '../sidebar.ts'
 
 const NOW = new Date(2026, 10, 29, 15, 0).getTime()
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR
@@ -266,4 +266,21 @@ test('the next waiting chat goes approvals first, oldest first, then questions o
   const s = { ...withChats(chat('C0TEST1:1.1', 'A'), chat('mac:m1', 'B'), chat('mac:m2', 'C'), chat('mac:m3', 'D')), needs: [ask('C0TEST1:1.1', 'newer?'), ask('mac:m2', 'older?'), ask('mac:m3', 'oldest?')] }
   const { queue } = waitingSidebar(s, [card('c2', 'mac:m1', 9), card('c1', 'mac:m3', 3)])
   assert.deepEqual(queue.map(r => r.key), ['mac:m3', 'mac:m1', 'mac:m2', 'C0TEST1:1.1'])
+})
+
+test('two questions in one thread with no chat row make one row with the newest question, found by its question in search', () => {
+  const s = { ...empty, needs: [ask('C0TEST1:1.1', 'Post the draft?', '#sales'), ask('C0TEST1:1.1', 'Tag Asha too?', '#sales')] }
+  const { sidebar, queue } = waitingSidebar(s, [])
+  assert.deepEqual(sidebar.needs.map(r => [rowId(r), r.waiting]), [[rowId(sidebar.needs[0]!), 'Post the draft?']])
+  assert.equal(queue.length, 1)
+  assert.deepEqual(matchRows(sidebar, 'draft').map(r => r.key), ['C0TEST1:1.1'])
+})
+
+test('Next opens the oldest wait first, then the one after the open chat, and wraps around', () => {
+  const queue = [chat('a', 'A'), chat('b', 'B'), chat('c', 'C')]
+  assert.equal(nextWaiting(queue, undefined)?.key, 'a')
+  assert.equal(nextWaiting(queue, queue[0])?.key, 'b')
+  assert.equal(nextWaiting(queue, queue[2])?.key, 'a')
+  assert.equal(nextWaiting(queue, chat('z', 'Z'))?.key, 'a')
+  assert.equal(nextWaiting([], undefined), undefined)
 })

@@ -4,8 +4,7 @@ import { AskCard } from '../design/AskCard.tsx';
 import { Button } from '../design/Button.tsx';
 import { CodeBlock } from '../design/Chat.tsx';
 import { act } from '../hub-client/chat.ts';
-import { ageLabel } from '../hub-client/sidebar.ts';
-import { cardQuestion } from '../hub-client/sidebar.ts';
+import { ageLabel, cardQuestion } from '../hub-client/sidebar.ts';
 
 type Answer = 'allow' | 'always' | 'deny';
 
