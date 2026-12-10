@@ -33,6 +33,15 @@ test('the main chat is never archived or deleted', () => {
   assert.ok('table' in changeThreadMeta({}, 'dm', 'pin', { now: 1 }))
 })
 
+test('every owner home is the main chat: the Slack DM, an agent DM, the owner WhatsApp chat, and their lanes', () => {
+  for (const key of ['dm', 'dm#side-job-ab12', 'agent/dm', 'wa:15550001@c.us']) {
+    assert.deepEqual(changeThreadMeta({}, key, 'archive', { now: 1, ownerChat: '15550001@c.us' }), { refused: 'the main chat cannot be archived' }, key)
+    assert.deepEqual(changeThreadMeta({ [key]: { archived: 1 } }, key, 'delete', { now: 1, ownerChat: '15550001@c.us' }), { refused: 'the main chat cannot be deleted' }, key)
+  }
+  assert.ok('table' in changeThreadMeta({}, 'wa:15550002@c.us', 'archive', { now: 1, ownerChat: '15550001@c.us' }))
+  assert.ok('table' in changeThreadMeta({}, 'wa:15550001@c.us', 'archive', { now: 1 }))
+})
+
 test('delete for good works only on an archived thread and asks the runtime to forget it', () => {
   assert.deepEqual(changeThreadMeta({ k: { title: 'Beta' } }, 'k', 'delete', { now: 1 }), { refused: 'archive it first: only an archived thread is deleted for good' })
   const d = ok(changeThreadMeta({ k: { archived: 3 }, j: { pinned: true } }, 'k', 'delete', { now: 4 }))

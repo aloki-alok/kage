@@ -268,6 +268,35 @@ test('kage top runs, pauses, resumes and removes a kagelet through the manager; 
   } finally { server.close() }
 })
 
+test('a session socket cannot change a thread, and a caller without the owner key is refused', async () => {
+  const d = new Dispatcher<ToSession>(
+    { start: () => {}, stop: () => {}, lastActivity: () => 0, busy: () => false },
+    { max: 3, idleMs: 9e9, connectMs: 9e9, evictMs: 0, newId: () => 'id1' },
+  )
+  d.task('B', task('b'), 0)
+  d.connect('B', () => {})
+  const done: string[] = []
+  const sock = join(mkdtempSync(join(tmpdir(), 'kage-link-')), 's.sock')
+  const server = listenForSessions(sock, d, { ownerKey: KEY, mail: () => {}, wa: () => {}, voice: () => {}, sms: () => {}, gh: () => {}, failed: () => {}, schedules: { add: () => undefined, remove: () => {} }, thread: m => { done.push(`${String(m.action)} ${String(m.key)}`); return { text: 'ok' } } })
+  await until(() => server.listening)
+  const ask = async (m: string, hello?: string) => {
+    const c = connect(sock)
+    let r = ''
+    c.on('data', b => { r += b })
+    if (hello) c.write(linked(hello) + '\n')
+    c.write(m + '\n')
+    await until(() => r.includes('\n'))
+    c.end()
+    return r ? JSON.parse(r) : undefined
+  }
+  try {
+    assert.deepEqual(await ask(owned({ type: 'thread', action: 'pin', key: 'B' })), { type: 'thread', text: 'ok' })
+    assert.equal(await ask(owned({ type: 'thread', action: 'archive', key: 'B' }), 'B'), undefined)
+    assert.equal((await ask(JSON.stringify({ type: 'thread', action: 'archive', key: 'B' })))?.refused !== undefined, true)
+    assert.deepEqual(done, ['pin B'])
+  } finally { server.close() }
+})
+
 test('a reply goes only to a conversation of its own channel: a text never reaches a voice, mail or WhatsApp session, nor they a text one', () => {
   const got: string[] = []
   const o = { mail: (k: string) => got.push(`mail ${k}`), wa: (k: string) => got.push(`wa ${k}`), voice: (k: string, t: string) => got.push(`voice ${k} ${t}`), sms: (k: string, t: string) => got.push(`sms ${k} ${t}`), gh: (k: string, t: string) => got.push(`gh ${k} ${t}`), ghtag: (k: string, t: string) => got.push(`ghtag ${k} ${t}`) }

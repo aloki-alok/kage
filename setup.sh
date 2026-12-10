@@ -70,11 +70,11 @@ Watch|thread stop|<thread> [--now]|End one thread session (link, place or key) o
 Watch|thread rename|<thread> <title>|Give a thread a title of your own, at most 80 characters. The Slack thread keeps its name|kage thread rename support Billing questions
 Watch|thread pin|<thread>|Keep a thread at the top of the list in the app|kage thread pin support
 Watch|thread unpin|<thread>|Take a thread off the top of the list in the app|kage thread unpin support
-Watch|thread mute|<thread>|Mark a thread as muted, so an app that shows alerts stays quiet for it|kage thread mute support
+Watch|thread mute|<thread>|Mark a thread as muted. For now this only changes how its row looks: silencing notices comes with #746|kage thread mute support
 Watch|thread unmute|<thread>|Take the mute off a thread|kage thread unmute support
-Watch|thread archive|<thread>|Put a thread away: it ends its session and leaves the list until you restore it. The main chat cannot be archived|kage thread archive support
+Watch|thread archive|<thread>|Put a thread away: it ends its session and leaves the list until you restore it. A new message in it restores it. The main chat cannot be archived|kage thread archive support
 Watch|thread restore|<thread>|Bring an archived thread back with its history|kage thread restore support
-Watch|thread delete|<thread>|Delete an archived thread for good: Kage forgets its session. The main chat cannot be deleted|kage thread delete support
+Watch|thread delete|<thread>|Delete an archived thread for good: its sessions, transcripts, schedules and record go. It refuses while the thread is running or a kagelet posts in it. The main chat cannot be deleted|kage thread delete support
 Watch|kagelet list|[--archived] [--json]|Every kagelet Kage manages: schedule, last and next run, cost today. --archived lists the archived ones instead|kage kagelet list
 Watch|kagelet add|<name>|Write a paused starter file for a new kagelet, to fill in and start|kage kagelet add triage
 Watch|kagelet logs|<kagelet>|Its last runs, newest first, with cost, ok or failed, and its report|kage kagelet logs triage

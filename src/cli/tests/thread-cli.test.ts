@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { appendFileSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parseSessionKey } from '../../core/conversations.ts'
@@ -15,7 +15,7 @@ import { threadRows } from '../../core/board.ts'
 import { appBridge } from '../../runtime/app-bridge.ts'
 import { appToken } from '../../runtime/owner-key.ts'
 import { savedThreadsIn } from '../../runtime/thread-list.ts'
-import { threadMeta } from '../../runtime/thread-meta.ts'
+import { eraseThread, threadMeta } from '../../runtime/thread-meta.ts'
 import { call } from '../../runtime/tests/app-bridge-setup.ts'
 import { request } from 'node:http'
 
@@ -29,7 +29,7 @@ const replyLine = (text: string, waiting?: string) => line({ type: 'assistant', 
 
 type Told = (key: string, text: string, w: World) => { ok: true } | { refused: string }
 type World = ReturnType<typeof world>
-function world(t: { after: (f: () => void) => void }, told: Told = () => ({ ok: true })) {
+function world(t: { after: (f: () => void) => void }, told: Told = () => ({ ok: true }), at: { live?: (key: string) => boolean; kageletsAt?: (key: string) => string[]; ownerChat?: string } = {}) {
   const home = mkdtempSync(join(tmpdir(), 'kage-thread-home-'))
   const dir = join(home, '.config', 'kage')
   const cwd = mkdtempSync(join(tmpdir(), 'kage-thread-cwd-'))
@@ -61,7 +61,7 @@ function world(t: { after: (f: () => void) => void }, told: Told = () => ({ ok: 
       c.stdin.end(input ?? '')
     }),
   }
-  const meta = threadMeta({ store, known: k => k in store.sessions(), end: k => { w.ended.push(k) }, forget: k => store.forget(k) })
+  const meta = threadMeta({ store, known: k => k in store.sessions(), end: k => { w.ended.push(k) }, erase: k => eraseThread({ store, project }, k), live: at.live ?? (() => false), kageletsAt: at.kageletsAt ?? (() => []), ownerChat: () => at.ownerChat })
   const hub = listenForSessions(join(dir, 'router.sock'), d, {
     ownerKey: KEY, thread: meta.command, threads: () => threadRows(savedThreadsIn(join(dir, 'kage.db')), d.status(0), () => undefined, meta.table()), mail: () => {}, wa: () => {}, voice: () => {}, sms: () => {}, gh: () => {}, failed: () => {}, schedules: { add: () => undefined, remove: () => {} },
     tell: (key, text) => { w.told.push(`${key} ${text}`); return told(key, text, w) },
@@ -208,8 +208,17 @@ test('rename, pin and mute show on the row with --json, and a refused change exi
   assert.equal((await w.kage(['thread', 'rename', 'C0TEST1:5.5'])).status, 2)
 })
 
-test('delete for good works only on an archived thread and forgets its session', async t => {
+test('delete for good works only on an archived thread and leaves nothing of it on disk', async t => {
   const w = world(t)
+  const lane = 'C0TEST1:7.7#side-job-ab12cd34'
+  w.store.saveSessions({ [lane]: 'sess-lane' })
+  w.store.seen(lane, parseSessionKey(lane)!.conversation, 'lane', 1_000)
+  for (const id of ['sess-b', 'sess-lane']) writeFileSync(join(w.project, `${id}.jsonl`), replyLine('old'))
+  const sched = (id: string, key: string) => ({ id, key, cron: '0 * * * *', prompt: 'x', recurring: true, fromOwner: true, created: 0, lastFired: 0 })
+  w.store.addSchedule(sched('keep0001', 'C0TEST1:5.5'))
+  w.store.addSchedule(sched('gone0001', 'C0TEST1:7.7'))
+  w.store.addSchedule(sched('gone0002', lane))
+  w.store.save('threadMarks', { 'C0TEST1:7.7': { at: 1 }, 'C0TEST1:5.5': { at: 2 } })
   await w.listening()
   const early = await w.kage(['thread', 'delete', 'C0TEST1:7.7'])
   assert.equal(early.status, 1)
@@ -217,8 +226,40 @@ test('delete for good works only on an archived thread and forgets its session',
   await w.kage(['thread', 'archive', 'C0TEST1:7.7'])
   const gone = await w.kage(['thread', 'delete', 'C0TEST1:7.7'])
   assert.equal(gone.status, 0, gone.stderr)
-  assert.equal(w.store.sessions()['C0TEST1:7.7'], undefined)
-  assert.equal((await listed(w, '--all')).some(r => r.key === 'C0TEST1:7.7'), false)
+  assert.deepEqual(Object.keys(w.store.sessions()).filter(k => k.startsWith('C0TEST1:7.7')), [])
+  assert.equal(w.store.conversation('C0TEST1:7.7'), undefined)
+  assert.equal(w.store.conversation(lane), undefined)
+  assert.deepEqual(w.store.schedules().map(s => s.id), ['keep0001'])
+  assert.deepEqual(Object.keys(w.store.load('threadMarks') as object), ['C0TEST1:5.5'])
+  assert.equal(w.store.load('thread-meta'), undefined)
+  assert.equal(existsSync(join(w.project, 'sess-b.jsonl')), false)
+  assert.equal(existsSync(join(w.project, 'sess-lane.jsonl')), false)
+  assert.equal(existsSync(join(w.project, 'sess-a.jsonl')), true)
+  assert.equal(w.store.sessions()['C0TEST1:5.5'], 'sess-a')
+})
+
+test('delete refuses while the thread has a live session, and while a kagelet posts in it', async t => {
+  const w = world(t, undefined, { live: k => k === 'C0TEST1:7.7', kageletsAt: k => k === 'C0TEST1:5.5' ? ['deploys', 'digest'] : [] })
+  await w.listening()
+  await w.kage(['thread', 'archive', 'C0TEST1:7.7'])
+  const live = await w.kage(['thread', 'delete', 'C0TEST1:7.7'])
+  assert.equal(live.status, 1)
+  assert.match(live.stderr, /Archive it first, then delete it when it is quiet\./)
+  assert.equal(w.store.sessions()['C0TEST1:7.7'], 'sess-b')
+  await w.kage(['thread', 'archive', 'C0TEST1:5.5'])
+  const homed = await w.kage(['thread', 'delete', 'C0TEST1:5.5'])
+  assert.equal(homed.status, 1)
+  assert.match(homed.stderr, /deploys, digest/)
+  assert.equal(w.store.sessions()['C0TEST1:5.5'], 'sess-a')
+})
+
+test('the owner WhatsApp chat is a main chat too: it cannot be archived or deleted', async t => {
+  const w = world(t, undefined, { ownerChat: '15550001@c.us' })
+  w.store.saveSessions({ 'wa:15550001@c.us': 'sess-wa' })
+  w.store.seen('wa:15550001@c.us', parseSessionKey('wa:15550001@c.us')!.conversation, 'WhatsApp', 3_000)
+  await w.listening()
+  for (const verb of ['archive', 'delete']) assert.equal((await w.kage(['thread', verb, 'wa:15550001@c.us'])).status, 1, verb)
+  assert.equal((await listed(w)).find(r => r.key === 'wa:15550001@c.us')?.archived, undefined)
 })
 
 test('a connected app sees a CLI archive on its event stream', { timeout: 15_000 }, async t => {
