@@ -172,3 +172,12 @@ test('a sign-in whose settings cannot be read is refused in plain words', async 
   const done = await s.flow.finish({ state: link.searchParams.get('state')!, code: 'c' })
   assert.ok('refused' in done)
 })
+
+test('a provider that is already on refuses a new sign-in, so live tokens are never overwritten', async t => {
+  const p = await fakeProvider(t, () => GOOGLE)
+  const s = setup(p.base)
+  await s.flow.finish({ state: started(s.flow.start('google', REDIRECT)).searchParams.get('state')!, code: 'c' })
+  assert.deepEqual(s.flow.start('google', REDIRECT), { refused: 'Google is already connected. Disconnect it first.' })
+  writeFileSync(s.secretsFile, JSON.stringify({ slack: { bot: 'b', user: 'u', app: 'a' } }), { mode: 0o600 })
+  assert.deepEqual(s.flow.start('slack', REDIRECT), { refused: 'Slack is already connected. Disconnect it first.' })
+})

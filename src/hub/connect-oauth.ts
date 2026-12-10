@@ -26,6 +26,7 @@ export function connectFlow(o: Flow) {
     const provider = providerOf(connector)
     if (!provider) return { unsupported: unsupportedReason(connector) ?? `${connector} has no sign-in.` }
     if (typeof redirect !== 'string' || !isRedirect(redirect)) return { refused: 'The sign-in must come back to the Kage app on this Mac.' }
+    if (connectorStates(readSettings(o.envFile))[provider].state === 'on') return { refused: `${PROVIDER_NAMES[provider]} is already connected. Disconnect it first.` }
     const app = oauthApp(o.envFile, provider)
     if (!app) return { refused: `Kage has no ${PROVIDER_NAMES[provider]} sign-in app on this Mac yet. Add your own app in oauth-apps.json, or wait for the Kage app.` }
     for (const [k, p] of pending) if (p.until <= now() || p.provider === provider) pending.delete(k)
