@@ -12,9 +12,9 @@ import { createInterface } from 'node:readline/promises'
 import { readSettings, setKey, updateConfig, updateSecrets } from '../runtime/config-files.ts'
 import type { Config } from '../core/config.ts'
 import { DIR, ENV_FILE, settingsExist } from './home.ts'
-import { createApp } from './github-app.ts'
+import { createApp } from '../runtime/github-app.ts'
 import { githubOwner } from '../core/github.ts'
-import { tailscaleBin, tailscaleState, tunnelUrl } from './tailscale.ts'
+import { tailscaleBin, tailscaleState, tunnelUrl } from '../runtime/tailscale.ts'
 import { outputFlags, printJson } from './output.ts'
 
 const die = (msg: string): never => { console.error(msg); process.exit(1) }

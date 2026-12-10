@@ -4,7 +4,7 @@ import { ENV_FILE, settings } from './home.ts'
 import { updateConfig } from '../runtime/config-files.ts'
 import { tunnelLines, tunnelPlan, tunnelRecord, tunnelRoutes } from '../core/tunnel.ts'
 import { render } from '../core/doctor.ts'
-import { tailscaleBin, tailscaleRun, tailscaleState } from './tailscale.ts'
+import { tailscaleBin, tailscaleRun, tailscaleState } from '../runtime/tailscale.ts'
 
 const die = (msg: string): never => { console.error(msg); process.exit(1) }
 const arg = process.argv[2] || 'on'

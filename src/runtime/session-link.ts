@@ -85,7 +85,7 @@ type Options = Replies & {
   connect?: ConnectHandlers
 }
 type ConnectHandlers = {
-  start: (connector: unknown, redirect: unknown) => { url: string } | { unsupported: string } | { refused: string }
+  start: (connector: unknown, redirect: unknown) => ({ url: string } | { unsupported: string } | { refused: string }) | Promise<{ url: string } | { unsupported: string } | { refused: string }>
   finish: (reply: { state?: string; code?: string; error?: string }) => Promise<object>
   off: (connector: string) => { text: string } | { refused: string }
 }
@@ -202,7 +202,7 @@ const COMMANDS: Record<string, Command> = {
   settings: owner(({ o }, c) => answer(c, 'settings', o.settings ? o.settings.read() : { refused: 'this hub cannot show settings' })),
   'settings-save': owner(({ o }, c, m) => answer(c, 'settings-save', o.settings ? o.settings.save(fieldsOf(m)) : { refused: 'this hub cannot change settings' })),
   profile: owner(({ o }, c, m) => answer(c, 'profile', o.settings ? o.settings.profile(fieldsOf(m)) : { refused: 'this hub cannot change the owner profile' })),
-  connect: owner(({ o }, c, m) => answer(c, 'connect', o.connect ? o.connect.start(m.connector, m.redirect) : { refused: 'this hub cannot connect accounts' })),
+  connect: owner(async ({ o }, c, m) => answer(c, 'connect', o.connect ? await o.connect.start(m.connector, m.redirect) : { refused: 'this hub cannot connect accounts' })),
   disconnect: owner(({ o }, c, m) => answer(c, 'disconnect', o.connect && typeof m.connector === 'string' ? o.connect.off(m.connector) : { refused: 'this hub cannot disconnect accounts' })),
   oauth: owner(({ o }, c, m) => void (o.connect ? o.connect.finish({ ...typeof m.state === 'string' && { state: m.state }, ...typeof m.code === 'string' && { code: m.code }, ...typeof m.error === 'string' && { error: m.error } }) : Promise.resolve({ refused: 'this hub cannot connect accounts' })).then(r => answer(c, 'oauth', r), () => answer(c, 'oauth', { refused: 'Kage could not finish this sign-in.' }))),
   job: owner(({ o }, c, m) => answer(c, 'job', o.jobs ? o.jobs(m) : { refused: 'this hub cannot change jobs from the terminal' })),

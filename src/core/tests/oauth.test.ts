@@ -60,11 +60,6 @@ describe('what each provider hands back', () => {
     assert.deepEqual(grantFrom('slack', { ok: true, access_token: 'xb', authed_user: { access_token: 'xu' } }), { secrets: { slack: { bot: 'xb', user: 'xu' } } })
     assert.deepEqual(grantFrom('slack', { ok: false, error: 'invalid_code' }), { refused: 'slack refused the sign-in (invalid_code).' })
   })
-
-  test('github gives one token', () => {
-    assert.deepEqual(grantFrom('github', { access_token: 'gh1' }), { secrets: { githubToken: 'gh1' } })
-    assert.deepEqual(grantFrom('github', { error: 'bad_verification_code' }), { refused: 'github refused the sign-in (bad_verification_code).' })
-  })
 })
 
 test('connectors with no sign-in say why', () => {
