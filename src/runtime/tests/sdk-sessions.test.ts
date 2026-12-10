@@ -1761,29 +1761,33 @@ describe('Kage sessions on the Agent SDK', () => {
     await tick()
     assert.deepEqual(await run('Bash'), {})
   })
-  test("the owner profile block reaches the owner's own thread and never a teammate's", async () => {
-    const owner = setup({ profile: true })
-    owner.d.task('C1:5.5', owner.task({ fromOwner: true }), 0)
-    await tick()
-    assert.match(owner.servers.at(-1)!.instructions!, /PROFILE-BLOCK/)
-    const mate = setup({ profile: true })
-    mate.d.task('C1:5.5', mate.task({ fromOwner: false, content: 'Teammate task (UMATE0002, Mate Test, not the owner): hi' }), 0)
-    await tick()
-    assert.doesNotMatch(mate.servers.at(-1)!.instructions!, /PROFILE-BLOCK/)
-  })
-
-  test("the owner profile block follows the sender: after the owner writes in a teammate's thread, the teammate's next run has none", async () => {
+  test("the owner profile block rides on each owner task, never on a teammate's, kagelet's or job's, and no run respawns for it", async () => {
     const t = setup({ profile: true, transcript: true })
-    t.d.task('C1:5.5', t.task({ fromOwner: true }), 0)
+    const mate = t.task({ fromOwner: false, content: 'Teammate task (UMATE0002, Mate Test, not the owner): hi' })
+    t.d.task('C1:5.5', t.task({ fromOwner: true, content: 'Task from the owner: one' }), 0)
     await tick()
-    assert.match(t.servers.at(-1)!.instructions!, /PROFILE-BLOCK/)
     t.sdk.runs[0]!.emit({ type: 'result', total_cost_usd: 1 })
     await tick()
-    t.d.task('C1:5.5', t.task({ fromOwner: false, content: 'Teammate task (UMATE0002, Mate Test, not the owner): hi' }), 1)
+    t.d.task('C1:5.5', mate, 1)
+    await tick()
+    t.sdk.runs[0]!.emit({ type: 'result', total_cost_usd: 2 })
+    await tick()
+    t.d.task('C1:5.5', t.task({ fromOwner: true, content: 'Task from the owner: two' }), 2)
     await tick(30)
-    assert.equal(t.sdk.runs.length, 2)
+    assert.equal(t.sdk.runs.length, 1)
+    const [one, sam, two] = t.sdk.runs[0]!.said
+    assert.match(one!, /owner: one[\s\S]*PROFILE-BLOCK/)
+    assert.doesNotMatch(sam!, /PROFILE-BLOCK/)
+    assert.match(two!, /owner: two[\s\S]*PROFILE-BLOCK/)
     assert.doesNotMatch(t.servers.at(-1)!.instructions!, /PROFILE-BLOCK/)
     t.s.runner.stop('C1:5.5')
+  })
+
+  test('a job or scheduled task from the owner carries no profile block', async () => {
+    const t = setup({ profile: true })
+    t.d.task('C1:5.5', { ...t.task({ fromOwner: true, content: 'Task from the owner: tick' }), job: 'j1', scheduled: true }, 0)
+    await tick()
+    assert.doesNotMatch(t.sdk.runs[0]!.said[0]!, /PROFILE-BLOCK/)
   })
 
   test("on an agent's task the hook allows reading and answering only, and the whole turn stays limited", async () => {

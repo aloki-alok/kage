@@ -74,11 +74,9 @@ export type SdkOptions = {
 }
 export type Hub = { o: SdkOptions; sessions: Map<string, Session>; picks: Map<string, Pick>; spent: Map<string, Record<string, number>> }
 
-const ownerRun = (s: Session) => (s.sender ?? (s.ownerThread ? 'owner' : undefined)) === 'owner'
-
 function kageServer({ o, picks }: Hub, key: string, s: Session, full: boolean, voice: boolean, q: () => Query) {
   return o.sdk.createSdkMcpServer({
-    name: 'kage', instructions: s.kage.instructions + (ownerRun(s) && s.kage.profile ? `\n${s.kage.profile}` : '') + (voice ? VOICE_READS_LINE : ''),
+    name: 'kage', instructions: s.kage.instructions + (voice ? VOICE_READS_LINE : ''),
     tools: [...s.kage.tools.filter(t => full || !ownerOnlyTool(`mcp__kage__${t.name}`)).map(t => o.sdk.tool(t.name, t.description, t.shape, async args => {
       const r = await t.run(args)
       return { isError: r.isError, content: [{ type: 'text' as const, text: r.text }] }
@@ -141,9 +139,10 @@ function sendTo({ o }: Hub, live: Live) {
     const from = senderOf(m), answered = live.sawState && s.state === 'idle' && !live.unseen
     if (from === 'owner' && !full && live.sawState && s.state !== 'idle' && !s.turn.length) { s.ownerTools = s.ownerThread = true; s.held.push(m); return }
     s.ownerTools ||= from === 'owner'; s.ownerThread ||= from === 'owner'; s.sender = answered || !s.turn.length ? from : lowest([lowestSender(s.turn.map(x => x.task)), from])
-    const shown = from === 'owner' && s.sender !== 'owner' ? { ...m, content: `${OWNER_MID_TURN}\n${m.content}` } : m
-    const dropProfile = from !== 'owner' && live.profiled && s.state === 'idle' && !s.turn.length
-    const reopen = (s.ownerTools && !full || dropProfile) && s.state === 'idle' && (live.sawState ? !live.unseen : !s.turn.length)
+    const midTurn = from === 'owner' && s.sender !== 'owner' ? { ...m, content: `${OWNER_MID_TURN}\n${m.content}` } : m
+    const profile = from === 'owner' && !m.job && !m.scheduled && !m.need && !m.handoff && !m.agent && !key.includes('#side-') ? s.kage.profile?.() : undefined
+    const shown = profile ? { ...midTurn, content: `${midTurn.content}\n\n${profile}` } : midTurn
+    const reopen = s.ownerTools && !full && s.state === 'idle' && (live.sawState ? !live.unseen : !s.turn.length)
     if (reopen && s.turn.length) o.onTurn?.(key, s.turn.splice(0).map(x => x.task), undefined, true)
     const uuid = randomUUID(); s.turn.push({ task: m, mid: s.state !== 'idle', uuid })
     s.kage.onTask(m)
@@ -167,12 +166,11 @@ function open(h: Hub, key: string, s: Session, carried: SDKUserMessage[] = []) {
   const resumed = o.hasTranscript(s.id)
   const grant = o.grantOf?.(key)
   let q: Query
-  const profiled = ownerRun(s) && !!s.kage.profile
   const server = kageServer(h, key, s, full, key.startsWith('voice:'), () => q)
   q = o.sdk.query({ prompt: inbox, options: queryOptions(h, key, s, full, resumed, server) })
   let connected = false
   const live: Live = {
-    key, s, q, inbox, full, resumed, profiled, sawState: false, unseen: false, send: () => {},
+    key, s, q, inbox, full, resumed, sawState: false, unseen: false, send: () => {},
     connect: () => { if (connected || s.stopped) return; connected = o.hub().connect(key, live.send); if (carries) s.state = 'running' },
     reopen: unread => openOrReport(h, key, s, unread),
   }
