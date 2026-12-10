@@ -11,7 +11,7 @@
 .window[data-hidden] .side { visibility: hidden; padding: 0; overflow: hidden; }
 .window[data-hidden] .bar { padding-left: 84px; }
 
-.side { display: flex; flex-direction: column; min-height: 0; min-width: 0; padding: 0 10px 12px; }
+.side { position: relative; display: flex; flex-direction: column; min-height: 0; min-width: 0; padding: 0 10px 12px; }
 .top { display: flex; align-items: center; justify-content: flex-end; gap: 2px; height: var(--bar-h); flex: none; }
 .nav { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0 -4px; padding: 0 4px 8px; }
 .foot { flex: none; padding: 8px 0 0; border-top: 1px solid var(--hair); }
@@ -39,7 +39,7 @@
 .column { width: 100%; max-width: 700px; margin: 0 auto; }
 .dock { padding: 0 28px 20px; }
 
-.right { min-width: 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; border-left: 1px solid var(--hair); }
+.right { position: relative; min-width: 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; border-left: 1px solid var(--hair); }
 .right > * { min-width: 0; }
 .card { background: var(--well); flex: 1; min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); overflow: hidden; }
 
