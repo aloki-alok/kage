@@ -20,6 +20,7 @@ import { hubSteps } from '../runtime/step-gate.ts'
 import { memoryDirs, sandboxed } from '../core/guards.ts'
 import { protectConfig } from '../runtime/path-guards.ts'
 import { stopLine, threadRows } from '../core/board.ts'
+import { threadMeta as threadMetaStore } from '../runtime/thread-meta.ts'
 import { modelFor, placeFor, sessionKey, type Conversation, type Lane } from '../core/conversations.ts'
 import { markDelivered, type ThreadMark } from '../core/thread-delta.ts'
 import { mayStop, senderOf } from '../core/gate.ts'
@@ -337,8 +338,9 @@ const watcher = configWatcher({
   event: (kind, keys) => ledgers.event({ kind, who: 'config', trace: '', detail: keys.join(', ') }),
   restartWanted: yes => updates.restartWanted(yes),
 })
-listenForSessions(HUB.sock, d, { ownerKey: OWNER_KEY, ...replies, failed, health: () => health.lines(Date.now()), healthRows: () => health.rows(Date.now()), runner: runnerNow.now, schedules: jobs, tell: commands.tell, start: commands.start, say: commands.say, away: slack.afk?.command, jobs: ownerJobs({ store, dir: DIR, jobs, tune: schedules.tune }), relay: commands.relay, update: stable => fastForward(CODE, stable), trust: trust.command, reload: watcher.check, paused: () => limits.paused(), limitCounts: () => limits.counts,
-  threads: () => threadRows(savedThreadsIn(HUB.db), d.status(Date.now()), k => { const id = d.saved()[k]; return id ? topics(id) : undefined }),
+const threadMeta = threadMetaStore({ store, known: key => !!d.saved()[key], end: key => void stopThread(key, false), forget: key => { d.reset(key); store.forget(key) } })
+listenForSessions(HUB.sock, d, { ownerKey: OWNER_KEY, thread: threadMeta.command, ...replies, failed, health: () => health.lines(Date.now()), healthRows: () => health.rows(Date.now()), runner: runnerNow.now, schedules: jobs, tell: commands.tell, start: commands.start, say: commands.say, away: slack.afk?.command, jobs: ownerJobs({ store, dir: DIR, jobs, tune: schedules.tune }), relay: commands.relay, update: stable => fastForward(CODE, stable), trust: trust.command, reload: watcher.check, paused: () => limits.paused(), limitCounts: () => limits.counts,
+  threads: () => threadRows(savedThreadsIn(HUB.db), d.status(Date.now()), k => { const id = d.saved()[k]; return id ? topics(id) : undefined }, threadMeta.table()),
   waiting: () => waitingRows(ledgers.text('waiting'), placeOf),
   jobRows: () => { const now = Date.now(); return { jobs: scheduleRowsIn(HUB.db, placeOf, now), kagelets: kageletListRows(readKagelets(kageletsDir(DIR)), ledgers, now) } },
   connectors: () => connectorSetupRows(ENV_FILE, { config, secrets }), chat: chatReader({ project: PROJECT, idOf: k => d.saved()[k], keys: sessionKeys, ownerKey: OWNER_KEY, secrets }), cards: cardList({ open: () => [...deferred.open(Date.now()), ...live.open()], ownerKey: OWNER_KEY, secrets }), notes: noteList({ list: () => notes.list(Date.now()), keys: sessionKeys, ownerKey: OWNER_KEY, secrets }), kageletInfo: name => kageletInfo({ dir: kageletsDir(DIR), ledgers: { runs: ledgers.text('runs'), costs: ledgers.text('costs'), reports: ledgers.text('reports') }, mask: masker({ ownerKey: OWNER_KEY, secrets }, sessionKeys()), now: Date.now() })(name), spend: () => spendNow(ledgers.text('costs'), Date.now()), people: () => slack.nameMap?.() ?? {}, verdict: ownerVerdict,

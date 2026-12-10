@@ -9,6 +9,7 @@ import type { ProbeArg } from './probe-jobs.ts'
 import { dirname, join } from 'node:path'
 import type { waitingRows } from '../core/ledgers.ts'
 import type { LimitCounts, scheduleRows, threadRows } from '../core/board.ts'
+import type { ThreadAnswer } from './thread-meta.ts'
 import { PANEL_KEYS, type PanelAction } from '../core/kagelets/view.ts'
 import type { KageletRow } from '../core/kagelets/kagelet.ts'
 import type { Dispatcher } from '../core/sessions.ts'
@@ -78,10 +79,11 @@ type Options = Replies & {
   away?: (c: AfkCommand) => Promise<string>
   update?: (stable: boolean) => Promise<Updated>
   jobs?: (m: unknown) => { text: string } | { refused: string }
+  thread?: (m: Msg) => ThreadAnswer
 }
 type Link = { d: Dispatcher<ToSession>; o: Options; dir: string; owned: Set<string> }
 type Conn = { sock: Socket; key: string; held: string; send: (m: ToSession) => void }
-type Msg = Partial<FromSession> & { behavior?: unknown; always?: unknown; key?: unknown; after?: unknown; before?: unknown; id?: unknown; text?: unknown; pid?: unknown; name?: unknown; action?: unknown; ownerKey?: unknown; readToken?: unknown; linkToken?: unknown }
+type Msg = Partial<FromSession> & { behavior?: unknown; always?: unknown; key?: unknown; after?: unknown; before?: unknown; id?: unknown; text?: unknown; pid?: unknown; name?: unknown; title?: unknown; action?: unknown; ownerKey?: unknown; readToken?: unknown; linkToken?: unknown }
 
 export function listenForSessions(path: string, d: Dispatcher<ToSession>, o: Options) {
   try { unlinkSync(path) } catch {}
@@ -183,6 +185,7 @@ const COMMANDS: Record<string, Command> = {
     if (typeof m.text !== 'string') return
     answer(c, 'start', !m.text.trim() ? { refused: 'empty message' } : o.start?.(m.text) ?? { refused: 'this hub cannot start chats' })
   }),
+  thread: owner(({ o }, c, m) => answer(c, 'thread', o.thread ? o.thread(m) : { refused: 'this hub cannot change threads' })),
   job: owner(({ o }, c, m) => answer(c, 'job', o.jobs ? o.jobs(m) : { refused: 'this hub cannot change jobs from the terminal' })),
   away: owner((l, c, m) => away(l, c, m as { back?: unknown; until?: unknown; minutes?: unknown; note?: unknown })),
   say: owner((l, c, m) => { if (typeof m.text === 'string') say(l, c, m.text, m as { channel?: unknown; thread_ts?: unknown }) }),

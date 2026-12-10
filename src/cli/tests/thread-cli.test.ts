@@ -11,6 +11,13 @@ import type { ToSession } from '../../runtime/protocol.ts'
 import { openLedgers } from '../../runtime/ledger.ts'
 import { listenForSessions } from '../../runtime/session-link.ts'
 import { openStore } from '../../runtime/store.ts'
+import { threadRows } from '../../core/board.ts'
+import { appBridge } from '../../runtime/app-bridge.ts'
+import { appToken } from '../../runtime/owner-key.ts'
+import { savedThreadsIn } from '../../runtime/thread-list.ts'
+import { threadMeta } from '../../runtime/thread-meta.ts'
+import { call } from '../../runtime/tests/app-bridge-setup.ts'
+import { request } from 'node:http'
 
 const KEY = 'e5'.repeat(32)
 const SETUP = new URL('../../../setup.sh', import.meta.url).pathname
@@ -41,9 +48,9 @@ function world(t: { after: (f: () => void) => void }, told: Told = () => ({ ok: 
   d.task('C0TEST1:5.5', task('work'), 0)
   d.connect('C0TEST1:5.5', () => {})
   const w = {
-    dir, home, project, told: [] as string[],
+    dir, home, project, store, told: [] as string[], ended: [] as string[],
     transcript: (s: string) => appendFileSync(join(project, 'sess-a.jsonl'), s),
-    ended: (who = 'C0TEST1:5.5') => { const l = openLedgers(dir); l.event({ kind: 'run.end', who, trace: 't1', detail: 'ok', transcript: join(project, 'sess-a.jsonl') }); l.close() },
+    endRun: (who = 'C0TEST1:5.5') => { const l = openLedgers(dir); l.event({ kind: 'run.end', who, trace: 't1', detail: 'ok', transcript: join(project, 'sess-a.jsonl') }); l.close() },
     listening: () => new Promise(r => hub.listening ? r(undefined) : hub.once('listening', r)),
     kage: (args: string[], input?: string) => new Promise<Run>(res => {
       const c = spawn('bash', [SETUP, ...args], { env: { ...process.env, HOME: home, KAGE_ENV: join(dir, 'env'), NO_COLOR: '1', KAGE_CLAUDE: '' } })
@@ -54,8 +61,9 @@ function world(t: { after: (f: () => void) => void }, told: Told = () => ({ ok: 
       c.stdin.end(input ?? '')
     }),
   }
+  const meta = threadMeta({ store, known: k => k in store.sessions(), end: k => { w.ended.push(k) }, forget: k => store.forget(k) })
   const hub = listenForSessions(join(dir, 'router.sock'), d, {
-    ownerKey: KEY, mail: () => {}, wa: () => {}, voice: () => {}, sms: () => {}, gh: () => {}, failed: () => {}, schedules: { add: () => undefined, remove: () => {} },
+    ownerKey: KEY, thread: meta.command, threads: () => threadRows(savedThreadsIn(join(dir, 'kage.db')), d.status(0), () => undefined, meta.table()), mail: () => {}, wa: () => {}, voice: () => {}, sms: () => {}, gh: () => {}, failed: () => {}, schedules: { add: () => undefined, remove: () => {} },
     tell: (key, text) => { w.told.push(`${key} ${text}`); return told(key, text, w) },
   })
   t.after(() => { hub.close(); store.close?.() })
@@ -79,9 +87,9 @@ const later = (ms: number, f: () => void) => { setTimeout(f, ms) }
 
 test('kage thread send --wait prints the replies of the turn it starts and exits 0 when the turn ends', async t => {
   const w = world(t, (_k, _t, w) => {
-    later(200, () => { w.transcript(replyLine('Still on the last task.')); w.ended() })
+    later(200, () => { w.transcript(replyLine('Still on the last task.')); w.endRun() })
     later(800, () => { w.transcript(taskLine('deploy it')); w.transcript(replyLine('Deployed to staging.')); w.transcript(replyLine('All 12 checks pass.')) })
-    later(1200, () => w.ended())
+    later(1200, () => w.endRun())
     return { ok: true }
   })
   await w.listening()
@@ -91,7 +99,7 @@ test('kage thread send --wait prints the replies of the turn it starts and exits
   assert.deepEqual(w.told, ['C0TEST1:5.5 deploy it'])
 })
 test('--wait on a kagelet lane ends on the run.end logged under the kagelet name', async t => {
-  const w = world(t, (_k, _t, w) => { later(200, () => { w.transcript(taskLine('check')); w.transcript(replyLine('Deploys look fine.')) }); later(500, () => w.ended('deploys')); return { ok: true } })
+  const w = world(t, (_k, _t, w) => { later(200, () => { w.transcript(taskLine('check')); w.transcript(replyLine('Deploys look fine.')) }); later(500, () => w.endRun('deploys')); return { ok: true } })
   await w.listening()
   const r = await w.kage(['thread', 'send', '--wait', '--timeout', '10s', 'C0TEST1:9.9#side-kagelet-deploys', 'check'])
   assert.equal(r.status, 0, r.stderr)
@@ -148,4 +156,91 @@ test('kage thread follow matches a place or key exactly, and --replies prints on
   const none = await follow(w, ['#gen'])
   assert.equal(none.status, 1)
   assert.match(none.stderr, /No thread is "#gen"/)
+})
+
+const listed = async (w: World, ...flags: string[]) => (JSON.parse((await w.kage(['thread', 'list', '--json', ...flags])).stdout) as { key: string; title?: string; pinned?: boolean; muted?: boolean; archived?: number }[])
+const withMain = (w: World) => { w.store.saveSessions({ dm: 'sess-dm' }); w.store.seen('dm', parseSessionKey('dm')!.conversation, 'DM with Kage', 3_000) }
+
+test('kage thread archive hides the thread, ends its session, and restore brings it back with the same session', async t => {
+  const w = world(t)
+  await w.listening()
+  const a = await w.kage(['thread', 'archive', 'C0TEST1:7.7'])
+  assert.equal(a.status, 0, a.stderr)
+  assert.match(a.stdout, /#general-ops: archived/)
+  assert.deepEqual(w.ended, ['C0TEST1:7.7'])
+  assert.deepEqual((await listed(w)).map(r => r.key), ['C0TEST1:5.5', 'C0TEST1:9.9#side-kagelet-deploys'])
+  const all = await listed(w, '--all')
+  assert.equal(typeof all.find(r => r.key === 'C0TEST1:7.7')?.archived, 'number')
+  assert.match((await w.kage(['thread', 'list', '--all'])).stdout, /C0TEST1:7\.7.*archived/)
+  const r = await w.kage(['thread', 'restore', 'C0TEST1:7.7'])
+  assert.equal(r.status, 0, r.stderr)
+  const back = (await listed(w)).find(x => x.key === 'C0TEST1:7.7')!
+  assert.equal(back.archived, undefined)
+  assert.equal(w.store.sessions()['C0TEST1:7.7'], 'sess-b')
+})
+
+test('the main chat is never archived or deleted: exit 1 and nothing changes', async t => {
+  const w = world(t)
+  withMain(w)
+  await w.listening()
+  for (const verb of ['archive', 'delete']) {
+    const r = await w.kage(['thread', verb, 'dm'])
+    assert.equal(r.status, 1, r.stdout)
+    assert.match(r.stderr, new RegExp(`the main chat cannot be ${verb === 'archive' ? 'archived' : 'deleted'}`))
+  }
+  assert.equal((await listed(w)).find(r => r.key === 'dm')?.archived, undefined)
+  assert.equal(w.store.sessions().dm, 'sess-dm')
+  assert.equal((await w.kage(['thread', 'pin', 'dm'])).status, 0)
+})
+
+test('rename, pin and mute show on the row with --json, and a refused change exits 1', async t => {
+  const w = world(t)
+  await w.listening()
+  const r = await w.kage(['thread', 'rename', '--json', 'C0TEST1:5.5', 'Ship', 'the', 'beta'])
+  assert.equal(r.status, 0, r.stderr)
+  assert.deepEqual(JSON.parse(r.stdout), { key: 'C0TEST1:5.5', place: '#general', action: 'rename', text: 'renamed to "Ship the beta"' })
+  await w.kage(['thread', 'pin', 'C0TEST1:5.5'])
+  await w.kage(['thread', 'mute', 'C0TEST1:5.5'])
+  const row = (await listed(w)).find(x => x.key === 'C0TEST1:5.5')!
+  assert.deepEqual([row.title, row.pinned, row.muted], ['Ship the beta', true, true])
+  await w.kage(['thread', 'unpin', 'C0TEST1:5.5'])
+  assert.equal((await listed(w)).find(x => x.key === 'C0TEST1:5.5')!.pinned, undefined)
+  assert.equal((await w.kage(['thread', 'rename', 'C0TEST1:5.5'])).status, 2)
+})
+
+test('delete for good works only on an archived thread and forgets its session', async t => {
+  const w = world(t)
+  await w.listening()
+  const early = await w.kage(['thread', 'delete', 'C0TEST1:7.7'])
+  assert.equal(early.status, 1)
+  assert.match(early.stderr, /archive it first/)
+  await w.kage(['thread', 'archive', 'C0TEST1:7.7'])
+  const gone = await w.kage(['thread', 'delete', 'C0TEST1:7.7'])
+  assert.equal(gone.status, 0, gone.stderr)
+  assert.equal(w.store.sessions()['C0TEST1:7.7'], undefined)
+  assert.equal((await listed(w, '--all')).some(r => r.key === 'C0TEST1:7.7'), false)
+})
+
+test('a connected app sees a CLI archive on its event stream', { timeout: 15_000 }, async t => {
+  const w = world(t)
+  await w.listening()
+  const dist = join(w.home, 'dist')
+  mkdirSync(dist)
+  writeFileSync(join(dist, 'index.html'), '<!doctype html>')
+  const bridge = appBridge({ port: 0, sock: join(w.dir, 'router.sock'), ownerKey: KEY, dist, files: join(w.home, 'files'), eventsEveryMs: 50 })
+  const port = await bridge.listening
+  t.after(bridge.close)
+  const minted = JSON.parse((await call(port, 'POST', '/mint', { authorization: `Bearer ${appToken(KEY)}` })).body) as { url: string }
+  const opened = await call(port, 'GET', new URL(minted.url).pathname + new URL(minted.url).search)
+  const cookie = String(opened.headers['set-cookie']).split(';')[0]!
+  let text = ''
+  const req = request({ host: '127.0.0.1', port, path: '/api/events', headers: { host: `127.0.0.1:${port}`, cookie } }, res => { res.setEncoding('utf8'); res.on('data', c => { text += c }) })
+  req.end()
+  t.after(() => req.destroy())
+  const until = async (seen: () => boolean) => { for (let i = 0; i < 300 && !seen(); i++) await new Promise(r => setTimeout(r, 20)) }
+  await until(() => text.includes('"C0TEST1:7.7"'))
+  assert.doesNotMatch(text, /"archived"/)
+  assert.equal((await w.kage(['thread', 'archive', 'C0TEST1:7.7'])).status, 0)
+  await until(() => /"key":"C0TEST1:7\.7"[^}]*"archived":\d+/.test(text))
+  assert.match(text, /"key":"C0TEST1:7\.7"[^}]*"archived":\d+/)
 })

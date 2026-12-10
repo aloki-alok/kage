@@ -1,6 +1,7 @@
 import { startsLine, type Starts } from './boots.ts'
 import { CRON_RECURRING_TTL, REPLY, cadence, lastDay, cronJobsFromTranscript, nextRun, promptPreview, type Schedule } from './cron.ts'
 import { HEARD_BY_SIRI, TYPED_BY_OWNER } from './task.ts'
+import type { ThreadMetaTable } from './thread-meta.ts'
 import { triggerLine } from './tripwire.ts'
 
 export type Live = {
@@ -58,11 +59,11 @@ function hubStates(live: Live | undefined) {
   return hub
 }
 
-export function threadRows(saved: { key: string; place: string; connector: string | null; lastSeen: number | null }[], live: Live, topicOf: (key: string) => string | undefined = () => undefined) {
+export function threadRows(saved: { key: string; place: string; connector: string | null; lastSeen: number | null }[], live: Live, topicOf: (key: string) => string | undefined = () => undefined, meta: ThreadMetaTable = {}) {
   const hub = hubStates(live)
   return saved.map(({ key, place, connector, lastSeen }) => {
     const topic = topicOf(key)
-    return { key, place, connector: connector ?? 'slack', state: hub.get(key)?.state ?? 'closed', lastSeen, ...topic && { topic } }
+    return { key, place, connector: connector ?? 'slack', state: hub.get(key)?.state ?? 'closed', lastSeen, ...topic && { topic }, ...meta[key] }
   })
 }
 
