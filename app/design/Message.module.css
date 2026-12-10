@@ -1,0 +1,5 @@
+.message { display: flex; gap: 14px; align-items: flex-start; margin-bottom: 22px; }
+.body { flex: 1; min-width: 0; }
+.who { display: flex; align-items: baseline; gap: 8px; margin-bottom: 2px; }
+.name { font-size: 15px; }
+.time { font: 400 12px var(--dep); color: var(--text-3); font-variant-numeric: tabular-nums; }

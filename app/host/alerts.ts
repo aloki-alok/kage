@@ -13,3 +13,7 @@ export function notify(title: string, body: string) {
 export function setBadge(count: number) {
   call('badge', { count });
 }
+
+export async function askToNotify() {
+  if (typeof Notification !== 'undefined') await Notification.requestPermission();
+}

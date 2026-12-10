@@ -1,5 +1,3 @@
-.link { display: block; width: 100%; text-align: left; border-radius: 6px; margin: 0 -6px; padding: 0 6px; width: calc(100% + 12px); }
-.link:focus-visible { outline: none; box-shadow: inset 0 0 0 1.5px var(--text-2); }
 .text { margin: 0; font-size: 13px; line-height: 1.55; color: var(--text-2); overflow-wrap: anywhere; }
 .ext { display: block; font-size: 13px; line-height: 26px; color: var(--text); text-decoration: underline; text-decoration-color: var(--text-3); text-underline-offset: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .file { display: flex; gap: 8px; align-items: baseline; min-height: 24px; font-size: 12.5px; min-width: 0; }
@@ -12,6 +10,5 @@
 .job[open] summary { margin-bottom: 8px; }
 
 @media (hover: hover) and (pointer: fine) {
-  .link:hover { background: var(--fill); }
   .job summary:hover { color: var(--text-2); }
 }

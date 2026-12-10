@@ -1,0 +1,55 @@
+import { useCallback, useState } from 'react';
+import type { MenuEntry } from '../design/Menu.tsx';
+import { manage, manageVerbs, type ManageVerb } from '../hub-client/manage.ts';
+import type { SideRow } from '../hub-client/sidebar.ts';
+
+const LABEL: Record<ManageVerb, string> = { rename: 'Rename', pin: 'Pin to top', unpin: 'Unpin', mute: 'Mute', unmute: 'Unmute', archive: 'Archive', restore: 'Restore', delete: 'Delete for good' };
+const COLLAPSE_MS = 220;
+const DONE_VERB: Partial<Record<ManageVerb, string>> = { archive: 'Archived', delete: 'Deleted' };
+
+export type Toast = { id: string; text: string; action?: { label: string; onClick: () => void } };
+
+export function useManage() {
+  const [available, setAvailable] = useState(true);
+  const [renaming, setRenaming] = useState<string>();
+  const [leaving, setLeaving] = useState<ReadonlySet<string>>(new Set());
+  const [toasts, setToasts] = useState<Toast[]>([]);
+  const tell = useCallback((toast: Toast) => setToasts([toast]), []);
+  const dismiss = useCallback((id: string) => setToasts(list => list.filter(t => t.id !== id)), []);
+
+  const run = useCallback(async (row: SideRow, verb: ManageVerb, title?: string) => {
+    const hide = verb === 'archive' || verb === 'delete';
+    if (hide) {
+      setLeaving(set => new Set(set).add(row.key));
+      await new Promise(done => setTimeout(done, COLLAPSE_MS));
+    }
+    const result = await manage(row, verb, title);
+    if (!result.ok) {
+      setLeaving(set => { const next = new Set(set); next.delete(row.key); return next; });
+      if (result.gone) setAvailable(false);
+      else tell({ id: `${row.key}-${Date.now()}`, text: result.why });
+      return;
+    }
+    const said = DONE_VERB[verb];
+    if (said) tell({ id: `${row.key}-${Date.now()}`, text: `${said} ${row.title}.`, ...(verb === 'archive' && { action: { label: 'Undo', onClick: () => { setLeaving(set => { const next = new Set(set); next.delete(row.key); return next; }); void manage(row, 'restore'); } } }) });
+    if (hide) setTimeout(() => setLeaving(set => { const next = new Set(set); next.delete(row.key); return next; }), 4000);
+  }, [tell]);
+
+  const menuFor = useCallback((row: SideRow, archived: boolean): MenuEntry[] | undefined => {
+    if (!available) return undefined;
+    const verbs = manageVerbs(row, archived);
+    if (!verbs.length) return undefined;
+    return verbs.flatMap((verb): MenuEntry[] => {
+      const item: MenuEntry = { label: LABEL[verb], onSelect: () => (verb === 'rename' ? setRenaming(row.key) : void run(row, verb)) };
+      return verb === 'delete' ? [{ kind: 'separator' }, item] : [item];
+    });
+  }, [available, run]);
+
+  const rename = useCallback((row: SideRow, title: string) => {
+    setRenaming(undefined);
+    if (title !== row.title) void run(row, 'rename', title);
+  }, [run]);
+
+  return { available, renaming, leaving, toasts, dismiss, menuFor, rename, run };
+}
+export type Manage = ReturnType<typeof useManage>;

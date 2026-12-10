@@ -1,3 +1,4 @@
+import { logoFor } from '../design/logos.ts';
 import { useEffect, useState, type ReactNode } from 'react';
 import type { AppCard, ChatEntry } from '../../src/core/app-contract.ts';
 import { Button } from '../design/Button.tsx';
@@ -17,9 +18,7 @@ const clock = (at: number, now: number) => {
 
 function Rows({ rows, onOpen, now }: { rows: SideRow[]; onOpen: (row: SideRow) => void; now?: number }) {
   return rows.map(row => (
-    <button key={`${row.kind}:${row.key}`} type="button" className={styles.link} onClick={() => onOpen(row)}>
-      <PanelLine mark={row.mark} took={now && row.info?.next ? clock(row.info.next, now) : row.meta}>{row.title}</PanelLine>
-    </button>
+    <PanelLine key={`${row.kind}:${row.key}`} mark={row.mark} logo={logoFor(row.connector ?? '')} took={now && row.info?.next ? clock(row.info.next, now) : row.meta} onSelect={() => onOpen(row)}>{row.title}</PanelLine>
   ));
 }
 
@@ -58,7 +57,7 @@ function Today({ sidebar, cards, onOpen }: { sidebar: Sidebar; cards: AppCard[];
       {attention.length > 0 && <PanelSection title="Kagelets that need a look"><Rows rows={attention} onOpen={onOpen} /></PanelSection>}
       {soon.length > 0 && <PanelSection title="Coming up"><Rows rows={soon} onOpen={onOpen} now={now} /></PanelSection>}
       <SpendLines spend={spend} />
-      {off.length > 0 && <PanelSection title="Connectors off">{off.map(c => <PanelLine key={c.key} mark="idle" took={c.meta}>{c.title}</PanelLine>)}</PanelSection>}
+      {off.length > 0 && <PanelSection title="Connectors off">{off.map(c => <PanelLine key={c.key} mark="idle" logo={logoFor(c.key)} took={c.meta}>{c.title}</PanelLine>)}</PanelSection>}
     </>
   );
 }

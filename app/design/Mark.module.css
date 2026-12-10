@@ -1,7 +1,6 @@
-.mark { flex: none; width: 12px; display: grid; place-items: center; color: var(--text-3); }
+.mark { flex: none; min-width: 14px; display: grid; place-items: center; color: var(--text-3); }
 .mark[data-kind=needs], .mark[data-kind=failed] { color: var(--orange); }
 .mark[data-kind=work], .mark[data-kind=done] { color: var(--text); }
-.mark:is([data-kind=channel], [data-kind=dm], [data-kind=mac], [data-kind=mail], [data-kind=voice], [data-kind=code], [data-kind=pause]) { opacity: 0.55; }
 
 .ring rect { animation: chase 720ms step-end infinite; opacity: 0.08; }
 

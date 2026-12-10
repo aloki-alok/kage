@@ -15,9 +15,9 @@ export type ChatRead =
 type Result = Extract<ChatEntry, { kind: 'result' }>;
 export type WorkStep = { id: string; tool: string; title: string; detail: string; result?: Pick<Result, 'text' | 'failed' | 'images'> };
 export type ChatItem =
-  | { kind: 'asked'; key: string; text: string; who?: string; files?: SavedFile[]; before?: ThreadLine[] }
+  | { kind: 'asked'; key: string; at: number; text: string; who?: string; files?: SavedFile[]; before?: ThreadLine[] }
   | { kind: 'sent'; key: string; name: string; ref?: string }
-  | { kind: 'note' | 'reply' | 'wake' | 'summary'; key: string; text: string }
+  | { kind: 'note' | 'reply' | 'wake' | 'summary'; key: string; text: string; at: number }
   | { kind: 'work'; key: string; summary: string; state: 'live' | 'done' | 'failed'; took?: string; steps: WorkStep[] };
 
 type Count = { test: (tool: string) => boolean; one: string; many: (n: number) => string };
@@ -122,14 +122,14 @@ export function chatItems(all: readonly ChatEntry[], working: boolean, notes: re
       if (n.at - (shown.get(n.text) ?? -Infinity) < REPEAT_QUIET_MS) continue;
       shown.set(n.text, n.at);
       group = undefined;
-      out.push({ kind: 'reply', key: once(`note-${n.at}`), text: n.text });
+      out.push({ kind: 'reply', key: once(`note-${n.at}`), text: n.text, at: n.at });
     }
   };
   entries.forEach(e => {
     if (e.kind !== 'result') notesUntil(e.at);
     if (e.kind === 'asked') {
       group = undefined;
-      return out.push({ kind: 'asked', key: once(`asked-${e.at}`), text: e.text, ...(e.who && { who: e.who }), ...(e.files && { files: e.files }), ...(e.before && { before: e.before }) });
+      return out.push({ kind: 'asked', key: once(`asked-${e.at}`), at: e.at, text: e.text, ...(e.who && { who: e.who }), ...(e.files && { files: e.files }), ...(e.before && { before: e.before }) });
     }
     if (e.kind === 'sent') {
       group = undefined;
@@ -137,7 +137,7 @@ export function chatItems(all: readonly ChatEntry[], working: boolean, notes: re
     }
     if (e.kind === 'note' || e.kind === 'reply' || e.kind === 'wake' || e.kind === 'summary') {
       group = undefined;
-      return out.push({ kind: e.kind, key: once(`${e.kind === 'note' ? 'said' : e.kind}-${e.at}`), text: e.text });
+      return out.push({ kind: e.kind, key: once(`${e.kind === 'note' ? 'said' : e.kind}-${e.at}`), text: e.text, at: e.at });
     }
     if (e.kind === 'result') {
       const found = steps.get(e.of);
@@ -271,4 +271,26 @@ export function readAct(status: number, body: unknown): ActResult {
 export async function act(action: AppAction, fields: Record<string, string | boolean>): Promise<ActResult> {
   const got = await postJson(`/api/act/${action}`, fields);
   return got.status === 'closed' ? { ok: false, why: CLOSED } : readAct(got.status, got.body);
+}
+
+const dayOf = (at: number) => new Date(at).toDateString();
+const dayLabel = (at: number) => new Date(at).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '');
+
+export function dayDividers(items: readonly ChatItem[]): Map<string, string> {
+  const out = new Map<string, string>();
+  let day: string | undefined;
+  for (const item of items) {
+    if (!('at' in item)) continue;
+    const here = dayOf(item.at);
+    if (here === day) continue;
+    day = here;
+    out.set(item.key, dayLabel(item.at));
+  }
+  return out;
+}
+
+const TRACE_LINES = 4;
+
+export function traceOf(work: Extract<ChatItem, { kind: 'work' }>): string[] {
+  return work.steps.slice(0, TRACE_LINES).map(s => (s.title ? `${s.tool} ${s.title}` : s.tool));
 }

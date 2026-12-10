@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, type KeyboardEvent } from 'react';
-import { Icon } from './Icon.tsx';
-import { IconButton } from './Button.tsx';
+import { Glyph } from './Glyph.tsx';
 import { Spinner } from './Mark.tsx';
+import { AttachChips, AttachMenu, pasteFiles, useDropFiles } from './AttachTray.tsx';
+import type { Attachments } from './useAttachments.ts';
 import styles from './Composer.module.css';
 
 type ComposerProps = {
@@ -10,19 +11,20 @@ type ComposerProps = {
   onChange: (value: string) => void;
   onSend: () => void;
   onStop?: () => void;
-  onAttach?: () => void;
+  attach?: Attachments;
   working?: boolean;
   busy?: boolean;
   offline?: string;
   focusOn?: string;
 };
 
-const tallest = 240;
+const tallest = 168;
 
-export function Composer({ value, placeholder, onChange, onSend, onStop, onAttach, working = false, busy = false, offline, focusOn }: ComposerProps) {
+export function Composer({ value, placeholder, onChange, onSend, onStop, attach, working = false, busy = false, offline, focusOn }: ComposerProps) {
   const field = useRef<HTMLTextAreaElement>(null);
   useEffect(() => { if (focusOn !== undefined) field.current?.focus(); }, [focusOn]);
-  const canSend = !offline && !busy && value.trim().length > 0;
+  const canSend = !offline && !busy && (value.trim().length > 0 || (attach?.files.length ?? 0) > 0);
+  const dragging = useDropFiles(attach, Boolean(offline));
 
   useLayoutEffect(() => {
     const el = field.current;
@@ -38,7 +40,9 @@ export function Composer({ value, placeholder, onChange, onSend, onStop, onAttac
   }
 
   return (
-    <div className={styles.box} data-offline={offline ? true : undefined}>
+    <div className={styles.box} data-offline={offline ? true : undefined} data-drop={dragging || undefined}>
+      {dragging && <div className={styles.drop} aria-hidden="true">Drop to attach</div>}
+      {attach && <AttachChips attach={attach} />}
       <textarea
         ref={field}
         className={styles.field}
@@ -49,12 +53,13 @@ export function Composer({ value, placeholder, onChange, onSend, onStop, onAttac
         disabled={Boolean(offline)}
         onChange={event => onChange(event.target.value)}
         onKeyDown={sendOnEnter}
+        onPaste={pasteFiles(attach)}
       />
       <div className={styles.row}>
-        {onAttach && <IconButton label="Attach a file" onClick={onAttach} disabled={Boolean(offline)}><Icon name="plus" /></IconButton>}
+        {attach && <AttachMenu attach={attach} offline={Boolean(offline)} />}
         {working && onStop
-          ? <button type="button" className={styles.send} data-stop onClick={onStop} aria-label="Stop"><Icon name="stop" size={14} /></button>
-          : <button type="button" className={styles.send} onClick={onSend} disabled={!canSend} aria-label="Send" aria-busy={busy || undefined}>{busy ? <Spinner cell={2} /> : <Icon name="send" size={14} />}</button>}
+          ? <button type="button" className={styles.send} onClick={onStop} aria-label="Stop"><Glyph name="stop" /></button>
+          : <button type="button" className={styles.send} onClick={onSend} disabled={!canSend} aria-label="Send" aria-busy={busy || undefined}>{busy ? <Spinner cell={2} /> : <Glyph name="up" />}</button>}
       </div>
     </div>
   );

@@ -1,0 +1,22 @@
+import { connectConnector } from './connectors.ts';
+import { saveSetting } from './settings.ts';
+import type { Wrote } from './write.ts';
+
+export type FirstRunProfile = { name: string; channel: 'app' | 'slack'; phone?: string; notifications: boolean };
+export type FirstRunResult = Wrote;
+
+const done: FirstRunResult = { ok: true };
+
+export const firstRun = {
+  save: async (profile: FirstRunProfile, preview: boolean): Promise<FirstRunResult> => {
+    if (preview) return done;
+    const got = await saveSetting({ kageName: profile.name, channel: profile.channel, phone: profile.phone ?? '', notifications: profile.notifications });
+    return got.ok ? done : got;
+  },
+  connect: async (connector: string, preview: boolean): Promise<FirstRunResult> => {
+    if (preview) return done;
+    const got = await connectConnector(connector);
+    if (got.ok) window.open(got.url, '_blank', 'noopener');
+    return got.ok ? done : got;
+  },
+};

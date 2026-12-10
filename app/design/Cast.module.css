@@ -1,7 +1,10 @@
 .cast { position: relative; display: inline-block; line-height: 1; white-space: nowrap; font-family: var(--pixel); font-weight: 400; color: var(--text); }
-.cast[data-size=word] { font-size: 22px; margin-top: -2px; }
+.cast[data-size=word] { font-size: 26px; }
+.cast[data-size=message] { font-size: 15px; }
 .cast[data-size=hello] { font-size: 30px; }
 .cast[data-size=glyph] { font-size: 40px; }
+.cast[data-size=hero] { font-size: 78px; }
+.cast[data-size=name] { font-size: 56px; }
 .cast[data-size=party] { font-size: 54px; letter-spacing: -0.02em; }
 
 .shadow {
@@ -9,6 +12,6 @@
   transform-origin: 0 82%;
   transform: scaleY(calc(-1 * var(--len, 0.4))) skewX(calc(-1 * var(--skew, 56deg)));
   opacity: var(--sop, 0.32);
-  -webkit-mask-image: linear-gradient(to bottom, transparent 10%, #000 92%);
-  mask-image: linear-gradient(to bottom, transparent 10%, #000 92%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 10%, var(--mask) 92%);
+  mask-image: linear-gradient(to bottom, transparent 10%, var(--mask) 92%);
 }

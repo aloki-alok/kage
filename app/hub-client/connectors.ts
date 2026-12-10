@@ -1,9 +1,10 @@
 import { isObject, str } from './chat.ts';
 import { getJson } from './fetch.ts';
 import { sourceOf } from './sidebar.ts';
+import { writeTo } from './write.ts';
 
 export type ConnectorState = 'trouble' | 'off' | 'unset' | 'on';
-export type ConnectorView = { name: string; title: string; state: ConnectorState; failed: number; heard?: number; problem?: string; command?: string };
+export type ConnectorView = { name: string; title: string; state: ConnectorState; failed: number; heard?: number; problem?: string };
 
 const ORDER: ConnectorState[] = ['trouble', 'off', 'unset', 'on'];
 const SAME: Record<string, string> = { meetings: 'meeting' };
@@ -23,7 +24,6 @@ function viewOf(name: string, setup: Record<string, unknown> | undefined, health
     name, title: sourceOf(name), state, failed,
     ...(!Number.isNaN(heard) && { heard }),
     ...(problem && { problem }),
-    ...((state === 'off' || state === 'unset') && { command: `kage connector on ${name}` }),
   };
 }
 
@@ -39,4 +39,42 @@ export async function fetchConnectors(): Promise<ConnectorView[] | undefined> {
   const [setup, health] = await Promise.all([getJson('/api/connectors'), getJson('/api/health')]);
   if (setup.status !== 200 || health.status !== 200) return undefined;
   return readConnectors(setup.body, health.body);
+}
+
+const CONNECT_LABELS: Record<string, string> = { slack: 'Add to Slack', github: 'Sign in with GitHub', email: 'Sign in with Google', calendar: 'Sign in with Google', whatsapp: 'Link with a QR code' };
+
+export const connectLabel = (name: string) => CONNECT_LABELS[name] ?? 'Connect';
+
+export async function connectConnector(connector: string): Promise<{ ok: true; url: string } | { ok: false; why: string }> {
+  const got = await writeTo('/api/act/connect', { connector });
+  if (!got.ok) return got;
+  const url = isObject(got.body) && typeof got.body.url === 'string' ? got.body.url : undefined;
+  return url ? { ok: true, url } : { ok: false, why: 'Kage did not send a sign-in address. Try again.' };
+}
+
+const GROUPS: { title: string; names: string[] }[] = [
+  { title: 'Accounts', names: ['slack', 'github', 'email', 'calendar', 'whatsapp'] },
+  { title: 'On this Mac', names: ['browser', 'mac', 'screen', 'siri'] },
+  { title: 'Calls', names: ['voice', 'sms', 'meeting'] },
+];
+
+const NOTES: Record<string, string> = {
+  slack: 'Answers where you or your team tag it.',
+  github: 'Reviews pull requests and answers tags.',
+  email: 'Gmail, Calendar and Meet in one sign-in.',
+  calendar: 'Reads and adds events.',
+  whatsapp: 'Linked to your phone with a QR code.',
+  browser: 'Reads the pages you allow. Every click needs your yes.',
+  mac: 'Records your screen when you ask.',
+  siri: 'Ask from your iPhone or Watch.',
+  voice: 'Answers and places phone calls for you.',
+};
+
+export const connectorNote = (name: string): string | undefined => (Object.hasOwn(NOTES, name) ? NOTES[name] : undefined);
+
+export function connectorSections(list: ConnectorView[]): { title: string; rows: ConnectorView[] }[] {
+  const named = new Set(GROUPS.flatMap(g => g.names));
+  const sections = GROUPS.map(g => ({ title: g.title, rows: g.names.flatMap(n => list.filter(c => c.name === n)) }));
+  sections.push({ title: 'More', rows: list.filter(c => !named.has(c.name)) });
+  return sections.filter(s => s.rows.length);
 }

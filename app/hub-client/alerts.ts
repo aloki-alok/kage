@@ -53,3 +53,14 @@ export function ownerAlerts({ cards, needs, runner, notes }: Stream): OwnerAlert
     .sort((a, b) => b.at - a.at);
   return [...waiting, ...told];
 }
+
+export type InboxTabs = { needs: OwnerAlert[]; activity: OwnerAlert[]; setup: OwnerAlert[] };
+
+export function inboxTabs(alerts: readonly OwnerAlert[]): InboxTabs {
+  const tabs: InboxTabs = { needs: [], activity: [], setup: [] };
+  for (const a of alerts) {
+    const tab = a.kind === 'decision' || a.kind === 'question' || a.kind === 'runner' ? 'needs' : a.kind === 'setup' ? 'setup' : 'activity';
+    tabs[tab].push(a);
+  }
+  return tabs;
+}

@@ -15,7 +15,6 @@ export function writePref(key: string, value: string): void {
   }
 }
 
-export const roomy = () => matchMedia('(min-width: 1100px)').matches;
 
 export function copyText(text: string): Promise<boolean> {
   return navigator.clipboard.writeText(text).then(() => true, (e: unknown) => {

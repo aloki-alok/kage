@@ -1,10 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { chatKeyOf, jobName, MAIN_ROW, matchRows, readSidebar, rowId, type Sidebar } from '../sidebar.ts'
+import { chatKeyOf, jobName, MAIN_ROW, matchRows, readSidebar, rowId, sidebarSections, type Sidebar } from '../sidebar.ts'
 
 const NOW = new Date(2026, 10, 29, 15, 0).getTime()
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR
-const empty: Sidebar = { pinned: MAIN_ROW, needs: [], chats: [], known: [], jobs: [], kagelets: [], connectors: [] }
+const empty: Sidebar = { pinned: MAIN_ROW, needs: [], chats: [], known: [], jobs: [], kagelets: [], connectors: [], mine: [], archived: [] }
 
 test('chats group as Today, This week and Older, newest first, each titled by its topic with its place under it', () => {
   const rows = [
@@ -16,8 +16,8 @@ test('chats group as Today, This week and Older, newest first, each titled by it
   ]
   const { chats } = readSidebar(empty, { type: 'threads', rows }, NOW)
   assert.deepEqual(chats.map(g => [g.title, g.rows.map(r => r.key)]), [['Working', ['C0TEST1:2.2']], ['Today', ['wa:1']], ['This week', ['mail:1']], ['Older', ['voice:1']]])
-  assert.deepEqual(chats[0]!.rows[0], { kind: 'chat', key: 'C0TEST1:2.2', title: 'why did builds drop', sub: '#ops', mark: 'work', meta: '5m', opens: ['C0TEST1:2.2'] })
-  assert.deepEqual(chats[1]!.rows[0], { kind: 'chat', key: 'wa:1', title: 'Asha', sub: 'WhatsApp', mark: 'needs', meta: '2h', opens: ['wa:1'] })
+  assert.deepEqual(chats[0]!.rows[0], { kind: 'chat', key: 'C0TEST1:2.2', title: 'why did builds drop', sub: '#ops', mark: 'work', connector: 'slack', meta: '5m', opens: ['C0TEST1:2.2'] })
+  assert.deepEqual(chats[1]!.rows[0], { kind: 'chat', key: 'wa:1', title: 'Asha', sub: 'WhatsApp', mark: 'needs', connector: 'whatsapp', meta: '2h', opens: ['wa:1'] })
 })
 
 test('every chat Kage is working on sits in Working at the top, however old it is', () => {
@@ -48,7 +48,9 @@ test('each chat state gets the mark the design gives it, and a quiet chat shows 
   const glyph = (key: string, connector: string) => readSidebar(empty, { type: 'threads', rows: [{ key, place: 'p', connector, state: 'quiet', lastSeen: NOW }] }, NOW).chats[0]!.rows[0]!.mark
   const groupDm = readSidebar(empty, { type: 'threads', rows: [{ key: 'C0TEST9:1.1', place: 'group DM: Bo, Sam', connector: 'slack', state: 'quiet', lastSeen: NOW }] }, NOW).chats[0]!.rows[0]!.mark
   assert.equal(groupDm, 'dm')
-  assert.deepEqual([glyph('D0TEST1:1.1', 'slack'), glyph('mac:1', 'mac'), glyph('mail:1', 'email'), glyph('wa:1', 'whatsapp'), glyph('gh:1', 'github')], ['dm', 'mac', 'mail', 'voice', 'code'])
+  assert.deepEqual([glyph('D0TEST1:1.1', 'slack'), glyph('mac:1', 'mac'), glyph('mail:1', 'email'), glyph('gh:1', 'github')], ['dm', 'mac', 'mail', 'code'])
+  const own = [['voice', 'call'], ['siri', 'siri'], ['sms', 'dm'], ['whatsapp', 'whatsapp'], ['meeting', 'meet']]
+  assert.deepEqual(own.map(([connector]) => glyph(`${connector}:1`, connector!)), own.map(([, mark]) => mark))
 })
 
 test('Needs you lists what waits on the owner, newest first', () => {
@@ -101,9 +103,9 @@ test('a connector shows on, off, or what it needs to be set up', () => {
   ]
   const { connectors } = readSidebar(empty, { type: 'connectors', rows }, NOW)
   assert.deepEqual(connectors, [
-    { kind: 'connector', key: 'email', title: 'Email', mark: 'plug', meta: 'on' },
-    { kind: 'connector', key: 'voice', title: 'Voice', mark: 'idle', meta: 'off' },
-    { kind: 'connector', key: 'github', title: 'GitHub', mark: 'idle', meta: 'not set up' },
+    { kind: 'connector', key: 'email', title: 'Email', connector: 'email', mark: 'plug', meta: 'on' },
+    { kind: 'connector', key: 'voice', title: 'Voice', connector: 'voice', mark: 'idle', meta: 'off' },
+    { kind: 'connector', key: 'github', title: 'GitHub', connector: 'github', mark: 'idle', meta: 'not set up' },
   ])
 })
 
@@ -169,3 +171,25 @@ test('the same ask recorded twice in one thread shows once', () => {
   const needs = readSidebar(empty, { type: 'waiting', rows: [{ ...row, when: new Date(NOW - 2 * 3_600_000).toISOString() }, row] }, NOW).needs;
   assert.deepEqual(needs.map(r => r.meta), ['now']);
 });
+
+test('chats started on this Mac list under Chats with kage and everything else under Elsewhere, pinned first, archived ones apart', () => {
+  const rows = [
+    { key: 'mac:1', place: 'Mac', connector: 'mac', state: 'idle', lastSeen: NOW - 9 * MIN, topic: 'Mac app fonts' },
+    { key: 'mac:2', place: 'Mac', connector: 'mac', state: 'working', lastSeen: NOW - 8 * MIN, topic: 'Stripe cleanup' },
+    { key: 'C0TEST1:1.1', place: '#ops', connector: 'slack', state: 'idle', lastSeen: NOW - 7 * MIN, topic: 'Calls' },
+    { key: 'C0TEST1:2.2', place: '#ops', connector: 'slack', state: 'idle', lastSeen: NOW - 6 * MIN, topic: 'Old', title: 'Renamed', pinned: true },
+    { key: 'C0TEST1:3.3', place: '#ops', connector: 'slack', state: 'idle', lastSeen: NOW - 5 * MIN, topic: 'Gone', archived: NOW - MIN },
+  ]
+  const s = readSidebar(empty, { type: 'threads', rows }, NOW)
+  const sections = sidebarSections(s)
+  assert.deepEqual(sections.kage.map(r => r.key), [MAIN_ROW.key, 'mac:2', 'mac:1'])
+  assert.deepEqual(sections.elsewhere.map(r => [r.key, r.title, r.pinned]), [['C0TEST1:2.2', 'Renamed', true], ['C0TEST1:1.1', 'Calls', undefined]])
+  assert.deepEqual(sections.archived.map(r => r.key), ['C0TEST1:3.3'])
+})
+
+test('archived kagelets list apart and a restored one returns to Kagelets', () => {
+  const answer = { type: 'jobs', jobs: [], kagelets: [{ name: 'a', state: 'runs' }], archivedKagelets: [{ name: 'b', state: 'paused', archived: 5 }] }
+  const s = readSidebar(empty, answer, NOW)
+  assert.deepEqual(sidebarSections(s).kagelets.map(r => r.key), ['a'])
+  assert.deepEqual(sidebarSections(s).archived.map(r => r.key), ['b'])
+})

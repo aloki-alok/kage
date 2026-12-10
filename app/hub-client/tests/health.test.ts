@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readHealth } from '../health.ts'
+import { claudeSignedOut, readHealth, type Runner } from '../health.ts'
 
 test('a running hub gives the connectors it reports, and a row of the wrong shape is dropped', () => {
   const body = { type: 'health', lines: ['email on'], rows: [{ name: 'email', on: true }, { name: 'slack', on: false, extra: 1 }, { name: 7 }, null] }
@@ -24,4 +24,12 @@ test('the runner comes from real runs: unchecked, ready or failing with its fix,
   assert.deepEqual(runnerOf(undefined), { state: 'unknown' })
   assert.deepEqual(runnerOf({ via: 'sdk', state: 'failing', at: 2 }), { state: 'unknown' })
   assert.deepEqual(runnerOf({ via: 'cloud', state: 'ready', at: 2 }), { state: 'unknown' })
+})
+
+test('a runner that fails because Claude Code is signed out is told apart from other failures', () => {
+  const failing = (cause: string, fix: string): Runner => ({ state: 'failing', via: 'sdk', since: 1, at: 2, cause, fix })
+  assert.equal(claudeSignedOut(failing('not logged in', 'Run claude and sign in.')), true)
+  assert.equal(claudeSignedOut(failing('exit 1', 'Run claude login again.')), true)
+  assert.equal(claudeSignedOut(failing('rate limited', 'Wait a minute.')), false)
+  assert.equal(claudeSignedOut({ state: 'ready', via: 'sdk', at: 1 }), false)
 })

@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from 'react';
 import { Mark } from './Mark.tsx';
-import { Icon } from './Icon.tsx';
+import { Glyph } from './Glyph.tsx';
 import { Lightbox } from './Overlays.tsx';
+import { AttachmentChip } from './AttachmentChip.tsx';
 import { markdownBlocks, type Block, type Span } from './markdown.ts';
 import styles from './Chat.module.css';
 
@@ -13,24 +14,20 @@ export type Attachment = { name: string; picture?: string };
 
 function Picture({ name, src }: { name: string; src: string }) {
   const [broken, setBroken] = useState(false);
-  if (broken) return <FileChip name={name} />;
+  if (broken) return <AttachmentChip name={name} />;
   return (
     <Lightbox src={src} name={name}>
-      <button type="button" className={styles.thumb} aria-label={`Open ${name}`}>
-        <img src={src} alt={name} loading="lazy" onError={() => setBroken(true)} />
+      <button type="button" className={styles.open} aria-label={`Open ${name}`}>
+        <AttachmentChip name={name} picture={src} onBroken={() => setBroken(true)} />
       </button>
     </Lightbox>
   );
 }
 
-function FileChip({ name }: { name: string }) {
-  return <span className={styles.file}><Icon name="file" size={14} /><bdi>{name}</bdi></span>;
-}
-
 export function Attachments({ files, side = 'end' }: { files: readonly Attachment[]; side?: 'start' | 'end' }) {
   return (
     <div className={styles.attachments} data-side={side}>
-      {files.map((f, i) => f.picture ? <Picture key={i} name={f.name} src={f.picture} /> : <FileChip key={i} name={f.name} />)}
+      {files.map((f, i) => f.picture ? <Picture key={i} name={f.name} src={f.picture} /> : <AttachmentChip key={i} name={f.name} />)}
     </div>
   );
 }
@@ -49,7 +46,7 @@ export function ThreadBefore({ lines }: { lines: readonly QuotedLine[] }) {
       <Quote line={first} />
       {rest.length > 0 && (
         <details className={styles.threadMore}>
-          <summary><Icon name="next" size={12} /><span>{rest.length} more in the thread</span></summary>
+          <summary><Glyph name="next" /><span>{rest.length} more in the thread</span></summary>
           {rest.map((line, i) => <Quote key={i} line={line} />)}
         </details>
       )}
@@ -139,7 +136,7 @@ export function StepLine({ text, took, state, progress = 5, open = false, onOpen
       {lead}
       <span className={styles.stepText}>{text}</span>
       {took && <span className={styles.took}>{took}</span>}
-      {onOpen && <span className={styles.go}><Icon name="next" size={12} /></span>}
+      {onOpen && <span className={styles.go}><Glyph name="next" /></span>}
     </>
   );
   return onOpen

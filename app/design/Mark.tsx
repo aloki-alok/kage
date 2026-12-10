@@ -1,36 +1,12 @@
+import { Glyph } from './Glyph.tsx';
+import type { GlyphName } from './glyphs.ts';
 import styles from './Mark.module.css';
-
-const pixelArt = {
-  needs: ['##', '##', '##', '..', '##'],
-  done: ['....#', '...##', '#.##.', '###..', '.#...'],
-  failed: ['#...#', '.#.#.', '..#..', '.#.#.', '#...#'],
-  watch: ['.....', '.###.', '##.##', '.###.', '.....'],
-  sched: ['.###.', '#.#.#', '#.###', '#...#', '.###.'],
-  plug: ['#.#', '#.#', '###', '###', '.#.'],
-  channel: ['.#.#.', '#####', '.#.#.', '#####', '.#.#.'],
-  dm: ['#####', '#...#', '#...#', '#####', '#....'],
-  mac: ['#####', '#...#', '#####', '.....', '#####'],
-  mail: ['#####', '##.##', '#.#.#', '#...#', '#####'],
-  voice: ['..#..', '.###.', '.###.', '..#..', '.###.'],
-  code: ['.#.#.', '#...#', '.....', '#...#', '.#.#.'],
-  pause: ['#.#', '#.#', '#.#', '#.#', '#.#'],
-  compose: ['..#..', '..#..', '#####', '..#..', '..#..'],
-} as const;
-
-export type Glyph = 'channel' | 'dm' | 'mac' | 'mail' | 'voice' | 'code' | 'pause';
 
 const ringCells = [[0, 0], [1, 0], [2, 0], [2, 1], [2, 2], [1, 2], [0, 2], [0, 1]] as const;
 
-export type MarkKind = keyof typeof pixelArt | 'work' | 'idle';
+const KINDS = ['needs', 'done', 'failed', 'watch', 'sched', 'plug', 'channel', 'dm', 'mac', 'mail', 'call', 'siri', 'meet', 'code', 'pause'] as const satisfies readonly GlyphName[];
 
-function PixelArt({ rows, cell }: { rows: readonly string[]; cell: number }) {
-  const width = (rows[0]?.length ?? 0) * cell;
-  return (
-    <svg width={width} height={rows.length * cell} fill="currentColor" shapeRendering="crispEdges" aria-hidden>
-      {rows.flatMap((line, y) => [...line].map((c, x) => c === '#' && <rect key={`${x}.${y}`} x={x * cell} y={y * cell} width={cell} height={cell} />))}
-    </svg>
-  );
-}
+export type MarkKind = (typeof KINDS)[number] | 'work' | 'idle' | 'whatsapp';
 
 export function Spinner({ cell = 3, label }: { cell?: number; label?: string }) {
   return (
@@ -43,7 +19,7 @@ export function Spinner({ cell = 3, label }: { cell?: number; label?: string }) 
 export function Mark({ kind, label }: { kind: MarkKind; label?: string }) {
   return (
     <span className={styles.mark} data-kind={kind} role={label ? 'img' : undefined} aria-label={label}>
-      {kind === 'work' ? <Spinner /> : kind === 'idle' ? null : <PixelArt rows={pixelArt[kind]} cell={2} />}
+      {kind === 'work' ? <Spinner /> : kind === 'idle' ? null : <Glyph name={kind === 'whatsapp' ? 'dm' : kind} />}
     </span>
   );
 }
