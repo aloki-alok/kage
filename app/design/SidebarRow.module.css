@@ -1,0 +1,22 @@
+.wrap { position: relative; border-radius: 11px; transition: opacity 200ms, transform 200ms var(--ease); }
+.wrap[data-leaving] { opacity: 0; transform: translateX(-8px); pointer-events: none; }
+.row { width: 100%; display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 11px; position: relative; min-width: 0; transition: background-color 150ms, transform 100ms ease-out; }
+.row:active { transform: scale(0.985); }
+.row[aria-current] { background: var(--sel); box-shadow: var(--sel-edge); }
+.row:focus-visible { outline: 2px solid var(--text-2); outline-offset: 2px; }
+.text { flex: 1; min-width: 0; }
+.name { display: block; font-size: 13.5px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sub { display: block; font-size: 12.5px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.meta { font-size: 12px; color: var(--text-3); flex: none; font-variant-numeric: tabular-nums; display: inline-flex; align-items: center; transition: opacity 150ms; }
+.meta:is(:has([data-glyph=needs]), :has([data-glyph=failed])) { color: var(--orange); }
+.more { position: absolute; right: 6px; top: 50%; transform: translateY(-50%) scale(0.9); width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; color: var(--text-2); background: var(--side); box-shadow: var(--sel-edge); opacity: 0; transition: opacity 150ms, transform 200ms var(--ease); }
+.wrap:focus-within .more, .wrap[data-open] .more { opacity: 1; transform: translateY(-50%) scale(1); }
+.wrap[data-open] .meta { opacity: 0; }
+.wrap[data-paused] .name, .wrap[data-paused] .text > :not(.name) { opacity: 0.5; }
+.wrap[data-archived] .name { color: var(--text-3); }
+@media (hover: hover) and (pointer: fine) {
+  .row:not([aria-current]):hover { background: var(--fill); }
+  .wrap:hover .more { opacity: 1; transform: translateY(-50%) scale(1); }
+  .wrap:hover .meta { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .wrap, .row, .more { transition: opacity 150ms; } .row:active { transform: none; } .wrap[data-leaving] { transform: none; } }
