@@ -3,7 +3,7 @@
   padding: 0 10px 0 18px; border-bottom: 0.5px solid var(--hair); white-space: nowrap; min-width: 0;
 }
 .title { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.aside { color: var(--text-3); font: 400 10.5px var(--dep); text-transform: uppercase; letter-spacing: 0.06em; flex: none; }
+.aside { color: var(--text-3); font: 400 12px var(--dep); flex: none; }
 .close { margin-left: auto; display: flex; align-items: center; gap: 4px; color: var(--text-3); flex: none; }
 
 .body {

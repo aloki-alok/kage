@@ -20,16 +20,42 @@
   --well: light-dark(#f6f4f0, #1b1a17);
   --primary-hover: color-mix(in oklab, var(--text) 86%, var(--bg));
   --sel: light-dark(#ffffff, rgb(239 233 223 / 0.07));
-  --sel-edge: 0 0 0 1px var(--hair), 0 1px 2px rgb(22 20 15 / 0.06);
-  --pane-edge: 0 0 0 1px var(--hair), 0 1px 3px rgb(22 20 15 / 0.05);
+  --sel-ring: light-dark(rgb(22 20 15 / 0.08), rgb(239 233 223 / 0.09));
+  --sel-drop: light-dark(rgb(22 20 15 / 0.06), transparent);
+  --sel-edge: 0 0 0 1px var(--sel-ring), 0 1px 2px var(--sel-drop);
+  --pane-ring: light-dark(rgb(22 20 15 / 0.07), rgb(239 233 223 / 0.07));
+  --pane-drop: light-dark(rgb(22 20 15 / 0.05), transparent);
+  --pane-edge: 0 0 0 1px var(--pane-ring), 0 1px 3px var(--pane-drop);
   --material: light-dark(rgb(251 250 248 / 0.78), rgb(30 29 27 / 0.8));
+  --ring: light-dark(#77726a, #a39d93);
   --presence: #2fa86b;
 
-  --ring: light-dark(var(--edge), rgb(255 255 255 / 0.14));
+  --avatar-from: #8a8378;
+  --avatar-to: #3f3a33;
+  --avatar-ink: #ffffff;
+  --knob: #ffffff;
+  --on-orange: #ffffff;
+  --mask: #000000;
+
+  --scrim: light-dark(rgb(0 0 0 / 0.28), rgb(0 0 0 / 0.5));
+  --scrim-ink: light-dark(rgb(255 255 255 / 0.9), var(--text-2));
   --shade-far: light-dark(rgb(0 0 0 / 0.28), rgb(0 0 0 / 0.5));
   --shade-near: light-dark(rgb(0 0 0 / 0.18), rgb(0 0 0 / 0.3));
-  --lift: 0 0 0 0.5px var(--ring), 0 24px 60px -12px var(--shade-far), 0 8px 20px -8px var(--shade-near);
-  --rest: 0 1px 2px rgb(0 0 0 / 0.04);
+  --shade-menu: rgb(0 0 0 / 0.3);
+  --shade-toast: rgb(0 0 0 / 0.4);
+  --shade-box: light-dark(rgb(22 20 15 / 0.18), rgb(0 0 0 / 0.3));
+  --shade-small: light-dark(rgb(0 0 0 / 0.06), rgb(0 0 0 / 0.2));
+  --shade-btn: rgb(0 0 0 / 0.12);
+  --shade-knob: rgb(0 0 0 / 0.2);
+  --lift: 0 0 0 1px var(--edge), 0 24px 60px -12px var(--shade-far), 0 8px 20px -8px var(--shade-near);
+  --menu-shadow: 0 0 0 1px var(--edge), 0 18px 40px -12px var(--shade-menu);
+  --toast-shadow: 0 18px 40px -12px var(--shade-toast);
+  --box-shadow: 0 0 0 1px var(--edge), 0 8px 24px -12px var(--shade-box);
+  --box-shadow-focus: 0 0 0 1px var(--ring), 0 8px 24px -12px var(--shade-box);
+  --raise: 0 0 0 1px var(--hair), 0 1px 2px var(--shade-small);
+  --btn-primary-shadow: inset 0 -2px 0 var(--shade-btn), 0 1px 2px var(--shade-btn);
+  --btn-plain-shadow: 0 0 0 1px var(--edge), inset 0 -2px 0 var(--fill), 0 1px 2px var(--shade-small);
+  --knob-shadow: 0 1px 3px var(--shade-knob);
 
   --ui: -apple-system, 'SF Pro Text', system-ui, sans-serif;
   --mono: ui-monospace, 'SF Mono', Menlo, monospace;
@@ -39,10 +65,10 @@
 
   --r-win: 12px;
   --r-card: 12px;
-  --r-ctl: 7px;
-  --h-ctl: 28px;
-  --side-w: 232px;
-  --panel-w: 360px;
+  --r-ctl: 9px;
+  --h-ctl: 32px;
+  --side-w: 276px;
+  --panel-w: 352px;
   --col-w: 640px;
 
   --z-panel: 10;

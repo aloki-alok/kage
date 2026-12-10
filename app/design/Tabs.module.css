@@ -1,10 +1,10 @@
 .tabs { position: relative; display: inline-grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); padding: 3px; border-radius: 10px; background: var(--fill); box-shadow: inset 0 0 0 1px var(--hair); max-width: 100%; }
-.indicator { position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc((100% - 6px) / var(--n)); border-radius: 7px; background: var(--bg); box-shadow: 0 0 0 1px var(--hair), 0 1px 2px rgb(0 0 0 / 0.06); transition: transform 280ms var(--ease); }
+.indicator { position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc((100% - 6px) / var(--n)); border-radius: 7px; background: var(--bg); box-shadow: var(--raise); transition: transform 280ms var(--ease); }
 .tabs[data-instant] .indicator { transition: none; }
 .tab { position: relative; z-index: 1; height: 30px; padding: 0 12px; display: flex; align-items: center; justify-content: center; gap: 7px; font-size: 12.5px; font-weight: 500; color: var(--text-2); white-space: nowrap; min-width: 0; transition: color 150ms, transform 100ms ease-out; }
 .tab:active { transform: scale(0.97); }
 .tab[aria-selected=true] { color: var(--text); }
 .tab:focus-visible { outline: 2px solid var(--text-2); outline-offset: -2px; border-radius: 7px; }
 .label { overflow: hidden; text-overflow: ellipsis; }
-.count { font: 11px/18px var(--dep); min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--orange-text); color: var(--bg); text-align: center; font-variant-numeric: tabular-nums; flex: none; }
+.count { font: 11px/18px var(--dep); min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--orange); color: var(--on-orange); text-align: center; font-variant-numeric: tabular-nums; flex: none; }
 @media (prefers-reduced-motion: reduce) { .indicator { transition: none; } .tab:active { transform: none; } }

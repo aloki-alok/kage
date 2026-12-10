@@ -1,28 +1,26 @@
 .box {
-  border: 0.5px solid var(--edge); border-radius: 14px;
-  padding: 12px 12px 10px 16px; background: var(--bg);
-  box-shadow: 0 1px 3px rgb(0 0 0 / 0.05);
+  max-width: 700px; margin: 0 auto; border-radius: 16px; background: var(--bg);
+  box-shadow: var(--box-shadow); padding: 12px 12px 10px 16px; transition: box-shadow 200ms;
 }
-.box:focus-within { border-color: color-mix(in oklab, var(--text) 24%, transparent); }
+.box:focus-within { box-shadow: var(--box-shadow-focus); }
 
 .field {
   display: block; width: 100%; resize: none; border: 0; outline: none; background: none;
-  font: 400 15px/1.5 var(--ui); color: var(--text); margin-bottom: 10px; overflow-y: auto;
+  font: 400 15px/1.5 var(--ui); color: var(--text); min-height: 24px; max-height: 168px; overflow-y: auto;
 }
 .field::placeholder { color: var(--text-3); }
 .field:disabled { cursor: not-allowed; }
 
-.row { display: flex; align-items: center; gap: 10px; color: var(--text-3); font-size: 12px; }
+.row { display: flex; align-items: center; gap: 6px; margin-top: 6px; color: var(--text-3); font-size: 12px; }
 
 .send {
-  width: 28px; height: 28px; border-radius: 50%; flex: none; margin-left: auto;
+  width: 34px; height: 34px; border-radius: 10px; flex: none; margin-left: auto;
   background: var(--text); color: var(--bg); display: grid; place-items: center;
-  transition: transform 100ms ease-out;
+  transition: transform 100ms ease-out, background-color 150ms;
 }
 .send:active:not(:disabled) { transform: scale(0.94); }
 .send:disabled { background: var(--fill-strong); color: var(--text-3); }
-.send[data-stop] { border-radius: 8px; }
-.send:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--text-2); }
+.send:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 
 .box[data-offline] { background: var(--well); box-shadow: none; }
 

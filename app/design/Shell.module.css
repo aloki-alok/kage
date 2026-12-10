@@ -29,7 +29,7 @@
 
 .scroll {
   overflow-y: auto; overscroll-behavior: contain; padding: 28px 40px 24px; scrollbar-gutter: stable;
-  mask-image: linear-gradient(to bottom, transparent, #000 16px, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to bottom, transparent, var(--mask) 16px, var(--mask) calc(100% - 28px), transparent);
 }
 .column { width: 100%; max-width: var(--col-w); margin: 0 auto; }
 .dock { padding: 0 40px 16px; }

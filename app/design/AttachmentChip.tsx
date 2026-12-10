@@ -1,12 +1,12 @@
 import { Glyph } from './Glyph.tsx';
 import styles from './AttachmentChip.module.css';
 
-type ChipProps = { name: string; detail?: string; picture?: string; onRemove?: () => void };
+type ChipProps = { name: string; detail?: string; picture?: string; onRemove?: () => void; onBroken?: () => void };
 
-export function AttachmentChip({ name, detail, picture, onRemove }: ChipProps) {
+export function AttachmentChip({ name, detail, picture, onRemove, onBroken }: ChipProps) {
   return (
     <span className={styles.chip}>
-      {picture ? <img src={picture} alt="" /> : <span className={styles.icon}><Glyph name="file" /></span>}
+      {picture ? <img src={picture} alt="" loading="lazy" onError={onBroken} /> : <span className={styles.icon}><Glyph name="file" /></span>}
       <span className={styles.name}>
         <b title={name}><bdi>{name}</bdi></b>
         {detail && <span>{detail}</span>}

@@ -17,7 +17,7 @@ type ComposerProps = {
   focusOn?: string;
 };
 
-const tallest = 240;
+const tallest = 168;
 
 export function Composer({ value, placeholder, onChange, onSend, onStop, onAttach, working = false, busy = false, offline, focusOn }: ComposerProps) {
   const field = useRef<HTMLTextAreaElement>(null);
@@ -53,7 +53,7 @@ export function Composer({ value, placeholder, onChange, onSend, onStop, onAttac
       <div className={styles.row}>
         {onAttach && <IconButton label="Attach a file" onClick={onAttach} disabled={Boolean(offline)}><Glyph name="plus" /></IconButton>}
         {working && onStop
-          ? <button type="button" className={styles.send} data-stop onClick={onStop} aria-label="Stop"><Glyph name="stop" /></button>
+          ? <button type="button" className={styles.send} onClick={onStop} aria-label="Stop"><Glyph name="stop" /></button>
           : <button type="button" className={styles.send} onClick={onSend} disabled={!canSend} aria-label="Send" aria-busy={busy || undefined}>{busy ? <Spinner cell={2} /> : <Glyph name="up" />}</button>}
       </div>
     </div>

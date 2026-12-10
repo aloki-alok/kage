@@ -9,7 +9,3 @@ export function Label({ children, aside, as: Tag = 'h3' }: { children: ReactNode
     </Tag>
   );
 }
-
-export function Dep({ children }: { children: ReactNode }) {
-  return <span className={styles.dep}>{children}</span>;
-}

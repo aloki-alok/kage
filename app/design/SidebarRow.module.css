@@ -12,6 +12,7 @@
 .more { position: absolute; right: 6px; top: 50%; transform: translateY(-50%) scale(0.9); width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; color: var(--text-2); background: var(--side); box-shadow: var(--sel-edge); opacity: 0; transition: opacity 150ms, transform 200ms var(--ease); }
 .wrap:focus-within .more, .wrap[data-open] .more { opacity: 1; transform: translateY(-50%) scale(1); }
 .wrap[data-open] .meta { opacity: 0; }
+.wrap[data-open] .row:not([aria-current]) { background: var(--fill); }
 .wrap[data-paused] .name, .wrap[data-paused] .text > :not(.name) { opacity: 0.5; }
 .wrap[data-archived] .name { color: var(--text-3); }
 @media (hover: hover) and (pointer: fine) {

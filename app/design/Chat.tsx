@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { Mark } from './Mark.tsx';
 import { Glyph } from './Glyph.tsx';
 import { Lightbox } from './Overlays.tsx';
+import { AttachmentChip } from './AttachmentChip.tsx';
 import { markdownBlocks, type Block, type Span } from './markdown.ts';
 import styles from './Chat.module.css';
 
@@ -13,24 +14,20 @@ export type Attachment = { name: string; picture?: string };
 
 function Picture({ name, src }: { name: string; src: string }) {
   const [broken, setBroken] = useState(false);
-  if (broken) return <FileChip name={name} />;
+  if (broken) return <AttachmentChip name={name} />;
   return (
     <Lightbox src={src} name={name}>
-      <button type="button" className={styles.thumb} aria-label={`Open ${name}`}>
-        <img src={src} alt={name} loading="lazy" onError={() => setBroken(true)} />
+      <button type="button" className={styles.open} aria-label={`Open ${name}`}>
+        <AttachmentChip name={name} picture={src} onBroken={() => setBroken(true)} />
       </button>
     </Lightbox>
   );
 }
 
-function FileChip({ name }: { name: string }) {
-  return <span className={styles.file}><Glyph name="file" /><bdi>{name}</bdi></span>;
-}
-
 export function Attachments({ files, side = 'end' }: { files: readonly Attachment[]; side?: 'start' | 'end' }) {
   return (
     <div className={styles.attachments} data-side={side}>
-      {files.map((f, i) => f.picture ? <Picture key={i} name={f.name} src={f.picture} /> : <FileChip key={i} name={f.name} />)}
+      {files.map((f, i) => f.picture ? <Picture key={i} name={f.name} src={f.picture} /> : <AttachmentChip key={i} name={f.name} />)}
     </div>
   );
 }
