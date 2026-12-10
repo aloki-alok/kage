@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Shell, type SideParts } from '../design/Shell.tsx';
 import { GlyphTile, LogoTile } from '../design/Avatar.tsx';
-import { logoFor } from '../design/logos.ts';
+import { glyphForConnector, logoFor } from '../design/logos.ts';
 import { Button } from '../design/Button.tsx';
 import { FormGroup, FormPage, FormRow } from '../design/Form.tsx';
 import { Skeleton, Banner } from '../design/Feedback.tsx';
@@ -63,7 +63,7 @@ function Row({ c, now, waiting, onConnect }: RowProps) {
   const heard = c.heard ? `heard ${ageLabel(c.heard, now)}${/^\d+[mh]$/.test(ageLabel(c.heard, now)) ? ' ago' : ''}` : undefined;
   const problem = c.problem ? `${c.problem}${c.failed > 0 ? ` (${c.failed} failed in the last hour)` : ''}` : undefined;
   const logo = logoFor(c.name);
-  const tile = logo ? <LogoTile src={logo} size={28} /> : <GlyphTile name={GLYPH[c.state]} size={28} />;
+  const tile = logo ? <LogoTile src={logo} size={28} /> : <GlyphTile name={glyphForConnector(c.name) ?? GLYPH[c.state]} size={28} />;
   const needsConnect = c.state === 'off' || c.state === 'unset';
   return (
     <FormRow lead={tile} label={c.title} description={problem ?? connectorNote(c.name)} tone={c.state === 'trouble' ? 'trouble' : undefined}>

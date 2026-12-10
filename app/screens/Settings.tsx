@@ -47,7 +47,7 @@ function ProfileGroup({ view, change }: { view: SettingsView; change: Change }) 
   const bad = phoneProblem(phone);
   const from = view.profile.phoneFrom && view.profile.phone ? `From ${view.profile.phoneFrom}. ` : 'Optional. ';
   const swatch = (color: string) => (
-    <button key={color} type="button" className={styles.swatch} style={{ background: color }} aria-label="Use this color" aria-pressed={view.profile.color === color} onClick={() => void change({ color }, v => ({ ...v, profile: { ...v.profile, color } }))} />
+    <button key={color} type="button" className={styles.swatch} style={{ background: color }} aria-label="Use this color" aria-pressed={(view.profile.color ?? SWATCHES[0]) === color} onClick={() => void change({ color }, v => ({ ...v, profile: { ...v.profile, color } }))} />
   );
   return (
     <FormGroup title="Profile">
