@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { emptyProfile, forget, insideHours, noteReply, profileBlock, record, toAsk, workWindow, phoneOfJid, parseProfile } from '../owner-profile.ts'
+import { prefill, slackFacts, waitsForHours, emptyProfile, forget, insideHours, noteReply, profileBlock, record, toAsk, workWindow, phoneOfJid, parseProfile } from '../owner-profile.ts'
 
 const TZ = 'Asia/Kolkata'
 const at = (day: number, hhmm: string) => Date.parse(`2026-03-${String(day).padStart(2, '0')}T${hhmm}:00+05:30`)
@@ -91,4 +91,35 @@ test('a stored profile with bad data parses to a clean one', () => {
   assert.equal(p.facts.phone, undefined)
   assert.equal(p.facts.name?.value, 'Sam')
   assert.equal(p.replies.length, 24)
+})
+
+test('a fresh profile never holds anything, urgent or not', () => {
+  assert.equal(waitsForHours(emptyProfile(), true, at(2, '03:00')), false)
+  assert.equal(waitsForHours(emptyProfile(), false, at(2, '03:00')), false)
+})
+
+test('at 03:00 local a non-urgent ping waits and an urgent one goes through', () => {
+  const p = record(daytime(), 'timezone', TZ, 'Slack profile', 1)
+  assert.equal(waitsForHours(p, false, at(8, '03:00')), true)
+  assert.equal(waitsForHours(p, true, at(8, '03:00')), false)
+  assert.equal(waitsForHours(p, false, at(8, '10:00')), false)
+})
+
+test('Slack profile facts: name, time zone, language and a phone with its digits', () => {
+  const got = slackFacts({ tz: 'Europe/Berlin', real_name: 'Sam Rivera', locale: 'de-DE', profile: { phone: '+1 (555) 010-0100', first_name: 'Sam' } })
+  assert.deepEqual(Object.fromEntries(got), { name: 'Sam', timezone: 'Europe/Berlin', language: 'de-DE', phone: '+15550100100' })
+})
+
+test('Slack profile facts skip an empty or too short phone and a missing user', () => {
+  assert.deepEqual(slackFacts({ profile: { phone: '12' } }), [])
+  assert.deepEqual(slackFacts({ profile: { phone: '(555) 010-0100' } }), [])
+  assert.deepEqual(slackFacts(undefined), [])
+})
+
+test('prefill fills what Kage can read and leaves an asked fact alone', () => {
+  let p = record(emptyProfile(), 'phone', '+15550000', 'asked', 1)
+  p = prefill(p, slackFacts({ tz: 'Europe/Berlin', profile: { phone: '+15550100' } }), 'Slack profile', 5)
+  assert.equal(p.facts.phone?.value, '+15550000')
+  assert.deepEqual(p.facts.timezone, { value: 'Europe/Berlin', source: 'Slack profile', at: 5 })
+  assert.deepEqual(toAsk(p, ['phone', 'timezone']), [])
 })

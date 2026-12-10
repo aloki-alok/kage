@@ -99,3 +99,19 @@ export function phoneOfJid(jid: string | undefined): string | undefined {
   const m = /^(\d{7,15})(?::\d+)?@(?:s\.whatsapp\.net|c\.us)$/.exec(jid ?? '')
   return m ? `+${m[1]}` : undefined
 }
+
+export const waitsForHours = (p: Profile, urgent: boolean, now: number): boolean => !urgent && !insideHours(p, now, ownerZone(p))
+
+type SlackUser = { tz?: string; real_name?: string; locale?: string; profile?: { phone?: string; first_name?: string } }
+
+export function slackFacts(u: SlackUser | undefined): [FactKey, string][] {
+  if (!u) return []
+  const raw = (u.profile?.phone ?? '').trim()
+  const digits = raw.startsWith('+') ? raw.replace(/\D/g, '') : ''
+  const name = u.profile?.first_name || u.real_name?.split(/\s+/)[0]
+  const facts: [FactKey, string | undefined][] = [['name', name], ['timezone', u.tz], ['language', u.locale], ['phone', digits.length >= 7 ? `+${digits}` : undefined]]
+  return facts.filter((f): f is [FactKey, string] => !!f[1])
+}
+
+export const prefill = (p: Profile, facts: [FactKey, string][], source: Source, at: number): Profile =>
+  facts.reduce((acc, [k, v]) => record(acc, k, v, source, at), p)
