@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { IconButton } from '../design/Button.tsx';
-import { Icon } from '../design/Icon.tsx';
+import { Glyph } from '../design/Glyph.tsx';
 import { NavGreeting, NavGroup, NavLink, NavMore, NavRow, SearchField } from '../design/Nav.tsx';
 import type { SideParts } from '../design/Shell.tsx';
 import type { SideRow, Sidebar } from '../hub-client/sidebar.ts';
@@ -80,8 +80,8 @@ export function sideParts({ nav, sidebar, home, composing, onNew, connectorsOpen
   const off = sidebar.connectors.filter(r => r.meta !== 'on').length;
   return {
     tools: <>
-      <IconButton label="Search ⌘K" pressed={nav.searching} onClick={() => (nav.searching ? nav.closeSearch() : nav.setSearching(true))}><Icon name="search" /></IconButton>
-      {onNew && <IconButton label="New chat ⌘N" pressed={composing} onClick={onNew}><Icon name="plus" /></IconButton>}
+      <IconButton label="Search ⌘K" pressed={nav.searching} onClick={() => (nav.searching ? nav.closeSearch() : nav.setSearching(true))}><Glyph name="search" /></IconButton>
+      {onNew && <IconButton label="New chat ⌘N" pressed={composing} onClick={onNew}><Glyph name="plus" /></IconButton>}
     </>,
     body: <SidebarBody nav={nav} sidebar={sidebar} home={home} {...open} />,
     foot: <>

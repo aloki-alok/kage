@@ -9,7 +9,7 @@ import { Table, Meter, Histogram } from '../Data.tsx';
 import { Party } from '../Party.tsx';
 import { Button, IconButton } from '../Button.tsx';
 import { Menu } from '../Overlays.tsx';
-import { Icon } from '../Icon.tsx';
+import { Glyph } from '../Glyph.tsx';
 import { EmptyState, Skeleton, Banner } from '../Feedback.tsx';
 import * as data from './fixtures.ts';
 import styles from './gallery.module.css';
@@ -124,9 +124,9 @@ const chatActions = [
 function Tools({ panelOpen, onToggle, menuOpen }: { panelOpen: boolean; onToggle: () => void; menuOpen: boolean }) {
   return (
     <>
-      <IconButton label="New chat"><Icon name="edit" /></IconButton>
-      <Menu open={menuOpen || undefined} trigger={<IconButton label="Chat actions"><Icon name="more" /></IconButton>} items={chatActions} />
-      <IconButton label={panelOpen ? 'Hide the work panel' : 'Show the work panel'} pressed={panelOpen} onClick={onToggle}><Icon name="panel" /></IconButton>
+      <IconButton label="New chat"><Glyph name="pen" /></IconButton>
+      <Menu open={menuOpen || undefined} trigger={<IconButton label="Chat actions"><Glyph name="dots" /></IconButton>} items={chatActions} />
+      <IconButton label={panelOpen ? 'Hide the work panel' : 'Show the work panel'} pressed={panelOpen} onClick={onToggle}><Glyph name="panel" /></IconButton>
     </>
   );
 }
@@ -140,7 +140,7 @@ export function Scene({ scene, panel, menuOpen }: { scene: SceneName; panel: boo
   return (
     <Shell
       side={{
-        tools: <><IconButton label="Search ⌘K"><Icon name="search" /></IconButton><IconButton label="New chat ⌘N"><Icon name="plus" /></IconButton></>,
+        tools: <><IconButton label="Search ⌘K"><Glyph name="search" /></IconButton><IconButton label="New chat ⌘N"><Glyph name="plus" /></IconButton></>,
         body: <Sidebar scene={scene} />,
         foot: <SideFoot offline={scene === 'offline'} />,
       }}

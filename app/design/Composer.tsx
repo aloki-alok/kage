@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, type KeyboardEvent } from 'react';
-import { Icon } from './Icon.tsx';
+import { Glyph } from './Glyph.tsx';
 import { IconButton } from './Button.tsx';
 import { Spinner } from './Mark.tsx';
 import styles from './Composer.module.css';
@@ -51,10 +51,10 @@ export function Composer({ value, placeholder, onChange, onSend, onStop, onAttac
         onKeyDown={sendOnEnter}
       />
       <div className={styles.row}>
-        {onAttach && <IconButton label="Attach a file" onClick={onAttach} disabled={Boolean(offline)}><Icon name="plus" /></IconButton>}
+        {onAttach && <IconButton label="Attach a file" onClick={onAttach} disabled={Boolean(offline)}><Glyph name="plus" /></IconButton>}
         {working && onStop
-          ? <button type="button" className={styles.send} data-stop onClick={onStop} aria-label="Stop"><Icon name="stop" size={14} /></button>
-          : <button type="button" className={styles.send} onClick={onSend} disabled={!canSend} aria-label="Send" aria-busy={busy || undefined}>{busy ? <Spinner cell={2} /> : <Icon name="send" size={14} />}</button>}
+          ? <button type="button" className={styles.send} data-stop onClick={onStop} aria-label="Stop"><Glyph name="stop" /></button>
+          : <button type="button" className={styles.send} onClick={onSend} disabled={!canSend} aria-label="Send" aria-busy={busy || undefined}>{busy ? <Spinner cell={2} /> : <Glyph name="up" />}</button>}
       </div>
     </div>
   );

@@ -4,7 +4,7 @@ import { Attachments, Bubble, CodeBlock, Markdown, StepLine, ThreadBefore, type 
 import { Composer } from '../design/Composer.tsx';
 import { Banner, Skeleton } from '../design/Feedback.tsx';
 import { Button, IconButton } from '../design/Button.tsx';
-import { Icon } from '../design/Icon.tsx';
+import { Glyph } from '../design/Glyph.tsx';
 import { AskCard, AnsweredAsk } from '../design/AskCard.tsx';
 import { PanelBody, PanelHead, PanelLine, PanelSection } from '../design/Panel.tsx';
 import { MAIN_CHAT, type AppCard, type SavedFile, type ThreadLine } from '../../src/core/app-contract.ts';
@@ -51,7 +51,7 @@ function Wake({ text }: { text: string }) {
   if (text.trim() === first.trim()) return <p className={styles.wake}>{first}</p>;
   return (
     <details className={styles.wake}>
-      <summary><Icon name="next" size={12} /><span>{first}</span></summary>
+      <summary><Glyph name="next" /><span>{first}</span></summary>
       <p>{text.slice(first.length).trim()}</p>
     </details>
   );
@@ -62,7 +62,7 @@ type Names = (id: string) => string | undefined;
 function Summary({ text, names }: { text: string; names: Names }) {
   return (
     <details className={styles.wake}>
-      <summary><Icon name="next" size={12} /><span>Kage's summary</span></summary>
+      <summary><Glyph name="next" /><span>Kage's summary</span></summary>
       <div className={`${styles.note} ${styles.summaryBody}`}><Markdown text={text} names={names} /></div>
     </details>
   );
@@ -243,7 +243,7 @@ export function ChatScreen({ side, row, sidebar, cards, notes, names, onOpen, ta
   const panel = shownSteps.length
     ? <StepsView works={shownSteps} onBack={() => { setSteps(undefined); setDetailsOpen(true); }} onClose={() => { setSteps(undefined); setDetailsOpen(false); }} />
     : <DetailsPanel row={{ ...row, key }} entries={entries} whole={state.log ? state.log.from === 0 : undefined} cards={cards.all} sidebar={sidebar} onOpen={onOpen} onSteps={() => setSteps('all')} onClose={() => setDetailsOpen(false)} />;
-  const toggle = <IconButton label={detailsOpen ? 'Hide details' : 'Show details'} pressed={detailsOpen} onClick={() => setDetailsOpen(!detailsOpen)}><Icon name="panel" /></IconButton>;
+  const toggle = <IconButton label={detailsOpen ? 'Hide details' : 'Show details'} pressed={detailsOpen} onClick={() => setDetailsOpen(!detailsOpen)}><Glyph name="panel" /></IconButton>;
   return (
     <Shell
       side={side}

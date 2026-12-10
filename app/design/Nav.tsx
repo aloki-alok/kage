@@ -1,7 +1,7 @@
 import { forwardRef, type ComponentProps, type ReactNode } from 'react';
 import type { Mark } from './Mark.tsx';
 import { Cast } from './Cast.tsx';
-import { Icon } from './Icon.tsx';
+import { Glyph } from './Glyph.tsx';
 import { Kbd } from './Button.tsx';
 import styles from './Nav.module.css';
 
@@ -75,7 +75,7 @@ type SearchProps = { value: string; onChange: (value: string) => void; onClose?:
 export const SearchField = forwardRef<HTMLInputElement, SearchProps>(function SearchField({ value, onChange, onClose }, ref) {
   return (
     <label className={styles.search}>
-      <Icon name="search" size={14} />
+      <Glyph name="search" />
       <input
         ref={ref}
         className={styles.input}

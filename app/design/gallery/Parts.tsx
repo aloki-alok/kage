@@ -1,6 +1,6 @@
 import { Mark, Spinner } from '../Mark.tsx';
 import { Button, IconButton, Kbd } from '../Button.tsx';
-import { Icon } from '../Icon.tsx';
+import { Glyph } from '../Glyph.tsx';
 import { Label } from '../Label.tsx';
 import { Cast } from '../Cast.tsx';
 import { Hero } from '../Hero.tsx';
@@ -19,7 +19,7 @@ function Sheet() {
       <section><Label>Marks</Label><div className={styles.line}>{marks.map(kind => <span key={kind} className={styles.chip}><Mark kind={kind} />{kind}</span>)}</div></section>
       <section><Label>Buttons</Label>
         <div className={styles.line}><Button tone="primary">Retry</Button><Button>Not now</Button><Button tone="quiet">Copy</Button><Button tone="primary" busy>Retrying</Button><Button disabled>Off</Button></div>
-        <div className={styles.line}><Button size="small">Small</Button><IconButton label="Edit"><Icon name="edit" /></IconButton><IconButton label="Panel" pressed><Icon name="panel" /></IconButton><Kbd>⌘K</Kbd><Spinner /></div>
+        <div className={styles.line}><Button size="small">Small</Button><IconButton label="Edit"><Glyph name="pen" /></IconButton><IconButton label="Panel" pressed><Glyph name="panel" /></IconButton><Kbd>⌘K</Kbd><Spinner /></div>
       </section>
       <section><Label>Steps</Label>
         <StepLine state="live" text="Reading the dialer log" />

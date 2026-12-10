@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { Mark } from './Mark.tsx';
-import { Icon } from './Icon.tsx';
+import { Glyph } from './Glyph.tsx';
 import { Lightbox } from './Overlays.tsx';
 import { markdownBlocks, type Block, type Span } from './markdown.ts';
 import styles from './Chat.module.css';
@@ -24,7 +24,7 @@ function Picture({ name, src }: { name: string; src: string }) {
 }
 
 function FileChip({ name }: { name: string }) {
-  return <span className={styles.file}><Icon name="file" size={14} /><bdi>{name}</bdi></span>;
+  return <span className={styles.file}><Glyph name="file" /><bdi>{name}</bdi></span>;
 }
 
 export function Attachments({ files, side = 'end' }: { files: readonly Attachment[]; side?: 'start' | 'end' }) {
@@ -49,7 +49,7 @@ export function ThreadBefore({ lines }: { lines: readonly QuotedLine[] }) {
       <Quote line={first} />
       {rest.length > 0 && (
         <details className={styles.threadMore}>
-          <summary><Icon name="next" size={12} /><span>{rest.length} more in the thread</span></summary>
+          <summary><Glyph name="next" /><span>{rest.length} more in the thread</span></summary>
           {rest.map((line, i) => <Quote key={i} line={line} />)}
         </details>
       )}
@@ -139,7 +139,7 @@ export function StepLine({ text, took, state, progress = 5, open = false, onOpen
       {lead}
       <span className={styles.stepText}>{text}</span>
       {took && <span className={styles.took}>{took}</span>}
-      {onOpen && <span className={styles.go}><Icon name="next" size={12} /></span>}
+      {onOpen && <span className={styles.go}><Glyph name="next" /></span>}
     </>
   );
   return onOpen
