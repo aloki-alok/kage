@@ -1,6 +1,6 @@
 export type Source = 'asked' | 'Slack profile' | 'WhatsApp' | 'learned' | 'this Mac'
 export type FactKey = 'name' | 'home' | 'phone' | 'timezone' | 'language' | 'tone' | 'team'
-export type Fact = { value: string; source: Source; at: number }
+type Fact = { value: string; source: Source; at: number }
 export type Profile = { facts: Partial<Record<FactKey, Fact>>; replies: number[] }
 
 export const FACTS: Record<FactKey, string> = {
@@ -39,7 +39,7 @@ export function parseProfile(raw: unknown): Profile {
   return out
 }
 
-export function hourIn(at: number, tz: string): number {
+function hourIn(at: number, tz: string): number {
   return Number(new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', hourCycle: 'h23' }).formatToParts(at).find(x => x.type === 'hour')!.value)
 }
 
@@ -86,7 +86,7 @@ export function profileBlock(p: Profile): string {
     return f ? [`- ${FACTS[k]}: ${HIDDEN.includes(k) ? 'known' : f.value} (${f.source})`] : []
   })
   const w = workWindow(p)
-  const missing = keys.filter(k => !p.facts[k]).map(k => FACTS[k].toLowerCase())
+  const missing = toAsk(p, keys).map(k => FACTS[k].toLowerCase())
   return [
     'What Kage knows about the owner. Each fact says where it came from. Nothing else about them is known, so never assume it.',
     ...lines,

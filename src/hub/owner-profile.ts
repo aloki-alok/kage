@@ -9,7 +9,7 @@ const PROFILE = 'owner-profile'
 const HELD = 'owner-held'
 const HELD_MAX = 50
 
-export type OwnerProfile = ReturnType<typeof ownerProfile>
+type OwnerProfile = ReturnType<typeof ownerProfile>
 
 export function ownerProfile(o: { saved: Saved; say: (text: string) => Promise<boolean>; now?: () => number }) {
   const now = o.now ?? Date.now
