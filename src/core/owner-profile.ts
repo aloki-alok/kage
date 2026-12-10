@@ -39,7 +39,7 @@ export function parseProfile(raw: unknown): Profile {
   return out
 }
 
-function hourIn(at: number, tz: string): number {
+export function hourIn(at: number, tz: string): number {
   return Number(new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', hourCycle: 'h23' }).formatToParts(at).find(x => x.type === 'hour')!.value)
 }
 

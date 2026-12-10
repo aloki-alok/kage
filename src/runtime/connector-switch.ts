@@ -33,7 +33,7 @@ export function turnOff(envFile: string, name: ConnectorName): Result {
   const gh = settings.config.connectors?.github ?? {}
   if (name === 'slack') return { refused: 'Slack is how Kage hears you, so it cannot be turned off here.' }
   if (name === 'github') {
-    if (!gh.app && !settings.secrets.githubToken) return { text: 'github is not set up, so it is off already.' }
+    if (!gh.app) return { text: 'github is not set up, so it is off already.' }
     try { return { text: withoutGithub(envFile, gh.app?.slug) } } catch (e) { return { refused: (e as Error).message } }
   }
   const before = connectorStates(settings)[name]

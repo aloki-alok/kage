@@ -19,6 +19,7 @@ const PROFILE_FIELDS: Partial<Record<keyof SettingsPatch, FactKey>> = { name: 'n
 const CONFIG_FIELDS = {
   channel: { get: (c: Config) => c.owner?.channel, set: (c: Config, v: unknown): Config => ({ ...c, owner: { ...c.owner, channel: v as 'app' | 'slack' } }) },
   notifications: { get: (c: Config) => c.app?.notifications, set: (c: Config, v: unknown): Config => ({ ...c, app: { ...c.app, notifications: v as boolean } }) },
+  gmailWatch: { get: (c: Config) => c.connectors?.google?.watch ?? false, set: (c: Config, v: unknown): Config => ({ ...c, connectors: { ...c.connectors, google: { ...c.connectors?.google, watch: v as boolean } } }) },
   kageName: { get: (c: Config) => c.name, set: (c: Config, v: unknown): Config => ({ ...c, name: v as string }) },
 } as const
 
@@ -34,6 +35,7 @@ export function appSettings(d: Deps) {
         owner: { name: facts.name?.value ?? null, phone: facts.phone?.value ?? null, channel: config.owner?.channel ?? null },
         kage: { name: config.name ?? null },
         notifications: config.app?.notifications ?? true,
+        gmailWatch: config.connectors?.google?.watch ?? false,
         away: d.away(),
         claude: { signedIn, ...run.cause && { problem: run.cause } },
         profile: (Object.keys(FACTS) as FactKey[]).flatMap(key => facts[key] ? [{ key, label: FACTS[key], value: facts[key].value, source: facts[key].source }] : []),

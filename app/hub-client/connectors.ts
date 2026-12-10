@@ -16,10 +16,11 @@ function viewOf(name: string, setup: Record<string, unknown> | undefined, health
   const failed = typeof health?.failedLastHour === 'number' ? health.failedLastHour : 0;
   const heard = str(health?.lastHeardAt) ? Date.parse(String(health?.lastHeardAt)) : NaN;
   const lastFailure = str(health?.lastFailure) ? String(health?.lastFailure) : undefined;
-  const set = setup?.state === 'unset' ? 'unset' : setup?.state === 'off' || health?.on === false ? 'off' : 'on';
+  const hubTrouble = setup?.state === 'trouble' && str(setup.reason) ? String(setup.reason) : undefined;
+  const set = hubTrouble ? 'trouble' : setup?.state === 'unset' ? 'unset' : setup?.state === 'off' || health?.on === false ? 'off' : 'on';
   const down = health?.bridgeDown === true;
   const state: ConnectorState = set === 'on' && (down || failed > 0) ? 'trouble' : set;
-  const problem = state !== 'trouble' ? undefined : lastFailure ?? (down ? 'Its bridge is not answering' : undefined);
+  const problem = state !== 'trouble' ? undefined : hubTrouble ?? lastFailure ?? (down ? 'Its bridge is not answering' : undefined);
   return {
     name, title: sourceOf(name), state, failed,
     ...(!Number.isNaN(heard) && { heard }),
@@ -41,7 +42,7 @@ export async function fetchConnectors(): Promise<ConnectorView[] | undefined> {
   return readConnectors(setup.body, health.body);
 }
 
-const CONNECT_LABELS: Record<string, string> = { slack: 'Add to Slack', github: 'Sign in with GitHub', google: 'Sign in with Google', email: 'Sign in with Google', calendar: 'Sign in with Google', whatsapp: 'Link with a QR code' };
+const CONNECT_LABELS: Record<string, string> = { slack: 'Add to Slack', github: 'Set up GitHub', google: 'Sign in with Google', email: 'Sign in with Google', calendar: 'Sign in with Google', whatsapp: 'Link with a QR code' };
 
 export const connectLabel = (name: string) => CONNECT_LABELS[name] ?? 'Connect';
 

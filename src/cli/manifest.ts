@@ -2,7 +2,7 @@ import { validName } from '../core/gate.ts'
 import { slackManifest } from '../core/slack-manifest.ts'
 import { SLACK_PATH, slackTransport } from '../core/slack-transport.ts'
 import { settings } from './home.ts'
-import { tunnelUrl } from './tailscale.ts'
+import { tunnelUrl } from '../runtime/tailscale.ts'
 
 const name = process.env.KAGE_NAME || 'kage'
 if (!validName(name)) throw new Error(`bad name: ${name}`)

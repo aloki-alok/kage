@@ -36,7 +36,7 @@ test('a connectors answer that is not a list reads as no connectors, so the page
 })
 
 test('each connector says what its Connect button does, and one the app has no word for just says Connect', () => {
-  const table: [string, string][] = [['slack', 'Add to Slack'], ['github', 'Sign in with GitHub'], ['email', 'Sign in with Google'], ['google', 'Sign in with Google'], ['calendar', 'Sign in with Google'], ['whatsapp', 'Link with a QR code'], ['voice', 'Connect'], ['jev', 'Connect']]
+  const table: [string, string][] = [['slack', 'Add to Slack'], ['github', 'Set up GitHub'], ['email', 'Sign in with Google'], ['google', 'Sign in with Google'], ['calendar', 'Sign in with Google'], ['whatsapp', 'Link with a QR code'], ['voice', 'Connect'], ['jev', 'Connect']]
   assert.deepEqual(table.map(([name]) => connectLabel(name)), table.map(([, label]) => label))
 })
 
@@ -60,4 +60,9 @@ test('connectors group as Accounts, On this Mac and Calls in the design order, a
   assert.deepEqual(sections.map(s => [s.title, s.rows.map(r => r.name)]), [['Accounts', ['slack', 'google', 'email', 'whatsapp']], ['On this Mac', ['browser', 'siri']], ['Calls', ['voice']], ['More', ['jev']]])
   assert.equal(connectorNote('slack'), 'Answers where you or your team tag it.')
   assert.equal(connectorNote('jev'), undefined)
+})
+
+test('a connector the hub says has trouble shows Having trouble with the hub reason, even when its health row is calm', () => {
+  const setup = { rows: [{ name: 'google', state: 'trouble', reason: 'Google no longer accepts the access you gave Kage. Sign in to Google again from the Kage app.', step: 'x' }] }
+  assert.deepEqual(readConnectors(setup, { rows: [] }), [{ name: 'google', title: 'Google', state: 'trouble', failed: 0, problem: 'Google no longer accepts the access you gave Kage. Sign in to Google again from the Kage app.' }])
 })

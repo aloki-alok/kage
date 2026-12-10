@@ -1,7 +1,7 @@
 import { slackLines } from '../../core/doctor.ts'
 import { SLACK_PATH, slackTransport } from '../../core/slack-transport.ts'
 import { settings } from '../home.ts'
-import { tunnelUrl } from '../tailscale.ts'
+import { tunnelUrl } from '../../runtime/tailscale.ts'
 import { dir, read, sh, type Group } from './context.ts'
 
 const answerOf = (url: string) => fetch(url, { method: 'POST', signal: AbortSignal.timeout(10_000) }).then(r => r.status, (e: Error) => e.cause instanceof Error ? e.cause.message : e.message)

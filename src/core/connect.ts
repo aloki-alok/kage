@@ -5,18 +5,25 @@ import { smsProvider } from './sms.ts'
 export const PORTS = { voice: 8787, github: 8789, meeting: 8790, browser: 8791, sms: 8793, siri: 8794 } as const
 
 export type ConnectorName = 'github' | 'browser' | 'email' | 'voice' | 'siri' | 'whatsapp' | 'meeting' | 'sms' | 'slack' | 'google'
-type ConnectorState = { state: 'on' } | { state: 'off' } | { state: 'unset'; missing: string[]; partial: boolean }
+type ConnectorState = { state: 'on' } | { state: 'off' } | { state: 'trouble'; reason: string } | { state: 'unset'; missing: string[]; partial: boolean }
+type Trouble = Partial<Record<ConnectorName, string>>
 
 const need = (settings: [string, unknown][], turnedOff = false): ConnectorState => {
   const missing = settings.filter(([, v]) => !v).map(([k]) => k)
   return turnedOff ? { state: 'off' } : missing.length ? { state: 'unset', missing, partial: missing.length < settings.length } : { state: 'on' }
 }
 
-export function connectorStates({ config, secrets }: { config: Config; secrets: Secrets }): Record<ConnectorName, ConnectorState> {
+export function connectorStates({ config, secrets, trouble = {} }: { config: Config; secrets: Secrets; trouble?: Trouble }): Record<ConnectorName, ConnectorState> {
+  const states = connectorStatesOf({ config, secrets })
+  for (const [name, reason] of Object.entries(trouble) as [ConnectorName, string][]) if (states[name].state === 'on') states[name] = { state: 'trouble', reason }
+  return states
+}
+
+function connectorStatesOf({ config, secrets }: { config: Config; secrets: Secrets }): Record<ConnectorName, ConnectorState> {
   const c = config.connectors ?? {}
   const githubApp = need([['connectors.github.app.id', c.github?.app], ['connectors.github.login', c.github?.login], ['connectors.github.userId', c.github?.userId], ['githubAppKey', secrets.githubAppKey], ['githubSecret', secrets.githubSecret]])
   return {
-    github: githubApp.state === 'unset' && secrets.githubToken && c.github?.login ? { state: 'on' } : githubApp,
+    github: githubApp,
     browser: need([['browserToken', secrets.browserToken]]),
     email: need([['connectors.email.address', c.email?.address], ['connectors.email.queue', c.email?.queue], ['connectors.email.ownerEmail', c.email?.ownerEmail]], c.email?.on === false),
     voice: need([['voiceToken', secrets.voiceToken]], c.voice?.on === false),
@@ -40,6 +47,7 @@ const and = (names: string[]) => names.length < 2 ? names.join('') : `${names.sl
 
 export function connectorStep(name: ConnectorName, s: ConnectorState): string {
   if (s.state === 'on') return ''
+  if (s.state === 'trouble') return s.reason
   if (s.state === 'off') return `run kage connector on ${name} to turn it back on`
   if (SIGNED_IN.includes(name)) return `connect it from the Kage app, or in docs/settings.md, "${DOCS[name]}"`
   if (WALKED.includes(name)) return `run kage connector on ${name}`
@@ -49,7 +57,7 @@ export function connectorStep(name: ConnectorName, s: ConnectorState): string {
 export function connectorRows(states: ReturnType<typeof connectorStates>) {
   const connectors = Object.entries(states) as [ConnectorName, ConnectorState][]
   return connectors.map(([name, state]) => ({
-    name, state: state.state, ...(state.state === 'unset' && { missing: state.missing }), step: connectorStep(name, state),
+    name, state: state.state, ...(state.state === 'unset' && { missing: state.missing }), ...(state.state === 'trouble' && { reason: state.reason }), step: connectorStep(name, state),
   }))
 }
 

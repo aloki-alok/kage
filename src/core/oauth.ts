@@ -1,19 +1,17 @@
 import { createHash } from 'node:crypto'
 import { BOT_SCOPES, USER_SCOPES } from './slack-scopes.ts'
 
-export type OAuthProvider = 'slack' | 'github' | 'google'
-export const OAUTH_PROVIDERS: readonly OAuthProvider[] = ['slack', 'github', 'google']
+export type OAuthProvider = 'slack' | 'google'
+export const OAUTH_PROVIDERS: readonly OAuthProvider[] = ['slack', 'google']
 
 export const OAUTH_SCOPES = {
   google: ['openid', 'email', 'https://www.googleapis.com/auth/gmail.readonly', 'https://www.googleapis.com/auth/calendar.readonly'],
-  github: ['read:user'],
   slack: BOT_SCOPES,
 } as const
 
 export type Endpoints = { authorize: string; pkce: boolean }
 export const ENDPOINTS: Record<OAuthProvider, Endpoints> = {
   google: { authorize: 'https://accounts.google.com/o/oauth2/v2/auth', pkce: true },
-  github: { authorize: 'https://github.com/login/oauth/authorize', pkce: true },
   slack: { authorize: 'https://slack.com/oauth/v2/authorize', pkce: false },
 }
 
@@ -47,7 +45,7 @@ export function callbackVerdict(pending: { provider: OAuthProvider; state: strin
   return got.code ? { code: got.code } : refused(`${pending.provider} sent no code, so nothing was connected.`)
 }
 
-type SecretPatch = { google?: { access: string; refresh: string }; slack?: { bot: string; user: string }; githubToken?: string }
+type SecretPatch = { google?: { access: string; refresh: string }; slack?: { bot: string; user: string } }
 type Json = Record<string, unknown>
 const text = (v: unknown) => (typeof v === 'string' && v ? v : undefined)
 
@@ -59,7 +57,6 @@ export function grantFrom(provider: OAuthProvider, body: Json): { secrets: Secre
   }
   const access = text(body.access_token)
   if (!access) return failed(body.error)
-  if (provider === 'github') return { secrets: { githubToken: access } }
   const refresh = text(body.refresh_token)
   const granted = String(body.scope ?? '').split(' ')
   if (!OAUTH_SCOPES.google.every(s => granted.includes(s))) return refused('Google did not allow both Gmail and Calendar, so nothing was connected. Sign in again and keep every box ticked.')

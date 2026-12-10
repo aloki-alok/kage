@@ -14,8 +14,8 @@ describe('one table says whether each connector is on', () => {
     assert.equal(connectorStates(settings({ connectors: { github: { login: 'me' } } }, { githubSecret: 's' })).github.state, 'unset')
   })
 
-  test('a signed-in GitHub account with a token is on without the webhook app, and Slack needs its app or signing secret', () => {
-    assert.deepEqual(connectorStates(settings({ connectors: { github: { login: 'me' } } }, { githubToken: 't' })).github, { state: 'on' })
+  test('a bare GitHub token does not make GitHub on, and Slack needs its app or signing secret', () => {
+    assert.equal(connectorStates(settings({ connectors: { github: { login: 'me' } } }, { githubToken: 't' })).github.state, 'unset')
     assert.deepEqual(connectorStates(settings({}, { slack: { bot: 'b', user: 'u' } })).slack, { state: 'unset', missing: ['slack.app'], partial: true })
     assert.deepEqual(connectorStates(settings({}, { slack: { bot: 'b', user: 'u', signing: 's' } })).slack, { state: 'on' })
     assert.deepEqual(connectorStates(settings({}, { google: { access: 'a' } })).google, { state: 'unset', missing: ['google.refresh'], partial: true })
@@ -142,5 +142,17 @@ describe('a connector with a choice asks it first (#570)', () => {
   test('a provider already set, or another connector, asks nothing', () => {
     assert.equal(choiceAsk('sms', { connectors: { sms: { provider: 'twilio' } } } as Config), undefined)
     assert.equal(choiceAsk('email', {} as Config), undefined)
+  })
+})
+
+describe('a connector that is on but cannot be used', () => {
+  const signedIn = settings({}, { google: { access: 'a', refresh: 'r' } })
+  test('trouble turns an on connector into one that has trouble, with a plain reason', () => {
+    const s = connectorStates({ ...signedIn, trouble: { google: 'Sign in to Google again.' } })
+    assert.deepEqual(s.google, { state: 'trouble', reason: 'Sign in to Google again.' })
+    assert.deepEqual(connectorRows(s).find(r => r.name === 'google'), { name: 'google', state: 'trouble', reason: 'Sign in to Google again.', step: 'Sign in to Google again.' })
+  })
+  test('trouble on a connector that is not on changes nothing', () => {
+    assert.equal(connectorStates({ ...settings({}), trouble: { google: 'x' } }).google.state, 'unset')
   })
 })
