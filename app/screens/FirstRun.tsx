@@ -2,6 +2,7 @@ import { useCallback, useRef, useState } from 'react';
 import { Glyph } from '../design/Glyph.tsx';
 import { canStep, shadowName, stepFrom, STEPS } from '../design/firstrun.ts';
 import { firstRun } from '../hub-client/first-run.ts';
+import { askToNotify } from '../host/alerts.ts';
 import { ConnectStep, Hello, HomeStep, NameStep, NotifyStep, TaskStep, type ConnectState, type Home } from './FirstRunSteps.tsx';
 import styles from './FirstRun.module.css';
 
@@ -59,7 +60,7 @@ export function FirstRun({ preview, onDone }: Props) {
   const finishLock = useRef(false);
 
   async function allow() {
-    if (!preview && typeof Notification !== 'undefined') await Notification.requestPermission();
+    if (!preview) await askToNotify();
     setAllowed(true);
     const at = here.current;
     setTimeout(() => { if (here.current === at) go(1, false); }, ALLOW_ADVANCE_MS);
