@@ -4,7 +4,6 @@
 .note { color: var(--text-3); }
 .welcome { min-height: calc(100dvh - 104px); display: grid; align-content: center; gap: 16px; padding-bottom: 40px; }
 .greeting { text-align: center; color: var(--text-3); font-size: 13px; margin: -4px 0 8px; animation: greet 520ms 200ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
-.glance { display: grid; gap: 12px; margin-top: 12px; }
 @keyframes greet { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .greeting { animation: none; } }
 .note > div { font-size: 13px; }
@@ -28,3 +27,6 @@
 .end { height: 12px; }
 .earlier { display: flex; justify-content: center; padding-block: 4px 12px; }
 .day { text-align: center; font: 400 12px var(--dep); color: var(--text-3); margin: 6px 0 20px; }
+.welcome { width: 100%; max-width: 640px; margin: 0 auto; }
+.welcome > :global(*) { min-width: 0; }
+.mark { text-align: center; }
