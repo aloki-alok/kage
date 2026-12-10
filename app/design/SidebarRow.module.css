@@ -2,7 +2,7 @@
 .wrap[data-leaving] { opacity: 0; transform: translateX(-8px); max-height: 0; overflow: hidden; pointer-events: none; }
 .row { width: 100%; display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 11px; position: relative; min-width: 0; transition: background-color 150ms, transform 100ms ease-out; }
 .row:active { transform: scale(0.985); }
-.row[aria-current] { background: var(--sel); box-shadow: var(--sel-edge); }
+.row[aria-current] { background: var(--fill-strong); }
 .row:focus-visible { outline: 2px solid var(--text-2); outline-offset: 2px; }
 .text { flex: 1; min-width: 0; }
 .name { display: block; font-size: 13.5px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

@@ -19,7 +19,6 @@
   --edge: light-dark(rgb(22 20 15 / 0.13), rgb(239 233 223 / 0.12));
   --well: light-dark(#f6f4f0, #1b1a17);
   --primary-hover: color-mix(in oklab, var(--text) 86%, var(--bg));
-  --sel: light-dark(#ffffff, rgb(239 233 223 / 0.07));
   --sel-ring: light-dark(rgb(22 20 15 / 0.08), rgb(239 233 223 / 0.09));
   --sel-drop: light-dark(rgb(22 20 15 / 0.06), transparent);
   --sel-edge: 0 0 0 1px var(--sel-ring), 0 1px 2px var(--sel-drop);
@@ -64,6 +63,7 @@
   --ease: cubic-bezier(0.23, 1, 0.32, 1);
 
   --r-win: 12px;
+  --bar-h: 52px;
   --r-card: 12px;
   --r-ctl: 9px;
   --h-ctl: 32px;

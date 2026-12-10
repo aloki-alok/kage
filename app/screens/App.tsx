@@ -7,15 +7,13 @@ import { Kbd } from '../design/Button.tsx';
 import { Banner, EmptyState, Skeleton } from '../design/Feedback.tsx';
 import { CommandChip } from '../design/CommandChip.tsx';
 import { DownState, PlaceholderRows } from '../design/DownState.tsx';
-import { SideBrand } from '../design/Nav.tsx';
 import { copyText } from '../host/prefs.ts';
-import { claudeSignedOut, fetchHealth, type Health, type Runner } from '../hub-client/health.ts';
+import { fetchHealth, type Health, type Runner } from '../hub-client/health.ts';
 import { openLive } from '../hub-client/live.ts';
 import { MAIN_ROW, readSidebar, rowId, waitingSidebar, type Sidebar } from '../hub-client/sidebar.ts';
 import { sideParts, useNavState, type Home } from './SidebarNav.tsx';
 import { ChatScreen } from './ChatScreen.tsx';
 import { useInbox } from './useInbox.ts';
-import { NewChat } from './NewChat.tsx';
 import { Connectors } from './Connectors.tsx';
 import { FirstRun } from './FirstRun.tsx';
 import { useManage } from './useManage.ts';
@@ -48,7 +46,7 @@ const TROUBLE_RECHECK_MS = 5_000;
 const DOWN_RECHECK_MS = 4_000;
 const READY_RECHECK_MS = 15_000;
 const UNKNOWN: Runner = { state: 'unknown' };
-const EMPTY: Sidebar = { pinned: MAIN_ROW, needs: [], chats: [], known: [], jobs: [], kagelets: [], connectors: [], mine: [], archived: [] };
+const EMPTY: Sidebar = { pinned: MAIN_ROW, needs: [], chats: [], known: [], jobs: [], kagelets: [], connectors: [], archived: [] };
 
 function homeStatus(sidebar: Sidebar): Home {
   const working = sidebar.chats.find(g => g.title === 'Working')?.rows.length ?? 0;
@@ -99,19 +97,6 @@ function useAlerts(sidebar: Sidebar | undefined, complete: boolean, cards: numbe
   useEffect(() => setBadge(count), [count]);
 }
 
-function useNewChatKey(on: boolean, start: () => void) {
-  useEffect(() => {
-    if (!on) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key.toLowerCase() !== 'n' || !event.metaKey || event.shiftKey || event.altKey || document.querySelector('[role=dialog]')) return;
-      event.preventDefault();
-      start();
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [on, start]);
-}
-
 function useHealth() {
   const [health, setHealth] = useState<Health>();
   const [checking, setChecking] = useState(false);
@@ -148,22 +133,20 @@ export function App() {
   useAlerts(raw, complete, cards.length, runner);
   const sidebar = raw && waitingSidebar(raw, cards);
   const [openRow, setOpenRow] = useState<SideRow>();
-  const [view, setView] = useState<'row' | 'new' | 'connectors' | 'settings'>('row');
+  const [view, setView] = useState<'row' | 'connectors' | 'settings'>('row');
   const ready = health?.kind === 'ready';
-  const compose = useCallback(() => { setView('new'); setOpenRow(undefined); }, []);
   const [welcome, setWelcome] = useState(() => new URLSearchParams(location.search).get('first-run') === 'preview');
   const closeWelcome = useCallback(() => { setWelcome(false); history.replaceState(null, '', location.pathname); }, []);
   const nav = useNavState();
   const manage = useManage();
   const [sideHidden, setSideHidden] = useState(() => readPref('kage.side') === 'hidden');
   const setHidden = (hidden: boolean) => { setSideHidden(hidden); writePref('kage.side', hidden ? 'hidden' : 'shown'); };
-  useNewChatKey(ready, compose);
 
   const row = sidebar && (openRow ? freshRow(sidebar, openRow) : sidebar.pinned);
   const open = (next: SideRow) => { setView('row'); setOpenRow(next); };
   const side = sidebar ? sideParts({
     nav, sidebar, home: homeStatus(sidebar), selected: view !== 'row' || !row ? undefined : rowId(row),
-    composing: view === 'new', onNew: ready ? compose : undefined, onSelect: open, onConnectors: () => setView('connectors'),
+    onSelect: open, onConnectors: () => setView('connectors'),
     ownerName: settings.view.ownerName, onSettings: () => setView('settings'), manage, hidden: sideHidden, onShow: () => setHidden(false), onCollapse: () => setHidden(true),
   }) : { body: undefined };
 
@@ -171,10 +154,9 @@ export function App() {
   if (welcome) return <FirstRun preview onDone={closeWelcome} />;
   if (ready && view === 'connectors') return <Connectors side={side} settings={settings} />;
   if (ready && view === 'settings') return <Settings side={side} settings={settings} runner={runner} checking={checking} onCheck={check} onWelcome={() => setWelcome(true)} />;
-  if (ready && view === 'new') return <NewChat side={side} signedOut={runner.state === 'failing' && claudeSignedOut(runner) ? { fix: runner.fix, checking, onRetry: check } : undefined} onStarted={(key, title) => open({ kind: 'chat', key, title, mark: 'work', meta: 'now', opens: [key] })} />;
   if (ready && row && sidebar) return <ChatScreen side={side} manage={manage} row={row} sidebar={sidebar} asks={raw?.needs ?? []} cards={cards} notes={notes} names={names} onOpen={open} onAnswered={answered} runnerFix={runner.state === 'failing' ? runner.fix : undefined} />;
   return (
-    <Shell side={side.body === undefined ? { brand: <SideBrand name="kage" />, body: <PlaceholderRows /> } : side} title="Kage">
+    <Shell side={side.body === undefined ? { body: <PlaceholderRows /> } : side} title="Kage">
       <Body health={health} trouble={trouble} checking={checking} onRetry={retry} />
     </Shell>
   );

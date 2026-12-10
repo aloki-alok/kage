@@ -226,7 +226,7 @@ const ago = (meta: string) => (/^\d+[mh]$/.test(meta) ? `asked ${meta} ago` : me
 
 function heading(row: SideRow): { title: string; sub?: string } {
   switch (row.kind) {
-    case 'main': return { title: 'Kage', sub: 'Main chat. Everything for you lands here.' };
+    case 'main': return { title: 'Kage' };
     case 'needs': return { title: row.title, sub: ago(row.meta) };
     default: return { title: row.title, sub: row.sub };
   }

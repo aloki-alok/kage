@@ -9,7 +9,7 @@ export type KageletBrief = {
 };
 export type SideRow = { kind: RowKind; key: string; title: string; sub?: string; mark: RowMark; connector?: string; meta: string; opens?: string[]; info?: JobInfo | KageletBrief; pinned?: true; muted?: true; older?: true };
 export type ChatGroup = { title: 'Working' | 'Today' | 'This week' | 'Older'; rows: SideRow[] };
-export type Sidebar = { pinned: SideRow; needs: SideRow[]; chats: ChatGroup[]; known: string[]; jobs: SideRow[]; kagelets: SideRow[]; connectors: SideRow[]; mine: string[]; archived: SideRow[] };
+export type Sidebar = { pinned: SideRow; needs: SideRow[]; chats: ChatGroup[]; known: string[]; jobs: SideRow[]; kagelets: SideRow[]; connectors: SideRow[]; archived: SideRow[] };
 export const MAIN_ROW: SideRow = { kind: 'main', key: MAIN_CHAT, title: 'Kage', mark: 'idle', meta: '', opens: [MAIN_CHAT] };
 
 type Fields = Record<string, unknown>;
@@ -134,9 +134,8 @@ export function readSidebar(before: Sidebar, answer: unknown, now: number): Side
       const main = rows.find(r => r.key === MAIN_CHAT);
       const known = rows.flatMap(r => text(r.key) ?? []).filter(k => k !== MAIN_CHAT);
       const others = rows.filter(r => r !== main);
-      const mine = others.filter(r => r.connector === 'mac').flatMap(r => text(r.key) ?? []);
       const apart = before.archived.filter(r => r.kind === 'kagelet');
-      return { ...before, pinned: { ...MAIN_ROW, mark: CHAT_MARKS[text(main?.state) ?? ''] ?? 'idle' }, chats: chatGroups(others, now), known, mine, archived: [...archivedChats(others, now), ...apart] };
+      return { ...before, pinned: { ...MAIN_ROW, mark: CHAT_MARKS[text(main?.state) ?? ''] ?? 'idle' }, chats: chatGroups(others, now), known, archived: [...archivedChats(others, now), ...apart] };
     }
     case 'waiting': return rows ? { ...before, needs: needsRows(rows, now) } : before;
     case 'connectors': return rows ? { ...before, connectors: connectorRows(rows) } : before;
@@ -171,15 +170,13 @@ export function chatKeyOf(row: { key: string; opens?: string[] }, known: readonl
   return (ts && known.find(k => SLACK_MESSAGE.exec(k)?.[1] === ts)) || (row.opens?.[0] ?? row.key);
 }
 
-export type SidebarSections = { kage: SideRow[]; elsewhere: SideRow[]; kagelets: SideRow[]; archived: SideRow[] };
+export type SidebarSections = { elsewhere: SideRow[]; kagelets: SideRow[]; archived: SideRow[] };
 
 export function sidebarSections(sidebar: Sidebar): SidebarSections {
-  const mine = new Set(sidebar.mine);
   const chats = sidebar.chats.flatMap(g => g.rows);
   const pinnedFirst = (rows: SideRow[]) => [...rows.filter(r => r.pinned), ...rows.filter(r => !r.pinned)];
   return {
-    kage: [sidebar.pinned, ...pinnedFirst(chats.filter(r => mine.has(r.key)))],
-    elsewhere: [...sidebar.needs, ...pinnedFirst(chats.filter(r => !mine.has(r.key)))],
+    elsewhere: [...sidebar.needs, ...pinnedFirst(chats)],
     kagelets: sidebar.kagelets,
     archived: sidebar.archived,
   };

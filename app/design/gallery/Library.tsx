@@ -50,7 +50,7 @@ function GlyphSet() {
 
 function Rows({ count }: { count: 0 | 1 | 500 }) {
   const [current, setCurrent] = useState(0);
-  if (count === 0) return <p className={styles.none}>No chats yet. Press ⌘N to start one.</p>;
+  if (count === 0) return <p className={styles.none}>No chats yet.</p>;
   const rows = count === 1 ? manyChats.slice(0, 1) : manyChats;
   return (
     <div className={styles.rows} data-count={count}>

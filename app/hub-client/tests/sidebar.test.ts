@@ -4,7 +4,7 @@ import { capRows, chatKeyOf, jobName, MAIN_ROW, matchRows, readSidebar, rowId, s
 
 const NOW = new Date(2026, 10, 29, 15, 0).getTime()
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR
-const empty: Sidebar = { pinned: MAIN_ROW, needs: [], chats: [], known: [], jobs: [], kagelets: [], connectors: [], mine: [], archived: [] }
+const empty: Sidebar = { pinned: MAIN_ROW, needs: [], chats: [], known: [], jobs: [], kagelets: [], connectors: [], archived: [] }
 
 test('chats group as Today, This week and Older, newest first, each titled by its topic with its place under it', () => {
   const rows = [
@@ -172,7 +172,7 @@ test('the same ask recorded twice in one thread shows once', () => {
   assert.deepEqual(needs.map(r => r.meta), ['now']);
 });
 
-test('chats started on this Mac list under Chats with kage and everything else under Elsewhere, pinned first, archived ones apart', () => {
+test('Kage has one chat: chats started on this Mac list with every other place, pinned first, archived ones apart', () => {
   const rows = [
     { key: 'mac:1', place: 'Mac', connector: 'mac', state: 'idle', lastSeen: NOW - 9 * MIN, topic: 'Mac app fonts' },
     { key: 'mac:2', place: 'Mac', connector: 'mac', state: 'working', lastSeen: NOW - 8 * MIN, topic: 'Stripe cleanup' },
@@ -182,8 +182,7 @@ test('chats started on this Mac list under Chats with kage and everything else u
   ]
   const s = readSidebar(empty, { type: 'threads', rows }, NOW)
   const sections = sidebarSections(s)
-  assert.deepEqual(sections.kage.map(r => r.key), [MAIN_ROW.key, 'mac:2', 'mac:1'])
-  assert.deepEqual(sections.elsewhere.map(r => [r.key, r.title, r.pinned]), [['C0TEST1:2.2', 'Renamed', true], ['C0TEST1:1.1', 'Calls', undefined]])
+  assert.deepEqual(sections.elsewhere.map(r => [r.key, r.title, r.pinned]), [['C0TEST1:2.2', 'Renamed', true], ['mac:2', 'Stripe cleanup', undefined], ['C0TEST1:1.1', 'Calls', undefined], ['mac:1', 'Mac app fonts', undefined]])
   assert.deepEqual(sections.archived.map(r => r.key), ['C0TEST1:3.3'])
 })
 
