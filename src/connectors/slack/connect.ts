@@ -55,7 +55,7 @@ export type Hub = {
 type Options = {
   askOtherAgents?: boolean; saved?: Saved; dir: string; appToken?: string; http?: { secret: string; port: number }; userToken: string; bot: WebClient; user: WebClient
   name: string; title: string; teammates: string[]; trusted?: string[]; apps: string[]; hub: Hub; catchUpMax?: () => number
-  afk?: { memory: string; model: string; saved: Saved; call?: (reason: string) => Promise<string>; jev?: JevAfk }
+  afk?: { memory: string; model: string; saved: Saved; call?: (reason: string) => Promise<string>; zone?: () => string; jev?: JevAfk }
   jev?: JevCheck
   ackWords?: boolean
   heard?: (post: string) => Promise<string>

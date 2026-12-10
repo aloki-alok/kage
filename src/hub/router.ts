@@ -2,7 +2,7 @@
 import { spawn } from 'node:child_process'
 import { whatsappCards } from './whatsapp-cards.ts'
 import { callOwner, callPerson } from './phone-owner.ts'
-import { offHours } from '../core/owner-profile.ts'
+import { offHours, ownerZone } from '../core/owner-profile.ts'
 import { ownerProfile, prefillOwnerProfile } from './owner-profile.ts'
 import { claimHub, exitOnSignals, importCrons, importThreadsFile, nameUnnamed, replayMissed, startupNotes } from './startup.ts'
 import { ownerChannel } from '../core/owner-channel.ts'
@@ -183,7 +183,7 @@ const slack = await connectSlack({
     posted: () => ledgers.text('posted'), sessionOf: (c, lane) => rotator.sessionOf(sessionKey(c, { lane })), kageletsIn: (chat, thread) => kag.peopleIn(chat, thread), kageletAsk: (chat, thread, name, from, text) => kag.ask(chat, thread, name, from, text), ownerInbox: c => waitingInbox.act(c), mention: e => { const keep = mentionToKeep(ledgers.text('mentions', new Date(Date.now() - 3 * 86_400_000).toISOString()), e); if (keep) ledgers.add('mentions', keep) }, threadVerdict: threadVerdicts({ cards: () => [...deferred.open(Date.now()), ...live.open()], asked: thread => openWaiting(ledgers.text('waiting')).some(i => i.thread === thread), verdict: ownerVerdict }), ownerWrote: (chat, thread, text) => { for (const k of kag.notes.wrote(kag.lanes(), chat, thread, text)) runs.emit(k, 'owner-note', `${text.length} characters`) }, ...inbox },
   jev: jev && !('error' in jev) ? jevCheck(jev) : undefined, ackWords: config.jev?.ackWords !== false,
   triage: jev && !('error' in jev) ? jevTriage(jev, (who, detail) => runs.emit(who, 'triage', detail)) : undefined,
-  afk: afk.on === false ? undefined : { memory: memoryDirs(process.env.HOME!, ENV_FILE, harness).owner, model: afk.model || DEFAULT_MODEL, saved: store, call: (reason: string) => callOwner(conn.call?.command, voice, reason, profile.get().facts.phone?.value), jev: jev && !('error' in jev) ? jevAfk(jev) : undefined },
+  afk: afk.on === false ? undefined : { memory: memoryDirs(process.env.HOME!, ENV_FILE, harness).owner, model: afk.model || DEFAULT_MODEL, saved: store, zone: () => ownerZone(profile.get()), call: (reason: string) => callOwner(conn.call?.command, voice, reason, profile.get().facts.phone?.value), jev: jev && !('error' in jev) ? jevAfk(jev) : undefined },
 })
 const waOn = config.connectors?.whatsapp?.on !== false && !!secrets.waha?.WAHA_API_KEY
 const waSay = waOn ? wahaToOwner(wahaUrl(config.connectors?.whatsapp?.wahaUrl), secrets.waha!.WAHA_API_KEY!, Title, NAME) : undefined
