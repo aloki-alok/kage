@@ -4,7 +4,8 @@ import { writeTo, type Wrote } from './write.ts';
 export type Fact = { id: string; label: string; value: string; source: string };
 export type SettingsView = {
   profile: { name: string; phone: string; phoneFrom?: string; color?: string };
-  shadowName: string;
+  kageName: string;
+  channel: 'app' | 'slack';
   facts: Fact[];
   model: string;
   sessions: number;
@@ -12,7 +13,7 @@ export type SettingsView = {
   sandbox: 'false' | 'teammates' | 'true';
   telemetry: boolean;
 };
-export type SettingsPatch = Partial<{ name: string; phone: string; color: string; shadowName: string; home: 'app' | 'slack'; notifications: boolean; model: string; sessions: number; idleMinutes: number; sandbox: string; telemetry: boolean }>;
+export type SettingsPatch = Partial<{ name: string; phone: string; color: string; kageName: string; channel: 'app' | 'slack'; notifications: boolean; model: string; sessions: number; idleMinutes: number; sandbox: string; telemetry: boolean }>;
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const str = (v: unknown, fallback = '') => (typeof v === 'string' ? v : fallback);
@@ -25,11 +26,12 @@ function factOf(row: unknown): Fact[] {
 
 export function readSettings(body: unknown): SettingsView {
   const b = isObject(body) ? body : {};
-  const p = isObject(b.profile) ? b.profile : {};
+  const p = isObject(b.owner) ? b.owner : isObject(b.profile) ? b.profile : {};
   const sandbox = SANDBOX.find(s => s === String(b.sandbox)) ?? 'teammates';
   return {
     profile: { name: str(p.name), phone: str(p.phone), ...(str(p.phoneFrom) && { phoneFrom: str(p.phoneFrom) }), ...(str(p.color) && { color: str(p.color) }) },
-    shadowName: str(b.shadowName, 'kage'),
+    kageName: str(b.kageName, 'kage'),
+    channel: p.channel === 'slack' ? 'slack' : 'app',
     facts: Array.isArray(b.facts) ? b.facts.flatMap(factOf) : [],
     model: str(b.model, 'default'),
     sessions: typeof b.sessions === 'number' ? b.sessions : 2,

@@ -51,7 +51,7 @@ function ProfileGroup({ view, change }: { view: SettingsView; change: Change }) 
   );
   return (
     <FormGroup title="Profile">
-      <FormRow lead={<OwnerAvatar name={view.profile.name || 'You'} size={44} {...(view.profile.color && { color: view.profile.color })} />} label={view.profile.name || 'You'} description={`Shown when ${view.shadowName} speaks for you`}>
+      <FormRow lead={<OwnerAvatar name={view.profile.name || 'You'} size={44} {...(view.profile.color && { color: view.profile.color })} />} label={view.profile.name || 'You'} description={`Shown when ${view.kageName} speaks for you`}>
         <span className={styles.swatches}>{SWATCHES.map(swatch)}</span>
       </FormRow>
       <FormRow label="Your name">
@@ -65,7 +65,7 @@ function ProfileGroup({ view, change }: { view: SettingsView; change: Change }) 
 }
 
 function FactsGroup({ view, forget }: { view: SettingsView; forget: (id: string) => Promise<void> }) {
-  const who = view.shadowName;
+  const who = view.kageName;
   return (
     <FormGroup title={`What ${who} knows about you`} note={`${who} adds to this as it learns, and uses it in every chat. Your phone and name live here too, so nothing is asked twice.`}>
       {view.facts.length === 0 && <FormRow label={`Nothing yet. ${who} adds what it learns here.`} />}
@@ -80,12 +80,12 @@ function FactsGroup({ view, forget }: { view: SettingsView; forget: (id: string)
 }
 
 function ShadowGroup({ view, change }: { view: SettingsView; change: Change }) {
-  const [name, setName] = useState(view.shadowName);
+  const [name, setName] = useState(view.kageName);
   return (
     <FormGroup title="Your shadow">
-      <FormRow lead={<KageAvatar size={44} />} label={view.shadowName} description="Its icon shows on every reply" />
+      <FormRow lead={<KageAvatar size={44} />} label={view.kageName} description="Its icon shows on every reply" />
       <FormRow label="Name" description="The name your team tags in Slack and GitHub.">
-        <TextField label="Your shadow's name" value={name} maxLength={20} onChange={e => setName(cleanName(e.target.value))} onBlur={() => name && name !== view.shadowName && void change({ shadowName: name }, v => ({ ...v, shadowName: name }))} />
+        <TextField label="Your shadow's name" value={name} maxLength={20} onChange={e => setName(cleanName(e.target.value))} onBlur={() => name && name !== view.kageName && void change({ kageName: name }, v => ({ ...v, kageName: name }))} />
       </FormRow>
     </FormGroup>
   );
@@ -132,12 +132,12 @@ type SettingsProps = { side: SideParts; runner: Runner; checking: boolean; onChe
 export function Settings({ side, runner, checking, onCheck, onWelcome }: SettingsProps) {
   const { view, why, change, forget } = useSettings();
   return (
-    <Shell side={side} title="Settings" sub={`${view.shadowName} on this Mac`}>
+    <Shell side={side} title="Settings" sub={`${view.kageName} on this Mac`}>
       <FormPage>
         {why && <Banner>{why}</Banner>}
         <ProfileGroup key={`p:${view.profile.name}:${view.profile.phone}`} view={view} change={change} />
         <FactsGroup view={view} forget={forget} />
-        <ShadowGroup key={`s:${view.shadowName}`} view={view} change={change} />
+        <ShadowGroup key={`s:${view.kageName}`} view={view} change={change} />
         <ClaudeGroup view={view} change={change} runner={runner} checking={checking} onCheck={onCheck} />
         <FormGroup title="Telemetry">
           <FormRow label="Send usage counts" description={view.telemetry ? 'Counts and failure codes only. Never message text, prompts, replies or tool input.' : 'Off. Nothing leaves this Mac.'}>

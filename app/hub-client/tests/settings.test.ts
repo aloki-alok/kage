@@ -3,8 +3,9 @@ import assert from 'node:assert/strict'
 import { forgetFact, readSettings, saveSetting } from '../settings.ts'
 
 test('a settings answer gives the profile, the facts and the Claude Code options, and a row of the wrong shape is dropped', () => {
-  const view = readSettings({ profile: { name: 'Alok', phone: '+1 555 010 0000', phoneFrom: 'Slack' }, facts: [{ id: 'tz', label: 'Time zone', value: 'India, UTC+5:30', source: 'From this Mac' }, { id: 7 }, null], model: 'sonnet', sessions: 3 })
+  const view = readSettings({ owner: { channel: 'slack', name: 'Alok', phone: '+1 555 010 0000', phoneFrom: 'Slack' }, facts: [{ id: 'tz', label: 'Time zone', value: 'India, UTC+5:30', source: 'From this Mac' }, { id: 7 }, null], model: 'sonnet', sessions: 3 })
   assert.equal(view.profile.name, 'Alok')
+  assert.equal(view.channel, 'slack')
   assert.equal(view.profile.phoneFrom, 'Slack')
   assert.deepEqual(view.facts, [{ id: 'tz', label: 'Time zone', value: 'India, UTC+5:30', source: 'From this Mac' }])
   assert.equal(view.model, 'sonnet')

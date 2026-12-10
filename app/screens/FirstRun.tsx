@@ -70,7 +70,7 @@ export function FirstRun({ preview, onDone }: Props) {
     finishLock.current = true;
     setFinishing(true);
     setSaveWhy(undefined);
-    const result = skip ? { ok: true as const } : await firstRun.save({ name: shadowName(name), home, ...(phone.trim() && { phone: phone.trim() }), notifications: allowed }, preview);
+    const result = skip ? { ok: true as const } : await firstRun.save({ name: shadowName(name), channel: home, ...(phone.trim() && { phone: phone.trim() }), notifications: allowed }, preview);
     if (!result.ok) { setSaveWhy(result.why); finishLock.current = false; setFinishing(false); return; }
     onDone(!skip && !preview && task.trim() ? task.trim() : undefined);
   }

@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { firstRun } from '../first-run.ts'
 
-const profile = { name: 'sol', home: 'app' as const, phone: '+1 555 010 0000', notifications: true }
+const profile = { name: 'sol', channel: 'app' as const, phone: '+1 555 010 0000', notifications: true }
 
 test('in preview nothing is written: no request leaves the app and every step answers ok', async () => {
   const real = globalThis.fetch
