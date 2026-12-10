@@ -15,6 +15,9 @@ import { fileURLToPath } from 'node:url'
 import { dirname } from 'node:path'
 import { connectorSetupRows, load } from './config.ts'
 import { connectFlow } from './connect-oauth.ts'
+import { connectorFacts } from './connector-facts.ts'
+import { withCan } from './connector-can.ts'
+import { whatsappLink } from './whatsapp-link.ts'
 import { liveGithubSetup } from './connect-github.ts'
 import { startGoogle } from './google-start.ts'
 import { log, logKey, tapLog } from '../runtime/log.ts'
@@ -371,11 +374,13 @@ const watcher = configWatcher({
   event: (kind, keys) => ledgers.event({ kind, who: 'config', trace: '', detail: keys.join(', ') }),
   restartWanted: yes => updates.restartWanted(yes),
 })
+const facts = connectorFacts({ envFile: ENV_FILE, waha: waOn ? { url: wahaUrl(config.connectors?.whatsapp?.wahaUrl), key: secrets.waha!.WAHA_API_KEY! } : undefined })
 listenForSessions(HUB.sock, d, { ownerKey: OWNER_KEY, connect: connectFlow({ envFile: ENV_FILE, github: liveGithubSetup({ envFile: ENV_FILE, code: CODE }), connected: p => { if (p === 'google') google.clearTrouble() }, troubled: p => p === 'google' && !!google.trouble().google }), thread: threadMeta.command, watched: appOpen.seen, ...replies, failed, health: () => health.lines(Date.now()), healthRows: () => health.rows(Date.now()), runner: runnerNow.now, schedules: jobs, tell: commands.tell, start: commands.start, say: commands.say, away: slack.afk?.command, settings: appSettings({ envFile: ENV_FILE, profile, running: () => config, runner: runnerNow.now, away: () => ({ on: !!slack.afk?.away(), until: slack.afk?.until() }) }), jobs: ownerJobs({ store, dir: DIR, jobs, tune: schedules.tune }), relay: commands.relay, update: stable => fastForward(CODE, stable), trust: trust.command, reload: watcher.check, paused: () => limits.paused(), limitCounts: () => limits.counts,
   threads: () => threadRows(savedThreadsIn(HUB.db), d.status(Date.now()), k => { const id = d.saved()[k]; return id ? topics(id) : undefined }, threadMeta.table()),
   waiting: () => waitingRows(ledgers.text('waiting'), placeOf),
   jobRows: () => { const now = Date.now(); return { jobs: scheduleRowsIn(HUB.db, placeOf, now), kagelets: kageletListRows(readKagelets(kageletsDir(DIR)), ledgers, now), archivedKagelets: kageletListRows(readKagelets(kageletsDir(DIR)), ledgers, now, true) } },
-  connectors: () => connectorSetupRows(ENV_FILE, { config, secrets }, google.trouble()), chat: chatReader({ project: PROJECT, idOf: k => d.saved()[k], keys: sessionKeys, ownerKey: OWNER_KEY, secrets }), cards: cardList({ open: () => [...deferred.open(Date.now()), ...live.open()], ownerKey: OWNER_KEY, secrets }), notes: () => { appKeep.shown(); return noteList({ list: () => notes.list(Date.now()), keys: sessionKeys, ownerKey: OWNER_KEY, secrets })() }, kageletInfo: name => kageletInfo({ dir: kageletsDir(DIR), ledgers: { runs: ledgers.text('runs'), costs: ledgers.text('costs'), reports: ledgers.text('reports') }, mask: masker({ ownerKey: OWNER_KEY, secrets }, sessionKeys()), now: Date.now() })(name), spend: () => spendNow(ledgers.text('costs'), Date.now()), people: () => slack.nameMap?.() ?? {}, verdict: ownerVerdict,
+  whatsappLink: waOn ? whatsappLink({ url: wahaUrl(config.connectors?.whatsapp?.wahaUrl), key: secrets.waha!.WAHA_API_KEY!, onWorking: () => void facts.refreshWhatsapp() }) : undefined,
+  connectors: () => withCan(connectorSetupRows(ENV_FILE, { config, secrets }, google.trouble()), facts()), chat: chatReader({ project: PROJECT, idOf: k => d.saved()[k], keys: sessionKeys, ownerKey: OWNER_KEY, secrets }), cards: cardList({ open: () => [...deferred.open(Date.now()), ...live.open()], ownerKey: OWNER_KEY, secrets }), notes: () => { appKeep.shown(); return noteList({ list: () => notes.list(Date.now()), keys: sessionKeys, ownerKey: OWNER_KEY, secrets })() }, kageletInfo: name => kageletInfo({ dir: kageletsDir(DIR), ledgers: { runs: ledgers.text('runs'), costs: ledgers.text('costs'), reports: ledgers.text('reports') }, mask: masker({ ownerKey: OWNER_KEY, secrets }, sessionKeys()), now: Date.now() })(name), spend: () => spendNow(ledgers.text('costs'), Date.now()), people: () => slack.nameMap?.() ?? {}, verdict: ownerVerdict,
   end: (key, cut) => stopThread(key, cut), kagelet: (action, name) => action === 'unhold' ? Promise.resolve(ownerLines.holdsLifted(name, deferred.unhold(name, Date.now()))) : action === 'run' || action === 'archive' || action === 'restore' ? Promise.resolve(kag.manager.act(action, name, Date.now())) : kag.manager.manage({ action, name }, Date.now()),
   quiesce: () => { const now = Date.now(); limits.drain(now); return d.unquiet(now).filter(u => u.why !== 'just active' && u.why !== 'open in a terminal') }, callCode: voice?.issueCode })
 

@@ -8,15 +8,15 @@ import { Switch } from '../design/Switch.tsx';
 import type { SettingsState } from './useSettings.ts';
 import { Skeleton, Banner } from '../design/Feedback.tsx';
 import { Spinner } from '../design/Mark.tsx';
-import { canConnect, connectConnector, connectLabel, connectorNote, connectorSections, fetchConnectors, stateWord, type ConnectorState, type ConnectorView } from '../hub-client/connectors.ts';
+import { connectConnector, connectorNote, connectorSections, fetchConnectors, rowEnd, type ConnectorState, type ConnectorView } from '../hub-client/connectors.ts';
 import { ageLabel } from '../hub-client/sidebar.ts';
+import { WhatsappLink } from './WhatsappLink.tsx';
 import styles from './Connectors.module.css';
 
 const EVERY_MS = 10_000;
 const WAITING_EVERY_MS = 2_000;
 const GIVE_UP_MS = 120_000;
 const GLYPH: Record<ConnectorState, 'failed' | 'pause' | 'plug'> = { trouble: 'failed', off: 'pause', unset: 'pause', on: 'plug' };
-const SAID: Record<ConnectorState, string> = { trouble: 'Having trouble', off: 'Off', unset: 'Not set up', on: 'On' };
 
 function useConnectors(waiting: boolean) {
   const [list, setList] = useState<ConnectorView[] | 'failed'>();
@@ -59,19 +59,20 @@ function useConnecting(list: ConnectorView[] | 'failed' | undefined) {
   return { waiting: Object.keys(started), why, connect };
 }
 
-type RowProps = { c: ConnectorView; now: number; waiting: boolean; onConnect: (name: string) => void };
+type RowProps = { c: ConnectorView; now: number; waiting: boolean; onConnect: (name: string) => void; onLink: () => void };
 
-function Row({ c, now, waiting, onConnect }: RowProps) {
+function Row({ c, now, waiting, onConnect, onLink }: RowProps) {
   const heard = c.heard ? `heard ${ageLabel(c.heard, now)}${/^\d+[mh]$/.test(ageLabel(c.heard, now)) ? ' ago' : ''}` : undefined;
   const problem = c.problem ? `${c.problem}${c.failed > 0 ? ` (${c.failed} failed in the last hour)` : ''}` : undefined;
   const logo = logoFor(c.name);
   const tile = logo ? <LogoTile src={logo} size={28} /> : <GlyphTile name={glyphForConnector(c.name) ?? GLYPH[c.state]} size={28} />;
-  const needsConnect = canConnect(c.name, c.state);
+  const end = rowEnd(c);
+  const button = 'button' in end ? end.button : undefined;
   return (
     <FormRow lead={tile} label={c.title} description={problem ?? connectorNote(c.name, c.state)} tone={c.state === 'trouble' ? 'trouble' : undefined}>
-      {needsConnect && !waiting && <Button onClick={() => onConnect(c.name)}>{connectLabel(c.name)}</Button>}
-      {needsConnect && waiting && <span className={styles.state}><Spinner cell={2} />Waiting</span>}
-      {!needsConnect && <span className={styles.state}>{stateWord(c.name, c.state, SAID[c.state])}{heard ? ` · ${heard}` : ''}</span>}
+      {button && !waiting && <Button onClick={() => (button.action === 'link' ? onLink() : onConnect(c.name))}>{button.label}</Button>}
+      {button && waiting && <span className={styles.state}><Spinner cell={2} />Waiting</span>}
+      {'word' in end && <span className={styles.state}>{end.word}{heard ? ` · ${heard}` : ''}</span>}
     </FormRow>
   );
 }
@@ -89,6 +90,8 @@ export function Connectors({ side, settings }: { side: SideParts; settings: Sett
   const [anyWaiting, setAnyWaiting] = useState(false);
   const list = useConnectors(anyWaiting);
   const { waiting, why, connect } = useConnecting(list);
+  const [linking, setLinking] = useState(false);
+  const closeLink = useCallback(() => setLinking(false), []);
   useEffect(() => setAnyWaiting(waiting.length > 0), [waiting.length]);
   const now = Date.now();
   const look = Array.isArray(list) ? list.filter(c => c.state === 'trouble').length : 0;
@@ -103,13 +106,14 @@ export function Connectors({ side, settings }: { side: SideParts; settings: Sett
           <FormGroup key={s.title} title={s.title}>
             {s.rows.map(c => (
               <Fragment key={c.name}>
-                <Row c={c} now={now} waiting={waiting.includes(c.name)} onConnect={name => void connect(name)} />
+                <Row c={c} now={now} waiting={waiting.includes(c.name)} onConnect={name => void connect(name)} onLink={() => setLinking(true)} />
                 {c.name === 'google' && c.state === 'on' && <MailWatch settings={settings} />}
               </Fragment>
             ))}
           </FormGroup>
         ))}
       </FormPage>
+      {linking && <WhatsappLink onClose={closeLink} onDone={closeLink} />}
     </Shell>
   );
 }

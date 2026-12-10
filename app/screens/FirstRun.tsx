@@ -1,7 +1,10 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Glyph } from '../design/Glyph.tsx';
 import { canStep, shadowName, stepFrom, STEPS } from '../design/firstrun.ts';
 import { firstRun } from '../hub-client/first-run.ts';
+import { accountEnds } from '../hub-client/accounts.ts';
+import { fetchConnectors, type ConnectorView } from '../hub-client/connectors.ts';
+import { WhatsappLink } from './WhatsappLink.tsx';
 import { askToNotify } from '../host/alerts.ts';
 import { ConnectStep, Hello, HomeStep, NameStep, NotifyStep, TaskStep, type ConnectState, type Home } from './FirstRunSteps.tsx';
 import styles from './FirstRun.module.css';
@@ -30,6 +33,15 @@ function useStepper() {
   return { step, leaving, dir, go, here };
 }
 
+const stub = (name: string, can: 'connect'): ConnectorView => ({ name, title: name, state: 'unset', failed: 0, can });
+const PREVIEW = [stub('slack', 'connect'), stub('github', 'connect')];
+
+function useLinkSheet(refresh: () => void) {
+  const [linking, setLinking] = useState(false);
+  const closeLink = useCallback(() => { setLinking(false); refresh(); }, [refresh]);
+  return { linking, openLink: () => setLinking(true), closeLink };
+}
+
 function useConnections(preview: boolean) {
   const [conns, setConns] = useState<Record<string, ConnectState>>({});
   const [connectWhy, setConnectWhy] = useState<string>();
@@ -42,7 +54,10 @@ function useConnections(preview: boolean) {
     setConns(c => ({ ...c, [id]: result.ok ? 'on' : 'off' }));
     if (!result.ok) setConnectWhy(result.why);
   }
-  return { conns, connectWhy, connect };
+  const [list, setList] = useState<ConnectorView[]>(preview ? PREVIEW : []);
+  const refresh = useCallback(() => { if (!preview) void fetchConnectors().then(got => { if (got) setList(got); }); }, [preview]);
+  useEffect(refresh, [refresh]);
+  return { conns, connectWhy, connect, ends: accountEnds(list), refresh };
 }
 
 type Props = { preview: boolean; onDone: (task?: string) => void };
@@ -53,7 +68,8 @@ export function FirstRun({ preview, onDone }: Props) {
   const [home, setHome] = useState<Home>('app');
   const [phone, setPhone] = useState('');
   const [allowed, setAllowed] = useState(false);
-  const { conns, connectWhy, connect } = useConnections(preview);
+  const { conns, connectWhy, connect, ends, refresh } = useConnections(preview);
+  const { linking, openLink, closeLink } = useLinkSheet(refresh);
   const [task, setTask] = useState('');
   const [finishing, setFinishing] = useState(false);
   const [saveWhy, setSaveWhy] = useState<string>();
@@ -83,7 +99,7 @@ export function FirstRun({ preview, onDone }: Props) {
       case 'name': return <NameStep name={name} onName={setName} onNext={next} />;
       case 'home': return <HomeStep name={name} home={home} onHome={setHome} phone={phone} onPhone={setPhone} onNext={next} />;
       case 'notify': return <NotifyStep name={name} home={home} allowed={allowed} onAllow={() => void allow()} onNext={next} />;
-      case 'connect': return <ConnectStep name={name} states={conns} why={connectWhy} onConnect={id => void connect(id)} onNext={next} />;
+      case 'connect': return <ConnectStep name={name} states={conns} ends={ends} why={connectWhy} onConnect={id => void connect(id)} onLink={openLink} onNext={next} />;
       default: return <TaskStep name={name} task={task} onTask={setTask} finishing={finishing} why={saveWhy} onFinish={() => void finish()} />;
     }
   };
@@ -102,6 +118,7 @@ export function FirstRun({ preview, onDone }: Props) {
         </div>
         {preview && <p className={styles.previewNote}>Preview. Nothing is saved.</p>}
       </div>
+      {linking && <WhatsappLink onClose={closeLink} onDone={closeLink} />}
     </div>
   );
 }

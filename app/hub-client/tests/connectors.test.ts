@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { canConnect, connectConnector, connectLabel, connectorNote, connectorSections, readConnectors, stateWord } from '../connectors.ts'
+import { connectConnector, connectLabel, connectorNote, connectorSections, readConnectors, rowEnd, stateWord } from '../connectors.ts'
 
 test('each connector shows one state from its setup and its health, and never carries a terminal command', () => {
   const setup = { rows: [
@@ -87,14 +87,29 @@ test('a connector the hub says has trouble shows Having trouble with the hub rea
   assert.deepEqual(readConnectors(setup, { rows: [] }), [{ name: 'google', title: 'Google', state: 'trouble', failed: 0, problem: 'Google no longer accepts the access you gave Kage. Sign in to Google again from the Kage app.' }])
 })
 
-test('Google has no Connect button until it is on, and says it is coming soon in its note and its state', () => {
+test('a row shows a button only when the hub says its setup can finish, and otherwise shows its state', () => {
+  const view = (name: string, state: 'on' | 'off' | 'unset' | 'trouble', can?: 'connect' | 'link') => ({ name, title: name, state, failed: 0, ...(can && { can }) })
+  const end = (v: ReturnType<typeof view>) => rowEnd(v)
+  assert.deepEqual(end(view('slack', 'unset', 'connect')), { button: { label: 'Add to Slack', action: 'connect' } })
+  assert.deepEqual(end(view('github', 'unset', 'connect')), { button: { label: 'Set up GitHub', action: 'connect' } })
+  assert.deepEqual(end(view('whatsapp', 'trouble', 'link')), { button: { label: 'Link again', action: 'link' } })
+  assert.deepEqual(end(view('google', 'trouble', 'connect')), { button: { label: 'Sign in with Google', action: 'connect' } })
+  assert.deepEqual(end(view('slack', 'unset')), { word: 'Coming soon' })
+  assert.deepEqual(end(view('voice', 'unset')), { word: 'Coming soon' })
+  assert.deepEqual(end(view('sms', 'off')), { word: 'Off' })
+  assert.deepEqual(end(view('whatsapp', 'on')), { word: 'On' })
+  assert.deepEqual(end(view('google', 'on')), { word: 'Signed in' })
+  assert.deepEqual(end(view('browser', 'on')), { word: 'Allowed' })
+  assert.deepEqual(end(view('github', 'trouble')), { word: 'Having trouble' })
+})
+
+test('Google says coming soon in its note until it is on', () => {
   const SOON = "Coming soon. Gmail and Calendar arrive with Kage's own Google sign-in"
-  for (const state of ['off', 'unset'] as const) {
-    assert.equal(canConnect('google', state), false)
-    assert.equal(connectorNote('google', state), SOON)
-    assert.equal(stateWord('google', state, 'Not set up'), 'Coming soon')
-  }
+  for (const state of ['off', 'unset'] as const) assert.equal(connectorNote('google', state), SOON)
   assert.equal(connectorNote('google', 'on'), 'Reads mail and calendar. Never sends.')
-  assert.equal(canConnect('google', 'trouble'), true)
-  assert.deepEqual((['slack', 'sms'] as const).flatMap(n => (['off', 'unset', 'on'] as const).map(s => canConnect(n, s))), [true, true, false, true, true, false])
+})
+
+test('the hub row passes can through to the view', () => {
+  const got = readConnectors({ rows: [{ name: 'whatsapp', state: 'on', can: 'link' }, { name: 'sms', state: 'unset', can: 'bogus' }] }, { rows: [] })
+  assert.deepEqual(got.map(c => [c.name, c.can]), [['sms', undefined], ['whatsapp', 'link']])
 })

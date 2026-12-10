@@ -23,10 +23,25 @@ test('a hub without the settings route refuses with a line the owner can read', 
   } finally { globalThis.fetch = real }
 })
 
-test('first-run Google is a coming soon row with no sign-in action', async () => {
-  const { accountRows } = await import('../accounts.ts')
-  const google = accountRows().find(a => a.id === 'google')!
-  assert.equal(google.action, undefined)
-  assert.equal(google.soon, true)
-  assert.equal(google.note, "Coming soon. Gmail and Calendar arrive with Kage's own Google sign-in")
+test('first-run rows show a button only for what the hub can finish, and the state for everything else', async () => {
+  const { accountEnds } = await import('../accounts.ts')
+  const view = (name: string, state: 'on' | 'off' | 'unset' | 'trouble', can?: 'connect' | 'link') => ({ name, title: name, state, failed: 0, ...(can && { can }) })
+  const ends = accountEnds([view('slack', 'unset', 'connect'), view('whatsapp', 'trouble', 'link'), view('github', 'unset'), view('browser', 'on'), view('google', 'unset')])
+  assert.deepEqual(ends, {
+    slack: { button: { label: 'Add to Slack', action: 'connect' } },
+    whatsapp: { button: { label: 'Link again', action: 'link' } },
+    voice: { word: 'Coming soon' },
+    sms: { word: 'Coming soon' },
+    siri: { word: 'Coming soon' },
+    google: { word: 'Coming soon' },
+    github: { word: 'Coming soon' },
+    chrome: { word: 'Allowed' },
+    screen: { word: 'Coming soon' },
+  })
+})
+
+test('first-run Google never calls the connect action, because it has no button', async () => {
+  const real = globalThis.fetch
+  globalThis.fetch = (() => { throw new Error('no request expected') }) as typeof fetch
+  try { assert.equal((await firstRun.connect('google', false)).ok, false) } finally { globalThis.fetch = real }
 })

@@ -4,7 +4,8 @@ import { sourceOf } from './sidebar.ts';
 import { writeTo } from './write.ts';
 
 export type ConnectorState = 'trouble' | 'off' | 'unset' | 'on';
-export type ConnectorView = { name: string; title: string; state: ConnectorState; failed: number; heard?: number; problem?: string };
+export type Can = 'connect' | 'link';
+export type ConnectorView = { name: string; title: string; state: ConnectorState; failed: number; heard?: number; problem?: string; can?: Can };
 
 const ORDER: ConnectorState[] = ['trouble', 'off', 'unset', 'on'];
 const SAME: Record<string, string> = { meetings: 'meeting' };
@@ -26,6 +27,7 @@ function viewOf(name: string, setup: Record<string, unknown> | undefined, health
     name, title: TITLES[name] ?? sourceOf(name), state, failed,
     ...(!Number.isNaN(heard) && { heard }),
     ...(problem && { problem }),
+    ...(setup?.can === 'connect' || setup?.can === 'link' ? { can: setup.can } : {}),
   };
 }
 
@@ -47,7 +49,14 @@ const CONNECT_LABELS: Record<string, string> = { slack: 'Add to Slack', github: 
 
 const GOOGLE_SOON = "Coming soon. Gmail and Calendar arrive with Kage's own Google sign-in";
 
-export const canConnect = (name: string, state: ConnectorState) => (name === 'google' ? state === 'trouble' : state === 'off' || state === 'unset');
+export type RowEnd = { button: { label: string; action: Can } } | { word: string };
+
+const WORDS: Record<ConnectorState, string> = { trouble: 'Having trouble', off: 'Off', unset: 'Coming soon', on: 'On' };
+
+export function rowEnd(c: Pick<ConnectorView, 'name' | 'state' | 'can'>): RowEnd {
+  if (c.can) return { button: { label: c.can === 'link' ? 'Link again' : connectLabel(c.name), action: c.can } };
+  return { word: stateWord(c.name, c.state, WORDS[c.state]) };
+}
 
 export const connectLabel = (name: string) => CONNECT_LABELS[name] ?? 'Connect';
 

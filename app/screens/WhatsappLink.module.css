@@ -1,0 +1,20 @@
+.scrim { position: fixed; inset: 0; z-index: var(--z-sheet); background: var(--scrim); animation: fade 200ms ease-out; }
+.sheet {
+  position: fixed; z-index: var(--z-sheet); top: 50%; left: 50%; translate: -50% -50%;
+  width: min(420px, calc(100vw - 32px)); padding: 22px 24px 18px;
+  display: flex; flex-direction: column; gap: 12px; border-radius: var(--r-win); background: var(--bg); box-shadow: var(--lift);
+  animation: appear 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.sheet:focus { outline: none; }
+.title { margin: 0; font: 600 18px var(--ui); letter-spacing: -0.01em; color: var(--text); }
+.lead { margin: 0; font-size: 13.5px; line-height: 1.45; color: var(--text-2); }
+.risk { margin: 0; font-size: 12px; line-height: 1.45; color: var(--text-3); }
+.code { align-self: center; width: 232px; height: 232px; display: grid; place-items: center; border-radius: var(--r-card); background: #fff; box-shadow: 0 0 0 0.5px var(--hair); }
+.code img { width: 216px; height: 216px; image-rendering: pixelated; }
+.status { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-2); min-height: 28px; }
+.problem { color: var(--orange-text); }
+.foot { display: flex; justify-content: flex-end; }
+
+@keyframes fade { from { opacity: 0; } }
+@keyframes appear { from { opacity: 0; scale: 0.97; } }
+@media (prefers-reduced-motion: reduce) { .sheet, .scrim { animation: fade 160ms ease-out; } }

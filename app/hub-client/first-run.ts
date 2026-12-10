@@ -15,6 +15,7 @@ export const firstRun = {
   },
   connect: async (connector: string, preview: boolean): Promise<FirstRunResult> => {
     if (preview) return done;
+    if (connector === 'google') return { ok: false, why: 'Google is coming soon.' };
     const got = await connectConnector(connector);
     if (got.ok) window.open(got.url, '_blank', 'noopener');
     return got.ok ? done : got;
