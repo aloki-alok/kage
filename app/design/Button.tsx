@@ -1,4 +1,6 @@
-import type { ButtonHTMLAttributes, ReactNode } from 'react';
+import type { ButtonHTMLAttributes, KeyboardEvent, MouseEvent, ReactNode } from 'react';
+import { ignoreRepeat } from './guard.ts';
+import { useOnce } from './useGuards.ts';
 import { Spinner } from './Mark.tsx';
 import styles from './Button.module.css';
 
@@ -8,18 +10,26 @@ type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   busy?: boolean;
 };
 
-export function Button({ tone = 'plain', size = 'regular', busy = false, disabled, children, className, ...rest }: ButtonProps) {
+function useActOnce({ onClick, onKeyDown }: Pick<ButtonHTMLAttributes<HTMLButtonElement>, 'onClick' | 'onKeyDown'>) {
+  const click = useOnce((event: MouseEvent<HTMLButtonElement>) => onClick?.(event));
+  const key = ignoreRepeat((event: KeyboardEvent<HTMLButtonElement>) => onKeyDown?.(event));
+  return { onClick: onClick ? click : undefined, onKeyDown: onKeyDown || onClick ? key : undefined };
+}
+
+export function Button({ tone = 'plain', size = 'regular', busy = false, disabled, children, className, onClick, onKeyDown, ...rest }: ButtonProps) {
+  const guarded = useActOnce({ onClick, onKeyDown });
   return (
-    <button type="button" {...rest} className={[styles.button, className].filter(Boolean).join(' ')} data-tone={tone} data-size={size} data-busy={busy || undefined} disabled={disabled || busy} aria-busy={busy || undefined}>
+    <button type="button" {...rest} {...guarded} className={[styles.button, className].filter(Boolean).join(' ')} data-tone={tone} data-size={size} data-busy={busy || undefined} disabled={disabled || busy} aria-busy={busy || undefined}>
       {busy && <Spinner cell={2} />}
       {children}
     </button>
   );
 }
 
-export function IconButton({ label, pressed, children, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { label: string; pressed?: boolean; children: ReactNode }) {
+export function IconButton({ label, pressed, children, onClick, onKeyDown, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { label: string; pressed?: boolean; children: ReactNode }) {
+  const guarded = useActOnce({ onClick, onKeyDown });
   return (
-    <button type="button" {...rest} className={styles.icon} aria-label={label} title={label} aria-pressed={pressed}>
+    <button type="button" {...rest} {...guarded} className={styles.icon} aria-label={label} title={label} aria-pressed={pressed}>
       {children}
     </button>
   );

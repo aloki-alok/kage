@@ -1,0 +1,66 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { MAX_ATTACHMENTS, capAttachments, ignoreRepeat, once } from '../guard.ts'
+
+function clock(start = 1000) {
+  let t = start
+  return { now: () => t, tick: (ms: number) => { t += ms } }
+}
+
+test('a fast double or triple click acts once', () => {
+  const c = clock()
+  let runs = 0
+  const act = once(() => { runs++ }, { within: 280, now: c.now })
+  act(); c.tick(40); act(); c.tick(40); act()
+  assert.equal(runs, 1)
+})
+
+test('a click after the window acts again', () => {
+  const c = clock()
+  let runs = 0
+  const act = once(() => { runs++ }, { within: 280, now: c.now })
+  act(); c.tick(281); act()
+  assert.equal(runs, 2)
+})
+
+test('an async action ignores clicks until it settles, even past the window', async () => {
+  const c = clock()
+  let runs = 0
+  let release = () => {}
+  const act = once(() => { runs++; return new Promise<void>(resolve => { release = resolve }) }, { within: 280, now: c.now })
+  act(); c.tick(900); act()
+  assert.equal(runs, 1)
+  release()
+  await Promise.resolve(); await Promise.resolve()
+  c.tick(300); act()
+  assert.equal(runs, 2)
+})
+
+test('an async action that rejects still frees the next click', async () => {
+  const c = clock()
+  let runs = 0
+  const act = once(() => { runs++; return Promise.reject(new Error('no')) }, { within: 0, now: c.now })
+  act()
+  await new Promise(resolve => setTimeout(resolve, 0))
+  c.tick(1); act()
+  assert.equal(runs, 2)
+})
+
+test('a held Enter key acts once: repeat keydowns are cancelled, the first is not', () => {
+  let cancelled = 0
+  const press = ignoreRepeat((event: { repeat: boolean, preventDefault: () => void }) => { if (event.repeat) cancelled++ })
+  const first = { repeat: false, preventDefault: () => { throw new Error('first press must go through') } }
+  press(first)
+  const held = { repeat: true, preventDefault: () => { cancelled++ } }
+  press(held)
+  assert.equal(cancelled, 1)
+})
+
+test('attachments stop at 20 per message and say how many fit', () => {
+  const have = Array.from({ length: 18 }, (_, i) => `a${i}`)
+  const next = ['b0', 'b1', 'b2', 'b3']
+  assert.equal(MAX_ATTACHMENTS, 20)
+  assert.deepEqual(capAttachments(have, next), { files: [...have, 'b0', 'b1'], dropped: 2, notice: 'Attached the first 2. A message holds up to 20 files.' })
+  assert.deepEqual(capAttachments(have.concat(['x', 'y']), ['z']), { files: have.concat(['x', 'y']), dropped: 1, notice: 'A message holds up to 20 files.' })
+  assert.deepEqual(capAttachments([], ['a']), { files: ['a'], dropped: 0, notice: undefined })
+})
