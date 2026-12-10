@@ -3,7 +3,8 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { addBrowserAgainLines, addBrowserLines, addBrowserPlan, extensionId, HOST, hostBrowsers, hostManifest } from '../core/browser-pair.ts'
-import { choiceAsk, connectAsks, connectLines, connectorStates, connectorStep, OFF_NOTES, type Ask, type ConnectorName } from '../core/connect.ts'
+import { choiceAsk, connectAsks, connectLines, connectorStates, connectorStep, type Ask, type ConnectorName } from '../core/connect.ts'
+import { turnedOn, turnOff } from '../runtime/connector-switch.ts'
 import { typeLines } from '../core/secret-prompt.ts'
 import { smsCheck } from '../connectors/sms-send.ts'
 import { smsProvider } from '../core/sms.ts'
@@ -19,7 +20,7 @@ import { outputFlags, printJson } from './output.ts'
 const die = (msg: string): never => { console.error(msg); process.exit(1) }
 const out = outputFlags(process.argv.slice(2))
 const [name, ...args] = out.args
-const NAMES: ConnectorName[] = ['github', 'browser', 'email', 'voice', 'siri', 'whatsapp', 'meeting', 'sms']
+const NAMES: ConnectorName[] = ['github', 'browser', 'email', 'voice', 'siri', 'whatsapp', 'meeting', 'sms', 'slack', 'google']
 const SWITCHED = ['email', 'voice', 'siri', 'whatsapp', 'sms'] as const
 if (!settingsExist()) die(`No settings in ${DIR}. Run kage setup first.`)
 const state = () => connectorStates(readSettings(ENV_FILE))
@@ -27,27 +28,17 @@ const change = (write: () => void) => { try { write() } catch (e) { die((e as Er
 
 if (!name && out.json) { await printJson(Object.entries(state()).map(([connector, s]) => ({ name: connector, ...s })), out.jq); process.exit(0) }
 if (!name) { console.log(connectLines(state()).join('\n')); process.exit(0) }
-if (!NAMES.includes(name as ConnectorName)) die(`kage connector on takes github, browser, email, voice, siri, whatsapp, meeting or sms, not ${name}.`)
+if (!NAMES.includes(name as ConnectorName)) die(`kage connector on takes github, browser, email, voice, siri, whatsapp, meeting, sms, slack or google, not ${name}.`)
 const n = name as ConnectorName
 const off = args[0] === 'off'
 
 const quit: (line: string) => never = line => { console.log(line); process.exit(0) }
+if (off) { const r = turnOff(ENV_FILE, n); 'refused' in r ? die(r.refused) : quit(r.text) }
+if (n === 'slack' || n === 'google') { const s = state()[n]; s.state === 'on' ? quit(`${n} is on.`) : die(`${n}: ${connectorStep(n, s)}`) }
 if (n === 'github') await connectGithub()
-const before = state()[n]
-if (off && before.state === 'unset' && !before.partial) quit(`${n} is not set up, so it is off already.`)
-if (off && before.state === 'off') quit(`${n} is off already.`)
-if (n === 'browser' && off) {
-  change(() => updateSecrets(ENV_FILE, ({ browserToken: _, ...s }) => s))
-  quit(`browser is off. ${OFF_NOTES.browser}`)
-}
 if (n === 'browser') pairBrowser()
-if (n === 'meeting' && off) die('The meeting bot has no off switch yet. Remove meetingToken from secrets.json to turn it off.')
 const switched = SWITCHED.find(k => k === n)
-const turned = (c: Config): Config => {
-  const { on: _, ...rest } = c.connectors?.[switched!] ?? {}
-  return { ...c, connectors: { ...c.connectors, [switched!]: off ? { ...rest, on: false } : rest } }
-}
-if (off) { change(() => updateConfig(ENV_FILE, turned)); quit(`${n} is off. ${OFF_NOTES[n] ?? ''}`.trim()) }
+const turned = (c: Config): Config => turnedOn(c, switched!, false)
 let filled = false
 let checked: Awaited<ReturnType<typeof smsCheck>> = 'ok'
 const settle = () => {
@@ -176,13 +167,6 @@ async function connectGithub(): Promise<never> {
   if (at >= 0 && !/^[\w-]+$/.test(org ?? '')) die('Usage: kage connector on github --org <org name>')
   const github = (g: NonNullable<NonNullable<Config['connectors']>['github']>) => change(() => updateConfig(ENV_FILE, c => ({ ...c, connectors: { ...c.connectors, github: g } })))
   const install = (slug: string) => `https://github.com/apps/${slug}/installations/new`
-  if (off) {
-    if (!gh.app) quit('github is not set up, so it is off already.')
-    const { app, ...rest } = gh
-    change(() => updateSecrets(ENV_FILE, ({ githubAppKey: _k, githubSecret: _s, githubToken: _t, ...x }) => x))
-    github(rest)
-    quit(`github is off. The app @${app.slug} stays on GitHub until you delete it: https://github.com/apps/${app.slug}, then App settings, Advanced, Delete. Then kage tunnel on closes its public address.`)
-  }
   const owner = (needId: boolean) => {
     const who = githubOwner({ login: gh.login ?? undefined, userId: gh.userId, me: gh.userId ? undefined : ghUser(), needId })
     return 'error' in who ? die(who.error) : who
