@@ -1,0 +1,11 @@
+.handle { position: absolute; top: 0; bottom: 0; width: 8px; z-index: 2; cursor: col-resize; touch-action: none; }
+.handle[data-edge=right] { right: 0; }
+.handle[data-edge=left] { left: 0; }
+.handle::after { content: ''; position: absolute; top: 0; bottom: 0; width: 2px; background: var(--text-3); opacity: 0; transition: opacity 150ms; }
+.handle[data-edge=right]::after { right: 0; }
+.handle[data-edge=left]::after { left: 0; }
+.handle:focus-visible { outline: none; }
+.handle:focus-visible::after, .handle:active::after { opacity: 0.5; }
+@media (hover: hover) and (pointer: fine) { .handle:hover::after { opacity: 0.35; transition-delay: 120ms; } }
+:global(:root[data-resizing]) { cursor: col-resize; user-select: none; }
+:global(:root[data-resizing] *) { cursor: inherit; }

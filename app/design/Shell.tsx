@@ -1,9 +1,14 @@
-import { useEffect, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
 import { Glyph } from './Glyph.tsx';
 import { IconButton } from './Button.tsx';
+import { Resizer } from './Resizer.tsx';
+import { CHAT_MIN, PANEL, SIDE } from './resize.ts';
 import styles from './Shell.module.css';
 
 export type SideParts = { tools?: ReactNode; body: ReactNode; foot?: ReactNode; hidden?: boolean; onShow?: () => void };
+
+export type PaneSizes = { side: number; panel: number; set: (which: 'side' | 'panel', px: number | undefined) => void };
+export const PaneSizesContext = createContext<PaneSizes>({ side: SIDE.fallback, panel: PANEL.fallback, set: () => {} });
 
 type ShellProps = {
   side: SideParts;
@@ -29,15 +34,26 @@ export function Shell({ side, title, sub, tools, children, composer, panel, pane
   }, [panelOpen, onClosePanel]);
 
   const showPanel = Boolean(panel) && panelOpen;
+  const sizes = useContext(PaneSizesContext);
+  const widths = { '--side-w': `${sizes.side}px`, '--panel-w': `${sizes.panel}px` } as CSSProperties;
+  const win = useRef<HTMLDivElement>(null), nav = useRef<HTMLElement>(null), main = useRef<HTMLElement>(null), aside = useRef<HTMLElement>(null);
+  const wide = (el: { current: HTMLElement | null }) => el.current?.getBoundingClientRect().width ?? 0;
+  const live = (name: string) => (px: number) => win.current?.style.setProperty(name, `${px}px`);
+  const sideFit = () => ({ width: wide(nav), room: wide(nav) + wide(main) - CHAT_MIN });
+  const panelFit = () => {
+    const floating = aside.current ? getComputedStyle(aside.current).position === 'absolute' : false;
+    return { width: wide(aside), room: floating ? wide(main) - 16 : wide(aside) + wide(main) - CHAT_MIN };
+  };
   return (
     <div className={styles.frame}>
-      <div className={styles.window} data-bare={showPanel ? undefined : true} data-hidden={side.hidden || undefined}>
-        <nav className={styles.side} aria-label="Kage" inert={side.hidden}>
+      <div ref={win} className={styles.window} style={widths} data-bare={showPanel ? undefined : true} data-hidden={side.hidden || undefined}>
+        <nav ref={nav} className={styles.side} aria-label="Kage" inert={side.hidden}>
           <div className={styles.top} data-tauri-drag-region>{side.tools}</div>
           <div className={styles.nav}>{side.body}</div>
           {side.foot && <div className={styles.foot}>{side.foot}</div>}
+          <Resizer label="Resize sidebar" pane={SIDE} width={sizes.side} edge="right" fit={sideFit} onMove={live('--side-w')} onDone={px => { live('--side-w')(px ?? SIDE.fallback); sizes.set('side', px); }} />
         </nav>
-        <main className={styles.main}>
+        <main ref={main} className={styles.main}>
           <header className={styles.bar} data-tauri-drag-region>
             <span className={styles.tools}>{side.hidden && side.onShow && <IconButton label="Show sidebar" onClick={side.onShow}><Glyph name="side" /></IconButton>}</span>
             <div className={styles.heading}>
@@ -52,7 +68,8 @@ export function Shell({ side, title, sub, tools, children, composer, panel, pane
           {composer && <div className={styles.dock}><div className={styles.column}>{composer}</div></div>}
         </main>
         {showPanel && (
-          <aside className={styles.right} aria-label="Details">
+          <aside ref={aside} className={styles.right} aria-label="Details">
+            <Resizer label="Resize panel" pane={PANEL} width={sizes.panel} edge="left" fit={panelFit} onMove={live('--panel-w')} onDone={px => { live('--panel-w')(px ?? PANEL.fallback); sizes.set('panel', px); }} />
             <div className={styles.card}>{panel}</div>
           </aside>
         )}

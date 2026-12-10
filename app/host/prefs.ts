@@ -7,9 +7,10 @@ export function readPref(key: string): string | undefined {
   }
 }
 
-export function writePref(key: string, value: string): void {
+export function writePref(key: string, value: string | undefined): void {
   try {
-    localStorage.setItem(key, value);
+    if (value === undefined) localStorage.removeItem(key);
+    else localStorage.setItem(key, value);
   } catch (e) {
     if (!(e instanceof DOMException)) throw e;
   }

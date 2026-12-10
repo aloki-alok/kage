@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { APP_STREAMED } from '../../src/core/app-contract.ts';
 import { notify, setBadge } from '../host/alerts.ts';
 import { alertsBetween, badgeCount, runnerAlert } from '../hub-client/alerts.ts';
-import { Shell } from '../design/Shell.tsx';
+import { PaneSizesContext, Shell, type PaneSizes } from '../design/Shell.tsx';
+import { PANEL, SIDE, savedWidth } from '../design/resize.ts';
 import { Kbd } from '../design/Button.tsx';
 import { Banner, EmptyState, Skeleton } from '../design/Feedback.tsx';
 import { CommandChip } from '../design/CommandChip.tsx';
@@ -97,6 +98,15 @@ function useAlerts(sidebar: Sidebar | undefined, complete: boolean, cards: numbe
   useEffect(() => setBadge(count), [count]);
 }
 
+function usePaneSizes(): PaneSizes {
+  const [sizes, setSizes] = useState(() => ({ side: savedWidth(SIDE, readPref('kage.side-w')), panel: savedWidth(PANEL, readPref('kage.panel-w')) }));
+  const set = useCallback((which: 'side' | 'panel', px: number | undefined) => {
+    setSizes(now => ({ ...now, [which]: px ?? (which === 'side' ? SIDE : PANEL).fallback }));
+    writePref(`kage.${which}-w`, px === undefined ? undefined : String(px));
+  }, []);
+  return useMemo(() => ({ ...sizes, set }), [sizes, set]);
+}
+
 function useHealth() {
   const [health, setHealth] = useState<Health>();
   const [checking, setChecking] = useState(false);
@@ -138,6 +148,7 @@ export function App() {
   const [welcome, setWelcome] = useState(() => new URLSearchParams(location.search).get('first-run') === 'preview');
   const closeWelcome = useCallback(() => { setWelcome(false); history.replaceState(null, '', location.pathname); }, []);
   const nav = useNavState();
+  const panes = usePaneSizes();
   const manage = useManage();
   const [sideHidden, setSideHidden] = useState(() => readPref('kage.side') === 'hidden');
   const setHidden = (hidden: boolean) => { setSideHidden(hidden); writePref('kage.side', hidden ? 'hidden' : 'shown'); };
@@ -161,5 +172,5 @@ export function App() {
     </Shell>
   );
   };
-  return <>{screen()}<Toasts items={manage.toasts} onDismiss={manage.dismiss} /></>;
+  return <PaneSizesContext.Provider value={panes}>{screen()}<Toasts items={manage.toasts} onDismiss={manage.dismiss} /></PaneSizesContext.Provider>;
 }
