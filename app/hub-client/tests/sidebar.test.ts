@@ -194,14 +194,32 @@ test('archived kagelets list apart and a restored one returns to Kagelets', () =
   assert.deepEqual(sidebarSections(s).archived.map(r => r.key), ['b'])
 })
 
-test('a long list shows its first rows and the one that is open, and says how many it hides', () => {
+test('a long list shows its first rows and the one that is open within the limit, and says how many it hides', () => {
   const rows = Array.from({ length: 12 }, (_, i): SideRow => ({ kind: 'chat', key: `k${i}`, title: `t${i}`, mark: 'idle', meta: '' }))
   const short = capRows(rows.slice(0, 5), 8, undefined)
   assert.deepEqual([short.shown.length, short.hidden], [5, 0])
   const capped = capRows(rows, 8, undefined)
   assert.deepEqual([capped.shown.map(r => r.key), capped.hidden], [rows.slice(0, 8).map(r => r.key), 4])
   const open = capRows(rows, 8, rowId(rows[10]!))
-  assert.deepEqual([open.shown.map(r => r.key).slice(-1), open.shown.length, open.hidden], [['k10'], 9, 3])
+  assert.deepEqual([open.shown.map(r => r.key), open.hidden], [[...rows.slice(0, 7).map(r => r.key), 'k10'], 4])
+})
+
+test('a list keeps every pinned, working, waiting or failed chat, fills the rest with recent ones, and hides chats older than a week', () => {
+  const row = (key: string, extra: Partial<SideRow> = {}): SideRow => ({ kind: 'chat', key, title: key, mark: 'idle', meta: '', ...extra })
+  const rows = [row('work', { mark: 'work' }), row('new1'), row('new2'), row('new3'), row('new4'), row('pin', { pinned: true }), row('ask', { mark: 'needs' }), row('old1', { older: true }), row('bad', { mark: 'failed', older: true })]
+  const { shown, hidden } = capRows(rows, 5, undefined)
+  assert.deepEqual([shown.map(r => r.key), hidden], [['work', 'new1', 'pin', 'ask', 'bad'], 4])
+  assert.deepEqual(capRows([row('old1', { older: true }), row('old2', { older: true })], 5, `chat:old2`).shown.map(r => r.key), ['old2'])
+})
+
+test('a chat last seen over a week ago is marked older, and nothing newer is', () => {
+  const rows = [
+    { key: 'mac:1', place: 'Mac', connector: 'mac', state: 'quiet', lastSeen: NOW - 2 * DAY },
+    { key: 'mac:2', place: 'Mac', connector: 'mac', state: 'quiet', lastSeen: NOW - 9 * DAY },
+    { key: 'mac:3', place: 'Mac', connector: 'mac', state: 'working', lastSeen: NOW - 9 * DAY },
+  ]
+  const { chats } = readSidebar(empty, { type: 'threads', rows }, NOW)
+  assert.deepEqual(chats.flatMap(g => g.rows).map(r => [r.key, r.older]), [['mac:3', undefined], ['mac:1', undefined], ['mac:2', true]])
 })
 
 test('a chat whose place is only its own first words shows its source under the title, not the same words twice', () => {

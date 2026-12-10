@@ -65,18 +65,22 @@ function Group({ title, rows, ...open }: { title: string; rows: SideRow[] } & Ro
   return <SideGroup title={title}><Rows rows={rows} {...open} /></SideGroup>;
 }
 
-const ELSEWHERE_SHOWN = 8;
+const SHOWN = 5;
+
+function CappedRows({ rows, ...open }: { rows: SideRow[] } & Rows) {
+  const [all, setAll] = useState(false);
+  const { shown, hidden } = capRows(rows, SHOWN, open.selected);
+  return (
+    <>
+      <Rows rows={all ? rows : shown} {...open} />
+      {hidden > 0 && <SideMore label={all ? 'Show fewer' : `Show ${hidden} more`} onClick={() => setAll(a => !a)} />}
+    </>
+  );
+}
 
 function ElsewhereGroup({ rows, ...open }: { rows: SideRow[] } & Rows) {
-  const [all, setAll] = useState(false);
   if (!rows.length) return null;
-  const { shown, hidden } = capRows(rows, ELSEWHERE_SHOWN, open.selected);
-  return (
-    <SideGroup title="Elsewhere">
-      <Rows rows={all ? rows : shown} {...open} />
-      {(hidden > 0 || all) && rows.length > ELSEWHERE_SHOWN && <SideMore label={all ? 'Show fewer' : `Show all ${rows.length}`} onClick={() => setAll(a => !a)} />}
-    </SideGroup>
-  );
+  return <SideGroup title="Elsewhere"><CappedRows rows={rows} {...open} /></SideGroup>;
 }
 
 function ArchivedGroup({ rows, ...open }: { rows: SideRow[] } & Rows) {
@@ -155,7 +159,7 @@ function SidebarBody({ nav, sidebar, home, manage, ...open }: { nav: NavState; s
         <>
           <SideGroup title="Chats with kage">
             {main && <SidebarRow flip={rowId(main)} lead={<KageAvatar />} name={NAME} sub={homeLine(home)} meta={meta(main)} current={open.selected === rowId(main)} onSelect={() => open.onSelect(main)} />}
-            <Rows rows={chats} {...rows} />
+            <CappedRows rows={chats} {...rows} />
           </SideGroup>
           <ElsewhereGroup rows={sections.elsewhere} {...rows} />
           <Group title="Kagelets" rows={sections.kagelets} {...rows} />
