@@ -172,7 +172,7 @@ test('a tell the hub holds for an open terminal comes back as sent and held', ()
 
 test('Kage shows it is thinking from the moment a message is sent until a step runs', () => {
   const asked: ChatItem = { kind: 'asked', key: 'a', text: 'hi' };
-  const reply: ChatItem = { kind: 'reply', key: 'r', text: 'Looking.' };
+  const reply: ChatItem = { kind: 'reply', key: 'r', text: 'Looking.', at: 0 };
   const live: ChatItem = { kind: 'work', key: 'w', summary: 'Ran 1 command', state: 'live', steps: [] };
   const done: ChatItem = { ...live, state: 'done' };
   assert.equal(thinking([reply], false, { held: false }), true);

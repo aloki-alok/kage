@@ -4,9 +4,9 @@ import styles from './Tabs.module.css';
 
 type Tab<T extends string> = { id: T; label: string; count?: number };
 
-type TabsProps<T extends string> = { label: string; tabs: readonly Tab<T>[]; current: T; onChange: (id: T, byKeys: boolean) => void; focused?: boolean };
+type TabsProps<T extends string> = { fill?: boolean; label: string; tabs: readonly Tab<T>[]; current: T; onChange: (id: T, byKeys: boolean) => void; focused?: boolean };
 
-export function Tabs<T extends string>({ label, tabs, current, onChange, focused = false }: TabsProps<T>) {
+export function Tabs<T extends string>({ label, tabs, current, onChange, focused = false, fill = false }: TabsProps<T>) {
   const list = useRef<HTMLDivElement>(null);
   const placed = useRef(false);
   const index = tabs.findIndex(t => t.id === current);
@@ -27,7 +27,7 @@ export function Tabs<T extends string>({ label, tabs, current, onChange, focused
     onChange(next.id, true);
   };
   return (
-    <div ref={list} role="tablist" aria-label={label} className={styles.tabs} style={{ '--n': tabs.length } as CSSProperties} onKeyDown={move} data-instant="">
+    <div ref={list} role="tablist" aria-label={label} className={styles.tabs} data-fill={fill || undefined} style={{ '--n': tabs.length } as CSSProperties} onKeyDown={move} data-instant="">
       <span className={styles.indicator} style={{ transform: indicatorShift(index) }} aria-hidden />
       {tabs.map(t => (
         <button key={t.id} type="button" role="tab" data-tab={t.id} aria-selected={t.id === current} tabIndex={t.id === current ? 0 : -1} className={styles.tab} onClick={() => onChange(t.id, false)}>

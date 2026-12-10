@@ -1,20 +1,23 @@
 import type { ReactNode } from 'react';
 import { Glyph } from './Glyph.tsx';
+import type { GlyphName } from './glyphs.ts';
 import styles from './AskCard.module.css';
 
 type AskCardProps = {
   tag: string;
   question: string;
   why?: string;
-  actions: ReactNode;
+  actions?: ReactNode;
+  glyph?: GlyphName;
+  quiet?: boolean;
   children?: ReactNode;
 };
 
-export function AskCard({ tag, question, why, actions, children }: AskCardProps) {
+export function AskCard({ tag, question, why, actions, glyph = 'needs', quiet = false, children }: AskCardProps) {
   return (
     <section className={styles.card} aria-label={question}>
       <div className={styles.head}>
-        <span className={styles.tile}><Glyph name="needs" /></span>
+        <span className={styles.tile} data-quiet={quiet || undefined}><Glyph name={glyph} /></span>
         <div className={styles.text}>
           <div className={styles.question}>{question}</div>
           <div className={styles.source}>{tag}</div>

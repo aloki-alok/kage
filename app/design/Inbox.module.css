@@ -1,0 +1,6 @@
+.inbox { display: flex; flex-direction: column; min-height: 0; flex: 1; min-width: 328px; }
+.title { height: 30px; display: flex; align-items: center; padding: 0 2px 0 6px; font-size: 14px; font-weight: 600; margin-bottom: 14px; }
+.pane { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 12px 2px 2px; animation: rise 240ms var(--ease); }
+.empty { padding: 32px 8px; text-align: center; font-size: 13px; color: var(--text-3); }
+@keyframes rise { from { opacity: 0; translate: 0 6px; } }
+@media (prefers-reduced-motion: reduce) { .pane { animation: none; } }

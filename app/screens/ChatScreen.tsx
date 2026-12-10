@@ -6,14 +6,14 @@ import { Banner, Skeleton } from '../design/Feedback.tsx';
 import { Button, IconButton } from '../design/Button.tsx';
 import { Glyph } from '../design/Glyph.tsx';
 import { AskCard, AnsweredAsk } from '../design/AskCard.tsx';
+import { Message } from '../design/Message.tsx';
 import { PanelBody, PanelHead, PanelLine, PanelSection } from '../design/Panel.tsx';
 import { MAIN_CHAT, type AppCard, type SavedFile, type ThreadLine } from '../../src/core/app-contract.ts';
-import { act, cardsIn, chatItems, thinking, type ChatItem, type Note, type WorkStep } from '../hub-client/chat.ts';
+import { act, chatItems, thinking, type ChatItem, type Note, type WorkStep } from '../hub-client/chat.ts';
 import { chatKeyOf, type SideRow, type Sidebar } from '../hub-client/sidebar.ts';
-import { ApprovalCard } from './ApprovalCard.tsx';
 import { DetailsPanel } from './Details.tsx';
 import { useChatLog, type ChatState } from './useChatLog.ts';
-import { readPref, roomy, writePref } from '../host/prefs.ts';
+import { readPref, writePref } from '../host/prefs.ts';
 import styles from './App.module.css';
 
 type Work = Extract<ChatItem, { kind: 'work' }>;
@@ -26,6 +26,7 @@ const PROBLEMS: Record<NonNullable<ChatState['problem']>['kind'], string> = {
 };
 
 const LONG = 600;
+const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 const PICTURE = /\.(png|jpe?g|gif|webp)$/i;
 
 function attachment({ name, ref }: Omit<SavedFile, 'type'>): Attachment {
@@ -74,8 +75,8 @@ function Item({ item, open, onOpen, names }: { item: ChatItem; open: boolean; on
     case 'sent': return <Attachments files={[attachment(item)]} side="start" />;
     case 'wake': return <Wake text={item.text} />;
     case 'summary': return <Summary text={item.text} names={names} />;
-    case 'note': return <div className={styles.note}><Markdown text={item.text} names={names} /></div>;
-    case 'reply': return <Markdown text={item.text} names={names} />;
+    case 'note':
+    case 'reply': return <Message time={clock(item.at)}><div className={styles.note}><Markdown text={item.text} names={names} /></div></Message>;
     case 'work': return <StepLine state={item.state} text={item.summary} took={item.took} open={open} onOpen={() => onOpen(item.key)} />;
   }
 }
@@ -119,7 +120,6 @@ function useStickToEnd(count: number) {
   return end;
 }
 
-export type Cards = { all: AppCard[]; placeOf: (key: string) => string | undefined; answered: (id: string) => void };
 
 function useEarlierOnScroll(state: ChatState & { earlier: () => void }) {
   const top = useRef<HTMLDivElement>(null);
@@ -187,7 +187,7 @@ function useStopKeys(working: boolean, stop: () => void) {
 
 const DETAILS_KEY = 'kage.details';
 function useDetailsOpen() {
-  const [open, setOpen] = useState(() => readPref(DETAILS_KEY) !== 'closed' && roomy());
+  const [open, setOpen] = useState(() => readPref(DETAILS_KEY) === 'open');
   const set = useCallback((next: boolean) => {
     setOpen(next);
     writePref(DETAILS_KEY, next ? 'open' : 'closed');
@@ -206,9 +206,9 @@ function heading(row: SideRow): { title: string; sub?: string } {
   }
 }
 
-type Props = { side: SideParts; row: SideRow; sidebar: Sidebar; cards: Cards; notes: Note[]; names: Record<string, string>; onOpen: (row: SideRow) => void; tabs?: ReactNode };
+type Props = { side: SideParts; row: SideRow; sidebar: Sidebar; cards: AppCard[]; notes: Note[]; names: Record<string, string>; onOpen: (row: SideRow) => void };
 
-export function ChatScreen({ side, row, sidebar, cards, notes, names, onOpen, tabs }: Props) {
+export function ChatScreen({ side, row, sidebar, cards, notes, names, onOpen }: Props) {
   const key = chatKeyOf(row, sidebar.known), working = row.mark === 'work';
   const state = useChatLog(key);
   const entries = state.log?.entries ?? [];
@@ -235,21 +235,20 @@ export function ChatScreen({ side, row, sidebar, cards, notes, names, onOpen, ta
   const panelOpen = shownSteps.length > 0 || detailsOpen;
   useStopKeys(working, stop);
 
-  const after = cardsIn(cards.all, { key, opens: row.opens }).map(card =>
-    <ApprovalCard key={card.id} card={card} place={key === MAIN_CHAT ? cards.placeOf(card.key) : undefined} onAnswered={cards.answered} />);
+  const after: ReactNode[] = [];
   if (row.kind === 'needs') after.push(send.pending ? <AnsweredAsk key="ask" text="Sent" /> : <AskCard key="ask" tag="Kage asked you" question={row.title} actions={null} />);
   const offline = state.problem && state.problem.kind !== 'failed' ? PROBLEMS[state.problem.kind] : undefined;
   const { title, sub } = heading(row);
   const panel = shownSteps.length
     ? <StepsView works={shownSteps} onBack={() => { setSteps(undefined); setDetailsOpen(true); }} onClose={() => { setSteps(undefined); setDetailsOpen(false); }} />
-    : <DetailsPanel row={{ ...row, key }} entries={entries} whole={state.log ? state.log.from === 0 : undefined} cards={cards.all} sidebar={sidebar} onOpen={onOpen} onSteps={() => setSteps('all')} onClose={() => setDetailsOpen(false)} />;
+    : <DetailsPanel row={{ ...row, key }} entries={entries} whole={state.log ? state.log.from === 0 : undefined} cards={cards} sidebar={sidebar} onOpen={onOpen} onSteps={() => setSteps('all')} onClose={() => setDetailsOpen(false)} />;
   const toggle = <IconButton label={detailsOpen ? 'Hide details' : 'Show details'} pressed={detailsOpen} onClick={() => setDetailsOpen(!detailsOpen)}><Glyph name="panel" /></IconButton>;
   return (
     <Shell
       side={side}
       title={title}
       sub={sub}
-      tools={<>{tabs}{toggle}</>}
+      tools={toggle}
       composer={<Composer value={send.draft} onChange={draft => setSend(s => ({ ...s, draft }))} onSend={() => void tell()} onStop={stop} working={working} busy={send.sending} placeholder={row.kind === 'needs' && !send.pending ? 'Answer Kage' : 'Reply to Kage'} offline={offline} focusOn={key} />}
       panel={panel}
       panelOpen={panelOpen}
