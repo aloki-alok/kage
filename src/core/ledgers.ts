@@ -1,5 +1,5 @@
 import { quotedLine } from './text.ts'
-import { isJobLane } from './conversations.ts'
+import { MAIN_CHAT, isJobLane } from './conversations.ts'
 import type { KageEvent } from './events.ts'
 import type { Task } from './task.ts'
 import { tsAfter } from './thread-delta.ts'
@@ -18,8 +18,9 @@ export function openWaiting(tsv: string): Waiting[] {
   return [...open.values()].flat()
 }
 
-export function answeredAsk(m: { meta: { channel: string; thread_ts: string }; scheduled?: boolean }, waitingTsv: string): string | undefined {
-  const thread = `${m.meta.channel}:${m.meta.thread_ts}`
+export function answeredAsk(m: { meta: { channel: string; thread_ts: string }; scheduled?: boolean }, waitingTsv: string, botDm?: string): string | undefined {
+  const inAppMain = m.meta.channel === 'mac' && m.meta.thread_ts === MAIN_CHAT && botDm
+  const thread = inAppMain ? `${botDm}:` : `${m.meta.channel}:${m.meta.thread_ts}`
   return !m.scheduled && openWaiting(waitingTsv).some(i => i.thread === thread) ? thread : undefined
 }
 

@@ -116,7 +116,7 @@ function useStickToEnd(count: number, sent: object | undefined) {
     const watch = new IntersectionObserver(([seen]) => {
       atEnd.current = seen?.isIntersecting ?? true;
       setAway(!atEnd.current);
-    }, { rootMargin: '0px 0px 120px 0px' });
+    }, { root: el.closest('[data-scroller]'), rootMargin: '0px 0px 80px 0px' });
     watch.observe(el);
     return () => watch.disconnect();
   }, []);
@@ -186,7 +186,7 @@ function Body({ state, items, working, pending, problem, open, onOpen, after, na
       {busy && <StepLine state="live" text="Thinking" />}
       {pending?.held && <p className={styles.held}>Waiting. This chat is open in your terminal, so Kage reads this when you close it there.</p>}
       <div ref={end} className={styles.end} />
-      <div className={styles.latestRail} data-shown={away || undefined}>
+      <div className={styles.latestRail} data-shown={away || undefined} aria-hidden={!away}>
         <button type="button" className={styles.latest} aria-label="Go to the latest message" title="Go to the latest message" tabIndex={away ? 0 : -1} onClick={jump}><Glyph name="latest" /></button>
       </div>
     </>

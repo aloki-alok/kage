@@ -315,3 +315,11 @@ test("a message into a thread answers that thread's open ask the moment it arriv
   assert.equal(answeredAsk(into('C0TEST2', '6.6'), waiting), undefined)
   assert.equal(answeredAsk(into('C0TEST3', '7.7'), waiting), undefined)
 })
+
+test('an answer typed in the app main chat answers the open ask in the DM with Kage, and only there', () => {
+  const waiting = '2026-11-29T10:00\topen\tD0TEST1:\t\tMerge it?'
+  const fromApp = { meta: { channel: 'mac', thread_ts: 'dm' } }
+  assert.equal(answeredAsk(fromApp, waiting, 'D0TEST1'), 'D0TEST1:')
+  assert.equal(answeredAsk({ meta: { channel: 'mac', thread_ts: 'm7' } }, waiting, 'D0TEST1'), undefined)
+  assert.equal(answeredAsk(fromApp, waiting, 'D0TEST2'), undefined)
+})

@@ -76,7 +76,7 @@ function tell(o: Options, key: string, text: string, where: TypedIn): { ok: true
   const paused = lostWhilePaused(o)
   if (paused) return paused
   const answersInApp = connector === 'mac' || (key === MAIN_CHAT && where === 'app')
-  const task = answersInApp ? macTask(connector === 'mac' ? chat : MAIN_CHAT,c.place, typedIn(where, text)) : taskAsOwner({
+  const task = answersInApp ? macTask(connector === 'mac' ? chat : MAIN_CHAT, c.place, typedIn(where, text)) : taskAsOwner({
     content: typedIn(where, text),
     meta: { channel: chat, thread_ts: thread ?? '', place: c.place, permalink: '' },
     origin: { channel: chat, ts: '' },
