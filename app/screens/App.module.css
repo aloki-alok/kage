@@ -27,5 +27,5 @@
 .earlier { display: flex; justify-content: center; padding-block: 4px 12px; }
 .day { text-align: center; font: 400 12px var(--dep); color: var(--text-3); margin: 6px 0 20px; }
 .welcome { width: 100%; max-width: 640px; margin: 0 auto; }
-.welcome > :global(*) { min-width: 0; }
+.welcome { justify-items: stretch; }
 .mark { text-align: center; }

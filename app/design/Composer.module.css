@@ -1,5 +1,5 @@
 .box {
-  max-width: 700px; margin: 0 auto; border-radius: 16px; background: var(--bg);
+  width: 100%; max-width: 700px; margin: 0 auto; border-radius: 16px; background: var(--bg);
   box-shadow: var(--box-shadow); padding: 12px 12px 10px 16px; transition: box-shadow 200ms;
 }
 .box:focus-within { box-shadow: var(--box-shadow-focus); }
