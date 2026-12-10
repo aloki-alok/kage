@@ -5,6 +5,7 @@ import { Cast } from '../design/Cast.tsx';
 import { Glyph } from '../design/Glyph.tsx';
 import type { GlyphName } from '../design/glyphs.ts';
 import { logoFor } from '../design/logos.ts';
+import { REACH, USE, type Account } from '../hub-client/accounts.ts';
 import { Spinner } from '../design/Mark.tsx';
 import { cleanName, cleanPhone, heroPieces, phoneProblem, shadowName } from '../design/firstrun.ts';
 import styles from './FirstRun.module.css';
@@ -107,23 +108,7 @@ export function NotifyStep({ name, home, allowed, onAllow, onNext }: NotifyProps
   );
 }
 
-type Account = { id: string; icon: 'slack' | 'github' | 'google' | 'chrome' | GlyphName; title: string; note: string; action: string };
-const SIGN_IN: Account[] = [
-  { id: 'slack', icon: 'slack', title: 'Slack', note: 'Answers where you or your team tag it.', action: 'Add to Slack' },
-  { id: 'github', icon: 'github', title: 'GitHub', note: 'Reviews pull requests and answers tags.', action: 'Sign in' },
-  { id: 'google', icon: 'google', title: 'Google', note: 'Gmail, Calendar and Meet in one sign-in.', action: 'Sign in' },
-];
-const ON_MAC: Account[] = [
-  { id: 'chrome', icon: 'chrome', title: 'Chrome', note: 'Your default browser. Reads the pages you allow.', action: 'Add extension' },
-  { id: 'screen', icon: 'mac', title: 'Screen', note: 'Records your screen when you ask.', action: 'Allow' },
-];
-const LATER: { id: string; icon: 'whatsapp' | GlyphName; title: string; note: string }[] = [
-  { id: 'whatsapp', icon: 'whatsapp', title: 'WhatsApp', note: 'Link with a QR code' },
-  { id: 'voice', icon: 'call', title: 'Voice calls', note: 'Answers the phone' },
-  { id: 'siri', icon: 'siri', title: 'Siri', note: 'Ask from your iPhone' },
-];
-
-function AccountIcon({ icon }: { icon: Account['icon'] }) {
+function AccountIcon({ icon }: { icon: string }) {
   const logo = logoFor(icon);
   return logo ? <LogoTile src={logo} size={34} /> : <GlyphTile name={icon as GlyphName} size={34} />;
 }
@@ -138,7 +123,8 @@ function AccountRow({ a, state, onConnect }: RowProps) {
       <span className={styles.state}>
         {state === 'on' && <><Glyph name="done" />Done</>}
         {state === 'busy' && <><Spinner cell={3} />Waiting</>}
-        {state === 'off' && <Button onClick={() => onConnect(a.id)}>{a.action}</Button>}
+        {state === 'off' && a.action && <Button onClick={() => onConnect(a.id)}>{a.action}</Button>}
+        {state === 'off' && !a.action && <span className={styles.soon}>{a.soon ? 'Coming soon' : 'Later, in Setup'}</span>}
       </span>
     </div>
   );
@@ -151,18 +137,8 @@ export function ConnectStep({ name, states, why, onConnect, onNext }: ConnectPro
   return (
     <div className={styles.step}>
       <Head title={`What can ${shadowName(name)} reach?`} lead="Sign in once for each. Kagelets get their own, one tool at a time." />
-      <div className={`${styles.later} ${styles.groupGap}`}><h3>Sign in</h3><div className={styles.conns}>{SIGN_IN.map(row)}</div></div>
-      <div className={styles.later}><h3>On this Mac</h3><div className={styles.conns}>{ON_MAC.map(row)}</div></div>
-      <div className={styles.later}>
-        <h3>Later, in Setup</h3>
-        <div className={styles.chips}>
-          {LATER.map(l => (
-            <span key={l.id} className={styles.chip} title={l.note}>
-              <span className={styles.chipIcon}>{l.icon === 'whatsapp' ? <img src={logoFor('whatsapp')} alt="" /> : <Glyph name={l.icon} />}</span>{l.title}<small>{l.note}</small>
-            </span>
-          ))}
-        </div>
-      </div>
+      <div className={`${styles.later} ${styles.groupGap}`}><h3>Where people reach {shadowName(name)}</h3><div className={styles.conns}>{REACH.map(row)}</div></div>
+      <div className={styles.later}><h3>What {shadowName(name)} can use</h3><div className={styles.conns}>{USE.map(row)}</div></div>
       {why && <p className={styles.problem} role="alert">{why}</p>}
       <div className={styles.acts}><Next onClick={onNext} /></div>
     </div>

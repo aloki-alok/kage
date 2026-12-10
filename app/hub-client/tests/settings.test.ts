@@ -7,6 +7,7 @@ const answer = {
   owner: { name: 'Alok', phone: '+15550100123', channel: 'slack' },
   kage: { name: 'kage' },
   notifications: false,
+  gmailWatch: true,
   claude: { signedIn: true },
   profile: [
     { key: 'name', label: 'Name', value: 'Alok', source: 'Slack profile' },
@@ -24,6 +25,7 @@ test('a settings answer gives the owner, the channel, the shadow name and the le
   assert.equal(view.channel, 'slack')
   assert.equal(view.kageName, 'kage')
   assert.equal(view.notifications, false)
+  assert.equal(view.gmailWatch, true)
   assert.equal(view.signedIn, true)
   assert.deepEqual(view.facts, [{ key: 'timezone', label: 'Time zone', value: 'Asia/Kolkata', source: 'Slack profile' }])
 })
@@ -31,6 +33,7 @@ test('a settings answer gives the owner, the channel, the shadow name and the le
 test('an owner without a name reads as no name, so the footer can say You', () => {
   assert.equal(readSettings({ owner: { name: null, phone: null, channel: null }, profile: [] }).ownerName, undefined)
   assert.equal(readSettings(null).ownerName, undefined)
+  assert.equal(readSettings(null).gmailWatch, false)
   assert.deepEqual(readSettings(null).facts, [])
 })
 

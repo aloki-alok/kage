@@ -1,12 +1,14 @@
-import { useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useState } from 'react';
 import { Shell, type SideParts } from '../design/Shell.tsx';
 import { GlyphTile, LogoTile } from '../design/Avatar.tsx';
 import { glyphForConnector, logoFor } from '../design/logos.ts';
 import { Button } from '../design/Button.tsx';
 import { FormGroup, FormPage, FormRow } from '../design/Form.tsx';
+import { Switch } from '../design/Switch.tsx';
+import type { SettingsState } from './useSettings.ts';
 import { Skeleton, Banner } from '../design/Feedback.tsx';
 import { Spinner } from '../design/Mark.tsx';
-import { connectConnector, connectLabel, connectorNote, connectorSections, fetchConnectors, type ConnectorState, type ConnectorView } from '../hub-client/connectors.ts';
+import { canConnect, connectConnector, connectLabel, connectorNote, connectorSections, fetchConnectors, stateWord, type ConnectorState, type ConnectorView } from '../hub-client/connectors.ts';
 import { ageLabel } from '../hub-client/sidebar.ts';
 import styles from './Connectors.module.css';
 
@@ -64,17 +66,26 @@ function Row({ c, now, waiting, onConnect }: RowProps) {
   const problem = c.problem ? `${c.problem}${c.failed > 0 ? ` (${c.failed} failed in the last hour)` : ''}` : undefined;
   const logo = logoFor(c.name);
   const tile = logo ? <LogoTile src={logo} size={28} /> : <GlyphTile name={glyphForConnector(c.name) ?? GLYPH[c.state]} size={28} />;
-  const needsConnect = c.state === 'off' || c.state === 'unset' || (c.state === 'trouble' && c.name === 'google');
+  const needsConnect = canConnect(c.name, c.state);
   return (
-    <FormRow lead={tile} label={c.title} description={problem ?? connectorNote(c.name)} tone={c.state === 'trouble' ? 'trouble' : undefined}>
+    <FormRow lead={tile} label={c.title} description={problem ?? connectorNote(c.name, c.state)} tone={c.state === 'trouble' ? 'trouble' : undefined}>
       {needsConnect && !waiting && <Button onClick={() => onConnect(c.name)}>{connectLabel(c.name)}</Button>}
       {needsConnect && waiting && <span className={styles.state}><Spinner cell={2} />Waiting</span>}
-      {!needsConnect && <span className={styles.state}>{SAID[c.state]}{heard ? ` · ${heard}` : ''}</span>}
+      {!needsConnect && <span className={styles.state}>{stateWord(c.name, c.state, SAID[c.state])}{heard ? ` · ${heard}` : ''}</span>}
     </FormRow>
   );
 }
 
-export function Connectors({ side }: { side: SideParts }) {
+function MailWatch({ settings }: { settings: SettingsState }) {
+  const { view, change } = settings;
+  return (
+    <FormRow label="Tell me about mail that needs me" description="kage watches your inbox and messages you when a mail needs an answer.">
+      <Switch label="Tell me about mail that needs me" checked={view.gmailWatch} onChange={gmailWatch => void change({ gmailWatch }, v => ({ ...v, gmailWatch }))} />
+    </FormRow>
+  );
+}
+
+export function Connectors({ side, settings }: { side: SideParts; settings: SettingsState }) {
   const [anyWaiting, setAnyWaiting] = useState(false);
   const list = useConnectors(anyWaiting);
   const { waiting, why, connect } = useConnecting(list);
@@ -89,7 +100,14 @@ export function Connectors({ side }: { side: SideParts }) {
         {list === undefined && <Skeleton lines={[70, 60, 75, 55]} />}
         {list === 'failed' && <div className={styles.banner}><Banner>Could not load connectors. kage tries again in a few seconds.</Banner></div>}
         {Array.isArray(list) && connectorSections(list).map(s => (
-          <FormGroup key={s.title} title={s.title}>{s.rows.map(c => <Row key={c.name} c={c} now={now} waiting={waiting.includes(c.name)} onConnect={name => void connect(name)} />)}</FormGroup>
+          <FormGroup key={s.title} title={s.title}>
+            {s.rows.map(c => (
+              <Fragment key={c.name}>
+                <Row c={c} now={now} waiting={waiting.includes(c.name)} onConnect={name => void connect(name)} />
+                {c.name === 'google' && c.state === 'on' && <MailWatch settings={settings} />}
+              </Fragment>
+            ))}
+          </FormGroup>
         ))}
       </FormPage>
     </Shell>

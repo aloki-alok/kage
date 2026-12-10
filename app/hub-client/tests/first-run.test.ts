@@ -22,3 +22,11 @@ test('a hub without the settings route refuses with a line the owner can read', 
     assert.match((result as { why: string }).why, /next update/)
   } finally { globalThis.fetch = real }
 })
+
+test('first-run Google is a coming soon row with no sign-in action', async () => {
+  const { accountRows } = await import('../accounts.ts')
+  const google = accountRows().find(a => a.id === 'google')!
+  assert.equal(google.action, undefined)
+  assert.equal(google.soon, true)
+  assert.equal(google.note, "Coming soon. Gmail and Calendar arrive with Kage's own Google sign-in")
+})

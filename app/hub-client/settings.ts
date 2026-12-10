@@ -9,10 +9,11 @@ export type SettingsView = {
   channel: Channel;
   kageName: string;
   notifications: boolean;
+  gmailWatch: boolean;
   signedIn: boolean | null;
   facts: Fact[];
 };
-export type SettingsPatch = Partial<{ name: string; phone: string; channel: Channel; notifications: boolean; kageName: string }>;
+export type SettingsPatch = Partial<{ name: string; phone: string; channel: Channel; notifications: boolean; kageName: string; gmailWatch: boolean }>;
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v : undefined);
@@ -36,6 +37,7 @@ export function readSettings(body: unknown): SettingsView {
     channel: owner.channel === 'slack' ? 'slack' : 'app',
     kageName: str(isObject(b.kage) ? b.kage.name : undefined) ?? 'kage',
     notifications: b.notifications !== false,
+    gmailWatch: b.gmailWatch === true,
     signedIn: typeof claude.signedIn === 'boolean' ? claude.signedIn : null,
     facts: Array.isArray(b.profile) ? b.profile.flatMap(factOf) : [],
   };
