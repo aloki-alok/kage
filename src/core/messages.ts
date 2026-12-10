@@ -74,4 +74,9 @@ export const ownerNotice = (id: keyof typeof BUILT_ELSEWHERE, text: string) => r
 export const noticeOf = (text: string) => said.get(text) ?? 'other'
 export const noticeKind = (text: string): NoticeKind => KINDS[said.get(text) as NoticeId] ?? 'notice'
 const URGENT_MARK = ':exclamation: '
-export const parkable = (text: string): boolean => { const k = KINDS[said.get(text) as NoticeId]; return (k === 'notice' || k === 'result') && !text.startsWith(URGENT_MARK) }
+const PERSON_WAITING = ['afkHeld', 'emailHeld', 'whatsappHeld']
+export const parkable = (text: string): boolean => {
+  const id = said.get(text) as NoticeId
+  const k = KINDS[id]
+  return (k === 'notice' || k === 'result') && !PERSON_WAITING.includes(id) && !text.startsWith(URGENT_MARK)
+}

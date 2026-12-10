@@ -40,8 +40,12 @@ export function ownerProfile(o: { saved: Saved; say: (text: string, force?: bool
       flushing = true
       try {
         for (let q = held(); q.length; q = held()) {
-          if (!await o.say(q[0]!, true).catch(() => false)) return
-          o.saved.save(HELD, q.slice(1))
+          const line = q[0]!
+          if (!await o.say(line, true).catch(() => false)) return
+          const rest = held()
+          const at = rest.indexOf(line)
+          if (at >= 0) rest.splice(at, 1)
+          o.saved.save(HELD, rest)
         }
       } finally { flushing = false }
     },

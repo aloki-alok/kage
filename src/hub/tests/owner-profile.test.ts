@@ -6,7 +6,7 @@ import { ownerLines, ownerNotice } from '../../core/messages.ts'
 const TZ = 'Asia/Kolkata'
 const at = (day: number, hhmm: string) => Date.parse(`2026-03-${String(day).padStart(2, '0')}T${hhmm}:00+05:30`)
 
-const held = (a: string) => ownerLines.afkHeld('Ana', '#ops', 'why', a)
+const held = (a: string) => ownerLines.githubOverCap(1, a)
 
 function setup(start: string) {
   const store = new Map<string, unknown>()
@@ -87,6 +87,7 @@ test('only a registered notice or result may park: a raw string at 03:00 reaches
   assert.equal(p.defer('job alert: the check failed'), false)
   assert.equal(p.defer(ownerLines.afkReplied('low', 'Ana', '#ops', 'note', 'reply')), true)
   assert.equal(p.defer(ownerLines.githubOverCap(5, 'x')), true)
+  for (const line of [ownerLines.afkHeld('Ana', '#ops', 'why', 'r'), ownerLines.emailHeld(['a@x.test'], 'why', 'body'), ownerLines.whatsappHeld('555', 'why', 'text')]) assert.equal(p.defer(line), false)
   assert.equal(p.defer(ownerLines.afkReplied('high', 'Ana', '#ops', 'note', 'reply')), false)
   assert.equal(p.defer(ownerLines.afkReplied('p0', 'Ana', '#ops', 'note', 'reply')), false)
   assert.equal(p.defer(ownerLines.settingsUnplaced('a.b')), false)
@@ -130,4 +131,26 @@ test('past the cap the oldest line is sent, never dropped', async () => {
   for (let i = 0; i < 52; i++) await p.park(held(String(i)))
   assert.deepEqual(t.sent, [held('0'), held('1')])
   assert.equal((t.store.get('owner-held') as string[]).length, 50)
+})
+
+test('a line parked while a flush waits on a slow send is kept, and only the sent line leaves', async () => {
+  const t = setup('03:00')
+  const gates: (() => void)[] = []
+  const slow = ownerProfile({ saved: { load: (n: string) => t.store.get(n), save: (n: string, v: unknown) => void t.store.set(n, JSON.parse(JSON.stringify(v))) }, say: async x => { t.sent.push(x); await new Promise<void>(r => gates.push(r)); return true }, now: () => t.clock.t })
+  learnDaytime(slow)
+  const [a, b, fresh] = [ownerLines.githubOverCap(1, 'a'), ownerLines.githubOverCap(2, 'b'), ownerLines.githubOverCap(3, 'c')]
+  await slow.park(a)
+  await slow.park(b)
+  t.clock.t = at(8, '10:00')
+  const flush = slow.flush()
+  await new Promise(r => setTimeout(r, 5))
+  await slow.park(fresh)
+  gates.shift()!()
+  await new Promise(r => setTimeout(r, 5))
+  gates.shift()!()
+  await new Promise(r => setTimeout(r, 5))
+  gates.shift()?.()
+  await flush
+  assert.deepEqual(t.sent, [a, b, fresh])
+  assert.deepEqual(t.store.get('owner-held'), [])
 })

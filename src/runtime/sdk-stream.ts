@@ -11,7 +11,7 @@ import type { Hub, Session } from './sdk-sessions.ts'
 import { causeOfError } from '../core/runner-health.ts'
 
 export type Live = {
-  key: string; s: Session; q: Query; inbox: Inbox; full: boolean; resumed: boolean
+  key: string; s: Session; q: Query; inbox: Inbox; full: boolean; resumed: boolean; profiled: boolean
   sawState: boolean; unseen: boolean
   send: (m: ToSession) => void; connect: () => void; reopen: (carried: SDKUserMessage[]) => void
 }

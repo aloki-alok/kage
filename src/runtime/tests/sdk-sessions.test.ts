@@ -1772,6 +1772,20 @@ describe('Kage sessions on the Agent SDK', () => {
     assert.doesNotMatch(mate.servers.at(-1)!.instructions!, /PROFILE-BLOCK/)
   })
 
+  test("the owner profile block follows the sender: after the owner writes in a teammate's thread, the teammate's next run has none", async () => {
+    const t = setup({ profile: true, transcript: true })
+    t.d.task('C1:5.5', t.task({ fromOwner: true }), 0)
+    await tick()
+    assert.match(t.servers.at(-1)!.instructions!, /PROFILE-BLOCK/)
+    t.sdk.runs[0]!.emit({ type: 'result', total_cost_usd: 1 })
+    await tick()
+    t.d.task('C1:5.5', t.task({ fromOwner: false, content: 'Teammate task (UMATE0002, Mate Test, not the owner): hi' }), 1)
+    await tick(30)
+    assert.equal(t.sdk.runs.length, 2)
+    assert.doesNotMatch(t.servers.at(-1)!.instructions!, /PROFILE-BLOCK/)
+    t.s.runner.stop('C1:5.5')
+  })
+
   test("on an agent's task the hook allows reading and answering only, and the whole turn stays limited", async () => {
     const t = setup()
     const task = t.task({ fromOwner: true })
