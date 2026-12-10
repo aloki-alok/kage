@@ -270,7 +270,7 @@ export function ChatScreen({ side, manage, row, sidebar, asks, cards, notes, nam
     ...cardsIn(cards, { key, opens: row.opens }).map(card => <ApprovalCard key={card.id} card={card} place={card.key === key ? undefined : placeOf(sidebar, card.key)} onAnswered={onAnswered} />),
     ...(send.pending && questions.length ? [<AnsweredAsk key="ask" text="Sent" />] : questions.map(q => <AskCard key={`ask-${q}`} tag="Kage asked you" question={q} actions={null} />)),
   ];
-  if (waits.length) after.push(<div key="waits" className={styles.waits}>{waits}</div>);
+  after.push(...waits.map(w => <div key={w.key} className={styles.wait}>{w}</div>));
   const offline = state.problem && state.problem.kind !== 'failed' ? PROBLEMS[state.problem.kind] : undefined;
   const { title, sub } = heading(row);
   const panel = shownSteps.length
