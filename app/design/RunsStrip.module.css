@@ -1,0 +1,7 @@
+.strip { display: block; font: 10px/1 var(--dep); letter-spacing: 1px; margin-top: 4px; white-space: nowrap; overflow: hidden; }
+.strip[data-size=large] { font-size: 15px; letter-spacing: 3px; margin-top: 0; }
+.strip b { font-weight: 400; color: var(--text-3); }
+.strip[data-size=large] b { color: var(--text); }
+.strip b[data-run=failed] { color: var(--orange); }
+.strip b[data-run=none] { opacity: 0.35; }
+.strip[data-size=large] b[data-run=none] { opacity: 0.25; }
