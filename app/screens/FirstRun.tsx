@@ -1,5 +1,4 @@
 import { useCallback, useRef, useState } from 'react';
-import { Button } from '../design/Button.tsx';
 import { Glyph } from '../design/Glyph.tsx';
 import { canStep, shadowName, stepFrom, STEPS } from '../design/firstrun.ts';
 import { firstRun } from '../hub-client/first-run.ts';
@@ -8,6 +7,7 @@ import styles from './FirstRun.module.css';
 
 const LEAVE_MS = 170;
 const CONNECT_PREVIEW_MS = 1200;
+const ALLOW_ADVANCE_MS = 1500;
 
 function useStepper() {
   const [step, setStep] = useState(0);
@@ -26,7 +26,7 @@ function useStepper() {
     setDir(by);
     setStep(next);
   }, []);
-  return { step, leaving, dir, go };
+  return { step, leaving, dir, go, here };
 }
 
 function useConnections(preview: boolean) {
@@ -47,7 +47,7 @@ function useConnections(preview: boolean) {
 type Props = { preview: boolean; onDone: (task?: string) => void };
 
 export function FirstRun({ preview, onDone }: Props) {
-  const { step, leaving, dir, go } = useStepper();
+  const { step, leaving, dir, go, here } = useStepper();
   const [name, setName] = useState('kage');
   const [home, setHome] = useState<Home>('app');
   const [phone, setPhone] = useState('');
@@ -61,6 +61,8 @@ export function FirstRun({ preview, onDone }: Props) {
   async function allow() {
     if (!preview && typeof Notification !== 'undefined') await Notification.requestPermission();
     setAllowed(true);
+    const at = here.current;
+    setTimeout(() => { if (here.current === at) go(1, false); }, ALLOW_ADVANCE_MS);
   }
 
   async function finish(skip = false) {
@@ -88,18 +90,16 @@ export function FirstRun({ preview, onDone }: Props) {
   return (
     <div className={styles.frame}>
       <div className={styles.card}>
-        <header className={styles.top}>
-          <span>{step > 0 && <Button tone="quiet" size="small" onClick={() => go(-1)}><Glyph name="back" />Back</Button>}</span>
-          <div className={styles.progress} role="progressbar" aria-valuemin={1} aria-valuemax={STEPS.length} aria-valuenow={step + 1} aria-label="First run progress">
-            {STEPS.map((s, i) => <i key={s} data-done={i <= step || undefined} />)}
-          </div>
-          <span className={styles.skip}><Button tone="quiet" size="small" onClick={() => void finish(true)}>{preview ? 'Close preview' : 'Finish later'}</Button></span>
-        </header>
+        {step > 0 && <button type="button" className={styles.back} onClick={() => go(-1)}><Glyph name="back" />Back</button>}
+        <button type="button" className={styles.skip} onClick={() => void finish(true)}>{preview ? 'Close preview' : 'Finish later'}</button>
+        <div className={styles.progress} role="progressbar" aria-valuemin={1} aria-valuemax={STEPS.length} aria-valuenow={step + 1} aria-label="First run progress">
+          {STEPS.map((s, i) => <i key={s} data-done={i <= step || undefined} />)}
+        </div>
         <div className={styles.host} data-dir={dir}>
           {leaving !== undefined && <div key={`out-${leaving}`} className={styles.out} inert>{view(leaving)}</div>}
           <div key={`in-${step}`} className={styles.in}>{view(step)}</div>
         </div>
-        {preview && <p className={styles.preview_note}>Preview. Nothing is saved.</p>}
+        {preview && <p className={styles.previewNote}>Preview. Nothing is saved.</p>}
       </div>
     </div>
   );

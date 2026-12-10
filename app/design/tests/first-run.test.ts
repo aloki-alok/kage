@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { canStep, cleanName, cleanPhone, phoneProblem, shadowName, stepFrom, STEPS } from '../firstrun.ts'
+import { canStep, cleanName, heroPieces, cleanPhone, phoneProblem, shadowName, stepFrom, STEPS } from '../firstrun.ts'
 
 test('a shadow name keeps lowercase letters, digits and hyphens, at most 20, and falls back to kage', () => {
   assert.equal(cleanName('Kage Two!'), 'kagetwo')
@@ -29,4 +29,16 @@ test('a phone number may be empty, and otherwise needs 7 to 15 digits with its c
   assert.equal(typeof phoneProblem('12'), 'string')
   assert.equal(typeof phoneProblem('5550100000'), 'string')
   assert.equal(cleanPhone('+1 (555) 010-0000 ext 5'), '+1 (555) 010-0000  5')
+})
+
+test('the welcome scatters 40 pieces around the word, the same ones every time, flying in from where they sit', () => {
+  const a = heroPieces(), b = heroPieces()
+  assert.equal(a.length, 40)
+  assert.deepEqual(a, b)
+  for (const p of a) {
+    assert.equal(p.dx, 220 - p.x)
+    assert.equal(p.dy, 100 - p.y)
+    assert.ok(p.opacity >= 0.18 && p.opacity <= 0.78)
+  }
+  assert.ok(a.some(p => p.mark !== undefined) && a.some(p => p.mark === undefined))
 })

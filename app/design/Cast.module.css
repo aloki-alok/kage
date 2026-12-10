@@ -3,6 +3,8 @@
 .cast[data-size=message] { font-size: 15px; }
 .cast[data-size=hello] { font-size: 30px; }
 .cast[data-size=glyph] { font-size: 40px; }
+.cast[data-size=hero] { font-size: 78px; }
+.cast[data-size=name] { font-size: 56px; }
 .cast[data-size=party] { font-size: 54px; letter-spacing: -0.02em; }
 
 .shadow {
