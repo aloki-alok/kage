@@ -82,10 +82,16 @@ type Options = Replies & {
   jobs?: (m: unknown) => { text: string } | { refused: string }
   thread?: (m: Msg) => ThreadAnswer
   settings?: { read: () => object; save: (body: unknown) => object; profile: (body: unknown) => object }
+  connect?: ConnectHandlers
+}
+type ConnectHandlers = {
+  start: (connector: unknown, redirect: unknown) => { url: string } | { unsupported: string } | { refused: string }
+  finish: (reply: { state?: string; code?: string; error?: string }) => Promise<object>
+  off: (connector: string) => { text: string } | { refused: string }
 }
 type Link = { d: Dispatcher<ToSession>; o: Options; dir: string; owned: Set<string> }
 type Conn = { sock: Socket; key: string; held: string; send: (m: ToSession) => void }
-type Msg = Partial<FromSession> & { behavior?: unknown; always?: unknown; key?: unknown; after?: unknown; before?: unknown; id?: unknown; text?: unknown; pid?: unknown; name?: unknown; title?: unknown; action?: unknown; ownerKey?: unknown; readToken?: unknown; watching?: unknown; linkToken?: unknown }
+type Msg = Partial<FromSession> & { behavior?: unknown; always?: unknown; key?: unknown; after?: unknown; before?: unknown; id?: unknown; text?: unknown; pid?: unknown; name?: unknown; title?: unknown; action?: unknown; ownerKey?: unknown; readToken?: unknown; watching?: unknown; linkToken?: unknown; connector?: unknown; redirect?: unknown; state?: unknown; code?: unknown; error?: unknown }
 
 export function listenForSessions(path: string, d: Dispatcher<ToSession>, o: Options) {
   try { unlinkSync(path) } catch {}
@@ -196,6 +202,9 @@ const COMMANDS: Record<string, Command> = {
   settings: owner(({ o }, c) => answer(c, 'settings', o.settings ? o.settings.read() : { refused: 'this hub cannot show settings' })),
   'settings-save': owner(({ o }, c, m) => answer(c, 'settings-save', o.settings ? o.settings.save(fieldsOf(m)) : { refused: 'this hub cannot change settings' })),
   profile: owner(({ o }, c, m) => answer(c, 'profile', o.settings ? o.settings.profile(fieldsOf(m)) : { refused: 'this hub cannot change the owner profile' })),
+  connect: owner(({ o }, c, m) => answer(c, 'connect', o.connect ? o.connect.start(m.connector, m.redirect) : { refused: 'this hub cannot connect accounts' })),
+  disconnect: owner(({ o }, c, m) => answer(c, 'disconnect', o.connect && typeof m.connector === 'string' ? o.connect.off(m.connector) : { refused: 'this hub cannot disconnect accounts' })),
+  oauth: owner(({ o }, c, m) => void (o.connect ? o.connect.finish({ ...typeof m.state === 'string' && { state: m.state }, ...typeof m.code === 'string' && { code: m.code }, ...typeof m.error === 'string' && { error: m.error } }) : Promise.resolve({ refused: 'this hub cannot connect accounts' })).then(r => answer(c, 'oauth', r), () => answer(c, 'oauth', { refused: 'Kage could not finish this sign-in.' }))),
   job: owner(({ o }, c, m) => answer(c, 'job', o.jobs ? o.jobs(m) : { refused: 'this hub cannot change jobs from the terminal' })),
   away: owner((l, c, m) => away(l, c, m as { back?: unknown; until?: unknown; minutes?: unknown; note?: unknown })),
   say: owner((l, c, m) => { if (typeof m.text === 'string') say(l, c, m.text, m as { channel?: unknown; thread_ts?: unknown }) }),

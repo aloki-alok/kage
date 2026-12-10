@@ -81,12 +81,21 @@ test('browser off deletes the token the extension pairs with, and says the exten
 
 test('a name that is not a connector, or an off with no switch yet, is refused with nothing changed', () => {
   const w = world({}, { meetingToken: 'm' })
-  const bad = w.run(['slack'])
+  const bad = w.run(['telegram'])
   assert.equal(bad.code, 1)
-  assert.match(bad.out, /github, browser, email, voice, siri, whatsapp, meeting or sms/)
+  assert.match(bad.out, /github, browser, email, voice, siri, whatsapp, meeting, sms, slack or google/)
   const meeting = w.run(['meeting', 'off'])
   assert.equal(meeting.code, 1)
   assert.deepEqual(w.read('secrets'), { meetingToken: 'm' })
+})
+
+test('slack and google point the owner to the app instead of asking in the terminal', () => {
+  const w = world({}, {})
+  for (const name of ['slack', 'google']) {
+    const r = w.run([name])
+    assert.equal(r.code, 1)
+    assert.match(r.out, /connect it from the Kage app/)
+  }
 })
 
 test('a Kage session cannot turn a connector on or off', () => {

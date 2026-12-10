@@ -4,7 +4,7 @@ import { smsProvider } from './sms.ts'
 
 export const PORTS = { voice: 8787, github: 8789, meeting: 8790, browser: 8791, sms: 8793, siri: 8794 } as const
 
-export type ConnectorName = 'github' | 'browser' | 'email' | 'voice' | 'siri' | 'whatsapp' | 'meeting' | 'sms'
+export type ConnectorName = 'github' | 'browser' | 'email' | 'voice' | 'siri' | 'whatsapp' | 'meeting' | 'sms' | 'slack' | 'google'
 type ConnectorState = { state: 'on' } | { state: 'off' } | { state: 'unset'; missing: string[]; partial: boolean }
 
 const need = (settings: [string, unknown][], turnedOff = false): ConnectorState => {
@@ -14,8 +14,9 @@ const need = (settings: [string, unknown][], turnedOff = false): ConnectorState 
 
 export function connectorStates({ config, secrets }: { config: Config; secrets: Secrets }): Record<ConnectorName, ConnectorState> {
   const c = config.connectors ?? {}
+  const githubApp = need([['connectors.github.app.id', c.github?.app], ['connectors.github.login', c.github?.login], ['connectors.github.userId', c.github?.userId], ['githubAppKey', secrets.githubAppKey], ['githubSecret', secrets.githubSecret]])
   return {
-    github: need([['connectors.github.app.id', c.github?.app], ['connectors.github.login', c.github?.login], ['connectors.github.userId', c.github?.userId], ['githubAppKey', secrets.githubAppKey], ['githubSecret', secrets.githubSecret]]),
+    github: githubApp.state === 'unset' && secrets.githubToken && c.github?.login ? { state: 'on' } : githubApp,
     browser: need([['browserToken', secrets.browserToken]]),
     email: need([['connectors.email.address', c.email?.address], ['connectors.email.queue', c.email?.queue], ['connectors.email.ownerEmail', c.email?.ownerEmail]], c.email?.on === false),
     voice: need([['voiceToken', secrets.voiceToken]], c.voice?.on === false),
@@ -23,6 +24,8 @@ export function connectorStates({ config, secrets }: { config: Config; secrets: 
     whatsapp: need([['waha.WAHA_API_KEY', secrets.waha?.WAHA_API_KEY], ['waha.WHATSAPP_HOOK_HMAC_KEY', secrets.waha?.WHATSAPP_HOOK_HMAC_KEY]], c.whatsapp?.on === false),
     meeting: need([['meetingToken', secrets.meetingToken]]),
     sms: need([['connectors.sms.from', c.sms?.from], ['connectors.sms.publicUrl', c.sms?.publicUrl], ...smsKeys(c.sms, secrets)], c.sms?.on === false),
+    slack: need([['slack.bot', secrets.slack?.bot], ['slack.user', secrets.slack?.user], ['slack.app', secrets.slack?.app ?? secrets.slack?.signing]]),
+    google: need([['google.access', secrets.google?.access], ['google.refresh', secrets.google?.refresh]]),
   }
 }
 
@@ -31,12 +34,14 @@ const smsKeys = (sms: NonNullable<Config['connectors']>['sms'], secrets: Secrets
   : [['connectors.sms.telnyxPublicKey', sms?.telnyxPublicKey], ['telnyxApiKey', secrets.telnyxApiKey]]
 
 const WALKED: ConnectorName[] = ['github', 'browser']
-const DOCS: Record<ConnectorName, string> = { github: 'Voice and calls', browser: 'Voice and calls', email: 'Email', voice: 'Voice and calls', siri: 'Ask Kage from Siri', whatsapp: 'WhatsApp', meeting: 'Voice and calls', sms: 'SMS' }
+const SIGNED_IN: ConnectorName[] = ['slack', 'google']
+const DOCS: Record<ConnectorName, string> = { github: 'Voice and calls', browser: 'Voice and calls', email: 'Email', voice: 'Voice and calls', siri: 'Ask Kage from Siri', whatsapp: 'WhatsApp', meeting: 'Voice and calls', sms: 'SMS', slack: 'Slack and identity', google: 'Connect Google, GitHub and Slack from the app' }
 const and = (names: string[]) => names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
 
 export function connectorStep(name: ConnectorName, s: ConnectorState): string {
   if (s.state === 'on') return ''
   if (s.state === 'off') return `run kage connector on ${name} to turn it back on`
+  if (SIGNED_IN.includes(name)) return `connect it from the Kage app, or in docs/settings.md, "${DOCS[name]}"`
   if (WALKED.includes(name)) return `run kage connector on ${name}`
   return `needs ${and(s.missing)}: run kage connector on ${name} in a terminal to be asked (docs/settings.md, "${DOCS[name]}")`
 }
@@ -58,6 +63,8 @@ export const OFF_NOTES: Partial<Record<ConnectorName, string>> = {
   siri: 'Its tailnet route stays open until you run kage tunnel on. Your Shortcut keeps the token until you delete it.',
   whatsapp: 'The WAHA bridge keeps running in Docker until you stop its container.',
   sms: "The number keeps its webhook at your provider until you change it there.",
+  google: 'The grant stays in your Google account until you remove it at myaccount.google.com/permissions.',
+  github: 'The sign-in stays in your GitHub settings until you revoke it at github.com/settings/applications.',
 }
 
 export const halfSetLines = (states: Record<ConnectorName, ConnectorState>): Line[] =>

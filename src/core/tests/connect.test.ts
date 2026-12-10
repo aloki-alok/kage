@@ -9,9 +9,16 @@ describe('one table says whether each connector is on', () => {
   test('a connector with every setting it needs is on, and GitHub counts a token or a webhook secret', () => {
     const s = connectorStates(settings(
       { connectors: { github: { login: 'me', userId: 1, app: { id: 1, slug: 'kage-me' } }, email: { address: 'k@x.io', queue: 'q', ownerEmail: 'o@x.io' }, sms: { from: '+14155550100', publicUrl: 'https://kage.example.test/sms', telnyxPublicKey: 'p' } } },
-      { githubSecret: 's', githubAppKey: 'k', browserToken: 'b', voiceToken: 'v', siriToken: 's', waha: { WAHA_API_KEY: 'w', WHATSAPP_HOOK_HMAC_KEY: 'h' }, meetingToken: 'm', telnyxApiKey: 'k' }))
-    assert.deepEqual(Object.values(s).map(c => c.state), ['on', 'on', 'on', 'on', 'on', 'on', 'on', 'on'])
+      { githubSecret: 's', githubAppKey: 'k', browserToken: 'b', voiceToken: 'v', siriToken: 's', waha: { WAHA_API_KEY: 'w', WHATSAPP_HOOK_HMAC_KEY: 'h' }, meetingToken: 'm', telnyxApiKey: 'k', slack: { bot: 'b', user: 'u', app: 'a' }, google: { access: 'a', refresh: 'r' } }))
+    assert.deepEqual(Object.values(s).map(c => c.state), ['on', 'on', 'on', 'on', 'on', 'on', 'on', 'on', 'on', 'on'])
     assert.equal(connectorStates(settings({ connectors: { github: { login: 'me' } } }, { githubSecret: 's' })).github.state, 'unset')
+  })
+
+  test('a signed-in GitHub account with a token is on without the webhook app, and Slack needs its app or signing secret', () => {
+    assert.deepEqual(connectorStates(settings({ connectors: { github: { login: 'me' } } }, { githubToken: 't' })).github, { state: 'on' })
+    assert.deepEqual(connectorStates(settings({}, { slack: { bot: 'b', user: 'u' } })).slack, { state: 'unset', missing: ['slack.app'], partial: true })
+    assert.deepEqual(connectorStates(settings({}, { slack: { bot: 'b', user: 'u', signing: 's' } })).slack, { state: 'on' })
+    assert.deepEqual(connectorStates(settings({}, { google: { access: 'a' } })).google, { state: 'unset', missing: ['google.refresh'], partial: true })
   })
 
   test('a connector missing a setting names each one it lacks', () => {
@@ -39,6 +46,8 @@ describe('kage connect lists every connector with the one step left', () => {
       'unset  whatsapp  needs waha.WAHA_API_KEY and waha.WHATSAPP_HOOK_HMAC_KEY: run kage connector on whatsapp in a terminal to be asked (docs/settings.md, "WhatsApp")',
       'unset  meeting   needs meetingToken: run kage connector on meeting in a terminal to be asked (docs/settings.md, "Voice and calls")',
       'unset  sms       needs connectors.sms.from, connectors.sms.publicUrl, connectors.sms.telnyxPublicKey and telnyxApiKey: run kage connector on sms in a terminal to be asked (docs/settings.md, "SMS")',
+      'unset  slack     connect it from the Kage app, or in docs/settings.md, "Slack and identity"',
+      'unset  google    connect it from the Kage app, or in docs/settings.md, "Connect Google, GitHub and Slack from the app"',
     ].map(l => l.trimEnd()))
   })
 })
@@ -79,7 +88,7 @@ describe('SMS needs the keys of the provider it uses', () => {
   })
   test('SMS the owner turned off is off, and its row points at the SMS settings', () => {
     assert.deepEqual(connectorStates(settings({ connectors: { sms: { ...sms, on: false, telnyxPublicKey: 'p' } } }, { telnyxApiKey: 'k' })).sms, { state: 'off' })
-    assert.equal(connectLines(connectorStates(settings({ connectors: { sms } }))).at(-1), 'unset  sms       needs connectors.sms.telnyxPublicKey and telnyxApiKey: run kage connector on sms in a terminal to be asked (docs/settings.md, "SMS")')
+    assert.equal(connectLines(connectorStates(settings({ connectors: { sms } }))).find(l => l.startsWith('unset  sms')), 'unset  sms       needs connectors.sms.telnyxPublicKey and telnyxApiKey: run kage connector on sms in a terminal to be asked (docs/settings.md, "SMS")')
   })
 })
 

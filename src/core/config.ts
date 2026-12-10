@@ -80,6 +80,7 @@ const secretsOf = <L extends z.ZodType>(sec: L) => z.strictObject({
   slack: z.strictObject({ app: sec, user: sec, bot: sec, signing: sec }).optional(),
   aws: z.strictObject({ accessKeyId: sec, secretAccessKey: sec }).optional(),
   voiceToken: sec, siriToken: sec, githubSecret: sec, githubAppKey: sec, githubToken: sec, meetingToken: sec, browserToken: sec, jevKey: sec, voiceAgentKey: sec, claudeToken: sec, twilioAuthToken: sec, telnyxApiKey: sec,
+  google: z.strictObject({ access: sec, refresh: sec }).optional(),
   waha: z.record(z.string().regex(/^[A-Z][A-Z0-9_]*$/), z.string()).optional(),
   unknown: z.record(z.string(), z.string()).optional(),
 })
@@ -225,10 +226,11 @@ const leaves = (o: unknown, prefix: string, out: Map<string, string>) => {
   if (o !== null && typeof o === 'object' && !Array.isArray(o) && prefix !== 'people.agents') for (const [k, v] of Object.entries(o)) leaves(v, prefix ? `${prefix}.${k}` : k, out)
   else out.set(prefix, JSON.stringify(o))
 }
+const UNREAD_BY_HUB = /^secrets\.(google\.|githubToken$)/
 export function diff(before: { config: Config; secrets: Secrets }, after: { config: Config; secrets: Secrets }): { live: string[]; restart: string[] } {
   const a = new Map<string, string>(), b = new Map<string, string>()
   for (const [side, m] of [[before, a], [after, b]] as const) { leaves(side.config, '', m); leaves(side.secrets, 'secrets', m) }
-  const changed = [...new Set([...a.keys(), ...b.keys()])].filter(k => a.get(k) !== b.get(k)).sort()
+  const changed = [...new Set([...a.keys(), ...b.keys()])].filter(k => a.get(k) !== b.get(k) && !UNREAD_BY_HUB.test(k)).sort()
   return { live: changed.filter(k => k.startsWith('people.')), restart: changed.filter(k => !k.startsWith('people.')) }
 }
 

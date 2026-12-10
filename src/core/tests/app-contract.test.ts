@@ -162,3 +162,21 @@ test('the settings and profile actions pass only a valid body to the hub', () =>
   assert.deepEqual(actionFields('profile', { action: 'forget', key: 'phone' }), { action: 'forget', key: 'phone' })
   assert.equal(actionFields('profile', { action: 'set', key: 'phone', value: 'nope' }), undefined)
 })
+
+test('connect and disconnect take one connector name and nothing else, and are POST only', () => {
+  assert.deepEqual(at('POST', '/api/act/connect'), { kind: 'act', action: 'connect' })
+  assert.deepEqual(at('POST', '/api/act/disconnect'), { kind: 'act', action: 'disconnect' })
+  assert.equal(at('GET', '/api/act/connect').kind, 'refuse')
+  assert.deepEqual(actionFields('connect', { connector: 'google', redirect: 'http://evil.example.test', ownerKey: 'x' }), { connector: 'google' })
+  assert.deepEqual(actionFields('disconnect', { connector: 'github' }), { connector: 'github' })
+  for (const body of [null, {}, { connector: 4 }, { connector: 'Google' }, { connector: 'google; x' }, { connector: '' }])
+    assert.equal(actionFields('connect', body), undefined, JSON.stringify(body))
+})
+
+test('the sign-in redirect is a GET with only a state, a code and an error, each short', () => {
+  assert.deepEqual(at('GET', '/oauth/callback?state=s1&code=c1&other=x'), { kind: 'oauth', reply: { state: 's1', code: 'c1' } })
+  assert.deepEqual(at('GET', '/oauth/callback?state=s1&error=access_denied'), { kind: 'oauth', reply: { state: 's1', error: 'access_denied' } })
+  assert.equal(at('POST', '/oauth/callback').kind, 'refuse')
+  assert.equal(at('GET', `/oauth/callback?code=${'x'.repeat(2049)}`).kind, 'refuse')
+  assert.equal(at('GET', '/oauth/callback', 'evil.example:18798').kind, 'refuse')
+})

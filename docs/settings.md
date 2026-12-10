@@ -238,6 +238,24 @@ What `kage app` opens in your browser.
 | `app.port` | `8798` | The port the app listens on, on this computer only. Change it when another program holds `8798`, then run `kage app stop` and `kage app`. |
 | `app.notifications` | on | Whether the Mac app shows a desktop notification when Kage needs you. The app's Settings page and its first run change it. |
 
+## Connect Google, GitHub and Slack from the app
+
+The Kage app has one sign-in button for each. It opens your browser, you agree there, and the browser returns to the app. Kage swaps the code for a token itself and saves it in `secrets.json` (mode 600). A session never sees it, and the app never shows it again. If you decline, the connector stays off and the app says why.
+
+| Account | What Kage asks for | What it saves |
+|---|---|---|
+| Google | Sign-in, Gmail read and Calendar read, in one screen. If you untick one, nothing is saved. | `google.access` and `google.refresh` |
+| GitHub | Your account name | `githubToken`, and `connectors.github.login` and `userId`. The webhook app that hears `@` tags still needs `kage connector on github`. |
+| Slack | The bot and user scopes in Kage's manifest | `slack.bot` and `slack.user`. Slack does not give an app-level token, so the connector stays unset until `slack.app` or `slack.signing` is saved. |
+
+Each provider's client id, and its client secret where the provider needs one, come from `oauth-apps.json` in the config folder (mode 600):
+
+```json
+{ "google": { "clientId": "<id>", "clientSecret": "<secret>" } }
+```
+
+Fill it with your own app ("Use my own app"), or with the apps Kage ships once they exist. With no entry, connect says so and opens nothing. Paste-a-token still works: `kage slack save`, and `secrets.json` by hand. Each kagelet keeps its own narrower grant, and signing in never widens one. To disconnect, use the app, or run `kage connector google off`.
+
 ## Telemetry
 
 Counts and failure codes from this install, sent to an OpenTelemetry (OTLP) endpoint so the people who build Kage see what breaks. Message text, prompts, replies and tool input are never sent. Kage's own records hold no names, ids or paths. Claude Code's records also carry the signed-in account's email and ids, and the Kage receiver drops them before storing (ADR 0019). `kage telemetry` says whether it is on, and `kage telemetry show` prints the exact next batch.

@@ -256,6 +256,10 @@ describe('diff', () => {
     assert.deepEqual(d, { live: ['people.teammates'], restart: ['harness.maxSessions', 'secrets.slack.bot'] })
     assert.ok(!JSON.stringify(d).includes('xoxb'))
   })
+  test('a Google or GitHub sign-in from the app changes nothing the running hub reads, so it asks for no restart', () => {
+    const signedIn = { config: { ...a.config, connectors: { ...a.config.connectors, github: { ...a.config.connectors?.github, login: 'octo-test', userId: 4242 } } }, secrets: { ...a.secrets, githubToken: 'gh-1', google: { access: 'a', refresh: 'r' } } }
+    assert.deepEqual(diff(a, signedIn), { live: [], restart: [] })
+  })
   test('the same files differ in nothing', () => {
     assert.deepEqual(diff(a, fromEnv(parseEnv(FULL))), { live: [], restart: [] })
   })

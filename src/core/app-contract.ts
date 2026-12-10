@@ -5,7 +5,7 @@ export const APP_PORT = 8798
 export const APP_STREAMED = ['threads', 'waiting', 'jobs', 'connectors'] as const
 const APP_QUESTIONS = ['board', 'health', 'spend', ...APP_STREAMED] as const
 export type AppQuestion = (typeof APP_QUESTIONS)[number]
-const APP_ACTIONS = ['tell', 'end', 'start', 'verdict', 'kagelet', 'job', 'thread', 'settings-save', 'profile', 'away'] as const
+const APP_ACTIONS = ['tell', 'end', 'start', 'verdict', 'kagelet', 'job', 'thread', 'settings-save', 'profile', 'away', 'connect', 'disconnect'] as const
 export type AppAction = (typeof APP_ACTIONS)[number]
 export const APP_COOKIE = 'kage_app'
 export const APP_BRIDGE_MARK = 'kage-app-bridge'
@@ -42,6 +42,7 @@ export type AppRoute =
   | { kind: 'settings' }
   | { kind: 'file'; path: string }
   | { kind: 'saved'; ref: string }
+  | { kind: 'oauth'; reply: OAuthReply }
 
 const refuse = (status: 400 | 404 | 405 | 421, why: string): AppRoute => ({ kind: 'refuse', status, why })
 const wrongMethod = refuse(405, 'that method is not allowed here')
@@ -52,7 +53,7 @@ const isAction = (name: string): name is AppAction => (APP_ACTIONS as readonly s
 
 export function actionFields(action: AppAction, body: unknown): Record<string, string | number | boolean> | undefined {
   if (typeof body !== 'object' || body === null) return undefined
-  const { key, text, cut, id, behavior, always, name, title, action: verb } = body as Record<string, unknown>
+  const { key, text, cut, id, behavior, always, name, title, connector, action: verb } = body as Record<string, unknown>
   switch (action) {
     case 'settings-save': { const patch = parseSettingsPatch(Object.fromEntries(Object.entries(body).filter(([k]) => k !== 'ownerKey'))); return typeof patch === 'string' ? undefined : patch }
     case 'profile': { const edit = parseProfileEdit(body); return typeof edit === 'string' ? undefined : edit }
@@ -64,6 +65,7 @@ export function actionFields(action: AppAction, body: unknown): Record<string, s
     }
     case 'kagelet': return typeof name === 'string' && (verb === 'run' || verb === 'pause' || verb === 'resume' || verb === 'archive' || verb === 'restore') ? { name, action: verb } : undefined
     case 'thread': return typeof key === 'string' && isThreadVerb(verb) && (title === undefined || typeof title === 'string') ? { key, action: verb, ...title !== undefined && { title } } : undefined
+    case 'connect': case 'disconnect': return typeof connector === 'string' && /^[a-z]{2,12}$/.test(connector) ? { connector } : undefined
     case 'job': return typeof id === 'string' && (verb === 'pause' || verb === 'resume') ? { id, action: verb } : undefined
     case 'start': return typeof text === 'string' ? { text } : undefined
     case 'verdict': return typeof id === 'string' && (behavior === 'allow' || behavior === 'deny') && (always === undefined || typeof always === 'boolean') ? { id, behavior, always: always === true } : undefined
@@ -72,6 +74,7 @@ export function actionFields(action: AppAction, body: unknown): Record<string, s
   }
 }
 
+export type OAuthReply = { state?: string; code?: string; error?: string }
 export type ChatCursor = { after: number } | { before: number }
 
 function chatRoute(params: URLSearchParams): AppRoute {
@@ -81,6 +84,20 @@ function chatRoute(params: URLSearchParams): AppRoute {
   const count = after ?? before ?? ''
   if (after !== null && before !== null || !/^\d{1,15}$/.test(count)) return refuse(400, 'give one byte count, after or before')
   return { kind: 'chat', key, at: after !== null ? { after: Number(count) } : { before: Number(count) } }
+}
+
+const OAUTH_FIELD_MOST = 2048
+const OAUTH_FIELDS = ['state', 'code', 'error'] as const
+
+function oauthRoute(params: URLSearchParams): AppRoute {
+  const reply: OAuthReply = {}
+  for (const field of OAUTH_FIELDS) {
+    const value = params.get(field)
+    if (value === null) continue
+    if (value.length > OAUTH_FIELD_MOST) return refuse(400, 'that sign-in reply is too long')
+    reply[field] = value
+  }
+  return { kind: 'oauth', reply }
 }
 
 const SAVED_REF = /^[\w-][\w.-]*\/[\w-][\w. -]*$/
@@ -104,6 +121,7 @@ export function appRoute(method: string, url: string, host: string | undefined, 
   if (pathname === '/mint') return post ? { kind: 'mint' } : wrongMethod
   if (pathname === '/stop') return post ? { kind: 'stop' } : wrongMethod
   if (pathname === '/open') return get ? { kind: 'open', token: searchParams.get('t') ?? '' } : wrongMethod
+  if (pathname === '/oauth/callback') return get ? oauthRoute(searchParams) : wrongMethod
   if (pathname === '/api/ping') return get ? { kind: 'ping' } : wrongMethod
   if (pathname === '/api/events') return get ? { kind: 'events' } : wrongMethod
   if (pathname === '/api/chat') return get ? chatRoute(searchParams) : wrongMethod
