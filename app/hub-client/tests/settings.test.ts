@@ -30,6 +30,11 @@ test('a settings answer gives the owner, the channel, the shadow name and the le
   assert.deepEqual(view.facts, [{ key: 'timezone', label: 'Time zone', value: 'Asia/Kolkata', source: 'Slack profile' }])
 })
 
+test('an owner who never picked a home reads as Slack, the home Kage uses then', () => {
+  assert.equal(readSettings({ owner: { name: 'Alok', phone: null, channel: null }, profile: [] }).channel, 'slack')
+  assert.equal(readSettings({ owner: { channel: 'app' }, profile: [] }).channel, 'app')
+})
+
 test('an owner without a name reads as no name, so the footer can say You', () => {
   assert.equal(readSettings({ owner: { name: null, phone: null, channel: null }, profile: [] }).ownerName, undefined)
   assert.equal(readSettings(null).ownerName, undefined)

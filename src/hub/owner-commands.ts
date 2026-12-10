@@ -75,7 +75,8 @@ function tell(o: Options, key: string, text: string, where: TypedIn): { ok: true
   if (connector !== 'slack' && connector !== 'mac') return { refused: 'tell works on Slack threads and Mac chats only for now' }
   const paused = lostWhilePaused(o)
   if (paused) return paused
-  const task = connector === 'mac' ? macTask(chat, c.place, typedIn(where, text)) : taskAsOwner({
+  const answersInApp = connector === 'mac' || (key === MAIN_CHAT && where === 'app')
+  const task = answersInApp ? macTask(connector === 'mac' ? chat : MAIN_CHAT, c.place, typedIn(where, text)) : taskAsOwner({
     content: typedIn(where, text),
     meta: { channel: chat, thread_ts: thread ?? '', place: c.place, permalink: '' },
     origin: { channel: chat, ts: '' },

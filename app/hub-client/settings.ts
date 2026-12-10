@@ -34,7 +34,7 @@ export function readSettings(body: unknown): SettingsView {
   return {
     ...(name && { ownerName: name }),
     phone: str(owner.phone) ?? '',
-    channel: owner.channel === 'slack' ? 'slack' : 'app',
+    channel: owner.channel === 'app' ? 'app' : 'slack',
     kageName: str(isObject(b.kage) ? b.kage.name : undefined) ?? 'kage',
     notifications: b.notifications !== false,
     gmailWatch: b.gmailWatch === true,

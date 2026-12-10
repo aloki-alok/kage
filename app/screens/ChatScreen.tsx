@@ -7,12 +7,11 @@ import { Button, IconButton } from '../design/Button.tsx';
 import { Glyph } from '../design/Glyph.tsx';
 import { AskCard, AnsweredAsk } from '../design/AskCard.tsx';
 import { Message } from '../design/Message.tsx';
-import { Trace } from '../design/Trace.tsx';
 import { Menu } from '../design/Menu.tsx';
 import type { Manage } from './useManage.ts';
 import { PanelBody, PanelHead, PanelLine, PanelSection } from '../design/Panel.tsx';
 import { MAIN_CHAT, type AppCard, type SavedFile, type ThreadLine } from '../../src/core/app-contract.ts';
-import { act, chatItems, dayDividers, traceOf, thinking, type ChatItem, type Note, type WorkStep } from '../hub-client/chat.ts';
+import { act, chatItems, dayDividers, thinking, type ChatItem, type Note, type WorkStep } from '../hub-client/chat.ts';
 import { chatKeyOf, type SideRow, type Sidebar } from '../hub-client/sidebar.ts';
 import { DetailsPanel } from './Details.tsx';
 import { useChatLog, type ChatState } from './useChatLog.ts';
@@ -72,14 +71,14 @@ function Summary({ text, names }: { text: string; names: Names }) {
   );
 }
 
-function Item({ item, open, onOpen, names, trace }: { item: ChatItem; open: boolean; onOpen: (key: string) => void; names: Names; trace?: string[] }) {
+function Item({ item, open, onOpen, names }: { item: ChatItem; open: boolean; onOpen: (key: string) => void; names: Names }) {
   switch (item.kind) {
     case 'asked': return <Asked text={item.text} who={item.who} files={item.files} before={item.before} />;
     case 'sent': return <Attachments files={[attachment(item)]} side="start" />;
     case 'wake': return <Wake text={item.text} />;
     case 'summary': return <Summary text={item.text} names={names} />;
     case 'note':
-    case 'reply': return <Message time={clock(item.at)}><Markdown text={item.text} names={names} />{trace && trace.length > 0 && <Trace steps={trace} />}</Message>;
+    case 'reply': return <Message time={clock(item.at)}><Markdown text={item.text} names={names} /></Message>;
     case 'work': return <StepLine state={item.state} text={item.summary} took={item.took} open={open} onOpen={() => onOpen(item.key)} />;
   }
 }
@@ -107,20 +106,31 @@ function StepsView({ works, onBack, onClose }: { works: Work[]; onBack: () => vo
   );
 }
 
-function useStickToEnd(count: number) {
+function useStickToEnd(count: number, sent: object | undefined) {
   const end = useRef<HTMLDivElement>(null);
   const atEnd = useRef(true);
+  const [away, setAway] = useState(false);
   useEffect(() => {
     const el = end.current;
     if (!el) return;
-    const watch = new IntersectionObserver(([seen]) => { atEnd.current = seen?.isIntersecting ?? true; });
+    const watch = new IntersectionObserver(([seen]) => {
+      atEnd.current = seen?.isIntersecting ?? true;
+      setAway(!atEnd.current);
+    }, { root: el.closest('[data-scroller]'), rootMargin: '0px 0px 80px 0px' });
     watch.observe(el);
     return () => watch.disconnect();
   }, []);
   useEffect(() => {
     if (atEnd.current) end.current?.scrollIntoView({ block: 'end' });
   }, [count]);
-  return end;
+  useLayoutEffect(() => {
+    if (sent) end.current?.scrollIntoView({ block: 'end' });
+  }, [sent]);
+  const jump = useCallback(() => {
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    end.current?.scrollIntoView({ block: 'end', behavior: still ? 'auto' : 'smooth' });
+  }, []);
+  return { end, away, jump };
 }
 
 
@@ -153,7 +163,7 @@ type BodyProps = { state: ChatState & { earlier: () => void }; items: ChatItem[]
 
 function Body({ state, items, working, pending, problem, open, onOpen, after, names, quiet }: BodyProps) {
   const busy = Boolean(state.log) && thinking(items, working, pending && { held: pending.held === true });
-  const end = useStickToEnd(items.length + (pending ? 1 : 0) + after.length + (busy ? 1 : 0));
+  const { end, away, jump } = useStickToEnd(items.length + (pending ? 1 : 0) + after.length + (busy ? 1 : 0), pending);
   const earlier = useEarlierOnScroll(state);
   const days = dayDividers(items);
   const trouble = problem ?? (state.problem && (state.problem.kind === 'failed' ? state.problem.why : PROBLEMS[state.problem.kind]));
@@ -161,13 +171,12 @@ function Body({ state, items, working, pending, problem, open, onOpen, after, na
     <>
       {trouble && <div className={styles.banner}><Banner>{trouble}</Banner></div>}
       {state.log && state.log.from > 0 && <div ref={earlier.top} className={styles.earlier}><Button tone="quiet" size="small" busy={state.loadingEarlier} onClick={earlier.load}>Show earlier messages</Button></div>}
-      {!state.log && !state.problem ? <Skeleton lines={[55, 0, 95, 88, 92, 60]} /> : items.map((item, i) => {
-        const before = items[i - 1];
+      {!state.log && !state.problem ? <Skeleton lines={[55, 0, 95, 88, 92, 60]} /> : items.map(item => {
         const day = days.get(item.key);
         return (
           <Fragment key={item.key}>
             {day && <div className={styles.day}>{day}</div>}
-            <Item item={item} open={open === item.key} onOpen={onOpen} names={names} trace={item.kind === 'reply' && before?.kind === 'work' ? traceOf(before) : undefined} />
+            <Item item={item} open={open === item.key} onOpen={onOpen} names={names} />
           </Fragment>
         );
       })}
@@ -177,6 +186,9 @@ function Body({ state, items, working, pending, problem, open, onOpen, after, na
       {busy && <StepLine state="live" text="Thinking" />}
       {pending?.held && <p className={styles.held}>Waiting. This chat is open in your terminal, so Kage reads this when you close it there.</p>}
       <div ref={end} className={styles.end} />
+      <div className={styles.latestRail} data-shown={away || undefined} aria-hidden={!away}>
+        <button type="button" className={styles.latest} aria-label="Go to the latest message" title="Go to the latest message" tabIndex={away ? 0 : -1} onClick={jump}><Glyph name="latest" /></button>
+      </div>
     </>
   );
 }
