@@ -12,8 +12,8 @@ const api = {
   upcoming: async (n: number) => [{ summary: 'Standup', start: { dateTime: '2026-03-02T09:00:00Z' } }, { summary: 'Two', start: { date: '2026-03-03' } }].slice(0, n),
 } as unknown as GoogleApi
 
-const build = (o: { ownerActs?: boolean; name?: string; google?: GoogleApi | undefined; dreaming?: string } = {}) =>
-  googleTools({ o: { google: 'google' in o ? o.google : api, dreaming: o.dreaming }, s: z.string(), ownerActs: () => o.ownerActs ?? true, name: o.name } as unknown as ToolContext)
+const build = (o: { ownerActs?: boolean; name?: string; google?: GoogleApi | undefined; dreaming?: string; claude?: { gmail: boolean; calendar: boolean } } = {}) =>
+  googleTools({ o: { google: 'google' in o ? o.google : api, dreaming: o.dreaming, claudeGoogle: o.claude && (() => o.claude!) }, s: z.string(), ownerActs: () => o.ownerActs ?? true, name: o.name } as unknown as ToolContext)
 const tool = (name: string, o?: Parameters<typeof build>[0]) => build(o).find(t => t.name === name)!
 
 test('an owner session gets the three read tools', () => {
@@ -57,4 +57,20 @@ test('a Google failure comes back as a plain tool error', async () => {
   const failing = { ...api, search: async () => { throw new Error('Sign in to Google again.') } } as unknown as GoogleApi
   const r = await tool('gmail_search', { google: failing }).run({ channel: 'C', thread_ts: '1', query: 'x' })
   assert.deepEqual([r.isError, r.text], [true, 'google: Sign in to Google again.'])
+})
+
+test('Claude Gmail present drops the own mail tools and keeps calendar', () => {
+  assert.deepEqual(build({ claude: { gmail: true, calendar: false } }).map(t => t.name), ['calendar_upcoming'])
+})
+
+test('Claude Calendar present drops the own calendar tool and keeps mail', () => {
+  assert.deepEqual(build({ claude: { gmail: false, calendar: true } }).map(t => t.name), ['gmail_search', 'gmail_read'])
+})
+
+test('both Claude connectors present leave the model one copy of each, so none of ours', () => {
+  assert.deepEqual(build({ claude: { gmail: true, calendar: true } }), [])
+})
+
+test('with no own token the Claude connectors need no tool of ours either', () => {
+  assert.deepEqual(build({ google: undefined, claude: { gmail: true, calendar: true } }), [])
 })

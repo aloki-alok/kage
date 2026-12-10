@@ -130,6 +130,7 @@ type SessionOptions = {
   browser?: { call(op: string, args: Record<string, unknown>): Promise<unknown>; block: string[] }
   meetbot?: { join(link: string): string }
   google?: Pick<GoogleApi, 'search' | 'read' | 'upcoming'>
+  claudeGoogle?: () => { gmail: boolean; calendar: boolean }
   profile?: { block(): string; set(key: FactKey, value: string, source: Source): void; forget(key: FactKey): void }
   phone?: { people: () => string[]; ownerJob: (id: string) => boolean; dial: (who: string, reason: string) => Promise<string> }
   sms?: SmsCampaigns

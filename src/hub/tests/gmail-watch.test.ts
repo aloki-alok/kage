@@ -209,3 +209,59 @@ test('the watch only reads: it never calls anything but the read endpoints', asy
   await w.tick(at('10:10'))
   assert.ok(t.g.state.calls.every(c => c.startsWith('GET') || c.includes('oauth2.googleapis.com')))
 })
+
+const viaClaude = (t: ReturnType<typeof setup>, present: { on: boolean }) => {
+  const calls: number[] = []
+  const mails: ReturnType<typeof fakeMessage>[] = []
+  const claude = { present: () => present.on, unread: async (after: number) => { calls.push(after); return mails } }
+  const w = gmailWatch({
+    api: googleApi({ envFile: t.envFile, fetch: t.g.fetch }), claude, saved: { load: (n: string) => t.store.get(n), save: (n: string, v: unknown) => void t.store.set(n, v) },
+    profile: { get: () => record(emptyProfile(), 'timezone', TZ, 'asked', 1) }, on: () => t.state.on, say: async x => { t.said.push(x); return true }, trouble: r => t.trouble.push(r),
+    ask: async prompt => { t.asked.push(prompt); return needs('Ana waits') },
+  })
+  return { w, calls, mails }
+}
+
+test('with Claude Gmail present the watch reads through it and never touches the own token', async () => {
+  const t = setup()
+  const c = viaClaude(t, { on: true })
+  await c.w.tick(at('10:00'))
+  c.mails.push(fakeMessage('c1', { at: at('10:05'), subject: 'Via Claude' }))
+  t.g.state.messages.push(fakeMessage('own1', { at: at('10:05'), subject: 'Via own token' }))
+  await c.w.tick(at('10:10'))
+  assert.equal(c.calls.length, 1)
+  assert.equal(t.g.state.calls.length, 0)
+  assert.match(t.said[0]!, /Via Claude/)
+})
+
+test('a mail seen through Claude is posted once, even when the next run lists it again', async () => {
+  const t = setup()
+  const c = viaClaude(t, { on: true })
+  await c.w.tick(at('10:00'))
+  c.mails.push(fakeMessage('c1', { at: at('10:05'), subject: 'Once' }))
+  await c.w.tick(at('10:10'))
+  await c.w.tick(at('10:20'))
+  assert.equal(t.said.length, 1)
+})
+
+test('without Claude Gmail the watch falls back to the own token', async () => {
+  const t = setup()
+  const c = viaClaude(t, { on: false })
+  await c.w.tick(at('10:00'))
+  t.g.state.messages.push(fakeMessage('own1', { at: at('10:05'), subject: 'Own path' }))
+  await c.w.tick(at('10:10'))
+  assert.equal(c.calls.length, 0)
+  assert.match(t.said[0]!, /Own path/)
+})
+
+test('with neither path the watch stays off, says why, and keeps its cursor', async () => {
+  const t = setup()
+  const w = gmailWatch({
+    claude: { present: () => false, unread: async () => { throw new Error('no') } }, saved: { load: (n: string) => t.store.get(n), save: (n: string, v: unknown) => void t.store.set(n, v) },
+    profile: { get: () => record(emptyProfile(), 'timezone', TZ, 'asked', 1) }, on: () => true, say: async x => { t.said.push(x); return true }, trouble: r => t.trouble.push(r), ask: async () => '',
+  })
+  await w.tick(at('10:00'))
+  assert.equal(t.store.has('gmail-watch'), false)
+  assert.match(String(t.trouble.at(-1)), /Connect Gmail in Claude/)
+  assert.match(String(t.trouble.at(-1)), /Use my own Google app/)
+})

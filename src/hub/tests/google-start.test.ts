@@ -5,7 +5,7 @@ import { emptyProfile } from '../../core/owner-profile.ts'
 
 function setup(initial: Record<string, unknown> = {}) {
   const store = new Map<string, unknown>(Object.entries(initial))
-  const g = startGoogle({ envFile: '/nowhere/env', dir: '/nowhere', config: { version: 1 }, connected: true, saved: { load: n => store.get(n) ?? undefined, save: (n, v) => void store.set(n, v) }, profile: { get: emptyProfile }, say: async () => true })
+  const g = startGoogle({ envFile: '/nowhere/env', dir: '/nowhere', config: { version: 1 }, connected: true, saved: { load: n => store.get(n) ?? undefined, save: (n, v) => void store.set(n, v) }, profile: { get: emptyProfile }, say: async () => true, claude: { facts: () => ({ gmail: false, calendar: false }), tools: () => [] } })
   return { g, store }
 }
 

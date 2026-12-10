@@ -36,7 +36,7 @@ test('a connectors answer that is not a list reads as no connectors, so the page
 })
 
 test('each connector says what its Connect button does, and one the app has no word for just says Connect', () => {
-  const table: [string, string][] = [['slack', 'Add to Slack'], ['github', 'Set up GitHub'], ['email', 'Sign in with Google'], ['google', 'Sign in with Google'], ['calendar', 'Sign in with Google'], ['whatsapp', 'Link with a QR code'], ['voice', 'Connect'], ['jev', 'Connect']]
+  const table: [string, string][] = [['slack', 'Add to Slack'], ['github', 'Set up GitHub'], ['email', 'Sign in with Google'], ['google', 'Open Claude'], ['calendar', 'Open Claude'], ['whatsapp', 'Link with a QR code'], ['voice', 'Connect'], ['jev', 'Connect']]
   assert.deepEqual(table.map(([name]) => connectLabel(name)), table.map(([, label]) => label))
 })
 
@@ -65,4 +65,28 @@ test('connectors group as Accounts, On this Mac and Calls in the design order, a
 test('a connector the hub says has trouble shows Having trouble with the hub reason, even when its health row is calm', () => {
   const setup = { rows: [{ name: 'google', state: 'trouble', reason: 'Google no longer accepts the access you gave Kage. Sign in to Google again from the Kage app.', step: 'x' }] }
   assert.deepEqual(readConnectors(setup, { rows: [] }), [{ name: 'google', title: 'Google', state: 'trouble', failed: 0, problem: 'Google no longer accepts the access you gave Kage. Sign in to Google again from the Kage app.' }])
+})
+
+test('the Google row opens the Claude connectors page with no hub call, and its own-app path still goes through the hub', async () => {
+  const real = globalThis.fetch
+  const sent: string[] = []
+  globalThis.fetch = (async (url: string, init: RequestInit) => { sent.push(`${url} ${String(init.body)}`); return new Response(JSON.stringify({ url: 'https://example.com/auth' }), { status: 200 }) }) as typeof fetch
+  try {
+    assert.deepEqual(await connectConnector('google'), { ok: true, url: 'https://claude.ai/settings/connectors' })
+    assert.deepEqual(sent, [])
+    assert.deepEqual(await connectConnector('google', { own: true }), { ok: true, url: 'https://example.com/auth' })
+    assert.deepEqual(sent, ['/api/act/connect {"connector":"google"}'])
+  } finally { globalThis.fetch = real }
+})
+
+test('Google and Calendar rows carry how they connect and what to do, and other rows carry neither', () => {
+  const setup = { rows: [
+    { name: 'google', state: 'on', via: 'claude', step: '' },
+    { name: 'calendar', state: 'off', step: 'Connect Gmail and Google Calendar in Claude, then come back' },
+    { name: 'github', state: 'on', step: '' },
+  ] }
+  const rows = readConnectors(setup, { rows: [] })
+  assert.deepEqual(rows.find(r => r.name === 'google'), { name: 'google', title: 'Google', state: 'on', failed: 0, via: 'claude' })
+  assert.deepEqual(rows.find(r => r.name === 'calendar'), { name: 'calendar', title: 'Calendar', state: 'off', failed: 0, hint: 'Connect Gmail and Google Calendar in Claude, then come back' })
+  assert.equal('via' in rows.find(r => r.name === 'github')!, false)
 })

@@ -6,7 +6,7 @@ import { Button } from '../design/Button.tsx';
 import { FormGroup, FormPage, FormRow } from '../design/Form.tsx';
 import { Skeleton, Banner } from '../design/Feedback.tsx';
 import { Spinner } from '../design/Mark.tsx';
-import { connectConnector, connectLabel, connectorNote, connectorSections, fetchConnectors, type ConnectorState, type ConnectorView } from '../hub-client/connectors.ts';
+import { connectConnector, connectLabel, connectorNote, OWN_GOOGLE_APP, connectorSections, fetchConnectors, type ConnectorState, type ConnectorView } from '../hub-client/connectors.ts';
 import { ageLabel } from '../hub-client/sidebar.ts';
 import styles from './Connectors.module.css';
 
@@ -46,10 +46,10 @@ function useConnecting(list: ConnectorView[] | 'failed' | undefined) {
     const timer = setTimeout(() => setStarted(s => Object.fromEntries(Object.entries(s).filter(([, at]) => Date.now() - at < GIVE_UP_MS))), GIVE_UP_MS);
     return () => clearTimeout(timer);
   }, [started]);
-  const connect = useCallback(async (name: string) => {
+  const connect = useCallback(async (name: string, own = false) => {
     setWhy(undefined);
     setStarted(s => ({ ...s, [name]: Date.now() }));
-    const got = await connectConnector(name);
+    const got = await connectConnector(name, { own });
     if (got.ok) { window.open(got.url, '_blank', 'noopener'); return; }
     setStarted(s => Object.fromEntries(Object.entries(s).filter(([n]) => n !== name)));
     setWhy(got.why);
@@ -57,7 +57,7 @@ function useConnecting(list: ConnectorView[] | 'failed' | undefined) {
   return { waiting: Object.keys(started), why, connect };
 }
 
-type RowProps = { c: ConnectorView; now: number; waiting: boolean; onConnect: (name: string) => void };
+type RowProps = { c: ConnectorView; now: number; waiting: boolean; onConnect: (name: string, own?: boolean) => void };
 
 function Row({ c, now, waiting, onConnect }: RowProps) {
   const heard = c.heard ? `heard ${ageLabel(c.heard, now)}${/^\d+[mh]$/.test(ageLabel(c.heard, now)) ? ' ago' : ''}` : undefined;
@@ -66,7 +66,8 @@ function Row({ c, now, waiting, onConnect }: RowProps) {
   const tile = logo ? <LogoTile src={logo} size={28} /> : <GlyphTile name={glyphForConnector(c.name) ?? GLYPH[c.state]} size={28} />;
   const needsConnect = c.state === 'off' || c.state === 'unset' || (c.state === 'trouble' && c.name === 'google');
   return (
-    <FormRow lead={tile} label={c.title} description={problem ?? connectorNote(c.name)} tone={c.state === 'trouble' ? 'trouble' : undefined}>
+    <FormRow lead={tile} label={c.title} description={problem ?? c.hint ?? (c.via === 'own' ? 'Reads your Google account with your own Google app.' : connectorNote(c.name))} tone={c.state === 'trouble' ? 'trouble' : undefined}>
+      {needsConnect && !waiting && c.name === 'google' && c.state === 'off' && <Button onClick={() => onConnect(c.name, true)}>{OWN_GOOGLE_APP}</Button>}
       {needsConnect && !waiting && <Button onClick={() => onConnect(c.name)}>{connectLabel(c.name)}</Button>}
       {needsConnect && waiting && <span className={styles.state}><Spinner cell={2} />Waiting</span>}
       {!needsConnect && <span className={styles.state}>{SAID[c.state]}{heard ? ` · ${heard}` : ''}</span>}
@@ -89,7 +90,7 @@ export function Connectors({ side }: { side: SideParts }) {
         {list === undefined && <Skeleton lines={[70, 60, 75, 55]} />}
         {list === 'failed' && <div className={styles.banner}><Banner>Could not load connectors. kage tries again in a few seconds.</Banner></div>}
         {Array.isArray(list) && connectorSections(list).map(s => (
-          <FormGroup key={s.title} title={s.title}>{s.rows.map(c => <Row key={c.name} c={c} now={now} waiting={waiting.includes(c.name)} onConnect={name => void connect(name)} />)}</FormGroup>
+          <FormGroup key={s.title} title={s.title}>{s.rows.map(c => <Row key={c.name} c={c} now={now} waiting={waiting.includes(c.name)} onConnect={(name, own) => void connect(name, own)} />)}</FormGroup>
         ))}
       </FormPage>
     </Shell>

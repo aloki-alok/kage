@@ -4,7 +4,10 @@ import { sourceOf } from './sidebar.ts';
 import { writeTo } from './write.ts';
 
 export type ConnectorState = 'trouble' | 'off' | 'unset' | 'on';
-export type ConnectorView = { name: string; title: string; state: ConnectorState; failed: number; heard?: number; problem?: string };
+export type ConnectorView = { name: string; title: string; state: ConnectorState; failed: number; heard?: number; problem?: string; via?: 'claude' | 'own'; hint?: string };
+
+const CLAUDE_CONNECTORS_URL = 'https://claude.ai/settings/connectors';
+export const OWN_GOOGLE_APP = 'Use my own Google app';
 
 const ORDER: ConnectorState[] = ['trouble', 'off', 'unset', 'on'];
 const SAME: Record<string, string> = { meetings: 'meeting' };
@@ -25,6 +28,8 @@ function viewOf(name: string, setup: Record<string, unknown> | undefined, health
     name, title: sourceOf(name), state, failed,
     ...(!Number.isNaN(heard) && { heard }),
     ...(problem && { problem }),
+    ...(setup?.via === 'claude' || setup?.via === 'own' ? { via: setup.via } : {}),
+    ...(state === 'off' && (name === 'google' || name === 'calendar') && str(setup?.step) ? { hint: String(setup?.step) } : {}),
   };
 }
 
@@ -42,11 +47,12 @@ export async function fetchConnectors(): Promise<ConnectorView[] | undefined> {
   return readConnectors(setup.body, health.body);
 }
 
-const CONNECT_LABELS: Record<string, string> = { slack: 'Add to Slack', github: 'Set up GitHub', google: 'Sign in with Google', email: 'Sign in with Google', calendar: 'Sign in with Google', whatsapp: 'Link with a QR code' };
+const CONNECT_LABELS: Record<string, string> = { slack: 'Add to Slack', github: 'Set up GitHub', google: 'Open Claude', email: 'Sign in with Google', calendar: 'Open Claude', whatsapp: 'Link with a QR code' };
 
 export const connectLabel = (name: string) => CONNECT_LABELS[name] ?? 'Connect';
 
-export async function connectConnector(connector: string): Promise<{ ok: true; url: string } | { ok: false; why: string }> {
+export async function connectConnector(connector: string, o: { own?: boolean } = {}): Promise<{ ok: true; url: string } | { ok: false; why: string }> {
+  if ((connector === 'google' || connector === 'calendar') && !o.own) return { ok: true, url: CLAUDE_CONNECTORS_URL };
   const got = await writeTo('/api/act/connect', { connector });
   if (!got.ok) return got;
   const url = isObject(got.body) && typeof got.body.url === 'string' ? got.body.url : undefined;
@@ -63,9 +69,9 @@ const GROUPS: { title: string; names: string[] }[] = [
 const NOTES: Record<string, string> = {
   slack: 'Answers where you or your team tag it.',
   github: 'Reviews pull requests and answers tags.',
-  google: 'Gmail, Calendar and Meet in one sign-in.',
+  google: 'Reads your Gmail through your Claude account.',
   email: 'Reads and sends mail.',
-  calendar: 'Reads and adds events.',
+  calendar: 'Optional. Reads your events through your Claude account.',
   whatsapp: 'Linked to your phone with a QR code.',
   browser: 'Reads the pages you allow. Every click needs your yes.',
   mac: 'Records your screen when you ask.',
