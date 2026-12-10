@@ -28,7 +28,7 @@ export function connectFlow(o: Flow) {
     if (typeof redirect !== 'string' || !isRedirect(redirect)) return { refused: 'The sign-in must come back to the Kage app on this Mac.' }
     const app = oauthApp(o.envFile, provider)
     if (!app) return { refused: `Kage has no ${PROVIDER_NAMES[provider]} sign-in app on this Mac yet. Add your own app in oauth-apps.json, or wait for the Kage app.` }
-    for (const [k, p] of pending) if (p.until <= now()) pending.delete(k)
+    for (const [k, p] of pending) if (p.until <= now() || p.provider === provider) pending.delete(k)
     const state = randomBytes(24).toString('hex'), verifier = randomBytes(32).toString('base64url')
     pending.set(state, { provider, state, verifier, redirect, until: now() + ttl })
     return { url: authorizeUrl({ provider, clientId: app.clientId, redirect, state, challenge: pkceChallenge(verifier), endpoints: endpoints[provider] }) }
@@ -62,11 +62,12 @@ export function connectFlow(o: Flow) {
       if (grant.secrets.githubToken && !account) return { refused: 'GitHub gave a token but no account, so nothing was connected.' }
       updateSecrets(o.envFile, s => ({ ...s, ...grant.secrets, ...grant.secrets.slack && { slack: { ...s.slack, ...grant.secrets.slack } } }))
       if (account) updateConfig(o.envFile, c => ({ ...c, connectors: { ...c.connectors, github: { ...c.connectors?.github, ...account } } }))
+      return { connector: p.provider, state: connectorStates(readSettings(o.envFile))[p.provider].state === 'on' ? 'on' : 'unset' }
     } catch (e) {
       return { refused: `${PROVIDER_NAMES[p.provider]} could not be reached (${(e as Error).name}). Try again.` }
     }
-    return { connector: p.provider, state: connectorStates(readSettings(o.envFile))[p.provider].state === 'on' ? 'on' : 'unset' }
   }
 
-  return { start, finish, off: (connector: string) => turnOff(o.envFile, connector as ConnectorName) }
+  const off = (connector: string) => NAMES.includes(connector) ? turnOff(o.envFile, connector as ConnectorName) : { refused: `Kage cannot disconnect ${connector}.` }
+  return { start, finish, off }
 }

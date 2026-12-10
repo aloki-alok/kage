@@ -204,7 +204,7 @@ const COMMANDS: Record<string, Command> = {
   profile: owner(({ o }, c, m) => answer(c, 'profile', o.settings ? o.settings.profile(fieldsOf(m)) : { refused: 'this hub cannot change the owner profile' })),
   connect: owner(({ o }, c, m) => answer(c, 'connect', o.connect ? o.connect.start(m.connector, m.redirect) : { refused: 'this hub cannot connect accounts' })),
   disconnect: owner(({ o }, c, m) => answer(c, 'disconnect', o.connect && typeof m.connector === 'string' ? o.connect.off(m.connector) : { refused: 'this hub cannot disconnect accounts' })),
-  oauth: owner(({ o }, c, m) => void (o.connect ? o.connect.finish({ ...typeof m.state === 'string' && { state: m.state }, ...typeof m.code === 'string' && { code: m.code }, ...typeof m.error === 'string' && { error: m.error } }) : Promise.resolve({ refused: 'this hub cannot connect accounts' })).then(r => answer(c, 'oauth', r))),
+  oauth: owner(({ o }, c, m) => void (o.connect ? o.connect.finish({ ...typeof m.state === 'string' && { state: m.state }, ...typeof m.code === 'string' && { code: m.code }, ...typeof m.error === 'string' && { error: m.error } }) : Promise.resolve({ refused: 'this hub cannot connect accounts' })).then(r => answer(c, 'oauth', r), () => answer(c, 'oauth', { refused: 'Kage could not finish this sign-in.' }))),
   job: owner(({ o }, c, m) => answer(c, 'job', o.jobs ? o.jobs(m) : { refused: 'this hub cannot change jobs from the terminal' })),
   away: owner((l, c, m) => away(l, c, m as { back?: unknown; until?: unknown; minutes?: unknown; note?: unknown })),
   say: owner((l, c, m) => { if (typeof m.text === 'string') say(l, c, m.text, m as { channel?: unknown; thread_ts?: unknown }) }),

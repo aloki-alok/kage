@@ -157,3 +157,18 @@ test('whatsapp and voice have no sign-in, so connect says why', async t => {
   assert.match((s.flow.start('whatsapp', REDIRECT) as { unsupported: string }).unsupported, /QR code/)
   assert.deepEqual(s.flow.start('nonsense', REDIRECT), { refused: 'Kage cannot connect nonsense.' })
 })
+
+test('disconnect of a name that is not a connector is refused, not a crash', async t => {
+  const p = await fakeProvider(t, () => GOOGLE)
+  const s = setup(p.base)
+  assert.deepEqual(s.flow.off('nonsense'), { refused: 'Kage cannot disconnect nonsense.' })
+})
+
+test('a sign-in whose settings cannot be read is refused in plain words', async t => {
+  const p = await fakeProvider(t, () => GOOGLE)
+  const s = setup(p.base)
+  const link = started(s.flow.start('google', REDIRECT))
+  writeFileSync(join(s.dir, 'config.json'), '{not json')
+  const done = await s.flow.finish({ state: link.searchParams.get('state')!, code: 'c' })
+  assert.ok('refused' in done)
+})
