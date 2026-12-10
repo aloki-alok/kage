@@ -1,4 +1,4 @@
-import { instructions } from '../core/instructions.ts'
+import { instructions, ownerProfileLines } from '../core/instructions.ts'
 import { slackReadTools } from './slack-read-tools.ts'
 import type { WebClient } from '@slack/web-api'
 import { mkdirSync } from 'node:fs'
@@ -170,7 +170,8 @@ export function sessionTools(o: SessionOptions) {
   const tools = [...slackTools(c), ...scheduleTools(c), ...kageletTools(c), ...dbReadTools(c), ...phoneTools(c), ...ownerTools(c), ...smsTools(c), ...browserTools(c), ...screenTools(c), ...dreamTools(c), ...reportTools(c), ...issueLinkTools(c), ...profileTools(c), ...reads]
   return {
     tools,
-    instructions: instructions(Title, o.memory, !!o.browser, o.kagelet ? { kagelet: o.kagelet } : o.dreaming ? { dreaming: o.dreaming } : undefined, o.profile?.block()),
+    instructions: instructions(Title, o.memory, !!o.browser, o.kagelet ? { kagelet: o.kagelet } : o.dreaming ? { dreaming: o.dreaming } : undefined),
+    profile: o.profile && ownerProfileLines(o.profile.block()),
     onTask: (m: Task) => onTask(t, m),
     askOwner: (p: { id: string; tool: string; description: string; preview: string; thread?: { channel: string; thread_ts: string } }) => askOwner(t, p),
   }

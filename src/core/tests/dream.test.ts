@@ -8,8 +8,15 @@ const sun = Date.parse('2026-11-08T22:00:00Z')
 test('when the owner hours are learned, the dream runs outside them in place of the fixed 02:00 to 06:00', () => {
   const noon = Date.parse('2026-11-08T06:30:00Z')
   assert.equal(dreamDue(noon, undefined, true, true), true)
-  assert.equal(dreamDue(sun, undefined, true, false), false)
+  assert.equal(dreamDue(sun, sun - 13 * HOUR, true, false), false)
   assert.equal(dreamDue(sun, undefined, true, undefined), true)
+})
+
+test('if the owner is never off hours, the dream falls back to 02:00 to 06:00 after 24 hours without one', () => {
+  assert.equal(dreamDue(sun, sun - 25 * HOUR, true, false), true)
+  assert.equal(dreamDue(sun, undefined, true, false), true)
+  assert.equal(dreamDue(sun, sun - 13 * HOUR, true, false), false)
+  assert.equal(dreamDue(Date.parse('2026-11-08T12:00:00Z'), sun - 25 * HOUR, true, false), false)
 })
 
 test('a dream runs every night, between 02:00 and 06:00 local time, only when every session is quiet', () => {

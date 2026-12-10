@@ -3,9 +3,8 @@ import { spawn } from 'node:child_process'
 import { whatsappCards } from './whatsapp-cards.ts'
 import { callOwner, callPerson } from './phone-owner.ts'
 import { offHours, ownerZone } from '../core/owner-profile.ts'
-import { ownerProfile, prefillOwnerProfile } from './owner-profile.ts'
+import { ownerLine, ownerProfile, prefillOwnerProfile } from './owner-profile.ts'
 import { claimHub, exitOnSignals, importCrons, importThreadsFile, nameUnnamed, replayMissed, startupNotes } from './startup.ts'
-import { ownerChannel } from '../core/owner-channel.ts'
 import { wahaToOwner, wahaUrl } from '../connectors/whatsapp.ts'
 import { randomUUID } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
@@ -173,7 +172,7 @@ const steps = hubSteps({ mode: () => config.trust?.steps ?? 'off', lines: () => 
 if (jev && 'error' in jev) log(`jev is off: ${jev.error}`)
 else if (jev) log(`jev checks ${jev.agents === 'all' ? 'every listed agent' : jev.agents.join(', ')} at threshold ${jev.threshold}`)
 
-const profile = ownerProfile({ saved: store, say: text => owner.say(text) })
+const profile = ownerProfile({ saved: store, say: (text, force) => owner.say(text, force) })
 const slack = await connectSlack({
   saved: store, catchUpMax: () => config.tripwires?.catchUpMax || 1000, dir: DIR, appToken: secrets.slack?.app ?? undefined, http: slackHttp, userToken: secrets.slack!.user!, bot, user, name: NAME, title: Title, askOtherAgents: asksOtherAgents(config), teammates: TEAMMATES, trusted: TRUSTED_PEOPLE, apps: TRUSTED_APPS,
   hub: { ownerSpoke: at => profile.spoke(at), deliver, stop: (c, cut, by) => {
@@ -187,7 +186,7 @@ const slack = await connectSlack({
 })
 const waOn = config.connectors?.whatsapp?.on !== false && !!secrets.waha?.WAHA_API_KEY
 const waSay = waOn ? wahaToOwner(wahaUrl(config.connectors?.whatsapp?.wahaUrl), secrets.waha!.WAHA_API_KEY!, Title, NAME) : undefined
-const owner = ownerChannel({ pick: () => config.owner?.channel, slack: slack.notifyOwner, ...waSay && { whatsapp: waSay }, defer: profile.defer, park: profile.park, onWhatsapp: text => { notes.add(text, Date.now()); ledgers.event(postEvent(`notice:${noticeOf(text)}`, 'owner', 'whatsapp')) } })
+const owner = ownerLine(profile, { pick: () => config.owner?.channel, slack: slack.notifyOwner, ...waSay && { whatsapp: waSay }, onWhatsapp: text => { notes.add(text, Date.now()); ledgers.event(postEvent(`notice:${noticeOf(text)}`, 'owner', 'whatsapp')) } })
 void prefillOwnerProfile(profile, { user, ownerId: slack.ids.owner, whatsapp: waOn ? { url: wahaUrl(config.connectors?.whatsapp?.wahaUrl), key: secrets.waha!.WAHA_API_KEY! } : undefined })
 setInterval(() => { profile.flush().catch(e => log('owner held lines not sent', e)) }, 60_000).unref()
 function ownerVerdict(id: string, behavior: 'allow' | 'deny', always?: true): boolean {

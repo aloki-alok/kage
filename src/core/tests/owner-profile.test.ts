@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { offHours, prefill, slackFacts, waitsForHours, emptyProfile, forget, insideHours, noteReply, profileBlock, record, toAsk, workWindow, phoneOfJid, parseProfile } from '../owner-profile.ts'
+import { ownerReplyAt, offHours, prefill, slackFacts, waitsForHours, emptyProfile, forget, insideHours, noteReply, profileBlock, record, toAsk, workWindow, phoneOfJid, parseProfile } from '../owner-profile.ts'
 
 const TZ = 'Asia/Kolkata'
 const at = (day: number, hhmm: string) => Date.parse(`2026-03-${String(day).padStart(2, '0')}T${hhmm}:00+05:30`)
@@ -129,4 +129,13 @@ test('off hours is unknown with no learned window, and true at 03:00 once hours 
   const p = record(daytime(), 'timezone', TZ, 'Slack profile', 1)
   assert.equal(offHours(p, at(8, '03:00')), true)
   assert.equal(offHours(p, at(8, '10:00')), false)
+})
+
+test('an owner reply counts only when it is live: not a replay, not Kage speaking as the owner, not an old catch-up message', () => {
+  const now = Date.parse('2026-03-08T10:00:00Z')
+  const ts = String(now / 1000 - 5)
+  assert.equal(ownerReplyAt({ ts }, { replayed: false, now }), Date.parse('2026-03-08T09:59:55Z'))
+  assert.equal(ownerReplyAt({ ts }, { replayed: true, now }), undefined)
+  assert.equal(ownerReplyAt({ ts, fromSocket: true }, { replayed: false, now }), undefined)
+  assert.equal(ownerReplyAt({ ts: String(now / 1000 - 3600) }, { replayed: false, now }), undefined)
 })

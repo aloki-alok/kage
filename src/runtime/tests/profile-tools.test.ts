@@ -36,3 +36,9 @@ test('a kagelet gets no profile tool', () => {
   const c = { o: { profile: { block: () => '' } }, s: z.string(), ownerActs: () => true, name: 'k' } as unknown as ToolContext
   assert.deepEqual(profileTools(c), [])
 })
+
+test('the dream never writes the phone', async () => {
+  const t = setup(false, { dreamLessons: () => '' })
+  assert.equal((await t.tool.run({ action: 'set', key: 'phone', value: '+15550100' })).isError, true)
+  assert.equal(t.get().facts.phone, undefined)
+})

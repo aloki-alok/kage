@@ -76,7 +76,7 @@ export type Hub = { o: SdkOptions; sessions: Map<string, Session>; picks: Map<st
 
 function kageServer({ o, picks }: Hub, key: string, s: Session, full: boolean, voice: boolean, q: () => Query) {
   return o.sdk.createSdkMcpServer({
-    name: 'kage', instructions: s.kage.instructions + (voice ? VOICE_READS_LINE : ''),
+    name: 'kage', instructions: s.kage.instructions + (s.ownerThread && s.kage.profile ? `\n${s.kage.profile}` : '') + (voice ? VOICE_READS_LINE : ''),
     tools: [...s.kage.tools.filter(t => full || !ownerOnlyTool(`mcp__kage__${t.name}`)).map(t => o.sdk.tool(t.name, t.description, t.shape, async args => {
       const r = await t.run(args)
       return { isError: r.isError, content: [{ type: 'text' as const, text: r.text }] }

@@ -41,7 +41,7 @@ test('with whatsapp chosen but not running, the owner hears on Slack', async () 
 
 test('a line the hub defers is parked and not sent, and the rest is sent at once', async () => {
   const sent: string[] = [], parked: string[] = []
-  const owner = ownerChannel({ pick: () => undefined, slack: async t => { sent.push(t); return true }, defer: t => t === 'later', park: t => parked.push(t) })
+  const owner = ownerChannel({ pick: () => undefined, slack: async t => { sent.push(t); return true }, defer: t => t === 'later', park: t => void parked.push(t) })
   assert.equal(await owner.say('later'), true)
   await owner.say('now')
   assert.deepEqual({ sent, parked }, { sent: ['now'], parked: ['later'] })

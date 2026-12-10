@@ -20,6 +20,7 @@ import { heardLine, writeHeard } from './heard.ts'
 import { emptyRoom } from '../../runtime/claude-once.ts'
 import type { Inbox, Saved } from '../../runtime/store.ts'
 import { channelHistory, type ChannelHistory, type ChannelPost } from '../../runtime/channel-watch.ts'
+import { ownerReplyAt } from '../../core/owner-profile.ts'
 import { noticeOf, ownerLines } from '../../core/messages.ts'
 import { seenUpTo, type SessionNow, type ThreadMark } from '../../core/thread-delta.ts'
 import { slackDirectory, type Directory } from './directory.ts'
@@ -171,7 +172,8 @@ async function onMessage(k: Slack, m: SlackMessage, failed: (task: Task) => Prom
   const { o, ids } = k
   if (isChannelPost(k, m)) try { o.hub.channelPost?.(postOf(k, m)) } catch (e) { log('channel post hook failed', e) }
   k.afk?.heard(m)
-  if (m.user === ids.owner && typedByPerson(m) && m.channel !== ids.botDm) o.hub.ownerSpoke?.(Number(m.ts) * 1000)
+  const spoke = m.user === ids.owner && typedByPerson(m) && m.channel !== ids.botDm ? ownerReplyAt(m, { replayed: k.replaying.has(m.ts), now: Date.now() }) : undefined
+  if (spoke) o.hub.ownerSpoke?.(spoke)
   const mention = mentionEvent(m, ids)
   if (mention) o.hub.mention?.(mention)
   const thread = `${m.channel}:${m.thread_ts ?? m.ts}`

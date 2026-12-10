@@ -117,3 +117,10 @@ export const prefill = (p: Profile, facts: [FactKey, string][], source: Source, 
   facts.reduce((acc, [k, v]) => record(acc, k, v, source, at), p)
 
 export const offHours = (p: Profile, now: number): boolean | undefined => workWindow(p) ? !insideHours(p, now, ownerZone(p)) : undefined
+
+const LIVE_MS = 5 * 60_000
+
+export function ownerReplyAt(m: { ts: string; fromSocket?: true }, o: { replayed: boolean; now: number }): number | undefined {
+  const at = Number(m.ts) * 1000
+  return o.replayed || m.fromSocket || !(at > o.now - LIVE_MS) ? undefined : at
+}

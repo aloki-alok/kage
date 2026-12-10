@@ -21,6 +21,7 @@ export function profileTools(c: ToolContext): KageTool[] {
     async run(a) {
       if (!dreaming && !ownerActs(a)) return { isError: true, text: "refused: only the owner's own task, or the dream, changes the owner profile" }
       const key = a.key as FactKey
+      if (dreaming && key === 'phone') return { isError: true, text: 'refused: the dream never writes the phone number' }
       if (a.action === 'forget') { profile.forget(key); return { text: `Forgot ${FACTS[key]}.` } }
       if (typeof a.value !== 'string' || !a.value.trim()) return { isError: true, text: 'value is needed to set a fact' }
       profile.set(key, a.value, dreaming ? 'learned' : a.source === 'learned' ? 'learned' : 'asked')
