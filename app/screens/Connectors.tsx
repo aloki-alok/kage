@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Shell, type SideParts } from '../design/Shell.tsx';
 import { Mark } from '../design/Mark.tsx';
+import { FormGroup, FormRow } from '../design/Form.tsx';
 import { Button } from '../design/Button.tsx';
 import { Skeleton, Banner } from '../design/Feedback.tsx';
 import { fetchConnectors, type ConnectorState, type ConnectorView } from '../hub-client/connectors.ts';
@@ -39,15 +40,17 @@ function Command({ command }: { command: string }) {
 
 function Row({ c, now }: { c: ConnectorView; now: number }) {
   const heard = c.heard ? `heard ${ageLabel(c.heard, now)}${/^\d+[mh]$/.test(ageLabel(c.heard, now)) ? ' ago' : ''}` : undefined;
+  const problem = c.problem ? `${c.problem}${c.failed > 0 ? ` (${c.failed} failed in the last hour)` : ''}` : undefined;
   return (
-    <li className={styles.row} data-state={c.state}>
-      <Mark kind={MARK[c.state]} />
-      <div className={styles.lines}>
-        <div className={styles.line}><span className={styles.title}>{c.title}</span><span className={styles.state}>{SAID[c.state]}</span>{heard && <span className={styles.meta}>{heard}</span>}</div>
-        {c.problem && <p className={styles.problem}>{c.problem}{c.failed > 0 ? ` (${c.failed} failed in the last hour)` : ''}</p>}
-        {c.command && <><p className={styles.hint}>{HINT[c.state]}</p><Command command={c.command} /></>}
-      </div>
-    </li>
+    <FormRow
+      lead={<Mark kind={MARK[c.state]} />}
+      label={c.title}
+      description={problem}
+      tone={c.state === 'trouble' ? 'trouble' : undefined}
+      below={c.command && <><p className={styles.hint}>{HINT[c.state]}</p><Command command={c.command} /></>}
+    >
+      <span className={styles.state}>{SAID[c.state]}{heard ? ` · ${heard}` : ''}</span>
+    </FormRow>
   );
 }
 
@@ -59,7 +62,7 @@ export function Connectors({ side }: { side: SideParts }) {
     <Shell side={side} title="Connectors" sub={sub}>
       {list === undefined && <Skeleton lines={[70, 60, 75, 55]} />}
       {list === 'failed' && <div className={styles.banner}><Banner>Could not load connectors. Kage tries again in a few seconds.</Banner></div>}
-      {Array.isArray(list) && <ul className={styles.list}>{list.map(c => <Row key={c.name} c={c} now={now} />)}</ul>}
+      {Array.isArray(list) && <FormGroup>{list.map(c => <Row key={c.name} c={c} now={now} />)}</FormGroup>}
     </Shell>
   );
 }

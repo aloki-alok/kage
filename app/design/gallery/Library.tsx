@@ -16,7 +16,6 @@ import { GlyphTile, KageAvatar, OwnerAvatar } from '../Avatar.tsx';
 import { RunsStrip } from '../RunsStrip.tsx';
 import { Trace } from '../Trace.tsx';
 import { Tabs } from '../Tabs.tsx';
-import { View } from '../View.tsx';
 import { Toasts } from '../Overlays.tsx';
 import { MAX_ATTACHMENTS, capAttachments } from '../guard.ts';
 import { longTitle, manyChats } from './fixtures.ts';
@@ -112,17 +111,11 @@ function Chips() {
 
 function Once() {
   const [acts, setActs] = useState(0);
-  const [done, setDone] = useState(false);
-  const [leaving, setLeaving] = useState(false);
   const [toasts, setToasts] = useState<{ id: string; text: string }[]>([]);
   const [undone, setUndone] = useState(0);
   return (
     <>
       <div className={styles.line}><Button tone="primary" onClick={() => setActs(n => n + 1)}>Continue</Button><span className={styles.muted}>acted {acts} times. Click it fast.</span></div>
-      <div className={styles.line}>
-        <Button onClick={() => { setDone(true); setLeaving(true); setTimeout(() => { setLeaving(false); setDone(false); }, 1200); }}>Leave this view</Button>
-        <View leaving={leaving}><Button disabled={done}>{leaving ? 'Leaving' : 'Inside the view'}</Button></View>
-      </div>
       <div className={styles.line}>
         <Button onClick={() => setToasts([{ id: String(Date.now()), text: 'Archived Stripe cleanup.' }])}>Archive</Button>
         <span className={styles.muted}>Undo ran {undone} times.</span>
@@ -140,7 +133,7 @@ export function Library() {
       <Block title="Pixel glyphs" wide><GlyphSet /></Block>
       <Block title="Wordmark, marks, avatars">
         <div className={styles.line}><Cast text="kage" size="word" /><Cast text="ok" size="glyph" /><Spinner cell={3} /><Mark kind="needs" /><Mark kind="done" /><Mark kind="failed" /><Mark kind="work" /></div>
-        <div className={styles.line}><KageAvatar size={44} /><KageAvatar /><OwnerAvatar name="Alok" color="#5b5349" /><OwnerAvatar name="Alok" color="#5b5349" away /><OwnerAvatar name={longTitle} /></div>
+        <div className={styles.line}><KageAvatar size={44} /><KageAvatar /><OwnerAvatar name="Alok" color="var(--text-2)" /><OwnerAvatar name="Alok" color="var(--text-2)" away /><OwnerAvatar name={longTitle} /></div>
       </Block>
       <Block title="Runs strip and trace">
         <div className={styles.stack}><RunsStrip runs="oooxoooooxoooooo" /><RunsStrip runs="ooooooooooo....." /><RunsStrip runs="" /><RunsStrip runs="ooxooxooxooxooxooxooxoox" size="large" /></div>

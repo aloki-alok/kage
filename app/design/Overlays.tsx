@@ -4,31 +4,6 @@ import { Mark } from './Mark.tsx';
 import { Button } from './Button.tsx';
 import styles from './Overlays.module.css';
 
-type DialogProps = {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  title: string;
-  description?: string;
-  children?: ReactNode;
-  actions: ReactNode;
-};
-
-export function Dialog({ open, onOpenChange, title, description, children, actions }: DialogProps) {
-  return (
-    <RadixDialog.Root open={open} onOpenChange={onOpenChange}>
-      <RadixDialog.Portal>
-        <RadixDialog.Overlay className={styles.scrim} />
-        <RadixDialog.Content className={styles.dialog} {...(description ? {} : { 'aria-describedby': undefined })}>
-          <RadixDialog.Title className={styles.dialogTitle}>{title}</RadixDialog.Title>
-          {description && <RadixDialog.Description className={styles.dialogText}>{description}</RadixDialog.Description>}
-          {children}
-          <div className={styles.dialogActions}>{actions}</div>
-        </RadixDialog.Content>
-      </RadixDialog.Portal>
-    </RadixDialog.Root>
-  );
-}
-
 type ToastItem = { id: string; text: string; mark?: ComponentProps<typeof Mark>['kind']; action?: { label: string; onClick: () => void } };
 
 export function Toasts({ items, onDismiss }: { items: ToastItem[]; onDismiss: (id: string) => void }) {

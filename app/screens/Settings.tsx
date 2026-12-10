@@ -1,10 +1,9 @@
 import { Shell, type SideParts } from '../design/Shell.tsx';
 import { Mark, type MarkKind } from '../design/Mark.tsx';
 import { Button } from '../design/Button.tsx';
+import { FormGroup, FormRow, InfoRow } from '../design/Form.tsx';
 import type { Runner } from '../hub-client/health.ts';
 import { ageLabel } from '../hub-client/sidebar.ts';
-import styles from './Connectors.module.css';
-import own from './Alerts.module.css';
 
 const VIA: Record<'sdk' | 'panes', string> = { sdk: 'Kage runs Claude Code inside its hub.', panes: 'Kage runs Claude Code in terminal panes.' };
 
@@ -23,20 +22,15 @@ function runnerLines(runner: Runner, now: number): { mark: MarkKind; state: stri
 }
 
 export function Settings({ side, runner, checking, onCheck }: { side: SideParts; runner: Runner; checking: boolean; onCheck: () => void }) {
-  const now = Date.now();
-  const { mark, state, lines } = runnerLines(runner, now);
+  const { mark, state, lines } = runnerLines(runner, Date.now());
   return (
     <Shell side={side} title="Settings">
-      <ul className={styles.list} aria-label="Settings">
-        <li className={styles.row} data-state={runner.state === 'failing' ? 'trouble' : undefined}>
-          <Mark kind={mark} />
-          <div className={styles.lines}>
-            <div className={styles.line}><span className={styles.title}>Runs with Claude Code</span><span className={styles.state}>{state}</span></div>
-            {lines.map(line => <p key={line} className={styles.problem}>{line}</p>)}
-            <div className={own.act}><Button size="small" busy={checking} onClick={onCheck}>Check again</Button></div>
-          </div>
-        </li>
-      </ul>
+      <FormGroup title="Runs with Claude Code">
+        <FormRow lead={<Mark kind={mark} />} label="Claude Code" description={lines.join(' ')} tone={runner.state === 'failing' ? 'trouble' : undefined}>
+          <Button size="small" busy={checking} onClick={onCheck}>Check again</Button>
+        </FormRow>
+        <InfoRow label="Status" value={state} />
+      </FormGroup>
     </Shell>
   );
 }

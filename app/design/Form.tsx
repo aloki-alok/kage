@@ -10,9 +10,9 @@ export function FormGroup({ title, children }: { title?: string; children: React
   );
 }
 
-export function FormRow({ label, description, lead, children }: { label: string; description?: string; lead?: ReactNode; children?: ReactNode }) {
+export function FormRow({ label, description, lead, below, tone, children }: { label: string; description?: ReactNode; lead?: ReactNode; below?: ReactNode; tone?: 'trouble'; children?: ReactNode }) {
   return (
-    <div className={styles.row}>
+    <div className={styles.row} data-tone={tone}>
       <div className={styles.left}>
         {lead}
         <span className={styles.text}>
@@ -21,6 +21,7 @@ export function FormRow({ label, description, lead, children }: { label: string;
         </span>
       </div>
       {children && <div className={styles.control}>{children}</div>}
+      {below && <div className={styles.below}>{below}</div>}
     </div>
   );
 }

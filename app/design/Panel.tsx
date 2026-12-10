@@ -29,14 +29,17 @@ export function PanelSection({ title, aside, children }: { title: string; aside?
   );
 }
 
-export function PanelLine({ mark, children, took }: { mark: ComponentProps<typeof Mark>['kind']; children: ReactNode; took?: string }) {
-  return (
-    <div className={styles.line}>
+export function PanelLine({ mark, children, took, onSelect }: { mark: ComponentProps<typeof Mark>['kind']; children: ReactNode; took?: string; onSelect?: () => void }) {
+  const inside = (
+    <>
       <Mark kind={mark} />
       <span className={styles.lineText}>{children}</span>
       {took && <span className={styles.took}>{took}</span>}
-    </div>
+    </>
   );
+  return onSelect
+    ? <button type="button" className={`${styles.line} ${styles.pick}`} onClick={onSelect}>{inside}</button>
+    : <div className={styles.line}>{inside}</div>;
 }
 
 export function Receipt({ lines }: { lines: { text: string; value?: string }[] }) {

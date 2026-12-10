@@ -17,9 +17,7 @@ const clock = (at: number, now: number) => {
 
 function Rows({ rows, onOpen, now }: { rows: SideRow[]; onOpen: (row: SideRow) => void; now?: number }) {
   return rows.map(row => (
-    <button key={`${row.kind}:${row.key}`} type="button" className={styles.link} onClick={() => onOpen(row)}>
-      <PanelLine mark={row.mark} took={now && row.info?.next ? clock(row.info.next, now) : row.meta}>{row.title}</PanelLine>
-    </button>
+    <PanelLine key={`${row.kind}:${row.key}`} mark={row.mark} took={now && row.info?.next ? clock(row.info.next, now) : row.meta} onSelect={() => onOpen(row)}>{row.title}</PanelLine>
   ));
 }
 
