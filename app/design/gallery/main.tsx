@@ -1,6 +1,7 @@
 import { createRoot } from 'react-dom/client';
 import '../tokens.css';
 import { Scene, type SceneName } from './Scenes.tsx';
+import { Library } from './Library.tsx';
 import { Parts, OverlayDemo, type OverlayName } from './Parts.tsx';
 import styles from './gallery.module.css';
 
@@ -20,6 +21,6 @@ if (root) {
   createRoot(root).render(
     scene
       ? <><Scene scene={scene} panel={params.get('panel') !== '0'} menuOpen={menuOpen} /><span className={styles.lights} aria-hidden><i /><i /><i /></span>{overlay && <OverlayDemo overlay={overlay} />}</>
-      : <Parts />,
+      : view === 'library' ? <Library /> : <Parts />,
   );
 }

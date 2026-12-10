@@ -8,7 +8,7 @@ import { PanelHead, PanelBody, PanelSection, PanelLine, Receipt, PanelActions } 
 import { Table, Meter, Histogram } from '../Data.tsx';
 import { Party } from '../Party.tsx';
 import { Button, IconButton } from '../Button.tsx';
-import { Menu } from '../Overlays.tsx';
+import { Menu } from '../Menu.tsx';
 import { Glyph } from '../Glyph.tsx';
 import { EmptyState, Skeleton, Banner } from '../Feedback.tsx';
 import * as data from './fixtures.ts';
