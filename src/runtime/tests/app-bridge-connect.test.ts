@@ -54,3 +54,16 @@ test('a refused sign-in shows the reason as text, escaped, and a bad redirect ne
   assert.equal((await call(port, 'POST', '/oauth/callback')).status, 405)
   assert.deepEqual(hub.asked, [])
 })
+
+test('whatsapp-link from the app reaches the hub as the owner and returns its answer, and needs a session and the same origin', async t => {
+  const { port, hub, signIn } = await setup(t, q => ({ type: q.type, status: 'SCAN_QR_CODE', qr: 'data:image/png;base64,AAAA' }))
+  const cookie = await signIn()
+  const origin = `http://127.0.0.1:${port}`
+  const r = await post(port, 'whatsapp-link', {}, { cookie, origin })
+  assert.deepEqual([r.status, await r.json()], [200, { type: 'whatsapp-link', status: 'SCAN_QR_CODE', qr: 'data:image/png;base64,AAAA' }])
+  assert.deepEqual(hub.asked.at(-1), { type: 'whatsapp-link', via: 'app', ownerKey: KEY })
+  const asked = hub.asked.length
+  assert.equal((await post(port, 'whatsapp-link', {}, { origin })).status, 401)
+  assert.equal((await post(port, 'whatsapp-link', {}, { cookie, origin: 'https://evil.example.test' })).status, 403)
+  assert.equal(hub.asked.length, asked)
+})

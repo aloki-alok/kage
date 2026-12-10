@@ -5,6 +5,12 @@ import { actionFields, appRoute, contentType, cookieValue } from '../app-contrac
 const PORT = 18798
 const at = (method: string, url: string, host = `127.0.0.1:${PORT}`) => appRoute(method, url, host, PORT)
 
+test('whatsapp-link is an app action that takes no fields', () => {
+  assert.deepEqual(actionFields('whatsapp-link', { ownerKey: 'x' }), {})
+  assert.equal(actionFields('whatsapp-link', null), undefined)
+  assert.deepEqual(appRoute('POST', '/api/act/whatsapp-link', '127.0.0.1:1', 1), { kind: 'act', action: 'whatsapp-link' })
+})
+
 test('a request from any Host but this computer on the app port is refused, so a rebound name cannot read the app', () => {
   for (const host of ['evil.example:18798', `127.0.0.1:${PORT + 1}`, '127.0.0.1', `0.0.0.0:${PORT}`, `[::1]:${PORT}`, undefined])
     assert.deepEqual(appRoute('GET', '/api/health', host, PORT).kind, 'refuse', String(host))
