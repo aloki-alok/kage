@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { ChatEntry } from '../../../src/core/app-contract.ts'
 import { MAIN_CHAT, type AppCard } from '../../../src/core/app-contract.ts'
-import { cardsIn, chatItems, earlierJoin, joinPage, readCards, readChatPage, readAct, readNotes, thinking, whyRefused, type ChatItem, type ChatLog } from '../chat.ts'
+import { cardsIn, chatItems, earlierJoin, joinPage, readCards, readChatPage, readAct, readNotes, thinking, whyRefused, dayDividers, traceOf, type ChatItem, type ChatLog, type WorkStep } from '../chat.ts'
 
 const S = 1_000
 const asked = (text: string, at = 0): ChatEntry => ({ kind: 'asked', at, text })
@@ -171,7 +171,7 @@ test('a tell the hub holds for an open terminal comes back as sent and held', ()
 });
 
 test('Kage shows it is thinking from the moment a message is sent until a step runs', () => {
-  const asked: ChatItem = { kind: 'asked', key: 'a', text: 'hi' };
+  const asked: ChatItem = { kind: 'asked', key: 'a', text: 'hi', at: 0 };
   const reply: ChatItem = { kind: 'reply', key: 'r', text: 'Looking.', at: 0 };
   const live: ChatItem = { kind: 'work', key: 'w', summary: 'Ran 1 command', state: 'live', steps: [] };
   const done: ChatItem = { ...live, state: 'done' };
@@ -287,4 +287,21 @@ test('a reply keeps the time it was said, so the message can show it', () => {
   const [reply] = chatItems([{ kind: 'reply', at: 1234, text: 'Done.' }], false)
   assert.ok(reply?.kind === 'reply')
   assert.equal(reply.at, 1234)
+})
+
+test('a date divider stands before the first message of each day, and items with no time stay under the day above', () => {
+  const day = (d: number, h: number) => new Date(2026, 11, d, h).getTime()
+  const items: ChatItem[] = [
+    { kind: 'asked', key: 'a', text: 'hi', at: day(9, 22) },
+    { kind: 'work', key: 'w', summary: 'Ran 1 command', state: 'done', steps: [] },
+    { kind: 'reply', key: 'r', text: 'ok', at: day(9, 23) },
+    { kind: 'asked', key: 'b', text: 'next', at: day(10, 9) },
+  ]
+  assert.deepEqual([...dayDividers(items)], [['a', 'Wed 9 Dec'], ['b', 'Thu 10 Dec']])
+})
+
+test('the steps a reply followed become trace lines, at most four, one per tool and title', () => {
+  const step = (id: string, tool: string, title: string): WorkStep => ({ id, tool, title, detail: '' })
+  const work: ChatItem = { kind: 'work', key: 'w', summary: 's', state: 'done', steps: ['a', 'b', 'c', 'd', 'e'].map((id, i) => step(id, i ? 'Read' : 'Bash', `n${i}`)) }
+  assert.deepEqual(traceOf(work), ['Bash n0', 'Read n1', 'Read n2', 'Read n3'])
 })

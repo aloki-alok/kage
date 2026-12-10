@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Shell, type SideParts } from '../design/Shell.tsx';
 import { Attachments, Bubble, CodeBlock, Markdown, StepLine, ThreadBefore, type Attachment } from '../design/Chat.tsx';
 import { Composer } from '../design/Composer.tsx';
@@ -7,9 +7,12 @@ import { Button, IconButton } from '../design/Button.tsx';
 import { Glyph } from '../design/Glyph.tsx';
 import { AskCard, AnsweredAsk } from '../design/AskCard.tsx';
 import { Message } from '../design/Message.tsx';
+import { Trace } from '../design/Trace.tsx';
+import { Menu } from '../design/Menu.tsx';
+import type { Manage } from './useManage.ts';
 import { PanelBody, PanelHead, PanelLine, PanelSection } from '../design/Panel.tsx';
 import { MAIN_CHAT, type AppCard, type SavedFile, type ThreadLine } from '../../src/core/app-contract.ts';
-import { act, chatItems, thinking, type ChatItem, type Note, type WorkStep } from '../hub-client/chat.ts';
+import { act, chatItems, dayDividers, traceOf, thinking, type ChatItem, type Note, type WorkStep } from '../hub-client/chat.ts';
 import { chatKeyOf, type SideRow, type Sidebar } from '../hub-client/sidebar.ts';
 import { DetailsPanel } from './Details.tsx';
 import { useChatLog, type ChatState } from './useChatLog.ts';
@@ -69,14 +72,14 @@ function Summary({ text, names }: { text: string; names: Names }) {
   );
 }
 
-function Item({ item, open, onOpen, names }: { item: ChatItem; open: boolean; onOpen: (key: string) => void; names: Names }) {
+function Item({ item, open, onOpen, names, trace }: { item: ChatItem; open: boolean; onOpen: (key: string) => void; names: Names; trace?: string[] }) {
   switch (item.kind) {
     case 'asked': return <Asked text={item.text} who={item.who} files={item.files} before={item.before} />;
     case 'sent': return <Attachments files={[attachment(item)]} side="start" />;
     case 'wake': return <Wake text={item.text} />;
     case 'summary': return <Summary text={item.text} names={names} />;
     case 'note':
-    case 'reply': return <Message time={clock(item.at)}><Markdown text={item.text} names={names} /></Message>;
+    case 'reply': return <Message time={clock(item.at)}><Markdown text={item.text} names={names} />{trace && trace.length > 0 && <Trace steps={trace} />}</Message>;
     case 'work': return <StepLine state={item.state} text={item.summary} took={item.took} open={open} onOpen={() => onOpen(item.key)} />;
   }
 }
@@ -152,12 +155,22 @@ function Body({ state, items, working, pending, problem, open, onOpen, after, na
   const busy = Boolean(state.log) && thinking(items, working, pending && { held: pending.held === true });
   const end = useStickToEnd(items.length + (pending ? 1 : 0) + after.length + (busy ? 1 : 0));
   const earlier = useEarlierOnScroll(state);
+  const days = dayDividers(items);
   const trouble = problem ?? (state.problem && (state.problem.kind === 'failed' ? state.problem.why : PROBLEMS[state.problem.kind]));
   return (
     <>
       {trouble && <div className={styles.banner}><Banner>{trouble}</Banner></div>}
       {state.log && state.log.from > 0 && <div ref={earlier.top} className={styles.earlier}><Button tone="quiet" size="small" busy={state.loadingEarlier} onClick={earlier.load}>Show earlier messages</Button></div>}
-      {!state.log && !state.problem ? <Skeleton lines={[55, 0, 95, 88, 92, 60]} /> : items.map(item => <Item key={item.key} item={item} open={open === item.key} onOpen={onOpen} names={names} />)}
+      {!state.log && !state.problem ? <Skeleton lines={[55, 0, 95, 88, 92, 60]} /> : items.map((item, i) => {
+        const before = items[i - 1];
+        const day = days.get(item.key);
+        return (
+          <Fragment key={item.key}>
+            {day && <div className={styles.day}>{day}</div>}
+            <Item item={item} open={open === item.key} onOpen={onOpen} names={names} trace={item.kind === 'reply' && before?.kind === 'work' ? traceOf(before) : undefined} />
+          </Fragment>
+        );
+      })}
       {state.log && !items.length && !after.length && quiet && <p className={styles.quiet}>{quiet}</p>}
       {after}
       {pending && <div className={styles.pending}><Bubble>{pending.text}</Bubble></div>}
@@ -206,9 +219,9 @@ function heading(row: SideRow): { title: string; sub?: string } {
   }
 }
 
-type Props = { side: SideParts; row: SideRow; sidebar: Sidebar; cards: AppCard[]; notes: Note[]; names: Record<string, string>; onOpen: (row: SideRow) => void };
+type Props = { side: SideParts; manage: Manage; row: SideRow; sidebar: Sidebar; cards: AppCard[]; notes: Note[]; names: Record<string, string>; onOpen: (row: SideRow) => void };
 
-export function ChatScreen({ side, row, sidebar, cards, notes, names, onOpen }: Props) {
+export function ChatScreen({ side, manage, row, sidebar, cards, notes, names, onOpen }: Props) {
   const key = chatKeyOf(row, sidebar.known), working = row.mark === 'work';
   const state = useChatLog(key);
   const entries = state.log?.entries ?? [];
@@ -242,14 +255,16 @@ export function ChatScreen({ side, row, sidebar, cards, notes, names, onOpen }: 
   const panel = shownSteps.length
     ? <StepsView works={shownSteps} onBack={() => { setSteps(undefined); setDetailsOpen(true); }} onClose={() => { setSteps(undefined); setDetailsOpen(false); }} />
     : <DetailsPanel row={{ ...row, key }} entries={entries} whole={state.log ? state.log.from === 0 : undefined} cards={cards} sidebar={sidebar} onOpen={onOpen} onSteps={() => setSteps('all')} onClose={() => setDetailsOpen(false)} />;
+  const rowMenu = manage.menuFor(row, false);
+  const more = rowMenu && <Menu items={rowMenu} trigger={<IconButton label="More"><Glyph name="dots" /></IconButton>} />;
   const toggle = <IconButton label={detailsOpen ? 'Hide details' : 'Show details'} pressed={detailsOpen} onClick={() => setDetailsOpen(!detailsOpen)}><Glyph name="panel" /></IconButton>;
   return (
     <Shell
       side={side}
       title={title}
       sub={sub}
-      tools={toggle}
-      composer={<Composer value={send.draft} onChange={draft => setSend(s => ({ ...s, draft }))} onSend={() => void tell()} onStop={stop} working={working} busy={send.sending} placeholder={row.kind === 'needs' && !send.pending ? 'Answer Kage' : 'Reply to Kage'} offline={offline} focusOn={key} />}
+      tools={<>{more}{toggle}</>}
+      composer={<Composer value={send.draft} onChange={draft => setSend(s => ({ ...s, draft }))} onSend={() => void tell()} onStop={stop} working={working} busy={send.sending} placeholder={row.kind === 'needs' && !send.pending ? 'Answer Kage' : row.kind === 'main' ? 'Ask kage to do something' : 'Reply to Kage'} offline={offline} focusOn={key} />}
       panel={panel}
       panelOpen={panelOpen}
       onClosePanel={() => (shownSteps.length ? setSteps(undefined) : hideDetails())}

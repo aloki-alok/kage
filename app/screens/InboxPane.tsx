@@ -38,16 +38,16 @@ function Item({ alert, now, ...h }: { alert: OwnerAlert; now: number } & Handler
     const card = h.cards.find(c => `card:${c.id}` === alert.id);
     return card ? <ApprovalCard card={card} place={h.placeOf(card.key)} onAnswered={h.onAnswered} /> : null;
   }
-  const at = 'at' in alert ? ageLabel(alert.at, now) : undefined;
-  const tag = at ? `${SAID[alert.kind]} · ${at}` : SAID[alert.kind];
+  const age = 'at' in alert ? ageLabel(alert.at, now) : alert.kind === 'question' ? alert.row.meta : undefined;
+  const tag = alert.kind === 'question' && alert.row.sub ? `From ${alert.row.sub}` : SAID[alert.kind];
   const quiet = alert.kind !== 'question' && alert.kind !== 'runner' && alert.kind !== 'incident';
   switch (alert.kind) {
     case 'question':
-      return <AskCard glyph={GLYPH.question} tag={tag} question={alert.row.title} why={alert.row.sub} actions={<Button size="small" onClick={() => h.onDecide(alert.id)}>Decide</Button>} />;
+      return <AskCard glyph={GLYPH.question} tag={tag} age={age} question={alert.row.title} actions={<Button size="small" onClick={() => h.onDecide(alert.id)}>Decide</Button>} />;
     case 'runner':
-      return <AskCard glyph={GLYPH.runner} tag={tag} question={alert.fix} why={alert.detail} actions={<Button size="small" onClick={h.onSettings}>Open settings</Button>} />;
+      return <AskCard glyph={GLYPH.runner} tag={tag} age={age} question={alert.fix} why={alert.detail} actions={<Button size="small" onClick={h.onSettings}>Open settings</Button>} />;
     default:
-      return <AskCard glyph={GLYPH[alert.kind]} quiet={quiet} tag={tag} question={alert.text.split('\n')[0] ?? ''}>{alert.text.includes('\n') ? <Markdown text={alert.text.split('\n').slice(1).join('\n')} /> : undefined}</AskCard>;
+      return <AskCard glyph={GLYPH[alert.kind]} quiet={quiet} tag={tag} age={age} question={alert.text.split('\n')[0] ?? ''}>{alert.text.includes('\n') ? <Markdown text={alert.text.split('\n').slice(1).join('\n')} /> : undefined}</AskCard>;
   }
 }
 

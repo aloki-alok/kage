@@ -175,7 +175,7 @@ export function App() {
   if (ready && view === 'settings') return <Settings side={side} runner={runner} checking={checking} onCheck={check} />;
   if (ready && view === 'decide') return <Decide side={side} decisions={decisions} placeOf={placeOf} onCardAnswered={answered} onOpenChat={openChat} />;
   if (ready && view === 'new') return <NewChat side={side} sidebar={sidebar} approvals={cards.length} onOpen={open} onDecide={() => decide()} onStarted={(key, title) => open({ kind: 'chat', key, title, mark: 'work', meta: 'now', opens: [key] })} />;
-  if (ready && row && sidebar) return <ChatScreen side={side} row={row} sidebar={sidebar} cards={cards} notes={notes} names={names} onOpen={open} />;
+  if (ready && row && sidebar) return <ChatScreen side={side} manage={manage} row={row} sidebar={sidebar} cards={cards} notes={notes} names={names} onOpen={open} />;
   return (
     <Shell side={side} title="Kage">
       <Body health={health} trouble={trouble} checking={checking} onRetry={retry} />
