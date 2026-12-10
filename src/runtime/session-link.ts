@@ -234,7 +234,7 @@ function away({ o }: Link, c: Conn, m: { back?: unknown; until?: unknown; minute
 
 function kagelet({ o }: Link, c: Conn, name: string, action: PanelAction) {
   const reply = (r: { text: string } | { refused: string }) => answer(c, 'kagelet', r)
-  if (!OWNER_KAGELET_ACTIONS.includes(action)) reply({ refused: `kage runs, pauses, resumes, archives, restores or removes a kagelet, revokes the standing approval, or lifts deny holds, not ${String(action)}` })
+  if (!OWNER_KAGELET_ACTIONS.includes(action)) reply({ refused: `kage top runs, pauses, resumes, archives, restores or removes a kagelet, revokes the standing approval, or lifts deny holds, not ${String(action)}` })
   else if (!o.kagelet) reply({ refused: 'this hub cannot act on kagelets' })
   else void o.kagelet(action, name).then(r => reply(typeof r === 'string' ? { text: r } : r), (e: Error) => reply({ refused: e.message }))
 }
