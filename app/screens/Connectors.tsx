@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Shell, type SideParts } from '../design/Shell.tsx';
-import { GlyphTile } from '../design/Avatar.tsx';
+import { GlyphTile, LogoTile } from '../design/Avatar.tsx';
+import { logoFor } from '../design/logos.ts';
 import { CommandChip } from '../design/CommandChip.tsx';
 import { FormGroup, FormRow } from '../design/Form.tsx';
 import { Skeleton, Banner } from '../design/Feedback.tsx';
@@ -33,7 +34,7 @@ function Row({ c, now }: { c: ConnectorView; now: number }) {
   const problem = c.problem ? `${c.problem}${c.failed > 0 ? ` (${c.failed} failed in the last hour)` : ''}` : undefined;
   return (
     <FormRow
-      lead={<GlyphTile name={GLYPH[c.state]} />}
+      lead={logoFor(c.name) ? <LogoTile src={logoFor(c.name) ?? ''} dim={c.state === 'off' || c.state === 'unset'} /> : <GlyphTile name={GLYPH[c.state]} />}
       label={c.title}
       description={problem}
       tone={c.state === 'trouble' ? 'trouble' : undefined}

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { IconButton } from '../design/Button.tsx';
 import { Glyph } from '../design/Glyph.tsx';
-import { KageAvatar, GlyphTile } from '../design/Avatar.tsx';
+import { KageAvatar, GlyphTile, LogoTile } from '../design/Avatar.tsx';
+import { logoFor } from '../design/logos.ts';
 import { Spinner } from '../design/Mark.tsx';
 import { SearchField, SideBrand, SideGroup, SideMore } from '../design/Nav.tsx';
 import { ProfileFooter } from '../design/Profile.tsx';
@@ -24,6 +25,7 @@ const TILE: Record<'job' | 'kagelet' | 'connector', GlyphName> = { job: 'sched',
 function lead(row: SideRow): ReactNode {
   if (row.kind === 'job') return <GlyphTile name={row.mark === 'watch' ? 'watch' : TILE.job} />;
   if (row.kind === 'kagelet' || row.kind === 'connector') return <GlyphTile name={TILE[row.kind]} />;
+  if (row.mark === 'whatsapp') return <LogoTile src={logoFor('whatsapp') ?? ''} />;
   const glyph = THREAD_GLYPHS.find(g => g === row.mark);
   return glyph ? <GlyphTile name={glyph as GlyphName} /> : <KageAvatar />;
 }

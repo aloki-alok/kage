@@ -6,7 +6,7 @@ const ringCells = [[0, 0], [1, 0], [2, 0], [2, 1], [2, 2], [1, 2], [0, 2], [0, 1
 
 const KINDS = ['needs', 'done', 'failed', 'watch', 'sched', 'plug', 'channel', 'dm', 'mac', 'mail', 'call', 'siri', 'meet', 'code', 'pause'] as const satisfies readonly GlyphName[];
 
-export type MarkKind = (typeof KINDS)[number] | 'work' | 'idle';
+export type MarkKind = (typeof KINDS)[number] | 'work' | 'idle' | 'whatsapp';
 
 export function Spinner({ cell = 3, label }: { cell?: number; label?: string }) {
   return (
@@ -19,7 +19,7 @@ export function Spinner({ cell = 3, label }: { cell?: number; label?: string }) 
 export function Mark({ kind, label }: { kind: MarkKind; label?: string }) {
   return (
     <span className={styles.mark} data-kind={kind} role={label ? 'img' : undefined} aria-label={label}>
-      {kind === 'work' ? <Spinner /> : kind === 'idle' ? null : <Glyph name={kind} />}
+      {kind === 'work' ? <Spinner /> : kind === 'idle' ? null : <Glyph name={kind === 'whatsapp' ? 'dm' : kind} />}
     </span>
   );
 }

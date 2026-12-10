@@ -7,6 +7,10 @@ export function KageAvatar({ size = 32 }: { size?: number }) {
   return <span className={styles.tile} data-kage style={{ width: size, height: size, borderRadius: Math.round(size * 0.28) }}><img src="/icon.png" alt="" /></span>;
 }
 
+export function LogoTile({ src, size = 32, dim = false }: { src: string; size?: number; dim?: boolean }) {
+  return <span className={styles.tile} data-logo data-dim={dim || undefined} style={{ width: size, height: size, borderRadius: Math.round(size * 0.28) }}><img src={src} alt="" /></span>;
+}
+
 export function GlyphTile({ name, size = 32 }: { name: GlyphName; size?: number }) {
   return <span className={styles.tile} style={{ width: size, height: size, borderRadius: Math.round(size * 0.28) }}><Glyph name={name} /></span>;
 }
