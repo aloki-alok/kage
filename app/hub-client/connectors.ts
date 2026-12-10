@@ -41,7 +41,7 @@ export async function fetchConnectors(): Promise<ConnectorView[] | undefined> {
   return readConnectors(setup.body, health.body);
 }
 
-const CONNECT_LABELS: Record<string, string> = { slack: 'Add to Slack', github: 'Sign in with GitHub', email: 'Sign in with Google', calendar: 'Sign in with Google', whatsapp: 'Link with a QR code' };
+const CONNECT_LABELS: Record<string, string> = { slack: 'Add to Slack', github: 'Sign in with GitHub', google: 'Sign in with Google', email: 'Sign in with Google', calendar: 'Sign in with Google', whatsapp: 'Link with a QR code' };
 
 export const connectLabel = (name: string) => CONNECT_LABELS[name] ?? 'Connect';
 
@@ -54,7 +54,7 @@ export async function connectConnector(connector: string): Promise<{ ok: true; u
 }
 
 const GROUPS: { title: string; names: string[] }[] = [
-  { title: 'Accounts', names: ['slack', 'github', 'email', 'calendar', 'whatsapp'] },
+  { title: 'Accounts', names: ['slack', 'github', 'google', 'email', 'calendar', 'whatsapp'] },
   { title: 'On this Mac', names: ['browser', 'mac', 'screen', 'siri'] },
   { title: 'Calls', names: ['voice', 'sms', 'meeting'] },
 ];
@@ -62,7 +62,8 @@ const GROUPS: { title: string; names: string[] }[] = [
 const NOTES: Record<string, string> = {
   slack: 'Answers where you or your team tag it.',
   github: 'Reviews pull requests and answers tags.',
-  email: 'Gmail, Calendar and Meet in one sign-in.',
+  google: 'Gmail, Calendar and Meet in one sign-in.',
+  email: 'Reads and sends mail.',
   calendar: 'Reads and adds events.',
   whatsapp: 'Linked to your phone with a QR code.',
   browser: 'Reads the pages you allow. Every click needs your yes.',

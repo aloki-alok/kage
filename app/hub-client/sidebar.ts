@@ -1,3 +1,4 @@
+import { plainSlack, titleOf } from './titles.ts';
 import { MAIN_CHAT } from '../../src/core/app-contract.ts';
 export type RowMark = 'needs' | 'work' | 'watch' | 'sched' | 'plug' | 'failed' | 'idle' | 'channel' | 'dm' | 'mac' | 'mail' | 'whatsapp' | 'call' | 'siri' | 'meet' | 'code' | 'pause';
 export type RowKind = 'main' | 'chat' | 'needs' | 'job' | 'kagelet' | 'connector';
@@ -38,8 +39,10 @@ function chatGroups(rows: Fields[], now: number): ChatGroup[] {
     const key = text(r.key), place = text(r.place), state = text(r.state), at = typeof r.lastSeen === 'number' ? r.lastSeen : 0;
     if (!key || !place || !state || isLane(key)) return [];
     const connector = text(r.connector) ?? 'slack', topic = text(r.topic);
-    const sub = topic ? (connector === 'slack' ? place : `${sourceOf(connector)} · ${place}`) : connector === 'slack' ? undefined : sourceOf(connector);
-    const row: SideRow = { kind: 'chat', key, title: text(r.title) ?? topic ?? place, ...(sub && { sub }), mark: CHAT_MARKS[state] ?? glyphOf(connector, key, place), connector, meta: at ? ageLabel(at, now) : '', opens: [key], ...(r.pinned === true && { pinned: true as const }), ...(r.muted === true && { muted: true as const }) };
+    const title = text(r.title) ?? titleOf(topic, place), named = title !== place;
+    const echoes = plainSlack(topic ?? '').toLowerCase().startsWith(place.toLowerCase().replace(/…$/, ''));
+    const sub = named && topic && !echoes ? (connector === 'slack' ? place : `${sourceOf(connector)} · ${place}`) : connector === 'slack' ? undefined : sourceOf(connector);
+    const row: SideRow = { kind: 'chat', key, title, ...(sub && { sub }), mark: CHAT_MARKS[state] ?? glyphOf(connector, key, place), connector, meta: at ? ageLabel(at, now) : '', opens: [key], ...(r.pinned === true && { pinned: true as const }), ...(r.muted === true && { muted: true as const }) };
     return [{ at, row }];
   }).sort((a, b) => b.at - a.at);
   const titles: ChatGroup['title'][] = ['Working', 'Today', 'This week', 'Older'];
@@ -50,7 +53,7 @@ function archivedChats(rows: Fields[], now: number): SideRow[] {
   return rows.flatMap(r => {
     const key = text(r.key), place = text(r.place), archived = num(r.archived);
     if (!key || !place || archived === undefined || isLane(key)) return [];
-    return [{ kind: 'chat' as const, key, title: text(r.title) ?? text(r.topic) ?? place, mark: 'idle' as const, meta: ageLabel(archived, now), opens: [key] }];
+    return [{ kind: 'chat' as const, key, title: text(r.title) ?? titleOf(text(r.topic), place), mark: 'idle' as const, meta: ageLabel(archived, now), opens: [key] }];
   });
 }
 

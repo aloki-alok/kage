@@ -203,3 +203,18 @@ test('a long list shows its first rows and the one that is open, and says how ma
   const open = capRows(rows, 8, rowId(rows[10]!))
   assert.deepEqual([open.shown.map(r => r.key).slice(-1), open.shown.length, open.hidden], [['k10'], 9, 3])
 })
+
+test('a chat whose place is only its own first words shows its source under the title, not the same words twice', () => {
+  const sub = (topic: string, place: string, connector: string) => readSidebar(empty, { type: 'threads', rows: [{ key: `${connector}:1`, place, topic, connector, state: 'quiet', lastSeen: NOW }] }, NOW).chats[0]!.rows[0]!.sub
+  assert.equal(sub('hey howdy', 'hey howdy', 'mac'), 'Mac')
+  assert.equal(sub('Test from the app bridge', 'Test from the a', 'mac'), 'Mac')
+  assert.equal(sub('Pricing question', 'Asha', 'whatsapp'), 'WhatsApp · Asha')
+})
+
+test('a chat list title drops Slack markup, and a stub topic gives way to the place', () => {
+  const title = (topic: string | undefined, place: string) => readSidebar(empty, { type: 'threads', rows: [{ key: 'C0TEST1:1.1', place, topic, connector: 'slack', state: 'quiet', lastSeen: NOW }] }, NOW).chats[0]!.rows[0]!
+  assert.equal(title('<!here> thanks, see <mailto:a@b.io|a@b.io>', '#sales').title, 'thanks, see a@b.io')
+  const stub = title('No', 'Pick a type pairing for the Mac app chat')
+  assert.deepEqual([stub.title, stub.sub], ['Pick a type pairing for the Mac app chat', undefined])
+  assert.equal(title('(empty: they only tagged you)', '#prod-alerts').title, '#prod-alerts')
+})
