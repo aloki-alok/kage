@@ -147,3 +147,12 @@ test('the main Kage chat takes a message even before its first session, as a new
   const task = t.tasks[0] as { fromOwner: boolean; meta: { channel: string; thread_ts: string } }
   assert.deepEqual([task.fromOwner, task.meta.channel, task.meta.thread_ts], [true, 'DTEST', ''])
 })
+
+test('the main Kage chat typed in the app answers in the app, and typed in the terminal answers in the DM with Kage', () => {
+  const t = owner({ waiting: '' })
+  assert.deepEqual(t.c.tell('dm', 'from the app', 'app'), { ok: true })
+  assert.deepEqual(t.c.tell('dm', 'from the terminal', 'terminal'), { ok: true })
+  assert.deepEqual(t.calls.filter(c => c.startsWith('task')), ['task dm', 'task dm'])
+  const where = t.tasks.map(x => { const k = x as { content: string; meta: { channel: string }; origin: { channel: string } }; return [k.meta.channel, k.origin.channel, k.content] })
+  assert.deepEqual(where, [['mac', 'mac', 'From the owner, typed in the Kage app: from the app'], ['DTEST', 'DTEST', 'From the owner, typed in the terminal: from the terminal']])
+})
