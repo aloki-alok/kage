@@ -180,3 +180,8 @@ export function sidebarSections(sidebar: Sidebar): SidebarSections {
     archived: sidebar.archived,
   };
 }
+
+export function capRows(rows: SideRow[], limit: number, open: string | undefined): { shown: SideRow[]; hidden: number } {
+  const shown = rows.filter((row, i) => i < limit || rowId(row) === open);
+  return { shown, hidden: rows.length - shown.length };
+}
