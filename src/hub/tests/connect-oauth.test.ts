@@ -1,0 +1,159 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { OAUTH_SCOPES } from '../../core/oauth.ts'
+import { readSettings } from '../../runtime/config-files.ts'
+import { connectFlow } from '../connect-oauth.ts'
+import { connectorSetupRows } from '../config.ts'
+
+const REDIRECT = 'http://127.0.0.1:8798/oauth/callback'
+type Seen = { path: string; form: URLSearchParams; auth?: string }
+
+async function fakeProvider(t: { after: (f: () => void) => void }, answer: (path: string) => object) {
+  const seen: Seen[] = []
+  const server = createServer((req, res) => {
+    let body = ''
+    req.on('data', c => { body += c })
+    req.on('end', () => {
+      seen.push({ path: req.url!, form: new URLSearchParams(body), auth: req.headers.authorization })
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.end(JSON.stringify(answer(req.url!)))
+    })
+  })
+  await new Promise<void>(r => server.listen(0, '127.0.0.1', r))
+  t.after(() => server.close())
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+  return { base, seen }
+}
+
+function setup(base: string, apps: object = { google: { clientId: 'gid', clientSecret: 'gsecret' }, github: { clientId: 'hid', clientSecret: 'hsecret' }, slack: { clientId: 'sid', clientSecret: 'ssecret' } }) {
+  const dir = mkdtempSync(join(tmpdir(), 'kage-oauth-'))
+  const envFile = join(dir, 'env')
+  writeFileSync(join(dir, 'config.json'), JSON.stringify({ version: 1 }))
+  writeFileSync(join(dir, 'secrets.json'), JSON.stringify({}), { mode: 0o600 })
+  writeFileSync(join(dir, 'oauth-apps.json'), JSON.stringify(apps), { mode: 0o600 })
+  const endpoint = (path: string, pkce: boolean) => ({ authorize: `${base}/authorize`, token: `${base}${path}`, pkce })
+  const flow = connectFlow({
+    envFile, now: () => 1_000_000,
+    endpoints: { google: endpoint('/google/token', true), github: endpoint('/github/token', true), slack: endpoint('/slack/token', false) },
+    userApi: `${base}/github/user`,
+  })
+  const row = (name: string) => connectorSetupRows(envFile, readSettings(envFile)).find(r => r.name === name)!
+  return { dir, envFile, flow, row, secretsFile: join(dir, 'secrets.json') }
+}
+
+const started = (r: unknown) => { assert.ok(r && typeof r === 'object' && 'url' in r, JSON.stringify(r)); return new URL(String((r as { url: string }).url)) }
+const GOOGLE = { access_token: 'g-access-1', refresh_token: 'g-refresh-1', scope: OAUTH_SCOPES.google.join(' ') }
+
+test('sign in with Google: the hub swaps the code for a token, saves it at mode 600, and the connector reads as on', async t => {
+  const p = await fakeProvider(t, () => GOOGLE)
+  const s = setup(p.base)
+  assert.equal(s.row('google').state, 'unset')
+  const link = started(s.flow.start('google', REDIRECT))
+  const done = await s.flow.finish({ state: link.searchParams.get('state')!, code: 'code-1' })
+  assert.deepEqual(done, { connector: 'google', state: 'on' })
+  const sent = p.seen[0]!
+  assert.deepEqual([sent.form.get('code'), sent.form.get('client_id'), sent.form.get('client_secret'), sent.form.get('redirect_uri'), sent.form.get('grant_type')], ['code-1', 'gid', 'gsecret', REDIRECT, 'authorization_code'])
+  assert.equal(link.searchParams.get('code_challenge'), (await import('../../core/oauth.ts')).pkceChallenge(sent.form.get('code_verifier')!))
+  assert.deepEqual(JSON.parse(readFileSync(s.secretsFile, 'utf8')).google, { access: 'g-access-1', refresh: 'g-refresh-1' })
+  assert.equal(statSync(s.secretsFile).mode & 0o777, 0o600)
+  assert.equal(s.row('google').state, 'on')
+  assert.ok(!JSON.stringify(done).includes('g-access-1'))
+})
+
+test('a declined consent leaves the connector off and says why, and the token endpoint is never called', async t => {
+  const p = await fakeProvider(t, () => GOOGLE)
+  const s = setup(p.base)
+  const link = started(s.flow.start('google', REDIRECT))
+  const done = await s.flow.finish({ state: link.searchParams.get('state')!, error: 'access_denied' })
+  assert.deepEqual(done, { refused: 'You declined the request, so nothing was connected.' })
+  assert.equal(p.seen.length, 0)
+  assert.equal(s.row('google').state, 'unset')
+  assert.equal(JSON.parse(readFileSync(s.secretsFile, 'utf8')).google, undefined)
+})
+
+test('a wrong state is refused, and a state works once', async t => {
+  const p = await fakeProvider(t, () => GOOGLE)
+  const s = setup(p.base)
+  const link = started(s.flow.start('google', REDIRECT))
+  const state = link.searchParams.get('state')!
+  assert.deepEqual(await s.flow.finish({ state: 'forged', code: 'c' }), { refused: 'This sign-in did not start in Kage, so Kage ignored it.' })
+  assert.equal(p.seen.length, 0)
+  assert.ok('connector' in await s.flow.finish({ state, code: 'c' }))
+  assert.ok('refused' in await s.flow.finish({ state, code: 'c' }))
+  assert.equal(p.seen.length, 1)
+})
+
+test('a sign-in left open past its time is refused', async t => {
+  const p = await fakeProvider(t, () => GOOGLE)
+  let now = 1_000_000
+  const s = setup(p.base)
+  const flow = connectFlow({ envFile: s.envFile, now: () => now, ttlMs: 600_000, endpoints: { google: { authorize: `${p.base}/a`, token: `${p.base}/t`, pkce: true }, github: { authorize: '', token: '', pkce: true }, slack: { authorize: '', token: '', pkce: false } }, userApi: '' })
+  const link = started(flow.start('google', REDIRECT))
+  now += 600_001
+  assert.deepEqual(await flow.finish({ state: link.searchParams.get('state')!, code: 'c' }), { refused: 'This sign-in did not start in Kage, so Kage ignored it.' })
+})
+
+test('a Google grant that skips Gmail or Calendar saves nothing', async t => {
+  const p = await fakeProvider(t, () => ({ ...GOOGLE, scope: 'openid email' }))
+  const s = setup(p.base)
+  const link = started(s.flow.start('google', REDIRECT))
+  const done = await s.flow.finish({ state: link.searchParams.get('state')!, code: 'c' })
+  assert.ok('refused' in done && /Gmail and Calendar/.test(done.refused))
+  assert.equal(s.row('google').state, 'unset')
+})
+
+test('with no client id for a provider, connect says so in plain words and opens nothing', async t => {
+  const p = await fakeProvider(t, () => GOOGLE)
+  const s = setup(p.base, {})
+  const r = s.flow.start('google', REDIRECT)
+  assert.deepEqual(r, { refused: 'Kage has no Google sign-in app on this Mac yet. Add your own app in oauth-apps.json, or wait for the Kage app.' })
+})
+
+test('only a loopback redirect from the app bridge is accepted', async t => {
+  const p = await fakeProvider(t, () => GOOGLE)
+  const s = setup(p.base)
+  for (const bad of ['https://evil.example.test/oauth/callback', 'http://127.0.0.1:8798/other', 'http://localhost:8798/oauth/callback', undefined]) assert.ok('refused' in s.flow.start('google', bad) , String(bad))
+})
+
+test('sign in with GitHub saves the token and the account, and the connector reads as on', async t => {
+  const p = await fakeProvider(t, path => path === '/github/user' ? { login: 'octo-test', id: 4242 } : { access_token: 'gh-token-1', scope: 'read:user' })
+  const s = setup(p.base)
+  const link = started(s.flow.start('github', REDIRECT))
+  assert.equal(await s.flow.finish({ state: link.searchParams.get('state')!, code: 'c' }).then(r => 'connector' in r), true)
+  assert.equal(p.seen.find(x => x.path === '/github/user') ? 'asked' : 'no', 'asked')
+  assert.equal(p.seen.find(x => x.path === '/github/user')?.auth, 'Bearer gh-token-1')
+  const { config, secrets } = readSettings(s.envFile)
+  assert.deepEqual([secrets.githubToken, config.connectors?.github?.login, config.connectors?.github?.userId], ['gh-token-1', 'octo-test', 4242])
+  assert.equal(s.row('github').state, 'on')
+})
+
+test('sign in with Slack saves the bot and user tokens, and the row names the app token it still needs', async t => {
+  const p = await fakeProvider(t, () => ({ ok: true, access_token: 'xoxb-test-1', authed_user: { access_token: 'xoxp-test-1' } }))
+  const s = setup(p.base)
+  const link = started(s.flow.start('slack', REDIRECT))
+  assert.equal(link.searchParams.get('code_challenge'), null)
+  await s.flow.finish({ state: link.searchParams.get('state')!, code: 'c' })
+  assert.deepEqual(readSettings(s.envFile).secrets.slack, { bot: 'xoxb-test-1', user: 'xoxp-test-1' })
+  assert.deepEqual(s.row('slack'), { name: 'slack', state: 'unset', missing: ['slack.app'], step: s.row('slack').step })
+})
+
+test('disconnect removes the tokens and the connector reads off again', async t => {
+  const p = await fakeProvider(t, () => GOOGLE)
+  const s = setup(p.base)
+  await s.flow.finish({ state: started(s.flow.start('google', REDIRECT)).searchParams.get('state')!, code: 'c' })
+  assert.deepEqual(s.flow.off('google'), { text: 'google is off. The grant stays in your Google account until you remove it at myaccount.google.com/permissions.' })
+  assert.equal(s.row('google').state, 'unset')
+  assert.equal(JSON.parse(readFileSync(s.secretsFile, 'utf8')).google, undefined)
+})
+
+test('whatsapp and voice have no sign-in, so connect says why', async t => {
+  const p = await fakeProvider(t, () => GOOGLE)
+  const s = setup(p.base)
+  assert.match((s.flow.start('whatsapp', REDIRECT) as { unsupported: string }).unsupported, /QR code/)
+  assert.deepEqual(s.flow.start('nonsense', REDIRECT), { refused: 'Kage cannot connect nonsense.' })
+})
