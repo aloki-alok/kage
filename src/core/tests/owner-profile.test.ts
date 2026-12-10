@@ -1,0 +1,94 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { emptyProfile, forget, insideHours, noteReply, profileBlock, record, toAsk, workWindow, phoneOfJid, parseProfile } from '../owner-profile.ts'
+
+const TZ = 'Asia/Kolkata'
+const at = (day: number, hhmm: string) => Date.parse(`2026-03-${String(day).padStart(2, '0')}T${hhmm}:00+05:30`)
+
+test('a fact keeps its source and time, and a weaker source never overwrites a stronger one', () => {
+  let p = record(emptyProfile(), 'phone', '+15550100', 'asked', 1)
+  p = record(p, 'phone', '+15550199', 'Slack profile', 2)
+  assert.deepEqual(p.facts.phone, { value: '+15550100', source: 'asked', at: 1 })
+  p = record(p, 'phone', '+15550123', 'asked', 3)
+  assert.equal(p.facts.phone?.value, '+15550123')
+})
+
+test('a known phone is not asked again, an unknown one is', () => {
+  const p = record(emptyProfile(), 'phone', '+15550100', 'Slack profile', 1)
+  assert.deepEqual(toAsk(p, ['phone', 'language']), ['language'])
+  assert.deepEqual(toAsk(forget(p, 'phone'), ['phone']), ['phone'])
+})
+
+test('with nothing learned, every hour is inside working hours', () => {
+  const p = emptyProfile()
+  assert.equal(workWindow(p), undefined)
+  assert.equal(insideHours(p, at(2, '03:00'), TZ), true)
+})
+
+test('a few replies are not enough to learn hours', () => {
+  let p = emptyProfile()
+  for (let d = 1; d <= 5; d++) p = noteReply(p, at(d, '10:00'), TZ)
+  assert.equal(workWindow(p), undefined)
+})
+
+function daytime() {
+  let p = emptyProfile()
+  for (let d = 1; d <= 6; d++) for (const h of ['09:30', '11:15', '13:40', '15:05', '17:20']) p = noteReply(p, at(d, h), TZ)
+  return p
+}
+
+test('replies across the day learn a daytime window, and 03:00 sits outside it', () => {
+  const p = daytime()
+  assert.equal(insideHours(p, at(8, '10:00'), TZ), true)
+  assert.equal(insideHours(p, at(8, '03:00'), TZ), false)
+  assert.equal(insideHours(p, at(8, '23:00'), TZ), false)
+})
+
+test('a reply at 23:00 for a week moves the learned window to include 23:00', () => {
+  let p = daytime()
+  for (let d = 10; d <= 16; d++) p = noteReply(p, at(d, '23:00'), TZ)
+  assert.equal(insideHours(p, at(17, '23:00'), TZ), true)
+  assert.equal(insideHours(p, at(17, '03:00'), TZ), false)
+})
+
+test('the window is read in the owner time zone, not the machine one', () => {
+  const p = daytime()
+  assert.equal(insideHours(p, Date.parse('2026-03-08T04:30:00Z'), 'Asia/Kolkata'), true)
+  assert.equal(insideHours(p, Date.parse('2026-03-08T04:30:00Z'), 'America/Los_Angeles'), false)
+})
+
+test('the profile block lists known facts with their source and names what is still unknown', () => {
+  let p = record(emptyProfile(), 'name', 'Sam', 'Slack profile', 1)
+  p = record(p, 'timezone', TZ, 'this Mac', 1)
+  const block = profileBlock(p)
+  assert.match(block, /Name: Sam \(Slack profile\)/)
+  assert.match(block, /Time zone: Asia\/Kolkata \(this Mac\)/)
+  assert.match(block, /Not known yet: .*phone/)
+  assert.match(block, /Working hours: not learned yet/)
+})
+
+test('the block never prints the phone number itself', () => {
+  const p = record(emptyProfile(), 'phone', '+15550100', 'asked', 1)
+  assert.doesNotMatch(profileBlock(p), /5550100/)
+  assert.match(profileBlock(p), /Phone: known \(asked\)/)
+})
+
+test('the block shows the learned window', () => {
+  const p = record(daytime(), 'timezone', TZ, 'Slack profile', 1)
+  assert.match(profileBlock(p), /Working hours \(learned from when they reply\): \d{2}:00 to \d{2}:00/)
+})
+
+test('a phone number is read from a WhatsApp id, and a lid is not a number', () => {
+  assert.equal(phoneOfJid('15550100:12@s.whatsapp.net'), '+15550100')
+  assert.equal(phoneOfJid('15550100@c.us'), '+15550100')
+  assert.equal(phoneOfJid('1234567890123@lid'), undefined)
+  assert.equal(phoneOfJid(undefined), undefined)
+})
+
+test('a stored profile with bad data parses to a clean one', () => {
+  assert.deepEqual(parseProfile('nope'), emptyProfile())
+  const p = parseProfile({ facts: { phone: { value: 5, source: 'asked', at: 1 }, name: { value: 'Sam', source: 'asked', at: 1 }, bogus: { value: 'x', source: 'asked', at: 1 } }, replies: [1, 2] })
+  assert.equal(p.facts.phone, undefined)
+  assert.equal(p.facts.name?.value, 'Sam')
+  assert.equal(p.replies.length, 24)
+})

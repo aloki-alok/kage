@@ -1,0 +1,101 @@
+export type Source = 'asked' | 'Slack profile' | 'WhatsApp' | 'learned' | 'this Mac'
+export type FactKey = 'name' | 'home' | 'phone' | 'timezone' | 'language' | 'tone' | 'team'
+export type Fact = { value: string; source: Source; at: number }
+export type Profile = { facts: Partial<Record<FactKey, Fact>>; replies: number[] }
+
+export const FACTS: Record<FactKey, string> = {
+  name: 'Name', home: 'Home', phone: 'Phone', timezone: 'Time zone', language: 'Language', tone: 'How they like replies', team: 'Who they work with',
+}
+const RANK: Record<Source, number> = { asked: 5, 'Slack profile': 4, WhatsApp: 3, learned: 2, 'this Mac': 1 }
+const HIDDEN: FactKey[] = ['phone']
+const MIN_REPLIES = 20
+const SHARE = 0.1
+const HALVE_AT = 1000
+
+export const emptyProfile = (): Profile => ({ facts: {}, replies: new Array<number>(24).fill(0) })
+
+export function record(p: Profile, key: FactKey, value: string, source: Source, at: number): Profile {
+  const old = p.facts[key]
+  const clean = value.trim()
+  if (!clean || (old && RANK[source] < RANK[old.source])) return p
+  return { ...p, facts: { ...p.facts, [key]: { value: clean, source, at } } }
+}
+
+export function forget(p: Profile, key: FactKey): Profile {
+  const { [key]: _, ...facts } = p.facts
+  return { ...p, facts }
+}
+
+export const toAsk = (p: Profile, keys: readonly FactKey[]): FactKey[] => keys.filter(k => !p.facts[k])
+
+export function parseProfile(raw: unknown): Profile {
+  const out = emptyProfile()
+  if (!raw || typeof raw !== 'object') return out
+  const { facts, replies } = raw as { facts?: Record<string, Partial<Fact>>; replies?: unknown[] }
+  for (const [k, f] of Object.entries(facts ?? {})) {
+    if (k in FACTS && typeof f?.value === 'string' && f.source !== undefined && f.source in RANK && typeof f.at === 'number') out.facts[k as FactKey] = { value: f.value, source: f.source, at: f.at }
+  }
+  if (Array.isArray(replies)) for (let i = 0; i < 24; i++) { const n = Number(replies[i]); out.replies[i] = Number.isFinite(n) && n > 0 ? Math.floor(n) : 0 }
+  return out
+}
+
+export function hourIn(at: number, tz: string): number {
+  return Number(new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', hourCycle: 'h23' }).formatToParts(at).find(x => x.type === 'hour')!.value)
+}
+
+export function noteReply(p: Profile, at: number, tz: string): Profile {
+  let replies = p.replies.slice()
+  replies[hourIn(at, tz)]!++
+  if (replies.reduce((a, b) => a + b, 0) > HALVE_AT) replies = replies.map(n => Math.floor(n / 2))
+  return { ...p, replies }
+}
+
+export function workWindow(p: Profile): boolean[] | undefined {
+  const total = p.replies.reduce((a, b) => a + b, 0)
+  if (total < MIN_REPLIES) return undefined
+  return p.replies.map((_, h) => (p.replies[(h + 23) % 24]! + p.replies[h]! + p.replies[(h + 1) % 24]!) / total >= SHARE)
+}
+
+export function insideHours(p: Profile, now: number, tz: string): boolean {
+  const w = workWindow(p)
+  return !w || w[hourIn(now, tz)]!
+}
+
+export function ownerZone(p: Profile): string {
+  return p.facts.timezone?.value ?? Intl.DateTimeFormat().resolvedOptions().timeZone
+}
+
+const pad = (h: number) => `${String(h % 24).padStart(2, '0')}:00`
+
+function runs(w: boolean[]): string {
+  if (w.every(Boolean)) return 'any hour'
+  const out: string[] = []
+  for (let h = 0; h < 24; h++) {
+    if (!w[h] || w[(h + 23) % 24]) continue
+    let e = h
+    while (w[(e + 1) % 24]) e++
+    out.push(`${pad(h)} to ${pad(e + 1)}`)
+  }
+  return out.join(', ')
+}
+
+export function profileBlock(p: Profile): string {
+  const keys = Object.keys(FACTS) as FactKey[]
+  const lines = keys.flatMap(k => {
+    const f = p.facts[k]
+    return f ? [`- ${FACTS[k]}: ${HIDDEN.includes(k) ? 'known' : f.value} (${f.source})`] : []
+  })
+  const w = workWindow(p)
+  const missing = keys.filter(k => !p.facts[k]).map(k => FACTS[k].toLowerCase())
+  return [
+    'What Kage knows about the owner. Each fact says where it came from. Nothing else about them is known, so never assume it.',
+    ...lines,
+    w ? `- Working hours (learned from when they reply): ${runs(w)}, in their time zone` : '- Working hours: not learned yet',
+    missing.length ? `Not known yet: ${missing.join(', ')}. When a task needs one, look for it first. Ask the owner once only if you cannot find it, then save it with the owner_profile tool.` : '',
+  ].filter(Boolean).join('\n')
+}
+
+export function phoneOfJid(jid: string | undefined): string | undefined {
+  const m = /^(\d{7,15})(?::\d+)?@(?:s\.whatsapp\.net|c\.us)$/.exec(jid ?? '')
+  return m ? `+${m[1]}` : undefined
+}
