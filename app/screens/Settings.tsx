@@ -14,6 +14,7 @@ import type { Runner } from '../hub-client/health.ts';
 import { ageLabel } from '../hub-client/sidebar.ts';
 import { usd, useSpend } from './Details.tsx';
 import type { SettingsState } from './useSettings.ts';
+import { chooseTheme, savedTheme, type Theme } from '../host/theme.ts';
 import styles from './Settings.module.css';
 
 const VIA: Record<'sdk' | 'panes', string> = { sdk: 'Agent SDK, with the kage plugin', panes: 'Terminal panes' };
@@ -117,6 +118,20 @@ function ClaudeGroup({ view, runner, checking, onCheck }: CodeProps) {
   );
 }
 
+const THEMES = [{ value: 'system', label: 'Match Mac' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }] as const;
+
+function AppearanceGroup() {
+  const [theme, setTheme] = useState(savedTheme);
+  const pick = (next: Theme) => { setTheme(next); chooseTheme(next); };
+  return (
+    <FormGroup title="Appearance">
+      <FormRow label="Theme" description="Match Mac follows your Mac's light or dark setting.">
+        <Segmented label="Theme" options={THEMES} value={theme} onChange={pick} />
+      </FormRow>
+    </FormGroup>
+  );
+}
+
 type SettingsProps = { side: SideParts; settings: SettingsState; runner: Runner; checking: boolean; onCheck: () => void; onWelcome: () => void };
 
 export function Settings({ side, settings, runner, checking, onCheck, onWelcome }: SettingsProps) {
@@ -135,6 +150,7 @@ export function Settings({ side, settings, runner, checking, onCheck, onWelcome 
             <ClaudeGroup view={view} runner={runner} checking={checking} onCheck={onCheck} />
           </>
         )}
+        <AppearanceGroup />
         <FormGroup title="Welcome">
           <FormRow label="Show the welcome again" description="Go through the first-run steps again. Nothing is saved.">
             <Button onClick={onWelcome}>Show</Button>

@@ -86,4 +86,5 @@ code, pre, kbd { font-feature-settings: "calt" 0, "liga" 0; }
 svg { display: block; }
 button { font: inherit; color: inherit; background: none; border: 0; cursor: default; text-align: left; }
 
-@media (prefers-color-scheme: dark) { img[src$="/logos/github.svg"] { filter: invert(1); } }
+@media (prefers-color-scheme: dark) { :root:not([data-theme=light]) img[src$="/logos/github.svg"] { filter: invert(1); } }
+[data-theme=dark] img[src$="/logos/github.svg"] { filter: invert(1); }

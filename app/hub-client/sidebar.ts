@@ -7,7 +7,7 @@ export type KageletBrief = {
   kind: 'kagelet'; name: string; state: string; error?: string; cron?: string; after?: string; tools: string[]; lastRun?: number; next?: number;
   costToday: number; avg7: number; summary?: string; needs?: string; why?: string; model?: string;
 };
-export type SideRow = { kind: RowKind; key: string; title: string; sub?: string; mark: RowMark; connector?: string; meta: string; opens?: string[]; info?: JobInfo | KageletBrief; pinned?: true; muted?: true };
+export type SideRow = { kind: RowKind; key: string; title: string; sub?: string; mark: RowMark; connector?: string; meta: string; opens?: string[]; info?: JobInfo | KageletBrief; pinned?: true; muted?: true; older?: true };
 export type ChatGroup = { title: 'Working' | 'Today' | 'This week' | 'Older'; rows: SideRow[] };
 export type Sidebar = { pinned: SideRow; needs: SideRow[]; chats: ChatGroup[]; known: string[]; jobs: SideRow[]; kagelets: SideRow[]; connectors: SideRow[]; mine: string[]; archived: SideRow[] };
 export const MAIN_ROW: SideRow = { kind: 'main', key: MAIN_CHAT, title: 'Kage', mark: 'idle', meta: '', opens: [MAIN_CHAT] };
@@ -46,7 +46,7 @@ function chatGroups(rows: Fields[], now: number): ChatGroup[] {
     return [{ at, row }];
   }).sort((a, b) => b.at - a.at);
   const titles: ChatGroup['title'][] = ['Working', 'Today', 'This week', 'Older'];
-  return titles.map(title => ({ title, rows: chats.filter(c => groupOfRow(c.row, c.at, now) === title).map(c => c.row) })).filter(g => g.rows.length);
+  return titles.map(title => ({ title, rows: chats.filter(c => groupOfRow(c.row, c.at, now) === title).map(c => (title === 'Older' ? { ...c.row, older: true as const } : c.row)) })).filter(g => g.rows.length);
 }
 
 function archivedChats(rows: Fields[], now: number): SideRow[] {
@@ -184,7 +184,12 @@ export function sidebarSections(sidebar: Sidebar): SidebarSections {
   };
 }
 
+const ALWAYS_SHOWN: readonly RowMark[] = ['work', 'needs', 'failed'];
+
 export function capRows(rows: SideRow[], limit: number, open: string | undefined): { shown: SideRow[]; hidden: number } {
-  const shown = rows.filter((row, i) => i < limit || rowId(row) === open);
+  const stays = (row: SideRow) => row.pinned === true || ALWAYS_SHOWN.includes(row.mark) || rowId(row) === open;
+  const room = Math.max(0, limit - rows.filter(stays).length);
+  const recent = new Set(rows.filter(row => !stays(row) && !row.older).slice(0, room));
+  const shown = rows.filter(row => stays(row) || recent.has(row));
   return { shown, hidden: rows.length - shown.length };
 }

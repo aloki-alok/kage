@@ -172,8 +172,8 @@ export function App() {
   const inbox = <InboxPane alerts={alerts} tab={inboxTab} onTab={setInboxTab} cards={cards} placeOf={placeOf} onAnswered={answered} onDecide={decide} onSettings={() => setView('settings')} />;
   const side = sidebar ? sideParts({
     nav, sidebar, home: homeStatus(sidebar, cards.length), selected: view === 'decide' ? decisions.current?.id : view !== 'row' || !row ? undefined : rowId(row),
-    composing: view === 'new', onNew: ready ? compose : undefined, onSelect: open, connectorsOpen: view === 'connectors', onConnectors: () => setView('connectors'),
-    ownerName: settings.view.ownerName, settingsOpen: view === 'settings', onSettings: () => setView('settings'), inbox, manage, hidden: sideHidden, onShow: () => setHidden(false), onCollapse: () => setHidden(true),
+    composing: view === 'new', onNew: ready ? compose : undefined, onSelect: open, onConnectors: () => setView('connectors'),
+    ownerName: settings.view.ownerName, onSettings: () => setView('settings'), inbox, manage, hidden: sideHidden, onShow: () => setHidden(false), onCollapse: () => setHidden(true),
   }) : { body: undefined };
 
   const screen = (): ReactNode => {
