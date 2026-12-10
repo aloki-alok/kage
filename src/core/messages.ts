@@ -73,3 +73,10 @@ const KINDS: Record<NoticeId, NoticeKind> = {
 export const ownerNotice = (id: keyof typeof BUILT_ELSEWHERE, text: string) => remember(id, text)
 export const noticeOf = (text: string) => said.get(text) ?? 'other'
 export const noticeKind = (text: string): NoticeKind => KINDS[said.get(text) as NoticeId] ?? 'notice'
+const URGENT_MARK = ':exclamation: '
+const PERSON_WAITING = ['afkHeld', 'emailHeld', 'whatsappHeld']
+export const parkable = (text: string): boolean => {
+  const id = said.get(text) as NoticeId
+  const k = KINDS[id]
+  return (k === 'notice' || k === 'result') && !PERSON_WAITING.includes(id) && !text.startsWith(URGENT_MARK)
+}

@@ -28,7 +28,7 @@ type Options = {
   mem: { own: string; owner: string }; project: string
   kagelets: string; kmem: ReturnType<typeof kageletMemory>; hasSdk: boolean
   store: Store; ledgers: Ledgers; placeOf: (key: string) => string
-  paused: () => boolean; quiet: (now: number) => boolean
+  paused: () => boolean; quiet: (now: number) => boolean; off?: (now: number) => boolean | undefined
   deliver: (c: Conversation, task: Task, place: string, lane: Lane) => string | undefined
   toSession: (key: string, task: Task) => string | undefined
   limits: () => DreamLimits
@@ -59,7 +59,7 @@ const linkedWorkOrNone = (o: Options, since: string, now: number) => linkedWork(
 async function dream(d: Dreams, now: number) {
   const { o } = d
   const last = Number(readFile(d.dreamt).trim()) || undefined
-  if (o.paused() || !dreamDue(now, last, o.quiet(now))) return
+  if (o.paused() || !dreamDue(now, last, o.quiet(now), o.off?.(now))) return
   const snap = snapshotMemory(o.mem.own, now)
   const since = Math.max(last ?? 0, now - DAY)
   const file = (id: string) => `${o.project}/${id}.jsonl`

@@ -139,7 +139,9 @@ function sendTo({ o }: Hub, live: Live) {
     const from = senderOf(m), answered = live.sawState && s.state === 'idle' && !live.unseen
     if (from === 'owner' && !full && live.sawState && s.state !== 'idle' && !s.turn.length) { s.ownerTools = s.ownerThread = true; s.held.push(m); return }
     s.ownerTools ||= from === 'owner'; s.ownerThread ||= from === 'owner'; s.sender = answered || !s.turn.length ? from : lowest([lowestSender(s.turn.map(x => x.task)), from])
-    const shown = from === 'owner' && s.sender !== 'owner' ? { ...m, content: `${OWNER_MID_TURN}\n${m.content}` } : m
+    const midTurn = from === 'owner' && s.sender !== 'owner' ? { ...m, content: `${OWNER_MID_TURN}\n${m.content}` } : m
+    const profile = from === 'owner' && !m.job && !m.scheduled && !m.need && !m.handoff && !m.agent && !key.includes('#side-') ? s.kage.profile?.() : undefined
+    const shown = profile ? { ...midTurn, content: `${midTurn.content}\n\n${profile}` } : midTurn
     const reopen = s.ownerTools && !full && s.state === 'idle' && (live.sawState ? !live.unseen : !s.turn.length)
     if (reopen && s.turn.length) o.onTurn?.(key, s.turn.splice(0).map(x => x.task), undefined, true)
     const uuid = randomUUID(); s.turn.push({ task: m, mid: s.state !== 'idle', uuid })

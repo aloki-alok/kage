@@ -1,6 +1,6 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { actOn, awayCommand, BURST, CALL_GAP, decideAfk, MAX_REPLIES, noteMention, notePing, outsider, noteOf, parseTriage, restoreTo, untilOf, type Afk, type Ping, type Urgency, type Watch } from '../afk.ts'
+import { standInPrompt, actOn, awayCommand, BURST, CALL_GAP, decideAfk, MAX_REPLIES, noteMention, notePing, outsider, noteOf, parseTriage, restoreTo, untilOf, type Afk, type Ping, type Urgency, type Watch } from '../afk.ts'
 
 const OWNER = 'UOWNER001'
 const BOT = 'UBOT00001'
@@ -186,5 +186,20 @@ describe('noteOf: the owner\'s line for a message', () => {
   test('one short line of the newest message', () => {
     assert.equal(noteOf('Maya', 'can you\nreview  #42'), 'Maya: can you review #42')
     assert.equal(noteOf('Maya', 'x'.repeat(300)).length, 140)
+  })
+})
+
+describe('the stand-in prompt does not assume a phone call', () => {
+  const base = { owner: 'Sam', title: 'Kage', until: '6pm', note: '', place: '#ops', from: 'Ana', convo: 'hi' }
+  test('with a dialer it says the owner gets a call', () => {
+    const { system } = standInPrompt({ ...base, calls: true })
+    assert.match(system, /gets a phone call/)
+    assert.match(system, /calling Sam now/)
+  })
+  test('with no dialer it says the owner gets a message', () => {
+    const { system } = standInPrompt({ ...base, calls: false })
+    assert.doesNotMatch(system, /phone call\.|calling Sam/)
+    assert.match(system, /direct message/)
+    assert.match(system, /messaging Sam now/)
   })
 })

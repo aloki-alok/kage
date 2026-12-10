@@ -34,6 +34,7 @@ type Options = {
   ping: Parameters<typeof startJobEvents>[0]['ping']
   say: (text: string) => Promise<boolean>
   ownerAnswer: (a: { code: string; behavior: 'allow' | 'deny' }) => void
+  ownerSpoke?: (at: number) => void
   NAME: string; CODE: string; DIR: string; d: Dispatcher<ToSession>; inbox: Inbox; emails: string[]
   deliver: (c: Conversation, task: Task, place: string, lane?: Lane, by?: string) => Delivery
   placeOf: (key: string) => string; failed: (m: ToSession) => void
@@ -148,7 +149,7 @@ function startWhatsapp(o: Options) {
   return conn.whatsapp?.on !== false && secrets.waha?.WAHA_API_KEY ? startWhatsApp({
     dir: DIR, name: NAME, owner: slack.ownerName, waha: secrets.waha, whatsapp: conn.whatsapp ?? {}, inbox,
     notify: text => void slack.notifyOwner(text),
-    memory: conn.whatsapp?.memory || `${DIR}/wa-notes`, ownerAnswer: o.ownerAnswer,
+    memory: conn.whatsapp?.memory || `${DIR}/wa-notes`, ownerAnswer: o.ownerAnswer, ownerSpoke: o.ownerSpoke,
     onTask(t) {
       const task = taskAsOwner({
         content: t.content,

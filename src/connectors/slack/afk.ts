@@ -17,6 +17,7 @@ type Options = {
   placeOf: (channel: string) => Promise<string>
   nameOf: (id?: string) => Promise<string>
   call?: (reason: string) => Promise<string>
+  zone?: () => string
   jev?: JevAfk
   handOff?: (m: SlackMessage, brief: string) => Promise<boolean>
 }
@@ -60,7 +61,7 @@ async function setStatus(o: Options, s: Status) {
 async function afkOn(away: Away, c: Extract<AfkCommand, { kind: 'afk' }>): Promise<string> {
   const { o, state } = away
   const u = await o.user.users.info({ user: o.ids.owner }).catch(() => null)
-  const tz = (u?.user as { tz?: string } | undefined)?.tz || 'UTC'
+  const tz = (u?.user as { tz?: string } | undefined)?.tz || o.zone?.() || 'UTC'
   const now = Date.now()
   const until = untilOf(c, now, tz)
   const ours = `Away until ${when(until, tz)}. ${o.title} is covering`
@@ -146,7 +147,7 @@ async function handedOff(away: Away, s: State, key: string, msg: SlackMessage, b
 async function standIn(o: Options, before: State, x: { who: string; place: string; all: string; text: string }): Promise<Answer | null> {
   const until = when(before.until, before.tz)
   const j = await o.jev?.({ owner: o.ownerName, place: x.place, from: x.who, convo: x.all })
-  const sp = standInPrompt({ owner: o.ownerName, title: o.title, until, note: before.note, place: x.place, from: x.who, convo: x.all })
+  const sp = standInPrompt({ owner: o.ownerName, title: o.title, until, note: before.note, place: x.place, from: x.who, convo: x.all, calls: !!o.call })
   const claudeOut = !j || j.lookup ? await claudeOnce({ model: o.model, system: sp.system, prompt: sp.prompt, cwd: o.memory, tools: 'Read,Grep,Glob,Bash', allowed: GH }).then(parseTriage, e => { if (!j) throw e; return null }) : null
   return j
     ? { urgency: j.urgency, waits: j.waits, note: noteOf(x.who, x.text), reply: claudeOut?.reply ?? '' }

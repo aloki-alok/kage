@@ -1,3 +1,4 @@
+import { phoneOfJid } from '../core/owner-profile.ts'
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import type { RequestListener } from 'node:http'
@@ -50,7 +51,7 @@ export function wahaHandler(hmac: string, inbox: Inbox, run: (p: WahaPayload, so
   }
 }
 
-type Options = { ownerAnswer?: (a: { code: string; behavior: 'allow' | 'deny' }) => void; dir: string; name: string; owner: string; waha: Record<string, string>; whatsapp: { wahaUrl?: string | null; model?: string | null; hookHost?: string | null; hookPort?: number }; memory: string; inbox: Inbox; onTask: (t: WaTask) => void; notify: (text: string) => void }
+type Options = { ownerSpoke?: (at: number) => void; ownerAnswer?: (a: { code: string; behavior: 'allow' | 'deny' }) => void; dir: string; name: string; owner: string; waha: Record<string, string>; whatsapp: { wahaUrl?: string | null; model?: string | null; hookHost?: string | null; hookPort?: number }; memory: string; inbox: Inbox; onTask: (t: WaTask) => void; notify: (text: string) => void }
 type Chats = {
   o: Options; url: string; model: string; room: string
   armed: Map<string, Arming & { brief: string }>; busy: Map<string, boolean>
@@ -120,6 +121,7 @@ async function onEvent(ch: Chats, p: WahaPayload, source?: string, replayed = fa
   const { o, armed } = ch
   const m = fromWaha(p)
   if (!m.chat) return
+  if (m.fromMe && !m.viaApi && !replayed && m.text) o.ownerSpoke?.(Date.now())
   if (o.ownerAnswer && ownerAnswer(m, [m.chat, ...m.to ? [m.to] : []])) {
     const me = await api(ch, '/api/sessions/default/me').then(r => r as { id?: string; lid?: string } | null, () => null)
     const a = ownerAnswer(m, [me?.id, me?.lid].filter((x): x is string => !!x))
@@ -180,4 +182,11 @@ export function bridgeClock(o: { on: boolean; minutes?: number; look: () => Prom
     starting = r.starting
     o.state.save(DOWN, r.down || undefined)
   } }]
+}
+
+export async function wahaOwnerPhone(url: string, key: string): Promise<string | undefined> {
+  try {
+    const r = await fetch(`${url}/api/sessions/default/me`, { headers: { 'X-Api-Key': key }, signal: AbortSignal.timeout(5_000) })
+    return phoneOfJid(((await r.json()) as { id?: string } | null)?.id)
+  } catch (e) { log('whatsapp own number not read', e); return undefined }
 }

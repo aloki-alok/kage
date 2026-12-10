@@ -69,6 +69,16 @@ test('the owner call needs a dialer command and voice, passes the call code and 
   assert.equal(await callOwner('exit 3', voice, 'r'), 'dialer exited 3')
 })
 
+test('the owner call hands the dialer the phone from the profile, and still dials with none known', async () => {
+  const voice = { issueCode: () => '1234' }
+  const dir = mkdtempSync(join(tmpdir(), 'kage-call-'))
+  const cmd = `printf "[%s]" "$KAGE_CALL_PHONE" > ${dir}/out`
+  assert.equal(await callOwner(cmd, voice, 'r', '+15550100'), '')
+  assert.equal(readFileSync(join(dir, 'out'), 'utf8'), '[+15550100]')
+  assert.equal(await callOwner(cmd, voice, 'r'), '')
+  assert.equal(readFileSync(join(dir, 'out'), 'utf8'), '[]')
+})
+
 test('a person call passes who and why, never an owner call code, and reports a failing dialer', async () => {
   assert.equal(await callPerson(undefined, 'sam', 'r'), 'no connectors.call.command')
   const dir = mkdtempSync(join(tmpdir(), 'kage-call-'))
