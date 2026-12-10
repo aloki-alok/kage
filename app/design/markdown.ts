@@ -9,7 +9,7 @@ export type Block =
   | { kind: 'table'; head: Span[][]; rows: Span[][][] }
   | { kind: 'quote'; blocks: Block[] };
 
-const INLINE = /`([^`\n]+)`|\*\*([^*\n]+)\*\*|\*([^*\s][^*\n]*)\*|(?<![\w])_([^_\s][^_\n]*)_(?![\w])|\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)|<(https?:\/\/[^|>\s]+)(?:\|([^>\n]+))?>|<@([A-Z0-9]+)>|<#([A-Z0-9]+)\|([^>\n]+)>|(https?:\/\/(?:(?!&[lg]t;)[^\s<>|])*(?!&[lg]t;)[^\s<>|.,);:])|(?<![\w])~([^~\s][^~\n]*)~(?![\w])/g;
+const INLINE = /`([^`\n]+)`|\*\*([^*\n]+)\*\*|\*([^*\s][^*\n]*)\*|(?<![\w])_([^_\s][^_\n]*)_(?![\w])|\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)|<(https?:\/\/[^|>\s]+)(?:\|([^>\n]+))?>|<@([A-Z0-9]+)>|<#([A-Z0-9]+)\|([^>\n]+)>|(https?:\/\/(?:(?!&[lg]t;)[^\s<>|])*(?!&[lg]t;)[^\s<>|.,);:])|(?<![\w])~([^~\s][^~\n]*)~(?![\w])|<!(here|channel|everyone)(?:\|[^>\n]*)?>|<(?!(?:javascript|data|vbscript):)[^<>|\n]+\|([^>\n]+)>/g;
 
 const ENTITY: Record<string, string> = { '&lt;': '<', '&gt;': '>', '&amp;': '&' };
 const unescape = (text: string) => text.replace(/&(?:lt|gt|amp);/g, e => ENTITY[e]!);
@@ -24,6 +24,8 @@ function spanOf(m: RegExpExecArray): Span {
   if (m[10] !== undefined) return { kind: 'text', text: `#${unescape(m[11]!)}` };
   if (m[12] !== undefined) return { kind: 'link', text: unescape(m[12]), href: unescape(m[12]) };
   if (m[13] !== undefined) return { kind: 'strike', text: unescape(m[13]) };
+  if (m[14] !== undefined) return { kind: 'text', text: `@${m[14]}` };
+  if (m[15] !== undefined) return { kind: 'text', text: unescape(m[15]) };
   return { kind: 'link', text: unescape(m[8] ?? m[7]!), href: unescape(m[7]!) };
 }
 

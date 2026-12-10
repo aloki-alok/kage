@@ -149,3 +149,9 @@ test('a bare URL stops before an escaped > and keeps an escaped & in its query',
     { kind: 'link', text: 'https://x.dev/?a=1&b=2', href: 'https://x.dev/?a=1&b=2' },
   ])
 })
+
+test('a Slack link with a label shows the label, a mail link shows the address, and a broadcast reads as @here', () => {
+  assert.deepEqual(markdownSpans('<DM with Kage|Remove pricing exp 3> (since 12-06)'), [{ kind: 'text', text: 'Remove pricing exp 3' }, { kind: 'text', text: ' (since 12-06)' }])
+  assert.deepEqual(markdownSpans('mail <mailto:a@b.io|a@b.io> now'), [{ kind: 'text', text: 'mail ' }, { kind: 'text', text: 'a@b.io' }, { kind: 'text', text: ' now' }])
+  assert.deepEqual(markdownSpans('<!here> ship it'), [{ kind: 'text', text: '@here' }, { kind: 'text', text: ' ship it' }])
+})
