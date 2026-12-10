@@ -236,6 +236,7 @@ What `kage app` opens in your browser.
 | Setting | Default | Effect |
 |---|---|---|
 | `app.port` | `8798` | The port the app listens on, on this computer only. Change it when another program holds `8798`, then run `kage app stop` and `kage app`. |
+| `app.notifications` | on | Whether the Mac app shows a desktop notification when Kage needs you. The app's Settings page and its first run change it. |
 
 ## Telemetry
 

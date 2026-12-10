@@ -81,6 +81,7 @@ type Options = Replies & {
   update?: (stable: boolean) => Promise<Updated>
   jobs?: (m: unknown) => { text: string } | { refused: string }
   thread?: (m: Msg) => ThreadAnswer
+  settings?: { read: () => object; save: (body: unknown) => object; profile: (body: unknown) => object }
 }
 type Link = { d: Dispatcher<ToSession>; o: Options; dir: string; owned: Set<string> }
 type Conn = { sock: Socket; key: string; held: string; send: (m: ToSession) => void }
@@ -122,6 +123,8 @@ function free({ d, o, dir }: Link, key: string) {
   d.release(key, Date.now()).forEach(o.failed)
 }
 
+const ENVELOPE = ['type', 'via', 'ownerKey', 'readToken', 'watching', 'linkToken']
+const fieldsOf = (m: Msg) => Object.fromEntries(Object.entries(m).filter(([k]) => !ENVELOPE.includes(k)))
 const answer = (c: Conn, type: string, r: object) => c.sock.write(JSON.stringify({ type, ...r }) + '\n')
 
 type Command = { from: 'owner' | 'read' | 'update' | 'session'; run: (l: Link, c: Conn, m: Msg) => void }
@@ -190,6 +193,9 @@ const COMMANDS: Record<string, Command> = {
     answer(c, 'start', !m.text.trim() ? { refused: 'empty message' } : o.start?.(m.text) ?? { refused: 'this hub cannot start chats' })
   }),
   thread: owner(({ o }, c, m) => answer(c, 'thread', o.thread ? o.thread(m) : { refused: 'this hub cannot change threads' })),
+  settings: owner(({ o }, c) => answer(c, 'settings', o.settings ? o.settings.read() : { refused: 'this hub cannot show settings' })),
+  'settings-save': owner(({ o }, c, m) => answer(c, 'settings-save', o.settings ? o.settings.save(fieldsOf(m)) : { refused: 'this hub cannot change settings' })),
+  profile: owner(({ o }, c, m) => answer(c, 'profile', o.settings ? o.settings.profile(fieldsOf(m)) : { refused: 'this hub cannot change the owner profile' })),
   job: owner(({ o }, c, m) => answer(c, 'job', o.jobs ? o.jobs(m) : { refused: 'this hub cannot change jobs from the terminal' })),
   away: owner((l, c, m) => away(l, c, m as { back?: unknown; until?: unknown; minutes?: unknown; note?: unknown })),
   say: owner((l, c, m) => { if (typeof m.text === 'string') say(l, c, m.text, m as { channel?: unknown; thread_ts?: unknown }) }),
