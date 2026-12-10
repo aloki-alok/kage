@@ -1,6 +1,6 @@
 import { chmodSync, mkdirSync, readdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { createServer, type Socket } from 'node:net'
-import type { connectorRows } from '../core/connect.ts'
+import type { ConnectorRow } from '../core/connect.ts'
 import type { AppCard, ChatCursor } from '../core/app-contract.ts'
 import type { ChatPage } from './chat-page.ts'
 import type { OwnerNote } from './owner-notes.ts'
@@ -67,7 +67,7 @@ type Options = Replies & {
   threads?: () => ReturnType<typeof threadRows>
   waiting?: () => ReturnType<typeof waitingRows>
   jobRows?: () => { jobs: ReturnType<typeof scheduleRows>; kagelets: KageletRow[]; archivedKagelets?: KageletRow[] }
-  connectors?: () => ReturnType<typeof connectorRows>
+  connectors?: () => ConnectorRow[]
   chat?: (key: string, at?: ChatCursor) => ({ session: string } & ChatPage) | { refused: string }
   cards?: () => AppCard[]
   notes?: () => OwnerNote[]

@@ -1,5 +1,6 @@
 import { WebClient } from '@slack/web-api'
-import { connectorRows, connectorStates } from '../core/connect.ts'
+import type { ClaudeFacts } from '../core/claude-google.ts'
+import { type ConnectorRow, connectorRows, connectorStates, googleRows } from '../core/connect.ts'
 import { checkSettings, type Config, type Secrets } from '../core/config.ts'
 import { SLACK_PORT, slackTransport } from '../core/slack-transport.ts'
 import { envFilePath, readSettings, SLACK_API } from '../runtime/config-files.ts'
@@ -35,10 +36,14 @@ export function load() {
   }
 }
 
-export function connectorSetupRows(envFile: string, loaded: { config: Config; secrets: Secrets }, trouble: Parameters<typeof connectorStates>[0]['trouble'] = {}) {
+export function connectorSetupRows(envFile: string, loaded: { config: Config; secrets: Secrets }, trouble: Parameters<typeof connectorStates>[0]['trouble'] = {}, claude?: ClaudeFacts): ConnectorRow[] {
   let settings = loaded
   try { settings = readSettings(envFile) } catch (error) {
     log('could not read connector settings', error instanceof Error ? error.name : 'unknown error')
   }
-  return connectorRows(connectorStates({ config: settings.config, secrets: settings.secrets, trouble }))
+  const states = connectorStates({ config: settings.config, secrets: settings.secrets, trouble, claude })
+  const rows = connectorRows(states)
+  if (!claude) return rows
+  const [gmail, calendar] = googleRows(states, claude, !!settings.secrets.google?.refresh).map(g => ({ ...g, ...g.state === 'trouble' && { reason: g.step } }))
+  return [...rows.map(r => r.name === 'google' ? { ...r, ...gmail } : r), calendar!]
 }

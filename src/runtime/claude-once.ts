@@ -3,10 +3,18 @@ import { mkdirSync } from 'node:fs'
 
 export const CLAUDE_MISSING = 'The claude command was not found on this Mac.'
 
-export function claudeOnce(o: { model: string; system: string; prompt: string; cwd: string; tools: string; allowed?: string; timeoutMs?: number }): Promise<string> {
+type Once = { model: string; system: string; prompt: string; cwd: string; tools: string; allowed?: string; connectors?: string[]; timeoutMs?: number }
+
+export function claudeArgs(o: Once): string[] {
+  const connectors = o.connectors
+    ? ['--allowedTools', o.connectors.join(','), '--permission-mode', 'dontAsk', '--permission-prompts', 'none']
+    : [...o.allowed ? ['--allowedTools', o.allowed] : [], '--strict-mcp-config']
+  return ['-p', '--tools', o.tools, ...connectors, '--setting-sources', '', '--no-session-persistence', '--model', o.model, '--system-prompt', o.system]
+}
+
+export function claudeOnce(o: Once): Promise<string> {
   return new Promise((resolve, reject) => {
-    const p = spawn('claude', ['-p', '--tools', o.tools, ...(o.allowed ? ['--allowedTools', o.allowed] : []), '--strict-mcp-config', '--setting-sources', '',
-      '--no-session-persistence', '--model', o.model, '--system-prompt', o.system], { cwd: o.cwd, stdio: ['pipe', 'pipe', 'pipe'] })
+    const p = spawn('claude', claudeArgs(o), { cwd: o.cwd, stdio: ['pipe', 'pipe', 'pipe'] })
     let out = ''
     p.stdout.on('data', c => { out += c })
     const timer = setTimeout(() => p.kill(), o.timeoutMs ?? 120_000)

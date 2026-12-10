@@ -1,5 +1,6 @@
 import type { Config, Secrets } from './config.ts'
 import type { Line } from './doctor.ts'
+import { CONNECT_IN_CLAUDE, type ClaudeFacts } from './claude-google.ts'
 import { smsProvider } from './sms.ts'
 
 export const PORTS = { voice: 8787, github: 8789, meeting: 8790, browser: 8791, sms: 8793, siri: 8794 } as const
@@ -13,8 +14,10 @@ const need = (settings: [string, unknown][], turnedOff = false): ConnectorState 
   return turnedOff ? { state: 'off' } : missing.length ? { state: 'unset', missing, partial: missing.length < settings.length } : { state: 'on' }
 }
 
-export function connectorStates({ config, secrets, trouble = {} }: { config: Config; secrets: Secrets; trouble?: Trouble }): Record<ConnectorName, ConnectorState> {
+export function connectorStates({ config, secrets, trouble = {}, claude }: { config: Config; secrets: Secrets; trouble?: Trouble; claude?: ClaudeFacts }): Record<ConnectorName, ConnectorState> {
   const states = connectorStatesOf({ config, secrets })
+  if (claude?.gmail) states.google = { state: 'on' }
+  else if (claude && states.google.state !== 'on') states.google = { state: 'off' }
   for (const [name, reason] of Object.entries(trouble) as [ConnectorName, string][]) if (states[name].state === 'on') states[name] = { state: 'trouble', reason }
   return states
 }
@@ -54,11 +57,23 @@ export function connectorStep(name: ConnectorName, s: ConnectorState): string {
   return `needs ${and(s.missing)}: run kage connector on ${name} in a terminal to be asked (docs/settings.md, "${DOCS[name]}")`
 }
 
-export function connectorRows(states: ReturnType<typeof connectorStates>) {
+export type ConnectorRow = { name: string; state: 'on' | 'off' | 'trouble' | 'unset'; missing?: string[]; reason?: string; via?: 'claude' | 'own'; step: string }
+
+export function connectorRows(states: ReturnType<typeof connectorStates>): ConnectorRow[] {
   const connectors = Object.entries(states) as [ConnectorName, ConnectorState][]
   return connectors.map(([name, state]) => ({
     name, state: state.state, ...(state.state === 'unset' && { missing: state.missing }), ...(state.state === 'trouble' && { reason: state.reason }), step: connectorStep(name, state),
   }))
+}
+
+type GoogleRow = { name: 'google' | 'calendar'; state: 'on' | 'off' | 'trouble' | 'unset'; via?: 'claude' | 'own'; step: string }
+
+export function googleRows(states: Record<ConnectorName, ConnectorState>, claude: ClaudeFacts, own: boolean): GoogleRow[] {
+  const line = (name: GoogleRow['name'], via: boolean): GoogleRow => via ? { name, state: 'on', via: 'claude', step: '' }
+    : own ? { name, state: 'on', via: 'own', step: '' } : { name, state: 'off', step: CONNECT_IN_CLAUDE }
+  const gmail = line('google', claude.gmail)
+  const trouble = states.google.state === 'trouble'
+  return [trouble ? { ...gmail, state: 'trouble', step: (states.google as { reason: string }).reason } : gmail, line('calendar', claude.calendar)]
 }
 
 export const connectLines = (states: Record<ConnectorName, ConnectorState>) =>
