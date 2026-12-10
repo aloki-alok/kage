@@ -1,24 +1,29 @@
-@import '@fontsource-variable/jetbrains-mono';
-
 @font-face { font-family: 'Departure Mono'; src: url('./fonts/DepartureMono-Regular.woff2') format('woff2'); font-display: swap; }
-@font-face { font-family: 'Geist Pixel Square'; src: url('../../docs/brand/fonts/GeistPixel-Square.woff2') format('woff2'); font-display: swap; }
 
 :root {
   color-scheme: light dark;
 
-  --bg: light-dark(color-mix(in oklab, #f2efe9 35%, #ffffff), #121110);
+  --bg: light-dark(#fbfaf8, #161513);
+  --side: light-dark(#f3f1ec, #0e0d0c);
+  --desk: light-dark(#e7e4de, #050505);
   --text: light-dark(#16140f, #efe9df);
   --orange: light-dark(#dc4200, #ff4f00);
-  --orange-text: light-dark(#c03b00, #ff4f00);
+  --orange-text: light-dark(#c03b00, #ff7a3d);
+  --orange-soft: light-dark(rgb(220 66 0 / 0.08), rgb(255 79 0 / 0.1));
 
-  --text-2: color-mix(in oklab, var(--text) 78%, var(--bg));
-  --text-3: color-mix(in oklab, var(--text) 63%, var(--bg));
-  --fill: color-mix(in oklab, var(--text) 6%, transparent);
-  --fill-strong: color-mix(in oklab, var(--text) 9%, transparent);
-  --hair: color-mix(in oklab, var(--text) 9%, transparent);
-  --edge: color-mix(in oklab, var(--text) 12%, transparent);
-  --well: color-mix(in oklab, var(--text) 3.5%, var(--bg));
+  --text-2: light-dark(#4f4b44, #c2bcb2);
+  --text-3: light-dark(#6e6962, #8f897f);
+  --fill: light-dark(rgb(22 20 15 / 0.05), rgb(239 233 223 / 0.05));
+  --fill-strong: light-dark(rgb(22 20 15 / 0.08), rgb(239 233 223 / 0.09));
+  --hair: light-dark(rgb(22 20 15 / 0.09), rgb(239 233 223 / 0.08));
+  --edge: light-dark(rgb(22 20 15 / 0.13), rgb(239 233 223 / 0.12));
+  --well: light-dark(#f6f4f0, #1b1a17);
   --primary-hover: color-mix(in oklab, var(--text) 86%, var(--bg));
+  --sel: light-dark(#ffffff, rgb(239 233 223 / 0.07));
+  --sel-edge: 0 0 0 1px var(--hair), 0 1px 2px rgb(22 20 15 / 0.06);
+  --pane-edge: 0 0 0 1px var(--hair), 0 1px 3px rgb(22 20 15 / 0.05);
+  --material: light-dark(rgb(251 250 248 / 0.78), rgb(30 29 27 / 0.8));
+  --presence: #2fa86b;
 
   --ring: light-dark(var(--edge), rgb(255 255 255 / 0.14));
   --shade-far: light-dark(rgb(0 0 0 / 0.28), rgb(0 0 0 / 0.5));
@@ -26,10 +31,11 @@
   --lift: 0 0 0 0.5px var(--ring), 0 24px 60px -12px var(--shade-far), 0 8px 20px -8px var(--shade-near);
   --rest: 0 1px 2px rgb(0 0 0 / 0.04);
 
-  --ui: -apple-system, system-ui, sans-serif;
-  --mono: 'JetBrains Mono Variable', ui-monospace, monospace;
-  --pixel: 'Geist Pixel Square', 'JetBrains Mono Variable', monospace;
-  --dep: 'Departure Mono', 'JetBrains Mono Variable', monospace;
+  --ui: -apple-system, 'SF Pro Text', system-ui, sans-serif;
+  --mono: ui-monospace, 'SF Mono', Menlo, monospace;
+  --dep: 'Departure Mono', ui-monospace, monospace;
+  --pixel: var(--dep);
+  --ease: cubic-bezier(0.23, 1, 0.32, 1);
 
   --r-win: 12px;
   --r-card: 12px;

@@ -33,7 +33,7 @@
 .icon[aria-pressed=true] { background: var(--fill-strong); color: var(--text); }
 
 .kbd {
-  font: 400 11px var(--mono); color: var(--text-3);
+  font: 400 11px var(--dep); color: var(--text-3);
   border: 0.5px solid var(--hair); border-bottom-width: 1px; border-radius: 4px;
   padding: 0 5px; line-height: 18px; display: inline-block;
 }
