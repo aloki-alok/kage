@@ -101,7 +101,7 @@ export type Home = { needs: number; working: number };
 
 type SideProps = {
   nav: NavState; sidebar: Sidebar; home: Home; composing: boolean; onNew?: () => void; manage: Manage;
-  connectorsOpen: boolean; onConnectors: () => void; settingsOpen: boolean; onSettings: () => void;
+  ownerName?: string | undefined; connectorsOpen: boolean; onConnectors: () => void; settingsOpen: boolean; onSettings: () => void;
   onCollapse: () => void; hidden: boolean; onShow: () => void; inbox: ReactNode;
 } & Open;
 
@@ -111,7 +111,7 @@ function homeLine({ needs, working }: Home): string {
   return [waits, busy].filter(Boolean).join(', ') || 'Main chat';
 }
 
-export function sideParts({ nav, sidebar, home, composing, onNew, manage, connectorsOpen, onConnectors, settingsOpen, onSettings, onCollapse, hidden, onShow, inbox, ...open }: SideProps): SideParts {
+export function sideParts({ nav, sidebar, home, composing, onNew, manage, ownerName, connectorsOpen, onConnectors, settingsOpen, onSettings, onCollapse, hidden, onShow, inbox, ...open }: SideProps): SideParts {
   return {
     inbox, hidden, onShow,
     tools: <>
@@ -121,7 +121,7 @@ export function sideParts({ nav, sidebar, home, composing, onNew, manage, connec
     </>,
     brand: <SideBrand name={NAME} />,
     body: <SidebarBody nav={nav} sidebar={sidebar} home={home} manage={manage} {...open} />,
-    foot: <ProfileFooter name="You" showConnectors={sidebar.connectors.length > 0} connectorsOpen={connectorsOpen} onConnectors={onConnectors} settingsOpen={settingsOpen} onSettings={onSettings} />,
+    foot: <ProfileFooter name={ownerName ?? 'You'} showConnectors={sidebar.connectors.length > 0} connectorsOpen={connectorsOpen} onConnectors={onConnectors} settingsOpen={settingsOpen} onSettings={onSettings} />,
   };
 }
 

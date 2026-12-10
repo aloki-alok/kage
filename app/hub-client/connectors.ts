@@ -49,7 +49,8 @@ export async function connectConnector(connector: string): Promise<{ ok: true; u
   const got = await writeTo('/api/act/connect', { connector });
   if (!got.ok) return got;
   const url = isObject(got.body) && typeof got.body.url === 'string' ? got.body.url : undefined;
-  return url ? { ok: true, url } : { ok: false, why: 'Kage did not send a sign-in address. Try again.' };
+  const unsupported = isObject(got.body) && typeof got.body.unsupported === 'string' ? got.body.unsupported : undefined;
+  return url ? { ok: true, url } : { ok: false, why: unsupported ?? 'Kage did not send a sign-in address. Try again.' };
 }
 
 const GROUPS: { title: string; names: string[] }[] = [

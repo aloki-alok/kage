@@ -1,43 +1,43 @@
 import { getJson } from './fetch.ts';
 import { writeTo, type Wrote } from './write.ts';
 
-export type Fact = { id: string; label: string; value: string; source: string };
+export type Fact = { key: string; label: string; value: string; source: string };
+export type Channel = 'app' | 'slack';
 export type SettingsView = {
-  profile: { name: string; phone: string; phoneFrom?: string; color?: string };
+  ownerName?: string;
+  phone: string;
+  channel: Channel;
   kageName: string;
-  channel: 'app' | 'slack';
+  notifications: boolean;
+  signedIn: boolean | null;
   facts: Fact[];
-  model: string;
-  sessions: number;
-  idleMinutes: number;
-  sandbox: 'false' | 'teammates' | 'true';
-  telemetry: boolean;
 };
-export type SettingsPatch = Partial<{ name: string; phone: string; color: string; kageName: string; channel: 'app' | 'slack'; notifications: boolean; model: string; sessions: number; idleMinutes: number; sandbox: string; telemetry: boolean }>;
+export type SettingsPatch = Partial<{ name: string; phone: string; channel: Channel; notifications: boolean; kageName: string }>;
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
-const str = (v: unknown, fallback = '') => (typeof v === 'string' ? v : fallback);
-const SANDBOX = ['false', 'teammates', 'true'] as const;
+const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v : undefined);
+const OWN_FIELDS = ['name', 'phone'];
 
 function factOf(row: unknown): Fact[] {
-  if (!isObject(row) || typeof row.id !== 'string' || typeof row.label !== 'string' || typeof row.value !== 'string') return [];
-  return [{ id: row.id, label: row.label, value: row.value, source: str(row.source) }];
+  if (!isObject(row)) return [];
+  const { key, label, value, source } = row;
+  if (typeof key !== 'string' || OWN_FIELDS.includes(key) || typeof label !== 'string' || typeof value !== 'string') return [];
+  return [{ key, label, value, source: typeof source === 'string' ? source : '' }];
 }
 
 export function readSettings(body: unknown): SettingsView {
   const b = isObject(body) ? body : {};
-  const p = isObject(b.owner) ? b.owner : isObject(b.profile) ? b.profile : {};
-  const sandbox = SANDBOX.find(s => s === String(b.sandbox)) ?? 'teammates';
+  const owner = isObject(b.owner) ? b.owner : {};
+  const claude = isObject(b.claude) ? b.claude : {};
+  const name = str(owner.name);
   return {
-    profile: { name: str(p.name), phone: str(p.phone), ...(str(p.phoneFrom) && { phoneFrom: str(p.phoneFrom) }), ...(str(p.color) && { color: str(p.color) }) },
-    kageName: str(b.kageName, 'kage'),
-    channel: p.channel === 'slack' ? 'slack' : 'app',
-    facts: Array.isArray(b.facts) ? b.facts.flatMap(factOf) : [],
-    model: str(b.model, 'default'),
-    sessions: typeof b.sessions === 'number' ? b.sessions : 2,
-    idleMinutes: typeof b.idleMinutes === 'number' ? b.idleMinutes : 30,
-    sandbox,
-    telemetry: b.telemetry === true,
+    ...(name && { ownerName: name }),
+    phone: str(owner.phone) ?? '',
+    channel: owner.channel === 'slack' ? 'slack' : 'app',
+    kageName: str(isObject(b.kage) ? b.kage.name : undefined) ?? 'kage',
+    notifications: b.notifications !== false,
+    signedIn: typeof claude.signedIn === 'boolean' ? claude.signedIn : null,
+    facts: Array.isArray(b.profile) ? b.profile.flatMap(factOf) : [],
   };
 }
 
@@ -47,4 +47,6 @@ export async function fetchSettings(): Promise<SettingsView | undefined> {
 }
 
 export const saveSetting = (patch: SettingsPatch): Promise<Wrote> => writeTo('/api/settings', patch);
-export const forgetFact = (id: string): Promise<Wrote> => writeTo('/api/settings', { forget: id });
+export const forgetFact = (key: string): Promise<Wrote> => writeTo('/api/act/profile', { action: 'forget', key });
+
+export const e164 = (typed: string) => typed.trim().replace(/[^\d+]/g, '');

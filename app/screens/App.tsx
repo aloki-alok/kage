@@ -24,6 +24,7 @@ import { useManage } from './useManage.ts';
 import { Toasts } from '../design/Overlays.tsx';
 import { readPref, writePref } from '../host/prefs.ts';
 import { Settings } from './Settings.tsx';
+import { useSettings } from './useSettings.ts';
 import type { SideRow } from '../hub-client/sidebar.ts';
 import styles from './App.module.css';
 
@@ -141,6 +142,7 @@ function useHealth() {
 }
 
 export function App() {
+  const settings = useSettings();
   const { health, checking, trouble, check, onTrouble, onFine, retry, attempt } = useHealth();
   const { sidebar, complete } = useLiveSidebar(health?.kind === 'ready', attempt, onTrouble, onFine);
   const { cards, notes, names, answered } = useInbox(health?.kind === 'ready');
@@ -171,13 +173,13 @@ export function App() {
   const side = sidebar ? sideParts({
     nav, sidebar, home: homeStatus(sidebar, cards.length), selected: view === 'decide' ? decisions.current?.id : view !== 'row' || !row ? undefined : rowId(row),
     composing: view === 'new', onNew: ready ? compose : undefined, onSelect: open, connectorsOpen: view === 'connectors', onConnectors: () => setView('connectors'),
-    settingsOpen: view === 'settings', onSettings: () => setView('settings'), inbox, manage, hidden: sideHidden, onShow: () => setHidden(false), onCollapse: () => setHidden(true),
+    ownerName: settings.view.ownerName, settingsOpen: view === 'settings', onSettings: () => setView('settings'), inbox, manage, hidden: sideHidden, onShow: () => setHidden(false), onCollapse: () => setHidden(true),
   }) : { body: undefined };
 
   const screen = (): ReactNode => {
   if (welcome) return <FirstRun preview onDone={closeWelcome} />;
   if (ready && view === 'connectors') return <Connectors side={side} />;
-  if (ready && view === 'settings') return <Settings side={side} runner={runner} checking={checking} onCheck={check} onWelcome={() => setWelcome(true)} />;
+  if (ready && view === 'settings') return <Settings side={side} settings={settings} runner={runner} checking={checking} onCheck={check} onWelcome={() => setWelcome(true)} />;
   if (ready && view === 'decide') return <Decide side={side} decisions={decisions} placeOf={placeOf} onCardAnswered={answered} onOpenChat={openChat} />;
   if (ready && view === 'new') return <NewChat side={side} signedOut={runner.state === 'failing' && claudeSignedOut(runner) ? { fix: runner.fix, checking, onRetry: check } : undefined} onStarted={(key, title) => open({ kind: 'chat', key, title, mark: 'work', meta: 'now', opens: [key] })} />;
   if (ready && row && sidebar) return <ChatScreen side={side} manage={manage} row={row} sidebar={sidebar} cards={cards} notes={notes} names={names} onOpen={open} />;

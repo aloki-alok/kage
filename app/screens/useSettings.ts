@@ -3,10 +3,11 @@ import { fetchSettings, forgetFact, readSettings, saveSetting, type SettingsPatc
 
 export function useSettings() {
   const [view, setView] = useState<SettingsView>(() => readSettings(null));
+  const [loaded, setLoaded] = useState(false);
   const [why, setWhy] = useState<string>();
   useEffect(() => {
     let stopped = false;
-    void fetchSettings().then(got => { if (!stopped && got) setView(got); });
+    void fetchSettings().then(got => { if (stopped) return; if (got) setView(got); setLoaded(true); });
     return () => { stopped = true; };
   }, []);
 
@@ -18,13 +19,15 @@ export function useSettings() {
     if (!got.ok) { setView(before); setWhy(got.why); }
   }, [view]);
 
-  const forget = useCallback(async (id: string) => {
+  const forget = useCallback(async (key: string) => {
     const before = view;
-    setView(v => ({ ...v, facts: v.facts.filter(f => f.id !== id) }));
+    setView(v => ({ ...v, facts: v.facts.filter(f => f.key !== key) }));
     setWhy(undefined);
-    const got = await forgetFact(id);
+    const got = await forgetFact(key);
     if (!got.ok) { setView(before); setWhy(got.why); }
   }, [view]);
 
-  return { view, why, change, forget };
+  return { view, loaded, why, change, forget };
 }
+
+export type SettingsState = ReturnType<typeof useSettings>;
