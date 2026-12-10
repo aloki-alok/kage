@@ -15,3 +15,4 @@
 .row[data-info] .below { flex: 1 0 100%; min-width: 0; padding-left: 26px; }
 .row[data-tone=trouble] .text > span { color: var(--orange-text); }
 .control { font-size: 13.5px; color: var(--text); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; text-align: right; }
+.section + .section { margin-top: 24px; }

@@ -21,7 +21,9 @@ function runnerLines(runner: Runner, now: number): { mark: MarkKind; state: stri
   }
 }
 
-export function Settings({ side, runner, checking, onCheck }: { side: SideParts; runner: Runner; checking: boolean; onCheck: () => void }) {
+type SettingsProps = { side: SideParts; runner: Runner; checking: boolean; onCheck: () => void; onWelcome: () => void };
+
+export function Settings({ side, runner, checking, onCheck, onWelcome }: SettingsProps) {
   const { mark, state, lines } = runnerLines(runner, Date.now());
   return (
     <Shell side={side} title="Settings">
@@ -30,6 +32,11 @@ export function Settings({ side, runner, checking, onCheck }: { side: SideParts;
           <Button size="small" busy={checking} onClick={onCheck}>Check again</Button>
         </FormRow>
         <InfoRow label="Status" value={state} />
+      </FormGroup>
+      <FormGroup title="Welcome">
+        <FormRow label="Show the welcome again" description="Go through the first-run steps again. Nothing is saved.">
+          <Button size="small" onClick={onWelcome}>Show</Button>
+        </FormRow>
       </FormGroup>
     </Shell>
   );

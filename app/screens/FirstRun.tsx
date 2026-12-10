@@ -1,0 +1,106 @@
+import { useCallback, useRef, useState } from 'react';
+import { Button } from '../design/Button.tsx';
+import { Glyph } from '../design/Glyph.tsx';
+import { canStep, shadowName, stepFrom, STEPS } from '../design/firstrun.ts';
+import { firstRun } from '../hub-client/first-run.ts';
+import { ConnectStep, Hello, HomeStep, NameStep, NotifyStep, TaskStep, type ConnectState, type Home } from './FirstRunSteps.tsx';
+import styles from './FirstRun.module.css';
+
+const LEAVE_MS = 170;
+const CONNECT_PREVIEW_MS = 1200;
+
+function useStepper() {
+  const [step, setStep] = useState(0);
+  const [leaving, setLeaving] = useState<number>();
+  const [dir, setDir] = useState<1 | -1>(1);
+  const at = useRef(performance.now());
+  const here = useRef(0);
+  const go = useCallback((by: 1 | -1, fromClick = true) => {
+    if (!canStep(performance.now(), at.current, fromClick)) return;
+    const next = stepFrom(here.current, by);
+    if (next === here.current) return;
+    setLeaving(here.current);
+    setTimeout(() => setLeaving(undefined), LEAVE_MS);
+    here.current = next;
+    at.current = performance.now();
+    setDir(by);
+    setStep(next);
+  }, []);
+  return { step, leaving, dir, go };
+}
+
+function useConnections(preview: boolean) {
+  const [conns, setConns] = useState<Record<string, ConnectState>>({});
+  const [connectWhy, setConnectWhy] = useState<string>();
+  async function connect(id: string) {
+    if (conns[id] && conns[id] !== 'off') return;
+    setConns(c => ({ ...c, [id]: 'busy' }));
+    setConnectWhy(undefined);
+    if (preview) await new Promise(done => setTimeout(done, CONNECT_PREVIEW_MS));
+    const result = await firstRun.connect(id, preview);
+    setConns(c => ({ ...c, [id]: result.ok ? 'on' : 'off' }));
+    if (!result.ok) setConnectWhy(result.why);
+  }
+  return { conns, connectWhy, connect };
+}
+
+type Props = { preview: boolean; onDone: (task?: string) => void };
+
+export function FirstRun({ preview, onDone }: Props) {
+  const { step, leaving, dir, go } = useStepper();
+  const [name, setName] = useState('kage');
+  const [home, setHome] = useState<Home>('app');
+  const [phone, setPhone] = useState('');
+  const [allowed, setAllowed] = useState(false);
+  const { conns, connectWhy, connect } = useConnections(preview);
+  const [task, setTask] = useState('');
+  const [finishing, setFinishing] = useState(false);
+  const [saveWhy, setSaveWhy] = useState<string>();
+  const finishLock = useRef(false);
+
+  async function allow() {
+    if (!preview && typeof Notification !== 'undefined') await Notification.requestPermission();
+    setAllowed(true);
+  }
+
+  async function finish(skip = false) {
+    if (finishLock.current) return;
+    finishLock.current = true;
+    setFinishing(true);
+    setSaveWhy(undefined);
+    const result = skip ? { ok: true as const } : await firstRun.save({ name: shadowName(name), home, ...(phone.trim() && { phone: phone.trim() }), notifications: allowed }, preview);
+    if (!result.ok) { setSaveWhy(result.why); finishLock.current = false; setFinishing(false); return; }
+    onDone(!skip && !preview && task.trim() ? task.trim() : undefined);
+  }
+
+  const next = () => go(1);
+  const view = (n: number) => {
+    switch (STEPS[n]) {
+      case 'hello': return <Hello onNext={next} />;
+      case 'name': return <NameStep name={name} onName={setName} onNext={next} />;
+      case 'home': return <HomeStep name={name} home={home} onHome={setHome} phone={phone} onPhone={setPhone} onNext={next} />;
+      case 'notify': return <NotifyStep name={name} home={home} allowed={allowed} onAllow={() => void allow()} onNext={next} />;
+      case 'connect': return <ConnectStep name={name} states={conns} why={connectWhy} onConnect={id => void connect(id)} onNext={next} />;
+      default: return <TaskStep name={name} task={task} onTask={setTask} finishing={finishing} why={saveWhy} onFinish={() => void finish()} />;
+    }
+  };
+
+  return (
+    <div className={styles.frame}>
+      <div className={styles.card}>
+        <header className={styles.top}>
+          <span>{step > 0 && <Button tone="quiet" size="small" onClick={() => go(-1)}><Glyph name="back" />Back</Button>}</span>
+          <div className={styles.progress} role="progressbar" aria-valuemin={1} aria-valuemax={STEPS.length} aria-valuenow={step + 1} aria-label="First run progress">
+            {STEPS.map((s, i) => <i key={s} data-done={i <= step || undefined} />)}
+          </div>
+          <span className={styles.skip}><Button tone="quiet" size="small" onClick={() => void finish(true)}>{preview ? 'Close preview' : 'Finish later'}</Button></span>
+        </header>
+        <div className={styles.host} data-dir={dir}>
+          {leaving !== undefined && <div key={`out-${leaving}`} className={styles.out} inert>{view(leaving)}</div>}
+          <div key={`in-${step}`} className={styles.in}>{view(step)}</div>
+        </div>
+        {preview && <p className={styles.preview_note}>Preview. Nothing is saved.</p>}
+      </div>
+    </div>
+  );
+}

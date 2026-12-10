@@ -18,6 +18,7 @@ import { useInbox } from './useInbox.ts';
 import { NewChat } from './NewChat.tsx';
 import { Connectors } from './Connectors.tsx';
 import { Decide, useDecisions } from './Decide.tsx';
+import { FirstRun } from './FirstRun.tsx';
 import { InboxPane, type InboxTab } from './InboxPane.tsx';
 import { useManage } from './useManage.ts';
 import { Toasts } from '../design/Overlays.tsx';
@@ -151,6 +152,8 @@ export function App() {
   const ready = health?.kind === 'ready';
   const decisions = useDecisions(sidebar, cards);
   const compose = useCallback(() => { setView('new'); setOpenRow(undefined); }, []);
+  const [welcome, setWelcome] = useState(() => new URLSearchParams(location.search).get('first-run') === 'preview');
+  const closeWelcome = useCallback(() => { setWelcome(false); history.replaceState(null, '', location.pathname); }, []);
   const nav = useNavState();
   const manage = useManage();
   const [sideHidden, setSideHidden] = useState(() => readPref('kage.side') === 'hidden');
@@ -172,8 +175,9 @@ export function App() {
   }) : { body: undefined };
 
   const screen = (): ReactNode => {
+  if (welcome) return <FirstRun preview onDone={closeWelcome} />;
   if (ready && view === 'connectors') return <Connectors side={side} />;
-  if (ready && view === 'settings') return <Settings side={side} runner={runner} checking={checking} onCheck={check} />;
+  if (ready && view === 'settings') return <Settings side={side} runner={runner} checking={checking} onCheck={check} onWelcome={() => setWelcome(true)} />;
   if (ready && view === 'decide') return <Decide side={side} decisions={decisions} placeOf={placeOf} onCardAnswered={answered} onOpenChat={openChat} />;
   if (ready && view === 'new') return <NewChat side={side} signedOut={runner.state === 'failing' && claudeSignedOut(runner) ? { fix: runner.fix, checking, onRetry: check } : undefined} onStarted={(key, title) => open({ kind: 'chat', key, title, mark: 'work', meta: 'now', opens: [key] })} />;
   if (ready && row && sidebar) return <ChatScreen side={side} manage={manage} row={row} sidebar={sidebar} cards={cards} notes={notes} names={names} onOpen={open} />;
