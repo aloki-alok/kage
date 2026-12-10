@@ -17,7 +17,7 @@ export type WorkStep = { id: string; tool: string; title: string; detail: string
 export type ChatItem =
   | { kind: 'asked'; key: string; text: string; who?: string; files?: SavedFile[]; before?: ThreadLine[] }
   | { kind: 'sent'; key: string; name: string; ref?: string }
-  | { kind: 'note' | 'reply' | 'wake' | 'summary'; key: string; text: string }
+  | { kind: 'note' | 'reply' | 'wake' | 'summary'; key: string; text: string; at: number }
   | { kind: 'work'; key: string; summary: string; state: 'live' | 'done' | 'failed'; took?: string; steps: WorkStep[] };
 
 type Count = { test: (tool: string) => boolean; one: string; many: (n: number) => string };
@@ -122,7 +122,7 @@ export function chatItems(all: readonly ChatEntry[], working: boolean, notes: re
       if (n.at - (shown.get(n.text) ?? -Infinity) < REPEAT_QUIET_MS) continue;
       shown.set(n.text, n.at);
       group = undefined;
-      out.push({ kind: 'reply', key: once(`note-${n.at}`), text: n.text });
+      out.push({ kind: 'reply', key: once(`note-${n.at}`), text: n.text, at: n.at });
     }
   };
   entries.forEach(e => {
@@ -137,7 +137,7 @@ export function chatItems(all: readonly ChatEntry[], working: boolean, notes: re
     }
     if (e.kind === 'note' || e.kind === 'reply' || e.kind === 'wake' || e.kind === 'summary') {
       group = undefined;
-      return out.push({ kind: e.kind, key: once(`${e.kind === 'note' ? 'said' : e.kind}-${e.at}`), text: e.text });
+      return out.push({ kind: e.kind, key: once(`${e.kind === 'note' ? 'said' : e.kind}-${e.at}`), text: e.text, at: e.at });
     }
     if (e.kind === 'result') {
       const found = steps.get(e.of);

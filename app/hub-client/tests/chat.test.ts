@@ -282,3 +282,9 @@ test('files are read at the boundary: a bad file or a sent entry with no name is
   ] })
   assert.deepEqual(page.kind === 'page' && page.page.entries.map(e => e.at), [1, 3])
 })
+
+test('a reply keeps the time it was said, so the message can show it', () => {
+  const [reply] = chatItems([{ kind: 'reply', at: 1234, text: 'Done.' }], false)
+  assert.ok(reply?.kind === 'reply')
+  assert.equal(reply.at, 1234)
+})
