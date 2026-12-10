@@ -12,7 +12,7 @@ import { SidebarRow } from '../design/SidebarRow.tsx';
 import type { GlyphName } from '../design/glyphs.ts';
 import type { SideParts } from '../design/Shell.tsx';
 import type { RowMark, SideRow, Sidebar } from '../hub-client/sidebar.ts';
-import { matchRows, rowId, sidebarSections } from '../hub-client/sidebar.ts';
+import { capRows, matchRows, rowId, sidebarSections } from '../hub-client/sidebar.ts';
 import styles from './App.module.css';
 
 const NAME = 'kage';
@@ -36,7 +36,7 @@ function meta(row: SideRow): ReactNode {
     case 'needs': return <Glyph name="needs" />;
     case 'failed': return <Glyph name="failed" />;
     case 'pause': return <Glyph name="pause" />;
-    case 'work': return <Spinner cell={2} label="Working" />;
+    case 'work': return <Spinner cell={3} label="Working" />;
     default: return row.meta || undefined;
   }
 }
@@ -63,6 +63,20 @@ function Rows({ rows, ...open }: { rows: SideRow[] } & Rows) {
 function Group({ title, rows, ...open }: { title: string; rows: SideRow[] } & Rows) {
   if (!rows.length) return null;
   return <SideGroup title={title}><Rows rows={rows} {...open} /></SideGroup>;
+}
+
+const ELSEWHERE_SHOWN = 8;
+
+function ElsewhereGroup({ rows, ...open }: { rows: SideRow[] } & Rows) {
+  const [all, setAll] = useState(false);
+  if (!rows.length) return null;
+  const { shown, hidden } = capRows(rows, ELSEWHERE_SHOWN, open.selected);
+  return (
+    <SideGroup title="Elsewhere">
+      <Rows rows={all ? rows : shown} {...open} />
+      {(hidden > 0 || all) && rows.length > ELSEWHERE_SHOWN && <SideMore label={all ? 'Show fewer' : `Show all ${rows.length}`} onClick={() => setAll(a => !a)} />}
+    </SideGroup>
+  );
 }
 
 function ArchivedGroup({ rows, ...open }: { rows: SideRow[] } & Rows) {
@@ -101,7 +115,7 @@ export type Home = { needs: number; working: number };
 
 type SideProps = {
   nav: NavState; sidebar: Sidebar; home: Home; composing: boolean; onNew?: () => void; manage: Manage;
-  connectorsOpen: boolean; onConnectors: () => void; settingsOpen: boolean; onSettings: () => void;
+  ownerName?: string | undefined; connectorsOpen: boolean; onConnectors: () => void; settingsOpen: boolean; onSettings: () => void;
   onCollapse: () => void; hidden: boolean; onShow: () => void; inbox: ReactNode;
 } & Open;
 
@@ -111,7 +125,7 @@ function homeLine({ needs, working }: Home): string {
   return [waits, busy].filter(Boolean).join(', ') || 'Main chat';
 }
 
-export function sideParts({ nav, sidebar, home, composing, onNew, manage, connectorsOpen, onConnectors, settingsOpen, onSettings, onCollapse, hidden, onShow, inbox, ...open }: SideProps): SideParts {
+export function sideParts({ nav, sidebar, home, composing, onNew, manage, ownerName, connectorsOpen, onConnectors, settingsOpen, onSettings, onCollapse, hidden, onShow, inbox, ...open }: SideProps): SideParts {
   return {
     inbox, hidden, onShow,
     tools: <>
@@ -121,7 +135,7 @@ export function sideParts({ nav, sidebar, home, composing, onNew, manage, connec
     </>,
     brand: <SideBrand name={NAME} />,
     body: <SidebarBody nav={nav} sidebar={sidebar} home={home} manage={manage} {...open} />,
-    foot: <ProfileFooter name="You" showConnectors={sidebar.connectors.length > 0} connectorsOpen={connectorsOpen} onConnectors={onConnectors} settingsOpen={settingsOpen} onSettings={onSettings} />,
+    foot: <ProfileFooter name={ownerName ?? 'You'} showConnectors={sidebar.connectors.length > 0} connectorsOpen={connectorsOpen} onConnectors={onConnectors} settingsOpen={settingsOpen} onSettings={onSettings} />,
   };
 }
 
@@ -143,7 +157,7 @@ function SidebarBody({ nav, sidebar, home, manage, ...open }: { nav: NavState; s
             {main && <SidebarRow flip={rowId(main)} lead={<KageAvatar />} name={NAME} sub={homeLine(home)} meta={meta(main)} current={open.selected === rowId(main)} onSelect={() => open.onSelect(main)} />}
             <Rows rows={chats} {...rows} />
           </SideGroup>
-          <Group title="Elsewhere" rows={sections.elsewhere} {...rows} />
+          <ElsewhereGroup rows={sections.elsewhere} {...rows} />
           <Group title="Kagelets" rows={sections.kagelets} {...rows} />
           <Group title="Jobs" rows={sidebar.jobs} {...rows} />
           <ArchivedGroup rows={sections.archived} {...rows} />

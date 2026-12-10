@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { chatKeyOf, jobName, MAIN_ROW, matchRows, readSidebar, rowId, sidebarSections, type Sidebar } from '../sidebar.ts'
+import { capRows, chatKeyOf, jobName, MAIN_ROW, matchRows, readSidebar, rowId, sidebarSections, type SideRow, type Sidebar } from '../sidebar.ts'
 
 const NOW = new Date(2026, 10, 29, 15, 0).getTime()
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR
@@ -192,4 +192,29 @@ test('archived kagelets list apart and a restored one returns to Kagelets', () =
   const s = readSidebar(empty, answer, NOW)
   assert.deepEqual(sidebarSections(s).kagelets.map(r => r.key), ['a'])
   assert.deepEqual(sidebarSections(s).archived.map(r => r.key), ['b'])
+})
+
+test('a long list shows its first rows and the one that is open, and says how many it hides', () => {
+  const rows = Array.from({ length: 12 }, (_, i): SideRow => ({ kind: 'chat', key: `k${i}`, title: `t${i}`, mark: 'idle', meta: '' }))
+  const short = capRows(rows.slice(0, 5), 8, undefined)
+  assert.deepEqual([short.shown.length, short.hidden], [5, 0])
+  const capped = capRows(rows, 8, undefined)
+  assert.deepEqual([capped.shown.map(r => r.key), capped.hidden], [rows.slice(0, 8).map(r => r.key), 4])
+  const open = capRows(rows, 8, rowId(rows[10]!))
+  assert.deepEqual([open.shown.map(r => r.key).slice(-1), open.shown.length, open.hidden], [['k10'], 9, 3])
+})
+
+test('a chat whose place is only its own first words shows its source under the title, not the same words twice', () => {
+  const sub = (topic: string, place: string, connector: string) => readSidebar(empty, { type: 'threads', rows: [{ key: `${connector}:1`, place, topic, connector, state: 'quiet', lastSeen: NOW }] }, NOW).chats[0]!.rows[0]!.sub
+  assert.equal(sub('hey howdy', 'hey howdy', 'mac'), 'Mac')
+  assert.equal(sub('Test from the app bridge', 'Test from the a', 'mac'), 'Mac')
+  assert.equal(sub('Pricing question', 'Asha', 'whatsapp'), 'WhatsApp · Asha')
+})
+
+test('a chat list title drops Slack markup, and a stub topic gives way to the place', () => {
+  const title = (topic: string | undefined, place: string) => readSidebar(empty, { type: 'threads', rows: [{ key: 'C0TEST1:1.1', place, topic, connector: 'slack', state: 'quiet', lastSeen: NOW }] }, NOW).chats[0]!.rows[0]!
+  assert.equal(title('<!here> thanks, see <mailto:a@b.io|a@b.io>', '#sales').title, 'thanks, see a@b.io')
+  const stub = title('No', 'Pick a type pairing for the Mac app chat')
+  assert.deepEqual([stub.title, stub.sub], ['Pick a type pairing for the Mac app chat', undefined])
+  assert.equal(title('(empty: they only tagged you)', '#prod-alerts').title, '#prod-alerts')
 })

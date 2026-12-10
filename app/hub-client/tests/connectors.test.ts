@@ -36,7 +36,7 @@ test('a connectors answer that is not a list reads as no connectors, so the page
 })
 
 test('each connector says what its Connect button does, and one the app has no word for just says Connect', () => {
-  const table: [string, string][] = [['slack', 'Add to Slack'], ['github', 'Sign in with GitHub'], ['email', 'Sign in with Google'], ['calendar', 'Sign in with Google'], ['whatsapp', 'Link with a QR code'], ['voice', 'Connect'], ['jev', 'Connect']]
+  const table: [string, string][] = [['slack', 'Add to Slack'], ['github', 'Sign in with GitHub'], ['email', 'Sign in with Google'], ['google', 'Sign in with Google'], ['calendar', 'Sign in with Google'], ['whatsapp', 'Link with a QR code'], ['voice', 'Connect'], ['jev', 'Connect']]
   assert.deepEqual(table.map(([name]) => connectLabel(name)), table.map(([, label]) => label))
 })
 
@@ -56,8 +56,8 @@ test('connect sends the bridge action and hands back the address to open, and a 
 
 test('connectors group as Accounts, On this Mac and Calls in the design order, and any other one lands in More', () => {
   const view = (name: string) => ({ name, title: name, state: 'on' as const, failed: 0 })
-  const sections = connectorSections(['voice', 'jev', 'whatsapp', 'browser', 'slack', 'siri', 'email'].map(view))
-  assert.deepEqual(sections.map(s => [s.title, s.rows.map(r => r.name)]), [['Accounts', ['slack', 'email', 'whatsapp']], ['On this Mac', ['browser', 'siri']], ['Calls', ['voice']], ['More', ['jev']]])
+  const sections = connectorSections(['voice', 'jev', 'whatsapp', 'browser', 'slack', 'siri', 'google', 'email'].map(view))
+  assert.deepEqual(sections.map(s => [s.title, s.rows.map(r => r.name)]), [['Accounts', ['slack', 'google', 'email', 'whatsapp']], ['On this Mac', ['browser', 'siri']], ['Calls', ['voice']], ['More', ['jev']]])
   assert.equal(connectorNote('slack'), 'Answers where you or your team tag it.')
   assert.equal(connectorNote('jev'), undefined)
 })

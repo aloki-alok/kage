@@ -7,7 +7,6 @@ import { Button, IconButton } from '../design/Button.tsx';
 import { Glyph } from '../design/Glyph.tsx';
 import { AskCard, AnsweredAsk } from '../design/AskCard.tsx';
 import { Message } from '../design/Message.tsx';
-import { useAttachments } from '../design/useAttachments.ts';
 import { Trace } from '../design/Trace.tsx';
 import { Menu } from '../design/Menu.tsx';
 import type { Manage } from './useManage.ts';
@@ -30,7 +29,6 @@ const PROBLEMS: Record<NonNullable<ChatState['problem']>['kind'], string> = {
 };
 
 const LONG = 600;
-export const ATTACH_LATER = 'Attachments arrive with the next update. Your text is kept.';
 const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 const PICTURE = /\.(png|jpe?g|gif|webp)$/i;
 
@@ -230,7 +228,6 @@ export function ChatScreen({ side, manage, row, sidebar, cards, notes, names, on
   const items = chatItems(entries, working, key === MAIN_CHAT ? notes : []);
   const asked = entries.filter(e => e.kind === 'asked').length;
   const [send, setSend] = useState<Send>({ draft: '', sending: false });
-  const attach = useAttachments();
   const [steps, setSteps] = useState<string>();
   const [detailsOpen, setDetailsOpen, hideDetails] = useDetailsOpen();
   const works = items.filter((i): i is Work => i.kind === 'work');
@@ -238,12 +235,11 @@ export function ChatScreen({ side, manage, row, sidebar, cards, notes, names, on
   const sent = send.pending;
   const pending = sent && sent.session === state.log?.session && asked <= sent.askedAt ? sent : undefined;
 
-  useEffect(() => { setSteps(undefined); setSend({ draft: '', sending: false }); attach.clear(); }, [key, attach.clear]);
+  useEffect(() => { setSteps(undefined); setSend({ draft: '', sending: false }); }, [key]);
 
   async function tell() {
     const text = send.draft.trim();
     if (send.sending) return;
-    if (attach.files.length) return setSend(s => ({ ...s, problem: ATTACH_LATER }));
     if (!text) return;
     setSend(s => ({ ...s, sending: true, problem: undefined }));
     const r = await act('tell', { key, text });
@@ -269,7 +265,7 @@ export function ChatScreen({ side, manage, row, sidebar, cards, notes, names, on
       title={title}
       sub={sub}
       tools={<>{more}{toggle}</>}
-      composer={<Composer attach={attach} value={send.draft} onChange={draft => setSend(s => ({ ...s, draft }))} onSend={() => void tell()} onStop={stop} working={working} busy={send.sending} placeholder={row.kind === 'needs' && !send.pending ? 'Answer Kage' : row.kind === 'main' ? 'Ask kage to do something' : 'Reply to Kage'} offline={offline} focusOn={key} />}
+      composer={<Composer value={send.draft} onChange={draft => setSend(s => ({ ...s, draft }))} onSend={() => void tell()} onStop={stop} working={working} busy={send.sending} placeholder={row.kind === 'needs' && !send.pending ? 'Answer Kage' : row.kind === 'main' ? 'Ask kage to do something' : 'Reply to Kage'} offline={offline} focusOn={key} />}
       panel={panel}
       panelOpen={panelOpen}
       onClosePanel={() => (shownSteps.length ? setSteps(undefined) : hideDetails())}
