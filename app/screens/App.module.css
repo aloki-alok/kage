@@ -12,7 +12,6 @@
 .folded > * { margin: 0; }
 .who { font-size: 11.5px; color: var(--text-3); }
 .footMeta { margin-left: auto; color: var(--text-3); font: 400 12px var(--dep); }
-.newChat { margin: 14px -2px 0; }
 .navNone { margin: 4px 8px; font-size: 12px; color: var(--text-3); }
 .wake { margin: 0 0 16px; font-size: 12px; color: var(--text-3); }
 .wake summary { display: flex; align-items: center; gap: 6px; cursor: pointer; list-style: none; min-width: 0; }

@@ -8,16 +8,6 @@ export function SideBrand({ name }: { name: string }) {
   return <Cast text={name} size="word" />;
 }
 
-export function NewChatButton({ name, pressed, onClick }: { name: string; pressed: boolean; onClick: () => void }) {
-  return (
-    <button type="button" className={styles.newChat} aria-pressed={pressed} onClick={onClick}>
-      <Glyph name="plus" />
-      <span className={styles.newText}>New chat with {name}</span>
-      <Kbd>⌘N</Kbd>
-    </button>
-  );
-}
-
 export function SideMore({ label, onClick }: { label: string; onClick: () => void }) {
   return <button type="button" className={styles.more} onClick={onClick}>{label}</button>;
 }

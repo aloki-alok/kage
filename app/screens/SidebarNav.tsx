@@ -3,7 +3,7 @@ import { IconButton } from '../design/Button.tsx';
 import { Glyph } from '../design/Glyph.tsx';
 import { KageAvatar, GlyphTile } from '../design/Avatar.tsx';
 import { Spinner } from '../design/Mark.tsx';
-import { NewChatButton, SearchField, SideBrand, SideGroup, SideMore } from '../design/Nav.tsx';
+import { SearchField, SideBrand, SideGroup, SideMore } from '../design/Nav.tsx';
 import { ProfileFooter } from '../design/Profile.tsx';
 import { useFlip } from '../design/useFlip.ts';
 import type { Manage } from './useManage.ts';
@@ -112,13 +112,11 @@ export function sideParts({ nav, sidebar, home, composing, onNew, manage, connec
   return {
     inbox, hidden, onShow,
     tools: <>
+      {onNew && <IconButton label="New chat ⌘N" pressed={composing} onClick={onNew}><Glyph name="pen" /></IconButton>}
       <IconButton label="Search ⌘K" pressed={nav.searching} onClick={() => (nav.searching ? nav.closeSearch() : nav.setSearching(true))}><Glyph name="search" /></IconButton>
       <IconButton label="Hide sidebar" onClick={onCollapse}><Glyph name="side" /></IconButton>
     </>,
-    brand: <>
-      <SideBrand name={NAME} />
-      {onNew && <div className={styles.newChat}><NewChatButton name={NAME} pressed={composing} onClick={onNew} /></div>}
-    </>,
+    brand: <SideBrand name={NAME} />,
     body: <SidebarBody nav={nav} sidebar={sidebar} home={home} manage={manage} {...open} />,
     foot: <ProfileFooter name="You" showConnectors={sidebar.connectors.length > 0} connectorsOpen={connectorsOpen} onConnectors={onConnectors} settingsOpen={settingsOpen} onSettings={onSettings} />,
   };
