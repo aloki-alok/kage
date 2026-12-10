@@ -3,12 +3,12 @@ import { Glyph } from './Glyph.tsx';
 import { Menu } from './Menu.tsx';
 import styles from './Profile.module.css';
 
-type ProfileProps = { name: string; showConnectors: boolean; connectorsOpen: boolean; onConnectors: () => void; settingsOpen: boolean; onSettings: () => void };
+type ProfileProps = { name: string; showConnectors: boolean; onConnectors: () => void; onSettings: () => void };
 
-export function ProfileFooter({ name, showConnectors, connectorsOpen, onConnectors, settingsOpen, onSettings }: ProfileProps) {
+export function ProfileFooter({ name, showConnectors, onConnectors, onSettings }: ProfileProps) {
   const items = [
-    { label: 'Settings', onSelect: onSettings, checked: settingsOpen },
-    ...(showConnectors ? [{ label: 'Connectors', onSelect: onConnectors, checked: connectorsOpen }] : []),
+    { label: 'Settings', onSelect: onSettings, lead: <Glyph name="gear" /> },
+    ...(showConnectors ? [{ label: 'Connectors', onSelect: onConnectors, lead: <Glyph name="plug" /> }] : []),
   ];
   return (
     <Menu align="start" items={items} trigger={
