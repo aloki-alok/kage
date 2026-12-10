@@ -8,6 +8,7 @@ export type ConnectorView = { name: string; title: string; state: ConnectorState
 
 const ORDER: ConnectorState[] = ['trouble', 'off', 'unset', 'on'];
 const SAME: Record<string, string> = { meetings: 'meeting' };
+const TITLES: Record<string, string> = { browser: 'Chrome', voice: 'Voice calls', mac: 'Screen', screen: 'Screen' };
 
 const rowsOf = (answer: unknown): Record<string, unknown>[] =>
   isObject(answer) && Array.isArray(answer.rows) ? answer.rows.filter((r): r is Record<string, unknown> => isObject(r) && str(r.name)) : [];
@@ -22,7 +23,7 @@ function viewOf(name: string, setup: Record<string, unknown> | undefined, health
   const state: ConnectorState = set === 'on' && (down || failed > 0) ? 'trouble' : set;
   const problem = state !== 'trouble' ? undefined : hubTrouble ?? lastFailure ?? (down ? 'Its bridge is not answering' : undefined);
   return {
-    name, title: sourceOf(name), state, failed,
+    name, title: TITLES[name] ?? sourceOf(name), state, failed,
     ...(!Number.isNaN(heard) && { heard }),
     ...(problem && { problem }),
   };
@@ -54,29 +55,38 @@ export async function connectConnector(connector: string): Promise<{ ok: true; u
   return url ? { ok: true, url } : { ok: false, why: unsupported ?? 'Kage did not send a sign-in address. Try again.' };
 }
 
-const GROUPS: { title: string; names: string[] }[] = [
-  { title: 'Accounts', names: ['slack', 'github', 'google', 'email', 'calendar', 'whatsapp'] },
-  { title: 'On this Mac', names: ['browser', 'mac', 'screen', 'siri'] },
-  { title: 'Calls', names: ['voice', 'sms', 'meeting'] },
-];
-
-const NOTES: Record<string, string> = {
-  slack: 'Answers where you or your team tag it.',
-  github: 'Reviews pull requests and answers tags.',
-  google: 'Gmail, Calendar and Meet in one sign-in.',
-  email: 'Reads and sends mail.',
-  calendar: 'Reads and adds events.',
-  whatsapp: 'Linked to your phone with a QR code.',
-  browser: 'Reads the pages you allow. Every click needs your yes.',
-  mac: 'Records your screen when you ask.',
-  siri: 'Ask from your iPhone or Watch.',
-  voice: 'Answers and places phone calls for you.',
+const REACH: Record<string, { on: string; off: string }> = {
+  slack: { on: 'Messages arrive. kage answers in the same thread.', off: 'Messages do not arrive yet. kage will answer in the same thread.' },
+  whatsapp: { on: 'Messages arrive. kage answers in the same chat.', off: 'Messages do not arrive yet. kage will answer in the same chat.' },
+  voice: { on: 'Calls arrive. kage answers out loud.', off: 'Calls do not arrive. kage would answer out loud.' },
+  sms: { on: 'Messages arrive. kage answers by text.', off: 'Messages do not arrive yet. kage will answer by text.' },
+  siri: { on: 'Requests arrive. kage answers in Siri.', off: 'Requests do not arrive yet. kage will answer in Siri.' },
 };
 
-export const connectorNote = (name: string): string | undefined => (Object.hasOwn(NOTES, name) ? NOTES[name] : undefined);
+const USES: Record<string, string> = {
+  google: 'Reads mail and calendar. Never sends.',
+  github: 'Reads pull requests and answers when tagged.',
+  browser: 'Reads the pages you allow. Every click needs your yes.',
+  mac: 'Records your screen when you ask.',
+  screen: 'Records your screen when you ask.',
+};
+
+const GROUPS: { title: string; names: string[] }[] = [
+  { title: 'Where people reach kage', names: Object.keys(REACH) },
+  { title: 'What kage can use', names: ['google', 'github', 'browser', 'mac', 'screen'] },
+];
+
+const ON_WORDS: Record<string, string> = { google: 'Signed in', github: 'Signed in', browser: 'Allowed', mac: 'Allowed', screen: 'Allowed' };
+
+export const stateWord = (name: string, state: ConnectorState, said: string) => (state === 'on' && Object.hasOwn(ON_WORDS, name) ? ON_WORDS[name]! : said);
+
+export function connectorNote(name: string, state: ConnectorState): string | undefined {
+  if (Object.hasOwn(REACH, name)) return REACH[name]![state === 'on' ? 'on' : 'off'];
+  return Object.hasOwn(USES, name) ? USES[name] : undefined;
+}
 
 export function connectorSections(list: ConnectorView[]): { title: string; rows: ConnectorView[] }[] {
-  const named = new Set(GROUPS.flatMap(g => g.names));
+  const named = new Set([...GROUPS.flatMap(g => g.names), 'email', 'calendar']);
   const sections = GROUPS.map(g => ({ title: g.title, rows: g.names.flatMap(n => list.filter(c => c.name === n)) }));
   sections.push({ title: 'More', rows: list.filter(c => !named.has(c.name)) });
   return sections.filter(s => s.rows.length);

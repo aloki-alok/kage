@@ -178,7 +178,7 @@ export function App() {
 
   const screen = (): ReactNode => {
   if (welcome) return <FirstRun preview onDone={closeWelcome} />;
-  if (ready && view === 'connectors') return <Connectors side={side} />;
+  if (ready && view === 'connectors') return <Connectors side={side} settings={settings} />;
   if (ready && view === 'settings') return <Settings side={side} settings={settings} runner={runner} checking={checking} onCheck={check} onWelcome={() => setWelcome(true)} />;
   if (ready && view === 'decide') return <Decide side={side} decisions={decisions} placeOf={placeOf} onCardAnswered={answered} onOpenChat={openChat} />;
   if (ready && view === 'new') return <NewChat side={side} signedOut={runner.state === 'failing' && claudeSignedOut(runner) ? { fix: runner.fix, checking, onRetry: check } : undefined} onStarted={(key, title) => open({ kind: 'chat', key, title, mark: 'work', meta: 'now', opens: [key] })} />;
