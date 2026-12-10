@@ -1,8 +1,6 @@
 import { useState } from 'react';
 import { Shell, type SideParts } from '../design/Shell.tsx';
 import { Composer } from '../design/Composer.tsx';
-import { useAttachments } from '../design/useAttachments.ts';
-import { ATTACH_LATER } from './ChatScreen.tsx';
 import { Banner } from '../design/Feedback.tsx';
 import { Cast } from '../design/Cast.tsx';
 import { DownState } from '../design/DownState.tsx';
@@ -17,14 +15,12 @@ type NewChatProps = { side: SideParts; onStarted: (key: string, title: string) =
 
 export function NewChat({ side, onStarted, signedOut }: NewChatProps) {
   const [draft, setDraft] = useState('');
-  const attach = useAttachments();
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState<string>();
 
   async function start() {
     const text = draft.trim();
     if (sending) return;
-    if (attach.files.length) return setProblem(ATTACH_LATER);
     if (!text) return;
     setSending(true);
     setProblem(undefined);
@@ -48,7 +44,7 @@ export function NewChat({ side, onStarted, signedOut }: NewChatProps) {
         <div className={styles.mark}><Cast text="kage" size="glyph" /></div>
         <p className={styles.greeting}>{greeting(new Date().getHours())}</p>
         {problem && <Banner>{problem}</Banner>}
-        <Composer attach={attach} value={draft} onChange={setDraft} onSend={() => void start()} busy={sending} placeholder="What should kage do?" focusOn="new" />
+        <Composer value={draft} onChange={setDraft} onSend={() => void start()} busy={sending} placeholder="What should kage do?" focusOn="new" />
       </div>
     </Shell>
   );
