@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { APP_STREAMED } from '../../src/core/app-contract.ts';
 import { notify, setBadge } from '../host/alerts.ts';
 import { alertsBetween, badgeCount, ownerAlerts, runnerAlert } from '../hub-client/alerts.ts';
@@ -15,6 +15,9 @@ import { NewChat } from './NewChat.tsx';
 import { Connectors } from './Connectors.tsx';
 import { Decide, useDecisions } from './Decide.tsx';
 import { InboxPane, type InboxTab } from './InboxPane.tsx';
+import { useManage } from './useManage.ts';
+import { Toasts } from '../design/Overlays.tsx';
+import { readPref, writePref } from '../host/prefs.ts';
 import { Settings } from './Settings.tsx';
 import type { SideRow } from '../hub-client/sidebar.ts';
 import styles from './App.module.css';
@@ -44,7 +47,7 @@ const TROUBLE_RECHECK_MS = 5_000;
 const DOWN_RECHECK_MS = 10_000;
 const READY_RECHECK_MS = 15_000;
 const UNKNOWN: Runner = { state: 'unknown' };
-const EMPTY: Sidebar = { pinned: MAIN_ROW, needs: [], chats: [], known: [], jobs: [], kagelets: [], connectors: [] };
+const EMPTY: Sidebar = { pinned: MAIN_ROW, needs: [], chats: [], known: [], jobs: [], kagelets: [], connectors: [], mine: [], archived: [] };
 
 function homeStatus(sidebar: Sidebar, cards: number): Home {
   const working = sidebar.chats.find(g => g.title === 'Working')?.rows.length ?? 0;
@@ -148,6 +151,9 @@ export function App() {
   const decisions = useDecisions(sidebar, cards);
   const compose = useCallback(() => { setView('new'); setOpenRow(undefined); }, []);
   const nav = useNavState();
+  const manage = useManage();
+  const [sideHidden, setSideHidden] = useState(() => readPref('kage.side') === 'hidden');
+  const setHidden = (hidden: boolean) => { setSideHidden(hidden); writePref('kage.side', hidden ? 'hidden' : 'shown'); };
   useNewChatKey(ready, compose);
 
   const row = sidebar && (openRow ? freshRow(sidebar, openRow) : sidebar.pinned);
@@ -161,9 +167,10 @@ export function App() {
   const side = sidebar ? sideParts({
     nav, sidebar, home: homeStatus(sidebar, cards.length), selected: view === 'decide' ? decisions.current?.id : view !== 'row' || !row ? undefined : rowId(row),
     composing: view === 'new', onNew: ready ? compose : undefined, onSelect: open, connectorsOpen: view === 'connectors', onConnectors: () => setView('connectors'),
-    settingsOpen: view === 'settings', onSettings: () => setView('settings'), inbox,
+    settingsOpen: view === 'settings', onSettings: () => setView('settings'), inbox, manage, hidden: sideHidden, onShow: () => setHidden(false), onCollapse: () => setHidden(true),
   }) : { body: undefined };
 
+  const screen = (): ReactNode => {
   if (ready && view === 'connectors') return <Connectors side={side} />;
   if (ready && view === 'settings') return <Settings side={side} runner={runner} checking={checking} onCheck={check} />;
   if (ready && view === 'decide') return <Decide side={side} decisions={decisions} placeOf={placeOf} onCardAnswered={answered} onOpenChat={openChat} />;
@@ -174,4 +181,6 @@ export function App() {
       <Body health={health} trouble={trouble} checking={checking} onRetry={retry} />
     </Shell>
   );
+  };
+  return <>{screen()}<Toasts items={manage.toasts} onDismiss={manage.dismiss} /></>;
 }

@@ -6,9 +6,9 @@ export type KageletBrief = {
   kind: 'kagelet'; name: string; state: string; error?: string; cron?: string; after?: string; tools: string[]; lastRun?: number; next?: number;
   costToday: number; avg7: number; summary?: string; needs?: string; why?: string; model?: string;
 };
-export type SideRow = { kind: RowKind; key: string; title: string; sub?: string; mark: RowMark; meta: string; opens?: string[]; info?: JobInfo | KageletBrief };
+export type SideRow = { kind: RowKind; key: string; title: string; sub?: string; mark: RowMark; meta: string; opens?: string[]; info?: JobInfo | KageletBrief; pinned?: true; muted?: true };
 export type ChatGroup = { title: 'Working' | 'Today' | 'This week' | 'Older'; rows: SideRow[] };
-export type Sidebar = { pinned: SideRow; needs: SideRow[]; chats: ChatGroup[]; known: string[]; jobs: SideRow[]; kagelets: SideRow[]; connectors: SideRow[] };
+export type Sidebar = { pinned: SideRow; needs: SideRow[]; chats: ChatGroup[]; known: string[]; jobs: SideRow[]; kagelets: SideRow[]; connectors: SideRow[]; mine: string[]; archived: SideRow[] };
 export const MAIN_ROW: SideRow = { kind: 'main', key: MAIN_CHAT, title: 'Kage', mark: 'idle', meta: '', opens: [MAIN_CHAT] };
 
 type Fields = Record<string, unknown>;
@@ -34,16 +34,24 @@ const groupOf = (at: number, now: number): ChatGroup['title'] => (at >= startOfD
 const groupOfRow = (row: SideRow, at: number, now: number): ChatGroup['title'] => (row.mark === 'work' ? 'Working' : groupOf(at, now));
 
 function chatGroups(rows: Fields[], now: number): ChatGroup[] {
-  const chats = rows.flatMap(r => {
+  const chats = rows.filter(r => num(r.archived) === undefined).flatMap(r => {
     const key = text(r.key), place = text(r.place), state = text(r.state), at = typeof r.lastSeen === 'number' ? r.lastSeen : 0;
     if (!key || !place || !state || isLane(key)) return [];
     const connector = text(r.connector) ?? 'slack', topic = text(r.topic);
     const sub = topic ? (connector === 'slack' ? place : `${sourceOf(connector)} · ${place}`) : connector === 'slack' ? undefined : sourceOf(connector);
-    const row: SideRow = { kind: 'chat', key, title: topic ?? place, ...(sub && { sub }), mark: CHAT_MARKS[state] ?? glyphOf(connector, key, place), meta: at ? ageLabel(at, now) : '', opens: [key] };
+    const row: SideRow = { kind: 'chat', key, title: text(r.title) ?? topic ?? place, ...(sub && { sub }), mark: CHAT_MARKS[state] ?? glyphOf(connector, key, place), meta: at ? ageLabel(at, now) : '', opens: [key], ...(r.pinned === true && { pinned: true as const }), ...(r.muted === true && { muted: true as const }) };
     return [{ at, row }];
   }).sort((a, b) => b.at - a.at);
   const titles: ChatGroup['title'][] = ['Working', 'Today', 'This week', 'Older'];
   return titles.map(title => ({ title, rows: chats.filter(c => groupOfRow(c.row, c.at, now) === title).map(c => c.row) })).filter(g => g.rows.length);
+}
+
+function archivedChats(rows: Fields[], now: number): SideRow[] {
+  return rows.flatMap(r => {
+    const key = text(r.key), place = text(r.place), archived = num(r.archived);
+    if (!key || !place || archived === undefined || isLane(key)) return [];
+    return [{ kind: 'chat' as const, key, title: text(r.title) ?? text(r.topic) ?? place, mark: 'idle' as const, meta: ageLabel(archived, now), opens: [key] }];
+  });
 }
 
 const isLane = (key: string) => key.includes('#side-');
@@ -121,13 +129,18 @@ export function readSidebar(before: Sidebar, answer: unknown, now: number): Side
       if (!rows) return before;
       const main = rows.find(r => r.key === MAIN_CHAT);
       const known = rows.flatMap(r => text(r.key) ?? []).filter(k => k !== MAIN_CHAT);
-      return { ...before, pinned: { ...MAIN_ROW, mark: CHAT_MARKS[text(main?.state) ?? ''] ?? 'idle' }, chats: chatGroups(rows.filter(r => r !== main), now), known };
+      const others = rows.filter(r => r !== main);
+      const mine = others.filter(r => r.connector === 'mac').flatMap(r => text(r.key) ?? []);
+      const apart = before.archived.filter(r => r.kind === 'kagelet');
+      return { ...before, pinned: { ...MAIN_ROW, mark: CHAT_MARKS[text(main?.state) ?? ''] ?? 'idle' }, chats: chatGroups(others, now), known, mine, archived: [...archivedChats(others, now), ...apart] };
     }
     case 'waiting': return rows ? { ...before, needs: needsRows(rows, now) } : before;
     case 'connectors': return rows ? { ...before, connectors: connectorRows(rows) } : before;
     case 'jobs': {
       const jobs = rowsOf(answer, 'jobs'), kagelets = rowsOf(answer, 'kagelets');
-      return jobs && kagelets ? { ...before, jobs: jobRows(jobs), kagelets: kageletRows(kagelets, now) } : before;
+      if (!jobs || !kagelets) return before;
+      const gone = kageletRows(rowsOf(answer, 'archivedKagelets') ?? [], now).map(r => ({ ...r, meta: 'archived' }));
+      return { ...before, jobs: jobRows(jobs), kagelets: kageletRows(kagelets, now), archived: [...before.archived.filter(r => r.kind === 'chat'), ...gone] };
     }
     default: return before;
   }
@@ -152,4 +165,18 @@ export function chatKeyOf(row: { key: string; opens?: string[] }, known: readonl
   if (saved) return saved;
   const ts = SLACK_MESSAGE.exec(row.key)?.[1];
   return (ts && known.find(k => SLACK_MESSAGE.exec(k)?.[1] === ts)) || (row.opens?.[0] ?? row.key);
+}
+
+export type SidebarSections = { kage: SideRow[]; elsewhere: SideRow[]; kagelets: SideRow[]; archived: SideRow[] };
+
+export function sidebarSections(sidebar: Sidebar): SidebarSections {
+  const mine = new Set(sidebar.mine);
+  const chats = sidebar.chats.flatMap(g => g.rows);
+  const pinnedFirst = (rows: SideRow[]) => [...rows.filter(r => r.pinned), ...rows.filter(r => !r.pinned)];
+  return {
+    kage: [sidebar.pinned, ...pinnedFirst(chats.filter(r => mine.has(r.key)))],
+    elsewhere: pinnedFirst(chats.filter(r => !mine.has(r.key))),
+    kagelets: sidebar.kagelets,
+    archived: sidebar.archived,
+  };
 }

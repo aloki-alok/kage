@@ -1,10 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { chatKeyOf, jobName, MAIN_ROW, matchRows, readSidebar, rowId, type Sidebar } from '../sidebar.ts'
+import { chatKeyOf, jobName, MAIN_ROW, matchRows, readSidebar, rowId, sidebarSections, type Sidebar } from '../sidebar.ts'
 
 const NOW = new Date(2026, 10, 29, 15, 0).getTime()
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR
-const empty: Sidebar = { pinned: MAIN_ROW, needs: [], chats: [], known: [], jobs: [], kagelets: [], connectors: [] }
+const empty: Sidebar = { pinned: MAIN_ROW, needs: [], chats: [], known: [], jobs: [], kagelets: [], connectors: [], mine: [], archived: [] }
 
 test('chats group as Today, This week and Older, newest first, each titled by its topic with its place under it', () => {
   const rows = [
@@ -169,3 +169,25 @@ test('the same ask recorded twice in one thread shows once', () => {
   const needs = readSidebar(empty, { type: 'waiting', rows: [{ ...row, when: new Date(NOW - 2 * 3_600_000).toISOString() }, row] }, NOW).needs;
   assert.deepEqual(needs.map(r => r.meta), ['now']);
 });
+
+test('chats started on this Mac list under Chats with kage and everything else under Elsewhere, pinned first, archived ones apart', () => {
+  const rows = [
+    { key: 'mac:1', place: 'Mac', connector: 'mac', state: 'idle', lastSeen: NOW - 9 * MIN, topic: 'Mac app fonts' },
+    { key: 'mac:2', place: 'Mac', connector: 'mac', state: 'working', lastSeen: NOW - 8 * MIN, topic: 'Stripe cleanup' },
+    { key: 'C0TEST1:1.1', place: '#ops', connector: 'slack', state: 'idle', lastSeen: NOW - 7 * MIN, topic: 'Calls' },
+    { key: 'C0TEST1:2.2', place: '#ops', connector: 'slack', state: 'idle', lastSeen: NOW - 6 * MIN, topic: 'Old', title: 'Renamed', pinned: true },
+    { key: 'C0TEST1:3.3', place: '#ops', connector: 'slack', state: 'idle', lastSeen: NOW - 5 * MIN, topic: 'Gone', archived: NOW - MIN },
+  ]
+  const s = readSidebar(empty, { type: 'threads', rows }, NOW)
+  const sections = sidebarSections(s)
+  assert.deepEqual(sections.kage.map(r => r.key), [MAIN_ROW.key, 'mac:2', 'mac:1'])
+  assert.deepEqual(sections.elsewhere.map(r => [r.key, r.title, r.pinned]), [['C0TEST1:2.2', 'Renamed', true], ['C0TEST1:1.1', 'Calls', undefined]])
+  assert.deepEqual(sections.archived.map(r => r.key), ['C0TEST1:3.3'])
+})
+
+test('archived kagelets list apart and a restored one returns to Kagelets', () => {
+  const answer = { type: 'jobs', jobs: [], kagelets: [{ name: 'a', state: 'runs' }], archivedKagelets: [{ name: 'b', state: 'paused', archived: 5 }] }
+  const s = readSidebar(empty, answer, NOW)
+  assert.deepEqual(sidebarSections(s).kagelets.map(r => r.key), ['a'])
+  assert.deepEqual(sidebarSections(s).archived.map(r => r.key), ['b'])
+})
