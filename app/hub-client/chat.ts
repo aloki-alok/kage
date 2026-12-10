@@ -288,9 +288,3 @@ export function dayDividers(items: readonly ChatItem[]): Map<string, string> {
   }
   return out;
 }
-
-const TRACE_LINES = 4;
-
-export function traceOf(work: Extract<ChatItem, { kind: 'work' }>): string[] {
-  return work.steps.slice(0, TRACE_LINES).map(s => (s.title ? `${s.tool} ${s.title}` : s.tool));
-}
