@@ -75,11 +75,16 @@ Watch|thread unmute|<thread>|Take the mute off a thread|kage thread unmute suppo
 Watch|thread archive|<thread>|Put a thread away: it ends its session and leaves the list until you restore it. The main chat cannot be archived|kage thread archive support
 Watch|thread restore|<thread>|Bring an archived thread back with its history|kage thread restore support
 Watch|thread delete|<thread>|Delete an archived thread for good: Kage forgets its session. The main chat cannot be deleted|kage thread delete support
-Watch|kagelet list||Every kagelet Kage manages: schedule, last and next run, cost today|kage kagelet list
+Watch|kagelet list|[--archived] [--json]|Every kagelet Kage manages: schedule, last and next run, cost today. --archived lists the archived ones instead|kage kagelet list
 Watch|kagelet add|<name>|Write a paused starter file for a new kagelet, to fill in and start|kage kagelet add triage
 Watch|kagelet logs|<kagelet>|Its last runs, newest first, with cost, ok or failed, and its report|kage kagelet logs triage
 Watch|kagelet start|<kagelet>|Run a kagelet again after kage kagelet stop|kage kagelet start triage
 Watch|kagelet stop|<kagelet>|Pause a kagelet and keep its file|kage kagelet stop triage
+Watch|kagelet run|<kagelet>|Run a kagelet now, outside its schedule. A paused or archived kagelet refuses|kage kagelet run triage
+Watch|kagelet pause|<kagelet>|Pause a kagelet and keep its file. The same as kagelet stop|kage kagelet pause triage
+Watch|kagelet resume|<kagelet>|Run a kagelet again after a pause. The same as kagelet start|kage kagelet resume triage
+Watch|kagelet archive|<kagelet>|Pause a kagelet and hide it from kagelet list. Its file stays|kage kagelet archive triage
+Watch|kagelet restore|<kagelet>|Bring an archived kagelet back to the list, still paused|kage kagelet restore triage
 People|person add|<person> or <app id> <owner>|Let a person tag Kage (a mention, member id, email, name or @handle), or an agent with the person or agent it answers to|kage person add priya
 People|person rm|<person or app id>|Take a person or an agent off the list; whoever answers to them goes too|kage person rm priya
 People|person list||Who may tag Kage besides you: each person, with their agents under them|kage person list
@@ -444,6 +449,9 @@ case "${1:-}" in
       logs) [[ $(words "${@:3}") -eq 1 ]] || usage "kage kagelet logs takes one kagelet name."; node src/cli/kagelet-logs.ts "${@:3}" ;;
       start) [[ $# -eq 3 ]] || usage "kage kagelet start takes one kagelet name."; node src/cli/stop.ts --resume "$3" ;;
       stop) [[ $# -eq 3 ]] || usage "kage kagelet stop takes one kagelet name."; node src/cli/stop.ts --kagelet "$3" ;;
+      pause) [[ $# -eq 3 ]] || usage "kage kagelet pause takes one kagelet name."; node src/cli/stop.ts --kagelet "$3" ;;
+      resume) [[ $# -eq 3 ]] || usage "kage kagelet resume takes one kagelet name."; node src/cli/stop.ts --resume "$3" ;;
+      run|archive|restore) [[ $(words "${@:3}") -eq 1 ]] || usage "kage kagelet $2 takes one kagelet name."; node src/cli/kagelet-act.ts "$2" "${@:3}" ;;
       *) verbs kagelet ;;
     esac ;;
   relay) node src/cli/relay.ts "${@:2}" ;;

@@ -1,5 +1,5 @@
 import { lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { kageletRows, NAME, setPaused } from '../../core/kagelets/kagelet.ts'
+import { kageletRows, NAME, setArchived, setPaused } from '../../core/kagelets/kagelet.ts'
 
 export const kageletsDir = (dir: string) => `${dir}/kagelets`
 export const jobPath = (dir: string, name: string) => `${dir}/${name}/job.md`
@@ -20,8 +20,8 @@ export function readKagelets(dir: string) {
   return names.flatMap(name => { try { return [{ name, text: readFileSync(jobPath(dir, name), 'utf8') }] } catch { return [] } })
 }
 
-export function kageletListRows(files: ReturnType<typeof readKagelets>, ledgers: { text(name: 'runs' | 'costs' | 'reports'): string }, now: number) {
-  return kageletRows(files, { runs: ledgers.text('runs'), costs: ledgers.text('costs'), reports: ledgers.text('reports'), now })
+export function kageletListRows(files: ReturnType<typeof readKagelets>, ledgers: { text(name: 'runs' | 'costs' | 'reports'): string }, now: number, archived = false) {
+  return kageletRows(files, { runs: ledgers.text('runs'), costs: ledgers.text('costs'), reports: ledgers.text('reports'), now, archived })
 }
 
 export function writeJob(dir: string, name: string, text: string) {
@@ -32,11 +32,23 @@ export function writeJob(dir: string, name: string, text: string) {
   renameSync(`${file}.new`, file)
 }
 
+export const archivedLine = (dir: string, name: string) => hasKagelet(dir, name) && /^archived:/m.test(readFileSync(jobPath(dir, name), 'utf8')) ? `${name} is archived: restore it first.` : undefined
+
 export function pauseKagelet(dir: string, name: string, paused: boolean, now = Date.now()): string {
   if (!hasKagelet(dir, name)) return `There is no kagelet named "${name}".`
+  if (!paused && archivedLine(dir, name)) return archivedLine(dir, name)!
   const text = readFileSync(jobPath(dir, name), 'utf8')
   const next = setPaused(text, paused, now)
   if (next === text) return `${name} is already ${paused ? 'paused' : 'running'}.`
   writeJob(dir, name, next)
   return paused ? `${name} is paused within a minute. Its file stays; resume it to run it again.` : `${name} runs again within a minute, from its next scheduled time.`
+}
+
+export function archiveKagelet(dir: string, name: string, archived: boolean, now = Date.now()): string {
+  if (!hasKagelet(dir, name)) return `There is no kagelet named "${name}".`
+  const text = readFileSync(jobPath(dir, name), 'utf8')
+  const next = setArchived(text, archived, now)
+  if (next === text) return `${name} is already ${archived ? 'archived' : 'in the list'}.`
+  writeJob(dir, name, next)
+  return archived ? `${name} is archived and paused. Its file stays; restore it to bring it back.` : `${name} is back in the list, still paused. Resume it to run it again.`
 }

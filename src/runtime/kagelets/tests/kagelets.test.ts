@@ -462,6 +462,33 @@ test('the manager pauses, resumes, runs now and removes; a paused one does not r
   assert.match(await t.m.manage({ action: 'remove', name: 'status' }, 7), /no kagelet/i)
 })
 
+test('archive pauses a kagelet and hides it from the list, keeps its file and schedule data, and restore brings it back paused', async () => {
+  const t = manager()
+  await t.m.manage({ action: 'save', name: 'status', ...job }, 1)
+  const before = readFileSync(`${t.dir}/status/job.md`, 'utf8')
+  assert.deepEqual(t.m.act('archive', 'status', 2), { text: 'status is archived and paused. Its file stays; restore it to bring it back.' })
+  const text = readFileSync(`${t.dir}/status/job.md`, 'utf8')
+  assert.match(text, /^archived: 1970-01-01T00:00:00\.002Z$/m)
+  assert.match(text, /^paused: yes$/m)
+  assert.doesNotMatch(t.m.list(3), /status/)
+  assert.deepEqual(t.m.act('run', 'status', 4), { refused: 'status is archived. Restore it first.' })
+  assert.deepEqual(t.ran, [])
+  assert.deepEqual(t.m.act('archive', 'status', 5), { text: 'status is already archived.' })
+  assert.match(('text' in t.m.act('restore', 'status', 6) ? 'ok' : 'no'), /ok/)
+  assert.match(t.m.list(7), /status\s+paused/)
+  assert.equal(readFileSync(`${t.dir}/status/job.md`, 'utf8').replace(/^paused: yes\n/m, ''), before)
+  assert.deepEqual(t.m.act('run', 'status', 8), { refused: 'status does not run now: it is paused. Resume it first.' })
+  assert.deepEqual(t.m.act('archive', 'nope', 9), { refused: 'There is no kagelet named "nope".' })
+})
+
+test('saving an archived kagelet keeps it archived', async () => {
+  const t = manager()
+  await t.m.manage({ action: 'save', name: 'status', ...job }, 1)
+  t.m.act('archive', 'status', 2)
+  await t.m.manage({ action: 'save', name: 'status', ...job, why: 'new reason' }, 3)
+  assert.match(readFileSync(`${t.dir}/status/job.md`, 'utf8'), /^archived: /m)
+})
+
 function capped(names: string[]) {
   const dir = mkdtempSync(`${tmpdir()}/spec-`)
   for (const n of names) put(`${dir}`, `${n}`, file().text)

@@ -10,7 +10,7 @@ import { dirname, join } from 'node:path'
 import type { waitingRows } from '../core/ledgers.ts'
 import type { LimitCounts, scheduleRows, threadRows } from '../core/board.ts'
 import type { ThreadAnswer } from './thread-meta.ts'
-import { PANEL_KEYS, type PanelAction } from '../core/kagelets/view.ts'
+import { OWNER_KAGELET_ACTIONS, type PanelAction } from '../core/kagelets/view.ts'
 import type { KageletRow } from '../core/kagelets/kagelet.ts'
 import type { Dispatcher } from '../core/sessions.ts'
 import type { Reloaded } from '../core/settings.ts'
@@ -65,7 +65,7 @@ type Options = Replies & {
   runner?: () => object
   threads?: () => ReturnType<typeof threadRows>
   waiting?: () => ReturnType<typeof waitingRows>
-  jobRows?: () => { jobs: ReturnType<typeof scheduleRows>; kagelets: KageletRow[] }
+  jobRows?: () => { jobs: ReturnType<typeof scheduleRows>; kagelets: KageletRow[]; archivedKagelets?: KageletRow[] }
   connectors?: () => ReturnType<typeof connectorRows>
   chat?: (key: string, at?: ChatCursor) => ({ session: string } & ChatPage) | { refused: string }
   cards?: () => AppCard[]
@@ -75,7 +75,7 @@ type Options = Replies & {
   people?: () => Record<string, string>
   verdict?: (id: string, behavior: 'allow' | 'deny', always?: true) => boolean
   end?: (key: string, cut: boolean) => string
-  kagelet?: (action: PanelAction, name: string) => Promise<string>
+  kagelet?: (action: PanelAction, name: string) => Promise<string | { text: string } | { refused: string }>
   away?: (c: AfkCommand) => Promise<string>
   update?: (stable: boolean) => Promise<Updated>
   jobs?: (m: unknown) => { text: string } | { refused: string }
@@ -234,9 +234,9 @@ function away({ o }: Link, c: Conn, m: { back?: unknown; until?: unknown; minute
 
 function kagelet({ o }: Link, c: Conn, name: string, action: PanelAction) {
   const reply = (r: { text: string } | { refused: string }) => answer(c, 'kagelet', r)
-  if (!Object.values(PANEL_KEYS).includes(action)) reply({ refused: `kage top runs, pauses, resumes or removes a kagelet, revokes the standing approval, or lifts deny holds, not ${String(action)}` })
+  if (!OWNER_KAGELET_ACTIONS.includes(action)) reply({ refused: `kage runs, pauses, resumes, archives, restores or removes a kagelet, revokes the standing approval, or lifts deny holds, not ${String(action)}` })
   else if (!o.kagelet) reply({ refused: 'this hub cannot act on kagelets' })
-  else void o.kagelet(action, name).then(text => reply({ text }), (e: Error) => reply({ refused: e.message }))
+  else void o.kagelet(action, name).then(r => reply(typeof r === 'string' ? { text: r } : r), (e: Error) => reply({ refused: e.message }))
 }
 
 function fromSession({ d, o }: Link, { key }: Conn, m: Msg) {
