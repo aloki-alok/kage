@@ -6,6 +6,7 @@ import { Glyph } from '../design/Glyph.tsx';
 import type { GlyphName } from '../design/glyphs.ts';
 import { logoFor } from '../design/logos.ts';
 import { REACH, USE, type Account } from '../hub-client/accounts.ts';
+import type { RowEnd } from '../hub-client/connectors.ts';
 import { Spinner } from '../design/Mark.tsx';
 import { cleanName, cleanPhone, heroPieces, phoneProblem, shadowName } from '../design/firstrun.ts';
 import styles from './FirstRun.module.css';
@@ -113,9 +114,9 @@ function AccountIcon({ icon }: { icon: string }) {
   return logo ? <LogoTile src={logo} size={34} /> : <GlyphTile name={icon as GlyphName} size={34} />;
 }
 
-type RowProps = { a: Account; state: ConnectState; onConnect: (id: string) => void };
+type RowProps = { a: Account; state: ConnectState; end?: RowEnd; onConnect: (id: string) => void; onLink: () => void };
 
-function AccountRow({ a, state, onConnect }: RowProps) {
+function AccountRow({ a, state, end, onConnect, onLink }: RowProps) {
   return (
     <div className={styles.conn}>
       <AccountIcon icon={a.icon} />
@@ -123,17 +124,17 @@ function AccountRow({ a, state, onConnect }: RowProps) {
       <span className={styles.state}>
         {state === 'on' && <><Glyph name="done" />Done</>}
         {state === 'busy' && <><Spinner cell={3} />Waiting</>}
-        {state === 'off' && a.action && <Button onClick={() => onConnect(a.id)}>{a.action}</Button>}
-        {state === 'off' && !a.action && <span className={styles.soon}>{a.soon ? 'Coming soon' : 'Later, in Setup'}</span>}
+        {state === 'off' && end && 'button' in end && <Button onClick={() => (end.button.action === 'link' ? onLink() : onConnect(a.id))}>{end.button.label}</Button>}
+        {state === 'off' && end && 'word' in end && <span className={styles.soon}>{end.word}</span>}
       </span>
     </div>
   );
 }
 
-type ConnectProps = { name: string; states: Record<string, ConnectState>; why?: string; onConnect: (id: string) => void; onNext: () => void };
+type ConnectProps = { name: string; states: Record<string, ConnectState>; ends: Record<string, RowEnd>; why?: string; onConnect: (id: string) => void; onLink: () => void; onNext: () => void };
 
-export function ConnectStep({ name, states, why, onConnect, onNext }: ConnectProps) {
-  const row = (a: Account) => <AccountRow key={a.id} a={a} state={states[a.id] ?? 'off'} onConnect={onConnect} />;
+export function ConnectStep({ name, states, ends, why, onConnect, onLink, onNext }: ConnectProps) {
+  const row = (a: Account) => <AccountRow key={a.id} a={a} state={states[a.id] ?? 'off'} end={ends[a.id]} onConnect={onConnect} onLink={onLink} />;
   return (
     <div className={styles.step}>
       <Head title={`What can ${shadowName(name)} reach?`} lead="Sign in once for each. Kagelets get their own, one tool at a time." />
