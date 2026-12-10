@@ -48,6 +48,7 @@ export function restoreHolds(dir: string, d: Dispatcher<ToSession>) {
 
 type Options = Replies & {
   ownerKey: string
+  watched?: () => void
   failed: (m: ToSession) => void
   schedules: Pick<ReturnType<typeof scheduler>, 'add' | 'remove'>
   callCode?: () => string
@@ -83,7 +84,7 @@ type Options = Replies & {
 }
 type Link = { d: Dispatcher<ToSession>; o: Options; dir: string; owned: Set<string> }
 type Conn = { sock: Socket; key: string; held: string; send: (m: ToSession) => void }
-type Msg = Partial<FromSession> & { behavior?: unknown; always?: unknown; key?: unknown; after?: unknown; before?: unknown; id?: unknown; text?: unknown; pid?: unknown; name?: unknown; title?: unknown; action?: unknown; ownerKey?: unknown; readToken?: unknown; linkToken?: unknown }
+type Msg = Partial<FromSession> & { behavior?: unknown; always?: unknown; key?: unknown; after?: unknown; before?: unknown; id?: unknown; text?: unknown; pid?: unknown; name?: unknown; title?: unknown; action?: unknown; ownerKey?: unknown; readToken?: unknown; watching?: unknown; linkToken?: unknown }
 
 export function listenForSessions(path: string, d: Dispatcher<ToSession>, o: Options) {
   try { unlinkSync(path) } catch {}
@@ -140,7 +141,10 @@ const GATES: Record<Command['from'], { admits: (l: Link, m: Msg) => boolean; ref
 
 function command(l: Link, c: Conn, m: Msg) {
   const type = String(m.type), { from, run } = COMMANDS[type]!
-  if (GATES[from].admits(l, m)) return run(l, c, m)
+  if (GATES[from].admits(l, m)) {
+    if (m.watching === true) l.o.watched?.()
+    return run(l, c, m)
+  }
   log('socket refused', from, type)
   GATES[from].refuse(c, type)
 }

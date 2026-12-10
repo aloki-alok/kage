@@ -227,6 +227,16 @@ function stream(port: number, cookie: string) {
   return { opened, until, close: () => req.destroy() }
 }
 
+test('an open event stream tells the hub the app is watching', { timeout: 5_000 }, async t => {
+  const { port, hub, signIn } = await setup(t, q => ({ type: q.type, rows: [] }))
+  const cookie = await signIn()
+  const live = stream(port, cookie)
+  t.after(live.close)
+  assert.equal(await live.opened, 200)
+  await live.until(s => s.includes('event: threads'))
+  assert.ok(hub.asked.some(q => q.type === 'threads' && q.watching === true))
+})
+
 test('a change in the hub reaches an open page over the event stream, without a reload', { timeout: 5_000 }, async t => {
   let state = 'quiet'
   const { port, hub, signIn } = await setup(t, q => (q.type === 'threads' ? { type: 'threads', rows: [{ key: 'C0TEST1:1.1', state }] } : { type: q.type, rows: [] }))

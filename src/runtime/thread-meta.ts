@@ -1,5 +1,6 @@
 import { rmSync } from 'node:fs'
 import { join } from 'node:path'
+import { filesFolderName, parseSessionKey } from '../core/conversations.ts'
 import { changeThreadMeta, isThreadVerb, threadOf, type ThreadMetaTable } from '../core/thread-meta.ts'
 import type { Store } from './store.ts'
 
@@ -19,7 +20,9 @@ type Options = {
 }
 export type ThreadAnswer = { text: string } | { refused: string }
 
-export function eraseThread(o: { store: Pick<Store, 'load' | 'save' | 'eraseThread'>; project: string }, key: string) {
+export function eraseThread(o: { store: Pick<Store, 'load' | 'save' | 'eraseThread'>; project: string; files: string }, key: string) {
+  const c = parseSessionKey(key)?.conversation
+  if (c) rmSync(join(o.files, filesFolderName(c.chat, c.thread ?? '')), { recursive: true, force: true })
   for (const id of o.store.eraseThread(key)) rmSync(join(o.project, `${id}.jsonl`), { force: true })
   const ours = (k: string) => k === key || k.startsWith(`${key}#`)
   for (const name of OWN_KEYS) {

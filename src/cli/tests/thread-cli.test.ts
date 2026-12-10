@@ -61,7 +61,7 @@ function world(t: { after: (f: () => void) => void }, told: Told = () => ({ ok: 
       c.stdin.end(input ?? '')
     }),
   }
-  const meta = threadMeta({ store, known: k => k in store.sessions(), end: k => { w.ended.push(k) }, erase: k => eraseThread({ store, project }, k), live: at.live ?? (() => false), kageletsAt: at.kageletsAt ?? (() => []), ownerChat: () => at.ownerChat })
+  const meta = threadMeta({ store, known: k => k in store.sessions(), end: k => { w.ended.push(k) }, erase: k => eraseThread({ store, project, files: join(dir, 'files') }, k), live: at.live ?? (() => false), kageletsAt: at.kageletsAt ?? (() => []), ownerChat: () => at.ownerChat })
   const hub = listenForSessions(join(dir, 'router.sock'), d, {
     ownerKey: KEY, thread: meta.command, threads: () => threadRows(savedThreadsIn(join(dir, 'kage.db')), d.status(0), () => undefined, meta.table()), mail: () => {}, wa: () => {}, voice: () => {}, sms: () => {}, gh: () => {}, failed: () => {}, schedules: { add: () => undefined, remove: () => {} },
     tell: (key, text) => { w.told.push(`${key} ${text}`); return told(key, text, w) },
@@ -219,6 +219,7 @@ test('delete for good works only on an archived thread and leaves nothing of it 
   w.store.addSchedule(sched('gone0001', 'C0TEST1:7.7'))
   w.store.addSchedule(sched('gone0002', lane))
   w.store.save('threadMarks', { 'C0TEST1:7.7': { at: 1 }, 'C0TEST1:5.5': { at: 2 } })
+  for (const t of ['C0TEST1_7.7', 'C0TEST1_5.5']) { mkdirSync(join(w.dir, 'files', t), { recursive: true }); writeFileSync(join(w.dir, 'files', t, 'F1-pic.png'), 'x') }
   await w.listening()
   const early = await w.kage(['thread', 'delete', 'C0TEST1:7.7'])
   assert.equal(early.status, 1)
@@ -234,6 +235,8 @@ test('delete for good works only on an archived thread and leaves nothing of it 
   assert.equal(w.store.load('thread-meta'), undefined)
   assert.equal(existsSync(join(w.project, 'sess-b.jsonl')), false)
   assert.equal(existsSync(join(w.project, 'sess-lane.jsonl')), false)
+  assert.equal(existsSync(join(w.dir, 'files', 'C0TEST1_7.7')), false)
+  assert.equal(existsSync(join(w.dir, 'files', 'C0TEST1_5.5', 'F1-pic.png')), true)
   assert.equal(existsSync(join(w.project, 'sess-a.jsonl')), true)
   assert.equal(w.store.sessions()['C0TEST1:5.5'], 'sess-a')
 })
