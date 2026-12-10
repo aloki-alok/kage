@@ -25,8 +25,8 @@ delete process.env.KAGE_THREAD
 
 test('the first-run save writes the profile and the config in one call, and says which part waits for a quiet Kage', () => {
   const t = setup()
-  const r = t.s.save({ name: 'Sam', home: 'app', phone: '+15550100123', notifications: true })
-  assert.deepEqual(r, { ok: true, saved: [{ field: 'name', applies: 'now' }, { field: 'home', applies: 'when Kage is quiet' }, { field: 'phone', applies: 'now' }, { field: 'notifications', applies: 'when Kage is quiet' }] })
+  const r = t.s.save({ name: 'Sam', channel: 'app', phone: '+15550100123', notifications: true })
+  assert.deepEqual(r, { ok: true, saved: [{ field: 'name', applies: 'now' }, { field: 'channel', applies: 'when Kage is quiet' }, { field: 'phone', applies: 'now' }, { field: 'notifications', applies: 'when Kage is quiet' }] })
   assert.equal(t.profile.get().facts.name?.value, 'Sam')
   assert.equal(t.profile.get().facts.phone?.value, '+15550100123')
   assert.equal(t.profile.get().facts.phone?.source, 'asked')
@@ -36,17 +36,30 @@ test('the first-run save writes the profile and the config in one call, and says
 
 test('a config setting that is saved but not running yet is listed as waiting until the hub restarts', () => {
   const t = setup()
-  t.s.save({ home: 'slack', kageName: 'kage-two' })
+  t.s.save({ channel: 'slack', kageName: 'kage-two' })
   const got = t.s.read() as { waiting: string[]; kage: { name: string } }
-  assert.deepEqual(got.waiting, ['home', 'kageName'])
+  assert.deepEqual(got.waiting, ['channel', 'kageName'])
   assert.equal(got.kage.name, 'kage-two')
 })
 
-test('a bad config value saves nothing, not even the profile part', () => {
-  const t = setup({ version: 1, harness: { cwd: '/tmp/x' } })
-  const r = t.s.save({ name: 'Sam', kageName: 'bad name' })
-  assert.ok('refused' in r)
+test('a valid patch whose profile write throws saves nothing and answers refused', () => {
+  const t = setup()
+  const real = t.profile.set
+  const broken = appSettings({ envFile: join(t.dir, 'env'), profile: { get: t.profile.get, forget: t.profile.forget, set: (k, v, s) => { if (k === 'phone') throw new Error('disk full'); real(k, v, s) } }, running: () => ({ version: 1 }), runner: () => ({ state: 'ready' }), away: () => ({ on: false }) })
+  const r = broken.save({ name: 'Sam', phone: '+15550100123', channel: 'app' })
+  assert.deepEqual(r, { refused: 'disk full' })
   assert.equal(t.profile.get().facts.name, undefined)
+  assert.equal(t.onDisk().owner, undefined)
+})
+
+test('a valid patch whose config write throws restores the profile facts it changed', () => {
+  const t = setup()
+  t.s.save({ name: 'Old' })
+  writeFileSync(join(t.dir, 'config.json'), '{ not json')
+  const r = t.s.save({ name: 'Sam', phone: '+15550100123', channel: 'app' })
+  assert.ok('refused' in r)
+  assert.equal(t.profile.get().facts.name?.value, 'Old')
+  assert.equal(t.profile.get().facts.phone, undefined)
 })
 
 test('an empty phone forgets it, and a learned phone cannot replace an asked one', () => {
@@ -71,7 +84,7 @@ test('the read gives the footer a name, an Away state, and Claude Code as signed
   t.s.save({ name: 'Sam' })
   t.away.on = true
   t.away.until = 99
-  assert.deepEqual((t.s.read() as { owner: object; away: object }).owner, { name: 'Sam', phone: null, home: null })
+  assert.deepEqual((t.s.read() as { owner: object; away: object }).owner, { name: 'Sam', phone: null, channel: null })
   assert.deepEqual((t.s.read() as { away: object }).away, { on: true, until: 99 })
   assert.deepEqual((t.s.read() as { claude: object }).claude, { signedIn: true })
   assert.deepEqual((setup(undefined, { state: 'failing', cause: 'signed-out' }).s.read() as { claude: object }).claude, { signedIn: false, problem: 'signed-out' })

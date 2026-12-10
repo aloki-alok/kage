@@ -156,7 +156,7 @@ test('the away action turns Away on for minutes, until a time, or off, and refus
 })
 
 test('the settings and profile actions pass only a valid body to the hub', () => {
-  assert.deepEqual(actionFields('settings-save', { name: 'Sam', home: 'app', notifications: true, ownerKey: 'x' }), { name: 'Sam', home: 'app', notifications: true })
+  assert.deepEqual(actionFields('settings-save', { name: 'Sam', channel: 'app', notifications: true, ownerKey: 'x' }), { name: 'Sam', channel: 'app', notifications: true })
   assert.equal(actionFields('settings-save', { name: 'Sam', token: 'x' }), undefined)
   assert.equal(actionFields('settings-save', {}), undefined)
   assert.deepEqual(actionFields('profile', { action: 'forget', key: 'phone' }), { action: 'forget', key: 'phone' })

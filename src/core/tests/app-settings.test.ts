@@ -2,9 +2,9 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { parseProfileEdit, parseSettingsPatch } from '../app-settings.ts'
 
-test('the first-run save is one patch with a name, a home, an optional phone and the notification choice', () => {
-  assert.deepEqual(parseSettingsPatch({ name: ' Sam ', home: 'app', phone: '+15550100123', notifications: true }), { name: 'Sam', home: 'app', phone: '+15550100123', notifications: true })
-  assert.deepEqual(parseSettingsPatch({ name: 'Sam', home: 'slack', notifications: false }), { name: 'Sam', home: 'slack', notifications: false })
+test('the first-run save is one patch with a name, a channel, an optional phone and the notification choice', () => {
+  assert.deepEqual(parseSettingsPatch({ name: ' Sam ', channel: 'app', phone: '+15550100123', notifications: true }), { name: 'Sam', channel: 'app', phone: '+15550100123', notifications: true })
+  assert.deepEqual(parseSettingsPatch({ name: 'Sam', channel: 'slack', notifications: false }), { name: 'Sam', channel: 'slack', notifications: false })
 })
 
 test('a patch may change one field, and an empty phone forgets it', () => {
@@ -19,7 +19,7 @@ test('a patch with an unknown field, a bad value or nothing in it is refused wit
     [{ name: 'Sam', token: 'x' }, /token is not a setting the app may change/],
     [{ name: '   ' }, /name/],
     [{ name: 'x'.repeat(81) }, /name/],
-    [{ home: 'whatsapp' }, /home must be app or slack/],
+    [{ channel: 'whatsapp' }, /channel must be app or slack/],
     [{ phone: '5550100' }, /phone/],
     [{ phone: '+1 555 0100' }, /phone/],
     [{ notifications: 'yes' }, /notifications must be true or false/],

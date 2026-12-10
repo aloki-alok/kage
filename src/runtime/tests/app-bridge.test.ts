@@ -284,9 +284,9 @@ test('settings are read and saved only by the signed-in app, and the hub gets th
   assert.deepEqual(hub.asked.at(-1), { type: 'settings', ownerKey: KEY })
   assert.equal((await call(port, 'GET', '/api/settings', { cookie, 'sec-fetch-site': 'cross-site' })).status, 403)
   const headers = { cookie, origin: `http://127.0.0.1:${port}` }
-  const saved = await act(port, 'settings-save', JSON.stringify({ name: 'Sam', home: 'app', notifications: true, ownerKey: 'forged' }), headers)
+  const saved = await act(port, 'settings-save', JSON.stringify({ name: 'Sam', channel: 'app', notifications: true, ownerKey: 'forged' }), headers)
   assert.equal(saved.status, 200, saved.body)
-  assert.deepEqual(hub.asked.at(-1), { type: 'settings-save', name: 'Sam', home: 'app', notifications: true, via: 'app', ownerKey: KEY })
+  assert.deepEqual(hub.asked.at(-1), { type: 'settings-save', name: 'Sam', channel: 'app', notifications: true, via: 'app', ownerKey: KEY })
   assert.equal((await act(port, 'settings-save', JSON.stringify({ name: 'Sam', token: 'x' }), headers)).status, 400)
   assert.equal((await act(port, 'settings-save', JSON.stringify({ name: 'Sam' }), { origin: headers.origin })).status, 401)
   assert.equal((await act(port, 'settings-save', JSON.stringify({ name: 'Sam' }), { cookie, origin: 'http://evil.example' })).status, 403)

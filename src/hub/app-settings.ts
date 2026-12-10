@@ -12,11 +12,12 @@ type Deps = {
 }
 type Applies = 'now' | 'when Kage is quiet'
 type Saved = { field: keyof SettingsPatch; applies: Applies }
+type Fact = NonNullable<Profile['facts'][FactKey]>
 type Answer = { text: string } | { refused: string }
 
 const PROFILE_FIELDS: Partial<Record<keyof SettingsPatch, FactKey>> = { name: 'name', phone: 'phone' }
 const CONFIG_FIELDS = {
-  home: { get: (c: Config) => c.owner?.channel, set: (c: Config, v: unknown): Config => ({ ...c, owner: { ...c.owner, channel: v as 'app' | 'slack' } }) },
+  channel: { get: (c: Config) => c.owner?.channel, set: (c: Config, v: unknown): Config => ({ ...c, owner: { ...c.owner, channel: v as 'app' | 'slack' } }) },
   notifications: { get: (c: Config) => c.app?.notifications, set: (c: Config, v: unknown): Config => ({ ...c, app: { ...c.app, notifications: v as boolean } }) },
   kageName: { get: (c: Config) => c.name, set: (c: Config, v: unknown): Config => ({ ...c, name: v as string }) },
 } as const
@@ -30,7 +31,7 @@ export function appSettings(d: Deps) {
       const run = d.runner()
       const signedIn = run.state === 'ready' ? true : run.state === 'failing' && run.cause === 'signed-out' ? false : null
       return {
-        owner: { name: facts.name?.value ?? null, phone: facts.phone?.value ?? null, home: config.owner?.channel ?? null },
+        owner: { name: facts.name?.value ?? null, phone: facts.phone?.value ?? null, channel: config.owner?.channel ?? null },
         kage: { name: config.name ?? null },
         notifications: config.app?.notifications ?? true,
         away: d.away(),
@@ -43,18 +44,26 @@ export function appSettings(d: Deps) {
       const patch = parseSettingsPatch(body)
       if (typeof patch === 'string') return { refused: patch }
       const configFields = (Object.keys(CONFIG_FIELDS) as (keyof typeof CONFIG_FIELDS)[]).filter(f => patch[f] !== undefined)
-      if (configFields.length) {
-        try { updateConfig(d.envFile, c => configFields.reduce((next, f) => CONFIG_FIELDS[f].set(next, patch[f]), c)) } catch (e) { return { refused: (e as Error).message.replace(/^config\.json: /, '') } }
-      }
-      const saved: Saved[] = []
-      for (const field of Object.keys(patch) as (keyof SettingsPatch)[]) {
-        const fact = PROFILE_FIELDS[field]
-        if (fact) {
-          const value = patch[field] as string
-          if (value) d.profile.set(fact, value, 'asked'); else d.profile.forget(fact)
+      const facts = (Object.keys(PROFILE_FIELDS) as (keyof SettingsPatch)[]).filter(f => patch[f] !== undefined)
+      const before = Object.fromEntries(facts.map(f => [PROFILE_FIELDS[f]!, d.profile.get().facts[PROFILE_FIELDS[f]!]]))
+      const restore = () => {
+        for (const [key, old] of Object.entries(before) as [FactKey, Fact | undefined][]) {
+          d.profile.forget(key)
+          if (old) d.profile.set(key, old.value, old.source)
         }
-        saved.push({ field, applies: fact ? 'now' : 'when Kage is quiet' })
       }
+      try {
+        for (const f of facts) {
+          const value = patch[f] as string, key = PROFILE_FIELDS[f]!
+          if (value) d.profile.set(key, value, 'asked'); else d.profile.forget(key)
+        }
+        if (configFields.length) updateConfig(d.envFile, c => configFields.reduce((next, f) => CONFIG_FIELDS[f].set(next, patch[f]), c))
+      } catch (e) {
+        let lost = ''
+        try { restore() } catch (r) { lost = `. The profile could not be restored: ${(r as Error).message}` }
+        return { refused: `${(e as Error).message.replace(/^config\.json: /, '')}${lost}` }
+      }
+      const saved: Saved[] = (Object.keys(patch) as (keyof SettingsPatch)[]).map(field => ({ field, applies: PROFILE_FIELDS[field] ? 'now' : 'when Kage is quiet' }))
       return { ok: true, saved }
     },
     profile(body: unknown): Answer {
