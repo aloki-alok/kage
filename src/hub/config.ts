@@ -35,10 +35,10 @@ export function load() {
   }
 }
 
-export function connectorSetupRows(envFile: string, loaded: { config: Config; secrets: Secrets }) {
+export function connectorSetupRows(envFile: string, loaded: { config: Config; secrets: Secrets }, trouble: Parameters<typeof connectorStates>[0]['trouble'] = {}) {
   let settings = loaded
   try { settings = readSettings(envFile) } catch (error) {
     log('could not read connector settings', error instanceof Error ? error.name : 'unknown error')
   }
-  return connectorRows(connectorStates(settings))
+  return connectorRows(connectorStates({ config: settings.config, secrets: settings.secrets, trouble }))
 }

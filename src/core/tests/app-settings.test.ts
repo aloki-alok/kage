@@ -34,3 +34,8 @@ test('a profile edit sets or forgets one known fact, and nothing else', () => {
   for (const body of [{ action: 'set', key: 'phone' }, { action: 'set', key: 'phone', value: '' }, { action: 'forget', key: 'shoe' }, { action: 'wipe', key: 'name' }, { action: 'set', key: 'phone', value: 'call me' }, null])
     assert.equal(typeof parseProfileEdit(body), 'string', JSON.stringify(body))
 })
+
+test('gmailWatch is a setting the app may change, and only as true or false', () => {
+  assert.deepEqual(parseSettingsPatch({ gmailWatch: true }), { gmailWatch: true })
+  assert.match(String(parseSettingsPatch({ gmailWatch: 'yes' })), /gmailWatch/)
+})

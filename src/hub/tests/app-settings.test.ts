@@ -97,3 +97,13 @@ test('the read never holds a token from secrets.json', () => {
   writeFileSync(join(t.dir, 'secrets.json'), JSON.stringify({ claudeToken: 'sk-ant-oat-FAKE-VALUE' }))
   assert.doesNotMatch(JSON.stringify(t.s.read()), /sk-ant-oat-FAKE-VALUE/)
 })
+
+test('the app turns the Gmail watch on and off, and reads it back', () => {
+  const t = setup()
+  assert.equal((t.s.read() as { gmailWatch: boolean }).gmailWatch, false)
+  assert.deepEqual(t.s.save({ gmailWatch: true }), { ok: true, saved: [{ field: 'gmailWatch', applies: 'when Kage is quiet' }] })
+  assert.equal(t.onDisk().connectors?.google?.watch, true)
+  assert.equal((t.s.read() as { gmailWatch: boolean }).gmailWatch, true)
+  t.s.save({ gmailWatch: false })
+  assert.equal((t.s.read() as { gmailWatch: boolean }).gmailWatch, false)
+})

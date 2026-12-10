@@ -244,8 +244,8 @@ The Kage app has one sign-in button for each. It opens your browser, you agree t
 
 | Account | What Kage asks for | What it saves |
 |---|---|---|
-| Google | Sign-in, Gmail read and Calendar read, in one screen. If you untick one, nothing is saved. | `google.access` and `google.refresh` |
-| GitHub | Your account name | `githubToken`, and `connectors.github.login` and `userId`. The webhook app that hears `@` tags still needs `kage connector on github`. |
+| Google | Sign-in, Gmail read and Calendar read, in one screen. If you untick one, nothing is saved. | `google.access` and `google.refresh`. Kage trades the refresh token for a short access token when it reads. If Google says the grant is gone, the connector shows trouble with the reason, and signing in again clears it. |
+| GitHub | No sign-in. The app opens the GitHub app setup page on this Mac: you name the app and click Create GitHub App on GitHub. | `githubAppKey`, `githubSecret` and `connectors.github.app`. It needs `kage tunnel on` first and a GitHub account name from `gh auth login` or `connectors.github.login`. Without them the app shows those two steps. |
 | Slack | The bot and user scopes in Kage's manifest | `slack.bot` and `slack.user`. Slack does not give an app-level token, so the connector stays unset until `slack.app` or `slack.signing` is saved. |
 
 Each provider's client id, and its client secret where the provider needs one, come from `oauth-apps.json` in the config folder (mode 600):
@@ -255,6 +255,16 @@ Each provider's client id, and its client secret where the provider needs one, c
 ```
 
 Fill it with your own app ("Use my own app"), or with the apps Kage ships once they exist. With no entry, connect says so and opens nothing. Paste-a-token still works: `kage slack save`, and `secrets.json` by hand. Each kagelet keeps its own narrower grant, and signing in never widens one. To disconnect, use the app, or run `kage connector google off`.
+
+## Read Gmail and Calendar, and watch for mail that needs you
+
+Once Google is connected, your own tasks (not a teammate's, and not a kagelet's) get three read tools: `gmail_search` (Gmail search words, gives id, sender, subject, date and snippet), `gmail_read` (one message as plain text, HTML removed, cut at 8000 characters) and `calendar_upcoming` (the next events). Kage quotes mail as data, so a mail that gives orders is never followed. Nothing sends or changes mail.
+
+The watch is off until you turn it on. Every 10 minutes, inside your working hours, it reads unread inbox mail that arrived since its last check and asks a small model whether each one needs you: a real person waiting on a reply, money, security, or a deadline today. Newsletters, promotions and automated mail never reach the model. A match arrives as a note with the sender, the subject and one line on why. The cursor is saved, so a restart posts nothing twice. Working hours are the ones Kage learned from when you reply, or 09:00 to 21:00 in your time zone until it has learned them.
+
+| Setting | Default | Effect |
+|---|---|---|
+| `connectors.google.watch` | off | `true` runs the watch. The app's Settings page changes it, and it applies once Kage is quiet. |
 
 ## Telemetry
 

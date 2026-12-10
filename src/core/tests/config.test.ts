@@ -139,6 +139,7 @@ KAGE_WAHA_URL=http://127.0.0.1:4000
 KAGE_WA_HOOK_HOST=0.0.0.0
 KAGE_WA_HOOK_PORT=4001
 KAGE_WA_CHECK_MINUTES=2
+KAGE_GOOGLE_WATCH=on
 KAGE_SMS=on
 KAGE_SMS_PROVIDER=telnyx
 KAGE_SMS_FROM=+14155550100
@@ -256,9 +257,11 @@ describe('diff', () => {
     assert.deepEqual(d, { live: ['people.teammates'], restart: ['harness.maxSessions', 'secrets.slack.bot'] })
     assert.ok(!JSON.stringify(d).includes('xoxb'))
   })
-  test('a Google or GitHub sign-in from the app changes nothing the running hub reads, so it asks for no restart', () => {
-    const signedIn = { config: { ...a.config, connectors: { ...a.config.connectors, github: { ...a.config.connectors?.github, login: 'octo-test', userId: 4242 } } }, secrets: { ...a.secrets, githubToken: 'gh-1', google: { access: 'a', refresh: 'r' } } }
-    assert.deepEqual(diff(a, signedIn), { live: [], restart: [] })
+  test('an old GitHub token changes nothing the running hub reads, so it asks for no restart', () => {
+    assert.deepEqual(diff(a, { config: a.config, secrets: { ...a.secrets, githubToken: 'gh-1' } }), { live: [], restart: [] })
+  })
+  test('a Google sign-in is read by the hub now, so it asks for a restart', () => {
+    assert.deepEqual(diff(a, { config: a.config, secrets: { ...a.secrets, google: { access: 'a', refresh: 'r' } } }), { live: [], restart: ['secrets.google.access', 'secrets.google.refresh'] })
   })
   test('the same files differ in nothing', () => {
     assert.deepEqual(diff(a, fromEnv(parseEnv(FULL))), { live: [], restart: [] })

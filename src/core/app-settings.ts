@@ -1,12 +1,12 @@
 import { validName } from './gate.ts'
 import { FACTS, type FactKey } from './owner-profile.ts'
 
-export type SettingsPatch = { name?: string; channel?: 'app' | 'slack'; phone?: string; notifications?: boolean; kageName?: string }
+export type SettingsPatch = { name?: string; channel?: 'app' | 'slack'; phone?: string; notifications?: boolean; kageName?: string; gmailWatch?: boolean }
 type ProfileEdit = { action: 'set'; key: FactKey; value: string } | { action: 'forget'; key: FactKey }
 
 const NAME_MOST = 80
 const PHONE = /^\+[1-9]\d{6,14}$/
-const FIELDS = ['name', 'channel', 'phone', 'notifications', 'kageName'] as const
+const FIELDS = ['name', 'channel', 'phone', 'notifications', 'kageName', 'gmailWatch'] as const
 
 const isFactKey = (k: unknown): k is FactKey => typeof k === 'string' && Object.hasOwn(FACTS, k)
 
@@ -16,7 +16,7 @@ export function parseSettingsPatch(body: unknown): SettingsPatch | string {
   const unknown = Object.keys(given).find(k => !(FIELDS as readonly string[]).includes(k))
   if (unknown) return `${unknown} is not a setting the app may change`
   const out: SettingsPatch = {}
-  const { name, channel, phone, notifications, kageName } = given
+  const { name, channel, phone, notifications, kageName, gmailWatch } = given
   if (name !== undefined) {
     if (typeof name !== 'string' || !name.trim() || name.trim().length > NAME_MOST) return `name is 1 to ${NAME_MOST} characters`
     out.name = name.trim()
@@ -36,6 +36,10 @@ export function parseSettingsPatch(body: unknown): SettingsPatch | string {
   if (kageName !== undefined) {
     if (typeof kageName !== 'string' || !validName(kageName)) return 'kageName is 2 to 21 characters: a lowercase letter first, then lowercase letters, digits or hyphens'
     out.kageName = kageName
+  }
+  if (gmailWatch !== undefined) {
+    if (typeof gmailWatch !== 'boolean') return 'gmailWatch must be true or false'
+    out.gmailWatch = gmailWatch
   }
   return out
 }
