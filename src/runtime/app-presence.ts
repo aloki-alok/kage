@@ -1,4 +1,4 @@
-export const PRESENT_MS = 30_000
+const PRESENT_MS = 30_000
 
 export function appPresence(now: () => number = Date.now) {
   let at = -Infinity

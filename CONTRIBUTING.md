@@ -103,6 +103,7 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | `src/hub/read-routes.ts` | The named read routes in `dbRead.routes`, handed to a Slack session or a Mac chat only, so `db_read` reads a database through the hub. |
 | `src/hub/inbox.ts` | `send N` and `skip N` on the list the last daily note showed: posts the draft as Kage in its Slack thread, or drops the item. |
 | `src/hub/trust.ts` | The trust record in the hub: learns a line from the owner's typed answer to the one open typed ask in a thread, answers `kage trust revoke`. |
+| `src/hub/app-keep.ts` | Cards and notes kept for the Mac app when the owner picked `app`: each goes to the Slack DM once if it waits 5 minutes unanswered, or when the app closes or the owner goes away, and the kept list survives a restart. |
 | `src/hub/whatsapp-cards.ts` | An approval card sent to the owner on WhatsApp when they picked that channel, with a four-digit code, and their `yes` or `no` reply answering that card once. |
 | `src/hub/phone-owner.ts` | Calling the owner: runs `connectors.call.command` with a one-time voice code and the reason, and says why when it cannot. |
 | `src/hub/self-check.ts` | The hourly doctor run (`src/runtime/doctor-watch.ts`) wired to the owner DM, the event ledger and, on a hub whose gh login can push to the Kage repo (checked at each filing), `fileFound` for a check that did not run, inside `report.perDay`. |
