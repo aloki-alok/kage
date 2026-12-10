@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { alertsBetween, badgeCount, inboxTabs, type OwnerAlert } from '../alerts.ts';
+import { alertsBetween, badgeCount } from '../alerts.ts';
 import { MAIN_ROW, type SideRow, type Sidebar } from '../sidebar.ts';
 
 const row = (key: string, title: string, mark: SideRow['mark'], sub?: string): SideRow => ({ kind: 'chat', key, title, mark, meta: '', ...(sub && { sub }) });
@@ -32,16 +32,3 @@ test('the Dock shows every ask and every card waiting on the owner', () => {
   assert.equal(badgeCount(undefined, 0), 0);
 });
 
-test('the inbox sorts alerts into Needs you, Activity and Setup, and counts only what waits on the owner', () => {
-  const alerts: OwnerAlert[] = [
-    { kind: 'decision', id: 'card:1', at: 1, key: 'k', tool: 'Bash', preview: 'ls' },
-    { kind: 'runner', id: 'runner', at: 2, since: 1, fix: 'Sign in' },
-    { kind: 'result', id: 'note-3', at: 3, text: 'Done' },
-    { kind: 'incident', id: 'note-4', at: 4, text: 'Failed' },
-    { kind: 'setup', id: 'note-5', at: 5, text: 'Connect Slack' },
-  ];
-  const tabs = inboxTabs(alerts);
-  assert.deepEqual(tabs.needs.map(a => a.id), ['card:1', 'runner']);
-  assert.deepEqual(tabs.activity.map(a => a.id), ['note-3', 'note-4']);
-  assert.deepEqual(tabs.setup.map(a => a.id), ['note-5']);
-});

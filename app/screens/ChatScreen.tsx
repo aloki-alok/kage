@@ -11,8 +11,9 @@ import { Menu } from '../design/Menu.tsx';
 import type { Manage } from './useManage.ts';
 import { PanelBody, PanelHead, PanelLine, PanelSection } from '../design/Panel.tsx';
 import { MAIN_CHAT, type AppCard, type SavedFile, type ThreadLine } from '../../src/core/app-contract.ts';
-import { act, chatItems, dayDividers, thinking, type ChatItem, type Note, type WorkStep } from '../hub-client/chat.ts';
-import { chatKeyOf, type SideRow, type Sidebar } from '../hub-client/sidebar.ts';
+import { act, cardsIn, chatItems, dayDividers, thinking, type ChatItem, type Note, type WorkStep } from '../hub-client/chat.ts';
+import { asksIn, chatKeyOf, type SideRow, type Sidebar } from '../hub-client/sidebar.ts';
+import { ApprovalCard } from './ApprovalCard.tsx';
 import { DetailsPanel } from './Details.tsx';
 import { useChatLog, type ChatState } from './useChatLog.ts';
 import { readPref, writePref } from '../host/prefs.ts';
@@ -226,14 +227,16 @@ const ago = (meta: string) => (/^\d+[mh]$/.test(meta) ? `asked ${meta} ago` : me
 function heading(row: SideRow): { title: string; sub?: string } {
   switch (row.kind) {
     case 'main': return { title: 'Kage', sub: 'Main chat. Everything for you lands here.' };
-    case 'needs': return { title: row.sub ?? 'Kage asked you', sub: ago(row.meta) };
+    case 'needs': return { title: row.title, sub: ago(row.meta) };
     default: return { title: row.title, sub: row.sub };
   }
 }
 
-type Props = { side: SideParts; manage: Manage; row: SideRow; sidebar: Sidebar; cards: AppCard[]; notes: Note[]; names: Record<string, string>; onOpen: (row: SideRow) => void };
+const placeOf = (sidebar: Sidebar, key: string) => sidebar.chats.flatMap(g => g.rows).find(r => r.key === key || r.opens?.includes(key))?.title;
 
-export function ChatScreen({ side, manage, row, sidebar, cards, notes, names, onOpen }: Props) {
+type Props = { side: SideParts; manage: Manage; row: SideRow; sidebar: Sidebar; asks: readonly SideRow[]; cards: AppCard[]; notes: Note[]; names: Record<string, string>; onOpen: (row: SideRow) => void; onAnswered: (id: string) => void; runnerFix?: string };
+
+export function ChatScreen({ side, manage, row, sidebar, asks, cards, notes, names, onOpen, onAnswered, runnerFix }: Props) {
   const key = chatKeyOf(row, sidebar.known), working = row.mark === 'work';
   const state = useChatLog(key);
   const entries = state.log?.entries ?? [];
@@ -262,7 +265,12 @@ export function ChatScreen({ side, manage, row, sidebar, cards, notes, names, on
   useStopKeys(working, stop);
 
   const after: ReactNode[] = [];
-  if (row.kind === 'needs') after.push(send.pending ? <AnsweredAsk key="ask" text="Sent" /> : <AskCard key="ask" tag="Kage asked you" question={row.title} actions={null} />);
+  const questions = asksIn(asks, row).map(n => n.title);
+  const waits = [
+    ...cardsIn(cards, { key, opens: row.opens }).map(card => <ApprovalCard key={card.id} card={card} place={card.key === key ? undefined : placeOf(sidebar, card.key)} onAnswered={onAnswered} />),
+    ...(send.pending && questions.length ? [<AnsweredAsk key="ask" text="Sent" />] : questions.map(q => <AskCard key={`ask-${q}`} tag="Kage asked you" question={q} actions={null} />)),
+  ];
+  if (waits.length) after.push(<div key="waits" className={styles.waits}>{waits}</div>);
   const offline = state.problem && state.problem.kind !== 'failed' ? PROBLEMS[state.problem.kind] : undefined;
   const { title, sub } = heading(row);
   const panel = shownSteps.length
@@ -277,12 +285,12 @@ export function ChatScreen({ side, manage, row, sidebar, cards, notes, names, on
       title={title}
       sub={sub}
       tools={<>{more}{toggle}</>}
-      composer={<Composer value={send.draft} onChange={draft => setSend(s => ({ ...s, draft }))} onSend={() => void tell()} onStop={stop} working={working} busy={send.sending} placeholder={row.kind === 'needs' && !send.pending ? 'Answer Kage' : row.kind === 'main' ? 'Ask kage to do something' : 'Reply to Kage'} offline={offline} focusOn={key} />}
+      composer={<Composer value={send.draft} onChange={draft => setSend(s => ({ ...s, draft }))} onSend={() => void tell()} onStop={stop} working={working} busy={send.sending} placeholder={questions.length && !send.pending ? 'Answer Kage' : row.kind === 'main' ? 'Ask kage to do something' : 'Reply to Kage'} offline={offline} focusOn={key} />}
       panel={panel}
       panelOpen={panelOpen}
       onClosePanel={() => (shownSteps.length ? setSteps(undefined) : hideDetails())}
     >
-      <Body state={state} items={items} working={working} pending={pending} problem={send.problem} open={steps} onOpen={k => setSteps(s => (s === k ? undefined : k))} after={after} names={id => names[id]} quiet={row.kind === 'kagelet' || row.kind === 'job' ? `${row.title} has not run here yet.` : undefined} />
+      <Body state={state} items={items} working={working} pending={pending} problem={send.problem ?? (runnerFix && `Kage can't run Claude Code right now. ${runnerFix}`)} open={steps} onOpen={k => setSteps(s => (s === k ? undefined : k))} after={after} names={id => names[id]} quiet={row.kind === 'kagelet' || row.kind === 'job' ? `${row.title} has not run here yet.` : undefined} />
     </Shell>
   );
 }

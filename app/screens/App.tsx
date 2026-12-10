@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { APP_STREAMED } from '../../src/core/app-contract.ts';
 import { notify, setBadge } from '../host/alerts.ts';
-import { alertsBetween, badgeCount, ownerAlerts, runnerAlert } from '../hub-client/alerts.ts';
+import { alertsBetween, badgeCount, runnerAlert } from '../hub-client/alerts.ts';
 import { Shell } from '../design/Shell.tsx';
 import { Kbd } from '../design/Button.tsx';
 import { Banner, EmptyState, Skeleton } from '../design/Feedback.tsx';
@@ -11,15 +11,13 @@ import { SideBrand } from '../design/Nav.tsx';
 import { copyText } from '../host/prefs.ts';
 import { claudeSignedOut, fetchHealth, type Health, type Runner } from '../hub-client/health.ts';
 import { openLive } from '../hub-client/live.ts';
-import { MAIN_ROW, readSidebar, rowId, type Sidebar } from '../hub-client/sidebar.ts';
+import { MAIN_ROW, readSidebar, rowId, waitingSidebar, type Sidebar } from '../hub-client/sidebar.ts';
 import { sideParts, useNavState, type Home } from './SidebarNav.tsx';
 import { ChatScreen } from './ChatScreen.tsx';
 import { useInbox } from './useInbox.ts';
 import { NewChat } from './NewChat.tsx';
 import { Connectors } from './Connectors.tsx';
-import { Decide, useDecisions } from './Decide.tsx';
 import { FirstRun } from './FirstRun.tsx';
-import { InboxPane, type InboxTab } from './InboxPane.tsx';
 import { useManage } from './useManage.ts';
 import { Toasts } from '../design/Overlays.tsx';
 import { readPref, writePref } from '../host/prefs.ts';
@@ -52,9 +50,15 @@ const READY_RECHECK_MS = 15_000;
 const UNKNOWN: Runner = { state: 'unknown' };
 const EMPTY: Sidebar = { pinned: MAIN_ROW, needs: [], chats: [], known: [], jobs: [], kagelets: [], connectors: [], mine: [], archived: [] };
 
-function homeStatus(sidebar: Sidebar, cards: number): Home {
+function homeStatus(sidebar: Sidebar, waiting: number, onNextWaiting: () => void): Home {
   const working = sidebar.chats.find(g => g.title === 'Working')?.rows.length ?? 0;
-  return { needs: cards + sidebar.needs.length, working: working + (sidebar.pinned.mark === 'work' ? 1 : 0) };
+  const trouble = sidebar.connectors.filter(c => c.meta === 'trouble').map(c => c.title);
+  return { working: working + (sidebar.pinned.mark === 'work' ? 1 : 0), waiting, onNextWaiting, trouble };
+}
+
+function nextIn(queue: readonly SideRow[], current: SideRow | undefined): SideRow | undefined {
+  const at = current ? queue.findIndex(r => rowId(r) === rowId(current)) : -1;
+  return queue[(at + 1) % queue.length];
 }
 
 function freshRow(sidebar: Sidebar, row: SideRow): SideRow {
@@ -144,15 +148,15 @@ function useHealth() {
 export function App() {
   const settings = useSettings();
   const { health, checking, trouble, check, onTrouble, onFine, retry, attempt } = useHealth();
-  const { sidebar, complete } = useLiveSidebar(health?.kind === 'ready', attempt, onTrouble, onFine);
+  const { sidebar: raw, complete } = useLiveSidebar(health?.kind === 'ready', attempt, onTrouble, onFine);
   const { cards, notes, names, answered } = useInbox(health?.kind === 'ready');
   const runner = health?.kind === 'ready' ? health.runner : UNKNOWN;
-  useAlerts(sidebar, complete, cards.length, runner);
+  useAlerts(raw, complete, cards.length, runner);
+  const waiting = raw && waitingSidebar(raw, cards);
+  const sidebar = waiting?.sidebar;
   const [openRow, setOpenRow] = useState<SideRow>();
-  const [view, setView] = useState<'row' | 'new' | 'connectors' | 'decide' | 'settings'>('row');
-  const [inboxTab, setInboxTab] = useState<InboxTab>('needs');
+  const [view, setView] = useState<'row' | 'new' | 'connectors' | 'settings'>('row');
   const ready = health?.kind === 'ready';
-  const decisions = useDecisions(sidebar, cards);
   const compose = useCallback(() => { setView('new'); setOpenRow(undefined); }, []);
   const [welcome, setWelcome] = useState(() => new URLSearchParams(location.search).get('first-run') === 'preview');
   const closeWelcome = useCallback(() => { setWelcome(false); history.replaceState(null, '', location.pathname); }, []);
@@ -163,26 +167,20 @@ export function App() {
   useNewChatKey(ready, compose);
 
   const row = sidebar && (openRow ? freshRow(sidebar, openRow) : sidebar.pinned);
-  const openChat = (next: SideRow) => { setView('row'); setOpenRow(next); };
-  const decide = (at?: string) => { setView('decide'); decisions.goTo(at); };
-  const open = (next: SideRow) => (next.kind === 'needs' ? decide(rowId(next)) : openChat(next));
-  const alerts = sidebar ? ownerAlerts({ cards, needs: sidebar.needs, runner, notes }) : [];
-  const places = sidebar ? [...sidebar.chats.flatMap(group => group.rows), ...sidebar.kagelets, ...sidebar.jobs] : [];
-  const placeOf = (key: string) => places.find(r => r.key === key || r.opens?.includes(key))?.title;
-  const inbox = <InboxPane alerts={alerts} tab={inboxTab} onTab={setInboxTab} cards={cards} placeOf={placeOf} onAnswered={answered} onDecide={decide} onSettings={() => setView('settings')} />;
+  const open = (next: SideRow) => { setView('row'); setOpenRow(next); };
+  const nextWaiting = () => { const next = waiting && nextIn(waiting.queue, view === 'row' && openRow ? row : undefined); if (next) open(next); };
   const side = sidebar ? sideParts({
-    nav, sidebar, home: homeStatus(sidebar, cards.length), selected: view === 'decide' ? decisions.current?.id : view !== 'row' || !row ? undefined : rowId(row),
+    nav, sidebar, home: homeStatus(sidebar, waiting?.queue.length ?? 0, nextWaiting), selected: view !== 'row' || !row ? undefined : rowId(row),
     composing: view === 'new', onNew: ready ? compose : undefined, onSelect: open, onConnectors: () => setView('connectors'),
-    ownerName: settings.view.ownerName, onSettings: () => setView('settings'), inbox, manage, hidden: sideHidden, onShow: () => setHidden(false), onCollapse: () => setHidden(true),
+    ownerName: settings.view.ownerName, onSettings: () => setView('settings'), manage, hidden: sideHidden, onShow: () => setHidden(false), onCollapse: () => setHidden(true),
   }) : { body: undefined };
 
   const screen = (): ReactNode => {
   if (welcome) return <FirstRun preview onDone={closeWelcome} />;
   if (ready && view === 'connectors') return <Connectors side={side} settings={settings} />;
   if (ready && view === 'settings') return <Settings side={side} settings={settings} runner={runner} checking={checking} onCheck={check} onWelcome={() => setWelcome(true)} />;
-  if (ready && view === 'decide') return <Decide side={side} decisions={decisions} placeOf={placeOf} onCardAnswered={answered} onOpenChat={openChat} />;
   if (ready && view === 'new') return <NewChat side={side} signedOut={runner.state === 'failing' && claudeSignedOut(runner) ? { fix: runner.fix, checking, onRetry: check } : undefined} onStarted={(key, title) => open({ kind: 'chat', key, title, mark: 'work', meta: 'now', opens: [key] })} />;
-  if (ready && row && sidebar) return <ChatScreen side={side} manage={manage} row={row} sidebar={sidebar} cards={cards} notes={notes} names={names} onOpen={open} />;
+  if (ready && row && sidebar) return <ChatScreen side={side} manage={manage} row={row} sidebar={sidebar} asks={raw?.needs ?? []} cards={cards} notes={notes} names={names} onOpen={open} onAnswered={answered} runnerFix={runner.state === 'failing' ? runner.fix : undefined} />;
   return (
     <Shell side={side.body === undefined ? { brand: <SideBrand name="kage" />, body: <PlaceholderRows /> } : side} title="Kage">
       <Body health={health} trouble={trouble} checking={checking} onRetry={retry} />

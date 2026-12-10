@@ -6,6 +6,20 @@
 .more { width: 100%; text-align: left; padding: 6px 12px; font-size: 12.5px; color: var(--text-3); border-radius: 9px; }
 .more:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 
+.status {
+  width: 100%; display: flex; align-items: center; gap: 9px; margin-bottom: 4px; padding: 8px 12px; border-radius: 10px;
+  font-size: 13px; text-align: left; color: var(--text); background: var(--orange-soft);
+  transition: transform 100ms ease-out, background-color 150ms;
+}
+.status[data-tone=trouble] { background: var(--fill); }
+.status:active { transform: scale(0.98); }
+.status:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--orange); flex: none; }
+.statusText { flex: 1; min-width: 0; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.statusGo { font-size: 12px; color: var(--orange-text); flex: none; }
+.status[data-tone=trouble] .statusGo { color: var(--text-3); }
+@media (prefers-reduced-motion: reduce) { .status { transition: none; } .status:active { transform: none; } }
+
 .search {
   display: flex; align-items: center; gap: 8px; width: 100%; margin-bottom: 8px;
   height: var(--h-ctl); padding: 0 10px; border-radius: 9px;
@@ -18,5 +32,7 @@
 .key { margin-left: auto; }
 
 @media (hover: hover) and (pointer: fine) {
+  .status[data-tone=waiting]:hover { background: color-mix(in oklab, var(--orange) 14%, transparent); }
+  .status[data-tone=trouble]:hover { background: var(--fill-strong); }
   .more:hover { background: var(--fill); }
 }

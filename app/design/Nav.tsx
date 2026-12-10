@@ -12,6 +12,16 @@ export function SideMore({ label, onClick }: { label: string; onClick: () => voi
   return <button type="button" className={styles.more} onClick={onClick}>{label}</button>;
 }
 
+export function SideStatus({ label, action, tone, onClick }: { label: string; action: string; tone: 'waiting' | 'trouble'; onClick: () => void }) {
+  return (
+    <button type="button" className={styles.status} data-tone={tone} onClick={onClick}>
+      <span className={styles.dot} aria-hidden="true" />
+      <span className={styles.statusText}>{label}</span>
+      <span className={styles.statusGo}>{action}</span>
+    </button>
+  );
+}
+
 export function SideGroup({ title, count, children }: { title: string; count?: number; children: ReactNode }) {
   return (
     <section className={styles.group} aria-label={title}>

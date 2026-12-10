@@ -3,7 +3,7 @@ import { Glyph } from './Glyph.tsx';
 import { IconButton } from './Button.tsx';
 import styles from './Shell.module.css';
 
-export type SideParts = { tools?: ReactNode; brand?: ReactNode; body: ReactNode; foot?: ReactNode; inbox?: ReactNode; hidden?: boolean; onShow?: () => void };
+export type SideParts = { tools?: ReactNode; brand?: ReactNode; body: ReactNode; foot?: ReactNode; hidden?: boolean; onShow?: () => void };
 
 type ShellProps = {
   side: SideParts;
@@ -29,10 +29,9 @@ export function Shell({ side, title, sub, tools, children, composer, panel, pane
   }, [panelOpen, onClosePanel]);
 
   const showPanel = Boolean(panel) && panelOpen;
-  const right = showPanel ? panel : side.inbox;
   return (
     <div className={styles.frame}>
-      <div className={styles.window} data-bare={right ? undefined : true} data-hidden={side.hidden || undefined}>
+      <div className={styles.window} data-bare={showPanel ? undefined : true} data-hidden={side.hidden || undefined}>
         <nav className={styles.side} aria-label="Kage" inert={side.hidden}>
           <div className={styles.top} data-tauri-drag-region>{side.tools}</div>
           {side.brand && <div className={styles.brand}>{side.brand}</div>}
@@ -53,9 +52,9 @@ export function Shell({ side, title, sub, tools, children, composer, panel, pane
           </div>
           {composer && <div className={styles.dock}><div className={styles.column}>{composer}</div></div>}
         </main>
-        {right && (
-          <aside className={styles.right} data-kind={showPanel ? 'panel' : 'inbox'} aria-label={showPanel ? 'Details' : 'Inbox'}>
-            {showPanel ? <div className={styles.card}>{right}</div> : right}
+        {showPanel && (
+          <aside className={styles.right} aria-label="Details">
+            <div className={styles.card}>{panel}</div>
           </aside>
         )}
       </div>
