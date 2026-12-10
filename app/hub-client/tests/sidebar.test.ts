@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { capRows, chatKeyOf, jobName, MAIN_ROW, matchRows, nextWaiting, readSidebar, rowId, sidebarSections, waitingSidebar, type SideRow, type Sidebar } from '../sidebar.ts'
+import { capRows, chatKeyOf, jobName, MAIN_ROW, matchRows, readSidebar, rowId, sidebarSections, waitingSidebar, type SideRow, type Sidebar } from '../sidebar.ts'
 
 const NOW = new Date(2026, 10, 29, 15, 0).getTime()
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR
@@ -242,45 +242,23 @@ const card = (id: string, key: string, at: number, tool = 'Bash') => ({ id, key,
 const chat = (key: string, title: string): SideRow => ({ kind: 'chat', key, title, mark: 'channel', meta: '1h', opens: [key] })
 const withChats = (...rows: SideRow[]): Sidebar => ({ ...empty, chats: [{ title: 'Today', rows }] })
 
-test('what waits on the owner lands on the chat it belongs to, and the row says what it waits for', () => {
-  const s = { ...withChats(chat('C0TEST1:1.1', 'Billing fix'), chat('mac:m1', 'Dials')), needs: [ask('C0TEST1:1.1', 'Merge PR 2391?')] }
-  const { sidebar } = waitingSidebar(s, [card('c1', 'mac:m1', 5)])
-  const rows = sidebar.chats[0]!.rows
-  assert.deepEqual(rows.map(r => [r.key, r.waiting, r.mark]), [['C0TEST1:1.1', 'Merge PR 2391?', 'needs'], ['mac:m1', 'Run this command?', 'needs']])
+test('what waits on the owner marks the chat it belongs to, and leaves the other chats as they were', () => {
+  const s = { ...withChats(chat('C0TEST1:1.1', 'Billing fix'), chat('mac:m1', 'Dials'), chat('mac:m2', 'Quiet')), needs: [ask('C0TEST1:1.1', 'Merge PR 2391?')] }
+  const sidebar = waitingSidebar(s, [card('c1', 'mac:m1', 5)])
+  assert.deepEqual(sidebar.chats[0]!.rows.map(r => [r.key, r.mark]), [['C0TEST1:1.1', 'needs'], ['mac:m1', 'needs'], ['mac:m2', 'channel']])
   assert.deepEqual(sidebar.needs, [])
 })
 
-test('a question asked in the DM with Kage, or a card from it, waits on the main chat', () => {
-  const s = { ...empty, needs: [ask('D0TEST1:', 'Approve the deploy?', 'DM with Kage')] }
-  assert.equal(waitingSidebar(s, []).sidebar.pinned.waiting, 'Approve the deploy?')
-  assert.equal(waitingSidebar(empty, [card('c1', 'dm', 5, 'Write')]).sidebar.pinned.waiting, 'Let Kage use Write?')
+test('a question asked in the DM with Kage, or a card from it, marks the main chat', () => {
+  assert.equal(waitingSidebar({ ...empty, needs: [ask('D0TEST1:', 'Approve the deploy?', 'DM with Kage')] }, []).pinned.mark, 'needs')
+  assert.equal(waitingSidebar(empty, [card('c1', 'dm', 5, 'Write')]).pinned.mark, 'needs')
+  assert.equal(waitingSidebar(empty, []).pinned.mark, 'idle')
 })
 
-test('a question in a thread with no chat row stays as a row of its own, named by its place', () => {
-  const { sidebar } = waitingSidebar({ ...empty, needs: [ask('C0TEST9:9.9', 'Post the draft?', '#sales')] }, [])
-  assert.deepEqual(sidebar.needs.map(r => [r.title, r.waiting, r.sub, r.connector]), [['#sales', 'Post the draft?', undefined, 'slack']])
+test('a question in a thread with no chat row gets one row, named by its place, with its newest question under it', () => {
+  const s = { ...empty, needs: [ask('C0TEST9:9.9', 'Post the draft?', '#sales'), ask('C0TEST9:9.9', 'Tag Asha too?', '#sales')] }
+  const sidebar = waitingSidebar(s, [])
+  assert.deepEqual(sidebar.needs.map(r => [r.title, r.sub, r.connector]), [['#sales', 'Post the draft?', 'slack']])
+  assert.deepEqual(matchRows(sidebar, 'draft').map(r => r.key), ['C0TEST9:9.9'])
   assert.deepEqual(sidebarSections({ ...sidebar, chats: [{ title: 'Today', rows: [chat('C0TEST1:1.1', 'Calls')] }] }).elsewhere.map(r => r.title), ['#sales', 'Calls'])
-})
-
-test('the next waiting chat goes approvals first, oldest first, then questions oldest first, each chat once', () => {
-  const s = { ...withChats(chat('C0TEST1:1.1', 'A'), chat('mac:m1', 'B'), chat('mac:m2', 'C'), chat('mac:m3', 'D')), needs: [ask('C0TEST1:1.1', 'newer?'), ask('mac:m2', 'older?'), ask('mac:m3', 'oldest?')] }
-  const { queue } = waitingSidebar(s, [card('c2', 'mac:m1', 9), card('c1', 'mac:m3', 3)])
-  assert.deepEqual(queue.map(r => r.key), ['mac:m3', 'mac:m1', 'mac:m2', 'C0TEST1:1.1'])
-})
-
-test('two questions in one thread with no chat row make one row with the newest question, found by its question in search', () => {
-  const s = { ...empty, needs: [ask('C0TEST1:1.1', 'Post the draft?', '#sales'), ask('C0TEST1:1.1', 'Tag Asha too?', '#sales')] }
-  const { sidebar, queue } = waitingSidebar(s, [])
-  assert.deepEqual(sidebar.needs.map(r => [rowId(r), r.waiting]), [[rowId(sidebar.needs[0]!), 'Post the draft?']])
-  assert.equal(queue.length, 1)
-  assert.deepEqual(matchRows(sidebar, 'draft').map(r => r.key), ['C0TEST1:1.1'])
-})
-
-test('Next opens the oldest wait first, then the one after the open chat, and wraps around', () => {
-  const queue = [chat('a', 'A'), chat('b', 'B'), chat('c', 'C')]
-  assert.equal(nextWaiting(queue, undefined)?.key, 'a')
-  assert.equal(nextWaiting(queue, queue[0])?.key, 'b')
-  assert.equal(nextWaiting(queue, queue[2])?.key, 'a')
-  assert.equal(nextWaiting(queue, chat('z', 'Z'))?.key, 'a')
-  assert.equal(nextWaiting([], undefined), undefined)
 })

@@ -4,7 +4,7 @@ import { Glyph } from '../design/Glyph.tsx';
 import { KageAvatar, GlyphTile, LogoTile } from '../design/Avatar.tsx';
 import { logoFor } from '../design/logos.ts';
 import { Spinner } from '../design/Mark.tsx';
-import { SearchField, SideBrand, SideGroup, SideMore, SideStatus } from '../design/Nav.tsx';
+import { SearchField, SideBrand, SideGroup, SideMore } from '../design/Nav.tsx';
 import { ProfileFooter } from '../design/Profile.tsx';
 import { useFlip } from '../design/useFlip.ts';
 import type { Manage } from './useManage.ts';
@@ -48,7 +48,7 @@ function Row({ row, selected, onSelect, manage, archived = false }: { row: SideR
   return (
     <SidebarRow
       flip={rowId(row)}
-      lead={lead(row)} name={row.title} sub={row.sub} waiting={row.waiting} meta={meta(row)} current={rowId(row) === selected}
+      lead={lead(row)} name={row.title} sub={row.sub} meta={meta(row)} current={rowId(row) === selected}
       paused={row.muted === true} archived={archived} leaving={manage.leaving.has(row.key)}
       menu={menu} renaming={manage.renaming === row.key} onRename={title => manage.rename(row, title)}
       onSelect={() => onSelect(row)}
@@ -115,7 +115,7 @@ export function useNavState() {
 }
 
 export type NavState = ReturnType<typeof useNavState>;
-export type Home = { working: number; waiting: number; onNextWaiting: () => void; trouble: string[] };
+export type Home = { working: number };
 
 type SideProps = {
   nav: NavState; sidebar: Sidebar; home: Home; composing: boolean; onNew?: () => void; manage: Manage;
@@ -124,19 +124,6 @@ type SideProps = {
 } & Open;
 
 const homeLine = ({ working }: Home) => (working ? `${working} working` : 'Main chat');
-
-function troubleLine(names: string[]): string {
-  return names.length === 1 ? `${names[0]} needs a fix` : `${names.length} connections need a fix`;
-}
-
-function Status({ home, onConnectors }: { home: Home; onConnectors: () => void }) {
-  return (
-    <>
-      {home.waiting > 0 && <SideStatus tone="waiting" label={`${home.waiting} waiting for you`} action="Next" onClick={home.onNextWaiting} />}
-      {home.trouble.length > 0 && <SideStatus tone="trouble" label={troubleLine(home.trouble)} action="Fix" onClick={onConnectors} />}
-    </>
-  );
-}
 
 export function sideParts({ nav, sidebar, home, composing, onNew, manage, ownerName, onConnectors, onSettings, onCollapse, hidden, onShow, ...open }: SideProps): SideParts {
   return {
@@ -166,9 +153,8 @@ function SidebarBody({ nav, sidebar, home, manage, onConnectors, ...open }: { na
         found.length ? <Group title="Results" rows={found} {...rows} /> : <p className={styles.navNone}>Nothing matches “{nav.query.trim()}”. Try a shorter word.</p>
       ) : (
         <>
-          <Status home={home} onConnectors={onConnectors} />
           <SideGroup title="Chats with kage">
-            {main && <SidebarRow flip={rowId(main)} lead={<KageAvatar />} name={NAME} sub={homeLine(home)} waiting={main.waiting} meta={meta(main)} current={open.selected === rowId(main)} onSelect={() => open.onSelect(main)} />}
+            {main && <SidebarRow flip={rowId(main)} lead={<KageAvatar />} name={NAME} sub={homeLine(home)} meta={meta(main)} current={open.selected === rowId(main)} onSelect={() => open.onSelect(main)} />}
             <CappedRows rows={chats} {...rows} />
           </SideGroup>
           <ElsewhereGroup rows={sections.elsewhere} {...rows} />

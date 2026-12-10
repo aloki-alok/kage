@@ -11,7 +11,7 @@ import { SideBrand } from '../design/Nav.tsx';
 import { copyText } from '../host/prefs.ts';
 import { claudeSignedOut, fetchHealth, type Health, type Runner } from '../hub-client/health.ts';
 import { openLive } from '../hub-client/live.ts';
-import { MAIN_ROW, nextWaiting as nextIn, readSidebar, rowId, waitingSidebar, type Sidebar } from '../hub-client/sidebar.ts';
+import { MAIN_ROW, readSidebar, rowId, waitingSidebar, type Sidebar } from '../hub-client/sidebar.ts';
 import { sideParts, useNavState, type Home } from './SidebarNav.tsx';
 import { ChatScreen } from './ChatScreen.tsx';
 import { useInbox } from './useInbox.ts';
@@ -50,10 +50,9 @@ const READY_RECHECK_MS = 15_000;
 const UNKNOWN: Runner = { state: 'unknown' };
 const EMPTY: Sidebar = { pinned: MAIN_ROW, needs: [], chats: [], known: [], jobs: [], kagelets: [], connectors: [], mine: [], archived: [] };
 
-function homeStatus(sidebar: Sidebar, waiting: number, onNextWaiting: () => void): Home {
+function homeStatus(sidebar: Sidebar): Home {
   const working = sidebar.chats.find(g => g.title === 'Working')?.rows.length ?? 0;
-  const trouble = sidebar.connectors.filter(c => c.meta === 'trouble').map(c => c.title);
-  return { working: working + (sidebar.pinned.mark === 'work' ? 1 : 0), waiting, onNextWaiting, trouble };
+  return { working: working + (sidebar.pinned.mark === 'work' ? 1 : 0) };
 }
 
 function freshRow(sidebar: Sidebar, row: SideRow): SideRow {
@@ -147,8 +146,7 @@ export function App() {
   const { cards, notes, names, answered } = useInbox(health?.kind === 'ready');
   const runner = health?.kind === 'ready' ? health.runner : UNKNOWN;
   useAlerts(raw, complete, cards.length, runner);
-  const waiting = raw && waitingSidebar(raw, cards);
-  const sidebar = waiting?.sidebar;
+  const sidebar = raw && waitingSidebar(raw, cards);
   const [openRow, setOpenRow] = useState<SideRow>();
   const [view, setView] = useState<'row' | 'new' | 'connectors' | 'settings'>('row');
   const ready = health?.kind === 'ready';
@@ -163,9 +161,8 @@ export function App() {
 
   const row = sidebar && (openRow ? freshRow(sidebar, openRow) : sidebar.pinned);
   const open = (next: SideRow) => { setView('row'); setOpenRow(next); };
-  const nextWaiting = () => { const next = waiting && nextIn(waiting.queue, view === 'row' && openRow ? row : undefined); if (next) open(next); };
   const side = sidebar ? sideParts({
-    nav, sidebar, home: homeStatus(sidebar, waiting?.queue.length ?? 0, nextWaiting), selected: view !== 'row' || !row ? undefined : rowId(row),
+    nav, sidebar, home: homeStatus(sidebar), selected: view !== 'row' || !row ? undefined : rowId(row),
     composing: view === 'new', onNew: ready ? compose : undefined, onSelect: open, onConnectors: () => setView('connectors'),
     ownerName: settings.view.ownerName, onSettings: () => setView('settings'), manage, hidden: sideHidden, onShow: () => setHidden(false), onCollapse: () => setHidden(true),
   }) : { body: undefined };

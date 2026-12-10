@@ -7,7 +7,7 @@ export type KageletBrief = {
   kind: 'kagelet'; name: string; state: string; error?: string; cron?: string; after?: string; tools: string[]; lastRun?: number; next?: number;
   costToday: number; avg7: number; summary?: string; needs?: string; why?: string; model?: string;
 };
-export type SideRow = { kind: RowKind; key: string; title: string; sub?: string; mark: RowMark; connector?: string; meta: string; opens?: string[]; info?: JobInfo | KageletBrief; pinned?: true; muted?: true; older?: true; waiting?: string };
+export type SideRow = { kind: RowKind; key: string; title: string; sub?: string; mark: RowMark; connector?: string; meta: string; opens?: string[]; info?: JobInfo | KageletBrief; pinned?: true; muted?: true; older?: true };
 export type ChatGroup = { title: 'Working' | 'Today' | 'This week' | 'Older'; rows: SideRow[] };
 export type Sidebar = { pinned: SideRow; needs: SideRow[]; chats: ChatGroup[]; known: string[]; jobs: SideRow[]; kagelets: SideRow[]; connectors: SideRow[]; mine: string[]; archived: SideRow[] };
 export const MAIN_ROW: SideRow = { kind: 'main', key: MAIN_CHAT, title: 'Kage', mark: 'idle', meta: '', opens: [MAIN_CHAT] };
@@ -155,7 +155,7 @@ const MATCHES_SHOWN = 50;
 export function matchRows(sidebar: Sidebar, query: string): SideRow[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   const hit = (row: SideRow) => {
-    const hay = `${row.title} ${row.sub ?? ''} ${row.waiting ?? ''} ${row.meta}`.toLowerCase();
+    const hay = `${row.title} ${row.sub ?? ''} ${row.meta}`.toLowerCase();
     return words.every(w => hay.includes(w));
   };
   return [...sidebar.needs, ...sidebar.chats.flatMap(g => g.rows), ...sidebar.kagelets, ...sidebar.jobs].filter(hit).slice(0, MATCHES_SHOWN);
@@ -199,29 +199,14 @@ export const cardQuestion = (card: Pick<AppCard, 'tool'>) => (card.tool === 'Bas
 const DM_ASK = /^D[A-Z0-9]+:$/;
 const holds = (row: SideRow, key: string) => row.key === key || (row.opens?.includes(key) ?? false) || (row.kind === 'main' && DM_ASK.test(key));
 
-export function nextWaiting(queue: readonly SideRow[], current: SideRow | undefined): SideRow | undefined {
-  const at = current ? queue.findIndex(r => rowId(r) === rowId(current)) : -1;
-  return queue[(at + 1) % queue.length];
-}
-
 export const asksIn = (needs: readonly SideRow[], row: SideRow) => needs.filter(n => holds(row, n.key));
 
-export function waitingSidebar(s: Sidebar, cards: readonly AppCard[]): { sidebar: Sidebar; queue: SideRow[] } {
-  const waits = [
-    ...[...cards].sort((a, b) => a.at - b.at).map(c => ({ key: c.key, question: cardQuestion(c) })),
-    ...[...s.needs].reverse().map(n => ({ key: n.key, question: n.title })),
-  ];
+export function waitingSidebar(s: Sidebar, cards: readonly AppCard[]): Sidebar {
   const rows = [s.pinned, ...s.chats.flatMap(g => g.rows)];
   const home = (key: string) => rows.find(r => holds(r, key));
-  const first = new Map<SideRow, string>();
-  for (const w of waits) { const row = home(w.key); if (row && !first.has(row)) first.set(row, w.question); }
-  const mark = (row: SideRow): SideRow => { const waiting = first.get(row); return waiting ? { ...row, waiting, mark: 'needs' } : row; };
-  const loose = s.needs.filter((n, i) => !home(n.key) && s.needs.findIndex(m => m.key === n.key) === i).map(({ sub, ...n }) => ({ ...n, title: sub ?? 'Kage asked you', waiting: n.title, ...(SLACK_MESSAGE.test(n.key) && { connector: 'slack' }) }));
-  const sidebar = { ...s, pinned: mark(s.pinned), chats: s.chats.map(g => ({ ...g, rows: g.rows.map(mark) })), needs: loose };
-  const marked = new Map([sidebar.pinned, ...sidebar.chats.flatMap(g => g.rows)].map(r => [r.key, r]));
-  const queue = [...new Set(waits.map(w => home(w.key)?.key ?? w.key))].flatMap(key => {
-    const row = marked.get(key) ?? loose.find(n => n.key === key);
-    return row ? [row] : [];
-  });
-  return { sidebar, queue };
+  const waiting = new Set([...cards, ...s.needs].flatMap(w => home(w.key) ?? []));
+  const mark = (row: SideRow): SideRow => (waiting.has(row) ? { ...row, mark: 'needs' } : row);
+  const loose = s.needs.filter((n, i, all) => !home(n.key) && all.findIndex(m => m.key === n.key) === i)
+    .map(n => ({ ...n, title: n.sub ?? 'Kage asked you', sub: n.title, ...(SLACK_MESSAGE.test(n.key) && { connector: 'slack' }) }));
+  return { ...s, pinned: mark(s.pinned), chats: s.chats.map(g => ({ ...g, rows: g.rows.map(mark) })), needs: loose };
 }
