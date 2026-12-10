@@ -1,2 +1,0 @@
-.view { display: contents; }
-.view[data-leaving] > *, .view[data-settling] > * { pointer-events: none; }

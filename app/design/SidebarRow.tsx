@@ -14,13 +14,13 @@ type SidebarRowProps = {
   paused?: boolean;
   archived?: boolean;
   leaving?: boolean;
-  menu: readonly MenuEntry[];
+  menu?: readonly MenuEntry[];
   onSelect: () => void;
 };
 
 export function SidebarRow({ lead, name, sub, runs, meta, current = false, paused = false, archived = false, leaving = false, menu, onSelect }: SidebarRowProps) {
   const [open, setOpen] = useState(false);
-  const askMenu = (event: MouseEvent) => { event.preventDefault(); setOpen(true); };
+  const askMenu = (event: MouseEvent) => { if (!menu) return; event.preventDefault(); setOpen(true); };
   return (
     <div className={styles.wrap} data-open={open || undefined} data-paused={paused || undefined} data-archived={archived || undefined} data-leaving={leaving || undefined} inert={leaving} onContextMenu={askMenu}>
       <button type="button" className={styles.row} aria-current={current || undefined} onClick={onSelect} title={sub ? `${name}\n${sub}` : name}>
@@ -31,7 +31,7 @@ export function SidebarRow({ lead, name, sub, runs, meta, current = false, pause
         </span>
         {meta ? <span className={styles.meta}>{meta}</span> : null}
       </button>
-      <Menu open={open} onOpenChange={setOpen} items={menu} trigger={<button type="button" className={styles.more} aria-label={`More for ${name}`} aria-haspopup="menu"><Glyph name="dots" /></button>} />
+      {menu && <Menu open={open} onOpenChange={setOpen} items={menu} trigger={<button type="button" className={styles.more} aria-label={`More for ${name}`} aria-haspopup="menu"><Glyph name="dots" /></button>} />}
     </div>
   );
 }
