@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { ownerProfile } from '../owner-profile.ts'
+import { ownerProfile, prefillOwnerProfile } from '../owner-profile.ts'
 import { ownerNotice } from '../../core/messages.ts'
 
 const TZ = 'Asia/Kolkata'
@@ -53,4 +53,23 @@ test('the profile and the parked lines survive a restart', async () => {
   t.clock.t = at(8, '10:00')
   await b.flush()
   assert.deepEqual(t.sent, ['later'])
+})
+
+test('start-up prefill reads the Slack profile, keeps an asked phone, and never asks for what it found', async () => {
+  const t = setup('10:00')
+  const p = t.mk()
+  p.set('phone', '+15550000', 'asked')
+  const user = { users: { info: async () => ({ user: { tz: 'Europe/Berlin', real_name: 'Sam Rivera', profile: { phone: '+15550100' } } }) } }
+  await prefillOwnerProfile(p, { user: user as never, ownerId: 'U1' })
+  assert.equal(p.get().facts.phone?.value, '+15550000')
+  assert.deepEqual(p.get().facts.timezone?.source, 'Slack profile')
+  assert.equal(p.get().facts.name?.value, 'Sam')
+})
+
+test('start-up prefill survives a Slack read that fails and keeps the Mac time zone', async () => {
+  const t = setup('10:00')
+  const p = t.mk()
+  const user = { users: { info: async () => { throw new Error('missing_scope') } } }
+  await prefillOwnerProfile(p, { user: user as never, ownerId: 'U1' })
+  assert.equal(p.get().facts.timezone?.source, 'this Mac')
 })

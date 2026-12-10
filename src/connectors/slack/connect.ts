@@ -40,6 +40,7 @@ export type Hub = {
   sent?(kind: string, channel: string): void
   noted?(text: string): void
   ownerWrote?(chat: string, thread: string, text: string): void
+  ownerSpoke?(at: number): void
   mention?(e: MentionEvent): void
   threadVerdict?(chat: string, thread: string, text: string, tagged?: boolean): 'allow' | 'deny' | undefined
   ownerInbox?(c: { action: 'send' | 'skip'; n: number }): Promise<string>
@@ -170,6 +171,7 @@ async function onMessage(k: Slack, m: SlackMessage, failed: (task: Task) => Prom
   const { o, ids } = k
   if (isChannelPost(k, m)) try { o.hub.channelPost?.(postOf(k, m)) } catch (e) { log('channel post hook failed', e) }
   k.afk?.heard(m)
+  if (m.user === ids.owner && typedByPerson(m) && m.channel !== ids.botDm) o.hub.ownerSpoke?.(Number(m.ts) * 1000)
   const mention = mentionEvent(m, ids)
   if (mention) o.hub.mention?.(mention)
   const thread = `${m.channel}:${m.thread_ts ?? m.ts}`

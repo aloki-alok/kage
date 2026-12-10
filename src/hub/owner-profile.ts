@@ -1,5 +1,8 @@
+import type { WebClient } from '@slack/web-api'
+import { log } from '../runtime/log.ts'
+import { wahaOwnerPhone } from '../connectors/whatsapp.ts'
 import { noticeKind } from '../core/messages.ts'
-import { forget, noteReply, ownerZone, parseProfile, prefill, profileBlock, record, waitsForHours, type FactKey, type Profile, type Source } from '../core/owner-profile.ts'
+import { slackFacts, forget, noteReply, ownerZone, parseProfile, prefill, profileBlock, record, waitsForHours, type FactKey, type Profile, type Source } from '../core/owner-profile.ts'
 import type { Saved } from '../runtime/store.ts'
 
 const PROFILE = 'owner-profile'
@@ -30,4 +33,12 @@ export function ownerProfile(o: { saved: Saved; say: (text: string) => Promise<b
       for (const t of text) await o.say(t)
     },
   }
+}
+
+export async function prefillOwnerProfile(p: OwnerProfile, from: { user: WebClient; ownerId: string; whatsapp?: { url: string; key: string } }) {
+  p.prefill([['timezone', Intl.DateTimeFormat().resolvedOptions().timeZone]], 'this Mac')
+  const u = await from.user.users.info({ user: from.ownerId }).catch(e => { log('owner profile: Slack read failed', e?.data?.error ?? e); return null })
+  p.prefill(slackFacts(u?.user as Parameters<typeof slackFacts>[0]), 'Slack profile')
+  const phone = from.whatsapp && await wahaOwnerPhone(from.whatsapp.url, from.whatsapp.key)
+  if (phone) p.prefill([['phone', phone]], 'WhatsApp')
 }

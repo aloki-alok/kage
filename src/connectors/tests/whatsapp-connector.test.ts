@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { startWhatsApp } from '../whatsapp.ts'
+import { startWhatsApp, wahaOwnerPhone } from '../whatsapp.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'kage-wa-'))
 after(() => rmSync(dir, { recursive: true, force: true }))
@@ -64,4 +64,13 @@ test('a reply that carries a secret is held for the owner and never reaches WAHA
   assert.equal(s.told.length, 1)
   assert.match(s.told[0]!, /looks like a key or secret/)
   assert.equal(s.calls.filter(c => c === '/api/sendText').length, 0)
+})
+
+test('the owner phone is read from the linked WhatsApp id, and a failed read gives none', async () => {
+  mock.method(globalThis, 'fetch', async () => Response.json({ id: ME }))
+  assert.equal(await wahaOwnerPhone('http://waha.test.invalid', 'k'), '+15550000001')
+  mock.method(globalThis, 'fetch', async () => { throw new Error('down') })
+  assert.equal(await wahaOwnerPhone('http://waha.test.invalid', 'k'), undefined)
+  mock.method(globalThis, 'fetch', async () => Response.json({ id: '99@lid' }))
+  assert.equal(await wahaOwnerPhone('http://waha.test.invalid', 'k'), undefined)
 })
