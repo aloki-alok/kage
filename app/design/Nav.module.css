@@ -13,9 +13,7 @@
 .count { margin-left: auto; font: 400 12px var(--dep); font-variant-numeric: tabular-nums; }
 
 .more { width: 100%; text-align: left; padding: 6px 12px; font-size: 12.5px; color: var(--text-3); border-radius: 9px; }
-.more:focus-visible, .link:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-.link { color: var(--text-3); padding: 2px 0; font-size: 12.5px; font-weight: 500; }
-.link[aria-pressed=true] { color: var(--text); }
+.more:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 
 .search {
   display: flex; align-items: center; gap: 8px; width: 100%; margin-bottom: 8px;
@@ -31,6 +29,5 @@
 @media (hover: hover) and (pointer: fine) {
   .newChat:hover { box-shadow: 0 0 0 1px var(--edge), 0 1px 3px var(--shade-small); }
   .more:hover { background: var(--fill); }
-  .link:hover { color: var(--text-2); }
 }
 @media (prefers-reduced-motion: reduce) { .newChat { transition: none; } .newChat:active { transform: none; } }

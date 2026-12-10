@@ -34,10 +34,6 @@ export function SideGroup({ title, count, children }: { title: string; count?: n
   );
 }
 
-export function SideLink({ label, current, onClick }: { label: string; current: boolean; onClick: () => void }) {
-  return <button type="button" className={styles.link} aria-pressed={current} onClick={onClick}>{label}</button>;
-}
-
 type SearchProps = { value: string; onChange: (value: string) => void; onClose?: () => void };
 
 export const SearchField = forwardRef<HTMLInputElement, SearchProps>(function SearchField({ value, onChange, onClose }, ref) {

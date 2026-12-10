@@ -3,15 +3,17 @@ import { IconButton } from '../design/Button.tsx';
 import { Glyph } from '../design/Glyph.tsx';
 import { KageAvatar, GlyphTile } from '../design/Avatar.tsx';
 import { Spinner } from '../design/Mark.tsx';
-import { NewChatButton, SearchField, SideBrand, SideGroup, SideLink, SideMore } from '../design/Nav.tsx';
+import { NewChatButton, SearchField, SideBrand, SideGroup, SideMore } from '../design/Nav.tsx';
+import { ProfileFooter } from '../design/Profile.tsx';
+import { useFlip } from '../design/useFlip.ts';
+import type { Manage } from './useManage.ts';
 import { SidebarRow } from '../design/SidebarRow.tsx';
 import type { GlyphName } from '../design/glyphs.ts';
 import type { SideParts } from '../design/Shell.tsx';
 import type { RowMark, SideRow, Sidebar } from '../hub-client/sidebar.ts';
-import { matchRows, rowId } from '../hub-client/sidebar.ts';
+import { matchRows, rowId, sidebarSections } from '../hub-client/sidebar.ts';
 import styles from './App.module.css';
 
-const NEEDS_SHOWN = 5;
 const NAME = 'kage';
 
 type Open = { selected?: string; onSelect: (row: SideRow) => void };
@@ -36,48 +38,42 @@ function meta(row: SideRow): ReactNode {
   }
 }
 
-function Row({ row, selected, onSelect }: { row: SideRow } & Open) {
-  return <SidebarRow lead={lead(row)} name={row.title} sub={row.sub} meta={meta(row)} current={rowId(row) === selected} onSelect={() => onSelect(row)} />;
+type Rows = Open & { manage: Manage; archived?: boolean };
+
+function Row({ row, selected, onSelect, manage, archived = false }: { row: SideRow } & Rows) {
+  const menu = manage.menuFor(row, archived);
+  return (
+    <SidebarRow
+      flip={rowId(row)}
+      lead={lead(row)} name={row.title} sub={row.sub} meta={meta(row)} current={rowId(row) === selected}
+      paused={row.muted === true} archived={archived} leaving={manage.leaving.has(row.key)}
+      menu={menu} renaming={manage.renaming === row.key} onRename={title => manage.rename(row, title)}
+      onSelect={() => onSelect(row)}
+    />
+  );
 }
 
-function Rows({ rows, ...open }: { rows: SideRow[] } & Open) {
+function Rows({ rows, ...open }: { rows: SideRow[] } & Rows) {
   return rows.map(row => <Row key={rowId(row)} row={row} {...open} />);
 }
 
-function Group({ title, rows, ...open }: { title: string; rows: SideRow[] } & Open) {
+function Group({ title, rows, ...open }: { title: string; rows: SideRow[] } & Rows) {
   if (!rows.length) return null;
-  return <SideGroup title={title} count={rows.length}><Rows rows={rows} {...open} /></SideGroup>;
+  return <SideGroup title={title}><Rows rows={rows} {...open} /></SideGroup>;
 }
 
-function Needs({ rows, ...open }: { rows: SideRow[] } & Open) {
-  const [all, setAll] = useState(false);
+function ArchivedGroup({ rows, ...open }: { rows: SideRow[] } & Rows) {
+  const [shown, setShown] = useState(false);
   if (!rows.length) return null;
-  const shown = all ? rows : rows.slice(0, NEEDS_SHOWN);
   return (
-    <SideGroup title="Needs you" count={rows.length}>
-      <Rows rows={shown} {...open} />
-      {rows.length > NEEDS_SHOWN && <SideMore label={all ? 'Show fewer' : `Show ${rows.length - NEEDS_SHOWN} more`} onClick={() => setAll(a => !a)} />}
+    <SideGroup title="Archived" count={rows.length}>
+      <SideMore label={shown ? 'Hide archived' : `Show ${rows.length} archived`} onClick={() => setShown(s => !s)} />
+      {shown && <Rows rows={rows} archived {...open} />}
     </SideGroup>
   );
 }
 
-function Chats({ sidebar, ...open }: { sidebar: Sidebar } & Open) {
-  const [older, setOlder] = useState(false);
-  return (
-    <>
-      <Needs rows={sidebar.needs} {...open} />
-      {sidebar.chats.map(group => group.title === 'Older'
-        ? <SideGroup key={group.title} title="Older" count={group.rows.length}>
-            {older ? <Rows rows={group.rows} {...open} /> : null}
-            <SideMore label={older ? 'Hide older chats' : `Show ${group.rows.length} older chats`} onClick={() => setOlder(o => !o)} />
-          </SideGroup>
-        : <Group key={group.title} title={group.title} rows={group.rows} {...open} />)}
-    </>
-  );
-}
-
 export function useNavState() {
-  const [automations, setAutomations] = useState(false);
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState('');
   const input = useRef<HTMLInputElement>(null);
@@ -94,13 +90,17 @@ export function useNavState() {
   }, []);
   useEffect(() => { if (searching) input.current?.focus(); }, [searching]);
   const closeSearch = () => { setSearching(false); setQuery(''); };
-  return { automations, setAutomations, searching, setSearching, closeSearch, query, setQuery, input };
+  return { searching, setSearching, closeSearch, query, setQuery, input };
 }
 
 export type NavState = ReturnType<typeof useNavState>;
 export type Home = { needs: number; working: number };
 
-type SideProps = { nav: NavState; sidebar: Sidebar; home: Home; composing: boolean; onNew?: () => void; connectorsOpen: boolean; onConnectors: () => void; settingsOpen: boolean; onSettings: () => void; inbox: ReactNode } & Open;
+type SideProps = {
+  nav: NavState; sidebar: Sidebar; home: Home; composing: boolean; onNew?: () => void; manage: Manage;
+  connectorsOpen: boolean; onConnectors: () => void; settingsOpen: boolean; onSettings: () => void;
+  onCollapse: () => void; hidden: boolean; onShow: () => void; inbox: ReactNode;
+} & Open;
 
 function homeLine({ needs, working }: Home): string {
   const waits = needs ? `${needs} need${needs === 1 ? 's' : ''} you` : '';
@@ -108,40 +108,46 @@ function homeLine({ needs, working }: Home): string {
   return [waits, busy].filter(Boolean).join(', ') || 'Main chat';
 }
 
-export function sideParts({ nav, sidebar, home, composing, onNew, connectorsOpen, onConnectors, settingsOpen, onSettings, inbox, ...open }: SideProps): SideParts {
-  const off = sidebar.connectors.filter(r => r.meta !== 'on').length;
+export function sideParts({ nav, sidebar, home, composing, onNew, manage, connectorsOpen, onConnectors, settingsOpen, onSettings, onCollapse, hidden, onShow, inbox, ...open }: SideProps): SideParts {
   return {
-    inbox,
-    tools: <IconButton label="Search ⌘K" pressed={nav.searching} onClick={() => (nav.searching ? nav.closeSearch() : nav.setSearching(true))}><Glyph name="search" /></IconButton>,
+    inbox, hidden, onShow,
+    tools: <>
+      <IconButton label="Search ⌘K" pressed={nav.searching} onClick={() => (nav.searching ? nav.closeSearch() : nav.setSearching(true))}><Glyph name="search" /></IconButton>
+      <IconButton label="Hide sidebar" onClick={onCollapse}><Glyph name="side" /></IconButton>
+    </>,
     brand: <>
       <SideBrand name={NAME} />
       {onNew && <div className={styles.newChat}><NewChatButton name={NAME} pressed={composing} onClick={onNew} /></div>}
     </>,
-    body: <SidebarBody nav={nav} sidebar={sidebar} home={home} {...open} />,
-    foot: <>
-      <SideLink label="Automations" current={nav.automations} onClick={() => nav.setAutomations(on => !on)} />
-      {sidebar.connectors.length > 0 && <SideLink label="Connectors" current={connectorsOpen} onClick={onConnectors} />}
-      <SideLink label="Settings" current={settingsOpen} onClick={onSettings} />
-      {off > 0 && <span className={styles.footMeta}>{off} off</span>}
-    </>,
+    body: <SidebarBody nav={nav} sidebar={sidebar} home={home} manage={manage} {...open} />,
+    foot: <ProfileFooter name="You" showConnectors={sidebar.connectors.length > 0} connectorsOpen={connectorsOpen} onConnectors={onConnectors} settingsOpen={settingsOpen} onSettings={onSettings} />,
   };
 }
 
-function SidebarBody({ nav, sidebar, home, ...open }: { nav: NavState; sidebar: Sidebar; home: Home } & Open) {
+function SidebarBody({ nav, sidebar, home, manage, ...open }: { nav: NavState; sidebar: Sidebar; home: Home; manage: Manage } & Open) {
   const found = nav.query.trim() ? matchRows(sidebar, nav.query) : undefined;
-  const main = sidebar.pinned;
+  const sections = sidebarSections(sidebar);
+  const rows = { ...open, manage };
+  const [main, ...chats] = sections.kage;
+  const flipRef = useRef<HTMLDivElement>(null);
+  useFlip(flipRef, [...sections.kage, ...sections.elsewhere].map(r => r.key).join('|'));
   return (
-    <>
+    <div ref={flipRef}>
       {nav.searching && <SearchField ref={nav.input} value={nav.query} onChange={nav.setQuery} onClose={nav.closeSearch} />}
-      <SidebarRow lead={<KageAvatar />} name={NAME} sub={homeLine(home)} meta={meta(main)} current={open.selected === rowId(main)} onSelect={() => open.onSelect(main)} />
       {found ? (
-        found.length ? <Group title="Results" rows={found} {...open} /> : <p className={styles.navNone}>Nothing matches “{nav.query.trim()}”. Try a shorter word.</p>
-      ) : nav.automations ? (
+        found.length ? <Group title="Results" rows={found} {...rows} /> : <p className={styles.navNone}>Nothing matches “{nav.query.trim()}”. Try a shorter word.</p>
+      ) : (
         <>
-          <Group title="Kagelets" rows={sidebar.kagelets} {...open} />
-          <Group title="Jobs" rows={sidebar.jobs} {...open} />
+          <SideGroup title="Chats with kage">
+            {main && <SidebarRow flip={rowId(main)} lead={<KageAvatar />} name={NAME} sub={homeLine(home)} meta={meta(main)} current={open.selected === rowId(main)} onSelect={() => open.onSelect(main)} />}
+            <Rows rows={chats} {...rows} />
+          </SideGroup>
+          <Group title="Elsewhere" rows={sections.elsewhere} {...rows} />
+          <Group title="Kagelets" rows={sections.kagelets} {...rows} />
+          <Group title="Jobs" rows={sidebar.jobs} {...rows} />
+          <ArchivedGroup rows={sections.archived} {...rows} />
         </>
-      ) : <Chats sidebar={sidebar} {...open} />}
-    </>
+      )}
+    </div>
   );
 }

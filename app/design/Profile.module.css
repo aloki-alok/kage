@@ -1,0 +1,8 @@
+.profile { width: 100%; display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 10px; color: var(--text-3); transition: background-color 150ms, transform 100ms ease-out; }
+.profile:active { transform: scale(0.985); }
+.profile:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.text { flex: 1; min-width: 0; display: flex; flex-direction: column; text-align: left; line-height: 1.3; }
+.text b { font-size: 13.5px; font-weight: 500; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.text span { font-size: 12.5px; }
+@media (hover: hover) and (pointer: fine) { .profile:hover { background: var(--fill); } }
+@media (prefers-reduced-motion: reduce) { .profile { transition: none; } .profile:active { transform: none; } }

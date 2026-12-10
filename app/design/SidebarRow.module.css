@@ -1,5 +1,5 @@
-.wrap { position: relative; border-radius: 11px; transition: opacity 200ms, transform 200ms var(--ease); }
-.wrap[data-leaving] { opacity: 0; transform: translateX(-8px); pointer-events: none; }
+.wrap { position: relative; border-radius: 11px; max-height: 72px; transition: opacity 200ms, transform 200ms var(--ease), max-height 220ms var(--ease); }
+.wrap[data-leaving] { opacity: 0; transform: translateX(-8px); max-height: 0; overflow: hidden; pointer-events: none; }
 .row { width: 100%; display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 11px; position: relative; min-width: 0; transition: background-color 150ms, transform 100ms ease-out; }
 .row:active { transform: scale(0.985); }
 .row[aria-current] { background: var(--sel); box-shadow: var(--sel-edge); }
@@ -21,3 +21,4 @@
   .wrap[data-menu]:hover .meta { opacity: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .wrap, .row, .more { transition: opacity 150ms; } .row:active { transform: none; } .wrap[data-leaving] { transform: none; } }
+.rename { width: 100%; font: 500 13.5px var(--ui); color: var(--text); background: var(--bg); border-radius: 6px; padding: 1px 4px; margin: -1px -4px; box-shadow: 0 0 0 1.5px var(--ring); outline: none; }

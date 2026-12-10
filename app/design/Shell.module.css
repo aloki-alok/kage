@@ -6,15 +6,16 @@
   background: var(--side);
 }
 .window[data-bare] { grid-template-columns: var(--side-w) minmax(0, 1fr); }
+.window[data-hidden] { grid-template-columns: 0 minmax(0, 1fr) var(--panel-w); }
+.window[data-hidden][data-bare] { grid-template-columns: 0 minmax(0, 1fr); }
+.window[data-hidden] .side { visibility: hidden; padding: 0; overflow: hidden; }
+.window[data-hidden] .main { margin-left: 8px; }
 
 .side { display: flex; flex-direction: column; min-height: 0; min-width: 0; padding: 12px 10px; }
 .top { display: flex; align-items: center; justify-content: flex-end; gap: 2px; height: 30px; flex: none; }
 .brand { padding: 18px 12px 16px; flex: none; }
 .nav { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0 -4px; padding: 0 4px 8px; }
-.foot {
-  flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 10px 12px 2px;
-  border-top: 1px solid var(--hair); font-size: 12.5px; white-space: nowrap;
-}
+.foot { flex: none; padding: 8px 0 0; border-top: 1px solid var(--hair); }
 
 .main {
   display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-width: 0; min-height: 0;
@@ -46,6 +47,7 @@
 
 @container window (max-width: 1099.98px) {
   .window { grid-template-columns: var(--side-w) minmax(0, 1fr); }
+  .window[data-hidden] { grid-template-columns: 0 minmax(0, 1fr); }
   .window .main { margin-right: 8px; }
   .right[data-kind=inbox] { display: none; }
   .right[data-kind=panel] {
