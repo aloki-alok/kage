@@ -226,7 +226,10 @@ test('a chat whose place is only its own first words shows its source under the 
   const sub = (topic: string, place: string, connector: string) => readSidebar(empty, { type: 'threads', rows: [{ key: `${connector}:1`, place, topic, connector, state: 'quiet', lastSeen: NOW }] }, NOW).chats[0]!.rows[0]!.sub
   assert.equal(sub('hey howdy', 'hey howdy', 'mac'), 'Mac')
   assert.equal(sub('Test from the app bridge', 'Test from the a', 'mac'), 'Mac')
-  assert.equal(sub('hey check this out', 'hey check this out ', 'mac'), 'Mac')
+  assert.equal(sub('hey check this out.', 'hey check this out ', 'mac'), 'Mac')
+  assert.equal(sub('Hiren', 'Hiren Patel', 'whatsapp'), 'WhatsApp · Hiren Patel')
+  const renamed = readSidebar(empty, { type: 'threads', rows: [{ key: 'mac:9', title: 'Launch notes', place: 'Asha', topic: '<!here>', connector: 'mac', state: 'quiet', lastSeen: NOW }] }, NOW).chats[0]!.rows[0]!
+  assert.equal(renamed.sub, 'Mac · Asha')
   assert.equal(sub('hey kage app is released now', 'hey kage app is released now right and tagged ?', 'mac'), 'Mac')
   assert.equal(sub('Pricing question', 'Asha', 'whatsapp'), 'WhatsApp · Asha')
 })

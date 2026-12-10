@@ -41,7 +41,7 @@ function chatGroups(rows: Fields[], now: number): ChatGroup[] {
     const connector = text(r.connector) ?? 'slack', topic = text(r.topic);
     const title = text(r.title) ?? titleOf(topic, place), named = title !== place;
     const said = plainSlack(topic ?? '').trim().toLowerCase(), where = place.trim().toLowerCase().replace(/…$/, '');
-    const echoes = said.startsWith(where) || where.startsWith(said);
+    const echoes = said.startsWith(where) || (connector === 'mac' && said !== '' && where.startsWith(said));
     const sub = named && topic && !echoes ? (connector === 'slack' ? place : `${sourceOf(connector)} · ${place}`) : connector === 'slack' ? undefined : sourceOf(connector);
     const row: SideRow = { kind: 'chat', key, title, ...(sub && { sub }), mark: CHAT_MARKS[state] ?? glyphOf(connector, key, place), connector, meta: at ? ageLabel(at, now) : '', opens: [key], ...(r.pinned === true && { pinned: true as const }), ...(r.muted === true && { muted: true as const }) };
     return [{ at, row }];
