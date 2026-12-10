@@ -6,7 +6,7 @@ import styles from './Button.module.css';
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   tone?: 'primary' | 'plain' | 'quiet' | 'inverse';
-  size?: 'regular' | 'small';
+  size?: 'regular' | 'small' | 'large';
   busy?: boolean;
 };
 

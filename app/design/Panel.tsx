@@ -29,10 +29,12 @@ export function PanelSection({ title, aside, children }: { title: string; aside?
   );
 }
 
-export function PanelLine({ mark, children, took, onSelect }: { mark: ComponentProps<typeof Mark>['kind']; children: ReactNode; took?: string; onSelect?: () => void }) {
+type LineProps = { mark: ComponentProps<typeof Mark>['kind']; logo?: string | undefined; children: ReactNode; took?: string; onSelect?: () => void };
+
+export function PanelLine({ mark, logo, children, took, onSelect }: LineProps) {
   const inside = (
     <>
-      <Mark kind={mark} />
+      {logo ? <span className={styles.logo}><img src={logo} alt="" /></span> : <Mark kind={mark} />}
       <span className={styles.lineText}>{children}</span>
       {took && <span className={styles.took}>{took}</span>}
     </>

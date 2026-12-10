@@ -6,7 +6,7 @@ export type KageletBrief = {
   kind: 'kagelet'; name: string; state: string; error?: string; cron?: string; after?: string; tools: string[]; lastRun?: number; next?: number;
   costToday: number; avg7: number; summary?: string; needs?: string; why?: string; model?: string;
 };
-export type SideRow = { kind: RowKind; key: string; title: string; sub?: string; mark: RowMark; meta: string; opens?: string[]; info?: JobInfo | KageletBrief; pinned?: true; muted?: true };
+export type SideRow = { kind: RowKind; key: string; title: string; sub?: string; mark: RowMark; connector?: string; meta: string; opens?: string[]; info?: JobInfo | KageletBrief; pinned?: true; muted?: true };
 export type ChatGroup = { title: 'Working' | 'Today' | 'This week' | 'Older'; rows: SideRow[] };
 export type Sidebar = { pinned: SideRow; needs: SideRow[]; chats: ChatGroup[]; known: string[]; jobs: SideRow[]; kagelets: SideRow[]; connectors: SideRow[]; mine: string[]; archived: SideRow[] };
 export const MAIN_ROW: SideRow = { kind: 'main', key: MAIN_CHAT, title: 'Kage', mark: 'idle', meta: '', opens: [MAIN_CHAT] };
@@ -39,7 +39,7 @@ function chatGroups(rows: Fields[], now: number): ChatGroup[] {
     if (!key || !place || !state || isLane(key)) return [];
     const connector = text(r.connector) ?? 'slack', topic = text(r.topic);
     const sub = topic ? (connector === 'slack' ? place : `${sourceOf(connector)} · ${place}`) : connector === 'slack' ? undefined : sourceOf(connector);
-    const row: SideRow = { kind: 'chat', key, title: text(r.title) ?? topic ?? place, ...(sub && { sub }), mark: CHAT_MARKS[state] ?? glyphOf(connector, key, place), meta: at ? ageLabel(at, now) : '', opens: [key], ...(r.pinned === true && { pinned: true as const }), ...(r.muted === true && { muted: true as const }) };
+    const row: SideRow = { kind: 'chat', key, title: text(r.title) ?? topic ?? place, ...(sub && { sub }), mark: CHAT_MARKS[state] ?? glyphOf(connector, key, place), connector, meta: at ? ageLabel(at, now) : '', opens: [key], ...(r.pinned === true && { pinned: true as const }), ...(r.muted === true && { muted: true as const }) };
     return [{ at, row }];
   }).sort((a, b) => b.at - a.at);
   const titles: ChatGroup['title'][] = ['Working', 'Today', 'This week', 'Older'];
@@ -117,7 +117,7 @@ function connectorRows(rows: Fields[]): SideRow[] {
   return rows.flatMap(r => {
     const key = text(r.name), state = text(r.state);
     if (!key || !state) return [];
-    return [{ kind: 'connector' as const, key, title: sourceOf(key), mark: state === 'on' ? ('plug' as const) : ('idle' as const), meta: state === 'unset' ? 'not set up' : state }];
+    return [{ kind: 'connector' as const, key, title: sourceOf(key), connector: key, mark: state === 'on' ? ('plug' as const) : ('idle' as const), meta: state === 'unset' ? 'not set up' : state }];
   });
 }
 

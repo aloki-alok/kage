@@ -25,7 +25,8 @@ const TILE: Record<'job' | 'kagelet' | 'connector', GlyphName> = { job: 'sched',
 function lead(row: SideRow): ReactNode {
   if (row.kind === 'job') return <GlyphTile name={row.mark === 'watch' ? 'watch' : TILE.job} />;
   if (row.kind === 'kagelet' || row.kind === 'connector') return <GlyphTile name={TILE[row.kind]} />;
-  if (row.mark === 'whatsapp') return <LogoTile src={logoFor('whatsapp') ?? ''} />;
+  const logo = logoFor(row.connector ?? '');
+  if (logo) return <LogoTile src={logo} />;
   const glyph = THREAD_GLYPHS.find(g => g === row.mark);
   return glyph ? <GlyphTile name={glyph as GlyphName} /> : <KageAvatar />;
 }

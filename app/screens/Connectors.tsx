@@ -1,59 +1,97 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Shell, type SideParts } from '../design/Shell.tsx';
 import { GlyphTile, LogoTile } from '../design/Avatar.tsx';
 import { logoFor } from '../design/logos.ts';
-import { CommandChip } from '../design/CommandChip.tsx';
-import { FormGroup, FormRow } from '../design/Form.tsx';
+import { Button } from '../design/Button.tsx';
+import { FormGroup, FormPage, FormRow } from '../design/Form.tsx';
 import { Skeleton, Banner } from '../design/Feedback.tsx';
-import { fetchConnectors, type ConnectorState, type ConnectorView } from '../hub-client/connectors.ts';
+import { Spinner } from '../design/Mark.tsx';
+import { connectConnector, connectLabel, connectorNote, connectorSections, fetchConnectors, type ConnectorState, type ConnectorView } from '../hub-client/connectors.ts';
 import { ageLabel } from '../hub-client/sidebar.ts';
-import { copyText } from '../host/prefs.ts';
 import styles from './Connectors.module.css';
 
 const EVERY_MS = 10_000;
+const WAITING_EVERY_MS = 2_000;
+const GIVE_UP_MS = 120_000;
 const GLYPH: Record<ConnectorState, 'failed' | 'pause' | 'plug'> = { trouble: 'failed', off: 'pause', unset: 'pause', on: 'plug' };
-const HINT: Partial<Record<ConnectorState, string>> = { off: 'Run this in a terminal to turn it back on.', unset: 'Run this in a terminal. Kage asks for what it needs.' };
 const SAID: Record<ConnectorState, string> = { trouble: 'Having trouble', off: 'Off', unset: 'Not set up', on: 'On' };
 
-function useConnectors() {
+function useConnectors(waiting: boolean) {
   const [list, setList] = useState<ConnectorView[] | 'failed'>();
   useEffect(() => {
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const pull = () => void fetchConnectors().then(got => { if (!stopped) setList(got ?? 'failed'); }).finally(() => {
-      if (!stopped) timer = setTimeout(pull, EVERY_MS);
+      if (!stopped) timer = setTimeout(pull, waiting ? WAITING_EVERY_MS : EVERY_MS);
     });
     pull();
     return () => { stopped = true; clearTimeout(timer); };
-  }, []);
+  }, [waiting]);
   return list;
 }
 
-function Row({ c, now }: { c: ConnectorView; now: number }) {
+function useConnecting(list: ConnectorView[] | 'failed' | undefined) {
+  const [started, setStarted] = useState<Record<string, number>>({});
+  const [why, setWhy] = useState<string>();
+  useEffect(() => {
+    if (!Array.isArray(list)) return;
+    setStarted(s => {
+      const keep = Object.entries(s).filter(([name]) => list.find(c => c.name === name)?.state !== 'on');
+      return keep.length === Object.keys(s).length ? s : Object.fromEntries(keep);
+    });
+  }, [list]);
+  useEffect(() => {
+    const names = Object.keys(started);
+    if (!names.length) return;
+    const timer = setTimeout(() => setStarted(s => Object.fromEntries(Object.entries(s).filter(([, at]) => Date.now() - at < GIVE_UP_MS))), GIVE_UP_MS);
+    return () => clearTimeout(timer);
+  }, [started]);
+  const connect = useCallback(async (name: string) => {
+    setWhy(undefined);
+    setStarted(s => ({ ...s, [name]: Date.now() }));
+    const got = await connectConnector(name);
+    if (got.ok) { window.open(got.url, '_blank', 'noopener'); return; }
+    setStarted(s => Object.fromEntries(Object.entries(s).filter(([n]) => n !== name)));
+    setWhy(got.why);
+  }, []);
+  return { waiting: Object.keys(started), why, connect };
+}
+
+type RowProps = { c: ConnectorView; now: number; waiting: boolean; onConnect: (name: string) => void };
+
+function Row({ c, now, waiting, onConnect }: RowProps) {
   const heard = c.heard ? `heard ${ageLabel(c.heard, now)}${/^\d+[mh]$/.test(ageLabel(c.heard, now)) ? ' ago' : ''}` : undefined;
   const problem = c.problem ? `${c.problem}${c.failed > 0 ? ` (${c.failed} failed in the last hour)` : ''}` : undefined;
+  const logo = logoFor(c.name);
+  const tile = logo ? <LogoTile src={logo} size={28} /> : <GlyphTile name={GLYPH[c.state]} size={28} />;
+  const needsConnect = c.state === 'off' || c.state === 'unset';
   return (
-    <FormRow
-      lead={logoFor(c.name) ? <LogoTile src={logoFor(c.name) ?? ''} dim={c.state === 'off' || c.state === 'unset'} /> : <GlyphTile name={GLYPH[c.state]} />}
-      label={c.title}
-      description={problem}
-      tone={c.state === 'trouble' ? 'trouble' : undefined}
-      below={c.command && <><p className={styles.hint}>{HINT[c.state]}</p><CommandChip command={c.command} copy={copyText} /></>}
-    >
-      <span className={styles.state}>{SAID[c.state]}{heard ? ` · ${heard}` : ''}</span>
+    <FormRow lead={tile} label={c.title} description={problem ?? connectorNote(c.name)} tone={c.state === 'trouble' ? 'trouble' : undefined}>
+      {needsConnect && !waiting && <Button onClick={() => onConnect(c.name)}>{connectLabel(c.name)}</Button>}
+      {needsConnect && waiting && <span className={styles.state}><Spinner cell={2} />Waiting</span>}
+      {!needsConnect && <span className={styles.state}>{SAID[c.state]}{heard ? ` · ${heard}` : ''}</span>}
     </FormRow>
   );
 }
 
 export function Connectors({ side }: { side: SideParts }) {
-  const list = useConnectors(), now = Date.now();
+  const [anyWaiting, setAnyWaiting] = useState(false);
+  const list = useConnectors(anyWaiting);
+  const { waiting, why, connect } = useConnecting(list);
+  useEffect(() => setAnyWaiting(waiting.length > 0), [waiting.length]);
+  const now = Date.now();
   const look = Array.isArray(list) ? list.filter(c => c.state === 'trouble').length : 0;
   const sub = !Array.isArray(list) ? undefined : look ? `${look} need${look === 1 ? 's' : ''} a look` : `${list.filter(c => c.state === 'on').length} of ${list.length} on`;
   return (
     <Shell side={side} title="Connectors" sub={sub}>
-      {list === undefined && <Skeleton lines={[70, 60, 75, 55]} />}
-      {list === 'failed' && <div className={styles.banner}><Banner>Could not load connectors. Kage tries again in a few seconds.</Banner></div>}
-      {Array.isArray(list) && <FormGroup>{list.map(c => <Row key={c.name} c={c} now={now} />)}</FormGroup>}
+      <FormPage>
+        {why && <Banner>{why}</Banner>}
+        {list === undefined && <Skeleton lines={[70, 60, 75, 55]} />}
+        {list === 'failed' && <div className={styles.banner}><Banner>Could not load connectors. kage tries again in a few seconds.</Banner></div>}
+        {Array.isArray(list) && connectorSections(list).map(s => (
+          <FormGroup key={s.title} title={s.title}>{s.rows.map(c => <Row key={c.name} c={c} now={now} waiting={waiting.includes(c.name)} onConnect={name => void connect(name)} />)}</FormGroup>
+        ))}
+      </FormPage>
     </Shell>
   );
 }

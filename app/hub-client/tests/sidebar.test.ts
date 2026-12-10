@@ -16,8 +16,8 @@ test('chats group as Today, This week and Older, newest first, each titled by it
   ]
   const { chats } = readSidebar(empty, { type: 'threads', rows }, NOW)
   assert.deepEqual(chats.map(g => [g.title, g.rows.map(r => r.key)]), [['Working', ['C0TEST1:2.2']], ['Today', ['wa:1']], ['This week', ['mail:1']], ['Older', ['voice:1']]])
-  assert.deepEqual(chats[0]!.rows[0], { kind: 'chat', key: 'C0TEST1:2.2', title: 'why did builds drop', sub: '#ops', mark: 'work', meta: '5m', opens: ['C0TEST1:2.2'] })
-  assert.deepEqual(chats[1]!.rows[0], { kind: 'chat', key: 'wa:1', title: 'Asha', sub: 'WhatsApp', mark: 'needs', meta: '2h', opens: ['wa:1'] })
+  assert.deepEqual(chats[0]!.rows[0], { kind: 'chat', key: 'C0TEST1:2.2', title: 'why did builds drop', sub: '#ops', mark: 'work', connector: 'slack', meta: '5m', opens: ['C0TEST1:2.2'] })
+  assert.deepEqual(chats[1]!.rows[0], { kind: 'chat', key: 'wa:1', title: 'Asha', sub: 'WhatsApp', mark: 'needs', connector: 'whatsapp', meta: '2h', opens: ['wa:1'] })
 })
 
 test('every chat Kage is working on sits in Working at the top, however old it is', () => {
@@ -103,9 +103,9 @@ test('a connector shows on, off, or what it needs to be set up', () => {
   ]
   const { connectors } = readSidebar(empty, { type: 'connectors', rows }, NOW)
   assert.deepEqual(connectors, [
-    { kind: 'connector', key: 'email', title: 'Email', mark: 'plug', meta: 'on' },
-    { kind: 'connector', key: 'voice', title: 'Voice', mark: 'idle', meta: 'off' },
-    { kind: 'connector', key: 'github', title: 'GitHub', mark: 'idle', meta: 'not set up' },
+    { kind: 'connector', key: 'email', title: 'Email', connector: 'email', mark: 'plug', meta: 'on' },
+    { kind: 'connector', key: 'voice', title: 'Voice', connector: 'voice', mark: 'idle', meta: 'off' },
+    { kind: 'connector', key: 'github', title: 'GitHub', connector: 'github', mark: 'idle', meta: 'not set up' },
   ])
 })
 

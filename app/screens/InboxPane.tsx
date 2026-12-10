@@ -1,3 +1,4 @@
+import { logoFor } from '../design/logos.ts';
 import type { AppCard } from '../../src/core/app-contract.ts';
 import { AskCard } from '../design/AskCard.tsx';
 import { Button } from '../design/Button.tsx';
@@ -43,7 +44,7 @@ function Item({ alert, now, ...h }: { alert: OwnerAlert; now: number } & Handler
   const quiet = alert.kind !== 'question' && alert.kind !== 'runner' && alert.kind !== 'incident';
   switch (alert.kind) {
     case 'question':
-      return <AskCard glyph={GLYPH.question} tag={tag} age={age} question={alert.row.title} actions={<Button size="small" onClick={() => h.onDecide(alert.id)}>Decide</Button>} />;
+      return <AskCard glyph={GLYPH.question} logo={logoFor(alert.row.connector ?? '')} tag={tag} age={age} question={alert.row.title} actions={<Button size="small" onClick={() => h.onDecide(alert.id)}>Decide</Button>} />;
     case 'runner':
       return <AskCard glyph={GLYPH.runner} tag={tag} age={age} question={alert.fix} why={alert.detail} actions={<Button size="small" onClick={h.onSettings}>Open settings</Button>} />;
     default:

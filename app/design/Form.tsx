@@ -1,11 +1,19 @@
 import type { ReactNode } from 'react';
 import styles from './Form.module.css';
 
-export function FormGroup({ title, children }: { title?: string; children: ReactNode }) {
+export function FormPage({ children }: { children: ReactNode }) {
+  return <div className={styles.page}>{children}</div>;
+}
+
+type GroupProps = { title?: string; note?: ReactNode; more?: ReactNode; children: ReactNode };
+
+export function FormGroup({ title, note, more, children }: GroupProps) {
   return (
     <section className={styles.section}>
       {title && <h2 className={styles.title}>{title}</h2>}
       <div className={styles.group}>{children}</div>
+      {more && <div className={styles.group}>{more}</div>}
+      {note && <p className={styles.note}>{note}</p>}
     </section>
   );
 }

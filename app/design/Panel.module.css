@@ -27,3 +27,5 @@
 .receiptLine b { font-weight: 400; color: var(--text); font-variant-numeric: tabular-nums; }
 
 .actions { display: flex; gap: 8px; margin-top: 12px; }
+.logo { width: 18px; height: 18px; display: grid; place-items: center; flex: none; }
+.logo img { width: 15px; height: 15px; object-fit: contain; }
