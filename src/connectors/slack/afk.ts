@@ -45,7 +45,7 @@ export function startAfk(o: Options) {
     if (a.kind === 'mute' && away.state && !away.state.muted.includes(a.key)) { away.state.muted.push(a.key); away.save() }
     if (a.kind === 'triage') void triage(away, { key: a.key, channel: a.channel, thread_ts: a.thread_ts, mentioned: a.mentioned, msg: m })
   }
-  return { heard, command, away: () => !!away.state && away.state.until > Date.now() }
+  return { heard, command, away: () => !!away.state && away.state.until > Date.now(), until: () => away.state && away.state.until > Date.now() ? away.state.until : undefined }
 }
 
 function when(t: number, tz: string) {

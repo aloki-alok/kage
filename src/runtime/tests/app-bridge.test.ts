@@ -274,3 +274,35 @@ test('only the owner terminal can stop the bridge', async t => {
   assert.deepEqual(stops, [1])
 })
 
+
+test('settings are read and saved only by the signed-in app, and the hub gets the owner key, never one the page sent', async t => {
+  const { port, hub, signIn } = await setup(t, q => (q.type === 'settings' ? { type: 'settings', owner: { name: 'Sam' } } : { type: q.type, ok: true }))
+  assert.equal((await call(port, 'GET', '/api/settings')).status, 401)
+  const cookie = await signIn()
+  const got = await call(port, 'GET', '/api/settings', { cookie })
+  assert.deepEqual([got.status, JSON.parse(got.body).owner], [200, { name: 'Sam' }])
+  assert.deepEqual(hub.asked.at(-1), { type: 'settings', ownerKey: KEY })
+  assert.equal((await call(port, 'GET', '/api/settings', { cookie, 'sec-fetch-site': 'cross-site' })).status, 403)
+  const headers = { cookie, origin: `http://127.0.0.1:${port}` }
+  const saved = await act(port, 'settings-save', JSON.stringify({ name: 'Sam', home: 'app', notifications: true, ownerKey: 'forged' }), headers)
+  assert.equal(saved.status, 200, saved.body)
+  assert.deepEqual(hub.asked.at(-1), { type: 'settings-save', name: 'Sam', home: 'app', notifications: true, via: 'app', ownerKey: KEY })
+  assert.equal((await act(port, 'settings-save', JSON.stringify({ name: 'Sam', token: 'x' }), headers)).status, 400)
+  assert.equal((await act(port, 'settings-save', JSON.stringify({ name: 'Sam' }), { origin: headers.origin })).status, 401)
+  assert.equal((await act(port, 'settings-save', JSON.stringify({ name: 'Sam' }), { cookie, origin: 'http://evil.example' })).status, 403)
+})
+
+test('the away action reaches the hub as the existing away command', async t => {
+  const { port, hub, signIn } = await setup(t)
+  const headers = { cookie: await signIn(), origin: `http://127.0.0.1` + ':' + port }
+  await act(port, 'away', JSON.stringify({ on: false }), headers)
+  assert.deepEqual(hub.asked.at(-1), { type: 'away', back: true, via: 'app', ownerKey: KEY })
+  await act(port, 'away', JSON.stringify({ on: true, minutes: 30 }), headers)
+  assert.deepEqual(hub.asked.at(-1), { type: 'away', minutes: 30, via: 'app', ownerKey: KEY })
+})
+
+test('a saved token never reaches the page: an answer holding the owner key is refused', async t => {
+  const { port, signIn } = await setup(t, q => ({ type: q.type, owner: { name: KEY } }))
+  const r = await call(port, 'GET', '/api/settings', { cookie: await signIn() })
+  assert.equal(r.status, 502)
+})

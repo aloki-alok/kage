@@ -136,3 +136,29 @@ test('a saved file is named by its thread folder and its file name only, so no p
   assert.equal(at('GET', '/api/file').kind, 'refuse')
   assert.equal(at('POST', '/api/file?ref=C0TEST1_1.1/x.png').kind, 'refuse')
 })
+
+test('settings are read by GET and saved by POST on the same path, and only the listed settings actions exist', () => {
+  assert.deepEqual(at('GET', '/api/settings'), { kind: 'settings' })
+  assert.deepEqual(at('POST', '/api/settings'), { kind: 'act', action: 'settings-save' })
+  assert.deepEqual(at('POST', '/api/act/settings-save'), { kind: 'act', action: 'settings-save' })
+  assert.deepEqual(at('POST', '/api/act/profile'), { kind: 'act', action: 'profile' })
+  assert.deepEqual(at('POST', '/api/act/away'), { kind: 'act', action: 'away' })
+  assert.equal(at('PUT', '/api/settings').kind, 'refuse')
+  assert.equal(at('GET', `/api/settings`, 'evil.example:18798').kind, 'refuse')
+})
+
+test('the away action turns Away on for minutes, until a time, or off, and refuses anything else', () => {
+  assert.deepEqual(actionFields('away', { on: false, ownerKey: 'x' }), { back: true })
+  assert.deepEqual(actionFields('away', { on: true }), {})
+  assert.deepEqual(actionFields('away', { on: true, minutes: 30, note: 'lunch' }), { minutes: 30, note: 'lunch' })
+  assert.deepEqual(actionFields('away', { on: true, until: '18:30' }), { until: '18:30' })
+  for (const body of [{}, { on: 'yes' }, { on: true, minutes: '30' }, { on: true, until: 5 }, { on: true, note: 3 }]) assert.equal(actionFields('away', body), undefined, JSON.stringify(body))
+})
+
+test('the settings and profile actions pass only a valid body to the hub', () => {
+  assert.deepEqual(actionFields('settings-save', { name: 'Sam', home: 'app', notifications: true, ownerKey: 'x' }), { name: 'Sam', home: 'app', notifications: true })
+  assert.equal(actionFields('settings-save', { name: 'Sam', token: 'x' }), undefined)
+  assert.equal(actionFields('settings-save', {}), undefined)
+  assert.deepEqual(actionFields('profile', { action: 'forget', key: 'phone' }), { action: 'forget', key: 'phone' })
+  assert.equal(actionFields('profile', { action: 'set', key: 'phone', value: 'nope' }), undefined)
+})

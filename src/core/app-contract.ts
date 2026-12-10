@@ -1,10 +1,11 @@
+import { parseProfileEdit, parseSettingsPatch } from './app-settings.ts'
 import { isThreadVerb } from './thread-meta.ts'
 export { MAIN_CHAT, isSlackThreadKey } from './conversations.ts'
 export const APP_PORT = 8798
 export const APP_STREAMED = ['threads', 'waiting', 'jobs', 'connectors'] as const
 const APP_QUESTIONS = ['board', 'health', 'spend', ...APP_STREAMED] as const
 export type AppQuestion = (typeof APP_QUESTIONS)[number]
-const APP_ACTIONS = ['tell', 'end', 'start', 'verdict', 'kagelet', 'job', 'thread'] as const
+const APP_ACTIONS = ['tell', 'end', 'start', 'verdict', 'kagelet', 'job', 'thread', 'settings-save', 'profile', 'away'] as const
 export type AppAction = (typeof APP_ACTIONS)[number]
 export const APP_COOKIE = 'kage_app'
 export const APP_BRIDGE_MARK = 'kage-app-bridge'
@@ -38,6 +39,7 @@ export type AppRoute =
   | { kind: 'notes' }
   | { kind: 'kagelet'; name: string }
   | { kind: 'people' }
+  | { kind: 'settings' }
   | { kind: 'file'; path: string }
   | { kind: 'saved'; ref: string }
 
@@ -48,10 +50,18 @@ const loopbackHost = (host: string | undefined, port: number) => host === `127.0
 const isQuestion = (name: string): name is AppQuestion => (APP_QUESTIONS as readonly string[]).includes(name)
 const isAction = (name: string): name is AppAction => (APP_ACTIONS as readonly string[]).includes(name)
 
-export function actionFields(action: AppAction, body: unknown): Record<string, string | boolean> | undefined {
+export function actionFields(action: AppAction, body: unknown): Record<string, string | number | boolean> | undefined {
   if (typeof body !== 'object' || body === null) return undefined
   const { key, text, cut, id, behavior, always, name, title, action: verb } = body as Record<string, unknown>
   switch (action) {
+    case 'settings-save': { const patch = parseSettingsPatch(Object.fromEntries(Object.entries(body).filter(([k]) => k !== 'ownerKey'))); return typeof patch === 'string' ? undefined : patch }
+    case 'profile': { const edit = parseProfileEdit(body); return typeof edit === 'string' ? undefined : edit }
+    case 'away': {
+      const { on, minutes, until, note: said } = body as Record<string, unknown>
+      if (on === false) return { back: true }
+      if (on !== true || (minutes !== undefined && typeof minutes !== 'number') || (until !== undefined && typeof until !== 'string') || (said !== undefined && typeof said !== 'string')) return undefined
+      return { ...minutes !== undefined && { minutes }, ...until !== undefined && { until }, ...said !== undefined && { note: said } }
+    }
     case 'kagelet': return typeof name === 'string' && (verb === 'run' || verb === 'pause' || verb === 'resume' || verb === 'archive' || verb === 'restore') ? { name, action: verb } : undefined
     case 'thread': return typeof key === 'string' && isThreadVerb(verb) && (title === undefined || typeof title === 'string') ? { key, action: verb, ...title !== undefined && { title } } : undefined
     case 'job': return typeof id === 'string' && (verb === 'pause' || verb === 'resume') ? { id, action: verb } : undefined
@@ -99,6 +109,7 @@ export function appRoute(method: string, url: string, host: string | undefined, 
   if (pathname === '/api/chat') return get ? chatRoute(searchParams) : wrongMethod
   if (pathname === '/api/cards') return get ? { kind: 'cards' } : wrongMethod
   if (pathname === '/api/notes') return get ? { kind: 'notes' } : wrongMethod
+  if (pathname === '/api/settings') return get ? { kind: 'settings' } : post ? { kind: 'act', action: 'settings-save' } : wrongMethod
   if (pathname === '/api/people') return get ? { kind: 'people' } : wrongMethod
   if (pathname === '/api/file') return get ? savedRoute(searchParams.get('ref')) : wrongMethod
   if (pathname === '/api/kagelet') return !get ? wrongMethod : searchParams.get('name') ? { kind: 'kagelet', name: searchParams.get('name')! } : refuse(400, 'say which kagelet')
