@@ -2,12 +2,12 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { ownerChannel } from '../owner-channel.ts'
 
-const setup = (pick: 'slack' | 'whatsapp' | 'app' | undefined, wa?: (t: string) => Promise<boolean>, app?: { present: boolean }) => {
+const setup = (pick: 'slack' | 'whatsapp' | 'app' | undefined, wa?: (t: string) => Promise<boolean>, app?: { present: boolean; saves?: boolean }) => {
   const sent: string[] = []
   const slack = async (t: string) => { sent.push(`slack: ${t}`); return true }
   const whatsapp = wa && (async (t: string) => { const ok = await wa(t); if (ok) sent.push(`whatsapp: ${t}`); return ok })
-  const kept = (t: string) => { sent.push(`app: ${t}`) }
-  return { sent, owner: ownerChannel({ pick: () => pick, slack, ...(whatsapp && { whatsapp }), ...(app && { app: { present: () => app.present, keep: kept } }) }) }
+  const kept = (t: string) => { if (app?.saves === false) return false; sent.push(`app: ${t}`); return true }
+  return { sent, owner: ownerChannel({ pick: () => pick, slack, ...(whatsapp && { whatsapp }), ...(app && { app: { holds: () => app.present, keep: kept } }) }) }
 }
 
 test('with no choice, the owner hears on Slack', async () => {
@@ -52,5 +52,10 @@ test('with app chosen and the app closed, the note goes to the Slack DM', async 
 test('an open app gets nothing unless app is the chosen channel', async () => {
   const t = setup('slack', undefined, { present: true })
   await t.owner.say('hi')
+  assert.deepEqual(t.sent, ['slack: hi'])
+})
+test('with app chosen and the note not saved for the app, it goes to the Slack DM', async () => {
+  const t = setup('app', undefined, { present: true, saves: false })
+  assert.equal(await t.owner.say('hi'), true)
   assert.deepEqual(t.sent, ['slack: hi'])
 })
