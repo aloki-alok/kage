@@ -30,7 +30,7 @@ async function fakeProvider(t: { after: (f: () => void) => void }, answer: (path
   return { base, seen }
 }
 
-function setup(base: string, apps: object = { google: { clientId: 'gid', clientSecret: 'gsecret' }, slack: { clientId: 'sid', clientSecret: 'ssecret' } }, github?: { start: () => Promise<{ url: string }> }, connected?: (p: string) => void) {
+function setup(base: string, apps: object = { google: { clientId: 'gid', clientSecret: 'gsecret' }, slack: { clientId: 'sid', clientSecret: 'ssecret' } }, github?: { start: () => Promise<{ url: string }> }, connected?: (p: string) => void, troubled?: (p: string) => boolean) {
   const dir = mkdtempSync(join(tmpdir(), 'kage-oauth-'))
   const envFile = join(dir, 'env')
   writeFileSync(join(dir, 'config.json'), JSON.stringify({ version: 1 }))
@@ -40,7 +40,7 @@ function setup(base: string, apps: object = { google: { clientId: 'gid', clientS
   const flow = connectFlow({
     envFile, now: () => 1_000_000,
     endpoints: { google: endpoint('/google/token', true), slack: endpoint('/slack/token', false) },
-    ...github && { github }, ...connected && { connected },
+    ...github && { github }, ...connected && { connected }, ...troubled && { troubled },
   })
   const row = (name: string) => connectorSetupRows(envFile, readSettings(envFile)).find(r => r.name === name)!
   return { dir, envFile, flow, row, secretsFile: join(dir, 'secrets.json') }
@@ -184,4 +184,14 @@ test('a provider that is already on refuses a new sign-in, so live tokens are ne
   assert.deepEqual(s.flow.start('google', REDIRECT), { refused: 'Google is already connected. Disconnect it first.' })
   writeFileSync(s.secretsFile, JSON.stringify({ slack: { bot: 'b', user: 'u', app: 'a' } }), { mode: 0o600 })
   assert.deepEqual(s.flow.start('slack', REDIRECT), { refused: 'Slack is already connected. Disconnect it first.' })
+})
+
+test('a Google grant that has trouble can be signed in again, though it still reads as on', async t => {
+  const p = await fakeProvider(t, () => GOOGLE)
+  let trouble = false
+  const s = setup(p.base, undefined, undefined, undefined, () => trouble)
+  await s.flow.finish({ state: started(s.flow.start('google', REDIRECT)).searchParams.get('state')!, code: 'c' })
+  assert.deepEqual(s.flow.start('google', REDIRECT), { refused: 'Google is already connected. Disconnect it first.' })
+  trouble = true
+  started(s.flow.start('google', REDIRECT))
 })

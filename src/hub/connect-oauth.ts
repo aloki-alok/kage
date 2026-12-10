@@ -10,7 +10,7 @@ const NAMES: readonly string[] = ['github', 'browser', 'email', 'voice', 'siri',
 const PROVIDER_NAMES: Record<OAuthProvider, string> = { slack: 'Slack', google: 'Google' }
 const IGNORED = { refused: 'This sign-in did not start in Kage, so Kage ignored it.' }
 
-type Flow = { envFile: string; now?: () => number; ttlMs?: number; fetch?: typeof fetch; endpoints?: Record<OAuthProvider, Endpoints & { token: string }>; github?: { start: () => Promise<Started> }; connected?: (provider: OAuthProvider) => void }
+type Flow = { envFile: string; now?: () => number; ttlMs?: number; fetch?: typeof fetch; endpoints?: Record<OAuthProvider, Endpoints & { token: string }>; github?: { start: () => Promise<Started> }; connected?: (provider: OAuthProvider) => void; troubled?: (provider: OAuthProvider) => boolean }
 type Pending = { provider: OAuthProvider; state: string; verifier: string; redirect: string; until: number }
 type Started = { url: string } | { unsupported: string } | { refused: string }
 type Finished = { connector: OAuthProvider; state: 'on' | 'unset' } | { refused: string }
@@ -26,7 +26,7 @@ export function connectFlow(o: Flow) {
     const provider = providerOf(connector)
     if (!provider) return { unsupported: unsupportedReason(connector) ?? `${connector} has no sign-in.` }
     if (typeof redirect !== 'string' || !isRedirect(redirect)) return { refused: 'The sign-in must come back to the Kage app on this Mac.' }
-    if (connectorStates(readSettings(o.envFile))[provider].state === 'on') return { refused: `${PROVIDER_NAMES[provider]} is already connected. Disconnect it first.` }
+    if (connectorStates(readSettings(o.envFile))[provider].state === 'on' && !o.troubled?.(provider)) return { refused: `${PROVIDER_NAMES[provider]} is already connected. Disconnect it first.` }
     const app = oauthApp(o.envFile, provider)
     if (!app) return { refused: `Kage has no ${PROVIDER_NAMES[provider]} sign-in app on this Mac yet. Add your own app in oauth-apps.json, or wait for the Kage app.` }
     for (const [k, p] of pending) if (p.until <= now() || p.provider === provider) pending.delete(k)

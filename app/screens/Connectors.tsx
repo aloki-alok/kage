@@ -64,7 +64,7 @@ function Row({ c, now, waiting, onConnect }: RowProps) {
   const problem = c.problem ? `${c.problem}${c.failed > 0 ? ` (${c.failed} failed in the last hour)` : ''}` : undefined;
   const logo = logoFor(c.name);
   const tile = logo ? <LogoTile src={logo} size={28} /> : <GlyphTile name={glyphForConnector(c.name) ?? GLYPH[c.state]} size={28} />;
-  const needsConnect = c.state === 'off' || c.state === 'unset';
+  const needsConnect = c.state === 'off' || c.state === 'unset' || (c.state === 'trouble' && c.name === 'google');
   return (
     <FormRow lead={tile} label={c.title} description={problem ?? connectorNote(c.name)} tone={c.state === 'trouble' ? 'trouble' : undefined}>
       {needsConnect && !waiting && <Button onClick={() => onConnect(c.name)}>{connectLabel(c.name)}</Button>}

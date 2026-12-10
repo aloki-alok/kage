@@ -4,6 +4,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { gmailWatch } from '../gmail-watch.ts'
+import { CLAUDE_MISSING } from '../../runtime/claude-once.ts'
 import { googleApi } from '../../runtime/google-api.ts'
 import { fakeGoogle, fakeMessage } from '../../runtime/tests/fake-google.ts'
 import { emptyProfile, record } from '../../core/owner-profile.ts'
@@ -25,12 +26,13 @@ function setup(o: { on?: boolean } = {}) {
   const answers = new Map<string, string>()
   const state = { on: o.on ?? true, sayOk: true }
   const profile = { get: () => record(emptyProfile(), 'timezone', TZ, 'asked', 1) }
-  const make = () => gmailWatch({
+  const trouble: (string | undefined)[] = []
+  const make = (over: { ask?: (prompt: string) => Promise<string> } = {}) => gmailWatch({
     api: googleApi({ envFile, fetch: g.fetch }), saved, profile, on: () => state.on,
-    say: async text => { if (state.sayOk) said.push(text); return state.sayOk },
-    ask: async prompt => { asked.push(prompt); const hit = [...answers].find(([k]) => prompt.includes(k)); return hit?.[1] ?? '{"needs": false, "why": "nothing"}' },
+    say: async text => { if (state.sayOk) said.push(text); return state.sayOk }, trouble: r => trouble.push(r),
+    ask: over.ask ?? (async prompt => { asked.push(prompt); const hit = [...answers].find(([k]) => prompt.includes(k)); return hit?.[1] ?? '{"needs": false, "why": "nothing"}' }),
   })
-  return { g, make, said, asked, answers, state, store }
+  return { g, make, said, asked, answers, state, store, trouble, envFile }
 }
 
 const needs = (why: string) => `{"needs": true, "why": "${why}"}`
@@ -91,7 +93,7 @@ test('a model that says no posts nothing, and an unclear answer posts nothing', 
   assert.equal(t.said.length, 0)
 })
 
-test('outside the working hours a run does nothing, and the mail waits for the next run inside them', async () => {
+test('outside the working hours a run does nothing', async () => {
   const t = setup()
   const w = t.make()
   await w.tick(at('20:50'))
@@ -99,8 +101,18 @@ test('outside the working hours a run does nothing, and the mail waits for the n
   t.answers.set('Late ask', needs('a person waits'))
   await w.tick(at('21:30'))
   assert.deepEqual([t.said.length, t.asked.length, t.g.state.calls.length], [0, 0, 0])
-  await w.tick(at('21:30') + 11.5 * 3_600_000)
+})
+
+test('after hours closed, mail older than 3 hours is dropped, and mail from the last 3 hours is posted', async () => {
+  const t = setup()
+  const w = t.make()
+  await w.tick(at('20:50'))
+  t.g.state.messages.push(fakeMessage('stale', { at: at('20:55'), subject: 'Stale ask' }), fakeMessage('fresh', { at: at('08:30') + 24 * 3_600_000, subject: 'Fresh ask' }))
+  t.answers.set('Stale ask', needs('a person waits'))
+  t.answers.set('Fresh ask', needs('a person waits'))
+  await w.tick(at('09:00') + 24 * 3_600_000)
   assert.equal(t.said.length, 1)
+  assert.match(t.said[0]!, /Fresh ask/)
 })
 
 test('off by default: with the switch off nothing runs, not even the cursor', async () => {
@@ -132,13 +144,58 @@ test('a failed post keeps the mail for the next run instead of losing it', async
   assert.equal(t.said.length, 1)
 })
 
-test('a model failure leaves the mail for the next run', async () => {
+test('a model failure saves no cursor for that mail, and the next run posts it', async () => {
+  const t = setup()
+  await t.make().tick(at('10:00'))
+  const before = JSON.stringify(t.store.get('gmail-watch'))
+  t.g.state.messages.push(fakeMessage('p1', { at: at('10:05'), subject: 'Pay' }))
+  await t.make({ ask: async () => { throw new Error('claude exited 1') } }).tick(at('10:10'))
+  const kept = t.store.get('gmail-watch') as { after: number; seen: string[] }
+  assert.equal(kept.seen.includes('p1'), false)
+  assert.equal(kept.after, (JSON.parse(before) as { after: number }).after)
+  assert.equal(t.said.length, 0)
+  t.answers.set('Pay', needs('money is due'))
+  await t.make().tick(at('10:20'))
+  assert.equal(t.said.length, 1)
+})
+
+test('one mail the model always fails on is skipped after 3 tries, and later mail is not held up', async () => {
+  const t = setup()
+  const w = t.make({ ask: async prompt => { t.asked.push(prompt); if (prompt.includes('Poison')) throw new Error('claude exited 1'); return needs('a person waits') } })
+  await w.tick(at('10:00'))
+  t.g.state.messages.push(fakeMessage('bad', { at: at('10:05'), subject: 'Poison' }), fakeMessage('good', { at: at('10:06'), subject: 'Good ask' }))
+  await w.tick(at('10:10'))
+  assert.deepEqual(t.said.map(x => /Good ask/.test(x)), [true])
+  await w.tick(at('10:20'))
+  await w.tick(at('10:30'))
+  await w.tick(at('10:40'))
+  assert.equal(t.asked.filter(p => p.includes('Poison')).length, 3)
+  assert.equal(t.said.length, 1)
+  const kept = t.store.get('gmail-watch') as { after: number; seen: string[] }
+  assert.deepEqual([kept.seen.includes('bad'), kept.after >= Math.floor(at('10:06') / 1000)], [true, true])
+})
+
+test('a missing claude command puts the watch in trouble with a plain reason, and the next good answer clears it', async () => {
   const t = setup()
   await t.make().tick(at('10:00'))
   t.g.state.messages.push(fakeMessage('p1', { at: at('10:05'), subject: 'Pay' }))
-  const flaky = gmailWatch({ api: googleApi({ envFile: '', fetch: t.g.fetch }), saved: { load: n => t.store.get(n), save: (n, v) => void t.store.set(n, v) }, profile: { get: () => record(emptyProfile(), 'timezone', TZ, 'asked', 1) }, on: () => true, say: async x => { t.said.push(x); return true }, ask: async () => { throw new Error('claude exited 1') } })
-  await flaky.tick(at('10:10'))
-  assert.equal(t.said.length, 0)
+  await t.make({ ask: async () => { throw new Error(CLAUDE_MISSING) } }).tick(at('10:10'))
+  assert.equal(t.trouble.length, 1)
+  assert.match(t.trouble[0]!, /claude/i)
+  await t.make().tick(at('10:20'))
+  assert.equal(t.trouble.at(-1), undefined)
+})
+
+test('a mail is marked done before the post, so a crash in between never posts it twice, and a refused post gives the mail back', async () => {
+  const t = setup()
+  const seenDuringPost: boolean[] = []
+  const w = gmailWatch({ api: googleApi({ envFile: t.envFile, fetch: t.g.fetch }), saved: { load: n => t.store.get(n), save: (n, v) => void t.store.set(n, v) }, profile: { get: () => record(emptyProfile(), 'timezone', TZ, 'asked', 1) }, on: () => true, ask: async () => needs('money is due'),
+    say: async () => { seenDuringPost.push(((t.store.get('gmail-watch') as { seen: string[] }).seen).includes('p1')); return false } })
+  await w.tick(at('10:00'))
+  t.g.state.messages.push(fakeMessage('p1', { at: at('10:05'), subject: 'Pay' }))
+  await w.tick(at('10:10'))
+  assert.deepEqual(seenDuringPost, [true])
+  assert.equal((t.store.get('gmail-watch') as { seen: string[] }).seen.includes('p1'), false)
   t.answers.set('Pay', needs('money is due'))
   await t.make().tick(at('10:20'))
   assert.equal(t.said.length, 1)
