@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Shell, type SideParts } from '../design/Shell.tsx';
 import { Composer } from '../design/Composer.tsx';
+import { useAttachments } from '../design/useAttachments.ts';
+import { ATTACH_LATER } from './ChatScreen.tsx';
 import { Banner } from '../design/Feedback.tsx';
 import { Hero } from '../design/Hero.tsx';
 import { Tallies, Tally } from '../design/Tally.tsx';
@@ -35,12 +37,15 @@ type NewChatProps = { side: SideParts; sidebar?: Sidebar; approvals: number; onO
 
 export function NewChat({ side, sidebar, approvals, onOpen, onDecide, onStarted }: NewChatProps) {
   const [draft, setDraft] = useState('');
+  const attach = useAttachments();
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState<string>();
 
   async function start() {
     const text = draft.trim();
-    if (!text || sending) return;
+    if (sending) return;
+    if (attach.files.length) return setProblem(ATTACH_LATER);
+    if (!text) return;
     setSending(true);
     setProblem(undefined);
     const r = await act('start', { text });
@@ -56,7 +61,7 @@ export function NewChat({ side, sidebar, approvals, onOpen, onDecide, onStarted 
         <Hero word="kage" />
         <p className={styles.greeting}>{greeting(new Date().getHours())}</p>
         {problem && <Banner>{problem}</Banner>}
-        <Composer value={draft} onChange={setDraft} onSend={() => void start()} busy={sending} placeholder="What should Kage do?" focusOn="new" />
+        <Composer attach={attach} value={draft} onChange={setDraft} onSend={() => void start()} busy={sending} placeholder="What should Kage do?" focusOn="new" />
         {sidebar && <TodayAtAGlance sidebar={sidebar} approvals={approvals} onOpen={onOpen} onDecide={onDecide} />}
       </div>
     </Shell>
