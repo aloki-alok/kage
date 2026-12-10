@@ -5,6 +5,9 @@ import { emailTaskLine } from '../email.ts'
 import { OWNER_AGAIN, OWNER_MID_TURN, quoteMessage, taskLine, voiceTaskLine } from '../gate.ts'
 import { fileLines } from '../slack-files.ts'
 import { siriWords } from '../../connectors/siri.ts'
+import { ownerProfileLines } from '../instructions.ts'
+import { profileBlock } from '../owner-profile.ts'
+import { ownerText } from '../owner-words.ts'
 
 const at = '2026-11-29T10:00:00.000Z'
 const line = (o: object) => JSON.stringify({ timestamp: at, ...o })
@@ -13,6 +16,13 @@ const results = (...content: object[]) => line({ type: 'user', message: { conten
 const none = (s: string) => s
 
 const task = (body: string) => line({ type: 'user', message: { content: `<channel source="kage" channel="C1" thread_ts="5.5" place="DM" permalink="">\n${body}\n</channel>` } })
+
+test('the owner profile Kage adds to an owner message never shows in the chat as part of what the owner wrote', () => {
+  const profile = ownerProfileLines(profileBlock({ facts: { name: { value: 'Sam', source: 'Slack profile', at: 0 } }, replies: [] }))
+  const [e] = chatEntries([task(`Task from Sam: hey how are you\n\n${profile}`)], none)
+  assert.deepEqual(e, { kind: 'asked', at: Date.parse(at), text: 'hey how are you' })
+  assert.equal(ownerText([task(`Task from Sam: hey how are you\n\n${profile}`)]).includes('What Kage knows'), false)
+})
 
 test('a message from a person shows only what they wrote, a teammate is named, and a typed line shows as it was typed', () => {
   assert.deepEqual(chatEntries([

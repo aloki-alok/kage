@@ -62,7 +62,7 @@ function fromAssistant(b: Block, at: number, mask: Mask): ChatEntry[] {
 
 const PERSON = new RegExp(String.raw`^(?:Task from [^:\n]{1,60}|[A-Z][A-Za-z]{1,20} task from [^:\n]{1,160}|${TYPED_BY_OWNER}|Teammate task \([^,)\n]*, ([^,)\n]+), not the owner\)):\s*`)
 
-export const ADDED_BY_KAGE = /(?<!\n)\n+(?=\(Agents you can address:|\(This thread started|\(This is the owner's answer|\(Siri reads your reply aloud|Conversation so far|New in the thread since|Attached files \(saved for you)/
+export const ADDED_BY_KAGE = /(?<!\n)\n+(?=\(Agents you can address:|\(This thread started|\(This is the owner's answer|\(Siri reads your reply aloud|Conversation so far|New in the thread since|Attached files \(saved for you|What Kage knows about the owner\.)/
 type Headline = { line: RegExp; says: (m: RegExpExecArray) => string; withTask?: true }
 const WAKE_HEADLINES: Headline[] = [
   { line: /^Scheduled run of job \S+ \([^)]*\), set up earlier in this thread\. Nobody wrote a new message\.$/, says: () => 'Scheduled run', withTask: true },
