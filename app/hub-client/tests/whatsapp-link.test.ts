@@ -21,10 +21,12 @@ test('a starting session keeps waiting, and a refusal shows its reason', () => {
 test('polling asks the hub through the whatsapp-link action and turns a refusal into a failure', async () => {
   const real = globalThis.fetch
   const urls: string[] = []
-  globalThis.fetch = (async (url: string) => { urls.push(url); return urls.length === 1 ? new Response(JSON.stringify({ status: 'WORKING' }), { status: 200 }) : new Response(JSON.stringify({ refused: 'The WhatsApp bridge is not running on this Mac.' }), { status: 403 }) }) as typeof fetch
+  const bodies: string[] = []
+  globalThis.fetch = (async (url: string, init: RequestInit) => { urls.push(url); bodies.push(String(init.body)); return urls.length === 1 ? new Response(JSON.stringify({ status: 'WORKING' }), { status: 200 }) : new Response(JSON.stringify({ refused: 'The WhatsApp bridge is not running on this Mac.' }), { status: 403 }) }) as typeof fetch
   try {
-    assert.deepEqual(await pollLink(), { kind: 'answer', answer: { status: 'WORKING' } })
-    assert.deepEqual(await pollLink(), { kind: 'failed', why: 'The WhatsApp bridge is not running on this Mac.' })
+    assert.deepEqual(await pollLink(true), { kind: 'answer', answer: { status: 'WORKING' } })
+    assert.deepEqual(await pollLink(false), { kind: 'failed', why: 'The WhatsApp bridge is not running on this Mac.' })
     assert.deepEqual(urls, ['/api/act/whatsapp-link', '/api/act/whatsapp-link'])
+    assert.deepEqual(bodies, ['{"opening":true}', '{}'])
   } finally { globalThis.fetch = real }
 })

@@ -12,12 +12,12 @@ export function WhatsappLink({ onClose, onDone }: { onClose: () => void; onDone:
   useEffect(() => {
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const ask = () => void pollLink().then(event => {
+    const ask = (opening: boolean) => void pollLink(opening).then(event => {
       if (stopped) return;
       send(event);
-      if (event.kind === 'answer') timer = setTimeout(ask, EVERY_MS);
+      if (event.kind === 'answer') timer = setTimeout(() => ask(false), EVERY_MS);
     });
-    ask();
+    ask(true);
     return () => { stopped = true; clearTimeout(timer); };
   }, []);
   useEffect(() => { if (link.phase === 'done') onDone(); }, [link.phase, onDone]);

@@ -19,7 +19,7 @@ export function nextLink(link: Link, event: LinkEvent): Link {
   return { phase: 'starting' };
 }
 
-export async function pollLink(): Promise<LinkEvent> {
-  const got = await writeTo('/api/act/whatsapp-link', {});
+export async function pollLink(opening: boolean): Promise<LinkEvent> {
+  const got = await writeTo('/api/act/whatsapp-link', opening ? { opening: true } : {});
   return got.ok ? { kind: 'answer', answer: got.body } : { kind: 'failed', why: got.why };
 }

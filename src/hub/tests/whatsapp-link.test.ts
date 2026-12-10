@@ -6,7 +6,7 @@ import { whatsappLink } from '../whatsapp-link.ts'
 
 const PNG = Buffer.from('89504e470d0a1a0a', 'hex')
 
-async function waha(t: { after: (f: () => void) => void }, status: string | undefined) {
+async function waha(t: { after: (f: () => void) => void }, status: string | undefined, posts = 201) {
   const calls: string[] = []
   const server = createServer((req, res) => {
     calls.push(`${req.method} ${req.url}`)
@@ -14,7 +14,7 @@ async function waha(t: { after: (f: () => void) => void }, status: string | unde
     if (req.url === '/ping') { res.writeHead(200).end('pong'); return }
     if (req.url === '/api/sessions/default' && req.method === 'GET') { status ? res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ status })) : res.writeHead(404).end(); return }
     if (req.url?.startsWith('/api/default/auth/qr')) { res.writeHead(200, { 'content-type': 'image/png' }).end(PNG); return }
-    res.writeHead(201, { 'content-type': 'application/json' }).end('{}')
+    res.writeHead(posts, { 'content-type': 'application/json' }).end('{}')
   })
   await new Promise<void>(r => server.listen(0, '127.0.0.1', r))
   t.after(() => server.close())
@@ -40,7 +40,7 @@ test('no session starts one, a stopped one starts, a failed one restarts, and ea
   await whatsappLink({ url: stopped.url, key: 'k1' })()
   assert.ok(stopped.calls.includes('POST /api/sessions/default/start'))
   const failed = await waha(t, 'FAILED')
-  await whatsappLink({ url: failed.url, key: 'k1' })()
+  await whatsappLink({ url: failed.url, key: 'k1' })(true)
   assert.ok(failed.calls.includes('POST /api/sessions/default/restart'))
 })
 
@@ -51,4 +51,27 @@ test('a bridge that does not answer is refused in plain words, and a wrong key n
   const got = await whatsappLink({ url: w.url, key: 'wrong-key' })()
   assert.ok('refused' in got)
   assert.ok(!JSON.stringify(got).includes('wrong-key'))
+})
+
+test('a create or start the bridge rejects is refused with a plain reason, not left as STARTING', async t => {
+  for (const status of [undefined, 'STOPPED']) {
+    const w = await waha(t, status, 500)
+    assert.deepEqual(await whatsappLink({ url: w.url, key: 'k1' })(true), { refused: 'The WhatsApp bridge would not start the session. Check it from the terminal with kage doctor.' })
+  }
+})
+
+test('a FAILED session restarts only on the poll that opens the sheet, and a later poll that still sees FAILED refuses', async t => {
+  const w = await waha(t, 'FAILED')
+  const link = whatsappLink({ url: w.url, key: 'k1' })
+  assert.deepEqual(await link(true), { status: 'STARTING' })
+  assert.deepEqual(await link(false), { refused: 'WhatsApp could not start. Check the bridge from the terminal with kage doctor.' })
+  assert.deepEqual(await link(false), { refused: 'WhatsApp could not start. Check the bridge from the terminal with kage doctor.' })
+  assert.equal(w.calls.filter(c => c.endsWith('/restart')).length, 1)
+})
+
+test('WORKING tells the caller, so the row can refresh at once', async t => {
+  const w = await waha(t, 'WORKING')
+  let told = 0
+  await whatsappLink({ url: w.url, key: 'k1', onWorking: () => { told++ } })()
+  assert.equal(told, 1)
 })

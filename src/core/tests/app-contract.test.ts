@@ -7,6 +7,8 @@ const at = (method: string, url: string, host = `127.0.0.1:${PORT}`) => appRoute
 
 test('whatsapp-link is an app action that takes no fields', () => {
   assert.deepEqual(actionFields('whatsapp-link', { ownerKey: 'x' }), {})
+  assert.deepEqual(actionFields('whatsapp-link', { opening: true }), { opening: true })
+  assert.deepEqual(actionFields('whatsapp-link', { opening: 'yes' }), {})
   assert.equal(actionFields('whatsapp-link', null), undefined)
   assert.deepEqual(appRoute('POST', '/api/act/whatsapp-link', '127.0.0.1:1', 1), { kind: 'act', action: 'whatsapp-link' })
 })

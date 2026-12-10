@@ -25,9 +25,10 @@ test('Google offers a reconnect only when it is in trouble and a client exists',
 })
 
 test('WhatsApp offers Link again only when the bridge answers and its session is not WORKING', () => {
-  const wa = (status?: string, reached = true) => ({ ...none, whatsapp: { reached, status } })
+  const wa = (status?: string, reached = true, code = status ? 200 : 404) => ({ ...none, whatsapp: { reached, status, code } })
   assert.equal(canOf([row('whatsapp', 'on')], wa('SCAN_QR_CODE')).whatsapp, 'link')
   assert.equal(canOf([row('whatsapp', 'on')], wa(undefined)).whatsapp, 'link')
+  for (const code of [401, 403, 500]) assert.equal(canOf([row('whatsapp', 'on')], wa(undefined, true, code)).whatsapp, undefined, `code ${code}`)
   assert.equal(canOf([row('whatsapp', 'on')], wa('WORKING')).whatsapp, undefined)
   assert.equal(canOf([row('whatsapp', 'on')], wa(undefined, false)).whatsapp, undefined)
   assert.equal(canOf([row('whatsapp', 'unset')], wa('SCAN_QR_CODE')).whatsapp, undefined)

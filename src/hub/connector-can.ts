@@ -1,13 +1,15 @@
 type Row = { name: string; state: string }
-type Facts = { slackApp: boolean; googleApp: boolean; githubReady: boolean; whatsapp: { reached: boolean; status?: string } | undefined }
+type Facts = { slackApp: boolean; googleApp: boolean; githubReady: boolean; whatsapp: { reached: boolean; code?: number; status?: string } | undefined }
 type Can = 'connect' | 'link'
+
+const linkable = (w: Facts['whatsapp']) => !!w?.reached && (w.code === 404 || (w.code === 200 && w.status !== 'WORKING'))
 
 function canOf(r: Row, f: Facts): Can | undefined {
   switch (r.name) {
     case 'slack': return r.state !== 'on' && f.slackApp ? 'connect' : undefined
     case 'github': return r.state !== 'on' && f.githubReady ? 'connect' : undefined
     case 'google': return r.state === 'trouble' && f.googleApp ? 'connect' : undefined
-    case 'whatsapp': return r.state !== 'unset' && f.whatsapp?.reached && f.whatsapp.status !== 'WORKING' ? 'link' : undefined
+    case 'whatsapp': return r.state !== 'unset' && linkable(f.whatsapp) ? 'link' : undefined
     default: return undefined
   }
 }

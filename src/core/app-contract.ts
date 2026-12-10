@@ -66,7 +66,7 @@ export function actionFields(action: AppAction, body: unknown): Record<string, s
     case 'kagelet': return typeof name === 'string' && (verb === 'run' || verb === 'pause' || verb === 'resume' || verb === 'archive' || verb === 'restore') ? { name, action: verb } : undefined
     case 'thread': return typeof key === 'string' && isThreadVerb(verb) && (title === undefined || typeof title === 'string') ? { key, action: verb, ...title !== undefined && { title } } : undefined
     case 'connect': case 'disconnect': return typeof connector === 'string' && /^[a-z]{2,12}$/.test(connector) ? { connector } : undefined
-    case 'whatsapp-link': return {}
+    case 'whatsapp-link': return (body as { opening?: unknown }).opening === true ? { opening: true } : {}
     case 'job': return typeof id === 'string' && (verb === 'pause' || verb === 'resume') ? { id, action: verb } : undefined
     case 'start': return typeof text === 'string' ? { text } : undefined
     case 'verdict': return typeof id === 'string' && (behavior === 'allow' || behavior === 'deny') && (always === undefined || typeof always === 'boolean') ? { id, behavior, always: always === true } : undefined
