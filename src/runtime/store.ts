@@ -6,6 +6,7 @@ import { relayChannelOf } from '../core/ssm.ts'
 import type { JobState, Trigger } from '../core/tripwire.ts'
 import type { KageletMessage, MessageState } from '../core/kagelets/message.ts'
 import { ensureTrustTable, trustLinesOf } from './trust-store.ts'
+import { erasureOf } from './thread-erase.ts'
 import { openDb, readDb } from './sqlite.ts'
 
 const SCHEMA = `
@@ -112,23 +113,6 @@ function migrate(db: DatabaseSync) {
   if (!scheduleCols.has('objective')) db.exec('alter table schedules add column objective text')
   if (!inboxCols.has('delivered')) db.exec('alter table inbox add column delivered integer not null default 0')
   if (!inboxCols.has('held_until')) db.exec('alter table inbox add column held_until integer')
-}
-
-function erasureOf(db: DatabaseSync) {
-  return {
-  eraseThread(key: string): string[] {
-    const lanes = `${key.replace(/[\\%_]/g, '\\$&')}#%`
-    const own = 'key = ? or key like ? escape \'\\\''
-    const ids = (db.prepare(`select claude_id from sessions where ${own}`).all(key, lanes) as { claude_id: string }[]).map(r => r.claude_id)
-    db.exec('begin')
-    try {
-      for (const table of ['sessions', 'conversations', 'schedules', 'trust', 'relay_allow']) db.prepare(`delete from ${table} where ${own}`).run(key, lanes)
-      db.exec('commit')
-    } catch (e) { db.exec('rollback'); throw e }
-    const kept = new Set((db.prepare('select claude_id from sessions').all() as { claude_id: string }[]).map(r => r.claude_id))
-    return [...new Set(ids)].filter(id => !kept.has(id))
-  },
-  }
 }
 
 function conversationsOf(db: DatabaseSync) {
