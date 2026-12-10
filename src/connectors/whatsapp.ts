@@ -137,6 +137,13 @@ async function onEvent(ch: Chats, p: WahaPayload, source?: string, replayed = fa
   o.onTask({ chat: action.chat, place, content: waTaskContent(action.text, place, action.chat, await history(ch, action.chat), o.name, o.owner), ...(source && { source }) })
 }
 
+export async function wahaSelf(url: string, key: string): Promise<string | undefined> {
+  try {
+    const r = await fetch(`${url}/api/sessions/default/me`, { headers: { 'X-Api-Key': key }, signal: AbortSignal.timeout(5_000) })
+    return ((await r.json()) as { id?: string } | null)?.id
+  } catch { return undefined }
+}
+
 export function wahaToOwner(url: string, key: string, title: string, name: string): (text: string) => Promise<boolean> {
   const call = (path: string, init?: RequestInit) => fetch(url + path, { ...init, headers: { 'X-Api-Key': key, 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(5_000) })
   return async text => {

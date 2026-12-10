@@ -88,7 +88,7 @@ async function save(next: Entry[]) {
 if (cmd === 'list' && out.json) {
   if (args.includes('--kagelets')) {
     const ledgers = openLedgers(DIR)
-    printJson(kageletListRows(readKagelets(KAGELETS), ledgers, Date.now()), out.jq)
+    printJson(kageletListRows(readKagelets(KAGELETS), ledgers, Date.now(), args.includes('--archived')), out.jq)
     ledgers.close()
   } else {
     for (const e of now) if (e.kind === 'person' && !args.includes('--ids')) { const n = await nameOf(e.id); if (n) names.set(e.id, n) }
@@ -107,13 +107,14 @@ if (cmd === 'list' && out.json) {
   const loose = now.filter(e => e.kind === 'agent' && !ownerPerson(now, e.id))
   if (people && loose.length) console.log(`Agents not tied to a listed person: ${loose.map(e => e.id).join(', ')}\n  They may only read and answer. One with no owner counts with any listed person's token. Tie one to its owner: kage person add <app id> <owner>`)
   const files = kagelets ? readKagelets(KAGELETS) : []
-  if (files.length) {
-    const ledgers = openLedgers(DIR)
-    const t = Date.now()
-    console.log(`\nKagelets Kage manages (${files.length}):`)
-    for (const r of kageletListRows(files, ledgers, t)) console.log(`  ${rowLine(r, t)}${r.state === 'broken' ? '' : `\n    made by ${r.by === 'kage' ? 'Kage' : 'you'}${r.why ? `: ${r.why}` : ''}. Last report: ${resultLine(r, t)}`}`)
-    ledgers.close()
+  const ledgers = files.length ? openLedgers(DIR) : undefined
+  const t = Date.now()
+  const shown = ledgers ? kageletListRows(files, ledgers, t, args.includes('--archived')) : []
+  if (shown.length) {
+    console.log(`\n${args.includes('--archived') ? 'Archived kagelets' : 'Kagelets Kage manages'} (${shown.length}):`)
+    for (const r of shown) console.log(`  ${rowLine(r, t)}${r.state === 'broken' ? '' : `\n    made by ${r.by === 'kage' ? 'Kage' : 'you'}${r.why ? `: ${r.why}` : ''}. Last report: ${resultLine(r, t)}`}`)
   }
+  ledgers?.close()
 } else if (cmd === 'add' && args.some(a => a === '--trusted' || a === '--not-trusted')) {
   const on = args.includes('--trusted'), rest = args.filter(a => a !== '--trusted' && a !== '--not-trusted')
   const person = await who(rest.join(' '))

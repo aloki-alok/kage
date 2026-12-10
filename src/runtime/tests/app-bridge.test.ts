@@ -150,6 +150,19 @@ test('an action from the app reaches the hub as the owner, with only its own fie
   assert.ok(!r.body.includes(KEY))
 })
 
+test('a thread action from the app reaches the hub as the owner, and a refusal from the hub comes back as 403', async t => {
+  const { port, hub, signIn } = await setup(t, q => (q.action === 'archive' && q.key === 'dm' ? { type: 'thread', refused: 'the main chat cannot be archived' } : { type: 'thread', text: 'ok' }))
+  const cookie = await signIn()
+  const headers = { cookie, origin: `http://127.0.0.1:${port}` }
+  const ok = await act(port, 'thread', JSON.stringify({ key: 'C0TEST1:1.1', action: 'archive', ownerKey: 'forged' }), headers)
+  assert.equal(ok.status, 200, ok.body)
+  assert.deepEqual(hub.asked.at(-1), { type: 'thread', key: 'C0TEST1:1.1', action: 'archive', via: 'app', ownerKey: KEY })
+  const no = await act(port, 'thread', JSON.stringify({ key: 'dm', action: 'archive' }), headers)
+  assert.deepEqual([no.status, JSON.parse(no.body).refused], [403, 'the main chat cannot be archived'])
+  assert.equal((await act(port, 'thread', JSON.stringify({ key: 'dm', action: 'drop' }), headers)).status, 400)
+  assert.equal((await act(port, 'thread', JSON.stringify({ key: 'dm', action: 'pin' }), { origin: headers.origin })).status, 401)
+})
+
 test('an action from another page, with no session, or with a bad body never reaches the hub', async t => {
   const { port, hub, signIn } = await setup(t)
   const cookie = await signIn()

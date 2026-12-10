@@ -1,9 +1,10 @@
+import { isThreadVerb } from './thread-meta.ts'
 export { MAIN_CHAT, isSlackThreadKey } from './conversations.ts'
 export const APP_PORT = 8798
 export const APP_STREAMED = ['threads', 'waiting', 'jobs', 'connectors'] as const
 const APP_QUESTIONS = ['board', 'health', 'spend', ...APP_STREAMED] as const
 export type AppQuestion = (typeof APP_QUESTIONS)[number]
-const APP_ACTIONS = ['tell', 'end', 'start', 'verdict', 'kagelet', 'job'] as const
+const APP_ACTIONS = ['tell', 'end', 'start', 'verdict', 'kagelet', 'job', 'thread'] as const
 export type AppAction = (typeof APP_ACTIONS)[number]
 export const APP_COOKIE = 'kage_app'
 export const APP_BRIDGE_MARK = 'kage-app-bridge'
@@ -49,9 +50,10 @@ const isAction = (name: string): name is AppAction => (APP_ACTIONS as readonly s
 
 export function actionFields(action: AppAction, body: unknown): Record<string, string | boolean> | undefined {
   if (typeof body !== 'object' || body === null) return undefined
-  const { key, text, cut, id, behavior, always, name, action: verb } = body as Record<string, unknown>
+  const { key, text, cut, id, behavior, always, name, title, action: verb } = body as Record<string, unknown>
   switch (action) {
-    case 'kagelet': return typeof name === 'string' && (verb === 'run' || verb === 'pause' || verb === 'resume') ? { name, action: verb } : undefined
+    case 'kagelet': return typeof name === 'string' && (verb === 'run' || verb === 'pause' || verb === 'resume' || verb === 'archive' || verb === 'restore') ? { name, action: verb } : undefined
+    case 'thread': return typeof key === 'string' && isThreadVerb(verb) && (title === undefined || typeof title === 'string') ? { key, action: verb, ...title !== undefined && { title } } : undefined
     case 'job': return typeof id === 'string' && (verb === 'pause' || verb === 'resume') ? { id, action: verb } : undefined
     case 'start': return typeof text === 'string' ? { text } : undefined
     case 'verdict': return typeof id === 'string' && (behavior === 'allow' || behavior === 'deny') && (always === undefined || typeof always === 'boolean') ? { id, behavior, always: always === true } : undefined

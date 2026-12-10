@@ -529,3 +529,7 @@ Kage checks the signature and the body hash of each post and refuses one that fa
 ## Set by Kage itself
 
 `KAGE_CLAUDE` (the command that starts Claude Code) and `KAGE_THREAD` (a pane's session key) are set by `hub.ts` and the hub, and so are `KAGE_SSM_TOKEN`, `KAGE_SSM_SOCK` and `KAGE_SSM_SHIM` (a session's SSM relay and the folder of its stand-in plugin), `KAGE_KEYS_TOKEN` and `KAGE_KEYS_SOCK` (a session's key proxy), `KAGE_PANE_SETTINGS` (the sandbox settings a pane starts Claude Code with), `KAGE_MEETBOT_*` (the meeting bot's hub, token and voice agent), `KAGE_CALL_CODE`, `KAGE_CALL_WHO`, `KAGE_CALL_PHONE` and `KAGE_CALL_REASON` (a call Kage places to the owner or a listed person), `KAGE_SETUP_WAIT` and `KAGE_SLACK_API` (setup and tests). Do not put them in the settings files.
+
+## Thread marks
+
+`kage thread rename`, `pin`, `mute` and `archive` keep their marks in the hub state, not in a settings file. Mute changes only how a thread's row looks. Silencing notices for a muted thread comes with #746.

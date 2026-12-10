@@ -262,9 +262,38 @@ test('kage top runs, pauses, resumes and removes a kagelet through the manager; 
   }
   try {
     for (const action of ['run', 'pause', 'resume', 'remove', 'revoke']) assert.deepEqual(await ask({ type: 'kagelet', action, name: 'deploys' }), { type: 'kagelet', text: `deploys: ${action} done` })
-    assert.deepEqual(await ask({ type: 'kagelet', action: 'save', name: 'deploys' }), { type: 'kagelet', refused: 'kage top runs, pauses, resumes or removes a kagelet, revokes the standing approval, or lifts deny holds, not save' })
+    assert.deepEqual(await ask({ type: 'kagelet', action: 'save', name: 'deploys' }), { type: 'kagelet', refused: 'kage top runs, pauses, resumes, archives, restores or removes a kagelet, revokes the standing approval, or lifts deny holds, not save' })
     await ask({ type: 'kagelet', action: 'remove', name: 'deploys' }, 'B')
     assert.deepEqual(done, ['run deploys', 'pause deploys', 'resume deploys', 'remove deploys', 'revoke deploys'])
+  } finally { server.close() }
+})
+
+test('a session socket cannot change a thread, and a caller without the owner key is refused', async () => {
+  const d = new Dispatcher<ToSession>(
+    { start: () => {}, stop: () => {}, lastActivity: () => 0, busy: () => false },
+    { max: 3, idleMs: 9e9, connectMs: 9e9, evictMs: 0, newId: () => 'id1' },
+  )
+  d.task('B', task('b'), 0)
+  d.connect('B', () => {})
+  const done: string[] = []
+  const sock = join(mkdtempSync(join(tmpdir(), 'kage-link-')), 's.sock')
+  const server = listenForSessions(sock, d, { ownerKey: KEY, mail: () => {}, wa: () => {}, voice: () => {}, sms: () => {}, gh: () => {}, failed: () => {}, schedules: { add: () => undefined, remove: () => {} }, thread: m => { done.push(`${String(m.action)} ${String(m.key)}`); return { text: 'ok' } } })
+  await until(() => server.listening)
+  const ask = async (m: string, hello?: string) => {
+    const c = connect(sock)
+    let r = ''
+    c.on('data', b => { r += b })
+    if (hello) c.write(linked(hello) + '\n')
+    c.write(m + '\n')
+    await until(() => r.includes('\n'))
+    c.end()
+    return r ? JSON.parse(r) : undefined
+  }
+  try {
+    assert.deepEqual(await ask(owned({ type: 'thread', action: 'pin', key: 'B' })), { type: 'thread', text: 'ok' })
+    assert.equal(await ask(owned({ type: 'thread', action: 'archive', key: 'B' }), 'B'), undefined)
+    assert.equal((await ask(JSON.stringify({ type: 'thread', action: 'archive', key: 'B' })))?.refused !== undefined, true)
+    assert.deepEqual(done, ['pin B'])
   } finally { server.close() }
 })
 

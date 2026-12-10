@@ -9,7 +9,8 @@ import type { ProbeArg } from './probe-jobs.ts'
 import { dirname, join } from 'node:path'
 import type { waitingRows } from '../core/ledgers.ts'
 import type { LimitCounts, scheduleRows, threadRows } from '../core/board.ts'
-import { PANEL_KEYS, type PanelAction } from '../core/kagelets/view.ts'
+import type { ThreadAnswer } from './thread-meta.ts'
+import { OWNER_KAGELET_ACTIONS, type PanelAction } from '../core/kagelets/view.ts'
 import type { KageletRow } from '../core/kagelets/kagelet.ts'
 import type { Dispatcher } from '../core/sessions.ts'
 import type { Reloaded } from '../core/settings.ts'
@@ -65,7 +66,7 @@ type Options = Replies & {
   runner?: () => object
   threads?: () => ReturnType<typeof threadRows>
   waiting?: () => ReturnType<typeof waitingRows>
-  jobRows?: () => { jobs: ReturnType<typeof scheduleRows>; kagelets: KageletRow[] }
+  jobRows?: () => { jobs: ReturnType<typeof scheduleRows>; kagelets: KageletRow[]; archivedKagelets?: KageletRow[] }
   connectors?: () => ReturnType<typeof connectorRows>
   chat?: (key: string, at?: ChatCursor) => ({ session: string } & ChatPage) | { refused: string }
   cards?: () => AppCard[]
@@ -75,14 +76,15 @@ type Options = Replies & {
   people?: () => Record<string, string>
   verdict?: (id: string, behavior: 'allow' | 'deny', always?: true) => boolean
   end?: (key: string, cut: boolean) => string
-  kagelet?: (action: PanelAction, name: string) => Promise<string>
+  kagelet?: (action: PanelAction, name: string) => Promise<string | { text: string } | { refused: string }>
   away?: (c: AfkCommand) => Promise<string>
   update?: (stable: boolean) => Promise<Updated>
   jobs?: (m: unknown) => { text: string } | { refused: string }
+  thread?: (m: Msg) => ThreadAnswer
 }
 type Link = { d: Dispatcher<ToSession>; o: Options; dir: string; owned: Set<string> }
 type Conn = { sock: Socket; key: string; held: string; send: (m: ToSession) => void }
-type Msg = Partial<FromSession> & { behavior?: unknown; always?: unknown; key?: unknown; after?: unknown; before?: unknown; id?: unknown; text?: unknown; pid?: unknown; name?: unknown; action?: unknown; ownerKey?: unknown; readToken?: unknown; watching?: unknown; linkToken?: unknown }
+type Msg = Partial<FromSession> & { behavior?: unknown; always?: unknown; key?: unknown; after?: unknown; before?: unknown; id?: unknown; text?: unknown; pid?: unknown; name?: unknown; title?: unknown; action?: unknown; ownerKey?: unknown; readToken?: unknown; watching?: unknown; linkToken?: unknown }
 
 export function listenForSessions(path: string, d: Dispatcher<ToSession>, o: Options) {
   try { unlinkSync(path) } catch {}
@@ -187,6 +189,7 @@ const COMMANDS: Record<string, Command> = {
     if (typeof m.text !== 'string') return
     answer(c, 'start', !m.text.trim() ? { refused: 'empty message' } : o.start?.(m.text) ?? { refused: 'this hub cannot start chats' })
   }),
+  thread: owner(({ o }, c, m) => answer(c, 'thread', o.thread ? o.thread(m) : { refused: 'this hub cannot change threads' })),
   job: owner(({ o }, c, m) => answer(c, 'job', o.jobs ? o.jobs(m) : { refused: 'this hub cannot change jobs from the terminal' })),
   away: owner((l, c, m) => away(l, c, m as { back?: unknown; until?: unknown; minutes?: unknown; note?: unknown })),
   say: owner((l, c, m) => { if (typeof m.text === 'string') say(l, c, m.text, m as { channel?: unknown; thread_ts?: unknown }) }),
@@ -235,9 +238,9 @@ function away({ o }: Link, c: Conn, m: { back?: unknown; until?: unknown; minute
 
 function kagelet({ o }: Link, c: Conn, name: string, action: PanelAction) {
   const reply = (r: { text: string } | { refused: string }) => answer(c, 'kagelet', r)
-  if (!Object.values(PANEL_KEYS).includes(action)) reply({ refused: `kage top runs, pauses, resumes or removes a kagelet, revokes the standing approval, or lifts deny holds, not ${String(action)}` })
+  if (!OWNER_KAGELET_ACTIONS.includes(action)) reply({ refused: `kage top runs, pauses, resumes, archives, restores or removes a kagelet, revokes the standing approval, or lifts deny holds, not ${String(action)}` })
   else if (!o.kagelet) reply({ refused: 'this hub cannot act on kagelets' })
-  else void o.kagelet(action, name).then(text => reply({ text }), (e: Error) => reply({ refused: e.message }))
+  else void o.kagelet(action, name).then(r => reply(typeof r === 'string' ? { text: r } : r), (e: Error) => reply({ refused: e.message }))
 }
 
 function fromSession({ d, o }: Link, { key }: Conn, m: Msg) {

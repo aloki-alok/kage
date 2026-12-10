@@ -62,16 +62,29 @@ Watch|top||The live console: every thread, its feed, attach and stop, by mouse o
 Watch|app|[stop]|Open the Kage app in your browser, signed in. Only this computer can reach it. With stop, close the app bridge|kage app
 Watch|mem show|[--sort memory or cpu] [--limit n] [--json]|Why this machine is slow: RAM pressure, swapping now, CPU and disk, then memory and CPU by app, dev server, language server, Kage session and container, with ports, clients and whether each was active, measured over one second. It never stops anything, and works with no hub running|kage mem show
 Watch|mem watch|[--sort memory or cpu] [--limit n] [--interval 5s]|The same screen as mem show, redrawn every interval (5 s unless set) until Ctrl-C. It needs a terminal|kage mem watch --sort cpu
-Watch|thread list|[--json]|Every thread Kage has, newest first: place, key, live state and last activity|kage thread list
+Watch|thread list|[--all] [--json]|Every thread Kage has, newest first: place, key, live state and last activity, and any title, pin, mute or archive you set. Archived threads show only with --all|kage thread list
 Watch|thread follow|[place or key] [--replies]|Follow every step every session takes, as it happens: every thread, or only the threads with exactly that place or key. --replies prints only replies|kage thread follow dm --replies
 Watch|thread attach|[place or link]|Take a thread into this terminal, by its place or its Slack link in quotes; Kage gets it back when you quit|kage thread attach "https://example.slack.com/archives/C0123ABC/p1700000000123456"
 Watch|thread send|[--wait] [--timeout 30m] <place> <message or ->|Tell a thread something as you; its session takes it after the current turn. --wait prints its replies and returns when the turn ends or it asks you something. - reads the message from stdin|kage thread send support use the staging db
 Watch|thread stop|<thread> [--now]|End one thread session (link, place or key) once its turn ends, or now with --now|kage thread stop support
-Watch|kagelet list||Every kagelet Kage manages: schedule, last and next run, cost today|kage kagelet list
+Watch|thread rename|<thread> <title>|Give a thread a title of your own, at most 80 characters. The Slack thread keeps its name|kage thread rename support Billing questions
+Watch|thread pin|<thread>|Keep a thread at the top of the list in the app|kage thread pin support
+Watch|thread unpin|<thread>|Take a thread off the top of the list in the app|kage thread unpin support
+Watch|thread mute|<thread>|Mark a thread as muted. For now this only changes how its row looks: silencing notices comes with #746|kage thread mute support
+Watch|thread unmute|<thread>|Take the mute off a thread|kage thread unmute support
+Watch|thread archive|<thread>|Put a thread away: it ends its session and leaves the list until you restore it. A new message in it restores it. The main chat cannot be archived|kage thread archive support
+Watch|thread restore|<thread>|Bring an archived thread back with its history|kage thread restore support
+Watch|thread delete|<thread>|Delete an archived thread for good: its sessions, transcripts, schedules and record go. It refuses while the thread is running or a kagelet posts in it. The main chat cannot be deleted|kage thread delete support
+Watch|kagelet list|[--archived] [--json]|Every kagelet Kage manages: schedule, last and next run, cost today. --archived lists the archived ones instead|kage kagelet list
 Watch|kagelet add|<name>|Write a paused starter file for a new kagelet, to fill in and start|kage kagelet add triage
 Watch|kagelet logs|<kagelet>|Its last runs, newest first, with cost, ok or failed, and its report|kage kagelet logs triage
 Watch|kagelet start|<kagelet>|Run a kagelet again after kage kagelet stop|kage kagelet start triage
 Watch|kagelet stop|<kagelet>|Pause a kagelet and keep its file|kage kagelet stop triage
+Watch|kagelet run|<kagelet>|Run a kagelet now, outside its schedule. A paused or archived kagelet refuses|kage kagelet run triage
+Watch|kagelet pause|<kagelet>|Pause a kagelet and keep its file. The same as kagelet stop|kage kagelet pause triage
+Watch|kagelet resume|<kagelet>|Run a kagelet again after a pause. The same as kagelet start|kage kagelet resume triage
+Watch|kagelet archive|<kagelet>|Pause a kagelet and hide it from kagelet list. Its file stays|kage kagelet archive triage
+Watch|kagelet restore|<kagelet>|Bring an archived kagelet back to the list, still paused|kage kagelet restore triage
 People|person add|<person> or <app id> <owner>|Let a person tag Kage (a mention, member id, email, name or @handle), or an agent with the person or agent it answers to|kage person add priya
 People|person rm|<person or app id>|Take a person or an agent off the list; whoever answers to them goes too|kage person rm priya
 People|person list||Who may tag Kage besides you: each person, with their agents under them|kage person list
@@ -426,6 +439,8 @@ case "${1:-}" in
       attach) node src/cli/attach.ts "${@:3}" ;;
       send) node src/cli/tell.ts "${@:3}" ;;
       stop) [[ $# -gt 2 ]] || usage "kage thread stop takes a thread: its Slack link in quotes, its place or its key."; node src/cli/stop.ts --thread "${@:3}" ;;
+      rename) [[ $# -gt 3 ]] || usage "kage thread rename takes a thread and a new title."; node src/cli/thread-meta.ts rename "${@:3}" ;;
+      pin|unpin|mute|unmute|archive|restore|delete) [[ $# -gt 2 ]] || usage "kage thread $2 takes a thread: its Slack link in quotes, its place or its key."; node src/cli/thread-meta.ts "$2" "${@:3}" ;;
       *) verbs thread ;;
     esac ;;
   kagelet) case "${2:-}" in
@@ -434,6 +449,9 @@ case "${1:-}" in
       logs) [[ $(words "${@:3}") -eq 1 ]] || usage "kage kagelet logs takes one kagelet name."; node src/cli/kagelet-logs.ts "${@:3}" ;;
       start) [[ $# -eq 3 ]] || usage "kage kagelet start takes one kagelet name."; node src/cli/stop.ts --resume "$3" ;;
       stop) [[ $# -eq 3 ]] || usage "kage kagelet stop takes one kagelet name."; node src/cli/stop.ts --kagelet "$3" ;;
+      pause) [[ $# -eq 3 ]] || usage "kage kagelet pause takes one kagelet name."; node src/cli/stop.ts --kagelet "$3" ;;
+      resume) [[ $# -eq 3 ]] || usage "kage kagelet resume takes one kagelet name."; node src/cli/stop.ts --resume "$3" ;;
+      run|archive|restore) [[ $(words "${@:3}") -eq 1 ]] || usage "kage kagelet $2 takes one kagelet name."; node src/cli/kagelet-act.ts "$2" "${@:3}" ;;
       *) verbs kagelet ;;
     esac ;;
   relay) node src/cli/relay.ts "${@:2}" ;;
