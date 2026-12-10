@@ -136,7 +136,6 @@ export function StepLine({ text, took, state, progress = 5, open = false, onOpen
       {lead}
       <span className={styles.stepText}>{text}</span>
       {took && <span className={styles.took}>{took}</span>}
-      {onOpen && <span className={styles.go}><Glyph name="next" /></span>}
     </>
   );
   return onOpen
