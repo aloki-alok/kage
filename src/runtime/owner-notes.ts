@@ -11,8 +11,8 @@ export type OwnerNote = { at: number; text: string; kind: NoticeKind }
 export function ownerNotes(store: Saved) {
   const fresh = (now: number) => ((store.load(NAME) ?? []) as (Omit<OwnerNote, 'kind'> & { kind?: NoticeKind })[]).filter(n => now - n.at < KEEP_MS).map(n => ({ ...n, kind: n.kind ?? 'notice' }))
   return {
-    add(text: string, now: number) {
-      try { store.save(NAME, [...fresh(now), { at: now, text, kind: noticeKind(text) }].slice(-MOST)) } catch (e) { log('owner note not kept', (e as Error).message) }
+    add(text: string, now: number): boolean {
+      try { store.save(NAME, [...fresh(now), { at: now, text, kind: noticeKind(text) }].slice(-MOST)); return true } catch (e) { log('owner note not kept', (e as Error).message); return false }
     },
     list: fresh,
   }

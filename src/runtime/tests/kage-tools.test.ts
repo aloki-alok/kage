@@ -75,7 +75,7 @@ function fakeSlack() {
   return { calls, posts, bot: client('bot'), user: client('owner') }
 }
 
-function setup(o: { noHook?: boolean; settings?: { set(key: string, value: unknown): void }; hubDown?: boolean; dir?: string; kagelet?: string; dreaming?: string; dbRead?: { command: () => string | undefined; maxRows: number; timeoutMs?: number }; approve?: (tool: string, description: string, input: Record<string, unknown>) => Promise<boolean>; browser?: { call(op: string, args: Record<string, unknown>): Promise<unknown>; block: string[] }; meetbot?: { join(link: string): string }; screen?: ScreenRecorder; foreignAgents?: () => readonly string[]; flagKnowledge?: (f: NewFlag) => void; dreamLessons?: (a: DreamSend) => string; report?: SessionReport; trust?: { mode: TrustMode; lines: TrustLine[] }; dbRoutes?: { routes: Record<string, string>; teammateRoutes?: string[]; maxRows: number }; phone?: { people: string[]; ownerJobs?: string[]; fail?: string }; refuseAdd?: string; issueLinks?: Parameters<typeof sessionTools>[0]['issueLinks'] } = {}) {
+function setup(o: { noHook?: boolean; settings?: { set(key: string, value: unknown): void }; hubDown?: boolean; dir?: string; kagelet?: string; dreaming?: string; dbRead?: { command: () => string | undefined; maxRows: number; timeoutMs?: number }; approve?: (tool: string, description: string, input: Record<string, unknown>) => Promise<boolean>; appHolds?: () => boolean; appLater?: (id: string, post: () => Promise<void>) => void; browser?: { call(op: string, args: Record<string, unknown>): Promise<unknown>; block: string[] }; meetbot?: { join(link: string): string }; screen?: ScreenRecorder; foreignAgents?: () => readonly string[]; flagKnowledge?: (f: NewFlag) => void; dreamLessons?: (a: DreamSend) => string; report?: SessionReport; trust?: { mode: TrustMode; lines: TrustLine[] }; dbRoutes?: { routes: Record<string, string>; teammateRoutes?: string[]; maxRows: number }; phone?: { people: string[]; ownerJobs?: string[]; fail?: string }; refuseAdd?: string; issueLinks?: Parameters<typeof sessionTools>[0]['issueLinks'] } = {}) {
   const slack = fakeSlack()
   const dir = o.dir ?? mkdtempSync(join(tmpdir(), 'kage-tools-'))
   const ledgers = openLedgers(dir)
@@ -99,7 +99,7 @@ function setup(o: { noHook?: boolean; settings?: { set(key: string, value: unkno
     afk: async c => { out.push(`afk ${JSON.stringify(c)}`); return 'AFK on' }, foreignAgents: o.foreignAgents,
     turn: () => turn, kagelet: o.kagelet, dreaming: o.dreaming, settings: o.settings, flagKnowledge: o.flagKnowledge, dreamLessons: o.dreamLessons, report: o.report, kageletMemory: { propose: (name: string, a: unknown, thread: string) => { out.push(`propose ${name} ${thread} ${JSON.stringify(a)}`); return 'proposed' }, decide: (d: unknown) => { out.push(`decide ${JSON.stringify(d)}`); return 'decided' }, open: () => 'open ones', notes: () => [] } as any, dbRead: o.dbRead, dbRoutes: o.dbRoutes && { routes: () => o.dbRoutes!.routes, teammateRoutes: () => o.dbRoutes!.teammateRoutes ?? [], maxRows: o.dbRoutes.maxRows }, approve: o.approve, trust: o.trust && { mode: () => o.trust!.mode, lines: () => o.trust!.lines }, browser: o.browser, meetbot: o.meetbot, screen: o.screen, event: (kind, detail) => { events.push(`${kind} ${detail}`) },
     phone: o.phone && { people: () => o.phone!.people, ownerJob: id => (o.phone!.ownerJobs ?? []).includes(id), dial: async (who, reason) => { routed.push(`dial ${who}: ${reason}`); return o.phone!.fail ?? '' } },
-    issueLinks: o.issueLinks,
+    issueLinks: o.issueLinks, appHolds: o.appHolds, appLater: o.appLater,
     onReport: r => { routed.push(`report ${JSON.stringify(r)}`) }, toManager: text => { routed.push(`manager ${text}`); return 'sent' },
     tellKagelet: (name, text, run) => { routed.push(`tell ${name}${run ? ' now' : ''}: ${text}`); return `told ${name}` }, message: (to, text) => { routed.push(`message ${to} ${text}`); return `sent to ${to}` },
     kagelets: { list: () => 'the list', manage: async (a, ask) => { out.push(`manage ${JSON.stringify(a)}`); return ask ? `asked: ${await ask({ kagelet: a.name, tools: 'mcp__gmail__send', job: 'j' })}` : 'managed' } },
@@ -716,6 +716,36 @@ describe("a session's Kage tools", () => {
     assert.doesNotMatch(s.posts.at(-1)!.text, /aekbe/)
     assert.equal((await s.call('edit_message', { channel: 'DBOT', ts, text: 'Approve? harmless' })).isError, true)
     assert.equal((await s.call('delete_message', { channel: 'DBOT', ts })).isError, true)
+  })
+  test('with the app open, an approval card is not posted to the Slack DM, and its Slack post waits for the fallback', async () => {
+    const later = new Map<string, () => Promise<void>>()
+    const s = setup({ appHolds: () => true, appLater: (id, post) => { later.set(id, post) } })
+    s.t.onTask(s.task())
+    await s.t.askOwner({ id: 'aekbe', tool: 'Bash', description: 'merge', preview: 'gh pr merge 1' })
+    assert.equal(s.posts.filter(p => p.channel === 'DBOT').length, 0)
+    await later.get('aekbe')!()
+    assert.equal(s.posts.filter(p => p.channel === 'DBOT').length, 1)
+    assert.equal(cardAt(s.ledgers.text('posted'), 'DBOT', '9.1'), 'aekbe')
+  })
+  test('askOwner hands the Slack post to appLater when the app holds the card, and posts at once when it does not', async () => {
+    const later: string[] = []
+    const held = setup({ appHolds: () => true, appLater: id => { later.push(id) } })
+    held.t.onTask(held.task())
+    await held.t.askOwner({ id: 'k1', tool: 'Bash', description: 'merge', preview: 'x' })
+    assert.deepEqual(later, ['k1'])
+    const free = setup({ appHolds: () => false, appLater: id => { later.push(id) } })
+    free.t.onTask(free.task())
+    await free.t.askOwner({ id: 'k2', tool: 'Bash', description: 'merge', preview: 'x' })
+    assert.deepEqual(later, ['k1'])
+    assert.equal(free.posts.filter(p => p.channel === 'DBOT').length, 1)
+  })
+  test('with the app open, a card for a thread still shows its one line in that thread', async () => {
+    const s = setup({ appHolds: () => true, appLater: () => {} })
+    s.t.onTask(s.task())
+    await s.t.askOwner({ id: 'aekbe', tool: 'Bash', description: 'merge', preview: 'gh pr merge 1', thread: { channel: 'C1', thread_ts: '5.5' } })
+    await new Promise(r => setImmediate(r))
+    assert.equal(s.posts.filter(p => p.channel === 'DBOT').length, 0)
+    assert.equal(s.posts.filter(p => p.channel === 'C1').length, 1)
   })
   test('a card for a thread the owner is in also shows one line in that thread, with no preview', async () => {
     const s = setup()
