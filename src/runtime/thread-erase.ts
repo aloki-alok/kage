@@ -1,18 +1,19 @@
 import type { DatabaseSync } from 'node:sqlite'
 
+const OWN = 'key = ? or substr(key, 1, ?) = ?'
+const own = (key: string) => [key, key.length + 1, `${key}#`] as const
+
 export function erasureOf(db: DatabaseSync) {
   return {
-  eraseThread(key: string): string[] {
-    const lanes = `${key.replace(/[\\%_]/g, '\\$&')}#%`
-    const own = 'key = ? or key like ? escape \'\\\''
-    const ids = (db.prepare(`select claude_id from sessions where ${own}`).all(key, lanes) as { claude_id: string }[]).map(r => r.claude_id)
-    db.exec('begin')
-    try {
-      for (const table of ['sessions', 'conversations', 'schedules', 'trust', 'relay_allow']) db.prepare(`delete from ${table} where ${own}`).run(key, lanes)
-      db.exec('commit')
-    } catch (e) { db.exec('rollback'); throw e }
-    const kept = new Set((db.prepare('select claude_id from sessions').all() as { claude_id: string }[]).map(r => r.claude_id))
-    return [...new Set(ids)].filter(id => !kept.has(id))
-  },
+    threadSessions(key: string): { key: string; id: string }[] {
+      return (db.prepare(`select key, claude_id as id from sessions where ${OWN}`).all(...own(key)) as { key: string; id: string }[])
+    },
+    eraseThread(key: string) {
+      db.exec('begin')
+      try {
+        for (const table of ['sessions', 'conversations', 'schedules', 'trust', 'relay_allow']) db.prepare(`delete from ${table} where ${OWN}`).run(...own(key))
+        db.exec('commit')
+      } catch (e) { db.exec('rollback'); throw e }
+    },
   }
 }

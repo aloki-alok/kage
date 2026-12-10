@@ -5,8 +5,6 @@ import { changeThreadMeta, isThreadVerb, threadOf, type ThreadMetaTable } from '
 import type { Store } from './store.ts'
 
 const TABLE = 'thread-meta'
-const OWN_KEYS = ['threadMarks']
-const KEY_LISTS = ['closed-threads']
 
 type Options = {
   store: Pick<Store, 'load' | 'save'>
@@ -20,21 +18,26 @@ type Options = {
 }
 export type ThreadAnswer = { text: string } | { refused: string }
 
-export function eraseThread(o: { store: Pick<Store, 'load' | 'save' | 'eraseThread'>; project: string; files: string }, key: string) {
-  const c = parseSessionKey(key)?.conversation
-  if (c) rmSync(join(o.files, filesFolderName(c.chat, c.thread ?? '')), { recursive: true, force: true })
-  for (const id of o.store.eraseThread(key)) rmSync(join(o.project, `${id}.jsonl`), { force: true })
+type Erasable = Pick<Store, 'load' | 'save' | 'sessions' | 'threadSessions' | 'eraseThread'>
+
+export function eraseThread(o: { store: Erasable; project: string; files: string }, key: string) {
   const ours = (k: string) => k === key || k.startsWith(`${key}#`)
-  for (const name of OWN_KEYS) {
-    const all = (o.store.load(name) ?? {}) as Record<string, unknown>
-    const kept = Object.fromEntries(Object.entries(all).filter(([k]) => !ours(k)))
-    o.store.save(name, Object.keys(kept).length ? kept : undefined)
-  }
-  for (const name of KEY_LISTS) {
-    const all = (o.store.load(name) ?? []) as string[]
-    const kept = all.filter(k => !ours(k))
-    o.store.save(name, kept.length ? kept : undefined)
-  }
+  const mine = o.store.threadSessions(key)
+  const others = Object.entries(o.store.sessions()).filter(([k]) => !ours(k))
+  const used = new Set(others.map(([, id]) => id))
+  for (const id of new Set(mine.map(s => s.id))) if (!used.has(id)) rmSync(join(o.project, `${id}.jsonl`), { force: true })
+  const folderOf = (k: string) => { const c = parseSessionKey(k)?.conversation; return c && join(o.files, filesFolderName(c.chat, c.thread ?? '')) }
+  const folder = folderOf(key)
+  if (folder && !others.some(([k]) => folderOf(k) === folder)) rmSync(folder, { recursive: true, force: true })
+  o.store.eraseThread(key)
+  const marks = (o.store.load('threadMarks') ?? {}) as Record<string, unknown>
+  const keptMarks = Object.fromEntries(Object.entries(marks).filter(([k]) => !ours(k)))
+  o.store.save('threadMarks', Object.keys(keptMarks).length ? keptMarks : undefined)
+  const closed = ((o.store.load('closed-threads') ?? []) as string[]).filter(k => !ours(k))
+  o.store.save('closed-threads', closed.length ? closed : undefined)
+  const meta = (o.store.load(TABLE) ?? {}) as ThreadMetaTable
+  const keptMeta = Object.fromEntries(Object.entries(meta).filter(([k]) => !ours(k)))
+  o.store.save(TABLE, Object.keys(keptMeta).length ? keptMeta : undefined)
 }
 
 export function threadMeta(o: Options) {
