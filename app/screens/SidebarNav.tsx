@@ -4,7 +4,7 @@ import { Glyph } from '../design/Glyph.tsx';
 import { KageAvatar, GlyphTile, LogoTile } from '../design/Avatar.tsx';
 import { logoFor } from '../design/logos.ts';
 import { Spinner } from '../design/Mark.tsx';
-import { SearchField, SideBrand, SideGroup, SideMore } from '../design/Nav.tsx';
+import { SearchField, SideGroup, SideMore } from '../design/Nav.tsx';
 import { ProfileFooter } from '../design/Profile.tsx';
 import { useFlip } from '../design/useFlip.ts';
 import type { Manage } from './useManage.ts';
@@ -78,20 +78,14 @@ function CappedRows({ rows, ...open }: { rows: SideRow[] } & Rows) {
   );
 }
 
-function ElsewhereGroup({ rows, ...open }: { rows: SideRow[] } & Rows) {
+function QuietRows({ rows, label, archived = false, ...open }: { rows: SideRow[]; label: string } & Rows) {
+  const [all, setAll] = useState(false);
   if (!rows.length) return null;
-  return <SideGroup title="Elsewhere"><CappedRows rows={rows} {...open} /></SideGroup>;
-}
-
-function ArchivedGroup({ rows, ...open }: { rows: SideRow[] } & Rows) {
-  const [shown, setShown] = useState(false);
-  if (!rows.length) return null;
-  return (
-    <SideGroup title="Archived" count={rows.length}>
-      <SideMore label={shown ? 'Hide archived' : `Show ${rows.length} archived`} onClick={() => setShown(s => !s)} />
-      {shown && <Rows rows={rows} archived {...open} />}
-    </SideGroup>
-  );
+  const { shown, hidden } = capRows(rows, 0, open.selected);
+  const visible = all ? rows : shown;
+  const toggle = hidden > 0 && <SideMore label={all ? `Hide ${label}` : `Show ${hidden} ${label}`} onClick={() => setAll(a => !a)} />;
+  if (!visible.length) return toggle || null;
+  return <SideGroup title={label[0]!.toUpperCase() + label.slice(1)}><Rows rows={visible} archived={archived} {...open} />{toggle}</SideGroup>;
 }
 
 export function useNavState() {
@@ -118,22 +112,20 @@ export type NavState = ReturnType<typeof useNavState>;
 export type Home = { working: number };
 
 type SideProps = {
-  nav: NavState; sidebar: Sidebar; home: Home; composing: boolean; onNew?: () => void; manage: Manage;
+  nav: NavState; sidebar: Sidebar; home: Home; manage: Manage;
   ownerName?: string | undefined; onConnectors: () => void; onSettings: () => void;
   onCollapse: () => void; hidden: boolean; onShow: () => void;
 } & Open;
 
 const homeLine = ({ working }: Home) => (working ? `${working} working` : 'Main chat');
 
-export function sideParts({ nav, sidebar, home, composing, onNew, manage, ownerName, onConnectors, onSettings, onCollapse, hidden, onShow, ...open }: SideProps): SideParts {
+export function sideParts({ nav, sidebar, home, manage, ownerName, onConnectors, onSettings, onCollapse, hidden, onShow, ...open }: SideProps): SideParts {
   return {
     hidden, onShow,
     tools: <>
-      {onNew && <IconButton label="New chat ⌘N" pressed={composing} onClick={onNew}><Glyph name="pen" /></IconButton>}
       <IconButton label="Search ⌘K" pressed={nav.searching} onClick={() => (nav.searching ? nav.closeSearch() : nav.setSearching(true))}><Glyph name="search" /></IconButton>
       <IconButton label="Hide sidebar" onClick={onCollapse}><Glyph name="side" /></IconButton>
     </>,
-    brand: <SideBrand name={NAME} />,
     body: <SidebarBody nav={nav} sidebar={sidebar} home={home} manage={manage} onConnectors={onConnectors} {...open} />,
     foot: <ProfileFooter name={ownerName ?? 'You'} showConnectors={sidebar.connectors.length > 0} onConnectors={onConnectors} onSettings={onSettings} />,
   };
@@ -143,9 +135,9 @@ function SidebarBody({ nav, sidebar, home, manage, onConnectors, ...open }: { na
   const found = nav.query.trim() ? matchRows(sidebar, nav.query) : undefined;
   const sections = sidebarSections(sidebar);
   const rows = { ...open, manage };
-  const [main, ...chats] = sections.kage;
+  const main = sidebar.pinned;
   const flipRef = useRef<HTMLDivElement>(null);
-  useFlip(flipRef, [...sections.kage, ...sections.elsewhere].map(r => r.key).join('|'));
+  useFlip(flipRef, sections.elsewhere.map(r => r.key).join('|'));
   return (
     <div ref={flipRef}>
       {nav.searching && <SearchField ref={nav.input} value={nav.query} onChange={nav.setQuery} onClose={nav.closeSearch} />}
@@ -153,14 +145,10 @@ function SidebarBody({ nav, sidebar, home, manage, onConnectors, ...open }: { na
         found.length ? <Group title="Results" rows={found} {...rows} /> : <p className={styles.navNone}>Nothing matches “{nav.query.trim()}”. Try a shorter word.</p>
       ) : (
         <>
-          <SideGroup title="Chats with kage">
-            {main && <SidebarRow flip={rowId(main)} lead={<KageAvatar />} name={NAME} sub={homeLine(home)} meta={meta(main)} current={open.selected === rowId(main)} onSelect={() => open.onSelect(main)} />}
-            <CappedRows rows={chats} {...rows} />
-          </SideGroup>
-          <ElsewhereGroup rows={sections.elsewhere} {...rows} />
-          <Group title="Kagelets" rows={sections.kagelets} {...rows} />
-          <Group title="Jobs" rows={sidebar.jobs} {...rows} />
-          <ArchivedGroup rows={sections.archived} {...rows} />
+          <SidebarRow flip={rowId(main)} lead={<KageAvatar />} name={NAME} sub={homeLine(home)} meta={meta(main)} current={open.selected === rowId(main)} onSelect={() => open.onSelect(main)} />
+          <CappedRows rows={sections.elsewhere} {...rows} />
+          <QuietRows rows={[...sections.kagelets, ...sidebar.jobs]} label="kagelets and jobs" {...rows} />
+          <QuietRows rows={sections.archived} label="archived" archived {...rows} />
         </>
       )}
     </div>

@@ -51,9 +51,3 @@ export async function fetchHealth(): Promise<Health> {
     return { kind: 'closed' };
   }
 }
-
-const SIGNED_OUT = /sign(ed)?[ -]?in|log(ged)?[ -]?in|not authenticated|unauthori[sz]ed/i;
-
-export function claudeSignedOut(runner: Runner): boolean {
-  return runner.state === 'failing' && SIGNED_OUT.test(`${runner.cause} ${runner.fix}`);
-}

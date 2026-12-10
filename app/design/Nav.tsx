@@ -1,12 +1,7 @@
 import { forwardRef, type ReactNode } from 'react';
-import { Cast } from './Cast.tsx';
 import { Glyph } from './Glyph.tsx';
 import { Kbd } from './Button.tsx';
 import styles from './Nav.module.css';
-
-export function SideBrand({ name }: { name: string }) {
-  return <Cast text={name} size="word" />;
-}
 
 export function SideMore({ label, onClick }: { label: string; onClick: () => void }) {
   return <button type="button" className={styles.more} onClick={onClick}>{label}</button>;
