@@ -103,6 +103,7 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | `src/hub/read-routes.ts` | The named read routes in `dbRead.routes`, handed to a Slack session or a Mac chat only, so `db_read` reads a database through the hub. |
 | `src/hub/inbox.ts` | `send N` and `skip N` on the list the last daily note showed: posts the draft as Kage in its Slack thread, or drops the item. |
 | `src/hub/trust.ts` | The trust record in the hub: learns a line from the owner's typed answer to the one open typed ask in a thread, answers `kage trust revoke`. |
+| `src/hub/app-keep.ts` | Cards and notes kept for the Mac app when the owner picked `app`: each goes to the Slack DM once if it waits 5 minutes unanswered, or when the app closes or the owner goes away, and the kept list survives a restart. |
 | `src/hub/whatsapp-cards.ts` | An approval card sent to the owner on WhatsApp when they picked that channel, with a four-digit code, and their `yes` or `no` reply answering that card once. |
 | `src/hub/phone-owner.ts` | Calling the owner: runs `connectors.call.command` with a one-time voice code and the reason, and says why when it cannot. |
 | `src/hub/owner-profile.ts` | The owner profile in the hub: loads and saves it, prefills it at start from this Mac, the Slack profile and the linked WhatsApp number, learns working hours from the owner's replies, and parks non-incident owner lines until those hours. |
@@ -204,7 +205,7 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | `afk.ts` | AFK mode: which threads the stand-in watches, when it posts or phones the owner, and what it may say. |
 | `job-needs.ts` | The tools a job names in `needs`: which are live (each connected MCP server's tools, named as a session sees them, and nothing known while one still connects; for a job whose runs get a teammate's trust, none of the owner's), and the owner's one DM when one goes missing and one when all are back. Also which of a job's needs a twin woken by events can never load, because its runs get a teammate's trust (#641). |
 | `pane-turn.ts` | Who a tmux pane's turn runs for: the lowest sender in it, the owner's message marked when it joins someone else's turn and run again on its own once that turn ends, and a message that came after the turn's last step kept for the next turn. |
-| `owner-channel.ts` | Where a message to the owner goes: the app in `owner.channel`, and the Slack DM when that app is not running or its send fails. |
+| `owner-channel.ts` | Where a message to the owner goes: kept for the app when `owner.channel` is `app` and an app window has an open event stream (`app-presence.ts`), the WhatsApp chat when it is `whatsapp`, and the Slack DM otherwise or when a send fails. |
 | `owner-profile.ts` | The owner profile: each fact with its source and time, the learned working hours, the block sessions read, and the rule that a non-urgent line waits outside those hours. |
 | `blocks.ts` | When the safety check stops a turn: the line in the thread, the owner's DM, and whether the thread closes. |
 | `commands.ts` | Local slash commands (`connectors.commands`). |
@@ -297,7 +298,8 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | `hub-client.ts` | The client end of that socket: one question to the running hub, one answer. Node modules only, because the shell scripts read settings through `src/cli/home.ts`, which imports it. |
 | `app-bridge.ts` | The loopback server behind `kage app` (ADR 0028): it trades a one-time link for a signed session cookie, asks the hub only with the read token, refuses an answer that holds a secret, and serves the built app with a strict content policy. |
 | `app-build.ts` | Builds the app page in `app/dist` when it is missing or was built from other source, so `kage app` works after an install or an update. A copy that carries only the built page (the Mac app) is used as it is. |
-| `app-events.ts` | The app's live stream: while a page is open, it asks the hub each app question once a second with the read token and sends a page only the answers that changed, as server-sent events. |
+| `app-presence.ts` | Whether an app window is open: the hub notes each question the app's stream marks `watching`, and counts the app present for 30 seconds after the last one. |
+| `app-events.ts` | The app's live stream: while a page is open, it asks the hub each app question once a second with the read token, marks each as `watching`, and sends a page only the answers that changed, as server-sent events. |
 | `self-update.ts` | The fast-forward behind `kage update` that the hub runs for an owner thread: fetch origin, refuse local changes or commits, merge `--ff-only` origin's `main` or the `stable` tag, and answer with what moved. The caller names no ref. `src/cli/update.ts` asks for it from a session. |
 | `protocol.ts` | The messages on that socket. |
 | `slack-read-tools.ts` | The two Slack read tools the owner's own task gets (`slack_search`, `slack_read`): a Slack task, or an owner-verified voice call, where they load up front so a live call skips tool discovery. |

@@ -147,7 +147,7 @@ test('a listed agent\'s post that Jev says needs no reply gets one fresh line th
 
 test('a line to the owner and a heard line each tell the hub their kind and channel, so they count as posts (#242)', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'kage-sent-'))
-  const sent: string[] = []
+  const sent: string[] = [], noted: string[] = []
   try {
     const client = {
       auth: { test: async () => ({ team_id: 'TTEST', user_id: 'UTEST1' }) },
@@ -159,15 +159,17 @@ test('a line to the owner and a heard line each tell the hub their kind and chan
     const slack = await connectSlack({
       dir, appToken: 'test', userToken: 'test', bot: client as never, user: client as never,
       name: 'kage', title: 'Kage', teammates: ['UMATE0002'], apps: ['ATEST0001'],
-      hub: { posted: () => '', handled: () => {}, sent: (kind: string, channel: string) => sent.push(`${kind} ${channel}`) } as never,
+      hub: { posted: () => '', handled: () => {}, noted: (t: string) => { noted.push(t) }, sent: (kind: string, channel: string) => sent.push(`${kind} ${channel}`) } as never,
       jev: async () => ({ reply: false, why: 'jev needs_reply 0.10 (threshold 0.5)' }),
       heard: async () => 'Noted',
     })
     await slack.notifyOwner(ownerLines.slackDown())
     await slack.notifyOwner('a line from no catalog entry')
+    await slack.notifyOwner('already kept', false)
+    assert.deepEqual(noted, [ownerLines.slackDown(), 'a line from no catalog entry'])
     await slack.replay('test-source', JSON.stringify({ ...msg, user: 'UMATE0002', app_id: 'ATEST0001', bot_id: 'BTEST0001', text: '<@UTEST1> done' }))
     await new Promise(r => setImmediate(r))
-    assert.deepEqual(sent, ['notice:slackDown DTEST', 'notice:other DTEST', 'heard CTEST1'])
+    assert.deepEqual(sent, ['notice:slackDown DTEST', 'notice:other DTEST', 'notice:other DTEST', 'heard CTEST1'])
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

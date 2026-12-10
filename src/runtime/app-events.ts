@@ -8,7 +8,7 @@ const line = (question: AppQuestion, data: string) => `event: ${question}\ndata:
 
 async function answerOf(o: Events, question: AppQuestion): Promise<string> {
   try {
-    const body = JSON.stringify(await askSocket<object>(o.sock, { type: question, readToken: o.readToken }))
+    const body = JSON.stringify(await askSocket<object>(o.sock, { type: question, readToken: o.readToken, watching: true }))
     return o.reveals(body) ? JSON.stringify({ type: question, error: 'the hub answered with something the page may not see' }) : body
   } catch (e) {
     if (HUB_GONE.has((e as Error).message)) return JSON.stringify({ type: question, error: 'Kage is not running' })

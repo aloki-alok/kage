@@ -95,6 +95,8 @@ export async function postAsKage(o: { title: string; bot: WebClient; user: WebCl
 }
 
 type SessionOptions = {
+  appHolds?: () => boolean
+  appLater?: (id: string, post: () => Promise<void>) => void
   cardOut?: (c: { id: string; tool: string; description: string; place: string; preview: string }) => void
   title: string
   bot: WebClient
@@ -280,17 +282,23 @@ function onTask(t: Thread, m: Task) {
   links.set(key, m.meta.permalink || m.meta.place)
 }
 
+const CARD_MAX = 2500
+
+export function approvalCardText(c: { tool: string; where: string; description: string; preview: string }) {
+  const cut = c.preview.length > CARD_MAX ? `${c.preview.slice(0, CARD_MAX)}\n... ${c.preview.length - CARD_MAX} more chars NOT shown. Deny unless you checked it in the terminal.` : c.preview
+  return `*Approve?* ${c.tool.replace(/^mcp__(.+__)?/, '').replaceAll('_', ' ')} · ${c.where}${c.description ? `\n${c.description}` : ''}\n\`\`\`${cut}\`\`\`\nReply \`yes\` or \`no\` in this thread`
+}
+
 async function askOwner(t: Thread, p: { id: string; tool: string; description: string; preview: string; thread?: { channel: string; thread_ts: string } }) {
   const { o, bot, append } = t
-  const MAX = 2500
   const description = slackPlain((p.description.length > 400 ? `${p.description.slice(0, 400)}...` : p.description).replaceAll('```', "'''").replace(/\s*\n\s*/g, ' '))
   const preview = p.preview.replaceAll('```', "'''")
-  const cut = preview.length > MAX ? `${preview.slice(0, MAX)}\n... ${preview.length - MAX} more chars NOT shown. Deny unless you checked it in the terminal.` : preview
-  const r = await bot.chat.postMessage({
-    channel: o.botDm(),
-    text: `*Approve?* ${p.tool.replace(/^mcp__(.+__)?/, '').replaceAll('_', ' ')} · ${t.where}${description ? `\n${description}` : ''}\n\`\`\`${cut}\`\`\`\nReply \`yes\` or \`no\` in this thread`,
-  })
-  append('posted', [o.botDm(), r.ts!, 'card', p.id])
+  const toSlack = async () => {
+    const r = await bot.chat.postMessage({ channel: o.botDm(), text: approvalCardText({ tool: p.tool, where: t.where, description, preview }) })
+    append('posted', [o.botDm(), r.ts!, 'card', p.id])
+  }
+  if (o.appHolds?.() && o.appLater) o.appLater(p.id, toSlack)
+  else await toSlack()
   o.cardOut?.({ id: p.id, tool: p.tool, description, place: t.where, preview })
   if (p.thread) void bot.chat.postMessage({ channel: p.thread.channel, thread_ts: p.thread.thread_ts, text: cardLine(p.tool), unfurl_links: false }).then(
     m => append('posted', [p.thread!.channel, m.ts!, 'card-line', `${p.thread!.channel}:${p.thread!.thread_ts}`]),

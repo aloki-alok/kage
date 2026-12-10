@@ -73,4 +73,5 @@ const KINDS: Record<NoticeId, NoticeKind> = {
 export const ownerNotice = (id: keyof typeof BUILT_ELSEWHERE, text: string) => remember(id, text)
 export const noticeOf = (text: string) => said.get(text) ?? 'other'
 export const noticeKind = (text: string): NoticeKind => KINDS[said.get(text) as NoticeId] ?? 'notice'
-export const parkable = (text: string): boolean => { const k = KINDS[said.get(text) as NoticeId]; return k === 'notice' || k === 'result' }
+const URGENT_MARK = ':exclamation: '
+export const parkable = (text: string): boolean => { const k = KINDS[said.get(text) as NoticeId]; return (k === 'notice' || k === 'result') && !text.startsWith(URGENT_MARK) }

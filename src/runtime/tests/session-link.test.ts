@@ -145,7 +145,7 @@ test('the console lists, allows and denies relay threads, and a session cannot',
   server.close()
 })
 
-async function askHub(t: { after: (cleanup: () => void) => void }, type: string, callbacks: Partial<Parameters<typeof listenForSessions>[2]>) {
+async function askHub(t: { after: (cleanup: () => void) => void }, type: string, callbacks: Partial<Parameters<typeof listenForSessions>[2]>, extra: object = {}) {
   const dispatcher = new Dispatcher<ToSession>(
     { start: () => {}, stop: () => {}, lastActivity: () => 0, busy: () => false },
     { max: 2, idleMs: 9e9, connectMs: 9e9, evictMs: 0, newId: () => 'id1' },
@@ -154,8 +154,16 @@ async function askHub(t: { after: (cleanup: () => void) => void }, type: string,
   const server = listenForSessions(sock, dispatcher, { ownerKey: KEY, mail: () => {}, wa: () => {}, voice: () => {}, sms: () => {}, gh: () => {}, failed: () => {}, schedules: { add: () => undefined, remove: () => {} }, ...callbacks })
   t.after(() => server.close())
   await until(() => server.listening)
-  return askSocket<unknown>(sock, { type, ownerKey: KEY }, 500)
+  return askSocket<unknown>(sock, { type, ownerKey: KEY, ...extra }, 500)
 }
+
+test('a question marked watching tells the hub an app page is open, and one without the mark does not', async t => {
+  let seen = 0
+  await askHub(t, 'threads', { watched: () => { seen++ } }, { watching: true })
+  assert.equal(seen, 1)
+  await askHub(t, 'threads', { watched: () => { seen++ } })
+  assert.equal(seen, 1)
+})
 
 test('a health question gets the connector lines the hub keeps in memory (#256)', async t => {
   const lines = ['email     on · last heard 2m ago']

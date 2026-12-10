@@ -87,6 +87,8 @@ test('only a registered notice or result may park: a raw string at 03:00 reaches
   assert.equal(p.defer('job alert: the check failed'), false)
   assert.equal(p.defer(ownerLines.afkReplied('low', 'Ana', '#ops', 'note', 'reply')), true)
   assert.equal(p.defer(ownerLines.githubOverCap(5, 'x')), true)
+  assert.equal(p.defer(ownerLines.afkReplied('high', 'Ana', '#ops', 'note', 'reply')), false)
+  assert.equal(p.defer(ownerLines.afkReplied('p0', 'Ana', '#ops', 'note', 'reply')), false)
   assert.equal(p.defer(ownerLines.settingsUnplaced('a.b')), false)
 })
 

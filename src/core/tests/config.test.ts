@@ -307,6 +307,10 @@ describe('people and the registry', () => {
 
 describe('what the hub needs to run', () => {
   const secrets = { slack: { app: 'xapp-fake', user: 'xoxp-fake', bot: 'xoxb-fake' } }
+  test('owner.channel takes slack, whatsapp or app, and refuses any other word', () => {
+    for (const channel of ['slack', 'whatsapp', 'app']) assert.equal(Config.parse({ version: 1, owner: { channel } }).owner?.channel, channel)
+    assert.throws(() => Config.parse({ version: 1, owner: { channel: 'telegram' } }), /channel/)
+  })
   test('a good config gives the name and both people lists, an agent as app:owner:tag', () => {
     const config = Config.parse({ version: 1, people: { teammates: [{ user: 'UTEST0001' }], agents: [{ app: 'ATEST0001', owner: 'UTEST0001', tag: 'UTEST0003' }, { app: 'ATEST0009' }] } })
     assert.deepEqual(checkSettings(config, secrets), { name: 'kage', teammates: ['UTEST0001'], trusted: [], emails: [], apps: ['ATEST0001:UTEST0001:UTEST0003', 'ATEST0009'] })

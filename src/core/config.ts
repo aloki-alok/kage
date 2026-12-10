@@ -28,7 +28,7 @@ const teammatesFrom = (p: Parts): Teammate[] | undefined => {
 export const Config = z.strictObject({
   version: z.literal(1),
   name: z.string().optional(),
-  owner: z.strictObject({ channel: z.enum(['slack', 'whatsapp']).optional() }).optional(),
+  owner: z.strictObject({ channel: z.enum(['slack', 'whatsapp', 'app']).optional() }).optional(),
   harness: z.strictObject({ runtime: text, route: text, cwd: text, memory: text, ownerMemory: text, maxSessions: count, idleMinutes: count, jobModel: text, jobFreshEvery: count, jobCarry: count, jobCarryChars: count, rotateTokens: count, compactTokens: count, commandOutputChars: count, jobLaneDefault: yes, leanSessions: yes, jobCatchUpHours: count, jobCatchUpStaggerSeconds: count, sandbox: z.union([z.boolean(), z.literal('teammates')]).optional(), pluginsOff: strings }).optional(),
   people: z.strictObject({
     teammates: z.array(teammate).optional(),

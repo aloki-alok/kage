@@ -70,6 +70,8 @@ export function cardAt(tsv: string, channel: string, ts: string): string | undef
   }
 }
 
+export const cardPosted = (tsv: string, id: string) => tsv.split('\n').some(line => { const c = line.split('\t'); return c[3] === 'card' && c[4] === id })
+
 export function askedFrom(tsv: string, dm: string, ts: string): string | undefined {
   let key: string | undefined
   for (const line of tsv.split('\n')) {
