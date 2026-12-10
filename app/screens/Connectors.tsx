@@ -8,7 +8,7 @@ import { Switch } from '../design/Switch.tsx';
 import type { SettingsState } from './useSettings.ts';
 import { Skeleton, Banner } from '../design/Feedback.tsx';
 import { Spinner } from '../design/Mark.tsx';
-import { connectConnector, connectLabel, connectorNote, connectorSections, fetchConnectors, stateWord, type ConnectorState, type ConnectorView } from '../hub-client/connectors.ts';
+import { canConnect, connectConnector, connectLabel, connectorNote, connectorSections, fetchConnectors, stateWord, type ConnectorState, type ConnectorView } from '../hub-client/connectors.ts';
 import { ageLabel } from '../hub-client/sidebar.ts';
 import styles from './Connectors.module.css';
 
@@ -66,7 +66,7 @@ function Row({ c, now, waiting, onConnect }: RowProps) {
   const problem = c.problem ? `${c.problem}${c.failed > 0 ? ` (${c.failed} failed in the last hour)` : ''}` : undefined;
   const logo = logoFor(c.name);
   const tile = logo ? <LogoTile src={logo} size={28} /> : <GlyphTile name={glyphForConnector(c.name) ?? GLYPH[c.state]} size={28} />;
-  const needsConnect = c.state === 'off' || c.state === 'unset' || (c.state === 'trouble' && c.name === 'google');
+  const needsConnect = canConnect(c.name, c.state);
   return (
     <FormRow lead={tile} label={c.title} description={problem ?? connectorNote(c.name, c.state)} tone={c.state === 'trouble' ? 'trouble' : undefined}>
       {needsConnect && !waiting && <Button onClick={() => onConnect(c.name)}>{connectLabel(c.name)}</Button>}

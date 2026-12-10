@@ -5,7 +5,7 @@ import { Cast } from '../design/Cast.tsx';
 import { Glyph } from '../design/Glyph.tsx';
 import type { GlyphName } from '../design/glyphs.ts';
 import { logoFor } from '../design/logos.ts';
-import { connectorNote } from '../hub-client/connectors.ts';
+import { REACH, USE, type Account } from '../hub-client/accounts.ts';
 import { Spinner } from '../design/Mark.tsx';
 import { cleanName, cleanPhone, heroPieces, phoneProblem, shadowName } from '../design/firstrun.ts';
 import styles from './FirstRun.module.css';
@@ -108,23 +108,7 @@ export function NotifyStep({ name, home, allowed, onAllow, onNext }: NotifyProps
   );
 }
 
-type Account = { id: string; icon: 'slack' | 'github' | 'google' | 'chrome' | 'whatsapp' | GlyphName; title: string; note: string; action?: string };
-const note = (name: string) => connectorNote(name, 'off') ?? '';
-const REACH: Account[] = [
-  { id: 'slack', icon: 'slack', title: 'Slack', note: note('slack'), action: 'Add to Slack' },
-  { id: 'whatsapp', icon: 'whatsapp', title: 'WhatsApp', note: note('whatsapp'), action: 'Link with a QR code' },
-  { id: 'voice', icon: 'call', title: 'Voice calls', note: note('voice') },
-  { id: 'sms', icon: 'dm', title: 'SMS', note: note('sms') },
-  { id: 'siri', icon: 'siri', title: 'Siri', note: note('siri') },
-];
-const USE: Account[] = [
-  { id: 'google', icon: 'google', title: 'Google', note: note('google'), action: 'Sign in' },
-  { id: 'github', icon: 'github', title: 'GitHub', note: note('github'), action: 'Sign in' },
-  { id: 'chrome', icon: 'chrome', title: 'Chrome', note: note('browser'), action: 'Add extension' },
-  { id: 'screen', icon: 'mac', title: 'Screen', note: note('mac'), action: 'Allow' },
-];
-
-function AccountIcon({ icon }: { icon: Account['icon'] }) {
+function AccountIcon({ icon }: { icon: string }) {
   const logo = logoFor(icon);
   return logo ? <LogoTile src={logo} size={34} /> : <GlyphTile name={icon as GlyphName} size={34} />;
 }
@@ -140,7 +124,7 @@ function AccountRow({ a, state, onConnect }: RowProps) {
         {state === 'on' && <><Glyph name="done" />Done</>}
         {state === 'busy' && <><Spinner cell={3} />Waiting</>}
         {state === 'off' && a.action && <Button onClick={() => onConnect(a.id)}>{a.action}</Button>}
-        {state === 'off' && !a.action && <span className={styles.soon}>Later, in Setup</span>}
+        {state === 'off' && !a.action && <span className={styles.soon}>{a.soon ? 'Coming soon' : 'Later, in Setup'}</span>}
       </span>
     </div>
   );

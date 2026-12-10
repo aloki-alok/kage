@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { connectConnector, connectLabel, connectorNote, connectorSections, readConnectors, stateWord } from '../connectors.ts'
+import { canConnect, connectConnector, connectLabel, connectorNote, connectorSections, readConnectors, stateWord } from '../connectors.ts'
 
 test('each connector shows one state from its setup and its health, and never carries a terminal command', () => {
   const setup = { rows: [
@@ -85,4 +85,16 @@ test('names read the way the design says them', () => {
 test('a connector the hub says has trouble shows Having trouble with the hub reason, even when its health row is calm', () => {
   const setup = { rows: [{ name: 'google', state: 'trouble', reason: 'Google no longer accepts the access you gave Kage. Sign in to Google again from the Kage app.', step: 'x' }] }
   assert.deepEqual(readConnectors(setup, { rows: [] }), [{ name: 'google', title: 'Google', state: 'trouble', failed: 0, problem: 'Google no longer accepts the access you gave Kage. Sign in to Google again from the Kage app.' }])
+})
+
+test('Google has no Connect button until it is on, and says it is coming soon in its note and its state', () => {
+  const SOON = "Coming soon. Gmail and Calendar arrive with Kage's own Google sign-in"
+  for (const state of ['off', 'unset'] as const) {
+    assert.equal(canConnect('google', state), false)
+    assert.equal(connectorNote('google', state), SOON)
+    assert.equal(stateWord('google', state, 'Not set up'), 'Coming soon')
+  }
+  assert.equal(connectorNote('google', 'on'), 'Reads mail and calendar. Never sends.')
+  assert.equal(canConnect('google', 'trouble'), true)
+  assert.deepEqual((['slack', 'sms'] as const).flatMap(n => (['off', 'unset', 'on'] as const).map(s => canConnect(n, s))), [true, true, false, true, true, false])
 })

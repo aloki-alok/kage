@@ -45,6 +45,10 @@ export async function fetchConnectors(): Promise<ConnectorView[] | undefined> {
 
 const CONNECT_LABELS: Record<string, string> = { slack: 'Add to Slack', github: 'Set up GitHub', google: 'Sign in with Google', email: 'Sign in with Google', calendar: 'Sign in with Google', whatsapp: 'Link with a QR code' };
 
+const GOOGLE_SOON = "Coming soon. Gmail and Calendar arrive with Kage's own Google sign-in";
+
+export const canConnect = (name: string, state: ConnectorState) => (name === 'google' ? state === 'trouble' : state === 'off' || state === 'unset');
+
 export const connectLabel = (name: string) => CONNECT_LABELS[name] ?? 'Connect';
 
 export async function connectConnector(connector: string): Promise<{ ok: true; url: string } | { ok: false; why: string }> {
@@ -78,9 +82,10 @@ const GROUPS: { title: string; names: string[] }[] = [
 
 const ON_WORDS: Record<string, string> = { google: 'Signed in', github: 'Signed in', browser: 'Allowed', mac: 'Allowed', screen: 'Allowed' };
 
-export const stateWord = (name: string, state: ConnectorState, said: string) => (state === 'on' && Object.hasOwn(ON_WORDS, name) ? ON_WORDS[name]! : said);
+export const stateWord = (name: string, state: ConnectorState, said: string) => (name === 'google' && (state === 'off' || state === 'unset') ? 'Coming soon' : state === 'on' && Object.hasOwn(ON_WORDS, name) ? ON_WORDS[name]! : said);
 
 export function connectorNote(name: string, state: ConnectorState): string | undefined {
+  if (name === 'google' && state !== 'on') return GOOGLE_SOON;
   if (Object.hasOwn(REACH, name)) return REACH[name]![state === 'on' ? 'on' : 'off'];
   return Object.hasOwn(USES, name) ? USES[name] : undefined;
 }
