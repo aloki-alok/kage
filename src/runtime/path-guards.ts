@@ -65,7 +65,7 @@ export function protectConfig(envFile: string, codeDir: string, home = process.e
       network: { allowedDomains: ['*'], allowLocalBinding: true, allowAllUnixSockets: sandbox !== 'kagelet',
         ...sandbox === 'kagelet' && { allowUnixSockets: [process.env.GNUPGHOME ?? `${home}/.gnupg`, process.env.SSH_AUTH_SOCK].filter((s): s is string => !!s) } },
       filesystem: {
-        allowWrite: ['/'], denyRead: tokens,
+        allowWrite: ['/'], allowRead: sandbox === 'kagelet' ? [] : [`${home}/.ssh`, `${home}/.aws`], denyRead: tokens,
         denyWrite: [...new Set([...tokens, ...folder, ...[codeDir, realish(codeDir)], ...logins])],
       },
     },

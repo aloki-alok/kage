@@ -221,6 +221,10 @@ describe('protectConfig: what the sandbox and the file rules close', () => {
       assert.ok(!w.permissions.deny.some(p => p.includes(code)))
     } finally { process.env.GNUPGHOME = was.gnupg; process.env.SSH_AUTH_SOCK = was.ssh; if (was.gnupg === undefined) delete process.env.GNUPGHOME; if (was.ssh === undefined) delete process.env.SSH_AUTH_SOCK }
   })
+  test('an owner or teammate shell reads ~/.ssh and ~/.aws, which Claude Code now hides by default, so ssh and SSM reach prod again; a kagelet does not', () => {
+    assert.deepEqual(w.sandbox!.filesystem.allowRead, ['/home/o/.ssh', '/home/o/.aws'])
+    assert.deepEqual(protectConfig(`${dir}/env`, code, '/home/o', 'kagelet').sandbox!.filesystem.allowRead, [])
+  })
   test('no session reads session.env or the waha key file, though only secrets.json and env* were named before', () => {
     const read = w.sandbox!.filesystem.denyRead
     for (const n of ['secrets.json*', 'env*', 'session.env*', 'waha/.env*']) assert.ok(read.includes(`${real(dir)}/${n}`), n)
