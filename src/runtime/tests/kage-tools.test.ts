@@ -727,6 +727,18 @@ describe("a session's Kage tools", () => {
     assert.equal(s.posts.filter(p => p.channel === 'DBOT').length, 1)
     assert.equal(cardAt(s.ledgers.text('posted'), 'DBOT', '9.1'), 'aekbe')
   })
+  test('askOwner hands the Slack post to appLater when the app holds the card, and posts at once when it does not', async () => {
+    const later: string[] = []
+    const held = setup({ appHolds: () => true, appLater: id => { later.push(id) } })
+    held.t.onTask(held.task())
+    await held.t.askOwner({ id: 'k1', tool: 'Bash', description: 'merge', preview: 'x' })
+    assert.deepEqual(later, ['k1'])
+    const free = setup({ appHolds: () => false, appLater: id => { later.push(id) } })
+    free.t.onTask(free.task())
+    await free.t.askOwner({ id: 'k2', tool: 'Bash', description: 'merge', preview: 'x' })
+    assert.deepEqual(later, ['k1'])
+    assert.equal(free.posts.filter(p => p.channel === 'DBOT').length, 1)
+  })
   test('with the app open, a card for a thread still shows its one line in that thread', async () => {
     const s = setup({ appHolds: () => true, appLater: () => {} })
     s.t.onTask(s.task())

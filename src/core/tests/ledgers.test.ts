@@ -1,6 +1,6 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { ownerMayBeAsked, costRows, threadKind, trailEvent, trailLine, askedFrom, cardAt, dailyDue, expiredWaiting, grantsLine, heldLine, lastTotals, openWaiting, answeredAsk, dailyAverage, postedBy, spendSince, jobSpendSince, unanswered, selfReview, tsvRow, turnCost } from '../ledgers.ts'
+import { cardPosted, ownerMayBeAsked, costRows, threadKind, trailEvent, trailLine, askedFrom, cardAt, dailyDue, expiredWaiting, grantsLine, heldLine, lastTotals, openWaiting, answeredAsk, dailyAverage, postedBy, spendSince, jobSpendSince, unanswered, selfReview, tsvRow, turnCost } from '../ledgers.ts'
 import type { Task } from '../task.ts'
 
 describe('the daily note of what waits on the owner', () => {
@@ -73,6 +73,12 @@ describe('the ledgers', () => {
     assert.equal(postedBy(rows, 'C1', '1.1'), undefined)
     assert.equal(postedBy(rows, 'C1', '9.9'), undefined)
     assert.equal(postedBy(tsvRow(['t1', 'C1', '1.1', 'bot']), 'C1', '1.1'), 'bot')
+  })
+  test('a card counts as posted to Slack once a card row names its id', () => {
+    const rows = tsvRow(['t1', 'DBOT', '1.1', 'card', 'aekbe'])
+    assert.equal(cardPosted(rows, 'aekbe'), true)
+    assert.equal(cardPosted(rows, 'other'), false)
+    assert.equal(cardPosted(tsvRow(['t1', 'DBOT', '1.1', 'bot', 'aekbe']), 'aekbe'), false)
   })
   test("an approval card is known by the message the hub posted, never by its text", () => {
     const rows = [tsvRow(['t1', 'DBOT', '1.1', 'card', 'aekbe']), tsvRow(['t2', 'DBOT', '2.2', 'bot', 'C1:5.5'])].join('')

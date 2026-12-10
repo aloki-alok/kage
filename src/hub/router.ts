@@ -36,7 +36,7 @@ import { configWatcher } from '../runtime/config-watch.ts'
 import { DEFAULT_MODEL } from '../core/config.ts'
 import type { Task } from '../core/task.ts'
 import type { ToSession } from '../runtime/protocol.ts'
-import { homeThread, postAsKage, sessionTools, threadPing } from '../runtime/kage-tools.ts'
+import { approvalCardText, homeThread, postAsKage, sessionTools, threadPing } from '../runtime/kage-tools.ts'
 import { scheduler } from '../runtime/scheduler.ts'
 import { runJobs } from '../runtime/jobs.ts'
 import { mcpStatus, needsWatch, sdkLook } from '../runtime/job-needs.ts'
@@ -84,7 +84,8 @@ import { startTelemetry } from './telemetry.ts'
 import { noticeOf, ownerLines } from '../core/messages.ts'
 import { postEvent } from '../core/post-kinds.ts'
 import { answersInThread, blockedTask, planDrop } from '../core/blocks.ts'
-import { answeredAsk, openWaiting, unanswered, waitingRows } from '../core/ledgers.ts'
+import { approvalPreview } from '../core/preview.ts'
+import { answeredAsk, cardPosted, openWaiting, unanswered, waitingRows } from '../core/ledgers.ts'
 import { ghIssueLinks, ghWorkResults, issueReporter } from '../runtime/issue-report.ts'
 import { ownerJobs } from './owner-jobs.ts'
 import { jobBudget } from './job-budget.ts'
@@ -187,8 +188,12 @@ const slack = await connectSlack({
 const waOn = config.connectors?.whatsapp?.on !== false && !!secrets.waha?.WAHA_API_KEY
 const waSay = waOn ? wahaToOwner(wahaUrl(config.connectors?.whatsapp?.wahaUrl), secrets.waha!.WAHA_API_KEY!, Title, NAME) : undefined
 const appOpen = appPresence()
-const appKeep = appKept({ channel: () => config.owner?.channel, present: appOpen.present, away: () => !!slack.afk?.away(), now: Date.now, open: id => [...deferred.open(Date.now()), ...live.open()].some(c => c.id === id), post: text => slack.notifyOwner(text),
+const appKeep = appKept({ channel: () => config.owner?.channel, present: appOpen.present, away: () => !!slack.afk?.away(), now: Date.now, open: id => [...deferred.open(Date.now()), ...live.open()].some(c => c.id === id), post: text => slack.notifyOwner(text, false), pending: { load: () => (store.load('app-kept-notes') ?? []) as { at: number; text: string }[], save: list => store.save('app-kept-notes', list.length ? list : undefined) },
   save: text => { const kept = notes.add(text, Date.now()); if (kept) ledgers.event(postEvent(`notice:${noticeOf(text)}`, 'owner', 'app')); return kept } })
+appKeep.restore(config.owner?.channel !== 'app' ? [] : deferred.open(Date.now()).filter(c => !cardPosted(ledgers.text('posted'), c.id)).map(c => ({ id: c.id, post: async () => {
+  const r = await bot.chat.postMessage({ channel: slack.ids.botDm, text: approvalCardText({ tool: c.tool, where: 'kept for the app before a restart', description: '', preview: approvalPreview(c.tool, c.input) }) })
+  ledgers.add('posted', [slack.ids.botDm, r.ts!, 'card', c.id])
+} })))
 const owner = ownerChannel({ pick: () => config.owner?.channel, slack: slack.notifyOwner, app: { holds: appKeep.holds, keep: appKeep.note }, ...waSay && { whatsapp: waSay }, onWhatsapp: text => { notes.add(text, Date.now()); ledgers.event(postEvent(`notice:${noticeOf(text)}`, 'owner', 'whatsapp')) } })
 function ownerVerdict(id: string, behavior: 'allow' | 'deny', always?: true): boolean {
   return d.verdict(id, { type: 'verdict', request_id: id, behavior }) || answerCard(id, behavior, always)

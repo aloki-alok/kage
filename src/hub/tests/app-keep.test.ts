@@ -2,12 +2,12 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { appKept } from '../app-keep.ts'
 
-function setup(o: { channel?: string; present?: boolean; away?: boolean; saves?: boolean } = {}) {
-  const s = { channel: o.channel ?? 'app', present: o.present ?? true, away: o.away ?? false, now: 1_000_000, open: new Set<string>(), posted: [] as string[], saved: [] as string[] }
+function setup(o: { channel?: string; present?: boolean; away?: boolean; saves?: boolean; post?: (text: string) => Promise<boolean>; stored?: { at: number; text: string }[] } = {}) {
+  const s = { stored: o.stored ?? [] as { at: number; text: string }[], channel: o.channel ?? 'app', present: o.present ?? true, away: o.away ?? false, now: 1_000_000, open: new Set<string>(), posted: [] as string[], saved: [] as string[] }
   const kept = appKept({
     channel: () => s.channel, present: () => s.present, away: () => s.away, now: () => s.now,
     save: text => { if (o.saves === false) return false; s.saved.push(text); return true },
-    open: id => s.open.has(id), post: async text => { s.posted.push(text); return true },
+    open: id => s.open.has(id), post: o.post ?? (async text => { s.posted.push(text); return true }), pending: { load: () => s.stored, save: list => { s.stored = list } },
   })
   return { s, kept }
 }
@@ -80,4 +80,71 @@ test('a note the app has not shown when the window closes goes to Slack once; a 
 test('a note that fails to save is refused, so the caller can use Slack', () => {
   const { kept } = setup({ saves: false })
   assert.equal(kept.note('x'), false)
+})
+
+test('a note with the window open is not posted, until it has gone unshown for 5 minutes', async () => {
+  const { s, kept } = setup()
+  kept.note('one')
+  await kept.sweep()
+  s.now += 4 * 60_000 + 59_000
+  await kept.sweep()
+  assert.deepEqual(s.posted, [])
+  s.now += 1_000
+  await kept.sweep()
+  await kept.sweep()
+  assert.deepEqual(s.posted, ['one'])
+})
+
+test('a card is held at 4:59 and posted at 5:00', async () => {
+  const { s, kept } = setup()
+  s.open.add('c1')
+  let posts = 0
+  kept.card('c1', async () => { posts++ })
+  s.now += 299_000
+  await kept.sweep()
+  assert.equal(posts, 0)
+  s.now += 1_000
+  await kept.sweep()
+  assert.equal(posts, 1)
+})
+
+test('a card whose Slack post fails is tried again on the next sweep, then not again', async () => {
+  const { s, kept } = setup({ present: false })
+  s.open.add('c1')
+  let tries = 0
+  kept.card('c1', async () => { if (++tries === 1) throw new Error('slack down') })
+  await kept.sweep()
+  await kept.sweep()
+  await kept.sweep()
+  assert.equal(tries, 2)
+})
+
+test('a note whose Slack post fails or returns false is tried again on the next sweep', async () => {
+  let tries = 0
+  const { s, kept } = setup({ present: false, post: async () => { tries++; if (tries === 1) throw new Error('down'); return tries > 2 } })
+  kept.note('x')
+  await kept.sweep()
+  await kept.sweep()
+  await kept.sweep()
+  await kept.sweep()
+  assert.equal(tries, 3)
+  assert.deepEqual(s.stored, [])
+})
+
+test('kept notes are capped at 200, the oldest dropping first', () => {
+  const { s, kept } = setup()
+  for (let i = 0; i < 205; i++) kept.note(`n${i}`)
+  assert.equal(s.stored.length, 200)
+  assert.equal(s.stored[0]!.text, 'n5')
+})
+
+test('after a restart, an unshown note and an open card kept before it still reach Slack once the window closes', async () => {
+  const { s, kept } = setup({ present: false, stored: [{ at: 1, text: 'old note' }] })
+  let posts = 0
+  kept.restore([{ id: 'c1', post: async () => { posts++ } }])
+  s.open.add('c1')
+  await kept.sweep()
+  await kept.sweep()
+  assert.equal(posts, 1)
+  assert.deepEqual(s.posted, ['old note'])
 })
