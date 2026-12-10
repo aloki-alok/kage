@@ -312,3 +312,41 @@ test('a reply goes only to a conversation of its own channel: a text never reach
   routeReply('DB:100', { type: 'ghtag', text: 'answer' }, o)
   assert.deepEqual(got, ['voice voice:abc hi', 'sms sms:7 open at 9', 'gh gh:acme/app/7 fixed', 'ghtag DB:100 answer'])
 })
+
+test('connect, disconnect and the sign-in reply are the owner key only, and a session socket cannot sign an account in', async () => {
+  const d = new Dispatcher<ToSession>(
+    { start: () => {}, stop: () => {}, lastActivity: () => 0, busy: () => false },
+    { max: 3, idleMs: 9e9, connectMs: 9e9, evictMs: 0, newId: () => 'id1' },
+  )
+  d.task('B', task('b'), 0)
+  d.connect('B', () => {})
+  const done: string[] = []
+  const connectFlow = {
+    start: (c: unknown, redirect: unknown) => { done.push(`start ${String(c)} ${String(redirect)}`); return { url: 'https://accounts.example.test/auth' } },
+    finish: async (r: { state?: string; code?: string }) => { done.push(`finish ${r.state} ${r.code}`); return { connector: 'google' as const, state: 'on' as const } },
+    off: (c: string) => { done.push(`off ${c}`); return { text: `${c} is off.` } },
+  }
+  const sock = join(mkdtempSync(join(tmpdir(), 'kage-link-')), 's.sock')
+  const server = listenForSessions(sock, d, { ownerKey: KEY, mail: () => {}, wa: () => {}, voice: () => {}, sms: () => {}, gh: () => {}, failed: () => {}, schedules: { add: () => undefined, remove: () => {} }, connect: connectFlow })
+  await until(() => server.listening)
+  const ask = async (m: string, hello?: string) => {
+    const c = connect(sock)
+    let r = ''
+    c.on('data', b => { r += b })
+    if (hello) c.write(linked(hello) + '\n')
+    c.write(m + '\n')
+    await until(() => r.includes('\n'))
+    c.end()
+    return r ? JSON.parse(r) : undefined
+  }
+  try {
+    assert.deepEqual(await ask(owned({ type: 'connect', connector: 'google', redirect: 'http://127.0.0.1:1/oauth/callback' })), { type: 'connect', url: 'https://accounts.example.test/auth' })
+    assert.deepEqual(await ask(owned({ type: 'oauth', state: 's1', code: 'c1' })), { type: 'oauth', connector: 'google', state: 'on' })
+    assert.deepEqual(await ask(owned({ type: 'disconnect', connector: 'google' })), { type: 'disconnect', text: 'google is off.' })
+    for (const type of ['connect', 'oauth', 'disconnect']) {
+      assert.equal(await ask(owned({ type, connector: 'google' }), 'B'), undefined)
+      assert.equal((await ask(JSON.stringify({ type, connector: 'google', state: 's1', code: 'c1' })))?.refused !== undefined, true, type)
+    }
+    assert.deepEqual(done, ['start google http://127.0.0.1:1/oauth/callback', 'finish s1 c1', 'off google'])
+  } finally { server.close() }
+})

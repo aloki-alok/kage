@@ -3,7 +3,8 @@ import { readFile, realpath, stat } from 'node:fs/promises'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join, sep } from 'node:path'
-import { APP_BRIDGE_MARK, APP_COOKIE, APP_SESSION_MS, OPEN_TOKEN_MS, actionFields, appRoute, contentType, cookieValue, type AppAction, type AppQuestion, type AppRoute } from '../core/app-contract.ts'
+import { APP_BRIDGE_MARK, APP_COOKIE, APP_SESSION_MS, OPEN_TOKEN_MS, actionFields, appRoute, contentType, cookieValue, type AppAction, type AppQuestion, type AppRoute, type OAuthReply } from '../core/app-contract.ts'
+import { REDIRECT_PATH } from '../core/oauth.ts'
 import { readBody } from '../connectors/webhook.ts'
 import { appEvents } from './app-events.ts'
 import { askSocket, HUB_GONE } from './hub-client.ts'
@@ -59,7 +60,7 @@ function parsedJson(text: string): unknown {
   }
 }
 
-async function ask(json: Json, res: ServerResponse, sock: string, question: { type: AppQuestion | AppAction | 'chat' | 'cards' | 'notes' | 'kageletInfo' | 'people' | 'settings'; via?: 'app'; key?: string; after?: number; before?: number; name?: string } & ({ readToken: string } | { ownerKey: string })) {
+async function ask(json: Json, res: ServerResponse, sock: string, question: { type: AppQuestion | AppAction | 'chat' | 'cards' | 'notes' | 'kageletInfo' | 'people' | 'settings' | 'oauth'; via?: 'app'; key?: string; after?: number; before?: number; name?: string; redirect?: string } & OAuthReply & ({ readToken: string } | { ownerKey: string })) {
   try {
     const answer = await askSocket<{ refused?: string }>(sock, question)
     json(res, answer.refused ? 403 : 200, answer)
@@ -102,9 +103,30 @@ async function serveSaved(json: Json, res: ServerResponse, files: string, ref: s
   res.end(await readFile(real))
 }
 
-type Owner = { json: Json; sock: string; ownerKey: string; signedIn: (req: IncomingMessage) => boolean }
+const ENTITIES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
+const esc = (text: string) => text.replace(/[&<>"']/g, c => ENTITIES[c]!)
+const PROVIDER_NAMES: Record<string, string> = { slack: 'Slack', github: 'GitHub', google: 'Google' }
+const CALLBACK_POLICY = "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'"
 
-function asOwner({ json, sock, ownerKey, signedIn }: Owner) {
+function callbackPage(res: ServerResponse, status: number, headline: string, detail: string) {
+  res.writeHead(status, { ...SAFE_HEADERS, 'content-type': 'text/html; charset=utf-8', 'content-security-policy': CALLBACK_POLICY, 'cache-control': 'no-store' })
+  res.end(`<!doctype html><meta charset="utf-8"><title>Kage</title><body style="font:15px -apple-system,system-ui,sans-serif;max-width:32rem;margin:20vh auto;padding:0 1.5rem"><h1 style="font-size:1.25rem">${esc(headline)}</h1><p>${esc(detail)}</p>`)
+}
+
+async function oauthCallback(o: { sock: string; ownerKey: string }, res: ServerResponse, reply: OAuthReply) {
+  try {
+    const answer = await askSocket<{ refused?: string; connector?: string }>(o.sock, { type: 'oauth', ...reply, ownerKey: o.ownerKey })
+    if (answer.refused) return callbackPage(res, 400, 'Kage did not connect this account', answer.refused)
+    return callbackPage(res, 200, `${PROVIDER_NAMES[answer.connector ?? ''] ?? 'The account'} is connected`, 'You can close this tab and go back to Kage.')
+  } catch (e) {
+    if (!HUB_GONE.has((e as Error).message)) throw e
+    return callbackPage(res, 503, 'Kage is not running', 'Start Kage, then try the sign-in again.')
+  }
+}
+
+type Owner = { json: Json; sock: string; ownerKey: string; signedIn: (req: IncomingMessage) => boolean; redirect: () => string }
+
+function asOwner({ json, sock, ownerKey, signedIn, redirect }: Owner) {
   function refusal(req: IncomingMessage, res: ServerResponse) {
     if (!signedIn(req)) return json(res, 401, { error: 'run kage app to sign in' }), true
     const site = req.headers['sec-fetch-site']
@@ -124,7 +146,7 @@ function asOwner({ json, sock, ownerKey, signedIn }: Owner) {
     if (!body) return json(res, 413, { error: 'that request is too large' })
     const fields = actionFields(action, parsedJson(body.toString('utf8')))
     if (!fields) return json(res, 400, { error: `that is not a valid ${action}` })
-    return ask(json, res, sock, { type: action, ...fields, via: 'app', ownerKey })
+    return ask(json, res, sock, { type: action, ...fields, ...action === 'connect' && { redirect: redirect() }, via: 'app', ownerKey })
   }
   return { act, read, refusal }
 }
@@ -141,7 +163,7 @@ export function appBridge(o: Bridge) {
   const signedIn = (req: IncomingMessage) => sessions.valid(cookieValue(req.headers.cookie, APP_COOKIE))
   const json = jsonHiding(reveals)
 
-  const { act, read: readAsOwner, refusal } = asOwner({ json, sock: o.sock, ownerKey: o.ownerKey, signedIn })
+  const { act, read: readAsOwner, refusal } = asOwner({ json, sock: o.sock, ownerKey: o.ownerKey, signedIn, redirect: () => `http://127.0.0.1:${port}${REDIRECT_PATH}` })
 
   async function answer(req: IncomingMessage, res: ServerResponse, route: AppRoute) {
     switch (route.kind) {
@@ -163,6 +185,7 @@ export function appBridge(o: Bridge) {
         if (!signedIn(req)) return json(res, 401, { error: 'run kage app to sign in' })
         res.writeHead(200, { ...SAFE_HEADERS, 'content-type': 'text/event-stream', 'cache-control': 'no-store' })
         return events.open(res)
+      case 'oauth': return oauthCallback(o, res, route.reply)
       case 'file': return serveFile(json, req, res, join(o.dist, route.path))
       case 'saved': return refusal(req, res) ? undefined : serveSaved(json, res, o.files, route.ref)
     }
