@@ -18,7 +18,7 @@ const NAME = 'kage';
 
 type Open = { selected?: string; onSelect: (row: SideRow) => void };
 
-const THREAD_GLYPHS: readonly RowMark[] = ['channel', 'dm', 'mail', 'voice', 'code'];
+const THREAD_GLYPHS: readonly RowMark[] = ['channel', 'dm', 'mail', 'call', 'siri', 'meet', 'code'];
 const TILE: Record<'job' | 'kagelet' | 'connector', GlyphName> = { job: 'sched', kagelet: 'sched', connector: 'plug' };
 
 function lead(row: SideRow): ReactNode {

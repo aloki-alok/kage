@@ -1,5 +1,5 @@
 import { MAIN_CHAT } from '../../src/core/app-contract.ts';
-export type RowMark = 'needs' | 'work' | 'watch' | 'sched' | 'plug' | 'failed' | 'idle' | 'channel' | 'dm' | 'mac' | 'mail' | 'voice' | 'code' | 'pause';
+export type RowMark = 'needs' | 'work' | 'watch' | 'sched' | 'plug' | 'failed' | 'idle' | 'channel' | 'dm' | 'mac' | 'mail' | 'call' | 'siri' | 'meet' | 'code' | 'pause';
 export type RowKind = 'main' | 'chat' | 'needs' | 'job' | 'kagelet' | 'connector';
 export type JobInfo = { kind: 'job'; id: string; place: string; when: string; next?: number; model?: string; trigger?: string; blocked: string[]; prompt: string; paused: boolean };
 export type KageletBrief = {
@@ -55,7 +55,7 @@ function archivedChats(rows: Fields[], now: number): SideRow[] {
 }
 
 const isLane = (key: string) => key.includes('#side-');
-const GLYPHS: Record<string, RowMark> = { mac: 'mac', email: 'mail', voice: 'voice', siri: 'voice', sms: 'voice', whatsapp: 'voice', meeting: 'voice', github: 'code' };
+const GLYPHS: Record<string, RowMark> = { mac: 'mac', email: 'mail', voice: 'call', siri: 'siri', sms: 'dm', whatsapp: 'dm', meeting: 'meet', github: 'code' };
 const glyphOf = (connector: string, key: string, place: string): RowMark => GLYPHS[connector] ?? (/^D[A-Z0-9]+:/.test(key) || /^(group )?DM\b/.test(place) ? 'dm' : 'channel');
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
 const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);

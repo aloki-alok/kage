@@ -4,7 +4,7 @@ import styles from './Mark.module.css';
 
 const ringCells = [[0, 0], [1, 0], [2, 0], [2, 1], [2, 2], [1, 2], [0, 2], [0, 1]] as const;
 
-const KINDS = ['needs', 'done', 'failed', 'watch', 'sched', 'plug', 'channel', 'dm', 'mac', 'mail', 'voice', 'code', 'pause'] as const satisfies readonly GlyphName[];
+const KINDS = ['needs', 'done', 'failed', 'watch', 'sched', 'plug', 'channel', 'dm', 'mac', 'mail', 'call', 'siri', 'meet', 'code', 'pause'] as const satisfies readonly GlyphName[];
 
 export type MarkKind = (typeof KINDS)[number] | 'work' | 'idle';
 

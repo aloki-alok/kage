@@ -48,7 +48,9 @@ test('each chat state gets the mark the design gives it, and a quiet chat shows 
   const glyph = (key: string, connector: string) => readSidebar(empty, { type: 'threads', rows: [{ key, place: 'p', connector, state: 'quiet', lastSeen: NOW }] }, NOW).chats[0]!.rows[0]!.mark
   const groupDm = readSidebar(empty, { type: 'threads', rows: [{ key: 'C0TEST9:1.1', place: 'group DM: Bo, Sam', connector: 'slack', state: 'quiet', lastSeen: NOW }] }, NOW).chats[0]!.rows[0]!.mark
   assert.equal(groupDm, 'dm')
-  assert.deepEqual([glyph('D0TEST1:1.1', 'slack'), glyph('mac:1', 'mac'), glyph('mail:1', 'email'), glyph('wa:1', 'whatsapp'), glyph('gh:1', 'github')], ['dm', 'mac', 'mail', 'voice', 'code'])
+  assert.deepEqual([glyph('D0TEST1:1.1', 'slack'), glyph('mac:1', 'mac'), glyph('mail:1', 'email'), glyph('gh:1', 'github')], ['dm', 'mac', 'mail', 'code'])
+  const own = [['voice', 'call'], ['siri', 'siri'], ['sms', 'dm'], ['whatsapp', 'dm'], ['meeting', 'meet']]
+  assert.deepEqual(own.map(([connector]) => glyph(`${connector}:1`, connector!)), own.map(([, mark]) => mark))
 })
 
 test('Needs you lists what waits on the owner, newest first', () => {
