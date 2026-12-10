@@ -31,7 +31,7 @@ const tick = (ms = 5) => new Promise(r => setTimeout(r, ms))
 const ID = '11111111-1111-4111-8111-111111111111'
 const signal = () => new AbortController().signal
 
-function setup(o: { saved?: Record<string, string>; transcript?: boolean; silent?: boolean; dmFails?: boolean; grants?: Record<string, string[]>; allows?: Record<string, string[]>; review?: boolean | { release: boolean; said?: 'run' | 'hold' }; holdDays?: number; onReview?: () => void; manager?: boolean; budgets?: Record<string, number>; models?: Record<string, string>; trusted?: string[]; deferred?: boolean; browser?: boolean; restartMs?: number; sandbox?: boolean | 'teammates'; onResult?: (key: string, total: number, resumed: boolean, tokens?: Tokens) => void; lean?: { model?: string; effort?: string; mcp: Record<string, unknown>; permissions?: Record<string, unknown> }; onMcp?: (q: unknown) => void; onRun?: (e: RunnerEvent) => void; startFails?: string; trustedPeople?: { ids: string[] }; ownerMemory?: string; commandOutput?: number; compactTokens?: number } = {}) {
+function setup(o: { profile?: true; saved?: Record<string, string>; transcript?: boolean; silent?: boolean; dmFails?: boolean; grants?: Record<string, string[]>; allows?: Record<string, string[]>; review?: boolean | { release: boolean; said?: 'run' | 'hold' }; holdDays?: number; onReview?: () => void; manager?: boolean; budgets?: Record<string, number>; models?: Record<string, string>; trusted?: string[]; deferred?: boolean; browser?: boolean; restartMs?: number; sandbox?: boolean | 'teammates'; onResult?: (key: string, total: number, resumed: boolean, tokens?: Tokens) => void; lean?: { model?: string; effort?: string; mcp: Record<string, unknown>; permissions?: Record<string, unknown> }; onMcp?: (q: unknown) => void; onRun?: (e: RunnerEvent) => void; startFails?: string; trustedPeople?: { ids: string[] }; ownerMemory?: string; commandOutput?: number; compactTokens?: number } = {}) {
   const sdk = fakeSdk(o)
   const dropped: string[] = []
   const keysDropped: string[] = []
@@ -60,7 +60,7 @@ function setup(o: { saved?: Record<string, string>; transcript?: boolean; silent
   const s = sdkSessions({
     sdk: { query: sdk.query as any, createSdkMcpServer: (c => { servers.push(c); return createSdkMcpServer(c) }) as typeof createSdkMcpServer, tool },
     hub: () => d,
-    tools: (_key, send, approve, turn) => sessionTools({ title: 'Kage', owner: () => 'UOWNER', bot: slack as any, user: slack as any, botDm: () => 'DBOT', dir, ledgers: openLedgers(dir), send, memory: { own: '/own', owner: '/owner' }, approve, turn, ...o.browser && { browser: { call: async () => [], block: [] } },
+    tools: (_key, send, approve, turn) => sessionTools({ ...o.profile && { profile: { block: () => 'PROFILE-BLOCK', set: () => {}, forget: () => {} } }, title: 'Kage', owner: () => 'UOWNER', bot: slack as never, user: slack as never, botDm: () => 'DBOT', dir, ledgers: openLedgers(dir), send, memory: { own: '/own', owner: '/owner' }, approve, turn, ...o.browser && { browser: { call: async () => [], block: [] } },
       ...o.manager && { kagelets: { list: () => '', manage: async (a, ask) => `yes: ${await ask!({ kagelet: a.name, tools: 'mcp__gmail__send', job: 'Mail the count.' })}` } } }),
     hasTranscript: () => o.transcript ?? false,
     ...o.trustedPeople && { trustedNow: (id: string) => o.trustedPeople!.ids.includes(id) },
@@ -1761,6 +1761,35 @@ describe('Kage sessions on the Agent SDK', () => {
     await tick()
     assert.deepEqual(await run('Bash'), {})
   })
+  test("the owner profile block rides on each owner task, never on a teammate's, kagelet's or job's, and no run respawns for it", async () => {
+    const t = setup({ profile: true, transcript: true })
+    const mate = t.task({ fromOwner: false, content: 'Teammate task (UMATE0002, Mate Test, not the owner): hi' })
+    t.d.task('C1:5.5', t.task({ fromOwner: true, content: 'Task from the owner: one' }), 0)
+    await tick()
+    t.sdk.runs[0]!.emit({ type: 'result', total_cost_usd: 1 })
+    await tick()
+    t.d.task('C1:5.5', mate, 1)
+    await tick()
+    t.sdk.runs[0]!.emit({ type: 'result', total_cost_usd: 2 })
+    await tick()
+    t.d.task('C1:5.5', t.task({ fromOwner: true, content: 'Task from the owner: two' }), 2)
+    await tick(30)
+    assert.equal(t.sdk.runs.length, 1)
+    const [one, sam, two] = t.sdk.runs[0]!.said
+    assert.match(one!, /owner: one[\s\S]*PROFILE-BLOCK/)
+    assert.doesNotMatch(sam!, /PROFILE-BLOCK/)
+    assert.match(two!, /owner: two[\s\S]*PROFILE-BLOCK/)
+    assert.doesNotMatch(t.servers.at(-1)!.instructions!, /PROFILE-BLOCK/)
+    t.s.runner.stop('C1:5.5')
+  })
+
+  test('a job or scheduled task from the owner carries no profile block', async () => {
+    const t = setup({ profile: true })
+    t.d.task('C1:5.5', { ...t.task({ fromOwner: true, content: 'Task from the owner: tick' }), job: 'j1', scheduled: true }, 0)
+    await tick()
+    assert.doesNotMatch(t.sdk.runs[0]!.said[0]!, /PROFILE-BLOCK/)
+  })
+
   test("on an agent's task the hook allows reading and answering only, and the whole turn stays limited", async () => {
     const t = setup()
     const task = t.task({ fromOwner: true })

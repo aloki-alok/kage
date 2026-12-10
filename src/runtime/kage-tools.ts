@@ -1,4 +1,4 @@
-import { instructions } from '../core/instructions.ts'
+import { instructions, ownerProfileLines } from '../core/instructions.ts'
 import { slackReadTools } from './slack-read-tools.ts'
 import type { WebClient } from '@slack/web-api'
 import { mkdirSync } from 'node:fs'
@@ -34,6 +34,8 @@ import type { DreamSend, NewFlag } from '../core/dream.ts'
 import { browserTools } from './tools/browser-tools.ts'
 import { screenTools } from './tools/screen-tools.ts'
 import { phoneTools } from './tools/phone-tools.ts'
+import { profileTools } from './tools/profile-tools.ts'
+import type { FactKey, Source } from '../core/owner-profile.ts'
 import type { ScreenRecorder } from './screen.ts'
 import { smsTools, type SmsCampaigns } from './tools/sms-tools.ts'
 import { answersInThread, SEEN_REACTION } from '../core/blocks.ts'
@@ -125,6 +127,7 @@ type SessionOptions = {
   event?: (kind: EventKind, detail: string) => void
   browser?: { call(op: string, args: Record<string, unknown>): Promise<unknown>; block: string[] }
   meetbot?: { join(link: string): string }
+  profile?: { block(): string; set(key: FactKey, value: string, source: Source): void; forget(key: FactKey): void }
   phone?: { people: () => string[]; ownerJob: (id: string) => boolean; dial: (who: string, reason: string) => Promise<string> }
   sms?: SmsCampaigns
   screen?: ScreenRecorder
@@ -166,10 +169,11 @@ export function sessionTools(o: SessionOptions) {
   }
   const ownerRead = (a: Record<string, unknown>) => ownerOnly(a) && !agents.get(`${a.channel}:${a.thread_ts}`)
   const reads = o.kagelet || o.dreaming ? [] : slackReadTools(user, ownerRead)
-  const tools = [...slackTools(c), ...scheduleTools(c), ...kageletTools(c), ...dbReadTools(c), ...phoneTools(c), ...ownerTools(c), ...smsTools(c), ...browserTools(c), ...screenTools(c), ...dreamTools(c), ...reportTools(c), ...issueLinkTools(c), ...reads]
+  const tools = [...slackTools(c), ...scheduleTools(c), ...kageletTools(c), ...dbReadTools(c), ...phoneTools(c), ...ownerTools(c), ...smsTools(c), ...browserTools(c), ...screenTools(c), ...dreamTools(c), ...reportTools(c), ...issueLinkTools(c), ...profileTools(c), ...reads]
   return {
     tools,
     instructions: instructions(Title, o.memory, !!o.browser, o.kagelet ? { kagelet: o.kagelet } : o.dreaming ? { dreaming: o.dreaming } : undefined),
+    profile: o.profile && (() => ownerProfileLines(o.profile!.block())),
     onTask: (m: Task) => onTask(t, m),
     askOwner: (p: { id: string; tool: string; description: string; preview: string; thread?: { channel: string; thread_ts: string } }) => askOwner(t, p),
   }

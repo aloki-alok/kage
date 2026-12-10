@@ -29,3 +29,11 @@ Shipped skills hold lessons that apply to every owner. The repository plugin loa
 Only a hub with repository push access can propose a shared skill change. A person still must merge the proposal.
 
 Shared lessons must exclude names, ids, dates, quotes, emails, and personal paths. Local lessons stay local.
+
+## What Kage knows about you
+
+Kage keeps one owner profile: your name, home, phone, time zone, language, how you like replies and who you work with. Each fact records where it came from (you said it, your Slack profile, your linked WhatsApp, this Mac, or learned) and when. Kage fills what it can read before it asks, and never asks for a fact it already has. A fact you state always beats one Kage read.
+
+Every session gets a short block with these facts. It lists what is still unknown and tells the session not to assume it. A session saves a new fact with the `owner_profile` tool, and the nightly dream adds learned ones.
+
+Kage also learns when you work, from the hours you reply on Slack and WhatsApp. After 20 replies it knows your window. A non-urgent line to you waits until the window opens, and an incident (a P0 call, a production failure) goes out at once. The nightly dream runs outside the window. Until Kage has learned hours, nothing waits.

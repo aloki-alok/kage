@@ -20,6 +20,7 @@ import { heardLine, writeHeard } from './heard.ts'
 import { emptyRoom } from '../../runtime/claude-once.ts'
 import type { Inbox, Saved } from '../../runtime/store.ts'
 import { channelHistory, type ChannelHistory, type ChannelPost } from '../../runtime/channel-watch.ts'
+import { ownerReplyAt } from '../../core/owner-profile.ts'
 import { noticeOf, ownerLines } from '../../core/messages.ts'
 import { seenUpTo, type SessionNow, type ThreadMark } from '../../core/thread-delta.ts'
 import { slackDirectory, type Directory } from './directory.ts'
@@ -40,6 +41,7 @@ export type Hub = {
   sent?(kind: string, channel: string): void
   noted?(text: string): void
   ownerWrote?(chat: string, thread: string, text: string): void
+  ownerSpoke?(at: number): void
   mention?(e: MentionEvent): void
   threadVerdict?(chat: string, thread: string, text: string, tagged?: boolean): 'allow' | 'deny' | undefined
   ownerInbox?(c: { action: 'send' | 'skip'; n: number }): Promise<string>
@@ -54,7 +56,7 @@ export type Hub = {
 type Options = {
   askOtherAgents?: boolean; saved?: Saved; dir: string; appToken?: string; http?: { secret: string; port: number }; userToken: string; bot: WebClient; user: WebClient
   name: string; title: string; teammates: string[]; trusted?: string[]; apps: string[]; hub: Hub; catchUpMax?: () => number
-  afk?: { memory: string; model: string; saved: Saved; call?: (reason: string) => Promise<string>; jev?: JevAfk }
+  afk?: { memory: string; model: string; saved: Saved; call?: (reason: string) => Promise<string>; zone?: () => string; jev?: JevAfk }
   jev?: JevCheck
   ackWords?: boolean
   heard?: (post: string) => Promise<string>
@@ -170,6 +172,8 @@ async function onMessage(k: Slack, m: SlackMessage, failed: (task: Task) => Prom
   const { o, ids } = k
   if (isChannelPost(k, m)) try { o.hub.channelPost?.(postOf(k, m)) } catch (e) { log('channel post hook failed', e) }
   k.afk?.heard(m)
+  const spoke = m.user === ids.owner && typedByPerson(m) && m.channel !== ids.botDm ? ownerReplyAt(m, { replayed: k.replaying.has(m.ts), now: Date.now() }) : undefined
+  if (spoke) o.hub.ownerSpoke?.(spoke)
   const mention = mentionEvent(m, ids)
   if (mention) o.hub.mention?.(mention)
   const thread = `${m.channel}:${m.thread_ts ?? m.ts}`
