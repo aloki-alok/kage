@@ -1,5 +1,5 @@
 import { plainSlack, titleOf } from './titles.ts';
-import { MAIN_CHAT } from '../../src/core/app-contract.ts';
+import { MAIN_CHAT, type AppCard } from '../../src/core/app-contract.ts';
 export type RowMark = 'needs' | 'work' | 'watch' | 'sched' | 'plug' | 'failed' | 'idle' | 'channel' | 'dm' | 'mac' | 'mail' | 'whatsapp' | 'call' | 'siri' | 'meet' | 'code' | 'pause';
 export type RowKind = 'main' | 'chat' | 'needs' | 'job' | 'kagelet' | 'connector';
 export type JobInfo = { kind: 'job'; id: string; place: string; when: string; next?: number; model?: string; trigger?: string; blocked: string[]; prompt: string; paused: boolean };
@@ -40,7 +40,8 @@ function chatGroups(rows: Fields[], now: number): ChatGroup[] {
     if (!key || !place || !state || isLane(key)) return [];
     const connector = text(r.connector) ?? 'slack', topic = text(r.topic);
     const title = text(r.title) ?? titleOf(topic, place), named = title !== place;
-    const echoes = plainSlack(topic ?? '').toLowerCase().startsWith(place.toLowerCase().replace(/…$/, ''));
+    const said = plainSlack(topic ?? '').trim().toLowerCase(), where = place.trim().toLowerCase().replace(/…$/, '');
+    const echoes = said.startsWith(where) || (connector === 'mac' && said !== '' && where.startsWith(said));
     const sub = named && topic && !echoes ? (connector === 'slack' ? place : `${sourceOf(connector)} · ${place}`) : connector === 'slack' ? undefined : sourceOf(connector);
     const row: SideRow = { kind: 'chat', key, title, ...(sub && { sub }), mark: CHAT_MARKS[state] ?? glyphOf(connector, key, place), connector, meta: at ? ageLabel(at, now) : '', opens: [key], ...(r.pinned === true && { pinned: true as const }), ...(r.muted === true && { muted: true as const }) };
     return [{ at, row }];
@@ -178,7 +179,7 @@ export function sidebarSections(sidebar: Sidebar): SidebarSections {
   const pinnedFirst = (rows: SideRow[]) => [...rows.filter(r => r.pinned), ...rows.filter(r => !r.pinned)];
   return {
     kage: [sidebar.pinned, ...pinnedFirst(chats.filter(r => mine.has(r.key)))],
-    elsewhere: pinnedFirst(chats.filter(r => !mine.has(r.key))),
+    elsewhere: [...sidebar.needs, ...pinnedFirst(chats.filter(r => !mine.has(r.key)))],
     kagelets: sidebar.kagelets,
     archived: sidebar.archived,
   };
@@ -192,4 +193,21 @@ export function capRows(rows: SideRow[], limit: number, open: string | undefined
   const recent = new Set(rows.filter(row => !stays(row) && !row.older).slice(0, room));
   const shown = rows.filter(row => stays(row) || recent.has(row));
   return { shown, hidden: rows.length - shown.length };
+}
+
+export const cardQuestion = (card: Pick<AppCard, 'tool'>) => (card.tool === 'Bash' ? 'Run this command?' : `Let Kage use ${card.tool}?`);
+
+const DM_ASK = /^D[A-Z0-9]+:$/;
+const holds = (row: SideRow, key: string) => row.key === key || (row.opens?.includes(key) ?? false) || (row.kind === 'main' && DM_ASK.test(key));
+
+export const asksIn = (needs: readonly SideRow[], row: SideRow) => needs.filter(n => holds(row, n.key));
+
+export function waitingSidebar(s: Sidebar, cards: readonly AppCard[]): Sidebar {
+  const rows = [s.pinned, ...s.chats.flatMap(g => g.rows)];
+  const home = (key: string) => rows.find(r => holds(r, key));
+  const waiting = new Set([...cards, ...s.needs].flatMap(w => home(w.key) ?? []));
+  const mark = (row: SideRow): SideRow => (waiting.has(row) ? { ...row, mark: 'needs' } : row);
+  const loose = s.needs.filter((n, i, all) => !home(n.key) && all.findIndex(m => m.key === n.key) === i)
+    .map(n => ({ ...n, title: n.sub ?? 'Kage asked you', sub: n.title, ...(SLACK_MESSAGE.test(n.key) && { connector: 'slack' }) }));
+  return { ...s, pinned: mark(s.pinned), chats: s.chats.map(g => ({ ...g, rows: g.rows.map(mark) })), needs: loose };
 }

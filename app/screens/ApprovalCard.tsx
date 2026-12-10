@@ -4,7 +4,7 @@ import { AskCard } from '../design/AskCard.tsx';
 import { Button } from '../design/Button.tsx';
 import { CodeBlock } from '../design/Chat.tsx';
 import { act } from '../hub-client/chat.ts';
-import { ageLabel } from '../hub-client/sidebar.ts';
+import { ageLabel, cardQuestion } from '../hub-client/sidebar.ts';
 
 type Answer = 'allow' | 'always' | 'deny';
 
@@ -25,7 +25,7 @@ export function ApprovalCard({ card, place, onAnswered }: { card: AppCard; place
     <AskCard
       tag={place ? `From ${place}` : 'Needs you'}
       age={ageLabel(card.at, Date.now())}
-      question={card.tool === 'Bash' ? 'Run this command?' : `Let Kage use ${card.tool}?`}
+      question={cardQuestion(card)}
       why={problem}
       actions={<>{button('deny', 'Deny')}{card.always && button('always', 'Always')}{button('allow', 'Allow', 'primary')}</>}
     >

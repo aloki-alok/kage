@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { capRows, chatKeyOf, jobName, MAIN_ROW, matchRows, readSidebar, rowId, sidebarSections, type SideRow, type Sidebar } from '../sidebar.ts'
+import { capRows, chatKeyOf, jobName, MAIN_ROW, matchRows, readSidebar, rowId, sidebarSections, waitingSidebar, type SideRow, type Sidebar } from '../sidebar.ts'
 
 const NOW = new Date(2026, 10, 29, 15, 0).getTime()
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR
@@ -226,6 +226,11 @@ test('a chat whose place is only its own first words shows its source under the 
   const sub = (topic: string, place: string, connector: string) => readSidebar(empty, { type: 'threads', rows: [{ key: `${connector}:1`, place, topic, connector, state: 'quiet', lastSeen: NOW }] }, NOW).chats[0]!.rows[0]!.sub
   assert.equal(sub('hey howdy', 'hey howdy', 'mac'), 'Mac')
   assert.equal(sub('Test from the app bridge', 'Test from the a', 'mac'), 'Mac')
+  assert.equal(sub('hey check this out.', 'hey check this out ', 'mac'), 'Mac')
+  assert.equal(sub('Hiren', 'Hiren Patel', 'whatsapp'), 'WhatsApp · Hiren Patel')
+  const renamed = readSidebar(empty, { type: 'threads', rows: [{ key: 'mac:9', title: 'Launch notes', place: 'Asha', topic: '<!here>', connector: 'mac', state: 'quiet', lastSeen: NOW }] }, NOW).chats[0]!.rows[0]!
+  assert.equal(renamed.sub, 'Mac · Asha')
+  assert.equal(sub('hey kage app is released now', 'hey kage app is released now right and tagged ?', 'mac'), 'Mac')
   assert.equal(sub('Pricing question', 'Asha', 'whatsapp'), 'WhatsApp · Asha')
 })
 
@@ -235,4 +240,30 @@ test('a chat list title drops Slack markup, and a stub topic gives way to the pl
   const stub = title('No', 'Pick a type pairing for the Mac app chat')
   assert.deepEqual([stub.title, stub.sub], ['Pick a type pairing for the Mac app chat', undefined])
   assert.equal(title('(empty: they only tagged you)', '#prod-alerts').title, '#prod-alerts')
+})
+
+const ask = (key: string, what: string, place = '#ops'): SideRow => ({ kind: 'needs', key, title: what, sub: place, mark: 'needs', meta: '1h', opens: [key] })
+const card = (id: string, key: string, at: number, tool = 'Bash') => ({ id, key, tool, preview: 'x', at, always: false })
+const chat = (key: string, title: string): SideRow => ({ kind: 'chat', key, title, mark: 'channel', meta: '1h', opens: [key] })
+const withChats = (...rows: SideRow[]): Sidebar => ({ ...empty, chats: [{ title: 'Today', rows }] })
+
+test('what waits on the owner marks the chat it belongs to, and leaves the other chats as they were', () => {
+  const s = { ...withChats(chat('C0TEST1:1.1', 'Billing fix'), chat('mac:m1', 'Dials'), chat('mac:m2', 'Quiet')), needs: [ask('C0TEST1:1.1', 'Merge PR 2391?')] }
+  const sidebar = waitingSidebar(s, [card('c1', 'mac:m1', 5)])
+  assert.deepEqual(sidebar.chats[0]!.rows.map(r => [r.key, r.mark]), [['C0TEST1:1.1', 'needs'], ['mac:m1', 'needs'], ['mac:m2', 'channel']])
+  assert.deepEqual(sidebar.needs, [])
+})
+
+test('a question asked in the DM with Kage, or a card from it, marks the main chat', () => {
+  assert.equal(waitingSidebar({ ...empty, needs: [ask('D0TEST1:', 'Approve the deploy?', 'DM with Kage')] }, []).pinned.mark, 'needs')
+  assert.equal(waitingSidebar(empty, [card('c1', 'dm', 5, 'Write')]).pinned.mark, 'needs')
+  assert.equal(waitingSidebar(empty, []).pinned.mark, 'idle')
+})
+
+test('a question in a thread with no chat row gets one row, named by its place, with its newest question under it', () => {
+  const s = { ...empty, needs: [ask('C0TEST9:9.9', 'Post the draft?', '#sales'), ask('C0TEST9:9.9', 'Tag Asha too?', '#sales')] }
+  const sidebar = waitingSidebar(s, [])
+  assert.deepEqual(sidebar.needs.map(r => [r.title, r.sub, r.connector]), [['#sales', 'Post the draft?', 'slack']])
+  assert.deepEqual(matchRows(sidebar, 'draft').map(r => r.key), ['C0TEST9:9.9'])
+  assert.deepEqual(sidebarSections({ ...sidebar, chats: [{ title: 'Today', rows: [chat('C0TEST1:1.1', 'Calls')] }] }).elsewhere.map(r => r.title), ['#sales', 'Calls'])
 })

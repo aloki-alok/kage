@@ -24,6 +24,7 @@
 @media (hover: hover) and (pointer: fine) { .wake summary:hover { color: var(--text-2); } }
 .quiet { font-size: 13px; color: var(--text-3); margin: 8px 0; }
 .end { height: 12px; }
+.wait { margin-bottom: 10px; }
 .earlier { display: flex; justify-content: center; padding-block: 4px 12px; }
 .day { text-align: center; font: 400 12px var(--dep); color: var(--text-3); margin: 6px 0 20px; }
 .welcome { width: 100%; max-width: 640px; margin: 0 auto; }
