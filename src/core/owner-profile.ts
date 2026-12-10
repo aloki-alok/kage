@@ -115,3 +115,5 @@ export function slackFacts(u: SlackUser | undefined): [FactKey, string][] {
 
 export const prefill = (p: Profile, facts: [FactKey, string][], source: Source, at: number): Profile =>
   facts.reduce((acc, [k, v]) => record(acc, k, v, source, at), p)
+
+export const offHours = (p: Profile, now: number): boolean | undefined => workWindow(p) ? !insideHours(p, now, ownerZone(p)) : undefined

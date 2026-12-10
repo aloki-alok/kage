@@ -5,6 +5,13 @@ import { chatText, checkDream, dreamDue, dreamTask, flagRow, openFlags, threadsS
 process.env.TZ = 'Asia/Kolkata'
 const HOUR = 3600_000, DAY = 24 * HOUR
 const sun = Date.parse('2026-11-08T22:00:00Z')
+test('when the owner hours are learned, the dream runs outside them in place of the fixed 02:00 to 06:00', () => {
+  const noon = Date.parse('2026-11-08T06:30:00Z')
+  assert.equal(dreamDue(noon, undefined, true, true), true)
+  assert.equal(dreamDue(sun, undefined, true, false), false)
+  assert.equal(dreamDue(sun, undefined, true, undefined), true)
+})
+
 test('a dream runs every night, between 02:00 and 06:00 local time, only when every session is quiet', () => {
   assert.equal(dreamDue(sun, undefined, true), true)
   assert.equal(dreamDue(sun, undefined, false), false)

@@ -7,9 +7,9 @@ import { REPLIES_NOTE, type ReplyPattern } from './reply-patterns.ts'
 const GAP = 12 * 3600_000
 export const DREAM_KEY = 'dm#side-dream'
 
-export function dreamDue(now: number, last: number | undefined, quiet: boolean): boolean {
+export function dreamDue(now: number, last: number | undefined, quiet: boolean, off?: boolean): boolean {
   const hour = new Date(now).getHours()
-  return quiet && hour >= 2 && hour < 6 && (last === undefined || now - last >= GAP)
+  return quiet && (off ?? (hour >= 2 && hour < 6)) && (last === undefined || now - last >= GAP)
 }
 
 export function threadsSince(sessions: Record<string, string>, mtime: (id: string) => number | undefined, since: number): { key: string; id: string }[] {

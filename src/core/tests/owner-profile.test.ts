@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { prefill, slackFacts, waitsForHours, emptyProfile, forget, insideHours, noteReply, profileBlock, record, toAsk, workWindow, phoneOfJid, parseProfile } from '../owner-profile.ts'
+import { offHours, prefill, slackFacts, waitsForHours, emptyProfile, forget, insideHours, noteReply, profileBlock, record, toAsk, workWindow, phoneOfJid, parseProfile } from '../owner-profile.ts'
 
 const TZ = 'Asia/Kolkata'
 const at = (day: number, hhmm: string) => Date.parse(`2026-03-${String(day).padStart(2, '0')}T${hhmm}:00+05:30`)
@@ -122,4 +122,11 @@ test('prefill fills what Kage can read and leaves an asked fact alone', () => {
   assert.equal(p.facts.phone?.value, '+15550000')
   assert.deepEqual(p.facts.timezone, { value: 'Europe/Berlin', source: 'Slack profile', at: 5 })
   assert.deepEqual(toAsk(p, ['phone', 'timezone']), [])
+})
+
+test('off hours is unknown with no learned window, and true at 03:00 once hours are learned', () => {
+  assert.equal(offHours(emptyProfile(), at(8, '03:00')), undefined)
+  const p = record(daytime(), 'timezone', TZ, 'Slack profile', 1)
+  assert.equal(offHours(p, at(8, '03:00')), true)
+  assert.equal(offHours(p, at(8, '10:00')), false)
 })
