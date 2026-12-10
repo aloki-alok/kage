@@ -22,7 +22,7 @@ export function SidebarRow({ lead, name, sub, runs, meta, current = false, pause
   const [open, setOpen] = useState(false);
   const askMenu = (event: MouseEvent) => { if (!menu) return; event.preventDefault(); setOpen(true); };
   return (
-    <div className={styles.wrap} data-open={open || undefined} data-paused={paused || undefined} data-archived={archived || undefined} data-leaving={leaving || undefined} inert={leaving} onContextMenu={askMenu}>
+    <div className={styles.wrap} data-menu={menu ? true : undefined} data-open={open || undefined} data-paused={paused || undefined} data-archived={archived || undefined} data-leaving={leaving || undefined} inert={leaving} onContextMenu={askMenu}>
       <button type="button" className={styles.row} aria-current={current || undefined} onClick={onSelect} title={sub ? `${name}\n${sub}` : name}>
         {lead}
         <span className={styles.text}>

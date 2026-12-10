@@ -76,7 +76,7 @@ function Item({ item, open, onOpen, names }: { item: ChatItem; open: boolean; on
     case 'wake': return <Wake text={item.text} />;
     case 'summary': return <Summary text={item.text} names={names} />;
     case 'note':
-    case 'reply': return <Message time={clock(item.at)}><div className={styles.note}><Markdown text={item.text} names={names} /></div></Message>;
+    case 'reply': return <Message time={clock(item.at)}><Markdown text={item.text} names={names} /></Message>;
     case 'work': return <StepLine state={item.state} text={item.summary} took={item.took} open={open} onOpen={() => onOpen(item.key)} />;
   }
 }
@@ -200,7 +200,7 @@ const ago = (meta: string) => (/^\d+[mh]$/.test(meta) ? `asked ${meta} ago` : me
 
 function heading(row: SideRow): { title: string; sub?: string } {
   switch (row.kind) {
-    case 'main': return { title: 'Kage' };
+    case 'main': return { title: 'Kage', sub: 'Main chat. Everything for you lands here.' };
     case 'needs': return { title: row.sub ?? 'Kage asked you', sub: ago(row.meta) };
     default: return { title: row.title, sub: row.sub };
   }

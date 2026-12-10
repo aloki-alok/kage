@@ -17,7 +17,7 @@
 .wrap[data-archived] .name { color: var(--text-3); }
 @media (hover: hover) and (pointer: fine) {
   .row:not([aria-current]):hover { background: var(--fill); }
-  .wrap:hover .more { opacity: 1; transform: translateY(-50%) scale(1); }
-  .wrap:hover .meta { opacity: 0; }
+  .wrap[data-menu]:hover .more { opacity: 1; transform: translateY(-50%) scale(1); }
+  .wrap[data-menu]:hover .meta { opacity: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .wrap, .row, .more { transition: opacity 150ms; } .row:active { transform: none; } .wrap[data-leaving] { transform: none; } }

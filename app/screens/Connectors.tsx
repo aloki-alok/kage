@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Shell, type SideParts } from '../design/Shell.tsx';
-import { Mark } from '../design/Mark.tsx';
+import { GlyphTile } from '../design/Avatar.tsx';
 import { FormGroup, FormRow } from '../design/Form.tsx';
 import { Button } from '../design/Button.tsx';
 import { Skeleton, Banner } from '../design/Feedback.tsx';
@@ -10,7 +10,7 @@ import { copyText } from '../host/prefs.ts';
 import styles from './Connectors.module.css';
 
 const EVERY_MS = 10_000;
-const MARK: Record<ConnectorState, 'failed' | 'pause' | 'plug'> = { trouble: 'failed', off: 'pause', unset: 'pause', on: 'plug' };
+const GLYPH: Record<ConnectorState, 'failed' | 'pause' | 'plug'> = { trouble: 'failed', off: 'pause', unset: 'pause', on: 'plug' };
 const HINT: Partial<Record<ConnectorState, string>> = { off: 'Run this in a terminal to turn it back on.', unset: 'Run this in a terminal. Kage asks for what it needs.' };
 const SAID: Record<ConnectorState, string> = { trouble: 'Having trouble', off: 'Off', unset: 'Not set up', on: 'On' };
 
@@ -43,7 +43,7 @@ function Row({ c, now }: { c: ConnectorView; now: number }) {
   const problem = c.problem ? `${c.problem}${c.failed > 0 ? ` (${c.failed} failed in the last hour)` : ''}` : undefined;
   return (
     <FormRow
-      lead={<Mark kind={MARK[c.state]} />}
+      lead={<GlyphTile name={GLYPH[c.state]} />}
       label={c.title}
       description={problem}
       tone={c.state === 'trouble' ? 'trouble' : undefined}

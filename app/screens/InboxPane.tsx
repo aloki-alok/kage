@@ -56,7 +56,7 @@ type Props = Handlers & { alerts: readonly OwnerAlert[]; tab: InboxTab; onTab: (
 export function InboxPane({ alerts, tab, onTab, ...h }: Props) {
   const grouped = inboxTabs(alerts);
   const now = Date.now();
-  const tabs = TABS.map(t => ({ ...t, count: grouped[t.id].length }));
+  const tabs = TABS.map(t => ({ ...t, ...(t.id === 'needs' && { count: grouped.needs.length }) }));
   const shown = grouped[tab];
   return (
     <Inbox tabs={tabs} current={tab} onChange={onTab}>
