@@ -66,7 +66,7 @@ export function HomeStep({ name, home, onHome, phone, onPhone, onNext }: HomePro
         ))}
       </div>
       <label className={styles.phone}>
-        <GlyphTile name="voice" />
+        <GlyphTile name="call" />
         <span className={styles.choiceText}><b>Your phone, for a P0</b><span>Optional. {shadowName(name)} calls only when you are away.</span></span>
         <input type="tel" inputMode="tel" autoComplete="tel" placeholder="+1 555 010 0000" aria-label="Your phone" aria-invalid={problem ? true : undefined} value={phone} onChange={event => { onPhone(cleanPhone(event.target.value)); setProblem(undefined); }} />
       </label>
