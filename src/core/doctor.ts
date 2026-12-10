@@ -142,7 +142,7 @@ export const chromeLine = (seenMs: number, nowSec: number, staleMs: number, runs
 
 export const pathNote = (onPath: boolean): Line | undefined => onPath ? undefined : note('kage is not on your PATH: run ./setup.sh link to type kage <command> anywhere')
 
-export function ownerChannelLine(channel: 'slack' | 'whatsapp' | undefined, whatsappOn: boolean): Line | undefined {
+export function ownerChannelLine(channel: 'slack' | 'whatsapp' | 'app' | undefined, whatsappOn: boolean): Line | undefined {
   if (channel !== 'whatsapp') return undefined
   return whatsappOn
     ? note("Kage's messages and approval cards go to your WhatsApp too: answer a card there with yes or no and its code. Your commands stay in the Slack DM.")
