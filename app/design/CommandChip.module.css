@@ -1,0 +1,2 @@
+.command { display: flex; align-items: center; gap: 8px; justify-content: space-between; padding: 6px 6px 6px 10px; border-radius: 8px; background: var(--fill); }
+.command code { font: 400 12.5px var(--mono); color: var(--text); overflow-wrap: anywhere; }

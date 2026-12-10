@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Shell, type SideParts } from '../design/Shell.tsx';
 import { GlyphTile } from '../design/Avatar.tsx';
+import { CommandChip } from '../design/CommandChip.tsx';
 import { FormGroup, FormRow } from '../design/Form.tsx';
-import { Button } from '../design/Button.tsx';
 import { Skeleton, Banner } from '../design/Feedback.tsx';
 import { fetchConnectors, type ConnectorState, type ConnectorView } from '../hub-client/connectors.ts';
 import { ageLabel } from '../hub-client/sidebar.ts';
@@ -28,16 +28,6 @@ function useConnectors() {
   return list;
 }
 
-function Command({ command }: { command: string }) {
-  const [copied, setCopied] = useState(false);
-  return (
-    <div className={styles.command}>
-      <code>{command}</code>
-      <Button size="small" tone="quiet" onClick={() => void copyText(command).then(setCopied)}>{copied ? 'Copied' : 'Copy'}</Button>
-    </div>
-  );
-}
-
 function Row({ c, now }: { c: ConnectorView; now: number }) {
   const heard = c.heard ? `heard ${ageLabel(c.heard, now)}${/^\d+[mh]$/.test(ageLabel(c.heard, now)) ? ' ago' : ''}` : undefined;
   const problem = c.problem ? `${c.problem}${c.failed > 0 ? ` (${c.failed} failed in the last hour)` : ''}` : undefined;
@@ -47,7 +37,7 @@ function Row({ c, now }: { c: ConnectorView; now: number }) {
       label={c.title}
       description={problem}
       tone={c.state === 'trouble' ? 'trouble' : undefined}
-      below={c.command && <><p className={styles.hint}>{HINT[c.state]}</p><Command command={c.command} /></>}
+      below={c.command && <><p className={styles.hint}>{HINT[c.state]}</p><CommandChip command={c.command} copy={copyText} /></>}
     >
       <span className={styles.state}>{SAID[c.state]}{heard ? ` · ${heard}` : ''}</span>
     </FormRow>
