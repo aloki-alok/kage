@@ -5,7 +5,7 @@ import type { Task } from '../../core/task.ts'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { EVENT } from '../../core/cron.ts'
+import { EVENT, REPLY } from '../../core/cron.ts'
 import { kageletMeasures } from '../kagelets/measures.ts'
 import { scheduler } from '../scheduler.ts'
 import { openStore } from '../store.ts'
@@ -564,6 +564,18 @@ test('a job keeps the tools it needs in the store, and tune_job changes them on 
   t.store.setJobState('j1', { ...t.store.jobState('j1'), missing: [dial] })
   t.s.tune('C1:5.5', 'j1', { needs: ['mcp__x__z'] }, 5)
   assert.equal(t.store.jobState('j1').missing, undefined, 'new needs start a fresh check, so no stale blocked line or false back DM')
+})
+test('tune_job moves a job that runs in its thread into its own lane, so its runs stop replaying the thread; a watch stays in its thread', () => {
+  const t = setup()
+  t.s.add('C1:5.5', { ...job, lane: false }, 0)
+  t.s.add('C1:5.5', { ...job, id: 'w1', cron: REPLY }, 0)
+  assert.equal(t.store.schedules().find(s => s.id === 'j1')!.lane, undefined)
+  assert.equal(t.s.tune('C1:5.5', 'j1', { lane: true, needs: ['mcp__x__y'] }, 1), undefined)
+  const moved = t.store.schedules().find(s => s.id === 'j1')!
+  assert.equal(moved.lane, true)
+  assert.deepEqual(moved.needs, ['mcp__x__y'])
+  assert.match(t.s.tune('C1:5.5', 'w1', { lane: true }, 2)!, /watch/)
+  assert.equal(t.store.schedules().find(s => s.id === 'w1')!.lane, undefined)
 })
 test('a job missing every tool it needs runs no turn, on the clock, on a wake or on run now, until a tool comes back; one with part of them still runs', () => {
   const t = setup()

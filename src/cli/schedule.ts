@@ -12,11 +12,11 @@ const USAGE = `Usage:
   kage schedule view <id>
   kage schedule rm|pause|resume <id>
   kage schedule pause-all|resume-all
-  kage schedule tune <id> [--cron "<5 fields>"] [--probe <command>] [--ignore <regex>]... [--reads <file>]... [--writes <file>]... [--needs <mcp tool>]...`
+  kage schedule tune <id> [--cron "<5 fields>"] [--probe <command>] [--ignore <regex>]... [--reads <file>]... [--writes <file>]... [--needs <mcp tool>]... [--lane]`
 const usage = (why?: string): never => { console.error(`${why ? `${why}\n` : ''}${USAGE}`); process.exit(2) }
 const many = { type: 'string', multiple: true } as const
 const one = { type: 'string' } as const
-const FLAGS = { thread: one, cron: one, channel: one, match: one, 'no-bots': { type: 'boolean' }, hook: { type: 'boolean' }, prompt: one, once: { type: 'boolean' }, probe: one, ignore: many, reads: many, writes: many, model: one, needs: many } as const
+const FLAGS = { thread: one, cron: one, channel: one, match: one, 'no-bots': { type: 'boolean' }, hook: { type: 'boolean' }, prompt: one, once: { type: 'boolean' }, probe: one, ignore: many, reads: many, writes: many, model: one, needs: many, lane: { type: 'boolean' } } as const
 
 const [verb = '', ...rest] = process.argv.slice(2)
 let parsed: ReturnType<typeof parseArgs<{ options: typeof FLAGS; allowPositionals: true }>>
@@ -49,8 +49,8 @@ async function addQuestion() {
 
 function tuneQuestion() {
   if (positionals.length !== 1) usage('kage schedule tune takes one job id.')
-  const change = { ...v.cron && { cron: v.cron }, ...v.probe && { command: v.probe }, ...probeParts, ...v.needs && { needs: v.needs } }
-  if (!Object.keys(change).length) usage('Give what changes: --cron, --probe, --ignore, --reads, --writes or --needs.')
+  const change = { ...v.cron && { cron: v.cron }, ...v.probe && { command: v.probe }, ...probeParts, ...v.needs && { needs: v.needs }, ...v.lane && { lane: true } }
+  if (!Object.keys(change).length) usage('Give what changes: --cron, --probe, --ignore, --reads, --writes, --needs or --lane.')
   return { action: 'tune', id: positionals[0], change }
 }
 

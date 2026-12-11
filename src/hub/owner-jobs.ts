@@ -17,7 +17,7 @@ const ask = z.discriminatedUnion('action', [
   z.object({ action: z.literal('add'), key: z.string(), spec }),
   z.object({ action: z.enum(['rm', 'pause', 'resume']), id: z.string() }),
   z.object({ action: z.enum(['pause-all', 'resume-all']) }),
-  z.object({ action: z.literal('tune'), id: z.string(), change: probe.partial().extend({ cron: z.string().optional(), needs: words.optional() }).strict() }),
+  z.object({ action: z.literal('tune'), id: z.string(), change: probe.partial().extend({ cron: z.string().optional(), needs: words.optional(), lane: z.literal(true).optional() }).strict() }),
 ])
 
 type Deps = {

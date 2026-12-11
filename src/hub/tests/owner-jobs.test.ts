@@ -62,6 +62,14 @@ test('add refuses a bad cron, a temp path, two triggers, an unknown thread and a
   assert.deepEqual(h.store.schedules(), [])
 })
 
+test('kage schedule tune --lane moves a job that runs in its thread into its own lane', () => {
+  const h = hub()
+  h.store.addSchedule({ id: 'old1', key: THREAD, cron: '0 9 * * *', prompt: 'daily check', recurring: true, fromOwner: true, created: 0, lastFired: 0 })
+  assert.equal(h.store.schedules()[0]!.lane, undefined)
+  assert.ok('text' in h.ask({ type: 'job', action: 'tune', id: 'old1', change: { lane: true } }))
+  assert.equal(h.store.schedules()[0]!.lane, true)
+})
+
 test('pause sets a job aside with its state, resume brings it back, rm removes it either way, and tune changes it', () => {
   const h = hub()
   const id = idIn((h.ask({ type: 'job', action: 'add', key: THREAD, spec: { cron: '*/5 * * * *', prompt: 'say what changed', probe: { command: 'gh pr list' } } }) as { text: string }).text)
