@@ -327,6 +327,23 @@ test('after harness.jobFreshEvery runs a lane starts a new session; 0 always res
   assert.deepEqual(t.ended, [lane])
 })
 
+test('a lane whose last run is over an hour old starts a new session, since its prompt cache is gone; 0 always resumes', () => {
+  const t = setup()
+  t.s.add('C1:5.5', job, at('2026-11-03T10:01:00'))
+  t.store.saveSessions({ [lane]: 'a' })
+  const runAt = (when: string) => { t.advance(at(when)); t.s.runNow('j1', at(when)) }
+  runAt('2026-11-03T10:02:00')
+  runAt('2026-11-03T11:01:00')
+  assert.deepEqual(t.ended, [])
+  runAt('2026-11-03T12:02:00')
+  assert.deepEqual(t.ended, [lane])
+  runAt('2026-11-03T12:30:00')
+  assert.deepEqual(t.ended, [lane])
+  t.fresh.every = 0
+  runAt('2026-11-04T12:02:00')
+  assert.deepEqual(t.ended, [lane])
+})
+
 test('a fresh lane session with no transcript starts with where the job\'s last posts are, as quoted data, never another job\'s or the thread\'s', () => {
   const t = setup()
   t.fresh.every = 1
