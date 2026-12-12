@@ -5,12 +5,13 @@ import { duePromises, promiseNote, shownRow } from '../core/promises.ts'
 import { mentionNote, unrepliedMentions } from '../core/mentions.ts'
 import { proposalLine, proposals, receiptLine } from '../core/trust.ts'
 import { retro, retroDue } from '../core/retro.ts'
+import { loginWarning, type ClaudeLogin } from '../core/claude-login.ts'
 import type { Ledgers } from '../runtime/ledger.ts'
 import type { Store } from '../runtime/store.ts'
 
 const readFile = (f: string) => { try { return readFileSync(f, 'utf8') } catch { return '' } }
 
-export function ownerDigests(o: { dir: string; ledgers: Ledgers; store: Store; placeOf: (key: string) => string; costTracked: boolean; expireHours: () => number; notify:(text: string) => Promise<boolean> }) {
+export function ownerDigests(o: { dir: string; ledgers: Ledgers; store: Store; placeOf: (key: string) => string; costTracked: boolean; expireHours: () => number; notify:(text: string) => Promise<boolean>; claudeLogin?: () => Promise<ClaudeLogin | undefined> }) {
   const DAILY = `${o.dir}/daily-sent`, RETRO = `${o.dir}/retro-sent`
   return {
     async dailyNote(now: number) {
@@ -30,10 +31,11 @@ export function ownerDigests(o: { dir: string; ledgers: Ledgers; store: Store; p
       const took = o.ledgers.text('trust-steps').split('\n').filter(Boolean).map(l => l.split('\t')).filter(([when = '']) => Date.parse(when) >= at - 24 * 3600_000 && Date.parse(when) < at).map(c => c.slice(1))
       const steps = receiptLine(took)
       const proposed = proposals(o.store.trustLines(), o.ledgers.text('trust-proposals'), now), propose = proposalLine(proposed)
-      const parts = [...waiting ? [waiting] : [], ...promises ? [promises] : [], ...mentions ? [mentions] : [], ...list(`Dropped after ${hours} h. Reply in its thread if one still matters`, expired), ...noCard ? [noCard] : [], ...released ? [released] : [], ...steps ? [steps] : [], ...propose ? [propose] : []]
+      const login = await o.claudeLogin?.(),loginEnds = login && loginWarning(login, now)
+      const parts = [...loginEnds ? [loginEnds] : [], ...waiting ? [waiting] : [], ...promises ? [promises] : [], ...mentions ? [mentions] : [], ...list(`Dropped after ${hours} h. Reply in its thread if one still matters`, expired), ...noCard ? [noCard] : [], ...released ? [released] : [], ...steps ? [steps] : [], ...propose ? [propose] : []]
       const sent = !parts.length || await o.notify(parts.join('\n\n'))
       if (!sent) return
-      const held = [inbox.length && `${inbox.length} waiting`, promised.length && `${promised.length} promises`, unreplied.length && `${unreplied.length} mentions`, expired.length && `${expired.length} dropped`, noCard && 'grants', released && 'held releases', steps && `${took.length} steps`, propose && `${proposed.length} proposals`].filter(Boolean).join(', ')
+      const held = [loginEnds && 'claude login', inbox.length && `${inbox.length} waiting`, promised.length && `${promised.length} promises`, unreplied.length && `${unreplied.length} mentions`, expired.length && `${expired.length} dropped`, noCard && 'grants', released && 'held releases', steps && `${took.length} steps`, propose && `${proposed.length} proposals`].filter(Boolean).join(', ')
       o.ledgers.event({ kind: 'daily-note', who: 'hub', trace: '', detail: `${today} ${parts.length ? `sent: ${held}` : 'nothing to say'}` })
       const still = new Set(expiredWaiting(o.ledgers.text('waiting'), now, hours * 3600_000).map(i => i.thread))
       for (const thread of gone) if (still.has(thread)) o.ledgers.add('waiting', ['expired', thread, '', ''])
