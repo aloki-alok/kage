@@ -12,7 +12,7 @@ export function markClaudeTokenSaved(dir: string, now = Date.now()) {
   renameSync(tmp, file)
 }
 
-function tokenSavedAt(dir: string): number | undefined {
+export function tokenSavedAt(dir: string): number | undefined {
   let text = ''
   try { text = readFileSync(savedFile(dir), 'utf8').trim() } catch { return }
   const savedAt = Date.parse(text)

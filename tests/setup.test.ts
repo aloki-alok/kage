@@ -1,7 +1,7 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
-import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -100,6 +100,17 @@ describe('kage setup checks the Claude login Kage will run on', () => {
     assert.equal(readFileSync(saved, 'utf8'), old)
     assert.equal((await w.run(['login'], 'sk-ant-oatTEST456\n')).code, 0)
     assert.notEqual(readFileSync(saved, 'utf8'), old)
+  })
+
+  test('pasting the same token again dates a token whose saved day is missing or unreadable', async () => {
+    const w = world(), saved = join(w.conf, 'claude-token-saved')
+    assert.equal((await w.run(['login'], 'sk-ant-oatTEST123\n')).code, 0)
+    rmSync(saved)
+    assert.equal((await w.run(['login'], 'sk-ant-oatTEST123\n')).code, 0)
+    assert.ok(existsSync(saved))
+    writeFileSync(saved, 'not a day')
+    assert.equal((await w.run(['login'], 'sk-ant-oatTEST123\n')).code, 0)
+    assert.ok(!Number.isNaN(Date.parse(readFileSync(saved, 'utf8'))))
   })
 })
 

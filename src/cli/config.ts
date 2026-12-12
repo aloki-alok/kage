@@ -3,7 +3,7 @@ import { tilde, type Config } from '../core/config.ts'
 import { SECRETS } from '../core/secret-prompt.ts'
 import { slackTransport } from '../core/slack-transport.ts'
 import { DIR, ENV_FILE } from './home.ts'
-import { markClaudeTokenSaved } from '../runtime/claude-login.ts'
+import { markClaudeTokenSaved, tokenSavedAt } from '../runtime/claude-login.ts'
 import { readSettings, setKey, updateConfig, updateSecrets } from '../runtime/config-files.ts'
 import { readFileSync } from 'node:fs'
 import { keyHelp, settingDocs, settingsOverview } from '../core/setting-docs.ts'
@@ -87,5 +87,5 @@ if (cmd === 'has') {
   if (!/^sk-ant-oat\S+$/.test(token)) die('Not a Claude login token: run claude setup-token and paste the sk-ant-oat... line it prints.')
   let previousToken: unknown
   updateSecrets(ENV_FILE, s => { previousToken = s.claudeToken; return { ...s, claudeToken: token } })
-  if (previousToken !== token) markClaudeTokenSaved(DIR)
+  if (previousToken !== token || tokenSavedAt(DIR) === undefined) markClaudeTokenSaved(DIR)
 } else die('Usage: config.ts get <key> | has <key> | check-slack <app|user|bot> | set <key> <value> | save <name> | save-claude | transport')
