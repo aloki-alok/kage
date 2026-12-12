@@ -30,7 +30,7 @@ case "$1" in
 esac
 `)
   exe(join(bin, 'curl'), '#!/bin/sh\ncat >/dev/null\necho \'{"ok":true,"user_id":"UTEST1"}\'\n')
-  exe(join(bin, 'claude'), '#!/bin/sh\n[ "$1" = auth ] && { echo "${FAKE_CLAUDE_STATUS:-}"; exit 0; }\necho 1.0.0\n')
+  exe(join(bin, 'claude'), '#!/bin/sh\n[ "$1" = auth ] && { echo "${FAKE_CLAUDE_STATUS:-}"; case "${FAKE_CLAUDE_STATUS:-}" in *\\"loggedIn\\":false*) exit 1 ;; esac; exit 0; }\necho 1.0.0\n')
   for (const b of ['open', 'xdg-open']) exe(join(bin, b), '#!/bin/sh\nexit 0\n')
   const run = (args: string[], stdin: string, extra: Record<string, string> = {}) => new Promise<{ code: number; out: string }>(res => {
     const p = execFile('/bin/bash', [join(dir, 'setup.sh'), ...args], {

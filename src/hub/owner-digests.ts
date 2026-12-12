@@ -31,7 +31,7 @@ export function ownerDigests(o: { dir: string; ledgers: Ledgers; store: Store; p
       const took = o.ledgers.text('trust-steps').split('\n').filter(Boolean).map(l => l.split('\t')).filter(([when = '']) => Date.parse(when) >= at - 24 * 3600_000 && Date.parse(when) < at).map(c => c.slice(1))
       const steps = receiptLine(took)
       const proposed = proposals(o.store.trustLines(), o.ledgers.text('trust-proposals'), now), propose = proposalLine(proposed)
-      const login = await o.claudeLogin?.(),loginEnds = login && loginWarning(login, now)
+      const login = await o.claudeLogin?.(), loginEnds = login && loginWarning(login, now)
       const parts = [...loginEnds ? [loginEnds] : [], ...waiting ? [waiting] : [], ...promises ? [promises] : [], ...mentions ? [mentions] : [], ...list(`Dropped after ${hours} h. Reply in its thread if one still matters`, expired), ...noCard ? [noCard] : [], ...released ? [released] : [], ...steps ? [steps] : [], ...propose ? [propose] : []]
       const sent = !parts.length || await o.notify(parts.join('\n\n'))
       if (!sent) return
