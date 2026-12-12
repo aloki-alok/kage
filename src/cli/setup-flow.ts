@@ -51,19 +51,19 @@ async function claudeLogin() {
   const hasToken = (() => { try { return !!readSettings(envFilePath()).secrets.claudeToken } catch { return false } })()
   const login = await readClaudeLogin({ dir: dirname(envFilePath()), hasToken })
   const line = login && loginLine(login, Date.now())
-  if (!keys || login?.kind === 'token') {
+  if (!keys || (login?.kind === 'token' && line?.kind === 'ok')) {
     if (line?.kind === 'ok') return done('Claude', line.text)
     return needs(line?.text ?? 'Claude Code gave no login status. Run claude setup-token, then kage login')
   }
-  const signedIn = login?.kind === 'login' && line?.kind !== 'fail'
+  const signedIn = login !== undefined && login.kind !== 'signed-out' && line?.kind !== 'fail'
   for (const l of [
-    `  ${v.you(MARK.you)}  ${'Claude'.padEnd(12)} ${v.dim(signedIn ? line!.text : 'not signed in')}`,
+    `  ${v.you(MARK.you)}  ${'Claude'.padEnd(12)} ${v.dim(signedIn ? line!.text : login?.kind === 'token' ? 'own login ended' : 'not signed in')}`,
     `  ${rail}  Give me my own Claude login, good for a year:`,
     `  ${rail}  ${v.dim('1')}  A browser opens. Sign in to the Claude account I should work as.`,
     `  ${rail}  ${v.dim('2')}  Copy the token it prints (${v.work('sk-ant-oat...')}) and paste it at the next prompt.`,
   ]) out(l)
   const answer = await ask(`  ${rail}  ${v.you('Enter to start')} ${signedIn ? v.dim('(s keeps your login)') : ''} `)
-  if (signedIn && answer.toLowerCase() === 's') return done('Claude', line!.text)
+  if (signedIn && answer.toLowerCase() === 's') return line!.kind === 'ok' ? done('Claude', line!.text) : needs(line!.text)
   const token = spawnSync('claude', ['setup-token'], { stdio: 'inherit' }).status === 0
     && await askSecret(`  ${rail}  Paste the token: `, SECRETS.claude, true)
   if (token && sh(['login'], token).ok) return done('Claude', 'own login saved, good for a year')
