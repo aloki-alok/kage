@@ -85,6 +85,7 @@ if (cmd === 'has') {
 } else if (cmd === 'save-claude') {
   const token = (await new Promise<string>(res => { let t = ''; process.stdin.on('data', d => t += d).on('end', () => res(t)) })).trim()
   if (!/^sk-ant-oat\S+$/.test(token)) die('Not a Claude login token: run claude setup-token and paste the sk-ant-oat... line it prints.')
-  updateSecrets(ENV_FILE, s => ({ ...s, claudeToken: token }))
-  markClaudeTokenSaved(DIR)
+  let previousToken: unknown
+  updateSecrets(ENV_FILE, s => { previousToken = s.claudeToken; return { ...s, claudeToken: token } })
+  if (previousToken !== token) markClaudeTokenSaved(DIR)
 } else die('Usage: config.ts get <key> | has <key> | check-slack <app|user|bot> | set <key> <value> | save <name> | save-claude | transport')

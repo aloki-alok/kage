@@ -92,6 +92,15 @@ describe('kage setup checks the Claude login Kage will run on', () => {
     for (const f of ['secrets.json', 'claude-token-saved']) assert.equal(statSync(join(w.conf, f)).mode & 0o777, 0o600, f)
     assert.ok(!r.out.includes('sk-ant-oatTEST123'), 'no token in the output')
   })
+  test('pasting the same token again keeps the day it was first saved, and a new token starts a new year', async () => {
+    const w = world(), saved = join(w.conf, 'claude-token-saved'), old = '2024-01-01T00:00:00.000Z'
+    assert.equal((await w.run(['login'], 'sk-ant-oatTEST123\n')).code, 0)
+    writeFileSync(saved, old)
+    assert.equal((await w.run(['login'], 'sk-ant-oatTEST123\n')).code, 0)
+    assert.equal(readFileSync(saved, 'utf8'), old)
+    assert.equal((await w.run(['login'], 'sk-ant-oatTEST456\n')).code, 0)
+    assert.notEqual(readFileSync(saved, 'utf8'), old)
+  })
 })
 
 describe('kage save writes the tokens to secrets.json, private, and keeps the other settings', () => {
