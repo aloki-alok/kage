@@ -21,6 +21,7 @@ function whoseAndFix(login: ClaudeLogin): [string, string] {
 export function loginWarning(login: ClaudeLogin, now: number): string | undefined {
   if (login.kind === 'signed-out') return `Claude Code is signed out, so Kage cannot work. ${NEW_TOKEN}`
   const endsAt = loginEndsAt(login)
+  if (login.kind === 'token' && endsAt === undefined) return `Kage's own Claude login was saved before Kage counted its year, so Kage cannot warn before it ends. ${NEW_TOKEN}`
   if (endsAt === undefined) return
   const [whose, fix] = whoseAndFix(login)
   if (endsAt <= now) return `${whose} ended on ${day(endsAt)}, so Kage cannot work. ${fix}`
@@ -32,7 +33,6 @@ export function loginLine(login: ClaudeLogin, now: number): Line {
   const warning = loginWarning(login, now)
   const endsAt = loginEndsAt(login)
   if (warning) return { kind: login.kind === 'signed-out' || (endsAt !== undefined && endsAt <= now) ? 'fail' : 'note', text: warning }
-  if (login.kind === 'token' && endsAt === undefined) return { kind: 'note', text: `Kage's own Claude login was saved before Kage counted its year, so Kage cannot warn before it ends. ${NEW_TOKEN}` }
   if (endsAt === undefined) return { kind: 'ok', text: 'Claude Code is signed in' }
   return { kind: 'ok', text: `${whoseAndFix(login)[0]} ends on ${day(endsAt)}` }
 }

@@ -162,4 +162,8 @@ describe('the daily note warns before the Claude login ends', () => {
     assert.deepEqual(notes, [])
     assert.match(logged, /nothing to say/)
   })
+  test('a token saved before Kage counted its year asks, in the note, to be saved again', async () => {
+    const { notes } = await noteFor({ kind: 'token' })
+    assert.match(notes[0]!, /saved before Kage counted its year.*Run claude setup-token, then kage login/)
+  })
 })

@@ -25,11 +25,11 @@ test('an ended token fails the doctor', () => {
   assert.equal(loginLine(ended, now).kind, 'fail')
 })
 
-test('a token saved before Kage counted the year gets a note to save it again, never a guess at its end', () => {
+test('a token saved before Kage counted the year gets a note to save it again in the doctor and the daily note, never a guess at its end', () => {
   const unknown: ClaudeLogin = { kind: 'token' }
-  assert.equal(loginWarning(unknown, now), undefined)
+  assert.match(loginWarning(unknown, now) ?? '', /cannot warn before it ends\. Run claude setup-token, then kage login/)
   assert.equal(loginLine(unknown, now).kind, 'note')
-  assert.match(loginLine(unknown, now).text, /kage login/)
+  assert.equal(loginLine(unknown, now).text, loginWarning(unknown, now))
 })
 
 test("the owner's own /login uses the end date Claude reports, and its fix is to sign in again", () => {
