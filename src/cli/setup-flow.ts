@@ -3,10 +3,13 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { createInterface } from 'node:readline/promises'
 import { validName } from '../core/gate.ts'
-import { fillSlackTokens, slackSlots, typeLines, type SlackSlots } from '../core/secret-prompt.ts'
+import { SECRETS, fillSlackTokens, slackSlots, typeLines, type SlackSlots } from '../core/secret-prompt.ts'
 import { slackTransport } from '../core/slack-transport.ts'
 import { FLICKER, MARK, besideWordmark, painter } from '../core/voice.ts'
 import { envFilePath, readSettings } from '../runtime/config-files.ts'
+import { readClaudeLogin } from '../runtime/claude-login.ts'
+import { askSecret } from '../runtime/terminal-secret.ts'
+import { loginLine } from '../core/claude-login.ts'
 
 const ROOT = join(import.meta.dirname, '../..')
 const keys = Boolean(process.stdin.isTTY), screen = Boolean(process.stdout.isTTY)
@@ -42,6 +45,30 @@ function tools() {
   const r = sh(['check'])
   if (!r.ok) stop(r.out.replace(/^.*?◆\s*/s, ''))
   done('Tools ready', r.out.replace(/^ok:\s*/, '').replace(/, /g, ' · '))
+}
+
+async function claudeLogin() {
+  const hasToken = (() => { try { return !!readSettings(envFilePath()).secrets.claudeToken } catch { return false } })()
+  const login = await readClaudeLogin({ dir: dirname(envFilePath()), hasToken })
+  const line = login && loginLine(login, Date.now())
+  if (!keys || login?.kind === 'token') {
+    if (line?.kind === 'ok') return done('Claude', line.text)
+    return needs(line?.text ?? 'Claude Code gave no login status. Run claude setup-token, then kage login')
+  }
+  const signedIn = login?.kind === 'login' && line?.kind !== 'fail'
+  for (const l of [
+    `  ${v.you(MARK.you)}  ${'Claude'.padEnd(12)} ${v.dim(signedIn ? line!.text : 'not signed in')}`,
+    `  ${rail}  Give me my own Claude login, good for a year:`,
+    `  ${rail}  ${v.dim('1')}  A browser opens. Sign in to the Claude account I should work as.`,
+    `  ${rail}  ${v.dim('2')}  Copy the token it prints (${v.work('sk-ant-oat...')}) and paste it at the next prompt.`,
+  ]) out(l)
+  const answer = await ask(`  ${rail}  ${v.you('Enter to start')} ${signedIn ? v.dim('(s keeps your login)') : ''} `)
+  if (signedIn && answer.toLowerCase() === 's') return done('Claude', line!.text)
+  const token = spawnSync('claude', ['setup-token'], { stdio: 'inherit' }).status === 0
+    && await askSecret(`  ${rail}  Paste the token: `, SECRETS.claude, true)
+  if (token && sh(['login'], token).ok) return done('Claude', 'own login saved, good for a year')
+  if (!signedIn) stop('No Claude login yet. Run claude setup-token, then kage login, then kage setup again.')
+  needs('Not saved, so I use your login for now. kage login saves one later.')
 }
 
 async function name(): Promise<string> {
@@ -176,6 +203,7 @@ if (connected(dirname(envFilePath()))) {
 }
 gap()
 tools(); gap()
+await claudeLogin(); gap()
 const nameIs = await name(); gap()
 await slackApp(nameIs); gap()
 await save(nameIs); gap()
