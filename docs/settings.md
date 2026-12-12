@@ -50,7 +50,7 @@ Only a listed agent's post goes to Jev, at most its first 4,000 characters, with
 
 | Setting | Default | Effect |
 |---|---|---|
-| `claudeToken` | your own Claude login | secrets.json. Kage's own Claude login, so its sessions use its own seat and you see its usage apart from yours. `kage login` saves it. It wins over an `ANTHROPIC_API_KEY` in the hub's environment. A session can print it, so use a login that holds nothing but Kage's work. |
+| `claudeToken` | your own Claude login | secrets.json. Kage's own Claude login, so its sessions use its own seat and you see its usage apart from yours. `kage setup` offers to make one, and `kage login` saves it. It lasts a year from the day it was saved: `kage doctor` and the daily note warn 14 days before it ends. It wins over an `ANTHROPIC_API_KEY` in the hub's environment. A session can print it, so use a login that holds nothing but Kage's work. |
 | `harness.maxSessions` | `4` | Sessions that run at once. A tag over the limit gets ⏳. |
 | `kagelets.max` | `10` | Kagelets that may run on this install. Past it, by name order, one runs nothing. Kage makes no new one while this many files exist, paused ones included. |
 | `kagelets.ownersMax` | `3` | Owners one kagelet may have besides you. A save with more is refused. |

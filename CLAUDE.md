@@ -19,9 +19,10 @@ Each step ends with a check. Go to the next step only when the check passes.
    osascript -e "tell application \"Terminal\" to do script \"cd '$PWD' && ./setup.sh setup\"" -e 'tell application "Terminal" to activate'
    ```
    On Linux, ask them to run `kage setup` in a new terminal. Then tell the person what the window does:
-   1. It asks for the name they tag in Slack. Enter keeps `kage`.
-   2. It opens Slack with the app filled in and lists the clicks: **Next** and **Create**, an app-level token with the scope `connections:write`, then **Install App > Install to Workspace > Allow**. If Slack says the app needs approval, a workspace admin approves it once.
-   3. They paste the three tokens into one hidden prompt, in any order. Kage then starts and waits for Slack.
+   1. It offers Kage its own Claude login, good for a year: a browser opens, they sign in to the Claude account Kage should work as, and paste the token it prints into the hidden prompt. If they are already signed in to Claude Code, `s` keeps that login.
+   2. It asks for the name they tag in Slack. Enter keeps `kage`.
+   3. It opens Slack with the app filled in and lists the clicks: **Next** and **Create**, an app-level token with the scope `connections:write`, then **Install App > Install to Workspace > Allow**. If Slack says the app needs approval, a workspace admin approves it once.
+   4. They paste the three tokens into one hidden prompt, in any order. Kage then starts and waits for Slack.
 
    Check: ask the person to tell you when the window ends with `Connected to Slack. Tag @<name> in any thread to try it.` If it stops on an error, the line names the fix.
 
