@@ -1,7 +1,7 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
-import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -16,7 +16,7 @@ function world() {
   copyFileSync(join(REPO, 'setup.sh'), join(dir, 'setup.sh'))
   for (const f of ['manifest.ts', 'config.ts', 'home.ts', 'update.ts', 'voice.ts', 'output.ts', 'setup-flow.ts']) copyFileSync(join(REPO, 'src', 'cli', f), join(dir, 'src', 'cli', f))
   mkdirSync(join(dir, 'src', 'runtime'), { recursive: true })
-  for (const f of ['config-files.ts', 'tailscale.ts', 'hub-client.ts', 'owner-key.ts', 'self-update.ts']) copyFileSync(join(REPO, 'src', 'runtime', f), join(dir, 'src', 'runtime', f))
+  for (const f of ['config-files.ts', 'tailscale.ts', 'hub-client.ts', 'owner-key.ts', 'self-update.ts', 'claude-login.ts', 'terminal-secret.ts']) copyFileSync(join(REPO, 'src', 'runtime', f), join(dir, 'src', 'runtime', f))
   symlinkSync(join(REPO, 'node_modules'), join(dir, 'node_modules'))
   for (const f of readdirSync(join(REPO, 'src', 'core')).filter(f => f.endsWith('.ts'))) cpSync(join(REPO, 'src', 'core', f), join(dir, 'src', 'core', f))
   const env = join(conf, 'env')
@@ -30,7 +30,7 @@ case "$1" in
 esac
 `)
   exe(join(bin, 'curl'), '#!/bin/sh\ncat >/dev/null\necho \'{"ok":true,"user_id":"UTEST1"}\'\n')
-  exe(join(bin, 'claude'), '#!/bin/sh\necho 1.0.0\n')
+  exe(join(bin, 'claude'), '#!/bin/sh\n[ "$1" = auth ] && { echo "${FAKE_CLAUDE_STATUS:-}"; case "${FAKE_CLAUDE_STATUS:-}" in *\\"loggedIn\\":false*) exit 1 ;; esac; exit 0; }\necho 1.0.0\n')
   for (const b of ['open', 'xdg-open']) exe(join(bin, b), '#!/bin/sh\nexit 0\n')
   const run = (args: string[], stdin: string, extra: Record<string, string> = {}) => new Promise<{ code: number; out: string }>(res => {
     const p = execFile('/bin/bash', [join(dir, 'setup.sh'), ...args], {
@@ -71,6 +71,46 @@ describe('kage setup ends with Kage running and connected, not with a list of st
     const r = await w.run(['setup'], ANSWERS, { FAKE_NO_CONNECT: '1' })
     assert.notEqual(r.code, 0)
     assert.match(r.out, /kage doctor/)
+  })
+})
+
+describe('kage setup checks the Claude login Kage will run on', () => {
+  test('signed out, it names the two commands that give Kage its own login', async () => {
+    const r = await world().run(['setup'], ANSWERS, { FAKE_CLAUDE_STATUS: '{"loggedIn":false}' })
+    assert.match(r.out, /Claude Code is signed out, so Kage cannot work\. Run claude setup-token, then kage login/)
+  })
+  test('signed in with claude auth login, it shows the day that login ends', async () => {
+    const r = await world().run(['setup'], ANSWERS, { FAKE_CLAUDE_STATUS: '{"loggedIn":true,"loginExpiresAt":"2099-01-08T16:36:45.991Z"}' })
+    assert.equal(r.code, 0, r.out)
+    assert.match(r.out, /Claude +your Claude login ends on 2099-01-08/)
+  })
+  test('kage login saves the token and the day it was saved, both private, and never prints the token', async () => {
+    const w = world()
+    const r = await w.run(['login'], 'sk-ant-oatTEST123\n')
+    assert.equal(r.code, 0, r.out)
+    assert.equal(JSON.parse(readFileSync(join(w.conf, 'secrets.json'), 'utf8')).claudeToken, 'sk-ant-oatTEST123')
+    for (const f of ['secrets.json', 'claude-token-saved']) assert.equal(statSync(join(w.conf, f)).mode & 0o777, 0o600, f)
+    assert.ok(!r.out.includes('sk-ant-oatTEST123'), 'no token in the output')
+  })
+  test('pasting the same token again keeps the day it was first saved, and a new token starts a new year', async () => {
+    const w = world(), saved = join(w.conf, 'claude-token-saved'), old = '2024-01-01T00:00:00.000Z'
+    assert.equal((await w.run(['login'], 'sk-ant-oatTEST123\n')).code, 0)
+    writeFileSync(saved, old)
+    assert.equal((await w.run(['login'], 'sk-ant-oatTEST123\n')).code, 0)
+    assert.equal(readFileSync(saved, 'utf8'), old)
+    assert.equal((await w.run(['login'], 'sk-ant-oatTEST456\n')).code, 0)
+    assert.notEqual(readFileSync(saved, 'utf8'), old)
+  })
+
+  test('pasting the same token again dates a token whose saved day is missing or unreadable', async () => {
+    const w = world(), saved = join(w.conf, 'claude-token-saved')
+    assert.equal((await w.run(['login'], 'sk-ant-oatTEST123\n')).code, 0)
+    rmSync(saved)
+    assert.equal((await w.run(['login'], 'sk-ant-oatTEST123\n')).code, 0)
+    assert.ok(existsSync(saved))
+    writeFileSync(saved, 'not a day')
+    assert.equal((await w.run(['login'], 'sk-ant-oatTEST123\n')).code, 0)
+    assert.ok(!Number.isNaN(Date.parse(readFileSync(saved, 'utf8'))))
   })
 })
 

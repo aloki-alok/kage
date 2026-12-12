@@ -240,7 +240,7 @@ describe('protectConfig: what the sandbox and the file rules close', () => {
   })
   test('a name the hub reads when it is absent (crons-import.json, waha, threads.json) cannot be created, though the folder lacks it now', () => {
     const deny = w.sandbox!.filesystem.denyWrite
-    for (const n of ['crons-import.json*', 'waha', 'threads.json*', 'afk.json*', 'github-threads.json*', 'mail-threads.json*', 'kage.db*', 'hub.lock', 'router.sock']) assert.ok(deny.includes(`${real(dir)}/${n}`), n)
+    for (const n of ['crons-import.json*', 'waha', 'threads.json*', 'afk.json*', 'github-threads.json*', 'mail-threads.json*', 'kage.db*', 'hub.lock', 'router.sock', 'claude-token-saved*']) assert.ok(deny.includes(`${real(dir)}/${n}`), n)
   })
   test('every name the code builds under the config folder with ${DIR}/, ${CONF}/ or ${o.dir}/ is on that list or is files/ or memory/', () => {
     const root = new URL('../../../', import.meta.url).pathname

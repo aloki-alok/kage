@@ -7,6 +7,7 @@ import { openWaiting } from '../../core/ledgers.ts'
 import { ownerDigests } from '../owner-digests.ts'
 import { duePromises, promiseRow } from '../../core/promises.ts'
 import type { Store } from '../../runtime/store.ts'
+import type { ClaudeLogin } from '../../core/claude-login.ts'
 
 const now = Date.parse('2026-11-10T05:10:00Z')
 const fakeStore = () => { const kept = new Map<string, unknown>(); return { trustLines: () => [], save: (k: string, v: unknown) => void kept.set(k, v), load: (k: string) => kept.get(k) } as unknown as Store }
@@ -141,5 +142,28 @@ describe('a mention the owner left unanswered for 2 hours is in the note once (#
     assert.match(notes[0]!, /Mentioned, no reply from you \(1\)\*\n• <@UTEAM0001> in C1:1\.1: <@UOWNER001> billing bug\?/)
     assert.doesNotMatch(notes[0]!, /deploy window/)
     assert.match(ledgers.text('mentions'), /\tshown\tC1:1\.1/)
+  })
+})
+
+describe('the daily note warns before the Claude login ends', () => {
+  const noteFor = async (login: ClaudeLogin) => {
+    const dir = mkdtempSync(`${tmpdir()}/digests-`), notes: string[] = [], ledgers = openLedgers(dir, () => '2026-11-10T05:00:00Z')
+    await ownerDigests({ dir, ledgers, store: fakeStore(), placeOf: k => k, costTracked: false, expireHours: () => 72,
+      notify: async t => { notes.push(t); return true }, claudeLogin: async () => login }).dailyNote(now)
+    return { notes, logged: ledgers.events('2026-11-10').filter(e => e.kind === 'daily-note').map(e => e.detail).join() }
+  }
+  test('a token 10 days from its end is named in the note with its fix, even on a day with nothing else', async () => {
+    const { notes, logged } = await noteFor({ kind: 'token', savedAt: now - 355 * 86_400_000 })
+    assert.match(notes[0]!, /Kage's own Claude login ends on 2026-11-20, in 10 days\. Run claude setup-token, then kage login/)
+    assert.match(logged, /sent: claude login/)
+  })
+  test('a login far from its end adds nothing', async () => {
+    const { notes, logged } = await noteFor({ kind: 'token', savedAt: now - 10 * 86_400_000 })
+    assert.deepEqual(notes, [])
+    assert.match(logged, /nothing to say/)
+  })
+  test('a token saved before Kage counted its year asks, in the note, to be saved again', async () => {
+    const { notes } = await noteFor({ kind: 'token' })
+    assert.match(notes[0]!, /saved before Kage counted its year.*Run claude setup-token, then kage login/)
   })
 })
