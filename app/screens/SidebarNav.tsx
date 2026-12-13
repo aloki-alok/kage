@@ -24,13 +24,13 @@ type Open = { selected?: string; onSelect: (row: SideRow) => void };
 const THREAD_GLYPHS: readonly RowMark[] = ['channel', 'dm', 'mail', 'call', 'siri', 'meet', 'code'];
 const TILE: Record<'job' | 'kagelet' | 'connector', GlyphName> = { job: 'sched', kagelet: 'siri', connector: 'plug' };
 
-function lead(row: SideRow): ReactNode {
-  if (row.kind === 'job') return <GlyphTile name={row.mark === 'watch' ? 'watch' : TILE.job} />;
-  if (row.kind === 'kagelet' || row.kind === 'connector') return <GlyphTile name={TILE[row.kind]} />;
-  const logo = logoFor(row.connector ?? '');
-  if (logo) return <LogoTile src={logo} />;
-  const glyph = THREAD_GLYPHS.find(g => g === row.mark);
-  return glyph ? <GlyphTile name={glyph as GlyphName} /> : <KageAvatar />;
+function lead(row: SideRow, unread = false): ReactNode {
+  const tile = row.kind === 'job' ? <GlyphTile name={row.mark === 'watch' ? 'watch' : TILE.job} />
+    : row.kind === 'kagelet' || row.kind === 'connector' ? <GlyphTile name={TILE[row.kind]} />
+    : logoFor(row.connector ?? '') ? <LogoTile src={logoFor(row.connector ?? '')!} />
+    : THREAD_GLYPHS.includes(row.mark) ? <GlyphTile name={row.mark as GlyphName} />
+    : <KageAvatar />;
+  return unread ? <span className={styles.unreadWrap}>{tile}<i className={styles.unreadDot} /></span> : tile;
 }
 
 function meta(row: SideRow): ReactNode {
@@ -47,10 +47,12 @@ type Rows = Open & { manage: Manage; archived?: boolean; activeId?: string };
 
 function Row({ row, selected, activeId, onSelect, manage, archived = false }: { row: SideRow } & Rows) {
   const menu = manage.menuFor(row, archived);
+  const seen = Number(readPref(`kage.seen.${row.key}`) ?? 0);
+  const unread = row.kind === 'chat' && row.at !== undefined && row.at > seen && rowId(row) !== selected;
   return (
     <SidebarRow
       flip={rowId(row)}
-      lead={lead(row)} name={row.title} sub={row.sub} meta={meta(row)} current={rowId(row) === selected || rowId(row) === activeId}
+      lead={lead(row, unread)} name={row.title} sub={row.sub} meta={meta(row)} current={rowId(row) === selected || rowId(row) === activeId}
       paused={row.muted === true} archived={archived} leaving={manage.leaving.has(row.key)}
       menu={menu} renaming={manage.renaming === row.key} onRename={title => manage.rename(row, title)}
       onSelect={() => onSelect(row)}
@@ -84,15 +86,14 @@ function TodayRows({ group, ...open }: { group: Sidebar['chats'][number] } & Row
 }
 
 function ChatGroups({ sidebar, ...open }: { sidebar: Sidebar } & Rows) {
-  const working = sidebar.chats.filter(g => g.title === 'Working');
-  const today = sidebar.chats.filter(g => g.title === 'Today');
-  const older = sidebar.chats.filter(g => g.title === 'This week' || g.title === 'Older').flatMap(g => g.rows);
+  const waiting = sidebar.chats.filter(g => g.title === 'Waiting');
+  const threads = sidebar.chats.filter(g => g.title === 'Threads');
+  const rest = sidebar.chats.filter(g => g.title !== 'Waiting' && g.title !== 'Threads');
   return (
     <>
-      {sidebar.needs.length > 0 && <SideGroup title="Needs you" count={sidebar.needs.length}><Rows rows={sidebar.needs} {...open} /></SideGroup>}
-      {working.map(g => g.rows.length ? <SideGroup key={g.title} title={g.title} count={g.rows.length}><Rows rows={pinnedFirst(g.rows)} {...open} /></SideGroup> : null)}
-      {today.map(g => <TodayRows key={g.title} group={g} {...open} />)}
-      <QuietRows rows={older} label="older chats" {...open} />
+      {waiting.map(g => g.rows.length ? <SideGroup key={g.title} title={g.title} count={g.rows.length}><Rows rows={g.rows} {...open} /></SideGroup> : null)}
+      {threads.map(g => <TodayRows key={g.title} group={g} {...open} />)}
+      {rest.map(g => g.rows.length ? <SideGroup key={g.title} title={g.title} count={g.rows.length}><Rows rows={pinnedFirst(g.rows)} {...open} /></SideGroup> : null)}
     </>
   );
 }
@@ -103,7 +104,7 @@ function QuietRows({ rows, label, archived = false, ...open }: { rows: SideRow[]
   const { shown, hidden } = capRows(rows, 0, open.selected);
   const visible = all ? rows : shown;
   const toggle = hidden > 0 && <SideMore label={all ? `Hide ${label}` : `Show ${hidden} ${label}`} onClick={() => setAll(a => !a)} />;
-  if (!visible.length) return toggle || null;
+  if (!visible.length) return <SideGroup title={label[0]!.toUpperCase() + label.slice(1)} count={rows.length}>{toggle}</SideGroup>;
   return <SideGroup title={label[0]!.toUpperCase() + label.slice(1)} count={rows.length}><Rows rows={visible} archived={archived} {...open} />{toggle}</SideGroup>;
 }
 
@@ -164,14 +165,14 @@ function SidebarBody({ nav, sidebar, home, manage, complete = true, onConnectors
   const sections = sidebarSections(sidebar);
   const [hi, setHi] = useState(0);
   const flipRef = useRef<HTMLDivElement>(null);
-  useFlip(flipRef, sections.elsewhere.map(r => r.key).join('|'));
+  useFlip(flipRef, [...sidebar.chats.flatMap(g => g.rows), ...sections.archived].map(r => rowId(r)).join('|'));
   useEffect(() => { setHi(0); }, [nav.query]);
   const activeId = found?.[hi] ? rowId(found[hi]!) : undefined;
   useEffect(() => {
     if (!activeId) return;
     flipRef.current?.querySelector(`[data-flip="${CSS.escape(activeId)}"]`)?.scrollIntoView({ block: 'nearest' });
   }, [activeId]);
-  const rows = { ...open, manage, activeId };
+  const rows = { ...open, manage, activeId, onSelect: (r: SideRow) => (r.kind === 'connector' ? onConnectors() : open.onSelect(r)) };
   const main = sidebar.pinned;
   function searchKey(event: ReactKeyboardEvent<HTMLInputElement>) {
     if (!found?.length) return;
@@ -203,8 +204,6 @@ function SidebarBody({ nav, sidebar, home, manage, complete = true, onConnectors
         <>
           <SidebarRow flip={rowId(main)} lead={<KageAvatar />} name={NAME} sub={homeLine(home)} meta={meta(main)} current={open.selected === rowId(main)} onSelect={() => open.onSelect(main)} />
           <ChatGroups sidebar={sidebar} {...rows} />
-          <QuietRows rows={sections.kagelets} label="kagelets" {...rows} />
-          <QuietRows rows={sidebar.jobs} label="jobs" {...rows} />
           <QuietRows rows={sections.archived} label="archived" archived {...rows} />
         </>
       )}

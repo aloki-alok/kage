@@ -16,8 +16,8 @@ test('chats group as Today, This week and Older, newest first, each titled by it
   ]
   const { chats } = readSidebar(empty, { type: 'threads', rows }, NOW)
   assert.deepEqual(chats.map(g => [g.title, g.rows.map(r => r.key)]), [['Working', ['C0TEST1:2.2']], ['Today', ['wa:1']], ['This week', ['mail:1']], ['Older', ['voice:1']]])
-  assert.deepEqual(chats[0]!.rows[0], { kind: 'chat', key: 'C0TEST1:2.2', title: 'why did builds drop', sub: '#ops', place: '#ops', mark: 'work', connector: 'slack', meta: '5m', opens: ['C0TEST1:2.2'] })
-  assert.deepEqual(chats[1]!.rows[0], { kind: 'chat', key: 'wa:1', title: 'Asha', sub: 'WhatsApp', place: 'Asha', mark: 'needs', connector: 'whatsapp', meta: '2h', opens: ['wa:1'] })
+  assert.deepEqual(chats[0]!.rows[0], { kind: 'chat', key: 'C0TEST1:2.2', title: 'why did builds drop', sub: '#ops', place: '#ops', mark: 'work', connector: 'slack', meta: '5m', opens: ['C0TEST1:2.2'], at: NOW - 5 * MIN })
+  assert.deepEqual(chats[1]!.rows[0], { kind: 'chat', key: 'wa:1', title: 'Asha', sub: 'WhatsApp', place: 'Asha', mark: 'needs', connector: 'whatsapp', meta: '2h', opens: ['wa:1'], at: NOW - 2 * HOUR })
 })
 
 test('every chat Kage is working on sits in Working at the top, however old it is', () => {
@@ -249,7 +249,8 @@ const withChats = (...rows: SideRow[]): Sidebar => ({ ...empty, chats: [{ title:
 test('what waits on the owner marks the chat it belongs to, and leaves the other chats as they were', () => {
   const s = { ...withChats(chat('C0TEST1:1.1', 'Billing fix'), chat('mac:m1', 'Dials'), chat('mac:m2', 'Quiet')), needs: [ask('C0TEST1:1.1', 'Merge PR 2391?')] }
   const sidebar = waitingSidebar(s, [card('c1', 'mac:m1', 5)])
-  assert.deepEqual(sidebar.chats[0]!.rows.map(r => [r.key, r.mark]), [['C0TEST1:1.1', 'needs'], ['mac:m1', 'needs'], ['mac:m2', 'channel']])
+  assert.deepEqual(sidebar.chats.flatMap(g => g.rows).map(r => [r.key, r.mark]), [['C0TEST1:1.1', 'needs'], ['mac:m1', 'needs'], ['mac:m2', 'channel']])
+  assert.equal(sidebar.chats[0]!.title, 'Waiting')
   assert.deepEqual(sidebar.needs, [])
 })
 
@@ -269,9 +270,9 @@ test('a question in a thread with no chat row gets one row, headlined by the que
 
 test('a waiting question retitles a chat row with a weak title, and the sub line counts its waits', () => {
   const weak = { ...chat('D0TEST1:1.1', 'check'), sub: 'DM with Kage', place: 'DM with Kage' }
-  const s = { ...withChats(weak), needs: [{ ...ask('D0TEST1:1.1', 'WhatsApp MCP: add to the export, or build it?', 'DM with Kage'), at: 9 }, { ...ask('D0TEST1:1.1', 'And the build?', 'DM with Kage'), at: 5 }] }
-  const sidebar = waitingSidebar(s, [])
-  assert.deepEqual(sidebar.chats[0]!.rows.map(r => [r.title, r.sub, r.mark]), [['WhatsApp MCP: add to the export, or build it?', 'DM with Kage · 2 waiting on you', 'needs']])
+  const s = { ...withChats(weak), needs: [{ ...ask('D0TEST1:1.1', 'WhatsApp MCP: add to the export, or build it?', 'DM with Kage'), at: 9000 }, { ...ask('D0TEST1:1.1', 'And the build?', 'DM with Kage'), at: 5000 }] }
+  const sidebar = waitingSidebar(s, [], 10_000)
+  assert.deepEqual(sidebar.chats[0]!.rows.map(r => [r.title, r.sub, r.mark]), [['WhatsApp MCP: add to the export, or build it?', 'DM with Kage · question · now · 2 waiting', 'needs']])
   assert.deepEqual(sidebar.needs, [])
 })
 

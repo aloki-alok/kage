@@ -256,6 +256,7 @@ test('thread rows keep saved places and timestamps and use the board state', () 
   assert.equal('topic' in threadRows(saved, live, () => undefined)[0]!, false)
   const stored = saved.map(r => r.key === 'C0TEST1:1.1' ? { ...r, topic: 'merge the pricing experiment' } : r)
   assert.equal(threadRows(stored, live, () => 'This thread grew long so it')[1]?.topic, 'merge the pricing experiment')
+  assert.equal(threadRows(saved, live, undefined, {}, k => (k === 'C0TEST1:1.1' ? 'Checks are green' : undefined))[1]?.preview, 'Checks are green')
 })
 
 test('schedule rows keep the CLI fields for active, watching and paused jobs', () => {

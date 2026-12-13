@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { topicReader } from '../topics.ts'
+import { previewReader, topicReader } from '../topics.ts'
 
 test('a session whose transcript appears after its row gets its topic on a later look (#257 review)', () => {
   const dir = mkdtempSync(join(tmpdir(), 'kage-topics-'))
@@ -12,4 +12,17 @@ test('a session whose transcript appears after its row gets its topic on a later
   writeFileSync(join(dir, 's1.jsonl'), JSON.stringify({ type: 'user', message: { content: '<channel source="kage">\nTask from Sam: count the open P1s today please' } }) + '\n')
   assert.equal(topicFor('s1', 5_000), undefined, 'a miss is not read again at once')
   assert.equal(topicFor('s1', 11_000), 'count the open P1s today please')
+})
+
+test('the preview is the last line Kage spoke, and it follows new lines', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kage-preview-'))
+  const previewOf = previewReader(dir)
+  const ask = JSON.stringify({ type: 'user', message: { content: 'Task from Sam: check it' } })
+  const note = JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: 'Working on it now' }] } })
+  const reply = JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 't1', name: 'mcp__kage__reply', input: { text: 'Checks are green. Merging now.' } }] } })
+  writeFileSync(join(dir, 's2.jsonl'), [ask, note].join('\n') + '\n')
+  assert.equal(previewOf('s2'), 'Working on it now')
+  writeFileSync(join(dir, 's2.jsonl'), [ask, note, reply].join('\n') + '\n')
+  assert.equal(previewOf('s2'), 'Checks are green. Merging now.')
+  assert.equal(previewOf('missing'), undefined)
 })
