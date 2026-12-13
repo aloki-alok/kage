@@ -30,3 +30,4 @@
 @media (prefers-reduced-motion: reduce) {
   .lightbox, .toast { animation: fade 160ms ease-out; }
 }
+.lightboxClose:focus-visible img { outline: 2px solid var(--ring); outline-offset: 3px; }

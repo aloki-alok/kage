@@ -15,14 +15,14 @@ const spec = z.object({
 }).strict()
 const ask = z.discriminatedUnion('action', [
   z.object({ action: z.literal('add'), key: z.string(), spec }),
-  z.object({ action: z.enum(['rm', 'pause', 'resume']), id: z.string() }),
+  z.object({ action: z.enum(['rm', 'pause', 'resume', 'run']), id: z.string() }),
   z.object({ action: z.enum(['pause-all', 'resume-all']) }),
   z.object({ action: z.literal('tune'), id: z.string(), change: probe.partial().extend({ cron: z.string().optional(), needs: words.optional() }).strict() }),
 ])
 
 type Deps = {
   store: Store; dir: string
-  jobs: { add(key: string, j: NewJob, now: number): string | undefined; remove(key: string, id: string): void; restore(s: Schedule): void; hookUrl(id: string): string | undefined }
+  jobs: { add(key: string, j: NewJob, now: number): string | undefined; remove(key: string, id: string): void; restore(s: Schedule): void; hookUrl(id: string): string | undefined; runNow?(id: string, now: number): string | undefined }
   tune: (key: string, id: string, t: TuneArg, now: number) => string | undefined
 }
 type Paused = Record<string, { job: Schedule; state: JobState; at: number; byPauseAll?: true }>
@@ -61,6 +61,12 @@ function rm(d: Deps, id: string): Answer {
   return { text: `Removed ${id}.` }
 }
 
+function runJob(d: Deps, id: string): Answer {
+  if (paused(d)[id]) return { refused: `no job ${id} runs: resume it first` }
+  const no = d.jobs.runNow?.(id, Date.now())
+  return no ? { refused: no } : { text: `Running ${id} now.` }
+}
+
 function pauseAll(d: Deps): Answer {
   const jobs = d.store.schedules()
   if (!jobs.length) return { text: 'No job runs, so nothing was paused.' }
@@ -96,7 +102,7 @@ export function ownerJobs(d: Deps) {
     const a = r.data
     if (a.action === 'add') return add(a.key, a.spec)
     if (!('id' in a)) return a.action === 'pause-all' ? pauseAll(d) : resumeAll(d)
-    if (a.action !== 'tune') return { pause, resume, rm }[a.action](d, a.id)
+    if (a.action !== 'tune') return { pause, resume, rm, run: runJob }[a.action](d, a.id)
     const s = find(d, a.id)
     if (!s) return { refused: `no job ${a.id} runs${paused(d)[a.id] ? ': resume it first' : ''}` }
     const no = d.tune(s.key, a.id, a.change, Date.now())

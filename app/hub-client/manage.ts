@@ -2,11 +2,11 @@ import { postJson } from './fetch.ts';
 import { whyRefused } from './chat.ts';
 import type { SideRow } from './sidebar.ts';
 
-export type ManageVerb = 'rename' | 'pin' | 'unpin' | 'mute' | 'unmute' | 'archive' | 'restore' | 'delete' | 'pause' | 'resume';
+export type ManageVerb = 'rename' | 'pin' | 'unpin' | 'mute' | 'unmute' | 'archive' | 'restore' | 'delete' | 'pause' | 'resume' | 'run';
 export type ManageResult = { ok: true } | { ok: false; why: string; gone: boolean };
 
 export function manageVerbs(row: SideRow, archived: boolean): ManageVerb[] {
-  if (row.kind === 'job') return [row.info?.kind === 'job' && row.info.paused ? 'resume' : 'pause'];
+  if (row.kind === 'job') return row.info?.kind === 'job' && row.info.paused ? ['resume'] : ['run', 'pause'];
   if (row.kind === 'kagelet') {
     if (archived) return ['restore'];
     const state = row.info?.kind === 'kagelet' ? row.info.state : 'runs';

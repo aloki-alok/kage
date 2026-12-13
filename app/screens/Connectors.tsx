@@ -8,7 +8,7 @@ import { Switch } from '../design/Switch.tsx';
 import type { SettingsState } from './useSettings.ts';
 import { Skeleton, Banner } from '../design/Feedback.tsx';
 import { Spinner } from '../design/Mark.tsx';
-import { connectConnector, connectorNote, connectorSections, fetchConnectors, rowEnd, type ConnectorState, type ConnectorView } from '../hub-client/connectors.ts';
+import { connectConnector, connectorNote, connectorSections, disconnectConnector, fetchConnectors, rowEnd, type ConnectorState, type ConnectorView } from '../hub-client/connectors.ts';
 import { ageLabel } from '../hub-client/sidebar.ts';
 import { WhatsappLink } from './WhatsappLink.tsx';
 import styles from './Connectors.module.css';
@@ -67,12 +67,17 @@ function useConnecting(list: ConnectorView[] | 'failed' | undefined) {
     setStarted(s => Object.fromEntries(Object.entries(s).filter(([n]) => n !== name)));
     setWhy(got.why);
   }, []);
-  return { waiting: Object.keys(started), timedOut, why, connect, cancel };
+  const disconnect = useCallback(async (name: string) => {
+    setWhy(undefined);
+    const got = await disconnectConnector(name);
+    if (!got.ok) setWhy(got.why);
+  }, []);
+  return { waiting: Object.keys(started), timedOut, why, connect, cancel, disconnect };
 }
 
-type RowProps = { c: ConnectorView; now: number; waiting: boolean; timedOut: boolean; onConnect: (name: string) => void; onCancel: (name: string) => void; onLink: () => void };
+type RowProps = { c: ConnectorView; now: number; waiting: boolean; timedOut: boolean; onConnect: (name: string) => void; onDisconnect: (name: string) => void; onCancel: (name: string) => void; onLink: () => void };
 
-function Row({ c, now, waiting, timedOut, onConnect, onCancel, onLink }: RowProps) {
+function Row({ c, now, waiting, timedOut, onConnect, onDisconnect, onCancel, onLink }: RowProps) {
   const heard = c.heard ? `heard ${ageLabel(c.heard, now)}${/^\d+[mh]$/.test(ageLabel(c.heard, now)) ? ' ago' : ''}` : undefined;
   const problem = c.problem ? `${c.problem}${c.failed > 0 ? ` (${c.failed} failed in the last hour)` : ''}` : undefined;
   const logo = logoFor(c.name);
@@ -81,7 +86,7 @@ function Row({ c, now, waiting, timedOut, onConnect, onCancel, onLink }: RowProp
   const button = 'button' in end ? end.button : undefined;
   return (
     <FormRow lead={tile} label={c.title} description={problem ?? connectorNote(c.name, c.state)} tone={c.state === 'trouble' ? 'trouble' : undefined}>
-      {button && !waiting && !timedOut && <Button onClick={() => (button.action === 'link' ? onLink() : onConnect(c.name))}>{button.label}</Button>}
+      {button && !waiting && !timedOut && <Button onClick={() => (button.action === 'link' ? onLink() : button.action === 'disconnect' ? onDisconnect(c.name) : onConnect(c.name))}>{button.label}</Button>}
       {button && waiting && <span className={styles.state}><Spinner cell={2} />Waiting</span>}
       {button && waiting && <Button tone="quiet" size="small" onClick={() => onCancel(c.name)}>Cancel</Button>}
       {timedOut && <span className={styles.state}>Timed out</span>}
@@ -104,7 +109,7 @@ function MailWatch({ settings }: { settings: SettingsState }) {
 export function Connectors({ side, settings }: { side: SideParts; settings: SettingsState }) {
   const [anyWaiting, setAnyWaiting] = useState(false);
   const list = useConnectors(anyWaiting);
-  const { waiting, timedOut, why, connect, cancel } = useConnecting(list);
+  const { waiting, timedOut, why, connect, cancel, disconnect } = useConnecting(list);
   const [linking, setLinking] = useState(false);
   const closeLink = useCallback(() => setLinking(false), []);
   useEffect(() => setAnyWaiting(waiting.length > 0), [waiting.length]);
@@ -121,7 +126,7 @@ export function Connectors({ side, settings }: { side: SideParts; settings: Sett
           <FormGroup key={s.title} title={s.title}>
             {s.rows.map(c => (
               <Fragment key={c.name}>
-                <Row c={c} now={now} waiting={waiting.includes(c.name)} timedOut={timedOut.includes(c.name)} onConnect={name => void connect(name)} onCancel={cancel} onLink={() => setLinking(true)} />
+                <Row c={c} now={now} waiting={waiting.includes(c.name)} timedOut={timedOut.includes(c.name)} onConnect={name => void connect(name)} onDisconnect={name => void disconnect(name)} onCancel={cancel} onLink={() => setLinking(true)} />
                 {c.name === 'google' && c.state === 'on' && <MailWatch settings={settings} />}
               </Fragment>
             ))}
