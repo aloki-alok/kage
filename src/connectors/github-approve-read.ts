@@ -10,7 +10,7 @@ type Pull = {
 type Branch = { protected?: boolean; protection?: { required_status_checks?: { contexts?: string[] } } }
 type Run = { id: number; name: string; status: string; conclusion: string | null; app?: { slug?: string }; output?: { title?: string | null } }
 type Review = { id: number; state: string; commit_id: string; user: { login: string } | null }
-type Activity = { activity_type: string; actor: { login: string } | null; after?: string }
+type Activity = { activity_type: string; actor: { login: string } | null; before?: string; after?: string }
 type BranchRule = { type: string; parameters?: { required_status_checks?: { context: string }[] } }
 export type OwnRun = { id: number; status: string; conclusion: string | null; title: string }
 
@@ -51,9 +51,13 @@ export async function commitChecks(call: GithubCall, repo: string, sha: string, 
   }
 }
 
-async function branchPushers(call: GithubCall, repo: string, branch: string, head: string) {
-  const seen = await call('GET', `/repos/${repo}/activity?ref=${encodeURIComponent(`refs/heads/${branch}`)}&per_page=100`) as Activity[]
-  const upTo = seen.findIndex(a => a.activity_type === 'branch_creation')
+async function branchPushers(call: GithubCall, repo: string, base: string, branch: string, head: string) {
+  const [seen, compared] = await Promise.all([
+    call('GET', `/repos/${repo}/activity?ref=${encodeURIComponent(`refs/heads/${branch}`)}&per_page=100`) as Promise<Activity[]>,
+    (call('GET', `/repos/${repo}/compare/${encodeURIComponent(base)}...${head}`) as Promise<{ merge_base_commit?: { sha?: string } }>).catch(() => ({ merge_base_commit: undefined })),
+  ])
+  const mergeBase = compared.merge_base_commit?.sha
+  const upTo = seen.findIndex(a => a.activity_type === 'branch_creation' || (mergeBase !== undefined && a.before === mergeBase))
   if (upTo < 0) return { pushers: undefined, headPushed: false }
   const acts = seen.slice(0, upTo + 1)
   return { pushers: acts.every(a => a.actor) ? acts.map(a => a.actor!.login) : undefined, headPushed: acts.some(a => a.after === head) }
@@ -99,7 +103,7 @@ export async function readPull(call: GithubCall, repo: string, n: number, slug: 
     changedFiles(call, repo, n),
     commitChecks(call, repo, sha, slug),
     kageApprovals(call, repo, n, `${slug}[bot]`),
-    branchPushers(call, repo, pull.head.ref, sha),
+    branchPushers(call, repo, pull.base.ref, pull.head.ref, sha),
   ])
   const moved = (await call('GET', `/repos/${repo}/pulls/${n}`) as Pull).head.sha !== sha
   const facts: PrFacts = {

@@ -8,7 +8,7 @@ type Run = { id: number; name: string; status: string; conclusion: string | null
 type Fake = {
   repoPolicy?: string; orgPolicy?: string | null; head?: string; movedTo?: string; statuses?: { context: string; state: string }[]; renamedFrom?: string
   files?: string[]; checks?: Run[]; reviews?: Review[]; author?: string; required?: string[]; draft?: boolean
-  activity?: { activity_type: string; actor: { login: string } | null; after?: string }[]; rules?: unknown[]; refuse?: (method: string, path: string) => number | undefined
+  activity?: { activity_type: string; actor: { login: string } | null; before?: string; after?: string }[]; mergeBase?: string; rules?: unknown[]; refuse?: (method: string, path: string) => number | undefined
   open?: { number: number; draft?: boolean; user: { login: string }; head: { sha: string }; base: { ref: string } }[]
   branch?: string; labels?: string[]; repoSettings?: Record<string, boolean>; merged?: boolean
 }
@@ -29,6 +29,7 @@ function fakeGithub(o: Fake = {}) {
     '/repos/acme/app/pulls/7/reviews?per_page=100&page=1': o.reviews ?? [],
     [`/repos/acme/app/commits/${head}/pulls`]: [{ number: 7 }],
     [`/repos/acme/app/activity?ref=${encodeURIComponent(`refs/heads/${o.branch ?? 'fix/a'}`)}&per_page=100`]: o.activity ?? created,
+    [`/repos/acme/app/compare/main...${head}`]: { merge_base_commit: { sha: o.mergeBase ?? 'aaa1111' } },
     '/repos/acme/app': o.repoSettings ?? { allow_squash_merge: true, allow_merge_commit: true },
     '/repos/acme/app/rules/branches/main?per_page=100&page=1': o.rules ?? [],
     '/installation/repositories?per_page=100&page=1': { repositories: [{ full_name: 'acme/app' }] },
@@ -116,6 +117,25 @@ test('a branch whose creation Kage cannot see in its push history goes to a pers
   await a.handle('pull_request', pushed)
   assert.deepEqual(gh.reviews(), [])
   assert.match(told[0] ?? '', /cannot see every push to fix\/a/)
+})
+
+const promoted = [
+  { activity_type: 'pr_merge', actor: { login: 'ana' }, before: 'mmm2222', after: 'bbb2222' },
+  { activity_type: 'pr_merge', actor: { login: 'ana' }, before: 'base000', after: 'mmm2222' },
+  { activity_type: 'pr_merge', actor: { login: 'eve' }, before: 'old0000', after: 'base000' },
+]
+
+test('a long-lived branch is approved from the pushes since it last shared a commit with the base', async () => {
+  const gh = fakeGithub({ branch: 'develop', activity: promoted, mergeBase: 'base000' })
+  await setup(gh).a.handle('pull_request', pushed)
+  assert.equal(gh.reviews()[0]?.body?.event, 'APPROVE')
+})
+
+test('a long-lived branch with a push from someone outside people since the merge base goes to a person', async () => {
+  const gh = fakeGithub({ branch: 'develop', activity: promoted, mergeBase: 'old0000' }), { a, told } = setup(gh)
+  await a.handle('pull_request', pushed)
+  assert.deepEqual(gh.reviews(), [])
+  assert.match(told[0] ?? '', /eve pushed to develop/)
 })
 
 test('turning a pull request back into a draft drops Kage\'s approval', async () => {
