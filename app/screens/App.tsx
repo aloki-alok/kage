@@ -15,6 +15,7 @@ import { MAIN_ROW, nextWait, readSidebar, rowId, waitRow, waitingSidebar, waitsO
 import { act } from '../hub-client/chat.ts';
 import { sideParts, useNavState, type Home } from './SidebarNav.tsx';
 import { ChatScreen } from './ChatScreen.tsx';
+import { Palette } from './Palette.tsx';
 import { useInbox } from './useInbox.ts';
 import { Connectors } from './Connectors.tsx';
 import { FirstRun } from './FirstRun.tsx';
@@ -144,17 +145,24 @@ function useHealth() {
   return { health, checking, trouble, check, onTrouble, onFine, retry, attempt };
 }
 
-function useNextWaiting(raw: Sidebar | undefined, cards: AppCard[], row: SideRow | undefined, open: (row: SideRow) => void) {
+function useKeyboardNav(raw: Sidebar | undefined, cards: AppCard[], row: SideRow | undefined, open: (row: SideRow) => void, openPalette: () => void) {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (!(event.metaKey && event.key.toLowerCase() === 'j') || event.shiftKey || event.altKey || !raw) return;
+      if (event.altKey) return;
+      if (event.metaKey && event.key.toLowerCase() === 'k' && !event.shiftKey) {
+        if (document.querySelector('[role="dialog"]')) return;
+        event.preventDefault();
+        openPalette();
+        return;
+      }
+      if (!(event.metaKey && event.key.toLowerCase() === 'j') || event.shiftKey || !raw) return;
       event.preventDefault();
       const target = waitRow(nextWait(waitsOf(raw, raw.needs, cards), row ? rowId(row) : undefined));
       if (target) open(target);
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [raw, cards, row]);
+  }, [raw, cards, row, open, openPalette]);
 }
 
 function startTask(task: string) {
@@ -193,7 +201,7 @@ export function App() {
   const showWelcome = welcome || (settings.loaded && !settings.loadFailed && !settings.view.ownerName && !readPref('kage.welcomed'));
   const [sideHidden, setSideHidden] = useState(() => readPref('kage.side') === 'hidden');
   const setHidden = (hidden: boolean) => { setSideHidden(hidden); writePref('kage.side', hidden ? 'hidden' : 'shown'); };
-  const nav = useNavState(() => setSideHidden(false));
+  const nav = useNavState(), [paletteOpen, setPaletteOpen] = useState(false);
   const panes = usePaneSizes();
   const manage = useManage();
 
@@ -209,7 +217,7 @@ export function App() {
   const liveRow = openRow && sidebar ? findRow(sidebar, rowId(openRow)) : undefined;
   const row = sidebar && (liveRow ?? (openRow && !complete ? freshRow(sidebar, openRow) : remembered ?? sidebar.pinned));
   const open = (next: SideRow) => { setView('row'); setOpenRow(next); writePref('kage.open', rowId(next)); };
-  useNextWaiting(raw, cards, row, open);
+  useKeyboardNav(raw, cards, row, open, () => setPaletteOpen(true));
   useSettingsShortcut(() => setView('settings'));
   const side = sidebar ? sideParts({
     nav, sidebar, home: homeStatus(sidebar, waits.length), complete, awayLabel: settings.view.away.on ? 'Away' : undefined, selected: view !== 'row' || !row ? undefined : rowId(row),
@@ -222,12 +230,12 @@ export function App() {
   if (showWelcome) return <FirstRun preview={welcome} onDone={closeWelcome} />;
   if (ready && view === 'connectors') return <Connectors side={side} settings={settings} />;
   if (ready && view === 'settings') return <Settings side={side} settings={settings} runner={runner} checking={checking} onCheck={check} onWelcome={() => setWelcome(true)} />;
-  if (row && sidebar) return <ChatScreen side={side} manage={manage} row={row} sidebar={sidebar} asks={raw?.needs ?? []} cards={cards} notes={notes} names={names} onOpen={open} onAnswered={answered} runnerFix={runner.state === 'failing' ? runner.fix : undefined} hubOffline={hubOffline} />;
+  if (row && sidebar) return <ChatScreen side={side} manage={manage} row={row} sidebar={sidebar} asks={raw?.needs ?? []} cards={cards} notes={notes} names={names} onOpen={open} onAnswered={answered} onConnectors={() => setView('connectors')} runnerFix={runner.state === 'failing' ? runner.fix : undefined} hubOffline={hubOffline} />;
   return (
     <Shell side={side.body === undefined ? { body: <PlaceholderRows /> } : side} title="Kage">
       <Body health={health} trouble={trouble} checking={checking} onRetry={retry} />
     </Shell>
   );
   };
-  return <PaneSizesContext.Provider value={panes}>{screen()}<Toasts items={manage.toasts} onDismiss={manage.dismiss} /></PaneSizesContext.Provider>;
+  return <PaneSizesContext.Provider value={panes}>{screen()}{sidebar && <Palette open={paletteOpen} onClose={() => setPaletteOpen(false)} sidebar={sidebar} waits={waits} current={row} onOpen={open} onNextWaiting={() => { const t = waitRow(nextWait(waits, row ? rowId(row) : undefined)); if (t) open(t); }} onNewChat={() => { open(sidebar.pinned); requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('[data-composer]')?.focus()); }} onConnectors={() => setView('connectors')} onSettings={() => setView('settings')} onMarkUnread={r => writePref(`kage.seen.${r.key}`, '0')} />}<Toasts items={manage.toasts} onDismiss={manage.dismiss} /></PaneSizesContext.Provider>;
 }
