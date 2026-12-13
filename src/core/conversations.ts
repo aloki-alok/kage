@@ -21,9 +21,9 @@ export type Conversation = {
 export type Lane = 'main' | `side-${string}`
 export const MAIN_CHAT = 'dm'
 
-export function slackConversation(m: { channel: string; ts: string; thread_ts?: string; channel_type?: string }, botDm: string, kagePosted: (ts: string) => boolean): Conversation {
+export function slackConversation(m: { channel: string; ts: string; thread_ts?: string; channel_type?: string }, botDm: string): Conversation {
   const kind = m.channel_type === 'im' ? 'dm' : m.channel_type === 'mpim' ? 'group' : 'channel'
-  if (m.channel === botDm && (!m.thread_ts || !kagePosted(m.thread_ts))) return { connector: 'slack', chat: m.channel, kind: 'dm', agentDm: true }
+  if (m.channel === botDm && !m.thread_ts) return { connector: 'slack', chat: m.channel, kind: 'dm', agentDm: true }
   return { connector: 'slack', chat: m.channel, thread: m.thread_ts ?? m.ts, kind }
 }
 

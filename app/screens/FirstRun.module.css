@@ -93,3 +93,4 @@
 .tin:focus { box-shadow: inset 0 0 0 1.5px var(--text); }
 .tin[aria-invalid=true] { box-shadow: inset 0 0 0 1.5px var(--orange); }
 .soon { font-size: 13px; color: var(--text-3); white-space: nowrap; }
+@media (prefers-reduced-transparency: reduce) { .notice { background: var(--bg); -webkit-backdrop-filter: none; backdrop-filter: none; } }

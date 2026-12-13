@@ -22,6 +22,9 @@ const PAIRS: { fg: string, layers: string[], min: number, use: string }[] = [
   { fg: 'orange-text', layers: ['fill', 'bg'], min: TEXT, use: 'needs-you and failed sign on the selected sidebar row' },
   { fg: 'text-2', layers: ['fill', 'bg'], min: TEXT, use: 'open step line and banner text' },
   { fg: 'text-3', layers: ['fill', 'bg'], min: TEXT, use: 'step time on the open step line, and the sidebar search field' },
+  { fg: 'text-3', layers: ['side'], min: TEXT, use: 'tertiary text on the sidebar surface' },
+  { fg: 'ring', layers: ['bg'], min: MARK, use: 'focus ring' },
+  { fg: 'orange-text', layers: ['orange-soft', 'bg'], min: TEXT, use: 'status line text on its soft wash' },
 ]
 
 for (const theme of THEMES) {

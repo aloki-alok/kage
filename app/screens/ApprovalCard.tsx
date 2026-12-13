@@ -23,11 +23,11 @@ export function ApprovalCard({ card, place, onAnswered }: { card: AppCard; place
     <Button tone={tone} busy={busy === how} disabled={busy !== undefined} onClick={() => void answer(how)}>{label}</Button>;
   return (
     <AskCard
-      tag={place ? `From ${place}` : 'Needs you'}
+      tag={place ?? card.place ?? 'Needs you'}
       age={ageLabel(card.at, Date.now())}
       question={cardQuestion(card)}
-      why={problem}
-      actions={<>{button('deny', 'Deny')}{card.always && button('always', 'Always')}{button('allow', 'Allow', 'primary')}</>}
+      why={problem ?? (card.kind ? `This is ${card.kind}.` : undefined)}
+      actions={<>{button('deny', 'Deny')}{card.always && button('always', 'Always allow this')}{button('allow', 'Allow once', 'primary')}</>}
     >
       <CodeBlock code={card.preview} />
     </AskCard>

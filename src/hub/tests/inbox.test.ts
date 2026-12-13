@@ -59,6 +59,32 @@ describe('send and skip work the inbox the note showed', () => {
     assert.ok(openWaiting(s.ledgers.text('waiting')).some(i => i.thread === 'email:abc'))
   })
 
+  test('actOn sends and skips by thread and time, without the note list', async () => {
+    const s = setup()
+    const when = '2026-12-09T08:00:00.000Z'
+    assert.deepEqual(await s.inbox.actOn({ thread: 'C1:1.1', when, action: 'send' }), { refused: 'This item has no draft. Answer it in its thread.' })
+    const sent = await s.inbox.actOn({ thread: 'C1:2.2', when, action: 'send' })
+    assert.match('text' in sent ? sent.text : '', /^Posted the draft in #C1:2\.2\./)
+    assert.deepEqual(s.posts, [['C1', '2.2', 'Friday works if the build is green.']])
+    assert.equal('refused' in await s.inbox.actOn({ thread: 'C1:2.2', when, action: 'send' }), true)
+    const dropped = await s.inbox.actOn({ thread: 'C1:1.1', when, action: 'skip' })
+    assert.match('text' in dropped ? dropped.text : '', /^Dropped #C1:1\.1\./)
+    assert.equal(s.posts.length, 1)
+  })
+
+  test('skipping one wait in a thread leaves the other wait in the same thread sendable', async () => {
+    const s = setup()
+    s.ledgers.add('waiting', ['open', 'C1:2.2', 'l3', 'Ship Friday?', '', '', '', '', 'Friday works.'])
+    const first = openWaiting(s.ledgers.text('waiting')).find(i => i.thread === 'C1:2.2')
+    const skipped = await s.inbox.actOn({ thread: 'C1:2.2', when: first!.when, action: 'skip' })
+    assert.match('text' in skipped ? skipped.text : '', /^Dropped/)
+    const left = openWaiting(s.ledgers.text('waiting')).filter(i => i.thread === 'C1:2.2')
+    assert.equal(left.length, 1)
+    const sent = await s.inbox.actOn({ thread: 'C1:2.2', when: left[0]!.when, action: 'send' })
+    assert.match('text' in sent ? sent.text : '', /^Posted/)
+    assert.deepEqual(s.posts, [['C1', '2.2', 'Friday works.']])
+  })
+
   test('no note yet means nothing to act on', async () => {
     const s = setup()
     const empty = ownerInbox({ store: { load: () => undefined } as unknown as Store, ledgers: s.ledgers, placeOf: k => k, post: async () => assert.fail('nothing is posted') })

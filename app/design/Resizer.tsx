@@ -53,7 +53,7 @@ export function Resizer({ label, pane, width, edge, fit, onMove, onDone }: Resiz
   };
   return (
     <div
-      role="separator" aria-orientation="vertical" aria-label={label} aria-valuenow={width} aria-valuemin={pane.min} aria-valuemax={pane.max} tabIndex={0}
+      role="separator" aria-orientation="vertical" aria-label={label} aria-valuenow={width} aria-valuetext={`${width} pixels`} title="Drag to resize. Double-click to reset." aria-valuemin={pane.min} aria-valuemax={pane.max} tabIndex={0}
       className={styles.handle} data-edge={edge}
       onPointerDown={start} onPointerMove={follow} onPointerUp={() => finish.current()} onPointerCancel={() => finish.current()} onLostPointerCapture={() => finish.current()}
       onDoubleClick={() => onDone(undefined)} onKeyDown={step}

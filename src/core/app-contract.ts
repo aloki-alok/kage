@@ -5,7 +5,7 @@ export const APP_PORT = 8798
 export const APP_STREAMED = ['threads', 'waiting', 'jobs', 'connectors'] as const
 const APP_QUESTIONS = ['board', 'health', 'spend', ...APP_STREAMED] as const
 export type AppQuestion = (typeof APP_QUESTIONS)[number]
-const APP_ACTIONS = ['tell', 'end', 'start', 'verdict', 'kagelet', 'job', 'thread', 'settings-save', 'profile', 'away', 'connect', 'disconnect', 'whatsapp-link'] as const
+const APP_ACTIONS = ['tell', 'end', 'start', 'verdict', 'kagelet', 'job', 'thread', 'settings-save', 'profile', 'away', 'connect', 'disconnect', 'whatsapp-link', 'inbox'] as const
 export type AppAction = (typeof APP_ACTIONS)[number]
 export const APP_COOKIE = 'kage_app'
 export const APP_BRIDGE_MARK = 'kage-app-bridge'
@@ -15,15 +15,17 @@ export const APP_SESSION_MS = 30 * 24 * 3_600_000
 export type SavedFile = { name: string; type: string; ref?: string }
 export type ThreadLine = { who: string; text: string }
 
+export type ChatWhere = { channel?: string; thread?: string; place: string; link?: string }
+
 export type ChatEntry =
-  | { kind: 'asked'; at: number; text: string; who?: string; files?: SavedFile[]; before?: ThreadLine[] }
+  | { kind: 'asked'; at: number; text: string; who?: string; files?: SavedFile[]; before?: ThreadLine[]; where?: ChatWhere }
   | { kind: 'sent'; at: number; id: string; name: string; ref?: string }
   | { kind: 'note' | 'wake'; at: number; text: string }
   | { kind: 'reply'; at: number; id?: string; text: string }
   | { kind: 'step'; at: number; id: string; tool: string; title: string; detail: string }
   | { kind: 'result'; at: number; of: string; text: string; failed: boolean; images: number }
 
-export type AppCard = { id: string; key: string; tool: string; preview: string; at: number; always: boolean }
+export type AppCard = { id: string; key: string; tool: string; preview: string; at: number; always: boolean; title: string; kind?: string; place?: string }
 
 export type AppRoute =
   | { kind: 'refuse'; status: 400 | 404 | 405 | 421; why: string }
@@ -53,7 +55,7 @@ const isAction = (name: string): name is AppAction => (APP_ACTIONS as readonly s
 
 export function actionFields(action: AppAction, body: unknown): Record<string, string | number | boolean> | undefined {
   if (typeof body !== 'object' || body === null) return undefined
-  const { key, text, cut, id, behavior, always, name, title, connector, action: verb } = body as Record<string, unknown>
+  const { key, text, cut, id, behavior, always, name, title, connector, action: verb, thread, when } = body as Record<string, unknown>
   switch (action) {
     case 'settings-save': { const patch = parseSettingsPatch(Object.fromEntries(Object.entries(body).filter(([k]) => k !== 'ownerKey'))); return typeof patch === 'string' ? undefined : patch }
     case 'profile': { const edit = parseProfileEdit(body); return typeof edit === 'string' ? undefined : edit }
@@ -70,6 +72,7 @@ export function actionFields(action: AppAction, body: unknown): Record<string, s
     case 'job': return typeof id === 'string' && (verb === 'pause' || verb === 'resume') ? { id, action: verb } : undefined
     case 'start': return typeof text === 'string' ? { text } : undefined
     case 'verdict': return typeof id === 'string' && (behavior === 'allow' || behavior === 'deny') && (always === undefined || typeof always === 'boolean') ? { id, behavior, always: always === true } : undefined
+    case 'inbox': return typeof thread === 'string' && typeof when === 'string' && (verb === 'send' || verb === 'skip') ? { thread, when, action: verb } : undefined
     case 'tell': return typeof key === 'string' && typeof text === 'string' ? { key, text } : undefined
     case 'end': return typeof key === 'string' && (cut === undefined || typeof cut === 'boolean') ? { key, cut: cut === true } : undefined
   }

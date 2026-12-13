@@ -16,6 +16,7 @@ const until = async (ok: () => boolean) => { for (let i = 0; i < 100 && !ok(); i
 function hub(t: { after: (f: () => void) => void }) {
   const asked: [string, ChatCursor | undefined][] = []
   const verdicts: unknown[][] = []
+  const inboxCalls: unknown[][] = []
   const d = new Dispatcher<ToSession>(
     { start: () => {}, stop: () => {}, lastActivity: () => 0, busy: () => false },
     { max: 4, idleMs: 9e9, connectMs: 9e9, evictMs: 0, newId: () => 'id1', saved: {} },
@@ -24,12 +25,13 @@ function hub(t: { after: (f: () => void) => void }) {
   const server = listenForSessions(sock, d, {
     ownerKey: KEY, mail: () => {}, wa: () => {}, voice: () => {}, sms: () => {}, gh: () => {}, failed: () => {}, schedules: { add: () => undefined, remove: () => {} },
     start: text => ({ ok: true, key: `mac:${text.length}` }),
-    cards: () => [{ id: 'abcde', key: 'slack:C1:5.5', tool: 'Bash', preview: 'ls', at: 1, always: false }],
+    cards: () => [{ id: 'abcde', key: 'slack:C1:5.5', tool: 'Bash', preview: 'ls', at: 1, always: false, title: 'ls' }],
     notes: () => [{ at: 2, text: 'Slack is back', kind: 'notice' as const }],
     kageletInfo: name => (name === 'dials' ? { name, job: 'count dials', runs: [] } : { refused: `no kagelet is named ${name}` }),
     spend: () => ({ today: 2, turns: 3 }),
     people: () => ({ U0TEST1: 'Bo Test' }),
     verdict: (id, behavior, always) => { verdicts.push([id, behavior, always]); return id === 'abcde' },
+    inboxAct: async c => { inboxCalls.push([c.thread, c.when, c.action]); return c.action === 'send' ? { text: 'Posted the draft.' } : { refused: 'gone' } },
     chat: (key, at) => { asked.push([key, at]); return { session: 's1', entries: [{ kind: 'asked', at: 1, text: 'hi' }], next: 42, from: 0 } },
   })
   t.after(() => server.close())
@@ -42,7 +44,7 @@ function hub(t: { after: (f: () => void) => void }) {
     await until(() => got.length > 0)
     return got[0] ? JSON.parse(got[0]) : undefined
   }
-  return { asked, verdicts, ask }
+  return { asked, verdicts, inboxCalls, ask }
 }
 
 test('the owner key reads one chat from a cursor, and the answer carries its entries and the next cursor', async t => {
@@ -69,13 +71,22 @@ test('only the owner key starts a Mac chat, and an empty one is refused before t
 
 test('only the owner key lists the open approval cards and answers one, and an answer to a gone card is refused', async t => {
   const h = hub(t)
-  assert.deepEqual(await h.ask({ type: 'cards', ownerKey: KEY }), { type: 'cards', rows: [{ id: 'abcde', key: 'slack:C1:5.5', tool: 'Bash', preview: 'ls', at: 1, always: false }] })
+  assert.deepEqual(await h.ask({ type: 'cards', ownerKey: KEY }), { type: 'cards', rows: [{ id: 'abcde', key: 'slack:C1:5.5', tool: 'Bash', preview: 'ls', at: 1, always: false, title: 'ls' }] })
   assert.match((await h.ask({ type: 'cards', readToken: readToken(KEY) }))?.refused ?? '', /owner key/)
   assert.deepEqual(await h.ask({ type: 'verdict', ownerKey: KEY, id: 'abcde', behavior: 'allow', always: true }), { type: 'verdict', ok: true })
   assert.deepEqual(await h.ask({ type: 'verdict', ownerKey: KEY, id: 'zzzzz', behavior: 'deny' }), { type: 'verdict', refused: 'that card is already answered or gone' })
   assert.deepEqual(await h.ask({ type: 'verdict', ownerKey: KEY, id: 'abcde', behavior: 'maybe' }), { type: 'verdict', refused: 'answer allow or deny' })
   assert.match((await h.ask({ type: 'verdict', readToken: readToken(KEY), id: 'abcde', behavior: 'allow' }))?.refused ?? '', /owner key/)
   assert.deepEqual(h.verdicts, [['abcde', 'allow', true], ['zzzzz', 'deny', undefined]])
+})
+
+test('only the owner key sends or skips an inbox draft by thread and time', async t => {
+  const h = hub(t)
+  assert.deepEqual(await h.ask({ type: 'inbox', ownerKey: KEY, thread: 'C1:1.1', when: '2026-12-09T08:00:00.000Z', action: 'send' }), { type: 'inbox', text: 'Posted the draft.' })
+  assert.deepEqual(await h.ask({ type: 'inbox', ownerKey: KEY, thread: 'C1:1.1', when: '2026-12-09T08:00:00.000Z', action: 'skip' }), { type: 'inbox', refused: 'gone' })
+  assert.deepEqual(await h.ask({ type: 'inbox', ownerKey: KEY, thread: 'C1:1.1', when: 'x', action: 'maybe' }), { type: 'inbox', refused: 'say which item, and send or skip' })
+  assert.match((await h.ask({ type: 'inbox', readToken: readToken(KEY), thread: 'C1:1.1', when: 'x', action: 'send' }))?.refused ?? '', /owner key/)
+  assert.deepEqual(h.inboxCalls, [['C1:1.1', '2026-12-09T08:00:00.000Z', 'send'], ['C1:1.1', '2026-12-09T08:00:00.000Z', 'skip']])
 })
 
 test("only the owner key reads Kage's notes to the owner", async t => {

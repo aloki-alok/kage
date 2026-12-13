@@ -10,7 +10,7 @@ export function Toasts({ items, onDismiss }: { items: ToastItem[]; onDismiss: (i
   return (
     <Toast.Provider swipeDirection="down" duration={5000}>
       {items.map(item => (
-        <Toast.Root key={item.id} className={styles.toast} onOpenChange={open => { if (!open) onDismiss(item.id); }}>
+        <Toast.Root key={item.id} className={styles.toast} duration={item.action ? 12000 : 5000} onOpenChange={open => { if (!open) onDismiss(item.id); }}>
           {item.mark && <span className={styles.toastMark}><Mark kind={item.mark} /></span>}
           <Toast.Title className={styles.toastText}>{item.text}</Toast.Title>
           {item.action && (

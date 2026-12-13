@@ -124,7 +124,7 @@ export function chainErrors(ks: { name: string; after?: string; tools?: string[]
 }
 
 export type Report = { at: number; summary: string; needs?: string }
-export type KageletRow = { name: string; state: 'runs' | 'paused' | 'broken'; error?: string; archived?: number; key?: string; link?: string; cron?: string; after?: string; tools: string[]; lastRun?: number; next?: number; costToday: number; avg7: number; result?: Report; by?: Maker; why?: string; model?: string; modelWhy?: string; standing?: string[] }
+export type KageletRow = { name: string; state: 'runs' | 'paused' | 'broken'; error?: string; archived?: number; key?: string; link?: string; cron?: string; after?: string; tools: string[]; lastRun?: number; next?: number; costToday: number; avg7: number; result?: Report; by?: Maker; why?: string; model?: string; modelWhy?: string; standing?: string[]; running?: true }
 export function kageletRows(files: { name: string; text: string }[], o: { runs: string; costs: string; reports?: string; now: number; archived?: boolean }): KageletRow[] {
   const results = new Map<string, Report>()
   for (const l of (o.reports ?? '').split('\n')) {

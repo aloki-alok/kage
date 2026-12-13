@@ -2,7 +2,7 @@
 .wrap[data-leaving] { opacity: 0; transform: translateX(-8px); max-height: 0; overflow: hidden; pointer-events: none; }
 .row { width: 100%; display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 11px; position: relative; min-width: 0; transition: background-color 150ms, transform 100ms ease-out; }
 .row:active { transform: scale(0.985); }
-.row[aria-current] { background: var(--fill-strong); }
+.row[aria-current] { background: var(--fill-strong); box-shadow: var(--sel-edge); }
 .row:focus-visible { outline: 2px solid var(--text-2); outline-offset: 2px; }
 .text { flex: 1; min-width: 0; }
 .name { display: block; font-size: 13.5px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -13,7 +13,7 @@
 .wrap:focus-within .more, .wrap[data-open] .more { opacity: 1; transform: translateY(-50%) scale(1); }
 .wrap[data-open] .meta { opacity: 0; }
 .wrap[data-open] .row:not([aria-current]) { background: var(--fill); }
-.wrap[data-paused] .name, .wrap[data-paused] .text > :not(.name) { opacity: 0.5; }
+.wrap[data-paused] .name { color: var(--text-3); }
 .wrap[data-archived] .name { color: var(--text-3); }
 @media (hover: hover) and (pointer: fine) {
   .row:not([aria-current]):hover { background: var(--fill); }
@@ -22,3 +22,4 @@
 }
 @media (prefers-reduced-motion: reduce) { .wrap, .row, .more { transition: opacity 150ms; } .row:active { transform: none; } .wrap[data-leaving] { transform: none; } }
 .rename { width: 100%; font: 500 13.5px var(--ui); color: var(--text); background: var(--bg); border-radius: 6px; padding: 1px 4px; margin: -1px -4px; box-shadow: 0 0 0 1.5px var(--ring); outline: none; }
+@media (hover: none) { .more { opacity: 0.65; } }

@@ -1,88 +1,22 @@
-import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Shell, type SideParts } from '../design/Shell.tsx';
-import { Attachments, Bubble, CodeBlock, Markdown, StepLine, ThreadBefore, type Attachment } from '../design/Chat.tsx';
+import { CodeBlock } from '../design/Chat.tsx';
 import { Composer } from '../design/Composer.tsx';
-import { Banner, Skeleton } from '../design/Feedback.tsx';
-import { Button, IconButton } from '../design/Button.tsx';
+import { IconButton } from '../design/Button.tsx';
 import { Glyph } from '../design/Glyph.tsx';
-import { AskCard, AnsweredAsk } from '../design/AskCard.tsx';
-import { Message } from '../design/Message.tsx';
 import { Menu } from '../design/Menu.tsx';
 import type { Manage } from './useManage.ts';
 import { PanelBody, PanelHead, PanelLine, PanelSection } from '../design/Panel.tsx';
-import { MAIN_CHAT, type AppCard, type SavedFile, type ThreadLine } from '../../src/core/app-contract.ts';
-import { act, cardsIn, chatItems, dayDividers, thinking, type ChatItem, type Note, type WorkStep } from '../hub-client/chat.ts';
-import { asksIn, chatKeyOf, type SideRow, type Sidebar } from '../hub-client/sidebar.ts';
-import { ApprovalCard } from './ApprovalCard.tsx';
+import { MAIN_CHAT, type AppCard, type ChatEntry } from '../../src/core/app-contract.ts';
+import { act, chatItems, type ChatItem, type Note, type WorkStep } from '../hub-client/chat.ts';
+import { chatKeyOf, nextWait, waitRow, waitsOf, type SideRow, type Sidebar } from '../hub-client/sidebar.ts';
+import { Body, PROBLEMS, Waits, useWaits } from './ChatBody.tsx';
 import { DetailsPanel } from './Details.tsx';
 import { useChatLog, type ChatState } from './useChatLog.ts';
 import { readPref, writePref } from '../host/prefs.ts';
 import styles from './App.module.css';
 
 type Work = Extract<ChatItem, { kind: 'work' }>;
-
-const PROBLEMS: Record<NonNullable<ChatState['problem']>['kind'], string> = {
-  'signed-out': 'The app is signed out. Run kage app in your terminal to sign in again.',
-  'hub-down': 'Kage is not running on this Mac. Your chats are saved. Start it with kage start.',
-  closed: 'The app stopped. Run kage app in your terminal to open it again.',
-  failed: 'Could not load this chat. Try again in a moment.',
-};
-
-const LONG = 600;
-const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-const PICTURE = /\.(png|jpe?g|gif|webp)$/i;
-
-function attachment({ name, ref }: Omit<SavedFile, 'type'>): Attachment {
-  return ref && PICTURE.test(ref) ? { name, picture: `/api/file?ref=${encodeURIComponent(ref)}` } : { name };
-}
-
-function Asked({ text, who, files = [], before = [] }: { text: string; who?: string; files?: readonly SavedFile[]; before?: readonly ThreadLine[] }) {
-  const [all, setAll] = useState(false);
-  const long = text.length > LONG && !all;
-  return (
-    <div className={styles.folded}>
-      <ThreadBefore lines={before} />
-      {who && <span className={styles.who}>{who}</span>}
-      {text && <Bubble>{long ? `${text.slice(0, LONG).trimEnd()}…` : text}</Bubble>}
-      {long && <Button tone="quiet" size="small" onClick={() => setAll(true)}>Show the full message</Button>}
-      {files.length > 0 && <Attachments files={files.map(attachment)} />}
-    </div>
-  );
-}
-
-function Wake({ text }: { text: string }) {
-  const first = text.split('\n')[0]!;
-  if (text.trim() === first.trim()) return <p className={styles.wake}>{first}</p>;
-  return (
-    <details className={styles.wake}>
-      <summary><Glyph name="next" /><span>{first}</span></summary>
-      <p>{text.slice(first.length).trim()}</p>
-    </details>
-  );
-}
-
-type Names = (id: string) => string | undefined;
-
-function Summary({ text, names }: { text: string; names: Names }) {
-  return (
-    <details className={styles.wake}>
-      <summary><Glyph name="next" /><span>Kage's summary</span></summary>
-      <div className={`${styles.note} ${styles.summaryBody}`}><Markdown text={text} names={names} /></div>
-    </details>
-  );
-}
-
-function Item({ item, open, onOpen, names }: { item: ChatItem; open: boolean; onOpen: (key: string) => void; names: Names }) {
-  switch (item.kind) {
-    case 'asked': return <Asked text={item.text} who={item.who} files={item.files} before={item.before} />;
-    case 'sent': return <Attachments files={[attachment(item)]} side="start" />;
-    case 'wake': return <Wake text={item.text} />;
-    case 'summary': return <Summary text={item.text} names={names} />;
-    case 'note':
-    case 'reply': return <Message time={clock(item.at)}><Markdown text={item.text} names={names} /></Message>;
-    case 'work': return <StepLine state={item.state} text={item.summary} took={item.took} open={open} onOpen={() => onOpen(item.key)} />;
-  }
-}
 
 function StepDetail({ step }: { step: WorkStep }) {
   const result = step.result;
@@ -107,102 +41,15 @@ function StepsView({ works, onBack, onClose }: { works: Work[]; onBack: () => vo
   );
 }
 
-function useStickToEnd(count: number, sent: object | undefined) {
-  const end = useRef<HTMLDivElement>(null);
-  const atEnd = useRef(true);
-  const [away, setAway] = useState(false);
-  useEffect(() => {
-    const el = end.current;
-    if (!el) return;
-    const watch = new IntersectionObserver(([seen]) => {
-      atEnd.current = seen?.isIntersecting ?? true;
-      setAway(!atEnd.current);
-    }, { root: el.closest('[data-scroller]'), rootMargin: '0px 0px 80px 0px' });
-    watch.observe(el);
-    return () => watch.disconnect();
-  }, []);
-  useEffect(() => {
-    if (atEnd.current) end.current?.scrollIntoView({ block: 'end' });
-  }, [count]);
-  useLayoutEffect(() => {
-    if (sent) end.current?.scrollIntoView({ block: 'end' });
-  }, [sent]);
-  const jump = useCallback(() => {
-    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    end.current?.scrollIntoView({ block: 'end', behavior: still ? 'auto' : 'smooth' });
-  }, []);
-  return { end, away, jump };
-}
-
-
-function useEarlierOnScroll(state: ChatState & { earlier: () => void }) {
-  const top = useRef<HTMLDivElement>(null);
-  const fromBottom = useRef<number>(undefined);
-  const from = state.log?.from ?? 0, can = from > 0 && !state.loadingEarlier, { earlier } = state;
-  const load = useCallback(() => {
-    const box = top.current?.closest('[data-scroller]');
-    if (box) fromBottom.current = box.scrollHeight - box.scrollTop;
-    earlier();
-  }, [earlier]);
-  useLayoutEffect(() => {
-    const box = top.current?.closest('[data-scroller]');
-    if (box && fromBottom.current !== undefined) box.scrollTop = box.scrollHeight - fromBottom.current;
-    fromBottom.current = undefined;
-  }, [from]);
-  useEffect(() => { if (!state.loadingEarlier) fromBottom.current = undefined; }, [state.loadingEarlier]);
-  useEffect(() => {
-    const el = top.current;
-    if (!el || !can) return;
-    const watch = new IntersectionObserver(([seen]) => { if (seen?.isIntersecting) load(); });
-    watch.observe(el);
-    return () => watch.disconnect();
-  }, [can, load]);
-  return { top, load };
-}
-
-type BodyProps = { state: ChatState & { earlier: () => void }; items: ChatItem[]; working: boolean; pending?: { text: string; held?: true }; problem?: string; open?: string; onOpen: (key: string) => void; after: ReactNode[]; names: Names; quiet?: string };
-
-function Body({ state, items, working, pending, problem, open, onOpen, after, names, quiet }: BodyProps) {
-  const busy = Boolean(state.log) && thinking(items, working, pending && { held: pending.held === true });
-  const { end, away, jump } = useStickToEnd(items.length + (pending ? 1 : 0) + after.length + (busy ? 1 : 0), pending);
-  const earlier = useEarlierOnScroll(state);
-  const days = dayDividers(items);
-  const trouble = problem ?? (state.problem && (state.problem.kind === 'failed' ? state.problem.why : PROBLEMS[state.problem.kind]));
-  return (
-    <>
-      {trouble && <div className={styles.banner}><Banner>{trouble}</Banner></div>}
-      {state.log && state.log.from > 0 && <div ref={earlier.top} className={styles.earlier}><Button tone="quiet" size="small" busy={state.loadingEarlier} onClick={earlier.load}>Show earlier messages</Button></div>}
-      {!state.log && !state.problem ? <Skeleton lines={[55, 0, 95, 88, 92, 60]} /> : items.map(item => {
-        const day = days.get(item.key);
-        return (
-          <Fragment key={item.key}>
-            {day && <div className={styles.day}>{day}</div>}
-            <Item item={item} open={open === item.key} onOpen={onOpen} names={names} />
-          </Fragment>
-        );
-      })}
-      {state.log && !items.length && !after.length && quiet && <p className={styles.quiet}>{quiet}</p>}
-      {after}
-      {pending && <div className={styles.pending}><Bubble>{pending.text}</Bubble></div>}
-      {busy && <StepLine state="live" text="Thinking" />}
-      {pending?.held && <p className={styles.held}>Waiting. This chat is open in your terminal, so Kage reads this when you close it there.</p>}
-      <div ref={end} className={styles.end} />
-      <div className={styles.latestRail} data-shown={away || undefined} aria-hidden={!away}>
-        <button type="button" className={styles.latest} aria-label="Go to the latest message" title="Go to the latest message" tabIndex={away ? 0 : -1} onClick={jump}><Glyph name="latest" /></button>
-      </div>
-    </>
-  );
-}
-
-type Send = { draft: string; sending: boolean; pending?: { text: string; session?: string; askedAt: number; held?: true }; problem?: string };
+type Send = { sending: boolean; problem?: string };
+type Pending = { text: string; session?: string; askedAt: number; held?: true };
 
 function useStopKeys(working: boolean, stop: () => void) {
   useEffect(() => {
     if (!working) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.isComposing) return;
-      const esc = event.key === 'Escape' && !event.defaultPrevented && event.target instanceof HTMLTextAreaElement;
-      if (!esc && !(event.key === '.' && event.metaKey)) return;
+      if (!(event.key === '.' && event.metaKey)) return;
       event.preventDefault();
       stop();
     };
@@ -227,70 +74,121 @@ const ago = (meta: string) => (/^\d+[mh]$/.test(meta) ? `asked ${meta} ago` : me
 function heading(row: SideRow): { title: string; sub?: string } {
   switch (row.kind) {
     case 'main': return { title: 'Kage' };
-    case 'needs': return { title: row.title, sub: ago(row.meta) };
+    case 'needs': { const place = row.place ?? row.sub; return { title: row.title, sub: place ? `${place} · ${ago(row.meta)}` : ago(row.meta) }; }
     default: return { title: row.title, sub: row.sub };
   }
 }
 
-const placeOf = (sidebar: Sidebar, key: string) => sidebar.chats.flatMap(g => g.rows).find(r => r.key === key || r.opens?.includes(key))?.title;
+type Props = { side: SideParts; manage: Manage; row: SideRow; sidebar: Sidebar; asks: readonly SideRow[]; cards: AppCard[]; notes: Note[]; names: Record<string, string>; onOpen: (row: SideRow) => void; onAnswered: (id: string) => void; runnerFix?: string; hubOffline?: string };
 
-type Props = { side: SideParts; manage: Manage; row: SideRow; sidebar: Sidebar; asks: readonly SideRow[]; cards: AppCard[]; notes: Note[]; names: Record<string, string>; onOpen: (row: SideRow) => void; onAnswered: (id: string) => void; runnerFix?: string };
 
-export function ChatScreen({ side, manage, row, sidebar, asks, cards, notes, names, onOpen, onAnswered, runnerFix }: Props) {
-  const key = chatKeyOf(row, sidebar.known), working = row.mark === 'work';
+function useTell(key: string, draft: string, asked: number, session: string | undefined, clearDraft: (sentRaw: string) => void) {
+  const [send, setSend] = useState<Send>({ sending: false });
+  const [pendings, setPendings] = useState<Record<string, Pending>>({});
+  useEffect(() => { setSend({ sending: false }); }, [key]);
+  async function tell() {
+    const raw = draft, text = raw.trim();
+    if (send.sending || !text) return;
+    setSend(s => ({ ...s, sending: true, problem: undefined }));
+    const r = await act('tell', { key, text });
+    if (r.ok) {
+      clearDraft(raw);
+      setPendings(p => ({ ...p, [key]: { text, session, askedAt: asked, ...(r.held && { held: r.held }) } }));
+    }
+    setSend(s => ({ ...s, sending: false, ...(r.ok ? {} : { problem: r.why }) }));
+  }
+  const stop = () => void act('end', { key, cut: true }).then(r => setSend(s => ({ ...s, problem: r.ok ? undefined : r.why })));
+  return { send, pending: pendings[key], tell, stop };
+}
+
+function useDrafts(key: string) {
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  useEffect(() => {
+    const saved = readPref(`kage.draft.${key}`);
+    if (saved) setDrafts(d => (d[key] === undefined ? { ...d, [key]: saved } : d));
+  }, [key]);
+  useEffect(() => {
+    for (const [k, v] of Object.entries(drafts)) writePref(`kage.draft.${k}`, v || undefined);
+  }, [drafts]);
+  return [drafts, setDrafts] as const;
+}
+
+function useSeen(key: string) {
+  const [seenAt, setSeenAt] = useState(0);
+  useEffect(() => {
+    const seen = Number(readPref(`kage.seen.${key}`) ?? 0);
+    setSeenAt(Number.isFinite(seen) ? seen : 0);
+  }, [key]);
+  return seenAt;
+}
+
+function workingOf(row: SideRow, entries: readonly ChatEntry[]) {
+  if (row.mark === 'work' || row.mark === 'queued' || row.mark === 'held') return true;
+  const resultIds = new Set(entries.flatMap(e => (e.kind === 'result' ? [e.of] : [])));
+  return row.mark === 'needs' && entries.some(e => e.kind === 'step' && !resultIds.has(e.id));
+}
+
+function troubleOf(problem: ChatState['problem'], sendProblem: string | undefined, runnerFix: string | undefined, hubOffline: string | undefined): [string | undefined, string | undefined] {
+  const offline = hubOffline ?? (problem && problem.kind !== 'failed' ? PROBLEMS[problem.kind] : undefined);
+  const failedWhy = problem?.kind === 'failed' ? problem.why : undefined;
+  return [offline, offline ?? failedWhy ?? sendProblem ?? (runnerFix ? `Kage can't run Claude Code right now. ${runnerFix}` : undefined)];
+}
+
+export function ChatScreen({ side, manage, row, sidebar, asks, cards, notes, names, onOpen, onAnswered, runnerFix, hubOffline }: Props) {
+  const key = chatKeyOf(row, sidebar.known);
   const state = useChatLog(key);
   const entries = state.log?.entries ?? [];
+  const working = workingOf(row, entries);
   const items = chatItems(entries, working, key === MAIN_CHAT ? notes : []);
   const asked = entries.filter(e => e.kind === 'asked').length;
-  const [send, setSend] = useState<Send>({ draft: '', sending: false });
+  const [drafts, setDrafts] = useDrafts(key);
+  const draft = drafts[key] ?? '';
+  const { send, pending: sentPending, tell, stop } = useTell(key, draft, asked, state.log?.session, sentRaw => setDrafts(d => (d[key] === sentRaw ? { ...d, [key]: '' } : d)));
+  const seenAt = useSeen(key);
+  const [autoPanel, setAutoPanel] = useState(true);
   const [steps, setSteps] = useState<string>();
   const [detailsOpen, setDetailsOpen, hideDetails] = useDetailsOpen();
   const works = items.filter((i): i is Work => i.kind === 'work');
   const shownSteps = steps === 'all' ? works : works.filter(w => w.key === steps);
-  const sent = send.pending;
-  const pending = sent && sent.session === state.log?.session && asked <= sent.askedAt ? sent : undefined;
+  const pending = sentPending && sentPending.session === state.log?.session && asked <= sentPending.askedAt ? sentPending : undefined;
 
-  useEffect(() => { setSteps(undefined); setSend({ draft: '', sending: false }); }, [key]);
+  useEffect(() => { setSteps(undefined); setAutoPanel(true); }, [key]);
 
-  async function tell() {
-    const text = send.draft.trim();
-    if (send.sending) return;
-    if (!text) return;
-    setSend(s => ({ ...s, sending: true, problem: undefined }));
-    const r = await act('tell', { key, text });
-    setSend(s => (r.ok ? { draft: '', sending: false, pending: { text, session: state.log?.session, askedAt: asked, ...(r.held && { held: r.held }) } } : { ...s, sending: false, problem: r.why }));
-  }
-  const stop = () => void act('end', { key, cut: true }).then(r => setSend(s => ({ ...s, problem: r.ok ? undefined : r.why })));
-  const panelOpen = shownSteps.length > 0 || detailsOpen;
+  const panelOpen = shownSteps.length > 0 || detailsOpen || (autoPanel && (row.kind === 'job' || row.kind === 'kagelet'));
   useStopKeys(working, stop);
 
-  const after: ReactNode[] = [];
-  const questions = asksIn(asks, row).map(n => n.title);
-  const waits = [
-    ...cardsIn(cards, { key, opens: row.opens }).map(card => <ApprovalCard key={card.id} card={card} place={card.key === key ? undefined : placeOf(sidebar, card.key)} onAnswered={onAnswered} />),
-    ...(send.pending && questions.length ? [<AnsweredAsk key="ask" text="Sent" />] : questions.map(q => <AskCard key={`ask-${q}`} tag="Kage asked you" question={q} actions={null} />)),
-  ];
-  after.push(...waits.map(w => <div key={w.key} className={styles.wait}>{w}</div>));
-  const offline = state.problem && state.problem.kind !== 'failed' ? PROBLEMS[state.problem.kind] : undefined;
+  const waits = useWaits(sidebar, asks, cards, row, key, Boolean(pending), onOpen);
+  const advanceAfterCard = (id: string) => {
+    onAnswered(id);
+    const target = waitRow(nextWait(waitsOf(sidebar, asks, cards.filter(c => c.id !== id)).filter(w => !waits.done.some(d => d.id === w.id))));
+    if (target) onOpen(target);
+    else document.querySelector<HTMLTextAreaElement>('[data-composer]')?.focus();
+  };
+  const questions = waits.questions;
+  const after: ReactNode[] = [<Waits key="waits" full={waits.full} pointers={waits.pointers} answered={Boolean(pending && questions.length)} done={waits.done} row={row} inboxState={waits.inboxState} onInbox={waits.inboxAct} onOpen={onOpen} onAnsweredCard={advanceAfterCard} />];
+  const [offline, troubleLine] = troubleOf(state.problem, send.problem, runnerFix, hubOffline);
   const { title, sub } = heading(row);
   const panel = shownSteps.length
     ? <StepsView works={shownSteps} onBack={() => { setSteps(undefined); setDetailsOpen(true); }} onClose={() => { setSteps(undefined); setDetailsOpen(false); }} />
-    : <DetailsPanel row={{ ...row, key }} entries={entries} whole={state.log ? state.log.from === 0 : undefined} cards={cards} sidebar={sidebar} onOpen={onOpen} onSteps={() => setSteps('all')} onClose={() => setDetailsOpen(false)} />;
+    : <DetailsPanel row={{ ...row, key }} entries={entries} whole={state.log ? state.log.from === 0 : undefined} cards={cards} sidebar={sidebar} needs={asks} onOpen={onOpen} onSteps={() => setSteps('all')} onClose={() => setDetailsOpen(false)} />;
   const rowMenu = manage.menuFor(row, false);
   const more = rowMenu && <Menu items={rowMenu} trigger={<IconButton label="More"><Glyph name="dots" /></IconButton>} />;
-  const toggle = <IconButton label={detailsOpen ? 'Hide details' : 'Show details'} pressed={detailsOpen} onClick={() => setDetailsOpen(!detailsOpen)}><Glyph name="panel" /></IconButton>;
+  const toggle = <IconButton label={panelOpen ? 'Hide details' : 'Show details'} pressed={panelOpen} onClick={() => { if (panelOpen) { setAutoPanel(false); hideDetails(); setSteps(undefined); } else setDetailsOpen(true); }}><Glyph name="panel" /></IconButton>;
   return (
     <Shell
       side={side}
       title={title}
       sub={sub}
       tools={<>{more}{toggle}</>}
-      composer={<Composer value={send.draft} onChange={draft => setSend(s => ({ ...s, draft }))} onSend={() => void tell()} onStop={stop} working={working} busy={send.sending} placeholder={questions.length && !send.pending ? 'Answer Kage' : row.kind === 'main' ? 'Ask kage to do something' : 'Reply to Kage'} offline={offline} focusOn={key} />}
+      composer={<>
+        {troubleLine && <div className={styles.statusbar} role="alert">{troubleLine}</div>}
+        <Composer value={draft} onChange={v => setDrafts(d => ({ ...d, [key]: v }))} onSend={() => void tell()} onStop={stop} working={working} busy={send.sending} hint={offline ? undefined : working ? 'Enter sends · Shift+Enter new line · ⌘. stops work' : 'Enter to send · Shift+Enter for a new line'} placeholder={questions.length && !pending ? 'Answer Kage' : row.kind === 'main' ? 'Ask kage to do something' : 'Reply to Kage'} offline={offline} focusOn={key} />
+      </>}
       panel={panel}
       panelOpen={panelOpen}
-      onClosePanel={() => (shownSteps.length ? setSteps(undefined) : hideDetails())}
+      onClosePanel={() => { if (shownSteps.length) setSteps(undefined); else { setAutoPanel(false); hideDetails(); } }}
     >
-      <Body state={state} items={items} working={working} pending={pending} problem={send.problem ?? (runnerFix && `Kage can't run Claude Code right now. ${runnerFix}`)} open={steps} onOpen={k => setSteps(s => (s === k ? undefined : k))} after={after} names={id => names[id]} quiet={row.kind === 'kagelet' || row.kind === 'job' ? `${row.title} has not run here yet.` : undefined} />
+      <Body state={state} items={items} working={working} pending={pending} open={steps} onOpen={k => setSteps(s => (s === k ? undefined : k))} onContinue={detail => { setDrafts(d => ({ ...d, [key]: detail ? `Please continue. The last step failed: ${detail}` : 'Please continue from where you stopped.' })); requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('[data-composer]')?.focus()); }} after={after} names={id => names[id]} waiting={waits.mine.length} seenAt={seenAt} seenKey={key} quiet={row.kind === 'kagelet' || row.kind === 'job' ? `${row.title} has not run here yet.` : row.kind === 'main' ? 'No messages yet. Ask kage to do something.' : 'No messages yet.'} />
     </Shell>
   );
 }

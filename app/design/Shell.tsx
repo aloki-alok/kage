@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { Glyph } from './Glyph.tsx';
 import { IconButton } from './Button.tsx';
 import { Resizer } from './Resizer.tsx';
@@ -22,6 +22,32 @@ type ShellProps = {
   onClosePanel?: () => void;
 };
 
+function usePanelFocus(open: boolean, panelRef: RefObject<HTMLElement | null>) {
+  const opener = useRef<Element | null>(null);
+  useEffect(() => {
+    if (open) {
+      opener.current = document.activeElement;
+      const raf = requestAnimationFrame(() => panelRef.current?.querySelector<HTMLElement>('[data-panel-close]')?.focus());
+      return () => cancelAnimationFrame(raf);
+    }
+    const el = opener.current as HTMLElement | null;
+    opener.current = null;
+    if (el?.isConnected) el.focus();
+  }, [open, panelRef]);
+}
+
+function useNarrow() {
+  const [narrow, setNarrow] = useState(false);
+  useEffect(() => {
+    const mq = matchMedia('(max-width: 1099px)');
+    const on = () => setNarrow(mq.matches);
+    on();
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, []);
+  return narrow;
+}
+
 export function Shell({ side, title, sub, tools, children, composer, panel, panelOpen = false, onClosePanel }: ShellProps) {
   useEffect(() => {
     if (!panelOpen || !onClosePanel) return;
@@ -37,6 +63,8 @@ export function Shell({ side, title, sub, tools, children, composer, panel, pane
   const sizes = useContext(PaneSizesContext);
   const widths = { '--side-w': `${sizes.side}px`, '--panel-w': `${sizes.panel}px` } as CSSProperties;
   const win = useRef<HTMLDivElement>(null), nav = useRef<HTMLElement>(null), main = useRef<HTMLElement>(null), aside = useRef<HTMLElement>(null);
+  usePanelFocus(panelOpen, aside);
+  const narrow = useNarrow(), overlay = showPanel && narrow;
   const wide = (el: { current: HTMLElement | null }) => el.current?.getBoundingClientRect().width ?? 0;
   const live = (name: string) => (px: number) => win.current?.style.setProperty(name, `${px}px`);
   const sideFit = () => ({ width: wide(nav), room: wide(nav) + wide(main) - CHAT_MIN });
@@ -47,13 +75,13 @@ export function Shell({ side, title, sub, tools, children, composer, panel, pane
   return (
     <div className={styles.frame}>
       <div ref={win} className={styles.window} style={widths} data-bare={showPanel ? undefined : true} data-hidden={side.hidden || undefined}>
-        <nav ref={nav} className={styles.side} aria-label="Kage" inert={side.hidden}>
+        <nav ref={nav} className={styles.side} aria-label="Kage" inert={side.hidden || overlay}>
           <div className={styles.top} data-tauri-drag-region>{side.tools}</div>
           <div className={styles.nav}>{side.body}</div>
           {side.foot && <div className={styles.foot}>{side.foot}</div>}
           <Resizer label="Resize sidebar" pane={SIDE} width={sizes.side} edge="right" fit={sideFit} onMove={live('--side-w')} onDone={px => { live('--side-w')(px ?? SIDE.fallback); sizes.set('side', px); }} />
         </nav>
-        <main ref={main} className={styles.main}>
+        <main ref={main} className={styles.main} inert={overlay}>
           <header className={styles.bar} data-tauri-drag-region>
             <span className={styles.tools}>{side.hidden && side.onShow && <IconButton label="Show sidebar" onClick={side.onShow}><Glyph name="side" /></IconButton>}</span>
             <div className={styles.heading}>

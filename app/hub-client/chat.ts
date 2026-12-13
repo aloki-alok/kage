@@ -1,4 +1,4 @@
-import { MAIN_CHAT, type AppAction, type AppCard, type ChatCursor, type ChatEntry, type SavedFile, type ThreadLine } from '../../src/core/app-contract.ts';
+import { MAIN_CHAT, type AppAction, type AppCard, type ChatCursor, type ChatEntry, type ChatWhere, type SavedFile, type ThreadLine } from '../../src/core/app-contract.ts';
 import { getJson, postJson } from './fetch.ts';
 
 export type ChatLog = { session: string; next: number; from: number; entries: ChatEntry[] };
@@ -15,10 +15,10 @@ export type ChatRead =
 type Result = Extract<ChatEntry, { kind: 'result' }>;
 export type WorkStep = { id: string; tool: string; title: string; detail: string; result?: Pick<Result, 'text' | 'failed' | 'images'> };
 export type ChatItem =
-  | { kind: 'asked'; key: string; at: number; text: string; who?: string; files?: SavedFile[]; before?: ThreadLine[] }
+  | { kind: 'asked'; key: string; at: number; text: string; who?: string; files?: SavedFile[]; before?: ThreadLine[]; where?: ChatWhere }
   | { kind: 'sent'; key: string; name: string; ref?: string }
   | { kind: 'note' | 'reply' | 'wake' | 'summary'; key: string; text: string; at: number }
-  | { kind: 'work'; key: string; summary: string; state: 'live' | 'done' | 'failed'; took?: string; steps: WorkStep[] };
+  | { kind: 'work'; key: string; at: number; summary: string; state: 'live' | 'done' | 'failed'; took?: string; steps: WorkStep[] };
 
 type Count = { test: (tool: string) => boolean; one: string; many: (n: number) => string };
 const COUNTS: Count[] = [
@@ -53,7 +53,7 @@ function workItem(g: Group, last: boolean, working: boolean): ChatItem {
   const state = live ? 'live' : g.steps.some(s => s.result?.failed) ? 'failed' : 'done';
   const summary = live ? g.steps.at(-1)!.title || summaryOf(g.steps) : summaryOf(g.steps);
   const took = tookText(g.to - g.from);
-  return { kind: 'work', key: g.key, summary, state, ...(took && { took }), steps: g.steps };
+  return { kind: 'work', key: g.key, at: g.from, summary, state, ...(took && { took }), steps: g.steps };
 }
 
 export function thinking(items: readonly ChatItem[], working: boolean, sent?: { held: boolean }): boolean {
@@ -129,7 +129,7 @@ export function chatItems(all: readonly ChatEntry[], working: boolean, notes: re
     if (e.kind !== 'result') notesUntil(e.at);
     if (e.kind === 'asked') {
       group = undefined;
-      return out.push({ kind: 'asked', key: once(`asked-${e.at}`), at: e.at, text: e.text, ...(e.who && { who: e.who }), ...(e.files && { files: e.files }), ...(e.before && { before: e.before }) });
+      return out.push({ kind: 'asked', key: once(`asked-${e.at}`), at: e.at, text: e.text, ...(e.who && { who: e.who }), ...(e.files && { files: e.files }), ...(e.before && { before: e.before }), ...(e.where && { where: e.where }) });
     }
     if (e.kind === 'sent') {
       group = undefined;
@@ -175,13 +175,14 @@ export const str = (v: unknown) => typeof v === 'string';
 export const num = (v: unknown) => typeof v === 'number';
 
 const isSavedFile = (f: unknown) => isObject(f) && str(f.name) && str(f.type) && (f.ref === undefined || str(f.ref));
+const isWhere = (w: unknown): w is ChatWhere => isObject(w) && str(w.place) && (w.channel === undefined || str(w.channel)) && (w.thread === undefined || str(w.thread)) && (w.link === undefined || str(w.link));
 const isThreadLine = (l: unknown) => isObject(l) && str(l.who) && str(l.text);
 
 function isEntry(e: unknown): e is ChatEntry {
   if (!isObject(e) || !num(e.at)) return false;
   switch (e.kind) {
     case 'asked': return str(e.text) && (e.who === undefined || str(e.who)) && (e.files === undefined || (Array.isArray(e.files) && e.files.every(isSavedFile)))
-      && (e.before === undefined || (Array.isArray(e.before) && e.before.every(isThreadLine)));
+      && (e.before === undefined || (Array.isArray(e.before) && e.before.every(isThreadLine))) && (e.where === undefined || isWhere(e.where));
     case 'sent': return str(e.id) && str(e.name) && (e.ref === undefined || str(e.ref));
     case 'note': case 'wake': return str(e.text);
     case 'reply': return str(e.text) && (e.id === undefined || str(e.id));
@@ -201,7 +202,8 @@ export function trouble(status: number, body: unknown): Trouble | undefined {
 }
 
 const isCard = (c: unknown): c is AppCard =>
-  isObject(c) && str(c.id) && str(c.key) && str(c.tool) && str(c.preview) && num(c.at) && typeof c.always === 'boolean';
+  isObject(c) && str(c.id) && str(c.key) && str(c.tool) && str(c.preview) && num(c.at) && typeof c.always === 'boolean' && str(c.title)
+  && (c.kind === undefined || str(c.kind)) && (c.place === undefined || str(c.place));
 
 export function readCards(status: number, body: unknown): CardsRead {
   const bad = trouble(status, body);
@@ -280,7 +282,7 @@ export function dayDividers(items: readonly ChatItem[]): Map<string, string> {
   const out = new Map<string, string>();
   let day: string | undefined;
   for (const item of items) {
-    if (!('at' in item)) continue;
+    if (!('at' in item) || item.at <= 0) continue;
     const here = dayOf(item.at);
     if (here === day) continue;
     day = here;

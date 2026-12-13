@@ -1,4 +1,4 @@
-import type { ChatEntry, SavedFile, ThreadLine } from './app-contract.ts'
+import type { ChatEntry, ChatWhere, SavedFile, ThreadLine } from './app-contract.ts'
 import { ONLY_TAGGED, OWNER_AGAIN, OWNER_MID_TURN } from './gate.ts'
 import { HEARD_BY_SIRI, TYPED_BY_OWNER } from './task.ts'
 import { REPLY_TOOL, short, stepTitle, toolName } from './transcript.ts'
@@ -33,6 +33,17 @@ export function maskSecrets(text: string, known: readonly string[]): string {
 
 const cut = (s: string) => s.length > KEEP ? `${s.slice(0, KEEP)}\n(${s.length - KEEP} more characters)` : s
 const channelBody = (s: string) => /^<channel [^>]*>\n([\s\S]*?)\n?<\/channel>\s*$/.exec(s)?.[1] ?? s
+
+const unescapeAttr = (v: string) => v.replaceAll('&quot;', '"').replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&')
+function channelWhere(content: string, mask: Mask): ChatWhere | undefined {
+  const attrs = /^<channel ([^>]*)>/.exec(content)?.[1]
+  if (!attrs) return undefined
+  const get = (name: string) => { const v = new RegExp(`${name}="([^"]*)"`).exec(attrs)?.[1]; return v ? unescapeAttr(v) : undefined }
+  const place = get('place')
+  if (!place) return undefined
+  const channel = get('channel'), thread = get('thread_ts'), link = get('permalink')
+  return { ...(channel && { channel }), ...(thread && { thread }), place: mask(place), ...(link && { link }) }
+}
 const detailOf = (i: Record<string, unknown>) => typeof i.command === 'string' ? i.command : JSON.stringify(i, null, 2)
 
 type Block = { type?: string; id?: string; tool_use_id?: string; text?: string; name?: string; input?: Record<string, unknown>; is_error?: boolean; content?: unknown }
@@ -176,8 +187,8 @@ function taskEntry(content: string, at: number, mask: Mask): ChatEntry {
   const tagged = content.startsWith('<channel '), full = channelBody(content).trim(), body = withoutWaitNote(full.split(ADDED_BY_KAGE)[0]!)
   const asked = askedBy(body)
   if (tagged && !asked) return { kind: 'wake', at, text: mask(withHeadline(body)) }
-  const files = attachedFiles(full, mask), before = threadBefore(full, mask)
-  const carried = { ...files.length && { files }, ...before.length && { before } }
+  const files = attachedFiles(full, mask), before = threadBefore(full, mask), where = channelWhere(content, mask)
+  const carried = { ...files.length && { files }, ...before.length && { before }, ...where && { where } }
   if (!asked) return { kind: 'asked', at, text: mask(shownText(body)), ...carried }
   return { kind: 'asked', at, text: mask(shownText(asked.text)), ...asked.who && { who: mask(asked.who) }, ...carried }
 }

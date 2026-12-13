@@ -13,8 +13,8 @@ test('the runner turning to failing sends one Mac notification with its fix, and
   assert.equal(runnerAlert(undefined, failing), undefined);
 });
 
-test('the Dock counts a failing runner beside the asks and cards', () => {
-  assert.equal(badgeCount(undefined, 2, failing), 3);
-  assert.equal(badgeCount(undefined, 2, { state: 'unchecked', via: 'sdk' }), 2);
+test('the Dock counts a failing runner beside the waits', () => {
+  assert.equal(badgeCount(2, failing), 3);
+  assert.equal(badgeCount(2, { state: 'unchecked', via: 'sdk' }), 2);
 });
 

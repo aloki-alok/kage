@@ -7,6 +7,13 @@ export function useFlip(container: RefObject<HTMLElement | null>, signature: str
   useLayoutEffect(() => {
     const root = container.current;
     if (!root) return;
+    const clear = () => { before.current.clear(); };
+    root.addEventListener('scroll', clear, true);
+    return () => root.removeEventListener('scroll', clear, true);
+  }, [container]);
+  useLayoutEffect(() => {
+    const root = container.current;
+    if (!root) return;
     const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
     const now = new Map<string, number>();
     root.querySelectorAll<HTMLElement>('[data-flip]').forEach(el => {

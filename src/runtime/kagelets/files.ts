@@ -20,8 +20,9 @@ export function readKagelets(dir: string) {
   return names.flatMap(name => { try { return [{ name, text: readFileSync(jobPath(dir, name), 'utf8') }] } catch { return [] } })
 }
 
-export function kageletListRows(files: ReturnType<typeof readKagelets>, ledgers: { text(name: 'runs' | 'costs' | 'reports'): string }, now: number, archived = false) {
-  return kageletRows(files, { runs: ledgers.text('runs'), costs: ledgers.text('costs'), reports: ledgers.text('reports'), now, archived })
+export function kageletListRows(files: ReturnType<typeof readKagelets>, ledgers: { text(name: 'runs' | 'costs' | 'reports'): string }, now: number, archived = false, runningKeys?: ReadonlySet<string>) {
+  const rows = kageletRows(files, { runs: ledgers.text('runs'), costs: ledgers.text('costs'), reports: ledgers.text('reports'), now, archived })
+  return runningKeys ? rows.map(r => r.key && runningKeys.has(r.key) ? { ...r, running: true as const } : r) : rows
 }
 
 export function writeJob(dir: string, name: string, text: string) {

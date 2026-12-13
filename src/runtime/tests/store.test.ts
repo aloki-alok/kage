@@ -18,6 +18,17 @@ describe('the store', () => {
     s.seen('C1:5.5', c, '#general-renamed', 150)
     assert.equal(s.conversation('C1:5.5')!.lastSeen, 200)
   })
+  test('a conversation topic is saved once and keeps its first value', () => {
+    const s = openStore(':memory:')
+    const c = { connector: 'slack', chat: 'C1', thread: '5.5', kind: 'channel' } as const
+    s.seen('C1:5.5', c, '#general', 100)
+    assert.equal(s.topic('C1:5.5'), undefined)
+    s.setTopic('C1:5.5', 'merge the pricing experiment')
+    s.setTopic('C1:5.5', 'This thread grew long so it')
+    s.seen('C1:5.5', c, '#general', 200)
+    assert.equal(s.topic('C1:5.5'), 'merge the pricing experiment')
+    assert.equal(s.conversation('C1:5.5')!.topic, 'merge the pricing experiment')
+  })
   test('a thread never seen takes the newest named place of another thread in its chat, and an unknown chat has none', () => {
     const s = openStore(':memory:')
     const dm = (thread: string) => ({ connector: 'slack', chat: DM, thread, kind: 'dm' }) as const

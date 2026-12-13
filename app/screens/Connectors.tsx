@@ -34,6 +34,7 @@ function useConnectors(waiting: boolean) {
 
 function useConnecting(list: ConnectorView[] | 'failed' | undefined) {
   const [started, setStarted] = useState<Record<string, number>>({});
+  const [timedOut, setTimedOut] = useState<string[]>([]);
   const [why, setWhy] = useState<string>();
   useEffect(() => {
     if (!Array.isArray(list)) return;
@@ -45,23 +46,33 @@ function useConnecting(list: ConnectorView[] | 'failed' | undefined) {
   useEffect(() => {
     const names = Object.keys(started);
     if (!names.length) return;
-    const timer = setTimeout(() => setStarted(s => Object.fromEntries(Object.entries(s).filter(([, at]) => Date.now() - at < GIVE_UP_MS))), GIVE_UP_MS);
+    const timer = setTimeout(() => {
+      const expired = Object.entries(started).filter(([, at]) => Date.now() - at >= GIVE_UP_MS).map(([n]) => n);
+      if (!expired.length) return;
+      setStarted(s => Object.fromEntries(Object.entries(s).filter(([n]) => !expired.includes(n))));
+      setTimedOut(t => [...new Set([...t, ...expired])]);
+    }, GIVE_UP_MS);
     return () => clearTimeout(timer);
   }, [started]);
+  const cancel = useCallback((name: string) => {
+    setStarted(s => Object.fromEntries(Object.entries(s).filter(([n]) => n !== name)));
+    setTimedOut(t => t.filter(n => n !== name));
+  }, []);
   const connect = useCallback(async (name: string) => {
     setWhy(undefined);
+    setTimedOut(t => t.filter(n => n !== name));
     setStarted(s => ({ ...s, [name]: Date.now() }));
     const got = await connectConnector(name);
     if (got.ok) { window.open(got.url, '_blank', 'noopener'); return; }
     setStarted(s => Object.fromEntries(Object.entries(s).filter(([n]) => n !== name)));
     setWhy(got.why);
   }, []);
-  return { waiting: Object.keys(started), why, connect };
+  return { waiting: Object.keys(started), timedOut, why, connect, cancel };
 }
 
-type RowProps = { c: ConnectorView; now: number; waiting: boolean; onConnect: (name: string) => void; onLink: () => void };
+type RowProps = { c: ConnectorView; now: number; waiting: boolean; timedOut: boolean; onConnect: (name: string) => void; onCancel: (name: string) => void; onLink: () => void };
 
-function Row({ c, now, waiting, onConnect, onLink }: RowProps) {
+function Row({ c, now, waiting, timedOut, onConnect, onCancel, onLink }: RowProps) {
   const heard = c.heard ? `heard ${ageLabel(c.heard, now)}${/^\d+[mh]$/.test(ageLabel(c.heard, now)) ? ' ago' : ''}` : undefined;
   const problem = c.problem ? `${c.problem}${c.failed > 0 ? ` (${c.failed} failed in the last hour)` : ''}` : undefined;
   const logo = logoFor(c.name);
@@ -70,8 +81,12 @@ function Row({ c, now, waiting, onConnect, onLink }: RowProps) {
   const button = 'button' in end ? end.button : undefined;
   return (
     <FormRow lead={tile} label={c.title} description={problem ?? connectorNote(c.name, c.state)} tone={c.state === 'trouble' ? 'trouble' : undefined}>
-      {button && !waiting && <Button onClick={() => (button.action === 'link' ? onLink() : onConnect(c.name))}>{button.label}</Button>}
+      {button && !waiting && !timedOut && <Button onClick={() => (button.action === 'link' ? onLink() : onConnect(c.name))}>{button.label}</Button>}
       {button && waiting && <span className={styles.state}><Spinner cell={2} />Waiting</span>}
+      {button && waiting && <Button tone="quiet" size="small" onClick={() => onCancel(c.name)}>Cancel</Button>}
+      {timedOut && <span className={styles.state}>Timed out</span>}
+      {timedOut && <Button size="small" onClick={() => onConnect(c.name)}>Try again</Button>}
+      {timedOut && <Button tone="quiet" size="small" onClick={() => onCancel(c.name)}>Dismiss</Button>}
       {'word' in end && <span className={styles.state}>{end.word}{heard ? ` · ${heard}` : ''}</span>}
     </FormRow>
   );
@@ -81,7 +96,7 @@ function MailWatch({ settings }: { settings: SettingsState }) {
   const { view, change } = settings;
   return (
     <FormRow label="Tell me about mail that needs me" description="kage watches your inbox and messages you when a mail needs an answer.">
-      <Switch label="Tell me about mail that needs me" checked={view.gmailWatch} onChange={gmailWatch => void change({ gmailWatch }, v => ({ ...v, gmailWatch }))} />
+      <Switch label="Tell me about mail that needs me" checked={view.gmailWatch} disabled={settings.saving} onChange={gmailWatch => void change({ gmailWatch }, v => ({ ...v, gmailWatch }))} />
     </FormRow>
   );
 }
@@ -89,7 +104,7 @@ function MailWatch({ settings }: { settings: SettingsState }) {
 export function Connectors({ side, settings }: { side: SideParts; settings: SettingsState }) {
   const [anyWaiting, setAnyWaiting] = useState(false);
   const list = useConnectors(anyWaiting);
-  const { waiting, why, connect } = useConnecting(list);
+  const { waiting, timedOut, why, connect, cancel } = useConnecting(list);
   const [linking, setLinking] = useState(false);
   const closeLink = useCallback(() => setLinking(false), []);
   useEffect(() => setAnyWaiting(waiting.length > 0), [waiting.length]);
@@ -106,7 +121,7 @@ export function Connectors({ side, settings }: { side: SideParts; settings: Sett
           <FormGroup key={s.title} title={s.title}>
             {s.rows.map(c => (
               <Fragment key={c.name}>
-                <Row c={c} now={now} waiting={waiting.includes(c.name)} onConnect={name => void connect(name)} onLink={() => setLinking(true)} />
+                <Row c={c} now={now} waiting={waiting.includes(c.name)} timedOut={timedOut.includes(c.name)} onConnect={name => void connect(name)} onCancel={cancel} onLink={() => setLinking(true)} />
                 {c.name === 'google' && c.state === 'on' && <MailWatch settings={settings} />}
               </Fragment>
             ))}

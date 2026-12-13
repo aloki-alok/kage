@@ -8,11 +8,20 @@ export const tsvRow = (cells: (string | undefined)[]) => cells.map(c => (c ?? ''
 
 type Waiting = { when: string; thread: string; link: string; what: string; kind?: string; reach?: string; who?: string; would?: string; draft?: string; like?: string }
 
+function closeWaiting(open: Map<string, Waiting[]>, thread: string, what: string) {
+  const list = open.get(thread)
+  if (!list) return
+  if (!what) return open.delete(thread)
+  const rest = list.filter(i => i.what !== what)
+  if (rest.length) open.set(thread, rest)
+  else open.delete(thread)
+}
+
 export function openWaiting(tsv: string): Waiting[] {
   const open = new Map<string, Waiting[]>()
   for (const line of tsv.split('\n')) {
     const [when = '', status, thread = '', link = '', what = '', kind = '', reach = '', who = '', would = '', draft = '', like = ''] = line.split('\t')
-    if (status === 'answered' || status === 'expired' || status === 'sent') open.delete(thread)
+    if (status === 'answered' || status === 'expired' || status === 'sent') closeWaiting(open, thread, what)
     else if (status === 'open') open.set(thread, [...(open.get(thread) ?? []), { when, thread, link: link === thread ? '' : link, what, ...kind && { kind, reach, who, would }, ...draft && { draft }, ...draft && like && { like } }])
   }
   return [...open.values()].flat()
@@ -25,8 +34,8 @@ export function answeredAsk(m: { meta: { channel: string; thread_ts: string }; s
 }
 
 export function waitingRows(tsv: string, placeOf: (key: string) => string) {
-  return openWaiting(tsv).sort((a, b) => b.when.localeCompare(a.when)).map(({ when, thread, what, link }) => ({
-    when, place: placeOf(thread), thread, what, link,
+  return openWaiting(tsv).sort((a, b) => b.when.localeCompare(a.when)).map(({ when, thread, what, link, draft, like }) => ({
+    when, place: placeOf(thread), thread, what, link, ...draft && { draft }, ...draft && like && { like },
   }))
 }
 

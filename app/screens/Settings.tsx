@@ -56,15 +56,15 @@ function ProfileGroup({ view, change }: { view: SettingsView; change: Change }) 
   );
 }
 
-function ChannelGroup({ view, change }: { view: SettingsView; change: Change }) {
+function ChannelGroup({ view, change, saving }: { view: SettingsView; change: Change; saving?: boolean }) {
   const note = view.channel === 'app' ? 'Asks arrive as notifications. If the app is closed, they go to Slack.' : 'Asks arrive in your direct message with kage. This app still shows every ask.';
   return (
     <FormGroup title={`Where ${view.kageName} finds you`}>
       <FormRow label="Questions and results go to" description={note}>
-        <Segmented label="Where kage finds you" options={CHANNELS} value={view.channel} onChange={(channel: Channel) => void change({ channel }, v => ({ ...v, channel }))} />
+        <Segmented label="Where kage finds you" options={CHANNELS} value={view.channel} disabled={saving} onChange={(channel: Channel) => void change({ channel }, v => ({ ...v, channel }))} />
       </FormRow>
       <FormRow label={`Notify me when ${view.kageName} asks`} description="Applies when kage is quiet.">
-        <Switch label="Notifications" checked={view.notifications} onChange={notifications => void change({ notifications }, v => ({ ...v, notifications }))} />
+        <Switch label="Notifications" checked={view.notifications} disabled={saving} onChange={notifications => void change({ notifications }, v => ({ ...v, notifications }))} />
       </FormRow>
     </FormGroup>
   );
@@ -135,16 +135,18 @@ function AppearanceGroup() {
 type SettingsProps = { side: SideParts; settings: SettingsState; runner: Runner; checking: boolean; onCheck: () => void; onWelcome: () => void };
 
 export function Settings({ side, settings, runner, checking, onCheck, onWelcome }: SettingsProps) {
-  const { view, loaded, why, change, forget } = settings;
+  const { view, loaded, loadFailed, saving, retry, why, change, forget } = settings;
   return (
     <Shell side={side} title="Settings" sub={`${view.kageName} on this Mac`}>
       <FormPage>
         {why && <Banner>{why}</Banner>}
+        {saving && <p aria-live="polite" style={{ fontSize: 12.5, color: 'var(--text-3)', margin: '0 0 10px' }}>Saving…</p>}
         {!loaded && <Skeleton lines={[60, 80, 70]} />}
-        {loaded && (
+        {loaded && loadFailed && <Banner>Could not load your settings. Nothing was changed. <Button size="small" onClick={() => void retry()}>Try again</Button></Banner>}
+        {loaded && !loadFailed && (
           <>
             <ProfileGroup key={`p:${view.ownerName}:${view.phone}`} view={view} change={change} />
-            <ChannelGroup view={view} change={change} />
+            <ChannelGroup view={view} change={change} saving={saving} />
             <FactsGroup view={view} forget={forget} />
             <ShadowGroup key={`s:${view.kageName}`} view={view} change={change} />
             <ClaudeGroup view={view} runner={runner} checking={checking} onCheck={onCheck} />

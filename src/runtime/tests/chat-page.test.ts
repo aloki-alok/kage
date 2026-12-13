@@ -79,11 +79,12 @@ test("the approval cards the app shows carry what the call would do, with the ow
   const owner = 'c3'.repeat(32), secrets = { slack: { bot: 'xyz-bot-secret-1' } }
   const command = `curl -H "x: ${secrets.slack.bot}" -d ${linkToken(owner, 'CTEST1:5.5')} ${readToken(owner)}`
   const kagelet = 'CTEST1:5.5#side-kagelet-dials'
-  const cards = cardList({ open: () => [{ id: 'abcde', key: 'CTEST1:5.5', tool: 'Bash', input: { command }, at: 7 }, { id: 'fghij', key: kagelet, tool: 'Bash', input: { command: 'ls' }, at: 8 }, { id: 'kmnop', key: kagelet, tool: 'Write', input: { file_path: 'a' }, at: 9 }], ownerKey: owner, secrets })
+  const cards = cardList({ open: () => [{ id: 'abcde', key: 'CTEST1:5.5', tool: 'Bash', input: { command, description: 'Post the dials to the webhook' }, at: 7 }, { id: 'fghij', key: kagelet, tool: 'Bash', input: { command: 'ls' }, at: 8 }, { id: 'kmnop', key: kagelet, tool: 'Write', input: { file_path: 'a' }, at: 9 }, { id: 'pqrst', key: 'CTEST1:5.5', tool: 'Bash', input: { command: 'git push origin main --force', description: 'Push the fix' }, at: 10 }], ownerKey: owner, secrets, placeOf: () => '#ops' })
   assert.deepEqual(cards(), [
-    { id: 'abcde', key: 'CTEST1:5.5', tool: 'Bash', preview: 'curl -H "x: [secret]" -d [secret] [secret]', at: 7, always: false },
-    { id: 'fghij', key: kagelet, tool: 'Bash', preview: 'ls', at: 8, always: true },
-    { id: 'kmnop', key: kagelet, tool: 'Write', preview: 'a\n', at: 9, always: false },
+    { id: 'abcde', key: 'CTEST1:5.5', tool: 'Bash', preview: 'curl -H "x: [secret]" -d [secret] [secret]', at: 7, always: false, title: 'Post the dials to the webhook', place: '#ops', kind: 'a web request that sends or changes' },
+    { id: 'fghij', key: kagelet, tool: 'Bash', preview: 'ls', at: 8, always: true, title: 'ls', place: '#ops' },
+    { id: 'kmnop', key: kagelet, tool: 'Write', preview: 'a\n', at: 9, always: false, title: 'a', place: '#ops' },
+    { id: 'pqrst', key: 'CTEST1:5.5', tool: 'Bash', preview: 'git push origin main --force', at: 10, always: false, title: 'Push the fix', place: '#ops', kind: 'a push to a protected branch' },
   ])
 })
 

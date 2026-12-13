@@ -1,7 +1,8 @@
 import { statSync } from 'node:fs'
 import type { AppCard, ChatCursor, ChatEntry } from '../core/app-contract.ts'
 import { chatEntries, maskSecrets } from '../core/chat.ts'
-import { approvalPreview } from '../core/preview.ts'
+import { approvalPreview, cardTitle } from '../core/preview.ts'
+import { heldCommand } from '../core/held.ts'
 import { appToken, linkToken, readToken } from './owner-key.ts'
 import type { OwnerNote } from './owner-notes.ts'
 import { linesBefore, newLines } from './transcript-tail.ts'
@@ -43,12 +44,16 @@ export function chatReader(o: Reader) {
   }
 }
 
-type OpenCard = Omit<AppCard, 'preview' | 'always'> & { input: Record<string, unknown> }
+type OpenCard = Omit<AppCard, 'preview' | 'always' | 'title' | 'kind' | 'place'> & { input: Record<string, unknown> }
 
-export function cardList(o: Masking & { open: () => OpenCard[] }) {
+export function cardList(o: Masking & { open: () => OpenCard[]; placeOf?: (key: string) => string }) {
   return (): AppCard[] => {
-    const open = o.open(), known = knownTo(o, open.map(c => c.key))
-    return open.map(({ input, ...c }) => ({ ...c, preview: maskSecrets(approvalPreview(c.tool, input), known), always: c.tool === 'Bash' && c.key.includes('#side-kagelet-') }))
+    const open = o.open(), known = knownTo(o, open.map(c => c.key)), mask = (s: string) => maskSecrets(s, known)
+    return open.map(({ input, ...c }) => {
+      const kind = c.tool === 'Bash' ? heldCommand(String(input.command ?? '')) : undefined
+      const place = o.placeOf?.(c.key)
+      return { ...c, preview: mask(approvalPreview(c.tool, input)), always: c.tool === 'Bash' && c.key.includes('#side-kagelet-'), title: mask(cardTitle(c.tool, input)), ...kind && { kind }, ...place && { place: mask(place) } }
+    })
   }
 }
 

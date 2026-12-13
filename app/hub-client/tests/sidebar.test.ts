@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { capRows, chatKeyOf, jobName, MAIN_ROW, matchRows, readSidebar, rowId, sidebarSections, waitingSidebar, type SideRow, type Sidebar } from '../sidebar.ts'
+import { capRows, chatKeyOf, jobName, MAIN_ROW, matchRows, nextWait, readSidebar, rowId, sidebarSections, waitingSidebar, waitsOf, type SideRow, type Sidebar } from '../sidebar.ts'
 
 const NOW = new Date(2026, 10, 29, 15, 0).getTime()
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR
@@ -16,8 +16,8 @@ test('chats group as Today, This week and Older, newest first, each titled by it
   ]
   const { chats } = readSidebar(empty, { type: 'threads', rows }, NOW)
   assert.deepEqual(chats.map(g => [g.title, g.rows.map(r => r.key)]), [['Working', ['C0TEST1:2.2']], ['Today', ['wa:1']], ['This week', ['mail:1']], ['Older', ['voice:1']]])
-  assert.deepEqual(chats[0]!.rows[0], { kind: 'chat', key: 'C0TEST1:2.2', title: 'why did builds drop', sub: '#ops', mark: 'work', connector: 'slack', meta: '5m', opens: ['C0TEST1:2.2'] })
-  assert.deepEqual(chats[1]!.rows[0], { kind: 'chat', key: 'wa:1', title: 'Asha', sub: 'WhatsApp', mark: 'needs', connector: 'whatsapp', meta: '2h', opens: ['wa:1'] })
+  assert.deepEqual(chats[0]!.rows[0], { kind: 'chat', key: 'C0TEST1:2.2', title: 'why did builds drop', sub: '#ops', place: '#ops', mark: 'work', connector: 'slack', meta: '5m', opens: ['C0TEST1:2.2'] })
+  assert.deepEqual(chats[1]!.rows[0], { kind: 'chat', key: 'wa:1', title: 'Asha', sub: 'WhatsApp', place: 'Asha', mark: 'needs', connector: 'whatsapp', meta: '2h', opens: ['wa:1'] })
 })
 
 test('every chat Kage is working on sits in Working at the top, however old it is', () => {
@@ -44,7 +44,7 @@ test("a job's or a kagelet's own lane is not a chat in the list, but it stays a 
 test('each chat state gets the mark the design gives it, and a quiet chat shows where it lives instead of a blank', () => {
   const marks = ['asking', 'working', 'starting', 'watching', 'queued', 'held', 'quiet', 'closed'].map(state =>
     readSidebar(empty, { type: 'threads', rows: [{ key: state, place: state, connector: 'slack', state, lastSeen: NOW }] }, NOW).chats[0]!.rows[0]!.mark)
-  assert.deepEqual(marks, ['needs', 'work', 'work', 'watch', 'channel', 'channel', 'channel', 'channel'])
+  assert.deepEqual(marks, ['needs', 'work', 'work', 'watch', 'queued', 'held', 'channel', 'channel'])
   const glyph = (key: string, connector: string) => readSidebar(empty, { type: 'threads', rows: [{ key, place: 'p', connector, state: 'quiet', lastSeen: NOW }] }, NOW).chats[0]!.rows[0]!.mark
   const groupDm = readSidebar(empty, { type: 'threads', rows: [{ key: 'C0TEST9:1.1', place: 'group DM: Bo, Sam', connector: 'slack', state: 'quiet', lastSeen: NOW }] }, NOW).chats[0]!.rows[0]!.mark
   assert.equal(groupDm, 'dm')
@@ -60,8 +60,8 @@ test('Needs you lists what waits on the owner, newest first', () => {
   ]
   const { needs } = readSidebar(empty, { type: 'waiting', rows }, NOW)
   assert.deepEqual(needs, [
-    { kind: 'needs', key: 'dm', title: 'Approve the deploy?', sub: 'DM with Kage', mark: 'needs', meta: 'now', opens: ['dm'] },
-    { kind: 'needs', key: 'C0TEST1:1.1', title: 'Retry 1,204 calls?', sub: '#ops', mark: 'needs', meta: '3h', opens: ['C0TEST1:1.1'] },
+    { kind: 'needs', key: 'dm', title: 'Approve the deploy?', sub: 'DM with Kage', place: 'DM with Kage', mark: 'needs', meta: 'now', opens: ['dm'], at: NOW - 30_000 },
+    { kind: 'needs', key: 'C0TEST1:1.1', title: 'Retry 1,204 calls?', sub: '#ops', place: '#ops', mark: 'needs', meta: '3h', opens: ['C0TEST1:1.1'], at: NOW - 3 * HOUR },
   ])
 })
 
@@ -242,7 +242,7 @@ test('a chat list title drops Slack markup, and a stub topic gives way to the pl
 })
 
 const ask = (key: string, what: string, place = '#ops'): SideRow => ({ kind: 'needs', key, title: what, sub: place, mark: 'needs', meta: '1h', opens: [key] })
-const card = (id: string, key: string, at: number, tool = 'Bash') => ({ id, key, tool, preview: 'x', at, always: false })
+const card = (id: string, key: string, at: number, tool = 'Bash') => ({ id, key, tool, preview: 'x', at, always: false, title: 'x' })
 const chat = (key: string, title: string): SideRow => ({ kind: 'chat', key, title, mark: 'channel', meta: '1h', opens: [key] })
 const withChats = (...rows: SideRow[]): Sidebar => ({ ...empty, chats: [{ title: 'Today', rows }] })
 
@@ -259,10 +259,62 @@ test('a question asked in the DM with Kage, or a card from it, marks the main ch
   assert.equal(waitingSidebar(empty, []).pinned.mark, 'idle')
 })
 
-test('a question in a thread with no chat row gets one row, named by its place, with its newest question under it', () => {
+test('a question in a thread with no chat row gets one row, headlined by the question with its place under it', () => {
   const s = { ...empty, needs: [ask('C0TEST9:9.9', 'Post the draft?', '#sales'), ask('C0TEST9:9.9', 'Tag Asha too?', '#sales')] }
   const sidebar = waitingSidebar(s, [])
-  assert.deepEqual(sidebar.needs.map(r => [r.title, r.sub, r.connector]), [['#sales', 'Post the draft?', 'slack']])
+  assert.deepEqual(sidebar.needs.map(r => [r.title, r.sub, r.connector]), [['Post the draft?', '#sales', 'slack']])
   assert.deepEqual(matchRows(sidebar, 'draft').map(r => r.key), ['C0TEST9:9.9'])
-  assert.deepEqual(sidebarSections({ ...sidebar, chats: [{ title: 'Today', rows: [chat('C0TEST1:1.1', 'Calls')] }] }).elsewhere.map(r => r.title), ['#sales', 'Calls'])
+  assert.deepEqual(sidebarSections({ ...sidebar, chats: [{ title: 'Today', rows: [chat('C0TEST1:1.1', 'Calls')] }] }).elsewhere.map(r => r.title), ['Post the draft?', 'Calls'])
+})
+
+test('a waiting question retitles a chat row with a weak title, and the sub line counts its waits', () => {
+  const weak = { ...chat('D0TEST1:1.1', 'check'), sub: 'DM with Kage', place: 'DM with Kage' }
+  const s = { ...withChats(weak), needs: [{ ...ask('D0TEST1:1.1', 'WhatsApp MCP: add to the export, or build it?', 'DM with Kage'), at: 9 }, { ...ask('D0TEST1:1.1', 'And the build?', 'DM with Kage'), at: 5 }] }
+  const sidebar = waitingSidebar(s, [])
+  assert.deepEqual(sidebar.chats[0]!.rows.map(r => [r.title, r.sub, r.mark]), [['WhatsApp MCP: add to the export, or build it?', 'DM with Kage · 2 waiting on you', 'needs']])
+  assert.deepEqual(sidebar.needs, [])
+})
+
+test('queued and held chats sit in Working with their state as the meta line', () => {
+  const rows = [
+    { key: 'C0TEST1:1.1', place: '#ops', connector: 'slack', state: 'queued', lastSeen: NOW - 5 * MIN, topic: 'deploy the hub' },
+    { key: 'C0TEST1:2.2', place: '#ops', connector: 'slack', state: 'held', lastSeen: NOW - MIN, topic: 'check the builds' },
+  ]
+  const { chats } = readSidebar(empty, { type: 'threads', rows }, NOW)
+  assert.deepEqual(chats.map(g => [g.title, g.rows.map(r => [r.mark, r.meta])]), [['Working', [['held', 'in terminal'], ['queued', 'queued']]]])
+})
+
+test('a running job or kagelet carries the work mark', () => {
+  const s = readSidebar(empty, { type: 'jobs', jobs: [{ id: 'j1', key: 'C0TEST1:1.1', paused: false, trigger: null, when: 'hourly', prompt: 'Digest', running: true }], kagelets: [{ name: 'seo', key: 'C0TEST2:2.2#side-kagelet-seo', state: 'runs', tools: [], costToday: 0, avg7: 0, running: true }] }, NOW)
+  assert.deepEqual(s.jobs.map(r => r.mark), ['work'])
+  assert.deepEqual(s.kagelets.map(r => r.mark), ['work'])
+})
+
+test('a waiting row carries its draft, its thread link and its time', () => {
+  const rows = [{ when: new Date(NOW).toISOString(), place: '#ops', thread: 'C0TEST1:1.1', what: 'Ship it?', draft: 'Shipping Friday.', like: 'Friday works', link: 'https://x.slack.com/archives/C0TEST1/p1' }]
+  const { needs } = readSidebar(empty, { type: 'waiting', rows }, NOW)
+  assert.deepEqual(needs.map(r => [r.draft, r.like, r.link, r.at]), [['Shipping Friday.', 'Friday works', 'https://x.slack.com/archives/C0TEST1/p1', NOW]])
+})
+
+test('a card on a job lane resolves to the job row, so Main chat points at it', () => {
+  const job: SideRow = { kind: 'job', key: 'j1', title: 'Nightly digest', sub: 'daily', mark: 'sched', meta: '', opens: ['C0TEST1:1.1#side-job-j1', 'C0TEST1:1.1'] };
+  const s = { ...empty, jobs: [job] };
+  const cards = [{ id: 'c9', key: 'C0TEST1:1.1#side-job-j1', tool: 'Bash', preview: 'ls', at: 3, always: false, title: 'Run the digest', place: '#ops' }];
+  assert.deepEqual(waitsOf(s, [], cards).map(w => [w.headline, w.row?.kind, w.row?.key]), [['Run the digest', 'job', 'j1']]);
+  assert.equal(chatKeyOf({ key: 'D9:1.1', opens: ['D9:1.1'] }, ['C1:1.1', 'D2:1.1']), 'D2:1.1');
+})
+
+test('nextWait skips the chat you are in and falls back to the oldest wait', () => {
+  const s = { ...withChats(chat('C0TEST1:1.1', 'Billing fix'), chat('C0TEST2:2.2', 'Calls')) }
+  const waits = waitsOf(s, [{ ...ask('C0TEST1:1.1', 'Merge it?', '#ops'), at: 10 }, { ...ask('C0TEST2:2.2', 'Deploy?', '#ops'), at: 20 }], [])
+  assert.equal(nextWait(waits, rowId(s.chats[0]!.rows[0]!))?.headline, 'Deploy?')
+  assert.equal(nextWait(waits)?.headline, 'Merge it?')
+  assert.equal(nextWait([], 'chat:x'), undefined)
+})
+
+test('waitsOf lists every question and card oldest first, with drafts carried', () => {
+  const s = withChats(chat('C0TEST1:1.1', 'Billing fix'))
+  const needs = [{ ...ask('C0TEST1:1.1', 'Merge it?', '#ops'), at: 30, draft: 'Yes, merging now.' }]
+  const cards = [{ id: 'c1', key: 'C0TEST1:1.1', tool: 'Bash', preview: 'gh pr merge', at: 10, always: false, title: 'Squash merge PR 9', place: '#ops' }]
+  assert.deepEqual(waitsOf(s, needs, cards).map(w => [w.kind, w.headline, w.at, w.draft]), [['card', 'Squash merge PR 9', 10, undefined], ['question', 'Merge it?', 30, 'Yes, merging now.']])
 })

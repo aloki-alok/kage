@@ -1,4 +1,4 @@
-import type { ComponentProps, ReactNode } from 'react';
+import { useRef, type ComponentProps, type ReactNode } from 'react';
 import { Mark } from './Mark.tsx';
 import { Label } from './Label.tsx';
 import { Glyph } from './Glyph.tsx';
@@ -6,12 +6,14 @@ import { IconButton, Kbd } from './Button.tsx';
 import styles from './Panel.module.css';
 
 export function PanelHead({ title, aside, onClose, onBack }: { title: string; aside?: string; onClose: () => void; onBack?: () => void }) {
+  const head = useRef<HTMLElement>(null);
+  const back = () => { onBack?.(); requestAnimationFrame(() => head.current?.querySelector<HTMLElement>('[data-panel-close]')?.focus()); };
   return (
-    <header className={styles.head}>
-      {onBack && <IconButton label="Back to details" onClick={onBack}><Glyph name="back" /></IconButton>}
+    <header ref={head} className={styles.head}>
+      {onBack && <IconButton label="Back to details" onClick={back}><Glyph name="back" /></IconButton>}
       <h2 className={styles.title} title={title}>{title}</h2>
       {aside && <span className={styles.aside}>{aside}</span>}
-      <span className={styles.close}><Kbd>esc</Kbd><IconButton label="Close details" onClick={onClose}><Glyph name="close" /></IconButton></span>
+      <span className={styles.close}><Kbd>esc</Kbd><IconButton label="Close details" data-panel-close={true} onClick={onClose}><Glyph name="close" /></IconButton></span>
     </header>
   );
 }
@@ -29,12 +31,12 @@ export function PanelSection({ title, aside, children }: { title: string; aside?
   );
 }
 
-type LineProps = { mark: ComponentProps<typeof Mark>['kind']; logo?: string | undefined; children: ReactNode; took?: string; onSelect?: () => void };
+type LineProps = { mark: ComponentProps<typeof Mark>['kind'] | 'queued' | 'held'; logo?: string | undefined; children: ReactNode; took?: string; onSelect?: () => void };
 
 export function PanelLine({ mark, logo, children, took, onSelect }: LineProps) {
   const inside = (
     <>
-      {logo ? <span className={styles.logo}><img src={logo} alt="" /></span> : <Mark kind={mark} />}
+      {logo ? <span className={styles.logo}><img src={logo} alt="" /></span> : <Mark kind={mark === 'queued' || mark === 'held' ? 'work' : mark} />}
       <span className={styles.lineText}>{children}</span>
       {took && <span className={styles.took}>{took}</span>}
     </>
