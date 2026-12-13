@@ -15,6 +15,7 @@ import { taskAsOther, taskAsOwner } from '../core/gate.ts'
 const BUSY_WAIT = 5 * 60_000
 const QUIET_MS = 4_000
 const QUIET_CAP_MS = 15_000
+const PROMPT_CACHE_MS = 60 * 60_000
 const two = (n: number) => String(n).padStart(2, '0')
 const lateLine = (l: Late) => {
   const d = new Date(l.due)
@@ -58,13 +59,22 @@ function arrived(k: Clock, id: string) {
   k.soon(at => wakeSettled(k, at, false), quietAt(next) - t)
 }
 
-function planFresh({ o, store }: Clock, lane: string) {
+type LaneRuns = { runs: number; lastAt?: number }
+
+function loadLaneRuns(store: Store): Record<string, LaneRuns> {
+  const saved = store.load('jobRuns')
+  if (!saved || typeof saved !== 'object') return {}
+  return Object.fromEntries(Object.entries(saved).map(([lane, v]) => [lane, typeof v === 'number' ? { runs: v } : v as LaneRuns]))
+}
+
+function planFresh({ o, store, clock }: Clock, lane: string) {
   const every = o.job.freshEvery()
-  const n = ((store.load('jobRuns') ?? {}) as Record<string, number>)[lane] ?? 0
-  const reset = every > 0 && n >= every && o.ready(lane) === 'ready'
+  const { runs, lastAt } = loadLaneRuns(store)[lane] ?? { runs: 0 }
+  const cacheCold = lastAt !== undefined && clock() - lastAt > PROMPT_CACHE_MS
+  const reset = every > 0 && (runs >= every || cacheCold) && o.ready(lane) === 'ready'
   const old = store.sessions()[lane]
   const texts = reset && old ? sentTexts(newLines(`${o.job.project}/${old}.jsonl`, 0).lines) : []
-  return { reset, carry: reset ? jobCarry(o.job.posted(), lane, o.job.carryCount(), texts, o.job.carryChars()) : '', next: reset ? 1 : n + 1 }
+  return { reset, carry: reset ? jobCarry(o.job.posted(), lane, o.job.carryCount(), texts, o.job.carryChars()) : '', next: reset ? 1 : runs + 1 }
 }
 
 const asOwner = (o: Options, s: Schedule, clock: boolean) => clock && ((s.fromOwner && o.trusted(s.key)) || (!!s.byOwner && !!s.lane))
@@ -96,7 +106,7 @@ function run(k: Clock, s: Schedule, content: string, clock = true, notify = true
     if (fresh.reset) o.job.end(key)
   }
   if (o.deliver(key, task) === 'failed') { if (notify) o.failed(task); return false }
-  if (fresh) store.save('jobRuns', { ...(store.load('jobRuns') as Record<string, number> ?? {}), [key]: fresh.next })
+  if (fresh) store.save('jobRuns', { ...loadLaneRuns(store), [key]: { runs: fresh.next, lastAt: k.clock() } })
   handOver(store, s)
   return true
 }
@@ -167,7 +177,7 @@ function wakeSettled(k: Clock, now: number, onTick: boolean) {
 
 function endGoneLanes({ o, store }: Clock) {
   const live = new Set(store.schedules().map(s => jobLane(s.key, s.id)))
-  const counts = (store.load('jobRuns') ?? {}) as Record<string, number>
+  const counts = loadLaneRuns(store)
   for (const k of new Set([...Object.keys(store.sessions()), ...Object.keys(counts)])) {
     if (!isJobLane(k) || live.has(k) || o.ready(k) !== 'ready') continue
     o.job.end(k); store.forget(k)
