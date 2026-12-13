@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { appendFileSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { appendFileSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { cardList, chatPage, chatReader, earlierPage, noteList } from '../chat-page.ts'
@@ -73,6 +74,27 @@ test('a chat read through the hub hides the owner key, the tokens made from it a
   assert.ok('entries' in page && page.session === 's1' && page.entries.length === leaks.length)
   assert.ok(leaks.every(l => !JSON.stringify(page).includes(l)))
   assert.deepEqual(read('other'), { session: '', entries: [], next: 0, from: 0 })
+})
+
+test('a step screenshot in the transcript is saved once by content hash and rides on its result entry', () => {
+  const project = mkdtempSync(join(tmpdir(), 'kage-chat-')), shots = join(project, 'files', 'shots')
+  const read = chatReader({ project, shots, idOf: k => k === 'K' ? 's1' : undefined, keys: () => ['K'], ownerKey: 'a7'.repeat(32), secrets: {} })
+  const data = Buffer.from('not a real png, just bytes').toString('base64')
+  const name = `${createHash('sha256').update(data).digest('hex').slice(0, 16)}.png`
+  const step = JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 't1', name: 'computer_look', input: {} }] } })
+  const shot = (media: string, d: string) => JSON.stringify({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 't1', content: [{ type: 'text', text: 'look at this' }, { type: 'image', source: { type: 'base64', media_type: media, data: d } }] }] } })
+  writeFileSync(join(project, 's1.jsonl'), [said('look'), step, shot('image/png', data)].join('\n') + '\n')
+  const first = read('K')
+  const result = first.entries.find(e => e.kind === 'result')!
+  assert.equal(result.kind === 'result' && result.images, 1)
+  assert.deepEqual(result.kind === 'result' && result.shots, [`shots/${name}`])
+  assert.equal(readFileSync(join(shots, name)).toString(), 'not a real png, just bytes')
+  assert.deepEqual(read('K').entries.find(e => e.kind === 'result'), result)
+  writeFileSync(join(project, 's1.jsonl'), [said('look'), step, shot('image/svg+xml', data)].join('\n') + '\n')
+  const svg = read('K', { after: 0 }).entries.find(e => e.kind === 'result')!
+  assert.equal(svg.kind === 'result' && svg.images, 1)
+  assert.equal(svg.kind === 'result' && 'shots' in svg, false)
+  assert.equal(existsSync(join(shots, `${createHash('sha256').update(data).digest('hex').slice(0, 16)}.svg`)), false)
 })
 
 test('a rotated session names its predecessor, and pages walk back through it to the first line', () => {

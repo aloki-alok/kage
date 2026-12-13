@@ -23,7 +23,7 @@ export type ChatEntry =
   | { kind: 'note' | 'wake'; at: number; text: string }
   | { kind: 'reply'; at: number; id?: string; text: string }
   | { kind: 'step'; at: number; id: string; tool: string; title: string; detail: string }
-  | { kind: 'result'; at: number; of: string; text: string; failed: boolean; images: number }
+  | { kind: 'result'; at: number; of: string; text: string; failed: boolean; images: number; shots?: string[] }
 
 export type AppCard = { id: string; key: string; tool: string; preview: string; at: number; always: boolean; title: string; kind?: string; place?: string }
 

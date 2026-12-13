@@ -10,6 +10,14 @@ const asked = (text: string, at = 0): ChatEntry => ({ kind: 'asked', at, text })
 const step = (id: string, tool: string, at = 0, title = id): ChatEntry => ({ kind: 'step', at, id, tool, title, detail: `${tool} ${id}` })
 const result = (of: string, at = 0, failed = false): ChatEntry => ({ kind: 'result', at, of, text: `out ${of}`, failed, images: 0 })
 
+test('a result carries its screenshots to the step, and a malformed shots list drops the entry', () => {
+  const shotResult: ChatEntry = { kind: 'result', at: 0, of: 'a', text: 'look', failed: false, images: 1, shots: ['shots/ab12cd34ef56ab78.png'] }
+  const work = chatItems([step('a', 'computer_look'), shotResult], false)[0]!
+  assert.deepEqual(work.kind === 'work' && work.steps[0]!.result?.shots, ['shots/ab12cd34ef56ab78.png'])
+  const read = readChatPage(200, { session: 's1', next: 1, from: 0, entries: [shotResult, { ...shotResult, shots: ['../etc/passwd'] }, { ...shotResult, shots: 'shots/x.png' }] })
+  assert.equal(read.kind === 'page' && read.page.entries.length, 1)
+})
+
 test('a run of steps folds into one line that counts what Kage did, with each step and its result kept for the details', () => {
   const items = chatItems([
     asked('why did dials drop?'),

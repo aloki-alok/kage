@@ -76,9 +76,11 @@ function Item({ item, open, onOpen, names, burst, onContinue }: { item: ChatItem
     case 'reply': return <Message time={burst?.time} head={burst?.head ?? true} tight={burst?.tight ?? false}><Markdown text={item.text} names={names} /></Message>;
     case 'work': {
       const detail = item.state === 'failed' ? item.steps.find(s => s.result?.failed)?.result?.text?.split('\n')[0]?.trim() : undefined;
+      const shots = item.steps.flatMap(s => s.result?.shots ?? []);
       return (
         <div>
           <StepLine state={item.state} text={item.summary} took={item.took} lines={item.steps.map(s => s.title || s.tool)} open={open} onOpen={() => onOpen(item.key)} />
+          {open && shots.length > 0 && <Attachments files={shots.map(ref => ({ name: ref.split('/').at(-1)!, picture: `/api/file?ref=${encodeURIComponent(ref)}` }))} side="start" />}
           {detail && <p className={styles.failedNote}>{detail}</p>}
           {item.state === 'failed' && onContinue && <Button tone="quiet" size="small" onClick={() => onContinue(detail ?? '')}>Continue from here</Button>}
         </div>
