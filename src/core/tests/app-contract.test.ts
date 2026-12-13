@@ -96,6 +96,21 @@ test('the page reads one chat by its key, after or before an optional byte curso
   assert.equal(at('POST', '/api/chat?key=dm').kind, 'refuse')
 })
 
+test('the page uploads a file to one chat by POST only, with the chat key named', () => {
+  assert.deepEqual(at('POST', '/api/upload?key=C0TEST1%3A1.1'), { kind: 'upload', key: 'C0TEST1:1.1' })
+  for (const bad of ['/api/upload', '/api/upload?key=']) assert.equal(at('POST', bad).kind, 'refuse', bad)
+  assert.equal(at('GET', '/api/upload?key=dm').kind, 'refuse')
+})
+
+test('a tell may carry saved file refs, and only well-formed ones', () => {
+  assert.deepEqual(actionFields('tell', { key: 'dm', text: 'hi', refs: ['C0TEST1_1.1/a.png', 'C0TEST1_1.1/b.txt'] }), { key: 'dm', text: 'hi', files: 'C0TEST1_1.1/a.png,C0TEST1_1.1/b.txt' })
+  assert.deepEqual(actionFields('tell', { key: 'dm', text: '', refs: ['C0TEST1_1.1/a.png'] }), { key: 'dm', text: '', files: 'C0TEST1_1.1/a.png' })
+  assert.equal(actionFields('tell', { key: 'dm', text: 'hi', refs: ['../secret'] }), undefined)
+  assert.equal(actionFields('tell', { key: 'dm', text: 'hi', refs: ['a/b.png', 7] }), undefined)
+  assert.equal(actionFields('tell', { key: 'dm', text: 'hi', refs: Array(11).fill('a/b.png') }), undefined)
+  assert.equal(actionFields('tell', { key: 'dm', text: 'hi', refs: 'a/b.png' }), undefined)
+})
+
 test('a request path that is not a valid URL gets 400, so a web page cannot crash the bridge with one', () => {
   for (const url of ['//[', '//a:b'])
     assert.deepEqual(at('GET', url), { kind: 'refuse', status: 400, why: 'that path is not valid' }, url)

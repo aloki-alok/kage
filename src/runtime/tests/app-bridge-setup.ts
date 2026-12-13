@@ -10,7 +10,7 @@ export const KEY = 'b2'.repeat(32)
 const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex')
 export type Reply = { status: number; headers: Record<string, string | string[] | undefined>; body: string }
 
-export function call(port: number, method: string, path: string, headers: Record<string, string> = {}): Promise<Reply> {
+export function call(port: number, method: string, path: string, headers: Record<string, string> = {}, payload?: Buffer | string): Promise<Reply> {
   return new Promise((done, fail) => {
     const req = request({ host: '127.0.0.1', port, method, path, headers: { host: `127.0.0.1:${port}`, ...headers } }, res => {
       let body = ''
@@ -18,7 +18,7 @@ export function call(port: number, method: string, path: string, headers: Record
       res.on('end', () => done({ status: res.statusCode!, headers: res.headers, body }))
     })
     req.on('error', fail)
-    req.end()
+    req.end(payload)
   })
 }
 

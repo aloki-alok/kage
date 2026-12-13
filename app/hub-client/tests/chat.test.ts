@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import type { ChatEntry } from '../../../src/core/app-contract.ts'
 import { MAIN_CHAT, type AppCard } from '../../../src/core/app-contract.ts'
 import { cardsIn, chatItems, earlierJoin, joinPage, readCards, readChatPage, readAct, readNotes, thinking, whyRefused, dayDividers, type ChatItem, type ChatLog } from '../chat.ts'
+import { readUpload } from '../upload.ts'
 
 const S = 1_000
 const asked = (text: string, at = 0): ChatEntry => ({ kind: 'asked', at, text })
@@ -66,6 +67,15 @@ test('an earlier page from the predecessor session goes in front and becomes the
   const atStart: ChatLog = { session: 's-new', next: 30, from: 12, entries: [asked('late')] }
   assert.deepEqual(earlierJoin(atStart, { session: 's-new', next: 12, from: 0, prev: 's-old', entries: [asked('head')] }),
     { session: 's-new', next: 30, from: 0, prev: 's-old', entries: [asked('head'), asked('late')] })
+})
+
+test('an upload answer gives the saved ref, and every failure says why in plain words', () => {
+  assert.deepEqual(readUpload(200, { ref: 'f/a.png', name: 'a.png', type: 'image/png', size: 3 }), { ref: 'f/a.png' })
+  assert.deepEqual(readUpload(401, null), { why: 'Signed out. Run kage app in your terminal to sign in again.' })
+  assert.deepEqual(readUpload(413, { error: 'too large' }), { why: 'That file is over the 25 MB limit.' })
+  const unsaved = (r: ReturnType<typeof readUpload>) => ('why' in r ? r.why : '')
+  assert.match(unsaved(readUpload(200, { nope: true })), /could not be saved/i)
+  assert.match(unsaved(readUpload(500, null)), /could not be saved/i)
 })
 
 test('a chat answer is read at the boundary: bad entries are dropped, and each status says what the page should show', () => {

@@ -9,6 +9,8 @@ import type { Manage } from './useManage.ts';
 import { PanelBody, PanelHead, PanelLine, PanelSection } from '../design/Panel.tsx';
 import { MAIN_CHAT, type AppCard, type ChatEntry } from '../../src/core/app-contract.ts';
 import { act, chatItems, type ChatItem, type Note, type WorkStep } from '../hub-client/chat.ts';
+import { uploadFile } from '../hub-client/upload.ts';
+import { useAttachments } from '../design/useAttachments.ts';
 import { chatKeyOf, rowId, type SideRow, type Sidebar } from '../hub-client/sidebar.ts';
 import { Body, PROBLEMS, Waits, HomeSections, useWaits } from './ChatBody.tsx';
 import { DetailsPanel, useSpend } from './Details.tsx';
@@ -85,20 +87,28 @@ type Props = { side: SideParts; manage: Manage; row: SideRow; sidebar: Sidebar; 
 function useTell(key: string, draft: string, asked: number, session: string | undefined, clearDraft: (sentRaw: string) => void) {
   const [send, setSend] = useState<Send>({ sending: false });
   const [pendings, setPendings] = useState<Record<string, Pending>>({});
-  useEffect(() => { setSend({ sending: false }); }, [key]);
+  const attach = useAttachments();
+  useEffect(() => { setSend({ sending: false }); attach.clear(); }, [key, attach.clear]);
   async function tell() {
     const raw = draft, text = raw.trim();
-    if (send.sending || !text) return;
+    if (send.sending || (!text && !attach.files.length)) return;
     setSend(s => ({ ...s, sending: true, problem: undefined }));
-    const r = await act('tell', { key, text });
+    const refs: string[] = [];
+    for (const file of attach.files) {
+      const up = await uploadFile(key, file);
+      if ('why' in up) { setSend({ sending: false, problem: `Could not attach ${file.name}. ${up.why}` }); return; }
+      refs.push(up.ref);
+    }
+    const r = await act('tell', { key, text, ...(refs.length && { files: refs.join(',') }) });
     if (r.ok) {
       clearDraft(raw);
-      setPendings(p => ({ ...p, [key]: { text, session, askedAt: asked, ...(r.held && { held: r.held }) } }));
+      attach.clear();
+      if (text) setPendings(p => ({ ...p, [key]: { text, session, askedAt: asked, ...(r.held && { held: r.held }) } }));
     }
     setSend(s => ({ ...s, sending: false, ...(r.ok ? {} : { problem: r.why }) }));
   }
   const stop = () => void act('end', { key, cut: true }).then(r => setSend(s => ({ ...s, problem: r.ok ? undefined : r.why })));
-  return { send, pending: pendings[key], tell, stop };
+  return { send, pending: pendings[key], tell, stop, attach };
 }
 
 function useDrafts(key: string) {
@@ -143,7 +153,7 @@ export function ChatScreen({ side, manage, row, sidebar, asks, cards, notes, nam
   const asked = entries.filter(e => e.kind === 'asked').length;
   const [drafts, setDrafts] = useDrafts(key);
   const draft = drafts[key] ?? '';
-  const { send, pending: sentPending, tell, stop } = useTell(key, draft, asked, state.log?.session, sentRaw => setDrafts(d => (d[key] === sentRaw ? { ...d, [key]: '' } : d)));
+  const { send, pending: sentPending, tell, stop, attach } = useTell(key, draft, asked, state.log?.session, sentRaw => setDrafts(d => (d[key] === sentRaw ? { ...d, [key]: '' } : d)));
   const seenAt = useSeen(key);
   const [autoPanel, setAutoPanel] = useState(true);
   const [steps, setSteps] = useState<string>();
@@ -183,7 +193,7 @@ export function ChatScreen({ side, manage, row, sidebar, asks, cards, notes, nam
       tools={<>{more}{toggle}</>}
       composer={<>
         {troubleLine && <div className={styles.statusbar} role="alert">{troubleLine}</div>}
-        <Composer value={draft} onChange={v => setDrafts(d => ({ ...d, [key]: v }))} onSend={() => void tell()} onStop={stop} working={working} busy={send.sending} hint={offline ? undefined : working ? 'Enter sends · Shift+Enter new line · ⌘. stops work' : 'Enter to send · Shift+Enter for a new line'} placeholder={questions.length && !pending ? 'Answer Kage' : row.kind === 'main' ? 'Ask kage to do something' : 'Reply to Kage'} offline={offline} focusOn={key} />
+        <Composer value={draft} onChange={v => setDrafts(d => ({ ...d, [key]: v }))} onSend={() => void tell()} onStop={stop} attach={attach} working={working} busy={send.sending} hint={offline ? undefined : working ? 'Enter sends · Shift+Enter new line · ⌘. stops work' : 'Enter to send · Shift+Enter for a new line'} placeholder={questions.length && !pending ? 'Answer Kage' : row.kind === 'main' ? 'Ask kage to do something' : 'Reply to Kage'} offline={offline} focusOn={key} />
       </>}
       panel={panel}
       panelOpen={panelOpen}

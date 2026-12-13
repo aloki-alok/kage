@@ -370,7 +370,7 @@ const threadMeta = threadMetaStore({
   erase: key => { for (const k of Object.keys(d.saved()).filter(k => inThread(key, k))) d.reset(k); eraseThread({ store, project: PROJECT, files: `${DIR}/files` }, key) },
 })
 const closedTo = (key: string, t: Task) => { threadMeta.reopen(key); return closedOnly(key, t) }
-const commands = ownerCommands({ d, store, ledgers, limits, MAX, placeOf, closedTo, noteTrust, failed, dropRelay: key => { ssm.drop(key); keys.drop(key) }, botDm: slack.ids.botDm, post: slack.say, deliver, newId: randomUUID, mainPlace: `DM with ${Title}` })
+const commands = ownerCommands({ d, store, ledgers, limits, MAX, placeOf, closedTo, noteTrust, failed, dropRelay: key => { ssm.drop(key); keys.drop(key) }, botDm: slack.ids.botDm, post: slack.say, deliver, newId: randomUUID, mainPlace: `DM with ${Title}`, dir: DIR })
 const watcher = configWatcher({
   envFile: ENV_FILE, boot: { config, secrets }, log, apply: l => { slack.allow(l); email?.allow(l.emails) }, tell: text => void owner.say(text),
   event: (kind, keys) => ledgers.event({ kind, who: 'config', trace: '', detail: keys.join(', ') }),

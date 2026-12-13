@@ -1,10 +1,12 @@
 import { createHmac, randomBytes } from 'node:crypto'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { readFile, realpath, stat } from 'node:fs/promises'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join, sep } from 'node:path'
 import { APP_BRIDGE_MARK, APP_COOKIE, APP_SESSION_MS, OPEN_TOKEN_MS, actionFields, appRoute, contentType, cookieValue, type AppAction, type AppQuestion, type AppRoute, type OAuthReply } from '../core/app-contract.ts'
 import { REDIRECT_PATH } from '../core/oauth.ts'
+import { filesFolderName } from '../core/conversations.ts'
 import { readBody } from '../connectors/webhook.ts'
 import { appEvents } from './app-events.ts'
 import { askSocket, HUB_GONE } from './hub-client.ts'
@@ -124,9 +126,29 @@ async function oauthCallback(o: { sock: string; ownerKey: string }, res: ServerR
   }
 }
 
-type Owner = { json: Json; sock: string; ownerKey: string; signedIn: (req: IncomingMessage) => boolean; redirect: () => string }
+type Owner = { json: Json; sock: string; ownerKey: string; signedIn: (req: IncomingMessage) => boolean; redirect: () => string; files: string }
 
-function asOwner({ json, sock, ownerKey, signedIn, redirect }: Owner) {
+function uploadName(header: string | undefined): string {
+  let raw = header ?? ''
+  try { raw = decodeURIComponent(raw) } catch { raw = header ?? '' }
+  const base = raw.split(/[\\/]/).at(-1) ?? ''
+  const clean = base.replace(/[^\w.-]/g, '_').replace(/^\.+/, '_').slice(0, 120)
+  return clean && clean !== '_' ? clean : 'file'
+}
+
+function uploadType(header: string | undefined): string {
+  const type = (header ?? '').split(';')[0]!.trim().slice(0, 100)
+  return /^[\w.+-]+\/[\w.+-]+$/.test(type) ? type : 'application/octet-stream'
+}
+
+function uniqueName(dir: string, name: string): string {
+  const dot = name.lastIndexOf('.'), stem = dot > 0 ? name.slice(0, dot) : name, ext = dot > 0 ? name.slice(dot) : ''
+  let candidate = name
+  for (let n = 2; existsSync(join(dir, candidate)); n++) candidate = `${stem}-${n}${ext}`
+  return candidate
+}
+
+function asOwner({ json, sock, ownerKey, signedIn, redirect, files }: Owner) {
   function refusal(req: IncomingMessage, res: ServerResponse) {
     if (!signedIn(req)) return json(res, 401, { error: 'run kage app to sign in' }), true
     const site = req.headers['sec-fetch-site']
@@ -148,7 +170,19 @@ function asOwner({ json, sock, ownerKey, signedIn, redirect }: Owner) {
     if (!fields) return json(res, 400, { error: `that is not a valid ${action}` })
     return ask(json, res, sock, { type: action, ...fields, ...action === 'connect' && { redirect: redirect() }, via: 'app', ownerKey })
   }
-  return { act, read, refusal }
+  async function upload(req: IncomingMessage, res: ServerResponse, key: string) {
+    if (!signedIn(req)) return json(res, 401, { error: 'run kage app to sign in' })
+    if (req.headers.origin !== `http://${req.headers.host}`) return json(res, 403, { error: 'only the app itself may upload' })
+    const body = await readBody(req, SAVED_MOST)
+    if (!body) return json(res, 413, { error: 'that file is over the 25 MB limit' })
+    if (!body.length) return json(res, 400, { error: 'that file is empty' })
+    const type = uploadType(req.headers['content-type']), folder = filesFolderName(key, ''), dir = join(files, folder)
+    mkdirSync(dir, { recursive: true, mode: 0o700 })
+    const nameHeader = req.headers['x-file-name'], saved = uniqueName(dir, uploadName(Array.isArray(nameHeader) ? nameHeader[0] : nameHeader))
+    writeFileSync(join(dir, saved), body, { mode: 0o600 })
+    return json(res, 200, { ref: `${folder}/${saved}`, name: saved, type, size: body.length })
+  }
+  return { act, read, refusal, upload }
 }
 
 export function appBridge(o: Bridge) {
@@ -163,7 +197,7 @@ export function appBridge(o: Bridge) {
   const signedIn = (req: IncomingMessage) => sessions.valid(cookieValue(req.headers.cookie, APP_COOKIE))
   const json = jsonHiding(reveals)
 
-  const { act, read: readAsOwner, refusal } = asOwner({ json, sock: o.sock, ownerKey: o.ownerKey, signedIn, redirect: () => `http://127.0.0.1:${port}${REDIRECT_PATH}` })
+  const { act, read: readAsOwner, refusal, upload } = asOwner({ json, sock: o.sock, ownerKey: o.ownerKey, signedIn, redirect: () => `http://127.0.0.1:${port}${REDIRECT_PATH}`, files: o.files })
 
   async function answer(req: IncomingMessage, res: ServerResponse, route: AppRoute) {
     switch (route.kind) {
@@ -188,6 +222,7 @@ export function appBridge(o: Bridge) {
       case 'oauth': return oauthCallback(o, res, route.reply)
       case 'file': return serveFile(json, req, res, join(o.dist, route.path))
       case 'saved': return refusal(req, res) ? undefined : serveSaved(json, res, o.files, route.ref)
+      case 'upload': return upload(req, res, route.key)
     }
   }
 
