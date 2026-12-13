@@ -7,6 +7,7 @@ export function useSettings() {
   const [loadFailed, setLoadFailed] = useState(false);
   const [why, setWhy] = useState<string>();
   const [saving, setSaving] = useState(0);
+  const [savedNote, setSavedNote] = useState<string>();
   const viewRef = useRef(view);
   useEffect(() => { viewRef.current = view; }, [view]);
   const chain = useRef(Promise.resolve());
@@ -29,8 +30,14 @@ export function useSettings() {
       const before = viewRef.current;
       setView(apply(before));
       setWhy(undefined);
+      setSavedNote(undefined);
       const got = await saveSetting(patch);
       if (!got.ok) { setView(before); setWhy(got.why); }
+      else {
+        const saved = (got.body as { saved?: { applies?: string }[] } | null)?.saved;
+        setSavedNote(saved?.[0]?.applies === 'when Kage is quiet' ? 'Saved. Applies when Kage is quiet.' : 'Saved.');
+        await load();
+      }
     });
   }, [enqueue]);
 
@@ -44,7 +51,7 @@ export function useSettings() {
     });
   }, [enqueue]);
 
-  return { view, loaded, loadFailed, saving: saving > 0, why, change, forget, retry: load };
+  return { view, loaded, loadFailed, saving: saving > 0, savedNote, why, change, forget, retry: load };
 }
 
 export type SettingsState = ReturnType<typeof useSettings>;

@@ -1,11 +1,10 @@
 import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
-import { Glyph } from './Glyph.tsx';
 import { IconButton } from './Button.tsx';
 import { Resizer } from './Resizer.tsx';
 import { CHAT_MIN, PANEL, SIDE } from './resize.ts';
 import styles from './Shell.module.css';
 
-export type SideParts = { tools?: ReactNode; body: ReactNode; foot?: ReactNode; hidden?: boolean; onShow?: () => void };
+export type SideParts = { tools?: ReactNode; body: ReactNode; foot?: ReactNode; hidden?: boolean; onShow?: () => void; onHide?: () => void };
 
 export type PaneSizes = { side: number; panel: number; set: (which: 'side' | 'panel', px: number | undefined) => void };
 export const PaneSizesContext = createContext<PaneSizes>({ side: SIDE.fallback, panel: PANEL.fallback, set: () => {} });
@@ -48,6 +47,10 @@ function useNarrow() {
   return narrow;
 }
 
+function PanelLeftIcon() {
+  return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5" /><path d="M9.5 4v16" /></svg>;
+}
+
 export function Shell({ side, title, sub, tools, children, composer, panel, panelOpen = false, onClosePanel }: ShellProps) {
   useEffect(() => {
     if (!panelOpen || !onClosePanel) return;
@@ -83,7 +86,7 @@ export function Shell({ side, title, sub, tools, children, composer, panel, pane
         </nav>
         <main ref={main} className={styles.main} inert={overlay}>
           <header className={styles.bar} data-tauri-drag-region>
-            <span className={styles.tools}>{side.hidden && side.onShow && <IconButton label="Show sidebar" onClick={side.onShow}><Glyph name="side" /></IconButton>}</span>
+            <span className={styles.tools}>{(side.hidden ? side.onShow : side.onHide) && <IconButton label={side.hidden ? 'Show sidebar' : 'Hide sidebar'} pressed={!side.hidden} onClick={side.hidden ? side.onShow : side.onHide}><PanelLeftIcon /></IconButton>}</span>
             <div className={styles.heading}>
               <h1 className={styles.title} title={title}>{title}</h1>
               {sub && <span className={styles.sub}>{sub}</span>}

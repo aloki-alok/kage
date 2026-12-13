@@ -15,6 +15,7 @@ import { ageLabel } from '../hub-client/sidebar.ts';
 import { usd, useSpend } from './Details.tsx';
 import type { SettingsState } from './useSettings.ts';
 import { chooseTheme, savedTheme, type Theme } from '../host/theme.ts';
+import { askToNotify, notifyPermission, testNotify } from '../host/alerts.ts';
 import styles from './Settings.module.css';
 
 const VIA: Record<'sdk' | 'panes', string> = { sdk: 'Agent SDK, with the kage plugin', panes: 'Terminal panes' };
@@ -56,8 +57,24 @@ function ProfileGroup({ view, change, saving }: { view: SettingsView; change: Ch
   );
 }
 
+function NotifyPermissionRow() {
+  const [perm, setPerm] = useState(notifyPermission);
+  if (perm === 'unsupported') return null;
+  return (
+    <FormRow label="Mac notifications" description={perm === 'granted' ? 'Allowed on this Mac.' : 'Ask macOS to allow Kage notifications.'}>
+      {perm === 'granted'
+        ? <Button size="small" onClick={() => void testNotify()}>Send a test</Button>
+        : <Button size="small" onClick={() => void askToNotify().then(() => setPerm(notifyPermission()))}>Allow</Button>}
+    </FormRow>
+  );
+}
+
+const WAITING_LABELS: Record<string, string> = { channel: 'Questions channel', notifications: 'Notifications', gmailWatch: 'Mail watch', name: 'Your name', phone: 'Phone', kageName: 'Kage name' };
+
 function ChannelGroup({ view, change, saving }: { view: SettingsView; change: Change; saving?: boolean }) {
-  const note = view.channel === 'app' ? 'Asks arrive as notifications. If the app is closed, they go to Slack.' : 'Asks arrive in your direct message with kage. This app still shows every ask.';
+  const waiting = view.waiting.length ? ` Waiting to apply: ${view.waiting.map(f => WAITING_LABELS[f] ?? f).join(', ')}.` : '';
+  const note = (view.channel === 'app' ? 'Asks arrive as notifications. If the app is closed, they go to Slack.' : 'Asks arrive in your direct message with kage. This app still shows every ask.') + waiting;
+  const awayUntil = view.away.until ? new Date(view.away.until).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' }) : '';
   return (
     <FormGroup title={`Where ${view.kageName} finds you`}>
       <FormRow label="Questions and results go to" description={note}>
@@ -66,6 +83,11 @@ function ChannelGroup({ view, change, saving }: { view: SettingsView; change: Ch
       <FormRow label={`Notify me when ${view.kageName} asks`} description="Applies when kage is quiet.">
         <Switch label="Notifications" checked={view.notifications} disabled={saving} onChange={notifications => void change({ notifications }, v => ({ ...v, notifications }))} />
       </FormRow>
+      <NotifyPermissionRow />
+      <FormRow label="Tell me about mail that needs me" description="Kage watches your inbox and messages you when a mail needs an answer.">
+        <Switch label="Tell me about mail that needs me" checked={view.gmailWatch} disabled={saving} onChange={gmailWatch => void change({ gmailWatch }, v => ({ ...v, gmailWatch }))} />
+      </FormRow>
+      {view.away.on && <FormRow label="Away" description={`Kage is away${awayUntil ? ` until ${awayUntil}` : ''}. The stand-in answers simple things; everything else waits for you.`} />}
     </FormGroup>
   );
 }
@@ -135,29 +157,29 @@ function AppearanceGroup() {
 type SettingsProps = { side: SideParts; settings: SettingsState; runner: Runner; checking: boolean; onCheck: () => void; onWelcome: () => void };
 
 export function Settings({ side, settings, runner, checking, onCheck, onWelcome }: SettingsProps) {
-  const { view, loaded, loadFailed, saving, retry, why, change, forget } = settings;
+  const { view, loaded, loadFailed, saving, savedNote, retry, why, change, forget } = settings;
   return (
     <Shell side={side} title="Settings" sub={`${view.kageName} on this Mac`}>
       <FormPage>
         {why && <Banner>{why}</Banner>}
-        {saving && <p aria-live="polite" style={{ fontSize: 12.5, color: 'var(--text-3)', margin: '0 0 10px' }}>Saving…</p>}
+        {(saving || savedNote) && <p aria-live="polite" style={{ fontSize: 12.5, color: 'var(--text-3)', margin: '0 0 10px' }}>{saving ? 'Saving…' : savedNote}</p>}
         {!loaded && <Skeleton lines={[60, 80, 70]} />}
         {loaded && loadFailed && <Banner>Could not load your settings. Nothing was changed. <Button size="small" onClick={() => void retry()}>Try again</Button></Banner>}
         {loaded && !loadFailed && (
           <>
             <ProfileGroup key={`p:${view.ownerName}:${view.phone}`} view={view} change={change} saving={saving} />
+            <ShadowGroup key={`s:${view.kageName}`} view={view} change={change} saving={saving} />
             <ChannelGroup view={view} change={change} saving={saving} />
             <FactsGroup view={view} forget={forget} />
-            <ShadowGroup key={`s:${view.kageName}`} view={view} change={change} saving={saving} />
             <ClaudeGroup view={view} runner={runner} checking={checking} onCheck={onCheck} />
+            <AppearanceGroup />
+            <FormGroup title="Welcome">
+              <FormRow label="Show the welcome again" description="Go through the first-run steps again. Nothing is saved.">
+                <Button onClick={onWelcome}>Show</Button>
+              </FormRow>
+            </FormGroup>
           </>
         )}
-        <AppearanceGroup />
-        <FormGroup title="Welcome">
-          <FormRow label="Show the welcome again" description="Go through the first-run steps again. Nothing is saved.">
-            <Button onClick={onWelcome}>Show</Button>
-          </FormRow>
-        </FormGroup>
       </FormPage>
     </Shell>
   );

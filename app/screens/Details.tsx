@@ -37,7 +37,9 @@ function Inbox({ sidebar, needs, cards, onOpen }: { sidebar: Sidebar; needs: rea
   const working = sidebar.chats.flatMap(g => g.rows).filter(r => r.mark === 'work');
   const attention = sidebar.kagelets.filter(k => k.mark === 'needs' || k.mark === 'failed');
   const waits = waitsOf(sidebar, needs, cards);
-  if (!waits.length && !attention.length && !working.length) return <p className={styles.text}>Nothing needs you right now.</p>;
+  const spend = useSpend();
+  const pausedRows = [...sidebar.kagelets, ...sidebar.jobs].filter(r => r.mark === 'pause');
+  if (!waits.length && !attention.length && !working.length && !pausedRows.length && !spend) return <p className={styles.text}>Nothing needs you right now.</p>;
   return (
     <>
       {waits.length + attention.length > 0 && <PanelSection title="Needs you" aside={String(waits.length + attention.length)}>
@@ -50,6 +52,8 @@ function Inbox({ sidebar, needs, cards, onOpen }: { sidebar: Sidebar; needs: rea
         {waits.length > NEEDS_SHOWN && <PanelLine mark="idle">{waits.length - NEEDS_SHOWN} more in your chats on the left</PanelLine>}
       </PanelSection>}
       {working.length > 0 && <PanelSection title="Working now"><Rows rows={working} onOpen={onOpen} /></PanelSection>}
+      {pausedRows.length > 0 && <PanelSection title="Paused"><Rows rows={pausedRows} onOpen={onOpen} /></PanelSection>}
+      {spend && <PanelSection title="Spend"><Receipt lines={[{ text: 'Today', value: usd(spend.today) }, { text: 'Turns today', value: String(spend.turns) }, ...(spend.average !== undefined ? [{ text: 'Average per turn', value: usd(spend.average) }] : [])]} /></PanelSection>}
     </>
   );
 }
@@ -62,15 +66,20 @@ function ChatDetails({ row, entries, whole, sidebar, onOpen, onSteps }: { row: S
   const slackLink = slackEntry?.where?.link;
   const here = [...sidebar.kagelets, ...sidebar.jobs].filter(r => r.opens?.some(k => baseOf(k) === baseOf(row.key)));
   const did = [
-    { text: 'Replies', value: String(o.replies) },
     ...o.files.length ? [{ text: 'Files changed', value: String(o.files.length) }] : [],
     ...o.scheduled ? [{ text: 'Automations set', value: String(o.scheduled) }] : [],
     ...o.failed ? [{ text: 'Steps that hit an error', value: String(o.failed) }] : [],
   ];
+  const about = [
+    ...(row.place ? [{ text: 'Place', value: row.place }] : []),
+    ...(row.at ? [{ text: 'Last active', value: ageLabel(row.at, Date.now()) }] : []),
+    ...(row.preview ? [{ text: 'Latest', value: row.preview }] : []),
+  ];
   return (
     <>
+      {about.length > 0 && <PanelSection title="About"><Receipt lines={about} /></PanelSection>}
       <PanelSection title={whole === false ? 'What Kage did lately' : 'What Kage did'} aside={o.steps ? `${o.steps} steps` : undefined}>
-        {o.steps || o.replies ? <Receipt lines={did} /> : <PanelLine mark="idle">Nothing yet</PanelLine>}
+        {whole === undefined ? <PanelLine mark="work">Loading this chat…</PanelLine> : did.length ? <Receipt lines={did} /> : <PanelLine mark="idle">Nothing yet</PanelLine>}
         {onSteps && o.steps > 0 && <PanelActions><Button size="small" onClick={onSteps}>Every step</Button></PanelActions>}
       </PanelSection>
       {(slackLink || o.links.length > 0) && <PanelSection title="Links" aside={o.moreLinks ? `${o.moreLinks} more in the chat` : undefined}>{slackLink && <a className={styles.ext} href={slackLink} target="_blank" rel="noreferrer">Open in Slack</a>}{o.links.map(l => <a key={l.href} className={styles.ext} href={l.href} target="_blank" rel="noreferrer">{l.label}</a>)}</PanelSection>}
@@ -117,6 +126,7 @@ function KageletDetails({ k }: { k: KageletBrief }) {
     <>
       <PanelSection title="State">
         <PanelLine mark={k.state === 'broken' ? 'failed' : paused ? 'pause' : 'sched'} took={k.next ? `next ${clock(k.next, now)}` : undefined}>{k.state === 'broken' ? `Broken: ${k.error ?? 'Kage cannot read its file'}` : paused ? 'Paused' : k.after ? `Runs after ${k.after}` : 'Runs on schedule'}</PanelLine>
+        {(k.cron || k.after) && <PanelLine mark="sched">{k.after ? `Runs after ${k.after}` : `Schedule ${k.cron}`}</PanelLine>}
         <PanelActions>
           {!paused && k.state !== 'broken' && <Control label="Run now" run={() => act('kagelet', { name: k.name, action: 'run' })} />}
           {k.state !== 'broken' && <Control label={paused ? 'Resume' : 'Pause'} run={() => act('kagelet', { name: k.name, action: paused ? 'resume' : 'pause' })} />}
@@ -124,7 +134,8 @@ function KageletDetails({ k }: { k: KageletBrief }) {
       </PanelSection>
       {(k.summary || k.needs) && <PanelSection title="Latest report">{k.summary && <p className={styles.text}>{k.summary}</p>}{k.needs && <PanelLine mark="needs">{k.needs}</PanelLine>}</PanelSection>}
       {info?.objective && <PanelSection title="Goal"><p className={styles.text}>{info.objective}</p></PanelSection>}
-      <PanelSection title="Spend"><Receipt lines={[{ text: 'Today', value: usd(k.costToday) }, { text: '7-day average', value: usd(k.avg7) }]} /></PanelSection>
+      <PanelSection title="Spend"><Receipt lines={[{ text: 'Today', value: usd(k.costToday) }, { text: '7-day average', value: usd(k.avg7) }, ...(k.model ? [{ text: 'Model', value: k.model }] : [])]} /></PanelSection>
+      {!read && <PanelLine mark="work">Loading runs…</PanelLine>}
       {info && info.runs.length > 0 && <PanelSection title="Runs">{info.runs.map((r, i) => <PanelLine key={`${r.at}-${i}`} mark={RUN_MARK[r.status]} took={ageLabel(r.at, now)}>{r.report.split('\n')[0]}</PanelLine>)}</PanelSection>}
       {read?.kind === 'failed' && <PanelLine mark="failed">Could not load this kagelet's runs. {read.why}</PanelLine>}
       {k.tools.length > 0 && <PanelSection title="Tools"><div className={styles.chips}>{k.tools.map(t => <span key={t}>{t}</span>)}</div></PanelSection>}

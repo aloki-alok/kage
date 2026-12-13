@@ -12,6 +12,8 @@ export type SettingsView = {
   gmailWatch: boolean;
   signedIn: boolean | null;
   facts: Fact[];
+  away: { on: boolean; until?: number };
+  waiting: string[];
 };
 export type SettingsPatch = Partial<{ name: string; phone: string; channel: Channel; notifications: boolean; kageName: string; gmailWatch: boolean }>;
 
@@ -40,6 +42,8 @@ export function readSettings(body: unknown): SettingsView {
     gmailWatch: b.gmailWatch === true,
     signedIn: typeof claude.signedIn === 'boolean' ? claude.signedIn : null,
     facts: Array.isArray(b.profile) ? b.profile.flatMap(factOf) : [],
+    away: isObject(b.away) && b.away.on === true ? { on: true, ...(typeof b.away.until === 'number' ? { until: b.away.until } : {}) } : { on: false },
+    waiting: Array.isArray(b.waiting) ? b.waiting.filter((x): x is string => typeof x === 'string') : [],
   };
 }
 
@@ -48,7 +52,7 @@ export async function fetchSettings(): Promise<SettingsView | undefined> {
   return got.status === 200 ? readSettings(got.body) : undefined;
 }
 
-export const saveSetting = (patch: SettingsPatch): Promise<Wrote> => writeTo('/api/settings', patch);
+export const saveSetting = (patch: SettingsPatch): Promise<Wrote<{ body: unknown }>> => writeTo('/api/settings', patch);
 export const forgetFact = (key: string): Promise<Wrote> => writeTo('/api/act/profile', { action: 'forget', key });
 
 export const e164 = (typed: string) => typed.trim().replace(/[^\d+]/g, '');

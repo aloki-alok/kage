@@ -132,7 +132,7 @@ function AccountRow({ a, state, end, onConnect, onLink }: RowProps) {
       <span className={styles.connText}><b>{a.title}</b><span>{a.note}</span></span>
       <span className={styles.state}>
         {state === 'on' && <><Glyph name="done" />Done</>}
-        {state === 'busy' && <><Spinner cell={3} />Waiting</>}
+        {state === 'busy' && <><Spinner cell={3} />Waiting <Button tone="quiet" size="small" onClick={() => onConnect(a.id)}>Cancel</Button></>}
         {state === 'off' && end && 'button' in end && <Button onClick={() => (end.button.action === 'link' ? onLink() : onConnect(a.id))}>{end.button.label}</Button>}
         {state === 'off' && end && 'word' in end && <span className={styles.soon}>{end.word}</span>}
       </span>

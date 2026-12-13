@@ -5,7 +5,7 @@ import { writeTo } from './write.ts';
 
 export type ConnectorState = 'trouble' | 'off' | 'unset' | 'on';
 export type Can = 'connect' | 'link' | 'disconnect';
-export type ConnectorView = { name: string; title: string; state: ConnectorState; failed: number; heard?: number; problem?: string; can?: Can };
+export type ConnectorView = { name: string; title: string; state: ConnectorState; failed: number; heard?: number; problem?: string; can?: Can; step?: string };
 
 const ORDER: ConnectorState[] = ['trouble', 'off', 'unset', 'on'];
 const SAME: Record<string, string> = { meetings: 'meeting' };
@@ -28,6 +28,7 @@ function viewOf(name: string, setup: Record<string, unknown> | undefined, health
     ...(!Number.isNaN(heard) && { heard }),
     ...(problem && { problem }),
     ...(setup?.can === 'connect' || setup?.can === 'link' || setup?.can === 'disconnect' ? { can: setup.can } : {}),
+    ...(typeof setup?.step === 'string' && setup.step.trim() ? { step: setup.step } : {}),
   };
 }
 
@@ -36,6 +37,7 @@ export function readConnectors(setupAnswer: unknown, healthAnswer: unknown): Con
   const health = new Map(rowsOf(healthAnswer).map(r => [SAME[String(r.name)] ?? String(r.name), r]));
   const names = [...new Set([...setup.keys(), ...health.keys()])];
   return names.map(n => viewOf(n, setup.get(n), health.get(n)))
+    .filter(v => !(v.name === 'google' && (v.state === 'unset' || v.state === 'off') && !v.can))
     .sort((a, b) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state) || a.title.localeCompare(b.title));
 }
 

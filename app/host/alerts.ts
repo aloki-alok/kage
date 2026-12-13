@@ -14,6 +14,15 @@ export function setBadge(count: number) {
   call('badge', { count });
 }
 
+export function notifyPermission(): string {
+  return typeof Notification === 'undefined' ? 'unsupported' : Notification.permission;
+}
+
+export async function testNotify() {
+  if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+  call('alert', { title: 'Kage test', body: 'Notifications work.' });
+}
+
 export async function askToNotify() {
   if (typeof Notification !== 'undefined') await Notification.requestPermission();
 }

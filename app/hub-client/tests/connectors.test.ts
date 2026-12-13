@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { connectConnector, connectLabel, connectorNote, connectorSections, readConnectors, rowEnd, stateWord } from '../connectors.ts'
 
-test('each connector shows one state from its setup and its health, and never carries a terminal command', () => {
+test('each connector shows one state from its setup and its health, carrying the hub next step when a row needs one', () => {
   const setup = { rows: [
     { name: 'github', state: 'on', step: '' },
     { name: 'sms', state: 'off', step: 'run kage connector on sms to turn it back on' },
@@ -22,8 +22,8 @@ test('each connector shows one state from its setup and its health, and never ca
   assert.deepEqual(readConnectors(setup, health), [
     { name: 'meeting', title: 'Meetings', state: 'trouble', failed: 2, problem: 'token expired' },
     { name: 'whatsapp', title: 'WhatsApp', state: 'trouble', failed: 0, problem: 'Its bridge is not answering' },
-    { name: 'sms', title: 'SMS', state: 'off', failed: 0 },
-    { name: 'email', title: 'Email', state: 'unset', failed: 0 },
+    { name: 'sms', title: 'SMS', state: 'off', failed: 0, step: 'run kage connector on sms to turn it back on' },
+    { name: 'email', title: 'Email', state: 'unset', failed: 0, step: 'needs connectors.email.address: run kage connector on email in a terminal to be asked' },
     { name: 'browser', title: 'Chrome', state: 'on', failed: 0 },
     { name: 'github', title: 'GitHub', state: 'on', failed: 0, heard: Date.parse('2026-11-29T09:58:00Z') },
     { name: 'jev', title: 'Jev', state: 'on', failed: 0 },
@@ -84,7 +84,7 @@ test('names read the way the design says them', () => {
 
 test('a connector the hub says has trouble shows Having trouble with the hub reason, even when its health row is calm', () => {
   const setup = { rows: [{ name: 'google', state: 'trouble', reason: 'Google no longer accepts the access you gave Kage. Sign in to Google again from the Kage app.', step: 'x' }] }
-  assert.deepEqual(readConnectors(setup, { rows: [] }), [{ name: 'google', title: 'Google', state: 'trouble', failed: 0, problem: 'Google no longer accepts the access you gave Kage. Sign in to Google again from the Kage app.' }])
+  assert.deepEqual(readConnectors(setup, { rows: [] }), [{ name: 'google', title: 'Google', state: 'trouble', failed: 0, problem: 'Google no longer accepts the access you gave Kage. Sign in to Google again from the Kage app.', step: 'x' }])
 })
 
 test('a row shows a button only when the hub says its setup can finish, and otherwise shows its state', () => {

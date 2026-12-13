@@ -35,7 +35,11 @@ export function chatOutcome(entries: readonly ChatEntry[]): ChatOutcome {
       if (linking.has(e.of)) cite(e.text);
     }
   }
-  const all = [...hrefs].flatMap(h => (URL.canParse(h) ? [linkOf(h)] : []));
+  const all = [...hrefs].flatMap(h => {
+    if (!URL.canParse(h)) return [];
+    const host = new URL(h).hostname;
+    return host === 'github.com' || host.endsWith('.slack.com') || host === 'slack.com' ? [linkOf(h)] : [];
+  });
   return { replies, files: [...files], links: all.slice(0, LINKS_SHOWN), moreLinks: Math.max(0, all.length - LINKS_SHOWN), scheduled, failed, steps };
 }
 

@@ -24,12 +24,12 @@ type SearchProps = { value: string; onChange: (value: string) => void; onClose?:
 export const SearchField = forwardRef<HTMLInputElement, SearchProps>(function SearchField({ value, onChange, onClose, onListKey }, ref) {
   return (
     <label className={styles.search}>
-      <Glyph name="search" />
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m21 21-4.3-4.3" /></svg>
       <input
         ref={ref}
         className={styles.input}
         type="search"
-        placeholder="Search"
+        placeholder="Filter threads"
         aria-label="Search chats and automations"
         value={value}
         onChange={event => onChange(event.target.value)}
@@ -41,7 +41,7 @@ export const SearchField = forwardRef<HTMLInputElement, SearchProps>(function Se
           else onClose?.();
         }}
       />
-      {!value && <span className={styles.key}><Kbd>⌘K</Kbd></span>}
+      {value ? <button type="button" className={styles.clear} aria-label="Clear search" onClick={event => { onChange(''); event.currentTarget.closest('label')?.querySelector('input')?.focus(); }}><Glyph name="close" cell={1} /></button> : <span className={styles.key}><Kbd>⌘K</Kbd></span>}
     </label>
   );
 });
