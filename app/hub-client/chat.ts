@@ -13,7 +13,7 @@ export type ChatRead =
   | { kind: 'failed'; why: string };
 
 type Result = Extract<ChatEntry, { kind: 'result' }>;
-export type WorkStep = { id: string; tool: string; title: string; detail: string; result?: Pick<Result, 'text' | 'failed' | 'images'> };
+export type WorkStep = { id: string; tool: string; title: string; detail: string; result?: Pick<Result, 'text' | 'failed' | 'images' | 'shots'> };
 export type ChatItem =
   | { kind: 'asked'; key: string; at: number; text: string; who?: string; files?: SavedFile[]; before?: ThreadLine[]; where?: ChatWhere }
   | { kind: 'sent'; key: string; name: string; ref?: string }
@@ -142,7 +142,7 @@ export function chatItems(all: readonly ChatEntry[], working: boolean, notes: re
     if (e.kind === 'result') {
       const found = steps.get(e.of);
       if (!found) return;
-      found.s.result = { text: e.text, failed: e.failed, images: e.images };
+      found.s.result = { text: e.text, failed: e.failed, images: e.images, ...(e.shots && { shots: e.shots }) };
       found.g.to = Math.max(found.g.to, e.at);
       return;
     }
@@ -191,7 +191,7 @@ function isEntry(e: unknown): e is ChatEntry {
     case 'note': case 'wake': return str(e.text);
     case 'reply': return str(e.text) && (e.id === undefined || str(e.id));
     case 'step': return str(e.id) && str(e.tool) && str(e.title) && str(e.detail);
-    case 'result': return str(e.of) && str(e.text) && typeof e.failed === 'boolean' && num(e.images);
+    case 'result': return str(e.of) && str(e.text) && typeof e.failed === 'boolean' && num(e.images) && (e.shots === undefined || (Array.isArray(e.shots) && e.shots.length <= 4 && e.shots.every(s => str(s) && /^shots\/[\w.-]+$/.test(s))));
     default: return false;
   }
 }
