@@ -79,15 +79,19 @@ export function actionFields(action: AppAction, body: unknown): Record<string, s
 }
 
 export type OAuthReply = { state?: string; code?: string; error?: string }
-export type ChatCursor = { after: number } | { before: number }
+export type ChatCursor = { after: number } | { before: number; session?: string } | { tail: string }
+
+const SESSION_ID = /^[\w-]{1,80}$/
 
 function chatRoute(params: URLSearchParams): AppRoute {
-  const key = params.get('key'), after = params.get('after'), before = params.get('before')
+  const key = params.get('key'), after = params.get('after'), before = params.get('before'), session = params.get('session')
   if (!key) return refuse(400, 'say which chat to read')
-  if (after === null && before === null) return { kind: 'chat', key }
+  if (session !== null && !SESSION_ID.test(session)) return refuse(400, 'that session name is not one the hub hands out')
+  if (after === null && before === null && session === null) return { kind: 'chat', key }
+  if (session !== null && before === null && after === null) return { kind: 'chat', key, at: { tail: session } }
   const count = after ?? before ?? ''
-  if (after !== null && before !== null || !/^\d{1,15}$/.test(count)) return refuse(400, 'give one byte count, after or before')
-  return { kind: 'chat', key, at: after !== null ? { after: Number(count) } : { before: Number(count) } }
+  if (after !== null && before !== null || after !== null && session !== null || !/^\d{1,15}$/.test(count)) return refuse(400, 'give one byte count, after or before')
+  return { kind: 'chat', key, at: after !== null ? { after: Number(count) } : { before: Number(count), ...(session && { session }) } }
 }
 
 const OAUTH_FIELD_MOST = 2048

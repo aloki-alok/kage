@@ -1,7 +1,7 @@
 import { MAIN_CHAT, type AppAction, type AppCard, type ChatCursor, type ChatEntry, type ChatWhere, type SavedFile, type ThreadLine } from '../../src/core/app-contract.ts';
 import { getJson, postJson } from './fetch.ts';
 
-export type ChatLog = { session: string; next: number; from: number; entries: ChatEntry[] };
+export type ChatLog = { session: string; next: number; from: number; entries: ChatEntry[]; walk?: string; prev?: string };
 type Trouble = { kind: 'signed-out' } | { kind: 'hub-down' } | { kind: 'closed' } | { kind: 'failed'; why: string };
 export type CardsRead = { kind: 'cards'; cards: AppCard[] } | Trouble;
 export type NotesRead = { kind: 'notes'; notes: Note[] } | Trouble;
@@ -161,13 +161,17 @@ export function chatItems(all: readonly ChatEntry[], working: boolean, notes: re
 export function joinPage(log: ChatLog | undefined, page: ChatLog): ChatLog | undefined {
   if (!log) return page;
   if (log.session !== page.session) return undefined;
-  return { session: page.session, next: page.next, from: log.from, entries: [...log.entries, ...page.entries] };
+  return { session: page.session, next: page.next, from: log.from, entries: [...log.entries, ...page.entries], ...(log.walk && { walk: log.walk }), ...(log.prev && { prev: log.prev }) };
 }
 
 export function earlierJoin(log: ChatLog, page: ChatLog): ChatLog | undefined {
-  if (log.session !== page.session) return undefined;
-  if (page.from >= log.from) return { ...log, from: 0 };
-  return { ...log, from: page.from, entries: [...page.entries, ...log.entries] };
+  const walk = log.walk ?? log.session;
+  if (page.session === walk) {
+    if (page.from >= log.from) return { ...log, from: 0, ...(page.prev && { prev: page.prev }) };
+    return { ...log, from: page.from, entries: [...page.entries, ...log.entries], ...(page.prev && { prev: page.prev }) };
+  }
+  if (page.session !== log.prev) return undefined;
+  return { session: log.session, next: log.next, from: page.from, walk: page.session, ...(page.prev && { prev: page.prev }), entries: [...page.entries, ...log.entries] };
 }
 
 export const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
@@ -229,7 +233,7 @@ export function readChatPage(status: number, body: unknown): ChatRead {
   const bad = trouble(status, body);
   if (bad) return bad;
   if (!isObject(body) || !str(body.session) || !num(body.next) || !num(body.from) || !Array.isArray(body.entries)) return { kind: 'failed', why: UNREADABLE };
-  return { kind: 'page', page: { session: String(body.session), next: Number(body.next), from: Number(body.from), entries: body.entries.filter(isEntry) } };
+  return { kind: 'page', page: { session: String(body.session), next: Number(body.next), from: Number(body.from), entries: body.entries.filter(isEntry), ...(str(body.prev) && { prev: body.prev }) } };
 }
 
 const CLOSED = 'The app stopped. Run kage app in your terminal to open it again.';
@@ -240,7 +244,10 @@ async function read<T>(path: string, parse: (status: number, body: unknown) => T
 }
 
 export function fetchChatPage(key: string, at?: ChatCursor): Promise<ChatRead> {
-  const query = new URLSearchParams({ key, ...(at && ('after' in at ? { after: String(at.after) } : { before: String(at.before) })) });
+  const query = new URLSearchParams({ key });
+  if (at && 'after' in at) query.set('after', String(at.after));
+  else if (at && 'tail' in at) query.set('session', at.tail);
+  else if (at) { query.set('before', String(at.before)); if (at.session) query.set('session', at.session); }
   return read(`/api/chat?${query}`, readChatPage, { kind: 'closed' });
 }
 

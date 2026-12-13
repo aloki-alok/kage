@@ -1,4 +1,4 @@
-import { statSync } from 'node:fs'
+import { closeSync, existsSync, openSync, readSync, statSync } from 'node:fs'
 import type { AppCard, ChatCursor, ChatEntry } from '../core/app-contract.ts'
 import { chatEntries, maskSecrets } from '../core/chat.ts'
 import { approvalPreview, cardTitle } from '../core/preview.ts'
@@ -10,7 +10,31 @@ import { linesBefore, newLines } from './transcript-tail.ts'
 const TAIL = 1_000_000
 const MOST = 32_000_000
 const sizeOf = (file: string) => { try { return statSync(file).size } catch { return 0 } }
-export type ChatPage = { entries: ChatEntry[]; next: number; from: number }
+export type ChatPage = { entries: ChatEntry[]; next: number; from: number; prev?: string }
+
+const SESSION_ID = /^[\w-]{1,80}$/
+
+function predecessorOf(file: string, session: string): string | undefined {
+  let fd: number | undefined
+  try {
+    fd = openSync(file, 'r')
+    const buf = Buffer.alloc(65_536)
+    const head = buf.subarray(0, readSync(fd, buf, 0, buf.length, 0)).toString('utf8')
+    for (const line of head.split('\n')) {
+      let text = ''
+      try {
+        const c = (JSON.parse(line) as { message?: { content?: string | { type: string; text?: string }[] } }).message?.content
+        text = typeof c === 'string' ? c : c?.find(x => x.type === 'text')?.text ?? ''
+      } catch { continue }
+      const path = /transcript is (\S+\.jsonl):/.exec(text)?.[1]
+      if (!path) continue
+      const id = path.split('/').at(-1)!.slice(0, -'.jsonl'.length)
+      if (id !== session && SESSION_ID.test(id) && existsSync(`${file.slice(0, -`${session}.jsonl`.length)}${id}.jsonl`)) return id
+      return undefined
+    }
+    return undefined
+  } catch { return undefined } finally { if (fd !== undefined) closeSync(fd) }
+}
 const SPAN = { span: TAIL, most: MOST }
 
 export function chatPage(file: string, after: number | undefined, mask: (s: string) => string): ChatPage {
@@ -36,11 +60,14 @@ const knownTo = (o: Masking, keys: string[]) => [...leaves(o.secrets), o.ownerKe
 
 export function chatReader(o: Reader) {
   return (key: string, at?: ChatCursor): { session: string } & ChatPage => {
-    const session = o.idOf(key)
-    if (!session) return { session: '', entries: [], next: 0, from: 0 }
+    const wanted = at && 'tail' in at ? at.tail : at && 'before' in at ? at.session : undefined
+    const session = wanted ?? o.idOf(key)
+    if (!session || !SESSION_ID.test(session)) return { session: '', entries: [], next: 0, from: 0 }
     const known = knownTo(o, [key, ...o.keys()])
     const file = `${o.project}/${session}.jsonl`, mask = (s: string) => maskSecrets(s, known)
-    return { session, ...at && 'before' in at ? earlierPage(file, at.before, mask) : chatPage(file, at?.after, mask) }
+    const page = at && 'before' in at ? earlierPage(file, at.before, mask) : at && 'tail' in at ? chatPage(file, undefined, mask) : chatPage(file, at?.after, mask)
+    const prev = page.from === 0 ? predecessorOf(file, session) : undefined
+    return { session, ...page, ...(prev && { prev }) }
   }
 }
 
