@@ -81,9 +81,30 @@ fn open_signed_in(window: WebviewWindow, resources: PathBuf, kage: KageOrigin) {
     });
 }
 
+fn kage_root_in(resources: &Path, kage_home: Option<&str>, home: Option<&str>) -> PathBuf {
+    let usable = |p: &Path| p.join("src/cli/app.ts").exists() && p.join("node_modules").is_dir();
+    if let Some(v) = kage_home {
+        let p = PathBuf::from(v);
+        if usable(&p) {
+            return p;
+        }
+    }
+    if let Some(h) = home {
+        let p = PathBuf::from(h).join("kage");
+        if usable(&p) {
+            return p;
+        }
+    }
+    resources.join("kage")
+}
+
+fn kage_root(resources: &Path) -> PathBuf {
+    kage_root_in(resources, std::env::var("KAGE_HOME").ok().as_deref(), std::env::var("HOME").ok().as_deref())
+}
+
 fn signed_in_url(resources: &Path) -> Result<Url, String> {
     let out = Command::new(resources.join("node/bin/node"))
-        .arg(resources.join("kage/src/cli/app.ts"))
+        .arg(kage_root(resources).join("src/cli/app.ts"))
         .arg("url")
         .output()
         .map_err(|e| format!("Kage could not run its own Node: {e}"))?;
@@ -119,6 +140,37 @@ mod tests {
         assert!(!stays_in_kage(&url("https://127.0.0.1:8798/"), &kage));
         assert!(!stays_in_kage(&url("http://localhost:8798/"), &kage));
         assert!(!stays_in_kage(&url("https://example.com/"), &kage));
+    }
+
+    fn make_checkout(root: PathBuf, usable: bool) -> PathBuf {
+        std::fs::create_dir_all(root.join("src/cli")).unwrap();
+        std::fs::write(root.join("src/cli/app.ts"), "").unwrap();
+        if usable {
+            std::fs::create_dir_all(root.join("node_modules")).unwrap();
+        }
+        root
+    }
+
+    #[test]
+    fn a_usable_checkout_wins_over_the_bundle_and_a_bare_one_does_not() {
+        let base = std::env::temp_dir().join(format!("kage-root-test-{}", std::process::id()));
+        let env_checkout = make_checkout(base.join("env-kage"), true);
+        let bare = make_checkout(base.join("bare-kage"), false);
+        let home = base.join("home");
+        let home_checkout = make_checkout(home.join("kage"), true);
+        let bundled = base.join("bundle-resources");
+        assert_eq!(kage_root_in(&bundled, Some(env_checkout.to_str().unwrap()), Some(home.to_str().unwrap())), env_checkout);
+        assert_eq!(kage_root_in(&bundled, Some(bare.to_str().unwrap()), Some(home.to_str().unwrap())), home_checkout);
+    }
+
+    #[test]
+    fn the_bundle_wins_when_no_checkout_is_usable() {
+        let base = std::env::temp_dir().join(format!("kage-root-test2-{}", std::process::id()));
+        let home = base.join("home");
+        make_checkout(home.join("kage"), false);
+        let bundled = base.join("bundle-resources");
+        assert_eq!(kage_root_in(&bundled, None, Some(home.to_str().unwrap())), bundled.join("kage"));
+        assert_eq!(kage_root_in(&bundled, None, None), bundled.join("kage"));
     }
 
     #[test]
