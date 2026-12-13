@@ -92,11 +92,17 @@ export function adopt(store: Store, jobs: (Pick<Schedule, 'id' | 'key' | 'cron' 
 export function tune(o: Host, from: string, id: string, t: TuneArg, now: number): string | undefined {
   const { store } = o
   const s = store.schedules().find(x => x.id === id && x.key === threadOfJobLane(from))
-  const { needs, ...probeChange } = t
-  const setNeeds = () => { if (!needs) return; store.setNeeds(id, needs); const { missing: _, ...rest } = store.jobState(id); store.setJobState(id, rest) }
-  if (!s) return `no ${needs && !Object.keys(probeChange).length ? '' : 'probe '}job ${id} in this thread`
-  if (needs && !Object.keys(probeChange).length) { setNeeds(); return }
-  if (!s.trigger && t.command !== undefined) return toProbe(o, s, t, now, setNeeds)
+  const { needs, lane, ...probeChange } = t
+  const anyJob = (needs || lane) && !Object.keys(probeChange).length
+  const applyAnyJob = () => {
+    if (lane) store.moveToLane(id)
+    if (!needs) return
+    store.setNeeds(id, needs); const { missing: _, ...rest } = store.jobState(id); store.setJobState(id, rest)
+  }
+  if (!s) return `no ${anyJob ? '' : 'probe '}job ${id} in this thread`
+  if (lane && s.cron === REPLY) return `${id} is a watch: it answers in its thread, so it has no lane`
+  if (anyJob) { applyAnyJob(); log('tuned', id, 'for', s.key); return }
+  if (!s.trigger && t.command !== undefined) return toProbe(o, s, t, now, applyAnyJob)
   if (s.trigger?.kind !== 'probe') return `${id} is not a probe job`
   const old = s.trigger.probe
   const cron = t.cron ?? s.cron
@@ -109,12 +115,12 @@ export function tune(o: Host, from: string, id: string, t: TuneArg, now: number)
   const next = { command, ignore: t.ignore ?? old.ignore, reads: t.reads ?? old.reads, writes: t.writes ?? old.writes }
   const fresh = pin(command, next)
   const pins = t.command === undefined ? Object.fromEntries(Object.entries(fresh).map(([p, h]) => [p, old.pins[p] ?? h])) : fresh
-  setNeeds()
+  applyAnyJob()
   store.tuneSchedule(id, cron, { kind: 'probe', probe: { ...next, pins } }, t.command !== undefined || t.ignore !== undefined)
   log('tuned', id, 'for', s.key)
 }
 
-function toProbe(o: Host, s: Schedule, t: TuneArg, now: number, setNeeds: () => void): string | undefined {
+function toProbe(o: Host, s: Schedule, t: TuneArg, now: number, applyAnyJob: () => void): string | undefined {
   const probe = { command: t.command!, ...t.ignore && { ignore: t.ignore }, ...t.reads && { reads: t.reads }, ...t.writes && { writes: t.writes } }
   const trigger = triggerOf(o, { ...s, probe }, s.cron === REPLY, s.cron === EVENT)
   if (typeof trigger === 'string' || !trigger) return trigger ?? 'the probe command is empty'
@@ -123,7 +129,7 @@ function toProbe(o: Host, s: Schedule, t: TuneArg, now: number, setNeeds: () => 
   const cron = t.cron ?? s.cron
   try { parseCron(cron) } catch (e) { return (e as Error).message }
   if (!nextRun(cron, new Date(now), RUNS_WITHIN)) return `${cron} never runs`
-  setNeeds()
+  applyAnyJob()
   o.store.tuneSchedule(s.id, cron, trigger, true)
   log('made', s.id, 'a probe job for', s.key)
 }
