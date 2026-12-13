@@ -1,6 +1,6 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { choiceAsk, connectAsks, connectLines, connectorRows, connectorStates, halfSetLines, type ConnectorName } from '../connect.ts'
+import { choiceAsk, connectAsks, connectLines, connectorRows, connectorStates, halfSetLines, withSecret, type ConnectorName } from '../connect.ts'
 import type { Config, Secrets } from '../config.ts'
 
 const settings = (config: Partial<Config>, secrets: Partial<Secrets> = {}) => ({ config: { version: 1, ...config } as Config, secrets: secrets as Secrets })
@@ -154,5 +154,27 @@ describe('a connector that is on but cannot be used', () => {
   })
   test('trouble on a connector that is not on changes nothing', () => {
     assert.equal(connectorStates({ ...settings({}), trouble: { google: 'x' } }).google.state, 'unset')
+  })
+})
+
+describe('keys a person pastes instead of typing in a terminal', () => {
+  const keysOf = (config: Partial<Config>, secrets: Partial<Secrets>, name: ConnectorName) =>
+    connectorRows(connectorStates(settings(config, secrets)), secrets as Secrets, name === 'sms' ? 'telnyx' : undefined).find(r => r.name === name)
+  test('an unset Slack row offers its four tokens, narrowed to the ones still missing', () => {
+    assert.deepEqual(keysOf({}, {}, 'slack')!.keys, [
+      { key: 'slack.bot', label: 'Bot token' },
+      { key: 'slack.user', label: 'User token' },
+      { key: 'slack.app', label: 'App-level token' },
+      { key: 'slack.signing', label: 'Signing secret' },
+    ])
+    assert.deepEqual(keysOf({}, { slack: { bot: 'b' } }, 'slack')!.keys?.map(k => k.key), ['slack.user', 'slack.app', 'slack.signing'])
+    assert.equal('keys' in keysOf({}, { slack: { bot: 'b', user: 'u', app: 'a', signing: 's' } }, 'slack')!, false)
+    assert.equal('keys' in keysOf({}, {}, 'voice')!, false)
+  })
+  test('an SMS row offers the key for the provider in use, and withSecret sets flat and nested keys', () => {
+    const sms = { from: '+14155550100', publicUrl: 'https://k.example.test/sms', provider: 'telnyx' as const, telnyxPublicKey: 'p' }
+    assert.deepEqual(keysOf({ connectors: { sms } }, {}, 'sms')!.keys, [{ key: 'telnyxApiKey', label: 'Telnyx API key' }])
+    assert.deepEqual(withSecret({}, 'telnyxApiKey', 'k'), { telnyxApiKey: 'k' })
+    assert.deepEqual(withSecret({ slack: { bot: 'b' } }, 'slack.user', 'u'), { slack: { bot: 'b', user: 'u' } })
   })
 })

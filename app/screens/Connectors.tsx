@@ -10,7 +10,7 @@ import { copyText } from '../host/prefs.ts';
 import type { SettingsState } from './useSettings.ts';
 import { Skeleton, Banner } from '../design/Feedback.tsx';
 import { Spinner } from '../design/Mark.tsx';
-import { connectConnector, connectorNote, connectorSections, disconnectConnector, fetchConnectors, rowEnd, type ConnectorState, type ConnectorView } from '../hub-client/connectors.ts';
+import { connectConnector, connectorNote, connectorSections, disconnectConnector, fetchConnectors, rowEnd, saveConnectorKey, type ConnectorState, type ConnectorView } from '../hub-client/connectors.ts';
 import { ageLabel } from '../hub-client/sidebar.ts';
 import { WhatsappLink } from './WhatsappLink.tsx';
 import styles from './Connectors.module.css';
@@ -22,6 +22,7 @@ const GLYPH: Record<ConnectorState, 'failed' | 'pause' | 'plug'> = { trouble: 'f
 
 function useConnectors(waiting: boolean) {
   const [list, setList] = useState<ConnectorView[] | 'failed'>();
+  const [nonce, setNonce] = useState(0);
   useEffect(() => {
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -30,8 +31,8 @@ function useConnectors(waiting: boolean) {
     });
     pull();
     return () => { stopped = true; clearTimeout(timer); };
-  }, [waiting]);
-  return list;
+  }, [waiting, nonce]);
+  return { list, refresh: useCallback(() => setNonce(n => n + 1), []) };
 }
 
 function useConnecting(list: ConnectorView[] | 'failed' | undefined) {
@@ -101,6 +102,36 @@ function Row({ c, now, waiting, timedOut, onConnect, onDisconnect, onCancel, onL
   );
 }
 
+function KeyFields({ c, onSaved }: { c: ConnectorView; onSaved: () => void }) {
+  const [values, setValues] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState<string>();
+  const [note, setNote] = useState<{ key: string; text: string; bad?: boolean }>();
+  async function save(field: { key: string; label: string }) {
+    const value = values[field.key] ?? '';
+    if (!value.trim() || busy) return;
+    setBusy(field.key);
+    setNote(undefined);
+    const got = await saveConnectorKey(c.name, field.key, value);
+    setBusy(undefined);
+    if (got.ok) {
+      setValues(v => ({ ...v, [field.key]: '' }));
+      setNote({ key: field.key, text: got.text });
+      onSaved();
+    } else setNote({ key: field.key, text: got.why, bad: true });
+  }
+  return (
+    <>
+      {c.keys!.map(field => (
+        <FormRow key={field.key} label={field.label} description="Paste it here. Kage saves it on this Mac only.">
+          <input className={styles.keyInput} type="password" autoComplete="off" spellCheck={false} value={values[field.key] ?? ''} placeholder="Paste the key" aria-label={field.label} disabled={busy !== undefined} onChange={event => setValues(v => ({ ...v, [field.key]: event.target.value }))} onKeyDown={event => { if (event.key === 'Enter') void save(field); }} />
+          <Button size="small" busy={busy === field.key} disabled={busy !== undefined || !(values[field.key] ?? '').trim()} onClick={() => void save(field)}>Save</Button>
+          {note?.key === field.key && <span className={note.bad ? styles.keyError : styles.keySaved}>{note.text}</span>}
+        </FormRow>
+      ))}
+    </>
+  );
+}
+
 function MailWatch({ settings }: { settings: SettingsState }) {
   const { view, change } = settings;
   return (
@@ -112,7 +143,7 @@ function MailWatch({ settings }: { settings: SettingsState }) {
 
 export function Connectors({ side, settings }: { side: SideParts; settings: SettingsState }) {
   const [anyWaiting, setAnyWaiting] = useState(false);
-  const list = useConnectors(anyWaiting);
+  const { list, refresh } = useConnectors(anyWaiting);
   const { waiting, timedOut, why, connect, cancel, disconnect } = useConnecting(list);
   const [linking, setLinking] = useState(false);
   const closeLink = useCallback(() => setLinking(false), []);
@@ -131,6 +162,7 @@ export function Connectors({ side, settings }: { side: SideParts; settings: Sett
             {s.rows.map(c => (
               <Fragment key={c.name}>
                 <Row c={c} now={now} waiting={waiting.includes(c.name)} timedOut={timedOut.includes(c.name)} onConnect={name => void connect(name)} onDisconnect={name => void disconnect(name)} onCancel={cancel} onLink={() => setLinking(true)} />
+                {c.keys && <KeyFields c={c} onSaved={refresh} />}
                 {c.name === 'google' && c.state === 'on' && <MailWatch settings={settings} />}
               </Fragment>
             ))}

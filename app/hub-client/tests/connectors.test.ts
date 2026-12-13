@@ -31,6 +31,14 @@ test('each connector shows one state from its setup and its health, carrying the
   ])
 })
 
+test('a row names the keys a person can paste for it, and a malformed list is dropped', () => {
+  const setup = { rows: [{ name: 'slack', state: 'unset', keys: [{ key: 'slack.bot', label: 'Bot token' }, { key: 'nope' }] }, { name: 'sms', state: 'unset', keys: 'nope' }] }
+  const views = readConnectors(setup, { rows: [] })
+  assert.deepEqual(views.find(v => v.name === 'slack')!.keys, [{ key: 'slack.bot', label: 'Bot token' }])
+  assert.deepEqual(rowEnd(views.find(v => v.name === 'slack')!), { word: 'Paste below' })
+  assert.equal('keys' in views.find(v => v.name === 'sms')!, false)
+})
+
 test('a connectors answer that is not a list reads as no connectors, so the page shows its empty state', () => {
   assert.deepEqual(readConnectors(null, { rows: 'x' }), [])
 })
