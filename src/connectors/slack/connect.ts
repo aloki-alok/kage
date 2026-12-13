@@ -7,7 +7,7 @@ import { agentTag, filesTag, postText, typedByPerson, type SlackMessage } from '
 import type { SlackFile } from '../../core/slack-files.ts'
 import { saveFiles } from '../../runtime/slack-files.ts'
 import { filesFolderName, parseSessionKey, sessionKey, slackConversation, type Conversation, type Lane } from '../../core/conversations.ts'
-import { askedFrom, cardAt, postedBy } from '../../core/ledgers.ts'
+import { askedFrom, cardAt } from '../../core/ledgers.ts'
 import type { Delivery } from '../../core/sessions.ts'
 import type { Task } from '../../core/task.ts'
 import { startAfk } from './afk.ts'
@@ -68,7 +68,6 @@ type Slack = {
   react(channel: string, ts: string, name: string): Promise<boolean>
   unreact(channel: string, ts: string, name: string): void
   notifyOwner(text: string, noted?: boolean): Promise<boolean>
-  kagePosted(ts: string): boolean
   replaying: Set<string>
   loops: ReturnType<typeof loopGuard>
   afk?: ReturnType<typeof startAfk>
@@ -99,7 +98,6 @@ export async function connectSlack(o: Options) {
     react: (channel, ts, name) => (channel === ids.botDm ? bot : user).reactions.add({ channel, timestamp: ts, name }).then(() => true, () => false),
     unreact: (channel, ts, name) => void (channel === ids.botDm ? bot : user).reactions.remove({ channel, timestamp: ts, name }).catch(() => {}),
     notifyOwner: (text, noted = true) => { if (noted) o.hub.noted?.(text); return bot.chat.postMessage({ channel: ids.botDm, text }).then(() => { o.hub.sent?.(`notice:${noticeOf(text)}`, ids.botDm); return true }, e => (log('owner DM failed', e?.data?.error ?? e), false)) },
-    kagePosted: ts => { const tsv = o.hub.posted(); return postedBy(tsv, ids.botDm, ts) !== undefined || cardAt(tsv, ids.botDm, ts) !== undefined },
   }
   k.afk = o.afk && startAfk({ dir: o.dir, title: o.title, ownerName, ids, bot, user, ...o.afk, notify: k.notifyOwner, contextOf: async m => (await dir.contextOf(m)).text, placeOf: dir.placeOf, nameOf: dir.nameOf, handOff: (m, brief) => awayHandOff(k, m, brief) })
   const failed = (task: Task) => k.react(task.origin.channel, task.origin.ts, FAILED)
@@ -134,7 +132,7 @@ function slackIntake(k: Slack, failed: (task: Task) => Promise<boolean>) {
   const transport: SlackIntake = socket ?? slackHttp(o.http!)
   transport.on('app_mention', async ({ ack }: { ack: () => Promise<void> }) => { await ack() })
   async function hear(m: SlackMessage, source: string) {
-    const key = m.channel ? sessionKey(slackConversation(m, ids.botDm, k.kagePosted)) : ''
+    const key = m.channel ? sessionKey(slackConversation(m, ids.botDm)) : ''
     const next = (queue.get(key) ?? Promise.resolve()).then(() => onMessage(k, m, failed)).catch(e => log('message handling failed', e))
     queue.set(key, next)
     await next
@@ -220,7 +218,7 @@ function control(k: Slack, m: SlackMessage, t: Control) {
     return void k.notifyOwner(o.hub.status())
   }
   k.react(m.channel, m.ts, PICKED_UP)
-  const text = o.hub.stop(slackConversation(m, k.ids.botDm, k.kagePosted), t.now, m.user!)
+  const text = o.hub.stop(slackConversation(m, k.ids.botDm), t.now, m.user!)
   return void bot.chat.postMessage({ channel: m.channel, thread_ts: m.thread_ts ?? m.ts, text }).then(() => o.hub.sent?.('notice:stop', m.channel)).catch(e => log('could not answer a stop', e?.data?.error ?? e))
 }
 
@@ -284,7 +282,7 @@ async function deliverTask(k: Slack, m: SlackMessage, t: TaskTrigger, pickedUp?:
   const askedKey = m.channel === ids.botDm && m.thread_ts && m.thread_ts !== m.ts
     ? askedFrom(o.hub.posted(), ids.botDm, m.thread_ts) : undefined
   const asked = askedKey ? parseSessionKey(askedKey, ids.botDm)?.conversation : undefined
-  const conv = slackConversation(m, ids.botDm, k.kagePosted)
+  const conv = slackConversation(m, ids.botDm)
   const markKey = !asked && !t.side && conv.thread ? sessionKey(conv) : undefined
   const session = markKey ? o.hub.sessionOf?.(conv, 'main') : undefined
   const since = markKey ? seenUpTo(((o.saved?.load('threadMarks') ?? {}) as Record<string, ThreadMark>)[markKey], session) : undefined

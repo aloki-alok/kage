@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type KeyboardEvent } from 'react';
 import { GlyphTile, KageAvatar, LogoTile } from '../design/Avatar.tsx';
 import { Button } from '../design/Button.tsx';
 import { Cast } from '../design/Cast.tsx';
@@ -9,6 +9,7 @@ import { REACH, USE, type Account } from '../hub-client/accounts.ts';
 import type { RowEnd } from '../hub-client/connectors.ts';
 import { Spinner } from '../design/Mark.tsx';
 import { cleanName, cleanPhone, heroPieces, phoneProblem, shadowName } from '../design/firstrun.ts';
+import { nextTab } from '../design/tabs-math.ts';
 import styles from './FirstRun.module.css';
 
 export type Home = 'app' | 'slack';
@@ -63,14 +64,22 @@ type HomeProps = { name: string; home: Home; onHome: (home: Home) => void; phone
 
 export function HomeStep({ name, home, onHome, phone, fromWhere, onPhone, onNext }: HomeProps) {
   const [problem, setProblem] = useState<string>();
+  const move = (event: KeyboardEvent<HTMLDivElement>) => {
+    const at = nextTab(CHOICES.length, CHOICES.findIndex(c => c.value === home), event.key === 'ArrowDown' ? 'ArrowRight' : event.key === 'ArrowUp' ? 'ArrowLeft' : event.key);
+    const choice = CHOICES[at];
+    if (!choice || choice.value === home) return;
+    event.preventDefault();
+    onHome(choice.value);
+    requestAnimationFrame(() => document.querySelector<HTMLButtonElement>(`[data-choice="${choice.value}"]`)?.focus());
+  };
   const next = () => { const why = phoneProblem(phone); setProblem(why); if (!why) onNext(); };
   const who = shadowName(name);
   return (
     <div className={styles.step}>
       <Head title={`Where should ${who} find you?`} lead="Questions and results go here first. You can change it later." />
-      <div className={styles.choices} role="radiogroup" aria-label="Where it finds you">
+      <div className={styles.choices} role="radiogroup" aria-label="Where it finds you" onKeyDown={move}>
         {CHOICES.map(c => (
-          <button key={c.value} type="button" role="radio" aria-checked={home === c.value} className={styles.choice} onClick={() => onHome(c.value)}>
+          <button key={c.value} type="button" role="radio" data-choice={c.value} aria-checked={home === c.value} tabIndex={home === c.value ? 0 : -1} className={styles.choice} onClick={() => onHome(c.value)}>
             {c.tile === 'slack' ? <LogoTile src={logoFor('slack') ?? ''} size={36} /> : <GlyphTile name="mac" size={36} />}
             <span className={styles.choiceText}><b>{c.title}{c.recommended && <i>recommended</i>}</b><span>{c.note}</span></span>
             <span className={styles.check}><Glyph name="done" /></span>

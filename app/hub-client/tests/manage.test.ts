@@ -15,11 +15,17 @@ test('an archived chat offers restore and delete, and the main chat offers nothi
   assert.deepEqual(manageVerbs(MAIN_ROW, false), [])
 })
 
-test('a kagelet offers archive, or restore once archived, and a job or connector offers nothing', () => {
-  const kagelet: SideRow = { kind: 'kagelet', key: 'seo', title: 'seo', mark: 'sched', meta: '' }
-  assert.deepEqual(manageVerbs(kagelet, false), ['archive'])
+test('a kagelet offers pause and archive, or resume and archive when paused, and restore once archived', () => {
+  const brief = { kind: 'kagelet' as const, name: 'seo', state: 'runs', tools: [] as string[], costToday: 0, avg7: 0 }
+  const kagelet: SideRow = { kind: 'kagelet', key: 'seo', title: 'seo', mark: 'sched', meta: '', info: brief }
+  assert.deepEqual(manageVerbs(kagelet, false), ['pause', 'archive'])
+  assert.deepEqual(manageVerbs({ ...kagelet, info: { ...brief, state: 'paused' } }, false), ['resume', 'archive'])
   assert.deepEqual(manageVerbs(kagelet, true), ['restore'])
-  assert.deepEqual(manageVerbs({ ...kagelet, kind: 'job' }, false), [])
+  const jobInfo = { kind: 'job' as const, id: 'j1', place: '#ops', when: 'daily', blocked: [] as string[], prompt: 'Digest', paused: false }
+  const job: SideRow = { kind: 'job', key: 'j1', title: 'Digest', mark: 'sched', meta: '', info: jobInfo }
+  assert.deepEqual(manageVerbs(job, false), ['pause'])
+  assert.deepEqual(manageVerbs({ ...job, info: { ...jobInfo, paused: true } }, false), ['resume'])
+  assert.deepEqual(manageVerbs({ ...kagelet, kind: 'connector' }, false), [])
 })
 
 test('a hub that answers 404 to the thread action has no row actions, and any other answer keeps them', () => {

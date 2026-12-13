@@ -6,7 +6,7 @@ import { Markdown } from '../design/Chat.tsx';
 import { PanelActions, PanelBody, PanelHead, PanelLine, PanelSection, Receipt } from '../design/Panel.tsx';
 import { act, cardsIn } from '../hub-client/chat.ts';
 import { chatOutcome, fetchKageletInfo, fetchSpend, type InfoRead, type KageletRun, type Spend } from '../hub-client/details.ts';
-import { ageLabel, type JobInfo, type KageletBrief, type SideRow, type Sidebar } from '../hub-client/sidebar.ts';
+import { ageLabel, waitsOf, type JobInfo, type KageletBrief, type SideRow, type Sidebar } from '../hub-client/sidebar.ts';
 import styles from './Details.module.css';
 
 const NEEDS_SHOWN = 6;
@@ -33,16 +33,21 @@ export function useSpend() {
   return spend;
 }
 
-function Inbox({ sidebar, cards, onOpen }: { sidebar: Sidebar; cards: AppCard[]; onOpen: (row: SideRow) => void }) {
+function Inbox({ sidebar, needs, cards, onOpen }: { sidebar: Sidebar; needs: readonly SideRow[]; cards: AppCard[]; onOpen: (row: SideRow) => void }) {
   const working = sidebar.chats.flatMap(g => g.rows).filter(r => r.mark === 'work');
   const attention = sidebar.kagelets.filter(k => k.mark === 'needs' || k.mark === 'failed');
-  if (!cards.length && !sidebar.needs.length && !attention.length && !working.length) return <p className={styles.text}>Nothing needs you right now.</p>;
+  const waits = waitsOf(sidebar, needs, cards);
+  if (!waits.length && !attention.length && !working.length) return <p className={styles.text}>Nothing needs you right now.</p>;
   return (
     <>
-      {sidebar.needs.length + cards.length + attention.length > 0 && <PanelSection title="Needs you" aside={String(sidebar.needs.length + cards.length + attention.length)}>
-        {cards.length > 0 && <PanelLine mark="needs">{cards.length} to approve</PanelLine>}
-        <Rows rows={[...sidebar.needs.slice(0, NEEDS_SHOWN), ...attention]} onOpen={onOpen} />
-        {sidebar.needs.length > NEEDS_SHOWN && <PanelLine mark="idle">{sidebar.needs.length - NEEDS_SHOWN} more in your chats on the left</PanelLine>}
+      {waits.length + attention.length > 0 && <PanelSection title="Needs you" aside={String(waits.length + attention.length)}>
+        {waits.slice(0, NEEDS_SHOWN).map(w => (
+          <PanelLine key={w.id} mark="needs" took={w.at ? ageLabel(w.at, Date.now()) : undefined} onSelect={() => { const target = w.row ?? w.need; if (target) onOpen(target); }}>
+            {w.headline}{w.place ? ` · ${w.place}` : ''}
+          </PanelLine>
+        ))}
+        <Rows rows={attention} onOpen={onOpen} />
+        {waits.length > NEEDS_SHOWN && <PanelLine mark="idle">{waits.length - NEEDS_SHOWN} more in your chats on the left</PanelLine>}
       </PanelSection>}
       {working.length > 0 && <PanelSection title="Working now"><Rows rows={working} onOpen={onOpen} /></PanelSection>}
     </>
@@ -51,8 +56,10 @@ function Inbox({ sidebar, cards, onOpen }: { sidebar: Sidebar; cards: AppCard[];
 
 const baseOf = (key: string) => key.split('#')[0]!;
 
-function ChatDetails({ row, entries, whole, cards, sidebar, onOpen, onSteps }: { row: SideRow; entries: readonly ChatEntry[]; whole?: boolean; cards: AppCard[]; sidebar: Sidebar; onOpen: (row: SideRow) => void; onSteps?: () => void }) {
-  const o = chatOutcome(entries), mine = cardsIn(cards, row);
+function ChatDetails({ row, entries, whole, sidebar, onOpen, onSteps }: { row: SideRow; entries: readonly ChatEntry[]; whole?: boolean; cards: AppCard[]; sidebar: Sidebar; onOpen: (row: SideRow) => void; onSteps?: () => void }) {
+  const o = chatOutcome(entries);
+  const slackEntry = entries.find((e): e is Extract<ChatEntry, { kind: 'asked' }> => e.kind === 'asked' && e.where?.link !== undefined);
+  const slackLink = slackEntry?.where?.link;
   const here = [...sidebar.kagelets, ...sidebar.jobs].filter(r => r.opens?.some(k => baseOf(k) === baseOf(row.key)));
   const did = [
     { text: 'Replies', value: String(o.replies) },
@@ -62,12 +69,11 @@ function ChatDetails({ row, entries, whole, cards, sidebar, onOpen, onSteps }: {
   ];
   return (
     <>
-      {mine.length > 0 && <PanelSection title="Needs you"><PanelLine mark="needs">{mine.length} to approve</PanelLine></PanelSection>}
       <PanelSection title={whole === false ? 'What Kage did lately' : 'What Kage did'} aside={o.steps ? `${o.steps} steps` : undefined}>
         {o.steps || o.replies ? <Receipt lines={did} /> : <PanelLine mark="idle">Nothing yet</PanelLine>}
         {onSteps && o.steps > 0 && <PanelActions><Button size="small" onClick={onSteps}>Every step</Button></PanelActions>}
       </PanelSection>
-      {o.links.length > 0 && <PanelSection title="Links" aside={o.moreLinks ? `${o.moreLinks} more in the chat` : undefined}>{o.links.map(l => <a key={l.href} className={styles.ext} href={l.href} target="_blank" rel="noreferrer">{l.label}</a>)}</PanelSection>}
+      {(slackLink || o.links.length > 0) && <PanelSection title="Links" aside={o.moreLinks ? `${o.moreLinks} more in the chat` : undefined}>{slackLink && <a className={styles.ext} href={slackLink} target="_blank" rel="noreferrer">Open in Slack</a>}{o.links.map(l => <a key={l.href} className={styles.ext} href={l.href} target="_blank" rel="noreferrer">{l.label}</a>)}</PanelSection>}
       {o.files.length > 0 && <PanelSection title="Files changed">{o.files.map(f => <div key={f} className={styles.file} title={f}><b>{f.split('/').pop()}</b><span><bdi>{f.split('/').slice(0, -1).join('/')}</bdi></span></div>)}</PanelSection>}
       {here.length > 0 && <PanelSection title="Automations in this chat"><Rows rows={here} onOpen={onOpen} /></PanelSection>}
     </>
@@ -130,10 +136,10 @@ function KageletDetails({ k }: { k: KageletBrief }) {
 
 const TITLES: Record<SideRow['kind'], string> = { main: 'Inbox', chat: 'This chat', needs: 'This chat', job: 'Job', kagelet: 'Kagelet', connector: 'Connector' };
 
-export function DetailsPanel(p: { row: SideRow; entries: readonly ChatEntry[]; whole?: boolean; cards: AppCard[]; sidebar: Sidebar; onOpen: (row: SideRow) => void; onSteps?: () => void; onClose: () => void }) {
+export function DetailsPanel(p: { row: SideRow; entries: readonly ChatEntry[]; whole?: boolean; cards: AppCard[]; sidebar: Sidebar; needs?: readonly SideRow[]; onOpen: (row: SideRow) => void; onSteps?: () => void; onClose: () => void }) {
   const { row } = p;
   let body: ReactNode;
-  if (row.kind === 'main') body = <Inbox sidebar={p.sidebar} cards={cardsIn(p.cards, row)} onOpen={p.onOpen} />;
+  if (row.kind === 'main') body = <Inbox sidebar={p.sidebar} needs={p.needs ?? []} cards={cardsIn(p.cards, row)} onOpen={p.onOpen} />;
   else if (row.info?.kind === 'kagelet') body = <KageletDetails k={row.info} />;
   else if (row.info?.kind === 'job') body = <JobDetails job={row.info} />;
   else body = <ChatDetails {...p} />;

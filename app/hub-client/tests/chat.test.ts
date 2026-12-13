@@ -60,18 +60,19 @@ test('an earlier page goes in front of the log and moves its start back, and one
 
 test('a chat answer is read at the boundary: bad entries are dropped, and each status says what the page should show', () => {
   const wake: ChatEntry = { kind: 'wake', at: 0, text: 'Scheduled run' }, bo: ChatEntry = { kind: 'asked', at: 0, text: 'hi', who: 'Bo' }
-  const body = { type: 'chat', session: 's1', next: 4, from: 2, entries: [asked('ok'), { kind: 'step', id: 3 }, 'junk', result('a'), wake, bo, { kind: 'asked', at: 0, text: 'x', who: 7 }] }
-  assert.deepEqual(readChatPage(200, body), { kind: 'page', page: { session: 's1', next: 4, from: 2, entries: [asked('ok'), result('a'), wake, bo] } })
+  const placed: ChatEntry = { kind: 'asked', at: 0, text: 'placed', where: { channel: 'D1', thread: '5.5', place: 'DM with Kage', link: 'https://x.slack.com/p' } }
+  const body = { type: 'chat', session: 's1', next: 4, from: 2, entries: [asked('ok'), { kind: 'step', id: 3 }, 'junk', result('a'), wake, bo, placed, { kind: 'asked', at: 0, text: 'x', who: 7 }, { kind: 'asked', at: 0, text: 'y', where: { place: 7 } }] }
+  assert.deepEqual(readChatPage(200, body), { kind: 'page', page: { session: 's1', next: 4, from: 2, entries: [asked('ok'), result('a'), wake, bo, placed] } })
   assert.deepEqual(readChatPage(401, null), { kind: 'signed-out' })
   assert.deepEqual(readChatPage(503, null), { kind: 'hub-down' })
   assert.deepEqual(readChatPage(403, { refused: 'no chat has that key' }), { kind: 'failed', why: 'No chat has that key.' })
   assert.deepEqual(readChatPage(200, { session: 's1' }), { kind: 'failed', why: 'Kage sent something the app could not show. Try again, or update with kage update.' })
 })
 
-const card = (id: string, key: string): AppCard => ({ id, key, tool: 'Bash', preview: 'ls', at: 1, always: false })
+const card = (id: string, key: string): AppCard => ({ id, key, tool: 'Bash', preview: 'ls', at: 1, always: false, title: 'ls' })
 
 test('the open cards are read at the boundary: bad rows are dropped, and each status says what the page should show', () => {
-  assert.deepEqual(readCards(200, { type: 'cards', rows: [card('a', 'k1'), { id: 'b', key: 'k1' }, { ...card('c', 'k1'), always: 'yes' }, 'junk'] }), { kind: 'cards', cards: [card('a', 'k1')] })
+  assert.deepEqual(readCards(200, { type: 'cards', rows: [card('a', 'k1'), { id: 'b', key: 'k1' }, { ...card('c', 'k1'), always: 'yes' }, { ...card('d', 'k1'), title: 7 }, 'junk'] }), { kind: 'cards', cards: [card('a', 'k1')] })
   assert.deepEqual(readCards(401, null), { kind: 'signed-out' })
   assert.deepEqual(readCards(503, null), { kind: 'hub-down' })
   assert.deepEqual(readCards(200, { rows: 'x' }), { kind: 'failed', why: 'Kage sent something the app could not show. Try again, or update with kage update.' })
@@ -173,7 +174,7 @@ test('a tell the hub holds for an open terminal comes back as sent and held', ()
 test('Kage shows it is thinking from the moment a message is sent until a step runs', () => {
   const asked: ChatItem = { kind: 'asked', key: 'a', text: 'hi', at: 0 };
   const reply: ChatItem = { kind: 'reply', key: 'r', text: 'Looking.', at: 0 };
-  const live: ChatItem = { kind: 'work', key: 'w', summary: 'Ran 1 command', state: 'live', steps: [] };
+  const live: ChatItem = { kind: 'work', key: 'w', summary: 'Ran 1 command', state: 'live', at: 0, steps: [] };
   const done: ChatItem = { ...live, state: 'done' };
   assert.equal(thinking([reply], false, { held: false }), true);
   assert.equal(thinking([reply], false, { held: true }), false);
@@ -293,7 +294,7 @@ test('a date divider stands before the first message of each day, and items with
   const day = (d: number, h: number) => new Date(2026, 11, d, h).getTime()
   const items: ChatItem[] = [
     { kind: 'asked', key: 'a', text: 'hi', at: day(9, 22) },
-    { kind: 'work', key: 'w', summary: 'Ran 1 command', state: 'done', steps: [] },
+    { kind: 'work', key: 'w', summary: 'Ran 1 command', state: 'done', at: 0, steps: [] },
     { kind: 'reply', key: 'r', text: 'ok', at: day(9, 23) },
     { kind: 'asked', key: 'b', text: 'next', at: day(10, 9) },
   ]

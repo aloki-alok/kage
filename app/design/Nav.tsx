@@ -1,4 +1,4 @@
-import { forwardRef, type ReactNode } from 'react';
+import { forwardRef, type KeyboardEvent, type ReactNode } from 'react';
 import { Glyph } from './Glyph.tsx';
 import { Kbd } from './Button.tsx';
 import styles from './Nav.module.css';
@@ -19,9 +19,9 @@ export function SideGroup({ title, count, children }: { title: string; count?: n
   );
 }
 
-type SearchProps = { value: string; onChange: (value: string) => void; onClose?: () => void };
+type SearchProps = { value: string; onChange: (value: string) => void; onClose?: () => void; onListKey?: (event: KeyboardEvent<HTMLInputElement>) => void };
 
-export const SearchField = forwardRef<HTMLInputElement, SearchProps>(function SearchField({ value, onChange, onClose }, ref) {
+export const SearchField = forwardRef<HTMLInputElement, SearchProps>(function SearchField({ value, onChange, onClose, onListKey }, ref) {
   return (
     <label className={styles.search}>
       <Glyph name="search" />
@@ -34,6 +34,7 @@ export const SearchField = forwardRef<HTMLInputElement, SearchProps>(function Se
         value={value}
         onChange={event => onChange(event.target.value)}
         onKeyDown={event => {
+          onListKey?.(event);
           if (event.key !== 'Escape') return;
           event.preventDefault();
           if (value) onChange('');

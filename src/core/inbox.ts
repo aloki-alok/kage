@@ -25,6 +25,10 @@ export function inboxCommand(text: string): Command | undefined {
   return m ? { action: m[1]!.toLowerCase() as Command['action'], n: Number(m[2]) } : undefined
 }
 
+export function inboxItem(waitingTsv: string, thread: string, when: string): Item | undefined {
+  return inboxItems(waitingTsv).find(i => i.thread === thread && i.when === when)
+}
+
 export function inboxPick(shown: Item[], waitingTsv: string, c: Command): { item?: Item; refused?: string } {
   const item = shown[c.n - 1]
   if (!item) return { refused: `no item ${c.n} in the last inbox` }

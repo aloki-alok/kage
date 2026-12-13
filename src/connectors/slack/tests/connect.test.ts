@@ -370,7 +370,7 @@ test('a bot post in a channel reaches channelPost, quoted, and is still dropped 
   }
 })
 
-test("in the owner's DM, a reply under their own message goes to the same session as that message, and a reply under a Kage post keeps its own", async () => {
+test("in the owner's DM, a top level message goes to the main session, and each thread under it keeps its own session", async () => {
   const dir = mkdtempSync(join(tmpdir(), 'kage-dm-thread-'))
   const keys: string[] = []
   try {
@@ -390,7 +390,7 @@ test("in the owner's DM, a reply under their own message goes to the same sessio
     await slack.replay('s1', dm('1.1'))
     await slack.replay('s2', dm('1.5', '1.1'))
     await slack.replay('s3', dm('2.5', '2.2'))
-    assert.deepEqual(keys, ['dm', 'dm', 'DTEST:2.2'])
+    assert.deepEqual(keys, ['dm', 'DTEST:1.1', 'DTEST:2.2'])
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

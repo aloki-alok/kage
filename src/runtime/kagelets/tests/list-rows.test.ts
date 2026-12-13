@@ -12,4 +12,6 @@ test('kagelet list rows include run times, costs and the last report from the le
   assert.deepEqual(kageletListRows([{ name: 'fixture', text }], { text: name => ledger[name] }, now), [
     { name: 'fixture', state: 'paused', key, link, cron: '0 9 * * *', tools: ['WebFetch'], lastRun: Date.parse(when), costToday: 0.5, avg7: 0, result: { at: Date.parse(when), summary: 'Checked it', needs: 'Review it?' }, by: 'owner', why: '', model: 'sonnet', modelWhy: '' },
   ])
+  assert.equal(kageletListRows([{ name: 'fixture', text }], { text: name => ledger[name] }, now, false, new Set([key]))[0]?.running, true)
+  assert.equal(kageletListRows([{ name: 'fixture', text }], { text: name => ledger[name] }, now, false, new Set(['C0TEST1:9.9#side-kagelet-fixture']))[0]?.running, undefined)
 })

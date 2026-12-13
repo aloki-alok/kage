@@ -27,8 +27,15 @@ test('a chat that stops working says it finished, and one that only asks next al
   ]);
 });
 
-test('the Dock shows every ask and every card waiting on the owner', () => {
-  assert.equal(badgeCount(sidebar([ask('C0TEST1:1.1', 'a', 'x'), ask('C0TEST2:2.2', 'b', 'y')], []), 3), 5);
-  assert.equal(badgeCount(undefined, 0), 0);
+test('the Dock shows every wait in the shared waits list', () => {
+  assert.equal(badgeCount(3), 3);
+  assert.equal(badgeCount(0), 0);
+});
+
+test('a new permission card alerts with its title and place, and a card already open stays quiet', () => {
+  const card = { id: 'c1', key: 'C0TEST1:1.1', tool: 'Bash', preview: 'gh pr merge', at: 5, always: false, title: 'Squash merge PR 9', place: '#ops' };
+  const s = sidebar([], []);
+  assert.deepEqual(alertsBetween(s, s, [] as never[], [card] as never[]), [{ title: 'Kage needs you', body: 'Squash merge PR 9 · #ops' }]);
+  assert.deepEqual(alertsBetween(s, s, [card] as never[], [card] as never[]), []);
 });
 

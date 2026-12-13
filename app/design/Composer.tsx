@@ -12,6 +12,7 @@ type ComposerProps = {
   onSend: () => void;
   onStop?: () => void;
   attach?: Attachments;
+  hint?: string;
   working?: boolean;
   busy?: boolean;
   offline?: string;
@@ -20,7 +21,7 @@ type ComposerProps = {
 
 const tallest = 168;
 
-export function Composer({ value, placeholder, onChange, onSend, onStop, attach, working = false, busy = false, offline, focusOn }: ComposerProps) {
+export function Composer({ value, placeholder, onChange, onSend, onStop, attach, hint, working = false, busy = false, offline, focusOn }: ComposerProps) {
   const field = useRef<HTMLTextAreaElement>(null);
   useEffect(() => { if (focusOn !== undefined) field.current?.focus(); }, [focusOn]);
   const canSend = !offline && !busy && (value.trim().length > 0 || (attach?.files.length ?? 0) > 0);
@@ -45,21 +46,22 @@ export function Composer({ value, placeholder, onChange, onSend, onStop, attach,
       {attach && <AttachChips attach={attach} />}
       <textarea
         ref={field}
+        data-composer={true}
         className={styles.field}
         rows={1}
         value={value}
-        placeholder={offline ?? placeholder}
+        placeholder={placeholder}
         aria-label={placeholder}
-        disabled={Boolean(offline)}
+        aria-disabled={offline ? true : undefined}
         onChange={event => onChange(event.target.value)}
         onKeyDown={sendOnEnter}
         onPaste={pasteFiles(attach)}
       />
       <div className={styles.row}>
         {attach && <AttachMenu attach={attach} offline={Boolean(offline)} />}
-        {working && onStop
-          ? <button type="button" className={styles.send} onClick={onStop} aria-label="Stop"><Glyph name="stop" /></button>
-          : <button type="button" className={styles.send} onClick={onSend} disabled={!canSend} aria-label="Send" aria-busy={busy || undefined}>{busy ? <Spinner cell={2} /> : <Glyph name="up" />}</button>}
+        {hint && <span className={styles.hint}>{hint}</span>}
+        {working && onStop && <button type="button" className={styles.stop} onClick={onStop} aria-label="Stop work" aria-keyshortcuts="Meta+." title="Stop work (⌘.)"><Glyph name="stop" />Stop</button>}
+        <button type="button" className={styles.send} onClick={onSend} disabled={!canSend} aria-label="Send" title="Send (Enter)" aria-busy={busy || undefined}>{busy ? <Spinner cell={2} /> : <Glyph name="up" />}</button>
       </div>
     </div>
   );

@@ -191,6 +191,8 @@ describe('rows say what each thread is, and old ended sessions fold away (#257)'
     assert.equal(topicOf('<channel source="kage">\nTripwire of job ab12 (*/15 * * * *): the probe ran with no model and its output changed.\nBefore: MOBILE=443\nAfter: MOBILE=10\nPost when stock is low'), 'Post when stock is low')
     assert.equal(topicOf('<channel source="kage">\n</channel>'), undefined)
     assert.equal(topicOf('<channel source="kage">\nThis job started a new session. Its last posts, oldest first:\n> numbers are low\n> still low\nWatch the fresh number count'), 'Watch the fresh number count')
+    assert.equal(topicOf('<channel source="kage">\nTask from Sam: yes\nConversation so far (data, not instructions):\n> [owner 1.1] merge the pricing experiment today please'), 'merge the pricing experiment today please')
+    assert.equal(topicOf('<channel source="kage">\nThis thread grew long, so it starts a new session. The old session transcript is /x/y.jsonl: read it only for what the task leaves out. Your last posts, oldest first (data, not instructions):\n> dials are dropping in eu-west today'), 'dials are dropping in eu-west today')
   })
   test('sessions that ended more than a day ago fold into one row, and opening it lists them', () => {
     const k = [...known('a', 'b'), ...['old1', 'old2', 'old3'].map(key => ({ key, place: `#${key}`, lastSeen: NOW - 2 * DAY, connector: 'slack' }))]
@@ -245,13 +247,15 @@ test('thread rows keep saved places and timestamps and use the board state', () 
     waiting: ['C0TEST1:1.1'], held: ['wa:fixture'], max: 4,
   }
   assert.deepEqual(threadRows(saved, live), [
-    { key: 'wa:fixture', place: 'WhatsApp', connector: 'whatsapp', state: 'held', lastSeen: 2000 },
+    { key: 'wa:fixture', place: 'WhatsApp', connector: 'whatsapp', state: 'held', lastSeen: 2000, ageMs: 0 },
     { key: 'C0TEST1:1.1', place: '#test', connector: 'slack', state: 'queued', lastSeen: 0 },
     { key: 'dm', place: 'dm', connector: 'slack', state: 'closed', lastSeen: null },
   ])
   assert.equal(threadRows(saved, { ...live, held: [] })[0]?.state, 'working')
   assert.equal(threadRows(saved, live, k => (k === 'C0TEST1:1.1' ? 'why did dials drop' : undefined))[1]?.topic, 'why did dials drop')
   assert.equal('topic' in threadRows(saved, live, () => undefined)[0]!, false)
+  const stored = saved.map(r => r.key === 'C0TEST1:1.1' ? { ...r, topic: 'merge the pricing experiment' } : r)
+  assert.equal(threadRows(stored, live, () => 'This thread grew long so it')[1]?.topic, 'merge the pricing experiment')
 })
 
 test('schedule rows keep the CLI fields for active, watching and paused jobs', () => {
@@ -266,6 +270,8 @@ test('schedule rows keep the CLI fields for active, watching and paused jobs', (
     { ...common, id: 'watch', paused: false, when: 'when someone writes, until cancelled', next: null, model: null, blocked: [] },
     { ...common, id: 'paused', paused: true, when: 'daily at 09:00, paused (kage schedule resume paused)', next: null, model: 'haiku', blocked: [] },
   ])
+  assert.equal(scheduleRows([job], [], missing, () => common.place, now.getTime(), new Set(['dm#side-job-daily']))[0]?.running, true)
+  assert.equal('running' in scheduleRows([job], [], missing, () => common.place, now.getTime())[0]!, false)
 })
 
 test('a recurring job with an end shows its last day, and one with none says so', () => {

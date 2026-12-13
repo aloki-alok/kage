@@ -75,6 +75,7 @@ type Options = Replies & {
   spend?: () => { today: number; turns: number; average?: number }
   people?: () => Record<string, string>
   verdict?: (id: string, behavior: 'allow' | 'deny', always?: true) => boolean
+  inboxAct?: (c: { thread: string; when: string; action: 'send' | 'skip' }) => Promise<{ text: string } | { refused: string }>
   end?: (key: string, cut: boolean) => string
   kagelet?: (action: PanelAction, name: string) => Promise<string | { text: string } | { refused: string }>
   away?: (c: AfkCommand) => Promise<string>
@@ -92,7 +93,7 @@ type ConnectHandlers = {
 }
 type Link = { d: Dispatcher<ToSession>; o: Options; dir: string; owned: Set<string> }
 type Conn = { sock: Socket; key: string; held: string; send: (m: ToSession) => void }
-type Msg = Partial<FromSession> & { behavior?: unknown; always?: unknown; key?: unknown; after?: unknown; before?: unknown; id?: unknown; text?: unknown; pid?: unknown; name?: unknown; title?: unknown; action?: unknown; ownerKey?: unknown; readToken?: unknown; watching?: unknown; linkToken?: unknown; connector?: unknown; opening?: unknown; redirect?: unknown; state?: unknown; code?: unknown; error?: unknown }
+type Msg = Partial<FromSession> & { behavior?: unknown; always?: unknown; key?: unknown; after?: unknown; before?: unknown; id?: unknown; text?: unknown; pid?: unknown; name?: unknown; title?: unknown; action?: unknown; ownerKey?: unknown; readToken?: unknown; watching?: unknown; linkToken?: unknown; connector?: unknown; opening?: unknown; redirect?: unknown; state?: unknown; code?: unknown; error?: unknown; thread?: unknown; when?: unknown }
 
 export function listenForSessions(path: string, d: Dispatcher<ToSession>, o: Options) {
   try { unlinkSync(path) } catch {}
@@ -180,6 +181,8 @@ const COMMANDS: Record<string, Command> = {
   people: owner(({ o }, c) => answer(c, 'people', { names: o.people?.() ?? {} })),
   verdict: owner(({ o }, c, m) => answer(c, 'verdict', typeof m.id !== 'string' || !['allow', 'deny'].includes(m.behavior as string) ? { refused: 'answer allow or deny' }
     : !o.verdict ? { refused: 'this hub cannot answer cards' } : o.verdict(m.id, m.behavior as 'allow' | 'deny', m.always === true || undefined) ? { ok: true } : { refused: 'that card is already answered or gone' })),
+  inbox: owner(async ({ o }, c, m) => answer(c, 'inbox', typeof m.thread !== 'string' || typeof m.when !== 'string' || !['send', 'skip'].includes(m.action as string) ? { refused: 'say which item, and send or skip' }
+    : !o.inboxAct ? { refused: 'this hub cannot work the inbox' } : await o.inboxAct({ thread: m.thread, when: m.when, action: m.action as 'send' | 'skip' }))),
   update: update(({ o }, c, m) => {
     if (!o.update) return answer(c, 'update', { refused: 'this hub cannot update itself' })
     void o.update((m as { stable?: unknown }).stable === true).then(r => answer(c, 'update', r), (e: Error) => answer(c, 'update', { refused: e.message }))

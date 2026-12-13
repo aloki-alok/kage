@@ -8,6 +8,7 @@ import type { KageletMessage, MessageState } from '../core/kagelets/message.ts'
 import { ensureTrustTable, trustLinesOf } from './trust-store.ts'
 import { erasureOf } from './thread-erase.ts'
 import { openDb, readDb } from './sqlite.ts'
+import { topicStore } from './thread-list.ts'
 
 const SCHEMA = `
 create table if not exists conversations (
@@ -98,10 +99,12 @@ export function openStore(path: string) {
   db.exec(SCHEMA)
   migrate(db)
   ensureTrustTable(db)
-  return { ...conversationsOf(db), ...erasureOf(db), ...schedulesOf(db), ...trustOf(db), ...trustLinesOf(db), ...inboxOf(db), ...messagesOf(db), ...stateOf(db), close: () => db.close() }
+  return { ...conversationsOf(db), ...topicStore(db), ...erasureOf(db), ...schedulesOf(db), ...trustOf(db), ...trustLinesOf(db), ...inboxOf(db), ...messagesOf(db), ...stateOf(db), close: () => db.close() }
 }
 
 function migrate(db: DatabaseSync) {
+  const conversationCols = new Set((db.prepare('pragma table_info(conversations)').all() as { name: string }[]).map(c => c.name))
+  if (!conversationCols.has('topic')) db.exec('alter table conversations add column topic text')
   const inboxCols = new Set((db.prepare('pragma table_info(inbox)').all() as { name: string }[]).map(c => c.name))
   const scheduleCols = new Set((db.prepare('pragma table_info(schedules)').all() as { name: string }[]).map(c => c.name))
   if (!scheduleCols.has('lane')) db.exec('alter table schedules add column lane integer')
@@ -137,7 +140,7 @@ function conversationsOf(db: DatabaseSync) {
     const r = db.prepare('select * from conversations where key = ?').get(key) as Record<string, any> | undefined
     if (!r) return undefined
     const conversation: Conversation = { connector: r.connector, chat: r.chat, kind: r.kind, ...(r.thread !== null && { thread: r.thread }), ...(r.agent_dm && { agentDm: true as const }) }
-    return { key: r.key as string, conversation, place: r.place as string, firstSeen: Number(r.first_seen), lastSeen: Number(r.last_seen) }
+    return { key: r.key as string, conversation, place: r.place as string, firstSeen: Number(r.first_seen), lastSeen: Number(r.last_seen), ...(r.topic && { topic: r.topic as string }) }
   },
   chatPlace(key: string): string | undefined {
     const r = db.prepare('select place from conversations where chat = ? and place != key order by last_seen desc limit 1').get(key.split(':')[0]!) as { place: string } | undefined

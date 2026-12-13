@@ -1,7 +1,8 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Mark } from './Mark.tsx';
 import { Glyph } from './Glyph.tsx';
 import { Lightbox } from './Overlays.tsx';
+import { Trace } from './Trace.tsx';
 import { AttachmentChip } from './AttachmentChip.tsx';
 import { markdownBlocks, type Block, type Span } from './markdown.ts';
 import styles from './Chat.module.css';
@@ -108,7 +109,18 @@ export function Markdown({ text, names }: { text: string; names?: Names }) {
 }
 
 export function CodeBlock({ code, wrap = false }: { code: string; wrap?: boolean }) {
-  return <pre className={styles.code} data-wrap={wrap || undefined} tabIndex={0}><code>{code}</code></pre>;
+  const ref = useRef<HTMLPreElement>(null);
+  const [scrollable, setScrollable] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const check = () => setScrollable(el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1);
+    check();
+    const observer = new ResizeObserver(check);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [code]);
+  return <pre ref={ref} className={styles.code} data-wrap={wrap || undefined} tabIndex={scrollable ? 0 : undefined}><code>{code}</code></pre>;
 }
 
 export function Bars({ on, of = 5 }: { on: number; of?: number }) {
@@ -125,20 +137,24 @@ type StepLineProps = {
   took?: string;
   state: 'live' | 'done' | 'failed';
   progress?: number;
+  lines?: readonly string[];
   open?: boolean;
   onOpen?: () => void;
 };
 
-export function StepLine({ text, took, state, progress = 5, open = false, onOpen }: StepLineProps) {
-  const lead = state === 'live' ? <Mark kind="work" label="Running" /> : state === 'failed' ? <Mark kind="failed" label="Failed" /> : <Bars on={progress} />;
+export function StepLine({ text, took, state, lines, open = false, onOpen }: StepLineProps) {
+  const lead = state === 'live' ? <Mark kind="work" label="Running" /> : state === 'failed' ? <Mark kind="failed" label="Failed" /> : <Mark kind="done" label="Done" />;
   const body = (
     <>
       {lead}
       <span className={styles.stepText}>{text}</span>
       {took && <span className={styles.took}>{took}</span>}
+      {onOpen && <span className={styles.stepChevron} data-open={open || undefined} aria-hidden="true"><Glyph name="next" /></span>}
     </>
   );
-  return onOpen
+  const shown = state === 'live' && lines && lines.length > 1 ? lines.slice(-3) : undefined;
+  const row = onOpen
     ? <button type="button" className={styles.step} data-state={state} aria-expanded={open} onClick={onOpen}>{body}</button>
     : <div className={styles.step} data-state={state}>{body}</div>;
+  return shown ? <div className={styles.liveWork}>{row}<div className={styles.liveLines}><Trace steps={shown} now={shown.length - 1} /></div></div> : row;
 }
