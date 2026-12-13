@@ -220,7 +220,9 @@ function FullWait({ w, row, state, onInbox, onAnsweredCard }: { w: Wait; row: Si
       age={w.at ? ageLabel(w.at, Date.now()) : undefined}
       question={w.headline}
       why={state?.problem}
-      actions={w.draft ? <><Button tone="quiet" size="small" busy={skipping} disabled={state?.busy !== undefined} onClick={() => onInbox(w, 'skip')}>Skip</Button><Button tone="primary" size="small" busy={sending} disabled={state?.busy !== undefined} onClick={() => onInbox(w, 'send')}>Send draft</Button></> : null}
+      actions={w.draft
+        ? <><Button tone="quiet" size="small" busy={skipping} disabled={state?.busy !== undefined} onClick={() => onInbox(w, 'skip')}>Done elsewhere</Button><Button tone="primary" size="small" busy={sending} disabled={state?.busy !== undefined} onClick={() => onInbox(w, 'send')}>Send draft</Button></>
+        : <Button tone="quiet" size="small" busy={skipping} disabled={state?.busy !== undefined} onClick={() => onInbox(w, 'skip')}>Done elsewhere</Button>}
     >
       {w.draft
         ? <div><div className={styles.draftBox}>{w.draft}</div>{w.like && <p className={styles.draftLike}>Like your reply: “{w.like}”</p>}</div>
@@ -239,6 +241,7 @@ export function Waits({ full, pointers, answered, done, row, inboxState, onInbox
           <span className={styles.bang}><Glyph name="needs" /></span>
           <div className={styles.pointerText}><b>{w.kind === 'card' ? `Permission needed: ${w.headline}` : `Kage asked: ${w.headline}`}</b><span>{w.place ?? w.row?.place ?? ''}{w.at ? ` · asked ${ageLabel(w.at, Date.now())} ago` : ''}</span></div>
           {w.link && <a className={styles.slackLink} href={w.link} target="_blank" rel="noreferrer">Slack</a>}
+          {w.kind === 'question' && <Button tone="quiet" size="small" busy={inboxState[w.id]?.busy === 'skip'} disabled={inboxState[w.id]?.busy !== undefined} title="Mark handled outside Kage" onClick={() => onInbox(w, 'skip')}>Done</Button>}
           <Button tone="plain" size="small" onClick={() => w.row && onOpen(w.row)}>Open thread</Button>
         </div>
       ))}
@@ -257,7 +260,7 @@ export function useWaits(sidebar: Sidebar, asks: readonly SideRow[], cards: AppC
     setInboxState(s => ({ ...s, [w.id]: { busy: action } }));
     const r = await act('inbox', { thread: w.key, when: new Date(w.at).toISOString(), action });
     if (r.ok) {
-      setDoneWaits(s => ({ ...s, [w.id]: { label: action === 'send' ? 'Draft sent' : 'Skipped', chat: key } }));
+      setDoneWaits(s => ({ ...s, [w.id]: { label: action === 'send' ? 'Draft sent' : 'Marked done', chat: key } }));
       setInboxState(s => { const { [w.id]: _drop, ...rest } = s; return rest; });
       const next = waitsOf(sidebar, asks, cards).find(x => x.id !== w.id && !doneWaits[x.id]);
       const target = next?.row ?? next?.need;
