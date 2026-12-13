@@ -169,7 +169,7 @@ export function ChatScreen({ side, manage, row, sidebar, asks, cards, notes, nam
 
   const waits = useWaits(sidebar, asks, cards, row, key, Boolean(pending), onOpen, onAnswered);
   const questions = waits.questions;
-  const waitsNode = <Waits full={waits.full} pointers={waits.pointers} answered={Boolean(pending && questions.length)} done={waits.done} row={row} inboxState={waits.inboxState} onInbox={waits.inboxAct} onOpen={onOpen} onAnsweredCard={waits.advanceAfterCard} />;
+  const waitsNode = <Waits full={waits.full} pointers={waits.pointers} answered={Boolean(pending && questions.length)} done={waits.done} row={row} inboxState={waits.inboxState} onInbox={waits.inboxAct} onOpen={onOpen} onAnsweredCard={waits.advanceAfterCard} draft={draft} chatKey={key} onPick={text => { setDrafts(d => ({ ...d, [key]: text })); requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('[data-composer]')?.focus()); }} />;
   const spend = useSpend();
   const troubleRows = sidebar.connectors.filter(c => c.meta === 'trouble');
   const waitedIds = new Set(waits.full.flatMap(w => { const t = w.row ?? w.need; return t ? [rowId(t)] : []; }));

@@ -1,6 +1,6 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { cardPosted, ownerMayBeAsked, costRows, threadKind, trailEvent, trailLine, askedFrom, cardAt, dailyDue, expiredWaiting, grantsLine, heldLine, lastTotals, openWaiting, answeredAsk, dailyAverage, postedBy, spendSince, jobSpendSince, unanswered, selfReview, tsvRow, turnCost } from '../ledgers.ts'
+import { cardPosted, ownerMayBeAsked, costRows, threadKind, trailEvent, trailLine, askedFrom, cardAt, dailyDue, expiredWaiting, grantsLine, heldLine, lastTotals, openWaiting, answeredAsk, waitingRows, dailyAverage, postedBy, spendSince, jobSpendSince, unanswered, selfReview, tsvRow, turnCost } from '../ledgers.ts'
 import type { Task } from '../task.ts'
 
 describe('the daily note of what waits on the owner', () => {
@@ -40,6 +40,14 @@ describe('the ledgers', () => {
   })
   test('a question saved with its thread key in place of a link reads with no link, so no list shows the key as one', () => {
     assert.deepEqual(openWaiting(tsvRow(['t1', 'open', 'D0TEST1:1.1', 'D0TEST1:1.1', 'Deploy docs?'])), [{ when: 't1', thread: 'D0TEST1:1.1', link: '', what: 'Deploy docs?' }])
+  })
+  test('options ride in the last cell, reach the rows the app reads, and bad options are dropped', () => {
+    const good = tsvRow(['t1', 'open', 'C1:1.1', 'l', 'Ship Friday?', '', '', '', '', '', '', JSON.stringify(['Ship it Friday', 'Wait for Monday'])])
+    assert.deepEqual(openWaiting(good)[0]!.options, ['Ship it Friday', 'Wait for Monday'])
+    assert.deepEqual(waitingRows(good, () => '#ops')[0]!.options, ['Ship it Friday', 'Wait for Monday'])
+    assert.equal('options' in openWaiting(tsvRow(['t1', 'open', 'C1:1.1', 'l', 'Ship?', '', '', '', '', '', '', '{nope']))[0]!, false)
+    assert.equal('options' in openWaiting(tsvRow(['t1', 'open', 'C1:1.1', 'l', 'Ship?', '', '', '', '', '', '', '["only"]']))[0]!, false)
+    assert.equal('options' in openWaiting(tsvRow(['t1', 'open', 'C1:1.1', 'l', 'Ship?']))[0]!, false)
   })
   test('an expired question is closed like an answered one', () => {
     const rows = [tsvRow(['t1', 'open', 'C1:1.1', 'l', 'old']), tsvRow(['t2', 'expired', 'C1:1.1', '', ''])].join('')

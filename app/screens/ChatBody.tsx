@@ -209,7 +209,7 @@ export function Body({ state, items, working, pending, open, onOpen, onContinue,
 }
 
 
-function FullWait({ w, row, state, onInbox, onAnsweredCard }: { w: Wait; row: SideRow; state?: { busy?: 'send' | 'skip'; problem?: string }; onInbox: (w: Wait, action: 'send' | 'skip') => void; onAnsweredCard: (id: string) => void }) {
+function FullWait({ w, row, state, onInbox, onAnsweredCard, draft, onPick, answerable }: { w: Wait; row: SideRow; state?: { busy?: 'send' | 'skip'; problem?: string }; onInbox: (w: Wait, action: 'send' | 'skip') => void; onAnsweredCard: (id: string) => void; draft: string; onPick: (text: string) => void; answerable: boolean }) {
   if (w.kind === 'card' && w.card) {
     const place = w.card.place ? (w.row && rowId(w.row) !== rowId(row) ? `${w.row.title} · ${w.card.place}` : w.card.place) : w.row && rowId(w.row) !== rowId(row) ? w.row.title : undefined;
     return <ApprovalCard card={w.card} place={place} onAnswered={onAnsweredCard} />;
@@ -225,14 +225,24 @@ function FullWait({ w, row, state, onInbox, onAnsweredCard }: { w: Wait; row: Si
         ? <><Button tone="quiet" size="small" busy={skipping} disabled={state?.busy !== undefined} onClick={() => onInbox(w, 'skip')}>Done elsewhere</Button><Button tone="primary" size="small" busy={sending} disabled={state?.busy !== undefined} onClick={() => onInbox(w, 'send')}>Send draft</Button></>
         : <Button tone="quiet" size="small" busy={skipping} disabled={state?.busy !== undefined} onClick={() => onInbox(w, 'skip')}>Done elsewhere</Button>}
     >
-      {w.draft
-        ? <div><div className={styles.draftBox}>{w.draft}</div>{w.like && <p className={styles.draftLike}>Like your reply: “{w.like}”</p>}</div>
-        : <p className={styles.draftLike}>Type your answer in the box below. Kage reads it in this thread.</p>}
+      <QuestionBody w={w} draft={draft} onPick={onPick} answerable={answerable} />
     </AskCard>
   );
 }
 
-export function Waits({ full, pointers, answered, done, row, inboxState, onInbox, onOpen, onAnsweredCard }: { full: Wait[]; pointers: Wait[]; answered: boolean; done: { id: string; label: string }[]; row: SideRow; inboxState: Record<string, { busy?: 'send' | 'skip'; problem?: string }>; onInbox: (w: Wait, action: 'send' | 'skip') => void; onOpen: (row: SideRow) => void; onAnsweredCard: (id: string) => void }) {
+function QuestionBody({ w, draft, onPick, answerable }: { w: Wait; draft: string; onPick: (text: string) => void; answerable: boolean }) {
+  if (w.draft) return <div><div className={styles.draftBox}>{w.draft}</div>{w.like && <p className={styles.draftLike}>Like your reply: “{w.like}”</p>}</div>;
+  if (!w.options) return <p className={styles.draftLike}>Type your answer in the box below. Kage reads it in this thread.</p>;
+  if (!answerable) return <div className={styles.options}>{w.options.map(o => <span key={o} className={styles.optionText}>{o}</span>)}<p className={styles.draftLike}>Open the thread to pick one.</p></div>;
+  return (
+    <div className={styles.options} role="radiogroup" aria-label="Suggested answers">
+      {w.options.map(o => <label key={o} className={styles.option}><input type="radio" name={w.id} checked={draft === o} onChange={() => onPick(o)} />{o}</label>)}
+      <p className={styles.draftLike}>Pick one, or type your own below.</p>
+    </div>
+  );
+}
+
+export function Waits({ full, pointers, answered, done, row, inboxState, onInbox, onOpen, onAnsweredCard, draft, onPick, chatKey }: { full: Wait[]; pointers: Wait[]; answered: boolean; done: { id: string; label: string }[]; row: SideRow; inboxState: Record<string, { busy?: 'send' | 'skip'; problem?: string }>; onInbox: (w: Wait, action: 'send' | 'skip') => void; onOpen: (row: SideRow) => void; onAnsweredCard: (id: string) => void; draft: string; onPick: (text: string) => void; chatKey: string }) {
   if (!full.length && !pointers.length && !answered && !done.length) return null;
   return (
     <>
@@ -247,7 +257,7 @@ export function Waits({ full, pointers, answered, done, row, inboxState, onInbox
         </div>
       ))}
       {answered && <AnsweredAsk text="Sent" />}
-      {full.map(w => <div key={w.id} className={styles.wait}><FullWait w={w} row={row} state={inboxState[w.id]} onInbox={onInbox} onAnsweredCard={onAnsweredCard} /></div>)}
+      {full.map(w => <div key={w.id} className={styles.wait}><FullWait w={w} row={row} state={inboxState[w.id]} onInbox={onInbox} onAnsweredCard={onAnsweredCard} draft={draft} onPick={onPick} answerable={w.key === chatKey} /></div>)}
       {done.map(d => <AnsweredAsk key={`done-${d.id}`} text={d.label} />)}
     </>
   );

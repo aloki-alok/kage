@@ -1121,6 +1121,18 @@ describe("a session's Kage tools", () => {
       assert.match((await s.call('reply', { channel: 'C1', thread_ts: '5.5', text: 'ok', waiting: 'y', waiting_on: 'owner', draft })).text, /plain text/)
     }
   })
+  test('options ride on the waiting item, and options without an owner wait or over the cap are refused', async () => {
+    const s = setup()
+    s.t.onTask(s.task())
+    await s.call('reply', { channel: 'C1', thread_ts: '5.5', text: 'Ship Friday?', waiting: 'Ship Friday?', waiting_on: 'owner', options: ['Ship it Friday', 'Wait for Monday'] })
+    assert.deepEqual(openWaiting(s.ledgers.text('waiting'))[0]!.options, ['Ship it Friday', 'Wait for Monday'])
+    const bare = await s.call('reply', { channel: 'C1', thread_ts: '5.5', text: 'hi', options: ['a', 'b'] })
+    assert.equal(bare.isError, true)
+    assert.match(bare.text, /options/)
+    const many = await s.call('reply', { channel: 'C1', thread_ts: '5.5', text: 'Other?', waiting: 'Other?', waiting_on: 'owner', options: ['a', 'b', 'c', 'd', 'e'] })
+    assert.equal(many.isError, true)
+    assert.match(many.text, /options/)
+  })
   test("a draft that copies a saved reply of the owner names it, and one the owner never gave is not named (#855)", async () => {
     const s = setup()
     s.ledgers.add('reply-patterns', ['C9:1.1', 'A teammate asks to move a demo', 'Friday works if the build is green, otherwise Monday.'])

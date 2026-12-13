@@ -7,7 +7,7 @@ export type KageletBrief = {
   kind: 'kagelet'; name: string; state: string; error?: string; cron?: string; after?: string; tools: string[]; lastRun?: number; next?: number;
   costToday: number; avg7: number; summary?: string; needs?: string; why?: string; model?: string;
 };
-export type SideRow = { kind: RowKind; key: string; title: string; sub?: string; place?: string; mark: RowMark; connector?: string; meta: string; opens?: string[]; info?: JobInfo | KageletBrief; pinned?: true; muted?: true; older?: true; draft?: string; like?: string; link?: string; at?: number; preview?: string };
+export type SideRow = { kind: RowKind; key: string; title: string; sub?: string; place?: string; mark: RowMark; connector?: string; meta: string; opens?: string[]; info?: JobInfo | KageletBrief; pinned?: true; muted?: true; older?: true; draft?: string; like?: string; link?: string; at?: number; preview?: string; options?: string[] };
 export type ChatGroup = { title: 'Working' | 'Today' | 'This week' | 'Older' | 'Waiting' | 'Threads'; rows: SideRow[] };
 export type Sidebar = { pinned: SideRow; needs: SideRow[]; chats: ChatGroup[]; known: string[]; jobs: SideRow[]; kagelets: SideRow[]; connectors: SideRow[]; archived: SideRow[] };
 export const MAIN_ROW: SideRow = { kind: 'main', key: MAIN_CHAT, title: 'Kage', mark: 'idle', meta: '', opens: [MAIN_CHAT] };
@@ -95,7 +95,9 @@ function needsRows(rows: Fields[], now: number): SideRow[] {
     const key = text(r.thread), title = text(r.what), at = Date.parse(text(r.when) ?? ''), place = text(r.place);
     if (!key || !title || Number.isNaN(at)) return [];
     const draft = text(r.draft), like = text(r.like), link = text(r.link);
-    return [{ at, row: { kind: 'needs' as const, key, title, ...(place && { sub: place, place }), mark: 'needs' as const, meta: ageLabel(at, now), opens: [key], at, ...draft && { draft }, ...draft && like && { like }, ...link && { link } } }];
+    const offered = Array.isArray(r.options) ? r.options.filter(text) : [];
+    const options = offered.length >= 2 && offered.length <= 4 ? offered : undefined;
+    return [{ at, row: { kind: 'needs' as const, key, title, ...(place && { sub: place, place }), mark: 'needs' as const, meta: ageLabel(at, now), opens: [key], at, ...draft && { draft }, ...draft && like && { like }, ...link && { link }, ...options && { options } } }];
   }).sort((a, b) => b.at - a.at).map(n => n.row).filter((row, i, all) => all.findIndex(r => rowId(r) === rowId(row)) === i);
 }
 
@@ -210,12 +212,12 @@ const holds = (row: SideRow, key: string) => row.key === key || (row.opens?.incl
 
 export const asksIn = (needs: readonly SideRow[], row: SideRow) => needs.filter(n => holds(row, n.key));
 
-export type Wait = { id: string; kind: 'question' | 'card'; key: string; headline: string; place?: string; at: number; draft?: string; like?: string; link?: string; card?: AppCard; need?: SideRow; row?: SideRow };
+export type Wait = { id: string; kind: 'question' | 'card'; key: string; headline: string; place?: string; at: number; draft?: string; like?: string; link?: string; options?: string[]; card?: AppCard; need?: SideRow; row?: SideRow };
 
 export function waitsOf(s: Sidebar, needs: readonly SideRow[], cards: readonly AppCard[]): Wait[] {
   const rows = [s.pinned, ...s.chats.flatMap(g => g.rows), ...s.jobs, ...s.kagelets];
   const home = (key: string) => rows.find(r => holds(r, key));
-  const questions: Wait[] = needs.map(n => ({ id: `q:${n.key}:${n.at ?? 0}:${n.title}`, kind: 'question', key: n.key, headline: n.title, ...(n.place ?? n.sub) && { place: n.place ?? n.sub }, at: n.at ?? 0, ...n.draft && { draft: n.draft }, ...n.like && { like: n.like }, ...n.link && { link: n.link }, need: n, ...home(n.key) && { row: home(n.key) } }));
+  const questions: Wait[] = needs.map(n => ({ id: `q:${n.key}:${n.at ?? 0}:${n.title}`, kind: 'question', key: n.key, headline: n.title, ...(n.place ?? n.sub) && { place: n.place ?? n.sub }, at: n.at ?? 0, ...n.draft && { draft: n.draft }, ...n.like && { like: n.like }, ...n.link && { link: n.link }, ...n.options && { options: n.options }, need: n, ...home(n.key) && { row: home(n.key) } }));
   const approvals: Wait[] = cards.map(c => ({ id: `c:${c.id}`, kind: 'card', key: c.key, headline: cardQuestion(c), ...c.place && { place: c.place }, at: c.at, card: c, ...home(c.key) && { row: home(c.key) } }));
   return [...questions, ...approvals].sort((a, b) => a.at - b.at);
 }
