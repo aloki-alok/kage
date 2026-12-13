@@ -93,7 +93,7 @@ function JobDetails({ job }: { job: JobInfo }) {
       <PanelSection title="Schedule">
         <PanelLine mark={job.paused ? 'pause' : job.trigger ? 'watch' : 'sched'} took={job.next ? `next ${clock(job.next, now)}` : undefined}>{job.paused ? 'Paused' : job.when.replace(/, next .*$/, '')}</PanelLine>
         {job.trigger && <PanelLine mark="watch">{job.trigger}</PanelLine>}
-        <PanelActions><Control label={job.paused ? 'Resume' : 'Pause'} run={() => act('job', { id: job.id, action: job.paused ? 'resume' : 'pause' })} /></PanelActions>
+        <PanelActions>{!job.paused && <Control label="Run now" run={() => act('job', { id: job.id, action: 'run' })} />}<Control label={job.paused ? 'Resume' : 'Pause'} run={() => act('job', { id: job.id, action: job.paused ? 'resume' : 'pause' })} /></PanelActions>
       </PanelSection>
       <PanelSection title="What it does"><p className={styles.text}>{job.prompt}</p></PanelSection>
       {job.blocked.length > 0 && <PanelSection title="Tools it cannot use">{job.blocked.map(t => <PanelLine key={t} mark="failed">{t}</PanelLine>)}</PanelSection>}

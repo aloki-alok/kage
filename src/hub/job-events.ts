@@ -12,7 +12,7 @@ import { ownerLines } from '../core/messages.ts'
 export function startJobEvents(o: {
   store: Store; inbox: Inbox; notify: (text: string) => void
   ping: (key: string, text: string, job: string) => Promise<boolean>
-  schedules: Pick<ReturnType<typeof scheduler>, 'add' | 'remove' | 'wake'>
+  schedules: Pick<ReturnType<typeof scheduler>, 'add' | 'remove' | 'wake' | 'runNow'>
   event: (e: Omit<KageEvent, 'at' | 'chain' | 'transcript'>) => void
   ledgers: Parameters<typeof shadowSwaps>[0]['ledgers']
   tripwires: Config['tripwires']
@@ -54,6 +54,7 @@ export function startJobEvents(o: {
     },
     restore(s: Schedule) { o.store.addSchedule(s); ev.started(s.id, s.trigger) },
     hookUrl: (id: string) => hooks && `http://${host}:${t.hookPort}/hook/${id}`,
+    runNow: (id: string, now: number) => o.schedules.runNow(id, now),
     channelPost: (p: Parameters<typeof ev.channelPost>[0]) => { if (off) return; try { ev.channelPost(p) } catch (e) { log('channel post failed', e); track('hub', 'match failed=1') } },
     channelCatchUp: (h: Parameters<typeof ev.channelCatchUp>[0]) => { if (!off) void ev.channelCatchUp(h).catch(e => log('channel catch-up failed', e)) },
     channelGap: off ? () => {} : ev.channelGap,

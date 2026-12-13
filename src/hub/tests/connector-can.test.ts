@@ -11,15 +11,17 @@ test('with nothing set up, no row offers a button', () => {
   assert.deepEqual(Object.values(canOf(rows, none)).filter(Boolean), [])
 })
 
-test('Slack and GitHub offer a button only when their setup can finish, and never once they are on', () => {
+test('Slack and GitHub offer connect while setup can finish, and disconnect once they are on', () => {
   const facts = { ...none, slackApp: true, githubReady: true }
   assert.deepEqual(canOf([row('slack', 'unset'), row('github', 'unset')], facts), { slack: 'connect', github: 'connect' })
-  assert.deepEqual(canOf([row('slack', 'on'), row('github', 'on')], facts), { slack: undefined, github: undefined })
+  assert.deepEqual(canOf([row('slack', 'on'), row('github', 'on')], facts), { slack: 'disconnect', github: 'disconnect' })
+  assert.deepEqual(canOf([row('slack', 'on'), row('github', 'on')], none), { slack: 'disconnect', github: 'disconnect' })
   assert.deepEqual(canOf([row('slack', 'unset'), row('github', 'unset')], { ...none, slackApp: true }), { slack: 'connect', github: undefined })
 })
 
-test('Google offers a reconnect only when it is in trouble and a client exists', () => {
+test('Google offers a reconnect only in trouble with a client, and disconnect once on', () => {
   assert.equal(canOf([row('google', 'trouble')], { ...none, googleApp: true }).google, 'connect')
+  assert.equal(canOf([row('google', 'on')], none).google, 'disconnect')
   assert.equal(canOf([row('google', 'trouble')], none).google, undefined)
   assert.equal(canOf([row('google', 'unset')], { ...none, googleApp: true }).google, undefined)
 })

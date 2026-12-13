@@ -64,7 +64,8 @@ test('an action takes only its own fields, each of the right type', () => {
   assert.deepEqual(actionFields('thread', { key: 'dm', action: 'pin' }), { key: 'dm', action: 'pin' })
   for (const body of [{ key: 'dm', action: 'drop' }, { action: 'pin' }, { key: 'dm', action: 'rename', title: 4 }, { key: 'dm' }]) assert.equal(actionFields('thread', body), undefined, JSON.stringify(body))
   assert.deepEqual(actionFields('job', { id: 'j1', action: 'pause' }), { id: 'j1', action: 'pause' })
-  for (const action of ['rm', 'add', 'tune', 'run']) assert.equal(actionFields('job', { id: 'j1', action }), undefined, action)
+  assert.deepEqual(actionFields('job', { id: 'j1', action: 'run' }), { id: 'j1', action: 'run' })
+  for (const action of ['rm', 'add', 'tune']) assert.equal(actionFields('job', { id: 'j1', action }), undefined, action)
 })
 
 test("the page reads the open approval cards and Kage's notes to the owner by GET only", () => {

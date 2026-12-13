@@ -37,7 +37,7 @@ type Change = SettingsState['change'];
 
 const CHANNELS = [{ value: 'app', label: 'This app' }, { value: 'slack', label: 'Slack DM' }] as const;
 
-function ProfileGroup({ view, change }: { view: SettingsView; change: Change }) {
+function ProfileGroup({ view, change, saving }: { view: SettingsView; change: Change; saving?: boolean }) {
   const [phone, setPhone] = useState(view.phone);
   const [name, setName] = useState(view.ownerName ?? '');
   const bad = phoneProblem(phone);
@@ -47,10 +47,10 @@ function ProfileGroup({ view, change }: { view: SettingsView; change: Change }) 
     <FormGroup title="Profile">
       <FormRow lead={<OwnerAvatar name={view.ownerName ?? 'You'} size={44} />} label={view.ownerName ?? 'You'} description={`Shown when ${view.kageName} speaks for you`} />
       <FormRow label="Your name">
-        <TextField label="Your name" value={name} maxLength={80} onChange={e => setName(e.target.value)} onBlur={saveName} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
+        <TextField disabled={saving} label="Your name" value={name} maxLength={80} onChange={e => setName(e.target.value)} onBlur={saveName} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
       </FormRow>
       <FormRow lead={<GlyphTile name="call" />} label="Your phone, for a P0" description="Called only when something is down and you are away." below={bad && <p className={styles.bad} role="alert">{bad}</p>}>
-        <TextField label="Your phone number" type="tel" inputMode="tel" autoComplete="tel" placeholder="+1 555 010 0000" bad={Boolean(bad)} value={phone} onChange={e => setPhone(cleanPhone(e.target.value))} onBlur={savePhone} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
+        <TextField disabled={saving} label="Your phone number" type="tel" inputMode="tel" autoComplete="tel" placeholder="+1 555 010 0000" bad={Boolean(bad)} value={phone} onChange={e => setPhone(cleanPhone(e.target.value))} onBlur={savePhone} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
       </FormRow>
     </FormGroup>
   );
@@ -85,14 +85,14 @@ function FactsGroup({ view, forget }: { view: SettingsView; forget: (key: string
   );
 }
 
-function ShadowGroup({ view, change }: { view: SettingsView; change: Change }) {
+function ShadowGroup({ view, change, saving }: { view: SettingsView; change: Change; saving?: boolean }) {
   const [name, setName] = useState(view.kageName);
   const save = () => { if (name && name !== view.kageName) void change({ kageName: name }, v => ({ ...v, kageName: name })); };
   return (
     <FormGroup title="Your shadow">
       <FormRow lead={<KageAvatar size={44} />} label={view.kageName} description="Its icon shows on every reply" />
       <FormRow label="Name" description="The name your team tags in Slack and GitHub. Applies when kage is quiet.">
-        <TextField label="Your shadow's name" value={name} maxLength={21} onChange={e => setName(cleanName(e.target.value))} onBlur={save} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
+        <TextField disabled={saving} label="Your shadow's name" value={name} maxLength={21} onChange={e => setName(cleanName(e.target.value))} onBlur={save} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
       </FormRow>
     </FormGroup>
   );
@@ -145,10 +145,10 @@ export function Settings({ side, settings, runner, checking, onCheck, onWelcome 
         {loaded && loadFailed && <Banner>Could not load your settings. Nothing was changed. <Button size="small" onClick={() => void retry()}>Try again</Button></Banner>}
         {loaded && !loadFailed && (
           <>
-            <ProfileGroup key={`p:${view.ownerName}:${view.phone}`} view={view} change={change} />
+            <ProfileGroup key={`p:${view.ownerName}:${view.phone}`} view={view} change={change} saving={saving} />
             <ChannelGroup view={view} change={change} saving={saving} />
             <FactsGroup view={view} forget={forget} />
-            <ShadowGroup key={`s:${view.kageName}`} view={view} change={change} />
+            <ShadowGroup key={`s:${view.kageName}`} view={view} change={change} saving={saving} />
             <ClaudeGroup view={view} runner={runner} checking={checking} onCheck={onCheck} />
           </>
         )}

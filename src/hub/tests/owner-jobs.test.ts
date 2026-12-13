@@ -20,6 +20,7 @@ function hub() {
     remove: (key: string, id: string) => { store.removeSchedule(id, key) },
     restore: (s: Parameters<typeof store.addSchedule>[0]) => store.addSchedule(s),
     hookUrl: (id: string) => `http://127.0.0.1:1/hook/${id}`,
+    runNow: (id: string) => (id === 'missing000' ? 'no schedule missing000' : undefined),
   }
   return { store, ask: ownerJobs({ store, jobs, tune: (key, id, t, now) => tune(host, key, id, t, now), dir: '/kage' }) }
 }
@@ -123,4 +124,14 @@ test('pause-all sets every running job aside, twins included, and resume-all bri
   assert.deepEqual(h.store.jobState('twin0001').shadow?.of, live)
   assert.deepEqual(Object.keys(h.store.load('paused-jobs') as object), [mine])
   assert.match((h.ask({ type: 'job', action: 'resume-all' }) as { text: string }).text, /No job was paused by pause-all/)
+})
+
+test('run runs a job now, and a paused job must resume first', () => {
+  const h = hub()
+  const added = h.ask({ type: 'job', action: 'add', key: THREAD, spec: { cron: '0 9 * * *', prompt: 'post the standup' } })
+  const id = idIn((added as { text: string }).text)
+  assert.deepEqual(h.ask({ type: 'job', action: 'run', id }), { text: `Running ${id} now.` })
+  assert.deepEqual(h.ask({ type: 'job', action: 'run', id: 'missing000' }), { refused: 'no schedule missing000' })
+  h.ask({ type: 'job', action: 'pause', id })
+  assert.deepEqual(h.ask({ type: 'job', action: 'run', id }), { refused: `no job ${id} runs: resume it first` })
 })

@@ -12,6 +12,7 @@ import { copyText } from '../host/prefs.ts';
 import { fetchHealth, type Health, type Runner } from '../hub-client/health.ts';
 import { openLive } from '../hub-client/live.ts';
 import { MAIN_ROW, nextWait, readSidebar, rowId, waitRow, waitingSidebar, waitsOf, type Sidebar } from '../hub-client/sidebar.ts';
+import { act } from '../hub-client/chat.ts';
 import { sideParts, useNavState, type Home } from './SidebarNav.tsx';
 import { ChatScreen } from './ChatScreen.tsx';
 import { useInbox } from './useInbox.ts';
@@ -136,8 +137,8 @@ function useHealth() {
   const onFine = useCallback(() => setTrouble(undefined), []);
   const retry = useCallback(() => { setTrouble(undefined); setAttempt(n => n + 1); check(); }, [check]);
   useEffect(() => {
-    if (!health || health.kind === 'signed-out' || health.kind === 'failed') return;
-    const again = setInterval(health.kind === 'ready' ? () => void fetchHealth().then(next => { if (next.kind === 'ready') setHealth(next); }) : check, health.kind === 'ready' ? READY_RECHECK_MS : DOWN_RECHECK_MS);
+    if (!health) return;
+    const again = setInterval(health.kind === 'ready' ? () => void fetchHealth().then(next => setHealth(next)) : check, health.kind === 'ready' ? READY_RECHECK_MS : DOWN_RECHECK_MS);
     return () => clearInterval(again);
   }, [health?.kind, check]);
   return { health, checking, trouble, check, onTrouble, onFine, retry, attempt };
@@ -156,6 +157,10 @@ function useNextWaiting(raw: Sidebar | undefined, cards: AppCard[], row: SideRow
   }, [raw, cards, row]);
 }
 
+function startTask(task: string) {
+  void act('start', { text: task }).then(r => { if (r.ok && r.key) writePref('kage.open', `chat:${r.key}`); });
+}
+
 export function App() {
   const settings = useSettings();
   const { health, checking, trouble, check, onTrouble, onFine, retry, attempt } = useHealth();
@@ -169,15 +174,20 @@ export function App() {
   const [view, setView] = useState<'row' | 'connectors' | 'settings'>('row');
   const ready = health?.kind === 'ready';
   const [welcome, setWelcome] = useState(() => new URLSearchParams(location.search).get('first-run') === 'preview');
-  const closeWelcome = useCallback(() => { setWelcome(false); history.replaceState(null, '', location.pathname); }, []);
+  const closeWelcome = useCallback((task?: string) => {
+    setWelcome(false);
+    writePref('kage.welcomed', '1');
+    history.replaceState(null, '', location.pathname);
+    if (task) startTask(task);
+  }, []);
+  const showWelcome = welcome || (settings.loaded && !settings.loadFailed && !settings.view.ownerName && !readPref('kage.welcomed'));
   const [sideHidden, setSideHidden] = useState(() => readPref('kage.side') === 'hidden');
   const setHidden = (hidden: boolean) => { setSideHidden(hidden); writePref('kage.side', hidden ? 'hidden' : 'shown'); };
   const nav = useNavState(() => setSideHidden(false));
   const panes = usePaneSizes();
   const manage = useManage();
 
-  const [openParam] = useState(() => new URLSearchParams(location.search).get('open') ?? undefined);
-  const remembered = sidebar ? findRow(sidebar, openParam ?? readPref('kage.open')) : undefined;
+  const [openParam] = useState(() => new URLSearchParams(location.search).get('open') ?? undefined), remembered = sidebar ? findRow(sidebar, openParam ?? readPref('kage.open')) : undefined;
   useEffect(() => {
     if (!openParam || !remembered || openRow) return;
     setOpenRow(remembered);
@@ -196,10 +206,9 @@ export function App() {
     ownerName: settings.view.ownerName, onSettings: () => setView('settings'), manage, hidden: sideHidden, onShow: () => setHidden(false), onCollapse: () => setHidden(true),
   }) : { body: undefined };
 
-  const hubOffline = health?.kind === 'signed-out' ? 'The app is signed out. Run kage app in your terminal to sign in again.'
-    : health?.kind === 'closed' ? 'The app stopped. Run kage app in your terminal to open it again.' : undefined;
+  const hubOffline = health?.kind === 'signed-out' ? 'The app is signed out. Run kage app in your terminal to sign in again.' : health?.kind === 'closed' ? 'The app stopped. Run kage app in your terminal to open it again.' : undefined;
   const screen = (): ReactNode => {
-  if (welcome) return <FirstRun preview onDone={closeWelcome} />;
+  if (showWelcome) return <FirstRun preview={welcome} onDone={closeWelcome} />;
   if (ready && view === 'connectors') return <Connectors side={side} settings={settings} />;
   if (ready && view === 'settings') return <Settings side={side} settings={settings} runner={runner} checking={checking} onCheck={check} onWelcome={() => setWelcome(true)} />;
   if (row && sidebar) return <ChatScreen side={side} manage={manage} row={row} sidebar={sidebar} asks={raw?.needs ?? []} cards={cards} notes={notes} names={names} onOpen={open} onAnswered={answered} runnerFix={runner.state === 'failing' ? runner.fix : undefined} hubOffline={hubOffline} />;

@@ -4,7 +4,7 @@ import { sourceOf } from './sidebar.ts';
 import { writeTo } from './write.ts';
 
 export type ConnectorState = 'trouble' | 'off' | 'unset' | 'on';
-export type Can = 'connect' | 'link';
+export type Can = 'connect' | 'link' | 'disconnect';
 export type ConnectorView = { name: string; title: string; state: ConnectorState; failed: number; heard?: number; problem?: string; can?: Can };
 
 const ORDER: ConnectorState[] = ['trouble', 'off', 'unset', 'on'];
@@ -27,7 +27,7 @@ function viewOf(name: string, setup: Record<string, unknown> | undefined, health
     name, title: TITLES[name] ?? sourceOf(name), state, failed,
     ...(!Number.isNaN(heard) && { heard }),
     ...(problem && { problem }),
-    ...(setup?.can === 'connect' || setup?.can === 'link' ? { can: setup.can } : {}),
+    ...(setup?.can === 'connect' || setup?.can === 'link' || setup?.can === 'disconnect' ? { can: setup.can } : {}),
   };
 }
 
@@ -54,7 +54,7 @@ export type RowEnd = { button: { label: string; action: Can } } | { word: string
 const WORDS: Record<ConnectorState, string> = { trouble: 'Having trouble', off: 'Off', unset: 'Coming soon', on: 'On' };
 
 export function rowEnd(c: Pick<ConnectorView, 'name' | 'state' | 'can'>): RowEnd {
-  if (c.can) return { button: { label: c.can === 'link' ? 'Link again' : connectLabel(c.name), action: c.can } };
+  if (c.can) return { button: { label: c.can === 'link' ? 'Link again' : c.can === 'disconnect' ? 'Disconnect' : connectLabel(c.name), action: c.can } };
   return { word: stateWord(c.name, c.state, WORDS[c.state]) };
 }
 
@@ -104,4 +104,9 @@ export function connectorSections(list: ConnectorView[]): { title: string; rows:
   const sections = GROUPS.map(g => ({ title: g.title, rows: g.names.flatMap(n => list.filter(c => c.name === n)) }));
   sections.push({ title: 'More', rows: list.filter(c => !named.has(c.name)) });
   return sections.filter(s => s.rows.length);
+}
+
+export async function disconnectConnector(connector: string): Promise<{ ok: true } | { ok: false; why: string }> {
+  const got = await writeTo('/api/act/disconnect', { connector });
+  return got.ok ? { ok: true } : got;
 }

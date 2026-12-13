@@ -23,7 +23,7 @@ test('a kagelet offers pause and archive, or resume and archive when paused, and
   assert.deepEqual(manageVerbs(kagelet, true), ['restore'])
   const jobInfo = { kind: 'job' as const, id: 'j1', place: '#ops', when: 'daily', blocked: [] as string[], prompt: 'Digest', paused: false }
   const job: SideRow = { kind: 'job', key: 'j1', title: 'Digest', mark: 'sched', meta: '', info: jobInfo }
-  assert.deepEqual(manageVerbs(job, false), ['pause'])
+  assert.deepEqual(manageVerbs(job, false), ['run', 'pause'])
   assert.deepEqual(manageVerbs({ ...job, info: { ...jobInfo, paused: true } }, false), ['resume'])
   assert.deepEqual(manageVerbs({ ...kagelet, kind: 'connector' }, false), [])
 })

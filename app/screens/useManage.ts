@@ -4,7 +4,7 @@ import { manage, manageVerbs, type ManageVerb } from '../hub-client/manage.ts';
 import type { SideRow } from '../hub-client/sidebar.ts';
 import { writePref } from '../host/prefs.ts';
 
-const LABEL: Record<ManageVerb, string> = { rename: 'Rename', pin: 'Pin to top', unpin: 'Unpin', mute: 'Mute', unmute: 'Unmute', archive: 'Archive', restore: 'Restore', delete: 'Delete for good', pause: 'Pause', resume: 'Resume' };
+const LABEL: Record<ManageVerb, string> = { rename: 'Rename', pin: 'Pin to top', unpin: 'Unpin', mute: 'Mute', unmute: 'Unmute', archive: 'Archive', restore: 'Restore', delete: 'Delete for good', pause: 'Pause', resume: 'Resume', run: 'Run now' };
 const COLLAPSE_MS = 220;
 const DONE_VERB: Partial<Record<ManageVerb, string>> = { archive: 'Archived', delete: 'Deleted' };
 
