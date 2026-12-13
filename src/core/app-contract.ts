@@ -45,6 +45,7 @@ export type AppRoute =
   | { kind: 'file'; path: string }
   | { kind: 'saved'; ref: string }
   | { kind: 'oauth'; reply: OAuthReply }
+  | { kind: 'upload'; key: string }
 
 const refuse = (status: 400 | 404 | 405 | 421, why: string): AppRoute => ({ kind: 'refuse', status, why })
 const wrongMethod = refuse(405, 'that method is not allowed here')
@@ -73,7 +74,13 @@ export function actionFields(action: AppAction, body: unknown): Record<string, s
     case 'start': return typeof text === 'string' ? { text } : undefined
     case 'verdict': return typeof id === 'string' && (behavior === 'allow' || behavior === 'deny') && (always === undefined || typeof always === 'boolean') ? { id, behavior, always: always === true } : undefined
     case 'inbox': return typeof thread === 'string' && typeof when === 'string' && (verb === 'send' || verb === 'skip') ? { thread, when, action: verb } : undefined
-    case 'tell': return typeof key === 'string' && typeof text === 'string' ? { key, text } : undefined
+    case 'tell': {
+      if (typeof key !== 'string' || typeof text !== 'string') return undefined
+      const refs = (body as { refs?: unknown }).refs
+      if (refs === undefined) return { key, text }
+      if (!Array.isArray(refs) || refs.length > 10 || refs.some(r => typeof r !== 'string' || !SAVED_REF.test(r))) return undefined
+      return { key, text, ...(refs.length && { files: (refs as string[]).join(',') }) }
+    }
     case 'end': return typeof key === 'string' && (cut === undefined || typeof cut === 'boolean') ? { key, cut: cut === true } : undefined
   }
 }
@@ -138,6 +145,7 @@ export function appRoute(method: string, url: string, host: string | undefined, 
   if (pathname === '/api/settings') return get ? { kind: 'settings' } : post ? { kind: 'act', action: 'settings-save' } : wrongMethod
   if (pathname === '/api/people') return get ? { kind: 'people' } : wrongMethod
   if (pathname === '/api/file') return get ? savedRoute(searchParams.get('ref')) : wrongMethod
+  if (pathname === '/api/upload') return !post ? wrongMethod : searchParams.get('key') ? { kind: 'upload', key: searchParams.get('key')! } : refuse(400, 'say which chat the file is for')
   if (pathname === '/api/kagelet') return !get ? wrongMethod : searchParams.get('name') ? { kind: 'kagelet', name: searchParams.get('name')! } : refuse(400, 'say which kagelet')
   if (pathname.startsWith('/api/act/')) {
     const name = pathname.slice('/api/act/'.length)

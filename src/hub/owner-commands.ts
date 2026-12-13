@@ -1,4 +1,7 @@
+import { realpathSync, statSync } from 'node:fs'
+import { join, sep } from 'node:path'
 import { log } from '../runtime/log.ts'
+import { MAX_FILE_BYTES, fileLines, type Saved } from '../core/slack-files.ts'
 import { limitLine, pauseLine } from '../core/board.ts'
 import { openWaiting } from '../core/ledgers.ts'
 import { findSecret, safeReply } from '../core/outbound.ts'
@@ -18,7 +21,26 @@ type Options = {
   placeOf: (key: string) => string; closedTo: (key: string, task: Task) => void; noteTrust: (key: string, task: Task) => void
   failed: (m: ToSession) => void; dropRelay: (key: string) => void
   botDm: string; post: (text: string, at?: { channel: string; thread_ts: string; kind: Conversation['kind'] }) => Promise<{ channel: string; ts: string }>
-  deliver: (c: Conversation, task: Task, place: string) => Delivery; newId: () => string; mainPlace: string
+  deliver: (c: Conversation, task: Task, place: string) => Delivery; newId: () => string; mainPlace: string; dir?: string
+}
+
+const TYPES: Record<string, string> = { txt: 'text/plain', md: 'text/markdown', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', pdf: 'application/pdf', json: 'application/json', csv: 'text/csv' }
+
+function attachedBlock(o: Options, files: string[] | undefined): string {
+  if (!o.dir || !files?.length) return ''
+  const root = join(o.dir, 'files')
+  let realRoot = ''
+  try { realRoot = realpathSync(root) } catch { return '' }
+  const saved: Saved[] = [], skipped: string[] = []
+  for (const ref of files) {
+    const name = ref.split('/').at(-1)!
+    try {
+      const real = realpathSync(join(root, ref)), st = statSync(real)
+      if (!real.startsWith(realRoot + sep) || !st.isFile() || st.size > MAX_FILE_BYTES) throw new Error('not a saved file')
+      saved.push({ path: join(root, ref), name, type: TYPES[name.split('.').at(-1)!.toLowerCase()] ?? 'application/octet-stream', size: st.size })
+    } catch { skipped.push(name) }
+  }
+  return fileLines(saved, skipped)
 }
 
 function status(o: Options): string {
@@ -67,7 +89,7 @@ function threadOf(o: Options, key: string): { conversation: Conversation; place:
   return { conversation: parsed.conversation, place }
 }
 
-function tell(o: Options, key: string, text: string, where: TypedIn): { ok: true; held?: true } | { refused: string } {
+function tell(o: Options, key: string, text: string, where: TypedIn, files?: string[]): { ok: true; held?: true } | { refused: string } {
   const { d, closedTo, noteTrust, failed } = o
   const c = threadOf(o, key)
   if (!c) return { refused: 'no thread with that key' }
@@ -75,9 +97,11 @@ function tell(o: Options, key: string, text: string, where: TypedIn): { ok: true
   if (connector !== 'slack' && connector !== 'mac') return { refused: 'tell works on Slack threads and Mac chats only for now' }
   const paused = lostWhilePaused(o)
   if (paused) return paused
+  const block = attachedBlock(o, files)
+  const said = `${text.trim() || 'Sharing files for this thread.'}${block ? `\n${block}` : ''}`
   const answersInApp = connector === 'mac' || (key === MAIN_CHAT && where === 'app')
-  const task = answersInApp ? macTask(connector === 'mac' ? chat : MAIN_CHAT, c.place, typedIn(where, text)) : taskAsOwner({
-    content: typedIn(where, text),
+  const task = answersInApp ? macTask(connector === 'mac' ? chat : MAIN_CHAT, c.place, typedIn(where, said)) : taskAsOwner({
+    content: typedIn(where, said),
     meta: { channel: chat, thread_ts: thread ?? '', place: c.place, permalink: '' },
     origin: { channel: chat, ts: '' },
   })
@@ -132,7 +156,7 @@ async function say(o: Options, text: string, at?: { channel: string; thread_ts: 
 export function ownerCommands(o: Options) {
   return {
     status: () => status(o),
-    tell: (key: string, text: string, where: TypedIn) => tell(o, key, text, where),
+    tell: (key: string, text: string, where: TypedIn, files?: string[]) => tell(o, key, text, where, files),
     start: (text: string) => start(o, text),
     relay: (action: string, key?: string) => relay(o, action, key),
     say: (text: string, at?: { channel: string; thread_ts: string }) => say(o, text, at),

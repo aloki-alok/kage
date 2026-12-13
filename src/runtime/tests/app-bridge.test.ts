@@ -11,6 +11,22 @@ test('a page with no session, or a wrong one, gets 401 and the hub is never aske
   assert.deepEqual(hub.asked, [])
 })
 
+test('an upload saves the file under the chat folder and answers with its ref, signed in only', async t => {
+  const { port, signIn } = await setup(t)
+  const cookie = await signIn()
+  const png = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex')
+  const host = `127.0.0.1:${port}`
+  const up = await call(port, 'POST', '/api/upload?key=C0TEST1%3A1.1', { cookie, origin: `http://${host}`, 'x-file-name': encodeURIComponent('my shot.png'), 'content-type': 'image/png' }, png)
+  assert.equal(up.status, 200)
+  assert.deepEqual(JSON.parse(up.body), { ref: 'C0TEST1_1.1_/my_shot.png', name: 'my_shot.png', type: 'image/png', size: png.length })
+  const got = await call(port, 'GET', '/api/file?ref=C0TEST1_1.1_%2Fmy_shot.png', { cookie })
+  assert.equal(got.status, 200)
+  const again = await call(port, 'POST', '/api/upload?key=C0TEST1%3A1.1', { cookie, origin: `http://${host}`, 'x-file-name': encodeURIComponent('my shot.png'), 'content-type': 'image/png' }, png)
+  assert.equal(JSON.parse(again.body).ref, 'C0TEST1_1.1_/my_shot-2.png')
+  assert.equal((await call(port, 'POST', '/api/upload?key=dm', { origin: `http://${host}` }, png)).status, 401)
+  assert.equal((await call(port, 'POST', '/api/upload?key=dm', { cookie }, png)).status, 403)
+})
+
 test('mint needs the app token, so only the owner terminal can open a session', async t => {
   const { port } = await setup(t)
   assert.equal((await call(port, 'POST', '/mint')).status, 401)
