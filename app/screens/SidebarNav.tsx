@@ -107,22 +107,10 @@ function QuietRows({ rows, label, archived = false, ...open }: { rows: SideRow[]
   return <SideGroup title={label[0]!.toUpperCase() + label.slice(1)} count={rows.length}><Rows rows={visible} archived={archived} {...open} />{toggle}</SideGroup>;
 }
 
-export function useNavState(onSearch?: () => void) {
+export function useNavState() {
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState('');
   const input = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key.toLowerCase() !== 'k' || !event.metaKey || event.shiftKey || event.altKey || document.querySelector('[role=dialog]')) return;
-      event.preventDefault();
-      onSearch?.();
-      setSearching(true);
-      input.current?.focus();
-      input.current?.select();
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [onSearch]);
   useEffect(() => { if (searching) input.current?.focus(); }, [searching]);
   const closeSearch = () => {
     setSearching(false);

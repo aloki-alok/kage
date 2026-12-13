@@ -8,7 +8,7 @@ import { AskCard, AnsweredAsk } from '../design/AskCard.tsx';
 import { ApprovalCard } from './ApprovalCard.tsx';
 import type { AppCard, SavedFile, ThreadLine } from '../../src/core/app-contract.ts';
 import { act, dayDividers, thinking, type ChatItem } from '../hub-client/chat.ts';
-import { ageLabel, rowId, waitsOf, type SideRow, type Sidebar, type Wait } from '../hub-client/sidebar.ts';
+import { ageLabel, nextWait, rowId, waitRow, waitsOf, type SideRow, type Sidebar, type Wait } from '../hub-client/sidebar.ts';
 import type { ChatState } from './useChatLog.ts';
 import { writePref } from '../host/prefs.ts';
 import styles from './App.module.css';
@@ -151,9 +151,9 @@ function useEarlierOnScroll(state: ChatState & { earlier: () => void }) {
   return { top, load };
 }
 
-type BodyProps = { state: ChatState & { earlier: () => void }; items: ChatItem[]; working: boolean; pending?: { text: string; held?: true }; open?: string; onOpen: (key: string) => void; onContinue?: (detail: string) => void; after: ReactNode[]; names: Names; quiet?: string; waiting?: number; seenAt?: number; seenKey?: string };
+type BodyProps = { state: ChatState & { earlier: () => void }; items: ChatItem[]; working: boolean; pending?: { text: string; held?: true }; open?: string; onOpen: (key: string) => void; onContinue?: (detail: string) => void; before?: ReactNode; after: ReactNode[]; names: Names; quiet?: string; waiting?: number; seenAt?: number; seenKey?: string };
 
-export function Body({ state, items, working, pending, open, onOpen, onContinue, after, names, quiet, waiting = 0, seenAt = 0, seenKey }: BodyProps) {
+export function Body({ state, items, working, pending, open, onOpen, onContinue, before, after, names, quiet, waiting = 0, seenAt = 0, seenKey }: BodyProps) {
   const busy = Boolean(state.log) && thinking(items, working, pending && { held: pending.held === true });
   const { end, away, jump, atEnd } = useStickToEnd(items.length + (pending ? 1 : 0) + after.length + (busy ? 1 : 0), pending);
   const earlier = useEarlierOnScroll(state);
@@ -175,6 +175,7 @@ export function Body({ state, items, working, pending, open, onOpen, onContinue,
   return (
     <>
       <div aria-live="polite" className={styles.srOnly}>{liveMsg}</div>
+      {before}
       {state.log && state.log.from > 0 && <div ref={earlier.top} className={styles.earlier}><Button tone="quiet" size="small" busy={state.loadingEarlier} onClick={earlier.load}>Show earlier messages</Button></div>}
       {!state.log && !state.problem ? <Skeleton lines={[55, 0, 95, 88, 92, 60]} /> : items.map((item, i) => {
         const day = days.get(item.key);
@@ -252,7 +253,7 @@ export function Waits({ full, pointers, answered, done, row, inboxState, onInbox
   );
 }
 
-export function useWaits(sidebar: Sidebar, asks: readonly SideRow[], cards: AppCard[], row: SideRow, key: string, pendingSent: boolean, onAdvance?: (row: SideRow) => void) {
+export function useWaits(sidebar: Sidebar, asks: readonly SideRow[], cards: AppCard[], row: SideRow, key: string, pendingSent: boolean, onAdvance?: (row: SideRow) => void, onAnswered?: (id: string) => void) {
   const [doneWaits, setDoneWaits] = useState<Record<string, { label: string; chat: string }>>({});
   const [inboxState, setInboxState] = useState<Record<string, { busy?: 'send' | 'skip'; problem?: string }>>({});
   useEffect(() => { setDoneWaits({}); setInboxState({}); }, [key]);
@@ -271,10 +272,40 @@ export function useWaits(sidebar: Sidebar, asks: readonly SideRow[], cards: AppC
   }
   const allWaits = waitsOf(sidebar, asks, cards).filter(w => !doneWaits[w.id]);
   const inChat = (w: Wait) => (w.row ? rowId(w.row) === rowId(row) || w.key === key : w.key === key);
-  const mine = row.kind === 'main' ? allWaits.filter(w => !w.row || w.row.kind === 'main') : allWaits.filter(inChat);
-  const pointers = row.kind === 'main' ? allWaits.filter(w => w.row && w.row.kind !== 'main') : [];
+  const mine = row.kind === 'main' ? allWaits : allWaits.filter(inChat);
+  const pointers: Wait[] = [];
   const questions = mine.filter(w => w.kind === 'question');
   const full = pendingSent && questions.length ? mine.filter(w => w.kind === 'card') : mine;
   const done = Object.entries(doneWaits).filter(([, d]) => d.chat === key).map(([id, d]) => ({ id, label: d.label }));
-  return { mine, questions, pointers, full, done, inboxState, inboxAct };
+  const advanceAfterCard = (id: string) => {
+    onAnswered?.(id);
+    const target = waitRow(nextWait(waitsOf(sidebar, asks, cards.filter(c => c.id !== id)).filter(w => !doneWaits[w.id])));
+    if (target) onAdvance?.(target);
+    else document.querySelector<HTMLTextAreaElement>('[data-composer]')?.focus();
+  };
+  return { mine, questions, pointers, full, done, inboxState, inboxAct, advanceAfterCard };
 }
+
+export function HomeSections({ troubleRows, workingRows, spend, onOpen, onConnectors }: { troubleRows: SideRow[]; workingRows: SideRow[]; spend?: { today: number; turns: number }; onOpen: (row: SideRow) => void; onConnectors?: () => void }) {
+  return (
+    <>
+      {troubleRows.map(c => (
+        <div key={c.key} className={styles.pointerRow}>
+          <span className={styles.bang}>!</span>
+          <div className={styles.pointerText}><b>{c.title} needs a look</b><span>Connector trouble</span></div>
+          {onConnectors && <Button tone="plain" size="small" onClick={onConnectors}>Fix</Button>}
+        </div>
+      ))}
+      {workingRows.length > 0 && <div className={styles.waitsHead}>Working now</div>}
+      {workingRows.map(r => (
+        <div key={rowId(r)} className={styles.pointerRow}>
+          <div className={styles.pointerText}><b>{r.title}</b><span>{r.sub ?? r.place ?? ''}</span></div>
+          <Button tone="plain" size="small" onClick={() => onOpen(r)}>Open</Button>
+        </div>
+      ))}
+      {spend && <p className={styles.quiet}>Today {usdOf(spend.today)} spent · {spend.turns} turns</p>}
+    </>
+  );
+}
+
+const usdOf = (n: number) => `$${n.toFixed(2)}`;

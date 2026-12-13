@@ -9,9 +9,9 @@ import type { Manage } from './useManage.ts';
 import { PanelBody, PanelHead, PanelLine, PanelSection } from '../design/Panel.tsx';
 import { MAIN_CHAT, type AppCard, type ChatEntry } from '../../src/core/app-contract.ts';
 import { act, chatItems, type ChatItem, type Note, type WorkStep } from '../hub-client/chat.ts';
-import { chatKeyOf, nextWait, waitRow, waitsOf, type SideRow, type Sidebar } from '../hub-client/sidebar.ts';
-import { Body, PROBLEMS, Waits, useWaits } from './ChatBody.tsx';
-import { DetailsPanel } from './Details.tsx';
+import { chatKeyOf, rowId, type SideRow, type Sidebar } from '../hub-client/sidebar.ts';
+import { Body, PROBLEMS, Waits, HomeSections, useWaits } from './ChatBody.tsx';
+import { DetailsPanel, useSpend } from './Details.tsx';
 import { useChatLog, type ChatState } from './useChatLog.ts';
 import { readPref, writePref } from '../host/prefs.ts';
 import styles from './App.module.css';
@@ -79,7 +79,7 @@ function heading(row: SideRow): { title: string; sub?: string } {
   }
 }
 
-type Props = { side: SideParts; manage: Manage; row: SideRow; sidebar: Sidebar; asks: readonly SideRow[]; cards: AppCard[]; notes: Note[]; names: Record<string, string>; onOpen: (row: SideRow) => void; onAnswered: (id: string) => void; runnerFix?: string; hubOffline?: string };
+type Props = { side: SideParts; manage: Manage; row: SideRow; sidebar: Sidebar; asks: readonly SideRow[]; cards: AppCard[]; notes: Note[]; names: Record<string, string>; onOpen: (row: SideRow) => void; onAnswered: (id: string) => void; onConnectors?: () => void; runnerFix?: string; hubOffline?: string };
 
 
 function useTell(key: string, draft: string, asked: number, session: string | undefined, clearDraft: (sentRaw: string) => void) {
@@ -134,7 +134,7 @@ function troubleOf(problem: ChatState['problem'], sendProblem: string | undefine
   return [offline, offline ?? failedWhy ?? sendProblem ?? (runnerFix ? `Kage can't run Claude Code right now. ${runnerFix}` : undefined)];
 }
 
-export function ChatScreen({ side, manage, row, sidebar, asks, cards, notes, names, onOpen, onAnswered, runnerFix, hubOffline }: Props) {
+export function ChatScreen({ side, manage, row, sidebar, asks, cards, notes, names, onOpen, onAnswered, onConnectors, runnerFix, hubOffline }: Props) {
   const key = chatKeyOf(row, sidebar.known);
   const state = useChatLog(key);
   const entries = state.log?.entries ?? [];
@@ -157,15 +157,16 @@ export function ChatScreen({ side, manage, row, sidebar, asks, cards, notes, nam
   const panelOpen = shownSteps.length > 0 || detailsOpen || (autoPanel && (row.kind === 'job' || row.kind === 'kagelet'));
   useStopKeys(working, stop);
 
-  const waits = useWaits(sidebar, asks, cards, row, key, Boolean(pending), onOpen);
-  const advanceAfterCard = (id: string) => {
-    onAnswered(id);
-    const target = waitRow(nextWait(waitsOf(sidebar, asks, cards.filter(c => c.id !== id)).filter(w => !waits.done.some(d => d.id === w.id))));
-    if (target) onOpen(target);
-    else document.querySelector<HTMLTextAreaElement>('[data-composer]')?.focus();
-  };
+  const waits = useWaits(sidebar, asks, cards, row, key, Boolean(pending), onOpen, onAnswered);
   const questions = waits.questions;
-  const after: ReactNode[] = [<Waits key="waits" full={waits.full} pointers={waits.pointers} answered={Boolean(pending && questions.length)} done={waits.done} row={row} inboxState={waits.inboxState} onInbox={waits.inboxAct} onOpen={onOpen} onAnsweredCard={advanceAfterCard} />];
+  const waitsNode = <Waits full={waits.full} pointers={waits.pointers} answered={Boolean(pending && questions.length)} done={waits.done} row={row} inboxState={waits.inboxState} onInbox={waits.inboxAct} onOpen={onOpen} onAnsweredCard={waits.advanceAfterCard} />;
+  const spend = useSpend();
+  const troubleRows = sidebar.connectors.filter(c => c.meta === 'trouble');
+  const waitedIds = new Set(waits.full.flatMap(w => { const t = w.row ?? w.need; return t ? [rowId(t)] : []; }));
+  const busyRow = (r: SideRow) => r.mark === 'work' || r.mark === 'queued' || r.mark === 'held';
+  const workingRows = [...sidebar.chats.flatMap(g => g.rows), ...sidebar.jobs, ...sidebar.kagelets].filter(r => busyRow(r) && !waitedIds.has(rowId(r)));
+  const homeBefore = row.kind === 'main' ? (<>{waitsNode}<HomeSections troubleRows={troubleRows} workingRows={workingRows} spend={spend} onOpen={onOpen} onConnectors={onConnectors} /></>) : undefined;
+  const after: ReactNode[] = row.kind === 'main' ? [] : [waitsNode];
   const [offline, troubleLine] = troubleOf(state.problem, send.problem, runnerFix, hubOffline);
   const { title, sub } = heading(row);
   const panel = shownSteps.length
@@ -188,7 +189,7 @@ export function ChatScreen({ side, manage, row, sidebar, asks, cards, notes, nam
       panelOpen={panelOpen}
       onClosePanel={() => { if (shownSteps.length) setSteps(undefined); else { setAutoPanel(false); hideDetails(); } }}
     >
-      <Body state={state} items={items} working={working} pending={pending} open={steps} onOpen={k => setSteps(s => (s === k ? undefined : k))} onContinue={detail => { setDrafts(d => ({ ...d, [key]: detail ? `Please continue. The last step failed: ${detail}` : 'Please continue from where you stopped.' })); requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('[data-composer]')?.focus()); }} after={after} names={id => names[id]} waiting={waits.mine.length} seenAt={seenAt} seenKey={key} quiet={row.kind === 'kagelet' || row.kind === 'job' ? `${row.title} has not run here yet.` : row.kind === 'main' ? 'No messages yet. Ask kage to do something.' : 'No messages yet.'} />
+      <Body state={state} items={items} working={working} pending={pending} open={steps} onOpen={k => setSteps(s => (s === k ? undefined : k))} before={homeBefore} onContinue={detail => { setDrafts(d => ({ ...d, [key]: detail ? `Please continue. The last step failed: ${detail}` : 'Please continue from where you stopped.' })); requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('[data-composer]')?.focus()); }} after={after} names={id => names[id]} waiting={waits.mine.length} seenAt={seenAt} seenKey={key} quiet={row.kind === 'kagelet' || row.kind === 'job' ? `${row.title} has not run here yet.` : row.kind === 'main' ? 'No messages yet. Ask kage to do something.' : 'No messages yet.'} />
     </Shell>
   );
 }
