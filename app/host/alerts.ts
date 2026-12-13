@@ -6,8 +6,8 @@ function call(command: string, args: Record<string, unknown>) {
   tauriInvoke()?.(command, args).catch((e: unknown) => console.error(`kage ${command}`, e));
 }
 
-export function notify(title: string, body: string) {
-  if (!document.hasFocus()) call('alert', { title, body });
+export function notify(title: string, body: string, key?: string) {
+  if (!document.hasFocus()) call('alert', { title, body, ...(key && { key }) });
 }
 
 export function setBadge(count: number) {

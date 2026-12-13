@@ -14,7 +14,7 @@ test('opening the app alerts nothing, so a full list of old asks never floods th
 test('a new ask alerts once, with its place, and an ask already listed stays quiet', () => {
   const before = sidebar([ask('C0TEST1:1.1', 'Merge it?', '#ops')], []);
   const after = sidebar([ask('C0TEST1:1.1', 'Merge it?', '#ops'), ask('C0TEST2:2.2', 'Deploy now?', 'DM with Kage')], []);
-  assert.deepEqual(alertsBetween(before, after), [{ title: 'Kage needs you', body: 'Deploy now? · DM with Kage' }]);
+  assert.deepEqual(alertsBetween(before, after), [{ title: 'Kage needs you', body: 'Deploy now? · DM with Kage', key: 'C0TEST2:2.2' }]);
   assert.deepEqual(alertsBetween(after, after), []);
 });
 
@@ -22,8 +22,8 @@ test('a chat that stops working says it finished, and one that only asks next al
   const before = sidebar([], [row('mac:m1', 'Draft the update', 'work', 'Mac'), row('C0TEST3:3.3', 'Check deploy', 'work')]);
   const after = sidebar([ask('C0TEST3:3.3', 'Deploy it?', '#ops')], [row('mac:m1', 'Draft the update', 'mac', 'Mac'), row('C0TEST3:3.3', 'Check deploy', 'needs')]);
   assert.deepEqual(alertsBetween(before, after), [
-    { title: 'Kage needs you', body: 'Deploy it? · #ops' },
-    { title: 'Kage finished', body: 'Draft the update · Mac' },
+    { title: 'Kage needs you', body: 'Deploy it? · #ops', key: 'C0TEST3:3.3' },
+    { title: 'Kage finished', body: 'Draft the update · Mac', key: 'mac:m1' },
   ]);
 });
 
@@ -35,7 +35,7 @@ test('the Dock shows every wait in the shared waits list', () => {
 test('a new permission card alerts with its title and place, and a card already open stays quiet', () => {
   const card = { id: 'c1', key: 'C0TEST1:1.1', tool: 'Bash', preview: 'gh pr merge', at: 5, always: false, title: 'Squash merge PR 9', place: '#ops' };
   const s = sidebar([], []);
-  assert.deepEqual(alertsBetween(s, s, [] as never[], [card] as never[]), [{ title: 'Kage needs you', body: 'Squash merge PR 9 · #ops' }]);
+  assert.deepEqual(alertsBetween(s, s, [] as never[], [card] as never[]), [{ title: 'Kage needs you', body: 'Squash merge PR 9 · #ops', key: 'C0TEST1:1.1' }]);
   assert.deepEqual(alertsBetween(s, s, [card] as never[], [card] as never[]), []);
 });
 

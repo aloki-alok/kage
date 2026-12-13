@@ -14,6 +14,12 @@ fn main() {
         .plugin(tauri_plugin_notification::init())
         .invoke_handler(tauri::generate_handler![alert, badge])
         .setup(|app| {
+            let taps = app.handle().clone();
+            let _ = app.notification().on_action(move |action| {
+                if let Some(key) = action.notification().and_then(|n| n.extra().get("key")).and_then(|v| v.as_str()) {
+                    focus_chat(&taps, key);
+                }
+            });
             let resources = app.path().resource_dir()?;
             let kage: KageOrigin = Arc::default();
             let allowed = kage.clone();
@@ -42,8 +48,25 @@ fn main() {
 }
 
 #[tauri::command]
-fn alert(app: AppHandle, title: String, body: String) -> Result<(), String> {
-    app.notification().builder().title(title).body(body).show().map_err(|e| e.to_string())
+fn alert(app: AppHandle, title: String, body: String, key: Option<String>) -> Result<(), String> {
+    let mut builder = app.notification().builder().title(title).body(body);
+    if let Some(key) = key {
+        builder = builder.extra("key", key);
+    }
+    builder.show().map_err(|e| e.to_string())
+}
+
+fn open_chat_eval(key: &str) -> String {
+    format!("kageOpenChat({})", serde_json::to_string(key).unwrap_or_else(|_| "\"\"".into()))
+}
+
+fn focus_chat(app: &AppHandle, key: &str) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+        let _ = window.eval(open_chat_eval(key));
+    }
 }
 
 #[tauri::command]
@@ -171,6 +194,12 @@ mod tests {
         let bundled = base.join("bundle-resources");
         assert_eq!(kage_root_in(&bundled, None, Some(home.to_str().unwrap())), bundled.join("kage"));
         assert_eq!(kage_root_in(&bundled, None, None), bundled.join("kage"));
+    }
+
+    #[test]
+    fn a_notification_tap_opens_its_chat_with_the_key_as_one_string() {
+        assert_eq!(open_chat_eval("C0TEST1:1.1"), "kageOpenChat(\"C0TEST1:1.1\")");
+        assert_eq!(open_chat_eval("a\"b\\c"), "kageOpenChat(\"a\\\"b\\\\c\")");
     }
 
     #[test]
