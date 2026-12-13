@@ -53,6 +53,15 @@ test('each chat state gets the mark the design gives it, and a quiet chat shows 
   assert.deepEqual(own.map(([connector]) => glyph(`${connector}:1`, connector!)), own.map(([, mark]) => mark))
 })
 
+test('a chat whose last step failed shows the failed mark, and a live state wins over it', () => {
+  const mark = (state: string, failed?: boolean) => readSidebar(empty, { type: 'threads', rows: [{ key: 'k', place: 'p', connector: 'slack', state, lastSeen: NOW, ...(failed && { failed: true }) }] }, NOW).chats.flatMap(g => g.rows)[0]!.mark
+  assert.equal(mark('closed', true), 'failed')
+  assert.equal(mark('quiet', true), 'failed')
+  assert.equal(mark('working', true), 'work')
+  assert.equal(mark('asking', true), 'needs')
+  assert.equal(mark('closed'), 'channel')
+})
+
 test('Needs you lists what waits on the owner, newest first', () => {
   const rows = [
     { when: new Date(NOW - 3 * HOUR).toISOString(), place: '#ops', thread: 'C0TEST1:1.1', what: 'Retry 1,204 calls?', link: '' },

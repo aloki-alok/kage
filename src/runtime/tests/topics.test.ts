@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { previewReader, topicReader } from '../topics.ts'
+import { failedReader, previewReader, topicReader } from '../topics.ts'
 
 test('a session whose transcript appears after its row gets its topic on a later look (#257 review)', () => {
   const dir = mkdtempSync(join(tmpdir(), 'kage-topics-'))
@@ -25,4 +25,18 @@ test('the preview is the last line Kage spoke, and it follows new lines', () => 
   writeFileSync(join(dir, 's2.jsonl'), [ask, note, reply].join('\n') + '\n')
   assert.equal(previewOf('s2'), 'Checks are green. Merging now.')
   assert.equal(previewOf('missing'), undefined)
+})
+
+test('a session whose last step failed with nothing after it reads failed, and a recovery clears it', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kage-failed-'))
+  const failedOf = failedReader(dir)
+  const ask = JSON.stringify({ type: 'user', message: { content: 'Task from Sam: check it' } })
+  const step = JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 't1', name: 'Bash', input: { command: 'false' } }] } })
+  const boom = JSON.stringify({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 't1', content: 'exit 1', is_error: true }] } })
+  const reply = JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: 'Recovered and done' }] } })
+  writeFileSync(join(dir, 's3.jsonl'), [ask, step, boom].join('\n') + '\n')
+  assert.equal(failedOf('s3'), true)
+  writeFileSync(join(dir, 's3.jsonl'), [ask, step, boom, reply].join('\n') + '\n')
+  assert.equal(failedOf('s3'), undefined)
+  assert.equal(failedOf('missing'), undefined)
 })
