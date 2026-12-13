@@ -129,7 +129,7 @@ function useStickToEnd(count: number, sent: object | undefined) {
 function useEarlierOnScroll(state: ChatState & { earlier: () => void }) {
   const top = useRef<HTMLDivElement>(null);
   const fromBottom = useRef<number>(undefined);
-  const from = state.log?.from ?? 0, can = from > 0 && !state.loadingEarlier, { earlier } = state;
+  const from = state.log?.from ?? 0, can = (from > 0 || Boolean(state.log?.prev)) && !state.loadingEarlier, { earlier } = state;
   const load = useCallback(() => {
     const box = top.current?.closest('[data-scroller]');
     if (box) fromBottom.current = box.scrollHeight - box.scrollTop;
@@ -176,7 +176,7 @@ export function Body({ state, items, working, pending, open, onOpen, onContinue,
     <>
       <div aria-live="polite" className={styles.srOnly}>{liveMsg}</div>
       {before}
-      {state.log && state.log.from > 0 && <div ref={earlier.top} className={styles.earlier}><Button tone="quiet" size="small" busy={state.loadingEarlier} onClick={earlier.load}>Show earlier messages</Button></div>}
+      {state.log && (state.log.from > 0 || state.log.prev) && <div ref={earlier.top} className={styles.earlier}><Button tone="quiet" size="small" busy={state.loadingEarlier} onClick={earlier.load}>Show earlier messages</Button></div>}
       {!state.log && !state.problem ? <Skeleton lines={[55, 0, 95, 88, 92, 60]} /> : items.map((item, i) => {
         const day = days.get(item.key);
         const nextItem = items[i + 1];

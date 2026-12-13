@@ -58,11 +58,22 @@ test('an earlier page goes in front of the log and moves its start back, and one
   assert.deepEqual(earlierJoin(log, { session: 's1', next: 12, from: 12, entries: [] }), { ...log, from: 0 })
 })
 
+test('an earlier page from the predecessor session goes in front and becomes the walk', () => {
+  const log: ChatLog = { session: 's-new', next: 30, from: 0, prev: 's-old', entries: [asked('late')] }
+  assert.deepEqual(earlierJoin(log, { session: 's-old', next: 12, from: 4, prev: 's-older', entries: [asked('old tail')] }),
+    { session: 's-new', next: 30, from: 4, walk: 's-old', prev: 's-older', entries: [asked('old tail'), asked('late')] })
+  assert.equal(earlierJoin(log, { session: 's-other', next: 9, from: 0, entries: [asked('other')] }), undefined)
+  const atStart: ChatLog = { session: 's-new', next: 30, from: 12, entries: [asked('late')] }
+  assert.deepEqual(earlierJoin(atStart, { session: 's-new', next: 12, from: 0, prev: 's-old', entries: [asked('head')] }),
+    { session: 's-new', next: 30, from: 0, prev: 's-old', entries: [asked('head'), asked('late')] })
+})
+
 test('a chat answer is read at the boundary: bad entries are dropped, and each status says what the page should show', () => {
   const wake: ChatEntry = { kind: 'wake', at: 0, text: 'Scheduled run' }, bo: ChatEntry = { kind: 'asked', at: 0, text: 'hi', who: 'Bo' }
   const placed: ChatEntry = { kind: 'asked', at: 0, text: 'placed', where: { channel: 'D1', thread: '5.5', place: 'DM with Kage', link: 'https://x.slack.com/p' } }
   const body = { type: 'chat', session: 's1', next: 4, from: 2, entries: [asked('ok'), { kind: 'step', id: 3 }, 'junk', result('a'), wake, bo, placed, { kind: 'asked', at: 0, text: 'x', who: 7 }, { kind: 'asked', at: 0, text: 'y', where: { place: 7 } }] }
   assert.deepEqual(readChatPage(200, body), { kind: 'page', page: { session: 's1', next: 4, from: 2, entries: [asked('ok'), result('a'), wake, bo, placed] } })
+  assert.deepEqual(readChatPage(200, { ...body, prev: 's0' }), { kind: 'page', page: { session: 's1', next: 4, from: 2, prev: 's0', entries: [asked('ok'), result('a'), wake, bo, placed] } })
   assert.deepEqual(readChatPage(401, null), { kind: 'signed-out' })
   assert.deepEqual(readChatPage(503, null), { kind: 'hub-down' })
   assert.deepEqual(readChatPage(403, { refused: 'no chat has that key' }), { kind: 'failed', why: 'No chat has that key.' })

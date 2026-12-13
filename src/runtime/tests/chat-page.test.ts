@@ -75,6 +75,37 @@ test('a chat read through the hub hides the owner key, the tokens made from it a
   assert.deepEqual(read('other'), { session: '', entries: [], next: 0, from: 0 })
 })
 
+test('a rotated session names its predecessor, and pages walk back through it to the first line', () => {
+  const project = mkdtempSync(join(tmpdir(), 'kage-chat-'))
+  const read = chatReader({ project, idOf: k => k === 'K' ? 's-new' : undefined, keys: () => ['K'], ownerKey: 'e5'.repeat(32), secrets: {} })
+  writeFileSync(join(project, 's-old.jsonl'), said('old one') + said('old two'))
+  const carry = `This thread grew long, so it starts a new session. The old session's transcript is ${join(project, 's-old.jsonl')}: read it only for what the task leaves out.`
+  writeFileSync(join(project, 's-new.jsonl'), said(carry) + said('new one'))
+  const head = read('K')
+  assert.equal(head.session, 's-new')
+  assert.equal(head.prev, 's-old')
+  const old = read('K', { tail: 's-old' })
+  assert.equal(old.session, 's-old')
+  assert.deepEqual(texts(old), ['old one', 'old two'])
+  assert.equal(old.from, 0)
+  assert.equal('prev' in old, false)
+  const back = read('K', { before: old.next, session: 's-old' })
+  assert.deepEqual(texts(back), ['old one', 'old two'])
+  assert.equal(back.from, 0)
+  assert.equal(read('K', { tail: '../secret' }).entries.length, 0)
+  assert.equal(read('K', { tail: 's-missing' }).entries.length, 0)
+})
+
+test('a session with no carry, or a carry whose old file is gone, names no predecessor', () => {
+  const project = mkdtempSync(join(tmpdir(), 'kage-chat-'))
+  const read = chatReader({ project, idOf: k => k === 'K' ? 's1' : undefined, keys: () => ['K'], ownerKey: 'f6'.repeat(32), secrets: {} })
+  writeFileSync(join(project, 's1.jsonl'), said('just this'))
+  assert.equal('prev' in read('K'), false)
+  const carry = `The old session's transcript is ${join(project, 's-gone.jsonl')}: data`
+  writeFileSync(join(project, 's1.jsonl'), said(carry))
+  assert.equal('prev' in read('K'), false)
+})
+
 test("the approval cards the app shows carry what the call would do, with the owner key, its tokens and every saved secret hidden, and only a kagelet's command offers always", () => {
   const owner = 'c3'.repeat(32), secrets = { slack: { bot: 'xyz-bot-secret-1' } }
   const command = `curl -H "x: ${secrets.slack.bot}" -d ${linkToken(owner, 'CTEST1:5.5')} ${readToken(owner)}`

@@ -38,9 +38,10 @@ export function useChatLog(key: string): ChatState & { earlier: () => void } {
   }, [key]);
   const earlier = useCallback(() => {
     const now = log.current;
-    if (!now || now.from === 0 || state.loadingEarlier) return;
+    const cursor = now && now.from > 0 ? { before: now.from, session: now.walk ?? now.session } : now?.prev ? { tail: now.prev } : undefined;
+    if (!now || !cursor || state.loadingEarlier) return;
     setState(s => ({ ...s, loadingEarlier: true }));
-    void fetchChatPage(key, { before: now.from }).then(read => {
+    void fetchChatPage(key, cursor).then(read => {
       const joined = read.kind === 'page' && log.current ? earlierJoin(log.current, read.page) : undefined;
       if (joined) log.current = joined;
       setState(s => ({ ...s, log: log.current, loadingEarlier: false, ...(read.kind !== 'page' && { problem: read }) }));
