@@ -64,12 +64,13 @@ function hubStates(live: Live | undefined) {
   return hub
 }
 
-export function threadRows(saved: { key: string; place: string; connector: string | null; lastSeen: number | null; topic?: string | null }[], live: Live, topicOf: (key: string) => string | undefined = () => undefined, meta: ThreadMetaTable = {}) {
+export function threadRows(saved: { key: string; place: string; connector: string | null; lastSeen: number | null; topic?: string | null }[], live: Live, topicOf: (key: string) => string | undefined = () => undefined, meta: ThreadMetaTable = {}, previewOf: (key: string) => string | undefined = () => undefined) {
   const hub = hubStates(live)
   return saved.map(({ key, place, connector, lastSeen, topic: stored }) => {
     const topic = stored ?? topicOf(key)
     const ageMs = hub.get(key)?.quietMs
-    return { key, place, connector: connector ?? 'slack', state: hub.get(key)?.state ?? 'closed', lastSeen, ...ageMs !== undefined && { ageMs }, ...topic && { topic }, ...meta[key] }
+    const preview = previewOf(key)
+    return { key, place, connector: connector ?? 'slack', state: hub.get(key)?.state ?? 'closed', lastSeen, ...ageMs !== undefined && { ageMs }, ...topic && { topic }, ...preview && { preview }, ...meta[key] }
   })
 }
 

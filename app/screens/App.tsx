@@ -50,8 +50,9 @@ const UNKNOWN: Runner = { state: 'unknown' };
 const EMPTY: Sidebar = { pinned: MAIN_ROW, needs: [], chats: [], known: [], jobs: [], kagelets: [], connectors: [], archived: [] };
 
 function homeStatus(sidebar: Sidebar, waiting: number): Home {
-  const working = sidebar.chats.find(g => g.title === 'Working')?.rows.length ?? 0;
-  return { working: working + (sidebar.pinned.mark === 'work' ? 1 : 0), waiting };
+  const busy = (r: SideRow) => r.mark === 'work' || r.mark === 'queued' || r.mark === 'held';
+  const working = sidebar.chats.flatMap(g => g.rows).filter(busy).length + sidebar.jobs.filter(busy).length + sidebar.kagelets.filter(busy).length;
+  return { working: working + (busy(sidebar.pinned) ? 1 : 0), waiting };
 }
 
 function findRow(sidebar: Sidebar, id: string | undefined): SideRow | undefined {

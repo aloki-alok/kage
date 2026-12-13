@@ -66,3 +66,5 @@
 .pointerText span { display: block; color: var(--text-3); font-size: 12.5px; margin-top: 1px; }
 .slackLink { flex: none; color: var(--text-2); font-size: 13px; font-weight: 550; text-decoration: none; padding: 6px 8px; }
 .slackLink:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: 8px; }
+.unreadWrap { position: relative; display: inline-flex; flex: none; }
+.unreadDot { position: absolute; right: -2px; bottom: -2px; width: 9px; height: 9px; border-radius: 50%; background: var(--orange); border: 2px solid var(--side); }

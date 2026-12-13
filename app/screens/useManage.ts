@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { MenuEntry } from '../design/Menu.tsx';
 import { manage, manageVerbs, type ManageVerb } from '../hub-client/manage.ts';
 import type { SideRow } from '../hub-client/sidebar.ts';
+import { writePref } from '../host/prefs.ts';
 
 const LABEL: Record<ManageVerb, string> = { rename: 'Rename', pin: 'Pin to top', unpin: 'Unpin', mute: 'Mute', unmute: 'Unmute', archive: 'Archive', restore: 'Restore', delete: 'Delete for good', pause: 'Pause', resume: 'Resume' };
 const COLLAPSE_MS = 220;
@@ -15,6 +16,7 @@ export function useManage() {
   const [leaving, setLeaving] = useState<ReadonlySet<string>>(new Set());
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [confirmingDelete, setConfirmingDelete] = useState<string>();
+  const [, setMarkTick] = useState(0);
   useEffect(() => {
     if (!confirmingDelete) return;
     const timer = setTimeout(() => setConfirmingDelete(undefined), 6000);
@@ -44,8 +46,9 @@ export function useManage() {
   const menuFor = useCallback((row: SideRow, archived: boolean): MenuEntry[] | undefined => {
     if (!available) return undefined;
     const verbs = manageVerbs(row, archived);
-    if (!verbs.length) return undefined;
-    return verbs.flatMap((verb): MenuEntry[] => {
+    const unread: MenuEntry[] = row.kind === 'chat' && !archived ? [{ label: 'Mark as unread', onSelect: () => { writePref(`kage.seen.${row.key}`, '0'); setMarkTick(t => t + 1); } }] : [];
+    if (!verbs.length && !unread.length) return undefined;
+    return [...verbs.flatMap((verb): MenuEntry[] => {
       if (verb === 'delete') {
         const confirming = confirmingDelete === row.key;
         const item: MenuEntry = { label: confirming ? 'Confirm delete for good' : LABEL.delete, onSelect: () => { if (confirming) { setConfirmingDelete(undefined); void run(row, verb); } else setConfirmingDelete(row.key); } };
@@ -53,7 +56,7 @@ export function useManage() {
       }
       const item: MenuEntry = { label: LABEL[verb], onSelect: () => { setConfirmingDelete(undefined); return verb === 'rename' ? setRenaming(row.key) : void run(row, verb); } };
       return [item];
-    });
+    }), ...unread];
   }, [available, confirmingDelete, run]);
 
   const rename = useCallback((row: SideRow, title: string) => {
