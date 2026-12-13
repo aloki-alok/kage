@@ -138,6 +138,12 @@ test('a long-lived branch with a push from someone outside people since the merg
   assert.match(told[0] ?? '', /eve pushed to develop/)
 })
 
+test('when GitHub will not compare the branches, Kage reads the pushes back to the branch\'s creation as before', async () => {
+  const gh = fakeGithub({ refuse: (_m, path) => path.includes('/compare/') ? 404 : undefined })
+  await setup(gh).a.handle('pull_request', pushed)
+  assert.equal(gh.reviews()[0]?.body?.event, 'APPROVE')
+})
+
 test('turning a pull request back into a draft drops Kage\'s approval', async () => {
   const gh = fakeGithub({ draft: true, reviews: [{ id: 5, state: 'APPROVED', commit_id: 'bbb2222', user: { login: 'kage-me[bot]' } }] })
   await setup(gh).a.handle('pull_request', { ...pushed, action: 'converted_to_draft' })
