@@ -45,14 +45,44 @@ function useLinkSheet(refresh: () => void) {
 function useConnections(preview: boolean) {
   const [conns, setConns] = useState<Record<string, ConnectState>>({});
   const [connectWhy, setConnectWhy] = useState<string>();
+  const cancelled = useRef(new Set<string>());
   async function connect(id: string) {
+    if (conns[id] === 'busy') {
+      cancelled.current.add(id);
+      setConns(c => ({ ...c, [id]: 'off' }));
+      return;
+    }
     if (conns[id] && conns[id] !== 'off') return;
     setConns(c => ({ ...c, [id]: 'busy' }));
     setConnectWhy(undefined);
-    if (preview) await new Promise(done => setTimeout(done, CONNECT_PREVIEW_MS));
+    cancelled.current.delete(id);
+    if (preview) {
+      await new Promise(done => setTimeout(done, CONNECT_PREVIEW_MS));
+      if (!cancelled.current.has(id)) setConns(c => ({ ...c, [id]: 'on' }));
+      return;
+    }
     const result = await firstRun.connect(id, preview);
-    setConns(c => ({ ...c, [id]: result.ok ? 'on' : 'off' }));
-    if (!result.ok) setConnectWhy(result.why);
+    if (!result.ok) {
+      setConns(c => ({ ...c, [id]: 'off' }));
+      setConnectWhy(result.why);
+      return;
+    }
+    for (let attempt = 0; attempt < 60; attempt++) {
+      if (cancelled.current.has(id)) return;
+      await new Promise(done => setTimeout(done, 2000));
+      if (cancelled.current.has(id)) return;
+      const got = await fetchConnectors();
+      if (!got) continue;
+      setList(got);
+      const end = accountEnds(got)[id];
+      const word = end && 'word' in end ? end.word : undefined;
+      if (word && ['On', 'Signed in', 'Allowed'].includes(word)) {
+        setConns(c => ({ ...c, [id]: 'on' }));
+        return;
+      }
+    }
+    setConns(c => ({ ...c, [id]: 'off' }));
+    setConnectWhy('Still waiting for that sign-in. Finish it in the browser tab, then try again here.');
   }
   const [list, setList] = useState<ConnectorView[]>(preview ? PREVIEW : []);
   const refresh = useCallback(() => { if (!preview) void fetchConnectors().then(got => { if (got) setList(got); }); }, [preview]);

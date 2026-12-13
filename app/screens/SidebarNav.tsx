@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
-import { IconButton } from '../design/Button.tsx';
 import { Glyph } from '../design/Glyph.tsx';
 import { KageAvatar, GlyphTile, LogoTile } from '../design/Avatar.tsx';
 import { logoFor } from '../design/logos.ts';
@@ -128,7 +127,7 @@ export function useNavState(onSearch?: () => void) {
   const closeSearch = () => {
     setSearching(false);
     setQuery('');
-    requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('button[aria-label="Search ⌘K"]')?.focus());
+    requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('[data-composer]')?.focus());
   };
   return { searching, setSearching, closeSearch, query, setQuery, input };
 }
@@ -137,7 +136,7 @@ export type NavState = ReturnType<typeof useNavState>;
 export type Home = { working: number; waiting: number };
 
 type SideProps = {
-  nav: NavState; sidebar: Sidebar; home: Home; manage: Manage; complete?: boolean;
+  nav: NavState; sidebar: Sidebar; home: Home; manage: Manage; complete?: boolean; awayLabel?: string;
   ownerName?: string | undefined; onConnectors: () => void; onSettings: () => void;
   onCollapse: () => void; hidden: boolean; onShow: () => void;
 } & Open;
@@ -148,15 +147,12 @@ const homeLine = ({ working, waiting }: Home) => {
   return line || 'Main chat';
 };
 
-export function sideParts({ nav, sidebar, home, manage, complete, ownerName, onConnectors, onSettings, onCollapse, hidden, onShow, ...open }: SideProps): SideParts {
+export function sideParts({ nav, sidebar, home, manage, complete, awayLabel, ownerName, onConnectors, onSettings, onCollapse, hidden, onShow, ...open }: SideProps): SideParts {
   return {
     hidden, onShow,
-    tools: <>
-      <IconButton label="Search ⌘K" pressed={nav.searching} onClick={() => (nav.searching ? nav.closeSearch() : nav.setSearching(true))}><Glyph name="search" /></IconButton>
-      <IconButton label="Hide sidebar" onClick={onCollapse}><Glyph name="side" /></IconButton>
-    </>,
+    onHide: onCollapse,
     body: <SidebarBody nav={nav} sidebar={sidebar} home={home} manage={manage} complete={complete} onConnectors={onConnectors} {...open} />,
-    foot: <ProfileFooter name={ownerName ?? 'You'} showConnectors={true} onConnectors={onConnectors} onSettings={onSettings} />,
+    foot: <ProfileFooter name={ownerName ?? 'You'} sub={awayLabel} showConnectors={true} onConnectors={onConnectors} onSettings={onSettings} />,
   };
 }
 
@@ -197,7 +193,7 @@ function SidebarBody({ nav, sidebar, home, manage, complete = true, onConnectors
   }
   return (
     <div ref={flipRef} onKeyDown={rowKeys}>
-      {nav.searching && <SearchField ref={nav.input} value={nav.query} onChange={nav.setQuery} onClose={nav.closeSearch} onListKey={searchKey} />}
+      <SearchField ref={nav.input} value={nav.query} onChange={nav.setQuery} onClose={nav.closeSearch} onListKey={searchKey} />
       {!complete && !found ? <PlaceholderRows /> : found ? (
         found.length ? <Group title="Results" rows={found} {...rows} /> : <p className={styles.navNone}>Nothing matches “{nav.query.trim()}”. Try a shorter word.</p>
       ) : (

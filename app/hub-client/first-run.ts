@@ -17,7 +17,7 @@ export const firstRun = {
     if (preview) return done;
     if (connector === 'google') return { ok: false, why: 'Google is coming soon.' };
     const got = await connectConnector(connector);
-    if (got.ok) window.open(got.url, '_blank', 'noopener');
+    if (got.ok && !window.open(got.url, '_blank', 'noopener')) return { ok: false, why: `Your browser blocked the sign-in popup. Open this link yourself: ${got.url}` };
     return got.ok ? done : got;
   },
 };

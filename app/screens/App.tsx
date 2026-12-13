@@ -161,6 +161,16 @@ function startTask(task: string) {
   void act('start', { text: task }).then(r => { if (r.ok && r.key) writePref('kage.open', `chat:${r.key}`); });
 }
 
+function useSettingsShortcut(openSettings: () => void) {
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.metaKey && event.key === ',' && !event.shiftKey && !event.altKey) { event.preventDefault(); openSettings(); }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [openSettings]);
+}
+
 export function App() {
   const settings = useSettings();
   const { health, checking, trouble, check, onTrouble, onFine, retry, attempt } = useHealth();
@@ -200,8 +210,9 @@ export function App() {
   const row = sidebar && (liveRow ?? (openRow && !complete ? freshRow(sidebar, openRow) : remembered ?? sidebar.pinned));
   const open = (next: SideRow) => { setView('row'); setOpenRow(next); writePref('kage.open', rowId(next)); };
   useNextWaiting(raw, cards, row, open);
+  useSettingsShortcut(() => setView('settings'));
   const side = sidebar ? sideParts({
-    nav, sidebar, home: homeStatus(sidebar, waits.length), complete, selected: view !== 'row' || !row ? undefined : rowId(row),
+    nav, sidebar, home: homeStatus(sidebar, waits.length), complete, awayLabel: settings.view.away.on ? 'Away' : undefined, selected: view !== 'row' || !row ? undefined : rowId(row),
     onSelect: open, onConnectors: () => setView('connectors'),
     ownerName: settings.view.ownerName, onSettings: () => setView('settings'), manage, hidden: sideHidden, onShow: () => setHidden(false), onCollapse: () => setHidden(true),
   }) : { body: undefined };

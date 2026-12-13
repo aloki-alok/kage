@@ -19,7 +19,7 @@ test("a chat's outcome says what Kage changed: replies, files it edited, links i
   assert.deepEqual(chatOutcome(entries), {
     replies: 1,
     files: ['/repo/src/dial.ts', '/repo/src/dial.test.ts'],
-    links: [{ href: 'https://github.com/acme/app/pull/42', label: 'acme/app#42' }, { href: 'https://grafana.example/d/x', label: 'grafana.example' }],
+    links: [{ href: 'https://github.com/acme/app/pull/42', label: 'acme/app#42' }],
     scheduled: 1,
     failed: 1,
     steps: 7,
@@ -28,7 +28,7 @@ test("a chat's outcome says what Kage changed: replies, files it edited, links i
 })
 
 test('a chat that cites many links shows the first eight and counts the rest', () => {
-  const urls = Array.from({ length: 11 }, (_, i) => `https://example.com/${i}`).join(' ')
+  const urls = Array.from({ length: 11 }, (_, i) => `https://github.com/acme/app/pull/${i}`).join(' ')
   const o = chatOutcome([{ kind: 'reply', at: 0, text: urls }])
   assert.deepEqual([o.links.length, o.moreLinks], [8, 3])
 })

@@ -5,6 +5,8 @@ import { glyphForConnector, logoFor } from '../design/logos.ts';
 import { Button } from '../design/Button.tsx';
 import { FormGroup, FormPage, FormRow } from '../design/Form.tsx';
 import { Switch } from '../design/Switch.tsx';
+import { CommandChip } from '../design/CommandChip.tsx';
+import { copyText } from '../host/prefs.ts';
 import type { SettingsState } from './useSettings.ts';
 import { Skeleton, Banner } from '../design/Feedback.tsx';
 import { Spinner } from '../design/Mark.tsx';
@@ -84,8 +86,10 @@ function Row({ c, now, waiting, timedOut, onConnect, onDisconnect, onCancel, onL
   const tile = logo ? <LogoTile src={logo} size={28} /> : <GlyphTile name={glyphForConnector(c.name) ?? GLYPH[c.state]} size={28} />;
   const end = rowEnd(c);
   const button = 'button' in end ? end.button : undefined;
+  const command = !button && c.step ? /(kage (?:connector|tunnel|doctor|setup)[^\n]*)$/.exec(c.step)?.[1] : undefined;
   return (
-    <FormRow lead={tile} label={c.title} description={problem ?? connectorNote(c.name, c.state)} tone={c.state === 'trouble' ? 'trouble' : undefined}>
+    <FormRow lead={tile} label={c.title} description={problem ?? c.step ?? connectorNote(c.name, c.state)} tone={c.state === 'trouble' ? 'trouble' : undefined}>
+      {command && <CommandChip command={command} copy={copyText} />}
       {button && !waiting && !timedOut && <Button onClick={() => (button.action === 'link' ? onLink() : button.action === 'disconnect' ? onDisconnect(c.name) : onConnect(c.name))}>{button.label}</Button>}
       {button && waiting && <span className={styles.state}><Spinner cell={2} />Waiting</span>}
       {button && waiting && <Button tone="quiet" size="small" onClick={() => onCancel(c.name)}>Cancel</Button>}
