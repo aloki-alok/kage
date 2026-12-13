@@ -24,23 +24,39 @@ export function topicReader(project: string) {
 }
 
 const identity = (s: string) => s
-export function previewReader(project: string) {
-  const seen = new Map<string, { size: number; preview?: string }>()
-  return (id: string): string | undefined => {
+function tailReader<T>(project: string, maxBytes: number, pick: (entries: ReturnType<typeof chatEntries>) => T | undefined) {
+  const seen = new Map<string, { size: number; value?: T }>()
+  return (id: string): T | undefined => {
     let fd: number | undefined
     try {
       fd = openSync(`${project}/${id}.jsonl`, 'r')
       const size = fstatSync(fd).size
       const hit = seen.get(id)
-      if (hit && hit.size === size) return hit.preview
-      const len = Math.min(size, 65_536)
+      if (hit && hit.size === size) return hit.value
+      const len = Math.min(size, maxBytes)
       const buf = Buffer.alloc(len)
       const tail = buf.subarray(0, readSync(fd, buf, 0, len, size - len)).toString('utf8')
-      const entries = chatEntries(tail.split('\n').slice(1), identity)
-      const last = [...entries].reverse().find(e => e.kind === 'reply' || e.kind === 'note')
-      const preview = last && 'text' in last ? last.text.split('\n')[0]!.trim().slice(0, 90) || undefined : undefined
-      seen.set(id, { size, ...(preview && { preview }) })
-      return preview
+      const value = pick(chatEntries(tail.split('\n').slice(1), identity))
+      seen.set(id, { size, ...(value !== undefined && { value }) })
+      return value
     } catch { return undefined } finally { if (fd !== undefined) closeSync(fd) }
   }
+}
+
+export function previewReader(project: string) {
+  return tailReader(project, 65_536, entries => {
+    const last = [...entries].reverse().find(e => e.kind === 'reply' || e.kind === 'note')
+    return last && 'text' in last ? last.text.split('\n')[0]!.trim().slice(0, 90) || undefined : undefined
+  })
+}
+
+export function failedReader(project: string) {
+  return tailReader(project, 1_048_576, entries => {
+    let failed = false
+    for (const e of entries) {
+      if (e.kind === 'result' && e.failed) failed = true
+      else if (e.kind === 'reply' || e.kind === 'note' || e.kind === 'asked') failed = false
+    }
+    return failed || undefined
+  })
 }

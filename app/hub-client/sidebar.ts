@@ -47,7 +47,8 @@ function chatGroups(rows: Fields[], now: number): ChatGroup[] {
     const sub = named && topic && !echoes ? (connector === 'slack' ? place : `${sourceOf(connector)} · ${place}`) : connector === 'slack' ? undefined : sourceOf(connector);
     const live = LIVE_LABEL[state];
     const preview = text(r.preview);
-    const row: SideRow = { kind: 'chat', key, title, ...(sub && { sub }), place, mark: CHAT_MARKS[state] ?? glyphOf(connector, key, place), connector, meta: live ?? (at ? ageLabel(at, now) : ''), opens: [key], at, ...(preview && { preview }), ...(r.pinned === true && { pinned: true as const }), ...(r.muted === true && { muted: true as const }) };
+    const mark = CHAT_MARKS[state] ?? (r.failed === true ? 'failed' as const : glyphOf(connector, key, place));
+    const row: SideRow = { kind: 'chat', key, title, ...(sub && { sub }), place, mark, connector, meta: live ?? (at ? ageLabel(at, now) : ''), opens: [key], at, ...(preview && { preview }), ...(r.pinned === true && { pinned: true as const }), ...(r.muted === true && { muted: true as const }) };
     return [{ at, row }];
   }).sort((a, b) => b.at - a.at);
   const titles: ChatGroup['title'][] = ['Working', 'Today', 'This week', 'Older'];
