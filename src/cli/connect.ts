@@ -3,7 +3,7 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { addBrowserAgainLines, addBrowserLines, addBrowserPlan, extensionId, HOST, hostBrowsers, hostManifest } from '../core/browser-pair.ts'
-import { choiceAsk, connectAsks, connectLines, connectorStates, connectorStep, type Ask, type ConnectorName } from '../core/connect.ts'
+import { choiceAsk, connectAsks, connectLines, connectorStates, connectorStep, withSecret, type Ask, type ConnectorName } from '../core/connect.ts'
 import { turnedOn, turnOff } from '../runtime/connector-switch.ts'
 import { typeLines } from '../core/secret-prompt.ts'
 import { smsCheck } from '../connectors/sms-send.ts'
@@ -66,7 +66,7 @@ async function ask(asks: Ask[]) {
     if (found) { change(() => setKey(ENV_FILE, a.key, found)); console.log(`Filled ${a.key} from your tunnel: ${found}`); filled = true; continue }
     if (a.kind === 'made') {
       const token = randomBytes(24).toString('hex')
-      change(() => updateSecrets(ENV_FILE, s => secretAt(s, a.key, token)))
+      change(() => updateSecrets(ENV_FILE, s => withSecret(s, a.key, token)))
       console.log(a.show ? `Made ${a.key}: ${a.question}. Token: ${token}` : `Made ${a.key}: ${a.question}.`)
       continue
     }
@@ -78,10 +78,20 @@ async function ask(asks: Ask[]) {
       const verdict = a.key === 'twilioAuthToken' || a.key === 'telnyxApiKey' ? await checkSms(value) : 'ok'
       if (verdict === 'auth' && a.key === 'twilioAuthToken') { await askSid(); continue }
       if (verdict === 'auth') { console.log('The provider refused that key. Paste it again.'); continue }
-      try { if (a.kind === 'secret') updateSecrets(ENV_FILE, s => secretAt(s, a.key, value)); else setKey(ENV_FILE, a.key, value); break } catch (e) { console.log((e as Error).message.replace(/^config\.json: /, '')) }
+      const failed = saveAnswer(a, value)
+      if (!failed) break
+      console.log(failed)
     }
     if (a.key === 'twilioAuthToken' || a.key === 'telnyxApiKey') await fixNumber()
   }
+}
+
+function saveAnswer(a: Ask, value: string): string | undefined {
+  try {
+    if (a.kind === 'secret') updateSecrets(ENV_FILE, s => withSecret(s, a.key, value))
+    else setKey(ENV_FILE, a.key, value)
+    return undefined
+  } catch (e) { return (e as Error).message.replace(/^config\.json: /, '') }
 }
 
 async function checkSms(token: string) {
@@ -111,10 +121,6 @@ async function fixNumber() {
   }
 }
 
-function secretAt<T extends Record<string, unknown>>(s: T, key: string, value: string): T {
-  const [head, sub] = key.split('.') as [string, string | undefined]
-  return sub ? { ...s, [head]: { ...s[head] as object, [sub]: value } } : { ...s, [head]: value }
-}
 
 async function line(prompt: string) {
   const rl = createInterface({ input: process.stdin, output: process.stdout })

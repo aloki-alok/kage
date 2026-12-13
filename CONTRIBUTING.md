@@ -90,6 +90,7 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | `hub.ts` | The hub's entry, run by the service: the log file's size, the boot count and the crash-loop DM, then `src/hub/router.ts`. Node modules only, so a bad pull is still caught. It stays at the root because every install's service runs this path. |
 | `src/hub/router.ts` | The hub, loaded by `hub.ts`: wires connectors, the dispatcher, the runner and the store. Its header names the few rules still in it. |
 | `src/hub/config.ts` | Reads the settings files and makes the Slack clients. Only `src/hub/router.ts`, `plugin/server.ts` and `src/cli/` import it; everything else logs through `src/runtime/log.ts`. |
+| `src/hub/connector-key.ts` | Saves a key pasted in the app into `secrets.json`, for the fields `src/core/connect.ts` allows. |
 | `src/hub/updates.ts` | The hub's own code: the version it runs, the restart into newer code or changed settings, the auto-update to origin's stable tag, and the release the owner's hub makes. |
 | `src/hub/owner-digests.ts` | What the owner gets on a clock: the daily note (questions waiting a day, grants with no card) and the Monday retro. |
 | `src/hub/dreams.ts` | The nightly dreams: Kage's own over the day's threads, and each kagelet's over its runs. |

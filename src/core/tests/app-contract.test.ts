@@ -111,6 +111,15 @@ test('a tell may carry saved file refs, and only well-formed ones', () => {
   assert.equal(actionFields('tell', { key: 'dm', text: 'hi', refs: 'a/b.png' }), undefined)
 })
 
+test('a connector key save takes a connector, a field name and the pasted value, and nothing else', () => {
+  assert.deepEqual(actionFields('connector-key', { connector: 'slack', key: 'slack.bot', value: 'xoxb-test-value' }), { connector: 'slack', key: 'slack.bot', value: 'xoxb-test-value' })
+  assert.equal(actionFields('connector-key', { connector: 'slack', key: 'slack.bot', value: '' }), undefined)
+  assert.equal(actionFields('connector-key', { connector: 'slack', key: 'slack.bot', value: 'x'.repeat(4097) }), undefined)
+  assert.equal(actionFields('connector-key', { connector: 'SLACK', key: 'slack.bot', value: 'x' }), undefined)
+  assert.equal(actionFields('connector-key', { connector: 'slack', key: 'slack/bot', value: 'x' }), undefined)
+  assert.equal(actionFields('connector-key', { connector: 'slack', key: 'slack.bot', value: 7 }), undefined)
+})
+
 test('a request path that is not a valid URL gets 400, so a web page cannot crash the bridge with one', () => {
   for (const url of ['//[', '//a:b'])
     assert.deepEqual(at('GET', url), { kind: 'refuse', status: 400, why: 'that path is not valid' }, url)

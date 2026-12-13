@@ -84,6 +84,7 @@ type Options = Replies & {
   thread?: (m: Msg) => ThreadAnswer
   settings?: { read: () => object; save: (body: unknown) => object; profile: (body: unknown) => object }
   connect?: ConnectHandlers
+  connectorKey?: (connector: string, key: string, value: string) => Promise<{ ok: true; text: string } | { refused: string }>
   whatsappLink?: (opening: boolean) => Promise<object>
 }
 type ConnectHandlers = {
@@ -211,6 +212,10 @@ const COMMANDS: Record<string, Command> = {
   profile: owner(({ o }, c, m) => answer(c, 'profile', o.settings ? o.settings.profile(fieldsOf(m)) : { refused: 'this hub cannot change the owner profile' })),
   connect: owner(async ({ o }, c, m) => answer(c, 'connect', o.connect ? await o.connect.start(m.connector, m.redirect) : { refused: 'this hub cannot connect accounts' })),
   disconnect: owner(({ o }, c, m) => answer(c, 'disconnect', o.connect && typeof m.connector === 'string' ? o.connect.off(m.connector) : { refused: 'this hub cannot disconnect accounts' })),
+  'connector-key': owner(async ({ o }, c, m) => {
+    const value = (m as { value?: unknown }).value
+    answer(c, 'connector-key', typeof m.connector === 'string' && typeof m.key === 'string' && typeof value === 'string' ? await o.connectorKey?.(m.connector, m.key, value) ?? { refused: 'this hub cannot take keys' } : { refused: 'say which connector, field and key to save' })
+  }),
   'whatsapp-link': owner(({ o }, c, m) => void (o.whatsappLink ? o.whatsappLink(m.opening === true) : Promise.resolve({ refused: 'WhatsApp is not set up on this hub.' })).then(r => answer(c, 'whatsapp-link', r), () => answer(c, 'whatsapp-link', { refused: 'Kage could not reach the WhatsApp bridge.' }))),
   oauth: owner(({ o }, c, m) => void (o.connect ? o.connect.finish({ ...typeof m.state === 'string' && { state: m.state }, ...typeof m.code === 'string' && { code: m.code }, ...typeof m.error === 'string' && { error: m.error } }) : Promise.resolve({ refused: 'this hub cannot connect accounts' })).then(r => answer(c, 'oauth', r), () => answer(c, 'oauth', { refused: 'Kage could not finish this sign-in.' }))),
   job: owner(({ o }, c, m) => answer(c, 'job', o.jobs ? o.jobs(m) : { refused: 'this hub cannot change jobs from the terminal' })),

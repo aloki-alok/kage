@@ -5,7 +5,7 @@ import { writeTo } from './write.ts';
 
 export type ConnectorState = 'trouble' | 'off' | 'unset' | 'on';
 export type Can = 'connect' | 'link' | 'disconnect';
-export type ConnectorView = { name: string; title: string; state: ConnectorState; failed: number; heard?: number; problem?: string; can?: Can; step?: string };
+export type ConnectorView = { name: string; title: string; state: ConnectorState; failed: number; heard?: number; problem?: string; can?: Can; step?: string; keys?: { key: string; label: string }[] };
 
 const ORDER: ConnectorState[] = ['trouble', 'off', 'unset', 'on'];
 const SAME: Record<string, string> = { meetings: 'meeting' };
@@ -13,6 +13,12 @@ const TITLES: Record<string, string> = { browser: 'Chrome', voice: 'Voice calls'
 
 const rowsOf = (answer: unknown): Record<string, unknown>[] =>
   isObject(answer) && Array.isArray(answer.rows) ? answer.rows.filter((r): r is Record<string, unknown> => isObject(r) && str(r.name)) : [];
+
+function keyFieldsOf(raw: unknown): { key: string; label: string }[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const fields = raw.filter((f): f is { key: string; label: string } => isObject(f) && str(f.key) && str(f.label)).map(f => ({ key: f.key, label: f.label }));
+  return fields.length ? fields : undefined;
+}
 
 function viewOf(name: string, setup: Record<string, unknown> | undefined, health: Record<string, unknown> | undefined): ConnectorView {
   const failed = typeof health?.failedLastHour === 'number' ? health.failedLastHour : 0;
@@ -29,6 +35,7 @@ function viewOf(name: string, setup: Record<string, unknown> | undefined, health
     ...(problem && { problem }),
     ...(setup?.can === 'connect' || setup?.can === 'link' || setup?.can === 'disconnect' ? { can: setup.can } : {}),
     ...(typeof setup?.step === 'string' && setup.step.trim() ? { step: setup.step } : {}),
+    ...(keyFieldsOf(setup?.keys) ? { keys: keyFieldsOf(setup?.keys)! } : {}),
   };
 }
 
@@ -55,8 +62,9 @@ export type RowEnd = { button: { label: string; action: Can } } | { word: string
 
 const WORDS: Record<ConnectorState, string> = { trouble: 'Having trouble', off: 'Off', unset: 'Coming soon', on: 'On' };
 
-export function rowEnd(c: Pick<ConnectorView, 'name' | 'state' | 'can'>): RowEnd {
+export function rowEnd(c: Pick<ConnectorView, 'name' | 'state' | 'can' | 'keys'>): RowEnd {
   if (c.can) return { button: { label: c.can === 'link' ? 'Link again' : c.can === 'disconnect' ? 'Disconnect' : connectLabel(c.name), action: c.can } };
+  if (c.keys?.length) return { word: 'Paste below' };
   return { word: stateWord(c.name, c.state, WORDS[c.state]) };
 }
 
@@ -106,6 +114,13 @@ export function connectorSections(list: ConnectorView[]): { title: string; rows:
   const sections = GROUPS.map(g => ({ title: g.title, rows: g.names.flatMap(n => list.filter(c => c.name === n)) }));
   sections.push({ title: 'More', rows: list.filter(c => !named.has(c.name)) });
   return sections.filter(s => s.rows.length);
+}
+
+export async function saveConnectorKey(connector: string, key: string, value: string): Promise<{ ok: true; text: string } | { ok: false; why: string }> {
+  const got = await writeTo('/api/act/connector-key', { connector, key, value });
+  if (!got.ok) return got;
+  const text = isObject(got.body) && str(got.body.text) ? got.body.text : 'Saved.';
+  return { ok: true, text };
 }
 
 export async function disconnectConnector(connector: string): Promise<{ ok: true } | { ok: false; why: string }> {

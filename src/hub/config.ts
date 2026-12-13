@@ -1,5 +1,6 @@
 import { WebClient } from '@slack/web-api'
 import { connectorRows, connectorStates } from '../core/connect.ts'
+import { smsProvider } from '../core/sms.ts'
 import { checkSettings, type Config, type Secrets } from '../core/config.ts'
 import { SLACK_PORT, slackTransport } from '../core/slack-transport.ts'
 import { envFilePath, readSettings, SLACK_API } from '../runtime/config-files.ts'
@@ -40,5 +41,5 @@ export function connectorSetupRows(envFile: string, loaded: { config: Config; se
   try { settings = readSettings(envFile) } catch (error) {
     log('could not read connector settings', error instanceof Error ? error.name : 'unknown error')
   }
-  return connectorRows(connectorStates({ config: settings.config, secrets: settings.secrets, trouble }))
+  return connectorRows(connectorStates({ config: settings.config, secrets: settings.secrets, trouble }), settings.secrets, smsProvider(settings.config.connectors?.sms))
 }

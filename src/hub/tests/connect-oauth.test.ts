@@ -143,7 +143,7 @@ test('sign in with Slack saves the bot and user tokens, and the row names the ap
   assert.equal(link.searchParams.get('code_challenge'), null)
   await s.flow.finish({ state: link.searchParams.get('state')!, code: 'c' })
   assert.deepEqual(readSettings(s.envFile).secrets.slack, { bot: 'xoxb-test-1', user: 'xoxp-test-1' })
-  assert.deepEqual(s.row('slack'), { name: 'slack', state: 'unset', missing: ['slack.app'], step: s.row('slack').step })
+  assert.deepEqual(s.row('slack'), { name: 'slack', state: 'unset', missing: ['slack.app'], step: s.row('slack').step, keys: [{ key: 'slack.app', label: 'App-level token' }, { key: 'slack.signing', label: 'Signing secret' }] })
 })
 
 test('disconnect removes the tokens and the connector reads off again', async t => {

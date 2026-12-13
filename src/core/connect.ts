@@ -54,11 +54,41 @@ export function connectorStep(name: ConnectorName, s: ConnectorState): string {
   return `needs ${and(s.missing)}: run kage connector on ${name} in a terminal to be asked (docs/settings.md, "${DOCS[name]}")`
 }
 
-export function connectorRows(states: ReturnType<typeof connectorStates>) {
+type KeyField = { key: string; label: string }
+
+export const KEY_FIELDS: Partial<Record<ConnectorName, KeyField[]>> = {
+  slack: [
+    { key: 'slack.bot', label: 'Bot token' },
+    { key: 'slack.user', label: 'User token' },
+    { key: 'slack.app', label: 'App-level token' },
+    { key: 'slack.signing', label: 'Signing secret' },
+  ],
+  sms: [
+    { key: 'telnyxApiKey', label: 'Telnyx API key' },
+    { key: 'twilioAuthToken', label: 'Twilio auth token' },
+  ],
+}
+
+const secretAtPath = (secrets: Secrets, key: string): unknown => {
+  const [head, sub] = key.split('.') as [string, string | undefined]
+  const bag = (secrets as Record<string, unknown>)[head]
+  return sub ? (bag && typeof bag === 'object' ? (bag as Record<string, unknown>)[sub] : undefined) : bag
+}
+
+export function withSecret<T extends Record<string, unknown>>(s: T, key: string, value: string): T {
+  const [head, sub] = key.split('.') as [string, string | undefined]
+  return sub ? { ...s, [head]: { ...(s[head] as object | undefined), [sub]: value } } : { ...s, [head]: value }
+}
+
+export function connectorRows(states: ReturnType<typeof connectorStates>, secrets?: Secrets, provider?: string) {
   const connectors = Object.entries(states) as [ConnectorName, ConnectorState][]
-  return connectors.map(([name, state]) => ({
-    name, state: state.state, ...(state.state === 'unset' && { missing: state.missing }), ...(state.state === 'trouble' && { reason: state.reason }), step: connectorStep(name, state),
-  }))
+  return connectors.map(([name, state]) => {
+    const fields = name === 'sms' && provider ? (KEY_FIELDS.sms ?? []).filter(f => f.key.toLowerCase().startsWith(provider)) : KEY_FIELDS[name] ?? []
+    const offered = state.state === 'unset' && secrets ? fields.filter(f => !secretAtPath(secrets, f.key)) : []
+    return {
+      name, state: state.state, ...(state.state === 'unset' && { missing: state.missing }), ...(state.state === 'trouble' && { reason: state.reason }), step: connectorStep(name, state), ...(offered.length && { keys: offered }),
+    }
+  })
 }
 
 export const connectLines = (states: Record<ConnectorName, ConnectorState>) =>
