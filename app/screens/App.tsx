@@ -11,7 +11,7 @@ import { DownState, PlaceholderRows } from '../design/DownState.tsx';
 import { copyText } from '../host/prefs.ts';
 import { fetchHealth, type Health, type Runner } from '../hub-client/health.ts';
 import { openLive } from '../hub-client/live.ts';
-import { MAIN_ROW, nextWait, readSidebar, rowId, waitRow, waitingSidebar, waitsOf, type Sidebar } from '../hub-client/sidebar.ts';
+import { MAIN_ROW, nextWait, readSidebar, rowId, waitRow, waitingSidebar, waitsOf, type Sidebar, type Wait } from '../hub-client/sidebar.ts';
 import { act } from '../hub-client/chat.ts';
 import { sideParts, useNavState, type Home } from './SidebarNav.tsx';
 import { ChatScreen } from './ChatScreen.tsx';
@@ -95,7 +95,7 @@ function useAlerts(sidebar: Sidebar | undefined, complete: boolean, cards: AppCa
   const ran = useRef<Runner>(undefined);
   useEffect(() => {
     if (!sidebar || !complete) return;
-    if (notifyOn) for (const a of alertsBetween(seen.current, sidebar, seenCards.current, cards)) notify(a.title, a.body);
+    if (notifyOn) for (const a of alertsBetween(seen.current, sidebar, seenCards.current, cards)) notify(a.title, a.body, a.key);
     seen.current = sidebar;
     seenCards.current = cards;
   }, [sidebar, complete, cards, notifyOn]);
@@ -179,9 +179,20 @@ function useSettingsShortcut(openSettings: () => void) {
   }, [openSettings]);
 }
 
+function useChatOpener(sidebar: Sidebar | undefined, waits: readonly Wait[], open: (row: SideRow) => void) {
+  useEffect(() => {
+    const host = window as { kageOpenChat?: (key: string) => void };
+    host.kageOpenChat = (key: string) => {
+      if (!sidebar) return;
+      const target = waitRow(waits.find(w => w.key === key)) ?? [sidebar.pinned, ...sidebar.chats.flatMap(g => g.rows), ...sidebar.jobs, ...sidebar.kagelets].find(r => r.key === key || r.opens?.includes(key));
+      if (target) open(target);
+    };
+    return () => { delete host.kageOpenChat; };
+  }, [sidebar, waits, open]);
+}
+
 export function App() {
-  const settings = useSettings();
-  const { health, checking, trouble, check, onTrouble, onFine, retry, attempt } = useHealth();
+  const settings = useSettings(), { health, checking, trouble, check, onTrouble, onFine, retry, attempt } = useHealth();
   const { sidebar: raw, complete } = useLiveSidebar(health?.kind === 'ready', attempt, onTrouble, onFine);
   const { cards, notes, names, answered } = useInbox(health?.kind === 'ready');
   const runner = health?.kind === 'ready' ? health.runner : UNKNOWN;
@@ -218,6 +229,7 @@ export function App() {
   const row = sidebar && (liveRow ?? (openRow && !complete ? freshRow(sidebar, openRow) : remembered ?? sidebar.pinned));
   const open = (next: SideRow) => { setView('row'); setOpenRow(next); writePref('kage.open', rowId(next)); };
   useKeyboardNav(raw, cards, row, open, () => setPaletteOpen(true));
+  useChatOpener(sidebar, waits, open);
   useSettingsShortcut(() => setView('settings'));
   const side = sidebar ? sideParts({
     nav, sidebar, home: homeStatus(sidebar, waits.length), complete, awayLabel: settings.view.away.on ? 'Away' : undefined, selected: view !== 'row' || !row ? undefined : rowId(row),
