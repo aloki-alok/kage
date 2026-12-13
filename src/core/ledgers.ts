@@ -6,7 +6,16 @@ import { tsAfter } from './thread-delta.ts'
 
 export const tsvRow = (cells: (string | undefined)[]) => cells.map(c => (c ?? '').replace(/[\t\r\n]+/g, ' ')).join('\t') + '\n'
 
-type Waiting = { when: string; thread: string; link: string; what: string; kind?: string; reach?: string; who?: string; would?: string; draft?: string; like?: string }
+type Waiting = { when: string; thread: string; link: string; what: string; kind?: string; reach?: string; who?: string; would?: string; draft?: string; like?: string; options?: string[] }
+
+export function optionsOf(cell: string | undefined): string[] | undefined {
+  if (!cell) return undefined
+  let parsed: unknown
+  try { parsed = JSON.parse(cell) } catch { return undefined }
+  if (!Array.isArray(parsed) || parsed.length < 2 || parsed.length > 4) return undefined
+  const options = parsed.map(o => typeof o === 'string' ? o.trim() : '')
+  return options.every(o => o.length >= 1 && o.length <= 80) ? options : undefined
+}
 
 function closeWaiting(open: Map<string, Waiting[]>, thread: string, what: string) {
   const list = open.get(thread)
@@ -20,9 +29,10 @@ function closeWaiting(open: Map<string, Waiting[]>, thread: string, what: string
 export function openWaiting(tsv: string): Waiting[] {
   const open = new Map<string, Waiting[]>()
   for (const line of tsv.split('\n')) {
-    const [when = '', status, thread = '', link = '', what = '', kind = '', reach = '', who = '', would = '', draft = '', like = ''] = line.split('\t')
+    const [when = '', status, thread = '', link = '', what = '', kind = '', reach = '', who = '', would = '', draft = '', like = '', offered = ''] = line.split('\t')
+    const options = optionsOf(offered)
     if (status === 'answered' || status === 'expired' || status === 'sent') closeWaiting(open, thread, what)
-    else if (status === 'open') open.set(thread, [...(open.get(thread) ?? []), { when, thread, link: link === thread ? '' : link, what, ...kind && { kind, reach, who, would }, ...draft && { draft }, ...draft && like && { like } }])
+    else if (status === 'open') open.set(thread, [...(open.get(thread) ?? []), { when, thread, link: link === thread ? '' : link, what, ...kind && { kind, reach, who, would }, ...draft && { draft }, ...draft && like && { like }, ...options && { options } }])
   }
   return [...open.values()].flat()
 }
@@ -34,8 +44,8 @@ export function answeredAsk(m: { meta: { channel: string; thread_ts: string }; s
 }
 
 export function waitingRows(tsv: string, placeOf: (key: string) => string) {
-  return openWaiting(tsv).sort((a, b) => b.when.localeCompare(a.when)).map(({ when, thread, what, link, draft, like }) => ({
-    when, place: placeOf(thread), thread, what, link, ...draft && { draft }, ...draft && like && { like },
+  return openWaiting(tsv).sort((a, b) => b.when.localeCompare(a.when)).map(({ when, thread, what, link, draft, like, options }) => ({
+    when, place: placeOf(thread), thread, what, link, ...draft && { draft }, ...draft && like && { like }, ...options && { options },
   }))
 }
 

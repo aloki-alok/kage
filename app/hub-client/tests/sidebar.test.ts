@@ -62,6 +62,14 @@ test('a chat whose last step failed shows the failed mark, and a live state wins
   assert.equal(mark('closed'), 'channel')
 })
 
+test('a question with options carries them to the wait, and a question without them carries none', () => {
+  const rows = [{ when: new Date(NOW - HOUR).toISOString(), place: '#ops', thread: 'C0TEST1:1.1', what: 'Ship Friday?', options: ['Ship it Friday', 'Wait for Monday'] }, { when: new Date(NOW - 2 * HOUR).toISOString(), place: '#ops', thread: 'C0TEST1:2.2', what: 'Restart it?' }]
+  const s = readSidebar(empty, { type: 'waiting', rows }, NOW)
+  const waits = waitsOf(s, s.needs, [])
+  assert.deepEqual(waits.find(w => w.headline === 'Ship Friday?')?.options, ['Ship it Friday', 'Wait for Monday'])
+  assert.equal('options' in waits.find(w => w.headline === 'Restart it?')!, false)
+})
+
 test('Needs you lists what waits on the owner, newest first', () => {
   const rows = [
     { when: new Date(NOW - 3 * HOUR).toISOString(), place: '#ops', thread: 'C0TEST1:1.1', what: 'Retry 1,204 calls?', link: '' },

@@ -4,8 +4,8 @@ import { Skeleton } from '../design/Feedback.tsx';
 import { Button } from '../design/Button.tsx';
 import { Glyph } from '../design/Glyph.tsx';
 import { Message } from '../design/Message.tsx';
-import { AskCard, AnsweredAsk } from '../design/AskCard.tsx';
-import { ApprovalCard } from './ApprovalCard.tsx';
+import { AnsweredAsk } from '../design/AskCard.tsx';
+import { FullWait } from './QuestionCard.tsx';
 import type { AppCard, SavedFile, ThreadLine } from '../../src/core/app-contract.ts';
 import { act, dayDividers, thinking, type ChatItem } from '../hub-client/chat.ts';
 import { ageLabel, nextWait, rowId, waitRow, waitsOf, type SideRow, type Sidebar, type Wait } from '../hub-client/sidebar.ts';
@@ -209,30 +209,7 @@ export function Body({ state, items, working, pending, open, onOpen, onContinue,
 }
 
 
-function FullWait({ w, row, state, onInbox, onAnsweredCard }: { w: Wait; row: SideRow; state?: { busy?: 'send' | 'skip'; problem?: string }; onInbox: (w: Wait, action: 'send' | 'skip') => void; onAnsweredCard: (id: string) => void }) {
-  if (w.kind === 'card' && w.card) {
-    const place = w.card.place ? (w.row && rowId(w.row) !== rowId(row) ? `${w.row.title} · ${w.card.place}` : w.card.place) : w.row && rowId(w.row) !== rowId(row) ? w.row.title : undefined;
-    return <ApprovalCard card={w.card} place={place} onAnswered={onAnsweredCard} />;
-  }
-  const sending = state?.busy === 'send', skipping = state?.busy === 'skip';
-  return (
-    <AskCard
-      tag="Kage asked you"
-      age={w.at ? ageLabel(w.at, Date.now()) : undefined}
-      question={w.headline}
-      why={state?.problem}
-      actions={w.draft
-        ? <><Button tone="quiet" size="small" busy={skipping} disabled={state?.busy !== undefined} onClick={() => onInbox(w, 'skip')}>Done elsewhere</Button><Button tone="primary" size="small" busy={sending} disabled={state?.busy !== undefined} onClick={() => onInbox(w, 'send')}>Send draft</Button></>
-        : <Button tone="quiet" size="small" busy={skipping} disabled={state?.busy !== undefined} onClick={() => onInbox(w, 'skip')}>Done elsewhere</Button>}
-    >
-      {w.draft
-        ? <div><div className={styles.draftBox}>{w.draft}</div>{w.like && <p className={styles.draftLike}>Like your reply: “{w.like}”</p>}</div>
-        : <p className={styles.draftLike}>Type your answer in the box below. Kage reads it in this thread.</p>}
-    </AskCard>
-  );
-}
-
-export function Waits({ full, pointers, answered, done, row, inboxState, onInbox, onOpen, onAnsweredCard }: { full: Wait[]; pointers: Wait[]; answered: boolean; done: { id: string; label: string }[]; row: SideRow; inboxState: Record<string, { busy?: 'send' | 'skip'; problem?: string }>; onInbox: (w: Wait, action: 'send' | 'skip') => void; onOpen: (row: SideRow) => void; onAnsweredCard: (id: string) => void }) {
+export function Waits({ full, pointers, answered, done, row, inboxState, onInbox, onOpen, onAnsweredCard, draft, onPick, chatKey }: { full: Wait[]; pointers: Wait[]; answered: boolean; done: { id: string; label: string }[]; row: SideRow; inboxState: Record<string, { busy?: 'send' | 'skip'; problem?: string }>; onInbox: (w: Wait, action: 'send' | 'skip') => void; onOpen: (row: SideRow) => void; onAnsweredCard: (id: string) => void; draft: string; onPick: (text: string) => void; chatKey: string }) {
   if (!full.length && !pointers.length && !answered && !done.length) return null;
   return (
     <>
@@ -247,7 +224,7 @@ export function Waits({ full, pointers, answered, done, row, inboxState, onInbox
         </div>
       ))}
       {answered && <AnsweredAsk text="Sent" />}
-      {full.map(w => <div key={w.id} className={styles.wait}><FullWait w={w} row={row} state={inboxState[w.id]} onInbox={onInbox} onAnsweredCard={onAnsweredCard} /></div>)}
+      {full.map(w => <div key={w.id} className={styles.wait}><FullWait w={w} row={row} state={inboxState[w.id]} onInbox={onInbox} onAnsweredCard={onAnsweredCard} draft={draft} onPick={onPick} answerable={w.key === chatKey} /></div>)}
       {done.map(d => <AnsweredAsk key={`done-${d.id}`} text={d.label} />)}
     </>
   );
