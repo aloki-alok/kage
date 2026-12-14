@@ -1,16 +1,16 @@
-import { Fragment, useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Shell, type SideParts } from '../design/Shell.tsx';
 import { GlyphTile, LogoTile } from '../design/Avatar.tsx';
 import { glyphForConnector, logoFor } from '../design/logos.ts';
 import { Button } from '../design/Button.tsx';
-import { FormGroup, FormPage, FormRow } from '../design/Form.tsx';
+import { FormPage, FormRow } from '../design/Form.tsx';
 import { Switch } from '../design/Switch.tsx';
 import { CommandChip } from '../design/CommandChip.tsx';
 import { copyText } from '../host/prefs.ts';
 import type { SettingsState } from './useSettings.ts';
 import { Skeleton, Banner } from '../design/Feedback.tsx';
 import { Spinner } from '../design/Mark.tsx';
-import { connectConnector, connectorNote, connectorSections, disconnectConnector, fetchConnectors, rowEnd, saveConnectorKey, type ConnectorState, type ConnectorView } from '../hub-client/connectors.ts';
+import { connectConnector, connectorNote, connectorSections, disconnectConnector, fetchConnectors, rowEnd, saveConnectorKey, stateWord, type ConnectorState, type ConnectorView } from '../hub-client/connectors.ts';
 import { ageLabel } from '../hub-client/sidebar.ts';
 import { WhatsappLink } from './WhatsappLink.tsx';
 import styles from './Connectors.module.css';
@@ -78,9 +78,16 @@ function useConnecting(list: ConnectorView[] | 'failed' | undefined) {
   return { waiting: Object.keys(started), timedOut, why, connect, cancel, disconnect };
 }
 
-type RowProps = { c: ConnectorView; now: number; waiting: boolean; timedOut: boolean; onConnect: (name: string) => void; onDisconnect: (name: string) => void; onCancel: (name: string) => void; onLink: () => void };
+type CardProps = { c: ConnectorView; now: number; waiting: boolean; timedOut: boolean; onConnect: (name: string) => void; onDisconnect: (name: string) => void; onCancel: (name: string) => void; onLink: () => void; onSaved: () => void; below?: ReactNode };
 
-function Row({ c, now, waiting, timedOut, onConnect, onDisconnect, onCancel, onLink }: RowProps) {
+function pillOf(c: ConnectorView): { text: string; tone?: 'ok' | 'bad' } {
+  if (c.state === 'trouble') return { text: 'Having trouble', tone: 'bad' };
+  if (c.state === 'on') return { text: stateWord(c.name, 'on', 'On'), tone: 'ok' };
+  if (c.state === 'off') return { text: 'Off' };
+  return { text: stateWord(c.name, 'unset', 'Not set up') };
+}
+
+function ConnectorCard({ c, now, waiting, timedOut, onConnect, onDisconnect, onCancel, onLink, onSaved, below }: CardProps) {
   const heard = c.heard ? `heard ${ageLabel(c.heard, now)}${/^\d+[mh]$/.test(ageLabel(c.heard, now)) ? ' ago' : ''}` : undefined;
   const problem = c.problem ? `${c.problem}${c.failed > 0 ? ` (${c.failed} failed in the last hour)` : ''}` : undefined;
   const logo = logoFor(c.name);
@@ -88,17 +95,25 @@ function Row({ c, now, waiting, timedOut, onConnect, onDisconnect, onCancel, onL
   const end = rowEnd(c);
   const button = 'button' in end ? end.button : undefined;
   const command = !button && c.step ? /(kage (?:connector|tunnel|doctor|setup)[^\n]*)$/.exec(c.step)?.[1] : undefined;
+  const pill = pillOf(c);
+  const desc = problem ?? c.step ?? connectorNote(c.name, c.state);
   return (
-    <FormRow lead={tile} label={c.title} description={problem ?? c.step ?? connectorNote(c.name, c.state)} tone={c.state === 'trouble' ? 'trouble' : undefined}>
+    <div className={styles.card}>
+      <div className={styles.cardTop}>{tile}<b>{c.title}</b></div>
+      {(desc || heard) && <p className={styles.cardDesc}>{desc}{desc && heard ? ' · ' : ''}{heard}</p>}
       {command && <CommandChip command={command} copy={copyText} />}
-      {button && !waiting && !timedOut && <Button onClick={() => (button.action === 'link' ? onLink() : button.action === 'disconnect' ? onDisconnect(c.name) : onConnect(c.name))}>{button.label}</Button>}
-      {button && waiting && <span className={styles.state}><Spinner cell={2} />Waiting</span>}
-      {button && waiting && <Button tone="quiet" size="small" onClick={() => onCancel(c.name)}>Cancel</Button>}
-      {timedOut && <span className={styles.state}>Timed out</span>}
-      {timedOut && <Button size="small" onClick={() => onConnect(c.name)}>Try again</Button>}
-      {timedOut && <Button tone="quiet" size="small" onClick={() => onCancel(c.name)}>Dismiss</Button>}
-      {'word' in end && <span className={styles.state}>{end.word}{heard ? ` · ${heard}` : ''}</span>}
-    </FormRow>
+      {c.keys && <KeyFields c={c} onSaved={onSaved} />}
+      <div className={styles.cardFoot}>
+        <span className={pill.tone ? styles[`pill-${pill.tone}`] : styles.pill}>{pill.text}</span>
+        {button && !waiting && !timedOut && <Button tone={button.action === 'disconnect' ? 'quiet' : undefined} onClick={() => (button.action === 'link' ? onLink() : button.action === 'disconnect' ? onDisconnect(c.name) : onConnect(c.name))}>{button.label}</Button>}
+        {button && waiting && <span className={styles.state}><Spinner cell={2} />Waiting</span>}
+        {button && waiting && <Button tone="quiet" size="small" onClick={() => onCancel(c.name)}>Cancel</Button>}
+        {timedOut && <span className={styles.state}>Timed out</span>}
+        {timedOut && <Button size="small" onClick={() => onConnect(c.name)}>Try again</Button>}
+        {timedOut && <Button tone="quiet" size="small" onClick={() => onCancel(c.name)}>Dismiss</Button>}
+      </div>
+      {below}
+    </div>
   );
 }
 
@@ -120,15 +135,22 @@ function KeyFields({ c, onSaved }: { c: ConnectorView; onSaved: () => void }) {
     } else setNote({ key: field.key, text: got.why, bad: true });
   }
   return (
-    <>
-      {c.keys!.map(field => (
-        <FormRow key={field.key} label={field.label} description="Paste it here. Kage saves it on this Mac only.">
-          <input className={styles.keyInput} type="password" autoComplete="off" spellCheck={false} value={values[field.key] ?? ''} placeholder="Paste the key" aria-label={field.label} disabled={busy !== undefined} onChange={event => setValues(v => ({ ...v, [field.key]: event.target.value }))} onKeyDown={event => { if (event.key === 'Enter') void save(field); }} />
-          <Button size="small" busy={busy === field.key} disabled={busy !== undefined || !(values[field.key] ?? '').trim()} onClick={() => void save(field)}>Save</Button>
-          {note?.key === field.key && <span className={note.bad ? styles.keyError : styles.keySaved}>{note.text}</span>}
-        </FormRow>
-      ))}
-    </>
+    <div className={styles.keys}>
+      <p className={styles.keysNote}>Paste it here. Kage saves it on this Mac only.</p>
+      {c.keys!.map(field => {
+        const id = `key-${c.name}-${field.key.replaceAll('.', '-')}`;
+        return (
+          <div key={field.key} className={styles.keyField}>
+            <label htmlFor={id}>{field.label}</label>
+            <div className={styles.keyRow}>
+              <input id={id} className={styles.keyInput} type="password" autoComplete="off" spellCheck={false} value={values[field.key] ?? ''} placeholder="Paste the key" disabled={busy !== undefined} onChange={event => setValues(v => ({ ...v, [field.key]: event.target.value }))} onKeyDown={event => { if (event.key === 'Enter') void save(field); }} />
+              <Button size="small" busy={busy === field.key} disabled={busy !== undefined || !(values[field.key] ?? '').trim()} onClick={() => void save(field)}>Save</Button>
+            </div>
+            {note?.key === field.key && <span className={note.bad ? styles.keyError : styles.keySaved}>{note.text}</span>}
+          </div>
+        );
+      })}
+    </div>
   );
 }
 
@@ -158,15 +180,14 @@ export function Connectors({ side, settings }: { side: SideParts; settings: Sett
         {list === undefined && <Skeleton lines={[70, 60, 75, 55]} />}
         {list === 'failed' && <div className={styles.banner}><Banner>Could not load connectors. kage tries again in a few seconds.</Banner></div>}
         {Array.isArray(list) && connectorSections(list).map(s => (
-          <FormGroup key={s.title} title={s.title}>
-            {s.rows.map(c => (
-              <Fragment key={c.name}>
-                <Row c={c} now={now} waiting={waiting.includes(c.name)} timedOut={timedOut.includes(c.name)} onConnect={name => void connect(name)} onDisconnect={name => void disconnect(name)} onCancel={cancel} onLink={() => setLinking(true)} />
-                {c.keys && <KeyFields c={c} onSaved={refresh} />}
-                {c.name === 'google' && c.state === 'on' && <MailWatch settings={settings} />}
-              </Fragment>
-            ))}
-          </FormGroup>
+          <section key={s.title} className={styles.section}>
+            <h2 className={styles.groupTitle}>{s.title}</h2>
+            <div className={styles.grid}>
+              {s.rows.map(c => (
+                <ConnectorCard key={c.name} c={c} now={now} waiting={waiting.includes(c.name)} timedOut={timedOut.includes(c.name)} onConnect={name => void connect(name)} onDisconnect={name => void disconnect(name)} onCancel={cancel} onLink={() => setLinking(true)} onSaved={refresh} below={c.name === 'google' && c.state === 'on' ? <MailWatch settings={settings} /> : undefined} />
+              ))}
+            </div>
+          </section>
         ))}
       </FormPage>
       {linking && <WhatsappLink onClose={closeLink} onDone={closeLink} />}
