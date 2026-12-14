@@ -123,6 +123,41 @@ export async function saveConnectorKey(connector: string, key: string, value: st
   return { ok: true, text };
 }
 
+const NEED_LABELS: Record<string, string> = {
+  telnyxApiKey: 'your Telnyx API key',
+  twilioAuthToken: 'your Twilio auth token',
+  'connectors.sms.from': 'the number Kage texts from',
+  'connectors.sms.publicUrl': 'its public web address',
+  'connectors.sms.accountSid': 'your Twilio account SID',
+  'connectors.sms.telnyxPublicKey': 'the Telnyx public key',
+  'connectors.email.address': 'the address people write to',
+  'connectors.email.queue': 'the mail queue address',
+  'connectors.email.ownerEmail': 'your own email address',
+};
+const DISPLAY: Record<string, string> = { sms: 'SMS', github: 'GitHub', browser: 'Chrome' };
+
+const needLabel = (key: string) => NEED_LABELS[key] ?? (key.split('.').at(-1) ?? key).replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
+
+function wordsOnly(text: string): string {
+  return text.replace(/\s*(run )?kage (connector|tunnel|doctor|setup)[^\n]*/gi, '').replace(/\s+/g, ' ').replace(/[\s:]+$/, '').trim();
+}
+
+export function guidanceOf(c: Pick<ConnectorView, 'name' | 'state' | 'step' | 'problem'>): string | undefined {
+  if (c.problem) return wordsOnly(c.problem);
+  const step = c.step?.trim();
+  if (!step) return undefined;
+  const needs = /^needs (.+): run kage connector on \w+ in a terminal to be asked/.exec(step);
+  if (needs) {
+    const labels = needs[1]!.split(/, | and /).map(s => needLabel(s.trim()));
+    const list = labels.length > 1 ? `${labels.slice(0, -1).join(', ')}, and ${labels.at(-1)}` : labels[0];
+    return `Needs ${list}. Setup walks you through ${labels.length > 1 ? 'each one' : 'it'}, then Kage turns ${DISPLAY[c.name] ?? sourceOf(c.name)} on.`;
+  }
+  if (/^run kage connector on \w+ to turn it back on$/.test(step)) return 'It is off. Turn it back on when you are ready.';
+  if (step === 'run kage connector on github') return 'Create the GitHub app once. Kage opens GitHub for you and saves its keys itself.';
+  if (step === 'run kage connector on browser') return 'Pair the Chrome extension once. Kage prepares it for you.';
+  return /kage (connector|tunnel|doctor|setup)\b/.test(step) ? wordsOnly(step) : step;
+}
+
 export async function disconnectConnector(connector: string): Promise<{ ok: true } | { ok: false; why: string }> {
   const got = await writeTo('/api/act/disconnect', { connector });
   return got.ok ? { ok: true } : got;

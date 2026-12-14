@@ -5,12 +5,10 @@ import { glyphForConnector, logoFor } from '../design/logos.ts';
 import { Button } from '../design/Button.tsx';
 import { FormPage, FormRow } from '../design/Form.tsx';
 import { Switch } from '../design/Switch.tsx';
-import { CommandChip } from '../design/CommandChip.tsx';
-import { copyText } from '../host/prefs.ts';
 import type { SettingsState } from './useSettings.ts';
 import { Skeleton, Banner } from '../design/Feedback.tsx';
 import { Spinner } from '../design/Mark.tsx';
-import { connectConnector, connectorNote, connectorSections, disconnectConnector, fetchConnectors, rowEnd, saveConnectorKey, stateWord, type ConnectorState, type ConnectorView } from '../hub-client/connectors.ts';
+import { connectConnector, connectorNote, connectorSections, disconnectConnector, fetchConnectors, guidanceOf, rowEnd, saveConnectorKey, stateWord, type ConnectorState, type ConnectorView } from '../hub-client/connectors.ts';
 import { ageLabel } from '../hub-client/sidebar.ts';
 import { WhatsappLink } from './WhatsappLink.tsx';
 import styles from './Connectors.module.css';
@@ -89,19 +87,17 @@ function pillOf(c: ConnectorView): { text: string; tone?: 'ok' | 'bad' } {
 
 function ConnectorCard({ c, now, waiting, timedOut, onConnect, onDisconnect, onCancel, onLink, onSaved, below }: CardProps) {
   const heard = c.heard ? `heard ${ageLabel(c.heard, now)}${/^\d+[mh]$/.test(ageLabel(c.heard, now)) ? ' ago' : ''}` : undefined;
-  const problem = c.problem ? `${c.problem}${c.failed > 0 ? ` (${c.failed} failed in the last hour)` : ''}` : undefined;
   const logo = logoFor(c.name);
   const tile = logo ? <LogoTile src={logo} size={28} /> : <GlyphTile name={glyphForConnector(c.name) ?? GLYPH[c.state]} size={28} />;
   const end = rowEnd(c);
   const button = 'button' in end ? end.button : undefined;
-  const command = !button && c.step ? /(kage (?:connector|tunnel|doctor|setup)[^\n]*)$/.exec(c.step)?.[1] : undefined;
   const pill = pillOf(c);
-  const desc = problem ?? c.step ?? connectorNote(c.name, c.state);
+  const guided = guidanceOf(c);
+  const desc = (guided && c.problem && c.failed > 0 ? `${guided} (${c.failed} failed in the last hour)` : guided) ?? connectorNote(c.name, c.state);
   return (
     <div className={styles.card}>
       <div className={styles.cardTop}>{tile}<b>{c.title}</b></div>
       {(desc || heard) && <p className={styles.cardDesc}>{desc}{desc && heard ? ' · ' : ''}{heard}</p>}
-      {command && <CommandChip command={command} copy={copyText} />}
       {c.keys && <KeyFields c={c} onSaved={onSaved} />}
       <div className={styles.cardFoot}>
         <span className={pill.tone ? styles[`pill-${pill.tone}`] : styles.pill}>{pill.text}</span>
