@@ -14,13 +14,13 @@
 }
 .toast {
   display: flex; align-items: center; gap: 14px; padding: 10px 12px 10px 16px;
-  border-radius: 12px; background: var(--text); color: var(--bg); font-size: 13.5px;
-  box-shadow: var(--toast-shadow);
+  border-radius: 12px; background: var(--bg); color: var(--text); font-size: 13.5px;
+  box-shadow: var(--menu-shadow);
   animation: rise 300ms var(--ease);
 }
 .toast[data-state=closed] { animation: fade 200ms ease-in reverse forwards; }
 .toast[data-swipe=move] { translate: 0 var(--radix-toast-swipe-move-y); }
-.toastMark span[data-kind] { color: var(--bg); }
+.toastMark span[data-kind] { color: var(--text-2); }
 .toastText { min-width: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 
 @keyframes appear { from { opacity: 0; scale: 0.97; } }
