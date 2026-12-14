@@ -158,6 +158,12 @@ export function readSidebar(before: Sidebar, answer: unknown, now: number): Side
   }
 }
 
+export function seenMark(atEnd: boolean, firstLoad: boolean, maxAt: number, floor: number): number | undefined {
+  if (!atEnd && !firstLoad) return undefined;
+  const mark = Math.max(maxAt, floor);
+  return mark > 0 ? mark : undefined;
+}
+
 export const rowId = (row: SideRow) => (row.kind === 'needs' ? `needs:${row.key}:${row.title}` : `${row.kind}:${row.key}`);
 const MATCHES_SHOWN = 50;
 

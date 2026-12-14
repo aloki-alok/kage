@@ -4,6 +4,7 @@ import type { ChatEntry } from '../../../src/core/app-contract.ts'
 import { MAIN_CHAT, type AppCard } from '../../../src/core/app-contract.ts'
 import { cardsIn, chatItems, earlierJoin, joinPage, readCards, readChatPage, readAct, readNotes, thinking, whyRefused, dayDividers, type ChatItem, type ChatLog } from '../chat.ts'
 import { readUpload } from '../upload.ts'
+import { seenMark } from '../sidebar.ts'
 
 const S = 1_000
 const asked = (text: string, at = 0): ChatEntry => ({ kind: 'asked', at, text })
@@ -16,6 +17,14 @@ test('a result carries its screenshots to the step, and a malformed shots list d
   assert.deepEqual(work.kind === 'work' && work.steps[0]!.result?.shots, ['shots/ab12cd34ef56ab78.png'])
   const read = readChatPage(200, { session: 's1', next: 1, from: 0, entries: [shotResult, { ...shotResult, shots: ['../etc/passwd'] }, { ...shotResult, shots: 'shots/x.png' }] })
   assert.equal(read.kind === 'page' && read.page.entries.length, 1)
+})
+
+test('the seen mark advances on the first load or at the end, takes the sidebar floor when it is newer, and holds while scrolled up', () => {
+  assert.equal(seenMark(true, false, 100, 50), 100)
+  assert.equal(seenMark(false, true, 100, 50), 100)
+  assert.equal(seenMark(false, false, 100, 50), undefined)
+  assert.equal(seenMark(true, false, 80, 120), 120)
+  assert.equal(seenMark(true, false, 0, 0), undefined)
 })
 
 test('a run of steps folds into one line that counts what Kage did, with each step and its result kept for the details', () => {
