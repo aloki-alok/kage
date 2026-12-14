@@ -8,7 +8,7 @@ import { AnsweredAsk } from '../design/AskCard.tsx';
 import { FullWait } from './QuestionCard.tsx';
 import type { AppCard, SavedFile, ThreadLine } from '../../src/core/app-contract.ts';
 import { act, dayDividers, thinking, type ChatItem } from '../hub-client/chat.ts';
-import { ageLabel, nextWait, rowId, waitRow, waitsOf, type SideRow, type Sidebar, type Wait } from '../hub-client/sidebar.ts';
+import { ageLabel, nextWait, rowId, seenMark, waitRow, waitsOf, type SideRow, type Sidebar, type Wait } from '../hub-client/sidebar.ts';
 import type { ChatState } from './useChatLog.ts';
 import { writePref } from '../host/prefs.ts';
 import styles from './App.module.css';
@@ -153,9 +153,9 @@ function useEarlierOnScroll(state: ChatState & { earlier: () => void }) {
   return { top, load };
 }
 
-type BodyProps = { state: ChatState & { earlier: () => void }; items: ChatItem[]; working: boolean; pending?: { text: string; held?: true }; open?: string; onOpen: (key: string) => void; onContinue?: (detail: string) => void; before?: ReactNode; after: ReactNode[]; names: Names; quiet?: string; waiting?: number; seenAt?: number; seenKey?: string };
+type BodyProps = { state: ChatState & { earlier: () => void }; items: ChatItem[]; working: boolean; pending?: { text: string; held?: true }; open?: string; onOpen: (key: string) => void; onContinue?: (detail: string) => void; before?: ReactNode; after: ReactNode[]; names: Names; quiet?: string; waiting?: number; seenAt?: number; seenKey?: string; seenFloor?: number };
 
-export function Body({ state, items, working, pending, open, onOpen, onContinue, before, after, names, quiet, waiting = 0, seenAt = 0, seenKey }: BodyProps) {
+export function Body({ state, items, working, pending, open, onOpen, onContinue, before, after, names, quiet, waiting = 0, seenAt = 0, seenKey, seenFloor = 0 }: BodyProps) {
   const busy = Boolean(state.log) && thinking(items, working, pending && { held: pending.held === true });
   const { end, away, jump, atEnd } = useStickToEnd(items.length + (pending ? 1 : 0) + after.length + (busy ? 1 : 0), pending);
   const earlier = useEarlierOnScroll(state);
@@ -169,11 +169,13 @@ export function Body({ state, items, working, pending, open, onOpen, onContinue,
     if (waiting > prev.waiting) setLiveMsg(`Kage needs you. ${waiting} waiting.`);
     prevLive.current = { n: items.length, waiting };
   }, [items.length, waiting]);
+  const markedFor = useRef('');
   useEffect(() => {
-    if (!seenKey || !atEnd.current) return;
-    const maxAt = Math.max(0, ...items.map(i => ('at' in i ? i.at : 0)));
-    if (maxAt) writePref(`kage.seen.${seenKey}`, String(maxAt));
-  }, [items.length, seenKey]);
+    if (!seenKey || !items.length) return;
+    const first = markedFor.current !== seenKey;
+    const mark = seenMark(atEnd.current, first, Math.max(0, ...items.map(i => ('at' in i ? i.at : 0))), seenFloor);
+    if (mark) { writePref(`kage.seen.${seenKey}`, String(mark)); markedFor.current = seenKey; }
+  }, [items.length, seenKey, seenFloor]);
   return (
     <>
       <div aria-live="polite" className={styles.srOnly}>{liveMsg}</div>
