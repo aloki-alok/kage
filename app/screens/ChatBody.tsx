@@ -10,6 +10,7 @@ import type { AppCard, SavedFile, ThreadLine } from '../../src/core/app-contract
 import { act, dayDividers, thinking, type ChatItem } from '../hub-client/chat.ts';
 import { ageLabel, nextWait, rowId, seenMark, waitRow, waitsOf, type SideRow, type Sidebar, type Wait } from '../hub-client/sidebar.ts';
 import type { ChatState } from './useChatLog.ts';
+import { useWorkOpen } from './useWorkOpen.ts';
 import { writePref } from '../host/prefs.ts';
 import styles from './App.module.css';
 
@@ -66,7 +67,7 @@ function Summary({ text, names }: { text: string; names: Names }) {
 
 type Burst = { head: boolean; tight: boolean; time?: string };
 
-function Item({ item, open, onOpen, names, burst, onContinue }: { item: ChatItem; open: boolean; onOpen: (key: string) => void; names: Names; burst?: Burst; onContinue?: (detail: string) => void }) {
+function Item({ item, open, showSteps = false, onOpen, names, burst, onContinue }: { item: ChatItem; open: boolean; showSteps?: boolean; onOpen: (key: string) => void; names: Names; burst?: Burst; onContinue?: (detail: string) => void }) {
   switch (item.kind) {
     case 'asked': return <Asked text={item.text} who={item.who} files={item.files} before={item.before} />;
     case 'sent': return <Attachments files={[attachment(item)]} side="start" />;
@@ -80,6 +81,16 @@ function Item({ item, open, onOpen, names, burst, onContinue }: { item: ChatItem
       return (
         <div>
           <StepLine state={item.state} text={item.summary} took={item.took} lines={item.steps.map(s => s.title || s.tool)} open={open} onOpen={() => onOpen(item.key)} />
+          {showSteps && item.state !== 'live' && (
+            <div className={styles.stepRows}>
+              {item.steps.slice(-6).map(s => (
+                <div key={s.id} className={styles.stepRow}>
+                  <span>{s.title || s.tool}</span>
+                  {s.result?.text && <code className={s.result.failed ? styles.stepFailed : undefined}>{s.result.text.split('\n')[0]}</code>}
+                </div>
+              ))}
+            </div>
+          )}
           {open && shots.length > 0 && <Attachments files={shots.map(ref => ({ name: ref.split('/').at(-1)!, picture: `/api/file?ref=${encodeURIComponent(ref)}` }))} side="start" />}
           {detail && <p className={styles.failedNote}>{detail}</p>}
           {item.state === 'failed' && onContinue && <Button tone="quiet" size="small" onClick={() => onContinue(detail ?? '')}>Continue from here</Button>}
@@ -162,6 +173,7 @@ export function Body({ state, items, working, pending, open, onOpen, onContinue,
   const days = dayDividers(items);
   const newKey = seenAt ? items.find((item, i) => i > 0 && 'at' in item && item.at > seenAt)?.key : undefined;
   const [liveMsg, setLiveMsg] = useState('');
+  const { lastWorkKey, workOpen, onWork } = useWorkOpen(items, open, onOpen);
   const prevLive = useRef({ n: items.length, waiting });
   useEffect(() => {
     const prev = prevLive.current;
@@ -193,7 +205,7 @@ export function Body({ state, items, working, pending, open, onOpen, onContinue,
           <Fragment key={item.key}>
             {day && <div className={styles.day}>{day}</div>}
             {newKey === item.key && <div className={styles.day}>New since you left</div>}
-            <Item item={item} open={open === item.key} onOpen={onOpen} names={names} burst={burst} onContinue={onContinue} />
+            <Item item={item} open={workOpen(item)} showSteps={open === undefined && item.key === lastWorkKey} onOpen={onWork} names={names} burst={burst} onContinue={onContinue} />
           </Fragment>
         );
       })}
