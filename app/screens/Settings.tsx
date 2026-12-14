@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Shell, type SideParts } from '../design/Shell.tsx';
 import { Mark, type MarkKind } from '../design/Mark.tsx';
 import { Button } from '../design/Button.tsx';
@@ -156,8 +156,40 @@ function AppearanceGroup() {
 
 type SettingsProps = { side: SideParts; settings: SettingsState; runner: Runner; checking: boolean; onCheck: () => void; onWelcome: () => void };
 
+const SECTION_VALUES = ['you', 'kage', 'look'] as const;
+type Section = (typeof SECTION_VALUES)[number];
+const SECTIONS: { value: Section; label: string }[] = [
+  { value: 'you', label: 'You' },
+  { value: 'kage', label: 'Kage' },
+  { value: 'look', label: 'Look' },
+];
+
+function useSectionSpy(active: boolean): [Section, (section: Section) => void] {
+  const [section, setSection] = useState<Section>('you');
+  useEffect(() => {
+    if (!active) return;
+    const sections = SECTION_VALUES.map(v => document.getElementById(`settings-${v}`)).filter((el): el is HTMLElement => el !== null);
+    if (!sections.length) return;
+    const watch = new IntersectionObserver(entries => {
+      for (const entry of entries) if (entry.isIntersecting) setSection(entry.target.id.replace('settings-', '') as Section);
+    }, { root: sections[0]!.closest('[data-scroller]'), rootMargin: '-10% 0px -75% 0px' });
+    sections.forEach(el => watch.observe(el));
+    return () => watch.disconnect();
+  }, [active]);
+  return [section, setSection];
+}
+
+function jumpTo(section: Section) {
+  const el = document.getElementById(`settings-${section}`);
+  if (!el) return;
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  el.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+}
+
 export function Settings({ side, settings, runner, checking, onCheck, onWelcome }: SettingsProps) {
   const { view, loaded, loadFailed, saving, savedNote, retry, why, change, forget } = settings;
+  const shown = loaded && !loadFailed;
+  const [section, setSection] = useSectionSpy(shown);
   return (
     <Shell side={side} title="Settings" sub={`${view.kageName} on this Mac`}>
       <FormPage>
@@ -165,19 +197,28 @@ export function Settings({ side, settings, runner, checking, onCheck, onWelcome 
         {(saving || savedNote) && <p aria-live="polite" style={{ fontSize: 12.5, color: 'var(--text-3)', margin: '0 0 10px' }}>{saving ? 'Saving…' : savedNote}</p>}
         {!loaded && <Skeleton lines={[60, 80, 70]} />}
         {loaded && loadFailed && <Banner>Could not load your settings. Nothing was changed. <Button size="small" onClick={() => void retry()}>Try again</Button></Banner>}
-        {loaded && !loadFailed && (
+        {shown && (
           <>
-            <ProfileGroup key={`p:${view.ownerName}:${view.phone}`} view={view} change={change} saving={saving} />
-            <ShadowGroup key={`s:${view.kageName}`} view={view} change={change} saving={saving} />
-            <ChannelGroup view={view} change={change} saving={saving} />
-            <FactsGroup view={view} forget={forget} />
-            <ClaudeGroup view={view} runner={runner} checking={checking} onCheck={onCheck} />
-            <AppearanceGroup />
-            <FormGroup title="Welcome">
-              <FormRow label="Show the welcome again" description="Go through the first-run steps again. Nothing is saved.">
-                <Button onClick={onWelcome}>Show</Button>
-              </FormRow>
-            </FormGroup>
+            <div className={styles.segBar}>
+              <Segmented label="Settings sections" options={SECTIONS} value={section} onChange={next => { setSection(next); jumpTo(next); }} />
+            </div>
+            <div id="settings-you" className={styles.anchor}>
+              <ProfileGroup key={`p:${view.ownerName}:${view.phone}`} view={view} change={change} saving={saving} />
+              <ShadowGroup key={`s:${view.kageName}`} view={view} change={change} saving={saving} />
+              <ChannelGroup view={view} change={change} saving={saving} />
+              <FactsGroup view={view} forget={forget} />
+            </div>
+            <div id="settings-kage" className={styles.anchor}>
+              <ClaudeGroup view={view} runner={runner} checking={checking} onCheck={onCheck} />
+            </div>
+            <div id="settings-look" className={styles.anchor}>
+              <AppearanceGroup />
+              <FormGroup title="Welcome">
+                <FormRow label="Show the welcome again" description="Go through the first-run steps again. Nothing is saved.">
+                  <Button onClick={onWelcome}>Show</Button>
+                </FormRow>
+              </FormGroup>
+            </div>
           </>
         )}
       </FormPage>
