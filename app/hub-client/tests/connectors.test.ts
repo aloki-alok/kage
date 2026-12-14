@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { connectConnector, connectLabel, connectorNote, connectorSections, readConnectors, rowEnd, stateWord } from '../connectors.ts'
+import { connectConnector, connectLabel, connectorNote, connectorSections, guidanceOf, readConnectors, rowEnd, stateWord } from '../connectors.ts'
 
 test('each connector shows one state from its setup and its health, carrying the hub next step when a row needs one', () => {
   const setup = { rows: [
@@ -29,6 +29,17 @@ test('each connector shows one state from its setup and its health, carrying the
     { name: 'jev', title: 'Jev', state: 'on', failed: 0 },
     { name: 'slack', title: 'Slack', state: 'on', failed: 0 },
   ])
+})
+
+test('guidance says what is missing and what happens next, in words, with no terminal command', () => {
+  assert.equal(guidanceOf({ name: 'sms', state: 'unset', step: 'needs telnyxApiKey: run kage connector on sms in a terminal to be asked (docs/settings.md, "SMS")' }), 'Needs your Telnyx API key. Setup walks you through it, then Kage turns SMS on.')
+  assert.equal(guidanceOf({ name: 'sms', state: 'unset', step: 'needs connectors.sms.from and connectors.sms.publicUrl and telnyxApiKey: run kage connector on sms in a terminal to be asked (docs/settings.md, "SMS")' }), 'Needs the number Kage texts from, its public web address, and your Telnyx API key. Setup walks you through each one, then Kage turns SMS on.')
+  assert.equal(guidanceOf({ name: 'browser', state: 'off', step: 'run kage connector on browser to turn it back on' }), 'It is off. Turn it back on when you are ready.')
+  assert.equal(guidanceOf({ name: 'github', state: 'unset', step: 'run kage connector on github' }), 'Create the GitHub app once. Kage opens GitHub for you and saves its keys itself.')
+  assert.equal(guidanceOf({ name: 'browser', state: 'unset', step: 'run kage connector on browser' }), 'Pair the Chrome extension once. Kage prepares it for you.')
+  assert.equal(guidanceOf({ name: 'slack', state: 'unset', step: 'connect it from the Kage app, or in docs/settings.md, "Slack and identity"' }), 'connect it from the Kage app, or in docs/settings.md, "Slack and identity"')
+  assert.equal(guidanceOf({ name: 'sms', state: 'trouble', problem: 'Its bridge is not answering' }), 'Its bridge is not answering')
+  assert.equal(guidanceOf({ name: 'voice', state: 'on', step: '' }), undefined)
 })
 
 test('a row names the keys a person can paste for it, and a malformed list is dropped', () => {
