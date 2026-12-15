@@ -137,3 +137,9 @@ test('a carried chat is answered under either id of that person until the owner 
   await hears({ from: '1203630000@g.us' })
   assert.equal(s.sent.length, 3)
 })
+
+test('a bridge that gives the same full page of contacts every time still ends the search', { timeout: 5_000 }, async () => {
+  const page = Array.from({ length: 500 }, (_, i) => ({ id: `1555${String(i).padStart(7, '0')}@c.us`, name: `Test ${i}`, pushname: '' }))
+  const s = ownerDesk({ answers: { '/api/contacts/all': page } })
+  assert.equal((await s.desk.find('test 7')).kind, 'one')
+})

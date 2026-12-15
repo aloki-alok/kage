@@ -94,11 +94,12 @@ async function phoneForm(ch: Chats, c: WaChat): Promise<WaChat> {
 }
 
 async function allContacts(ch: Chats) {
-  const all = []
+  const all = new Map<string, ReturnType<typeof readContacts>[number]>()
   for (let offset = 0; ; offset += CONTACT_PAGE) {
     const page: unknown = await api(ch, `/api/contacts/all?session=default&limit=${CONTACT_PAGE}&offset=${offset}`)
-    all.push(...readContacts(page))
-    if (!Array.isArray(page) || page.length < CONTACT_PAGE) return all
+    const before = all.size
+    for (const c of readContacts(page)) all.set(c.id, c)
+    if (!Array.isArray(page) || page.length < CONTACT_PAGE || all.size === before) return [...all.values()]
   }
 }
 
