@@ -241,7 +241,7 @@ export function Waits({ full, pointers, answered, done, row, inboxState, onInbox
         </div>
       ))}
       {answered && <AnsweredAsk text="Sent" />}
-      {full.map(w => <div key={w.id} className={styles.wait}><FullWait w={w} row={row} state={inboxState[w.id]} onInbox={onInbox} onAnsweredCard={onAnsweredCard} draft={draft} onPick={onPick} answerable={w.key === chatKey} /></div>)}
+      {full.map(w => <div key={w.id} className={styles.wait}><FullWait w={w} row={row} state={inboxState[w.id]} onInbox={onInbox} onAnsweredCard={onAnsweredCard} onOpen={onOpen} draft={draft} onPick={onPick} answerable={w.key === chatKey} /></div>)}
       {done.map(d => <AnsweredAsk key={`done-${d.id}`} text={d.label} />)}
     </>
   );

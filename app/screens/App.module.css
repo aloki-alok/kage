@@ -65,8 +65,14 @@
   background: var(--orange-soft); color: var(--orange-text); font-size: 13px; line-height: 1.45;
 }
 .waitsHead { font-size: 12.5px; font-weight: 600; color: var(--text-2); margin: 18px 0 10px; }
-.draftBox { background: var(--well); border-radius: 10px; padding: 10px 12px; font-size: 13.5px; line-height: 1.5; margin-top: 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .draftLike { color: var(--text-3); font-size: 12.5px; margin-top: 6px; }
+.askRow { display: flex; flex-direction: column; gap: 10px; background: light-dark(#ffffff, #211e1a); border-radius: 12px; box-shadow: inset 0 0 0 1px var(--hair); padding: 12px 14px; }
+.askMain { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.askText { flex: 1; min-width: 0; }
+.askText b { display: block; font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.askText span { display: block; font-size: 12.5px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
+.askActions { display: flex; gap: 8px; flex: none; flex-wrap: wrap; justify-content: flex-end; }
+.askProblem { color: var(--orange-text); font-size: 12.5px; margin: 0; }
 .stepRows { margin: 2px 0 12px 30px; }
 .stepRow { display: flex; justify-content: space-between; gap: 16px; padding: 5px 0; border-top: 1px solid var(--hair); font-size: 13px; color: var(--text-2); }
 .stepRow:first-child { border-top: 0; }
