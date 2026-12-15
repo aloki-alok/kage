@@ -173,14 +173,14 @@ const postHeard = (k: Slack, m: SlackMessage, said: string) =>
 async function onMessage(k: Slack, m: SlackMessage, failed: (task: Task) => Promise<boolean>) {
   const { o, ids } = k
   if (isChannelPost(k, m)) try { o.hub.channelPost?.(postOf(k, m)) } catch (e) { log('channel post hook failed', e) }
-  if (await k.follow?.heard(m)) return
+  const t = classify(m, ids, cardOf(k, m), m.thread_ts ? o.hub.kageletsIn?.(m.channel, m.thread_ts) ?? [] : [])
+  if (t.kind !== 'kagelet-ask' && await k.follow?.heard(m)) return
   k.afk?.heard(m)
   const spoke = m.user === ids.owner && typedByPerson(m) && m.channel !== ids.botDm ? ownerReplyAt(m, { replayed: k.replaying.has(m.ts), now: Date.now() }) : undefined
   if (spoke) o.hub.ownerSpoke?.(spoke)
   const mention = mentionEvent(m, ids)
   if (mention) o.hub.mention?.(mention)
   const thread = `${m.channel}:${m.thread_ts ?? m.ts}`
-  const t = classify(m, ids, cardOf(k, m), m.thread_ts ? o.hub.kageletsIn?.(m.channel, m.thread_ts) ?? [] : [])
   if (t.kind === 'kagelet-ask') { const said = o.hub.kageletAsk?.(m.channel, m.thread_ts!, t.name, m.user!, t.text); if (said) await k.bot.chat.postMessage({ channel: m.channel, thread_ts: m.thread_ts!, text: said }).then(() => o.hub.sent?.('notice:kagelet-ask', m.channel), () => {}); return }
   if (t.kind === 'drop') return dropped(k, m, t.reason)
   if (typedByPerson(m)) k.loops.person(thread)

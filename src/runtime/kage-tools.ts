@@ -167,7 +167,7 @@ export function sessionTools(o: SessionOptions) {
     filesOf: (channel: string, thread_ts: string) => `${o.dir}/files/${filesFolderName(channel, thread_ts)}`,
     taskChannels: new Set(), ownerTask: new Map(), unanswered: new Map(), askers: new Map(), agents: new Map(),
     sentForPeople: new Map(), footers: new Map(), scheduledRun: new Map(), dmThread: new Map(), links: new Map(), asked: new Set(),
-    names: {}, seenIds: new Set(), heldOnce: new Set(), followed: followedPlace(o.turn), jobThread: '', where: 'a thread',
+    names: {}, seenIds: new Set(), heldOnce: new Set(), followed: followedPlace(o.turn, () => o.turnSender?.()), jobThread: '', where: 'a thread',
   }
   const { Title, bot, user, taskChannels, ownerTask, unanswered, askers, agents, sentForPeople, dmThread, links, names, append, ledger, filesOf } = t
   const turnSender = () => o.turn ? (o.turn().length ? lowestSender(o.turn()) : undefined) : o.turnSender?.()
@@ -233,7 +233,7 @@ async function post(t: Thread, key: string, channel: string, thread_ts: string |
       footers.set(`${channel}:${ts}`, {})
       return ts
     } }, followed, thread_ts, text)
-    return 'held' in r ? r : { via: 'the owner\'s account', where: `channel ${channel}, ts ${r.sent.join(', ')}` }
+    return 'held' in r ? r : { via: 'the owner\'s account', where: `channel ${channel}, ts ${r.sent.join(', ')}${r.cut ? '. You no longer carry on this conversation: it ended before the rest was posted, so do not post the rest' : ''}` }
   }
   let parts = splitForSlack(safeReply(text).trim() || '(empty reply)')
   if (to.tag) parts = addressed(parts, to.tag)
@@ -260,8 +260,9 @@ async function change(t: Thread, a: { channel: string; ts: string; text?: string
   if (a.channel !== o.botDm() && !taskChannels.has(a.channel)) return { isError: true, text: `refused: no task in this session came from ${a.channel}` }
   const by = postedBy(ledger('posted'), a.channel, a.ts)
   if (!by) return { isError: true, text: `refused: ${Title} did not post that message, or it is already deleted` }
-  const client = by === 'bot' ? bot : user
+  const client = by === 'bot' ? bot : user, followed = t.followed.in(a.channel)
   if (a.text === undefined) {
+    if (followed && !ping) return { isError: true, text: 'refused: only the owner may have a message deleted in a conversation you carry on for them. Tell the owner with reply private=true' }
     await client.chat.delete({ channel: a.channel, ts: a.ts })
     append('posted', [a.channel, a.ts, 'deleted'])
     o.ledgers.event(postEvent('deleted', by, a.channel))
@@ -272,7 +273,7 @@ async function change(t: Thread, a: { channel: string; ts: string; text?: string
   const layout = layoutRefusal(a.text, a)
   if (layout) return { isError: true, text: layout }
   const text = safeReply(a.text).trim()
-  const followed = t.followed.in(a.channel), held = followed && await clearFor(o.follow, followed, text)
+  const held = followed && await clearFor(o.follow, followed, text)
   if (held) return { isError: true, text: held }
   await client.chat.update({ channel: a.channel, ts: a.ts, ...by === 'owner' ? ownerPost(Title, text, footers.get(`${a.channel}:${a.ts}`)) : { text } })
   o.ledgers.event(postEvent('edited', by, a.channel))

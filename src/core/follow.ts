@@ -20,6 +20,7 @@ export type FollowDesk = {
   set(a: FollowCommand): Promise<FollowSaid>
   stop(a: FollowPlace): FollowSaid
   clear(task: Task, text: string): Promise<string | undefined>
+  live(task: Task): boolean
 }
 
 export function followCommand(a: { brief: string; minutes?: number }, now: number): { brief: string; until: number } | string {

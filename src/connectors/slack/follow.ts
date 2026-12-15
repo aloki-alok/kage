@@ -44,6 +44,7 @@ export function startFollows(o: Options) {
       return f && whereIn(f, thread)
     },
     clear: (task: Task, text: string) => clear(desk, task, text),
+    live: (task: Task) => !!liveAt(desk, task),
   }
 }
 

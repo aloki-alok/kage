@@ -2629,7 +2629,7 @@ describe("owner-only tools that act: a voice call or an agent's task never gets 
   const refused = /refused: only the owner's own task/
   for (const [tool, args] of calls) {
     test(tool, async () => {
-      const s = setup({ settings: { set() {} }, browser: { call: async () => [], block: [] }, meetbot: { join: () => '' }, follow: { set: async () => ({ text: 'on' }), stop: () => ({ text: 'off' }), clear: async () => undefined } })
+      const s = setup({ settings: { set() {} }, browser: { call: async () => [], block: [] }, meetbot: { join: () => '' }, follow: { set: async () => ({ text: 'on' }), stop: () => ({ text: 'off' }), clear: async () => undefined, live: () => true } })
       const at = (channel: string, thread_ts: string) => s.call(tool, { channel, thread_ts, ...args }) as Promise<{ text: string }>
       s.t.onTask(s.task({ channel: 'voice', thread_ts: 'voice:c1' }))
       assert.match((await at('voice', 'voice:c1')).text, refused)
@@ -3203,9 +3203,9 @@ describe('link_issue: a thread and the issue it works on link to each other once
 
 describe('a place Kage carries on for the owner: only guarded replies go there, from the owner\'s account', () => {
   const at = { channel: 'C1', thread_ts: '5.5' }
-  const place = (hold?: string) => {
+  const place = (hold?: string, live: () => boolean = () => true) => {
     const checked: string[] = []
-    const s = setup({ issueLinks: { comment: async () => {}, isPublic: async () => true } as never, follow: { set: async () => ({ text: 'on' }), stop: () => ({ text: 'off' }), clear: async (_t, text) => { checked.push(text); return hold } } })
+    const s = setup({ issueLinks: { comment: async () => {}, isPublic: async () => true } as never, follow: { set: async () => ({ text: 'on' }), stop: () => ({ text: 'off' }), clear: async (_t, text) => { checked.push(text); return hold }, live } })
     const heard = (o: Partial<Task> = {}): Task => ({ ...s.task({ fromOwner: false }), content: 'Message from Gale: hi', origin: { channel: 'C1', ts: '' }, asOwner: 'thread', guest: 'UGUEST1', ...o })
     return { ...s, checked, heard }
   }
@@ -3231,6 +3231,23 @@ describe('a place Kage carries on for the owner: only guarded replies go there, 
       assert.deepEqual([r.isError, r.text], [true, 'not sent: held back'])
       assert.deepEqual(s.posts, [])
     }
+  })
+  test('when the owner takes over during a long reply, the parts not posted yet stay back and the answer says so', async () => {
+    const s = place(undefined, () => false)
+    s.deliver(s.heard())
+    const r = await s.call('reply', { ...at, text: 'word '.repeat(3000) })
+    assert.equal(s.posts.length, 1)
+    assert.match(r.text, /ended before the rest/)
+  })
+  test('only the owner can have a reply posted as them deleted there', async () => {
+    const deleted = async (o: Partial<Task>) => {
+      const s = place()
+      s.deliver(s.heard(o))
+      const ts = /ts ([\d.]+)/.exec((await s.call('reply', { ...at, text: 'Friday works.' })).text)?.[1]
+      await s.call('delete_message', { channel: 'C1', ts })
+      return s.calls.filter(c => c.startsWith('owner delete')).length
+    }
+    assert.deepEqual([await deleted({}), await deleted({ guest: undefined }), await deleted({ guest: undefined, fromOwner: true })], [0, 0, 1])
   })
   test('with no follow desk, nothing is posted', async () => {
     const s = setup()
@@ -3306,7 +3323,7 @@ describe('follow_thread: the owner has Kage carry on a conversation', () => {
   const at = { channel: 'C1', thread_ts: '5.5' }
   const desk = (o: Parameters<typeof setup>[0] = {}) => {
     const asked: unknown[] = []
-    return { asked, ...setup({ ...o, follow: { set: async a => { asked.push(a); return { text: 'on' } }, stop: a => { asked.push(['stop', a]); return { text: 'off' } }, clear: async () => undefined } }) }
+    return { asked, ...setup({ ...o, follow: { set: async a => { asked.push(a); return { text: 'on' } }, stop: a => { asked.push(['stop', a]); return { text: 'off' } }, clear: async () => undefined, live: () => true } }) }
   }
   test('the owner\'s own task starts it and stops it in the place named', async () => {
     const s = desk()

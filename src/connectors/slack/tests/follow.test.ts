@@ -12,10 +12,10 @@ import type { Task } from '../../../core/task.ts'
 type Sent = { by: 'bot' | 'owner'; channel: string; text: string }
 type Post = { channel?: string; ts?: string; thread_ts?: string; user?: string; text?: string; app_id?: string; client_msg_id?: string; channel_type?: string; files?: { id: string; name: string; url_private_download: string; size: number }[] }
 
-async function rig(o: { guard?: (g: { system: string; prompt: string }) => Promise<string>; delivery?: string } = {}) {
+async function rig(o: { guard?: (g: { system: string; prompt: string }) => Promise<string>; delivery?: string; kagelets?: { name: string; people: string[] }[] } = {}) {
   mock.timers.enable({ apis: ['setInterval', 'Date'], now: 1_800_000_000_000 })
   const dir = mkdtempSync(join(tmpdir(), 'kage-follow-'))
-  const sent: Sent[] = [], tasks: { key: string; task: Task }[] = [], reactions: string[] = []
+  const sent: Sent[] = [], tasks: { key: string; task: Task }[] = [], reactions: string[] = [], asks: string[] = []
   const state: Record<string, unknown> = {}
   const client = (by: 'bot' | 'owner') => ({
     auth: { test: async () => ({ team_id: 'TTEST', user_id: by === 'bot' ? 'UBOT1' : 'UTEST1', user: by }) },
@@ -33,12 +33,12 @@ async function rig(o: { guard?: (g: { system: string; prompt: string }) => Promi
     dir, appToken: 'test', userToken: 'test', bot: client('bot') as never, user: client('owner') as never,
     name: 'kage', title: 'Kage', teammates: ['UTEST2'], apps: [],
     follow: { model: 'test', saved: { load: n => state[n], save: (n, v) => { state[n] = structuredClone(v) } }, guard: o.guard ?? (async () => 'SEND') },
-    hub: { posted: () => '', handled: () => {}, heard: () => {}, noted: () => {}, ownerWrote: () => {}, deliver: (c: Conversation, task: Task) => { tasks.push({ key: sessionKey(c), task }); return o.delivery ?? 'sent' } } as never,
+    hub: { posted: () => '', handled: () => {}, heard: () => {}, noted: () => {}, ownerWrote: () => {}, kageletsIn: () => o.kagelets ?? [], kageletAsk: (_chat: string, _thread: string, name: string) => { asks.push(name) }, deliver: (c: Conversation, task: Task) => { tasks.push({ key: sessionKey(c), task }); return o.delivery ?? 'sent' } } as never,
   })
   let slack = await connect(), n = 0
   const follow = () => { if (!slack.follow) throw new Error('the connector has no follow'); return slack.follow }
   return {
-    sent, tasks, reactions, follow,
+    sent, tasks, reactions, asks, follow,
     restart: async () => { slack = await connect() },
     say: (m: Post) => slack.replay(`s${++n}`, JSON.stringify({ type: 'message', channel: 'C0TEST1', channel_type: 'channel', ts: `8.${n}`, thread_ts: '7.7', user: 'UGUEST1', client_msg_id: `m${n}`, text: 'is Friday fine?', ...m })),
     told: () => sent.filter(s => s.channel === 'DTEST').map(s => s.text),
@@ -210,6 +210,29 @@ test('an owner who takes over while the guard reads stops that reply', async () 
     await r.say({ user: 'UTEST1', text: 'I have it from here' })
     gate.resolve('SEND')
     assert.match(String(await cleared), /no longer/)
+  } finally { r.end() }
+})
+
+test('the follow is live until the owner takes over', async () => {
+  const r = await rig()
+  try {
+    await r.thread()
+    await r.say({})
+    const { task } = r.tasks[0]!
+    assert.equal(r.follow().live(task), true)
+    await r.say({ user: 'UTEST1', text: 'I have it from here' })
+    assert.equal(r.follow().live(task), false)
+  } finally { r.end() }
+})
+
+test('a question for a kagelet in a followed thread still goes to the kagelet', async () => {
+  const r = await rig({ kagelets: [{ name: 'fude', people: ['UGUEST1'] }] })
+  try {
+    await r.thread()
+    await r.say({ text: '<@UBOT1> draft one on pricing' })
+    assert.deepEqual([r.asks, r.tasks.length], [['fude'], 0])
+    await r.say({})
+    assert.equal(r.tasks.length, 1)
   } finally { r.end() }
 })
 
