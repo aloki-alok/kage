@@ -27,6 +27,26 @@ test('an upload saves the file under the chat folder and answers with its ref, s
   assert.equal((await call(port, 'POST', '/api/upload?key=dm', { cookie }, png)).status, 403)
 })
 
+test('a saved html file is served as a page the app can frame, scripts still off, and markdown as text', async t => {
+  const { port, signIn } = await setup(t)
+  const cookie = await signIn()
+  const host = `127.0.0.1:${port}`
+  const page = '<html><style>body{color:red}</style><script>alert(1)</script><h1>Report</h1></html>'
+  const up = await call(port, 'POST', '/api/upload?key=C0TEST1%3A1.1', { cookie, origin: `http://${host}`, 'x-file-name': encodeURIComponent('report.html'), 'content-type': 'text/html' }, page)
+  assert.equal(up.status, 200)
+  const got = await call(port, 'GET', '/api/file?ref=C0TEST1_1.1_%2Freport.html', { cookie })
+  assert.equal(got.status, 200)
+  assert.match(String(got.headers['content-type']), /text\/html/)
+  assert.equal(got.headers['x-frame-options'], 'SAMEORIGIN')
+  assert.match(String(got.headers['content-security-policy']), /sandbox/)
+  assert.doesNotMatch(String(got.headers['content-security-policy']), /allow-scripts/)
+  assert.equal(got.headers['content-disposition'], undefined)
+  const md = await call(port, 'POST', '/api/upload?key=C0TEST1%3A1.1', { cookie, origin: `http://${host}`, 'x-file-name': encodeURIComponent('notes.md'), 'content-type': 'text/markdown' }, '# Notes\nhello')
+  assert.equal(md.status, 200)
+  const notes = await call(port, 'GET', '/api/file?ref=C0TEST1_1.1_%2Fnotes.md', { cookie })
+  assert.match(String(notes.headers['content-type']), /text\/plain/)
+})
+
 test('mint needs the app token, so only the owner terminal can open a session', async t => {
   const { port } = await setup(t)
   assert.equal((await call(port, 'POST', '/mint')).status, 401)

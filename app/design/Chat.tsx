@@ -11,7 +11,7 @@ export function Bubble({ children }: { children: ReactNode }) {
   return <div className={styles.bubble}>{children}</div>;
 }
 
-export type Attachment = { name: string; picture?: string };
+export type Attachment = { name: string; picture?: string; html?: string; mdText?: string };
 
 function Picture({ name, src }: { name: string; src: string }) {
   const [broken, setBroken] = useState(false);
@@ -28,7 +28,10 @@ function Picture({ name, src }: { name: string; src: string }) {
 export function Attachments({ files, side = 'end' }: { files: readonly Attachment[]; side?: 'start' | 'end' }) {
   return (
     <div className={styles.attachments} data-side={side}>
-      {files.map((f, i) => f.picture ? <Picture key={i} name={f.name} src={f.picture} /> : <AttachmentChip key={i} name={f.name} />)}
+      {files.map((f, i) => f.picture ? <Picture key={i} name={f.name} src={f.picture} />
+        : f.html ? <iframe key={i} className={styles.htmlPreview} src={f.html} sandbox="" title={f.name} loading="lazy" />
+        : f.mdText ? <div key={i} className={styles.mdPreview}><Markdown text={f.mdText} /></div>
+        : <AttachmentChip key={i} name={f.name} />)}
     </div>
   );
 }

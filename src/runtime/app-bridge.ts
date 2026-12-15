@@ -93,14 +93,19 @@ async function inside(root: string, path: string): Promise<string | undefined> {
   }
 }
 
+const HTML_POLICY = "default-src 'none'; style-src 'unsafe-inline'; img-src data: https:; font-src data:; sandbox"
+
 async function serveSaved(json: Json, res: ServerResponse, files: string, ref: string) {
   const real = await inside(files, join(files, ref))
   if (!real) return json(res, 404, { error: 'no such file' })
   if ((await stat(real)).size > SAVED_MOST) return json(res, 413, { error: 'that file is too large to show here' })
-  const name = ref.split('/').pop()!, picture = PICTURES[name.split('.').pop()!.toLowerCase()]
+  const name = ref.split('/').pop()!, ext = name.split('.').pop()!.toLowerCase(), picture = PICTURES[ext]
+  const html = ext === 'html' || ext === 'htm'
+  const type = picture ?? (html ? 'text/html; charset=utf-8' : ext === 'md' || ext === 'markdown' ? 'text/plain; charset=utf-8' : 'application/octet-stream')
   res.writeHead(200, {
-    ...SAFE_HEADERS, 'content-security-policy': "default-src 'none'; sandbox", 'cache-control': 'private, max-age=3600',
-    'content-type': picture ?? 'application/octet-stream', ...!picture && { 'content-disposition': `attachment; filename="${name}"` },
+    ...SAFE_HEADERS, ...(html && { 'x-frame-options': 'SAMEORIGIN' }),
+    'content-security-policy': html ? HTML_POLICY : "default-src 'none'; sandbox", 'cache-control': 'private, max-age=3600',
+    'content-type': type, ...!picture && !html && { 'content-disposition': `attachment; filename="${name}"` },
   })
   res.end(await readFile(real))
 }
