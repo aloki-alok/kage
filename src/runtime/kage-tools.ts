@@ -109,7 +109,7 @@ type SessionOptions = {
   ledgers: Ledgers
   send: (m: ChannelReply) => boolean | void
   memory: { own: string; owner: string }
-  schedules?: { add(j: NewJob): string | void | Promise<string | void>; remove(id: string): void; list(): Schedule[]; tune?(id: string, t: TuneArg): string | void; hookUrl?(id: string): string | undefined; restore?(id: string): string | undefined; move?(id: string, to: string): string | undefined; measures?: { approve(id: string, command: string): string | undefined; forget(id: string): void } }
+  schedules?: { add(j: NewJob): string | void | Promise<string | void>; remove(id: string): void; removeAnywhere?(id: string): string | undefined; list(): Schedule[]; tune?(id: string, t: TuneArg): string | void; hookUrl?(id: string): string | undefined; restore?(id: string): string | undefined; move?(id: string, to: string): string | undefined; measures?: { approve(id: string, command: string): string | undefined; forget(id: string): void } }
   afk?: (c: AfkCommand) => Promise<string>
   turnSender?: () => Sender | undefined
   turn?: () => Task[]

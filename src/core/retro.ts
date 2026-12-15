@@ -31,7 +31,7 @@ export function retro(o: {
     const ran = runs.get(s.id) ?? 0
     const posted = posts.get(s.key) ?? 0
     if (ran >= MANY_RUNS && posted <= ran * QUIET_SHARE) {
-      quiet.push(`• ${s.id} in ${o.placeOf(s.key)}: ran ${ran} times this week, posted ${posted} time${posted === 1 ? '' : 's'}. To stop it, tag Kage in that thread with "unschedule ${s.id}".`)
+      quiet.push(`• ${s.id} in ${o.placeOf(s.key)}: ran ${ran} times this week, posted ${posted} time${posted === 1 ? '' : 's'}. To stop it, tell Kage "unschedule ${s.id}" in any thread.`)
     }
   }
   const polls = pollJobs(o.schedules, runs, spendSince(o.costs, since), o.placeOf)

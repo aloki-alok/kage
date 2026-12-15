@@ -37,6 +37,7 @@ A task is `owner` only when the owner typed it. Slack requires `client_msg_id` a
 - A yes approves unless the rest hedges. A no denies on its first word, since a wrong deny is safe. An "always" must be strict, one line, nothing else. (`src/core/gate.ts`)
 - Untagged words from the owner in a kagelet thread are notes for that kagelet. Nobody else's words steer one. (`src/connectors/slack/connect.ts`, `src/runtime/kagelets/notes.ts`)
 - Undo (`restore_job`) takes only typed owner words, so a teammate or a job's own run cannot flip jobs back and forth. (`src/runtime/tools/schedule-tools.ts`)
+- `unschedule` reaches a job of another thread only on the owner's own Slack task. A teammate, an agent, a job's own run and every task from outside Slack (GitHub, a call, WhatsApp) reach only their own thread's jobs, and a kagelet's clock only changes through `manage_kagelet`. (`src/runtime/tools/schedule-tools.ts`)
 - The email `References` header never picks a session. Only someone already in a stored thread resumes it. (`src/core/email.ts`)
 - DMARC passes on any aligned signature, and Kage's own SES can sign as the domain, so a mail never proves the owner. (`src/core/email.ts`)
 - WhatsApp is the owner's phone, easier to steal than Slack. A WhatsApp task messages people only after a yes on a Slack card. (`src/runtime/tools/slack-people.ts`)
