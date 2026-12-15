@@ -131,6 +131,7 @@ describe('who may read a named route', () => {
     assert.deepEqual(readers({}), { reader: true, owner: false, teammate: 'U0TEST1' })
     assert.equal(readers({ source: 'meeting:x' }).reader, false)
     assert.equal(readers({ outsider: 'x' }).reader, false)
+    assert.equal(readers({ guest: 'U0TEST2' }).reader, false)
     assert.equal(readers({ agent: { app: 'A0TEST1' } }).reader, false)
     assert.equal(readers({ agent: { app: 'A0TEST1', person: 'U0TEST1' } }).reader, false)
     assert.equal(readers({ meta: { channel: 'sms' } }).reader, false)

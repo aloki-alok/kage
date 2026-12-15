@@ -1,8 +1,7 @@
-import { lowest, OWNER_AGAIN, OWNER_MID_TURN, senderOf, type Sender } from './gate.ts'
+import { lowest, OWNER_AGAIN, OWNER_MID_TURN, SENDERS, senderOf, type Sender } from './gate.ts'
 import type { Task } from './task.ts'
 
 type PaneTurn = { open: boolean; tasks: { task: Task; at: number }[]; again: Task[]; floor: Sender }
-const SENDERS: readonly Sender[] = ['owner', 'trusted', 'teammate', 'voice', 'agent']
 export const resumedTurn = (lastSender: string): PaneTurn => ({ open: false, tasks: [], again: [], floor: SENDERS.find(s => s === lastSender) ?? 'teammate' })
 
 const paneSender = (t: Task) => senderOf({ ...t, fromOwner: t.fromOwner === true })

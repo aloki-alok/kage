@@ -51,8 +51,8 @@ export function readOnlyQuery(sql: string, maxRows: number): { sql: string } | {
   return { sql: `select * from (\n${run.trim()}\n) as kage_db_read limit ${maxRows}` }
 }
 
-type Asker = { fromOwner: boolean; content: string; meta: { channel: string }; source?: string; agent?: { app: string; person?: string }; outsider?: string }
-const mayRead = (t: Asker, ownerDm: string) => !(ownerDm && t.meta.channel === ownerDm && !t.fromOwner) && !t.outsider && (!isOffSlack(t.meta.channel) || onlyOwnerSpeaks(t.meta.channel)) && !t.source?.startsWith('meeting:') && !t.agent
+type Asker = { fromOwner: boolean; content: string; meta: { channel: string }; source?: string; agent?: { app: string; person?: string }; outsider?: string; guest?: string }
+const mayRead = (t: Asker, ownerDm: string) => !(ownerDm && t.meta.channel === ownerDm && !t.fromOwner) && !t.outsider && !t.guest && (!isOffSlack(t.meta.channel) || onlyOwnerSpeaks(t.meta.channel)) && !t.source?.startsWith('meeting:') && !t.agent
 
 type TurnAsker = { reader: boolean; owner: boolean; teammate?: string }
 export const turnAskers = (tasks: Asker[], ownerDm: string): TurnAsker[] =>

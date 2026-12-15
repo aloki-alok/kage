@@ -1810,6 +1810,19 @@ describe('Kage sessions on the Agent SDK', () => {
     assert.equal((await use('Bash', { command: 'ls' })).behavior, 'deny')
     assert.deepEqual(t.posts, [])
   })
+  test("a guest's task may only reply, files included, and the whole turn stays limited", async () => {
+    const t = setup()
+    t.d.task('C1:5.5', t.task({ fromOwner: false }), 0)
+    t.d.task('C1:5.5', { ...t.task({ fromOwner: false }), guest: 'UGUEST01' }, 1)
+    await tick()
+    const hook = t.sdk.runs[0]!.options.hooks.PreToolUse[0]
+    const run = (tool_name: string, tool_input = {}) => hook.hooks[0]({ hook_event_name: 'PreToolUse', tool_name, tool_input }, undefined, { signal: signal() })
+    for (const tool of ['Bash', 'Read', 'mcp__kage__db_read', 'mcp__kage__message_people']) assert.equal((await run(tool)).hookSpecificOutput?.permissionDecision, 'deny', tool)
+    assert.deepEqual(await run('mcp__kage__reply'), {})
+    const held = await Promise.race([t.sdk.runs[0]!.options.canUseTool('Bash', { command: 'ls' }, { signal: signal() }), tick(30).then(() => ({ behavior: 'held on a card' }))])
+    assert.equal(held.behavior, 'deny')
+    assert.deepEqual(t.posts, [])
+  })
   test("a teammate's task, then an agent's, then the owner's in one turn: the agent's limits hold for the whole turn", async () => {
     const t = setup()
     t.d.task('C1:5.5', t.task({ fromOwner: false }), 0)

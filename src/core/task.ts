@@ -13,6 +13,8 @@ export type Task = {
   agent?: { app: string; tag?: string; person?: string }
   trusted?: string
   outsider?: string
+  guest?: string
+  asOwner?: 'thread' | 'chat'
   scheduled?: true
   handoff?: { chain: string; message: string; hops: number }
   need?: { name: string; id: string }

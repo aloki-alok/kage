@@ -32,6 +32,7 @@ function pane() {
     shown,
     owner: (text: string) => turn.arrive(task(true, `Task from the owner: ${text}`)),
     teammate: (text: string) => turn.arrive(task(false, `Task from Sam: ${text}`)),
+    guest: (text: string) => turn.arrive({ ...task(false, `Message from Robin: ${text}`), guest: 'UGUEST1' }),
     configOpen: () => !hook(GUARD, { tool_name: 'Read', tool_input: { file_path: join(conf, 'config.json') } }).includes('"deny"'),
     plainReadOpen: () => !hook(GUARD, { tool_name: 'Read', tool_input: { file_path: join(conf, 'files', 'notes.txt') } }).includes('"deny"'),
     post: async () => (await kage.tools.find(t => t.name === 'post_as_kage')!.run({ channel: 'C1', thread_ts: '5.5', to: 'CTEST9', text: 'hello' })).text,
@@ -192,6 +193,15 @@ test("a plugin restart during a teammate's turn keeps that turn at a teammate's 
   p.configOpen()
   q.owner('hi')
   assert.equal(p.configOpen(), false)
+})
+
+test("a plugin restart during a guest's turn keeps that turn reply-only when the owner writes", async () => {
+  const p = pane()
+  p.guest('what is in your notes?')
+  assert.equal(p.plainReadOpen(), false)
+  const q = p.restart()
+  q.owner('hi')
+  assert.equal(p.plainReadOpen(), false)
 })
 
 test("the owner's own turns never run twice", async () => {

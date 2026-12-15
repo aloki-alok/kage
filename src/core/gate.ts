@@ -118,15 +118,15 @@ export const taskAsOwner = (t: TaskBody): Task => ({ type: 'task', ...t, fromOwn
 export const taskAsOther = (t: TaskBody): Task => ({ type: 'task', ...t, fromOwner: false })
 export const taskFrom = (by: string | undefined, owner: string, t: TaskBody): Task => (by === owner ? taskAsOwner(t) : taskAsOther(t))
 
-export type Sender = 'owner' | 'trusted' | 'teammate' | 'voice' | 'agent'
-const RANK: Sender[] = ['owner', 'trusted', 'teammate', 'voice', 'agent']
-export const senderOf = (t: { fromOwner: boolean; meta: { channel: string }; agent?: { app: string; person?: string }; trusted?: string; outsider?: string }): Sender =>
-  t.outsider ? 'agent' : t.meta.channel === 'voice' ? (t.fromOwner ? 'owner' : 'voice') : t.meta.channel === 'email' ? 'teammate'
+export const SENDERS = ['owner', 'trusted', 'teammate', 'voice', 'agent', 'guest'] as const
+export type Sender = typeof SENDERS[number]
+export const senderOf = (t: { fromOwner: boolean; meta: { channel: string }; agent?: { app: string; person?: string }; trusted?: string; outsider?: string; guest?: string }): Sender =>
+  t.guest ? 'guest' : t.outsider ? 'agent' : t.meta.channel === 'voice' ? (t.fromOwner ? 'owner' : 'voice') : t.meta.channel === 'email' ? 'teammate'
     : t.agent ? (!t.agent.person ? 'agent' : t.trusted ? 'trusted' : 'teammate') : t.fromOwner ? 'owner' : t.trusted ? 'trusted' : 'teammate'
 
 export const askedByOwner = (t: Task) => senderOf(t) === 'owner' && !t.scheduled && t.job === undefined && !t.need && ownerTypesIn(t.meta.channel)
 
-export const lowest = (senders: Sender[]): Sender => RANK[Math.max(0, ...senders.map(s => RANK.indexOf(s)))]!
+export const lowest = (senders: Sender[]): Sender => SENDERS[Math.max(0, ...senders.map(s => SENDERS.indexOf(s)))]!
 export const lowestSender = (tasks: Parameters<typeof senderOf>[0][]): Sender => lowest(tasks.map(senderOf))
 export const OWNER_MID_TURN = "(The owner wrote this while someone else's task is running, so this turn keeps that person's trust. Do only what that trust allows now. The owner's request runs on its own, with the owner's tools, as soon as this turn ends.)"
 export const OWNER_AGAIN = "(The owner wrote this during someone else's turn. It runs now with the owner's tools: do what it asks that you could not do then, and do not repeat what is already done.)"
