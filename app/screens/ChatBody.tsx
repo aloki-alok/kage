@@ -86,8 +86,8 @@ function Item({ item, open, showSteps = false, onOpen, names, burst, onContinue 
             <div className={styles.stepRows}>
               {item.steps.slice(-6).map(s => (
                 <div key={s.id} className={styles.stepRow}>
-                  <span>{s.title || s.tool}</span>
-                  {s.result?.text && <code className={s.result.failed ? styles.stepFailed : undefined}>{s.result.text.split('\n')[0]}</code>}
+                  <span title={s.title || s.tool}>{s.title || s.tool}</span>
+                  {s.result?.text && <code className={s.result.failed ? styles.stepFailed : undefined} title={s.result.text.split('\n')[0]}>{s.result.text.split('\n')[0]}</code>}
                 </div>
               ))}
             </div>
