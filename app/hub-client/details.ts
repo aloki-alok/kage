@@ -17,6 +17,32 @@ function linkOf(href: string): Link {
   return { href, label: gh ? `${gh[1]}#${gh[3]}` : new URL(href).hostname };
 }
 
+export type LibraryRow = { key: string; name: string; at: number; ref?: string; picture: boolean; sub?: string };
+export type LibraryGroup = { label: 'This week' | 'Older'; rows: LibraryRow[] };
+
+const PIC_EXT = /\.(png|jpe?g|gif|webp)$/i;
+const WEEK_MS = 7 * 24 * 3600_000;
+
+export function libraryOf(entries: readonly ChatEntry[], now: number): LibraryGroup[] {
+  const byKey = new Map<string, LibraryRow>();
+  const put = (row: LibraryRow) => { const prev = byKey.get(row.key); if (!prev || row.at >= prev.at) byKey.set(row.key, row); };
+  for (const e of entries) {
+    if (e.kind === 'result') for (const ref of e.shots ?? []) put({ key: ref, name: ref.split('/').at(-1)!, at: e.at, ref, picture: true });
+    if (e.kind === 'sent') put({ key: e.ref ?? `sent:${e.name}`, name: e.name, at: e.at, ...(e.ref && { ref: e.ref }), picture: PIC_EXT.test(e.name) });
+    if (e.kind === 'asked' && e.files) for (const f of e.files) put({ key: f.ref ?? `file:${f.name}`, name: f.name, at: e.at, ...(f.ref && { ref: f.ref }), picture: f.type.startsWith('image/') || PIC_EXT.test(f.name) });
+    if (e.kind === 'step' && EDITS.test(e.tool) && e.title) {
+      const name = e.title.split('/').at(-1)!, dir = e.title.split('/').slice(0, -1).join('/');
+      put({ key: `edit:${e.title}`, name, at: e.at, picture: PIC_EXT.test(name), ...(dir && { sub: dir }) });
+    }
+  }
+  const rows = [...byKey.values()].sort((a, b) => b.at - a.at);
+  const week = now - WEEK_MS;
+  return [
+    { label: 'This week' as const, rows: rows.filter(r => r.at >= week) },
+    { label: 'Older' as const, rows: rows.filter(r => r.at < week) },
+  ].filter(g => g.rows.length);
+}
+
 export function chatOutcome(entries: readonly ChatEntry[]): ChatOutcome {
   const files = new Set<string>(), hrefs = new Set<string>(), linking = new Set<string>(), plumbing = new Set<string>();
   let replies = 0, scheduled = 0, failed = 0, steps = 0;
