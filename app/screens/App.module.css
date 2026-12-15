@@ -63,8 +63,8 @@
 .stepRows { margin: 2px 0 12px 30px; }
 .stepRow { display: flex; justify-content: space-between; gap: 16px; padding: 5px 0; border-top: 1px solid var(--hair); font-size: 13px; color: var(--text-2); }
 .stepRow:first-child { border-top: 0; }
-.stepRow span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.stepRow code { font: 400 12px var(--mono); color: var(--text-3); flex: none; }
+.stepRow span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stepRow code { font: 400 12px var(--mono); color: var(--text-3); flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .stepRow code.stepFailed { color: var(--orange-text); }
 .options { display: flex; flex-direction: column; gap: 7px; margin-top: 10px; }
 .option { display: flex; align-items: center; gap: 8px; font-size: 13.5px; cursor: pointer; }
