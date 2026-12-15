@@ -1,4 +1,4 @@
-import { senderOf } from '../core/gate.ts'
+import { askedByOwner } from '../core/gate.ts'
 import type { Task } from '../core/task.ts'
 import { answerLines, isLearnable, openTypedAsks, ownerWords, reachForm, type TrustMode } from '../core/trust.ts'
 import type { Ledgers } from '../runtime/ledger.ts'
@@ -8,7 +8,7 @@ type Options = {
   store: Store; ledgers: Ledgers; mode: () => TrustMode; event: (detail: string) => void; now?: () => number
 }
 
-const typedByOwner = (t: Task) => senderOf(t) === 'owner' && !t.scheduled && !t.job && !t.need && !t.handoff && t.meta.channel !== 'voice'
+const typedByOwner = (t: Task) => askedByOwner(t) && !t.handoff && t.meta.channel !== 'voice'
 
 export function trustHub(o: Options) {
   const now = () => o.now?.() ?? Date.now()

@@ -42,6 +42,9 @@ import type { FactKey, Source } from '../core/owner-profile.ts'
 import type { ScreenRecorder } from './screen.ts'
 import { smsTools, type SmsCampaigns } from './tools/sms-tools.ts'
 import { answersInThread, SEEN_REACTION } from '../core/blocks.ts'
+import type { FollowDesk } from '../core/follow.ts'
+import { clearFor, closedIn, followedPlace, postAsFollowed, type FollowedPlace } from './followed-place.ts'
+import { followTools } from './tools/follow-tools.ts'
 import type { TrustLine, TrustMode } from '../core/trust.ts'
 
 export type Result = { text: string; isError?: true }
@@ -53,7 +56,7 @@ export type ToolContext = {
   askers: Map<string, { id: string; name: string } | undefined>; agents: Map<string, Task['agent']>; sentForPeople: Map<string, SentForPeople>
   dmThread: Map<string, string>; links: Map<string, string>; names: Record<string, string>
   react: (channel: string, ts: string, name: string) => void
-  post: (key: string, channel: string, thread_ts: string | undefined, text: string, to?: { tag?: string }, ack?: boolean) => Promise<{ via: string; where: string }>
+  post: (key: string, channel: string, thread_ts: string | undefined, text: string, to?: { tag?: string }, ack?: boolean) => Promise<{ via: string; where: string } | { held: string }>
   change: (a: { channel: string; ts: string; text?: string; wide?: boolean }, ping: boolean) => Promise<Result>
   nameMentions: (text: string) => Promise<void>
   append: Ledgers['add']; ledger: Ledgers['text']; filesOf: (channel: string, thread_ts: string) => string
@@ -64,6 +67,7 @@ export type ToolContext = {
   job: () => string | undefined
   ownerNow: (key: string) => boolean; ownerOnly: (a: Record<string, unknown>) => boolean; ownerActs: (a: Record<string, unknown>) => boolean; pingIn: (channel: string) => boolean
   name: string | undefined
+  followed: FollowedPlace
   unseenMention: (text: string, also?: readonly string[]) => string | undefined
 }
 
@@ -115,6 +119,7 @@ type SessionOptions = {
   memory: { own: string; owner: string }
   schedules?: { add(j: NewJob): string | void | Promise<string | void>; remove(id: string): void; removeAnywhere?(id: string): string | undefined; list(): Schedule[]; tune?(id: string, t: TuneArg): string | void; hookUrl?(id: string): string | undefined; restore?(id: string): string | undefined; move?(id: string, to: string): string | undefined; measures?: { approve(id: string, command: string): string | undefined; forget(id: string): void } }
   afk?: (c: AfkCommand) => Promise<string>
+  follow?: FollowDesk
   turnSender?: () => Sender | undefined
   turn?: () => Task[]
   ownerChannel?: () => string | undefined
@@ -153,7 +158,7 @@ type Thread = {
   sentForPeople: Map<string, SentForPeople>; footers: Map<string, Signer>; scheduledRun: Map<string, boolean>
   dmThread: Map<string, string>; links: Map<string, string>; asked: Set<string>
   names: Record<string, string>; seenIds: Set<string>; heldOnce: Set<string>
-  latest?: Task; job?: string; need?: string; jobThread: string; where: string
+  followed: FollowedPlace; latest?: Task; job?: string; need?: string; jobThread: string; where: string
 }
 
 export function sessionTools(o: SessionOptions) {
@@ -162,7 +167,7 @@ export function sessionTools(o: SessionOptions) {
     filesOf: (channel: string, thread_ts: string) => `${o.dir}/files/${filesFolderName(channel, thread_ts)}`,
     taskChannels: new Set(), ownerTask: new Map(), unanswered: new Map(), askers: new Map(), agents: new Map(),
     sentForPeople: new Map(), footers: new Map(), scheduledRun: new Map(), dmThread: new Map(), links: new Map(), asked: new Set(),
-    names: {}, seenIds: new Set(), heldOnce: new Set(), jobThread: '', where: 'a thread',
+    names: {}, seenIds: new Set(), heldOnce: new Set(), followed: followedPlace(o.turn), jobThread: '', where: 'a thread',
   }
   const { Title, bot, user, taskChannels, ownerTask, unanswered, askers, agents, sentForPeople, dmThread, links, names, append, ledger, filesOf } = t
   const turnSender = () => o.turn ? (o.turn().length ? lowestSender(o.turn()) : undefined) : o.turnSender?.()
@@ -178,11 +183,11 @@ export function sessionTools(o: SessionOptions) {
   const c: ToolContext = {
     o, Title, bot, user, s: z.string(), taskChannels, ownerTask, unanswered, askers, agents, sentForPeople, dmThread, links,
     react: (channel, ts, name) => react(t, channel, ts, name), post: (...a) => post(t, ...a), change: async (a, ping) => await changeRefusal(c, a) ?? change(t, a, ping), nameMentions: text => nameMentions(t, text),
-    names, append, ledger, filesOf, ownerAsks, turnIsOwners, jobRun: () => t.job !== undefined || t.need !== undefined, job: () => t.job, need: () => t.need, ownerNow, ownerOnly, ownerActs, pingIn, name: o.kagelet, unseenMention: (text, also) => unseenMention(t, text, also),
+    names, append, ledger, filesOf, ownerAsks, turnIsOwners, jobRun: () => t.job !== undefined || t.need !== undefined, job: () => t.job, need: () => t.need, ownerNow, ownerOnly, ownerActs, pingIn, followed: t.followed, name: o.kagelet, unseenMention: (text, also) => unseenMention(t, text, also),
   }
   const ownerRead = (a: Record<string, unknown>) => ownerOnly(a) && !agents.get(`${a.channel}:${a.thread_ts}`)
   const reads = o.kagelet || o.dreaming ? [] : slackReadTools(user, ownerRead)
-  const tools = [...slackTools(c), ...scheduleTools(c), ...kageletTools(c), ...dbReadTools(c), ...phoneTools(c), ...ownerTools(c), ...smsTools(c), ...browserTools(c), ...screenTools(c), ...dreamTools(c), ...reportTools(c), ...issueLinkTools(c), ...profileTools(c), ...googleTools(c), ...reads]
+  const tools = [...slackTools(c), ...scheduleTools(c), ...kageletTools(c), ...dbReadTools(c), ...phoneTools(c), ...ownerTools(c), ...smsTools(c), ...browserTools(c), ...screenTools(c), ...dreamTools(c), ...reportTools(c), ...issueLinkTools(c), ...profileTools(c), ...googleTools(c), ...followTools(c), ...reads].map(closedIn(t.followed, ownerActs))
   return {
     tools,
     instructions: instructions(Title, o.memory, !!o.browser, o.kagelet ? { kagelet: o.kagelet } : o.dreaming ? { dreaming: o.dreaming } : undefined),
@@ -218,13 +223,25 @@ async function nameMentions({ user, names }: Thread, text: string) {
 
 async function post(t: Thread, key: string, channel: string, thread_ts: string | undefined, text: string, to: { tag?: string } = {}, ack = false) {
   const { o, Title, askers, scheduledRun, append, footers } = t
+  const NOBODY = { via: 'nobody: not posted, because the pickup reaction already says it from the owner\'s account', where: `channel ${channel}` }
+  const followed = t.followed.in(channel)
+  if (followed && ack) return { ...NOBODY, via: 'nobody: not posted, because the people here see only answers' }
+  if (followed) {
+    const r = await postAsFollowed({ title: Title, desk: o.follow, send: async m => {
+      const ts = (await t.user.chat.postMessage({ channel, ...m, unfurl_links: false })).ts!
+      append('posted', [channel, ts, 'owner', key])
+      footers.set(`${channel}:${ts}`, {})
+      return ts
+    } }, followed, thread_ts, text)
+    return 'held' in r ? r : { via: 'the owner\'s account', where: `channel ${channel}, ts ${r.sent.join(', ')}` }
+  }
   let parts = splitForSlack(safeReply(text).trim() || '(empty reply)')
   if (to.tag) parts = addressed(parts, to.tag)
   const signer = { asked: askers.get(key)?.name, via: o.kagelet, scheduled: scheduledRun.get(key) && channel !== o.botDm() }
   let via = Title, sent: string[] = []
   for (const part of parts) {
     const r = ack ? await postAsKage(o, channel, thread_ts, part, signer, false) : await postAsKage(o, channel, thread_ts, part, signer)
-    if (!r) { o.ledgers.event(postEvent('ack-skipped', 'none', channel)); return { via: 'nobody: not posted, because the pickup reaction already says it from the owner\'s account', where: `channel ${channel}` } }
+    if (!r) { o.ledgers.event(postEvent('ack-skipped', 'none', channel)); return NOBODY }
     append('posted', [channel, r.ts, r.by, key, ...t.job && key === t.jobThread && key.startsWith(`${channel}:`) ? [t.job] : []])
     if (r.by === 'owner') footers.set(`${channel}:${r.ts}`, signer)
     sent.push(r.ts)
@@ -255,6 +272,8 @@ async function change(t: Thread, a: { channel: string; ts: string; text?: string
   const layout = layoutRefusal(a.text, a)
   if (layout) return { isError: true, text: layout }
   const text = safeReply(a.text).trim()
+  const followed = t.followed.in(a.channel), held = followed && await clearFor(o.follow, followed, text)
+  if (held) return { isError: true, text: held }
   await client.chat.update({ channel: a.channel, ts: a.ts, ...by === 'owner' ? ownerPost(Title, text, footers.get(`${a.channel}:${a.ts}`)) : { text } })
   o.ledgers.event(postEvent('edited', by, a.channel))
   return { text: 'edited' }
@@ -283,6 +302,7 @@ function onTask(t: Thread, m: Task) {
   ownerTask.set(key, m.fromOwner === true)
   for (const [, id] of m.content.matchAll(/\b([UW][A-Z0-9]+)\b/g)) seenIds.add(id!)
   t.latest = m
+  t.followed.heard(m)
   t.job = m.job
   t.need = m.need?.name
   t.jobThread = key
@@ -314,7 +334,7 @@ async function askOwner(t: Thread, p: { id: string; tool: string; description: s
   if (o.appHolds?.() && o.appLater) o.appLater(p.id, toSlack)
   else await toSlack()
   o.cardOut?.({ id: p.id, tool: p.tool, description, place: t.where, preview })
-  if (p.thread) void bot.chat.postMessage({ channel: p.thread.channel, thread_ts: p.thread.thread_ts, text: cardLine(p.tool), unfurl_links: false }).then(
+  if (p.thread && !t.followed.in(p.thread.channel)) void bot.chat.postMessage({ channel: p.thread.channel, thread_ts: p.thread.thread_ts, text: cardLine(p.tool), unfurl_links: false }).then(
     m => append('posted', [p.thread!.channel, m.ts!, 'card-line', `${p.thread!.channel}:${p.thread!.thread_ts}`]),
     e => log('could not show the card in the thread', e?.data?.error ?? e),
   )
