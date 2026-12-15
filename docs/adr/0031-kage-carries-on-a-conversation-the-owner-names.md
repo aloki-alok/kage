@@ -9,7 +9,9 @@ Status: Accepted. In a followed place only, it replaces the line "Guests, Slack 
 3. A follow always ends: at the time the owner gives, after 24 hours if they give none, after 30 messages, when the owner says so, or when the owner types in the place without a tag. Kage tells the owner in one line each time it ends on its own. (`src/core/follow.ts` `decideFollow`)
 4. A listed teammate's message there runs at the teammate's trust, as if they had tagged `@kage`. Anyone else is a `guest`, the lowest kind of sender. A guest's task gets the reply tool and nothing else: no file, shell, web, memory, posting or approval card. (`src/core/gate.ts` `senderOf`, `src/core/guards.ts` `guestToolRefusal`)
 5. Each reply to anyone but the owner passes the secret check, then a guard model that must answer exactly `SEND`. A held reply goes to the owner with the reason, and nothing is posted. An error or a missing guard holds the reply. After the guard, Kage checks again that the follow is live, so an owner who takes over stops a reply that is already being written. (`src/connectors/slack/follow.ts` `clear`)
-6. Reactions, pause notices, failure notes and block notes never go to a followed place. The people there see only the replies. What needs the owner goes to the owner's DM.
+6. Reactions, pause notices, failure notes and block notes never go to a followed place. The people there see only the replies. What needs the owner goes to the owner's DM. (`src/hub/router.ts` `postNotice`)
+7. In a followed place, `reply` is the only tool that posts. Files, canvases, issue links and schedules are refused there, because the guard reads words only. (`src/runtime/followed-place.ts`)
+8. The owner may name the thread they ask in. Kage then confirms in the owner's DM, so the other people never read the setup.
 
 ## Why
 
