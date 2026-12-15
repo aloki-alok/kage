@@ -1,12 +1,11 @@
 import { readFileSync, realpathSync, statSync } from 'node:fs'
 import { basename, extname } from 'node:path'
 import { z } from 'zod'
-import { foreignAgentRefusal } from '../../core/agents.ts'
 import { openWaiting } from '../../core/ledgers.ts'
-import { findSecret, layoutRefusal, safeReply, secretRefusal, splitForSlack } from '../../core/outbound.ts'
+import { findSecret, safeReply, splitForSlack } from '../../core/outbound.ts'
 import type { KageTool, ToolContext } from '../kage-tools.ts'
 import { editCanvasTool, makeCanvasTool } from './slack-canvas.ts'
-import { messagePeopleTool, NOT_MEMBER, postAsOwnerTool } from './slack-people.ts'
+import { messagePeopleTool, NOT_MEMBER, outgoingRefusal, postAsOwnerTool } from './slack-people.ts'
 import { replyTool } from './slack-reply.ts'
 
 export function slackTools(c: ToolContext): KageTool[] {
@@ -127,7 +126,7 @@ function postAsKageTool(c: ToolContext): KageTool {
       if (!c.ownerActs(a)) return { isError: true, text: "refused: only the owner's own task may post where no task came from" }
       if (!/^[CG][A-Z0-9]+$/.test(a.to)) return { isError: true, text: 'refused: name the channel by its id (C...)' }
       if (!a.text.trim()) return { isError: true, text: 'refused: the text is empty' }
-      const no = secretRefusal(a.text, { fromOwner: c.ownerOnly(a) }) ?? layoutRefusal(a.text) ?? foreignAgentRefusal(a.text, c.o.foreignAgents?.() ?? []) ?? c.unseenMention(a.text)
+      const no = outgoingRefusal(c, a)
       if (no) return { isError: true, text: no }
       const sent: string[] = []
       try {

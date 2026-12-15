@@ -128,7 +128,7 @@ Your laptop must be on, awake and online. The hub stops a Mac from idling to sle
 Name the place and say what you want said: `@kage tell #launch the build is out` or `@kage answer the last question in <thread link> for me`. Kage posts from your account, with its footer, in any channel, thread or DM you are in. The bot does not need to be there.
 
 - **Only you can ask for this.** A teammate, another agent, a voice call and a scheduled job are refused.
-- **From WhatsApp, Kage checks first.** You get a card in your Slack DM with the place and the exact text, and nothing goes out until you approve it.
+- **From WhatsApp, Kage checks first.** You get an approval card with the place and the text, and nothing goes out until you approve it. A very long text is cut on the card, and the card says so.
 
 ### One session per thread
 

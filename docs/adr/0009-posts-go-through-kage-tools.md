@@ -7,7 +7,7 @@ Status: Accepted
 A session posts only through Kage's tools (`reply`, `message_people`, `post_as_kage`, `post_as_owner`). Any other Slack server's send, post, schedule or reply tool is refused (`slackSendRefusal`, `src/core/guards.ts`). Every post passes the outbound checks in `src/core/outbound.ts`: `secretRefusal`, `layoutRefusal` and `safeReply`, called from `src/runtime/kage-tools.ts`.
 
 - A reply goes only where the task came from, or to the owner's DM with the bot.
-- The owner's own task may name any other place, because the owner may speak anywhere they can. `post_as_owner` speaks from their account with Kage's footer, and `post_as_kage` speaks as the bot. No one else's task can: a teammate, an agent, a caller, a kagelet and a job's own run are refused. From WhatsApp, which is easier to steal, the owner answers a Slack card first.
+- The owner's own task may name any other place, because the owner may speak anywhere they can. `post_as_owner` speaks from their account with Kage's footer, and `post_as_kage` speaks as the bot. No one else's task can: a teammate, an agent, a caller and a kagelet are refused. `post_as_owner` also needs a message the owner typed in this turn (`askedByOwner`, `src/core/gate.ts`), so a run that only carries their trust is refused: a job, the dream or an automatic GitHub fix. A job of the owner's may still use `post_as_kage`. From WhatsApp, which is easier to steal, `post_as_owner` waits for the owner's yes on a card, in the place they picked for cards.
 - A crowd mention is defused, and a secret shape is sent back to the model.
 - A new channel type gets its own tool and checks first.
 
@@ -22,7 +22,7 @@ A session posts only through Kage's tools (`reply`, `message_people`, `post_as_k
 - A teammate's task never lets a secret into a thread. The owner may, by asking. A file with a secret is refused for everyone. (`src/core/outbound.ts`, `src/runtime/tools/slack-reply.ts`, `src/runtime/tools/slack-tools.ts`)
 - A guard model fails closed. Only a first line of exactly `SEND` (or `RUN`) lets the action go. (`src/core/outbound.ts`, `src/core/held-review.ts`, `metabot/prompt.ts`)
 - A reply goes only where a live task came from, or to the owner's DM. A voice reply is spoken and goes nowhere else. (`src/runtime/kage-tools.ts`, `src/runtime/tools/slack-reply.ts`, `src/runtime/session-link.ts`)
-- A session edits or deletes only posts it made, tracked in the posted ledger. `message_people` and `post_as_owner` posts carry a `people` row that other sessions never match. (`src/runtime/kage-tools.ts`)
+- A session edits or deletes only posts it made, tracked in the posted ledger. `message_people` and `post_as_owner` posts carry a `people` row that other sessions never match. A teammate's turn in the same session can't change what the owner had Kage say, and a `post_as_owner` post changes only on the owner's own ask. (`src/runtime/kage-tools.ts`, `src/runtime/tools/slack-people.ts`)
 - An ack line is never posted from the owner's account, because the pickup reaction already says it. (`src/runtime/kage-tools.ts`)
 - The status line goes to the owner's DM only, because it names their other conversations. (`src/connectors/slack/connect.ts`)
 - A split post tags the agent in every part, because an agent hears only posts that tag it. A tag in a code block is no mention. (`src/core/agents.ts`)

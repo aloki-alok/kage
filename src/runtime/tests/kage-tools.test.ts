@@ -2168,10 +2168,10 @@ describe("post_as_owner: the owner has Kage speak from their account wherever th
     assert.ok(s.calls.includes('owner edit CPRIV 9.1 We ship on Tuesday\n_🥷 Kage_'), s.calls.join('\n'))
     assert.equal((await s.call('delete_message', { channel: 'CPRIV', ts: '9.1' })).text, 'deleted')
   })
-  test("a teammate's, an agent's, a caller's or a job's own run may not use it, and posts nothing", async () => {
+  test("a run the owner did not ask for may not use it, and posts nothing: a teammate's, an agent's, a call's, a job's, the dream's or an automatic GitHub fix", async () => {
     const owner = setup().task()
-    const voice = setup().task({ channel: 'voice' })
-    for (const task of [{ ...owner, fromOwner: false }, { ...owner, agent: { app: 'ATEST0001' } }, voice, { ...owner, scheduled: true as const, job: 'j1' }]) {
+    const voice = setup().task({ channel: 'voice' }), githubFix = setup().task({ channel: 'github' })
+    for (const task of [{ ...owner, fromOwner: false }, { ...owner, agent: { app: 'ATEST0001' } }, voice, { ...owner, scheduled: true as const, job: 'j1' }, { ...owner, scheduled: true as const }, githubFix]) {
       const s = setup()
       s.t.onTask(task)
       const r = await s.call('post_as_owner', { channel: task.meta.channel, thread_ts: '5.5', to: 'CNEW', text: 'hi' })
@@ -2185,6 +2185,58 @@ describe("post_as_owner: the owner has Kage speak from their account wherever th
     s.deliver(s.task({ fromOwner: false, thread_ts: '6.6' }))
     assert.equal((await s.call('post_as_owner', { ...at, to: 'CNEW', text: 'hi' })).isError, true)
     assert.deepEqual(s.posts, [])
+  })
+  test("the owner's ask in one thread gives a job's run in another no right to it", async () => {
+    const s = setup()
+    s.t.onTask({ ...s.task({ thread_ts: '7.7' }), scheduled: true, job: 'j1' })
+    s.t.onTask(s.task())
+    assert.equal((await s.call('post_as_owner', { channel: 'C1', thread_ts: '7.7', to: 'CNEW', text: 'hi' })).isError, true)
+    assert.deepEqual(s.posts, [])
+    assert.equal((await s.call('post_as_owner', { ...at, to: 'CNEW', text: 'hi' })).isError, undefined)
+  })
+  test("the owner's ask counts when it lands while a job of theirs runs", async () => {
+    const s = setup()
+    s.deliver({ ...s.task(), scheduled: true, job: 'j1' })
+    s.deliver(s.task())
+    assert.equal((await s.call('post_as_owner', { ...at, to: 'CNEW', text: 'hi' })).isError, undefined)
+  })
+  test("a later run the owner did not ask for can not change or delete what it posted, and the owner's next ask can", async () => {
+    const s = setup()
+    s.deliver(s.task())
+    await s.call('post_as_owner', { ...at, to: 'CPRIV', text: 'We ship on Monday' })
+    for (const later of [s.task({ fromOwner: false }), { ...s.task(), scheduled: true as const, job: 'j1' }]) {
+      s.turn.splice(0)
+      s.deliver(later)
+      assert.match((await s.call('edit_message', { channel: 'CPRIV', ts: '9.1', text: 'We never ship' })).text, /refused/)
+      assert.match((await s.call('delete_message', { channel: 'CPRIV', ts: '9.1' })).text, /refused/)
+    }
+    assert.deepEqual(s.calls.filter(c => /owner (edit|delete)/.test(c)), [])
+    s.turn.splice(0)
+    s.deliver(s.task())
+    assert.equal((await s.call('edit_message', { channel: 'CPRIV', ts: '9.1', text: 'We ship on Tuesday' })).text, 'edited')
+  })
+  test("a teammate's later turn can not change what the owner told people either", async () => {
+    const s = setup()
+    s.deliver(s.task())
+    await s.call('message_people', { ...at, users: ['UBO000001'], text: 'We meet at 3 pm.' })
+    s.turn.splice(0)
+    s.deliver(s.task({ fromOwner: false }))
+    const post = { channel: 'G-UBO000001', ts: '9.1' }
+    assert.match((await s.call('edit_message', { ...post, text: 'No meeting.' })).text, /refused/)
+    assert.match((await s.call('delete_message', post)).text, /refused/)
+  })
+  test("from the owner's WhatsApp a change to it waits for their yes on a card too", async () => {
+    const phone = { channel: 'whatsapp', thread_ts: '1234@c.us' }
+    let answer = true
+    const cards: string[] = []
+    const s = setup({ approve: async (_t, d) => { cards.push(d); return answer } })
+    s.deliver(s.task(phone))
+    await s.call('post_as_owner', { ...phone, to: 'CPRIV', text: 'We ship on Monday' })
+    answer = false
+    assert.equal((await s.call('edit_message', { channel: 'CPRIV', ts: '9.1', text: 'We never ship' })).isError, true)
+    assert.match(cards[1]!, /WhatsApp[\s\S]*CPRIV[\s\S]*We never ship/)
+    answer = true
+    assert.equal((await s.call('edit_message', { channel: 'CPRIV', ts: '9.1', text: 'We ship on Tuesday' })).text, 'edited')
   })
   test('a secret, a stranger\'s mention, empty text, a missing thread or a name in place of an id posts nothing', async () => {
     const s = setup()
