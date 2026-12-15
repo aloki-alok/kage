@@ -19,6 +19,16 @@ export async function getJson(path: string): Promise<Got> {
   }
 }
 
+export async function fetchText(path: string): Promise<string | undefined> {
+  try {
+    const res = await fetch(path, { credentials: 'same-origin', cache: 'no-store' });
+    return res.ok ? await res.text() : undefined;
+  } catch (e) {
+    if (!(e instanceof TypeError)) throw e;
+    return undefined;
+  }
+}
+
 export async function postJson(path: string, fields: object): Promise<Got> {
   try {
     const res = await fetch(path, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(fields) });

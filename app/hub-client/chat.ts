@@ -1,5 +1,7 @@
 import { MAIN_CHAT, type AppAction, type AppCard, type ChatCursor, type ChatEntry, type ChatWhere, type SavedFile, type ThreadLine } from '../../src/core/app-contract.ts';
-import { getJson, postJson } from './fetch.ts';
+import { fetchText, getJson, postJson } from './fetch.ts';
+
+export { fetchText };
 
 export type ChatLog = { session: string; next: number; from: number; entries: ChatEntry[]; walk?: string; prev?: string };
 type Trouble = { kind: 'signed-out' } | { kind: 'hub-down' } | { kind: 'closed' } | { kind: 'failed'; why: string };
