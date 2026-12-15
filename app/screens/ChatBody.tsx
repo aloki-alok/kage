@@ -6,6 +6,7 @@ import { Glyph } from '../design/Glyph.tsx';
 import { Message } from '../design/Message.tsx';
 import { AnsweredAsk } from '../design/AskCard.tsx';
 import { FullWait } from './QuestionCard.tsx';
+import { rowTile, waitTile } from './rowTile.tsx';
 import type { AppCard, SavedFile, ThreadLine } from '../../src/core/app-contract.ts';
 import { act, dayDividers, thinking, type ChatItem } from '../hub-client/chat.ts';
 import { ageLabel, nextWait, rowId, seenMark, waitRow, waitsOf, type SideRow, type Sidebar, type Wait } from '../hub-client/sidebar.ts';
@@ -232,7 +233,7 @@ export function Waits({ full, pointers, answered, done, row, inboxState, onInbox
       <div className={styles.waitsHead}>Waiting on you ({full.length + pointers.length})</div>
       {pointers.map(w => (
         <div key={w.id} className={styles.pointerRow}>
-          <span className={styles.bang}><Glyph name="needs" /></span>
+          {waitTile(w, styles.bang)}
           <div className={styles.pointerText}><b>{w.kind === 'card' ? `Permission needed: ${w.headline}` : `Kage asked: ${w.headline}`}</b><span>{w.place ?? w.row?.place ?? ''}{w.at ? ` · asked ${ageLabel(w.at, Date.now())} ago` : ''}</span></div>
           {w.link && <a className={styles.slackLink} href={w.link} target="_blank" rel="noreferrer">Slack</a>}
           {w.kind === 'question' && <Button tone="quiet" size="small" busy={inboxState[w.id]?.busy === 'skip'} disabled={inboxState[w.id]?.busy !== undefined} title="Mark handled outside Kage" onClick={() => onInbox(w, 'skip')}>Done</Button>}
@@ -284,7 +285,7 @@ export function HomeSections({ troubleRows, workingRows, spend, onOpen, onConnec
     <>
       {troubleRows.map(c => (
         <div key={c.key} className={styles.pointerRow}>
-          <span className={styles.bang}>!</span>
+          {rowTile(c)}
           <div className={styles.pointerText}><b>{c.title} needs a look</b><span>Connector trouble</span></div>
           {onConnectors && <Button tone="plain" size="small" onClick={onConnectors}>Fix</Button>}
         </div>
@@ -292,6 +293,7 @@ export function HomeSections({ troubleRows, workingRows, spend, onOpen, onConnec
       {workingRows.length > 0 && <div className={styles.waitsHead}>Working now</div>}
       {workingRows.map(r => (
         <div key={rowId(r)} className={styles.pointerRow}>
+          {rowTile(r)}
           <div className={styles.pointerText}><b>{r.title}</b><span>{r.sub ?? r.place ?? ''}</span></div>
           <Button tone="plain" size="small" onClick={() => onOpen(r)}>Open</Button>
         </div>

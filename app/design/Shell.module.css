@@ -36,7 +36,7 @@
   overflow-y: auto; overscroll-behavior: contain; padding: 34px 28px 16px; scrollbar-gutter: stable;
   mask-image: linear-gradient(to bottom, transparent, var(--mask) 16px, var(--mask) calc(100% - 28px), transparent);
 }
-.column { width: 100%; max-width: 700px; margin: 0 auto; }
+.column { width: 100%; max-width: 880px; margin: 0 auto; }
 .dock { padding: 0 28px 20px; }
 
 .right { position: relative; min-width: 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; border-left: 1px solid var(--hair); }
