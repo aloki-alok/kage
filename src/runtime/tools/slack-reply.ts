@@ -40,6 +40,10 @@ export function replyTool(c: ToolContext): KageTool {
     async run(args) {
       const a = args as ReplyArgs
       const key = `${a.channel}:${a.thread_ts}`
+      const origin = turnOrigin(c)
+      const toDm = a.private === true || a.channel === c.o.botDm()
+      if (toDm && origin === 'mac') return { text: 'shown in the Kage app' }
+      if (a.private && origin && origin !== 'mac' && origin !== c.o.botDm() && c.o.ownerChannel?.() === 'app') return { text: 'shown in the Kage app' }
       if (!a.private && !c.taskChannels.has(a.channel)) return { isError: true, text: 'refused: no task came from that channel; use private=true' }
       const refusal = replyRefusal(c, a, key, dmLinkHeld)
       if (refusal) return { isError: true, text: refusal }
@@ -52,6 +56,12 @@ function offeredOptions(a: ReplyArgs): string[] | undefined {
   if (a.options === undefined) return undefined
   if (!Array.isArray(a.options)) return undefined
   return optionsOf(JSON.stringify(a.options.map(o => typeof o === 'string' ? oneLine(o).trim() : '')))
+}
+
+function turnOrigin(c: ToolContext): string | undefined {
+  const fromTurn = c.o.turn?.().find(t => t.meta?.channel)?.meta.channel;
+  if (fromTurn) return fromTurn;
+  return c.taskChannels.size === 1 ? [...c.taskChannels][0] : undefined;
 }
 
 function replyRefusal(c: ToolContext, a: ReplyArgs, key: string, dmLinkHeld: (text: string) => string | undefined) {
