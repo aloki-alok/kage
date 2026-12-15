@@ -12,7 +12,7 @@ import type { NewJob } from './schedule-edits.ts'
 import type { ChannelReply } from './protocol.ts'
 import { addressed, foreignAgentRefusal, mentionedIds } from '../core/agents.ts'
 import { filesFolderName } from '../core/conversations.ts'
-import { lowestSender, plainName, teammateOf, type Sender } from '../core/gate.ts'
+import { askedByOwner, lowestSender, plainName, teammateOf, type Sender } from '../core/gate.ts'
 import { postedBy } from '../core/ledgers.ts'
 import { postEvent } from '../core/post-kinds.ts'
 import type { Ledgers } from './ledger.ts'
@@ -22,6 +22,7 @@ import type { AskOwner, Manage } from './kagelets/manager.ts'
 import type { kageletMemory } from './kagelets/memory.ts'
 import type { EventKind } from '../core/events.ts'
 import { slackPlain } from '../core/outbound.ts'
+import { changeRefusal } from './tools/slack-people.ts'
 import { slackTools } from './tools/slack-tools.ts'
 import { scheduleTools } from './tools/schedule-tools.ts'
 import { kageletTools } from './tools/kagelet-tools.ts'
@@ -45,10 +46,11 @@ import type { TrustLine, TrustMode } from '../core/trust.ts'
 
 export type Result = { text: string; isError?: true }
 export type KageTool = { name: string; description: string; shape: z.ZodRawShape; run: (args: Record<string, unknown>) => Promise<Result> }
+export type SentForPeople = { foot: Signer; onlyOnOwnerAsk: boolean }
 export type ToolContext = {
   o: SessionOptions; Title: string; bot: WebClient; user: WebClient; s: z.ZodString
   taskChannels: Set<string>; ownerTask: Map<string, boolean>; unanswered: Map<string, { channel: string; ts: string }[]>
-  askers: Map<string, { id: string; name: string } | undefined>; agents: Map<string, Task['agent']>; sentForPeople: Map<string, Signer>
+  askers: Map<string, { id: string; name: string } | undefined>; agents: Map<string, Task['agent']>; sentForPeople: Map<string, SentForPeople>
   dmThread: Map<string, string>; links: Map<string, string>; names: Record<string, string>
   react: (channel: string, ts: string, name: string) => void
   post: (key: string, channel: string, thread_ts: string | undefined, text: string, to?: { tag?: string }, ack?: boolean) => Promise<{ via: string; where: string }>
@@ -56,6 +58,8 @@ export type ToolContext = {
   nameMentions: (text: string) => Promise<void>
   append: Ledgers['add']; ledger: Ledgers['text']; filesOf: (channel: string, thread_ts: string) => string
   jobRun: () => boolean
+  ownerAsks: () => Task[]
+  turnIsOwners: () => boolean
   need: () => string | undefined
   job: () => string | undefined
   ownerNow: (key: string) => boolean; ownerOnly: (a: Record<string, unknown>) => boolean; ownerActs: (a: Record<string, unknown>) => boolean; pingIn: (channel: string) => boolean
@@ -146,10 +150,10 @@ type Thread = {
   append: Ledgers['add']; ledger: Ledgers['text']; filesOf: (channel: string, thread_ts: string) => string
   taskChannels: Set<string>; ownerTask: Map<string, boolean>; unanswered: Map<string, { channel: string; ts: string }[]>
   askers: Map<string, { id: string; name: string } | undefined>; agents: Map<string, Task['agent']>
-  sentForPeople: Map<string, Signer>; footers: Map<string, Signer>; scheduledRun: Map<string, boolean>
+  sentForPeople: Map<string, SentForPeople>; footers: Map<string, Signer>; scheduledRun: Map<string, boolean>
   dmThread: Map<string, string>; links: Map<string, string>; asked: Set<string>
   names: Record<string, string>; seenIds: Set<string>; heldOnce: Set<string>
-  job?: string; need?: string; jobThread: string; where: string
+  latest?: Task; job?: string; need?: string; jobThread: string; where: string
 }
 
 export function sessionTools(o: SessionOptions) {
@@ -162,14 +166,19 @@ export function sessionTools(o: SessionOptions) {
   }
   const { Title, bot, user, taskChannels, ownerTask, unanswered, askers, agents, sentForPeople, dmThread, links, names, append, ledger, filesOf } = t
   const turnSender = () => o.turn ? (o.turn().length ? lowestSender(o.turn()) : undefined) : o.turnSender?.()
-  const ownerNow = (key: string) => ownerTask.get(key) === true && (turnSender() ?? 'owner') === 'owner'
+  const turnIsOwners = () => (turnSender() ?? 'owner') === 'owner'
+  const ownerNow = (key: string) => ownerTask.get(key) === true && turnIsOwners()
+  const ownerAsks = () => {
+    const open = o.turn?.() ?? []
+    return (open.length ? open : t.latest ? [t.latest] : []).filter(askedByOwner)
+  }
   const ownerOnly = (a: Record<string, unknown>) => ownerNow(`${String(a.channel)}:${String(a.thread_ts)}`)
   const ownerActs = (a: Record<string, unknown>) => ownerOnly(a) && a.channel !== 'voice' && !agents.get(`${a.channel}:${a.thread_ts}`)
   const pingIn = (channel: string) => [...ownerTask.keys()].some(k => k.startsWith(`${channel}:`) && ownerNow(k))
   const c: ToolContext = {
     o, Title, bot, user, s: z.string(), taskChannels, ownerTask, unanswered, askers, agents, sentForPeople, dmThread, links,
-    react: (channel, ts, name) => react(t, channel, ts, name), post: (...a) => post(t, ...a), change: (a, ping) => change(t, a, ping), nameMentions: text => nameMentions(t, text),
-    names, append, ledger, filesOf, jobRun: () => t.job !== undefined || t.need !== undefined, job: () => t.job, need: () => t.need, ownerNow, ownerOnly, ownerActs, pingIn, name: o.kagelet, unseenMention: (text, also) => unseenMention(t, text, also),
+    react: (channel, ts, name) => react(t, channel, ts, name), post: (...a) => post(t, ...a), change: async (a, ping) => await changeRefusal(c, a) ?? change(t, a, ping), nameMentions: text => nameMentions(t, text),
+    names, append, ledger, filesOf, ownerAsks, turnIsOwners, jobRun: () => t.job !== undefined || t.need !== undefined, job: () => t.job, need: () => t.need, ownerNow, ownerOnly, ownerActs, pingIn, name: o.kagelet, unseenMention: (text, also) => unseenMention(t, text, also),
   }
   const ownerRead = (a: Record<string, unknown>) => ownerOnly(a) && !agents.get(`${a.channel}:${a.thread_ts}`)
   const reads = o.kagelet || o.dreaming ? [] : slackReadTools(user, ownerRead)
@@ -230,7 +239,7 @@ async function change(t: Thread, a: { channel: string; ts: string; text?: string
   const toAgent = a.text === undefined ? undefined : foreignAgentRefusal(a.text, o.foreignAgents?.() ?? [], [...agents].filter(([k]) => k.startsWith(`${a.channel}:`)).map(([, v]) => v?.tag))
   if (toAgent) return { isError: true, text: toAgent }
   const tag = sentForPeople.get(`${a.channel}:${a.ts}`)
-  if (tag !== undefined) return changeForPeople(t, a, tag)
+  if (tag !== undefined) return changeForPeople(t, a, tag.foot)
   if (a.channel !== o.botDm() && !taskChannels.has(a.channel)) return { isError: true, text: `refused: no task in this session came from ${a.channel}` }
   const by = postedBy(ledger('posted'), a.channel, a.ts)
   if (!by) return { isError: true, text: `refused: ${Title} did not post that message, or it is already deleted` }
@@ -273,6 +282,7 @@ function onTask(t: Thread, m: Task) {
   taskChannels.add(m.meta.channel)
   ownerTask.set(key, m.fromOwner === true)
   for (const [, id] of m.content.matchAll(/\b([UW][A-Z0-9]+)\b/g)) seenIds.add(id!)
+  t.latest = m
   t.job = m.job
   t.need = m.need?.name
   t.jobThread = key

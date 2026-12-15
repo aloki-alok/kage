@@ -1,8 +1,10 @@
 import { z } from 'zod'
 import { foreignAgentRefusal } from '../../core/agents.ts'
-import { layoutRefusal, ownerPost, safeReply, secretRefusal } from '../../core/outbound.ts'
-import type { KageTool, Result, ToolContext } from '../kage-tools.ts'
+import { layoutRefusal, ownerPost, safeReply, secretRefusal, type Signer } from '../../core/outbound.ts'
+import type { KageTool, Result, SentForPeople, ToolContext } from '../kage-tools.ts'
 import { noThreadAt } from '../slack-read-tools.ts'
+
+export const NOT_MEMBER = ['not_in_channel', 'channel_not_found']
 
 type PeopleArgs = { channel: string; thread_ts: string; users: string[]; text: string; from?: string; in_thread?: string }
 
@@ -55,13 +57,18 @@ function peopleRefusal(c: ToolContext, a: PeopleArgs) {
 }
 
 async function phoneApproval(c: ToolContext, people: string[], { text, in_thread }: PeopleArgs): Promise<Result | undefined> {
-  if (!c.o.approve) return { isError: true, text: 'refused: from WhatsApp this needs the owner\'s yes on a Slack card, and this session cannot show one. Tell them to ask in Slack.' }
   await c.nameMentions(people.map(u => `<@${u}>`).join(' '))
-  if (!await c.o.approve('message_people', `From WhatsApp: message ${people.map(u => `${c.names[u] ?? 'someone'} (${u})`).join(', ')}${in_thread ? ` in the thread ${in_thread}` : ''}: ${text}`, { users: people, text, ...in_thread && { in_thread } })) return { isError: true, text: 'The owner said no on the Slack card. Nothing was sent.' }
+  const who = people.map(u => `${c.names[u] ?? 'someone'} (${u})`).join(', ')
+  return cardForPhone(c, 'message_people', `message ${who}${in_thread ? ` in the thread ${in_thread}` : ''}: ${text}`, { users: people, text, ...in_thread && { in_thread } })
+}
+
+async function cardForPhone(c: ToolContext, tool: string, step: string, input: Record<string, unknown>): Promise<Result | undefined> {
+  if (!c.o.approve) return { isError: true, text: 'refused: from WhatsApp this needs the owner\'s yes on a Slack card, and this session cannot show one. Tell them to ask in Slack.' }
+  if (!await c.o.approve(tool, `From WhatsApp: ${step}`, input)) return { isError: true, text: 'The owner said no on the Slack card. Nothing was sent.' }
   return undefined
 }
 
-async function postToPeople(c: ToolContext, people: string[], { text, in_thread }: PeopleArgs, foot: { asked?: string; from?: string }): Promise<Result> {
+async function postToPeople(c: ToolContext, people: string[], { text, in_thread }: PeopleArgs, foot: Signer): Promise<Result> {
   let dm: string
   try {
     dm = (await c.user.conversations.open({ users: people.join(',') })).channel!.id!
@@ -69,11 +76,68 @@ async function postToPeople(c: ToolContext, people: string[], { text, in_thread 
     if (e?.data?.error === 'missing_scope') return { isError: true, text: `not sent: the Slack app needs the user scopes mpim:write and im:write. Put a draft in the group DM for the owner to send instead.` }
     throw e
   }
-  const missing = in_thread && await noThreadAt(c.user, dm, in_thread)
-  if (missing) return { isError: true, text: `not sent: ${missing}` }
-  const r = await c.user.chat.postMessage({ channel: dm, ...in_thread && { thread_ts: in_thread }, ...ownerPost(c.Title, safeReply(text).trim(), foot), unfurl_links: false })
-  c.append('posted', [dm, r.ts!, 'people'])
-  c.sentForPeople.set(`${dm}:${r.ts}`, foot)
-  const link = await c.user.chat.getPermalink({ channel: dm, message_ts: r.ts! }).then(x => x.permalink ?? '').catch(() => '')
-  return { text: `sent from the owner's account, marked ${c.Title}: ${link || dm} (channel ${dm}, ts ${r.ts}; pass these to edit_message or delete_message)` }
+  return sayAsOwner(c, { channel: dm, thread: in_thread, text, foot, onlyOnOwnerAsk: false })
 }
+
+async function sayAsOwner(c: ToolContext, { channel, thread, text, foot, onlyOnOwnerAsk }: SentForPeople & { channel: string; thread?: string; text: string }): Promise<Result> {
+  const missing = thread && await noThreadAt(c.user, channel, thread)
+  if (missing) return { isError: true, text: `not sent: ${missing}` }
+  const r = await c.user.chat.postMessage({ channel, ...thread && { thread_ts: thread }, ...ownerPost(c.Title, safeReply(text).trim(), foot), unfurl_links: false })
+  c.append('posted', [channel, r.ts!, 'people'])
+  c.sentForPeople.set(`${channel}:${r.ts}`, { foot, onlyOnOwnerAsk })
+  const link = await c.user.chat.getPermalink({ channel, message_ts: r.ts! }).then(x => x.permalink ?? '').catch(() => '')
+  return { text: `sent from the owner's account, marked ${c.Title}: ${link || channel} (channel ${channel}, ts ${r.ts}; pass these to edit_message or delete_message)` }
+}
+
+const askedIn = (c: ToolContext, a: { channel: string; thread_ts: string }) => c.ownerAsks().some(t => t.meta.channel === a.channel && t.meta.thread_ts === a.thread_ts)
+
+export async function changeRefusal(c: ToolContext, a: { channel: string; ts: string; text?: string }): Promise<Result | undefined> {
+  const post = c.sentForPeople.get(`${a.channel}:${a.ts}`)
+  if (!post || post.foot.asked) return undefined
+  const asks = c.ownerAsks()
+  if (!c.turnIsOwners() || (post.onlyOnOwnerAsk && !asks.length)) return { isError: true, text: 'refused: the owner asked for that message, so only their own task may change it' }
+  if (!asks.some(t => t.meta.channel === 'whatsapp')) return undefined
+  return a.text === undefined ? cardForPhone(c, 'delete_message', `delete the message ${a.ts} in ${a.channel}`, a) : cardForPhone(c, 'edit_message', `change the message ${a.ts} in ${a.channel} to: ${a.text}`, a)
+}
+
+type AsOwnerArgs = { channel: string; thread_ts: string; to: string; to_thread_ts?: string; text: string }
+
+export function postAsOwnerTool(c: ToolContext): KageTool {
+  const { Title, s } = c
+  return {
+    name: 'post_as_owner',
+    description: `Speak for the owner where they name: a channel, a thread in it, or an existing DM, from the owner's account with ${Title}'s footer. ${Title}'s bot does not have to be in that channel. Only when the owner's own task names the place. For the task's own thread use reply, and for people named by their ids use message_people.`,
+    shape: {
+      channel: s.describe('channel attribute from the task tag'),
+      thread_ts: s.describe('thread_ts attribute from the task tag'),
+      to: s.describe('the id of the conversation to post in: a channel (C...), a private channel or group DM (C... or G...), or a DM (D...)'),
+      to_thread_ts: s.optional().describe('ts of the first message of a thread there: posts as a reply. Pass it whenever the owner names a thread or a message to answer (find the ts with slack_search or slack_read). Without it the message starts a new conversation'),
+      text: s.describe('Slack mrkdwn text, in the owner\'s voice. The tool adds the footer, so do not sign it'),
+    },
+    async run(args) {
+      const a = args as AsOwnerArgs
+      if (!c.ownerActs(a) || !askedIn(c, a)) return { isError: true, text: "refused: only the owner's own task may post from their account" }
+      const no = asOwnerRefusal(c, a)
+      if (no) return { isError: true, text: no }
+      const held = a.channel === 'whatsapp' && await cardForPhone(c, 'post_as_owner', `post as you in ${a.to}${a.to_thread_ts ? `, thread ${a.to_thread_ts}` : ''}: ${a.text}`, { to: a.to, to_thread_ts: a.to_thread_ts, text: a.text })
+      if (held) return held
+      try {
+        return await sayAsOwner(c, { channel: a.to, thread: a.to_thread_ts, text: a.text, foot: {}, onlyOnOwnerAsk: true })
+      } catch (e) {
+        if (NOT_MEMBER.includes((e as { data?: { error?: string } })?.data?.error ?? '')) return { isError: true, text: `not sent: the owner's own account is not in ${a.to}. They have to join it first.` }
+        throw e
+      }
+    },
+  }
+}
+
+function asOwnerRefusal(c: ToolContext, a: AsOwnerArgs) {
+  const { to, text } = a
+  if (/^[UW][A-Z0-9]+$/.test(to)) return 'refused: that is a person. Use message_people to write to them'
+  if (!/^[CGD][A-Z0-9]+$/.test(to)) return 'refused: name the conversation by its id (C..., G... or D...)'
+  if (!text.trim()) return 'refused: the text is empty'
+  return outgoingRefusal(c, a)
+}
+
+export const outgoingRefusal = (c: ToolContext, a: { channel: string; thread_ts: string; text: string }) =>
+  secretRefusal(a.text, { fromOwner: c.ownerOnly(a) }) ?? layoutRefusal(a.text) ?? foreignAgentRefusal(a.text, c.o.foreignAgents?.() ?? []) ?? c.unseenMention(a.text)

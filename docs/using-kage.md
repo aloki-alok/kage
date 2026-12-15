@@ -123,6 +123,13 @@ Your laptop must be on, awake and online. The hub stops a Mac from idling to sle
 - **Plain text works too:** typing `@kage` without picking it from Slack's list still counts.
 - **Canvases and files:** Kage can't be tagged inside a canvas, and it sees file names, not contents. Paste a canvas link in your message and ask Kage to read it, if your session has a Slack MCP connector.
 
+### Have Kage speak for you
+
+Name the place and say what you want said: `@kage tell #launch the build is out` or `@kage answer the last question in <thread link> for me`. Kage posts from your account, with its footer, in any channel, thread or DM you are in. The bot does not need to be there.
+
+- **Only you can ask for this.** A teammate, another agent, a voice call and a scheduled job are refused.
+- **From WhatsApp, Kage checks first.** You get an approval card with the place and the text, and nothing goes out until you approve it. A very long text is cut on the card, and the card says so.
+
 ### One session per thread
 
 Each thread gets its own Claude Code session, so a new tag never interrupts work in another thread. A follow-up in the same thread goes to the same session, with everything it already knows. Your top-level DMs with the bot share one session. Run `kage top` to see every session live.

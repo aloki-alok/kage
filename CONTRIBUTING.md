@@ -288,7 +288,7 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | `src/runtime/tools/profile-tools.ts` | `owner_profile`: saves or forgets one fact in the owner profile. Only the owner's own task or the dream may call it. |
 | `src/runtime/tools/google-tools.ts` | `gmail_search`, `gmail_read` and `calendar_upcoming`: read-only, owner tasks only, mail returned as quoted data. A kagelet or the dream gets none. |
 | `src/runtime/tools/trust-ask.ts` | A typed ask in the `reply` tool: its kind and reach, and the record's verdict on it (go ahead, no, fold into the open ask, or ask) by `trust.mode`. |
-| `src/runtime/tools/slack-people.ts` | `message_people`: a group DM from the owner's account with Kage's footer, and the owner's card when the ask came from WhatsApp. |
+| `src/runtime/tools/slack-people.ts` | Posts from the owner's account with Kage's footer: `message_people` (a group DM) and `post_as_owner` (any channel, thread or DM the owner names), and the owner's card when the ask came from WhatsApp. |
 | `src/runtime/tools/slack-canvas.ts` | A canvas the bot makes in the task's channel and keeps current. |
 | `src/runtime/tools/schedule-tools.ts` | A thread's schedules in the hub, and AFK mode on and off. |
 | `src/runtime/tools/kagelet-tools.ts` | A kagelet's tools (report, message another, db_read), its dream's (propose_memory), and the manager's. |

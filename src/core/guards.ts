@@ -31,7 +31,7 @@ export function agentToolRefusal(tool: string, sender: string | undefined): stri
 const SLACK_SEND = /^mcp__[^_]*.*slack.*__.*(send|post|schedule|reply|add_message)/i
 export function slackSendRefusal(tool: string): string | undefined {
   if (!SLACK_SEND.test(tool) || /draft/i.test(tool)) return undefined
-  return `${tool} posts as the owner with no sign of Kage. Use the reply tool for this thread, or message_people to tell someone else.`
+  return `${tool} posts as the owner with no sign of Kage. Use the reply tool for this thread, message_people to tell someone else, or post_as_owner for a place the owner named.`
 }
 export const memoryDirs = (home: string, envFile: string, harness: { memory?: string | null; ownerMemory?: string | null } = {}) => ({
   own: harness.memory || `${dirname(envFile)}/memory`,

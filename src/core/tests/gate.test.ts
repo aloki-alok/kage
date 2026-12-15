@@ -1,6 +1,6 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { lowestSender, mayStop, classify, findPeople, plainName, quoteMessage, senderOf, taskLine, teammateOf, validName, withoutInvisible } from '../gate.ts'
+import { askedByOwner, lowestSender, mayStop, classify, findPeople, plainName, quoteMessage, senderOf, taskAsOwner, taskLine, teammateOf, validName, withoutInvisible } from '../gate.ts'
 import { safeReply } from '../outbound.ts'
 
 const OWNER = 'UOWNER001'
@@ -400,6 +400,21 @@ describe('who a task counts as', () => {
   test("an agent tied to a person gets that person's teammate trust, never the owner's, even flagged as the owner (#426)", () => {
     assert.equal(senderOf({ ...t('C1', false), agent: { app: 'A0AGENT01', person: 'UMATE0002' } }), 'teammate')
     assert.equal(senderOf({ ...t('C1', true), agent: { app: 'A0AGENT01', person: 'UTEST1' } }), 'teammate')
+  })
+})
+
+describe('what the owner asked for themselves', () => {
+  const typed = (channel: string) => taskAsOwner({ content: 'hi', meta: { channel, thread_ts: '5.5', place: 'x', permalink: '' }, origin: { channel, ts: '5.5' } })
+  test('a message they typed in Slack, the app or WhatsApp is their ask', () => {
+    for (const channel of ['C0TEST1', 'D0TEST1', 'mac', 'whatsapp']) assert.equal(askedByOwner(typed(channel)), true, channel)
+  })
+  test("a run that only carries their trust is not: a job, the dream, a kagelet's need, an automatic GitHub fix, a call or a connector nobody listed", () => {
+    const slack = typed('C0TEST1')
+    for (const t of [{ ...slack, job: 'j1' }, { ...slack, scheduled: true as const }, { ...slack, need: { name: 'calls', id: 'n1' } }, typed('github'), typed('voice'), typed('sms'), typed('email')]) assert.equal(askedByOwner(t), false, JSON.stringify(t))
+  })
+  test("nobody else's message is", () => {
+    assert.equal(askedByOwner({ ...typed('C0TEST1'), fromOwner: false }), false)
+    assert.equal(askedByOwner({ ...typed('C0TEST1'), agent: { app: 'A0AGENT01' } }), false)
   })
 })
 
