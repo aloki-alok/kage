@@ -23,6 +23,7 @@ A session posts only through Kage's tools (`reply`, `message_people`, `post_as_k
 - A guard model fails closed. Only a first line of exactly `SEND` (or `RUN`) lets the action go. (`src/core/outbound.ts`, `src/core/held-review.ts`, `metabot/prompt.ts`)
 - A reply goes only where a live task came from, or to the owner's DM. A voice reply is spoken and goes nowhere else. (`src/runtime/kage-tools.ts`, `src/runtime/tools/slack-reply.ts`, `src/runtime/session-link.ts`)
 - A session edits or deletes only posts it made, tracked in the posted ledger. `message_people` and `post_as_owner` posts carry a `people` row that other sessions never match. A teammate's turn in the same session can't change what the owner had Kage say, and a `post_as_owner` post changes only on the owner's own ask. (`src/runtime/kage-tools.ts`, `src/runtime/tools/slack-people.ts`)
+- In a conversation Kage carries on for the owner, `reply` posts from the owner's account after the guard clears it, and no other tool posts there. [ADR 0031](0031-kage-carries-on-a-conversation-the-owner-names.md) has the rules. (`src/runtime/followed-place.ts`)
 - An ack line is never posted from the owner's account, because the pickup reaction already says it. (`src/runtime/kage-tools.ts`)
 - The status line goes to the owner's DM only, because it names their other conversations. (`src/connectors/slack/connect.ts`)
 - A split post tags the agent in every part, because an agent hears only posts that tag it. A tag in a code block is no mention. (`src/core/agents.ts`)

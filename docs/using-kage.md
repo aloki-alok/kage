@@ -130,6 +130,13 @@ Name the place and say what you want said: `@kage tell #launch the build is out`
 - **Only you can ask for this.** A teammate, another agent, a voice call and a scheduled job are refused.
 - **From WhatsApp, Kage checks first.** You get an approval card with the place and the text, and nothing goes out until you approve it. A very long text is cut on the card, and the card says so.
 
+To have Kage go on with the conversation, say so and say what you want from it: `@kage agree a demo time with them in <thread link>, any day after Tuesday`. Kage then hears each new message there with no tag, and answers from your account.
+
+- **It works in one thread, one DM or one group DM you are in.** Kage refuses a whole channel.
+- **It ends on its own:** at the time you give, after 24 hours if you give none, after 30 messages, or when you type there yourself. Kage tells you each time.
+- **People outside your team only get answers.** Their messages can never make Kage open a file, run a command or use another tool.
+- **Each answer is checked before it goes out.** If it holds a secret or goes past what you asked for, Kage sends it to you and posts nothing.
+
 ### One session per thread
 
 Each thread gets its own Claude Code session, so a new tag never interrupts work in another thread. A follow-up in the same thread goes to the same session, with everything it already knows. Your top-level DMs with the bot share one session. Run `kage top` to see every session live.

@@ -385,6 +385,12 @@ describe('who a task counts as', () => {
     assert.equal(senderOf({ ...t('C1', false), outsider: 'kim', trusted: 'UMATE0002' }), 'agent')
     assert.equal(senderOf(t('C1', true)), 'owner')
   })
+  test('a guest is below everyone, whatever else the task claims', () => {
+    const guest = { ...t('C1', false), guest: 'UGUEST01' }
+    assert.equal(senderOf(guest), 'guest')
+    assert.equal(senderOf({ ...guest, fromOwner: true, trusted: 'UMATE0002', outsider: 'kim' }), 'guest')
+    assert.equal(lowestSender([guest, { ...t('C1', false), agent: { app: 'A0AGENT01' } }, t('C1', true)]), 'guest')
+  })
   test('a trusted teammate is trusted; an agent of a trusted teammate is too; email never is (#425)', () => {
     assert.equal(senderOf({ ...t('C1', false), trusted: 'UMATE0002' }), 'trusted')
     assert.equal(senderOf({ ...t('C1', false), trusted: 'UMATE0002', agent: { app: 'A0AGENT01', person: 'UMATE0002' } }), 'trusted')

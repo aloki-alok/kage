@@ -62,7 +62,7 @@ async function phoneApproval(c: ToolContext, people: string[], { text, in_thread
   return cardForPhone(c, 'message_people', `message ${who}${in_thread ? ` in the thread ${in_thread}` : ''}: ${text}`, { users: people, text, ...in_thread && { in_thread } })
 }
 
-async function cardForPhone(c: ToolContext, tool: string, step: string, input: Record<string, unknown>): Promise<Result | undefined> {
+export async function cardForPhone(c: ToolContext, tool: string, step: string, input: Record<string, unknown>): Promise<Result | undefined> {
   if (!c.o.approve) return { isError: true, text: 'refused: from WhatsApp this needs the owner\'s yes on a Slack card, and this session cannot show one. Tell them to ask in Slack.' }
   if (!await c.o.approve(tool, `From WhatsApp: ${step}`, input)) return { isError: true, text: 'The owner said no on the Slack card. Nothing was sent.' }
   return undefined
@@ -89,7 +89,7 @@ async function sayAsOwner(c: ToolContext, { channel, thread, text, foot, onlyOnO
   return { text: `sent from the owner's account, marked ${c.Title}: ${link || channel} (channel ${channel}, ts ${r.ts}; pass these to edit_message or delete_message)` }
 }
 
-const askedIn = (c: ToolContext, a: { channel: string; thread_ts: string }) => c.ownerAsks().some(t => t.meta.channel === a.channel && t.meta.thread_ts === a.thread_ts)
+export const askedIn = (c: ToolContext, a: { channel: string; thread_ts: string }) => c.ownerAsks().some(t => t.meta.channel === a.channel && t.meta.thread_ts === a.thread_ts)
 
 export async function changeRefusal(c: ToolContext, a: { channel: string; ts: string; text?: string }): Promise<Result | undefined> {
   const post = c.sentForPeople.get(`${a.channel}:${a.ts}`)

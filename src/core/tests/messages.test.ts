@@ -52,6 +52,10 @@ const cases: [string, string][] = [
   [L.smsOverCap(30), 'More than 30 texts came in this hour, so I am storing them without answering until the hour is up. Each one counts in its campaign report.'],
   [L.smsAuthFailed('20003'), "The SMS provider refused Kage's credentials (code 20003), so I paused the campaigns that were sending. Fix the keys in secrets.json, then resume each campaign."],
   [L.smsReportUnposted(3, 'promo: done'), 'A campaign report did not post in its thread after 3 tries, so I marked the campaign done and put the report here:\npromo: done'],
+  [L.followEnded('#ops', 'you wrote there yourself'), 'I stopped carrying on the conversation in #ops: you wrote there yourself. Say so if I should go on.'],
+  [L.followHeld('#ops', 'a price', 'It costs 5.'), 'I did not post this as you in #ops (a price). Send it yourself if it is fine:\nIt costs 5.'],
+  [L.followMissed('#ops'), 'A message in #ops, where I carry on for you, reached no session, so nobody answered it.'],
+  [L.followNote('a thread in #test', 'Paused.'), 'In a thread in #test, where I carry on for you: Paused.'],
   [L.smsReplyFailed('SMS contact 7', '21610'), 'A text reply to SMS contact 7 did not go out: the SMS provider said 21610.'],
 ]
 

@@ -1,6 +1,6 @@
 # 0022. A stand-in that speaks as the owner is read-only and fails closed
 
-Status: Accepted. ADR 0030 replaces its line about sessions.
+Status: Accepted. ADR 0030 replaces its line about sessions. ADR 0031 replaces its line about guests, only in a place the owner asked Kage to follow.
 
 ## Decision
 

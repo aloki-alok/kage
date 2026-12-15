@@ -13,10 +13,14 @@ export function mcpToolRefusal(tool: string, sender: string | undefined, shared:
   if (shared.some(p => tool.startsWith(p))) return undefined
   return `${tool} is not among the tools the owner shares with other people's tasks (sharedTools). Reply that this needs the owner, and stop.`
 }
-const VOICE_OK = new Set(['mcp__kage__reply', 'mcp__plugin_kage_kage__reply', 'ToolSearch'])
+const REPLY_ONLY = new Set(['mcp__kage__reply', 'mcp__plugin_kage_kage__reply', 'ToolSearch'])
 export function voiceToolRefusal(tool: string, sender: string | undefined): string | undefined {
-  if (sender !== 'voice' || VOICE_OK.has(tool)) return undefined
+  if (sender !== 'voice' || REPLY_ONLY.has(tool)) return undefined
   return `${tool} is not allowed on a voice call: anyone may be talking. Answer from what you know, or say you will check with the owner.`
+}
+export function guestToolRefusal(tool: string, sender: string | undefined): string | undefined {
+  if (sender !== 'guest' || REPLY_ONLY.has(tool)) return undefined
+  return `${tool} is not allowed here: the person who wrote is not one of the owner's people, so this task may only reply. If the answer needs more, ask the owner with reply private=true and waiting_on set to owner.`
 }
 const AGENT_OK = new Set(['Read', 'Grep', 'Glob', 'ToolSearch', 'TodoWrite',
   'mcp__kage__reply', 'mcp__kage__edit_message', 'mcp__plugin_kage_kage__reply', 'mcp__plugin_kage_kage__edit_message'])

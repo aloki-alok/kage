@@ -66,12 +66,12 @@ function fileInFolder(path: string, folder: string) {
   } catch { return '' }
 }
 
-function deleteMessageTool({ Title, s, change }: ToolContext): KageTool {
+function deleteMessageTool({ Title, s, change, pingIn }: ToolContext): KageTool {
   return {
     name: 'delete_message',
     description: `Delete a message ${Title} posted (channel and ts come from the reply result). Only when it should not be there at all.`,
     shape: { channel: s, ts: s },
-    run: args => change({ channel: String(args.channel), ts: String(args.ts) }, false),
+    run: args => change({ channel: String(args.channel), ts: String(args.ts) }, pingIn(String(args.channel))),
   }
 }
 

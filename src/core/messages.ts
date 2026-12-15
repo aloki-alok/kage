@@ -38,6 +38,10 @@ const lines = {
   releaseHeld: (sha: string, why: string) => `Kage did not release ${sha.slice(0, 7)}, which ran 24 hours on this hub: ${why}. It checks again every hour.`,
   releaseStopped: (skip: string) => `Kage's release stopped part way: ${skip}.`,
   released: (version: string | undefined, url: string | undefined) => `Released Kage v${version}. <${url}|Release notes>`,
+  followEnded: (where: string, why: string) => `I stopped carrying on the conversation in ${where}: ${why}. Say so if I should go on.`,
+  followHeld: (where: string, why: string, text: string) => `I did not post this as you in ${where} (${why}). Send it yourself if it is fine:\n${text}`,
+  followMissed: (where: string) => `A message in ${where}, where I carry on for you, reached no session, so nobody answered it.`,
+  followNote: (where: string, text: string) => `In ${where}, where I carry on for you: ${text}`,
   limitLost: (lost: string[]) => `After the usage limit, ${lost.length} held message${lost.length === 1 ? '' : 's'} could not be resumed: ${lost.join(', ')}. Ask again in ${lost.length === 1 ? 'its thread' : 'their threads'}.`,
 }
 
@@ -68,13 +72,14 @@ const KINDS: Record<NoticeId, NoticeKind> = {
   afkP0: 'incident', afkHeld: 'notice', afkReplied: 'result', agentLoopStopped: 'incident', slackDown: 'incident',
   eventJobsPaused: 'setup', jobsOverBudget: 'notice', jobHookOff: 'setup', cronImportBad: 'setup', settingsUnplaced: 'setup', settingsRejected: 'setup',
   updateNpmFailed: 'setup', releaseHeld: 'update', releaseStopped: 'incident', released: 'update', limitLost: 'incident',
+  followEnded: 'result', followHeld: 'notice', followMissed: 'incident', followNote: 'notice',
 }
 
 export const ownerNotice = (id: keyof typeof BUILT_ELSEWHERE, text: string) => remember(id, text)
 export const noticeOf = (text: string) => said.get(text) ?? 'other'
 export const noticeKind = (text: string): NoticeKind => KINDS[said.get(text) as NoticeId] ?? 'notice'
 const URGENT_MARK = ':exclamation: '
-const PERSON_WAITING = ['afkHeld', 'emailHeld', 'whatsappHeld']
+const PERSON_WAITING = ['afkHeld', 'emailHeld', 'whatsappHeld', 'followHeld']
 export const parkable = (text: string): boolean => {
   const id = said.get(text) as NoticeId
   const k = KINDS[id]

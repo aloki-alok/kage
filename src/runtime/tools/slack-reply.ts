@@ -65,12 +65,21 @@ function turnOrigin(c: ToolContext): string | undefined {
 }
 
 function replyRefusal(c: ToolContext, a: ReplyArgs, key: string, dmLinkHeld: (text: string) => string | undefined) {
-  return (a.options !== undefined && !(a.waiting?.trim() && a.waiting_on?.trim() === 'owner') ? 'not sent: options go with waiting and waiting_on "owner", so the answers wait on the owner' : undefined)
+  return followedRefusal(c, a) ?? (a.options !== undefined && !(a.waiting?.trim() && a.waiting_on?.trim() === 'owner') ? 'not sent: options go with waiting and waiting_on "owner", so the answers wait on the owner' : undefined)
     ?? (a.options !== undefined && !offeredOptions(a) ? 'not sent: options take 2 to 4 answers, each one line under 80 characters' : undefined)
     ?? secretRefusal(a.text, { private: a.private, ownerAsked: a.owner_asked, fromOwner: c.ownerNow(key) })
     ?? (a.draft && findSecret(a.draft) ? 'not sent: the draft looks like it holds a key or secret. Write it without one' : undefined)
     ?? (a.draft && /[<>]/.test(a.draft) ? 'not sent: a draft is plain text, with no mention, tag or masked link. Write names and bare URLs' : undefined)
     ?? (a.private ? undefined : foreignAgentRefusal(a.text, c.o.foreignAgents?.() ?? [], [c.agents.get(key)?.tag]) ?? c.unseenMention(a.text) ?? (a.channel.startsWith('D') ? undefined : dmLinkHeld(a.text)))
+}
+
+function followedRefusal(c: ToolContext, a: ReplyArgs) {
+  const followed = c.followed.task()
+  if (!followed) return undefined
+  if (a.draft) return 'not sent: in a conversation you carry on for the owner there is no draft. Ask the owner with private=true, and answer here yourself once they say what to write'
+  if (a.waiting?.trim() && a.waiting_on?.trim() === 'owner' && !a.private) return 'not sent: the people here do not see what waits on the owner. Ask the owner with private=true'
+  if (followed.guest && (a.kind || a.reach)) return 'not sent: nothing here can be saved as a yes for this person. Ask the owner without kind and reach'
+  return undefined
 }
 
 const OFF_SLACK_REPLIES: Record<string, (c: ToolContext, a: ReplyArgs, key: string) => Promise<Result | undefined> | Result | undefined> = {
@@ -124,9 +133,11 @@ async function slackReply(c: ToolContext, a: ReplyArgs, key: string): Promise<Re
   if (typed && isLearnable(typed.kind) && (c.o.trust?.mode() ?? 'off') !== 'off') a.text = `${a.text}\n_${savedLine(typed)}_`
   const layout = layoutRefusal(a.text, a)
   if (layout) return { isError: true, text: layout }
-  const { via, where: at } = a.private ? await c.post(key, c.o.botDm(), c.dmThread.get(key), a.text) : await c.post(key, a.channel, a.thread_ts, a.text, a.tag_agent ? { tag: c.agents.get(key)?.tag } : {}, a.mark === 'ack')
+  const posted = a.private ? await c.post(key, c.o.botDm(), c.dmThread.get(key), a.text) : await c.post(key, a.channel, a.thread_ts, a.text, a.tag_agent ? { tag: c.agents.get(key)?.tag } : {}, a.mark === 'ack')
+  if ('held' in posted) return { isError: true, text: posted.held }
+  const { via, where: at } = posted
   markTask(c, key, a.mark)
-  if (!ask && !a.private && (a.mark === undefined || a.mark === 'done')) c.o.send({ type: 'ghtag', text: a.text })
+  if (!ask && !a.private && !c.followed.task() && (a.mark === undefined || a.mark === 'done')) c.o.send({ type: 'ghtag', text: a.text })
   if (ask && on === 'owner' && !openWaiting(c.ledger('waiting')).some(i => i.thread === key && i.what.trim().toLowerCase() === ask.toLowerCase())) {
     const cells = ['open', key, c.links.get(key) ?? '', ask, ...typed ? [typed.kind, typed.reach, typed.who, verdict.would] : draft ? ['', '', '', ''] : [], ...draft ? [draft] : [], ...like ? [like] : []]
     const offered = offeredOptions(a)
