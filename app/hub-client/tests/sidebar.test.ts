@@ -293,6 +293,17 @@ test('a waiting question retitles a chat row with a weak title, and the sub line
   assert.deepEqual(sidebar.needs, [])
 })
 
+test('a chat that is working carries no sub line, and a quiet chat preview is capped short', () => {
+  const long = 'x'.repeat(90);
+  const s = readSidebar(empty, { type: 'threads', rows: [
+    { key: 'C0TEST1:1.1', place: '#ops', connector: 'slack', state: 'working', lastSeen: NOW - MIN, topic: 'deploy the hub', preview: long },
+    { key: 'C0TEST1:2.2', place: '#ops', connector: 'slack', state: 'quiet', lastSeen: NOW - 2 * MIN, topic: 'check the builds', preview: long },
+  ] }, NOW);
+  const rows = waitingSidebar(s, [], NOW).chats.flatMap(g => g.rows);
+  assert.equal(rows.find(r => r.key === 'C0TEST1:1.1')!.sub, undefined);
+  assert.equal(rows.find(r => r.key === 'C0TEST1:2.2')!.sub, 'x'.repeat(56));
+})
+
 test('queued and held chats sit in Working with their state as the meta line', () => {
   const rows = [
     { key: 'C0TEST1:1.1', place: '#ops', connector: 'slack', state: 'queued', lastSeen: NOW - 5 * MIN, topic: 'deploy the hub' },
