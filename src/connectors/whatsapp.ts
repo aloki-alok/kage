@@ -11,11 +11,13 @@ import { findSecret, guardVerdict } from '../core/outbound.ts'
 import type { Job } from '../runtime/jobs.ts'
 import { bridgeAlert, decideWhatsApp, fromWaha, guardPrompt, historyLines, standInPrompt, waOutgoing, waTaskContent, type Arming, type BridgeSeen, type WahaPayload, type WahaRow, type WaLine, ownerNote, ownerAnswer } from '../core/whatsapp.ts'
 import { ownerLines } from '../core/messages.ts'
+import { isWaGroup, namedChats, readCheckedPhone, readContacts, readGroups, readLid, waAddress, type WaChat, type WhatsAppDesk } from '../core/whatsapp-people.ts'
 
 export const wahaUrl = (set?: string | null) => set || 'http://127.0.0.1:3198'
 
 type WaTask = { chat: string; place: string; content: string; source?: string }
 const ARM_MS = 60 * 60_000
+const CONTACT_PAGE = 500
 
 const MAX_BODY = 1_000_000
 
@@ -51,7 +53,7 @@ export function wahaHandler(hmac: string, inbox: Inbox, run: (p: WahaPayload, so
   }
 }
 
-type Options = { ownerSpoke?: (at: number) => void; ownerAnswer?: (a: { code: string; behavior: 'allow' | 'deny' }) => void; dir: string; name: string; owner: string; waha: Record<string, string>; whatsapp: { wahaUrl?: string | null; model?: string | null; hookHost?: string | null; hookPort?: number }; memory: string; inbox: Inbox; onTask: (t: WaTask) => void; notify: (text: string) => void }
+type Options = { ownerSpoke?: (at: number) => void; ownerAnswer?: (a: { code: string; behavior: 'allow' | 'deny' }) => void; dir: string; name: string; owner: string; waha: Record<string, string>; whatsapp: { wahaUrl?: string | null; model?: string | null; hookHost?: string | null; hookPort?: number }; memory: string; inbox: Inbox; onTask: (t: WaTask) => void; notify: (text: string) => void; ask?: (g: { system: string; prompt: string }) => Promise<string> }
 type Chats = {
   o: Options; url: string; model: string; room: string
   armed: Map<string, Arming & { brief: string }>; busy: Map<string, boolean>
@@ -69,6 +71,7 @@ export function startWhatsApp(o: Options) {
   void hook.listening.then(() => log(`whatsapp on: listening on ${HOST}:${PORT}`), e => log('whatsapp could not listen', e))
   return {
     send: async (key: string, text: string) => { await send(ch, key.slice('wa:'.length), text) },
+    desk: { find: (to: string) => findChats(ch, to), send: (a: Parameters<WhatsAppDesk['send']>[0]) => sendForOwner(ch, a) } satisfies WhatsAppDesk,
     replay: async (source: string, payload: string) => run(JSON.parse(payload) as WahaPayload, source, true),
     close: hook.close,
   }
@@ -84,11 +87,63 @@ async function history(ch: Chats, chat: string): Promise<WaLine[]> {
   return historyLines(await api(ch, `/api/default/chats/${encodeURIComponent(chat)}/messages?limit=50&downloadMedia=false`).catch(() => []) as WahaRow[])
 }
 
-async function send(ch: Chats, chat: string, text: string, hist?: WaLine[]) {
+async function phoneForm(ch: Chats, c: WaChat): Promise<WaChat> {
+  if (!c.chat.endsWith('@lid')) return c
+  const { phone } = readLid(await api(ch, `/api/default/lids/${c.chat.split('@')[0]}`))
+  return phone ? { ...c, chat: phone } : c
+}
+
+async function allContacts(ch: Chats) {
+  const all = []
+  for (let offset = 0; ; offset += CONTACT_PAGE) {
+    const page: unknown = await api(ch, `/api/contacts/all?session=default&limit=${CONTACT_PAGE}&offset=${offset}`)
+    all.push(...readContacts(page))
+    if (!Array.isArray(page) || page.length < CONTACT_PAGE) return all
+  }
+}
+
+async function findChats(ch: Chats, to: string): ReturnType<WhatsAppDesk['find']> {
+  const at = waAddress(to)
+  if (at.kind === 'refused') return { kind: 'none', why: at.why }
+  if (at.kind === 'id') return { kind: 'one', chat: { chat: at.id, name: at.id } }
+  if (at.kind === 'phone') {
+    const chat = readCheckedPhone(await api(ch, `/api/contacts/check-exists?phone=${at.phone}&session=default`))
+    return chat ? { kind: 'one', chat: { chat, name: `+${at.phone}` } } : { kind: 'none', why: 'that number is not on WhatsApp' }
+  }
+  const { saved, unsure } = namedChats(at.name, await allContacts(ch), readGroups(await api(ch, '/api/default/groups')))
+  const people = new Map((await Promise.all(saved.map(c => phoneForm(ch, c)))).map(c => [c.chat, c]))
+  const [only, ...more] = people.values()
+  if (only && !more.length) return { kind: 'one', chat: only }
+  const near = only ? [only, ...more] : unsure
+  return near.length ? { kind: 'unsure', near } : { kind: 'none', why: 'no saved contact or group has that name' }
+}
+
+async function sendForOwner(ch: Chats, { chat, text, asked, carryOn }: Parameters<WhatsAppDesk['send']>[0]) {
+  const said = await send(ch, chat, text, { brief: asked })
+  if (said === 'held') return { kind: 'held' as const }
+  if (!carryOn || isWaGroup(chat)) return { kind: 'sent' as const, carriesOn: false }
+  const arming = { until: Date.now() + ARM_MS, replies: 0, brief: `${asked}\n${carryOn}` }
+  for (const id of [chat, await otherForm(ch, chat)]) if (id) ch.armed.set(id, arming)
+  return { kind: 'sent' as const, carriesOn: true }
+}
+
+async function otherForm(ch: Chats, chat: string) {
+  const [digits, kind] = chat.split('@')
+  try {
+    const ids = readLid(await api(ch, `/api/default/lids/${kind === 'lid' ? '' : 'pn/'}${digits}`))
+    return kind === 'lid' ? ids.phone : ids.lid
+  } catch (e) { log('whatsapp second id not read for', logRef(chat), e); return undefined }
+}
+
+function disarm(ch: Chats, chat: string) {
+  const ended = ch.armed.get(chat)
+  for (const [id, arming] of ch.armed) if (arming === ended) ch.armed.delete(id)
+}
+
+async function send(ch: Chats, chat: string, text: string, { hist, brief = ch.armed.get(chat)?.brief ?? '' }: { hist?: WaLine[]; brief?: string } = {}) {
   const { o } = ch
-  const brief = ch.armed.get(chat)?.brief ?? ''
   const { system, prompt } = guardPrompt(brief, hist ?? await history(ch, chat), text, o.owner)
-  const verdict = findSecret(text) ? { send: false, reason: 'looks like a key or secret' } : guardVerdict(await claudeOnce({ model: ch.model, system, prompt, cwd: ch.room, tools: '' }))
+  const verdict = findSecret(text) ? { send: false, reason: 'looks like a key or secret' } : guardVerdict(await (o.ask ?? (g => claudeOnce({ model: ch.model, ...g, cwd: ch.room, tools: '' })))({ system, prompt }))
   if (!verdict.send) {
     log('whatsapp message held in', logRef(chat))
     o.notify(ownerLines.whatsappHeld(chat.split('@')[0]!, verdict.reason, text))
@@ -109,10 +164,10 @@ async function standIn(ch: Chats, chat: string) {
       if (!a) break
       const hist = await history(ch, chat)
       const { system, prompt } = standInPrompt(a.brief, hist, o.name, o.owner)
-      const text = await claudeOnce({ model: ch.model, system, prompt, cwd: o.memory, tools: 'Read,Grep,Glob' })
+      const text = await (o.ask ?? (g => claudeOnce({ model: ch.model, ...g, cwd: o.memory, tools: 'Read,Grep,Glob' })))({ system, prompt })
       if (!text || !armed.has(chat)) continue
       a.replies++
-      log('whatsapp stand-in', await send(ch, chat, text, hist), 'in', logRef(chat), `(${a.replies})`)
+      log('whatsapp stand-in', await send(ch, chat, text, { hist }), 'in', logRef(chat), `(${a.replies})`)
     } while (busy.get(chat))
   } catch (e) { log('whatsapp stand-in failed in', logRef(chat), e) } finally { busy.delete(chat) }
 }
@@ -130,7 +185,7 @@ async function onEvent(ch: Chats, p: WahaPayload, source?: string, replayed = fa
   const action = decideWhatsApp(m, armed, o.name, Date.now())
   if (action.kind === 'ignore') return
   log('whatsapp', action.kind, logRef(m.chat))
-  if (action.kind === 'disarm') { armed.delete(action.chat); return }
+  if (action.kind === 'disarm') { disarm(ch, action.chat); return }
   if (action.kind === 'stand-in') { void standIn(ch, action.chat); return }
   if (!replayed && action.arm) armed.set(action.chat, { until: Date.now() + ARM_MS, replies: 0, brief: action.text })
   const place = `WhatsApp chat ${logRef(action.chat)}`

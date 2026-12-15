@@ -1,6 +1,6 @@
 import { oneLine } from './text.ts'
 
-export type WaContact = { id: string; name: string; pushname: string }
+type WaContact = { id: string; name: string; pushname: string }
 type WaGroup = { id: string; name: string }
 export type WaChat = { chat: string; name: string }
 type WaAddress = { kind: 'id'; id: string } | { kind: 'phone'; phone: string } | { kind: 'name'; name: string } | { kind: 'refused'; why: string }
@@ -45,3 +45,17 @@ export const readContacts = (answer: unknown): WaContact[] => rowsOf(answer)
 export const readGroups = (answer: unknown): WaGroup[] => rowsOf(answer)
   .map(r => ({ id: textIn(r, 'JID'), name: textIn(r, 'Name') }))
   .filter(g => isWaGroup(g.id))
+
+const idIn = (row: unknown, key: string, kind: string) => {
+  const id = textIn(row, key)
+  return id.endsWith(kind) ? id : undefined
+}
+export const readLid = (answer: unknown) => ({ lid: idIn(answer, 'lid', '@lid'), phone: idIn(answer, 'pn', '@c.us') })
+export const readCheckedPhone = (answer: unknown) =>
+  typeof answer === 'object' && answer !== null && Reflect.get(answer, 'numberExists') === true ? idIn(answer, 'pn', '@c.us') ?? (textIn(answer, 'chatId') || undefined) : undefined
+
+type Found = { kind: 'one'; chat: WaChat } | { kind: 'unsure'; near: WaChat[] } | { kind: 'none'; why: string }
+export type WhatsAppDesk = {
+  find: (to: string) => Promise<Found>
+  send: (a: { chat: string; text: string; asked: string; carryOn?: string }) => Promise<{ kind: 'held' } | { kind: 'sent'; carriesOn: boolean }>
+}

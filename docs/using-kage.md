@@ -137,6 +137,11 @@ To have Kage go on with the conversation, say so and say what you want from it: 
 - **People outside your team only get answers.** Their messages can never make Kage open a file, run a command or use another tool.
 - **Each answer is checked before it goes out.** If it holds a secret or goes past what you asked for, Kage sends it to you and posts nothing.
 
+With WhatsApp linked, the same works there: `@kage tell Sam on WhatsApp I am running late`. Kage sends it from your number, with its footer, to the saved contact, group or number you name.
+
+- **Two people with that name, or none saved:** Kage sends nothing and asks which one you mean.
+- **Ask it to handle the chat too,** and it answers there for an hour, or until you type there yourself. It never does that in a group.
+
 ### One session per thread
 
 Each thread gets its own Claude Code session, so a new tag never interrupts work in another thread. A follow-up in the same thread goes to the same session, with everything it already knows. Your top-level DMs with the bot share one session. Run `kage top` to see every session live.

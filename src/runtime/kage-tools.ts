@@ -43,8 +43,10 @@ import type { ScreenRecorder } from './screen.ts'
 import { smsTools, type SmsCampaigns } from './tools/sms-tools.ts'
 import { answersInThread, SEEN_REACTION } from '../core/blocks.ts'
 import type { FollowDesk } from '../core/follow.ts'
+import type { WhatsAppDesk } from '../core/whatsapp-people.ts'
 import { clearFor, closedIn, followedPlace, postAsFollowed, type FollowedPlace } from './followed-place.ts'
 import { followTools } from './tools/follow-tools.ts'
+import { whatsappTools } from './tools/whatsapp-tools.ts'
 import type { TrustLine, TrustMode } from '../core/trust.ts'
 
 export type Result = { text: string; isError?: true }
@@ -120,6 +122,7 @@ type SessionOptions = {
   schedules?: { add(j: NewJob): string | void | Promise<string | void>; remove(id: string): void; removeAnywhere?(id: string): string | undefined; list(): Schedule[]; tune?(id: string, t: TuneArg): string | void; hookUrl?(id: string): string | undefined; restore?(id: string): string | undefined; move?(id: string, to: string): string | undefined; measures?: { approve(id: string, command: string): string | undefined; forget(id: string): void } }
   afk?: (c: AfkCommand) => Promise<string>
   follow?: FollowDesk
+  whatsapp?: WhatsAppDesk
   turnSender?: () => Sender | undefined
   turn?: () => Task[]
   ownerChannel?: () => string | undefined
@@ -187,7 +190,7 @@ export function sessionTools(o: SessionOptions) {
   }
   const ownerRead = (a: Record<string, unknown>) => ownerOnly(a) && !agents.get(`${a.channel}:${a.thread_ts}`)
   const reads = o.kagelet || o.dreaming ? [] : slackReadTools(user, ownerRead)
-  const tools = [...slackTools(c), ...scheduleTools(c), ...kageletTools(c), ...dbReadTools(c), ...phoneTools(c), ...ownerTools(c), ...smsTools(c), ...browserTools(c), ...screenTools(c), ...dreamTools(c), ...reportTools(c), ...issueLinkTools(c), ...profileTools(c), ...googleTools(c), ...followTools(c), ...reads].map(closedIn(t.followed, ownerActs))
+  const tools = [...slackTools(c), ...scheduleTools(c), ...kageletTools(c), ...dbReadTools(c), ...phoneTools(c), ...ownerTools(c), ...smsTools(c), ...browserTools(c), ...screenTools(c), ...dreamTools(c), ...reportTools(c), ...issueLinkTools(c), ...profileTools(c), ...googleTools(c), ...followTools(c), ...whatsappTools(c), ...reads].map(closedIn(t.followed, ownerActs))
   return {
     tools,
     instructions: instructions(Title, o.memory, !!o.browser, o.kagelet ? { kagelet: o.kagelet } : o.dreaming ? { dreaming: o.dreaming } : undefined),

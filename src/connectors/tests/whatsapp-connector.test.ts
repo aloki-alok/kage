@@ -74,3 +74,66 @@ test('the owner phone is read from the linked WhatsApp id, and a failed read giv
   mock.method(globalThis, 'fetch', async () => Response.json({ id: '99@lid' }))
   assert.equal(await wahaOwnerPhone('http://waha.test.invalid', 'k'), undefined)
 })
+
+function ownerDesk(o: { verdict?: string; answers?: Record<string, unknown> } = {}) {
+  const sent: { chatId: string; text: string }[] = [], asked: string[] = []
+  mock.method(globalThis, 'fetch', async (url: string, init?: RequestInit) => {
+    const path = String(url).replace('http://waha.test.invalid', '')
+    if (path === '/api/sendText') sent.push(JSON.parse(String(init?.body)))
+    const answer = Object.entries(o.answers ?? {}).find(([start]) => path.startsWith(start))
+    return Response.json(answer ? answer[1] : path.startsWith('/api/contacts/all') || path.includes('/messages') || path.endsWith('/groups') ? [] : {})
+  })
+  const w = startWhatsApp({
+    dir, name: 'kage', owner: 'Ryu', memory: join(dir, 'memory'),
+    waha: { WHATSAPP_HOOK_HMAC_KEY: 'test-hmac', WAHA_API_KEY: 'test-key' },
+    whatsapp: { wahaUrl: 'http://waha.test.invalid', hookPort: port++ },
+    inbox: { handled() {} } as never, onTask() {}, notify() {},
+    ask: async g => { asked.push(g.system + g.prompt); return o.verdict ?? 'SEND' },
+  })
+  after(() => w.close())
+  return { w, desk: w.desk, sent, asked }
+}
+
+test('one person saved under a phone id and a hidden id is one chat, and their own display name never picks one', async () => {
+  const s = ownerDesk({ answers: {
+    '/api/contacts/all': [{ id: FRIEND, name: 'Sam Test', pushname: 'sam' }, { id: '99@lid', name: 'Sam Test', pushname: 'sam' }, { id: '15550000009@c.us', name: 'Mom', pushname: 'Mom' }],
+    '/api/default/lids/99': { lid: '99@lid', pn: FRIEND },
+    '/api/default/groups': [{ JID: '1203630000@g.us', Name: 'Goa trip' }],
+  } })
+  assert.deepEqual(await s.desk.find('sam test'), { kind: 'one', chat: { chat: FRIEND, name: 'Sam Test' } })
+  assert.deepEqual(await s.desk.find('goa trip'), { kind: 'one', chat: { chat: '1203630000@g.us', name: 'Goa trip' } })
+  assert.equal((await s.desk.find('mom')).kind, 'unsure')
+  assert.equal((await s.desk.find('nobody here')).kind, 'none')
+})
+
+test('a number must be on WhatsApp', async () => {
+  assert.deepEqual(await ownerDesk({ answers: { '/api/contacts/check-exists': { numberExists: true, chatId: FRIEND } } }).desk.find('+1 555 000 0002'), { kind: 'one', chat: { chat: FRIEND, name: '+15550000002' } })
+  assert.equal((await ownerDesk({ answers: { '/api/contacts/check-exists': { numberExists: false } } }).desk.find('+1 555 000 0002')).kind, 'none')
+})
+
+test('a message for the owner is checked against their words, and a held one never goes out', async () => {
+  const held = ownerDesk({ verdict: 'HOLD: a price' })
+  assert.deepEqual(await held.desk.send({ chat: FRIEND, text: 'it costs 5', asked: 'say hi', carryOn: 'x' }), { kind: 'held' })
+  assert.deepEqual(held.sent, [])
+  const s = ownerDesk()
+  assert.deepEqual(await s.desk.send({ chat: FRIEND, text: 'running late', asked: 'tell them I am late' }), { kind: 'sent', carriesOn: false })
+  assert.match(s.asked[0]!, /tell them I am late/)
+  assert.equal(s.sent[0]!.chatId, FRIEND)
+  assert.match(s.sent[0]!.text, /^running late\n\n_/)
+})
+
+test('a carried chat is answered under either id of that person until the owner types there, and a group never is', async () => {
+  const s = ownerDesk({ answers: { '/api/default/lids/pn/': { lid: '77@lid', pn: FRIEND } } })
+  const hears = async (o: Record<string, unknown>) => { await s.w.replay('wa:x', msg({ fromMe: false, body: 'when?', ...o })); await new Promise(r => setTimeout(r, 20)) }
+  assert.deepEqual(await s.desk.send({ chat: FRIEND, text: 'lunch?', asked: 'ask them for lunch', carryOn: 'any day' }), { kind: 'sent', carriesOn: true })
+  await hears({ from: '77@lid' })
+  assert.deepEqual(s.sent.map(m => m.chatId), [FRIEND, '77@lid'])
+  assert.match(s.asked.at(-1)!, /any day/)
+  await hears({ from: FRIEND, fromMe: true, body: 'I will take it' })
+  await hears({ from: '77@lid' })
+  await hears({ from: FRIEND })
+  assert.equal(s.sent.length, 2)
+  assert.deepEqual(await s.desk.send({ chat: '1203630000@g.us', text: 'hi', asked: 'x', carryOn: 'y' }), { kind: 'sent', carriesOn: false })
+  await hears({ from: '1203630000@g.us' })
+  assert.equal(s.sent.length, 3)
+})
