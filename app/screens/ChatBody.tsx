@@ -3,6 +3,7 @@ import { Attachments, Bubble, Markdown, StepLine, ThreadBefore } from '../design
 import { Skeleton } from '../design/Feedback.tsx';
 import { Button } from '../design/Button.tsx';
 import { Glyph } from '../design/Glyph.tsx';
+import { GlyphTile } from '../design/Avatar.tsx';
 import { Message } from '../design/Message.tsx';
 import { AnsweredAsk } from '../design/AskCard.tsx';
 import { FullWait } from './QuestionCard.tsx';
@@ -63,7 +64,7 @@ function Summary({ text, names }: { text: string; names: Names }) {
 
 type Burst = { head: boolean; tight: boolean; time?: string };
 
-function Item({ item, open, showSteps = false, onOpen, names, burst, onContinue }: { item: ChatItem; open: boolean; showSteps?: boolean; onOpen: (key: string) => void; names: Names; burst?: Burst; onContinue?: (detail: string) => void }) {
+function Item({ item, open, showSteps = false, runLabel, runKind, onOpen, names, burst, onContinue }: { item: ChatItem; open: boolean; showSteps?: boolean; runLabel?: string; runKind?: 'job' | 'kagelet'; onOpen: (key: string) => void; names: Names; burst?: Burst; onContinue?: (detail: string) => void }) {
   switch (item.kind) {
     case 'asked': return <Asked text={item.text} who={item.who} files={item.files} before={item.before} />;
     case 'sent': return <>{fileViews([attachment(item)], 'start')}</>;
@@ -74,10 +75,18 @@ function Item({ item, open, showSteps = false, onOpen, names, burst, onContinue 
     case 'work': {
       const detail = item.state === 'failed' ? item.steps.find(s => s.result?.failed)?.result?.text?.split('\n')[0]?.trim() : undefined;
       const shots = item.steps.flatMap(s => s.result?.shots ?? []);
+      const outcome = item.state === 'live' ? 'running' : item.state;
       return (
         <div>
-          <StepLine state={item.state} text={item.summary} took={item.took} lines={item.steps.map(s => s.title || s.tool)} open={open} onOpen={() => onOpen(item.key)} />
-          {showSteps && item.state !== 'live' && (
+          {runLabel
+            ? <button type="button" className={styles.runRow} aria-expanded={open} onClick={() => onOpen(item.key)}>
+                <GlyphTile name={runKind === 'kagelet' ? 'siri' : 'sched'} size={26} />
+                <span className={styles.runText}><b>{runLabel}</b> · {outcome}</span>
+                {item.took && <span className={styles.took}>{item.took}</span>}
+                <span className={styles.runChev} data-open={open || undefined} aria-hidden="true"><Glyph name="next" /></span>
+              </button>
+            : <StepLine state={item.state} text={item.summary} took={item.took} lines={item.steps.map(s => s.title || s.tool)} open={open} onOpen={() => onOpen(item.key)} />}
+          {(showSteps || runLabel) && open && item.state !== 'live' && (
             <div className={styles.stepRows}>
               {item.steps.slice(-6).map(s => (
                 <div key={s.id} className={styles.stepRow}>
@@ -160,9 +169,9 @@ function useEarlierOnScroll(state: ChatState & { earlier: () => void }) {
   return { top, load };
 }
 
-type BodyProps = { state: ChatState & { earlier: () => void }; items: ChatItem[]; working: boolean; pending?: { text: string; held?: true }; open?: string; onOpen: (key: string) => void; onContinue?: (detail: string) => void; before?: ReactNode; after: ReactNode[]; names: Names; quiet?: string; waiting?: number; seenAt?: number; seenKey?: string; seenFloor?: number };
+type BodyProps = { state: ChatState & { earlier: () => void }; items: ChatItem[]; working: boolean; pending?: { text: string; held?: true }; open?: string; onOpen: (key: string) => void; onContinue?: (detail: string) => void; before?: ReactNode; after: ReactNode[]; names: Names; quiet?: string; waiting?: number; seenAt?: number; seenKey?: string; seenFloor?: number; runLabel?: string; runKind?: 'job' | 'kagelet' };
 
-export function Body({ state, items, working, pending, open, onOpen, onContinue, before, after, names, quiet, waiting = 0, seenAt = 0, seenKey, seenFloor = 0 }: BodyProps) {
+export function Body({ state, items, working, pending, open, onOpen, onContinue, before, after, names, quiet, waiting = 0, seenAt = 0, seenKey, seenFloor = 0, runLabel, runKind }: BodyProps) {
   const busy = Boolean(state.log) && thinking(items, working, pending && { held: pending.held === true });
   const { end, away, jump, atEnd } = useStickToEnd(items.length + (pending ? 1 : 0) + after.length + (busy ? 1 : 0), pending);
   const earlier = useEarlierOnScroll(state);
@@ -201,7 +210,7 @@ export function Body({ state, items, working, pending, open, onOpen, onContinue,
           <Fragment key={item.key}>
             {day && <div className={styles.day}>{day}</div>}
             {newKey === item.key && <div className={styles.day}>New since you left</div>}
-            <Item item={item} open={workOpen(item)} showSteps={open === undefined && item.key === lastWorkKey} onOpen={onWork} names={names} burst={burst} onContinue={onContinue} />
+            <Item item={item} open={workOpen(item)} showSteps={open === undefined && item.key === lastWorkKey} runLabel={runLabel} runKind={runKind} onOpen={onWork} names={names} burst={burst} onContinue={onContinue} />
           </Fragment>
         );
       })}
