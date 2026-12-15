@@ -68,31 +68,34 @@ function Group({ title, rows, ...open }: { title: string; rows: SideRow[] } & Ro
   return <SideGroup title={title}><Rows rows={rows} {...open} /></SideGroup>;
 }
 
-const TODAY_SHOWN = 6;
 const pinnedFirst = (rows: SideRow[]) => [...rows.filter(r => r.pinned), ...rows.filter(r => !r.pinned)];
 
-function TodayRows({ group, ...open }: { group: Sidebar['chats'][number] } & Rows) {
-  const [all, setAll] = useState(() => readPref('kage.side-today') === 'open');
+function SourceRows({ group, ...open }: { group: Sidebar['chats'][number] } & Rows) {
+  const [closed, setClosed] = useState(() => readPref(`kage.side.closed.${group.title}`) === '1');
+  const [all, setAll] = useState(false);
   const rows = pinnedFirst(group.rows);
-  const { shown, hidden } = capRows(rows, TODAY_SHOWN, open.selected);
+  const { shown, hidden } = capRows(rows, 6, open.selected);
   const visible = all ? rows : shown;
+  const toggle = () => { setClosed(c => { writePref(`kage.side.closed.${group.title}`, c ? undefined : '1'); return !c; }); };
   return (
-    <SideGroup title={group.title} count={rows.length}>
-      <Rows rows={visible} {...open} />
-      {hidden > 0 && <SideMore label={all ? 'Show fewer' : `Show ${hidden} more`} onClick={() => { setAll(a => !a); writePref('kage.side-today', all ? undefined : 'open'); }} />}
-    </SideGroup>
+    <section className={styles.sideSection} aria-label={group.title}>
+      <button type="button" className={styles.sideHead} aria-expanded={!closed} onClick={toggle}>
+        <span className={closed ? styles.sideChev : styles.sideChevOpen}><Glyph name="next" /></span>
+        <span>{group.title}</span>
+        <span className={styles.sideCount}>{rows.length}</span>
+      </button>
+      {!closed && <><Rows rows={visible} {...open} />{hidden > 0 && <SideMore label={all ? 'Show fewer' : `Show ${hidden} more`} onClick={() => setAll(a => !a)} />}</>}
+    </section>
   );
 }
 
 function ChatGroups({ sidebar, ...open }: { sidebar: Sidebar } & Rows) {
   const waiting = sidebar.chats.filter(g => g.title === 'Waiting');
-  const threads = sidebar.chats.filter(g => g.title === 'Threads');
-  const rest = sidebar.chats.filter(g => g.title !== 'Waiting' && g.title !== 'Threads');
+  const rest = sidebar.chats.filter(g => g.title !== 'Waiting');
   return (
     <>
       {waiting.map(g => g.rows.length ? <SideGroup key={g.title} title={g.title} count={g.rows.length}><Rows rows={g.rows} {...open} /></SideGroup> : null)}
-      {threads.map(g => <TodayRows key={g.title} group={g} {...open} />)}
-      {rest.map(g => g.rows.length ? <SideGroup key={g.title} title={g.title} count={g.rows.length}><Rows rows={pinnedFirst(g.rows)} {...open} /></SideGroup> : null)}
+      {rest.map(g => g.rows.length ? <SourceRows key={g.title} group={g} {...open} /> : null)}
     </>
   );
 }

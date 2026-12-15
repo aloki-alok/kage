@@ -8,7 +8,7 @@ export type KageletBrief = {
   costToday: number; avg7: number; summary?: string; needs?: string; why?: string; model?: string;
 };
 export type SideRow = { kind: RowKind; key: string; title: string; sub?: string; place?: string; mark: RowMark; connector?: string; meta: string; opens?: string[]; info?: JobInfo | KageletBrief; pinned?: true; muted?: true; older?: true; draft?: string; like?: string; link?: string; at?: number; preview?: string; options?: string[] };
-export type ChatGroup = { title: 'Working' | 'Today' | 'This week' | 'Older' | 'Waiting' | 'Threads'; rows: SideRow[] };
+export type ChatGroup = { title: string; rows: SideRow[] };
 export type Sidebar = { pinned: SideRow; needs: SideRow[]; chats: ChatGroup[]; known: string[]; jobs: SideRow[]; kagelets: SideRow[]; connectors: SideRow[]; archived: SideRow[] };
 export const MAIN_ROW: SideRow = { kind: 'main', key: MAIN_CHAT, title: 'Kage', mark: 'idle', meta: '', opens: [MAIN_CHAT] };
 
@@ -234,6 +234,17 @@ export function nextWait(waits: readonly Wait[], currentId?: string): Wait | und
   return waits.find(w => waitTargetId(w) !== currentId) ?? waits[0];
 }
 
+const SOURCE_TITLES = ['Slack', 'WhatsApp', 'Email', 'Voice', 'Mac', 'Automations'];
+const BY_CONNECTOR: Record<string, string> = { slack: 'Slack', whatsapp: 'WhatsApp', email: 'Email', voice: 'Voice', mac: 'Mac' };
+
+function sourceGroupsOf(threads: SideRow[]): ChatGroup[] {
+  const titleOf = (r: SideRow): string => r.kind === 'job' || r.kind === 'kagelet' ? 'Automations' : BY_CONNECTOR[r.connector ?? 'slack'] ?? sourceOf(r.connector ?? 'slack');
+  const bySource = new Map<string, SideRow[]>();
+  for (const r of threads) bySource.set(titleOf(r), [...bySource.get(titleOf(r)) ?? [], r]);
+  return [...SOURCE_TITLES.filter(t => bySource.has(t)), ...[...bySource.keys()].filter(t => !SOURCE_TITLES.includes(t)).sort()]
+    .map(title => ({ title, rows: bySource.get(title)! }));
+}
+
 export function waitingSidebar(s: Sidebar, cards: readonly AppCard[], now: number = Date.now()): Sidebar {
   const rows = [s.pinned, ...s.chats.flatMap(g => g.rows), ...s.jobs, ...s.kagelets];
   const home = (key: string) => rows.find(r => holds(r, key));
@@ -277,8 +288,8 @@ export function waitingSidebar(s: Sidebar, cards: readonly AppCard[], now: numbe
   waiting.sort((a, b) => a.at - b.at);
   threads.sort((a, b) => Number(busy(b)) - Number(busy(a)) || (b.at ?? 0) - (a.at ?? 0));
   const groups: ChatGroup[] = [
-    ...(waiting.length ? [{ title: 'Waiting' as const, rows: waiting.map(w => w.row) }] : []),
-    ...(threads.length ? [{ title: 'Threads' as const, rows: threads }] : []),
+    ...(waiting.length ? [{ title: 'Waiting', rows: waiting.map(w => w.row) }] : []),
+    ...sourceGroupsOf(threads),
   ];
   return {
     ...s,

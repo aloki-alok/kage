@@ -293,6 +293,25 @@ test('a waiting question retitles a chat row with a weak title, and the sub line
   assert.deepEqual(sidebar.needs, [])
 })
 
+test('threads group under their source, newest first inside each, automations last', () => {
+  const s = readSidebar(empty, { type: 'threads', rows: [
+    { key: 'wa:1', place: 'Asha', connector: 'whatsapp', state: 'quiet', lastSeen: NOW - MIN },
+    { key: 'C0TEST1:1.1', place: '#ops', connector: 'slack', state: 'quiet', lastSeen: NOW - 2 * MIN },
+    { key: 'C0TEST1:2.2', place: '#eng', connector: 'slack', state: 'working', lastSeen: NOW - 3 * MIN },
+    { key: 'mail:1', place: 'Inbox', connector: 'email', state: 'quiet', lastSeen: NOW - 4 * MIN },
+    { key: 'mac:1', place: 'Mac', connector: 'mac', state: 'quiet', lastSeen: NOW - 5 * MIN },
+  ] }, NOW);
+  const withJob = { ...s, jobs: [{ kind: 'job' as const, key: 'job1', title: 'morning brief', mark: 'sched' as const, meta: '', opens: ['job1'] }] };
+  const groups = waitingSidebar(withJob, [], NOW).chats.map(g => [g.title, g.rows.map(r => r.key)]);
+  assert.deepEqual(groups, [
+    ['Slack', ['C0TEST1:2.2', 'C0TEST1:1.1']],
+    ['WhatsApp', ['wa:1']],
+    ['Email', ['mail:1']],
+    ['Mac', ['mac:1']],
+    ['Automations', ['job1']],
+  ]);
+})
+
 test('a chat that is working carries no sub line, and a quiet chat preview is capped short', () => {
   const long = 'x'.repeat(90);
   const s = readSidebar(empty, { type: 'threads', rows: [
