@@ -113,6 +113,7 @@ type SessionOptions = {
   afk?: (c: AfkCommand) => Promise<string>
   turnSender?: () => Sender | undefined
   turn?: () => Task[]
+  ownerChannel?: () => string | undefined
   kagelet?: string
   dreaming?: string
   dreamLessons?: (a: DreamSend) => string

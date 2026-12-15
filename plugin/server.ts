@@ -41,7 +41,7 @@ const turn = paneTurn({
 let ownerId = ''
 const kage = sessionTools({
   title: Title, bot, user, owner: () => ownerId, botDm: () => botDm, dir: dirname(ENV_FILE), ledgers: openLedgers(dirname(ENV_FILE)),
-  memory: memoryDirs(process.env.HOME!, ENV_FILE, config.harness),
+  memory: memoryDirs(process.env.HOME!, ENV_FILE, config.harness), ownerChannel: () => config.owner?.channel,
   turnSender: turn.sender,
   foreignAgents: () => asksOtherAgents(config) ? [] : foreignAgentTags(TRUSTED_APPS, ownerId),
   send: m => { if (!router?.writable) return false; router.write(JSON.stringify(m) + '\n') },
