@@ -7,7 +7,6 @@
 button.libRow:hover { background: var(--fill); }
 button.libRow:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
 .libThumb { width: 44px; height: 28px; object-fit: cover; border-radius: 6px; flex: none; }
-.libTile { width: 28px; height: 28px; border-radius: 7px; background: var(--well); border: 1px solid var(--hair); display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; color: var(--text-2); flex: none; }
 .libName { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .libSub { color: var(--text-3); font-size: 12px; margin-left: 8px; }
 .libTime { color: var(--text-3); font-size: 12px; flex: none; }

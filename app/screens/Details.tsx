@@ -7,6 +7,8 @@ import { PanelActions, PanelBody, PanelHead, PanelLine, PanelSection, Receipt } 
 import { act, cardsIn } from '../hub-client/chat.ts';
 import { chatOutcome, fetchKageletInfo, fetchSpend, libraryOf, type InfoRead, type KageletRun, type LibraryRow, type Spend } from '../hub-client/details.ts';
 import { Lightbox } from '../design/Overlays.tsx';
+import { GlyphTile } from '../design/Avatar.tsx';
+import type { GlyphName } from '../design/glyphs.ts';
 import { ageLabel, waitsOf, type JobInfo, type KageletBrief, type SideRow, type Sidebar } from '../hub-client/sidebar.ts';
 import styles from './Details.module.css';
 
@@ -45,7 +47,7 @@ function Inbox({ sidebar, needs, cards, onOpen }: { sidebar: Sidebar; needs: rea
     <>
       {waits.length + attention.length > 0 && <PanelSection title="Needs you" aside={String(waits.length + attention.length)}>
         {waits.slice(0, NEEDS_SHOWN).map(w => (
-          <PanelLine key={w.id} mark="needs" took={w.at ? ageLabel(w.at, Date.now()) : undefined} onSelect={() => { const target = w.row ?? w.need; if (target) onOpen(target); }}>
+          <PanelLine key={w.id} mark="needs" logo={logoFor((w.row ?? w.need)?.connector ?? '')} took={w.at ? ageLabel(w.at, Date.now()) : undefined} onSelect={() => { const target = w.row ?? w.need; if (target) onOpen(target); }}>
             {w.headline}{w.place ? ` · ${w.place}` : ''}
           </PanelLine>
         ))}
@@ -67,11 +69,17 @@ function libTime(at: number, now: number): string {
   return at >= now - 7 * 24 * 3600_000 ? d.toLocaleDateString([], { weekday: 'short' }) : d.toLocaleDateString([], { month: 'short', day: 'numeric' });
 }
 
+const CODE_EXT = /^(ts|tsx|js|jsx|json|yml|yaml|toml|sh|py|rb|go|rs|css|html)$/;
+
+function fileGlyph(name: string): GlyphName {
+  return CODE_EXT.test(name.split('.').at(-1)?.toLowerCase() ?? '') ? 'code' : 'file';
+}
+
 function LibraryRowView({ row, now }: { row: LibraryRow; now: number }) {
   const src = row.ref ? `/api/file?ref=${encodeURIComponent(row.ref)}` : undefined;
   const inner = (
     <>
-      {row.picture && src ? <img className={styles.libThumb} src={src} alt="" /> : <span className={styles.libTile}>{row.name.charAt(0).toUpperCase()}</span>}
+      {row.picture && src ? <img className={styles.libThumb} src={src} alt="" /> : <GlyphTile name={fileGlyph(row.name)} size={28} />}
       <span className={styles.libName}>{row.name}{row.sub && <span className={styles.libSub}><bdi>{row.sub}</bdi></span>}</span>
       <span className={styles.libTime}>{libTime(row.at, now)}</span>
     </>
