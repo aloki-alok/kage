@@ -252,12 +252,13 @@ export function waitingSidebar(s: Sidebar, cards: readonly AppCard[], now: numbe
     return { ...row, mark: 'needs', title: newest.headline, ...(parts.length && { sub: parts.join(' · ') }) };
   };
   const markOnly = (row: SideRow): SideRow => (byRow.has(row) ? waitedRow(row, byRow.get(row)!) : row);
+  const busy = (r: SideRow) => r.mark === 'work' || r.mark === 'queued' || r.mark === 'held';
   const waiting: { row: SideRow; at: number }[] = [];
   const threads: SideRow[] = [];
   for (const g of s.chats) for (const row of g.rows) {
     const list = byRow.get(row);
     if (list) waiting.push({ row: waitedRow(row, list), at: Math.min(...list.map(h => h.at)) });
-    else threads.push({ ...row, ...(row.preview && { sub: row.preview }) });
+    else threads.push(busy(row) ? { ...row, sub: undefined } : { ...row, ...(row.preview && { sub: row.preview.slice(0, 56) }) });
   }
   for (const row of [...s.jobs, ...s.kagelets]) {
     const list = byRow.get(row);
@@ -265,7 +266,7 @@ export function waitingSidebar(s: Sidebar, cards: readonly AppCard[], now: numbe
     else {
       const summary = row.info?.kind === 'kagelet' ? row.info.summary : undefined;
       const at = row.mark === 'work' ? now : row.info?.kind === 'kagelet' ? row.info.lastRun ?? 0 : 0;
-      threads.push({ ...row, at, ...(summary && { sub: summary }) });
+      threads.push({ ...row, at, ...(busy(row) ? { sub: undefined } : summary && { sub: summary }) });
     }
   }
   const loose = s.needs.filter((n, i, all) => !home(n.key) && all.findIndex(m => m.key === n.key) === i);
@@ -274,8 +275,7 @@ export function waitingSidebar(s: Sidebar, cards: readonly AppCard[], now: numbe
     waiting.push({ row: { ...n, sub: [place, 'question', n.meta].filter(Boolean).join(' · '), ...(SLACK_MESSAGE.test(n.key) && { connector: 'slack' }) }, at: n.at ?? 0 });
   }
   waiting.sort((a, b) => a.at - b.at);
-  const isWork = (r: SideRow) => r.mark === 'work' || r.mark === 'queued' || r.mark === 'held';
-  threads.sort((a, b) => Number(isWork(b)) - Number(isWork(a)) || (b.at ?? 0) - (a.at ?? 0));
+  threads.sort((a, b) => Number(busy(b)) - Number(busy(a)) || (b.at ?? 0) - (a.at ?? 0));
   const groups: ChatGroup[] = [
     ...(waiting.length ? [{ title: 'Waiting' as const, rows: waiting.map(w => w.row) }] : []),
     ...(threads.length ? [{ title: 'Threads' as const, rows: threads }] : []),
