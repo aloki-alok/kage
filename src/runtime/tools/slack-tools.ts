@@ -6,16 +6,14 @@ import { openWaiting } from '../../core/ledgers.ts'
 import { findSecret, layoutRefusal, safeReply, secretRefusal, splitForSlack } from '../../core/outbound.ts'
 import type { KageTool, ToolContext } from '../kage-tools.ts'
 import { editCanvasTool, makeCanvasTool } from './slack-canvas.ts'
-import { messagePeopleTool } from './slack-people.ts'
+import { messagePeopleTool, NOT_MEMBER, postAsOwnerTool } from './slack-people.ts'
 import { replyTool } from './slack-reply.ts'
-
-const NOT_MEMBER = ['not_in_channel', 'channel_not_found']
 
 export function slackTools(c: ToolContext): KageTool[] {
   return [
     replyTool(c), editMessageTool(c), messagePeopleTool(c), sendFileTool(c), makeCanvasTool(c), editCanvasTool(c),
     deleteMessageTool(c), waitingTool(c), logProdWriteTool(c),
-    ...!c.name && !c.o.dreaming ? [postAsKageTool(c)] : [],
+    ...!c.name && !c.o.dreaming ? [postAsKageTool(c), postAsOwnerTool(c)] : [],
   ]
 }
 

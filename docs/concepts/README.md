@@ -32,7 +32,7 @@ Each Slack thread, email thread or call keeps its own Claude Code session, and a
 
 ## Risky calls wait for you
 
-A session works with Kage's tools. A call that acts as you, such as posting somewhere new or clicking in your browser, waits for your yes on a card in your DM.
+A session works with Kage's tools. When you ask for a post in a place you name, your ask is the yes. A risky call you did not ask for waits for your yes on a card in your DM.
 
 ## Nothing secret leaves
 

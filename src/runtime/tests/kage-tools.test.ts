@@ -1459,7 +1459,7 @@ describe("a session's Kage tools", () => {
     dream.t.onTask(dream.task({ fromOwner: false }))
     const names = dream.t.tools.map(x => x.name)
     assert.ok(names.includes('propose_memory'))
-    for (const n of ['kagelets', 'manage_kagelet', 'review_kagelet_memory', 'report', 'post_as_kage']) assert.equal(names.includes(n), false, n)
+    for (const n of ['kagelets', 'manage_kagelet', 'review_kagelet_memory', 'report', 'post_as_kage', 'post_as_owner']) assert.equal(names.includes(n), false, n)
     assert.equal(names.some(n => n.startsWith('browser_')), false)
     assert.equal('kagelet' in dream.t.tools.find(x => x.name === 'propose_memory')!.shape, false)
     assert.equal((await dream.call('propose_memory', { channel: 'C1', thread_ts: '5.5', file: 'a.md', text: 't', why: 'w' })).text, 'proposed')
@@ -2145,6 +2145,80 @@ describe("canvases: Kage makes a canvas in the task's channel as its bot, and ke
   })
 })
 
+describe("post_as_owner: the owner has Kage speak from their account wherever they name", () => {
+  const at = { channel: 'C1', thread_ts: '5.5' }
+  test("on the owner's task it posts from the owner's account with the footer, in a channel the bot is not in, a thread there, or a DM", async () => {
+    const s = setup()
+    s.t.onTask(s.task())
+    const r = await s.call('post_as_owner', { ...at, to: 'CPRIV', text: 'We ship on Monday <!channel>' })
+    assert.equal(r.isError, undefined, r.text)
+    assert.match(r.text, /https:\/\/x\/CPRIV\/9\.1/)
+    assert.equal((await s.call('post_as_owner', { ...at, to: 'CPRIV', to_thread_ts: '9.1', text: 'Yes, Monday.' })).isError, undefined)
+    assert.equal((await s.call('post_as_owner', { ...at, to: 'D0TEST1', text: 'See you there.' })).isError, undefined)
+    assert.deepEqual(s.posts.map(p => [p.channel, p.thread_ts]), [['CPRIV', undefined], ['CPRIV', '9.1'], ['D0TEST1', undefined]])
+    assert.doesNotMatch(s.posts[0]!.text, /<!channel>/)
+    assert.ok(s.posts.every(p => p.blocks?.at(-1)?.block_id === 'kage-footer'))
+    assert.deepEqual(s.calls.filter(c => c.startsWith('bot post')), [])
+  })
+  test('the session that posted it can edit and delete it', async () => {
+    const s = setup()
+    s.t.onTask(s.task())
+    await s.call('post_as_owner', { ...at, to: 'CPRIV', text: 'We ship on Monday' })
+    assert.equal((await s.call('edit_message', { channel: 'CPRIV', ts: '9.1', text: 'We ship on Tuesday' })).text, 'edited')
+    assert.ok(s.calls.includes('owner edit CPRIV 9.1 We ship on Tuesday\n_🥷 Kage_'), s.calls.join('\n'))
+    assert.equal((await s.call('delete_message', { channel: 'CPRIV', ts: '9.1' })).text, 'deleted')
+  })
+  test("a teammate's, an agent's, a caller's or a job's own run may not use it, and posts nothing", async () => {
+    const owner = setup().task()
+    const voice = setup().task({ channel: 'voice' })
+    for (const task of [{ ...owner, fromOwner: false }, { ...owner, agent: { app: 'ATEST0001' } }, voice, { ...owner, scheduled: true as const, job: 'j1' }]) {
+      const s = setup()
+      s.t.onTask(task)
+      const r = await s.call('post_as_owner', { channel: task.meta.channel, thread_ts: '5.5', to: 'CNEW', text: 'hi' })
+      assert.match(r.text, /refused: only the owner's own task/, JSON.stringify(task))
+      assert.deepEqual(s.posts, [])
+    }
+  })
+  test("a teammate's message in the same turn takes the right away", async () => {
+    const s = setup()
+    s.deliver(s.task())
+    s.deliver(s.task({ fromOwner: false, thread_ts: '6.6' }))
+    assert.equal((await s.call('post_as_owner', { ...at, to: 'CNEW', text: 'hi' })).isError, true)
+    assert.deepEqual(s.posts, [])
+  })
+  test('a secret, a stranger\'s mention, empty text, a missing thread or a name in place of an id posts nothing', async () => {
+    const s = setup()
+    s.t.onTask(s.task())
+    for (const [a, why] of [
+      [{ to: 'CNEW', text: 'key AKIAABCDEFGHIJKLMNOP' }, /not sent|refused/], [{ to: 'CNEW', text: 'ask <@U0TEST9>' }, /not anyone in this thread/],
+      [{ to: 'CNEW', text: '  ' }, /empty/], [{ to: 'CNEW', to_thread_ts: '1.9', text: 'hi' }, /no thread starts at 1\.9/], [{ to: '#general', text: 'hi' }, /id/], [{ to: 'U0TEST1', text: 'hi' }, /message_people/],
+    ] as const) {
+      const r = await s.call('post_as_owner', { ...at, ...a })
+      assert.equal(r.isError, true, JSON.stringify(a))
+      assert.match(r.text, why)
+    }
+    assert.deepEqual(s.posts, [])
+  })
+  test("from the owner's WhatsApp it waits for their yes on a Slack card that shows where and what", async () => {
+    const a = { channel: 'whatsapp', thread_ts: '1234@c.us', to: 'CNEW', text: 'We ship on Monday' }
+    for (const answer of [true, false]) {
+      const cards: string[] = []
+      const s = setup({ approve: async (_t, d) => { cards.push(d); return answer } })
+      s.t.onTask(s.task({ channel: 'whatsapp', thread_ts: '1234@c.us' }))
+      assert.equal((await s.call('post_as_owner', a)).isError, answer ? undefined : true)
+      assert.match(cards[0]!, /WhatsApp[\s\S]*CNEW[\s\S]*We ship on Monday/)
+      assert.equal(s.posts.length, answer ? 1 : 0)
+    }
+    const noCard = setup()
+    noCard.t.onTask(noCard.task({ channel: 'whatsapp', thread_ts: '1234@c.us' }))
+    assert.equal((await noCard.call('post_as_owner', a)).isError, true)
+    assert.deepEqual(noCard.posts, [])
+  })
+  test('a kagelet session and its dream have no post_as_owner', () => {
+    for (const o of [{ kagelet: 'calls' }, { dreaming: 'calls' }]) assert.equal(setup(o).t.tools.some(x => x.name === 'post_as_owner'), false)
+  })
+})
+
 describe('post_as_kage: the owner has Kage post in a channel of their choosing', () => {
   test("on the owner's task it posts as the bot, top level or in a thread, with mentions defused", async () => {
     const s = setup()
@@ -2494,6 +2568,7 @@ describe('Slack reads', () => {
 describe("owner-only tools that act: a voice call or an agent's task never gets them, the owner's own task does", () => {
   const calls: [string, Record<string, unknown>][] = [
     ['post_as_kage', { to: 'CTEST9', text: 'hello' }],
+    ['post_as_owner', { to: 'CTEST9', text: 'hello' }],
     ['set_setting', { key: 'harness.jobCarry', value: 3 }],
     ['meeting_join', { link: 'https://meet.google.com/abc-defg-hij' }],
     ['browser_tabs', {}],
