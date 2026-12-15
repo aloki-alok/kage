@@ -27,7 +27,12 @@ const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour: '2-dig
 const PICTURE = /\.(png|jpe?g|gif|webp)$/i;
 
 function attachment({ name, ref }: Omit<SavedFile, 'type'>): Attachment {
-  return ref && PICTURE.test(ref) ? { name, picture: `/api/file?ref=${encodeURIComponent(ref)}` } : { name };
+  if (!ref) return { name };
+  const url = `/api/file?ref=${encodeURIComponent(ref)}`;
+  if (PICTURE.test(ref)) return { name, picture: url };
+  if (/\.html?$/i.test(ref)) return { name, html: url };
+  if (/\.md$/i.test(ref)) return { name, markdown: url };
+  return { name };
 }
 
 function Asked({ text, who, files = [], before = [] }: { text: string; who?: string; files?: readonly SavedFile[]; before?: readonly ThreadLine[] }) {

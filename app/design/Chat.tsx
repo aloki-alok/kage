@@ -11,7 +11,18 @@ export function Bubble({ children }: { children: ReactNode }) {
   return <div className={styles.bubble}>{children}</div>;
 }
 
-export type Attachment = { name: string; picture?: string };
+export type Attachment = { name: string; picture?: string; html?: string; markdown?: string };
+
+function MdPreview({ name, src }: { name: string; src: string }) {
+  const [text, setText] = useState<string>();
+  useEffect(() => {
+    let live = true;
+    fetch(src, { credentials: 'same-origin' }).then(r => r.ok ? r.text() : Promise.reject(new Error(String(r.status)))).then(t => { if (live) setText(t); }).catch(() => { if (live) setText(''); });
+    return () => { live = false; };
+  }, [src]);
+  if (!text) return <AttachmentChip name={name} />;
+  return <div className={styles.mdPreview}><Markdown text={text} /></div>;
+}
 
 function Picture({ name, src }: { name: string; src: string }) {
   const [broken, setBroken] = useState(false);
@@ -28,7 +39,10 @@ function Picture({ name, src }: { name: string; src: string }) {
 export function Attachments({ files, side = 'end' }: { files: readonly Attachment[]; side?: 'start' | 'end' }) {
   return (
     <div className={styles.attachments} data-side={side}>
-      {files.map((f, i) => f.picture ? <Picture key={i} name={f.name} src={f.picture} /> : <AttachmentChip key={i} name={f.name} />)}
+      {files.map((f, i) => f.picture ? <Picture key={i} name={f.name} src={f.picture} />
+        : f.html ? <iframe key={i} className={styles.htmlPreview} src={f.html} sandbox="" title={f.name} loading="lazy" />
+        : f.markdown ? <MdPreview key={i} name={f.name} src={f.markdown} />
+        : <AttachmentChip key={i} name={f.name} />)}
     </div>
   );
 }
