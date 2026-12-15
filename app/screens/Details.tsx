@@ -5,7 +5,8 @@ import { Button } from '../design/Button.tsx';
 import { Markdown } from '../design/Chat.tsx';
 import { PanelActions, PanelBody, PanelHead, PanelLine, PanelSection, Receipt } from '../design/Panel.tsx';
 import { act, cardsIn } from '../hub-client/chat.ts';
-import { chatOutcome, fetchKageletInfo, fetchSpend, type InfoRead, type KageletRun, type Spend } from '../hub-client/details.ts';
+import { chatOutcome, fetchKageletInfo, fetchSpend, libraryOf, type InfoRead, type KageletRun, type LibraryRow, type Spend } from '../hub-client/details.ts';
+import { Lightbox } from '../design/Overlays.tsx';
 import { ageLabel, waitsOf, type JobInfo, type KageletBrief, type SideRow, type Sidebar } from '../hub-client/sidebar.ts';
 import styles from './Details.module.css';
 
@@ -60,6 +61,46 @@ function Inbox({ sidebar, needs, cards, onOpen }: { sidebar: Sidebar; needs: rea
 
 const baseOf = (key: string) => key.split('#')[0]!;
 
+function libTime(at: number, now: number): string {
+  const d = new Date(at);
+  if (d.toDateString() === new Date(now).toDateString()) return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  return at >= now - 7 * 24 * 3600_000 ? d.toLocaleDateString([], { weekday: 'short' }) : d.toLocaleDateString([], { month: 'short', day: 'numeric' });
+}
+
+function LibraryRowView({ row, now }: { row: LibraryRow; now: number }) {
+  const src = row.ref ? `/api/file?ref=${encodeURIComponent(row.ref)}` : undefined;
+  const inner = (
+    <>
+      {row.picture && src ? <img className={styles.libThumb} src={src} alt="" /> : <span className={styles.libTile}>{row.name.charAt(0).toUpperCase()}</span>}
+      <span className={styles.libName}>{row.name}{row.sub && <span className={styles.libSub}><bdi>{row.sub}</bdi></span>}</span>
+      <span className={styles.libTime}>{libTime(row.at, now)}</span>
+    </>
+  );
+  return row.picture && src
+    ? <Lightbox src={src} name={row.name}><button type="button" className={styles.libRow}>{inner}</button></Lightbox>
+    : <div className={styles.libRow}>{inner}</div>;
+}
+
+function LibrarySection({ entries }: { entries: readonly ChatEntry[] }) {
+  const [query, setQuery] = useState('');
+  const now = Date.now();
+  const all = libraryOf(entries, now);
+  if (!all.length) return null;
+  const groups = all.map(g => ({ label: g.label, rows: g.rows.filter(r => r.name.toLowerCase().includes(query.trim().toLowerCase())) })).filter(g => g.rows.length);
+  const total = groups.reduce((n, g) => n + g.rows.length, 0);
+  return (
+    <PanelSection title="Files and pictures" aside={total ? String(total) : undefined}>
+      <input className={styles.libSearch} type="search" value={query} placeholder="Search files in this chat" aria-label="Search files in this chat" onChange={event => setQuery(event.target.value)} />
+      {total ? groups.map(g => (
+        <div key={g.label}>
+          <div className={styles.libGroup}>{g.label}</div>
+          {g.rows.map(r => <LibraryRowView key={r.key} row={r} now={now} />)}
+        </div>
+      )) : <p className={styles.libEmpty}>Nothing matches that name.</p>}
+    </PanelSection>
+  );
+}
+
 function ChatDetails({ row, entries, whole, sidebar, onOpen, onSteps }: { row: SideRow; entries: readonly ChatEntry[]; whole?: boolean; cards: AppCard[]; sidebar: Sidebar; onOpen: (row: SideRow) => void; onSteps?: () => void }) {
   const o = chatOutcome(entries);
   const slackEntry = entries.find((e): e is Extract<ChatEntry, { kind: 'asked' }> => e.kind === 'asked' && e.where?.link !== undefined);
@@ -83,7 +124,7 @@ function ChatDetails({ row, entries, whole, sidebar, onOpen, onSteps }: { row: S
         {onSteps && o.steps > 0 && <PanelActions><Button size="small" onClick={onSteps}>Every step</Button></PanelActions>}
       </PanelSection>
       {(slackLink || o.links.length > 0) && <PanelSection title="Links" aside={o.moreLinks ? `${o.moreLinks} more in the chat` : undefined}>{slackLink && <a className={styles.ext} href={slackLink} target="_blank" rel="noreferrer">Open in Slack</a>}{o.links.map(l => <a key={l.href} className={styles.ext} href={l.href} target="_blank" rel="noreferrer">{l.label}</a>)}</PanelSection>}
-      {o.files.length > 0 && <PanelSection title="Files changed">{o.files.map(f => <div key={f} className={styles.file} title={f}><b>{f.split('/').pop()}</b><span><bdi>{f.split('/').slice(0, -1).join('/')}</bdi></span></div>)}</PanelSection>}
+      <LibrarySection entries={entries} />
       {here.length > 0 && <PanelSection title="Automations in this chat"><Rows rows={here} onOpen={onOpen} /></PanelSection>}
     </>
   );

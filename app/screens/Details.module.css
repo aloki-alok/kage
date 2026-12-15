@@ -1,8 +1,17 @@
 .text { margin: 0; font-size: 13px; line-height: 1.55; color: var(--text-2); overflow-wrap: anywhere; }
 .ext { display: block; font-size: 13px; line-height: 26px; color: var(--text); text-decoration: underline; text-decoration-color: var(--text-3); text-underline-offset: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.file { display: flex; gap: 8px; align-items: baseline; min-height: 24px; font-size: 12.5px; min-width: 0; }
-.file b { font: 400 12px var(--mono); color: var(--text); flex: none; }
-.file span { color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
+.libSearch { width: 100%; background: var(--well); border: 1px solid var(--edge); border-radius: 8px; padding: 7px 10px; font: 400 13px var(--ui); color: var(--text); outline: none; margin-bottom: 6px; }
+.libSearch:focus-visible { outline: 2px solid var(--ring); outline-offset: 0; }
+.libGroup { font-size: 12px; font-weight: 600; color: var(--text-3); margin: 12px 0 4px; }
+.libRow { display: flex; gap: 10px; align-items: center; width: 100%; padding: 6px 4px; border-radius: 8px; font-size: 13.5px; color: var(--text); text-align: left; }
+button.libRow:hover { background: var(--fill); }
+button.libRow:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+.libThumb { width: 44px; height: 28px; object-fit: cover; border-radius: 6px; flex: none; }
+.libTile { width: 28px; height: 28px; border-radius: 7px; background: var(--well); border: 1px solid var(--hair); display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; color: var(--text-2); flex: none; }
+.libName { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.libSub { color: var(--text-3); font-size: 12px; margin-left: 8px; }
+.libTime { color: var(--text-3); font-size: 12px; flex: none; }
+.libEmpty { color: var(--text-3); font-size: 12.5px; margin: 8px 0 0; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chips span { font: 400 11.5px var(--mono); padding: 2px 7px; border-radius: 6px; background: var(--fill); color: var(--text-2); }
 .why { font-size: 12px; color: var(--orange-text); align-self: center; }

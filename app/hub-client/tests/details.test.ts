@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { ChatEntry } from '../../../src/core/app-contract.ts'
-import { chatOutcome, readKageletInfo, readPeople, readSpend } from '../details.ts'
+import { chatOutcome, libraryOf, readKageletInfo, readPeople, readSpend } from '../details.ts'
 
 const step = (id: string, tool: string, title: string, at = 0): ChatEntry => ({ kind: 'step', at, id, tool, title, detail: title })
 const result = (of: string, text: string, failed = false, at = 0): ChatEntry => ({ kind: 'result', at, of, text, failed, images: 0 })
@@ -25,6 +25,28 @@ test("a chat's outcome says what Kage changed: replies, files it edited, links i
     steps: 7,
     moreLinks: 0,
   })
+})
+
+test('the library gathers screenshots, sent and attached files, and edited files, newest first, grouped by week', () => {
+  const now = 100 * 24 * 3600_000, week = 7 * 24 * 3600_000;
+  const entries: ChatEntry[] = [
+    { kind: 'asked', at: now - 1000, text: 'look at this', files: [{ name: 'board.png', type: 'image/png', ref: 'C1_1.1/board.png' }] },
+    step('a', 'Edit', '/repo/src/dial.ts', now - 2000),
+    step('b', 'Edit', '/repo/src/dial.ts', now - 500),
+    { kind: 'sent', at: now - 3000, id: 's1', name: 'report.pdf', ref: 'C1_1.1/report.pdf' },
+    { kind: 'result', at: now - 4000, of: 'c', text: 'look', failed: false, images: 1, shots: ['shots/ab12cd34ef56ab78.png'] },
+    step('d', 'Write', '/repo/notes.md', now - week - 5000),
+  ];
+  const groups = libraryOf(entries, now);
+  assert.deepEqual(groups.map(g => [g.label, g.rows.map(r => r.name)]), [
+    ['This week', ['dial.ts', 'board.png', 'report.pdf', 'ab12cd34ef56ab78.png']],
+    ['Older', ['notes.md']],
+  ]);
+  const shot = groups[0]!.rows.find(r => r.name === 'ab12cd34ef56ab78.png')!;
+  assert.deepEqual([shot.picture, shot.ref], [true, 'shots/ab12cd34ef56ab78.png']);
+  const dial = groups[0]!.rows.find(r => r.name === 'dial.ts')!;
+  assert.deepEqual([dial.picture, dial.at, dial.sub], [false, now - 500, '/repo/src']);
+  assert.deepEqual(libraryOf([], now), []);
 })
 
 test('a chat that cites many links shows the first eight and counts the rest', () => {
