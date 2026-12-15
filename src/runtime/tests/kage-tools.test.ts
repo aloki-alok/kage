@@ -81,6 +81,7 @@ function setup(o: { noHook?: boolean; settings?: { set(key: string, value: unkno
   const ledgers = openLedgers(dir)
   const out: string[] = []
   const jobs: any[] = []
+  const elsewhere: { id: string; key: string }[] = []
   const tuned: unknown[][] = []
   const events: string[] = []
   const turn: Task[] = []
@@ -93,6 +94,7 @@ function setup(o: { noHook?: boolean; settings?: { set(key: string, value: unkno
       list: () => jobs,
       tune: (id, t) => { tuned.push([id, t]) },
       hookUrl: id => o.noHook ? undefined : `http://127.0.0.1:3198/hook/${id}`,
+      removeAnywhere: id => { const at = elsewhere.findIndex(j => j.id === id); return at < 0 ? undefined : elsewhere.splice(at, 1)[0]!.key },
       move: (id, to) => { if (!jobs.some(j => j.id === id)) return `no job ${id} in this thread`; jobs.find(j => j.id === id).key = to },
       measures: { approve: (id, command) => { if (command.includes('/tmp/')) return 'a temp path'; out.push(`measure ${id} ${command}`) }, forget: id => { out.push(`forget ${id}`) } },
     },
@@ -111,7 +113,7 @@ function setup(o: { noHook?: boolean; settings?: { set(key: string, value: unkno
     origin: { channel: o.channel ?? 'C1', ts: '5.5' },
   })
   const deliver = (m: Task) => { turn.push(m); t.onTask(m) }
-  return { ...slack, dir, ledgers, out, t, call, task, jobs, tuned, events, routed, turn, deliver }
+  return { ...slack, dir, ledgers, out, t, call, task, jobs, elsewhere, tuned, events, routed, turn, deliver }
 }
 
 function arrive(s: ReturnType<typeof setup>, m: ReturnType<ReturnType<typeof setup>['task']>) {
@@ -561,6 +563,31 @@ describe("a session's Kage tools", () => {
     s.t.onTask(s.task({ fromOwner: true }))
     assert.equal((await s.call('unschedule', { channel: 'C1', thread_ts: '5.5', id: 'c1' })).isError, undefined)
   })
+  test("the owner's own task cancels a job of another thread; a teammate, an agent, a job run and every task from outside Slack cannot, and a kagelet is sent to its own tool", async () => {
+    const s = setup()
+    s.elsewhere.push({ id: 'far1', key: 'D0TEST9:7.7' }, { id: 'kagelet-digest', key: 'D0TEST9:7.7#side-kagelet-digest' })
+    const cancel = (id: string, where = { channel: 'C1', thread_ts: '5.5' }) => s.call('unschedule', { ...where, id })
+    s.t.onTask(s.task({ fromOwner: false }))
+    assert.equal((await cancel('far1')).isError, true)
+    for (const channel of ['voice', 'whatsapp', 'github', 'sms', 'email', 'mac']) {
+      s.t.onTask(s.task({ channel, thread_ts: 'own' }))
+      assert.equal((await cancel('far1', { channel, thread_ts: 'own' })).isError, true, channel)
+    }
+    s.t.onTask({ ...s.task(), agent: { app: 'A0TEST7' } })
+    assert.equal((await cancel('far1')).isError, true)
+    s.t.onTask({ ...s.task(), scheduled: true, job: 'other' })
+    assert.equal((await cancel('far1')).isError, true)
+    assert.equal(s.elsewhere.length, 2)
+    s.t.onTask(s.task())
+    const kagelet = await cancel('kagelet-digest')
+    assert.equal(kagelet.isError, true)
+    assert.match(kagelet.text, /manage_kagelet/)
+    assert.match((await cancel('nojob')).text, /no schedule nojob/)
+    const done = await cancel('far1')
+    assert.equal(done.isError, undefined, done.text)
+    assert.match(done.text, /D0TEST9:7\.7/)
+    assert.deepEqual(s.elsewhere.map(j => j.id), ['kagelet-digest'])
+  })
   test('a reply in a channel thread that links a private DM is held once; in the DM itself it goes (#368)', async () => {
     const s = setup()
     s.t.onTask(s.task())
@@ -678,6 +705,18 @@ describe("a session's Kage tools", () => {
     assert.match(r.text, /https:\/\/x\/G-UBO000001,USAM00001\//)
     assert.equal((await s.call('edit_message', { channel: 'G-UBO000001,USAM00001', ts: '9.1', text: 'We meet at 4 pm.' })).text, 'edited')
     assert.ok(s.calls.includes('owner edit G-UBO000001,USAM00001 9.1 We meet at 4 pm.\n_🥷 Kage_'), s.calls.join('\n'))
+  })
+  test('telling people in a thread of their group DM posts there, and a ts where no thread starts posts nothing', async () => {
+    const s = setup()
+    s.t.onTask(s.task())
+    const tell = (in_thread: string) => s.call('message_people', { channel: 'C1', thread_ts: '5.5', users: ['UBO000001'], in_thread, text: 'The rates are doubled.' })
+    const sent = await tell('9.1')
+    assert.equal(sent.isError, undefined, sent.text)
+    assert.deepEqual(s.posts.map(p => [p.channel, p.thread_ts]), [['G-UBO000001', '9.1']])
+    const missed = await tell('1.9')
+    assert.equal(missed.isError, true)
+    assert.match(missed.text, /no thread starts at 1\.9/)
+    assert.equal(s.posts.length, 1)
   })
   test('a call the owner proved with the one-time code may message people; a stranger on a call may not', async () => {
     const s = setup()

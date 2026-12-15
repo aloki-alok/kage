@@ -181,6 +181,30 @@ describe('event job drills', () => {
     assert.match(h.sent[0]![1].content, /> alert 2\.2/)
   })
 
+  test('a job cancelled by its id alone is gone from its own thread and wakes nobody; an unknown id removes nothing', async () => {
+    const h = await hub()
+    h.j.add('CTEST1:5.5', channelJob, 0)
+    h.j.add('CTEST1:5.5', hookJob, 0)
+    assert.equal(h.j.removeAnywhere('nojob'), undefined)
+    assert.equal(h.store.schedules().length, 2)
+    assert.equal(h.j.removeAnywhere('c1'), 'CTEST1:5.5')
+    assert.deepEqual(h.store.schedules().map(s => s.id), ['h1'])
+    h.j.channelPost(post('2.2'))
+    h.tick('2026-11-03T10:01:00')
+    assert.equal(h.sent.length, 0)
+  })
+
+  test('cancelling a job by its id alone also drops the posts it still held', async () => {
+    const h = await hub()
+    h.j.add('CTEST1:5.5', channelJob, 0)
+    h.brk.on = true
+    h.j.channelPost(post('2.2'))
+    h.tick('2026-11-03T10:00:00')
+    assert.deepEqual(Object.keys(h.store.load('job-held') as object), ['c1'])
+    h.j.removeAnywhere('c1')
+    assert.deepEqual(h.store.load('job-held'), {})
+  })
+
   test('with tripwires off, stored event jobs are paused out loud: one DM, a row per job, new ones refused, and no second DM on the next start', async () => {
     const on = await hub()
     on.j.add('CTEST1:5.5', channelJob, 0)

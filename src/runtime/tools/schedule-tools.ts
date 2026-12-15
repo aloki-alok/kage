@@ -1,11 +1,13 @@
 import { z } from 'zod'
 import { awayCommand } from '../../core/afk.ts'
+import { isOffSlack } from '../../core/conversations.ts'
 import { EVENT, lastDay, REPLY, UNTIL_HELP } from '../../core/cron.ts'
 import { objectiveOf, type Objective } from '../../core/objective.ts'
 import { tempPaths } from '../../core/tripwire.ts'
 import { jobFromSpec, jobSetLine } from '../job-spec.ts'
 import type { KageTool, Result, ToolContext } from '../kage-tools.ts'
 import type { ProbeArg } from '../probe-jobs.ts'
+import { noThreadAt } from '../slack-read-tools.ts'
 
 type Jobs = NonNullable<ToolContext['o']['schedules']>
 type Afk = NonNullable<ToolContext['o']['afk']>
@@ -135,15 +137,23 @@ function unscheduleTool(c: ToolContext, jobs: Jobs): KageTool {
   const { s } = c
   return {
     name: 'unschedule',
-    description: 'Cancel one of this thread\'s schedules by its id.',
+    description: 'Cancel a schedule by its id. The owner\'s own Slack task may cancel a job of any thread, so never send the owner to that thread or give them a command. Any other task cancels only this thread\'s jobs.',
     shape: { id: s, channel: s.describe('channel attribute from the task tag'), thread_ts: s.describe('thread_ts attribute from the task tag') },
     async run(args) {
       if (c.jobRun()) return { isError: true, text: 'refused: a job\'s own run may not cancel a job. Put the change you suggest in your report: the owner or a teammate applies it.' }
-      if (!jobs.list().some(j => j.id === args.id)) return { isError: true, text: `no schedule ${String(args.id)} in this thread` }
-      jobs.remove(String(args.id))
-      return { text: `cancelled ${String(args.id)}` }
+      const id = String(args.id)
+      if (!jobs.list().some(j => j.id === id)) return cancelElsewhere(c, jobs, id, args)
+      jobs.remove(id)
+      return { text: `cancelled ${id}` }
     },
   }
+}
+
+function cancelElsewhere(c: ToolContext, jobs: Jobs, id: string, args: Record<string, unknown>): Result {
+  if (!jobs.removeAnywhere || !c.ownerActs(args) || isOffSlack(String(args.channel))) return { isError: true, text: `no schedule ${id} in this thread. Only the owner's own Slack task may cancel a job of another thread.` }
+  if (id.startsWith('kagelet-')) return { isError: true, text: `${id} is a kagelet's own clock: pause or archive the kagelet with manage_kagelet` }
+  const was = jobs.removeAnywhere(id)
+  return was ? { text: `cancelled ${id}, a job of the thread ${was}` } : { isError: true, text: `no schedule ${id} in any thread` }
 }
 
 function moveJobTool(c: ToolContext, jobs: Jobs): KageTool {
@@ -163,9 +173,8 @@ function moveJobTool(c: ToolContext, jobs: Jobs): KageTool {
       const here = job.key.split(':')[0]!, to = String(args.to_channel ?? here), ts = String(args.to_thread_ts)
       if (to !== here && !c.ownerOnly(args)) return { isError: true, text: 'only the owner\'s own task may move a job to another channel. Ask the owner in this thread.' }
       if (job.byOwner && !c.ownerOnly(args)) return { isError: true, text: 'only the owner\'s own task may move a job the owner set up. Ask the owner in this thread.' }
-      const r = await c.user.conversations.replies({ channel: to, ts, limit: 1 }).catch(() => undefined)
-      const first = r?.messages?.[0]
-      if (!first || first.ts !== ts || (first.thread_ts && first.thread_ts !== ts)) return { isError: true, text: `no thread starts at ${ts} in ${to}: give the ts of its first message` }
+      const missing = await noThreadAt(c.user, to, ts)
+      if (missing) return { isError: true, text: missing }
       const no = jobs.move!(String(args.id), `${to}:${ts}`)
       return no ? { isError: true, text: no } : { text: `moved ${String(args.id)} to that thread. Its next run posts there.` }
     },
