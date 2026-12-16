@@ -60,3 +60,10 @@ Kage is the user's own Claude Code, so each thread has their CLAUDE.md, skills, 
 - `kage attach <place>`: take a thread into your terminal
 - `kage start`, `kage stop`, `kage restart`: run it in the background
 - `kage help`: every command, with an example
+
+## Private follow-ups on main
+
+In an owner chat in the Mac app, use the Agent SDK schedule tool with `wait_for` when available.
+Set `source` to an active probe job ID for `change`, `recovery` or `failure`. For `report`, use an active Kagelet name.
+Set `cron` to the one-time deadline. Include the original links and what to verify in `prompt`.
+Check `kage schedule list --json` for pending checks. Review the chat before retrying an unanswered check.
