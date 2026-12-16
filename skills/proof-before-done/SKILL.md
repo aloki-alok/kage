@@ -22,6 +22,7 @@ Every rule here exists because a claim made without a read cost a correction. Ea
 4. Before you call a limit unenforced, search where the field is read, not where it is defined.
 5. Before you raise an alarm on a drop, count what is left to process. An empty queue looks like a fault.
 6. Read the target repo's own rules before you propose a fix there. A fix that breaks a repo rule costs a correction.
+7. When someone asks about a raw infrastructure or security alert, answer three things first: what it is, whether the machine or address is ours, and whether anything needs doing. Before you answer, check the team's own deploys, pushes and logins around that time, and search for earlier alerts on the same file or machine. The alert text rarely says any of this, and an earlier alert nobody answered means the problem is older than it looks.
 
 ## Changes that reach other people
 
