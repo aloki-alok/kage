@@ -106,11 +106,11 @@ function jobRows(rows: Fields[]): SideRow[] {
     const key = text(r.id), prompt = text(r.prompt) ?? '', chat = text(r.key), place = text(r.place) ?? '';
     if (!key) return [];
     const opens = chat ? [chat.includes('#') ? chat : `${chat}#side-job-${key}`, chat] : [];
-    const at = (what: string) => [what, place].filter(Boolean).join(' · ');
-    const base = { kind: 'job' as const, key, title: jobName(prompt) || place || key, meta: '', opens, info: jobInfo(r, key, prompt, place) };
-    if (r.paused === true) return [{ ...base, sub: at('paused'), mark: 'pause' }];
-    if (r.running === true) return [{ ...base, sub: at(text(r.when) ?? ''), mark: 'work' }];
-    return [{ ...base, sub: at(text(r.when) ?? ''), mark: r.trigger ? 'watch' : 'sched' }];
+    const issue = isFields(r.issue) && text(r.issue.message), info = jobInfo(r, key, prompt, place);
+    const mark = info.paused ? 'pause' : issue ? 'failed' : r.running === true ? 'work' : r.trigger ? 'watch' : 'sched';
+    if (issue && !info.paused) info.when = issue;
+    const sub = [info.paused ? 'paused' : info.when, place].filter(Boolean).join(' · ');
+    return [{ kind: 'job', key, title: jobName(prompt) || place || key, meta: '', opens, info, mark, sub }];
   });
 }
 

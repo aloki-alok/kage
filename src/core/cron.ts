@@ -93,6 +93,7 @@ export type Schedule = {
   recurring: boolean
   fromOwner: boolean
   byOwner?: true
+  appReply?: true
   created: number
   lastFired: number
   lane?: true

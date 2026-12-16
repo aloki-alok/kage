@@ -1,5 +1,5 @@
 import { log } from './log.ts'
-import { jobLane, isJobLane, threadOfJobLane } from '../core/conversations.ts'
+import { MAIN_CHAT, jobLane, isJobLane, threadOfJobLane } from '../core/conversations.ts'
 import { CATCH_UP, dueSchedules, REPLY, type Late, type Schedule } from '../core/cron.ts'
 import { toolless } from '../core/job-needs.ts'
 import { jobCarry } from '../core/ledgers.ts'
@@ -78,14 +78,20 @@ const lacksAll = (o: Options, s: Schedule, clock: boolean) => {
 function run(k: Clock, s: Schedule, content: string, clock = true, notify = true): boolean {
   const { o, store } = k
   const lacks = lacksAll(o, s, clock)
+  if (lacks && s.appReply) return false
   if (lacks) { log(lacks); o.event?.({ kind: 'tripwire', who: s.key, trace: '', detail: `skip job=${s.id} reason=no-tools` }); return true }
   const c = store.conversation(s.key)
   if (!c) { log('schedule for an unknown thread', s.id, s.key); return false }
+  const { connector, chat, thread } = c.conversation
+  if (s.appReply && connector !== 'mac' && s.key !== MAIN_CHAT) return false
+  const app = s.appReply || connector === 'mac'
+  const channel = app ? 'mac' : chat
+  const thread_ts = app ? (connector === 'mac' ? chat : MAIN_CHAT) : thread ?? ''
   const board = o.board?.(s)
   const task = (asOwner(o, s, clock) ? taskAsOwner : taskAsOther)({
     content: board ? `${board}\n\n${content}` : content,
-    meta: { channel: c.conversation.chat, thread_ts: c.conversation.thread ?? '', place: c.place, permalink: '' },
-    origin: { channel: c.conversation.chat, ts: '' },
+    meta: { channel, thread_ts, place: c.place, permalink: '' },
+    origin: { channel, ts: '' },
     scheduled: true, job: s.id,
   })
   const key = laneOf(s)
@@ -185,19 +191,45 @@ function dropEnded(k: Clock, drop: string[], firing: Set<string>) {
   }
 }
 
+function deliverApp(k: Clock, s: Schedule, now: number, content: string): string | undefined {
+  const { store, o } = k
+  const { appRetry, ...state } = store.jobState(s.id)
+  if (!run(k, s, content, true, false)) {
+    const attempts = (appRetry?.attempts ?? 0) + 1
+    const wait = [60_000, 300_000][attempts - 1]
+    store.setJobState(s.id, { ...state, appRetry: { attempts, ...wait && { after: now + wait } } })
+    return 'the app check could not reach its chat'
+  }
+  if (!s.recurring) store.removeSchedule(s.id)
+  else {
+    store.fired(s.id, now)
+    if (appRetry) store.setJobState(s.id, state)
+  }
+  o.ran?.(s, now)
+}
+
 function fireOne(k: Clock, s: Schedule, now: number, l: Late | undefined, staggerSeconds: number) {
   const { o, store } = k
   if (s.trigger?.kind === 'probe' && tripwireCfg(o.tripwires?.() ?? {}).on) { store.fired(s.id, now); k.probes.start(s, now); return }
   const r = o.held?.(now) ? 'blocked' : o.ready(laneOf(s))
   if (r === 'blocked') { k.dueSince.delete(s.id); return }
+  if (s.appReply) {
+    const retry = store.jobState(s.id).appRetry
+    if (r === 'busy' || (retry && !s.recurring && (!retry.after || now < retry.after))) return
+  }
   if (r === 'busy' && now - (k.dueSince.get(s.id) ?? k.dueSince.set(s.id, now).get(s.id)!) < BUSY_WAIT) return
   if (l && now < k.nextLate) return
   if (l) k.nextLate = now + staggerSeconds * 1000
   k.dueSince.delete(s.id)
+  const content = `${l ? `${lateLine(l)}\n` : ''}Scheduled run of job ${s.id} (${s.cron}${s.recurring ? '' : ', once'}), set up earlier in this thread. Nobody wrote a new message.\n${s.prompt}`
+  if (s.appReply) {
+    if (deliverApp(k, s, now, content) && s.recurring) store.fired(s.id, now)
+    return
+  }
   store.fired(s.id, now)
   o.ran?.(s, now)
   if (!s.recurring) store.removeSchedule(s.id)
-  run(k, s, `${l ? `${lateLine(l)}\n` : ''}Scheduled run of job ${s.id} (${s.cron}${s.recurring ? '' : ', once'}), set up earlier in this thread. Nobody wrote a new message.\n${s.prompt}`)
+  run(k, s, content)
 }
 
 function tick(k: Clock, now: number) {
@@ -241,6 +273,10 @@ export function scheduler(o: Options) {
       if (!s) return `no schedule ${id}: it is paused, removed, or not synced yet`
       const lacks = lacksAll(o, s, true)
       if (lacks) return lacks
+      if (s.appReply) {
+        if (o.held?.(now) || o.ready(s.key) !== 'ready') return 'the app chat is not ready'
+        return deliverApp(k, s, now, `Run now of job ${id}. Nobody wrote a new message.\n${s.prompt}`)
+      }
       store.fired(id, now)
       o.ran?.(s, now)
       run(k, s, `${lead ? `${lead}\n` : ''}Run now of job ${id}, asked for outside its schedule (${s.cron}). Nobody wrote a new message.\n${s.prompt}`)

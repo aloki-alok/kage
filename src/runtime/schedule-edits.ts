@@ -1,5 +1,5 @@
 import { log } from './log.ts'
-import { parseSessionKey, threadOfJobLane } from '../core/conversations.ts'
+import { MAIN_CHAT, parseSessionKey, threadOfJobLane } from '../core/conversations.ts'
 import { EVENT, nextRun, parseCron, REPLY, type Schedule } from '../core/cron.ts'
 import { modelRefusal } from '../core/config.ts'
 import { buildProbe, tripwireCfg, type ProbeArg, type TripwireSettings, type TuneArg } from './probe-jobs.ts'
@@ -14,7 +14,7 @@ const RUNS_WITHIN = 4 * 366 * DAY
 export const WATCH_DAYS = 7
 
 type Host = { store: Store; trusted: (key: string) => boolean; tripwires?: () => TripwireSettings; job: { laneDefault: () => boolean } }
-export type NewJob = Pick<Schedule, 'id' | 'cron' | 'prompt' | 'recurring' | 'trigger' | 'needs' | 'model' | 'objective' | 'ends'> & { lane?: boolean; byOwner?: boolean; probe?: ProbeArg; shadow?: { of: string; live: string }; replaces?: string }
+export type NewJob = Pick<Schedule, 'id' | 'cron' | 'prompt' | 'recurring' | 'trigger' | 'appReply' | 'needs' | 'model' | 'objective' | 'ends'> & { lane?: boolean; byOwner?: boolean; probe?: ProbeArg; shadow?: { of: string; live: string }; replaces?: string }
 
 const inTwinPair = (store: Store, id: string) => !!store.jobState(id).shadow || store.schedules().some(s => store.jobState(s.id).shadow?.of === id)
 
@@ -47,10 +47,15 @@ export function add(o: Host, from: string, j: NewJob, now: number): string | und
     if (!nextRun(j.cron, new Date(now), RUNS_WITHIN)) return `${j.cron} never runs`
   }
   const c = store.conversation(key)?.conversation
-  if (c?.connector !== 'slack') return 'schedules work in Slack threads only'
+  if (!c) return 'no conversation with that key'
+  if (c.connector !== 'slack' && c.connector !== 'mac') return 'schedules work in Slack threads and private app chats'
+  if (c.connector === 'mac' && !j.appReply) return 'a private app check needs an app turn'
+  if (j.appReply && c.connector !== 'mac' && key !== MAIN_CHAT) return 'an app check cannot run in a Slack thread'
+  if (j.appReply && (j.lane || j.model)) return 'an app check stays in its chat. Leave out lane and model.'
+  if (j.appReply && (watch || event || j.trigger || j.probe || j.shadow || j.replaces)) return 'use a timed check in the app. Event notices and probe failures go to Slack.'
   if (watch && c.agentDm) return 'a watch needs a thread other people write in; only you write in this DM'
   if (listOf(store, key).length >= PER_THREAD) return `this thread already has ${PER_THREAD} schedules`
-  const lane = !watch && (event || (j.lane ?? o.job.laneDefault()))
+  const lane = !watch && (event || (j.lane ?? (!j.appReply && o.job.laneDefault())))
   if (j.model) { const bad = modelRefusal(j.model) ?? (lane ? undefined : 'a job with its own model needs its own lane: drop lane false, or the model'); if (bad) return bad }
   const trigger = triggerOf(o, j, watch, event)
   if (typeof trigger === 'string') return trigger
@@ -96,6 +101,7 @@ export function tune(o: Host, from: string, id: string, t: TuneArg, now: number)
   const setNeeds = () => { if (!needs) return; store.setNeeds(id, needs); const { missing: _, ...rest } = store.jobState(id); store.setJobState(id, rest) }
   if (!s) return `no ${needs && !Object.keys(probeChange).length ? '' : 'probe '}job ${id} in this thread`
   if (needs && !Object.keys(probeChange).length) { setNeeds(); return }
+  if (s.appReply) return 'a private app check cannot switch to a probe that posts to Slack'
   if (!s.trigger && t.command !== undefined) return toProbe(o, s, t, now, setNeeds)
   if (s.trigger?.kind !== 'probe') return `${id} is not a probe job`
   const old = s.trigger.probe
@@ -131,7 +137,9 @@ function toProbe(o: Host, s: Schedule, t: TuneArg, now: number, setNeeds: () => 
 export function move(o: Host, from: string, id: string, to: string, now: number): string | undefined {
   const { store } = o
   const key = threadOfJobLane(from)
-  if (!listOf(store, key).some(s => s.id === id)) return `no job ${id} in this thread`
+  const job = listOf(store, key).find(s => s.id === id)
+  if (!job) return `no job ${id} in this thread`
+  if (job.appReply) return 'a private app check cannot move to Slack'
   if (to === key) return `job ${id} is already in that thread`
   const c = store.conversation(to)?.conversation ?? parseSessionKey(to)?.conversation
   if (c?.connector !== 'slack') return 'jobs move to Slack threads only'

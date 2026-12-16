@@ -10,8 +10,8 @@ import { kageletMeasures } from '../kagelets/measures.ts'
 import { scheduler } from '../scheduler.ts'
 import { openStore } from '../store.ts'
 
-function setup(result: Delivery = 'sent', catchUp?: { hours: number; staggerSeconds: number }, board?: Parameters<typeof scheduler>[0]['board']) {
-  const store = openStore(':memory:')
+function setup(result: Delivery = 'sent', catchUp?: { hours: number; staggerSeconds: number }, board?: Parameters<typeof scheduler>[0]['board'], path = ':memory:') {
+  const store = openStore(path)
   store.seen('C1:5.5', { connector: 'slack', chat: 'C1', thread: '5.5', kind: 'channel' }, '#ops', 0)
   store.seen('C2:1.1', { connector: 'slack', chat: 'C2', thread: '1.1', kind: 'channel' }, '#two', 0)
   store.seen('mail:<r@x>', { connector: 'email', chat: '<r@x>', kind: 'mail' }, 'mail', 0)
@@ -882,4 +882,103 @@ test('a watch keeps an end nearer than its 7 days, and a twin takes the end of t
   t.s.add('C1:5.5', { ...job, id: 'tw', prompt: 'SHADOW of j1', shadow: { of: 'j1', live: 'live' } }, now)
   const ends = Object.fromEntries(t.store.schedules().map(s => [s.id, s.ends]))
   assert.deepEqual(ends, { w1: soon, w2: now + 7 * 24 * 3600_000, j1: later, tw: later })
+})
+
+test('a private follow-up keeps its app destination when the main DM is backed by Slack and when it has its own Mac chat', () => {
+  for (const chat of ['dm', 'slack-CTEST1-1.1']) {
+    const path = join(mkdtempSync(join(tmpdir(), 'kage-check-')), 'jobs.db')
+    const t = setup('sent', undefined, undefined, path)
+    const key = chat === 'dm' ? 'dm' : 'mac:' + chat
+    t.store.seen(key, chat === 'dm' ? { connector: 'slack', chat: 'DBOT', kind: 'dm', agentDm: true } : { connector: 'mac', chat, kind: 'chat' }, 'Private chat', 0)
+    t.owner.add(key)
+    const follow = { ...job, recurring: false, appReply: true as const, byOwner: true }
+    assert.equal(t.s.add(key, follow, at('2026-11-03T10:01:00')), undefined)
+    assert.ok(t.s.move(key, job.id, 'C1:5.5', at('2026-11-03T10:02:00')))
+    t.store.close()
+    const restarted = setup('sent', undefined, undefined, path)
+    restarted.s.tick(at('2026-11-03T10:15:05'))
+    restarted.s.tick(at('2026-11-03T10:15:25'))
+    assert.equal(restarted.sent.length, 1)
+    const [to, task] = restarted.sent[0]!
+    assert.equal(task.fromOwner, false)
+    assert.equal(to, key)
+    assert.equal(task.meta.channel, 'mac')
+    assert.equal(task.meta.thread_ts, chat)
+    assert.equal(task.origin.channel, 'mac')
+    assert.equal(task.scheduled, true)
+    assert.equal(restarted.store.schedules().length, 0)
+    restarted.store.close()
+  }
+})
+
+test('an app timer cannot bind to a public thread or switch to a probe that posts to Slack', () => {
+  const t = setup()
+  t.store.seen('dm', { connector: 'slack', chat: 'DBOT', agentDm: true, kind: 'dm' }, 'Main chat', 0)
+  const timed = { ...job, appReply: true as const }
+  assert.ok(t.s.add('C1:5.5', timed, 0))
+  assert.ok(t.s.add('dm', { ...timed, cron: EVENT, trigger: { kind: 'channel', channel: 'C1', bots: true } }, 0))
+  assert.equal(t.s.add('dm', timed, 0), undefined)
+  assert.ok(t.s.tune('dm', job.id, { command: 'true' }, 0))
+  assert.equal(t.store.schedules()[0]!.trigger, undefined)
+})
+
+test('a failed private timer retries after a delay and records one accepted run without a Slack fallback', () => {
+  const t = setup()
+  t.store.seen('mac:home', { connector: 'mac', chat: 'home', kind: 'chat' }, 'Private', 0)
+  const due = at('2026-11-03T10:15:05')
+  const check = { ...job, appReply: true as const, recurring: false }
+  assert.ok(t.s.add('mac:home', { ...check, lane: true }, due - 60000))
+  assert.ok(t.s.add('mac:home', { ...check, model: 'haiku' }, due - 60000))
+  assert.equal(t.s.add('mac:home', check, due - 60000), undefined)
+  t.fresh.failing = true
+  t.s.tick(due)
+  t.s.tick(due + 10000)
+  assert.equal(t.sent.length, 1)
+  assert.deepEqual(t.failed, [])
+  assert.deepEqual(t.ran, [])
+  t.fresh.failing = false
+  t.s.tick(due + 60000)
+  t.s.tick(due + 120000)
+  assert.deepEqual(t.sent.map(([key]) => key), ['mac:home', 'mac:home'])
+  assert.deepEqual(t.ran, [job.id])
+  assert.deepEqual(t.store.schedules(), [])
+})
+
+test('private checks wait out a busy turn, stop retrying after three failures and allow manual recovery', () => {
+  const t = setup()
+  t.store.seen('mac:home', { connector: 'mac', chat: 'home', kind: 'chat' }, 'Private', 0)
+  const due = at('2026-11-03T10:15:05')
+  assert.equal(t.s.add('mac:home', { ...job, appReply: true, recurring: false }, due - 60000), undefined)
+  t.busy.add('mac:home')
+  t.s.tick(due)
+  t.s.tick(due + 600000)
+  assert.deepEqual(t.sent, [])
+  t.busy.clear()
+  t.fresh.failing = true
+  for (const minutes of [11, 12, 13, 17, 30, 90]) t.s.tick(due + minutes * 60000)
+  assert.equal(t.sent.length, 3)
+  assert.equal(t.failed.length, 0)
+  assert.equal(t.store.jobState(job.id).appRetry?.attempts, 3)
+  t.fresh.failing = false
+  assert.equal(t.s.runNow(job.id, due + 91 * 60000), undefined)
+  t.s.tick(due + 92 * 60000)
+  assert.deepEqual(t.ran, [job.id])
+  assert.deepEqual(t.store.schedules(), [])
+})
+
+test('a recurring app check waits for the next interval after failed delivery and clears the failure on acceptance', () => {
+  const t = setup()
+  t.store.seen('mac:home', { connector: 'mac', chat: 'home', kind: 'chat' }, 'Private', 0)
+  const due = at('2026-11-03T10:15:05')
+  assert.equal(t.s.add('mac:home', { ...job, appReply: true }, due - 60000), undefined)
+  t.fresh.failing = true
+  t.s.tick(due)
+  t.fresh.failing = false
+  t.s.tick(due + 60000)
+  assert.equal(t.sent.length, 1)
+  assert.equal(t.store.jobState(job.id).appRetry?.attempts, 1)
+  t.s.tick(due + 15 * 60000)
+  assert.equal(t.store.jobState(job.id).appRetry, undefined)
+  assert.deepEqual(t.ran, [job.id])
+  assert.deepEqual(t.sent.map(([, task]) => task.origin.channel), ['mac', 'mac'])
 })

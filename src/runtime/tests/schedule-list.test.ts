@@ -1,0 +1,44 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { openStore } from '../store.ts'
+import { scheduleRowsIn } from '../schedule-list.ts'
+
+test('jobs report blocked checks without exposing scripts, changing state or running a probe', () => {
+  const path = join(mkdtempSync(join(tmpdir(), 'kage-jobs-')), 'hub.db')
+  const store = openStore(path)
+  const states = [{ fails: 0, refused: 'changed or missing: private-file' }, { fails: 3 }, { fails: 0, undelivered: true as const }, { fails: 0 }]
+  states.forEach((state, i) => {
+    store.addSchedule({ id: String(i), key: 'dm', fromOwner: true, cron: '0 9 * * *', prompt: 'check', recurring: true, created: i, lastFired: 0 })
+    store.setJobState(String(i), state)
+  })
+  const list = () => scheduleRowsIn(path, () => 'Main chat', Date.now())
+  const rows = list()
+  assert.deepEqual(rows.map(r => r.issue?.kind), ['probe-refused', 'probe-failed', 'undelivered', undefined])
+  assert.ok(!JSON.stringify(rows).includes('private-file'))
+  assert.deepEqual(states.map((_, i) => store.jobState(String(i))), states)
+  store.setJobState('0', { fails: 0 })
+  assert.equal(list()[0]?.issue, undefined)
+  store.close()
+})
+
+test('the next check shows a retry time, then stops claiming a future run until recovery', () => {
+  const path = join(mkdtempSync(join(tmpdir(), 'kage-check-')), 'hub.db')
+  const store = openStore(path)
+  const now = Date.now(), after = now + 60000
+  store.addSchedule({ id: 'check', key: 'dm', appReply: true, fromOwner: true, cron: '0 9 * * *', prompt: 'check', recurring: false, created: now, lastFired: 0 })
+  const list = () => scheduleRowsIn(path, () => 'Main chat', now)
+  store.setJobState('check', { fails: 0, appRetry: { attempts: 1, after } })
+  const [waiting] = list()
+  assert.equal(waiting?.issue?.kind, 'retrying')
+  assert.equal(waiting?.next, new Date(after).toISOString())
+  store.setJobState('check', { fails: 0, appRetry: { attempts: 3 } })
+  const [stopped] = list()
+  assert.equal(stopped?.issue?.kind, 'undelivered')
+  assert.equal(stopped?.next, null)
+  store.removeSchedule('check')
+  assert.deepEqual(list(), [])
+  store.close()
+})
