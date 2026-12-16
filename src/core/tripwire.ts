@@ -2,7 +2,8 @@ import { createHash } from 'node:crypto'
 import type { Shadow } from './shadow.ts'
 
 export type Probe = { command: string; pins: Record<string, string>; ignore: string[]; reads: string[]; writes: string[] }
-export type JobState = { appRetry?: { attempts: number; after?: number }; missing?: string[]; notedAt?: number; shadow?: Shadow; replaces?: string; fp?: string; last?: string; fails: number; refused?: string; undelivered?: true; blocked?: number; pending?: { text: string; f: Record<string, string | number>; tries: number; dm?: true } }
+export type FollowUp = { source: string; event: 'change' | 'failure' | 'recovery' | 'report'; created?: number; baseline?: string; reason?: string; sentAt?: number }
+export type JobState = { follow?: FollowUp; appRetry?: { attempts: number; after?: number }; missing?: string[]; notedAt?: number; shadow?: Shadow; replaces?: string; fp?: string; last?: string; fails: number; refused?: string; undelivered?: true; blocked?: number; pending?: { text: string; f: Record<string, string | number>; tries: number; dm?: true } }
 export type Trigger =
   | { kind: 'probe'; probe: Probe }
   | { kind: 'channel'; channel: string; match?: string; bots: boolean }

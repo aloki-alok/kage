@@ -11,7 +11,7 @@ import { noThreadAt } from '../slack-read-tools.ts'
 
 type Jobs = NonNullable<ToolContext['o']['schedules']>
 type Afk = NonNullable<ToolContext['o']['afk']>
-type ScheduleArgs = { cron?: string; prompt: string; model?: string; needs?: string[]; recurring?: boolean; lane?: boolean; probe?: ProbeArg; on_channel?: { channel: string; match?: string; bots?: boolean }; hook?: boolean; shadow_of?: string; live_prompt?: string; replaces?: string; objective?: string; measure?: string; target?: string; until?: string }
+type ScheduleArgs = { wait_for?: import('../schedule-edits.ts').NewJob['waitFor']; cron?: string; prompt: string; model?: string; needs?: string[]; recurring?: boolean; lane?: boolean; probe?: ProbeArg; on_channel?: { channel: string; match?: string; bots?: boolean }; hook?: boolean; shadow_of?: string; live_prompt?: string; replaces?: string; objective?: string; measure?: string; target?: string; until?: string }
 
 export function scheduleTools(c: ToolContext): KageTool[] {
   return [...c.o.schedules ? jobTools(c, c.o.schedules) : [], ...c.o.afk ? awayTools(c, c.o.afk) : []]
@@ -51,6 +51,7 @@ function scheduleTool(c: ToolContext, jobs: Jobs): KageTool {
     shape: {
       cron: s.optional().describe('"@reply" to run on each new message here, or a 5-field cron in local time: minute hour day-of-month month day-of-week, e.g. "*/15 9-18 * * 1-5"'),
       prompt: s.describe('what to do on each run, complete on its own: name the thread, the check, and when to stay quiet'),
+      wait_for: z.object({ event: z.enum(['change', 'recovery', 'failure', 'report']), source: s }).optional().describe('Owner app only. For a promised follow-up, name an active probe id for changed output, recovery or repeated failure, or a Kagelet name for its next report. Set cron as a one-time deadline. Include the original links and what to verify in prompt. No model runs while waiting.'),
       recurring: z.boolean().optional().describe('false runs it once, at the next match. Default true'),
       on_channel: z.object({ channel: s.describe('the Slack channel id'), match: s.optional().describe('a regex a post must match'), bots: z.boolean().optional().describe('false ignores posts by bots and apps. Default true') }).optional().describe('instead of cron: wake this job on each matching post in a channel, with no model between posts. A burst becomes one run'),
       hook: z.boolean().optional().describe('instead of cron: give this job a webhook. The result holds its URL and token once: give both to whoever sends the calls. A teammate\'s ask needs the owner\'s yes on a card'),
@@ -81,12 +82,14 @@ async function runSchedule(c: ToolContext, jobs: Jobs, args: Record<string, unkn
   const a = args as ScheduleArgs
   const refusal = scheduleRefusal(c, a)
   if (refusal) return { isError: true, text: refusal }
-  if (a.recurring !== false && a.cron !== REPLY && !a.shadow_of && a.until === undefined) return { isError: true, text: `a recurring job needs an end, so it stops once its work is done: ${UNTIL_HELP}. Turn a vague stop ("until it ships", "for a while") into a day, and say that day back in your reply. A job's own run can never remove its job.` }
+  if (!a.wait_for && a.recurring !== false && a.cron !== REPLY && !a.shadow_of && a.until === undefined) return { isError: true, text: `a recurring job needs an end, so it stops once its work is done: ${UNTIL_HELP}. Turn a vague stop ("until it ships", "for a while") into a day, and say that day back in your reply. A job's own run can never remove its job.` }
   const turn = c.o.turn?.() ?? []
   const appReply = turn.some(t => t.meta.channel === 'mac')
   if (appReply && turn.some(t => t.meta.channel !== 'mac')) return { isError: true, text: 'This turn mixes the app and Slack. Ask again in the intended chat.' }
   if (!turn.length && c.taskChannels.has('mac')) return { isError: true, text: 'I cannot verify which chat should receive this check. Schedule it from a fresh app turn.' }
   if (appReply && (a.probe || a.on_channel || a.hook || a.shadow_of || a.replaces || a.cron === REPLY)) return { isError: true, text: 'Use a timed check in this chat. Event notices and probe failures go to Slack.' }
+  const byOwner = turn.length > 0 && turn.every(t => t.fromOwner && !t.agent) && !c.jobRun()
+  if (a.wait_for && (!appReply || !byOwner || a.recurring || a.until || a.objective || a.measure || a.target)) return { isError: true, text: 'Use wait_for in the owner app chat with a one-time deadline and no measure.' }
   const goal = goalOf(a)
   if (typeof goal === 'string') return { isError: true, text: goal }
   const built = jobFromSpec(a, jobs.hookUrl, folderOf(c, args), [a.live_prompt, a.measure])
@@ -101,9 +104,10 @@ async function runSchedule(c: ToolContext, jobs: Jobs, args: Record<string, unkn
     const why = await measureRefusal(c, jobs, job.id, goal, args)
     if (why) return { isError: true, text: why }
   }
-  const byOwner = turn.length > 0 && turn.every(t => t.fromOwner && !t.agent) && !c.jobRun()
+  if (a.wait_for) { job.waitFor = a.wait_for; job.recurring = false }
   const no = await jobs.add({ ...job, byOwner, ...(appReply && { appReply: true as const }), ...(goal && { objective: goal }), ...(a.shadow_of && { shadow: { of: a.shadow_of, live: a.live_prompt! } }), ...(a.replaces && { replaces: a.replaces }) })
   if (no) { if (goal) jobs.measures?.forget(job.id); return { isError: true, text: no } }
+  if (a.wait_for) return { text: `App check ${job.id} waits for ${a.wait_for.event} from ${a.wait_for.source} or the next deadline (${job.cron}), whichever comes first. Verify the outcome in this chat.` }
   if (appReply) return { text: jobSetLine(job, token, jobs.hookUrl) + ' The result stays in the Kage app.' }
   const poll = !job.trigger && job.cron !== REPLY && job.recurring && !a.probe && c.ownerOnly(args) && !c.jobRun()
     ? ' It runs a model on every run. If it only watches for a change, give it a probe. If each run does work (a draft, a review, research), make it a kagelet instead (kagelets skill) and unschedule this one.' : ''

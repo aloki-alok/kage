@@ -56,6 +56,7 @@ export type SdkOptions = {
   envFile: string
   onStart?: () => void; onMcp?: (q: Query) => void
   onRun?: (e: RunnerEvent) => void
+  onCheckAnswer?: (key: string, job: string, at: number) => void
   onResult?: (key: string, totalUsd: number, resumed: boolean, limited: boolean, error?: string, tokens?: Tokens) => void
   onBlocked?: (key: string, turn: Task[], category: string | null) => void
   onDropped?: (key: string, turn: Task[], reason: string, kind: string) => void

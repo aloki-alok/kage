@@ -3391,3 +3391,21 @@ test('a scheduled app result cannot follow an earlier Slack turn out of a shared
   }
   assert.equal(s.posts.length, 0)
 })
+
+test('only an owner app turn can wait for a signal and the clock is a one-time deadline', async () => {
+  const ask = { cron: '0 9 * * *', prompt: 'verify the queue', wait_for: { event: 'report', source: 'queue' } }
+  for (const [channel, fromOwner] of [['DBOT', true], ['mac', false], ['mac', true]] as const) {
+    const s = setup()
+    s.deliver(s.task({ channel, fromOwner }))
+    const result = await s.call('schedule', ask)
+    if (channel === 'mac' && fromOwner) {
+      assert.equal(result.isError, undefined, result.text)
+      assert.deepEqual(s.jobs[0].waitFor, ask.wait_for)
+      assert.equal(s.jobs[0].recurring, false)
+      assert.match(result.text, /report.*queue/)
+    } else {
+      assert.equal(result.isError, true)
+      assert.equal(s.jobs.length, 0)
+    }
+  }
+})

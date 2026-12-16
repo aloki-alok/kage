@@ -33,6 +33,7 @@ const signal = () => new AbortController().signal
 
 function setup(o: { profile?: true; saved?: Record<string, string>; transcript?: boolean; silent?: boolean; dmFails?: boolean; grants?: Record<string, string[]>; allows?: Record<string, string[]>; review?: boolean | { release: boolean; said?: 'run' | 'hold' }; holdDays?: number; onReview?: () => void; manager?: boolean; budgets?: Record<string, number>; models?: Record<string, string>; trusted?: string[]; deferred?: boolean; browser?: boolean; restartMs?: number; sandbox?: boolean | 'teammates'; onResult?: (key: string, total: number, resumed: boolean, tokens?: Tokens) => void; lean?: { model?: string; effort?: string; mcp: Record<string, unknown>; permissions?: Record<string, unknown> }; onMcp?: (q: unknown) => void; onRun?: (e: RunnerEvent) => void; startFails?: string; trustedPeople?: { ids: string[] }; ownerMemory?: string; commandOutput?: number; compactTokens?: number } = {}) {
   const sdk = fakeSdk(o)
+  const answers: string[] = []
   const dropped: string[] = []
   const keysDropped: string[] = []
   const results: [string, number, boolean][] = []
@@ -85,6 +86,7 @@ function setup(o: { profile?: true; saved?: Record<string, string>; transcript?:
     modelOf: key => o.models?.[key],
     onBlocked: (key, turn, category) => { blocks.push([key, turn.map(t => t.content), category]) },
     onDropped: (key, turn, reason) => { drops.push([key, turn.map(t => t.content), reason]) },
+    onCheckAnswer: (key, id, at) => answers.push([key, id, at].join(' ')),
     onTurn: (key, tasks, limit, done) => { turns.push([key, tasks.map(t => t.content), limit, done]) },
     onTool: (key, tool, refused) => { tools.push([key, tool, refused]) },
     steps: { started: (key, id, command, who) => { steps.push(`start ${key} ${id} ${who} ${command}`) }, ended: (key, id) => { steps.push(`end ${key} ${id ?? 'all'}`) } },
@@ -97,7 +99,7 @@ function setup(o: { profile?: true; saved?: Record<string, string>; transcript?:
     origin: { channel: o.channel ?? 'C1', ts: '5.5' },
   })
   const idOf = (text: string) => cardAt(openLedgers(dir).text('posted'), 'DBOT', `9.${posts.lastIndexOf(text) + 1}`)!
-  return { sdk, posts, d, s, task, idOf, approvals, live, results, tokens, blocks, drops, turns, call, servers, tools, keysDropped, steps }
+  return { answers, sdk, posts, d, s, task, idOf, approvals, live, results, tokens, blocks, drops, turns, call, servers, tools, keysDropped, steps }
 }
 
 async function kageTools(run: { options: any }) {
@@ -2068,4 +2070,16 @@ test('the runner reports each real run to the readiness record: an answer, a ref
   fails.d.task('C1:5.5', fails.task(), 0)
   await tick()
   assert.deepEqual(broken, ['spawn claude ENOENT'])
+})
+
+test('a private check closes only on its own successful nonempty SDK answer', async () => {
+  for (const [result, is_error] of [['', false], ['error', true], ['checked', false]] as const) {
+    const t = setup()
+    t.d.task('dm', { ...t.task({ channel: 'mac' }), scheduled: true, job: 'check', checkAt: 123 }, 0)
+    await tick()
+    t.sdk.runs[0]!.emit({ type: 'result', subtype: 'success', result, is_error, total_cost_usd: 1 })
+    await tick()
+    assert.deepEqual(t.answers, result === 'checked' ? ['dm check 123'] : [])
+    t.s.runner.stop('dm')
+  }
 })

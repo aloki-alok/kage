@@ -1,3 +1,4 @@
+import { collectFollowUps, dispatchApp, recordReport, finishCheck } from './follow-ups.ts'
 import { log } from './log.ts'
 import { MAIN_CHAT, jobLane, isJobLane, threadOfJobLane } from '../core/conversations.ts'
 import { CATCH_UP, dueSchedules, REPLY, type Late, type Schedule } from '../core/cron.ts'
@@ -28,6 +29,7 @@ type Options = {
   ready: (key: string) => 'ready' | 'busy' | 'blocked'
   trusted: (key: string) => boolean
   ran?: (s: Schedule, at: number) => void
+  activeKagelet?: (name: string) => boolean
   board?: (s: Schedule) => string | undefined
   held?: (now: number) => boolean
   tripwires?: () => TripwireSettings
@@ -75,7 +77,7 @@ const lacksAll = (o: Options, s: Schedule, clock: boolean) => {
   return gone.length ? `job ${s.id} runs at a teammate's trust, which has none of the tools it needs (${gone.join(', ')}), so it runs no turn` : undefined
 }
 
-function run(k: Clock, s: Schedule, content: string, clock = true, notify = true): boolean {
+function run(k: Clock, s: Schedule, content: string, clock = true, notify = true, checkAt?: number): boolean {
   const { o, store } = k
   const lacks = lacksAll(o, s, clock)
   if (lacks && s.appReply) return false
@@ -92,7 +94,7 @@ function run(k: Clock, s: Schedule, content: string, clock = true, notify = true
     content: board ? `${board}\n\n${content}` : content,
     meta: { channel, thread_ts, place: c.place, permalink: '' },
     origin: { channel, ts: '' },
-    scheduled: true, job: s.id,
+    scheduled: true, job: s.id, ...(checkAt && { checkAt }),
   })
   const key = laneOf(s)
   const fresh = key !== s.key ? planFresh(k, key) : undefined
@@ -191,21 +193,10 @@ function dropEnded(k: Clock, drop: string[], firing: Set<string>) {
   }
 }
 
-function deliverApp(k: Clock, s: Schedule, now: number, content: string): string | undefined {
-  const { store, o } = k
-  const { appRetry, ...state } = store.jobState(s.id)
-  if (!run(k, s, content, true, false)) {
-    const attempts = (appRetry?.attempts ?? 0) + 1
-    const wait = [60_000, 300_000][attempts - 1]
-    store.setJobState(s.id, { ...state, appRetry: { attempts, ...wait && { after: now + wait } } })
-    return 'the app check could not reach its chat'
-  }
-  if (!s.recurring) store.removeSchedule(s.id)
-  else {
-    store.fired(s.id, now)
-    if (appRetry) store.setJobState(s.id, state)
-  }
-  o.ran?.(s, now)
+function deliverApp(k: Clock, s: Schedule, now: number, content: string) {
+  const error = dispatchApp(k.store, s, now, content, (text, at) => run(k, s, text, true, false, at))
+  if (!error) k.o.ran?.(s, now)
+  return error
 }
 
 function fireOne(k: Clock, s: Schedule, now: number, l: Late | undefined, staggerSeconds: number) {
@@ -214,7 +205,8 @@ function fireOne(k: Clock, s: Schedule, now: number, l: Late | undefined, stagge
   const r = o.held?.(now) ? 'blocked' : o.ready(laneOf(s))
   if (r === 'blocked') { k.dueSince.delete(s.id); return }
   if (s.appReply) {
-    const retry = store.jobState(s.id).appRetry
+    const { appRetry: retry, follow } = store.jobState(s.id)
+    if (follow?.sentAt) return
     if (r === 'busy' || (retry && !s.recurring && (!retry.after || now < retry.after))) return
   }
   if (r === 'busy' && now - (k.dueSince.get(s.id) ?? k.dueSince.set(s.id, now).get(s.id)!) < BUSY_WAIT) return
@@ -236,7 +228,9 @@ function tick(k: Clock, now: number) {
   const { o, store } = k
   k.probes.tidy(new Set([...store.schedules().map(s => s.id), ...Object.keys((store.load('swapped-out') ?? {}) as object), ...Object.keys((store.load('paused-jobs') ?? {}) as object)]))
   const catchUp = o.job.catchUp?.() ?? { hours: CATCH_UP / 3600_000, staggerSeconds: 15 }
-  const { fire, drop, late, skipped } = dueSchedules(store.schedules(), now, catchUp.hours * 3600_000)
+  const active = store.schedules()
+  const { fire, drop, late, skipped } = dueSchedules(active, now, catchUp.hours * 3600_000)
+  collectFollowUps(store, active, fire, tripwireCfg(o.tripwires?.() ?? {}).failPing)
   for (const [id, n] of Object.entries(skipped)) { store.fired(id, now); log('missed', id, `${n} run${n === 1 ? '' : 's'}`, `older than ${catchUp.hours} h`) }
   endGoneLanes(k)
   const firing = new Set(fire.map(s => s.id))
@@ -266,6 +260,8 @@ export function scheduler(o: Options) {
   const k = clockOf(o)
   const { store } = o
   return {
+    answered: (key: string, id: string, at: number) => finishCheck(store, key, id, at),
+    reported: (key: string) => recordReport(store, key),
     add: (from: string, j: NewJob, now: number) => add(o, from, j, now),
     adopt: (jobs: Parameters<typeof adopt>[1], ranUntil: number) => adopt(store, jobs, ranUntil),
     runNow(id: string, now: number, lead?: string): string | undefined {
