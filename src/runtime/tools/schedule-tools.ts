@@ -47,7 +47,7 @@ function scheduleTool(c: ToolContext, jobs: Jobs): KageTool {
   const { s } = c
   return {
     name: 'schedule',
-    description: 'Run a prompt in this thread on a schedule (or once at a set time), or each time someone writes here. Use it instead of CronCreate: CronCreate jobs die when this session closes or Kage restarts, these do not. To wait for someone\'s message, use cron "@reply", never a minute cron: it runs only when a message arrives, and ends by itself after 7 days. A recurring job stops after its until day, or when you cancel it with unschedule.',
+    description: 'For a promised check, schedule it before confirming. A timed check from the Kage app replies in that chat. Run a prompt in this thread on a schedule (or once at a set time), or each time someone writes here. Use it instead of CronCreate: CronCreate jobs die when this session closes or Kage restarts, these do not. To wait for someone\'s message, use cron "@reply", never a minute cron: it runs only when a message arrives, and ends by itself after 7 days. A recurring job stops after its until day, or when you cancel it with unschedule.',
     shape: {
       cron: s.optional().describe('"@reply" to run on each new message here, or a 5-field cron in local time: minute hour day-of-month month day-of-week, e.g. "*/15 9-18 * * 1-5"'),
       prompt: s.describe('what to do on each run, complete on its own: name the thread, the check, and when to stay quiet'),
@@ -82,6 +82,11 @@ async function runSchedule(c: ToolContext, jobs: Jobs, args: Record<string, unkn
   const refusal = scheduleRefusal(c, a)
   if (refusal) return { isError: true, text: refusal }
   if (a.recurring !== false && a.cron !== REPLY && !a.shadow_of && a.until === undefined) return { isError: true, text: `a recurring job needs an end, so it stops once its work is done: ${UNTIL_HELP}. Turn a vague stop ("until it ships", "for a while") into a day, and say that day back in your reply. A job's own run can never remove its job.` }
+  const turn = c.o.turn?.() ?? []
+  const appReply = turn.some(t => t.meta.channel === 'mac')
+  if (appReply && turn.some(t => t.meta.channel !== 'mac')) return { isError: true, text: 'This turn mixes the app and Slack. Ask again in the intended chat.' }
+  if (!turn.length && c.taskChannels.has('mac')) return { isError: true, text: 'I cannot verify which chat should receive this check. Schedule it from a fresh app turn.' }
+  if (appReply && (a.probe || a.on_channel || a.hook || a.shadow_of || a.replaces || a.cron === REPLY)) return { isError: true, text: 'Use a timed check in this chat. Event notices and probe failures go to Slack.' }
   const goal = goalOf(a)
   if (typeof goal === 'string') return { isError: true, text: goal }
   const built = jobFromSpec(a, jobs.hookUrl, folderOf(c, args), [a.live_prompt, a.measure])
@@ -96,10 +101,10 @@ async function runSchedule(c: ToolContext, jobs: Jobs, args: Record<string, unkn
     const why = await measureRefusal(c, jobs, job.id, goal, args)
     if (why) return { isError: true, text: why }
   }
-  const turn = c.o.turn?.() ?? []
   const byOwner = turn.length > 0 && turn.every(t => t.fromOwner && !t.agent) && !c.jobRun()
-  const no = await jobs.add({ ...job, byOwner, ...(goal && { objective: goal }), ...(a.shadow_of && { shadow: { of: a.shadow_of, live: a.live_prompt! } }), ...(a.replaces && { replaces: a.replaces }) })
+  const no = await jobs.add({ ...job, byOwner, ...(appReply && { appReply: true as const }), ...(goal && { objective: goal }), ...(a.shadow_of && { shadow: { of: a.shadow_of, live: a.live_prompt! } }), ...(a.replaces && { replaces: a.replaces }) })
   if (no) { if (goal) jobs.measures?.forget(job.id); return { isError: true, text: no } }
+  if (appReply) return { text: jobSetLine(job, token, jobs.hookUrl) + ' The result stays in the Kage app.' }
   const poll = !job.trigger && job.cron !== REPLY && job.recurring && !a.probe && c.ownerOnly(args) && !c.jobRun()
     ? ' It runs a model on every run. If it only watches for a change, give it a probe. If each run does work (a draft, a review, research), make it a kagelet instead (kagelets skill) and unschedule this one.' : ''
   const propose = !goal && job.recurring && job.cron !== REPLY && job.cron !== EVENT && !a.shadow_of && !c.jobRun()

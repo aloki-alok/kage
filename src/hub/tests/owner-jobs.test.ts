@@ -57,7 +57,7 @@ test('add refuses a bad cron, a temp path, two triggers, an unknown thread and a
   assert.match(no({ action: 'add', key: THREAD, spec: { cron: '61 * * * *', prompt: 'x' } }), /minute/i)
   assert.match(no({ action: 'add', key: THREAD, spec: { cron: '0 9 * * *', prompt: 'read /tmp/x.csv' } }), /temp folder.*\/kage\/files\/C0TEST1_5\.5/)
   assert.match(no({ action: 'add', key: THREAD, spec: { cron: '0 9 * * *', hook: true, prompt: 'x' } }), /one trigger/)
-  assert.match(no({ action: 'add', key: 'C0NONE:1.1', spec: { cron: '0 9 * * *', prompt: 'x' } }), /Slack threads only/)
+  assert.match(no({ action: 'add', key: 'C0NONE:1.1', spec: { cron: '0 9 * * *', prompt: 'x' } }), /no conversation/)
   assert.match(no({ action: 'add', key: THREAD, spec: { cron: 5, prompt: 'x' } }), /cron/)
   assert.match(no({ action: 'nuke', id: 'x' }), /action/)
   assert.deepEqual(h.store.schedules(), [])

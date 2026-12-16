@@ -3,7 +3,7 @@ import { CRON_RECURRING_TTL, REPLY, cadence, lastDay, cronJobsFromTranscript, ne
 import { HEARD_BY_SIRI, TYPED_BY_OWNER } from './task.ts'
 import { jobLane } from './conversations.ts'
 import type { ThreadMetaTable } from './thread-meta.ts'
-import { triggerLine } from './tripwire.ts'
+import { triggerLine, type JobState } from './tripwire.ts'
 
 export type Live = {
   live: { key: string; state: 'busy' | 'asking' | 'starting' | 'watching' | 'quiet'; quietMs: number }[]
@@ -114,6 +114,19 @@ export function whenLabel(t: number | undefined, now: number): string {
 }
 
 const dayLabel = (at: number) => new Date(at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+
+export function checkIssue(state: JobState | undefined, recurring: boolean) {
+  if (state?.appRetry) {
+    const { after, attempts } = state.appRetry
+    if (recurring) return { kind: 'undelivered', message: 'App delivery failed. Will try at the next run.', attempts }
+    return after ? { kind: 'retrying', message: 'App delivery failed. Retrying.', attempts, after }
+      : { kind: 'undelivered', message: 'App delivery failed. Run the check again.', attempts }
+  }
+  if (state?.refused) return { kind: 'probe-refused', message: 'Probe stopped. Review its permissions and files.' }
+  if (state?.fails) return { kind: 'probe-failed', message: 'Probe failed.', attempts: state.fails }
+  if (state?.undelivered || state?.blocked) return { kind: 'undelivered', message: 'The check could not reach its chat.' }
+  if (state?.pending) return { kind: 'notice-pending', message: 'A notice is waiting for delivery.' }
+}
 
 export function scheduleRows(active: Schedule[], pausedJobs: Schedule[], missing: ReadonlyMap<string, string[]>, placeOf: (key: string) => string, now: number, runningKeys?: ReadonlySet<string>) {
   const jobs = [...active.map(job => ({ job, paused: false })), ...pausedJobs.map(job => ({ job, paused: true }))]

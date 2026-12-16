@@ -3366,3 +3366,28 @@ describe('follow_thread: the owner has Kage carry on a conversation', () => {
     for (const s of [desk({ kagelet: 'calls' }), desk({ dreaming: 'calls' }), setup()]) assert.equal(s.t.tools.some(x => x.name === 'follow_thread'), false)
   })
 })
+
+test('a follow-up takes its destination from the current app turn and refuses mixed audiences', async () => {
+  const s = setup()
+  const ask = { cron: '0 9 * * *', recurring: false, prompt: 'check the deploy' }
+  s.deliver(s.task({ channel: 'mac', thread_ts: 'dm' }))
+  const r = await s.call('schedule', ask)
+  assert.equal(r.isError, undefined, r.text)
+  assert.equal(s.jobs[0].appReply, true)
+  s.deliver(s.task({ channel: 'DBOT' }))
+  assert.equal((await s.call('schedule', ask)).isError, true)
+  assert.equal(s.jobs.length, 1)
+  s.turn.shift()
+  await s.call('schedule', { ...ask, channel: 'mac', thread_ts: 'dm' })
+  assert.ok(!s.jobs[1].appReply)
+})
+
+test('a scheduled app result cannot follow an earlier Slack turn out of a shared DM', async () => {
+  const s = setup()
+  s.deliver(s.task({ channel: 'DBOT' }))
+  s.deliver({ ...s.task({ channel: 'mac', thread_ts: 'dm' }), scheduled: true, job: 'timer' })
+  for (const channel of ['DBOT', 'mac']) {
+    await s.call('reply', { channel, thread_ts: 'dm', private: true, text: 'private result' })
+  }
+  assert.equal(s.posts.length, 0)
+})

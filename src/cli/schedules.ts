@@ -17,6 +17,7 @@ console.log(`Jobs spent $${spent.toFixed(2)} today${budget == null ? '. No daily
 for (const r of rows) {
   console.log(fit(`${r.id}  ${r.place}${r.fromOwner ? '' : ' (teammate)'}  ${r.when}${r.model ? `, on ${r.model}` : ''}`))
   if (r.trigger) console.log(fit(`    ${r.trigger}`))
+  if (r.issue) console.log(fit(`    ${r.issue.message}`))
   if (r.blocked.length) console.log(fit(`    blocked: ${r.blocked.join(', ')}`))
   console.log(fit(`    ${r.prompt}`))
 }

@@ -59,7 +59,9 @@ function offeredOptions(a: ReplyArgs): string[] | undefined {
 }
 
 function turnOrigin(c: ToolContext): string | undefined {
-  const fromTurn = c.o.turn?.().find(t => t.meta?.channel)?.meta.channel;
+  const turn = c.o.turn?.()
+  if (turn?.some(t => t.meta?.channel === 'mac')) return 'mac'
+  const fromTurn = turn?.find(t => t.meta?.channel)?.meta.channel;
   if (fromTurn) return fromTurn;
   return c.taskChannels.size === 1 ? [...c.taskChannels][0] : undefined;
 }

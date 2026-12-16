@@ -366,3 +366,12 @@ test('waitsOf lists every question and card oldest first, with drafts carried', 
   const cards = [{ id: 'c1', key: 'C0TEST1:1.1', tool: 'Bash', preview: 'gh pr merge', at: 10, always: false, title: 'Squash merge PR 9', place: '#ops' }]
   assert.deepEqual(waitsOf(s, needs, cards).map(w => [w.kind, w.headline, w.at, w.draft]), [['card', 'Squash merge PR 9', 10, undefined], ['question', 'Merge it?', 30, 'Yes, merging now.']])
 })
+
+test('a blocked check shows why it failed and clears after a clean jobs snapshot', () => {
+  const job = { id: 'check', key: 'dm', prompt: 'Check deployment', when: 'daily' }
+  const issue = { kind: 'probe-refused', message: 'Probe stopped.' }
+  const blocked = readSidebar(empty, { type: 'jobs', jobs: [{ ...job, issue }], kagelets: [] }, NOW)
+  assert.equal(blocked.jobs[0]?.mark, 'failed')
+  assert.match(blocked.jobs[0]?.sub ?? '', /Probe stopped/)
+  assert.equal(readSidebar(blocked, { type: 'jobs', jobs: [job], kagelets: [] }, NOW).jobs[0]?.mark, 'sched')
+})
