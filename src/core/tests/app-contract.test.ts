@@ -111,6 +111,11 @@ test('a tell may carry saved file refs, and only well-formed ones', () => {
   assert.equal(actionFields('tell', { key: 'dm', text: 'hi', refs: 'a/b.png' }), undefined)
 })
 
+test('private discussion uses its own action so an older hub cannot mistake it for a Slack send', () => {
+  assert.deepEqual(at('POST', '/api/act/discuss'), { kind: 'act', action: 'discuss' })
+  assert.deepEqual(actionFields('discuss', { key: 'CTEST1:1.1', text: 'why?', refs: ['sample/test.txt'] }), { key: 'CTEST1:1.1', text: 'why?', files: 'sample/test.txt' })
+})
+
 test('a connector key save takes a connector, a field name and the pasted value, and nothing else', () => {
   assert.deepEqual(actionFields('connector-key', { connector: 'slack', key: 'slack.bot', value: 'xoxb-test-value' }), { connector: 'slack', key: 'slack.bot', value: 'xoxb-test-value' })
   assert.equal(actionFields('connector-key', { connector: 'slack', key: 'slack.bot', value: '' }), undefined)

@@ -16,7 +16,7 @@ export type FromSession =
   | { type: 'callcode' }
   | { type: 'stop'; key: string }
   | { type: 'kagelet'; action: PanelAction; name: string }
-  | { type: 'tell'; key: string; text: string }
+  | { type: 'tell' | 'discuss'; key: string; text: string; files?: string; via?: 'app' }
   | { type: 'say'; text: string; channel?: string; thread_ts?: string }
   | { type: 'away'; back?: true; until?: string; minutes?: number; note?: string }
   | { type: 'job'; action: string; key?: string; id?: string; spec?: object; change?: object }

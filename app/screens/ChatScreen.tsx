@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Shell, type SideParts } from '../design/Shell.tsx';
 import { CodeBlock } from '../design/Chat.tsx';
 import { Composer } from '../design/Composer.tsx';
@@ -7,7 +7,7 @@ import { Glyph } from '../design/Glyph.tsx';
 import { Menu } from '../design/Menu.tsx';
 import type { Manage } from './useManage.ts';
 import { PanelBody, PanelHead, PanelLine, PanelSection } from '../design/Panel.tsx';
-import { MAIN_CHAT, type AppCard, type ChatEntry } from '../../src/core/app-contract.ts';
+import { MAIN_CHAT, isSlackThreadKey, type AppCard, type ChatEntry } from '../../src/core/app-contract.ts';
 import { act, chatItems, type ChatItem, type Note, type WorkStep } from '../hub-client/chat.ts';
 import { uploadFile } from '../hub-client/upload.ts';
 import { useAttachments } from '../design/useAttachments.ts';
@@ -81,10 +81,12 @@ function heading(row: SideRow): { title: string; sub?: string } {
   }
 }
 
-type Props = { side: SideParts; manage: Manage; row: SideRow; sidebar: Sidebar; asks: readonly SideRow[]; cards: AppCard[]; notes: Note[]; names: Record<string, string>; onOpen: (row: SideRow) => void; onAnswered: (id: string) => void; onConnectors?: () => void; runnerFix?: string; hubOffline?: string };
+type Props = { side: SideParts; manage: Manage; row: SideRow; sidebar: Sidebar; asks: readonly SideRow[]; cards: AppCard[]; notes: Note[]; names: Record<string, string>; onOpen: (row: SideRow & { opening?: true }) => void; onAnswered: (id: string) => void; onConnectors?: () => void; runnerFix?: string; hubOffline?: string };
 
 
-function useTell(key: string, draft: string, asked: number, session: string | undefined, clearDraft: (sentRaw: string) => void) {
+function useTell(key: string, draft: string, asked: number, session: string | undefined, clearDraft: (sentRaw: string) => void, onOpen: Props['onOpen']) {
+  const activeSend = useRef<symbol | undefined>(undefined);
+  useEffect(() => () => { activeSend.current = undefined; }, [key]);
   const [send, setSend] = useState<Send>({ sending: false });
   const [pendings, setPendings] = useState<Record<string, Pending>>({});
   const attach = useAttachments();
@@ -92,18 +94,22 @@ function useTell(key: string, draft: string, asked: number, session: string | un
   async function tell() {
     const raw = draft, text = raw.trim();
     if (send.sending || (!text && !attach.files.length)) return;
+    const request = activeSend.current = Symbol();
     setSend(s => ({ ...s, sending: true, problem: undefined }));
     const refs: string[] = [];
     for (const file of attach.files) {
       const up = await uploadFile(key, file);
+      if (activeSend.current !== request) return;
       if ('why' in up) { setSend({ sending: false, problem: `Could not attach ${file.name}. ${up.why}` }); return; }
       refs.push(up.ref);
     }
-    const r = await act('tell', { key, text, ...(refs.length && { files: refs.join(',') }) });
+    const r = await act(isSlackThreadKey(key) ? 'discuss' : 'tell', { key, text, ...(refs.length && { refs }) });
+    if (activeSend.current !== request) return;
     if (r.ok) {
       clearDraft(raw);
       attach.clear();
-      if (text) setPendings(p => ({ ...p, [key]: { text, session, askedAt: asked, ...(r.held && { held: r.held }) } }));
+      if (r.key && r.key !== key) onOpen({ kind: 'chat', key: r.key, opening: true, title: 'Private chat', connector: 'mac', mark: r.held ? 'held' : 'queued', meta: '' });
+      else if (text) setPendings(p => ({ ...p, [key]: { text, session, askedAt: asked, ...(r.held && { held: r.held }) } }));
     }
     setSend(s => ({ ...s, sending: false, ...(r.ok ? {} : { problem: r.why }) }));
   }
@@ -153,7 +159,7 @@ export function ChatScreen({ side, manage, row, sidebar, asks, cards, notes, nam
   const asked = entries.filter(e => e.kind === 'asked').length;
   const [drafts, setDrafts] = useDrafts(key);
   const draft = drafts[key] ?? '';
-  const { send, pending: sentPending, tell, stop, attach } = useTell(key, draft, asked, state.log?.session, sentRaw => setDrafts(d => (d[key] === sentRaw ? { ...d, [key]: '' } : d)));
+  const { send, pending: sentPending, tell, stop, attach } = useTell(key, draft, asked, state.log?.session, sentRaw => setDrafts(d => (d[key] === sentRaw ? { ...d, [key]: '' } : d)), onOpen);
   const seenAt = useSeen(key);
   const [autoPanel, setAutoPanel] = useState(true);
   const [steps, setSteps] = useState<string>();
@@ -169,6 +175,7 @@ export function ChatScreen({ side, manage, row, sidebar, asks, cards, notes, nam
 
   const waits = useWaits(sidebar, asks, cards, row, key, Boolean(pending), onOpen, onAnswered);
   const questions = waits.questions;
+  const hint = isSlackThreadKey(key) ? 'Private chat with Kage' : working ? 'Enter sends · Shift+Enter new line · ⌘. stops work' : 'Enter to send · Shift+Enter for a new line';
   const waitsNode = <Waits full={waits.full} pointers={waits.pointers} answered={Boolean(pending && questions.length)} done={waits.done} row={row} inboxState={waits.inboxState} onInbox={waits.inboxAct} onOpen={onOpen} onAnsweredCard={waits.advanceAfterCard} draft={draft} chatKey={key} onPick={text => { setDrafts(d => ({ ...d, [key]: text })); requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('[data-composer]')?.focus()); }} />;
   const spend = useSpend();
   const troubleRows = sidebar.connectors.filter(c => c.meta === 'trouble');
@@ -193,7 +200,7 @@ export function ChatScreen({ side, manage, row, sidebar, asks, cards, notes, nam
       tools={<>{more}{toggle}</>}
       composer={<>
         {troubleLine && <div className={styles.statusbar} role="alert">{troubleLine}</div>}
-        <Composer value={draft} onChange={v => setDrafts(d => ({ ...d, [key]: v }))} onSend={() => void tell()} onStop={stop} attach={attach} working={working} busy={send.sending} hint={offline ? undefined : working ? 'Enter sends · Shift+Enter new line · ⌘. stops work' : 'Enter to send · Shift+Enter for a new line'} placeholder={questions.length && !pending ? 'Answer Kage' : row.kind === 'main' ? 'Ask kage to do something' : 'Reply to Kage'} offline={offline} focusOn={key} />
+        <Composer value={draft} onChange={v => setDrafts(d => ({ ...d, [key]: v }))} onSend={() => void tell()} onStop={stop} attach={attach} working={working} busy={send.sending} hint={offline ? undefined : hint} placeholder={questions.length && !pending ? 'Answer Kage' : row.kind === 'main' ? 'Ask kage to do something' : 'Reply to Kage'} offline={offline} focusOn={key} />
       </>}
       panel={panel}
       panelOpen={panelOpen}

@@ -1,4 +1,5 @@
 import { Button } from '../design/Button.tsx';
+import { isSlackThreadKey } from '../../src/core/app-contract.ts';
 import { ageLabel, rowId, type SideRow, type Wait } from '../hub-client/sidebar.ts';
 import { ApprovalCard } from './ApprovalCard.tsx';
 import { waitTile } from './rowTile.tsx';
@@ -28,7 +29,7 @@ export function FullWait({ w, row, state, onInbox, onAnsweredCard, onOpen, draft
         </div>
       </div>
       {!w.draft && w.options && <OptionsBlock w={w} draft={draft} onPick={onPick} answerable={answerable} />}
-      {!w.draft && !w.options && answerable && <p className={styles.draftLike}>Type your answer in the box below. Kage reads it in this thread.</p>}
+      {answerable && isSlackThreadKey(w.key) ? <p className={styles.draftLike}>Chat privately below. The question stays open until you mark it done or send a draft.</p> : !w.draft && !w.options && answerable && <p className={styles.draftLike}>Type your answer in the box below. Kage reads it in this thread.</p>}
       {state?.problem && <p className={styles.askProblem} role="alert">{state.problem}</p>}
     </div>
   );

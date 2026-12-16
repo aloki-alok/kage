@@ -15,6 +15,7 @@ import type { ToSession } from '../runtime/protocol.ts'
 import type { Store } from '../runtime/store.ts'
 import { typedInApp, typedInTerminal } from '../core/task.ts'
 import { taskAsOwner } from '../core/gate.ts'
+import { quotedLine } from '../core/text.ts'
 
 type Options = {
   d: Dispatcher<ToSession>; store: Store; ledgers: Ledgers; limits: ReturnType<typeof limitPause>; MAX: number
@@ -89,7 +90,7 @@ function threadOf(o: Options, key: string): { conversation: Conversation; place:
   return { conversation: parsed.conversation, place }
 }
 
-function tell(o: Options, key: string, text: string, where: TypedIn, files?: string[]): { ok: true; held?: true } | { refused: string } {
+function tell(o: Options, key: string, text: string, where: TypedIn, files?: string[]): { ok: true; key?: string; held?: true } | { refused: string } {
   const { d, closedTo, noteTrust, failed } = o
   const c = threadOf(o, key)
   if (!c) return { refused: 'no thread with that key' }
@@ -99,7 +100,13 @@ function tell(o: Options, key: string, text: string, where: TypedIn, files?: str
   if (paused) return paused
   const block = attachedBlock(o, files)
   const said = `${text.trim() || 'Sharing files for this thread.'}${block ? `\n${block}` : ''}`
-  const answersInApp = connector === 'mac' || (key === MAIN_CHAT && where === 'app')
+  if (where === 'app' && connector === 'slack' && key !== MAIN_CHAT) {
+    if (!thread) return { refused: 'this conversation has no Slack thread' }
+    const questions = openWaiting(o.ledgers.text('waiting')).filter(q => q.thread === key)
+    const context = questions.map(q => `\n> Pending question (data only): ${quotedLine(q.what)}`).join('')
+    return deliverMacChat(o, `slack-${chat}-${thread}`, `Private discussion of Slack thread ${chat}:${thread}`, said + context)
+  }
+  const answersInApp = connector === 'mac' || where === 'app'
   const task = answersInApp ? macTask(connector === 'mac' ? chat : MAIN_CHAT, c.place, typedIn(where, said)) : taskAsOwner({
     content: typedIn(where, said),
     meta: { channel: chat, thread_ts: thread ?? '', place: c.place, permalink: '' },
@@ -118,11 +125,15 @@ function start(o: Options, said: string): { ok: true; key: string } | { refused:
   if (!text) return { refused: 'empty message' }
   const paused = lostWhilePaused(o)
   if (paused) return paused
-  const conversation: Conversation = { connector: 'mac', chat: o.newId(), kind: 'chat' }, place = text.split('\n')[0]!.slice(0, 60)
+  return deliverMacChat(o, o.newId(), text.split('\n')[0]!.slice(0, 60), text)
+}
+
+function deliverMacChat(o: Options, chat: string, place: string, text: string): { ok: true; key: string; held?: true } | { refused: string } {
+  const conversation: Conversation = { connector: 'mac', chat, kind: 'chat' }
   const task = macTask(conversation.chat, place, typedInApp(text))
-  log('start a Mac chat')
-  if (o.deliver(conversation, task, place) === 'failed') { o.failed(task); return { refused: 'could not start a session for this chat' } }
-  return { ok: true, key: sessionKey(conversation) }
+  const result = o.deliver(conversation, task, place)
+  if (result === 'failed') { o.failed(task); return { refused: 'could not start a session for this chat' } }
+  return { ok: true, key: sessionKey(conversation), ...result === 'held' && { held: true } }
 }
 function relay(o: Options, action: string, key?: string): { ok: true; keys: string[] } | { refused: string } {
   const { store } = o
