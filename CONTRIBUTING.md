@@ -212,6 +212,7 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | `cron.ts` | Cron expressions, which schedules are due (an `@event` job never is), and reading Claude Code's own cron jobs. |
 | `email.ts` | Email as a way to tag Kage: who may (the provider's DKIM signature, not only DMARC), the ask in the new text, the reply-all, and the guard on a reply that leaves the owner's domains. The SES, S3 and SQS calls are `src/connectors/email.ts`. |
 | `whatsapp.ts` | The owner's WhatsApp: the owner's tag is the only way in, the armed-chat stand-in, the guard that reads every message before it leaves as the owner, and what a look at the WAHA bridge means: the problem line with its fix, and the hub's one DM down and one back. The WAHA webhook, calls and the bridge look are `src/connectors/whatsapp.ts`, and `src/cli/doctor/whatsapp.ts` is the doctor line. |
+| `whatsapp-people.ts` | Which WhatsApp chat the owner named: by id, by number, or by the one saved contact or group title that fits, and what the WAHA answers about people mean. |
 | `tripwire.ts` | Tripwires: the pure rules of a probe that wakes a session only when its output changes, or when its last line says to (#516). How output is normalized and fingerprinted, the words of a command, the temp paths a job may not name (the OS clears them), which ignore patterns are safe, whether a pin changed, what one run does to a job's state (a wake, a failure ping), the hash kept of a job webhook's token, and when a hook needs the owner's card. |
 | `shadow.ts` | Self-swap (ADR 0017): a twin's link to the job it shadows, and the pairing of that job's acts (own-thread posts and prod writes) with the twin's verdicts into matches and misses, and when a swap is due. |
 | `afk.ts` | AFK mode: which threads the stand-in watches, when it posts or phones the owner, and what it may say. |
@@ -291,6 +292,7 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | `src/runtime/tools/trust-ask.ts` | A typed ask in the `reply` tool: its kind and reach, and the record's verdict on it (go ahead, no, fold into the open ask, or ask) by `trust.mode`. |
 | `src/runtime/tools/slack-people.ts` | Posts from the owner's account with Kage's footer: `message_people` (a group DM) and `post_as_owner` (any channel, thread or DM the owner names), and the owner's card when the ask came from WhatsApp. |
 | `src/runtime/tools/follow-tools.ts` | `follow_thread`: the owner's own task starts or stops a conversation Kage carries on for them. |
+| `src/runtime/tools/whatsapp-tools.ts` | `whatsapp_send`: the owner's own task messages a person or group they name on WhatsApp. |
 | `src/runtime/tools/slack-canvas.ts` | A canvas the bot makes in the task's channel and keeps current. |
 | `src/runtime/tools/schedule-tools.ts` | A thread's schedules in the hub, and AFK mode on and off. |
 | `src/runtime/tools/kagelet-tools.ts` | A kagelet's tools (report, message another, db_read), its dream's (propose_memory), and the manager's. |

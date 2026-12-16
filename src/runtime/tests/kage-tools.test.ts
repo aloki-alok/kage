@@ -5,6 +5,7 @@ import { existsSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } fro
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { liveCronJobs } from '../../core/cron.ts'
+import type { WhatsAppDesk } from '../../core/whatsapp-people.ts'
 import { answeredAsk, cardAt, openWaiting } from '../../core/ledgers.ts'
 import { openLedgers } from '../ledger.ts'
 import { homeThread, postAsKage, sessionTools } from '../kage-tools.ts'
@@ -75,7 +76,7 @@ function fakeSlack() {
   return { calls, posts, bot: client('bot'), user: client('owner') }
 }
 
-function setup(o: { noHook?: boolean; settings?: { set(key: string, value: unknown): void }; hubDown?: boolean; dir?: string; kagelet?: string; dreaming?: string; dbRead?: { command: () => string | undefined; maxRows: number; timeoutMs?: number }; approve?: (tool: string, description: string, input: Record<string, unknown>) => Promise<boolean>; appHolds?: () => boolean; appLater?: (id: string, post: () => Promise<void>) => void; browser?: { call(op: string, args: Record<string, unknown>): Promise<unknown>; block: string[] }; ownerChannel?: () => string | undefined; meetbot?: { join(link: string): string }; screen?: ScreenRecorder; foreignAgents?: () => readonly string[]; flagKnowledge?: (f: NewFlag) => void; dreamLessons?: (a: DreamSend) => string; report?: SessionReport; trust?: { mode: TrustMode; lines: TrustLine[] }; dbRoutes?: { routes: Record<string, string>; teammateRoutes?: string[]; maxRows: number }; phone?: { people: string[]; ownerJobs?: string[]; fail?: string }; refuseAdd?: string; issueLinks?: Parameters<typeof sessionTools>[0]['issueLinks']; follow?: Parameters<typeof sessionTools>[0]['follow'] } = {}) {
+function setup(o: { noHook?: boolean; settings?: { set(key: string, value: unknown): void }; hubDown?: boolean; dir?: string; kagelet?: string; dreaming?: string; dbRead?: { command: () => string | undefined; maxRows: number; timeoutMs?: number }; approve?: (tool: string, description: string, input: Record<string, unknown>) => Promise<boolean>; appHolds?: () => boolean; appLater?: (id: string, post: () => Promise<void>) => void; browser?: { call(op: string, args: Record<string, unknown>): Promise<unknown>; block: string[] }; ownerChannel?: () => string | undefined; meetbot?: { join(link: string): string }; screen?: ScreenRecorder; foreignAgents?: () => readonly string[]; flagKnowledge?: (f: NewFlag) => void; dreamLessons?: (a: DreamSend) => string; report?: SessionReport; trust?: { mode: TrustMode; lines: TrustLine[] }; dbRoutes?: { routes: Record<string, string>; teammateRoutes?: string[]; maxRows: number }; phone?: { people: string[]; ownerJobs?: string[]; fail?: string }; refuseAdd?: string; issueLinks?: Parameters<typeof sessionTools>[0]['issueLinks']; follow?: Parameters<typeof sessionTools>[0]['follow'] ; whatsapp?: WhatsAppDesk} = {}) {
   const slack = fakeSlack()
   const dir = o.dir ?? mkdtempSync(join(tmpdir(), 'kage-tools-'))
   const ledgers = openLedgers(dir)
@@ -101,7 +102,7 @@ function setup(o: { noHook?: boolean; settings?: { set(key: string, value: unkno
     afk: async c => { out.push(`afk ${JSON.stringify(c)}`); return 'AFK on' }, foreignAgents: o.foreignAgents,
     turn: () => turn, kagelet: o.kagelet, dreaming: o.dreaming, settings: o.settings, flagKnowledge: o.flagKnowledge, dreamLessons: o.dreamLessons, report: o.report, kageletMemory: { propose: (name: string, a: unknown, thread: string) => { out.push(`propose ${name} ${thread} ${JSON.stringify(a)}`); return 'proposed' }, decide: (d: unknown) => { out.push(`decide ${JSON.stringify(d)}`); return 'decided' }, open: () => 'open ones', notes: () => [] } as any, dbRead: o.dbRead, dbRoutes: o.dbRoutes && { routes: () => o.dbRoutes!.routes, teammateRoutes: () => o.dbRoutes!.teammateRoutes ?? [], maxRows: o.dbRoutes.maxRows }, approve: o.approve, trust: o.trust && { mode: () => o.trust!.mode, lines: () => o.trust!.lines }, browser: o.browser, meetbot: o.meetbot, screen: o.screen, event: (kind, detail) => { events.push(`${kind} ${detail}`) },
     phone: o.phone && { people: () => o.phone!.people, ownerJob: id => (o.phone!.ownerJobs ?? []).includes(id), dial: async (who, reason) => { routed.push(`dial ${who}: ${reason}`); return o.phone!.fail ?? '' } },
-    follow: o.follow, issueLinks: o.issueLinks, appHolds: o.appHolds, appLater: o.appLater, ownerChannel: o.ownerChannel,
+    follow: o.follow, whatsapp: o.whatsapp, issueLinks: o.issueLinks, appHolds: o.appHolds, appLater: o.appLater, ownerChannel: o.ownerChannel,
     onReport: r => { routed.push(`report ${JSON.stringify(r)}`) }, toManager: text => { routed.push(`manager ${text}`); return 'sent' },
     tellKagelet: (name, text, run) => { routed.push(`tell ${name}${run ? ' now' : ''}: ${text}`); return `told ${name}` }, message: (to, text) => { routed.push(`message ${to} ${text}`); return `sent to ${to}` },
     kagelets: { list: () => 'the list', manage: async (a, ask) => { out.push(`manage ${JSON.stringify(a)}`); return ask ? `asked: ${await ask({ kagelet: a.name, tools: 'mcp__gmail__send', job: 'j' })}` : 'managed' } },
@@ -2622,6 +2623,7 @@ describe("owner-only tools that act: a voice call or an agent's task never gets 
     ['post_as_kage', { to: 'CTEST9', text: 'hello' }],
     ['post_as_owner', { to: 'CTEST9', text: 'hello' }],
     ['follow_thread', { to: 'CTEST9', brief: 'hello' }],
+    ['whatsapp_send', { to: 'Sam Test', text: 'hello' }],
     ['set_setting', { key: 'harness.jobCarry', value: 3 }],
     ['meeting_join', { link: 'https://meet.google.com/abc-defg-hij' }],
     ['browser_tabs', {}],
@@ -2629,7 +2631,7 @@ describe("owner-only tools that act: a voice call or an agent's task never gets 
   const refused = /refused: only the owner's own task/
   for (const [tool, args] of calls) {
     test(tool, async () => {
-      const s = setup({ settings: { set() {} }, browser: { call: async () => [], block: [] }, meetbot: { join: () => '' }, follow: { set: async () => ({ text: 'on' }), stop: () => ({ text: 'off' }), clear: async () => undefined, live: () => true } })
+      const s = setup({ settings: { set() {} }, browser: { call: async () => [], block: [] }, meetbot: { join: () => '' }, whatsapp: { find: async () => ({ kind: 'none', why: 'nobody' }), send: async () => ({ kind: 'held' }) }, follow: { set: async () => ({ text: 'on' }), stop: () => ({ text: 'off' }), clear: async () => undefined, live: () => true } })
       const at = (channel: string, thread_ts: string) => s.call(tool, { channel, thread_ts, ...args }) as Promise<{ text: string }>
       s.t.onTask(s.task({ channel: 'voice', thread_ts: 'voice:c1' }))
       assert.match((await at('voice', 'voice:c1')).text, refused)
@@ -3364,5 +3366,69 @@ describe('follow_thread: the owner has Kage carry on a conversation', () => {
   })
   test('a kagelet, its dream and a hub with no follow desk have no such tool', () => {
     for (const s of [desk({ kagelet: 'calls' }), desk({ dreaming: 'calls' }), setup()]) assert.equal(s.t.tools.some(x => x.name === 'follow_thread'), false)
+  })
+})
+
+describe('whatsapp_send: the owner has Kage message someone on WhatsApp', () => {
+  const at = { channel: 'C1', thread_ts: '5.5' }
+  type Desk = NonNullable<Parameters<typeof setup>[0]>['whatsapp']
+  const sam = { chat: '15550000002@c.us', name: 'Sam Test' }
+  const desk = (o: Parameters<typeof setup>[0] = {}, w: Partial<NonNullable<Desk>> = {}) => {
+    const sent: unknown[] = []
+    return { sent, ...setup({ whatsapp: { find: async () => ({ kind: 'one', chat: sam }), send: async a => { sent.push(a); return { kind: 'sent', carriesOn: !!a.carryOn } }, ...w }, ...o }) }
+  }
+  test('the one chat that fits gets the text, checked against the owner\'s own words', async () => {
+    const s = desk()
+    s.deliver({ ...s.task(), content: 'Task from Alex: tell Sam Test I am late' })
+    assert.equal((await s.call('whatsapp_send', { ...at, to: 'Sam Test', text: 'running late' })).text, 'sent to Sam Test on WhatsApp')
+    assert.match((await s.call('whatsapp_send', { ...at, to: 'Sam Test', text: 'when works?', carry_on: 'agree a time' })).text, /stand-in answers there for an hour/)
+    const asked = 'tell Sam Test I am late'
+    assert.deepEqual(s.sent, [{ chat: sam.chat, text: 'running late', asked }, { chat: sam.chat, text: 'when works?', asked, carryOn: 'agree a time' }])
+  })
+  test('nobody else sends: a teammate, an agent, a call, a job or a guest', async () => {
+    const owner = setup().task()
+    for (const task of [{ ...owner, fromOwner: false }, { ...owner, agent: { app: 'ATEST0001' } }, setup().task({ channel: 'voice' }), { ...owner, scheduled: true as const, job: 'j1' }, { ...owner, guest: 'UGUEST1' }]) {
+      const s = desk()
+      s.deliver(task)
+      assert.match((await s.call('whatsapp_send', { channel: task.meta.channel, thread_ts: '5.5', to: 'Sam Test', text: 'hi' })).text, /refused: only the owner's own task/, JSON.stringify(task))
+      assert.deepEqual(s.sent, [])
+    }
+  })
+  test('two chats that fit, none, a secret, an empty text and a group to carry on send nothing', async () => {
+    const two = desk({}, { find: async () => ({ kind: 'unsure', near: [sam, { chat: '15550000003@c.us', name: 'Sam Other' }] }) })
+    const none = desk({}, { find: async () => ({ kind: 'none', why: 'no saved contact or group has that name' }) })
+    const group = desk({}, { find: async () => ({ kind: 'one', chat: { chat: '1203630000@g.us', name: 'Trip' } }) })
+    const tries: [ReturnType<typeof desk>, Record<string, unknown>, RegExp][] = [
+      [two, { text: 'hi' }, /"Sam Test" \(15550000002@c\.us\), "Sam Other" \(15550000003@c\.us\)/],
+      [none, { text: 'hi' }, /no saved contact/], [desk(), { text: ' ' }, /empty/],
+      [desk(), { text: 'the key is AKIAABCDEFGHIJKLMNOP' }, /./], [group, { text: 'hi', carry_on: 'plan it' }, /never carried on/],
+    ]
+    for (const [s, args, says] of tries) {
+      s.deliver(s.task())
+      const r = await s.call('whatsapp_send', { ...at, to: 'Sam', ...args })
+      assert.equal(r.isError, true)
+      assert.match(r.text, says)
+      assert.deepEqual(s.sent, [])
+    }
+  })
+  test('a message the check held is not reported as sent', async () => {
+    const s = desk({}, { send: async () => ({ kind: 'held' }) })
+    s.deliver(s.task())
+    const r = await s.call('whatsapp_send', { ...at, to: 'Sam', text: 'hi' })
+    assert.equal(r.isError, true)
+    assert.match(r.text, /not sent/)
+  })
+  test('from WhatsApp the owner sees who gets it and the text on a card first', async () => {
+    for (const answer of [true, false]) {
+      const cards: string[] = []
+      const s = desk({ approve: async (_tool, step) => { cards.push(step); return answer } })
+      s.deliver(s.task({ channel: 'whatsapp' }))
+      const r = await s.call('whatsapp_send', { channel: 'whatsapp', thread_ts: '5.5', to: 'Sam', text: 'running late' })
+      assert.deepEqual([r.isError, s.sent.length], answer ? [undefined, 1] : [true, 0])
+      assert.match(cards[0] ?? '', /Sam Test \(15550000002@c\.us\).*running late/)
+    }
+  })
+  test('a kagelet, its dream and a hub with no WhatsApp have no such tool', () => {
+    for (const s of [desk({ kagelet: 'calls' }), desk({ dreaming: 'calls' }), setup()]) assert.equal(s.t.tools.some(x => x.name === 'whatsapp_send'), false)
   })
 })
