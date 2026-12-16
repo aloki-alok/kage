@@ -25,6 +25,7 @@ function hub(t: { after: (f: () => void) => void }) {
   const server = listenForSessions(sock, d, {
     ownerKey: KEY, mail: () => {}, wa: () => {}, voice: () => {}, sms: () => {}, gh: () => {}, failed: () => {}, schedules: { add: () => undefined, remove: () => {} },
     start: text => ({ ok: true, key: `mac:${text.length}` }),
+    tell: (key, _text, where) => where === 'app' ? { ok: true, key: `mac:${key}` } : { refused: 'expected private delivery' },
     cards: () => [{ id: 'abcde', key: 'slack:C1:5.5', tool: 'Bash', preview: 'ls', at: 1, always: false, title: 'ls' }],
     notes: () => [{ at: 2, text: 'Slack is back', kind: 'notice' as const }],
     kageletInfo: name => (name === 'dials' ? { name, job: 'count dials', runs: [] } : { refused: `no kagelet is named ${name}` }),
@@ -46,6 +47,13 @@ function hub(t: { after: (f: () => void) => void }) {
   }
   return { asked, verdicts, inboxCalls, ask }
 }
+
+test('only the owner can start a private discussion and the socket returns its chat key', async t => {
+  const h = hub(t)
+  const request = { type: 'discuss', key: 'CTEST1:1.1', text: 'why?' }
+  assert.deepEqual(await h.ask({ ...request, ownerKey: KEY }), { type: 'discuss', ok: true, key: 'mac:CTEST1:1.1' })
+  assert.match((await h.ask({ ...request, readToken: readToken(KEY) }))?.refused ?? '', /owner key/)
+})
 
 test('the owner key reads one chat from a cursor, and the answer carries its entries and the next cursor', async t => {
   const h = hub(t)

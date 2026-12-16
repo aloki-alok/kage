@@ -52,7 +52,7 @@ type Options = Replies & {
   failed: (m: ToSession) => void
   schedules: Pick<ReturnType<typeof scheduler>, 'add' | 'remove'>
   callCode?: () => string
-  tell?: (key: string, text: string, where: 'app' | 'terminal', files?: string[]) => { ok: true; held?: true } | { refused: string }
+  tell?: (key: string, text: string, where: 'app' | 'terminal', files?: string[]) => { ok: true; key?: string; held?: true } | { refused: string }
   start?: (text: string) => { ok: true; key: string } | { refused: string }
   say?: (text: string, at?: { channel: string; thread_ts: string }) => Promise<{ ok: true; channel: string; ts: string } | { refused: string }>
   relay?: (action: string, key?: string) => { ok: true; keys: string[] } | { refused: string }
@@ -161,6 +161,16 @@ function command(l: Link, c: Conn, m: Msg) {
   GATES[from].refuse(c, type)
 }
 
+const tell = owner(({ o }, c, m) => {
+  if (typeof m.key !== 'string' || typeof m.text !== 'string') return
+  const action = m.type === 'discuss' ? 'discuss' : 'tell'
+  const { files: rawFiles, via } = m as { files?: unknown; via?: unknown }
+  const files = typeof rawFiles === 'string' ? rawFiles.split(',').filter(f => /^[\w-][\w.-]*\/[\w-][\w. -]*$/.test(f)).slice(0, 10) : undefined
+  if (!m.text.trim() && !files?.length) return answer(c, action, { refused: 'empty message' })
+  const where = action === 'discuss' || via === 'app' ? 'app' : 'terminal'
+  answer(c, action, o.tell?.(m.key, m.text.trim(), where, files) ?? { refused: 'this hub cannot take messages' })
+})
+
 const COMMANDS: Record<string, Command> = {
   hold: owner((l, c, m) => { if (typeof m.key === 'string') hold(l, c, m.key, typeof m.pid === 'number' ? m.pid : 0) }),
   board: read(({ d, o }, c) => {
@@ -195,13 +205,8 @@ const COMMANDS: Record<string, Command> = {
     const code = o.callCode?.()
     answer(c, 'callcode', code ? { code } : { refused: 'voice is off' })
   }),
-  tell: owner(({ o }, c, m) => {
-    if (typeof m.key !== 'string' || typeof m.text !== 'string') return
-    const rawFiles = (m as { files?: unknown }).files
-    const files = typeof rawFiles === 'string' ? rawFiles.split(',').filter(f => /^[\w-][\w.-]*\/[\w][\w. -]*$/.test(f)).slice(0, 10) : undefined
-    if (!m.text.trim() && !files?.length) return answer(c, 'tell', { refused: 'empty message' })
-    answer(c, 'tell', o.tell?.(m.key, m.text.trim(), (m as { via?: unknown }).via === 'app' ? 'app' : 'terminal', files) ?? { refused: 'this hub cannot take messages' })
-  }),
+  tell,
+  discuss: tell,
   start: owner(({ o }, c, m) => {
     if (typeof m.text !== 'string') return
     answer(c, 'start', !m.text.trim() ? { refused: 'empty message' } : o.start?.(m.text) ?? { refused: 'this hub cannot start chats' })

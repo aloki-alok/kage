@@ -191,31 +191,8 @@ function useChatOpener(sidebar: Sidebar | undefined, waits: readonly Wait[], ope
   }, [sidebar, waits, open]);
 }
 
-export function App() {
-  const settings = useSettings(), { health, checking, trouble, check, onTrouble, onFine, retry, attempt } = useHealth();
-  const { sidebar: raw, complete } = useLiveSidebar(health?.kind === 'ready', attempt, onTrouble, onFine);
-  const { cards, notes, names, answered } = useInbox(health?.kind === 'ready');
-  const runner = health?.kind === 'ready' ? health.runner : UNKNOWN;
-  const waits = raw ? waitsOf(raw, raw.needs, cards) : [];
-  useAlerts(raw, complete, cards, waits.length, settings.view.notifications, runner);
-  const sidebar = raw && waitingSidebar(raw, cards);
-  const [openRow, setOpenRow] = useState<SideRow>();
-  const [view, setView] = useState<'row' | 'connectors' | 'settings'>('row');
-  const ready = health?.kind === 'ready';
-  const [welcome, setWelcome] = useState(() => new URLSearchParams(location.search).get('first-run') === 'preview');
-  const closeWelcome = useCallback((task?: string) => {
-    setWelcome(false);
-    writePref('kage.welcomed', '1');
-    history.replaceState(null, '', location.pathname);
-    if (task) startTask(task);
-  }, []);
-  const showWelcome = welcome || (settings.loaded && !settings.loadFailed && !settings.view.ownerName && !readPref('kage.welcomed'));
-  const [sideHidden, setSideHidden] = useState(() => readPref('kage.side') === 'hidden');
-  const setHidden = (hidden: boolean) => { setSideHidden(hidden); writePref('kage.side', hidden ? 'hidden' : 'shown'); };
-  const nav = useNavState(), [paletteOpen, setPaletteOpen] = useState(false);
-  const panes = usePaneSizes();
-  const manage = useManage();
-
+function useSelectedRow(sidebar: Sidebar | undefined, complete: boolean) {
+  const [openRow, setOpenRow] = useState<SideRow & { opening?: true }>();
   const [openParam] = useState(() => new URLSearchParams(location.search).get('open') ?? undefined), remembered = sidebar ? findRow(sidebar, openParam ?? readPref('kage.open')) : undefined;
   useEffect(() => {
     if (!openParam || !remembered || openRow) return;
@@ -226,8 +203,40 @@ export function App() {
     history.replaceState(null, '', `${url.pathname}${url.search}`);
   }, [openParam, remembered, openRow]);
   const liveRow = openRow && sidebar ? findRow(sidebar, rowId(openRow)) : undefined;
-  const row = sidebar && (liveRow ?? (openRow && !complete ? freshRow(sidebar, openRow) : remembered ?? sidebar.pinned));
-  const open = (next: SideRow) => { setView('row'); setOpenRow(next); writePref('kage.open', rowId(next)); };
+  const pendingChat = openRow?.opening;
+  useEffect(() => {
+    if (pendingChat && liveRow) setOpenRow(liveRow);
+  }, [pendingChat, liveRow]);
+  const row = sidebar && (liveRow ?? (openRow && (!complete || pendingChat) ? freshRow(sidebar, openRow) : remembered ?? sidebar.pinned));
+  return { row, setOpenRow };
+}
+
+export function App() {
+  const settings = useSettings(), { health, checking, trouble, check, onTrouble, onFine, retry, attempt } = useHealth();
+  const { sidebar: raw, complete } = useLiveSidebar(health?.kind === 'ready', attempt, onTrouble, onFine);
+  const { cards, notes, names, answered } = useInbox(health?.kind === 'ready');
+  const runner = health?.kind === 'ready' ? health.runner : UNKNOWN;
+  const waits = raw ? waitsOf(raw, raw.needs, cards) : [];
+  useAlerts(raw, complete, cards, waits.length, settings.view.notifications, runner);
+  const sidebar = raw && waitingSidebar(raw, cards);
+  const [view, setView] = useState<'row' | 'connectors' | 'settings'>('row');
+  const ready = health?.kind === 'ready';
+  const [welcome, setWelcome] = useState(() => new URLSearchParams(location.search).get('first-run') === 'preview');
+  const closeWelcome = useCallback((task?: string) => {
+    setWelcome(false);
+    writePref('kage.welcomed', '1');
+    history.replaceState(null, '', location.pathname);
+    if (task) startTask(task);
+  }, []);
+  const showWelcome = welcome || (settings.loaded && !settings.loadFailed && !settings.view.ownerName && !readPref('kage.welcomed'));
+  const [sideHidden, setSideHidden] = useState(() => matchMedia('(max-width: 640px)').matches || readPref('kage.side') === 'hidden');
+  const setHidden = (hidden: boolean) => { setSideHidden(hidden); if (!matchMedia('(max-width: 640px)').matches) writePref('kage.side', hidden ? 'hidden' : 'shown'); };
+  const nav = useNavState(), [paletteOpen, setPaletteOpen] = useState(false);
+  const panes = usePaneSizes();
+  const manage = useManage();
+
+  const { row, setOpenRow } = useSelectedRow(sidebar, complete);
+  const open = (next: SideRow) => { if (matchMedia('(max-width: 640px)').matches) setSideHidden(true); setView('row'); setOpenRow(next); writePref('kage.open', rowId(next)); };
   useKeyboardNav(raw, cards, row, open, () => setPaletteOpen(true));
   useChatOpener(sidebar, waits, open);
   useSettingsShortcut(() => setView('settings'));
