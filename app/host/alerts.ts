@@ -36,17 +36,50 @@ export function notifyPermission(): string {
 }
 
 export function testNotify() {
-  return send('Kage test', 'Notifications work.');
+  return send('Kage test', 'Your test banner from Kage.');
 }
 
 export async function askToNotify(): Promise<boolean> {
-  if (tauriInvoke()) return testNotify();
+  if (tauriInvoke()) return (await notificationStatus(true)) === 'granted';
   if (typeof Notification === 'undefined') return false;
   try { return await Notification.requestPermission() === 'granted'; }
   catch { return false; }
 }
 
 export async function requestTest() {
-  if (notifyPermission() === 'native') return testNotify();
   return (notifyPermission() === 'granted' || await askToNotify()) && testNotify();
+}
+
+export async function notificationStatus(request = false): Promise<string> {
+  const invoke = tauriInvoke();
+  if (!invoke) return notifyPermission();
+  try {
+    const value = await invoke('notification_status', { request });
+    return typeof value === 'string' ? value : 'unknown';
+  } catch (error) {
+    return String(error).match(/not found|not allowed|denied by acl/i) ? 'legacy' : 'unknown';
+  }
+}
+
+export async function openNotificationSettings() {
+  const invoke = tauriInvoke();
+  if (!invoke) return false;
+  try {
+    await invoke('notification_settings', {});
+    return true;
+  } catch (error) {
+    console.error('Could not open notification settings', error);
+    return false;
+  }
+}
+
+export async function notificationChat(opened?: string) {
+  const invoke = tauriInvoke();
+  if (!invoke) return;
+  try {
+    const key = await invoke('notification_chat', { opened });
+    if (typeof key === 'string') return key;
+  } catch (error) {
+    console.debug('Kage could not check the notification destination', error);
+  }
 }

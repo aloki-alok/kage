@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { APP_STREAMED, type AppCard } from '../../src/core/app-contract.ts';
-import { notify, setBadge } from '../host/alerts.ts';
+import { notificationChat, notify, setBadge } from '../host/alerts.ts';
 import { alertsBetween, badgeCount, noteAlert, runnerAlert } from '../hub-client/alerts.ts';
 import { PaneSizesContext, Shell, type PaneSizes } from '../design/Shell.tsx';
 import { PANEL, SIDE, savedWidth } from '../design/resize.ts';
@@ -183,15 +183,22 @@ function useSettingsShortcut(openSettings: () => void) {
 }
 
 function useChatOpener(sidebar: Sidebar | undefined, waits: readonly Wait[], open: (row: SideRow) => void) {
+  const [pending, setPending] = useState<string>();
   useEffect(() => {
     const host = window as { kageOpenChat?: (key: string) => void };
-    host.kageOpenChat = (key: string) => {
-      if (!sidebar) return;
-      const target = waitRow(waits.find(w => w.key === key)) ?? [sidebar.pinned, ...sidebar.chats.flatMap(g => g.rows), ...sidebar.jobs, ...sidebar.kagelets].find(r => r.key === key || r.opens?.includes(key));
-      if (target) open(target);
-    };
-    return () => { delete host.kageOpenChat; };
-  }, [sidebar, waits, open]);
+    let waiting = true;
+    host.kageOpenChat = key => { waiting = false; setPending(key); };
+    void notificationChat().then(key => { if (waiting && key) setPending(key); });
+    return () => { waiting = false; delete host.kageOpenChat; };
+  }, []);
+  useEffect(() => {
+    if (!sidebar || !pending) return;
+    const target = waitRow(waits.find(w => w.key === pending)) ?? [sidebar.pinned, ...sidebar.chats.flatMap(g => g.rows), ...sidebar.jobs, ...sidebar.kagelets, ...sidebar.archived].find(r => r.key === pending || r.opens?.includes(pending));
+    if (!target) return;
+    open(target);
+    setPending(undefined);
+    void notificationChat(pending);
+  }, [sidebar, waits, open, pending]);
 }
 
 function useSelectedRow(sidebar: Sidebar | undefined, complete: boolean) {
@@ -246,7 +253,10 @@ export function App() {
     if (key) open({ kind: 'chat', key, opening: true, title: 'Private chat', connector: 'mac', mark: held ? 'held' : 'queued', meta: '' });
   }
   useKeyboardNav(raw, cards, row, open, () => setPaletteOpen(true));
-  useChatOpener(sidebar, waits, open);
+  useChatOpener(sidebar, waits, target => {
+    setWelcome('closed');
+    open(target);
+  });
   useSettingsShortcut(() => setView('settings'));
   const side = sidebar ? sideParts({
     nav, sidebar, home: homeStatus(sidebar, waits.length), complete, awayLabel: settings.view.away.on ? 'Away' : undefined, selected: view !== 'row' || !row ? undefined : rowId(row),

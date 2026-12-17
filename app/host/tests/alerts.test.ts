@@ -58,3 +58,19 @@ test('the welcome test sends one banner after browser permission and none on den
   assert.equal(await requestTest(), false)
   assert.equal(sent, 1)
 })
+
+test('native setup reads without prompting, requests only on click and checks permission before a banner', async () => {
+  const { notificationStatus, openNotificationSettings, requestTest } = await import('../alerts.ts')
+  const calls: string[] = []
+  let state = 'denied'
+  Object.assign(globalThis, { window: { __TAURI__: { core: { invoke: async (cmd: string, args: { request?: boolean }) => {
+    calls.push(args.request ? 'prompt' : cmd)
+    return state
+  } } } } })
+  assert.equal(await notificationStatus(), 'denied')
+  assert.equal(await requestTest(), false)
+  assert.equal(await openNotificationSettings(), true)
+  state = 'granted'
+  assert.equal(await requestTest(), true)
+  assert.deepEqual(calls, ['notification_status', 'prompt', 'notification_settings', 'prompt', 'alert'])
+})

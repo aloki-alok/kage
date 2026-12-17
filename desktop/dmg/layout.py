@@ -1,0 +1,9 @@
+files = ["target/release/bundle/macos/Kage.app"]
+symlinks = {"Applications": "/Applications"}
+icon = "icons/icon.icns"
+background = "dmg/background.tiff"
+window_rect = ((160, 140), (660, 410))
+icon_locations = {"Kage.app": (158, 190), "Applications": (502, 190)}
+icon_size = 104
+text_size = 13
+format = "UDZO"

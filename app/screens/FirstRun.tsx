@@ -130,11 +130,13 @@ export function FirstRun({ initial, preview, review, onDone }: Props) {
   return (
     <div className={styles.frame}>
       <div className={styles.card}>
-        {!review && step > 0 && <button disabled={finishing} type="button" className={styles.back} onClick={() => go(-1)}><Glyph name="back" />Back</button>}
-        <button type="button" className={styles.skip} disabled={finishing} onClick={() => onDone(undefined, undefined, true)}>{preview ? 'Close preview' : review ? 'Close' : 'Finish later'}</button>
-        {!review && <div className={styles.progress} role="progressbar" aria-valuemin={1} aria-valuemax={STEPS.length} aria-valuenow={step + 1} aria-label="First run progress">
-          {STEPS.map((s, i) => <i key={s} data-done={i <= step || undefined} />)}
-        </div>}
+        <header className={styles.bar} data-tauri-drag-region>
+          {!review && step > 0 && <button disabled={finishing} type="button" className={styles.back} onClick={() => go(-1)}><Glyph name="back" />Back</button>}
+          <button type="button" className={styles.skip} disabled={finishing} onClick={() => onDone(undefined, undefined, true)}>{preview ? 'Close preview' : review ? 'Close' : 'Finish later'}</button>
+          {!review && <div className={styles.progress} role="progressbar" aria-valuemin={1} aria-valuemax={STEPS.length} aria-valuenow={step + 1} aria-label="First run progress">
+            {STEPS.map((s, i) => <i key={s} data-done={i <= step || undefined} />)}
+          </div>}
+        </header>
         <div className={styles.host} data-dir={dir}>
           {leaving !== undefined && <div key={`out-${leaving}`} className={styles.out} inert>{view(leaving)}</div>}
           <div key={`in-${step}`} className={styles.in}>{review ? last : view(step)}</div>

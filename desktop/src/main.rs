@@ -5,21 +5,15 @@ use std::process::Command;
 use std::sync::{Arc, Mutex};
 use tauri::webview::{NewWindowResponse, PageLoadEvent};
 use tauri::{AppHandle, LogicalPosition, Manager, TitleBarStyle, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
-use tauri_plugin_notification::NotificationExt;
+mod notifications;
 
 type KageOrigin = Arc<Mutex<Option<String>>>;
 
 fn main() {
     tauri::Builder::default()
-        .plugin(tauri_plugin_notification::init())
-        .invoke_handler(tauri::generate_handler![alert, badge])
+        .invoke_handler(tauri::generate_handler![alert, badge, notification_status, notification_settings, notification_chat])
         .setup(|app| {
-            let taps = app.handle().clone();
-            let _ = app.notification().on_action(move |action| {
-                if let Some(key) = action.notification().and_then(|n| n.extra().get("key")).and_then(|v| v.as_str()) {
-                    focus_chat(&taps, key);
-                }
-            });
+            notifications::listen(app.handle());
             let resources = app.path().resource_dir()?;
             let kage: KageOrigin = Arc::default();
             let allowed = kage.clone();
@@ -48,19 +42,40 @@ fn main() {
 }
 
 #[tauri::command]
-fn alert(app: AppHandle, title: String, body: String, key: Option<String>) -> Result<(), String> {
-    let mut builder = app.notification().builder().title(title).body(body);
-    if let Some(key) = key {
-        builder = builder.extra("key", key);
-    }
-    builder.show().map_err(|e| e.to_string())
+async fn alert(title: String, body: String, key: Option<String>) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || notifications::send(title, body, key))
+        .await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn notification_status(request: bool) -> Result<&'static str, String> {
+    tauri::async_runtime::spawn_blocking(move || notifications::permission(request))
+        .await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn notification_settings() -> Result<(), String> {
+    let status = Command::new("/usr/bin/open")
+        .arg("x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=dev.kage.app")
+        .status().map_err(|e| e.to_string())?;
+    if status.success() { Ok(()) } else { Err("Could not open System Settings".into()) }
 }
 
 fn open_chat_eval(key: &str) -> String {
     format!("kageOpenChat({})", serde_json::to_string(key).unwrap_or_else(|_| "\"\"".into()))
 }
 
+static PENDING: Mutex<Option<String>> = Mutex::new(None);
+
+#[tauri::command]
+fn notification_chat(opened: Option<String>) -> Option<String> {
+    let mut pending = PENDING.lock().ok()?;
+    if opened.is_some() && *pending == opened { pending.take(); }
+    pending.clone()
+}
+
 fn focus_chat(app: &AppHandle, key: &str) {
+    if let Ok(mut pending) = PENDING.lock() { *pending = Some(key.to_owned()); }
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.show();
         let _ = window.unminimize();
@@ -194,6 +209,15 @@ mod tests {
         let bundled = base.join("bundle-resources");
         assert_eq!(kage_root_in(&bundled, None, Some(home.to_str().unwrap())), bundled.join("kage"));
         assert_eq!(kage_root_in(&bundled, None, None), bundled.join("kage"));
+    }
+
+    #[test]
+    fn a_late_acknowledgment_preserves_the_latest_notification() {
+        *PENDING.lock().unwrap() = Some("mac:second".into());
+        assert_eq!(notification_chat(None).as_deref(), Some("mac:second"));
+        assert_eq!(notification_chat(Some("mac:first".into())).as_deref(), Some("mac:second"));
+        assert_eq!(notification_chat(Some("mac:second".into())), None);
+        assert_eq!(notification_chat(None), None);
     }
 
     #[test]
