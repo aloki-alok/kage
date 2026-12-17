@@ -1,0 +1,43 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { askToNotify, notify, notifyPermission, testNotify } from '../alerts.ts';
+
+test('the Mac test uses the native bridge even without web notifications and regular alerts wait for background', async () => {
+  const sent: unknown[] = [];
+  let focused = true;
+  Object.assign(globalThis, {
+    window: { __TAURI__: { core: { invoke: async (cmd: string, args: unknown) => { sent.push([cmd, args]); } } } },
+    document: { hasFocus: () => focused },
+    Notification: undefined,
+  });
+  assert.equal(notifyPermission(), 'native');
+  await testNotify();
+  notify('title', 'body', 'dm');
+  assert.equal(sent.length, 1);
+  focused = false;
+  notify('title', 'body', 'dm');
+  assert.deepEqual(sent[1], ['alert', { title: 'title', body: 'body', key: 'dm' }]);
+});
+
+test('the browser respects permission and a click opens the intended chat', async () => {
+  const clicks: string[] = [];
+  const sent: BrowserNotice[] = [];
+  class BrowserNotice {
+    static permission = 'denied';
+    static requestPermission = async () => BrowserNotice.permission;
+    onclick?: () => void;
+    constructor() { sent.push(this); }
+  }
+  Object.assign(globalThis, {
+    window: { focus: () => clicks.push('focus'), kageOpenChat: (key: string) => clicks.push(key) },
+    document: { hasFocus: () => false }, Notification: BrowserNotice,
+  });
+  assert.equal(await askToNotify(), false);
+  notify('title', 'body');
+  assert.equal(sent.length, 0);
+  BrowserNotice.permission = 'granted';
+  assert.equal(await askToNotify(), true);
+  notify('title', 'body', 'mac:test');
+  sent[0]!.onclick?.();
+  assert.deepEqual(clicks, ['focus', 'mac:test']);
+});

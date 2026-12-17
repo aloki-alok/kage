@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { APP_STREAMED, type AppCard } from '../../src/core/app-contract.ts';
 import { notify, setBadge } from '../host/alerts.ts';
-import { alertsBetween, badgeCount, runnerAlert } from '../hub-client/alerts.ts';
+import { alertsBetween, badgeCount, noteAlert, runnerAlert } from '../hub-client/alerts.ts';
 import { PaneSizesContext, Shell, type PaneSizes } from '../design/Shell.tsx';
 import { PANEL, SIDE, savedWidth } from '../design/resize.ts';
 import { Kbd } from '../design/Button.tsx';
@@ -12,7 +12,7 @@ import { copyText } from '../host/prefs.ts';
 import { fetchHealth, type Health, type Runner } from '../hub-client/health.ts';
 import { openLive } from '../hub-client/live.ts';
 import { MAIN_ROW, nextWait, readSidebar, rowId, waitRow, waitingSidebar, waitsOf, type Sidebar, type Wait } from '../hub-client/sidebar.ts';
-import { act } from '../hub-client/chat.ts';
+import { act, type Note } from '../hub-client/chat.ts';
 import { sideParts, useNavState, type Home } from './SidebarNav.tsx';
 import { ChatScreen } from './ChatScreen.tsx';
 import { Palette } from './Palette.tsx';
@@ -89,22 +89,29 @@ function useLiveSidebar(on: boolean, attempt: number, onTrouble: (why: string) =
   return { sidebar, complete: APP_STREAMED.every(t => answers.has(t)) };
 }
 
-function useAlerts(sidebar: Sidebar | undefined, complete: boolean, cards: AppCard[], waits: number, notifyOn: boolean, runner: Runner) {
+function useAlerts(sidebar: Sidebar | undefined, complete: boolean, cards: AppCard[] | undefined, notes: Note[] | undefined, waits: number, notifyOn: boolean, runner: Runner) {
   const seen = useRef<Sidebar>(undefined);
-  const seenCards = useRef<AppCard[]>([]);
+  const seenCards = useRef<AppCard[]>(undefined);
+  const seenNotes = useRef<Note[]>(undefined);
   const ran = useRef<Runner>(undefined);
   useEffect(() => {
     if (!sidebar || !complete) return;
-    if (notifyOn) for (const a of alertsBetween(seen.current, sidebar, seenCards.current, cards)) notify(a.title, a.body, a.key);
+    if (notifyOn) {
+      const alerts = alertsBetween(seen.current, sidebar, seenCards.current, cards);
+      const note = notes && noteAlert(seenNotes.current, notes);
+      if (note && !sidebar.pinned.muted && !alerts.some(a => a.key === note.key)) alerts.push(note);
+      for (const a of alerts) notify(a.title, a.body, a.key);
+    }
+    seenNotes.current = notes;
     seen.current = sidebar;
     seenCards.current = cards;
-  }, [sidebar, complete, cards, notifyOn]);
+  }, [sidebar, complete, cards, notes, notifyOn]);
   useEffect(() => {
     if (runner.state === 'unknown') return;
     const a = runnerAlert(ran.current, runner);
-    if (a) notify(a.title, a.body);
+    if (notifyOn && a) notify(a.title, a.body);
     ran.current = runner;
-  }, [runner]);
+  }, [runner, notifyOn]);
   const count = badgeCount(waits, runner);
   useEffect(() => setBadge(count), [count]);
 }
@@ -214,10 +221,11 @@ function useSelectedRow(sidebar: Sidebar | undefined, complete: boolean) {
 export function App() {
   const settings = useSettings(), { health, checking, trouble, check, onTrouble, onFine, retry, attempt } = useHealth();
   const { sidebar: raw, complete } = useLiveSidebar(health?.kind === 'ready', attempt, onTrouble, onFine);
-  const { cards, notes, names, answered } = useInbox(health?.kind === 'ready');
+  const { cards: inboxCards, notes, names, answered } = useInbox(health?.kind === 'ready');
   const runner = health?.kind === 'ready' ? health.runner : UNKNOWN;
+  const cards = inboxCards ?? [];
   const waits = raw ? waitsOf(raw, raw.needs, cards) : [];
-  useAlerts(raw, complete, cards, waits.length, settings.view.notifications, runner);
+  useAlerts(raw, complete, inboxCards, notes, waits.length, settings.loaded && !settings.loadFailed && settings.view.notifications, runner);
   const sidebar = raw && waitingSidebar(raw, cards);
   const [view, setView] = useState<'row' | 'connectors' | 'settings'>('row');
   const ready = health?.kind === 'ready';
@@ -251,7 +259,7 @@ export function App() {
   if (showWelcome) return <FirstRun preview={welcome} onDone={closeWelcome} />;
   if (ready && view === 'connectors') return <Connectors side={side} settings={settings} />;
   if (ready && view === 'settings') return <Settings side={side} settings={settings} runner={runner} checking={checking} onCheck={check} onWelcome={() => setWelcome(true)} />;
-  if (row && sidebar) return <ChatScreen side={side} manage={manage} row={row} sidebar={sidebar} asks={raw?.needs ?? []} cards={cards} notes={notes} names={names} onOpen={open} onAnswered={answered} onConnectors={() => setView('connectors')} runnerFix={runner.state === 'failing' ? runner.fix : undefined} hubOffline={hubOffline} />;
+  if (row && sidebar) return <ChatScreen side={side} manage={manage} row={row} sidebar={sidebar} asks={raw?.needs ?? []} cards={cards} notes={notes ?? []} names={names} onOpen={open} onAnswered={answered} onConnectors={() => setView('connectors')} runnerFix={runner.state === 'failing' ? runner.fix : undefined} hubOffline={hubOffline} />;
   return (
     <Shell side={side.body === undefined ? { body: <PlaceholderRows /> } : side} title="Kage">
       <Body health={health} trouble={trouble} checking={checking} onRetry={retry} />

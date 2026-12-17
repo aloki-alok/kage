@@ -106,8 +106,7 @@ export function FirstRun({ preview, onDone }: Props) {
   const finishLock = useRef(false);
 
   async function allow() {
-    if (!preview) await askToNotify();
-    setAllowed(true);
+    setAllowed(preview || await askToNotify());
     const at = here.current;
     setTimeout(() => { if (here.current === at) go(1, false); }, ALLOW_ADVANCE_MS);
   }
