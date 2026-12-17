@@ -81,3 +81,11 @@ A scheduled Kagelet on the Agent SDK gets a reminder on its next run if it has n
 Three scheduled deliveries without a report trigger one private app note once the Kagelet is idle. Rate-limit retries do not count.
 Kage also groups recent probe refusals and persistent failures in the app. Use `kage schedule view <id>` to investigate.
 Check the changed files before approving a probe. Missing reports alone do not show that a Kagelet did no work.
+
+## Review open work on main
+
+In the app, open Settings and choose Review open work under Welcome. First setup also offers this review.
+Kage starts a private chat to check the past week. Choose which connected accounts to include.
+The open-work skill asks for up to five unfinished commitments with sources. Tell Kage which to keep, change or skip.
+Keep confirmed actions in the private chat. Ask for a reminder with a date or condition to schedule a follow-up.
+Permission to prepare private drafts does not grant permission to send them.
