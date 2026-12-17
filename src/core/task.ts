@@ -17,6 +17,7 @@ export type Task = {
   guest?: string
   asOwner?: 'thread' | 'chat'
   scheduled?: true
+  replayed?: true
   handoff?: { chain: string; message: string; hops: number }
   need?: { name: string; id: string }
   deltaOf?: string

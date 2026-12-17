@@ -19,7 +19,7 @@ function setup(o: { tripwires?: Record<string, unknown>; store?: ReturnType<type
   const sent: [string, Task][] = [], events: { kind: string; who: string; detail: string }[] = [], pings: string[] = [], failed: Task[] = []
   const ran: string[] = [], busy = new Set<string>(), blocked = new Set<string>(), dms: string[] = [], hold = { on: false }
   const conf = { on: true, timeoutSec: 5, failPing: 3, ...o.tripwires }
-  const state = { pingOk: true, delivery: 'sent' as Delivery | 'throw', seenState: [] as (string | undefined)[] }
+  const state = { pingOk: true, duringPing: undefined as (() => void) | undefined, delivery: 'sent' as Delivery | 'throw', seenState: [] as (string | undefined)[] }
   const make = () => scheduler({
     jobStateDir: join(dir, 'job-state'),
     job: { end: () => {}, freshEvery: () => 0, carryCount: () => 0, carryChars: () => 0, laneDefault: () => true, posted: () => '', project: dir },
@@ -32,7 +32,7 @@ function setup(o: { tripwires?: Record<string, unknown>; store?: ReturnType<type
     },
     ready: key => blocked.has(key) ? 'blocked' : busy.has(key) ? 'busy' : 'ready',
     trusted: () => true, held: () => hold.on,
-    tripwires: () => conf, event: e => events.push(e), ping: async (s, text) => { if (!state.pingOk) return false; pings.push(`${s.id}: ${text}`); return true }, owner: text => dms.push(text),
+    tripwires: () => conf, event: e => events.push(e), ping: async (s, text) => { state.duringPing?.(); if (!state.pingOk) return false; pings.push(`${s.id}: ${text}`); return true }, owner: text => dms.push(text),
   })
   const data = join(dir, 'data.txt'), script = join(dir, 'probe.sh')
   writeFileSync(data, 'one\n'); writeFileSync(script, `cat ${data}\n`)
@@ -400,4 +400,57 @@ test('tune refuses to make a probe job of a clock job that needs your MCP tools,
   assert.deepEqual(t.store.schedules()[0]!.needs, [send])
   assert.equal(t.s.tune(KEY, 'p1', { command: t.command, needs: [] }, minute(1)), undefined)
   assert.equal(t.store.schedules()[0]!.trigger?.kind, 'probe')
+})
+
+test('a recovered probe withdraws a queued alert before retrying, even if the new wake is busy', async () => {
+  const t = setup({ tripwires: { failPing: 1 } })
+  await baseline(t)
+  t.state.pingOk = false
+  writeFileSync(t.script, 'echo changed\n')
+  await tick(t, 2)
+  assert.ok(t.store.jobState('p1').pending)
+  t.state.pingOk = true
+  writeFileSync(t.script, `cat ${t.data}\n`)
+  writeFileSync(t.data, 'two\n')
+  t.busy.add(`${KEY}#side-job-p1`)
+  await tick(t, 3)
+  assert.equal(t.pings.length, 0)
+  assert.equal(t.store.jobState('p1').pending, undefined)
+  assert.equal(t.store.jobState('p1').refused, undefined)
+  t.busy.clear()
+  await tick(t, 4)
+  assert.equal(t.sent.length, 1)
+})
+
+test('a failed alert cannot keep a recovered check from running after a restart', async () => {
+  const t = setup({ tripwires: { failPing: 2 } })
+  t.state.pingOk = false
+  assert.equal(add(t, { command: `grep ok ${t.data}`, reads: [t.data] }), undefined)
+  await tick(t, 1); await tick(t, 2)
+  assert.equal(t.store.jobState('p1').pending?.tries, 1)
+  writeFileSync(t.data, 'ok\n')
+  const restarted = t.make()
+  restarted.tick(minute(3)); await restarted.settled()
+  assert.deepEqual(t.dms, [])
+  assert.equal(t.store.jobState('p1').pending, undefined)
+  assert.equal(t.store.jobState('p1').fails, 0)
+})
+
+test('replacing a command retires its failures even when its old alert is still posting', async () => {
+  const t = setup({ tripwires: { failPing: 1 } })
+  assert.equal(add(t, { command: 'echo old >&2; exit 1' }), undefined)
+  const replacement = 'echo new >&2; exit 1'
+  t.state.pingOk = false
+  t.state.duringPing = () => {
+    assert.equal(t.s.tune(KEY, 'p1', { command: replacement }, minute(1)), undefined)
+  }
+  await tick(t, 1)
+  assert.deepEqual(t.store.jobState('p1'), { fails: 0 })
+  assert.deepEqual(t.dms, [])
+  t.state.duringPing = undefined
+  t.state.pingOk = true
+  await tick(t, 2)
+  assert.equal(t.pings.length, 1)
+  assert.match(t.pings[0]!, /Error: new/)
+  assert.doesNotMatch(t.pings[0]!, /old/)
 })

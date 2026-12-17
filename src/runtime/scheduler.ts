@@ -1,4 +1,5 @@
 import { collectFollowUps, dispatchApp, recordReport, finishCheck } from './follow-ups.ts'
+import { reportHint } from './monitor-health.ts'
 import { log } from './log.ts'
 import { MAIN_CHAT, jobLane, isJobLane, threadOfJobLane } from '../core/conversations.ts'
 import { CATCH_UP, dueSchedules, REPLY, type Late, type Schedule } from '../core/cron.ts'
@@ -91,7 +92,7 @@ function run(k: Clock, s: Schedule, content: string, clock = true, notify = true
   const thread_ts = app ? (connector === 'mac' ? chat : MAIN_CHAT) : thread ?? ''
   const board = o.board?.(s)
   const task = (asOwner(o, s, clock) ? taskAsOwner : taskAsOther)({
-    content: board ? `${board}\n\n${content}` : content,
+    content: reportHint(store, s) + (board ? `${board}\n\n${content}` : content),
     meta: { channel, thread_ts, place: c.place, permalink: '' },
     origin: { channel, ts: '' },
     scheduled: true, job: s.id, ...(checkAt && { checkAt }),

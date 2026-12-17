@@ -120,7 +120,7 @@ export function tune(o: Host, from: string, id: string, t: TuneArg, now: number)
   const fresh = pin(command, next)
   const pins = t.command === undefined ? Object.fromEntries(Object.entries(fresh).map(([p, h]) => [p, old.pins[p] ?? h])) : fresh
   setNeeds()
-  store.tuneSchedule(id, cron, { kind: 'probe', probe: { ...next, pins } }, t.command !== undefined || t.ignore !== undefined)
+  store.tuneSchedule(id, cron, { kind: 'probe', probe: { ...next, pins } }, t.command !== undefined ? 'command' : t.ignore !== undefined ? 'baseline' : false)
   log('tuned', id, 'for', s.key)
 }
 
@@ -134,7 +134,7 @@ function toProbe(o: Host, s: Schedule, t: TuneArg, now: number, setNeeds: () => 
   try { parseCron(cron) } catch (e) { return (e as Error).message }
   if (!nextRun(cron, new Date(now), RUNS_WITHIN)) return `${cron} never runs`
   setNeeds()
-  o.store.tuneSchedule(s.id, cron, trigger, true)
+  o.store.tuneSchedule(s.id, cron, trigger, 'command')
   log('made', s.id, 'a probe job for', s.key)
 }
 
