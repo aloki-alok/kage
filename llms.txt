@@ -96,3 +96,10 @@ Install the updated Mac app for native permission checks. Updating the checkout 
 In Kage Settings, turn on Notifications and send a test. If access or banners are off, choose Open Settings.
 Allow notifications for Kage in macOS and return to Kage. It reads the setting again. Check Focus if no banner appears.
 A successful send means macOS accepted the request. Only confirm delivery after seeing the banner.
+
+## Chat and follow-up on main
+
+Select Kage above Threads to return to the main chat. Select the plus button or press Command N to start a private chat.
+The follow-up panel shows the next scheduled check when one is available. Expand Paused to review paused work.
+Turn on Message previews in Settings to show reply text and thread titles in notifications on this device.
+Previews are off by default. When enabled, text may appear on the lock screen.
