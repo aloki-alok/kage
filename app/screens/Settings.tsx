@@ -60,11 +60,13 @@ function ProfileGroup({ view, change, saving }: { view: SettingsView; change: Ch
 function NotifyPermissionRow() {
   const [perm, setPerm] = useState(notifyPermission);
   if (perm === 'unsupported') return null;
+  const native = perm === 'native';
+  const hint = native ? 'Manage Kage in System Settings → Notifications.' : perm === 'denied' ? 'Allow notifications in your browser settings.' : 'Allow notifications for this site.';
   return (
-    <FormRow label="Mac notifications" description={perm === 'granted' ? 'Allowed on this Mac.' : 'Ask macOS to allow Kage notifications.'}>
-      {perm === 'granted'
+    <FormRow label={native ? 'Mac notifications' : 'Browser notifications'} description={perm === 'granted' ? 'Allowed in this browser.' : hint}>
+      {native || perm === 'granted'
         ? <Button size="small" onClick={() => void testNotify()}>Send a test</Button>
-        : <Button size="small" onClick={() => void askToNotify().then(() => setPerm(notifyPermission()))}>Allow</Button>}
+        : <Button size="small" disabled={perm === 'denied'} onClick={() => void askToNotify().then(() => setPerm(notifyPermission()))}>Allow</Button>}
     </FormRow>
   );
 }

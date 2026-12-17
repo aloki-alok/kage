@@ -104,7 +104,7 @@ export function NotifyStep({ name, home, allowed, onAllow, onNext }: NotifyProps
   const app = home === 'app';
   return (
     <div className={styles.step}>
-      <Head title={app ? 'Let it tap you on the shoulder' : 'Notifications stay off'} lead={app ? `When ${who} needs a yes, you can answer from the notification itself.` : `${who} will message you in your Slack DM. This app still shows every ask.`} />
+      <Head title={app ? 'Let it tap you on the shoulder' : 'Notifications stay off'} lead={app ? `Get an alert when ${who} needs your answer while the app is in the background.` : `${who} will message you in your Slack DM. This app still shows every ask.`} />
       <div className={styles.demo}>
         <div className={styles.notice} data-on={allowed || undefined}>
           <KageAvatar size={38} />
@@ -112,7 +112,7 @@ export function NotifyStep({ name, home, allowed, onAllow, onNext }: NotifyProps
         </div>
       </div>
       <div className={styles.acts}>
-        {app ? <><Button tone="primary" size="large" disabled={allowed} onClick={onAllow}>{allowed ? 'Allowed' : 'Allow notifications'}</Button><Button size="large" onClick={onNext}>Not now</Button></> : <Next onClick={onNext} />}
+        {app ? <><Button tone="primary" size="large" disabled={allowed} onClick={onAllow}>{allowed ? 'Enabled' : 'Allow notifications'}</Button><Button size="large" onClick={onNext}>Not now</Button></> : <Next onClick={onNext} />}
       </div>
     </div>
   );
