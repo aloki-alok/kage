@@ -67,3 +67,10 @@ In an owner chat in the Mac app, use the Agent SDK schedule tool with `wait_for`
 Set `source` to an active probe job ID for `change`, `recovery` or `failure`. For `report`, use an active Kagelet name.
 Set `cron` to the one-time deadline. Include the original links and what to verify in `prompt`.
 Check `kage schedule list --json` for pending checks. Review the chat before retrying an unanswered check.
+
+## Personal commitments on main
+
+When the owner writes “I’ll review the build tomorrow” in the Mac app, Kage records a personal reminder.
+It returns to the main app chat on the first check from 9 am in the owner’s time zone.
+A clear weekday or a future YYYY-MM-DD date within 30 days also works.
+Leave the work with the owner unless they delegate it. Avoid creating a second reminder for the same promise.
