@@ -1,3 +1,5 @@
+export const ALERT_PREVIEWS = 'kage.alertPreviews';
+
 export function readPref(key: string): string | undefined {
   try {
     return localStorage.getItem(key) ?? undefined;
