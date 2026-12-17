@@ -126,7 +126,7 @@ test('an export is used outside its file: by another source file, or by its own 
 const SLASHED = /^\s*(\/\/|\/\*|\*\s|\*$)|  \/\/ /
 const HASHED = /^\s*#(?!!)|\s{2,}#\s/
 const COMMENTS: Record<string, RegExp | 'prose'> = {
-  ts: SLASHED, js: SLASHED, mjs: SLASHED, swift: SLASHED, rs: SLASHED,
+  ts: SLASHED, js: SLASHED, mjs: SLASHED, swift: SLASHED, rs: SLASHED, m: SLASHED,
   tsx: /^\s*(\/\/|\/\*|\*\s|\*$|\{\/\*)|  \/\/ |\{\/\*/, css: /\/\*/,
   sh: HASHED, yml: HASHED, yaml: HASHED, py: HASHED, toml: HASHED, gitignore: HASHED,
   html: /<!--|^\s*(\/\/|\/\*)|  \/\/ /,

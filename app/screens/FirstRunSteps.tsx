@@ -1,7 +1,7 @@
 import { validName } from '../../src/core/app-contract.ts';
 import { reviewRequest, sources } from '../hub-client/first-run.ts';
 import { Switch } from '../design/Switch.tsx';
-import { notifyPermission, requestTest } from '../host/alerts.ts';
+import { useNotificationSetup } from './useNotificationSetup.ts';
 import { useState, type KeyboardEvent } from 'react';
 import { GlyphTile, KageAvatar, LogoTile } from '../design/Avatar.tsx';
 import { Button } from '../design/Button.tsx';
@@ -106,27 +106,23 @@ export function HomeStep({ name, home, onHome, phone, fromWhere, onPhone, onNext
 type NotifyProps = { name: string; home: Home; preview: boolean; onNext: (allowed: boolean) => void };
 
 export function NotifyStep({ name, home, preview, onNext }: NotifyProps) {
-  const [test, setTest] = useState<'idle' | 'busy' | 'sent' | 'failed'>('idle');
   const app = home === 'app';
-  async function send() {
-    setTest('busy');
-    const sent = preview || await requestTest();
-    setTest(sent ? 'sent' : 'failed');
-  }
-  const hint = notifyPermission() === 'native' ? 'Check System Settings → Notifications → Kage.' : 'Check notification permissions for this site.';
+  const check = useNotificationSetup(preview || !app);
+  const sent = check.test === 'sent';
   return (
     <div className={styles.step}>
-      <KageAvatar size={54} />
-      <Head title={app ? 'Check your notifications' : 'Notifications stay off'} lead={app ? 'Look for a Kage test banner outside this window. Only confirm if you see it.' : `${shadowName(name)} will message you in your Slack DM. This app still shows every ask.`} />
-      {app && test === 'failed' && <p role="alert" className={styles.problem}>Could not send the test. {hint}</p>}
-      {app && test === 'sent' && <p role="status" className={styles.lead}>{preview ? 'Preview only. No banner was sent.' : hint}</p>}
+      <KageAvatar size={60} />
+      <div className={styles.alertHead} aria-live="polite">
+        <Head title={app ? sent ? 'Did you see the banner?' : 'Check your notifications' : 'Notifications stay off'} lead={app ? check.hint : `${shadowName(name)} will message you in your Slack DM. This app still shows every ask.`} />
+      </div>
       <div className={styles.acts}>
         {app ? <>
-          {test === 'sent' && <Button tone="primary" size="large" onClick={() => onNext(true)}>I saw it</Button>}
-          <Button tone={test === 'sent' ? 'plain' : 'primary'} size="large" busy={test === 'busy'} onClick={() => void send()}>{test === 'idle' ? 'Send a test' : 'Try again'}</Button>
-          <Button size="large" disabled={test === 'busy'} onClick={() => onNext(false)}>Turn off notifications</Button>
+          {sent && <Button tone="primary" size="large" onClick={() => onNext(true)}>I saw it</Button>}
+          {check.showSettings && <Button tone={check.blocked ? 'primary' : 'plain'} size="large" onClick={check.settings}>Open Settings</Button>}
+          {!check.blocked && <Button tone={sent ? 'plain' : 'primary'} size="large" busy={check.test === 'busy'} onClick={check.send}>{check.label}</Button>}
         </> : <Next onClick={() => onNext(false)} />}
       </div>
+      {app && <Button tone="quiet" disabled={check.test === 'busy'} onClick={() => onNext(false)}>Continue without notifications</Button>}
     </div>
   );
 }

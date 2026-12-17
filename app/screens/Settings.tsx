@@ -15,7 +15,7 @@ import { ageLabel } from '../hub-client/sidebar.ts';
 import { usd, useSpend } from './Details.tsx';
 import type { SettingsState } from './useSettings.ts';
 import { chooseTheme, savedTheme, type Theme } from '../host/theme.ts';
-import { askToNotify, notifyPermission, testNotify } from '../host/alerts.ts';
+import { useNotificationSetup } from './useNotificationSetup.ts';
 import styles from './Settings.module.css';
 
 const VIA: Record<'sdk' | 'panes', string> = { sdk: 'Agent SDK, with the kage plugin', panes: 'Terminal panes' };
@@ -58,15 +58,11 @@ function ProfileGroup({ view, change, saving }: { view: SettingsView; change: Ch
 }
 
 function NotifyPermissionRow() {
-  const [perm, setPerm] = useState(notifyPermission);
-  if (perm === 'unsupported') return null;
-  const native = perm === 'native';
-  const hint = native ? 'Manage Kage in System Settings → Notifications.' : perm === 'denied' ? 'Allow notifications in your browser settings.' : 'Allow notifications for this site.';
+  const check = useNotificationSetup();
   return (
-    <FormRow label={native ? 'Mac notifications' : 'Browser notifications'} description={perm === 'granted' ? 'Allowed in this browser.' : hint}>
-      {native || perm === 'granted'
-        ? <Button size="small" onClick={() => void testNotify()}>Send a test</Button>
-        : <Button size="small" disabled={perm === 'denied'} onClick={() => void askToNotify().then(() => setPerm(notifyPermission()))}>Allow</Button>}
+    <FormRow label={check.native ? 'Mac notifications' : 'Browser notifications'} description={check.hint}>
+      {check.showSettings && <Button size="small" onClick={check.settings}>Open Settings</Button>}
+      {!check.blocked && <Button size="small" busy={check.test === 'busy'} onClick={check.send}>{check.label}</Button>}
     </FormRow>
   );
 }
