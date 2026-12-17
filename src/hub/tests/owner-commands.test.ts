@@ -39,6 +39,7 @@ test('kage say keeps the outbound rules: no secret into a shared thread, no crow
 
 type Pause = { until: number; held: number; draining?: true } | undefined
 function owner(o: { result?: string; paused?: Pause; waiting?: string; dir?: string; threads?: Record<string, { connector: string; chat: string; thread?: string; kind: string }> } = {}) {
+  const promises: string[][] = []
   const calls: string[] = [], relay = new Set<string>(['CTEST1:1.1']), tasks: unknown[] = []
   let paused = o.paused
   const threads = o.threads ?? { 'CTEST1:1.1': { connector: 'slack', chat: 'CTEST1', thread: '1.1', kind: 'channel' }, 'wa:1': { connector: 'whatsapp', chat: '1', kind: 'chat' } }
@@ -54,13 +55,14 @@ function owner(o: { result?: string; paused?: Pause; waiting?: string; dir?: str
       relayAllowed: () => [...relay],
       threadsIn: (chat: string) => Object.keys(threads).filter(k => threads[k]!.connector === 'slack' && threads[k]!.chat === chat && !k.includes('#')),
     },
-    ledgers: { text: () => o.waiting ?? `2026-11-01T00:00:00.000Z\topen\tCTEST1:1.1\t\tq1\n` },
+    zone: () => 'UTC',
+    ledgers: { add: (n: string, row: string[]) => { if (n === 'promises') promises.push(row) }, text: (n: string) => n === 'promises' ? promises.map(r => ['at', ...r].join('\t')).join('\n') : o.waiting ?? `2026-11-01T00:00:00.000Z\topen\tCTEST1:1.1\t\tq1\n` },
     limits: { paused: () => paused, counts: { limitHits: 0 } }, MAX: 4, placeOf: (k: string) => `#${k}`,
     closedTo: (key: string) => calls.push(`closed ${key}`), noteTrust: (key: string) => calls.push(`trust ${key}`),
     failed: () => calls.push('failed'), dropRelay: (key: string) => calls.push(`drop ${key}`), botDm: 'DTEST', post: async () => ({ channel: 'X', ts: '1' }), dir: o.dir,
     newId: () => 'm2', mainPlace: 'DM with Kage', deliver: (c: object, task: unknown, place: string) => { calls.push(`deliver ${JSON.stringify(c)} ${place}`); tasks.push(task); return o.result ?? 'sent' },
   } as never)
-  return { c, calls, tasks, relay, pause: (p: Pause) => { paused = p } }
+  return { c, calls, tasks, relay, promises, pause: (p: Pause) => { paused = p } }
 }
 
 test('kage status lists live, waiting and held sessions, the open questions, and a pause first', () => {
@@ -204,4 +206,19 @@ test('the main Kage chat typed in the app answers in the app, and typed in the t
   assert.deepEqual(t.calls.filter(c => c.startsWith('task')), ['task dm', 'task dm'])
   const where = t.tasks.map(x => { const k = x as { content: string; meta: { channel: string }; origin: { channel: string } }; return [k.meta.channel, k.origin.channel, k.content] })
   assert.deepEqual(where, [['mac', 'mac', 'From the owner, typed in the Kage app: from the app'], ['DTEST', 'DTEST', 'From the owner, typed in the terminal: from the terminal']])
+})
+
+test('accepted app commitments keep their original chat and omit repeated sends and quoted Slack context', () => {
+  const t = owner()
+  const line = "I'll review the build tomorrow"
+  t.c.tell('dm', line, 'app')
+  t.c.tell('dm', line, 'app')
+  t.c.tell('dm', "I'll check another draft tomorrow", 'terminal')
+  t.c.tell('CTEST1:1.1', line, 'app')
+  t.c.start(line)
+  assert.deepEqual(t.promises.map(r => [r[0], r[1], r[4]]), [['app', 'dm', line], ['app', 'mac:slack-CTEST1-1.1', line], ['app', 'mac:m2', line]])
+  const failed = owner({ result: 'failed' })
+  failed.c.start(line)
+  failed.c.tell('dm', line, 'app')
+  assert.equal(failed.promises.length, 0)
 })
