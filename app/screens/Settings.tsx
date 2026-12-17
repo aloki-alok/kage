@@ -1,3 +1,4 @@
+import { ALERT_PREVIEWS, readPref, writePref } from '../host/prefs.ts';
 import { useEffect, useState } from 'react';
 import { Shell, type SideParts } from '../design/Shell.tsx';
 import { Mark, type MarkKind } from '../design/Mark.tsx';
@@ -71,6 +72,7 @@ const WAITING_LABELS: Record<string, string> = { channel: 'Questions channel', n
 
 function ChannelGroup({ view, change, saving }: { view: SettingsView; change: Change; saving?: boolean }) {
   const waiting = view.waiting.length ? ` Waiting to apply: ${view.waiting.map(f => WAITING_LABELS[f] ?? f).join(', ')}.` : '';
+  const [previews, setPreviews] = useState(() => readPref(ALERT_PREVIEWS) === 'on');
   const note = (view.channel === 'app' ? 'Asks arrive as notifications. If the app is closed, they go to Slack.' : 'Asks arrive in your direct message with kage. This app still shows every ask.') + waiting;
   const awayUntil = view.away.until ? new Date(view.away.until).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' }) : '';
   return (
@@ -81,6 +83,9 @@ function ChannelGroup({ view, change, saving }: { view: SettingsView; change: Ch
       <FormRow label={`Notify me when ${view.kageName} asks`} description="Applies when kage is quiet.">
         <Switch label="Notifications" checked={view.notifications} disabled={saving} onChange={notifications => void change({ notifications }, v => ({ ...v, notifications }))} />
       </FormRow>
+      {view.notifications && <FormRow label="Message previews" description="Show reply text and thread titles in notifications on this device. These may appear on the lock screen.">
+        <Switch label="Message previews" checked={previews} onChange={on => { writePref(ALERT_PREVIEWS, on ? 'on' : undefined); setPreviews(on); }} />
+      </FormRow>}
       <NotifyPermissionRow />
       <FormRow label="Tell me about mail that needs me" description="Kage watches your inbox and messages you when a mail needs an answer.">
         <Switch label="Tell me about mail that needs me" checked={view.gmailWatch} disabled={saving} onChange={gmailWatch => void change({ gmailWatch }, v => ({ ...v, gmailWatch }))} />

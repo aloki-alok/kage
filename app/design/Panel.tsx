@@ -2,7 +2,7 @@ import { useRef, type ComponentProps, type ReactNode } from 'react';
 import { Mark } from './Mark.tsx';
 import { Label } from './Label.tsx';
 import { Glyph } from './Glyph.tsx';
-import { IconButton, Kbd } from './Button.tsx';
+import { IconButton } from './Button.tsx';
 import styles from './Panel.module.css';
 
 export function PanelHead({ title, aside, onClose, onBack }: { title: string; aside?: string; onClose: () => void; onBack?: () => void }) {
@@ -13,7 +13,7 @@ export function PanelHead({ title, aside, onClose, onBack }: { title: string; as
       {onBack && <IconButton label="Back to details" onClick={back}><Glyph name="back" /></IconButton>}
       <h2 className={styles.title} title={title}>{title}</h2>
       {aside && <span className={styles.aside}>{aside}</span>}
-      <span className={styles.close}><Kbd>esc</Kbd><IconButton label="Close details" data-panel-close={true} onClick={onClose}><Glyph name="close" /></IconButton></span>
+      <span className={styles.close}><IconButton label="Close details" data-panel-close={true} onClick={onClose}><Glyph name="close" /></IconButton></span>
     </header>
   );
 }

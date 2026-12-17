@@ -144,7 +144,7 @@ export function readSidebar(before: Sidebar, answer: unknown, now: number): Side
       const known = rows.flatMap(r => text(r.key) ?? []).filter(k => k !== MAIN_CHAT);
       const others = rows.filter(r => r !== main);
       const apart = before.archived.filter(r => r.kind === 'kagelet');
-      return { ...before, pinned: { ...MAIN_ROW, ...(main?.muted === true && { muted: true as const }), mark: CHAT_MARKS[text(main?.state) ?? ''] ?? 'idle' }, chats: chatGroups(others, now), known, archived: [...archivedChats(others, now), ...apart] };
+      return { ...before, pinned: { ...MAIN_ROW, ...(text(main?.preview) && { preview: text(main?.preview) }), ...(main?.muted === true && { muted: true as const }), mark: CHAT_MARKS[text(main?.state) ?? ''] ?? (main?.failed === true ? 'failed' : 'idle') }, chats: chatGroups(others, now), known, archived: [...archivedChats(others, now), ...apart] };
     }
     case 'waiting': return rows ? { ...before, needs: needsRows(rows, now) } : before;
     case 'connectors': return rows ? { ...before, connectors: connectorRows(rows) } : before;

@@ -1,7 +1,6 @@
 .message { display: flex; gap: 14px; align-items: flex-start; margin-bottom: 22px; }
 .message[data-tight] { margin-bottom: 6px; }
-.spacer { width: 30px; flex: none; }
 .body { flex: 1; min-width: 0; }
-.who { display: flex; align-items: baseline; gap: 8px; margin-bottom: 2px; }
-.name { font-size: 15px; }
-.time { font: 400 12px var(--dep); color: var(--text-3); font-variant-numeric: tabular-nums; }
+.who { display: flex; align-items: center; gap: 10px; margin-bottom: 9px; }
+.name { font-size: 16px; font-weight: 600; }
+.time { font: 400 13px var(--ui); color: var(--text-3); font-variant-numeric: tabular-nums; }

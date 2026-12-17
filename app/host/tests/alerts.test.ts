@@ -14,6 +14,10 @@ test('the Mac test uses the native bridge even without web notifications and reg
   await testNotify();
   notify('title', 'body', 'dm');
   assert.equal(sent.length, 1);
+  notify('reply', 'body', 'dm', 'dm');
+  assert.equal(sent.length, 1);
+  notify('reply', 'body', 'dm', 'mac:other');
+  assert.deepEqual(sent.pop(), ['alert', { title: 'reply', body: 'body', key: 'dm' }]);
   focused = false;
   notify('title', 'body', 'dm');
   assert.deepEqual(sent[1], ['alert', { title: 'title', body: 'body', key: 'dm' }]);

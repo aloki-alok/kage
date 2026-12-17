@@ -98,3 +98,14 @@
 .slackLink:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: 8px; }
 .unreadWrap { position: relative; display: inline-flex; flex: none; }
 .unreadDot { position: absolute; right: -2px; bottom: -2px; width: 9px; height: 9px; border-radius: 50%; background: var(--orange); border: 2px solid var(--side); }
+.navTools { display: flex; gap: 9px; margin-right: 4px; }
+.navTools button { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--well); color: var(--text-2); }
+.navTools button:hover, .navTools button[aria-pressed=true] { background: var(--fill-strong); }
+.mainChat { margin: 12px auto 14px; display: flex; flex-direction: column; align-items: center; gap: 9px; font-size: 17px; }
+.mainChat > span:first-child { transition: transform 160ms var(--ease); }
+.mainChat:hover > span:first-child { transform: translateY(-2px); }
+.mainChat b { letter-spacing: -.03em; font-weight: 600; color: var(--text-3); }
+.mainChat[aria-current] b, .mainChat:hover b { color: var(--text); }
+.mainChat > span:last-child { font-size: 13px; color: var(--text-3); }
+.mainChat:focus-visible, .navTools button:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; border-radius: 16px; }
+@media (prefers-reduced-motion: reduce) { .mainChat:hover > span:first-child { transform: none; } }

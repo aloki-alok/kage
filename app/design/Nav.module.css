@@ -1,6 +1,6 @@
 
 .group { margin-bottom: 4px; }
-.head { display: flex; align-items: center; gap: 8px; padding: 16px 12px 6px; font-size: 12.5px; font-weight: 500; color: var(--text-3); }
+.head { display: flex; align-items: center; gap: 8px; padding: 16px 12px 6px; font-size: 15px; font-weight: 600; color: var(--text-3); }
 .count { margin-left: auto; font: 400 12px var(--dep); font-variant-numeric: tabular-nums; }
 
 .more { width: 100%; text-align: left; padding: 6px 12px; font-size: 12.5px; color: var(--text-3); border-radius: 9px; }

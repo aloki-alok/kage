@@ -3,21 +3,21 @@
 :root {
   color-scheme: light dark;
 
-  --bg: light-dark(#fbfaf8, #161513);
-  --side: light-dark(#f3f1ec, #0e0d0c);
+  --bg: light-dark(#ffffff, #202225);
+  --side: light-dark(#f1f3f6, #151719);
   --desk: light-dark(#e7e4de, #050505);
-  --text: light-dark(#16140f, #efe9df);
+  --text: light-dark(#1c222a, #f1f3f5);
   --orange: light-dark(#dc4200, #ff4f00);
   --orange-text: light-dark(#c03b00, #ff7a3d);
   --orange-soft: light-dark(rgb(220 66 0 / 0.08), rgb(255 79 0 / 0.1));
 
-  --text-2: light-dark(#4f4b44, #c2bcb2);
-  --text-3: light-dark(#6e6962, #8f897f);
+  --text-2: light-dark(#414954, #cfd5dd);
+  --text-3: light-dark(#586271, #a7b0bd);
   --fill: light-dark(rgb(22 20 15 / 0.05), rgb(239 233 223 / 0.05));
   --fill-strong: light-dark(rgb(22 20 15 / 0.08), rgb(239 233 223 / 0.09));
   --hair: light-dark(rgb(22 20 15 / 0.09), rgb(239 233 223 / 0.08));
   --edge: light-dark(rgb(22 20 15 / 0.13), rgb(239 233 223 / 0.12));
-  --well: light-dark(#f6f4f0, #1b1a17);
+  --well: light-dark(#e6eaf0, #2a2d31);
   --primary-hover: color-mix(in oklab, var(--text) 86%, var(--bg));
   --sel-ring: light-dark(rgb(22 20 15 / 0.08), rgb(239 233 223 / 0.09));
   --sel-drop: light-dark(rgb(22 20 15 / 0.06), transparent);
@@ -63,7 +63,7 @@
   --ease: cubic-bezier(0.23, 1, 0.32, 1);
 
   --r-win: 12px;
-  --bar-h: 52px;
+  --bar-h: 68px;
   --r-card: 12px;
   --r-ctl: 9px;
   --h-ctl: 32px;

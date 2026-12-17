@@ -10,7 +10,7 @@ typedef void (*OpenChat)(const char *);
 - (void)userNotificationCenter:(UNUserNotificationCenter *)center
        willPresentNotification:(UNNotification *)notification
          withCompletionHandler:(void (^)(UNNotificationPresentationOptions))finish {
-    finish(UNNotificationPresentationOptionBanner | UNNotificationPresentationOptionList);
+    finish(UNNotificationPresentationOptionBanner | UNNotificationPresentationOptionList | UNNotificationPresentationOptionSound);
 }
 
 - (void)userNotificationCenter:(UNUserNotificationCenter *)center
@@ -48,7 +48,7 @@ int kage_permission(bool request) {
             }];
         };
         if (request) {
-            [center requestAuthorizationWithOptions:UNAuthorizationOptionAlert | UNAuthorizationOptionBadge
+            [center requestAuthorizationWithOptions:UNAuthorizationOptionAlert | UNAuthorizationOptionBadge | UNAuthorizationOptionSound
                                   completionHandler:^(BOOL granted, NSError *error) {
                 if (error || !granted) { result = error ? Unknown : Denied; dispatch_semaphore_signal(done); }
                 else read();
@@ -62,6 +62,7 @@ int kage_permission(bool request) {
 bool kage_notify(const char *title, const char *body, const char *key) {
     @autoreleasepool {
         UNMutableNotificationContent *content = [UNMutableNotificationContent new];
+        content.sound = UNNotificationSound.defaultSound;
         content.title = [NSString stringWithUTF8String:title];
         content.body = [NSString stringWithUTF8String:body];
         if (key[0]) content.userInfo = @{@"key": [NSString stringWithUTF8String:key]};

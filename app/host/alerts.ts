@@ -22,8 +22,8 @@ async function send(title: string, body: string, key?: string): Promise<boolean>
   }
 }
 
-export function notify(title: string, body: string, key?: string) {
-  if (!document.hasFocus()) void send(title, body, key);
+export function notify(title: string, body: string, key?: string, visibleKey?: string) {
+  if (!document.hasFocus() || (key && visibleKey !== undefined && visibleKey !== key)) void send(title, body, key);
 }
 
 export function setBadge(count: number) {

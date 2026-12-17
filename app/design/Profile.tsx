@@ -13,9 +13,9 @@ export function ProfileFooter({ name, sub, showConnectors, onConnectors, onSetti
   return (
     <Menu align="start" items={items} trigger={
       <button type="button" className={styles.profile} aria-haspopup="menu">
-        <OwnerAvatar name={name} color="var(--text-2)" />
-        <span className={styles.text}><b>{name}</b><span>{sub ?? 'Here'}</span></span>
-        <Glyph name="updown" />
+        <OwnerAvatar name={name} size={35} present={false} />
+        <span className={styles.text}><b>{name}</b>{sub && <span>{sub}</span>}</span>
+        <Glyph name="dots" />
       </button>
     } />
   );

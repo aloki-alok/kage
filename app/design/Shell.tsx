@@ -12,6 +12,7 @@ export const PaneSizesContext = createContext<PaneSizes>({ side: SIDE.fallback, 
 type ShellProps = {
   side: SideParts;
   title: string;
+  identity?: ReactNode;
   sub?: ReactNode;
   tools?: ReactNode;
   children: ReactNode;
@@ -51,7 +52,7 @@ function PanelLeftIcon() {
   return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5" /><path d="M9.5 4v16" /></svg>;
 }
 
-export function Shell({ side, title, sub, tools, children, composer, panel, panelOpen = false, onClosePanel }: ShellProps) {
+export function Shell({ side, title, identity, sub, tools, children, composer, panel, panelOpen = false, onClosePanel }: ShellProps) {
   useEffect(() => {
     if (!panelOpen || !onClosePanel) return;
     const closeOnEscape = (event: KeyboardEvent) => {
@@ -66,8 +67,8 @@ export function Shell({ side, title, sub, tools, children, composer, panel, pane
   const sizes = useContext(PaneSizesContext);
   const widths = { '--side-w': `${sizes.side}px`, '--panel-w': `${sizes.panel}px` } as CSSProperties;
   const win = useRef<HTMLDivElement>(null), nav = useRef<HTMLElement>(null), main = useRef<HTMLElement>(null), aside = useRef<HTMLElement>(null);
-  usePanelFocus(panelOpen, aside);
   const narrow = useNarrow(), overlay = showPanel && narrow;
+  usePanelFocus(overlay, aside);
   const wide = (el: { current: HTMLElement | null }) => el.current?.getBoundingClientRect().width ?? 0;
   const live = (name: string) => (px: number) => win.current?.style.setProperty(name, `${px}px`);
   const sideFit = () => ({ width: wide(nav), room: wide(nav) + wide(main) - CHAT_MIN });
@@ -88,7 +89,7 @@ export function Shell({ side, title, sub, tools, children, composer, panel, pane
           <header className={styles.bar} data-tauri-drag-region>
             <span className={styles.tools}>{(side.hidden ? side.onShow : side.onHide) && <IconButton label={side.hidden ? 'Show sidebar' : 'Hide sidebar'} pressed={!side.hidden} onClick={side.hidden ? side.onShow : side.onHide}><PanelLeftIcon /></IconButton>}</span>
             <div className={styles.heading}>
-              <h1 className={styles.title} title={title}>{title}</h1>
+              <h1 className={styles.title} title={title}>{identity}<span>{title}</span></h1>
               {sub && <span className={styles.sub}>{sub}</span>}
             </div>
             <span className={styles.tools}>{tools}</span>

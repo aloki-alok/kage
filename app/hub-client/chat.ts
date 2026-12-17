@@ -279,8 +279,8 @@ export function readAct(status: number, body: unknown): ActResult {
   return { ok: false, why: whyRefused(status, body) };
 }
 
-export async function act(action: AppAction, fields: Record<string, string | boolean | string[]>): Promise<ActResult> {
-  const got = await postJson(`/api/act/${action}`, fields);
+export async function act(action: AppAction, fields: Record<string, string | boolean | string[]>, signal?: AbortSignal): Promise<ActResult> {
+  const got = await postJson(`/api/act/${action}`, fields, signal);
   return got.status === 'closed' ? { ok: false, why: CLOSED } : readAct(got.status, got.body);
 }
 

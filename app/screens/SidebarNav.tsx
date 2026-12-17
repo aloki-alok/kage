@@ -12,11 +12,12 @@ import { SidebarRow } from '../design/SidebarRow.tsx';
 import type { GlyphName } from '../design/glyphs.ts';
 import type { SideParts } from '../design/Shell.tsx';
 import type { RowMark, SideRow, Sidebar } from '../hub-client/sidebar.ts';
+import { recentThreads } from '../hub-client/threads.ts';
 import { capRows, matchRows, rowId, sidebarSections } from '../hub-client/sidebar.ts';
 import { readPref, writePref } from '../host/prefs.ts';
 import styles from './App.module.css';
 
-const NAME = 'kage';
+const NAME = 'Kage';
 
 type Open = { selected?: string; onSelect: (row: SideRow) => void };
 
@@ -24,11 +25,11 @@ const THREAD_GLYPHS: readonly RowMark[] = ['channel', 'dm', 'mail', 'call', 'sir
 const TILE: Record<'job' | 'kagelet' | 'connector', GlyphName> = { job: 'sched', kagelet: 'siri', connector: 'plug' };
 
 function lead(row: SideRow, unread = false): ReactNode {
-  const tile = row.kind === 'job' ? <GlyphTile name={row.mark === 'watch' ? 'watch' : TILE.job} />
-    : row.kind === 'kagelet' || row.kind === 'connector' ? <GlyphTile name={TILE[row.kind]} />
-    : logoFor(row.connector ?? '') ? <LogoTile src={logoFor(row.connector ?? '')!} />
-    : THREAD_GLYPHS.includes(row.mark) ? <GlyphTile name={row.mark as GlyphName} />
-    : <KageAvatar />;
+  const tile = row.kind === 'job' ? <GlyphTile size={39} name={row.mark === 'watch' ? 'watch' : TILE.job} />
+    : row.kind === 'kagelet' || row.kind === 'connector' ? <GlyphTile size={39} name={TILE[row.kind]} />
+    : logoFor(row.connector ?? '') ? <LogoTile size={39} src={logoFor(row.connector ?? '')!} />
+    : THREAD_GLYPHS.includes(row.mark) ? <GlyphTile size={39} name={row.mark as GlyphName} />
+    : row.connector === 'mac' ? <GlyphTile name="mac" size={39} /> : <KageAvatar size={39} />;
   return unread ? <span className={styles.unreadWrap}>{tile}<i className={styles.unreadDot} /></span> : tile;
 }
 
@@ -51,7 +52,7 @@ function Row({ row, selected, activeId, onSelect, manage, archived = false }: { 
   return (
     <SidebarRow
       flip={rowId(row)}
-      lead={lead(row, unread)} name={row.title} sub={row.sub} meta={meta(row)} current={rowId(row) === selected || rowId(row) === activeId}
+      lead={lead(row, unread)} name={row.title} sub={row.mark === 'work' ? 'Working now' : row.sub?.replace(/[*`_]/g, '')} meta={meta(row)} current={rowId(row) === selected || rowId(row) === activeId}
       paused={row.muted === true} archived={archived} leaving={manage.leaving.has(row.key)}
       menu={menu} renaming={manage.renaming === row.key} onRename={title => manage.rename(row, title)}
       onSelect={() => onSelect(row)}
@@ -91,10 +92,17 @@ function SourceRows({ group, ...open }: { group: Sidebar['chats'][number] } & Ro
 
 function ChatGroups({ sidebar, ...open }: { sidebar: Sidebar } & Rows) {
   const waiting = sidebar.chats.filter(g => g.title === 'Waiting');
-  const rest = sidebar.chats.filter(g => g.title !== 'Waiting');
+  const threads = recentThreads(sidebar.chats);
+  const { shown, hidden } = capRows(pinnedFirst(threads), 12, open.selected);
+  const [all, setAll] = useState(false);
+  const rest = sidebar.chats.filter(g => g.title === 'Automations');
   return (
     <>
       {waiting.map(g => g.rows.length ? <SideGroup key={g.title} title={g.title} count={g.rows.length}><Rows rows={g.rows} {...open} /></SideGroup> : null)}
+      {threads.length > 0 && <SideGroup title="Threads">
+        <Rows rows={all ? pinnedFirst(threads) : shown} {...open} />
+        {hidden > 0 && <SideMore label={all ? 'Show fewer' : 'All threads'} onClick={() => setAll(!all)} />}
+      </SideGroup>}
       {rest.map(g => g.rows.length ? <SourceRows key={g.title} group={g} {...open} /> : null)}
     </>
   );
@@ -129,7 +137,7 @@ export type Home = { working: number; waiting: number };
 type SideProps = {
   nav: NavState; sidebar: Sidebar; home: Home; manage: Manage; complete?: boolean; awayLabel?: string;
   ownerName?: string | undefined; onConnectors: () => void; onSettings: () => void;
-  onCollapse: () => void; hidden: boolean; onShow: () => void;
+  onNew: () => void; onCollapse: () => void; hidden: boolean; onShow: () => void;
 } & Open;
 
 const homeLine = ({ working, waiting }: Home) => {
@@ -138,10 +146,18 @@ const homeLine = ({ working, waiting }: Home) => {
   return line || 'Main chat';
 };
 
-export function sideParts({ nav, sidebar, home, manage, complete, awayLabel, ownerName, onConnectors, onSettings, onCollapse, hidden, onShow, ...open }: SideProps): SideParts {
+export function sideParts({ nav, sidebar, home, manage, complete, awayLabel, ownerName, onConnectors, onSettings, onNew, onCollapse, hidden, onShow, ...open }: SideProps): SideParts {
   return {
     hidden, onShow,
     onHide: onCollapse,
+    tools: <div className={styles.navTools}>
+      <button type="button" aria-label="Search chats" aria-pressed={nav.searching} onClick={() => nav.searching ? nav.closeSearch() : nav.setSearching(true)}>
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7.5" /><path d="m16 16 5 5" /></svg>
+      </button>
+      <button type="button" aria-label="New private chat" onClick={onNew}>
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" aria-hidden="true"><path d="M12 4v16M4 12h16" /></svg>
+      </button>
+    </div>,
     body: <SidebarBody nav={nav} sidebar={sidebar} home={home} manage={manage} complete={complete} onConnectors={onConnectors} {...open} />,
     foot: <ProfileFooter name={ownerName ?? 'You'} sub={awayLabel} showConnectors={true} onConnectors={onConnectors} onSettings={onSettings} />,
   };
@@ -159,7 +175,7 @@ function SidebarBody({ nav, sidebar, home, manage, complete = true, onConnectors
     if (!activeId) return;
     flipRef.current?.querySelector(`[data-flip="${CSS.escape(activeId)}"]`)?.scrollIntoView({ block: 'nearest' });
   }, [activeId]);
-  const rows = { ...open, manage, activeId, onSelect: (r: SideRow) => (r.kind === 'connector' ? onConnectors() : open.onSelect(r)) };
+  const rows = { ...open, manage, activeId, onSelect: (r: SideRow) => { if (nav.searching) nav.closeSearch(); return (r.kind === 'connector' ? onConnectors() : open.onSelect(r)); } };
   const main = sidebar.pinned;
   function searchKey(event: ReactKeyboardEvent<HTMLInputElement>) {
     if (!found?.length) return;
@@ -169,7 +185,7 @@ function SidebarBody({ nav, sidebar, home, manage, complete = true, onConnectors
     } else if (event.key === 'Enter') {
       event.preventDefault();
       const row = found[hi];
-      if (row) open.onSelect(row);
+      if (row) rows.onSelect(row);
     }
   }
   function rowKeys(event: ReactKeyboardEvent<HTMLDivElement>) {
@@ -184,12 +200,16 @@ function SidebarBody({ nav, sidebar, home, manage, complete = true, onConnectors
   }
   return (
     <div ref={flipRef} onKeyDown={rowKeys}>
-      <SearchField ref={nav.input} value={nav.query} onChange={nav.setQuery} onClose={nav.closeSearch} onListKey={searchKey} />
+      {nav.searching && <SearchField ref={nav.input} value={nav.query} onChange={nav.setQuery} onClose={nav.closeSearch} onListKey={searchKey} />}
       {!complete && !found ? <PlaceholderRows /> : found ? (
         found.length ? <Group title="Results" rows={found} {...rows} /> : <p className={styles.navNone}>Nothing matches “{nav.query.trim()}”. Try a shorter word.</p>
       ) : (
         <>
-          <SidebarRow flip={rowId(main)} lead={<KageAvatar />} name={NAME} sub={homeLine(home)} meta={meta(main)} current={open.selected === rowId(main)} onSelect={() => open.onSelect(main)} />
+          <button className={styles.mainChat} type="button" aria-label="Kage main chat" aria-current={open.selected === rowId(main) || undefined} data-flip={rowId(main)} title={homeLine(home)} onClick={() => rows.onSelect(main)}>
+            <KageAvatar size={72} />
+            <b>{NAME}</b>
+            {home.waiting > 0 && <span>{home.waiting} waiting</span>}
+          </button>
           <ChatGroups sidebar={sidebar} {...rows} />
           <QuietRows rows={sections.archived} label="archived" archived {...rows} />
         </>

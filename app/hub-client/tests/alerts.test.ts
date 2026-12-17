@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { alertsBetween, badgeCount, noteAlert } from '../alerts.ts';
+import { alertBaseline, alertsBetween, badgeCount, noteAlert } from '../alerts.ts';
 import { MAIN_ROW, readSidebar, type SideRow, type Sidebar } from '../sidebar.ts';
 
 const row = (key: string, title: string, mark: SideRow['mark'], sub?: string): SideRow => ({ kind: 'chat', key, title, mark, meta: '', ...(sub && { sub }) });
@@ -45,8 +45,8 @@ test('a new permission card alerts without its title or place, and a card alread
 
 test('the pinned DM alerts on completion without repeating the question or exposing private text', () => {
   const before: Sidebar = { ...sidebar([], []), pinned: { ...MAIN_ROW, mark: 'work' } };
-  const after = sidebar([], []);
-  assert.deepEqual(alertsBetween(before, after), [{ title: 'Kage', body: 'New activity in your main chat.', key: MAIN_ROW.key }]);
+  const after = { ...sidebar([], []), pinned: { ...MAIN_ROW, preview: 'Private reply' } };
+  assert.deepEqual(alertsBetween(before, after), [{ title: 'Kage replied', body: 'New reply in the main chat.', key: MAIN_ROW.key }]);
   assert.deepEqual(alertsBetween(before, { ...after, pinned: { ...MAIN_ROW, mark: 'needs' } }), []);
   const muted = readSidebar(before, { type: 'threads', rows: [{ key: MAIN_ROW.key, muted: true, state: 'idle' }] }, 10);
   assert.deepEqual(alertsBetween(before, muted), []);
@@ -54,10 +54,35 @@ test('the pinned DM alerts on completion without repeating the question or expos
 
 test('a batch of private notes alerts once without showing history or the note text', () => {
   const old = [{ at: 10, text: 'private', kind: 'notice' as const }];
-  const more = [...old, { ...old[0]!, at: 11 }, { ...old[0]!, at: 12 }];
+  const more = [...old, { ...old[0]!, at: 11, text: 'one' }, { ...old[0]!, at: 12, text: 'two' }];
   assert.equal(noteAlert(undefined, old), undefined);
   assert.equal(noteAlert(old, old), undefined);
-  assert.deepEqual(noteAlert(old, more), { title: 'Kage', body: 'New activity in your main chat.', key: MAIN_ROW.key });
+  assert.deepEqual(noteAlert(old, more), { title: 'Kage', body: 'Kage posted a notice.', key: MAIN_ROW.key });
   assert.equal(noteAlert(more, old), undefined);
   assert.ok(noteAlert([], old));
+});
+
+test('main chat ignores a quiet finish and announces a changed reply once, even between polls', () => {
+  const dm = (state: string, preview: string) => readSidebar(sidebar([], []), { type: 'threads', rows: [{ key: MAIN_ROW.key, state, preview }] }, 10);
+  const quiet = dm('closed', 'Previous');
+  const start = alertBaseline(quiet, dm('working', 'Checking'));
+  const reply = dm('closed', 'Two calls need review');
+  assert.deepEqual(alertsBetween(start, quiet), []);
+  assert.equal(alertsBetween(start, reply).length, 1);
+  assert.deepEqual(alertsBetween(quiet, reply, [], [], true), [{ title: 'Kage replied', body: 'Two calls need review', key: MAIN_ROW.key }]);
+  assert.deepEqual(alertsBetween(reply, reply), []);
+});
+
+test('repeat notices stay quiet for the same interval as the main chat', () => {
+  const note = { kind: 'incident' as const, at: 1, text: 'Connection lost' };
+  assert.equal(noteAlert([note], [note, { ...note, at: 2 }]), undefined);
+  assert.equal(noteAlert([note], [note, { ...note, at: 86400001 }], true)?.body, note.text);
+});
+
+test('a failed main turn alerts once without announcing its progress text as a reply', () => {
+  const start = sidebar([], []);
+  const failed = readSidebar(start, { type: 'threads', rows: [{ key: MAIN_ROW.key, state: 'closed', failed: true, preview: 'Checking now' }] }, 20);
+  assert.deepEqual(alertsBetween(start, failed, [], [], true), [{ title: 'Kage ran into a problem', body: 'Check the failed step in the main chat.', key: MAIN_ROW.key }]);
+  assert.deepEqual(alertsBetween(failed, failed), []);
+  assert.deepEqual(alertsBetween(start, { ...failed, pinned: { ...failed.pinned, muted: true } }), []);
 });
