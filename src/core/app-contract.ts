@@ -1,5 +1,6 @@
 import { parseProfileEdit, parseSettingsPatch } from './app-settings.ts'
 import { isThreadVerb } from './thread-meta.ts'
+export { validName } from './gate.ts'
 export { MAIN_CHAT, isSlackThreadKey } from './conversations.ts'
 export const APP_PORT = 8798
 export const APP_STREAMED = ['threads', 'waiting', 'jobs', 'connectors'] as const

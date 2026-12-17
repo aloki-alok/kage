@@ -5,6 +5,7 @@ export type Fact = { key: string; label: string; value: string; source: string }
 export type Channel = 'app' | 'slack';
 export type SettingsView = {
   ownerName?: string;
+  homeUnset?: boolean;
   phone: string;
   channel: Channel;
   kageName: string;
@@ -36,6 +37,7 @@ export function readSettings(body: unknown): SettingsView {
   return {
     ...(name && { ownerName: name }),
     phone: str(owner.phone) ?? '',
+    ...(owner.channel == null && { homeUnset: true }),
     channel: owner.channel === 'app' ? 'app' : 'slack',
     kageName: str(isObject(b.kage) ? b.kage.name : undefined) ?? 'kage',
     notifications: b.notifications !== false,

@@ -12,7 +12,7 @@ import { copyText } from '../host/prefs.ts';
 import { fetchHealth, type Health, type Runner } from '../hub-client/health.ts';
 import { openLive } from '../hub-client/live.ts';
 import { MAIN_ROW, nextWait, readSidebar, rowId, waitRow, waitingSidebar, waitsOf, type Sidebar, type Wait } from '../hub-client/sidebar.ts';
-import { act, type Note } from '../hub-client/chat.ts';
+import type { Note } from '../hub-client/chat.ts';
 import { sideParts, useNavState, type Home } from './SidebarNav.tsx';
 import { ChatScreen } from './ChatScreen.tsx';
 import { Palette } from './Palette.tsx';
@@ -172,10 +172,6 @@ function useKeyboardNav(raw: Sidebar | undefined, cards: AppCard[], row: SideRow
   }, [raw, cards, row, open, openPalette]);
 }
 
-function startTask(task: string) {
-  void act('start', { text: task }).then(r => { if (r.ok && r.key) writePref('kage.open', `chat:${r.key}`); });
-}
-
 function useSettingsShortcut(openSettings: () => void) {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -229,14 +225,8 @@ export function App() {
   const sidebar = raw && waitingSidebar(raw, cards);
   const [view, setView] = useState<'row' | 'connectors' | 'settings'>('row');
   const ready = health?.kind === 'ready';
-  const [welcome, setWelcome] = useState(() => new URLSearchParams(location.search).get('first-run') === 'preview');
-  const closeWelcome = useCallback((task?: string) => {
-    setWelcome(false);
-    writePref('kage.welcomed', '1');
-    history.replaceState(null, '', location.pathname);
-    if (task) startTask(task);
-  }, []);
-  const showWelcome = welcome || (settings.loaded && !settings.loadFailed && !settings.view.ownerName && !readPref('kage.welcomed'));
+  const [openedChat] = useState(() => new URLSearchParams(location.search).has('open'));
+  const [welcome, setWelcome] = useState<'preview' | 'review' | 'setup' | 'closed' | undefined>(() => new URLSearchParams(location.search).get('first-run') === 'preview' ? 'preview' : undefined);
   const [sideHidden, setSideHidden] = useState(() => matchMedia('(max-width: 640px)').matches || readPref('kage.side') === 'hidden');
   const setHidden = (hidden: boolean) => { setSideHidden(hidden); if (!matchMedia('(max-width: 640px)').matches) writePref('kage.side', hidden ? 'hidden' : 'shown'); };
   const nav = useNavState(), [paletteOpen, setPaletteOpen] = useState(false);
@@ -244,7 +234,17 @@ export function App() {
   const manage = useManage();
 
   const { row, setOpenRow } = useSelectedRow(sidebar, complete);
-  const open = (next: SideRow) => { if (matchMedia('(max-width: 640px)').matches) setSideHidden(true); setView('row'); setOpenRow(next); writePref('kage.open', rowId(next)); };
+  const open = (next: SideRow & { opening?: true }) => { if (matchMedia('(max-width: 640px)').matches) setSideHidden(true); setView('row'); setOpenRow(next); writePref('kage.open', rowId(next)); };
+  const showWelcome = welcome !== 'closed' && (welcome || (settings.loaded && !settings.loadFailed && !readPref('kage.welcomed') && !openedChat));
+  function closeWelcome(key?: string, held?: boolean, later = false) {
+    setWelcome('closed');
+    if (!later && (!welcome || welcome === 'setup')) {
+      writePref('kage.welcomed', '1');
+      void settings.retry();
+    }
+    if (welcome === 'preview') history.replaceState(null, '', location.pathname);
+    if (key) open({ kind: 'chat', key, opening: true, title: 'Private chat', connector: 'mac', mark: held ? 'held' : 'queued', meta: '' });
+  }
   useKeyboardNav(raw, cards, row, open, () => setPaletteOpen(true));
   useChatOpener(sidebar, waits, open);
   useSettingsShortcut(() => setView('settings'));
@@ -256,9 +256,9 @@ export function App() {
 
   const hubOffline = health?.kind === 'signed-out' ? 'The app is signed out. Run kage app in your terminal to sign in again.' : health?.kind === 'closed' ? 'The app stopped. Run kage app in your terminal to open it again.' : undefined;
   const screen = (): ReactNode => {
-  if (showWelcome) return <FirstRun preview={welcome} onDone={closeWelcome} />;
+  if (showWelcome) return <FirstRun initial={welcome === 'preview' ? undefined : settings.view} preview={welcome === 'preview'} review={welcome === 'review'} onDone={closeWelcome} />;
   if (ready && view === 'connectors') return <Connectors side={side} settings={settings} />;
-  if (ready && view === 'settings') return <Settings side={side} settings={settings} runner={runner} checking={checking} onCheck={check} onWelcome={() => setWelcome(true)} />;
+  if (ready && view === 'settings') return <Settings side={side} settings={settings} runner={runner} checking={checking} onCheck={check} onWelcome={setWelcome} />;
   if (row && sidebar) return <ChatScreen side={side} manage={manage} row={row} sidebar={sidebar} asks={raw?.needs ?? []} cards={cards} notes={notes ?? []} names={names} onOpen={open} onAnswered={answered} onConnectors={() => setView('connectors')} runnerFix={runner.state === 'failing' ? runner.fix : undefined} hubOffline={hubOffline} />;
   return (
     <Shell side={side.body === undefined ? { body: <PlaceholderRows /> } : side} title="Kage">

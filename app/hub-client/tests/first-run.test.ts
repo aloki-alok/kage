@@ -45,3 +45,41 @@ test('first-run Google never calls the connect action, because it has no button'
   globalThis.fetch = (() => { throw new Error('no request expected') }) as typeof fetch
   try { assert.equal((await firstRun.connect('google', false)).ok, false) } finally { globalThis.fetch = real }
 })
+
+test('a work review asks for connected selections only and keeps drafts opt-in', async () => {
+  const { reviewRequest } = await import('../first-run.ts')
+  const request = reviewRequest(['slack', 'github'], ['github', 'google'], false)
+  assert.match(request, /GitHub/)
+  assert.doesNotMatch(request, /Slack|Google/)
+  assert.match(request, /Ask before drafting/)
+  assert.match(request, /before saving/)
+  assert.match(reviewRequest([], [], true), /private drafts/)
+})
+
+test('preview and empty tasks stay local, a rejected start remains recoverable and acceptance returns the private chat', async () => {
+  const real = globalThis.fetch
+  const requests: string[] = []
+  globalThis.fetch = async (url, options) => {
+    requests.push(String(url))
+    assert.deepEqual(JSON.parse(String(options?.body)), { text: 'Review' })
+    return Response.json(requests.length === 1 ? { refused: 'paused' } : { key: 'mac:work', held: true })
+  }
+  try {
+    assert.deepEqual(await firstRun.start('Review', true), { ok: true })
+    assert.deepEqual(await firstRun.start(' ', false), { ok: true })
+    assert.equal((await firstRun.start('Review', false)).ok, false)
+    assert.deepEqual(await firstRun.start('Review', false), { ok: true, key: 'mac:work', held: true })
+    assert.deepEqual(requests, ['/api/act/start', '/api/act/start'])
+  } finally { globalThis.fetch = real }
+})
+
+test('a sign-in can open without a window handle and the URL stays out of the welcome screen', async () => {
+  const real = globalThis.fetch
+  const opened: string[] = []
+  globalThis.fetch = async () => Response.json({ url: 'https://example.org/connect' })
+  Object.assign(globalThis, { window: { open: (url: string) => { opened.push(url); return null } } })
+  try {
+    assert.deepEqual(await firstRun.connect('slack', false), { ok: true })
+    assert.deepEqual(opened, ['https://example.org/connect'])
+  } finally { globalThis.fetch = real; Reflect.deleteProperty(globalThis, 'window') }
+})

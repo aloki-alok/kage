@@ -45,3 +45,8 @@ export async function askToNotify(): Promise<boolean> {
   try { return await Notification.requestPermission() === 'granted'; }
   catch { return false; }
 }
+
+export async function requestTest() {
+  if (notifyPermission() === 'native') return testNotify();
+  return (notifyPermission() === 'granted' || await askToNotify()) && testNotify();
+}

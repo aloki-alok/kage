@@ -41,3 +41,20 @@ test('the browser respects permission and a click opens the intended chat', asyn
   sent[0]!.onclick?.();
   assert.deepEqual(clicks, ['focus', 'mac:test']);
 });
+
+test('the welcome test sends one banner after browser permission and none on denial', async () => {
+  const { requestTest } = await import('../alerts.ts')
+  let sent = 0
+  class Notice {
+    static permission = 'default'
+    static requestPermission = async () => Notice.permission = 'granted'
+    constructor() { sent++ }
+  }
+  Object.assign(globalThis, { window: {}, Notification: Notice })
+  assert.equal(await requestTest(), true)
+  assert.equal(sent, 1)
+  Notice.permission = 'denied'
+  Notice.requestPermission = async () => 'denied'
+  assert.equal(await requestTest(), false)
+  assert.equal(sent, 1)
+})

@@ -2,9 +2,9 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { canStep, cleanName, heroPieces, cleanPhone, phoneProblem, shadowName, stepFrom, STEPS } from '../firstrun.ts'
 
-test('a shadow name keeps lowercase letters, digits and hyphens, at most 20, and falls back to kage', () => {
+test('a shadow name keeps lowercase letters, digits and hyphens, at most 21, and falls back to kage', () => {
   assert.equal(cleanName('Kage Two!'), 'kagetwo')
-  assert.equal(cleanName('a'.repeat(30)), 'a'.repeat(20))
+  assert.equal(cleanName('a'.repeat(30)), 'a'.repeat(21))
   assert.equal(cleanName('ro-bot_9'), 'ro-bot9')
   assert.equal(shadowName(''), 'kage')
   assert.equal(shadowName('Sol'), 'sol')
