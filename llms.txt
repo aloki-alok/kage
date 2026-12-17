@@ -89,3 +89,10 @@ Kage starts a private chat to check the past week. Choose which connected accoun
 The open-work skill asks for up to five unfinished commitments with sources. Tell Kage which to keep, change or skip.
 Keep confirmed actions in the private chat. Ask for a reminder with a date or condition to schedule a follow-up.
 Permission to prepare private drafts does not grant permission to send them.
+
+## Mac notification setup on main
+
+Install the updated Mac app for native permission checks. Updating the checkout alone leaves an older app shell in place.
+In Kage Settings, turn on Notifications and send a test. If access or banners are off, choose Open Settings.
+Allow notifications for Kage in macOS and return to Kage. It reads the setting again. Check Focus if no banner appears.
+A successful send means macOS accepted the request. Only confirm delivery after seeing the banner.
