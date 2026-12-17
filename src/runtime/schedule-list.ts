@@ -5,7 +5,14 @@ export function scheduleRowsIn(path: string, placeOf: (key: string) => string, n
   const states = jobStatesIn(path)
   const missing = new Map([...states].map(([id, state]) => [id, state.missing ?? []] as const))
   const rows = scheduleRows(schedulesIn(path), pausedJobsIn(path), missing, placeOf, now, runningKeys)
-  return rows.map((row): typeof row & { issue?: ReturnType<typeof checkIssue> } => {
+  return rows.map((original): typeof original & { issue?: ReturnType<typeof checkIssue> } => {
+    const follow = states.get(original.id)?.follow
+    if (follow?.sentAt) {
+      const stale = now - follow.sentAt >= 15 * 60_000
+      return { ...original, trigger: `${follow.event} from ${follow.source}`, when: 'awaiting an answer', next: null,
+        ...stale && { issue: { kind: 'undelivered', message: 'No confirmed answer yet. Review the chat before retrying.' } } }
+    }
+    const row = follow ? { ...original, trigger: `${follow.event} from ${follow.source}, ${follow.reason ?? 'waiting until deadline'}` } : original
     const issue = !row.paused && checkIssue(states.get(row.id), row.recurring)
     if (!issue) return row
     if (states.get(row.id)?.appRetry && !row.recurring) {

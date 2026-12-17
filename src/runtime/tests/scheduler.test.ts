@@ -30,6 +30,7 @@ function setup(result: Delivery = 'sent', catchUp?: { hours: number; staggerSeco
   const timers: { at: number; fn: (now: number) => void }[] = []
   const s = scheduler({
     job: { end: k => ended.push(k), freshEvery: () => fresh.every, carryCount: () => fresh.carry, carryChars: () => fresh.chars, laneDefault: () => fresh.lanes, posted: () => fresh.posted, project, ...(catchUp && { catchUp: () => catchUp }) },
+    activeKagelet: name => name === 'queue',
     store, failed: t => failed.push(t), ran: j => ran.push(j.id),
     deliver: (key, task) => { if (key === breakOn) throw new Error('boom'); sent.push([key, task]); return fresh.failing ? 'failed' : result },
     ready: key => blocked.has(key) ? 'blocked' : busy.has(key) ? 'busy' : 'ready',
@@ -981,4 +982,89 @@ test('a recurring app check waits for the next interval after failed delivery an
   assert.equal(t.store.jobState(job.id).appRetry, undefined)
   assert.deepEqual(t.ran, [job.id])
   assert.deepEqual(t.sent.map(([, task]) => task.origin.channel), ['mac', 'mac'])
+})
+
+test('a private check remembers a recovery while busy, even across a restart and a second failure', () => {
+  const path = join(mkdtempSync(join(tmpdir(), 'kage-watch-')), 'jobs.db')
+  const t = setup('sent', undefined, undefined, path)
+  t.store.seen('dm', { connector: 'slack', chat: 'DBOT', agentDm: true, kind: 'dm' }, 'Main chat', 0)
+  const now = at('2026-11-03T10:01:00')
+  const watch = { ...job, recurring: false, appReply: true as const, byOwner: true, waitFor: { event: 'recovery' as const, source: 'monitor' } }
+  t.store.addSchedule({ ...job, cron: '0 23 * * *', id: 'monitor', key: 'C1:5.5', created: now, lastFired: now, fromOwner: true, trigger: { kind: 'probe', probe: { command: 'private-command', pins: {}, ignore: [], reads: [], writes: [] } } })
+  t.store.setJobState('monitor', { fails: 3, fp: 'old', last: 'private-output' })
+  assert.ok(t.s.add('dm', { ...watch, byOwner: false }, now))
+  assert.equal(t.s.add('dm', watch, now), undefined)
+  t.s.tick(now + 1000)
+  assert.equal(t.sent.length, 0)
+  t.busy.add('dm')
+  t.store.setJobState('monitor', { fails: 0, fp: 'old' })
+  t.s.tick(now + 2000)
+  assert.equal(t.sent.length, 0)
+  t.store.setJobState('monitor', { fails: 1 })
+  t.store.close()
+  const r = setup('sent', undefined, undefined, path)
+  r.s.tick(now + 3000)
+  r.s.tick(now + 4000)
+  assert.equal(r.sent.length, 1)
+  const task = r.sent[0]![1]
+  assert.equal(task.meta.channel, 'mac')
+  assert.match(task.content, /recovery.*monitor/)
+  assert.doesNotMatch(task.content, /private-/)
+  assert.ok(task.checkAt)
+  r.s.answered('dm', 'j1', task.checkAt - 1)
+  r.s.answered('mac:other', 'j1', task.checkAt)
+  r.s.tick(now + 15 * 60000)
+  assert.ok(r.store.schedules().some(s => s.id === 'j1'))
+  assert.equal(r.sent.filter(([, m]) => m.job === 'j1').length, 1)
+  r.s.answered('dm', 'j1', task.checkAt)
+  assert.deepEqual(r.store.schedules().map(s => s.id), ['monitor'])
+  r.store.close()
+})
+
+test('a missing report reaches its deadline without claiming success', () => {
+  const t = setup()
+  t.store.seen('mac:home', { connector: 'mac', chat: 'home', kind: 'chat' }, 'Home', 0)
+  const now = at('2026-11-03T10:01:00')
+  const watch = { ...job, recurring: false, appReply: true as const, byOwner: true, waitFor: { event: 'report' as const, source: 'queue' } }
+  assert.ok(t.s.add('mac:home', { ...watch, waitFor: { event: 'report', source: 'unknown' } }, now))
+  assert.equal(t.s.add('mac:home', watch, now), undefined)
+  t.s.reported('dm#side-kagelet-other')
+  t.s.tick(now + 60000)
+  assert.equal(t.sent.length, 0)
+  t.s.tick(now + 15 * 60000)
+  assert.match(t.sent[0]![1].content, /deadline.*report.*queue/i)
+})
+
+test('a new report from the selected Kagelet wakes its app chat before the deadline', () => {
+  const t = setup()
+  t.store.seen('mac:home', { connector: 'mac', chat: 'home', kind: 'chat' }, 'Home', 0)
+  const now = at('2026-11-03T10:01:00')
+  t.s.reported('dm#side-kagelet-queue')
+  assert.equal(t.s.add('mac:home', { ...job, recurring: false, appReply: true, byOwner: true, waitFor: { event: 'report', source: 'queue' } }, now), undefined)
+  t.s.tick(now + 1000)
+  assert.equal(t.sent.length, 0)
+  t.s.reported('dm#side-kagelet-queue')
+  t.s.tick(now + 2000)
+  assert.match(t.sent[0]![1].content, /observed.*report.*queue/)
+})
+
+test('changes need a successful sample and failure watches ignore a transient error', () => {
+  const t = setup()
+  t.store.seen('mac:home', { connector: 'mac', chat: 'home', kind: 'chat' }, 'Home', 0)
+  const now = at('2026-11-03T10:01:00')
+  t.store.addSchedule({ ...job, cron: '0 23 * * *', id: 'monitor', key: 'C1:5.5', created: now, lastFired: now, fromOwner: true, trigger: { kind: 'probe', probe: { command: 'check', pins: {}, ignore: [], reads: [], writes: [] } } })
+  const wait = (event: 'change' | 'failure') => t.s.add('mac:home', { ...job, id: event, recurring: false, appReply: true, byOwner: true, waitFor: { event, source: 'monitor' } }, now)
+  assert.ok(wait('change'))
+  t.store.setJobState('monitor', { fails: 0, fp: 'first' })
+  assert.equal(wait('change'), undefined)
+  assert.equal(wait('failure'), undefined)
+  t.store.setJobState('monitor', { fails: 1, fp: 'first' })
+  t.s.tick(now + 1000)
+  assert.equal(t.sent.length, 0)
+  t.store.setJobState('monitor', { fails: 3, fp: 'first' })
+  t.s.tick(now + 2000)
+  assert.deepEqual(t.sent.map(([, task]) => task.job), ['failure'])
+  t.store.setJobState('monitor', { fails: 0, fp: 'second' })
+  t.s.tick(now + 3000)
+  assert.deepEqual(t.sent.map(([, task]) => task.job), ['failure', 'change'])
 })

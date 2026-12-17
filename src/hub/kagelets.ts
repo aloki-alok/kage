@@ -178,6 +178,7 @@ export function hubKagelets(o: Options) {
       ...parsed().flatMap(k => { const m = k.objective && !k.paused && measures.lastMoved(k.name, k.objective.measure, now); return m && k.objective ? [{ who: `kagelet ${k.name}`, key: k.key, objective: k.objective, value: m.value, movedAt: m.at }] : [] }),
       ...store.schedules().flatMap(s => { const m = s.objective && jobGoals.lastMoved(s.id, s.objective.measure, now); return m && s.objective ? [{ who: `job ${s.id}`, key: s.key, objective: s.objective, value: m.value, movedAt: m.at }] : [] }),
     ],
+    active: (name: string) => parsed().some(k => k.name === name && !k.paused && g.grants.has(k.key)),
     lanes: () => g.grants.keys(),
     grantOf: (key: string) => g.grants.get(key) ?? (key.includes('#side-kagelet-') || key.includes('#side-kdream-') ? [] : undefined),
     modelOf: (key: string) => g.models.get(key),

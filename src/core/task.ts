@@ -10,6 +10,7 @@ export type Task = {
   origin: { channel: string; ts: string; thread?: string }
   source?: string
   job?: string
+  checkAt?: number
   agent?: { app: string; tag?: string; person?: string }
   trusted?: string
   outsider?: string

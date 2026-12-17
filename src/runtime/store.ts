@@ -178,9 +178,9 @@ function conversationsOf(db: DatabaseSync) {
 
 function schedulesOf(db: DatabaseSync) {
   return {
-  addSchedule(s: Schedule) {
-    db.prepare('insert into schedules (id, key, cron, prompt, recurring, from_owner, by_owner, created, last_fired, ends, lane, trigger, needs, model, objective, app_reply) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) on conflict (id) do nothing')
-      .run(s.id, s.key, s.cron, s.prompt, s.recurring ? 1 : 0, s.fromOwner ? 1 : 0, s.byOwner ? 1 : null, s.created, s.lastFired, s.ends ?? null, s.lane ? 1 : null, s.trigger ? JSON.stringify(s.trigger) : null, s.needs?.length ? JSON.stringify(s.needs) : null, s.model ?? null, s.objective ? JSON.stringify(objectiveLines(s.objective)) : null, s.appReply ? 1 : null)
+  addSchedule(s: Schedule, initial?: JobState) {
+    db.prepare('insert into schedules (id, key, cron, prompt, recurring, from_owner, by_owner, created, last_fired, ends, lane, trigger, needs, model, objective, app_reply, job_state) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) on conflict (id) do nothing')
+      .run(s.id, s.key, s.cron, s.prompt, s.recurring ? 1 : 0, s.fromOwner ? 1 : 0, s.byOwner ? 1 : null, s.created, s.lastFired, s.ends ?? null, s.lane ? 1 : null, s.trigger ? JSON.stringify(s.trigger) : null, s.needs?.length ? JSON.stringify(s.needs) : null, s.model ?? null, s.objective ? JSON.stringify(objectiveLines(s.objective)) : null, s.appReply ? 1 : null, initial ? JSON.stringify(initial) : null)
   },
   schedules: (): Schedule[] => (db.prepare('select * from schedules order by created').all() as Record<string, any>[]).map(toSchedule),
   tuneSchedule(id: string, cron: string, trigger: Trigger, resetBaseline: boolean) {

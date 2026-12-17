@@ -42,3 +42,18 @@ test('the next check shows a retry time, then stops claiming a future run until 
   assert.deepEqual(list(), [])
   store.close()
 })
+
+test('an unanswered follow-up shows the source and stops predicting future runs', () => {
+  const path = join(mkdtempSync(join(tmpdir(), 'kage-follow-')), 'hub.db')
+  const store = openStore(path)
+  const now = Date.now()
+  store.addSchedule({ id: 'check', key: 'dm', appReply: true, fromOwner: true, cron: '0 9 * * *', prompt: 'check', recurring: false, created: now, lastFired: 0 },
+    { fails: 0, follow: { event: 'change', source: 'queue', baseline: 'private', sentAt: now } })
+  const row = (time: number) => scheduleRowsIn(path, () => 'Main chat', time)[0]!
+  assert.equal(row(now).trigger, 'change from queue')
+  assert.equal(row(now).next, null)
+  assert.equal(row(now).issue, undefined)
+  assert.match(row(now + 16 * 60000).issue!.message, /Review the chat/)
+  assert.ok(!JSON.stringify(row(now)).includes('private'))
+  store.close()
+})
