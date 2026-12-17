@@ -375,3 +375,15 @@ test('a blocked check shows why it failed and clears after a clean jobs snapshot
   assert.match(blocked.jobs[0]?.sub ?? '', /Probe stopped/)
   assert.equal(readSidebar(blocked, { type: 'jobs', jobs: [job], kagelets: [] }, NOW).jobs[0]?.mark, 'sched')
 })
+
+test('recent threads mix accounts by activity, keep working chats first and separate automations', async () => {
+  const { recentThreads } = await import('../threads.ts')
+  const thread = (key: string, at: number) => ({ key, at, title: key, kind: 'chat' as const, meta: '', mark: 'idle' as const })
+  const groups = [
+    { title: 'Slack', rows: [thread('old', 3), { ...thread('working', 1), mark: 'work' as const }] },
+    { title: 'Mac', rows: [thread('new', 9)] },
+    { title: 'Waiting', rows: [thread('question', 8)] },
+    { title: 'Automations', rows: [{ ...thread('job', 12), kind: 'job' as const }] },
+  ]
+  assert.deepEqual(recentThreads(groups).map(r => r.key), ['working', 'new', 'old'])
+})

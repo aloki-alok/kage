@@ -1,22 +1,15 @@
-.box {
-  width: 100%; max-width: 700px; margin: 0 auto; border-radius: 16px; background: var(--bg);
-  box-shadow: var(--box-shadow); padding: 12px 12px 10px 16px; transition: box-shadow 200ms;
-}
-.box:focus-within { box-shadow: var(--box-shadow-focus); }
-
-.field {
-  display: block; width: 100%; resize: none; border: 0; outline: none; background: none;
-  font: 400 15px/1.5 var(--ui); color: var(--text); min-height: 24px; max-height: 168px; overflow-y: auto;
-}
+.box { width: 100%; margin: 0 auto; padding: 10px 11px 10px 16px; border-radius: 23px; background: light-dark(#f0f2f6,#303337); transition: box-shadow 180ms; }
+.box:focus-within { box-shadow: inset 0 0 0 1px var(--edge); }
+.compose { display: flex; align-items: flex-end; gap: 9px; }
+.compose > button { align-self: center; }
+.field { flex: 1; min-width: 0; display: block; resize: none; border: 0; outline: none; background: none; padding: 0 6px; margin: 9px 0; font: 400 17px/25px var(--ui); color: var(--text); min-height: 25px; max-height: 168px; overflow-y: auto; }
 .field::placeholder { color: var(--text-3); }
-.field:disabled { cursor: not-allowed; }
-
-.row { display: flex; align-items: center; gap: 6px; margin-top: 6px; color: var(--text-3); font-size: 12px; }
-.hint { color: var(--text-3); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.row { display: flex; align-items: center; gap: 6px; }
+.hint { display: block; font-size: 13px; margin: 3px 0 0 8px; color: var(--text-3); }
 
 .send {
-  width: 34px; height: 34px; border-radius: 10px; flex: none; margin-left: auto;
-  background: var(--text); color: var(--bg); display: grid; place-items: center;
+  width: 43px; height: 43px; border-radius: 15px; flex: none; margin-left: auto;
+  background: light-dark(#2866ae, #94c5ff); color: light-dark(white,#102338); display: grid; place-items: center;
   transition: transform 100ms ease-out, background-color 150ms;
 }
 .send:active:not(:disabled) { transform: scale(0.94); }

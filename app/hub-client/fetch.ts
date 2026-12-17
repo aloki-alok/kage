@@ -29,9 +29,9 @@ export async function fetchText(path: string): Promise<string | undefined> {
   }
 }
 
-export async function postJson(path: string, fields: object): Promise<Got> {
+export async function postJson(path: string, fields: object, signal?: AbortSignal): Promise<Got> {
   try {
-    const res = await fetch(path, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(fields) });
+    const res = await fetch(path, { signal, method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(fields) });
     return { status: res.status, body: await bodyOf(res) };
   } catch (e) {
     if (!(e instanceof TypeError)) throw e;

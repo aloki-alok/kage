@@ -44,6 +44,8 @@ export function Composer({ value, placeholder, onChange, onSend, onStop, attach,
     <div className={styles.box} data-offline={offline ? true : undefined} data-drop={dragging || undefined}>
       {dragging && <div className={styles.drop} aria-hidden="true">Drop to attach</div>}
       {attach && <AttachChips attach={attach} />}
+      <div className={styles.compose}>
+      {attach && <AttachMenu attach={attach} offline={Boolean(offline)} />}
       <textarea
         ref={field}
         data-composer={true}
@@ -52,17 +54,18 @@ export function Composer({ value, placeholder, onChange, onSend, onStop, attach,
         value={value}
         placeholder={placeholder}
         aria-label={placeholder}
+        aria-description={hint ?? 'Enter sends. Shift+Enter adds a line.'}
         aria-disabled={offline ? true : undefined}
         onChange={event => onChange(event.target.value)}
         onKeyDown={sendOnEnter}
         onPaste={pasteFiles(attach)}
       />
       <div className={styles.row}>
-        {attach && <AttachMenu attach={attach} offline={Boolean(offline)} />}
-        {hint && <span className={styles.hint}>{hint}</span>}
         {working && onStop && <button type="button" className={styles.stop} onClick={onStop} aria-label="Stop work" aria-keyshortcuts="Meta+." title="Stop work (⌘.)"><Glyph name="stop" />Stop</button>}
-        <button type="button" className={styles.send} onClick={onSend} disabled={!canSend} aria-label="Send" title="Send (Enter)" aria-busy={busy || undefined}>{busy ? <Spinner cell={2} /> : <Glyph name="up" />}</button>
+        <button type="button" className={styles.send} onClick={onSend} disabled={!canSend} aria-label="Send" title="Send (Enter)" aria-busy={busy || undefined}>{busy ? <Spinner cell={2} /> : <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7" /></svg>}</button>
       </div>
+      </div>
+      {hint && <span className={styles.hint}>{hint}</span>}
     </div>
   );
 }

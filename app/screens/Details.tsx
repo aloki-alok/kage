@@ -1,3 +1,4 @@
+import { NextCheck } from './NextCheck.tsx';
 import { logoFor } from '../design/logos.ts';
 import { useEffect, useState, type ReactNode } from 'react';
 import type { AppCard, ChatEntry } from '../../src/core/app-contract.ts';
@@ -37,12 +38,14 @@ export function useSpend() {
 }
 
 function Inbox({ sidebar, needs, cards, onOpen }: { sidebar: Sidebar; needs: readonly SideRow[]; cards: AppCard[]; onOpen: (row: SideRow) => void }) {
+  const upcoming = sidebar.jobs.filter(r => r.info?.kind === 'job' && !r.info.paused && r.mark === 'sched' && (r.info.next ?? 0) > Date.now())
+    .sort((a, b) => a.info!.next! - b.info!.next!)[0];
   const working = sidebar.chats.flatMap(g => g.rows).filter(r => r.mark === 'work');
   const attention = sidebar.kagelets.filter(k => k.mark === 'needs' || k.mark === 'failed');
   const waits = waitsOf(sidebar, needs, cards);
   const spend = useSpend();
   const pausedRows = [...sidebar.kagelets, ...sidebar.jobs].filter(r => r.mark === 'pause');
-  if (!waits.length && !attention.length && !working.length && !pausedRows.length && !spend) return <p className={styles.text}>Nothing needs you right now.</p>;
+  if (!upcoming && !waits.length && !attention.length && !working.length && !pausedRows.length && !spend) return <p className={styles.text}>Nothing needs you right now.</p>;
   return (
     <>
       {waits.length + attention.length > 0 && <PanelSection title="Needs you" aside={String(waits.length + attention.length)}>
@@ -54,9 +57,10 @@ function Inbox({ sidebar, needs, cards, onOpen }: { sidebar: Sidebar; needs: rea
         <Rows rows={attention} onOpen={onOpen} />
         {waits.length > NEEDS_SHOWN && <PanelLine mark="idle">{waits.length - NEEDS_SHOWN} more in your chats on the left</PanelLine>}
       </PanelSection>}
+      {upcoming?.info?.next && <NextCheck at={upcoming.info.next} title={upcoming.title} open={() => onOpen(upcoming)} />}
       {working.length > 0 && <PanelSection title="Working now"><Rows rows={working} onOpen={onOpen} /></PanelSection>}
-      {pausedRows.length > 0 && <PanelSection title="Paused"><Rows rows={pausedRows} onOpen={onOpen} /></PanelSection>}
-      {spend && <PanelSection title="Spend"><Receipt lines={[{ text: 'Today', value: usd(spend.today) }, { text: 'Turns today', value: String(spend.turns) }, ...(spend.average !== undefined ? [{ text: 'Average per turn', value: usd(spend.average) }] : [])]} /></PanelSection>}
+      {pausedRows.length > 0 && <details className={styles.fold}><summary>Paused ({pausedRows.length})</summary><Rows rows={pausedRows} onOpen={onOpen} /></details>}
+      {spend && <details className={styles.fold}><summary>Spend</summary><Receipt lines={[{ text: 'Today', value: usd(spend.today) }, { text: 'Turns today', value: String(spend.turns) }, ...(spend.average !== undefined ? [{ text: 'Average per turn', value: usd(spend.average) }] : [])]} /></details>}
     </>
   );
 }
@@ -148,6 +152,7 @@ function JobDetails({ job }: { job: JobInfo }) {
   const now = Date.now();
   return (
     <>
+      {!job.paused && job.next && job.next > now && <NextCheck at={job.next} />}
       <PanelSection title="Schedule">
         <PanelLine mark={job.paused ? 'pause' : job.trigger ? 'watch' : 'sched'} took={job.next ? `next ${clock(job.next, now)}` : undefined}>{job.paused ? 'Paused' : job.when.replace(/, next .*$/, '')}</PanelLine>
         {job.trigger && <PanelLine mark="watch">{job.trigger}</PanelLine>}
@@ -183,7 +188,7 @@ function KageletDetails({ k }: { k: KageletBrief }) {
       </PanelSection>
       {(k.summary || k.needs) && <PanelSection title="Latest report">{k.summary && <p className={styles.text}>{k.summary}</p>}{k.needs && <PanelLine mark="needs">{k.needs}</PanelLine>}</PanelSection>}
       {info?.objective && <PanelSection title="Goal"><p className={styles.text}>{info.objective}</p></PanelSection>}
-      <PanelSection title="Spend"><Receipt lines={[{ text: 'Today', value: usd(k.costToday) }, { text: '7-day average', value: usd(k.avg7) }, ...(k.model ? [{ text: 'Model', value: k.model }] : [])]} /></PanelSection>
+      <details className={styles.fold}><summary>Spend</summary><Receipt lines={[{ text: 'Today', value: usd(k.costToday) }, { text: '7-day average', value: usd(k.avg7) }, ...(k.model ? [{ text: 'Model', value: k.model }] : [])]} /></details>
       {!read && <PanelLine mark="work">Loading runs…</PanelLine>}
       {info && info.runs.length > 0 && <PanelSection title="Runs">{info.runs.map((r, i) => <PanelLine key={`${r.at}-${i}`} mark={RUN_MARK[r.status]} took={ageLabel(r.at, now)}>{r.report.split('\n')[0]}</PanelLine>)}</PanelSection>}
       {read?.kind === 'failed' && <PanelLine mark="failed">Could not load this kagelet's runs. {read.why}</PanelLine>}
@@ -194,7 +199,7 @@ function KageletDetails({ k }: { k: KageletBrief }) {
   );
 }
 
-const TITLES: Record<SideRow['kind'], string> = { main: 'Inbox', chat: 'This chat', needs: 'This chat', job: 'Job', kagelet: 'Kagelet', connector: 'Connector' };
+const TITLES: Record<SideRow['kind'], string> = { main: 'Follow-up', chat: 'This chat', needs: 'This chat', job: 'Follow-up', kagelet: 'Kagelet', connector: 'Connector' };
 
 export function DetailsPanel(p: { row: SideRow; entries: readonly ChatEntry[]; whole?: boolean; cards: AppCard[]; sidebar: Sidebar; needs?: readonly SideRow[]; onOpen: (row: SideRow) => void; onSteps?: () => void; onClose: () => void }) {
   const { row } = p;

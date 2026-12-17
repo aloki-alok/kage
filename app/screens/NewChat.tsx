@@ -1,0 +1,52 @@
+import { useRef, useState } from 'react';
+import { Dialog } from 'radix-ui';
+import { Composer } from '../design/Composer.tsx';
+import { KageAvatar } from '../design/Avatar.tsx';
+import { Button } from '../design/Button.tsx';
+import { act } from '../hub-client/chat.ts';
+import styles from './Palette.module.css';
+
+export function NewChat({ show, close, started }: { show: boolean; close: () => void; started: (key: string, held?: boolean) => void }) {
+  const [draft, setDraft] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState('');
+  const sending = useRef(false);
+  async function send() {
+    if (!draft.trim() || sending.current) return;
+    sending.current = true;
+    setBusy(true);
+    const uncertain = 'Check your threads before trying again.';
+    try {
+      const result = await act('start', { text: draft.trim() }, AbortSignal.timeout(15000));
+      if (!result.ok || !result.key) {
+        setProblem(result.ok ? uncertain : `${result.why} ${uncertain}`);
+        return;
+      }
+      setDraft('');
+      close();
+      started(result.key, result.held);
+    } catch (error) {
+      setProblem(error instanceof DOMException && error.name === 'TimeoutError' ? `No confirmation yet. ${uncertain}` : `Could not confirm the chat. ${uncertain}`);
+    } finally {
+      sending.current = false;
+      setBusy(false);
+    }
+  }
+  return (
+    <Dialog.Root open={show} onOpenChange={next => { if (!next && !sending.current) close(); }}>
+      <Dialog.Portal>
+        <Dialog.Overlay className={styles.overlay} />
+        <Dialog.Content className={styles.content} onOpenAutoFocus={event => { event.preventDefault(); document.querySelector<HTMLTextAreaElement>('[role="dialog"] [data-composer]')?.focus(); }}>
+          <div className={styles.intro}>
+            <KageAvatar size={42} />
+            <Dialog.Title>New private chat</Dialog.Title>
+            <Dialog.Description>Replies stay in this app.</Dialog.Description>
+          </div>
+          <Composer placeholder="Message Kage…" value={draft} onChange={text => { if (!busy) setDraft(text); setProblem(''); }} onSend={() => void send()} busy={busy} />
+          {problem && <p role="alert">{problem}</p>}
+          <Dialog.Close asChild><Button tone="quiet" disabled={busy}>Cancel</Button></Dialog.Close>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}

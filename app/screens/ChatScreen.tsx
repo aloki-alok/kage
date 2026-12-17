@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Shell, type SideParts } from '../design/Shell.tsx';
+import { KageAvatar } from '../design/Avatar.tsx';
+import { rowTile } from './rowTile.tsx';
 import { CodeBlock } from '../design/Chat.tsx';
 import { Composer } from '../design/Composer.tsx';
 import { IconButton } from '../design/Button.tsx';
@@ -50,7 +52,7 @@ function useStopKeys(working: boolean, stop: () => void) {
   useEffect(() => {
     if (!working) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.isComposing) return;
+      if (event.isComposing || document.querySelector('[role="dialog"]')) return;
       if (!(event.key === '.' && event.metaKey)) return;
       event.preventDefault();
       stop();
@@ -62,12 +64,19 @@ function useStopKeys(working: boolean, stop: () => void) {
 
 const DETAILS_KEY = 'kage.details';
 function useDetailsOpen() {
-  const [open, setOpen] = useState(() => readPref(DETAILS_KEY) === 'open');
+  const preferred = () => matchMedia('(min-width: 1100px)').matches && readPref(DETAILS_KEY) !== 'closed';
+  const [open, setOpen] = useState(preferred);
+  useEffect(() => {
+    const wide = matchMedia('(min-width: 1100px)');
+    const reset = () => setOpen(preferred());
+    wide.addEventListener('change', reset);
+    return () => wide.removeEventListener('change', reset);
+  }, []);
   const set = useCallback((next: boolean) => {
     setOpen(next);
-    writePref(DETAILS_KEY, next ? 'open' : 'closed');
+    if (matchMedia('(min-width: 1100px)').matches) writePref(DETAILS_KEY, next ? 'open' : 'closed');
   }, []);
-  const hide = useCallback(() => setOpen(false), []);
+  const hide = useCallback(() => set(false), [set]);
   return [open, set, hide] as const;
 }
 
@@ -175,7 +184,6 @@ export function ChatScreen({ side, manage, row, sidebar, asks, cards, notes, nam
 
   const waits = useWaits(sidebar, asks, cards, row, key, Boolean(pending), onOpen, onAnswered);
   const questions = waits.questions;
-  const hint = isSlackThreadKey(key) ? 'Private chat with Kage' : working ? 'Enter sends · Shift+Enter new line · ⌘. stops work' : 'Enter to send · Shift+Enter for a new line';
   const waitsNode = <Waits full={waits.full} pointers={waits.pointers} answered={Boolean(pending && questions.length)} done={waits.done} row={row} inboxState={waits.inboxState} onInbox={waits.inboxAct} onOpen={onOpen} onAnsweredCard={waits.advanceAfterCard} draft={draft} chatKey={key} onPick={text => { setDrafts(d => ({ ...d, [key]: text })); requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('[data-composer]')?.focus()); }} />;
   const spend = useSpend();
   const troubleRows = sidebar.connectors.filter(c => c.meta === 'trouble');
@@ -196,11 +204,12 @@ export function ChatScreen({ side, manage, row, sidebar, asks, cards, notes, nam
     <Shell
       side={side}
       title={title}
-      sub={sub}
+      identity={row.kind === 'main' ? <KageAvatar size={34} /> : rowTile(row)}
+      sub={row.kind === 'needs' ? sub : undefined}
       tools={<>{more}{toggle}</>}
       composer={<>
         {troubleLine && <div className={styles.statusbar} role="alert">{troubleLine}</div>}
-        <Composer value={draft} onChange={v => setDrafts(d => ({ ...d, [key]: v }))} onSend={() => void tell()} onStop={stop} attach={attach} working={working} busy={send.sending} hint={offline ? undefined : hint} placeholder={questions.length && !pending ? 'Answer Kage' : row.kind === 'main' ? 'Ask kage to do something' : 'Reply to Kage'} offline={offline} focusOn={key} />
+        <Composer value={draft} onChange={v => setDrafts(d => ({ ...d, [key]: v }))} onSend={() => void tell()} onStop={stop} attach={attach} working={working} busy={send.sending} hint={!offline && isSlackThreadKey(key) ? "Private chat with Kage" : undefined} placeholder={questions.length && !pending ? 'Answer Kage' : row.kind === 'main' ? 'Message Kage…' : 'Reply to Kage'} offline={offline} focusOn={key} />
       </>}
       panel={panel}
       panelOpen={panelOpen}

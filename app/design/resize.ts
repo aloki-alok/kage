@@ -2,7 +2,7 @@ export type Pane = { min: number; max: number; fallback: number };
 export type Edge = 'left' | 'right';
 
 export const SIDE: Pane = { min: 220, max: 420, fallback: 276 };
-export const PANEL: Pane = { min: 280, max: 560, fallback: 352 };
+export const PANEL: Pane = { min: 280, max: 560, fallback: 320 };
 export const CHAT_MIN = 360;
 
 const clamp = (pane: Pane, px: number, room = Infinity) => Math.round(Math.max(pane.min, Math.min(pane.max, room, px)));
