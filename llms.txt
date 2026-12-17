@@ -74,3 +74,10 @@ When the owner writes “I’ll review the build tomorrow” in the Mac app, Kag
 It returns to the main app chat on the first check from 9 am in the owner’s time zone.
 A clear weekday or a future YYYY-MM-DD date within 30 days also works.
 Leave the work with the owner unless they delegate it. Avoid creating a second reminder for the same promise.
+
+## Missing reports and failed probes on main
+
+A scheduled Kagelet on the Agent SDK gets a reminder on its next run if it has not reported. Check what already ran before repeating work.
+Three scheduled deliveries without a report trigger one private app note once the Kagelet is idle. Rate-limit retries do not count.
+Kage also groups recent probe refusals and persistent failures in the app. Use `kage schedule view <id>` to investigate.
+Check the changed files before approving a probe. Missing reports alone do not show that a Kagelet did no work.
