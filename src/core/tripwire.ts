@@ -3,7 +3,7 @@ import type { Shadow } from './shadow.ts'
 
 export type Probe = { command: string; pins: Record<string, string>; ignore: string[]; reads: string[]; writes: string[] }
 export type FollowUp = { source: string; event: 'change' | 'failure' | 'recovery' | 'report'; created?: number; baseline?: string; reason?: string; sentAt?: number }
-export type JobState = { follow?: FollowUp; appRetry?: { attempts: number; after?: number }; missing?: string[]; notedAt?: number; shadow?: Shadow; replaces?: string; fp?: string; last?: string; fails: number; refused?: string; undelivered?: true; blocked?: number; pending?: { text: string; f: Record<string, string | number>; tries: number; dm?: true } }
+export type JobState = { unreported?: number; healthNote?: 'silent' | 'stopped' | 'failing'; follow?: FollowUp; appRetry?: { attempts: number; after?: number }; missing?: string[]; notedAt?: number; shadow?: Shadow; replaces?: string; fp?: string; last?: string; fails: number; refused?: string; undelivered?: true; blocked?: number; pending?: { text: string; f: Record<string, string | number>; tries: number; dm?: true } }
 export type Trigger =
   | { kind: 'probe'; probe: Probe }
   | { kind: 'channel'; channel: string; match?: string; bots: boolean }
@@ -113,16 +113,18 @@ export type Wake = { before?: string; after: string } | { context: string }
 export function decide(state: JobState, run: { ok: boolean; out: string; fp: string; err?: string; refused?: string }, probe: Probe, o: { failPing: number; lineMax: number }): { state: JobState; wake?: Wake; ping?: string } {
   if (run.refused) {
     const ping = run.refused === state.refused ? undefined : `A tripwire probe is stopped: ${probe.command}\n${run.refused}\nFix: add a file the probe reads to reads, a file it writes to writes, or approve the probe again.`
-    return { state: { ...state, refused: run.refused }, ...(ping && { ping }) }
+    return { state: { ...state, fails: 0, refused: run.refused }, ...(ping && { ping }) }
   }
   if (!run.ok) {
-    const fails = state.fails + 1
+    const { refused, ...failing } = state
+    if (refused) delete failing.pending
+    const fails = (refused ? 0 : state.fails) + 1
     const why = firstLine(run.err ?? '') || firstLine(run.out)
-    return { state: { ...state, fails }, ...(fails === o.failPing && { ping: `A tripwire probe failed ${fails} times in a row: ${probe.command}${why && `\nError: ${why}`}` }) }
+    return { state: { ...failing, fails }, ...(fails === o.failPing && { ping: `A tripwire probe failed ${fails} times in a row: ${probe.command}${why && `\nError: ${why}`}` }) }
   }
   const after = normalize(run.out, probe.ignore, o.lineMax)
   const fp = run.fp
-  const { refused: _, ...kept } = state
+  const { refused: _, pending: _pending, blocked: _blocked, undelivered: _undelivered, ...kept } = state
   const next = { ...kept, fp, last: after, fails: 0 }
   const verdict = verdictOf(run.out)
   if (verdict) return { state: next, ...verdict.wake && { wake: { context: verdict.context ?? '{}' } } }

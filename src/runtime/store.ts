@@ -183,9 +183,15 @@ function schedulesOf(db: DatabaseSync) {
       .run(s.id, s.key, s.cron, s.prompt, s.recurring ? 1 : 0, s.fromOwner ? 1 : 0, s.byOwner ? 1 : null, s.created, s.lastFired, s.ends ?? null, s.lane ? 1 : null, s.trigger ? JSON.stringify(s.trigger) : null, s.needs?.length ? JSON.stringify(s.needs) : null, s.model ?? null, s.objective ? JSON.stringify(objectiveLines(s.objective)) : null, s.appReply ? 1 : null, initial ? JSON.stringify(initial) : null)
   },
   schedules: (): Schedule[] => (db.prepare('select * from schedules order by created').all() as Record<string, any>[]).map(toSchedule),
-  tuneSchedule(id: string, cron: string, trigger: Trigger, resetBaseline: boolean) {
-    db.prepare('update schedules set cron = ?, trigger = ? where id = ?').run(cron, JSON.stringify(trigger), id)
-    if (resetBaseline) { const { fp: _f, last: _l, ...kept } = this.jobState(id); this.setJobState(id, kept) }
+  tuneSchedule(id: string, cron: string, trigger: Trigger, reset: false | 'baseline' | 'command') {
+    if (!reset) {
+      db.prepare('update schedules set cron = ?, trigger = ? where id = ?').run(cron, JSON.stringify(trigger), id)
+      return
+    }
+    const { fp: _f, last: _l, ...kept } = this.jobState(id)
+    const { pending, refused, healthNote, blocked, undelivered, ...rest } = kept
+    const state = reset === 'command' ? { ...rest, fails: 0 } : kept
+    db.prepare('update schedules set cron = ?, trigger = ?, job_state = ? where id = ?').run(cron, JSON.stringify(trigger), JSON.stringify(state), id)
   },
   setPrompt(id: string, prompt: string) { db.prepare('update schedules set prompt = ? where id = ?').run(prompt, id) },
   fired(id: string, at: number) { db.prepare('update schedules set last_fired = ? where id = ?').run(at, id) },

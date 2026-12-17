@@ -22,6 +22,10 @@ export function recordReport(store: Store, key: string) {
   const name = key.split('#side-kagelet-')[1]
   if (!name) return
   for (const job of store.schedules()) {
+    if (job.key === key && job.id === 'kagelet-' + name) {
+      const { unreported, ...state } = store.jobState(job.id)
+      if (unreported) store.setJobState(job.id, state)
+    }
     if (!job.appReply || job.recurring) continue
     const state = store.jobState(job.id), w = state.follow
     if (w?.event === 'report' && w.source === name && !w.reason) store.setJobState(job.id, { ...state, follow: { ...w, reason: 'observed' } })
