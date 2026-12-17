@@ -201,3 +201,24 @@ test("a reply the owner gave is saved from their words, and the hub writes it to
   assert.match(readFileSync(join(own, 'owner-replies.md'), 'utf8'), /^- "Friday works if the build is green"$/m)
   assert.match(readFileSync(join(own, 'MEMORY.md'), 'utf8'), /\[owner-replies\]\(owner-replies\.md\)/)
 })
+
+test('a shared DM keeps app promises private when the nightly review runs', () => {
+  const root = mkdtempSync(join(tmpdir(), 'kage-dreams-'))
+  const store = openStore(':memory:'), rows: string[][] = []
+  const due = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10)
+  const quote = "I'll check the private build tomorrow"
+  const line = (content: string) => JSON.stringify({ type: 'user', message: { content } })
+  writeFileSync(join(root, 's.jsonl'), [line('From the owner, typed in the Kage app: ' + quote), line("Task from Sam: I'll call support tomorrow")].join('\n'))
+  store.saveSessions({ dm: 's' })
+  store.save('dream-threads', ['dm'])
+  const d = dreams({ dir: root, code: root, title: 'Kage', botDm: 'DTEST', mem: { own: root, owner: root }, project: root, kagelets: root, kmem: {} as never, hasSdk: true,
+    store, ledgers: { events: () => [], text: () => rows.map(r => ['at', ...r].join('\t')).join('\n'), add: (_n: string, r: string[]) => void rows.push(r) } as never,
+    placeOf: k => k, paused: () => false, quiet: () => true, deliver: () => 'sent', toSession: () => 'sent', limits: () => DREAM_LIMITS })
+  const promises = [{ key: 'dm', quote, what: 'review private build', due }, { key: 'dm', quote: "I'll call support tomorrow", what: 'call support', due }]
+  promises.push({ key: 'dm', quote: "private build tomorrow I'll call support", what: 'merged messages', due })
+  const result = d.lessons({ lessons: [], promises })
+  d.lessons({ lessons: [], promises })
+  assert.deepEqual(rows.map(r => r[0]), ['app', 'open'])
+  assert.ok(!result.includes('private build'))
+  store.close()
+})

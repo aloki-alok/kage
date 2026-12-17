@@ -1,6 +1,6 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { checkPromises, duePromises, promiseNote, promiseRow, type OwnerPromise } from '../promises.ts'
+import { appCommitment, appPromiseRow, appPromises, appShownRow, checkPromises, duePromises, promiseNote, promiseRow, type OwnerPromise } from '../promises.ts'
 import { ownerText } from '../owner-words.ts'
 import { OWNER_MID_TURN, quoteMessage, taskLine } from '../gate.ts'
 import { fileLines } from '../slack-files.ts'
@@ -119,4 +119,20 @@ describe('a promise comes back in the daily note on its day (#855)', () => {
     assert.match(note, /"I'll check it tomorrow"/)
     assert.equal(promiseNote([], k => k), undefined)
   })
+})
+
+test('a dated first-person commitment uses the owner calendar and rejects uncertain words', () => {
+  const now = Date.parse('2026-12-31T21:00:00Z')
+  const read = (text: string) => appCommitment('dm', text, now, 'Asia/Kolkata')
+  assert.equal(read("I'll review the build tomorrow.")?.due, '2027-01-02')
+  assert.equal(read('I will check the queue on Monday')?.due, '2027-01-04')
+  assert.equal(read('I’ll send the report on 2027-01-12')?.what, 'send the report')
+  for (const text of ["I'll check next Friday", "I'll review the update by Friday", 'I might look tomorrow', "I'll probably send it tomorrow", "I'll do it if approved tomorrow", "I'll review tomorrow?", "Sam: I'll review the PR tomorrow", "I'll check the PR on 2027-02-30", "I will not work tomorrow", "I'll review the PR tomorrow at noon"]) assert.equal(read(text), undefined, text)
+})
+
+test('a private promise is shown once per date and never enters the general digest', () => {
+  const p = { key: 'dm', quote: "I'll review the draft tomorrow", what: 'review the draft', due: '2027-01-02' }
+  const log = [appPromiseRow(p), appPromiseRow(p), appShownRow(p), appPromiseRow({ ...p, due: '2027-01-04' })].map(r => ['at', ...r].join('\t')).join('\n')
+  assert.deepEqual(duePromises(log, '2027-01-05'), [])
+  assert.deepEqual(appPromises(log, '2027-01-05').map(x => x.due), ['2027-01-04'])
 })

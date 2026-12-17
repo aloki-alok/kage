@@ -1,3 +1,4 @@
+import { typedInApp } from './task.ts'
 import { ownerQuoted, taskBody } from './chat.ts'
 import { ownerWords } from './trust.ts'
 
@@ -11,17 +12,23 @@ function contentText(c: unknown): string | undefined {
   return texts.length ? texts.join('\n') : undefined
 }
 
-export function ownerText(lines: string[]): string {
-  const out: string[] = []
+export function ownerMessages(lines: string[]) {
+  const out: { text: string; app: boolean }[] = []
   for (const raw of lines) {
     let r: { type?: string; message?: { content?: unknown } }
     try { r = JSON.parse(raw) } catch { continue }
     const content = r.type === 'user' ? contentText(r.message?.content) : undefined
     if (content === undefined) continue
     const body = taskBody(content), words = ownerWords(body)
-    out.push(...words === undefined ? [] : [words], ...ownerQuoted(body))
+    const app = body.startsWith(typedInApp(''))
+    if (words !== undefined) out.push({ text: words, app })
+    for (const text of ownerQuoted(body)) out.push({ text, app })
   }
-  return out.join('\n')
+  return out
+}
+
+export function ownerText(lines: string[]): string {
+  return ownerMessages(lines).map(m => m.text).join('\n')
 }
 
 export function ownerQuoteRefusal(owner: Record<string, string>, key: string, quote: string): string | undefined {

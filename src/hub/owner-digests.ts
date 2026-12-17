@@ -1,7 +1,8 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { dailyDue, expiredWaiting, grantsLine, heldLine } from '../core/ledgers.ts'
 import { inboxItems, inboxNote } from '../core/inbox.ts'
-import { duePromises, promiseNote, shownRow } from '../core/promises.ts'
+import { hourIn } from '../core/owner-profile.ts'
+import { appPromises, appShownRow, calendarDay, reminderZone, duePromises, promiseNote, shownRow } from '../core/promises.ts'
 import { mentionNote, unrepliedMentions } from '../core/mentions.ts'
 import { proposalLine, proposals, receiptLine } from '../core/trust.ts'
 import { retro, retroDue } from '../core/retro.ts'
@@ -11,10 +12,23 @@ import type { Store } from '../runtime/store.ts'
 
 const readFile = (f: string) => { try { return readFileSync(f, 'utf8') } catch { return '' } }
 
-export function ownerDigests(o: { dir: string; ledgers: Ledgers; store: Store; placeOf: (key: string) => string; costTracked: boolean; expireHours: () => number; notify:(text: string) => Promise<boolean>; claudeLogin?: () => Promise<ClaudeLogin | undefined> }) {
+type PrivateNotes = { zone: () => string; save: (text: string, at: number) => boolean }
+
+function remindInApp(app: PrivateNotes, ledgers: Ledgers, now: number) {
+  const zone = reminderZone(app.zone())
+  if (hourIn(now, zone) < 9) return
+  const today = calendarDay(now, zone)
+  for (const p of appPromises(ledgers.text('promises'), today)) {
+    const day = p.due === today ? 'today' : p.due
+    if (app.save(`You planned to ${p.what} (${day}).`, now)) ledgers.add('promises', appShownRow(p))
+  }
+}
+
+export function ownerDigests(o: { app?: PrivateNotes; dir: string; ledgers: Ledgers; store: Store; placeOf: (key: string) => string; costTracked: boolean; expireHours: () => number; notify:(text: string) => Promise<boolean>; claudeLogin?: () => Promise<ClaudeLogin | undefined> }) {
   const DAILY = `${o.dir}/daily-sent`, RETRO = `${o.dir}/retro-sent`
   return {
     async dailyNote(now: number) {
+      if (o.app) remindInApp(o.app, o.ledgers, now)
       const today = dailyDue(now, readFile(DAILY).trim() || undefined)
       if (!today) return
       const hours = o.expireHours(), tsv = o.ledgers.text('waiting')

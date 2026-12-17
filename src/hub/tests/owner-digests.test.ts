@@ -167,3 +167,23 @@ describe('the daily note warns before the Claude login ends', () => {
     assert.match(notes[0]!, /saved before Kage counted its year.*Run claude setup-token, then kage login/)
   })
 })
+
+test('private commitments retry in the app after a failed save even when the general digest already went out', async () => {
+  const dir = mkdtempSync(`${tmpdir()}/app-digest-`)
+  const ledgers = openLedgers(dir)
+  ledgers.add('promises', ['app', 'dm', '2026-11-10', 'read the draft', "I'll read the draft tomorrow"])
+  const posts: string[] = [], saved: string[] = []
+  let ready = false, attempts = 0
+  const d = ownerDigests({ dir, ledgers, store: fakeStore(), placeOf: k => k, costTracked: false, expireHours: () => 72,
+    notify: async text => { posts.push(text); return true },
+    app: { zone: () => 'America/New_York', save: text => { attempts++; if (ready) saved.push(text); return ready } } })
+  await d.dailyNote(now)
+  assert.equal(attempts, 0)
+  await d.dailyNote(Date.parse('2026-11-10T14:00:00Z'))
+  assert.equal(attempts, 1)
+  ready = true
+  await d.dailyNote(Date.parse('2026-11-10T14:10:00Z'))
+  await d.dailyNote(Date.parse('2026-11-10T14:20:00Z'))
+  assert.deepEqual(saved, ['You planned to read the draft (today).'])
+  assert.ok(!posts.join('').includes('draft'))
+})

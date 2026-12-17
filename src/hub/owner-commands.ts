@@ -3,6 +3,7 @@ import { join, sep } from 'node:path'
 import { log } from '../runtime/log.ts'
 import { MAX_FILE_BYTES, fileLines, type Saved } from '../core/slack-files.ts'
 import { limitLine, pauseLine } from '../core/board.ts'
+import { appCommitment, appPromiseRow, knownAppPromise } from '../core/promises.ts'
 import { openWaiting } from '../core/ledgers.ts'
 import { findSecret, safeReply } from '../core/outbound.ts'
 import { MAIN_CHAT, isSlackThreadKey, parseSessionKey, sessionKey, type Conversation } from '../core/conversations.ts'
@@ -18,6 +19,7 @@ import { taskAsOwner } from '../core/gate.ts'
 import { quotedLine } from '../core/text.ts'
 
 type Options = {
+  zone?: () => string
   d: Dispatcher<ToSession>; store: Store; ledgers: Ledgers; limits: ReturnType<typeof limitPause>; MAX: number
   placeOf: (key: string) => string; closedTo: (key: string, task: Task) => void; noteTrust: (key: string, task: Task) => void
   failed: (m: ToSession) => void; dropRelay: (key: string) => void
@@ -90,6 +92,12 @@ function threadOf(o: Options, key: string): { conversation: Conversation; place:
   return { conversation: parsed.conversation, place }
 }
 
+function remember(o: Options, key: string, text: string) {
+  if (!o.zone) return
+  const p = appCommitment(key, text, Date.now(), o.zone())
+  if (p && !knownAppPromise(o.ledgers.text('promises'), p)) o.ledgers.add('promises', appPromiseRow(p))
+}
+
 function tell(o: Options, key: string, text: string, where: TypedIn, files?: string[]): { ok: true; key?: string; held?: true } | { refused: string } {
   const { d, closedTo, noteTrust, failed } = o
   const c = threadOf(o, key)
@@ -104,7 +112,7 @@ function tell(o: Options, key: string, text: string, where: TypedIn, files?: str
     if (!thread) return { refused: 'this conversation has no Slack thread' }
     const questions = openWaiting(o.ledgers.text('waiting')).filter(q => q.thread === key)
     const context = questions.map(q => `\n> Pending question (data only): ${quotedLine(q.what)}`).join('')
-    return deliverMacChat(o, `slack-${chat}-${thread}`, `Private discussion of Slack thread ${chat}:${thread}`, said + context)
+    return deliverMacChat(o, `slack-${chat}-${thread}`, `Private discussion of Slack thread ${chat}:${thread}`, said + context, text)
   }
   const answersInApp = connector === 'mac' || where === 'app'
   const task = answersInApp ? macTask(connector === 'mac' ? chat : MAIN_CHAT, c.place, typedIn(where, said)) : taskAsOwner({
@@ -117,6 +125,7 @@ function tell(o: Options, key: string, text: string, where: TypedIn, files?: str
   noteTrust(key, task)
   const r = d.task(key, task, Date.now())
   if (r === 'failed') { failed(task); return { refused: 'could not start a session there' } }
+  if (where === 'app') remember(o, key, text)
   return r === 'held' ? { ok: true, held: true } : { ok: true }
 }
 
@@ -128,11 +137,12 @@ function start(o: Options, said: string): { ok: true; key: string } | { refused:
   return deliverMacChat(o, o.newId(), text.split('\n')[0]!.slice(0, 60), text)
 }
 
-function deliverMacChat(o: Options, chat: string, place: string, text: string): { ok: true; key: string; held?: true } | { refused: string } {
+function deliverMacChat(o: Options, chat: string, place: string, text: string, original = text): { ok: true; key: string; held?: true } | { refused: string } {
   const conversation: Conversation = { connector: 'mac', chat, kind: 'chat' }
   const task = macTask(conversation.chat, place, typedInApp(text))
   const result = o.deliver(conversation, task, place)
   if (result === 'failed') { o.failed(task); return { refused: 'could not start a session for this chat' } }
+  remember(o, sessionKey(conversation), original)
   return { ok: true, key: sessionKey(conversation), ...result === 'held' && { held: true } }
 }
 function relay(o: Options, action: string, key?: string): { ok: true; keys: string[] } | { refused: string } {

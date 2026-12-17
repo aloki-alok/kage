@@ -4,8 +4,9 @@ import { log } from '../runtime/log.ts'
 import { selfReview } from '../core/ledgers.ts'
 import { chatText, dreamDue, dreamTask, openFlags, stalledResults, threadsSince, workResultLines, type Dismissal, type DreamLimits, type DreamSend, type Trend, type WorkResult } from '../core/dream.ts'
 import { applyLessons, writeNote } from '../runtime/dream-lessons.ts'
-import { checkPromises, promiseRow, type OwnerPromise } from '../core/promises.ts'
-import { ownerText } from '../core/owner-words.ts'
+import { MAIN_CHAT } from '../core/conversations.ts'
+import { appPromiseRow, knownAppPromise, checkPromises, promiseRow, type OwnerPromise } from '../core/promises.ts'
+import { ownerMessages, ownerText, plain } from '../core/owner-words.ts'
 import { checkReplies, REPLIES_NOTE, repliesNote, replyRow, type ReplyPattern } from '../core/reply-patterns.ts'
 import { dreamInput, dreamsDue, kageletDreamTask } from '../core/kagelets/memory.ts'
 import { kageletRows } from '../core/kagelets/kagelet.ts'
@@ -88,14 +89,31 @@ const kept = (what: string, items: { why?: string; label: string }[]) => {
 function keepOwnerWords(o: Options, promises: OwnerPromise[], replies: ReplyPattern[]): string[] {
   if (!promises.length && !replies.length) return []
   const sessions = o.store.sessions(), keys = (o.store.load(THREADS) ?? []) as string[]
-  const owner = Object.fromEntries(keys.flatMap(k => sessions[k] ? [[k, ownerText(readFile(`${o.project}/${sessions[k]}.jsonl`).split('\n'))]] : []))
+  const owner: Record<string, string> = Object.create(null)
+  let main: ReturnType<typeof ownerMessages> = []
+  for (const key of keys) {
+    if (!sessions[key]) continue
+    const lines = readFile(`${o.project}/${sessions[key]}.jsonl`).split('\n')
+    if (key !== MAIN_CHAT) owner[key] = ownerText(lines)
+    else {
+      main = ownerMessages(lines)
+      owner[key] = main.map(m => m.text).join('\n')
+    }
+  }
+  const matches = (x: OwnerPromise) => main.filter(m => plain(m.text).includes(plain(x.quote)))
+  const privateChat = (x: OwnerPromise) => x.key.startsWith('mac:') || x.key === MAIN_CHAT && matches(x).some(m => m.app)
+  promises = promises.filter(x => x.key !== MAIN_CHAT || matches(x).length > 0)
+  const label = (x: OwnerPromise) => privateChat(x) ? 'private app reminder' : x.what
   const p = checkPromises(promises, owner, { today: new Date().toISOString().slice(0, 10), known: o.ledgers.text('promises') })
-  for (const x of p.kept) o.ledgers.add('promises', promiseRow(x))
+  for (const x of p.kept) {
+    if (knownAppPromise(o.ledgers.text('promises'), x)) continue
+    o.ledgers.add('promises', privateChat(x) ? appPromiseRow(x) : promiseRow(x))
+  }
   const r = checkReplies(replies, owner, o.ledgers.text('reply-patterns'))
   for (const x of r.kept) o.ledgers.add('reply-patterns', replyRow(x))
   if (r.kept.length) writeNote(o.mem.own, REPLIES_NOTE, repliesNote(o.ledgers.text('reply-patterns')), 'how the owner answers teammates, from their own words')
   return [
-    ...promises.length ? kept('promises', [...p.kept.map(x => ({ label: `${x.what} (${x.due})` })), ...p.dropped.map(d => ({ label: d.promise.what, why: d.why }))]) : [],
+    ...promises.length ? kept('promises', [...p.kept.map(x => ({ label: `${label(x)} (${x.due})` })), ...p.dropped.map(d => ({ label: label(d.promise), why: d.why }))]) : [],
     ...replies.length ? kept('replies', [...r.kept.map(x => ({ label: x.asked })), ...r.dropped.map(d => ({ label: d.reply.asked, why: d.why }))]) : [],
   ]
 }
