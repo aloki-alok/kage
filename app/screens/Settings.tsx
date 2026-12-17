@@ -8,7 +8,7 @@ import { Segmented } from '../design/Segmented.tsx';
 import { Switch } from '../design/Switch.tsx';
 import { TextField } from '../design/TextField.tsx';
 import { OwnerAvatar, GlyphTile, KageAvatar } from '../design/Avatar.tsx';
-import { cleanName, cleanPhone, phoneProblem } from '../design/firstrun.ts';
+import { NAME_MAX, cleanName, cleanPhone, phoneProblem } from '../design/firstrun.ts';
 import { e164, type Channel, type SettingsView } from '../hub-client/settings.ts';
 import type { Runner } from '../hub-client/health.ts';
 import { ageLabel } from '../hub-client/sidebar.ts';
@@ -116,7 +116,7 @@ function ShadowGroup({ view, change, saving }: { view: SettingsView; change: Cha
     <FormGroup title="Your shadow">
       <FormRow lead={<KageAvatar size={44} />} label={view.kageName} description="Its icon shows on every reply" />
       <FormRow label="Name" description="The name your team tags in Slack and GitHub. Applies when kage is quiet.">
-        <TextField disabled={saving} label="Your shadow's name" value={name} maxLength={21} onChange={e => setName(cleanName(e.target.value))} onBlur={save} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
+        <TextField disabled={saving} label="Your shadow's name" value={name} maxLength={NAME_MAX} onChange={e => setName(cleanName(e.target.value))} onBlur={save} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
       </FormRow>
     </FormGroup>
   );
@@ -156,7 +156,7 @@ function AppearanceGroup() {
   );
 }
 
-type SettingsProps = { side: SideParts; settings: SettingsState; runner: Runner; checking: boolean; onCheck: () => void; onWelcome: () => void };
+type SettingsProps = { side: SideParts; settings: SettingsState; runner: Runner; checking: boolean; onCheck: () => void; onWelcome: (mode: 'preview' | 'review' | 'setup') => void };
 
 const SECTION_VALUES = ['you', 'kage', 'look'] as const;
 type Section = (typeof SECTION_VALUES)[number];
@@ -216,8 +216,14 @@ export function Settings({ side, settings, runner, checking, onCheck, onWelcome 
             <div id="settings-look" className={styles.anchor}>
               <AppearanceGroup />
               <FormGroup title="Welcome">
+                <FormRow label="Review open work" description="Choose accounts to check for unfinished commitments in a private chat.">
+                  <Button onClick={() => onWelcome('review')}>Review</Button>
+                </FormRow>
+                <FormRow label="Finish setup" description="Check where Kage reaches you and test notifications.">
+                  <Button onClick={() => onWelcome('setup')}>Set up</Button>
+                </FormRow>
                 <FormRow label="Show the welcome again" description="Go through the first-run steps again. Nothing is saved.">
-                  <Button onClick={onWelcome}>Show</Button>
+                  <Button onClick={() => onWelcome('preview')}>Show</Button>
                 </FormRow>
               </FormGroup>
             </div>

@@ -1,3 +1,7 @@
+import { validName } from '../../src/core/app-contract.ts';
+import { reviewRequest, sources } from '../hub-client/first-run.ts';
+import { Switch } from '../design/Switch.tsx';
+import { notifyPermission, requestTest } from '../host/alerts.ts';
 import { useState, type KeyboardEvent } from 'react';
 import { GlyphTile, KageAvatar, LogoTile } from '../design/Avatar.tsx';
 import { Button } from '../design/Button.tsx';
@@ -8,7 +12,7 @@ import { logoFor } from '../design/logos.ts';
 import { REACH, USE, type Account } from '../hub-client/accounts.ts';
 import type { RowEnd } from '../hub-client/connectors.ts';
 import { Spinner } from '../design/Mark.tsx';
-import { cleanName, cleanPhone, heroPieces, phoneProblem, shadowName } from '../design/firstrun.ts';
+import { NAME_MAX, cleanName, cleanPhone, heroPieces, phoneProblem, shadowName } from '../design/firstrun.ts';
 import { nextTab } from '../design/tabs-math.ts';
 import styles from './FirstRun.module.css';
 
@@ -41,15 +45,17 @@ export function Hello({ onNext }: { onNext: () => void }) {
 }
 
 export function NameStep({ name, onName, onNext }: { name: string; onName: (value: string) => void; onNext: () => void }) {
+  const valid = !name || validName(name);
   return (
     <div className={styles.step}>
       <div className={styles.preview}><Cast text={shadowName(name)} size="name" /></div>
       <Head title="Name your shadow" lead="This is the name your team tags in Slack and GitHub." />
       <label className={styles.field}>
         <span>Name</span>
-        <input autoFocus onFocus={event => event.target.select()} maxLength={20} autoComplete="off" spellCheck={false} value={name} onChange={event => onName(cleanName(event.target.value))} onKeyDown={event => { if (event.key === 'Enter') onNext(); }} />
+        <input autoFocus onFocus={event => event.target.select()} maxLength={NAME_MAX} autoComplete="off" spellCheck={false} value={name} onChange={event => onName(cleanName(event.target.value))} onKeyDown={event => { if (valid && event.key === 'Enter') onNext(); }} />
       </label>
-      <div className={styles.acts}><Next onClick={onNext} /></div>
+      {!valid && <p className={styles.problem} role="alert">Start with a letter and use at least two characters.</p>}
+      <div className={styles.acts}><Next onClick={() => { if (valid) onNext(); }} /></div>
     </div>
   );
 }
@@ -97,22 +103,29 @@ export function HomeStep({ name, home, onHome, phone, fromWhere, onPhone, onNext
   );
 }
 
-type NotifyProps = { name: string; home: Home; allowed: boolean; onAllow: () => void; onNext: () => void };
+type NotifyProps = { name: string; home: Home; preview: boolean; onNext: (allowed: boolean) => void };
 
-export function NotifyStep({ name, home, allowed, onAllow, onNext }: NotifyProps) {
-  const who = shadowName(name);
+export function NotifyStep({ name, home, preview, onNext }: NotifyProps) {
+  const [test, setTest] = useState<'idle' | 'busy' | 'sent' | 'failed'>('idle');
   const app = home === 'app';
+  async function send() {
+    setTest('busy');
+    const sent = preview || await requestTest();
+    setTest(sent ? 'sent' : 'failed');
+  }
+  const hint = notifyPermission() === 'native' ? 'Check System Settings → Notifications → Kage.' : 'Check notification permissions for this site.';
   return (
     <div className={styles.step}>
-      <Head title={app ? 'Let it tap you on the shoulder' : 'Notifications stay off'} lead={app ? `Get an alert when ${who} needs your answer while the app is in the background.` : `${who} will message you in your Slack DM. This app still shows every ask.`} />
-      <div className={styles.demo}>
-        <div className={styles.notice} data-on={allowed || undefined}>
-          <KageAvatar size={38} />
-          <div className={styles.noticeText}><b>{who} needs you<span>now</span></b><p>Merge the fix for workflow 1313?</p></div>
-        </div>
-      </div>
+      <KageAvatar size={54} />
+      <Head title={app ? 'Check your notifications' : 'Notifications stay off'} lead={app ? 'Look for a Kage test banner outside this window. Only confirm if you see it.' : `${shadowName(name)} will message you in your Slack DM. This app still shows every ask.`} />
+      {app && test === 'failed' && <p role="alert" className={styles.problem}>Could not send the test. {hint}</p>}
+      {app && test === 'sent' && <p role="status" className={styles.lead}>{preview ? 'Preview only. No banner was sent.' : hint}</p>}
       <div className={styles.acts}>
-        {app ? <><Button tone="primary" size="large" disabled={allowed} onClick={onAllow}>{allowed ? 'Enabled' : 'Allow notifications'}</Button><Button size="large" onClick={onNext}>Not now</Button></> : <Next onClick={onNext} />}
+        {app ? <>
+          {test === 'sent' && <Button tone="primary" size="large" onClick={() => onNext(true)}>I saw it</Button>}
+          <Button tone={test === 'sent' ? 'plain' : 'primary'} size="large" busy={test === 'busy'} onClick={() => void send()}>{test === 'idle' ? 'Send a test' : 'Try again'}</Button>
+          <Button size="large" disabled={test === 'busy'} onClick={() => onNext(false)}>Turn off notifications</Button>
+        </> : <Next onClick={() => onNext(false)} />}
       </div>
     </div>
   );
@@ -133,7 +146,8 @@ function AccountRow({ a, state, end, onConnect, onLink }: RowProps) {
       <span className={styles.state}>
         {state === 'on' && <><Glyph name="done" />Done</>}
         {state === 'busy' && <><Spinner cell={3} />Waiting <Button tone="quiet" size="small" onClick={() => onConnect(a.id)}>Cancel</Button></>}
-        {state === 'off' && end && 'button' in end && <Button onClick={() => (end.button.action === 'link' ? onLink() : onConnect(a.id))}>{end.button.label}</Button>}
+        {state === 'off' && end && 'button' in end && end.button.action === 'disconnect' && <span>Connected</span>}
+        {state === 'off' && end && 'button' in end && end.button.action !== 'disconnect' && <Button onClick={() => (end.button.action === 'link' ? onLink() : onConnect(a.id))}>{end.button.label}</Button>}
         {state === 'off' && end && 'word' in end && <span className={styles.soon}>{end.word}</span>}
       </span>
     </div>
@@ -155,28 +169,43 @@ export function ConnectStep({ name, states, ends, why, onConnect, onLink, onNext
   );
 }
 
-const TASKS = ['Tell me what changed in my repos this week', 'Summarize my unread mail from today', 'Watch my Stripe account for failed payments'];
+type TaskProps = { connected: string[]; finishing: boolean; why?: string; onFinish: (task: string) => void };
 
-type TaskProps = { name: string; task: string; onTask: (task: string) => void; finishing: boolean; why?: string; onFinish: () => void };
-
-export function TaskStep({ name, task, onTask, finishing, why, onFinish }: TaskProps) {
-  const who = shadowName(name);
+export function TaskStep({ connected, finishing, why, onFinish }: TaskProps) {
+  const [selected, setSelected] = useState<string[]>([]);
+  const [drafts, setDrafts] = useState(false);
+  const [custom, setCustom] = useState(false);
+  const [task, setTask] = useState('');
+  const options = sources.filter(s => connected.includes(s.id));
+  const start = () => onFinish(custom ? task : reviewRequest(connected, selected, drafts));
   return (
     <div className={styles.step}>
-      <Head title={`Give ${who} a first task`} lead="Pick one, or write your own." />
-      <div className={styles.tasks}>
-        {TASKS.map((t, i) => (
-          <button key={t} type="button" className={styles.task} aria-pressed={task === t} onClick={() => onTask(t)}>
-            <span>0{i + 1}</span>{t}<Glyph name="next" />
-          </button>
-        ))}
-      </div>
-      <label className={styles.field}>
-        <span>Or your own</span>
-        <input autoComplete="off" placeholder={`Ask ${who} to do something`} value={TASKS.includes(task) ? '' : task} onChange={event => onTask(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') onFinish(); }} />
-      </label>
+      <Head title={custom ? 'Start a private chat' : 'What’s still open?'} lead={custom ? 'Give Kage a task in the app.' : 'Kage will check the past week and bring up to five items to a private chat. You decide what to keep, change or skip.'} />
+      {custom ? <label className={styles.field}>
+        <span>Your task</span>
+        <input autoFocus autoComplete="off" value={task} onChange={event => setTask(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && task.trim() && !event.nativeEvent.isComposing) start(); }} />
+      </label> : <div className={styles.review}>
+        <div className={styles.source}>
+          <KageAvatar size={34} />
+          <div><b>Kage</b><p>Memory and pending work</p></div>
+          <Glyph name="done" />
+        </div>
+        {options.map(s => <div key={s.id} className={styles.source}>
+          <AccountIcon icon={s.id} />
+          <div><b>{s.title}</b><p>{s.scope}</p></div>
+          <Switch label={s.title} checked={selected.includes(s.id)} onChange={on => setSelected(old => on ? [...old, s.id] : old.filter(id => id !== s.id))} />
+        </div>)}
+        <div className={styles.source}>
+          <div><b>Prepare drafts after I choose</b><p>{drafts ? 'Drafts stay in this chat. Nothing gets sent.' : 'Kage will ask before drafting anything.'}</p></div>
+          <Switch label="Prepare drafts" checked={drafts} onChange={setDrafts} />
+        </div>
+      </div>}
       {why && <p className={styles.problem} role="alert">{why}</p>}
-      <div className={styles.acts}><Button tone="primary" size="large" busy={finishing} onClick={onFinish}>Start<Glyph name="next" /></Button></div>
+      <div className={styles.acts}>
+        <Button tone="primary" size="large" busy={finishing} disabled={custom && !task.trim()} onClick={start}>{custom ? 'Start chat' : 'Review my work'}</Button>
+        <Button size="large" disabled={finishing} onClick={() => setCustom(!custom)}>{custom ? 'Review open work' : 'Write a task'}</Button>
+        <Button tone="quiet" size="large" disabled={finishing} onClick={() => onFinish('')}>Skip</Button>
+      </div>
     </div>
   );
 }

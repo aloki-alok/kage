@@ -1,7 +1,7 @@
 export const STEPS = ['hello', 'name', 'home', 'notify', 'connect', 'task'] as const
 export type StepName = (typeof STEPS)[number]
 
-const NAME_MAX = 20
+export const NAME_MAX = 21
 const SETTLE_MS = 280
 
 export const cleanName = (raw: string) => raw.toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, NAME_MAX)
