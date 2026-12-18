@@ -64,12 +64,25 @@ function clipped(): string[] {
   }).map(el => `${named(el)} "${(el.textContent ?? '').trim().slice(0, 30)}"`);
 }
 
+function seen(el: Element): { top: number; bottom: number; left: number; right: number } {
+  const box = el.getBoundingClientRect();
+  let top = box.top, bottom = box.bottom;
+  for (let up = el.parentElement; up; up = up.parentElement) {
+    if (getComputedStyle(up).overflowY === 'visible') continue;
+    const clip = up.getBoundingClientRect();
+    top = Math.max(top, clip.top);
+    bottom = Math.min(bottom, clip.bottom);
+  }
+  return { top, bottom, left: box.left, right: box.right };
+}
+
 function crowded(): string[] {
   const buttons = [...document.querySelectorAll('button, a, [role=button]')].filter(shown);
   const near: string[] = [];
   for (const el of texts(document)) {
     const own = el.closest('button, a, [role=button]');
-    const t = el.getBoundingClientRect();
+    const t = seen(el);
+    if (t.bottom <= t.top) continue;
     for (const b of buttons) {
       if (b === own || b.contains(el) || (own && own.contains(b))) continue;
       const r = b.getBoundingClientRect();
@@ -107,7 +120,7 @@ function collect(): Found {
   return { styles: textStyles(), offScale: offScale(), ...icons(), clipped: clipped(), crowded: crowded(), sideEdges: edges(document.querySelector('nav[aria-label=Chats]')), chatEdges: edges(document.querySelector('[data-scroller]')) };
 }
 
-const PAGE_SCRIPT = `(() => { const SPACING = ${JSON.stringify(SPACING)}; ${[shown, named, texts, textStyles, offScale, icons, clipped, crowded, edges, collect].map(String).join('\n')}; return collect(); })()`;
+const PAGE_SCRIPT = `(() => { const SPACING = ${JSON.stringify(SPACING)}; ${[shown, named, texts, textStyles, offScale, icons, clipped, seen, crowded, edges, collect].map(String).join('\n')}; return collect(); })()`;
 
 async function audit(page: Page, run: Run): Promise<Found> {
   await page.setViewportSize({ width: run.width, height: run.width < 720 ? 844 : 800 });
