@@ -116,7 +116,7 @@ function troubleOf(problem: ChatState['problem'], sendProblem: string | undefine
 function useOpenWork(key: string) {
   const [open, setOpen] = useState<string>();
   useEffect(() => setOpen(undefined), [key]);
-  return [open, (k: string) => setOpen(now => (now === k ? undefined : k))] as const;
+  return [open, setOpen] as const;
 }
 
 export function ChatScreen({ side, manage, row, sidebar, asks, cards, notes, names, onOpen, onAnswered, onConnectors, runnerFix, hubOffline }: Props) {

@@ -1,15 +1,14 @@
 import { useState } from 'react';
 import type { ChatItem } from '../hub-client/chat.ts';
-import { workView } from './work-view.ts';
+import { clickWork, workView } from './work-view.ts';
 
-export function useWorkOpen(items: ChatItem[], open: string | undefined, onOpen: (key: string) => void) {
+export function useWorkOpen(items: ChatItem[], open: string | undefined, onOpen: (key: string | undefined) => void) {
   const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
-  const lastWorkKey = [...items].reverse().find(i => i.kind === 'work')?.key;
   const view = workView(items, open, closed);
   const onWork = (key: string) => {
-    if (open === undefined && key === lastWorkKey && !closed.has(key)) { setClosed(s => new Set(s).add(key)); return; }
-    setClosed(s => { if (!s.has(key)) return s; const next = new Set(s); next.delete(key); return next; });
-    onOpen(key);
+    const next = clickWork(items, { open, closed }, key);
+    setClosed(next.closed);
+    if (next.open !== open) onOpen(next.open);
   };
   return { view, onWork };
 }
