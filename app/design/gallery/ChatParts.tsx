@@ -1,20 +1,19 @@
 import { useState } from 'react';
 import { ChatList, type ListState } from '../ChatList.tsx';
-import { PinnedRow } from '../ListRow.tsx';
+import { HomeButton } from '../ListRow.tsx';
 import { KageAvatar } from '../Avatar.tsx';
-import { Badge } from '../Badge.tsx';
 import { StepsLine } from '../Steps.tsx';
 import { DecisionCard } from '../Decision.tsx';
 import { Composer } from '../Composer.tsx';
 import { useAttachments } from '../useAttachments.ts';
 import { ChatProblem, KageTurn, TurnSkeleton } from '../Thread.tsx';
 import { longRun, manyRows, recentRows, runSteps } from './fixtures.ts';
-import { toRow } from './kinds.tsx';
+import { toRow } from './rows.ts';
 import { Block } from './Block.tsx';
 import styles from './components.module.css';
 
 const none = () => undefined;
-const pinned = <PinnedRow lead={<KageAvatar size={28} />} name="Kage" note={<Badge tone="needs">1 decision</Badge>} onSelect={none} />;
+const home = <HomeButton mark={<KageAvatar size={20} />} name="Kage" count={1} countLabel="1 decision" onSelect={none} />;
 const LISTS: { title: string; state: ListState }[] = [
   { title: 'Ready, a 60-character title', state: { kind: 'ready', rows: recentRows.map(toRow) } },
   { title: '200 rows', state: { kind: 'ready', rows: manyRows.map(toRow) } },
@@ -29,7 +28,7 @@ function Lists() {
       <div className={styles.grid3}>
         {LISTS.map(list => (
           <div key={list.title} className={styles.side} aria-label={list.title}>
-            <ChatList pinned={pinned} state={list.state} current="r3" empty="Nothing here yet. Chats, Slack threads and checks show up here as Kage works." onSelect={none} onSearch={none} onNewChat={none} onRetry={none} />
+            <ChatList home={home} state={list.state} current="r3" empty="Nothing here yet. Chats, Slack threads and checks show up here as Kage works." onSelect={none} onSearch={none} onNewChat={none} onRetry={none} />
           </div>
         ))}
       </div>

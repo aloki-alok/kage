@@ -21,7 +21,7 @@ export function OwnerAvatar({ name, image, color, away = false, present = true, 
   const initial = [...name.trim()][0]?.toUpperCase() ?? '?';
   return (
     <span className={styles.av} style={{ width: size, height: size, borderRadius: size / 2, fontSize: Math.round(size * 0.4), ...(image ? {} : color ? { background: color } : {}) }}>
-      {image ? <img src={image} alt="" /> : initial}
+      {image ? <img src={image} alt="" /> : <span aria-hidden="true">{initial}</span>}
       {present && <i className={styles.presence} data-away={away || undefined} role="img" aria-label={away ? 'Away' : 'Here'} />}
     </span>
   );

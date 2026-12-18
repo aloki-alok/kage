@@ -1,18 +1,37 @@
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { useDrawerSwipe } from './useDrawerSwipe.ts';
+import { useEdgeDrag, type Edge } from './useEdgeDrag.ts';
+import { SIDE_NARROWEST, SIDE_WIDEST } from './side-width.ts';
+import { Tooltip } from './Tooltip.tsx';
 import styles from './Frame.module.css';
 
-type FrameProps = { side: ReactNode; children: ReactNode; sideOpen?: boolean; onSideClose?: () => void };
+export type { Edge } from './useEdgeDrag.ts';
 
-export function Frame({ side, children, sideOpen, onSideClose }: FrameProps) {
-  const swipe = useDrawerSwipe(sideOpen ? onSideClose : undefined);
-  const dragging = swipe.shift !== undefined;
+type FrameProps = { side: ReactNode; children: ReactNode; sideOpen?: boolean; onSideClose?: () => void; edge?: Edge };
+
+function EdgeHandle({ edge }: { edge: Edge }) {
+  const drag = useEdgeDrag(edge);
   return (
-    <div className={styles.frame} data-side={sideOpen === undefined ? undefined : sideOpen ? 'open' : 'closed'}>
-      <div ref={swipe.ref} className={styles.side} data-dragging={dragging || undefined} style={dragging ? { transform: `translateX(${swipe.shift}px)` } : undefined}>{side}</div>
+    <Tooltip text={edge.label} side="right">
+      <div
+        className={styles.edge} role="separator" tabIndex={0} aria-orientation="vertical" aria-label={edge.label}
+        aria-valuemin={SIDE_NARROWEST} aria-valuemax={SIDE_WIDEST} aria-valuenow={edge.side.collapsed ? 0 : edge.side.width}
+        data-dragging={drag.dragging || undefined} data-resizing={drag.resizing || undefined} {...drag.handle}
+      />
+    </Tooltip>
+  );
+}
+
+export function Frame({ side, children, sideOpen, onSideClose, edge }: FrameProps) {
+  const swipe = useDrawerSwipe(sideOpen ? onSideClose : undefined);
+  const swiping = swipe.shift !== undefined;
+  const style = edge && ({ '--side-w': `${edge.side.width}px` } as CSSProperties);
+  return (
+    <div className={styles.frame} style={style} data-side={sideOpen === undefined ? undefined : sideOpen ? 'open' : 'closed'} data-collapsed={edge?.side.collapsed || undefined}>
+      <div ref={swipe.ref} className={styles.side} data-dragging={swiping || undefined} style={swiping ? { transform: `translateX(${swipe.shift}px)` } : undefined}>{side}</div>
+      {edge && <EdgeHandle edge={edge} />}
       {onSideClose && <button type="button" className={styles.backdrop} aria-label="Close the sidebar" tabIndex={-1} onClick={onSideClose} />}
       <main className={styles.main}>{children}</main>
     </div>
   );
 }
-

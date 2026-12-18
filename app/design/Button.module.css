@@ -1,7 +1,7 @@
 .button {
   height: var(--ctl-h); padding: 0 var(--s-4); border-radius: var(--r-full);
   display: inline-flex; gap: var(--s-2); align-items: center; justify-content: center;
-  font: 500 var(--t-body)/1 var(--ui); white-space: nowrap; flex: none;
+  font: 500 var(--t-body)/20px var(--ui); white-space: nowrap; flex: none;
   background: var(--text); color: var(--bg); box-shadow: none;
   transition: background-color 150ms var(--ease), color 150ms var(--ease), box-shadow 150ms var(--ease), transform 100ms var(--ease);
 }
@@ -12,7 +12,7 @@
 .button[data-tone=destructive] { background: var(--danger); color: var(--on-danger); }
 .button[data-tone=inverse] { background: color-mix(in oklab, var(--bg) 14%, transparent); color: var(--bg); }
 
-.button[data-size=sm], .button[data-size=small] { height: 32px; padding: 0 var(--s-3); font-size: 13px; gap: 6px; }
+.button[data-size=sm], .button[data-size=small] { height: 32px; padding: 0 var(--s-3); }
 .button[data-size=large] { height: 44px; padding: 0 var(--s-5); }
 .button[data-size=icon] { width: var(--ctl-h); padding: 0; }
 

@@ -1,11 +1,30 @@
-.frame { display: grid; grid-template-columns: var(--side-w) minmax(0, 1fr); height: 100dvh; background: var(--bg); color: var(--text); font: 400 var(--t-body)/1.5 var(--ui); overflow: hidden; }
+.frame { position: relative; display: grid; grid-template-columns: var(--side-w) minmax(0, 1fr); height: 100dvh; background: var(--bg); color: var(--text); font: 400 var(--t-body)/20px var(--ui); overflow: hidden; }
 .side { min-height: 0; min-width: 0; border-right: 1px solid var(--hair); }
 .main { display: grid; grid-template-rows: var(--bar-h) minmax(0, 1fr) auto; min-height: 0; min-width: 0; }
 .backdrop { display: none; }
+.edge { display: none; }
 @media (min-width: 720px) {
-  .frame[data-side=closed] { grid-template-columns: minmax(0, 1fr); }
-  .frame[data-side=closed] .side { display: none; }
-  .frame[data-side=closed] [data-head] { padding-left: 80px; }
+  .frame { transition: grid-template-columns 320ms var(--spring); }
+  .frame:has(.edge[data-resizing]) { transition: none; }
+  .frame:has(.edge[data-dragging]) { cursor: col-resize; user-select: none; }
+  .side { overflow: hidden; }
+  .side > * { min-width: var(--side-w); }
+  .frame[data-collapsed] { grid-template-columns: 0px minmax(0, 1fr); }
+  .frame[data-collapsed] .side { visibility: hidden; transition: visibility 0s linear 320ms; }
+  .frame[data-collapsed] [data-head] { padding-left: 80px; }
+  .edge {
+    display: block; position: absolute; inset: 0 auto 0 calc(var(--side-w) - 3px); z-index: var(--z-panel); width: 6px;
+    cursor: col-resize; touch-action: none; outline: none;
+  }
+  .edge::after { content: ""; position: absolute; inset: 0 auto 0 2px; width: 1px; background: transparent; transition: background-color 150ms var(--ease); }
+  .edge:focus-visible::after, .edge[data-dragging]::after { background: var(--ring); }
+  .frame[data-collapsed] .edge { left: 0; }
+}
+@media (min-width: 720px) and (hover: hover) and (pointer: fine) {
+  .edge:hover::after { background: var(--text-3); }
+}
+@media (min-width: 720px) and (prefers-reduced-motion: reduce) {
+  .frame { transition: none; }
 }
 
 @media (max-width: 719px) {

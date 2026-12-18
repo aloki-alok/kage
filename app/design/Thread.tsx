@@ -18,6 +18,10 @@ export function ChatHead({ title, sub, onDetails, tools, lead }: { title?: strin
   );
 }
 
+export function DrawerOnly({ children }: { children: ReactNode }) {
+  return <span className={styles.drawerOnly}>{children}</span>;
+}
+
 export function Column({ children, busy = false }: { children: ReactNode; busy?: boolean }) {
   return <div className={styles.scroller} data-scroller><div className={styles.column} aria-busy={busy || undefined}>{children}</div></div>;
 }

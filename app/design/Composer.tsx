@@ -23,7 +23,8 @@ const tallest = 168;
 export function Composer({ value, placeholder, onChange, onSend, onStop, attach, hint, working = false, busy = false, offline, focusOn }: ComposerProps) {
   const field = useRef<HTMLTextAreaElement>(null);
   useEffect(() => { if (focusOn !== undefined) field.current?.focus(); }, [focusOn]);
-  const canSend = !offline && !busy && (value.trim().length > 0 || (attach?.files.length ?? 0) > 0);
+  const filled = value.trim().length > 0 || (attach?.files.length ?? 0) > 0;
+  const canSend = !offline && !busy && filled;
   const dragging = useDropFiles(attach, Boolean(offline));
 
   useLayoutEffect(() => {
@@ -61,7 +62,7 @@ export function Composer({ value, placeholder, onChange, onSend, onStop, attach,
       />
       <div className={styles.row}>
         {working && onStop && <button type="button" className={styles.stop} onClick={onStop} aria-label="Stop work" aria-keyshortcuts="Meta+." title="Stop work (⌘.)"><Stop size={14} weight="fill" />Stop</button>}
-        <button type="button" className={styles.send} onClick={onSend} disabled={!canSend} aria-label="Send" title="Send (Enter)" aria-busy={busy || undefined}><ArrowUp size={16} weight="bold" aria-hidden="true" /></button>
+        <button type="button" className={styles.send} onClick={onSend} disabled={!canSend} data-hidden={!filled || Boolean(offline) || undefined} aria-label="Send" title="Send (Enter)" aria-busy={busy || undefined}><ArrowUp size={16} weight="bold" aria-hidden="true" /></button>
       </div>
       </div>
     </div>

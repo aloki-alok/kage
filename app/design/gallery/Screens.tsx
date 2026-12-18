@@ -1,20 +1,20 @@
 import { useState, type ReactNode } from 'react';
 import { DotsThree, SidebarSimple } from '@phosphor-icons/react';
-import { Frame } from '../Frame.tsx';
+import { Frame, type Edge } from '../Frame.tsx';
+import { readSide, type Side } from '../side-width.ts';
 import { ChatList, type ListState } from '../ChatList.tsx';
-import { OwnerRow, PinnedRow } from '../ListRow.tsx';
+import { HomeButton, OwnerRow } from '../ListRow.tsx';
 import { KageAvatar, OwnerAvatar } from '../Avatar.tsx';
-import { Badge } from '../Badge.tsx';
 import { IconButton } from '../Button.tsx';
-import { ChatEmpty, ChatHead, ChatProblem, Column, ComposerDock, KageTurn, OwnerTurn, TurnSkeleton } from '../Thread.tsx';
+import { ChatEmpty, ChatHead, DrawerOnly, ChatProblem, Column, ComposerDock, KageTurn, OwnerTurn, TurnSkeleton } from '../Thread.tsx';
 import { StepsLine } from '../Steps.tsx';
 import { DecisionCard } from '../Decision.tsx';
 import { Composer } from '../Composer.tsx';
 import { TooltipProvider } from '../Tooltip.tsx';
 import { useAttachments } from '../useAttachments.ts';
 import { longRun, manyRows, recentRows, runSteps } from './fixtures.ts';
-import { toRow } from './kinds.tsx';
-import { Attachments } from '../Chat.tsx';
+import { toRow } from './rows.ts';
+import { Attachments, Markdown } from '../Chat.tsx';
 import { chartShot, fakeFile, reportPdf } from './pictures.ts';
 
 export type ScreenName = 'main' | 'thread' | 'loading' | 'empty' | 'failed' | 'many' | 'files';
@@ -67,8 +67,7 @@ function ThreadChat() {
       <OwnerTurn>Refund for order 88213 came back twice. Can you check what happened and fix it?</OwnerTurn>
       <KageTurn>
         <StepsLine summary="Read the order and 2 refund events" took="9 s" steps={runSteps} />
-        <p>Stripe sent the refund webhook twice, 4 seconds apart, and the handler did not check the event id. I refunded nothing new. The customer got 2 emails but 1 refund.</p>
-        <p>I opened a pull request that skips an event id it has already seen.</p>
+        <Markdown text={'Stripe sent the refund webhook twice, 4 seconds apart, and the handler did not check the `event.id`. I refunded nothing new:\n\n1. The customer got 2 emails.\n2. The card got 1 refund.\n\nI opened a pull request that skips an event id it has already seen.'} />
       </KageTurn>
       <OwnerTurn>Thanks. Tell #support it is handled.</OwnerTurn>
       <KageTurn><StepsLine summary="Posted 1 reply in #support" took="2 s" steps={[{ id: 'p1', title: 'Posted in #support', output: 'Refund 88213 was sent once. The second email was a duplicate. Fix in review.' }]} /><p>Done. I replied in the thread.</p></KageTurn>
@@ -87,10 +86,13 @@ const SCREENS: Record<ScreenName, { list: ListState; current?: string; title?: s
 };
 
 function useSide() {
+  const params = new URLSearchParams(location.search);
   const narrow = matchMedia('(max-width: 719px)').matches;
-  const [open, setOpen] = useState(() => !narrow || new URLSearchParams(location.search).get('side') === 'open');
-  const lead = open ? undefined : <IconButton label="Show the sidebar" onClick={() => setOpen(true)}><SidebarSimple size={18} /></IconButton>;
-  return { open, lead, hide: () => setOpen(false) };
+  const [open, setOpen] = useState(() => !narrow || params.get('side') === 'open');
+  const [layout, setLayout] = useState<Side>(() => ({ ...readSide(undefined), collapsed: params.get('side') === 'collapsed' }));
+  const lead = open ? undefined : <DrawerOnly><IconButton label="Show the sidebar" onClick={() => setOpen(true)}><SidebarSimple size={18} /></IconButton></DrawerOnly>;
+  const edge: Edge = { side: layout, label: layout.collapsed ? 'Drag to show the list, or press ⌃⌘S' : 'Drag to resize the list. ⌃⌘S hides it', onChange: next => setLayout(next) };
+  return { open, lead, edge, hide: () => setOpen(false) };
 }
 
 export function Screen({ name }: { name: ScreenName }) {
@@ -98,12 +100,11 @@ export function Screen({ name }: { name: ScreenName }) {
   const [draft, setDraft] = useState('');
   const attach = useAttachments(name === 'files' ? { start: { files: [fakeFile('dialer-logs-tuesday.zip', 8_400_000, 'application/zip')], uploads: [0.42] } } : {});
   const side = useSide();
-  const decisions = name === 'main' ? <Badge tone="needs">1 decision</Badge> : undefined;
-  const pinned = <PinnedRow lead={<KageAvatar size={28} />} name="Kage" note={decisions} current={!screen.current} onSelect={none} />;
+  const home = <HomeButton mark={<KageAvatar size={20} />} name="Kage" count={name === 'main' ? 1 : 0} countLabel="1 decision" current={!screen.current} onSelect={none} />;
   const owner = <OwnerRow avatar={<OwnerAvatar name="Sam Rivera" size={28} />} name="Sam Rivera" note="Kage is on" onSettings={none} />;
   return (
     <TooltipProvider>
-      <Frame sideOpen={side.open} onSideClose={side.hide} side={<ChatList pinned={pinned} foot={owner} state={screen.list} current={screen.current} empty="Nothing here yet. Chats, Slack threads and checks show up here as Kage works." onSelect={none} onSearch={none} onNewChat={none} onHide={side.hide} onRetry={none} />}>
+      <Frame sideOpen={side.open} onSideClose={side.hide} edge={side.edge} side={<ChatList home={home} foot={owner} state={screen.list} current={screen.current} empty="Nothing here yet. Chats, Slack threads and checks show up here as Kage works." onSelect={none} onSearch={none} onNewChat={none} onRetry={none} />}>
         <ChatHead {...(screen.title ? { title: screen.title, onDetails: none } : { title: 'Kage' })} lead={side.lead} tools={<IconButton label="More"><DotsThree size={18} /></IconButton>} />
         <Column busy={name === 'loading'}>{screen.body}</Column>
         <ComposerDock><Composer value={draft} placeholder={screen.title ? 'Reply to Kage' : 'Message Kage'} onChange={setDraft} onSend={none} attach={attach} {...(screen.problem && { offline: 'Kage is not running' })} /></ComposerDock>

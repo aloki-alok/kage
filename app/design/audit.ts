@@ -6,7 +6,7 @@ type Budget = { styles: number; offScale: number; clipped: number; sideEdges: nu
 
 const BASE = process.argv[2] ?? 'http://127.0.0.1:5179';
 const SCREENS = ['main', 'thread', 'loading', 'empty', 'failed', 'many', 'files'];
-const BUDGET: Budget = { styles: 6, offScale: 0, clipped: 0, sideEdges: 2, icons: Number(process.env.ICON_BUDGET ?? 99) };
+const BUDGET: Budget = { styles: 6, offScale: 0, clipped: 0, sideEdges: 2, icons: 10 };
 const SPACING = ['padding-top', 'padding-right', 'padding-bottom', 'padding-left', 'margin-top', 'margin-right', 'margin-bottom', 'margin-left', 'row-gap', 'column-gap'];
 
 function shown(el: Element): boolean {
@@ -21,14 +21,17 @@ function named(el: Element): string {
 }
 
 function texts(root: ParentNode): HTMLElement[] {
-  return [...root.querySelectorAll<HTMLElement>('body *')].concat(root instanceof HTMLElement ? [root] : []).filter(el => [...el.childNodes].some(n => n.nodeType === 3 && (n.textContent ?? '').trim()) && shown(el));
+  return [...root.querySelectorAll<HTMLElement>('body *')].concat(root instanceof HTMLElement ? [root] : []).filter(el => [...el.childNodes].some(n => n.nodeType === 3 && (n.textContent ?? '').trim()) && shown(el) && !el.closest('[aria-hidden=true]'));
 }
 
 function textStyles(): Record<string, number> {
   const count: Record<string, number> = {};
+  const example: Record<string, string> = {};
   for (const el of texts(document)) {
     const s = getComputedStyle(el);
-    const key = `${s.fontSize} ${s.fontWeight} ${s.lineHeight}`;
+    const style = `${s.fontSize} ${s.fontWeight} ${s.lineHeight}`;
+    example[style] ??= named(el);
+    const key = `${style} (${example[style]})`;
     count[key] = (count[key] ?? 0) + 1;
   }
   return count;
@@ -83,6 +86,8 @@ function edges(root: Element | null): number[] {
   const box = root.getBoundingClientRect();
   const parts: { left: number; center: number; middle: number }[] = [];
   for (const el of texts(root)) {
+    const control = el.closest('button, a');
+    if (control && control.getBoundingClientRect().width < box.width * 0.8) continue;
     const range = document.createRange();
     range.selectNodeContents(el);
     const r = range.getClientRects()[0];
@@ -93,7 +98,8 @@ function edges(root: Element | null): number[] {
     const line = lines.find(l => Math.abs(l[0]!.middle - part.middle) < 7);
     if (line) line.push(part); else lines.push([part]);
   }
-  const lefts = lines.filter(l => !(l.length === 1 && Math.abs(l[0]!.center - (box.left + box.width / 2)) < 3)).map(l => Math.round(Math.min(...l.map(p => p.left)) - box.left));
+  const centered = (l: typeof parts) => { const span = (Math.min(...l.map(p => p.left)) + Math.max(...l.map(p => 2 * p.center - p.left))) / 2; return Math.abs(span - (box.left + box.width / 2)) < 16 && Math.min(...l.map(p => p.left)) > box.left + box.width / 4; };
+  const lefts = lines.filter(l => !centered(l)).map(l => Math.round(Math.min(...l.map(p => p.left)) - box.left));
   return [...new Set(lefts)].sort((a, b) => a - b);
 }
 

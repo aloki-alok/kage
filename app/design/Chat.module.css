@@ -1,7 +1,7 @@
 .bubble {
   margin: 0 0 0 auto; width: fit-content; max-width: 80%;
-  background: var(--well); color: var(--text); padding: 10px 14px; border-radius: var(--r-md);
-  font: 400 var(--t-chat)/1.6 var(--ui); overflow-wrap: anywhere; white-space: pre-wrap;
+  background: var(--well); color: var(--text); padding: var(--s-3) var(--s-4); border-radius: var(--r-md);
+  font: 400 var(--t-chat)/24px var(--ui); overflow-wrap: anywhere; white-space: pre-wrap;
 }
 
 .attachments { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: end; gap: var(--s-2); min-width: 0; }
@@ -20,9 +20,9 @@
 .threadMore[open] { display: grid; gap: 6px; }
 @media (hover: hover) and (pointer: fine) { .threadMore summary:hover { color: var(--text-2); } }
 
-.prose { font-size: 17px; line-height: 1.58; text-wrap: pretty; overflow-wrap: break-word; }
+.prose { font: 400 var(--t-chat)/24px var(--ui); text-wrap: pretty; overflow-wrap: break-word; }
 .prose p { margin-bottom: 12px; white-space: pre-line; }
-.prose ul, .prose ol { margin: 0 0 12px; padding-left: 1.3em; }
+.prose ul, .prose ol { margin: 0 0 12px; padding-left: var(--s-5); }
 .prose li { margin-bottom: 4px; }
 .prose li::marker { color: var(--text-3); }
 .prose strong, .heading { font-weight: 600; }
@@ -31,19 +31,19 @@
 .prose a:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: var(--r-sm); }
 .mdQuote { margin: 0 0 12px; padding-left: 12px; border-left: 3px solid var(--hair); color: var(--text-2); }
 .mdQuote > :last-child { margin-bottom: 0; }
-.prose code { font-family: var(--mono); font-size: 0.86em; background: var(--fill); padding: 1px 5px; border-radius: var(--r-sm); }
+.prose code { font: 400 var(--t-sm)/16px var(--mono); background: var(--fill); padding: 0 var(--s-1); border-radius: var(--r-sm); }
 
 .tableWrap { overflow-x: auto; margin: 0 0 12px; }
-.table { border-collapse: collapse; width: 100%; font-size: 13px; }
-.table th, .table td { border: 0.5px solid var(--hair); padding: 6px 10px; text-align: left; vertical-align: top; }
+.table { border-collapse: collapse; width: 100%; font: 400 var(--t-body)/20px var(--ui); }
+.table th, .table td { border: 0.5px solid var(--hair); padding: var(--s-2) var(--s-3); text-align: left; vertical-align: top; }
 .table th { color: var(--text-2); font-weight: 500; }
 
-.mention { color: var(--text-2); background: var(--fill); border-radius: var(--r-sm); padding: 0 3px; }
+.mention { color: var(--text-2); background: var(--fill); border-radius: var(--r-sm); padding: 0 var(--s-1); }
 
 .code {
-  font: 400 12.5px/1.6 var(--mono); background: var(--well);
+  font: 400 var(--t-sm)/16px var(--mono); background: var(--well);
   border: 0.5px solid var(--hair); border-radius: var(--r-lg);
-  padding: 12px 14px; margin: 2px 0 14px; white-space: pre; overflow-x: auto;
+  padding: var(--s-3) var(--s-4); margin: var(--s-1) 0 var(--s-4); white-space: pre; overflow-x: auto;
 }
 .code code { background: none; padding: 0; font-size: inherit; }
 .code[data-wrap] { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 320px; overflow-y: auto; }

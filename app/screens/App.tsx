@@ -27,6 +27,7 @@ import { Settings } from './Settings.tsx';
 import { useSettings } from './useSettings.ts';
 import type { SideRow } from '../hub-client/sidebar.ts';
 import { commandKey, onMac } from '../host/keys.ts';
+import { useSideLayout } from './useSideLayout.ts';
 import styles from './App.module.css';
 
 function Body({ health, trouble, checking, onRetry }: { health: Health | undefined; trouble?: string; checking: boolean; onRetry: () => void }) {
@@ -51,7 +52,6 @@ const TROUBLE_RECHECK_MS = 5_000;
 const DOWN_RECHECK_MS = 4_000;
 const READY_RECHECK_MS = 15_000;
 const UNKNOWN: Runner = { state: 'unknown' };
-const NARROW = '(max-width: 719px)';
 const EMPTY: Sidebar = { pinned: MAIN_ROW, needs: [], chats: [], known: [], jobs: [], kagelets: [], connectors: [], archived: [] };
 
 function findRow(sidebar: Sidebar, id: string | undefined): SideRow | undefined {
@@ -175,18 +175,6 @@ function useSettingsShortcut(openSettings: () => void) {
   }, [openSettings]);
 }
 
-function useSidebarVisibility(view: string) {
-  const [hidden, setHidden] = useState(() => matchMedia(NARROW).matches || readPref('kage.side') === 'hidden');
-  useEffect(() => {
-    const mobile = matchMedia(NARROW);
-    const reset = () => setHidden(mobile.matches || readPref('kage.side') === 'hidden');
-    if (mobile.matches) setHidden(true);
-    mobile.addEventListener('change', reset);
-    return () => mobile.removeEventListener('change', reset);
-  }, [view]);
-  return [hidden, setHidden] as const;
-}
-
 function useChatOpener(sidebar: Sidebar | undefined, waits: readonly Wait[], open: (row: SideRow) => void) {
   const [pending, setPending] = useState<string>();
   useEffect(() => {
@@ -238,15 +226,14 @@ export function App() {
   const ready = health?.kind === 'ready';
   const [openedChat] = useState(() => new URLSearchParams(location.search).has('open'));
   const [welcome, setWelcome] = useState<'preview' | 'review' | 'setup' | 'closed' | undefined>(() => new URLSearchParams(location.search).get('first-run') === 'preview' ? 'preview' : undefined);
-  const [sideHidden, setSideHidden] = useSidebarVisibility(view);
-  const setHidden = (hidden: boolean) => { setSideHidden(hidden); if (!matchMedia(NARROW).matches) writePref('kage.side', hidden ? 'hidden' : 'shown'); };
+  const layout = useSideLayout(view);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const newChat = () => { if (!showWelcome && ready) setCreating(true); };
   const manage = useManage();
 
   const { row, setOpenRow } = useSelectedRow(sidebar, complete);
-  const open = (next: SideRow & { opening?: true }) => { if (matchMedia(NARROW).matches) setSideHidden(true); setView('row'); setOpenRow(next); writePref('kage.open', rowId(next)); };
+  const open = (next: SideRow & { opening?: true }) => { layout.closeDrawer(); setView('row'); setOpenRow(next); writePref('kage.open', rowId(next)); };
   const showWelcome = welcome !== 'closed' && (welcome || (settings.loaded && !settings.loadFailed && !readPref('kage.welcomed') && !openedChat));
   useAlerts(raw, complete, inboxCards, notes, waits.length, settings.loaded && !settings.loadFailed && settings.view.notifications, runner, view === 'row' && !showWelcome && !creating ? row?.key ?? '' : '');
   function closeWelcome(key?: string, held?: boolean, later = false) {
@@ -267,7 +254,7 @@ export function App() {
   const side = sideParts({
     sidebar: sidebar ?? EMPTY, decisions: waits.length, complete: Boolean(sidebar) && complete, manage, onNew: newChat, onSearch: () => setPaletteOpen(true),
     awayLabel: settings.view.away.on ? 'Away' : undefined, selected: view !== 'row' || !row ? undefined : rowId(row), onSelect: open,
-    ownerName: settings.view.ownerName, onSettings: () => setView('settings'), hidden: sideHidden, onShow: () => setHidden(false), onHide: () => setHidden(true),
+    ownerName: settings.view.ownerName, onSettings: () => setView('settings'), hidden: layout.hidden, onShow: () => layout.setHidden(false), onHide: () => layout.setHidden(true), edge: layout.edge,
   });
 
   const hubOffline = health?.kind === 'signed-out' ? 'The app is signed out. Run kage app in your terminal to sign in again.' : health?.kind === 'closed' ? 'The app stopped. Run kage app in your terminal to open it again.' : undefined;
