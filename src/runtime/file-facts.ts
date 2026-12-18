@@ -29,8 +29,8 @@ function headOf(path: string): Uint8Array {
 function factsOfOne(top: string, ref: string): FileFacts | undefined {
   const real = orNone(() => realpathSync(join(top, ref)))
   if (!real?.startsWith(top + sep)) return undefined
-  const info = statSync(real)
-  if (!info.isFile()) return undefined
+  const info = orNone(() => statSync(real))
+  if (!info?.isFile()) return undefined
   if (!PICTURE.test(ref)) return { size: info.size }
   const head = orNone(() => headOf(real))
   return head ? { size: info.size, ...pictureSize(head) } : undefined
