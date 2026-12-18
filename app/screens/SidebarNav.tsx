@@ -20,9 +20,9 @@ const decisionNote = (count: number) => (count ? <Badge tone="needs">{count === 
 
 function SidebarBody({ sidebar, decisions, manage, complete, ownerName, awayLabel, selected, onSelect, onSearch, onNew, onSettings, onHide }: SideProps) {
   const list = oneList(sidebar, { decisions, now: Date.now(), seen: seenAt, ...(selected && { selected }) });
-  const state: ListState = complete ? { kind: 'ready', rows: list.rows.map(r => { const kind = kindIcon(r.kind); return { id: r.id, icon: kind.icon, kind: kind.name, title: r.title, time: r.time, place: r.place, unread: r.unread }; }) } : { kind: 'loading' };
+  const state: ListState = complete ? { kind: 'ready', rows: list.rows.map(r => { const kind = kindIcon(r.kind); return { id: r.id, icon: kind.icon, kind: kind.name, title: r.title, time: r.time, place: r.place, unread: r.unread, needs: r.needs }; }) } : { kind: 'loading' };
   const rowOf = (id: string) => list.rows.find(r => r.id === id)?.row;
-  const pinned = <PinnedRow lead={<KageAvatar size={36} />} name="Kage" note={decisionNote(decisions)} current={selected === rowId(sidebar.pinned)} onSelect={() => onSelect(sidebar.pinned)} />;
+  const pinned = <PinnedRow lead={<KageAvatar size={28} />} name="Kage" note={decisionNote(decisions)} current={selected === rowId(sidebar.pinned)} onSelect={() => onSelect(sidebar.pinned)} />;
   return (
     <ChatList
       pinned={pinned} state={state} current={selected}
@@ -31,7 +31,7 @@ function SidebarBody({ sidebar, decisions, manage, complete, ownerName, awayLabe
       onRename={(id, title) => { const row = rowOf(id); if (row) manage.rename(row, title); }}
       onSelect={id => { const row = rowOf(id); if (row) onSelect(row); }}
       onSearch={onSearch} onNewChat={onNew} onHide={onHide} onRetry={() => location.reload()}
-      foot={<OwnerRow avatar={<OwnerAvatar name={ownerName ?? 'You'} size={36} />} name={ownerName ?? 'You'} note={awayLabel} onSettings={onSettings} />}
+      foot={<OwnerRow avatar={<OwnerAvatar name={ownerName ?? 'You'} size={28} />} name={ownerName ?? 'You'} note={awayLabel} onSettings={onSettings} />}
     />
   );
 }

@@ -4,7 +4,7 @@ import { Tooltip } from './Tooltip.tsx';
 import { IconButton } from './Button.tsx';
 import styles from './ListRow.module.css';
 
-export type ListRowData = { id: string; icon: ReactNode; kind: string; title: string; time: string; place: string; unread?: boolean };
+export type ListRowData = { id: string; icon: ReactNode; kind: string; title: string; time: string; place: string; unread?: boolean; needs?: boolean };
 
 type RowProps = { row: ListRowData; current?: boolean; renaming?: boolean; onRename?: (title: string) => void; onSelect: () => void };
 
@@ -17,11 +17,11 @@ export function ListRow({ row, current = false, renaming = false, onRename, onSe
   if (renaming && onRename) return <div className={styles.row} data-renaming><span className={styles.icon} aria-hidden="true">{row.icon}</span><RenameField title={row.title} onRename={onRename} /></div>;
   return (
     <Tooltip text={row.title} side="right">
-      <button type="button" className={styles.row} aria-current={current || undefined} data-unread={row.unread || undefined} onClick={onSelect}>
+      <button type="button" className={styles.row} aria-current={current || undefined} data-unread={row.unread || undefined} data-needs={row.needs || undefined} onClick={onSelect}>
         <span className={styles.icon} role="img" aria-label={row.kind}>{row.icon}</span>
         <span className={styles.title}>{row.title}</span>
         <time className={styles.time}>{row.time}</time>
-        <span className={styles.place}>{row.unread && <span className={styles.hidden}>Unread. </span>}{row.place}</span>
+        <span className={styles.place}>{row.needs && <span className={styles.hidden}>Needs you. </span>}{row.unread && <span className={styles.hidden}>Unread. </span>}{row.place}</span>
       </button>
     </Tooltip>
   );

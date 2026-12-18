@@ -82,12 +82,12 @@ export function Screen({ name }: { name: ScreenName }) {
   const attach = useAttachments();
   const side = useSide();
   const decisions = name === 'main' ? <Badge tone="needs">1 decision</Badge> : undefined;
-  const pinned = <PinnedRow lead={<KageAvatar size={36} />} name="Kage" note={decisions} current={!screen.current} onSelect={none} />;
-  const owner = <OwnerRow avatar={<OwnerAvatar name="Sam Rivera" size={36} />} name="Sam Rivera" note="Kage is on" onSettings={none} />;
+  const pinned = <PinnedRow lead={<KageAvatar size={28} />} name="Kage" note={decisions} current={!screen.current} onSelect={none} />;
+  const owner = <OwnerRow avatar={<OwnerAvatar name="Sam Rivera" size={28} />} name="Sam Rivera" note="Kage is on" onSettings={none} />;
   return (
     <TooltipProvider>
       <Frame sideOpen={side.open} onSideClose={side.hide} side={<ChatList pinned={pinned} foot={owner} state={screen.list} current={screen.current} empty="Nothing here yet. Chats, Slack threads and checks show up here as Kage works." onSelect={none} onSearch={none} onNewChat={none} onHide={side.hide} onRetry={none} />}>
-        <ChatHead {...(screen.title && { title: screen.title, onDetails: none })} lead={side.lead} tools={<IconButton label="More"><DotsThree size={18} /></IconButton>} />
+        <ChatHead {...(screen.title ? { title: screen.title, onDetails: none } : { title: 'Kage' })} lead={side.lead} tools={<IconButton label="More"><DotsThree size={18} /></IconButton>} />
         <Column busy={name === 'loading'}>{screen.body}</Column>
         <ComposerDock><Composer value={draft} placeholder={screen.title ? 'Reply to Kage' : 'Message Kage'} onChange={setDraft} onSend={none} attach={attach} {...(screen.problem && { offline: 'Kage is not running' })} /></ComposerDock>
       </Frame>

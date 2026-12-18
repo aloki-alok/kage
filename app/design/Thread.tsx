@@ -5,12 +5,14 @@ import styles from './Thread.module.css';
 
 export function ChatHead({ title, sub, onDetails, tools, lead }: { title?: string | undefined; sub?: ReactNode; onDetails?: (() => void) | undefined; tools?: ReactNode; lead?: ReactNode }) {
   return (
-    <header className={styles.head} data-tauri-drag-region>
-      {lead}
-      {title && (onDetails
-        ? <button type="button" className={styles.titleButton} onClick={onDetails} title={title} aria-label={`${title}, open details`}><span className={styles.title}>{title}</span><CaretDown size={14} aria-hidden="true" /></button>
-        : <h1 className={styles.title} title={title}>{title}</h1>)}
-      {sub && <span className={styles.sub}>{sub}</span>}
+    <header className={styles.head} data-head data-tauri-drag-region>
+      <div className={styles.start}>{lead}</div>
+      <div className={styles.center}>
+        {title && (onDetails
+          ? <button type="button" className={styles.titleButton} onClick={onDetails} title={title} aria-label={`${title}, open details`}><span className={styles.title}>{title}</span><CaretDown size={14} aria-hidden="true" /></button>
+          : <h1 className={styles.title} title={title}>{title}</h1>)}
+        {sub && <span className={styles.sub}>{sub}</span>}
+      </div>
       <div className={styles.tools}>{tools}</div>
     </header>
   );

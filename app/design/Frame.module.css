@@ -5,6 +5,7 @@
 @media (min-width: 720px) {
   .frame[data-side=closed] { grid-template-columns: minmax(0, 1fr); }
   .frame[data-side=closed] .side { display: none; }
+  .frame[data-side=closed] [data-head] { padding-left: 80px; }
 }
 
 @media (max-width: 719px) {

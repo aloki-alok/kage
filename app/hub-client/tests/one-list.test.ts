@@ -61,3 +61,11 @@ test('a paused or failing job says so on its second line', () => {
   const s = sidebar([]); s.jobs = [paused]
   assert.equal(oneList(s, { decisions: 0, now: NOW, seen: unseen }).rows[0]!.place, 'Paused')
 })
+
+test('a row is marked when its task needs the owner, and only then', () => {
+  const rows = oneList(sidebar([chat('asks', NOW, { mark: 'needs' }), chat('quiet', NOW)]), { decisions: 0, now: NOW, seen: unseen }).rows
+  const needsOwner = (key: string) => rows.find(r => r.row.key === key)!.needs
+  assert.equal(needsOwner('asks'), true)
+  assert.equal(needsOwner('quiet'), false)
+  assert.equal(needsOwner('j1'), false)
+})

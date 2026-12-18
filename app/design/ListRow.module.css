@@ -1,30 +1,31 @@
 .row {
-  position: relative; display: grid; grid-template-columns: var(--row-icon) minmax(0, 1fr) auto; grid-template-areas: "icon title time" "icon place place";
-  column-gap: var(--s-3); row-gap: 2px; align-items: center; width: 100%; min-height: 64px; padding: var(--s-3) var(--s-4); border-radius: var(--r-sm);
+  position: relative; display: grid; grid-template-columns: var(--row-icon) minmax(0, 1fr) auto; grid-template-areas: "icon title time" ". place place";
+  column-gap: var(--s-3); row-gap: 2px; align-items: center; width: 100%; padding: var(--s-3) 14px; border-radius: var(--r-sm);
   color: var(--text-2); text-align: left; transition: background-color 150ms var(--ease);
 }
-.icon { grid-area: icon; width: var(--row-icon); height: var(--row-icon); border-radius: var(--r-full); background: var(--fill-strong); display: grid; place-items: center; color: var(--text-2); }
-.title { grid-area: title; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 var(--t-chat)/1.35 var(--ui); color: var(--text); }
+.icon { grid-area: icon; width: var(--row-icon); height: calc(var(--t-chat) * 1.3); display: grid; place-items: center; color: var(--text-3); }
+.title { grid-area: title; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 var(--t-chat)/1.3 var(--ui); color: var(--text); }
 .time { grid-area: time; font: 400 var(--t-sm)/1 var(--ui); color: var(--text-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.place { grid-area: place; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 var(--t-body)/1.35 var(--ui); color: var(--text-2); }
+.place { grid-area: place; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 var(--t-body)/1.3 var(--ui); color: var(--text-3); }
 .row[data-unread] .title { font-weight: 600; }
 .row[data-unread] .time { color: var(--text); font-weight: 600; }
 .row[aria-current] { background: var(--fill-strong); }
-.row[aria-current] .icon { background: var(--bg); }
+.row[aria-current] .icon { color: var(--text); }
+.row[data-needs] .icon { color: var(--orange); }
 .row[data-renaming] { grid-template-areas: "icon title title"; }
 .rename { grid-area: title; min-width: 0; height: 32px; padding: 0 var(--s-2); border: 0; border-radius: var(--r-sm); background: var(--bg); color: var(--text); font: 400 var(--t-chat) var(--ui); box-shadow: inset 0 0 0 1px var(--ring); outline: none; }
 .row:focus-visible, .pinned:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 .pinned {
-  display: flex; align-items: center; gap: var(--s-3); width: 100%; min-height: 60px; padding: var(--s-3) var(--s-4);
+  display: flex; align-items: center; gap: var(--s-3); width: 100%; padding: var(--s-3) 14px;
   border-radius: var(--r-sm); font: 600 var(--t-chat)/1.2 var(--ui); color: var(--text);
   transition: background-color 150ms var(--ease);
 }
 .pinned[aria-current] { background: var(--fill-strong); }
 .name { flex: 1; min-width: 0; text-align: left; }
 
-.owner { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-3) var(--s-4); }
+.owner { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-2) var(--s-2) var(--s-2) 14px; }
 .ownerText { flex: 1; min-width: 0; display: grid; }
 .ownerName { font: 500 var(--t-chat)/1.3 var(--ui); color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ownerNote { font: 400 var(--t-sm)/1.3 var(--ui); color: var(--text-3); }

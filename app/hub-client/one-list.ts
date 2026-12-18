@@ -1,7 +1,7 @@
 import { rowId, sourceOf, type SideRow, type Sidebar } from './sidebar.ts';
 
 export type RowKind = 'chat' | 'slack' | 'github' | 'mail' | 'message' | 'call' | 'check' | 'schedule' | 'automation';
-export type OneRow = { id: string; row: SideRow; kind: RowKind; title: string; time: string; place: string; unread: boolean };
+export type OneRow = { id: string; row: SideRow; kind: RowKind; title: string; time: string; place: string; unread: boolean; needs: boolean };
 export type OneList = { decisions: number; rows: OneRow[] };
 type ListContext = { decisions: number; now: number; seen: (key: string) => number; selected?: string };
 
@@ -45,6 +45,7 @@ export function oneList(sidebar: Sidebar, context: ListContext): OneList {
     .map(({ row }): OneRow => ({
       id: rowId(row), row, kind: kindOf(row), title: row.title, place: placeOf(row),
       time: busy(row) ? 'Working' : row.meta,
+      needs: row.mark === 'needs',
       unread: row.kind === 'chat' && rowId(row) !== context.selected && (row.at ?? 0) > context.seen(row.key),
     }));
   return { decisions: context.decisions, rows };

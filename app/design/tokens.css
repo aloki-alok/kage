@@ -66,6 +66,7 @@
   --shift: 8px;
 
   --r-sm: 12px;
+  --r-md: 16px;
   --r-lg: 18px;
   --r-full: 999px;
   --s-1: 4px;
@@ -82,7 +83,7 @@
   --icon-stroke: 1.5;
 
   --r-win: var(--r-lg);
-  --bar-h: 60px;
+  --bar-h: 52px;
   --r-card: var(--r-lg);
   --r-ctl: var(--r-sm);
   --h-ctl: 32px;
@@ -92,7 +93,7 @@
   --turn-gap: 32px;
   --t-chat: 15px;
   --ctl-h: 36px;
-  --row-icon: 36px;
+  --row-icon: 18px;
 
   --z-panel: 10;
   --z-sheet: 20;

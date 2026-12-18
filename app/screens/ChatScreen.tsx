@@ -148,7 +148,7 @@ export function ChatScreen({ side, manage, row, sidebar, asks, cards, notes, nam
   return (
     <Shell
       side={side}
-      title={row.kind === 'main' ? undefined : title}
+      title={title}
       sub={row.kind === 'needs' ? sub : undefined}
       onDetails={row.kind === 'main' ? undefined : () => setDetailsOpen(true)}
       tools={more}

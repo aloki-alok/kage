@@ -12,5 +12,5 @@ const ICONS: Record<RowKind, { icon: typeof ChatCircle; name: string }> = {
 
 export function toRow(row: ListFixture): ListRowData {
   const { icon: Icon, name } = ICONS[row.kind];
-  return { id: row.id, icon: <Icon size={16} />, kind: name, title: row.title, time: row.time, place: row.place, ...(row.unread && { unread: true }) };
+  return { id: row.id, icon: <Icon size={18} />, kind: name, title: row.title, time: row.time, place: row.place, ...(row.unread && { unread: true }), ...(row.needs && { needs: true }) };
 }

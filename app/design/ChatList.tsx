@@ -17,7 +17,7 @@ function ListBody({ state, current, empty, renaming, onRename, onSelect, onRetry
     </div>
   );
   if (!state.rows.length) return <p className={styles.empty}>{empty}</p>;
-  return <ul className={styles.rows}>{state.rows.map(row => <li key={row.id}><ListRow row={row} current={row.id === current} renaming={row.id === renaming} {...(onRename && { onRename: (title: string) => onRename(row.id, title) })} onSelect={() => onSelect(row.id)} /></li>)}</ul>;
+  return <ul className={styles.rows} aria-labelledby="chat-list-label">{state.rows.map(row => <li key={row.id}><ListRow row={row} current={row.id === current} renaming={row.id === renaming} {...(onRename && { onRename: (title: string) => onRename(row.id, title) })} onSelect={() => onSelect(row.id)} /></li>)}</ul>;
 }
 
 export function ChatList({ pinned, foot, onSearch, onNewChat, onHide, ...body }: ChatListProps) {
@@ -28,7 +28,7 @@ export function ChatList({ pinned, foot, onSearch, onNewChat, onHide, ...body }:
         <IconButton label="Search (⌘K)" onClick={onSearch}><MagnifyingGlass size={18} /></IconButton>
         <IconButton label="New chat (⌘N)" onClick={onNewChat}><Plus size={18} /></IconButton>
       </div>
-      <div className={styles.pinned}>{pinned}</div>
+      <div className={styles.pinned}>{pinned}<h2 id="chat-list-label" className={styles.label}>Tasks</h2></div>
       <div className={styles.scroll}><ListBody {...body} /></div>
       {foot && <div className={styles.foot}>{foot}</div>}
     </nav>
