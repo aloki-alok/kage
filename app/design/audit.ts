@@ -2,11 +2,11 @@ import { chromium, type Page } from 'playwright-core';
 
 type Run = { screen: string; width: number; theme: 'light' | 'dark' };
 type Found = { styles: Record<string, number>; offScale: string[]; icons: number; glyphs: number; clipped: string[]; crowded: string[]; sideEdges: number[]; chatEdges: number[] };
-type Budget = { styles: number; offScale: number; clipped: number; sideEdges: number; icons: number };
+type Budget = { styles: number; offScale: number; clipped: number; crowded: number; sideEdges: number; icons: number };
 
 const BASE = process.argv[2] ?? 'http://127.0.0.1:5179';
 const SCREENS = ['main', 'thread', 'loading', 'empty', 'failed', 'many', 'files'];
-const BUDGET: Budget = { styles: 6, offScale: 0, clipped: 0, sideEdges: 2, icons: 10 };
+const BUDGET: Budget = { styles: 6, offScale: 0, clipped: 0, crowded: 0, sideEdges: 2, icons: 10 };
 const SPACING = ['padding-top', 'padding-right', 'padding-bottom', 'padding-left', 'margin-top', 'margin-right', 'margin-bottom', 'margin-left', 'row-gap', 'column-gap'];
 
 function shown(el: Element): boolean {
@@ -75,7 +75,7 @@ function crowded(): string[] {
       const r = b.getBoundingClientRect();
       if (r.bottom <= t.top || r.top >= t.bottom) continue;
       const gap = Math.max(r.left - t.right, t.left - r.right);
-      if (gap < 8) near.push(`${named(el)} "${(el.textContent ?? '').trim().slice(0, 24)}" ${Math.round(gap)}px from ${named(b)}`);
+      if (gap >= 0 && gap < 8) near.push(`${named(el)} "${(el.textContent ?? '').trim().slice(0, 24)}" ${Math.round(gap)}px from ${named(b)}`);
     }
   }
   return [...new Set(near)];
@@ -122,6 +122,7 @@ function overBudget(found: Found, width: number): string[] {
     ...(styles > BUDGET.styles ? [`${styles} text styles (budget ${BUDGET.styles})`] : []),
     ...(found.offScale.length > BUDGET.offScale ? [`${found.offScale.length} off-scale values`] : []),
     ...(found.clipped.length > BUDGET.clipped ? [`${found.clipped.length} clipped texts`] : []),
+    ...(found.crowded.length > BUDGET.crowded ? [`${found.crowded.length} texts crowding a button`] : []),
     ...(width >= 720 && found.sideEdges.length > BUDGET.sideEdges ? [`${found.sideEdges.length} sidebar text edges (budget ${BUDGET.sideEdges})`] : []),
     ...(found.icons > BUDGET.icons ? [`${found.icons} icons (budget ${BUDGET.icons})`] : []),
   ];
