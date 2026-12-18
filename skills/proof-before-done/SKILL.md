@@ -22,6 +22,7 @@ Every rule here exists because a claim made without a read cost a correction. Ea
 4. Before you call a limit unenforced, search where the field is read, not where it is defined.
 5. Before you raise an alarm on a drop, count what is left to process. An empty queue looks like a fault.
 6. Read the target repo's own rules before you propose a fix there. A fix that breaks a repo rule costs a correction.
+7. Count failures from the first failure in the data, not from the time someone names. Cover every class (refused at the provider, opened but silent, late ones after recovery), and say in the same line which classes the number includes, which it leaves out, and whether each gets retried. A count that skips a class without saying so reads as complete and costs a follow-up question.
 
 ## Changes that reach other people
 
