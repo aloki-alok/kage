@@ -50,13 +50,16 @@ export function toolsLine(f: { nodeVersion: string; claude: boolean; tmuxNeeded:
   return missing.length ? fail(`tools: ${missing.join('; ')}`) : ok('tools: node 22.18+, claude')
 }
 
-export function tokenLines(f: { hasSettings: boolean; dir: string; file?: string; mode?: string; link?: boolean; slack: { app?: boolean; user?: boolean; bot?: boolean }; transport?: 'socket' | 'http'; failed?: SecretCommand[] }): Line[] {
+type TokenCheck = boolean | 'unavailable'
+
+export function tokenLines(f: { hasSettings: boolean; dir: string; file?: string; mode?: string; link?: boolean; slack: { app?: TokenCheck; user?: TokenCheck; bot?: TokenCheck }; transport?: 'socket' | 'http'; failed?: SecretCommand[] }): Line[] {
   if (!f.hasSettings) return [fail(`tokens: no settings in ${f.dir}. Run kage slack app, then kage slack save`)]
   const failed = f.failed ?? []
   const names = [['app', 'SLACK_APP_TOKEN'], ['user', 'SLACK_USER_TOKEN'], ['bot', 'SLACK_BOT_TOKEN']] as const
   return [
     f.mode === '600' ? ok('token file is private (600)') : fail(`token file: run chmod 600 ${f.file}`, f.link ? undefined : [['chmod', '600', f.file!]]),
-    ...names.filter(([k]) => !(k === 'app' && f.transport === 'http') && !failed.some(c => c.path === `slack.${k}`)).map(([k, n]) => f.slack[k] ? ok(`${n} accepted by Slack`) : fail(`${n}: missing or rejected. Run kage slack save again`)),
+    ...Object.values(f.slack).includes('unavailable') ? [fail('Slack could not verify access. Check the connection and run kage doctor again.')] : [],
+    ...names.filter(([k]) => f.slack[k] !== 'unavailable' && !(k === 'app' && f.transport === 'http') && !failed.some(c => c.path === `slack.${k}`)).map(([k, n]) => f.slack[k] ? ok(`${n} accepted by Slack`) : fail(`${n}: missing or rejected. Run kage slack save again`)),
     ...failed.map(c => fail(`secrets.json ${c.path}: its command failed or printed nothing. Run it in a terminal to see why: ${c.command}`)),
   ]
 }
@@ -155,11 +158,14 @@ export function whatsappLine(s: BridgeSeen, at: { url: string; qr: string }): Li
 
 const shown = (l: string) => { const kind = findSecret(l); return kind ? `${l.split(':')[0]}: its line holds a ${kind}, so run kage doctor in a terminal to see it` : l }
 
+export const DOCTOR_RECOVERED = "Kage's hourly check is all good again."
+
 export function doctorNews(out: string, told: string[], last: string[]): { failing: string[]; stable: string[]; dm?: string } {
   const failing = out.trim() ? out.split('\n').filter(l => l.startsWith('FAIL')).map(l => shown(l.slice(4).trim())) : ['the doctor printed nothing, so it did not run']
   const stable = failing.filter(f => last.includes(f))
   if (stable.length === told.length && stable.every(f => told.includes(f))) return { failing, stable }
-  if (!stable.length) return { failing, stable, dm: "Kage's hourly check is all good again." }
+  if (!stable.length && failing.length) return { failing, stable }
+  if (!stable.length) return { failing, stable, dm: DOCTOR_RECOVERED }
   return { failing, stable, dm: [`Kage's hourly check found ${stable.length === 1 ? '1 problem' : `${stable.length} problems`}, each on two checks in a row. Each line names its fix, and kage doctor checks again:`, ...stable.map(f => `• ${f}`)].join('\n') }
 }
 

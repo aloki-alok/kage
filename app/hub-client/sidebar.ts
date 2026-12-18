@@ -7,7 +7,7 @@ export type KageletBrief = {
   kind: 'kagelet'; name: string; state: string; error?: string; cron?: string; after?: string; tools: string[]; lastRun?: number; next?: number;
   costToday: number; avg7: number; summary?: string; needs?: string; why?: string; model?: string;
 };
-export type SideRow = { kind: RowKind; key: string; title: string; sub?: string; place?: string; mark: RowMark; connector?: string; meta: string; opens?: string[]; info?: JobInfo | KageletBrief; pinned?: true; muted?: true; older?: true; draft?: string; like?: string; link?: string; at?: number; preview?: string; options?: string[] };
+export type SideRow = { kind: RowKind; key: string; title: string; sub?: string; place?: string; mark: RowMark; connector?: string; meta: string; opens?: string[]; info?: JobInfo | KageletBrief; pinned?: true; muted?: true; older?: true; draft?: string; like?: string; link?: string; at?: number; preview?: string; replyAt?: number; options?: string[] };
 export type ChatGroup = { title: string; rows: SideRow[] };
 export type Sidebar = { pinned: SideRow; needs: SideRow[]; chats: ChatGroup[]; known: string[]; jobs: SideRow[]; kagelets: SideRow[]; connectors: SideRow[]; archived: SideRow[] };
 export const MAIN_ROW: SideRow = { kind: 'main', key: MAIN_CHAT, title: 'Kage', mark: 'idle', meta: '', opens: [MAIN_CHAT] };
@@ -48,7 +48,7 @@ function chatGroups(rows: Fields[], now: number): ChatGroup[] {
     const live = LIVE_LABEL[state];
     const preview = text(r.preview);
     const mark = CHAT_MARKS[state] ?? (r.failed === true ? 'failed' as const : glyphOf(connector, key, place));
-    const row: SideRow = { kind: 'chat', key, title, ...(sub && { sub }), place, mark, connector, meta: live ?? (at ? ageLabel(at, now) : ''), opens: [key], at, ...(preview && { preview }), ...(r.pinned === true && { pinned: true as const }), ...(r.muted === true && { muted: true as const }) };
+    const row: SideRow = { kind: 'chat', key, title, ...(sub && { sub }), place, mark, connector, meta: live ?? (at ? ageLabel(at, now) : ''), opens: [key], at, ...(preview && { preview }), ...(num(r.replyAt) !== undefined && { replyAt: num(r.replyAt) }), ...(r.pinned === true && { pinned: true as const }), ...(r.muted === true && { muted: true as const }) };
     return [{ at, row }];
   }).sort((a, b) => b.at - a.at);
   const titles: ChatGroup['title'][] = ['Working', 'Today', 'This week', 'Older'];
@@ -144,7 +144,7 @@ export function readSidebar(before: Sidebar, answer: unknown, now: number): Side
       const known = rows.flatMap(r => text(r.key) ?? []).filter(k => k !== MAIN_CHAT);
       const others = rows.filter(r => r !== main);
       const apart = before.archived.filter(r => r.kind === 'kagelet');
-      return { ...before, pinned: { ...MAIN_ROW, ...(text(main?.preview) && { preview: text(main?.preview) }), ...(main?.muted === true && { muted: true as const }), mark: CHAT_MARKS[text(main?.state) ?? ''] ?? (main?.failed === true ? 'failed' : 'idle') }, chats: chatGroups(others, now), known, archived: [...archivedChats(others, now), ...apart] };
+      return { ...before, pinned: { ...MAIN_ROW, ...(num(main?.replyAt) !== undefined && { replyAt: num(main?.replyAt) }), ...(text(main?.preview) && { preview: text(main?.preview) }), ...(main?.muted === true && { muted: true as const }), mark: CHAT_MARKS[text(main?.state) ?? ''] ?? (main?.failed === true ? 'failed' : 'idle') }, chats: chatGroups(others, now), known, archived: [...archivedChats(others, now), ...apart] };
     }
     case 'waiting': return rows ? { ...before, needs: needsRows(rows, now) } : before;
     case 'connectors': return rows ? { ...before, connectors: connectorRows(rows) } : before;

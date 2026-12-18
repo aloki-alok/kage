@@ -28,7 +28,7 @@ export function doctorWatch(o: Options) {
     o.store.save('doctor-last', n.failing)
     o.event(`doctor failing=${n.failing.length} told=${n.stable.length}`)
     if (n.dm && !await o.say(n.dm)) return
-    o.store.save('doctor-told', n.stable)
+    if (!told.length || n.stable.length || !n.failing.length) o.store.save('doctor-told', n.stable)
     const now = (o.now ?? Date.now)(), filed = (o.store.load('doctor-filed') ?? {}) as Record<string, number>
     const due = n.stable.filter(f => filed[f] === undefined || now - filed[f] >= 86_400_000).flatMap(f => { const r = doctorBug(f); return r ? [[f, r] as const] : [] })
     if (!o.file || !due.length || !await (o.canFile?.() ?? Promise.resolve(true))) return

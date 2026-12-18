@@ -64,13 +64,13 @@ function hubStates(live: Live | undefined) {
   return hub
 }
 
-export function threadRows(saved: { key: string; place: string; connector: string | null; lastSeen: number | null; topic?: string | null }[], live: Live, topicOf: (key: string) => string | undefined = () => undefined, meta: ThreadMetaTable = {}, previewOf: (key: string) => string | undefined = () => undefined, failedOf: (key: string) => boolean | undefined = () => undefined) {
+export function threadRows(saved: { key: string; place: string; connector: string | null; lastSeen: number | null; topic?: string | null }[], live: Live, topicOf: (key: string) => string | undefined = () => undefined, meta: ThreadMetaTable = {}, previewOf: (key: string) => { preview: string; replyAt: number } | undefined = () => undefined, failedOf: (key: string) => boolean | undefined = () => undefined) {
   const hub = hubStates(live)
   return saved.map(({ key, place, connector, lastSeen, topic: stored }) => {
     const topic = stored ?? topicOf(key)
     const ageMs = hub.get(key)?.quietMs
     const preview = previewOf(key)
-    return { key, place, connector: connector ?? 'slack', state: hub.get(key)?.state ?? 'closed', lastSeen, ...ageMs !== undefined && { ageMs }, ...topic && { topic }, ...preview && { preview }, ...(failedOf(key) && { failed: true as const }), ...meta[key] }
+    return { key, place, connector: connector ?? 'slack', state: hub.get(key)?.state ?? 'closed', lastSeen, ...ageMs !== undefined && { ageMs }, ...topic && { topic }, ...preview, ...(failedOf(key) && { failed: true as const }), ...meta[key] }
   })
 }
 

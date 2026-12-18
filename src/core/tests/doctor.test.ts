@@ -332,3 +332,9 @@ test('a long last line is cut to 200 characters only after the secret check, so 
   assert.equal(dm('x'.repeat(300)).split('Last error: ')[1], 'x'.repeat(200))
   assert.doesNotMatch(dm(`${'x'.repeat(190)} password=abcdefghijkl1234`), /passwor/)
 })
+
+test('a Slack outage produces one connection warning and no advice to replace credentials', () => {
+  const result = tokenLines({ hasSettings: true, dir: '/c', mode: '600', slack: { app: 'unavailable', user: 'unavailable', bot: true } })
+  assert.equal(result.filter(l => l.kind === 'fail').length, 1)
+  assert.doesNotMatch(JSON.stringify(result), /slack save|rejected/)
+})

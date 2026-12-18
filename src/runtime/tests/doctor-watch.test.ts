@@ -126,3 +126,13 @@ test('failure lines in the same minute record one time, and a multi-line error b
   for (let i = 0; i < 5; i++) seen.see(['job x failed', new Error('boom\n  at line two')], t + i * 1000)
   assert.deepEqual(seen.on(day).hub_job, { at: ['09:10'], last: 'boom at line two' })
 })
+
+test('a different transient failure delays recovery until a clean check', async () => {
+  const { check, dms } = setup(['FAIL  first', 'FAIL  first', 'FAIL  temporary', 'ok    healthy', 'ok    healthy'])
+  for (let i = 0; i < 3; i++) await check()
+  assert.equal(dms.length, 1)
+  await check()
+  await check()
+  assert.equal(dms.length, 2)
+  assert.match(dms[1]!, /all good again/)
+})
