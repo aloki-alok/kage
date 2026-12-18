@@ -66,7 +66,7 @@ export function thinking(items: readonly ChatItem[], working: boolean, sent?: { 
 
 export const NOTE_KINDS = ['incident', 'setup', 'update', 'result', 'notice'] as const;
 export type NoteKind = (typeof NOTE_KINDS)[number];
-export type Note = { at: number; text: string; kind: NoteKind };
+export type Note = { at: number; text: string; kind: NoteKind; reason?: string };
 const REPEAT_QUIET_MS = 24 * 60 * 60 * 1000;
 export const PLUMBING: ReadonlySet<string> = new Set(['ToolSearch']);
 
@@ -225,7 +225,7 @@ export function readNotes(status: number, body: unknown): NotesRead {
   const bad = trouble(status, body);
   if (bad) return bad;
   if (!isObject(body) || !Array.isArray(body.rows)) return { kind: 'failed', why: UNREADABLE };
-  return { kind: 'notes', notes: body.rows.filter(isNote).map(n => ({ at: n.at, text: n.text, kind: noteKind(n.kind) })) };
+  return { kind: 'notes', notes: body.rows.filter(isNote).map(n => ({ at: n.at, text: n.text, kind: noteKind(n.kind), ...(str(n.reason) && { reason: n.reason }) })) };
 }
 
 export const cardsIn = (cards: readonly AppCard[], chat: { key: string; opens?: string[] }) =>

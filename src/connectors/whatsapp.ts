@@ -10,7 +10,7 @@ import type { Inbox } from '../runtime/store.ts'
 import { findSecret, guardVerdict } from '../core/outbound.ts'
 import type { Job } from '../runtime/jobs.ts'
 import { bridgeAlert, decideWhatsApp, fromWaha, guardPrompt, historyLines, standInPrompt, waOutgoing, waTaskContent, type Arming, type BridgeSeen, type WahaPayload, type WahaRow, type WaLine, ownerNote, ownerAnswer } from '../core/whatsapp.ts'
-import { ownerLines } from '../core/messages.ts'
+import { ownerLines, ownerNotice } from '../core/messages.ts'
 
 export const wahaUrl = (set?: string | null) => set || 'http://127.0.0.1:3198'
 
@@ -177,7 +177,7 @@ export function bridgeClock(o: { on: boolean; minutes?: number; look: () => Prom
     const r = bridgeAlert({ down: o.state.load(DOWN) === true, starting }, await o.look(), o.at)
     if (r.dm) {
       log(`whatsapp bridge ${r.down ? 'down' : 'back'}`)
-      if (!(await o.notify(r.dm))) return
+      if (!(await o.notify(ownerNotice(r.down ? 'whatsappDown' : 'whatsappBack', r.dm)))) return
     }
     starting = r.starting
     o.state.save(DOWN, r.down || undefined)

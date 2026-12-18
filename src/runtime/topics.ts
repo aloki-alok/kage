@@ -45,8 +45,13 @@ function tailReader<T>(project: string, maxBytes: number, pick: (entries: Return
 
 export function previewReader(project: string) {
   return tailReader(project, 65_536, entries => {
-    const last = [...entries].reverse().find(e => e.kind === 'reply' || e.kind === 'note')
-    return last && 'text' in last ? last.text.split('\n')[0]!.trim().slice(0, 90) || undefined : undefined
+    const refused = new Set(entries.flatMap(e => e.kind === 'result' && e.failed ? [e.of] : []))
+    const last = entries.findLast(e => e.kind === 'reply' && !refused.has(e.id ?? '') || e.kind === 'note')
+    if (!last || !('text' in last)) return undefined
+    const preview = last.text.split('\n')[0]!.trim().slice(0, 90)
+    const closing = entries.findLast(e => e.kind !== 'result')
+    const replyAt = last.kind === 'reply' || last === closing ? last.at : 0
+    return preview ? { preview, replyAt } : undefined
   })
 }
 

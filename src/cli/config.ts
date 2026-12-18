@@ -24,6 +24,10 @@ if (cmd === 'has') {
   try { token = walk(readSettings(ENV_FILE).secrets, `slack.${key}`) } catch {}
   if (!token) die('not set')
   const r = await fetch(`${SLACK_API}/${key === 'app' ? 'apps.connections.open' : 'auth.test'}`, { method: 'POST', headers: { Authorization: `Bearer ${token}` } }).then(x => x.json() as Promise<{ ok: boolean; error?: string }>).catch(() => ({ ok: false, error: 'no answer from Slack' }))
+  if (!r.ok && !['invalid_auth', 'not_authed', 'token_revoked', 'token_expired', 'account_inactive'].includes(r.error ?? '')) {
+    console.error('Slack could not verify the token')
+    process.exit(2)
+  }
   if (!r.ok) die(`Slack says: ${r.error}`)
   console.log('ok')
 } else if (cmd === 'get') {

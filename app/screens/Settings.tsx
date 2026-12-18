@@ -80,7 +80,7 @@ function ChannelGroup({ view, change, saving }: { view: SettingsView; change: Ch
       <FormRow label="Questions and results go to" description={note}>
         <Segmented label="Where kage finds you" options={CHANNELS} value={view.channel} disabled={saving} onChange={(channel: Channel) => void change({ channel }, v => ({ ...v, channel }))} />
       </FormRow>
-      <FormRow label={`Notify me when ${view.kageName} asks`} description="Applies when kage is quiet.">
+      <FormRow label="Notifications" description="Get alerts for private replies, questions, approvals and problems.">
         <Switch label="Notifications" checked={view.notifications} disabled={saving} onChange={notifications => void change({ notifications }, v => ({ ...v, notifications }))} />
       </FormRow>
       {view.notifications && <FormRow label="Message previews" description="Show reply text and thread titles in notifications on this device. These may appear on the lock screen.">

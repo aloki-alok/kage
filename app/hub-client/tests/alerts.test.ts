@@ -14,16 +14,16 @@ test('opening the app alerts nothing, so a full list of old asks never floods th
 test('a new ask alerts once, without its contents, and an ask already listed stays quiet', () => {
   const before = sidebar([ask('C0TEST1:1.1', 'Merge it?', '#ops')], []);
   const after = sidebar([ask('C0TEST1:1.1', 'Merge it?', '#ops'), ask('C0TEST2:2.2', 'Deploy now?', 'DM with Kage')], []);
-  assert.deepEqual(alertsBetween(before, after), [{ title: 'Kage needs you', body: 'Open Kage to see the update.', key: 'C0TEST2:2.2' }]);
+  assert.deepEqual(alertsBetween(before, after), [{ title: 'Kage has a question', body: 'Your answer is needed to continue.', key: 'C0TEST2:2.2' }]);
   assert.deepEqual(alertsBetween(after, after), []);
 });
 
 test('a chat that stops working says it finished, and one that only asks next alerts as an ask, not twice', () => {
   const before = sidebar([], [row('mac:m1', 'Draft the update', 'work', 'Mac'), row('C0TEST3:3.3', 'Check deploy', 'work')]);
-  const after = sidebar([ask('C0TEST3:3.3', 'Deploy it?', '#ops')], [row('mac:m1', 'Draft the update', 'mac', 'Mac'), row('C0TEST3:3.3', 'Check deploy', 'needs')]);
+  const after = sidebar([ask('C0TEST3:3.3', 'Deploy it?', '#ops')], [{ ...row('mac:m1', 'Draft the update', 'mac', 'Mac'), preview: 'Draft ready' }, row('C0TEST3:3.3', 'Check deploy', 'needs')]);
   assert.deepEqual(alertsBetween(before, after), [
-    { title: 'Kage needs you', body: 'Open Kage to see the update.', key: 'C0TEST3:3.3' },
-    { title: 'Kage finished', body: 'Open Kage to see the update.', key: 'mac:m1' },
+    { title: 'Kage has a question', body: 'Your answer is needed to continue.', key: 'C0TEST3:3.3' },
+    { title: 'Kage replied', body: 'New reply in a private chat.', key: 'mac:m1' },
   ]);
 });
 
@@ -85,4 +85,27 @@ test('a failed main turn alerts once without announcing its progress text as a r
   assert.deepEqual(alertsBetween(start, failed, [], [], true), [{ title: 'Kage ran into a problem', body: 'Check the failed step in the main chat.', key: MAIN_ROW.key }]);
   assert.deepEqual(alertsBetween(failed, failed), []);
   assert.deepEqual(alertsBetween(start, { ...failed, pinned: { ...failed.pinned, muted: true } }), []);
+});
+
+test('routine updates stay in chat and an incident wins over a later update', () => {
+  const update = { kind: 'update' as const, at: 2, text: 'New version' };
+  const lost = { kind: 'incident' as const, at: 1, text: 'Private detail', reason: 'slackDown' };
+  assert.equal(noteAlert([], [update]), undefined);
+  assert.equal(noteAlert([], [lost, update, { kind: 'result', at: 3, text: 'Done' }])?.body, 'Slack disconnected. Check the connection in Kage.');
+});
+
+test('routine Slack work stays quiet while a private answer shows its message with previews on', () => {
+  const slack = { ...row('C0TEST1:1.1', 'Project', 'work'), connector: 'slack' };
+  const mac = row('mac:m1', 'Task', 'work');
+  const before = sidebar([], [slack, mac]);
+  const after = sidebar([], [{ ...slack, mark: 'idle', preview: 'Completed in Slack' }, { ...mac, mark: 'mac', preview: 'Build passed' }]);
+  assert.deepEqual(alertsBetween(before, after, [], [], true), [{ title: 'Kage replied', body: 'Build passed', key: mac.key }]);
+});
+
+test('a private task that ends silently stays quiet and distinct replies can begin with the same text', () => {
+  const chat = (mark: SideRow['mark'], replyAt: number) => sidebar([], [{ ...row('mac:one', 'Report', mark), preview: 'Result', replyAt }]);
+  const before = chat('work', 10);
+  assert.deepEqual(alertsBetween(before, chat('mac', 10)), []);
+  assert.equal(alertsBetween(before, chat('mac', 15)).length, 1);
+  assert.deepEqual(alertsBetween(before, chat('mac', 0)), []);
 });

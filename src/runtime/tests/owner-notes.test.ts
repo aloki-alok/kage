@@ -28,6 +28,7 @@ test('each note keeps the kind of its line, so the app shows an incident, a setu
   notes.add(ownerLines.slackDown(), 0)
   notes.add(ownerLines.settingsRejected('bad json'), 1)
   assert.deepEqual(notes.list(1).map(n => n.kind), ['incident', 'setup'])
+  assert.deepEqual(notes.list(1).map(n => n.reason), ['slackDown', 'settingsRejected'])
 })
 
 test('a note kept before notes had kinds reads as a plain notice', () => {
