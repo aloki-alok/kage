@@ -25,6 +25,10 @@ const PAIRS: { fg: string, layers: string[], min: number, use: string }[] = [
   { fg: 'text-3', layers: ['side'], min: TEXT, use: 'tertiary text on the sidebar surface' },
   { fg: 'ring', layers: ['bg'], min: MARK, use: 'focus ring' },
   { fg: 'orange-text', layers: ['orange-soft', 'bg'], min: TEXT, use: 'status line text on its soft wash' },
+  { fg: 'on-danger', layers: ['danger'], min: TEXT, use: 'destructive button label' },
+  { fg: 'danger-text', layers: ['bg'], min: TEXT, use: 'failed state text next to what failed' },
+  { fg: 'text', layers: ['well'], min: TEXT, use: 'secondary button label and the owner bubble' },
+  { fg: 'text-2', layers: ['side'], min: TEXT, use: 'second line of a list row' },
 ]
 
 for (const theme of THEMES) {

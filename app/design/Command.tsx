@@ -1,0 +1,74 @@
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { Dialog } from 'radix-ui';
+import { MagnifyingGlass } from '@phosphor-icons/react';
+import { filterCommands, groupCommands, moveActive, type CommandEntry } from './command-filter.ts';
+import { Kbd } from './Button.tsx';
+import styles from './Command.module.css';
+
+export type CommandItem = CommandEntry & { shortcut?: string; onSelect: () => void };
+
+type ListProps = { items: readonly CommandItem[]; placeholder?: string; loading?: boolean; problem?: string; onRetry?: () => void };
+
+function useCommandKeys(shown: readonly CommandItem[]) {
+  const [active, setActive] = useState(0);
+  const list = useRef<HTMLDivElement>(null);
+  const activeItem = shown[Math.min(active, shown.length - 1)];
+  useEffect(() => {
+    const box = list.current;
+    const row = activeItem && box?.querySelector<HTMLElement>(`[data-id="${CSS.escape(activeItem.id)}"]`);
+    if (!box || !row) return;
+    if (row.offsetTop < box.scrollTop) box.scrollTop = row.offsetTop;
+    else if (row.offsetTop + row.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTop = row.offsetTop + row.offsetHeight - box.clientHeight;
+  }, [activeItem]);
+  function onKey(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.key === 'Enter') { event.preventDefault(); activeItem?.onSelect(); return; }
+    const next = moveActive(active, shown.length, event.key);
+    if (next !== active || event.key.startsWith('Arrow')) { event.preventDefault(); setActive(next); }
+  }
+  return { list, activeItem, setActive, onKey };
+}
+
+export function CommandList({ items, placeholder = 'Search or run a command', loading = false, problem, onRetry }: ListProps) {
+  const [query, setQuery] = useState('');
+  const shown = useMemo(() => filterCommands(items, query), [items, query]);
+  const keys = useCommandKeys(shown);
+  return (
+    <div className={styles.command}>
+      <div className={styles.search}>
+        <MagnifyingGlass size={16} aria-hidden="true" />
+        <input className={styles.input} value={query} placeholder={placeholder} aria-label={placeholder} role="combobox" aria-expanded="true" aria-controls="command-list" aria-activedescendant={keys.activeItem && `command-${keys.activeItem.id}`} onChange={event => { setQuery(event.target.value); keys.setActive(0); }} onKeyDown={keys.onKey} />
+      </div>
+      <div className={styles.list} id="command-list" role="listbox" aria-label="Results" ref={keys.list} aria-busy={loading || undefined}>
+        {loading && <p className={styles.state}>Loading chats…</p>}
+        {problem && <p className={styles.state} role="alert">{problem} {onRetry && <button type="button" className={styles.retry} onClick={onRetry}>Try again</button>}</p>}
+        {!loading && !problem && !shown.length && <p className={styles.state}>{query.trim() ? `Nothing matches “${query.trim()}”. Try a shorter word.` : 'Nothing to search yet.'}</p>}
+        {groupCommands(shown).map(group => (
+          <div key={group.group} role="group" aria-label={group.group}>
+            <div className={styles.group}>{group.group}</div>
+            {group.items.map(item => (
+              <div key={item.id} id={`command-${item.id}`} data-id={item.id} role="option" aria-selected={item === keys.activeItem} className={styles.item} onMouseMove={() => keys.setActive(shown.indexOf(item))} onClick={item.onSelect}>
+                <span className={styles.label} title={item.label}>{item.label}</span>
+                {item.hint && <span className={styles.hint}>{item.hint}</span>}
+                {item.shortcut && <Kbd>{item.shortcut}</Kbd>}
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function CommandDialog({ open, onOpenChange, ...list }: ListProps & { open: boolean; onOpenChange: (open: boolean) => void }) {
+  return (
+    <Dialog.Root open={open} onOpenChange={onOpenChange}>
+      <Dialog.Portal>
+        <Dialog.Overlay className={styles.scrim} />
+        <Dialog.Content className={styles.dialog} aria-describedby={undefined}>
+          <Dialog.Title className={styles.hidden}>Search</Dialog.Title>
+          <CommandList {...list} />
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}

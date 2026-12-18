@@ -1,0 +1,8 @@
+.tip {
+  z-index: var(--z-menu); max-width: 320px; padding: 6px var(--s-3); border-radius: var(--r-sm);
+  background: var(--text); color: var(--bg); font: 400 var(--t-sm)/1.4 var(--ui); overflow-wrap: anywhere;
+  animation: tip-in 150ms var(--ease) backwards;
+}
+@keyframes tip-in { from { opacity: 0; transform: translateY(2px); } }
+@media (prefers-reduced-motion: reduce) { .tip { animation-name: tip-fade; } }
+@keyframes tip-fade { from { opacity: 0; } }

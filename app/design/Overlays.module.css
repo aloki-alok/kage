@@ -14,7 +14,7 @@
 }
 .toast {
   display: flex; align-items: center; gap: 14px; padding: 10px 12px 10px 16px;
-  border-radius: 12px; background: var(--bg); color: var(--text); font-size: 13.5px;
+  border-radius: var(--r-lg); background: var(--bg); color: var(--text); font-size: 13.5px;
   box-shadow: var(--menu-shadow);
   animation: rise 300ms var(--ease);
 }

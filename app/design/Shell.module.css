@@ -19,7 +19,7 @@
 
 .main {
   display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-width: 0; min-height: 0;
-  background: var(--bg); margin: 10px 0; border-radius: 25px; overflow: hidden;
+  background: var(--bg); margin: 10px 0; border-radius: 999px; overflow: hidden;
 }
 
 .bar {
@@ -61,7 +61,7 @@
 
 .trigger {
   display: flex; align-items: center; min-width: 0; max-width: 100%; gap: 9px;
-  padding: 5px 10px 5px 5px; border-radius: 16px; color: inherit; letter-spacing: inherit; font: inherit;
+  padding: 5px 10px 5px 5px; border-radius: var(--r-lg); color: inherit; letter-spacing: inherit; font: inherit;
 }
 .trigger > span:last-of-type { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .trigger > svg { flex: none; color: var(--text-3); }

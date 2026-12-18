@@ -1,6 +1,6 @@
 .party {
   position: relative; overflow: hidden; margin: 4px 0 14px;
-  border: 0.5px solid var(--hair); border-radius: 14px;
+  border: 0.5px solid var(--hair); border-radius: var(--r-lg);
   padding: 20px 22px 18px; background: var(--well);
 }
 .party > :not(.burst) { position: relative; }

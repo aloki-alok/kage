@@ -1,0 +1,4 @@
+.frame { display: grid; grid-template-columns: 280px minmax(0, 1fr); height: 100dvh; background: var(--bg); color: var(--text); font: 400 var(--t-body)/1.5 var(--ui); }
+.side { min-height: 0; border-right: 1px solid var(--hair); }
+.main { display: grid; grid-template-rows: var(--bar-h) minmax(0, 1fr) auto; min-height: 0; min-width: 0; }
+@media (max-width: 720px) { .frame { grid-template-columns: 220px minmax(0, 1fr); } }

@@ -1,5 +1,3 @@
-@font-face { font-family: 'Departure Mono'; src: url('./fonts/DepartureMono-Regular.woff2') format('woff2'); font-display: swap; }
-
 :root {
   color-scheme: light dark;
 
@@ -28,6 +26,9 @@
   --material: light-dark(rgb(251 250 248 / 0.78), rgb(30 29 27 / 0.8));
   --ring: light-dark(#77726a, #a39d93);
   --presence: #2fa86b;
+  --danger: light-dark(#b42318, #d92d20);
+  --on-danger: #ffffff;
+  --danger-text: light-dark(#b42318, #ff8a80);
 
   --avatar-from: #8a8378;
   --avatar-to: #3f3a33;
@@ -56,20 +57,38 @@
   --btn-plain-shadow: 0 0 0 1px var(--edge), inset 0 -2px 0 var(--fill), 0 1px 2px var(--shade-small);
   --knob-shadow: 0 1px 3px var(--shade-knob);
 
-  --ui: -apple-system, 'SF Pro Text', system-ui, sans-serif;
+  --ui: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif;
   --mono: ui-monospace, 'SF Mono', Menlo, monospace;
-  --dep: 'Departure Mono', ui-monospace, monospace;
-  --pixel: var(--dep);
+  --dep: var(--ui);
+  --pixel: var(--ui);
   --ease: cubic-bezier(0.23, 1, 0.32, 1);
+  --move: 200ms;
+  --shift: 8px;
 
-  --r-win: 12px;
-  --bar-h: 68px;
-  --r-card: 12px;
-  --r-ctl: 9px;
+  --r-sm: 6px;
+  --r-lg: 12px;
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 24px;
+  --s-6: 32px;
+  --s-7: 48px;
+  --t-sm: 12px;
+  --t-body: 14px;
+  --t-lg: 16px;
+  --t-xl: 20px;
+  --icon-stroke: 1.5;
+
+  --r-win: var(--r-lg);
+  --bar-h: 52px;
+  --r-card: var(--r-lg);
+  --r-ctl: var(--r-sm);
   --h-ctl: 32px;
   --side-w: 276px;
   --panel-w: 352px;
-  --col-w: 640px;
+  --col-w: 700px;
+  --turn-gap: 36px;
 
   --z-panel: 10;
   --z-sheet: 20;

@@ -8,8 +8,7 @@
 
 .skeleton { display: grid; gap: 10px; padding: 4px 0; }
 .bone {
-  display: block; height: 10px; border-radius: 5px; background: var(--fill-strong);
-  animation: breathe 1.6s ease-in-out infinite alternate;
+  display: block; height: 12px; border-radius: var(--r-sm); background: var(--fill-strong);
 }
 .bone:nth-child(3n) { margin-bottom: 8px; }
 
@@ -19,8 +18,4 @@
 }
 .bannerText { flex: 1; min-width: 0; color: var(--text-2); }
 
-@keyframes breathe { to { opacity: 0.45; } }
 
-@media (prefers-reduced-motion: reduce) {
-  .bone { animation: none; }
-}

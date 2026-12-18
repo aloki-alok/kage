@@ -1,18 +1,18 @@
 .text { margin: 0; font-size: 13px; line-height: 1.55; color: var(--text-2); overflow-wrap: anywhere; }
 .ext { display: block; font-size: 13px; line-height: 26px; color: var(--text); text-decoration: underline; text-decoration-color: var(--text-3); text-underline-offset: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.libSearch { width: 100%; background: var(--well); border: 1px solid var(--edge); border-radius: 8px; padding: 7px 10px; font: 400 13px var(--ui); color: var(--text); outline: none; margin-bottom: 6px; }
+.libSearch { width: 100%; background: var(--well); border: 1px solid var(--edge); border-radius: var(--r-sm); padding: 7px 10px; font: 400 13px var(--ui); color: var(--text); outline: none; margin-bottom: 6px; }
 .libSearch:focus-visible { outline: 2px solid var(--ring); outline-offset: 0; }
 .libGroup { font-size: 12px; font-weight: 600; color: var(--text-3); margin: 12px 0 4px; }
-.libRow { display: flex; gap: 10px; align-items: center; width: 100%; padding: 6px 4px; border-radius: 8px; font-size: 13.5px; color: var(--text); text-align: left; }
+.libRow { display: flex; gap: 10px; align-items: center; width: 100%; padding: 6px 4px; border-radius: var(--r-sm); font-size: 13.5px; color: var(--text); text-align: left; }
 button.libRow:hover { background: var(--fill); }
 button.libRow:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
-.libThumb { width: 44px; height: 28px; object-fit: cover; border-radius: 6px; flex: none; }
+.libThumb { width: 44px; height: 28px; object-fit: cover; border-radius: var(--r-sm); flex: none; }
 .libName { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .libSub { color: var(--text-3); font-size: 12px; margin-left: 8px; }
 .libTime { color: var(--text-3); font-size: 12px; flex: none; }
 .libEmpty { color: var(--text-3); font-size: 12.5px; margin: 8px 0 0; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.chips span { font: 400 11.5px var(--mono); padding: 2px 7px; border-radius: 6px; background: var(--fill); color: var(--text-2); }
+.chips span { font: 400 11.5px var(--mono); padding: 2px 7px; border-radius: var(--r-sm); background: var(--fill); color: var(--text-2); }
 .why { font-size: 12px; color: var(--orange-text); align-self: center; }
 .job summary { cursor: pointer; font-size: 12px; color: var(--text-3); padding: 4px 0; }
 .job[open] summary { margin-bottom: 8px; }
@@ -21,9 +21,9 @@ button.libRow:focus-visible { outline: 2px solid var(--ring); outline-offset: 1p
   .job summary:hover { color: var(--text-2); }
 }
 .ext:hover { color: var(--text); text-decoration-color: var(--text); }
-.ext:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: 6px; }
+.ext:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: var(--r-sm); }
 .upcoming { margin: 0 0 16px; font-size: 22px; font-weight: 600; letter-spacing: -.04em; line-height: 1.3; overflow-wrap: anywhere; }
-.check { display: block; width: 100%; overflow: hidden; border-radius: 19px; background: var(--bg); }
+.check { display: block; width: 100%; overflow: hidden; border-radius: 999px; background: var(--bg); }
 .check:focus-visible, button.check:hover { outline: 2px solid var(--ring); outline-offset: 3px; }
 .horizon { display: block; width: 100%; background: linear-gradient(165deg,#293851 4%,#505064 40%,#bd886e 100%); }
 .when { display: grid; grid-template-columns: 1fr auto; align-items: center; padding: 16px 18px; gap: 3px; font-size: 14px; color: var(--text-3); }

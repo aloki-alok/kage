@@ -1,0 +1,49 @@
+import type { ReactNode } from 'react';
+import { CaretDown, WarningCircle } from '@phosphor-icons/react';
+import { Button } from './Button.tsx';
+import styles from './Thread.module.css';
+
+export function ChatHead({ title, onDetails, tools }: { title?: string; onDetails?: () => void; tools?: ReactNode }) {
+  return (
+    <header className={styles.head}>
+      {title && (onDetails
+        ? <button type="button" className={styles.titleButton} onClick={onDetails} title={title} aria-label={`${title}, open details`}><span className={styles.title}>{title}</span><CaretDown size={14} aria-hidden="true" /></button>
+        : <h1 className={styles.title} title={title}>{title}</h1>)}
+      <div className={styles.tools}>{tools}</div>
+    </header>
+  );
+}
+
+export function Column({ children, busy = false }: { children: ReactNode; busy?: boolean }) {
+  return <div className={styles.scroller} data-scroller><div className={styles.column} aria-busy={busy || undefined}>{children}</div></div>;
+}
+
+export function OwnerTurn({ children }: { children: ReactNode }) {
+  return <div className={styles.owner}><div className={styles.bubble}>{children}</div></div>;
+}
+
+export function KageTurn({ children }: { children: ReactNode }) {
+  return <article className={styles.kage}>{children}</article>;
+}
+
+export function TurnSkeleton() {
+  return <div className={styles.bones} aria-busy="true" aria-label="Loading messages"><i data-owner /><i /><i /><i data-short /></div>;
+}
+
+export function ChatProblem({ text, onRetry, retrying = false }: { text: string; onRetry?: () => void; retrying?: boolean }) {
+  return (
+    <div className={styles.problem} role="alert">
+      <WarningCircle size={16} aria-hidden="true" />
+      <p>{text}</p>
+      {onRetry && <Button tone="outline" size="sm" busy={retrying} onClick={onRetry}>Try again</Button>}
+    </div>
+  );
+}
+
+export function ChatEmpty({ title, children }: { title: string; children: ReactNode }) {
+  return <div className={styles.empty}><p className={styles.emptyTitle}>{title}</p><p>{children}</p></div>;
+}
+
+export function ComposerDock({ children }: { children: ReactNode }) {
+  return <div className={styles.dock}>{children}</div>;
+}
