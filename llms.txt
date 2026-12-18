@@ -100,6 +100,8 @@ A successful send means macOS accepted the request. Only confirm delivery after 
 ## Chat and follow-up on main
 
 Select Kage above Threads to return to the main chat. Select the plus button or press Command N to start a private chat.
-The follow-up panel shows the next scheduled check when one is available. Expand Paused to review paused work.
+Select the centered chat title to open or close details. In the main chat, Follow-up shows the next scheduled job or Kagelet.
+Expand Paused to review paused work. Closing job details leaves your chat preference unchanged.
+New private replies, questions, permission requests and failures can trigger alerts. Routine Slack completions stay quiet.
 Turn on Message previews in Settings to show reply text and thread titles in notifications on this device.
 Previews are off by default. When enabled, text may appear on the lock screen.
