@@ -1,5 +1,5 @@
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
-import { dragSide, toggleSide, type Side } from './side-width.ts';
+import { dragSide, endDrag, toggleSide, type Side } from './side-width.ts';
 
 export type Edge = { side: Side; label: string; onChange: (next: Side, done: boolean) => void };
 
@@ -27,7 +27,7 @@ export function useEdgeDrag(edge: Edge | undefined) {
     start.current = undefined;
     setDragging(false);
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
-    change(landed ? dragSide(frameX(event), from) : edge.side, true);
+    change(endDrag(frameX(event), from, landed), true);
   };
 
   const handle = {

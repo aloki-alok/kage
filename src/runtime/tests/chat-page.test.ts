@@ -97,6 +97,20 @@ test('a step screenshot in the transcript is saved once by content hash and ride
   assert.equal(existsSync(join(shots, `${createHash('sha256').update(data).digest('hex').slice(0, 16)}.svg`)), false)
 })
 
+test('a chat page carries the size of each saved picture it shows, so the app sets its box before the picture loads', () => {
+  const project = mkdtempSync(join(tmpdir(), 'kage-chat-')), files = join(project, 'files'), shots = join(files, 'shots')
+  const png = Buffer.alloc(40)
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(png, 0)
+  png.writeUInt32BE(13, 8); png.write('IHDR', 12, 'latin1'); png.writeUInt32BE(1200, 16); png.writeUInt32BE(6000, 20)
+  const data = png.toString('base64')
+  const name = `${createHash('sha256').update(data).digest('hex').slice(0, 16)}.png`
+  const step = JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 't1', name: 'computer_look', input: {} }] } })
+  const shot = JSON.stringify({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 't1', content: [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data } }] }] } })
+  writeFileSync(join(project, 's1.jsonl'), [said('look'), step, shot].join('\n') + '\n')
+  const read = chatReader({ project, shots, files, idOf: k => k === 'K' ? 's1' : undefined, keys: () => ['K'], ownerKey: 'a7'.repeat(32), secrets: {} })
+  assert.deepEqual(read('K').files, { [`shots/${name}`]: { size: 40, width: 1200, height: 6000 } })
+})
+
 test('a rotated session names its predecessor, and pages walk back through it to the first line', () => {
   const project = mkdtempSync(join(tmpdir(), 'kage-chat-'))
   const read = chatReader({ project, idOf: k => k === 'K' ? 's-new' : undefined, keys: () => ['K'], ownerKey: 'e5'.repeat(32), secrets: {} })

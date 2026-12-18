@@ -25,7 +25,7 @@ export function Composer({ value, placeholder, onChange, onSend, onStop, attach,
   useEffect(() => { if (focusOn !== undefined) field.current?.focus(); }, [focusOn]);
   const filled = value.trim().length > 0 || (attach?.files.length ?? 0) > 0;
   const canSend = !offline && !busy && filled;
-  const dragging = useDropFiles(attach, Boolean(offline));
+  const dragging = useDropFiles(attach, Boolean(offline) || busy);
 
   useLayoutEffect(() => {
     const el = field.current;
