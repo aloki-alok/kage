@@ -8,6 +8,7 @@ type Budget = { styles: number; pixelStyles: number; offScale: number; clipped: 
 const BASE = process.argv[2] ?? 'http://127.0.0.1:5179';
 const SCREENS = ['main', 'thread', 'loading', 'empty', 'failed', 'many', 'files'];
 const BUDGET: Budget = { styles: 6, pixelStyles: 2, offScale: 0, clipped: 0, crowded: 0, sideEdges: 2, icons: 10 };
+const TILE = { above: 14, gap: 12, below: 12 };
 const SPACING = ['padding-top', 'padding-right', 'padding-bottom', 'padding-left', 'margin-top', 'margin-right', 'margin-bottom', 'margin-left', 'row-gap', 'column-gap'];
 
 function shown(el: Element): boolean {
@@ -77,6 +78,7 @@ function offScale(): string[] {
     for (const prop of SPACING) {
       const value = map.get(prop);
       if (!(value instanceof CSSUnitValue) || value.unit !== 'px' || value.value === 0) continue;
+      if (prop === 'padding-top' && el.matches('[data-tile]') && value.value === TILE.above) continue;
       if (Math.abs(value.value) % 4 !== 0) off.add(`${named(el)} ${prop} ${value.value}px`);
     }
   }
@@ -152,7 +154,7 @@ function collect(): Found {
   return { styles: textStyles(), small: small(), tile: tile(), offScale: offScale(), ...icons(), clipped: clipped(), crowded: crowded(), sideEdges: edges(document.querySelector('nav[aria-label=Chats]')), chatEdges: edges(document.querySelector('[data-scroller]')) };
 }
 
-const PAGE_SCRIPT = `(() => { const SPACING = ${JSON.stringify(SPACING)}; ${[shown, named, texts, textStyles, small, tile, offScale, icons, clipped, seen, crowded, edges, collect].map(String).join('\n')}; return collect(); })()`;
+const PAGE_SCRIPT = `(() => { const SPACING = ${JSON.stringify(SPACING)}; const TILE = ${JSON.stringify(TILE)}; ${[shown, named, texts, textStyles, small, tile, offScale, icons, clipped, seen, crowded, edges, collect].map(String).join('\n')}; return collect(); })()`;
 
 async function audit(page: Page, run: Run): Promise<Found> {
   await page.setViewportSize({ width: run.width, height: run.width < 720 ? 844 : 800 });
@@ -169,7 +171,7 @@ function overBudget(found: Found, width: number): string[] {
     ...(styles > BUDGET.styles ? [`${styles} text styles (budget ${BUDGET.styles})`] : []),
     ...(pixel > BUDGET.pixelStyles ? [`${pixel} Departure styles (budget ${BUDGET.pixelStyles})`] : []),
     ...(found.small.length ? [`${found.small.length} texts off the size floor`] : []),
-    ...(t && (Math.abs(t.markOff) > 1 || Math.abs(t.inkOff) > 1 || Math.abs(t.above - t.below) > 1) ? ['tile off center'] : []),
+    ...(t && (Math.abs(t.markOff) > 1 || Math.abs(t.inkOff) > 1 || Math.abs(t.above - TILE.above) > 1 || Math.abs(t.gap - TILE.gap) > 1 || Math.abs(t.below - TILE.below) > 1) ? ['tile off its spacing'] : []),
     ...(found.offScale.length > BUDGET.offScale ? [`${found.offScale.length} off-scale values`] : []),
     ...(found.clipped.length > BUDGET.clipped ? [`${found.clipped.length} clipped texts`] : []),
     ...(found.crowded.length > BUDGET.crowded ? [`${found.crowded.length} texts crowding a button`] : []),

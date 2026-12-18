@@ -30,3 +30,17 @@ test('Departure Mono is only set on its 11 px grid', () => {
   })
   assert.deepEqual(wrong, [])
 })
+
+const STANDS_ALONE = [
+  'design/ListRow.module.css .time', 'design/ListRow.module.css .count', 'design/ListRow.module.css .word',
+  'screens/App.module.css .day', 'screens/App.module.css .sideCount', 'design/Tabs.module.css .count',
+  'design/AskCard.module.css .age', 'design/Chat.module.css .bars', 'design/RunsStrip.module.css .strip',
+  'design/Cast.module.css .cast', 'screens/FirstRun.module.css .mark',
+]
+
+test('Departure Mono only sets a wordmark, or a time or count that stands alone, never words inside an SF Pro line', () => {
+  const placed = sheets.flatMap(sheet => rulesOf(readFileSync(join(app, sheet), 'utf8'))
+    .filter(rule => rule.selector.includes('.') && pixelFamily.test(rule.body))
+    .map(rule => `${sheet} .${[...rule.selector.matchAll(/\.([\w-]+)/g)].map(m => m[1]!).slice(-1)[0]}`))
+  assert.deepEqual([...new Set(placed)].filter(where => !STANDS_ALONE.includes(where)), [])
+})

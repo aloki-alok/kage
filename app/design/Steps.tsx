@@ -27,7 +27,7 @@ export function StepsLine({ summary, took, state = 'done', steps, open: controll
   const [own, setOwn] = useState(false);
   const open = controlled ?? own;
   const toggle = () => { setOwn(!open); onToggle?.(!open); };
-  const line = state === 'live' ? `${summary}…` : took ? <>{summary}, <span className={styles.took}>{took}</span></> : summary;
+  const line = state === 'live' ? `${summary}…` : took ? `${summary}, ${took}` : summary;
   return (
     <div className={styles.steps} data-state={state}>
       <button type="button" className={styles.line} aria-expanded={open} onClick={toggle} disabled={!steps.length}>
