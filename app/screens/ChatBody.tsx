@@ -14,6 +14,7 @@ import { attachment, fileViews } from './fileViews.tsx';
 import { ageLabel, nextWait, rowId, seenMark, waitRow, waitsOf, type SideRow, type Sidebar, type Wait } from '../hub-client/sidebar.ts';
 import type { ChatState } from './useChatLog.ts';
 import { useWorkOpen } from './useWorkOpen.ts';
+import { StepList } from './StepList.tsx';
 import { writePref } from '../host/prefs.ts';
 import styles from './App.module.css';
 
@@ -87,14 +88,7 @@ function Item({ item, open, showSteps = false, runLabel, runKind, onOpen, names,
               </button>
             : <StepLine state={item.state} text={item.summary} took={item.took} lines={item.steps.map(s => s.title || s.tool)} open={open} onOpen={() => onOpen(item.key)} />}
           {(showSteps || runLabel) && open && item.state !== 'live' && (
-            <div className={styles.stepRows}>
-              {item.steps.slice(-6).map(s => (
-                <div key={s.id} className={styles.stepRow}>
-                  <span title={s.title || s.tool}>{s.title || s.tool}</span>
-                  {s.result?.text && <code className={s.result.failed ? styles.stepFailed : undefined} title={s.result.text.split('\n')[0]}>{s.result.text.split('\n')[0]}</code>}
-                </div>
-              ))}
-            </div>
+            <StepList steps={item.steps} />
           )}
           {open && shots.length > 0 && <Attachments files={shots.map(ref => ({ name: ref.split('/').at(-1)!, picture: `/api/file?ref=${encodeURIComponent(ref)}` }))} side="start" />}
           {detail && <p className={styles.failedNote}>{detail}</p>}
