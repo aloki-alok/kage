@@ -159,13 +159,9 @@ function MailWatch({ settings }: { settings: SettingsState }) {
   );
 }
 
-export function Connectors({ side, settings }: { side: SideParts; settings: SettingsState }) {
-  const [anyWaiting, setAnyWaiting] = useState(false);
-  const { list, refresh } = useConnectors(anyWaiting);
-  const { waiting, timedOut, why, connect, cancel, disconnect } = useConnecting(list);
-  const [linking, setLinking] = useState(false);
-  const closeLink = useCallback(() => setLinking(false), []);
-  useEffect(() => setAnyWaiting(waiting.length > 0), [waiting.length]);
+type ViewProps = { side: SideParts; settings: SettingsState; list: ConnectorView[] | 'failed' | undefined; waiting: string[]; timedOut: string[]; why: string | undefined; linking?: ReactNode; onConnect: (name: string) => void; onDisconnect: (name: string) => void; onCancel: (name: string) => void; onLink: () => void; onSaved: () => void };
+
+export function ConnectorsView({ side, settings, list, waiting, timedOut, why, linking, onConnect, onDisconnect, onCancel, onLink, onSaved }: ViewProps) {
   const now = Date.now();
   const look = Array.isArray(list) ? list.filter(c => c.state === 'trouble').length : 0;
   const sub = !Array.isArray(list) ? undefined : look ? `${look} need${look === 1 ? 's' : ''} a look` : `${list.filter(c => c.state === 'on').length} of ${list.length} on`;
@@ -180,13 +176,23 @@ export function Connectors({ side, settings }: { side: SideParts; settings: Sett
             <h2 className={styles.groupTitle}>{s.title}</h2>
             <div className={styles.grid}>
               {s.rows.map(c => (
-                <ConnectorCard key={c.name} c={c} now={now} waiting={waiting.includes(c.name)} timedOut={timedOut.includes(c.name)} onConnect={name => void connect(name)} onDisconnect={name => void disconnect(name)} onCancel={cancel} onLink={() => setLinking(true)} onSaved={refresh} below={c.name === 'google' && c.state === 'on' ? <MailWatch settings={settings} /> : undefined} />
+                <ConnectorCard key={c.name} c={c} now={now} waiting={waiting.includes(c.name)} timedOut={timedOut.includes(c.name)} onConnect={onConnect} onDisconnect={onDisconnect} onCancel={onCancel} onLink={onLink} onSaved={onSaved} below={c.name === 'google' && c.state === 'on' ? <MailWatch settings={settings} /> : undefined} />
               ))}
             </div>
           </section>
         ))}
       </FormPage>
-      {linking && <WhatsappLink onClose={closeLink} onDone={closeLink} />}
+      {linking}
     </Shell>
   );
+}
+
+export function Connectors({ side, settings }: { side: SideParts; settings: SettingsState }) {
+  const [anyWaiting, setAnyWaiting] = useState(false);
+  const { list, refresh } = useConnectors(anyWaiting);
+  const { waiting, timedOut, why, connect, cancel, disconnect } = useConnecting(list);
+  const [linking, setLinking] = useState(false);
+  const closeLink = useCallback(() => setLinking(false), []);
+  useEffect(() => setAnyWaiting(waiting.length > 0), [waiting.length]);
+  return <ConnectorsView side={side} settings={settings} list={list} waiting={waiting} timedOut={timedOut} why={why} linking={linking && <WhatsappLink onClose={closeLink} onDone={closeLink} />} onConnect={name => void connect(name)} onDisconnect={name => void disconnect(name)} onCancel={cancel} onLink={() => setLinking(true)} onSaved={refresh} />;
 }

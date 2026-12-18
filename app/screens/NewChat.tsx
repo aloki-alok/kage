@@ -32,8 +32,14 @@ export function NewChat({ show, close, started }: { show: boolean; close: () => 
       setBusy(false);
     }
   }
+  return <NewChatView show={show} draft={draft} busy={busy} problem={problem} onDraft={text => { if (!busy) setDraft(text); setProblem(''); }} onSend={() => void send()} onOpenChange={next => { if (!next && !sending.current) close(); }} />;
+}
+
+type ViewProps = { show: boolean; draft: string; busy: boolean; problem: string; onDraft: (text: string) => void; onSend: () => void; onOpenChange: (open: boolean) => void };
+
+export function NewChatView({ show, draft, busy, problem, onDraft, onSend, onOpenChange }: ViewProps) {
   return (
-    <Dialog.Root open={show} onOpenChange={next => { if (!next && !sending.current) close(); }}>
+    <Dialog.Root open={show} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Overlay className={styles.overlay} />
         <Dialog.Content className={styles.content} onOpenAutoFocus={event => { event.preventDefault(); document.querySelector<HTMLTextAreaElement>('[role="dialog"] [data-composer]')?.focus(); }}>
@@ -42,7 +48,7 @@ export function NewChat({ show, close, started }: { show: boolean; close: () => 
             <Dialog.Title>New private chat</Dialog.Title>
             <Dialog.Description>Replies stay in this app.</Dialog.Description>
           </div>
-          <Composer placeholder="Message Kage…" value={draft} onChange={text => { if (!busy) setDraft(text); setProblem(''); }} onSend={() => void send()} busy={busy} />
+          <Composer placeholder="Message Kage…" value={draft} onChange={onDraft} onSend={onSend} busy={busy} />
           {problem && <p role="alert">{problem}</p>}
           <Dialog.Close asChild><Button tone="quiet" disabled={busy}>Cancel</Button></Dialog.Close>
         </Dialog.Content>

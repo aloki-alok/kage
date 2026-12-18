@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Glyph } from '../design/Glyph.tsx';
 import { canStep, stepFrom, STEPS } from '../design/firstrun.ts';
 import { firstRun } from '../hub-client/first-run.ts';
@@ -128,22 +128,32 @@ export function FirstRun({ initial, preview, review, onDone }: Props) {
   };
 
   return (
+    <FirstRunCard step={step} dir={dir} out={leaving === undefined ? undefined : { at: leaving, view: view(leaving) }} review={review} preview={preview} finishing={finishing} onBack={() => go(-1)} onSkip={() => onDone(undefined, undefined, true)} aside={linking && <WhatsappLink onClose={closeLink} onDone={closeLink} />}>
+      {review ? last : view(step)}
+    </FirstRunCard>
+  );
+}
+
+type CardProps = { step: number; dir: 1 | -1; out?: { at: number; view: ReactNode } | undefined; review?: boolean | undefined; preview: boolean; finishing: boolean; onBack: () => void; onSkip: () => void; aside?: ReactNode; children: ReactNode };
+
+export function FirstRunCard({ step, dir, out, review, preview, finishing, onBack, onSkip, aside, children }: CardProps) {
+  return (
     <div className={styles.frame}>
       <div className={styles.card}>
         <header className={styles.bar} data-tauri-drag-region>
-          {!review && step > 0 && <button disabled={finishing} type="button" className={styles.back} onClick={() => go(-1)}><Glyph name="back" />Back</button>}
-          <button type="button" className={styles.skip} disabled={finishing} onClick={() => onDone(undefined, undefined, true)}>{preview ? 'Close preview' : review ? 'Close' : 'Finish later'}</button>
+          {!review && step > 0 && <button disabled={finishing} type="button" className={styles.back} onClick={onBack}><Glyph name="back" />Back</button>}
+          <button type="button" className={styles.skip} disabled={finishing} onClick={onSkip}>{preview ? 'Close preview' : review ? 'Close' : 'Finish later'}</button>
           {!review && <div className={styles.progress} role="progressbar" aria-valuemin={1} aria-valuemax={STEPS.length} aria-valuenow={step + 1} aria-label="First run progress">
             {STEPS.map((s, i) => <i key={s} data-done={i <= step || undefined} />)}
           </div>}
         </header>
         <div className={styles.host} data-dir={dir}>
-          {leaving !== undefined && <div key={`out-${leaving}`} className={styles.out} inert>{view(leaving)}</div>}
-          <div key={`in-${step}`} className={styles.in}>{review ? last : view(step)}</div>
+          {out && <div key={`out-${out.at}`} className={styles.out} inert>{out.view}</div>}
+          <div key={`in-${step}`} className={styles.in}>{children}</div>
         </div>
         {preview && <p className={styles.previewNote}>Preview. Nothing is saved.</p>}
       </div>
-      {linking && <WhatsappLink onClose={closeLink} onDone={closeLink} />}
+      {aside}
     </div>
   );
 }

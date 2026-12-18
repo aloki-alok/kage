@@ -2,11 +2,14 @@ import { chromium, type Page } from 'playwright-core';
 
 type Run = { screen: string; width: number; theme: 'light' | 'dark' };
 type Tile = { markOff: number; inkOff: number; above: number; below: number; inkLeft: number; inkRight: number; gap: number };
-type Found = { styles: Record<string, number>; small: string[]; tile: Tile | null; offScale: string[]; icons: number; glyphs: number; clipped: string[]; crowded: string[]; sideEdges: number[]; chatEdges: number[] };
+type Found = { styles: Record<string, number>; small: string[]; tile: Tile | null; offScale: string[]; icons: number; glyphs: number; clipped: string[]; crowded: string[]; sideEdges: number[]; chatEdges: number[]; sideways: number };
 type Budget = { styles: number; pixelStyles: number; offScale: number; clipped: number; crowded: number; sideEdges: number; icons: number };
 
 const BASE = process.argv[2] ?? 'http://127.0.0.1:5179';
-const SCREENS = ['main', 'thread', 'loading', 'empty', 'failed', 'many', 'files'];
+const PARTS = ['main', 'thread', 'loading', 'empty', 'failed', 'many', 'files'];
+const PAGES = ['settings', 'settings-empty', 'settings-failed', 'connectors', 'connectors-empty', 'connectors-failed', 'firstrun-hello', 'firstrun-name', 'firstrun-home', 'firstrun-notify', 'firstrun-connect', 'firstrun-task', 'newchat', 'whatsapp', 'whatsapp-failed', 'details-chat', 'details-job', 'details-kagelet', 'details-inbox', 'palette'];
+const ONLY = process.argv[3]?.split(',');
+const SCREENS = [...PARTS, ...PAGES].filter(s => !ONLY || ONLY.includes(s));
 const BUDGET: Budget = { styles: 6, pixelStyles: 2, offScale: 0, clipped: 0, crowded: 0, sideEdges: 2, icons: 10 };
 const TILE = { above: 14, gap: 12, below: 12 };
 const SPACING = ['padding-top', 'padding-right', 'padding-bottom', 'padding-left', 'margin-top', 'margin-right', 'margin-bottom', 'margin-left', 'row-gap', 'column-gap'];
@@ -151,14 +154,15 @@ function edges(root: Element | null): number[] {
 }
 
 function collect(): Found {
-  return { styles: textStyles(), small: small(), tile: tile(), offScale: offScale(), ...icons(), clipped: clipped(), crowded: crowded(), sideEdges: edges(document.querySelector('nav[aria-label=Chats]')), chatEdges: edges(document.querySelector('[data-scroller]')) };
+  return { styles: textStyles(), small: small(), tile: tile(), offScale: offScale(), ...icons(), clipped: clipped(), crowded: crowded(), sideEdges: edges(document.querySelector('nav[aria-label=Chats]')), chatEdges: edges(document.querySelector('[data-scroller]')), sideways: document.documentElement.scrollWidth - innerWidth };
 }
 
 const PAGE_SCRIPT = `(() => { const SPACING = ${JSON.stringify(SPACING)}; const TILE = ${JSON.stringify(TILE)}; ${[shown, named, texts, textStyles, small, tile, offScale, icons, clipped, seen, crowded, edges, collect].map(String).join('\n')}; return collect(); })()`;
 
 async function audit(page: Page, run: Run): Promise<Found> {
   await page.setViewportSize({ width: run.width, height: run.width < 720 ? 844 : 800 });
-  await page.goto(`${BASE}/gallery.html?page=screen&screen=${run.screen}&theme=${run.theme}`);
+  const url = PARTS.includes(run.screen) ? `gallery.html?page=screen&screen=${run.screen}&` : `screens.html?screen=${run.screen}&`;
+  await page.goto(`${BASE}/${url}theme=${run.theme}`);
   await page.waitForTimeout(600);
   return page.evaluate(PAGE_SCRIPT) as Promise<Found>;
 }
@@ -177,6 +181,7 @@ function overBudget(found: Found, width: number): string[] {
     ...(found.crowded.length > BUDGET.crowded ? [`${found.crowded.length} texts crowding a button`] : []),
     ...(width >= 720 && found.sideEdges.length > BUDGET.sideEdges ? [`${found.sideEdges.length} sidebar text edges (budget ${BUDGET.sideEdges})`] : []),
     ...(found.icons > BUDGET.icons ? [`${found.icons} icons (budget ${BUDGET.icons})`] : []),
+    ...(found.sideways > 0 ? [`scrolls ${found.sideways} px sideways`] : []),
   ];
 }
 
