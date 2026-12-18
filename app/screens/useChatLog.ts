@@ -4,6 +4,12 @@ import { earlierJoin, fetchChatPage, joinPage, type ChatLog, type ChatRead } fro
 export type ChatState = { log?: ChatLog; problem?: Exclude<ChatRead, { kind: 'page' }>; loadingEarlier?: boolean };
 
 const EVERY_MS = 1_000;
+const SLOWEST_MS = 30_000;
+
+export function pollDelay(failures: number, hidden: boolean): number {
+  if (hidden) return SLOWEST_MS;
+  return Math.min(SLOWEST_MS, EVERY_MS * 2 ** failures);
+}
 
 export function useChatLog(key: string): ChatState & { earlier: () => void } {
   const [state, setState] = useState<ChatState>({});
@@ -11,12 +17,17 @@ export function useChatLog(key: string): ChatState & { earlier: () => void } {
   useEffect(() => {
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let failures = 0;
+    let pulling = false;
     log.current = undefined;
     setState({});
     async function pull(): Promise<void> {
+      pulling = true;
       const read = await fetchChatPage(key, log.current && { after: log.current.next });
+      pulling = false;
       if (stopped) return;
       if (read.kind !== 'page') {
+        failures += 1;
         setState(s => ({ ...s, log: log.current, problem: read }));
       } else {
         const joined = joinPage(log.current, read.page);
@@ -24,16 +35,24 @@ export function useChatLog(key: string): ChatState & { earlier: () => void } {
           log.current = undefined;
           return pull();
         }
+        failures = 0;
         const grew = joined.entries.length !== log.current?.entries.length;
         log.current = joined;
         setState(before => (grew || before.problem || !before.log ? { log: joined, loadingEarlier: before.loadingEarlier } : before));
       }
-      timer = setTimeout(() => void pull(), EVERY_MS);
+      timer = setTimeout(() => void pull(), pollDelay(failures, document.hidden));
+    }
+    function onShown() {
+      if (document.hidden || pulling) return;
+      clearTimeout(timer);
+      void pull();
     }
     void pull();
+    document.addEventListener('visibilitychange', onShown);
     return () => {
       stopped = true;
       clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onShown);
     };
   }, [key]);
   const earlier = useCallback(() => {
