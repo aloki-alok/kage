@@ -1,20 +1,18 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { Attachments, Bubble, Markdown, StepLine, ThreadBefore } from '../design/Chat.tsx';
-import { Skeleton } from '../design/Feedback.tsx';
+import { ArrowDown, CaretRight } from '@phosphor-icons/react';
+import { Attachments, Bubble, Markdown, ThreadBefore } from '../design/Chat.tsx';
+import { StepsLine } from '../design/Steps.tsx';
+import { KageTurn, TurnSkeleton } from '../design/Thread.tsx';
 import { Button } from '../design/Button.tsx';
-import { Glyph } from '../design/Glyph.tsx';
-import { GlyphTile } from '../design/Avatar.tsx';
-import { Message } from '../design/Message.tsx';
 import { AnsweredAsk } from '../design/AskCard.tsx';
-import { FullWait } from './QuestionCard.tsx';
-import { rowTile, waitTile } from './rowTile.tsx';
+import { WaitCard } from './WaitCards.tsx';
 import type { AppCard, SavedFile, ThreadLine } from '../../src/core/app-contract.ts';
 import { act, dayDividers, thinking, type ChatItem } from '../hub-client/chat.ts';
 import { attachment, fileViews } from './fileViews.tsx';
-import { ageLabel, nextWait, rowId, seenMark, waitRow, waitsOf, type SideRow, type Sidebar, type Wait } from '../hub-client/sidebar.ts';
+import { nextWait, rowId, seenMark, waitRow, waitsOf, type SideRow, type Sidebar, type Wait } from '../hub-client/sidebar.ts';
 import type { ChatState } from './useChatLog.ts';
 import { useWorkOpen } from './useWorkOpen.ts';
-import { StepList } from './StepList.tsx';
+import { stepRows } from './step-rows.ts';
 import { writePref } from '../host/prefs.ts';
 import styles from './App.module.css';
 
@@ -26,7 +24,6 @@ export const PROBLEMS: Record<NonNullable<ChatState['problem']>['kind'], string>
 };
 
 const LONG = 600;
-const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 function Asked({ text, who, files = [], before = [] }: { text: string; who?: string; files?: readonly SavedFile[]; before?: readonly ThreadLine[] }) {
   const [all, setAll] = useState(false);
   const long = text.length > LONG && !all;
@@ -46,7 +43,7 @@ function Wake({ text }: { text: string }) {
   if (text.trim() === first.trim()) return <p className={styles.wake}>{first}</p>;
   return (
     <details className={styles.wake}>
-      <summary><Glyph name="next" /><span>{first}</span></summary>
+      <summary><CaretRight size={12} /><span>{first}</span></summary>
       <p>{text.slice(first.length).trim()}</p>
     </details>
   );
@@ -57,42 +54,30 @@ type Names = (id: string) => string | undefined;
 function Summary({ text, names }: { text: string; names: Names }) {
   return (
     <details className={styles.wake}>
-      <summary><Glyph name="next" /><span>Kage's summary</span></summary>
+      <summary><CaretRight size={12} /><span>Kage's summary</span></summary>
       <div className={`${styles.note} ${styles.summaryBody}`}><Markdown text={text} names={names} /></div>
     </details>
   );
 }
 
-type Burst = { head: boolean; tight: boolean; time?: string };
-
-function Item({ item, open, showSteps = false, runLabel, runKind, onOpen, names, burst, onContinue }: { item: ChatItem; open: boolean; showSteps?: boolean; runLabel?: string; runKind?: 'job' | 'kagelet'; onOpen: (key: string) => void; names: Names; burst?: Burst; onContinue?: (detail: string) => void }) {
+function Item({ item, open, runLabel, onOpen, names, onContinue }: { item: ChatItem; open: boolean; runLabel?: string | undefined; onOpen: (key: string) => void; names: Names; onContinue?: ((detail: string) => void) | undefined }) {
   switch (item.kind) {
     case 'asked': return <Asked text={item.text} who={item.who} files={item.files} before={item.before} />;
     case 'sent': return <>{fileViews([attachment(item)], 'start')}</>;
     case 'wake': return <Wake text={item.text} />;
     case 'summary': return <Summary text={item.text} names={names} />;
     case 'note':
-    case 'reply': return <Message time={burst?.time} head={burst?.head ?? true} tight={burst?.tight ?? false}><Markdown text={item.text} names={names} /></Message>;
+    case 'reply': return <KageTurn><Markdown text={item.text} names={names} /></KageTurn>;
     case 'work': {
       const detail = item.state === 'failed' ? item.steps.find(s => s.result?.failed)?.result?.text?.split('\n')[0]?.trim() : undefined;
       const shots = item.steps.flatMap(s => s.result?.shots ?? []);
       const outcome = item.state === 'live' ? 'running' : item.state;
       return (
-        <div>
-          {runLabel
-            ? <button type="button" className={styles.runRow} aria-expanded={open} onClick={() => onOpen(item.key)}>
-                <GlyphTile name={runKind === 'kagelet' ? 'siri' : 'sched'} size={26} />
-                <span className={styles.runText}><b>{runLabel}</b> · {outcome}</span>
-                {item.took && <span className={styles.took}>{item.took}</span>}
-                <span className={styles.runChev} data-open={open || undefined} aria-hidden="true"><Glyph name="next" /></span>
-              </button>
-            : <StepLine state={item.state} text={item.summary} took={item.took} lines={item.steps.map(s => s.title || s.tool)} open={open} onOpen={() => onOpen(item.key)} />}
-          {(showSteps || runLabel) && open && item.state !== 'live' && (
-            <StepList steps={item.steps} />
-          )}
+        <div className={styles.work}>
+          <StepsLine summary={runLabel ? `${runLabel}, ${outcome}` : item.summary} took={item.took} state={item.state} steps={stepRows(item.steps, true).rows} open={open && item.state !== 'live'} onToggle={() => onOpen(item.key)} />
           {open && shots.length > 0 && <Attachments files={shots.map(ref => ({ name: ref.split('/').at(-1)!, picture: `/api/file?ref=${encodeURIComponent(ref)}` }))} side="start" />}
-          {detail && <p className={styles.failedNote}>{detail}</p>}
-          {item.state === 'failed' && onContinue && <Button tone="quiet" size="small" onClick={() => onContinue(detail ?? '')}>Continue from here</Button>}
+          {detail && !open && <p className={styles.failedNote}>{detail}</p>}
+          {item.state === 'failed' && onContinue && <Button tone="outline" size="sm" onClick={() => onContinue(detail ?? '')}>Continue from here</Button>}
         </div>
       );
     }
@@ -163,9 +148,9 @@ function useEarlierOnScroll(state: ChatState & { earlier: () => void }) {
   return { top, load };
 }
 
-type BodyProps = { state: ChatState & { earlier: () => void }; items: ChatItem[]; working: boolean; pending?: { text: string; held?: true }; open?: string; onOpen: (key: string) => void; onContinue?: (detail: string) => void; before?: ReactNode; after: ReactNode[]; names: Names; quiet?: string; waiting?: number; seenAt?: number; seenKey?: string; seenFloor?: number; runLabel?: string; runKind?: 'job' | 'kagelet' };
+type BodyProps = { state: ChatState & { earlier: () => void }; items: ChatItem[]; working: boolean; pending?: { text: string; held?: true }; open?: string; onOpen: (key: string) => void; onContinue?: (detail: string) => void; before?: ReactNode; after: ReactNode[]; names: Names; quiet?: string; waiting?: number; seenAt?: number; seenKey?: string; seenFloor?: number; runLabel?: string | undefined };
 
-export function Body({ state, items, working, pending, open, onOpen, onContinue, before, after, names, quiet, waiting = 0, seenAt = 0, seenKey, seenFloor = 0, runLabel, runKind }: BodyProps) {
+export function Body({ state, items, working, pending, open, onOpen, onContinue, before, after, names, quiet, waiting = 0, seenAt = 0, seenKey, seenFloor = 0, runLabel }: BodyProps) {
   const busy = Boolean(state.log) && thinking(items, working, pending && { held: pending.held === true });
   const { end, away, jump, atEnd } = useStickToEnd(items.length + (pending ? 1 : 0) + after.length + (busy ? 1 : 0), pending);
   const earlier = useEarlierOnScroll(state);
@@ -192,54 +177,37 @@ export function Body({ state, items, working, pending, open, onOpen, onContinue,
       <div aria-live="polite" className={styles.srOnly}>{liveMsg}</div>
       {before}
       {state.log && (state.log.from > 0 || state.log.prev) && <div ref={earlier.top} className={styles.earlier}><Button tone="quiet" size="small" busy={state.loadingEarlier} onClick={earlier.load}>Show earlier messages</Button></div>}
-      {!state.log && !state.problem ? <Skeleton lines={[55, 0, 95, 88, 92, 60]} /> : items.map((item, i) => {
+      {!state.log && !state.problem ? <TurnSkeleton /> : items.map(item => {
         const day = days.get(item.key);
-        const nextItem = items[i + 1];
-        const burst: Burst | undefined = spoken(item) ? {
-          head: !(i > 0 && spoken(items[i - 1]!)),
-          tight: nextItem !== undefined && spoken(nextItem),
-          ...((!nextItem || !spoken(nextItem)) && 'at' in item && { time: clock(item.at) }),
-        } : undefined;
         return (
           <Fragment key={item.key}>
             {day && <div className={styles.day}>{day}</div>}
             {newKey === item.key && <div className={styles.day}>New since you left</div>}
-            <Item item={item} open={view(item).open} showSteps={view(item).steps} runLabel={runLabel} runKind={runKind} onOpen={onWork} names={names} burst={burst} onContinue={onContinue} />
+            <Item item={item} open={view(item).open} runLabel={runLabel} onOpen={onWork} names={names} onContinue={onContinue} />
           </Fragment>
         );
       })}
       {state.log && !items.length && !after.length && quiet && <p className={styles.quiet}>{quiet}</p>}
       {after}
       {pending && <div className={styles.pending}><Bubble>{pending.text}{working && <span className={styles.pendingTag}> · waiting to send</span>}</Bubble></div>}
-      {busy && <StepLine state="live" text="Thinking" />}
+      {busy && <KageTurn><StepsLine summary="Thinking" state="live" steps={[]} /></KageTurn>}
       {pending?.held && <p className={styles.held}>Waiting. This chat is open in your terminal, so Kage reads this when you close it there.</p>}
       <div ref={end} className={styles.end} />
       <div className={styles.latestRail} data-shown={away || undefined} aria-hidden={!away}>
         {waiting > 0
-          ? <button type="button" className={styles.needsPill} aria-label={`Go to ${waiting} waiting`} tabIndex={away ? 0 : -1} onClick={jump}><Glyph name="needs" /><span>Needs you · {waiting} waiting</span></button>
-          : <button type="button" className={styles.latest} aria-label="Go to the latest message" title="Go to the latest message" tabIndex={away ? 0 : -1} onClick={jump}><Glyph name="latest" /></button>}
+          ? <button type="button" className={styles.needsPill} aria-label={`Go to ${waiting} waiting`} tabIndex={away ? 0 : -1} onClick={jump}><ArrowDown size={14} /><span>{waiting === 1 ? '1 decision' : `${waiting} decisions`}</span></button>
+          : <button type="button" className={styles.latest} aria-label="Go to the latest message" title="Go to the latest message" tabIndex={away ? 0 : -1} onClick={jump}><ArrowDown size={16} /></button>}
       </div>
     </>
   );
 }
 
 
-export function Waits({ full, pointers, answered, done, row, inboxState, onInbox, onOpen, onAnsweredCard, draft, onPick, chatKey }: { full: Wait[]; pointers: Wait[]; answered: boolean; done: { id: string; label: string }[]; row: SideRow; inboxState: Record<string, { busy?: 'send' | 'skip'; problem?: string }>; onInbox: (w: Wait, action: 'send' | 'skip') => void; onOpen: (row: SideRow) => void; onAnsweredCard: (id: string) => void; draft: string; onPick: (text: string) => void; chatKey: string }) {
-  if (!full.length && !pointers.length && !answered && !done.length) return null;
+export function Waits({ full, done, row, inboxState, onInbox, onOpen, onAnsweredCard, onPick, chatKey }: { full: Wait[]; done: { id: string; label: string }[]; row: SideRow; inboxState: Record<string, { busy?: 'send' | 'skip'; problem?: string }>; onInbox: (w: Wait, action: 'send' | 'skip') => void; onOpen: (row: SideRow) => void; onAnsweredCard: (id: string) => void; onPick: (text: string) => void; chatKey: string }) {
+  if (!full.length && !done.length) return null;
   return (
     <>
-      <div className={styles.waitsHead}>Waiting on you ({full.length + pointers.length})</div>
-      {pointers.map(w => (
-        <div key={w.id} className={styles.pointerRow}>
-          {waitTile(w, styles.bang)}
-          <div className={styles.pointerText}><b>{w.kind === 'card' ? `Permission needed: ${w.headline}` : `Kage asked: ${w.headline}`}</b><span>{w.place ?? w.row?.place ?? ''}{w.at ? ` · asked ${ageLabel(w.at, Date.now())} ago` : ''}</span></div>
-          {w.link && <a className={styles.slackLink} href={w.link} target="_blank" rel="noreferrer">Slack</a>}
-          {w.kind === 'question' && <Button tone="quiet" size="small" busy={inboxState[w.id]?.busy === 'skip'} disabled={inboxState[w.id]?.busy !== undefined} title="Mark handled outside Kage" onClick={() => onInbox(w, 'skip')}>Done</Button>}
-          <Button tone="plain" size="small" onClick={() => w.row && onOpen(w.row)}>Open thread</Button>
-        </div>
-      ))}
-      {answered && <AnsweredAsk text="Sent" />}
-      {full.map(w => <div key={w.id} className={styles.wait}><FullWait w={w} row={row} state={inboxState[w.id]} onInbox={onInbox} onAnsweredCard={onAnsweredCard} onOpen={onOpen} draft={draft} onPick={onPick} answerable={w.key === chatKey} /></div>)}
+      {full.map(w => <WaitCard key={w.id} w={w} row={row} state={inboxState[w.id]} onInbox={onInbox} onAnsweredCard={onAnsweredCard} onOpen={onOpen} onPick={onPick} answerable={w.key === chatKey} />)}
       {done.map(d => <AnsweredAsk key={`done-${d.id}`} text={d.label} />)}
     </>
   );
@@ -265,7 +233,6 @@ export function useWaits(sidebar: Sidebar, asks: readonly SideRow[], cards: AppC
   const allWaits = waitsOf(sidebar, asks, cards).filter(w => !doneWaits[w.id]);
   const inChat = (w: Wait) => (w.row ? rowId(w.row) === rowId(row) || w.key === key : w.key === key);
   const mine = row.kind === 'main' ? allWaits : allWaits.filter(inChat);
-  const pointers: Wait[] = [];
   const questions = mine.filter(w => w.kind === 'question');
   const full = pendingSent && questions.length ? mine.filter(w => w.kind === 'card') : mine;
   const done = Object.entries(doneWaits).filter(([, d]) => d.chat === key).map(([id, d]) => ({ id, label: d.label }));
@@ -275,30 +242,14 @@ export function useWaits(sidebar: Sidebar, asks: readonly SideRow[], cards: AppC
     if (target) onAdvance?.(target);
     else document.querySelector<HTMLTextAreaElement>('[data-composer]')?.focus();
   };
-  return { mine, questions, pointers, full, done, inboxState, inboxAct, advanceAfterCard };
+  return { mine, questions, full, done, inboxState, inboxAct, advanceAfterCard };
 }
 
-export function HomeSections({ troubleRows, workingRows, spend, onOpen, onConnectors }: { troubleRows: SideRow[]; workingRows: SideRow[]; spend?: { today: number; turns: number }; onOpen: (row: SideRow) => void; onConnectors?: () => void }) {
-  return (
-    <>
-      {troubleRows.map(c => (
-        <div key={c.key} className={styles.pointerRow}>
-          {rowTile(c)}
-          <div className={styles.pointerText}><b>{c.title} needs a look</b><span>Connector trouble</span></div>
-          {onConnectors && <Button tone="plain" size="small" onClick={onConnectors}>Fix</Button>}
-        </div>
-      ))}
-      {workingRows.length > 0 && <div className={styles.waitsHead}>Working now</div>}
-      {workingRows.map(r => (
-        <div key={rowId(r)} className={styles.pointerRow}>
-          {rowTile(r)}
-          <div className={styles.pointerText}><b>{r.title}</b><span>{r.sub ?? r.place ?? ''}</span></div>
-          <Button tone="plain" size="small" onClick={() => onOpen(r)}>Open</Button>
-        </div>
-      ))}
-      {spend && <p className={styles.quiet}>Today {usdOf(spend.today)} spent · {spend.turns} turns</p>}
-    </>
-  );
+export function TroubleNotes({ rows, onConnectors }: { rows: SideRow[]; onConnectors?: (() => void) | undefined }) {
+  return rows.map(c => (
+    <KageTurn key={c.key}>
+      <p>{c.title} needs a look before I can use it again.</p>
+      {onConnectors && <div><Button tone="outline" size="sm" onClick={onConnectors}>Open connectors</Button></div>}
+    </KageTurn>
+  ));
 }
-
-const usdOf = (n: number) => `$${n.toFixed(2)}`;

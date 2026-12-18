@@ -58,7 +58,9 @@
 .needsPill:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .needsPill { transition: opacity 150ms; transform: translateY(calc(-100% - 8px)); } }
 @media (prefers-reduced-transparency: reduce) { .needsPill { background: var(--bg); backdrop-filter: none; } }
-.failedNote { font-size: 12.5px; color: var(--orange-text); margin: -4px 0 8px 34px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.work { display: grid; justify-items: start; gap: var(--s-3); min-width: 0; }
+.work > :first-child { justify-self: stretch; }
+.failedNote { font-size: var(--t-sm); color: var(--danger-text); margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .statusbar {
   width: 100%; max-width: 700px; margin: 0 auto 10px; padding: 9px 13px; border-radius: var(--r-lg);

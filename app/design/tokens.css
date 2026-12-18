@@ -65,8 +65,9 @@
   --move: 200ms;
   --shift: 8px;
 
-  --r-sm: 6px;
-  --r-lg: 12px;
+  --r-sm: 12px;
+  --r-lg: 18px;
+  --r-full: 999px;
   --s-1: 4px;
   --s-2: 8px;
   --s-3: 12px;
@@ -81,14 +82,17 @@
   --icon-stroke: 1.5;
 
   --r-win: var(--r-lg);
-  --bar-h: 52px;
+  --bar-h: 60px;
   --r-card: var(--r-lg);
   --r-ctl: var(--r-sm);
   --h-ctl: 32px;
-  --side-w: 276px;
+  --side-w: 300px;
   --panel-w: 352px;
-  --col-w: 700px;
-  --turn-gap: 36px;
+  --col-w: 720px;
+  --turn-gap: 32px;
+  --t-chat: 15px;
+  --ctl-h: 36px;
+  --row-icon: 36px;
 
   --z-panel: 10;
   --z-sheet: 20;

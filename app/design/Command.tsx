@@ -7,7 +7,7 @@ import styles from './Command.module.css';
 
 export type CommandItem = CommandEntry & { shortcut?: string; onSelect: () => void };
 
-type ListProps = { items: readonly CommandItem[]; placeholder?: string; loading?: boolean; problem?: string; onRetry?: () => void };
+type ListProps = { items: readonly CommandItem[]; filter?: (items: readonly CommandItem[], query: string) => CommandItem[]; placeholder?: string; loading?: boolean; problem?: string; onRetry?: () => void };
 
 function useCommandKeys(shown: readonly CommandItem[]) {
   const [active, setActive] = useState(0);
@@ -28,9 +28,9 @@ function useCommandKeys(shown: readonly CommandItem[]) {
   return { list, activeItem, setActive, onKey };
 }
 
-export function CommandList({ items, placeholder = 'Search or run a command', loading = false, problem, onRetry }: ListProps) {
+export function CommandList({ items, filter = filterCommands, placeholder = 'Search or run a command', loading = false, problem, onRetry }: ListProps) {
   const [query, setQuery] = useState('');
-  const shown = useMemo(() => filterCommands(items, query), [items, query]);
+  const shown = useMemo(() => filter(items, query), [filter, items, query]);
   const keys = useCommandKeys(shown);
   return (
     <div className={styles.command}>

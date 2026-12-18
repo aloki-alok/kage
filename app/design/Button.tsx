@@ -24,10 +24,10 @@ export function Button({ tone = 'plain', size = 'regular', busy = false, disable
   );
 }
 
-export function IconButton({ label, pressed, children, onClick, onKeyDown, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { label: string; pressed?: boolean; children: ReactNode }) {
+export function IconButton({ label, pressed, small = false, children, onClick, onKeyDown, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { label: string; pressed?: boolean; small?: boolean; children: ReactNode }) {
   const guarded = useActOnce({ onClick, onKeyDown });
   return (
-    <button type="button" {...rest} {...guarded} className={styles.icon} aria-label={label} title={label} aria-pressed={pressed}>
+    <button type="button" {...rest} {...guarded} className={styles.icon} data-small={small || undefined} aria-label={label} title={label} aria-pressed={pressed}>
       {children}
     </button>
   );

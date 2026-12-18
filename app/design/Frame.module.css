@@ -1,4 +1,23 @@
-.frame { display: grid; grid-template-columns: 280px minmax(0, 1fr); height: 100dvh; background: var(--bg); color: var(--text); font: 400 var(--t-body)/1.5 var(--ui); }
-.side { min-height: 0; border-right: 1px solid var(--hair); }
+.frame { display: grid; grid-template-columns: var(--side-w) minmax(0, 1fr); height: 100dvh; background: var(--bg); color: var(--text); font: 400 var(--t-body)/1.5 var(--ui); overflow: hidden; }
+.side { min-height: 0; min-width: 0; border-right: 1px solid var(--hair); }
 .main { display: grid; grid-template-rows: var(--bar-h) minmax(0, 1fr) auto; min-height: 0; min-width: 0; }
-@media (max-width: 720px) { .frame { grid-template-columns: 220px minmax(0, 1fr); } }
+.backdrop { display: none; }
+@media (min-width: 720px) {
+  .frame[data-side=closed] { grid-template-columns: minmax(0, 1fr); }
+  .frame[data-side=closed] .side { display: none; }
+}
+
+@media (max-width: 719px) {
+  .frame { grid-template-columns: minmax(0, 1fr); }
+  .side {
+    position: fixed; inset: 0 auto 0 0; z-index: var(--z-sheet); width: min(300px, 86vw); border-right: 0; box-shadow: var(--lift);
+    transform: translateX(-100%); visibility: hidden;
+    transition: transform var(--move) var(--ease), visibility 0s linear var(--move);
+  }
+  .frame[data-side=open] .side { transform: none; visibility: visible; transition: transform var(--move) var(--ease); }
+  .frame[data-side=open] .backdrop { display: block; position: fixed; inset: 0; z-index: calc(var(--z-sheet) - 1); background: var(--scrim); }
+}
+@media (max-width: 719px) and (prefers-reduced-motion: reduce) {
+  .side { transform: none; opacity: 0; transition: opacity var(--move) var(--ease), visibility 0s linear var(--move); }
+  .frame[data-side=open] .side { opacity: 1; transition: opacity var(--move) var(--ease); }
+}

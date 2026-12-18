@@ -18,7 +18,7 @@ export type PaletteSources = {
 const CAP = 5;
 const CAPPED = new Set(['Needs you', 'Chats', 'Automations']);
 
-function firstFive(items: PaletteItem[]): PaletteItem[] {
+function firstFive<T extends { group: string }>(items: readonly T[]): T[] {
   const seen = new Map<string, number>();
   return items.filter(item => {
     const count = (seen.get(item.group) ?? 0) + 1;
@@ -27,7 +27,7 @@ function firstFive(items: PaletteItem[]): PaletteItem[] {
   });
 }
 
-function buildItems(p: PaletteSources): PaletteItem[] {
+export function allPaletteItems(p: PaletteSources): PaletteItem[] {
   const open = (row: SideRow) => () => { p.onOpen(row); p.onClose(); };
   const act = (label: string, shortcut: string | undefined, run: () => void): PaletteItem => ({ id: `act:${label}`, group: 'Actions', label, ...(shortcut && { shortcut }), run: () => { run(); p.onClose(); } });
   const chats = p.sidebar.chats.flatMap(g => g.rows);
@@ -43,8 +43,9 @@ function buildItems(p: PaletteSources): PaletteItem[] {
   ];
 }
 
-export function paletteItems(p: PaletteSources, query: string): PaletteItem[] {
-  const all = buildItems(p);
+export function paletteFilter<T extends { group: string; label: string; hint?: string | undefined }>(all: readonly T[], query: string): T[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   return words.length ? all.filter(i => words.every(w => `${i.group} ${i.label} ${i.hint ?? ''}`.toLowerCase().includes(w))) : firstFive(all);
 }
+
+export const paletteItems = (p: PaletteSources, query: string): PaletteItem[] => paletteFilter(allPaletteItems(p), query);

@@ -1,9 +1,9 @@
 import { useState, type ReactNode } from 'react';
-import { DotsThree } from '@phosphor-icons/react';
+import { DotsThree, SidebarSimple } from '@phosphor-icons/react';
 import { Frame } from '../Frame.tsx';
 import { ChatList, type ListState } from '../ChatList.tsx';
-import { PinnedRow } from '../ListRow.tsx';
-import { KageAvatar } from '../Avatar.tsx';
+import { OwnerRow, PinnedRow } from '../ListRow.tsx';
+import { KageAvatar, OwnerAvatar } from '../Avatar.tsx';
 import { Badge } from '../Badge.tsx';
 import { IconButton } from '../Button.tsx';
 import { ChatEmpty, ChatHead, ChatProblem, Column, ComposerDock, KageTurn, OwnerTurn, TurnSkeleton } from '../Thread.tsx';
@@ -69,16 +69,25 @@ const SCREENS: Record<ScreenName, { list: ListState; current?: string; title?: s
   many: { list: { kind: 'ready', rows: manyRows.map(toRow) }, current: 'm3', title: manyRows[3]!.title, body: <ExportChat /> },
 };
 
+function useSide() {
+  const narrow = matchMedia('(max-width: 719px)').matches;
+  const [open, setOpen] = useState(() => !narrow || new URLSearchParams(location.search).get('side') === 'open');
+  const lead = open ? undefined : <IconButton label="Show the sidebar" onClick={() => setOpen(true)}><SidebarSimple size={18} /></IconButton>;
+  return { open, lead, hide: () => setOpen(false) };
+}
+
 export function Screen({ name }: { name: ScreenName }) {
   const screen = SCREENS[name];
   const [draft, setDraft] = useState('');
   const attach = useAttachments();
+  const side = useSide();
   const decisions = name === 'main' ? <Badge tone="needs">1 decision</Badge> : undefined;
-  const pinned = <PinnedRow lead={<KageAvatar size={20} />} name="Kage" note={decisions} current={!screen.current} onSelect={none} />;
+  const pinned = <PinnedRow lead={<KageAvatar size={36} />} name="Kage" note={decisions} current={!screen.current} onSelect={none} />;
+  const owner = <OwnerRow avatar={<OwnerAvatar name="Sam Rivera" size={36} />} name="Sam Rivera" note="Kage is on" onSettings={none} />;
   return (
     <TooltipProvider>
-      <Frame side={<ChatList pinned={pinned} state={screen.list} {...(screen.current && { current: screen.current })} empty="Nothing here yet. Chats, Slack threads and checks show up here as Kage works." onSelect={none} onSearch={none} onNewChat={none} onRetry={none} />}>
-        <ChatHead {...(screen.title && { title: screen.title, onDetails: none })} tools={<IconButton label="More"><DotsThree size={18} /></IconButton>} />
+      <Frame sideOpen={side.open} onSideClose={side.hide} side={<ChatList pinned={pinned} foot={owner} state={screen.list} current={screen.current} empty="Nothing here yet. Chats, Slack threads and checks show up here as Kage works." onSelect={none} onSearch={none} onNewChat={none} onHide={side.hide} onRetry={none} />}>
+        <ChatHead {...(screen.title && { title: screen.title, onDetails: none })} lead={side.lead} tools={<IconButton label="More"><DotsThree size={18} /></IconButton>} />
         <Column busy={name === 'loading'}>{screen.body}</Column>
         <ComposerDock><Composer value={draft} placeholder={screen.title ? 'Reply to Kage' : 'Message Kage'} onChange={setDraft} onSend={none} attach={attach} {...(screen.problem && { offline: 'Kage is not running' })} /></ComposerDock>
       </Frame>

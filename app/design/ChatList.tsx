@@ -1,14 +1,14 @@
 import type { ReactNode } from 'react';
-import { MagnifyingGlass, NotePencil, WarningCircle } from '@phosphor-icons/react';
+import { MagnifyingGlass, Plus, SidebarSimple, WarningCircle } from '@phosphor-icons/react';
 import { Button, IconButton } from './Button.tsx';
 import { ListRow, type ListRowData } from './ListRow.tsx';
 import styles from './ChatList.module.css';
 
 export type ListState = { kind: 'ready'; rows: readonly ListRowData[] } | { kind: 'loading' } | { kind: 'failed'; problem: string; retrying?: boolean };
 
-type ChatListProps = { pinned: ReactNode; state: ListState; current?: string; empty: string; onSelect: (id: string) => void; onSearch: () => void; onNewChat: () => void; onRetry: () => void };
+type ChatListProps = { pinned: ReactNode; state: ListState; current?: string | undefined; empty: string; foot?: ReactNode; renaming?: string | undefined; onRename?: (id: string, title: string) => void; onSelect: (id: string) => void; onSearch: () => void; onNewChat: () => void; onRetry: () => void; onHide?: () => void };
 
-function ListBody({ state, current, empty, onSelect, onRetry }: Pick<ChatListProps, 'state' | 'current' | 'empty' | 'onSelect' | 'onRetry'>) {
+function ListBody({ state, current, empty, renaming, onRename, onSelect, onRetry }: Pick<ChatListProps, 'state' | 'current' | 'empty' | 'renaming' | 'onRename' | 'onSelect' | 'onRetry'>) {
   if (state.kind === 'loading') return <div className={styles.bones} aria-busy="true" aria-label="Loading chats">{Array.from({ length: 8 }, (_, i) => <span key={i} className={styles.bone}><i /><i /></span>)}</div>;
   if (state.kind === 'failed') return (
     <div className={styles.failed} role="alert">
@@ -17,18 +17,20 @@ function ListBody({ state, current, empty, onSelect, onRetry }: Pick<ChatListPro
     </div>
   );
   if (!state.rows.length) return <p className={styles.empty}>{empty}</p>;
-  return <ul className={styles.rows}>{state.rows.map(row => <li key={row.id}><ListRow row={row} current={row.id === current} onSelect={() => onSelect(row.id)} /></li>)}</ul>;
+  return <ul className={styles.rows}>{state.rows.map(row => <li key={row.id}><ListRow row={row} current={row.id === current} renaming={row.id === renaming} {...(onRename && { onRename: (title: string) => onRename(row.id, title) })} onSelect={() => onSelect(row.id)} /></li>)}</ul>;
 }
 
-export function ChatList({ pinned, onSearch, onNewChat, ...body }: ChatListProps) {
+export function ChatList({ pinned, foot, onSearch, onNewChat, onHide, ...body }: ChatListProps) {
   return (
     <nav className={styles.side} aria-label="Chats">
-      <div className={styles.top}>
+      <div className={styles.top} data-tauri-drag-region>
+        {onHide && <IconButton label="Hide the sidebar" onClick={onHide}><SidebarSimple size={18} /></IconButton>}
         <IconButton label="Search (⌘K)" onClick={onSearch}><MagnifyingGlass size={18} /></IconButton>
-        <IconButton label="New chat (⌘N)" onClick={onNewChat}><NotePencil size={18} /></IconButton>
+        <IconButton label="New chat (⌘N)" onClick={onNewChat}><Plus size={18} /></IconButton>
       </div>
       <div className={styles.pinned}>{pinned}</div>
       <div className={styles.scroll}><ListBody {...body} /></div>
+      {foot && <div className={styles.foot}>{foot}</div>}
     </nav>
   );
 }

@@ -14,7 +14,7 @@ import { Block } from './Block.tsx';
 import styles from './components.module.css';
 
 const none = () => undefined;
-const pinned = <PinnedRow lead={<KageAvatar size={20} />} name="Kage" note={<Badge tone="needs">1 decision</Badge>} onSelect={none} />;
+const pinned = <PinnedRow lead={<KageAvatar size={36} />} name="Kage" note={<Badge tone="needs">1 decision</Badge>} onSelect={none} />;
 const LISTS: { title: string; state: ListState }[] = [
   { title: 'Ready, a 60-character title', state: { kind: 'ready', rows: recentRows.map(toRow) } },
   { title: '200 rows', state: { kind: 'ready', rows: manyRows.map(toRow) } },

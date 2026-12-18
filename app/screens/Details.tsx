@@ -5,7 +5,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import type { AppCard, ChatEntry } from '../../src/core/app-contract.ts';
 import { Button } from '../design/Button.tsx';
 import { Markdown } from '../design/Chat.tsx';
-import { PanelActions, PanelBody, PanelHead, PanelLine, PanelSection, Receipt } from '../design/Panel.tsx';
+import { PanelActions, PanelBody, PanelLine, PanelSection, Receipt } from '../design/Panel.tsx';
 import { act, cardsIn } from '../hub-client/chat.ts';
 import { chatOutcome, fetchKageletInfo, fetchSpend, libraryOf, type InfoRead, type KageletRun, type LibraryRow, type Spend } from '../hub-client/details.ts';
 import { Lightbox } from '../design/Overlays.tsx';
@@ -199,17 +199,14 @@ function KageletDetails({ k }: { k: KageletBrief }) {
 
 const TITLES: Record<SideRow['kind'], string> = { main: 'Follow-up', chat: 'This chat', needs: 'This chat', job: 'Follow-up', kagelet: 'Kagelet', connector: 'Connector' };
 
-export function DetailsPanel(p: { row: SideRow; entries: readonly ChatEntry[]; whole?: boolean; cards: AppCard[]; sidebar: Sidebar; needs?: readonly SideRow[]; onOpen: (row: SideRow) => void; onSteps?: () => void; onClose: () => void }) {
+export function DetailsBody(p: { row: SideRow; entries: readonly ChatEntry[]; whole?: boolean | undefined; cards: AppCard[]; sidebar: Sidebar; needs?: readonly SideRow[]; onOpen: (row: SideRow) => void; onSteps?: () => void }) {
   const { row } = p;
   let body: ReactNode;
   if (row.kind === 'main') body = <Inbox sidebar={p.sidebar} needs={p.needs ?? []} cards={cardsIn(p.cards, row)} onOpen={p.onOpen} />;
   else if (row.info?.kind === 'kagelet') body = <KageletDetails k={row.info} />;
   else if (row.info?.kind === 'job') body = <JobDetails job={row.info} />;
   else body = <ChatDetails {...p} />;
-  return (
-    <>
-      <PanelHead title={TITLES[row.kind]} onClose={p.onClose} />
-      <PanelBody>{body}</PanelBody>
-    </>
-  );
+  return <PanelBody>{body}</PanelBody>;
 }
+
+export const detailsTitle = (row: SideRow) => TITLES[row.kind];
