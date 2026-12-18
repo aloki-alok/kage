@@ -1,0 +1,24 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { commandKey, onMac } from '../keys.ts'
+
+const press = (key: string, held: { metaKey?: boolean; ctrlKey?: boolean; shiftKey?: boolean } = {}) => ({ key, metaKey: false, ctrlKey: false, shiftKey: false, ...held })
+
+test('Cmd+K opens search on a Mac, and Ctrl+K there does not', () => {
+  assert.equal(commandKey(press('k', { metaKey: true }), 'k', true), true)
+  assert.equal(commandKey(press('K', { metaKey: true }), 'k', true), true)
+  assert.equal(commandKey(press('k', { ctrlKey: true }), 'k', true), false)
+})
+
+test('Ctrl+K opens search on Linux and Windows, and the Windows key does not', () => {
+  assert.equal(commandKey(press('k', { ctrlKey: true }), 'k', false), true)
+  assert.equal(commandKey(press('k', { metaKey: true }), 'k', false), false)
+  assert.equal(commandKey(press('k', { ctrlKey: true, shiftKey: true }), 'k', false), false)
+})
+
+test('the platform is a Mac only when the browser says so', () => {
+  assert.equal(onMac({ platform: 'MacIntel', userAgent: '' }), true)
+  assert.equal(onMac({ platform: 'Linux x86_64', userAgent: 'Mozilla/5.0 (X11; Linux x86_64)' }), false)
+  assert.equal(onMac({ platform: '', userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)' }), true)
+  assert.equal(onMac({ platform: 'Win32', userAgent: 'Mozilla/5.0 (Windows NT 10.0)' }), false)
+})

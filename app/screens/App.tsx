@@ -25,6 +25,7 @@ import { ALERT_PREVIEWS, readPref, writePref } from '../host/prefs.ts';
 import { Settings } from './Settings.tsx';
 import { useSettings } from './useSettings.ts';
 import type { SideRow } from '../hub-client/sidebar.ts';
+import { commandKey, onMac } from '../host/keys.ts';
 import styles from './App.module.css';
 
 function Body({ health, trouble, checking, onRetry }: { health: Health | undefined; trouble?: string; checking: boolean; onRetry: () => void }) {
@@ -148,7 +149,7 @@ function useKeyboardNav(raw: Sidebar | undefined, cards: AppCard[], row: SideRow
         newChat();
         return;
       }
-      if (event.metaKey && event.key.toLowerCase() === 'k' && !event.shiftKey) {
+      if (commandKey(event, 'k', onMac(navigator))) {
         event.preventDefault();
         openPalette();
         return;
