@@ -1,6 +1,6 @@
 # App redesign: one chat with Kage, one list of everything else
 
-18 December 2026. The product brief for the next version of the Kage app (`app/`). Alok approved the direction on 18 Dec. Each screen still needs his yes on screenshots before it is committed.
+18 December 2026. The product brief for the next version of the Kage app (`app/`), updated to match what was built. Alok approved the direction on 18 Dec. The review gate at the end lists which versions he said yes to.
 
 ## The problem
 
@@ -30,7 +30,7 @@ The look copies Grok Bot's shell: a white card on a grey stage, the same Slack t
 4. **Nothing is cut without a way to see all of it.** A long title shows in full on hover. Long output opens. "Show all 9 steps", never a silent limit.
 5. **Pictures and files are content.** A picture shows at a readable size, up to the column width, with its real shape. Every file opens or saves.
 6. **A sound means you're needed.** Only decisions and failures that need the owner make a sound and carry buttons. Everything else is silent and grouped per chat.
-7. **One system.** Two corner sizes, one spacing scale (4, 8, 12, 16, 24, 32, 48), SF Pro for words, a mono font only for code. No pixel glyphs or dots in the interface. The Kage icon is the only brand mark.
+7. **One system.** Two corner sizes (12 and 18 px), one spacing scale (4, 8, 12, 16, 24, 32, 48), SF Pro for every word, the system mono only for code. Departure Mono is the one pixel font, and it only stands alone. The type rules below say where. The Kage icon is the only brand mark.
 8. **Motion confirms, it never decorates.** A panel moves 8 px in 200 ms with ease-out. Nothing pulses or loops. Reduced motion turns movement into a fade.
 
 ## The layout
@@ -38,15 +38,33 @@ The look copies Grok Bot's shell: a white card on a grey stage, the same Slack t
 Reference mock: https://claude.ai/artifact/23JtcYyYwuL4nD594g527E (private to Alok).
 
 1. **Window:** a sidebar and the chat. No right panel and no card on a grey stage: the chat is the window.
-2. **Sidebar top:** the window controls, then search and new chat as icons. No brand row.
-3. **Kage row:** pinned first, with the Kage icon and "Kage". It shows "1 decision" when one waits. It is the only place the name and icon appear.
-4. **Everything else:** one list, newest activity first. App chats, Slack threads, GitHub and checks mix. Each row has a small icon for its kind, a title, a time, and a second line saying where it lives ("In #support", "Runs every hour").
-5. **Bold means unread.** No dot on every row.
-6. **The chat:** the main chat has no title bar text. Other chats show their title, and details open from it. Messages sit in a centred column of about 700 px, with 36 px between turns. Kage's messages carry no avatar.
-7. **Steps:** one quiet line in the body font, such as "Read 1 article and searched the code, 26 s". Opening it shows each step with its result on the line below, in full, and "Show all N steps" when there are more.
-8. **Decisions:** a card inside Kage's message: the question, one line on why it can't be undone, and the answers as buttons.
-9. **Composer:** one plain box. The plus sits inside on the left. Send is quiet until there is text.
-10. **Icons:** one outline set at one stroke weight (Phosphor regular).
+2. **Sidebar top:** the window controls, then search and new chat as icons. No brand row. The search tooltip names the key for the platform: ⌘K on a Mac, Ctrl+K elsewhere.
+3. **Kage tile:** pinned at the top of the list, centered in the sidebar's width. A 104 px wide button holds the Kage mark at 48 px with 12 px corners, and "kage" under it in Departure Mono at 22 px. The spacing is 14 px above the mark, 12 px from the mark to the wordmark's cap top, and 12 px below its ink. The orange badge sits on the mark's top right, 4 px over the corner, with the number of decisions waiting. It is the only place the name and icon appear.
+4. **Sidebar width:** 300 px to start. The drag edge on its right resizes it from 240 to 400 px, in even pixels. Dragged left past 180 px it collapses, and dragging out brings it back. ⌃⌘S on a Mac and Ctrl+Alt+S elsewhere hide and show it. The app remembers the width and the collapsed state.
+5. **Narrow windows:** below 720 px the sidebar is a drawer behind a button in the header, with a scrim. It closes when you open a row, tap the scrim, or swipe it left.
+6. **Everything else:** one list, newest activity first. App chats, Slack threads, GitHub and checks mix. Each row has a small icon for its kind, a title, a time, and a second line saying where it lives ("In #support", "Runs every hour").
+7. **Bold means unread.** No dot on every row.
+8. **The chat:** the main chat has no title bar text. Other chats show their title, and details open from it. Messages sit in a centred column of about 700 px, with 36 px between turns. Kage's messages carry no avatar.
+9. **Steps:** one quiet line in the body font, such as "Read 1 article and searched the code, 26 s". Opening it shows each step with its result on the line below, in full, and "Show all N steps" when there are more.
+10. **Decisions:** a card inside Kage's message: the question, one line on why it can't be undone, and the answers as buttons.
+11. **Composer:** one plain box. The plus sits inside on the left. Send is quiet until there is text.
+12. **Icons:** one outline set at one stroke weight (Phosphor regular).
+
+## Type rules
+
+Every screen uses the same five SF Pro styles:
+
+| Style | Used for |
+|---|---|
+| 15/24, 400 | List titles, chat text, form row labels |
+| 15/24, 600 | Screen and dialog titles, unread titles, card titles |
+| 14/20, 400 | Second lines, descriptions, panel lines, errors |
+| 14/20, 500 | Buttons, segmented options, group headings |
+| 12/16, 400 | Captions, notes, status pills, key hints |
+
+First run adds one more, its 30/36 semibold title. Inputs use 14 px, and 16 px on touch screens so phones don't zoom.
+
+Departure Mono appears only at 11 or 22 px, and only on its own: the wordmark, row times, the badge, the day line, tab and sidebar counts, the progress bars and the ask card's age. It never sits inside a sentence. The first-run wordmark may use any multiple of 11 px, because the pixel grid draws sharp there. `app/design/tests/fonts.test.ts` lists every place it may appear.
 
 ## Components follow shadcn/ui
 
@@ -72,8 +90,30 @@ Each slice starts with a failing test where there is logic, and ends with a chec
 ## How a slice is checked
 
 - `npm test` and `npm run typecheck` at the root, and `npm run typecheck` in `app/`.
-- The design gallery (`app/gallery.html`, fixtures in `app/design/gallery/fixtures.ts`) shows each changed component in its states: loading, empty, failed, a 60-character title, 200 rows, a 4,000-pixel-wide screenshot.
-- Screenshots in light and dark at 1280 by 800 and at the narrowest window width.
+- The design gallery (`app/gallery.html`, fixtures in `app/design/gallery/fixtures.ts`) shows each part in its states: loading, empty, failed, a 60-character title, 200 rows, a 4,000-pixel-wide screenshot. It imports only `app/design/`, as ADR 0028 asks.
+- The screen gallery (`app/screens.html`, pages in `app/screens/gallery/`) shows the screens built from those parts, with invented data: settings, connectors, each first-run step, the new-chat and WhatsApp dialogs, the details sheet and the palette. Each has its worst case: a 60-character name, an empty list, an error, a long key and a connector that failed. It lives under `app/screens/` because screens may import `design/`, and design may not import screens.
+- Screenshots in light and dark at 1280 by 800 and at 390.
+
+### The audit
+
+`app/design/audit.ts` opens every page of both galleries at 1280 and 390, in light and dark, and measures it. With the dev server on 127.0.0.1:5179, run it from `app/`:
+
+```sh
+node design/audit.ts
+node design/audit.ts http://127.0.0.1:5179 settings,connectors
+```
+
+The second form audits only the pages named. A page is within budget when it has:
+
+- at most 6 SF Pro styles and 2 Departure styles,
+- no text under 12 px, and Departure only at 11 or 22 px,
+- every padding, margin and gap on the 4 px grid,
+- no text clipped without an ellipsis,
+- no text within 8 px of a button it isn't part of,
+- no more than 10 icons and no sideways scroll,
+- the Kage tile centered with its 14, 12 and 12 px spacing, each within 1 px.
+
+It ends with `every screen within budget`, or the count of pages over it, and exits 1 if any page is over.
 
 ## Review gate
 
@@ -81,8 +121,18 @@ Each slice starts with a failing test where there is logic, and ends with a chec
 - Slices 2 to 5 change what the owner sees. They stay on the `app-redesign` branch, uncommitted or in local commits, and are not pushed until Alok says yes to the screenshots of that exact version.
 - Slice 6 starts only after Alok's yes.
 
+What happened:
+
+| Version | What it changed | Review |
+|---|---|---|
+| v1 to v3 | The bugs, one list, the tokens, the phone drawer | Reworked in the next version |
+| v4 | Centered title, plain row icons, a cleaner list | Approved |
+| v5 to v8 | Pictures and files, notifications, the drawer swipe, the drag edge, the Kage tile, Departure back | Reworked in the next version |
+| v8.1 | The tile's spacing, the badge on top, Departure kept out of sentences | Approved, pushed at `2e6ca29` |
+| v9 | Every screen on the same type set and grid, the screen gallery, the audit on every page | Waiting for review |
+
 ## Not in this version
 
 - A new character or mascot.
-- Phone layouts.
+- Phone apps. The 390 px layout is the browser on a phone, with the drawer.
 - Changes to the hub's routes beyond what a slice needs.
