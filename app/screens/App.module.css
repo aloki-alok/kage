@@ -101,11 +101,16 @@
 .navTools { display: flex; gap: 9px; margin-right: 4px; }
 .navTools button { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--well); color: var(--text-2); }
 .navTools button:hover, .navTools button[aria-pressed=true] { background: var(--fill-strong); }
-.mainChat { margin: 12px auto 14px; display: flex; flex-direction: column; align-items: center; gap: 9px; font-size: 17px; }
-.mainChat > span:first-child { transition: transform 160ms var(--ease); }
-.mainChat:hover > span:first-child { transform: translateY(-2px); }
-.mainChat b { letter-spacing: -.03em; font-weight: 600; color: var(--text-3); }
+.mainChat { margin: 8px auto 18px; display: flex; flex-direction: column; align-items: center; gap: 10px; font-size: 17px; }
+.brand { position: relative; display: block; border-radius: 17px; box-shadow: 0 0 0 1px var(--sel-ring), 0 4px 12px rgb(0 0 0 / .12); }
+.mainChat[aria-current] .brand { box-shadow: 0 0 0 1px var(--sel-ring), 0 5px 18px rgb(75 141 224 / .19); }
+.brand[data-working]::after { content: ""; position: absolute; width: 11px; height: 11px; bottom: 0; right: 0; border-radius: 50%; background: #77b7ff; box-shadow: 0 0 0 3px var(--side); }
+.mainChat b { letter-spacing: -.025em; font-weight: 600; color: var(--text-2); }
 .mainChat[aria-current] b, .mainChat:hover b { color: var(--text); }
 .mainChat > span:last-child { font-size: 13px; color: var(--text-3); }
 .mainChat:focus-visible, .navTools button:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; border-radius: 16px; }
-@media (prefers-reduced-motion: reduce) { .mainChat:hover > span:first-child { transform: none; } }
+@media (prefers-reduced-motion: no-preference) {
+  .brand { transition: transform 200ms var(--ease), box-shadow 200ms ease; }
+  .mainChat:hover .brand { transform: scale(1.035); }
+  .mainChat:active .brand { transform: scale(.96); }
+}

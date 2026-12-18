@@ -1,3 +1,4 @@
+import { activeThreads } from '../hub-client/threads.ts';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Shell, type SideParts } from '../design/Shell.tsx';
 import { KageAvatar } from '../design/Avatar.tsx';
@@ -63,21 +64,23 @@ function useStopKeys(working: boolean, stop: () => void) {
 }
 
 const DETAILS_KEY = 'kage.details';
-function useDetailsOpen() {
+function useDetailsOpen(row: SideRow, key: string) {
+  const automatic = row.kind === 'job' || row.kind === 'kagelet';
   const preferred = () => matchMedia('(min-width: 1100px)').matches && readPref(DETAILS_KEY) !== 'closed';
-  const [open, setOpen] = useState(preferred);
+  const [open, setOpen] = useState(() => automatic || preferred());
+  useEffect(() => setOpen(automatic || preferred()), [automatic, row.kind, row.key, key]);
   useEffect(() => {
     const wide = matchMedia('(min-width: 1100px)');
+    if (automatic) return;
     const reset = () => setOpen(preferred());
     wide.addEventListener('change', reset);
     return () => wide.removeEventListener('change', reset);
-  }, []);
+  }, [automatic]);
   const set = useCallback((next: boolean) => {
     setOpen(next);
-    if (matchMedia('(min-width: 1100px)').matches) writePref(DETAILS_KEY, next ? 'open' : 'closed');
-  }, []);
-  const hide = useCallback(() => set(false), [set]);
-  return [open, set, hide] as const;
+    if (!automatic && matchMedia('(min-width: 1100px)').matches) writePref(DETAILS_KEY, next ? 'open' : 'closed');
+  }, [automatic]);
+  return [open, set] as const;
 }
 
 const ago = (meta: string) => (/^\d+[mh]$/.test(meta) ? `asked ${meta} ago` : meta === 'now' ? 'asked just now' : `asked ${meta}`);
@@ -170,16 +173,15 @@ export function ChatScreen({ side, manage, row, sidebar, asks, cards, notes, nam
   const draft = drafts[key] ?? '';
   const { send, pending: sentPending, tell, stop, attach } = useTell(key, draft, asked, state.log?.session, sentRaw => setDrafts(d => (d[key] === sentRaw ? { ...d, [key]: '' } : d)), onOpen);
   const seenAt = useSeen(key);
-  const [autoPanel, setAutoPanel] = useState(true);
   const [steps, setSteps] = useState<string>();
-  const [detailsOpen, setDetailsOpen, hideDetails] = useDetailsOpen();
+  const [detailsOpen, setDetailsOpen] = useDetailsOpen(row, key);
   const works = items.filter((i): i is Work => i.kind === 'work');
   const shownSteps = steps === 'all' ? works : works.filter(w => w.key === steps);
   const pending = sentPending && sentPending.session === state.log?.session && asked <= sentPending.askedAt ? sentPending : undefined;
 
-  useEffect(() => { setSteps(undefined); setAutoPanel(true); }, [key]);
+  useEffect(() => setSteps(undefined), [row.kind, row.key, key]);
 
-  const panelOpen = shownSteps.length > 0 || detailsOpen || (autoPanel && (row.kind === 'job' || row.kind === 'kagelet'));
+  const panelOpen = shownSteps.length > 0 || detailsOpen;
   useStopKeys(working, stop);
 
   const waits = useWaits(sidebar, asks, cards, row, key, Boolean(pending), onOpen, onAnswered);
@@ -188,32 +190,31 @@ export function ChatScreen({ side, manage, row, sidebar, asks, cards, notes, nam
   const spend = useSpend();
   const troubleRows = sidebar.connectors.filter(c => c.meta === 'trouble');
   const waitedIds = new Set(waits.full.flatMap(w => { const t = w.row ?? w.need; return t ? [rowId(t)] : []; }));
-  const busyRow = (r: SideRow) => r.mark === 'work' || r.mark === 'queued' || r.mark === 'held';
-  const workingRows = [...sidebar.chats.flatMap(g => g.rows), ...sidebar.jobs, ...sidebar.kagelets].filter(r => busyRow(r) && !waitedIds.has(rowId(r)));
+  const workingRows = activeThreads(sidebar).filter(r => !waitedIds.has(rowId(r)));
   const homeBefore = row.kind === 'main' ? (<>{waitsNode}<HomeSections troubleRows={troubleRows} workingRows={workingRows} spend={spend} onOpen={onOpen} onConnectors={onConnectors} /></>) : undefined;
   const after: ReactNode[] = row.kind === 'main' ? [] : [waitsNode];
   const [offline, troubleLine] = troubleOf(state.problem, send.problem, runnerFix, hubOffline);
   const { title, sub } = heading(row);
+  const closePanel = () => { setSteps(undefined); setDetailsOpen(false); };
   const panel = shownSteps.length
-    ? <StepsView works={shownSteps} onBack={() => { setSteps(undefined); setDetailsOpen(true); }} onClose={() => { setSteps(undefined); setDetailsOpen(false); }} />
-    : <DetailsPanel row={{ ...row, key }} entries={entries} whole={state.log ? state.log.from === 0 : undefined} cards={cards} sidebar={sidebar} needs={asks} onOpen={onOpen} onSteps={() => setSteps('all')} onClose={() => setDetailsOpen(false)} />;
+    ? <StepsView works={shownSteps} onBack={() => { setSteps(undefined); setDetailsOpen(true); }} onClose={closePanel} />
+    : <DetailsPanel row={{ ...row, key }} entries={entries} whole={state.log ? state.log.from === 0 : undefined} cards={cards} sidebar={sidebar} needs={asks} onOpen={onOpen} onSteps={() => setSteps('all')} onClose={closePanel} />;
   const rowMenu = manage.menuFor(row, false);
   const more = rowMenu && <Menu items={rowMenu} trigger={<IconButton label="More"><Glyph name="dots" /></IconButton>} />;
-  const toggle = <IconButton label={panelOpen ? 'Hide details' : 'Show details'} pressed={panelOpen} onClick={() => { if (panelOpen) { setAutoPanel(false); hideDetails(); setSteps(undefined); } else setDetailsOpen(true); }}><Glyph name="panel" /></IconButton>;
   return (
     <Shell
       side={side}
       title={title}
       identity={row.kind === 'main' ? <KageAvatar size={34} /> : rowTile(row)}
       sub={row.kind === 'needs' ? sub : undefined}
-      tools={<>{more}{toggle}</>}
+      tools={more}
       composer={<>
         {troubleLine && <div className={styles.statusbar} role="alert">{troubleLine}</div>}
         <Composer value={draft} onChange={v => setDrafts(d => ({ ...d, [key]: v }))} onSend={() => void tell()} onStop={stop} attach={attach} working={working} busy={send.sending} hint={!offline && isSlackThreadKey(key) ? "Private chat with Kage" : undefined} placeholder={questions.length && !pending ? 'Answer Kage' : row.kind === 'main' ? 'Message Kage…' : 'Reply to Kage'} offline={offline} focusOn={key} />
       </>}
       panel={panel}
       panelOpen={panelOpen}
-      onClosePanel={() => { if (shownSteps.length) setSteps(undefined); else { setAutoPanel(false); hideDetails(); } }}
+      onTogglePanel={() => panelOpen ? closePanel() : setDetailsOpen(true)}
     >
       <Body state={state} items={items} working={working} pending={pending} open={steps} onOpen={k => setSteps(s => (s === k ? undefined : k))} before={homeBefore} onContinue={detail => { setDrafts(d => ({ ...d, [key]: detail ? `Please continue. The last step failed: ${detail}` : 'Please continue from where you stopped.' })); requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('[data-composer]')?.focus()); }} after={after} names={id => names[id]} waiting={waits.mine.length} seenAt={seenAt} seenKey={key} seenFloor={row.at ?? 0} runLabel={row.kind === 'job' || row.kind === 'kagelet' ? row.title : undefined} runKind={row.kind === 'job' || row.kind === 'kagelet' ? row.kind : undefined} quiet={row.kind === 'kagelet' || row.kind === 'job' ? `${row.title} has not run here yet.` : row.kind === 'main' ? 'No messages yet. Ask kage to do something.' : 'No messages yet.'} />
     </Shell>

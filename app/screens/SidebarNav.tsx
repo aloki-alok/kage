@@ -206,7 +206,7 @@ function SidebarBody({ nav, sidebar, home, manage, complete = true, onConnectors
       ) : (
         <>
           <button className={styles.mainChat} type="button" aria-label="Kage main chat" aria-current={open.selected === rowId(main) || undefined} data-flip={rowId(main)} title={homeLine(home)} onClick={() => rows.onSelect(main)}>
-            <KageAvatar size={72} />
+            <span className={styles.brand} data-working={home.working > 0 || undefined}><KageAvatar size={58} /></span>
             <b>{NAME}</b>
             {home.waiting > 0 && <span>{home.waiting} waiting</span>}
           </button>

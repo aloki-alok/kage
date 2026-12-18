@@ -1,3 +1,4 @@
+import { activeThreads } from '../hub-client/threads.ts';
 import { NewChat } from './NewChat.tsx';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { APP_STREAMED, type AppCard } from '../../src/core/app-contract.ts';
@@ -54,7 +55,7 @@ const EMPTY: Sidebar = { pinned: MAIN_ROW, needs: [], chats: [], known: [], jobs
 
 function homeStatus(sidebar: Sidebar, waiting: number): Home {
   const busy = (r: SideRow) => r.mark === 'work' || r.mark === 'queued' || r.mark === 'held';
-  const working = sidebar.chats.flatMap(g => g.rows).filter(busy).length + sidebar.jobs.filter(busy).length + sidebar.kagelets.filter(busy).length;
+  const working = activeThreads(sidebar).length;
   return { working: working + (busy(sidebar.pinned) ? 1 : 0), waiting };
 }
 
