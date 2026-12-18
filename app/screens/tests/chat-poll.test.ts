@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { pollDelay } from '../useChatLog.ts'
+import { pollDelay } from '../chat-poll.ts'
 
 test('the chat asks the hub every second while it answers', () => {
   assert.equal(pollDelay(0, false), 1_000)

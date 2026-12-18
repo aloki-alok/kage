@@ -1,15 +1,6 @@
 import { useState } from 'react';
 import type { ChatItem } from '../hub-client/chat.ts';
-
-export type WorkView = { open: boolean; steps: boolean };
-
-export function workView(items: readonly ChatItem[], open: string | undefined, closed: ReadonlySet<string>): (item: ChatItem) => WorkView {
-  const lastWorkKey = [...items].reverse().find(i => i.kind === 'work')?.key;
-  return item => {
-    const isOpen = open === item.key || (open === undefined && item.key === lastWorkKey && !closed.has(item.key));
-    return { open: isOpen, steps: isOpen };
-  };
-}
+import { workView } from './work-view.ts';
 
 export function useWorkOpen(items: ChatItem[], open: string | undefined, onOpen: (key: string) => void) {
   const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());

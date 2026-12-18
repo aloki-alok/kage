@@ -1,15 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { earlierJoin, fetchChatPage, joinPage, type ChatLog, type ChatRead } from '../hub-client/chat.ts';
+import { pollDelay } from './chat-poll.ts';
 
 export type ChatState = { log?: ChatLog; problem?: Exclude<ChatRead, { kind: 'page' }>; loadingEarlier?: boolean };
-
-const EVERY_MS = 1_000;
-const SLOWEST_MS = 30_000;
-
-export function pollDelay(failures: number, hidden: boolean): number {
-  if (hidden) return SLOWEST_MS;
-  return Math.min(SLOWEST_MS, EVERY_MS * 2 ** failures);
-}
 
 export function useChatLog(key: string): ChatState & { earlier: () => void } {
   const [state, setState] = useState<ChatState>({});

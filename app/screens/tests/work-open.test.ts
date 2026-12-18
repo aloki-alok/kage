@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { ChatItem } from '../../hub-client/chat.ts'
-import { workView } from '../useWorkOpen.ts'
+import { workView } from '../work-view.ts'
 
 const work = (key: string): ChatItem => ({ kind: 'work', key, at: 0, summary: 'Ran 1 command', state: 'done', steps: [{ id: `${key}-1`, tool: 'Bash', title: 'ls', detail: 'ls' }] })
 const items: ChatItem[] = [work('older'), { kind: 'reply', key: 'r', text: 'done', at: 1 }, work('latest')]
