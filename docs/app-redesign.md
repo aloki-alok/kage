@@ -35,8 +35,6 @@ The look copies Grok Bot's shell: a white card on a grey stage, the same Slack t
 
 ## The layout
 
-Reference mock: https://claude.ai/artifact/23JtcYyYwuL4nD594g527E (private to Alok).
-
 1. **Window:** a sidebar and the chat. No right panel and no card on a grey stage: the chat is the window.
 2. **Sidebar top:** the window controls, then search and new chat as icons. No brand row. The search tooltip names the key for the platform: ⌘K on a Mac, Ctrl+K elsewhere.
 3. **Kage tile:** pinned at the top of the list, centered in the sidebar's width. A 104 px wide button holds the Kage mark at 48 px with 12 px corners, and "kage" under it in Departure Mono at 22 px. The spacing is 14 px above the mark, 12 px from the mark to the wordmark's cap top, and 12 px below its ink. The orange badge sits on the mark's top right, 4 px over the corner, with the number of decisions waiting. It is the only place the name and icon appear.
