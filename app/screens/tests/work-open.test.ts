@@ -25,3 +25,12 @@ test('the latest work row closes on one click after it was closed and opened aga
   for (let click = 0; click < 4; click++) { state = clickWork(items, state, 'latest'); seen.push(shown(state)) }
   assert.deepEqual(seen, [true, false, true, false, true])
 })
+
+test('closing an older work row leaves the latest closed, not open again by default', () => {
+  const open = (state: { open: string | undefined; closed: ReadonlySet<string> }) => items.filter(i => workView(items, state.open, state.closed)(i).open).map(i => i.key)
+  let state = { open: undefined as string | undefined, closed: new Set<string>() as ReadonlySet<string> }
+  state = clickWork(items, state, 'older')
+  assert.deepEqual(open(state), ['older'])
+  state = clickWork(items, state, 'older')
+  assert.deepEqual(open(state), [])
+})
