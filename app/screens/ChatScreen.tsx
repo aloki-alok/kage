@@ -154,7 +154,7 @@ export function ChatScreen({ side, manage, row, sidebar, asks, cards, notes, nam
       tools={more}
       composer={<>
         {troubleLine && <div className={styles.statusbar} role="alert">{troubleLine}</div>}
-        <Composer value={draft} onChange={v => setDrafts(d => ({ ...d, [key]: v }))} onSend={() => void tell()} onStop={stop} attach={attach} working={working} busy={send.sending} hint={!offline && isSlackThreadKey(key) ? 'Private chat with Kage' : undefined} placeholder={waits.questions.length && !pending ? 'Answer Kage' : row.kind === 'main' ? 'Message Kage' : 'Reply to Kage'} offline={offline} focusOn={key} />
+        <Composer value={draft} onChange={v => setDrafts(d => ({ ...d, [key]: v }))} onSend={() => void tell()} onStop={stop} attach={attach} working={working} busy={send.sending} hint={!offline && isSlackThreadKey(key) ? 'Only you see this chat. Enter sends.' : undefined} placeholder={waits.questions.length && !pending ? 'Answer Kage' : row.kind === 'main' ? 'Message Kage' : isSlackThreadKey(key) ? 'Reply privately to Kage' : 'Reply to Kage'} offline={offline} focusOn={key} />
       </>}
     >
       <Body state={state} items={items} working={working} pending={pending} open={openWork} onOpen={toggleWork} before={trouble} onContinue={detail => fill(detail ? `Please continue. The last step failed: ${detail}` : 'Please continue from where you stopped.')} after={[waitsNode]} names={id => names[id]} waiting={waits.mine.length} seenAt={seenAt} seenKey={key} seenFloor={row.at ?? 0} runLabel={runLabel} quiet={quiet} />

@@ -6,6 +6,7 @@ import { KageTurn, TurnSkeleton } from '../design/Thread.tsx';
 import { Button } from '../design/Button.tsx';
 import { AnsweredAsk } from '../design/AskCard.tsx';
 import { WaitCard } from './WaitCards.tsx';
+import { askerName } from '../hub-client/details.ts';
 import type { AppCard, SavedFile, ThreadLine } from '../../src/core/app-contract.ts';
 import { act, dayDividers, thinking, type ChatItem } from '../hub-client/chat.ts';
 import { attachment, fileViews } from './fileViews.tsx';
@@ -24,12 +25,12 @@ export const PROBLEMS: Record<NonNullable<ChatState['problem']>['kind'], string>
 };
 
 const LONG = 600;
-function Asked({ text, who, files = [], before = [] }: { text: string; who?: string; files?: readonly SavedFile[]; before?: readonly ThreadLine[] }) {
+function Asked({ text, who, files = [], before = [], names }: { text: string; who?: string | undefined; files?: readonly SavedFile[]; before?: readonly ThreadLine[]; names: Names }) {
   const [all, setAll] = useState(false);
   const long = text.length > LONG && !all;
   return (
     <div className={styles.folded}>
-      <ThreadBefore lines={before} />
+      <ThreadBefore lines={before.map(line => ({ ...line, who: askerName(line.who, names) ?? '' }))} />
       {who && <span className={styles.who}>{who}</span>}
       {text && <Bubble>{long ? `${text.slice(0, LONG).trimEnd()}…` : text}</Bubble>}
       {long && <Button tone="quiet" size="small" onClick={() => setAll(true)}>Show the full message</Button>}
@@ -62,7 +63,7 @@ function Summary({ text, names }: { text: string; names: Names }) {
 
 function Item({ item, open, runLabel, onOpen, names, onContinue }: { item: ChatItem; open: boolean; runLabel?: string | undefined; onOpen: (key: string) => void; names: Names; onContinue?: ((detail: string) => void) | undefined }) {
   switch (item.kind) {
-    case 'asked': return <Asked text={item.text} who={item.who} files={item.files} before={item.before} />;
+    case 'asked': return <Asked text={item.text} who={askerName(item.who, names)} files={item.files} before={item.before} names={names} />;
     case 'sent': return <>{fileViews([attachment(item)], 'start')}</>;
     case 'wake': return <Wake text={item.text} />;
     case 'summary': return <Summary text={item.text} names={names} />;

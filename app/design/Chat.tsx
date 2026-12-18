@@ -39,7 +39,7 @@ export function Attachments({ files, side = 'end' }: { files: readonly Attachmen
 export type QuotedLine = { who: string; text: string };
 
 function Quote({ line }: { line: QuotedLine }) {
-  return <blockquote className={styles.quote}><span className={styles.quoteWho}>{line.who}</span><span className={styles.quoteText}>{line.text}</span></blockquote>;
+  return <blockquote className={styles.quote}>{line.who && <span className={styles.quoteWho}>{line.who}</span>}<span className={styles.quoteText}>{line.text}</span></blockquote>;
 }
 
 export function ThreadBefore({ lines }: { lines: readonly QuotedLine[] }) {

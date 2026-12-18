@@ -64,7 +64,6 @@ export function Composer({ value, placeholder, onChange, onSend, onStop, attach,
         <button type="button" className={styles.send} onClick={onSend} disabled={!canSend} aria-label="Send" title="Send (Enter)" aria-busy={busy || undefined}><ArrowUp size={16} weight="bold" aria-hidden="true" /></button>
       </div>
       </div>
-      {hint && <span className={styles.hint}>{hint}</span>}
     </div>
   );
 }

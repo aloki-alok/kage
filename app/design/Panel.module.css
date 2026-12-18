@@ -1,14 +1,5 @@
-.head {
-  display: flex; align-items: center; gap: 10px; height: 80px; flex: none;
-  padding: 0 20px 0 23px; white-space: nowrap; min-width: 0;
-}
-.title { font-size: 17px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.aside { color: var(--text-3); font: 400 12px var(--dep); flex: none; }
-.close { margin-left: auto; display: flex; align-items: center; gap: 4px; color: var(--text-3); flex: none; }
-
 .body {
-  overflow-y: auto; overscroll-behavior: contain; min-height: 0; padding: 12px 23px 24px;
-  display: grid; grid-template-columns: minmax(0, 1fr); gap: 25px; align-content: start;
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-5); align-content: start; min-width: 0;
 }
 .section {
   min-width: 0;

@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import type { AppCard } from '../../src/core/app-contract.ts';
-import { isSlackThreadKey } from '../../src/core/app-contract.ts';
 import { CodeBlock } from '../design/Chat.tsx';
 import { DecisionCard, type DecisionAnswer } from '../design/Decision.tsx';
 import { KageTurn } from '../design/Thread.tsx';
@@ -37,12 +36,6 @@ function questionAnswers(w: Wait, answerable: boolean): DecisionAnswer[] {
   ];
 }
 
-function questionNote(w: Wait, answerable: boolean): string | undefined {
-  if (!answerable) return undefined;
-  if (isSlackThreadKey(w.key)) return 'Chat privately below. The question stays open until you mark it done or send a draft.';
-  return w.draft ? undefined : 'Or type your answer in the box below. Kage reads it in this thread.';
-}
-
 export function WaitCard({ w, row, state, onInbox, onAnsweredCard, onOpen, onPick, answerable }: WaitProps) {
   if (w.kind === 'card' && w.card) {
     const place = w.row && rowId(w.row) !== rowId(row) ? w.row.title : undefined;
@@ -56,5 +49,5 @@ export function WaitCard({ w, row, state, onInbox, onAnsweredCard, onOpen, onPic
     else if (label === 'Open thread' && w.row) onOpen(w.row);
     else onPick(label);
   };
-  return <KageTurn><DecisionCard question={w.headline} why={why || 'Kage is waiting on your answer.'} answers={questionAnswers(w, answerable)} busy={busy} problem={state?.problem} note={questionNote(w, answerable)} onAnswer={onAnswer} /></KageTurn>;
+  return <KageTurn><DecisionCard question={w.headline} why={why || 'Kage is waiting on your answer.'} answers={questionAnswers(w, answerable)} busy={busy} problem={state?.problem} onAnswer={onAnswer} /></KageTurn>;
 }

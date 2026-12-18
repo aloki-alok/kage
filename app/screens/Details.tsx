@@ -117,6 +117,7 @@ function ChatDetails({ row, entries, whole, sidebar, onOpen, onSteps }: { row: S
   const slackLink = slackEntry?.where?.link;
   const here = [...sidebar.kagelets, ...sidebar.jobs].filter(r => r.opens?.some(k => baseOf(k) === baseOf(row.key)));
   const did = [
+    ...o.steps ? [{ text: o.steps === 1 ? 'Step' : 'Steps', value: String(o.steps) }] : [],
     ...o.files.length ? [{ text: 'Files changed', value: String(o.files.length) }] : [],
     ...o.scheduled ? [{ text: 'Automations set', value: String(o.scheduled) }] : [],
     ...o.failed ? [{ text: 'Steps that hit an error', value: String(o.failed) }] : [],
@@ -129,7 +130,7 @@ function ChatDetails({ row, entries, whole, sidebar, onOpen, onSteps }: { row: S
   return (
     <>
       {about.length > 0 && <PanelSection title="About"><Receipt lines={about} /></PanelSection>}
-      <PanelSection title={whole === false ? 'What Kage did lately' : 'What Kage did'} aside={o.steps ? `${o.steps} steps` : undefined}>
+      <PanelSection title={whole === false ? 'What Kage did lately' : 'What Kage did'}>
         {whole === undefined ? <PanelLine mark="work">Loading this chat…</PanelLine> : did.length ? <Receipt lines={did} /> : <PanelLine mark="idle">Nothing yet</PanelLine>}
         {onSteps && o.steps > 0 && <PanelActions><Button size="small" onClick={onSteps}>Every step</Button></PanelActions>}
       </PanelSection>
