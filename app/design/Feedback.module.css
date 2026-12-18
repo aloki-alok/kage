@@ -6,16 +6,16 @@
 .text { color: var(--text-2); text-wrap: pretty; }
 .action { margin-top: 12px; }
 
-.skeleton { display: grid; gap: 10px; padding: 4px 0; }
+.skeleton { display: grid; gap: var(--s-2); padding: var(--s-1) 0; }
 .bone {
   display: block; height: 12px; border-radius: var(--r-sm); background: var(--fill-strong);
 }
 .bone:nth-child(3n) { margin-bottom: 8px; }
 
 .banner {
-  display: flex; align-items: center; gap: 12px; min-height: 36px; padding: 6px 8px 6px 14px;
+  display: flex; align-items: center; gap: 12px; min-height: 36px; padding: var(--s-1) var(--s-1) var(--s-1) var(--s-4);
   border-radius: var(--r-ctl); background: var(--well); box-shadow: inset 0 0 0 0.5px var(--edge);
 }
-.bannerText { flex: 1; min-width: 0; color: var(--text-2); }
+.bannerText { flex: 1; min-width: 0; color: var(--text-2); font: 400 var(--t-body)/20px var(--ui); }
 
 

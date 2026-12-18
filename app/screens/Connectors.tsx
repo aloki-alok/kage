@@ -8,6 +8,7 @@ import { Switch } from '../design/Switch.tsx';
 import type { SettingsState } from './useSettings.ts';
 import { Skeleton, Banner } from '../design/Feedback.tsx';
 import { Spinner } from '../design/Mark.tsx';
+import { ChatEmpty } from '../design/Thread.tsx';
 import { connectConnector, connectorNote, connectorSections, disconnectConnector, fetchConnectors, guidanceOf, rowEnd, saveConnectorKey, stateWord, type ConnectorState, type ConnectorView } from '../hub-client/connectors.ts';
 import { ageLabel } from '../hub-client/sidebar.ts';
 import { WhatsappLink } from './WhatsappLink.tsx';
@@ -171,6 +172,7 @@ export function ConnectorsView({ side, settings, list, waiting, timedOut, why, l
         {why && <Banner>{why}</Banner>}
         {list === undefined && <Skeleton lines={[70, 60, 75, 55]} />}
         {list === 'failed' && <div className={styles.banner}><Banner>Could not load connectors. kage tries again in a few seconds.</Banner></div>}
+        {Array.isArray(list) && !list.length && <ChatEmpty title="No connectors yet">Kage lists Slack, WhatsApp, GitHub and the rest here once it reports them. If this stays empty, run kage doctor.</ChatEmpty>}
         {Array.isArray(list) && connectorSections(list).map(s => (
           <section key={s.title} className={styles.section}>
             <h2 className={styles.groupTitle}>{s.title}</h2>

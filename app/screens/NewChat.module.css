@@ -1,0 +1,12 @@
+.overlay { position: fixed; inset: 0; background: var(--scrim); z-index: var(--z-panel); }
+.content {
+  position: fixed; left: 50%; top: 16vh; transform: translateX(-50%);
+  width: min(620px, 92vw); max-height: 68vh; display: flex; flex-direction: column;
+  background: var(--bg); border-radius: var(--r-lg); box-shadow: var(--lift); z-index: calc(var(--z-panel) + 1);
+  padding: var(--s-3); outline: none;
+}
+.content > p { margin: var(--s-2) var(--s-1) 0; font: 400 var(--t-body)/20px var(--ui); color: var(--orange-text); }
+.intro { display: grid; justify-items: center; gap: var(--s-2); padding: 20px var(--s-3) var(--s-5); }
+.intro h2 { margin: var(--s-1) 0 0; font: 600 var(--t-chat)/24px var(--ui); }
+.intro p { margin: 0; font: 400 var(--t-body)/20px var(--ui); color: var(--text-3); }
+.intro ~ button { margin: var(--s-2) auto 0; }

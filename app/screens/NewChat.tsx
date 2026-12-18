@@ -4,7 +4,7 @@ import { Composer } from '../design/Composer.tsx';
 import { KageAvatar } from '../design/Avatar.tsx';
 import { Button } from '../design/Button.tsx';
 import { act } from '../hub-client/chat.ts';
-import styles from './Palette.module.css';
+import styles from './NewChat.module.css';
 
 export function NewChat({ show, close, started }: { show: boolean; close: () => void; started: (key: string, held?: boolean) => void }) {
   const [draft, setDraft] = useState('');

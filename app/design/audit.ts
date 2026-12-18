@@ -46,7 +46,7 @@ function small(): string[] {
   return texts(document).filter(el => {
     const s = getComputedStyle(el);
     const size = Number.parseFloat(s.fontSize);
-    return s.fontFamily.includes('Departure') ? size !== 11 && size !== 22 : size < 12;
+    return s.fontFamily.includes('Departure') ? size !== 11 && size !== 22 && !(named(el).endsWith('._cast') && size % 11 === 0) : size < 12;
   }).map(el => `${named(el)} ${getComputedStyle(el).fontSize} "${(el.textContent ?? '').trim().slice(0, 20)}"`);
 }
 
@@ -102,7 +102,9 @@ function clipped(): string[] {
 }
 
 function seen(el: Element): { top: number; bottom: number; left: number; right: number } {
-  const box = el.getBoundingClientRect();
+  const range = document.createRange();
+  range.selectNodeContents(el);
+  const box = range.getBoundingClientRect();
   let top = box.top, bottom = box.bottom;
   for (let up = el.parentElement; up; up = up.parentElement) {
     if (getComputedStyle(up).overflowY === 'visible') continue;

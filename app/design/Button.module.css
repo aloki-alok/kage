@@ -44,7 +44,7 @@
 .icon[aria-pressed=true] { background: var(--fill-strong); color: var(--text); }
 
 .kbd {
-  font: 500 11px/18px var(--ui); color: var(--text-3);
+  font: 400 var(--t-sm)/16px var(--ui); color: var(--text-3);
   box-shadow: inset 0 0 0 1px var(--hair); border-radius: var(--r-full);
   padding: 0 var(--s-1); display: inline-block; min-width: 18px; text-align: center;
 }
