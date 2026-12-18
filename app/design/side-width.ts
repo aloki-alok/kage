@@ -5,7 +5,7 @@ export const SIDE_WIDEST = 400;
 const COLLAPSE_BELOW = 180;
 const START: Side = { width: 300, collapsed: false };
 
-const clampWidth = (width: number) => Math.round(Math.min(SIDE_WIDEST, Math.max(SIDE_NARROWEST, width)));
+const clampWidth = (width: number) => 2 * Math.round(Math.min(SIDE_WIDEST, Math.max(SIDE_NARROWEST, width)) / 2);
 
 export function dragSide(x: number, before: Side): Side {
   if (!(x >= COLLAPSE_BELOW)) return { width: before.width, collapsed: true };

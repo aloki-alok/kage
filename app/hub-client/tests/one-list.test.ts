@@ -69,3 +69,12 @@ test('a row is marked when its task needs the owner, and only then', () => {
   assert.equal(needsOwner('quiet'), false)
   assert.equal(needsOwner('j1'), false)
 })
+
+test('a row Kage is working on says Working and is marked working, so the time font is not used for the word', () => {
+  const rows = oneList(sidebar([chat('idle', NOW - 1000), chat('busy', NOW - 2000, { mark: 'work' })]), { decisions: 0, now: NOW, seen: unseen }).rows
+  const busy = rows.find(r => r.row.key === 'busy')!
+  const idle = rows.find(r => r.row.key === 'idle')!
+  assert.equal(busy.time, 'Working')
+  assert.equal(busy.working, true)
+  assert.equal(idle.working, false)
+})

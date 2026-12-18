@@ -33,3 +33,8 @@ test('the saved width survives a reload, and anything unreadable falls back to 3
   assert.deepEqual(readSide(writeSide(open)), open)
   for (const bad of [undefined, '', 'wide', '{"width":"big"}', '{"width":9000,"collapsed":false}', 'null', '[]']) assert.deepEqual(readSide(bad), bad === '{"width":9000,"collapsed":false}' ? { width: 400, collapsed: false } : open, String(bad))
 })
+
+test('the width is always even, so anything centered in the list lands on whole pixels', () => {
+  for (const x of [241, 333, 335.2, 399]) assert.equal(dragSide(x, open).width % 2, 0, String(x))
+  assert.equal(readSide(writeSide({ width: 333, collapsed: false })).width % 2, 0)
+})
