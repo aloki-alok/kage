@@ -199,6 +199,7 @@ function table(run: Run, found: Found, over: string[]): string {
     `text closer than 8 px to a button (${found.crowded.length}): ${found.crowded.join(' | ') || 'none'}`,
     `sidebar text edges (${found.sideEdges.length}): ${found.sideEdges.join(', ') || 'sidebar hidden'}`,
     `chat text edges (${found.chatEdges.length}): ${found.chatEdges.join(', ')}`,
+    `sideways scroll: ${found.sideways > 0 ? `${found.sideways} px` : 'none'}`,
   ];
   return rows.join('\n');
 }
