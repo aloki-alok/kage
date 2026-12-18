@@ -1,6 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, type KeyboardEvent } from 'react';
-import { Glyph } from './Glyph.tsx';
-import { Spinner } from './Mark.tsx';
+import { ArrowUp, Stop } from '@phosphor-icons/react';
 import { AttachChips, AttachMenu, pasteFiles, useDropFiles } from './AttachTray.tsx';
 import type { Attachments } from './useAttachments.ts';
 import styles from './Composer.module.css';
@@ -24,7 +23,8 @@ const tallest = 168;
 export function Composer({ value, placeholder, onChange, onSend, onStop, attach, hint, working = false, busy = false, offline, focusOn }: ComposerProps) {
   const field = useRef<HTMLTextAreaElement>(null);
   useEffect(() => { if (focusOn !== undefined) field.current?.focus(); }, [focusOn]);
-  const canSend = !offline && !busy && (value.trim().length > 0 || (attach?.files.length ?? 0) > 0);
+  const filled = value.trim().length > 0 || (attach?.files.length ?? 0) > 0;
+  const canSend = !offline && !busy && filled;
   const dragging = useDropFiles(attach, Boolean(offline));
 
   useLayoutEffect(() => {
@@ -61,11 +61,10 @@ export function Composer({ value, placeholder, onChange, onSend, onStop, attach,
         onPaste={pasteFiles(attach)}
       />
       <div className={styles.row}>
-        {working && onStop && <button type="button" className={styles.stop} onClick={onStop} aria-label="Stop work" aria-keyshortcuts="Meta+." title="Stop work (⌘.)"><Glyph name="stop" />Stop</button>}
-        <button type="button" className={styles.send} onClick={onSend} disabled={!canSend} aria-label="Send" title="Send (Enter)" aria-busy={busy || undefined}>{busy ? <Spinner cell={2} /> : <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7" /></svg>}</button>
+        {working && onStop && <button type="button" className={styles.stop} onClick={onStop} aria-label="Stop work" aria-keyshortcuts="Meta+." title="Stop work (⌘.)"><Stop size={14} weight="fill" />Stop</button>}
+        <button type="button" className={styles.send} onClick={onSend} disabled={!canSend} data-hidden={!filled || Boolean(offline) || undefined} aria-label="Send" title="Send (Enter)" aria-busy={busy || undefined}><ArrowUp size={16} weight="bold" aria-hidden="true" /></button>
       </div>
       </div>
-      {hint && <span className={styles.hint}>{hint}</span>}
     </div>
   );
 }

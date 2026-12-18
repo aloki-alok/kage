@@ -1,0 +1,19 @@
+.command { display: grid; grid-template-rows: auto minmax(0, 1fr); background: var(--bg); color: var(--text); border-radius: var(--r-lg); overflow: hidden; box-shadow: inset 0 0 0 1px var(--hair); min-height: 0; }
+.search { display: flex; align-items: center; gap: var(--s-2); padding: 0 var(--s-3); height: 44px; border-bottom: 1px solid var(--hair); color: var(--text-3); }
+.input { flex: 1; min-width: 0; border: 0; background: none; outline: none; color: var(--text); font: 400 var(--t-body) var(--ui); }
+.input::placeholder { color: var(--text-3); }
+.list { position: relative; overflow: auto; max-height: 320px; padding: var(--s-1); overscroll-behavior: contain; }
+.group { padding: var(--s-2) var(--s-2) var(--s-1); font: 400 var(--t-sm)/16px var(--ui); color: var(--text-3); }
+.item { display: flex; align-items: center; gap: var(--s-2); min-height: 32px; padding: var(--s-1) var(--s-2); border-radius: var(--r-sm); font: 400 var(--t-body)/20px var(--ui); cursor: default; }
+.item[aria-selected=true] { background: var(--fill-strong); }
+.label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hint { flex: 0 1 auto; max-width: 40%; overflow: hidden; text-overflow: ellipsis; color: var(--text-3); font: 400 var(--t-sm)/16px var(--ui); white-space: nowrap; }
+.state { padding: var(--s-5) var(--s-3); text-align: center; color: var(--text-2); font-size: var(--t-body); }
+.retry { color: var(--text); text-decoration: underline; text-underline-offset: 2px; }
+.retry:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: var(--r-sm); }
+.scrim { position: fixed; inset: 0; z-index: var(--z-sheet); background: var(--scrim); animation: fade var(--move) var(--ease) backwards; }
+.dialog { position: fixed; z-index: var(--z-sheet); left: 50%; top: 18vh; translate: -50% 0; width: min(560px, calc(100vw - 32px)); border-radius: var(--r-lg); box-shadow: var(--lift); outline: none; animation: rise var(--move) var(--ease) backwards; }
+.hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@keyframes fade { from { opacity: 0; } }
+@keyframes rise { from { opacity: 0; transform: translateY(var(--shift)); } }
+@media (prefers-reduced-motion: reduce) { .dialog { animation-name: fade; } }

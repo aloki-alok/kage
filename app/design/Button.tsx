@@ -1,12 +1,11 @@
 import type { ButtonHTMLAttributes, KeyboardEvent, MouseEvent, ReactNode } from 'react';
 import { ignoreRepeat } from './guard.ts';
 import { useOnce } from './useGuards.ts';
-import { Spinner } from './Mark.tsx';
 import styles from './Button.module.css';
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
-  tone?: 'primary' | 'plain' | 'quiet' | 'inverse';
-  size?: 'regular' | 'small' | 'large';
+  tone?: 'default' | 'secondary' | 'outline' | 'ghost' | 'destructive' | 'primary' | 'plain' | 'quiet' | 'inverse';
+  size?: 'default' | 'sm' | 'icon' | 'regular' | 'small' | 'large';
   busy?: boolean;
 };
 
@@ -20,16 +19,15 @@ export function Button({ tone = 'plain', size = 'regular', busy = false, disable
   const guarded = useActOnce({ onClick, onKeyDown });
   return (
     <button type="button" {...rest} {...guarded} className={[styles.button, className].filter(Boolean).join(' ')} data-tone={tone} data-size={size} data-busy={busy || undefined} disabled={disabled || busy} aria-busy={busy || undefined}>
-      {busy && <Spinner cell={2} />}
       {children}
     </button>
   );
 }
 
-export function IconButton({ label, pressed, children, onClick, onKeyDown, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { label: string; pressed?: boolean; children: ReactNode }) {
+export function IconButton({ label, pressed, small = false, children, onClick, onKeyDown, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { label: string; pressed?: boolean; small?: boolean; children: ReactNode }) {
   const guarded = useActOnce({ onClick, onKeyDown });
   return (
-    <button type="button" {...rest} {...guarded} className={styles.icon} aria-label={label} title={label} aria-pressed={pressed}>
+    <button type="button" {...rest} {...guarded} className={styles.icon} data-small={small || undefined} aria-label={label} title={label} aria-pressed={pressed}>
       {children}
     </button>
   );

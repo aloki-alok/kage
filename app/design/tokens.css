@@ -1,5 +1,4 @@
 @font-face { font-family: 'Departure Mono'; src: url('./fonts/DepartureMono-Regular.woff2') format('woff2'); font-display: swap; }
-
 :root {
   color-scheme: light dark;
 
@@ -9,6 +8,7 @@
   --text: light-dark(#1c222a, #f1f3f5);
   --orange: light-dark(#dc4200, #ff4f00);
   --orange-text: light-dark(#c03b00, #ff7a3d);
+  --orange-badge: light-dark(#c03b00, #cc3d00);
   --orange-soft: light-dark(rgb(220 66 0 / 0.08), rgb(255 79 0 / 0.1));
 
   --text-2: light-dark(#414954, #cfd5dd);
@@ -28,6 +28,9 @@
   --material: light-dark(rgb(251 250 248 / 0.78), rgb(30 29 27 / 0.8));
   --ring: light-dark(#77726a, #a39d93);
   --presence: #2fa86b;
+  --danger: light-dark(#b42318, #d92d20);
+  --on-danger: #ffffff;
+  --danger-text: light-dark(#b42318, #ff8a80);
 
   --avatar-from: #8a8378;
   --avatar-to: #3f3a33;
@@ -38,6 +41,8 @@
 
   --scrim: light-dark(rgb(0 0 0 / 0.28), rgb(0 0 0 / 0.5));
   --scrim-ink: light-dark(rgb(255 255 255 / 0.9), var(--text-2));
+  --scrim-deep: rgb(12 13 15);
+  --scrim-deep-ink: rgb(255 255 255 / 0.92);
   --shade-far: light-dark(rgb(0 0 0 / 0.28), rgb(0 0 0 / 0.5));
   --shade-near: light-dark(rgb(0 0 0 / 0.18), rgb(0 0 0 / 0.3));
   --shade-menu: rgb(0 0 0 / 0.3);
@@ -56,20 +61,44 @@
   --btn-plain-shadow: 0 0 0 1px var(--edge), inset 0 -2px 0 var(--fill), 0 1px 2px var(--shade-small);
   --knob-shadow: 0 1px 3px var(--shade-knob);
 
-  --ui: -apple-system, 'SF Pro Text', system-ui, sans-serif;
+  --ui: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif;
   --mono: ui-monospace, 'SF Mono', Menlo, monospace;
   --dep: 'Departure Mono', ui-monospace, monospace;
   --pixel: var(--dep);
   --ease: cubic-bezier(0.23, 1, 0.32, 1);
+  --move: 200ms;
+  --spring: cubic-bezier(0.3, 1.15, 0.6, 1);
+  --shift: 8px;
 
-  --r-win: 12px;
-  --bar-h: 68px;
-  --r-card: 12px;
-  --r-ctl: 9px;
+  --r-sm: 12px;
+  --r-md: 16px;
+  --r-lg: 18px;
+  --r-full: 999px;
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 24px;
+  --s-6: 32px;
+  --s-7: 48px;
+  --t-sm: 12px;
+  --t-body: 14px;
+  --t-lg: 16px;
+  --t-xl: 20px;
+  --icon-stroke: 1.5;
+
+  --r-win: var(--r-lg);
+  --bar-h: 52px;
+  --r-card: var(--r-lg);
+  --r-ctl: var(--r-sm);
   --h-ctl: 32px;
-  --side-w: 276px;
+  --side-w: 300px;
   --panel-w: 352px;
-  --col-w: 640px;
+  --col-w: 720px;
+  --turn-gap: 32px;
+  --t-chat: 15px;
+  --ctl-h: 36px;
+  --row-icon: 18px;
 
   --z-panel: 10;
   --z-sheet: 20;

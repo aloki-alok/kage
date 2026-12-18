@@ -225,6 +225,7 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | `commands.ts` | Local slash commands (`connectors.commands`). |
 | `auto-update.ts` | Whether the hub may move its own checkout to origin's `stable` tag, the link to what changed, and `soakGate`: whether a commit ran long enough on the owner's hub to be released. |
 | `release.ts` | The next version and the release notes from merged PR titles. |
+| `picture-size.ts` | The width and height of a PNG, GIF, JPEG or WebP, read from its first bytes. |
 | `preview.ts` | How an approval shows the call it asks about. |
 | `chat.ts` | One session's transcript as a chat for the app: what was asked, Kage's notes and replies, and each tool step with its full input and its result, every text masked. `maskSecrets` hides known secret values and token shapes. |
 | `transcript.ts` | Turning a Claude Code transcript line into a line a person can follow. `src/runtime/transcript-tail.ts` reads the new lines from disk. |
@@ -308,6 +309,7 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | `terminal-secret.ts` | The hidden token prompt at a terminal: a dot per character and the length while typing, the kind and length once taken, and a retry on the wrong token. Piped input is read whole. |
 | `schedule-list.ts` | Reads active and paused schedules and their missing tools for the socket and `kage schedule list`. |
 | `chat-page.ts` | One page of a session's chat from a byte cursor, the newest 1 MB at most, with the owner key, the tokens made from it and every saved secret masked. The hub's `chat` question answers with it, and its `cards` question lists the open approval cards with the same masking. |
+| `file-facts.ts` | The size of each saved file a chat page shows, and a picture's width and height, so the app can make room before it loads. A ref that leaves the files folder gets nothing. |
 | `app-details.ts` | What the Mac app's details panel reads from the hub: one kagelet's job, objective and newest runs with secrets masked, and today's spend against the 7-day average. |
 | `topics.ts` | A thread's topic: the first words of the first ask in its transcript, read once from the head of the file and kept. `kage top` and the Mac app's chat titles show it. |
 | `owner-notes.ts` | Kage's notes to the owner from the last week, newest 200, so the Mac app's pinned Kage chat shows them without Slack. |

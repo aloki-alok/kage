@@ -112,3 +112,8 @@ export async function fetchPeople(): Promise<Record<string, string>> {
   const got = await getJson('/api/people');
   return got.status === 'closed' ? {} : readPeople(got.status, got.body);
 }
+
+export function askerName(who: string | undefined, nameOf: (id: string) => string | undefined): string | undefined {
+  const name = (who && SLACK_ID.test(who) ? nameOf(who) : who)?.trim();
+  return name || undefined;
+}

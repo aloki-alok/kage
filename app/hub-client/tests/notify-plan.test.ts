@@ -1,0 +1,53 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { noticePlan } from '../notify-plan.ts';
+
+const open = [{ id: 'open', label: 'Open' }];
+
+test('a question Kage waits on rings, offers a button, groups by its chat, and hides its text unless previews are on', () => {
+  const event = { kind: 'ask' as const, key: 'C0TEST1:1.1', question: 'Which region should the replica go to?' };
+  assert.deepEqual(noticePlan(event), { title: 'Kage has a question', body: 'Your answer is needed to continue.', sound: true, buttons: [{ id: 'open', label: 'Answer' }], threadId: 'C0TEST1:1.1', open: 'C0TEST1:1.1' });
+  assert.equal(noticePlan(event, true).title, 'Kage has a question: Which region should the replica go to?');
+});
+
+test('a permission Kage waits on asks for a yes and names the request only with previews on', () => {
+  const event = { kind: 'card' as const, key: 'C0TEST1:1.1', request: 'Restart the dialer' };
+  assert.deepEqual(noticePlan(event), { title: 'Kage needs your yes', body: 'Review the request in Kage.', sound: true, buttons: [{ id: 'open', label: 'Review' }], threadId: 'C0TEST1:1.1', open: 'C0TEST1:1.1' });
+  assert.equal(noticePlan(event, true).title, 'Kage needs your yes: restart the dialer');
+});
+
+test('a failed turn rings and offers a button, in the main chat and in a private chat', () => {
+  assert.deepEqual(noticePlan({ kind: 'failed', key: 'dm', main: true, title: 'Kage' }), { title: 'Kage stopped on a failed step', body: 'Check the failed step in the main chat.', sound: true, buttons: open, threadId: 'dm', open: 'dm' });
+  const chat = noticePlan({ kind: 'failed', key: 'mac:m1', main: false, title: 'Deploy staging' }, true);
+  assert.equal(chat.title, 'Kage stopped: Deploy staging');
+  assert.equal(chat.body, 'Check the failed step in this chat.');
+  assert.equal(chat.sound, true);
+});
+
+test('a finished task is silent with no buttons, and never says Kage replied', () => {
+  const quiet = noticePlan({ kind: 'reply', key: 'mac:m1', main: false, title: 'Draft the update', preview: 'Draft ready' });
+  assert.deepEqual(quiet, { title: 'Kage finished a task', body: 'Open the chat to read it.', sound: false, buttons: [], threadId: 'mac:m1', open: 'mac:m1' });
+  assert.deepEqual(noticePlan({ kind: 'reply', key: 'mac:m1', main: false, title: 'Draft the update', preview: 'Draft **ready**' }, true), { ...quiet, title: 'Kage finished: Draft the update', body: 'Draft ready' });
+  assert.equal(noticePlan({ kind: 'reply', key: 'dm', main: true, title: 'Kage', preview: 'Two calls need review' }).title, 'Kage finished your request');
+});
+
+test('an incident rings, while a notice or a result stays silent, and each names what happened', () => {
+  const lost = noticePlan({ kind: 'note', key: 'dm', note: { kind: 'incident', at: 1, text: 'Private detail', reason: 'slackDown' } });
+  assert.deepEqual(lost, { title: 'Slack disconnected', body: 'Check the connection in Kage.', sound: true, buttons: open, threadId: 'dm', open: 'dm' });
+  const held = noticePlan({ kind: 'note', key: 'dm', note: { kind: 'notice', at: 1, text: 'Private detail', reason: 'emailHeld' } });
+  assert.deepEqual(held, { title: 'An email was held for your review', body: 'Open Kage to see it.', sound: false, buttons: [], threadId: 'dm', open: 'dm' });
+  assert.equal(noticePlan({ kind: 'note', key: 'dm', note: { kind: 'result', at: 1, text: 'Weekly report is ready' } }, true).body, 'Weekly report is ready');
+  assert.equal(noticePlan({ kind: 'note', key: 'dm', note: { kind: 'notice', at: 1, text: 'x' } }).title, 'Kage posted a notice');
+});
+
+test('a failing runner rings with a button but opens no chat', () => {
+  assert.deepEqual(noticePlan({ kind: 'runner' }), { title: 'Kage cannot run Claude Code', body: 'Open Kage for instructions.', sound: true, buttons: open, threadId: 'kage' });
+});
+
+test('no plan ever says Kage replied', () => {
+  const events = [
+    { kind: 'reply' as const, key: 'dm', main: true, title: 'Kage', preview: '' },
+    { kind: 'reply' as const, key: 'mac:m1', main: false, title: '', preview: '' },
+  ];
+  for (const e of events) for (const previews of [false, true]) assert.doesNotMatch(noticePlan(e, previews).title, /replied/);
+});

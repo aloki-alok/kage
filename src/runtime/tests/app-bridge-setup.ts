@@ -44,6 +44,7 @@ export async function setup(t: { after: (f: () => void) => void }, answer: (q: R
   const files = join(dir, 'files'), thread = join(files, 'C0TEST1_1.1')
   mkdirSync(thread, { recursive: true })
   writeFileSync(join(thread, 'F0TEST1-image.png'), PNG)
+  writeFileSync(join(thread, 'F0TEST5-report.pdf'), '%PDF-1.7 fake report')
   writeFileSync(join(thread, 'F0TEST2-chart.svg'), '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>')
   symlinkSync(join(dir, 'owner.key'), join(thread, 'F0TEST3-key.png'))
   writeFileSync(join(thread, 'F0TEST4-huge.png'), '')

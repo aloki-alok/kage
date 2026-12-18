@@ -30,3 +30,14 @@ test('a saved file over 25 MB is refused, so one huge upload cannot stall the ap
   const huge = await call(port, 'GET', '/api/file?ref=C0TEST1_1.1/F0TEST4-huge.png', { cookie, 'sec-fetch-site': 'same-origin' })
   assert.equal(huge.status, 413)
 })
+
+test('a saved PDF opens in the app as a PDF, not only as a download', async t => {
+  const { port, signIn } = await setup(t)
+  const cookie = await signIn()
+  const pdf = await call(port, 'GET', '/api/file?ref=C0TEST1_1.1/F0TEST5-report.pdf', { cookie, 'sec-fetch-site': 'same-origin' })
+  assert.equal(pdf.status, 200)
+  assert.equal(pdf.headers['content-type'], 'application/pdf')
+  assert.equal(pdf.headers['content-disposition'], undefined)
+  assert.equal(pdf.headers['x-content-type-options'], 'nosniff')
+  assert.equal(pdf.headers['content-security-policy'], "default-src 'none'")
+})

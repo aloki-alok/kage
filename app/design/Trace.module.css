@@ -1,4 +1,4 @@
-.trace { margin: 10px 0 0; font: 12.5px/1.75 var(--dep); color: var(--text-3); white-space: pre; min-width: 0; }
+.trace { margin: 10px 0 0; font: 400 var(--t-sm)/16px var(--ui); color: var(--text-3); white-space: pre; min-width: 0; }
 .line { display: block; overflow: hidden; text-overflow: ellipsis; animation: rise 240ms var(--ease) backwards; }
 .line[data-now] { color: var(--text); }
 @keyframes rise { from { opacity: 0; translate: 0 6px; } }

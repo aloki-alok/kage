@@ -1,50 +1,21 @@
-import { activeThreads } from '../hub-client/threads.ts';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Shell, type SideParts } from '../design/Shell.tsx';
-import { KageAvatar } from '../design/Avatar.tsx';
-import { rowTile } from './rowTile.tsx';
-import { CodeBlock } from '../design/Chat.tsx';
+import { DotsThree } from '@phosphor-icons/react';
+import { Sheet } from '../design/Dialog.tsx';
 import { Composer } from '../design/Composer.tsx';
 import { IconButton } from '../design/Button.tsx';
-import { Glyph } from '../design/Glyph.tsx';
 import { Menu } from '../design/Menu.tsx';
 import type { Manage } from './useManage.ts';
-import { PanelBody, PanelHead, PanelLine, PanelSection } from '../design/Panel.tsx';
-import { MAIN_CHAT, isSlackThreadKey, type AppCard, type ChatEntry } from '../../src/core/app-contract.ts';
-import { act, chatItems, type ChatItem, type Note, type WorkStep } from '../hub-client/chat.ts';
+import { MAIN_CHAT, UPLOAD_MOST_BYTES, isSlackThreadKey, type AppCard, type ChatEntry } from '../../src/core/app-contract.ts';
+import { act, chatItems, type Note } from '../hub-client/chat.ts';
 import { uploadFile } from '../hub-client/upload.ts';
 import { useAttachments } from '../design/useAttachments.ts';
-import { chatKeyOf, rowId, type SideRow, type Sidebar } from '../hub-client/sidebar.ts';
-import { Body, PROBLEMS, Waits, HomeSections, useWaits } from './ChatBody.tsx';
-import { DetailsPanel, useSpend } from './Details.tsx';
+import { chatKeyOf, type SideRow, type Sidebar } from '../hub-client/sidebar.ts';
+import { Body, PROBLEMS, TroubleNotes, Waits, useWaits } from './ChatBody.tsx';
+import { DetailsBody, detailsTitle } from './Details.tsx';
 import { useChatLog, type ChatState } from './useChatLog.ts';
 import { readPref, writePref } from '../host/prefs.ts';
 import styles from './App.module.css';
-
-type Work = Extract<ChatItem, { kind: 'work' }>;
-
-function StepDetail({ step }: { step: WorkStep }) {
-  const result = step.result;
-  const shots = result?.images ? `${result.images} screenshot${result.images === 1 ? '' : 's'}` : undefined;
-  return (
-    <PanelSection title={step.title ? `${step.tool} · ${step.title}` : step.tool} aside={shots}>
-      <CodeBlock code={step.detail} wrap />
-      {!result && <PanelLine mark="work">Running</PanelLine>}
-      {result && result.failed && <PanelLine mark="failed">Failed</PanelLine>}
-      {result?.text && <CodeBlock code={result.text} wrap />}
-    </PanelSection>
-  );
-}
-
-function StepsView({ works, onBack, onClose }: { works: Work[]; onBack: () => void; onClose: () => void }) {
-  const title = works.length === 1 ? works[0]!.summary : 'Every step';
-  return (
-    <>
-      <PanelHead title={title} aside={works.length === 1 ? works[0]!.took : undefined} onBack={onBack} onClose={onClose} />
-      <PanelBody>{works.flatMap(w => w.steps).map(step => <StepDetail key={step.id} step={step} />)}</PanelBody>
-    </>
-  );
-}
 
 type Send = { sending: boolean; problem?: string };
 type Pending = { text: string; session?: string; askedAt: number; held?: true };
@@ -61,26 +32,6 @@ function useStopKeys(working: boolean, stop: () => void) {
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [working, stop]);
-}
-
-const DETAILS_KEY = 'kage.details';
-function useDetailsOpen(row: SideRow, key: string) {
-  const automatic = row.kind === 'job' || row.kind === 'kagelet';
-  const preferred = () => matchMedia('(min-width: 1100px)').matches && readPref(DETAILS_KEY) !== 'closed';
-  const [open, setOpen] = useState(() => automatic || preferred());
-  useEffect(() => setOpen(automatic || preferred()), [automatic, row.kind, row.key, key]);
-  useEffect(() => {
-    const wide = matchMedia('(min-width: 1100px)');
-    if (automatic) return;
-    const reset = () => setOpen(preferred());
-    wide.addEventListener('change', reset);
-    return () => wide.removeEventListener('change', reset);
-  }, [automatic]);
-  const set = useCallback((next: boolean) => {
-    setOpen(next);
-    if (!automatic && matchMedia('(min-width: 1100px)').matches) writePref(DETAILS_KEY, next ? 'open' : 'closed');
-  }, [automatic]);
-  return [open, set] as const;
 }
 
 const ago = (meta: string) => (/^\d+[mh]$/.test(meta) ? `asked ${meta} ago` : meta === 'now' ? 'asked just now' : `asked ${meta}`);
@@ -101,7 +52,7 @@ function useTell(key: string, draft: string, asked: number, session: string | un
   useEffect(() => () => { activeSend.current = undefined; }, [key]);
   const [send, setSend] = useState<Send>({ sending: false });
   const [pendings, setPendings] = useState<Record<string, Pending>>({});
-  const attach = useAttachments();
+  const attach = useAttachments({ most: UPLOAD_MOST_BYTES });
   useEffect(() => { setSend({ sending: false }); attach.clear(); }, [key, attach.clear]);
   async function tell() {
     const raw = draft, text = raw.trim();
@@ -109,10 +60,12 @@ function useTell(key: string, draft: string, asked: number, session: string | un
     const request = activeSend.current = Symbol();
     setSend(s => ({ ...s, sending: true, problem: undefined }));
     const refs: string[] = [];
-    for (const file of attach.files) {
-      const up = await uploadFile(key, file);
+    for (const [index, file] of attach.files.entries()) {
+      attach.track(index, 0);
+      const up = await uploadFile(key, file, done => attach.track(index, done));
       if (activeSend.current !== request) return;
-      if ('why' in up) { setSend({ sending: false, problem: `Could not attach ${file.name}. ${up.why}` }); return; }
+      if ('why' in up) { attach.track(index, 'failed'); setSend({ sending: false, problem: `Could not attach ${file.name}. ${up.why}` }); return; }
+      attach.track(index, 1);
       refs.push(up.ref);
     }
     const r = await act(isSlackThreadKey(key) ? 'discuss' : 'tell', { key, text, ...(refs.length && { refs }) });
@@ -162,6 +115,12 @@ function troubleOf(problem: ChatState['problem'], sendProblem: string | undefine
   return [offline, offline ?? failedWhy ?? sendProblem ?? (runnerFix ? `Kage can't run Claude Code right now. ${runnerFix}` : undefined)];
 }
 
+function useOpenWork(key: string) {
+  const [open, setOpen] = useState<string>();
+  useEffect(() => setOpen(undefined), [key]);
+  return [open, setOpen] as const;
+}
+
 export function ChatScreen({ side, manage, row, sidebar, asks, cards, notes, names, onOpen, onAnswered, onConnectors, runnerFix, hubOffline }: Props) {
   const key = chatKeyOf(row, sidebar.known);
   const state = useChatLog(key);
@@ -173,50 +132,35 @@ export function ChatScreen({ side, manage, row, sidebar, asks, cards, notes, nam
   const draft = drafts[key] ?? '';
   const { send, pending: sentPending, tell, stop, attach } = useTell(key, draft, asked, state.log?.session, sentRaw => setDrafts(d => (d[key] === sentRaw ? { ...d, [key]: '' } : d)), onOpen);
   const seenAt = useSeen(key);
-  const [steps, setSteps] = useState<string>();
-  const [detailsOpen, setDetailsOpen] = useDetailsOpen(row, key);
-  const works = items.filter((i): i is Work => i.kind === 'work');
-  const shownSteps = steps === 'all' ? works : [];
+  const [openWork, toggleWork] = useOpenWork(key);
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  useEffect(() => setDetailsOpen(false), [key]);
   const pending = sentPending && sentPending.session === state.log?.session && asked <= sentPending.askedAt ? sentPending : undefined;
-
-  useEffect(() => setSteps(undefined), [row.kind, row.key, key]);
-
-  const panelOpen = shownSteps.length > 0 || detailsOpen;
   useStopKeys(working, stop);
-
   const waits = useWaits(sidebar, asks, cards, row, key, Boolean(pending), onOpen, onAnswered);
-  const questions = waits.questions;
-  const waitsNode = <Waits full={waits.full} pointers={waits.pointers} answered={Boolean(pending && questions.length)} done={waits.done} row={row} inboxState={waits.inboxState} onInbox={waits.inboxAct} onOpen={onOpen} onAnsweredCard={waits.advanceAfterCard} draft={draft} chatKey={key} onPick={text => { setDrafts(d => ({ ...d, [key]: text })); requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('[data-composer]')?.focus()); }} />;
-  const spend = useSpend();
-  const troubleRows = sidebar.connectors.filter(c => c.meta === 'trouble');
-  const waitedIds = new Set(waits.full.flatMap(w => { const t = w.row ?? w.need; return t ? [rowId(t)] : []; }));
-  const workingRows = activeThreads(sidebar).filter(r => !waitedIds.has(rowId(r)));
-  const homeBefore = row.kind === 'main' ? (<>{waitsNode}<HomeSections troubleRows={troubleRows} workingRows={workingRows} spend={spend} onOpen={onOpen} onConnectors={onConnectors} /></>) : undefined;
-  const after: ReactNode[] = row.kind === 'main' ? [] : [waitsNode];
+  const fill = (text: string) => { setDrafts(d => ({ ...d, [key]: text })); requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('[data-composer]')?.focus()); };
+  const waitsNode = <Waits key="waits" full={waits.full} done={waits.done} row={row} inboxState={waits.inboxState} onInbox={waits.inboxAct} onOpen={onOpen} onAnsweredCard={waits.advanceAfterCard} chatKey={key} onPick={fill} />;
+  const trouble = row.kind === 'main' ? <TroubleNotes rows={sidebar.connectors.filter(c => c.meta === 'trouble')} onConnectors={onConnectors} /> : undefined;
   const [offline, troubleLine] = troubleOf(state.problem, send.problem, runnerFix, hubOffline);
   const { title, sub } = heading(row);
-  const closePanel = () => { setSteps(undefined); setDetailsOpen(false); };
-  const panel = shownSteps.length
-    ? <StepsView works={shownSteps} onBack={() => { setSteps(undefined); setDetailsOpen(true); }} onClose={closePanel} />
-    : <DetailsPanel row={{ ...row, key }} entries={entries} whole={state.log ? state.log.from === 0 : undefined} cards={cards} sidebar={sidebar} needs={asks} onOpen={onOpen} onSteps={() => setSteps('all')} onClose={closePanel} />;
   const rowMenu = manage.menuFor(row, false);
-  const more = rowMenu && <Menu items={rowMenu} trigger={<IconButton label="More"><Glyph name="dots" /></IconButton>} />;
+  const more = rowMenu && <Menu items={rowMenu} trigger={<IconButton label="More"><DotsThree size={18} /></IconButton>} />;
+  const runLabel = row.kind === 'job' || row.kind === 'kagelet' ? row.title : undefined;
+  const quiet = runLabel ? `${runLabel} has not run here yet.` : row.kind === 'main' ? 'No messages yet. Ask Kage to do something.' : 'No messages yet.';
   return (
     <Shell
       side={side}
       title={title}
-      identity={row.kind === 'main' ? <KageAvatar size={34} /> : rowTile(row)}
       sub={row.kind === 'needs' ? sub : undefined}
+      onDetails={row.kind === 'main' ? undefined : () => setDetailsOpen(true)}
       tools={more}
       composer={<>
         {troubleLine && <div className={styles.statusbar} role="alert">{troubleLine}</div>}
-        <Composer value={draft} onChange={v => setDrafts(d => ({ ...d, [key]: v }))} onSend={() => void tell()} onStop={stop} attach={attach} working={working} busy={send.sending} hint={!offline && isSlackThreadKey(key) ? "Private chat with Kage" : undefined} placeholder={questions.length && !pending ? 'Answer Kage' : row.kind === 'main' ? 'Message Kage…' : 'Reply to Kage'} offline={offline} focusOn={key} />
+        <Composer value={draft} onChange={v => setDrafts(d => ({ ...d, [key]: v }))} onSend={() => void tell()} onStop={stop} attach={attach} working={working} busy={send.sending} hint={!offline && isSlackThreadKey(key) ? 'Only you see this chat. Enter sends.' : undefined} placeholder={waits.questions.length && !pending ? 'Answer Kage' : row.kind === 'main' ? 'Message Kage' : isSlackThreadKey(key) ? 'Reply privately to Kage' : 'Reply to Kage'} offline={offline} focusOn={key} />
       </>}
-      panel={panel}
-      panelOpen={panelOpen}
-      onTogglePanel={() => panelOpen ? closePanel() : setDetailsOpen(true)}
     >
-      <Body state={state} items={items} working={working} pending={pending} open={steps} onOpen={k => setSteps(s => (s === k ? undefined : k))} before={homeBefore} onContinue={detail => { setDrafts(d => ({ ...d, [key]: detail ? `Please continue. The last step failed: ${detail}` : 'Please continue from where you stopped.' })); requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('[data-composer]')?.focus()); }} after={after} names={id => names[id]} waiting={waits.mine.length} seenAt={seenAt} seenKey={key} seenFloor={row.at ?? 0} runLabel={row.kind === 'job' || row.kind === 'kagelet' ? row.title : undefined} runKind={row.kind === 'job' || row.kind === 'kagelet' ? row.kind : undefined} quiet={row.kind === 'kagelet' || row.kind === 'job' ? `${row.title} has not run here yet.` : row.kind === 'main' ? 'No messages yet. Ask kage to do something.' : 'No messages yet.'} />
+      <Body state={state} items={items} working={working} pending={pending} open={openWork} onOpen={toggleWork} before={trouble} onContinue={detail => fill(detail ? `Please continue. The last step failed: ${detail}` : 'Please continue from where you stopped.')} after={[waitsNode]} names={id => names[id]} waiting={waits.mine.length} seenAt={seenAt} seenKey={key} seenFloor={row.at ?? 0} runLabel={runLabel} quiet={quiet} />
+      {row.kind !== 'main' && <Sheet open={detailsOpen} onOpenChange={setDetailsOpen} title={title} description={detailsTitle(row)}><DetailsBody row={{ ...row, key }} entries={entries} whole={state.log ? state.log.from === 0 : undefined} cards={cards} sidebar={sidebar} needs={asks} onOpen={onOpen} /></Sheet>}
     </Shell>
   );
 }

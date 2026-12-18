@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Mark } from './Mark.tsx';
 import { Glyph } from './Glyph.tsx';
-import { Lightbox } from './Overlays.tsx';
 import { Trace } from './Trace.tsx';
-import { AttachmentChip } from './AttachmentChip.tsx';
+import { FileRow, Picture } from './Files.tsx';
 import { markdownBlocks, type Block, type Span } from './markdown.ts';
 import styles from './Chat.module.css';
 
@@ -11,35 +10,24 @@ export function Bubble({ children }: { children: ReactNode }) {
   return <div className={styles.bubble}>{children}</div>;
 }
 
-export type Attachment = { name: string; picture?: string; html?: string; mdText?: string };
+export type Attachment = { name: string; href?: string; picture?: string; html?: string; mdText?: string; size?: number; width?: number; height?: number; type?: string };
 
-function Picture({ name, src }: { name: string; src: string }) {
-  const [broken, setBroken] = useState(false);
-  if (broken) return <AttachmentChip name={name} />;
-  return (
-    <Lightbox src={src} name={name}>
-      <button type="button" className={styles.open} aria-label={`Open ${name}`}>
-        <AttachmentChip name={name} picture={src} onBroken={() => setBroken(true)} />
-      </button>
-    </Lightbox>
-  );
+function Shown({ file }: { file: Attachment }) {
+  const row = <FileRow name={file.name} href={file.href} size={file.size} type={file.type} />;
+  if (file.picture) return <Picture name={file.name} src={file.picture} width={file.width} height={file.height} size={file.size} />;
+  if (file.html) return <><iframe className={styles.htmlPreview} src={file.html} sandbox="" title={file.name} loading="lazy" />{row}</>;
+  if (file.mdText) return <><div className={styles.mdPreview}><Markdown text={file.mdText} /></div>{row}</>;
+  return row;
 }
 
 export function Attachments({ files, side = 'end' }: { files: readonly Attachment[]; side?: 'start' | 'end' }) {
-  return (
-    <div className={styles.attachments} data-side={side}>
-      {files.map((f, i) => f.picture ? <Picture key={i} name={f.name} src={f.picture} />
-        : f.html ? <iframe key={i} className={styles.htmlPreview} src={f.html} sandbox="" title={f.name} loading="lazy" />
-        : f.mdText ? <div key={i} className={styles.mdPreview}><Markdown text={f.mdText} /></div>
-        : <AttachmentChip key={i} name={f.name} />)}
-    </div>
-  );
+  return <div className={styles.attachments} data-side={side}>{files.map((f, i) => <Shown key={i} file={f} />)}</div>;
 }
 
 export type QuotedLine = { who: string; text: string };
 
 function Quote({ line }: { line: QuotedLine }) {
-  return <blockquote className={styles.quote}><span className={styles.quoteWho}>{line.who}</span><span className={styles.quoteText}>{line.text}</span></blockquote>;
+  return <blockquote className={styles.quote}>{line.who && <span className={styles.quoteWho}>{line.who}</span>}<span className={styles.quoteText}>{line.text}</span></blockquote>;
 }
 
 export function ThreadBefore({ lines }: { lines: readonly QuotedLine[] }) {
@@ -73,6 +61,7 @@ function Spans({ spans, names }: { spans: Span[]; names?: Names }) {
       case 'code': return <code key={i}>{s.text}</code>;
       case 'link': return <a key={i} href={s.href} target="_blank" rel="noreferrer">{s.text}</a>;
       case 'mention': return <span key={i} className={styles.mention}>@{names?.(s.id) ?? 'someone'}</span>;
+      case 'image': return <span key={i} className={styles.inlinePicture}><Picture name={s.alt || 'Picture'} src={s.src} /></span>;
       case 'text': return s.text;
     }
   });

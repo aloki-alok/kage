@@ -1,7 +1,8 @@
 export type Span =
   | { kind: 'text' | 'bold' | 'italic' | 'strike' | 'code'; text: string }
   | { kind: 'link'; text: string; href: string }
-  | { kind: 'mention'; id: string };
+  | { kind: 'mention'; id: string }
+  | { kind: 'image'; alt: string; src: string };
 export type Block =
   | { kind: 'p' | 'h'; spans: Span[] }
   | { kind: 'list'; ordered: boolean; start: number; items: Span[][] }
@@ -9,7 +10,7 @@ export type Block =
   | { kind: 'table'; head: Span[][]; rows: Span[][][] }
   | { kind: 'quote'; blocks: Block[] };
 
-const INLINE = /`([^`\n]+)`|\*\*([^*\n]+)\*\*|\*([^*\s][^*\n]*)\*|(?<![\w])_([^_\s][^_\n]*)_(?![\w])|\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)|<(https?:\/\/[^|>\s]+)(?:\|([^>\n]+))?>|<@([A-Z0-9]+)>|<#([A-Z0-9]+)\|([^>\n]+)>|(https?:\/\/(?:(?!&[lg]t;)[^\s<>|])*(?!&[lg]t;)[^\s<>|.,);:])|(?<![\w])~([^~\s][^~\n]*)~(?![\w])|<!(here|channel|everyone)(?:\|[^>\n]*)?>|<(?!(?:javascript|data|vbscript):)[^<>|\n]+\|([^>\n]+)>/g;
+const INLINE = /`([^`\n]+)`|\*\*([^*\n]+)\*\*|\*([^*\s][^*\n]*)\*|(?<![\w])_([^_\s][^_\n]*)_(?![\w])|\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)|<(https?:\/\/[^|>\s]+)(?:\|([^>\n]+))?>|<@([A-Z0-9]+)>|<#([A-Z0-9]+)\|([^>\n]+)>|(https?:\/\/(?:(?!&[lg]t;)[^\s<>|])*(?!&[lg]t;)[^\s<>|.,);:])|(?<![\w])~([^~\s][^~\n]*)~(?![\w])|<!(here|channel|everyone)(?:\|[^>\n]*)?>|<(?!(?:javascript|data|vbscript):)[^<>|\n]+\|([^>\n]+)>|!\[([^\]\n]*)\]\(((?:\/api\/file\?ref=|data:image\/|https?:\/\/)[^)\s]+)\)/g;
 
 const ENTITY: Record<string, string> = { '&lt;': '<', '&gt;': '>', '&amp;': '&' };
 const unescape = (text: string) => text.replace(/&(?:lt|gt|amp);/g, e => ENTITY[e]!);
@@ -26,6 +27,7 @@ function spanOf(m: RegExpExecArray): Span {
   if (m[13] !== undefined) return { kind: 'strike', text: unescape(m[13]) };
   if (m[14] !== undefined) return { kind: 'text', text: `@${m[14]}` };
   if (m[15] !== undefined) return { kind: 'text', text: unescape(m[15]) };
+  if (m[16] !== undefined) return /^https?:/.test(m[17]!) ? { kind: 'link', text: unescape(m[16]) || unescape(m[17]!), href: unescape(m[17]!) } : { kind: 'image', alt: unescape(m[16]), src: unescape(m[17]!) };
   return { kind: 'link', text: unescape(m[8] ?? m[7]!), href: unescape(m[7]!) };
 }
 

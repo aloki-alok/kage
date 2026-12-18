@@ -7,7 +7,7 @@ static APP: OnceLock<AppHandle> = OnceLock::new();
 extern "C" {
     fn kage_listen(open_chat: extern "C" fn(*const c_char));
     fn kage_permission(request: bool) -> i32;
-    fn kage_notify(title: *const c_char, body: *const c_char, key: *const c_char) -> bool;
+    fn kage_notify(plan: *const c_char) -> bool;
 }
 
 extern "C" fn open_chat(key: *const c_char) {
@@ -33,12 +33,9 @@ pub fn permission(request: bool) -> &'static str {
     }
 }
 
-pub fn send(title: String, body: String, key: Option<String>) -> Result<(), String> {
-    let field = |value| CString::new(value).map_err(|_| "Invalid notification text");
-    let title = field(title)?;
-    let body = field(body)?;
-    let key = field(key.unwrap_or_default())?;
-    if unsafe { kage_notify(title.as_ptr(), body.as_ptr(), key.as_ptr()) } {
+pub fn send(plan: String) -> Result<(), String> {
+    let plan = CString::new(plan).map_err(|_| "Invalid notification text")?;
+    if unsafe { kage_notify(plan.as_ptr()) } {
         Ok(())
     } else {
         Err("macOS did not accept the notification".into())

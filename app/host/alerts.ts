@@ -2,18 +2,22 @@ type Invoke = (command: string, args: Record<string, unknown>) => Promise<unknow
 
 const tauriInvoke = (): Invoke | undefined => (window as { __TAURI__?: { core?: { invoke?: Invoke } } }).__TAURI__?.core?.invoke;
 
-async function send(title: string, body: string, key?: string): Promise<boolean> {
+export type Banner = { title: string; body: string; sound: boolean; buttons: { id: string; label: string }[]; threadId: string; open?: string };
+
+const TEST_BANNER: Banner = { title: 'Kage test', body: 'Your test banner from Kage.', sound: false, buttons: [], threadId: 'kage' };
+
+async function send(banner: Banner): Promise<boolean> {
   try {
     const invoke = tauriInvoke();
     if (invoke) {
-      await invoke('alert', { title, body, ...(key && { key }) });
+      await invoke('alert', { plan: banner });
       return true;
     }
     if (notifyPermission() !== 'granted') return false;
-    const alert = new Notification(title, { body });
+    const alert = new Notification(banner.title, { body: banner.body, tag: banner.threadId, silent: !banner.sound });
     alert.onclick = () => {
       window.focus();
-      if (key) (window as { kageOpenChat?: (key: string) => void }).kageOpenChat?.(key);
+      if (banner.open) (window as { kageOpenChat?: (key: string) => void }).kageOpenChat?.(banner.open);
     };
     return true;
   } catch (error) {
@@ -22,8 +26,9 @@ async function send(title: string, body: string, key?: string): Promise<boolean>
   }
 }
 
-export function notify(title: string, body: string, key?: string, visibleKey?: string) {
-  if (!document.hasFocus() || (key && visibleKey !== undefined && visibleKey !== key)) void send(title, body, key);
+export function notify(banner: Banner, visibleKey?: string) {
+  const key = banner.open;
+  if (!document.hasFocus() || (key && visibleKey !== undefined && visibleKey !== key)) void send(banner);
 }
 
 export function setBadge(count: number) {
@@ -36,7 +41,7 @@ export function notifyPermission(): string {
 }
 
 export function testNotify() {
-  return send('Kage test', 'Your test banner from Kage.');
+  return send(TEST_BANNER);
 }
 
 export async function askToNotify(): Promise<boolean> {

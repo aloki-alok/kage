@@ -5,7 +5,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import type { AppCard, ChatEntry } from '../../src/core/app-contract.ts';
 import { Button } from '../design/Button.tsx';
 import { Markdown } from '../design/Chat.tsx';
-import { PanelActions, PanelBody, PanelHead, PanelLine, PanelSection, Receipt } from '../design/Panel.tsx';
+import { PanelActions, PanelBody, PanelLine, PanelSection, Receipt } from '../design/Panel.tsx';
 import { act, cardsIn } from '../hub-client/chat.ts';
 import { chatOutcome, fetchKageletInfo, fetchSpend, libraryOf, type InfoRead, type KageletRun, type LibraryRow, type Spend } from '../hub-client/details.ts';
 import { Lightbox } from '../design/Overlays.tsx';
@@ -117,6 +117,7 @@ function ChatDetails({ row, entries, whole, sidebar, onOpen, onSteps }: { row: S
   const slackLink = slackEntry?.where?.link;
   const here = [...sidebar.kagelets, ...sidebar.jobs].filter(r => r.opens?.some(k => baseOf(k) === baseOf(row.key)));
   const did = [
+    ...o.steps ? [{ text: o.steps === 1 ? 'Step' : 'Steps', value: String(o.steps) }] : [],
     ...o.files.length ? [{ text: 'Files changed', value: String(o.files.length) }] : [],
     ...o.scheduled ? [{ text: 'Automations set', value: String(o.scheduled) }] : [],
     ...o.failed ? [{ text: 'Steps that hit an error', value: String(o.failed) }] : [],
@@ -129,7 +130,7 @@ function ChatDetails({ row, entries, whole, sidebar, onOpen, onSteps }: { row: S
   return (
     <>
       {about.length > 0 && <PanelSection title="About"><Receipt lines={about} /></PanelSection>}
-      <PanelSection title={whole === false ? 'What Kage did lately' : 'What Kage did'} aside={o.steps ? `${o.steps} steps` : undefined}>
+      <PanelSection title={whole === false ? 'What Kage did lately' : 'What Kage did'}>
         {whole === undefined ? <PanelLine mark="work">Loading this chat…</PanelLine> : did.length ? <Receipt lines={did} /> : <PanelLine mark="idle">Nothing yet</PanelLine>}
         {onSteps && o.steps > 0 && <PanelActions><Button size="small" onClick={onSteps}>Every step</Button></PanelActions>}
       </PanelSection>
@@ -190,7 +191,7 @@ function KageletDetails({ k }: { k: KageletBrief }) {
       {!read && <PanelLine mark="work">Loading runs…</PanelLine>}
       {info && info.runs.length > 0 && <PanelSection title="Runs">{info.runs.map((r, i) => <PanelLine key={`${r.at}-${i}`} mark={RUN_MARK[r.status]} took={ageLabel(r.at, now)}>{r.report.split('\n')[0]}</PanelLine>)}</PanelSection>}
       {read?.kind === 'failed' && <PanelLine mark="failed">Could not load this kagelet's runs. {read.why}</PanelLine>}
-      {k.tools.length > 0 && <PanelSection title="Tools"><div className={styles.chips}>{k.tools.map(t => <span key={t}>{t}</span>)}</div></PanelSection>}
+      {k.tools.length > 0 && <PanelSection title="Tools"><div className={styles.chips}>{k.tools.map(t => <code key={t}>{t}</code>)}</div></PanelSection>}
       {info && <details className={styles.job}><summary>Instructions</summary><Markdown text={info.job} /></details>}
       {k.why && <PanelSection title="Why it exists"><p className={styles.text}>{k.why}</p></PanelSection>}
     </>
@@ -199,17 +200,14 @@ function KageletDetails({ k }: { k: KageletBrief }) {
 
 const TITLES: Record<SideRow['kind'], string> = { main: 'Follow-up', chat: 'This chat', needs: 'This chat', job: 'Follow-up', kagelet: 'Kagelet', connector: 'Connector' };
 
-export function DetailsPanel(p: { row: SideRow; entries: readonly ChatEntry[]; whole?: boolean; cards: AppCard[]; sidebar: Sidebar; needs?: readonly SideRow[]; onOpen: (row: SideRow) => void; onSteps?: () => void; onClose: () => void }) {
+export function DetailsBody(p: { row: SideRow; entries: readonly ChatEntry[]; whole?: boolean | undefined; cards: AppCard[]; sidebar: Sidebar; needs?: readonly SideRow[]; onOpen: (row: SideRow) => void; onSteps?: () => void }) {
   const { row } = p;
   let body: ReactNode;
   if (row.kind === 'main') body = <Inbox sidebar={p.sidebar} needs={p.needs ?? []} cards={cardsIn(p.cards, row)} onOpen={p.onOpen} />;
   else if (row.info?.kind === 'kagelet') body = <KageletDetails k={row.info} />;
   else if (row.info?.kind === 'job') body = <JobDetails job={row.info} />;
   else body = <ChatDetails {...p} />;
-  return (
-    <>
-      <PanelHead title={TITLES[row.kind]} onClose={p.onClose} />
-      <PanelBody>{body}</PanelBody>
-    </>
-  );
+  return <PanelBody>{body}</PanelBody>;
 }
+
+export const detailsTitle = (row: SideRow) => TITLES[row.kind];

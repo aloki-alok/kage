@@ -1,21 +1,20 @@
-import { activeThreads } from '../hub-client/threads.ts';
 import { NewChat } from './NewChat.tsx';
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { APP_STREAMED, type AppCard } from '../../src/core/app-contract.ts';
 import { notificationChat, notify, setBadge } from '../host/alerts.ts';
 import { alertBaseline, alertsBetween, badgeCount, noteAlert, runnerAlert } from '../hub-client/alerts.ts';
-import { PaneSizesContext, Shell, type PaneSizes } from '../design/Shell.tsx';
-import { PANEL, SIDE, savedWidth } from '../design/resize.ts';
+import { noticePlan } from '../hub-client/notify-plan.ts';
+import { Shell } from '../design/Shell.tsx';
 import { Kbd } from '../design/Button.tsx';
 import { Banner, EmptyState, Skeleton } from '../design/Feedback.tsx';
 import { CommandChip } from '../design/CommandChip.tsx';
-import { DownState, PlaceholderRows } from '../design/DownState.tsx';
+import { DownState } from '../design/DownState.tsx';
 import { copyText } from '../host/prefs.ts';
 import { fetchHealth, type Health, type Runner } from '../hub-client/health.ts';
 import { openLive } from '../hub-client/live.ts';
-import { MAIN_ROW, nextWait, readSidebar, rowId, waitRow, waitingSidebar, waitsOf, type Sidebar, type Wait } from '../hub-client/sidebar.ts';
+import { MAIN_ROW, nextWait, readSidebar, rowId, waitRow, waitsOf, type Sidebar, type Wait } from '../hub-client/sidebar.ts';
 import type { Note } from '../hub-client/chat.ts';
-import { sideParts, useNavState, type Home } from './SidebarNav.tsx';
+import { sideParts } from './SidebarNav.tsx';
 import { ChatScreen } from './ChatScreen.tsx';
 import { Palette } from './Palette.tsx';
 import { useInbox } from './useInbox.ts';
@@ -27,6 +26,8 @@ import { ALERT_PREVIEWS, readPref, writePref } from '../host/prefs.ts';
 import { Settings } from './Settings.tsx';
 import { useSettings } from './useSettings.ts';
 import type { SideRow } from '../hub-client/sidebar.ts';
+import { commandKey, onMac } from '../host/keys.ts';
+import { useSideLayout } from './useSideLayout.ts';
 import styles from './App.module.css';
 
 function Body({ health, trouble, checking, onRetry }: { health: Health | undefined; trouble?: string; checking: boolean; onRetry: () => void }) {
@@ -52,12 +53,6 @@ const DOWN_RECHECK_MS = 4_000;
 const READY_RECHECK_MS = 15_000;
 const UNKNOWN: Runner = { state: 'unknown' };
 const EMPTY: Sidebar = { pinned: MAIN_ROW, needs: [], chats: [], known: [], jobs: [], kagelets: [], connectors: [], archived: [] };
-
-function homeStatus(sidebar: Sidebar, waiting: number): Home {
-  const busy = (r: SideRow) => r.mark === 'work' || r.mark === 'queued' || r.mark === 'held';
-  const working = activeThreads(sidebar).length;
-  return { working: working + (busy(sidebar.pinned) ? 1 : 0), waiting };
-}
 
 function findRow(sidebar: Sidebar, id: string | undefined): SideRow | undefined {
   if (!id) return undefined;
@@ -100,10 +95,10 @@ function useAlerts(sidebar: Sidebar | undefined, complete: boolean, cards: AppCa
     if (!sidebar || !complete) return;
     if (notifyOn) {
       const previews = readPref(ALERT_PREVIEWS) === 'on';
-      const alerts = alertsBetween(seen.current, sidebar, seenCards.current, cards, previews);
-      const note = notes && noteAlert(seenNotes.current, notes, previews);
-      if (note && !sidebar.pinned.muted && !alerts.some(a => a.key === note.key)) alerts.push(note);
-      for (const a of alerts) notify(a.title, a.body, a.key, visibleKey);
+      const alerts = alertsBetween(seen.current, sidebar, seenCards.current, cards);
+      const note = notes && noteAlert(seenNotes.current, notes);
+      if (note && !sidebar.pinned.muted && !alerts.some(a => 'key' in a && a.key === note.key)) alerts.push(note);
+      for (const a of alerts) notify(noticePlan(a, previews), visibleKey);
     }
     seenNotes.current = notes;
     seen.current = alertBaseline(seen.current, sidebar);
@@ -112,20 +107,11 @@ function useAlerts(sidebar: Sidebar | undefined, complete: boolean, cards: AppCa
   useEffect(() => {
     if (runner.state === 'unknown') return;
     const a = runnerAlert(ran.current, runner);
-    if (notifyOn && a) notify(a.title, a.body);
+    if (notifyOn && a) notify(noticePlan(a));
     ran.current = runner;
   }, [runner, notifyOn]);
   const count = badgeCount(waits, runner);
   useEffect(() => setBadge(count), [count]);
-}
-
-function usePaneSizes(): PaneSizes {
-  const [sizes, setSizes] = useState(() => ({ side: savedWidth(SIDE, readPref('kage.side-w')), panel: savedWidth(PANEL, readPref('kage.panel-w')) }));
-  const set = useCallback((which: 'side' | 'panel', px: number | undefined) => {
-    setSizes(now => ({ ...now, [which]: px ?? (which === 'side' ? SIDE : PANEL).fallback }));
-    writePref(`kage.${which}-w`, px === undefined ? undefined : String(px));
-  }, []);
-  return useMemo(() => ({ ...sizes, set }), [sizes, set]);
 }
 
 function useHealth() {
@@ -164,7 +150,7 @@ function useKeyboardNav(raw: Sidebar | undefined, cards: AppCard[], row: SideRow
         newChat();
         return;
       }
-      if (event.metaKey && event.key.toLowerCase() === 'k' && !event.shiftKey) {
+      if (commandKey(event, 'k', onMac(navigator))) {
         event.preventDefault();
         openPalette();
         return;
@@ -187,18 +173,6 @@ function useSettingsShortcut(openSettings: () => void) {
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [openSettings]);
-}
-
-function useSidebarVisibility(view: string) {
-  const [hidden, setHidden] = useState(() => matchMedia('(max-width: 640px)').matches || readPref('kage.side') === 'hidden');
-  useEffect(() => {
-    const mobile = matchMedia('(max-width: 640px)');
-    const reset = () => setHidden(mobile.matches || readPref('kage.side') === 'hidden');
-    if (mobile.matches) setHidden(true);
-    mobile.addEventListener('change', reset);
-    return () => mobile.removeEventListener('change', reset);
-  }, [view]);
-  return [hidden, setHidden] as const;
 }
 
 function useChatOpener(sidebar: Sidebar | undefined, waits: readonly Wait[], open: (row: SideRow) => void) {
@@ -247,21 +221,19 @@ export function App() {
   const runner = health?.kind === 'ready' ? health.runner : UNKNOWN;
   const cards = inboxCards ?? [];
   const waits = raw ? waitsOf(raw, raw.needs, cards) : [];
-  const sidebar = raw && waitingSidebar(raw, cards);
+  const sidebar = raw;
   const [view, setView] = useState<'row' | 'connectors' | 'settings'>('row');
   const ready = health?.kind === 'ready';
   const [openedChat] = useState(() => new URLSearchParams(location.search).has('open'));
   const [welcome, setWelcome] = useState<'preview' | 'review' | 'setup' | 'closed' | undefined>(() => new URLSearchParams(location.search).get('first-run') === 'preview' ? 'preview' : undefined);
-  const [sideHidden, setSideHidden] = useSidebarVisibility(view);
-  const setHidden = (hidden: boolean) => { setSideHidden(hidden); if (!matchMedia('(max-width: 640px)').matches) writePref('kage.side', hidden ? 'hidden' : 'shown'); };
-  const nav = useNavState(), [paletteOpen, setPaletteOpen] = useState(false);
+  const layout = useSideLayout(view);
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const newChat = () => { if (!showWelcome && ready) setCreating(true); };
-  const panes = usePaneSizes();
   const manage = useManage();
 
   const { row, setOpenRow } = useSelectedRow(sidebar, complete);
-  const open = (next: SideRow & { opening?: true }) => { if (matchMedia('(max-width: 640px)').matches) setSideHidden(true); setView('row'); setOpenRow(next); writePref('kage.open', rowId(next)); };
+  const open = (next: SideRow & { opening?: true }) => { layout.closeDrawer(); setView('row'); setOpenRow(next); writePref('kage.open', rowId(next)); };
   const showWelcome = welcome !== 'closed' && (welcome || (settings.loaded && !settings.loadFailed && !readPref('kage.welcomed') && !openedChat));
   useAlerts(raw, complete, inboxCards, notes, waits.length, settings.loaded && !settings.loadFailed && settings.view.notifications, runner, view === 'row' && !showWelcome && !creating ? row?.key ?? '' : '');
   function closeWelcome(key?: string, held?: boolean, later = false) {
@@ -279,11 +251,11 @@ export function App() {
     open(target);
   });
   useSettingsShortcut(() => setView('settings'));
-  const side = sidebar ? sideParts({
-    nav, sidebar, onNew: newChat, home: homeStatus(sidebar, waits.length), complete, awayLabel: settings.view.away.on ? 'Away' : undefined, selected: view !== 'row' || !row ? undefined : rowId(row),
-    onSelect: open, onConnectors: () => setView('connectors'),
-    ownerName: settings.view.ownerName, onSettings: () => setView('settings'), manage, hidden: sideHidden, onShow: () => setHidden(false), onCollapse: () => setHidden(true),
-  }) : { body: undefined };
+  const side = sideParts({
+    sidebar: sidebar ?? EMPTY, decisions: waits.length, complete: Boolean(sidebar) && complete, manage, onNew: newChat, onSearch: () => setPaletteOpen(true),
+    awayLabel: settings.view.away.on ? 'Away' : undefined, selected: view !== 'row' || !row ? undefined : rowId(row), onSelect: open,
+    ownerName: settings.view.ownerName, onSettings: () => setView('settings'), hidden: layout.hidden, onShow: () => layout.setHidden(false), onHide: () => layout.setHidden(true), edge: layout.edge,
+  });
 
   const hubOffline = health?.kind === 'signed-out' ? 'The app is signed out. Run kage app in your terminal to sign in again.' : health?.kind === 'closed' ? 'The app stopped. Run kage app in your terminal to open it again.' : undefined;
   const screen = (): ReactNode => {
@@ -292,10 +264,10 @@ export function App() {
   if (ready && view === 'settings') return <Settings side={side} settings={settings} runner={runner} checking={checking} onCheck={check} onWelcome={setWelcome} />;
   if (row && sidebar) return <ChatScreen side={side} manage={manage} row={row} sidebar={sidebar} asks={raw?.needs ?? []} cards={cards} notes={notes ?? []} names={names} onOpen={open} onAnswered={answered} onConnectors={() => setView('connectors')} runnerFix={runner.state === 'failing' ? runner.fix : undefined} hubOffline={hubOffline} />;
   return (
-    <Shell side={side.body === undefined ? { body: <PlaceholderRows /> } : side} title="Kage">
+    <Shell side={side}>
       <Body health={health} trouble={trouble} checking={checking} onRetry={retry} />
     </Shell>
   );
   };
-  return <PaneSizesContext.Provider value={panes}>{screen()}<NewChat show={creating} close={() => setCreating(false)} started={(key, held) => open({ kind: 'chat', key, opening: true, title: 'Private chat', connector: 'mac', mark: held ? 'held' : 'queued', meta: '' })} />{sidebar && <Palette open={paletteOpen} onClose={() => setPaletteOpen(false)} sidebar={sidebar} waits={waits} current={row} onOpen={open} onNextWaiting={() => { const t = waitRow(nextWait(waits, row ? rowId(row) : undefined)); if (t) open(t); }} onNewChat={newChat} onConnectors={() => setView('connectors')} onSettings={() => setView('settings')} onMarkUnread={r => writePref(`kage.seen.${r.key}`, '0')} />}<Toasts items={manage.toasts} onDismiss={manage.dismiss} /></PaneSizesContext.Provider>;
+  return <>{screen()}<NewChat show={creating} close={() => setCreating(false)} started={(key, held) => open({ kind: 'chat', key, opening: true, title: 'Private chat', connector: 'mac', mark: held ? 'held' : 'queued', meta: '' })} />{sidebar && <Palette open={paletteOpen} onClose={() => setPaletteOpen(false)} sidebar={sidebar} waits={waits} current={row} onOpen={open} onNextWaiting={() => { const t = waitRow(nextWait(waits, row ? rowId(row) : undefined)); if (t) open(t); }} onNewChat={newChat} onConnectors={() => setView('connectors')} onSettings={() => setView('settings')} onMarkUnread={r => writePref(`kage.seen.${r.key}`, '0')} />}<Toasts items={manage.toasts} onDismiss={manage.dismiss} /></>;
 }

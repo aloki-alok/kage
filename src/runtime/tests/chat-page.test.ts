@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 import { appendFileSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { cardList, chatPage, chatReader, earlierPage, noteList } from '../chat-page.ts'
+import { cardList, chatPage, chatReader, earlierPage, noteList, refsIn } from '../chat-page.ts'
 import { appToken, linkToken, readToken } from '../owner-key.ts'
 
 const said = (text: string) => JSON.stringify({ type: 'user', message: { content: text } }) + '\n'
@@ -145,4 +145,15 @@ test("Kage's notes to the owner reach the app with the owner key, its tokens and
   const owner = 'd4'.repeat(32), secrets = { slack: { bot: 'xyz-bot-secret-1' } }
   const notes = noteList({ list: () => [{ at: 3, text: `Slack token ${secrets.slack.bot} and ${readToken(owner)}, pane ${linkToken(owner, 'K')}`, kind: 'incident' as const }], keys: () => ['K'], ownerKey: owner, secrets })
   assert.deepEqual(notes(), [{ at: 3, text: 'Slack token [secret] and [secret], pane [secret]', kind: 'incident' }])
+})
+
+test('a page names every saved file it shows, so the app can size it before it loads', () => {
+  const refs = refsIn([
+    { kind: 'asked', at: 1, text: 'see these', files: [{ name: 'a.png', type: 'image/png', ref: 'C0TEST1_1.1/F0TEST1-a.png' }, { name: 'gone.txt', type: 'text/plain' }] },
+    { kind: 'sent', at: 2, id: 't1', name: 'report.pdf', ref: 'C0TEST1_1.1/report.pdf' },
+    { kind: 'sent', at: 3, id: 't2', name: 'elsewhere.pdf' },
+    { kind: 'result', at: 4, of: 't3', text: '', failed: false, images: 1, shots: ['shots/s1.png'] },
+    { kind: 'reply', at: 5, text: 'done' },
+  ])
+  assert.deepEqual(refs, ['C0TEST1_1.1/F0TEST1-a.png', 'C0TEST1_1.1/report.pdf', 'shots/s1.png'])
 })

@@ -197,7 +197,7 @@ export function Settings({ side, settings, runner, checking, onCheck, onWelcome 
     <Shell side={side} title="Settings" sub={`${view.kageName} on this Mac`}>
       <FormPage>
         {why && <Banner>{why}</Banner>}
-        {(saving || savedNote) && <p aria-live="polite" style={{ fontSize: 12.5, color: 'var(--text-3)', margin: '0 0 10px' }}>{saving ? 'Saving…' : savedNote}</p>}
+        {(saving || savedNote) && <p aria-live="polite" className={styles.saved}>{saving ? 'Saving…' : savedNote}</p>}
         {!loaded && <Skeleton lines={[60, 80, 70]} />}
         {loaded && loadFailed && <Banner>Could not load your settings. Nothing was changed. <Button size="small" onClick={() => void retry()}>Try again</Button></Banner>}
         {shown && (

@@ -21,6 +21,10 @@ export function WhatsappLink({ onClose, onDone }: { onClose: () => void; onDone:
     return () => { stopped = true; clearTimeout(timer); };
   }, []);
   useEffect(() => { if (link.phase === 'done') onDone(); }, [link.phase, onDone]);
+  return <WhatsappLinkView link={link} onClose={onClose} />;
+}
+
+export function WhatsappLinkView({ link, onClose }: { link: Link; onClose: () => void }) {
   return (
     <Dialog.Root open onOpenChange={open => { if (!open) onClose(); }}>
       <Dialog.Portal>
