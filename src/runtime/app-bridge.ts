@@ -4,7 +4,7 @@ import { readFile, realpath, stat } from 'node:fs/promises'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join, sep } from 'node:path'
-import { APP_BRIDGE_MARK, APP_COOKIE, APP_SESSION_MS, OPEN_TOKEN_MS, actionFields, appRoute, contentType, cookieValue, type AppAction, type AppQuestion, type AppRoute, type OAuthReply } from '../core/app-contract.ts'
+import { APP_BRIDGE_MARK, APP_COOKIE, APP_SESSION_MS, OPEN_TOKEN_MS, UPLOAD_MOST_BYTES, actionFields, appRoute, contentType, cookieValue, type AppAction, type AppQuestion, type AppRoute, type OAuthReply } from '../core/app-contract.ts'
 import { REDIRECT_PATH } from '../core/oauth.ts'
 import { filesFolderName } from '../core/conversations.ts'
 import { readBody } from '../connectors/webhook.ts'
@@ -19,7 +19,7 @@ const PAGE_POLICY = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-s
 const SESSION_SHAPE = /^(\d+)\.([0-9a-f]{32})\.([0-9a-f]{64})$/
 const NO_FILE = new Set(['ENOENT', 'EISDIR', 'ENOTDIR'])
 const PICTURES: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' }
-const SAVED_MOST = 25 * 1024 * 1024
+const SAVED_MOST = UPLOAD_MOST_BYTES
 
 function signedSessions(ownerKey: string, now: () => number) {
   const sign = (body: string) => createHmac('sha256', ownerKey).update(`\0app-session ${body}`).digest('hex')
@@ -100,12 +100,12 @@ async function serveSaved(json: Json, res: ServerResponse, files: string, ref: s
   if (!real) return json(res, 404, { error: 'no such file' })
   if ((await stat(real)).size > SAVED_MOST) return json(res, 413, { error: 'that file is too large to show here' })
   const name = ref.split('/').pop()!, ext = name.split('.').pop()!.toLowerCase(), picture = PICTURES[ext]
-  const html = ext === 'html' || ext === 'htm'
-  const type = picture ?? (html ? 'text/html; charset=utf-8' : ext === 'md' || ext === 'markdown' ? 'text/plain; charset=utf-8' : 'application/octet-stream')
+  const html = ext === 'html' || ext === 'htm', pdf = ext === 'pdf'
+  const type = picture ?? (html ? 'text/html; charset=utf-8' : pdf ? 'application/pdf' : ext === 'md' || ext === 'markdown' ? 'text/plain; charset=utf-8' : 'application/octet-stream')
   res.writeHead(200, {
     ...SAFE_HEADERS, ...(html && { 'x-frame-options': 'SAMEORIGIN' }),
-    'content-security-policy': html ? HTML_POLICY : "default-src 'none'; sandbox", 'cache-control': 'private, max-age=3600',
-    'content-type': type, ...!picture && !html && { 'content-disposition': `attachment; filename="${name}"` },
+    'content-security-policy': html ? HTML_POLICY : pdf ? "default-src 'none'" : "default-src 'none'; sandbox", 'cache-control': 'private, max-age=3600',
+    'content-type': type, ...!picture && !html && !pdf && { 'content-disposition': `attachment; filename="${name}"` },
   })
   res.end(await readFile(real))
 }

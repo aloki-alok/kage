@@ -14,6 +14,8 @@ export const OPEN_TOKEN_MS = 60_000
 export const APP_SESSION_MS = 30 * 24 * 3_600_000
 
 export type SavedFile = { name: string; type: string; ref?: string }
+export type FileFacts = { size: number; width?: number; height?: number }
+export const UPLOAD_MOST_BYTES = 25 * 1024 * 1024
 export type ThreadLine = { who: string; text: string }
 
 export type ChatWhere = { channel?: string; thread?: string; place: string; link?: string }
