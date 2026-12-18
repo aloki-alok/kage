@@ -12,3 +12,14 @@ export function commandKey(event: Press, key: string, mac: boolean): boolean {
 export function shortcutLabel(key: string, mac: boolean): string {
   return mac ? `⌘${key.toUpperCase()}` : `Ctrl+${key.toUpperCase()}`;
 }
+
+type Chord = Press & { altKey: boolean; code?: string };
+
+export function sideKey(event: Chord, mac: boolean): boolean {
+  const held = mac ? event.ctrlKey && event.metaKey && !event.altKey : event.ctrlKey && event.altKey && !event.metaKey;
+  return held && !event.shiftKey && (event.key.toLowerCase() === 's' || event.code === 'KeyS');
+}
+
+export function sideKeyLabel(mac: boolean): string {
+  return mac ? '⌃⌘S' : 'Ctrl+Alt+S';
+}

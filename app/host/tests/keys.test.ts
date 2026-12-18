@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { commandKey, onMac, shortcutLabel } from '../keys.ts'
+import { commandKey, onMac, shortcutLabel, sideKey, sideKeyLabel } from '../keys.ts'
 
 const press = (key: string, held: { metaKey?: boolean; ctrlKey?: boolean; shiftKey?: boolean } = {}) => ({ key, metaKey: false, ctrlKey: false, shiftKey: false, ...held })
 
@@ -26,4 +26,16 @@ test('the platform is a Mac only when the browser says so', () => {
 test('a shortcut reads with the key this platform uses', () => {
   assert.equal(shortcutLabel('k', true), '⌘K')
   assert.equal(shortcutLabel('k', false), 'Ctrl+K')
+})
+
+test('Control+Cmd+S toggles the list on a Mac, and Ctrl+Alt+S elsewhere', () => {
+  const s = (held: { metaKey?: boolean; ctrlKey?: boolean; altKey?: boolean; shiftKey?: boolean }) => ({ key: 's', metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, ...held })
+  assert.equal(sideKey(s({ metaKey: true, ctrlKey: true }), true), true)
+  assert.equal(sideKey(s({ metaKey: true }), true), false)
+  assert.equal(sideKey(s({ ctrlKey: true, altKey: true }), true), false)
+  assert.equal(sideKey(s({ ctrlKey: true, altKey: true }), false), true)
+  assert.equal(sideKey(s({ ctrlKey: true }), false), false)
+  assert.equal(sideKey({ ...s({ ctrlKey: true, altKey: true }), key: 'ß' }, false), false)
+  assert.equal(sideKeyLabel(true), '⌃⌘S')
+  assert.equal(sideKeyLabel(false), 'Ctrl+Alt+S')
 })
