@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { askToNotify, notify, notifyPermission, testNotify } from '../alerts.ts';
+import { askToNotify, notify, notifyPermission, testNotify, type Banner } from '../alerts.ts';
+
+const banner = (title: string, open?: string): Banner => ({ title, body: 'body', sound: false, buttons: [], threadId: open ?? 'kage', ...(open && { open }) });
 
 test('the Mac test uses the native bridge even without web notifications and regular alerts wait for background', async () => {
   const sent: unknown[] = [];
@@ -12,15 +14,15 @@ test('the Mac test uses the native bridge even without web notifications and reg
   });
   assert.equal(notifyPermission(), 'native');
   await testNotify();
-  notify('title', 'body', 'dm');
+  notify(banner('title', 'dm'));
   assert.equal(sent.length, 1);
-  notify('reply', 'body', 'dm', 'dm');
+  notify(banner('reply', 'dm'), 'dm');
   assert.equal(sent.length, 1);
-  notify('reply', 'body', 'dm', 'mac:other');
-  assert.deepEqual(sent.pop(), ['alert', { title: 'reply', body: 'body', key: 'dm' }]);
+  notify(banner('reply', 'dm'), 'mac:other');
+  assert.deepEqual(sent.pop(), ['alert', { plan: banner('reply', 'dm') }]);
   focused = false;
-  notify('title', 'body', 'dm');
-  assert.deepEqual(sent[1], ['alert', { title: 'title', body: 'body', key: 'dm' }]);
+  notify(banner('title', 'dm'));
+  assert.deepEqual(sent[1], ['alert', { plan: banner('title', 'dm') }]);
 });
 
 test('the browser respects permission and a click opens the intended chat', async () => {
@@ -37,11 +39,11 @@ test('the browser respects permission and a click opens the intended chat', asyn
     document: { hasFocus: () => false }, Notification: BrowserNotice,
   });
   assert.equal(await askToNotify(), false);
-  notify('title', 'body');
+  notify(banner('title'));
   assert.equal(sent.length, 0);
   BrowserNotice.permission = 'granted';
   assert.equal(await askToNotify(), true);
-  notify('title', 'body', 'mac:test');
+  notify(banner('title', 'mac:test'));
   sent[0]!.onclick?.();
   assert.deepEqual(clicks, ['focus', 'mac:test']);
 });

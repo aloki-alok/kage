@@ -42,8 +42,8 @@ fn main() {
 }
 
 #[tauri::command]
-async fn alert(title: String, body: String, key: Option<String>) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || notifications::send(title, body, key))
+async fn alert(plan: serde_json::Value) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || notifications::send(plan.to_string()))
         .await.map_err(|e| e.to_string())?
 }
 

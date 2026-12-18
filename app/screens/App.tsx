@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { APP_STREAMED, type AppCard } from '../../src/core/app-contract.ts';
 import { notificationChat, notify, setBadge } from '../host/alerts.ts';
 import { alertBaseline, alertsBetween, badgeCount, noteAlert, runnerAlert } from '../hub-client/alerts.ts';
+import { noticePlan } from '../hub-client/notify-plan.ts';
 import { Shell } from '../design/Shell.tsx';
 import { Kbd } from '../design/Button.tsx';
 import { Banner, EmptyState, Skeleton } from '../design/Feedback.tsx';
@@ -94,10 +95,10 @@ function useAlerts(sidebar: Sidebar | undefined, complete: boolean, cards: AppCa
     if (!sidebar || !complete) return;
     if (notifyOn) {
       const previews = readPref(ALERT_PREVIEWS) === 'on';
-      const alerts = alertsBetween(seen.current, sidebar, seenCards.current, cards, previews);
-      const note = notes && noteAlert(seenNotes.current, notes, previews);
-      if (note && !sidebar.pinned.muted && !alerts.some(a => a.key === note.key)) alerts.push(note);
-      for (const a of alerts) notify(a.title, a.body, a.key, visibleKey);
+      const alerts = alertsBetween(seen.current, sidebar, seenCards.current, cards);
+      const note = notes && noteAlert(seenNotes.current, notes);
+      if (note && !sidebar.pinned.muted && !alerts.some(a => 'key' in a && a.key === note.key)) alerts.push(note);
+      for (const a of alerts) notify(noticePlan(a, previews), visibleKey);
     }
     seenNotes.current = notes;
     seen.current = alertBaseline(seen.current, sidebar);
@@ -106,7 +107,7 @@ function useAlerts(sidebar: Sidebar | undefined, complete: boolean, cards: AppCa
   useEffect(() => {
     if (runner.state === 'unknown') return;
     const a = runnerAlert(ran.current, runner);
-    if (notifyOn && a) notify(a.title, a.body);
+    if (notifyOn && a) notify(noticePlan(a));
     ran.current = runner;
   }, [runner, notifyOn]);
   const count = badgeCount(waits, runner);
