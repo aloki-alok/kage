@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { factsOf } from '../file-facts.ts'
@@ -29,4 +29,14 @@ test('each saved file on a page gets its size, and a picture its width and heigh
 test('a missing file, a path out of the folder, or a link out of it gets no facts', () => {
   const files = folder()
   assert.deepEqual(factsOf(files, ['C0TEST1_1.1/F0TEST9-gone.png', '../secret.png', 'C0TEST1_1.1/F0TEST2-link.png']), {})
+})
+
+test('a ref that cannot be read leaves the other files their facts', () => {
+  const files = folder()
+  const locked = join(files, 'shots', 'locked.png')
+  writeFileSync(locked, png(10, 10))
+  chmodSync(locked, 0o000)
+  assert.deepEqual(factsOf(files, ['shots/bad\0name.png', `shots/${'x'.repeat(5000)}.png`, 'shots/locked.png', 'shots/tall.png']), {
+    'shots/tall.png': { size: 40, width: 1200, height: 6000 },
+  })
 })
