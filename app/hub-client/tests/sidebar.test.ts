@@ -387,3 +387,24 @@ test('recent threads mix accounts by activity, keep working chats first and sepa
   ]
   assert.deepEqual(recentThreads(groups).map(r => r.key), ['working', 'new', 'old'])
 })
+
+test('follow-up counts running automations once and selects the earliest scheduled job or Kagelet', async () => {
+  const { activeThreads, followUp } = await import('../threads.ts')
+  const jobs = [
+    { id: 'daily', next: new Date(NOW + HOUR).toISOString() },
+    { id: 'busy', running: true, next: new Date(NOW + MIN).toISOString() },
+    { id: 'broken', issue: { message: 'Check setup' } },
+  ]
+  const kagelets = [
+    { name: 'paused', state: 'paused', next: NOW + MIN },
+    { name: 'past', state: 'runs', next: NOW - MIN },
+    { name: 'watch', state: 'runs', next: NOW + 2 * MIN },
+  ]
+  const side = waitingSidebar(readSidebar(empty, { type: 'jobs', jobs, kagelets }, NOW), [])
+  assert.deepEqual(activeThreads(side).map(r => r.key), ['busy'])
+  const panel = followUp(side, [], NOW)
+  assert.equal(panel.upcoming?.key, 'watch')
+  assert.equal(followUp(side, [], NOW + 3 * MIN).upcoming?.key, 'daily')
+  assert.deepEqual(panel.attention.map(r => r.key), ['broken'])
+  assert.deepEqual(panel.working.map(r => r.key), ['busy'])
+})

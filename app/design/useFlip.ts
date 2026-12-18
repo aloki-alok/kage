@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react';
 
-const MOVE_MS = 280;
+const MOVE_MS = 210;
 
 export function useFlip(container: RefObject<HTMLElement | null>, signature: string) {
   const before = useRef(new Map<string, number>());
@@ -22,7 +22,8 @@ export function useFlip(container: RefObject<HTMLElement | null>, signature: str
       now.set(key, top);
       const was = before.current.get(key);
       if (reduce || was === undefined || Math.abs(was - top) < 1) return;
-      el.animate([{ transform: `translateY(${was - top}px)` }, { transform: 'none' }], { duration: MOVE_MS, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' });
+      for (const animation of el.getAnimations()) if (animation.id === 'row-move') animation.cancel();
+      el.animate([{ transform: `translateY(${was - top}px)` }, { transform: 'none' }], { id: 'row-move', duration: MOVE_MS, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' });
     });
     before.current = now;
   }, [container, signature]);

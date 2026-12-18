@@ -1,3 +1,4 @@
+import { followUp } from '../hub-client/threads.ts';
 import { NextCheck } from './NextCheck.tsx';
 import { logoFor } from '../design/logos.ts';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -38,11 +39,8 @@ export function useSpend() {
 }
 
 function Inbox({ sidebar, needs, cards, onOpen }: { sidebar: Sidebar; needs: readonly SideRow[]; cards: AppCard[]; onOpen: (row: SideRow) => void }) {
-  const upcoming = sidebar.jobs.filter(r => r.info?.kind === 'job' && !r.info.paused && r.mark === 'sched' && (r.info.next ?? 0) > Date.now())
-    .sort((a, b) => a.info!.next! - b.info!.next!)[0];
-  const working = sidebar.chats.flatMap(g => g.rows).filter(r => r.mark === 'work');
-  const attention = sidebar.kagelets.filter(k => k.mark === 'needs' || k.mark === 'failed');
   const waits = waitsOf(sidebar, needs, cards);
+  const { upcoming, working, attention } = followUp(sidebar, waits, Date.now());
   const spend = useSpend();
   const pausedRows = [...sidebar.kagelets, ...sidebar.jobs].filter(r => r.mark === 'pause');
   if (!upcoming && !waits.length && !attention.length && !working.length && !pausedRows.length && !spend) return <p className={styles.text}>Nothing needs you right now.</p>;
