@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { commandKey, onMac } from '../keys.ts'
+import { commandKey, onMac, shortcutLabel } from '../keys.ts'
 
 const press = (key: string, held: { metaKey?: boolean; ctrlKey?: boolean; shiftKey?: boolean } = {}) => ({ key, metaKey: false, ctrlKey: false, shiftKey: false, ...held })
 
@@ -21,4 +21,9 @@ test('the platform is a Mac only when the browser says so', () => {
   assert.equal(onMac({ platform: 'Linux x86_64', userAgent: 'Mozilla/5.0 (X11; Linux x86_64)' }), false)
   assert.equal(onMac({ platform: '', userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)' }), true)
   assert.equal(onMac({ platform: 'Win32', userAgent: 'Mozilla/5.0 (Windows NT 10.0)' }), false)
+})
+
+test('a shortcut reads with the key this platform uses', () => {
+  assert.equal(shortcutLabel('k', true), '⌘K')
+  assert.equal(shortcutLabel('k', false), 'Ctrl+K')
 })

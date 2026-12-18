@@ -1,12 +1,12 @@
 .head { display: grid; grid-template-columns: 1fr minmax(0, auto) 1fr; align-items: center; gap: var(--s-2); padding: 0 var(--s-4); min-width: 0; }
-.start { display: flex; align-items: center; min-width: 0; }
+.start { display: flex; align-items: center; }
 .center { display: grid; justify-items: center; min-width: 0; max-width: 100%; }
 .title { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 var(--t-chat)/1.3 var(--ui); letter-spacing: -0.01em; }
 .titleButton { display: inline-flex; align-items: center; gap: var(--s-1); min-width: 0; max-width: 100%; height: 32px; padding: 0 var(--s-2); border-radius: var(--r-sm); color: var(--text); }
 .titleButton svg { flex: none; color: var(--text-3); }
 .titleButton:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .sub { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-3); font-size: var(--t-sm); }
-.tools { display: flex; justify-content: flex-end; gap: var(--s-1); min-width: 0; }
+.tools { display: flex; justify-content: flex-end; gap: var(--s-1); }
 @media (hover: hover) and (pointer: fine) { .titleButton:hover { background: var(--fill); } }
 
 .scroller { overflow: auto; min-height: 0; overscroll-behavior: contain; }

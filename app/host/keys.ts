@@ -8,3 +8,7 @@ export function commandKey(event: Press, key: string, mac: boolean): boolean {
   const held = mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
   return held && event.key.toLowerCase() === key && !event.shiftKey;
 }
+
+export function shortcutLabel(key: string, mac: boolean): string {
+  return mac ? `⌘${key.toUpperCase()}` : `Ctrl+${key.toUpperCase()}`;
+}

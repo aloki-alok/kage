@@ -6,7 +6,7 @@ import styles from './ChatList.module.css';
 
 export type ListState = { kind: 'ready'; rows: readonly ListRowData[] } | { kind: 'loading' } | { kind: 'failed'; problem: string; retrying?: boolean };
 
-type ChatListProps = { pinned: ReactNode; state: ListState; current?: string | undefined; empty: string; foot?: ReactNode; renaming?: string | undefined; onRename?: (id: string, title: string) => void; onSelect: (id: string) => void; onSearch: () => void; onNewChat: () => void; onRetry: () => void; onHide?: () => void };
+type ChatListProps = { pinned: ReactNode; state: ListState; current?: string | undefined; empty: string; foot?: ReactNode; renaming?: string | undefined; onRename?: (id: string, title: string) => void; onSelect: (id: string) => void; onSearch: () => void; searchKey?: string; onNewChat: () => void; onRetry: () => void; onHide?: () => void };
 
 function ListBody({ state, current, empty, renaming, onRename, onSelect, onRetry }: Pick<ChatListProps, 'state' | 'current' | 'empty' | 'renaming' | 'onRename' | 'onSelect' | 'onRetry'>) {
   if (state.kind === 'loading') return <div className={styles.bones} aria-busy="true" aria-label="Loading chats">{Array.from({ length: 8 }, (_, i) => <span key={i} className={styles.bone}><i /><i /></span>)}</div>;
@@ -20,12 +20,12 @@ function ListBody({ state, current, empty, renaming, onRename, onSelect, onRetry
   return <ul className={styles.rows} aria-labelledby="chat-list-label">{state.rows.map(row => <li key={row.id}><ListRow row={row} current={row.id === current} renaming={row.id === renaming} {...(onRename && { onRename: (title: string) => onRename(row.id, title) })} onSelect={() => onSelect(row.id)} /></li>)}</ul>;
 }
 
-export function ChatList({ pinned, foot, onSearch, onNewChat, onHide, ...body }: ChatListProps) {
+export function ChatList({ pinned, foot, onSearch, searchKey = '⌘K', onNewChat, onHide, ...body }: ChatListProps) {
   return (
     <nav className={styles.side} aria-label="Chats">
       <div className={styles.top} data-tauri-drag-region>
         {onHide && <IconButton label="Hide the sidebar" onClick={onHide}><SidebarSimple size={18} /></IconButton>}
-        <IconButton label="Search (⌘K)" onClick={onSearch}><MagnifyingGlass size={18} /></IconButton>
+        <IconButton label={`Search (${searchKey})`} onClick={onSearch}><MagnifyingGlass size={18} /></IconButton>
         <IconButton label="New chat (⌘N)" onClick={onNewChat}><Plus size={18} /></IconButton>
       </div>
       <div className={styles.pinned}>{pinned}<h2 id="chat-list-label" className={styles.label}>Tasks</h2></div>

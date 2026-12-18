@@ -8,6 +8,7 @@ import { oneList } from '../hub-client/one-list.ts';
 import { rowId, type SideRow, type Sidebar } from '../hub-client/sidebar.ts';
 import { readPref } from '../host/prefs.ts';
 import { kindIcon } from './kindIcon.tsx';
+import { onMac, shortcutLabel } from '../host/keys.ts';
 
 type SideProps = {
   sidebar: Sidebar; decisions: number; manage: Manage; complete: boolean; ownerName?: string | undefined; awayLabel?: string | undefined;
@@ -30,7 +31,7 @@ function SidebarBody({ sidebar, decisions, manage, complete, ownerName, awayLabe
       renaming={list.rows.find(r => r.row.key === manage.renaming)?.id}
       onRename={(id, title) => { const row = rowOf(id); if (row) manage.rename(row, title); }}
       onSelect={id => { const row = rowOf(id); if (row) onSelect(row); }}
-      onSearch={onSearch} onNewChat={onNew} onHide={onHide} onRetry={() => location.reload()}
+      onSearch={onSearch} searchKey={shortcutLabel('k', onMac(navigator))} onNewChat={onNew} onHide={onHide} onRetry={() => location.reload()}
       foot={<OwnerRow avatar={<OwnerAvatar name={ownerName ?? 'You'} size={28} />} name={ownerName ?? 'You'} note={awayLabel} onSettings={onSettings} />}
     />
   );
