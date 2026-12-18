@@ -1,0 +1,19 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import type { ChatItem } from '../../hub-client/chat.ts'
+import { workView } from '../work-view.ts'
+
+const work = (key: string): ChatItem => ({ kind: 'work', key, at: 0, summary: 'Ran 1 command', state: 'done', steps: [{ id: `${key}-1`, tool: 'Bash', title: 'ls', detail: 'ls' }] })
+const items: ChatItem[] = [work('older'), { kind: 'reply', key: 'r', text: 'done', at: 1 }, work('latest')]
+
+test('an older work row the owner opens shows its steps, not only a turned chevron', () => {
+  const view = workView(items, 'older', new Set())
+  assert.deepEqual(view(items[0]!), { open: true, steps: true })
+  assert.deepEqual(view(items[2]!), { open: false, steps: false })
+})
+
+test('the latest work row starts open with its steps, and closes when the owner closes it', () => {
+  assert.deepEqual(workView(items, undefined, new Set())(items[2]!), { open: true, steps: true })
+  assert.deepEqual(workView(items, undefined, new Set(['latest']))(items[2]!), { open: false, steps: false })
+  assert.deepEqual(workView(items, undefined, new Set())(items[0]!), { open: false, steps: false })
+})

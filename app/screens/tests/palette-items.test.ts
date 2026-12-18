@@ -1,0 +1,25 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { MAIN_ROW, type SideRow, type Sidebar, type Wait } from '../../hub-client/sidebar.ts'
+import { paletteItems, type PaletteSources } from '../palette-items.ts'
+
+const chat = (n: number): SideRow => ({ kind: 'chat', key: `mac:chat-${n}`, title: `Chat number ${n}`, mark: 'idle', meta: '' })
+const job = (n: number): SideRow => ({ kind: 'job', key: `job-${n}`, title: `Nightly job ${n}`, mark: 'idle', meta: '' })
+const wait = (n: number): Wait => ({ id: `q${n}`, kind: 'question', key: `mac:chat-${n}`, headline: `Question ${n}`, at: n, row: chat(n) })
+const sidebar: Sidebar = { pinned: MAIN_ROW, needs: [], chats: [{ title: 'Today', rows: [1, 2, 3, 4, 5, 6, 7].map(chat) }], known: [], jobs: [1, 2, 3, 4, 5, 6].map(job), kagelets: [], connectors: [], archived: [] }
+const none = () => {}
+const sources: PaletteSources = { onClose: none, sidebar, waits: [1, 2, 3, 4, 5, 6].map(wait), onOpen: none, onNextWaiting: none, onNewChat: none, onConnectors: none, onSettings: none, onMarkUnread: none }
+const labels = (query: string) => paletteItems(sources, query).map(i => i.label)
+
+test('search finds the 6th chat, the 6th ask and the 6th automation, not only the first five', () => {
+  assert.deepEqual(labels('number 6'), ['Chat number 6'])
+  assert.deepEqual(labels('question 6'), ['Question 6'])
+  assert.deepEqual(labels('nightly 6'), ['Nightly job 6'])
+})
+
+test('with no words typed each group still shows only its first five', () => {
+  const groups = paletteItems(sources, '').map(i => i.group)
+  assert.equal(groups.filter(g => g === 'Chats').length, 5)
+  assert.equal(groups.filter(g => g === 'Needs you').length, 5)
+  assert.equal(groups.filter(g => g === 'Automations').length, 5)
+})

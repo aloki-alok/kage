@@ -1,0 +1,50 @@
+import { rowId, waitRow, type SideRow, type Sidebar, type Wait } from '../hub-client/sidebar.ts';
+
+export type PaletteItem = { id: string; group: string; label: string; hint?: string; shortcut?: string; run: () => void };
+
+export type PaletteSources = {
+  onClose: () => void;
+  sidebar: Sidebar;
+  waits: readonly Wait[];
+  current?: SideRow;
+  onOpen: (row: SideRow) => void;
+  onNextWaiting: () => void;
+  onNewChat: () => void;
+  onConnectors: () => void;
+  onSettings: () => void;
+  onMarkUnread: (row: SideRow) => void;
+};
+
+const CAP = 5;
+const CAPPED = new Set(['Needs you', 'Chats', 'Automations']);
+
+function firstFive(items: PaletteItem[]): PaletteItem[] {
+  const seen = new Map<string, number>();
+  return items.filter(item => {
+    const count = (seen.get(item.group) ?? 0) + 1;
+    seen.set(item.group, count);
+    return !CAPPED.has(item.group) || count <= CAP;
+  });
+}
+
+function buildItems(p: PaletteSources): PaletteItem[] {
+  const open = (row: SideRow) => () => { p.onOpen(row); p.onClose(); };
+  const act = (label: string, shortcut: string | undefined, run: () => void): PaletteItem => ({ id: `act:${label}`, group: 'Actions', label, ...(shortcut && { shortcut }), run: () => { run(); p.onClose(); } });
+  const chats = p.sidebar.chats.flatMap(g => g.rows);
+  return [
+    ...(p.current && p.current.kind === 'chat' ? [{ id: 'this-chat-unread', group: 'This chat', label: 'Mark as unread', run: () => { p.onMarkUnread(p.current!); p.onClose(); } } satisfies PaletteItem] : []),
+    { id: 'act:next-waiting', group: 'This chat', label: 'Next waiting item', shortcut: '⌘J', run: () => { p.onNextWaiting(); p.onClose(); } },
+    ...p.waits.flatMap(w => { const row = waitRow(w); return row ? [{ id: `wait:${w.id}`, group: 'Needs you', label: w.headline, hint: w.place, run: open(row) } satisfies PaletteItem] : []; }),
+    ...chats.map(row => ({ id: `chat:${rowId(row)}`, group: 'Chats', label: row.title, hint: row.place, run: open(row) })),
+    ...[...p.sidebar.kagelets, ...p.sidebar.jobs].map(row => ({ id: `auto:${rowId(row)}`, group: 'Automations', label: row.title, hint: row.kind === 'kagelet' ? 'Kagelet' : 'Job', run: open(row) })),
+    act('New chat in this Mac', '⌘N', p.onNewChat),
+    act('Open Connectors', undefined, p.onConnectors),
+    act('Open Settings', '⌘,', p.onSettings),
+  ];
+}
+
+export function paletteItems(p: PaletteSources, query: string): PaletteItem[] {
+  const all = buildItems(p);
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  return words.length ? all.filter(i => words.every(w => `${i.group} ${i.label} ${i.hint ?? ''}`.toLowerCase().includes(w))) : firstFive(all);
+}

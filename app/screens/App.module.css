@@ -74,11 +74,11 @@
 .askActions { display: flex; gap: 8px; flex: none; flex-wrap: wrap; justify-content: flex-end; }
 .askProblem { color: var(--orange-text); font-size: 12.5px; margin: 0; }
 .stepRows { margin: 2px 0 12px 30px; }
-.stepRow { display: flex; justify-content: space-between; gap: 16px; padding: 5px 0; border-top: 1px solid var(--hair); font-size: 13px; color: var(--text-2); }
+.stepRow { display: flex; flex-direction: column; gap: 4px; padding: 5px 0; border-top: 1px solid var(--hair); font-size: 13px; color: var(--text-2); }
 .stepRow:first-child { border-top: 0; }
-.stepRow span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.stepRow code { font: 400 12px var(--mono); color: var(--text-3); flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.stepRow code.stepFailed { color: var(--orange-text); }
+.stepRow span { min-width: 0; overflow-wrap: anywhere; }
+.stepRow pre { margin: 0; font: 400 12px var(--mono); color: var(--text-3); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 320px; overflow: auto; }
+.stepRow pre.stepFailed { color: var(--orange-text); }
 .runRow { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 12px; border-radius: 10px; background: var(--well); box-shadow: inset 0 0 0 1px var(--hair); font-size: 13px; color: var(--text-2); text-align: left; margin-bottom: 4px; }
 .runRow:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
 .runText { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
