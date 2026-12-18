@@ -16,6 +16,7 @@
     transition: transform var(--move) var(--ease), visibility 0s linear var(--move);
   }
   .frame[data-side=open] .side { transform: none; visibility: visible; transition: transform var(--move) var(--ease); }
+  .frame[data-side=open] .side[data-dragging] { transition: none; }
   .frame[data-side=open] .backdrop { display: block; position: fixed; inset: 0; z-index: calc(var(--z-sheet) - 1); background: var(--scrim); }
 }
 @media (max-width: 719px) and (prefers-reduced-motion: reduce) {
