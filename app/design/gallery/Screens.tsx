@@ -100,7 +100,7 @@ export function Screen({ name }: { name: ScreenName }) {
   const [draft, setDraft] = useState('');
   const attach = useAttachments(name === 'files' ? { start: { files: [fakeFile('dialer-logs-tuesday.zip', 8_400_000, 'application/zip')], uploads: [0.42] } } : {});
   const side = useSide();
-  const home = <HomeTile mark={<KageAvatar size={56} radius={14} />} name="Kage" count={name === 'main' ? 1 : 0} countLabel="1 decision" current={!screen.current} onSelect={none} />;
+  const home = <HomeTile mark={<KageAvatar size={48} radius={12} />} name="Kage" word="kage" count={name === 'main' ? 1 : 0} countLabel="1 decision" current={!screen.current} onSelect={none} />;
   const owner = <OwnerRow name="Sam Rivera" note="Kage is on" onSettings={none} />;
   return (
     <TooltipProvider>

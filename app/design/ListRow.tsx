@@ -4,7 +4,7 @@ import { Tooltip } from './Tooltip.tsx';
 import { IconButton } from './Button.tsx';
 import styles from './ListRow.module.css';
 
-export type ListRowData = { id: string; title: string; time: string; place: string; unread?: boolean; needs?: boolean };
+export type ListRowData = { id: string; title: string; time: string; place: string; unread?: boolean; needs?: boolean; working?: boolean };
 
 type RowProps = { row: ListRowData; current?: boolean; renaming?: boolean; onRename?: (title: string) => void; onSelect: () => void };
 
@@ -19,21 +19,21 @@ export function ListRow({ row, current = false, renaming = false, onRename, onSe
     <Tooltip text={row.title} side="right">
       <button type="button" className={styles.row} aria-current={current || undefined} data-unread={row.unread || undefined} data-needs={row.needs || undefined} onClick={onSelect}>
         <span className={styles.title}>{row.title}</span>
-        <time className={styles.time}>{row.time}</time>
+        <time className={styles.time} data-working={row.working || undefined}>{row.time}</time>
         <span className={styles.place}>{row.needs && <span className={styles.needs}>Needs you<span className={styles.hidden}>. </span></span>}{row.unread && <span className={styles.hidden}>Unread. </span>}{row.place}</span>
       </button>
     </Tooltip>
   );
 }
 
-export function HomeTile({ mark, name, count, countLabel, current = false, onSelect }: { mark: ReactNode; name: string; count?: number | undefined; countLabel?: string | undefined; current?: boolean; onSelect: () => void }) {
+export function HomeTile({ mark, name, word, count, countLabel, current = false, onSelect }: { mark: ReactNode; name: string; word: string; count?: number | undefined; countLabel?: string | undefined; current?: boolean; onSelect: () => void }) {
   return (
-    <button type="button" className={styles.tile} aria-current={current || undefined} aria-label={count && countLabel ? `${name}, ${countLabel} waiting` : name} onClick={onSelect}>
+    <button type="button" className={styles.tile} data-tile aria-current={current || undefined} aria-label={count && countLabel ? `${name}, ${countLabel} waiting` : name} onClick={onSelect}>
       <span className={styles.mark}>
         {mark}
-        {count ? <span className={styles.count} aria-hidden="true">{count}</span> : null}
+        {count ? <span className={styles.count}>{count}</span> : null}
       </span>
-      <span className={styles.name}>{name}</span>
+      <span className={styles.word} data-word>{word}</span>
     </button>
   );
 }

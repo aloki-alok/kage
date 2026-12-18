@@ -20,9 +20,9 @@ const decisionLabel = (count: number) => (count === 1 ? '1 decision' : `${count}
 
 function SidebarBody({ sidebar, decisions, manage, complete, ownerName, awayLabel, selected, onSelect, onSearch, onNew, onSettings }: SideProps) {
   const list = oneList(sidebar, { decisions, now: Date.now(), seen: seenAt, ...(selected && { selected }) });
-  const state: ListState = complete ? { kind: 'ready', rows: list.rows.map(r => ({ id: r.id, title: r.title, time: r.time, place: r.place, unread: r.unread, needs: r.needs })) } : { kind: 'loading' };
+  const state: ListState = complete ? { kind: 'ready', rows: list.rows.map(r => ({ id: r.id, title: r.title, time: r.time, place: r.place, unread: r.unread, needs: r.needs, working: r.working })) } : { kind: 'loading' };
   const rowOf = (id: string) => list.rows.find(r => r.id === id)?.row;
-  const home = <HomeTile mark={<KageAvatar size={56} radius={14} />} name="Kage" count={decisions} countLabel={decisionLabel(decisions)} current={selected === rowId(sidebar.pinned)} onSelect={() => onSelect(sidebar.pinned)} />;
+  const home = <HomeTile mark={<KageAvatar size={48} radius={12} />} name="Kage" word="kage" count={decisions} countLabel={decisionLabel(decisions)} current={selected === rowId(sidebar.pinned)} onSelect={() => onSelect(sidebar.pinned)} />;
   return (
     <ChatList
       home={home} state={state} current={selected}

@@ -4,11 +4,11 @@
   color: var(--text-2); text-align: left; transition: background-color 150ms var(--ease);
 }
 .title { grid-area: title; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 var(--t-chat)/24px var(--ui); color: var(--text); }
-.time { grid-area: time; font: 400 var(--t-sm)/16px var(--ui); color: var(--text-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.time { grid-area: time; font: 400 11px/16px var(--dep); color: var(--text-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .place { grid-area: place; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 var(--t-body)/20px var(--ui); color: var(--text-3); }
 .needs { margin-right: var(--s-2); color: var(--orange-text); }
 .row[data-unread] .title { font-weight: 600; }
-.row[data-unread] .time { color: var(--text); }
+.time[data-working] { font: 400 var(--t-sm)/16px var(--ui); }
 .row[aria-current] { background: var(--fill-strong); }
 .row[data-renaming] { grid-template-areas: "title title"; }
 .rename { grid-area: title; min-width: 0; height: 32px; padding: 0 var(--s-2); border: 0; border-radius: var(--r-sm); background: var(--bg); color: var(--text); font: 400 var(--t-chat) var(--ui); box-shadow: inset 0 0 0 1px var(--ring); outline: none; }
@@ -16,17 +16,16 @@
 .hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 .tile {
-  display: grid; justify-items: center; align-content: start; gap: var(--s-2); width: 112px; height: 104px; margin: 0 auto; padding: var(--s-3) var(--s-2) var(--s-2);
+  display: grid; justify-items: center; gap: var(--s-2); width: 78px; margin: 0 auto; padding: var(--s-3) 0 var(--s-4);
   border-radius: var(--r-md); color: var(--text-2); transition: background-color 150ms var(--ease), color 150ms var(--ease);
 }
 .tile[aria-current] { background: var(--fill-strong); color: var(--text); }
-.tile[aria-current] .name { font-weight: 600; }
 .tile:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .mark { position: relative; display: block; }
-.name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 var(--t-body)/20px var(--ui); }
+.word { font: 400 22px/16px var(--dep); font-synthesis: none; white-space: nowrap; text-box: trim-both cap alphabetic; }
 .count {
-  position: absolute; top: -4px; right: -4px; min-width: 18px; height: 18px; padding: 0 var(--s-1); border-radius: var(--r-full);
-  display: grid; place-items: center; background: var(--orange-badge); color: var(--on-orange); font: 400 var(--t-sm)/16px var(--ui);
+  position: absolute; right: -4px; bottom: -4px; min-width: 18px; height: 18px; padding: 0 var(--s-1); border-radius: var(--r-full);
+  display: grid; place-items: center; background: var(--orange-badge); color: var(--on-orange); font: 400 11px/16px var(--dep);
   font-variant-numeric: tabular-nums; box-shadow: 0 0 0 2px var(--side);
 }
 .tile[aria-current] .count { box-shadow: 0 0 0 2px var(--fill-strong), 0 0 0 2px var(--side); }

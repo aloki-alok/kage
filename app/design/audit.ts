@@ -1,12 +1,13 @@
 import { chromium, type Page } from 'playwright-core';
 
 type Run = { screen: string; width: number; theme: 'light' | 'dark' };
-type Found = { styles: Record<string, number>; offScale: string[]; icons: number; glyphs: number; clipped: string[]; crowded: string[]; sideEdges: number[]; chatEdges: number[] };
-type Budget = { styles: number; offScale: number; clipped: number; crowded: number; sideEdges: number; icons: number };
+type Tile = { markOff: number; inkOff: number; above: number; below: number; inkLeft: number; inkRight: number; gap: number };
+type Found = { styles: Record<string, number>; small: string[]; tile: Tile | null; offScale: string[]; icons: number; glyphs: number; clipped: string[]; crowded: string[]; sideEdges: number[]; chatEdges: number[] };
+type Budget = { styles: number; pixelStyles: number; offScale: number; clipped: number; crowded: number; sideEdges: number; icons: number };
 
 const BASE = process.argv[2] ?? 'http://127.0.0.1:5179';
 const SCREENS = ['main', 'thread', 'loading', 'empty', 'failed', 'many', 'files'];
-const BUDGET: Budget = { styles: 6, offScale: 0, clipped: 0, crowded: 0, sideEdges: 2, icons: 10 };
+const BUDGET: Budget = { styles: 6, pixelStyles: 2, offScale: 0, clipped: 0, crowded: 0, sideEdges: 2, icons: 10 };
 const SPACING = ['padding-top', 'padding-right', 'padding-bottom', 'padding-left', 'margin-top', 'margin-right', 'margin-bottom', 'margin-left', 'row-gap', 'column-gap'];
 
 function shown(el: Element): boolean {
@@ -29,12 +30,43 @@ function textStyles(): Record<string, number> {
   const example: Record<string, string> = {};
   for (const el of texts(document)) {
     const s = getComputedStyle(el);
-    const style = `${s.fontSize} ${s.fontWeight} ${s.lineHeight}`;
+    const style = `${s.fontFamily.includes('Departure') ? 'Departure ' : ''}${s.fontSize} ${s.fontWeight} ${s.lineHeight}`;
     example[style] ??= named(el);
     const key = `${style} (${example[style]})`;
     count[key] = (count[key] ?? 0) + 1;
   }
   return count;
+}
+
+function small(): string[] {
+  return texts(document).filter(el => {
+    const s = getComputedStyle(el);
+    const size = Number.parseFloat(s.fontSize);
+    return s.fontFamily.includes('Departure') ? size !== 11 && size !== 22 : size < 12;
+  }).map(el => `${named(el)} ${getComputedStyle(el).fontSize} "${(el.textContent ?? '').trim().slice(0, 20)}"`);
+}
+
+function tile(): Tile | null {
+  const box = document.querySelector('[data-tile]');
+  const word = box?.querySelector<HTMLElement>('[data-word]');
+  const markEl = box?.querySelector('img')?.parentElement;
+  if (!box || !word || !markEl || !shown(box)) return null;
+  const probe = document.createElement('span');
+  probe.style.cssText = 'display: inline-block; width: 0; height: 0; vertical-align: baseline';
+  word.append(probe);
+  const baseline = probe.getBoundingClientRect().bottom;
+  probe.remove();
+  const s = getComputedStyle(word);
+  const pen = document.createElement('canvas').getContext('2d')!;
+  pen.font = `${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
+  const m = pen.measureText(word.textContent ?? '');
+  const start = word.getBoundingClientRect().left + Number.parseFloat(s.paddingLeft);
+  const ink = { left: start - m.actualBoundingBoxLeft, right: start + m.actualBoundingBoxRight, top: baseline - m.actualBoundingBoxAscent, bottom: baseline + m.actualBoundingBoxDescent };
+  const back = box.getBoundingClientRect();
+  const mark = markEl.getBoundingClientRect();
+  const mid = (r: { left: number; right: number }) => (r.left + r.right) / 2;
+  const round = (n: number) => Math.round(n * 10) / 10;
+  return { markOff: round(mid(mark) - mid(back)), inkOff: round(mid(ink) - mid(back)), above: round(mark.top - back.top), below: round(back.bottom - ink.bottom), inkLeft: round(ink.left - back.left), inkRight: round(back.right - ink.right), gap: round(ink.top - mark.bottom) };
 }
 
 function offScale(): string[] {
@@ -117,10 +149,10 @@ function edges(root: Element | null): number[] {
 }
 
 function collect(): Found {
-  return { styles: textStyles(), offScale: offScale(), ...icons(), clipped: clipped(), crowded: crowded(), sideEdges: edges(document.querySelector('nav[aria-label=Chats]')), chatEdges: edges(document.querySelector('[data-scroller]')) };
+  return { styles: textStyles(), small: small(), tile: tile(), offScale: offScale(), ...icons(), clipped: clipped(), crowded: crowded(), sideEdges: edges(document.querySelector('nav[aria-label=Chats]')), chatEdges: edges(document.querySelector('[data-scroller]')) };
 }
 
-const PAGE_SCRIPT = `(() => { const SPACING = ${JSON.stringify(SPACING)}; ${[shown, named, texts, textStyles, offScale, icons, clipped, seen, crowded, edges, collect].map(String).join('\n')}; return collect(); })()`;
+const PAGE_SCRIPT = `(() => { const SPACING = ${JSON.stringify(SPACING)}; ${[shown, named, texts, textStyles, small, tile, offScale, icons, clipped, seen, crowded, edges, collect].map(String).join('\n')}; return collect(); })()`;
 
 async function audit(page: Page, run: Run): Promise<Found> {
   await page.setViewportSize({ width: run.width, height: run.width < 720 ? 844 : 800 });
@@ -130,9 +162,14 @@ async function audit(page: Page, run: Run): Promise<Found> {
 }
 
 function overBudget(found: Found, width: number): string[] {
-  const styles = Object.keys(found.styles).length;
+  const pixel = Object.keys(found.styles).filter(k => k.startsWith('Departure ')).length;
+  const styles = Object.keys(found.styles).length - pixel;
+  const t = found.tile;
   return [
     ...(styles > BUDGET.styles ? [`${styles} text styles (budget ${BUDGET.styles})`] : []),
+    ...(pixel > BUDGET.pixelStyles ? [`${pixel} Departure styles (budget ${BUDGET.pixelStyles})`] : []),
+    ...(found.small.length ? [`${found.small.length} texts off the size floor`] : []),
+    ...(t && (Math.abs(t.markOff) > 1 || Math.abs(t.inkOff) > 1 || Math.abs(t.above - t.below) > 1) ? ['tile off center'] : []),
     ...(found.offScale.length > BUDGET.offScale ? [`${found.offScale.length} off-scale values`] : []),
     ...(found.clipped.length > BUDGET.clipped ? [`${found.clipped.length} clipped texts`] : []),
     ...(found.crowded.length > BUDGET.crowded ? [`${found.crowded.length} texts crowding a button`] : []),
@@ -145,6 +182,8 @@ function table(run: Run, found: Found, over: string[]): string {
   const rows = [
     `## ${run.screen} at ${run.width}, ${run.theme}: ${over.length ? `OVER: ${over.join('; ')}` : 'within budget'}`,
     `text styles (${Object.keys(found.styles).length}): ${Object.entries(found.styles).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} x${n}`).join(' | ')}`,
+    `under 12 px, or Departure off 11 and 22 (${found.small.length}): ${found.small.join(' | ') || 'none'}`,
+    `tile: ${found.tile ? `mark ${found.tile.markOff} and ink ${found.tile.inkOff} px off center, ${found.tile.above} above the mark, ${found.tile.below} below the ink, ink ${found.tile.inkLeft} from the left and ${found.tile.inkRight} from the right, ${found.tile.gap} from mark to ink` : 'not shown'}`,
     `off-scale (${found.offScale.length}): ${found.offScale.join(' | ') || 'none'}`,
     `icons: ${found.icons} on screen, ${found.glyphs} distinct`,
     `clipped without ellipsis (${found.clipped.length}): ${found.clipped.join(' | ') || 'none'}`,

@@ -11,5 +11,5 @@
 
 .answered { display: flex; align-items: center; gap: 12px; padding: 14px; border-radius: var(--r-lg); box-shadow: inset 0 0 0 1px var(--hair); color: var(--text-2); font-size: 14px; font-weight: 500; }
 .answered .tile { background: var(--fill); color: var(--text-2); }
-.age { font: 400 12px var(--dep); font-variant-numeric: tabular-nums; }
+.age { font: 400 11px/16px var(--dep); font-variant-numeric: tabular-nums; }
 .logo { width: 13px; height: 13px; align-self: center; margin-right: -2px; object-fit: contain; }

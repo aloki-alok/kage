@@ -191,7 +191,7 @@ function KageletDetails({ k }: { k: KageletBrief }) {
       {!read && <PanelLine mark="work">Loading runs…</PanelLine>}
       {info && info.runs.length > 0 && <PanelSection title="Runs">{info.runs.map((r, i) => <PanelLine key={`${r.at}-${i}`} mark={RUN_MARK[r.status]} took={ageLabel(r.at, now)}>{r.report.split('\n')[0]}</PanelLine>)}</PanelSection>}
       {read?.kind === 'failed' && <PanelLine mark="failed">Could not load this kagelet's runs. {read.why}</PanelLine>}
-      {k.tools.length > 0 && <PanelSection title="Tools"><div className={styles.chips}>{k.tools.map(t => <span key={t}>{t}</span>)}</div></PanelSection>}
+      {k.tools.length > 0 && <PanelSection title="Tools"><div className={styles.chips}>{k.tools.map(t => <code key={t}>{t}</code>)}</div></PanelSection>}
       {info && <details className={styles.job}><summary>Instructions</summary><Markdown text={info.job} /></details>}
       {k.why && <PanelSection title="Why it exists"><p className={styles.text}>{k.why}</p></PanelSection>}
     </>

@@ -30,7 +30,7 @@
 .hero { position: relative; width: 440px; height: 200px; display: grid; place-items: center; margin-bottom: 14px; }
 .word { animation: wordin 600ms 320ms var(--ease) backwards; }
 .piece { position: absolute; display: block; background: var(--text); animation: fly 800ms var(--ease) backwards; }
-.mark { background: none; font: 14px/1 var(--pixel); color: var(--text); }
+.mark { background: none; font: 22px/1 var(--pixel); color: var(--text); }
 @keyframes fly { from { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(0.3); } }
 @keyframes wordin { from { opacity: 0; transform: translateY(8px); } }
 .preview { height: 120px; display: grid; place-items: center; }
