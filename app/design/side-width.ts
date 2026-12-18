@@ -26,3 +26,7 @@ export function readSide(raw: string | undefined): Side {
 export function writeSide(side: Side): string {
   return JSON.stringify(side);
 }
+
+export function endDrag(x: number, from: Side, landed: boolean): Side {
+  return landed ? dragSide(x, from) : from;
+}

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { dragSide, readSide, toggleSide, writeSide } from '../side-width.ts'
+import { dragSide, readSide, toggleSide, writeSide, endDrag } from '../side-width.ts'
 
 const open = { width: 300, collapsed: false }
 
@@ -37,4 +37,10 @@ test('the saved width survives a reload, and anything unreadable falls back to 3
 test('the width is always even, so anything centered in the list lands on whole pixels', () => {
   for (const x of [241, 333, 335.2, 399]) assert.equal(dragSide(x, open).width % 2, 0, String(x))
   assert.equal(readSide(writeSide({ width: 333, collapsed: false })).width % 2, 0)
+})
+
+test('a cancelled drag puts the list back where the drag started', () => {
+  const from = { width: 300, collapsed: false }
+  assert.deepEqual(endDrag(360, from, false), from)
+  assert.deepEqual(endDrag(360, from, true), { width: 360, collapsed: false })
 })
