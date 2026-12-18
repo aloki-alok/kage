@@ -3,8 +3,8 @@ import { DotsThree, SidebarSimple } from '@phosphor-icons/react';
 import { Frame, type Edge } from '../Frame.tsx';
 import { readSide, type Side } from '../side-width.ts';
 import { ChatList, type ListState } from '../ChatList.tsx';
-import { HomeButton, OwnerRow } from '../ListRow.tsx';
-import { KageAvatar, OwnerAvatar } from '../Avatar.tsx';
+import { HomeTile, OwnerRow } from '../ListRow.tsx';
+import { KageAvatar } from '../Avatar.tsx';
 import { IconButton } from '../Button.tsx';
 import { ChatEmpty, ChatHead, DrawerOnly, ChatProblem, Column, ComposerDock, KageTurn, OwnerTurn, TurnSkeleton } from '../Thread.tsx';
 import { StepsLine } from '../Steps.tsx';
@@ -100,8 +100,8 @@ export function Screen({ name }: { name: ScreenName }) {
   const [draft, setDraft] = useState('');
   const attach = useAttachments(name === 'files' ? { start: { files: [fakeFile('dialer-logs-tuesday.zip', 8_400_000, 'application/zip')], uploads: [0.42] } } : {});
   const side = useSide();
-  const home = <HomeButton mark={<KageAvatar size={20} />} name="Kage" count={name === 'main' ? 1 : 0} countLabel="1 decision" current={!screen.current} onSelect={none} />;
-  const owner = <OwnerRow avatar={<OwnerAvatar name="Sam Rivera" size={28} />} name="Sam Rivera" note="Kage is on" onSettings={none} />;
+  const home = <HomeTile mark={<KageAvatar size={56} radius={14} />} name="Kage" count={name === 'main' ? 1 : 0} countLabel="1 decision" current={!screen.current} onSelect={none} />;
+  const owner = <OwnerRow name="Sam Rivera" note="Kage is on" onSettings={none} />;
   return (
     <TooltipProvider>
       <Frame sideOpen={side.open} onSideClose={side.hide} edge={side.edge} side={<ChatList home={home} foot={owner} state={screen.list} current={screen.current} empty="Nothing here yet. Chats, Slack threads and checks show up here as Kage works." onSelect={none} onSearch={none} onNewChat={none} onRetry={none} />}>

@@ -19,6 +19,7 @@ const PAIRS: { fg: string, layers: string[], min: number, use: string }[] = [
   { fg: 'bg', layers: ['primary-hover'], min: TEXT, use: 'primary button on hover' },
   { fg: 'orange-text', layers: ['bg'], min: TEXT, use: 'Needs you label, and the needs-you and failed sign in the sidebar' },
   { fg: 'orange', layers: ['bg'], min: MARK, use: 'Needs you pixel mark' },
+  { fg: 'on-orange', layers: ['orange-badge'], min: TEXT, use: 'decision count badge on the Kage tile' },
   { fg: 'orange-text', layers: ['fill', 'bg'], min: TEXT, use: 'needs-you and failed sign on the selected sidebar row' },
   { fg: 'text-2', layers: ['fill', 'bg'], min: TEXT, use: 'open step line and banner text' },
   { fg: 'text-3', layers: ['fill', 'bg'], min: TEXT, use: 'step time on the open step line, and the sidebar search field' },

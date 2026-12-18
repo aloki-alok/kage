@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ChatList, type ListState } from '../ChatList.tsx';
-import { HomeButton } from '../ListRow.tsx';
+import { HomeTile } from '../ListRow.tsx';
 import { KageAvatar } from '../Avatar.tsx';
 import { StepsLine } from '../Steps.tsx';
 import { DecisionCard } from '../Decision.tsx';
@@ -13,7 +13,7 @@ import { Block } from './Block.tsx';
 import styles from './components.module.css';
 
 const none = () => undefined;
-const home = <HomeButton mark={<KageAvatar size={20} />} name="Kage" count={1} countLabel="1 decision" onSelect={none} />;
+const home = <HomeTile mark={<KageAvatar size={56} radius={14} />} name="Kage" count={1} countLabel="1 decision" onSelect={none} />;
 const LISTS: { title: string; state: ListState }[] = [
   { title: 'Ready, a 60-character title', state: { kind: 'ready', rows: recentRows.map(toRow) } },
   { title: '200 rows', state: { kind: 'ready', rows: manyRows.map(toRow) } },

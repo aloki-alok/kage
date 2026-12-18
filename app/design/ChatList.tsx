@@ -24,16 +24,10 @@ export function ChatList({ home, foot, onSearch, searchKey = '⌘K', onNewChat, 
   return (
     <nav className={styles.side} aria-label="Chats">
       <div className={styles.top} data-tauri-drag-region>
-        <div className={styles.home}>{home}</div>
-        <IconButton label="New chat (⌘N)" onClick={onNewChat}><Plus size={18} /></IconButton>
+        <IconButton label={`Search, ${searchKey}`} aria-keyshortcuts={searchKey === '⌘K' ? 'Meta+K' : 'Control+K'} onClick={onSearch}><MagnifyingGlass size={18} /></IconButton>
+        <IconButton label="New chat, ⌘N" onClick={onNewChat}><Plus size={18} /></IconButton>
       </div>
-      <div className={styles.find}>
-        <button type="button" className={styles.search} onClick={onSearch} aria-keyshortcuts={searchKey === '⌘K' ? 'Meta+K' : 'Control+K'}>
-          <span className={styles.lens} aria-hidden="true"><MagnifyingGlass size={16} /></span>
-          <span className={styles.searchText}>Search</span>
-          <kbd className={styles.key}>{searchKey}</kbd>
-        </button>
-      </div>
+      <div className={styles.home}>{home}</div>
       <div className={styles.scroll}><ListBody {...body} /></div>
       {foot && <div className={styles.foot}>{foot}</div>}
     </nav>

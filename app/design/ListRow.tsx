@@ -26,20 +26,21 @@ export function ListRow({ row, current = false, renaming = false, onRename, onSe
   );
 }
 
-export function HomeButton({ mark, name, count, countLabel, current = false, onSelect }: { mark: ReactNode; name: string; count?: number | undefined; countLabel?: string | undefined; current?: boolean; onSelect: () => void }) {
+export function HomeTile({ mark, name, count, countLabel, current = false, onSelect }: { mark: ReactNode; name: string; count?: number | undefined; countLabel?: string | undefined; current?: boolean; onSelect: () => void }) {
   return (
-    <button type="button" className={styles.homeButton} aria-current={current || undefined} onClick={onSelect}>
-      {mark}
+    <button type="button" className={styles.tile} aria-current={current || undefined} aria-label={count && countLabel ? `${name}, ${countLabel} waiting` : name} onClick={onSelect}>
+      <span className={styles.mark}>
+        {mark}
+        {count ? <span className={styles.count} aria-hidden="true">{count}</span> : null}
+      </span>
       <span className={styles.name}>{name}</span>
-      {count ? <span className={styles.count} aria-label={countLabel}>{count}</span> : null}
     </button>
   );
 }
 
-export function OwnerRow({ avatar, name, note, onSettings }: { avatar: ReactNode; name: string; note?: string | undefined; onSettings: () => void }) {
+export function OwnerRow({ name, note, onSettings }: { name: string; note?: string | undefined; onSettings: () => void }) {
   return (
     <div className={styles.owner}>
-      {avatar}
       <span className={styles.ownerText}><span className={styles.ownerName}>{name}</span>{note && <span className={styles.ownerNote}>{note}</span>}</span>
       <IconButton label="Settings (⌘,)" onClick={onSettings}><GearSix size={18} /></IconButton>
     </div>

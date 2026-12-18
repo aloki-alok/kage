@@ -3,8 +3,8 @@ import { Glyph } from './Glyph.tsx';
 import type { GlyphName } from './glyphs.ts';
 import styles from './Avatar.module.css';
 
-export function KageAvatar({ size = 32 }: { size?: number }) {
-  return <span className={styles.tile} data-kage style={{ width: size, height: size, borderRadius: Math.round(size * 0.28) }}><img src="/icon.png" alt="" /></span>;
+export function KageAvatar({ size = 32, radius = Math.round(size * 0.28) }: { size?: number; radius?: number }) {
+  return <span className={styles.tile} data-kage style={{ width: size, height: size, borderRadius: radius }}><img src="/icon.png" alt="" /></span>;
 }
 
 export function LogoTile({ src, size = 32, dim = false }: { src: string; size?: number; dim?: boolean }) {
