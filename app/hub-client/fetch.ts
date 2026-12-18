@@ -4,8 +4,8 @@ async function bodyOf(res: Response): Promise<unknown> {
   try {
     return await res.json();
   } catch (e) {
-    if (!(e instanceof SyntaxError)) throw e;
-    return null;
+    if (e instanceof SyntaxError || (e instanceof DOMException && e.name === 'SyntaxError')) return null;
+    throw e;
   }
 }
 
