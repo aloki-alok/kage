@@ -176,7 +176,7 @@ export function ChatScreen({ side, manage, row, sidebar, asks, cards, notes, nam
   const [steps, setSteps] = useState<string>();
   const [detailsOpen, setDetailsOpen] = useDetailsOpen(row, key);
   const works = items.filter((i): i is Work => i.kind === 'work');
-  const shownSteps = steps === 'all' ? works : works.filter(w => w.key === steps);
+  const shownSteps = steps === 'all' ? works : [];
   const pending = sentPending && sentPending.session === state.log?.session && asked <= sentPending.askedAt ? sentPending : undefined;
 
   useEffect(() => setSteps(undefined), [row.kind, row.key, key]);

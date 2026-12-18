@@ -178,7 +178,7 @@ export function Body({ state, items, working, pending, open, onOpen, onContinue,
   const days = dayDividers(items);
   const newKey = seenAt ? items.find((item, i) => i > 0 && 'at' in item && item.at > seenAt)?.key : undefined;
   const [liveMsg, setLiveMsg] = useState('');
-  const { lastWorkKey, workOpen, onWork } = useWorkOpen(items, open, onOpen);
+  const { view, onWork } = useWorkOpen(items, open, onOpen);
   const prevLive = useRef({ n: items.length, waiting });
   useEffect(() => {
     const prev = prevLive.current;
@@ -210,7 +210,7 @@ export function Body({ state, items, working, pending, open, onOpen, onContinue,
           <Fragment key={item.key}>
             {day && <div className={styles.day}>{day}</div>}
             {newKey === item.key && <div className={styles.day}>New since you left</div>}
-            <Item item={item} open={workOpen(item)} showSteps={open === undefined && item.key === lastWorkKey} runLabel={runLabel} runKind={runKind} onOpen={onWork} names={names} burst={burst} onContinue={onContinue} />
+            <Item item={item} open={view(item).open} showSteps={view(item).steps} runLabel={runLabel} runKind={runKind} onOpen={onWork} names={names} burst={burst} onContinue={onContinue} />
           </Fragment>
         );
       })}
