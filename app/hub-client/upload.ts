@@ -9,14 +9,20 @@ export function readUpload(status: number, body: unknown): UploadRead {
   return { why: 'That file could not be saved. Try again.' };
 }
 
-export async function uploadFile(key: string, file: File): Promise<UploadRead> {
-  try {
-    const res = await fetch(`/api/upload?${new URLSearchParams({ key })}`, { method: 'POST', credentials: 'same-origin', headers: { 'x-file-name': encodeURIComponent(file.name), 'content-type': file.type || 'application/octet-stream' }, body: file });
-    let body: unknown = null;
-    try { body = await res.json(); } catch { body = null; }
-    return readUpload(res.status, body);
-  } catch (e) {
-    if (!(e instanceof TypeError)) throw e;
-    return { why: CLOSED };
-  }
+export function uploadFile(key: string, file: File, onProgress?: (done: number) => void): Promise<UploadRead> {
+  return new Promise(resolve => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', `/api/upload?${new URLSearchParams({ key })}`);
+    xhr.withCredentials = true;
+    xhr.setRequestHeader('x-file-name', encodeURIComponent(file.name));
+    xhr.setRequestHeader('content-type', file.type || 'application/octet-stream');
+    xhr.upload.onprogress = event => { if (event.lengthComputable && event.total > 0) onProgress?.(event.loaded / event.total); };
+    xhr.onload = () => {
+      let body: unknown = null;
+      try { body = JSON.parse(xhr.responseText); } catch (e) { if (!(e instanceof SyntaxError)) throw e; }
+      resolve(readUpload(xhr.status, body));
+    };
+    xhr.onerror = () => resolve({ why: CLOSED });
+    xhr.send(file);
+  });
 }

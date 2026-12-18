@@ -6,7 +6,7 @@ import { Composer } from '../design/Composer.tsx';
 import { IconButton } from '../design/Button.tsx';
 import { Menu } from '../design/Menu.tsx';
 import type { Manage } from './useManage.ts';
-import { MAIN_CHAT, isSlackThreadKey, type AppCard, type ChatEntry } from '../../src/core/app-contract.ts';
+import { MAIN_CHAT, UPLOAD_MOST_BYTES, isSlackThreadKey, type AppCard, type ChatEntry } from '../../src/core/app-contract.ts';
 import { act, chatItems, type Note } from '../hub-client/chat.ts';
 import { uploadFile } from '../hub-client/upload.ts';
 import { useAttachments } from '../design/useAttachments.ts';
@@ -52,7 +52,7 @@ function useTell(key: string, draft: string, asked: number, session: string | un
   useEffect(() => () => { activeSend.current = undefined; }, [key]);
   const [send, setSend] = useState<Send>({ sending: false });
   const [pendings, setPendings] = useState<Record<string, Pending>>({});
-  const attach = useAttachments();
+  const attach = useAttachments({ most: UPLOAD_MOST_BYTES });
   useEffect(() => { setSend({ sending: false }); attach.clear(); }, [key, attach.clear]);
   async function tell() {
     const raw = draft, text = raw.trim();
@@ -60,10 +60,12 @@ function useTell(key: string, draft: string, asked: number, session: string | un
     const request = activeSend.current = Symbol();
     setSend(s => ({ ...s, sending: true, problem: undefined }));
     const refs: string[] = [];
-    for (const file of attach.files) {
-      const up = await uploadFile(key, file);
+    for (const [index, file] of attach.files.entries()) {
+      attach.track(index, 0);
+      const up = await uploadFile(key, file, done => attach.track(index, done));
       if (activeSend.current !== request) return;
-      if ('why' in up) { setSend({ sending: false, problem: `Could not attach ${file.name}. ${up.why}` }); return; }
+      if ('why' in up) { attach.track(index, 'failed'); setSend({ sending: false, problem: `Could not attach ${file.name}. ${up.why}` }); return; }
+      attach.track(index, 1);
       refs.push(up.ref);
     }
     const r = await act(isSlackThreadKey(key) ? 'discuss' : 'tell', { key, text, ...(refs.length && { refs }) });

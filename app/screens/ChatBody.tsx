@@ -9,7 +9,7 @@ import { WaitCard } from './WaitCards.tsx';
 import { askerName } from '../hub-client/details.ts';
 import type { AppCard, SavedFile, ThreadLine } from '../../src/core/app-contract.ts';
 import { act, dayDividers, thinking, type ChatItem } from '../hub-client/chat.ts';
-import { attachment, fileViews } from './fileViews.tsx';
+import { attachment, fileViews, type FactsOf } from './fileViews.tsx';
 import { nextWait, rowId, seenMark, waitRow, waitsOf, type SideRow, type Sidebar, type Wait } from '../hub-client/sidebar.ts';
 import type { ChatState } from './useChatLog.ts';
 import { useWorkOpen } from './useWorkOpen.ts';
@@ -25,7 +25,7 @@ export const PROBLEMS: Record<NonNullable<ChatState['problem']>['kind'], string>
 };
 
 const LONG = 600;
-function Asked({ text, who, files = [], before = [], names }: { text: string; who?: string | undefined; files?: readonly SavedFile[]; before?: readonly ThreadLine[]; names: Names }) {
+function Asked({ text, who, files = [], before = [], names, factsOf }: { text: string; who?: string | undefined; files?: readonly SavedFile[]; before?: readonly ThreadLine[]; names: Names; factsOf: FactsOf }) {
   const [all, setAll] = useState(false);
   const long = text.length > LONG && !all;
   return (
@@ -34,7 +34,7 @@ function Asked({ text, who, files = [], before = [], names }: { text: string; wh
       {who && <span className={styles.who}>{who}</span>}
       {text && <Bubble>{long ? `${text.slice(0, LONG).trimEnd()}…` : text}</Bubble>}
       {long && <Button tone="quiet" size="small" onClick={() => setAll(true)}>Show the full message</Button>}
-      {files.length > 0 && fileViews(files.map(attachment))}
+      {files.length > 0 && fileViews(files.map(f => attachment(f, factsOf)))}
     </div>
   );
 }
@@ -61,10 +61,10 @@ function Summary({ text, names }: { text: string; names: Names }) {
   );
 }
 
-function Item({ item, open, runLabel, onOpen, names, onContinue }: { item: ChatItem; open: boolean; runLabel?: string | undefined; onOpen: (key: string) => void; names: Names; onContinue?: ((detail: string) => void) | undefined }) {
+function Item({ item, open, runLabel, onOpen, names, onContinue, factsOf }: { item: ChatItem; open: boolean; runLabel?: string | undefined; onOpen: (key: string) => void; names: Names; onContinue?: ((detail: string) => void) | undefined; factsOf: FactsOf }) {
   switch (item.kind) {
-    case 'asked': return <Asked text={item.text} who={askerName(item.who, names)} files={item.files} before={item.before} names={names} />;
-    case 'sent': return <>{fileViews([attachment(item)], 'start')}</>;
+    case 'asked': return <Asked text={item.text} who={askerName(item.who, names)} files={item.files} before={item.before} names={names} factsOf={factsOf} />;
+    case 'sent': return <>{fileViews([attachment(item, factsOf)], 'start')}</>;
     case 'wake': return <Wake text={item.text} />;
     case 'summary': return <Summary text={item.text} names={names} />;
     case 'note':
@@ -76,7 +76,7 @@ function Item({ item, open, runLabel, onOpen, names, onContinue }: { item: ChatI
       return (
         <div className={styles.work}>
           <StepsLine summary={runLabel ? `${runLabel}, ${outcome}` : item.summary} took={item.took} state={item.state} steps={stepRows(item.steps, true).rows} open={open && item.state !== 'live'} onToggle={() => onOpen(item.key)} />
-          {open && shots.length > 0 && <Attachments files={shots.map(ref => ({ name: ref.split('/').at(-1)!, picture: `/api/file?ref=${encodeURIComponent(ref)}` }))} side="start" />}
+          {open && shots.length > 0 && <Attachments files={shots.map(ref => attachment({ name: ref.split('/').at(-1)!, ref }, factsOf)).filter(f => !('markdown' in f))} side="start" />}
           {detail && !open && <p className={styles.failedNote}>{detail}</p>}
           {item.state === 'failed' && onContinue && <Button tone="outline" size="sm" onClick={() => onContinue(detail ?? '')}>Continue from here</Button>}
         </div>
@@ -156,6 +156,7 @@ export function Body({ state, items, working, pending, open, onOpen, onContinue,
   const { end, away, jump, atEnd } = useStickToEnd(items.length + (pending ? 1 : 0) + after.length + (busy ? 1 : 0), pending);
   const earlier = useEarlierOnScroll(state);
   const days = dayDividers(items);
+  const factsOf: FactsOf = ref => state.log?.files?.[ref];
   const newKey = seenAt ? items.find((item, i) => i > 0 && 'at' in item && item.at > seenAt)?.key : undefined;
   const [liveMsg, setLiveMsg] = useState('');
   const { view, onWork } = useWorkOpen(items, open, onOpen);
@@ -184,7 +185,7 @@ export function Body({ state, items, working, pending, open, onOpen, onContinue,
           <Fragment key={item.key}>
             {day && <div className={styles.day}>{day}</div>}
             {newKey === item.key && <div className={styles.day}>New since you left</div>}
-            <Item item={item} open={view(item).open} runLabel={runLabel} onOpen={onWork} names={names} onContinue={onContinue} />
+            <Item item={item} open={view(item).open} runLabel={runLabel} onOpen={onWork} names={names} onContinue={onContinue} factsOf={factsOf} />
           </Fragment>
         );
       })}

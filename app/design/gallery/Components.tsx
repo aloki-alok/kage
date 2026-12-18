@@ -13,6 +13,7 @@ import { Skeleton } from '../Feedback.tsx';
 import { Toasts } from '../Overlays.tsx';
 import { manyRows, title60 } from './fixtures.ts';
 import { ChatParts } from './ChatParts.tsx';
+import { FilesBlock } from './FilesBlock.tsx';
 import { Block } from './Block.tsx';
 import styles from './components.module.css';
 
@@ -107,6 +108,7 @@ export function Components() {
       <Overlays />
       <Commands />
       <ChatParts />
+      <FilesBlock />
     </div>
   );
 }

@@ -33,3 +33,10 @@ export function capAttachments<T>(have: readonly T[], incoming: readonly T[]): {
   const notice = dropped === 0 ? undefined : room > 0 ? `Attached the first ${room}. ${limit}` : limit
   return { files: [...have, ...taken], dropped, notice }
 }
+
+export function refuseOversized<T extends { name: string; size: number }>(files: readonly T[], most: number): { files: T[], notice: string | undefined } {
+  const over = files.filter(f => f.size > most)
+  const limit = `${Math.round(most / 1024 / 1024)} MB`
+  const notice = !over.length ? undefined : over.length === 1 ? `${over[0]!.name} is over the ${limit} limit, so it was not attached.` : `${over.length} files are over the ${limit} limit, so they were not attached.`
+  return { files: files.filter(f => f.size <= most), notice }
+}

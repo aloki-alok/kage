@@ -52,7 +52,7 @@ export function AttachChips({ attach }: { attach: Attachments }) {
     <>
       {attach.files.length > 0 && (
         <div className={styles.chips}>
-          {attach.files.map((f, i) => <AttachmentChip key={`${f.name}-${i}`} name={f.name} detail={sizeLabel(f.size)} picture={previews[i]} onRemove={() => attach.remove(i)} />)}
+          {attach.files.map((f, i) => <AttachmentChip key={`${f.name}-${i}`} name={f.name} detail={sizeLabel(f.size)} picture={previews[i]} upload={attach.uploads[i]} {...(attach.uploads[i] === undefined && { onRemove: () => attach.remove(i) })} />)}
         </div>
       )}
       {attach.notice && <p className={styles.notice} role="status">{attach.notice}</p>}

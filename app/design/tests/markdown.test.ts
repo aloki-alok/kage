@@ -155,3 +155,10 @@ test('a Slack link with a label shows the label, a mail link shows the address, 
   assert.deepEqual(markdownSpans('mail <mailto:a@b.io|a@b.io> now'), [{ kind: 'text', text: 'mail ' }, { kind: 'text', text: 'a@b.io' }, { kind: 'text', text: ' now' }])
   assert.deepEqual(markdownSpans('<!here> ship it'), [{ kind: 'text', text: '@here' }, { kind: 'text', text: ' ship it' }])
 })
+
+test('an image from Kage\'s own files or a data URL becomes a picture, and a web image stays a link', () => {
+  assert.deepEqual(markdownSpans('![The dialer chart](/api/file?ref=shots%2Fchart.png)'), [{ kind: 'image', alt: 'The dialer chart', src: '/api/file?ref=shots%2Fchart.png' }])
+  assert.deepEqual(markdownSpans('![dot](data:image/png;base64,iVBOR)'), [{ kind: 'image', alt: 'dot', src: 'data:image/png;base64,iVBOR' }])
+  assert.deepEqual(markdownSpans('See ![a chart](https://example.org/chart.png) here'), [{ kind: 'text', text: 'See ' }, { kind: 'link', text: 'a chart', href: 'https://example.org/chart.png' }, { kind: 'text', text: ' here' }])
+  assert.deepEqual(markdownSpans('![x](javascript:alert(1))'), [{ kind: 'text', text: '![x](javascript:alert(1))' }])
+})

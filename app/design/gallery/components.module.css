@@ -3,6 +3,7 @@
 .block[data-wide] { grid-column: 1 / -1; }
 .block h2 { font: 600 var(--t-body)/1.3 var(--ui); color: var(--text-2); }
 .line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3); min-width: 0; }
+.stack { display: grid; gap: var(--s-2); min-width: 0; }
 .grid4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s-4); align-items: start; }
 .grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-4); align-items: start; }
 .side { height: 420px; border-radius: var(--r-lg); overflow: hidden; box-shadow: inset 0 0 0 1px var(--hair); }

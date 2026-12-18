@@ -30,12 +30,16 @@ export function Lightbox({ src, name, children }: { src: string; name: string; c
     <RadixDialog.Root>
       <RadixDialog.Trigger asChild>{children}</RadixDialog.Trigger>
       <RadixDialog.Portal>
-        <RadixDialog.Overlay className={styles.scrim} />
+        <RadixDialog.Overlay className={`${styles.scrim} ${styles.deep}`} />
         <RadixDialog.Content className={styles.lightbox} aria-describedby={undefined}>
+          <div className={styles.lightboxBar}>
+            <RadixDialog.Title className={styles.lightboxName}>{name}</RadixDialog.Title>
+            <a className={styles.lightboxAction} href={src} download={name}>Save</a>
+            <RadixDialog.Close className={styles.lightboxAction}>Close</RadixDialog.Close>
+          </div>
           <RadixDialog.Close asChild>
-            <button type="button" className={styles.lightboxClose} aria-label={`Close ${name}`}><img src={src} alt={name} /></button>
+            <button type="button" className={styles.lightboxPicture} aria-label={`Close ${name}`}><img src={src} alt={name} /></button>
           </RadixDialog.Close>
-          <RadixDialog.Title className={styles.lightboxName}>{name}</RadixDialog.Title>
         </RadixDialog.Content>
       </RadixDialog.Portal>
     </RadixDialog.Root>

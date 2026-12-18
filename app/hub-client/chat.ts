@@ -1,9 +1,10 @@
 import { MAIN_CHAT, type AppAction, type AppCard, type ChatCursor, type ChatEntry, type ChatWhere, type SavedFile, type ThreadLine } from '../../src/core/app-contract.ts';
+import { joinFacts, readFacts, withFacts, type Facts } from './file-facts.ts';
 import { fetchText, getJson, postJson } from './fetch.ts';
 
 export { fetchText };
 
-export type ChatLog = { session: string; next: number; from: number; entries: ChatEntry[]; walk?: string; prev?: string };
+export type ChatLog = { session: string; next: number; from: number; entries: ChatEntry[]; walk?: string; prev?: string; files?: Facts };
 type Trouble = { kind: 'signed-out' } | { kind: 'hub-down' } | { kind: 'closed' } | { kind: 'failed'; why: string };
 export type CardsRead = { kind: 'cards'; cards: AppCard[] } | Trouble;
 export type NotesRead = { kind: 'notes'; notes: Note[] } | Trouble;
@@ -163,17 +164,17 @@ export function chatItems(all: readonly ChatEntry[], working: boolean, notes: re
 export function joinPage(log: ChatLog | undefined, page: ChatLog): ChatLog | undefined {
   if (!log) return page;
   if (log.session !== page.session) return undefined;
-  return { session: page.session, next: page.next, from: log.from, entries: [...log.entries, ...page.entries], ...(log.walk && { walk: log.walk }), ...(log.prev && { prev: log.prev }) };
+  return { session: page.session, next: page.next, from: log.from, entries: [...log.entries, ...page.entries], ...(log.walk && { walk: log.walk }), ...(log.prev && { prev: log.prev }), ...withFacts(joinFacts(log.files, page.files)) };
 }
 
 export function earlierJoin(log: ChatLog, page: ChatLog): ChatLog | undefined {
   const walk = log.walk ?? log.session;
   if (page.session === walk) {
-    if (page.from >= log.from) return { ...log, from: 0, ...(page.prev && { prev: page.prev }) };
-    return { ...log, from: page.from, entries: [...page.entries, ...log.entries], ...(page.prev && { prev: page.prev }) };
+    if (page.from >= log.from) return { ...log, from: 0, ...(page.prev && { prev: page.prev }), ...withFacts(joinFacts(log.files, page.files)) };
+    return { ...log, from: page.from, entries: [...page.entries, ...log.entries], ...(page.prev && { prev: page.prev }), ...withFacts(joinFacts(log.files, page.files)) };
   }
   if (page.session !== log.prev) return undefined;
-  return { session: log.session, next: log.next, from: page.from, walk: page.session, ...(page.prev && { prev: page.prev }), entries: [...page.entries, ...log.entries] };
+  return { session: log.session, next: log.next, from: page.from, walk: page.session, ...(page.prev && { prev: page.prev }), entries: [...page.entries, ...log.entries], ...withFacts(joinFacts(log.files, page.files)) };
 }
 
 export const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
@@ -235,7 +236,7 @@ export function readChatPage(status: number, body: unknown): ChatRead {
   const bad = trouble(status, body);
   if (bad) return bad;
   if (!isObject(body) || !str(body.session) || !num(body.next) || !num(body.from) || !Array.isArray(body.entries)) return { kind: 'failed', why: UNREADABLE };
-  return { kind: 'page', page: { session: String(body.session), next: Number(body.next), from: Number(body.from), entries: body.entries.filter(isEntry), ...(str(body.prev) && { prev: body.prev }) } };
+  return { kind: 'page', page: { session: String(body.session), next: Number(body.next), from: Number(body.from), entries: body.entries.filter(isEntry), ...(str(body.prev) && { prev: body.prev }), ...withFacts(readFacts(body.files)) } };
 }
 
 const CLOSED = 'The app stopped. Run kage app in your terminal to open it again.';

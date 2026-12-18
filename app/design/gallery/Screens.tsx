@@ -14,8 +14,10 @@ import { TooltipProvider } from '../Tooltip.tsx';
 import { useAttachments } from '../useAttachments.ts';
 import { longRun, manyRows, recentRows, runSteps } from './fixtures.ts';
 import { toRow } from './kinds.tsx';
+import { Attachments } from '../Chat.tsx';
+import { chartShot, fakeFile, reportPdf } from './pictures.ts';
 
-export type ScreenName = 'main' | 'thread' | 'loading' | 'empty' | 'failed' | 'many';
+export type ScreenName = 'main' | 'thread' | 'loading' | 'empty' | 'failed' | 'many' | 'files';
 const none = () => undefined;
 
 function MainChat() {
@@ -45,6 +47,20 @@ function ExportChat() {
   );
 }
 
+function FilesChat() {
+  return (
+    <>
+      <OwnerTurn>Here is what the dialer looked like on Tuesday. Can you write up what happened?</OwnerTurn>
+      <Attachments files={[{ name: chartShot.name, picture: chartShot.src, href: chartShot.src, width: chartShot.width, height: chartShot.height, size: chartShot.size }]} />
+      <KageTurn>
+        <StepsLine summary="Read the chart and 3 log files" took="31 s" steps={runSteps} />
+        <p>Answered calls fell by two thirds from 13:50 to 15:10, the same window as the carrier errors. I wrote the incident report with the timeline and the retry fix.</p>
+        <Attachments side="start" files={[reportPdf]} />
+      </KageTurn>
+    </>
+  );
+}
+
 function ThreadChat() {
   return (
     <>
@@ -67,6 +83,7 @@ const SCREENS: Record<ScreenName, { list: ListState; current?: string; title?: s
   empty: { list: { kind: 'ready', rows: [] }, body: <ChatEmpty title="Ask Kage to do something">It works on this Mac, in Slack and on GitHub. Everything it does shows up in the list on the left.</ChatEmpty> },
   failed: { list: { kind: 'failed', problem: 'Could not load your chats. Kage is not answering on this Mac.' }, body: <ChatProblem text="Kage is not answering. Your chats are saved. Trying again in 8 s." onRetry={none} />, problem: true },
   many: { list: { kind: 'ready', rows: manyRows.map(toRow) }, current: 'm3', title: manyRows[3]!.title, body: <ExportChat /> },
+  files: { list: { kind: 'ready', rows: recentRows.map(toRow) }, current: 'r3', title: 'Write up the Tuesday dialer incident', body: <FilesChat /> },
 };
 
 function useSide() {
@@ -79,7 +96,7 @@ function useSide() {
 export function Screen({ name }: { name: ScreenName }) {
   const screen = SCREENS[name];
   const [draft, setDraft] = useState('');
-  const attach = useAttachments();
+  const attach = useAttachments(name === 'files' ? { start: { files: [fakeFile('dialer-logs-tuesday.zip', 8_400_000, 'application/zip')], uploads: [0.42] } } : {});
   const side = useSide();
   const decisions = name === 'main' ? <Badge tone="needs">1 decision</Badge> : undefined;
   const pinned = <PinnedRow lead={<KageAvatar size={28} />} name="Kage" note={decisions} current={!screen.current} onSelect={none} />;

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { MAX_ATTACHMENTS, capAttachments, ignoreRepeat, once } from '../guard.ts'
+import { MAX_ATTACHMENTS, capAttachments, ignoreRepeat, once, refuseOversized } from '../guard.ts'
 
 function clock(start = 1000) {
   let t = start
@@ -63,4 +63,12 @@ test('attachments stop at 20 per message and say how many fit', () => {
   assert.deepEqual(capAttachments(have, next), { files: [...have, 'b0', 'b1'], dropped: 2, notice: 'Attached the first 2. A message holds up to 20 files.' })
   assert.deepEqual(capAttachments(have.concat(['x', 'y']), ['z']), { files: have.concat(['x', 'y']), dropped: 1, notice: 'A message holds up to 20 files.' })
   assert.deepEqual(capAttachments([], ['a']), { files: ['a'], dropped: 0, notice: undefined })
+})
+
+test('a file over the upload limit is refused before it uploads, and the rest are kept', () => {
+  const most = 25 * 1024 * 1024
+  const small = { name: 'notes.txt', size: 1200 }, huge = { name: 'screen-recording.mov', size: most + 1 }, edge = { name: 'edge.bin', size: most }
+  assert.deepEqual(refuseOversized([small, huge, edge], most), { files: [small, edge], notice: 'screen-recording.mov is over the 25 MB limit, so it was not attached.' })
+  assert.deepEqual(refuseOversized([huge, { name: 'b.mov', size: most + 5 }], most), { files: [], notice: '2 files are over the 25 MB limit, so they were not attached.' })
+  assert.deepEqual(refuseOversized([small], most), { files: [small], notice: undefined })
 })

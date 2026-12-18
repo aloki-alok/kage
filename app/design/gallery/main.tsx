@@ -8,7 +8,7 @@ import { TooltipProvider } from '../Tooltip.tsx';
 const params = new URLSearchParams(location.search);
 const theme = params.get('theme');
 const page = params.get('page');
-const SCREENS: readonly string[] = ['main', 'thread', 'loading', 'empty', 'failed', 'many'];
+const SCREENS: readonly string[] = ['main', 'thread', 'loading', 'empty', 'failed', 'many', 'files'];
 const screen = params.get('screen') ?? 'main';
 if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
 
