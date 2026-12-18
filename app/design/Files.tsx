@@ -50,7 +50,7 @@ export function Picture({ name, src, width, height, size }: PictureProps) {
   return (
     <Lightbox src={src} name={name}>
       <button type="button" className={styles.open} aria-label={`Open ${name} full size`} style={{ width: box.width }}>
-        <img className={styles.picture} src={src} alt="" width={box.width} height={box.height} loading="lazy" decoding="async" data-cropped={box.cropped || undefined} data-unknown={known ? undefined : true} onError={() => setBroken(true)} />
+        <img className={styles.picture} src={src} alt="" width={box.width} height={box.height} style={{ aspectRatio: `${box.width} / ${box.height}` }} loading="lazy" decoding="async" data-cropped={box.cropped || undefined} data-unknown={known ? undefined : true} onError={() => setBroken(true)} />
       </button>
     </Lightbox>
   );
