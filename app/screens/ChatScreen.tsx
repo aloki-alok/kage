@@ -59,17 +59,21 @@ function useTell(key: string, draft: string, asked: number, session: string | un
     if (send.sending || (!text && !attach.files.length)) return;
     const request = activeSend.current = Symbol();
     setSend(s => ({ ...s, sending: true, problem: undefined }));
+    attach.lock(true);
     const refs: string[] = [];
     for (const [index, file] of attach.files.entries()) {
+      const had = attach.saved[index];
+      if (had) { refs.push(had); continue; }
       attach.track(index, 0);
       const up = await uploadFile(key, file, done => attach.track(index, done));
       if (activeSend.current !== request) return;
-      if ('why' in up) { attach.track(index, 'failed'); setSend({ sending: false, problem: `Could not attach ${file.name}. ${up.why}` }); return; }
-      attach.track(index, 1);
+      if ('why' in up) { attach.track(index, 'failed'); attach.lock(false); setSend({ sending: false, problem: `Could not attach ${file.name}. ${up.why}` }); return; }
+      attach.keep(index, up.ref);
       refs.push(up.ref);
     }
     const r = await act(isSlackThreadKey(key) ? 'discuss' : 'tell', { key, text, ...(refs.length && { refs }) });
     if (activeSend.current !== request) return;
+    attach.lock(false);
     if (r.ok) {
       clearDraft(raw);
       attach.clear();

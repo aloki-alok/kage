@@ -1,28 +1,26 @@
 import { useCallback, useState } from 'react';
-import { capAttachments, refuseOversized } from './guard.ts';
+import { addFiles, emptyHeld, lockFiles, markSaved, markUpload, removeFile, type Held, type Upload } from './attachments.ts';
 
-export type Upload = number | 'failed';
-type Held = { files: File[]; uploads: Upload[]; notice?: string };
-export type Attachments = Held & { add: (incoming: File[]) => void; remove: (index: number) => void; clear: () => void; track: (index: number, upload: Upload | undefined) => void };
+export type { Upload } from './attachments.ts';
+export type Attachments = Held & {
+  add: (incoming: File[]) => void;
+  remove: (index: number) => void;
+  clear: () => void;
+  track: (index: number, upload: Upload | undefined) => void;
+  saved: (string | undefined)[];
+  keep: (index: number, ref: string) => void;
+  lock: (sending: boolean) => void;
+};
 
-export function useAttachments({ most = Infinity, start }: { most?: number; start?: Held } = {}): Attachments {
-  const [state, setState] = useState<Held>(start ?? { files: [], uploads: [] });
-  const add = useCallback((incoming: File[]) => {
-    setState(before => {
-      const sized = refuseOversized(incoming, most);
-      const { files, notice } = capAttachments(before.files, sized.files);
-      const shown = [sized.notice, notice].filter(Boolean).join(' ');
-      return { files, uploads: [], ...(shown && { notice: shown }) };
-    });
-  }, [most]);
-  const remove = useCallback((index: number) => setState(before => ({ files: before.files.filter((_, i) => i !== index), uploads: before.uploads.filter((_, i) => i !== index) })), []);
-  const clear = useCallback(() => setState({ files: [], uploads: [] }), []);
-  const track = useCallback((index: number, upload: Upload | undefined) => setState(before => {
-    const uploads = [...before.uploads];
-    uploads[index] = upload as Upload;
-    return { ...before, uploads };
-  }), []);
-  return { ...state, add, remove, clear, track };
+export function useAttachments({ most = Infinity, start }: { most?: number; start?: Partial<Held> } = {}): Attachments {
+  const [state, setState] = useState<Held>({ ...emptyHeld, ...start });
+  const add = useCallback((incoming: File[]) => setState(held => addFiles(held, incoming, most)), [most]);
+  const remove = useCallback((index: number) => setState(held => removeFile(held, index)), []);
+  const clear = useCallback(() => setState(emptyHeld), []);
+  const track = useCallback((index: number, upload: Upload | undefined) => setState(held => markUpload(held, index, upload)), []);
+  const keep = useCallback((index: number, ref: string) => setState(held => markSaved(held, index, ref)), []);
+  const lock = useCallback((sending: boolean) => setState(held => lockFiles(held, sending)), []);
+  return { ...state, add, remove, clear, track, keep, lock };
 }
 
 export function sizeLabel(bytes: number): string {

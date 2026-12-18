@@ -52,7 +52,7 @@ export function AttachChips({ attach }: { attach: Attachments }) {
     <>
       {attach.files.length > 0 && (
         <div className={styles.chips}>
-          {attach.files.map((f, i) => <AttachmentChip key={`${f.name}-${i}`} name={f.name} detail={sizeLabel(f.size)} picture={previews[i]} upload={attach.uploads[i]} {...(attach.uploads[i] === undefined && { onRemove: () => attach.remove(i) })} />)}
+          {attach.files.map((f, i) => <AttachmentChip key={`${f.name}-${i}`} name={f.name} detail={sizeLabel(f.size)} picture={previews[i]} upload={attach.uploads[i]} {...(!attach.sending && { onRemove: () => attach.remove(i) })} />)}
         </div>
       )}
       {attach.notice && <p className={styles.notice} role="status">{attach.notice}</p>}
@@ -69,7 +69,7 @@ export function AttachMenu({ attach, offline }: { attach: Attachments; offline: 
         { label: 'Files', onSelect: () => pick.current.files?.click() },
         { label: 'Folder', onSelect: () => pick.current.folder?.click() },
         { label: 'Images', onSelect: () => pick.current.images?.click() },
-      ]} trigger={<IconButton label="Attach" small disabled={offline}><Plus size={18} /></IconButton>} />
+      ]} trigger={<IconButton label="Attach" small disabled={offline || attach.sending}><Plus size={18} /></IconButton>} />
       <input hidden type="file" multiple ref={el => { pick.current.files = el; }} onChange={e => chosen(e.target)} />
       <input hidden type="file" multiple ref={el => { pick.current.folder = el; el?.setAttribute('webkitdirectory', ''); }} onChange={e => chosen(e.target)} />
       <input hidden type="file" multiple accept="image/*" ref={el => { pick.current.images = el; }} onChange={e => chosen(e.target)} />
