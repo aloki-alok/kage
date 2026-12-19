@@ -16,7 +16,7 @@ Every rule here exists because a claim made without a read cost a correction. Ea
 
 ## Causes and baselines
 
-1. Name a cause only from evidence that fits it. Matching times alone is a coincidence until you read the code path.
+1. Name a cause only from evidence that fits it. Matching times alone is a coincidence until you read the code path. Open the evidence that could disprove it first (the recording, the log, the row), and say in the same reply what you did not check, because a cause that sounds proven stops others from looking.
 2. A metric that matches recent days may still be unhealthy. After a few bad days the baseline is the bad state. Find the day the metric moved and report that onset as a finding.
 3. Count over at least a full day before you say an alert clears or repeats daily. One hour of data hides the rest.
 4. Before you call a limit unenforced, search where the field is read, not where it is defined.
@@ -35,6 +35,7 @@ Every rule here exists because a claim made without a read cost a correction. Ea
 8. Before you bypass a library method with a private call, read the library's docs and latest release for a supported route, and keep its normal method for the normal case. A private call breaks on the next upgrade and hides the fix from the next reader.
 9. To give a whole team a skill, commit the skill's files into the repo's own skills folder. A plugin setting reaches only the people who accept an install prompt.
 10. After a yes to merge and deploy, merge into the main branch first, then deploy from that branch. If the merge is blocked, wait for it and do not deploy the pull request's commit meanwhile. A deploy from the main branch is the one people can audit and roll back.
+11. When one incident needs several steps that each need a yes, put them in one ask with the count behind each. Bring who is affected, what still causes harm, how recovery was proven and what needs a redo without being asked, because an owner in an incident should not have to request each step.
 
 ## Shell habits
 
