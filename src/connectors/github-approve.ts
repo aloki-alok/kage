@@ -20,20 +20,16 @@ const githubDown = (e: unknown) => (e instanceof GithubRefused && e.status >= 50
 const digest = (text: string) => createHash('sha256').update(text).digest('hex').slice(0, 12)
 const seenKey = (sha: string, policyText: string, draft: boolean, base: string) => `${sha}:${digest(policyText)}:${draft ? 'draft' : 'ready'}:${base}`
 
-function checkWriter(o: Options) {
-  let told = false
-  return async (call: GithubCall, repo: string, run: CheckRun, own: OwnRun | undefined) => {
-    if (own && own.status === run.status && own.conclusion === (run.conclusion ?? null) && own.title === run.output.title) return
-    const { name: _name, head_sha: _sha, ...change } = run
-    const reopens = own?.status === 'completed' && run.status !== 'completed'
-    try {
-      if (own && !reopens) await call('PATCH', `/repos/${repo}/check-runs/${own.id}`, change)
-      else await call('POST', `/repos/${repo}/check-runs`, run)
-    } catch (e) {
-      if (!(e instanceof GithubRefused && e.status === 403)) throw e
-      log(`github approve: GitHub refused the Kage policy check on ${repo} (403), so Kage approves without it`)
-      if (!told) { told = true; o.notify(ownerLines.githubChecksDenied()) }
-    }
+async function writeCheck(call: GithubCall, repo: string, run: CheckRun, own: OwnRun | undefined) {
+  if (own && own.status === run.status && own.conclusion === (run.conclusion ?? null) && own.title === run.output.title) return
+  const { name: _name, head_sha: _sha, ...change } = run
+  const reopens = own?.status === 'completed' && run.status !== 'completed'
+  try {
+    if (own && !reopens) await call('PATCH', `/repos/${repo}/check-runs/${own.id}`, change)
+    else await call('POST', `/repos/${repo}/check-runs`, run)
+  } catch (e) {
+    if (!(e instanceof GithubRefused && e.status === 403)) throw e
+    log(`github approve: GitHub refused the Kage policy check on ${repo} (403), so Kage approves without it`)
   }
 }
 
@@ -42,7 +38,7 @@ type Ctx = ReturnType<typeof context>
 function context(o: Options) {
   const told = new Set<string>(), policies = new Map<string, string>(), seen: Seen = o.seen?.load() ?? {}
   const ctx = {
-    o, bot: `${o.slug}[bot]`, writeCheck: checkWriter(o), found: undefined as string[] | undefined,
+    o, bot: `${o.slug}[bot]`, writeCheck, found: undefined as string[] | undefined,
     retrying: new Set<string>(), outageTold: false,
     remember(repo: string, n: number, key: string) { seen[`${repo}#${n}`] = `${key}|${(o.now ?? Date.now)()}`; o.seen?.save(seen) },
     judged(repo: string, n: number, key: string) {
