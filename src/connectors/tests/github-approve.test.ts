@@ -171,13 +171,12 @@ test('an author outside people is left alone: no approval, no check, no message'
   assert.deepEqual([gh.writes, told], [[], []])
 })
 
-test('when GitHub refuses the check, Kage still approves and tells the owner once what permission is missing', async () => {
+test('when GitHub refuses the check, Kage still approves and sends the owner nothing', async () => {
   const gh = fakeGithub({ refuse: (method, path) => method === 'POST' && path.endsWith('/check-runs') ? 403 : undefined }), { a, told } = setup(gh)
   await a.handle('pull_request', pushed)
   await a.handle('pull_request', pushed)
   assert.equal(gh.reviews().length, 2)
-  assert.equal(told.length, 1)
-  assert.match(told[0]!, /Checks: Read and write/)
+  assert.deepEqual(told, [])
 })
 
 const reviewsDown = (status: number, down = { on: true }) => ({ down, gh: fakeGithub({ refuse: (method, path) => down.on && method === 'POST' && path.endsWith('/reviews') ? status : undefined }) })

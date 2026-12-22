@@ -18,7 +18,6 @@ const cases: [string, string][] = [
   [L.githubMergeRefused('acme/app#7', '405 Pull Request is not mergeable', 'https://gh/pr'), 'Kage approved release acme/app#7 but could not merge it: 405 Pull Request is not mergeable. Merge it by hand: https://gh/pr'],
   [L.githubCommentFailed('acme/app#7', 'Error: no installation'), 'Kage could not post on acme/app#7 (Error: no installation). The fix session\'s report is in kage logs.'],
   [L.githubFixSpent('alok', 3), '@alok Kage tried 3 fixes and this pull request is still stuck, so Kage stopped. It needs you.'],
-  [L.githubChecksDenied(), 'Kage approves pull requests, but GitHub refused its Kage policy check, so agents cannot read why a pull request waits. Give the GitHub App Checks: Read and write, then accept the new permission on each org.'],
   [L.githubBadPolicy('acme/policies kage-approve.json is not valid JSON'), 'Kage approves nothing under a broken policy file until it is fixed: acme/policies kage-approve.json is not valid JSON'],
   [L.githubStillFailing(['acme/app#7', 'acme/web#3'], 'Error: GitHub answered 502 to POST /repos/acme/app/pulls/7/reviews'), 'GitHub kept failing for 15 minutes (Error: GitHub answered 502 to POST /repos/acme/app/pulls/7/reviews), so Kage has not approved acme/app#7, acme/web#3. The next push or finished check tries again.'],
   [L.githubFailed('x'.repeat(130)), `A GitHub event failed here (${'x'.repeat(120)}). It runs again if Kage restarts within 10 minutes; otherwise redeliver it from the app's Advanced page on GitHub.`],
