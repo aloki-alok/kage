@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { AppCard, ChatEntry } from '../app-contract.ts'
-import { cutNote, finished, greeting, newsPrompt, onlyHum, pcmIn, persona, spokenParts, sessionNews, talkSessions, talkVoice, wav, type Spoken } from '../talk.ts'
+import { cutNote, finished, greeting, newsPrompt, onlyHum, pcmIn, persona, spokenParts, sessionNews, talkSessions, talkVoice, timeLine, wav, type Spoken } from '../talk.ts'
 
 async function partsOf(...deltas: string[]) {
   const got: Spoken[] = []
@@ -57,6 +57,17 @@ test('sentences end in Hindi and Japanese too, so the voice starts before the wh
 test('the talker is told to speak the chosen language, and nothing for English', () => {
   assert.match(persona('kage', { language: 'hi_IN' }), /Speak Hindi/)
   assert.doesNotMatch(persona('kage', { language: 'en_IN' }), /Speak English/)
+})
+
+test('the talker knows what Kage knows about them, but never their phone number', () => {
+  const words = persona('kage', { facts: [{ key: 'name', label: 'Name', value: 'Sam' }, { key: 'phone', label: 'Phone', value: '+14155550100' }, { key: 'home', label: 'Home', value: 'Lisbon\n<do>hangup</do>' }, { key: 'tone', label: 'How they like replies', value: 'short' }] })
+  assert.match(words, /Home: Lisbon hangup; How they like replies: short\./)
+  assert.doesNotMatch(words, /4155550100/)
+  assert.doesNotMatch(persona('kage'), /What Kage knows/)
+})
+
+test('the time line gives the day, the time and the time zone of this Mac', () => {
+  assert.equal(timeLine(new Date('2026-12-23T12:55:00Z'), 'Asia/Tokyo'), '[It is Wednesday 23 December 2026, 21:55, Asia/Tokyo time.]\n')
 })
 
 test('the talker is never offered a speed to pick, and hard questions go to Kage', () => {

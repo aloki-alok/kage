@@ -9,7 +9,9 @@ const quiet = new AbortController().signal
 function setup(answers: Record<string, string>, over: { heard?: string; news?: News; refuse?: string; full?: boolean; hear?: () => Promise<string>; mute?: string; held?: boolean; stopped?: boolean; waitForNews?: (signal: AbortSignal) => Promise<undefined> } = {}) {
   const prompts: string[] = [], tasks: string[][] = [], events: TalkEvent[] = []
   let release: (() => void) | undefined
+  const clock = { at: new Date(2026, 11, 23, 12, 0) }
   const line = talkLine({
+    now: () => clock.at,
     hear: over.hear ?? (async () => over.heard ?? 'hello'),
     brain: {
       async *think(text, signal) {
@@ -27,7 +29,7 @@ function setup(answers: Record<string, string>, over: { heard?: string; news?: N
     cap: { full: () => over.full ?? false, add: () => {} },
   })
   const tell = (e: TalkEvent) => { if (!('used' in e)) events.push(e) }
-  return { line, over, prompts, tasks, events, tell, release: () => release?.() }
+  return { line, clock, over, prompts, tasks, events, tell, release: () => release?.() }
 }
 const clip = Buffer.alloc(4)
 
@@ -36,6 +38,17 @@ test('a spoken request is heard, answered out loud and handed to Kage', async ()
   await s.line.turn(clip, '', s.tell, quiet)
   assert.deepEqual(s.events, [{ heard: 'check my mail' }, { say: 'On it.', n: 0 }, { pcm: Buffer.from('On it.').toString('base64') }, { task: 'Read my mail' }])
   assert.deepEqual(s.tasks, [['Read my mail', 'check my mail']])
+})
+
+test('the time is told again with every greeting, answer and result, so a long talk never works from an old one', async () => {
+  const s = setup({}, { heard: 'hello', news: { texts: ['ok'], cards: [] } })
+  s.clock.at = new Date(2026, 11, 23, 23, 58)
+  await s.line.start(s.tell, quiet)
+  s.clock.at = new Date(2026, 11, 24, 0, 3)
+  await s.line.turn(clip, '', s.tell, quiet)
+  s.clock.at = new Date(2026, 11, 24, 0, 9)
+  await s.line.news(s.tell, quiet)
+  assert.deepEqual(s.prompts.map(p => /^\[It is \w+ (\d+) .*?, (\d\d:\d\d)/.exec(p)?.slice(1).join(' ')), ['23 23:58', '24 00:03', '24 00:09'])
 })
 
 test('news is spoken, and text inside a result can never start a task', async () => {

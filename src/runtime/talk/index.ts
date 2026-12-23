@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { hourCap, readBody } from '../../connectors/webhook.ts'
 import type { Config } from '../../core/config.ts'
-import { persona, talkVoice, wav, type TalkEvent, type TalkStep } from '../../core/talk.ts'
+import { persona, talkVoice, wav, type TalkEvent, type TalkFact, type TalkStep } from '../../core/talk.ts'
 import { TALK_DEFAULTS, type TalkVoice } from '../../core/talk-options.ts'
 import { HUB_GONE } from '../hub-client.ts'
 import { openBrain } from './brain.ts'
@@ -63,14 +63,14 @@ function talkParts(o: Options) {
     mkdirSync(o.room, { recursive: true, mode: 0o700 })
     const { talk, name, claudeToken } = o.settings()
     if (talk.on === false) throw new Error('Voice is off. Turn it on in Settings.')
-    const opening = [openDesk(o.ask, key), o.ask<{ owner?: { name?: string | null } }>({ type: 'settings' }), wake(talk, note)] as const
+    const opening = [openDesk(o.ask, key), o.ask<{ owner?: { name?: string | null }; profile?: TalkFact[] }>({ type: 'settings' }), wake(talk, note)] as const
     await Promise.allSettled(opening)
     const [desk, profile, ear] = await Promise.all(opening)
     const perHour = talk.perHour ?? TALK_DEFAULTS.perHour
     const cap = caps.get(perHour) ?? hourCap(perHour)
     caps.set(perHour, cap)
     const env = { ...Object.fromEntries(CLAUDE_ENV.flatMap(k => process.env[k] ? [[k, process.env[k]]] : [])), PATH: `${process.env.PATH ?? ''}:${process.env.HOME}/.local/bin:/opt/homebrew/bin:/usr/local/bin`, ...claudeToken && { CLAUDE_CODE_OAUTH_TOKEN: claudeToken } }
-    return { hear: ear.hear, speak: speakAs(talk), desk, cap, brain: openBrain({ cwd: o.room, model: () => o.settings().talk.model ?? TALK_DEFAULTS.model, system: persona(name, { owner: profile.owner?.name ?? undefined, language: talk.language }), env }) }
+    return { hear: ear.hear, speak: speakAs(talk), desk, cap, brain: openBrain({ cwd: o.room, model: () => o.settings().talk.model ?? TALK_DEFAULTS.model, system: persona(name, { owner: profile.owner?.name ?? undefined, language: talk.language, facts: profile.profile }), env }) }
   }
   return { open, close, sample, stopWaiting() { waiting.abort(); waiting = new AbortController() } }
 }

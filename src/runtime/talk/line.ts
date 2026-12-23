@@ -1,10 +1,10 @@
 import { setTimeout as sleep } from 'node:timers/promises'
-import { TASK_CUT_NOTE, cutNote, greeting, newsPrompt, onlyHum, sessionNews, spokenParts, type SessionLine, type TalkEvent } from '../../core/talk.ts'
+import { TASK_CUT_NOTE, cutNote, greeting, newsPrompt, onlyHum, sessionNews, spokenParts, timeLine, type SessionLine, type TalkEvent } from '../../core/talk.ts'
 import type { Brain } from './brain.ts'
 import type { Desk } from './desk.ts'
 import { newsBox } from './newsbox.ts'
 
-export type Parts = { hear: (pcm: Buffer) => Promise<string>; brain: Brain; speak: (text: string, signal: AbortSignal) => AsyncIterable<Buffer>; desk: Desk; cap: { full: (now: number) => boolean; add: (now: number) => void } }
+export type Parts = { now?: () => Date; hear: (pcm: Buffer) => Promise<string>; brain: Brain; speak: (text: string, signal: AbortSignal) => AsyncIterable<Buffer>; desk: Desk; cap: { full: (now: number) => boolean; add: (now: number) => void } }
 type Tell = (e: TalkEvent) => void
 type Ask = { prompt: string; lines?: SessionLine[]; tell: Tell; signal: AbortSignal; heard?: string }
 
@@ -41,7 +41,7 @@ function talker(o: Parts, over: AbortSignal) {
     said = lines
     taskOpen = heard !== undefined
     if (o.brain.fresh()) known.clear()
-    for await (const part of spokenParts(o.brain.think(`${sessionNews(sessions, known)}${prompt}`, signal))) {
+    for await (const part of spokenParts(o.brain.think(`${timeLine(o.now?.() ?? new Date())}${sessionNews(sessions, known)}${prompt}`, signal))) {
       if (signal.aborted) return
       for (const s of sessions) known.set(s.n, s.text)
       if ('say' in part) {
