@@ -67,3 +67,21 @@ test('a delete runs only after a yes on its card', async () => {
   assert.equal((await yes.act({ action: 'delete', key: 'a' })).isError, undefined)
   assert.ok((await setup().act({ action: 'delete', key: 'a' })).isError)
 })
+
+test('from WhatsApp every change to the owner\'s work waits for a card, and a window change does not', async () => {
+  for (const [action, more] of [['stop_chat', { key: 'a' }], ['run_job', { id: 'j1' }], ['dismiss', { key: 'a', when: 'now' }]] as const) {
+    const t = setup({ channel: 'whatsapp' })
+    await t.act({ action, ...more })
+    assert.deepEqual(t.did, [], action)
+  }
+  const t = setup({ channel: 'whatsapp' })
+  await t.act({ action: 'window', window: { do: 'theme', value: 'dark' } })
+  assert.equal(t.did.length, 1)
+})
+
+test('a delete from WhatsApp asks once', async () => {
+  const t = setup({ channel: 'whatsapp', yes: true })
+  await t.act({ action: 'delete', key: 'a' })
+  assert.equal(t.cards.length, 1)
+  assert.equal(t.did.length, 1)
+})

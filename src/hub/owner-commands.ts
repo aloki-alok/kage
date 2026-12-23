@@ -129,7 +129,7 @@ function tell(o: Options, asked: string, text: string, where: TypedIn, { files, 
     meta: { channel: chat, thread_ts: thread ?? '', place: c.place, permalink: '' },
     origin: { channel: chat, ts: '' },
   })
-  const task: Task = what === undefined && quote === undefined ? to : { ...to, oneAnswer: true }
+  const task: Task = what === undefined && quote === undefined ? to : { ...to, oneAnswer: true, ...what !== undefined && { answers: what } }
   log('tell', c.place)
   closedTo(key, task)
   noteTrust(key, task)

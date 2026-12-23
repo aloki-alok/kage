@@ -15,7 +15,7 @@ export function trustHub(o: Options) {
   const now = () => o.now?.() ?? Date.now()
   function learn(key: string, t: Task) {
     const words = ownerWords(t.content)
-    const asks = words === undefined ? [] : openTypedAsks(o.ledgers.text('waiting'), key)
+    const asks = words === undefined ? [] : openTypedAsks(o.ledgers.text('waiting'), key).filter(a => !t.oneAnswer || a.what === t.answers)
     if (!asks.length) return
     const lines = answerLines(asks, words!)
     for (const a of asks) {

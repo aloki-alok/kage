@@ -40,7 +40,7 @@ function Answers({ d, acting, armed }: { d: Decision } & Guard) {
   if (d.buttons) return <div className={styles.buttons}>{d.answers.map((a, i) => <Button key={a.label} tone={a.tone ?? (i === 0 ? 'default' : 'outline')} size="sm" busy={d.busy === a.label} disabled={waiting && d.busy !== a.label} onClick={event => { if (armed(event.detail > 0)) answer(a.label); }}>{a.label}</Button>)}</div>;
   return (
     <div className={styles.choices}>
-      {d.answers.map(a => <button key={a.label} type="button" className={styles.choice} disabled={waiting} aria-busy={d.busy === a.label || undefined} onClick={() => answer(a.label)}><span>{a.label}</span>{d.busy === a.label && <i>Sending</i>}</button>)}
+      {d.answers.map(a => <button key={a.label} type="button" className={styles.choice} disabled={waiting} aria-busy={d.busy === a.label || undefined} onClick={event => { if (armed(event.detail > 0)) answer(a.label); }}><span>{a.label}</span>{d.busy === a.label && <i>Sending</i>}</button>)}
       {d.ownWords && <OwnWords words={d.ownWords} busy={waiting} acting={acting} />}
     </div>
   );

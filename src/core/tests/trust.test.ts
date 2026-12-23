@@ -73,7 +73,7 @@ describe('typed asks in the waiting ledger', () => {
     '2026-11-25T00:00:02.000Z\topen\tC2:6.6\tlink\tOther?\tprod-read\tdb.example.test\tUTEAM0002\tgo',
   ].join('\n')
   test('only typed asks of the thread come back, with the would-decide', () => {
-    assert.deepEqual(openTypedAsks(tsv, 'C1:5.5'), [{ thread: 'C1:5.5', who: 'UTEAM0001', kind: 'prod-read', reach: 'db.example.test', would: 'ask' }])
+    assert.deepEqual(openTypedAsks(tsv, 'C1:5.5'), [{ thread: 'C1:5.5', who: 'UTEAM0001', kind: 'prod-read', reach: 'db.example.test', would: 'ask', what: 'Read prod?' }])
   })
 })
 

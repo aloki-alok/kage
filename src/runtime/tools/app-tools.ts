@@ -17,12 +17,12 @@ async function press(c: ToolContext, app: AppHand, h: Hand): Promise<Result> {
   const asks = c.ownerAsks()
   if (speaksForOwner(h.action)) {
     if (!h.quote || !saidIt(h.quote, asks.map(t => t.said))) return no(`refused: ${h.action} speaks for the owner, so quote must be their own words from this task, copied exactly: the whole message, or 12 characters or more of it. If they did not ask for this, ask them first.`)
-    const phone = asks.some(t => t.meta.channel === 'whatsapp') && await cardForPhone(c, 'app_do', `${h.action} ${h.key ?? ''}: ${h.text ?? ''}`, { ...h })
-    if (phone) return phone
   }
   const chat = h.action === 'delete' ? await app.chat(h.key ?? '') : undefined
   if (h.action === 'delete' && !chat?.archived) return no(chat ? 'not done: archive that chat first, then delete it' : `not done: no chat has the key ${h.key}`)
   const card = cardFor(h, chat?.title)
+  const phone = !card && h.action !== 'window' && asks.some(t => t.meta.channel === 'whatsapp') && await cardForPhone(c, 'app_do', `${h.action} ${h.key ?? h.id ?? h.name ?? h.connector ?? ''}: ${h.text ?? ''}`, { ...h })
+  if (phone) return phone
   if (card) {
     if (!c.o.approve) return no(`refused: ${h.action} needs the owner's yes on a card, and this session cannot show one.`)
     if (!await c.o.approve('app_do', card, { ...h })) return no('The owner said no. Nothing changed.')

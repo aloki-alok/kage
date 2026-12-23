@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { spokenTask } from '../../core/talk.ts'
 import { ownerCommands } from '../owner-commands.ts'
 
 test("kage say posts a new message to the DM with Kage, and a reply only into the DM or a thread Kage works in", async () => {
@@ -265,4 +266,13 @@ test('accepted app commitments keep their original chat and omit repeated sends 
   failed.c.start(line)
   failed.c.tell('dm', line, 'app')
   assert.equal(failed.promises.length, 0)
+})
+
+test('a card answer carries the question it names, and a spoken request carries what was heard', () => {
+  const o = owner({ threads: { 'mac:m1': { connector: 'mac', chat: 'm1', kind: 'chat' } } })
+  o.c.tell('mac:m1', 'Yes', 'card', undefined, { what: 'Which day?' })
+  o.c.tell('mac:m1', spokenTask('Pin the billing chat.', 'can you pin billing'), 'app')
+  const [card, voice] = o.tasks as { answers?: string; said?: string }[]
+  assert.equal(card!.answers, 'Which day?')
+  assert.equal(voice!.said, 'can you pin billing')
 })

@@ -11,7 +11,7 @@ const ME = '15550000001@c.us', FRIEND = '15550000002@c.us'
 let port = 41000 + Math.floor(Math.random() * 2000)
 
 function wa() {
-  const calls: string[] = [], tasks: { chat: string; content: string; source?: string }[] = [], told: string[] = [], answers: unknown[] = [], handled: string[] = []
+  const calls: string[] = [], tasks: { chat: string; content: string; said: string; source?: string }[] = [], told: string[] = [], answers: unknown[] = [], handled: string[] = []
   mock.method(globalThis, 'fetch', async (url: string) => {
     const path = String(url).replace('http://waha.test.invalid', '')
     calls.push(path)
@@ -38,6 +38,7 @@ test("the owner's tag in a chat becomes one task that quotes the chat, and its s
   await s.w.replay('wa:m1', msg({}))
   assert.equal(s.tasks.length, 1)
   assert.equal(s.tasks[0]!.chat, FRIEND)
+  assert.equal(s.tasks[0]!.said, 'book it')
   assert.equal(s.tasks[0]!.source, 'wa:m1')
   assert.match(s.tasks[0]!.content, /^WhatsApp task from Ryu \(their own message in WhatsApp chat [^)]+\): book it$/m)
   assert.match(s.tasks[0]!.content, /^> \[them\] are we still on for friday$/m)

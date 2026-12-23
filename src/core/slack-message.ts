@@ -1,5 +1,8 @@
 
 import { appEntry } from './registry.ts'
+import { HEARD_BY_SIRI, withoutQuotes } from './task.ts'
+
+export const SIDE_RE = /^side:\s*/i
 
 export type SlackMessage = {
   channel: string
@@ -53,4 +56,10 @@ export function postText(m: Pick<SlackMessage, 'text' | 'attachments' | 'blocks'
     return own.length ? own : [a.fallback ?? '']
   }), ...blockStrings(m.blocks)]
   return [...new Set(parts.flatMap(p => p.split('\n')).map(l => l.trimEnd()).filter(Boolean))].join('\n')
+}
+
+export function slackSaid(text: string, bot: { id: string; name: string }): string {
+  const typed = text.replace(agentTag(bot.id, bot.name), '').trim()
+  if (typed.startsWith(HEARD_BY_SIRI)) return typed.slice(HEARD_BY_SIRI.length).split('\n')[0]!.trim()
+  return withoutQuotes(typed.replace(SIDE_RE, ''))
 }

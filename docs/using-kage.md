@@ -148,7 +148,7 @@ Ask in any chat, or out loud on a call. Kage can do what the buttons in the Kage
 
 Three limits hold:
 
-- **Only your own words count.** A teammate's message, an email, a web page or a scheduled job cannot make Kage press anything. When Kage answers or writes for you, it must quote the words you used, and the chat that gets the message sees that Kage passed it on.
+- **Only your own words count.** A teammate's message, an email, a web page or a scheduled job cannot make Kage press anything. When Kage answers or writes for you, it must quote the words you used, and the chat that gets the message sees that Kage passed it on. Text you quote, forward or paste in a code block does not count as yours. From WhatsApp, each change waits for your yes on a card, except changes to what the app shows.
 - **An approval is always your own click.** Kage cannot answer an approval card or a question that grants a standing permission. Keys and sign-ins are yours to type.
 - **Deleting a chat or disconnecting a connector asks you first,** on a card.
 
