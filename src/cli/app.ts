@@ -4,10 +4,10 @@ import { existsSync, openSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
-import { APP_BRIDGE_MARK, APP_PORT } from '../core/app-contract.ts'
+import { APP_PORT } from '../core/app-contract.ts'
 import { appWindowCommand, CHROME_MAC } from '../core/app-window.ts'
 import { appBridge } from '../runtime/app-bridge.ts'
-import { ensureAppBuilt } from '../runtime/app-build.ts'
+import { codeOf, ensureAppBuilt, portHolder, type PortHolder } from '../runtime/app-build.ts'
 import { askSocket } from '../runtime/hub-client.ts'
 import { appToken, readOwnerKey } from '../runtime/owner-key.ts'
 import { DIR, HUB_LOG, SOCK, notRunning, settings } from './home.ts'
@@ -41,11 +41,17 @@ const ownEnv = (...keys: string[]) => Object.fromEntries(keys.flatMap(k => (proc
 
 const said = (r: Reached) => (typeof r === 'string' ? 'nothing' : String(r.status))
 
-async function whoHoldsPort(): Promise<'bridge' | 'other' | 'nobody'> {
+async function whoHoldsPort(): Promise<PortHolder> {
   const ping = await reach('GET', '/api/ping')
   if (ping === 'nobody') return 'nobody'
   if (ping === 'mute') return 'other'
-  return (await ping.text()) === JSON.stringify({ app: APP_BRIDGE_MARK }) ? 'bridge' : 'other'
+  return portHolder(await ping.text(), codeOf(HERE))
+}
+
+async function endOldBridge() {
+  await reach('POST', '/stop', FROM_OWNER)
+  for (let tries = 0; tries < 30 && await whoHoldsPort() !== 'nobody'; tries++) await sleep(100)
+  return whoHoldsPort()
 }
 
 async function startBridge() {
@@ -82,7 +88,7 @@ async function signedInUrl() {
   const built = ensureAppBuilt(APP, buildStep)
   if ('failed' in built) die(`I could not build the app page: ${built.failed}. Its output is above.`)
   if (!existsSync(join(DIST, 'index.html'))) die('The app page is missing from this install. Run the install line again, then kage app.')
-  const holder = await whoHoldsPort()
+  const found = await whoHoldsPort(), holder = found === 'old bridge' ? await endOldBridge() : found
   if (holder === 'other') die(PORT_TAKEN)
   if (holder === 'nobody') await startBridge()
   const minted = await reach('POST', '/mint', FROM_OWNER)
@@ -118,7 +124,7 @@ function talkSettings() {
 }
 
 function serve() {
-  const bridge = appBridge({ port: PORT, sock: SOCK, ownerKey: KEY, dist: DIST, files: join(DIR, 'files'), onStop: quit, talk: { room: join(DIR, 'talk'), settings: talkSettings } })
+  const bridge = appBridge({ port: PORT, sock: SOCK, ownerKey: KEY, dist: DIST, code: codeOf(HERE), files: join(DIR, 'files'), onStop: quit, talk: { room: join(DIR, 'talk'), settings: talkSettings } })
   process.once('SIGTERM', quit)
   process.once('SIGINT', quit)
   function quit() { bridge.close(); process.exit(0) }

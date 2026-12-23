@@ -1,6 +1,7 @@
-import { createHash } from 'node:crypto'
+import { createHash, type Hash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
+import { APP_BRIDGE_MARK } from '../core/app-contract.ts'
 
 type RunNpm = (args: string[]) => boolean
 type AppBuild = { ready: true } | { failed: string }
@@ -8,6 +9,25 @@ type AppBuild = { ready: true } | { failed: string }
 const NOT_SOURCE = new Set(['node_modules', 'dist'])
 const BUILT_FROM = '.built-from'
 const BUNDLED_FROM_OUTSIDE = join('..', 'src', 'core', 'app-contract.ts')
+
+function hashClosure(hash: Hash, from: string, entry: string) {
+  for (const path of importClosure(entry)) hash.update(relative(from, path)).update('\0').update(readFileSync(path)).update('\0')
+}
+
+export function codeOf(entry: string): string {
+  const hash = createHash('sha256')
+  hashClosure(hash, dirname(entry), entry)
+  return hash.digest('hex')
+}
+
+export type PortHolder = 'bridge' | 'old bridge' | 'other' | 'nobody'
+
+export function portHolder(ping: string, code: string): PortHolder {
+  let said: unknown
+  try { said = JSON.parse(ping) } catch (e) { if (e instanceof SyntaxError) return 'other'; throw e }
+  if (typeof said !== 'object' || said === null || !('app' in said) || said.app !== APP_BRIDGE_MARK) return 'other'
+  return 'code' in said && said.code === code ? 'bridge' : 'old bridge'
+}
 
 function sourceHash(appDir: string): string {
   const hash = createHash('sha256')
@@ -20,7 +40,7 @@ function sourceHash(appDir: string): string {
     }
   }
   walk('')
-  for (const path of importClosure(join(appDir, BUNDLED_FROM_OUTSIDE))) hash.update(relative(appDir, path)).update('\0').update(readFileSync(path)).update('\0')
+  hashClosure(hash, appDir, join(appDir, BUNDLED_FROM_OUTSIDE))
   return hash.digest('hex')
 }
 

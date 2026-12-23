@@ -147,7 +147,7 @@ test('the page is served from the built folder with headers that keep it in its 
 
 test('ping says it is the bridge, so kage app can tell it from another program on the port', async t => {
   const { port } = await setup(t)
-  assert.deepEqual(JSON.parse((await call(port, 'GET', '/api/ping')).body), { app: 'kage-app-bridge' })
+  assert.deepEqual(JSON.parse((await call(port, 'GET', '/api/ping')).body), { app: 'kage-app-bridge', code: 'test-code' })
 })
 
 test('the hub being down gets 503, not a crash', async t => {
