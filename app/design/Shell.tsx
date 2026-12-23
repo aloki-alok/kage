@@ -1,14 +1,13 @@
 import type { ReactNode } from 'react';
 import type { Accent } from './accent.ts';
-import type { IconName } from './icons.ts';
 import { Icon } from './Icon.tsx';
 import { Frame, type Edge } from './Frame.tsx';
 import { IconButton } from './Button.tsx';
-import { ChatHead, Column, ComposerDock, DrawerOnly } from './Thread.tsx';
+import { ChatHead, Column, ComposerDock, DrawerOnly, type HeadIcon } from './Thread.tsx';
 
 export type SideParts = { body: ReactNode; hidden?: boolean; onShow?: () => void; onHide?: () => void; edge?: Edge };
 
-type ShellProps = { side: SideParts; title?: string | undefined; sub?: ReactNode; tools?: ReactNode; onDetails?: (() => void) | undefined; children: ReactNode; composer?: ReactNode; accent?: Accent | undefined; icon?: IconName | undefined };
+type ShellProps = { side: SideParts; title?: string | undefined; sub?: ReactNode; tools?: ReactNode; onDetails?: (() => void) | undefined; children: ReactNode; composer?: ReactNode; accent?: Accent | undefined; icon?: HeadIcon | undefined };
 
 export function Shell({ side, title, sub, tools, onDetails, children, composer, accent, icon }: ShellProps) {
   const lead = side.hidden && side.onShow ? <DrawerOnly><IconButton label="Show the sidebar" onClick={side.onShow}><Icon name="side" size={18} /></IconButton></DrawerOnly> : undefined;

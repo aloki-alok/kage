@@ -54,7 +54,7 @@ export function TalkPage({ at }: { at: 'home' | 'away' | 'settings' }) {
   if (at === 'settings') return <><SettingsPage kind="full" />{floating}</>;
   return (
     <>
-      <Shell side={side} tools={<Menu items={lookMenu(key, away ? icon : undefined, () => redraw(n => n + 1))} trigger={<IconButton label="More"><Icon name="dots" size={18} /></IconButton>} />} title={away ? other : 'Kage'} accent={accentOf(key)} icon={away ? icon : undefined} {...(away && { onDetails: () => setDetails(true) })} composer={<>{docked}<Composer value={draft} placeholder="Message Kage" onChange={setDraft} onSend={() => { setDraft(''); setAway(!away); }} onTalk={on ? undefined : talk.start.bind(undefined, MAIN_CHAT, 'the main chat')} /></>}>
+      <Shell side={side} tools={<Menu items={lookMenu(key, away ? icon : undefined, () => redraw(n => n + 1))} trigger={<IconButton label="More"><Icon name="dots" size={18} /></IconButton>} />} title={away ? other : 'Kage'} accent={accentOf(key)} icon={away ? icon : 'kage'} onDetails={() => setDetails(true)} composer={<>{docked}<Composer value={draft} placeholder="Message Kage" onChange={setDraft} onSend={() => { setDraft(''); setAway(!away); }} onTalk={on ? undefined : talk.start.bind(undefined, MAIN_CHAT, 'the main chat')} /></>}>
         {crowd && Array.from({ length: 12 }, (_, i) => <Prose key={i}><p>Earlier line {i + 1}. The carrier returned errors, and the dialer gives up after one retry.</p></Prose>)}
         <Bubble>Why did so many calls drop on Tuesday afternoon?</Bubble>
         <Prose><p>The carrier returned errors from 13:50 to 15:10, and the dialer gives up after one retry. Raising the retry count to 3 fixes it.</p><p data-last>Want me to open the change?</p></Prose>
