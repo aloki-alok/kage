@@ -1,10 +1,11 @@
+import { APP_GONE, SIGNED_OUT } from './words.ts';
 export type UploadRead = { ref: string } | { why: string };
 
-const CLOSED = 'The app stopped. Run kage app in your terminal to open it again.';
+const CLOSED = APP_GONE;
 
 export function readUpload(status: number, body: unknown): UploadRead {
   if (status === 200 && typeof body === 'object' && body !== null && 'ref' in body && typeof body.ref === 'string') return { ref: body.ref };
-  if (status === 401) return { why: 'Signed out. Run kage app in your terminal to sign in again.' };
+  if (status === 401) return { why: SIGNED_OUT };
   if (status === 413) return { why: 'That file is over the 25 MB limit.' };
   return { why: 'That file could not be saved. Try again.' };
 }

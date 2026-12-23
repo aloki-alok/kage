@@ -8,6 +8,19 @@ import { field, parsed } from './json.ts'
 const SOURCE = `${import.meta.dirname}/ear.swift`
 export const MIC_RATE = 16_000
 
+const SLOW_MS = 4_000
+const GIVE_UP_MS = 60_000
+const NOT_HERE_YET = 'This Mac has not finished downloading that language from Apple. Check the internet, then try again in a few minutes, or pick another language in Settings.'
+
+export async function firstWords<T>(ready: Promise<T>, note: (text: string) => void, { slowMs = SLOW_MS, giveUpMs = GIVE_UP_MS } = {}): Promise<T> {
+  const slow = setTimeout(() => note('Downloading this language from Apple. Only the first time is slow'), slowMs)
+  let late: ReturnType<typeof setTimeout> | undefined
+  const tooLate = new Promise<never>((_, fail) => { late = setTimeout(() => fail(new Error(NOT_HERE_YET)), giveUpMs) })
+  try { return await Promise.race([ready, tooLate]) } catch (e) {
+    throw e instanceof Error && e.message.includes('asset unavailable') ? new Error(NOT_HERE_YET) : e
+  } finally { clearTimeout(slow); clearTimeout(late) }
+}
+
 const shownToCaller = () => undefined
 
 async function build(binary: string) {
@@ -18,7 +31,7 @@ async function build(binary: string) {
   })
 }
 
-export async function openEar(room: string, language: string | undefined, quit: AbortSignal) {
+export async function openEar(room: string, language: string | undefined, quit: AbortSignal, note: (text: string) => void) {
   if (process.platform !== 'darwin') throw new Error('Voice works on a Mac only for now.')
   const binary = `${room}/ear`, clip = `${room}/clip-${crypto.randomUUID()}.wav`
   await build(binary)
@@ -45,6 +58,6 @@ export async function openEar(room: string, language: string | undefined, quit: 
     last = turn.catch(shownToCaller)
     return turn
   }
-  await hear(Buffer.alloc(MIC_RATE * 2)).catch((e: unknown) => { p.kill(); throw e })
+  await firstWords(hear(Buffer.alloc(MIC_RATE * 2)), note).catch((e: unknown) => { p.kill(); throw e })
   return { hear, alive: () => !gone, close: () => { p.kill() } }
 }

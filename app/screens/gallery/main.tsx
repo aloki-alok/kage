@@ -3,7 +3,8 @@ import type { ReactNode } from 'react';
 import '../../design/tokens.css';
 import { TooltipProvider } from '../../design/Tooltip.tsx';
 import { connectorList } from './fixtures.ts';
-import { ConnectorsPage, DetailsPage, SettingsPage } from './FormPages.tsx';
+import { ConnectorsPage, DownPage, DetailsPage, SettingsPage } from './FormPages.tsx';
+import { TalkPage } from './TalkPage.tsx';
 import { FirstRunPage, NewChatPage, PalettePage, WhatsappPage } from './OverlayPages.tsx';
 
 const PAGES: Record<string, () => ReactNode> = {
@@ -27,6 +28,10 @@ const PAGES: Record<string, () => ReactNode> = {
   'details-kagelet': () => <DetailsPage kind="kagelet" />,
   'details-inbox': () => <DetailsPage kind="inbox" />,
   palette: () => <PalettePage />,
+  down: () => <DownPage />,
+  talk: () => <TalkPage at="home" />,
+  'talk-away': () => <TalkPage at="away" />,
+  'talk-settings': () => <TalkPage at="settings" />,
 };
 
 const params = new URLSearchParams(location.search);

@@ -1,13 +1,15 @@
-import type { CSSProperties, ReactNode } from 'react';
+import { useRef, type CSSProperties, type ReactNode } from 'react';
+import { leftOf, useRoom } from './room.ts';
 import { useDrawerSwipe } from './useDrawerSwipe.ts';
 import { useEdgeDrag, type Edge } from './useEdgeDrag.ts';
 import { SIDE_NARROWEST, SIDE_WIDEST } from './side-width.ts';
 import { Tooltip } from './Tooltip.tsx';
+import type { Accent } from './accent.ts';
 import styles from './Frame.module.css';
 
 export type { Edge } from './useEdgeDrag.ts';
 
-type FrameProps = { side: ReactNode; children: ReactNode; sideOpen?: boolean; onSideClose?: () => void; edge?: Edge };
+type FrameProps = { accent?: Accent | undefined; side: ReactNode; children: ReactNode; sideOpen?: boolean; onSideClose?: () => void; edge?: Edge };
 
 function EdgeHandle({ edge }: { edge: Edge }) {
   const drag = useEdgeDrag(edge);
@@ -22,8 +24,10 @@ function EdgeHandle({ edge }: { edge: Edge }) {
   );
 }
 
-export function Frame({ side, children, sideOpen, onSideClose, edge }: FrameProps) {
+export function Frame({ side, children, sideOpen, onSideClose, edge, accent }: FrameProps) {
   const swipe = useDrawerSwipe(sideOpen ? onSideClose : undefined);
+  const main = useRef<HTMLElement>(null);
+  useRoom(main, '--main-left', leftOf);
   const swiping = swipe.shift !== undefined;
   const style = edge && ({ '--side-w': `${edge.side.width}px` } as CSSProperties);
   return (
@@ -31,7 +35,7 @@ export function Frame({ side, children, sideOpen, onSideClose, edge }: FrameProp
       <div ref={swipe.ref} className={styles.side} data-dragging={swiping || undefined} style={swiping ? { transform: `translateX(${swipe.shift}px)` } : undefined}>{side}</div>
       {edge && <EdgeHandle edge={edge} />}
       {onSideClose && <button type="button" className={styles.backdrop} aria-label="Close the sidebar" tabIndex={-1} onClick={onSideClose} />}
-      <main className={styles.main}>{children}</main>
+      <main ref={main} className={styles.main} data-accent={accent}>{children}</main>
     </div>
   );
 }

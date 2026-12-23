@@ -6,17 +6,17 @@ import type { TalkStep } from '../../../core/talk.ts'
 import { appTalk } from '../index.ts'
 import type { Parts } from '../line.ts'
 
-async function setup(t: TestContext, newsMs?: number) {
+async function setup(t: TestContext, { newsMs, lostMs }: { newsMs?: number; lostMs?: number } = {}) {
   const log = { opening: 0, mostOpening: 0, forgotten: [] as string[] }
   const parts = (key: string): Parts => ({
     hear: async () => 'hello',
     brain: { async *think() { yield `This is ${key}.` }, used: () => ({ answers: 0, read: 0, reused: 0, wrote: 0 }), fresh: () => false, forget: () => { log.forgotten.push(key) } },
     async *speak() { yield Buffer.alloc(2) },
-    desk: { recent: [], sessions: () => [], hand: async () => ({ key }), news: signal => new Promise(r => { signal.addEventListener('abort', () => r(undefined)) }) },
+    desk: { recent: [], open: { waiting: [], cards: [], reaches: [] }, sessions: () => [], hand: async () => ({ key }), news: signal => new Promise(r => { signal.addEventListener('abort', () => r(undefined)) }) },
     cap: { full: () => false, add: () => {} },
   })
   const talk = appTalk({
-    room: '/nowhere', lostMs: 60, newsMs, ask: async () => ({}) as never, settings: () => ({ talk: {}, name: 'kage' }),
+    room: '/nowhere', lostMs, newsMs, ask: async () => ({}) as never, settings: () => ({ talk: {}, name: 'kage' }),
     open: async key => {
       log.mostOpening = Math.max(log.mostOpening, ++log.opening)
       await new Promise(r => setTimeout(r, 20))
@@ -61,13 +61,13 @@ test('news that is still being waited for ends with the talk', async t => {
 })
 
 test('a quiet talk answers the wait for news in time, so the page never takes silence for a lost Kage', async t => {
-  const { step } = await setup(t, 30)
+  const { step } = await setup(t, { newsMs: 30 })
   await step('start?key=a&talk=first')
   assert.equal(await step('news?talk=first'), '{"end":true}\n')
 })
 
 test('a window that disappears without saying so ends its talk', async t => {
-  const { step, log } = await setup(t)
+  const { step, log } = await setup(t, { lostMs: 60 })
   await step('start?key=a&talk=first')
   const waiting = step('news?talk=first')
   await new Promise(r => setTimeout(r, 150))

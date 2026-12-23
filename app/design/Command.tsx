@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Dialog } from 'radix-ui';
-import { MagnifyingGlass } from '@phosphor-icons/react';
+import { Icon } from './Icon.tsx';
 import { filterCommands, groupCommands, moveActive, type CommandEntry } from './command-filter.ts';
 import { Kbd } from './Button.tsx';
+import { useDialogManners } from './dialog-manners.ts';
 import styles from './Command.module.css';
 
 export type CommandItem = CommandEntry & { shortcut?: string; onSelect: () => void };
@@ -35,7 +36,7 @@ export function CommandList({ items, filter = filterCommands, placeholder = 'Sea
   return (
     <div className={styles.command}>
       <div className={styles.search}>
-        <MagnifyingGlass size={16} aria-hidden="true" />
+        <Icon name="search" size={16} />
         <input className={styles.input} value={query} placeholder={placeholder} aria-label={placeholder} role="combobox" aria-expanded="true" aria-controls="command-list" aria-activedescendant={keys.activeItem && `command-${keys.activeItem.id}`} onChange={event => { setQuery(event.target.value); keys.setActive(0); }} onKeyDown={keys.onKey} />
       </div>
       <div className={styles.list} id="command-list" role="listbox" aria-label="Results" ref={keys.list} aria-busy={loading || undefined}>
@@ -60,11 +61,12 @@ export function CommandList({ items, filter = filterCommands, placeholder = 'Sea
 }
 
 export function CommandDialog({ open, onOpenChange, ...list }: ListProps & { open: boolean; onOpenChange: (open: boolean) => void }) {
+  const manners = useDialogManners();
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Overlay className={styles.scrim} />
-        <Dialog.Content className={styles.dialog} aria-describedby={undefined}>
+        <Dialog.Content className={styles.dialog} {...manners} aria-describedby={undefined}>
           <Dialog.Title className={styles.hidden}>Search</Dialog.Title>
           <CommandList {...list} />
         </Dialog.Content>

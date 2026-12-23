@@ -1,6 +1,6 @@
 import { NewChat } from './NewChat.tsx';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { APP_STREAMED, type AppCard } from '../../src/core/app-contract.ts';
+import { APP_STREAMED, MAIN_CHAT, type AppCard } from '../../src/core/app-contract.ts';
 import { notificationChat, notify, setBadge } from '../host/alerts.ts';
 import { alertBaseline, alertsBetween, badgeCount, noteAlert, runnerAlert } from '../hub-client/alerts.ts';
 import { noticePlan } from '../hub-client/notify-plan.ts';
@@ -23,7 +23,7 @@ import { FirstRun } from './FirstRun.tsx';
 import { useManage } from './useManage.ts';
 import { Toasts } from '../design/Overlays.tsx';
 import { ALERT_PREVIEWS, readPref, writePref } from '../host/prefs.ts';
-import { Settings } from './Settings.tsx';
+import { Settings, type Section } from './Settings.tsx';
 import { useSettings } from './useSettings.ts';
 import { useTalkDock } from './TalkDock.tsx';
 import { useTalk } from './useTalk.ts';
@@ -31,21 +31,23 @@ import type { SideRow } from '../hub-client/sidebar.ts';
 import { commandKey, onMac } from '../host/keys.ts';
 import { useSideLayout } from './useSideLayout.ts';
 import styles from './App.module.css';
+import { APP_GONE, SIGNED_OUT, wentWrong } from '../hub-client/words.ts';
+import { StartKage } from './StartKage.tsx';
 
-function Body({ health, trouble, checking, onRetry }: { health: Health | undefined; trouble?: string; checking: boolean; onRetry: () => void }) {
+export function Body({ health, trouble, checking, onRetry }: { health: Health | undefined; trouble?: string; checking: boolean; onRetry: () => void }) {
   if (!health) return <Skeleton lines={[55, 0, 95, 88, 92, 60]} />;
   switch (health.kind) {
     case 'signed-out':
-      return <EmptyState glyph="hi" lead="Open Kage from your terminal">Run <Kbd>kage app</Kbd> on this Mac.</EmptyState>;
+      return <EmptyState glyph="hi" lead="Open Kage again">Quit the Kage app and open it. In a browser, run <Kbd>kage app</Kbd>.</EmptyState>;
     case 'hub-down':
     case 'closed':
       return health.kind === 'hub-down'
-        ? <DownState title="Kage isn't running" line="Start it in Terminal, and this window picks it up on its own." chip={<CommandChip command="kage start" copy={copyText} />} checking={checking} onRetry={onRetry} />
-        : <DownState title="Kage stopped" line="Run kage app in Terminal to open it again. This window picks it up on its own." chip={<CommandChip command="kage app" copy={copyText} />} checking={checking} onRetry={onRetry} />;
+        ? <DownState title="Kage isn't running" line="Your chats are saved. Press Start Kage to carry on." chip={<StartKage onStarted={onRetry} />} checking={checking} onRetry={onRetry} />
+        : <DownState title="Kage stopped" line="Quit the Kage app and open it again. In a browser, run this in Terminal." chip={<CommandChip command="kage app" copy={copyText} />} checking={checking} onRetry={onRetry} />;
     case 'failed':
-      return <div className={styles.banner}><Banner onRetry={onRetry} retrying={checking}>Something went wrong ({health.status}). Try again, or run kage logs to see why.</Banner></div>;
+      return <div className={styles.banner}><Banner onRetry={onRetry} retrying={checking}>{wentWrong(health.status)}</Banner></div>;
     case 'ready':
-      if (trouble) return <div className={styles.banner}><Banner onRetry={onRetry} retrying={checking}>{trouble}. Try again, or run kage logs to see why.</Banner></div>;
+      if (trouble) return <div className={styles.banner}><Banner onRetry={onRetry} retrying={checking}>{trouble}. Kage keeps trying.</Banner></div>;
       return <Skeleton lines={[55, 0, 95, 88, 92, 60]} />;
   }
 }
@@ -61,6 +63,8 @@ function findRow(sidebar: Sidebar, id: string | undefined): SideRow | undefined 
   const lists = [[sidebar.pinned], sidebar.needs, ...sidebar.chats.map(g => g.rows), sidebar.jobs, sidebar.kagelets];
   return lists.flat().find(r => rowId(r) === id);
 }
+
+const rowWithKey = (sidebar: Sidebar, key: string) => [sidebar.pinned, ...sidebar.chats.flatMap(g => g.rows), ...sidebar.jobs, ...sidebar.kagelets, ...sidebar.archived].find(r => r.key === key || r.opens?.includes(key));
 
 function freshRow(sidebar: Sidebar, row: SideRow): SideRow {
   const id = rowId(row);
@@ -188,7 +192,7 @@ function useChatOpener(sidebar: Sidebar | undefined, waits: readonly Wait[], ope
   }, []);
   useEffect(() => {
     if (!sidebar || !pending) return;
-    const target = waitRow(waits.find(w => w.key === pending)) ?? [sidebar.pinned, ...sidebar.chats.flatMap(g => g.rows), ...sidebar.jobs, ...sidebar.kagelets, ...sidebar.archived].find(r => r.key === pending || r.opens?.includes(pending));
+    const target = waitRow(waits.find(w => w.key === pending)) ?? rowWithKey(sidebar, pending);
     if (!target) return;
     open(target);
     setPending(undefined);
@@ -216,6 +220,12 @@ function useSelectedRow(sidebar: Sidebar | undefined, complete: boolean) {
   return { row, setOpenRow };
 }
 
+function usePage() {
+  const [view, setView] = useState<'row' | 'connectors' | 'settings'>('row'), [section, setSection] = useState<Section>('you');
+  const openSettings = (at: Section = 'you') => { setSection(at); setView('settings'); };
+  return { view, setView, section, setSection, openSettings };
+}
+
 export function App() {
   const settings = useSettings(), { health, checking, trouble, check, onTrouble, onFine, retry, attempt } = useHealth();
   const { sidebar: raw, complete } = useLiveSidebar(health?.kind === 'ready', attempt, onTrouble, onFine);
@@ -224,16 +234,16 @@ export function App() {
   const cards = inboxCards ?? [];
   const waits = raw ? waitsOf(raw, raw.needs, cards) : [];
   const sidebar = raw;
-  const [view, setView] = useState<'row' | 'connectors' | 'settings'>('row');
+  const { view, setView, section, setSection, openSettings } = usePage();
   const ready = health?.kind === 'ready';
   const [openedChat] = useState(() => new URLSearchParams(location.search).has('open'));
   const [welcome, setWelcome] = useState<'preview' | 'review' | 'setup' | 'closed' | undefined>(() => new URLSearchParams(location.search).get('first-run') === 'preview' ? 'preview' : undefined);
   const layout = useSideLayout(view);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [creating, setCreating] = useState(false);
-  const newChat = () => { if (!showWelcome && ready) setCreating(true); };
+  const newChat = () => { if (showWelcome || !ready) return; layout.closeDrawer(); setCreating(true); };
   const manage = useManage();
-  const talk = useTalk(settings);
+  const talk = useTalk();
 
   const { row, setOpenRow } = useSelectedRow(sidebar, complete);
   const open = (next: SideRow & { opening?: true }) => { layout.closeDrawer(); setView('row'); setOpenRow(next); writePref('kage.open', rowId(next)); };
@@ -253,25 +263,25 @@ export function App() {
     setWelcome('closed');
     open(target);
   });
-  useSettingsShortcut(() => setView('settings'));
+  useSettingsShortcut(() => openSettings());
   const side = sideParts({
-    sidebar: sidebar ?? EMPTY, decisions: waits.length, complete: Boolean(sidebar) && complete, manage, onNew: newChat, onSearch: () => setPaletteOpen(true),
+    sidebar: sidebar ?? EMPTY, decisions: waits.length, complete: Boolean(sidebar) && complete, manage, onNew: newChat, ...(ready && settings.view.talk.on && !talk.view && !showWelcome && { onTalk: () => talk.start(MAIN_CHAT, 'the main chat') }), onSearch: () => setPaletteOpen(true),
     awayLabel: settings.view.away.on ? 'Away' : undefined, selected: view !== 'row' || !row ? undefined : rowId(row), onSelect: open,
-    ownerName: settings.view.ownerName, onSettings: () => setView('settings'), hidden: layout.hidden, onShow: () => layout.setHidden(false), onHide: () => layout.setHidden(true), edge: layout.edge,
+    ownerName: settings.view.ownerName, onSettings: () => openSettings(), hidden: layout.hidden, onShow: () => layout.setHidden(false), onHide: () => layout.setHidden(true), edge: layout.edge,
   });
 
-  const hubOffline = health?.kind === 'signed-out' ? 'The app is signed out. Run kage app in your terminal to sign in again.' : health?.kind === 'closed' ? 'The app stopped. Run kage app in your terminal to open it again.' : undefined;
-  const talkBar = useTalkDock(talk, { name: sidebar?.pinned.title ?? settings.view.kageName, chat: view === 'row' && row && sidebar ? chatKeyOf(row, sidebar.known) : undefined, mustEnd: Boolean(showWelcome) || (settings.loaded && !settings.loadFailed && !settings.view.talk.on) });
+  const hubOffline = health?.kind === 'signed-out' ? SIGNED_OUT : health?.kind === 'closed' ? APP_GONE : undefined;
+  const { docked: talkBar, floating } = useTalkDock(talk, { onSettings: () => openSettings('voice'), name: sidebar?.pinned.title ?? settings.view.kageName, chat: view === 'row' && row && sidebar ? chatKeyOf(row, sidebar.known) : undefined, archived: (sidebar?.archived ?? []).map(r => chatKeyOf(r, sidebar?.known ?? [])), mustEnd: Boolean(showWelcome) || (settings.loaded && !settings.loadFailed && !settings.view.talk.on), onBack: key => { const to = sidebar && rowWithKey(sidebar, key); if (to) open(to); } });
   const screen = (): ReactNode => {
   if (showWelcome) return <FirstRun initial={welcome === 'preview' ? undefined : settings.view} preview={welcome === 'preview'} review={welcome === 'review'} onDone={closeWelcome} />;
   if (ready && view === 'connectors') return <Connectors side={side} talkBar={talkBar} settings={settings} />;
-  if (ready && view === 'settings') return <Settings side={side} talkBar={talkBar} settings={settings} runner={runner} checking={checking} onCheck={check} onWelcome={setWelcome} />;
-  if (row && sidebar) return <ChatScreen side={side} manage={manage} row={row} sidebar={sidebar} asks={raw?.needs ?? []} cards={cards} notes={notes ?? []} names={names} onOpen={open} onAnswered={answered} onConnectors={() => setView('connectors')} runnerFix={runner.state === 'failing' ? runner.fix : undefined} hubOffline={hubOffline} talkBar={talkBar} onTalk={settings.view.talk.on && !talk.view ? talk.start : undefined} />;
+  if (ready && view === 'settings') return <Settings section={section} onSection={setSection} talkUsed={talk.view?.used} side={side} talkBar={talkBar} settings={settings} runner={runner} checking={checking} onCheck={check} onWelcome={setWelcome} />;
+  if (row && sidebar) return <ChatScreen onStarted={retry} side={side} manage={manage} row={row} sidebar={sidebar} asks={raw?.needs ?? []} cards={cards} notes={notes ?? []} names={names} onOpen={open} onAnswered={answered} onConnectors={() => setView('connectors')} runnerFix={runner.state === 'failing' ? runner.fix : undefined} hubOffline={hubOffline} talkBar={talkBar} onTalk={settings.view.talk.on && !talk.view ? talk.start : undefined} />;
   return (
     <Shell side={side} composer={talkBar}>
       <Body health={health} trouble={trouble} checking={checking} onRetry={retry} />
     </Shell>
   );
   };
-  return <>{screen()}<NewChat show={creating} close={() => setCreating(false)} started={(key, held) => open({ kind: 'chat', key, opening: true, title: 'Private chat', connector: 'mac', mark: held ? 'held' : 'queued', meta: '' })} />{sidebar && <Palette open={paletteOpen} onClose={() => setPaletteOpen(false)} sidebar={sidebar} waits={waits} current={row} onOpen={open} onNextWaiting={() => { const t = waitRow(nextWait(waits, row ? rowId(row) : undefined)); if (t) open(t); }} onNewChat={newChat} onConnectors={() => setView('connectors')} onSettings={() => setView('settings')} onMarkUnread={r => writePref(`kage.seen.${r.key}`, '0')} />}<Toasts items={manage.toasts} onDismiss={manage.dismiss} /></>;
+  return <>{screen()}{floating}<NewChat show={creating} close={() => setCreating(false)} started={(key, held) => open({ kind: 'chat', key, opening: true, title: 'Private chat', connector: 'mac', mark: held ? 'held' : 'queued', meta: '' })} />{sidebar && <Palette open={paletteOpen} onClose={() => setPaletteOpen(false)} sidebar={sidebar} waits={waits} current={row} onOpen={open} onNextWaiting={() => { const t = waitRow(nextWait(waits, row ? rowId(row) : undefined)); if (t) open(t); }} onNewChat={newChat} onConnectors={() => setView('connectors')} onSettings={() => openSettings()} onMarkUnread={r => writePref(`kage.seen.${r.key}`, '0')} />}<Toasts items={manage.toasts} onDismiss={manage.dismiss} /></>;
 }

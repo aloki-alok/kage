@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { DotsThree, Plus, Trash } from '@phosphor-icons/react';
+import { Icon } from '../Icon.tsx';
 import { Button, IconButton } from '../Button.tsx';
 import { Badge } from '../Badge.tsx';
 import { Input, Textarea } from '../Input.tsx';
@@ -34,12 +34,12 @@ function Buttons() {
         <div key={tone} className={styles.line}>
           <Button tone={tone}>{tone === 'destructive' ? 'Delete chat' : 'Send reply'}</Button>
           <Button tone={tone} size="sm">Small</Button>
-          <Button tone={tone} size="icon" aria-label="Add">{tone === 'destructive' ? <Trash size={16} /> : <Plus size={16} />}</Button>
+          <Button tone={tone} size="icon" aria-label="Add">{tone === 'destructive' ? <Icon name="trash" size={16} /> : <Icon name="plus" size={16} />}</Button>
           <Button tone={tone} disabled>Disabled</Button>
           <Button tone={tone} busy>Sending</Button>
         </div>
       ))}
-      <div className={styles.line}><IconButton label="More"><DotsThree size={18} /></IconButton><IconButton label="Pressed" pressed><DotsThree size={18} /></IconButton><IconButton label="Disabled" disabled><DotsThree size={18} /></IconButton></div>
+      <div className={styles.line}><IconButton label="More"><Icon name="dots" size={18} /></IconButton><IconButton label="Pressed" pressed><Icon name="dots" size={18} /></IconButton><IconButton label="Disabled" disabled><Icon name="dots" size={18} /></IconButton></div>
     </Block>
   );
 }

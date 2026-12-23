@@ -1,0 +1,14 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { appWords, wentWrong } from '../words.ts'
+
+test('a fix the hub words for a terminal is said as the button that does it in the app', () => {
+  assert.equal(appWords('Run kage doctor and do the fix it names. The next message tries again.'), 'Open Settings, then Kage, and press Check. The next message tries again.')
+  assert.equal(appWords('Kage could not save that key. Run kage doctor in a terminal and read what it says.'), 'Kage could not save that key. Open Settings, then Kage, and press Check.')
+  assert.equal(appWords('1. In a terminal, run kage tunnel on and allow Funnel when it asks. 2. Press Connect GitHub again.'), '1. Open the connector\'s Settings, press Open under Public address, and allow Funnel when it asks. 2. Press Connect GitHub again.')
+  assert.equal(appWords('The provider refused that key.'), 'The provider refused that key.')
+})
+
+test('an unknown failure names its number and where to look', () => {
+  assert.equal(wentWrong(502), 'Something went wrong (502). Try again. If it stays, open Settings, then Kage, and press Check.')
+})

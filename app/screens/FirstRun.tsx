@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Glyph } from '../design/Glyph.tsx';
+import { Icon } from '../design/Icon.tsx';
 import { canStep, stepFrom, STEPS } from '../design/firstrun.ts';
 import { firstRun } from '../hub-client/first-run.ts';
 import { accountEnds } from '../hub-client/accounts.ts';
@@ -141,7 +141,7 @@ export function FirstRunCard({ step, dir, out, review, preview, finishing, onBac
     <div className={styles.frame}>
       <div className={styles.card}>
         <header className={styles.bar} data-tauri-drag-region>
-          {!review && step > 0 && <button disabled={finishing} type="button" className={styles.back} onClick={onBack}><Glyph name="back" />Back</button>}
+          {!review && step > 0 && <button disabled={finishing} type="button" className={styles.back} onClick={onBack}><Icon name="back" />Back</button>}
           <button type="button" className={styles.skip} disabled={finishing} onClick={onSkip}>{preview ? 'Close preview' : review ? 'Close' : 'Finish later'}</button>
           {!review && <div className={styles.progress} role="progressbar" aria-valuemin={1} aria-valuemax={STEPS.length} aria-valuenow={step + 1} aria-label="First run progress">
             {STEPS.map((s, i) => <i key={s} data-done={i <= step || undefined} />)}

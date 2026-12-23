@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { request } from 'node:http'
 import { appToken } from '../owner-key.ts'
+import type { AppRunner } from '../app-run.ts'
 import { appBridge } from '../app-bridge.ts'
 
 export const KEY = 'b2'.repeat(32)
@@ -35,7 +36,7 @@ function fakeHub(dir: string, answer: (q: Record<string, unknown>) => object | s
   return { sock, asked, close: () => server.close() }
 }
 
-export async function setup(t: { after: (f: () => void) => void }, answer: (q: Record<string, unknown>) => object | string = q => ({ type: q.type, lines: ['ok'] }), now = () => 1_000_000) {
+export async function setup(t: { after: (f: () => void) => void }, answer: (q: Record<string, unknown>) => object | string = q => ({ type: q.type, lines: ['ok'] }), now = () => 1_000_000, run?: AppRunner) {
   const dir = mkdtempSync(join(tmpdir(), 'kage-app-'))
   const dist = join(dir, 'dist')
   mkdirSync(dist)
@@ -51,7 +52,7 @@ export async function setup(t: { after: (f: () => void) => void }, answer: (q: R
   truncateSync(join(thread, 'F0TEST4-huge.png'), 26 * 1024 * 1024)
   const hub = fakeHub(dir, answer)
   const stops: number[] = []
-  const bridge = appBridge({ port: 0, sock: hub.sock, ownerKey: KEY, dist, files, code: 'test-code', now, onStop: () => stops.push(1), eventsEveryMs: 50 })
+  const bridge = appBridge({ port: 0, sock: hub.sock, ownerKey: KEY, dist, files, code: 'test-code', now, onStop: () => stops.push(1), eventsEveryMs: 50, ...run && { run } })
   const port = await bridge.listening
   t.after(() => { bridge.close(); hub.close() })
   const mint = async () => JSON.parse((await call(port, 'POST', '/mint', { authorization: `Bearer ${appToken(KEY)}` })).body) as { url: string }

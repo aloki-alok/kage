@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CaretRight } from '@phosphor-icons/react';
+import { Icon } from './Icon.tsx';
 import { visibleSteps } from './steps-view.ts';
 import styles from './Steps.module.css';
 
@@ -31,7 +31,7 @@ export function StepsLine({ summary, took, state = 'done', steps, open: controll
   return (
     <div className={styles.steps} data-state={state}>
       <button type="button" className={styles.line} aria-expanded={open} onClick={toggle} disabled={!steps.length}>
-        <CaretRight size={12} className={styles.caret} data-open={open || undefined} aria-hidden="true" />
+        <Icon name="next" size={12} className={styles.caret} data-open={open || undefined} />
         <span>{state === 'failed' && 'Failed: '}{line}</span>
       </button>
       {open && <StepRows steps={steps} />}

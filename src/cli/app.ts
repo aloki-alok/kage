@@ -6,6 +6,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { APP_PORT } from '../core/app-contract.ts'
 import { appWindowCommand, CHROME_MAC } from '../core/app-window.ts'
+import { appRunner } from '../runtime/app-run.ts'
 import { appBridge } from '../runtime/app-bridge.ts'
 import { codeOf, ensureAppBuilt, portHolder, type PortHolder } from '../runtime/app-build.ts'
 import { askSocket } from '../runtime/hub-client.ts'
@@ -124,7 +125,7 @@ function talkSettings() {
 }
 
 function serve() {
-  const bridge = appBridge({ port: PORT, sock: SOCK, ownerKey: KEY, dist: DIST, code: codeOf(HERE), files: join(DIR, 'files'), onStop: quit, talk: { room: join(DIR, 'talk'), settings: talkSettings } })
+  const bridge = appBridge({ port: PORT, sock: SOCK, ownerKey: KEY, dist: DIST, code: codeOf(HERE), files: join(DIR, 'files'), onStop: quit, run: appRunner({ command: join(ROOT, 'setup.sh'), env: { ...ownEnv('HOME', 'KAGE_ENV', 'USER', 'LANG', 'TMPDIR', 'SSH_AUTH_SOCK', 'XDG_CONFIG_HOME'), PATH: `${dirname(process.execPath)}:${process.env.PATH ?? '/usr/bin:/bin'}` } }), talk: { room: join(DIR, 'talk'), settings: talkSettings } })
   process.once('SIGTERM', quit)
   process.once('SIGINT', quit)
   function quit() { bridge.close(); process.exit(0) }

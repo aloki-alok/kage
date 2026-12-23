@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { commandKey, onMac, shortcutLabel, sideKey, sideKeyLabel } from '../keys.ts'
+import { commandKey, onMac, shortcutLabel, sideKey, sideKeyLabel, talkKey } from '../keys.ts'
 
 const press = (key: string, held: { metaKey?: boolean; ctrlKey?: boolean; shiftKey?: boolean } = {}) => ({ key, metaKey: false, ctrlKey: false, shiftKey: false, ...held })
 
@@ -38,4 +38,13 @@ test('Control+Cmd+S toggles the list on a Mac, and Ctrl+Alt+S elsewhere', () => 
   assert.equal(sideKey({ ...s({ ctrlKey: true, altKey: true }), key: 'ß' }, false), false)
   assert.equal(sideKeyLabel(true), '⌃⌘S')
   assert.equal(sideKeyLabel(false), 'Ctrl+Alt+S')
+})
+
+test('mute and hang up have keys that work from anywhere, and never fire on plain typing', () => {
+  const press = { key: 'M', metaKey: true, ctrlKey: false, shiftKey: true, altKey: false }
+  assert.equal(talkKey(press, true), 'mute')
+  assert.equal(talkKey({ ...press, key: 'e' }, true), 'hangup')
+  assert.equal(talkKey({ ...press, metaKey: false }, true), undefined)
+  assert.equal(talkKey({ ...press, shiftKey: false }, true), undefined)
+  assert.equal(talkKey({ ...press, metaKey: false, ctrlKey: true }, false), 'mute')
 })

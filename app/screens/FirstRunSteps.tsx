@@ -3,11 +3,11 @@ import { reviewRequest, sources } from '../hub-client/first-run.ts';
 import { Switch } from '../design/Switch.tsx';
 import { useNotificationSetup } from './useNotificationSetup.ts';
 import { useState, type KeyboardEvent } from 'react';
-import { GlyphTile, KageAvatar, LogoTile } from '../design/Avatar.tsx';
+import { IconTile, KageAvatar, LogoTile } from '../design/Avatar.tsx';
 import { Button } from '../design/Button.tsx';
 import { Cast } from '../design/Cast.tsx';
-import { Glyph } from '../design/Glyph.tsx';
-import type { GlyphName } from '../design/glyphs.ts';
+import { Icon } from '../design/Icon.tsx';
+import type { IconName } from '../design/icons.ts';
 import { logoFor } from '../design/logos.ts';
 import { REACH, USE, type Account } from '../hub-client/accounts.ts';
 import type { RowEnd } from '../hub-client/connectors.ts';
@@ -24,7 +24,7 @@ function Head({ title, lead }: { title: string; lead: string }) {
 }
 
 function Next({ label = 'Continue', onClick }: { label?: string; onClick: () => void }) {
-  return <Button tone="primary" size="large" onClick={onClick}>{label}<Glyph name="next" /></Button>;
+  return <Button tone="primary" size="large" onClick={onClick}>{label}<Icon name="next" /></Button>;
 }
 
 const PIECES = heroPieces();
@@ -44,11 +44,13 @@ export function Hello({ onNext }: { onNext: () => void }) {
   );
 }
 
+const sizeFor = (name: string) => (name.length > 14 ? 'word' : name.length > 8 ? 'hello' : 'name');
+
 export function NameStep({ name, onName, onNext }: { name: string; onName: (value: string) => void; onNext: () => void }) {
   const valid = !name || validName(name);
   return (
     <div className={styles.step}>
-      <div className={styles.preview}><Cast text={shadowName(name)} size="name" /></div>
+      <div className={styles.preview}><Cast text={shadowName(name)} size={sizeFor(shadowName(name))} /></div>
       <Head title="Name your shadow" lead="This is the name your team tags in Slack and GitHub." />
       <label className={styles.field}>
         <span>Name</span>
@@ -86,14 +88,14 @@ export function HomeStep({ name, home, onHome, phone, fromWhere, onPhone, onNext
       <div className={styles.choices} role="radiogroup" aria-label="Where it finds you" onKeyDown={move}>
         {CHOICES.map(c => (
           <button key={c.value} type="button" role="radio" data-choice={c.value} aria-checked={home === c.value} tabIndex={home === c.value ? 0 : -1} className={styles.choice} onClick={() => onHome(c.value)}>
-            {c.tile === 'slack' ? <LogoTile src={logoFor('slack') ?? ''} size={36} /> : <GlyphTile name="mac" size={36} />}
+            {c.tile === 'slack' ? <LogoTile src={logoFor('slack') ?? ''} size={36} /> : <IconTile name="mac" size={36} />}
             <span className={styles.choiceText}><b>{c.title}{c.recommended && <i>recommended</i>}</b><span>{c.note}</span></span>
-            <span className={styles.check}><Glyph name="done" /></span>
+            <span className={styles.check}><Icon name="done" /></span>
           </button>
         ))}
       </div>
       <label className={styles.phone}>
-        <GlyphTile name="call" size={36} />
+        <IconTile name="call" size={36} />
         <span className={styles.phoneText}><b>Your phone, for a P0</b><span>{fromWhere && phone ? `From ${fromWhere}. Called only when you are away.` : `Optional. ${who} calls only when you are away.`}</span></span>
         <input className={styles.tin} type="tel" inputMode="tel" autoComplete="tel" placeholder="+1 555 010 0000" aria-label="Your phone" aria-invalid={problem ? true : undefined} value={phone} onChange={event => { onPhone(cleanPhone(event.target.value)); setProblem(undefined); }} />
       </label>
@@ -129,7 +131,7 @@ export function NotifyStep({ name, home, preview, onNext }: NotifyProps) {
 
 function AccountIcon({ icon }: { icon: string }) {
   const logo = logoFor(icon);
-  return logo ? <LogoTile src={logo} size={34} /> : <GlyphTile name={icon as GlyphName} size={34} />;
+  return logo ? <LogoTile src={logo} size={34} /> : <IconTile name={icon as IconName} size={34} />;
 }
 
 type RowProps = { a: Account; state: ConnectState; end?: RowEnd; onConnect: (id: string) => void; onLink: () => void };
@@ -140,7 +142,7 @@ function AccountRow({ a, state, end, onConnect, onLink }: RowProps) {
       <AccountIcon icon={a.icon} />
       <span className={styles.connText}><b>{a.title}</b><span>{a.note}</span></span>
       <span className={styles.state}>
-        {state === 'on' && <><Glyph name="done" />Done</>}
+        {state === 'on' && <><Icon name="done" />Done</>}
         {state === 'busy' && <><Spinner cell={3} />Waiting <Button tone="quiet" size="small" onClick={() => onConnect(a.id)}>Cancel</Button></>}
         {state === 'off' && end && 'button' in end && end.button.action === 'disconnect' && <span>Connected</span>}
         {state === 'off' && end && 'button' in end && end.button.action !== 'disconnect' && <Button onClick={() => (end.button.action === 'link' ? onLink() : onConnect(a.id))}>{end.button.label}</Button>}
@@ -184,7 +186,7 @@ export function TaskStep({ connected, finishing, why, onFinish }: TaskProps) {
         <div className={styles.source}>
           <KageAvatar size={34} />
           <div><b>Kage</b><p>Memory and pending work</p></div>
-          <Glyph name="done" />
+          <Icon name="done" />
         </div>
         {options.map(s => <div key={s.id} className={styles.source}>
           <AccountIcon icon={s.id} />

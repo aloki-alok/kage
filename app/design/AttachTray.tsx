@@ -1,4 +1,4 @@
-import { Plus } from '@phosphor-icons/react';
+import { Icon } from './Icon.tsx';
 import { useEffect, useMemo, useRef, useState, type ClipboardEvent } from 'react';
 import { AttachmentChip } from './AttachmentChip.tsx';
 import { IconButton } from './Button.tsx';
@@ -69,7 +69,7 @@ export function AttachMenu({ attach, offline }: { attach: Attachments; offline: 
         { label: 'Files', onSelect: () => pick.current.files?.click() },
         { label: 'Folder', onSelect: () => pick.current.folder?.click() },
         { label: 'Images', onSelect: () => pick.current.images?.click() },
-      ]} trigger={<IconButton label="Attach" small disabled={offline || attach.sending}><Plus size={18} /></IconButton>} />
+      ]} trigger={<IconButton label="Attach" small disabled={offline || attach.sending}><Icon name="plus" size={18} /></IconButton>} />
       <input hidden type="file" multiple ref={el => { pick.current.files = el; }} onChange={e => chosen(e.target)} />
       <input hidden type="file" multiple ref={el => { pick.current.folder = el; el?.setAttribute('webkitdirectory', ''); }} onChange={e => chosen(e.target)} />
       <input hidden type="file" multiple accept="image/*" ref={el => { pick.current.images = el; }} onChange={e => chosen(e.target)} />

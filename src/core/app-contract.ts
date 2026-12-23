@@ -1,6 +1,10 @@
 import { parseProfileEdit, parseSettingsPatch } from './app-settings.ts'
 import { isThreadVerb } from './thread-meta.ts'
-import { TALK_HOST, type TalkAct, type TalkEvent, type TalkStep } from './talk.ts'
+import { TALK_HOST, TALK_VOICES } from './talk-options.ts'
+import type { TalkAct, TalkEvent, TalkStep } from './talk.ts'
+export { TALK_DEFAULTS, TALK_VOICES, type TalkVoice } from './talk-options.ts'
+export { cadence } from './cron.ts'
+export { optionRows, type OptionRow } from './app-options.ts'
 export type { TalkAct, TalkEvent, TalkStep }
 export { validName } from './gate.ts'
 export { MAIN_CHAT, isSlackThreadKey } from './conversations.ts'
@@ -8,7 +12,9 @@ export const APP_PORT = 8798
 export const APP_STREAMED = ['threads', 'waiting', 'jobs', 'connectors'] as const
 const APP_QUESTIONS = ['board', 'health', 'spend', ...APP_STREAMED] as const
 export type AppQuestion = (typeof APP_QUESTIONS)[number]
-const APP_ACTIONS = ['tell', 'discuss', 'end', 'start', 'verdict', 'kagelet', 'job', 'thread', 'settings-save', 'profile', 'away', 'connect', 'disconnect', 'whatsapp-link', 'inbox', 'connector-key'] as const
+const APP_ACTIONS = ['tell', 'discuss', 'end', 'start', 'verdict', 'kagelet', 'job', 'thread', 'settings-save', 'profile', 'away', 'connect', 'disconnect', 'whatsapp-link', 'inbox', 'connector-key', 'option-set'] as const
+const APP_RUNS = ['start', 'restart', 'update', 'check', 'tunnel', 'pair-chrome'] as const
+export type AppRun = (typeof APP_RUNS)[number]
 export type AppAction = (typeof APP_ACTIONS)[number]
 export const APP_COOKIE = 'kage_app'
 export const APP_BRIDGE_MARK = 'kage-app-bridge'
@@ -35,7 +41,7 @@ export type AppCard = { id: string; key: string; tool: string; preview: string; 
 export type AppRoute =
   | { kind: 'refuse'; status: 400 | 404 | 405 | 421; why: string }
   | { kind: 'ping' }
-  | { kind: 'mint' }
+  | { kind: 'run'; run: AppRun } | { kind: 'mint' }
   | { kind: 'stop' }
   | { kind: 'open'; token: string }
   | { kind: 'ask'; question: AppQuestion }
@@ -78,6 +84,11 @@ export function actionFields(action: AppAction, body: unknown): Record<string, s
     case 'connector-key': {
       const { value } = body as { value?: unknown }
       return typeof connector === 'string' && /^[a-z]{2,12}$/.test(connector) && typeof key === 'string' && /^[\w.]{1,60}$/.test(key) && typeof value === 'string' && value.length >= 1 && value.length <= 4096 ? { connector, key, value } : undefined
+    }
+    case 'option-set': {
+      const { value } = body as { value?: unknown }
+      const plain = typeof value === 'boolean' || typeof value === 'number' || (typeof value === 'string' && value.length <= 4096)
+      return typeof key === 'string' && /^[\w.]{1,60}$/.test(key) && plain ? { key, value } : undefined
     }
     case 'whatsapp-link': return (body as { opening?: unknown }).opening === true ? { opening: true } : {}
     case 'job': return typeof id === 'string' && (verb === 'pause' || verb === 'resume' || verb === 'run') ? { id, action: verb } : undefined
@@ -132,8 +143,9 @@ const savedRoute = (ref: string | null): AppRoute => ref && SAVED_REF.test(ref) 
 const TALK_ID = /^[\w-]{8,64}$/
 const TALK_CUT = /^(early|\d{1,3})?$/
 function talkRoute(step: string, params: URLSearchParams): AppRoute {
-  if (step !== 'start' && step !== 'turn' && step !== 'news' && step !== 'end' && step !== 'check') return refuse(404, 'the app may not do that')
+  if (step !== 'start' && step !== 'turn' && step !== 'news' && step !== 'end' && step !== 'check' && step !== 'sample') return refuse(404, 'the app may not do that')
   if (step === 'check') return TALK_HOST.test(params.get('host') ?? '') ? { kind: 'talk', step, params } : refuse(400, 'say which computer to check')
+  if (step === 'sample') return TALK_VOICES.some(v => v === params.get('voice')) ? { kind: 'talk', step, params } : refuse(400, 'say which voice to hear')
   if (step === 'start' && !params.get('key')) return refuse(400, 'say which chat to talk in')
   if (!TALK_ID.test(params.get('talk') ?? '')) return refuse(400, 'say which talk this is')
   if (!TALK_CUT.test(params.get('cut') ?? '')) return refuse(400, 'cut is early or a sentence number')
@@ -170,6 +182,10 @@ export function appRoute(method: string, url: string, host: string | undefined, 
   if (pathname === '/api/upload') return !post ? wrongMethod : searchParams.get('key') ? { kind: 'upload', key: searchParams.get('key')! } : refuse(400, 'say which chat the file is for')
   if (pathname === '/api/kagelet') return !get ? wrongMethod : searchParams.get('name') ? { kind: 'kagelet', name: searchParams.get('name')! } : refuse(400, 'say which kagelet')
   if (pathname.startsWith('/api/talk/')) return post ? talkRoute(pathname.slice('/api/talk/'.length), searchParams) : wrongMethod
+  if (pathname.startsWith('/api/run/')) {
+    const run = APP_RUNS.find(r => r === pathname.slice('/api/run/'.length))
+    return !post ? wrongMethod : run ? { kind: 'run', run } : refuse(404, 'the app may not run that')
+  }
   if (pathname.startsWith('/api/act/')) {
     const name = pathname.slice('/api/act/'.length)
     if (!post) return wrongMethod

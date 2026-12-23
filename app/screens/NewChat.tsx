@@ -4,6 +4,7 @@ import { Composer } from '../design/Composer.tsx';
 import { KageAvatar } from '../design/Avatar.tsx';
 import { Button } from '../design/Button.tsx';
 import { act } from '../hub-client/chat.ts';
+import { useDialogManners } from '../design/dialog-manners.ts';
 import styles from './NewChat.module.css';
 
 export function NewChat({ show, close, started }: { show: boolean; close: () => void; started: (key: string, held?: boolean) => void }) {
@@ -38,11 +39,12 @@ export function NewChat({ show, close, started }: { show: boolean; close: () => 
 type ViewProps = { show: boolean; draft: string; busy: boolean; problem: string; onDraft: (text: string) => void; onSend: () => void; onOpenChange: (open: boolean) => void };
 
 export function NewChatView({ show, draft, busy, problem, onDraft, onSend, onOpenChange }: ViewProps) {
+  const manners = useDialogManners();
   return (
     <Dialog.Root open={show} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Overlay className={styles.overlay} />
-        <Dialog.Content className={styles.content} onOpenAutoFocus={event => { event.preventDefault(); document.querySelector<HTMLTextAreaElement>('[role="dialog"] [data-composer]')?.focus(); }}>
+        <Dialog.Content className={styles.content} {...manners} onOpenAutoFocus={event => { manners.onOpenAutoFocus(); event.preventDefault(); document.querySelector<HTMLTextAreaElement>('[role="dialog"] [data-composer]')?.focus(); }}>
           <div className={styles.intro}>
             <KageAvatar size={42} />
             <Dialog.Title>New private chat</Dialog.Title>

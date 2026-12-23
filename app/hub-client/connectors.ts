@@ -64,7 +64,7 @@ const WORDS: Record<ConnectorState, string> = { trouble: 'Having trouble', off: 
 
 export function rowEnd(c: Pick<ConnectorView, 'name' | 'state' | 'can' | 'keys'>): RowEnd {
   if (c.can) return { button: { label: c.can === 'link' ? 'Link again' : c.can === 'disconnect' ? 'Disconnect' : connectLabel(c.name), action: c.can } };
-  if (c.keys?.length) return { word: 'Paste below' };
+  if (c.keys?.length) return { word: 'Not set up' };
   return { word: stateWord(c.name, c.state, WORDS[c.state]) };
 }
 
@@ -79,11 +79,11 @@ export async function connectConnector(connector: string): Promise<{ ok: true; u
 }
 
 const REACH: Record<string, { on: string; off: string }> = {
-  slack: { on: 'Messages arrive. kage answers in the same thread.', off: 'Messages do not arrive yet. kage will answer in the same thread.' },
-  whatsapp: { on: 'Messages arrive. kage answers in the same chat.', off: 'Messages do not arrive yet. kage will answer in the same chat.' },
-  voice: { on: 'Calls arrive. kage answers out loud.', off: 'Calls do not arrive. kage would answer out loud.' },
-  sms: { on: 'Messages arrive. kage answers by text.', off: 'Messages do not arrive yet. kage will answer by text.' },
-  siri: { on: 'Requests arrive. kage answers in Siri.', off: 'Requests do not arrive yet. kage will answer in Siri.' },
+  slack: { on: 'Messages arrive. Kage answers in the same thread.', off: 'Messages do not arrive yet. Kage will answer in the same thread.' },
+  whatsapp: { on: 'Messages arrive. Kage answers in the same chat.', off: 'Messages do not arrive yet. Kage will answer in the same chat.' },
+  voice: { on: 'Calls arrive. Kage answers out loud.', off: 'Calls do not arrive. Kage would answer out loud.' },
+  sms: { on: 'Messages arrive. Kage answers by text.', off: 'Messages do not arrive yet. Kage will answer by text.' },
+  siri: { on: 'Requests arrive. Kage answers in Siri.', off: 'Requests do not arrive yet. Kage will answer in Siri.' },
 };
 
 const USES: Record<string, string> = {
@@ -95,8 +95,8 @@ const USES: Record<string, string> = {
 };
 
 const GROUPS: { title: string; names: string[] }[] = [
-  { title: 'Where people reach kage', names: Object.keys(REACH) },
-  { title: 'What kage can use', names: ['google', 'github', 'browser', 'mac', 'screen'] },
+  { title: 'Where people reach Kage', names: Object.keys(REACH) },
+  { title: 'What Kage can use', names: ['google', 'github', 'browser', 'mac', 'screen'] },
 ];
 
 const ON_WORDS: Record<string, string> = { google: 'Signed in', github: 'Signed in', browser: 'Allowed', mac: 'Allowed', screen: 'Allowed' };
@@ -116,13 +116,6 @@ export function connectorSections(list: ConnectorView[]): { title: string; rows:
   return sections.filter(s => s.rows.length);
 }
 
-export async function saveConnectorKey(connector: string, key: string, value: string): Promise<{ ok: true; text: string } | { ok: false; why: string }> {
-  const got = await writeTo('/api/act/connector-key', { connector, key, value });
-  if (!got.ok) return got;
-  const text = isObject(got.body) && str(got.body.text) ? got.body.text : 'Saved.';
-  return { ok: true, text };
-}
-
 const NEED_LABELS: Record<string, string> = {
   telnyxApiKey: 'your Telnyx API key',
   twilioAuthToken: 'your Twilio auth token',
@@ -134,7 +127,6 @@ const NEED_LABELS: Record<string, string> = {
   'connectors.email.queue': 'the mail queue address',
   'connectors.email.ownerEmail': 'your own email address',
 };
-const DISPLAY: Record<string, string> = { sms: 'SMS', github: 'GitHub', browser: 'Chrome' };
 
 const needLabel = (key: string) => NEED_LABELS[key] ?? (key.split('.').at(-1) ?? key).replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
 
@@ -150,7 +142,7 @@ export function guidanceOf(c: Pick<ConnectorView, 'name' | 'state' | 'step' | 'p
   if (needs) {
     const labels = needs[1]!.split(/, | and /).map(s => needLabel(s.trim()));
     const list = labels.length > 1 ? `${labels.slice(0, -1).join(', ')}, and ${labels.at(-1)}` : labels[0];
-    return `Needs ${list}. Setup walks you through ${labels.length > 1 ? 'each one' : 'it'}, then Kage turns ${DISPLAY[c.name] ?? sourceOf(c.name)} on.`;
+    return `Needs ${list}.`;
   }
   if (/^run kage connector on \w+ to turn it back on$/.test(step)) return 'It is off. Turn it back on when you are ready.';
   if (step === 'run kage connector on github') return 'Create the GitHub app once. Kage opens GitHub for you and saves its keys itself.';

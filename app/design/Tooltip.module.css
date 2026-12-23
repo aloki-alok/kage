@@ -1,5 +1,5 @@
 .tip {
-  z-index: var(--z-menu); max-width: 320px; padding: 6px var(--s-3); border-radius: var(--r-sm);
+  z-index: var(--z-menu); max-width: 320px; padding: 8px var(--s-3); border-radius: var(--r-sm);
   background: var(--text); color: var(--bg); font: 400 var(--t-sm)/1.4 var(--ui); overflow-wrap: anywhere;
   animation: tip-in 150ms var(--ease) backwards;
 }

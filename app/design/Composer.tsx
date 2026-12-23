@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, type KeyboardEvent } from 'react';
-import { ArrowUp, Microphone, Stop } from '@phosphor-icons/react';
+import { Icon } from './Icon.tsx';
 import { AttachChips, AttachMenu, pasteFiles, useDropFiles } from './AttachTray.tsx';
 import type { Attachments } from './useAttachments.ts';
 import styles from './Composer.module.css';
@@ -62,9 +62,9 @@ export function Composer({ value, placeholder, onChange, onSend, onStop, onTalk,
         onPaste={pasteFiles(attach)}
       />
       <div className={styles.row}>
-        {working && onStop && <button type="button" className={styles.stop} onClick={onStop} aria-label="Stop work" aria-keyshortcuts="Meta+." title="Stop work (⌘.)"><Stop size={14} weight="fill" />Stop</button>}
-        {onTalk && !filled && !offline ? <button type="button" className={styles.talk} onClick={onTalk} aria-label="Talk to Kage" title="Talk to Kage"><Microphone size={18} aria-hidden="true" /></button> :
-        <button type="button" className={styles.send} onClick={onSend} disabled={!canSend} data-hidden={!filled || Boolean(offline) || undefined} aria-label="Send" title="Send (Enter)" aria-busy={busy || undefined}><ArrowUp size={16} weight="bold" aria-hidden="true" /></button>}
+        {working && onStop && <button type="button" className={styles.stop} onClick={onStop} aria-label="Stop work" aria-keyshortcuts="Meta+." title="Stop work (⌘.)"><Icon name="stop" size={14} />Stop</button>}
+        {onTalk && !filled && !offline ? <button type="button" className={styles.talk} onClick={onTalk} aria-label="Call Kage" title="Call Kage"><Icon name="call" size={18} /></button> :
+        <button type="button" className={styles.send} onClick={onSend} disabled={!canSend} data-hidden={!filled || Boolean(offline) || undefined} aria-label="Send" title="Send (Enter)" aria-busy={busy || undefined}><Icon name="up" size={16} /></button>}
       </div>
       </div>
     </div>

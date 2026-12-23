@@ -19,10 +19,10 @@ async function saveKey(o: SaverOptions, connector: string, key: string, value: s
   let note = ''
   if (connector === 'sms') {
     const sms = readSettings(o.envFile).config.connectors?.sms ?? {}, provider = smsProvider(sms)
-    if (!sms.from) return { refused: 'Set the SMS number first: run kage connector on sms in a terminal. Nothing was saved.' }
+    if (!sms.from) return { refused: 'Set the number Kage texts from first. Nothing was saved.' }
     const verdict = await o.checkSms({ provider, accountSid: sms.accountSid ?? undefined, token: pasted, from: sms.from })
     if (verdict === 'auth') return { refused: 'The provider refused that key. Copy it again and paste it once more. Nothing was saved.' }
-    if (verdict === 'number') return { refused: `That key works, but ${sms.from} is not a number on this account. Fix the number in a terminal with kage connector on sms. Nothing was saved.` }
+    if (verdict === 'number') return { refused: `That key works, but ${sms.from} is not a number on this account. Fix the number first. Nothing was saved.` }
     if (verdict === 'offline') note = ' Kage could not reach the provider to check it, so it is saved unchecked.'
   }
   const before = connector === 'sms' ? connectorStates(readSettings(o.envFile)).sms.state : undefined

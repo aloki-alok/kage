@@ -1,4 +1,5 @@
-import type { ChatEntry } from '../../../src/core/app-contract.ts';
+import { optionRows } from '../../../src/core/app-contract.ts';
+import { TALK_DEFAULTS, type ChatEntry } from '../../../src/core/app-contract.ts';
 import type { ConnectorView } from '../../hub-client/connectors.ts';
 import type { Runner } from '../../hub-client/health.ts';
 import type { SettingsView } from '../../hub-client/settings.ts';
@@ -16,6 +17,8 @@ export function settingsState(view: SettingsView, loaded = { loaded: true, loadF
   return { view, ...loaded, saving: false, savedNote: undefined, why: undefined, change: nothing, forget: nothing, retry: nothing };
 }
 
+const galleryOptions = optionRows({ config: { version: 1, connectors: { sms: { from: '+14155550100', perHour: 12 }, browser: { block: ['bank.example.com', '1password.com'] } } }, secrets: { voiceToken: 'x', slack: { bot: 'x', user: 'x', app: 'x' } } });
+
 export const fullSettings: SettingsView = {
   ownerName: name60,
   phone: '+1 555',
@@ -23,7 +26,7 @@ export const fullSettings: SettingsView = {
   kageName: 'kage',
   notifications: true,
   gmailWatch: true,
-  talk: { on: true, voice: 'aiden', host: 'my-pc', speed: 'fast' },
+  talk: { on: true, voice: 'aiden', host: 'my-pc', language: '', ...TALK_DEFAULTS },
   signedIn: true,
   facts: [
     { key: 'team', label: 'Team', value: 'Platform, billing and the on-call rotation for the dialer in US East', source: 'From a Slack thread in #eng-platform' },
@@ -32,9 +35,10 @@ export const fullSettings: SettingsView = {
   ],
   away: { on: true, until: now + 26 * HOUR },
   waiting: ['channel', 'kageName'],
+  options: galleryOptions,
 };
 
-export const newSettings: SettingsView = { phone: '', homeUnset: true, channel: 'slack', kageName: 'kage', notifications: false, gmailWatch: false, talk: { on: true, voice: 'mac', host: '', speed: 'fast' }, signedIn: null, facts: [], away: { on: false }, waiting: [] };
+export const newSettings: SettingsView = { phone: '', homeUnset: true, channel: 'slack', kageName: 'kage', notifications: false, gmailWatch: false, talk: { on: true, voice: 'mac', host: '', language: '', ...TALK_DEFAULTS }, signedIn: null, facts: [], away: { on: false }, waiting: [], options: [] };
 
 export const failingRunner: Runner = { state: 'failing', via: 'sdk', since: now - 3 * HOUR, at: now - 4 * MIN, cause: 'auth', fix: 'Claude Code is signed out on this Mac. Run claude in a terminal and sign in again.' };
 export const uncheckedRunner: Runner = { state: 'unchecked', via: 'sdk' };
@@ -49,8 +53,6 @@ export const connectorList: ConnectorView[] = [
   { name: 'browser', title: 'Chrome', state: 'unset', failed: 0, can: 'connect' },
   { name: 'linear', title: 'Linear workspace for the platform, billing and dialer teams', state: 'trouble', failed: 3, problem: 'Linear refused the token: it was revoked on Monday.', can: 'connect' },
 ];
-
-export const longToken = `gallery-test-key-${'0123456789abcdef'.repeat(6)}`;
 
 const row = (r: Partial<SideRow> & Pick<SideRow, 'key' | 'title'>): SideRow => ({ kind: 'chat', mark: 'idle', meta: '', connector: 'mac', ...r });
 

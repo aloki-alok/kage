@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { MenuEntry } from '../design/Menu.tsx';
 import { manage, manageVerbs, type ManageVerb } from '../hub-client/manage.ts';
 import type { SideRow } from '../hub-client/sidebar.ts';
+import { chatIcon, lookMenu } from './chat-look.ts';
 import { writePref } from '../host/prefs.ts';
 
 const LABEL: Record<ManageVerb, string> = { rename: 'Rename', pin: 'Pin to top', unpin: 'Unpin', mute: 'Mute', unmute: 'Unmute', archive: 'Archive', restore: 'Restore', delete: 'Delete for good', pause: 'Pause', resume: 'Resume', run: 'Run now' };
@@ -43,11 +44,10 @@ export function useManage() {
     if (hide) setTimeout(() => setLeaving(set => { const next = new Set(set); next.delete(row.key); return next; }), 4000);
   }, [tell]);
 
-  const menuFor = useCallback((row: SideRow, archived: boolean): MenuEntry[] | undefined => {
-    if (!available) return undefined;
+  const verbsFor = useCallback((row: SideRow, archived: boolean): MenuEntry[] => {
+    if (!available) return [];
     const verbs = manageVerbs(row, archived);
     const unread: MenuEntry[] = row.kind === 'chat' && !archived ? [{ label: 'Mark as unread', onSelect: () => { writePref(`kage.seen.${row.key}`, '0'); setMarkTick(t => t + 1); } }] : [];
-    if (!verbs.length && !unread.length) return undefined;
     return [...verbs.flatMap((verb): MenuEntry[] => {
       if (verb === 'delete') {
         const confirming = confirmingDelete === row.key;
@@ -58,6 +58,11 @@ export function useManage() {
       return [item];
     }), ...unread];
   }, [available, confirmingDelete, run]);
+
+  const menuFor = useCallback((row: SideRow, archived: boolean, key: string): MenuEntry[] => {
+    const verbs = verbsFor(row, archived);
+    return [...lookMenu(key, row.kind === 'main' ? undefined : chatIcon(row, key), () => setMarkTick(t => t + 1)), ...(verbs.length ? [{ kind: 'separator' } as const, ...verbs] : [])];
+  }, [verbsFor]);
 
   const rename = useCallback((row: SideRow, title: string) => {
     setRenaming(undefined);

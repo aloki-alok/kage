@@ -1,8 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { checkHost, voiceFor, type Voice } from '../voice.ts'
+import { checkHost, sayVoice, voiceFor, type Voice } from '../voice.ts'
 
-const pick = { host: 'box', folder: 'f', speaker: 'aiden' as const }
+const pick = { host: 'box', folder: 'f', speaker: 'aiden' as const, language: 'English' }
 const remote: Voice = { async *speak() {}, alive: () => true, close: () => {} }
 
 function setup(wake: () => Promise<Voice>) {
@@ -35,4 +35,13 @@ test('a check says whether the computer is ready, has no voice, or cannot be rea
   assert.match((await checkHost('box', 'f', fails(1))).why!, /not installed in f/)
   assert.match((await checkHost('box', 'f', fails(255))).why!, /cannot sign in to box/)
   assert.match((await checkHost('box', 'f', fails(null))).why!, /in time/)
+})
+
+test('the Mac speaks another language with a voice made for it, and keeps its own voice for English', () => {
+  const list = 'Aman (English (India)) en_IN    # Hello!\nEddy (German (Germany)) de_DE    # Hallo!\nAnna                de_DE    # Hallo!\nLekha (Hindi (India)) hi_IN    # नमस्ते\nThomas              fr_FR    # Bonjour!\nAmelie              fr_CA    # Bonjour!\n'
+  assert.equal(sayVoice(list, 'hi_IN'), 'Lekha (Hindi (India))')
+  assert.equal(sayVoice(list, 'de_DE'), 'Anna')
+  assert.equal(sayVoice(list, 'fr_CA'), 'Amelie')
+  assert.equal(sayVoice(list, 'en_IN'), undefined)
+  assert.equal(sayVoice(list, 'ta_IN'), undefined)
 })

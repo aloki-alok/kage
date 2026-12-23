@@ -8,7 +8,7 @@ type ListContext = { decisions: number; now: number; seen: (key: string) => numb
 const CONNECTOR_KINDS: Record<string, RowKind> = { slack: 'slack', github: 'github', email: 'mail', whatsapp: 'message', sms: 'message', voice: 'call', meeting: 'call' };
 const busy = (row: SideRow) => row.mark === 'work' || row.mark === 'queued' || row.mark === 'held';
 
-function kindOf(row: SideRow): RowKind {
+export function kindOf(row: SideRow): RowKind {
   if (row.kind === 'job') return row.info?.kind === 'job' && row.info.trigger ? 'check' : 'schedule';
   if (row.kind === 'kagelet') return 'automation';
   return CONNECTOR_KINDS[row.connector ?? ''] ?? 'chat';

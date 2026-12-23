@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { File, FileArchive, FileCsv, FileImage, FilePdf, FileText } from '@phosphor-icons/react';
+import { Icon } from './Icon.tsx';
+import type { IconName } from './icons.ts';
 import { Lightbox } from './Overlays.tsx';
 import { fileKind, type FileKind } from './file-kind.ts';
 import { pictureBox } from './picture-box.ts';
@@ -10,22 +11,22 @@ const COLUMN = 720;
 const TALLEST = 560;
 const UNKNOWN = { width: 320, height: 240, cropped: false };
 
-const KINDS: Record<FileKind, { icon: typeof File; label: string }> = {
-  pdf: { icon: FilePdf, label: 'PDF' },
-  picture: { icon: FileImage, label: 'Picture' },
-  text: { icon: FileText, label: 'Text' },
-  archive: { icon: FileArchive, label: 'Archive' },
-  sheet: { icon: FileCsv, label: 'Spreadsheet' },
-  other: { icon: File, label: 'File' },
+const KINDS: Record<FileKind, { icon: IconName; label: string }> = {
+  pdf: { icon: 'pdf', label: 'PDF' },
+  picture: { icon: 'picture', label: 'Picture' },
+  text: { icon: 'file', label: 'Text' },
+  archive: { icon: 'archive', label: 'Archive' },
+  sheet: { icon: 'sheet', label: 'Spreadsheet' },
+  other: { icon: 'file', label: 'File' },
 };
 
 type FileProps = { name: string; href?: string | undefined; size?: number | undefined; type?: string | undefined };
 
 export function FileRow({ name, href, size, type }: FileProps) {
-  const { icon: Icon, label } = KINDS[fileKind(name, type)];
+  const { icon, label } = KINDS[fileKind(name, type)];
   return (
     <span className={styles.file}>
-      <span className={styles.icon} aria-hidden="true"><Icon size={20} /></span>
+      <span className={styles.icon} aria-hidden="true"><Icon name={icon} size={20} /></span>
       <span className={styles.text}>
         <b title={name}><bdi>{name}</bdi></b>
         <span>{size === undefined ? label : `${label}, ${sizeLabel(size)}`}</span>

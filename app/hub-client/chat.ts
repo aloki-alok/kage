@@ -1,6 +1,7 @@
 import { MAIN_CHAT, type AppAction, type AppCard, type ChatCursor, type ChatEntry, type ChatWhere, type SavedFile, type ThreadLine } from '../../src/core/app-contract.ts';
 import { joinFacts, readFacts, withFacts, type Facts } from './file-facts.ts';
 import { fetchText, getJson, postJson } from './fetch.ts';
+import { APP_GONE, NOT_RUNNING, SIGNED_OUT, appWords, wentWrong } from './words.ts';
 
 export { fetchText };
 
@@ -199,7 +200,7 @@ function isEntry(e: unknown): e is ChatEntry {
   }
 }
 
-export const UNREADABLE = 'Kage sent something the app could not show. Try again, or update with kage update.';
+export const UNREADABLE = 'Kage sent something the app could not show. Try again. If it stays, open Settings, then Kage, and press Update.';
 
 export function trouble(status: number, body: unknown): Trouble | undefined {
   if (status === 401) return { kind: 'signed-out' };
@@ -239,7 +240,7 @@ export function readChatPage(status: number, body: unknown): ChatRead {
   return { kind: 'page', page: { session: String(body.session), next: Number(body.next), from: Number(body.from), entries: body.entries.filter(isEntry), ...(str(body.prev) && { prev: body.prev }), ...withFacts(readFacts(body.files)) } };
 }
 
-const CLOSED = 'The app stopped. Run kage app in your terminal to open it again.';
+const CLOSED = APP_GONE;
 
 async function read<T>(path: string, parse: (status: number, body: unknown) => T, closed: T): Promise<T> {
   const got = await getJson(path);
@@ -260,19 +261,19 @@ export const fetchNotes = (): Promise<NotesRead> => read('/api/notes', readNotes
 export type ActResult = { ok: true; text?: string; key?: string; held?: true } | { ok: false; why: string };
 
 const BY_STATUS: Record<number, string> = {
-  401: 'Signed out. Run kage app in your terminal to sign in again.',
+  401: SIGNED_OUT,
   403: 'Open Kage with kage app and try there.',
   413: 'That message is too long. Shorten it and send again.',
-  503: 'Kage is not running on this Mac. Start it with kage start.',
+  503: NOT_RUNNING,
 };
 
 const sentence = (s: string) => `${s.charAt(0).toUpperCase()}${s.slice(1)}${/[.!?]$/.test(s) ? '' : '.'}`;
 
 export function whyRefused(status: number, body: unknown): string {
-  if (isObject(body) && str(body.refused)) return sentence(String(body.refused));
+  if (isObject(body) && str(body.refused)) return sentence(appWords(String(body.refused)));
   if (BY_STATUS[status]) return BY_STATUS[status];
   if (isObject(body) && str(body.error) && status < 500) return sentence(String(body.error));
-  return `Something went wrong (${status}). Try again, or run kage logs to see why.`;
+  return wentWrong(status);
 }
 
 export function readAct(status: number, body: unknown): ActResult {

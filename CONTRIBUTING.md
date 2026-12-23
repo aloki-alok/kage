@@ -91,6 +91,7 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | `src/hub/router.ts` | The hub, loaded by `hub.ts`: wires connectors, the dispatcher, the runner and the store. Its header names the few rules still in it. |
 | `src/hub/config.ts` | Reads the settings files and makes the Slack clients. Only `src/hub/router.ts`, `plugin/server.ts` and `src/cli/` import it; everything else logs through `src/runtime/log.ts`. |
 | `src/hub/connector-key.ts` | Saves a key pasted in the app into `secrets.json`, for the fields `src/core/connect.ts` allows. |
+| `src/hub/option-save.ts` | Saves one setting from the app: a config key, a pasted secret, or a token Kage makes and shows once. It takes only the keys in `src/core/app-options.ts`. |
 | `src/hub/updates.ts` | The hub's own code: the version it runs, the restart into newer code or changed settings, the auto-update to origin's stable tag, and the release the owner's hub makes. |
 | `src/hub/owner-digests.ts` | What the owner gets on a clock: the daily note (questions waiting a day, grants with no card) and the Monday retro. |
 | `src/hub/dreams.ts` | The nightly dreams: Kage's own over the day's threads, and each kagelet's over its runs. |
@@ -165,7 +166,9 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | `jev.ts` | Whether a listed agent's post needs a reply: the Jev settings, which agents it checks, the question, and how its score decides. The call is `src/connectors/jev.ts`, and `src/cli/jev-doctor.ts` is the doctor's line. |
 | `config.ts` | The settings schema (one zod schema for config.json and secrets.json), the fixed table from old env names to its keys, the import and the flat env built back from it, and which changed keys apply live. |
 | `app-settings.ts` | The settings the app may save (owner name, home, phone, notifications, Kage's name) and the owner profile edits it may make, checked before the hub sees them. |
+| `app-options.ts` | Every setting the app offers, connector by connector: its label, type, limits and usual value. Secrets show only whether they are saved. Keys that run a program are left out on purpose. |
 | `app-contract.ts` | What the Kage app may ask the bridge (ADR 0028): the default port, the questions it may put to the hub, the cookie and token lifetimes, and the route for each request, with a refusal for any host but this computer. |
+| `talk-options.ts` | What a voice talk can be set to: the voices, allowed shapes, limits and every default. The app, the hub and the talk read it from here. |
 | `talk.ts` | The pure half of a voice talk in the app: splitting an answer into spoken sentences and tasks, what counts as a result, what the talker is told, and which voice the settings pick. |
 | `registry.ts` | Who is listed besides the owner: people, agents and each agent's owner, as `people` in config.json. |
 | `slack-message.ts` | What a Slack message event is, whether a person typed it, and the `@kage` tag. |
@@ -318,6 +321,7 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | `hub-client.ts` | The client end of that socket: one question to the running hub, one answer. Node modules only, because the shell scripts read settings through `src/cli/home.ts`, which imports it. |
 | `app-bridge.ts` | The loopback server behind `kage app` (ADR 0028): it trades a one-time link for a signed session cookie, asks the hub only with the read token, refuses an answer that holds a secret, and serves the built app with a strict content policy. |
 | `app-build.ts` | Builds the app page in `app/dist` when it is missing or was built from other source, so `kage app` works after an install or an update. A copy that carries only the built page (the Mac app) is used as it is. |
+| `app-run.ts` | Runs the few `kage` commands the app has a button for (start, restart, update, check, open the public address, pair Chrome), one at a time. |
 | `app-presence.ts` | Whether an app window is open: the hub notes each question the app's stream marks `watching`, and counts the app present for 30 seconds after the last one. |
 | `app-events.ts` | The app's live stream: while a page is open, it asks the hub each app question once a second with the read token, marks each as `watching`, and sends a page only the answers that changed, as server-sent events. |
 | `talk/index.ts` | A voice talk behind the app's bridge: opens the parts for one chat, streams each turn to the page as lines of JSON, and closes the voice 10 minutes after the last talk. |
@@ -326,7 +330,9 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | `talk/desk.ts` | The talk's link to its chat: hands a task to the hub as the owner, and watches that chat for replies and approval cards. |
 | `talk/brain.ts` | The quick talker: one open `claude` process with no tools, which stops at once when you cut in. |
 | `talk/ear.ts` | Speech to text on the Mac, through a small Swift program built on first use. |
-| `talk/voice.ts` | Text to speech: the Mac's own voice, or Aiden and Ryan from `voice.py` on a computer reached over ssh. |
+| `talk/ears.ts` | Keeps one speech reader ready between calls, and starts another for a new language. |
+| `talk/voice.ts` | Text to speech: the Mac's own voice, or the others from `voice.py` on a computer reached over ssh. |
+| `talk/voices.ts` | Which voices are awake: one on this Mac and at most one computer. The Mac speaks while a newly picked computer wakes. |
 | `talk/json.ts` | Reads one field from a line of JSON that may not be JSON. |
 | `self-update.ts` | The fast-forward behind `kage update` that the hub runs for an owner thread: fetch origin, refuse local changes or commits, merge `--ff-only` origin's `main` or the `stable` tag, and answer with what moved. The caller names no ref. `src/cli/update.ts` asks for it from a session. |
 | `protocol.ts` | The messages on that socket. |
