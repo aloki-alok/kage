@@ -13,7 +13,7 @@ import { askSocket, HUB_GONE } from './hub-client.ts'
 import { appToken, readToken, sameSecret } from './owner-key.ts'
 import { appTalk, type TalkSettings } from './talk/index.ts'
 
-type Bridge = { port: number; sock: string; ownerKey: string; dist: string; files: string; now?: () => number; onStop?: () => void; eventsEveryMs?: number; talk?: { room: string; settings: () => TalkSettings } }
+type Bridge = { port: number; sock: string; ownerKey: string; dist: string; files: string; code: string; now?: () => number; onStop?: () => void; eventsEveryMs?: number; talk?: { room: string; settings: () => TalkSettings } }
 
 const SAFE_HEADERS = { 'x-frame-options': 'DENY', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' }
 const PAGE_POLICY = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'"
@@ -209,7 +209,7 @@ export function appBridge(o: Bridge) {
   async function answer(req: IncomingMessage, res: ServerResponse, route: AppRoute) {
     switch (route.kind) {
       case 'refuse': return json(res, route.status, { error: route.why })
-      case 'ping': return json(res, 200, { app: APP_BRIDGE_MARK })
+      case 'ping': return json(res, 200, { app: APP_BRIDGE_MARK, code: o.code })
       case 'mint': return fromOwner(req) ? json(res, 200, { url: `http://127.0.0.1:${port}/open?t=${links.make()}` }) : json(res, 401, { error: 'run kage app to open the app' })
       case 'stop':
         if (!fromOwner(req)) return json(res, 401, { error: 'run kage app stop to stop the app' })

@@ -271,7 +271,7 @@ test('a connected app sees a CLI archive on its event stream', { timeout: 15_000
   const dist = join(w.home, 'dist')
   mkdirSync(dist)
   writeFileSync(join(dist, 'index.html'), '<!doctype html>')
-  const bridge = appBridge({ port: 0, sock: join(w.dir, 'router.sock'), ownerKey: KEY, dist, files: join(w.home, 'files'), eventsEveryMs: 50 })
+  const bridge = appBridge({ port: 0, sock: join(w.dir, 'router.sock'), ownerKey: KEY, dist, code: 'test-code', files: join(w.home, 'files'), eventsEveryMs: 50 })
   const port = await bridge.listening
   t.after(bridge.close)
   const minted = JSON.parse((await call(port, 'POST', '/mint', { authorization: `Bearer ${appToken(KEY)}` })).body) as { url: string }
