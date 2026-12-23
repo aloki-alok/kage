@@ -92,6 +92,7 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | `src/hub/config.ts` | Reads the settings files and makes the Slack clients. Only `src/hub/router.ts`, `plugin/server.ts` and `src/cli/` import it; everything else logs through `src/runtime/log.ts`. |
 | `src/hub/connector-key.ts` | Saves a key pasted in the app into `secrets.json`, for the fields `src/core/connect.ts` allows. |
 | `src/hub/option-save.ts` | Saves one setting from the app: a config key, a pasted secret, or a token Kage makes and shows once. It takes only the keys in `src/core/app-options.ts`. |
+| `src/hub/app-hands.ts` | Does an app action for a session over the same socket the app uses, and keeps the orders the app window follows. |
 | `src/hub/updates.ts` | The hub's own code: the version it runs, the restart into newer code or changed settings, the auto-update to origin's stable tag, and the release the owner's hub makes. |
 | `src/hub/owner-digests.ts` | What the owner gets on a clock: the daily note (questions waiting a day, grants with no card) and the Monday retro. |
 | `src/hub/dreams.ts` | The nightly dreams: Kage's own over the day's threads, and each kagelet's over its runs. |
@@ -167,6 +168,8 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | `config.ts` | The settings schema (one zod schema for config.json and secrets.json), the fixed table from old env names to its keys, the import and the flat env built back from it, and which changed keys apply live. |
 | `app-settings.ts` | The settings the app may save (owner name, home, phone, notifications, Kage's name) and the owner profile edits it may make, checked before the hub sees them. |
 | `app-options.ts` | Every setting the app offers, connector by connector: its label, type, limits and usual value. Secrets show only whether they are saved. Keys that run a program are left out on purpose. |
+| `app-hands.ts` | The app actions Kage may do for the owner, what each needs, which wait for a card, and the check that a quote is the owner's own words. |
+| `app-orders.ts` | What Kage may change in the app window: open a chat or page, a chat's color and icon, theme, sounds, speech speed. A later order replaces the same kind, and a window runs each once. |
 | `app-contract.ts` | What the Kage app may ask the bridge (ADR 0028): the default port, the questions it may put to the hub, the cookie and token lifetimes, and the route for each request, with a refusal for any host but this computer. |
 | `talk-options.ts` | What a voice talk can be set to: the voices, allowed shapes, limits and every default. The app, the hub and the talk read it from here. |
 | `talk.ts` | The pure half of a voice talk in the app: splitting an answer into spoken sentences and tasks, what counts as a result, what the talker is told, and which voice the settings pick. |
@@ -292,6 +295,7 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | `src/runtime/tools/db-read-tools.ts` | `db_read`: a kagelet's read through the install's read command, and a Slack session's read through a named route. The route's command stays in the hub, the owner reads freely, a teammate needs a live `prod-read` line for that route when `trust.mode` is `on`, and each read leaves one `db-reads` row (who, route, a hash of the query, rows) and a counts-only event. |
 | `src/runtime/tools/phone-tools.ts` | `phone`: rings the owner or a name in `connectors.call.people` through the install's call command, only on the owner's own task or a run of a job the owner made, at most once per person per 20 minutes, with one `phone-calls` row per attempt. |
 | `src/runtime/tools/profile-tools.ts` | `owner_profile`: saves or forgets one fact in the owner profile. Only the owner's own task or the dream may call it. |
+| `src/runtime/tools/app-tools.ts` | `app_look` and `app_do`: see and work the app as the owner does. Only a task the owner typed or said now may call them. |
 | `src/runtime/tools/google-tools.ts` | `gmail_search`, `gmail_read` and `calendar_upcoming`: read-only, owner tasks only, mail returned as quoted data. A kagelet or the dream gets none. |
 | `src/runtime/tools/trust-ask.ts` | A typed ask in the `reply` tool: its kind and reach, and the record's verdict on it (go ahead, no, fold into the open ask, or ask) by `trust.mode`. |
 | `src/runtime/tools/slack-people.ts` | Posts from the owner's account with Kage's footer: `message_people` (a group DM) and `post_as_owner` (any channel, thread or DM the owner names), and the owner's card when the ask came from WhatsApp. |

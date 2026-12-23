@@ -9,6 +9,8 @@ export function readPref(key: string): string | undefined {
   }
 }
 
+const listeners = new Set<() => void>();
+
 export function writePref(key: string, value: string | undefined): void {
   try {
     if (value === undefined) localStorage.removeItem(key);
@@ -16,8 +18,13 @@ export function writePref(key: string, value: string | undefined): void {
   } catch (e) {
     if (!(e instanceof DOMException)) throw e;
   }
+  for (const tell of listeners) tell();
 }
 
+export function watchPrefs(tell: () => void) {
+  listeners.add(tell);
+  return () => { listeners.delete(tell); };
+}
 
 export function copyText(text: string): Promise<boolean> {
   return navigator.clipboard.writeText(text).then(() => true, (e: unknown) => {

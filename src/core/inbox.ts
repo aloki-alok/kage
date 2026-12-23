@@ -25,8 +25,18 @@ export function inboxCommand(text: string): Command | undefined {
   return m ? { action: m[1]!.toLowerCase() as Command['action'], n: Number(m[2]) } : undefined
 }
 
-export function inboxItem(waitingTsv: string, thread: string, when: string): Item | undefined {
-  return inboxItems(waitingTsv).find(i => i.thread === thread && i.when === when)
+export type InboxAct = { thread: string; when: string; what?: string } & ({ action: 'send' | 'skip' } | { action: 'answer'; text: string })
+
+export function inboxActOf(m: Record<string, unknown>): InboxAct | undefined {
+  const { thread, when, what, action, text } = m
+  if (typeof thread !== 'string' || typeof when !== 'string') return undefined
+  const item = { thread, when, ...typeof what === 'string' && { what } }
+  if (action === 'send' || action === 'skip') return { ...item, action }
+  return action === 'answer' && typeof text === 'string' && text.trim() ? { ...item, action, text: text.trim() } : undefined
+}
+
+export function inboxItem(waitingTsv: string, thread: string, when: string, what?: string): Item | undefined {
+  return inboxItems(waitingTsv).find(i => i.thread === thread && i.when === when && (what === undefined || i.what === what))
 }
 
 export function inboxPick(shown: Item[], waitingTsv: string, c: Command): { item?: Item; refused?: string } {

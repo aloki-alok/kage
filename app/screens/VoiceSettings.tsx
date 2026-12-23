@@ -6,7 +6,8 @@ import { Switch } from '../design/Switch.tsx';
 import { TextField } from '../design/TextField.tsx';
 import type { SettingsPatch, SettingsView } from '../hub-client/settings.ts';
 import { checkVoiceHost } from '../hub-client/talk.ts';
-import { cue, cuesOn, setCues } from '../host/cues.ts';
+import { cue, setCues } from '../host/cues.ts';
+import { useCuesOn } from '../host/use-prefs.ts';
 import { onMac, talkKeyLabel } from '../host/keys.ts';
 import { LanguageChoice, PaceChoice, VoiceChoice, talkChanger, type ChangeTalk, type TalkSettings } from './VoiceChoices.tsx';
 import type { SettingsState } from './useSettings.ts';
@@ -70,8 +71,8 @@ function ExtraRow({ extra, talk, change, saving }: { extra: Extra; talk: TalkSet
 }
 
 function SoundEffects() {
-  const [on, setOn] = useState(cuesOn);
-  const change = (next: boolean) => { setCues(next); setOn(next); if (next) cue('sent'); };
+  const on = useCuesOn();
+  const change = (next: boolean) => { setCues(next); if (next) cue('sent'); };
   return <Switch label="Sound effects" checked={on} onChange={change} />;
 }
 

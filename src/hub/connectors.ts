@@ -152,7 +152,7 @@ function startWhatsapp(o: Options) {
     memory: conn.whatsapp?.memory || `${DIR}/wa-notes`, ownerAnswer: o.ownerAnswer, ownerSpoke: o.ownerSpoke,
     onTask(t) {
       const task = taskAsOwner({
-        content: t.content,
+        content: t.content, said: t.said,
         meta: { channel: 'whatsapp', thread_ts: t.chat, place: t.place, permalink: '' },
         origin: { channel: 'whatsapp', ts: t.chat }, ...(t.source && { source: t.source }),
       })

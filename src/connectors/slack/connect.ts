@@ -3,7 +3,7 @@ import type { WebClient } from '@slack/web-api'
 import { log, logger } from '../../runtime/log.ts'
 import { loopGuard } from '../../core/agents.ts'
 import { classify, DROPS, taskFrom, type Ids, quoteMessage } from '../../core/gate.ts'
-import { agentTag, filesTag, postText, typedByPerson, type SlackMessage } from '../../core/slack-message.ts'
+import { agentTag, filesTag, postText, slackSaid, typedByPerson, type SlackMessage } from '../../core/slack-message.ts'
 import type { SlackFile } from '../../core/slack-files.ts'
 import { saveFiles } from '../../runtime/slack-files.ts'
 import { filesFolderName, parseSessionKey, sessionKey, slackConversation, type Conversation, type Lane } from '../../core/conversations.ts'
@@ -314,6 +314,7 @@ async function deliverTask(k: Slack, m: SlackMessage, t: TaskTrigger, pickedUp?:
     ...(since && session && { deltaOf: session.id }),
     ...(markKey && { threadMark: markKey }),
     ...(spoken && { asOwner: spoken }),
+    ...(m.user === ids.owner && !agent && { said: slackSaid(m.text ?? '', { id: ids.bot, name: ids.name }) }),
   })
   const r = asked
     ? o.hub.deliver(asked, task, place)

@@ -1,4 +1,5 @@
 import { parseProfileEdit, parseSettingsPatch } from './app-settings.ts'
+export { newOrders, type AppOrder } from './app-orders.ts'
 import { isThreadVerb } from './thread-meta.ts'
 import { TALK_HOST, TALK_VOICES } from './talk-options.ts'
 import type { TalkAct, TalkEvent, TalkStep } from './talk.ts'
@@ -94,7 +95,11 @@ export function actionFields(action: AppAction, body: unknown): Record<string, s
     case 'job': return typeof id === 'string' && (verb === 'pause' || verb === 'resume' || verb === 'run') ? { id, action: verb } : undefined
     case 'start': return typeof text === 'string' ? { text } : undefined
     case 'verdict': return typeof id === 'string' && (behavior === 'allow' || behavior === 'deny') && (always === undefined || typeof always === 'boolean') ? { id, behavior, always: always === true } : undefined
-    case 'inbox': return typeof thread === 'string' && typeof when === 'string' && (verb === 'send' || verb === 'skip') ? { thread, when, action: verb } : undefined
+    case 'inbox': {
+      const { what } = body as { what?: unknown }
+      if (verb === 'answer') return typeof thread === 'string' && typeof when === 'string' && typeof text === 'string' && (what === undefined || typeof what === 'string') ? { thread, when, ...what !== undefined && { what }, action: verb, text } : undefined
+      return typeof thread === 'string' && typeof when === 'string' && (verb === 'send' || verb === 'skip') ? { thread, when, action: verb } : undefined
+    }
     case 'discuss':
     case 'tell': {
       if (typeof key !== 'string' || typeof text !== 'string') return undefined

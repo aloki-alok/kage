@@ -38,8 +38,9 @@ function activityOf(row: SideRow, now: number): number {
 
 export function oneList(sidebar: Sidebar, context: ListContext): OneList {
   const all = [...sidebar.chats.flatMap(g => g.rows), ...sidebar.jobs, ...sidebar.kagelets].filter(r => r.kind !== 'main' && r.kind !== 'needs');
-  const unique = all.filter((row, i) => all.findIndex(r => rowId(r) === rowId(row)) === i);
-  const rows = unique
+  const byId = new Map<string, SideRow>();
+  for (const row of all) if (!byId.has(rowId(row))) byId.set(rowId(row), row);
+  const rows = [...byId.values()]
     .map(row => ({ row, at: activityOf(row, context.now) }))
     .sort((a, b) => b.at - a.at)
     .map(({ row }): OneRow => ({

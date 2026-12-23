@@ -2,7 +2,7 @@ import { ownerTypesIn } from './conversations.ts'
 import { noChannelTag, oneLine, quotedLine } from './text.ts'
 import { inboxCommand } from './inbox.ts'
 import { FOOTER_ID } from './outbound.ts'
-import { agentTag, filesTag, postedAsItself, postedByTrustedApp, typedByPerson, type SlackMessage } from './slack-message.ts'
+import { agentTag, filesTag, postedAsItself, postedByTrustedApp, SIDE_RE, typedByPerson, type SlackMessage } from './slack-message.ts'
 import type { Task } from './task.ts'
 
 export type Ids = { owner: string; bot: string; botDm: string; name: string; teammates: string[]; trusted?: string[]; apps?: string[]; team?: string }
@@ -28,7 +28,6 @@ export const DROPS = {
 type Drop = keyof typeof DROPS
 const drop = (reason: Drop): Trigger => ({ kind: 'drop', reason })
 
-const SIDE_RE = /^side:\s*/i
 const task = (text: string, isOwner: boolean, files: string, agent?: string): Trigger => {
   if (isOwner && /^status$/i.test(text)) return { kind: 'status' }
   const stop = agent ? null : /^stop( now)?$/i.exec(text.trim())

@@ -1,6 +1,7 @@
 import { chmodSync, mkdirSync, readdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { createServer, type Socket } from 'node:net'
 import type { connectorRows } from '../core/connect.ts'
+import type { AppOrder } from '../core/app-orders.ts'
 import type { AppCard, ChatCursor } from '../core/app-contract.ts'
 import type { ChatPage } from './chat-page.ts'
 import type { OwnerNote } from './owner-notes.ts'
@@ -17,6 +18,7 @@ import type { Reloaded } from '../core/settings.ts'
 import { isJobLane } from '../core/conversations.ts'
 import { log } from './log.ts'
 import { linkToken, readToken, sameSecret } from './owner-key.ts'
+import { inboxActOf, type InboxAct } from '../core/inbox.ts'
 import type { ChannelReply, FromSession, ToSession } from './protocol.ts'
 import type { Updated } from './self-update.ts'
 import { awayCommand, type AfkCommand } from '../core/afk.ts'
@@ -65,6 +67,7 @@ type Options = Replies & {
   healthRows?: () => object[]
   runner?: () => object
   threads?: () => ReturnType<typeof threadRows>
+  orders?: () => AppOrder[]
   waiting?: () => ReturnType<typeof waitingRows>
   jobRows?: () => { jobs: ReturnType<typeof scheduleRows>; kagelets: KageletRow[]; archivedKagelets?: KageletRow[] }
   connectors?: () => ReturnType<typeof connectorRows>
@@ -75,7 +78,7 @@ type Options = Replies & {
   spend?: () => { today: number; turns: number; average?: number }
   people?: () => Record<string, string>
   verdict?: (id: string, behavior: 'allow' | 'deny', always?: true) => boolean
-  inboxAct?: (c: { thread: string; when: string; action: 'send' | 'skip' }) => Promise<{ text: string } | { refused: string }>
+  inboxAct?: (c: InboxAct) => Promise<{ text: string } | { refused: string }>
   end?: (key: string, cut: boolean) => string
   kagelet?: (action: PanelAction, name: string) => Promise<string | { text: string } | { refused: string }>
   away?: (c: AfkCommand) => Promise<string>
@@ -180,7 +183,7 @@ const COMMANDS: Record<string, Command> = {
     answer(c, 'board', { ...d.status(Date.now()), ...(paused && { paused }), ...(limitCounts && { limitCounts }) })
   }),
   health: read(({ o }, c) => answer(c, 'health', { lines: o.health?.() ?? [], rows: o.healthRows?.() ?? [], ...o.runner && { runner: o.runner() } })),
-  threads: read(({ o }, c) => answer(c, 'threads', { rows: o.threads?.() ?? [] })),
+  threads: read(({ o }, c) => answer(c, 'threads', { rows: o.threads?.() ?? [], ...o.orders && { orders: o.orders() } })),
   waiting: read(({ o }, c) => answer(c, 'waiting', { rows: o.waiting?.() ?? [] })),
   jobs: read(({ o }, c) => answer(c, 'jobs', o.jobRows?.() ?? { jobs: [], kagelets: [] })),
   connectors: read(({ o }, c) => answer(c, 'connectors', { rows: o.connectors?.() ?? [] })),
@@ -193,8 +196,10 @@ const COMMANDS: Record<string, Command> = {
   people: owner(({ o }, c) => answer(c, 'people', { names: o.people?.() ?? {} })),
   verdict: owner(({ o }, c, m) => answer(c, 'verdict', typeof m.id !== 'string' || !['allow', 'deny'].includes(m.behavior as string) ? { refused: 'answer allow or deny' }
     : !o.verdict ? { refused: 'this hub cannot answer cards' } : o.verdict(m.id, m.behavior as 'allow' | 'deny', m.always === true || undefined) ? { ok: true } : { refused: 'that card is already answered or gone' })),
-  inbox: owner(async ({ o }, c, m) => answer(c, 'inbox', typeof m.thread !== 'string' || typeof m.when !== 'string' || !['send', 'skip'].includes(m.action as string) ? { refused: 'say which item, and send or skip' }
-    : !o.inboxAct ? { refused: 'this hub cannot work the inbox' } : await o.inboxAct({ thread: m.thread, when: m.when, action: m.action as 'send' | 'skip' }))),
+  inbox: owner(async ({ o }, c, m) => {
+    const act = inboxActOf({ ...m })
+    answer(c, 'inbox', !act ? { refused: 'say which item, and send or skip' } : await o.inboxAct?.(act) ?? { refused: 'this hub cannot work the inbox' })
+  }),
   update: update(({ o }, c, m) => {
     if (!o.update) return answer(c, 'update', { refused: 'this hub cannot update itself' })
     void o.update((m as { stable?: unknown }).stable === true).then(r => answer(c, 'update', r), (e: Error) => answer(c, 'update', { refused: e.message }))

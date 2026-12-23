@@ -14,13 +14,51 @@ function setup() {
   ledgers.add('waiting', ['open', 'C1:2.2', 'l2', 'Sam asks to move the demo', '', '', '', '', 'Friday works if the build is green.'])
   ledgers.add('waiting', ['open', 'email:abc', '', 'Reply to the vendor', '', '', '', '', 'Thanks, we will sign next week.'])
   const kept = new Map<string, unknown>([['inbox', inboxItems(ledgers.text('waiting'))]])
-  const posts: string[][] = []
+  const posts: string[][] = [], told: unknown[][] = []
   const inbox = ownerInbox({
     store: { load: (k: string) => kept.get(k) } as unknown as Store, ledgers, placeOf: k => `#${k}`,
     post: async (channel, thread_ts, text) => { posts.push([channel, thread_ts, text]) },
+    tell: (key, text, about) => { told.push([key, text, about]); return key === 'email:abc' ? { refused: 'tell works on Slack threads and Mac chats only for now' } : { ok: true } },
   })
-  return { ledgers, posts, inbox }
+  return { ledgers, posts, told, inbox }
 }
+
+describe('an answer from a card', () => {
+  const at = (s: ReturnType<typeof setup>, thread: string) => ({ thread, when: openWaiting(s.ledgers.text('waiting')).find(i => i.thread === thread)!.when })
+
+  test('goes to the thread that asked, with its question, and closes only that question', async () => {
+    const s = setup()
+    s.ledgers.add('waiting', ['open', 'C1:1.1', 'l1', 'Which plan?'])
+    const r = await s.inbox.actOn({ ...at(s, 'C1:1.1'), what: 'Which region?', action: 'answer', text: 'Mumbai' })
+    assert.deepEqual(r, { text: 'Answered in #C1:1.1.' })
+    assert.deepEqual(s.told, [['C1:1.1', 'Mumbai', { what: 'Which region?' }]])
+    assert.deepEqual(s.posts, [])
+    assert.deepEqual(openWaiting(s.ledgers.text('waiting')).filter(i => i.thread === 'C1:1.1').map(i => i.what), ['Which plan?'])
+  })
+
+  test('from Kage carries the words it was told, and never answers a question that grants a standing permission', async () => {
+    const s = setup()
+    s.ledgers.add('waiting', ['open', 'C2:1.1', '', 'May Sam restart it?', 'restart', 'staging', 'U1', 'restart it'])
+    await s.inbox.actOn({ ...at(s, 'C1:1.1'), action: 'answer', text: 'Mumbai' }, 'say Mumbai')
+    assert.deepEqual(s.told, [['C1:1.1', 'Mumbai', { what: 'Which region?', quote: 'say Mumbai' }]])
+    assert.ok('refused' in await s.inbox.actOn({ ...at(s, 'C2:1.1'), action: 'answer', text: 'yes' }, 'yes'))
+    assert.equal(s.told.length, 1)
+  })
+
+  test('to a question that is gone reaches nobody', async () => {
+    const s = setup(), item = { ...at(s, 'C1:1.1'), what: 'Which region?', action: 'answer', text: 'Mumbai' } as const
+    await s.inbox.actOn(item)
+    assert.deepEqual(await s.inbox.actOn(item), { refused: 'That item is already answered or gone.' })
+    assert.equal(s.told.length, 1)
+  })
+
+  test('that could not be delivered keeps the question open', async () => {
+    const s = setup()
+    const r = await s.inbox.actOn({ ...at(s, 'email:abc'), action: 'answer', text: 'ok' })
+    assert.ok('refused' in r)
+    assert.ok(openWaiting(s.ledgers.text('waiting')).some(i => i.thread === 'email:abc'))
+  })
+})
 
 describe('send and skip work the inbox the note showed', () => {
   test('send posts the draft in its own thread and closes the item', async () => {
@@ -38,7 +76,7 @@ describe('send and skip work the inbox the note showed', () => {
   test('a post that fails puts the item back on the waiting list', async () => {
     const s = setup()
     const n = inboxItems(s.ledgers.text('waiting')).findIndex(i => i.thread === 'C1:2.2') + 1
-    const failing = ownerInbox({ store: { load: () => inboxItems(s.ledgers.text('waiting')) } as unknown as Store, ledgers: s.ledgers, placeOf: k => k, post: async () => { throw new Error('not_in_channel') } })
+    const failing = ownerInbox({ store: { load: () => inboxItems(s.ledgers.text('waiting')) } as unknown as Store, ledgers: s.ledgers, placeOf: k => k, tell: () => ({ ok: true }), post: async () => { throw new Error('not_in_channel') } })
     assert.match(await failing.act({ action: 'send', n }), /Not posted: not_in_channel/)
     assert.equal(openWaiting(s.ledgers.text('waiting')).find(i => i.thread === 'C1:2.2')?.draft, 'Friday works if the build is green.')
   })
@@ -87,7 +125,7 @@ describe('send and skip work the inbox the note showed', () => {
 
   test('no note yet means nothing to act on', async () => {
     const s = setup()
-    const empty = ownerInbox({ store: { load: () => undefined } as unknown as Store, ledgers: s.ledgers, placeOf: k => k, post: async () => assert.fail('nothing is posted') })
+    const empty = ownerInbox({ store: { load: () => undefined } as unknown as Store, ledgers: s.ledgers, placeOf: k => k, tell: () => ({ ok: true }), post: async () => assert.fail('nothing is posted') })
     assert.match(await empty.act({ action: 'send', n: 1 }), /no item 1/)
   })
 })

@@ -58,22 +58,22 @@ export function decide(lines: TrustLine[], ask: AskRef): Decision {
   return yes ? { do: 'go', line: yes } : { do: 'ask', why: 'no-line' }
 }
 
-type OpenAsk = AskRef & { thread: string; would: string }
+type OpenAsk = AskRef & { thread: string; would: string; what: string }
 
 export const openTypedAsks = (waitingTsv: string, thread: string): OpenAsk[] =>
-  openWaiting(waitingTsv).filter(i => i.thread === thread && i.kind && i.reach && i.who).map(i => ({ thread, who: i.who!, kind: i.kind!, reach: i.reach!, would: i.would ?? '' }))
+  openWaiting(waitingTsv).filter(i => i.thread === thread && i.kind && i.reach && i.who).map(i => ({ thread, who: i.who!, kind: i.kind!, reach: i.reach!, would: i.would ?? '', what: i.what }))
 
 const OWNER_PREFIX = new RegExp(`^(?:Task from [^:\\n]*|${TYPED_BY_OWNER}): `)
 
 export function ownerWords(content: string): string | undefined {
   const spoken = spokenIn(content), prefix = OWNER_PREFIX.exec(content)
   if (spoken !== undefined) return spoken
-  return prefix ? content.slice(prefix[0].length).split(ADDED_BY_KAGE)[0] : undefined
+  return prefix ? content.slice(prefix[0].length).split(ADDED_BY_KAGE)[0]!.split('\n').filter(line => !line.startsWith('> ')).join('\n') : undefined
 }
 
 const PLAIN_ANSWER = /^(y|yes|ok|okay|sure|approve|approved|go|n|no|deny)(?:[,. ]+once)?[.!]?$/i
 
-export function answerLines(asks: OpenAsk[], words: string): (AskRef & { answer: 'yes' | 'no'; once: boolean })[] {
+export function answerLines(asks: AskRef[], words: string): (AskRef & { answer: 'yes' | 'no'; once: boolean })[] {
   const plain = words.replaceAll('`', '').trim()
   const [ask] = asks
   if (asks.length !== 1 || !ask || !isLearnable(ask.kind) || !PLAIN_ANSWER.test(plain)) return []

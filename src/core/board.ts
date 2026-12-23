@@ -1,6 +1,6 @@
 import { startsLine, type Starts } from './boots.ts'
 import { CRON_RECURRING_TTL, REPLY, cadence, lastDay, cronJobsFromTranscript, nextRun, promptPreview, type Schedule } from './cron.ts'
-import { HEARD_BY_SIRI, TYPED_BY_OWNER } from './task.ts'
+import { HEARD_BY_SIRI, PASSED_ON, TYPED_BY_OWNER } from './task.ts'
 import { jobLane } from './conversations.ts'
 import type { ThreadMetaTable } from './thread-meta.ts'
 import { triggerLine, type JobState } from './tripwire.ts'
@@ -39,7 +39,7 @@ export type State = 'asking' | 'working' | 'starting' | 'watching' | 'queued' | 
 export type Row = { key: string; place: string; connector: string; state: State; label: string; ageMs: number; next?: number; topic?: string }
 export const FOLDED = '+ended'
 
-const ASKER = new RegExp(String.raw`^(Task from [^:\n]{1,60}|${TYPED_BY_OWNER}|Teammate task \([^)\n]{0,120}\)|Scheduled check[^:\n]{0,60}|[A-Z][^:\n]{0,40} task[^:\n]{0,60}):\s*`)
+const ASKER = new RegExp(String.raw`^(Task from [^:\n]{1,60}|${TYPED_BY_OWNER}|${PASSED_ON.slice(0, -2)}|Teammate task \([^)\n]{0,120}\)|Scheduled check[^:\n]{0,60}|[A-Z][^:\n]{0,40} task[^:\n]{0,60}):\s*`)
 const PREAMBLE = /^(Scheduled run of job|Tripwire of job|This job started a new session|This thread grew long|Job \w+ woke)\b|^(Before|After|Context):|^<\//
 const wordsOf = (text: string) => text.replace(ASKER, '').replace(HEARD_BY_SIRI, '').replace(/<@[A-Z0-9]+>/g, '').split(/\s+/).filter(Boolean).slice(0, 6)
 export function topicOf(firstAsk: string): string | undefined {

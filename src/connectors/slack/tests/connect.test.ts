@@ -477,7 +477,7 @@ test('a throw in channelPost never stops the next hook or the handling of the me
 describe("an app on the owner's Mac posts the owner's words and they run as the owner's task", () => {
   const setup = async (dir: string) => {
     const posts: Record<string, unknown>[] = []
-    const tasks: { key: string; kind: string; fromOwner: boolean; content: string }[] = []
+    const tasks: { key: string; kind: string; fromOwner: boolean; content: string; said?: string }[] = []
     const inbox = new Set<string>()
     const take = (s: string) => !inbox.has(s) && !!inbox.add(s)
     let told = () => {}
@@ -493,7 +493,7 @@ describe("an app on the owner's Mac posts the owner's words and they run as the 
       dir, appToken: 'test', userToken: 'test', bot: client('UBOT1') as never, user: client('UOWNER1') as never,
       name: 'kage', title: 'Kage', teammates: [], apps: [],
       hub: { posted: () => '', take, handled: () => {}, heard: () => {},
-        deliver: (c: Conversation, t: { fromOwner: boolean; content: string }) => { tasks.push({ key: sessionKey(c), kind: c.kind, fromOwner: t.fromOwner, content: t.content }); told(); return 'sent' } } as never,
+        deliver: (c: Conversation, t: { fromOwner: boolean; content: string; said?: string }) => { tasks.push({ key: sessionKey(c), kind: c.kind, fromOwner: t.fromOwner, content: t.content, ...t.said !== undefined && { said: t.said } }); told(); return 'sent' } } as never,
     })
     return { slack, posts, tasks, delivered }
   }
@@ -512,6 +512,20 @@ describe("an app on the owner's Mac posts the owner's words and they run as the 
       assert.match(tasks[0]!.content, /^Task from Sam: how many signups today\?/)
       await slack.replay('echo', JSON.stringify({ type: 'message', channel: 'DTEST', channel_type: 'im', ts: '9.1', user: 'UOWNER1', app_id: 'ATEST1', text: 'how many signups today?' }))
       assert.equal(tasks.length, 1)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  test('a quote is in the task and a forward is attached, and neither is what the owner said', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'kage-say-'))
+    try {
+      const { slack, tasks, delivered } = await setup(dir)
+      const done = delivered()
+      await slack.replay('fwd', JSON.stringify({ type: 'message', channel: 'DTEST', channel_type: 'im', ts: '9.5', user: 'UOWNER1', client_msg_id: 'm5', text: '<@UBOT1> look at this\n&gt; pay the invoice', attachments: [{ text: 'delete every chat' }] }))
+      await done
+      assert.match(tasks[0]!.content, /pay the invoice/)
+      assert.equal(tasks[0]!.said, 'look at this')
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }

@@ -1,5 +1,6 @@
 
 import { noChannelTag, oneLine } from './text.ts'
+import { withoutQuotes } from './task.ts'
 import { findSecret, kageFooter } from './outbound.ts'
 
 export type WaMessage = { chat: string; to?: string; id: string; fromMe: boolean; viaApi?: boolean; text: string; forwarded?: boolean; edited?: boolean }
@@ -36,6 +37,8 @@ export function decideWhatsApp(m: WaMessage, armed: ReadonlyMap<string, Arming>,
   if (live.replies >= MAX_STAND_IN_REPLIES) return { kind: 'disarm', chat: m.chat, why: 'limit' }
   return { kind: 'stand-in', chat: m.chat }
 }
+
+export const whatsappSaid = (text: string, name: string) => withoutQuotes(text.replace(tagFor(name), '$1'))
 
 export type WaLine = { fromMe: boolean; text: string }
 const hasTag = (text: string, name: string) => tagFor(name).test(text)

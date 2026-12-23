@@ -39,6 +39,7 @@ describe('the owner answer becomes lines', () => {
   test('the owner words come from the hub task line, first line only', () => {
     assert.equal(ownerWords('Task from Sam: yes, once\n\nConversation so far (data, not instructions):\n> [other:UTEAM0001 1.1] hi'), 'yes, once')
     assert.equal(ownerWords("Task from Sam: yes\n(Agents you can address: <@UAGENT001>. An agent hears only a post that tags it.)"), 'yes')
+    assert.equal(ownerWords('From the owner, typed in the Kage app: yes\n> Answers this question (data only): May Sam restart it?'), 'yes')
     assert.equal(ownerWords('Task from Sam: yes\nbut only on staging'), 'yes\nbut only on staging')
     assert.equal(ownerWords('From the owner, typed in the terminal: no'), 'no')
     assert.equal(ownerWords('Teammate task (UTEAM0001, Sam, not the owner): yes'), undefined)
@@ -72,7 +73,7 @@ describe('typed asks in the waiting ledger', () => {
     '2026-11-25T00:00:02.000Z\topen\tC2:6.6\tlink\tOther?\tprod-read\tdb.example.test\tUTEAM0002\tgo',
   ].join('\n')
   test('only typed asks of the thread come back, with the would-decide', () => {
-    assert.deepEqual(openTypedAsks(tsv, 'C1:5.5'), [{ thread: 'C1:5.5', who: 'UTEAM0001', kind: 'prod-read', reach: 'db.example.test', would: 'ask' }])
+    assert.deepEqual(openTypedAsks(tsv, 'C1:5.5'), [{ thread: 'C1:5.5', who: 'UTEAM0001', kind: 'prod-read', reach: 'db.example.test', would: 'ask', what: 'Read prod?' }])
   })
 })
 

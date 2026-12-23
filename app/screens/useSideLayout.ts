@@ -36,5 +36,9 @@ export function useSideLayout(view: string) {
     onChange: (next, done) => { setSide(next); if (done) writePref(SIDE_PREF, writeSide(next)); },
   };
   const closeDrawer = () => { if (matchMedia(NARROW).matches) setHidden(true); };
-  return { hidden, setHidden, closeDrawer, edge };
+  const show = (on: boolean) => {
+    setHidden(!on);
+    setSide(was => { if (was.collapsed !== on) return was; const next = toggleSide(was); writePref(SIDE_PREF, writeSide(next)); return next; });
+  };
+  return { show, hidden, setHidden, closeDrawer, edge };
 }

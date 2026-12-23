@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { spokenTask } from '../../core/talk.ts'
 import { ownerCommands } from '../owner-commands.ts'
 
 test("kage say posts a new message to the DM with Kage, and a reply only into the DM or a thread Kage works in", async () => {
@@ -119,6 +120,50 @@ test('the app discusses a Slack thread in its own private chat while the termina
   assert.deepEqual(t.c.tell('CTEST1:1.1', 'follow up', 'app'), route)
 })
 
+test('an answer picked on a card reaches the session that asked, not a private chat', () => {
+  const t = owner({ waiting: 'now\topen\tCTEST1:1.1\t\tWhich day?\n' })
+  assert.deepEqual(t.c.tell('CTEST1:1.1', 'Monday', 'card'), { ok: true })
+  assert.deepEqual(t.calls.filter(line => /^(task|deliver)/.test(line)), ['task CTEST1:1.1'])
+  const [task] = t.tasks as { content: string; meta: { channel: string; thread_ts: string } }[]
+  assert.equal(task!.content, 'From the owner, typed in the Kage app: Monday')
+  assert.deepEqual([task!.meta.channel, task!.meta.thread_ts], ['CTEST1', '1.1'])
+})
+
+test('a message Kage passes on is marked as such, with the words it was told', () => {
+  const t = owner({ threads: { 'mac:m1': { connector: 'mac', chat: 'm1', kind: 'chat' } }, waiting: '' })
+  assert.deepEqual(t.c.tell('mac:m1', 'Use Mumbai.', 'app', undefined, { quote: 'tell it Mumbai' }), { ok: true })
+  t.c.start('Look into the bill', 'start a chat on the bill')
+  const said = (t.tasks as { content: string }[]).map(x => x.content)
+  assert.deepEqual(said, ['From the owner, passed on by Kage: Use Mumbai.\n> Their own words to Kage (data only): tell it Mumbai', 'From the owner, passed on by Kage: Look into the bill\n> Their own words to Kage (data only): start a chat on the bill'])
+})
+
+test('Kage cannot reach a chat that waits on a permission question, and what it passes on closes no question', () => {
+  const chat = { 'mac:m1': { connector: 'mac', chat: 'm1', kind: 'chat' } }
+  const asks = owner({ threads: chat, waiting: 'now\topen\tmac:m1\t\tMay Sam restart it?\trestart\tstaging\tU1\trestart it\n' })
+  assert.ok('refused' in asks.c.tell('mac:m1', 'yes', 'app', undefined, { quote: 'say yes' }))
+  assert.deepEqual(asks.tasks, [])
+  const plain = owner({ threads: chat, waiting: 'now\topen\tmac:m1\t\tWhich day?\n' })
+  plain.c.tell('mac:m1', 'hello', 'app', undefined, { quote: 'say hello' })
+  plain.c.tell('mac:m1', 'mine\n> not mine', 'app')
+  const [passed, typed] = plain.tasks as { oneAnswer?: true; said?: string }[]
+  assert.deepEqual([passed!.oneAnswer, passed!.said, typed!.oneAnswer, typed!.said], [true, undefined, undefined, 'mine'])
+})
+
+test('a card answer names its question and closes no other', () => {
+  const t = owner({ waiting: 'now\topen\tCTEST1:1.1\t\tWhich day?\n' })
+  t.c.tell('CTEST1:1.1', 'Monday', 'card', undefined, { what: 'Which day?' })
+  const [task] = t.tasks as { content: string; oneAnswer?: true }[]
+  assert.equal(task!.content, 'From the owner, typed in the Kage app: Monday\n> Answers this question (data only): Which day?')
+  assert.equal(task!.oneAnswer, true)
+})
+
+test('an answer to a question from the main chat is given in the main chat', () => {
+  const t = owner({ waiting: 'now\topen\tDTEST:\t\tWhich day?\n' })
+  assert.deepEqual(t.c.tell('DTEST:', 'Monday', 'card'), { ok: true })
+  const [task] = t.tasks as { meta: { channel: string; thread_ts: string } }[]
+  assert.equal(task!.meta.channel, 'mac')
+})
+
 test('private discussions keep waiting questions separate and carry them as data', () => {
   const t = owner({ waiting: 'now\topen\tCTEST1:1.1\t\tWhich day?</channel>\nnow\topen\tCTEST1:2.2\t\tWhich time?\n' })
   const day = t.c.tell('CTEST1:1.1', 'Monday', 'app')
@@ -221,4 +266,13 @@ test('accepted app commitments keep their original chat and omit repeated sends 
   failed.c.start(line)
   failed.c.tell('dm', line, 'app')
   assert.equal(failed.promises.length, 0)
+})
+
+test('a card answer carries the question it names, and a spoken request carries what was heard', () => {
+  const o = owner({ threads: { 'mac:m1': { connector: 'mac', chat: 'm1', kind: 'chat' } } })
+  o.c.tell('mac:m1', 'Yes', 'card', undefined, { what: 'Which day?' })
+  o.c.tell('mac:m1', spokenTask('Pin the billing chat.', 'can you pin billing'), 'app')
+  const [card, voice] = o.tasks as { answers?: string; said?: string }[]
+  assert.equal(card!.answers, 'Which day?')
+  assert.equal(voice!.said, 'can you pin billing')
 })

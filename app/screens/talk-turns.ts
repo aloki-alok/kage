@@ -71,8 +71,23 @@ function onEvent(o: Room, s: State, turn: Turn, e: TalkEvent, speaking: boolean)
   if (speaking) s.cut = 'early';
 }
 
+function greet(o: Room, s: State, key: string, speaking: () => boolean): Promise<string | undefined> {
+  const { id, screen } = o, turn: Turn = { stop: new AbortController() };
+  s.open.add(turn);
+  s.answering = turn;
+  return new Promise(done => {
+    talkStep('start', { key, talk: id }, undefined, turn.stop.signal, e => {
+      if ('error' in e && screen.view().phase === 'connecting') return done(e.error);
+      if ('say' in e) { screen.change({ phase: 'thinking' }); done(undefined); }
+      onEvent(o, s, turn, e, speaking());
+      if ('end' in e) done(undefined);
+    }).catch((e: unknown) => done(whyOf(e))).finally(() => s.open.delete(turn));
+  });
+}
+
 export function talkTurns(o: Room) {
   const { id, sound: { voice }, screen } = o;
+  const connected = Promise.withResolvers<boolean>();
   const s: State = { open: new Set(), thinking: true, reading: false, cut: '', leaving: false };
   const ears = listener({
     onStart() {
@@ -80,7 +95,11 @@ export function talkTurns(o: Room) {
       s.cut = voice.busy() ? String(aloud?.n ?? 'early') : s.thinking ? 'early' : '';
       void voice.pause();
     },
-    onEnd(frames) { s.reading = true; void take('turn', { cut: s.cut }, joined(frames)); },
+    onEnd(frames) {
+      const cut = s.cut;
+      s.reading = true;
+      void connected.promise.then(ok => { if (ok) return take('turn', { cut }, joined(frames)); });
+    },
   });
 
   async function take(step: 'turn' | 'news', params: Record<string, string>, clip?: Int16Array<ArrayBuffer>): Promise<boolean> {
@@ -100,22 +119,12 @@ export function talkTurns(o: Room) {
   return {
     hear: (frame: Int16Array) => ears.push(frame, voice.busy()),
     reset: ears.reset,
-    stop() { for (const t of s.open) t.stop.abort(); },
+    stop() { connected.resolve(false); for (const t of s.open) t.stop.abort(); },
     settle() {
       if (s.leaving && !s.thinking && !s.reading && !voice.busy() && !ears.speaking()) o.act('hangup');
     },
     phase: () => phaseNow(o, s, ears.speaking()),
-    start: (key: string) => new Promise<string | undefined>(done => {
-      const turn: Turn = { stop: new AbortController() };
-      s.open.add(turn);
-      s.answering = turn;
-      talkStep('start', { key, talk: id }, undefined, turn.stop.signal, e => {
-        if ('error' in e && screen.view().phase === 'connecting') return done(e.error);
-        if ('say' in e) { screen.change({ phase: 'thinking' }); done(undefined); }
-        onEvent(o, s, turn, e, ears.speaking());
-        if ('end' in e) done(undefined);
-      }).catch((e: unknown) => done(whyOf(e))).finally(() => s.open.delete(turn));
-    }),
+    start: (key: string) => greet(o, s, key, ears.speaking).then(trouble => { connected.resolve(trouble === undefined); return trouble; }),
     async watchNews() {
       let trouble: string | undefined;
       while (!screen.over()) {

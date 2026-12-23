@@ -10,7 +10,7 @@ import { Skeleton, Banner } from '../design/Feedback.tsx';
 import { Spinner } from '../design/Mark.tsx';
 import { ChatEmpty } from '../design/Thread.tsx';
 import { connectConnector, connectorNote, connectorSections, disconnectConnector, fetchConnectors, guidanceOf, rowEnd, stateWord, type ConnectorState, type ConnectorView } from '../hub-client/connectors.ts';
-import { ageLabel } from '../hub-client/sidebar.ts';
+import { ageLabel } from '../hub-client/age-label.ts';
 import { WhatsappLink } from './WhatsappLink.tsx';
 import styles from './Connectors.module.css';
 

@@ -1,0 +1,10 @@
+const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR;
+const WEEKDAY = new Intl.DateTimeFormat('en-GB', { weekday: 'short' }), DAY_MONTH = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' });
+
+export function ageLabel(at: number, now: number): string {
+  const ago = now - at;
+  if (ago < MIN) return 'now';
+  if (ago < HOUR) return `${Math.floor(ago / MIN)}m`;
+  if (ago < DAY) return `${Math.floor(ago / HOUR)}h`;
+  return (ago < 7 * DAY ? WEEKDAY : DAY_MONTH).format(at);
+}
