@@ -2,15 +2,15 @@ import { followUp } from '../hub-client/threads.ts';
 import { NextCheck } from './NextCheck.tsx';
 import { logoFor } from '../design/logos.ts';
 import { useEffect, useState, type ReactNode } from 'react';
-import type { AppCard, ChatEntry } from '../../src/core/app-contract.ts';
+import { cadence, type AppCard, type ChatEntry } from '../../src/core/app-contract.ts';
 import { Button } from '../design/Button.tsx';
 import { Markdown } from '../design/Chat.tsx';
 import { PanelActions, PanelBody, PanelLine, PanelSection, Receipt } from '../design/Panel.tsx';
 import { act, cardsIn } from '../hub-client/chat.ts';
 import { chatOutcome, fetchKageletInfo, fetchSpend, libraryOf, type InfoRead, type KageletRun, type LibraryRow, type Spend } from '../hub-client/details.ts';
 import { Lightbox } from '../design/Overlays.tsx';
-import { GlyphTile } from '../design/Avatar.tsx';
-import type { GlyphName } from '../design/glyphs.ts';
+import { IconTile } from '../design/Avatar.tsx';
+import type { IconName } from '../design/icons.ts';
 import { ageLabel, waitsOf, type JobInfo, type KageletBrief, type SideRow, type Sidebar } from '../hub-client/sidebar.ts';
 import styles from './Details.module.css';
 
@@ -73,7 +73,7 @@ function libTime(at: number, now: number): string {
 
 const CODE_EXT = /^(ts|tsx|js|jsx|json|yml|yaml|toml|sh|py|rb|go|rs|css|html)$/;
 
-function fileGlyph(name: string): GlyphName {
+function fileIcon(name: string): IconName {
   return CODE_EXT.test(name.split('.').at(-1)?.toLowerCase() ?? '') ? 'code' : 'file';
 }
 
@@ -81,7 +81,7 @@ function LibraryRowView({ row, now }: { row: LibraryRow; now: number }) {
   const src = row.ref ? `/api/file?ref=${encodeURIComponent(row.ref)}` : undefined;
   const inner = (
     <>
-      {row.picture && src ? <img className={styles.libThumb} src={src} alt="" /> : <GlyphTile name={fileGlyph(row.name)} size={28} />}
+      {row.picture && src ? <img className={styles.libThumb} src={src} alt="" /> : <IconTile name={fileIcon(row.name)} size={28} />}
       <span className={styles.libName}>{row.name}{row.sub && <span className={styles.libSub}><bdi>{row.sub}</bdi></span>}</span>
       <span className={styles.libTime}>{libTime(row.at, now)}</span>
     </>
@@ -179,7 +179,7 @@ function KageletDetails({ k }: { k: KageletBrief }) {
     <>
       <PanelSection title="State">
         <PanelLine mark={k.state === 'broken' ? 'failed' : paused ? 'pause' : 'sched'} took={k.next ? `next ${clock(k.next, now)}` : undefined}>{k.state === 'broken' ? `Broken: ${k.error ?? 'Kage cannot read its file'}` : paused ? 'Paused' : k.after ? `Runs after ${k.after}` : 'Runs on schedule'}</PanelLine>
-        {(k.cron || k.after) && <PanelLine mark="sched">{k.after ? `Runs after ${k.after}` : `Schedule ${k.cron}`}</PanelLine>}
+        {(k.cron || k.after) && <PanelLine mark="sched">{k.after ? `Runs after ${k.after}` : `Runs ${cadence(k.cron ?? '')}`}</PanelLine>}
         <PanelActions>
           {!paused && k.state !== 'broken' && <Control label="Run now" run={() => act('kagelet', { name: k.name, action: 'run' })} />}
           {k.state !== 'broken' && <Control label={paused ? 'Resume' : 'Pause'} run={() => act('kagelet', { name: k.name, action: paused ? 'resume' : 'pause' })} />}

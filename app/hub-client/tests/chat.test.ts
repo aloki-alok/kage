@@ -88,7 +88,7 @@ test('an earlier page from the predecessor session goes in front and becomes the
 
 test('an upload answer gives the saved ref, and every failure says why in plain words', () => {
   assert.deepEqual(readUpload(200, { ref: 'f/a.png', name: 'a.png', type: 'image/png', size: 3 }), { ref: 'f/a.png' })
-  assert.deepEqual(readUpload(401, null), { why: 'Signed out. Run kage app in your terminal to sign in again.' })
+  assert.deepEqual(readUpload(401, null), { why: 'The app is signed out. Quit Kage and open it again. In a browser, run kage app.' })
   assert.deepEqual(readUpload(413, { error: 'too large' }), { why: 'That file is over the 25 MB limit.' })
   const unsaved = (r: ReturnType<typeof readUpload>) => ('why' in r ? r.why : '')
   assert.match(unsaved(readUpload(200, { nope: true })), /could not be saved/i)
@@ -104,7 +104,7 @@ test('a chat answer is read at the boundary: bad entries are dropped, and each s
   assert.deepEqual(readChatPage(401, null), { kind: 'signed-out' })
   assert.deepEqual(readChatPage(503, null), { kind: 'hub-down' })
   assert.deepEqual(readChatPage(403, { refused: 'no chat has that key' }), { kind: 'failed', why: 'No chat has that key.' })
-  assert.deepEqual(readChatPage(200, { session: 's1' }), { kind: 'failed', why: 'Kage sent something the app could not show. Try again, or update with kage update.' })
+  assert.deepEqual(readChatPage(200, { session: 's1' }), { kind: 'failed', why: 'Kage sent something the app could not show. Try again. If it stays, open Settings, then Kage, and press Update.' })
 })
 
 const card = (id: string, key: string): AppCard => ({ id, key, tool: 'Bash', preview: 'ls', at: 1, always: false, title: 'ls' })
@@ -113,7 +113,7 @@ test('the open cards are read at the boundary: bad rows are dropped, and each st
   assert.deepEqual(readCards(200, { type: 'cards', rows: [card('a', 'k1'), { id: 'b', key: 'k1' }, { ...card('c', 'k1'), always: 'yes' }, { ...card('d', 'k1'), title: 7 }, 'junk'] }), { kind: 'cards', cards: [card('a', 'k1')] })
   assert.deepEqual(readCards(401, null), { kind: 'signed-out' })
   assert.deepEqual(readCards(503, null), { kind: 'hub-down' })
-  assert.deepEqual(readCards(200, { rows: 'x' }), { kind: 'failed', why: 'Kage sent something the app could not show. Try again, or update with kage update.' })
+  assert.deepEqual(readCards(200, { rows: 'x' }), { kind: 'failed', why: 'Kage sent something the app could not show. Try again. If it stays, open Settings, then Kage, and press Update.' })
 })
 
 test('a chat shows the cards of every session it opens, and the pinned Kage chat shows every card, since Slack posted them all to the owner', () => {
@@ -146,7 +146,7 @@ test("Kage's notes are read at the boundary: bad rows are dropped, and trouble r
   assert.deepEqual(readNotes(200, { type: 'notes', rows: [{ at: 1, text: 'ok' }, { at: '1', text: 'x' }, { at: 2 }] }), { kind: 'notes', notes: [{ at: 1, text: 'ok', kind: 'notice' }] })
   assert.deepEqual(readNotes(200, { rows: [{ at: 1, text: 'Slack is down', kind: 'incident' }, { at: 2, text: 'odd', kind: 'gossip' }] }), { kind: 'notes', notes: [{ at: 1, text: 'Slack is down', kind: 'incident' }, { at: 2, text: 'odd', kind: 'notice' }] })
   assert.deepEqual(readNotes(401, null), { kind: 'signed-out' })
-  assert.deepEqual(readNotes(200, {}), { kind: 'failed', why: 'Kage sent something the app could not show. Try again, or update with kage update.' })
+  assert.deepEqual(readNotes(200, {}), { kind: 'failed', why: 'Kage sent something the app could not show. Try again. If it stays, open Settings, then Kage, and press Update.' })
 })
 
 test('a note after a running step leaves that step live, and a note at the same moment as an entry sits before it with its own key', () => {
@@ -188,11 +188,11 @@ test('a note Kage already showed is not shown again, so an hourly warning reads 
 })
 
 test("a refusal reads as the owner's next step: bridge errors by their status, and Kage's own reason as a sentence", () => {
-  assert.equal(whyRefused(401, { error: 'run kage app to sign in' }), 'Signed out. Run kage app in your terminal to sign in again.')
+  assert.equal(whyRefused(401, { error: 'run kage app to sign in' }), 'The app is signed out. Quit Kage and open it again. In a browser, run kage app.')
   assert.equal(whyRefused(403, { error: 'only the app itself may act' }), 'Open Kage with kage app and try there.')
   assert.equal(whyRefused(413, { error: 'that request is too large' }), 'That message is too long. Shorten it and send again.')
-  assert.equal(whyRefused(503, { error: 'Kage is not running' }), 'Kage is not running on this Mac. Start it with kage start.')
-  assert.equal(whyRefused(502, null), 'Something went wrong (502). Try again, or run kage logs to see why.')
+  assert.equal(whyRefused(503, { error: 'Kage is not running' }), 'Kage is not running, so nothing was changed. Go back to a chat and press Start Kage.')
+  assert.equal(whyRefused(502, null), 'Something went wrong (502). Try again. If it stays, open Settings, then Kage, and press Check.')
   assert.equal(whyRefused(403, { refused: 'that card is already answered or gone' }), 'That card is already answered or gone.')
   assert.equal(whyRefused(400, { error: 'say which chat to read' }), 'Say which chat to read.')
 })

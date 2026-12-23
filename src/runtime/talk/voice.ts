@@ -3,20 +3,30 @@ import { readFile, rm } from 'node:fs/promises'
 import { createServer, type AddressInfo } from 'node:net'
 import { createInterface } from 'node:readline'
 import { promisify } from 'node:util'
-import { TALK_HOME, pcmIn } from '../../core/talk.ts'
+import { pcmIn, type VoicePick } from '../../core/talk.ts'
+import { TALK_DEFAULTS } from '../../core/talk-options.ts'
 
-export type Voice = { speak: (text: string, signal: AbortSignal) => AsyncIterable<Buffer>; alive: () => boolean; close: () => void }
+export type Voice = { speak: (text: string, signal: AbortSignal, pick: VoicePick) => AsyncIterable<Buffer>; alive: () => boolean; close: () => void }
 
 const run = promisify(execFile)
 const REMOTE_PORT = 8801
 const WAKE_MS = 90_000
 
+export function sayVoice(list: string, language: string | undefined): string | undefined {
+  const locale = language?.replace('-', '_') ?? 'en', tongue = locale.split('_')[0]!
+  if (tongue === 'en') return undefined
+  const voices = [...list.matchAll(/^(.+?)\s+([a-z]{2,3}_[A-Z0-9]{2,3})\s+#/gm)].map(([, name, speaks]) => ({ name: name!, speaks: speaks! })).filter(v => v.speaks.startsWith(`${tongue}_`))
+  const rank = (v: { name: string; speaks: string }) => Number(v.speaks !== locale) * 2 + Number(v.name.includes('('))
+  return voices.toSorted((a, b) => rank(a) - rank(b))[0]?.name
+}
+
 function macVoice(room: string): Voice {
-  let count = 0
-  async function* speak(text: string, signal: AbortSignal) {
-    const file = `${room}/say-${count++}.wav`
+  const list = run('/usr/bin/say', ['-v', '?']).then(r => r.stdout, () => '')
+  async function* speak(text: string, signal: AbortSignal, { locale }: VoicePick) {
+    const named = sayVoice(await list, locale)
+    const file = `${room}/say-${crypto.randomUUID()}.wav`
     try {
-      const saying = run('/usr/bin/say', ['--file-format=WAVE', '--data-format=LEI16@24000', '-o', file, '-f', '-'], { signal })
+      const saying = run('/usr/bin/say', [...named ? ['-v', named] : [], '--file-format=WAVE', '--data-format=LEI16@24000', '-o', file, '-f', '-'], { signal })
       saying.child.stdin?.end(text)
       await saying
       yield pcmIn(await readFile(file))
@@ -28,7 +38,7 @@ function macVoice(room: string): Voice {
 const SSH_LOST = 255
 const askSsh = (host: string, command: string) => run('ssh', ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=8', '--', host, command], { timeout: 15_000 })
 
-export async function checkHost(host: string, folder = TALK_HOME, ask: (host: string, command: string) => Promise<unknown> = askSsh): Promise<{ ready: boolean; why?: string }> {
+export async function checkHost(host: string, folder: string = TALK_DEFAULTS.folder, ask: (host: string, command: string) => Promise<unknown> = askSsh): Promise<{ ready: boolean; why?: string }> {
   try { await ask(host, `test -x ${folder}/start`); return { ready: true } } catch (e) {
     const code = e instanceof Error && 'code' in e ? e.code : undefined
     return { ready: false, why: code === 1 ? `${host} answers, but the voice is not installed in ${folder}.` : code === SSH_LOST ? `Kage cannot sign in to ${host}. Check that it is on and that ssh ${host} works without a password.` : `${host} did not answer in time.` }
@@ -41,7 +51,7 @@ const freePort = () => new Promise<number>((done, fail) => {
   probe.listen(0, '127.0.0.1', () => { const { port } = probe.address() as AddressInfo; probe.close(() => done(port)) })
 })
 
-async function hostVoice(host: string, folder: string, speaker: string, quit: AbortSignal): Promise<Voice> {
+async function hostVoice(host: string, folder: string, quit: AbortSignal): Promise<Voice> {
   const lost = `${host} is not answering. Check that it is on, or pick the Mac voice in Settings.`
   await run('scp', ['-q', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=8', '--', `${import.meta.dirname}/voice.py`, `${host}:${folder}/voice.py`], { signal: quit }).catch((e: Error) => { console.error('kage talk:', e.message); throw new Error(lost) })
   const port = await freePort()
@@ -59,8 +69,9 @@ async function hostVoice(host: string, folder: string, speaker: string, quit: Ab
     p.on('error', stopped)
     p.on('close', stopped)
   })
-  async function* speak(text: string, signal: AbortSignal) {
-    const r = await fetch(`http://127.0.0.1:${port}/`, { method: 'POST', body: JSON.stringify({ text, speaker }), signal })
+  async function* speak(text: string, signal: AbortSignal, pick: VoicePick) {
+    if (!pick.host) throw new Error('This voice needs a speaker.')
+    const r = await fetch(`http://127.0.0.1:${port}/`, { method: 'POST', body: JSON.stringify({ text, speaker: pick.speaker, language: pick.language }), signal })
       .catch((e: Error) => { throw signal.aborted ? e : new Error(lost) })
     if (!r.ok || !r.body) throw new Error(`The voice on ${host} answered with error ${r.status}.`)
     let odd = Buffer.alloc(0)
@@ -73,13 +84,12 @@ async function hostVoice(host: string, folder: string, speaker: string, quit: Ab
   return { speak, alive: () => !gone, close: () => { p.kill() } }
 }
 
-type Pick = { host?: undefined } | { host: string; folder: string; speaker: string }
 type Waking = { room: string; quit: AbortSignal; note: (text: string) => void; wake?: typeof hostVoice }
 
-export async function voiceFor(pick: Pick, { room, quit, note, wake = hostVoice }: Waking): Promise<Voice> {
+export async function voiceFor(pick: VoicePick, { room, quit, note, wake = hostVoice }: Waking): Promise<Voice> {
   if (!pick.host) return macVoice(room)
   note(`Waking the voice on ${pick.host}`)
-  try { return await wake(pick.host, pick.folder, pick.speaker, quit) } catch (e) {
+  try { return await wake(pick.host, pick.folder, quit) } catch (e) {
     if (quit.aborted) throw e
     note(`No voice from ${pick.host}, so this talk uses the Mac voice`)
     return { ...macVoice(room), alive: () => false }

@@ -3,6 +3,7 @@ import { Dialog } from 'radix-ui';
 import { Button } from '../design/Button.tsx';
 import { Spinner } from '../design/Mark.tsx';
 import { nextLink, pollLink, type Link, type LinkEvent } from '../hub-client/whatsapp-link.ts';
+import { useDialogManners } from '../design/dialog-manners.ts';
 import styles from './WhatsappLink.module.css';
 
 const EVERY_MS = 3_000;
@@ -25,11 +26,12 @@ export function WhatsappLink({ onClose, onDone }: { onClose: () => void; onDone:
 }
 
 export function WhatsappLinkView({ link, onClose }: { link: Link; onClose: () => void }) {
+  const manners = useDialogManners();
   return (
     <Dialog.Root open onOpenChange={open => { if (!open) onClose(); }}>
       <Dialog.Portal>
         <Dialog.Overlay className={styles.scrim} />
-        <Dialog.Content className={styles.sheet} aria-describedby={undefined}>
+        <Dialog.Content className={styles.sheet} {...manners} aria-describedby={undefined}>
           <Dialog.Title className={styles.title}>Link WhatsApp</Dialog.Title>
           <p className={styles.lead}>On your phone, open WhatsApp, then Settings, Linked devices, Link a device. Scan this code.</p>
           {link.phase === 'scan' && <div className={styles.code}><img src={link.qr} alt="WhatsApp link code" /></div>}

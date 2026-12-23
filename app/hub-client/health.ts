@@ -1,4 +1,5 @@
 import type { AppQuestion } from '../../src/core/app-contract.ts';
+import { appWords } from './words.ts';
 
 export type Connector = { name: string; on: boolean };
 type Via = 'sdk' | 'panes';
@@ -28,7 +29,7 @@ function readRunner(raw: unknown): Runner {
   if (r.state === 'unchecked') return { state: 'unchecked', via };
   if (r.state === 'ready' && num(r.at)) return { state: 'ready', via, at: r.at };
   if (r.state === 'failing' && num(r.since) && num(r.at) && text(r.cause) && text(r.fix))
-    return { state: 'failing', via, since: r.since, at: r.at, cause: r.cause, fix: r.fix, ...(text(r.detail) && { detail: r.detail }) };
+    return { state: 'failing', via, since: r.since, at: r.at, cause: r.cause, fix: appWords(r.fix), ...(text(r.detail) && { detail: r.detail }) };
   return { state: 'unknown' };
 }
 

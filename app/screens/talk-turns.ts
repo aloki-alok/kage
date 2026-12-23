@@ -7,7 +7,7 @@ import { talkStep } from '../hub-client/talk.ts';
 import type { TalkScreen } from './talk-session.ts';
 
 type Turn = { stop: AbortController; begun?: boolean; failed?: boolean };
-type Room = { id: string; sound: Sound; screen: TalkScreen; end: (why?: string) => void; quick: () => boolean; act: (act: TalkAct) => void };
+type Room = { id: string; sound: Sound; screen: TalkScreen; end: (why?: string) => void; act: (act: TalkAct) => void };
 type State = { open: Set<Turn>; answering?: Turn; newest?: Turn; thinking: boolean; reading: boolean; cut: string; leaving: boolean };
 
 const RETRY_MS = 3_000;
@@ -22,7 +22,7 @@ function heard({ sound: { voice }, screen }: Room, s: State, turn: Turn, words: 
   s.thinking = true;
   s.leaving = false;
   void voice.resume();
-  screen.change({ who: 'you', words, note: undefined, trouble: undefined });
+  screen.change({ lines: [...screen.view().lines, { who: 'you', text: words }], note: undefined, trouble: undefined });
 }
 
 function failed({ sound, screen }: Room, s: State, turn: Turn, trouble: string) {
@@ -36,14 +36,14 @@ function failed({ sound, screen }: Room, s: State, turn: Turn, trouble: string) 
 function answered({ sound: { voice }, screen, act }: Room, s: State, turn: Turn, e: TalkEvent) {
   if (turn !== s.answering) return;
   if ('say' in e) {
-    if (!turn.begun) screen.change({ who: 'kage', words: '' });
+    const { lines } = screen.view(), last = turn.begun ? lines.at(-1) : undefined;
     turn.begun = true;
     voice.say(e.n, turn);
-    screen.change({ words: `${screen.view().words ?? ''} ${e.say}`.trim(), note: undefined });
+    screen.change({ lines: last?.who === 'kage' ? [...lines.slice(0, -1), { who: 'kage', text: `${last.text} ${e.say}` }] : [...lines, { who: 'kage', text: e.say }], note: undefined });
   }
   if ('pcm' in e) { s.thinking = false; voice.play(e.pcm); }
   if ('task' in e) cue('sent');
-  if ('task' in e) screen.change({ note: e.place ? `Sent to ${e.place}` : 'Kage is on it' });
+  if ('task' in e) screen.change({ note: e.held ? 'Waiting: that session is open in your terminal' : e.place ? `Sent to ${e.place}` : 'Kage is on it' });
   if ('act' in e && e.act === 'hangup') s.leaving = true;
   else if ('act' in e) act(e.act);
   if ('end' in e) s.thinking = false;
@@ -75,7 +75,6 @@ export function talkTurns(o: Room) {
   const { id, sound: { voice }, screen } = o;
   const s: State = { open: new Set(), thinking: true, reading: false, cut: '', leaving: false };
   const ears = listener({
-    quick: o.quick,
     onStart() {
       const now = voice.sentence(), aloud = now?.of === s.answering ? now : undefined;
       s.cut = voice.busy() ? String(aloud?.n ?? 'early') : s.thinking ? 'early' : '';
@@ -118,7 +117,16 @@ export function talkTurns(o: Room) {
       }).catch((e: unknown) => done(whyOf(e))).finally(() => s.open.delete(turn));
     }),
     async watchNews() {
-      while (!screen.over()) if (!await take('news', {})) await new Promise(r => setTimeout(r, RETRY_MS));
+      let trouble: string | undefined;
+      while (!screen.over()) {
+        if (await take('news', {})) {
+          if (trouble && screen.view().trouble === trouble) screen.change({ trouble: undefined });
+          trouble = undefined;
+        } else {
+          trouble = screen.view().trouble;
+          await new Promise(r => setTimeout(r, RETRY_MS));
+        }
+      }
     },
   };
 }

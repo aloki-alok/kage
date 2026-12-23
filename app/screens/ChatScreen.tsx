@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Shell, type SideParts } from '../design/Shell.tsx';
-import { DotsThree } from '@phosphor-icons/react';
+import { accentOf, chatIcon } from './chat-look.ts';
+import { Icon } from '../design/Icon.tsx';
 import { Sheet } from '../design/Dialog.tsx';
 import { Composer } from '../design/Composer.tsx';
 import { IconButton } from '../design/Button.tsx';
@@ -16,6 +17,8 @@ import { DetailsBody, detailsTitle } from './Details.tsx';
 import { useChatLog, type ChatState } from './useChatLog.ts';
 import { readPref, writePref } from '../host/prefs.ts';
 import styles from './App.module.css';
+import { HUB_DOWN } from '../hub-client/words.ts';
+import { StartKage } from './StartKage.tsx';
 
 type Send = { sending: boolean; problem?: string };
 type Pending = { text: string; session?: string; askedAt: number; held?: true };
@@ -44,7 +47,7 @@ function heading(row: SideRow): { title: string; sub?: string } {
   }
 }
 
-type Props = { side: SideParts; manage: Manage; row: SideRow; sidebar: Sidebar; asks: readonly SideRow[]; cards: AppCard[]; notes: Note[]; names: Record<string, string>; onOpen: (row: SideRow & { opening?: true }) => void; onAnswered: (id: string) => void; onConnectors?: () => void; runnerFix?: string; hubOffline?: string; talkBar?: ReactNode; onTalk?: ((key: string, title: string) => void) | undefined };
+type Props = { onStarted: () => void; side: SideParts; manage: Manage; row: SideRow; sidebar: Sidebar; asks: readonly SideRow[]; cards: AppCard[]; notes: Note[]; names: Record<string, string>; onOpen: (row: SideRow & { opening?: true }) => void; onAnswered: (id: string) => void; onConnectors?: () => void; runnerFix?: string; hubOffline?: string; talkBar?: ReactNode; onTalk?: ((key: string, title: string) => void) | undefined };
 
 function useTell(key: string, draft: string, asked: number, session: string | undefined, clearDraft: (sentRaw: string) => void, onOpen: Props['onOpen']) {
   const activeSend = useRef<symbol | undefined>(undefined);
@@ -124,7 +127,7 @@ function useOpenWork(key: string) {
   return [open, setOpen] as const;
 }
 
-export function ChatScreen({ side, manage, row, sidebar, asks, cards, notes, names, onOpen, onAnswered, onConnectors, runnerFix, hubOffline, talkBar, onTalk }: Props) {
+export function ChatScreen({ side, manage, row, sidebar, asks, cards, notes, names, onOpen, onAnswered, onConnectors, runnerFix, hubOffline, onStarted, talkBar, onTalk }: Props) {
   const key = chatKeyOf(row, sidebar.known);
   const state = useChatLog(key);
   const entries = state.log?.entries ?? [];
@@ -146,19 +149,21 @@ export function ChatScreen({ side, manage, row, sidebar, asks, cards, notes, nam
   const trouble = row.kind === 'main' ? <TroubleNotes rows={sidebar.connectors.filter(c => c.meta === 'trouble')} onConnectors={onConnectors} /> : undefined;
   const [offline, troubleLine] = troubleOf(state.problem, send.problem, runnerFix, hubOffline);
   const { title, sub } = heading(row);
-  const rowMenu = manage.menuFor(row, false);
-  const more = rowMenu && <Menu items={rowMenu} trigger={<IconButton label="More"><DotsThree size={18} /></IconButton>} />;
+  const rowMenu = manage.menuFor(row, false, key);
+  const more = rowMenu && <Menu items={rowMenu} trigger={<IconButton label="More"><Icon name="dots" size={18} /></IconButton>} />;
   const runLabel = row.kind === 'job' || row.kind === 'kagelet' ? row.title : undefined;
   const quiet = runLabel ? `${runLabel} has not run here yet.` : row.kind === 'main' ? 'No messages yet. Ask Kage to do something.' : 'No messages yet.';
   return (
     <Shell
       side={side}
+      accent={accentOf(key)}
+      icon={row.kind === 'main' ? undefined : chatIcon(row, key)}
       title={title}
       sub={row.kind === 'needs' ? sub : undefined}
       onDetails={row.kind === 'main' ? undefined : () => setDetailsOpen(true)}
       tools={more}
       composer={<>
-        {troubleLine && <div className={styles.statusbar} role="alert">{troubleLine}</div>}
+        {troubleLine && <div className={styles.statusbar} role="alert">{troubleLine}{offline === HUB_DOWN && <StartKage onStarted={onStarted} />}</div>}
         {talkBar}
         <Composer onTalk={onTalk && (() => onTalk(key, heading(row).title))} value={draft} onChange={v => setDrafts(d => ({ ...d, [key]: v }))} onSend={() => void tell()} onStop={stop} attach={attach} working={working} busy={send.sending} hint={!offline && isSlackThreadKey(key) ? 'Only you see this chat. Enter sends.' : undefined} placeholder={waits.questions.length && !pending ? 'Answer Kage' : row.kind === 'main' ? 'Message Kage' : isSlackThreadKey(key) ? 'Reply privately to Kage' : 'Reply to Kage'} offline={offline} focusOn={key} />
       </>}

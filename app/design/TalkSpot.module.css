@@ -1,0 +1,20 @@
+.docked { width: 100%; max-width: var(--col-w); margin: 0 auto var(--s-2); container-type: inline-size; }
+.float {
+  position: fixed; z-index: var(--z-call); width: min(364px, calc(100vw - 24px)); container-type: inline-size; touch-action: none; user-select: none;
+  border-radius: var(--r-pop); box-shadow: var(--lift); cursor: grab;
+}
+.float[data-corner^=top] { top: calc(var(--bar-h) + var(--s-2)); }
+.float[data-corner^=bottom] { bottom: max(var(--s-4), calc(var(--dock-h, 0px) + var(--s-2))); }
+.float[data-corner$=left] { left: calc(var(--main-left, 0px) + var(--s-4)); }
+.float[data-corner$=right] { right: var(--s-4); }
+.float[data-dragging] { cursor: grabbing; }
+.float > * { background: color-mix(in oklab, var(--well) 84%, transparent); -webkit-backdrop-filter: blur(28px) saturate(170%); backdrop-filter: blur(28px) saturate(170%); border-radius: inherit; }
+@media (prefers-reduced-transparency: reduce) { .float > * { background: var(--well); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+.float { pointer-events: auto; }
+@media (min-width: 800px) {
+  .float { transition: left var(--spring-ms) var(--spring), right var(--spring-ms) var(--spring); }
+  :root:has([role=dialog][data-side=right][data-state=open]) .float[data-corner$=left] { left: var(--s-4); }
+  :root:has([role=dialog][data-side=right][data-state=open]) .float[data-corner$=right] { right: calc(400px + var(--s-4)); }
+}
+@media (max-width: 719px) { .float[data-corner$=left], .float[data-corner$=right] { left: 12px; right: 12px; } }
+@media (prefers-reduced-motion: reduce) { .float { transition: none; } }

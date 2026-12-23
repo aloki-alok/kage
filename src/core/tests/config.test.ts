@@ -147,13 +147,13 @@ KAGE_SMS_PORT=8794
 KAGE_APP_PORT=8799
 KAGE_APP_NOTIFICATIONS=off
 KAGE_TALK=on
-KAGE_TALK_SPEED=smart
 KAGE_TALK_VOICE=aiden
 KAGE_TALK_HOST=my-pc
 KAGE_TALK_FOLDER=kage-voice
 KAGE_TALK_LANGUAGE=en_IN
 KAGE_TALK_MODEL=opus
 KAGE_TALK_PER_HOUR=200
+KAGE_TALK_KEEP_WARM=10
 KAGE_SMS_PER_HOUR=40
 KAGE_SMS_PER_MINUTE=20
 KAGE_SMS_PUBLIC_URL=https://kage.example.test/sms
@@ -396,4 +396,10 @@ describe('a secrets.json from an older Kage', () => {
   test('still loads when it holds the GitHub token the old connector used, so the hub keeps starting', () => {
     assert.equal(Secrets.safeParse({ githubToken: 'ghp_old', githubSecret: 's' }).success, true)
   })
+})
+
+test('a config saved when talks still had a speed loads, without the speed', () => {
+  const c = Config.parse({ version: 1, talk: { speed: 'smart', fastModel: 'haiku', voice: 'aiden' } })
+  assert.deepEqual(c.talk, { voice: 'aiden' })
+  assert.throws(() => Config.parse({ version: 1, talk: { sped: 'smart' } }), /sped/)
 })

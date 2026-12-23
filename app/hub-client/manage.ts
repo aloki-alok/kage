@@ -1,6 +1,7 @@
 import { postJson } from './fetch.ts';
 import { whyRefused } from './chat.ts';
 import type { SideRow } from './sidebar.ts';
+import { APP_GONE } from './words.ts';
 
 export type ManageVerb = 'rename' | 'pin' | 'unpin' | 'mute' | 'unmute' | 'archive' | 'restore' | 'delete' | 'pause' | 'resume' | 'run';
 export type ManageResult = { ok: true } | { ok: false; why: string; gone: boolean };
@@ -25,7 +26,7 @@ export async function manage(row: SideRow, verb: ManageVerb, title?: string): Pr
     : row.kind === 'kagelet'
       ? await postJson('/api/act/kagelet', { name: row.key, action: verb })
       : await postJson('/api/act/thread', { key: row.key, action: verb, ...(title !== undefined && { title }) });
-  if (got.status === 'closed') return { ok: false, why: 'Kage is not running on this Mac. Start it with kage start.', gone: false };
+  if (got.status === 'closed') return { ok: false, why: APP_GONE, gone: false };
   if (got.status >= 200 && got.status < 300) return { ok: true };
   return { ok: false, why: whyRefused(got.status, got.body), gone: !manageAvailable(got.status) };
 }

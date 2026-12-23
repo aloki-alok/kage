@@ -23,3 +23,12 @@ export function sideKey(event: Chord, mac: boolean): boolean {
 export function sideKeyLabel(mac: boolean): string {
   return mac ? '⌃⌘S' : 'Ctrl+Alt+S';
 }
+
+export function talkKey(event: Chord, mac: boolean): 'mute' | 'hangup' | undefined {
+  const held = event.shiftKey && !event.altKey && (mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey);
+  return held ? ({ m: 'mute', e: 'hangup' } as const)[event.key.toLowerCase()] : undefined;
+}
+
+export function talkKeyLabel(what: 'mute' | 'hangup', mac: boolean): string {
+  return `${mac ? '⇧⌘' : 'Ctrl+Shift+'}${what === 'mute' ? 'M' : 'E'}`;
+}

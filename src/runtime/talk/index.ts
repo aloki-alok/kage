@@ -2,13 +2,16 @@ import { mkdirSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { hourCap, readBody } from '../../connectors/webhook.ts'
 import type { Config } from '../../core/config.ts'
-import { persona, talkMode, talkVoice, type TalkEvent, type TalkStep } from '../../core/talk.ts'
+import { persona, talkVoice, wav, type TalkEvent, type TalkStep } from '../../core/talk.ts'
+import { TALK_DEFAULTS, type TalkVoice } from '../../core/talk-options.ts'
 import { HUB_GONE } from '../hub-client.ts'
 import { openBrain } from './brain.ts'
 import { openDesk, type AskHub } from './desk.ts'
 import { MIC_RATE, openEar } from './ear.ts'
+import { earKeeper, untilStopped } from './ears.ts'
 import { talkLine, type Parts } from './line.ts'
-import { checkHost, voiceFor, type Voice } from './voice.ts'
+import { checkHost } from './voice.ts'
+import { voices } from './voices.ts'
 
 export type TalkSettings = { talk: NonNullable<Config['talk']>; name: string; claudeToken?: string }
 type Options = { room: string; ask: AskHub; settings: () => TalkSettings; lostMs?: number; newsMs?: number; open?: (key: string, note: (text: string) => void) => Promise<Parts> }
@@ -17,25 +20,43 @@ const LONGEST_CLIP = 62 * MIC_RATE * 2
 const CLAUDE_ENV = ['HOME', 'USER', 'LANG', 'TMPDIR', 'CLAUDE_CONFIG_DIR']
 const LOST_WINDOW_MS = 30_000
 const NEWS_WAIT_MS = 25_000
-const KEEP_WARM_MS = 10 * 60_000
+const VOICE_RATE = 24_000
+const SAMPLE = 'Hi there. This is how I sound when we talk.'
+const MINUTE_MS = 60_000
 
 function talkParts(o: Options) {
-  let ear: Awaited<ReturnType<typeof openEar>> | undefined
-  let voice: { made: string; is: Voice } | undefined
-  const caps = new Map<number, ReturnType<typeof hourCap>>()
+  const ears = earKeeper((language, quit, note) => openEar(o.room, language, quit, note))
+  const caps = new Map<number, ReturnType<typeof hourCap>>(), samples = new Map<string, Buffer>()
   let quit = new AbortController()
-  const close = () => { quit.abort(); quit = new AbortController(); ear?.close(); voice?.is.close(); ear = undefined; voice = undefined }
+  let waiting = new AbortController()
+  const spoken = voices(o.room, () => quit.signal)
+  const close = () => { quit.abort(); quit = new AbortController(); ears.close(); spoken.close() }
 
   async function wake(talk: TalkSettings['talk'], note: (text: string) => void) {
-    const pick = talkVoice(talk), made = JSON.stringify(pick)
-    if (voice && (voice.made !== made || !voice.is.alive())) { voice.is.close(); voice = undefined }
-    if (ear && !ear.alive()) ear = undefined
-    const [heard, spoken] = await Promise.allSettled([ear ?? openEar(o.room, talk.language, quit.signal), voice?.is ?? voiceFor(pick, { room: o.room, quit: quit.signal, note })])
-    if (heard.status === 'fulfilled') ear = heard.value
-    if (spoken.status === 'fulfilled') voice = { made, is: spoken.value }
+    const [heard, voice] = await Promise.allSettled([ears.open(talk.language, note, waiting.signal), untilStopped(spoken.wake(talkVoice(talk), note), waiting.signal)])
     if (heard.status === 'rejected') throw heard.reason
-    if (spoken.status === 'rejected') throw spoken.reason
-    return { ear: heard.value, voice: spoken.value }
+    if (voice.status === 'rejected') throw voice.reason
+    return heard.value
+  }
+
+  const speakAs = (talk: TalkSettings['talk']) => (text: string, signal: AbortSignal) => {
+    const { language: _, ...now } = o.settings().talk
+    return spoken.speak(text, signal, talkVoice({ ...now, ...talk.language && { language: talk.language } }))
+  }
+
+  async function sample(voice: TalkVoice): Promise<Buffer> {
+    mkdirSync(o.room, { recursive: true, mode: 0o700 })
+    const { talk } = o.settings(), pick = talkVoice({ ...talk, voice, ...voice !== 'mac' && { language: 'en' } })
+    if (voice !== 'mac' && !pick.host) throw new Error('Add a voice computer in Settings to hear this voice.')
+    const name = JSON.stringify(pick), had = samples.get(name)
+    if (had) return had
+    const from = await spoken.wake(pick)
+    if (!from.alive()) throw new Error(`${pick.host} is not answering. Check that it is on.`)
+    const parts: Buffer[] = []
+    for await (const pcm of from.speak(SAMPLE, quit.signal, pick)) parts.push(pcm)
+    const made = wav(Buffer.concat(parts), VOICE_RATE)
+    samples.set(name, made)
+    return made
   }
 
   async function open(key: string, note: (text: string) => void): Promise<Parts> {
@@ -44,19 +65,19 @@ function talkParts(o: Options) {
     if (talk.on === false) throw new Error('Voice is off. Turn it on in Settings.')
     const opening = [openDesk(o.ask, key), o.ask<{ owner?: { name?: string | null } }>({ type: 'settings' }), wake(talk, note)] as const
     await Promise.allSettled(opening)
-    const [desk, profile, parts] = await Promise.all(opening)
-    const perHour = talk.perHour ?? 300
+    const [desk, profile, ear] = await Promise.all(opening)
+    const perHour = talk.perHour ?? TALK_DEFAULTS.perHour
     const cap = caps.get(perHour) ?? hourCap(perHour)
     caps.set(perHour, cap)
     const env = { ...Object.fromEntries(CLAUDE_ENV.flatMap(k => process.env[k] ? [[k, process.env[k]]] : [])), PATH: `${process.env.PATH ?? ''}:${process.env.HOME}/.local/bin:/opt/homebrew/bin:/usr/local/bin`, ...claudeToken && { CLAUDE_CODE_OAUTH_TOKEN: claudeToken } }
-    return { hear: parts.ear.hear, speak: parts.voice.speak, desk, cap, brain: openBrain({ cwd: o.room, mode: () => talkMode(o.settings().talk), system: persona(name, profile.owner?.name ?? undefined), env }) }
+    return { hear: ear.hear, speak: speakAs(talk), desk, cap, brain: openBrain({ cwd: o.room, model: () => o.settings().talk.model ?? TALK_DEFAULTS.model, system: persona(name, { owner: profile.owner?.name ?? undefined, language: talk.language }), env }) }
   }
-  return { open, close }
+  return { open, close, sample, stopWaiting() { waiting.abort(); waiting = new AbortController() } }
 }
 
 const whyOf = (e: unknown) => {
   const why = e instanceof Error ? e.message : String(e)
-  return HUB_GONE.has(why) ? 'Kage is not running. Start it with kage start.' : why
+  return HUB_GONE.has(why) ? 'Kage is not running. Press Start Kage in the main chat.' : why
 }
 const toldByStart = () => undefined
 
@@ -79,21 +100,36 @@ function windowWatch(o: { live: () => boolean; lostMs: number; lost: () => void 
   }
 }
 
+function idleClose(waitMs: () => number, close: () => void) {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const stop = () => clearTimeout(timer)
+  return { stop, soon() { stop(); timer = setTimeout(close, waitMs()); timer.unref() } }
+}
+
+async function sendSample(res: ServerResponse, make: () => Promise<Buffer>) {
+  try {
+    const clip = await make()
+    res.writeHead(200, { 'content-type': 'audio/wav', 'cache-control': 'no-store' }).end(clip)
+  } catch (e) {
+    console.error('kage talk: sample failed:', e)
+    res.writeHead(502, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify({ error: whyOf(e) }))
+  }
+}
+
 export function appTalk(o: Options) {
   const parts = talkParts(o), open = o.open ?? parts.open
   let live: { id: string; line?: ReturnType<typeof talkLine> } | undefined
-  let cooling: ReturnType<typeof setTimeout> | undefined
   let opening: Promise<unknown> = Promise.resolve()
 
+  const idle = idleClose(() => (o.settings().talk.keepWarm ?? TALK_DEFAULTS.keepWarm) * MINUTE_MS, parts.close)
   const page = windowWatch({ live: () => live !== undefined, lostMs: o.lostMs ?? LOST_WINDOW_MS, lost: () => end() })
 
   function end() {
     page.clear()
     live?.line?.end()
     live = undefined
-    clearTimeout(cooling)
-    cooling = setTimeout(parts.close, KEEP_WARM_MS)
-    cooling.unref()
+    parts.stopWaiting()
+    idle.soon()
   }
 
   async function begin(id: string, key: string, tell: (e: TalkEvent) => void, signal: AbortSignal) {
@@ -102,7 +138,7 @@ export function appTalk(o: Options) {
     live = mine
     const opened = opening.then(() => {
       if (live !== mine || signal.aborted) return
-      clearTimeout(cooling)
+      idle.stop()
       return open(key, note => tell({ note }))
     })
     opening = opened.catch(toldByStart)
@@ -113,7 +149,7 @@ export function appTalk(o: Options) {
     return made.start(tell, signal)
   }
 
-  async function run(step: Exclude<TalkStep, 'end' | 'check'>, params: URLSearchParams, body: Buffer, tell: (e: TalkEvent) => void, signal: AbortSignal) {
+  async function run(step: Exclude<TalkStep, 'end' | 'check' | 'sample'>, params: URLSearchParams, body: Buffer, tell: (e: TalkEvent) => void, signal: AbortSignal) {
     const id = params.get('talk')!
     if (step === 'start') return begin(id, params.get('key')!, tell, signal)
     if (!live?.line || live.id !== id) return tell({ gone: 'This talk ended. Another window may have started one, or Kage restarted.' })
@@ -123,6 +159,7 @@ export function appTalk(o: Options) {
   async function handle(req: IncomingMessage, res: ServerResponse, step: TalkStep, params: URLSearchParams) {
     const body = await readBody(req, LONGEST_CLIP)
     if (step === 'check') return res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(await checkHost(params.get('host')!, o.settings().talk.folder)))
+    if (step === 'sample') { await sendSample(res, () => parts.sample(params.get('voice') as TalkVoice)); if (!live) idle.soon(); return }
     if (step === 'end') { if (live?.id === params.get('talk')) end(); return res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end('{}') }
     if (step === 'turn' && (!body?.length || body.length % 2)) return res.writeHead(400, { 'content-type': 'application/json' }).end('{"error":"that is not a clip of speech"}')
     const gone = page.hold(res)
@@ -134,5 +171,5 @@ export function appTalk(o: Options) {
     tell({ end: true })
     res.end()
   }
-  return { handle, close: () => { end(); clearTimeout(cooling); parts.close() } }
+  return { handle, close: () => { end(); idle.stop(); parts.close() } }
 }

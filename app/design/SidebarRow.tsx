@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
-import { Glyph } from './Glyph.tsx';
+import { Icon } from './Icon.tsx';
 import { Menu, type MenuEntry } from './Menu.tsx';
 import { RunsStrip } from './RunsStrip.tsx';
 import styles from './SidebarRow.module.css';
@@ -52,7 +52,7 @@ export function SidebarRow({ lead, name, sub, runs, meta, current = false, pause
       {renaming && onRename
         ? <div className={styles.row} aria-current={current || undefined} title={sub ? `${name}\n${sub}` : name}>{inside}</div>
         : <button type="button" className={styles.row} aria-current={current || undefined} onClick={onSelect} title={sub ? `${name}\n${sub}` : name}>{inside}</button>}
-      {menu && <Menu open={open} onOpenChange={setOpen} items={menu} trigger={<button type="button" className={styles.more} aria-label={`More for ${name}`} aria-haspopup="menu"><Glyph name="dots" /></button>} />}
+      {menu && <Menu open={open} onOpenChange={setOpen} items={menu} trigger={<button type="button" className={styles.more} aria-label={`More for ${name}`} aria-haspopup="menu"><Icon name="dots" /></button>} />}
     </div>
   );
 }

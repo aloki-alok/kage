@@ -1,18 +1,65 @@
-import { useEffect } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { TalkBar } from '../design/TalkBar.tsx';
+import { TalkDocked, TalkFloat } from '../design/TalkSpot.tsx';
+import { isCorner, type Corner } from '../design/float-snap.ts';
+import { onMac, talkKey } from '../host/keys.ts';
+import { readPref, writePref } from '../host/prefs.ts';
+import { accentOf } from './chat-look.ts';
 import type { Talk } from './useTalk.ts';
 import styles from './App.module.css';
 
-type Dock = { name: string; chat?: string | undefined; mustEnd: boolean };
+type Dock = { name: string; chat?: string | undefined; archived: readonly string[]; mustEnd: boolean; onBack: (key: string) => void; onSettings: () => void };
+type Shown = { view: NonNullable<Talk['view']>; key: string; place: string };
 
-export function useTalkDock(talk: Talk, { name, chat, mustEnd }: Dock) {
-  const { end } = talk;
+function useTalkKeys({ view, mute, end }: Talk) {
+  const on = Boolean(view), muted = view?.muted;
+  useEffect(() => {
+    if (!on) return;
+    const onKey = (event: KeyboardEvent) => {
+      const what = talkKey(event, onMac(navigator));
+      if (!what) return;
+      event.preventDefault();
+      if (what === 'hangup') end(); else mute(!muted);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [on, muted, mute, end]);
+}
+
+function thenType(act: () => void) {
+  const byKeyboard = document.activeElement?.matches('[data-talk-float] :focus-visible, [data-talk-bar] :focus-visible');
+  act();
+  if (byKeyboard) requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-composer]')?.focus());
+}
+
+const CORNER_PREF = 'kage.talkCorner';
+const LEAVE_MS = 260;
+
+function useLinger(talk: Talk): Shown & { leaving: boolean } | undefined {
+  const last = useRef<Shown>(undefined), [, settle] = useState(0), gone = !talk.view;
+  if (talk.view && talk.key !== undefined) last.current = { view: talk.view, key: talk.key, place: talk.place };
+  useEffect(() => {
+    if (!gone || !last.current) return;
+    const timer = setTimeout(() => { last.current = undefined; settle(n => n + 1); }, LEAVE_MS);
+    return () => clearTimeout(timer);
+  }, [gone]);
+  return last.current && { ...last.current, leaving: gone };
+}
+
+export function useTalkDock(talk: Talk, { name, chat, archived, mustEnd, onBack, onSettings }: Dock): { docked: ReactNode; floating: ReactNode } {
+  const { end, endFor } = talk, gone = talk.key !== undefined && archived.includes(talk.key), [whole, setWhole] = useState(false), spot = useRef<DOMRect>(undefined), shown = useLinger(talk);
+  const [corner, setCorner] = useState<Corner>(() => { const saved = readPref(CORNER_PREF); return isCorner(saved) ? saved : 'bottom-right'; });
+  useTalkKeys(talk);
   useEffect(() => { if (mustEnd) end(); }, [mustEnd, end]);
-  if (!talk.view && !talk.why) return undefined;
-  return (
-    <>
-      {talk.why && <div className={styles.statusbar} role="alert">{talk.why}</div>}
-      {talk.view && <TalkBar {...talk.view} name={name.toLowerCase()} level={talk.level} onMute={talk.mute} onMic={talk.pick} onEnd={talk.end} sounds={talk.sounds} onSounds={talk.setSounds} fast={talk.speed === 'fast'} onFast={on => talk.setSpeed(on ? 'fast' : 'smart')} place={talk.key === chat ? undefined : talk.place} />}
-    </>
+  useEffect(() => { if (gone) endFor('The call ended, because its chat was archived.'); }, [gone, endFor]);
+  useEffect(() => { if (!shown) spot.current = undefined; }, [shown]);
+  const why = talk.why && <div className={styles.statusbar} role="alert">{talk.why}</div>;
+  if (!shown) return { docked: why, floating: undefined };
+  const here = shown.key === chat, accent = accentOf(shown.key);
+  const bar = (
+    <TalkBar {...shown.view} name={name.toLowerCase()} level={talk.level} leaving={shown.leaving} onMute={talk.mute} onEnd={() => thenType(end)} whole={whole} onWhole={setWhole}
+      onSettings={onSettings} {...(!here && { place: shown.place, onBack: () => thenType(() => onBack(shown.key)) })} />
   );
+  if (here) return { docked: <>{why}<TalkDocked accent={accent} last={spot}>{bar}</TalkDocked></>, floating: undefined };
+  return { docked: why, floating: <TalkFloat accent={accent} last={spot} corner={corner} onCorner={next => { setCorner(next); writePref(CORNER_PREF, next); }}>{bar}</TalkFloat> };
 }

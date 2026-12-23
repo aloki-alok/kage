@@ -391,18 +391,20 @@ A wrong token gets a bare 401. The hub logs one `siri ask: <state> in <ms> ms` l
 
 ## Talk to Kage out loud
 
-The Kage app has a microphone in its message box. Setup and what to expect are in [docs/talk.md](talk.md). A change applies to the next talk and restarts nothing.
+The Kage app has a call button in its message box. Setup and what to expect are in [docs/talk.md](talk.md). A change applies to the next talk and restarts nothing.
 
 | Setting | Default | Effect |
 |---|---|---|
-| `talk.on` | on | `false` hides the microphone and refuses every talk. |
-| `talk.voice` | `aiden` with a host, `mac` without | `mac` is this Mac's own voice. `aiden` and `ryan` run on `talk.host`. With no host, Kage uses the Mac voice. |
+| `talk.on` | on | `false` hides the call button and refuses every talk. |
+| `talk.voice` | `aiden` with a host, `mac` without | `mac` is this Mac's own voice. `aiden`, `ryan`, `eric`, `dylan`, `uncle_fu`, `vivian`, `serena`, `sohee` and `ono_anna` run on `talk.host`. With no host, Kage uses the Mac voice. |
 | `talk.host` | none | The ssh name of the computer that runs the voice. Kage signs in with your ssh key and never asks for a password. |
 | `talk.folder` | `kage-voice` | The folder on that computer, from its home folder, that holds the `start` program. |
-| `talk.language` | this Mac's language | The language you speak, such as `en_IN`. |
-| `talk.speed` | `fast` | `fast` talks with Claude Haiku and waits less after you stop. `smart` talks with `talk.model` and thinks first. The work itself runs on Kage's usual model. Setting only `talk.model` means `smart`. |
-| `talk.model` | `opus` | The Claude model that talks with you at the `smart` speed. |
+| `talk.language` | this Mac's language | The language you speak and hear, such as `en_IN`. A language the voice computer does not speak, such as `hi_IN`, uses the Mac voice. |
+| `talk.model` | `sonnet` | The Claude model that talks with you. It answers without thinking first. The work itself runs on Kage's usual model. |
 | `talk.perHour` | `300` | Things you may say in an hour. |
+| `talk.keepWarm` | `10` | Minutes the voice stays ready after a talk. Then the voice computer frees its graphics memory. |
+
+The app shows all of these under **Settings > Voice**, the last ones under **More options**. The speaking speed and the sound effects are kept in the app on this Mac, not in `config.json`. An older config that still has `talk.speed` or `talk.fastModel` loads, and Kage ignores both.
 
 ## Approve pull requests as the GitHub App
 

@@ -1,8 +1,8 @@
-.overlay { position: fixed; inset: 0; background: var(--scrim); z-index: var(--z-panel); }
+.overlay { position: fixed; inset: 0; background: var(--scrim); z-index: var(--z-sheet); }
 .content {
   position: fixed; left: 50%; top: 16vh; transform: translateX(-50%);
   width: min(620px, 92vw); max-height: 68vh; display: flex; flex-direction: column;
-  background: var(--bg); border-radius: var(--r-lg); box-shadow: var(--lift); z-index: calc(var(--z-panel) + 1);
+  background: var(--bg); border-radius: var(--r-lg); box-shadow: var(--lift); z-index: var(--z-sheet);
   padding: var(--s-3); outline: none;
 }
 .content > p { margin: var(--s-2) var(--s-1) 0; font: 400 var(--t-body)/20px var(--ui); color: var(--orange-text); }

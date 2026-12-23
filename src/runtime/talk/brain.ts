@@ -2,13 +2,12 @@ import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import { PassThrough } from 'node:stream'
 import { CLAUDE_MISSING } from '../claude-once.ts'
-import type { TalkMode } from '../../core/talk.ts'
 import { field, parsed } from './json.ts'
 
 export type Brain = { think: (text: string, signal: AbortSignal) => AsyncIterable<string>; used: () => Used; fresh: () => boolean; forget: () => void }
 export type Used = { answers: number; read: number; reused: number; wrote: number }
 
-type Setup = { cwd: string; mode: () => TalkMode; system: string; env: NodeJS.ProcessEnv; quietMs?: number }
+type Setup = { cwd: string; model: () => string; system: string; env: NodeJS.ProcessEnv; quietMs?: number }
 
 const QUIET_MS = 60_000
 const INTERRUPT_MS = 5_000
@@ -36,10 +35,10 @@ function claude(o: Setup, model: string, on: { said: (text: string) => void; don
   })
   const send = (message: object) => { p.stdin.write(`${JSON.stringify(message)}\n`) }
   const control = (request: object) => send({ type: 'control_request', request_id: crypto.randomUUID(), request })
-  let now: TalkMode = { model, thinks: true }
-  const tune = (next: TalkMode) => {
-    if (next.model !== now.model) control({ subtype: 'set_model', model: next.model })
-    if (next.thinks !== now.thinks) control({ subtype: 'set_max_thinking_tokens', max_thinking_tokens: next.thinks ? null : 0 })
+  control({ subtype: 'set_max_thinking_tokens', max_thinking_tokens: 0 })
+  let now = model
+  const tune = (next: string) => {
+    if (next !== now) control({ subtype: 'set_model', model: next })
     now = next
   }
   return { watch, send, control, tune, stop: () => { clearTimeout(giveUp); p.kill() } }
@@ -89,8 +88,8 @@ export function openBrain(o: Setup): Brain {
   async function* think(text: string, signal: AbortSignal) {
     for (let before = idle; ; before = idle) { await before; if (before === idle) break }
     if (signal.aborted) return
-    const mode = o.mode(), to = live ??= wake(mode.model)
-    to.tune(mode)
+    const model = o.model(), to = live ??= wake(model)
+    to.tune(model)
     const mine = new PassThrough({ objectMode: true })
     out = mine
     idle = new Promise(r => { settle = r })

@@ -30,11 +30,11 @@ function setup(t: TestContext, over: { quietMs?: number; env?: Record<string, st
   const dir = mkdtempSync(join(tmpdir(), 'kage-brain-'))
   writeFileSync(join(dir, 'claude'), FAKE)
   chmodSync(join(dir, 'claude'), 0o755)
-  const mode = { now: { model: 'm', thinks: true } }
-  const brain = openBrain({ cwd: dir, mode: () => mode.now, system: 's', env: { PATH: dir, ...over.env }, quietMs: over.quietMs ?? 5_000 })
+  const model = { now: 'm' }
+  const brain = openBrain({ cwd: dir, model: () => model.now, system: 's', env: { PATH: dir, ...over.env }, quietMs: over.quietMs ?? 5_000 })
   t.after(() => { brain.forget(); rmSync(dir, { recursive: true, force: true }) })
   const all = async (words: string, signal = new AbortController().signal) => { let s = ''; for await (const d of brain.think(words, signal)) s += d; return s }
-  return { brain, all, mode }
+  return { brain, all, model }
 }
 
 test('one Claude remembers the whole talk', async t => {
@@ -67,19 +67,11 @@ test('what Claude says is wrong reaches the person', async t => {
   await assert.rejects(setup(t).all('broken'), /no credit/)
 })
 
-test('a new speed changes the model for the next answer and keeps the talk so far', async t => {
-  const { all, mode } = setup(t)
-  assert.equal(await all('mode'), 'm null turn 1')
-  mode.now = { model: 'small', thinks: false }
-  assert.equal(await all('mode'), 'small 0 turn 2')
-  mode.now = { model: 'm', thinks: true }
-  assert.equal(await all('mode'), 'm null turn 3')
-})
-
-test('a talk that starts fast does not think first', async t => {
-  const { all, mode } = setup(t)
-  mode.now = { model: 'small', thinks: false }
-  assert.equal(await all('mode'), 'small 0 turn 1')
+test('a new model answers next, keeps the talk so far, and never thinks first', async t => {
+  const { all, model } = setup(t)
+  assert.equal(await all('mode'), 'm 0 turn 1')
+  model.now = 'other'
+  assert.equal(await all('mode'), 'other 0 turn 2')
 })
 
 test('the talk counts the tokens of every answer', async t => {

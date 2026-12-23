@@ -5,20 +5,19 @@ export function FormPage({ children }: { children: ReactNode }) {
   return <div className={styles.page}>{children}</div>;
 }
 
-type GroupProps = { title?: string; note?: ReactNode; more?: ReactNode; children: ReactNode };
+type GroupProps = { title?: string; note?: ReactNode; children: ReactNode };
 
-export function FormGroup({ title, note, more, children }: GroupProps) {
+export function FormGroup({ title, note, children }: GroupProps) {
   return (
     <section className={styles.section}>
       {title && <h2 className={styles.title}>{title}</h2>}
       <div className={styles.group}>{children}</div>
-      {more && <div className={styles.group}>{more}</div>}
       {note && <p className={styles.note}>{note}</p>}
     </section>
   );
 }
 
-export function FormRow({ label, description, lead, below, tone, children }: { label: string; description?: ReactNode; lead?: ReactNode; below?: ReactNode; tone?: 'trouble'; children?: ReactNode }) {
+export function FormRow({ label, description, lead, below, flush, tone, children }: { label: string; description?: ReactNode; lead?: ReactNode; below?: ReactNode; flush?: boolean; tone?: 'trouble'; children?: ReactNode }) {
   return (
     <div className={styles.row} data-tone={tone}>
       <div className={styles.left}>
@@ -29,7 +28,7 @@ export function FormRow({ label, description, lead, below, tone, children }: { l
         </span>
       </div>
       {children && <div className={styles.control}>{children}</div>}
-      {below && <div className={styles.below}>{below}</div>}
+      {below && <div className={styles.below} data-flush={flush}>{below}</div>}
     </div>
   );
 }

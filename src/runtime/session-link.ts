@@ -84,6 +84,7 @@ type Options = Replies & {
   thread?: (m: Msg) => ThreadAnswer
   settings?: { read: () => object; save: (body: unknown) => object; profile: (body: unknown) => object }
   connect?: ConnectHandlers
+  optionSet?: (key: string, value: unknown) => Promise<object>
   connectorKey?: (connector: string, key: string, value: string) => Promise<{ ok: true; text: string } | { refused: string }>
   whatsappLink?: (opening: boolean) => Promise<object>
 }
@@ -221,6 +222,7 @@ const COMMANDS: Record<string, Command> = {
     const value = (m as { value?: unknown }).value
     answer(c, 'connector-key', typeof m.connector === 'string' && typeof m.key === 'string' && typeof value === 'string' ? await o.connectorKey?.(m.connector, m.key, value) ?? { refused: 'this hub cannot take keys' } : { refused: 'say which connector, field and key to save' })
   }),
+  'option-set': owner(async ({ o }, c, m) => answer(c, 'option-set', typeof m.key === 'string' ? await o.optionSet?.(m.key, (m as { value?: unknown }).value) ?? { refused: 'this hub cannot change that setting' } : { refused: 'say which setting to change' })),
   'whatsapp-link': owner(({ o }, c, m) => void (o.whatsappLink ? o.whatsappLink(m.opening === true) : Promise.resolve({ refused: 'WhatsApp is not set up on this hub.' })).then(r => answer(c, 'whatsapp-link', r), () => answer(c, 'whatsapp-link', { refused: 'Kage could not reach the WhatsApp bridge.' }))),
   oauth: owner(({ o }, c, m) => void (o.connect ? o.connect.finish({ ...typeof m.state === 'string' && { state: m.state }, ...typeof m.code === 'string' && { code: m.code }, ...typeof m.error === 'string' && { error: m.error } }) : Promise.resolve({ refused: 'this hub cannot connect accounts' })).then(r => answer(c, 'oauth', r), () => answer(c, 'oauth', { refused: 'Kage could not finish this sign-in.' }))),
   job: owner(({ o }, c, m) => answer(c, 'job', o.jobs ? o.jobs(m) : { refused: 'this hub cannot change jobs from the terminal' })),

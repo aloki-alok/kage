@@ -3,33 +3,41 @@ import { TASK_CUT_NOTE, cutNote, greeting, newsPrompt, onlyHum, sessionNews, spo
 import type { Brain } from './brain.ts'
 import type { Desk } from './desk.ts'
 import { newsBox } from './newsbox.ts'
-import type { Voice } from './voice.ts'
 
-export type Parts = { hear: (pcm: Buffer) => Promise<string>; brain: Brain; speak: Voice['speak']; desk: Desk; cap: { full: (now: number) => boolean; add: (now: number) => void } }
+export type Parts = { hear: (pcm: Buffer) => Promise<string>; brain: Brain; speak: (text: string, signal: AbortSignal) => AsyncIterable<Buffer>; desk: Desk; cap: { full: (now: number) => boolean; add: (now: number) => void } }
 type Tell = (e: TalkEvent) => void
 type Ask = { prompt: string; lines?: SessionLine[]; tell: Tell; signal: AbortSignal; heard?: string }
 
 const LEAVING_WAIT_MS = 1_000
 const shownToCaller = () => undefined
 
+async function aloud(speak: Parts['speak'], { text, tell, signal }: { text: string; tell: Tell; signal: AbortSignal }): Promise<string | undefined> {
+  try { for await (const pcm of speak(text, signal)) tell({ pcm: pcm.toString('base64') }) } catch (e) {
+    if (!signal.aborted) return e instanceof Error ? e.message : String(e)
+  }
+}
+
 function talker(o: Parts, over: AbortSignal) {
   let current: { stop: AbortController; done: Promise<void> } | undefined
   let said: string[] = []
-  let failedTask = ''
-  let taskOpen = false
-  let leaving = false
+  let taskNews = ''
+  let taskOpen = false, leaving = false
   const known = new Map<number, string>()
 
   async function hand({ task, to }: { task: string; to?: number }, heard: string, tell: Tell) {
     taskOpen = false
-    await o.desk.hand(task, heard, to).then(({ place }) => tell({ task, ...place && { place } }), (e: Error) => {
-      failedTask = `[The task "${task}" could not start: ${e.message}]\n`
+    await o.desk.hand(task, heard, to).then(({ place, held }) => {
+      if (held) taskNews = `[The task "${task}" is waiting, because that session is open in a terminal. It starts when they leave it.]\n`
+      tell({ task, ...place && { place }, ...held && { held } })
+    }, (e: Error) => {
+      taskNews = `[The task "${task}" could not start: ${e.message}]\n`
       tell({ error: `Kage did not take that task: ${e.message}` })
     })
   }
 
   async function answer({ prompt, lines: sessions = [], tell, signal, heard }: Ask) {
     const lines: string[] = []
+    let toldError = false
     said = lines
     taskOpen = heard !== undefined
     if (o.brain.fresh()) known.clear()
@@ -38,7 +46,8 @@ function talker(o: Parts, over: AbortSignal) {
       for (const s of sessions) known.set(s.n, s.text)
       if ('say' in part) {
         tell({ say: part.say, n: lines.push(part.say) - 1 })
-        for await (const pcm of o.speak(part.say, signal)) tell({ pcm: pcm.toString('base64') })
+        const error = await aloud(o.speak, { text: part.say, tell, signal })
+        if (error && !toldError) { toldError = true; tell({ error }) }
       } else if (heard === undefined) continue
       else if ('act' in part) { leaving = part.act === 'hangup'; tell({ act: part.act }) }
       else await hand(part, heard, tell)
@@ -53,8 +62,8 @@ function talker(o: Parts, over: AbortSignal) {
     leaving: () => leaving,
     promptFor(heard: string, cut: string) {
       leaving = false
-      const prompt = `${failedTask}${cutNote(cut, said)}${taskOpen ? TASK_CUT_NOTE : ''}${heard}`
-      failedTask = ''
+      const prompt = `${taskNews}${cutNote(cut, said)}${taskOpen ? TASK_CUT_NOTE : ''}${heard}`
+      taskNews = ''
       return prompt
     },
     say(ask: Ask) {
@@ -80,14 +89,14 @@ export function talkLine(o: Parts) {
   }
 
   return {
-    start: (tell: Tell, signal: AbortSignal) => talk.say({ prompt: greeting(o.desk.recent), lines: o.desk.sessions(), tell, signal }),
+    start: (tell: Tell, signal: AbortSignal) => talk.say({ prompt: greeting(o.desk.recent, o.desk.open), lines: o.desk.sessions(), tell, signal }),
     async turn(clip: Buffer, cut: string, tell: Tell, signal: AbortSignal) {
       const heard = await wordsIn(clip)
       if (signal.aborted || over.signal.aborted) return
       tell({ heard })
       if (!heard) return
       box.ownerSpoke({ heardNone: cut === 'early' })
-      if (o.cap.full(Date.now())) throw new Error('That is a lot of talking for one hour. Try again later, or raise talk.perHour.')
+      if (o.cap.full(Date.now())) throw new Error('That is a lot of talking for one hour. Try again later, or raise the hourly limit in Settings, Voice.')
       o.cap.add(Date.now())
       await talk.say({ prompt: talk.promptFor(heard, cut), lines: o.desk.sessions(), tell, signal, heard })
     },
@@ -99,7 +108,7 @@ export function talkLine(o: Parts) {
       const got = box.take()
       if (!got) return
       tell({ news: true })
-      await talk.say({ prompt: newsPrompt(got.texts, got.cards), tell, signal })
+      await talk.say({ prompt: newsPrompt(got.texts, got.cards, got), tell, signal }).catch((e: Error) => { box.notTold(); throw e })
     },
     end() {
       over.abort()

@@ -1,0 +1,5 @@
+.said, .bad { display: flex; flex-direction: column; gap: var(--s-1); font: 400 var(--t-body)/20px var(--ui); color: var(--text-2); overflow-wrap: anywhere; }
+.bad { color: var(--orange-text); }
+.made { display: flex; align-items: center; gap: var(--s-2); min-width: 0; }
+.made code { flex: 1; min-width: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-sm); background: var(--well); color: var(--text); font: 400 var(--t-sm)/16px var(--mono); overflow-wrap: anywhere; user-select: all; }
+.start { display: flex; flex-direction: column; align-items: center; gap: var(--s-2); }

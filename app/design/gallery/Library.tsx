@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
-import { Glyph } from '../Glyph.tsx';
-import { GLYPHS, type GlyphName } from '../glyphs.ts';
+import { Icon } from '../Icon.tsx';
+import { ICONS, type IconName } from '../icons.ts';
 import { Mark, Spinner } from '../Mark.tsx';
 import { Cast } from '../Cast.tsx';
 import { Button, IconButton } from '../Button.tsx';
@@ -12,7 +12,7 @@ import { Switch } from '../Switch.tsx';
 import { Stepper } from '../Stepper.tsx';
 import { FormGroup, FormRow, InfoRow } from '../Form.tsx';
 import { AttachmentChip } from '../AttachmentChip.tsx';
-import { GlyphTile, KageAvatar, OwnerAvatar } from '../Avatar.tsx';
+import { IconTile, KageAvatar, OwnerAvatar } from '../Avatar.tsx';
 import { RunsStrip } from '../RunsStrip.tsx';
 import { Trace } from '../Trace.tsx';
 import { Tabs } from '../Tabs.tsx';
@@ -43,9 +43,9 @@ function Block({ title, children, wide = false }: { title: string; children: Rea
   return <section className={styles.block} data-wide={wide || undefined}><h2>{title}</h2>{children}</section>;
 }
 
-function GlyphSet() {
-  const names = [...Object.keys(GLYPHS), 'call'] as GlyphName[];
-  return <div className={styles.glyphs}>{names.map(name => <span key={name} className={styles.glyph}><Glyph name={name} cell={3} /><small>{name}</small></span>)}</div>;
+function IconSet() {
+  const names = Object.keys(ICONS) as IconName[];
+  return <div className={styles.glyphs}>{names.map(name => <span key={name} className={styles.glyph}><Icon name={name} size={24} /><small>{name}</small></span>)}</div>;
 }
 
 function Rows({ count }: { count: 0 | 1 | 500 }) {
@@ -63,11 +63,11 @@ function Sidebar() {
   return (
     <div className={styles.rows}>
       <SidebarRow lead={<KageAvatar />} name="kage" sub="Fix ready for your review" current menu={rowMenu} onSelect={() => undefined} />
-      <SidebarRow lead={<KageAvatar />} name="Stripe cleanup" sub="Waiting on your yes" meta={<Glyph name="needs" />} menu={rowMenu} onSelect={() => undefined} />
-      <SidebarRow lead={<GlyphTile name="dm" />} name="Why do these bugs keep coming back?" sub="Slack DM" menu={rowMenu} onSelect={() => undefined} />
-      <SidebarRow lead={<GlyphTile name="watch" />} name="Super GTM monitor" runs="oooxoooooxoooooo" meta={<Glyph name="needs" />} menu={rowMenu} onSelect={() => undefined} />
-      <SidebarRow lead={<GlyphTile name="sched" />} name="X digest" runs="ooooooooooo....." paused meta={<Glyph name="pause" />} menu={rowMenu} onSelect={() => undefined} />
-      <SidebarRow lead={<GlyphTile name="mail" />} name="Old mail watch" runs="oooooooooooooooo" archived menu={rowMenu} onSelect={() => undefined} />
+      <SidebarRow lead={<KageAvatar />} name="Stripe cleanup" sub="Waiting on your yes" meta={<Icon name="needs" />} menu={rowMenu} onSelect={() => undefined} />
+      <SidebarRow lead={<IconTile name="dm" />} name="Why do these bugs keep coming back?" sub="Slack DM" menu={rowMenu} onSelect={() => undefined} />
+      <SidebarRow lead={<IconTile name="watch" />} name="Super GTM monitor" runs="oooxoooooxoooooo" meta={<Icon name="needs" />} menu={rowMenu} onSelect={() => undefined} />
+      <SidebarRow lead={<IconTile name="sched" />} name="X digest" runs="ooooooooooo....." paused meta={<Icon name="pause" />} menu={rowMenu} onSelect={() => undefined} />
+      <SidebarRow lead={<IconTile name="mail" />} name="Old mail watch" runs="oooooooooooooooo" archived menu={rowMenu} onSelect={() => undefined} />
       <SidebarRow lead={<KageAvatar />} name={longTitle} sub={longTitle} meta="2m" menu={rowMenu} onSelect={() => undefined} />
     </div>
   );
@@ -130,9 +130,9 @@ export function Library() {
   const [rows, setRows] = useState<0 | 1 | 500>(500);
   return (
     <main className={styles.page}>
-      <Block title="Pixel glyphs" wide><GlyphSet /></Block>
+      <Block title="Icons" wide><IconSet /></Block>
       <Block title="Wordmark, marks, avatars">
-        <div className={styles.line}><Cast text="kage" size="word" /><Cast text="ok" size="glyph" /><Spinner cell={3} /><Mark kind="needs" /><Mark kind="done" /><Mark kind="failed" /><Mark kind="work" /></div>
+        <div className={styles.line}><Cast text="kage" size="word" /><Cast text="ok" size="glyph" /><Spinner cell={8} /><Mark kind="needs" /><Mark kind="done" /><Mark kind="failed" /><Mark kind="work" /></div>
         <div className={styles.line}><KageAvatar size={44} /><KageAvatar /><OwnerAvatar name="Alok" color="var(--text-2)" /><OwnerAvatar name="Alok" color="var(--text-2)" away /><OwnerAvatar name={longTitle} /></div>
       </Block>
       <Block title="Runs strip and trace">
@@ -151,7 +151,7 @@ export function Library() {
       <Block title="Menu">
         <div className={styles.line}>
           <Menu items={radioMenu} align="start" trigger={<Button>Away status</Button>} />
-          <Menu items={rowMenu} align="start" trigger={<IconButton label="More"><Glyph name="dots" /></IconButton>} />
+          <Menu items={rowMenu} align="start" trigger={<IconButton label="More"><Icon name="dots" /></IconButton>} />
         </div>
         <p className={styles.muted}>Opens from its trigger. Esc closes it and returns focus. Right-click a sidebar row to open its menu.</p>
       </Block>

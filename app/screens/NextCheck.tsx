@@ -1,5 +1,5 @@
 import { useId } from 'react';
-import { Glyph } from '../design/Glyph.tsx';
+import { Icon } from '../design/Icon.tsx';
 import styles from './Details.module.css';
 
 export function NextCheck({ at, title, open }: { at: number; title?: string; open?: () => void }) {
@@ -22,7 +22,7 @@ export function NextCheck({ at, title, open }: { at: number; title?: string; ope
       <path fill="#3f495f" d="M0 62Q32 55 65 74T143 85T216 84Q249 86 290 68V112H0Z"/>
       <path fill="#30394c" d="M0 80Q34 65 82 86T177 93T247 82T290 71V112H0Z"/>
     </svg>
-    <span className={styles.when}><span>Next check</span><time dateTime={date.toISOString()}>{day}, {time}</time>{open && <Glyph name="next" />}</span>
+    <span className={styles.when}><span>Next check</span><time dateTime={date.toISOString()}>{day}, {time}</time>{open && <Icon name="next" />}</span>
   </>;
   return <div>{title && <h3 className={styles.upcoming}>{title}</h3>}
     {open ? <button type="button" className={styles.check} onClick={open}>{content}</button> : <div className={styles.check}>{content}</div>}

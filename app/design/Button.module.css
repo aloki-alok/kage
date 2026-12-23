@@ -3,7 +3,7 @@
   display: inline-flex; gap: var(--s-2); align-items: center; justify-content: center;
   font: 500 var(--t-body)/20px var(--ui); white-space: nowrap; flex: none;
   background: var(--text); color: var(--bg); box-shadow: none;
-  transition: background-color 150ms var(--ease), color 150ms var(--ease), box-shadow 150ms var(--ease), transform 100ms var(--ease);
+  transition: background-color 150ms var(--ease), color 150ms var(--ease), box-shadow 150ms var(--ease), transform var(--bounce-ms) var(--bounce);
 }
 .button[data-tone=default], .button[data-tone=primary] { background: var(--text); color: var(--bg); }
 .button[data-tone=secondary] { background: var(--well); color: var(--text); }
@@ -16,7 +16,7 @@
 .button[data-size=large] { height: 44px; padding: 0 var(--s-5); }
 .button[data-size=icon] { width: var(--ctl-h); padding: 0; }
 
-.button:active:not(:disabled) { transform: scale(0.98); }
+.button:active:not(:disabled) { transform: scale(0.96); transition: transform var(--press); }
 .button:disabled { opacity: 0.5; cursor: not-allowed; }
 .button[data-busy] { opacity: 0.7; cursor: progress; }
 .button svg { flex: none; }
@@ -29,6 +29,7 @@
   .button[data-tone=destructive]:hover:not(:disabled) { background: color-mix(in oklab, var(--danger) 88%, var(--text)); }
   .button[data-tone=inverse]:hover:not(:disabled) { background: color-mix(in oklab, var(--bg) 24%, transparent); }
   .icon:hover:not(:disabled) { background: var(--fill-strong); color: var(--text); }
+  .icon[data-tone=destructive]:hover:not(:disabled) { background: color-mix(in oklab, var(--danger) 88%, var(--text)); color: var(--on-danger); }
 }
 
 .button:focus-visible, .icon:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
@@ -36,10 +37,11 @@
 .icon {
   width: var(--ctl-h); height: var(--ctl-h); border-radius: var(--r-full); flex: none;
   display: grid; place-items: center; color: var(--text-2); background: var(--fill);
-  transition: background-color 150ms var(--ease), color 150ms var(--ease), transform 100ms var(--ease);
+  transition: background-color 150ms var(--ease), color 150ms var(--ease), transform var(--bounce-ms) var(--bounce);
 }
+.icon[data-tone=destructive] { background: var(--danger); color: var(--on-danger); }
 .icon[data-small] { width: 32px; height: 32px; }
-.icon:active:not(:disabled) { transform: scale(0.96); }
+.icon:active:not(:disabled) { transform: scale(0.88); transition: transform var(--press); }
 .icon:disabled { opacity: 0.5; cursor: not-allowed; }
 .icon[aria-pressed=true] { background: var(--fill-strong); color: var(--text); }
 
@@ -52,4 +54,10 @@
 @media (prefers-reduced-motion: reduce) {
   .button, .icon { transition: background-color 150ms, color 150ms; }
   .button:active:not(:disabled), .icon:active:not(:disabled) { transform: none; }
+}
+
+@media (pointer: coarse) {
+  .button, .icon { position: relative; }
+  .button::after, .icon::after { content: ''; position: absolute; inset: min(0px, (100% - 44px) / 2) 0; }
+  .icon::after { inset: min(0px, (100% - 44px) / 2); }
 }

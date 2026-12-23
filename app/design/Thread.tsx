@@ -1,15 +1,18 @@
-import type { ReactNode } from 'react';
-import { CaretDown, WarningCircle } from '@phosphor-icons/react';
+import { useRef, type ReactNode } from 'react';
+import { heightOf, useRoom } from './room.ts';
+import { Icon } from './Icon.tsx';
+import type { IconName } from './icons.ts';
+import { AccentIcon } from './Avatar.tsx';
 import { Button } from './Button.tsx';
 import styles from './Thread.module.css';
 
-export function ChatHead({ title, sub, onDetails, tools, lead }: { title?: string | undefined; sub?: ReactNode; onDetails?: (() => void) | undefined; tools?: ReactNode; lead?: ReactNode }) {
+export function ChatHead({ title, icon, sub, onDetails, tools, lead }: { title?: string | undefined; icon?: IconName | undefined; sub?: ReactNode; onDetails?: (() => void) | undefined; tools?: ReactNode; lead?: ReactNode }) {
   return (
     <header className={styles.head} data-head data-tauri-drag-region>
       <div className={styles.start}>{lead}</div>
       <div className={styles.center}>
         {title && (onDetails
-          ? <button type="button" className={styles.titleButton} onClick={onDetails} title={title} aria-label={`${title}, open details`}><span className={styles.title}>{title}</span><CaretDown size={14} aria-hidden="true" /></button>
+          ? <button type="button" className={styles.titleButton} onClick={onDetails} title={title} aria-label={`${title}, open details`}>{icon && <AccentIcon name={icon} />}<span className={styles.title}>{title}</span><Icon name="down" size={14} /></button>
           : <h1 className={styles.title} title={title}>{title}</h1>)}
         {sub && <span className={styles.sub}>{sub}</span>}
       </div>
@@ -41,7 +44,7 @@ export function TurnSkeleton() {
 export function ChatProblem({ text, onRetry, retrying = false }: { text: string; onRetry?: () => void; retrying?: boolean }) {
   return (
     <div className={styles.problem} role="alert">
-      <WarningCircle size={16} aria-hidden="true" />
+      <Icon name="needs" size={16} />
       <p>{text}</p>
       {onRetry && <Button tone="outline" size="sm" busy={retrying} onClick={onRetry}>Try again</Button>}
     </div>
@@ -53,5 +56,7 @@ export function ChatEmpty({ title, children }: { title: string; children: ReactN
 }
 
 export function ComposerDock({ children }: { children: ReactNode }) {
-  return <div className={styles.dock}>{children}</div>;
+  const dock = useRef<HTMLDivElement>(null);
+  useRoom(dock, '--dock-h', heightOf);
+  return <div ref={dock} className={styles.dock}>{children}</div>;
 }

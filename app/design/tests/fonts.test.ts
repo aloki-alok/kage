@@ -9,7 +9,7 @@ const rulesOf = (css: string) => [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchA
 const pixelFamily = /var\(--(dep|pixel)\)/
 const codeSelector = /\b(code|pre|kbd)\b|\.code\b/
 
-test('every font rule names Kage\'s two type families, SF Pro for words and Departure Mono for the marks', () => {
+test('every font rule names Kage\'s two type families, Helvetica Neue for words and Departure Mono for the marks', () => {
   const wrong = sheets.flatMap(sheet => rulesOf(readFileSync(join(app, sheet), 'utf8')).flatMap(rule =>
     [...rule.body.matchAll(/(?:^|;)\s*font(?:-family)?\s*:\s*([^;]+)/g)].map(m => m[1]!.trim())
       .filter(value => !/var\(--(ui|dep|pixel)\)|inherit/.test(value) && !(value.includes('var(--mono)') && codeSelector.test(rule.selector)))
@@ -39,7 +39,7 @@ const STANDS_ALONE = [
   'design/Cast.module.css .cast', 'screens/FirstRun.module.css .mark',
 ]
 
-test('Departure Mono only sets a wordmark, or a time or count that stands alone, never words inside an SF Pro line', () => {
+test('Departure Mono only sets a wordmark, or a time or count that stands alone, never words inside an Helvetica Neue line', () => {
   const placed = sheets.flatMap(sheet => rulesOf(readFileSync(join(app, sheet), 'utf8'))
     .filter(rule => rule.selector.includes('.') && pixelFamily.test(rule.body))
     .map(rule => `${sheet} .${[...rule.selector.matchAll(/\.([\w-]+)/g)].map(m => m[1]!).slice(-1)[0]}`))

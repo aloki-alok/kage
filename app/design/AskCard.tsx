@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Glyph } from './Glyph.tsx';
+import { Icon } from './Icon.tsx';
 import styles from './AskCard.module.css';
 
 type AskCardProps = {
@@ -29,5 +29,5 @@ export function AskCard({ tag, logo, age, question, why, actions, children }: As
 }
 
 export function AnsweredAsk({ text }: { text: string }) {
-  return <div className={styles.answered}><span className={styles.tile}><Glyph name="done" /></span><span>{text}</span></div>;
+  return <div className={styles.answered}><span className={styles.tile}><Icon name="done" /></span><span>{text}</span></div>;
 }

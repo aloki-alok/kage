@@ -1,7 +1,7 @@
 import { createHmac, randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { readFile, realpath, stat } from 'node:fs/promises'
-import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join, sep } from 'node:path'
 import { APP_BRIDGE_MARK, APP_COOKIE, APP_SESSION_MS, OPEN_TOKEN_MS, UPLOAD_MOST_BYTES, actionFields, appRoute, contentType, cookieValue, type AppAction, type AppQuestion, type AppRoute, type OAuthReply } from '../core/app-contract.ts'
@@ -11,9 +11,10 @@ import { readBody } from '../connectors/webhook.ts'
 import { appEvents } from './app-events.ts'
 import { askSocket, HUB_GONE } from './hub-client.ts'
 import { appToken, readToken, sameSecret } from './owner-key.ts'
+import type { AppRunner } from './app-run.ts'
 import { appTalk, type TalkSettings } from './talk/index.ts'
 
-type Bridge = { port: number; sock: string; ownerKey: string; dist: string; files: string; code: string; now?: () => number; onStop?: () => void; eventsEveryMs?: number; talk?: { room: string; settings: () => TalkSettings } }
+type Bridge = { port: number; sock: string; ownerKey: string; dist: string; files: string; code: string; now?: () => number; onStop?: () => void; eventsEveryMs?: number; run?: AppRunner; talk?: { room: string; settings: () => TalkSettings } }
 
 const SAFE_HEADERS = { 'x-frame-options': 'DENY', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' }
 const PAGE_POLICY = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'"
@@ -191,6 +192,16 @@ function asOwner({ json, sock, ownerKey, signedIn, redirect, files }: Owner) {
   return { act, read, refusal, upload }
 }
 
+const listenOn = (server: Server, port: number) => new Promise<number>((resolve, reject) => {
+  server.once('error', reject)
+  server.listen(port, '127.0.0.1', () => resolve((server.address() as AddressInfo).port))
+})
+
+function outsider(req: IncomingMessage, signedIn: (req: IncomingMessage) => boolean, what: string): { status: number; why: string } | undefined {
+  if (!signedIn(req)) return { status: 401, why: 'run kage app to sign in' }
+  if (req.headers.origin !== `http://${req.headers.host}`) return { status: 403, why: `only the app itself may ${what}` }
+}
+
 export function appBridge(o: Bridge) {
   const now = o.now ?? Date.now
   const read = readToken(o.ownerKey), opener = appToken(o.ownerKey)
@@ -199,11 +210,9 @@ export function appBridge(o: Bridge) {
   const events = appEvents({ sock: o.sock, readToken: read, reveals, everyMs: o.eventsEveryMs ?? 1_000 })
   const talk = o.talk && appTalk({ ...o.talk, ask: question => askSocket(o.sock, { ...question, readToken: read, ownerKey: o.ownerKey }) })
   let port = o.port
-
   const fromOwner = (req: IncomingMessage) => sameSecret(req.headers.authorization, `Bearer ${opener}`)
   const signedIn = (req: IncomingMessage) => sessions.valid(cookieValue(req.headers.cookie, APP_COOKIE))
   const json = jsonHiding(reveals)
-
   const { act, read: readAsOwner, refusal, upload } = asOwner({ json, sock: o.sock, ownerKey: o.ownerKey, signedIn, redirect: () => `http://127.0.0.1:${port}${REDIRECT_PATH}`, files: o.files })
 
   async function answer(req: IncomingMessage, res: ServerResponse, route: AppRoute) {
@@ -221,6 +230,11 @@ export function appBridge(o: Bridge) {
         return res.end()
       case 'ask': return signedIn(req) ? ask(json, res, o.sock, { type: route.question, readToken: read }) : json(res, 401, { error: 'run kage app to sign in' })
       case 'act': return act(req, res, route.action)
+      case 'run': {
+        const no = outsider(req, signedIn, 'do that')
+        if (no) return json(res, no.status, { error: no.why })
+        return o.run ? json(res, 200, await o.run(route.run)) : json(res, 404, { error: 'this app cannot run that' })
+      }
       case 'chat': case 'cards': case 'notes': case 'kagelet': case 'people': case 'settings': return readAsOwner(req, res, route)
       case 'events':
         if (!signedIn(req)) return json(res, 401, { error: 'run kage app to sign in' })
@@ -230,10 +244,11 @@ export function appBridge(o: Bridge) {
       case 'file': return serveFile(json, req, res, join(o.dist, route.path))
       case 'saved': return refusal(req, res) ? undefined : serveSaved(json, res, o.files, route.ref)
       case 'upload': return upload(req, res, route.key)
-      case 'talk':
-        if (!signedIn(req)) return json(res, 401, { error: 'run kage app to sign in' })
-        if (req.headers.origin !== `http://${req.headers.host}`) return json(res, 403, { error: 'only the app itself may talk' })
+      case 'talk': {
+        const no = outsider(req, signedIn, 'talk')
+        if (no) return json(res, no.status, { error: no.why })
         return talk ? talk.handle(req, res, route.step, route.params) : json(res, 404, { error: 'voice is not set up here' })
+      }
     }
   }
 
@@ -243,9 +258,6 @@ export function appBridge(o: Bridge) {
       if (!res.headersSent) json(res, 500, { error: 'the app bridge failed on this request' })
     })
   })
-  const listening = new Promise<number>((resolve, reject) => {
-    server.once('error', reject)
-    server.listen(o.port, '127.0.0.1', () => resolve(port = (server.address() as AddressInfo).port))
-  })
+  const listening = listenOn(server, o.port).then(open => port = open)
   return { listening, close: () => { talk?.close(); events.close(); server.closeAllConnections(); server.close() } }
 }

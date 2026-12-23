@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { ArrowDown, CaretRight } from '@phosphor-icons/react';
+import { Icon } from '../design/Icon.tsx';
 import { Attachments, Bubble, Markdown, ThreadBefore } from '../design/Chat.tsx';
 import { StepsLine } from '../design/Steps.tsx';
 import { KageTurn, TurnSkeleton } from '../design/Thread.tsx';
@@ -16,11 +16,12 @@ import { useWorkOpen } from './useWorkOpen.ts';
 import { stepRows } from './step-rows.ts';
 import { writePref } from '../host/prefs.ts';
 import styles from './App.module.css';
+import { APP_GONE, HUB_DOWN, SIGNED_OUT } from '../hub-client/words.ts';
 
 export const PROBLEMS: Record<NonNullable<ChatState['problem']>['kind'], string> = {
-  'signed-out': 'The app is signed out. Run kage app in your terminal to sign in again.',
-  'hub-down': 'Kage is not running on this Mac. Your chats are saved. Start it with kage start.',
-  closed: 'The app stopped. Run kage app in your terminal to open it again.',
+  'signed-out': SIGNED_OUT,
+  'hub-down': HUB_DOWN,
+  closed: APP_GONE,
   failed: 'Could not load this chat. Try again in a moment.',
 };
 
@@ -44,7 +45,7 @@ function Wake({ text }: { text: string }) {
   if (text.trim() === first.trim()) return <p className={styles.wake}>{first}</p>;
   return (
     <details className={styles.wake}>
-      <summary><CaretRight size={12} /><span>{first}</span></summary>
+      <summary><Icon name="next" size={12} /><span>{first}</span></summary>
       <p>{text.slice(first.length).trim()}</p>
     </details>
   );
@@ -55,7 +56,7 @@ type Names = (id: string) => string | undefined;
 function Summary({ text, names }: { text: string; names: Names }) {
   return (
     <details className={styles.wake}>
-      <summary><CaretRight size={12} /><span>Kage's summary</span></summary>
+      <summary><Icon name="next" size={12} /><span>Kage's summary</span></summary>
       <div className={`${styles.note} ${styles.summaryBody}`}><Markdown text={text} names={names} /></div>
     </details>
   );
@@ -197,8 +198,8 @@ export function Body({ state, items, working, pending, open, onOpen, onContinue,
       <div ref={end} className={styles.end} />
       <div className={styles.latestRail} data-shown={away || undefined} aria-hidden={!away}>
         {waiting > 0
-          ? <button type="button" className={styles.needsPill} aria-label={`Go to ${waiting} waiting`} tabIndex={away ? 0 : -1} onClick={jump}><ArrowDown size={14} /><span>{waiting === 1 ? '1 decision' : `${waiting} decisions`}</span></button>
-          : <button type="button" className={styles.latest} aria-label="Go to the latest message" title="Go to the latest message" tabIndex={away ? 0 : -1} onClick={jump}><ArrowDown size={16} /></button>}
+          ? <button type="button" className={styles.needsPill} aria-label={`Go to ${waiting} waiting`} tabIndex={away ? 0 : -1} onClick={jump}><Icon name="latest" size={14} /><span>{waiting === 1 ? '1 decision' : `${waiting} decisions`}</span></button>
+          : <button type="button" className={styles.latest} aria-label="Go to the latest message" title="Go to the latest message" tabIndex={away ? 0 : -1} onClick={jump}><Icon name="latest" size={16} /></button>}
       </div>
     </>
   );

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Mark } from './Mark.tsx';
-import { Glyph } from './Glyph.tsx';
+import { Icon } from './Icon.tsx';
 import { Trace } from './Trace.tsx';
 import { FileRow, Picture } from './Files.tsx';
 import { markdownBlocks, type Block, type Span } from './markdown.ts';
@@ -38,7 +38,7 @@ export function ThreadBefore({ lines }: { lines: readonly QuotedLine[] }) {
       <Quote line={first} />
       {rest.length > 0 && (
         <details className={styles.threadMore}>
-          <summary><Glyph name="next" /><span>{rest.length} more in the thread</span></summary>
+          <summary><Icon name="next" /><span>{rest.length} more in the thread</span></summary>
           {rest.map((line, i) => <Quote key={i} line={line} />)}
         </details>
       )}
@@ -141,7 +141,7 @@ export function StepLine({ text, took, state, lines, open = false, onOpen }: Ste
       {lead}
       <span className={styles.stepText}>{text}</span>
       {took && <span className={styles.took}>{took}</span>}
-      {onOpen && <span className={styles.stepChevron} data-open={open || undefined} aria-hidden="true"><Glyph name="next" /></span>}
+      {onOpen && <span className={styles.stepChevron} data-open={open || undefined} aria-hidden="true"><Icon name="next" /></span>}
     </>
   );
   const shown = state === 'live' && lines && lines.length > 1 ? lines.slice(-3) : undefined;

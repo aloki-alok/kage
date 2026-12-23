@@ -45,4 +45,7 @@ test('the app may turn voice on, pick a voice and name its computer, and nothing
   assert.deepEqual(parseSettingsPatch({ talkHost: '' }), { talkHost: '' })
   for (const talkHost of ['-oProxyCommand=x', 'a b', 'a;b', 'host:/x', 4]) assert.match(String(parseSettingsPatch({ talkHost })), /talkHost/, String(talkHost))
   assert.match(String(parseSettingsPatch({ talkVoice: 'elvis' })), /talkVoice/)
+  assert.deepEqual(parseSettingsPatch({ talkLanguage: 'hi_IN' }), { talkLanguage: 'hi_IN' })
+  assert.deepEqual(parseSettingsPatch({ talkLanguage: '' }), { talkLanguage: '' })
+  assert.match(String(parseSettingsPatch({ talkLanguage: 'Klingon please' })), /talkLanguage/)
 })

@@ -9,6 +9,11 @@ import { logRef } from './log.ts'
 export type Settings = { config: Config; secrets: Secrets }
 export type ConfigEvent = 'config.live' | 'config.restart' | 'config.refused'
 
+export const isFolder = (path: string) => {
+  const full = path.replace(/^~(?=\/|$)/, process.env.HOME!)
+  return existsSync(full) && statSync(full).isDirectory()
+}
+
 export function configWatcher(o: {
   envFile: string
   boot: Settings
@@ -29,8 +34,8 @@ export function configWatcher(o: {
     try { next = readSettings(o.envFile) } catch (e) { return refuse((e as Error).message, (e as { keys?: string[] }).keys ?? []) }
     const ok = checkSettings(next.config, next.secrets)
     if ('error' in ok) return refuse(ok.error, [])
-    const cwd = next.config.harness?.cwd?.replace(/^~(?=\/|$)/, process.env.HOME!)
-    if (cwd && !(existsSync(cwd) && statSync(cwd).isDirectory())) return refuse('harness.cwd is not a folder that exists', ['harness.cwd'])
+    const cwd = next.config.harness?.cwd
+    if (cwd && !isFolder(cwd)) return refuse('harness.cwd is not a folder that exists', ['harness.cwd'])
     told = ''
     const live = (Object.keys(lists(last)) as Key[]).filter(k => JSON.stringify(lists(last)[k]) !== JSON.stringify(lists(next)[k]))
     const changed = live.map(k => {

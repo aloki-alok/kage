@@ -108,19 +108,35 @@ test('the app turns the Gmail watch on and off, and reads it back', () => {
   assert.equal((t.s.read() as { gmailWatch: boolean }).gmailWatch, false)
 })
 
+const USUAL = { folder: 'kage-voice', model: 'sonnet', perHour: 300, keepWarm: 10 }
+
 test('voice settings apply to the next talk, so saving one never waits for a restart', () => {
   const t = setup()
-  assert.deepEqual((t.s.read() as { talk: object }).talk, { on: true, voice: 'mac', host: null, speed: 'fast' })
-  const saved = t.s.save({ talkVoice: 'ryan', talkHost: 'my-pc', talkSpeed: 'smart' }) as { saved: { applies: string }[] }
-  assert.deepEqual(saved.saved.map(s => s.applies), ['now', 'now', 'now'])
-  assert.deepEqual(t.onDisk().talk, { voice: 'ryan', host: 'my-pc', speed: 'smart' })
+  assert.deepEqual((t.s.read() as { talk: object }).talk, { on: true, voice: 'mac', host: null, language: '', ...USUAL })
+  const saved = t.s.save({ talkVoice: 'ryan', talkHost: 'my-pc' }) as { saved: { applies: string }[] }
+  assert.deepEqual(saved.saved.map(s => s.applies), ['now', 'now'])
+  assert.deepEqual(t.onDisk().talk, { voice: 'ryan', host: 'my-pc' })
   const seen = t.s.read() as { talk: object; waiting: string[] }
-  assert.deepEqual(seen.talk, { on: true, voice: 'ryan', host: 'my-pc', speed: 'smart' })
+  assert.deepEqual(seen.talk, { on: true, voice: 'ryan', host: 'my-pc', language: '', ...USUAL })
   assert.deepEqual(seen.waiting, [])
+  t.s.save({ talkLanguage: 'hi_IN' })
+  assert.equal(t.onDisk().talk?.language, 'hi_IN')
+  t.s.save({ talkLanguage: '' })
+  assert.equal(t.onDisk().talk?.language, undefined)
   t.s.save({ talkHost: '' })
-  assert.deepEqual((t.s.read() as { talk: object }).talk, { on: true, voice: 'ryan', host: null, speed: 'smart' })
+  assert.deepEqual((t.s.read() as { talk: object }).talk, { on: true, voice: 'ryan', host: null, language: '', ...USUAL })
 })
 
-test('voice is off where Kage does not run on a Mac, so the app shows no microphone', () => {
+test('every voice setting can be changed from the app, and emptying one brings back the usual value', () => {
+  const t = setup(), view = () => (t.s.read() as { talk: Record<string, unknown> }).talk
+  t.s.save({ talkFolder: 'voices/kage', talkModel: 'claude-opus-5-6', talkPerHour: 60, talkKeepWarm: 30 })
+  assert.deepEqual(view(), { on: true, voice: 'mac', host: null, language: '', folder: 'voices/kage', model: 'claude-opus-5-6', perHour: 60, keepWarm: 30 })
+  t.s.save({ talkFolder: '', talkModel: '' })
+  assert.deepEqual(view(), { on: true, voice: 'mac', host: null, language: '', ...USUAL, perHour: 60, keepWarm: 30 })
+  assert.match((t.s.save({ talkPerHour: 0 }) as { refused: string }).refused, /talkPerHour is a whole number/)
+  assert.match((t.s.save({ talkModel: '--resume' }) as { refused: string }).refused, /talkModel/)
+})
+
+test('voice is off where Kage does not run on a Mac, so the app shows no call button', () => {
   assert.equal((setup(undefined, undefined, 'linux').s.read() as { talk: { on: boolean } }).talk.on, false)
 })

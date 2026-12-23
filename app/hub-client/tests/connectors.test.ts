@@ -32,8 +32,8 @@ test('each connector shows one state from its setup and its health, carrying the
 })
 
 test('guidance says what is missing and what happens next, in words, with no terminal command', () => {
-  assert.equal(guidanceOf({ name: 'sms', state: 'unset', step: 'needs telnyxApiKey: run kage connector on sms in a terminal to be asked (docs/settings.md, "SMS")' }), 'Needs your Telnyx API key. Setup walks you through it, then Kage turns SMS on.')
-  assert.equal(guidanceOf({ name: 'sms', state: 'unset', step: 'needs connectors.sms.from and connectors.sms.publicUrl and telnyxApiKey: run kage connector on sms in a terminal to be asked (docs/settings.md, "SMS")' }), 'Needs the number Kage texts from, its public web address, and your Telnyx API key. Setup walks you through each one, then Kage turns SMS on.')
+  assert.equal(guidanceOf({ name: 'sms', state: 'unset', step: 'needs telnyxApiKey: run kage connector on sms in a terminal to be asked (docs/settings.md, "SMS")' }), 'Needs your Telnyx API key.')
+  assert.equal(guidanceOf({ name: 'sms', state: 'unset', step: 'needs connectors.sms.from and connectors.sms.publicUrl and telnyxApiKey: run kage connector on sms in a terminal to be asked (docs/settings.md, "SMS")' }), 'Needs the number Kage texts from, its public web address, and your Telnyx API key.')
   assert.equal(guidanceOf({ name: 'browser', state: 'off', step: 'run kage connector on browser to turn it back on' }), 'It is off. Turn it back on when you are ready.')
   assert.equal(guidanceOf({ name: 'github', state: 'unset', step: 'run kage connector on github' }), 'Create the GitHub app once. Kage opens GitHub for you and saves its keys itself.')
   assert.equal(guidanceOf({ name: 'browser', state: 'unset', step: 'run kage connector on browser' }), 'Pair the Chrome extension once. Kage prepares it for you.')
@@ -46,7 +46,7 @@ test('a row names the keys a person can paste for it, and a malformed list is dr
   const setup = { rows: [{ name: 'slack', state: 'unset', keys: [{ key: 'slack.bot', label: 'Bot token' }, { key: 'nope' }] }, { name: 'sms', state: 'unset', keys: 'nope' }] }
   const views = readConnectors(setup, { rows: [] })
   assert.deepEqual(views.find(v => v.name === 'slack')!.keys, [{ key: 'slack.bot', label: 'Bot token' }])
-  assert.deepEqual(rowEnd(views.find(v => v.name === 'slack')!), { word: 'Paste below' })
+  assert.deepEqual(rowEnd(views.find(v => v.name === 'slack')!), { word: 'Not set up' })
   assert.equal('keys' in views.find(v => v.name === 'sms')!, false)
 })
 
@@ -77,16 +77,16 @@ test('connectors split into where people reach kage and what kage can use, and a
   const view = (name: string) => ({ name, title: name, state: 'on' as const, failed: 0 })
   const sections = connectorSections(['voice', 'jev', 'whatsapp', 'browser', 'slack', 'siri', 'google', 'email', 'sms', 'github', 'mac'].map(view))
   assert.deepEqual(sections.map(s => [s.title, s.rows.map(r => r.name)]), [
-    ['Where people reach kage', ['slack', 'whatsapp', 'voice', 'sms', 'siri']],
-    ['What kage can use', ['google', 'github', 'browser', 'mac']],
+    ['Where people reach Kage', ['slack', 'whatsapp', 'voice', 'sms', 'siri']],
+    ['What Kage can use', ['google', 'github', 'browser', 'mac']],
     ['More', ['jev']],
   ])
 })
 
-test('a way people reach kage says whether messages arrive and where kage answers, and a tool says what kage may do with it', () => {
-  assert.equal(connectorNote('slack', 'on'), 'Messages arrive. kage answers in the same thread.')
-  assert.equal(connectorNote('sms', 'unset'), 'Messages do not arrive yet. kage will answer by text.')
-  assert.equal(connectorNote('voice', 'off'), 'Calls do not arrive. kage would answer out loud.')
+test('a way people reach kage says whether messages arrive and where Kage answers, and a tool says what kage may do with it', () => {
+  assert.equal(connectorNote('slack', 'on'), 'Messages arrive. Kage answers in the same thread.')
+  assert.equal(connectorNote('sms', 'unset'), 'Messages do not arrive yet. Kage will answer by text.')
+  assert.equal(connectorNote('voice', 'off'), 'Calls do not arrive. Kage would answer out loud.')
   assert.equal(connectorNote('google', 'on'), 'Reads mail and calendar. Never sends.')
   assert.equal(connectorNote('browser', 'on'), 'Reads the pages you allow. Every click needs your yes.')
   assert.equal(connectorNote('jev', 'on'), undefined)
