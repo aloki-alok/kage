@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { voiceFor, type Voice } from '../voice.ts'
+import { checkHost, voiceFor, type Voice } from '../voice.ts'
 
 const pick = { host: 'box', folder: 'f', speaker: 'aiden' as const }
 const remote: Voice = { async *speak() {}, alive: () => true, close: () => {} }
@@ -25,4 +25,14 @@ test('a computer that answers is the voice', async () => {
 test('closing while the computer wakes starts no voice', async () => {
   const s = setup(async () => { s.quit.abort(); throw new Error('stopped') })
   await assert.rejects(s.ask(), /stopped/)
+})
+
+test('a check says whether the computer is ready, has no voice, or cannot be reached', async () => {
+  const fails = (code: number | null) => async () => { throw Object.assign(new Error('x'), { code }) }
+  const asked: string[] = []
+  assert.deepEqual(await checkHost('box', 'f', async (host, command) => { asked.push(host, command) }), { ready: true })
+  assert.deepEqual(asked, ['box', 'test -x f/start'])
+  assert.match((await checkHost('box', 'f', fails(1))).why!, /not installed in f/)
+  assert.match((await checkHost('box', 'f', fails(255))).why!, /cannot sign in to box/)
+  assert.match((await checkHost('box', 'f', fails(null))).why!, /in time/)
 })

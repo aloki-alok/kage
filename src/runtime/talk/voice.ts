@@ -3,7 +3,7 @@ import { readFile, rm } from 'node:fs/promises'
 import { createServer, type AddressInfo } from 'node:net'
 import { createInterface } from 'node:readline'
 import { promisify } from 'node:util'
-import { pcmIn } from '../../core/talk.ts'
+import { TALK_HOME, pcmIn } from '../../core/talk.ts'
 
 export type Voice = { speak: (text: string, signal: AbortSignal) => AsyncIterable<Buffer>; alive: () => boolean; close: () => void }
 
@@ -23,6 +23,16 @@ function macVoice(room: string): Voice {
     } finally { await rm(file, { force: true }) }
   }
   return { speak, alive: () => true, close: () => {} }
+}
+
+const SSH_LOST = 255
+const askSsh = (host: string, command: string) => run('ssh', ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=8', '--', host, command], { timeout: 15_000 })
+
+export async function checkHost(host: string, folder = TALK_HOME, ask: (host: string, command: string) => Promise<unknown> = askSsh): Promise<{ ready: boolean; why?: string }> {
+  try { await ask(host, `test -x ${folder}/start`); return { ready: true } } catch (e) {
+    const code = e instanceof Error && 'code' in e ? e.code : undefined
+    return { ready: false, why: code === 1 ? `${host} answers, but the voice is not installed in ${folder}.` : code === SSH_LOST ? `Kage cannot sign in to ${host}. Check that it is on and that ssh ${host} works without a password.` : `${host} did not answer in time.` }
+  }
 }
 
 const freePort = () => new Promise<number>((done, fail) => {

@@ -1,5 +1,5 @@
 import { ALERT_PREVIEWS, readPref, writePref } from '../host/prefs.ts';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Shell, type SideParts } from '../design/Shell.tsx';
 import { Mark, type MarkKind } from '../design/Mark.tsx';
 import { Button } from '../design/Button.tsx';
@@ -158,7 +158,7 @@ function AppearanceGroup() {
   );
 }
 
-type SettingsProps = { side: SideParts; settings: SettingsState; runner: Runner; checking: boolean; onCheck: () => void; onWelcome: (mode: 'preview' | 'review' | 'setup') => void };
+type SettingsProps = { side: SideParts; talkBar?: ReactNode; settings: SettingsState; runner: Runner; checking: boolean; onCheck: () => void; onWelcome: (mode: 'preview' | 'review' | 'setup') => void };
 
 const SECTION_VALUES = ['you', 'kage', 'look'] as const;
 type Section = (typeof SECTION_VALUES)[number];
@@ -190,12 +190,12 @@ function jumpTo(section: Section) {
   el.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
 }
 
-export function Settings({ side, settings, runner, checking, onCheck, onWelcome }: SettingsProps) {
+export function Settings({ side, talkBar, settings, runner, checking, onCheck, onWelcome }: SettingsProps) {
   const { view, loaded, loadFailed, saving, savedNote, retry, why, change, forget } = settings;
   const shown = loaded && !loadFailed;
   const [section, setSection] = useSectionSpy(shown);
   return (
-    <Shell side={side} title="Settings" sub={`${view.kageName} on this Mac`}>
+    <Shell side={side} title="Settings" sub={`${view.kageName} on this Mac`} composer={talkBar}>
       <FormPage>
         {why && <Banner>{why}</Banner>}
         {(saving || savedNote) && <p aria-live="polite" className={styles.saved}>{saving ? 'Saving…' : savedNote}</p>}
@@ -213,7 +213,7 @@ export function Settings({ side, settings, runner, checking, onCheck, onWelcome 
               <FactsGroup view={view} forget={forget} />
             </div>
             <div id="settings-kage" className={styles.anchor}>
-              <VoiceGroup key={`v:${view.talk.host}`} view={view} change={change} saving={saving} />
+              <VoiceGroup view={view} change={change} saving={saving} />
               <ClaudeGroup view={view} runner={runner} checking={checking} onCheck={onCheck} />
             </div>
             <div id="settings-look" className={styles.anchor}>

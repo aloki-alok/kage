@@ -1,23 +1,25 @@
 import { validName } from './gate.ts'
-import { TALK_HOST, TALK_VOICES } from './talk.ts'
+import { TALK_HOST, TALK_SPEEDS, TALK_VOICES, type TalkSpeed } from './talk.ts'
 import { FACTS, type FactKey } from './owner-profile.ts'
 
 type TalkVoice = (typeof TALK_VOICES)[number]
-export type SettingsPatch = { name?: string; channel?: 'app' | 'slack'; phone?: string; notifications?: boolean; kageName?: string; gmailWatch?: boolean; talkOn?: boolean; talkVoice?: TalkVoice; talkHost?: string }
+export type SettingsPatch = { name?: string; channel?: 'app' | 'slack'; phone?: string; notifications?: boolean; kageName?: string; gmailWatch?: boolean; talkOn?: boolean; talkVoice?: TalkVoice; talkHost?: string; talkSpeed?: TalkSpeed }
 type ProfileEdit = { action: 'set'; key: FactKey; value: string } | { action: 'forget'; key: FactKey }
 
 const NAME_MOST = 80
 const PHONE = /^\+[1-9]\d{6,14}$/
-const FIELDS = ['name', 'channel', 'phone', 'notifications', 'kageName', 'gmailWatch', 'talkOn', 'talkVoice', 'talkHost'] as const
+const FIELDS = ['name', 'channel', 'phone', 'notifications', 'kageName', 'gmailWatch', 'talkOn', 'talkVoice', 'talkHost', 'talkSpeed'] as const
 
 const isFactKey = (k: unknown): k is FactKey => typeof k === 'string' && Object.hasOwn(FACTS, k)
 
-function talkFields({ talkOn, talkVoice, talkHost }: Record<string, unknown>): Pick<SettingsPatch, 'talkOn' | 'talkVoice' | 'talkHost'> | string {
+function talkFields({ talkOn, talkVoice, talkHost, talkSpeed }: Record<string, unknown>): Pick<SettingsPatch, 'talkOn' | 'talkVoice' | 'talkHost' | 'talkSpeed'> | string {
   if (talkOn !== undefined && typeof talkOn !== 'boolean') return 'talkOn must be true or false'
   const voice = TALK_VOICES.find(v => v === talkVoice)
   if (talkVoice !== undefined && !voice) return `talkVoice is one of ${TALK_VOICES.join(', ')}`
   if (talkHost !== undefined && (typeof talkHost !== 'string' || (talkHost.trim() !== '' && !TALK_HOST.test(talkHost.trim())))) return 'talkHost is a name you can ssh to, or empty for none'
-  return { ...talkOn !== undefined && { talkOn }, ...voice && { talkVoice: voice }, ...typeof talkHost === 'string' && { talkHost: talkHost.trim() } }
+  const speed = TALK_SPEEDS.find(v => v === talkSpeed)
+  if (talkSpeed !== undefined && !speed) return `talkSpeed is one of ${TALK_SPEEDS.join(', ')}`
+  return { ...speed && { talkSpeed: speed }, ...talkOn !== undefined && { talkOn }, ...voice && { talkVoice: voice }, ...typeof talkHost === 'string' && { talkHost: talkHost.trim() } }
 }
 
 export function parseSettingsPatch(body: unknown): SettingsPatch | string {

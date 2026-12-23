@@ -23,7 +23,7 @@ export const fullSettings: SettingsView = {
   kageName: 'kage',
   notifications: true,
   gmailWatch: true,
-  talk: { on: true, voice: 'aiden', host: 'my-pc' },
+  talk: { on: true, voice: 'aiden', host: 'my-pc', speed: 'fast' },
   signedIn: true,
   facts: [
     { key: 'team', label: 'Team', value: 'Platform, billing and the on-call rotation for the dialer in US East', source: 'From a Slack thread in #eng-platform' },
@@ -34,7 +34,7 @@ export const fullSettings: SettingsView = {
   waiting: ['channel', 'kageName'],
 };
 
-export const newSettings: SettingsView = { phone: '', homeUnset: true, channel: 'slack', kageName: 'kage', notifications: false, gmailWatch: false, talk: { on: true, voice: 'mac', host: '' }, signedIn: null, facts: [], away: { on: false }, waiting: [] };
+export const newSettings: SettingsView = { phone: '', homeUnset: true, channel: 'slack', kageName: 'kage', notifications: false, gmailWatch: false, talk: { on: true, voice: 'mac', host: '', speed: 'fast' }, signedIn: null, facts: [], away: { on: false }, waiting: [] };
 
 export const failingRunner: Runner = { state: 'failing', via: 'sdk', since: now - 3 * HOUR, at: now - 4 * MIN, cause: 'auth', fix: 'Claude Code is signed out on this Mac. Run claude in a terminal and sign in again.' };
 export const uncheckedRunner: Runner = { state: 'unchecked', via: 'sdk' };

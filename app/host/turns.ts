@@ -1,4 +1,5 @@
 const QUIET_FRAMES = 10;
+const QUICK_QUIET_FRAMES = 7;
 const LEAD_FRAMES = 6;
 const MAX_FRAMES = 1000;
 const LOWEST = 0.012;
@@ -18,7 +19,7 @@ export function joined(frames: readonly Int16Array[]): Int16Array<ArrayBuffer> {
   return all;
 }
 
-export function listener({ onStart, onEnd }: { onStart: () => void; onEnd: (frames: Int16Array[]) => void }) {
+export function listener({ onStart, onEnd, quick = () => false }: { onStart: () => void; onEnd: (frames: Int16Array[]) => void; quick?: () => boolean }) {
   let floor = 0.004, loud = 0, quiet = 0, lead: Int16Array[] = [], clip: Int16Array[] | undefined, levels: number[] = [];
   const reset = () => { loud = 0; quiet = 0; lead = []; clip = undefined; levels = []; };
   function steady(level: number): boolean {
@@ -33,7 +34,7 @@ export function listener({ onStart, onEnd }: { onStart: () => void; onEnd: (fram
       quiet = level < open * 0.6 ? quiet + 1 : 0;
       const noise = steady(level);
       if (noise) floor = level;
-      if (!noise && quiet < QUIET_FRAMES && clip.length < MAX_FRAMES) return;
+      if (!noise && quiet < (quick() ? QUICK_QUIET_FRAMES : QUIET_FRAMES) && clip.length < MAX_FRAMES) return;
       const done = clip;
       reset();
       return onEnd(done);

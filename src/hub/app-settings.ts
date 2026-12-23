@@ -1,5 +1,6 @@
 import { FACTS, type FactKey, type Profile, type Source } from '../core/owner-profile.ts'
 import { parseProfileEdit, parseSettingsPatch, type SettingsPatch } from '../core/app-settings.ts'
+import { talkSpeed } from '../core/talk.ts'
 import type { Config } from '../core/config.ts'
 import { readSettings, updateConfig } from '../runtime/config-files.ts'
 
@@ -24,10 +25,11 @@ const CONFIG_FIELDS = {
   kageName: { get: (c: Config) => c.name, set: (c: Config, v: unknown): Config => ({ ...c, name: v as string }) },
   talkOn: { get: (c: Config) => c.talk?.on, set: (c: Config, v: unknown): Config => ({ ...c, talk: { ...c.talk, on: v as boolean } }) },
   talkVoice: { get: (c: Config) => c.talk?.voice, set: (c: Config, v: unknown): Config => ({ ...c, talk: { ...c.talk, voice: v as NonNullable<Config['talk']>['voice'] } }) },
+  talkSpeed: { get: (c: Config) => c.talk?.speed, set: (c: Config, v: unknown): Config => ({ ...c, talk: { ...c.talk, speed: v as NonNullable<Config['talk']>['speed'] } }) },
   talkHost: { get: (c: Config) => c.talk?.host, set: (c: Config, v: unknown): Config => ({ ...c, talk: { ...c.talk, host: v as string || null } }) },
 } as const
 
-const READ_EACH_TALK: ReadonlySet<keyof SettingsPatch> = new Set(['talkOn', 'talkVoice', 'talkHost'])
+const READ_EACH_TALK: ReadonlySet<keyof SettingsPatch> = new Set(['talkOn', 'talkVoice', 'talkHost', 'talkSpeed'])
 
 export function appSettings(d: Deps) {
   const fileConfig = () => { try { return readSettings(d.envFile).config } catch { return d.running() } }
@@ -42,7 +44,7 @@ export function appSettings(d: Deps) {
         kage: { name: config.name ?? null },
         notifications: config.app?.notifications ?? true,
         gmailWatch: config.connectors?.google?.watch ?? false,
-        talk: { on: (d.platform ?? process.platform) === 'darwin' && config.talk?.on !== false, voice: config.talk?.voice ?? (config.talk?.host ? 'aiden' : 'mac'), host: config.talk?.host ?? null },
+        talk: { on: (d.platform ?? process.platform) === 'darwin' && config.talk?.on !== false, voice: config.talk?.voice ?? (config.talk?.host ? 'aiden' : 'mac'), host: config.talk?.host ?? null, speed: talkSpeed(config.talk ?? {}) },
         away: d.away(),
         claude: { signedIn, ...run.cause && { problem: run.cause } },
         profile: (Object.keys(FACTS) as FactKey[]).flatMap(key => facts[key] ? [{ key, label: FACTS[key], value: facts[key].value, source: facts[key].source }] : []),

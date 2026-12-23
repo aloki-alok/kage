@@ -1,13 +1,14 @@
-import type { TalkEvent } from '../../src/core/app-contract.ts';
+import type { TalkAct, TalkEvent } from '../../src/core/app-contract.ts';
 import type { TalkPhase } from '../design/TalkBar.tsx';
 import type { Sound } from '../host/sound.ts';
 import { joined, listener } from '../host/turns.ts';
+import { cue } from '../host/cues.ts';
 import { talkStep } from '../hub-client/talk.ts';
 import type { TalkScreen } from './talk-session.ts';
 
 type Turn = { stop: AbortController; begun?: boolean; failed?: boolean };
-type Room = { id: string; sound: Sound; screen: TalkScreen; end: (why?: string) => void };
-type State = { open: Set<Turn>; answering?: Turn; newest?: Turn; thinking: boolean; reading: boolean; cut: string };
+type Room = { id: string; sound: Sound; screen: TalkScreen; end: (why?: string) => void; quick: () => boolean; act: (act: TalkAct) => void };
+type State = { open: Set<Turn>; answering?: Turn; newest?: Turn; thinking: boolean; reading: boolean; cut: string; leaving: boolean };
 
 const RETRY_MS = 3_000;
 const whyOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -19,18 +20,20 @@ function heard({ sound: { voice }, screen }: Room, s: State, turn: Turn, words: 
   if (s.answering !== turn) s.answering?.stop.abort();
   s.answering = turn;
   s.thinking = true;
+  s.leaving = false;
   void voice.resume();
   screen.change({ who: 'you', words, note: undefined, trouble: undefined });
 }
 
 function failed({ sound, screen }: Room, s: State, turn: Turn, trouble: string) {
+  if (!turn.failed && screen.view().trouble !== trouble) cue('trouble');
   turn.failed = true;
   if (turn === s.newest) { s.reading = false; void sound.voice.resume(); }
   if (turn === s.answering) s.thinking = false;
   screen.change({ trouble });
 }
 
-function answered({ sound: { voice }, screen }: Room, s: State, turn: Turn, e: TalkEvent) {
+function answered({ sound: { voice }, screen, act }: Room, s: State, turn: Turn, e: TalkEvent) {
   if (turn !== s.answering) return;
   if ('say' in e) {
     if (!turn.begun) screen.change({ who: 'kage', words: '' });
@@ -39,7 +42,10 @@ function answered({ sound: { voice }, screen }: Room, s: State, turn: Turn, e: T
     screen.change({ words: `${screen.view().words ?? ''} ${e.say}`.trim(), note: undefined });
   }
   if ('pcm' in e) { s.thinking = false; voice.play(e.pcm); }
-  if ('task' in e) screen.change({ note: 'Kage is on it' });
+  if ('task' in e) cue('sent');
+  if ('task' in e) screen.change({ note: e.place ? `Sent to ${e.place}` : 'Kage is on it' });
+  if ('act' in e && e.act === 'hangup') s.leaving = true;
+  else if ('act' in e) act(e.act);
   if ('end' in e) s.thinking = false;
 }
 
@@ -50,10 +56,26 @@ function phaseNow({ sound: { voice }, screen }: Room, s: State, speaking: boolea
   return screen.view().muted ? 'muted' : 'listening';
 }
 
+function onEvent(o: Room, s: State, turn: Turn, e: TalkEvent, speaking: boolean) {
+  const { screen } = o;
+  if (screen.over()) return;
+  if ('heard' in e) return heard(o, s, turn, e.heard);
+  if ('used' in e) return screen.change({ used: e.used });
+  if ('gone' in e) return o.end(e.gone);
+  if ('error' in e) return failed(o, s, turn, e.error);
+  if ('note' in e) return screen.change({ note: e.note });
+  if (!('news' in e)) return answered(o, s, turn, e);
+  cue('news');
+  s.answering = turn;
+  s.thinking = true;
+  if (speaking) s.cut = 'early';
+}
+
 export function talkTurns(o: Room) {
   const { id, sound: { voice }, screen } = o;
-  const s: State = { open: new Set(), thinking: true, reading: false, cut: '' };
+  const s: State = { open: new Set(), thinking: true, reading: false, cut: '', leaving: false };
   const ears = listener({
+    quick: o.quick,
     onStart() {
       const now = voice.sentence(), aloud = now?.of === s.answering ? now : undefined;
       s.cut = voice.busy() ? String(aloud?.n ?? 'early') : s.thinking ? 'early' : '';
@@ -62,22 +84,12 @@ export function talkTurns(o: Room) {
     onEnd(frames) { s.reading = true; void take('turn', { cut: s.cut }, joined(frames)); },
   });
 
-  function onEvent(turn: Turn, e: TalkEvent) {
-    if (screen.over()) return;
-    if ('heard' in e) return heard(o, s, turn, e.heard);
-    if ('news' in e) { s.answering = turn; s.thinking = true; if (ears.speaking()) s.cut = 'early'; return; }
-    if ('gone' in e) return o.end(e.gone);
-    if ('error' in e) return failed(o, s, turn, e.error);
-    if ('note' in e) return screen.change({ note: e.note });
-    answered(o, s, turn, e);
-  }
-
   async function take(step: 'turn' | 'news', params: Record<string, string>, clip?: Int16Array<ArrayBuffer>): Promise<boolean> {
     const turn: Turn = { stop: new AbortController() };
     s.open.add(turn);
     if (step === 'turn') s.newest = turn;
     try {
-      await talkStep(step, { ...params, talk: id }, clip, turn.stop.signal, e => onEvent(turn, e));
+      await talkStep(step, { ...params, talk: id }, clip, turn.stop.signal, e => onEvent(o, s, turn, e, ears.speaking()));
       return !turn.failed;
     } catch (e) {
       if (screen.over() || turn.stop.signal.aborted) return true;
@@ -90,6 +102,9 @@ export function talkTurns(o: Room) {
     hear: (frame: Int16Array) => ears.push(frame, voice.busy()),
     reset: ears.reset,
     stop() { for (const t of s.open) t.stop.abort(); },
+    settle() {
+      if (s.leaving && !s.thinking && !s.reading && !voice.busy() && !ears.speaking()) o.act('hangup');
+    },
     phase: () => phaseNow(o, s, ears.speaking()),
     start: (key: string) => new Promise<string | undefined>(done => {
       const turn: Turn = { stop: new AbortController() };
@@ -98,7 +113,7 @@ export function talkTurns(o: Room) {
       talkStep('start', { key, talk: id }, undefined, turn.stop.signal, e => {
         if ('error' in e && screen.view().phase === 'connecting') return done(e.error);
         if ('say' in e) { screen.change({ phase: 'thinking' }); done(undefined); }
-        onEvent(turn, e);
+        onEvent(o, s, turn, e, ears.speaking());
         if ('end' in e) done(undefined);
       }).catch((e: unknown) => done(whyOf(e))).finally(() => s.open.delete(turn));
     }),

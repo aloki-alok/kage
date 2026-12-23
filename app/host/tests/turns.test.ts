@@ -4,9 +4,9 @@ import { joined, listener } from '../turns.ts'
 
 const frame = (level: number) => new Int16Array(960).fill(Math.round(level * 32767))
 
-function run(levels: [number, number][], overKage = false) {
+function run(levels: [number, number][], overKage = false, quick = false) {
   const events: string[] = []
-  const ears = listener({ onStart: () => events.push('start'), onEnd: f => events.push(`end ${f.length}`) })
+  const ears = listener({ onStart: () => events.push('start'), onEnd: f => events.push(`end ${f.length}`), quick: () => quick })
   for (const [level, times] of levels) for (let i = 0; i < times; i++) ears.push(frame(level), overKage)
   return events
 }
@@ -16,6 +16,11 @@ test('speech starts a turn and 0.6 seconds of quiet ends it, keeping the moment 
   const [start, end] = run([[0.002, 20], [0.1, 20], [0.002, 10]])
   assert.equal(start, 'start')
   assert.ok(Number(end!.slice(4)) >= 34)
+})
+
+test('at the fast speed 0.42 seconds of quiet ends a turn', () => {
+  assert.deepEqual(run([[0.002, 20], [0.1, 20], [0.002, 6]], false, true), ['start'])
+  assert.equal(run([[0.002, 20], [0.1, 20], [0.002, 7]], false, true).length, 2)
 })
 
 test('a pause between words does not end the turn', () => {

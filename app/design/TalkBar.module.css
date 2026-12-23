@@ -13,3 +13,12 @@
 .who { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .trouble { color: var(--danger-text); }
 @media (max-width: 719px) { .bar { column-gap: var(--s-2); padding-left: var(--s-3); } }
+.swap { transition: opacity 220ms var(--ease); }
+.pop { display: grid; transition: opacity 160ms var(--ease), transform 220ms var(--spring); }
+.bar { transition: opacity 200ms var(--ease), transform 260ms var(--ease); }
+@starting-style {
+  .swap { opacity: 0; }
+  .pop { opacity: 0; transform: scale(0.7); }
+  .bar { opacity: 0; transform: translateY(10px); }
+}
+@media (prefers-reduced-motion: reduce) { .bar, .pop { transition: opacity 150ms; transform: none; } }

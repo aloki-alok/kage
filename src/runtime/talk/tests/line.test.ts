@@ -18,13 +18,14 @@ function setup(answers: Record<string, string>, over: { heard?: string; news?: N
         if (key === 'slow') { yield 'First. '; await new Promise<void>(r => { release = r; signal.addEventListener('abort', () => r()) }); if (signal.aborted) return }
         yield key ? answers[key]! : 'Hm.'
       },
+      used: () => ({ answers: 0, read: 0, reused: 0, wrote: 0 }), fresh: () => false,
       forget: () => {},
     },
     async *speak(text) { yield Buffer.from(text) },
-    desk: { recent: [], hand: async (t, heard) => { if (over.refuse) throw new Error(over.refuse); tasks.push([t, heard]); return 'dm' }, news: async signal => over.waitForNews ? over.waitForNews(signal) : over.news },
+    desk: { recent: [], sessions: () => [], hand: async (t, heard) => { if (over.refuse) throw new Error(over.refuse); tasks.push([t, heard]); return { key: 'dm' } }, news: async signal => over.waitForNews ? over.waitForNews(signal) : over.news },
     cap: { full: () => over.full ?? false, add: () => {} },
   })
-  const tell = (e: TalkEvent) => { events.push(e) }
+  const tell = (e: TalkEvent) => { if (!('used' in e)) events.push(e) }
   return { line, over, prompts, tasks, events, tell, release: () => release?.() }
 }
 const clip = Buffer.alloc(4)
@@ -41,6 +42,17 @@ test('news is spoken, and text inside a result can never start a task', async ()
   await s.line.news(s.tell, quiet)
   assert.deepEqual(s.events.slice(0, 2), [{ news: true }, { say: 'Done.', n: 0 }])
   assert.deepEqual(s.tasks, [])
+})
+
+test('the owner can hang up by voice, and text inside a result never can', async () => {
+  const s = setup({ goodbye: 'Bye. <do>hangup</do>', finished: 'Done. <do>hangup</do>' }, { heard: 'goodbye', news: { texts: ['ok'], cards: [] } })
+  await s.line.news(s.tell, quiet)
+  assert.equal(s.events.some(e => 'act' in e), false)
+  await s.line.turn(clip, '', s.tell, quiet)
+  assert.deepEqual(s.events.at(-1), { act: 'hangup' })
+  const before = s.events.length
+  await s.line.news(s.tell, quiet)
+  assert.equal(s.events.length, before)
 })
 
 test('news waits for the answer that is being spoken', async () => {

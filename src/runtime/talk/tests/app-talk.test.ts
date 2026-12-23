@@ -10,9 +10,9 @@ async function setup(t: TestContext, newsMs?: number) {
   const log = { opening: 0, mostOpening: 0, forgotten: [] as string[] }
   const parts = (key: string): Parts => ({
     hear: async () => 'hello',
-    brain: { async *think() { yield `This is ${key}.` }, forget: () => { log.forgotten.push(key) } },
+    brain: { async *think() { yield `This is ${key}.` }, used: () => ({ answers: 0, read: 0, reused: 0, wrote: 0 }), fresh: () => false, forget: () => { log.forgotten.push(key) } },
     async *speak() { yield Buffer.alloc(2) },
-    desk: { recent: [], hand: async () => key, news: signal => new Promise(r => { signal.addEventListener('abort', () => r(undefined)) }) },
+    desk: { recent: [], sessions: () => [], hand: async () => ({ key }), news: signal => new Promise(r => { signal.addEventListener('abort', () => r(undefined)) }) },
     cap: { full: () => false, add: () => {} },
   })
   const talk = appTalk({

@@ -400,7 +400,8 @@ The Kage app has a microphone in its message box. Setup and what to expect are i
 | `talk.host` | none | The ssh name of the computer that runs the voice. Kage signs in with your ssh key and never asks for a password. |
 | `talk.folder` | `kage-voice` | The folder on that computer, from its home folder, that holds the `start` program. |
 | `talk.language` | this Mac's language | The language you speak, such as `en_IN`. |
-| `talk.model` | `opus` | The Claude model that talks with you. The work itself runs on Kage's usual model. |
+| `talk.speed` | `fast` | `fast` talks with Claude Haiku and waits less after you stop. `smart` talks with `talk.model` and thinks first. The work itself runs on Kage's usual model. Setting only `talk.model` means `smart`. |
+| `talk.model` | `opus` | The Claude model that talks with you at the `smart` speed. |
 | `talk.perHour` | `300` | Things you may say in an hour. |
 
 ## Approve pull requests as the GitHub App
