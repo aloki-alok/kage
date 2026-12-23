@@ -3,6 +3,7 @@ import { writeTo, type Wrote } from './write.ts';
 
 export type Fact = { key: string; label: string; value: string; source: string };
 export type Channel = 'app' | 'slack';
+export type TalkVoice = 'mac' | 'aiden' | 'ryan';
 export type SettingsView = {
   ownerName?: string;
   homeUnset?: boolean;
@@ -13,10 +14,11 @@ export type SettingsView = {
   gmailWatch: boolean;
   signedIn: boolean | null;
   facts: Fact[];
+  talk: { on: boolean; voice: TalkVoice; host: string };
   away: { on: boolean; until?: number };
   waiting: string[];
 };
-export type SettingsPatch = Partial<{ name: string; phone: string; channel: Channel; notifications: boolean; kageName: string; gmailWatch: boolean }>;
+export type SettingsPatch = Partial<{ name: string; phone: string; channel: Channel; notifications: boolean; kageName: string; gmailWatch: boolean; talkOn: boolean; talkVoice: TalkVoice; talkHost: string }>;
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v : undefined);
@@ -27,6 +29,11 @@ function factOf(row: unknown): Fact[] {
   const { key, label, value, source } = row;
   if (typeof key !== 'string' || OWN_FIELDS.includes(key) || typeof label !== 'string' || typeof value !== 'string') return [];
   return [{ key, label, value, source: typeof source === 'string' ? source : '' }];
+}
+
+function talkOf(raw: unknown): SettingsView['talk'] {
+  const t = isObject(raw) ? raw : undefined;
+  return { on: t !== undefined && t.on !== false, voice: t?.voice === 'aiden' || t?.voice === 'ryan' ? t.voice : 'mac', host: str(t?.host) ?? '' };
 }
 
 export function readSettings(body: unknown): SettingsView {
@@ -43,6 +50,7 @@ export function readSettings(body: unknown): SettingsView {
     notifications: b.notifications !== false,
     gmailWatch: b.gmailWatch === true,
     signedIn: typeof claude.signedIn === 'boolean' ? claude.signedIn : null,
+    talk: talkOf(b.talk),
     facts: Array.isArray(b.profile) ? b.profile.flatMap(factOf) : [],
     away: isObject(b.away) && b.away.on === true ? { on: true, ...(typeof b.away.until === 'number' ? { until: b.away.until } : {}) } : { on: false },
     waiting: Array.isArray(b.waiting) ? b.waiting.filter((x): x is string => typeof x === 'string') : [],

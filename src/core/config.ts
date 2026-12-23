@@ -1,3 +1,4 @@
+import { TALK_FOLDER, TALK_HOST, TALK_VOICES } from './talk.ts'
 import { z } from 'zod'
 import { validName } from './gate.ts'
 import { appEntry, validUserId, type Entry } from './registry.ts'
@@ -55,6 +56,7 @@ export const Config = z.strictObject({
   telemetry: z.strictObject({ on: yes, endpoint: text }).optional(),
   screen: z.strictObject({ shotLongSide: count, lookElements: count }).optional(),
   app: z.strictObject({ port: count, notifications: yes }).optional(),
+  talk: z.strictObject({ on: yes, voice: z.enum(TALK_VOICES).optional(), host: z.string().regex(TALK_HOST).nullable().optional(), folder: z.string().regex(TALK_FOLDER).optional(), language: z.string().regex(/^[a-z]{2,3}([-_][A-Z]{2})?$/).optional(), model: text, perHour: count }).optional(),
   top: z.strictObject({ threadCostBar: money }).optional(), trust: z.strictObject({ mode: z.enum(['off', 'shadow', 'on']).optional(), steps: z.enum(['off', 'shadow', 'on']).optional() }).optional(),
   slack: z.strictObject({ transport: z.enum(['auto', 'socket', 'http']).optional(), publicUrl: z.string().regex(/^https:\/\/\S+$/).nullable().optional() }).optional(),
   tunnel: z.strictObject({ provider: z.enum(['tailscale', 'off']).optional(), targets: strings }).optional(),
@@ -161,6 +163,7 @@ export const KEYS: Row[] = [
   R('KAGE_SMS_PER_HOUR', 'connectors.sms.perHour', int), R('KAGE_SMS_PER_MINUTE', 'connectors.sms.perMinute', int), R('KAGE_SMS_PUBLIC_URL', 'connectors.sms.publicUrl'),
   R('KAGE_SMS_ACCOUNT_SID', 'connectors.sms.accountSid'), R('KAGE_SMS_TELNYX_PUBLIC_KEY', 'connectors.sms.telnyxPublicKey'),
   R('KAGE_APP_PORT', 'app.port', int), R('KAGE_APP_NOTIFICATIONS', 'app.notifications', onoff),
+  R('KAGE_TALK', 'talk.on', onoff), R('KAGE_TALK_VOICE', 'talk.voice'), R('KAGE_TALK_HOST', 'talk.host'), R('KAGE_TALK_FOLDER', 'talk.folder'), R('KAGE_TALK_LANGUAGE', 'talk.language'), R('KAGE_TALK_MODEL', 'talk.model'), R('KAGE_TALK_PER_HOUR', 'talk.perHour', int),
   R('KAGE_COMMANDS', 'connectors.commands', commands),
   R('SLACK_APP_TOKEN', 'slack.app', str, true), R('SLACK_USER_TOKEN', 'slack.user', str, true), R('SLACK_BOT_TOKEN', 'slack.bot', str, true), R('SLACK_SIGNING_SECRET', 'slack.signing', str, true),
   R('KAGE_AWS_ACCESS_KEY_ID', 'aws.accessKeyId', str, true), R('KAGE_AWS_SECRET_ACCESS_KEY', 'aws.secretAccessKey', str, true),
@@ -227,7 +230,7 @@ const leaves = (o: unknown, prefix: string, out: Map<string, string>) => {
   if (o !== null && typeof o === 'object' && !Array.isArray(o) && prefix !== 'people.agents') for (const [k, v] of Object.entries(o)) leaves(v, prefix ? `${prefix}.${k}` : k, out)
   else out.set(prefix, JSON.stringify(o))
 }
-const UNREAD_BY_HUB = /^secrets\.githubToken$/
+const UNREAD_BY_HUB = /^(secrets\.githubToken$|talk\.)/
 export function diff(before: { config: Config; secrets: Secrets }, after: { config: Config; secrets: Secrets }): { live: string[]; restart: string[] } {
   const a = new Map<string, string>(), b = new Map<string, string>()
   for (const [side, m] of [[before, a], [after, b]] as const) { leaves(side.config, '', m); leaves(side.secrets, 'secrets', m) }

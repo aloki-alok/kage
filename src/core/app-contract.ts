@@ -1,5 +1,7 @@
 import { parseProfileEdit, parseSettingsPatch } from './app-settings.ts'
 import { isThreadVerb } from './thread-meta.ts'
+import type { TalkEvent, TalkStep } from './talk.ts'
+export type { TalkEvent, TalkStep }
 export { validName } from './gate.ts'
 export { MAIN_CHAT, isSlackThreadKey } from './conversations.ts'
 export const APP_PORT = 8798
@@ -49,6 +51,7 @@ export type AppRoute =
   | { kind: 'saved'; ref: string }
   | { kind: 'oauth'; reply: OAuthReply }
   | { kind: 'upload'; key: string }
+  | { kind: 'talk'; step: TalkStep; params: URLSearchParams }
 
 const refuse = (status: 400 | 404 | 405 | 421, why: string): AppRoute => ({ kind: 'refuse', status, why })
 const wrongMethod = refuse(405, 'that method is not allowed here')
@@ -126,6 +129,16 @@ function oauthRoute(params: URLSearchParams): AppRoute {
 const SAVED_REF = /^[\w-][\w.-]*\/[\w-][\w. -]*$/
 const savedRoute = (ref: string | null): AppRoute => ref && SAVED_REF.test(ref) ? { kind: 'saved', ref } : refuse(400, 'name one saved file as its thread folder and file name')
 
+const TALK_ID = /^[\w-]{8,64}$/
+const TALK_CUT = /^(early|\d{1,3})?$/
+function talkRoute(step: string, params: URLSearchParams): AppRoute {
+  if (step !== 'start' && step !== 'turn' && step !== 'news' && step !== 'end') return refuse(404, 'the app may not do that')
+  if (step === 'start' && !params.get('key')) return refuse(400, 'say which chat to talk in')
+  if (!TALK_ID.test(params.get('talk') ?? '')) return refuse(400, 'say which talk this is')
+  if (!TALK_CUT.test(params.get('cut') ?? '')) return refuse(400, 'cut is early or a sentence number')
+  return { kind: 'talk', step, params }
+}
+
 function staticPath(pathname: string): AppRoute {
   let decoded: string
   try { decoded = decodeURIComponent(pathname) } catch { return refuse(400, 'that path is not valid') }
@@ -155,6 +168,7 @@ export function appRoute(method: string, url: string, host: string | undefined, 
   if (pathname === '/api/file') return get ? savedRoute(searchParams.get('ref')) : wrongMethod
   if (pathname === '/api/upload') return !post ? wrongMethod : searchParams.get('key') ? { kind: 'upload', key: searchParams.get('key')! } : refuse(400, 'say which chat the file is for')
   if (pathname === '/api/kagelet') return !get ? wrongMethod : searchParams.get('name') ? { kind: 'kagelet', name: searchParams.get('name')! } : refuse(400, 'say which kagelet')
+  if (pathname.startsWith('/api/talk/')) return post ? talkRoute(pathname.slice('/api/talk/'.length), searchParams) : wrongMethod
   if (pathname.startsWith('/api/act/')) {
     const name = pathname.slice('/api/act/'.length)
     if (!post) return wrongMethod

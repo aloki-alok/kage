@@ -1,4 +1,5 @@
 import { ADDED_BY_KAGE } from './chat.ts'
+import { spokenIn } from './talk.ts'
 import { cardAnswer } from './gate.ts'
 import { openWaiting } from './ledgers.ts'
 import { TYPED_BY_OWNER } from './task.ts'
@@ -65,7 +66,8 @@ export const openTypedAsks = (waitingTsv: string, thread: string): OpenAsk[] =>
 const OWNER_PREFIX = new RegExp(`^(?:Task from [^:\\n]*|${TYPED_BY_OWNER}): `)
 
 export function ownerWords(content: string): string | undefined {
-  const prefix = OWNER_PREFIX.exec(content)
+  const spoken = spokenIn(content), prefix = OWNER_PREFIX.exec(content)
+  if (spoken !== undefined) return spoken
   return prefix ? content.slice(prefix[0].length).split(ADDED_BY_KAGE)[0] : undefined
 }
 

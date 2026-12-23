@@ -1,6 +1,6 @@
 export type Got = { status: number; body: unknown } | { status: 'closed' };
 
-async function bodyOf(res: Response): Promise<unknown> {
+export async function bodyOf(res: Response): Promise<unknown> {
   try {
     return await res.json();
   } catch (e) {

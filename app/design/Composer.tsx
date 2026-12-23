@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, type KeyboardEvent } from 'react';
-import { ArrowUp, Stop } from '@phosphor-icons/react';
+import { ArrowUp, Microphone, Stop } from '@phosphor-icons/react';
 import { AttachChips, AttachMenu, pasteFiles, useDropFiles } from './AttachTray.tsx';
 import type { Attachments } from './useAttachments.ts';
 import styles from './Composer.module.css';
@@ -10,6 +10,7 @@ type ComposerProps = {
   onChange: (value: string) => void;
   onSend: () => void;
   onStop?: () => void;
+  onTalk?: (() => void) | undefined;
   attach?: Attachments;
   hint?: string;
   working?: boolean;
@@ -20,7 +21,7 @@ type ComposerProps = {
 
 const tallest = 168;
 
-export function Composer({ value, placeholder, onChange, onSend, onStop, attach, hint, working = false, busy = false, offline, focusOn }: ComposerProps) {
+export function Composer({ value, placeholder, onChange, onSend, onStop, onTalk, attach, hint, working = false, busy = false, offline, focusOn }: ComposerProps) {
   const field = useRef<HTMLTextAreaElement>(null);
   useEffect(() => { if (focusOn !== undefined) field.current?.focus(); }, [focusOn]);
   const filled = value.trim().length > 0 || (attach?.files.length ?? 0) > 0;
@@ -62,7 +63,8 @@ export function Composer({ value, placeholder, onChange, onSend, onStop, attach,
       />
       <div className={styles.row}>
         {working && onStop && <button type="button" className={styles.stop} onClick={onStop} aria-label="Stop work" aria-keyshortcuts="Meta+." title="Stop work (⌘.)"><Stop size={14} weight="fill" />Stop</button>}
-        <button type="button" className={styles.send} onClick={onSend} disabled={!canSend} data-hidden={!filled || Boolean(offline) || undefined} aria-label="Send" title="Send (Enter)" aria-busy={busy || undefined}><ArrowUp size={16} weight="bold" aria-hidden="true" /></button>
+        {onTalk && !filled && !offline ? <button type="button" className={styles.talk} onClick={onTalk} aria-label="Talk to Kage" title="Talk to Kage"><Microphone size={18} aria-hidden="true" /></button> :
+        <button type="button" className={styles.send} onClick={onSend} disabled={!canSend} data-hidden={!filled || Boolean(offline) || undefined} aria-label="Send" title="Send (Enter)" aria-busy={busy || undefined}><ArrowUp size={16} weight="bold" aria-hidden="true" /></button>}
       </div>
       </div>
     </div>

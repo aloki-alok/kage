@@ -7,7 +7,7 @@ import { appSettings } from '../app-settings.ts'
 import { ownerProfile } from '../owner-profile.ts'
 import type { Config } from '../../core/config.ts'
 
-function setup(start: object = { version: 1, name: 'kage' }, runner: { state: string; cause?: string } = { state: 'ready' }) {
+function setup(start: object = { version: 1, name: 'kage' }, runner: { state: string; cause?: string } = { state: 'ready' }, platform: NodeJS.Platform = 'darwin') {
   const dir = mkdtempSync(join(tmpdir(), 'kage-settings-'))
   const envFile = join(dir, 'env')
   writeFileSync(join(dir, 'config.json'), JSON.stringify(start))
@@ -15,7 +15,7 @@ function setup(start: object = { version: 1, name: 'kage' }, runner: { state: st
   const profile = ownerProfile({ saved: { load: n => store.get(n), save: (n, v) => void store.set(n, v) }, say: async () => true, now: () => 5 })
   const away = { on: false, until: undefined as number | undefined }
   const running = start as Config
-  const s = appSettings({ envFile, profile, running: () => running, runner: () => runner, away: () => away })
+  const s = appSettings({ envFile, profile, running: () => running, runner: () => runner, away: () => away, platform })
   const onDisk = () => JSON.parse(readFileSync(join(dir, 'config.json'), 'utf8')) as Config
   return { s, profile, away, onDisk, dir }
 }
@@ -106,4 +106,21 @@ test('the app turns the Gmail watch on and off, and reads it back', () => {
   assert.equal((t.s.read() as { gmailWatch: boolean }).gmailWatch, true)
   t.s.save({ gmailWatch: false })
   assert.equal((t.s.read() as { gmailWatch: boolean }).gmailWatch, false)
+})
+
+test('voice settings apply to the next talk, so saving one never waits for a restart', () => {
+  const t = setup()
+  assert.deepEqual((t.s.read() as { talk: object }).talk, { on: true, voice: 'mac', host: null })
+  const saved = t.s.save({ talkVoice: 'ryan', talkHost: 'my-pc' }) as { saved: { applies: string }[] }
+  assert.deepEqual(saved.saved.map(s => s.applies), ['now', 'now'])
+  assert.deepEqual(t.onDisk().talk, { voice: 'ryan', host: 'my-pc' })
+  const seen = t.s.read() as { talk: object; waiting: string[] }
+  assert.deepEqual(seen.talk, { on: true, voice: 'ryan', host: 'my-pc' })
+  assert.deepEqual(seen.waiting, [])
+  t.s.save({ talkHost: '' })
+  assert.deepEqual((t.s.read() as { talk: object }).talk, { on: true, voice: 'ryan', host: null })
+})
+
+test('voice is off where Kage does not run on a Mac, so the app shows no microphone', () => {
+  assert.equal((setup(undefined, undefined, 'linux').s.read() as { talk: { on: boolean } }).talk.on, false)
 })

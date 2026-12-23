@@ -11,6 +11,11 @@
   background: var(--text); color: var(--bg); display: grid; place-items: center;
   transition: background-color 150ms var(--ease), color 150ms var(--ease);
 }
+.talk { width: 32px; height: 32px; margin-bottom: 4px; border-radius: var(--r-full); flex: none; margin-left: auto; display: grid; place-items: center; color: var(--text-2); background: none; transition: background-color 150ms var(--ease); }
+.talk:hover { background: var(--fill-strong); color: var(--text); }
+.talk:active { background: var(--fill); }
+.talk:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.stop + .talk { margin-left: 0; }
 .send:disabled { background: var(--fill); color: var(--text-3); }
 .send[data-hidden] { visibility: hidden; }
 .send:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }

@@ -39,3 +39,4 @@ Status, Decision, How it is checked. The Decision states the architecture as it 
 | [0029](0029-the-app-acts-as-the-owner.md) | The app acts as the owner, through a listed set of actions | Accepted |
 | [0030](0030-away-mode-hands-teammates-to-kage.md) | While the owner is away, a teammate's question goes to a real Kage session | Accepted |
 | [0031](0031-kage-carries-on-a-conversation-the-owner-names.md) | Kage carries on a conversation as the owner, in a place the owner names | Accepted |
+| [0032](0032-a-voice-talk-hands-work-to-the-open-chat.md) | A voice talk hands work to the open chat, and only the owner's own words can do it | Accepted |

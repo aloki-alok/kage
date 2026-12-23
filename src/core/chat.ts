@@ -1,5 +1,6 @@
 import type { ChatEntry, ChatWhere, SavedFile, ThreadLine } from './app-contract.ts'
 import { ONLY_TAGGED, OWNER_AGAIN, OWNER_MID_TURN } from './gate.ts'
+import { spokenIn } from './talk.ts'
 import { HEARD_BY_SIRI, TYPED_BY_OWNER } from './task.ts'
 import { REPLY_TOOL, short, stepTitle, toolName } from './transcript.ts'
 
@@ -190,7 +191,7 @@ function taskEntry(content: string, at: number, mask: Mask): ChatEntry {
   const files = attachedFiles(full, mask), before = threadBefore(full, mask), where = channelWhere(content, mask)
   const carried = { ...files.length && { files }, ...before.length && { before }, ...where && { where } }
   if (!asked) return { kind: 'asked', at, text: mask(shownText(body)), ...carried }
-  return { kind: 'asked', at, text: mask(shownText(asked.text)), ...asked.who && { who: mask(asked.who) }, ...carried }
+  return { kind: 'asked', at, text: mask(shownText(spokenIn(body) ?? asked.text)), ...asked.who && { who: mask(asked.who) }, ...carried }
 }
 
 function entriesOf(raw: string, mask: Mask): ChatEntry[] {

@@ -25,6 +25,7 @@ import { Toasts } from '../design/Overlays.tsx';
 import { ALERT_PREVIEWS, readPref, writePref } from '../host/prefs.ts';
 import { Settings } from './Settings.tsx';
 import { useSettings } from './useSettings.ts';
+import { useTalk } from './useTalk.ts';
 import type { SideRow } from '../hub-client/sidebar.ts';
 import { commandKey, onMac } from '../host/keys.ts';
 import { useSideLayout } from './useSideLayout.ts';
@@ -231,6 +232,7 @@ export function App() {
   const [creating, setCreating] = useState(false);
   const newChat = () => { if (!showWelcome && ready) setCreating(true); };
   const manage = useManage();
+  const talk = useTalk();
 
   const { row, setOpenRow } = useSelectedRow(sidebar, complete);
   const open = (next: SideRow & { opening?: true }) => { layout.closeDrawer(); setView('row'); setOpenRow(next); writePref('kage.open', rowId(next)); };
@@ -262,7 +264,7 @@ export function App() {
   if (showWelcome) return <FirstRun initial={welcome === 'preview' ? undefined : settings.view} preview={welcome === 'preview'} review={welcome === 'review'} onDone={closeWelcome} />;
   if (ready && view === 'connectors') return <Connectors side={side} settings={settings} />;
   if (ready && view === 'settings') return <Settings side={side} settings={settings} runner={runner} checking={checking} onCheck={check} onWelcome={setWelcome} />;
-  if (row && sidebar) return <ChatScreen side={side} manage={manage} row={row} sidebar={sidebar} asks={raw?.needs ?? []} cards={cards} notes={notes ?? []} names={names} onOpen={open} onAnswered={answered} onConnectors={() => setView('connectors')} runnerFix={runner.state === 'failing' ? runner.fix : undefined} hubOffline={hubOffline} />;
+  if (row && sidebar) return <ChatScreen side={side} manage={manage} row={row} sidebar={sidebar} asks={raw?.needs ?? []} cards={cards} notes={notes ?? []} names={names} onOpen={open} onAnswered={answered} onConnectors={() => setView('connectors')} runnerFix={runner.state === 'failing' ? runner.fix : undefined} hubOffline={hubOffline} talk={settings.view.talk.on ? talk : undefined} />;
   return (
     <Shell side={side}>
       <Body health={health} trouble={trouble} checking={checking} onRetry={retry} />

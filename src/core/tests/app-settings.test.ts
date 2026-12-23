@@ -39,3 +39,10 @@ test('gmailWatch is a setting the app may change, and only as true or false', ()
   assert.deepEqual(parseSettingsPatch({ gmailWatch: true }), { gmailWatch: true })
   assert.match(String(parseSettingsPatch({ gmailWatch: 'yes' })), /gmailWatch/)
 })
+
+test('the app may turn voice on, pick a voice and name its computer, and nothing that could smuggle in an ssh option', () => {
+  assert.deepEqual(parseSettingsPatch({ talkOn: false, talkVoice: 'ryan', talkHost: ' me@my-pc ' }), { talkOn: false, talkVoice: 'ryan', talkHost: 'me@my-pc' })
+  assert.deepEqual(parseSettingsPatch({ talkHost: '' }), { talkHost: '' })
+  for (const talkHost of ['-oProxyCommand=x', 'a b', 'a;b', 'host:/x', 4]) assert.match(String(parseSettingsPatch({ talkHost })), /talkHost/, String(talkHost))
+  assert.match(String(parseSettingsPatch({ talkVoice: 'elvis' })), /talkVoice/)
+})

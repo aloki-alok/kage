@@ -389,6 +389,20 @@ The answer is JSON: `{"state", "say"}`. Siri speaks `say`. `state` is one of the
 
 A wrong token gets a bare 401. The hub logs one `siri ask: <state> in <ms> ms` line per ask, never the words, and `kage status` shows when Siri last asked. On tmux panes the hub sees no turn end, so every ask answers `working`.
 
+## Talk to Kage out loud
+
+The Kage app has a microphone in its message box. Setup and what to expect are in [docs/talk.md](talk.md). A change applies to the next talk and restarts nothing.
+
+| Setting | Default | Effect |
+|---|---|---|
+| `talk.on` | on | `false` hides the microphone and refuses every talk. |
+| `talk.voice` | `aiden` with a host, `mac` without | `mac` is this Mac's own voice. `aiden` and `ryan` run on `talk.host`. With no host, Kage uses the Mac voice. |
+| `talk.host` | none | The ssh name of the computer that runs the voice. Kage signs in with your ssh key and never asks for a password. |
+| `talk.folder` | `kage-voice` | The folder on that computer, from its home folder, that holds the `start` program. |
+| `talk.language` | this Mac's language | The language you speak, such as `en_IN`. |
+| `talk.model` | `opus` | The Claude model that talks with you. The work itself runs on Kage's usual model. |
+| `talk.perHour` | `300` | Things you may say in an hour. |
+
 ## Approve pull requests as the GitHub App
 
 Kage can approve your team's pull requests as its GitHub App, so a branch that requires a review unblocks without a second paid seat. People still merge, except a pull request a `merge` rule covers, such as a bot's release. Turn it on with `"connectors": { "github": { "approve": {} } }` in `config.json`. Kage's own settings hold no rules. The rules live in a policy file, the way Palantir's policy-bot keeps them:

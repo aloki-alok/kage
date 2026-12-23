@@ -3,6 +3,8 @@ import { Shell, type SideParts } from '../design/Shell.tsx';
 import { DotsThree } from '@phosphor-icons/react';
 import { Sheet } from '../design/Dialog.tsx';
 import { Composer } from '../design/Composer.tsx';
+import { TalkBar } from '../design/TalkBar.tsx';
+import type { Talk } from './useTalk.ts';
 import { IconButton } from '../design/Button.tsx';
 import { Menu } from '../design/Menu.tsx';
 import type { Manage } from './useManage.ts';
@@ -44,7 +46,7 @@ function heading(row: SideRow): { title: string; sub?: string } {
   }
 }
 
-type Props = { side: SideParts; manage: Manage; row: SideRow; sidebar: Sidebar; asks: readonly SideRow[]; cards: AppCard[]; notes: Note[]; names: Record<string, string>; onOpen: (row: SideRow & { opening?: true }) => void; onAnswered: (id: string) => void; onConnectors?: () => void; runnerFix?: string; hubOffline?: string };
+type Props = { side: SideParts; manage: Manage; row: SideRow; sidebar: Sidebar; asks: readonly SideRow[]; cards: AppCard[]; notes: Note[]; names: Record<string, string>; onOpen: (row: SideRow & { opening?: true }) => void; onAnswered: (id: string) => void; onConnectors?: () => void; runnerFix?: string; hubOffline?: string; talk?: Talk | undefined };
 
 
 function useTell(key: string, draft: string, asked: number, session: string | undefined, clearDraft: (sentRaw: string) => void, onOpen: Props['onOpen']) {
@@ -125,7 +127,9 @@ function useOpenWork(key: string) {
   return [open, setOpen] as const;
 }
 
-export function ChatScreen({ side, manage, row, sidebar, asks, cards, notes, names, onOpen, onAnswered, onConnectors, runnerFix, hubOffline }: Props) {
+export function ChatScreen({ side, manage, row, sidebar, asks, cards, notes, names, onOpen, onAnswered, onConnectors, runnerFix, hubOffline, talk }: Props) {
+  const endTalk = talk?.end;
+  useEffect(() => () => endTalk?.(), [endTalk]);
   const key = chatKeyOf(row, sidebar.known);
   const state = useChatLog(key);
   const entries = state.log?.entries ?? [];
@@ -160,7 +164,9 @@ export function ChatScreen({ side, manage, row, sidebar, asks, cards, notes, nam
       tools={more}
       composer={<>
         {troubleLine && <div className={styles.statusbar} role="alert">{troubleLine}</div>}
-        <Composer value={draft} onChange={v => setDrafts(d => ({ ...d, [key]: v }))} onSend={() => void tell()} onStop={stop} attach={attach} working={working} busy={send.sending} hint={!offline && isSlackThreadKey(key) ? 'Only you see this chat. Enter sends.' : undefined} placeholder={waits.questions.length && !pending ? 'Answer Kage' : row.kind === 'main' ? 'Message Kage' : isSlackThreadKey(key) ? 'Reply privately to Kage' : 'Reply to Kage'} offline={offline} focusOn={key} />
+        {talk?.why && <div className={styles.statusbar} role="alert">{talk.why}</div>}
+        {talk?.view && <TalkBar {...talk.view} name={sidebar.pinned.title.toLowerCase()} level={talk.level} onMute={talk.mute} onMic={talk.pick} onEnd={talk.end} place={talk.key === key ? undefined : talk.place} />}
+        <Composer onTalk={talk && !talk.view ? () => talk.start(key, heading(row).title) : undefined} value={draft} onChange={v => setDrafts(d => ({ ...d, [key]: v }))} onSend={() => void tell()} onStop={stop} attach={attach} working={working} busy={send.sending} hint={!offline && isSlackThreadKey(key) ? 'Only you see this chat. Enter sends.' : undefined} placeholder={waits.questions.length && !pending ? 'Answer Kage' : row.kind === 'main' ? 'Message Kage' : isSlackThreadKey(key) ? 'Reply privately to Kage' : 'Reply to Kage'} offline={offline} focusOn={key} />
       </>}
     >
       <Body state={state} items={items} working={working} pending={pending} open={openWork} onOpen={toggleWork} before={trouble} onContinue={detail => fill(detail ? `Please continue. The last step failed: ${detail}` : 'Please continue from where you stopped.')} after={[waitsNode]} names={id => names[id]} waiting={waits.mine.length} seenAt={seenAt} seenKey={key} seenFloor={row.at ?? 0} runLabel={runLabel} quiet={quiet} />
