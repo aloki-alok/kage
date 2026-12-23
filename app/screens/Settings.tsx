@@ -1,4 +1,5 @@
-import { ALERT_PREVIEWS, usePref, writePref } from '../host/prefs.ts';
+import { ALERT_PREVIEWS, writePref } from '../host/prefs.ts';
+import { usePref, useTheme } from '../host/use-prefs.ts';
 import { useRef, useState, type ReactNode } from 'react';
 import { Shell, type SideParts } from '../design/Shell.tsx';
 import { Mark, type MarkKind } from '../design/Mark.tsx';
@@ -16,7 +17,7 @@ import type { Runner } from '../hub-client/health.ts';
 import { ageLabel } from '../hub-client/age-label.ts';
 import { usd, useSpend } from './Details.tsx';
 import type { SettingsState } from './useSettings.ts';
-import { chooseTheme, useTheme } from '../host/theme.ts';
+import { chooseTheme } from '../host/theme.ts';
 import { useNotificationSetup } from './useNotificationSetup.ts';
 import { MailWatch } from './MailWatch.tsx';
 import { AwayGroup, ClaudeToken, PrivacyGroup, RunningGroup, WorkGroups } from './WorkSettings.tsx';
