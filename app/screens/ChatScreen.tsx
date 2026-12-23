@@ -159,10 +159,10 @@ export function ChatScreen({ side, manage, row, sidebar, asks, cards, notes, nam
     <Shell
       side={side}
       accent={accentOf(key)}
-      icon={row.kind === 'main' ? undefined : chatIcon(row, key)}
+      icon={row.kind === 'main' ? 'kage' : chatIcon(row, key)}
       title={title}
       sub={row.kind === 'needs' ? sub : undefined}
-      onDetails={row.kind === 'main' ? undefined : () => setDetailsOpen(true)}
+      onDetails={() => setDetailsOpen(true)}
       tools={more}
       composer={<>
         {troubleLine && <div className={styles.statusbar} role="alert">{troubleLine}{offline === HUB_DOWN && <StartKage onStarted={onStarted} />}</div>}
@@ -171,7 +171,7 @@ export function ChatScreen({ side, manage, row, sidebar, asks, cards, notes, nam
       </>}
     >
       <Body state={state} items={items} working={working} pending={pending} open={openWork} onOpen={toggleWork} before={trouble} onContinue={detail => fill(detail ? `Please continue. The last step failed: ${detail}` : 'Please continue from where you stopped.')} after={[waitsNode]} names={id => names[id]} waiting={waits.mine.length} seenAt={seenAt} seenKey={key} seenFloor={row.at ?? 0} runLabel={runLabel} quiet={quiet} />
-      {row.kind !== 'main' && <Sheet open={detailsOpen} onOpenChange={setDetailsOpen} title={title} description={detailsTitle(row)}><DetailsBody row={{ ...row, key }} entries={entries} whole={state.log ? state.log.from === 0 : undefined} cards={cards} sidebar={sidebar} needs={asks} onOpen={onOpen} /></Sheet>}
+      <Sheet open={detailsOpen} onOpenChange={setDetailsOpen} title={title} description={detailsTitle(row)}><DetailsBody row={{ ...row, key }} entries={entries} whole={state.log ? state.log.from === 0 : undefined} cards={cards} sidebar={sidebar} needs={asks} onOpen={to => { setDetailsOpen(false); onOpen(to); }} /></Sheet>
     </Shell>
   );
 }
