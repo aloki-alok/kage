@@ -1,0 +1,52 @@
+import json
+import sys
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+import numpy as np
+import torch
+from faster_qwen3_tts import FasterQwen3TTS
+
+PORT = 8801
+SPEAKERS = {"aiden", "ryan"}
+MAX_TEXT = 1200
+
+model = FasterQwen3TTS.from_pretrained("Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice", device="cuda", dtype=torch.bfloat16)
+
+
+def spoken(text: str, speaker: str):
+    for audio, _rate, _timing in model.generate_custom_voice_streaming(text=text, speaker=speaker, language="English", chunk_size=4):
+        yield (np.clip(np.asarray(audio).reshape(-1), -1, 1) * 32767).astype("<i2").tobytes()
+
+
+class Voice(BaseHTTPRequestHandler):
+    def do_POST(self) -> None:
+        body = json.loads(self.rfile.read(min(int(self.headers.get("content-length", 0)), 16384)))
+        text, speaker = str(body.get("text", "")).strip(), str(body.get("speaker", ""))
+        if not text or len(text) > MAX_TEXT or speaker not in SPEAKERS:
+            self.send_error(400)
+            return
+        self.send_response(200)
+        self.end_headers()
+        pieces = spoken(text, speaker)
+        try:
+            for pcm in pieces:
+                self.wfile.write(pcm)
+                self.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError):
+            print("cut off", flush=True)
+        finally:
+            pieces.close()
+
+    def log_message(self, format: str, *args: object) -> None:
+        return
+
+
+for _ in range(2):
+    for _pcm in spoken("Okay, give me a second.", "aiden"):
+        pass
+server = HTTPServer(("127.0.0.1", PORT), Voice)
+print("VOICE READY", flush=True)
+try:
+    server.serve_forever()
+except KeyboardInterrupt:
+    sys.exit(0)

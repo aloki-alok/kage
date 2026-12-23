@@ -11,8 +11,9 @@ import { readBody } from '../connectors/webhook.ts'
 import { appEvents } from './app-events.ts'
 import { askSocket, HUB_GONE } from './hub-client.ts'
 import { appToken, readToken, sameSecret } from './owner-key.ts'
+import { appTalk, type TalkSettings } from './talk/index.ts'
 
-type Bridge = { port: number; sock: string; ownerKey: string; dist: string; files: string; now?: () => number; onStop?: () => void; eventsEveryMs?: number }
+type Bridge = { port: number; sock: string; ownerKey: string; dist: string; files: string; now?: () => number; onStop?: () => void; eventsEveryMs?: number; talk?: { room: string; settings: () => TalkSettings } }
 
 const SAFE_HEADERS = { 'x-frame-options': 'DENY', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' }
 const PAGE_POLICY = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'"
@@ -196,6 +197,7 @@ export function appBridge(o: Bridge) {
   const reveals = (body: string) => [o.ownerKey, read, opener].some(secret => body.includes(secret))
   const sessions = signedSessions(o.ownerKey, now), links = oneTimeTokens(now)
   const events = appEvents({ sock: o.sock, readToken: read, reveals, everyMs: o.eventsEveryMs ?? 1_000 })
+  const talk = o.talk && appTalk({ ...o.talk, ask: question => askSocket(o.sock, { ...question, readToken: read, ownerKey: o.ownerKey }) })
   let port = o.port
 
   const fromOwner = (req: IncomingMessage) => sameSecret(req.headers.authorization, `Bearer ${opener}`)
@@ -228,6 +230,10 @@ export function appBridge(o: Bridge) {
       case 'file': return serveFile(json, req, res, join(o.dist, route.path))
       case 'saved': return refusal(req, res) ? undefined : serveSaved(json, res, o.files, route.ref)
       case 'upload': return upload(req, res, route.key)
+      case 'talk':
+        if (!signedIn(req)) return json(res, 401, { error: 'run kage app to sign in' })
+        if (req.headers.origin !== `http://${req.headers.host}`) return json(res, 403, { error: 'only the app itself may talk' })
+        return talk ? talk.handle(req, res, route.step, route.params) : json(res, 404, { error: 'voice is not set up here' })
     }
   }
 
@@ -241,5 +247,5 @@ export function appBridge(o: Bridge) {
     server.once('error', reject)
     server.listen(o.port, '127.0.0.1', () => resolve(port = (server.address() as AddressInfo).port))
   })
-  return { listening, close: () => { events.close(); server.closeAllConnections(); server.close() } }
+  return { listening, close: () => { talk?.close(); events.close(); server.closeAllConnections(); server.close() } }
 }

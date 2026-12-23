@@ -17,6 +17,7 @@ import { usd, useSpend } from './Details.tsx';
 import type { SettingsState } from './useSettings.ts';
 import { chooseTheme, savedTheme, type Theme } from '../host/theme.ts';
 import { useNotificationSetup } from './useNotificationSetup.ts';
+import { VoiceGroup } from './VoiceSettings.tsx';
 import styles from './Settings.module.css';
 
 const VIA: Record<'sdk' | 'panes', string> = { sdk: 'Agent SDK, with the kage plugin', panes: 'Terminal panes' };
@@ -212,6 +213,7 @@ export function Settings({ side, settings, runner, checking, onCheck, onWelcome 
               <FactsGroup view={view} forget={forget} />
             </div>
             <div id="settings-kage" className={styles.anchor}>
+              <VoiceGroup key={`v:${view.talk.host}`} view={view} change={change} saving={saving} />
               <ClaudeGroup view={view} runner={runner} checking={checking} onCheck={onCheck} />
             </div>
             <div id="settings-look" className={styles.anchor}>

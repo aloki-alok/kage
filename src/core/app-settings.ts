@@ -1,14 +1,24 @@
 import { validName } from './gate.ts'
+import { TALK_HOST, TALK_VOICES } from './talk.ts'
 import { FACTS, type FactKey } from './owner-profile.ts'
 
-export type SettingsPatch = { name?: string; channel?: 'app' | 'slack'; phone?: string; notifications?: boolean; kageName?: string; gmailWatch?: boolean }
+type TalkVoice = (typeof TALK_VOICES)[number]
+export type SettingsPatch = { name?: string; channel?: 'app' | 'slack'; phone?: string; notifications?: boolean; kageName?: string; gmailWatch?: boolean; talkOn?: boolean; talkVoice?: TalkVoice; talkHost?: string }
 type ProfileEdit = { action: 'set'; key: FactKey; value: string } | { action: 'forget'; key: FactKey }
 
 const NAME_MOST = 80
 const PHONE = /^\+[1-9]\d{6,14}$/
-const FIELDS = ['name', 'channel', 'phone', 'notifications', 'kageName', 'gmailWatch'] as const
+const FIELDS = ['name', 'channel', 'phone', 'notifications', 'kageName', 'gmailWatch', 'talkOn', 'talkVoice', 'talkHost'] as const
 
 const isFactKey = (k: unknown): k is FactKey => typeof k === 'string' && Object.hasOwn(FACTS, k)
+
+function talkFields({ talkOn, talkVoice, talkHost }: Record<string, unknown>): Pick<SettingsPatch, 'talkOn' | 'talkVoice' | 'talkHost'> | string {
+  if (talkOn !== undefined && typeof talkOn !== 'boolean') return 'talkOn must be true or false'
+  const voice = TALK_VOICES.find(v => v === talkVoice)
+  if (talkVoice !== undefined && !voice) return `talkVoice is one of ${TALK_VOICES.join(', ')}`
+  if (talkHost !== undefined && (typeof talkHost !== 'string' || (talkHost.trim() !== '' && !TALK_HOST.test(talkHost.trim())))) return 'talkHost is a name you can ssh to, or empty for none'
+  return { ...talkOn !== undefined && { talkOn }, ...voice && { talkVoice: voice }, ...typeof talkHost === 'string' && { talkHost: talkHost.trim() } }
+}
 
 export function parseSettingsPatch(body: unknown): SettingsPatch | string {
   if (typeof body !== 'object' || body === null || !Object.keys(body).length) return 'nothing to save'
@@ -41,7 +51,8 @@ export function parseSettingsPatch(body: unknown): SettingsPatch | string {
     if (typeof gmailWatch !== 'boolean') return 'gmailWatch must be true or false'
     out.gmailWatch = gmailWatch
   }
-  return out
+  const talk = talkFields(given)
+  return typeof talk === 'string' ? talk : { ...out, ...talk }
 }
 
 export function parseProfileEdit(body: unknown): ProfileEdit | string {

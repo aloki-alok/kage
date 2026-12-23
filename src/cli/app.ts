@@ -50,7 +50,7 @@ async function whoHoldsPort(): Promise<'bridge' | 'other' | 'nobody'> {
 
 async function startBridge() {
   const log = openSync(LOG, 'a', 0o600)
-  spawn(process.execPath, [...process.execArgv, HERE, 'serve'], { detached: true, stdio: ['ignore', log, log], env: ownEnv('PATH', 'HOME', 'KAGE_ENV') }).unref()
+  spawn(process.execPath, [...process.execArgv, HERE, 'serve'], { detached: true, stdio: ['ignore', log, log], env: ownEnv('PATH', 'HOME', 'KAGE_ENV', 'USER', 'LANG', 'TMPDIR', 'SSH_AUTH_SOCK') }).unref()
   for (let tries = 0; tries < 30; tries++) {
     await sleep(100)
     if ((await whoHoldsPort()) === 'bridge') return
@@ -112,8 +112,16 @@ async function stop() {
   console.log('Closed the app.')
 }
 
+function talkSettings() {
+  const { config, secrets } = settings()
+  return { talk: config.talk ?? {}, name: config.name ?? 'kage', ...typeof secrets.claudeToken === 'string' && { claudeToken: secrets.claudeToken } }
+}
+
 function serve() {
-  const bridge = appBridge({ port: PORT, sock: SOCK, ownerKey: KEY, dist: DIST, files: join(DIR, 'files'), onStop: () => process.exit(0) })
+  const bridge = appBridge({ port: PORT, sock: SOCK, ownerKey: KEY, dist: DIST, files: join(DIR, 'files'), onStop: quit, talk: { room: join(DIR, 'talk'), settings: talkSettings } })
+  process.once('SIGTERM', quit)
+  process.once('SIGINT', quit)
+  function quit() { bridge.close(); process.exit(0) }
   bridge.listening.then(port => console.error(`kage app: listening on 127.0.0.1:${port}`), (e: NodeJS.ErrnoException) => die(e.code === 'EADDRINUSE' ? PORT_TAKEN : `The app could not start: ${e.message}`))
 }
 
