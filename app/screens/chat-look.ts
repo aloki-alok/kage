@@ -22,15 +22,18 @@ export function accentOf(key: string): Accent {
   return isAccent(picked) ? picked : key === MAIN_CHAT ? 'ember' : accentFor(key);
 }
 
-const pickAccent = (key: string, accent: Accent) => writePref(`${PREF}${key}`, accent);
-const pickIcon = (key: string, icon: ChatIcon) => writePref(`${ICON_PREF}${key}`, icon);
 const isPicked = (key: string) => Boolean(readPref(`${PREF}${key}`) ?? readPref(`${ICON_PREF}${key}`));
+
+export function setLook(key: string, look: { color?: Accent | 'auto'; icon?: ChatIcon | 'auto' }): void {
+  if (look.color) writePref(`${PREF}${key}`, look.color === 'auto' ? undefined : look.color);
+  if (look.icon) writePref(`${ICON_PREF}${key}`, look.icon === 'auto' ? undefined : look.icon);
+}
 
 export function lookMenu(key: string, icon: IconName | undefined, changed: () => void): MenuEntry[] {
   const accent = accentOf(key), then = (save: () => void) => { save(); changed(); };
   return [
-    { kind: 'label', text: 'Color' }, { kind: 'colors', label: 'Color', value: accent, onPick: next => then(() => pickAccent(key, next)) },
-    ...(icon ? [{ kind: 'label', text: 'Icon' }, { kind: 'icons', label: 'Icon', value: icon, accent, onPick: next => then(() => pickIcon(key, next)) }] satisfies MenuEntry[] : []),
-    ...(isPicked(key) ? [{ label: 'Back to the automatic look', onSelect: () => then(() => { writePref(`${PREF}${key}`, undefined); writePref(`${ICON_PREF}${key}`, undefined); }) }] : []),
+    { kind: 'label', text: 'Color' }, { kind: 'colors', label: 'Color', value: accent, onPick: next => then(() => setLook(key, { color: next })) },
+    ...(icon ? [{ kind: 'label', text: 'Icon' }, { kind: 'icons', label: 'Icon', value: icon, accent, onPick: next => then(() => setLook(key, { icon: next })) }] satisfies MenuEntry[] : []),
+    ...(isPicked(key) ? [{ label: 'Back to the automatic look', onSelect: () => then(() => setLook(key, { color: 'auto', icon: 'auto' })) }] : []),
   ];
 }

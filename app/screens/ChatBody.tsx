@@ -4,13 +4,11 @@ import { Attachments, Bubble, Markdown, ThreadBefore } from '../design/Chat.tsx'
 import { StepsLine } from '../design/Steps.tsx';
 import { KageTurn, TurnSkeleton } from '../design/Thread.tsx';
 import { Button } from '../design/Button.tsx';
-import { AnsweredAsk } from '../design/AskCard.tsx';
-import { WaitCard } from './WaitCards.tsx';
 import { askerName } from '../hub-client/details.ts';
-import type { AppCard, SavedFile, ThreadLine } from '../../src/core/app-contract.ts';
-import { act, dayDividers, thinking, type ChatItem } from '../hub-client/chat.ts';
+import type { SavedFile, ThreadLine } from '../../src/core/app-contract.ts';
+import { dayDividers, thinking, type ChatItem } from '../hub-client/chat.ts';
 import { attachment, fileViews, type FactsOf } from './fileViews.tsx';
-import { nextWait, rowId, seenMark, waitRow, waitsOf, type SideRow, type Sidebar, type Wait } from '../hub-client/sidebar.ts';
+import { seenMark, type SideRow } from '../hub-client/sidebar.ts';
 import type { ChatState } from './useChatLog.ts';
 import { useWorkOpen } from './useWorkOpen.ts';
 import { stepRows } from './step-rows.ts';
@@ -203,49 +201,6 @@ export function Body({ state, items, working, pending, open, onOpen, onContinue,
       </div>
     </>
   );
-}
-
-
-export function Waits({ full, done, row, inboxState, onInbox, onOpen, onAnsweredCard, onPick, chatKey }: { full: Wait[]; done: { id: string; label: string }[]; row: SideRow; inboxState: Record<string, { busy?: 'send' | 'skip'; problem?: string }>; onInbox: (w: Wait, action: 'send' | 'skip') => void; onOpen: (row: SideRow) => void; onAnsweredCard: (id: string) => void; onPick: (text: string) => void; chatKey: string }) {
-  if (!full.length && !done.length) return null;
-  return (
-    <>
-      {full.map(w => <WaitCard key={w.id} w={w} row={row} state={inboxState[w.id]} onInbox={onInbox} onAnsweredCard={onAnsweredCard} onOpen={onOpen} onPick={onPick} answerable={w.key === chatKey} />)}
-      {done.map(d => <AnsweredAsk key={`done-${d.id}`} text={d.label} />)}
-    </>
-  );
-}
-
-export function useWaits(sidebar: Sidebar, asks: readonly SideRow[], cards: AppCard[], row: SideRow, key: string, pendingSent: boolean, onAdvance?: (row: SideRow) => void, onAnswered?: (id: string) => void) {
-  const [doneWaits, setDoneWaits] = useState<Record<string, { label: string; chat: string }>>({});
-  const [inboxState, setInboxState] = useState<Record<string, { busy?: 'send' | 'skip'; problem?: string }>>({});
-  useEffect(() => { setDoneWaits({}); setInboxState({}); }, [key]);
-  async function inboxAct(w: Wait, action: 'send' | 'skip') {
-    setInboxState(s => ({ ...s, [w.id]: { busy: action } }));
-    const r = await act('inbox', { thread: w.key, when: new Date(w.at).toISOString(), action });
-    if (r.ok) {
-      setDoneWaits(s => ({ ...s, [w.id]: { label: action === 'send' ? 'Draft sent' : 'Marked done', chat: key } }));
-      setInboxState(s => { const { [w.id]: _drop, ...rest } = s; return rest; });
-      const next = waitsOf(sidebar, asks, cards).find(x => x.id !== w.id && !doneWaits[x.id]);
-      const target = next?.row ?? next?.need;
-      if (target) onAdvance?.(target);
-    } else {
-      setInboxState(s => ({ ...s, [w.id]: { problem: r.why } }));
-    }
-  }
-  const allWaits = waitsOf(sidebar, asks, cards).filter(w => !doneWaits[w.id]);
-  const inChat = (w: Wait) => (w.row ? rowId(w.row) === rowId(row) || w.key === key : w.key === key);
-  const mine = row.kind === 'main' ? allWaits : allWaits.filter(inChat);
-  const questions = mine.filter(w => w.kind === 'question');
-  const full = pendingSent && questions.length ? mine.filter(w => w.kind === 'card') : mine;
-  const done = Object.entries(doneWaits).filter(([, d]) => d.chat === key).map(([id, d]) => ({ id, label: d.label }));
-  const advanceAfterCard = (id: string) => {
-    onAnswered?.(id);
-    const target = waitRow(nextWait(waitsOf(sidebar, asks, cards.filter(c => c.id !== id)).filter(w => !doneWaits[w.id])));
-    if (target) onAdvance?.(target);
-    else document.querySelector<HTMLTextAreaElement>('[data-composer]')?.focus();
-  };
-  return { mine, questions, full, done, inboxState, inboxAct, advanceAfterCard };
 }
 
 export function TroubleNotes({ rows, onConnectors }: { rows: SideRow[]; onConnectors?: (() => void) | undefined }) {

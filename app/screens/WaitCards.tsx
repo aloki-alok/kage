@@ -1,53 +1,46 @@
-import { useState } from 'react';
 import type { AppCard } from '../../src/core/app-contract.ts';
 import { CodeBlock } from '../design/Chat.tsx';
-import { DecisionCard, type DecisionAnswer } from '../design/Decision.tsx';
+import { DecisionStack, type Decision, type DecisionAnswer } from '../design/Decision.tsx';
 import { KageTurn } from '../design/Thread.tsx';
-import { act } from '../hub-client/chat.ts';
-import { ageLabel, cardQuestion, rowId, type SideRow, type Wait } from '../hub-client/sidebar.ts';
+import { copyText } from '../host/prefs.ts';
+import { ageLabel } from '../hub-client/age-label.ts';
+import { ALLOW, ALWAYS, DENY, SEND, answerPlace, canAnswer, whereAsked } from '../hub-client/answer-place.ts';
+import { rowId, waitRow, type SideRow, type Wait } from '../hub-client/sidebar.ts';
+import { accentOf, chatIcon } from './chat-look.ts';
+import type { useWaits } from './useWaits.ts';
+import styles from './App.module.css';
 
-type InboxState = { busy?: 'send' | 'skip'; problem?: string };
-type WaitProps = { w: Wait; row: SideRow; state?: InboxState | undefined; onInbox: (w: Wait, action: 'send' | 'skip') => void; onAnsweredCard: (id: string) => void; onOpen: (row: SideRow) => void; onPick: (text: string) => void; answerable: boolean };
+type Stack = ReturnType<typeof useWaits>['stack'];
 
-const ALLOW = 'Allow once', ALWAYS = 'Always allow this', DENY = 'Deny';
-
-function CardDecision({ card, place, onAnswered }: { card: AppCard; place?: string | undefined; onAnswered: (id: string) => void }) {
-  const [busy, setBusy] = useState<string>();
-  const [problem, setProblem] = useState<string>();
-  async function answer(label: string) {
-    setBusy(label);
-    setProblem(undefined);
-    const r = await act('verdict', { id: card.id, behavior: label === DENY ? 'deny' : 'allow', always: label === ALWAYS });
-    setBusy(undefined);
-    if (r.ok) onAnswered(card.id);
-    else setProblem(r.why);
-  }
-  const answers: DecisionAnswer[] = [{ label: ALLOW }, ...(card.always ? [{ label: ALWAYS, tone: 'outline' as const }] : []), { label: DENY, tone: 'outline' }];
-  const why = `${card.kind ? `This is ${card.kind}.` : 'Kage needs your yes before it goes on.'} Asked ${place ? `in “${place}” ` : ''}${ageLabel(card.at, Date.now())} ago.`;
-  return <DecisionCard question={cardQuestion(card)} why={why} answers={answers} busy={busy} problem={problem} onAnswer={label => void answer(label)}><CodeBlock code={card.preview} /></DecisionCard>;
+function approval(card: AppCard): Pick<Decision, 'answers' | 'buttons' | 'detail' | 'note'> {
+  const answers: DecisionAnswer[] = [{ label: ALLOW }, ...(card.always ? [{ label: ALWAYS }] : []), { label: DENY }];
+  return { answers, buttons: true, detail: <CodeBlock code={card.preview} />, note: card.kind ? `This is ${card.kind}.` : 'Kage waits for your yes.' };
 }
 
-function questionAnswers(w: Wait, answerable: boolean): DecisionAnswer[] {
-  return [
-    ...(w.draft ? [{ label: 'Send draft' }] : []),
-    ...(!w.draft && answerable ? (w.options ?? []).map(label => ({ label, tone: 'outline' as const })) : []),
-    { label: 'Done elsewhere', tone: 'outline' },
-    ...(!answerable && w.row ? [{ label: 'Open thread', tone: 'outline' as const }] : []),
-  ];
+function question(w: Wait, stack: Stack): Pick<Decision, 'answers' | 'detail' | 'note' | 'ownWords' | 'where'> {
+  const open = canAnswer(w.key), draft = w.draft && <><p>{w.draft}</p>{w.like && <p>Like your reply: “{w.like}”</p>}</>;
+  const ownWords = open ? { hint: w.options || w.draft ? 'Or write your own answer' : 'Write your answer', text: stack.drafts.of(w.id), onText: (text: string) => stack.drafts.write(w.id, text), onSend: (text: string) => void stack.onAct(w, { by: 'words', text }) } : undefined;
+  return { answers: w.draft ? [{ label: SEND }] : open ? (w.options ?? []).map(label => ({ label })) : [], detail: draft, note: open ? answerPlace(w) : 'Answer this one where it was asked.', ownWords, where: whereAsked(w) };
 }
 
-export function WaitCard({ w, row, state, onInbox, onAnsweredCard, onOpen, onPick, answerable }: WaitProps) {
-  if (w.kind === 'card' && w.card) {
-    const place = w.row && rowId(w.row) !== rowId(row) ? w.row.title : undefined;
-    return <KageTurn><CardDecision card={w.card} place={place} onAnswered={onAnsweredCard} /></KageTurn>;
-  }
-  const why = w.draft ? `Draft: ${w.draft}${w.like ? `. Like your reply: “${w.like}”` : ''}` : [w.place, w.at ? `asked ${ageLabel(w.at, Date.now())} ago` : ''].filter(Boolean).join(', ');
-  const busy = state?.busy === 'send' ? 'Send draft' : state?.busy === 'skip' ? 'Done elsewhere' : undefined;
-  const onAnswer = (label: string) => {
-    if (label === 'Send draft') onInbox(w, 'send');
-    else if (label === 'Done elsewhere') onInbox(w, 'skip');
-    else if (label === 'Open thread' && w.row) onOpen(w.row);
-    else onPick(label);
+function decisionOf(w: Wait, row: SideRow, stack: Stack, onOpen: (row: SideRow) => void): Decision {
+  const from = waitRow(w), away = from && rowId(from) !== rowId(row) ? from : undefined, age = ageLabel(w.at, Date.now());
+  return {
+    id: w.id, question: w.headline, from: w.place ?? from?.title ?? 'Kage', age: /^\d+[mh]$/.test(age) ? `${age} ago` : age, icon: from && from.kind !== 'main' ? chatIcon(from) : 'words', accent: accentOf(from?.key ?? w.key),
+    ...(w.card ? approval(w.card) : question(w, stack)), busy: stack.tried[w.id]?.busy, problem: stack.tried[w.id]?.problem,
+    onAnswer: label => void stack.onAct(w, { by: 'button', label }), onOpen: away && (() => onOpen(away)), onDismiss: w.card ? undefined : () => void stack.onAct(w, { by: 'dismiss' }),
   };
-  return <KageTurn><DecisionCard question={w.headline} why={why || 'Kage is waiting on your answer.'} answers={questionAnswers(w, answerable)} busy={busy} problem={state?.problem} onAnswer={onAnswer} /></KageTurn>;
+}
+
+export function Waits({ stack, row, onOpen }: { stack: Stack; row: SideRow; onOpen: (row: SideRow) => void }) {
+  const { full, done, lost, drafts, replacing } = stack;
+  return (
+    <>
+      <div className={styles.srOnly} aria-live="polite">{done.map(d => <p key={d.id}>{d.label}</p>)}</div>
+      {(full.length > 0 || done.length > 0 || lost.length > 0) && <KageTurn>
+        <DecisionStack key={rowId(row)} replacing={replacing} decisions={full.map(w => decisionOf(w, row, stack, onOpen))} done={done.map(d => ({ id: d.id, text: d.label }))}
+          lost={lost.map(l => ({ ...l, onCopy: () => copyText(l.text), onDrop: () => drafts.write(l.id, '') }))} />
+      </KageTurn>}
+    </>
+  );
 }

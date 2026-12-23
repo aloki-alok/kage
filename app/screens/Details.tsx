@@ -11,7 +11,8 @@ import { chatOutcome, fetchKageletInfo, fetchSpend, libraryOf, type InfoRead, ty
 import { Lightbox } from '../design/Overlays.tsx';
 import { IconTile } from '../design/Avatar.tsx';
 import type { IconName } from '../design/icons.ts';
-import { ageLabel, waitsOf, type JobInfo, type KageletBrief, type SideRow, type Sidebar } from '../hub-client/sidebar.ts';
+import { ageLabel } from '../hub-client/age-label.ts';
+import { waitsOf, type JobInfo, type KageletBrief, type SideRow, type Sidebar } from '../hub-client/sidebar.ts';
 import styles from './Details.module.css';
 
 const NEEDS_SHOWN = 6;

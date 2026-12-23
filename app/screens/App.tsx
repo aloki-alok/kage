@@ -1,6 +1,6 @@
 import { NewChat } from './NewChat.tsx';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { APP_STREAMED, MAIN_CHAT, type AppCard } from '../../src/core/app-contract.ts';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { APP_STREAMED, MAIN_CHAT, type AppCard, type AppOrder } from '../../src/core/app-contract.ts';
 import { notificationChat, notify, setBadge } from '../host/alerts.ts';
 import { alertBaseline, alertsBetween, badgeCount, noteAlert, runnerAlert } from '../hub-client/alerts.ts';
 import { noticePlan } from '../hub-client/notify-plan.ts';
@@ -25,7 +25,9 @@ import { Toasts } from '../design/Overlays.tsx';
 import { ALERT_PREVIEWS, readPref, writePref } from '../host/prefs.ts';
 import { Settings, type Section } from './Settings.tsx';
 import { useSettings } from './useSettings.ts';
+import { TalkOptions } from './TalkOptions.tsx';
 import { useTalkDock } from './TalkDock.tsx';
+import { useOrders } from './useOrders.ts';
 import { useTalk } from './useTalk.ts';
 import type { SideRow } from '../hub-client/sidebar.ts';
 import { commandKey, onMac } from '../host/keys.ts';
@@ -72,7 +74,7 @@ function freshRow(sidebar: Sidebar, row: SideRow): SideRow {
   return lists.flat().find(r => rowId(r) === id) ?? row;
 }
 
-function useLiveSidebar(on: boolean, attempt: number, onTrouble: (why: string) => void, onFine: () => void): { sidebar?: Sidebar; complete: boolean } {
+function useLiveSidebar(on: boolean, attempt: number, onTrouble: (why: string) => void, onFine: () => void): { sidebar?: Sidebar; orders?: AppOrder[]; complete: boolean } {
   const [answers, setAnswers] = useState<Map<string, unknown>>(new Map());
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
@@ -87,9 +89,10 @@ function useLiveSidebar(on: boolean, attempt: number, onTrouble: (why: string) =
     }, onTrouble);
     return () => { clearInterval(tick); close(); };
   }, [on, attempt, onTrouble, onFine]);
+  const sidebar = useMemo(() => [...answers.values()].reduce<Sidebar>((s, answer) => readSidebar(s, answer, now), EMPTY), [answers, now]);
   if (!on || !answers.size) return { complete: false };
-  const sidebar = [...answers.values()].reduce<Sidebar>((s, answer) => readSidebar(s, answer, now), EMPTY);
-  return { sidebar, complete: APP_STREAMED.every(t => answers.has(t)) };
+  const { orders } = (answers.get('threads') ?? {}) as { orders?: AppOrder[] };
+  return { sidebar, ...orders && { orders }, complete: APP_STREAMED.every(t => answers.has(t)) };
 }
 
 function useAlerts(sidebar: Sidebar | undefined, complete: boolean, cards: AppCard[] | undefined, notes: Note[] | undefined, waits: number, notifyOn: boolean, runner: Runner, visibleKey: string) {
@@ -228,7 +231,7 @@ function usePage() {
 
 export function App() {
   const settings = useSettings(), { health, checking, trouble, check, onTrouble, onFine, retry, attempt } = useHealth();
-  const { sidebar: raw, complete } = useLiveSidebar(health?.kind === 'ready', attempt, onTrouble, onFine);
+  const { sidebar: raw, orders, complete } = useLiveSidebar(health?.kind === 'ready', attempt, onTrouble, onFine);
   const { cards: inboxCards, notes, names, answered } = useInbox(health?.kind === 'ready');
   const runner = health?.kind === 'ready' ? health.runner : UNKNOWN;
   const cards = inboxCards ?? [];
@@ -264,6 +267,7 @@ export function App() {
     open(target);
   });
   useSettingsShortcut(() => openSettings());
+  useOrders(orders, { openPage: page => page === 'connectors' ? setView('connectors') : openSettings(page), showList: layout.show });
   const side = sideParts({
     sidebar: sidebar ?? EMPTY, decisions: waits.length, complete: Boolean(sidebar) && complete, manage, onNew: newChat, ...(ready && settings.view.talk.on && !talk.view && !showWelcome && { onTalk: () => talk.start(MAIN_CHAT, 'the main chat') }), onSearch: () => setPaletteOpen(true),
     awayLabel: settings.view.away.on ? 'Away' : undefined, selected: view !== 'row' || !row ? undefined : rowId(row), onSelect: open,
@@ -271,7 +275,7 @@ export function App() {
   });
 
   const hubOffline = health?.kind === 'signed-out' ? SIGNED_OUT : health?.kind === 'closed' ? APP_GONE : undefined;
-  const { docked: talkBar, floating } = useTalkDock(talk, { onSettings: () => openSettings('voice'), name: sidebar?.pinned.title ?? settings.view.kageName, chat: view === 'row' && row && sidebar ? chatKeyOf(row, sidebar.known) : undefined, archived: (sidebar?.archived ?? []).map(r => chatKeyOf(r, sidebar?.known ?? [])), mustEnd: Boolean(showWelcome) || (settings.loaded && !settings.loadFailed && !settings.view.talk.on), onBack: key => { const to = sidebar && rowWithKey(sidebar, key); if (to) open(to); } });
+  const { docked: talkBar, floating } = useTalkDock(talk, { options: <TalkOptions settings={settings} onAll={() => openSettings('voice')} />, name: sidebar?.pinned.title ?? settings.view.kageName, chat: view === 'row' && row && sidebar ? chatKeyOf(row, sidebar.known) : undefined, archived: (sidebar?.archived ?? []).map(r => chatKeyOf(r, sidebar?.known ?? [])), mustEnd: Boolean(showWelcome) || (settings.loaded && !settings.loadFailed && !settings.view.talk.on), onBack: key => { const to = sidebar && rowWithKey(sidebar, key); if (to) open(to); } });
   const screen = (): ReactNode => {
   if (showWelcome) return <FirstRun initial={welcome === 'preview' ? undefined : settings.view} preview={welcome === 'preview'} review={welcome === 'review'} onDone={closeWelcome} />;
   if (ready && view === 'connectors') return <Connectors side={side} talkBar={talkBar} settings={settings} />;

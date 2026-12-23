@@ -8,7 +8,7 @@ import { KageAvatar } from '../Avatar.tsx';
 import { IconButton } from '../Button.tsx';
 import { ChatEmpty, ChatHead, DrawerOnly, ChatProblem, Column, ComposerDock, KageTurn, OwnerTurn, TurnSkeleton } from '../Thread.tsx';
 import { StepsLine } from '../Steps.tsx';
-import { DecisionCard } from '../Decision.tsx';
+import { DecisionStack } from '../Decision.tsx';
 import { Composer } from '../Composer.tsx';
 import { TooltipProvider } from '../Tooltip.tsx';
 import { useAttachments } from '../useAttachments.ts';
@@ -29,7 +29,7 @@ function MainChat() {
         <StepsLine summary="Read 1 log and searched the code" took="26 s" steps={runSteps} />
         <p>The carrier returned errors from 13:50 to 15:10, and the dialer gives up after one retry, so about 30% of calls in that window dropped instead of waiting.</p>
         <p>Raising the retry budget to 3 fixes it. The change needs the production dialer to restart.</p>
-        <DecisionCard question="Restart the production dialer with 3 retries?" why="This can’t be undone: the 41 calls in progress drop when it restarts." answers={[{ label: 'Restart now' }, { label: 'Tonight at 22:00' }, { label: 'Not now' }]} {...(chosen && { chosen })} onAnswer={setChosen} />
+        <DecisionStack decisions={chosen ? [] : [{ id: 'restart', question: 'Restart the production dialer with 3 retries?', from: 'Kage', icon: 'words', accent: 'ember', detail: 'This can’t be undone: the 41 calls in progress drop when it restarts.', answers: [{ label: 'Restart now' }, { label: 'Tonight at 22:00' }, { label: 'Not now' }], onAnswer: setChosen }]} done={chosen ? [{ id: 'restart', text: `You answered “${chosen}”` }] : []} />
       </KageTurn>
     </>
   );

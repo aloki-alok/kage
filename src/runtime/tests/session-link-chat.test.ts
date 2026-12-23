@@ -94,6 +94,7 @@ test('only the owner key sends or skips an inbox draft by thread and time', asyn
   assert.deepEqual(await h.ask({ type: 'inbox', ownerKey: KEY, thread: 'C1:1.1', when: '2026-12-09T08:00:00.000Z', action: 'skip' }), { type: 'inbox', refused: 'gone' })
   assert.deepEqual(await h.ask({ type: 'inbox', ownerKey: KEY, thread: 'C1:1.1', when: 'x', action: 'maybe' }), { type: 'inbox', refused: 'say which item, and send or skip' })
   assert.match((await h.ask({ type: 'inbox', readToken: readToken(KEY), thread: 'C1:1.1', when: 'x', action: 'send' }))?.refused ?? '', /owner key/)
+  assert.deepEqual(await h.ask({ type: 'inbox', ownerKey: KEY, thread: 'C1:1.1', when: 'x', action: 'answer', text: ' ' }), { type: 'inbox', refused: 'say which item, and send or skip' })
   assert.deepEqual(h.inboxCalls, [['C1:1.1', '2026-12-09T08:00:00.000Z', 'send'], ['C1:1.1', '2026-12-09T08:00:00.000Z', 'skip']])
 })
 

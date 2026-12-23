@@ -320,6 +320,7 @@ test("a message into a thread answers that thread's open ask the moment it arriv
   const into = (channel: string, thread_ts: string, scheduled?: true) => ({ meta: { channel, thread_ts }, ...scheduled && { scheduled } })
   assert.equal(answeredAsk(into('C0TEST1', '5.5'), waiting), 'C0TEST1:5.5')
   assert.equal(answeredAsk(into('C0TEST1', '5.5', true), waiting), undefined)
+  assert.equal(answeredAsk({ ...into('C0TEST1', '5.5'), oneAnswer: true }, waiting), undefined, 'a card answer closes its own question and no other')
   assert.equal(answeredAsk(into('C0TEST2', '6.6'), waiting), undefined)
   assert.equal(answeredAsk(into('C0TEST3', '7.7'), waiting), undefined)
 })

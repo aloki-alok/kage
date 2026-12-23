@@ -43,6 +43,8 @@ function speakFaster(on: boolean) {
   nudgePace(on ? 1 : -1);
 }
 
+const panelPainted = () => new Promise<void>(done => { requestAnimationFrame(() => setTimeout(done)); });
+
 export function startTalk(key: string, show: Show) {
   const id = crypto.randomUUID(), screen = talkScreen(show), connecting = () => screen.view().phase === 'connecting';
   let sound: Sound | undefined, turns: ReturnType<typeof talkTurns> | undefined;
@@ -69,7 +71,9 @@ export function startTalk(key: string, show: Show) {
   const act = (what: TalkAct) => (what === 'hangup' ? end() : what === 'mute' ? mute(true) : speakFaster(what === 'talk-faster'));
 
   async function openMic() {
-    const opened = await openSound({ onFrame: f => { if (!connecting() && !samplePlaying()) turns?.hear(f); }, onLost: () => end('The microphone went away. Start again when it is back.') });
+    await panelPainted();
+    if (screen.over()) return;
+    const opened = await openSound({ onFrame: f => { if (!samplePlaying()) turns?.hear(f); }, onLost: () => end('The microphone went away. Start again when it is back.') });
     if (screen.over()) return void opened.close();
     sound = opened;
     return opened;

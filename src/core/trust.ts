@@ -68,7 +68,7 @@ const OWNER_PREFIX = new RegExp(`^(?:Task from [^:\\n]*|${TYPED_BY_OWNER}): `)
 export function ownerWords(content: string): string | undefined {
   const spoken = spokenIn(content), prefix = OWNER_PREFIX.exec(content)
   if (spoken !== undefined) return spoken
-  return prefix ? content.slice(prefix[0].length).split(ADDED_BY_KAGE)[0] : undefined
+  return prefix ? content.slice(prefix[0].length).split(ADDED_BY_KAGE)[0]!.split('\n').filter(line => !line.startsWith('> ')).join('\n') : undefined
 }
 
 const PLAIN_ANSWER = /^(y|yes|ok|okay|sure|approve|approved|go|n|no|deny)(?:[,. ]+once)?[.!]?$/i

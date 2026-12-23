@@ -1,4 +1,4 @@
-import { ALERT_PREVIEWS, readPref, writePref } from '../host/prefs.ts';
+import { ALERT_PREVIEWS, usePref, writePref } from '../host/prefs.ts';
 import { useRef, useState, type ReactNode } from 'react';
 import { Shell, type SideParts } from '../design/Shell.tsx';
 import { Mark, type MarkKind } from '../design/Mark.tsx';
@@ -13,10 +13,10 @@ import { OwnerAvatar, IconTile, KageAvatar } from '../design/Avatar.tsx';
 import { NAME_MAX, cleanName, cleanPhone, phoneProblem } from '../design/firstrun.ts';
 import { e164, type Channel, type SettingsView } from '../hub-client/settings.ts';
 import type { Runner } from '../hub-client/health.ts';
-import { ageLabel } from '../hub-client/sidebar.ts';
+import { ageLabel } from '../hub-client/age-label.ts';
 import { usd, useSpend } from './Details.tsx';
 import type { SettingsState } from './useSettings.ts';
-import { chooseTheme, savedTheme, type Theme } from '../host/theme.ts';
+import { chooseTheme, useTheme } from '../host/theme.ts';
 import { useNotificationSetup } from './useNotificationSetup.ts';
 import { MailWatch } from './MailWatch.tsx';
 import { AwayGroup, ClaudeToken, PrivacyGroup, RunningGroup, WorkGroups } from './WorkSettings.tsx';
@@ -76,7 +76,7 @@ const WAITING_LABELS: Record<string, string> = { channel: 'Questions channel', n
 
 function ChannelGroup({ view, change, saving }: { view: SettingsView; change: Change; saving?: boolean }) {
   const waiting = view.waiting.length ? ` Waiting to apply: ${view.waiting.map(f => WAITING_LABELS[f] ?? f).join(', ')}.` : '';
-  const [previews, setPreviews] = useState(() => readPref(ALERT_PREVIEWS) === 'on');
+  const previews = usePref(ALERT_PREVIEWS) === 'on';
   const note = (view.channel === 'app' ? 'Asks arrive as notifications. If the app is closed, they go to Slack.' : 'Asks arrive in your direct message with Kage. This app still shows every ask.') + waiting;
   const awayUntil = view.away.until ? new Date(view.away.until).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' }) : '';
   return (
@@ -88,7 +88,7 @@ function ChannelGroup({ view, change, saving }: { view: SettingsView; change: Ch
         <Switch label="Notifications" checked={view.notifications} disabled={saving} onChange={notifications => void change({ notifications }, v => ({ ...v, notifications }))} />
       </FormRow>
       {view.notifications && <FormRow label="Message previews" description="Show reply text and thread titles in notifications on this device. These may appear on the lock screen.">
-        <Switch label="Message previews" checked={previews} onChange={on => { writePref(ALERT_PREVIEWS, on ? 'on' : undefined); setPreviews(on); }} />
+        <Switch label="Message previews" checked={previews} onChange={on => writePref(ALERT_PREVIEWS, on ? 'on' : undefined)} />
       </FormRow>}
       <NotifyPermissionRow />
       <MailWatch settings={{ view, change, saving: Boolean(saving) }} />
@@ -146,12 +146,11 @@ function ClaudeGroup({ view, runner, checking, onCheck }: CodeProps) {
 const THEMES = [{ value: 'system', label: 'Match Mac' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }] as const;
 
 function AppearanceGroup() {
-  const [theme, setTheme] = useState(savedTheme);
-  const pick = (next: Theme) => { setTheme(next); chooseTheme(next); };
+  const theme = useTheme();
   return (
     <FormGroup title="Appearance">
       <FormRow label="Theme" description="Match Mac follows your Mac's light or dark setting.">
-        <Segmented label="Theme" options={THEMES} value={theme} onChange={pick} />
+        <Segmented label="Theme" options={THEMES} value={theme} onChange={chooseTheme} />
       </FormRow>
     </FormGroup>
   );

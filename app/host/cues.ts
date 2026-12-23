@@ -1,4 +1,4 @@
-import { readPref, writePref } from './prefs.ts';
+import { readPref, usePref, writePref } from './prefs.ts';
 
 const PREF = 'kage.talkSounds';
 const LOUDNESS = 0.08;
@@ -28,7 +28,8 @@ export const CUE_NAMES = Object.keys(CUES) as Cue[];
 
 let out: AudioContext | undefined;
 
-export const cuesOn = () => readPref(PREF) !== 'off';
+const cuesOn = () => readPref(PREF) !== 'off';
+export const useCuesOn = () => usePref(PREF) !== 'off';
 export function setCues(on: boolean): void { writePref(PREF, on ? undefined : 'off'); }
 
 function noiseFrom(seed: number): () => number {

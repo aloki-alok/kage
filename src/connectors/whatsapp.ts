@@ -1,3 +1,4 @@
+import { withoutQuotes } from '../core/task.ts'
 import { phoneOfJid } from '../core/owner-profile.ts'
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
@@ -14,7 +15,7 @@ import { ownerLines, ownerNotice } from '../core/messages.ts'
 
 export const wahaUrl = (set?: string | null) => set || 'http://127.0.0.1:3198'
 
-type WaTask = { chat: string; place: string; content: string; source?: string }
+type WaTask = { chat: string; place: string; content: string; said: string; source?: string }
 const ARM_MS = 60 * 60_000
 
 const MAX_BODY = 1_000_000
@@ -134,7 +135,7 @@ async function onEvent(ch: Chats, p: WahaPayload, source?: string, replayed = fa
   if (action.kind === 'stand-in') { void standIn(ch, action.chat); return }
   if (!replayed && action.arm) armed.set(action.chat, { until: Date.now() + ARM_MS, replies: 0, brief: action.text })
   const place = `WhatsApp chat ${logRef(action.chat)}`
-  o.onTask({ chat: action.chat, place, content: waTaskContent(action.text, place, action.chat, await history(ch, action.chat), o.name, o.owner), ...(source && { source }) })
+  o.onTask({ chat: action.chat, place, content: waTaskContent(action.text, place, action.chat, await history(ch, action.chat), o.name, o.owner), said: withoutQuotes(action.text), ...(source && { source }) })
 }
 
 export async function wahaSelf(url: string, key: string): Promise<string | undefined> {

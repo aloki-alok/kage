@@ -1,13 +1,12 @@
-import { readPref, writePref } from './prefs.ts';
+import { readPref, usePref, writePref } from './prefs.ts';
 
 export type Theme = 'system' | 'light' | 'dark';
 
 const THEME_KEY = 'kage.theme';
 
-export const savedTheme = (): Theme => {
-  const theme = readPref(THEME_KEY);
-  return theme === 'light' || theme === 'dark' ? theme : 'system';
-};
+const themeOf = (saved: string | undefined): Theme => saved === 'light' || saved === 'dark' ? saved : 'system';
+export const savedTheme = () => themeOf(readPref(THEME_KEY));
+export const useTheme = () => themeOf(usePref(THEME_KEY));
 
 export function applyTheme(theme: Theme): void {
   if (theme === 'system') delete document.documentElement.dataset.theme;

@@ -36,6 +36,7 @@ import { browserTools } from './tools/browser-tools.ts'
 import { screenTools } from './tools/screen-tools.ts'
 import { phoneTools } from './tools/phone-tools.ts'
 import { profileTools } from './tools/profile-tools.ts'
+import { appTools, type AppHand } from './tools/app-tools.ts'
 import { googleTools } from './tools/google-tools.ts'
 import type { GoogleApi } from './google-api.ts'
 import type { FactKey, Source } from '../core/owner-profile.ts'
@@ -133,6 +134,7 @@ type SessionOptions = {
   dbRead?: { command: () => string | undefined; maxRows: number; timeoutMs?: number }
   dbRoutes?: { routes: () => Record<string, string>; teammateRoutes?: () => string[]; maxRows: number }
   kagelets?: { list(): string; manage(a: Manage, ask?: AskOwner): Promise<string> }
+  app?: AppHand
   settings?: { set(key: string, value: unknown): void }
   trust?: { mode: () => TrustMode; lines: () => TrustLine[] }
   approve?: (tool: string, description: string, input: Record<string, unknown>) => Promise<boolean>
@@ -187,7 +189,7 @@ export function sessionTools(o: SessionOptions) {
   }
   const ownerRead = (a: Record<string, unknown>) => ownerOnly(a) && !agents.get(`${a.channel}:${a.thread_ts}`)
   const reads = o.kagelet || o.dreaming ? [] : slackReadTools(user, ownerRead)
-  const tools = [...slackTools(c), ...scheduleTools(c), ...kageletTools(c), ...dbReadTools(c), ...phoneTools(c), ...ownerTools(c), ...smsTools(c), ...browserTools(c), ...screenTools(c), ...dreamTools(c), ...reportTools(c), ...issueLinkTools(c), ...profileTools(c), ...googleTools(c), ...followTools(c), ...reads].map(closedIn(t.followed, ownerActs))
+  const tools = [...slackTools(c), ...scheduleTools(c), ...kageletTools(c), ...dbReadTools(c), ...phoneTools(c), ...ownerTools(c), ...smsTools(c), ...browserTools(c), ...screenTools(c), ...dreamTools(c), ...reportTools(c), ...issueLinkTools(c), ...profileTools(c), ...appTools(c), ...googleTools(c), ...followTools(c), ...reads].map(closedIn(t.followed, ownerActs))
   return {
     tools,
     instructions: instructions(Title, o.memory, !!o.browser, o.kagelet ? { kagelet: o.kagelet } : o.dreaming ? { dreaming: o.dreaming } : undefined),

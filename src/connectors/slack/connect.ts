@@ -9,7 +9,7 @@ import { saveFiles } from '../../runtime/slack-files.ts'
 import { filesFolderName, parseSessionKey, sessionKey, slackConversation, type Conversation, type Lane } from '../../core/conversations.ts'
 import { askedFrom, cardAt } from '../../core/ledgers.ts'
 import type { Delivery } from '../../core/sessions.ts'
-import type { Task } from '../../core/task.ts'
+import { withoutQuotes, type Task } from '../../core/task.ts'
 import { startAfk } from './afk.ts'
 import { startFollows, type FollowOptions } from './follow.ts'
 import { mentionEvent, type MentionEvent } from '../../core/mentions.ts'
@@ -314,6 +314,7 @@ async function deliverTask(k: Slack, m: SlackMessage, t: TaskTrigger, pickedUp?:
     ...(since && session && { deltaOf: session.id }),
     ...(markKey && { threadMark: markKey }),
     ...(spoken && { asOwner: spoken }),
+    ...(m.user === ids.owner && !agent && { said: withoutQuotes(m.text ?? '') }),
   })
   const r = asked
     ? o.hub.deliver(asked, task, place)

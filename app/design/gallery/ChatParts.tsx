@@ -1,12 +1,13 @@
 import { useState } from 'react';
+import { CodeBlock } from '../Chat.tsx';
 import { ChatList, type ListState } from '../ChatList.tsx';
 import { HomeTile } from '../ListRow.tsx';
 import { KageAvatar } from '../Avatar.tsx';
 import { StepsLine } from '../Steps.tsx';
-import { DecisionCard } from '../Decision.tsx';
+import { DecisionStack, type Decision } from '../Decision.tsx';
 import { Composer } from '../Composer.tsx';
 import { useAttachments } from '../useAttachments.ts';
-import { ChatProblem, KageTurn, TurnSkeleton } from '../Thread.tsx';
+import { ChatProblem, TurnSkeleton } from '../Thread.tsx';
 import { longRun, manyRows, recentRows, runSteps } from './fixtures.ts';
 import { toRow } from './rows.ts';
 import { Block } from './Block.tsx';
@@ -49,16 +50,25 @@ function StepsBlock() {
   );
 }
 
+const longQuestion = 'Three things are waiting: release the browser tools, publish the sign-in page, and open read-only keys. Which of them may go out tonight?';
+const own = (hint: string) => ({ hint, text: '', onText: none, onSend: none });
+const asks: Decision[] = [
+  { id: 'a', question: 'Reuse the saved search key and start the sign-in?', from: '#website', age: '4m ago', icon: 'channel', accent: 'blue', answers: [{ label: 'Yes, reuse it and start the sign-in' }, { label: 'No, leave it as is' }], ownWords: own('Or write your own answer'), note: 'Kage replies in #website, where others can read it.', onAnswer: none, onOpen: none, onDismiss: none },
+  { id: 'b', question: longQuestion, from: 'Direct message with Alexandria Montgomery-Okonkwo', age: '2h ago', icon: 'dm', accent: 'violet', answers: [{ label: 'All three' }, { label: 'The release and the page, not the keys' }, { label: 'Only the release' }, { label: 'None of them' }], ownWords: own('Or write your own answer'), onAnswer: none, onOpen: none, onDismiss: none },
+  { id: 'c', question: 'Which day works for the demo?', from: 'Kage', age: '1d ago', icon: 'words', accent: 'ember', answers: [], ownWords: own('Write your answer'), onAnswer: none, onDismiss: none },
+];
+
 function Decisions() {
-  const [busy, setBusy] = useState<string>();
-  const card = { question: 'Roll back the carrier change on the production dialer?', why: 'This can’t be undone: the 41 calls in progress drop when the dialer restarts.', answers: [{ label: 'Roll back' }, { label: 'Not now' }] };
+  const [busy, setBusy] = useState<string>(), [typed, setTyped] = useState<Record<string, string>>({}), [first, second] = asks;
+  if (!first || !second) return null;
   return (
-    <Block title="Decision: ready, sending, chosen, failed">
+    <Block title="Decisions: several, sending, failed, approval, answered">
       <div className={styles.well}>
-        <KageTurn><p>Calls dropped because the retry budget is 1 and the carrier returned 503s from 13:50.</p><DecisionCard {...card} busy={busy} onAnswer={setBusy} /></KageTurn>
-        <DecisionCard {...card} busy="Roll back" onAnswer={none} />
-        <DecisionCard {...card} chosen="Not now" onAnswer={none} />
-        <DecisionCard {...card} problem="Kage did not get your answer. Try again." onAnswer={none} />
+        <DecisionStack decisions={asks.map(d => ({ ...d, busy: d.id === 'a' ? busy : undefined, onAnswer: setBusy, ownWords: d.ownWords && { ...d.ownWords, text: typed[d.id] ?? '', onText: (text: string) => setTyped(t => ({ ...t, [d.id]: text })), onSend: setBusy } }))} />
+        <DecisionStack decisions={[{ ...first, busy: 'No, leave it as is' }]} />
+        <DecisionStack decisions={[{ ...second, problem: 'Kage did not get your answer. Try again.' }]} />
+        <DecisionStack decisions={[{ id: 'd', question: 'Kage wants to use Bash: restart the production dialer', from: '#calls', age: '1m ago', icon: 'channel', accent: 'blue', buttons: true, detail: <CodeBlock code="systemctl restart dialer --now && journalctl -u dialer -n 50 --no-pager" />, answers: [{ label: 'Allow once' }, { label: 'Always allow this' }, { label: 'Deny' }], note: 'This is irreversible.', onAnswer: none }]} />
+        <DecisionStack decisions={asks.slice(1)} done={[{ id: 'a', text: 'You answered “Yes, reuse it and start the sign-in”' }]} />
       </div>
     </Block>
   );

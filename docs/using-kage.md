@@ -137,6 +137,21 @@ To have Kage go on with the conversation, say so and say what you want from it: 
 - **People outside your team only get answers.** Their messages can never make Kage open a file, run a command or use another tool.
 - **Each answer is checked before it goes out.** If it holds a secret or goes past what you asked for, Kage sends it to you and posts nothing.
 
+### Have Kage work the app for you
+
+Ask in any chat, or out loud on a call. Kage can do what the buttons in the Kage app do, and the app shows the change at once.
+
+- **Questions that wait for you:** answer one, send its draft, or dismiss it.
+- **Chats:** open, rename, pin, mute, mark as unread, archive, restore, delete, stop, start a new one, or send a message to one.
+- **Looks and settings:** a chat's color and icon, the theme, call sounds, speaking speed, and the settings pages.
+- **Jobs and connectors:** run, pause or resume a job, or disconnect a connector.
+
+Three limits hold:
+
+- **Only your own words count.** A teammate's message, an email, a web page or a scheduled job cannot make Kage press anything. When Kage answers or writes for you, it must quote the words you used, and the chat that gets the message sees that Kage passed it on.
+- **An approval is always your own click.** Kage cannot answer an approval card or a question that grants a standing permission. Keys and sign-ins are yours to type.
+- **Deleting a chat or disconnecting a connector asks you first,** on a card.
+
 ### One session per thread
 
 Each thread gets its own Claude Code session, so a new tag never interrupts work in another thread. A follow-up in the same thread goes to the same session, with everything it already knows. Your top-level DMs with the bot share one session. Run `kage top` to see every session live.

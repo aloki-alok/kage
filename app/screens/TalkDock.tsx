@@ -8,7 +8,7 @@ import { accentOf } from './chat-look.ts';
 import type { Talk } from './useTalk.ts';
 import styles from './App.module.css';
 
-type Dock = { name: string; chat?: string | undefined; archived: readonly string[]; mustEnd: boolean; onBack: (key: string) => void; onSettings: () => void };
+type Dock = { name: string; chat?: string | undefined; archived: readonly string[]; mustEnd: boolean; onBack: (key: string) => void; options: ReactNode };
 type Shown = { view: NonNullable<Talk['view']>; key: string; place: string };
 
 function useTalkKeys({ view, mute, end }: Talk) {
@@ -46,7 +46,7 @@ function useLinger(talk: Talk): Shown & { leaving: boolean } | undefined {
   return last.current && { ...last.current, leaving: gone };
 }
 
-export function useTalkDock(talk: Talk, { name, chat, archived, mustEnd, onBack, onSettings }: Dock): { docked: ReactNode; floating: ReactNode } {
+export function useTalkDock(talk: Talk, { name, chat, archived, mustEnd, onBack, options }: Dock): { docked: ReactNode; floating: ReactNode } {
   const { end, endFor } = talk, gone = talk.key !== undefined && archived.includes(talk.key), [whole, setWhole] = useState(false), spot = useRef<DOMRect>(undefined), shown = useLinger(talk);
   const [corner, setCorner] = useState<Corner>(() => { const saved = readPref(CORNER_PREF); return isCorner(saved) ? saved : 'bottom-right'; });
   useTalkKeys(talk);
@@ -58,7 +58,7 @@ export function useTalkDock(talk: Talk, { name, chat, archived, mustEnd, onBack,
   const here = shown.key === chat, accent = accentOf(shown.key);
   const bar = (
     <TalkBar {...shown.view} name={name.toLowerCase()} level={talk.level} leaving={shown.leaving} onMute={talk.mute} onEnd={() => thenType(end)} whole={whole} onWhole={setWhole}
-      onSettings={onSettings} {...(!here && { place: shown.place, onBack: () => thenType(() => onBack(shown.key)) })} />
+      options={options} {...(!here && { place: shown.place, onBack: () => thenType(() => onBack(shown.key)) })} />
   );
   if (here) return { docked: <>{why}<TalkDocked accent={accent} last={spot}>{bar}</TalkDocked></>, floating: undefined };
   return { docked: why, floating: <TalkFloat accent={accent} last={spot} corner={corner} onCorner={next => { setCorner(next); writePref(CORNER_PREF, next); }}>{bar}</TalkFloat> };

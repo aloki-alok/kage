@@ -1,26 +1,19 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Icon } from './Icon.tsx';
 import { IconButton } from './Button.tsx';
+import { Popover } from './Popover.tsx';
 import { TalkWave } from './TalkWave.tsx';
+import { talkLabel } from './talk-label.ts';
 import styles from './TalkBar.module.css';
 
 export type TalkPhase = 'connecting' | 'listening' | 'hearing' | 'thinking' | 'speaking' | 'muted';
-
-const LABELS: Record<TalkPhase, string> = {
-  connecting: 'Connecting',
-  listening: 'Listening',
-  hearing: 'Hearing you',
-  thinking: 'Thinking',
-  speaking: 'Talking',
-  muted: 'Muted. Kage can’t hear you.',
-};
 
 const SENTENCES = /(?<=[.!?]) /;
 
 export type TalkWords = { who: 'you' | 'kage'; text: string };
 type TalkBarProps = {
   phase: TalkPhase; name: string; muted: boolean; since?: number | undefined; lines: readonly TalkWords[]; note?: string | undefined; trouble?: string | undefined; place?: string | undefined; onBack?: () => void; leaving?: boolean;
-  level: () => number; onSettings: () => void; onMute: (on: boolean) => void; onEnd: () => void; whole: boolean; onWhole: (on: boolean) => void;
+  level: () => number; options: ReactNode; onMute: (on: boolean) => void; onEnd: () => void; whole: boolean; onWhole: (on: boolean) => void;
 };
 
 function useShadow(level: () => number) {
@@ -73,23 +66,23 @@ function Words({ lines, name, whole }: { lines: readonly TalkWords[]; name: stri
   );
 }
 
-export function TalkBar({ phase, name, muted, since, lines, note, trouble, place, onBack, leaving, level, onSettings, onMute, onEnd, whole, onWhole }: TalkBarProps) {
-  const shadow = useShadow(level);
+export function TalkBar({ phase, name, muted, since, lines, note, trouble, place, onBack, leaving, level, options, onMute, onEnd, whole, onWhole }: TalkBarProps) {
+  const shadow = useShadow(level), bar = useRef<HTMLElement>(null), micOpen = since !== undefined, said = note ?? talkLabel(phase, micOpen, muted);
   return (
-    <section className={styles.bar} data-talk-bar data-phase={phase} data-leaving={leaving || undefined} inert={leaving} aria-label={`Voice talk with ${name}`}>
+    <section ref={bar} className={styles.bar} data-talk-bar data-phase={phase} data-leaving={leaving || undefined} inert={leaving} aria-label={`Voice talk with ${name}`}>
       <div className={styles.lead}>
         <span className={styles.word} aria-hidden>{name}<span ref={shadow} className={styles.shadow}>{name}</span></span>
         <TalkWave level={level} />
         {since !== undefined && <Clock since={since} />}
       </div>
       <div className={styles.state}>
-        <p className={styles.phase} aria-live={note || phase === 'connecting' || phase === 'muted' ? 'polite' : 'off'}><span key={note ?? phase} className={styles.swap}>{note ?? LABELS[phase]}</span></p>
+        <p className={styles.phase} aria-live={note || phase === 'connecting' || phase === 'muted' ? 'polite' : 'off'}><span key={said} className={styles.swap}>{said}</span></p>
         {place && <button type="button" className={styles.place} title={`Go back to ${place}`} onClick={onBack}>In {place}</button>}
       </div>
       <div className={styles.tools}>
-        <IconButton label="Voice settings" onClick={onSettings}><Icon name="options" size={18} /></IconButton>
+        <Popover label="Voice settings" above={bar} trigger={<IconButton label="Voice settings"><Icon name="options" size={18} /></IconButton>}>{options}</Popover>
         <IconButton label="Show the whole talk" pressed={whole} onClick={() => onWhole(!whole)}><Icon name="words" size={18} /></IconButton>
-        <IconButton label={muted ? 'Unmute' : 'Mute'} pressed={muted} disabled={phase === 'connecting'} onClick={() => onMute(!muted)}><span key={String(muted)} className={styles.pop}>{muted ? <Icon name="micOff" size={18} /> : <Icon name="mic" size={18} />}</span></IconButton>
+        <IconButton label={muted ? 'Unmute' : 'Mute'} pressed={muted} disabled={phase === 'connecting' && !micOpen} onClick={() => onMute(!muted)}><span key={String(muted)} className={styles.pop}>{muted ? <Icon name="micOff" size={18} /> : <Icon name="mic" size={18} />}</span></IconButton>
         <IconButton label="Hang up" tone="destructive" onClick={onEnd}><span className={styles.down}><Icon name="hangup" size={18} /></span></IconButton>
       </div>
       {lines.length > 0 && <Words lines={lines} name={name} whole={whole} />}

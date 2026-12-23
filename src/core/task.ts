@@ -1,11 +1,14 @@
 export const typedInTerminal = (text: string) => `From the owner, typed in the terminal: ${text}`
 export const typedInApp = (text: string) => `From the owner, typed in the Kage app: ${text}`
 export const TYPED_BY_OWNER = 'From the owner, typed in the (?:terminal|Kage app)'
+export const PASSED_ON = 'From the owner, passed on by Kage: '
 export const HEARD_BY_SIRI = 'From Siri, heard, not typed: '
+export const withoutQuotes = (text: string) => text.split(/^(?:&gt;|>){3}/m)[0]!.split('\n').filter(line => !/^\s*(?:&gt;|>)/.test(line)).join('\n').trim()
 export type Task = {
   type: 'task'
   content: string
   fromOwner: boolean
+  said?: string
   meta: { channel: string; thread_ts: string; place: string; permalink: string }
   origin: { channel: string; ts: string; thread?: string }
   source?: string
@@ -20,6 +23,7 @@ export type Task = {
   replayed?: true
   handoff?: { chain: string; message: string; hops: number }
   need?: { name: string; id: string }
+  oneAnswer?: true
   deltaOf?: string
   threadMark?: string
 }

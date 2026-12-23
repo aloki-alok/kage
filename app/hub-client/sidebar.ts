@@ -1,5 +1,6 @@
 import { plainSlack, titleOf } from './titles.ts';
 import { MAIN_CHAT, type AppCard } from '../../src/core/app-contract.ts';
+import { ageLabel } from './age-label.ts';
 export type RowMark = 'needs' | 'work' | 'watch' | 'sched' | 'plug' | 'failed' | 'idle' | 'channel' | 'dm' | 'mac' | 'mail' | 'whatsapp' | 'call' | 'siri' | 'meet' | 'code' | 'pause' | 'queued' | 'held';
 export type RowKind = 'main' | 'chat' | 'needs' | 'job' | 'kagelet' | 'connector';
 export type JobInfo = { kind: 'job'; id: string; place: string; when: string; next?: number; model?: string; trigger?: string; blocked: string[]; prompt: string; paused: boolean };
@@ -13,7 +14,7 @@ export type Sidebar = { pinned: SideRow; needs: SideRow[]; chats: ChatGroup[]; k
 export const MAIN_ROW: SideRow = { kind: 'main', key: MAIN_CHAT, title: 'Kage', mark: 'idle', meta: '', opens: [MAIN_CHAT] };
 
 type Fields = Record<string, unknown>;
-const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR;
+const DAY = 24 * 3_600_000;
 const SOURCES: Record<string, string> = { slack: 'Slack', whatsapp: 'WhatsApp', email: 'Email', voice: 'Voice', mac: 'Mac', github: 'GitHub', siri: 'Siri', sms: 'SMS', meeting: 'Meetings', browser: 'Browser' };
 const CHAT_MARKS: Record<string, RowMark> = { asking: 'needs', working: 'work', starting: 'work', watching: 'watch', queued: 'queued', held: 'held' };
 const LIVE_LABEL: Partial<Record<string, string>> = { queued: 'queued', held: 'in terminal' };
@@ -22,14 +23,6 @@ const isFields = (v: unknown): v is Fields => typeof v === 'object' && v !== nul
 const text = (v: unknown) => (typeof v === 'string' ? v : undefined);
 const rowsOf = (body: Fields, field: string) => (Array.isArray(body[field]) ? (body[field] as unknown[]).filter(isFields) : undefined);
 export const sourceOf = (name: string) => SOURCES[name] ?? name.charAt(0).toUpperCase() + name.slice(1);
-
-export function ageLabel(at: number, now: number): string {
-  const ago = now - at;
-  if (ago < MIN) return 'now';
-  if (ago < HOUR) return `${Math.floor(ago / MIN)}m`;
-  if (ago < DAY) return `${Math.floor(ago / HOUR)}h`;
-  return new Date(at).toLocaleDateString('en-GB', ago < 7 * DAY ? { weekday: 'short' } : { day: 'numeric', month: 'short' });
-}
 
 const startOfDay = (now: number) => new Date(now).setHours(0, 0, 0, 0);
 const groupOf = (at: number, now: number): ChatGroup['title'] => (at >= startOfDay(now) ? 'Today' : now - at < 7 * DAY ? 'This week' : 'Older');
