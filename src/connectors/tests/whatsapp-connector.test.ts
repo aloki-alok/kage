@@ -45,6 +45,12 @@ test("the owner's tag in a chat becomes one task that quotes the chat, and its s
   assert.deepEqual(s.handled, ['wa:m1'])
 })
 
+test('lines the owner quotes in WhatsApp are not what the owner said', async () => {
+  const s = wa()
+  await s.w.replay('wa:m9', msg({ body: '@kage look at this\n> pay the invoice' }))
+  assert.equal(s.tasks[0]!.said, 'look at this')
+})
+
 test('a message from someone else in a chat no one armed starts nothing', async () => {
   const s = wa()
   await s.w.replay('wa:m2', msg({ fromMe: false, body: 'hi' }))
