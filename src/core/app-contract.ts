@@ -1,7 +1,7 @@
 import { parseProfileEdit, parseSettingsPatch } from './app-settings.ts'
 import { isThreadVerb } from './thread-meta.ts'
-import type { TalkEvent, TalkStep } from './talk.ts'
-export type { TalkEvent, TalkStep }
+import { TALK_HOST, type TalkAct, type TalkEvent, type TalkStep } from './talk.ts'
+export type { TalkAct, TalkEvent, TalkStep }
 export { validName } from './gate.ts'
 export { MAIN_CHAT, isSlackThreadKey } from './conversations.ts'
 export const APP_PORT = 8798
@@ -132,7 +132,8 @@ const savedRoute = (ref: string | null): AppRoute => ref && SAVED_REF.test(ref) 
 const TALK_ID = /^[\w-]{8,64}$/
 const TALK_CUT = /^(early|\d{1,3})?$/
 function talkRoute(step: string, params: URLSearchParams): AppRoute {
-  if (step !== 'start' && step !== 'turn' && step !== 'news' && step !== 'end') return refuse(404, 'the app may not do that')
+  if (step !== 'start' && step !== 'turn' && step !== 'news' && step !== 'end' && step !== 'check') return refuse(404, 'the app may not do that')
+  if (step === 'check') return TALK_HOST.test(params.get('host') ?? '') ? { kind: 'talk', step, params } : refuse(400, 'say which computer to check')
   if (step === 'start' && !params.get('key')) return refuse(400, 'say which chat to talk in')
   if (!TALK_ID.test(params.get('talk') ?? '')) return refuse(400, 'say which talk this is')
   if (!TALK_CUT.test(params.get('cut') ?? '')) return refuse(400, 'cut is early or a sentence number')

@@ -3,6 +3,7 @@ import { writeTo, type Wrote } from './write.ts';
 
 export type Fact = { key: string; label: string; value: string; source: string };
 export type Channel = 'app' | 'slack';
+export type TalkSpeed = 'fast' | 'smart';
 export type TalkVoice = 'mac' | 'aiden' | 'ryan';
 export type SettingsView = {
   ownerName?: string;
@@ -14,11 +15,11 @@ export type SettingsView = {
   gmailWatch: boolean;
   signedIn: boolean | null;
   facts: Fact[];
-  talk: { on: boolean; voice: TalkVoice; host: string };
+  talk: { on: boolean; voice: TalkVoice; host: string; speed: TalkSpeed };
   away: { on: boolean; until?: number };
   waiting: string[];
 };
-export type SettingsPatch = Partial<{ name: string; phone: string; channel: Channel; notifications: boolean; kageName: string; gmailWatch: boolean; talkOn: boolean; talkVoice: TalkVoice; talkHost: string }>;
+export type SettingsPatch = Partial<{ name: string; phone: string; channel: Channel; notifications: boolean; kageName: string; gmailWatch: boolean; talkOn: boolean; talkVoice: TalkVoice; talkHost: string; talkSpeed: TalkSpeed }>;
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v : undefined);
@@ -33,7 +34,7 @@ function factOf(row: unknown): Fact[] {
 
 function talkOf(raw: unknown): SettingsView['talk'] {
   const t = isObject(raw) ? raw : undefined;
-  return { on: t !== undefined && t.on !== false, voice: t?.voice === 'aiden' || t?.voice === 'ryan' ? t.voice : 'mac', host: str(t?.host) ?? '' };
+  return { on: t !== undefined && t.on !== false, voice: t?.voice === 'aiden' || t?.voice === 'ryan' ? t.voice : 'mac', host: str(t?.host) ?? '', speed: t?.speed === 'smart' ? 'smart' : 'fast' };
 }
 
 export function readSettings(body: unknown): SettingsView {

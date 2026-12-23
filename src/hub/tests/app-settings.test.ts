@@ -110,15 +110,15 @@ test('the app turns the Gmail watch on and off, and reads it back', () => {
 
 test('voice settings apply to the next talk, so saving one never waits for a restart', () => {
   const t = setup()
-  assert.deepEqual((t.s.read() as { talk: object }).talk, { on: true, voice: 'mac', host: null })
-  const saved = t.s.save({ talkVoice: 'ryan', talkHost: 'my-pc' }) as { saved: { applies: string }[] }
-  assert.deepEqual(saved.saved.map(s => s.applies), ['now', 'now'])
-  assert.deepEqual(t.onDisk().talk, { voice: 'ryan', host: 'my-pc' })
+  assert.deepEqual((t.s.read() as { talk: object }).talk, { on: true, voice: 'mac', host: null, speed: 'fast' })
+  const saved = t.s.save({ talkVoice: 'ryan', talkHost: 'my-pc', talkSpeed: 'smart' }) as { saved: { applies: string }[] }
+  assert.deepEqual(saved.saved.map(s => s.applies), ['now', 'now', 'now'])
+  assert.deepEqual(t.onDisk().talk, { voice: 'ryan', host: 'my-pc', speed: 'smart' })
   const seen = t.s.read() as { talk: object; waiting: string[] }
-  assert.deepEqual(seen.talk, { on: true, voice: 'ryan', host: 'my-pc' })
+  assert.deepEqual(seen.talk, { on: true, voice: 'ryan', host: 'my-pc', speed: 'smart' })
   assert.deepEqual(seen.waiting, [])
   t.s.save({ talkHost: '' })
-  assert.deepEqual((t.s.read() as { talk: object }).talk, { on: true, voice: 'ryan', host: null })
+  assert.deepEqual((t.s.read() as { talk: object }).talk, { on: true, voice: 'ryan', host: null, speed: 'smart' })
 })
 
 test('voice is off where Kage does not run on a Mac, so the app shows no microphone', () => {

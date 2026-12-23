@@ -4,8 +4,8 @@ Status: Accepted
 
 ## Decision
 
-1. A talk is two parts. A quick talker, one Claude process with no tools, holds the conversation. Kage does the work in the chat that is open, in the same session as typed messages. (`src/runtime/talk/brain.ts`, `src/runtime/talk/desk.ts`)
-2. Only a turn the owner spoke can hand over a task. When Kage reads out a result, a task inside that text is ignored. (`src/runtime/talk/line.ts` `news`)
+1. A talk is two parts. A quick talker, one Claude process with no tools, holds the conversation. Kage does the work in the chat that is open, in the same session as typed messages. When the owner names another open session, the task goes there. A Slack thread is never posted to: its work goes to its private chat. (`src/runtime/talk/brain.ts`, `src/runtime/talk/desk.ts`)
+2. Only a turn the owner spoke can hand over a task, end the talk, mute it or change its speed. When Kage reads out a result, a task or a control inside that text is ignored. (`src/runtime/talk/line.ts` `news`)
 3. An approval is answered on screen, never by voice. The talk says that a card is waiting.
 4. The talk runs in the app's own server, behind its signed session and its same-origin check, and it asks the hub the same questions the typed chat asks. (`src/runtime/app-bridge.ts`)
 5. Speech becomes text on the Mac. The voice is the Mac's own, or runs on a computer the owner reaches over ssh. No paid voice service is used.
@@ -19,6 +19,8 @@ A result can hold text that a stranger wrote, such as a mail. If that text could
 Speech recognition gets words wrong, so a spoken yes is weaker than a click.
 
 ## Limits
+
+The talker sees the names and last messages of the owner's recent sessions, and some of that text comes from other people. Brackets, quotes and tags are taken out and the text is marked as information. It can still influence the task written when the owner next speaks, as a result can.
 
 The talker still remembers a result it read out, so text in that result can influence the task it writes when the owner next speaks. The typed chat has the same limit, because Kage's own session read the same text. A guarded step still needs the click, whatever the task says.
 

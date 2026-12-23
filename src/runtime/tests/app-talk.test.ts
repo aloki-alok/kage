@@ -21,5 +21,7 @@ test('a talk step needs a post, a known name, a chat to start in and a sane cut'
   assert.equal(at('GET', '/api/talk/start?key=dm&talk=talk-0001'), 405)
   assert.equal(at('POST', '/api/talk/start?talk=talk-0001'), 400)
   assert.equal(at('POST', '/api/talk/turn?talk=talk-0001&cut=x'), 400)
+  assert.equal(at('POST', '/api/talk/check?host=my-pc'), 'talk')
+  assert.equal(at('POST', '/api/talk/check?host=-oProxyCommand=x'), 400)
   assert.equal(at('POST', '/api/talk/dance'), 404)
 })

@@ -12,7 +12,7 @@ import { DownState } from '../design/DownState.tsx';
 import { copyText } from '../host/prefs.ts';
 import { fetchHealth, type Health, type Runner } from '../hub-client/health.ts';
 import { openLive } from '../hub-client/live.ts';
-import { MAIN_ROW, nextWait, readSidebar, rowId, waitRow, waitsOf, type Sidebar, type Wait } from '../hub-client/sidebar.ts';
+import { MAIN_ROW, chatKeyOf, nextWait, readSidebar, rowId, waitRow, waitsOf, type Sidebar, type Wait } from '../hub-client/sidebar.ts';
 import type { Note } from '../hub-client/chat.ts';
 import { sideParts } from './SidebarNav.tsx';
 import { ChatScreen } from './ChatScreen.tsx';
@@ -25,6 +25,7 @@ import { Toasts } from '../design/Overlays.tsx';
 import { ALERT_PREVIEWS, readPref, writePref } from '../host/prefs.ts';
 import { Settings } from './Settings.tsx';
 import { useSettings } from './useSettings.ts';
+import { useTalkDock } from './TalkDock.tsx';
 import { useTalk } from './useTalk.ts';
 import type { SideRow } from '../hub-client/sidebar.ts';
 import { commandKey, onMac } from '../host/keys.ts';
@@ -232,7 +233,7 @@ export function App() {
   const [creating, setCreating] = useState(false);
   const newChat = () => { if (!showWelcome && ready) setCreating(true); };
   const manage = useManage();
-  const talk = useTalk();
+  const talk = useTalk(settings);
 
   const { row, setOpenRow } = useSelectedRow(sidebar, complete);
   const open = (next: SideRow & { opening?: true }) => { layout.closeDrawer(); setView('row'); setOpenRow(next); writePref('kage.open', rowId(next)); };
@@ -260,13 +261,14 @@ export function App() {
   });
 
   const hubOffline = health?.kind === 'signed-out' ? 'The app is signed out. Run kage app in your terminal to sign in again.' : health?.kind === 'closed' ? 'The app stopped. Run kage app in your terminal to open it again.' : undefined;
+  const talkBar = useTalkDock(talk, { name: sidebar?.pinned.title ?? settings.view.kageName, chat: view === 'row' && row && sidebar ? chatKeyOf(row, sidebar.known) : undefined, mustEnd: Boolean(showWelcome) || (settings.loaded && !settings.loadFailed && !settings.view.talk.on) });
   const screen = (): ReactNode => {
   if (showWelcome) return <FirstRun initial={welcome === 'preview' ? undefined : settings.view} preview={welcome === 'preview'} review={welcome === 'review'} onDone={closeWelcome} />;
-  if (ready && view === 'connectors') return <Connectors side={side} settings={settings} />;
-  if (ready && view === 'settings') return <Settings side={side} settings={settings} runner={runner} checking={checking} onCheck={check} onWelcome={setWelcome} />;
-  if (row && sidebar) return <ChatScreen side={side} manage={manage} row={row} sidebar={sidebar} asks={raw?.needs ?? []} cards={cards} notes={notes ?? []} names={names} onOpen={open} onAnswered={answered} onConnectors={() => setView('connectors')} runnerFix={runner.state === 'failing' ? runner.fix : undefined} hubOffline={hubOffline} talk={settings.view.talk.on ? talk : undefined} />;
+  if (ready && view === 'connectors') return <Connectors side={side} talkBar={talkBar} settings={settings} />;
+  if (ready && view === 'settings') return <Settings side={side} talkBar={talkBar} settings={settings} runner={runner} checking={checking} onCheck={check} onWelcome={setWelcome} />;
+  if (row && sidebar) return <ChatScreen side={side} manage={manage} row={row} sidebar={sidebar} asks={raw?.needs ?? []} cards={cards} notes={notes ?? []} names={names} onOpen={open} onAnswered={answered} onConnectors={() => setView('connectors')} runnerFix={runner.state === 'failing' ? runner.fix : undefined} hubOffline={hubOffline} talkBar={talkBar} onTalk={settings.view.talk.on && !talk.view ? talk.start : undefined} />;
   return (
-    <Shell side={side}>
+    <Shell side={side} composer={talkBar}>
       <Body health={health} trouble={trouble} checking={checking} onRetry={retry} />
     </Shell>
   );

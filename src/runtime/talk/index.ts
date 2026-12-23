@@ -2,13 +2,13 @@ import { mkdirSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { hourCap, readBody } from '../../connectors/webhook.ts'
 import type { Config } from '../../core/config.ts'
-import { persona, talkVoice, type TalkEvent, type TalkStep } from '../../core/talk.ts'
+import { persona, talkMode, talkVoice, type TalkEvent, type TalkStep } from '../../core/talk.ts'
 import { HUB_GONE } from '../hub-client.ts'
 import { openBrain } from './brain.ts'
 import { openDesk, type AskHub } from './desk.ts'
 import { MIC_RATE, openEar } from './ear.ts'
 import { talkLine, type Parts } from './line.ts'
-import { voiceFor, type Voice } from './voice.ts'
+import { checkHost, voiceFor, type Voice } from './voice.ts'
 
 export type TalkSettings = { talk: NonNullable<Config['talk']>; name: string; claudeToken?: string }
 type Options = { room: string; ask: AskHub; settings: () => TalkSettings; lostMs?: number; newsMs?: number; open?: (key: string, note: (text: string) => void) => Promise<Parts> }
@@ -49,7 +49,7 @@ function talkParts(o: Options) {
     const cap = caps.get(perHour) ?? hourCap(perHour)
     caps.set(perHour, cap)
     const env = { ...Object.fromEntries(CLAUDE_ENV.flatMap(k => process.env[k] ? [[k, process.env[k]]] : [])), PATH: `${process.env.PATH ?? ''}:${process.env.HOME}/.local/bin:/opt/homebrew/bin:/usr/local/bin`, ...claudeToken && { CLAUDE_CODE_OAUTH_TOKEN: claudeToken } }
-    return { hear: parts.ear.hear, speak: parts.voice.speak, desk, cap, brain: openBrain({ cwd: o.room, model: talk.model ?? 'opus', system: persona(name, profile.owner?.name ?? undefined), env }) }
+    return { hear: parts.ear.hear, speak: parts.voice.speak, desk, cap, brain: openBrain({ cwd: o.room, mode: () => talkMode(o.settings().talk), system: persona(name, profile.owner?.name ?? undefined), env }) }
   }
   return { open, close }
 }
@@ -113,7 +113,7 @@ export function appTalk(o: Options) {
     return made.start(tell, signal)
   }
 
-  async function run(step: Exclude<TalkStep, 'end'>, params: URLSearchParams, body: Buffer, tell: (e: TalkEvent) => void, signal: AbortSignal) {
+  async function run(step: Exclude<TalkStep, 'end' | 'check'>, params: URLSearchParams, body: Buffer, tell: (e: TalkEvent) => void, signal: AbortSignal) {
     const id = params.get('talk')!
     if (step === 'start') return begin(id, params.get('key')!, tell, signal)
     if (!live?.line || live.id !== id) return tell({ gone: 'This talk ended. Another window may have started one, or Kage restarted.' })
@@ -122,6 +122,7 @@ export function appTalk(o: Options) {
 
   async function handle(req: IncomingMessage, res: ServerResponse, step: TalkStep, params: URLSearchParams) {
     const body = await readBody(req, LONGEST_CLIP)
+    if (step === 'check') return res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(await checkHost(params.get('host')!, o.settings().talk.folder)))
     if (step === 'end') { if (live?.id === params.get('talk')) end(); return res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end('{}') }
     if (step === 'turn' && (!body?.length || body.length % 2)) return res.writeHead(400, { 'content-type': 'application/json' }).end('{"error":"that is not a clip of speech"}')
     const gone = page.hold(res)

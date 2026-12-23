@@ -2,18 +2,20 @@ import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import { PassThrough } from 'node:stream'
 import { CLAUDE_MISSING } from '../claude-once.ts'
+import type { TalkMode } from '../../core/talk.ts'
 import { field, parsed } from './json.ts'
 
-export type Brain = { think: (text: string, signal: AbortSignal) => AsyncIterable<string>; forget: () => void }
+export type Brain = { think: (text: string, signal: AbortSignal) => AsyncIterable<string>; used: () => Used; fresh: () => boolean; forget: () => void }
+export type Used = { answers: number; read: number; reused: number; wrote: number }
 
-type Setup = { cwd: string; model: string; system: string; env: NodeJS.ProcessEnv; quietMs?: number }
+type Setup = { cwd: string; mode: () => TalkMode; system: string; env: NodeJS.ProcessEnv; quietMs?: number }
 
 const QUIET_MS = 60_000
 const INTERRUPT_MS = 5_000
 const ARGS = ['-p', '--tools', '', '--strict-mcp-config', '--setting-sources', '', '--no-session-persistence', '--input-format', 'stream-json', '--output-format', 'stream-json', '--include-partial-messages', '--verbose']
 
-function claude(o: Setup, on: { said: (text: string) => void; done: (trouble?: string) => void; gone: (why: string) => void }) {
-  const p: ChildProcessWithoutNullStreams = spawn('claude', [...ARGS, '--model', o.model, '--system-prompt', o.system], { cwd: o.cwd, env: o.env })
+function claude(o: Setup, model: string, on: { said: (text: string) => void; done: (trouble: string | undefined, usage: unknown) => void; gone: (why: string) => void }) {
+  const p: ChildProcessWithoutNullStreams = spawn('claude', [...ARGS, '--model', model, '--system-prompt', o.system], { cwd: o.cwd, env: o.env })
   let why = 'Claude stopped. Say that again.', giveUp: ReturnType<typeof setTimeout> | undefined
   const over = () => { clearTimeout(giveUp); on.gone(why) }
   const watch = (ms = o.quietMs ?? QUIET_MS) => {
@@ -30,10 +32,31 @@ function claude(o: Setup, on: { said: (text: string) => void; done: (trouble?: s
     if (field(e, 'type') === 'stream_event' && typeof said === 'string') on.said(said)
     if (field(e, 'type') !== 'result') return
     clearTimeout(giveUp)
-    on.done(field(e, 'is_error') ? `Claude could not answer: ${String(field(e, 'result') ?? field(e, 'subtype'))}` : undefined)
+    on.done(field(e, 'is_error') ? `Claude could not answer: ${String(field(e, 'result') ?? field(e, 'subtype'))}` : undefined, field(e, 'usage'))
   })
   const send = (message: object) => { p.stdin.write(`${JSON.stringify(message)}\n`) }
-  return { watch, send, stop: () => { clearTimeout(giveUp); p.kill() } }
+  const control = (request: object) => send({ type: 'control_request', request_id: crypto.randomUUID(), request })
+  let now: TalkMode = { model, thinks: true }
+  const tune = (next: TalkMode) => {
+    if (next.model !== now.model) control({ subtype: 'set_model', model: next.model })
+    if (next.thinks !== now.thinks) control({ subtype: 'set_max_thinking_tokens', max_thinking_tokens: next.thinks ? null : 0 })
+    now = next
+  }
+  return { watch, send, control, tune, stop: () => { clearTimeout(giveUp); p.kill() } }
+}
+
+function tokenCount() {
+  const total: Used = { answers: 0, read: 0, reused: 0, wrote: 0 }
+  return {
+    total,
+    add(usage: unknown) {
+      const n = (name: string) => Number(field(usage, name) ?? 0), reused = n('cache_read_input_tokens')
+      total.answers++
+      total.reused += reused
+      total.read += n('input_tokens') + n('cache_creation_input_tokens') + reused
+      total.wrote += n('output_tokens')
+    },
+  }
 }
 
 export function openBrain(o: Setup): Brain {
@@ -41,11 +64,13 @@ export function openBrain(o: Setup): Brain {
   let out: PassThrough | undefined
   let idle: Promise<void> = Promise.resolve()
   let settle = () => {}
+  const tokens = tokenCount()
 
-  function wake() {
-    const born: ReturnType<typeof claude> = claude(o, {
+  function wake(model: string) {
+    const born: ReturnType<typeof claude> = claude(o, model, {
       said: text => { if (live === born && out?.writable) out.write(text) },
-      done: trouble => {
+      done: (trouble, usage) => {
+        tokens.add(usage)
         if (live !== born) return
         if (trouble && out?.writable) out.destroy(new Error(trouble))
         else out?.end()
@@ -64,7 +89,8 @@ export function openBrain(o: Setup): Brain {
   async function* think(text: string, signal: AbortSignal) {
     for (let before = idle; ; before = idle) { await before; if (before === idle) break }
     if (signal.aborted) return
-    const to = live ??= wake()
+    const mode = o.mode(), to = live ??= wake(mode.model)
+    to.tune(mode)
     const mine = new PassThrough({ objectMode: true })
     out = mine
     idle = new Promise(r => { settle = r })
@@ -73,7 +99,7 @@ export function openBrain(o: Setup): Brain {
       if (mine.writableEnded) return
       mine.end()
       to.watch(Math.min(o.quietMs ?? QUIET_MS, INTERRUPT_MS))
-      to.send({ type: 'control_request', request_id: crypto.randomUUID(), request: { subtype: 'interrupt' } })
+      to.control({ subtype: 'interrupt' })
     }
     signal.addEventListener('abort', cut, { once: true })
     to.send({ type: 'user', message: { role: 'user', content: text } })
@@ -89,5 +115,5 @@ export function openBrain(o: Setup): Brain {
     out?.end()
     settle()
   }
-  return { think, forget }
+  return { think, used: () => tokens.total, fresh: () => live === undefined, forget }
 }
