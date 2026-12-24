@@ -83,6 +83,7 @@ test('a soft opening is kept, up to a second before the voice is sure', () => {
 test('what is heard while Kage speaks stays out of the words that follow', () => {
   let clip: Int16Array[] = []
   const ears = listener({ onStart() {}, onEnd: f => { clip = f } })
+  for (let i = 0; i < 40; i++) ears.push(frame(0.002), false, 0)
   for (let i = 0; i < 40; i++) ears.push(frame(0.005), true, 0.9)
   for (let i = 0; i < 3; i++) ears.push(frame(0.002), false, 0)
   for (let i = 0; i < 5; i++) ears.push(frame(0.2), false, 0.9)
