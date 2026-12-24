@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { coreEnv, prepare, type Prepare } from '../src/runtime/desktop-start.ts'
@@ -27,6 +27,7 @@ export function world(version = '1.0.0') {
   const root = mkdtempSync(join(tmpdir(), 'kage-install-'))
   const home = join(root, 'home'), bin = join(root, 'bin'), resources = join(root, 'Applications', 'Kage.app', 'Contents', 'Resources')
   const bundle = join(resources, 'kage'), support = join(home, 'Library', 'Application Support', 'Kage'), envFile = join(home, '.config', 'kage', 'env')
+  process.on('exit', () => rmSync(root, { recursive: true, force: true }))
   mkdirSync(home, { recursive: true })
   for (const name of ['systemctl', 'launchctl', 'loginctl']) put(join(bin, name), FAKE_SERVICE_MANAGER, 0o755)
   put(join(bin, 'npm'), '#!/bin/sh\necho "npm $*" >> "$HOME/service-calls"\nexit 1\n', 0o755)
