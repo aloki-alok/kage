@@ -169,6 +169,6 @@ test('Off on a tagged computer says what is true there, and leaves the address',
   const route = target(w)
   w.tailscale.set('status', JSON.stringify({ BackendState: 'Running', TUN: true, Self: { DNSName: `${NAME}.`, Tags: ['tag:box'], TailscaleIPs: ['100.64.0.1'] } }))
   const off = await w.owner('off')
-  assert.match(off.body.refused, /tagged in Tailscale.*tailscale serve --https=8444 off/)
+  assert.match(off.body.refused, /tagged in Tailscale.*lets no phone in/)
   assert.equal(target(w), route)
 })

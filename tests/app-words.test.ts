@@ -19,10 +19,16 @@ const APP_FILES = [
   'src/core/app-contract.ts', 'src/core/app-options.ts', 'src/core/app-settings.ts', 'src/core/app-report.ts',
 ]
 
+const PHONE_SENTENCES = [
+  'src/runtime/phone-words.ts', 'src/runtime/phone-route.ts', 'src/runtime/phone.ts', 'src/runtime/phone-book.ts',
+  'src/core/phone-knock.ts', 'src/core/phone-devices.ts',
+]
+
 const ALLOWED: readonly { file: string; line: RegExp; why: string }[] = [
   { file: 'app/hub-client/words.ts', line: /^\s*\[\//, why: 'the terminal wording that appWords looks for, to replace it' },
   { file: 'app/hub-client/connectors.ts', line: /\.(exec|test)\(step\)|step === '|\.replace\(\//, why: 'the hub wording that the connector cards look for, to replace it' },
   { file: 'src/runtime/app-bridge.ts', line: /fromOwner\(req\)|console\.error/, why: 'answers only the kage command itself or goes to its log, which a browser never sees' },
+  { file: 'src/runtime/phone-route.ts', line: /console\.error/, why: 'goes to the log, which no screen shows' },
 ]
 
 function shown(file: string) {
@@ -33,6 +39,10 @@ function shown(file: string) {
 
 test('no string the app can show names a terminal command or a file path', () => {
   assert.deepEqual(APP_FILES.flatMap(shown), [])
+})
+
+test('no sentence the phone server can send names a terminal command or a file path', () => {
+  assert.deepEqual(PHONE_SENTENCES.flatMap(shown), [])
 })
 
 test('every words-for-the-app line in the hub is free of commands', () => {
