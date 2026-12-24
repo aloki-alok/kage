@@ -38,3 +38,13 @@ test('a turn resumed after one restart is never taken for unread at the next, ev
   openTurns(store).opened(KEY, task('6.000', { resumed: true }), 100)
   assert.deepEqual(openTurns(store).take().map(r => r.sent), [true])
 })
+
+test('only turns left from before the start are taken, and they stay saved until then', () => {
+  const store = openStore(':memory:')
+  openTurns(store).sent(KEY, task('6.000'), 100)
+  const turns = openTurns(store), left = turns.left()
+  assert.equal(openTurns(store).left().length, 1, 'a crash while starting loses nothing')
+  turns.opened(KEY, task('7.000'), 200)
+  assert.deepEqual(turns.take(left).map(r => r.task.origin.ts), ['6.000'])
+  assert.deepEqual(turns.left().map(r => r.task.origin.ts), ['7.000'])
+})

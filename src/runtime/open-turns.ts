@@ -27,10 +27,10 @@ export function openTurns(store: Saved) {
       for (const source of over) delete all[source!]
       if (over.length) write(all)
     },
-    take(): OpenTurn[] {
-      const rows = Object.values(read())
-      write({})
-      return rows
+    left: (): OpenTurn[] => Object.values(read()),
+    take(left = Object.values(read())): OpenTurn[] {
+      this.closed(left.map(row => row.task))
+      return left
     },
   }
 }
