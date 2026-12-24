@@ -2,7 +2,7 @@ import { DEFAULT_MODEL, modelRefusal } from '../config.ts'
 import { nextRun, parseCron } from '../cron.ts'
 import { appHomeKey, slackLinkKey } from '../conversations.ts'
 import { clockTime, whenLabel } from '../board.ts'
-import { spendSince } from '../ledgers.ts'
+import { spendSince, tsvSince } from '../ledgers.ts'
 import { CAP_PAUSE } from './view.ts'
 import { ALL, DB_READ, kageletTier } from '../access.ts'
 import { heldCommand } from '../held.ts'
@@ -231,13 +231,14 @@ const SPIKE_FLOOR = 0.5
 export function costFlags(rows: KageletRow[], l: { runs: string; costs: string; reports: string }, now: number): { name: string; line: string }[] {
   const midnight = new Date(now).setHours(0, 0, 0, 0)
   const tsv = (t: string) => t.split('\n').filter(Boolean).map(x => x.split('\t'))
+  const [runs, costs] = [l.runs, l.costs].map(t => tsvSince(t, midnight).map(x => x.split('\t'))) as [string[][], string[][]]
   const said = new Set(tsv(l.reports).filter(([at = '']) => Date.parse(at) >= midnight).map(([, n = '']) => n))
   return rows.flatMap(r => {
     if (!r.key || said.has(`${COST_FLAG}${r.name}`)) return []
     const why: string[] = []
     if (r.costToday > SPIKE_FLOOR && r.costToday > 3 * r.avg7) why.push(`spent ${usd(r.costToday)} today, over 3x its 7-day average of ${usd(r.avg7)}`)
-    const starts = tsv(l.runs).filter(([at = '', id]) => id === `kagelet-${r.name}` && Date.parse(at) >= midnight).map(([at]) => Date.parse(at!))
-    const costAt = tsv(l.costs).filter(([, k]) => k === r.key).map(([at]) => Date.parse(at!))
+    const starts = runs.filter(([at = '', id]) => id === `kagelet-${r.name}` && Date.parse(at) >= midnight).map(([at]) => Date.parse(at!))
+    const costAt = costs.filter(([, k]) => k === r.key).map(([at]) => Date.parse(at!))
     const bare = starts.filter((at, i) => {
       const end = starts[i + 1] ?? Infinity
       return (end !== Infinity || now - at >= 3_600_000) && !costAt.some(c => c >= at && c < end)

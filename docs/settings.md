@@ -281,7 +281,7 @@ One tunnel serves every Kage port another machine needs (#492). Public routes us
 
 | Route | Who calls it | Reach |
 |---|---|---|
-| github | the Kage GitHub App's webhook, once `kage connector on github` made the app | public at `https://<machine>.<tailnet>.ts.net:8443/github` |
+| github | the Kage GitHub App's webhook, once `kage connector on github` made the app. Each minute Kage also asks GitHub for the events it could not deliver, up to a day back | public at `https://<machine>.<tailnet>.ts.net:8443/github` |
 | voice | the voice agent, when `voiceToken` is set | public at `/mcp` and `/voice` |
 | hooks | job webhooks, when `tripwires.hookPort` is set | public at `/hook/<job>` |
 | meeting | the meeting bot, when `meetingToken` is set | your tailnet only, at `<machine>.<tailnet>.ts.net:<port>` |

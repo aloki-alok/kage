@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdtempSync, mkdirSync, readFileSync, rmSync, truncateSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { dreams } from '../dreams.ts'
@@ -25,6 +25,30 @@ test("the dream's lessons are read from tonight's thread transcripts, and the ni
   assert.match(d.lessons({ lessons: [{ kind: 'new', file: 'small.md', text: 'Keep commits small.', confidence: 0.9, evidence: ev('keep commits small please', 'keep commits small please') }] }), /dropped 1: small\.md \(over 0 new lessons tonight\)/)
   assert.match(d.lessons({ lessons: [{ kind: 'new', file: 'x.md', text: 'x', confidence: 0.9, evidence: [{ key: 'CTEST1:1.1', quote: 'keep commits small please' }, { key: 'CTEST3:3.3', quote: 'keep commits small please' }] }] }), /CTEST3:3\.3 is not a thread of this dream/)
   assert.equal(readFileSync(join(own, 'merge.md'), 'utf8'), 'Merge commits, never squash.\n')
+})
+
+test('a chat larger than the longest string Node can hold still backs a lesson', () => {
+  const root = mkdtempSync(join(tmpdir(), 'kage-dreams-')), project = join(root, 'proj'), own = join(root, 'own')
+  mkdirSync(project); mkdirSync(own)
+  const store = openStore(':memory:'), said = (t: string) => `\n${JSON.stringify({ type: 'user', message: { content: t } })}\n`
+  writeFileSync(join(project, 's1.jsonl'), '')
+  truncateSync(join(project, 's1.jsonl'), 540 * 1024 * 1024)
+  appendFileSync(join(project, 's1.jsonl'), said('From the owner: say what runs before a long wait'))
+  writeFileSync(join(project, 's2.jsonl'), said('tell me what runs before a long wait'))
+  store.saveSessions({ dm: 's1', 'CTEST2:2.2': 's2' })
+  store.save('dream-threads', ['dm', 'CTEST2:2.2'])
+  const d = dreams({ dir: root, code: root, title: 'Kage', botDm: 'DTEST', mem: { own, owner: join(root, 'owner') }, project, kagelets: join(root, 'k'), kmem: {} as never, hasSdk: true,
+    store, ledgers: { events: () => [], text: () => '' } as never, placeOf: k => k, paused: () => false, quiet: () => true, deliver: () => 'sent', toSession: () => 'sent', limits: () => DREAM_LIMITS })
+  const said2 = d.lessons({ lessons: [{ kind: 'new', file: 'waits.md', text: 'Say what runs before a wait.', confidence: 0.9, evidence: [{ key: 'dm', quote: 'what runs before a long wait' }, { key: 'CTEST2:2.2', quote: 'what runs before a long wait' }] }] })
+  rmSync(project, { recursive: true })
+  assert.match(said2, /^kept 1: waits\.md/)
+})
+
+test('each night starts the dream in a new session, once its task is ready to go', async () => {
+  const order: string[] = []
+  const n = night({ startFresh: key => { order.push(`fresh ${key}`) }, deliver: () => { order.push('deliver'); return 'sent' } })
+  await n.d().dream(NIGHT)
+  assert.deepEqual(order, ['fresh dm#side-dream', 'deliver'])
 })
 
 test("the dream's task lists the files in both memory folders, read by the hub at the start (#563)", async () => {

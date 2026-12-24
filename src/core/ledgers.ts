@@ -125,16 +125,20 @@ export const turnCost = (last: number | undefined, total: number, resumed = fals
 export type Tokens = { input: number; cacheWrite: number; cacheRead: number; output: number; who: string; model?: string }
 export const threadKind = (key: string, sender: string | undefined) =>
   key.includes('#side-kagelet-') ? 'kagelet' : key.includes('#side-dream') || key.includes('#side-kdream-') ? 'dream' : sender ?? 'unknown'
-export const costRows = (tsv: string) => tsv.split('\n').filter(Boolean).map(l => {
+export const costRows = (tsv: string | string[]) => (typeof tsv === 'string' ? tsv.split('\n').filter(Boolean) : tsv).map(l => {
   const [when = '', key = '', usd = '', total = '', input, cacheWrite, cacheRead, output, who, model] = l.split('\t')
   const tokens: Tokens | undefined = who ? { input: Number(input), cacheWrite: Number(cacheWrite), cacheRead: Number(cacheRead), output: Number(output), who, ...model && { model } } : undefined
   return { at: Date.parse(when), key, usd: Number(usd), total: Number(total), tokens }
 }).filter(r => r.key && Number.isFinite(r.usd))
 export const lastTotals = (tsv: string) => new Map(costRows(tsv).map(r => [r.key, r.total]))
+const SECONDS = 'yyyy-mm-ddThh:mm:ss'.length
+export function tsvSince(tsv: string, since: number): string[] {
+  const from = new Date(since).toISOString().slice(0, SECONDS)
+  return tsv.split('\n').filter(l => l.slice(0, SECONDS) >= from && Date.parse(l.slice(0, l.indexOf('\t'))) >= since)
+}
 export function spendSince(tsv: string, since: number): { key: string; usd: number; turns: number; models: string[] }[] {
   const by = new Map<string, { key: string; usd: number; turns: number; spent: Map<string, number> }>()
-  for (const r of costRows(tsv)) {
-    if (!(r.at >= since)) continue
+  for (const r of costRows(tsvSince(tsv, since))) {
     const k = by.get(r.key) ?? by.set(r.key, { key: r.key, usd: 0, turns: 0, spent: new Map() }).get(r.key)!
     k.usd = Math.round((k.usd + r.usd) * 1e6) / 1e6
     k.turns++

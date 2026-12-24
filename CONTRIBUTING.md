@@ -234,6 +234,7 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | `owner-channel.ts` | Where a message to the owner goes: kept for the app when `owner.channel` is `app` and an app window has an open event stream (`app-presence.ts`), the WhatsApp chat when it is `whatsapp`, and the Slack DM otherwise or when a send fails. |
 | `owner-profile.ts` | The owner profile: each fact with its source and time, the learned working hours, the block sessions read, and the rule that a non-urgent line waits outside those hours. |
 | `google.ts` | What Gmail and Calendar answers mean: the token refresh answer (`invalid_grant` is a revoked grant), a message as a row or as plain text with HTML removed and a cap, mail quoted as data, which mail never reaches the model (promotions, lists, automated mail), the model's yes or no, and when the Gmail watch may run (learned working hours, else 09:00 to 21:00). |
+| `background-work.ts` | Which messages still wait for work their own turn left running, so 👍 comes only once that work and the turn it wakes have ended. |
 | `blocks.ts` | When the safety check stops a turn: the line in the thread, the owner's DM, and whether the thread closes. |
 | `commands.ts` | Local slash commands (`connectors.commands`). |
 | `auto-update.ts` | Whether the hub may move its own checkout to origin's `stable` tag, the link to what changed, and `soakGate`: whether a commit ran long enough on the owner's hub to be released. |
@@ -422,7 +423,8 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | `auto-update.ts` | The version line, and the git calls that pull origin's `stable` tag (the decision is `src/core/auto-update.ts`). |
 | `config-watch.ts` | Watching config.json and secrets.json: a `people` change applies now, any other key restarts the hub once it is quiet, and a wrong file is refused and DMed. |
 | `hold-keys.ts` | Taking `sessionKeys` out of the environment before the router loads, so no session copies one (#182). |
-| `jobs.ts` | The hub's timed work on one clock: each job on its own period, retried next period when it fails. |
+| `jobs.ts` | The hub's timed work on one clock: each job on its own period, retried next period when it fails. A job that holds the hub for a second or more is named in the log. |
+| `stalls.ts` | One log line each time the hub stops for a second or more (#670): how long, how much of it was the hub's own work, and how many reads came from swap or disk, so its own work and a wait look different. A Mac that slept reads as a pause, not a stall. |
 | `kagelets/memory.ts` | A kagelet's memory folder on disk and the proposals waiting on Kage's review. |
 | `key-proxy.ts` | The key proxy (#182): a unix socket that adds a held key to requests for its one host, so the session never sees it. |
 | `dream-lessons.ts` | Applying the dream's checked lessons to Kage's memory: a kept one becomes a note with an index line, a retired note moves to `.archive/`, and every drop is a ledger line. |

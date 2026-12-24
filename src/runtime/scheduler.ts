@@ -6,7 +6,7 @@ import { CATCH_UP, dueSchedules, REPLY, type Late, type Schedule } from '../core
 import { toolless } from '../core/job-needs.ts'
 import { jobCarry } from '../core/ledgers.ts'
 import { sentTexts } from '../core/transcript.ts'
-import { newLines } from './transcript-tail.ts'
+import { tailLines } from './transcript-tail.ts'
 import type { Delivery } from '../core/sessions.ts'
 import type { Task } from '../core/task.ts'
 import { probeJobs, tripwireCfg, type TripwireSettings, type TuneArg } from './probe-jobs.ts'
@@ -16,6 +16,7 @@ import { taskAsOther, taskAsOwner } from '../core/gate.ts'
 
 const BUSY_WAIT = 5 * 60_000
 const QUIET_MS = 4_000
+const CARRY_BYTES = 16_000_000
 const QUIET_CAP_MS = 15_000
 const two = (n: number) => String(n).padStart(2, '0')
 const lateLine = (l: Late) => {
@@ -66,7 +67,7 @@ function planFresh({ o, store }: Clock, lane: string) {
   const n = ((store.load('jobRuns') ?? {}) as Record<string, number>)[lane] ?? 0
   const reset = every > 0 && n >= every && o.ready(lane) === 'ready'
   const old = store.sessions()[lane]
-  const texts = reset && old ? sentTexts(newLines(`${o.job.project}/${old}.jsonl`, 0).lines) : []
+  const texts = reset && old ? sentTexts(tailLines(`${o.job.project}/${old}.jsonl`, CARRY_BYTES)) : []
   return { reset, carry: reset ? jobCarry(o.job.posted(), lane, o.job.carryCount(), texts, o.job.carryChars()) : '', next: reset ? 1 : n + 1 }
 }
 

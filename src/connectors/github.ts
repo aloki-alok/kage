@@ -2,9 +2,10 @@ import { log } from '../runtime/log.ts'
 import type { Conversation } from '../core/conversations.ts'
 import { noChannelTag } from '../core/text.ts'
 import { githubMention, installedOn } from '../core/github.ts'
-import { appInstallations, installationCall, type GithubCall } from './github-app.ts'
+import { type appDeliveries, appInstallations, installationCall, type GithubCall } from './github-app.ts'
 import { approver } from './github-approve.ts'
 import { fixer, type FixStart } from './github-fix.ts'
+import { missedEvents } from './github-missed.ts'
 import { ownerTagOnly, type FixMode } from '../core/github-fix.ts'
 import { signedSha256 } from '../core/signature.ts'
 import { slackPlain } from '../core/outbound.ts'
@@ -16,6 +17,7 @@ import { taskAsOther, taskAsOwner } from '../core/gate.ts'
 import { ownerLines } from '../core/messages.ts'
 
 const MAX_BODY = 1_000_000
+const ANSWER_MS = 5_000
 
 type Options = {
   startError?: () => string | undefined
@@ -26,6 +28,8 @@ type Options = {
   deliver: (c: Conversation, task: Task, place: string) => Delivery
   notify: (text: string) => void
   perHour: number
+  answerMs?: number
+  missed?: ReturnType<typeof appDeliveries>
   inbox: Inbox
   approve?: { policyRepo: string; call?: (installation: number) => GithubCall }
   fix?: { mode: FixMode; perPr: number; call?: (installation: number) => GithubCall }
@@ -51,7 +55,7 @@ export function connectGithub(o: Options) {
   }
   const st: State = { fixTold: new Set(), tagged: (o.saved.load('github-tagged') ?? {}) as State['tagged'], fixPulls: (o.saved.load('github-fix-pulls') ?? {}) as Record<string, number>, inst, threads: (o.saved.load('github-threads') ?? {}) as Record<string, string>, cap: hourCap(o.perHour), ...(o.approve && { approver: approverFor(o, inst, queue) }), ...(o.fix && { fixer: fixerFor(o, inst) }) }
   const handle = (type: string, body: string, source?: string) => queue(() => handleOne(o, st, type, body, source))
-  const sweepAll = () => { if (st.approver) for (const id of inst.ids()) void queue(() => st.approver!.sweep(id)).catch(e => log('github approve sweep failed', e)) }
+  const sweepAll = () => { if (st.approver) for (const id of inst.ids()) void st.approver.sweep(id) }
   void inst.listed().then(sweepAll)
   const sweeps = setInterval(() => void inst.retry().then(sweepAll), SWEEP_MS)
   sweeps.unref()
@@ -61,17 +65,18 @@ export function connectGithub(o: Options) {
     return took
   }
   const server = listen(githubRoute(o, run), o.port)
+  const stopLooking = o.missed ? missedEvents({ saved: o.saved, inbox: o.inbox, deliveries: o.missed, run, relist: inst.relist }).start() : () => {}
   const replay = async (source: string, payload: string) => { const { type, body } = JSON.parse(payload); return run(type, body, source) }
   const comment = (key: string, text: string) => commentOn(o, st, key, text)
   const commentTagged = (key: string, text: string) => commentTaggedOn(o, st, key, text)
-  return { listening: server.listening, installations: st.inst.count, replay, comment, commentTagged, close: () => { clearInterval(sweeps); server.close() } }
+  return { listening: server.listening, installations: st.inst.count, replay, comment, commentTagged, close: () => { clearInterval(sweeps); stopLooking(); server.close() } }
 }
 
-function approverFor(o: Options, inst: ReturnType<typeof installs>, queue: (job: () => Promise<unknown>) => void) {
+function approverFor(o: Options, inst: ReturnType<typeof installs>, queue: <T>(job: () => Promise<T>) => Promise<T>) {
   const set = o.approve!
   return approver({
     policyRepo: set.policyRepo, slug: o.app.slug, call: set.call ?? installationCall(o.app), allowed: inst.has, notify: o.notify,
-    queue: job => void Promise.resolve(queue(job)).catch(e => log('github approve sweep failed', e)),
+    turn: queue, queue: job => void queue(job).catch(e => log('github approve sweep failed', e)),
     seen: { load: () => (o.saved.load('github-approve-seen') ?? {}) as Record<string, string>, save: s => o.saved.save('github-approve-seen', s) },
   })
 }
@@ -92,6 +97,7 @@ function installs(o: Options) {
     e => { log('github could not list the app installations', e); return false })
   let listed = refresh()
   return {
+    relist() { listed = refresh() },
     async retry() { if (!await listed) listed = refresh() },
     listed: () => listed,
     count() {
@@ -255,9 +261,12 @@ function githubRoute(o: Options, run: Run): Parameters<typeof listen>[0] {
       const id = String(req.headers['x-github-delivery'] ?? '')
       const source = id ? `github:${id}` : undefined
       if (source && !o.inbox.take(source, 'github', JSON.stringify({ type, body }))) { res.writeHead(202).end(); return }
+      const answer = (status: number) => { if (!res.headersSent) res.writeHead(status).end() }
+      const slow = setTimeout(() => answer(202), o.answerMs ?? ANSWER_MS)
       run(type, body, source)
-        .then(took => res.writeHead(took ? 202 : 204).end())
-        .catch(e => { failed(e); res.writeHead(500).end() })
+        .then(took => answer(took ? 202 : 204))
+        .catch(e => { failed(e); answer(500) })
+        .finally(() => clearTimeout(slow))
     })()
   }
 }

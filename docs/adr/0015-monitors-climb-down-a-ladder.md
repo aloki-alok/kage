@@ -38,6 +38,7 @@ Every number is a setting with a default (`tripwires.*`, `harness.jobModel`, doc
 
 - A probe fingerprints stdout only, so a stderr warning cannot wake the job. The first good run records a baseline and wakes nothing. (`src/core/tripwire.ts`)
 - A last stdout line of `{"wake": true|false, "context": {...}}` decides the wake in place of the fingerprint, and the session gets only the context, quoted as data. Any other last line, a non-boolean wake or a non-object context leaves the fingerprint rule in charge. (#516, `src/core/tripwire.ts`)
+- The same line may also carry `"done": "<why>"`. It counts only beside a boolean `wake`, so a probe that already prints a `done` of its own ends nothing, and a twin never ends. The hub hands over the last wake if there is one, posts why in the thread, and removes the job. The script is pinned at a yes, so this is the asker's own finish line, not a run changing its trigger. (#780, `src/core/tripwire.ts`)
 - Each probe runs with `KAGE_JOB_ID` and `KAGE_JOB_STATE_DIR`, a 0700 folder in the config folder that only the hub's probe run writes (sessions cannot reach it). The scheduler removes a folder once its job is gone. (#516, `src/runtime/probe-jobs.ts`)
 - A line longer than `lineMax` is never dropped by an ignore regex, because a regex that sees part of it proves nothing. (`src/core/tripwire.ts`)
 - An ignore pattern that is invalid, too long or nested-repeating never runs. Upgrade path: RE2. (`src/core/tripwire.ts`)

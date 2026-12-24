@@ -9,6 +9,7 @@ import type { ToSession } from './protocol.ts'
 import { denyAll, senderNow } from './sdk-permissions.ts'
 import type { Hub, Session } from './sdk-sessions.ts'
 import { causeOfError } from '../core/runner-health.ts'
+import { endTurn, letGo } from '../core/background-work.ts'
 
 export type Live = {
   key: string; s: Session; q: Query; inbox: Inbox; full: boolean; resumed: boolean
@@ -55,6 +56,7 @@ function onToolResults({ o }: Hub, { key }: Live, m: SDKMessage) {
 
 function onState(live: Live, t: Turn, m: SDKMessage) {
   const { s } = live
+  if (m.type === 'system' && m.subtype === 'background_tasks_changed') s.work.running = m.tasks.filter(x => !x.ambient).map(x => x.task_id)
   if (m.type === 'system' && m.subtype === 'session_state_changed') { live.sawState = true; if (m.state === 'idle') for (const x of s.turn) x.mid = false; s.state = m.state; if (m.state === 'running') live.unseen = false; if (m.state === 'idle') sendAgain(live) }
   const life = m as { type: string; command_uuid?: string; state?: string }; if (life.type === 'command_lifecycle' && life.state === 'completed') for (const x of s.turn) if (x.uuid === life.command_uuid) x.read = true
   if (life.type === 'command_lifecycle') t.started = life.state === 'started' ? life.command_uuid : life.command_uuid === t.started ? undefined : t.started
@@ -75,6 +77,7 @@ function onStop({ o }: Hub, { key, s }: Live, t: Turn, m: SDKMessage) {
       s.turn = s.turn.filter(x => !hit.includes(x))
       if (s.turn.length) s.sender = lowestSender(s.turn.map(x => x.task))
       o.onTurn?.(key, hit.map(x => x.task), undefined, true)
+      tellEnded(o, hit.map(x => x.task))
     }
   }
 }
@@ -102,6 +105,8 @@ function turnModel({ spent }: Hub, live: Live, used: Record<string, { costUSD: n
   return top ? { model: top[0] } : {}
 }
 
+export function tellEnded(o: Hub['o'], tasks: Task[]) { if (tasks.length) o.onEnded?.(tasks) }
+
 function onResult(h: Hub, live: Live, t: Turn, m: Extract<SDKMessage, { type: 'result' }>) {
   const { key, s } = live, { o } = h
   o.steps?.ended(key)
@@ -124,6 +129,7 @@ function onResult(h: Hub, live: Live, t: Turn, m: Extract<SDKMessage, { type: 'r
     const check = done.length === 1 ? done[0] : undefined
     if (check?.checkAt && check.job && check.meta.channel === 'mac' && !m.is_error && m.subtype === 'success' && m.result?.trim()) o.onCheckAnswer?.(key, check.job, check.checkAt)
     if (done.length) o.onTurn?.(key, done, undefined, true)
+    tellEnded(o, endTurn(s.work, done))
   }
   if (!live.sawState) { s.state = 'idle'; sendAgain(live) }
 }
@@ -135,6 +141,7 @@ function afterEnd({ o }: Hub, live: Live, t: Turn) {
   o.steps?.ended(key)
   s.state = 'idle'
   if (s.stopped) return
+  tellEnded(o, letGo(s.work))
   const lost = s.turn.filter(x => x.task.handoff)
   if (lost.length) { s.turn = s.turn.filter(x => !x.task.handoff); o.onTurn?.(key, lost.map(x => x.task)) }
   o.hub().disconnect(key, live.send)

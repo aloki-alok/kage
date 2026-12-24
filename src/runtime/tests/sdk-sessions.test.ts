@@ -42,6 +42,7 @@ function setup(o: { profile?: true; saved?: Record<string, string>; transcript?:
   const drops: [string, string[], string][] = []
   const turns: [string, string[], object | undefined, true | undefined][] = []
   const tools: [string, string, string | undefined][] = []
+  const ended: string[][] = []
   const posts: string[] = []
   const steps: string[] = []
   const slack = {
@@ -88,6 +89,7 @@ function setup(o: { profile?: true; saved?: Record<string, string>; transcript?:
     onDropped: (key, turn, reason) => { drops.push([key, turn.map(t => t.content), reason]) },
     onCheckAnswer: (key, id, at) => answers.push([key, id, at].join(' ')),
     onTurn: (key, tasks, limit, done) => { turns.push([key, tasks.map(t => t.content), limit, done]) },
+    onEnded: tasks => { ended.push(tasks.map(t => t.content)) },
     onTool: (key, tool, refused) => { tools.push([key, tool, refused]) },
     steps: { started: (key, id, command, who) => { steps.push(`start ${key} ${id} ${who} ${command}`) }, ended: (key, id) => { steps.push(`end ${key} ${id ?? 'all'}`) } },
   })
@@ -99,7 +101,7 @@ function setup(o: { profile?: true; saved?: Record<string, string>; transcript?:
     origin: { channel: o.channel ?? 'C1', ts: '5.5' },
   })
   const idOf = (text: string) => cardAt(openLedgers(dir).text('posted'), 'DBOT', `9.${posts.lastIndexOf(text) + 1}`)!
-  return { answers, sdk, posts, d, s, task, idOf, approvals, live, results, tokens, blocks, drops, turns, call, servers, tools, keysDropped, steps }
+  return { answers, sdk, posts, d, s, task, idOf, approvals, live, results, tokens, blocks, drops, turns, ended, call, servers, tools, keysDropped, steps }
 }
 
 async function kageTools(run: { options: any }) {
@@ -206,6 +208,7 @@ describe('Kage sessions on the Agent SDK', () => {
     t.sdk.runs[1]!.emit({ type: 'result', total_cost_usd: 2 })
     await tick()
     assert.deepEqual(t.turns.map(x => [x[1], x[3]]), [[['Task from Sam: one'], true], [['Task from the owner: two'], true], [['Task from Sam: three'], true]])
+    assert.deepEqual(t.ended.slice(0, 3), t.turns.slice(0, 3).map(x => x[1]))
     t.s.runner.stop('C1:5.5')
     assert.deepEqual(t.turns.at(-1)![1], ['Task from Sam: four'])
   })
@@ -254,6 +257,43 @@ describe('Kage sessions on the Agent SDK', () => {
     await own.sdk.runs[0]!.options.hooks.PreToolUse[0].hooks[0]({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: "ssh prod 'uptime'" } }, 'tu9', { signal: signal() })
     assert.deepEqual(own.steps.filter(x => x.startsWith('start')), [])
     t.s.runner.stop('C1:5.5'); own.s.runner.stop('C2:5.5')
+  })
+  const inBackground = (...tasks: object[]) => ({ type: 'system', subtype: 'background_tasks_changed', tasks: [...tasks, { task_id: 'w1', task_type: 'monitor', description: 'watch', ambient: true }] })
+  const leavesTestsRunning = async (t: ReturnType<typeof setup>) => {
+    t.d.task('C1:5.5', t.task({ content: 'Task from Sam: merge it' }), 0)
+    await tick()
+    const run = t.sdk.runs[0]!
+    run.emit({ type: 'system', subtype: 'session_state_changed', state: 'running' })
+    run.emit(inBackground({ task_id: 'b1', task_type: 'local_bash', description: 'npm test' }))
+    run.emit({ type: 'result', total_cost_usd: 1 })
+    run.emit({ type: 'system', subtype: 'session_state_changed', state: 'idle' })
+    await tick()
+    return run
+  }
+  test('a task whose turn left a command running has not ended until the turn that command wakes has', async () => {
+    const t = setup(), run = await leavesTestsRunning(t)
+    assert.deepEqual([t.turns.map(x => [x[1], x[3]]), t.ended], [[[['Task from Sam: merge it'], true]], []])
+    run.emit(inBackground())
+    run.emit({ type: 'system', subtype: 'session_state_changed', state: 'running' })
+    run.emit({ type: 'result', total_cost_usd: 2 })
+    run.emit({ type: 'result', total_cost_usd: 3 })
+    await tick()
+    assert.deepEqual(t.ended, [['Task from Sam: merge it']])
+    t.s.runner.stop('C1:5.5')
+    assert.equal(t.ended.length, 1)
+  })
+  test('a session closed while a command still runs ends the task that waits for it', async () => {
+    const t = setup()
+    await leavesTestsRunning(t)
+    t.s.runner.stop('C1:5.5')
+    assert.deepEqual(t.ended, [['Task from Sam: merge it']])
+  })
+  test('a session whose process dies while a command still runs ends the task that waits for it', async () => {
+    const t = setup(), run = await leavesTestsRunning(t)
+    run.end()
+    await tick()
+    assert.deepEqual(t.ended, [['Task from Sam: merge it']])
+    t.s.runner.stop('C1:5.5')
   })
   test('a task sent between a turn\'s result and its idle state ends as done at the result of the turn the CLI started it in', async () => {
     const t = setup()
@@ -1154,6 +1194,7 @@ describe('Kage sessions on the Agent SDK', () => {
     await tick()
     assert.deepEqual(t.drops, [['C1:5.5', ['Task from Ryu: and the summary'], '']])
     assert.ok(t.turns.some(([, tasks, , done]) => done && tasks.includes('Task from Ryu: and the summary')))
+    assert.deepEqual(t.ended[0], ['Task from Ryu: and the summary'])
     run.emit({ type: 'system', subtype: 'session_state_changed', state: 'idle' })
     await tick()
     assert.equal(t.sdk.runs.flatMap(r => r.said).filter(x => String(x).includes('and the summary')).length, 1)
