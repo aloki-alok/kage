@@ -44,7 +44,7 @@ export function replyTool(c: ToolContext): KageTool {
       const origin = turnOrigin(c)
       const toDm = a.private === true || a.channel === c.o.botDm()
       if (toDm && origin === 'mac') return appReply(c, a)
-      if (a.private && origin && origin !== 'mac' && origin !== c.o.botDm() && c.o.ownerChannel?.() === 'app') return { text: IN_APP }
+      if (a.private && origin && origin !== 'mac' && origin !== c.o.botDm() && c.o.ownerChannel?.() === 'app') return keepPlainAsk(c, a, key)
       if (!a.private && !c.taskChannels.has(a.channel)) return { isError: true, text: 'refused: no task came from that channel; use private=true' }
       const refusal = replyRefusal(c, a, key, dmLinkHeld)
       if (refusal) return { isError: true, text: refusal }
@@ -123,12 +123,22 @@ function offSlackReply(c: ToolContext, a: ReplyArgs, key: string) {
 
 function appReply(c: ToolContext, a: ReplyArgs): Result {
   const chat = c.o.turn?.().findLast(t => t.meta.channel === 'mac')?.meta.thread_ts ?? (a.channel === 'mac' ? a.thread_ts : undefined)
-  const ask = a.waiting_on?.trim() === 'owner' ? a.waiting?.trim() : undefined
+  const ask = ownerAsk(a)
   if (!chat || !ask) return { text: IN_APP }
   const key = askThread({ channel: 'mac', thread_ts: chat }, c.o.botDm())
   if (alreadyWaiting(c, key, ask)) return { text: IN_APP }
   for (const old of openWaiting(c.ledger('waiting')).filter(i => i.thread === key && i.app)) c.append('waiting', appWaitingRow('expired', key, old.what))
   c.append('waiting', appWaitingRow('open', key, ask, offeredOptions(a)))
+  return { text: IN_APP }
+}
+
+const ownerAsk = (a: ReplyArgs) => a.waiting_on?.trim() === 'owner' ? a.waiting?.trim() : undefined
+
+function keepPlainAsk(c: ToolContext, a: ReplyArgs, key: string): Result {
+  const ask = ownerAsk(a)
+  if (!ask) return { text: IN_APP }
+  if (!ownerMayBeAsked(c.ledger('waiting'), key, Date.now())) return { isError: true, text: ASKED_OWNER_ALREADY }
+  if (!alreadyWaiting(c, key, ask)) c.append('waiting', withOptions(['open', key, c.links.get(key) ?? '', ask], offeredOptions(a)))
   return { text: IN_APP }
 }
 

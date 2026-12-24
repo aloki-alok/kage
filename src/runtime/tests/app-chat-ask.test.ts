@@ -4,7 +4,7 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { WebClient } from '@slack/web-api'
-import { answeredAsk, waitingRows } from '../../core/ledgers.ts'
+import { answeredAsk, openWaiting, waitingRows } from '../../core/ledgers.ts'
 import type { Task } from '../../core/task.ts'
 import { openLedgers } from '../ledger.ts'
 import { sessionTools } from '../kage-tools.ts'
@@ -164,5 +164,33 @@ describe('a question Kage asks in an app chat', () => {
     const meta = threadMeta({ store: openStore(':memory:'), ledgers: s.ledgers, known: () => true, end: () => {}, erase: () => {}, live: () => false, kageletsAt: () => [], ownerChat: () => undefined })
     meta.command({ key: 'mac:m1', action: 'archive' })
     assert.deepEqual(s.cards(), [{ thread: 'mac:m2', what: 'Deploy it?' }])
+  })
+})
+
+describe('a private ask from a Slack thread, with the app as the owner channel', () => {
+  const app = () => session(undefined, 'app')
+  const privately = (s: ReturnType<typeof session>, question: string, more: Record<string, unknown> = {}) =>
+    s.reply({ channel: 'C1', thread_ts: '5.5', private: true, text: question, waiting: question, waiting_on: 'owner', ...more })
+
+  test('stores the plain question and its answers, never a kind, a reach or a draft, and posts nothing', async () => {
+    const s = app()
+    s.slackSays('C1', '5.5')
+    await privately(s, 'Read the prod db?', { options: ['Yes', 'No'], kind: 'prod-read', reach: 'db.example.test', draft: 'Sure, go ahead.', draft_like: 'Sure' })
+    assert.deepEqual(openWaiting(s.ledgers.text('waiting')).map(({ when: _, ...item }) => item),
+      [{ thread: 'C1:5.5', link: '#ops', what: 'Read the prod db?', options: ['Yes', 'No'] }])
+    assert.doesNotMatch(s.ledgers.text('waiting'), /prod-read|db\.example|go ahead/)
+    assert.deepEqual(s.posts, [])
+  })
+
+  test('keeps the Slack rules: only the owner is waited on, and they are asked once a day', async () => {
+    const s = app()
+    s.slackSays('C1', '5.5')
+    await privately(s, 'Sam checks it', { waiting_on: 'UTEAM0001' })
+    assert.deepEqual(s.cards(), [])
+    await privately(s, 'Merge it?')
+    s.slackSays('C1', '5.5')
+    const again = await privately(s, 'Deploy it?')
+    assert.match(again.text, /you already asked the owner once/)
+    assert.deepEqual(s.cards(), [])
   })
 })
