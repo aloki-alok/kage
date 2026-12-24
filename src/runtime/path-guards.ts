@@ -36,6 +36,12 @@ const asCommand = (c: string) => new RegExp(String.raw`(?:^|[\s;&|(\x60])${escap
 const OWNER_WRITE_COMMAND = new RegExp(AT_COMMAND + String.raw`(?:(?:-u|--unset)\s+\S+\s+|\w+=\S*\s+|-\S+\s+)*(?:(?:\S*\/)?(?:kage|setup\.sh)\s+(?:tell|relay|stop|attach|call|reload|restart|add|remove|trust\s+revoke|thread\s+(?:send|attach|stop)|kagelet\s+(?:start|stop|add)|config\s+reload|person\s+(?:add|rm)|post|away|schedule\s+(?:add|rm|pause-all|resume-all|pause|resume|tune))|(?:\S*\/)?node\s+(?:-\S+\s+)*\S*src\/cli\/(?:(?:tell|relay|stop|attach|call|reload|quiet|registry|post|away|schedule)\.ts|trust\.ts\s+revoke))(?=$|[\s;&|)\x60])`)
 const kageWriteRefusal = (tool: string, input: Record<string, unknown>) => tool === 'Bash' && typeof input.command === 'string' && OWNER_WRITE_COMMAND.test(plainShell(input.command))
   ? "The kage commands that act as the owner (thread send, thread attach, thread stop, kagelet start, kagelet stop, kagelet add, person add, person rm, config reload, post, away, schedule add, rm, pause, resume and tune, relay, stop, call, restart, trust revoke, and their old names) run only in the owner's own terminal. Say what you wanted done, and the owner runs it." : undefined
+const INSTALLED_CORE = /(?:~|\$\{?HOME\}?|\/(?:Users|home)\/[^/\n]+)\/Library\/Application Support\/Kage(?![\w-])/i
+const CORE_CLOSED = `The installed copy of Kage, in Application Support, is closed to every session, the owner's too: it is the code Kage runs. Only the Mac app changes it.`
+function coreRefusal(tool: string, input: Record<string, unknown>): string | undefined {
+  const said = tool === 'Bash' ? String(input.command ?? '').replace(/['"\\]/g, '') : CONFIG_WRITES.has(tool) ? String(input.file_path ?? input.notebook_path ?? '') : ''
+  return INSTALLED_CORE.test(said) ? CORE_CLOSED : undefined
+}
 function secretCommandRefusal(tool: string, input: Record<string, unknown>, envFile: string): string | undefined {
   if (tool !== 'Bash' || typeof input.command !== 'string') return
   let commands: string[]
@@ -140,5 +146,5 @@ export function agentReadRefusal(tool: string, input: { file_path?: string; path
 }
 export function toolRefusal(tool: string, input: Record<string, unknown>, sender: string | undefined, o: { ownerMemory: string; envFile: string; sharedTools?: readonly string[]; side?: boolean }): string | undefined {
   return guestToolRefusal(tool, sender) ?? agentToolRefusal(tool, sender) ?? agentReadRefusal(tool, input as { file_path?: string }, sender) ?? privateToolRefusal(tool, sender) ?? voiceToolRefusal(tool, sender) ?? mcpToolRefusal(tool, sender, o.sharedTools) ?? slackSendRefusal(tool)
-    ?? ownerMemoryRefusal(tool, input as { file_path?: string }, o.ownerMemory, sender, undefined, undefined, o.side) ?? kageWriteRefusal(tool, input) ?? secretCommandRefusal(tool, input, o.envFile) ?? configRefusal(tool, input, sender, o.envFile)
+    ?? ownerMemoryRefusal(tool, input as { file_path?: string }, o.ownerMemory, sender, undefined, undefined, o.side) ?? kageWriteRefusal(tool, input) ?? coreRefusal(tool, input) ?? secretCommandRefusal(tool, input, o.envFile) ?? configRefusal(tool, input, sender, o.envFile)
 }

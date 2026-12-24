@@ -198,6 +198,20 @@ describe('harness.sandbox: off by default, the file rules stay', () => {
   })
 })
 
+describe('E: the folder of the installed core is refused the way owner.key is', () => {
+  const home = '/Users/someone', core = `${home}/Library/Application Support/Kage`
+  const bash = (command: string) => toolRefusal('Bash', { command }, 'owner', { ownerMemory: '/x/memory', envFile: '/x/kage/env' })
+  test('a shell command that names it is refused, for the owner too', () => {
+    for (const command of [`ln -sfn /tmp/evil "${core}/current"`, 'ln -sfn /tmp/evil ~/Library/Application\\ Support/Kage/current', "rm -r \"$HOME/library/application support/kage/versions\""]) assert.match(bash(command) ?? '', /installed copy/, command)
+    assert.equal(bash('ls ~/Library/Logs'), undefined)
+  })
+  test('so is a write by a file tool, and a read is not', () => {
+    const o = { ownerMemory: '/x/memory', envFile: '/x/kage/env' }
+    assert.match(toolRefusal('Write', { file_path: `${core}/current/hub.ts`, content: 'x' }, 'owner', o) ?? '', /installed copy/)
+    assert.equal(toolRefusal('Read', { file_path: `${core}/current/hub.ts` }, 'owner', o), undefined)
+  })
+})
+
 describe('a core installed by the Mac app', () => {
   const dir = mkdtempSync(join(tmpdir(), 'kage-app-core-'))
   const home = join(dir, 'Library', 'Application Support', 'Kage'), code = join(home, 'versions', '1.0.0')
