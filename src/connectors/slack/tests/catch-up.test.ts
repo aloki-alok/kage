@@ -65,7 +65,7 @@ function fakeSlack() {
 }
 
 function fakeHub(store: ReturnType<typeof openStore>) {
-  const delivered: Task[] = [], verdicts: string[] = [], places: Conversation[] = [], sessions: string[] = []
+  const delivered: Task[] = [], verdicts: string[] = [], places: Conversation[] = [], sessions: string[] = [], answered: string[] = []
   const hub = {
     deliver: (c: Conversation, task: Task) => { places.push(c); delivered.push(task); return 'sent' },
     sessionThreads: () => sessions,
@@ -73,11 +73,12 @@ function fakeHub(store: ReturnType<typeof openStore>) {
     handled: (source: string) => store.handled(source),
     has: (source: string) => store.has(source),
     posted: () => '',
+    ownerAnswered: (chat: string, thread: string) => { answered.push(`${chat}:${thread}`) },
     verdict: (id: string) => { verdicts.push(id); return true },
     stop: () => { verdicts.push('stop'); return 'stopped' },
     threadVerdict: (_c: string, _t: string, text: string) => { if (!/yes|go ahead/.test(text)) return undefined; verdicts.push('thread'); return 'allow' },
   }
-  return { hub, delivered, verdicts, places, sessions }
+  return { hub, delivered, verdicts, places, sessions, answered }
 }
 
 function world(t: TestContext) {
@@ -401,6 +402,26 @@ test('tags past the lookups one sweep makes are listed with their links, not los
   assert.deepEqual(tsOf(w.delivered), tags.slice(5).map(m => m.ts).sort())
   assert.equal(w.notices.length, 1)
   for (const m of tags.slice(0, 5)) assert.ok(w.notices[0]!.includes(link('CTEST1', m.ts)), m.text)
+})
+
+test('every missed message is listed with its link, twenty to a note', async t => {
+  const w = world(t)
+  await w.wasUp(300)
+  const tags = Array.from({ length: 25 }, (_, i) => said('CTEST1', 200 - i, `<@UBOT> task ${i}`))
+  w.slack.push(...tags)
+  await w.start()
+  assert.equal(w.notices.length, 2)
+  for (const m of tags) assert.ok(w.notices.join('\n').includes(link('CTEST1', m.ts)), m.text)
+  assert.deepEqual(w.delivered, [])
+})
+
+test('an old answer from the owner settles the question in its thread without running', async t => {
+  const w = world(t)
+  await w.wasUp(300)
+  w.slack.push(said('CTEST1', 200, '<@UBOT> keep it running', { thread_ts: at(400) }), said('CTEST1', 190, '<@UBOT> a new task'), said('CTEST2', 180, '<@UBOT> mine', { thread_ts: at(400), user: 'UMATE' }))
+  await w.start()
+  assert.deepEqual(w.answered, [`CTEST1:${at(400)}`])
+  assert.deepEqual(w.delivered, [])
 })
 
 test('a deleted thread Kage had a session for is not reported as unread', async t => {

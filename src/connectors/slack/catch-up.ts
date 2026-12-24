@@ -17,7 +17,7 @@ const LINKS = 20
 const COMMAND = /^(?:stop(?: now)?|status)[\s.!]*$/i
 
 type Options = Reader & {
-  saved?: Saved; hub: Reader['hub'] & Pick<Inbox, 'take'>
+  saved?: Saved; hub: Reader['hub'] & Pick<Inbox, 'take'> & { ownerAnswered?(chat: string, thread: string): void }
   card(m: SlackMessage): string | undefined
   run(m: SlackMessage): Promise<void>
   notify(text: string): Promise<boolean>
@@ -55,8 +55,11 @@ async function act(o: Options, found: Found[]): Promise<Found[]> {
 async function tell(o: Options, store: Saved, missed: Found[], partial: Source[]) {
   const unsaid = partial.filter(s => !store.load(toldPartial(s)))
   if (!missed.length && !unsaid.length) return
-  const links = await Promise.all(missed.slice(-LINKS).map(f => linkOf(o, f)))
-  void o.notify(ownerLines.missedMessages(links.filter(Boolean), missed.length, !!unsaid.length))
+  for (let i = 0; i < Math.max(missed.length, 1); i += LINKS) {
+    const some = missed.slice(i, i + LINKS), links = await Promise.all(some.map(f => linkOf(o, f)))
+    void o.notify(ownerLines.missedMessages(links.filter(Boolean), some.length, !!unsaid.length && i + LINKS >= missed.length))
+  }
+  for (const { message: m } of missed) if (m.user === o.ids.owner && m.thread_ts && m.thread_ts !== m.ts) o.hub.ownerAnswered?.(m.channel, m.thread_ts)
   for (const s of unsaid) store.save(toldPartial(s), true)
   for (const f of missed) o.hub.take(sourceOf(f.message), 'slack', null)
 }

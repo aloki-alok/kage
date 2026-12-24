@@ -42,6 +42,7 @@ export type Hub = {
   sent?(kind: string, channel: string): void
   noted?(text: string): void
   ownerWrote?(chat: string, thread: string, text: string): void
+  ownerAnswered?(chat: string, thread: string): void
   ownerSpoke?(at: number): void
   mention?(e: MentionEvent): void
   threadVerdict?(chat: string, thread: string, text: string, tagged?: boolean): 'allow' | 'deny' | undefined
