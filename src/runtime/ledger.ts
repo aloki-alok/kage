@@ -126,10 +126,13 @@ export function runEvents(l: Pick<Ledgers, 'event'>, newId: () => string, clock 
 
 export function costRecorder(l: Pick<Ledgers, 'add' | 'text'>) {
   const totals = lastTotals(l.text('costs'))
-  return (key: string, total: number, resumed: boolean, tokens?: Tokens) => {
-    const usd = turnCost(totals.get(key), total, resumed)
+  const sessions = new Map<string, string | undefined>()
+  return (key: string, total: number, resumed: boolean, tokens?: Tokens, session?: string) => {
+    const startedNew = !resumed && session !== undefined && sessions.get(key) !== session
+    const usd = turnCost(startedNew ? undefined : totals.get(key), total, resumed)
     if (usd === undefined) return undefined
     totals.set(key, total)
+    sessions.set(key, session)
     l.add('costs', [key, String(usd), String(total), ...tokens ? [tokens.input, tokens.cacheWrite, tokens.cacheRead, tokens.output, tokens.who, ...tokens.model ? [tokens.model] : []].map(String) : []])
     return usd
   }

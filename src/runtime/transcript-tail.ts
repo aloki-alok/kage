@@ -43,3 +43,38 @@ export function linesBefore(file: string, end: number, o: { span: number; most: 
     if (got.lines.length || start === 0 || width >= o.most) return got
   }
 }
+
+export function tailLines(file: string, bytes: number): string[] {
+  let size = 0
+  try { size = statSync(file).size } catch { return [] }
+  return linesIn(file, Math.max(0, size - bytes), size).lines
+}
+
+const LONGEST_LINE = 64 * 1024 * 1024
+const typedByPerson = (line: Buffer) => !line.includes('"type":"tool_result"') || line.includes('"type":"text"')
+
+function personLinesIn(buf: Buffer): string[] {
+  const found: string[] = []
+  for (let at = buf.indexOf('"type":"user"'); at >= 0;) {
+    const next = buf.indexOf(10, at), end = next < 0 ? buf.length : next
+    const line = buf.subarray(buf.lastIndexOf(10, at) + 1, end)
+    if (typedByPerson(line)) found.push(line.toString('utf8'))
+    at = buf.indexOf('"type":"user"', end)
+  }
+  return found
+}
+
+export function personLines(file: string, chunk = 8 * 1024 * 1024): string[] {
+  let fd: number
+  try { fd = openSync(file, 'r') } catch { return [] }
+  try {
+    const found: string[] = [], buf = Buffer.alloc(chunk)
+    let rest: Buffer = Buffer.alloc(0)
+    for (let n = readSync(fd, buf, 0, chunk, null); n > 0; n = readSync(fd, buf, 0, chunk, null)) {
+      const data = Buffer.concat([rest, buf.subarray(0, n)]), whole = data.lastIndexOf(10) + 1
+      for (const line of personLinesIn(data.subarray(0, whole))) found.push(line)
+      rest = data.length - whole > LONGEST_LINE ? Buffer.alloc(0) : data.subarray(whole)
+    }
+    return [...found, ...personLinesIn(rest)]
+  } finally { closeSync(fd) }
+}
