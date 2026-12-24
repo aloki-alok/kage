@@ -5,11 +5,8 @@ import { notificationChat, notify, setBadge } from '../host/alerts.ts';
 import { alertBaseline, alertsBetween, badgeCount, noteAlert, runnerAlert } from '../hub-client/alerts.ts';
 import { noticePlan } from '../hub-client/notify-plan.ts';
 import { Shell } from '../design/Shell.tsx';
-import { Kbd } from '../design/Button.tsx';
 import { Banner, EmptyState, Skeleton } from '../design/Feedback.tsx';
-import { CommandChip } from '../design/CommandChip.tsx';
 import { DownState } from '../design/DownState.tsx';
-import { copyText } from '../host/prefs.ts';
 import { fetchHealth, type Health, type Runner } from '../hub-client/health.ts';
 import { holdReload, openLive } from '../hub-client/live.ts';
 import { MAIN_ROW, chatKeyOf, nextWait, readSidebar, rowId, waitRow, waitsOf, type Sidebar, type Wait } from '../hub-client/sidebar.ts';
@@ -33,19 +30,19 @@ import type { SideRow } from '../hub-client/sidebar.ts';
 import { commandKey, onMac } from '../host/keys.ts';
 import { useSideLayout } from './useSideLayout.ts';
 import styles from './App.module.css';
-import { APP_GONE, SIGNED_OUT, wentWrong } from '../hub-client/words.ts';
+import { APP_GONE, REOPEN, SIGNED_OUT, wentWrong } from '../hub-client/words.ts';
 import { StartKage } from './StartKage.tsx';
 
 export function Body({ health, trouble, checking, onRetry }: { health: Health | undefined; trouble?: string; checking: boolean; onRetry: () => void }) {
   if (!health) return <Skeleton lines={[55, 0, 95, 88, 92, 60]} />;
   switch (health.kind) {
     case 'signed-out':
-      return <EmptyState glyph="hi" lead="Open Kage again">Quit the Kage app and open it. In a browser, run <Kbd>kage app</Kbd>.</EmptyState>;
+      return <EmptyState glyph="hi" lead="Open Kage again">{REOPEN}</EmptyState>;
     case 'hub-down':
     case 'closed':
       return health.kind === 'hub-down'
         ? <DownState title="Kage isn't running" line="Your chats are saved. Press Start Kage to carry on." chip={<StartKage onStarted={onRetry} />} checking={checking} onRetry={onRetry} />
-        : <DownState title="Kage stopped" line="Quit the Kage app and open it again. In a browser, run this in Terminal." chip={<CommandChip command="kage app" copy={copyText} />} checking={checking} onRetry={onRetry} />;
+        : <DownState title="Kage stopped" line={REOPEN} checking={checking} onRetry={onRetry} />;
     case 'failed':
       return <div className={styles.banner}><Banner onRetry={onRetry} retrying={checking}>{wentWrong(health.status)}</Banner></div>;
     case 'ready':

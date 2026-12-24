@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { appWords, wentWrong } from '../words.ts'
+import { APP_GONE, SIGNED_OUT, appWords, wentWrong } from '../words.ts'
 import { RUNNER_FIXES } from '../../../src/core/runner-health.ts'
 import { namesTerminal } from '../../../src/core/terminal-words.ts'
 
@@ -18,4 +18,11 @@ test('an unknown failure names its number and where to look', () => {
 test('a sign-in or model fix worded for a terminal is said as what to press', () => {
   for (const fix of Object.values(RUNNER_FIXES)) assert.equal(namesTerminal(appWords(fix)), false, fix)
   assert.match(appWords(RUNNER_FIXES['signed-out']), /Sign in to Claude/)
+})
+
+test('a stopped or signed out app says to reopen the app, and that a browser page cannot start Kage', () => {
+  for (const said of [APP_GONE, SIGNED_OUT]) {
+    assert.equal(namesTerminal(said), false, said)
+    assert.match(said, /Quit the Kage app and open it again\. A browser page cannot start Kage by itself\./)
+  }
 })

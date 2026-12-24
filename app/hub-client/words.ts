@@ -1,4 +1,4 @@
-const REOPEN = 'Quit Kage and open it again. In a browser, run kage app.';
+export const REOPEN = 'Quit the Kage app and open it again. A browser page cannot start Kage by itself.';
 const CHECK = 'Open Settings, then Kage, and press Check.';
 
 export const APP_GONE = `The app stopped. ${REOPEN}`;
