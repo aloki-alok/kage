@@ -64,7 +64,7 @@ export type SdkOptions = {
   onBlocked?: (key: string, turn: Task[], category: string | null) => void
   onDropped?: (key: string, turn: Task[], reason: string, kind: string) => void
   onTurn?: (key: string, tasks: Task[], limit?: Limit, done?: true) => void
-  onEnded?: (tasks: Task[]) => void
+  onEnded?: (tasks: Task[], unsaid?: string) => void
   onCut?: (tasks: Task[], why: Cut, cause?: RunnerCause) => void
   grantOf?: (key: string) => string[] | undefined; allowOf?: (key: string) => string[]; reviewHeld?: (key: string, command: string) => Promise<Review>
   onTool?: (key: string, tool: string, refused?: string) => void

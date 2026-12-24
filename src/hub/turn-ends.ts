@@ -3,17 +3,19 @@ import { unanswered } from '../core/ledgers.ts'
 import { ownerLines } from '../core/messages.ts'
 import type { Task } from '../core/task.ts'
 import { CATCH_UP } from '../core/cron.ts'
-import { RESUME_NOTE } from '../core/unfinished.ts'
+import { NOTHING_POSTED_NOTE, RESUME_NOTE } from '../core/unfinished.ts'
 import type { OpenTurn } from '../runtime/open-turns.ts'
 import { cutLine, type Cut } from '../core/unfinished.ts'
 import type { RunnerCause } from '../core/runner-health.ts'
 
 type Marks = { seen: (t: Task) => void; cut: (t: Task) => void; stopped: (t: Task) => void }
-type Options = { jobRan: (id: string, ok: boolean) => void; marks: Marks; posted: () => string; say: (t: Task, text: string) => void; tellOwner: (text: string) => void }
+type Options = { wake: (key: string, t: Task) => void; jobRan: (id: string, ok: boolean) => void; marks: Marks; posted: () => string; say: (t: Task, text: string) => void; tellOwner: (text: string) => void }
 
 type Resume = { known: (key: string) => boolean; send: (key: string, t: Task) => string }
 
 const asked = (t: Task) => !!t.origin.ts && !t.scheduled
+
+const awaitsWords = (t: Task) => asked(t) && answersInThread(t) && !t.nudged && !t.job && !t.need && !t.handoff && !t.asOwner && !(t.agent && !t.agent.person)
 
 export function turnEnds(o: Options) {
   const tell = (t: Task, why: Cut, cause: RunnerCause | undefined, told: Set<string>) => {
@@ -42,9 +44,12 @@ export function turnEnds(o: Options) {
         else if (to.send(key, { ...task, content: RESUME_NOTE, resumed: true, replayed: true }) === 'failed') cut([task], 'restarted')
       }
     },
-    ended(tasks: Task[]) {
+    ended(tasks: Task[], unsaid?: string) {
       jobs(tasks, true)
-      for (const t of unanswered(tasks, o.posted())) if (answersInThread(t)) o.marks.seen(t)
+      const quiet = unanswered(tasks, o.posted()).filter(answersInThread)
+      const last = unsaid === undefined ? undefined : quiet.findLast(awaitsWords)
+      for (const t of quiet) if (t !== last) o.marks.seen(t)
+      if (last) o.wake(unsaid!, { ...last, content: NOTHING_POSTED_NOTE, nudged: true, replayed: true })
     },
   }
 }

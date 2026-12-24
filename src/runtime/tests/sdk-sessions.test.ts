@@ -44,6 +44,7 @@ function setup(o: { profile?: true; saved?: Record<string, string>; transcript?:
   const tools: [string, string, string | undefined][] = []
   const ended: string[][] = []
   const cuts: [string[], string, string | undefined][] = []
+  const silent: (string | undefined)[] = []
   const posts: string[] = []
   const steps: string[] = []
   const slack = {
@@ -90,7 +91,7 @@ function setup(o: { profile?: true; saved?: Record<string, string>; transcript?:
     onDropped: (key, turn, reason) => { drops.push([key, turn.map(t => t.content), reason]) },
     onCheckAnswer: (key, id, at) => answers.push([key, id, at].join(' ')),
     onTurn: (key, tasks, limit, done) => { turns.push([key, tasks.map(t => t.content), limit, done]) },
-    onEnded: tasks => { ended.push(tasks.map(t => t.content)) },
+    onEnded: (tasks, unsaid) => { ended.push(tasks.map(t => t.content)); silent.push(unsaid) },
     onCut: (tasks, why, cause) => { cuts.push([tasks.map(t => t.content), why, cause]) },
     onTool: (key, tool, refused) => { tools.push([key, tool, refused]) },
     steps: { started: (key, id, command, who) => { steps.push(`start ${key} ${id} ${who} ${command}`) }, ended: (key, id) => { steps.push(`end ${key} ${id ?? 'all'}`) } },
@@ -103,7 +104,7 @@ function setup(o: { profile?: true; saved?: Record<string, string>; transcript?:
     origin: { channel: o.channel ?? 'C1', ts: '5.5' },
   })
   const idOf = (text: string) => cardAt(openLedgers(dir).text('posted'), 'DBOT', `9.${posts.lastIndexOf(text) + 1}`)!
-  return { answers, sdk, posts, d, s, task, idOf, approvals, live, results, tokens, blocks, drops, turns, ended, cuts, call, servers, tools, keysDropped, steps }
+  return { answers, sdk, posts, d, s, task, idOf, approvals, live, results, tokens, blocks, drops, turns, ended, cuts, silent, call, servers, tools, keysDropped, steps }
 }
 
 async function kageTools(run: { options: any }) {
@@ -2241,4 +2242,26 @@ describe('a turn that failed or was cut is told apart from one that ended', () =
     assert.deepEqual(t.ended, [])
     t.s.runner.stop('C1:5.5')
   })
+})
+
+describe('a turn that ends with closing text and nothing posted says so', () => {
+  const use = (name: string, isError?: true) => [
+    { type: 'assistant', parent_tool_use_id: null, message: { content: [{ type: 'tool_use', id: 'u1', name, input: {} }] } },
+    { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'u1', ...isError && { is_error: true } }] } },
+  ]
+  const endsWith = async (frames: object[], result: object) => {
+    const t = setup()
+    t.d.task('C1:5.5', t.task({ content: 'Task from Sam: how many?' }), 0)
+    await tick()
+    for (const m of [...frames, { type: 'result', total_cost_usd: 1, subtype: 'success', ...result }]) t.sdk.runs[0]!.emit(m)
+    await tick()
+    t.s.runner.stop('C1:5.5')
+    return t.silent
+  }
+  test('closing text with no post names the thread', async () => assert.deepEqual(await endsWith([], { result: 'There are 12.' }), ['C1:5.5']))
+  test('a reply, edit, file or canvas that went through is an answer', async () => {
+    for (const name of ['mcp__kage__reply', 'mcp__kage__edit_message', 'mcp__kage__send_file', 'mcp__kage__edit_canvas']) assert.deepEqual(await endsWith(use(name), { result: 'Done.' }), [undefined])
+  })
+  test('a post that was refused is not an answer', async () => assert.deepEqual(await endsWith(use('mcp__kage__reply', true), { result: 'There are 12.' }), ['C1:5.5']))
+  test('no closing text is silence on purpose', async () => assert.deepEqual(await endsWith([], { result: '  ' }), [undefined]))
 })

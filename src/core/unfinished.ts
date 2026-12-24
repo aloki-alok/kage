@@ -4,6 +4,8 @@ export type Cut = 'failed' | 'stopped' | 'closed' | 'restarted' | 'unread'
 
 export const RESUME_NOTE = 'You were cut off by a restart. Check what already ran before you go on. Do not repeat a send, a post or a deploy that already happened. The request is earlier in this session. If you cannot see it, say so in the thread and ask for it again.'
 
+export const NOTHING_POSTED_NOTE = 'Nothing was posted in the thread for the request above, and your closing text is shown to no one. If it is an answer, post it with the reply tool, leaving out anything meant only for the owner. If silence was right, end again.'
+
 const CHECK = 'Ask me to check what already ran.'
 const WHAT_ENDED = {
   closed: 'the session closed while work was still running',

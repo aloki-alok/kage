@@ -12,12 +12,14 @@ function hub(posted = '') {
   const marks: string[] = [], said: string[] = [], told: string[] = []
   const mark = (name: string) => (t: Task) => { marks.push(`${name} ${t.origin.ts}`) }
   const ran: string[] = []
+  const woken: [string, Task][] = []
   const ends = turnEnds({
     jobRan: (id, ok) => ran.push(`${id} ${ok}`),
+    wake: (key, t) => { woken.push([key, t]) },
     marks: { seen: mark('seen'), cut: mark('cut'), stopped: mark('stopped') }, posted: () => posted,
     say: (t, text) => said.push(`${t.meta.thread_ts} ${text}`), tellOwner: text => told.push(text),
   })
-  return { ends, marks, said, told, ran }
+  return { ends, marks, said, told, ran, woken }
 }
 
 test('a finished turn nobody answered is marked seen', () => {
@@ -79,4 +81,22 @@ test('a job run counts as good when its turn ends and bad when it is cut, but no
   h.ends.cut([run], 'failed')
   h.ends.cut([run], 'stopped')
   assert.deepEqual(h.ran, ['abc true', 'abc false'])
+})
+
+test('an asked turn that wrote an answer and posted nothing wakes its session once, then is left alone', () => {
+  const h = hub()
+  h.ends.ended([task('5.500'), task('6.000')], 'C0TEST1:5.000')
+  assert.deepEqual(h.woken.map(([key, t]) => [key, t.origin.ts, t.nudged, t.replayed]), [['C0TEST1:5.000', '6.000', true, true]])
+  assert.match(h.woken[0]![1].content, /^Nothing was posted/)
+  assert.deepEqual(h.marks, ['seen 5.500'])
+  h.ends.ended([h.woken[0]![1]], 'C0TEST1:5.000')
+  assert.deepEqual([h.woken.length, h.marks], [1, ['seen 5.500', 'seen 6.000']])
+})
+
+test('no wake for a job, a scheduled run, a followed conversation, another app, or a turn already answered', () => {
+  const h = hub()
+  h.ends.ended([task('', { scheduled: true, job: 'a' }), task('6.000', { asOwner: 'thread' }), task('7.000', { agent: { app: 'A0TEST1' } }), task('8.000', {}, 'whatsapp')], 'k')
+  const answered = hub('2026-12-10T10:00:00Z\tC0TEST1\t9.500\tbot\tC0TEST1:5.000\n')
+  answered.ends.ended([task('9.000')], 'k')
+  assert.deepEqual([h.woken, answered.woken], [[], []])
 })

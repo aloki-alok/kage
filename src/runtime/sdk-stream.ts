@@ -17,7 +17,7 @@ export type Live = {
   sawState: boolean; unseen: boolean
   send: (m: ToSession) => void; connect: () => void; reopen: (carried: SDKUserMessage[]) => void
 }
-type Turn = { blocked: boolean; cause?: RunnerCause; started?: string; limit?: Limit['kind']; resetsAt?: number; window?: string }
+type Turn = { blocked: boolean; posting: Set<string>; spoke?: true; cause?: RunnerCause; started?: string; limit?: Limit['kind']; resetsAt?: number; window?: string }
 
 export const HOOK_ENDINGS = ['blocked_by_hook', 'stopped_by_hook', 'dropped_by_hook', 'not_passed_on', 'no_verdict']
 const ownerAgain = (t: Task): Task => ({ ...t, content: `${OWNER_AGAIN}\n${t.content}` })
@@ -31,7 +31,7 @@ function sendAgain(live: Live) {
 }
 
 export async function follow(h: Hub, live: Live) {
-  const t: Turn = { blocked: false }
+  const t: Turn = { blocked: false, posting: new Set() }
   try {
     for await (const m of live.q as AsyncIterable<SDKMessage>) {
       live.s.last = Date.now()
@@ -41,6 +41,7 @@ export async function follow(h: Hub, live: Live) {
       onLimit(t, m)
       onRefused(h, t, m)
       onToolResults(h, live, m)
+      onPost(t, m)
       if (m.type === 'result') onResult(h, live, t, m)
     }
   } catch (e) {
@@ -53,6 +54,16 @@ export async function follow(h: Hub, live: Live) {
 function onToolResults({ o }: Hub, { key }: Live, m: SDKMessage) {
   if (m.type !== 'user' || !Array.isArray(m.message.content)) return
   for (const b of m.message.content) if (b.type === 'tool_result') o.steps?.ended(key, b.tool_use_id)
+}
+
+const POSTS = /^mcp__.+__(reply|post_as_kage|post_as_owner|message_people|edit_message|send_file|make_canvas|edit_canvas|\w*send_message|\w*add_reaction)$/
+
+function onPost(t: Turn, m: SDKMessage) {
+  if ((m.type !== 'assistant' && m.type !== 'user') || !Array.isArray(m.message.content)) return
+  for (const b of m.message.content) {
+    if (b.type === 'tool_use' && POSTS.test(b.name)) t.posting.add(b.id)
+    if (b.type === 'tool_result' && t.posting.delete(b.tool_use_id) && !b.is_error) t.spoke = true
+  }
 }
 
 function onState(live: Live, t: Turn, m: SDKMessage) {
@@ -107,7 +118,7 @@ function turnModel({ spent }: Hub, live: Live, used: Record<string, { costUSD: n
   return top ? { model: top[0] } : {}
 }
 
-export function tellEnded(o: Hub['o'], tasks: Task[]) { if (tasks.length) o.onEnded?.(tasks) }
+export function tellEnded(o: Hub['o'], tasks: Task[], unsaid?: string) { if (tasks.length) o.onEnded?.(tasks, unsaid) }
 export function tellCut(o: Hub['o'], tasks: Task[], why: Cut, cause?: RunnerCause) { if (tasks.length) o.onCut?.(tasks, why, cause) }
 
 function onResult(h: Hub, live: Live, t: Turn, m: Extract<SDKMessage, { type: 'result' }>) {
@@ -135,9 +146,9 @@ function onResult(h: Hub, live: Live, t: Turn, m: Extract<SDKMessage, { type: 'r
     if (done.length) o.onTurn?.(key, done, undefined, true)
     const over = endTurn(s.work, failed ? [] : done)
     if (failed) tellCut(o, [...done, ...over], 'failed', t.cause)
-    else tellEnded(o, over)
+    else tellEnded(o, over, m.subtype === 'success' && m.result?.trim() && !t.spoke ? key : undefined)
   }
-  t.cause = undefined
+  t.cause = t.spoke = undefined
   if (!live.sawState) { s.state = 'idle'; sendAgain(live) }
 }
 
