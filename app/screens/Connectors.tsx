@@ -1,4 +1,4 @@
-import { throughDoor } from '../host/door.ts';
+import { throughDoor } from '../hub-client/door.ts';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Shell, type SideParts } from '../design/Shell.tsx';
 import { IconTile, LogoTile } from '../design/Avatar.tsx';

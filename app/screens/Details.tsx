@@ -1,4 +1,4 @@
-import { throughDoor } from '../host/door.ts';
+import { throughDoor } from '../hub-client/door.ts';
 import { followUp } from '../hub-client/threads.ts';
 import { NextCheck } from './NextCheck.tsx';
 import { logoFor } from '../design/logos.ts';

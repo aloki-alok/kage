@@ -52,7 +52,7 @@ function history(past: Past, link: string | undefined) {
     later(act: () => void) { if (coming) waiting.push(act); else act(); },
     asked: () => coming > 0,
     arrived() {
-      if (coming && --coming === 0) for (const act of waiting.splice(0)) act();
+      if (coming && (coming -= 1) === 0) for (const act of waiting.splice(0)) act();
     },
     watch(heard: (now: PhoneNow) => void) {
       watchers.add(heard);

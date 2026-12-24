@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { throughDoor } from '../host/door.ts';
+import { throughDoor } from '../hub-client/door.ts';
 import styles from './App.module.css';
 
 export function ComputerOnly({ children }: { children: ReactNode }) {

@@ -5,7 +5,7 @@ import { newTitle } from '../hub-client/titles.ts';
 import type { SideRow } from '../hub-client/sidebar.ts';
 import { chatIcon, lookMenu } from './chat-look.ts';
 import { writePref } from '../host/prefs.ts';
-import { throughDoor } from '../host/door.ts';
+import { throughDoor } from '../hub-client/door.ts';
 import { phoneVerbs } from '../hub-client/phone-limits.ts';
 
 const LABEL: Record<ManageVerb, string> = { rename: 'Rename', pin: 'Pin to top', unpin: 'Unpin', mute: 'Mute', unmute: 'Unmute', archive: 'Archive', restore: 'Restore', delete: 'Delete for good', pause: 'Pause', resume: 'Resume', run: 'Run now' };

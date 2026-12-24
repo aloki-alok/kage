@@ -1,3 +1,5 @@
+import { there } from '../hub-client/computer.ts';
+import { throughDoor } from '../hub-client/door.ts';
 import { rowId, waitRow, type SideRow, type Sidebar, type Wait } from '../hub-client/sidebar.ts';
 
 export type PaletteItem = { id: string; group: string; label: string; hint?: string; shortcut?: string; run: () => void };
@@ -37,7 +39,7 @@ export function allPaletteItems(p: PaletteSources): PaletteItem[] {
     ...p.waits.flatMap(w => { const row = waitRow(w); return row ? [{ id: `wait:${w.id}`, group: 'Needs you', label: w.headline, hint: w.place, run: open(row) } satisfies PaletteItem] : []; }),
     ...chats.map(row => ({ id: `chat:${rowId(row)}`, group: 'Chats', label: row.title, hint: row.place, run: open(row) })),
     ...[...p.sidebar.kagelets, ...p.sidebar.jobs].map(row => ({ id: `auto:${rowId(row)}`, group: 'Automations', label: row.title, hint: row.kind === 'kagelet' ? 'Kagelet' : 'Job', run: open(row) })),
-    act('New chat in this Mac', '⌘N', p.onNewChat),
+    act(throughDoor ? 'New chat' : `New chat in ${there('this Mac')}`, '⌘N', p.onNewChat),
     act('Open Connectors', undefined, p.onConnectors),
     act('Open Settings', '⌘,', p.onSettings),
   ];

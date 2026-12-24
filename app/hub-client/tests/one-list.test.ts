@@ -78,3 +78,12 @@ test('a row Kage is working on says Working and is marked working, so the time f
   assert.equal(busy.working, true)
   assert.equal(idle.working, false)
 })
+
+test('on a phone an app chat names no place: its last line if the app has it, else nothing', () => {
+  const mac = { connector: 'mac', mark: 'mac', place: 'Mac' } as const
+  const rows = oneList(sidebar([chat('said', NOW, { ...mac, preview: 'Done. The report is in your files.' }), chat('quiet', NOW, mac), chat('s', NOW)]), { decisions: 0, now: NOW, seen: unseen, phone: true }).rows
+  const place = (key: string) => rows.find(r => r.row.key === key)!.place
+  assert.equal(place('said'), 'Done. The report is in your files.')
+  assert.equal(place('quiet'), '')
+  assert.equal(place('s'), 'In #support')
+})

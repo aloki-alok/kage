@@ -1,4 +1,5 @@
-import { throughDoor } from '../host/door.ts';
+import { there } from '../hub-client/computer.ts';
+import { throughDoor } from '../hub-client/door.ts';
 import { useState } from 'react';
 import { TALK_DEFAULTS } from '../../src/core/app-contract.ts';
 import { Button } from '../design/Button.tsx';
@@ -82,8 +83,8 @@ const mac = onMac(navigator);
 export function VoiceGroup({ view, change, saving, used }: Props & { used?: number | undefined }) {
   const { talk } = view, set = talkChanger(change), [more, setMore] = useState(false);
   return (
-    <FormGroup title="Voice" note="A new voice or speed works at once, even during a talk. A new language or computer starts with your next talk. The microphone is the one your Mac uses.">
-      <FormRow label="Talk out loud" description={`Shows a call button in the message box. Your speech is turned into text on this Mac, and ${view.kageName} answers through Claude.`}>
+    <FormGroup title="Voice" note={`A new voice or speed works at once, even during a talk. A new language or computer starts with your next talk. The microphone is the one your ${throughDoor ? 'phone' : 'Mac'} uses.`}>
+      <FormRow label="Talk out loud" description={`Shows a call button in the message box. Your speech is turned into text on ${there('this Mac')}, and ${view.kageName} answers through Claude.`}>
         <Switch label="Talk out loud" checked={talk.on} disabled={saving || throughDoor} onChange={on => set({ talkOn: on }, { on })} />
       </FormRow>
       {talk.on && <>

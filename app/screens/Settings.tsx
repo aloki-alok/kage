@@ -1,4 +1,6 @@
 import { ComputerOnly } from './ComputerOnly.tsx';
+import { there } from '../hub-client/computer.ts';
+import { throughDoor } from '../hub-client/door.ts';
 import { ALERT_PREVIEWS, writePref } from '../host/prefs.ts';
 import { usePref, useTheme } from '../host/use-prefs.ts';
 import { useRef, useState, type ReactNode } from 'react';
@@ -151,13 +153,14 @@ function ClaudeGroup({ view, runner, checking, onCheck, onSaved }: CodeProps) {
   );
 }
 
-const THEMES = [{ value: 'system', label: 'Match Mac' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }] as const;
+const MATCHED = throughDoor ? 'phone' : 'Mac';
+const THEMES = [{ value: 'system', label: `Match ${MATCHED}` }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }] as const;
 
 function AppearanceGroup() {
   const theme = useTheme();
   return (
     <FormGroup title="Appearance">
-      <FormRow label="Theme" description="Match Mac follows your Mac's light or dark setting.">
+      <FormRow label="Theme" description={`Match ${MATCHED} follows your ${MATCHED}'s light or dark setting.`}>
         <Segmented label="Theme" options={THEMES} value={theme} onChange={chooseTheme} />
       </FormRow>
     </FormGroup>
@@ -204,7 +207,7 @@ export function Settings({ side, talkBar, section, onSection, onConnectors, ...p
   const tabs = [{ id: 'you', label: 'You' }, { id: 'kage', label: 'Kage', count: claudeTrouble ? 1 : 0 }, { id: 'work', label: 'Work' }, { id: 'alerts', label: 'Alerts' }, { id: 'voice', label: 'Voice' }, { id: 'look', label: 'Look' }] as const;
   const show = (next: Section, keys: boolean) => { const at = (id: Section) => tabs.findIndex(t => t.id === id); setWay(at(next) < at(section) ? 'back' : 'on'); onSection(next); setByKeys(keys); top.current?.closest('[data-scroller]')?.scrollTo({ top: 0 }); };
   return (
-    <Shell side={side} title="Settings" sub={`${view.kageName} on this Mac`} composer={talkBar}>
+    <Shell side={side} title="Settings" sub={`${view.kageName} on ${there('this Mac')}`} composer={talkBar}>
       <FormPage>
         {why && <Banner>{why}</Banner>}
         {onConnectors && <div><Button tone="outline" onClick={onConnectors}>Open connectors</Button></div>}

@@ -3,7 +3,7 @@ import { CodeBlock } from '../design/Chat.tsx';
 import { DecisionStack, type Decision, type DecisionAnswer } from '../design/Decision.tsx';
 import { KageTurn } from '../design/Thread.tsx';
 import { copyText } from '../host/prefs.ts';
-import { throughDoor } from '../host/door.ts';
+import { throughDoor } from '../hub-client/door.ts';
 import { ageLabel } from '../hub-client/age-label.ts';
 import { ALLOW, ALWAYS, DENY, SEND, answerPlace, canAnswer, whereAsked } from '../hub-client/answer-place.ts';
 import { rowId, waitRow, type SideRow, type Wait } from '../hub-client/sidebar.ts';
