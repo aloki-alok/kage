@@ -29,12 +29,22 @@ function Renaming({ phone, change, onDone }: { phone: Phone; change: Change; onD
 }
 
 function PhoneRow({ phone, busy, change }: { phone: Phone; busy: boolean; change: Change }) {
-  const [renaming, setRenaming] = useState(false);
-  if (renaming) return <Renaming phone={phone} change={change} onDone={() => setRenaming(false)} />;
+  const [mode, setMode] = useState<'rest' | 'renaming' | 'removing'>('rest');
+  const rest = () => setMode('rest');
+  if (mode === 'renaming') return <Renaming phone={phone} change={change} onDone={rest} />;
   return (
     <FormRow lead={<IconTile name="phone" />} label={phone.name} description={`Last here ${sinceLabel(phone.seenAt, Date.now())}`}>
-      <Button onClick={() => setRenaming(true)}>Rename</Button>
-      <Button disabled={busy} aria-label={`Remove ${phone.name}`} onClick={() => void change('remove', { id: phone.id })}>Remove</Button>
+      {mode === 'rest' ? (
+        <>
+          <Button key="rename" onClick={() => setMode('renaming')}>Rename</Button>
+          <Button key="ask" aria-label={`Remove ${phone.name}`} onClick={() => setMode('removing')}>Remove</Button>
+        </>
+      ) : (
+        <>
+          <Button key="remove" tone="destructive" disabled={busy} aria-label={`Remove ${phone.name} now`} onClick={() => void change('remove', { id: phone.id })}>Remove</Button>
+          <Button key="keep" autoFocus onClick={rest}>Keep</Button>
+        </>
+      )}
     </FormRow>
   );
 }
