@@ -10,7 +10,7 @@ import { filesFolderName } from '../core/conversations.ts'
 import { readBody } from '../connectors/webhook.ts'
 import { builtStamp } from './app-build.ts'
 import { appEvents } from './app-events.ts'
-import { askSocket, HUB_GONE } from './hub-client.ts'
+import { askSocket, HUB_GONE, throughRestart } from './hub-client.ts'
 import { appToken, readToken, sameSecret } from './owner-key.ts'
 import type { AppRunner } from './app-run.ts'
 import { appTalk, type TalkSettings } from './talk/index.ts'
@@ -68,9 +68,11 @@ function parsedJson(text: string): unknown {
   }
 }
 
+const askHub = throughRestart()
+
 async function ask(json: Json, res: ServerResponse, sock: string, question: { type: AppQuestion | AppAction | 'chat' | 'cards' | 'notes' | 'kageletInfo' | 'people' | 'settings' | 'oauth'; via?: 'app'; key?: string; after?: number; before?: number; name?: string; redirect?: string } & OAuthReply & ({ readToken: string } | { ownerKey: string })) {
   try {
-    const answer = await askSocket<{ refused?: string }>(sock, question)
+    const answer = await askHub<{ refused?: string }>(sock, question)
     json(res, answer.refused ? 403 : 200, answer)
   } catch (e) {
     if (!HUB_GONE.has((e as Error).message)) throw e
