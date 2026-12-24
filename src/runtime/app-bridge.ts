@@ -14,7 +14,10 @@ import { appToken, readToken, sameSecret } from './owner-key.ts'
 import type { AppRunner } from './app-run.ts'
 import { appTalk, type TalkSettings } from './talk/index.ts'
 
-type Bridge = { port: number; sock: string; ownerKey: string; dist: string; files: string; code: string; now?: () => number; onStop?: () => void; eventsEveryMs?: number; run?: AppRunner; talk?: { room: string; settings: () => TalkSettings } }
+type Bridge = { port: number; sock: string; ownerKey: string; dist: string; files: string; code: string; now?: () => number; onStop?: () => void; eventsEveryMs?: number; run?: AppRunner; talk?: { room: string; settings: () => TalkSettings }; limits?: Limits }
+export type Limits = { requestMs: number; uploadMs: number; stallMs: number }
+
+const LIMITS: Limits = { requestMs: 10_000, uploadMs: 10 * 60_000, stallMs: 30_000 }
 
 const SAFE_HEADERS = { 'x-frame-options': 'DENY', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' }
 const PAGE_POLICY = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'"
@@ -133,7 +136,39 @@ async function oauthCallback(o: { sock: string; ownerKey: string }, res: ServerR
   }
 }
 
-type Owner = { json: Json; sock: string; ownerKey: string; signedIn: (req: IncomingMessage) => boolean; redirect: () => string; files: string }
+function bodyClock(req: IncomingMessage, res: ServerResponse) {
+  let total: NodeJS.Timeout | undefined, stalled: NodeJS.Timeout | undefined
+  const stop = () => { clearTimeout(total); clearTimeout(stalled) }
+  function cut() {
+    if (req.complete) return stop()
+    const drop = () => req.socket.destroy()
+    if (res.headersSent) return drop()
+    res.writeHead(408, { ...SAFE_HEADERS, 'content-type': 'application/json', connection: 'close' })
+    res.end(JSON.stringify({ error: 'that took too long to arrive' }), drop)
+  }
+  req.once('close', stop)
+  return {
+    within(ms: number) { clearTimeout(total); total = setTimeout(cut, ms) },
+    dropWhenStalled(ms: number) { stalled = setTimeout(cut, ms); req.on('data', () => stalled?.refresh()) },
+  }
+}
+
+type Clock = ReturnType<typeof bodyClock>
+type Answer = (req: IncomingMessage, res: ServerResponse, clock: Clock) => Promise<unknown>
+
+function timedServer({ requestMs, uploadMs }: Limits, json: Json, answer: Answer) {
+  const timeouts = { headersTimeout: requestMs, requestTimeout: uploadMs + requestMs, connectionsCheckingInterval: Math.min(1_000, requestMs / 4) }
+  return createServer(timeouts, (req, res) => {
+    const clock = bodyClock(req, res)
+    clock.within(requestMs)
+    answer(req, res, clock).catch((e: Error) => {
+      console.error('kage app bridge:', e.name, e.message)
+      if (!res.headersSent) json(res, 500, { error: 'the app bridge failed on this request' })
+    })
+  })
+}
+
+type Owner = { json: Json; sock: string; ownerKey: string; signedIn: (req: IncomingMessage) => boolean; redirect: () => string; files: string; limits: Limits }
 
 function uploadName(header: string | undefined): string {
   let raw = header ?? ''
@@ -155,7 +190,7 @@ function uniqueName(dir: string, name: string): string {
   return candidate
 }
 
-function asOwner({ json, sock, ownerKey, signedIn, redirect, files }: Owner) {
+function asOwner({ json, sock, ownerKey, signedIn, redirect, files, limits }: Owner) {
   function refusal(req: IncomingMessage, res: ServerResponse) {
     if (!signedIn(req)) return json(res, 401, { error: 'run kage app to sign in' }), true
     const site = req.headers['sec-fetch-site']
@@ -177,10 +212,13 @@ function asOwner({ json, sock, ownerKey, signedIn, redirect, files }: Owner) {
     if (!fields) return json(res, 400, { error: `that is not a valid ${action}` })
     return ask(json, res, sock, { type: action, ...fields, ...action === 'connect' && { redirect: redirect() }, via: 'app', ownerKey })
   }
-  async function upload(req: IncomingMessage, res: ServerResponse, key: string) {
+  async function upload(req: IncomingMessage, res: ServerResponse, clock: Clock, key: string) {
     if (!signedIn(req)) return json(res, 401, { error: 'run kage app to sign in' })
     if (req.headers.origin !== `http://${req.headers.host}`) return json(res, 403, { error: 'only the app itself may upload' })
+    clock.within(limits.uploadMs)
+    clock.dropWhenStalled(limits.stallMs)
     const body = await readBody(req, SAVED_MOST)
+    if (res.writableEnded) return
     if (!body) return json(res, 413, { error: 'that file is over the 25 MB limit' })
     if (!body.length) return json(res, 400, { error: 'that file is empty' })
     const type = uploadType(req.headers['content-type']), folder = filesFolderName(key, ''), dir = join(files, folder)
@@ -212,10 +250,10 @@ export function appBridge(o: Bridge) {
   let port = o.port
   const fromOwner = (req: IncomingMessage) => sameSecret(req.headers.authorization, `Bearer ${opener}`)
   const signedIn = (req: IncomingMessage) => sessions.valid(cookieValue(req.headers.cookie, APP_COOKIE))
-  const json = jsonHiding(reveals)
-  const { act, read: readAsOwner, refusal, upload } = asOwner({ json, sock: o.sock, ownerKey: o.ownerKey, signedIn, redirect: () => `http://127.0.0.1:${port}${REDIRECT_PATH}`, files: o.files })
+  const json = jsonHiding(reveals), limits = o.limits ?? LIMITS
+  const { act, read: readAsOwner, refusal, upload } = asOwner({ json, sock: o.sock, ownerKey: o.ownerKey, signedIn, redirect: () => `http://127.0.0.1:${port}${REDIRECT_PATH}`, files: o.files, limits })
 
-  async function answer(req: IncomingMessage, res: ServerResponse, route: AppRoute) {
+  async function answer(req: IncomingMessage, res: ServerResponse, clock: Clock, route: AppRoute) {
     switch (route.kind) {
       case 'refuse': return json(res, route.status, { error: route.why })
       case 'ping': return json(res, 200, { app: APP_BRIDGE_MARK, code: o.code })
@@ -243,7 +281,7 @@ export function appBridge(o: Bridge) {
       case 'oauth': return oauthCallback(o, res, route.reply)
       case 'file': return serveFile(json, req, res, join(o.dist, route.path))
       case 'saved': return refusal(req, res) ? undefined : serveSaved(json, res, o.files, route.ref)
-      case 'upload': return upload(req, res, route.key)
+      case 'upload': return upload(req, res, clock, route.key)
       case 'talk': {
         const no = outsider(req, signedIn, 'talk')
         if (no) return json(res, no.status, { error: no.why })
@@ -252,12 +290,7 @@ export function appBridge(o: Bridge) {
     }
   }
 
-  const server = createServer({ requestTimeout: 10_000 }, (req, res) => {
-    answer(req, res, appRoute(req.method ?? 'GET', req.url ?? '/', req.headers.host, port)).catch((e: Error) => {
-      console.error('kage app bridge:', e.name, e.message)
-      if (!res.headersSent) json(res, 500, { error: 'the app bridge failed on this request' })
-    })
-  })
+  const server = timedServer(limits, json, (req, res, clock) => answer(req, res, clock, appRoute(req.method ?? 'GET', req.url ?? '/', req.headers.host, port)))
   const listening = listenOn(server, o.port).then(open => port = open)
   return { listening, close: () => { talk?.close(); events.close(); server.closeAllConnections(); server.close() } }
 }

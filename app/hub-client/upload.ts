@@ -1,11 +1,12 @@
-import { APP_GONE, SIGNED_OUT } from './words.ts';
+import { SIGNED_OUT } from './words.ts';
 export type UploadRead = { ref: string } | { why: string };
 
-const CLOSED = APP_GONE;
+const UNFINISHED = 'That file did not finish uploading. Try again.';
 
 export function readUpload(status: number, body: unknown): UploadRead {
   if (status === 200 && typeof body === 'object' && body !== null && 'ref' in body && typeof body.ref === 'string') return { ref: body.ref };
   if (status === 401) return { why: SIGNED_OUT };
+  if (status === 408) return { why: UNFINISHED };
   if (status === 413) return { why: 'That file is over the 25 MB limit.' };
   return { why: 'That file could not be saved. Try again.' };
 }
@@ -23,7 +24,7 @@ export function uploadFile(key: string, file: File, onProgress?: (done: number) 
       try { body = JSON.parse(xhr.responseText); } catch (e) { if (!(e instanceof SyntaxError)) throw e; }
       resolve(readUpload(xhr.status, body));
     };
-    xhr.onerror = () => resolve({ why: CLOSED });
+    xhr.onerror = () => resolve({ why: UNFINISHED });
     xhr.send(file);
   });
 }
