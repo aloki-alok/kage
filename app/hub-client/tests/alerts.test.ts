@@ -109,3 +109,10 @@ test('a private task that ends silently stays quiet and distinct replies can beg
   assert.equal(alertsBetween(before, chat('mac', 15)).length, 1);
   assert.deepEqual(alertsBetween(before, chat('mac', 0)), []);
 });
+
+test('a question in the main chat alerts once, as the main chat, so the chat on screen stays quiet', () => {
+  const before: Sidebar = { ...sidebar([], []), pinned: { ...MAIN_ROW, mark: 'work' } };
+  const after: Sidebar = { ...sidebar([ask('D0TEST1:', 'Merge it?', 'DM with Kage')], []), pinned: { ...MAIN_ROW, preview: 'Merge it?' } };
+  assert.deepEqual(alertsBetween(before, after), [{ kind: 'ask', key: MAIN_ROW.key, question: 'Merge it?' }]);
+  assert.deepEqual(alertsBetween(before, { ...after, pinned: { ...after.pinned, muted: true } }), []);
+});

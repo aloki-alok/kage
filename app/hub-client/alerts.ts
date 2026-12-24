@@ -5,6 +5,8 @@ import type { AppCard } from '../../src/core/app-contract.ts';
 import { noteSays, type NoticeEvent } from './notify-plan.ts';
 
 const chatsOf = (s: Sidebar) => [s.pinned, ...s.chats.flatMap(g => g.rows)];
+const DM_WITH_KAGE = /^D[A-Z0-9]+:$/;
+const chatKey = (key: string) => (DM_WITH_KAGE.test(key) ? MAIN_ROW.key : key);
 
 export function noteAlert(before: readonly Note[] | undefined, after: readonly Note[]): Extract<NoticeEvent, { kind: 'note' }> | undefined {
   if (!before || !after.length || after.at(-1)!.at <= (before.at(-1)?.at ?? -Infinity)) return undefined;
@@ -40,10 +42,10 @@ export function alertsBetween(before: Sidebar | undefined, after: Sidebar, befor
   if (!before) return [];
   const asked = new Set(before.needs.map(rowId));
   const mutedKeys = new Set(chatsOf(after).filter(r => r.muted).map(r => r.key));
-  const newAsks = after.needs.filter(r => !asked.has(rowId(r)) && !mutedKeys.has(r.key));
+  const newAsks = after.needs.filter(r => !asked.has(rowId(r)) && !mutedKeys.has(chatKey(r.key)));
   const cardIds = new Set((beforeCards ?? afterCards).map(c => c.id));
-  const newCards = afterCards.filter(c => !cardIds.has(c.id) && !mutedKeys.has(c.key));
-  const askingNow = new Set([...after.needs, ...afterCards].map(r => r.key));
+  const newCards = afterCards.filter(c => !cardIds.has(c.id) && !mutedKeys.has(chatKey(c.key)));
+  const askingNow = new Set([...after.needs, ...afterCards].map(r => chatKey(r.key)));
   const prior = new Map(chatsOf(before).map(r => [rowId(r), r]));
   const main = after.pinned;
   const failed = main.mark === 'failed' && before.pinned.mark !== 'failed' && !askingNow.has(main.key) && !main.muted;
@@ -56,8 +58,8 @@ export function alertsBetween(before: Sidebar | undefined, after: Sidebar, befor
     return !['work', 'needs', 'queued', 'held'].includes(r.mark) && answered(prev, r);
   });
   return [
-    ...newAsks.map((r): NoticeEvent => ({ kind: 'ask', key: r.key, question: r.title })),
-    ...newCards.map((c): NoticeEvent => ({ kind: 'card', key: c.key, request: c.title })),
+    ...newAsks.map((r): NoticeEvent => ({ kind: 'ask', key: chatKey(r.key), question: r.title })),
+    ...newCards.map((c): NoticeEvent => ({ kind: 'card', key: chatKey(c.key), request: c.title })),
     ...(failed ? [{ kind: 'failed', key: main.key, main: true, title: main.title } as const] : []),
     ...(reply ? [{ kind: 'reply', key: main.key, main: true, title: main.title, preview: main.preview! } as const] : []),
     ...finished.map((r): NoticeEvent => r.mark === 'failed' ? { kind: 'failed', key: r.key, main: false, title: r.title } : { kind: 'reply', key: r.key, main: false, title: r.title, preview: r.preview || r.title }),
