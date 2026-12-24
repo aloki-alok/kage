@@ -271,3 +271,17 @@ test('forward onto the second of two sheets steps back to the one still open', (
   swipe();
   assert.equal(closed, 2);
 });
+
+test('back pressed while a sheet still closes waits for it, so the browser never drops it', () => {
+  const { routes, calls, settle, spot, move } = setup();
+  routes.push(other);
+  routes.push(chat);
+  const shut = routes.sheet(() => {});
+  shut();
+  routes.back();
+  routes.back();
+  assert.equal(calls.filter(c => c === 'back').length, 1);
+  settle();
+  assert.deepEqual(spot().stack, [other]);
+  assert.equal(move(), 'pop');
+});

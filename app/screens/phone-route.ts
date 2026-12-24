@@ -88,7 +88,7 @@ function history(past: Past, link: string | undefined) {
 
 export function createPhoneRoutes(past: Past, link?: string, { swipes }: Platform = { swipes: true }) {
   const walk = history(past, link), sheets: (() => void)[] = [];
-  let leaving = false;
+  let leaving: 'asked' | 'going' | undefined;
   const spot = () => walk.now().spot;
 
   function write(next: Spot, move: Move, how: 'push' | 'replace') {
@@ -114,13 +114,13 @@ export function createPhoneRoutes(past: Past, link?: string, { swipes }: Platfor
   });
   function back() {
     if (!spot().stack.length || leaving) return;
-    leaving = true;
-    walk.back();
+    leaving = 'asked';
+    walk.later(() => { leaving = 'going'; walk.back(); });
   }
   function popped(state: unknown) {
     if (!walk.asked() && sheetDepth(state) > sheets.length) return walk.back();
-    const ours = leaving, next = fromEntry(state);
-    leaving = false;
+    const ours = leaving === 'going', next = fromEntry(state);
+    if (ours) leaving = undefined;
     const shorter = !walk.asked() && next.stack.length < spot().stack.length;
     if (!walk.asked()) sheets.pop()?.();
     walk.show(next, ours || (shorter && !swipes) ? 'pop' : 'none');
