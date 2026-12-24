@@ -90,7 +90,7 @@ function MarkdownBlock({ block, names }: { block: Block; names?: Names }) {
     case 'table': return <Table block={block} names={names} />;
     case 'quote': return <blockquote className={styles.mdQuote}>{block.blocks.map((inner, i) => <MarkdownBlock key={i} block={inner} names={names} />)}</blockquote>;
     case 'list': {
-      const items = block.items.map((spans, i) => <li key={i}><Spans spans={spans} names={names} /></li>);
+      const items = block.items.map((spans, i) => <li key={i}><Spans spans={spans} names={names} />{block.inner?.[i]?.map((inner, n) => <MarkdownBlock key={n} block={inner} names={names} />)}</li>);
       return block.ordered ? <ol start={block.start}>{items}</ol> : <ul>{items}</ul>;
     }
   }
