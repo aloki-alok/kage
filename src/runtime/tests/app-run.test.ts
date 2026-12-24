@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { chmodSync, existsSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { appRunner } from '../app-run.ts'
+import { ARGS, appRunner } from '../app-run.ts'
 import { KEY, call, setup } from './app-bridge-setup.ts'
 
 function script(body: string) {
@@ -60,4 +60,10 @@ test('only the signed-in app itself may run a command, and only one on the list'
   const good = await call(port, 'POST', '/api/run/start', { cookie, origin })
   assert.deepEqual(ran, ['start'])
   assert.equal(good.body.includes(KEY), false)
+})
+
+test('Pair Chrome from the app pairs again, even when Chrome was paired before', async () => {
+  const run = appRunner({ command: script('echo "$*"'), env: process.env })
+  assert.equal((await run('pair-chrome')).ok, true)
+  assert.deepEqual(ARGS['pair-chrome'], ['connector', 'on', 'browser', '--reinstall'])
 })

@@ -35,3 +35,8 @@ test('WhatsApp offers Link again only when the bridge answers and its session is
   assert.equal(canOf([row('whatsapp', 'on')], wa(undefined, false)).whatsapp, undefined)
   assert.equal(canOf([row('whatsapp', 'unset')], wa('SCAN_QR_CODE')).whatsapp, undefined)
 })
+
+test('Chrome can be removed once it is paired, and offers nothing before', () => {
+  assert.equal(canOf([row('browser', 'on')], none).browser, 'disconnect')
+  assert.equal(canOf([row('browser', 'unset')], none).browser, undefined)
+})

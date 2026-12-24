@@ -5,7 +5,7 @@ import { APP_REPORT_ENV, BUSY, failedReport, readReport } from '../core/app-repo
 
 export type AppRunner = (name: AppRun) => Promise<AppReport>
 
-const ARGS: Record<AppRun, string[]> = { start: ['start'], restart: ['restart'], update: ['update'], check: ['doctor'], tunnel: ['tunnel', 'on'], 'pair-chrome': ['connector', 'on', 'browser'] }
+export const ARGS: Record<AppRun, string[]> = { start: ['start'], restart: ['restart'], update: ['update'], check: ['doctor'], tunnel: ['tunnel', 'on'], 'pair-chrome': ['connector', 'on', 'browser', '--reinstall'] }
 
 const SHORT_MS = 120_000
 const INSTALL_MS = 10 * 60_000

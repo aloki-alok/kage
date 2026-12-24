@@ -2,7 +2,8 @@ import { randomBytes } from 'node:crypto'
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { addBrowserAgainLines, addBrowserLines, addBrowserPlan, extensionId, HOST, hostBrowsers, hostManifest } from '../core/browser-pair.ts'
+import { appLines, APP_REPORT_ENV } from '../core/app-report.ts'
+import { addBrowserAgainLines, addBrowserLines, addBrowserPlan, appPairLines, extensionId, HOST, hostBrowsers, hostManifest } from '../core/browser-pair.ts'
 import { choiceAsk, connectAsks, connectLines, connectorStates, connectorStep, withSecret, type Ask, type ConnectorName } from '../core/connect.ts'
 import { turnedOn, turnOff } from '../runtime/connector-switch.ts'
 import { typeLines } from '../core/secret-prompt.ts'
@@ -163,7 +164,8 @@ function pairBrowser(): never {
   if (!plan.open) { console.log(`Token: ${token}`); process.exit(0) }
   const opened = mac ? run('open', ['-a', 'Google Chrome', 'chrome://extensions']) : ['google-chrome', 'chromium', 'brave-browser', 'microsoft-edge'].some(b => run('which', [b]) && (spawn(b, ['chrome://extensions'], { detached: true, stdio: 'ignore' }).unref(), true))
   const revealed = mac && run('open', ['-R', ext])
-  console.log(addBrowserLines({ names: found.map(b => b.name), ext, token, showToken: args.includes('--show-token'), platform: process.platform, opened, revealed }).join('\n'))
+  const names = found.map(b => b.name)
+  console.log(process.env[APP_REPORT_ENV] ? appLines(appPairLines({ names, ext, opened, revealed })) : addBrowserLines({ names, ext, token, showToken: args.includes('--show-token'), platform: process.platform, opened, revealed }).join('\n'))
   process.exit(0)
 }
 

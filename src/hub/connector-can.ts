@@ -9,6 +9,7 @@ function canOf(r: Row, f: Facts): Can | undefined {
     case 'slack': return r.state === 'on' ? 'disconnect' : f.slackApp ? 'connect' : undefined
     case 'github': return r.state === 'on' ? 'disconnect' : f.githubReady ? 'connect' : undefined
     case 'google': return r.state === 'on' ? 'disconnect' : r.state === 'trouble' && f.googleApp ? 'connect' : undefined
+    case 'browser': return r.state === 'on' ? 'disconnect' : undefined
     case 'whatsapp': return r.state !== 'unset' && linkable(f.whatsapp) ? 'link' : undefined
     default: return undefined
   }
