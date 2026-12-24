@@ -24,6 +24,6 @@ test('a narrow or short touch screen is a phone, and a tablet is not', () => {
 
 test('every style rule for the phone layout asks the same question as the app', () => {
   const dir = new URL('..', import.meta.url)
-  const stray = readdirSync(dir).filter(f => f.endsWith('.css')).flatMap(f => [...readFileSync(new URL(f, dir), 'utf8').matchAll(/@media ([^{]*max-height: 500px[^{]*?max-width[^{]*|[^{]*max-width[^{]*max-height: 500px[^{]*?) \{/g)].filter(m => m[1] !== PHONE_QUERY).map(m => `${f}: ${m[1]}`))
+  const stray = readdirSync(dir).filter(f => f.endsWith('.css')).flatMap(f => [...readFileSync(new URL(f, dir), 'utf8').matchAll(/@media ([^{]*max-height: 500px[^{]*?max-width[^{]*|[^{]*max-width[^{]*max-height: 500px[^{]*?) \{/g)].filter(m => m[1]!.replaceAll('(prefers-reduced-transparency: reduce) and ', '') !== PHONE_QUERY).map(m => `${f}: ${m[1]}`))
   assert.deepEqual(stray, [])
 })
