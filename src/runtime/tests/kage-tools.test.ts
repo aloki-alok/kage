@@ -1454,13 +1454,33 @@ describe("a session's Kage tools", () => {
       assert.doesNotMatch(s.ledgers.text('waiting'), /prod-read/)
     })
   })
-  test('an ask to stop a job names that job on the waiting list', async () => {
+  test('an ask to stop a job names the job and says what silence does, in the post and on the waiting list', async () => {
     const s = setup()
     s.t.onTask(s.task())
-    await s.call('reply', { channel: 'C1', thread_ts: '5.5', text: 'This job finds nothing. Stop it?', waiting: 'Stop job ab12cd34?', waiting_on: 'owner', stops_job: 'ab12cd34' })
+    s.jobs.push({ id: 'ab12cd34', recurring: true }, { id: 'once5678', recurring: false }, { id: 'kagelet-scout', recurring: true })
+    const stop = (id: string, what: string) => s.call('reply', { channel: 'C1', thread_ts: '5.5', text: `${what} It finds nothing.`, waiting: what, waiting_on: 'owner', stops_job: id })
+    for (const id of ['every job', 'other999', 'once5678', 'kagelet-scout']) assert.equal((await stop(id, 'Stop it?')).isError, true, id)
+    assert.equal((await stop('ab12cd34', 'Stop the queue check?')).isError, undefined)
     const [item] = openWaiting(s.ledgers.text('waiting'))
     assert.deepEqual([item!.stopsJob, item!.pull], ['ab12cd34', undefined])
-    assert.equal((await s.call('reply', { channel: 'C1', thread_ts: '5.5', text: 'Stop it?', waiting: 'Stop the other?', waiting_on: 'owner', stops_job: 'every job' })).isError, true)
+    assert.match(item!.what, /^Stop the queue check\? With no answer, Kage pauses job ab12cd34\.$/)
+    assert.match(JSON.stringify(s.posts.at(-1)), /With no answer, Kage pauses job ab12cd34/)
+  })
+  test('only the owner\'s task, or the job itself, may ask to stop a job', async () => {
+    const ask = async (over: object) => {
+      const s = setup()
+      s.t.onTask({ ...s.task(), ...over })
+      s.jobs.push({ id: 'ab12cd34', recurring: true })
+      return (await s.call('reply', { channel: 'C1', thread_ts: '5.5', text: 'Which colour for the chart?', waiting: 'Which colour for the chart?', waiting_on: 'owner', stops_job: 'ab12cd34' })).isError ?? false
+    }
+    assert.deepEqual([await ask({ fromOwner: false }), await ask({ scheduled: true, job: 'zz99' }), await ask({ scheduled: true, job: 'ab12cd34' })], [true, true, false])
+  })
+  test('after the owner answered one question, a different one in that thread still goes out', async () => {
+    const s = setup()
+    s.t.onTask(s.task())
+    await s.call('reply', { channel: 'C1', thread_ts: '5.5', text: 'PR?', waiting: 'Open a PR?', waiting_on: 'owner' })
+    arrive(s, s.task())
+    assert.equal((await s.call('reply', { channel: 'C1', thread_ts: '5.5', text: 'Which region?', waiting: 'Which region should it use?', waiting_on: 'owner' })).isError, undefined)
   })
   test('after the owner replied to an ask, a reworded owner ask in that thread is refused and posts nothing', async () => {
     const s = setup()

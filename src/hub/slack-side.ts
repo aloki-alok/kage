@@ -39,7 +39,7 @@ function moveMainChat({ store, ledgers }: Options, dm: string) {
   const from = `${LOCAL_DM}:`, to = `${dm}:`, open = openWaiting(ledgers.text('waiting'))
   for (const q of open.filter(q => q.thread === from)) {
     const moved = q.app ? appWaitingRow('open', to, q.what, q.options)
-      : ['open', to, q.link, q.what, q.kind ?? '', q.reach ?? '', q.who ?? '', q.would ?? '', q.draft ?? '', q.like ?? '', q.options ? JSON.stringify(q.options) : '']
+      : ['open', to, q.link, q.what, q.kind ?? '', q.reach ?? '', q.who ?? '', q.would ?? '', q.draft ?? '', q.like ?? '', q.options ? JSON.stringify(q.options) : '', '', q.pull ?? '', q.stopsJob ?? '']
     if (!open.some(x => x.thread === to && x.what === q.what)) ledgers.add('waiting', moved)
     ledgers.add('waiting', ['expired', from, '', q.what])
   }

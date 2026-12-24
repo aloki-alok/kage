@@ -89,29 +89,35 @@ export function waitingRows(tsv: string, placeOf: (key: string) => string) {
 const OWNER_ASK_ONCE_MS = 24 * 3600_000
 
 const OWNER_ASKS_A_DAY = 3
-const SMALL_WORDS = new Set('a an the to it its is this that now too also please should shall can could may i we you me my for of in on at with or and do did want ok yes no still again'.split(' '))
-const wordsOf = (what: string) => new Set((what.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).filter(w => !SMALL_WORDS.has(w)))
+const SMALL_WORDS = new Set('a an the to it its is this that now too also please should shall can could may i we you me my for of in on at with or and do did want ok yes still again अब'.split(' '))
 
-function sameQuestion(a: string, b: string): boolean {
-  const x = wordsOf(a), y = wordsOf(b)
-  return [...x].filter(w => y.has(w)).length >= 0.6 * Math.min(x.size, y.size)
+function wordsOf(what: string): Set<string> {
+  const all = what.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? [], telling = all.filter(w => !SMALL_WORDS.has(w))
+  return new Set(telling.length ? telling : all)
+}
+
+function repeats(ask: string, answered: string): boolean {
+  const now = wordsOf(ask), before = wordsOf(answered)
+  return [...now].every(w => before.has(w)) && now.size >= 0.75 * before.size
 }
 
 export function ownerMayBeAsked(tsv: string, thread: string, now: number, what?: string): boolean {
-  let asked: string[] = []
+  let asked: string[] = [], today = 0
   const answered: string[] = []
   for (const line of tsv.split('\n')) {
     const [when = '', status, key = '', , ask = '', , , , , , , , from] = line.split('\t')
     if (key !== thread || from === 'app') continue
+    const recent = now - Date.parse(when) < OWNER_ASK_ONCE_MS
+    if (status === 'open' && recent) today++
     if (status === 'open' || status === 'reopened') asked.push(ask)
     else if (status === 'answered' || status === 'expired' || status === 'settled') {
       const closed = asked.filter(a => !ask || a === ask)
-      if (status === 'answered' && now - Date.parse(when) < OWNER_ASK_ONCE_MS) answered.push(...closed)
+      if (status === 'answered' && recent) answered.push(...closed)
       asked = asked.filter(a => !closed.includes(a))
     }
   }
   if (what === undefined) return !answered.length
-  return answered.length < OWNER_ASKS_A_DAY && !answered.some(a => sameQuestion(a, what))
+  return today < OWNER_ASKS_A_DAY && !answered.some(a => repeats(what, a))
 }
 
 const ANSWERS = new Set(['bot', 'owner', 'card'])

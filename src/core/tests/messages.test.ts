@@ -32,7 +32,7 @@ const cases: [string, string][] = [
   [L.afkReplied('low', 'P', 'w', 'n', 'r'), 'Replied to P in w: n\n> r'],
   [L.agentLoopStopped('ATEST1', '#dev', '20 turns a minute'), 'I stopped answering agent `ATEST1` in #dev: 20 turns a minute. Its posts are dropped while it is over the limit. A thread over the limit opens again when a person writes in it.'],
   [L.slackDown(), 'Slack has not reconnected for 6 minutes, so I may miss tags. I keep retrying. If it lasts, run `kage logs` on the Mac.'],
-  [L.jobStillRuns('ab12'), 'Job ab12 could not be paused, so it still runs. Pause it with `kage schedule pause ab12`.'],
+  [L.jobStillRuns('ab12'), 'Job ab12 was not paused, so it still runs. Pause it with `kage schedule pause ab12`.'],
   [L.eventJobsPaused(1), '1 event job is paused because tripwires are off. Run `kage config set tripwires.on true` to turn it back on.'],
   [L.eventJobsPaused(3), '3 event jobs are paused because tripwires are off. Run `kage config set tripwires.on true` to turn them back on.'],
   [L.jobsOverBudget('$5.20', '$5.00'), 'Jobs are held: they spent $5.20 today, at the daily job budget of $5.00 (jobs.dailyUsd). They run again after midnight, or when you raise the budget. Probes keep checking, and nothing they find is lost.'],

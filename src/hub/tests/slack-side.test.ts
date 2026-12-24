@@ -73,11 +73,14 @@ test('adding Slack moves the main chat and its open questions to the real DM, on
   w.ledgers.add('waiting', appWaitingRow('open', `${LOCAL_DM}:`, 'Which colour?', ['Red', 'Blue']))
   w.ledgers.add('waiting', ['open', `${LOCAL_DM}:`, '', 'Ship it?', 'money', 'x', 'U0AAAAAA', 'ask'])
   w.ledgers.add('waiting', ['open', `${LOCAL_DM}:1.000001`, '', 'From a meeting?'])
+  w.ledgers.add('waiting', ['open', `${LOCAL_DM}:`, '', 'Stop the check?', '', '', '', '', '', '', '', '', 'https://github.com/a/b/pull/1', 'ab12'])
   const got = await w.side({ kind: 'ready' })
   await w.side({ kind: 'ready' })
   assert.equal(got.off, undefined)
   assert.equal(w.store.conversation('dm')!.conversation.chat, 'D0REALDM00')
-  assert.deepEqual(w.open().sort(), [['D0REALDM00:', 'Ship it?', ''], ['D0REALDM00:', 'Which colour?', 'Red/Blue'], [`${LOCAL_DM}:1.000001`, 'From a meeting?', '']])
+  assert.deepEqual(w.open().sort(), [['D0REALDM00:', 'Ship it?', ''], ['D0REALDM00:', 'Stop the check?', ''], ['D0REALDM00:', 'Which colour?', 'Red/Blue'], [`${LOCAL_DM}:1.000001`, 'From a meeting?', '']])
+  const stop = openWaiting(w.ledgers.text('waiting')).find(q => q.what === 'Stop the check?')!
+  assert.deepEqual([stop.stopsJob, stop.pull], ['ab12', 'https://github.com/a/b/pull/1'])
   assert.equal(answeredAsk({ fromOwner: true, meta: { channel: 'mac', thread_ts: 'dm' } }, w.ledgers.text('waiting'), 'D0REALDM00'), 'D0REALDM00:')
 })
 

@@ -1,7 +1,7 @@
 const cut = (e: unknown) => String(e).slice(0, 120)
 
 const lines = {
-  jobStillRuns: (id: string) => `Job ${id} could not be paused, so it still runs. Pause it with \`kage schedule pause ${id}\`.`,
+  jobStillRuns: (id: string) => `Job ${id} was not paused, so it still runs. Pause it with \`kage schedule pause ${id}\`.`,
   holdsLifted: (kagelet: string, n: number) => n ? `Lifted ${n} deny ${n === 1 ? 'hold' : 'holds'} on ${kagelet}. It may ask about those steps again.` : `${kagelet} has no deny holds.`,
   emailHeld: (to: string[], reason: string, body: string) => `Held an email reply to ${to.join(', ')} (${reason}). Send it yourself if it is fine:\n${body}`,
   emailReplyFailed: (place: string, e: unknown) => `Email reply failed for ${place}: ${e}`,

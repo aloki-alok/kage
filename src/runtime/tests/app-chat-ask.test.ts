@@ -201,6 +201,20 @@ describe('a private ask from a Slack thread, with the app as the owner channel',
     assert.equal(openWaiting(other.ledgers.text('waiting'))[0]!.pull, undefined)
   })
 
+  test('an ask to stop a job is checked in the app and in private too', async () => {
+    const chat = session()
+    chat.say('dm')
+    const inChat = await chat.ask('dm', 'Which colour?', { stops_job: 'ab12cd34' })
+    const s = app()
+    s.slackSays('C1', '5.5')
+    const inPrivate = await privately(s, 'Which colour?', { stops_job: 'ab12cd34' })
+    chat.turnOnly('dm')
+    const toDm = await chat.reply({ channel: BOT_DM, thread_ts: '', private: true, text: 'Which colour?', waiting: 'Which colour?', waiting_on: 'owner', stops_job: 'ab12cd34' })
+    assert.match(toDm.text, /^not sent: /)
+    for (const r of [inChat, inPrivate]) assert.match(r.text, /not a repeating job of this thread/)
+    assert.deepEqual([chat.cards(), s.cards()], [[], []])
+  })
+
   test('keeps the Slack rules: only the owner is waited on, and the same question is asked once a day', async () => {
     const s = app()
     s.slackSays('C1', '5.5')
