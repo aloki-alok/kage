@@ -2355,6 +2355,62 @@ describe('what the quiet turn watch sees', () => {
     r.stop()
   })
 
+  const status = (value: string | null) => ({ type: 'system', subtype: 'status', status: value })
+  const open = { type: 'tool_use', id: 'tu1', name: 'Bash', input: {} }
+
+  test('a compaction counts as work until it ends', async () => {
+    const r = await running()
+    await r.see(status('compacting'))
+    assert.equal(r.seen().working, true)
+    await r.see({ type: 'system', subtype: 'compact_boundary' })
+    assert.equal(r.seen().working, false)
+    await r.see(status('compacting'))
+    await r.see(status(null))
+    assert.equal(r.seen().working, false)
+    r.stop()
+  })
+
+  test('a thinking estimate is progress', async () => {
+    const r = await running()
+    const before = r.seen().beat
+    await r.see({ type: 'system', subtype: 'thinking_tokens', estimated_tokens: 50, estimated_tokens_delta: 50 })
+    assert.equal(r.seen().beat, before + 1)
+    r.stop()
+  })
+
+  test('a retry that waits for the usage limit is waiting until the model answers again', async () => {
+    const r = await running()
+    await r.see({ type: 'system', subtype: 'api_retry', retry_delay_ms: 3600_000, usage_limit: { resets_at: 0 } })
+    assert.equal(r.seen().waiting, true)
+    await r.see(SAID)
+    assert.equal(r.seen().waiting, false)
+    await r.see({ type: 'system', subtype: 'api_retry', retry_delay_ms: 1000 })
+    assert.equal(r.seen().waiting, false)
+    r.stop()
+  })
+
+  test('a step left with no result does not outlive its turn', async () => {
+    const r = await running()
+    await r.see(steps('assistant', open))
+    await r.see({ type: 'result', total_cost_usd: 1 })
+    r.t.d.task('C1:5.5', r.t.task({ content: 'Task from Sam: again' }), 1)
+    await tick()
+    assert.equal(r.seen().working, false)
+    r.stop()
+  })
+
+  test('a step or compaction open when the process dies does not outlive it', async () => {
+    const r = await running()
+    await r.see(steps('assistant', open))
+    await r.see(status('compacting'))
+    r.run.end()
+    await tick(40)
+    r.t.d.task('C1:5.5', r.t.task({ content: 'Task from Sam: again' }), 1)
+    await tick()
+    assert.equal(r.seen().working, false)
+    r.stop()
+  })
+
   test('a finished turn and a kagelet run are not watched', async () => {
     const r = await running()
     await r.see({ type: 'result', total_cost_usd: 1 })

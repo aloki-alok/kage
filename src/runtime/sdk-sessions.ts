@@ -39,7 +39,7 @@ export type Session = {
   sender?: Sender
   turn: { task: Task; mid: boolean; uuid: string; read?: boolean; waits?: boolean }[]
   state: 'idle' | 'running' | 'requires_action'
-  last: number; beat: number; tools: Set<string>
+  last: number; beat: number; tools: Set<string>; compacting?: boolean; limitUntil?: number
   stopped: boolean; blocked?: boolean
   run?: { q: Query; inbox: Inbox; send: (m: ToSession) => void; started: number }
   asks: Map<string, (b: 'allow' | 'deny') => void>
@@ -228,7 +228,7 @@ export function sdkSessions(o: SdkOptions) {
   const watched = (): WatchedTurn[] => [...sessions].flatMap(([key, s]) => {
     const tasks = (s.turn.length ? s.turn : s.work.waiting).map(x => x.task)
     if (!tasks.length || s.state === 'idle' || key.includes('#side-kagelet-')) return []
-    return [{ key, turn: s.turn[0]?.uuid ?? 'woken', beat: s.beat, waiting: s.asks.size > 0, working: s.tools.size > 0 || s.work.running.length > 0, tasks }]
+    return [{ key, turn: s.turn[0]?.uuid ?? 'woken', beat: s.beat, waiting: s.asks.size > 0 || Date.now() < (s.limitUntil ?? 0), working: !!s.compacting || s.tools.size > 0 || s.work.running.length > 0, tasks }]
   })
   return { runner, ownerTurn, turnOf, watched, running: () => new Set([...sessions.values()].map(s => s.id)), usage: () => [...sessions.values()].find(s => s.run && !s.stopped)?.run!.q.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET({ skipBehaviors: true }) }
 }

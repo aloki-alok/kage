@@ -55,7 +55,18 @@ export async function follow(h: Hub, live: Live) {
 const NOT_PROGRESS = new Set(['command_lifecycle', 'tool_progress'])
 
 function onBeat({ s }: Live, m: SDKMessage) {
-  if (!NOT_PROGRESS.has(m.type)) s.beat++
+  if (NOT_PROGRESS.has(m.type)) return
+  s.beat++
+  if (m.type === 'assistant' || m.type === 'result') forgetWaits(s)
+  if (m.type !== 'system') return
+  if (m.subtype === 'status') s.compacting = m.status === 'compacting'
+  if (m.subtype === 'compact_boundary') s.compacting = false
+  if (m.subtype === 'api_retry' && m.usage_limit) s.limitUntil = Date.now() + m.retry_delay_ms
+}
+
+function forgetWaits(s: Session) {
+  s.compacting = false
+  s.limitUntil = undefined
 }
 
 function onSteps({ o }: Hub, { key, s }: Live, m: SDKMessage) {
@@ -177,6 +188,7 @@ function afterEnd({ o }: Hub, live: Live, t: Turn) {
   denyAll(s)
   o.steps?.ended(key)
   s.tools.clear()
+  forgetWaits(s)
   s.state = 'idle'
   if (s.stopped) return
   tellCut(o, letGo(s.work), 'left')
