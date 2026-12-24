@@ -104,6 +104,7 @@ function ConnectorCard({ c, now, waiting, timedOut, onConnect, onCancel, onLink,
         <span className={pill.tone ? styles[`pill-${pill.tone}`] : styles.pill}>{pill.text}</span>
         {button && !waiting && !timedOut && <Button size="small" onClick={() => (button.action === 'link' ? onLink() : onConnect(c.name))}>{button.label}</Button>}
         {button && waiting && <span className={styles.state}><Spinner cell={2} />Waiting</span>}
+        {button && waiting && <Button tone="quiet" size="small" onClick={() => onConnect(c.name)}>Try again</Button>}
         {button && waiting && <Button tone="quiet" size="small" onClick={() => onCancel(c.name)}>Cancel</Button>}
         {timedOut && <span className={styles.state}>Timed out</span>}
         {timedOut && <Button size="small" onClick={() => onConnect(c.name)}>Try again</Button>}

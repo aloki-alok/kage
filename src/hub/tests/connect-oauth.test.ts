@@ -11,6 +11,7 @@ import { connectFlow } from '../connect-oauth.ts'
 import { connectorSetupRows } from '../config.ts'
 
 const REDIRECT = 'http://127.0.0.1:8798/oauth/callback'
+const UNKNOWN = { refused: 'Kage has no sign-in waiting for this page, so this page changed nothing. Kage forgets a sign-in when it restarts, after ten minutes, and once it is used. Go back to Kage. If the account is not connected, press Try again.' }
 type Seen = { path: string; form: URLSearchParams; auth?: string }
 
 async function fakeProvider(t: { after: (f: () => void) => void }, answer: (path: string) => object) {
@@ -81,7 +82,7 @@ test('a wrong state is refused, and a state works once', async t => {
   const s = setup(p.base)
   const link = started(s.flow.start('google', REDIRECT))
   const state = link.searchParams.get('state')!
-  assert.deepEqual(await s.flow.finish({ state: 'forged', code: 'c' }), { refused: 'This sign-in did not start in Kage, so Kage ignored it.' })
+  assert.deepEqual(await s.flow.finish({ state: 'forged', code: 'c' }), UNKNOWN)
   assert.equal(p.seen.length, 0)
   assert.ok('connector' in await s.flow.finish({ state, code: 'c' }))
   assert.ok('refused' in await s.flow.finish({ state, code: 'c' }))
@@ -95,7 +96,7 @@ test('a sign-in left open past its time is refused', async t => {
   const flow = connectFlow({ envFile: s.envFile, now: () => now, ttlMs: 600_000, endpoints: { google: { authorize: `${p.base}/a`, token: `${p.base}/t`, pkce: true }, slack: { authorize: '', token: '', pkce: false } } })
   const link = started(flow.start('google', REDIRECT))
   now += 600_001
-  assert.deepEqual(await flow.finish({ state: link.searchParams.get('state')!, code: 'c' }), { refused: 'This sign-in did not start in Kage, so Kage ignored it.' })
+  assert.deepEqual(await flow.finish({ state: link.searchParams.get('state')!, code: 'c' }), UNKNOWN)
 })
 
 test('a Google grant that skips Gmail or Calendar saves nothing', async t => {
@@ -203,4 +204,13 @@ test('connect github with an app that is installed nowhere opens its install pag
   const flow = connectFlow({ envFile: s.envFile, githubInstall: () => 'https://github.com/apps/kage-me/installations/new', github: { start: async () => { started++; return { url: 'x' } } } })
   assert.deepEqual(await flow.start('github', REDIRECT), { url: 'https://github.com/apps/kage-me/installations/new' })
   assert.equal(started, 0)
+})
+
+test('a sign-in that was open while Kage restarted is not blamed on the person, and says to try again', async t => {
+  const p = await fakeProvider(t, () => GOOGLE)
+  const s = setup(p.base)
+  const link = started(s.flow.start('google', REDIRECT))
+  const restarted = setup(p.base).flow
+  assert.deepEqual(await restarted.finish({ state: link.searchParams.get('state')!, code: 'c' }), UNKNOWN)
+  assert.equal(p.seen.length, 0)
 })
