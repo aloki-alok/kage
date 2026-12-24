@@ -48,3 +48,10 @@
 @media (prefers-reduced-motion: reduce) { .body { transition: opacity 150ms; transform: none; } .choice:active:not(:disabled) { transform: none; } }
 @media (pointer: coarse) { .buttons { row-gap: var(--s-3); } }
 .decision[data-leaving] { overflow: clip; }
+@media (max-width: 719px), (pointer: coarse) and (max-height: 500px) {
+  .body { padding-left: var(--s-4); }
+  .buttons { display: grid; gap: var(--s-2); }
+  .buttons > button, .choice, .own { min-height: 48px; }
+  .buttons > button { justify-content: center; font-size: var(--t-body); }
+  .own input { height: 48px; font-size: 16px; }
+}

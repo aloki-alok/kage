@@ -84,18 +84,19 @@ function LostWords({ lost }: { lost: Lost }) {
 type StackProps = { decisions: readonly Decision[]; done?: readonly { id: string; text: string }[]; lost?: readonly Lost[]; replacing?: boolean };
 
 export function DecisionStack({ decisions, done = [], lost = [], replacing = false }: StackProps) {
-  const box = useRef<HTMLElement>(null), held = useFoldAway(decisions, usePhone(), box);
+  const box = useRef<HTMLElement>(null), phone = usePhone(), held = useFoldAway(decisions, phone, box);
   const { open, pick, acting, armed } = useOpenCard(held.map(h => h.item), replacing, box), group = useId(), alone = held.length === 1;
+  if (!held.length && !done.length && !lost.length) return null;
   return (
     <section ref={box} className={styles.stack} aria-label="Waiting for you">
       {done.map(d => <p key={d.id} className={styles.done}><Icon name="done" size={16} /><span>{d.text}</span></p>)}
       {lost.map(l => <LostWords key={l.id} lost={l} />)}
       {held.map(({ item: d, leaving }) => {
-        const on = d.id === open, body = `${group}-${d.id}`;
+        const on = phone || d.id === open, body = `${group}-${d.id}`;
         const head = <><AccentTile name={d.icon} size={32} /><span className={styles.words}><b>{d.question}</b><span>{d.from}{d.age && <> <time>{d.age}</time></>}</span></span></>;
         return (
           <article key={d.id} className={styles.decision} data-card={d.id} tabIndex={-1} data-accent={d.accent} data-open={on || undefined} data-leaving={leaving || undefined} inert={leaving}>
-            {alone && on ? <div className={styles.head}>{head}</div> : <button type="button" className={styles.head} aria-expanded={on} aria-controls={on ? body : undefined} onClick={() => pick(d.id)}>{head}</button>}
+            {phone || (alone && on) ? <div className={styles.head}>{head}</div> : <button type="button" className={styles.head} aria-expanded={on} aria-controls={on ? body : undefined} onClick={() => pick(d.id)}>{head}</button>}
             {on && <Open d={d} id={body} acting={() => acting(d.id)} armed={armed} />}
           </article>
         );

@@ -15,7 +15,8 @@ export function NeedsYou({ side, sidebar, asks, cards, onOpen }: Props) {
   const quiet = !hasCards(waits.stack);
   return (
     <Shell side={side} title="Needs you">
-      {quiet ? <ChatEmpty title="Nothing needs you">Questions and approvals from every chat show up here.</ChatEmpty> : <Waits stack={waits.stack} row={row} onOpen={onOpen} />}
+      <Waits stack={waits.stack} row={row} onOpen={onOpen} />
+      {quiet && <ChatEmpty title="Nothing needs you">Questions and approvals from every chat show up here.</ChatEmpty>}
     </Shell>
   );
 }

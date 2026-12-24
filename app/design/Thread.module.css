@@ -16,6 +16,7 @@
 .bubble { max-width: 80%; padding: var(--s-3) var(--s-4); border-radius: var(--r-md); background: var(--accent-tint); color: var(--text); overflow-wrap: anywhere; white-space: pre-wrap; }
 .kage { display: grid; gap: var(--s-3); min-width: 0; overflow-wrap: anywhere; }
 .kage p { text-wrap: pretty; }
+.kage:empty { display: none; }
 
 .bones { display: grid; gap: var(--s-3); }
 .bones i { display: block; height: 14px; width: 92%; border-radius: var(--r-sm); background: var(--fill-strong); }
