@@ -42,8 +42,10 @@ form.body { width: 100%; }
 .problem { font: 400 var(--t-body)/20px var(--ui); color: var(--orange-text); }
 .asking { list-style: none; margin: 0; padding: 0; width: 100%; display: grid; gap: var(--s-1); justify-items: center; font: 400 var(--t-body)/20px var(--ui); color: var(--text-3); }
 .asking li { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--s-1) var(--s-2); min-width: 0; }
-.asking[data-several] { max-width: 360px; justify-items: stretch; }
-.asking[data-several] li { justify-content: space-between; text-align: left; padding: var(--s-1) var(--s-1) var(--s-1) var(--s-3); border-radius: var(--r-md); background: var(--fill); color: var(--text-2); }
+.asking[data-several] { max-width: 360px; justify-items: stretch; margin-top: var(--s-2); }
+.asking[data-several] li { flex-wrap: nowrap; justify-content: space-between; text-align: left; padding: var(--s-1) var(--s-1) var(--s-1) var(--s-3); border-radius: var(--r-md); background: var(--fill); color: var(--text-2); }
+.asking[data-several] span { min-width: 0; overflow-wrap: anywhere; }
+.asking[data-several] button { flex: none; }
 .number button { min-height: 44px; }
 
 .hintSlot { width: 100%; min-height: 60px; margin-top: var(--s-4); }
