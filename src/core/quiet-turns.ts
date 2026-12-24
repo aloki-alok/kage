@@ -9,7 +9,8 @@ const ASLEEP_MS = 5 * 60_000
 
 type Watch = { turn: string; beat: number; ms: number; told?: true }
 
-export function quietTurns(report: (tasks: Task[], ms: number) => void) {
+export function quietTurns(report: (tasks: Task[], ms: number, key: string) => void) {
+  const reported = new WeakSet<Task>()
   const watches = new Map<string, Watch>()
   let lastPass: number | undefined
   return (turns: WatchedTurn[], now: number, paused: boolean) => {
@@ -24,7 +25,9 @@ export function quietTurns(report: (tasks: Task[], ms: number) => void) {
       watch.ms += passed
       if (watch.told || watch.ms < (t.working ? STEP_QUIET_MS : QUIET_MS)) continue
       watch.told = true
-      report(t.tasks, watch.ms)
+      const fresh = t.tasks.filter(x => !reported.has(x))
+      for (const x of fresh) reported.add(x)
+      if (fresh.length) report(fresh, watch.ms, t.key)
     }
   }
 }

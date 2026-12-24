@@ -78,3 +78,19 @@ test('a new turn in the same thread starts its own clock', () => {
   w.pass(25, { turn: 'u2' })
   assert.deepEqual(w.said, [])
 })
+
+test('a request already reported is not reported again when its turn comes back as a woken one', () => {
+  const w = watch()
+  w.pass(31)
+  w.end()
+  w.pass(60, { turn: 'woken' })
+  assert.deepEqual(w.said, [30])
+})
+
+test('a later request in the same session is still reported', () => {
+  const w = watch()
+  w.pass(31)
+  w.end()
+  w.pass(31, { turn: 'u2', tasks: [{ ...task }] })
+  assert.deepEqual(w.said, [30, 30])
+})
