@@ -63,7 +63,7 @@ export function toolsLine(f: { nodeVersion: string; claude: boolean; tmuxNeeded:
 type TokenCheck = boolean | 'unavailable'
 
 export function tokenLines(f: { hasSettings: boolean; dir: string; file?: string; mode?: string; link?: boolean; slack: { app?: TokenCheck; user?: TokenCheck; bot?: TokenCheck }; transport?: 'socket' | 'http'; failed?: SecretCommand[] }): Line[] {
-  if (!f.hasSettings) return [fail(`tokens: no settings in ${f.dir}. Run kage slack app, then kage slack save`, { say: 'Slack is not set up yet. Open Connectors to add it.' })]
+  if (!f.hasSettings) return [fail(`no settings in ${f.dir} yet. Open the Kage app, or run kage setup`, { say: 'Kage is not set up on this computer yet.' })]
   const failed = f.failed ?? []
   const names = [['app', 'SLACK_APP_TOKEN'], ['user', 'SLACK_USER_TOKEN'], ['bot', 'SLACK_BOT_TOKEN']] as const
   return [
@@ -126,12 +126,15 @@ type SlackFacts = { connected: boolean; status: string; version: string } & ({ t
 const ROUTE_FIX = 'run kage tunnel on, or fix slack.publicUrl'
 const NO_ROUTE: AppWords = { say: 'Slack cannot reach Kage at its public address.', fix: { run: 'tunnel' } }
 
+const HALF_SLACK: AppWords = { say: 'Slack is missing a key, so Kage runs without it. Add the key in Connectors.' }
+const NO_SLACK: AppWords = { say: 'Slack refused its keys, so Kage runs without it. Save them again in Connectors.' }
+
 export function offSlackLines(f: { setup: SlackSetup; status: string; alive: boolean; version: string }): Line[] {
   const running = [ok(`runs Kage ${f.version}`)]
-  if (f.setup.kind === 'partial') return [fail(`Slack is half set up, so Kage runs without it: ${f.setup.reason}. Run kage slack save, then kage restart`), ...f.alive ? running : []]
-  if (f.alive && f.status.startsWith('refused ')) return [fail(`Slack is set up but off: ${f.status.replace(/^.*?: /, '')}. Run kage slack save, then kage restart`), ...running]
+  if (f.setup.kind === 'partial') return [fail(`Slack is half set up, so Kage runs without it: ${f.setup.reason}. Run kage slack save, then kage restart`, HALF_SLACK), ...f.alive ? running : []]
+  if (f.alive && f.status.startsWith('refused ')) return [fail(`Slack is set up but off: ${f.status.replace(/^.*?: /, '')}. Run kage slack save, then kage restart`, NO_SLACK), ...running]
   if (f.setup.kind === 'ready') return []
-  return f.alive ? [ok('Slack is not set up: Kage runs in the app'), ...running] : [fail('Kage is not running: run kage start, or kage logs to see why')]
+  return f.alive ? [ok('Slack is not set up: Kage runs in the app'), ...running] : []
 }
 
 export function slackLines(f: SlackFacts): Line[] {

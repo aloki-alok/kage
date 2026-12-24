@@ -24,8 +24,14 @@ test('Slack refused by the running hub fails with its reason', () => {
   assert.match(got[0]!.text, /invalid_auth.*kage slack save/)
 })
 
-test('with no Slack, a hub that is not running still fails', () => {
-  assert.equal(offSlackLines({ ...base, alive: false, setup: { kind: 'none' } })[0]!.kind, 'fail')
+test('with no Slack, a hub that is not running claims nothing: the service check says so', () => {
+  assert.deepEqual(offSlackLines({ ...base, alive: false, setup: { kind: 'none' } }), [])
+})
+
+test('every Slack failure has words for the app', () => {
+  const half = offSlackLines({ ...base, setup: { kind: 'partial', reason: 'slack.app is missing in secrets.json' } })
+  const refused = offSlackLines({ ...base, status: 'refused x pid 7 as @kage: no', setup: { kind: 'ready' } })
+  for (const line of [half[0], refused[0]]) assert.match(line?.app?.say ?? '', /Connectors/)
 })
 
 test('a working Slack is left to the usual lines', () => {

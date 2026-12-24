@@ -14,8 +14,9 @@ export const slack: Group = async () => {
   const connected = state === 'connected' && alive
   const base = { connected, status, version: (read(`${dir}/version`) ?? 'unknown').replace(/\n+$/, '') }
   const s = settings()
-  const off = offSlackLines({ setup: slackSetup(s.config, s.secrets, s.failed()), status, alive, version: base.version })
-  if (off.length) return off
+  const setup = slackSetup(s.config, s.secrets, s.failed())
+  const off = offSlackLines({ setup, status, alive, version: base.version })
+  if (off.length || setup.kind !== 'ready') return off
   if (slackTransport(s) === 'socket') return slackLines({ ...base, transport: 'socket' })
   const url = s.config.slack?.publicUrl ?? tunnelUrl(s.config, SLACK_PATH)
   return slackLines({ ...base, transport: 'http', signing: !!s.secrets.slack?.signing, route: url ? { url, answer: await answerOf(url) } : undefined })
