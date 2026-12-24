@@ -66,8 +66,9 @@ describe('a question handled somewhere else', () => {
     assert.equal(ownerMayBeAsked(one + answer, T, NOW), false)
     assert.equal(ownerMayBeAsked(one + rows([10, 'settled', T, '', 'Merge it?', 'x']) + answer, T, NOW), true)
     const guessed = one + rows([10, 'likely', T, '', 'Merge it?', 'x'])
-    assert.equal(answeredAsk({ meta, fromOwner: true }, guessed), T)
+    assert.equal(answeredAsk({ meta, fromOwner: true }, guessed, undefined, NOW), T)
     assert.equal(ownerMayBeAsked(guessed + answer, T, NOW), false)
+    assert.equal(answeredAsk({ meta, fromOwner: true }, guessed, undefined, NOW + 15 * 86_400_000), undefined)
   })
 })
 

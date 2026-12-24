@@ -1,8 +1,8 @@
-import { askState } from './ledgers.ts'
+import { askState, GUESS_SHOWN_MS } from './ledgers.ts'
 
 export type PullState = 'open' | 'closed' | 'merged'
 
-const DAY = 86_400_000, SURE_SHOWN_MS = 3 * DAY, GUESS_SHOWN_MS = 14 * DAY
+const SURE_SHOWN_MS = 3 * 86_400_000
 const PULL = /https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+/
 
 export const pullLink = (text: string | undefined) => text ? PULL.exec(text)?.[0] : undefined
