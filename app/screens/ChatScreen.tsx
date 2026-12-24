@@ -12,7 +12,7 @@ import { act, chatItems, type Note } from '../hub-client/chat.ts';
 import { holdReloadWhile } from '../hub-client/live.ts';
 import { uploadFile } from '../hub-client/upload.ts';
 import { createOutbox } from './outbox.ts';
-import { chatKeyOf, type SideRow, type Sidebar } from '../hub-client/sidebar.ts';
+import { chatKeyOf, nothingListed, type SideRow, type Sidebar } from '../hub-client/sidebar.ts';
 import { Body, PROBLEMS, TroubleNotes } from './ChatBody.tsx';
 import { Waits } from './WaitCards.tsx';
 import { useWaits } from './useWaits.ts';
@@ -21,7 +21,7 @@ import { useChatLog, type ChatState } from './useChatLog.ts';
 import { readPref, writePref } from '../host/prefs.ts';
 import { quietLine } from './chat-quiet.ts';
 import { CLAUDE_MISSING, ClaudeMissing } from './ClaudeMissing.tsx';
-import { useFirstJobs } from './FirstJob.tsx';
+import { FirstWords, useFirstOffer } from './FirstJob.tsx';
 import type { Claude } from './useClaude.ts';
 import styles from './App.module.css';
 import { HUB_DOWN } from '../hub-client/words.ts';
@@ -51,7 +51,7 @@ function heading(row: SideRow, name: string): { title: string; sub?: string } {
   }
 }
 
-type Props = { onStarted: () => void; side: SideParts; manage: Manage; row: SideRow; sidebar: Sidebar; asks: readonly SideRow[]; cards: AppCard[]; notes: Note[]; names: Record<string, string>; onOpen: (row: SideRow & { opening?: true }) => void; onConnectors?: () => void; runnerFix?: string; hubOffline?: string; talkBar?: ReactNode; onTalk?: ((key: string, title: string) => void) | undefined; name: string; claude?: Claude | undefined };
+type Props = { onStarted: () => void; side: SideParts; manage: Manage; row: SideRow; sidebar: Sidebar; asks: readonly SideRow[]; cards: AppCard[]; notes: Note[]; names: Record<string, string>; onOpen: (row: SideRow & { opening?: true }) => void; onConnectors?: () => void; runnerFix?: string; hubOffline?: string; talkBar?: ReactNode; onTalk?: ((key: string, title: string) => void) | undefined; name: string; mark: string; claude?: Claude | undefined };
 
 const outbox = createOutbox({ most: UPLOAD_MOST_BYTES, upload: uploadFile, act, load: key => readPref(`kage.draft.${key}`), save: (key, text) => writePref(`kage.draft.${key}`, text || undefined) });
 holdReloadWhile(outbox.holdsFiles);
@@ -99,7 +99,7 @@ function useOpenWork(key: string) {
   return [open, setOpen] as const;
 }
 
-export function ChatScreen({ side, manage, row, sidebar, asks, cards, notes, names, onOpen, onConnectors, runnerFix, hubOffline, onStarted, talkBar, onTalk, name, claude }: Props) {
+export function ChatScreen({ side, manage, row, sidebar, asks, cards, notes, names, onOpen, onConnectors, runnerFix, hubOffline, onStarted, talkBar, onTalk, name, mark, claude }: Props) {
   const key = chatKeyOf(row, sidebar.known);
   const state = useChatLog(key);
   const entries = state.log?.entries ?? [];
@@ -123,7 +123,9 @@ export function ChatScreen({ side, manage, row, sidebar, asks, cards, notes, nam
   const rowMenu = manage.menuFor(row, false, key);
   const more = rowMenu && <Menu items={rowMenu} trigger={<IconButton label="More"><Icon name="dots" size={18} /></IconButton>} />;
   const runLabel = row.kind === 'job' || row.kind === 'kagelet' ? row.title : undefined;
-  const first = useFirstJobs({ offer: row.kind === 'main' && !signedOut && !offline && !sendProblem, loaded: Boolean(state.log), messages: entries.length, earlier: Boolean(state.log && (state.log.from > 0 || state.log.prev)), sending: sending || Boolean(pending) }, name, text => void tell(text));
+  const first = useFirstOffer({ offer: row.kind === 'main' && !signedOut && !offline && !sendProblem, loaded: Boolean(state.log), messages: entries.length, earlier: Boolean(state.log && (state.log.from > 0 || state.log.prev)), sending: sending || Boolean(pending) });
+  const [listWanted, setListWanted] = useState(false);
+  const task = first?.offer?.task;
   const quiet = runLabel ? `${runLabel} has not run here yet.` : first ? undefined : 'No messages yet.';
   return (
     <Shell
@@ -136,12 +138,13 @@ export function ChatScreen({ side, manage, row, sidebar, asks, cards, notes, nam
       tools={more}
       editName={row.typed}
       onRenamed={manage.renaming === row.key ? typed => manage.rename(row, typed) : undefined}
+      arriving={first && !listWanted && nothingListed(sidebar) && !asks.length ? { onList: () => setListWanted(true) } : undefined}
       composer={<>
         {claude && <ClaudeMissing claude={claude} name={name} />}
         {troubleLine && !signedOut && <div className={styles.statusbar} role="alert">{troubleLine}{offline === HUB_DOWN && <StartKage onStarted={onStarted} />}</div>}
-        {first}
+        {first && <FirstWords mark={mark} offer={first.offer} />}
         {talkBar}
-        <Composer onTalk={onTalk && (() => onTalk(key, heading(row, name).title))} value={draft} onChange={write} onSend={() => void tell()} onStop={stop} attach={attach} working={working} busy={sending} hint={!offline && isSlackThreadKey(key) ? 'Only you see this chat. Enter sends.' : undefined} placeholder={waits.questions.length && !pending ? `Answer ${name}` : row.kind === 'main' ? `Message ${name}` : isSlackThreadKey(key) ? `Reply privately to ${name}` : `Reply to ${name}`} offline={offline} focusOn={key} />
+        <Composer onTalk={onTalk && (() => onTalk(key, heading(row, name).title))} value={draft} onChange={write} onSend={() => void tell()} onStop={stop} attach={attach} working={working} busy={sending} hint={!offline && isSlackThreadKey(key) ? 'Only you see this chat. Enter sends.' : undefined} placeholder={waits.questions.length && !pending ? `Answer ${name}` : row.kind === 'main' ? `Message ${name}` : isSlackThreadKey(key) ? `Reply privately to ${name}` : `Reply to ${name}`} offline={offline} focusOn={key} offer={task ? { text: task, onAccept: () => void tell(task) } : undefined} />
       </>}
     >
       <Body state={state} items={items} working={working} pending={pending} open={openWork} onOpen={toggleWork} before={trouble} onContinue={detail => fill(detail ? `Please continue. The last step failed: ${detail}` : 'Please continue from where you stopped.')} after={[waitsNode]} names={id => names[id]} waiting={waits.mine.length} seenAt={seenAt} seenKey={key} seenFloor={row.at ?? 0} runLabel={runLabel} who={name} quiet={quietLine({ loaded: Boolean(state.log), items: items.length, cards: waits.stack, sending: sending || Boolean(pending), text: quiet })} />

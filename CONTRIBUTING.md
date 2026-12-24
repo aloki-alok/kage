@@ -345,6 +345,7 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | `service-run.ts` | Runs a core's `service.sh` with that core's Node first on the PATH. |
 | `open-lock.ts` | One open of the Mac app at a time: the second waits for the first and takes its failure. |
 | `desktop-start.ts` | What the Mac app does before it opens the window: leaves a Kage that is not the app's own alone, installs or repairs the core, writes first settings, and turns on or starts the service from `current` (ADR 0035). |
+| `computer-facts.ts` | What the Mac app may say about this computer before any job: free space, disk size and days since the last restart. It opens no files of the owner's. |
 | `app-presence.ts` | Whether an app window is open: the hub notes each question the app's stream marks `watching`, and counts the app present for 30 seconds after the last one. |
 | `app-events.ts` | The app's live stream: while a page is open, it asks the hub each app question once a second with the read token, marks each as `watching`, and sends a page only the answers that changed, as server-sent events. |
 | `talk/index.ts` | A voice talk behind the app's bridge: opens the parts for one chat, streams each turn to the page as lines of JSON, and closes the voice 10 minutes after the last talk. |

@@ -36,3 +36,7 @@
   .head { padding: 0 var(--s-2); }
   .bubble { max-width: 88%; }
 }
+.dock { transition: transform 560ms var(--spring); }
+[data-arriving] .dock { transform: translateY(calc((100dvh - var(--bar-h) - var(--dock-h, 320px)) / -2)); transition: none; }
+[data-arriving] .dock::before { display: none; }
+@media (prefers-reduced-motion: reduce) { .dock { transition: none; } }

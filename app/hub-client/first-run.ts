@@ -83,12 +83,6 @@ export const firstRun = {
   },
 };
 
-export const FIRST_JOBS = [
-  'What can you do for me on this computer?',
-  'How much free space is left on this computer?',
-  'What are the biggest files in my Downloads folder? Delete nothing.',
-];
-
 type Chat = { loaded: boolean; messages: number; earlier: boolean; offeredBefore: boolean; sending: boolean };
 
 export const offersFirstJobs = ({ loaded, messages, earlier, offeredBefore, sending }: Chat) => loaded && !messages && !earlier && !offeredBefore && !sending;

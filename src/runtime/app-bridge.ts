@@ -1,3 +1,4 @@
+import { computerFacts } from './computer-facts.ts'
 import { createHmac, randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { readFile, realpath, stat } from 'node:fs/promises'
@@ -284,6 +285,7 @@ export function appBridge(o: Bridge) {
       case 'oauth': return oauthCallback(o, res, route.reply)
       case 'file': return serveFile(json, req, res, join(o.dist, route.path))
       case 'saved': return refusal(req, res) ? undefined : serveSaved(json, res, o.files, route.ref)
+      case 'facts': return refusal(req, res) ? undefined : json(res, 200, await computerFacts())
       case 'upload': return upload(req, res, clock, route.key)
       case 'talk': {
         const no = outsider(req, signedIn, 'talk')
@@ -292,7 +294,6 @@ export function appBridge(o: Bridge) {
       }
     }
   }
-
   const server = timedServer(limits, json, (req, res, clock) => answer(req, res, clock, appRoute(req.method ?? 'GET', req.url ?? '/', req.headers.host, port)))
   const listening = listenOn(server, o.port).then(open => port = open)
   return { listening, close: () => { talk?.close(); events.close(); server.closeAllConnections(); server.close() } }

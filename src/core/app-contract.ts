@@ -56,6 +56,7 @@ export type AppRoute =
   | { kind: 'notes' }
   | { kind: 'kagelet'; name: string }
   | { kind: 'people' }
+  | { kind: 'facts' }
   | { kind: 'settings' }
   | { kind: 'file'; path: string }
   | { kind: 'saved'; ref: string }
@@ -115,6 +116,7 @@ export function actionFields(action: AppAction, body: unknown): Record<string, s
   }
 }
 
+export type ComputerFacts = { freeBytes?: number; totalBytes?: number; upDays?: number }
 export type OAuthReply = { state?: string; code?: string; error?: string }
 export type ChatCursor = { after: number } | { before: number; session?: string } | { tail: string }
 
@@ -186,6 +188,7 @@ export function appRoute(method: string, url: string, host: string | undefined, 
   if (pathname === '/api/notes') return get ? { kind: 'notes' } : wrongMethod
   if (pathname === '/api/settings') return get ? { kind: 'settings' } : post ? { kind: 'act', action: 'settings-save' } : wrongMethod
   if (pathname === '/api/people') return get ? { kind: 'people' } : wrongMethod
+  if (pathname === '/api/facts') return get ? { kind: 'facts' } : wrongMethod
   if (pathname === '/api/file') return get ? savedRoute(searchParams.get('ref')) : wrongMethod
   if (pathname === '/api/upload') return !post ? wrongMethod : searchParams.get('key') ? { kind: 'upload', key: searchParams.get('key')! } : refuse(400, 'say which chat the file is for')
   if (pathname === '/api/kagelet') return !get ? wrongMethod : searchParams.get('name') ? { kind: 'kagelet', name: searchParams.get('name')! } : refuse(400, 'say which kagelet')

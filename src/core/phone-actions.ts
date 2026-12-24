@@ -31,7 +31,7 @@ export const PHONE_QUESTIONS: Record<AppQuestion, boolean> = { board: true, heal
 export const PHONE_TALK: Record<TalkStep, boolean> = { start: true, turn: true, news: true, end: true, sample: true, check: false }
 
 export const PHONE_ROUTES: Record<AppRoute['kind'], boolean> = {
-  ping: true, ask: true, events: true, act: true, chat: true, cards: true, notes: true, kagelet: true, people: true,
+  ping: true, ask: true, events: true, act: true, chat: true, cards: true, notes: true, kagelet: true, people: true, facts: false,
   settings: true, file: true, saved: true, upload: true, talk: true,
   refuse: false, run: false, mint: false, stop: false, open: false, oauth: false,
 }

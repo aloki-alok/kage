@@ -12,6 +12,9 @@
   .frame[data-collapsed] { grid-template-columns: 0px minmax(0, 1fr); }
   .frame[data-collapsed] .side { visibility: hidden; transition: visibility 0s linear var(--spring-ms); }
   .frame[data-collapsed] [data-head] { padding-left: 80px; }
+  .frame[data-arriving] { grid-template-columns: 0px minmax(0, 1fr); }
+  .frame[data-arriving] .side { visibility: hidden; }
+  .frame[data-arriving] [data-head] { padding-left: 80px; }
   .edge {
     display: block; position: absolute; inset: 0 auto 0 calc(var(--side-w) - 3px); z-index: var(--z-panel); width: 6px;
     cursor: col-resize; touch-action: none; outline: none;
