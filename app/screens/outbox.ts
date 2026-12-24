@@ -4,7 +4,7 @@ import type { ActResult } from '../hub-client/chat.ts';
 import type { UploadRead } from '../hub-client/upload.ts';
 
 export type Pending = { text: string; session?: string | undefined; askedAt: number; held?: true; sending?: true };
-export type Outgoing = { draft: string; held: Held; problem?: string | undefined; pending?: Pending | undefined };
+export type Outgoing = { draft: string; held: Held; problem?: string | undefined; unreached?: true | undefined; pending?: Pending | undefined };
 type Context = { asked: number; session: string | undefined };
 export type Seen = { session: string | undefined; asked: number };
 export type Started = { key: string; held?: true };
@@ -41,12 +41,16 @@ function outgoingStore({ load, save }: Pick<Ways, 'load' | 'save'>) {
   }
   const hold = (key: string, next: (held: Held) => Held) => change(key, { held: next(of(key).held) });
   const watch = (heard: () => void) => { watchers.add(heard); return () => { watchers.delete(heard); }; };
+  function reached() {
+    for (const [key, chat] of chats) if (chat.unreached) change(key, { problem: undefined, unreached: undefined });
+  }
   const holdsFiles = () => [...chats.values()].some(chat => chat.held.files.length > 0);
-  return { of, change, write, hold, watch, holdsFiles };
+  const unsent = (key: string) => chats.get(key)?.problem !== undefined;
+  return { of, change, write, hold, watch, holdsFiles, reached, unsent };
 }
 
 export function createOutbox({ most, upload, act, ...disk }: Ways) {
-  const { of, change, write, hold, watch, holdsFiles } = outgoingStore(disk);
+  const { of, change, write, hold, watch, holdsFiles, reached, unsent } = outgoingStore(disk);
 
   async function uploadAll(key: string): Promise<string[] | undefined> {
     for (const [index, file] of of(key).held.files.entries()) {
@@ -73,13 +77,13 @@ export function createOutbox({ most, upload, act, ...disk }: Ways) {
     const files = own ? held.files.length : 0;
     if (held.sending || (!text && !files)) return undefined;
     const words = files ? undefined : { text, session, askedAt: asked };
-    change(key, { held: lockFiles(held, true), problem: undefined, ...(words && { pending: { ...words, sending: true }, ...(own && { draft: '' }) }) });
+    change(key, { held: lockFiles(held, true), problem: undefined, unreached: undefined, ...(words && { pending: { ...words, sending: true }, ...(own && { draft: '' }) }) });
     const refs = own ? await uploadAll(key) : [];
     if (!refs) return undefined;
     const r = await act(isSlackThreadKey(key) ? 'discuss' : 'tell', { key, text, ...(refs.length && { refs }) });
     if (!r.ok) {
       hold(key, now => lockFiles(now, false));
-      change(key, { problem: r.why, ...(words && { pending: earlier }) });
+      change(key, { problem: r.why, unreached: r.unreached, ...(words && { pending: earlier }) });
       if (words) giveBack(key, readyMade ?? raw);
       return undefined;
     }
@@ -91,7 +95,7 @@ export function createOutbox({ most, upload, act, ...disk }: Ways) {
   }
 
   return {
-    of, write, send, watch, holdsFiles,
+    of, write, send, watch, holdsFiles, reached, unsent,
     addFiles: (key: string, files: File[]) => hold(key, held => addFiles(held, files, most)),
     removeFile: (key: string, index: number) => hold(key, held => removeFile(held, index)),
     setProblem: (key: string, problem: string | undefined) => change(key, { problem }),

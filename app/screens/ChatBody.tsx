@@ -8,6 +8,7 @@ import { Button } from '../design/Button.tsx';
 import { askerName } from '../hub-client/details.ts';
 import type { SavedFile, ThreadLine } from '../../src/core/app-contract.ts';
 import { dayDividers, thinking, type ChatItem } from '../hub-client/chat.ts';
+import { firstUnseen } from '../hub-client/unseen.ts';
 import { attachment, fileViews, type FactsOf } from './fileViews.tsx';
 import { seenMark, type SideRow } from '../hub-client/sidebar.ts';
 import type { ChatState } from './useChatLog.ts';
@@ -165,7 +166,7 @@ export function Body({ state, items, working, pending, open, onOpen, onContinue,
   const earlier = useEarlierOnScroll(state);
   const days = dayDividers(items);
   const factsOf: FactsOf = ref => state.log?.files?.[ref];
-  const newKey = seenAt ? items.find((item, i) => i > 0 && 'at' in item && item.at > seenAt)?.key : undefined;
+  const newKey = firstUnseen(items, seenAt);
   const [liveMsg, setLiveMsg] = useState('');
   const { view, onWork } = useWorkOpen(items, open, onOpen);
   const prevLive = useRef({ n: items.length, waiting });

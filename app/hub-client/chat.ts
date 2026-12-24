@@ -3,6 +3,7 @@ import { MAIN_CHAT, type AppAction, type AppCard, type ChatCursor, type ChatEntr
 import { joinFacts, readFacts, withFacts, type Facts } from './file-facts.ts';
 import { fetchText, getJson, postJson } from './fetch.ts';
 import { emojify } from '../text/emoji.ts';
+import { nobodyBehind } from './health.ts';
 import { APP_GONE, NOT_RUNNING, SIGNED_OUT, appWords, wentWrong } from './words.ts';
 
 export { fetchText };
@@ -260,7 +261,7 @@ export function fetchChatPage(key: string, at?: ChatCursor): Promise<ChatRead> {
 export const fetchCards = (): Promise<CardsRead> => read('/api/cards', readCards, { kind: 'closed' });
 export const fetchNotes = (): Promise<NotesRead> => read('/api/notes', readNotes, { kind: 'closed' });
 
-export type ActResult = { ok: true; text?: string; key?: string; held?: true } | { ok: false; why: string };
+export type ActResult = { ok: true; text?: string; key?: string; held?: true } | { ok: false; why: string; unreached?: true };
 
 const BY_STATUS: Record<number, string> = {
   401: SIGNED_OUT,
@@ -285,7 +286,7 @@ export function readAct(status: number, body: unknown): ActResult {
 
 export async function act(action: AppAction, fields: Record<string, string | boolean | string[]>, signal?: AbortSignal): Promise<ActResult> {
   const got = await postJson(`/api/act/${action}`, fields, signal);
-  return got.status === 'closed' ? { ok: false, why: CLOSED } : readAct(got.status, got.body);
+  return got.status === 'closed' || nobodyBehind(got.status) ? { ok: false, why: CLOSED, unreached: true } : readAct(got.status, got.body);
 }
 
 const dayOf = (at: number) => new Date(at).toDateString();

@@ -47,3 +47,9 @@ test('on a phone, the right side of a row is its channel or repository, never a 
   assert.equal(hint(at(undefined, 'Why did it fail?')), undefined)
   assert.equal(hint(at('slack', 'Refund came back')), undefined)
 })
+
+test('an archived chat is found by its name, and says it is archived', () => {
+  const put = { ...sources, sidebar: { ...sidebar, archived: [{ ...chat(40), title: 'Old invoice export' }] } }
+  assert.deepEqual(paletteItems(put, 'invoice').map(i => [i.group, i.label]), [['Archived', 'Old invoice export']])
+  assert.equal(paletteItems(put, '').some(i => i.group === 'Archived'), false)
+})

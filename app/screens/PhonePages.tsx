@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
 import { Shell } from '../design/Shell.tsx';
 import { rowId, type SideRow } from '../hub-client/sidebar.ts';
-import { APP_GONE, SIGNED_OUT } from '../hub-client/words.ts';
-import { Body } from './AppBody.tsx';
+import { DownState } from '../design/DownState.tsx';
+import { Skeleton } from '../design/Feedback.tsx';
 import { ChatScreen } from './ChatScreen.tsx';
 import { Connectors } from './Connectors.tsx';
 import { NeedsYou } from './NeedsYou.tsx';
@@ -10,7 +10,7 @@ import type { Page, Tab } from './phone-route.ts';
 import type { Section } from './settings-sections.ts';
 import { SettingsList, SettingsPage } from './PhoneSettings.tsx';
 import { ChatListPage } from './SidebarNav.tsx';
-import { EMPTY, type AppData } from './useAppData.ts';
+import type { AppData } from './useAppData.ts';
 import type { usePhoneChats } from './usePhoneChats.ts';
 
 export type PhoneHere = {
@@ -21,34 +21,33 @@ export type PhoneHere = {
 const PHONE_SIDE = { phone: {} };
 
 function Starting({ data, back }: { data: AppData; back?: () => void }) {
-  return <Shell side={{ phone: back ? { back } : {} }}><Body health={data.health} trouble={data.trouble} checking={data.checking} onRetry={data.retry} /></Shell>;
+  return <Shell side={{ phone: back ? { back } : {} }}>{data.link ? <DownState title={data.link.title} line={data.link.line} checking={data.checking} onRetry={data.retry} /> : <Skeleton lines={[55, 0, 95, 88, 92, 60]} />}</Shell>;
 }
 
 function PhoneChat({ row, back, advance, data, chats, onConnectors, talkBar, onTalk }: PhoneHere & { row: SideRow | undefined; back?: () => void; advance: (row: SideRow) => void }) {
-  const { sidebar, manage, asks, cards, runner, health } = data;
+  const { sidebar, manage, asks, cards, runner, link } = data;
   if (!row || !sidebar) return <Starting data={data} {...(back && { back })} />;
-  const hubOffline = health?.kind === 'signed-out' ? SIGNED_OUT : health?.kind === 'closed' ? APP_GONE : undefined;
-  return <ChatScreen name={data.name} mark={data.mark} onStarted={data.retry} side={{ phone: back ? { back } : {} }} manage={manage} row={row} sidebar={sidebar} asks={asks} cards={cards} notes={data.inbox.notes ?? []} names={data.inbox.names} onOpen={chats.open} onAdvance={advance} onConnectors={onConnectors} runnerFix={runner.state === 'failing' ? runner.fix : undefined} hubOffline={hubOffline} talkBar={talkBar} onTalk={onTalk} />;
+  return <ChatScreen name={data.name} mark={data.mark} onStarted={data.retry} side={{ phone: back ? { back } : {} }} manage={manage} row={row} sidebar={sidebar} asks={asks} cards={cards} notes={data.inbox.notes ?? []} names={data.inbox.names} onOpen={chats.open} onAdvance={advance} onConnectors={onConnectors} runnerFix={runner.state === 'failing' ? runner.fix : undefined} hubOffline={link?.title} talkBar={talkBar} onTalk={onTalk} onLeft={back} />;
 }
 
 export function PhoneRoot(props: PhoneHere & { tab: Tab }) {
   const { tab, data, chats } = props;
-  const { sidebar, ready, complete, waits, settings } = data;
+  const { sidebar, complete, waits, settings } = data;
   if (tab === 'kage') return <PhoneChat {...props} row={sidebar?.pinned} advance={chats.open} />;
-  if (!ready) return <Starting data={data} />;
-  if (tab === 'needs') return <NeedsYou side={PHONE_SIDE} sidebar={sidebar ?? EMPTY} asks={data.asks} cards={data.cards} onOpen={chats.open} />;
+  if (!sidebar) return <Starting data={data} />;
+  if (tab === 'needs') return <NeedsYou side={PHONE_SIDE} known={complete && data.inbox.cards !== undefined} sidebar={sidebar} asks={data.asks} cards={data.cards} onOpen={chats.open} />;
   if (tab === 'settings') return <SettingsList side={PHONE_SIDE} talkBar={props.talkBar} settings={settings} runner={data.runner} onOpen={props.onSettingsSection} onConnectors={props.onConnectors} />;
-  return <ChatListPage name={data.name} sidebar={sidebar ?? EMPTY} decisions={waits.length} complete={Boolean(sidebar) && complete} onNew={props.onNew} onSearch={props.onSearch} onSelect={chats.open} />;
+  return <ChatListPage leaving={data.manage.leaving} name={data.name} sidebar={sidebar} decisions={waits.length} complete={complete} onNew={props.onNew} onSearch={props.onSearch} onSelect={chats.open} />;
 }
 
 export function PhonePage({ page, ...here }: PhoneHere & { page: Page }) {
   if (page.at === 'connectors') {
-    if (!here.data.ready) return <Starting data={here.data} back={here.onBack} />;
+    if (!here.data.sidebar) return <Starting data={here.data} back={here.onBack} />;
     return <Connectors side={{ phone: { back: here.onBack } }} talkBar={here.talkBar} settings={here.data.settings} />;
   }
   if (page.at === 'settings') {
     const { data } = here;
-    if (!data.ready) return <Starting data={data} back={here.onBack} />;
+    if (!data.sidebar) return <Starting data={data} back={here.onBack} />;
     return <SettingsPage section={page.section} side={{ phone: { back: here.onBack } }} talkBar={here.talkBar} talkUsed={data.talk.view?.used} settings={data.settings} runner={data.runner} checking={data.checking} onCheck={data.check} />;
   }
   const row = here.chats.rowFor(page.id);

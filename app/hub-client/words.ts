@@ -1,12 +1,29 @@
 import { there } from './computer.ts';
+import { throughDoor } from './door.ts';
+
 export const REOPEN = 'Quit the Kage app and open it again. A browser page cannot start Kage by itself.';
 const CHECK = 'Open Settings, then Kage, and press Check.';
 
-export const APP_GONE = `The app stopped. ${REOPEN}`;
-export const SIGNED_OUT = `The app is signed out. ${REOPEN}`;
+const ON_COMPUTER = {
+  gone: `The app stopped. ${REOPEN}`,
+  signedOut: `The app is signed out. ${REOPEN}`,
+  notRunning: 'Kage is not running, so nothing was changed. Go back to a chat and press Start Kage.',
+  wrong: (status: number) => `Something went wrong (${status}). Try again. If it stays, open Settings, then Kage, and press Check.`,
+};
+const ON_PHONE: typeof ON_COMPUTER = {
+  gone: 'Your phone can’t reach Kage right now. Try again when it is back.',
+  signedOut: 'This phone is signed out. Add it again in Kage on your computer.',
+  notRunning: 'Kage is not running on your computer, so nothing was changed.',
+  wrong: status => `Something went wrong (${status}). Try again.`,
+};
+export const wordsFor = (phone: boolean) => (phone ? ON_PHONE : ON_COMPUTER);
+const said = wordsFor(throughDoor);
+
+export const APP_GONE = said.gone;
+export const SIGNED_OUT = said.signedOut;
 export const HUB_DOWN = `Kage is not running on ${there('this Mac')}. Your chats are saved.`;
-export const NOT_RUNNING = 'Kage is not running, so nothing was changed. Go back to a chat and press Start Kage.';
-export const wentWrong = (status: number) => `Something went wrong (${status}). Try again. If it stays, open Settings, then Kage, and press Check.`;
+export const NOT_RUNNING = said.notRunning;
+export const wentWrong = said.wrong;
 
 const SIGN_IN = 'open Settings, then Kage, and press Sign in to Claude';
 

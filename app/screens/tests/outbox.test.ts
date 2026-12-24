@@ -6,7 +6,7 @@ import type { UploadRead } from '../../hub-client/upload.ts';
 const photo = () => new File(['pixels'], 'photo.jpg', { type: 'image/jpeg' });
 const context = { asked: 2, session: 's1' };
 
-function setup({ acted = { ok: true } as { ok: true; key?: string; held?: true } | { ok: false; why: string } } = {}) {
+function setup({ acted = { ok: true } as { ok: true; key?: string; held?: true } | { ok: false; why: string; unreached?: true } } = {}) {
   const uploads: ((read: UploadRead) => void)[] = [], sent: { action: string; fields: Record<string, unknown> }[] = [], saved = new Map<string, string>();
   const box = createOutbox({
     most: 1_000_000,
@@ -168,3 +168,33 @@ test('the first message of a chat stays on screen when its session appears, unti
   assert.equal(stillPending(later, { session: 's2', asked: 0 }), undefined)
   assert.equal(stillPending(undefined, { session: 's1', asked: 0 }), undefined)
 })
+
+test('a message that could not reach Kage keeps its words, and its error goes once Kage is back', async () => {
+  const { box, sent } = setup({ acted: { ok: false, why: 'No connection.', unreached: true } });
+  box.write('a', 'Refund it');
+  await box.send('a', context);
+  assert.equal(box.of('a').draft, 'Refund it');
+  assert.equal(box.of('a').problem, 'No connection.');
+  box.reached();
+  assert.equal(box.of('a').problem, undefined);
+  assert.equal(box.of('a').draft, 'Refund it');
+  assert.equal(sent.length, 1);
+});
+
+test('an error Kage itself gave stays when the connection comes back', async () => {
+  const { box } = setup({ acted: { ok: false, why: 'That message is too long.' } });
+  box.write('a', 'Long');
+  await box.send('a', context);
+  box.reached();
+  assert.equal(box.of('a').problem, 'That message is too long.');
+});
+
+test('a chat whose message did not go says so from the list, until it is sent', async () => {
+  const { box } = setup({ acted: { ok: false, why: 'Kage is busy.' } });
+  box.write('a', 'Refund it');
+  await box.send('a', context);
+  assert.equal(box.unsent('a'), true);
+  assert.equal(box.unsent('b'), false);
+  box.setProblem('a', undefined);
+  assert.equal(box.unsent('a'), false);
+});

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { APP_GONE, SIGNED_OUT, appWords, wentWrong } from '../words.ts'
+import { APP_GONE, SIGNED_OUT, appWords, wentWrong, wordsFor } from '../words.ts'
 import { RUNNER_FIXES } from '../../../src/core/runner-health.ts'
 import { namesTerminal } from '../../../src/core/terminal-words.ts'
 
@@ -25,4 +25,9 @@ test('a stopped or signed out app says to reopen the app, and that a browser pag
     assert.equal(namesTerminal(said), false, said)
     assert.match(said, /Quit the Kage app and open it again\. A browser page cannot start Kage by itself\./)
   }
+})
+
+test('a phone is never told to quit an app or press a button that is only on the computer', () => {
+  const phone = wordsFor(true)
+  for (const said of [phone.gone, phone.signedOut, phone.notRunning, phone.wrong(500)]) assert.doesNotMatch(said, /quit|browser page|press/i, said)
 })

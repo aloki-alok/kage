@@ -23,7 +23,7 @@ export function BottomSheet({ open, onOpenChange, trigger, title, description, h
         <Dialog.Overlay ref={scrim} className={styles.scrim} />
         <Dialog.Content
           ref={setSheet} className={styles.sheet} data-tall={tall || undefined} {...manners} {...(!description && { 'aria-describedby': undefined })}
-          onOpenAutoFocus={event => { manners.onOpenAutoFocus(); event.preventDefault(); if (event.target instanceof HTMLElement) event.target.focus(); }}
+          onOpenAutoFocus={event => { manners.onOpenAutoFocus(); event.preventDefault(); if (event.target instanceof HTMLElement && !event.target.contains(document.activeElement)) event.target.focus(); }}
         >
           <header className={styles.head} data-grab data-bare={bare || undefined}>
             <span className={styles.grabber} aria-hidden="true" />

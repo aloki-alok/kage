@@ -11,7 +11,7 @@ export async function bodyOf(res: Response): Promise<unknown> {
   }
 }
 
-const unreached = (e: unknown) => e instanceof TypeError || (e instanceof DOMException && e.name === 'TimeoutError');
+export const unreached = (e: unknown) => e instanceof TypeError || (e instanceof DOMException && e.name === 'TimeoutError');
 
 export async function getJson(path: string, signal?: AbortSignal): Promise<Got> {
   try {

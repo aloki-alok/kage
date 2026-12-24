@@ -10,6 +10,8 @@
 .title { grid-area: title; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 var(--t-chat)/20px var(--ui); color: var(--text); }
 .time { grid-area: time; font: 400 11px/16px var(--dep); color: var(--text-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .place { grid-area: place; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 var(--t-body)/18px var(--ui); color: var(--text-3); }
+.pin { display: inline-block; margin-left: var(--s-1); vertical-align: -2px; color: var(--text-3); }
+.unsent { margin-right: var(--s-2); color: var(--danger-text); }
 .needs { margin-right: var(--s-2); color: var(--orange-text); }
 .row[data-unread] .title { font-weight: 600; }
 .time[data-working] { font: 400 var(--t-sm)/16px var(--ui); }

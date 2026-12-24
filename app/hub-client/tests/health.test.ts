@@ -10,7 +10,7 @@ test('a running hub gives the connectors it reports, and a row of the wrong shap
 test('each failure the bridge names becomes its own state, so the page says the one fix', () => {
   assert.deepEqual(readHealth(401, null), { kind: 'signed-out' })
   assert.deepEqual(readHealth(503, null), { kind: 'hub-down' })
-  assert.deepEqual(readHealth(502, null), { kind: 'failed', status: 502 })
+  assert.deepEqual(readHealth(500, null), { kind: 'failed', status: 500 })
   assert.deepEqual(readHealth(200, { type: 'health' }), { kind: 'failed', status: 200 })
   assert.deepEqual(readHealth(200, null), { kind: 'failed', status: 200 })
 })
