@@ -23,7 +23,7 @@ export function call(port: number, method: string, path: string, headers: Record
   })
 }
 
-function fakeHub(dir: string, answer: (q: Record<string, unknown>) => object | string) {
+export function fakeHub(dir: string, answer: (q: Record<string, unknown>) => object | string) {
   const sock = join(dir, 'hub.sock')
   const asked: Record<string, unknown>[] = []
   const server = createServer(c => c.on('data', b => {

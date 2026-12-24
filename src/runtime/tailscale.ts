@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process'
+import { execFile, execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import type { Config } from '../core/config.ts'
 import { publicUrl } from '../core/tunnel.ts'
@@ -11,6 +11,10 @@ export function tailscaleBin(): string | undefined {
 
 export const tailscaleRun = (bin: string, args: string[]) =>
   execFileSync(bin, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 30_000 })
+
+export const tailscaleAsk = (bin: string, args: string[]) => new Promise<string>((done, fail) => {
+  execFile(bin, args, { encoding: 'utf8', timeout: 30_000 }, (e, stdout, stderr) => e ? fail(Object.assign(e, { stdout, stderr })) : done(stdout))
+})
 
 export function tailscaleState(bin: string): { running: boolean; funnel: boolean; dns?: string; serve: unknown } {
   const json = (args: string[]): unknown => { try { return JSON.parse(tailscaleRun(bin, args) || '{}') } catch { return undefined } }

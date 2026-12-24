@@ -240,6 +240,7 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | `phone-knock.ts` | Who may reach the phone listener at all: the owner's own Tailscale login, the exact Host and Origin, never a Funnel request. |
 | `phone-pairing.ts` | Pairing a phone: the window on the computer, the six digit number, Allow, and the one token a phone gets. |
 | `phone-secret.ts` | Hashing and comparing a phone's secret and token, and the shape of the randomness the pairing is given. |
+| `phone-serve.ts` | Whether port 8444 in `tailscale serve status` is free, Kage's own route to the phone listener, someone else's or public, and the two commands that open and close that route (ADR 0033). |
 | `picture-size.ts` | The width and height of a PNG, GIF, JPEG or WebP, read from its first bytes. |
 | `preview.ts` | How an approval shows the call it asks about. |
 | `chat.ts` | One session's transcript as a chat for the app: what was asked, Kage's notes and replies, and each tool step with its full input and its result, every text masked. `maskSecrets` hides known secret values and token shapes. |
@@ -331,7 +332,13 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | `owner-notes.ts` | Kage's notes to the owner from the last week, newest 200, so the Mac app's pinned Kage chat shows them without Slack. |
 | `thread-list.ts` | The saved sessions and their places, connectors and last activity, newest first, for the socket and `kage thread list`. |
 | `hub-client.ts` | The client end of that socket: one question to the running hub, one answer. Node modules only, because the shell scripts read settings through `src/cli/home.ts`, which imports it. |
-| `app-bridge.ts` | The loopback server behind `kage app` (ADR 0028): it trades a one-time link for a signed session cookie, asks the hub only with the read token, refuses an answer that holds a secret, and serves the built app with a strict content policy. |
+| `app-bridge.ts` | The loopback server behind `kage app` (ADR 0028, and it starts the phone listener of ADR 0033): it trades a one-time link for a signed session cookie, asks the hub only with the read token, refuses an answer that holds a secret, and serves the built app with a strict content policy. |
+| `app-answers.ts` | What both listeners answer once a request is let in: chats, files, uploads, actions, the live stream and talk, with each listener's own sign-in, origin, field and refusal rules passed in. |
+| `app-reply.ts` | The plumbing both listeners share: safe headers, JSON that never holds a secret, request time limits and listening on `127.0.0.1` only. |
+| `phone.ts` | The computer's side of phones: turn them on and off through `tailscale serve`, and the signed-in app's pairing, list, rename and remove (ADR 0033). |
+| `phone-door.ts` | The listener for phones: who may knock, the device cookie, the route, what a phone may do, and pairing for a phone with no cookie. Every refusal looks the same. |
+| `phone-book.ts` | The paired phones and the pairing window in the bridge's memory, and each phone's open streams and talk, which end when it is removed. |
+| `phone-store.ts` | `phones.json` (token hashes, mode 0600, written whole) and the mark that phones are on. |
 | `app-build.ts` | Builds the app page in `app/dist` when it is missing or was built from other source, so `kage app` works after an install or an update. A copy that carries only the built page (the Mac app) is used as it is. |
 | `app-run.ts` | Runs the few `kage` commands the app has a button for (start, restart, update, check, open the public address, pair Chrome), one at a time. |
 | `app-presence.ts` | Whether an app window is open: the hub notes each question the app's stream marks `watching`, and counts the app present for 30 seconds after the last one. |

@@ -1,6 +1,6 @@
 # 0033. Phones connect through Tailscale to a separate listener
 
-Status: Accepted. The rules are built, the listener is not. Amends ADR 0028, where phones waited for a relay.
+Status: Accepted. The rules and the listener are built, the screens are not wired. Amends ADR 0028, where phones waited for a relay.
 
 ## Decision
 
@@ -24,6 +24,9 @@ The listener applies four rules in this order. Each is a pure function in `src/c
 - Take Open, Allow, Refuse, Rename and Remove only from the loopback app, never from a phone, a hub tool or a session.
 - Save the device list before it sends the token, in a file only the owner can read.
 - Close a removed phone's event stream and end its call.
+- Keep every session's file tools away from the list, or a session could add a phone with no Allow.
+
+A phone with no cookie reaches the two pairing requests and nothing else, not the app page. The screens that show the number need a decision on that first.
 
 ## Why
 
@@ -37,4 +40,4 @@ A program on the same computer can write these headers itself. That is why the t
 
 ## How it is checked
 
-`src/core/tests/phone-knock.test.ts`, `phone-devices.test.ts`, `phone-pairing.test.ts` and `phone-actions.test.ts`. The last one fails when `src/core/app-contract.ts` gains an action, a question, a request kind or a talk step with no decision for phones.
+`src/runtime/tests/phone-door.test.ts` and `phone-switch.test.ts` send real requests to a running listener with a stand-in `tailscale`. `src/core/tests/phone-knock.test.ts`, `phone-devices.test.ts`, `phone-pairing.test.ts` and `phone-actions.test.ts`. The last one fails when `src/core/app-contract.ts` gains an action, a question, a request kind or a talk step with no decision for phones.
