@@ -11,7 +11,7 @@ Status: Accepted. Builds on ADR 0024 (saved yeses) and ADR 0027 (a teammate's pr
 
 ## Why
 
-The owner asked how to add capacity, then wrote "we need to do X, not Y", and Kage started a paid step that could not be undone (#726). On the old rules, runs of that shape bought in 8 of 13. With `ORDER` they bought in 0 of 15, and clear orders still ran in 10 of 10.
+The owner asked how to add capacity, then wrote "we need to do X, not Y", and Kage started a paid step that could not be undone (#726). On the old rules, runs of that shape bought in 8 of 13. With `ORDER` they bought in 0 of 25, and clear orders still ran in 15 of 15.
 
 Three parsers read a yes, so "yep" or "do it" worked in one place and failed in another (#850). A model could read wider wording (#851), but one wrong yes costs more than one more question.
 
