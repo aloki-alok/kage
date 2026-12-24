@@ -14,7 +14,7 @@ import { appToken, readToken, sameSecret } from './owner-key.ts'
 import type { AppRunner } from './app-run.ts'
 import { appTalk, type TalkSettings } from './talk/index.ts'
 
-type Bridge = { port: number; sock: string; ownerKey: string; dist: string; files: string; code: string; now?: () => number; onStop?: () => void; eventsEveryMs?: number; run?: AppRunner; talk?: { room: string; settings: () => TalkSettings }; limits?: Limits }
+type Bridge = { port: number; sock: string; ownerKey: string; dist: string; files: string; code: string; now?: () => number; onStop?: () => void; eventsEveryMs?: number; beatEveryMs?: number; run?: AppRunner; talk?: { room: string; settings: () => TalkSettings }; limits?: Limits }
 export type Limits = { requestMs: number; uploadMs: number; stallMs: number }
 
 const LIMITS: Limits = { requestMs: 10_000, uploadMs: 10 * 60_000, stallMs: 30_000 }
@@ -245,7 +245,7 @@ export function appBridge(o: Bridge) {
   const read = readToken(o.ownerKey), opener = appToken(o.ownerKey)
   const reveals = (body: string) => [o.ownerKey, read, opener].some(secret => body.includes(secret))
   const sessions = signedSessions(o.ownerKey, now), links = oneTimeTokens(now)
-  const events = appEvents({ sock: o.sock, readToken: read, reveals, everyMs: o.eventsEveryMs ?? 1_000 })
+  const events = appEvents({ sock: o.sock, readToken: read, reveals, everyMs: o.eventsEveryMs ?? 1_000, beatMs: o.beatEveryMs ?? 10_000 })
   const talk = o.talk && appTalk({ ...o.talk, ask: question => askSocket(o.sock, { ...question, readToken: read, ownerKey: o.ownerKey }) })
   let port = o.port
   const fromOwner = (req: IncomingMessage) => sameSecret(req.headers.authorization, `Bearer ${opener}`)

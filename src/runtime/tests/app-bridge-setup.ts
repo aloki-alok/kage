@@ -52,7 +52,7 @@ export async function setup(t: { after: (f: () => void) => void }, answer: (q: R
   truncateSync(join(thread, 'F0TEST4-huge.png'), 26 * 1024 * 1024)
   const hub = fakeHub(dir, answer)
   const stops: number[] = []
-  const bridge = appBridge({ port: 0, sock: hub.sock, ownerKey: KEY, dist, files, code: 'test-code', now, onStop: () => stops.push(1), eventsEveryMs: 50, ...run && { run }, ...limits && { limits } })
+  const bridge = appBridge({ port: 0, sock: hub.sock, ownerKey: KEY, dist, files, code: 'test-code', now, onStop: () => stops.push(1), eventsEveryMs: 50, beatEveryMs: 40, ...run && { run }, ...limits && { limits } })
   const port = await bridge.listening
   t.after(() => { bridge.close(); hub.close() })
   const mint = async () => JSON.parse((await call(port, 'POST', '/mint', { authorization: `Bearer ${appToken(KEY)}` })).body) as { url: string }

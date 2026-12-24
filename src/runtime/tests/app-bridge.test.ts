@@ -294,6 +294,15 @@ test('a hub answer that holds a secret reaches the event stream as an error, nev
   assert.ok(!text.includes(KEY))
 })
 
+test('a quiet stream keeps beating, so a page can tell a live stream from a dead one', { timeout: 5_000 }, async t => {
+  const { port, signIn } = await setup(t, q => ({ type: q.type, rows: [] }))
+  const live = stream(port, await signIn())
+  t.after(live.close)
+  assert.equal(await live.opened, 200)
+  const beats = (text: string) => text.split('event: beat\ndata: {').length - 1
+  assert.ok(beats(await live.until(s => beats(s) >= 3)) >= 3)
+})
+
 test('the event stream needs a session', { timeout: 5_000 }, async t => {
   const { port, hub } = await setup(t)
   const live = stream(port, 'kage_app=1.abc.def')
