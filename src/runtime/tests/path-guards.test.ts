@@ -441,7 +441,7 @@ test('a Mac reads Phones.json as phones.json, so the guard does too', () => {
 test('a route that may be left keeps local ports closed to a sandboxed session, a remembered name does not', () => {
   const dir = mkdtempSync(join(tmpdir(), 'kage-phone-left-'))
   const binding = () => protectConfig(`${dir}/env`, dir, '/home/o', true).sandbox?.network.allowLocalBinding
-  writeFileSync(join(dir, 'phones.on'), JSON.stringify({ wanted: false, left: true }))
+  writeFileSync(join(dir, 'phones.on'), JSON.stringify({ wanted: false, made: [{ login: 'owner@example.com', name: 'box.tail1.ts.net' }] }))
   assert.equal(binding(), false)
   writeFileSync(join(dir, 'phones.on'), JSON.stringify({ wanted: false, name: 'box.tail1.ts.net' }))
   assert.equal(binding(), true)

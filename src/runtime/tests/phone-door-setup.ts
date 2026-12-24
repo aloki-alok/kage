@@ -17,14 +17,16 @@ const AGENT = 'Mozilla/5.0 (iPhone)'
 
 const STAND_IN = `#!${process.execPath}
 const fs = require('node:fs'), path = require('node:path')
-const at = file => path.join(__dirname, file)
-const read = file => JSON.parse(fs.readFileSync(at(file), 'utf8'))
+const who = () => { const s = read('status'); return Object.values(s.User ?? {})[0]?.LoginName }
+const at = file => path.join(__dirname, file !== 'serve' || who() === undefined || who() === 'owner@example.com' ? file : 'serve.' + who())
+const read = file => fs.existsSync(at(file)) ? JSON.parse(fs.readFileSync(at(file), 'utf8')) : {}
 const args = process.argv.slice(2), line = args.join(' ')
 if (fs.existsSync(at('hang'))) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 30000)
 if (line === 'status --json') {
   if (fs.existsSync(at('slow'))) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 400)
   process.stdout.write(fs.readFileSync(at('status'), 'utf8'))
-} else if (line === 'serve status --json') process.stdout.write(fs.readFileSync(at('serve'), 'utf8'))
+} else if (line === 'serve status --json' && fs.existsSync(at('serveHang'))) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 30000)
+else if (line === 'serve status --json') process.stdout.write(JSON.stringify(read('serve')))
 else {
   fs.appendFileSync(at('ran'), line + '\\n')
   if (fs.existsSync(at('refuse'))) { process.stderr.write(fs.readFileSync(at('refuse'), 'utf8')); process.exit(1) }
@@ -75,16 +77,19 @@ export async function freePort() {
 
 type Cleanup = { after: (f: () => void) => void }
 
-function fakeTailscale(dir: string) {
+function fakeTailscale(dir: string, fresh: boolean) {
   const bin = join(dir, 'tailscale')
-  writeFileSync(bin, STAND_IN)
-  chmodSync(bin, 0o755)
-  const rename = (name: string) => writeFileSync(join(dir, 'status'), JSON.stringify({ BackendState: 'Running', TUN: true, Self: { DNSName: `${name}.`, UserID: 7, TailscaleIPs: ['100.64.0.1'] }, User: { 7: { LoginName: LOGIN } } }))
-  rename(NAME)
-  writeFileSync(join(dir, 'serve'), '{}')
+  const signInAs = (login: string, name: string) => writeFileSync(join(dir, 'status'), JSON.stringify({ BackendState: 'Running', TUN: true, Self: { DNSName: `${name}.`, UserID: 7, TailscaleIPs: ['100.64.0.1'] }, User: { 7: { LoginName: login } } }))
+  const rename = (name: string) => signInAs(LOGIN, name)
+  if (fresh) {
+    writeFileSync(bin, STAND_IN)
+    chmodSync(bin, 0o755)
+    rename(NAME)
+    writeFileSync(join(dir, 'serve'), '{}')
+  }
   const ran = () => existsSync(join(dir, 'ran')) ? readFileSync(join(dir, 'ran'), 'utf8').trim().split('\n') : []
   const served = () => JSON.parse(readFileSync(join(dir, 'serve'), 'utf8')) as { TCP?: Record<string, unknown>; Web?: Record<string, unknown> }
-  return { bin, ran, rename, served, set: (file: 'serve' | 'status' | 'refuse' | 'slow' | 'hang', text: string) => writeFileSync(join(dir, file), text), unset: (file: 'refuse' | 'hang') => rmSync(join(dir, file)) }
+  return { dir, bin, ran, rename, signInAs, served, set: (file: 'serve' | 'status' | 'refuse' | 'slow' | 'hang' | 'serveHang', text: string) => writeFileSync(join(dir, file), text), unset: (file: 'refuse' | 'hang') => rmSync(join(dir, file)) }
 }
 
 type Sent = { cookie?: string; headers?: Record<string, string>; body?: unknown; without?: string[] }
@@ -140,13 +145,13 @@ function requests({ at }: Door) {
   return { stream, begin, send }
 }
 
-type World = { phonePort?: number; watchMs?: number; talk?: Parameters<typeof appBridge>[0]['talk'] }
+type World = { phonePort?: number; prefer?: number; watchMs?: number; onMs?: number; shares?: string; talk?: Parameters<typeof appBridge>[0]['talk'] }
 
-export async function world(t: Cleanup, { phonePort = 0, watchMs = 100_000, talk }: World = {}) {
+export async function world(t: Cleanup, { phonePort = 0, prefer, watchMs = 100_000, onMs = 10_000, shares, talk }: World = {}) {
   const { dir, files, dist } = folders()
-  const tailscale = fakeTailscale(dir), hub = fakeHub(dir, q => ({ type: q.type, ok: true }))
+  const tailscale = fakeTailscale(shares ?? dir, shares === undefined), hub = fakeHub(dir, q => ({ type: q.type, ok: true }))
   const clock = { now: 1_000_000 }
-  const start = () => appBridge({ port: 0, sock: hub.sock, ownerKey: KEY, dist, files, code: 'test-code', now: () => clock.now, eventsEveryMs: 20, beatEveryMs: 20, phone: { port: phonePort, bin: () => tailscale.bin, retryMs: 100, watchMs }, ...talk && { talk } })
+  const start = () => appBridge({ port: 0, sock: hub.sock, ownerKey: KEY, dist, files, code: 'test-code', now: () => clock.now, eventsEveryMs: 20, beatEveryMs: 20, phone: { ...prefer === undefined ? { port: phonePort } : { first: prefer }, bin: () => tailscale.bin, retryMs: 100, watchMs, onMs }, ...talk && { talk } })
   let bridge = start(), port = await bridge.listening, door = 0
   t.after(() => { bridge.close(); hub.close() })
 

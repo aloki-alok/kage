@@ -2,20 +2,37 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { z } from 'zod'
 import type { PhoneVerb, PhoneView } from '../core/app-contract.ts'
 import { PHONE_HTTPS_PORT } from '../core/phone-knock.ts'
+import { PORTS } from '../core/connect.ts'
+import { PHONE_PORT } from '../core/phone-serve.ts'
+import { portCandidates } from '../core/port-candidates.ts'
 import { readBody } from '../connectors/webhook.ts'
 import type { Answering } from './app-answers.ts'
 import { parsedJson } from './app-reply.ts'
 import { phoneBook, type PhoneBook } from './phone-book.ts'
 import { phoneDoor } from './phone-door.ts'
 import { tailscaleRoute } from './phone-route.ts'
-import { phoneSwitch, why, type World } from './phone-switch.ts'
+import { phoneSwitch, why, within, type World } from './phone-switch.ts'
+import { WORDS } from './phone-words.ts'
 import { binCache, computerWatch, type Bin } from './phone-world.ts'
 
 const OWNER_BYTES = 4096
 
 type Phone = {
-  dir: string; port: number; bin: Bin; now: () => number; answering: Answering; stopTalk: (id: string) => void
-  retryMs: number; watchMs: number
+  dir: string; port?: number; first?: number; bin: Bin; now: () => number; answering: Answering; stopTalk: (id: string) => void
+  retryMs: number; watchMs: number; onMs: number
+}
+
+const SPARE_FROM = 8850, SPARES = 40, ANSWER_MS = 1000
+const RESERVED: ReadonlySet<number> = new Set([...Object.values(PORTS), 8443, 8444, 8796, 8801])
+
+function phonePorts(o: Phone, targets: () => Promise<number[]>): World['ports'] {
+  return async (remembered, made) => {
+    if (o.port) return [o.port]
+    if (made && remembered !== undefined) return [remembered]
+    const first = o.port ?? o.first ?? PHONE_PORT, spares = o.port === undefined && o.first === undefined ? SPARES : 0
+    const taken = new Set(await targets())
+    return portCandidates({ remembered, first, spareFrom: SPARE_FROM, spares, reserved: RESERVED }).filter(port => !taken.has(port))
+  }
 }
 
 function saved(write: () => void): boolean {
@@ -69,31 +86,37 @@ function change(book: PhoneBook, on: boolean, verb: 'open' | 'close' | 'allow' |
 
 function parts(o: Phone) {
   const bin = binCache(o.bin), book = phoneBook(o), computer = computerWatch({ bin, now: o.now })
-  const door = phoneDoor({ port: o.port, book, answering: o.answering, computer, phones: { gate: () => life.gate(), settled: () => life.settled() } })
-  const listen = () => door.listen().then(() => true, (e: Error) => {
+  const door = phoneDoor({ book, answering: o.answering, computer, phones: { gate: () => life.gate(), settled: () => life.settled() } })
+  const route = tailscaleRoute(bin)
+  const listen = (port: number) => door.listen(port).then(() => true, (e: Error) => {
     console.error('kage phone: could not listen:', e.message)
     return false
   })
   const world: World = {
-    door: { ...door, listen }, setup: book.setup, computer: computer.fresh, route: tailscaleRoute(bin), now: o.now, retryMs: o.retryMs, watchMs: o.watchMs,
+    door: { ...door, listen }, ports: phonePorts(o, route.targets), setup: book.setup, computer: computer.fresh, route, now: o.now, retryMs: o.retryMs, watchMs: o.watchMs, onMs: o.onMs,
     later(ms, work) {
       const timer = setTimeout(work, ms).unref()
       return () => clearTimeout(timer)
     },
   }
   const life = phoneSwitch(world)
-  return { book, computer, door, life, listen }
+  return { book, computer, door, life }
 }
 
 export function appPhone(o: Phone) {
-  const { book, computer, door, life, listen } = parts(o)
+  const { book, computer, door, life } = parts(o)
+
+  async function asked() {
+    await life.lookAgain()
+    return life.gate() === undefined ? computer.current() : undefined
+  }
 
   async function view(): Promise<PhoneView> {
-    await life.lookAgain()
+    const answered = await within(ANSWER_MS, asked())
     const phones = book.list(), words = life.words(Math.max(0, ...phones.map(p => p.addedAt)))
-    const seen = life.gate() === undefined ? await computer.current() : undefined
+    const seen = answered?.done
     const broken = seen && why(seen)
-    const problem = book.problem() ?? broken ?? words.problem
+    const problem = book.problem() ?? broken ?? words.problem ?? (answered ? undefined : WORDS.slow)
     return {
       on: seen !== undefined && broken === undefined, wanted: life.wanted(), pairing: book.look(), phones,
       ...seen && !('reason' in seen) && { address: `https://${seen.name}:${PHONE_HTTPS_PORT}` },
@@ -117,9 +140,9 @@ export function appPhone(o: Phone) {
 
   async function begin(): Promise<number | undefined> {
     if (!life.needsDoor()) return undefined
-    await listen()
+    await life.hold()
     void life.start()
-    return door.bound()
+    return door.port()
   }
 
   return { handle, ready: begin(), close: life.stop }

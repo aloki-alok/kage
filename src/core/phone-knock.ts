@@ -26,16 +26,37 @@ const REFUSALS = {
 type Reason = keyof typeof REFUSALS
 type Headers = Record<string, string | string[] | undefined>
 
-export function phoneComputer(reported: unknown): { reason: Reason } | { name: string; login: string; addresses: string[]; userspace: boolean } {
+export type Owner = { login: string; name: string }
+type Computer = { reason: Reason; owner?: Owner } | { name: string; login: string; addresses: string[]; userspace: boolean }
+
+const signedIn = z.looseObject({
+  BackendState: z.enum(['Running', 'Stopped']),
+  Self: z.looseObject({ DNSName: z.string().min(1), UserID: z.number() }),
+  User: z.record(z.string(), z.looseObject({ LoginName: z.string() })),
+})
+
+const plainName = (dns: string) => dns.replace(/\.$/, '')
+const loginOf = (users: Record<string, { LoginName: string }> | null | undefined, id: number | undefined) => Object.entries(users ?? {}).find(([key]) => Number(key) === id)?.[1].LoginName
+
+export function phoneComputer(reported: unknown): Computer {
   const read = status.safeParse(reported)
-  if (!read.success) return { reason: 'no-tailscale' }
+  if (!read.success) {
+    const stopped = signedIn.safeParse(reported).data
+    const login = stopped && loginOf(stopped.User, stopped.Self.UserID)
+    return { reason: 'no-tailscale', ...login && { owner: { login, name: plainName(stopped.Self.DNSName) } } }
+  }
   const { Self: self, User: users } = read.data
   if (self.Tags?.length) return { reason: 'computer-tagged' }
-  const login = Object.entries(users ?? {}).find(([id]) => Number(id) === self.UserID)?.[1].LoginName
+  const login = loginOf(users, self.UserID)
   if (!login) return { reason: 'computer-no-login' }
   if (!/^[\x21-\x7e]+$/.test(login)) return { reason: 'login-not-plain' }
-  return { name: self.DNSName.replace(/\.$/, ''), login, addresses: self.TailscaleIPs, userspace: read.data.TUN !== true }
+  return { name: plainName(self.DNSName), login, addresses: self.TailscaleIPs, userspace: read.data.TUN !== true }
 }
+
+export const ownerOf = (computer: Computer): Owner | undefined => 'reason' in computer ? computer.owner : { login: computer.login, name: computer.name }
+
+const tailnet = (name: string) => name.slice(name.indexOf('.') + 1)
+export const sameAccount = (made: Owner, now: Owner) => !made.login || (made.login === now.login && tailnet(made.name) === tailnet(now.name))
 
 export const PHONE_TOLD = {
   'tailscale-not-ready': { status: 503, error: 'Tailscale on your computer is starting or signed out. Open Tailscale there, then try again.' },

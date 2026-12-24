@@ -3,7 +3,6 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { dirname } from 'node:path'
 import { APP_COOKIE, APP_SESSION_MS, OPEN_TOKEN_MS, actionFields, appRoute, cookieValue, type AppRoute, type OAuthReply } from '../core/app-contract.ts'
 import { REDIRECT_PATH } from '../core/oauth.ts'
-import { PHONE_PORT } from '../core/phone-serve.ts'
 import { appAnswers, isShared, type Answering } from './app-answers.ts'
 import { builtStamp } from './app-build.ts'
 import { appEvents } from './app-events.ts'
@@ -18,7 +17,7 @@ import { appTalk } from './talk/index.ts'
 
 export type { Limits }
 
-type Phone = { port: number; bin: Bin; retryMs?: number; watchMs?: number }
+type Phone = { port?: number; first?: number; bin: Bin; retryMs?: number; watchMs?: number; onMs?: number }
 type Bridge = { port: number; sock: string; ownerKey: string; dist: string; files: string; code: string; now?: () => number; onStop?: () => void; eventsEveryMs?: number; beatEveryMs?: number; run?: AppRunner; talk?: Pick<Parameters<typeof appTalk>[0], 'room' | 'settings' | 'open'>; limits?: Limits; phone?: Phone }
 
 const SESSION_SHAPE = /^(\d+)\.([0-9a-f]{32})\.([0-9a-f]{64})$/
@@ -94,7 +93,7 @@ export function appBridge(o: Bridge) {
     fields: (route, body) => actionFields(route.action, body),
     deny: (_, res, status, why) => json(res, status, { error: why }),
   })
-  const phone = appPhone({ retryMs: 3000, watchMs: 60_000, ...o.phone ?? { port: PHONE_PORT, bin: findTailscale }, dir: dirname(o.files), now, answering, stopTalk: id => talk?.stop(id) })
+  const phone = appPhone({ retryMs: 3000, watchMs: 60_000, onMs: 10_000, ...o.phone ?? { bin: findTailscale }, dir: dirname(o.files), now, answering, stopTalk: id => talk?.stop(id) })
 
   async function answer(req: IncomingMessage, res: ServerResponse, clock: Clock, route: AppRoute) {
     if (isShared(route)) return local(req, res, clock, route)

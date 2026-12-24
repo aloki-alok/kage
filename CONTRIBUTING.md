@@ -244,6 +244,7 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | `phone-pairing.ts` | Pairing a phone: the window on the computer, the six digit number, Allow, and the one token a phone gets. |
 | `phone-secret.ts` | Hashing and comparing a phone's secret and token, and the shape of the randomness the pairing is given. |
 | `phone-serve.ts` | Whether port 8444 in `tailscale serve status` is free, Kage's own route to the phone listener, someone else's or public, and the two commands that open and close that route (ADR 0033). |
+| `port-candidates.ts` | Which local ports to try, in order: the remembered one, a first choice, spares, then any free one, never a reserved one. |
 | `picture-size.ts` | The width and height of a PNG, GIF, JPEG or WebP, read from its first bytes. |
 | `preview.ts` | How an approval shows the call it asks about. |
 | `chat.ts` | One session's transcript as a chat for the app: what was asked, Kage's notes and replies, and each tool step with its full input and its result, every text masked. `maskSecrets` hides known secret values and token shapes. |
@@ -344,6 +345,7 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | `phone-switch.ts` | Whether phones are on: what the owner asked for, the port and the route, one step that makes them match, and the words the owner reads (ADR 0033). |
 | `phone-route.ts` | Opens and closes the phone route with Tailscale, including the short, blocking removal when the bridge stops. |
 | `phone-world.ts` | Finds Tailscale and asks it about this computer without blocking the bridge, and keeps the answer for a short time. |
+| `phone-words.ts` | Every sentence the phone switch shows the owner. |
 | `phone-store.ts` | `phones.json` (token hashes, mode 0600, written whole) and `phones.on`: what the owner asked for, a route that may be left, and the computer's name. |
 | `app-build.ts` | Builds the app page in `app/dist` when it is missing or was built from other source, so `kage app` works after an install or an update. A copy that carries only the built page (the Mac app) is used as it is. |
 | `app-run.ts` | Runs the few `kage` commands the app has a button for (start, restart, update, check, open the public address, pair Chrome), one at a time. |

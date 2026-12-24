@@ -1,72 +1,121 @@
 import assert from 'node:assert/strict'
-import { phoneComputer } from '../../core/phone-knock.ts'
+import { type Owner, phoneComputer, sameAccount } from '../../core/phone-knock.ts'
 import { phoneSwitch, type Reached, type Setup, type World } from '../phone-switch.ts'
 
-export const NAMES = ['box.tail1.ts.net', 'desk.tail1.ts.net']
+export const PORT = 8799, SPARE = 8850, ELSEWHERE = 9999
 
-export type Fails = { listen: boolean; status: boolean; serve: boolean; applied: boolean; removal: boolean; save: boolean; hang: boolean; slowRemoval: boolean }
-const NOTHING: Fails = { listen: false, status: false, serve: false, applied: false, removal: false, save: false, hang: false, slowRemoval: false }
+export type Account = 'a' | 'b'
+export type Fails = { listen: boolean; status: boolean; serve: boolean; applied: boolean; removal: boolean; save: boolean; hang: boolean; slowRemoval: boolean; slowStatus: boolean; missing: boolean }
+const NOTHING: Fails = { listen: false, status: false, serve: false, applied: false, removal: false, save: false, hang: false, slowRemoval: false, slowStatus: false, missing: false }
 
-const status = (name: string) => phoneComputer({ BackendState: 'Running', TUN: true, Self: { DNSName: `${name}.`, UserID: 7, TailscaleIPs: ['100.64.0.1'] }, User: { 7: { LoginName: 'owner@example.com' } } })
+type Served = { to?: number; mine?: boolean }
 
-function fakeFacts() {
-  const truth = { web: false, forward: false, name: NAMES[0]!, held: false, stored: { wanted: false } as Setup, now: 1_000_000, stopping: false }
+export function numbers(seed: number) {
+  let state = seed
+  return (below: number) => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0
+    return Math.floor(state / 2 ** 32 * below)
+  }
+}
+
+export const tick = () => new Promise<void>(done => setImmediate(done))
+
+function fakeFacts(seed?: number) {
+  const truth = {
+    account: 'a' as Account | 'out', names: { a: 'box.tail1.ts.net', b: 'box.tail2.ts.net' }, serve: { a: {} as Served, b: {} as Served },
+    forward: false, held: undefined as number | undefined, stored: { wanted: false } as Setup, now: 1_000_000, stopping: false, asked: 0,
+  }
   const fails: Fails = { ...NOTHING }
   const waiting: (() => void)[] = []
+  const next = seed === undefined ? () => 0 : numbers(seed)
+  const mine = (account: Account) => !!truth.serve[account].mine && truth.serve[account].to !== undefined
   return {
-    truth, fails,
+    truth, fails, mine,
     broken: [] as string[],
     held: () => new Promise<void>(done => { waiting.push(done) }),
     release: () => waiting.splice(0).forEach(done => done()),
-    leads: () => truth.web || truth.forward,
+    async slowly() { for (let n = next(4); n > 0; n--) await tick() },
   }
 }
 
 type Facts = ReturnType<typeof fakeFacts>
 
-function fakeDoor({ truth, fails, broken, leads }: Facts): World['door'] {
+function fakeDoor({ truth, fails, broken, mine }: Facts): World['door'] {
   return {
-    listen: async () => fails.listen && !truth.held ? false : truth.held = true,
+    async listen(port) {
+      if (truth.held !== undefined) return true
+      if (fails.listen) return false
+      truth.held = port
+      return true
+    },
     close() {
-      if (truth.held && leads() && !truth.stopping) broken.push('let go of the port while the route was up')
-      truth.held = false
+      for (const account of ['a', 'b'] as const) if (!truth.stopping && mine(account) && truth.serve[account].to === truth.held) broken.push(`let go of the port while the route of account ${account} was up`)
+      truth.held = undefined
     },
     drop: () => {},
-    held: () => truth.held,
-    port: () => 8799,
+    held: () => truth.held !== undefined,
+    port: () => truth.held,
+  }
+}
+
+const ownerAt = (truth: Facts['truth'], account: Account): Owner => ({ login: `${account}@example.com`, name: truth.names[account] })
+
+function computerAt(facts: Facts) {
+  const { truth, fails } = facts
+  if (fails.status) return phoneComputer(undefined)
+  if (truth.account === 'out') return phoneComputer({ BackendState: 'NeedsLogin' })
+  const owner = ownerAt(truth, truth.account)
+  return phoneComputer({ BackendState: 'Running', TUN: true, Self: { DNSName: `${owner.name}.`, UserID: 7, TailscaleIPs: ['100.64.0.1'] }, User: { 7: { LoginName: owner.login } } })
+}
+
+const current = ({ truth }: Facts): Served => truth.account === 'out' ? {} : truth.serve[truth.account]
+const forwarded = ({ truth }: Facts, port: number) => truth.forward && port === PORT
+
+function removal(facts: Facts, port: number): Reached {
+  const served = current(facts)
+  if (facts.fails.removal || facts.fails.status) return { leads: true, trouble: { problem: 'could not remove' } }
+  if (served.to === port) Object.assign(served, { to: undefined, mine: false })
+  return forwarded(facts, port) ? { leads: true, trouble: { problem: 'still there' } } : { leads: false }
+}
+
+function opener(facts: Facts, aborts: () => number): World['route']['open'] {
+  const { truth, fails } = facts
+  return async (_name, port, record) => {
+    await facts.slowly()
+    const served = current(facts), apply = () => Object.assign(served, { to: port, mine: true })
+    if (forwarded(facts, port)) return { leads: true, unsafe: true, trouble: { problem: 'a TCP forward' } }
+    if (served.to !== undefined && served.to !== port) return { leads: false, trouble: { problem: 'held by another' } }
+    if (!record()) return { leads: served.to === port }
+    if (served.to === port) return { leads: true }
+    if (truth.account === 'out') return { leads: true, trouble: { problem: 'serve failed' } }
+    if (fails.hang) {
+      if (fails.applied) apply()
+      const before = aborts()
+      await facts.held()
+      if (aborts() !== before) return { leads: true }
+    }
+    if (!fails.serve || fails.applied) apply()
+    return fails.serve ? { leads: true, trouble: { problem: 'serve failed' } } : { leads: true }
   }
 }
 
 function fakeRoute(facts: Facts): World['route'] {
   const { truth, fails } = facts
   let aborts = 0
-  const failed: Reached = { route: 'unknown', trouble: { problem: 'could not remove' } }
-  const removal = (): Reached => {
-    if (fails.removal || fails.status) return failed
-    truth.web = false
-    return facts.leads() ? { route: 'up', trouble: { problem: 'still there' } } : { route: 'none' }
-  }
   return {
-    present: async () => true,
-    async open(_name, _port, stillWanted) {
-      if (truth.forward) return { route: 'up', unsafe: true, trouble: { problem: 'a TCP forward' } }
-      if (!stillWanted()) return { route: 'unknown' }
-      if (fails.hang) {
-        if (fails.applied) truth.web = true
-        const before = aborts
-        await facts.held()
-        if (aborts !== before) return { route: 'unknown' }
-      }
-      if (!fails.serve || fails.applied) truth.web = true
-      return fails.serve ? { route: 'unknown', trouble: { problem: 'serve failed' } } : { route: 'up' }
-    },
-    async close() {
+    present: async () => !fails.missing,
+    open: opener(facts, () => aborts),
+    async close(_name, port) {
       if (fails.slowRemoval) await facts.held()
-      return removal()
+      await facts.slowly()
+      return removal(facts, port)
     },
-    closeNow() {
+    closeNow(made, port) {
       truth.stopping = true
-      return removal()
+      if (fails.status) return removal(facts, port)
+      const owner = truth.account === 'out' ? undefined : ownerAt(truth, truth.account)
+      if (!owner || !made.some(m => sameAccount(m, owner))) return { leads: true, away: true }
+      return { ...removal(facts, port), owner }
     },
     abort() {
       aborts++
@@ -75,39 +124,64 @@ function fakeRoute(facts: Facts): World['route'] {
   }
 }
 
-export function fakeWorld() {
-  const facts = fakeFacts(), { truth, fails, broken, release } = facts
-  let timer: (() => void) | undefined
+function fakePorts({ truth, fails }: Facts): World['ports'] {
+  return async (remembered, made) => {
+    if (made && remembered !== undefined) return [remembered]
+    const taken = [truth.account === 'out' ? undefined : truth.serve[truth.account].to, truth.forward ? PORT : undefined]
+    return fails.listen ? [] : [...new Set([remembered ?? PORT, PORT, SPARE])].filter(port => !taken.includes(port))
+  }
+}
 
-  const world: World = {
+function fakeSwitchWorld(facts: Facts, timer: (work: () => void) => () => void): World {
+  const { truth, fails } = facts
+  return {
     door: fakeDoor(facts),
+    ports: fakePorts(facts),
     setup: {
-      read: () => ({ ...truth.stored }),
+      read: () => structuredClone(truth.stored),
       write(setup) {
         if (fails.save) throw new Error('cannot save')
-        truth.stored = { ...setup }
+        truth.stored = structuredClone(setup)
       },
     },
-    computer: async () => fails.status ? phoneComputer(undefined) : status(truth.name),
+    async computer() {
+      truth.asked++
+      if (fails.slowStatus) await facts.held()
+      await facts.slowly()
+      return computerAt(facts)
+    },
     route: fakeRoute(facts),
     now: () => truth.now,
-    later(_ms, work) {
-      timer = work
-      return () => { if (timer === work) timer = undefined }
-    },
+    later: (_ms, work) => timer(work),
     retryMs: 3000,
     watchMs: 60_000,
+    onMs: 1,
   }
+}
+
+export function fakeWorld(seed?: number) {
+  const facts = fakeFacts(seed), { truth, fails, broken, release } = facts
+  let timer: (() => void) | undefined
+
+  const world = fakeSwitchWorld(facts, work => {
+    timer = work
+    return () => { if (timer === work) timer = undefined }
+  })
 
   let life = phoneSwitch(world)
-  const tick = () => new Promise<void>(done => setImmediate(done))
-  const quiet = async () => { for (let turn = 0; turn < 6; turn++) await tick() }
+  const quiet = async () => { for (let turn = 0; turn < 40; turn++) await tick() }
+  const unstick = () => {
+    fails.hang = fails.slowRemoval = fails.slowStatus = false
+    release()
+  }
 
   return {
-    truth, fails, broken,
+    truth, fails, broken, quiet, unstick, release, mine: facts.mine,
     life: () => life,
-    release: () => { fails.hang = false; release() },
-    heal: () => { Object.assign(fails, NOTHING); release() },
+    heal: () => {
+      unstick()
+      Object.assign(fails, NOTHING)
+    },
     async fire() {
       truth.now += 60_000
       const due = timer
@@ -118,17 +192,15 @@ export function fakeWorld() {
     async stop() {
       truth.stopping = true
       life.stop()
-      truth.held = false
+      truth.held = undefined
       await quiet()
     },
     async start() {
       truth.stopping = false
       life = phoneSwitch(world)
-      if (life.needsDoor()) await world.door.listen()
+      if (life.needsDoor()) await life.hold()
       void life.start()
-      await quiet()
     },
-    quiet,
     check: (story?: string) => assert.deepEqual(broken, [], story),
   }
 }

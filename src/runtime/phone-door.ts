@@ -13,7 +13,7 @@ const COOKIE_SECONDS = 60 * 24 * 3600
 const PAIR_BYTES = 1024
 
 type Phones = { gate(): 'phones-off' | 'phones-stuck' | undefined; settled(): Promise<unknown> }
-type Door = { port: number; book: PhoneBook; answering: Answering; computer: ReturnType<typeof computerWatch>; phones: Phones }
+type Door = { book: PhoneBook; answering: Answering; computer: ReturnType<typeof computerWatch>; phones: Phones }
 
 const cookie = (token: string) => `${PHONE_COOKIE}=${token}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=${COOKIE_SECONDS}`
 const pathOf = (req: IncomingMessage) => URL.parse(req.url ?? '/', 'http://phone.invalid')?.pathname ?? ''
@@ -97,11 +97,11 @@ export function phoneDoor(o: Door) {
   const admit = doorAnswers(o)
   let server: Server | undefined, open: Promise<number> | undefined, bound: number | undefined
 
-  function listen(): Promise<number> {
+  function listen(wanted: number): Promise<number> {
     if (open) return open
-    const made = timedServer(o.answering.limits, o.answering.json, (req, res, clock) => admit(req, res, clock, bound ?? o.port))
+    const made = timedServer(o.answering.limits, o.answering.json, (req, res, clock) => admit(req, res, clock, bound!))
     server = made
-    open = listenOn(made, o.port).then(port => {
+    open = listenOn(made, wanted).then(port => {
       if (server !== made) {
         made.close()
         throw new Error('the door was closed while it opened')
@@ -123,5 +123,5 @@ export function phoneDoor(o: Door) {
     server = open = bound = undefined
   }
 
-  return { listen, close, drop, held: () => bound !== undefined, port: () => bound ?? o.port, bound: () => bound }
+  return { listen, close, drop, held: () => bound !== undefined, port: () => bound }
 }

@@ -52,3 +52,14 @@ export function phoneRoute(reported: unknown, computer: string, port: number): P
 
 export const serveOn = (port: number) => ['serve', '--bg', '--yes', `--https=${PHONE_HTTPS_PORT}`, targetOf(port)]
 export const serveOff = ['serve', `--https=${PHONE_HTTPS_PORT}`, 'off']
+
+export function servedPorts(reported: unknown): number[] {
+  const read = served.safeParse(reported)
+  if (!read.success) return []
+  const configs: Config[] = [read.data, ...Object.values(read.data.Foreground ?? {})]
+  const targets = configs.flatMap(c => [
+    ...Object.values(c.Web ?? {}).flatMap(entry => Object.values(entry.Handlers ?? {}).map(h => h.Proxy ?? '')),
+    ...Object.values(c.TCP ?? {}).map(t => t.TCPForward ?? ''),
+  ])
+  return targets.flatMap(target => /(?:127\.0\.0\.1|localhost|\[::1\]|0\.0\.0\.0):(\d+)/.exec(target)?.[1] ?? []).map(Number)
+}

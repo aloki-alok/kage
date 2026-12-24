@@ -1,30 +1,13 @@
 import { test, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
-import { WORDS } from '../phone-switch.ts'
-import { fakeWorld, NAMES, type Fails } from './phone-world-setup.ts'
+import { WORDS } from '../phone-words.ts'
+import { begin, play, type Step, type World } from './phone-play-setup.ts'
+import { ELSEWHERE, fakeWorld, numbers, PORT, tick } from './phone-world-setup.ts'
 
-type World = ReturnType<typeof fakeWorld>
-type Step = 'on' | 'off' | 'check' | 'start' | 'stop' | 'rename' | 'forward' | 'unforward' | 'wipe' | 'release' | 'heal' | `fail ${keyof Fails}`
 type Expected = { wanted: boolean; port: 'held' | 'free'; route: 'up' | 'none'; phone: 'answered' | 'phones-off' | 'phones-stuck' | 'nothing'; words?: string | RegExp }
 
-async function play(w: World, step: Step) {
-  const life = w.life()
-  if (step === 'on' || step === 'off') void life[step]()
-  else if (step === 'check') await w.fire()
-  else if (step === 'start') await w.start()
-  else if (step === 'stop') await w.stop()
-  else if (step === 'rename') w.truth.name = NAMES[1]!
-  else if (step === 'forward') w.truth.forward = true
-  else if (step === 'unforward') w.truth.forward = false
-  else if (step === 'wipe') w.truth.web = false
-  else if (step === 'release') w.release()
-  else if (step === 'heal') w.heal()
-  else w.fails[step.slice(5) as keyof Fails] = true
-  await w.quiet()
-}
-
 function seen(w: World): Omit<Expected, 'words'> & { words?: string } {
-  const life = w.life(), { held, web, forward } = w.truth
+  const life = w.life(), held = w.truth.held !== undefined, web = w.mine('a') || w.mine('b'), forward = w.truth.forward
   const words = life.words(0).problem
   return {
     wanted: life.wanted(), port: held ? 'held' : 'free', route: web || forward ? 'up' : 'none',
@@ -33,6 +16,7 @@ function seen(w: World): Omit<Expected, 'words'> & { words?: string } {
   }
 }
 
+const DESK = 'desk.tail1.ts.net', OTHER_NET = 'box.tail2.ts.net'
 const OFF = { wanted: false, port: 'free', route: 'none', phone: 'nothing' } as const
 const OPEN = { wanted: true, port: 'held', route: 'up', phone: 'answered' } as const
 const STUCK = { wanted: true, port: 'held', phone: 'phones-stuck' } as const
@@ -43,6 +27,21 @@ const TABLE: [string, Step[], Expected][] = [
   ['on', ['start', 'on'], OPEN],
   ['on, then off', ['start', 'on', 'off'], OFF],
   ['on, computer status fails', ['start', 'fail status', 'on'], { ...STUCK, route: 'none', words: /Tailscale is not running/ }],
+  ['on, Tailscale missing', ['start', 'fail missing', 'on'], { wanted: true, port: 'free', route: 'none', phone: 'nothing', words: WORDS.noTailscale }],
+  ['on, port 8444 belongs to another Kage', ['start', 'other', 'on'], { ...STUCK, route: 'none', words: 'held by another' }],
+  ['off, after another Kage held port 8444', ['start', 'other', 'on', 'off'], OFF],
+  ['on, the other Kage turned phones off', ['start', 'other', 'on', 'unother', 'check'], OPEN],
+  ['check, another Kage took port 8444', ['start', 'on', 'other', 'check'], { ...STUCK, route: 'none', words: 'held by another' }],
+  ['two Ons at once', ['start', 'on', 'on'], OPEN],
+  ['off then on while the removal is slow', ['start', 'on', 'fail slowRemoval', 'off', 'on', 'release'], OPEN],
+  ['off under another account', ['start', 'on', 'switch', 'off'], { ...SHUT, words: WORDS.signedAway }],
+  ['off under no account', ['start', 'on', 'logout', 'off'], { ...SHUT, words: WORDS.signedAway }],
+  ['off under another account, then the first is back', ['start', 'on', 'switch', 'off', 'switch', 'check'], OFF],
+  ['off under another account, then restart', ['start', 'on', 'switch', 'off', 'stop', 'start'], { ...SHUT, words: WORDS.signedAway }],
+  ['restart under another account, then the first is back', ['start', 'on', 'switch', 'off', 'stop', 'start', 'switch', 'check'], OFF],
+  ['on under a new account while the old route waits', ['start', 'on', 'switch', 'off', 'on'], { ...OPEN, words: WORDS.moved(OTHER_NET) }],
+  ['off again under the new account', ['start', 'on', 'switch', 'off', 'on', 'off'], { ...SHUT, words: WORDS.signedAway }],
+  ['both accounts seen again', ['start', 'on', 'switch', 'off', 'on', 'off', 'switch', 'check'], OFF],
   ['on, port taken', ['start', 'fail listen', 'on'], { wanted: true, port: 'free', route: 'none', phone: 'nothing', words: WORDS.portBusy }],
   ['on, serve fails and applied nothing', ['start', 'fail serve', 'on'], { ...STUCK, route: 'none', words: 'serve failed' }],
   ['on, serve fails but applied', ['start', 'fail serve', 'fail applied', 'on'], { ...STUCK, route: 'up', words: 'serve failed' }],
@@ -54,7 +53,7 @@ const TABLE: [string, Step[], Expected][] = [
   ['off while serve hangs', ['start', 'fail hang', 'on', 'off', 'release'], OFF],
   ['off while serve hangs, then serve fails, removal is slow', ['start', 'fail hang', 'fail serve', 'on', 'fail slowRemoval', 'off', 'release'], { ...SHUT, route: 'none', words: WORDS.stillRemoving }],
   ['off, removal fails', ['start', 'on', 'fail removal', 'off'], { ...SHUT, words: 'could not remove' }],
-  ['off, computer status fails', ['start', 'on', 'fail status', 'off'], { ...SHUT, words: 'could not remove' }],
+  ['off, computer status fails', ['start', 'on', 'fail status', 'off'], { ...SHUT, words: WORDS.signedAway }],
   ['off, removal fails, later works', ['start', 'on', 'fail removal', 'off', 'heal', 'check'], OFF],
   ['off, save fails', ['start', 'on', 'fail save', 'off'], { ...OFF, words: WORDS.notSavedOff }],
   ['off, save fails, removal fails', ['start', 'on', 'fail save', 'fail removal', 'off'], { ...SHUT, words: WORDS.notSavedOff }],
@@ -69,9 +68,9 @@ const TABLE: [string, Step[], Expected][] = [
   ['check, forward appears and removal fails', ['start', 'on', 'forward', 'fail removal', 'check'], { ...STUCK, route: 'up', words: 'a TCP forward' }],
   ['check, forward goes', ['start', 'on', 'forward', 'check', 'unforward', 'check'], OPEN],
   ['off with a forward', ['start', 'on', 'forward', 'off'], { ...SHUT, words: 'still there' }],
-  ['check, renamed', ['start', 'on', 'rename', 'check'], { ...OPEN, words: WORDS.moved(NAMES[1]!) }],
-  ['renamed while off', ['start', 'on', 'off', 'rename', 'on'], { ...OPEN, words: WORDS.moved(NAMES[1]!) }],
-  ['renamed while stopped', ['start', 'on', 'stop', 'rename', 'start'], { ...OPEN, words: WORDS.moved(NAMES[1]!) }],
+  ['check, renamed', ['start', 'on', 'rename', 'check'], { ...OPEN, words: WORDS.moved(DESK) }],
+  ['renamed while off', ['start', 'on', 'off', 'rename', 'on'], { ...OPEN, words: WORDS.moved(DESK) }],
+  ['renamed while stopped', ['start', 'on', 'stop', 'rename', 'start'], { ...OPEN, words: WORDS.moved(DESK) }],
   ['stop while on', ['start', 'on', 'stop'], { ...OFF, wanted: true }],
   ['stop, then start', ['start', 'on', 'stop', 'start'], OPEN],
   ['stop while serve hangs', ['start', 'fail hang', 'on', 'stop'], { ...OFF, wanted: true }],
@@ -98,86 +97,170 @@ test('On while already on refuses nothing when it cannot save', async t => {
   t.mock.method(console, 'error', () => {})
   const w = fakeWorld()
   for (const step of ['start', 'on', 'fail save'] as const) await play(w, step)
-  assert.equal(await w.life().on(), undefined)
+  const reply = w.life().on()
+  await w.quiet()
+  assert.equal(await reply, undefined)
 })
 
-test('stopping while Tailscale is still opening the route leaves a note to check again', async t => {
+test('checks that overlap ask about the computer once', async t => {
   t.mock.method(console, 'error', () => {})
   const w = fakeWorld()
-  for (const step of ['start', 'fail hang', 'on', 'off', 'stop'] as const) await play(w, step)
-  assert.equal(w.truth.stored.left, true)
-  await play(w, 'heal')
-  await play(w, 'start')
-  assert.equal(w.truth.stored.left, false)
+  for (const step of ['start', 'on'] as const) await play(w, step)
+  const before = w.truth.asked
+  w.fails.slowStatus = true
+  for (let n = 0; n < 3; n++) void w.life().check()
+  await w.quiet()
+  w.unstick()
+  await w.quiet()
+  assert.equal(w.truth.asked - before, 2)
+})
+
+test('a switch of account while the route is being removed keeps the old account recorded', async t => {
+  t.mock.method(console, 'error', () => {})
+  const w = fakeWorld()
+  for (const step of ['start', 'on', 'fail slowRemoval', 'off', 'switch', 'release'] as const) await play(w, step)
+  w.unstick()
+  await w.quiet()
+  assert.deepEqual([w.mine('a'), w.truth.held !== undefined], [true, true])
 })
 
 test('the warning about a new address goes once a phone is added again', async () => {
   const w = fakeWorld()
   for (const step of ['start', 'on', 'off', 'rename', 'on'] as const) await play(w, step)
-  assert.equal(w.life().words(w.truth.now).problem, WORDS.moved(NAMES[1]!))
+  assert.equal(w.life().words(w.truth.now).problem, WORDS.moved(DESK))
   assert.equal(w.life().words(w.truth.now + 1).problem, undefined)
 })
 
-const SEQUENCES = 400, STEPS = 25, SEED = Number(process.env.PHONE_SEED ?? 20261224)
-const EVENTS: Step[] = ['on', 'on', 'off', 'off', 'check', 'check', 'check', 'start', 'stop', 'rename', 'forward', 'unforward', 'wipe', 'release', 'heal', 'heal', 'fail listen', 'fail status', 'fail serve', 'fail applied', 'fail removal', 'fail save', 'fail hang', 'fail slowRemoval']
+test('stopping while Tailscale is still opening the route leaves it recorded', async t => {
+  t.mock.method(console, 'error', () => {})
+  const w = fakeWorld()
+  for (const step of ['start', 'fail hang', 'on', 'off', 'stop'] as const) await play(w, step)
+  assert.equal(w.truth.stored.made?.length, 1)
+  await play(w, 'heal')
+  await play(w, 'start')
+  assert.equal(w.truth.stored.made?.length ?? 0, 0)
+})
 
-function numbers(seed: number) {
-  let state = seed
-  return (below: number) => {
-    state = (Math.imul(state, 1664525) + 1013904223) >>> 0
-    return Math.floor(state / 2 ** 32 * below)
-  }
-}
+test('another Kage keeps its route when this one is turned on, off and stopped', async t => {
+  t.mock.method(console, 'error', () => {})
+  const w = fakeWorld()
+  for (const step of ['start', 'other', 'on', 'check', 'off', 'on', 'stop', 'start', 'off'] as const) await play(w, step)
+  assert.equal(w.truth.serve.a.to, ELSEWHERE)
+  assert.equal(w.truth.stored.port, PORT)
+})
+
+const SEQUENCES = 400, STEPS = 25, SEED = Number(process.env.PHONE_SEED ?? 20261224)
+const EVENTS: Step[] = [
+  'on', 'on', 'on', 'off', 'off', 'off', 'check', 'check', 'check', 'start', 'start', 'stop', 'rename', 'forward', 'unforward', 'wipe', 'release', 'release', 'heal', 'heal', 'switch', 'switch', 'logout', 'other', 'unother',
+  'fail listen', 'fail status', 'fail serve', 'fail applied', 'fail removal', 'fail save', 'fail hang', 'fail slowRemoval', 'fail slowStatus', 'fail missing',
+]
+
+const OFF_WORDS: (string | undefined)[] = [undefined, WORDS.stillRemoving, WORDS.signedAway, WORDS.notSavedOff, WORDS.notRemovedAtStop, WORDS.damaged, 'could not remove', 'still there']
+const calm = (w: World, read: string | undefined) => read === undefined || read === WORDS.notRemovedAtStop || read === WORDS.moved(w.truth.stored.name!)
 
 function rulesHold(w: World, running: boolean, asked: boolean, story: () => string) {
-  w.check(story())
+  w.check(`${w.broken[0]} ${story()}`)
   const { truth } = w, life = w.life()
-  if (!running) return assert.equal(truth.held, false, `held after stop: ${story()}`)
-  const answered = truth.held && life.gate() === undefined
+  if (!running) return assert.equal(truth.held, undefined, `held after stop: ${story()}`)
+  const held = truth.held !== undefined, answered = held && life.gate() === undefined, read = life.words(0).problem
   if (answered) assert.ok(asked && life.wanted() && truth.stored.wanted, `answered without a saved yes: ${story()}`)
+  if (answered) assert.ok(calm(w, read), `answered while reading "${read}": ${story()}`)
   if (!asked) assert.ok(!answered, `answered after off: ${story()}`)
-  const read = life.words(0).problem, waiting = truth.held && life.wanted() && !answered
-  if (waiting || (life.wanted() && !truth.held) || (!life.wanted() && truth.web)) assert.ok(read !== undefined, `no reason given: ${story()}`)
-  if (answered) assert.ok(read === undefined || read === WORDS.notRemovedAtStop || read === WORDS.moved(truth.name) || read === WORDS.moved(truth.stored.name!), `answered while reading "${read}": ${story()}`)
-  if (read === WORDS.notSavedOff) assert.ok(!life.wanted() && !answered, `told off while on: ${story()}`)
+  if (!life.wanted()) assert.ok(OFF_WORDS.includes(read), `off, but reading "${read}": ${story()}`)
+  if (!life.wanted() && held) assert.ok(read !== undefined, `held while off with no reason: ${story()}`)
+  if (life.wanted()) assert.ok(!read?.startsWith('Phones are off') || read === WORDS.notSavedOff, `on, but reading "${read}": ${story()}`)
+  if (life.wanted() && !answered) assert.ok(read !== undefined, `no reason given: ${story()}`)
   return answered
+}
+
+function wantedWords(w: World): (string | RegExp | undefined)[] | undefined {
+  const { truth, fails } = w, port = truth.held
+  if (fails.missing) return [WORDS.noTailscale]
+  if (port === undefined) return [WORDS.portBusy]
+  if (fails.status || truth.account === 'out') return [/Tailscale is not running/]
+  const served = truth.serve[truth.account]
+  if (truth.forward && port === PORT) return ['a TCP forward']
+  if (served.to !== undefined && served.to !== port) return ['held by another']
+  if (fails.serve && served.to !== port) return fails.save ? ['serve failed', WORDS.notSavedOpen] : ['serve failed']
+  return undefined
+}
+
+function offWords(w: World): (string | undefined)[] {
+  const { truth, fails } = w
+  if (truth.held === undefined) return fails.listen ? [...OFF_WORDS] : [undefined, WORDS.notRemovedAtStop, WORDS.notSavedOff, WORDS.damaged]
+  if (fails.status || truth.account === 'out') return [WORDS.signedAway, WORDS.notSavedOff]
+  const here = w.mine(truth.account)
+  if (fails.removal) return ['could not remove', WORDS.notSavedOff, ...here ? [] : [WORDS.signedAway]]
+  if (truth.forward && truth.held === PORT) return ['still there', WORDS.notSavedOff, ...here ? [] : [WORDS.signedAway]]
+  assert.ok(!here, `the route of this account is still up: ${JSON.stringify(w.truth)} ${JSON.stringify(w.fails)} ${w.life().words(0).problem}`)
+  return [WORDS.signedAway, WORDS.notSavedOff]
+}
+
+async function exactWords(w: World, story: () => string) {
+  w.unstick()
+  await w.quiet()
+  await w.fire()
+  await w.fire()
+  const life = w.life(), read = life.words(0).problem, at = () => `${read} / ${JSON.stringify(w.truth)} / ${JSON.stringify(w.fails)} / ${story()}`
+  if (!life.wanted()) return assert.ok(offWords(w).includes(read), `wrong words while off: ${at()}`)
+  const wrong = wantedWords(w)
+  if (wrong) return assert.ok(wrong.some(words => words instanceof RegExp ? words.test(read ?? '') : words === read), `wrong words while stuck: ${at()}`)
+  if (w.fails.save && read === WORDS.notSavedOpen) return
+  assert.ok(calm(w, read) && life.gate() === undefined, `should be open: ${at()}`)
 }
 
 async function settles(w: World, asked: boolean, story: () => string) {
   w.heal()
+  await w.quiet()
   w.truth.forward = false
+  w.truth.account = 'a'
+  for (const account of ['a', 'b'] as const) if (w.truth.serve[account].to === ELSEWHERE) w.truth.serve[account].to = undefined
   for (let round = 0; round < 4; round++) await w.fire()
-  const { held, web } = w.truth
-  if (asked) assert.deepEqual([held, web, w.life().gate()], [true, true, undefined], `did not open: ${story()}`)
-  else assert.deepEqual([held, web], [false, false], `did not close: ${story()}`)
+  const { held } = w.truth
+  if (asked) assert.deepEqual([held !== undefined, w.truth.serve.a.to, w.life().gate()], [true, held, undefined], `did not open: ${story()}`)
+  else {
+    assert.equal(w.mine('a'), false, `route left: ${story()}`)
+    w.truth.account = 'b'
+    for (let round = 0; round < 3; round++) await w.fire()
+    assert.deepEqual([w.truth.held, w.mine('b')], [undefined, false], `did not let go: ${story()}`)
+  }
   w.check(story())
 }
 
-test(`${SEQUENCES} random runs of ${STEPS} steps keep the rules, seed ${SEED}`, async t => {
+test(`${SEQUENCES} random runs of ${STEPS} overlapping steps keep the rules, seed ${SEED}`, async t => {
   t.mock.method(console, 'error', () => {})
-  const next = numbers(SEED), reached = { answered: 0, heldWhileOff: 0, stuck: 0, leftAtStop: 0 }
+  const next = numbers(SEED), reached = { answered: 0, heldWhileOff: 0, stuck: 0, leftAtStop: 0, away: 0, another: 0, exact: 0 }
   for (let run = 0; run < SEQUENCES; run++) {
-    const w = fakeWorld(), played: Step[] = []
+    const w = fakeWorld(SEED + run), played: string[] = []
     const story = () => `seed ${SEED}, run ${run}: ${played.join(', ')}`
     await play(w, 'start')
     let running = true, asked = false
     for (let count = 0; count < STEPS; count++) {
       const step = EVENTS[next(EVENTS.length)]!
-      if (!running && step !== 'start' && !step.startsWith('fail') && step !== 'heal') continue
+      if (!running && step !== 'start' && !step.startsWith('fail') && step !== 'heal' && step !== 'switch') continue
       if (running && step === 'start') continue
-      played.push(step)
-      const couldSave = !w.fails.save
-      await play(w, step)
+      const couldSave = !w.fails.save, waits = next(3) === 0 ? 40 : next(6)
+      played.push(`${step}/${waits}`)
+      await begin(w, step)
+      for (let n = 0; n < waits; n++) await tick()
       if (step === 'on' && couldSave) asked = true
       if (step === 'off') asked = false
       if (step === 'stop') running = false
       if (step === 'start') { running = true; asked = w.truth.stored.wanted }
       if (rulesHold(w, running, asked, story)) reached.answered++
-      if (running && !asked && w.truth.held) reached.heldWhileOff++
+      if (running && !asked && w.truth.held !== undefined) reached.heldWhileOff++
       if (running && w.life().gate() === 'phones-stuck') reached.stuck++
-      if (step === 'stop' && w.truth.web) reached.leftAtStop++
+      if (step === 'stop' && (w.mine('a') || w.mine('b'))) reached.leftAtStop++
+      if (running && w.life().words(0).problem === WORDS.signedAway) reached.away++
+      if (w.truth.serve.a.to === ELSEWHERE) reached.another++
+      if (running && next(8) === 0) {
+        played.push('look')
+        await exactWords(w, story)
+        reached.exact++
+      }
     }
     if (!running) { await play(w, 'start'); asked = w.truth.stored.wanted }
+    await w.quiet()
     await settles(w, asked, story)
   }
   t.diagnostic(JSON.stringify(reached))

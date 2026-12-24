@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync 
 import { join } from 'node:path'
 import { z } from 'zod'
 import type { Setup } from './phone-switch.ts'
+import { WORDS } from './phone-words.ts'
 import { phoneDevices, type Device } from '../core/phone-devices.ts'
 
 function replace(file: string, text: string) {
@@ -11,7 +12,11 @@ function replace(file: string, text: string) {
   renameSync(tmp, file)
 }
 
-const setupShape = z.object({ wanted: z.boolean(), left: z.boolean().optional(), name: z.string().optional(), movedAt: z.number().optional(), note: z.string().optional() })
+const setupShape = z.object({
+  wanted: z.boolean(), port: z.number().int().optional(), made: z.array(z.object({ login: z.string(), name: z.string() })).optional(),
+  name: z.string().optional(), movedAt: z.number().optional(), note: z.string().optional(),
+})
+const DAMAGED: Setup = { wanted: false, made: [{ login: '', name: '' }], note: WORDS.damaged }
 
 function readSetup(file: string): Setup {
   try {
@@ -19,7 +24,7 @@ function readSetup(file: string): Setup {
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code === 'ENOENT') return { wanted: false }
     console.error('kage phone: could not read how phones are set up:', (e as Error).message)
-    return { wanted: false, left: true }
+    return DAMAGED
   }
 }
 
@@ -42,7 +47,7 @@ export function phoneStore(dir: string) {
     setup: {
       read: () => readSetup(marker),
       write(setup: Setup) {
-        if (!setup.wanted && !setup.left && setup.name === undefined && setup.note === undefined) return rmSync(marker, { force: true })
+        if (!setup.wanted && !setup.made?.length && setup.port === undefined && setup.name === undefined && setup.note === undefined) return rmSync(marker, { force: true })
         mkdirSync(dir, { recursive: true, mode: 0o700 })
         replace(marker, JSON.stringify(setup))
       },
@@ -53,6 +58,6 @@ export function phoneStore(dir: string) {
 export function phonesMayBeReachable(dir: string): boolean {
   const marker = join(dir, 'phones.on')
   if (!existsSync(marker)) return false
-  const { wanted, left } = readSetup(marker)
-  return wanted || !!left
+  const { wanted, made } = readSetup(marker)
+  return wanted || !!made?.length
 }
