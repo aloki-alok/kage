@@ -61,7 +61,7 @@ function world(t: { after: (f: () => void) => void }, told: Told = () => ({ ok: 
       c.stdin.end(input ?? '')
     }),
   }
-  const meta = threadMeta({ store, known: k => k in store.sessions(), end: k => { w.ended.push(k) }, erase: k => eraseThread({ store, project, files: join(dir, 'files') }, k), live: at.live ?? (() => false), kageletsAt: at.kageletsAt ?? (() => []), ownerChat: () => at.ownerChat })
+  const meta = threadMeta({ store, ledgers: { text: () => '', add: () => {} }, known: k => k in store.sessions(), end: k => { w.ended.push(k) }, erase: k => eraseThread({ store, project, files: join(dir, 'files') }, k), live: at.live ?? (() => false), kageletsAt: at.kageletsAt ?? (() => []), ownerChat: () => at.ownerChat })
   const hub = listenForSessions(join(dir, 'router.sock'), d, {
     ownerKey: KEY, thread: meta.command, threads: () => threadRows(savedThreadsIn(join(dir, 'kage.db')), d.status(0), () => undefined, meta.table()), mail: () => {}, wa: () => {}, voice: () => {}, sms: () => {}, gh: () => {}, failed: () => {}, schedules: { add: () => undefined, remove: () => {} },
     tell: (key, text) => { w.told.push(`${key} ${text}`); return told(key, text, w) },

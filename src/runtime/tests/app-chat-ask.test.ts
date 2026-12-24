@@ -3,10 +3,11 @@ import assert from 'node:assert/strict'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { WebClient } from '@slack/web-api'
 import { answeredAsk, waitingRows } from '../../core/ledgers.ts'
 import type { Task } from '../../core/task.ts'
 import { openLedgers } from '../ledger.ts'
-import { sessionTools, type SessionOptions } from '../kage-tools.ts'
+import { sessionTools } from '../kage-tools.ts'
 import { openStore } from '../store.ts'
 import { threadMeta } from '../thread-meta.ts'
 
@@ -15,11 +16,10 @@ const BOT_DM = 'DBOT'
 function session(dir = mkdtempSync(join(tmpdir(), 'kage-app-ask-'))) {
   const ledgers = openLedgers(dir)
   const turn: Task[] = []
-  const options = {
+  const tools = sessionTools({
     title: 'Kage', owner: () => 'UOWNER001', botDm: () => BOT_DM, dir, ledgers,
-    bot: {}, user: {}, send: () => true, memory: { own: '/own', owner: '/owner' }, turn: () => turn,
-  } as unknown as SessionOptions
-  const tools = sessionTools(options)
+    bot: new WebClient(), user: new WebClient(), send: () => true, memory: { own: '/own', owner: '/owner' }, turn: () => turn,
+  })
   const typed = (chat: string): Task => ({
     type: 'task', content: 'From the owner, typed in the Kage app: hi', fromOwner: true,
     meta: { channel: 'mac', thread_ts: chat, place: 'Fix the build', permalink: '' },
@@ -88,6 +88,7 @@ describe('a question Kage asks in an app chat', () => {
     s.say('m1')
     await s.ask('m1', 'Which branch?')
     await s.ask('m1', 'which branch?')
+    assert.equal(s.ledgers.text('waiting').split('\n').filter(l => l.includes('\topen\t')).length, 1)
     await s.ask('m1', 'Deploy it too?')
     assert.deepEqual(s.cards(), [{ thread: 'mac:m1', what: 'Deploy it too?' }])
   })

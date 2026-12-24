@@ -1,13 +1,16 @@
 import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { filesFolderName, parseSessionKey } from '../core/conversations.ts'
+import { openWaiting } from '../core/ledgers.ts'
 import { changeThreadMeta, isThreadVerb, threadOf, type ThreadMetaTable } from '../core/thread-meta.ts'
+import type { Ledgers } from './ledger.ts'
 import type { Store } from './store.ts'
 
 const TABLE = 'thread-meta'
 
 type Options = {
   store: Pick<Store, 'load' | 'save'>
+  ledgers: Pick<Ledgers, 'text' | 'add'>
   known: (key: string) => boolean
   end: (key: string) => void
   erase: (key: string) => void
@@ -40,6 +43,10 @@ export function eraseThread(o: { store: Erasable; project: string; files: string
   o.store.save(TABLE, Object.keys(keptMeta).length ? keptMeta : undefined)
 }
 
+function dropAsks(ledgers: Options['ledgers'], key: string) {
+  if (openWaiting(ledgers.text('waiting')).some(i => i.thread === key)) ledgers.add('waiting', ['expired', key, '', ''])
+}
+
 export function threadMeta(o: Options) {
   const table = () => (o.store.load(TABLE) ?? {}) as ThreadMetaTable
   const save = (t: ThreadMetaTable) => o.store.save(TABLE, Object.keys(t).length ? t : undefined)
@@ -65,7 +72,7 @@ export function threadMeta(o: Options) {
         if (homed.length) return { refused: `kagelets post in this thread: ${homed.join(', ')}. Archive or remove them first.` }
       }
       save(r.table)
-      if (m.action === 'archive') o.end(m.key)
+      if (m.action === 'archive') { dropAsks(o.ledgers, m.key); o.end(m.key) }
       if (r.forget) o.erase(m.key)
       return { text: r.text }
     },

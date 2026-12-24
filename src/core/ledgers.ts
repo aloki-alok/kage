@@ -37,9 +37,12 @@ export function openWaiting(tsv: string): Waiting[] {
   return [...open.values()].flat()
 }
 
+export function askThread(meta: { channel: string; thread_ts: string }, botDm?: string): string {
+  return meta.channel === 'mac' && meta.thread_ts === MAIN_CHAT && botDm ? `${botDm}:` : `${meta.channel}:${meta.thread_ts}`
+}
+
 export function answeredAsk(m: { meta: { channel: string; thread_ts: string }; scheduled?: boolean; oneAnswer?: true }, waitingTsv: string, botDm?: string): string | undefined {
-  const inAppMain = m.meta.channel === 'mac' && m.meta.thread_ts === MAIN_CHAT && botDm
-  const thread = inAppMain ? `${botDm}:` : `${m.meta.channel}:${m.meta.thread_ts}`
+  const thread = askThread(m.meta, botDm)
   return !m.scheduled && !m.oneAnswer && openWaiting(waitingTsv).some(i => i.thread === thread) ? thread : undefined
 }
 

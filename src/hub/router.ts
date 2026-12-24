@@ -375,7 +375,7 @@ refreshWaSelf()
 const inThread = (key: string, k: string) => k === key || k.startsWith(`${key}#`)
 const liveKeys = () => { const s = d.status(Date.now()); return [...s.live.map(l => l.key), ...s.waiting, ...s.held] }
 const threadMeta = threadMetaStore({
-  store, known: key => !!d.saved()[key], end: key => void stopThread(key, false), ownerChat: () => { refreshWaSelf(); return waSelf },
+  store, ledgers, known: key => !!d.saved()[key], end: key => void stopThread(key, false), ownerChat: () => { refreshWaSelf(); return waSelf },
   live: key => liveKeys().some(k => inThread(key, k)),
   kageletsAt: key => [...kageletListRows(readKagelets(kageletsDir(DIR)), ledgers, Date.now()), ...kageletListRows(readKagelets(kageletsDir(DIR)), ledgers, Date.now(), true)].filter(r => r.key?.startsWith(`${key}#side-kagelet-`)).map(r => r.name),
   erase: key => { for (const k of Object.keys(d.saved()).filter(k => inThread(key, k))) d.reset(k); eraseThread({ store, project: PROJECT, files: `${DIR}/files` }, key) },
