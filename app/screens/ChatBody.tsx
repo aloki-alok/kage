@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Icon } from '../design/Icon.tsx';
+import { useName } from '../design/named.ts';
 import { Attachments, Bubble, Markdown, ThreadBefore } from '../design/Chat.tsx';
 import { StepsLine } from '../design/Steps.tsx';
 import { KageTurn, TurnSkeleton } from '../design/Thread.tsx';
@@ -55,7 +56,7 @@ type Names = (id: string) => string | undefined;
 function Summary({ text, names }: { text: string; names: Names }) {
   return (
     <details className={styles.wake}>
-      <summary><Icon name="next" size={12} /><span>Kage's summary</span></summary>
+      <summary><Icon name="next" size={12} /><span>{`${useName()}'s summary`}</span></summary>
       <div className={`${styles.note} ${styles.summaryBody}`}><Markdown text={text} names={names} /></div>
     </details>
   );

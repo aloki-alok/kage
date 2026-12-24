@@ -1,5 +1,6 @@
-import { useEffect, useLayoutEffect, useRef, type KeyboardEvent, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, type KeyboardEvent, type PointerEvent, type RefObject } from 'react';
 import { Icon } from './Icon.tsx';
+import { useName } from './named.ts';
 import { AttachChips, AttachMenu, pasteFiles, useDropFiles } from './AttachTray.tsx';
 import { onTouch } from './phone.ts';
 import { sendsOnEnter } from './composer-keys.ts';
@@ -24,6 +25,10 @@ type ComposerProps = {
 
 const tallest = 168;
 
+function keepTyping(event: PointerEvent) {
+  if (event.pointerType === 'touch' && event.target instanceof Element && event.target.closest('button')) event.preventDefault();
+}
+
 function useFitHeight(field: RefObject<HTMLTextAreaElement | null>, value: string, words: string | undefined) {
   useLayoutEffect(() => {
     const el = field.current;
@@ -44,7 +49,7 @@ function useFitHeight(field: RefObject<HTMLTextAreaElement | null>, value: strin
 }
 
 export function Composer({ value, placeholder, onChange, onSend, onStop, onTalk, attach, hint, working = false, busy = false, offline, focusOn, offer }: ComposerProps) {
-  const field = useRef<HTMLTextAreaElement>(null);
+  const field = useRef<HTMLTextAreaElement>(null), call = `Call ${useName()}`;
   useEffect(() => { if (focusOn !== undefined && !onTouch()) field.current?.focus(); }, [focusOn]);
   const filled = value.trim().length > 0 || (attach?.files.length ?? 0) > 0;
   const offered = value || filled || busy || offline ? undefined : offer;
@@ -61,7 +66,7 @@ export function Composer({ value, placeholder, onChange, onSend, onStop, onTalk,
   }
 
   return (
-    <div className={styles.box} data-box data-offline={offline ? true : undefined} data-drop={dragging || undefined}>
+    <div className={styles.box} data-box data-offline={offline ? true : undefined} data-drop={dragging || undefined} onPointerDown={keepTyping}>
       {dragging && <div className={styles.drop} aria-hidden="true">Drop to attach</div>}
       {attach && <AttachChips attach={attach} />}
       <div className={styles.compose}>
@@ -85,7 +90,7 @@ export function Composer({ value, placeholder, onChange, onSend, onStop, onTalk,
       <div className={styles.row}>
         {working && onStop && <button type="button" className={styles.stop} onClick={onStop} aria-label="Stop work" aria-keyshortcuts="Meta+." title="Stop work (⌘.)"><Icon name="stop" size={14} />Stop</button>}
         {offered ? <button type="button" className={styles.offer} onClick={() => offered.onAccept({ held: false })} aria-label={`Return, send: ${offered.text}`}>Return<Icon name="up" size={16} /></button> :
-        onTalk && !filled && !offline ? <button type="button" className={styles.talk} onClick={onTalk} aria-label="Call Kage" title="Call Kage"><Icon name="call" size={18} /></button> :
+        onTalk && !filled && !offline ? <button type="button" className={styles.talk} onClick={onTalk} aria-label={call} title={call}><Icon name="call" size={18} /></button> :
         <button type="button" className={styles.send} onClick={onSend} disabled={!canSend} data-hidden={!filled || Boolean(offline) || undefined} aria-label="Send" title={onTouch() ? 'Send' : 'Send (Enter)'} aria-busy={busy || undefined}><Icon name="up" size={16} /></button>}
       </div>
       </div>

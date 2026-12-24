@@ -3,6 +3,7 @@ import { Icon } from './Icon.tsx';
 import { Button, IconButton } from './Button.tsx';
 import { ListRow, type ListRowData } from './ListRow.tsx';
 import { useKeptScroll } from './kept-scroll.ts';
+import { useName } from './named.ts';
 import styles from './ChatList.module.css';
 
 export type ListState = { kind: 'ready'; rows: readonly ListRowData[] } | { kind: 'loading' } | { kind: 'failed'; problem: string; retrying?: boolean };
@@ -24,12 +25,12 @@ function ListBody({ state, current, empty, onSelect, onRetry, onNewChat }: Pick<
 }
 
 export function ChatList({ home, title, foot, onSearch, searchKey = '⌘K', onNewChat, onTalk, ...body }: ChatListProps) {
-  const scroller = useKeptScroll('list'), offered = Boolean(title) && body.state.kind === 'ready' && !body.state.rows.length;
+  const scroller = useKeptScroll('list'), offered = Boolean(title) && body.state.kind === 'ready' && !body.state.rows.length, name = useName();
   return (
     <nav className={styles.side} aria-label="Chats" data-page={title ? true : undefined}>
       <div className={styles.top} data-tauri-drag-region>
         {title && <h1 className={styles.title}>{title}</h1>}
-        {onTalk && <IconButton label="Call Kage" onClick={onTalk}><Icon name="call" size={18} /></IconButton>}
+        {onTalk && <IconButton label={`Call ${name}`} onClick={onTalk}><Icon name="call" size={18} /></IconButton>}
         <IconButton label={title ? 'Search' : `Search, ${searchKey}`} aria-keyshortcuts={searchKey === '⌘K' ? 'Meta+K' : 'Control+K'} onClick={onSearch}><Icon name="search" size={18} /></IconButton>
         {!offered && <IconButton label={title ? 'New chat' : 'New chat, ⌘N'} onClick={onNewChat}><Icon name="plus" size={18} /></IconButton>}
       </div>

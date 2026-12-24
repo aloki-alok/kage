@@ -3,6 +3,7 @@ import { followUp } from '../hub-client/threads.ts';
 import { NextCheck } from './NextCheck.tsx';
 import { logoFor } from '../design/logos.ts';
 import { useEffect, useState, type ReactNode } from 'react';
+import { useName } from '../design/named.ts';
 import { cadence, type AppCard, type ChatEntry } from '../../src/core/app-contract.ts';
 import { Button } from '../design/Button.tsx';
 import { Markdown } from '../design/Chat.tsx';
@@ -114,6 +115,7 @@ function LibrarySection({ entries }: { entries: readonly ChatEntry[] }) {
 }
 
 function ChatDetails({ row, entries, whole, sidebar, onOpen, onSteps }: { row: SideRow; entries: readonly ChatEntry[]; whole?: boolean; cards: AppCard[]; sidebar: Sidebar; onOpen: (row: SideRow) => void; onSteps?: () => void }) {
+  const name = useName();
   const o = chatOutcome(entries);
   const slackEntry = entries.find((e): e is Extract<ChatEntry, { kind: 'asked' }> => e.kind === 'asked' && e.where?.link !== undefined);
   const slackLink = slackEntry?.where?.link;
@@ -132,7 +134,7 @@ function ChatDetails({ row, entries, whole, sidebar, onOpen, onSteps }: { row: S
   return (
     <>
       {about.length > 0 && <PanelSection title="About"><Receipt lines={about} /></PanelSection>}
-      <PanelSection title={whole === false ? 'What Kage did lately' : 'What Kage did'}>
+      <PanelSection title={whole === false ? `What ${name} did lately` : `What ${name} did`}>
         {whole === undefined ? <PanelLine mark="work">Loading this chat…</PanelLine> : did.length ? <Receipt lines={did} /> : <PanelLine mark="idle">Nothing yet</PanelLine>}
         {onSteps && o.steps > 0 && <PanelActions><Button size="small" onClick={onSteps}>Every step</Button></PanelActions>}
       </PanelSection>

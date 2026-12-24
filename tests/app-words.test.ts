@@ -71,6 +71,7 @@ test('what the Mac app shows when it cannot open Kage names no command', () => {
 const COMPUTER_ONLY: readonly { file: string; line: RegExp; why: string }[] = [
   { file: 'app/hub-client/computer.ts', line: /const there =/, why: 'the two names it replaces' },
   { file: 'app/hub-client/phone-setup.ts', line: /./, why: 'the steps that connect a phone run on the computer' },
+  { file: 'app/hub-client/first-offer.ts', line: /return \{ line:/, why: 'said in the first chat, which a phone never shows' },
   { file: 'app/hub-client/words.ts', line: /^\s*\[\//, why: 'the hub wording that appWords looks for, to replace it' },
   { file: 'src/runtime/github-page.ts', line: /./, why: 'a page the computer opens for itself' },
   { file: 'src/core/app-contract.ts', line: /only this computer may open the app/, why: 'refuses a host that is neither this computer nor a paired phone' },

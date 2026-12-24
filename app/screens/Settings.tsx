@@ -59,7 +59,7 @@ function ProfileGroup({ view, change, saving }: { view: SettingsView; change: Ch
   const savePhone = () => { if (!bad && phone !== view.phone) void change({ phone: e164(phone) }, v => ({ ...v, phone })); };
   return (
     <FormGroup title="Profile">
-      <FormRow lead={<OwnerAvatar name={view.ownerName ?? 'You'} size={44} />} label={view.ownerName ?? 'You'} description={`Shown when ${view.kageName} speaks for you`} />
+      <FormRow lead={<OwnerAvatar name={view.ownerName ?? 'You'} size={44} />} label={view.ownerName ?? 'You'} description={`Shown when ${shownName(view.kageName)} speaks for you`} />
       <FormRow label="Your name">
         <TextField disabled={saving} label="Your name" value={name} maxLength={80} onChange={e => setName(e.target.value)} onBlur={saveName} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
       </FormRow>
@@ -106,7 +106,7 @@ function ChannelGroup({ view, change, saving }: { view: SettingsView; change: Ch
   const note = (view.channel === 'app' ? 'Asks arrive as notifications. If the app is closed, they go to Slack.' : 'Asks arrive in your direct message with Kage. This app still shows every ask.') + waiting;
   const awayUntil = view.away.until ? new Date(view.away.until).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' }) : '';
   return (
-    <FormGroup title={`Where ${view.kageName} finds you`}>
+    <FormGroup title={`Where ${shownName(view.kageName)} finds you`}>
       <FormRow label="Questions and results go to" description={note}>
         <Segmented label="Where Kage finds you" options={CHANNELS} value={view.channel} disabled={saving} onChange={(channel: Channel) => void change({ channel }, v => ({ ...v, channel }))} />
       </FormRow>
@@ -116,13 +116,13 @@ function ChannelGroup({ view, change, saving }: { view: SettingsView; change: Ch
       {!throughDoor && view.notifications && <PreviewsRow />}
       {!throughDoor && <NotifyPermissionRow who={shownName(view.kageName)} />}
       <MailWatch settings={{ view, change, saving: Boolean(saving) }} />
-      {view.away.on && <FormRow label="Away" description={`Kage is away${awayUntil ? ` until ${awayUntil}` : ''}. The stand-in answers simple things; everything else waits for you.`} />}
+      {view.away.on && <FormRow label="Away" description={`${shownName(view.kageName)} is away${awayUntil ? ` until ${awayUntil}` : ''}. The stand-in answers simple things; everything else waits for you.`} />}
     </FormGroup>
   );
 }
 
 function FactsGroup({ view, forget }: { view: SettingsView; forget: (key: string) => Promise<void> }) {
-  const who = view.kageName;
+  const who = shownName(view.kageName);
   return (
     <FormGroup title={`What ${who} knows about you`} note={`${who} adds to this as it learns, and uses it in every chat. Your phone and name live in Profile, so nothing is asked twice.`}>
       {view.facts.length === 0 && <FormRow label={`Nothing yet. ${who} adds what it learns here.`} />}
@@ -141,7 +141,7 @@ function ShadowGroup({ view, change, saving }: { view: SettingsView; change: Cha
   const save = () => { if (name && name !== view.kageName) void change({ kageName: name }, v => ({ ...v, kageName: name })); };
   return (
     <FormGroup title="Your shadow">
-      <FormRow lead={<KageAvatar size={44} />} label={view.kageName} description="Its icon shows on every reply" />
+      <FormRow lead={<KageAvatar size={44} />} label={shownName(view.kageName)} description="Its icon shows on every reply" />
       <FormRow label="Name" description="What you call it. Applies when it is quiet.">
         <TextField disabled={saving} label="Your shadow's name" value={name} maxLength={NAME_MAX} onChange={e => setName(cleanName(e.target.value))} onBlur={save} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
       </FormRow>
@@ -243,7 +243,7 @@ export function Settings({ side, talkBar, section, onSection, ...page }: Setting
   const tabs = SECTIONS.map(t => ({ id: t.id, label: t.id === 'kage' ? shownName(view.kageName) : t.label, count: t.id === 'kage' && claudeTrouble(page.runner, view) ? 1 : 0 }));
   const show = (next: Section, keys: boolean) => { const at = (id: Section) => tabs.findIndex(t => t.id === id); setWay(at(next) < at(section) ? 'back' : 'on'); onSection(next); setByKeys(keys); top.current?.closest('[data-scroller]')?.scrollTo({ top: 0 }); };
   return (
-    <Shell side={side} title="Settings" sub={`${view.kageName} on ${there('this Mac')}`} composer={talkBar}>
+    <Shell side={side} title="Settings" sub={`${shownName(view.kageName)} on ${there('this Mac')}`} composer={talkBar}>
       <FormPage>
         <SettingsGate settings={page.settings}>
           <div ref={top} className={styles.tabBar}>
