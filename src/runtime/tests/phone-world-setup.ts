@@ -77,6 +77,7 @@ const failedRemoval: Reached = { leads: true, trouble: { problem: 'could not rem
 function removal(facts: Facts, name: string, port: number): Reached {
   const served = current(facts), { truth } = facts
   if (facts.fails.removal || facts.fails.status) return failedRemoval
+  if (truth.account === 'out' || name !== truth.names[truth.account]) truth.servedUnseen = true
   if (served.to === port && truth.account !== 'out') {
     const actual = truth.names[truth.account]
     if (served.name !== name) served.name = actual

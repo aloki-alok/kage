@@ -32,7 +32,7 @@ Deny or Remove after Allow stops a phone that has not collected its token. Closi
 
 ## Three rules for turning phones on and off
 
-`phone-switch.ts` keeps one value, what the owner asked for. Only On and Off set it. It keeps two facts: whether it holds the port, and on which accounts it made a route. A recorded route counts as up until Kage sees it gone.
+`phone-switch.ts` keeps four facts, in `phones.on`: what the owner asked for, the local port, the accounts under which a route may be up, and one sentence left from the last run. Only On and Off change what was asked. An account stays listed until Kage removes its route or sees it gone. Everything else is worked out from these facts, so no two of them can disagree. When a save fails, the program is ahead of the disk. Kage writes again at each step and every 3 seconds until the disk takes it.
 
 1. A phone gets an answer only when the owner asked for On, the last check succeeded and the request was saved.
 2. Kage does not let go of the port while the route may be up. The one exception is the process ending. A clean stop first tries to remove the route, for at most 4 seconds. The next start takes the port and repairs what is left.
@@ -47,18 +47,35 @@ Deny or Remove after Allow stops a phone that has not collected its token. Closi
 - When the port cannot be opened, Kage tries to remove its own route and says why.
 - A failed On stays asked for and is tried again, until the owner presses Off. A save that fails is the exception: then phones stay off.
 - A record of the request that cannot be read opens nothing. Kage treats it as Off with a route that may be left.
-- A renamed computer gets a new address. Kage keeps the name that phones opened under, compares it at each opening, and names the new address until a phone is added again.
+- A renamed computer gets a new address. Each phone keeps the name it paired under. While no listed phone has the present name, Kage names the new address. A phone listed before this was recorded counts for neither.
 
 ## One port per Kage, and one record per account
 
 - Kage picks a local port once and keeps it in `phones.on`. It tries 8799 first, then spares, then any free port. It skips a port that a route already leads to, and the ports other parts of Kage reserve.
 - A route on 8444 that leads to another port is not this Kage's. Kage never changes or removes it, and says that something else, perhaps another Kage, uses that port. Only one Kage on a computer can have phones on.
 - Tailscale keeps serve settings for each account profile: the state key is [`_serve/<profile>`](https://github.com/tailscale/tailscale/blob/27047635f237d1f3e0b08c0f487674757f30d2f7/ipn/serve.go#L30-L32), and the daemon [reloads it for the current profile](https://github.com/tailscale/tailscale/blob/27047635f237d1f3e0b08c0f487674757f30d2f7/ipn/ipnlocal/serve.go#L1687-L1697). So a route can be out of sight and come back.
+- An account is its Tailscale user id together with its login, both from `tailscale status --json`. Tailscale itself matches a login to its profile by [control server and user id](https://github.com/tailscale/tailscale/blob/27047635f237d1f3e0b08c0f487674757f30d2f7/ipn/ipnlocal/profiles.go#L286-L292). A tailnet rename changes neither half. Two logins in one tailnet have two ids.
 - Kage records the account and computer name before it makes a route. While Tailscale shows another account, or none, Kage holds the port shut, also after a restart. When the account is back, Kage removes the route and lets go.
 - If that account never comes back, Kage keeps holding one local port and says why in phone settings, with no alert. Sandboxed sessions get no local port binding for as long. Turning phones on under the new account works.
-- [Logging out deletes the profile](https://github.com/tailscale/tailscale/blob/27047635f237d1f3e0b08c0f487674757f30d2f7/ipn/ipnlocal/local.go#L7192), so its route does not come back. Kage learns that only when it sees the same account and tailnet again.
+- [Logging out deletes the profile](https://github.com/tailscale/tailscale/blob/27047635f237d1f3e0b08c0f487674757f30d2f7/ipn/ipnlocal/local.go#L7192), so its route does not come back. Kage learns that only when it sees the same account again.
 - While Kage holds the port, it removes any route that leads there, under whichever account is signed in.
 - On answers within 10 seconds and the settings page within about one, also when Tailscale hangs. The work goes on.
+
+## When something else holds port 8444
+
+Kage cannot tell whose route it is when `phones.on` was lost, damaged or written by an older build. It does not guess. The owner can hand the port over, at the computer only. A paired phone gets `403`.
+
+On answers `409` with these fields, and the settings page reads the same two from its view:
+
+| Field | Value |
+| --- | --- |
+| `refused` (`problem` in the view) | "Something else on this computer, perhaps another Kage, already uses port 8444 in Tailscale and sends it to local port N, so Kage changed nothing. You can replace it. If another Kage uses local port N, its phones stop working." |
+| `reason` | `route-held` |
+| `heldPort` | N |
+
+The settings page shows the sentence with one button, **Replace it**, beside **Cancel**. The button sends On with `{"replace": true, "port": N}`, where N is the `heldPort` it showed. Kage reads Tailscale again right before the change. It replaces only the route that sends to local port N. Anything else gets the same refusal with the new port, or none.
+
+Kage offers this only for one background HTTPS route under the computer's present name, with the single path `/`, to `http://127.0.0.1:N`. It never offers it for Funnel, a foreground serve, a TCP forward, another path, a folder, another computer or an old name. Then the refusal has no `reason`, and the owner removes the route in Tailscale. Setting a path that exists [replaces its handler](https://github.com/tailscale/tailscale/blob/27047635f237d1f3e0b08c0f487674757f30d2f7/cmd/tailscale/cli/serve_v2.go#L1294).
 
 ## What a phone is told
 
@@ -72,8 +89,8 @@ The owner's phone gets a code and one sentence for: Tailscale is not ready, anot
 - **A stop while Tailscale is still opening the route** kills that command and then removes the route. Tailscale may still apply the command afterwards. Kage records that a route may be left, and the next start removes it.
 - **Another program holds the port at start.** Kage cannot hold it. It tries to remove its route. If it cannot, it says the old address may still reach that program.
 - **A second Kage takes the port of a crashed one.** This needs a crash, a route removed by hand, a second Kage that then takes the same port, and a restart of the first. The first Kage removes the second one's route once, because its record says it made that route. Then it drops the record, takes another local port and opens 8444 again within seconds. The second Kage keeps its phones shut and says that something else holds 8444. The first Kage could leave alone a route to a program that answers like a phone listener. Any program can answer that way, and it would then be sent the phone's requests, cookie included. `phone-two-kages.test.ts` shows the case.
-- **The account changes twice while one serve command runs,** or changes once while Tailscale cannot be read. A route can then stay under an account that Kage never recorded. Kage removes it the next time it sees that account while it holds the port.
-- **A damaged `phones.on`** loses the port and the accounts. Kage cannot tell which route was its own, so a route to the old port can stay.
+- **The account changes twice while one serve or one removal runs,** or changes once while Tailscale cannot be read. A sign-out and sign-in counts as a change twice. Kage reads the account and the route with two commands, so it can read the account before and after and miss the change between. A route can then stay under an account that Kage does not list, after Kage let go of its port. Kage removes it the next time it sees that account while it holds the port.
+- **A lost or damaged `phones.on`** loses the port and the accounts. Kage cannot tell which route was its own, so a route to the old port can stay. On then says so and offers to replace it.
 
 Kage does not check which process opened a connection. On macOS `netstat` started by Node prints nothing, and the check refused the Mac App Store Tailscale.
 
@@ -91,4 +108,4 @@ A program on the same computer can write these headers itself. That is why the t
 
 ## How it is checked
 
-`src/runtime/tests/phone-door.test.ts`, `phone-switch.test.ts`, `phone-faults.test.ts` and `phone-owners.test.ts` send real requests to a running listener with a stand-in `tailscale`. `src/core/tests/phone-knock.test.ts`, `phone-devices.test.ts`, `phone-pairing.test.ts` and `phone-actions.test.ts`. The last one fails when `src/core/app-contract.ts` gains an action, a question, a request kind or a talk step with no decision for phones.
+`src/runtime/tests/phone-door.test.ts`, `phone-switch.test.ts`, `phone-faults.test.ts`, `phone-recovery.test.ts` and `phone-owners.test.ts` send real requests to a running listener with a stand-in `tailscale`. `src/core/tests/phone-knock.test.ts`, `phone-devices.test.ts`, `phone-pairing.test.ts` and `phone-actions.test.ts`. The last one fails when `src/core/app-contract.ts` gains an action, a question, a request kind or a talk step with no decision for phones.
