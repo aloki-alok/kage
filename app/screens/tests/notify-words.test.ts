@@ -11,3 +11,14 @@ test('a phone is told about its own notifications, without a computer word', () 
 test('the computer keeps its own words', () => {
   assert.equal(notifyWords({ status: 'denied', test: 'idle', native: false, preview: false, phone: false }), 'Allow notifications for this site in your browser.');
 });
+
+test('each state of the permission has words that say what to do', () => {
+  const say = (status: string, test: 'idle' | 'sent', phone: boolean) => notifyWords({ status, test, native: false, preview: false, phone });
+  for (const phone of [true, false]) {
+    assert.match(say('denied', 'idle', phone), /^Allow notifications/);
+    assert.match(say('default', 'idle', phone), /when asked/);
+    assert.match(say('granted', 'idle', phone), /Send a test/);
+    assert.match(say('granted', 'sent', phone), /test (banner|notification)/);
+    assert.match(say('unsupported', 'idle', phone), /(browser|phone) (does not|cannot)/);
+  }
+});
