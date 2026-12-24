@@ -48,6 +48,8 @@ const cases: [string, string][] = [
   [L.releaseStopped('tag exists'), "Kage's release stopped part way: tag exists."],
   [L.released('0.4.4', 'https://x.test/r'), 'Released Kage v0.4.4. <https://x.test/r|Release notes>'],
   [L.jobEnded('a1', '#ops', '2026-12-17'), 'Job a1 in #ops reached its end date (2026-12-17), so it will not run again.'],
+  [L.turnQuiet('#ops', '30 minutes', true), '#ops: no progress for 30 minutes, so a run there may be stuck. I said so in its thread. To end it, tag me there with `stop now`.'],
+  [L.turnQuiet('#ops', '2 hours', false), '#ops: no progress for 2 hours, so a run there may be stuck. To stop it, run `kage top`, pick it and press x.'],
   [L.turnUnfinished('#a', 'I did not finish this.'), '#a: I did not finish this.'],
   [L.limitLost(['#a']), 'After the usage limit, 1 held message could not be resumed: #a. Ask again in its thread.'],
   [L.limitLost(['#a', '#b']), 'After the usage limit, 2 held messages could not be resumed: #a, #b. Ask again in their threads.'],

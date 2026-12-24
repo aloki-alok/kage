@@ -124,7 +124,7 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | `src/hub/google-start.ts` | Builds the Google reader, the watch job and the saved trouble reason the connector list shows. |
 | `src/hub/gmail-watch.ts` | The Gmail watch (`connectors.google.watch`): every 10 minutes inside the owner's working hours it reads new unread inbox mail, asks a small model which mail needs the owner, and posts a note for each. A saved cursor stops a restart from posting twice. |
 | `src/hub/self-check.ts` | The hourly doctor run (`src/runtime/doctor-watch.ts`) wired to the owner DM, the event ledger and, on a hub whose gh login can push to the Kage repo (checked at each filing), `fileFound` for a check that did not run, inside `report.perDay`. |
-| `src/hub/turn-ends.ts` | What a person sees when a turn ends: 👍 when nobody answered it, or the failure or stop mark and one line when it failed or was cut. |
+| `src/hub/turn-ends.ts` | What a person sees when a turn ends or goes quiet: 👍 when nobody answered it, the failure or stop mark and one line when it failed or was cut, or one line while it stays open with no progress. |
 | `src/hub/thread-notices.ts` | Posts the hub's own notices in a thread, and tells people when a hook dropped their prompt. |
 | `src/hub/startup.ts` | What the hub does once at start: exits when another hub already runs, sets the exit handlers, and after it connects moves an old `threads.json` into the store, names unnamed threads, adopts cron jobs exported from tmux panes, tells the owner about an update, unplaced settings or missing Slack scopes, and replays messages the last run heard but never handled. |
 | `src/hub/browser-start.ts` | Starts the Chrome extension's connector when a browser token is set, reads `connectors.browser.block`, and makes the screen recorder on macOS. |
@@ -241,7 +241,8 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | `owner-channel.ts` | Where a message to the owner goes: kept for the app when `owner.channel` is `app` and an app window has an open event stream (`app-presence.ts`), the WhatsApp chat when it is `whatsapp`, and the Slack DM otherwise or when a send fails. |
 | `owner-profile.ts` | The owner profile: each fact with its source and time, the learned working hours, the block sessions read, and the rule that a non-urgent line waits outside those hours. |
 | `google.ts` | What Gmail and Calendar answers mean: the token refresh answer (`invalid_grant` is a revoked grant), a message as a row or as plain text with HTML removed and a cap, mail quoted as data, which mail never reaches the model (promotions, lists, automated mail), the model's yes or no, and when the Gmail watch may run (learned working hours, else 09:00 to 21:00). |
-| `unfinished.ts` | A turn that was cut or failed: why, and the one line its thread gets. |
+| `unfinished.ts` | A turn that was cut, failed or went quiet: why, and the one line its thread gets. |
+| `quiet-turns.ts` | Which running turns have made no progress for too long, said once each: 30 minutes, or 2 hours with a step still running. A turn on a card, a usage limit pause and time asleep do not count. |
 | `background-work.ts` | Which messages still wait for work their own turn left running, so 👍 comes only once that work and the turn it wakes have ended. |
 | `blocks.ts` | When the safety check stops a turn: the line in the thread, the owner's DM, and whether the thread closes. |
 | `commands.ts` | Local slash commands (`connectors.commands`). |

@@ -2298,3 +2298,126 @@ describe('a turn that ends with closing text and nothing posted says so', () => 
   })
   test('no closing text is silence on purpose', async () => assert.deepEqual(await endsWith([], { result: '  ' }), [undefined]))
 })
+
+describe('what the quiet turn watch sees', () => {
+  const SAID = { type: 'assistant', parent_tool_use_id: null, message: { content: [{ type: 'text', text: 'hm' }] } }
+  const steps = (type: 'assistant' | 'user', block: object) => ({ type, parent_tool_use_id: null, message: { content: [block] } })
+  const running = async (channel = 'C1', key = 'C1:5.5') => {
+    const t = setup({ grants: {} })
+    t.d.task(key, t.task({ channel, content: 'Task from Sam: merge it' }), 0)
+    await tick()
+    const run = t.sdk.runs[0]!
+    const see = async (m: object) => { run.emit(m); await tick() }
+    const seen = () => t.s.watched()[0]!
+    return { t, run, see, seen, stop: () => t.s.runner.stop(key) }
+  }
+
+  test('a running turn moves its beat on each message, and not on a queue or timer frame', async () => {
+    const r = await running()
+    const before = r.seen().beat
+    await r.see({ type: 'command_lifecycle', command_uuid: 'x', state: 'queued' })
+    await r.see({ type: 'tool_progress', tool_use_id: 'tu1' })
+    assert.equal(r.seen().beat, before)
+    await r.see(SAID)
+    assert.equal(r.seen().beat, before + 1)
+    assert.deepEqual([r.seen().working, r.seen().waiting], [false, false])
+    r.stop()
+  })
+
+  test('a step with no result yet, or a command left running, counts as work', async () => {
+    const r = await running()
+    await r.see(steps('assistant', { type: 'tool_use', id: 'tu1', name: 'Bash', input: {} }))
+    assert.equal(r.seen().working, true)
+    await r.see(steps('user', { type: 'tool_result', tool_use_id: 'tu1' }))
+    assert.equal(r.seen().working, false)
+    await r.see({ type: 'system', subtype: 'background_tasks_changed', tasks: [{ task_id: 'b1', task_type: 'local_bash', description: 'npm test' }] })
+    assert.equal(r.seen().working, true)
+    r.stop()
+  })
+
+  test('a turn on the owner\'s card is waiting', async () => {
+    const r = await running()
+    void r.run.options.canUseTool('Bash', { command: 'rm x' }, { signal: signal() })
+    await tick()
+    assert.equal(r.seen().waiting, true)
+    r.stop()
+  })
+
+  test('the turn a finished command wakes is still watched for the task that waits on it', async () => {
+    const r = await running()
+    await r.see({ type: 'system', subtype: 'background_tasks_changed', tasks: [{ task_id: 'b1', task_type: 'local_bash', description: 'npm test' }] })
+    await r.see({ type: 'result', total_cost_usd: 1 })
+    await r.see({ type: 'system', subtype: 'session_state_changed', state: 'idle' })
+    assert.deepEqual(r.t.s.watched(), [])
+    await r.see({ type: 'system', subtype: 'background_tasks_changed', tasks: [] })
+    await r.see({ type: 'system', subtype: 'session_state_changed', state: 'running' })
+    assert.deepEqual(r.seen().tasks.map(x => x.content), ['Task from Sam: merge it'])
+    r.stop()
+  })
+
+  const status = (value: string | null) => ({ type: 'system', subtype: 'status', status: value })
+  const open = { type: 'tool_use', id: 'tu1', name: 'Bash', input: {} }
+
+  test('a compaction counts as work until it ends', async () => {
+    const r = await running()
+    await r.see(status('compacting'))
+    assert.equal(r.seen().working, true)
+    await r.see({ type: 'system', subtype: 'compact_boundary' })
+    assert.equal(r.seen().working, false)
+    await r.see(status('compacting'))
+    await r.see(status(null))
+    assert.equal(r.seen().working, false)
+    r.stop()
+  })
+
+  test('a thinking estimate is progress', async () => {
+    const r = await running()
+    const before = r.seen().beat
+    await r.see({ type: 'system', subtype: 'thinking_tokens', estimated_tokens: 50, estimated_tokens_delta: 50 })
+    assert.equal(r.seen().beat, before + 1)
+    r.stop()
+  })
+
+  test('a retry that waits for the usage limit is waiting until the model answers again', async () => {
+    const r = await running()
+    await r.see({ type: 'system', subtype: 'api_retry', retry_delay_ms: 3600_000, usage_limit: { resets_at: 0 } })
+    assert.equal(r.seen().waiting, true)
+    await r.see(SAID)
+    assert.equal(r.seen().waiting, false)
+    await r.see({ type: 'system', subtype: 'api_retry', retry_delay_ms: 1000 })
+    assert.equal(r.seen().waiting, false)
+    r.stop()
+  })
+
+  test('a step left with no result does not outlive its turn', async () => {
+    const r = await running()
+    await r.see(steps('assistant', open))
+    await r.see({ type: 'result', total_cost_usd: 1 })
+    r.t.d.task('C1:5.5', r.t.task({ content: 'Task from Sam: again' }), 1)
+    await tick()
+    assert.equal(r.seen().working, false)
+    r.stop()
+  })
+
+  test('a step or compaction open when the process dies does not outlive it', async () => {
+    const r = await running()
+    await r.see(steps('assistant', open))
+    await r.see(status('compacting'))
+    r.run.end()
+    await tick(40)
+    r.t.d.task('C1:5.5', r.t.task({ content: 'Task from Sam: again' }), 1)
+    await tick()
+    assert.equal(r.seen().working, false)
+    r.stop()
+  })
+
+  test('a finished turn and a kagelet run are not watched', async () => {
+    const r = await running()
+    await r.see({ type: 'result', total_cost_usd: 1 })
+    assert.deepEqual(r.t.s.watched(), [])
+    r.stop()
+    const lane = await running('C1', 'C1:5.5#side-kagelet-ops')
+    assert.deepEqual(lane.t.s.watched(), [])
+    lane.stop()
+  })
+})
