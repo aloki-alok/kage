@@ -252,11 +252,11 @@ describe('replies in an approval card thread', () => {
       assert.deepEqual(reply(text), { kind: 'verdict', request_id: card, behavior: 'allow' }, text)
   })
   test('a question, a condition or a new instruction that opens with a yes word approves nothing', () => {
-    for (const text of ['ok, what does it cost?', 'ok?', 'yes if tests pass', 'yes, we need to do X', 'go with the second', 'ok makes sense', 'yes\nbut not on prod', 'yes later', 'yes\nlater', 'ok maybe', 'yes run the tests', 'approve the other one', 'yes only staging', 'yes pause', 'yes abort', 'ok check', 'ok lekin', 'ok\nsorry'])
+    for (const text of ['ok, what does it cost?', 'ok?', 'yes if tests pass', 'yes, we need to do X', 'go with the second', 'ok makes sense', 'yes\nbut not on prod', 'yes later', 'yes\nlater', 'ok maybe', 'yes run the tests', 'approve the other one', 'yes only staging', 'yes pause', 'yes abort', 'ok check', 'ok lekin', 'ok\nsorry', 'ok once approved', 'ok once the pr approved', 'yes and merge the pr', 'yes, and…'])
       assert.deepEqual(reply(text), { kind: 'card', request_id: card }, text)
   })
   test('a yes with only polite or go-ahead words after it still approves', () => {
-    for (const text of ['yes please', 'Yes, go ahead.', 'ok do it', 'sure, run it now', 'go for it', 'approved, thanks!', 'yes :+1:', 'yes once', 'yes proceed', 'ok ship it', 'yes go ahead and merge', 'ok cool', 'ok fine', 'ok thank you', 'yes - go ahead', 'yes…', 'yes ✅', 'yes 👍🏽', 'ok :+1::skin-tone-2:', 'yes, aekbe'])
+    for (const text of ['yes please', 'Yes, go ahead.', 'ok do it', 'sure, run it now', 'go for it', 'approved, thanks!', 'yes :+1:', 'yes once', 'yes, once please', 'yes proceed', 'ok ship it', 'yes go ahead and merge', 'ok cool', 'ok fine', 'ok thank you', 'yes - go ahead', 'yes…', 'yes ✅', 'yes 👍🏽', 'ok :+1::skin-tone-2:', 'yes, aekbe'])
       assert.deepEqual(reply(text), { kind: 'verdict', request_id: card, behavior: 'allow' }, text)
   })
   test('under a card, only the owner\'s own typed reply answers: not an edit, a bot, an app post or a teammate', () => {
