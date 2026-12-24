@@ -9,6 +9,10 @@ const CONFIG_TOOLS = new Set(['Read', 'Grep', 'Glob', 'Edit', 'MultiEdit', 'Writ
 const CONFIG_WRITES = new Set(['Edit', 'MultiEdit', 'Write', 'NotebookEdit'])
 const NOT_PATHS = new Set(['content', 'old_string', 'new_string', 'new_source', 'description', 'edits'])
 const TOKEN_FILE = /^(?:secrets\.json|owner\.key[\w.-]*|env[\w.-]*|session\.env[\w.-]*|waha)$/
+const OPEN_INSIDE = /^(?:files|memory)\//, OPEN_FOLDER = /^(?:files|memory)$/
+const TOKEN_NAME = /\b(?:secrets\.json|owner\.key|session\.env)\b/
+const LISTS = /^\s*(?:ls|cat|grep|rg|find|wc|head|tail|du|tree|stat|sort)\b[^;&<>()`$\\{}\n]*$/
+const onlyLists = (command: string) => command.replace(/ 2>\/dev\/null/g, '').split('|').every(part => LISTS.test(part))
 const PHONE_FILE = /^phones\.[\w.]*$/
 const SIGNING_FILE = /^screen(?:\/signing|\/?$)/ 
 export function configRefusal(tool: string, input: Record<string, unknown>, sender: string | undefined, envFile: string, home = process.env.HOME ?? ''): string | undefined {
@@ -20,7 +24,9 @@ export function configRefusal(tool: string, input: Record<string, unknown>, send
     .flatMap(v => v.split(/[\s'"=:;&|<>()]+/)).filter(Boolean).map(w => posix.normalize(w).replace(/\/$/, ''))
   const inside = (w: string) => { const low = w.toLowerCase(), f = forms.map(f => f.toLowerCase()).find(f => low === f || low.startsWith(`${f}/`)); return f === undefined ? undefined : low.slice(f.length + 1) }
   const at = words.map(inside).filter((x): x is string => x !== undefined)
-  const leavesOpenFolder = tool === 'Bash' && words.some(w => w === '..' || w.startsWith('../')), beyond = (r: string) => leavesOpenFolder || !/^(?:files|memory)(?:\/|$)/.test(r)
+  const command = tool === 'Bash' ? String(input.command ?? '') : ''
+  const strays = tool === 'Bash' && (words.some(w => w === '..' || w.startsWith('../') || w.startsWith('/../')) || TOKEN_NAME.test(command))
+  const beyond = (r: string) => strays || !(OPEN_INSIDE.test(r) || OPEN_FOLDER.test(r) && onlyLists(command))
   if (sender === 'owner') {
     const first = (r: string) => r.split('/')[0]!
     const closed = `Kage's token files (secrets.json and the env files) are closed to every session, the owner's too. Kage's own tools post as Kage, so no session needs a token. Use the reply or message_people tool.`

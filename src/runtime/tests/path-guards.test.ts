@@ -132,7 +132,7 @@ describe("the token file on a task the owner did not send (#117)", () => {
     no('Bash', { command: 'ls ~/.config/kage/' }, 'owner')
   })
   test("the owner's shell may name the memory and files folders themselves, with or without a slash, and no neighbour", () => {
-    for (const command of ['ls ~/.config/kage/memory/', 'ls ~/.config/kage/memory', 'ls /home/o/.config/kage/files/']) yes('Bash', { command }, 'owner')
+    for (const command of ['ls ~/.config/kage/memory/', 'ls ~/.config/kage/memory', 'ls /home/o/.config/kage/files/', 'grep -rn "cancel" ~/.config/kage/memory | head -5', 'find ~/.config/kage/memory -name "*.md" 2>/dev/null']) yes('Bash', { command }, 'owner')
     for (const command of ['ls ~/.config/kage/', 'cat ~/.config/kage/secrets.json', 'cat ~/.config/kage/owner.key', 'cat ~/.config/kage/memory/../secrets.json', 'ls ~/.config/kage/memoryx', 'cat ~/.config/kage/memory/ ~/.config/kage/secrets.json']) no('Bash', { command }, 'owner')
   })
   test('the owner may read and edit config.json and the folder listing', () => {
@@ -497,5 +497,12 @@ test('stepping out of the memory folder does not open the token files, for the o
     }
     assert.equal(configRefusal('Bash', { command: 'cat ~/.config/kage/memory/notes/../a.md' }, sender, ENV, HOME), undefined)
     assert.equal(configRefusal('Bash', { command: 'cat ../notes.md' }, sender, ENV, HOME), undefined)
+  }
+})
+
+test('a command cannot use the name of an open folder to work out the way to the token files', () => {
+  const ENV = '/home/o/.config/kage/env', HOME = '/home/o'
+  for (const command of ['cat "$(dirname ~/.config/kage/memory)/secrets.json"', 'cd ~/.config/kage/memory && cat "$PWD"/../secrets.json', 'd=~/.config/kage/memory; cat ${d%/*}/owner.key', 'cd ~/.config/kage/memory', 'ls ~/.config/kage/memory; cat x', 'ls `dirname ~/.config/kage/files`', 'ls ~/.config/kage/files | xargs dirname', 'cat ~/.config/kage/memory/a.md "$(dirname ~/.config/kage/memory/a.md)/../secrets.json"']) {
+    for (const sender of ['owner', 'teammate']) assert.match(configRefusal('Bash', { command }, sender, ENV, HOME) ?? '', /owner|closed/, `${command} ${sender}`)
   }
 })

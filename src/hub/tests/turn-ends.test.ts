@@ -100,3 +100,19 @@ test('no wake for a job, a scheduled run, a followed conversation, another app, 
   answered.ends.ended([task('9.000')], 'k')
   assert.deepEqual([h.woken, answered.woken], [[], []])
 })
+
+test('work left running after a reply is told in plain words, and the reply is not called incomplete', () => {
+  const h = hub('2026-12-10T10:00:00Z\tC0TEST1\t8.000\tbot\tC0TEST1:5.000\n')
+  h.ends.cut([task('6.000')], 'left')
+  assert.deepEqual([h.marks, h.said], [[], ['5.000 Something I left running for this stopped when my session closed. Ask me if you still need it.']])
+  const quiet = hub()
+  quiet.ends.cut([task('6.000')], 'left')
+  assert.deepEqual(quiet.marks, ['cut 6.000'])
+  assert.match(quiet.said[0]!, /I did not finish this: the session closed while work was still running/)
+})
+
+test('a turn the safety check stopped is marked seen with no line of its own, and its job run is not good', () => {
+  const h = hub()
+  h.ends.cut([task('6.000'), task('', { scheduled: true, job: 'abc' })], 'blocked')
+  assert.deepEqual([h.marks, h.said, h.told, h.ran], [['seen 6.000'], [], [], ['abc false']])
+})

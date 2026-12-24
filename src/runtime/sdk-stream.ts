@@ -9,7 +9,7 @@ import type { ToSession } from './protocol.ts'
 import { denyAll, senderNow } from './sdk-permissions.ts'
 import type { Hub, Session } from './sdk-sessions.ts'
 import { causeOfError, type RunnerCause } from '../core/runner-health.ts'
-import type { Cut } from '../core/unfinished.ts'
+import { silentOnPurpose, type Cut } from '../core/unfinished.ts'
 import { endTurn, letGo, nowRunning } from '../core/background-work.ts'
 
 export type Live = {
@@ -77,7 +77,7 @@ function onState(live: Live, t: Turn, m: SDKMessage) {
 function onStop({ o }: Hub, { key, s }: Live, t: Turn, m: SDKMessage) {
   const refused = (m.type === 'system' && m.subtype === 'model_refusal_no_fallback') || (m.type === 'assistant' && !m.parent_tool_use_id && m.message.stop_reason === 'refusal')
   if (refused && !t.blocked) {
-    t.blocked = true
+    t.blocked = s.blocked = true
     o.onBlocked?.(key, s.turn.map(x => x.task), (m.type === 'system' && m.subtype === 'model_refusal_no_fallback' && m.api_refusal_category) || null)
   }
   const ended = m.type === 'system' && (m as { prompt_submit_outcome?: { kind: string; reason?: string; prompt_kept?: boolean } }).prompt_submit_outcome
@@ -124,6 +124,7 @@ export function tellCut(o: Hub['o'], tasks: Task[], why: Cut, cause?: RunnerCaus
 function onResult(h: Hub, live: Live, t: Turn, m: Extract<SDKMessage, { type: 'result' }>) {
   const { key, s } = live, { o } = h
   o.steps?.ended(key)
+  s.blocked = false
   if (!m.is_error) o.onRun?.({ kind: 'answered', at: Date.now() })
   o.onResult?.(key, m.total_cost_usd, live.resumed, !!t.limit, m.is_error ? m.subtype : undefined, m.usage && { input: m.usage.input_tokens, cacheWrite: m.usage.cache_creation_input_tokens ?? 0, cacheRead: m.usage.cache_read_input_tokens ?? 0, output: m.usage.output_tokens, who: threadKind(key, senderNow(o, s)), ...turnModel(h, live, m.modelUsage) })
   if (t.limit) {
@@ -146,9 +147,10 @@ function onResult(h: Hub, live: Live, t: Turn, m: Extract<SDKMessage, { type: 'r
     if (done.length) o.onTurn?.(key, done, undefined, true)
     const over = endTurn(s.work, failed ? [] : done)
     if (failed) tellCut(o, [...done, ...over], 'failed', t.cause)
-    else tellEnded(o, over, m.subtype === 'success' && m.result?.trim() && !t.spoke ? key : undefined)
+    else tellEnded(o, over, m.subtype === 'success' && m.result?.trim() && !t.spoke && !silentOnPurpose(m.result) ? key : undefined)
   }
-  t.cause = t.spoke = undefined
+  t.cause = undefined
+  if (!s.work.waiting.length) t.spoke = undefined
   if (!live.sawState) { s.state = 'idle'; sendAgain(live) }
 }
 
@@ -165,7 +167,7 @@ function afterEnd({ o }: Hub, live: Live, t: Turn) {
   o.steps?.ended(key)
   s.state = 'idle'
   if (s.stopped) return
-  tellCut(o, letGo(s.work), 'closed')
+  tellCut(o, letGo(s.work), 'left')
   const lost = s.turn.filter(x => x.task.handoff)
   if (lost.length) { s.turn = s.turn.filter(x => !x.task.handoff); o.onTurn?.(key, lost.map(x => x.task)) }
   o.hub().disconnect(key, live.send)

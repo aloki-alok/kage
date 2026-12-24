@@ -39,7 +39,7 @@ export type Session = {
   turn: { task: Task; mid: boolean; uuid: string; read?: boolean; waits?: boolean }[]
   state: 'idle' | 'running' | 'requires_action'
   last: number
-  stopped: boolean
+  stopped: boolean; blocked?: boolean
   run?: { q: Query; inbox: Inbox; send: (m: ToSession) => void; started: number }
   asks: Map<string, (b: 'allow' | 'deny') => void>
   ownerTools: boolean; ownerThread: boolean; connectors?: true; carry: SDKUserMessage[]; again: Task[]; held: Task[]; work: Work<Task>
@@ -206,7 +206,8 @@ export function sdkSessions(o: SdkOptions) {
       s.stopped = true
       const open = [...s.turn.splice(0).map(x => x.task), ...s.held.splice(0), ...s.again.splice(0)]
       if (open.length) o.onTurn?.(key, open)
-      tellCut(o, [...open, ...letGo(s.work)], asked ? 'stopped' : 'closed')
+      tellCut(o, open, asked ? 'stopped' : s.blocked ? 'blocked' : 'closed')
+      tellCut(o, letGo(s.work), asked ? 'stopped' : 'left')
       denyAll(s)
       o.ssm?.drop(key)
       o.keys?.drop(key)

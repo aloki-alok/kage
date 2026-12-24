@@ -4,7 +4,7 @@ import { oneLine } from './text.ts'
 
 export type Probe = { command: string; pins: Record<string, string>; ignore: string[]; reads: string[]; writes: string[] }
 export type FollowUp = { source: string; event: 'change' | 'failure' | 'recovery' | 'report'; created?: number; baseline?: string; reason?: string; sentAt?: number }
-export type JobRuns = { okAt?: number; badSince?: number; failed: number; skipped: number; told?: true }
+export type JobRuns = { okAt?: number; badSince?: number; badAt?: number; failed: number; skipped: number; told?: true }
 export type JobState = { runs?: JobRuns; unreported?: number; healthNote?: 'silent' | 'stopped' | 'failing'; follow?: FollowUp; appRetry?: { attempts: number; after?: number }; missing?: string[]; notedAt?: number; shadow?: Shadow; replaces?: string; fp?: string; last?: string; fails: number; refused?: string; undelivered?: true; blocked?: number; pending?: { text: string; f: Record<string, string | number>; tries: number; dm?: true } }
 export type Trigger =
   | { kind: 'probe'; probe: Probe }

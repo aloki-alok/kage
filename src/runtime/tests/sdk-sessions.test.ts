@@ -289,13 +289,13 @@ describe('Kage sessions on the Agent SDK', () => {
     const t = setup()
     await leavesTestsRunning(t)
     t.s.runner.stop('C1:5.5')
-    assert.deepEqual([t.ended, t.cuts], [[], [[['Task from Sam: merge it'], 'closed', undefined]]])
+    assert.deepEqual([t.ended, t.cuts], [[], [[['Task from Sam: merge it'], 'left', undefined]]])
   })
   test('a session whose process dies while a command still runs cuts the task that waits for it, never ends it', async () => {
     const t = setup(), run = await leavesTestsRunning(t)
     run.end()
     await tick()
-    assert.deepEqual([t.ended, t.cuts], [[], [[['Task from Sam: merge it'], 'closed', undefined]]])
+    assert.deepEqual([t.ended, t.cuts], [[], [[['Task from Sam: merge it'], 'left', undefined]]])
     t.s.runner.stop('C1:5.5')
   })
   test('a task sent between a turn\'s result and its idle state ends as done at the result of the turn the CLI started it in', async () => {
@@ -2226,6 +2226,13 @@ describe('a turn that failed or was cut is told apart from one that ended', () =
     t.d.endThread('C1:5.5', true)
     assert.deepEqual([t.ended, t.cuts], [[], [[['Task from Sam: merge it'], 'stopped', undefined]]])
   })
+  test('a session closed because the safety check stopped the turn is cut as blocked, so no second line follows', async () => {
+    const t = setup(), run = await running(t)
+    run.emit({ type: 'system', subtype: 'model_refusal_no_fallback', original_model: 'opus', api_refusal_category: 'cyber' })
+    await tick()
+    t.s.runner.stop('C1:5.5')
+    assert.deepEqual(t.cuts, [[['Task from Sam: merge it'], 'blocked', undefined]])
+  })
   test('a session Kage closes on its own cuts the running turn as closed', async () => {
     const t = setup()
     await running(t)
@@ -2263,5 +2270,18 @@ describe('a turn that ends with closing text and nothing posted says so', () => 
     for (const name of ['mcp__kage__reply', 'mcp__kage__edit_message', 'mcp__kage__send_file', 'mcp__kage__edit_canvas']) assert.deepEqual(await endsWith(use(name), { result: 'Done.' }), [undefined])
   })
   test('a post that was refused is not an answer', async () => assert.deepEqual(await endsWith(use('mcp__kage__reply', true), { result: 'There are 12.' }), ['C1:5.5']))
+  test('closing text that says no reply is needed is silence on purpose', async () => {
+    for (const result of ['No reply needed.', 'Sam only said thanks, so there is nothing to do.', 'No response is needed here.']) assert.deepEqual(await endsWith([], { result }), [undefined], result)
+    assert.deepEqual(await endsWith([], { result: `There is nothing to do for the first one. ${'The second one needs a restart. '.repeat(12)}` }), ['C1:5.5'])
+  })
+  test('a post made before a background command ended still counts when that command wakes the session', async () => {
+    const t = setup(), tasks = (...ids: string[]) => ({ type: 'system', subtype: 'background_tasks_changed', tasks: ids.map(task_id => ({ task_id, task_type: 'local_bash', description: 'npm test' })) })
+    t.d.task('C1:5.5', t.task({ content: 'Task from Sam: run it' }), 0)
+    await tick()
+    for (const m of [...use('mcp__slack__slack_send_message'), tasks('b1'), { type: 'result', total_cost_usd: 1, subtype: 'success', result: 'Started.' }, tasks(), { type: 'result', total_cost_usd: 2, subtype: 'success', result: 'It passed.' }]) t.sdk.runs[0]!.emit(m)
+    await tick()
+    t.s.runner.stop('C1:5.5')
+    assert.deepEqual(t.silent, [undefined])
+  })
   test('no closing text is silence on purpose', async () => assert.deepEqual(await endsWith([], { result: '  ' }), [undefined]))
 })

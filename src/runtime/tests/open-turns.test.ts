@@ -32,3 +32,9 @@ test('a scheduled run and a kagelet hand-off are not turns to resume', () => {
   turns.opened(KEY, task('6.000', { need: { name: 'n', id: 'i' } }), 0)
   assert.deepEqual(turns.take(), [])
 })
+
+test('a turn resumed after one restart is never taken for unread at the next, even before its session connects', () => {
+  const store = openStore(':memory:')
+  openTurns(store).opened(KEY, task('6.000', { resumed: true }), 100)
+  assert.deepEqual(openTurns(store).take().map(r => r.sent), [true])
+})

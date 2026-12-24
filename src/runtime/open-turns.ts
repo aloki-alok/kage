@@ -15,7 +15,7 @@ export function openTurns(store: Saved) {
     if (!source) return
     const all = read(), had = all[source]
     const { said: _, ...shell } = task
-    all[source] = { key, at: had?.at ?? now, ...(sent ?? had?.sent) && { sent: true as const }, task: { ...shell, content: '' } }
+    all[source] = { key, at: had?.at ?? now, ...(sent ?? had?.sent ?? task.resumed) && { sent: true as const }, task: { ...shell, content: '' } }
     write(all)
   }
   return {

@@ -18,8 +18,13 @@ const asked = (t: Task) => !!t.origin.ts && !t.scheduled
 const awaitsWords = (t: Task) => asked(t) && answersInThread(t) && !t.nudged && !t.job && !t.need && !t.handoff && !t.asOwner && !(t.agent && !t.agent.person)
 
 export function turnEnds(o: Options) {
+  const replied = (t: Task) => !unanswered([t], o.posted()).length
+  const markCut = (t: Task, why: Cut) => {
+    if (why === 'left' && replied(t)) return
+    o.marks[why === 'stopped' ? 'stopped' : why === 'blocked' ? 'seen' : 'cut'](t)
+  }
   const tell = (t: Task, why: Cut, cause: RunnerCause | undefined, told: Set<string>) => {
-    const line = cutLine(why, !unanswered([t], o.posted()).length, cause)
+    const line = cutLine(why, replied(t), cause)
     const thread = `${t.meta.channel}:${t.meta.thread_ts}`
     if (!line || told.has(thread)) return
     told.add(thread)
@@ -31,7 +36,7 @@ export function turnEnds(o: Options) {
     const told = new Set<string>()
     if (why !== 'stopped') jobs(tasks, false)
     for (const t of tasks.filter(asked)) {
-      if (answersInThread(t)) o.marks[why === 'stopped' ? 'stopped' : 'cut'](t)
+      if (answersInThread(t)) markCut(t, why)
       tell(t, why, cause, told)
     }
   }
