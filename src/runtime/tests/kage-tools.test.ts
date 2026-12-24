@@ -1578,6 +1578,14 @@ describe("a session's Kage tools", () => {
     assert.match(f.text, /exited with 1/)
     assert.doesNotMatch(f.text + failing.ledgers.text('db-reads'), /SECRET_HOST/)
   })
+  test('a kagelet sees its whole error, and the ledger keeps only the cause', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'kage-db-'))
+    const s = setup({ kagelet: 'calls', dbRead: { command: () => `echo 'ERROR:  syntax error at Name 5550100000' >&2; echo detail >&2; exit 1;`, maxRows: 200 }, dir })
+    const r = await s.call('db_read', { sql: 'select 1' })
+    assert.equal(r.text, 'db_read failed: ERROR:  syntax error at Name 5550100000\ndetail')
+    assert.match(s.ledgers.text('db-reads'), /\tfailed: exit 1, syntax error/)
+    assert.doesNotMatch(s.ledgers.text('db-reads'), /5550100000|detail/)
+  })
   test('db_read says when the rows may be capped', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'kage-db-'))
     const s = setup({ kagelet: 'calls', dbRead: { ...reader(dir), maxRows: 2 }, dir })
@@ -2994,14 +3002,15 @@ describe("report_issue: a session files a bug or an idea to the Kage repo, on th
       assert.match(refused.text, /prod, ok/)
       assert.equal(failed.isError, true)
     })
-    test('a failed read records why in the ledger, with the route\'s host and password taken out', async () => {
+    test('a failed read records its cause in the ledger, and no word of the error', async () => {
       const dir = mkdtempSync(join(tmpdir(), 'kage-routes-'))
-      const s = setup({ dir, dbRoutes: { routes: { prod: `echo 'FATAL:  password authentication failed for user "sam" at ${HOST} PGPASSWORD=hunter2' >&2; exit 2;`, }, maxRows: 200 }, trust: { mode: 'on', lines: [line()] } })
+      const s = setup({ dir, dbRoutes: { routes: { prod: `echo 'FATAL:  password authentication failed for user "sam" at ${HOST} PGPASSWORD=hunter2' >&2; exit 2;` }, maxRows: 200 }, trust: { mode: 'on', lines: [line()] } })
       asTeammate(s)
-      assert.equal((await read(s)).isError, true)
-      const ledger = s.ledgers.text('db-reads')
-      assert.match(ledger, /\tfailed: exit 2: FATAL:  password authentication failed for user/)
-      assert.doesNotMatch(ledger, new RegExp(`${HOST}|hunter2|"sam"`))
+      const r = await read(s)
+      assert.equal(r.text, 'db_read failed: the read route exited with 2', 'a route shows the session only its ERROR lines, as before')
+      const kept = `${s.ledgers.text('db-reads')}\n${s.events.join('\n')}`
+      assert.match(kept, /\tfailed: exit 2, login refused/)
+      assert.doesNotMatch(kept, new RegExp(`${HOST}|hunter2|sam"|FATAL`))
     })
     test('each read writes a ledger row of who, route, a hash of the query and the row count, and a counts-only event', async () => {
       const { s } = fresh('on', [line()])

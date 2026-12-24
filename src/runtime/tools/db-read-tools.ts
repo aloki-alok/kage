@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { dbFailureReason, readGate, readOnlyQuery, turnAskers } from '../../core/db-read.ts'
+import { dbFailureCause, readGate, readOnlyQuery, turnAskers } from '../../core/db-read.ts'
 import type { KageTool, Result, ToolContext } from '../kage-tools.ts'
 
 type Options = ToolContext['o']
@@ -84,8 +84,8 @@ async function runRead(command: string, sql: string, maxRows: number, timeoutMs:
     { timeout, maxBuffer: 4 << 20, encoding: 'utf8' },
     (e, out, stderr) => {
       if (!e) return res({ out })
-      const { killed, code } = e as { killed?: boolean; code?: unknown }, slow = killed && `the query took longer than ${timeout / 1000} s`
-      res({ out, err: slow || why(stderr, code).slice(0, 500), reason: slow || dbFailureReason(stderr, code) })
+      const end = e as { killed?: boolean; code?: unknown; signal?: string | null }
+      res({ out, err: end.killed ? `the query took longer than ${timeout / 1000} s` : why(stderr, end.code).slice(0, 500), reason: dbFailureCause(stderr, end) })
     }))
   if (r.err) return { result: { isError: true, text: `db_read failed: ${r.err}` }, rows: 0, outcome: `failed: ${r.reason}` }
   const rows = r.out.split('\n').filter(l => l.trim()).length

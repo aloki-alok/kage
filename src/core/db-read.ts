@@ -1,7 +1,5 @@
 import { isOffSlack, onlyOwnerSpeaks } from './conversations.ts'
 import { senderOf, teammateOf } from './gate.ts'
-import { scrub } from './issue-report.ts'
-import { findSecret } from './outbound.ts'
 import { decide, type TrustLine, type TrustMode } from './trust.ts'
 
 
@@ -36,20 +34,21 @@ function scan(sql: string): { code: string; run: string } | { refused: string } 
   return { code, run }
 }
 
-const CONNECTIONS: [RegExp, string][] = [
-  [/\b[a-z][\w+.-]*:\/\/\S+|\S+@\S+/gi, '[connection]'],
-  [/(\w*(password|passwd|pwd|secret|token|key|user|host|hostaddr|dbname|port)\w*\s*=\s*|--\w*(password|token|secret)\w*[= ])('[^']*'|"[^"]*"|\S+)/gi, '[connection]'],
-  [/\b(hostname|host)\s+(?!name\b)[^\s"']+/gi, '$1 [host]'],
+const CAUSES: [string, RegExp][] = [
+  ['timed out', /timed? ?out|timeout expired|statement timeout/i],
+  ['login refused', /authentication failed|no pg_hba\.conf entry|no password supplied|access denied for user|permission denied \((publickey|password)/i],
+  ['permission denied', /permission denied|access ?denied|not authorized|insufficient privilege/i],
+  ['connection lost', /server closed the connection|connection (to the server )?(was )?(lost|reset)|terminating connection|broken pipe/i],
+  ['could not connect', /could not connect|connection refused|connection to server .*failed|could not translate host name|could not resolve|no route to host|network is unreachable|ECONNREFUSED|ENOTFOUND/i],
+  ['no such table or column', /\b(relation|column|table)\b.*does not exist|no such (table|column)/i],
+  ['syntax error', /syntax error/i],
+  ['invalid value', /invalid input (syntax|value)|out of range|division by zero|value too long/i],
+  ['command not found', /command not found/i],
 ]
-const DOTTED_NAME = /\b[a-z0-9_-]+(\.[a-z0-9_-]+)+\b/gi
 
-export function dbFailureReason(stderr: string, code: unknown): string {
-  const lines = stderr.split('\n').map(l => l.trim()).filter(Boolean)
-  const line = lines.find(l => /^(ERROR|FATAL):/.test(l)) ?? lines[0]
-  if (!line) return `exit ${code}`
-  const clean = scrub(CONNECTIONS.reduce((t, [shape, to]) => t.replace(shape, to), line), []).replace(DOTTED_NAME, '[host]')
-  const secret = findSecret(clean)
-  return `exit ${code}: ${secret ? `the error line held a ${secret}` : clean.slice(0, 200)}`
+export function dbFailureCause(stderr: string, end: { code?: unknown; signal?: string | null; killed?: boolean }): string {
+  const found = end.killed ? 'timed out' : CAUSES.find(([, shape]) => shape.test(stderr))?.[0]
+  return `${end.signal ? `signal ${end.signal}` : `exit ${end.code}`}, ${found ?? (end.code === 127 ? 'command not found' : 'unknown cause')}`
 }
 
 export function readOnlyQuery(sql: string, maxRows: number): { sql: string } | { refused: string } {

@@ -1,6 +1,6 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { dbFailureReason, readGate, readOnlyQuery, turnAskers } from '../db-read.ts'
+import { dbFailureCause, readGate, readOnlyQuery, turnAskers } from '../db-read.ts'
 import type { TrustLine } from '../trust.ts'
 
 const ok = (sql: string) => {
@@ -141,16 +141,26 @@ describe('who may read a named route', () => {
   })
 })
 
-test('a failed read keeps why it failed, with connection strings, hosts, values and secrets taken out', () => {
-  assert.equal(dbFailureReason('ERROR:  relation "calls" does not exist\nLINE 2: select 1', 1), 'exit 1: ERROR:  relation [quote] does not exist')
-  const conn = dbFailureReason('psql: error: connection to server at "db.example.test" (10.1.2.3), port 5432 failed: Connection refused', 2)
-  assert.match(conn, /^exit 2: .*Connection refused$/)
-  assert.doesNotMatch(conn, /example|10\.1/)
-  for (const leak of ['postgres://sam:hunter2@db/app', 'PGPASSWORD=hunter2', "password='hunter2'", '--password hunter2', 'sam@bastion', 'hostname bastion', 'db.internal.test']) {
-    const why = dbFailureReason(`cannot connect with ${leak} today`, 2)
-    assert.doesNotMatch(why, /hunter2|bastion|internal|@db/, leak)
-    assert.match(why, /cannot connect/, leak)
-  }
-  assert.equal(dbFailureReason('', 3), 'exit 3')
-  assert.equal(dbFailureReason(`token ${'xox'}b-1234567890-abcdefghij rejected`, 1).includes('1234567890'), false)
+test('a failed read keeps one cause from a fixed list and no word of the error', () => {
+  const ssh = "Warning: Permanently added 'bastion' (ED25519) to the list of known hosts.\n"
+  const cases: [string, string][] = [
+    ['ERROR:  invalid input syntax for type integer: "Name, 5550100000, owes 500\nsecond line"', 'invalid value'],
+    ['ERROR:  invalid input syntax for type integer: "5\' 9" Name 5550100000"', 'invalid value'],
+    ['Traceback (most recent call last):\n  File "/srv/read.py", line 3, in <module>\n    run(password="hunter2")\npsycopg2.OperationalError: could not connect to server: Connection refused', 'could not connect'],
+    [`${ssh}psql: error: connection to server at "db.example.test" (10.1.2.3), port 5432 failed: FATAL:  password authentication failed for user "sam"`, 'login refused'],
+    [`${ssh}psql: error: connection to server at "db.example.test", port 5432 failed: Connection refused`, 'could not connect'],
+    ['psql: error: connection to server failed: timeout expired', 'timed out'],
+    ['ERROR:  canceling statement due to statement timeout', 'timed out'],
+    ['ERROR:  permission denied for table payroll', 'permission denied'],
+    ['ERROR:  column "owes" does not exist', 'no such table or column'],
+    ['ERROR:  relation "payroll" does not exist', 'no such table or column'],
+    ['ERROR:  syntax error at or near "Name"', 'syntax error'],
+    ['server closed the connection unexpectedly', 'connection lost'],
+    ['sh: psql: command not found', 'command not found'],
+    ['mysql -h db.example.test -u sam -phunter2 password: hunter2 Authorization: Basic c2FtOmh1bnRlcjI= arn:aws:iam::123456789012:role/reader', 'unknown cause'],
+  ]
+  for (const [stderr, cause] of cases) assert.equal(dbFailureCause(stderr, { code: 2 }), `exit 2, ${cause}`, stderr)
+  assert.equal(dbFailureCause('Name 5550100000', { killed: true, signal: 'SIGTERM' }), 'signal SIGTERM, timed out')
+  assert.equal(dbFailureCause('', { signal: 'SIGKILL' }), 'signal SIGKILL, unknown cause')
+  assert.equal(dbFailureCause('', { code: 127 }), 'exit 127, command not found')
 })
