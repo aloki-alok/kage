@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { appWords } from '../app/hub-client/words.ts'
 import { turnOff } from '../src/runtime/connector-switch.ts'
 import { namesTerminal } from '../src/core/terminal-words.ts'
+import { appTree } from './app-tree.ts'
 
 const root = new URL('..', import.meta.url).pathname
 const tracked = (...globs: string[]) => execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', ...globs], { cwd: root, encoding: 'utf8' }).split('\n').filter(f => f && !/(^|\/)(tests|gallery)\/|vite\.config/.test(f))
@@ -54,7 +55,7 @@ function openFromMacApp(ownerKey: boolean) {
   writeFileSync(join(dir, 'secrets.json'), '{}', { mode: 0o600 })
   if (ownerKey) writeFileSync(join(dir, 'owner.key'), 'k'.repeat(64), { mode: 0o600 })
   const { KAGE_THREAD: _, KAGE_SESSION: __, XDG_CONFIG_HOME: ___, ...base } = process.env
-  return spawnSync(process.execPath, [join(root, 'src/cli/app.ts'), 'url'], { encoding: 'utf8', env: { ...base, HOME: dir, KAGE_ENV: join(dir, 'env') }, timeout: 20_000 })
+  return spawnSync(process.execPath, [join(appTree(), 'src/cli/app.ts'), 'url'], { encoding: 'utf8', env: { ...base, HOME: dir, KAGE_ENV: join(dir, 'env') }, timeout: 20_000 })
 }
 
 test('what the Mac app shows when it cannot open Kage names no command', () => {

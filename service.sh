@@ -79,7 +79,7 @@ on() {
   if [[ -n "${TMUX:-}" && "$(tmux display-message -p '#S' 2>/dev/null)" == "$NAME" ]]; then
     echo "Run this from a terminal outside the tmux session $NAME." >&2; exit 1
   fi
-  (cd "$DIR" && { [[ package-lock.json -ot node_modules/.package-lock.json ]] || npm ci --no-audit --no-fund --loglevel=error; }) \
+  (cd "$DIR" && { [[ package-lock.json -ot node_modules/.package-lock.json ]] || { { [ ! -L node_modules ] || rm node_modules; } && npm ci --no-audit --no-fund --loglevel=error; }; }) \
     || { echo "npm ci failed: run it in $DIR and read the error." >&2; exit 1; }
   case "$(kind)" in
     launchd)

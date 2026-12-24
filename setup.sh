@@ -202,6 +202,7 @@ cmd_update() {
   [[ -n $up ]] && return
   if [[ -n $packages ]]; then
     quietly "Installing what the new version needs."
+    [ ! -L node_modules ] || rm node_modules
     npm ci --no-audit --no-fund --loglevel=error || die "Installing failed. Run npm ci in $PWD, then kage start."
   fi
   echo; next "I'm not running. Start me:" "kage start"

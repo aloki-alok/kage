@@ -5,9 +5,12 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from '
 import { createServer, type AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { appTree } from '../../../tests/app-tree.ts'
+
+const APP = join(appTree(), 'src', 'cli', 'app.ts')
 
 const run = (args: string[], env: NodeJS.ProcessEnv) => new Promise<{ code: number; out: string }>(res =>
-  execFile(process.execPath, [new URL('../app.ts', import.meta.url).pathname, ...args], { env, encoding: 'utf8', timeout: 30_000 },
+  execFile(process.execPath, [APP, ...args], { env, encoding: 'utf8', timeout: 30_000 },
     (e, stdout, stderr) => res({ code: e ? Number(e.code ?? 1) : 0, out: stdout + stderr })))
 
 test('kage app stop names the port fix when a program on the port never answers', async t => {
