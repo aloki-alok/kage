@@ -123,7 +123,7 @@ export function ChatScreen({ side, manage, row, sidebar, asks, cards, notes, nam
   const rowMenu = manage.menuFor(row, false, key);
   const more = rowMenu && <Menu items={rowMenu} trigger={<IconButton label="More"><Icon name="dots" size={18} /></IconButton>} />;
   const runLabel = row.kind === 'job' || row.kind === 'kagelet' ? row.title : undefined;
-  const first = useFirstJobs({ offer: row.kind === 'main' && !signedOut && !offline, loaded: Boolean(state.log), messages: entries.length, earlier: Boolean(state.log && (state.log.from > 0 || state.log.prev)), sending: sending || Boolean(pending) }, name, text => void tell(text));
+  const first = useFirstJobs({ offer: row.kind === 'main' && !signedOut && !offline && !sendProblem, loaded: Boolean(state.log), messages: entries.length, earlier: Boolean(state.log && (state.log.from > 0 || state.log.prev)), sending: sending || Boolean(pending) }, name, text => void tell(text));
   const quiet = runLabel ? `${runLabel} has not run here yet.` : first ? undefined : 'No messages yet.';
   return (
     <Shell
