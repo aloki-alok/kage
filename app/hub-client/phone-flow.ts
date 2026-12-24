@@ -53,7 +53,10 @@ function claimRanOut(view: PhoneView, joining: Joining, now: number) {
   return view.pairing.state === 'expired' || view.pairing.state === 'closed' || now - joining.at >= CLAIM_MS;
 }
 
-const stillComing = (view: PhoneView, joining: Joining, now: number) => view.pairing.coming || claimRanOut(view, joining, now);
+function stillComing(view: PhoneView, joining: Joining, now: number) {
+  const { coming, state, waiting } = view.pairing;
+  return coming || (state !== 'refused' && !waiting.length && claimRanOut(view, joining, now));
+}
 
 function troubleStep(view: PhoneView, underway: boolean, midway: boolean): { facts: ComputerFacts; broken: boolean } | undefined {
   if (view.reason === 'no-tailscale-app') return { facts: factsOf(view, {}, 'missing'), broken: true };

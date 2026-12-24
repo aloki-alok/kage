@@ -226,8 +226,11 @@ test('Deny after Allow stops the phone, and closing the window does not', async 
   await w.owner('open')
   const asked = await w.ask()
   const [waiting] = (await w.owner('look')).body.pairing.waiting
-  await w.owner('allow', { number: asked.number })
+  const coming = async () => (await w.owner('look')).body.pairing.coming
+  assert.equal((await w.owner('allow', { number: asked.number })).body.pairing.coming, true)
+  assert.equal(await coming(), true)
   await w.owner('deny', { id: waiting.id })
+  assert.equal(await coming(), false)
   const claimed = await w.claim(asked.secret)
   assert.deepEqual([answered(claimed), claimed.headers['set-cookie']], ['refused', undefined])
   await w.owner('open')

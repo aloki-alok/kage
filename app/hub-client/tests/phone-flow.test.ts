@@ -57,6 +57,7 @@ test('a wrong number is said on the number screen', () => {
   assert.equal(screen.number?.problem, 'That number does not match. 4 tries left.');
 });
 
+const longAgo: Local = { ...justStarted, joining: { before: [], at: Date.now() - 6 * 60_000 } };
 const allowed: Local = { ...justStarted, joining: { before: [], at: Date.now() } };
 const pad = { id: 'p', name: 'iPad', addedAt: 3, seenAt: 3 };
 
@@ -72,7 +73,7 @@ test('after Allow it waits for the phone to be listed, then names that phone, th
 test('a phone that never collects its place ends on the number that ran out', () => {
   assert.equal(id(view({}, 'expired'), allowed), 'expired');
   assert.equal(id(view({}, 'closed'), allowed), 'expired');
-  assert.equal(id(view({ pairing: asking().pairing }), { ...justStarted, joining: { before: [], at: Date.now() - 6 * 60_000 } }), 'expired');
+  assert.equal(id(view({}, 'no-phone'), longAgo), 'expired');
   assert.equal(id(view({ pairing: { ...asking().pairing, coming: true } }), allowed), 'finishing');
 });
 
@@ -114,6 +115,11 @@ test('a phone turned away after Allow is not waited for, and is still named if i
 
 test('the next phone gets its number box when the last one was turned away after Allow', () => {
   assert.equal(id(asking(), allowed), 'type-number');
+  assert.equal(id(asking(), longAgo), 'type-number');
+});
+
+test('a phone turned away never comes back later as a number that ran out', () => {
+  assert.equal(id(view({}, 'refused'), longAgo), 'open-kage');
 });
 
 test('turning one phone away does not stop waiting for the phone that was let in', () => {
