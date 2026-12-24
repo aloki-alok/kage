@@ -10,7 +10,8 @@ import { lowest, lowestSender, OWNER_MID_TURN, senderOf, type Sender } from '../
 import { certFileEnv, protectConfig } from './path-guards.ts'
 import { grantServers, laneOptions, shellGrant } from '../core/kagelets/kagelet.ts'
 import { ask, canUse, denyAll, preToolUse } from './sdk-permissions.ts'
-import { follow, type Live } from './sdk-stream.ts'
+import { follow, tellEnded, type Live } from './sdk-stream.ts'
+import { letGo, noWork, type Work } from '../core/background-work.ts'
 import type { Dispatcher, Runner } from '../core/sessions.ts'
 import type { sessionTools } from './kage-tools.ts'
 import type { deferredApprovals, liveApprovals } from './deferred-approvals.ts'
@@ -39,7 +40,7 @@ export type Session = {
   stopped: boolean
   run?: { q: Query; inbox: Inbox; send: (m: ToSession) => void; started: number }
   asks: Map<string, (b: 'allow' | 'deny') => void>
-  ownerTools: boolean; ownerThread: boolean; connectors?: true; carry: SDKUserMessage[]; again: Task[]; held: Task[]
+  ownerTools: boolean; ownerThread: boolean; connectors?: true; carry: SDKUserMessage[]; again: Task[]; held: Task[]; work: Work<Task>
 }
 
 export type SdkOptions = {
@@ -60,7 +61,8 @@ export type SdkOptions = {
   onResult?: (key: string, totalUsd: number, resumed: boolean, limited: boolean, error?: string, tokens?: Tokens) => void
   onBlocked?: (key: string, turn: Task[], category: string | null) => void
   onDropped?: (key: string, turn: Task[], reason: string, kind: string) => void
-  onTurn?: (key: string, tasks: Task[], limit?: Limit, done?: true, busy?: boolean) => void
+  onTurn?: (key: string, tasks: Task[], limit?: Limit, done?: true) => void
+  onEnded?: (tasks: Task[]) => void
   grantOf?: (key: string) => string[] | undefined; allowOf?: (key: string) => string[]; reviewHeld?: (key: string, command: string) => Promise<Review>
   onTool?: (key: string, tool: string, refused?: string) => void
   budgetOf?: (key: string) => number | undefined
@@ -144,7 +146,7 @@ function sendTo({ o }: Hub, live: Live) {
     const profile = from === 'owner' && !m.job && !m.scheduled && !m.need && !m.handoff && !m.agent && !key.includes('#side-') ? s.kage.profile?.() : undefined
     const shown = profile ? { ...midTurn, content: `${midTurn.content}\n\n${profile}` } : midTurn
     const reopen = s.ownerTools && !full && s.state === 'idle' && (live.sawState ? !live.unseen : !s.turn.length)
-    if (reopen && s.turn.length) o.onTurn?.(key, s.turn.splice(0).map(x => x.task), undefined, true)
+    if (reopen && s.turn.length) { const over = s.turn.splice(0).map(x => x.task); o.onTurn?.(key, over, undefined, true); tellEnded(o, over) }
     const uuid = randomUUID(); s.turn.push({ task: m, mid: s.state !== 'idle', uuid })
     s.kage.onTask(m)
     s.state = 'running'; s.last = Date.now()
@@ -187,7 +189,7 @@ export function sdkSessions(o: SdkOptions) {
   const runner: Runner<ToSession> = {
     start(key, id, first) {
       const s: Session = sessions.get(key) ?? {
-        id, state: 'idle', last: 0, stopped: false, asks: new Map(), turn: [], carry: [], again: [], held: [], ownerTools: key.startsWith('voice:') || (first?.type === 'task' && senderOf(first) === 'owner'), ownerThread: first?.type === 'task' && senderOf(first) === 'owner', ...first?.type === 'task' && senderOf(first) === 'trusted' && { connectors: true as const },
+        id, state: 'idle', last: 0, stopped: false, asks: new Map(), turn: [], carry: [], again: [], held: [], work: noWork(), ownerTools: key.startsWith('voice:') || (first?.type === 'task' && senderOf(first) === 'owner'), ownerThread: first?.type === 'task' && senderOf(first) === 'owner', ...first?.type === 'task' && senderOf(first) === 'trusted' && { connectors: true as const },
         kage: o.tools(key, m => o.toHub(key, m), (tool, description, input) => ask(h, key, s, tool, description, input, new AbortController().signal).then(r => r.behavior === 'allow'), () => s.turn.map(x => x.task)),
       }
       Object.assign(s, { id, stopped: false })
@@ -201,6 +203,7 @@ export function sdkSessions(o: SdkOptions) {
       s.stopped = true
       const open = [...s.turn.splice(0).map(x => x.task), ...s.held.splice(0)]
       if (open.length) o.onTurn?.(key, open)
+      tellEnded(o, letGo(s.work))
       denyAll(s)
       o.ssm?.drop(key)
       o.keys?.drop(key)

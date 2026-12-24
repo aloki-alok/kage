@@ -41,8 +41,8 @@ function setup(o: { profile?: true; saved?: Record<string, string>; transcript?:
   const blocks: [string, string[], string | null][] = []
   const drops: [string, string[], string][] = []
   const turns: [string, string[], object | undefined, true | undefined][] = []
-  const busyAt: boolean[] = []
   const tools: [string, string, string | undefined][] = []
+  const ended: string[][] = []
   const posts: string[] = []
   const steps: string[] = []
   const slack = {
@@ -88,7 +88,8 @@ function setup(o: { profile?: true; saved?: Record<string, string>; transcript?:
     onBlocked: (key, turn, category) => { blocks.push([key, turn.map(t => t.content), category]) },
     onDropped: (key, turn, reason) => { drops.push([key, turn.map(t => t.content), reason]) },
     onCheckAnswer: (key, id, at) => answers.push([key, id, at].join(' ')),
-    onTurn: (key, tasks, limit, done, busy) => { turns.push([key, tasks.map(t => t.content), limit, done]); busyAt.push(!!busy) },
+    onTurn: (key, tasks, limit, done) => { turns.push([key, tasks.map(t => t.content), limit, done]) },
+    onEnded: tasks => { ended.push(tasks.map(t => t.content)) },
     onTool: (key, tool, refused) => { tools.push([key, tool, refused]) },
     steps: { started: (key, id, command, who) => { steps.push(`start ${key} ${id} ${who} ${command}`) }, ended: (key, id) => { steps.push(`end ${key} ${id ?? 'all'}`) } },
   })
@@ -100,7 +101,7 @@ function setup(o: { profile?: true; saved?: Record<string, string>; transcript?:
     origin: { channel: o.channel ?? 'C1', ts: '5.5' },
   })
   const idOf = (text: string) => cardAt(openLedgers(dir).text('posted'), 'DBOT', `9.${posts.lastIndexOf(text) + 1}`)!
-  return { answers, sdk, posts, d, s, task, idOf, approvals, live, results, tokens, blocks, drops, turns, busyAt, call, servers, tools, keysDropped, steps }
+  return { answers, sdk, posts, d, s, task, idOf, approvals, live, results, tokens, blocks, drops, turns, ended, call, servers, tools, keysDropped, steps }
 }
 
 async function kageTools(run: { options: any }) {
@@ -256,23 +257,41 @@ describe('Kage sessions on the Agent SDK', () => {
     assert.deepEqual(own.steps.filter(x => x.startsWith('start')), [])
     t.s.runner.stop('C1:5.5'); own.s.runner.stop('C2:5.5')
   })
-  test('a turn that ends while its background command runs reports its tasks as busy, and the turn that command wakes reports the end of that work', async () => {
-    const t = setup()
+  const inBackground = (...tasks: object[]) => ({ type: 'system', subtype: 'background_tasks_changed', tasks: [...tasks, { task_id: 'w1', task_type: 'monitor', description: 'watch', ambient: true }] })
+  const leavesTestsRunning = async (t: ReturnType<typeof setup>) => {
     t.d.task('C1:5.5', t.task({ content: 'Task from Sam: merge it' }), 0)
     await tick()
     const run = t.sdk.runs[0]!
     run.emit({ type: 'system', subtype: 'session_state_changed', state: 'running' })
-    run.emit({ type: 'system', subtype: 'background_tasks_changed', tasks: [{ task_id: 'b1', task_type: 'local_bash', description: 'npm test' }, { task_id: 'w1', task_type: 'monitor', description: 'watch', ambient: true }] })
+    run.emit(inBackground({ task_id: 'b1', task_type: 'local_bash', description: 'npm test' }))
     run.emit({ type: 'result', total_cost_usd: 1 })
     run.emit({ type: 'system', subtype: 'session_state_changed', state: 'idle' })
     await tick()
-    assert.deepEqual([t.turns.map(x => [x[1], x[3]]), t.busyAt], [[[['Task from Sam: merge it'], true]], [true]])
-    run.emit({ type: 'system', subtype: 'background_tasks_changed', tasks: [{ task_id: 'w1', task_type: 'monitor', description: 'watch', ambient: true }] })
+    return run
+  }
+  test('a task whose turn left a command running has not ended until the turn that command wakes has', async () => {
+    const t = setup(), run = await leavesTestsRunning(t)
+    assert.deepEqual([t.turns.map(x => [x[1], x[3]]), t.ended], [[[['Task from Sam: merge it'], true]], []])
+    run.emit(inBackground())
     run.emit({ type: 'system', subtype: 'session_state_changed', state: 'running' })
     run.emit({ type: 'result', total_cost_usd: 2 })
     run.emit({ type: 'result', total_cost_usd: 3 })
     await tick()
-    assert.deepEqual([t.turns.map(x => [x[1], x[3]]), t.busyAt], [[[['Task from Sam: merge it'], true], [[], true]], [true, false]])
+    assert.deepEqual(t.ended, [['Task from Sam: merge it']])
+    t.s.runner.stop('C1:5.5')
+    assert.equal(t.ended.length, 1)
+  })
+  test('a session closed while a command still runs ends the task that waits for it', async () => {
+    const t = setup()
+    await leavesTestsRunning(t)
+    t.s.runner.stop('C1:5.5')
+    assert.deepEqual(t.ended, [['Task from Sam: merge it']])
+  })
+  test('a session whose process dies while a command still runs ends the task that waits for it', async () => {
+    const t = setup(), run = await leavesTestsRunning(t)
+    run.end()
+    await tick()
+    assert.deepEqual(t.ended, [['Task from Sam: merge it']])
     t.s.runner.stop('C1:5.5')
   })
   test('a task sent between a turn\'s result and its idle state ends as done at the result of the turn the CLI started it in', async () => {
