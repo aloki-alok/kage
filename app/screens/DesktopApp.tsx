@@ -25,13 +25,13 @@ import { startedChat, useWelcome, type Opening } from './useWelcome.ts';
 export function DesktopApp({ data }: { data: AppData }) {
   const { settings, health, ready, sidebar: raw, orders, complete, inbox: { cards: inboxCards, notes, names }, cards, asks, waits, runner, manage, talk, retry } = data, sidebar = raw;
   const route = useRoute(), { view, section, openSettings, openConnectors } = route;
-  const layout = useSideLayout(view);
+  const layout = useSideLayout();
   const [paletteOpen, setPaletteOpen] = useState(false);
   const { row, setOpenRow } = useChatSessions(sidebar, complete);
-  const open = (next: Opening) => { layout.closeDrawer(); setOpenRow(next); writePref('kage.open', rowId(next)); route.go({ at: 'chat', id: rowId(next) }); };
+  const open = (next: Opening) => { setOpenRow(next); writePref('kage.open', rowId(next)); route.go({ at: 'chat', id: rowId(next) }); };
   const { welcome, setWelcome, showWelcome, closeWelcome } = useWelcome(settings, open);
-  const newChat = () => { if (showWelcome || !ready) return; layout.closeDrawer(); route.go({ at: 'new' }); };
-  useFollowRoute(route, { row, complete, setOpenRow, onBack: () => { layout.closeDrawer(); setPaletteOpen(false); setWelcome(was => was && 'closed'); } });
+  const newChat = () => { if (showWelcome || !ready) return; route.go({ at: 'new' }); };
+  useFollowRoute(route, { row, complete, setOpenRow, onBack: () => { setPaletteOpen(false); setWelcome(was => was && 'closed'); } });
   useAlerts(raw, complete, inboxCards, notes, waits.length, settings.loaded && !settings.loadFailed && settings.view.notifications, runner, view === 'row' && !showWelcome && !route.creating ? row?.key ?? '' : '');
   useKeyboardNav(waits, row, open, () => setPaletteOpen(true), newChat);
   useChatOpener(sidebar, waits, target => { setWelcome('closed'); open(target); });
@@ -41,7 +41,7 @@ export function DesktopApp({ data }: { data: AppData }) {
   const side = sideParts({
     sidebar: sidebar ?? EMPTY, decisions: waits.length, complete: Boolean(sidebar) && complete, onNew: newChat, ...(ready && onHomeTalk && !showWelcome && { onTalk: onHomeTalk }), onSearch: () => setPaletteOpen(true),
     awayLabel: settings.view.away.on ? 'Away' : undefined, selected: view !== 'row' || !row ? undefined : rowId(row), onSelect: open,
-    ownerName: settings.view.ownerName, onSettings: () => openSettings(), hidden: layout.hidden, onShow: () => layout.setHidden(false), onHide: () => layout.setHidden(true), edge: layout.edge,
+    ownerName: settings.view.ownerName, onSettings: () => openSettings(), edge: layout.edge,
   });
   const hubOffline = health?.kind === 'signed-out' ? SIGNED_OUT : health?.kind === 'closed' ? APP_GONE : undefined;
   const screen = () => {

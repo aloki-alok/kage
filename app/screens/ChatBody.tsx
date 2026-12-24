@@ -94,6 +94,7 @@ function useStickToEnd(count: number, sent: object | undefined) {
   useEffect(() => {
     const el = end.current;
     if (!el) return;
+    if (el.closest('[data-scroller]')?.hasAttribute('data-kept')) atEnd.current = false;
     const watch = new IntersectionObserver(([seen]) => {
       atEnd.current = seen?.isIntersecting ?? true;
       setAway(!atEnd.current);

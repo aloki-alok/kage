@@ -2,11 +2,12 @@ import type { ReactNode } from 'react';
 import { Icon } from './Icon.tsx';
 import { Button, IconButton } from './Button.tsx';
 import { ListRow, type ListRowData } from './ListRow.tsx';
+import { useKeptScroll } from './kept-scroll.ts';
 import styles from './ChatList.module.css';
 
 export type ListState = { kind: 'ready'; rows: readonly ListRowData[] } | { kind: 'loading' } | { kind: 'failed'; problem: string; retrying?: boolean };
 
-type ChatListProps = { home: ReactNode; state: ListState; current?: string | undefined; empty: string; foot?: ReactNode; onSelect: (id: string) => void; onSearch: () => void; searchKey?: string; onNewChat: () => void; onTalk?: (() => void) | undefined; onRetry: () => void };
+type ChatListProps = { home?: ReactNode; title?: string; state: ListState; current?: string | undefined; empty: string; foot?: ReactNode; onSelect: (id: string) => void; onSearch: () => void; searchKey?: string; onNewChat: () => void; onTalk?: (() => void) | undefined; onRetry: () => void };
 
 function ListBody({ state, current, empty, onSelect, onRetry }: Pick<ChatListProps, 'state' | 'current' | 'empty' | 'onSelect' | 'onRetry'>) {
   if (state.kind === 'loading') return <div className={styles.bones} aria-busy="true" aria-label="Loading chats">{Array.from({ length: 8 }, (_, i) => <span key={i} className={styles.bone}><i /><i /></span>)}</div>;
@@ -20,16 +21,18 @@ function ListBody({ state, current, empty, onSelect, onRetry }: Pick<ChatListPro
   return <ul className={styles.rows} aria-label="Tasks">{state.rows.map(row => <li key={row.id}><ListRow row={row} current={row.id === current} onSelect={() => onSelect(row.id)} /></li>)}</ul>;
 }
 
-export function ChatList({ home, foot, onSearch, searchKey = '⌘K', onNewChat, onTalk, ...body }: ChatListProps) {
+export function ChatList({ home, title, foot, onSearch, searchKey = '⌘K', onNewChat, onTalk, ...body }: ChatListProps) {
+  const scroller = useKeptScroll('list');
   return (
-    <nav className={styles.side} aria-label="Chats">
+    <nav className={styles.side} aria-label="Chats" data-page={title ? true : undefined}>
       <div className={styles.top} data-tauri-drag-region>
+        {title && <h1 className={styles.title}>{title}</h1>}
         {onTalk && <IconButton label="Call Kage" onClick={onTalk}><Icon name="call" size={18} /></IconButton>}
-        <IconButton label={`Search, ${searchKey}`} aria-keyshortcuts={searchKey === '⌘K' ? 'Meta+K' : 'Control+K'} onClick={onSearch}><Icon name="search" size={18} /></IconButton>
-        <IconButton label="New chat, ⌘N" onClick={onNewChat}><Icon name="plus" size={18} /></IconButton>
+        <IconButton label={title ? 'Search' : `Search, ${searchKey}`} aria-keyshortcuts={searchKey === '⌘K' ? 'Meta+K' : 'Control+K'} onClick={onSearch}><Icon name="search" size={18} /></IconButton>
+        <IconButton label={title ? 'New chat' : 'New chat, ⌘N'} onClick={onNewChat}><Icon name="plus" size={18} /></IconButton>
       </div>
-      <div className={styles.home}>{home}</div>
-      <div className={styles.scroll}><ListBody {...body} /></div>
+      {home && <div className={styles.home}>{home}</div>}
+      <div ref={scroller} className={styles.scroll}><ListBody {...body} /></div>
       {foot && <div className={styles.foot}>{foot}</div>}
     </nav>
   );

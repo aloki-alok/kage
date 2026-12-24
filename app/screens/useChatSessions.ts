@@ -3,7 +3,7 @@ import { notificationChat } from '../host/alerts.ts';
 import { readPref, writePref } from '../host/prefs.ts';
 import { rowId, waitRow, type SideRow, type Sidebar, type Wait } from '../hub-client/sidebar.ts';
 
-function findRow(sidebar: Sidebar, id: string | undefined): SideRow | undefined {
+export function findRow(sidebar: Sidebar, id: string | undefined): SideRow | undefined {
   if (!id) return undefined;
   const lists = [[sidebar.pinned], sidebar.needs, ...sidebar.chats.map(g => g.rows), sidebar.jobs, sidebar.kagelets];
   return lists.flat().find(r => rowId(r) === id);

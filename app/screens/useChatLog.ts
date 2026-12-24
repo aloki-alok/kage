@@ -4,16 +4,23 @@ import { pollDelay } from './chat-poll.ts';
 
 export type ChatState = { log?: ChatLog; problem?: Exclude<ChatRead, { kind: 'page' }>; loadingEarlier?: boolean };
 
-export function useChatLog(key: string): ChatState & { earlier: () => void } {
-  const [state, setState] = useState<ChatState>({});
+const kept = new Map<string, ChatLog>();
+const keptState = (key: string, keep: boolean): ChatState => {
+  const log = keep ? kept.get(key) : undefined;
+  return log ? { log } : {};
+};
+
+export function useChatLog(key: string, keep = false): ChatState & { earlier: () => void } {
+  const [state, setState] = useState(() => keptState(key, keep));
   const log = useRef<ChatLog>(undefined);
   useEffect(() => {
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let failures = 0;
     let pulling = false;
-    log.current = undefined;
-    setState({});
+    const start = keptState(key, keep);
+    log.current = start.log;
+    setState(start);
     async function pull(): Promise<void> {
       pulling = true;
       const read = await fetchChatPage(key, log.current && { after: log.current.next });
@@ -31,6 +38,7 @@ export function useChatLog(key: string): ChatState & { earlier: () => void } {
         failures = 0;
         const grew = joined.entries.length !== log.current?.entries.length;
         log.current = joined;
+        if (keep) kept.set(key, joined);
         setState(before => (grew || before.problem || !before.log ? { log: joined, loadingEarlier: before.loadingEarlier } : before));
       }
       timer = setTimeout(() => void pull(), pollDelay(failures, document.hidden));
@@ -47,7 +55,7 @@ export function useChatLog(key: string): ChatState & { earlier: () => void } {
       clearTimeout(timer);
       document.removeEventListener('visibilitychange', onShown);
     };
-  }, [key]);
+  }, [key, keep]);
   const earlier = useCallback(() => {
     const now = log.current;
     const cursor = now && now.from > 0 ? { before: now.from, session: now.walk ?? now.session } : now?.prev ? { tail: now.prev } : undefined;

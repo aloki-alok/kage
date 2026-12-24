@@ -6,7 +6,7 @@ import { ChatList, type ListState } from '../ChatList.tsx';
 import { HomeTile, OwnerRow } from '../ListRow.tsx';
 import { KageAvatar } from '../Avatar.tsx';
 import { IconButton } from '../Button.tsx';
-import { ChatEmpty, ChatHead, DrawerOnly, ChatProblem, Column, ComposerDock, KageTurn, OwnerTurn, TurnSkeleton } from '../Thread.tsx';
+import { ChatEmpty, ChatHead, ChatProblem, Column, ComposerDock, KageTurn, OwnerTurn, TurnSkeleton } from '../Thread.tsx';
 import { StepsLine } from '../Steps.tsx';
 import { DecisionStack } from '../Decision.tsx';
 import { Composer } from '../Composer.tsx';
@@ -85,27 +85,23 @@ const SCREENS: Record<ScreenName, { list: ListState; current?: string; title?: s
   files: { list: { kind: 'ready', rows: recentRows.map(toRow) }, current: 'r3', title: 'Write up the Tuesday dialer incident', body: <FilesChat /> },
 };
 
-function useSide() {
+function useSide(): Edge {
   const params = new URLSearchParams(location.search);
-  const narrow = matchMedia('(max-width: 719px)').matches;
-  const [open, setOpen] = useState(() => !narrow || params.get('side') === 'open');
   const [layout, setLayout] = useState<Side>(() => ({ ...readSide(undefined), collapsed: params.get('side') === 'collapsed' }));
-  const lead = open ? undefined : <DrawerOnly><IconButton label="Show the sidebar" onClick={() => setOpen(true)}><Icon name="side" size={18} /></IconButton></DrawerOnly>;
-  const edge: Edge = { side: layout, label: layout.collapsed ? 'Drag to show the list, or press ⌃⌘S' : 'Drag to resize the list. ⌃⌘S hides it', onChange: next => setLayout(next) };
-  return { open, lead, edge, hide: () => setOpen(false) };
+  return { side: layout, label: layout.collapsed ? 'Drag to show the list, or press ⌃⌘S' : 'Drag to resize the list. ⌃⌘S hides it', onChange: next => setLayout(next) };
 }
 
 export function Screen({ name }: { name: ScreenName }) {
   const screen = SCREENS[name];
   const [draft, setDraft] = useState('');
   const attach = useAttachments(name === 'files' ? { start: { files: [fakeFile('dialer-logs-tuesday.zip', 8_400_000, 'application/zip')], uploads: [0.42], sending: true } } : {});
-  const side = useSide();
+  const edge = useSide();
   const home = <HomeTile mark={<KageAvatar size={48} radius={12} />} name="Kage" word="kage" count={name === 'main' ? 1 : 0} countLabel="1 decision" current={!screen.current} onSelect={none} />;
   const owner = <OwnerRow name="Sam Rivera" note="Kage is on" onSettings={none} />;
   return (
     <TooltipProvider>
-      <Frame sideOpen={side.open} onSideClose={side.hide} edge={side.edge} side={<ChatList home={home} foot={owner} state={screen.list} current={screen.current} empty="Nothing here yet. Chats, Slack threads and checks show up here as Kage works." onSelect={none} onSearch={none} onNewChat={none} onRetry={none} />}>
-        <ChatHead {...(screen.title ? { title: screen.title, onDetails: none } : { title: 'Kage' })} lead={side.lead} tools={<IconButton label="More"><Icon name="dots" size={18} /></IconButton>} />
+      <Frame edge={edge} side={<ChatList home={home} foot={owner} state={screen.list} current={screen.current} empty="Nothing here yet. Chats, Slack threads and checks show up here as Kage works." onSelect={none} onSearch={none} onNewChat={none} onRetry={none} />}>
+        <ChatHead {...(screen.title ? { title: screen.title, onDetails: none } : { title: 'Kage' })} tools={<IconButton label="More"><Icon name="dots" size={18} /></IconButton>} />
         <Column busy={name === 'loading'}>{screen.body}</Column>
         <ComposerDock><Composer value={draft} placeholder={screen.title ? 'Reply to Kage' : 'Message Kage'} onChange={setDraft} onSend={none} attach={attach} {...(screen.problem && { offline: 'Kage is not running' })} /></ComposerDock>
       </Frame>

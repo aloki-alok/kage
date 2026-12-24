@@ -47,7 +47,7 @@ function heading(row: SideRow): { title: string; sub?: string } {
   }
 }
 
-type Props = { onStarted: () => void; side: SideParts; manage: Manage; row: SideRow; sidebar: Sidebar; asks: readonly SideRow[]; cards: AppCard[]; notes: Note[]; names: Record<string, string>; onOpen: (row: SideRow & { opening?: true }) => void; onConnectors?: () => void; runnerFix?: string; hubOffline?: string; talkBar?: ReactNode; onTalk?: ((key: string, title: string) => void) | undefined };
+type Props = { onStarted: () => void; side: SideParts; manage: Manage; row: SideRow; sidebar: Sidebar; asks: readonly SideRow[]; cards: AppCard[]; notes: Note[]; names: Record<string, string>; onOpen: (row: SideRow & { opening?: true }) => void; onConnectors?: () => void; runnerFix?: string; hubOffline?: string; talkBar?: ReactNode; onTalk?: ((key: string, title: string) => void) | undefined; onAdvance?: (row: SideRow) => void };
 
 const outbox = createOutbox({ most: UPLOAD_MOST_BYTES, upload: uploadFile, act, load: key => readPref(`kage.draft.${key}`), save: (key, text) => writePref(`kage.draft.${key}`, text || undefined) });
 holdReloadWhile(outbox.holdsFiles);
@@ -95,9 +95,9 @@ function useOpenWork(key: string) {
   return [open, setOpen] as const;
 }
 
-export function ChatScreen({ side, manage, row, sidebar, asks, cards, notes, names, onOpen, onConnectors, runnerFix, hubOffline, onStarted, talkBar, onTalk }: Props) {
+export function ChatScreen({ side, manage, row, sidebar, asks, cards, notes, names, onOpen, onConnectors, runnerFix, hubOffline, onStarted, talkBar, onTalk, onAdvance = onOpen }: Props) {
   const key = chatKeyOf(row, sidebar.known);
-  const state = useChatLog(key);
+  const state = useChatLog(key, side.phone !== undefined);
   const entries = state.log?.entries ?? [];
   const working = workingOf(row, entries);
   const items = chatItems(entries, working, key === MAIN_CHAT ? notes : []);
@@ -109,7 +109,7 @@ export function ChatScreen({ side, manage, row, sidebar, asks, cards, notes, nam
   useEffect(() => setDetailsOpen(false), [key]);
   const pending = sentPending && sentPending.session === state.log?.session && asked <= sentPending.askedAt ? sentPending : undefined;
   useStopKeys(working, stop);
-  const waits = useWaits({ sidebar, asks, cards, row, chat: key, pendingSent: Boolean(pending), onAdvance: onOpen });
+  const waits = useWaits({ sidebar, asks, cards, row, chat: key, pendingSent: Boolean(pending), onAdvance });
   const fill = (text: string) => { write(text); requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('[data-composer]')?.focus()); };
   const waitsNode = <Waits key="waits" stack={waits.stack} row={row} onOpen={onOpen} />;
   const trouble = row.kind === 'main' ? <TroubleNotes rows={sidebar.connectors.filter(c => c.meta === 'trouble')} onConnectors={onConnectors} /> : undefined;

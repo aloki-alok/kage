@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, type KeyboardEvent } from 'react';
 import { Icon } from './Icon.tsx';
 import { AttachChips, AttachMenu, pasteFiles, useDropFiles } from './AttachTray.tsx';
+import { onTouch } from './phone.ts';
 import type { Attachments } from './useAttachments.ts';
 import styles from './Composer.module.css';
 
@@ -23,7 +24,7 @@ const tallest = 168;
 
 export function Composer({ value, placeholder, onChange, onSend, onStop, onTalk, attach, hint, working = false, busy = false, offline, focusOn }: ComposerProps) {
   const field = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => { if (focusOn !== undefined) field.current?.focus(); }, [focusOn]);
+  useEffect(() => { if (focusOn !== undefined && !onTouch()) field.current?.focus(); }, [focusOn]);
   const filled = value.trim().length > 0 || (attach?.files.length ?? 0) > 0;
   const canSend = !offline && !busy && filled;
   const dragging = useDropFiles(attach, Boolean(offline) || busy);

@@ -1,0 +1,58 @@
+import { useMemo, useState } from 'react';
+import { writePref } from '../host/prefs.ts';
+import { PageStack, RootPage, type StackPage } from '../design/PageStack.tsx';
+import { TabBar } from '../design/TabBar.tsx';
+import { KeptScroll } from '../design/kept-scroll.ts';
+import { Toasts } from '../design/Overlays.tsx';
+import { nextWait, rowId, waitRow } from '../hub-client/sidebar.ts';
+import { NewChat } from './NewChat.tsx';
+import { Palette } from './Palette.tsx';
+import type { Page, Tab } from './phone-route.ts';
+import { phoneTabs } from './phone-tabs.ts';
+import { PhonePage, PhoneRoot, type PhoneHere } from './PhonePages.tsx';
+import type { Section } from './Settings.tsx';
+import { useAlerts } from './useAlerts.ts';
+import type { AppData } from './useAppData.ts';
+import { useAppTalk } from './useAppTalk.tsx';
+import { useChatOpener } from './useChatSessions.ts';
+import { useOrders } from './useOrders.ts';
+import { usePhoneChats } from './usePhoneChats.ts';
+import { usePhoneRoute } from './usePhoneRoute.ts';
+import { startedChat } from './useWelcome.ts';
+
+const pageKey = (page: Page) => (page.at === 'chat' ? page.id : page.at);
+
+export function PhoneApp({ data }: { data: AppData }) {
+  const { settings, sidebar, complete, inbox: { cards, notes }, waits, runner, manage, orders } = data;
+  const { routes, spot, move } = usePhoneRoute();
+  const chats = usePhoneChats(routes, spot.stack, sidebar, complete);
+  const [section, setSection] = useState<Section>('you');
+  const [places] = useState(() => new Map<string, { top: number; atEnd: boolean }>());
+  const [sheet, setSheet] = useState<'new' | 'search'>();
+  const top = spot.stack.at(-1);
+  const visible = top ? (top.at === 'chat' ? chats.rowFor(top.id) : undefined) : spot.tab === 'kage' ? sidebar?.pinned : undefined;
+  const openTab = (tab: Tab) => { if (top) return; routes.tab(tab); };
+  const openSettings = (to: Section = 'you') => { setSection(to); routes.tab('settings'); };
+  const openConnectors = () => { routes.tab('settings'); routes.push({ at: 'connectors' }); };
+  const { talkBar, floating, onTalk } = useAppTalk(data, { visible, showWelcome: false, open: chats.open, openVoice: () => openSettings('voice') });
+  useAlerts(sidebar, complete, cards, notes, waits.length, settings.loaded && !settings.loadFailed && settings.view.notifications, runner, visible?.key ?? '');
+  useChatOpener(sidebar, waits, chats.open);
+  useOrders(orders, { openPage: page => (page === 'connectors' ? openConnectors() : openSettings(page)), showList: () => routes.tab('chats') });
+  const here: PhoneHere = { data, chats, section, onSection: setSection, onConnectors: openConnectors, onBack: routes.back, onNew: () => setSheet('new'), onSearch: () => setSheet('search'), talkBar, onTalk };
+  const bar = <TabBar tabs={phoneTabs(waits.length)} current={spot.tab} onSelect={openTab} />;
+  const memory = useMemo(() => new Map<string, { key: string; places: typeof places }>(), [places]);
+  const scoped = (key: string) => memory.get(key) ?? memory.set(key, { key, places }).get(key)!;
+  const pages: StackPage[] = [
+    { key: `tab:${spot.tab}`, node: <KeptScroll value={scoped(`tab:${spot.tab}`)}><RootPage bar={bar}><PhoneRoot tab={spot.tab} {...here} /></RootPage></KeptScroll> },
+    ...spot.stack.map(page => ({ key: pageKey(page), node: <KeptScroll value={scoped(pageKey(page))}><PhonePage page={page} {...here} /></KeptScroll> })),
+  ];
+  return (
+    <>
+      <PageStack pages={pages} how={move} />
+      {floating}
+      <NewChat show={sheet === 'new'} close={() => setSheet(undefined)} started={(key, held) => { setSheet(undefined); chats.open(startedChat(key, held)); }} />
+      {sidebar && <Palette open={sheet === 'search'} onClose={() => setSheet(undefined)} sidebar={sidebar} waits={waits} current={visible} onOpen={chats.open} onNextWaiting={() => { const next = waitRow(nextWait(waits, visible ? rowId(visible) : undefined)); if (next) chats.open(next); }} onNewChat={() => setSheet('new')} onConnectors={openConnectors} onSettings={() => openSettings()} onMarkUnread={row => writePref(`kage.seen.${row.key}`, '0')} />}
+      <Toasts items={manage.toasts} onDismiss={manage.dismiss} />
+    </>
+  );
+}

@@ -1,0 +1,157 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createPhoneRoutes, type Page } from '../phone-route.ts';
+
+const chat: Page = { at: 'chat', id: 'chat:C1:1.0' };
+const other: Page = { at: 'chat', id: 'chat:C2:2.0' };
+
+function setup({ state = null as unknown, link = undefined as string | undefined } = {}) {
+  const entries: unknown[] = [state], calls: string[] = [];
+  let at = 0, pending = 0;
+  const past = {
+    get state() { return entries[at]; },
+    pushState(next: unknown) { calls.push('push'); entries.splice(++at, entries.length, next); },
+    replaceState(next: unknown) { calls.push('replace'); entries[at] = next; },
+    back() { calls.push('back'); pending++; },
+  };
+  const routes = createPhoneRoutes(past, link);
+  const settle = () => { while (pending) { pending--; routes.popped(entries[--at]); } };
+  const swipe = () => { routes.popped(entries[--at]); };
+  return { routes, calls, entries, settle, swipe, spot: () => routes.now().spot, move: () => routes.now().move, depth: () => at };
+}
+
+test('it opens on the Kage tab with nothing pushed', () => {
+  const { spot, depth } = setup();
+  assert.deepEqual(spot(), { tab: 'kage', stack: [] });
+  assert.equal(depth(), 0);
+});
+
+test('switching tabs replaces the entry, so back never walks through tabs', () => {
+  const { routes, spot, move, depth } = setup();
+  routes.tab('chats');
+  routes.tab('settings');
+  assert.deepEqual(spot(), { tab: 'settings', stack: [] });
+  assert.equal(move(), 'none');
+  assert.equal(depth(), 0);
+});
+
+test('opening a chat pushes an entry, and opening it again does not', () => {
+  const { routes, spot, move, depth } = setup();
+  routes.tab('chats');
+  routes.push(chat);
+  routes.push(chat);
+  assert.deepEqual(spot(), { tab: 'chats', stack: [chat] });
+  assert.equal(move(), 'push');
+  assert.equal(depth(), 1);
+});
+
+test('the back button animates, an edge swipe does not', () => {
+  const tapped = setup();
+  tapped.routes.push(chat);
+  tapped.routes.back();
+  tapped.settle();
+  assert.equal(tapped.move(), 'pop');
+  assert.deepEqual(tapped.spot().stack, []);
+  const swiped = setup();
+  swiped.routes.push(chat);
+  swiped.swipe();
+  assert.equal(swiped.move(), 'none');
+  assert.deepEqual(swiped.spot().stack, []);
+});
+
+test('two taps on back go back once, and back with nothing pushed does nothing', () => {
+  const { routes, calls, settle } = setup();
+  routes.back();
+  routes.push(chat);
+  routes.back();
+  routes.back();
+  settle();
+  assert.equal(calls.filter(c => c === 'back').length, 1);
+});
+
+test('a chat that moves on by itself takes the place of the one before it', () => {
+  const { routes, spot, depth } = setup();
+  routes.push(chat);
+  routes.swap(other);
+  assert.deepEqual(spot().stack, [other]);
+  assert.equal(depth(), 1);
+});
+
+test('back closes an open sheet first and leaves the page where it was', () => {
+  const { routes, swipe, spot, depth } = setup();
+  let closed = 0;
+  routes.push(chat);
+  routes.sheet(() => closed++);
+  assert.equal(depth(), 2);
+  swipe();
+  assert.equal(closed, 1);
+  assert.deepEqual(spot().stack, [chat]);
+  assert.equal(depth(), 1);
+});
+
+test('a sheet closed by hand gives its history entry back', () => {
+  const { routes, settle, depth, spot } = setup();
+  let closed = 0;
+  const release = routes.sheet(() => closed++);
+  release();
+  release();
+  settle();
+  assert.equal(depth(), 0);
+  assert.equal(closed, 0);
+  assert.deepEqual(spot(), { tab: 'kage', stack: [] });
+});
+
+test('a page opened from a sheet takes the sheet entry, so back never reopens the sheet', () => {
+  const { routes, calls, settle, depth, spot } = setup();
+  routes.tab('chats');
+  const release = routes.sheet(() => undefined);
+  routes.push(chat);
+  release();
+  settle();
+  assert.equal(depth(), 1);
+  assert.equal(calls.includes('back'), false);
+  assert.deepEqual(spot().stack, [chat]);
+});
+
+test('a move asked for while a sheet entry is still going away waits for it', () => {
+  const { routes, settle, depth, spot } = setup();
+  routes.sheet(() => undefined)();
+  routes.push(chat);
+  assert.deepEqual(spot().stack, []);
+  settle();
+  assert.deepEqual(spot().stack, [chat]);
+  assert.equal(depth(), 1);
+});
+
+test('a link to a chat opens it with the chat list behind', () => {
+  const { spot, depth, routes, settle } = setup({ link: 'chat:C1:1.0' });
+  assert.deepEqual(spot(), { tab: 'chats', stack: [chat] });
+  assert.equal(depth(), 1);
+  routes.back();
+  settle();
+  assert.deepEqual(spot(), { tab: 'chats', stack: [] });
+});
+
+test('a link to the main chat opens the Kage tab', () => {
+  const { spot, depth } = setup({ link: 'main:dm' });
+  assert.deepEqual(spot(), { tab: 'kage', stack: [] });
+  assert.equal(depth(), 0);
+});
+
+test('a reload keeps the place, and junk in history.state does not', () => {
+  const kept = setup({ state: { kagePhone: { tab: 'chats', stack: [chat] } } });
+  assert.deepEqual(kept.spot(), { tab: 'chats', stack: [chat] });
+  for (const state of [null, 3, { kagePhone: { tab: 'nope', stack: [] } }, { kagePhone: { tab: 'chats', stack: [{ at: 'chat' }] } }, { kagePhone: { tab: 'chats' } }]) {
+    assert.deepEqual(setup({ state }).spot(), { tab: 'kage', stack: [] }, JSON.stringify(state));
+  }
+});
+
+test('watchers hear every move until they leave', () => {
+  const { routes } = setup();
+  const heard: string[] = [];
+  const stop = routes.watch(now => heard.push(`${now.spot.tab}${now.spot.stack.length}`));
+  routes.tab('needs');
+  stop();
+  routes.push(chat);
+  assert.deepEqual(heard, ['kage0', 'needs0']);
+});

@@ -4,6 +4,7 @@ import { Icon } from './Icon.tsx';
 import type { IconName } from './icons.ts';
 import { AccentIcon, KageAvatar } from './Avatar.tsx';
 import { Button } from './Button.tsx';
+import { useKeptScroll } from './kept-scroll.ts';
 import styles from './Thread.module.css';
 
 export type HeadIcon = IconName | 'kage';
@@ -28,12 +29,9 @@ export function ChatHead({ title, icon, sub, onDetails, tools, lead, onRenamed, 
   );
 }
 
-export function DrawerOnly({ children }: { children: ReactNode }) {
-  return <span className={styles.drawerOnly}>{children}</span>;
-}
-
 export function Column({ children, busy = false }: { children: ReactNode; busy?: boolean }) {
-  return <div className={styles.scroller} data-scroller><div className={styles.column} aria-busy={busy || undefined}>{children}</div></div>;
+  const scroller = useKeptScroll('column');
+  return <div ref={scroller} className={styles.scroller} data-scroller><div className={styles.column} aria-busy={busy || undefined}>{children}</div></div>;
 }
 
 export function OwnerTurn({ children }: { children: ReactNode }) {

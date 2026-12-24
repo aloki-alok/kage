@@ -163,11 +163,11 @@ function AppearanceGroup() {
   );
 }
 
-type SettingsProps = { side: SideParts; talkBar?: ReactNode; section: Section; onSection: (next: Section) => void; talkUsed?: number | undefined; settings: SettingsState; runner: Runner; checking: boolean; onCheck: () => void; onWelcome: (mode: 'preview' | 'review' | 'setup') => void };
+type SettingsProps = { side: SideParts; talkBar?: ReactNode; section: Section; onSection: (next: Section) => void; talkUsed?: number | undefined; settings: SettingsState; runner: Runner; checking: boolean; onCheck: () => void; onWelcome?: (mode: 'preview' | 'review' | 'setup') => void; onConnectors?: () => void };
 
 export type Section = 'you' | 'kage' | 'work' | 'alerts' | 'voice' | 'look';
 
-function WelcomeGroup({ onWelcome }: Pick<SettingsProps, 'onWelcome'>) {
+function WelcomeGroup({ onWelcome }: { onWelcome: NonNullable<SettingsProps['onWelcome']> }) {
   return (
     <FormGroup title="Welcome">
       <FormRow label="Review open work" description="Choose accounts to check for unfinished commitments in a private chat.">
@@ -191,11 +191,11 @@ function SectionPage({ section, settings, runner, checking, onCheck, onWelcome, 
     case 'work': return <WorkGroups {...more} />;
     case 'alerts': return <><ChannelGroup view={view} change={change} saving={saving} /><AwayGroup {...more} /></>;
     case 'voice': return <VoiceGroup view={view} change={change} saving={saving} used={talkUsed} />;
-    case 'look': return <><AppearanceGroup /><WelcomeGroup onWelcome={onWelcome} /></>;
+    case 'look': return <><AppearanceGroup />{onWelcome && <WelcomeGroup onWelcome={onWelcome} />}</>;
   }
 }
 
-export function Settings({ side, talkBar, section, onSection, ...page }: SettingsProps) {
+export function Settings({ side, talkBar, section, onSection, onConnectors, ...page }: SettingsProps) {
   const { view, loaded, loadFailed, saving, savedNote, retry, why } = page.settings;
   const [byKeys, setByKeys] = useState(false), [way, setWay] = useState<'on' | 'back'>('on');
   const top = useRef<HTMLDivElement>(null);
@@ -206,6 +206,7 @@ export function Settings({ side, talkBar, section, onSection, ...page }: Setting
     <Shell side={side} title="Settings" sub={`${view.kageName} on this Mac`} composer={talkBar}>
       <FormPage>
         {why && <Banner>{why}</Banner>}
+        {onConnectors && <div><Button tone="outline" onClick={onConnectors}>Open connectors</Button></div>}
         {!loaded && <Skeleton lines={[60, 80, 70]} />}
         {loaded && loadFailed && <Banner>Could not load your settings. Nothing was changed. <Button size="small" onClick={() => void retry()}>Try again</Button></Banner>}
         {loaded && !loadFailed && (

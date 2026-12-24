@@ -8,8 +8,6 @@
 .titleButton:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .sub { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-3); font: 400 var(--t-sm)/16px var(--ui); }
 .tools { display: flex; justify-content: flex-end; gap: var(--s-1); }
-.drawerOnly { display: contents; }
-@media (min-width: 720px) { .drawerOnly { display: none; } }
 @media (hover: hover) and (pointer: fine) { .titleButton:hover { background: var(--fill); } }
 
 .scroller { overflow: auto; min-height: 0; overscroll-behavior: contain; }
@@ -28,11 +26,11 @@
 .problem p { flex: 1; min-width: 200px; color: var(--text-2); }
 .empty { display: grid; gap: var(--s-1); justify-items: center; text-align: center; padding: var(--s-7) var(--s-4); color: var(--text-2); font: 400 var(--t-body)/20px var(--ui); }
 .emptyTitle { color: var(--text); font: 600 var(--t-chat)/24px var(--ui); }
-.dock { position: relative; padding: 0 var(--s-5) var(--s-4); min-width: 0; }
+.dock { position: relative; padding: 0 var(--s-5) calc(var(--s-4) + var(--safe-b, 0px)); min-width: 0; }
 .dock::before { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: var(--s-6); background: linear-gradient(to bottom, transparent, var(--bg)); pointer-events: none; }
 @media (max-width: 719px) {
   .column { padding: var(--s-4) var(--s-4) var(--s-6); }
-  .dock { padding: 0 var(--s-3) var(--s-3); }
+  .dock { padding: 0 var(--s-3) calc(var(--s-3) + var(--safe-b, 0px)); }
   .head { padding: 0 var(--s-2); }
   .bubble { max-width: 88%; }
 }
