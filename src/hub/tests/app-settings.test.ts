@@ -140,3 +140,21 @@ test('every voice setting can be changed from the app, and emptying one brings b
 test('voice is off where Kage does not run on a Mac, so the app shows no call button', () => {
   assert.equal((setup(undefined, undefined, 'linux').s.read() as { talk: { on: boolean } }).talk.on, false)
 })
+
+test('the settings say whether nobody has used this Kage yet', () => {
+  const t = setup()
+  const read = (fresh?: () => boolean) => appSettings({ envFile: join(t.dir, 'env'), profile: t.profile, running: () => ({ version: 1 }), runner: () => ({ state: 'unchecked' }), away: () => ({ on: false }), ...fresh && { fresh } }).read().fresh
+  assert.equal(read(() => true), true)
+  assert.equal(read(() => false), false)
+  assert.equal(read(), false)
+})
+
+test('an install is new only with no Slack, no home channel and no sessions', async () => {
+  const { isNewInstall } = await import('../app-settings.ts')
+  const nothing = { slackOff: true, slackTrouble: false, channel: undefined, sessions: 0 }
+  assert.equal(isNewInstall(nothing), true)
+  assert.equal(isNewInstall({ ...nothing, slackOff: false }), false)
+  assert.equal(isNewInstall({ ...nothing, slackTrouble: true }), false)
+  assert.equal(isNewInstall({ ...nothing, channel: 'app' }), false)
+  assert.equal(isNewInstall({ ...nothing, sessions: 1 }), false)
+})

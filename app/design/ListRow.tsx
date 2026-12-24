@@ -31,7 +31,7 @@ export function HomeTile({ mark, name, word, accent, count, countLabel, current 
         {mark}
         {count ? <span className={styles.count}>{count}</span> : null}
       </span>
-      <span className={styles.word} data-word>{word}</span>
+      <span className={styles.word} data-word data-long={word.length > 12 || undefined}>{word}</span>
     </button>
   );
 }
@@ -48,13 +48,13 @@ export function OwnerRow({ name, note, onSettings, onPhone }: OwnerProps) {
   );
 }
 
-export function PhoneNudge({ open, onSetUp, onDismiss }: { open: boolean; onSetUp: () => void; onDismiss: () => void }) {
+export function PhoneNudge({ name, open, onSetUp, onDismiss }: { name: string; open: boolean; onSetUp: () => void; onDismiss: () => void }) {
   return (
     <div className={styles.nudge} data-open={open || undefined} inert={!open}>
       <div className={styles.nudgeClip}>
-        <section className={styles.nudgeCard} aria-label="Kage on your phone">
+        <section className={styles.nudgeCard} aria-label={`${name} on your phone`}>
           <span className={styles.nudgeMark}><Icon name="phone" size={20} /></span>
-          <div className={styles.nudgeText}><b>Take Kage with you</b><p>Chat, answer and talk from your phone.</p></div>
+          <div className={styles.nudgeText}><b>Take {name} with you</b><p>Chat, answer and talk from your phone.</p></div>
           <div className={styles.nudgeActs}><Button size="sm" tone="primary" onClick={onSetUp}>Set up my phone</Button><Button size="sm" tone="ghost" onClick={onDismiss}>Not now</Button></div>
         </section>
       </div>

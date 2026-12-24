@@ -35,3 +35,8 @@
 .drop { position: absolute; inset: 0; z-index: 1; border-radius: 22px; display: grid; place-items: center; font-size: var(--t-body); font-weight: 500; background: color-mix(in oklab, var(--bg) 88%, transparent); box-shadow: inset 0 0 0 1.5px var(--ring); animation: fade 160ms ease-out; }
 @keyframes fade { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .drop { animation: none; } .send, .talk { transition: background-color 150ms; } .send:active:not(:disabled), .talk:active { transform: none; } }
+.field[data-offered]::placeholder { color: var(--text); opacity: 1; }
+.offer { height: 32px; margin-bottom: 4px; padding: 0 var(--s-2) 0 var(--s-3); border-radius: var(--r-full); flex: none; display: inline-flex; align-items: center; gap: var(--s-2); font: 500 var(--t-body)/20px var(--ui); color: var(--on-accent); background: var(--accent); }
+.offer:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.offer:active { transform: scale(0.96); transition: transform var(--press); }
+@media (hover: hover) and (pointer: fine) { .offer:hover { background: var(--accent-hover); } }

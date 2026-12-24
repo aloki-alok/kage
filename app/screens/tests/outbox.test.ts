@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createOutbox } from '../outbox.ts';
+import { createOutbox, stillPending } from '../outbox.ts';
 import type { UploadRead } from '../../hub-client/upload.ts';
 
 const photo = () => new File(['pixels'], 'photo.jpg', { type: 'image/jpeg' });
@@ -109,3 +109,62 @@ test('files not sent yet are known in any chat, until they are sent or removed',
   box.removeFile('a', 0);
   assert.equal(box.holdsFiles(), false);
 });
+
+test('a message shows as your own while it is still sending, and stays saved until the hub takes it', async () => {
+  const { box, saved } = setup()
+  box.write('a', 'Hello')
+  const sending = box.send('a', context)
+  assert.deepEqual(box.of('a').pending, { text: 'Hello', session: 's1', askedAt: 2, sending: true })
+  assert.equal(box.of('a').draft, '')
+  assert.equal(saved.get('a'), 'Hello')
+  await sending
+  assert.deepEqual(box.of('a').pending, { text: 'Hello', session: 's1', askedAt: 2 })
+  assert.equal(saved.get('a'), undefined)
+})
+
+test('a message the hub does not take goes back to the box, before anything typed since', async () => {
+  const { box, saved } = setup({ acted: { ok: false, why: 'Not running.' } })
+  box.write('a', 'Hello')
+  const sending = box.send('a', context)
+  box.write('a', 'and more')
+  await sending
+  assert.equal(box.of('a').pending, undefined)
+  assert.equal(box.of('a').draft, 'Hello\nand more')
+  assert.equal(saved.get('a'), 'Hello\nand more')
+  assert.equal(box.of('a').problem, 'Not running.')
+})
+
+test('a ready-made message is sent without touching what is typed, and comes to the box if it fails', async () => {
+  const sent = setup()
+  sent.box.write('a', 'half a thought')
+  await sent.box.send('a', context, 'What can you do?')
+  assert.equal(sent.sent[0]?.fields.text, 'What can you do?')
+  assert.equal(sent.box.of('a').draft, 'half a thought')
+  const failed = setup({ acted: { ok: false, why: 'Not running.' } })
+  await failed.box.send('a', context, 'What can you do?')
+  assert.equal(failed.box.of('a').draft, 'What can you do?')
+})
+
+test('a failed send leaves the earlier message that is still waiting', async () => {
+  let answer: { ok: true } | { ok: false; why: string } = { ok: true }
+  const box = createOutbox({ most: 10, upload: async () => ({ ref: 'r' }), act: async () => answer, load: () => undefined, save: () => {} })
+  box.write('a', 'first')
+  await box.send('a', context)
+  answer = { ok: false, why: 'Not running.' }
+  box.write('a', 'second')
+  await box.send('a', context)
+  assert.equal(box.of('a').pending?.text, 'first')
+})
+
+test('the first message of a chat stays on screen when its session appears, until the chat shows it', () => {
+  for (const none of ['', undefined]) {
+    const first = { text: 'Hello', session: none, askedAt: 0 }
+    assert.equal(stillPending(first, { session: none, asked: 0 }), first)
+    assert.equal(stillPending(first, { session: 's1', asked: 0 }), first)
+    assert.equal(stillPending(first, { session: 's1', asked: 1 }), undefined)
+  }
+  const later = { text: 'More', session: 's1', askedAt: 2 }
+  assert.equal(stillPending(later, { session: 's1', asked: 2 }), later)
+  assert.equal(stillPending(later, { session: 's2', asked: 0 }), undefined)
+  assert.equal(stillPending(undefined, { session: 's1', asked: 0 }), undefined)
+})

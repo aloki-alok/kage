@@ -79,6 +79,6 @@ test('a phone reads and uploads, and cannot run, mint, stop, sign in or reach an
     assert.equal(phoneMay(route('POST', path)).ok, true, path)
   for (const path of ['/api/run/start', '/api/run/restart', '/api/run/update', '/api/run/check', '/api/run/tunnel', '/api/run/pair-chrome', '/mint', '/stop', '/api/talk/check?host=box', '/api/nothing'])
     assert.equal(phoneMay(route('POST', path)).ok, false, path)
-  for (const path of ['/open?t=x', '/oauth/callback?code=x']) assert.equal(phoneMay(route('GET', path)).ok, false, path)
+  for (const path of ['/open?t=x', '/oauth/callback?code=x', '/api/facts']) assert.equal(phoneMay(route('GET', path)).ok, false, path)
   assert.equal(phoneMay(appRoute('GET', '/api/cards', 'evil.example', 8798)).ok, false)
 })

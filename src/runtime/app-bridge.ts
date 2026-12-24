@@ -1,3 +1,4 @@
+import { computerFacts } from './computer-facts.ts'
 import { createHmac, randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { readFile, realpath, stat } from 'node:fs/promises'
@@ -10,7 +11,7 @@ import { filesFolderName } from '../core/conversations.ts'
 import { readBody } from '../connectors/webhook.ts'
 import { builtStamp } from './app-build.ts'
 import { appEvents } from './app-events.ts'
-import { askSocket, HUB_GONE } from './hub-client.ts'
+import { askSocket, HUB_GONE, throughRestart } from './hub-client.ts'
 import { appToken, readToken, sameSecret } from './owner-key.ts'
 import type { AppRunner } from './app-run.ts'
 import { appTalk, type TalkSettings } from './talk/index.ts'
@@ -68,9 +69,11 @@ function parsedJson(text: string): unknown {
   }
 }
 
+const askHub = throughRestart()
+
 async function ask(json: Json, res: ServerResponse, sock: string, question: { type: AppQuestion | AppAction | 'chat' | 'cards' | 'notes' | 'kageletInfo' | 'people' | 'settings' | 'oauth'; via?: 'app'; key?: string; after?: number; before?: number; name?: string; redirect?: string } & OAuthReply & ({ readToken: string } | { ownerKey: string })) {
   try {
-    const answer = await askSocket<{ refused?: string }>(sock, question)
+    const answer = await askHub<{ refused?: string }>(sock, question)
     json(res, answer.refused ? 403 : 200, answer)
   } catch (e) {
     if (!HUB_GONE.has((e as Error).message)) throw e
@@ -282,6 +285,7 @@ export function appBridge(o: Bridge) {
       case 'oauth': return oauthCallback(o, res, route.reply)
       case 'file': return serveFile(json, req, res, join(o.dist, route.path))
       case 'saved': return refusal(req, res) ? undefined : serveSaved(json, res, o.files, route.ref)
+      case 'facts': return refusal(req, res) ? undefined : json(res, 200, await computerFacts())
       case 'upload': return upload(req, res, clock, route.key)
       case 'talk': {
         const no = outsider(req, signedIn, 'talk')
@@ -290,7 +294,6 @@ export function appBridge(o: Bridge) {
       }
     }
   }
-
   const server = timedServer(limits, json, (req, res, clock) => answer(req, res, clock, appRoute(req.method ?? 'GET', req.url ?? '/', req.headers.host, port)))
   const listening = listenOn(server, o.port).then(open => port = open)
   return { listening, close: () => { talk?.close(); events.close(); server.closeAllConnections(); server.close() } }

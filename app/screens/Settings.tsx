@@ -1,4 +1,5 @@
 import { ALERT_PREVIEWS, writePref } from '../host/prefs.ts';
+import { shownName } from '../hub-client/kage-name.ts';
 import { usePref, useTheme } from '../host/use-prefs.ts';
 import { useRef, useState, type ReactNode } from 'react';
 import { Shell, type SideParts } from '../design/Shell.tsx';
@@ -64,8 +65,8 @@ function ProfileGroup({ view, change, saving }: { view: SettingsView; change: Ch
   );
 }
 
-function NotifyPermissionRow() {
-  const check = useNotificationSetup();
+function NotifyPermissionRow({ who }: { who: string }) {
+  const check = useNotificationSetup(false, who);
   return (
     <FormRow label={check.native ? 'Mac notifications' : 'Browser notifications'} description={check.hint}>
       {check.showSettings && <Button size="small" onClick={check.settings}>Open Settings</Button>}
@@ -92,7 +93,7 @@ function ChannelGroup({ view, change, saving }: { view: SettingsView; change: Ch
       {view.notifications && <FormRow label="Message previews" description="Show reply text and thread titles in notifications on this device. These may appear on the lock screen.">
         <Switch label="Message previews" checked={previews} onChange={on => writePref(ALERT_PREVIEWS, on ? 'on' : undefined)} />
       </FormRow>}
-      <NotifyPermissionRow />
+      <NotifyPermissionRow who={shownName(view.kageName)} />
       <MailWatch settings={{ view, change, saving: Boolean(saving) }} />
       {view.away.on && <FormRow label="Away" description={`Kage is away${awayUntil ? ` until ${awayUntil}` : ''}. The stand-in answers simple things; everything else waits for you.`} />}
     </FormGroup>
@@ -120,7 +121,7 @@ function ShadowGroup({ view, change, saving }: { view: SettingsView; change: Cha
   return (
     <FormGroup title="Your shadow">
       <FormRow lead={<KageAvatar size={44} />} label={view.kageName} description="Its icon shows on every reply" />
-      <FormRow label="Name" description="The name your team tags in Slack and GitHub. Applies when Kage is quiet.">
+      <FormRow label="Name" description="What you call it. Applies when it is quiet.">
         <TextField disabled={saving} label="Your shadow's name" value={name} maxLength={NAME_MAX} onChange={e => setName(cleanName(e.target.value))} onBlur={save} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
       </FormRow>
     </FormGroup>
@@ -200,7 +201,7 @@ export function Settings({ side, talkBar, section, onSection, ...page }: Setting
   const [byKeys, setByKeys] = useState(false), [way, setWay] = useState<'on' | 'back'>('on');
   const top = useRef<HTMLDivElement>(null);
   const claudeTrouble = page.runner.state === 'failing' || view.signedIn === false;
-  const tabs = [{ id: 'you', label: 'You' }, { id: 'kage', label: 'Kage', count: claudeTrouble ? 1 : 0 }, { id: 'work', label: 'Work' }, { id: 'alerts', label: 'Alerts' }, { id: 'voice', label: 'Voice' }, { id: 'look', label: 'Look' }] as const;
+  const tabs = [{ id: 'you', label: 'You' }, { id: 'kage', label: shownName(view.kageName), count: claudeTrouble ? 1 : 0 }, { id: 'work', label: 'Work' }, { id: 'alerts', label: 'Alerts' }, { id: 'voice', label: 'Voice' }, { id: 'look', label: 'Look' }] as const;
   const show = (next: Section, keys: boolean) => { const at = (id: Section) => tabs.findIndex(t => t.id === id); setWay(at(next) < at(section) ? 'back' : 'on'); onSection(next); setByKeys(keys); top.current?.closest('[data-scroller]')?.scrollTo({ top: 0 }); };
   return (
     <Shell side={side} title="Settings" sub={`${view.kageName} on this Mac`} composer={talkBar}>

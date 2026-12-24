@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { fetchSettings, forgetFact, readSettings, saveSetting, type SettingsPatch, type SettingsView } from '../hub-client/settings.ts';
 
+const RETRY_MS = 2000;
+
 export function useSettings() {
   const [view, setView] = useState<SettingsView>(() => readSettings(null));
   const [loaded, setLoaded] = useState(false);
@@ -18,6 +20,11 @@ export function useSettings() {
     setLoaded(true);
   }, []);
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    if (!loadFailed) return;
+    const again = setInterval(() => void load(), RETRY_MS);
+    return () => clearInterval(again);
+  }, [loadFailed, load]);
 
   const enqueue = useCallback((job: () => Promise<void>) => {
     const run = async () => { setSaving(n => n + 1); try { await job(); } finally { setSaving(n => Math.max(0, n - 1)); } };

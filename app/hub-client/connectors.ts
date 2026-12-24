@@ -61,10 +61,10 @@ const GOOGLE_SOON = "Coming soon. Gmail and Calendar arrive with Kage's own Goog
 
 export type RowEnd = { button: { label: string; action: Can } } | { word: string };
 
-const WORDS: Record<ConnectorState, string> = { trouble: 'Having trouble', waiting: 'Not live yet', off: 'Off', unset: 'Coming soon', on: 'On' };
+const WORDS: Record<ConnectorState, string> = { trouble: 'Having trouble', waiting: 'Not live yet', off: 'Off', unset: 'Not set up', on: 'On' };
 
 export function rowEnd(c: Pick<ConnectorView, 'name' | 'state' | 'can' | 'keys'>): RowEnd {
-  if (c.can) return { button: { label: c.can === 'link' ? 'Link again' : c.can === 'disconnect' ? 'Disconnect' : c.can === 'install' ? 'Install on GitHub' : connectLabel(c.name), action: c.can } };
+  if (c.can) return { button: { label: c.can === 'link' && c.state !== 'unset' ? 'Link again' : c.can === 'disconnect' ? 'Disconnect' : c.can === 'install' ? 'Install on GitHub' : connectLabel(c.name), action: c.can } };
   if (c.keys?.length) return { word: 'Not set up' };
   return { word: stateWord(c.name, c.state, WORDS[c.state]) };
 }

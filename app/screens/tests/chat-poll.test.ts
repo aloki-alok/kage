@@ -14,3 +14,10 @@ test('a chat in a hidden window asks every 30 seconds, not every second', () => 
   assert.equal(pollDelay(0, true), 30_000)
   assert.equal(pollDelay(2, true), 30_000)
 })
+
+test('a chat never reads the log of the chat that was open before it', async () => {
+  const { forChat } = await import('../chat-poll.ts');
+  const held = { of: 'side', log: 'entries of the side chat' };
+  assert.equal(forChat(held, 'side').log, 'entries of the side chat');
+  assert.equal(forChat(held, 'main').log, undefined);
+});

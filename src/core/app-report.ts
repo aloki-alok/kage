@@ -1,4 +1,5 @@
 import type { AppFix, AppProblem, AppReport, AppRun } from './app-contract.ts'
+import { loginFromStatus } from './claude-login.ts'
 import type { Line } from './doctor.ts'
 import { findSecret } from './outbound.ts'
 import { namesTerminal } from './terminal-words.ts'
@@ -14,7 +15,9 @@ const DONE: Record<AppRun, string> = {
   start: 'Kage is starting.', restart: 'Kage is restarting.', update: 'The update is done.', check: 'Everything is working.',
   tunnel: 'Tailscale is ready.', 'pair-chrome': 'Chrome is ready to pair.',
   tailscale: 'Tailscale is open.',
+  'claude-status': 'You are signed in to Claude.',
   'claude-sign-in': 'You are signed in to Claude.',
+  'claude-sign-in-cancel': 'The sign-in is closed.',
 }
 
 const AFTER: Partial<Record<AppRun, AppProblem>> = { tailscale: { say: 'Sign in there, then try the address again.', tone: 'todo', fix: { run: 'tunnel' } } }
@@ -51,7 +54,15 @@ function fromWords(run: AppRun, ok: boolean, out: string[]): AppReport {
   return failedReport(last ?? FAILED, out.join('\n') || undefined, run === 'check' ? undefined : { run: 'check' })
 }
 
+function claudeStatus(out: string): AppReport {
+  const login = loginFromStatus(out.slice(out.indexOf('{'), out.lastIndexOf('}') + 1))
+  if (!login) return failedReport('Kage could not check your Claude sign-in. Try again.')
+  if (login.kind !== 'signed-out') return fromWords('claude-status', true, [])
+  return { ok: false, summary: 'You are not signed in to Claude.', fine: [], problems: [{ say: 'Sign in to Claude, so Kage can work.', tone: 'todo', fix: { run: 'claude-sign-in' } }] }
+}
+
 export function readReport(run: AppRun, ran: { ok: boolean; out: string; late: boolean }): AppReport {
+  if (run === 'claude-status') return claudeStatus(ran.out)
   if (run === 'claude-sign-in') return ran.ok ? fromWords(run, true, []) : failedReport(NOT_SIGNED_IN)
   const all = clean(ran.out)
   const sent = all.findLast(l => l.startsWith(MARK))

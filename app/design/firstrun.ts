@@ -1,4 +1,4 @@
-export const STEPS = ['hello', 'name', 'home', 'notify', 'connect', 'task'] as const
+export const STEPS = ['name', 'claude', 'connect', 'notify', 'task'] as const
 export type StepName = (typeof STEPS)[number]
 export const STEPS_WITH_PHONE: readonly (StepName | 'phone')[] = [...STEPS.slice(0, -1), 'phone', ...STEPS.slice(-1)]
 
@@ -6,11 +6,16 @@ export const NAME_MAX = 21
 const SETTLE_MS = 280
 
 export const cleanName = (raw: string) => raw.toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, NAME_MAX)
-export const shadowName = (raw: string) => cleanName(raw) || 'kage'
 
 export const canStep = (now: number, stepAt: number, fromClick: boolean) => !fromClick || now - stepAt >= SETTLE_MS
 
-export const stepFrom = (step: number, by: 1 | -1) => Math.max(0, Math.min(STEPS.length - 1, step + by))
+export const planSteps = (has: { claude: boolean; connect: boolean; review: boolean }): StepName[] => {
+  const wanted: Record<StepName, boolean> = { name: true, claude: has.claude, connect: has.connect, notify: true, task: has.review }
+  return STEPS.filter(step => wanted[step])
+}
+
+export const stepFrom = (plan: readonly StepName[], step: StepName, by: 1 | -1): StepName =>
+  plan[Math.max(0, Math.min(plan.length - 1, plan.indexOf(step) + by))] ?? 'name'
 
 export const cleanPhone = (raw: string) => raw.replace(/[^0-9+()\- ]/g, '').slice(0, 24)
 

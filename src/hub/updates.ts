@@ -11,6 +11,7 @@ import { ownerLines } from '../core/messages.ts'
 export function hubUpdates(o: {
   code: string; dir: string; ledgers: Ledgers
   quiet: (now: number) => boolean
+  waitsFor?: (now: number) => string
   notify: (text: string) => Promise<boolean>
 }) {
   const BOOT_CODE = codeStamp(o.code)
@@ -21,6 +22,7 @@ export function hubUpdates(o: {
   let slackRestart = false
   let npmFailedFor = 0
   let lastSkip = ''
+  let saidWaiting = false
 
   return {
     VERSION,
@@ -29,7 +31,12 @@ export function hubUpdates(o: {
     selfUpdate(now: number) {
       const code = codeStamp(o.code)
       const newCode = code && code !== BOOT_CODE && now - code > 10_000
-      if (!(newCode || configRestart || slackRestart) || !o.quiet(now)) return
+      if (!(newCode || configRestart || slackRestart)) { saidWaiting = false; return }
+      if (!o.quiet(now)) {
+        if (!saidWaiting && o.waitsFor) log('a restart waits for a quiet moment (a chat is quiet 2 minutes after its last message):', o.waitsFor(now))
+        saidWaiting = true
+        return
+      }
       if (newCode && packagesStale(o.code)) {
         if (npmFailedFor === code) return
         try { npmCi(o.code) } catch {

@@ -162,7 +162,7 @@ function command(l: Link, c: Conn, m: Msg) {
     if (m.watching === true) l.o.watched?.()
     return run(l, c, m)
   }
-  log('socket refused', from, type)
+  if (type !== 'board' || m.ownerKey || m.readToken) log('socket refused', from, type)
   GATES[from].refuse(c, type)
 }
 

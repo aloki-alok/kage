@@ -74,3 +74,8 @@ test('a phone typed with spaces, brackets and dashes goes to the hub as digits w
   assert.equal(e164(' +44 20 7946 0958 '), '+442079460958')
   assert.equal(e164(''), '')
 })
+
+test('only a Kage that says it is unused counts as new, so an older answer never restarts setup', () => {
+  assert.equal(readSettings({ ...answer, fresh: true }).fresh, true)
+  assert.equal(readSettings(answer).fresh, false)
+})

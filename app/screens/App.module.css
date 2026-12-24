@@ -27,7 +27,8 @@
 .summaryBody { margin: 8px 0 0 16px; }
 .wake p { margin: 8px 0 0 16px; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
 @media (hover: hover) and (pointer: fine) { .wake summary:hover { color: var(--text-2); } }
-.quiet { font-size: var(--t-body); color: var(--text-3); margin: 8px 0; }
+.quiet { font-size: var(--t-body); color: var(--text-3); margin: 8px 0; text-wrap: balance; }
+.statusActs { display: flex; gap: var(--s-2); }
 .end { height: 12px; }
 .wait { margin-bottom: 12px; }
 .earlier { display: flex; justify-content: center; padding-block: 4px 12px; }

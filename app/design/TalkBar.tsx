@@ -12,7 +12,7 @@ const SENTENCES = /(?<=[.!?]) /;
 
 export type TalkWords = { who: 'you' | 'kage'; text: string };
 type TalkBarProps = {
-  phase: TalkPhase; name: string; muted: boolean; since?: number | undefined; lines: readonly TalkWords[]; note?: string | undefined; trouble?: string | undefined; place?: string | undefined; onBack?: () => void; leaving?: boolean;
+  phase: TalkPhase; name: string; mark: string; muted: boolean; since?: number | undefined; lines: readonly TalkWords[]; note?: string | undefined; trouble?: string | undefined; place?: string | undefined; onBack?: () => void; leaving?: boolean;
   level: () => number; options: ReactNode; onMute: (on: boolean) => void; onEnd: () => void; whole: boolean; onWhole: (on: boolean) => void;
 };
 
@@ -66,12 +66,12 @@ function Words({ lines, name, whole }: { lines: readonly TalkWords[]; name: stri
   );
 }
 
-export function TalkBar({ phase, name, muted, since, lines, note, trouble, place, onBack, leaving, level, options, onMute, onEnd, whole, onWhole }: TalkBarProps) {
+export function TalkBar({ phase, name, mark: wordmark, muted, since, lines, note, trouble, place, onBack, leaving, level, options, onMute, onEnd, whole, onWhole }: TalkBarProps) {
   const shadow = useShadow(level), bar = useRef<HTMLElement>(null), micOpen = since !== undefined, said = note ?? talkLabel(phase, micOpen, muted);
   return (
     <section ref={bar} className={styles.bar} data-talk-bar data-phase={phase} data-leaving={leaving || undefined} inert={leaving} aria-label={`Voice talk with ${name}`}>
       <div className={styles.lead}>
-        <span className={styles.word} aria-hidden>{name}<span ref={shadow} className={styles.shadow}>{name}</span></span>
+        <span className={styles.word} aria-hidden>{wordmark}<span ref={shadow} className={styles.shadow}>{wordmark}</span></span>
         <TalkWave level={level} />
         {since !== undefined && <Clock since={since} />}
       </div>

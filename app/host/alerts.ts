@@ -4,7 +4,7 @@ const tauriInvoke = (): Invoke | undefined => (window as { __TAURI__?: { core?: 
 
 export type Banner = { title: string; body: string; sound: boolean; buttons: { id: string; label: string }[]; threadId: string; open?: string };
 
-const TEST_BANNER: Banner = { title: 'Kage test', body: 'Your test banner from Kage.', sound: false, buttons: [], threadId: 'kage' };
+const testBanner = (name: string): Banner => ({ title: `Test from ${name}`, body: `${name} tells you like this when it needs you.`, sound: false, buttons: [], threadId: 'kage' });
 
 async function send(banner: Banner): Promise<boolean> {
   try {
@@ -40,8 +40,8 @@ export function notifyPermission(): string {
   return typeof Notification === 'undefined' ? 'unsupported' : Notification.permission;
 }
 
-export function testNotify() {
-  return send(TEST_BANNER);
+export function testNotify(name = 'Kage') {
+  return send(testBanner(name));
 }
 
 export async function askToNotify(): Promise<boolean> {
@@ -51,8 +51,8 @@ export async function askToNotify(): Promise<boolean> {
   catch { return false; }
 }
 
-export async function requestTest() {
-  return (notifyPermission() === 'granted' || await askToNotify()) && testNotify();
+export async function requestTest(name?: string) {
+  return (notifyPermission() === 'granted' || await askToNotify()) && testNotify(name);
 }
 
 export async function notificationStatus(request = false): Promise<string> {
