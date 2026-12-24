@@ -1,30 +1,32 @@
 import { closeSync, openSync, statSync, unlinkSync } from 'node:fs'
-import { connect, createServer } from 'node:net'
+import { connect, createServer, type Server } from 'node:net'
 
-const listen = (path: string) => new Promise<NodeJS.ErrnoException | undefined>(r => {
+const listen = (path: string) => new Promise<NodeJS.ErrnoException | Server>(r => {
   const s = createServer(c => c.end())
-  s.once('error', r).listen(path, () => { s.unref(); r(undefined) })
+  s.once('error', r).listen(path, () => { s.unref(); r(s) })
 })
-const answers = (path: string) => new Promise<boolean>(r => {
+export const lockHeld = (path: string) => new Promise<boolean>(r => {
   const c = connect(path)
   c.once('connect', () => { c.destroy(); r(true) }).once('error', () => r(false))
 })
 
-export async function hubLock(path: string): Promise<boolean> {
+export const hubLock = async (path: string): Promise<boolean> => !!await takeLock(path)
+
+export async function takeLock(path: string): Promise<Server | undefined> {
   const taking = `${path}.taking`
   let mine = false
   try {
     for (let i = 0; i < 50; i++) {
       const e = await listen(path)
-      if (!e) return true
+      if ('listening' in e) return e
       if (e.code !== 'EADDRINUSE' && e.code !== 'EEXIST') throw e
-      if (await answers(path)) return false
+      if (await lockHeld(path)) return undefined
       try { closeSync(openSync(taking, 'wx')); mine = true } catch {
         try { if (Date.now() - statSync(taking).mtimeMs > 5000) unlinkSync(taking) } catch {}
         await new Promise(r => setTimeout(r, 100))
         continue
       }
-      if (await answers(path)) return false
+      if (await lockHeld(path)) return undefined
       try { unlinkSync(path) } catch {}
     }
     throw new Error(`could not take the hub lock ${path}`)

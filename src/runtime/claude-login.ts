@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process'
 import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { loginFromStatus, type ClaudeLogin } from '../core/claude-login.ts'
+import { claudeBin } from './claude-bin.ts'
 
 const savedFile = (dir: string) => join(dir, 'claude-token-saved')
 
@@ -24,5 +25,5 @@ export function readClaudeLogin(o: { dir: string; hasToken: boolean }): Promise<
     const savedAt = tokenSavedAt(o.dir)
     return Promise.resolve(savedAt === undefined ? { kind: 'token' } : { kind: 'token', savedAt })
   }
-  return new Promise(done => execFile('claude', ['auth', 'status', '--json'], { timeout: 10_000, encoding: 'utf8' }, (_error, stdout) => done(loginFromStatus(stdout ?? ''))))
+  return new Promise(done => execFile(claudeBin(), ['auth', 'status', '--json'], { timeout: 10_000, encoding: 'utf8' }, (_error, stdout) => done(loginFromStatus(stdout ?? ''))))
 }

@@ -7,6 +7,7 @@ import { SECRETS, fillSlackTokens, slackSlots, typeLines, type SlackSlots } from
 import { slackTransport } from '../core/slack-transport.ts'
 import { FLICKER, MARK, besideWordmark, painter } from '../core/voice.ts'
 import { envFilePath, readSettings, updateConfig } from '../runtime/config-files.ts'
+import { claudeBin } from '../runtime/claude-bin.ts'
 import { readClaudeLogin } from '../runtime/claude-login.ts'
 import { askSecret } from '../runtime/terminal-secret.ts'
 import { loginLine } from '../core/claude-login.ts'
@@ -64,7 +65,7 @@ async function claudeLogin() {
   ]) out(l)
   const answer = await ask(`  ${rail}  ${v.you('Enter to start')} ${signedIn ? v.dim('(s keeps your login)') : ''} `)
   if (signedIn && answer.toLowerCase() === 's') return line!.kind === 'ok' ? done('Claude', line!.text) : needs(line!.text)
-  const token = spawnSync('claude', ['setup-token'], { stdio: 'inherit' }).status === 0
+  const token = spawnSync(claudeBin(), ['setup-token'], { stdio: 'inherit' }).status === 0
     && await askSecret(`  ${rail}  Paste the token: `, SECRETS.claude, true)
   if (token && sh(['login'], token).ok) return done('Claude', 'own login saved, good for a year')
   if (!signedIn) stop('No Claude login yet. Run claude setup-token, then kage login, then kage setup again.')

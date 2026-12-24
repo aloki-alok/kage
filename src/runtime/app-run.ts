@@ -2,13 +2,14 @@ import { spawn } from 'node:child_process'
 import { stripVTControlCharacters } from 'node:util'
 import type { AppReport, AppRun } from '../core/app-contract.ts'
 import { APP_REPORT_ENV, BUSY, failedReport, readReport } from '../core/app-report.ts'
+import { claudeBin } from './claude-bin.ts'
 
 export type AppRunner = (name: AppRun) => Promise<AppReport>
 
 export const ARGS: Record<AppRun, string[]> = { start: ['start'], restart: ['restart'], update: ['update'], check: ['doctor'], tunnel: ['tunnel', 'on'], 'pair-chrome': ['connector', 'on', 'browser', '--reinstall'], tailscale: [], 'claude-sign-in': [] }
 
 type Others = Partial<Record<AppRun, [string, string[]]>>
-const OTHERS: Others = { tailscale: ['open', ['-a', 'Tailscale']], 'claude-sign-in': ['claude', ['auth', 'login']] }
+const others = (env: NodeJS.ProcessEnv): Others => ({ tailscale: ['open', ['-a', 'Tailscale']], 'claude-sign-in': [claudeBin(env), ['auth', 'login']] })
 
 const SHORT_MS = 120_000
 const INSTALL_MS = 10 * 60_000
@@ -41,6 +42,6 @@ export function appRunner(o: { command: string; env: NodeJS.ProcessEnv; mostMs?:
     const lane = name === 'claude-sign-in' ? name : 'kage'
     if (busy.has(lane)) return failedReport(BUSY)
     busy.add(lane)
-    try { return await runToEnd({ ...OTHERS, ...o.others }[name] ?? [o.command, ARGS[name]], name, o.env, o.mostMs ?? MOST_MS[name] ?? SHORT_MS) } finally { busy.delete(lane) }
+    try { return await runToEnd({ ...others(o.env), ...o.others }[name] ?? [o.command, ARGS[name]], name, o.env, o.mostMs ?? MOST_MS[name] ?? SHORT_MS) } finally { busy.delete(lane) }
   }
 }

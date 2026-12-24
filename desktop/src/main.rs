@@ -6,6 +6,8 @@ use std::sync::{Arc, Mutex};
 use tauri::webview::{NewWindowResponse, PageLoadEvent};
 use tauri::{AppHandle, LogicalPosition, Manager, TitleBarStyle, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 mod notifications;
+mod signin;
+use signin::signed_in_url;
 
 type KageOrigin = Arc<Mutex<Option<String>>>;
 
@@ -31,7 +33,7 @@ fn main() {
                 })
                 .on_page_load(move |window, load| {
                     if load.event() == PageLoadEvent::Finished && is_starting_page(load.url()) {
-                        open_signed_in(window, resources.clone(), kage.clone());
+                        open_signed_in(window, resources.clone(), kage.clone(), load.url().fragment() == Some(USE_THIS_APP));
                     }
                 })
                 .build()?;
@@ -104,19 +106,29 @@ fn open_in_browser(url: &Url) -> bool {
     false
 }
 
-fn open_signed_in(window: WebviewWindow, resources: PathBuf, kage: KageOrigin) {
-    std::thread::spawn(move || match signed_in_url(&resources) {
+fn quoted(text: &str) -> String {
+    serde_json::to_string(text).unwrap_or_else(|_| "\"\"".into())
+}
+
+const USE_THIS_APP: &str = "use-this-app";
+
+fn open_signed_in(window: WebviewWindow, resources: PathBuf, kage: KageOrigin, chosen: bool) {
+    std::thread::spawn(move || match signed_in_url(&resources, chosen, |step| { let _ = window.eval(format!("showStep({})", quoted(step))); }) {
         Ok(url) => {
             if let Ok(mut origin) = kage.lock() {
                 *origin = Some(url.origin().ascii_serialization());
             }
             let _ = window.navigate(url);
         }
-        Err(reason) => {
-            let quoted = serde_json::to_string(&reason).unwrap_or_else(|_| "\"\"".into());
-            let _ = window.eval(format!("showFailure({quoted})"));
+        Err(failure) => {
+            let _ = window.eval(format!("showFailure({}, {}, {})", quoted(&failure.reason), failure.details, failure.choose));
         }
     });
+}
+
+fn entry_in(root: &Path, resources: &Path) -> PathBuf {
+    let own = root == resources.join("kage");
+    root.join(if own { "src/cli/desktop.ts" } else { "src/cli/app.ts" })
 }
 
 fn kage_root_in(resources: &Path, kage_home: Option<&str>, home: Option<&str>) -> PathBuf {
@@ -138,24 +150,6 @@ fn kage_root_in(resources: &Path, kage_home: Option<&str>, home: Option<&str>) -
 
 fn kage_root(resources: &Path) -> PathBuf {
     kage_root_in(resources, std::env::var("KAGE_HOME").ok().as_deref(), std::env::var("HOME").ok().as_deref())
-}
-
-fn signed_in_url(resources: &Path) -> Result<Url, String> {
-    let out = Command::new(resources.join("node/bin/node"))
-        .arg(kage_root(resources).join("src/cli/app.ts"))
-        .arg("url")
-        .output()
-        .map_err(|e| format!("Kage could not run its own Node: {e}"))?;
-    if !out.status.success() {
-        return Err(String::from_utf8_lossy(&out.stderr).trim().to_string());
-    }
-    let url = Url::parse(String::from_utf8_lossy(&out.stdout).trim())
-        .map_err(|_| "Kage answered with a link it could not read.".to_string())?;
-    if url.scheme() == "http" && url.host_str() == Some("127.0.0.1") {
-        Ok(url)
-    } else {
-        Err("Kage answered with a link outside this Mac.".into())
-    }
 }
 
 #[cfg(test)]
@@ -209,6 +203,13 @@ mod tests {
         let bundled = base.join("bundle-resources");
         assert_eq!(kage_root_in(&bundled, None, Some(home.to_str().unwrap())), bundled.join("kage"));
         assert_eq!(kage_root_in(&bundled, None, None), bundled.join("kage"));
+    }
+
+    #[test]
+    fn only_the_bundled_copy_installs_and_a_checkout_runs_as_before() {
+        let resources = Path::new("/a/Kage.app/Contents/Resources");
+        assert!(entry_in(&resources.join("kage"), resources).ends_with("src/cli/desktop.ts"));
+        assert!(entry_in(Path::new("/h/kage"), resources).ends_with("src/cli/app.ts"));
     }
 
     #[test]
