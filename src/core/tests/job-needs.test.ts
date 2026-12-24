@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { liveTools, needsChanges, twinLacks } from '../job-needs.ts'
+import { liveTools, needsChanges, neverRunsRefusal, twinLacks } from '../job-needs.ts'
 import { EVENT, type Schedule } from '../cron.ts'
 
 const server = (name: string, status: string, tools: string[] = []) => ({ name, status, tools: tools.map(t => ({ name: t })) })
@@ -82,7 +82,7 @@ test("a job whose runs get a teammate's trust misses every owner tool, even when
   assert.match(c!.dm!, /a1b2 in #alerts/)
   assert.match(c!.dm!, /teammate's trust/)
   assert.match(c!.dm!, /set the job up again from your own DM/)
-  assert.deepEqual(needsChanges([{ ...job([DIAL, slackRead]), runs: 'teammate' as const, needs: [DIAL, slackRead, reply] }], live([DIAL])), [], 'a second look says nothing')
+  assert.deepEqual(needsChanges([{ ...job([DIAL, slackRead]), toldNeverRuns: true, runs: 'teammate' as const, needs: [DIAL, slackRead, reply] }], live([DIAL])), [], 'a second look after the owner was told says nothing')
 })
 
 test("a wake's DM says to make it a clock job, because setting it up again keeps the teammate's trust", () => {
@@ -108,4 +108,66 @@ test("a twin woken by events lacks each of the old job's tools a teammate's trus
   assert.deepEqual(twinLacks(old, job({}), owner), [])
   assert.deepEqual(twinLacks(job({ needs: ['mcp__kage__reply'] }), job({ cron: EVENT }), owner), [])
   assert.deepEqual(twinLacks(old, job({ cron: EVENT }), { ...owner, ownerThread: false }), [])
+})
+
+test('a job that can never run is told once, with the command that removes it, even when the miss was saved long ago', () => {
+  const dead = { ...job([DIAL]), runs: 'teammate' as const, notedAt: 1000 }
+  const [c] = needsChanges([dead], live([DIAL]), 2000)
+  assert.match(c!.dm!, /a1b2 in #alerts/)
+  assert.match(c!.dm!, /runs no turn and never will/)
+  assert.match(c!.dm!, /`kage schedule rm a1b2`/)
+  assert.equal(c!.toldNeverRuns, true)
+  assert.deepEqual(needsChanges([{ ...dead, toldNeverRuns: true }], live([DIAL]), 9e9), [])
+  const [more] = needsChanges([{ ...dead, toldNeverRuns: true, needs: [DIAL, 'mcp__x__y'] }], live([DIAL]), 9e9)
+  assert.equal(more!.dm, undefined, 'one more missing tool is the same dead job')
+})
+
+test('a told job that runs as the owner again forgets it was told', () => {
+  const [c] = needsChanges([{ ...job([DIAL]), toldNeverRuns: true }], live([DIAL]))
+  assert.deepEqual(c, { id: 'a1b2', missing: [] })
+})
+
+const CRM = 'mcp__crm__read'
+const teammate = (needs: string[]) => ({ ...job(), runs: 'teammate' as const, needs })
+
+test("a teammate-trust job whose tool the owner shares is not dead: it has the tool when its server is up", () => {
+  assert.deepEqual(needsChanges([teammate([CRM])], live([CRM]), 0, ['mcp__crm__']), [])
+  const [down] = needsChanges([teammate([CRM])], live([]), 9e9, ['mcp__crm__'])
+  assert.equal(down!.toldNeverRuns, undefined)
+  assert.doesNotMatch(down!.dm!, /never|schedule rm/)
+})
+
+test('a dead job whose tools could be shared names that fix and never says to remove it', () => {
+  const [c] = needsChanges([teammate([CRM])], live([CRM]))
+  assert.match(c!.dm!, /add mcp__crm__read to sharedTools/)
+  assert.doesNotMatch(c!.dm!, /schedule rm/)
+})
+
+test('a claude.ai tool listed in sharedTools still cannot be shared', () => {
+  const [c] = needsChanges([teammate([DIAL])], live([DIAL]), 0, ['mcp__claude_ai_Dialer__'])
+  assert.match(c!.dm!, /kage schedule rm a1b2/)
+  assert.doesNotMatch(c!.dm!, /sharedTools/)
+})
+
+test('a job with one shared and one private need runs, and is told only the step it cannot do', () => {
+  const [c] = needsChanges([teammate([DIAL, CRM])], live([DIAL, CRM]), 9e9, ['mcp__crm__'])
+  assert.deepEqual(c!.missing, [DIAL])
+  assert.equal(c!.toldNeverRuns, undefined)
+  assert.match(c!.dm!, /cannot do that step/)
+  assert.doesNotMatch(c!.dm!, /mcp__crm__read|never|schedule rm/)
+})
+
+test('only a job that could never run is refused: a shared tool keeps it alive', () => {
+  const made = (needs: string[]): Schedule => ({ id: 'j', key: 'C1:5.5', cron: '*/10 * * * *', prompt: 'p', recurring: true, fromOwner: false, created: 0, lastFired: 0, needs })
+  const trust = { ownerThread: false, probesOn: true, shared: ['mcp__crm__'] }
+  assert.equal(neverRunsRefusal(made([CRM]), trust), undefined)
+  assert.equal(neverRunsRefusal(made([CRM, DIAL]), trust), undefined)
+  assert.match(neverRunsRefusal(made([DIAL]), trust)!, /would never run/)
+  assert.match(neverRunsRefusal(made([CRM]), { ...trust, shared: [] })!, /sharedTools/)
+})
+
+test('a tool that posts as the owner is never offered for sharing, because the gate refuses it anyway', () => {
+  const never = neverRunsRefusal({ id: 'j', key: 'C1:1', cron: '0 9 * * *', prompt: 'p', recurring: true, fromOwner: false, created: 0, lastFired: 0, needs: ['mcp__slack__slack_send_message'] }, { ownerThread: false, probesOn: true, shared: [] })
+  assert.match(never!, /would never run/)
+  assert.doesNotMatch(never!, /sharedTools/)
 })

@@ -16,8 +16,10 @@ export const threadMetaIn = (path: string): ThreadMetaTable => readDb(path, {}, 
   return r ? JSON.parse(r.value) as ThreadMetaTable : {}
 })
 
-export function topicStore(db: DatabaseSync) {
+export function threadStore(db: DatabaseSync) {
   return {
+    sessionThreads: (chat: string, most: number): string[] => (db.prepare(`select c.thread from conversations c join sessions s using (key)
+      where c.connector = 'slack' and c.chat = ? and c.key = c.chat || ':' || c.thread order by c.last_seen desc limit ?`).all(chat, most) as { thread: string }[]).map(r => r.thread),
     topic(key: string) {
       const r = db.prepare('select topic from conversations where key = ?').get(key) as { topic: string | null } | undefined
       return r?.topic ?? undefined

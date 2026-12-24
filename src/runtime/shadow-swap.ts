@@ -15,6 +15,7 @@ type Options = {
   store: Pick<Store, 'schedules' | 'jobState' | 'setJobState' | 'setPrompt' | 'load' | 'save' | 'trust'>
   ledgers: { text(name: 'posted' | 'prod-actions' | 'verdicts', since?: string): string }
   settings: () => ShadowSettings
+  shared?: () => readonly string[]
   ping: (key: string, text: string) => void
   owner: (text: string) => void
   event: (detail: string) => void
@@ -59,9 +60,9 @@ function judge(o: Options, tw: Schedule, all: Schedule[], seen: Seen, c: Cfg, no
     if (!sh.gone) { o.owner(`Twin ${tw.id} shadows job ${sh.of}, which is gone, so it can never swap in. Remove the twin, or make it a live job.`); o.store.setJobState(tw.id, { ...state, shadow: { ...sh, gone: true } }) }
     return
   }
-  const lacks = twinLacks(old, tw, { ownerThread: o.store.trust(old.key) === true, probesOn: o.settings().on !== false })
+  const lacks = twinLacks(old, tw, { ownerThread: o.store.trust(old.key) === true, probesOn: o.settings().on !== false, shared: o.shared?.() })
   if (lacks.length) {
-    if (!sh.held) { o.owner(`Twin ${tw.id} can never swap in for job ${old.id}: ${old.id} needs ${lacks.join(', ')}, and a twin woken by a post, a hook or a probe runs with a teammate's trust, which loads none of your MCP tools. Both jobs keep running. Remove the twin, or make it a clock job.`); o.store.setJobState(tw.id, { ...state, shadow: { ...sh, held: true } }) }
+    if (!sh.held) { o.owner(`Twin ${tw.id} can never swap in for job ${old.id}: ${old.id} needs ${lacks.join(', ')}, and a twin woken by a post, a hook or a probe runs with a teammate's trust, which cannot use them. Both jobs keep running. Remove the twin, or make it a clock job.`); o.store.setJobState(tw.id, { ...state, shadow: { ...sh, held: true } }) }
     return
   }
   const g = grade({ twin: tw.id, of: sh.of, since: sh.since, acts: seen.acts, verdicts: seen.verdicts, now, windowMs: c.windowMs })

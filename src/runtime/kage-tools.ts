@@ -5,6 +5,7 @@ import { mkdirSync } from 'node:fs'
 import { z } from 'zod'
 import { log } from './log.ts'
 import { cardLine } from '../core/thread-answer.ts'
+import { approvalCardBody, approvalCardText } from './approval-card.ts'
 import type { AfkCommand } from '../core/afk.ts'
 import type { Schedule } from '../core/cron.ts'
 import type { TuneArg } from './probe-jobs.ts'
@@ -109,6 +110,8 @@ export async function postAsKage(o: { title: string; bot: WebClient; user: WebCl
 type SessionOptions = {
   slack?: boolean
   appHolds?: () => boolean
+  markHandled?: (m: { thread: string; what: string; why: string }) => { text: string } | { refused: string }
+  cardPosted?: (c: { id: string; tool: string; channel: string; ts: string; body?: string }) => void
   appLater?: (id: string, post: () => Promise<void>) => void
   cardOut?: (c: { id: string; tool: string; description: string; place: string; preview: string }) => void
   title: string
@@ -321,26 +324,24 @@ function onTask(t: Thread, m: Task) {
   links.set(key, m.meta.permalink || m.meta.place)
 }
 
-const CARD_MAX = 2500
-
-export function approvalCardText(c: { tool: string; where: string; description: string; preview: string }) {
-  const cut = c.preview.length > CARD_MAX ? `${c.preview.slice(0, CARD_MAX)}\n... ${c.preview.length - CARD_MAX} more chars NOT shown. Deny unless you checked it in the terminal.` : c.preview
-  return `*Approve?* ${c.tool.replace(/^mcp__(.+__)?/, '').replaceAll('_', ' ')} · ${c.where}${c.description ? `\n${c.description}` : ''}\n\`\`\`${cut}\`\`\`\nReply \`yes\` or \`no\` in this thread`
-}
-
 async function askOwner(t: Thread, p: { id: string; tool: string; description: string; preview: string; thread?: { channel: string; thread_ts: string } }) {
   const { o, bot, append } = t
   const description = slackPlain((p.description.length > 400 ? `${p.description.slice(0, 400)}...` : p.description).replaceAll('```', "'''").replace(/\s*\n\s*/g, ' '))
   const preview = p.preview.replaceAll('```', "'''")
+  const card = { where: t.where, description, preview }
   const toSlack = async () => {
-    const r = await bot.chat.postMessage({ channel: o.botDm(), text: approvalCardText({ tool: p.tool, where: t.where, description, preview }) })
+    const r = await bot.chat.postMessage({ channel: o.botDm(), text: approvalCardText({ tool: p.tool, ...card }) })
     append('posted', [o.botDm(), r.ts!, 'card', p.id])
+    o.cardPosted?.({ id: p.id, tool: p.tool, channel: o.botDm(), ts: r.ts!, body: approvalCardBody(card) })
   }
   if (o.appHolds?.() && o.appLater) o.appLater(p.id, toSlack)
   else await toSlack()
   o.cardOut?.({ id: p.id, tool: p.tool, description, place: t.where, preview })
   if (p.thread && !t.followed.in(p.thread.channel)) void bot.chat.postMessage({ channel: p.thread.channel, thread_ts: p.thread.thread_ts, text: cardLine(p.tool), unfurl_links: false }).then(
-    m => append('posted', [p.thread!.channel, m.ts!, 'card-line', `${p.thread!.channel}:${p.thread!.thread_ts}`]),
+    m => {
+      append('posted', [p.thread!.channel, m.ts!, 'card-line', `${p.thread!.channel}:${p.thread!.thread_ts}`])
+      o.cardPosted?.({ id: p.id, tool: p.tool, channel: p.thread!.channel, ts: m.ts! })
+    },
     e => log('could not show the card in the thread', e?.data?.error ?? e),
   )
 }

@@ -143,7 +143,7 @@ describe('a question Kage asks in an app chat', () => {
     const first = await s.askInDm('Pay the invoice?')
     assert.equal(first.isError, undefined, first.text)
     s.slackSays(BOT_DM, '')
-    const again = await s.askInDm('Pay the other one?')
+    const again = await s.askInDm('Shall I pay the invoice now?')
     assert.match(again.text, /you already asked the owner once/)
   })
 
@@ -155,7 +155,7 @@ describe('a question Kage asks in an app chat', () => {
     await s.ask('dm', 'Which branch?')
     await s.ask('dm', 'Deploy it too?')
     s.slackSays(BOT_DM, '')
-    const again = await s.askInDm('Pay the other one?')
+    const again = await s.askInDm('Shall I pay the invoice now?')
     assert.match(again.text, /you already asked the owner once/)
   })
 
@@ -186,14 +186,43 @@ describe('a private ask from a Slack thread, with the app as the owner channel',
     assert.deepEqual(s.posts, [])
   })
 
-  test('keeps the Slack rules: only the owner is waited on, and they are asked once a day', async () => {
+  test('keeps the pull request it waits on, and only when that is a pull request link', async () => {
+    const s = app(), url = 'https://github.com/acme/shop/pull/12'
+    s.slackSays('C1', '5.5')
+    await privately(s, 'Merge the fix?', { waits_on_pr: url })
+    assert.equal(openWaiting(s.ledgers.text('waiting'))[0]!.pull, url)
+    s.say('m1')
+    await s.ask('m1', 'Merge the other one?', { waits_on_pr: url, options: ['Yes', 'No'] })
+    const inChat = openWaiting(s.ledgers.text('waiting')).find(i => i.thread === 'mac:m1')!
+    assert.deepEqual([inChat.pull, inChat.options, inChat.app], [url, ['Yes', 'No'], true])
+    const other = app()
+    other.slackSays('C1', '5.5')
+    await privately(other, 'Merge the fix?', { waits_on_pr: 'the login one' })
+    assert.equal(openWaiting(other.ledgers.text('waiting'))[0]!.pull, undefined)
+  })
+
+  test('an ask to stop a job is checked in the app and in private too', async () => {
+    const chat = session()
+    chat.say('dm')
+    const inChat = await chat.ask('dm', 'Which colour?', { stops_job: 'ab12cd34' })
+    const s = app()
+    s.slackSays('C1', '5.5')
+    const inPrivate = await privately(s, 'Which colour?', { stops_job: 'ab12cd34' })
+    chat.turnOnly('dm')
+    const toDm = await chat.reply({ channel: BOT_DM, thread_ts: '', private: true, text: 'Which colour?', waiting: 'Which colour?', waiting_on: 'owner', stops_job: 'ab12cd34' })
+    assert.match(toDm.text, /^not sent: /)
+    for (const r of [inChat, inPrivate]) assert.match(r.text, /not a repeating job of this thread/)
+    assert.deepEqual([chat.cards(), s.cards()], [[], []])
+  })
+
+  test('keeps the Slack rules: only the owner is waited on, and the same question is asked once a day', async () => {
     const s = app()
     s.slackSays('C1', '5.5')
     await privately(s, 'Sam checks it', { waiting_on: 'UTEAM0001' })
     assert.deepEqual(s.cards(), [])
     await privately(s, 'Merge it?')
     s.slackSays('C1', '5.5')
-    const again = await privately(s, 'Deploy it?')
+    const again = await privately(s, 'Merge it now?')
     assert.match(again.text, /you already asked the owner once/)
     assert.deepEqual(s.cards(), [])
   })

@@ -3,13 +3,14 @@ import { unanswered } from '../core/ledgers.ts'
 import { ownerLines } from '../core/messages.ts'
 import type { Task } from '../core/task.ts'
 import { CATCH_UP } from '../core/cron.ts'
-import { NOTHING_POSTED_NOTE, RESUME_NOTE } from '../core/unfinished.ts'
+import { NOTHING_POSTED_NOTE, quietLine, quietSpan, RESUME_NOTE } from '../core/unfinished.ts'
+import { senderOf, teammateOf } from '../core/gate.ts'
 import type { OpenTurn } from '../runtime/open-turns.ts'
 import { cutLine, type Cut } from '../core/unfinished.ts'
 import type { RunnerCause } from '../core/runner-health.ts'
 
 type Marks = { seen: (t: Task) => void; cut: (t: Task) => void; stopped: (t: Task) => void }
-type Options = { wake: (key: string, t: Task) => void; jobRan: (id: string, ok: boolean) => void; marks: Marks; posted: () => string; say: (t: Task, text: string) => void; tellOwner: (text: string) => void }
+type Options = { wake: (key: string, t: Task) => void; jobRan: (id: string, ok: boolean) => void; marks: Marks; posted: () => string; say: (t: Task, text: string) => void; note: (t: Task, text: string) => void; tellOwner: (text: string) => void; mayStop: (by: string, key: string) => boolean }
 
 type Resume = { known: (key: string) => boolean; send: (key: string, t: Task) => string }
 
@@ -42,6 +43,15 @@ export function turnEnds(o: Options) {
   }
   return {
     cut,
+    quiet(tasks: Task[], ms: number, key: string) {
+      const mayEnd = (t: Task) => !t.agent && o.mayStop(teammateOf(t.content)?.id ?? '', key.split('#')[0]!)
+      for (const group of Map.groupBy(tasks, t => `${t.meta.channel}:${t.meta.thread_ts}`).values()) {
+        const theirs = group.filter(t => senderOf(t) !== 'owner'), t = theirs[0] ?? group[0]!
+        const inThread = asked(t) && answersInThread(t) && !t.asOwner
+        if (inThread) o.note(t, quietLine(ms, theirs.every(mayEnd)))
+        if (theirs.length || !inThread) o.tellOwner(ownerLines.turnQuiet(t.meta.place, quietSpan(ms), inThread))
+      }
+    },
     restarted(rows: OpenTurn[], now: number, to: Resume) {
       for (const { key, at, sent, task } of rows) {
         if (!sent) cut([task], 'unread')

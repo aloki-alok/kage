@@ -35,12 +35,13 @@ export async function follow(h: Hub, live: Live) {
   try {
     for await (const m of live.q as AsyncIterable<SDKMessage>) {
       live.s.last = Date.now()
+      onBeat(live, m)
       live.connect()
       onState(live, t, m)
       onStop(h, live, t, m)
       onLimit(t, m)
       onRefused(h, t, m)
-      onToolResults(h, live, m)
+      onSteps(h, live, m)
       onPost(t, m)
       if (m.type === 'result') onResult(h, live, t, m)
     }
@@ -51,9 +52,29 @@ export async function follow(h: Hub, live: Live) {
   afterEnd(h, live, t)
 }
 
-function onToolResults({ o }: Hub, { key }: Live, m: SDKMessage) {
-  if (m.type !== 'user' || !Array.isArray(m.message.content)) return
-  for (const b of m.message.content) if (b.type === 'tool_result') o.steps?.ended(key, b.tool_use_id)
+const NOT_PROGRESS = new Set(['command_lifecycle', 'tool_progress'])
+
+function onBeat({ s }: Live, m: SDKMessage) {
+  if (NOT_PROGRESS.has(m.type)) return
+  s.beat++
+  if (m.type === 'assistant' || m.type === 'result') forgetWaits(s)
+  if (m.type !== 'system') return
+  if (m.subtype === 'status') s.compacting = m.status === 'compacting'
+  if (m.subtype === 'compact_boundary') s.compacting = false
+  if (m.subtype === 'api_retry' && m.usage_limit) s.limitUntil = Date.now() + m.retry_delay_ms
+}
+
+function forgetWaits(s: Session) {
+  s.compacting = false
+  s.limitUntil = undefined
+}
+
+function onSteps({ o }: Hub, { key, s }: Live, m: SDKMessage) {
+  if ((m.type !== 'assistant' && m.type !== 'user') || !Array.isArray(m.message.content)) return
+  for (const b of m.message.content) {
+    if (b.type === 'tool_use') s.tools.add(b.id)
+    if (b.type === 'tool_result') { s.tools.delete(b.tool_use_id); o.steps?.ended(key, b.tool_use_id) }
+  }
 }
 
 const POSTS = /^mcp__.+__(reply|post_as_kage|post_as_owner|message_people|edit_message|send_file|make_canvas|edit_canvas|\w*send_message|\w*add_reaction)$/
@@ -124,6 +145,7 @@ export function tellCut(o: Hub['o'], tasks: Task[], why: Cut, cause?: RunnerCaus
 function onResult(h: Hub, live: Live, t: Turn, m: Extract<SDKMessage, { type: 'result' }>) {
   const { key, s } = live, { o } = h
   o.steps?.ended(key)
+  s.tools.clear()
   s.blocked = false
   if (!m.is_error) o.onRun?.({ kind: 'answered', at: Date.now() })
   o.onResult?.(key, m.total_cost_usd, live.resumed, !!t.limit, m.is_error ? m.subtype : undefined, m.usage && { input: m.usage.input_tokens, cacheWrite: m.usage.cache_creation_input_tokens ?? 0, cacheRead: m.usage.cache_read_input_tokens ?? 0, output: m.usage.output_tokens, who: threadKind(key, senderNow(o, s)), ...turnModel(h, live, m.modelUsage) })
@@ -165,6 +187,8 @@ function afterEnd({ o }: Hub, live: Live, t: Turn) {
   if (t.limit && (s.turn.length || s.held.length)) o.onTurn?.(key, [...s.turn.splice(0).map(x => x.task), ...s.held.splice(0)], limitNote(t))
   denyAll(s)
   o.steps?.ended(key)
+  s.tools.clear()
+  forgetWaits(s)
   s.state = 'idle'
   if (s.stopped) return
   tellCut(o, letGo(s.work), 'left')

@@ -15,6 +15,7 @@ import { IconTile } from '../design/Avatar.tsx';
 import type { IconName } from '../design/icons.ts';
 import { ageLabel } from '../hub-client/age-label.ts';
 import { waitsOf, type JobInfo, type KageletBrief, type SideRow, type Sidebar } from '../hub-client/sidebar.ts';
+import { Handled } from './Handled.tsx';
 import styles from './Details.module.css';
 
 const NEEDS_SHOWN = 6;
@@ -46,7 +47,7 @@ function Inbox({ sidebar, needs, cards, onOpen }: { sidebar: Sidebar; needs: rea
   const { upcoming, working, attention } = followUp(sidebar, waits, Date.now());
   const spend = useSpend();
   const pausedRows = [...sidebar.kagelets, ...sidebar.jobs].filter(r => r.mark === 'pause');
-  if (!upcoming && !waits.length && !attention.length && !working.length && !pausedRows.length && !spend) return <p className={styles.text}>Nothing needs you right now.</p>;
+  if (!upcoming && !waits.length && !attention.length && !working.length && !pausedRows.length && !sidebar.handled.length && !spend) return <p className={styles.text}>Nothing needs you right now.</p>;
   return (
     <>
       {waits.length + attention.length > 0 && <PanelSection title="Needs you" aside={String(waits.length + attention.length)}>
@@ -58,6 +59,7 @@ function Inbox({ sidebar, needs, cards, onOpen }: { sidebar: Sidebar; needs: rea
         <Rows rows={attention} onOpen={onOpen} />
         {waits.length > NEEDS_SHOWN && <PanelLine mark="idle">{waits.length - NEEDS_SHOWN} more in your chats on the left</PanelLine>}
       </PanelSection>}
+      <Handled rows={sidebar.handled} />
       {upcoming?.info?.next && <NextCheck at={upcoming.info.next} title={upcoming.title} open={() => onOpen(upcoming)} />}
       {working.length > 0 && <PanelSection title="Working now"><Rows rows={working} onOpen={onOpen} /></PanelSection>}
       {pausedRows.length > 0 && <details className={styles.fold}><summary>Paused ({pausedRows.length})</summary><Rows rows={pausedRows} onOpen={onOpen} /></details>}

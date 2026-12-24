@@ -12,8 +12,8 @@ type Options = {
 }
 
 export function threadNotices(o: Options) {
-  const postNotice = (key: string, t: Task, text: string, kind: string) => t.asOwner ? void o.say(ownerLines.followNote(t.meta.place, text)) : void postAsKage({ title: o.title, ...o.side() }, t.meta.channel, t.meta.thread_ts || undefined, text).then(
-    r => o.ledgers.add('posted', [t.meta.channel, r.ts, r.by, key], `notice:${kind}`),
+  const postNotice = (key: string, t: Task, text: string, kind: string, countsAs?: 'hub') => t.asOwner ? void o.say(ownerLines.followNote(t.meta.place, text)) : void postAsKage({ title: o.title, ...o.side() }, t.meta.channel, t.meta.thread_ts || undefined, text).then(
+    r => o.ledgers.add('posted', [t.meta.channel, r.ts, countsAs ?? r.by, key], `notice:${kind}`),
     e => { log(`could not post the ${kind} notice`, logKey(key), e?.data?.error ?? e); if (o.side().off) void o.say(text) })
   const sayInThread = (key: string, t: Task, text: string) => postNotice(key, t, text, 'blocked')
   const dropToldOwner = new Set<string>()
@@ -24,5 +24,6 @@ export function threadNotices(o: Options) {
     if (p.reply && t) sayInThread(key, t, p.reply)
     if (p.dm && !dropToldOwner.has(key)) { dropToldOwner.add(key); void o.say(p.dm) }
   }
-  return { postNotice, sayInThread, dropped }
+  const sayStillOpen = (t: Task, text: string) => postNotice(`${t.meta.channel}:${t.meta.thread_ts}`, t, text, 'quiet', 'hub')
+  return { postNotice, sayInThread, sayStillOpen, dropped }
 }

@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { turnEnds } from '../turn-ends.ts'
+import { parkable } from '../../core/messages.ts'
 import type { Task } from '../../core/task.ts'
 
 const task = (ts: string, o: Partial<Task> = {}, channel = 'C0TEST1'): Task => ({
@@ -8,18 +9,21 @@ const task = (ts: string, o: Partial<Task> = {}, channel = 'C0TEST1'): Task => (
   meta: { channel, thread_ts: '5.000', place: '#ops', permalink: '' }, origin: { channel, ts }, ...o,
 })
 
-function hub(posted = '') {
+function hub(posted = '', stoppers: string[] = []) {
   const marks: string[] = [], said: string[] = [], told: string[] = []
   const mark = (name: string) => (t: Task) => { marks.push(`${name} ${t.origin.ts}`) }
   const ran: string[] = []
+  const noted: string[] = []
   const woken: [string, Task][] = []
   const ends = turnEnds({
+    note: (t, text) => noted.push(`${t.meta.thread_ts} ${t.origin.ts} ${text}`),
+    mayStop: (by, key) => stoppers.includes(`${by} ${key}`),
     jobRan: (id, ok) => ran.push(`${id} ${ok}`),
     wake: (key, t) => { woken.push([key, t]) },
     marks: { seen: mark('seen'), cut: mark('cut'), stopped: mark('stopped') }, posted: () => posted,
     say: (t, text) => said.push(`${t.meta.thread_ts} ${text}`), tellOwner: text => told.push(text),
   })
-  return { ends, marks, said, told, ran, woken }
+  return { ends, marks, said, told, ran, woken, noted }
 }
 
 test('a finished turn nobody answered is marked seen', () => {
@@ -115,4 +119,72 @@ test('a turn the safety check stopped is marked seen with no line of its own, an
   const h = hub()
   h.ends.cut([task('6.000'), task('', { scheduled: true, job: 'abc' })], 'blocked')
   assert.deepEqual([h.marks, h.said, h.told, h.ran], [['seen 6.000'], [], [], ['abc false']])
+})
+
+const HALF_HOUR = 30 * 60_000
+const KEY = 'C0TEST1:5.000'
+const SAM = 'Teammate task (U0TEST1, Sam, not the owner): merge it'
+const theirs = (ts: string, o: Partial<Task> = {}, channel?: string) => task(ts, { content: SAM, ...o }, channel)
+
+test('a quiet turn for a teammate who may stop it says how, once per thread, and the owner is told', () => {
+  const h = hub('', [`U0TEST1 ${KEY}`])
+  h.ends.quiet([theirs('6.000'), theirs('7.000')], HALF_HOUR, `${KEY}#side-ops`)
+  assert.equal(h.noted.length, 1)
+  assert.match(h.noted[0]!, /^5\.000 6\.000 I have made no progress on this for 30 minutes.*tag me here with `stop now`/)
+  assert.equal(h.told.length, 1)
+  assert.match(h.told[0]!, /^#ops: .*30 minutes.*`stop now`/)
+  assert.equal(parkable(h.told[0]!), false)
+  assert.deepEqual(h.marks, [])
+})
+
+test('a teammate who may not stop it is told the owner can, and the owner is told how', () => {
+  const h = hub()
+  h.ends.quiet([theirs('6.000')], HALF_HOUR, KEY)
+  assert.doesNotMatch(h.noted[0]!, /stop now/)
+  assert.match(h.noted[0]!, /may be stuck\. I have told the owner, who can stop it\./)
+  assert.match(h.told[0]!, /tag me there with `stop now`/)
+})
+
+test('another agent is never told how to stop a turn, even when its person may', () => {
+  const h = hub('', [`U0TEST1 ${KEY}`])
+  h.ends.quiet([theirs('6.000', { agent: { app: 'A0TEST1' } })], HALF_HOUR, KEY)
+  assert.equal(h.noted.length, 1)
+  assert.doesNotMatch(h.noted[0]!, /stop now/)
+})
+
+test('one asker who may not stop it is enough to leave stop now out', () => {
+  const h = hub('', [`U0TEST1 ${KEY}`])
+  h.ends.quiet([theirs('6.000'), task('7.000', { content: 'Teammate task (U0TEST2, Kim, not the owner): x' })], HALF_HOUR, KEY)
+  assert.doesNotMatch(h.noted[0]!, /stop now/)
+})
+
+test('a quiet turn for the owner is said in its thread only', () => {
+  const h = hub()
+  h.ends.quiet([task('6.000', { fromOwner: true, content: 'Task from Alex: merge it' })], 2 * 60 * 60_000, KEY)
+  assert.match(h.noted[0]!, /for 2 hours.*tag me here with `stop now`/)
+  assert.deepEqual(h.told, [])
+})
+
+test('with the owner and a teammate in one thread, the line answers the teammate', () => {
+  const h = hub()
+  h.ends.quiet([task('6.000', { fromOwner: true, asOwner: 'chat', content: 'x' }), theirs('7.000')], HALF_HOUR, KEY)
+  assert.match(h.noted[0]!, /^5\.000 7\.000 /)
+  assert.equal(h.told.length, 1)
+})
+
+test('a quiet note never goes to a chat, a mail, a text or a GitHub thread', () => {
+  for (const channel of ['whatsapp', 'email', 'sms', 'github']) {
+    const h = hub()
+    h.ends.quiet([theirs('6.000', {}, channel)], HALF_HOUR, `x:${channel}`)
+    assert.deepEqual(h.noted, [], channel)
+    assert.match(h.told[0]!, /`kage top`.*press x/, channel)
+  }
+})
+
+test('a quiet run with no thread to speak in reaches the owner only', () => {
+  const h = hub()
+  h.ends.quiet([task('6.000', { scheduled: true, job: 'a1' })], HALF_HOUR, KEY)
+  assert.deepEqual(h.noted, [])
+  assert.equal(h.told.length, 1)
+  assert.deepEqual(h.ran, [])
 })

@@ -84,6 +84,7 @@ test('an error code comes only from a fixed list of our own log lines', () => {
   assert.equal(errorCode('slack socket restart failed'), 'slack_socket')
   assert.equal(errorCode('meetbot: hub unreachable: TimeoutError: The operation was aborted due to timeout'), 'meetbot_unreachable')
   assert.equal(errorCode('job job tools failed'), 'hub_job')
+  assert.equal(errorCode('telemetry send failed, the rows wait for the next run:'), 'telemetry_send')
   assert.equal(errorCode('tripwire probe failed'), 'probe_failed')
   assert.equal(errorCode('tripwire check failed'), 'probe_failed')
   assert.equal(errorCode('Priya failed'), undefined)

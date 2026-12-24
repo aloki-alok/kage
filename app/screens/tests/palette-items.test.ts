@@ -6,7 +6,7 @@ import { paletteItems, type PaletteSources } from '../palette-items.ts'
 const chat = (n: number): SideRow => ({ kind: 'chat', key: `mac:chat-${n}`, title: `Chat number ${n}`, mark: 'idle', meta: '' })
 const job = (n: number): SideRow => ({ kind: 'job', key: `job-${n}`, title: `Nightly job ${n}`, mark: 'idle', meta: '' })
 const wait = (n: number): Wait => ({ id: `q${n}`, kind: 'question', key: `mac:chat-${n}`, headline: `Question ${n}`, at: n, row: chat(n) })
-const sidebar: Sidebar = { pinned: MAIN_ROW, needs: [], chats: [{ title: 'Today', rows: [1, 2, 3, 4, 5, 6, 7].map(chat) }], known: [], jobs: [1, 2, 3, 4, 5, 6].map(job), kagelets: [], connectors: [], archived: [] }
+const sidebar: Sidebar = { pinned: MAIN_ROW, handled: [], needs: [], chats: [{ title: 'Today', rows: [1, 2, 3, 4, 5, 6, 7].map(chat) }], known: [], jobs: [1, 2, 3, 4, 5, 6].map(job), kagelets: [], connectors: [], archived: [] }
 const none = () => {}
 const sources: PaletteSources = { onClose: none, sidebar, waits: [1, 2, 3, 4, 5, 6].map(wait), onOpen: none, onNextWaiting: none, onNewChat: none, onConnectors: none, onSettings: none, onMarkUnread: none }
 const labels = (query: string) => paletteItems(sources, query).map(i => i.label)

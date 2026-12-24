@@ -1,6 +1,6 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { cardPosted, ownerMayBeAsked, costRows, threadKind, trailEvent, trailLine, askedFrom, cardAt, dailyDue, expiredWaiting, grantsLine, heldLine, lastTotals, openWaiting, answeredAsk, waitingRows, dailyAverage, postedBy, spendSince, jobSpendSince, unanswered, selfReview, tsvRow, tsvSince, turnCost } from '../ledgers.ts'
+import { cardPosted, silenceLine, ownerMayBeAsked, costRows, threadKind, trailEvent, trailLine, askedFrom, cardAt, dailyDue, expiredWaiting, grantsLine, heldLine, lastTotals, openWaiting, answeredAsk, waitingRows, dailyAverage, postedBy, spendSince, jobSpendSince, unanswered, selfReview, tsvRow, tsvSince, turnCost } from '../ledgers.ts'
 import type { Task } from '../task.ts'
 
 describe('the daily note of what waits on the owner', () => {
@@ -309,6 +309,30 @@ describe('one owner ask per thread', () => {
     const rows = asked + row('2026-11-04T02:00:00Z', 'answered', 'C1:1.1')
     assert.equal(ownerMayBeAsked(rows, 'C1:1.1', now), false)
   })
+  test('the same question reworded waits a day, and a different one may still be asked', () => {
+    const rows = asked.replace('Deploy?', 'Open a PR for the login fix?') + row('2026-11-04T02:00:00Z', 'answered', 'C1:1.1')
+    const may = (what: string) => ownerMayBeAsked(rows, 'C1:1.1', now, what)
+    assert.deepEqual([may('Shall I open the PR for the login fix now?'), may('Login fix PR?'), may('Which region should the new server use?')], [false, false, true])
+  })
+  test('questions that differ in one thing that matters are different, in any language', () => {
+    const may = (first: string, then: string) => ownerMayBeAsked(row('2026-11-04T01:00:00Z', 'open', 'C1:1.1', first) + row('2026-11-04T02:00:00Z', 'answered', 'C1:1.1'), 'C1:1.1', now, then)
+    for (const [first, then] of [['Merge PR 12?', 'Merge PR 13?'], ['Delete the staging database?', 'Delete the prod database?'], ['Pay the Acme invoice?', 'Pay the Globex invoice?'], ['Do it?', 'Delete all the backups?'], ['Delete it?', 'Delete all the old backups?'], ['Ok?', 'Do it?'], ['क्या मैं डिप्लॉय कर दूँ?', 'क्या मैं डेटाबेस हटा दूँ?']]) assert.equal(may(first!, then!), true, `${first} / ${then}`)
+    for (const [first, then] of [['Do it?', 'do it'], ['Merge PR 12?', 'Can I merge PR 12 now?'], ['Open a PR?', 'Open the PR now?'], ['क्या मैं डिप्लॉय कर दूँ?', 'क्या मैं अब डिप्लॉय कर दूँ?']]) assert.equal(may(first!, then!), false, `${first} / ${then}`)
+  })
+  test('what Kage adds about silence is no part of the question', () => {
+    const rows = row('2026-11-04T01:00:00Z', 'open', 'C1:1.1', `Stop the queue check? ${silenceLine('ab12')}`) + row('2026-11-04T02:00:00Z', 'answered', 'C1:1.1')
+    assert.equal(ownerMayBeAsked(rows, 'C1:1.1', now, 'Stop the queue check?'), false)
+    assert.equal(ownerMayBeAsked(rows, 'C1:1.1', now, `Stop the export? ${silenceLine('cd34')}`), true)
+  })
+  test('three questions still open count toward the three a day too', () => {
+    const rows = ['Which region?', 'Pay the invoice?', 'Invite Sam?'].map(what => row('2026-11-04T01:00:00Z', 'open', 'C1:1.1', what)).join('')
+    assert.equal(ownerMayBeAsked(rows, 'C1:1.1', now, 'Delete the bucket?'), false)
+  })
+  test('a fourth question in a day is refused, however new it is', () => {
+    const rows = ['Which region?', 'Pay the invoice?', 'Invite Sam?'].map(what => row('2026-11-04T01:00:00Z', 'open', 'C1:1.1', what) + row('2026-11-04T02:00:00Z', 'answered', 'C1:1.1')).join('')
+    assert.equal(ownerMayBeAsked(rows, 'C1:1.1', now, 'Delete the bucket?'), false)
+    assert.equal(ownerMayBeAsked(rows, 'C1:1.1', now + 25 * 3600_000, 'Delete the bucket?'), true)
+  })
   test('another thread may still ask', () => {
     const rows = asked + row('2026-11-04T02:00:00Z', 'answered', 'C1:1.1')
     assert.equal(ownerMayBeAsked(rows, 'C1:2.2', now), true)
@@ -325,7 +349,7 @@ describe('one owner ask per thread', () => {
 
 test("a message into a thread answers that thread's open ask the moment it arrives, and a scheduled run never does", () => {
   const waiting = ['2026-11-29T10:00\topen\tC0TEST1:5.5\t\tMerge it?', '2026-11-29T10:01\topen\tC0TEST2:6.6\t\tDeploy?', '2026-11-29T10:02\tanswered\tC0TEST2:6.6\t\t'].join('\n')
-  const into = (channel: string, thread_ts: string, scheduled?: true) => ({ meta: { channel, thread_ts }, ...scheduled && { scheduled } })
+  const into = (channel: string, thread_ts: string, scheduled?: true) => ({ fromOwner: true, meta: { channel, thread_ts }, ...scheduled && { scheduled } })
   assert.equal(answeredAsk(into('C0TEST1', '5.5'), waiting), 'C0TEST1:5.5')
   assert.equal(answeredAsk(into('C0TEST1', '5.5', true), waiting), undefined)
   assert.equal(answeredAsk({ ...into('C0TEST1', '5.5'), oneAnswer: true }, waiting), undefined, 'a card answer closes its own question and no other')
@@ -335,8 +359,8 @@ test("a message into a thread answers that thread's open ask the moment it arriv
 
 test('an answer typed in the app main chat answers the open ask in the DM with Kage, and only there', () => {
   const waiting = '2026-11-29T10:00\topen\tD0TEST1:\t\tMerge it?'
-  const fromApp = { meta: { channel: 'mac', thread_ts: 'dm' } }
+  const fromApp = { fromOwner: true, meta: { channel: 'mac', thread_ts: 'dm' } }
   assert.equal(answeredAsk(fromApp, waiting, 'D0TEST1'), 'D0TEST1:')
-  assert.equal(answeredAsk({ meta: { channel: 'mac', thread_ts: 'm7' } }, waiting, 'D0TEST1'), undefined)
+  assert.equal(answeredAsk({ fromOwner: true, meta: { channel: 'mac', thread_ts: 'm7' } }, waiting, 'D0TEST1'), undefined)
   assert.equal(answeredAsk(fromApp, waiting, 'D0TEST2'), undefined)
 })

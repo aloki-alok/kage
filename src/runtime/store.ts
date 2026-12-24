@@ -8,7 +8,7 @@ import type { KageletMessage, MessageState } from '../core/kagelets/message.ts'
 import { ensureTrustTable, trustLinesOf } from './trust-store.ts'
 import { erasureOf } from './thread-erase.ts'
 import { openDb, readDb } from './sqlite.ts'
-import { topicStore } from './thread-list.ts'
+import { threadStore } from './thread-list.ts'
 
 const SCHEMA = `
 create table if not exists conversations (
@@ -100,7 +100,7 @@ export function openStore(path: string) {
   db.exec(SCHEMA)
   migrate(db)
   ensureTrustTable(db)
-  return { ...conversationsOf(db), ...topicStore(db), ...erasureOf(db), ...schedulesOf(db), ...trustOf(db), ...trustLinesOf(db), ...inboxOf(db), ...messagesOf(db), ...stateOf(db), close: () => db.close() }
+  return { ...conversationsOf(db), ...threadStore(db), ...erasureOf(db), ...schedulesOf(db), ...trustOf(db), ...trustLinesOf(db), ...inboxOf(db), ...messagesOf(db), ...stateOf(db), close: () => db.close() }
 }
 
 function migrate(db: DatabaseSync) {

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { mcpStatus, needsWatch } from '../job-needs.ts'
 import { openStore } from '../store.ts'
 import { jobRunner } from '../jobs.ts'
+import { noticeKind } from '../../core/messages.ts'
 
 const DIAL = 'mcp__claude_ai_Dialer__place_call'
 const dialer = (status: string) => [{ name: 'claude.ai Dialer', status, tools: status === 'connected' ? [{ name: 'place_call' }] : [] }]
@@ -127,4 +128,29 @@ test("with tripwires off, the owner's probe job runs on its clock as the owner, 
   add(on)
   await on.tick(60_000)
   assert.match(on.dms[0]!, /p9q0 .*teammate's trust/)
+})
+
+test("a job that was already dead before anyone was told is told once, and not again", async () => {
+  const t = setup()
+  t.store.addSchedule({ id: 'e5f6', key: 'C2:6.6', cron: '*/10 * * * *', prompt: 'phone on-call', recurring: true, fromOwner: false, created: 0, lastFired: 0, needs: [DIAL] })
+  t.store.setJobState('e5f6', { fails: 0, missing: [DIAL] })
+  await t.tick(60_000)
+  await t.tick(120_000)
+  assert.equal(t.dms.length, 1)
+  assert.match(t.dms[0]!, /kage schedule rm e5f6/)
+  assert.equal(t.store.jobState('e5f6').toldNeverRuns, true)
+  assert.equal(noticeKind(t.dms[0]!), 'setup')
+})
+
+test('many dead jobs are told ten in a message, and each is named once', async () => {
+  const t = setup()
+  for (let i = 0; i < 12; i++) t.store.addSchedule({ id: `d${i}`, key: 'C2:6.6', cron: '*/10 * * * *', prompt: 'p', recurring: true, fromOwner: false, created: i + 1, lastFired: 0, needs: [DIAL] })
+  for (const minute of [1, 2, 3]) await t.tick(minute * 60_000)
+  assert.equal(t.dms.length, 2)
+  assert.deepEqual([...new Set(t.dms.join().match(/Job d\d+ in/g))].length, 12)
+  assert.match(t.dms[0]!, /^12 jobs run no turn/)
+  assert.equal(t.dms[0]!.match(/• Job d\d+ /g)!.length, 10)
+  assert.match(t.dms[0]!, /and 2 more, in my next message/)
+  assert.equal(noticeKind(t.dms[0]!), 'setup')
+  for (let i = 0; i < 12; i++) assert.equal(t.store.jobState(`d${i}`).toldNeverRuns, true)
 })

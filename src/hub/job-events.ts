@@ -22,6 +22,7 @@ export function startJobEvents(o: {
   event: (e: Omit<KageEvent, 'at' | 'chain' | 'transcript'>) => void
   ledgers: Parameters<typeof shadowSwaps>[0]['ledgers']
   tripwires: Config['tripwires']
+  shared?: () => readonly string[]
 }) {
   const t = o.tripwires ?? {}
   const off = t.on === false
@@ -29,7 +30,7 @@ export function startJobEvents(o: {
   const ping = (key: string, text: string) => void o.ping(key, text, 'event').then(ok => ok || o.notify(text))
   const ev = jobEvents({ saved: o.store, schedules: () => o.store.schedules(), wake: o.schedules.wake, track, ping,
     cfg: () => ({ patternMax: t.patternMax || 200, maxPosts: t.maxPosts || 20, seenMax: t.seenMax || 500 }) })
-  const swaps = shadowSwaps({ store: o.store, ledgers: o.ledgers, settings: () => t, owner: o.notify, ping, event: d => track('hub', d),
+  const swaps = shadowSwaps({ store: o.store, ledgers: o.ledgers, settings: () => t, shared: o.shared, owner: o.notify, ping, event: d => track('hub', d),
     remove: id => void facade.removeAnywhere(id), restore: s => facade.restore(s) })
   if (!off) { ev.rebuild(); o.store.save('job-off-told', undefined) }
   else {

@@ -7,7 +7,7 @@ type Item = ReturnType<typeof inboxItems>[number]
 type Answer = { text: string; held?: true } | { refused: string }
 const SLACK_THREAD = /^([A-Z0-9]+):(\d+\.\d+)$/
 
-export function ownerInbox(o: { store: Store; ledgers: Ledgers; placeOf: (thread: string) => string; post: (channel: string, thread_ts: string, text: string) => Promise<void>; tell: (key: string, text: string, about: { what: string; quote?: string }) => { ok: true; held?: true } | { refused: string } }) {
+export function ownerInbox(o: { reopen: (c: { thread: string; what: string }) => Answer; store: Store; ledgers: Ledgers; placeOf: (thread: string) => string; post: (channel: string, thread_ts: string, text: string) => Promise<void>; tell: (key: string, text: string, about: { what: string; quote?: string }) => { ok: true; held?: true } | { refused: string } }) {
   async function perform(item: Item, action: 'send' | 'skip', label?: string): Promise<Answer> {
     const place = o.placeOf(item.thread)
     if (action === 'skip') {
@@ -43,6 +43,7 @@ export function ownerInbox(o: { store: Store; ledgers: Ledgers; placeOf: (thread
       return say(item, c.action, String(c.n))
     },
     async actOn(c: InboxAct, quote?: string): Promise<Answer> {
+      if (c.action === 'reopen') return o.reopen({ thread: c.thread, what: c.what ?? '' })
       const item = inboxItem(o.ledgers.text('waiting'), c.thread, c.when, c.what)
       if (!item) return { refused: 'That item is already answered or gone.' }
       if (c.action === 'send' && !item.draft) return { refused: 'This item has no draft. Answer it in its thread.' }

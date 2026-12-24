@@ -2,10 +2,11 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { MAIN_CHAT } from '../../../src/core/app-contract.ts'
 import { capRows, cardQuestion, chatKeyOf, jobName, MAIN_ROW, matchRows, nextWait, readSidebar, rowId, sidebarSections, waitingSidebar, waitsOf, type SideRow, type Sidebar } from '../sidebar.ts'
+import { reopenFields } from '../handled.ts'
 
 const NOW = new Date(2026, 10, 29, 15, 0).getTime()
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR
-const empty: Sidebar = { pinned: MAIN_ROW, needs: [], chats: [], known: [], jobs: [], kagelets: [], connectors: [], archived: [] }
+const empty: Sidebar = { pinned: MAIN_ROW, needs: [], handled: [], chats: [], known: [], jobs: [], kagelets: [], connectors: [], archived: [] }
 
 test('chats group as Today, This week and Older, newest first, each titled by its topic with its place under it', () => {
   const rows = [
@@ -460,4 +461,19 @@ test('a card title shows emoji, and a command stays exactly as it will run', () 
 
 test('the main chat preview shows emoji and no marks', () => {
   assert.equal(loaded([thread({ key: MAIN_CHAT, preview: ':tada: *done*' })]).pinned.preview, '🎉 done')
+})
+
+test('questions handled somewhere else come with what they were, why, and what taking them back needs', () => {
+  const handled = [
+    { thread: 'C0TEST1:1.1', when: '2026-12-09T08:00:00.000Z', what: 'Merge the *fix*?', place: '#ops', why: 'You replied in the thread', sure: false, handledAt: new Date(NOW - 2 * HOUR).toISOString() },
+    { thread: 'mac:m1', when: '2026-12-09T07:00:00.000Z', what: 'Ship it?', why: 'The pull request was merged', sure: true, handledAt: new Date(NOW - 3 * HOUR).toISOString() },
+    { thread: 'C0TEST1:3.3', what: 'no time' },
+  ]
+  const after = readSidebar(empty, { type: 'waiting', rows: [], handled }, NOW)
+  assert.deepEqual(after.handled.map(h => [h.title, h.why, h.place]), [
+    ['Merge the fix?', 'You replied in the thread, so this is probably handled', '#ops'],
+    ['Ship it?', 'The pull request was merged', undefined],
+  ])
+  assert.deepEqual(reopenFields(after.handled[0]!), { thread: 'C0TEST1:1.1', when: '2026-12-09T08:00:00.000Z', what: 'Merge the *fix*?', action: 'reopen' })
+  assert.deepEqual(readSidebar(empty, { type: 'waiting', rows: [] }, NOW).handled, [], 'a hub from before this build sends none')
 })
