@@ -198,6 +198,7 @@ export function fakeWorld(seed?: number) {
     },
     async fire() {
       truth.now += 60_000
+      await tick()
       const due = timer
       timer = undefined
       due?.()
