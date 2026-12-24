@@ -23,6 +23,11 @@ Only the person does these steps:
 1. In Slack, click Create on the prefilled app, generate one app-level token, and click Allow.
 2. Paste the three tokens into the hidden prompts in the terminal window you open. The tokens never pass through the agent.
 
+## The Mac app
+
+A person can also download the app: https://github.com/aloki-alok/kage/releases/download/mac-app/Kage.dmg
+It needs an Apple chip and macOS 13 or later, and brings its own Node and Kage. Apple has not checked it, so the first open needs System Settings, Privacy & Security, Open Anyway.
+
 ## Requirements
 
 - macOS or Linux, Node 22.18 or newer, tmux
