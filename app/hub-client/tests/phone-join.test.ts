@@ -1,0 +1,144 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { phoneJoin, type Reply } from '../phone-join.ts';
+
+const NOT_PAIRED: Reply = { status: 403, body: { error: 'not allowed' } };
+const IN: Reply = { status: 200, body: { rows: [] } };
+const ok = (body: object): Reply => ({ status: 200, body });
+const ASKED = ok({ state: 'asked', secret: 's1', number: '482913', expiresAt: 9 });
+
+function world(replies: Record<string, Reply | Reply[]> = {}, { home = true, kept = new Map<string, string>() } = {}) {
+  const sent: string[] = [];
+  const answers: Record<string, Reply | Reply[]> = { health: NOT_PAIRED, ask: ASKED, claim: ok({ state: 'waiting' }), ...replies };
+  const take = (name: string): Reply => {
+    const queued = answers[name]!;
+    if (!Array.isArray(queued)) return queued;
+    return queued.length > 1 ? queued.shift()! : queued[0]!;
+  };
+  const join = phoneJoin({
+    probe: async () => { sent.push('health'); return take('health'); },
+    ask: async () => { sent.push('ask'); return take('ask'); },
+    claim: async secret => { sent.push(`claim ${secret}`); return take('claim'); },
+    keep: { read: key => kept.get(key), write: (key, value) => void (value === undefined ? kept.delete(key) : kept.set(key, value)) },
+    home, os: 'iphone', online: () => true,
+  });
+  return { join, sent, answers, kept };
+}
+
+const shown = async (w: ReturnType<typeof world>) => { await w.join.tick(); return w.join.state(); };
+const screen = async (w: ReturnType<typeof world>) => {
+  const state = await shown(w);
+  assert.equal(state.kind, 'screen');
+  return state.kind === 'screen' ? state.screen : undefined!;
+};
+
+test('a phone already signed in goes straight to Kage', async () => {
+  const w = world({ health: IN });
+  assert.deepEqual(await shown(w), { kind: 'in' });
+});
+
+test('a new phone asks once, shows its number, waits, and is all set', async () => {
+  const w = world({ claim: [ok({ state: 'waiting' }), ok({ state: 'paired' })] });
+  assert.equal((await screen(w)).number, '482913');
+  assert.equal((await screen(w)).id, 'number');
+  assert.equal((await screen(w)).id, 'all-set');
+  assert.equal((await screen(w)).id, 'all-set');
+  assert.deepEqual(w.sent, ['health', 'ask', 'claim s1', 'claim s1']);
+  w.join.act('start');
+  assert.deepEqual(w.join.state(), { kind: 'in' });
+});
+
+test('in a browser tab it says to add Kage to the home screen and asks nothing', async () => {
+  const w = world({}, { home: false });
+  assert.equal((await screen(w)).id, 'add');
+  assert.deepEqual(w.sent, ['health']);
+});
+
+test('a reloaded page keeps its number', async () => {
+  const kept = new Map<string, string>();
+  await world({}, { kept }).join.tick();
+  const again = world({}, { kept });
+  assert.equal((await screen(again)).number, '482913');
+  assert.deepEqual(again.sent, ['claim s1']);
+});
+
+test('each end of a number has its screen, and a new number can be asked for', async () => {
+  for (const [state, id] of [['expired', 'expired'], ['too-many-tries', 'locked'], ['window-closed', 'closed'], ['refused', 'closed'], ['unknown', 'closed']] as const) {
+    const w = world({ claim: ok({ state }) });
+    await screen(w);
+    assert.equal((await screen(w)).id, id, state);
+    assert.equal((await screen(w)).id, id, `${state} stays`);
+  }
+  const w = world({ claim: ok({ state: 'expired' }) });
+  await screen(w);
+  await screen(w);
+  w.join.act('new-number');
+  assert.equal((await screen(w)).id, 'number');
+});
+
+test('a closed window, three phones waiting and another account are said plainly', async () => {
+  assert.equal((await screen(world({ ask: ok({ state: 'window-closed' }) }))).id, 'closed');
+  assert.equal((await screen(world({ ask: ok({ state: 'busy' }) }))).id, 'busy');
+  assert.equal((await screen(world({ ask: ok({ state: 'too-many-tries' }) }))).id, 'locked');
+  const other = world({ health: { status: 403, body: { code: 'other-account', error: 'x' } } });
+  assert.equal((await screen(other)).id, 'other-account');
+});
+
+test('phones off shows the sentence the computer sent, and it moves on when they are on again', async () => {
+  const off: Reply = { status: 503, body: { code: 'phones-off', error: 'Phones are off on your computer.' } };
+  const w = world({ health: [off, NOT_PAIRED] });
+  const first = await screen(w);
+  assert.equal(first.id, 'phones-off');
+  assert.equal(first.lead, 'Phones are off on your computer.');
+  assert.equal((await screen(w)).id, 'number');
+});
+
+test('an unreachable computer keeps the number and comes back', async () => {
+  const w = world({ claim: [{ status: 'closed' }, ok({ state: 'waiting' })] });
+  await screen(w);
+  assert.equal((await screen(w)).id, 'unreachable');
+  assert.equal((await screen(w)).number, '482913');
+  assert.equal((await screen(world({ health: { status: 'closed' } }))).id, 'unreachable');
+});
+
+test('a phone removed on the computer is told so and asks only when the person says', async () => {
+  const kept = new Map<string, string>();
+  await world({ health: IN }, { kept }).join.tick();
+  const w = world({}, { kept });
+  assert.equal((await screen(w)).id, 'removed');
+  assert.equal((await screen(w)).id, 'removed');
+  assert.deepEqual(w.sent, ['health', 'health']);
+  w.join.act('new-number');
+  assert.equal((await screen(w)).id, 'number');
+});
+
+test('a hub that is down is left to the app, not to these screens', async () => {
+  assert.deepEqual(await shown(world({ health: { status: 503, body: { error: 'Kage is not running' } } })), { kind: 'in' });
+});
+
+test('the app can hand a phone back after it was in', async () => {
+  const w = world({ health: [IN, NOT_PAIRED] });
+  await w.join.tick();
+  assert.equal(await w.join.shut(), true);
+  const state = w.join.state();
+  assert.equal(state.kind === 'screen' && state.screen.id, 'removed');
+  const fine = world({ health: IN });
+  await fine.join.tick();
+  assert.equal(await fine.join.shut(), false);
+  assert.deepEqual(fine.join.state(), { kind: 'in' });
+});
+
+test('it keeps asking only on screens the computer can change', async () => {
+  for (const [replies, polls] of [[{}, true], [{ health: { status: 503, body: { code: 'phones-off', error: 'x' } } }, true], [{ health: { status: 'closed' } }, true], [{ ask: ok({ state: 'window-closed' }) }, false], [{ claim: ok({ state: 'paired' }) }, true]] as const) {
+    const w = world(replies);
+    await w.join.tick();
+    assert.equal(w.join.polls(), polls, JSON.stringify(replies));
+  }
+  const paired = world({ claim: ok({ state: 'paired' }) });
+  await paired.join.tick();
+  await paired.join.tick();
+  assert.equal(paired.join.polls(), false);
+  const tab = world({}, { home: false });
+  await tab.join.tick();
+  assert.equal(tab.join.polls(), false);
+});

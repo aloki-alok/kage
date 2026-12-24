@@ -1,0 +1,108 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import type { PhoneView } from '../../../src/core/app-contract.ts';
+import { flowStep, justStarted, nudgeShows, runAction, type Local } from '../phone-flow.ts';
+
+const view = (more: Partial<PhoneView> = {}, state: PhoneView['pairing']['state'] = 'closed'): PhoneView => ({ on: true, wanted: true, address: 'https://box.tail1.ts.net:8444', pairing: { state, triesLeft: 5, waiting: [] }, phones: [], ...more });
+const phone = { id: 'a', name: 'iPhone', addedAt: 1, seenAt: 2 };
+const asking = (more: Partial<PhoneView> = {}): PhoneView => view({ ...more, pairing: { state: 'waiting', triesLeft: 5, waiting: [{ id: 'w', name: 'iPhone', login: 'sam@example.com', expiresAt: 9 }] } });
+
+const screenOf = (v: PhoneView, local: Local = justStarted) => {
+  const step = flowStep(v, local);
+  assert.equal(step.kind, 'setup');
+  return step.kind === 'setup' ? step : undefined!;
+};
+const id = (v: PhoneView, local?: Local) => screenOf(v, local).screen.id;
+
+test('phones off offers to start, and says why the last one did not work', () => {
+  assert.equal(id(view({ on: true, wanted: false })), 'intro');
+  assert.equal(screenOf(view({ wanted: false, problem: 'Phones are off. Kage is still removing its address from Tailscale.' })).note, 'Phones are off. Kage is still removing its address from Tailscale.');
+});
+
+test('no Tailscale on the computer is the install step', () => {
+  assert.equal(id(view({ on: false, reason: 'no-tailscale-app', problem: 'x' })), 'install');
+});
+
+test('a link from Tailscale is the step that allows a secure address', () => {
+  assert.equal(id(view({ link: 'https://login.tailscale.com/f/serve', problem: 'Tailscale did not open the address for phones.' })), 'secure');
+});
+
+test('any other refusal shows its own sentence', () => {
+  const step = screenOf(view({ on: false, problem: 'This computer is tagged in Tailscale, so it has no owner.' }));
+  assert.equal(step.screen.lead, 'This computer is tagged in Tailscale, so it has no owner.');
+  assert.equal(step.screen.main.do, 'check');
+});
+
+test('a port another program holds offers to replace exactly the port shown', () => {
+  const step = flowStep(view({ problem: 'It sends to local port 4242.', reason: 'route-held', heldPort: 4242 }), justStarted);
+  assert.deepEqual(step, { kind: 'replace', sentence: 'It sends to local port 4242.', port: 4242 });
+});
+
+test('a held port is offered even when phones are already listed', () => {
+  assert.equal(flowStep(view({ phones: [phone], problem: 'p', reason: 'route-held', heldPort: 7 }), justStarted).kind, 'replace');
+});
+
+test('on with no phone it resumes from what the server says', () => {
+  assert.equal(id(view()), 'get-tailscale');
+  assert.equal(id(view({}, 'no-phone')), 'open-kage');
+  assert.equal(screenOf(view({}, 'no-phone')).screen.code?.address, 'https://box.tail1.ts.net:8444');
+  assert.equal(id(asking()), 'type-number');
+  assert.equal(id(view({}, 'expired')), 'expired');
+  assert.equal(id(view({}, 'too-many-tries')), 'locked');
+  assert.equal(id(view({}, 'allowed')), 'get-tailscale');
+});
+
+test('a wrong number is said on the number screen', () => {
+  const screen = screenOf({ ...asking(), pairing: { ...asking().pairing, triesLeft: 4 } }, { ...justStarted, wrong: true }).screen;
+  assert.equal(screen.number?.problem, 'That number does not match. 4 tries left.');
+});
+
+test('allowing a phone says it is connected, then the list takes over', () => {
+  assert.equal(screenOf(view({}, 'allowed'), { ...justStarted, joined: 'iPhone' }).screen.title, 'Your iPhone is connected');
+  assert.equal(flowStep(view({ phones: [phone] }, 'allowed'), justStarted).kind, 'list');
+});
+
+test('adding another phone runs the steps again and can be left', () => {
+  const add = screenOf(view({ phones: [phone] }, 'allowed'), { ...justStarted, adding: true });
+  assert.equal(add.screen.id, 'get-tailscale');
+  assert.equal(add.screen.skippable, true);
+  assert.equal(screenOf(view()).screen.skippable, false);
+});
+
+test('an open window brings a reopened page back to the step, with phones already listed', () => {
+  assert.equal(id(view({ phones: [phone] }, 'no-phone')), 'open-kage');
+  assert.equal(id(asking({ phones: [phone] })), 'type-number');
+});
+
+test('a list still says what is wrong', () => {
+  const step = flowStep(view({ phones: [phone], on: false, problem: 'Tailscale is not running.' }), justStarted);
+  assert.deepEqual(step, { kind: 'list', problem: 'Tailscale is not running.' });
+});
+
+test('each button sends the right change', async () => {
+  const sent: unknown[] = [];
+  const change = async (verb: string, fields?: object) => { sent.push(fields ? [verb, fields] : verb); };
+  const local: Local[] = [];
+  const act = (action: Parameters<typeof runAction>[0], number?: string) => runAction(action, { view: view(), local: justStarted, change, set: next => local.push(next), open: url => sent.push(['open', url]), copy: text => sent.push(['copy', text]), ...(number && { number }) });
+  await act('start');
+  await act('check');
+  await act('skip-get');
+  await act('new-number');
+  await act('download');
+  await act('copy-address');
+  await act('done');
+  await act('add-another');
+  assert.deepEqual(sent, ['on', 'on', 'open', 'open', ['open', 'https://tailscale.com/download'], ['copy', 'https://box.tail1.ts.net:8444'], 'close']);
+  assert.equal(local.at(-1)?.adding, true);
+});
+
+test('the nudge shows only to someone with no phone who has not put it off', () => {
+  const off = view({ wanted: false });
+  const quiet = { dismissed: false, waitingOnSetup: false };
+  assert.equal(nudgeShows(off, quiet), true);
+  assert.equal(nudgeShows(off, { ...quiet, dismissed: true }), false);
+  assert.equal(nudgeShows(off, { ...quiet, waitingOnSetup: true }), false);
+  assert.equal(nudgeShows(view(), quiet), false);
+  assert.equal(nudgeShows(view({ wanted: false, phones: [phone] }), quiet), false);
+  assert.equal(nudgeShows(undefined, quiet), false);
+});

@@ -10,7 +10,7 @@ export type ComputerPairing =
   | { kind: 'locked' }
   | { kind: 'done'; device: string };
 
-export type ComputerFacts = Connection & { started: boolean; hasTailscaleOnPhone: boolean; phoneOnline: boolean; pairing: ComputerPairing; address: string };
+export type ComputerFacts = Connection & { started: boolean; hasTailscaleOnPhone: boolean; phoneOnline: boolean; pairing: ComputerPairing; address: string; said?: string | undefined };
 
 export type ComputerAction = 'start' | 'download' | 'open-tailscale' | 'sign-in' | 'reopen-sign-in' | 'cancel-sign-in' | 'open-approval' | 'allow-secure' | 'check' | 'skip-get' | 'copy-address' | 'allow' | 'done' | 'add-another' | 'new-number';
 
@@ -33,7 +33,7 @@ export type ComputerScreen = {
 type Draft = Omit<ComputerScreen, 'skippable' | 'done'>;
 
 const WHAT = 'Tailscale is a free app that connects your phone to this computer privately.';
-const DOWNLOAD = 'https://tailscale.com/download';
+export const DOWNLOAD = 'https://tailscale.com/download';
 const MINUTE = 60_000;
 const HALF_MINUTE = 30_000;
 
@@ -87,6 +87,7 @@ export function computerScreen(facts: ComputerFacts): ComputerScreen {
   const paired = facts.pairing.kind === 'done' ? facts.pairing.device : undefined;
   const skip = (draft: Draft, done: string[] = []) => ({ ...draft, done, skippable: true });
   if (!paired && !facts.started) return skip({ id: 'intro', title: 'Take Kage with you', lead: `Chat, answer and talk from your phone. ${WHAT} It is free for personal use.`, main: { label: 'Set up my phone', do: 'start' } });
+  if (facts.said) return skip({ id: 'said', title: 'Not ready yet', lead: facts.said, main: { label: 'Check again', do: 'check' } });
   if (facts.link !== 'ready') return skip((LINKS[facts.link] ?? LINKS.unknown)(facts.way));
   if (paired) return { id: 'connected', title: `Your ${paired} is connected`, lead: 'Open Kage from its home screen. This computer has to be awake.', main: { label: 'Done', do: 'done' }, other: { label: 'Add another phone', do: 'add-another' }, done: [], skippable: false };
   const computer = 'This computer is connected';
