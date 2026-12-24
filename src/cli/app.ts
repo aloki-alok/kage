@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { spawn, spawnSync } from 'node:child_process'
-import { existsSync, openSync } from 'node:fs'
+import { accessSync, chmodSync, constants, existsSync, openSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
@@ -8,7 +8,7 @@ import { appWindowCommand, CHROME_MAC } from '../core/app-window.ts'
 import { appRunner } from '../runtime/app-run.ts'
 import { appBridge } from '../runtime/app-bridge.ts'
 import { codeOf, ensureAppBuilt } from '../runtime/app-build.ts'
-import { appCandidates, askBridge, bridgesOf, endBridges, holdControl, portFree, rememberedPort, rememberPort, type Ask, type Told } from '../runtime/app-control.ts'
+import { appCandidates, askBridge, bridgesOf, endBridges, holdControl, portFree, rememberedPort, rememberPort, replaceOthers, type Ask, type Told } from '../runtime/app-control.ts'
 import { askSocket } from '../runtime/hub-client.ts'
 import { appToken, readOwnerKey } from '../runtime/owner-key.ts'
 import { DIR, HUB_LOG, SOCK, notRunning, settings } from './home.ts'
@@ -30,6 +30,16 @@ const PORT_TAKEN = `Another program holds port ${CONFIGURED}. Run kage config se
 const PORT_TAKEN_IN_APP = `Another program uses port ${CONFIGURED}, which Kage needs. Quit that program, then press Try again.`
 const portTaken = () => die(PORT_TAKEN, PORT_TAKEN_IN_APP)
 
+function closeFolder() {
+  const bits = statSync(DIR).mode
+  if (!(bits & 0o077)) return
+  try { chmodSync(DIR, bits & 0o700) } catch (e) {
+    if (bits & 0o022) die(`Other accounts can write to your Kage settings folder, and Kage could not close it: ${(e as Error).message}`, 'Other accounts can write to Kage’s settings folder. Close it to them, then press Try again.')
+    console.error(`kage app: could not close the settings folder to other accounts: ${(e as Error).message}`)
+  }
+}
+closeFolder()
+
 const ownEnv = (...keys: string[]) => Object.fromEntries(keys.flatMap(k => (process.env[k] ? [[k, process.env[k]]] : [])))
 
 type Answer = Awaited<ReturnType<typeof askBridge>>
@@ -47,8 +57,8 @@ const stale = (told: Told) => told.refused || told.code !== codeOf(HERE) || Bool
 const usable = (told: Answer) => Boolean(told && told !== 'silent' && !stale(told))
 
 async function retire(first: Told | 'silent') {
-  const suspects = bridgesOf(DIR, ['bridge'])
-  const told = first === 'silent' ? await ask('status', PATIENCE_MS) : first
+  const since = Date.now(), suspects = await bridgesOf(DIR, ['bridge'])
+  const told = first === 'silent' ? await ask('status', Math.max(QUICK_MS, PATIENCE_MS - (Date.now() - since))) : first
   if (!told) return false
   if (usable(told)) return told !== 'silent' && Boolean(told.port)
   if (told === 'silent') {
@@ -63,8 +73,17 @@ async function retire(first: Told | 'silent') {
   return false
 }
 
+function writableLog() {
+  try {
+    accessSync(DIR, constants.W_OK)
+    return openSync(LOG, 'a', 0o600)
+  } catch {
+    return die('Kage cannot write to its settings folder. Let your account write to it, then run kage app again.', 'Kage cannot write to its settings folder. Let your account write to it, then press Try again.')
+  }
+}
+
 async function startBridge() {
-  const log = openSync(LOG, 'a', 0o600)
+  const log = writableLog()
   const env = ownEnv('PATH', 'HOME', 'KAGE_ENV', 'USER', 'LANG', 'TMPDIR', 'SSH_AUTH_SOCK', 'CLAUDE_CONFIG_DIR', 'KAGE_APP_PORT', 'KAGE_APP_PORT_FROM')
   const child = spawn(process.execPath, [...process.execArgv, HERE, 'bridge'], { detached: true, stdio: ['ignore', log, log], env })
   child.unref()
@@ -130,7 +149,7 @@ async function open() {
 }
 
 async function stop() {
-  const suspects = bridgesOf(DIR, ['serve', 'bridge'])
+  const suspects = await bridgesOf(DIR, ['serve', 'bridge'])
   const told = await running()
   if (told && told !== 'silent' && !told.refused) {
     await ask('stop')
@@ -180,12 +199,13 @@ async function bridge() {
     if (ask === 'stop') setTimeout(quit, 50)
     return { code: options.code, port: serving?.port }
   }
-  const control = await holdControl(DIR, TOKEN, answer)
+  let control = await holdControl(DIR, TOKEN, answer)
   if (!control) return console.error('kage app: another bridge holds app.sock')
   function quit() { serving?.app.close(); control?.close(); process.exit(0) }
   process.once('SIGTERM', quit)
   process.once('SIGINT', quit)
-  await endBridges(DIR, ['serve'])
+  control = await replaceOthers(DIR, control, TOKEN, answer)
+  if (!control) return console.error('kage app: another bridge holds app.sock')
   serving = await listenSomewhere(options).catch((e: NodeJS.ErrnoException) => die(e.code === 'EADDRINUSE' ? PORT_TAKEN : `The app could not start: ${e.message}`))
   const { port } = serving
   try { rememberPort(DIR, port) } catch (e) { console.error(`kage app: could not remember port ${port}: ${(e as Error).message}`) }

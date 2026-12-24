@@ -1,6 +1,6 @@
-import { execFileSync } from 'node:child_process'
+import { execFile } from 'node:child_process'
 import { chmodSync, existsSync, readdirSync, readFileSync, readlinkSync, realpathSync, writeFileSync } from 'node:fs'
-import { createServer, type Socket } from 'node:net'
+import { createServer, type Server, type Socket } from 'node:net'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { APP_PORT } from '../core/app-contract.ts'
@@ -82,21 +82,48 @@ const linked = (path: string) => {
   try { return readlinkSync(path) } catch { return '' }
 }
 
-const quietly = (command: string, args: string[]) => {
-  try { return execFileSync(command, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() } catch { return '' }
+const LOOK_MS = 2_000
+
+const printed = (command: string, args: string[]) => new Promise<string>(done => {
+  const child = execFile(command, args, { encoding: 'utf8' }, (_, out) => { clearTimeout(late); done(String(out).trim()) })
+  const late = setTimeout(() => {
+    console.error(`kage app: ${command} gave no answer, so no process is ended on its word`)
+    child.kill('SIGKILL')
+    child.stdout?.destroy()
+    child.stderr?.destroy()
+    child.unref()
+    done('')
+  }, LOOK_MS)
+})
+
+const read = (path: string) => {
+  try { return readFileSync(path, 'utf8') } catch { return '' }
 }
 
-function writingTo(log: string): number[] {
-  if (HAS_PROC) return readdirSync('/proc').filter(n => /^\d+$/.test(n) && linked(`/proc/${n}/fd/1`) === log).map(Number)
-  return quietly('/usr/sbin/lsof', ['-t', '--', log]).split('\n').filter(Boolean).map(Number)
+const commandOf = (pid: string) => linked(`/proc/${pid}/cwd`) && read(`/proc/${pid}/cmdline`).split('\0').join(' ').trim()
+
+async function running(shape: RegExp): Promise<number[]> {
+  const found = HAS_PROC
+    ? readdirSync('/proc').filter(n => /^\d+$/.test(n) && shape.test(commandOf(n))).map(Number)
+    : (await printed('/bin/ps', ['-x', '-ww', '-o', 'pid=,command='])).split('\n').filter(line => shape.test(line.trim())).map(line => parseInt(line, 10))
+  return found.filter(pid => pid !== process.pid)
 }
 
-const commandOf = (pid: number) => HAS_PROC
-  ? linked(`/proc/${pid}/cwd`) && readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0').join(' ').trim()
-  : quietly('/bin/ps', ['-o', 'command=', '-p', String(pid)])
+const writes = (pid: string) => (parseInt(/flags:\s*([0-7]+)/.exec(read(`/proc/${pid}/fdinfo/1`))?.[1] ?? '0', 8) & 3) !== 0
 
-function holding(sock: string): number[] {
-  if (!HAS_PROC) return quietly('/usr/sbin/lsof', ['-t', '--', sock]).split('\n').filter(Boolean).map(Number)
+async function writingTo(log: string): Promise<number[]> {
+  if (HAS_PROC) return readdirSync('/proc').filter(n => /^\d+$/.test(n) && linked(`/proc/${n}/fd/1`) === log && writes(n)).map(Number)
+  const found: number[] = []
+  let pid = 0
+  for (const line of (await printed('/usr/sbin/lsof', ['-a', '-d', '1', '-F', 'pa', '--', log])).split('\n')) {
+    if (line.startsWith('p')) pid = Number(line.slice(1))
+    else if (line === 'aw' || line === 'au') found.push(pid)
+  }
+  return found
+}
+
+async function holding(sock: string): Promise<number[]> {
+  if (!HAS_PROC) return (await printed('/usr/sbin/lsof', ['-t', '--', sock])).split('\n').filter(Boolean).map(Number)
   const bound = readFileSync('/proc/net/unix', 'utf8').split('\n').filter(line => line.endsWith(` ${sock}`))
   const inodes = new Set(bound.map(line => `socket:[${line.trim().split(/\s+/)[6]}]`))
   const open = (pid: string) => { try { return readdirSync(`/proc/${pid}/fd`) } catch { return [] } }
@@ -109,10 +136,12 @@ function alive(pid: number) {
 
 type Mode = 'serve' | 'bridge'
 
-export function bridgesOf(dir: string, modes: readonly Mode[]): number[] {
-  const log = join(dir, 'app.log'), shape = new RegExp(`src/cli/app\\.ts (${modes.join('|')})$`)
-  const found = new Set([...holding(controlSock(dir)), ...existsSync(log) ? writingTo(realpathSync(log)) : []])
-  return [...found].filter(pid => pid !== process.pid && shape.test(commandOf(pid)))
+export async function bridgesOf(dir: string, modes: readonly Mode[]): Promise<number[]> {
+  const found = await running(new RegExp(`src/cli/app\\.ts (${modes.join('|')})$`))
+  if (!found.length) return []
+  const log = join(dir, 'app.log')
+  const [held, writing] = await Promise.all([holding(controlSock(dir)), existsSync(log) ? writingTo(realpathSync(log)) : Promise.resolve<number[]>([])])
+  return found.filter(pid => held.includes(pid) || writing.includes(pid))
 }
 
 function send(pid: number, signal: NodeJS.Signals) {
@@ -125,8 +154,19 @@ async function signalled(pids: number[], signal: NodeJS.Signals, waitMs: number)
   return pids.filter(alive)
 }
 
-export async function endBridges(dir: string, modes: readonly Mode[], suspects = bridgesOf(dir, modes)): Promise<number> {
-  const still = (pids: number[]) => { const now = bridgesOf(dir, modes); return pids.filter(pid => now.includes(pid)) }
-  const stuck = await signalled(still(suspects), 'SIGTERM', 2_000)
-  return (await signalled(still(stuck), 'SIGKILL', 1_000)).length
+export async function endBridges(dir: string, modes: readonly Mode[], suspects?: number[]): Promise<number> {
+  const still = async (pids: number[]) => {
+    if (!pids.length) return []
+    const now = await bridgesOf(dir, modes)
+    return pids.filter(pid => now.includes(pid))
+  }
+  const stuck = await signalled(await still(suspects ?? await bridgesOf(dir, modes)), 'SIGTERM', 2_000)
+  return (await signalled(await still(stuck), 'SIGKILL', 1_000)).length
+}
+
+export async function replaceOthers(dir: string, held: Server, token: string, answer: (ask: Ask) => Promise<Told>) {
+  await endBridges(dir, ['serve', 'bridge'])
+  if (existsSync(controlSock(dir))) return held
+  held.close()
+  return holdControl(dir, token, answer)
 }
