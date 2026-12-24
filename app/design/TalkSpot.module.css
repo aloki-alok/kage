@@ -19,3 +19,4 @@
 @media (max-width: 719px) { .float[data-corner$=left], .float[data-corner$=right] { left: 12px; right: 12px; } }
 .float[data-phone][data-corner] { top: auto; bottom: calc(var(--tab-h, env(safe-area-inset-bottom)) + var(--dock-h, 0px) + var(--s-2)); left: 12px; right: 12px; margin: 0 auto; touch-action: auto; cursor: auto; transition: bottom var(--spring-ms) var(--spring); }
 @media (prefers-reduced-motion: reduce) { .float { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .float[data-phone][data-corner] { transition: none; } }

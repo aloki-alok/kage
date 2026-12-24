@@ -17,3 +17,14 @@
   .stack:has(textarea:focus, input:not([type=checkbox], [type=radio], [type=file], [type=range]):focus) { --safe-b: 0px; }
   .stack:has(textarea:focus, input:not([type=checkbox], [type=radio], [type=file], [type=range]):focus) .root > nav { display: none; }
 }
+@media (prefers-reduced-motion: reduce) {
+  .page, .page::after { transition: opacity 150ms var(--ease); }
+  .page[data-role=under], .page[data-role=leaving] { transform: none; }
+  .page[data-role=under]::after { opacity: 0; }
+  .page[data-role=leaving] { opacity: 0; }
+  @starting-style {
+    .page[data-role=enter] { transform: none; opacity: 0; }
+    .page[data-role=back] { transform: none; }
+    .page[data-role=back]::after { opacity: 0; }
+  }
+}

@@ -13,3 +13,8 @@
 @media (pointer: coarse) and (max-height: 500px) {
   .tab { grid-auto-flow: column; justify-content: center; align-items: center; gap: var(--s-2); min-height: 44px; }
 }
+@media (prefers-reduced-motion: reduce) {
+  .icon, .count { transition: color 150ms var(--ease); }
+  .tab:active .icon { transform: none; }
+  @starting-style { .count { transform: none; } }
+}

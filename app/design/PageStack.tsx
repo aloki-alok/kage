@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode, type TransitionEvent } from 'react';
 import { stackLayers, type How } from './stack-layers.ts';
 import { useVisibleHeight } from './useVisibleHeight.ts';
+import { usePageFocus } from './usePageFocus.ts';
 import styles from './PageStack.module.css';
 
 export type StackPage = { key: string; node: ReactNode };
@@ -25,11 +26,12 @@ export function PageStack({ pages, how }: { pages: readonly StackPage[]; how: Ho
   const top = pages[pages.length - 1] ?? { key: '', node: null };
   const { left, how: moving, settle } = useLeft(top, how);
   useVisibleHeight();
-  const done = (event: TransitionEvent) => { if (event.target === event.currentTarget && event.propertyName === 'transform') settle(); };
+  const stack = usePageFocus(top.key, how);
+  const done = (event: TransitionEvent) => { if (event.target === event.currentTarget && (event.propertyName === 'transform' || event.propertyName === 'opacity')) settle(); };
   return (
-    <div className={styles.stack}>
+    <div ref={stack} className={styles.stack}>
       {stackLayers(top, left, moving).map(({ page, role }) => (
-        <div key={page.key} className={styles.page} data-role={role} inert={role === 'under' || role === 'leaving'} onTransitionEnd={done}>{page.node}</div>
+        <div key={page.key} data-page={page.key} className={styles.page} data-role={role} inert={role === 'under' || role === 'leaving'} onTransitionEnd={done}>{page.node}</div>
       ))}
     </div>
   );
