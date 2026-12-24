@@ -158,6 +158,7 @@ export function appTalk(o: Options) {
 
   async function handle(req: IncomingMessage, res: ServerResponse, step: TalkStep, params: URLSearchParams) {
     const body = await readBody(req, LONGEST_CLIP)
+    if (res.destroyed) return
     if (step === 'check') return res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(await checkHost(params.get('host')!, o.settings().talk.folder)))
     if (step === 'sample') { await sendSample(res, () => parts.sample(params.get('voice') as TalkVoice)); if (!live) idle.soon(); return }
     if (step === 'end') { if (live?.id === params.get('talk')) end(); return res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end('{}') }
@@ -171,5 +172,6 @@ export function appTalk(o: Options) {
     tell({ end: true })
     res.end()
   }
-  return { handle, close: () => { end(); idle.stop(); parts.close() } }
+  const stop = (id: string) => { if (live?.id === id) end() }
+  return { handle, stop, close: () => { end(); idle.stop(); parts.close() } }
 }
