@@ -49,6 +49,7 @@ const lines = {
     ...count > links.length && links.length ? [`• and ${count - links.length} more`] : [],
     ...count && more ? ['There may be more that I could not read.'] : [],
   ].join('\n'),
+  catchUpBlocked: (what: string, code: string) => `I could not look for ${what} sent while I was not connected: Slack said ${code}. Fix it with \`kage slack upgrade\` or \`kage slack save\`. I will not say this again until it has worked.`,
   limitLost: (lost: string[]) => `After the usage limit, ${lost.length} held message${lost.length === 1 ? '' : 's'} could not be resumed: ${lost.join(', ')}. Ask again in ${lost.length === 1 ? 'its thread' : 'their threads'}.`,
 }
 
@@ -78,7 +79,7 @@ const KINDS: Record<NoticeId, NoticeKind> = {
   smsOverCap: 'notice', smsAuthFailed: 'setup', smsReportUnposted: 'incident', smsReplyFailed: 'incident',
   afkP0: 'incident', afkHeld: 'notice', afkReplied: 'result', agentLoopStopped: 'incident', slackDown: 'incident',
   eventJobsPaused: 'setup', jobsOverBudget: 'notice', jobHookOff: 'setup', cronImportBad: 'setup', settingsUnplaced: 'setup', settingsRejected: 'setup',
-  updateNpmFailed: 'setup', releaseHeld: 'update', releaseStopped: 'incident', released: 'update', limitLost: 'incident', turnUnfinished: 'incident', jobEnded: 'result', missedMessages: 'incident',
+  updateNpmFailed: 'setup', releaseHeld: 'update', releaseStopped: 'incident', released: 'update', limitLost: 'incident', turnUnfinished: 'incident', jobEnded: 'result', missedMessages: 'incident', catchUpBlocked: 'setup',
   followEnded: 'result', followHeld: 'notice', followMissed: 'incident', followNote: 'notice',
 }
 

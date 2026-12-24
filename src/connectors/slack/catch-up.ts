@@ -1,129 +1,124 @@
-import type { WebClient } from '@slack/web-api'
-import { classify, type Ids } from '../../core/gate.ts'
-import { agentTag, type SlackMessage } from '../../core/slack-message.ts'
+import { classify } from '../../core/gate.ts'
+import { agentTag, SIDE_RE, type SlackMessage } from '../../core/slack-message.ts'
 import { saidAlways, saidUnderCard } from '../../core/yes-words.ts'
 import { tsAfter } from '../../core/thread-delta.ts'
 import { ownerLines } from '../../core/messages.ts'
 import { log } from '../../runtime/log.ts'
 import type { Inbox, Saved } from '../../runtime/store.ts'
+import { dmSince, tagsSince, NEEDS_PERSON, slackCode, sourceOf, type Found, type Read, type Reader } from './missed-read.ts'
 
-const HEARD_UP_TO = 'slack-heard-up-to'
 const TICK_MS = 60_000
 const SLEPT_MS = 3 * TICK_MS
 const OVERLAP_MS = 5 * 60_000
 const OLDEST_MS = 6 * 86_400_000
 const ACT_WITHIN_MS = 60 * 60_000
-const PAGE = 100
-const DM_PAGES = 5
-const DM_THREADS = 20
-const LOOKUPS = 20
+const LONGEST_BACKOFF_MS = 60 * 60_000
 const LINKS = 20
+const COMMAND = /^(?:stop(?: now)?|status)[\s.!]*$/i
 
-type Options = {
-  saved?: Saved; hub: Pick<Inbox, 'take' | 'has'>; bot: WebClient; user: WebClient; ids: Ids
+type Options = Reader & {
+  saved?: Saved; hub: Reader['hub'] & Pick<Inbox, 'take'>
   card(m: SlackMessage): string | undefined
   run(m: SlackMessage): Promise<void>
   notify(text: string): Promise<boolean>
 }
-type Found = { channel: string; ts: string; thread?: string; user?: string; link?: string; message?: SlackMessage }
+type Source = { name: string; what: string; read(o: Reader, since: string): Promise<Read>; checked: boolean; failures: number; retryAt: number }
 
-const sourceOf = (f: Found) => `slack:${f.channel}:${f.ts}`
-const msOf = (ts: string) => Number(ts) * 1000
+const markOf = (s: Source) => `slack-heard-up-to:${s.name}`
+const toldBlocked = (s: Source) => `slack-catch-up-blocked:${s.name}`
+const toldPartial = (s: Source) => `slack-catch-up-partial:${s.name}`
 
 function verdictOf(o: Options, m: SlackMessage): 'run' | 'tell' | 'skip' {
   const t = classify(m, o.ids, o.card(m))
   if (t.kind === 'drop') return 'skip'
-  const reply = !!m.thread_ts && m.thread_ts !== m.ts
-  const bare = (m.text ?? '').replace(agentTag(o.ids.bot, o.ids.name), '').trim()
-  return t.kind !== 'task' || (reply && (saidUnderCard(bare) || saidAlways(bare))) ? 'tell' : 'run'
+  const bare = (m.text ?? '').replace(agentTag(o.ids.bot, o.ids.name), '').trim().replace(SIDE_RE, '').replace(/^[,:\s]+/, '')
+  return t.kind !== 'task' || COMMAND.test(bare) || saidUnderCard(bare) || saidAlways(bare) ? 'tell' : 'run'
 }
 
-async function dmSince(o: Options, since: string): Promise<{ found: Found[]; more: boolean }> {
-  const channel = o.ids.botDm
-  const top: SlackMessage[] = []
-  let cursor: string | undefined, pages = 0
-  do {
-    const r = await o.bot.conversations.history({ channel, limit: PAGE, ...(cursor && { cursor }) })
-    top.push(...(r.messages ?? []) as SlackMessage[])
-    cursor = r.response_metadata?.next_cursor || undefined
-  } while (cursor && ++pages < DM_PAGES && tsAfter(top.at(-1)?.ts ?? '0', since))
-  const threads = top.filter(m => tsAfter((m as { latest_reply?: string }).latest_reply ?? '0', since))
-  const replies: SlackMessage[] = []
-  for (const parent of threads.slice(0, DM_THREADS)) {
-    const r = await o.bot.conversations.replies({ channel, ts: parent.ts, oldest: since, limit: PAGE })
-    replies.push(...((r.messages ?? []) as SlackMessage[]).filter(m => m.ts !== parent.ts))
-  }
-  const found = [...top, ...replies].filter(m => m.user === o.ids.owner && tsAfter(m.ts, since)).map(m => ({ channel, ts: m.ts, user: m.user, message: { ...m, channel } }))
-  return { found, more: threads.length > DM_THREADS || (!!cursor && tsAfter(top.at(-1)?.ts ?? '0', since)) }
-}
+const linkOf = (o: Options, f: Found): Promise<string> => f.link ? Promise.resolve(f.link)
+  : o.bot.chat.getPermalink({ channel: f.message.channel, message_ts: f.message.ts }).then(r => r.permalink ?? '', e => { log('slack catch-up got no link for a message', slackCode(e) ?? e); return '' })
 
-async function mentionsSince(o: Options, since: string): Promise<{ found: Found[]; more: boolean }> {
-  const r = await o.user.search.messages({ query: `<@${o.ids.bot}>`, sort: 'timestamp', sort_dir: 'desc', count: PAGE })
-  const matches = r.messages?.matches ?? []
-  const found = matches.flatMap(x => x.ts && x.channel?.id && x.user !== o.ids.bot && tsAfter(x.ts, since)
-    ? [{ channel: x.channel.id, ts: x.ts, user: x.user, link: x.permalink, thread: /[?&]thread_ts=([\d.]+)/.exec(x.permalink ?? '')?.[1] }] : [])
-  return { found, more: matches.length === PAGE && tsAfter(matches.at(-1)?.ts ?? '0', since) }
-}
-
-async function read(o: Options, f: Found): Promise<SlackMessage | undefined> {
-  const r = await o.user.conversations.replies({ channel: f.channel, ts: f.thread ?? f.ts, oldest: f.ts, latest: f.ts, inclusive: true, limit: 2 })
-  const m = (r.messages as SlackMessage[] | undefined)?.find(x => x.ts === f.ts)
-  return m && { ...m, channel: f.channel }
-}
-
-async function linkOf(o: Options, f: Found): Promise<string> {
-  return f.link ?? o.bot.chat.getPermalink({ channel: f.channel, message_ts: f.ts }).then(r => r.permalink ?? '', () => '')
-}
-
-async function sweep(o: Options, from: number) {
-  const since = (Math.max(from, Date.now() - OLDEST_MS) / 1000).toFixed(6)
-  const looked = await Promise.allSettled([dmSince(o, since), mentionsSince(o, since)])
-  const got = looked.flatMap(r => r.status === 'fulfilled' ? [r.value] : [])
-  const found = new Map(got.flatMap(g => g.found).reverse().map(f => [sourceOf(f), f]))
+async function act(o: Options, found: Found[]): Promise<Found[]> {
+  const once = new Map(found.toReversed().map(f => [sourceOf(f.message), f]))
   const missed: Found[] = []
-  let lookups = 0
-  for (const f of [...found.values()].sort((a, b) => tsAfter(a.ts, b.ts) ? 1 : -1)) {
-    if (o.hub.has(sourceOf(f))) continue
-    const fresh = Date.now() - msOf(f.ts) <= ACT_WITHIN_MS
-    const message = f.message ?? (fresh && lookups++ < LOOKUPS ? await read(o, f).catch(e => { log('slack catch-up could not read a message, so the owner gets its link', e?.data?.error ?? e); return undefined }) : undefined)
-    const listed = f.user === o.ids.owner || o.ids.teammates.includes(f.user ?? '')
-    const verdict = message ? verdictOf(o, message) : listed ? 'tell' : 'skip'
-    if (verdict === 'run' && fresh) await o.run({ ...message!, caughtUp: true })
-    else if (verdict !== 'skip') missed.push(f)
+  for (const f of [...once.values()].sort((a, b) => tsAfter(a.message.ts, b.message.ts) ? 1 : -1)) {
+    if (o.hub.has(sourceOf(f.message))) continue
+    const verdict = verdictOf(o, f.message)
+    if (verdict === 'skip') continue
+    if (verdict === 'run' && !f.answered && Date.now() - Number(f.message.ts) * 1000 <= ACT_WITHIN_MS) await o.run({ ...f.message, caughtUp: true })
+    else missed.push(f)
   }
-  const more = from < Date.now() - OLDEST_MS || got.some(g => g.more)
-  if (missed.length || more) {
-    const links = await Promise.all(missed.slice(-LINKS).map(f => linkOf(o, f)))
-    void o.notify(ownerLines.missedMessages(links.filter(Boolean), missed.length, more))
-    for (const f of missed) o.hub.take(sourceOf(f), 'slack', null)
+  if (once.size) log(`slack catch-up: ${once.size} found, ${missed.length} left for the owner`)
+  return missed
+}
+
+async function tell(o: Options, store: Saved, missed: Found[], partial: Source[]) {
+  const unsaid = partial.filter(s => !store.load(toldPartial(s)))
+  if (!missed.length && !unsaid.length) return
+  const links = await Promise.all(missed.slice(-LINKS).map(f => linkOf(o, f)))
+  void o.notify(ownerLines.missedMessages(links.filter(Boolean), missed.length, !!unsaid.length))
+  for (const s of unsaid) store.save(toldPartial(s), true)
+  for (const f of missed) o.hub.take(sourceOf(f.message), 'slack', null)
+}
+
+function failed(o: Options, store: Saved, s: Source, e: unknown) {
+  const code = slackCode(e)
+  log(`slack catch-up could not read ${s.what}`, code ?? e)
+  s.retryAt = Date.now() + Math.min(TICK_MS * 2 ** s.failures++, LONGEST_BACKOFF_MS)
+  if (!code || !NEEDS_PERSON.has(code) || store.load(toldBlocked(s))) return
+  void o.notify(ownerLines.catchUpBlocked(s.what, code))
+  store.save(toldBlocked(s), true)
+}
+
+async function sweep(o: Options, store: Saved, due: Source[], sameGap: () => boolean) {
+  const started = Date.now()
+  const reads = await Promise.all(due.map(async source => {
+    const mark = store.load(markOf(source))
+    if (typeof mark !== 'number') return { source, found: [], partial: false }
+    const from = mark - OVERLAP_MS, oldest = started - OLDEST_MS
+    try {
+      const r = await source.read(o, (Math.max(from, oldest) / 1000).toFixed(6))
+      return { source, found: r.found, partial: r.more || from < oldest }
+    } catch (error) { return { source, found: [], partial: false, error } }
+  }))
+  await tell(o, store, await act(o, reads.flatMap(r => r.found)), reads.filter(r => r.partial).map(r => r.source))
+  for (const r of reads) {
+    if ('error' in r) { failed(o, store, r.source, r.error); continue }
+    r.source.failures = 0
+    store.save(toldBlocked(r.source), false)
+    if (!r.partial) store.save(toldPartial(r.source), false)
+    store.save(markOf(r.source), started)
+    r.source.checked = sameGap()
   }
-  if (found.size) log(`slack catch-up: ${found.size} found, ${missed.length} left for the owner`)
-  for (const r of looked) if (r.status === 'rejected') throw r.reason
 }
 
 export function startCatchUp(o: Options) {
-  let up = false, checked = false, gap = 0, ticked = Date.now(), running: Promise<void> | undefined
   const saved = o.saved
   if (!saved) return { connected() {}, lost() {} }
-  async function check(store: Saved) {
-    const opened = gap, started = Date.now()
-    const upTo = store.load(HEARD_UP_TO)
-    if (typeof upTo === 'number') await sweep(o, upTo - OVERLAP_MS)
-    if (opened !== gap) return
-    checked = true
-    store.save(HEARD_UP_TO, started)
+  const source = (name: string, what: string, read: Source['read']): Source => ({ name, what, read, checked: false, failures: 0, retryAt: 0 })
+  const sources = [source('dm', 'the DM with me', dmSince), source('tags', 'tags of me', tagsSince)]
+  let up = false, running = false, gap = 0, ticked = Date.now(), started = -Infinity, later: NodeJS.Timeout | undefined
+  const reopen = () => { gap++; for (const s of sources) s.checked = false }
+  function catchUp(store: Saved) {
+    const due = sources.filter(s => !s.checked && s.retryAt <= Date.now())
+    if (!up || running || later || !due.length) return
+    const wait = Math.min(started + TICK_MS - Date.now(), TICK_MS)
+    if (wait > 0) { later = setTimeout(() => { later = undefined; catchUp(store) }, wait); later.unref(); return }
+    const opened = gap
+    started = Date.now()
+    running = true
+    void sweep(o, store, due, () => opened === gap).catch(e => log('slack catch-up failed', slackCode(e) ?? e)).finally(() => { running = false; catchUp(store) })
   }
-  const catchUp = () => void (running ??= check(saved).catch(e => log('slack catch-up failed', (e as { data?: { error?: string } }).data?.error ?? e)).finally(() => { running = undefined }))
   setInterval(() => {
     const now = Date.now()
-    if (now - ticked > SLEPT_MS) { checked = false; gap++ }
+    if (now - ticked > SLEPT_MS) reopen()
     ticked = now
     if (!up) return
-    if (!checked) return catchUp()
-    saved.save(HEARD_UP_TO, now)
+    for (const s of sources) if (s.checked) saved.save(markOf(s), now)
+    catchUp(saved)
   }, TICK_MS).unref()
   return {
-    connected() { up = true; catchUp() },
-    lost() { up = false; checked = false; gap++ },
+    connected() { up = true; reopen(); catchUp(saved) },
+    lost() { up = false; reopen() },
   }
 }

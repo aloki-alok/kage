@@ -49,6 +49,7 @@ export type Hub = {
   channelPost?(post: ChannelPost): void
   channelCatchUp?(history: ChannelHistory): void
   channelGap?(): void
+  sessionThreads?(chat: string): string[]
   posted(): string
   sessionOf?(c: Conversation, lane: Lane): SessionNow | undefined
 } & Inbox
@@ -253,7 +254,7 @@ async function triaged(k: Slack, m: SlackMessage, t: TaskTrigger, thread: string
 
 function taggedCardAnswer(k: Slack, m: SlackMessage, t: TaskTrigger): boolean {
   const { o, ids } = k
-  if (m.user !== ids.owner || m.channel === ids.botDm || !m.thread_ts || m.thread_ts === m.ts || m.fromSocket || m.caughtUp || t.side || t.agent) return false
+  if (m.user !== ids.owner || m.channel === ids.botDm || !m.thread_ts || m.thread_ts === m.ts || m.fromSocket || t.side || t.agent) return false
   const said = o.hub.threadVerdict?.(m.channel, m.thread_ts, t.text, true)
   if (said) k.react(m.channel, m.ts, said === 'allow' ? 'white_check_mark' : 'x')
   return !!said
