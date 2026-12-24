@@ -8,9 +8,9 @@ import { readSettings, updateSecrets } from '../runtime/config-files.ts'
 const TEN_MINUTES = 600_000
 const NAMES: readonly string[] = ['github', 'browser', 'email', 'voice', 'siri', 'whatsapp', 'meeting', 'sms', 'slack', 'google']
 const PROVIDER_NAMES: Record<OAuthProvider, string> = { slack: 'Slack', google: 'Google' }
-const IGNORED = { refused: 'This sign-in did not start in Kage, so Kage ignored it.' }
+const UNKNOWN = { refused: 'Kage has no sign-in waiting for this page, so this page changed nothing. Kage forgets a sign-in when it restarts, after ten minutes, and once it is used. Go back to Kage. If the account is not connected, press Try again.' }
 
-type Flow = { envFile: string; now?: () => number; ttlMs?: number; fetch?: typeof fetch; endpoints?: Record<OAuthProvider, Endpoints & { token: string }>; github?: { start: () => Promise<Started> }; connected?: (provider: OAuthProvider) => void; troubled?: (provider: OAuthProvider) => boolean }
+type Flow = { envFile: string; now?: () => number; ttlMs?: number; fetch?: typeof fetch; endpoints?: Record<OAuthProvider, Endpoints & { token: string }>; github?: { start: () => Promise<Started> }; githubInstall?: () => string | undefined; connected?: (provider: OAuthProvider) => void; troubled?: (provider: OAuthProvider) => boolean }
 type Pending = { provider: OAuthProvider; state: string; verifier: string; redirect: string; until: number }
 type Started = { url: string } | { unsupported: string } | { refused: string }
 type Finished = { connector: OAuthProvider; state: 'on' | 'unset' } | { refused: string }
@@ -22,7 +22,10 @@ export function connectFlow(o: Flow) {
 
   function start(connector: unknown, redirect: unknown): Started | Promise<Started> {
     if (typeof connector !== 'string' || !NAMES.includes(connector)) return { refused: `Kage cannot connect ${String(connector)}.` }
-    if (connector === 'github') return o.github ? o.github.start() : { refused: 'this hub cannot set up GitHub' }
+    if (connector === 'github') {
+      const install = o.githubInstall?.()
+      return install ? { url: install } : o.github ? o.github.start() : { refused: 'this hub cannot set up GitHub' }
+    }
     const provider = providerOf(connector)
     if (!provider) return { unsupported: unsupportedReason(connector) ?? `${connector} has no sign-in.` }
     if (typeof redirect !== 'string' || !isRedirect(redirect)) return { refused: 'The sign-in must come back to the Kage app on this Mac.' }
@@ -46,7 +49,7 @@ export function connectFlow(o: Flow) {
 
   async function finish(got: { state?: string; code?: string; error?: string }): Promise<Finished> {
     const p = got.state ? pending.get(got.state) : undefined
-    if (!p || p.until <= now()) return IGNORED
+    if (!p || p.until <= now()) return UNKNOWN
     pending.delete(p.state)
     const verdict = callbackVerdict(p, got)
     if ('refused' in verdict) return verdict

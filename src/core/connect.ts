@@ -5,7 +5,7 @@ import { smsProvider } from './sms.ts'
 export const PORTS = { voice: 8787, github: 8789, meeting: 8790, browser: 8791, sms: 8793, siri: 8794 } as const
 
 export type ConnectorName = 'github' | 'browser' | 'email' | 'voice' | 'siri' | 'whatsapp' | 'meeting' | 'sms' | 'slack' | 'google'
-type ConnectorState = { state: 'on' } | { state: 'off' } | { state: 'trouble'; reason: string } | { state: 'unset'; missing: string[]; partial: boolean }
+type ConnectorState = { state: 'on' } | { state: 'off' } | { state: 'trouble'; reason: string } | { state: 'waiting'; reason: string } | { state: 'unset'; missing: string[]; partial: boolean }
 type Trouble = Partial<Record<ConnectorName, string>>
 
 const need = (settings: [string, unknown][], turnedOff = false): ConnectorState => {
@@ -36,6 +36,31 @@ function connectorStatesOf({ config, secrets }: { config: Config; secrets: Secre
   }
 }
 
+type LiveFacts = { tunnelUp?: boolean; voiceHeard?: boolean; chromeConnected?: boolean; githubInstalls?: number }
+
+const AT_RESTART = 'Saved. Kage starts it by itself once no task is running.'
+
+function voiceAddress(config: Config, tunnelUp: boolean | undefined) {
+  const route = `http://127.0.0.1:${config.connectors?.voice?.port || PORTS.voice}/`
+  return tunnelUp !== false && config.tunnel?.provider === 'tailscale' && (config.tunnel.targets ?? []).some(t => t.startsWith(route))
+}
+
+const NOT_LIVE: Partial<Record<ConnectorName, (config: Config, f: LiveFacts) => string | false>> = {
+  browser: (_, f) => f.chromeConnected === false && 'Chrome is not connected now. Open Chrome, or open Settings and press Pair Chrome again.',
+  voice: (config, f) => !f.voiceHeard && !voiceAddress(config, f.tunnelUp) && 'Calls have no public address from Kage, so they may not arrive. Open Settings and press Open under Public address.',
+  github: (_, f) => f.githubInstalls === 0 && 'The GitHub app is not installed on any account yet. Press Install on GitHub.',
+}
+
+export function liveStates(now: Record<ConnectorName, ConnectorState>, o: { boot: Record<ConnectorName, ConnectorState>; config: Config; facts: LiveFacts }): Record<ConnectorName, ConnectorState> {
+  const states = { ...now }
+  for (const name of Object.keys(now) as ConnectorName[]) {
+    if (now[name].state !== 'on') continue
+    const reason = o.boot[name].state !== 'on' ? AT_RESTART : NOT_LIVE[name]?.(o.config, o.facts)
+    if (reason) states[name] = { state: 'waiting', reason }
+  }
+  return states
+}
+
 const smsKeys = (sms: NonNullable<Config['connectors']>['sms'], secrets: Secrets): [string, unknown][] => smsProvider(sms) === 'twilio'
   ? [['connectors.sms.accountSid', sms?.accountSid], ['twilioAuthToken', secrets.twilioAuthToken]]
   : [['connectors.sms.telnyxPublicKey', sms?.telnyxPublicKey], ['telnyxApiKey', secrets.telnyxApiKey]]
@@ -47,7 +72,7 @@ const and = (names: string[]) => names.length < 2 ? names.join('') : `${names.sl
 
 export function connectorStep(name: ConnectorName, s: ConnectorState): string {
   if (s.state === 'on') return ''
-  if (s.state === 'trouble') return s.reason
+  if (s.state === 'trouble' || s.state === 'waiting') return s.reason
   if (s.state === 'off') return `run kage connector on ${name} to turn it back on`
   if (SIGNED_IN.includes(name)) return `connect it from the Kage app, or in docs/settings.md, "${DOCS[name]}"`
   if (WALKED.includes(name)) return `run kage connector on ${name}`
@@ -86,7 +111,7 @@ export function connectorRows(states: ReturnType<typeof connectorStates>, secret
     const fields = name === 'sms' && provider ? (KEY_FIELDS.sms ?? []).filter(f => f.key.toLowerCase().startsWith(provider)) : KEY_FIELDS[name] ?? []
     const offered = state.state === 'unset' && secrets ? fields.filter(f => !secretAtPath(secrets, f.key)) : []
     return {
-      name, state: state.state, ...(state.state === 'unset' && { missing: state.missing }), ...(state.state === 'trouble' && { reason: state.reason }), step: connectorStep(name, state), ...(offered.length && { keys: offered }),
+      name, state: state.state, ...(state.state === 'unset' && { missing: state.missing }), ...((state.state === 'trouble' || state.state === 'waiting') && { reason: state.reason }), step: connectorStep(name, state), ...(offered.length && { keys: offered }),
     }
   })
 }

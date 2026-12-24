@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { connectConnector, connectLabel, connectorNote, connectorSections, guidanceOf, readConnectors, rowEnd, stateWord } from '../connectors.ts'
+import { connectConnector, connectLabel, connectorNote, connectorSections, disconnectAsk, guidanceOf, readConnectors, rowEnd, stateWord } from '../connectors.ts'
 
 test('each connector shows one state from its setup and its health, carrying the hub next step when a row needs one', () => {
   const setup = { rows: [
@@ -132,4 +132,26 @@ test('Google says coming soon in its note until it is on', () => {
 test('the hub row passes can through to the view', () => {
   const got = readConnectors({ rows: [{ name: 'whatsapp', state: 'on', can: 'link' }, { name: 'sms', state: 'unset', can: 'bogus' }] }, { rows: [] })
   assert.deepEqual(got.map(c => [c.name, c.can]), [['sms', undefined], ['whatsapp', 'link']])
+})
+
+test('disconnect asks first and says what is lost', () => {
+  assert.deepEqual(disconnectAsk({ name: 'github', title: 'GitHub' }), { title: 'Disconnect GitHub?', lose: 'Kage deletes the keys of its GitHub app, so tags on GitHub stop reaching it. To connect again you set up a new app. The old app stays on GitHub until you delete it there.' })
+  assert.deepEqual(disconnectAsk({ name: 'google', title: 'Google' }), { title: 'Disconnect Google?', lose: 'Kage forgets this sign-in, so it can no longer read your mail or calendar, and work that reads them stops. The grant stays in your Google account until you remove it at myaccount.google.com/permissions.' })
+  assert.deepEqual(disconnectAsk({ name: 'linear', title: 'Linear' }), { title: 'Disconnect Linear?', lose: 'Work that uses Linear stops until you connect it again.' })
+})
+
+test('a connector that waits reads as not live yet with its next step, never as on or off', () => {
+  const setup = { rows: [{ name: 'voice', state: 'waiting', step: 'Saved. Kage starts it by itself once no task is running.' }, { name: 'google', state: 'waiting', step: 'x', can: 'disconnect' }, { name: 'github', state: 'waiting', step: 'y', can: 'install' }] }
+  const views = readConnectors(setup, { rows: [{ name: 'voice', on: false }] })
+  assert.deepEqual(views.map(v => [v.name, v.state]), [['github', 'waiting'], ['google', 'waiting'], ['voice', 'waiting']])
+  assert.equal(guidanceOf(views[2]!), 'Saved. Kage starts it by itself once no task is running.')
+  assert.equal(stateWord('google', 'waiting', 'Not live yet'), 'Not live yet')
+  assert.deepEqual(rowEnd(views[0]!), { button: { label: 'Install on GitHub', action: 'install' } })
+  assert.equal(connectorNote('google', 'waiting'), 'Reads mail and calendar. Never sends.')
+  assert.equal(connectorNote('voice', 'waiting'), 'Calls do not arrive. Kage would answer out loud.')
+})
+
+test('a connector that should run and keeps failing to start has trouble, it is not Off', () => {
+  const views = readConnectors({ rows: [{ name: 'siri', state: 'on' }] }, { rows: [{ name: 'siri', on: false, failedLastHour: 1, lastFailure: 'siri could not listen: port in use' }] })
+  assert.deepEqual(views.map(v => [v.state, v.problem]), [['trouble', 'siri could not listen: port in use']])
 })

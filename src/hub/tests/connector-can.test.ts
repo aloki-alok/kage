@@ -35,3 +35,9 @@ test('WhatsApp offers Link again only when the bridge answers and its session is
   assert.equal(canOf([row('whatsapp', 'on')], wa(undefined, false)).whatsapp, undefined)
   assert.equal(canOf([row('whatsapp', 'unset')], wa('SCAN_QR_CODE')).whatsapp, undefined)
 })
+
+test('a connector that waits to start can still be disconnected, and a GitHub app with no installation offers the install', () => {
+  const facts = { slackApp: true, googleApp: true, githubReady: true, whatsapp: undefined }
+  assert.deepEqual(canOf([row('github', 'waiting'), row('google', 'waiting')], facts), { github: 'disconnect', google: 'disconnect' })
+  assert.deepEqual(canOf([row('github', 'waiting')], { ...facts, githubInstalls: 0 }), { github: 'install' })
+})

@@ -374,3 +374,15 @@ test('the owner tag is remembered across a restart, and a comment that fails tel
     assert.match(t.told.at(-1)!, /could not post on acme\/app#83/)
   } finally { t.gh.close() }
 })
+
+test('the connector counts where its app is installed, and says nothing until it has listed them', async () => {
+  const t = await setup()
+  try {
+    await t.send(installed('suspend', 41, 'me'), 'installation')
+    assert.equal(t.gh.installations(), 0)
+    await t.send(installed('unsuspend', 41, 'me'), 'installation')
+    assert.equal(t.gh.installations(), 1)
+  } finally { t.gh.close() }
+  const down = await setup(0, 100, openStore(':memory:'), 99)
+  try { assert.equal(down.gh.installations(), undefined) } finally { down.gh.close() }
+})

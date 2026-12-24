@@ -12,10 +12,12 @@ type Seen = { reached: boolean; code?: number; status?: string }
 const tunnelUp = () => { const bin = tailscaleBin(), ts = bin ? tailscaleState(bin) : undefined; return !!(ts?.running && ts.funnel && ts.dns) }
 const ghLoggedIn = () => new Promise<boolean>(done => { execFile('gh', ['auth', 'status'], { timeout: 10_000 }, err => done(!err)) })
 
-export function connectorFacts(o: { envFile: string; waha: Waha; now?: () => number }) {
+type Live = { chrome?: () => boolean | undefined; github?: () => number | undefined; voiceHeard?: () => boolean }
+
+export function connectorFacts(o: { envFile: string; waha: Waha; now?: () => number } & Live) {
   const now = o.now ?? Date.now
   let checkedAt = -Infinity, refreshing = false
-  let tunnel = false, gh = false, whatsapp: Seen | undefined
+  let tunnel: boolean | undefined, gh = false, whatsapp: Seen | undefined
 
   async function refreshWhatsapp() {
     whatsapp = o.waha ? await wahaSeen(o.waha.url, o.waha.key, 3_000) : undefined
@@ -37,8 +39,12 @@ export function connectorFacts(o: { envFile: string; waha: Waha; now?: () => num
     return {
       slackApp: oauthApp(o.envFile, 'slack') !== undefined,
       googleApp: oauthApp(o.envFile, 'google') !== undefined,
-      githubReady: tunnel && (!!login || gh),
+      githubReady: !!tunnel && (!!login || gh),
       whatsapp,
+      tunnelUp: tunnel,
+      chromeConnected: o.chrome?.(),
+      githubInstalls: o.github?.(),
+      voiceHeard: o.voiceHeard?.() ?? false,
     }
   }
 

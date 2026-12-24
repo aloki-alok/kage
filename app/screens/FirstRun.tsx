@@ -72,7 +72,7 @@ function useConnections(preview: boolean) {
       const got = await fetchConnectors();
       if (!got) continue;
       setList(got);
-      if (got.some(c => c.name === id && c.state === 'on')) {
+      if (got.some(c => c.name === id && (c.state === 'on' || c.state === 'waiting'))) {
         setConns(c => ({ ...c, [id]: 'on' }));
         return;
       }
