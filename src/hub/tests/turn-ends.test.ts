@@ -11,11 +11,13 @@ const task = (ts: string, o: Partial<Task> = {}, channel = 'C0TEST1'): Task => (
 function hub(posted = '') {
   const marks: string[] = [], said: string[] = [], told: string[] = []
   const mark = (name: string) => (t: Task) => { marks.push(`${name} ${t.origin.ts}`) }
+  const ran: string[] = []
   const ends = turnEnds({
+    jobRan: (id, ok) => ran.push(`${id} ${ok}`),
     marks: { seen: mark('seen'), cut: mark('cut'), stopped: mark('stopped') }, posted: () => posted,
     say: (t, text) => said.push(`${t.meta.thread_ts} ${text}`), tellOwner: text => told.push(text),
   })
-  return { ends, marks, said, told }
+  return { ends, marks, said, told, ran }
 }
 
 test('a finished turn nobody answered is marked seen', () => {
@@ -69,4 +71,12 @@ test('a turn that cannot resume says so: cut off twice, too old, no session, or 
   assert.deepEqual([resumed, h.marks], [[], ['cut 6.000', 'cut 7.000', 'cut 8.000', 'cut 9.000']])
   assert.match(h.said.join('\n'), /restarted while I was working/)
   assert.match(h.said.join('\n'), /restarted before I read it/)
+})
+
+test('a job run counts as good when its turn ends and bad when it is cut, but not when the owner stopped it', () => {
+  const h = hub(), run = task('', { scheduled: true, job: 'abc' })
+  h.ends.ended([run])
+  h.ends.cut([run], 'failed')
+  h.ends.cut([run], 'stopped')
+  assert.deepEqual(h.ran, ['abc true', 'abc false'])
 })

@@ -46,6 +46,7 @@ const cases: [string, string][] = [
   [L.releaseHeld('abcdef1234', 'ci.yml on abcdef1 is not green (completed failure)'), 'Kage did not release abcdef1, which ran 24 hours on this hub: ci.yml on abcdef1 is not green (completed failure). It checks again every hour.'],
   [L.releaseStopped('tag exists'), "Kage's release stopped part way: tag exists."],
   [L.released('0.4.4', 'https://x.test/r'), 'Released Kage v0.4.4. <https://x.test/r|Release notes>'],
+  [L.jobEnded('a1', '#ops', '2026-12-17'), 'Job a1 in #ops reached its end date (2026-12-17), so it will not run again.'],
   [L.turnUnfinished('#a', 'I did not finish this.'), '#a: I did not finish this.'],
   [L.limitLost(['#a']), 'After the usage limit, 1 held message could not be resumed: #a. Ask again in its thread.'],
   [L.limitLost(['#a', '#b']), 'After the usage limit, 2 held messages could not be resumed: #a, #b. Ask again in their threads.'],

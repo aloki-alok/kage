@@ -9,7 +9,7 @@ import { cutLine, type Cut } from '../core/unfinished.ts'
 import type { RunnerCause } from '../core/runner-health.ts'
 
 type Marks = { seen: (t: Task) => void; cut: (t: Task) => void; stopped: (t: Task) => void }
-type Options = { marks: Marks; posted: () => string; say: (t: Task, text: string) => void; tellOwner: (text: string) => void }
+type Options = { jobRan: (id: string, ok: boolean) => void; marks: Marks; posted: () => string; say: (t: Task, text: string) => void; tellOwner: (text: string) => void }
 
 type Resume = { known: (key: string) => boolean; send: (key: string, t: Task) => string }
 
@@ -24,8 +24,10 @@ export function turnEnds(o: Options) {
     if (answersInThread(t)) o.say(t, line)
     else o.tellOwner(ownerLines.turnUnfinished(t.meta.place, line))
   }
+  const jobs = (tasks: Task[], ok: boolean) => { for (const t of tasks) if (t.job) o.jobRan(t.job, ok) }
   const cut = (tasks: Task[], why: Cut, cause?: RunnerCause) => {
     const told = new Set<string>()
+    if (why !== 'stopped') jobs(tasks, false)
     for (const t of tasks.filter(asked)) {
       if (answersInThread(t)) o.marks[why === 'stopped' ? 'stopped' : 'cut'](t)
       tell(t, why, cause, told)
@@ -40,6 +42,9 @@ export function turnEnds(o: Options) {
         else if (to.send(key, { ...task, content: RESUME_NOTE, resumed: true, replayed: true }) === 'failed') cut([task], 'restarted')
       }
     },
-    ended(tasks: Task[]) { for (const t of unanswered(tasks, o.posted())) if (answersInThread(t)) o.marks.seen(t) },
+    ended(tasks: Task[]) {
+      jobs(tasks, true)
+      for (const t of unanswered(tasks, o.posted())) if (answersInThread(t)) o.marks.seen(t)
+    },
   }
 }

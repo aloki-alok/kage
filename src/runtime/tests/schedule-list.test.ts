@@ -57,3 +57,14 @@ test('an unanswered follow-up shows the source and stops predicting future runs'
   assert.ok(!JSON.stringify(row(now)).includes('private'))
   store.close()
 })
+
+test('a job row carries its last good run, and the failures and skips since', () => {
+  const path = join(mkdtempSync(join(tmpdir(), 'kage-runs-')), 'hub.db')
+  const store = openStore(path)
+  store.addSchedule({ id: 'r', key: 'dm', fromOwner: true, cron: '0 9 * * *', prompt: 'report', recurring: true, created: 0, lastFired: 0 })
+  assert.equal(scheduleRowsIn(path, () => 'Main chat', 0)[0]!.lastSuccess, null)
+  store.setJobState('r', { fails: 0, runs: { okAt: Date.parse('2026-12-01T09:00:00Z'), failed: 2, skipped: 1 } })
+  const [row] = scheduleRowsIn(path, () => 'Main chat', 0)
+  assert.deepEqual([row!.lastSuccess, row!.failedInARow, row!.skipped], ['2026-12-01T09:00:00.000Z', 2, 1])
+  store.close()
+})

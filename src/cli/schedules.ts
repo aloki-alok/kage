@@ -18,6 +18,7 @@ for (const r of rows) {
   console.log(fit(`${r.id}  ${r.place}${r.fromOwner ? '' : ' (teammate)'}  ${r.when}${r.model ? `, on ${r.model}` : ''}`))
   if (r.trigger) console.log(fit(`    ${r.trigger}`))
   if (r.issue) console.log(fit(`    ${r.issue.message}`))
+  if (r.failedInARow || r.skipped) console.log(fit(`    ${r.failedInARow} failed and ${r.skipped} skipped since the last good run${r.lastSuccess ? ` on ${new Date(r.lastSuccess).toLocaleDateString()}` : ''}`))
   if (r.blocked.length) console.log(fit(`    blocked: ${r.blocked.join(', ')}`))
   console.log(fit(`    ${r.prompt}`))
 }

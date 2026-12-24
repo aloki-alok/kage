@@ -55,7 +55,7 @@ import { approvalCardText, homeThread, postAsKage, sessionTools, threadPing } fr
 import { scheduler } from '../runtime/scheduler.ts'
 import { runJobs } from '../runtime/jobs.ts'
 import { mcpStatus, needsWatch, sdkLook } from '../runtime/job-needs.ts'
-import { monitorHealth, sentToKagelet } from '../runtime/monitor-health.ts'
+import { jobRan, monitorHealth, sentToKagelet } from '../runtime/monitor-health.ts'
 import { tripwireCfg } from '../runtime/probe-jobs.ts'
 import { sdkSessions } from '../runtime/sdk-sessions.ts'
 import { answerDeferred, deferredApprovals, liveApprovals } from '../runtime/deferred-approvals.ts'
@@ -169,7 +169,7 @@ function stopThread(key: string, cut: boolean): string {
 }
 const PROJECT = claudeProject(process.cwd()), topics = topicReader(PROJECT), previews = previewReader(PROJECT), faileds = failedReader(PROJECT)
 const rotator = threadRotator({ project: PROJECT, limit: () => config.harness?.rotateTokens ?? 200_000, carry: () => ({ count: config.harness?.jobCarry ?? 5, chars: config.harness?.jobCarryChars ?? 500 }), idOf: k => d.saved()[k], hasTranscript: id => tmux.hasTranscript(id), ready: k => d.hasBackground(k) ? 'busy' : d.ready(k), reset: k => d.reset(k) })
-const ends = turnEnds({ marks: { seen: t => slack.seen(t), cut: t => slack.cut(t), stopped: t => slack.stopped(t) }, posted: () => ledgers.text('posted'), tellOwner: text => void owner.say(text), say: (t, text) => sayInThread(`${t.meta.channel}:${t.meta.thread_ts}`, t, text) })
+const ends = turnEnds({ jobRan: (id, ok) => jobRan(store, id, ok, Date.now()), marks: { seen: t => slack.seen(t), cut: t => slack.cut(t), stopped: t => slack.stopped(t) }, posted: () => ledgers.text('posted'), tellOwner: text => void owner.say(text), say: (t, text) => sayInThread(`${t.meta.channel}:${t.meta.thread_ts}`, t, text) })
 const turns = openTurns(store)
 const toSession = (key: string, task: Task) => {
   if (closedTo(key, task)) return 'sent'
@@ -332,6 +332,7 @@ listenForCommands(slack.transport, { user, team: slack.ids.team!, commands: COMM
 function failed(m: ToSession) {
   if (m.type !== 'task') return
   limits.turn('', [m], undefined, Date.now())
+  if (m.job) jobRan(store, m.job, false, Date.now())
   log('could not deliver to a session:', m.meta.place, m.origin.ts, `(attach: tmux attach -t ${NAME})`)
   if (!m.origin.ts) void owner.say(startFailedNote(m.meta.place, d.lastStartError(), true))
   else if (!answersInThread(m)) void owner.say(startFailedNote(m.meta.place, d.lastStartError()))

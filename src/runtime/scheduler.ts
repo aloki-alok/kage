@@ -1,8 +1,9 @@
 import { collectFollowUps, dispatchApp, recordReport, finishCheck } from './follow-ups.ts'
-import { reportHint } from './monitor-health.ts'
+import { jobSkipped, reportHint } from './monitor-health.ts'
+import { ownerLines } from '../core/messages.ts'
 import { log } from './log.ts'
 import { MAIN_CHAT, jobLane, isJobLane, threadOfJobLane } from '../core/conversations.ts'
-import { CATCH_UP, dueSchedules, REPLY, type Late, type Schedule } from '../core/cron.ts'
+import { CATCH_UP, dueSchedules, lastDay, REPLY, type Late, type Schedule } from '../core/cron.ts'
 import { toolless } from '../core/job-needs.ts'
 import { jobCarry } from '../core/ledgers.ts'
 import { sentTexts } from '../core/transcript.ts'
@@ -83,7 +84,7 @@ function run(k: Clock, s: Schedule, content: string, clock = true, notify = true
   const { o, store } = k
   const lacks = lacksAll(o, s, clock)
   if (lacks && s.appReply) return false
-  if (lacks) { log(lacks); o.event?.({ kind: 'tripwire', who: s.key, trace: '', detail: `skip job=${s.id} reason=no-tools` }); return true }
+  if (lacks) { jobSkipped(store, s.id, 1, k.clock()); log(lacks); o.event?.({ kind: 'tripwire', who: s.key, trace: '', detail: `skip job=${s.id} reason=no-tools` }); return true }
   const c = store.conversation(s.key)
   if (!c) { log('schedule for an unknown thread', s.id, s.key); return false }
   const { connector, chat, thread } = c.conversation
@@ -164,12 +165,13 @@ function endGoneLanes({ o, store }: Clock) {
   }
 }
 
-function dropEnded(k: Clock, drop: string[], firing: Set<string>) {
+function dropEnded(k: Clock, drop: string[], firing: Set<string>, now: number) {
   const byId = new Map(k.store.schedules().map(s => [s.id, s]))
   for (const id of drop) {
     if (firing.has(id)) continue
     k.store.removeSchedule(id)
     const s = byId.get(id)
+    if (s?.ends && s.cron !== REPLY && now >= s.ends) k.o.owner?.(ownerLines.jobEnded(s.id, k.store.conversation(s.key)?.place ?? 'a thread', lastDay(s.ends)))
     if (s?.cron === REPLY) run(k, s, `Watch ${s.id} ended after ${WATCH_DAYS} days. Nobody wrote a new message. Say in one line that you stopped watching and that a tag starts it again. What you watched for:\n${s.prompt}`)
   }
 }
@@ -212,11 +214,11 @@ function tick(k: Clock, now: number) {
   const active = store.schedules()
   const { fire, drop, late, skipped } = dueSchedules(active, now, catchUp.hours * 3600_000)
   collectFollowUps(store, active, fire, tripwireCfg(o.tripwires?.() ?? {}).failPing)
-  for (const [id, n] of Object.entries(skipped)) { store.fired(id, now); log('missed', id, `${n} run${n === 1 ? '' : 's'}`, `older than ${catchUp.hours} h`) }
+  for (const [id, n] of Object.entries(skipped)) { store.fired(id, now); jobSkipped(store, id, n, now); log('missed', id, `${n} run${n === 1 ? '' : 's'}`, `older than ${catchUp.hours} h`) }
   endGoneLanes(k)
   const firing = new Set(fire.map(s => s.id))
   for (const id of k.dueSince.keys()) if (!firing.has(id)) k.dueSince.delete(id)
-  dropEnded(k, drop, firing)
+  dropEnded(k, drop, firing, now)
   wakeSettled(k, now, true)
   for (const s of fire) {
     if (!store.schedules().some(x => x.id === s.id)) continue
