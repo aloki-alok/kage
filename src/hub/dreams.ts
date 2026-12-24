@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process'
 import { readFileSync, statSync, writeFileSync } from 'node:fs'
 import { log } from '../runtime/log.ts'
 import { selfReview } from '../core/ledgers.ts'
-import { chatText, dreamDue, dreamTask, openFlags, stalledResults, threadsSince, workResultLines, type Dismissal, type DreamLimits, type DreamSend, type Trend, type WorkResult } from '../core/dream.ts'
+import { chatText, DREAM_KEY, dreamDue, dreamTask, openFlags, stalledResults, threadsSince, workResultLines, type Dismissal, type DreamLimits, type DreamSend, type Trend, type WorkResult } from '../core/dream.ts'
 import { applyLessons, writeNote } from '../runtime/dream-lessons.ts'
 import { MAIN_CHAT } from '../core/conversations.ts'
 import { appPromiseRow, knownAppPromise, checkPromises, promiseRow, type OwnerPromise } from '../core/promises.ts'
@@ -17,6 +17,7 @@ import type { kageletMemory } from '../runtime/kagelets/memory.ts'
 import type { Ledgers } from '../runtime/ledger.ts'
 import { listMemory } from '../runtime/memory-listing.ts'
 import { snapshotMemory } from '../runtime/memory-snapshot.ts'
+import { personLines } from '../runtime/transcript-tail.ts'
 import { canPushToKage } from '../runtime/repo-access.ts'
 import type { Store } from '../runtime/store.ts'
 import { taskAsOther, taskAsOwner } from '../core/gate.ts'
@@ -32,6 +33,7 @@ type Options = {
   paused: () => boolean; quiet: (now: number) => boolean; off?: (now: number) => boolean | undefined
   deliver: (c: Conversation, task: Task, place: string, lane: Lane) => string | undefined
   toSession: (key: string, task: Task) => string | undefined
+  startFresh?: (key: string) => void
   limits: () => DreamLimits
   trends?: () => (Omit<Trend, 'place'> & { key: string })[]
   workResults?: (links: { key: string; ref: string }[], since: string) => Promise<(Omit<WorkResult, 'place'> & { key: string })[]>
@@ -78,6 +80,7 @@ async function dream(d: Dreams, now: number) {
     scheduled: true,
   })
   log('dream starts, memory saved to', snap)
+  o.startFresh?.(DREAM_KEY)
   if (o.deliver(c, task, task.meta.place, 'side-dream') !== 'failed') writeFileSync(d.dreamt, String(now), { mode: 0o600 })
 }
 
@@ -93,7 +96,7 @@ function keepOwnerWords(o: Options, promises: OwnerPromise[], replies: ReplyPatt
   let main: ReturnType<typeof ownerMessages> = []
   for (const key of keys) {
     if (!sessions[key]) continue
-    const lines = readFile(`${o.project}/${sessions[key]}.jsonl`).split('\n')
+    const lines = personLines(`${o.project}/${sessions[key]}.jsonl`)
     if (key !== MAIN_CHAT) owner[key] = ownerText(lines)
     else {
       main = ownerMessages(lines)
@@ -121,7 +124,7 @@ function keepOwnerWords(o: Options, promises: OwnerPromise[], replies: ReplyPatt
 function lessons(o: Options, { lessons, dismiss = [], promises = [], replies = [] }: DreamSend) {
   const sessions = o.store.sessions(), flags = openFlags(o.ledgers.text('flags'))
   const keys = [...new Set([...(o.store.load(THREADS) ?? []) as string[], ...flags.map(f => f.key)])]
-  const chats = Object.fromEntries(keys.flatMap(k => sessions[k] ? [[k, chatText(readFile(`${o.project}/${sessions[k]}.jsonl`).split('\n'))]] : []))
+  const chats = Object.fromEntries(keys.flatMap(k => sessions[k] ? [[k, chatText(personLines(`${o.project}/${sessions[k]}.jsonl`))]] : []))
   const lim = o.limits(), spent = (o.store.load(SPENT) ?? { new: 0, outdated: 0 }) as { new: number; outdated: number }
   const r = applyLessons({ dir: o.mem.own, chats, lessons, limits: { ...lim, maxNew: Math.max(0, lim.maxNew - spent.new), maxOutdated: Math.max(0, lim.maxOutdated - spent.outdated) }, now: Date.now(), flags })
   o.store.save(SPENT, { new: spent.new + r.kept.new, outdated: spent.outdated + r.kept.outdated })

@@ -9,7 +9,7 @@ import { log } from '../runtime/log.ts'
 import { costCap } from '../runtime/kagelets/cost-cap.ts'
 import { kageletsDir, pauseKagelet, readKagelets, writeJob } from '../runtime/kagelets/files.ts'
 import { kageletIncidents } from '../runtime/kagelets/incidents.ts'
-import { newLines } from '../runtime/transcript-tail.ts'
+import { tailLines } from '../runtime/transcript-tail.ts'
 import { transcriptSteps } from '../core/transcript.ts'
 import { kageletManager } from '../runtime/kagelets/manager.ts'
 import { kageletMemory } from '../runtime/kagelets/memory.ts'
@@ -37,6 +37,8 @@ type Options = {
   tripwires: () => Config['tripwires']
   readRoutes?: () => Record<string, string>
 }
+const LAST_WORDS_BYTES = 4_000_000
+
 type Granted = { grants: Map<string, string[]>; models: Map<string, string>; allows: Map<string, string[]>; refused: boolean }
 type Caps = { each: ReturnType<typeof dailyCap>; total: ReturnType<typeof totalCap>; chain: ReturnType<typeof chainCap> }
 type Hub = { o: Options; dir: string; max: number; caps: Caps; g: Granted; kmem: ReturnType<typeof kageletMemory>; incidents: ReturnType<typeof kageletIncidents> }
@@ -53,7 +55,7 @@ function incidentsOf(o: Options, dir: string, g: Granted) {
     pause: (name, now) => log(pauseKagelet(dir, name, true, now)),
     say: o.notify,
     last: (key, transcript) => ({
-      words: (transcript ? newLines(transcript, 0).lines : []).flatMap(transcriptSteps).filter(s => s.kind === 'says' || s.kind === 'error').at(-1)?.text ?? '',
+      words: (transcript ? tailLines(transcript, LAST_WORDS_BYTES) : []).flatMap(transcriptSteps).filter(s => s.kind === 'says' || s.kind === 'error').at(-1)?.text ?? '',
       report: ledgers.text('reports').split('\n').map(l => l.split('\t')).filter(r => r[1] === key.split('#side-kagelet-')[1]).at(-1)?.[2] ?? '',
     }),
     live: () => [...g.grants.keys()].map(key => ({ key, busy: o.lanes.busy(key), last: o.lanes.last(key), trace: o.runs.of(key)?.trace })),
