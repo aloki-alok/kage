@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { AppCard } from '../../src/core/app-contract.ts';
 import { fetchCards, fetchNotes, type Note } from '../hub-client/chat.ts';
 import { fetchPeople } from '../hub-client/details.ts';
 
 const EVERY_MS = 2_000;
 
-export type Inbox = { cards?: AppCard[]; notes?: Note[]; names: Record<string, string>; answered: (id: string) => void };
+export type Inbox = { cards?: AppCard[]; notes?: Note[]; names: Record<string, string> };
 
 export function useInbox(on: boolean): Inbox {
   const [cards, setCards] = useState<AppCard[]>();
@@ -32,6 +32,5 @@ export function useInbox(on: boolean): Inbox {
     void pull();
     return () => { stopped = true; clearTimeout(timer); };
   }, [on]);
-  const answered = useCallback((id: string) => setCards(before => before?.filter(c => c.id !== id)), []);
-  return { cards, notes, names, answered };
+  return { cards, notes, names };
 }
