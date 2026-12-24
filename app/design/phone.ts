@@ -10,5 +10,5 @@ function watch(changed: () => void) {
   return () => query.removeEventListener('change', changed);
 }
 
-export const usePhone = () => useSyncExternalStore(watch, () => always || matchMedia(PHONE_QUERY).matches);
+export const usePhone = () => useSyncExternalStore(watch, () => always || matchMedia(PHONE_QUERY).matches, () => false);
 export const onTouch = () => matchMedia('(pointer: coarse)').matches;
