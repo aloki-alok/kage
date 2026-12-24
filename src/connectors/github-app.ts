@@ -1,4 +1,5 @@
 import { createSign } from 'node:crypto'
+import { log } from '../runtime/log.ts'
 
 const API = 'https://api.github.com'
 const PAGES = 10
@@ -43,6 +44,7 @@ export function appDeliveries(app: { id: number; key: string }, fetchFn: typeof 
         if (recent.length < all.length) break
         url = /<([^>]+)>;\s*rel="next"/.exec(r.headers.get('link') ?? '')?.[1]
       }
+      if (url && found.length >= DELIVERY_PAGES * 100) log(`github: more than ${found.length} deliveries since the last look, so the oldest are not read`)
       return found
     },
     payload: async (id: string): Promise<unknown> => (await (await get(`${API}/app/hook/deliveries/${id}`)).json() as { request: { payload: unknown } }).request.payload,

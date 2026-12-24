@@ -50,6 +50,22 @@ test('a look that fails part way is tried again from the same time', async () =>
   await t.missed.look()
   assert.deepEqual([t.ran.length, t.store.load('github-heard-until')], [1, NOW])
 })
+test('an event GitHub will not hand over does not hold back the others, and is given up after 5 looks', async () => {
+  const t = setup([])
+  const ran: string[] = []
+  const missed = missedEvents({ saved: t.store, inbox: { take: (s, c, p) => t.store.take(s, c, p, NOW), handled: s => t.store.handled(s), has: s => t.store.has(s) }, now: () => NOW,
+    deliveries: { since: async () => [sent(2, 1), sent(1, 2)], payload: async id => { if (id === '1') throw new Error('gone (404)'); return { id } } },
+    run: async (_t, _b, source) => { ran.push(source); return true } })
+  await missed.look()
+  assert.deepEqual([ran, t.store.load('github-heard-until')], [['github:g2'], NOW - 10 * MIN])
+  for (let i = 0; i < 4; i++) await missed.look()
+  assert.deepEqual([ran, t.store.load('github-heard-until')], [['github:g2'], NOW])
+})
+test('an old install or suspend of the app is not replayed, since a newer one may have been heard', async () => {
+  const t = setup([sent(1, 3, { event: 'installation' })])
+  await t.missed.look()
+  assert.deepEqual(t.ran, [])
+})
 test('one event that fails to run does not hold back the ones after it', async () => {
   const t = setup([sent(2, 1), sent(1, 2)])
   const ran: string[] = []

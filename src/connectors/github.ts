@@ -2,7 +2,7 @@ import { log } from '../runtime/log.ts'
 import type { Conversation } from '../core/conversations.ts'
 import { noChannelTag } from '../core/text.ts'
 import { githubMention, installedOn } from '../core/github.ts'
-import { appDeliveries, appInstallations, installationCall, type GithubCall } from './github-app.ts'
+import { type appDeliveries, appInstallations, installationCall, type GithubCall } from './github-app.ts'
 import { approver } from './github-approve.ts'
 import { fixer, type FixStart } from './github-fix.ts'
 import { missedEvents } from './github-missed.ts'
@@ -29,7 +29,7 @@ type Options = {
   notify: (text: string) => void
   perHour: number
   answerMs?: number
-  missed?: boolean
+  missed?: ReturnType<typeof appDeliveries>
   inbox: Inbox
   approve?: { policyRepo: string; call?: (installation: number) => GithubCall }
   fix?: { mode: FixMode; perPr: number; call?: (installation: number) => GithubCall }
@@ -65,7 +65,7 @@ export function connectGithub(o: Options) {
     return took
   }
   const server = listen(githubRoute(o, run), o.port)
-  const stopLooking = o.missed ? missedEvents({ saved: o.saved, inbox: o.inbox, deliveries: appDeliveries(o.app), run }).start() : () => {}
+  const stopLooking = o.missed ? missedEvents({ saved: o.saved, inbox: o.inbox, deliveries: o.missed, run }).start() : () => {}
   const replay = async (source: string, payload: string) => { const { type, body } = JSON.parse(payload); return run(type, body, source) }
   const comment = (key: string, text: string) => commentOn(o, st, key, text)
   const commentTagged = (key: string, text: string) => commentTaggedOn(o, st, key, text)

@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs'
 import type { WebClient } from '@slack/web-api'
 import { log, logRef } from '../runtime/log.ts'
 import { connectEmail } from '../connectors/email.ts'
+import { appDeliveries } from '../connectors/github-app.ts'
 import { connectGithub } from '../connectors/github.ts'
 import { approveSetting } from '../core/github-approve.ts'
 import { fixSetting } from '../core/github-fix.ts'
@@ -107,7 +108,7 @@ function startGithub(o: Options) {
   const gh = conn.github, app = gh?.app, approve = approveSetting(gh?.approve), fix = fixSetting(gh?.fix)
   const github = app && gh?.login && gh.userId && secrets.githubSecret && secrets.githubAppKey ? connectGithub({ startError: () => d.lastStartError(),
     saved: store, botDm: slack.ids.botDm, ownerId: gh.userId, ownerLogin: gh.login, accounts: gh.accounts?.length ? gh.accounts : [gh.login],
-    app: { id: app.id, slug: app.slug, key: secrets.githubAppKey }, secret: secrets.githubSecret, port: gh.port || PORTS.github, missed: true,
+    app: { id: app.id, slug: app.slug, key: secrets.githubAppKey }, secret: secrets.githubSecret, port: gh.port || PORTS.github, missed: appDeliveries({ id: app.id, key: secrets.githubAppKey }),
     post: (text, thread) => bot.chat.postMessage({ channel: slack.ids.botDm, text, ...(thread && { thread_ts: thread }) }).then(r => r.ts, e => { log('github post failed', e); return undefined }),
     deliver: (c, task, place) => deliver(c, task, place),
     notify: text => void o.say(text),

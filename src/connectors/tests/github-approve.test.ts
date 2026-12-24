@@ -57,10 +57,10 @@ function fakeGithub(o: Fake = {}) {
 }
 const pushed = { repository: { full_name: 'acme/app' }, installation: { id: 41 }, action: 'synchronize', pull_request: { number: 7 } }
 
-function setup(gh: ReturnType<typeof fakeGithub>, call: GithubCall = gh.call) {
+function setup(gh: ReturnType<typeof fakeGithub>, call: GithubCall = gh.call, now = () => NOW) {
   const told: string[] = [], queued: (() => Promise<unknown>)[] = [], waits: { ms: number; job: () => void }[] = []
   let saved: Record<string, string> = {}
-  const a = approver({ policyRepo: 'policies', slug: 'kage-me', call: () => call, allowed: id => id === 41, notify: t => void told.push(t), queue: job => void queued.push(job), later: (ms, job) => void waits.push({ ms, job }), now: () => NOW, seen: { load: () => saved, save: s => { saved = { ...s } } } })
+  const a = approver({ policyRepo: 'policies', slug: 'kage-me', call: () => call, allowed: id => id === 41, notify: t => void told.push(t), queue: job => void queued.push(job), later: (ms, job) => void waits.push({ ms, job }), now, seen: { load: () => saved, save: s => { saved = { ...s } } } })
   return { a, told, queued, waits }
 }
 
@@ -179,12 +179,15 @@ test('when GitHub refuses the check, Kage still approves and sends the owner not
   assert.deepEqual(told, [])
 })
 
-test('a repo that refuses the check once is not asked again', async () => {
-  let asked = 0
-  const gh = fakeGithub({ refuse: (method, path) => method === 'POST' && path.endsWith('/check-runs') ? (asked++, 403) : undefined }), { a } = setup(gh)
+test('a repo that refuses the check is asked again only after an hour, in case the refusal was a rate limit', async () => {
+  let asked = 0, now = Date.parse('2026-12-24T10:00:00Z')
+  const gh = fakeGithub({ refuse: (method, path) => method === 'POST' && path.endsWith('/check-runs') ? (asked++, 403) : undefined }), { a } = setup(gh, gh.call, () => now)
   await a.handle('pull_request', pushed)
   await a.handle('pull_request', pushed)
   assert.equal(asked, 1)
+  now += 3_600_001
+  await a.handle('pull_request', pushed)
+  assert.equal(asked, 2)
 })
 
 const reviewsDown = (status: number, down = { on: true }) => ({ down, gh: fakeGithub({ refuse: (method, path) => down.on && method === 'POST' && path.endsWith('/reviews') ? status : undefined }) })
