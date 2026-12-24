@@ -19,6 +19,7 @@ import { useWaits } from './useWaits.ts';
 import { DetailsBody, detailsTitle } from './Details.tsx';
 import { useChatLog, type ChatState } from './useChatLog.ts';
 import { readPref, writePref } from '../host/prefs.ts';
+import { offersFirstJob } from '../hub-client/first-run.ts';
 import { quietLine } from './chat-quiet.ts';
 import { CLAUDE_MISSING, ClaudeMissing } from './ClaudeMissing.tsx';
 import { FirstJob } from './FirstJob.tsx';
@@ -123,7 +124,7 @@ export function ChatScreen({ side, manage, row, sidebar, asks, cards, notes, nam
   const rowMenu = manage.menuFor(row, false, key);
   const more = rowMenu && <Menu items={rowMenu} trigger={<IconButton label="More"><Icon name="dots" size={18} /></IconButton>} />;
   const runLabel = row.kind === 'job' || row.kind === 'kagelet' ? row.title : undefined;
-  const first = row.kind === 'main' && !signedOut && <FirstJob name={name} onSend={text => { write(text); void tell(); }} />;
+  const first = row.kind === 'main' && !signedOut && offersFirstJob(draft, attach.files.length) && <FirstJob name={name} onSend={text => { write(text); void tell(); }} />;
   const quiet = runLabel ? `${runLabel} has not run here yet.` : first || 'No messages yet.';
   return (
     <Shell

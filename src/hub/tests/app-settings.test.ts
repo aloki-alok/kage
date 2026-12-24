@@ -148,3 +148,13 @@ test('the settings say whether nobody has used this Kage yet', () => {
   assert.equal(read(() => false), false)
   assert.equal(read(), false)
 })
+
+test('an install is new only with no Slack, no home channel and no sessions', async () => {
+  const { isNewInstall } = await import('../app-settings.ts')
+  const nothing = { slackOff: true, slackTrouble: false, channel: undefined, sessions: 0 }
+  assert.equal(isNewInstall(nothing), true)
+  assert.equal(isNewInstall({ ...nothing, slackOff: false }), false)
+  assert.equal(isNewInstall({ ...nothing, slackTrouble: true }), false)
+  assert.equal(isNewInstall({ ...nothing, channel: 'app' }), false)
+  assert.equal(isNewInstall({ ...nothing, sessions: 1 }), false)
+})

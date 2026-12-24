@@ -16,7 +16,8 @@ export function accountEnds(list: ConnectorView[]): Record<string, RowEnd> {
 
 const startable = (c: ConnectorView | undefined) => c?.can === 'connect' || c?.can === 'link';
 
-export function offeredAccounts(list: ConnectorView[]): Account[] {
-  const rows = ACCOUNTS.map(a => ({ a, c: list.find(v => v.name === a.connector) }));
-  return rows.some(r => startable(r.c)) ? rows.filter(r => startable(r.c) || r.c?.state === 'on').map(r => r.a) : [];
-}
+const connectorOf = (list: ConnectorView[], a: Account) => list.find(v => v.name === a.connector);
+
+export const canStartOne = (list: ConnectorView[]) => ACCOUNTS.some(a => startable(connectorOf(list, a)));
+
+export const offeredAccounts = (list: ConnectorView[]): Account[] => ACCOUNTS.filter(a => startable(connectorOf(list, a)) || connectorOf(list, a)?.state === 'on');

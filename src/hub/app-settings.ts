@@ -15,6 +15,8 @@ type Deps = {
   fresh?: () => boolean
 }
 type Talk = NonNullable<Config['talk']>
+type Install = { slackOff: boolean; slackTrouble: boolean; channel: string | undefined; sessions: number }
+export const isNewInstall = ({ slackOff, slackTrouble, channel, sessions }: Install) => slackOff && !slackTrouble && !channel && !sessions
 type Applies = 'now' | 'when Kage is quiet'
 type Saved = { field: keyof SettingsPatch; applies: Applies }
 type Fact = NonNullable<Profile['facts'][FactKey]>

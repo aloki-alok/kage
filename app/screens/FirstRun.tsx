@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Icon } from '../design/Icon.tsx';
 import { canStep, planSteps, stepFrom, STEPS, type StepName } from '../design/firstrun.ts';
-import { firstRun, type FirstRunProfile } from '../hub-client/first-run.ts';
+import { firstRun, savedChanges, type FirstRunProfile } from '../hub-client/first-run.ts';
 import { readPref, writePref } from '../host/prefs.ts';
 import { NOT_RUNNING } from '../hub-client/words.ts';
 import { WhatsappLink } from './WhatsappLink.tsx';
@@ -88,21 +88,27 @@ export function FirstRun({ initial, ownToken = false, preview, review, onDone }:
   const links = useConnections(preview);
   const sheet = useLinkSheet(links.refresh);
   const saving = useSaving(preview);
+  const [kept] = useState(() => savedChanges({ name: initial?.kageName, notifications: initial?.notifications }));
   const visitedClaude = useRef(false);
   visitedClaude.current ||= step === 'claude';
-  const plan = planSteps({ claude: visitedClaude.current || claude.state !== 'in', connect: links.offered.length > 0 || step === 'connect', review: links.readable.length > 0 || step === 'task' });
+  const plan = planSteps({ claude: visitedClaude.current || claude.state !== 'in', connect: links.startable || step === 'connect', review: links.readable.length > 0 || step === 'task' });
   const planned = useRef(plan);
   planned.current = plan;
   const next = useCallback(() => go(planned.current, 1), [go]);
   const movesOn = useCallback(() => go(planned.current, 1, false), [go]);
   useMovesOnOnceSignedIn(claude, step === 'claude', movesOn);
 
+  async function save(next: FirstRunProfile) {
+    const patch = kept.patch(next);
+    if (!await saving.run(patch)) return false;
+    kept.saved(patch);
+    return true;
+  }
   async function saveName() {
-    const patch = { ...(name && name !== initial?.kageName && { name }), ...(initial?.homeUnset && { channel: 'app' as const }) };
-    if (await saving.run(patch)) movesOn();
+    if (await save({ name, ...(initial?.homeUnset && { channel: 'app' as const }) })) movesOn();
   }
   async function saveNotify(notifications: boolean) {
-    if (!await saving.run(notifications === initial?.notifications ? {} : { notifications })) return;
+    if (!await save({ notifications })) return;
     if (plan.at(-1) === 'notify') onDone();
     else movesOn();
   }

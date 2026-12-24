@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { readPref, writePref } from '../host/prefs.ts';
 import type { SettingsState } from './useSettings.ts';
 import { SETUP_PREF } from './FirstRun.tsx';
+import { afterSetup } from '../hub-client/first-run.ts';
 
 export type Welcome = 'preview' | 'review' | 'setup' | 'closed' | undefined;
 
@@ -13,10 +14,10 @@ export function useWelcome(settings: SettingsState, openedChat: boolean) {
   function end(later: boolean) {
     setWelcome('closed');
     if (welcome === 'preview') history.replaceState(history.state, '', location.pathname);
-    if (welcome && welcome !== 'setup') return;
-    writePref(SETUP_PREF, undefined);
-    if (later) return;
-    writePref('kage.welcomed', '1');
+    const after = afterSetup(welcome, later);
+    if (after === 'ignore') return;
+    if (after !== 'resume') writePref(SETUP_PREF, undefined);
+    if (after === 'done') writePref('kage.welcomed', '1');
     void settings.retry();
   }
   return { welcome, setWelcome, showWelcome, end };

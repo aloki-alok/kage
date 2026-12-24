@@ -25,6 +25,26 @@ export function reviewRequest(connected: string[], selected: string[], drafts: b
   ].join('\n');
 }
 
+export function savedChanges(initial: FirstRunProfile) {
+  let kept = initial;
+  return {
+    patch: ({ name, channel, notifications }: FirstRunProfile): FirstRunProfile => ({
+      ...(name && name !== kept.name && { name }),
+      ...(channel && channel !== kept.channel && { channel }),
+      ...(notifications !== undefined && notifications !== kept.notifications && { notifications }),
+    }),
+    saved(patch: FirstRunProfile) { kept = { ...kept, ...patch }; },
+  };
+}
+
+export function afterSetup(welcome: 'preview' | 'review' | 'setup' | 'closed' | undefined, later: boolean): 'done' | 'resume' | 'forget' | 'ignore' {
+  if (welcome && welcome !== 'setup') return 'ignore';
+  if (!later) return 'done';
+  return welcome ? 'forget' : 'resume';
+}
+
+export const offersFirstJob = (draft: string, files: number) => !draft && !files;
+
 export const firstRun = {
   start: async (task: string, preview: boolean): Promise<ActResult> => {
     if (preview || !task.trim()) return done;

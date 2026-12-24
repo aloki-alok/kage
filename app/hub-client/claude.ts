@@ -15,12 +15,13 @@ export function claudeSignIn({ run, online }: ClaudeWays) {
   }
   const stopWaiting = () => { attempt++; void run('claude-sign-in-cancel'); };
   async function check() {
+    const before = state;
     const got = await run('claude-status');
     if (got.ok) {
       if (state === 'waiting') stopWaiting();
       return set('in');
     }
-    if (state === 'waiting' || state === 'failed') return;
+    if (state !== before || state === 'waiting' || state === 'failed') return;
     set(!saysSignedOut(got) ? 'unknown' : online() ? 'out' : 'offline');
   }
   async function start() {

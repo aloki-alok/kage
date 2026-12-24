@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { accountEnds, offeredAccounts } from '../hub-client/accounts.ts';
+import { accountEnds, canStartOne, offeredAccounts } from '../hub-client/accounts.ts';
 import { fetchConnectors, type ConnectorView } from '../hub-client/connectors.ts';
 import { firstRun, sources } from '../hub-client/first-run.ts';
 import type { ConnectState } from './FirstRunSteps.tsx';
@@ -49,7 +49,7 @@ export function useConnections(preview: boolean) {
 
   const connected = preview ? Object.keys(conns).filter(k => conns[k] === 'on') : list.filter(c => c.state === 'on').map(c => c.name);
   return {
-    conns, why, connect, refresh, ends: accountEnds(list), offered: offeredAccounts(list),
+    conns, why, connect, refresh, ends: accountEnds(list), offered: offeredAccounts(list), startable: canStartOne(list),
     readable: sources.filter(s => connected.includes(s.id)).map(s => s.id),
   };
 }

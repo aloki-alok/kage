@@ -97,3 +97,24 @@ test('a signed-out person with no internet is told so before pressing anything',
   await claude.check()
   assert.equal(claude.state(), 'offline')
 })
+
+test('a status check that answers after the sign-in ended does not sign the person out again', async () => {
+  let answer = (_: AppReport) => {}, end = (_: AppReport) => {}, held = false
+  const claude = claudeSignIn({
+    online: () => true,
+    run: run => {
+      if (run === 'claude-sign-in') return new Promise<AppReport>(done => { end = done })
+      if (run !== 'claude-status') return Promise.resolve(signedIn)
+      return held ? new Promise<AppReport>(done => { answer = done }) : Promise.resolve(signedOut)
+    },
+  })
+  await claude.check()
+  const signing = claude.start()
+  held = true
+  const checking = claude.check()
+  end(signedIn)
+  await signing
+  answer(signedOut)
+  await checking
+  assert.equal(claude.state(), 'in')
+})
