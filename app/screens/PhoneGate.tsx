@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { getJson, postJson } from '../hub-client/fetch.ts';
 import type { PhoneAction, PhoneFacts } from '../hub-client/phone-arrive.ts';
-import { phoneJoin, type Joining } from '../hub-client/phone-join.ts';
+import { doorCalls, phoneJoin, type Joining } from '../hub-client/phone-join.ts';
 import { DOWNLOAD } from '../hub-client/phone-setup.ts';
 import { readPref, writePref } from '../host/prefs.ts';
 import { App } from './App.tsx';
@@ -17,9 +16,7 @@ function osOf(agent: string): PhoneFacts['os'] {
 const fromHomeScreen = () => matchMedia('(display-mode: standalone)').matches || ('standalone' in navigator && navigator.standalone === true);
 
 const liveJoin = () => phoneJoin({
-  probe: () => getJson('/api/health'),
-  ask: () => postJson('/api/pair/ask', {}),
-  claim: secret => postJson('/api/pair/claim', { secret }),
+  ...doorCalls,
   keep: { read: readPref, write: writePref },
   home: fromHomeScreen(),
   os: osOf(navigator.userAgent),

@@ -1,7 +1,13 @@
 import { isToldCode, phoneScreen, type PhoneAction, type PhoneFacts, type PhonePairing, type PhoneScreen } from './phone-arrive.ts';
-import type { Got } from './fetch.ts';
+import { getJson, postJson, type Got } from './fetch.ts';
 
 export type Reply = Got;
+
+export const doorCalls = {
+  probe: () => getJson('/api/health'),
+  ask: () => postJson('/api/pair/ask', {}),
+  claim: (secret: string) => postJson('/api/pair/claim', { secret }),
+};
 
 export type Joining = { kind: 'checking' } | { kind: 'in' } | { kind: 'screen'; screen: PhoneScreen };
 
