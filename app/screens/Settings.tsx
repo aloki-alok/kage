@@ -1,3 +1,4 @@
+import { ComputerOnly } from './ComputerOnly.tsx';
 import { ALERT_PREVIEWS, writePref } from '../host/prefs.ts';
 import { usePref, useTheme } from '../host/use-prefs.ts';
 import { useRef, useState, type ReactNode } from 'react';
@@ -186,10 +187,10 @@ function WelcomeGroup({ onWelcome }: { onWelcome: NonNullable<SettingsProps['onW
 function SectionPage({ section, settings, runner, checking, onCheck, onWelcome, talkUsed }: Omit<SettingsProps, 'side' | 'talkBar' | 'onSection'>) {
   const { view, saving, change, forget, retry } = settings, more = { options: view.options, onSaved: () => void retry() };
   switch (section) {
-    case 'you': return <><ProfileGroup key={`p:${view.ownerName}:${view.phone}`} view={view} change={change} saving={saving} /><FactsGroup view={view} forget={forget} /></>;
-    case 'kage': return <><ShadowGroup key={`s:${view.kageName}`} view={view} change={change} saving={saving} /><ClaudeGroup view={view} runner={runner} checking={checking} onCheck={onCheck} onSaved={more.onSaved} /><ClaudeToken {...more} /><RunningGroup onSaved={more.onSaved} /><PrivacyGroup {...more} /></>;
-    case 'work': return <WorkGroups {...more} />;
-    case 'alerts': return <><ChannelGroup view={view} change={change} saving={saving} /><AwayGroup {...more} /></>;
+    case 'you': return <ComputerOnly><ProfileGroup key={`p:${view.ownerName}:${view.phone}`} view={view} change={change} saving={saving} /><FactsGroup view={view} forget={forget} /></ComputerOnly>;
+    case 'kage': return <ComputerOnly><ShadowGroup key={`s:${view.kageName}`} view={view} change={change} saving={saving} /><ClaudeGroup view={view} runner={runner} checking={checking} onCheck={onCheck} onSaved={more.onSaved} /><ClaudeToken {...more} /><RunningGroup onSaved={more.onSaved} /><PrivacyGroup {...more} /></ComputerOnly>;
+    case 'work': return <ComputerOnly><WorkGroups {...more} /></ComputerOnly>;
+    case 'alerts': return <ComputerOnly><ChannelGroup view={view} change={change} saving={saving} /><AwayGroup {...more} /></ComputerOnly>;
     case 'voice': return <VoiceGroup view={view} change={change} saving={saving} used={talkUsed} />;
     case 'look': return <><AppearanceGroup />{onWelcome && <WelcomeGroup onWelcome={onWelcome} />}</>;
   }

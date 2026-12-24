@@ -96,3 +96,6 @@
 .slackLink:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: var(--r-sm); }
 .unreadWrap { position: relative; display: inline-flex; flex: none; }
 .unreadDot { position: absolute; right: -2px; bottom: -2px; width: 9px; height: 9px; border-radius: 50%; background: var(--orange); border: 2px solid var(--side); }
+.computerOnly { color: var(--text-2); font: 400 var(--t-body)/20px var(--ui); margin-bottom: var(--s-3); }
+.locked { display: contents; }
+.locked :disabled { opacity: 0.5; }

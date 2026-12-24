@@ -1,3 +1,4 @@
+import { throughDoor } from '../host/door.ts';
 import { useState } from 'react';
 import { TALK_DEFAULTS } from '../../src/core/app-contract.ts';
 import { Button } from '../design/Button.tsx';
@@ -83,18 +84,20 @@ export function VoiceGroup({ view, change, saving, used }: Props & { used?: numb
   return (
     <FormGroup title="Voice" note="A new voice or speed works at once, even during a talk. A new language or computer starts with your next talk. The microphone is the one your Mac uses.">
       <FormRow label="Talk out loud" description={`Shows a call button in the message box. Your speech is turned into text on this Mac, and ${view.kageName} answers through Claude.`}>
-        <Switch label="Talk out loud" checked={talk.on} disabled={saving} onChange={on => set({ talkOn: on }, { on })} />
+        <Switch label="Talk out loud" checked={talk.on} disabled={saving || throughDoor} onChange={on => set({ talkOn: on }, { on })} />
       </FormRow>
       {talk.on && <>
-        <FormRow label="Speaking speed" description="How fast the voice speaks. The pitch stays the same."><PaceChoice /></FormRow>
+        {!throughDoor && <FormRow label="Speaking speed" description="How fast the voice speaks. The pitch stays the same."><PaceChoice /></FormRow>}
         <FormRow label={`${view.kageName}'s voice`} description={talk.host ? 'Press play to hear one. Aiden and Ryan are made for English, and the others have an accent.' : 'Every voice but Mac needs a voice computer. Until you add one below, you hear the Mac voice.'} flush below={<VoiceChoice talk={talk} change={set} saving={saving} />} />
         <FormRow label="Language" description="The language you speak and hear. Hindi always uses the Mac voice."><LanguageChoice talk={talk} change={set} /></FormRow>
         <FormRow label="Sound effects" description="Soft taps when a call starts, ends or is muted."><SoundEffects /></FormRow>
+        {!throughDoor && <>
         <VoiceComputer view={view} change={change} saving={saving} />
         <FormRow label="More options" description="The voice folder, talking model and limits."><Button size="small" aria-expanded={more} onClick={() => setMore(!more)}>{more ? 'Hide' : 'Show'}</Button></FormRow>
         {more && EXTRAS.map(extra => <ExtraRow key={extra.field} extra={extra} talk={talk} change={set} saving={saving} />)}
         <InfoRow label="Mute shortcut" value={talkKeyLabel('mute', mac)} />
         <InfoRow label="Hang up shortcut" value={talkKeyLabel('hangup', mac)} />
+        </>}
         {used !== undefined && <InfoRow label="Tokens used in this talk" value={used.toLocaleString('en-US')} />}
       </>}
     </FormGroup>

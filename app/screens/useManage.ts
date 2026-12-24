@@ -5,6 +5,8 @@ import { newTitle } from '../hub-client/titles.ts';
 import type { SideRow } from '../hub-client/sidebar.ts';
 import { chatIcon, lookMenu } from './chat-look.ts';
 import { writePref } from '../host/prefs.ts';
+import { throughDoor } from '../host/door.ts';
+import { phoneVerbs } from '../hub-client/phone-limits.ts';
 
 const LABEL: Record<ManageVerb, string> = { rename: 'Rename', pin: 'Pin to top', unpin: 'Unpin', mute: 'Mute', unmute: 'Unmute', archive: 'Archive', restore: 'Restore', delete: 'Delete for good', pause: 'Pause', resume: 'Resume', run: 'Run now' };
 const COLLAPSE_MS = 220;
@@ -52,7 +54,7 @@ export function useManage() {
 
   const verbsFor = useCallback((row: SideRow, archived: boolean): MenuEntry[] => {
     if (!available) return [];
-    const verbs = manageVerbs(row, archived);
+    const offered = manageVerbs(row, archived), verbs = throughDoor ? phoneVerbs(offered) : offered;
     const unread: MenuEntry[] = row.kind === 'chat' && !archived ? [{ label: 'Mark as unread', onSelect: () => { writePref(`kage.seen.${row.key}`, '0'); setMarkTick(t => t + 1); } }] : [];
     return [...verbs.flatMap((verb): MenuEntry[] => {
       if (verb === 'delete') {

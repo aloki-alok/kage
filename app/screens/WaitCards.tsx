@@ -3,6 +3,7 @@ import { CodeBlock } from '../design/Chat.tsx';
 import { DecisionStack, type Decision, type DecisionAnswer } from '../design/Decision.tsx';
 import { KageTurn } from '../design/Thread.tsx';
 import { copyText } from '../host/prefs.ts';
+import { throughDoor } from '../host/door.ts';
 import { ageLabel } from '../hub-client/age-label.ts';
 import { ALLOW, ALWAYS, DENY, SEND, answerPlace, canAnswer, whereAsked } from '../hub-client/answer-place.ts';
 import { rowId, waitRow, type SideRow, type Wait } from '../hub-client/sidebar.ts';
@@ -13,7 +14,7 @@ import styles from './App.module.css';
 type Stack = ReturnType<typeof useWaits>['stack'];
 
 function approval(card: AppCard): Pick<Decision, 'answers' | 'buttons' | 'detail' | 'note'> {
-  const answers: DecisionAnswer[] = [{ label: ALLOW }, ...(card.always ? [{ label: ALWAYS }] : []), { label: DENY }];
+  const answers: DecisionAnswer[] = [{ label: ALLOW }, ...(card.always && !throughDoor ? [{ label: ALWAYS }] : []), { label: DENY }];
   return { answers, buttons: true, detail: <CodeBlock code={card.preview} />, note: card.kind ? `This is ${card.kind}.` : 'Kage waits for your yes.' };
 }
 

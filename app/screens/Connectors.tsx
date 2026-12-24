@@ -1,3 +1,4 @@
+import { throughDoor } from '../host/door.ts';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Shell, type SideParts } from '../design/Shell.tsx';
 import { IconTile, LogoTile } from '../design/Avatar.tsx';
@@ -92,7 +93,7 @@ function ConnectorCard({ c, now, waiting, timedOut, onConnect, onCancel, onLink,
   const logo = logoFor(c.name);
   const tile = logo ? <LogoTile src={logo} size={28} /> : <IconTile name={glyphForConnector(c.name) ?? GLYPH[c.state]} size={28} />;
   const end = rowEnd(c);
-  const button = 'button' in end && end.button.action !== 'disconnect' ? end.button : undefined;
+  const button = !throughDoor && 'button' in end && end.button.action !== 'disconnect' ? end.button : undefined;
   const pill = pillOf(c);
   const guided = guidanceOf(c);
   const desc = (guided && c.problem && c.failed > 0 ? `${guided} (${c.failed} failed in the last hour)` : guided) ?? connectorNote(c.name, c.state);
@@ -102,6 +103,7 @@ function ConnectorCard({ c, now, waiting, timedOut, onConnect, onCancel, onLink,
       {(desc || heard) && <p className={styles.cardDesc}>{desc}{desc && heard ? ' · ' : ''}{heard}</p>}
       <div className={styles.cardFoot}>
         <span className={pill.tone ? styles[`pill-${pill.tone}`] : styles.pill}>{pill.text}</span>
+        {throughDoor && c.state !== 'on' && <span className={styles.state}>Finish this on your computer</span>}
         {button && !waiting && !timedOut && <Button size="small" onClick={() => (button.action === 'link' ? onLink() : onConnect(c.name))}>{button.label}</Button>}
         {button && waiting && <span className={styles.state}><Spinner cell={2} />Waiting</span>}
         {button && waiting && <Button tone="quiet" size="small" onClick={() => onConnect(c.name)}>Try again</Button>}
@@ -109,7 +111,7 @@ function ConnectorCard({ c, now, waiting, timedOut, onConnect, onCancel, onLink,
         {timedOut && <span className={styles.state}>Timed out</span>}
         {timedOut && <Button size="small" onClick={() => onConnect(c.name)}>Try again</Button>}
         {timedOut && <Button tone="quiet" size="small" onClick={() => onCancel(c.name)}>Dismiss</Button>}
-        {onSettings && !waiting && <Button size="small" onClick={onSettings}>{c.state === 'unset' && !button ? 'Set up' : 'Settings'}</Button>}
+        {onSettings && !waiting && !throughDoor && <Button size="small" onClick={onSettings}>{c.state === 'unset' && !button ? 'Set up' : 'Settings'}</Button>}
       </div>
     </div>
   );

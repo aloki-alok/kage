@@ -37,7 +37,6 @@
 @media (prefers-reduced-motion: reduce) { .drop { animation: none; } .send, .talk { transition: background-color 150ms; } .send:active:not(:disabled), .talk:active { transform: none; } }
 @media (pointer: coarse) {
   .field { min-height: 44px; padding: 10px var(--s-1); }
-  .compose > :first-child { margin-bottom: 0; }
   .send, .talk, .stop { position: relative; margin-bottom: 6px; }
   .send::after, .talk::after, .stop::after { content: ''; position: absolute; inset: min(0px, (100% - 44px) / 2); }
 }
