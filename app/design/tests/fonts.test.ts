@@ -45,3 +45,9 @@ test('Departure Mono only sets a wordmark, or a time or count that stands alone,
     .map(rule => `${sheet} .${[...rule.selector.matchAll(/\.([\w-]+)/g)].map(m => m[1]!).slice(-1)[0]}`))
   assert.deepEqual([...new Set(placed)].filter(where => !STANDS_ALONE.includes(where)), [])
 })
+
+test('a phone sets words in its own system font, and a computer in Helvetica Neue', () => {
+  const css = readFileSync(join(app, 'design/tokens.css'), 'utf8')
+  assert.match(css, /--ui: 'Helvetica Neue'/)
+  assert.match(css, /@media \(pointer: coarse\) \{ :root \{ --ui: -apple-system, system-ui, Roboto, sans-serif; \} \}/)
+})

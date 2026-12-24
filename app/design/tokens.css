@@ -170,3 +170,5 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: def
   input:not([type=checkbox], [type=radio], [type=range], [type=file]), textarea, select { font-size: 17px !important; }
   textarea { line-height: 24px !important; }
 }
+
+@media (pointer: coarse) { :root { --ui: -apple-system, system-ui, Roboto, sans-serif; } }
