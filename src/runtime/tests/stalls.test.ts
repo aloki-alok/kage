@@ -14,13 +14,13 @@ test('a beat that comes on time, or a little late, says nothing', () => {
   for (const ms of [500, 520, 1400]) t.pass(ms)
   assert.deepEqual(t.said, [])
 })
-test('a long stall says how long, and whether the hub was working or the Mac made it wait', () => {
+test('a long stall says how long, and a pause with almost no work is named as one, since a Mac asleep looks the same', () => {
   const t = setup()
   t.pass(500, 400, 90)
   t.pass(4500, 3900, 2)
   t.pass(6500, 120, 5000)
   assert.deepEqual(t.said, [
     'hub stalled 4000 ms: busy 3900 ms of it, 2 reads from swap or disk',
-    'hub stalled 6000 ms: busy 120 ms of it, 5000 reads from swap or disk',
+    'hub paused 6000 ms: the Mac slept, was short of memory, or the hub waited for a command (busy 120 ms, 5000 reads from swap or disk)',
   ])
 })
