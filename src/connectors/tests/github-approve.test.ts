@@ -57,10 +57,10 @@ function fakeGithub(o: Fake = {}) {
 }
 const pushed = { repository: { full_name: 'acme/app' }, installation: { id: 41 }, action: 'synchronize', pull_request: { number: 7 } }
 
-function setup(gh: ReturnType<typeof fakeGithub>, call: GithubCall = gh.call, now = () => NOW) {
+function setup(gh: ReturnType<typeof fakeGithub>, call: GithubCall = gh.call, now = () => NOW, turn: <T>(job: () => Promise<T>) => Promise<T> = job => job()) {
   const told: string[] = [], queued: (() => Promise<unknown>)[] = [], waits: { ms: number; job: () => void }[] = []
   let saved: Record<string, string> = {}
-  const a = approver({ policyRepo: 'policies', slug: 'kage-me', call: () => call, allowed: id => id === 41, notify: t => void told.push(t), queue: job => void queued.push(job), later: (ms, job) => void waits.push({ ms, job }), now, seen: { load: () => saved, save: s => { saved = { ...s } } } })
+  const a = approver({ policyRepo: 'policies', slug: 'kage-me', call: () => call, allowed: id => id === 41, notify: t => void told.push(t), queue: job => void queued.push(job), turn, later: (ms, job) => void waits.push({ ms, job }), now, seen: { load: () => saved, save: s => { saved = { ...s } } } })
   return { a, told, queued, waits }
 }
 
@@ -416,6 +416,42 @@ test('a sweep leaves a new head unapproved even when Kage approved an older comm
   const gh = fakeGithub({ reviews: [{ id: 5, state: 'APPROVED', commit_id: 'aaa1111', user: { login: 'kage-me[bot]' } }] })
   await setup(gh).a.sweep(41)
   assert.deepEqual(gh.reviews(), [])
+})
+
+const approvedByKage = [{ id: 5, state: 'APPROVED', commit_id: 'bbb2222', user: { login: 'kage-me[bot]' } }]
+const opened = (author: string) => [{ number: 7, user: { login: author }, head: { sha: 'bbb2222' }, base: { ref: 'main' } }]
+
+test('an event during a sweep tells the owner at once, not in the message at the end of the sweep', async () => {
+  const gh = fakeGithub({ files: ['src/payments/x.ts'], reviews: approvedByKage })
+  let between = async () => {}
+  const { a, told } = setup(gh, gh.call, () => NOW, async job => { await between(); return job() })
+  between = async () => { between = async () => {}; await a.handle('pull_request', pushed) }
+  await a.sweep(41)
+  assert.equal(told.length, 1)
+  assert.doesNotMatch(told[0]!, /Kage checked the open pull requests/)
+})
+
+test('a sweep that began under the old policy keeps an approval given under the new one', async () => {
+  let policy = POLICY.replace('"ana"', '"kim"')
+  const gh = fakeGithub({ open: opened('ana'), reviews: approvedByKage })
+  const call: GithubCall = async (method, path, body) => path === '/repos/acme/policies/contents/kage-approve.json' ? { content: Buffer.from(policy).toString('base64') } : gh.call(method, path, body)
+  await setup(gh, call, () => NOW, job => { policy = POLICY; return job() }).a.sweep(41)
+  assert.deepEqual(gh.dismissals(), [])
+})
+
+test('a sweep asked for by a policy change does not hold the event that found it', async () => {
+  let policy = POLICY, listing = false
+  const gh = fakeGithub()
+  const call: GithubCall = async (method, path, body) => {
+    if (path.startsWith('/installation/repositories')) { listing = true; return new Promise(() => {}) }
+    return path === '/repos/acme/policies/contents/kage-approve.json' ? { content: Buffer.from(policy).toString('base64') } : gh.call(method, path, body)
+  }
+  const { a, queued } = setup(gh, call)
+  await a.handle('pull_request', pushed)
+  policy = POLICY.replace('Everything else', 'All the rest')
+  await a.handle('pull_request', pushed)
+  const ended = await Promise.race([queued.shift()!().then(() => 'ended'), new Promise(r => setTimeout(() => r('holding the line'), 100))])
+  assert.deepEqual([ended, listing], ['ended', true])
 })
 
 const RELEASES = '{"people":["ana","github-actions[bot]"],"rules":[{"name":"Releases","author":["github-actions[bot]"],"branch":["release-please--*"],"onlyFiles":["CHANGELOG.md"],"then":"merge"},{"name":"Everything else","then":"approve"}]}'

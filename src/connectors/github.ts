@@ -55,7 +55,7 @@ export function connectGithub(o: Options) {
   }
   const st: State = { fixTold: new Set(), tagged: (o.saved.load('github-tagged') ?? {}) as State['tagged'], fixPulls: (o.saved.load('github-fix-pulls') ?? {}) as Record<string, number>, inst, threads: (o.saved.load('github-threads') ?? {}) as Record<string, string>, cap: hourCap(o.perHour), ...(o.approve && { approver: approverFor(o, inst, queue) }), ...(o.fix && { fixer: fixerFor(o, inst) }) }
   const handle = (type: string, body: string, source?: string) => queue(() => handleOne(o, st, type, body, source))
-  const sweepAll = () => { if (st.approver) for (const id of inst.ids()) void queue(() => st.approver!.sweep(id)).catch(e => log('github approve sweep failed', e)) }
+  const sweepAll = () => { if (st.approver) for (const id of inst.ids()) void st.approver.sweep(id) }
   void inst.listed().then(sweepAll)
   const sweeps = setInterval(() => void inst.retry().then(sweepAll), SWEEP_MS)
   sweeps.unref()
@@ -72,11 +72,11 @@ export function connectGithub(o: Options) {
   return { listening: server.listening, replay, comment, commentTagged, close: () => { clearInterval(sweeps); stopLooking(); server.close() } }
 }
 
-function approverFor(o: Options, inst: ReturnType<typeof installs>, queue: (job: () => Promise<unknown>) => void) {
+function approverFor(o: Options, inst: ReturnType<typeof installs>, queue: <T>(job: () => Promise<T>) => Promise<T>) {
   const set = o.approve!
   return approver({
     policyRepo: set.policyRepo, slug: o.app.slug, call: set.call ?? installationCall(o.app), allowed: inst.has, notify: o.notify,
-    queue: job => void Promise.resolve(queue(job)).catch(e => log('github approve sweep failed', e)),
+    turn: queue, queue: job => void queue(job).catch(e => log('github approve sweep failed', e)),
     seen: { load: () => (o.saved.load('github-approve-seen') ?? {}) as Record<string, string>, save: s => o.saved.save('github-approve-seen', s) },
   })
 }

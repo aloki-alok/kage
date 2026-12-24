@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHmac } from 'node:crypto'
 import { connectGithub } from '../github.ts'
+import { GithubRefused } from '../github-app.ts'
 import { openStore, type Store } from '../../runtime/store.ts'
 
 const SECRET = 'whsec'
@@ -394,4 +395,37 @@ test('an event that takes long to handle is answered before GitHub gives up on i
     while (!t.tasks.length && Date.now() - at < 5000) await new Promise(r => setTimeout(r, 20))
     assert.equal(t.tasks.length, 1)
   } finally { t.gh.close() }
+})
+
+test('a tag that arrives while Kage checks the open pull requests is handled before the next one is checked', async () => {
+  const order: string[] = [], store = openStore(':memory:')
+  let started = () => {}, release = () => {}
+  const checking = new Promise<void>(r => { started = r }), first = new Promise<void>(r => { release = r })
+  const open = [1, 2].map(number => ({ number, user: { login: 'kim' }, head: { sha: `sha${number}` }, base: { ref: 'main' } }))
+  const call = async (_: string, path: string) => {
+    if (path.startsWith('/installation/repositories')) return { repositories: [{ full_name: 'acme/app' }] }
+    if (path.includes('/pulls?state=open')) return open
+    if (path.endsWith('/policies/contents/kage-approve.json')) return { content: Buffer.from('{"people":["ana"],"rules":[{"name":"All","then":"approve"}]}').toString('base64') }
+    const n = /\/pulls\/(\d)\/reviews/.exec(path)?.[1]
+    if (!n) throw new GithubRefused(404, path)
+    order.push(`check ${n}`)
+    if (n === '1') { started(); await first }
+    return []
+  }
+  const gh = connectGithub({
+    saved: store, ownerId: 1, ownerLogin: 'me', accounts: ['me'], app: { id: 1, slug: 'kage-me', key: 'k' }, secret: SECRET, port: 0, installations: async () => [{ id: 41, account: { login: 'me' } }],
+    botDm: 'DB', perHour: 9, notify: () => {}, post: async () => '100', approve: { policyRepo: 'policies', call: () => call },
+    inbox: { take: (s, c, p) => store.take(s, c, p, Date.now()), handled: s => store.handled(s), has: s => store.has(s) },
+    deliver: () => { order.push('tag'); return undefined as never },
+  })
+  try {
+    const port = await gh.listening!
+    await checking
+    const body = review(12), sent = fetch(`http://127.0.0.1:${port}/github`, { method: 'POST', body, headers: { 'x-github-event': 'issue_comment', 'x-github-delivery': 'tag1', 'x-hub-signature-256': `sha256=${createHmac('sha256', SECRET).update(body).digest('hex')}` } })
+    while (!store.has('github:tag1')) await new Promise(r => setTimeout(r, 5))
+    release()
+    await sent
+    while (order.length < 3) await new Promise(r => setTimeout(r, 5))
+    assert.deepEqual(order, ['check 1', 'tag', 'check 2'])
+  } finally { gh.close() }
 })
