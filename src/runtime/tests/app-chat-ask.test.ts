@@ -1,0 +1,116 @@
+import { describe, test } from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { answeredAsk, waitingRows } from '../../core/ledgers.ts'
+import type { Task } from '../../core/task.ts'
+import { openLedgers } from '../ledger.ts'
+import { sessionTools, type SessionOptions } from '../kage-tools.ts'
+import { openStore } from '../store.ts'
+import { threadMeta } from '../thread-meta.ts'
+
+const BOT_DM = 'DBOT'
+
+function session(dir = mkdtempSync(join(tmpdir(), 'kage-app-ask-'))) {
+  const ledgers = openLedgers(dir)
+  const turn: Task[] = []
+  const options = {
+    title: 'Kage', owner: () => 'UOWNER001', botDm: () => BOT_DM, dir, ledgers,
+    bot: {}, user: {}, send: () => true, memory: { own: '/own', owner: '/owner' }, turn: () => turn,
+  } as unknown as SessionOptions
+  const tools = sessionTools(options)
+  const typed = (chat: string): Task => ({
+    type: 'task', content: 'From the owner, typed in the Kage app: hi', fromOwner: true,
+    meta: { channel: 'mac', thread_ts: chat, place: 'Fix the build', permalink: '' },
+    origin: { channel: 'mac', ts: '' },
+  })
+  const say = (chat: string) => {
+    const task = typed(chat)
+    const answered = answeredAsk(task, ledgers.text('waiting'), BOT_DM)
+    if (answered) ledgers.add('waiting', ['answered', answered, '', ''])
+    turn.splice(0, turn.length, task)
+    tools.onTask(task)
+  }
+  const reply = (args: Record<string, unknown>) => tools.tools.find(t => t.name === 'reply')!.run(args)
+  const ask = (chat: string, question: string, more: Record<string, unknown> = {}) =>
+    reply({ channel: 'mac', thread_ts: chat, text: question, waiting: question, waiting_on: 'owner', ...more })
+  const cards = () => waitingRows(ledgers.text('waiting'), () => 'Fix the build')
+    .map(({ thread, what, options: offered }) => ({ thread, what, ...offered && { options: offered } }))
+  return { dir, ledgers, say, reply, ask, cards }
+}
+
+describe('a question Kage asks in an app chat', () => {
+  test('waits on the owner with its words and answers', async () => {
+    const s = session()
+    s.say('m1')
+    await s.ask('m1', 'Which branch?', { options: ['Use main', 'Use staging'] })
+    assert.deepEqual(s.cards(), [{ thread: 'mac:m1', what: 'Which branch?', options: ['Use main', 'Use staging'] }])
+  })
+
+  test('a reply with no wait on the owner makes no card', async () => {
+    const s = session()
+    s.say('m1')
+    await s.reply({ channel: 'mac', thread_ts: 'm1', text: 'Fixed. Anything else?' })
+    await s.reply({ channel: 'mac', thread_ts: 'm1', text: 'Which one?', mark: 'question' })
+    await s.reply({ channel: 'mac', thread_ts: 'm1', text: 'Sam checks it', waiting: 'Sam tests', waiting_on: 'UTEAM0001' })
+    assert.deepEqual(s.cards(), [])
+  })
+
+  test('the owner typing in that chat clears it, and typing elsewhere does not', async () => {
+    const s = session()
+    s.say('m1')
+    await s.ask('m1', 'Which branch?')
+    s.say('m2')
+    assert.equal(s.cards().length, 1)
+    s.say('m1')
+    assert.deepEqual(s.cards(), [])
+  })
+
+  test('a private reply from the main chat waits on the DM with Kage, and typing there clears it', async () => {
+    const s = session()
+    s.say('dm')
+    await s.reply({ channel: BOT_DM, thread_ts: '1.000001', private: true, text: 'Merge it?', waiting: 'Merge it?', waiting_on: 'owner' })
+    assert.deepEqual(s.cards(), [{ thread: `${BOT_DM}:`, what: 'Merge it?' }])
+    s.say('dm')
+    assert.deepEqual(s.cards(), [])
+  })
+
+  test('survives a hub restart', async () => {
+    const before = session()
+    before.say('m1')
+    await before.ask('m1', 'Which branch?')
+    assert.deepEqual(session(before.dir).cards(), [{ thread: 'mac:m1', what: 'Which branch?' }])
+  })
+
+  test('a second question replaces the first, so the chat has one card', async () => {
+    const s = session()
+    s.say('m1')
+    await s.ask('m1', 'Which branch?')
+    await s.ask('m1', 'which branch?')
+    await s.ask('m1', 'Deploy it too?')
+    assert.deepEqual(s.cards(), [{ thread: 'mac:m1', what: 'Deploy it too?' }])
+  })
+
+  test('once the owner answered, the chat does not ask for them again that day, as a Slack thread does not', async () => {
+    const s = session()
+    s.say('m1')
+    await s.ask('m1', 'Which branch?')
+    s.say('m1')
+    const again = await s.ask('m1', 'And the tag?')
+    assert.equal(again.isError, undefined)
+    assert.match(again.text, /no card/)
+    assert.deepEqual(s.cards(), [])
+  })
+
+  test('archiving the chat drops it', async () => {
+    const s = session()
+    s.say('m1')
+    await s.ask('m1', 'Which branch?')
+    s.say('m2')
+    await s.ask('m2', 'Deploy it?')
+    const meta = threadMeta({ store: openStore(':memory:'), ledgers: s.ledgers, known: () => true, end: () => {}, erase: () => {}, live: () => false, kageletsAt: () => [], ownerChat: () => undefined })
+    meta.command({ key: 'mac:m1', action: 'archive' })
+    assert.deepEqual(s.cards(), [{ thread: 'mac:m2', what: 'Deploy it?' }])
+  })
+})
