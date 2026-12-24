@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { focusAfter, nextOpen, tooSoon, type Choosable, type Opened } from './decision-open.ts';
 
 const cardIn = (box: HTMLElement | null, id: string) => [...box?.querySelectorAll<HTMLElement>('[data-card]') ?? []].find(el => el.dataset.card === id);
@@ -14,8 +14,8 @@ function whereFocus(box: HTMLElement | null) {
   return box?.contains(active) ? 'here' : 'away';
 }
 
-export function useOpenCard(cards: readonly Choosable[], replacing: boolean) {
-  const box = useRef<HTMLElement>(null), movedAt = useRef(0), acted = useRef<string>(undefined);
+export function useOpenCard(cards: readonly Choosable[], replacing: boolean, box: RefObject<HTMLElement | null>) {
+  const movedAt = useRef(0), acted = useRef<string>(undefined);
   const [view, setView] = useState<Opened>(() => nextOpen(undefined, cards, replacing));
   const ids = cards.map(c => c.id), key = ids.join('\n');
   useEffect(() => {
@@ -35,7 +35,7 @@ export function useOpenCard(cards: readonly Choosable[], replacing: boolean) {
     requestAnimationFrame(() => (target === 'composer' ? document.querySelector<HTMLElement>('[data-composer]')?.focus() : focusCard(box.current, target.card)));
   }, [key]);
   return {
-    box, open: view.id,
+    open: view.id,
     pick: (id: string) => setView(v => ({ ...v, id, picked: true })),
     acting: (id: string) => { acted.current = id; },
     armed: (byPointer: boolean) => !tooSoon(byPointer, movedAt.current, performance.now()),

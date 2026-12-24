@@ -47,3 +47,4 @@
 @media (pointer: coarse) { .foot :is(a, button) { min-height: 44px; } }
 @media (prefers-reduced-motion: reduce) { .body { transition: opacity 150ms; transform: none; } .choice:active:not(:disabled) { transform: none; } }
 @media (pointer: coarse) { .buttons { row-gap: var(--s-3); } }
+.decision[data-leaving] { overflow: clip; }
