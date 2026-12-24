@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { readSide, toggleSide, writeSide, type Side } from '../design/side-width.ts';
 import type { Edge } from '../design/Frame.tsx';
 import { readPref, writePref } from '../host/prefs.ts';
@@ -12,7 +12,13 @@ const edgeLabel = (side: Side, key: string) => (side.collapsed ? `Drag to show t
 export function useSideLayout(view: string) {
   const [hidden, setHidden] = useState(true);
   const [side, setSide] = useState(() => readSide(readPref(SIDE_PREF)));
+  const [asked, setAsked] = useState(false);
   const mac = onMac(navigator);
+  const show = useCallback((on: boolean) => {
+    setAsked(true);
+    setHidden(!on);
+    setSide(was => { if (was.collapsed !== on) return was; const next = toggleSide(was); writePref(SIDE_PREF, writeSide(next)); return next; });
+  }, []);
 
   useEffect(() => {
     if (matchMedia(NARROW).matches) setHidden(true);
@@ -23,12 +29,13 @@ export function useSideLayout(view: string) {
       if (event.key === 'Escape' && matchMedia(NARROW).matches && !document.querySelector('[role=dialog]')) return setHidden(true);
       if (!sideKey(event, mac)) return;
       event.preventDefault();
+      if (document.querySelector('[data-arriving]')) return show(true);
       if (matchMedia(NARROW).matches) { setHidden(was => !was); return; }
       setSide(was => { const next = toggleSide(was); writePref(SIDE_PREF, writeSide(next)); return next; });
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [mac]);
+  }, [mac, show]);
 
   const edge: Edge = {
     side,
@@ -36,9 +43,5 @@ export function useSideLayout(view: string) {
     onChange: (next, done) => { setSide(next); if (done) writePref(SIDE_PREF, writeSide(next)); },
   };
   const closeDrawer = () => { if (matchMedia(NARROW).matches) setHidden(true); };
-  const show = (on: boolean) => {
-    setHidden(!on);
-    setSide(was => { if (was.collapsed !== on) return was; const next = toggleSide(was); writePref(SIDE_PREF, writeSide(next)); return next; });
-  };
-  return { show, hidden, setHidden, closeDrawer, edge };
+  return { asked, show, hidden, setHidden, closeDrawer, edge };
 }

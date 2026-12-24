@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createOutbox } from '../outbox.ts';
+import { createOutbox, stillPending } from '../outbox.ts';
 import type { UploadRead } from '../../hub-client/upload.ts';
 
 const photo = () => new File(['pixels'], 'photo.jpg', { type: 'image/jpeg' });
@@ -154,4 +154,17 @@ test('a failed send leaves the earlier message that is still waiting', async () 
   box.write('a', 'second')
   await box.send('a', context)
   assert.equal(box.of('a').pending?.text, 'first')
+})
+
+test('the first message of a chat stays on screen when its session appears, until the chat shows it', () => {
+  for (const none of ['', undefined]) {
+    const first = { text: 'Hello', session: none, askedAt: 0 }
+    assert.equal(stillPending(first, { session: none, asked: 0 }), first)
+    assert.equal(stillPending(first, { session: 's1', asked: 0 }), first)
+    assert.equal(stillPending(first, { session: 's1', asked: 1 }), undefined)
+  }
+  const later = { text: 'More', session: 's1', askedAt: 2 }
+  assert.equal(stillPending(later, { session: 's1', asked: 2 }), later)
+  assert.equal(stillPending(later, { session: 's2', asked: 0 }), undefined)
+  assert.equal(stillPending(undefined, { session: 's1', asked: 0 }), undefined)
 })

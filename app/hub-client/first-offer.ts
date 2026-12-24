@@ -27,6 +27,10 @@ export function firstOffer(facts: ComputerFacts = {}): FirstOffer {
   return { line: 'What do you keep putting off?', note: 'Give me one small job and I will start now.' };
 }
 
+const READ_MS = 1000;
+
+export const offerTaken = ({ shownAt, now, held }: { shownAt: number | undefined; now: number; held: boolean }) => !held && shownAt !== undefined && now - shownAt >= READ_MS;
+
 const size = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined);
 
 export function readFacts(status: number, body: unknown): ComputerFacts {

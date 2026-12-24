@@ -31,7 +31,7 @@ export function HomeTile({ mark, name, word, accent, count, countLabel, current 
         {mark}
         {count ? <span className={styles.count}>{count}</span> : null}
       </span>
-      <span className={styles.word} data-word>{word}</span>
+      <span className={styles.word} data-word data-long={word.length > 12 || undefined}>{word}</span>
     </button>
   );
 }

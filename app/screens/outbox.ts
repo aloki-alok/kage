@@ -6,6 +6,7 @@ import type { UploadRead } from '../hub-client/upload.ts';
 export type Pending = { text: string; session?: string | undefined; askedAt: number; held?: true; sending?: true };
 export type Outgoing = { draft: string; held: Held; problem?: string | undefined; pending?: Pending | undefined };
 type Context = { asked: number; session: string | undefined };
+export type Seen = { session: string | undefined; asked: number };
 export type Started = { key: string; held?: true };
 type Ways = {
   most: number;
@@ -14,6 +15,11 @@ type Ways = {
   load: (key: string) => string | undefined;
   save: (key: string, text: string) => void;
 };
+
+export function stillPending(sent: Pending | undefined, { session, asked }: Seen): Pending | undefined {
+  if (!sent || asked > sent.askedAt) return undefined;
+  return !sent.session || sent.session === session ? sent : undefined;
+}
 
 function outgoingStore({ load, save }: Pick<Ways, 'load' | 'save'>) {
   const chats = new Map<string, Outgoing>(), watchers = new Set<() => void>();

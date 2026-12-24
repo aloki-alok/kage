@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, type KeyboardEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, type KeyboardEvent, type RefObject } from 'react';
 import { Icon } from './Icon.tsx';
 import { AttachChips, AttachMenu, pasteFiles, useDropFiles } from './AttachTray.tsx';
 import type { Attachments } from './useAttachments.ts';
@@ -17,31 +17,45 @@ type ComposerProps = {
   busy?: boolean;
   offline?: string;
   focusOn?: string;
-  offer?: { text: string; onAccept: () => void } | undefined;
+  offer?: { text: string; onAccept: (key: { held: boolean }) => void } | undefined;
 };
 
 const tallest = 168;
+
+function useFitHeight(field: RefObject<HTMLTextAreaElement | null>, value: string, words: string | undefined) {
+  useLayoutEffect(() => {
+    const el = field.current;
+    if (!el) return;
+    let width = 0;
+    const fit = () => {
+      width = el.clientWidth;
+      if (words) el.value = words;
+      el.style.height = 'auto';
+      el.style.height = `${Math.min(el.scrollHeight, tallest)}px`;
+      if (words) el.value = '';
+    };
+    fit();
+    const watch = new ResizeObserver(() => { if (el.clientWidth !== width) fit(); });
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [field, value, words]);
+}
 
 export function Composer({ value, placeholder, onChange, onSend, onStop, onTalk, attach, hint, working = false, busy = false, offline, focusOn, offer }: ComposerProps) {
   const field = useRef<HTMLTextAreaElement>(null);
   useEffect(() => { if (focusOn !== undefined) field.current?.focus(); }, [focusOn]);
   const filled = value.trim().length > 0 || (attach?.files.length ?? 0) > 0;
-  const offered = filled || busy || offline ? undefined : offer;
+  const offered = value || filled || busy || offline ? undefined : offer;
   const canSend = !offline && !busy && filled;
   const dragging = useDropFiles(attach, Boolean(offline) || busy);
 
-  useLayoutEffect(() => {
-    const el = field.current;
-    if (!el) return;
-    el.style.height = 'auto';
-    el.style.height = `${Math.min(el.scrollHeight, tallest)}px`;
-  }, [value]);
+  useFitHeight(field, value, offered?.text);
 
   function sendOnEnter(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
     event.preventDefault();
     if (canSend) onSend();
-    else if (offered && !event.repeat) offered.onAccept();
+    else offered?.onAccept({ held: event.repeat });
   }
 
   return (
@@ -67,7 +81,7 @@ export function Composer({ value, placeholder, onChange, onSend, onStop, onTalk,
       />
       <div className={styles.row}>
         {working && onStop && <button type="button" className={styles.stop} onClick={onStop} aria-label="Stop work" aria-keyshortcuts="Meta+." title="Stop work (⌘.)"><Icon name="stop" size={14} />Stop</button>}
-        {offered ? <button type="button" className={styles.offer} onClick={offered.onAccept} aria-label={`Send: ${offered.text}`}>Return<Icon name="up" size={16} /></button> :
+        {offered ? <button type="button" className={styles.offer} onClick={() => offered.onAccept({ held: false })} aria-label={`Return, send: ${offered.text}`}>Return<Icon name="up" size={16} /></button> :
         onTalk && !filled && !offline ? <button type="button" className={styles.talk} onClick={onTalk} aria-label="Call Kage" title="Call Kage"><Icon name="call" size={18} /></button> :
         <button type="button" className={styles.send} onClick={onSend} disabled={!canSend} data-hidden={!filled || Boolean(offline) || undefined} aria-label="Send" title="Send (Enter)" aria-busy={busy || undefined}><Icon name="up" size={16} /></button>}
       </div>
