@@ -20,7 +20,7 @@ export function numbers(seed: number) {
 
 export const tick = () => new Promise<void>(done => setImmediate(done))
 
-function fakeFacts(seed?: number) {
+export function fakeFacts(seed?: number) {
   const truth = {
     account: 'a' as Account | 'out', names: { a: 'box.tail1.ts.net', b: 'box.tail2.ts.net' }, serve: { a: {} as Served, b: {} as Served },
     forward: false, held: undefined as number | undefined, stored: { wanted: false } as Setup, now: 1_000_000, stopping: false, asked: 0, servedUnseen: false,
@@ -145,7 +145,7 @@ function fakePorts({ truth, fails }: Facts): World['ports'] {
   }
 }
 
-function fakeSwitchWorld(facts: Facts, timer: (work: () => void, ms: number) => () => void): World {
+export function fakeSwitchWorld(facts: Facts, timer: (work: () => void, ms: number) => () => void): World {
   const { truth, fails } = facts
   return {
     door: fakeDoor(facts),
