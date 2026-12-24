@@ -10,3 +10,4 @@
 .count { font: 11px/18px var(--dep); min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--r-sm); background: var(--orange-badge); color: var(--on-orange); text-align: center; font-variant-numeric: tabular-nums; flex: none; }
 @media (prefers-reduced-motion: reduce) { .indicator { transition: none; } .tab:active { transform: none; } }
 @media (max-width: 719px) { .tabs { display: grid; width: 100%; } .tab { padding: 0 var(--s-1); } .count { position: absolute; top: -8px; right: -4px; } }
+@media (pointer: coarse) { .tab { height: 44px; } }

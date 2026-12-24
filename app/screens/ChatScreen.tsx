@@ -16,10 +16,12 @@ import { chatKeyOf, nothingListed, type SideRow, type Sidebar } from '../hub-cli
 import { Body, PROBLEMS, TroubleNotes } from './ChatBody.tsx';
 import { Waits } from './WaitCards.tsx';
 import { useWaits } from './useWaits.ts';
+import { quietLine } from './chat-quiet.ts';
+import { ChatEmpty } from '../design/Thread.tsx';
+import { usePhone } from '../design/phone.ts';
 import { DetailsBody, detailsTitle } from './Details.tsx';
 import { useChatLog, type ChatState } from './useChatLog.ts';
 import { readPref, writePref } from '../host/prefs.ts';
-import { quietLine } from './chat-quiet.ts';
 import { CLAUDE_MISSING, ClaudeMissing } from './ClaudeMissing.tsx';
 import { FirstWords, useAccept, useFirstOffer } from './FirstJob.tsx';
 import type { Claude } from './useClaude.ts';
@@ -51,7 +53,7 @@ function heading(row: SideRow, name: string): { title: string; sub?: string } {
   }
 }
 
-type Props = { list: { asked: boolean; show: (on: boolean) => void }; onStarted: () => void; side: SideParts; manage: Manage; row: SideRow; sidebar: Sidebar; asks: readonly SideRow[]; cards: AppCard[]; notes: Note[]; names: Record<string, string>; onOpen: (row: SideRow & { opening?: true }) => void; onConnectors?: () => void; runnerFix?: string; hubOffline?: string; talkBar?: ReactNode; onTalk?: ((key: string, title: string) => void) | undefined; name: string; mark: string; claude?: Claude | undefined };
+type Props = { list?: { asked: boolean; show: (on: boolean) => void }; onStarted: () => void; side: SideParts; manage: Manage; row: SideRow; sidebar: Sidebar; asks: readonly SideRow[]; cards: AppCard[]; notes: Note[]; names: Record<string, string>; onOpen: (row: SideRow & { opening?: true }) => void; onConnectors?: () => void; runnerFix?: string; hubOffline?: string; talkBar?: ReactNode; onTalk?: ((key: string, title: string) => void) | undefined; name: string; mark: string; claude?: Claude | undefined; onAdvance?: (row: SideRow) => void };
 
 const outbox = createOutbox({ most: UPLOAD_MOST_BYTES, upload: uploadFile, act, load: key => readPref(`kage.draft.${key}`), save: (key, text) => writePref(`kage.draft.${key}`, text || undefined) });
 holdReloadWhile(outbox.holdsFiles);
@@ -99,9 +101,9 @@ function useOpenWork(key: string) {
   return [open, setOpen] as const;
 }
 
-export function ChatScreen({ list, side, manage, row, sidebar, asks, cards, notes, names, onOpen, onConnectors, runnerFix, hubOffline, onStarted, talkBar, onTalk, name, mark, claude }: Props) {
+export function ChatScreen({ list, side, manage, row, sidebar, asks, cards, notes, names, onOpen, onConnectors, runnerFix, hubOffline, onStarted, talkBar, onTalk, name, mark, claude, onAdvance = onOpen }: Props) {
   const key = chatKeyOf(row, sidebar.known);
-  const state = useChatLog(key);
+  const state = useChatLog(key, side.phone !== undefined);
   const entries = state.log?.entries ?? [];
   const working = workingOf(row, entries);
   const items = chatItems(entries, working, key === MAIN_CHAT ? notes : []);
@@ -109,11 +111,12 @@ export function ChatScreen({ list, side, manage, row, sidebar, asks, cards, note
   const { draft, write, sending, problem: sendProblem, pending: sentPending, tell, stop, attach } = useTell(key, asked, state.log?.session, onOpen);
   const seenAt = useSeen(key);
   const [openWork, toggleWork] = useOpenWork(key);
+  const phone = usePhone();
   const [detailsOpen, setDetailsOpen] = useState(false);
   useEffect(() => setDetailsOpen(false), [key]);
   const pending = stillPending(sentPending, { session: state.log?.session, asked });
   useStopKeys(working, stop);
-  const waits = useWaits({ sidebar, asks, cards, row, chat: key, pendingSent: Boolean(pending && !pending.sending), onAdvance: onOpen });
+  const waits = useWaits({ sidebar, asks, cards, row, chat: key, pendingSent: Boolean(pending && !pending.sending), onAdvance, phone: side.phone !== undefined });
   const fill = (text: string) => { write(text); requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('[data-composer]')?.focus()); };
   const waitsNode = <Waits key="waits" stack={waits.stack} row={row} onOpen={onOpen} />;
   const trouble = row.kind === 'main' ? <TroubleNotes rows={sidebar.connectors.filter(c => c.meta === 'trouble')} onConnectors={onConnectors} /> : undefined;
@@ -123,9 +126,10 @@ export function ChatScreen({ list, side, manage, row, sidebar, asks, cards, note
   const rowMenu = manage.menuFor(row, false, key);
   const more = rowMenu && <Menu items={rowMenu} trigger={<IconButton label="More"><Icon name="dots" size={18} /></IconButton>} />;
   const runLabel = row.kind === 'job' || row.kind === 'kagelet' ? row.title : undefined;
-  const first = useFirstOffer({ offer: row.kind === 'main' && !asks.length && !cards.length && !signedOut && !offline && !sendProblem, loaded: Boolean(state.log), messages: entries.length, earlier: Boolean(state.log && (state.log.from > 0 || state.log.prev)), sending: sending || Boolean(pending) });
+  const first = useFirstOffer({ offer: !phone && row.kind === 'main' && !asks.length && !cards.length && !signedOut && !offline && !sendProblem, loaded: Boolean(state.log), messages: entries.length, earlier: Boolean(state.log && (state.log.from > 0 || state.log.prev)), sending: sending || Boolean(pending) });
   const offered = useAccept(first?.offer?.task, task => void tell(task));
-  const quiet = runLabel ? `${runLabel} has not run here yet.` : first ? undefined : 'No messages yet.';
+  const line = runLabel ? `${runLabel} has not run here yet.` : 'No messages yet.';
+  const quiet = first ? undefined : phone ? <ChatEmpty title="No messages yet">{runLabel ? line : row.kind === 'main' ? `Ask ${name} to do something.` : 'Send one to start.'}</ChatEmpty> : <p className={styles.quiet}>{line}</p>;
   return (
     <Shell
       side={side}
@@ -137,7 +141,7 @@ export function ChatScreen({ list, side, manage, row, sidebar, asks, cards, note
       tools={more}
       editName={row.typed}
       onRenamed={manage.renaming === row.key ? typed => manage.rename(row, typed) : undefined}
-      arriving={first && !list.asked && nothingListed(sidebar) ? { onList: () => list.show(true) } : undefined}
+      arriving={first && list && !list.asked && nothingListed(sidebar) ? { onList: () => list.show(true) } : undefined}
       composer={<>
         {claude && <ClaudeMissing claude={claude} name={name} />}
         {troubleLine && !signedOut && <div className={styles.statusbar} role="alert">{troubleLine}{offline === HUB_DOWN && <StartKage onStarted={onStarted} />}</div>}

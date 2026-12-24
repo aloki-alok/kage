@@ -9,7 +9,7 @@ import styles from './Frame.module.css';
 
 export type { Edge } from './useEdgeDrag.ts';
 
-type FrameProps = { arriving?: boolean; accent?: Accent | undefined; side: ReactNode; children: ReactNode; sideOpen?: boolean; onSideClose?: () => void; edge?: Edge };
+type FrameProps = { arriving?: boolean; accent?: Accent | undefined; side?: ReactNode; children: ReactNode; sideOpen?: boolean; onSideClose?: () => void; edge?: Edge };
 
 function EdgeHandle({ edge }: { edge: Edge }) {
   const drag = useEdgeDrag(edge);
@@ -31,8 +31,8 @@ export function Frame({ side, children, sideOpen, onSideClose, edge, accent, arr
   const swiping = swipe.shift !== undefined;
   const style = edge && ({ '--side-w': `${edge.side.width}px` } as CSSProperties);
   return (
-    <div className={styles.frame} style={style} data-side={sideOpen === undefined ? undefined : sideOpen ? 'open' : 'closed'} data-collapsed={edge?.side.collapsed || undefined} data-arriving={arriving || undefined}>
-      <div ref={swipe.ref} className={styles.side} data-dragging={swiping || undefined} style={swiping ? { transform: `translateX(${swipe.shift}px)` } : undefined}>{side}</div>
+    <div className={styles.frame} style={style} data-alone={side === undefined || undefined} data-side={sideOpen === undefined ? undefined : sideOpen ? 'open' : 'closed'} data-collapsed={edge?.side.collapsed || undefined} data-arriving={arriving || undefined}>
+      {side !== undefined && <div ref={swipe.ref} className={styles.side} data-dragging={swiping || undefined} style={swiping ? { transform: `translateX(${swipe.shift}px)` } : undefined}>{side}</div>}
       {edge && !arriving && <EdgeHandle edge={edge} />}
       {onSideClose && <button type="button" className={styles.backdrop} aria-label="Close the sidebar" tabIndex={-1} onClick={onSideClose} />}
       <main ref={main} className={styles.main} data-accent={accent}>{children}</main>

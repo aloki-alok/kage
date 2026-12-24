@@ -40,3 +40,14 @@
 .offer:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .offer:active { transform: scale(0.96); transition: transform var(--press); }
 @media (hover: hover) and (pointer: fine) { .offer:hover { background: var(--accent-hover); } }
+@media (pointer: coarse) {
+  .field { min-height: 44px; padding: 10px var(--s-1); }
+  .send, .talk, .stop { position: relative; margin-bottom: 6px; }
+  .send::after, .talk::after, .stop::after { content: ''; position: absolute; inset: min(0px, (100% - 44px) / 2); }
+}
+@media (max-width: 719px) and (pointer: coarse), (pointer: coarse) and (max-height: 500px) {
+  .box { transition: opacity 120ms var(--ease) 80ms, box-shadow 150ms var(--ease); }
+  :global(:has(> [data-compact])) ~ .box { margin-top: var(--s-2); }
+  :global(:has(> [data-compact])) ~ .box:not(:focus-within):has(textarea:placeholder-shown):not(:has(.chips)) { display: grid; align-content: center; height: 56px; margin-top: -56px; }
+  :global(:has(> [data-compact]:not([data-leaving]))) ~ .box:not([data-typing], :focus-within):has(textarea:placeholder-shown):not(:has(.chips)) { opacity: 0; box-shadow: none; pointer-events: none; visibility: hidden; transition: opacity 120ms var(--ease), box-shadow 150ms var(--ease), visibility 0s 200ms; }
+}

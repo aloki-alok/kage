@@ -1,3 +1,4 @@
+import { there } from './computer.ts';
 import { MAIN_CHAT, type AppAction, type AppCard, type ChatCursor, type ChatEntry, type ChatWhere, type SavedFile, type ThreadLine } from '../../src/core/app-contract.ts';
 import { joinFacts, readFacts, withFacts, type Facts } from './file-facts.ts';
 import { fetchText, getJson, postJson } from './fetch.ts';
@@ -263,7 +264,7 @@ export type ActResult = { ok: true; text?: string; key?: string; held?: true } |
 
 const BY_STATUS: Record<number, string> = {
   401: SIGNED_OUT,
-  403: 'Open the Kage app on this computer and try there.',
+  403: `Open the Kage app on ${there('this computer')} and try there.`,
   413: 'That message is too long. Shorten it and send again.',
   503: NOT_RUNNING,
 };

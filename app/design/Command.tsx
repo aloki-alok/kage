@@ -4,11 +4,13 @@ import { Icon } from './Icon.tsx';
 import { filterCommands, groupCommands, moveActive, type CommandEntry } from './command-filter.ts';
 import { Kbd } from './Button.tsx';
 import { useDialogManners } from './dialog-manners.ts';
+import { BottomSheet } from './BottomSheet.tsx';
+import { usePhone } from './phone.ts';
 import styles from './Command.module.css';
 
 export type CommandItem = CommandEntry & { shortcut?: string; onSelect: () => void };
 
-type ListProps = { items: readonly CommandItem[]; filter?: (items: readonly CommandItem[], query: string) => CommandItem[]; placeholder?: string; loading?: boolean; problem?: string; onRetry?: () => void };
+type ListProps = { items: readonly CommandItem[]; filter?: (items: readonly CommandItem[], query: string) => CommandItem[]; placeholder?: string; loading?: boolean; problem?: string; onRetry?: () => void; onCancel?: () => void };
 
 function useCommandKeys(shown: readonly CommandItem[]) {
   const [active, setActive] = useState(0);
@@ -29,15 +31,16 @@ function useCommandKeys(shown: readonly CommandItem[]) {
   return { list, activeItem, setActive, onKey };
 }
 
-export function CommandList({ items, filter = filterCommands, placeholder = 'Search or run a command', loading = false, problem, onRetry }: ListProps) {
+export function CommandList({ items, filter = filterCommands, placeholder = 'Search or run a command', loading = false, problem, onRetry, onCancel }: ListProps) {
   const [query, setQuery] = useState('');
   const shown = useMemo(() => filter(items, query), [filter, items, query]);
   const keys = useCommandKeys(shown);
   return (
-    <div className={styles.command}>
+    <div className={styles.command} data-bare={onCancel && true}>
       <div className={styles.search}>
         <Icon name="search" size={16} />
         <input className={styles.input} value={query} placeholder={placeholder} aria-label={placeholder} role="combobox" aria-expanded="true" aria-controls="command-list" aria-activedescendant={keys.activeItem && `command-${keys.activeItem.id}`} onChange={event => { setQuery(event.target.value); keys.setActive(0); }} onKeyDown={keys.onKey} />
+        {onCancel && <button type="button" className={styles.cancel} onClick={onCancel}>Cancel</button>}
       </div>
       <div className={styles.list} id="command-list" role="listbox" aria-label="Results" ref={keys.list} aria-busy={loading || undefined}>
         {loading && <p className={styles.state}>Loading chats…</p>}
@@ -60,7 +63,16 @@ export function CommandList({ items, filter = filterCommands, placeholder = 'Sea
   );
 }
 
-export function CommandDialog({ open, onOpenChange, ...list }: ListProps & { open: boolean; onOpenChange: (open: boolean) => void }) {
+type CommandDialogProps = ListProps & { open: boolean; onOpenChange: (open: boolean) => void };
+
+export function CommandDialog(props: CommandDialogProps) {
+  const phone = usePhone();
+  const { open, onOpenChange, ...list } = props;
+  if (!phone) return <DeskCommand {...props} />;
+  return <BottomSheet open={open} onOpenChange={onOpenChange} title="Search" hideTitle tall bare><CommandList {...list} placeholder="Search" onCancel={() => onOpenChange(false)} /></BottomSheet>;
+}
+
+function DeskCommand({ open, onOpenChange, ...list }: CommandDialogProps) {
   const manners = useDialogManners();
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>

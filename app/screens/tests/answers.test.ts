@@ -1,3 +1,4 @@
+import { waitsHere } from '../../hub-client/answer-place.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createAnswers } from '../answers.ts';
@@ -103,4 +104,13 @@ test('a decision that vanishes mid send stays locked until the reply', async () 
   reply();
   await sending;
   assert.equal(sent.length, 1);
+});
+
+test('on a phone the Kage chat shows only what Kage asked there, and the computer shows every chat', () => {
+  const waits = [{ id: 'mine', key: 'main' }, { id: 'other', key: 'slack:C1:1' }].map(w => ({ ...w, kind: 'question' as const, headline: w.id, at: 0 }));
+  const inChat = (w: { key: string }) => w.key === 'main';
+  const ids = (main: boolean, phone: boolean) => waitsHere(waits, { main, phone, inChat }).map(w => w.id);
+  assert.deepEqual(ids(true, true), ['mine']);
+  assert.deepEqual(ids(true, false), ['mine', 'other']);
+  assert.deepEqual(ids(false, false), ['mine']);
 });

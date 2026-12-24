@@ -78,3 +78,15 @@ test('a row Kage is working on says Working and is marked working, so the time f
   assert.equal(busy.working, true)
   assert.equal(idle.working, false)
 })
+
+test('on a phone a second line is only the last message, and a paused or failed job says so at the end', () => {
+  const mac = { connector: 'mac', mark: 'mac', place: 'Mac' } as const
+  const stopped: SideRow = { ...job, key: 'j3', info: { ...job.info!, kind: 'job', paused: true } as SideRow['info'] }
+  const rows = oneList({ ...sidebar([chat('said', NOW, { ...mac, preview: 'Done. The report is in your files.' }), chat('quiet', NOW, mac), chat('s', NOW)]), jobs: [stopped] }, { decisions: 0, now: NOW, seen: unseen, phone: true }).rows
+  const at = (key: string) => rows.find(r => r.row.key === key)!
+  assert.equal(at('said').place, 'Done. The report is in your files.')
+  assert.equal(at('quiet').place, '')
+  assert.equal(at('s').place, '')
+  assert.equal(at('j3').place, '')
+  assert.equal(at('j3').time, 'Paused')
+})

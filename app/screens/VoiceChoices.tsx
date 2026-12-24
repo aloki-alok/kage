@@ -1,3 +1,4 @@
+import { there } from '../hub-client/computer.ts';
 import { TALK_VOICES, type TalkVoice } from '../../src/core/app-contract.ts';
 import { PaceSlider } from '../design/PaceSlider.tsx';
 import { Select } from '../design/Select.tsx';
@@ -27,7 +28,7 @@ const ABOUT: Record<TalkVoice, { label: string; about: string }> = {
 };
 const VOICES = TALK_VOICES.map(value => ({ value, ...ABOUT[value] }));
 const LANGUAGES = [
-  ['', 'Same as this Mac'], ['en_IN', 'English (India)'], ['en_US', 'English (US)'], ['en_GB', 'English (UK)'], ['hi_IN', 'Hindi'], ['es_ES', 'Spanish'], ['fr_FR', 'French'], ['de_DE', 'German'], ['it_IT', 'Italian'], ['pt_BR', 'Portuguese'], ['ja_JP', 'Japanese'], ['ko_KR', 'Korean'], ['zh_CN', 'Chinese'],
+  ['', `Same as ${there('this Mac')}`], ['en_IN', 'English (India)'], ['en_US', 'English (US)'], ['en_GB', 'English (UK)'], ['hi_IN', 'Hindi'], ['es_ES', 'Spanish'], ['fr_FR', 'French'], ['de_DE', 'German'], ['it_IT', 'Italian'], ['pt_BR', 'Portuguese'], ['ja_JP', 'Japanese'], ['ko_KR', 'Korean'], ['zh_CN', 'Chinese'],
 ].map(([value, label]) => ({ value: value!, label: label! }));
 
 type Choice = { talk: TalkSettings; change: ChangeTalk; saving?: boolean | undefined };

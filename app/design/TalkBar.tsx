@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { Icon } from './Icon.tsx';
 import { IconButton } from './Button.tsx';
 import { Popover } from './Popover.tsx';
@@ -12,8 +12,8 @@ const SENTENCES = /(?<=[.!?]) /;
 
 export type TalkWords = { who: 'you' | 'kage'; text: string };
 type TalkBarProps = {
-  phase: TalkPhase; name: string; mark: string; muted: boolean; since?: number | undefined; lines: readonly TalkWords[]; note?: string | undefined; trouble?: string | undefined; place?: string | undefined; onBack?: () => void; leaving?: boolean;
-  level: () => number; options: ReactNode; onMute: (on: boolean) => void; onEnd: () => void; whole: boolean; onWhole: (on: boolean) => void;
+  phase: TalkPhase; name: string; mark: string; muted: boolean; since?: number | undefined; live?: number | undefined; lines: readonly TalkWords[]; note?: string | undefined; trouble?: string | undefined; place?: string | undefined; onBack?: () => void; leaving?: boolean;
+  level: () => number; options: ReactNode; onMute: (on: boolean) => void; onEnd: () => void; whole: boolean; onWhole: (on: boolean) => void; compact?: boolean; onType?: (() => void) | undefined;
 };
 
 function useShadow(level: () => number) {
@@ -66,26 +66,36 @@ function Words({ lines, name, whole }: { lines: readonly TalkWords[]; name: stri
   );
 }
 
-export function TalkBar({ phase, name, mark: wordmark, muted, since, lines, note, trouble, place, onBack, leaving, level, options, onMute, onEnd, whole, onWhole }: TalkBarProps) {
+const keepTyping = (event: PointerEvent) => event.preventDefault();
+
+export function TalkBar({ phase, name, mark: wordmark, muted, since, live, lines, note, trouble, place, onBack, leaving, level, options, onMute, onEnd, whole, onWhole, compact = false, onType }: TalkBarProps) {
   const shadow = useShadow(level), bar = useRef<HTMLElement>(null), micOpen = since !== undefined, said = note ?? talkLabel(phase, micOpen, muted);
+  const [more, setMore] = useState(false), shown = !compact || more;
+  const mark = <>
+    <span className={styles.word} aria-hidden>{wordmark}<span ref={shadow} className={styles.shadow}>{wordmark}</span></span>
+    <TalkWave level={level} />
+    {compact ? (live !== undefined ? <Clock since={live} /> : <span className={styles.waiting}>{talkLabel(phase, false, muted)}</span>) : since !== undefined && <Clock since={since} />}
+  </>;
+  const state = (
+    <div className={styles.state}>
+      <p className={styles.phase} aria-live={note || phase === 'connecting' || phase === 'muted' ? 'polite' : 'off'}><span key={said} className={styles.swap}>{said}</span></p>
+      {place && <button type="button" className={styles.place} title={`Go back to ${place}`} onClick={onBack}>In {place}</button>}
+    </div>
+  );
+  const settings = <>
+    <Popover label="Voice settings" above={bar} trigger={<IconButton label="Voice settings"><Icon name="options" size={18} /></IconButton>}>{options}</Popover>
+    <IconButton label="Show the whole talk" pressed={whole} onClick={() => onWhole(!whole)}><Icon name="words" size={18} /></IconButton>
+  </>;
+  const call = <>
+    <IconButton label={muted ? 'Unmute' : 'Mute'} pressed={muted} disabled={phase === 'connecting' && !micOpen} onClick={() => onMute(!muted)}><span key={String(muted)} className={styles.pop}>{muted ? <Icon name="micOff" size={18} /> : <Icon name="mic" size={18} />}</span></IconButton>
+    <IconButton label="Hang up" tone="destructive" onClick={onEnd}><span className={styles.down}><Icon name="hangup" size={18} /></span></IconButton>
+  </>;
   return (
-    <section ref={bar} className={styles.bar} data-talk-bar data-phase={phase} data-leaving={leaving || undefined} inert={leaving} aria-label={`Voice talk with ${name}`}>
-      <div className={styles.lead}>
-        <span className={styles.word} aria-hidden>{wordmark}<span ref={shadow} className={styles.shadow}>{wordmark}</span></span>
-        <TalkWave level={level} />
-        {since !== undefined && <Clock since={since} />}
-      </div>
-      <div className={styles.state}>
-        <p className={styles.phase} aria-live={note || phase === 'connecting' || phase === 'muted' ? 'polite' : 'off'}><span key={said} className={styles.swap}>{said}</span></p>
-        {place && <button type="button" className={styles.place} title={`Go back to ${place}`} onClick={onBack}>In {place}</button>}
-      </div>
-      <div className={styles.tools}>
-        <Popover label="Voice settings" above={bar} trigger={<IconButton label="Voice settings"><Icon name="options" size={18} /></IconButton>}>{options}</Popover>
-        <IconButton label="Show the whole talk" pressed={whole} onClick={() => onWhole(!whole)}><Icon name="words" size={18} /></IconButton>
-        <IconButton label={muted ? 'Unmute' : 'Mute'} pressed={muted} disabled={phase === 'connecting' && !micOpen} onClick={() => onMute(!muted)}><span key={String(muted)} className={styles.pop}>{muted ? <Icon name="micOff" size={18} /> : <Icon name="mic" size={18} />}</span></IconButton>
-        <IconButton label="Hang up" tone="destructive" onClick={onEnd}><span className={styles.down}><Icon name="hangup" size={18} /></span></IconButton>
-      </div>
-      {lines.length > 0 && <Words lines={lines} name={name} whole={whole} />}
+    <section ref={bar} className={styles.bar} data-talk-bar data-compact={compact || undefined} data-phase={phase} data-leaving={leaving || undefined} inert={leaving} aria-label={`Voice talk with ${name}`}>
+      {compact ? <button type="button" className={styles.lead} aria-expanded={more} aria-label={`Call with ${name}, ${said}`} onPointerDown={keepTyping} onClick={() => setMore(!more)}>{mark}</button> : <div className={styles.lead}>{mark}</div>}
+      {compact ? <div className={styles.tools} onPointerDown={keepTyping}>{onType && <button type="button" className={styles.type} onClick={onType}>Type</button>}{call}</div> : <>{state}<div className={styles.tools}>{settings}{call}</div></>}
+      {compact && more && <div className={styles.more}>{state}{settings}</div>}
+      {shown && lines.length > 0 && <Words lines={lines} name={name} whole={whole} />}
       {trouble && <p className={styles.trouble} role="alert">{trouble}</p>}
     </section>
   );

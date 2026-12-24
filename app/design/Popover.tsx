@@ -1,10 +1,23 @@
-import { useRef, type ReactNode, type RefObject } from 'react';
-import { Popover as RadixPopover } from 'radix-ui';
+import { createContext, useContext, useRef, type ReactNode, type RefObject } from 'react';
+import { Dialog as RadixDialog, Popover as RadixPopover } from 'radix-ui';
+import { BottomSheet } from './BottomSheet.tsx';
+import { usePhone } from './phone.ts';
 import styles from './Popover.module.css';
 
 type PopoverProps = { label: string; above: RefObject<HTMLElement | null>; trigger: ReactNode; children: ReactNode };
 
-export function Popover({ label, above, trigger, children }: PopoverProps) {
+const InSheet = createContext(false);
+
+export function Popover(props: PopoverProps) {
+  if (!usePhone()) return <Floating {...props} />;
+  return (
+    <BottomSheet trigger={props.trigger} title={props.label}>
+      <InSheet.Provider value={true}>{props.children}</InSheet.Provider>
+    </BottomSheet>
+  );
+}
+
+function Floating({ label, above, trigger, children }: PopoverProps) {
   const byKeys = useRef(false);
   return (
     <RadixPopover.Root>
@@ -20,5 +33,6 @@ export function Popover({ label, above, trigger, children }: PopoverProps) {
 }
 
 export function ClosesPopover({ children }: { children: ReactNode }) {
-  return <RadixPopover.Close asChild>{children}</RadixPopover.Close>;
+  const Close = useContext(InSheet) ? RadixDialog.Close : RadixPopover.Close;
+  return <Close asChild>{children}</Close>;
 }

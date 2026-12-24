@@ -94,6 +94,7 @@ function useStickToEnd(count: number, sent: object | undefined) {
   useEffect(() => {
     const el = end.current;
     if (!el) return;
+    if (el.closest('[data-scroller]')?.hasAttribute('data-kept')) atEnd.current = false;
     const watch = new IntersectionObserver(([seen]) => {
       atEnd.current = seen?.isIntersecting ?? true;
       setAway(!atEnd.current);
@@ -189,12 +190,12 @@ export function Body({ state, items, working, pending, open, onOpen, onContinue,
           </Fragment>
         );
       })}
-      {quiet && <div className={styles.quiet}>{quiet}</div>}
+      {quiet}
       {after}
       {pending && <div className={styles.pending}><Bubble>{emojify(pending.text)}{(pending.sending || working) && <span className={styles.pendingTag}>{pending.sending ? ' · sending' : ' · waiting to send'}</span>}</Bubble></div>}
       {busy && <KageTurn><StepsLine summary="Thinking" state="live" steps={[]} /></KageTurn>}
       {pending?.held && <p className={styles.held}>Waiting. This chat is open in your terminal, so Kage reads this when you close it there.</p>}
-      <div ref={end} className={styles.end} />
+      <div ref={end} className={styles.end} data-follows-end />
       <div className={styles.latestRail} data-shown={away || undefined} aria-hidden={!away}>
         {waiting > 0
           ? <button type="button" className={styles.needsPill} aria-label={`Go to ${waiting} waiting`} tabIndex={away ? 0 : -1} onClick={jump}><Icon name="latest" size={14} /><span>{waiting === 1 ? '1 decision' : `${waiting} decisions`}</span></button>

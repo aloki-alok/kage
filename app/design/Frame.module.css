@@ -30,6 +30,7 @@
   .frame { transition: none; }
 }
 
+.frame[data-alone] { grid-template-columns: minmax(0, 1fr); height: 100%; padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); }
 @media (max-width: 719px) {
   .frame { grid-template-columns: minmax(0, 1fr); }
   .side {

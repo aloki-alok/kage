@@ -4,7 +4,7 @@ import { Sheet } from '../../design/Dialog.tsx';
 import { Shell } from '../../design/Shell.tsx';
 import type { ConnectorView } from '../../hub-client/connectors.ts';
 import type { SideRow } from '../../hub-client/sidebar.ts';
-import { Body } from '../App.tsx';
+import { Body } from '../AppBody.tsx';
 import { ConnectorsView } from '../Connectors.tsx';
 import { DetailsBody, detailsTitle } from '../Details.tsx';
 import { Settings, type Section } from '../Settings.tsx';

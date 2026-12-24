@@ -5,6 +5,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { appWords } from '../app/hub-client/words.ts'
+import { computerName } from '../app/hub-client/computer.ts'
 import { turnOff } from '../src/runtime/connector-switch.ts'
 import { namesTerminal } from '../src/core/terminal-words.ts'
 import { appTree } from './app-tree.ts'
@@ -65,4 +66,30 @@ test('what the Mac app shows when it cannot open Kage names no command', () => {
     assert.match(got.stderr, /Kage/)
     assert.equal(namesTerminal(got.stderr), false, got.stderr)
   }
+})
+
+const COMPUTER_ONLY: readonly { file: string; line: RegExp; why: string }[] = [
+  { file: 'app/hub-client/computer.ts', line: /const there =/, why: 'the two names it replaces' },
+  { file: 'app/hub-client/phone-setup.ts', line: /./, why: 'the steps that connect a phone run on the computer' },
+  { file: 'app/hub-client/words.ts', line: /^\s*\[\//, why: 'the hub wording that appWords looks for, to replace it' },
+  { file: 'src/runtime/github-page.ts', line: /./, why: 'a page the computer opens for itself' },
+  { file: 'src/core/app-contract.ts', line: /only this computer may open the app/, why: 'refuses a host that is neither this computer nor a paired phone' },
+  { file: 'src/core/app-settings.ts', line: /talkLanguage:/, why: 'refuses a settings write, which a phone cannot send' },
+  { file: 'src/hub/connect-oauth.ts', line: /refused:/, why: 'answers a connector sign-in, which a phone cannot start' },
+  { file: 'src/hub/whatsapp-link.ts', line: /refused:/, why: 'answers a connector link, which a phone cannot start' },
+]
+
+const callsItThis = (file: string) => {
+  const skipped = COMPUTER_ONLY.filter(a => a.file === file)
+  return readFileSync(join(root, file), 'utf8').split('\n').flatMap((line, i) =>
+    skipped.some(a => a.line.test(line)) || !/\bthis (Mac|computer|machine|laptop)\b/i.test(line.replace(/there\('this (Mac|computer)'\)/g, '')) ? [] : [`${file}:${i + 1}: ${line.trim().slice(0, 160)}`])
+}
+
+test('no string a phone can show calls the computer this one', () => {
+  assert.deepEqual(APP_FILES.flatMap(callsItThis), [])
+})
+
+test('through the phone door the computer is your computer', () => {
+  assert.equal(computerName('this Mac', true), 'your computer')
+  assert.equal(computerName('this Mac', false), 'this Mac')
 })

@@ -1,3 +1,4 @@
+import { throughDoor } from '../hub-client/door.ts';
 import { followUp } from '../hub-client/threads.ts';
 import { NextCheck } from './NextCheck.tsx';
 import { logoFor } from '../design/logos.ts';
@@ -156,7 +157,7 @@ function JobDetails({ job }: { job: JobInfo }) {
       <PanelSection title="Schedule">
         <PanelLine mark={job.paused ? 'pause' : job.trigger ? 'watch' : 'sched'} took={job.next ? `next ${clock(job.next, now)}` : undefined}>{job.paused ? 'Paused' : job.when.replace(/, next .*$/, '')}</PanelLine>
         {job.trigger && <PanelLine mark="watch">{job.trigger}</PanelLine>}
-        <PanelActions>{!job.paused && <Control label="Run now" run={() => act('job', { id: job.id, action: 'run' })} />}<Control label={job.paused ? 'Resume' : 'Pause'} run={() => act('job', { id: job.id, action: job.paused ? 'resume' : 'pause' })} /></PanelActions>
+        <PanelActions>{!job.paused && !throughDoor && <Control label="Run now" run={() => act('job', { id: job.id, action: 'run' })} />}<Control label={job.paused ? 'Resume' : 'Pause'} run={() => act('job', { id: job.id, action: job.paused ? 'resume' : 'pause' })} /></PanelActions>
       </PanelSection>
       <PanelSection title="What it does"><p className={styles.text}>{job.prompt}</p></PanelSection>
       {job.blocked.length > 0 && <PanelSection title="Tools it cannot use">{job.blocked.map(t => <PanelLine key={t} mark="failed">{t}</PanelLine>)}</PanelSection>}
@@ -182,7 +183,7 @@ function KageletDetails({ k }: { k: KageletBrief }) {
         <PanelLine mark={k.state === 'broken' ? 'failed' : paused ? 'pause' : 'sched'} took={k.next ? `next ${clock(k.next, now)}` : undefined}>{k.state === 'broken' ? `Broken: ${k.error ?? 'Kage cannot read its file'}` : paused ? 'Paused' : k.after ? `Runs after ${k.after}` : 'Runs on schedule'}</PanelLine>
         {(k.cron || k.after) && <PanelLine mark="sched">{k.after ? `Runs after ${k.after}` : `Runs ${cadence(k.cron ?? '')}`}</PanelLine>}
         <PanelActions>
-          {!paused && k.state !== 'broken' && <Control label="Run now" run={() => act('kagelet', { name: k.name, action: 'run' })} />}
+          {!paused && k.state !== 'broken' && !throughDoor && <Control label="Run now" run={() => act('kagelet', { name: k.name, action: 'run' })} />}
           {k.state !== 'broken' && <Control label={paused ? 'Resume' : 'Pause'} run={() => act('kagelet', { name: k.name, action: paused ? 'resume' : 'pause' })} />}
         </PanelActions>
       </PanelSection>

@@ -18,6 +18,7 @@
 .bubble { max-width: 80%; padding: var(--s-3) var(--s-4); border-radius: var(--r-md); background: var(--accent-tint); color: var(--text); overflow-wrap: anywhere; white-space: pre-wrap; }
 .kage { display: grid; gap: var(--s-3); min-width: 0; overflow-wrap: anywhere; }
 .kage p { text-wrap: pretty; }
+.kage:empty { display: none; }
 
 .bones { display: grid; gap: var(--s-3); }
 .bones i { display: block; height: 14px; width: 92%; border-radius: var(--r-sm); background: var(--fill-strong); }
@@ -26,13 +27,13 @@
 
 .problem { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; padding: var(--s-4); border-radius: var(--r-lg); box-shadow: inset 0 0 0 1px var(--hair); color: var(--danger-text); font: 400 var(--t-body)/20px var(--ui); }
 .problem p { flex: 1; min-width: 200px; color: var(--text-2); }
-.empty { display: grid; gap: var(--s-1); justify-items: center; text-align: center; padding: var(--s-7) var(--s-4); color: var(--text-2); font: 400 var(--t-body)/20px var(--ui); }
+.empty { display: grid; gap: var(--s-1); justify-items: center; text-align: center; text-wrap: balance; padding: var(--s-7) var(--s-4); color: var(--text-2); font: 400 var(--t-body)/20px var(--ui); }
 .emptyTitle { color: var(--text); font: 600 var(--t-chat)/24px var(--ui); }
-.dock { position: relative; padding: 0 var(--s-5) var(--s-4); min-width: 0; }
+.dock { position: relative; padding: 0 var(--s-5) calc(var(--s-4) + var(--safe-b, 0px)); min-width: 0; }
 .dock::before { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: var(--s-6); background: linear-gradient(to bottom, transparent, var(--bg)); pointer-events: none; }
 @media (max-width: 719px) {
   .column { padding: var(--s-4) var(--s-4) var(--s-6); }
-  .dock { padding: 0 var(--s-3) var(--s-3); }
+  .dock { padding: 0 var(--s-3) calc(var(--s-3) + var(--safe-b, 0px)); }
   .head { padding: 0 var(--s-2); }
   .bubble { max-width: 88%; }
 }
@@ -40,3 +41,11 @@
 [data-arriving] .dock { transform: translateY(calc((100dvh - var(--bar-h) - var(--dock-h, 320px)) / -2)); transition: none; }
 [data-arriving] .dock::before { display: none; }
 @media (prefers-reduced-motion: reduce) { .dock { transition: none; } }
+@media (pointer: coarse) { .titleButton { height: 44px; } }
+@media (max-width: 719px) and (pointer: coarse), (pointer: coarse) and (max-height: 500px) {
+  .head { position: relative; z-index: 2; }
+  .head::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: var(--s-4); background: linear-gradient(to bottom, var(--bg), transparent); pointer-events: none; }
+}
+@media (prefers-reduced-transparency: reduce) and (max-width: 719px) and (pointer: coarse), (prefers-reduced-transparency: reduce) and (pointer: coarse) and (max-height: 500px) {
+  .head::after, .dock::before { height: 1px; background: var(--hair); }
+}

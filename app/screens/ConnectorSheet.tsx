@@ -1,3 +1,4 @@
+import { there } from '../hub-client/computer.ts';
 import { useState } from 'react';
 import { Button } from '../design/Button.tsx';
 import { Dialog, Sheet } from '../design/Dialog.tsx';
@@ -36,7 +37,7 @@ export function ConnectorSheet({ c, settings, onClose, onChanged, onDisconnect }
         {c.name === 'google' && c.state === 'on' && <FormGroup><MailWatch settings={settings} /></FormGroup>}
         {c.name === 'browser' && <FormGroup title="Chrome extension"><RunRow run="pair-chrome" label={c.state === 'unset' ? 'Pair Chrome' : 'Pair Chrome again'} description="Opens Chrome's extensions page and shows the folder to add." action="Pair" onDone={saved} /></FormGroup>}
         <OptionGroup title={setUp ? 'Settings' : 'Set it up'} options={fields} onSaved={saved} />
-        {HEARS_FROM_OUTSIDE.includes(c.name) && <FormGroup title="Public address"><RunRow run="tunnel" label="Let it reach this Mac" description="Opens an address through Tailscale for the connectors that need one." action="Open" onDone={saved} /></FormGroup>}
+        {HEARS_FROM_OUTSIDE.includes(c.name) && <FormGroup title="Public address"><RunRow run="tunnel" label={`Let it reach ${there('this Mac')}`} description="Opens an address through Tailscale for the connectors that need one." action="Open" onDone={saved} /></FormGroup>}
         <OptionGroup title="Limits" options={all.filter(o => o.kind === 'number')} onSaved={saved} />
         {(c.can === 'disconnect' || c.can === 'install') && c.name !== 'slack' && <Disconnect c={c} onYes={() => { onDisconnect(c.name); onClose(); }} />}
       </div>

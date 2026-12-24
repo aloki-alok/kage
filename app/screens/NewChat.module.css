@@ -10,3 +10,4 @@
 .intro h2 { margin: var(--s-1) 0 0; font: 600 var(--t-chat)/24px var(--ui); }
 .intro p { margin: 0; font: 400 var(--t-body)/20px var(--ui); color: var(--text-3); }
 .intro ~ button { margin: var(--s-2) auto 0; }
+.sheet { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: var(--s-4); height: 100%; }
