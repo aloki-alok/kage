@@ -45,3 +45,4 @@
 .lead > .word + * { flex: 0 1 auto; min-width: 0; overflow: hidden; }
 .down { display: grid; rotate: 135deg; }
 .tools button > * { pointer-events: none; }
+@media (pointer: coarse) { .place { position: relative; z-index: 1; padding-block: 14px; margin-block: -14px; } }

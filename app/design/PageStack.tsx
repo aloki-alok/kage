@@ -9,17 +9,22 @@ export type StackPage = { key: string; node: ReactNode };
 const SETTLED_BY_MS = 700;
 
 function useLeft(top: StackPage, how: How) {
-  const [seen, setSeen] = useState<{ key: string; left?: StackPage | undefined; how: How }>({ key: top.key, how: 'none' });
-  const last = useRef(top);
-  if (seen.key !== top.key) setSeen({ key: top.key, left: how === 'none' ? undefined : last.current, how });
-  useEffect(() => { last.current = top; });
-  const settle = useCallback(() => setSeen(now => (now.left ? { key: now.key, how: 'none' } : now)), []);
+  const seen = useRef<{ top: StackPage; left?: StackPage | undefined; how: How }>({ top, how: 'none' });
+  const [, redraw] = useState(0);
+  if (seen.current.top.key !== top.key) seen.current = { top, left: how === 'none' ? undefined : seen.current.top, how };
+  else seen.current.top = top;
+  const { left } = seen.current;
+  const settle = useCallback(() => {
+    if (!seen.current.left) return;
+    seen.current = { top: seen.current.top, how: 'none' };
+    redraw(n => n + 1);
+  }, []);
   useEffect(() => {
-    if (!seen.left) return;
+    if (!left) return;
     const timer = setTimeout(settle, SETTLED_BY_MS);
     return () => clearTimeout(timer);
-  }, [seen.left, settle]);
-  return { left: seen.left, how: seen.how, settle };
+  }, [left, settle]);
+  return { left, how: seen.current.how, settle };
 }
 
 export function PageStack({ pages, how }: { pages: readonly StackPage[]; how: How }) {
