@@ -26,7 +26,7 @@ const host = hostSampler(), groups = resourceSampler()
 
 async function reading() {
   const probes: Probe[] = []
-  const [snap, found, inside] = await Promise.all([host.sample(), groups.sample(probes), containers(probes)])
+  const [snap, found, inside] = await Promise.all([host.sample({ footprints: out.json }), groups.sample(probes), containers(probes)])
   const failed = [...snap.probes, ...probes].filter(p => !p.ok && !/is not installed/.test(p.error ?? ''))
   return { snap, found, inside, probes, failed }
 }
