@@ -145,6 +145,13 @@ test('a teammate who may not stop it is told the owner can, and the owner is tol
   assert.match(h.told[0]!, /tag me there with `stop now`/)
 })
 
+test('another agent is never told how to stop a turn, even when its person may', () => {
+  const h = hub('', [`U0TEST1 ${KEY}`])
+  h.ends.quiet([theirs('6.000', { agent: { app: 'A0TEST1' } })], HALF_HOUR, KEY)
+  assert.equal(h.noted.length, 1)
+  assert.doesNotMatch(h.noted[0]!, /stop now/)
+})
+
 test('one asker who may not stop it is enough to leave stop now out', () => {
   const h = hub('', [`U0TEST1 ${KEY}`])
   h.ends.quiet([theirs('6.000'), task('7.000', { content: 'Teammate task (U0TEST2, Kim, not the owner): x' })], HALF_HOUR, KEY)
