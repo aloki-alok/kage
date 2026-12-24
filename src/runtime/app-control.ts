@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { chmodSync, existsSync, readdirSync, readFileSync, readlinkSync, realpathSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, readdirSync, readFileSync, readlinkSync, realpathSync, writeFileSync } from 'node:fs'
 import { createServer, type Socket } from 'node:net'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -26,7 +26,10 @@ const controlSock = (dir: string) => join(dir, 'app.sock')
 const portFile = (dir: string) => join(dir, 'app.port')
 
 export function rememberedPort(dir: string): number | undefined {
-  const file = portFile(dir), port = existsSync(file) ? Number(readFileSync(file, 'utf8')) : NaN
+  let port = NaN
+  try { port = Number(readFileSync(portFile(dir), 'utf8')) } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== 'ENOENT') console.error(`kage app: could not read the remembered port: ${(e as Error).message}`)
+  }
   return Number.isInteger(port) && port >= 1024 && port <= 65535 ? port : undefined
 }
 
@@ -37,14 +40,13 @@ export const portFree = (port: number) => new Promise<boolean>(done => {
   probe.once('error', () => done(false)).listen(port, '127.0.0.1', () => probe.close(() => done(true)))
 })
 
-export async function askBridge(dir: string, token: string, ask: Ask): Promise<Told | undefined> {
-  const at = controlSock(dir)
-  if (statSync(at, { throwIfNoEntry: false })?.uid !== process.getuid?.()) return undefined
+export async function askBridge(dir: string, token: string, ask: Ask, waitMs = 1_000): Promise<Told | 'silent' | undefined> {
   try {
-    return await askSocket<Told>(at, { token, ask })
+    return await askSocket<Told>(controlSock(dir), { token, ask }, waitMs)
   } catch (e) {
-    if (!HUB_GONE.has((e as Error).message)) throw e
-    return undefined
+    const why = (e as Error).message
+    if (!HUB_GONE.has(why)) throw e
+    return why === 'silent' ? 'silent' : undefined
   }
 }
 
@@ -93,15 +95,38 @@ const commandOf = (pid: number) => HAS_PROC
   ? linked(`/proc/${pid}/cwd`) && readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0').join(' ').trim()
   : quietly('/bin/ps', ['-o', 'command=', '-p', String(pid)])
 
+function holding(sock: string): number[] {
+  if (!HAS_PROC) return quietly('/usr/sbin/lsof', ['-t', '--', sock]).split('\n').filter(Boolean).map(Number)
+  const bound = readFileSync('/proc/net/unix', 'utf8').split('\n').filter(line => line.endsWith(` ${sock}`))
+  const inodes = new Set(bound.map(line => `socket:[${line.trim().split(/\s+/)[6]}]`))
+  const open = (pid: string) => { try { return readdirSync(`/proc/${pid}/fd`) } catch { return [] } }
+  return readdirSync('/proc').filter(pid => /^\d+$/.test(pid) && open(pid).some(fd => inodes.has(linked(`/proc/${pid}/fd/${fd}`)))).map(Number)
+}
+
 function alive(pid: number) {
   try { process.kill(pid, 0); return true } catch (e) { return (e as NodeJS.ErrnoException).code !== 'ESRCH' }
 }
 
-export async function endBridges(log: string, modes: readonly ('serve' | 'bridge')[]): Promise<number> {
-  if (!existsSync(log)) return 0
-  const shape = new RegExp(`src/cli/app\\.ts (${modes.join('|')})$`)
-  const found = writingTo(realpathSync(log)).filter(pid => pid !== process.pid && shape.test(commandOf(pid)))
-  for (const pid of found) process.kill(pid, 'SIGTERM')
-  for (let tries = 0; tries < 30 && found.some(alive); tries++) await sleep(100)
-  return found.length
+type Mode = 'serve' | 'bridge'
+
+export function bridgesOf(dir: string, modes: readonly Mode[]): number[] {
+  const log = join(dir, 'app.log'), shape = new RegExp(`src/cli/app\\.ts (${modes.join('|')})$`)
+  const found = new Set([...holding(controlSock(dir)), ...existsSync(log) ? writingTo(realpathSync(log)) : []])
+  return [...found].filter(pid => pid !== process.pid && shape.test(commandOf(pid)))
+}
+
+function send(pid: number, signal: NodeJS.Signals) {
+  try { process.kill(pid, signal) } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ESRCH') throw e }
+}
+
+async function signalled(pids: number[], signal: NodeJS.Signals, waitMs: number) {
+  for (const pid of pids) send(pid, signal)
+  for (const until = Date.now() + waitMs; Date.now() < until && pids.some(alive);) await sleep(100)
+  return pids.filter(alive)
+}
+
+export async function endBridges(dir: string, modes: readonly Mode[], suspects = bridgesOf(dir, modes)): Promise<number> {
+  const still = (pids: number[]) => { const now = bridgesOf(dir, modes); return pids.filter(pid => now.includes(pid)) }
+  const stuck = await signalled(still(suspects), 'SIGTERM', 2_000)
+  return (await signalled(still(stuck), 'SIGKILL', 1_000)).length
 }

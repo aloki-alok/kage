@@ -1,8 +1,8 @@
 import { test, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
-import { execFile, spawn } from 'node:child_process'
+import { execFile, execFileSync, spawn } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { createServer, type AddressInfo, type Server } from 'node:net'
+import { createServer, type AddressInfo, type Server, type Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -33,13 +33,24 @@ async function stranger(t: TestContext, port = 0) {
   const server = createServer(c => { c.on('data', b => got.push(String(b))); c.on('error', () => {}); c.setTimeout(500, () => c.destroy()) })
   assert.ok(await holding(server, port))
   t.after(() => { server.close() })
-  return { port: (server.address() as AddressInfo).port, got }
+  return { port: (server.address() as AddressInfo).port, got, leave: () => new Promise(r => server.close(r)) }
+}
+
+function running(tree: string) {
+  return execFileSync('ps', ['-axo', 'pid=,command='], { encoding: 'utf8' }).split('\n')
+    .filter(line => line.includes(`${tree.split('/').at(-1)}/src/cli/app.ts bridge`)).map(line => Number(line.trim().split(' ')[0]))
+}
+
+async function timed<T>(work: Promise<T>) {
+  const start = Date.now()
+  return { got: await work, seconds: (Date.now() - start) / 1000 }
 }
 
 function install(t: TestContext) {
   const tree = appTree(), closing: (() => Promise<unknown>)[] = []
   t.after(async () => {
     for (const close of closing) await close()
+    for (const pid of running(tree)) process.kill(pid, 'SIGKILL')
     rmSync(tree, { recursive: true, force: true })
   })
   return { tree, closing }
@@ -64,7 +75,7 @@ async function owner({ tree, closing }: ReturnType<typeof install>, from: number
     hub.close()
     rmSync(home, { recursive: true, force: true })
   })
-  return { dir, env, kage, configure, token: appToken(key.repeat(32)), log: () => existsSync(join(dir, 'app.log')) ? readFileSync(join(dir, 'app.log'), 'utf8') : '' }
+  return { dir, env, kage, configure, bridges: () => running(tree), token: appToken(key.repeat(32)), log: () => existsSync(join(dir, 'app.log')) ? readFileSync(join(dir, 'app.log'), 'utf8') : '' }
 }
 
 async function page(got: { code: number; out: string }) {
@@ -95,9 +106,10 @@ test('a program on the first port gets nothing, and Kage opens on another port i
   const port = await page(await me.kage('url'))
   assert.notEqual(port, from)
   assert.equal(readFileSync(join(me.dir, 'app.port'), 'utf8').trim(), String(port))
-  assert.equal((await me.kage('stop')).code, 0)
-  assert.equal(await page(await me.kage('url')), port)
   assert.deepEqual(other.got, [])
+  assert.equal((await me.kage('stop')).code, 0)
+  await other.leave()
+  assert.equal(await page(await me.kage('url')), port)
 })
 
 test('two owners opening at once each get a page, and each refuses the other', async t => {
@@ -122,20 +134,107 @@ test('two opens of one account at the same moment start one bridge', async t => 
   assert.equal(me.log().match(/listening on/g)?.length, 1, me.log())
 })
 
+async function olderBridge(t: TestContext, dir: string, from: number) {
+  const old = join(dir, '..', 'older'), heard = join(old, 'heard')
+  mkdirSync(join(old, 'src', 'cli'), { recursive: true })
+  writeFileSync(join(old, 'src', 'cli', 'app.ts'), `import { createServer } from 'node:http'\nimport { appendFileSync } from 'node:fs'\ncreateServer((q, s) => { appendFileSync(${JSON.stringify(heard)}, q.url + JSON.stringify(q.headers)); s.end('{"app":"kage-app-bridge"}') }).listen(${from}, '127.0.0.1')\n`)
+  const log = openSync(join(dir, 'app.log'), 'a')
+  const child = spawn(process.execPath, [join(old, 'src', 'cli', 'app.ts'), 'serve'], { stdio: ['ignore', log, log] })
+  const ended = Promise.race([new Promise(r => child.once('exit', (_, signal) => r(signal))), sleep(20_000, 'still running', { ref: false })])
+  t.after(() => { child.kill('SIGKILL') })
+  for (let i = 0; i < 100 && !await taken(from); i++) await sleep(50)
+  return { heard, ended }
+}
+
 test('a bridge from before the socket is ended without being sent anything, wherever it listens', async t => {
   const from = await throwawayRange()
   const me = await owner(install(t), from, 'a1')
-  const old = join(me.dir, '..', 'older'), heard = join(old, 'heard')
-  mkdirSync(join(old, 'src', 'cli'), { recursive: true })
-  writeFileSync(join(old, 'src', 'cli', 'app.ts'), `import { createServer } from 'node:http'\nimport { appendFileSync } from 'node:fs'\ncreateServer((q, s) => { appendFileSync(${JSON.stringify(heard)}, q.url + JSON.stringify(q.headers)); s.end('{"app":"kage-app-bridge"}') }).listen(${from}, '127.0.0.1', () => console.log('old'))\n`)
-  const log = openSync(join(me.dir, 'app.log'), 'a')
-  const child = spawn(process.execPath, [join(old, 'src', 'cli', 'app.ts'), 'serve'], { stdio: ['ignore', log, log] })
-  const ended = new Promise(r => child.once('exit', (_, signal) => r(signal)))
-  t.after(() => { child.kill('SIGKILL') })
-  for (let i = 0; i < 100 && !await taken(from); i++) await sleep(50)
+  const older = await olderBridge(t, me.dir, from)
   assert.equal(await page(await me.kage('url')), from)
-  assert.equal(await ended, 'SIGTERM')
-  assert.equal(existsSync(heard), false)
+  assert.equal(await older.ended, 'SIGTERM')
+  assert.equal(existsSync(older.heard), false)
+})
+
+test('stop ends a bridge from before the socket', async t => {
+  const from = await throwawayRange()
+  const me = await owner(install(t), from, 'a1')
+  const older = await olderBridge(t, me.dir, from)
+  assert.match((await me.kage('stop')).out, /Closed the app/)
+  assert.equal(await older.ended, 'SIGTERM')
+  assert.equal(existsSync(older.heard), false)
+})
+
+async function wedged(t: TestContext) {
+  const from = await throwawayRange()
+  const me = await owner(install(t), from, 'a1')
+  const port = await page(await me.kage('url')), [pid] = me.bridges()
+  process.kill(pid!, 'SIGSTOP')
+  return { me, port, pid: pid! }
+}
+
+test('a bridge that holds the socket and never answers is ended, and Kage opens', async t => {
+  const { me, port, pid } = await wedged(t)
+  const opened = await timed(me.kage('url'))
+  assert.equal(await page(opened.got), port)
+  assert.ok(opened.seconds < 20, `took ${opened.seconds}s`)
+  assert.equal(me.bridges().includes(pid), false)
+})
+
+test('two opens that find the same silent bridge leave one new bridge', async t => {
+  const { me } = await wedged(t)
+  const [a, b] = await Promise.all([me.kage('url'), me.kage('url')])
+  assert.equal(await page(a), await page(b))
+  assert.equal(me.bridges().length, 1)
+})
+
+test('a bridge that is only slow to wake is kept', async t => {
+  const { me, port, pid } = await wedged(t)
+  setTimeout(() => process.kill(pid, 'SIGCONT'), 3_000)
+  assert.equal(await page(await me.kage('url')), port)
+  for (let i = 0; i < 100 && me.bridges().length > 1; i++) await sleep(50)
+  assert.deepEqual(me.bridges(), [pid])
+  assert.doesNotMatch(me.log(), /another bridge holds/)
+})
+
+test('stop ends a bridge that never answers', async t => {
+  const { me } = await wedged(t)
+  const stopped = await timed(me.kage('stop'))
+  assert.match(stopped.got.out, /Closed the app/)
+  assert.ok(stopped.seconds < 20, `took ${stopped.seconds}s`)
+  assert.deepEqual(me.bridges(), [])
+})
+
+test('a silent socket held by something that is not a bridge ends the open with a sentence, and nothing is signalled', async t => {
+  const me = await owner(install(t), await throwawayRange(), 'a1')
+  const held: Socket[] = [], holder = createServer(c => { held.push(c) })
+  await new Promise<void>(r => holder.listen(join(me.dir, 'app.sock'), r))
+  t.after(() => { for (const c of held) c.destroy(); holder.close() })
+  const opened = await timed(me.kage('url'))
+  assert.equal(opened.got.code, 1)
+  assert.match(opened.got.out, /stopped answering. Restart this computer/)
+  assert.ok(opened.seconds < 20, `took ${opened.seconds}s`)
+  assert.equal(me.log(), '')
+})
+
+test('a port that cannot be remembered still opens, and the log says so once', async t => {
+  const from = await throwawayRange()
+  const me = await owner(install(t), from, 'a1')
+  writeFileSync(join(me.dir, 'app.port'), String(from), { mode: 0o400 })
+  assert.equal(await page(await me.kage('url')), from)
+  assert.equal(me.log().match(/could not remember port/g)?.length, 1, me.log())
+  assert.equal(me.bridges().length, 1)
+})
+
+test('a deleted log and a new owner key still replace the bridge, found by its socket', async t => {
+  const from = await throwawayRange()
+  const me = await owner(install(t), from, 'a1')
+  const port = await page(await me.kage('url')), [old] = me.bridges()
+  rmSync(join(me.dir, 'app.log'))
+  writeFileSync(join(me.dir, 'owner.key'), 'd4'.repeat(32), { mode: 0o600 })
+  const opened = await timed(me.kage('url'))
+  assert.equal(await page(opened.got), port)
+  assert.ok(opened.seconds < 20, `took ${opened.seconds}s`)
+  assert.equal(me.bridges().includes(old!), false)
 })
 
 test('a bridge holding an older owner key is replaced', async t => {
