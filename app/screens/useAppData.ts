@@ -18,7 +18,7 @@ const TROUBLE_RECHECK_MS = 5_000;
 const DOWN_RECHECK_MS = 4_000;
 const READY_RECHECK_MS = 15_000;
 const UNKNOWN: Runner = { state: 'unknown' };
-export const EMPTY: Sidebar = { pinned: MAIN_ROW, needs: [], chats: [], known: [], jobs: [], kagelets: [], connectors: [], archived: [] };
+export const EMPTY: Sidebar = { pinned: MAIN_ROW, handled: [], needs: [], chats: [], known: [], jobs: [], kagelets: [], connectors: [], archived: [] };
 
 function useLiveSidebar({ on, keep }: { on: boolean; keep: boolean }, attempt: number, onTrouble: (why: string) => void, onFine: () => void): { sidebar?: Sidebar; orders?: AppOrder[]; complete: boolean } {
   const [answers, setAnswers] = useState<Map<string, unknown>>(new Map());

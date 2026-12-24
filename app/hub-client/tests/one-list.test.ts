@@ -8,7 +8,7 @@ const chat = (key: string, at: number, extra: Partial<SideRow> = {}): SideRow =>
 const job: SideRow = { kind: 'job', key: 'j1', title: 'Uptime check', mark: 'watch', meta: '', opens: [], info: { kind: 'job', id: 'j1', place: '#ops', when: 'every hour', blocked: [], prompt: 'check', paused: false, trigger: 'http' } }
 const sched: SideRow = { kind: 'job', key: 'j2', title: 'Morning digest', mark: 'sched', meta: '', opens: [], info: { kind: 'job', id: 'j2', place: '#ops', when: 'every weekday at 9:00', blocked: [], prompt: 'digest', paused: false } }
 const needs: SideRow = { kind: 'needs', key: 'C0TEST1:1.2', title: 'Refund this order?', mark: 'needs', meta: '2m', opens: [], at: NOW - 60_000 }
-const sidebar = (chats: SideRow[]): Sidebar => ({ pinned: MAIN_ROW, needs: [needs], chats: [{ title: 'Today', rows: chats }], known: [], jobs: [job, sched], kagelets: [], connectors: [], archived: [] })
+const sidebar = (chats: SideRow[]): Sidebar => ({ pinned: MAIN_ROW, handled: [], needs: [needs], chats: [{ title: 'Today', rows: chats }], known: [], jobs: [job, sched], kagelets: [], connectors: [], archived: [] })
 const unseen = () => 0
 
 test('Kage is pinned and never in the list, and a question is never a row of its own', () => {
