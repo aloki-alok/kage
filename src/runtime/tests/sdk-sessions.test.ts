@@ -1526,6 +1526,34 @@ describe('Kage sessions on the Agent SDK', () => {
     assert.equal(t.posts.length, postsBefore)
     t.s.runner.stop('C1:5.5')
   })
+  test('a yes to a channel read covers that exact read once: a changed command, file or channel, a repeat, or a no needs its own card', async () => {
+    const input = { channel: 'C1', thread_ts: '5.5', on_channel: { channel: 'C0TEST9', match: '^ERROR' }, probe: { command: 'gh pr list', reads: ['/var/log/app.log'] }, prompt: 'triage', until: 'never' }
+    const changed = [
+      { ...input, probe: { ...input.probe, command: 'gh issue list' } },
+      { ...input, probe: { ...input.probe, reads: ['/var/log/other.log'] } },
+      { ...input, on_channel: { ...input.on_channel, channel: 'C0TEST8' } },
+    ]
+    const after = async (behavior: 'allow' | 'deny', calls: (typeof input)[]) => {
+      const t = setup({ schedules: true })
+      t.d.task('C1:5.5', t.task({ fromOwner: false }), 0)
+      await tick()
+      const run = t.sdk.runs[0]!
+      const asked = run.options.canUseTool('mcp__kage__schedule', input, { signal: signal() })
+      await tick()
+      assert.equal(t.posts.length, 1)
+      assert.match(t.posts[0]!, /as you, with no model/)
+      const id = t.idOf(t.posts[0]!)
+      t.d.verdict(id, { type: 'verdict', request_id: id, behavior })
+      assert.equal((await asked).behavior, behavior)
+      const got: string[] = []
+      for (const c of calls) got.push(await Promise.race([callKage(run, 'schedule', c), tick(40).then(() => 'needs a card')]))
+      t.s.runner.stop('C1:5.5')
+      return got.map(x => /^Kage schedule \w+ set/.test(x) ? 'set' : x)
+    }
+    assert.deepEqual(await after('allow', [input, input]), ['set', 'needs a card'])
+    for (const c of changed) assert.deepEqual(await after('allow', [c]), ['needs a card'])
+    assert.deepEqual(await after('deny', [input]), ['needs a card'])
+  })
   test('a stored yes is spent even when no turn is open', async () => {
     const t = setup({ deferred: true })
     t.d.task('C1:5.5', t.task(), 0)

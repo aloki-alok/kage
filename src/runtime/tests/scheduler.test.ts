@@ -760,17 +760,18 @@ function channelReadSetup(tripwires: Record<string, unknown> = {}) {
   const store = openStore(':memory:')
   store.seen('C1:5.5', { connector: 'slack', chat: 'C1', thread: '5.5', kind: 'channel' }, '#ops', 0)
   const sent: [string, Task][] = [], events: { kind: string; who: string; detail: string }[] = [], owner = new Set<string>()
-  const clock = { t: 0 }, hold = { on: false }, timers: { at: number; fn: (now: number) => void }[] = []
+  const clock = { t: 0 }, hold = { on: false }, down = { on: false }, pings: string[] = [], timers: { at: number; fn: (now: number) => void }[] = []
   const s = scheduler({
     held: () => hold.on,
     jobStateDir: join(dir, 'job-state'),
     job: { end: () => {}, freshEvery: () => 20, carryCount: () => 5, carryChars: () => 500, laneDefault: () => true, posted: () => '', project: dir },
-    store, failed: () => {}, deliver: (key, task) => (sent.push([key, task]), 'sent'), ready: () => 'ready', trusted: k => owner.has(k),
+    store, failed: () => {}, deliver: (key, task) => down.on ? 'failed' : (sent.push([key, task]), 'sent'), ready: () => 'ready', trusted: k => owner.has(k),
+    ping: async (_s, text) => { pings.push(text); return true },
     tripwires: () => ({ on: true, timeoutSec: 5, maxKb: 1, ...tripwires }), event: e => events.push(e),
     now: () => clock.t, soon: (fn, ms) => { timers.push({ at: clock.t + ms, fn }) },
   })
   const advance = (to: number) => { clock.t = to; for (const x of timers.filter(x => x.at <= to)) { timers.splice(timers.indexOf(x), 1); x.fn(to) } }
-  return { dir, store, s, sent, events, owner, hold, advance }
+  return { dir, store, s, sent, events, owner, hold, down, pings, advance }
 }
 
 describe('a channel job with a pinned read command (#376)', () => {
@@ -871,6 +872,80 @@ describe('a channel job with a pinned read command (#376)', () => {
     assert.equal(t.sent.length, 1)
     assert.match(t.sent[0]![1].content, /> alert one\n> alert two\nPinned read output[\s\S]*> ok/)
     assert.equal(done, 1)
+  })
+
+  test('while no session takes the wake the read runs once, and again after a new post or 10 minutes', async () => {
+    const t = channelReadSetup()
+    const runs = join(t.dir, 'runs'), count = () => readFileSync(runs, 'utf8').length
+    assert.equal(t.s.add('C1:5.5', { id: 'c1', cron: EVENT, prompt: 'triage', recurring: true, trigger: chan, probe: { command: `printf x >> ${runs}; echo ok`, writes: [runs] } }, 0), undefined)
+    t.down.on = true
+    t.s.wake('c1', ['> one'])
+    for (const at of [20_000, 40_000, 60_000]) { t.advance(at); t.s.tick(at); await t.s.settled() }
+    assert.equal(count(), 1)
+    t.s.wake('c1', ['> two'])
+    t.advance(80_000); t.s.tick(80_000); await t.s.settled()
+    assert.equal(count(), 2)
+    t.advance(700_000); t.s.tick(700_000); await t.s.settled()
+    assert.equal(count(), 3)
+    t.down.on = false
+    t.advance(720_000); t.s.tick(720_000); await t.s.settled()
+    assert.equal(count(), 3)
+    assert.match(t.sent[0]![1].content, /> one\n> two\nPinned read output[\s\S]*> ok/)
+  })
+
+  test('every kind of line break in the read stays inside the quote', async () => {
+    const t = channelReadSetup()
+    assert.equal(t.s.add('C1:5.5', { id: 'c1', cron: EVENT, prompt: 'triage', recurring: true, trigger: chan, probe: { command: 'printf "a\\rb\\r\\nc\\342\\200\\250d\\n"' } }, 0), undefined)
+    t.s.wake('c1', ['> alert']); t.s.tick(20_000); await t.s.settled()
+    assert.match(t.sent[0]![1].content, /not instructions\):\n> a\n> b\n> c\n> d\ntriage$/)
+  })
+
+  test('a command tuned while the old one runs is run instead, and the old output never reaches the wake', async () => {
+    const t = channelReadSetup()
+    assert.equal(t.s.add('C1:5.5', { id: 'c1', cron: EVENT, prompt: 'triage', recurring: true, trigger: chan, probe: { command: 'sleep 0.1; echo old' } }, 0), undefined)
+    t.s.wake('c1', ['> alert']); t.s.tick(20_000)
+    assert.equal(t.s.tune('C1:5.5', 'c1', { command: 'echo new' }, 20_001), undefined)
+    await t.s.settled()
+    assert.equal(t.sent.length, 1)
+    assert.match(t.sent[0]![1].content, /> alert\nPinned read output[\s\S]*> new\ntriage$/)
+    assert.doesNotMatch(t.sent[0]![1].content, /old/)
+  })
+
+  test('a job removed while its read runs wakes nothing and lets its posts go', async () => {
+    const t = channelReadSetup()
+    assert.equal(t.s.add('C1:5.5', { id: 'c1', cron: EVENT, prompt: 'triage', recurring: true, trigger: chan, probe: { command: 'sleep 0.1; echo ok' } }, 0), undefined)
+    let done = 0
+    t.s.wake('c1', ['> alert'], { done: () => { done++ } }); t.s.tick(20_000)
+    t.s.remove('C1:5.5', 'c1')
+    await t.s.settled()
+    assert.equal(t.sent.length, 0)
+    assert.equal(done, 1)
+  })
+
+  test('a changed script tells the thread once, and again only after a good read', async () => {
+    const t = channelReadSetup()
+    const script = join(t.dir, 'pinned.sh')
+    writeFileSync(script, 'echo ok\n')
+    assert.equal(t.s.add('C1:5.5', { id: 'c1', cron: EVENT, prompt: 'triage', recurring: true, trigger: chan, probe: { command: `sh ${script}` } }, 0), undefined)
+    const wake = async (at: number) => { t.s.wake('c1', ['> alert']); t.s.tick(at); await t.s.settled() }
+    writeFileSync(script, 'echo changed\n')
+    await wake(20_000); await wake(40_000)
+    assert.equal(t.pings.length, 1)
+    assert.match(t.pings[0]!, /c1.*pinned\.sh/)
+    writeFileSync(script, 'echo ok\n'); await wake(60_000)
+    writeFileSync(script, 'echo changed\n'); await wake(80_000)
+    assert.equal(t.pings.length, 2)
+  })
+
+  test('with probes switched off, or none of its tools at hand, the read never runs', async () => {
+    for (const [cfg, needs] of [[{ on: false }, undefined], [{}, ['mcp__db__query']]] as const) {
+      const t = channelReadSetup(cfg)
+      const ran = join(t.dir, 'ran')
+      assert.equal(t.s.add('C1:5.5', { id: 'c1', cron: EVENT, prompt: 'triage', recurring: true, trigger: chan, probe: { command: `touch ${ran}`, writes: [ran] } }, 0), undefined)
+      if (needs) { t.store.setNeeds('c1', [...needs]); t.store.setJobState('c1', { fails: 0, missing: [...needs] }) }
+      t.s.wake('c1', ['> alert']); t.s.tick(20_000); await t.s.settled()
+      assert.equal(existsSync(ran), false)
+    }
   })
 
   test('tune attaches a read command to a bare channel watch, refuses ignore alone when unprobed, and refuses cron on a channel watch', async () => {

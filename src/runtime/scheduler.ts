@@ -267,6 +267,7 @@ export function scheduler(o: Options) {
     wake(id: string, quotes: string[], x: { done?: () => void; ran?: (s: Schedule, n: number) => void; failed?: (s: Schedule) => void } = {}) {
       const w = k.woken.get(id) ?? k.woken.set(id, { quotes: [], done: [], ran: new Set(), failed: new Set() }).get(id)!
       w.quotes.push(...quotes)
+      delete w.read
       arrived(k, id)
       if (x.done) w.done.push(x.done)
       if (x.ran) w.ran.add(x.ran)

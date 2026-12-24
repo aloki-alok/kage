@@ -1,3 +1,4 @@
+import { log } from './log.ts'
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { accessSync, constants, readFileSync, realpathSync, statSync } from 'node:fs'
@@ -44,6 +45,9 @@ const DEFAULT_ENV = ['PATH', 'HOME', 'LANG', 'USER', 'TMPDIR', 'SSH_AUTH_SOCK']
 
 type ProbeRun = { ok: boolean; out: string; err: string; fp: string; truncated: boolean; refused?: string; ms: number; why?: string }
 
+const KILL_GRACE_MS = 500
+const killGroup = (pid: number) => { try { process.kill(-pid, 'SIGKILL') } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ESRCH') log('could not stop a probe', (e as Error).message) } }
+
 export async function runProbe(p: Probe, o: { timeoutMs: number; maxBytes: number; patternMax: number; lineMax: number; home?: string; env?: string[]; job?: { id: string; stateDir: string } }): Promise<ProbeRun> {
   const start = Date.now()
   const refuse = (why: string): ProbeRun => ({ ok: false, out: '', err: '', fp: '', truncated: false, refused: why, ms: Date.now() - start })
@@ -78,7 +82,8 @@ export async function runProbe(p: Probe, o: { timeoutMs: number; maxBytes: numbe
       }
       child.stdout.on('data', take)
       child.stderr.on('data', (d: Buffer) => { errBuf = Buffer.concat([errBuf, d.subarray(0, Math.max(0, o.maxBytes - errBuf.length))]) })
-      const timer = setTimeout(() => { timedOut = true; try { process.kill(-child.pid!, 'SIGKILL') } catch {} }, o.timeoutMs)
+      const giveUp = () => { child.stdout.destroy(); child.stderr.destroy(); finish(null) }
+      const timer = setTimeout(() => { timedOut = true; killGroup(child.pid!); setTimeout(giveUp, KILL_GRACE_MS) }, o.timeoutMs)
       child.on('error', () => finish('spawn'))
       child.on('close', code => finish(code))
     })

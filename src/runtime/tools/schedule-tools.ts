@@ -3,7 +3,7 @@ import { awayCommand } from '../../core/afk.ts'
 import { isOffSlack } from '../../core/conversations.ts'
 import { EVENT, lastDay, REPLY, UNTIL_HELP } from '../../core/cron.ts'
 import { objectiveOf, type Objective } from '../../core/objective.ts'
-import { tempPaths } from '../../core/tripwire.ts'
+import { channelReadText, tempPaths } from '../../core/tripwire.ts'
 import { jobFromSpec, jobSetLine } from '../job-spec.ts'
 import type { KageTool, Result, ToolContext } from '../kage-tools.ts'
 import type { ProbeArg } from '../probe-jobs.ts'
@@ -97,8 +97,8 @@ async function runSchedule(c: ToolContext, jobs: Jobs, args: Record<string, unkn
   if (built.job.trigger && !c.o.approve) return { isError: true, text: 'webhook and channel jobs need the Agent SDK runner: this session cannot show the owner a card' }
   const { job, token } = built
   if (a.probe && !c.ownerOnly(args)) {
-    const where = a.on_channel ? `when a post matches in ${a.on_channel.channel}, and quote its output under the posts` : `on a clock (${job.cron}), and wake a session when its output changes`
-    const why = await probeCard(c, `Run the command ${a.probe.command}, as you, with no model, ${where}. Scripts it names are pinned.`, { ...(a.on_channel ? { on_channel: a.on_channel } : { cron: job.cron }), probe: a.probe })
+    const what = a.on_channel ? channelReadText(a.probe.command, a.on_channel.channel, a.on_channel.match) : `Run the command ${a.probe.command} on a clock (${job.cron}), as you, with no model, and wake a session when its output changes. Scripts it names are pinned.`
+    const why = await probeCard(c, what, { ...(a.on_channel ? { on_channel: a.on_channel } : { cron: job.cron }), probe: a.probe })
     if (why) return { isError: true, text: why }
   }
   if (goal) {
@@ -238,7 +238,8 @@ function tuneJobTool(c: ToolContext, jobs: Jobs): KageTool {
       const temp = tempRefusal(c, args, typeof change.command === 'string' ? change.command : undefined)
       if (temp) return temp
       if (!c.ownerOnly(args)) {
-        const when = jobs.list().find(j => j.id === id)?.trigger?.kind === 'channel' ? 'when a post matches' : 'on its clock'
+        const on = jobs.list().find(j => j.id === id)?.trigger
+        const when = on?.kind === 'channel' ? `when a post matches${on.match ? ` /${on.match}/` : ''} in ${on.channel}` : 'on its clock'
         const why = await probeCard(c, `Change job ${id}: ${Object.entries(change).map(([k, v]) => `${k} to ${JSON.stringify(v)}`).join(', ')}. Kage runs the command ${when}, as you, with no model. A path in reads or writes is not pinned, so a script listed there can change with no new yes.`, { id, ...change })
         if (why) return { isError: true, text: why }
       }
