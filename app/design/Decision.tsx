@@ -51,11 +51,10 @@ function Answers({ d, acting, counts }: { d: Decision } & Guard) {
   );
 }
 
-function Foot({ d, acting, counts, kept }: { d: Decision; kept: boolean } & Guard) {
-  if (!kept && !(d.note || d.where || d.onOpen || d.onDismiss)) return null;
+function Foot({ d, acting, counts }: { d: Decision } & Guard) {
   return (
     <div className={styles.foot}>
-      <span>{kept && d.problem ? <em className={styles.problem} role="alert">{d.problem}</em> : d.note}</span>
+      <span>{d.problem ? <em className={styles.problem} role="alert">{d.problem}</em> : d.note}</span>
       {d.where && <a href={d.where} target="_blank" rel="noreferrer">Open where asked</a>}
       {d.onOpen && <button type="button" onClick={d.onOpen}>Open chat</button>}
       {d.onDismiss && <button type="button" {...answerOf(d.question, 'dismiss')} disabled={d.busy !== undefined} onClick={event => { if (!counts(event)) return; acting(); d.onDismiss?.(); }}>Dismiss</button>}
@@ -63,13 +62,12 @@ function Foot({ d, acting, counts, kept }: { d: Decision; kept: boolean } & Guar
   );
 }
 
-function Open({ d, id, acting, counts, phone }: { d: Decision; id: string; phone: boolean } & Guard) {
+function Open({ d, id, acting, counts }: { d: Decision; id: string } & Guard) {
   return (
     <div className={styles.body} id={id}>
       {d.detail && <div className={styles.detail}>{d.detail}</div>}
       <Answers d={d} acting={acting} counts={counts} />
-      {!phone && d.problem && <p className={styles.problem} role="alert">{d.problem}</p>}
-      <Foot d={d} acting={acting} counts={counts} kept={phone} />
+      <Foot d={d} acting={acting} counts={counts} />
     </div>
   );
 }
@@ -110,7 +108,7 @@ export function DecisionStack({ decisions, done = [], lost = [], replacing = fal
         return (
           <article key={d.id} className={styles.decision} data-card={d.id} tabIndex={-1} data-accent={d.accent} data-open={on || undefined} data-leaving={leaving || undefined} inert={leaving}>
             {phone || (alone && on) ? <div className={styles.head}>{head}</div> : <button type="button" className={styles.head} aria-expanded={on} aria-controls={on ? body : undefined} onClick={() => pick(d.id)}>{head}</button>}
-            {on && <Open d={d} id={body} acting={() => acting(d.id)} counts={counts} phone={phone} />}
+            {on && <Open d={d} id={body} acting={() => acting(d.id)} counts={counts} />}
           </article>
         );
       })}
