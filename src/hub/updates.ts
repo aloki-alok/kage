@@ -18,16 +18,18 @@ export function hubUpdates(o: {
   writeFileSync(`${o.dir}/version`, `${VERSION}\n`, { mode: 0o600 })
   o.ledgers.add('boots', [VERSION.split(' ')[0]!])
   let configRestart = false
+  let slackRestart = false
   let npmFailedFor = 0
   let lastSkip = ''
 
   return {
     VERSION,
     restartWanted(yes: boolean) { configRestart = yes },
+    restartToConnect() { slackRestart = true },
     selfUpdate(now: number) {
       const code = codeStamp(o.code)
       const newCode = code && code !== BOOT_CODE && now - code > 10_000
-      if (!(newCode || configRestart) || !o.quiet(now)) return
+      if (!(newCode || configRestart || slackRestart) || !o.quiet(now)) return
       if (newCode && packagesStale(o.code)) {
         if (npmFailedFor === code) return
         try { npmCi(o.code) } catch {

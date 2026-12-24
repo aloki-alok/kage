@@ -201,7 +201,8 @@ test('only a connected session acts as one: a holder or a socket with no hello g
   d.task('A', task('a'), 0)
   d.task('B', task('b'), 0)
   const sock = join(mkdtempSync(join(tmpdir(), 'kage-link-')), 's.sock')
-  const server = listenForSessions(sock, d, { ownerKey: KEY,
+  const noted: string[] = []
+  const server = listenForSessions(sock, d, { ownerKey: KEY, note: text => noted.push(text),
     mail: () => {}, wa: () => {}, voice: () => {}, sms: () => {}, gh: () => {}, failed: () => {},
     schedules: { add: (key, j) => { added.push(`${key} ${j.id}`); return undefined }, remove: (key, id) => { removed.push(`${key} ${id}`) } },
   })
@@ -225,7 +226,7 @@ test('only a connected session acts as one: a holder or a socket with no hello g
   holder.say({ type: 'board', ownerKey: KEY })
   holder.say({ type: 'callcode', ownerKey: KEY })
   const stranger = open()
-  stranger.say({ type: 'permission', id: 'p0' })
+  stranger.say({ type: 'permission', id: 'p0' }); stranger.say({ type: 'note', text: 'from nobody' })
   stranger.say({ type: 'unschedule', id: 'j1' })
   stranger.say({ type: 'schedule', id: 'j2', cron: '* * * * *', prompt: 'x' })
   await new Promise(r => setTimeout(r, 100))
@@ -240,11 +241,12 @@ test('only a connected session acts as one: a holder or a socket with no hello g
 
   const session = open()
   session.say({ type: 'hello', key: 'A', linkToken: linkToken(KEY, 'A') })
-  session.say({ type: 'permission', id: 'p1' })
+  session.say({ type: 'note', text: 'from the session' }); session.say({ type: 'permission', id: 'p1' })
   await until(() => d.verdict('p1', { type: 'verdict' } as unknown as ToSession))
   await until(() => session.got.length > 1)
   assert.deepEqual(session.got.map(l => JSON.parse(l).type), ['task', 'verdict'])
 
+  assert.deepEqual(noted, ['from the session'])
   const code = open()
   code.say({ type: 'callcode', ownerKey: KEY })
   await until(() => code.got.length > 0)

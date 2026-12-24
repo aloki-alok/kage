@@ -5,7 +5,8 @@ import { LOCAL_DM, slackRefusal, slackSetup, type SlackSetup } from '../core/sla
 import { MAIN_CHAT } from '../core/conversations.ts'
 import { appWaitingRow, openWaiting } from '../core/ledgers.ts'
 import { log } from '../runtime/log.ts'
-import { readSettings } from '../runtime/config-files.ts'
+import { readSettings, secretAnswers } from '../runtime/config-files.ts'
+import { retrySecrets } from './secret-retry.ts'
 import type { Ledgers } from '../runtime/ledger.ts'
 import type { Store } from '../runtime/store.ts'
 
@@ -14,6 +15,7 @@ type Options = {
   setup: SlackSetup; dir: string; name: string; keep: Keep
   store: Pick<Store, 'conversation' | 'rechat' | 'load' | 'save'>; ledgers: Pick<Ledgers, 'add' | 'text'>
   live: () => Promise<Omit<SlackSide, 'off'>>
+  back: () => void; later?: Parameters<typeof retrySecrets>[0]['later']
 }
 
 const TOLD = 'slack-off-told'
@@ -51,14 +53,17 @@ export function slackTrouble(off: SlackSide['off'], envFile: string): { slack?: 
   return slackSetup(now.config, now.secrets, now.failed()).kind === 'ready' ? { slack: 'Restart Kage to connect Slack' } : {}
 }
 
-export function lateRefusal(o: { dir: string; name: string; keep: Keep }, trouble: string) {
-  log(`Slack is off: ${trouble}`)
-  o.keep(notice(trouble))
-  void localSlack({ ...o, dm: LOCAL_DM, trouble }).start()
+const GAVE_UP = 'Slack is still off: its command in secrets.json kept failing. Fix the command, then restart Kage.'
+
+function partial(o: Options, { reason, retry }: { reason: string; retry?: string[] }): SlackSide {
+  if (!retry) return without(o, reason)
+  retrySecrets({ commands: retry, run: secretAnswers, later: o.later, back: o.back, gaveUp: () => void o.keep(GAVE_UP) })
+  return without(o, `${reason}. Kage tries it again by itself`)
 }
 
 export async function slackSide(o: Options): Promise<SlackSide> {
-  if (o.setup.kind !== 'ready') return without(o, o.setup.kind === 'partial' ? o.setup.reason : undefined)
+  if (o.setup.kind === 'partial') return partial(o, o.setup)
+  if (o.setup.kind === 'none') return without(o)
   try {
     const side = await o.live()
     moveMainChat(o, side.slack.ids.botDm)

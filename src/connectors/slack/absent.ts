@@ -36,6 +36,9 @@ export const keepingLocal = (keep: () => Keep | undefined): FetchFunction => (in
   return globalThis.fetch(input, init as RequestInit)
 }
 
+export const followingHub = (off: () => boolean, dm: () => string, keep: Keep): FetchFunction => (input, init) =>
+  off() ? keptFetch(dm(), keep)(input, init) : globalThis.fetch(input, init as RequestInit)
+
 export function localClients(o: { dm: string; keep: Keep }) {
   const options: WebClientOptions = { logger, fetch: keptFetch(o.dm, o.keep), retryConfig: { retries: 0 } }
   return { bot: new WebClient('local', options), user: new WebClient('local', options) }

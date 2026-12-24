@@ -27,8 +27,8 @@ import { log, logKey, tapLog } from '../runtime/log.ts'
 import { connectorHealth } from '../core/connector-health.ts'
 import { listenForCommands } from '../connectors/slack/commands.ts'
 import { connectSlack } from '../connectors/slack/connect.ts'
-import { slackSide, slackTrouble, lateRefusal } from './slack-side.ts'
-import { LOCAL_DM, SLACK_OFF, slackRefusal } from '../core/slack-setup.ts'
+import { slackSide, slackTrouble } from './slack-side.ts'
+import { LOCAL_DM, SLACK_OFF } from '../core/slack-setup.ts'
 import { appHomeLink } from '../core/conversations.ts'
 import { jevAfk, jevCheck, jevStep, jevTriage } from '../connectors/jev.ts'
 import { jevConfig } from '../core/jev.ts'
@@ -198,7 +198,7 @@ else if (jev) log(`jev checks ${jev.agents === 'all' ? 'every listed agent' : je
 const profile = ownerProfile({ saved: store, say: (text, force) => owner.say(text, force) })
 const google = startGoogle({ envFile: ENV_FILE, dir: DIR, config, connected: !!secrets.google?.refresh, saved: store, profile, say: text => owner.say(text) })
 const keepNote = (text: string) => { const kept = notes.add(text, Date.now()); if (kept) ledgers.event(postEvent(`notice:${noticeOf(text)}`, 'owner', 'app')); return kept }
-const { slack, bot, user, off } = await slackSide({ setup, store, ledgers, dir: DIR, name: NAME, keep: keepNote, live: async () => { const { bot, user } = liveClients(() => store.hasChat(LOCAL_DM) ? keepNote : undefined)
+const { slack, bot, user, off } = await slackSide({ back: () => updates.restartToConnect(), setup, store, ledgers, dir: DIR, name: NAME, keep: keepNote, live: async () => { const { bot, user } = liveClients(() => store.hasChat(LOCAL_DM) ? keepNote : undefined); if (!slackHttp) await bot.apps.connections.open({ token: secrets.slack!.app! })
 return { bot, user, slack: await connectSlack({
   saved: store, catchUpMax: () => config.tripwires?.catchUpMax || 1000, dir: DIR, appToken: secrets.slack?.app ?? undefined, http: slackHttp, userToken: secrets.slack!.user!, bot, user, name: NAME, title: Title, askOtherAgents: asksOtherAgents(config), teammates: TEAMMATES, trusted: TRUSTED_PEOPLE, apps: TRUSTED_APPS,
   hub: { ownerSpoke: at => profile.spoke(at), deliver, stop: (c, cut, by) => {
@@ -330,7 +330,7 @@ const schedules = scheduler({ store, failed, activeKagelet: kag.active, jobState
 })
 importCrons(DIR, runningAtStart.size, schedules, t => void owner.say(t))
 
-const { github, meeting, email, voice, siri, sms, replies, replayOf, jobs, clock } = startConnectors({ posted: (cells, kind) => ledgers.add('posted', cells, kind), cardOpen: key => deferred.pending(key, Date.now()), secrets, conn, store, slack, bot, ping: pingThread, say: owner.say, ownerAnswer: waCardsOut.answer, ownerSpoke: at => profile.spoke(at), NAME, CODE, DIR, d, inbox, deliver, placeOf, failed, emails: TEAMMATE_EMAILS, schedules, event: ledgers.event, ledgers, tripwires: config.tripwires })
+const { github, meeting, email, voice, siri, sms, replies, replayOf, jobs, clock } = startConnectors({ off: () => !!off, appChat: words => commands.start(words), posted: (cells, kind) => ledgers.add('posted', cells, kind), cardOpen: key => deferred.pending(key, Date.now()), secrets, conn, store, slack, bot, ping: pingThread, say: owner.say, ownerAnswer: waCardsOut.answer, ownerSpoke: at => profile.spoke(at), NAME, CODE, DIR, d, inbox, deliver, placeOf, failed, emails: TEAMMATE_EMAILS, schedules, event: ledgers.event, ledgers, tripwires: config.tripwires })
 listenForCommands(slack.transport, { user, team: slack.ids.team!, commands: COMMANDS, ledgers })
 
 function failed(m: ToSession) {
@@ -392,7 +392,7 @@ const watcher = configWatcher({
   restartWanted: yes => updates.restartWanted(yes),
 })
 const facts = connectorFacts({ envFile: ENV_FILE, chrome: () => browser?.connected(), github: () => github?.installations(), voiceHeard: () => health.rows(Date.now()).some(r => r.name === 'voice' && 'lastHeardAt' in r && !!r.lastHeardAt), waha: waOn ? { url: wahaUrl(config.connectors?.whatsapp?.wahaUrl), key: secrets.waha!.WAHA_API_KEY! } : undefined })
-listenForSessions(HUB.sock, d, { ownerKey: OWNER_KEY, connect: connectFlow({ envFile: ENV_FILE, github: liveGithubSetup({ envFile: ENV_FILE, code: CODE }), githubInstall: () => github?.installations() === 0 ? `https://github.com/apps/${conn.github?.app?.slug}/installations/new` : undefined, connected: p => { if (p === 'google') google.clearTrouble() }, troubled: p => p === 'google' ? !!google.trouble().google : p === 'slack' && !!slackTrouble(off, ENV_FILE).slack }), thread: threadMeta.command, watched: appOpen.seen, ...replies, failed, health: () => health.lines(Date.now()), healthRows: () => health.rows(Date.now()), runner: runnerNow.now, schedules: jobs, tell: commands.tell, start: commands.start, say: commands.say, away: off ? () => Promise.reject(new Error(SLACK_OFF)) : slack.afk?.command, settings: appSettings({ envFile: ENV_FILE, profile, running: () => config, runner: runnerNow.now, away: () => ({ on: !!slack.afk?.away(), until: slack.afk?.until() }) }), jobs: ownerJobs({ store, dir: DIR, jobs, tune: schedules.tune }), ...appSavers({ envFile: ENV_FILE, reload: () => watcher.check(), checkSms: smsCheck, checkSlack: checkSlackToken }), relay: commands.relay, update: stable => fastForward(CODE, stable), trust: trust.command, inboxAct: c => waitingInbox.actOn(c), reload: watcher.check, paused: () => limits.paused(), limitCounts: () => limits.counts,
+listenForSessions(HUB.sock, d, { ownerKey: OWNER_KEY, ...off && { note: keepNote }, connect: connectFlow({ envFile: ENV_FILE, github: liveGithubSetup({ envFile: ENV_FILE, code: CODE }), githubInstall: () => github?.installations() === 0 ? `https://github.com/apps/${conn.github?.app?.slug}/installations/new` : undefined, connected: p => { if (p === 'google') google.clearTrouble() }, troubled: p => p === 'google' ? !!google.trouble().google : p === 'slack' && !!slackTrouble(off, ENV_FILE).slack }), thread: threadMeta.command, watched: appOpen.seen, ...replies, failed, health: () => health.lines(Date.now()), healthRows: () => health.rows(Date.now()), runner: runnerNow.now, schedules: jobs, tell: commands.tell, start: commands.start, say: commands.say, away: off ? () => Promise.reject(new Error(SLACK_OFF)) : slack.afk?.command, settings: appSettings({ envFile: ENV_FILE, profile, running: () => config, runner: runnerNow.now, away: () => ({ on: !!slack.afk?.away(), until: slack.afk?.until() }) }), jobs: ownerJobs({ store, dir: DIR, jobs, tune: schedules.tune }), ...appSavers({ envFile: ENV_FILE, reload: () => watcher.check(), checkSms: smsCheck, checkSlack: checkSlackToken }), relay: commands.relay, update: stable => fastForward(CODE, stable), trust: trust.command, inboxAct: c => waitingInbox.actOn(c), reload: watcher.check, paused: () => limits.paused(), limitCounts: () => limits.counts,
   threads: () => { const mask = masker({ ownerKey: OWNER_KEY, secrets }, sessionKeys()); return threadRows(savedThreadsIn(HUB.db), d.status(Date.now()), k => { const id = d.saved()[k]; const topic = id ? topics(id) : undefined; if (topic) store.setTopic(k, topic); return topic }, threadMeta.table(), k => { const id = d.saved()[k]; const raw = id ? previews(id) : undefined; return raw ? { ...raw, preview: mask(raw.preview) } : undefined }, k => { const id = d.saved()[k]; return id ? faileds(id) : undefined }) },
   waiting: () => waitingRows(ledgers.text('waiting'), placeOf), orders: hands.orders,
   jobRows: () => { const now = Date.now(); const running = new Set(d.status(now).live.filter(l => l.state !== 'quiet').map(l => l.key)); return { jobs: scheduleRowsIn(HUB.db, placeOf, now, running), kagelets: kageletListRows(readKagelets(kageletsDir(DIR)), ledgers, now, false, running), archivedKagelets: kageletListRows(readKagelets(kageletsDir(DIR)), ledgers, now, true, running) } },
@@ -401,7 +401,7 @@ listenForSessions(HUB.sock, d, { ownerKey: OWNER_KEY, connect: connectFlow({ env
   end: (key, cut) => stopThread(key, cut), kagelet: (action, name) => action === 'unhold' ? Promise.resolve(ownerLines.holdsLifted(name, deferred.unhold(name, Date.now()))) : action === 'run' || action === 'archive' || action === 'restore' ? Promise.resolve(kag.manager.act(action, name, Date.now())) : kag.manager.manage({ action, name }, Date.now()),
   quiesce: () => { const now = Date.now(); limits.drain(now); return d.unquiet(now).filter(u => u.why !== 'just active' && u.why !== 'open in a terminal') }, callCode: voice?.issueCode })
 
-await slack.start().catch(e => { const trouble = slackRefusal(e); if (!trouble) throw e; lateRefusal({ dir: DIR, name: NAME, keep: keepNote }, trouble) })
+await slack.start()
 try { for (const f of sweepKeptCopies(ENV_FILE)) log(`deleted ${f}, 7 days after it was kept`) } catch (e) { log(`could not sweep old settings files: ${e}`) }
 startupNotes({ dir: DIR, code: CODE, version: VERSION, envFile: ENV_FILE, store, say: owner.say, tokens: off ? {} : { user: secrets.slack?.user, bot: secrets.slack?.bot } })
 store.prune(Date.now() - 7 * 86_400_000)

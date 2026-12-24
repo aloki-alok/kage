@@ -74,6 +74,22 @@ describe('kage setup ends with Kage running and connected, not with a list of st
     assert.equal(JSON.parse(readFileSync(join(w.conf, 'config.json'), 'utf8')).name, 'kagetest')
     assert.ok(!existsSync(join(w.conf, 'secrets.json')))
   })
+  test('with Slack already connected, setup stops before the Slack step, so s cannot be pressed', async () => {
+    const w = world()
+    writeFileSync(join(w.conf, 'status'), `connected x pid ${process.pid} as @kage\n`)
+    const r = await w.run(['setup'], 'kagetest\ns\n')
+    assert.equal(r.code, 0, r.out)
+    assert.match(r.out, /Kage is set up and connected to Slack/)
+    assert.doesNotMatch(r.out, /skips Slack/)
+  })
+  test('s with Slack tokens already saved keeps them and says Kage is connected, not that it failed to start', async () => {
+    const w = world()
+    writeFileSync(join(w.conf, 'config.json'), JSON.stringify({ version: 1 }))
+    writeFileSync(join(w.conf, 'secrets.json'), JSON.stringify({ slack: { app: 'xapp-TEST', user: 'xoxp-TEST', bot: 'xoxb-TEST' } }))
+    const r = await w.run(['setup'], 'kagetest\ns\n')
+    assert.equal(r.code, 0, r.out)
+    assert.match(r.out, /I am running, with the Slack you saved before\./)
+  })
   test('if Slack does not connect in time, it exits non-zero and points at kage doctor', async () => {
     const w = world()
     const r = await w.run(['setup'], ANSWERS, { FAKE_NO_CONNECT: '1' })

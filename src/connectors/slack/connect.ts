@@ -1,6 +1,7 @@
 import { SocketModeClient, LogLevel } from '@slack/socket-mode'
 import type { WebClient } from '@slack/web-api'
 import { log, logger } from '../../runtime/log.ts'
+import { SLACK_API } from '../../runtime/config-files.ts'
 import { loopGuard } from '../../core/agents.ts'
 import { classify, DROPS, taskFrom, type Ids, quoteMessage } from '../../core/gate.ts'
 import { agentTag, filesTag, postText, slackSaid, typedByPerson, type SlackMessage } from '../../core/slack-message.ts'
@@ -134,7 +135,7 @@ async function slackIds(o: Options) {
 function slackIntake(k: Slack, failed: (task: Task) => Promise<boolean>) {
   const { o, ids } = k
   const queue = new Map<string, Promise<void>>()
-  const socket = o.http ? undefined : new SocketModeClient({ appToken: o.appToken ?? '', logger, logLevel: LogLevel.WARN })
+  const socket = o.http ? undefined : new SocketModeClient({ appToken: o.appToken ?? '', logger, logLevel: LogLevel.WARN, clientOptions: { slackApiUrl: `${SLACK_API}/` } })
   const transport: SlackIntake = socket ?? slackHttp(o.http!)
   transport.on('app_mention', async ({ ack }: { ack: () => Promise<void> }) => { await ack() })
   async function hear(m: SlackMessage, source: string) {

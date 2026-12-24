@@ -21,5 +21,5 @@ export const setup: Group = () => {
     const status = sh('node', ['src/cli/config.ts', 'check-slack', k], 15000).status
     return [k, status === 0 || status === 1 ? status === 0 : 'unavailable']
   }))
-  return [tools, ...tokenLines({ hasSettings: true, dir, file, mode: mode(file), link: (() => { try { return lstatSync(file).isSymbolicLink() } catch { return false } })(), slack, transport, failed: settings().failed() }), ...(jev ? [jev] : [])]
+  return [tools, ...tokenLines({ hasSettings: true, dir, file, mode: mode(file), link: (() => { try { return lstatSync(file).isSymbolicLink() } catch { return false } })(), slack, none, transport, failed: settings().failed() }), ...(jev ? [jev] : [])]
 }

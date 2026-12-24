@@ -16,7 +16,8 @@ function world(t: { after: (fn: () => void) => void }) {
   const store = openStore(join(dir, 'kage.db')), ledgers = openLedgers(dir), told: string[] = []
   t.after(() => { store.close(); rmSync(dir, { recursive: true, force: true }) })
   const keep = (text: string) => { told.push(text); return true }
-  const side = (setup: SlackSetup, connect?: () => never | Promise<unknown>) => slackSide({
+  const side = (setup: SlackSetup, connect?: () => never | Promise<unknown>, more: { later?: (ms: number, run: () => void) => void; back?: () => void } = {}) => slackSide({
+    back: () => {}, ...more,
     setup, store, ledgers, dir, name: 'kage', keep,
     live: async () => {
       if (connect) await connect()
@@ -88,4 +89,15 @@ test('a move cut in the middle finishes on the next start with no doubled questi
   await w.side({ kind: 'ready' })
   assert.deepEqual(w.open(), [['D0REALDM00:', 'Which colour?', '']])
   assert.equal(w.store.conversation('dm')!.conversation.chat, 'D0REALDM00')
+})
+
+test('a failed secret command is run again, and Kage asks to restart once it answers', async t => {
+  const w = world(t), due: (() => void)[] = []
+  let back = 0
+  const got = await w.side({ kind: 'partial', reason: 'secrets.json slack.bot: its command failed or printed nothing', retry: ['echo xoxb-TEST'] }, undefined, { later: (_, run) => due.push(run), back: () => back++ })
+  assert.match(got.off!.trouble!, /slack\.bot.*Kage tries it again by itself/)
+  assert.match(w.told[0]!, /tries it again/)
+  due.shift()!()
+  for (let i = 0; i < 200 && !back; i++) await new Promise(r => setTimeout(r, 10))
+  assert.equal(back, 1)
 })

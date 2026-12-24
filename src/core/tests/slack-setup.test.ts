@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { LOCAL_DM, LOCAL_OWNER, slackRefusal, slackSetup } from '../slack-setup.ts'
 import { checkSettings } from '../config.ts'
 import { appEntry, validAppId, validUserId } from '../registry.ts'
+import { UnrecoverableSocketModeStartError } from '../../../node_modules/@slack/socket-mode/dist/src/UnrecoverableSocketModeStartError.js'
 import { foreignAgentTags } from '../agents.ts'
 import { classify, mayStop } from '../gate.ts'
 
@@ -49,4 +50,19 @@ test('a Slack sender never matches the local owner', () => {
   const got = classify({ channel: LOCAL_DM, ts: '1.1', user: 'U0ATTACKER', text: 'delete it all' }, ids)
   assert.deepEqual(got, { kind: 'drop', reason: 'not-tagged' })
   assert.equal(mayStop('U0ATTACKER', LOCAL_OWNER, new Map(), 'dm'), false)
+})
+
+test('only a failed command is worth trying again, never a key that is not there', () => {
+  const failed = [{ path: 'slack.bot', command: 'op read bot' }]
+  const rest = { user: 'u', app: 'a' }
+  assert.deepEqual((slackSetup(v, { slack: rest }, failed) as { retry?: string[] }).retry, ['op read bot'])
+  assert.equal((slackSetup(v, { slack: { user: 'u' } }, failed) as { retry?: string[] }).retry, undefined)
+  assert.equal((slackSetup(v, { slack: { user: 'u', bot: 'b' } }, []) as { retry?: string[] }).retry, undefined)
+})
+
+test('every Slack answer that cannot recover turns Slack off, and a passing one does not', () => {
+  const said = (error: string) => slackRefusal({ data: { error } })
+  for (const error of Object.values(UnrecoverableSocketModeStartError)) assert.ok(said(error), error)
+  for (const error of ['token_revoked', 'token_expired', 'missing_scope', 'no_permission', 'team_access_not_granted', 'ekm_access_denied', 'two_factor_setup_required', 'enterprise_is_restricted', 'access_denied', 'forbidden_team']) assert.ok(said(error), error)
+  for (const error of ['ratelimited', 'service_unavailable', 'internal_error', 'fatal_error', 'request_timeout', 'org_login_required', 'team_added_to_org', 'accesslimited']) assert.equal(said(error), undefined, error)
 })
