@@ -71,7 +71,7 @@ export function phoneScreen(facts: PhoneFacts): PhoneScreen {
   if (stuck) return stuck;
   const { pairing } = facts;
   if (pairing.kind === 'allowed') return allowed(facts.alerts);
-  if (pairing.kind !== 'removed' && !facts.onHomeScreen) return { id: 'add', title: 'Add Kage to your home screen', lead: 'It then works like an app, and can tell you when it needs you.', steps: ADD[facts.os], hint: { afterMs: MINUTE, text: 'Kage cannot connect from the browser. Open it from the new icon.' } };
+  if (pairing.kind !== 'removed' && !facts.onHomeScreen) return { id: 'add', title: 'Add Kage to your home screen', lead: 'It then opens like an app.', steps: ADD[facts.os], hint: { afterMs: MINUTE, text: 'Kage cannot connect from the browser. Open it from the new icon.' } };
   return paired(pairing);
 }
 
