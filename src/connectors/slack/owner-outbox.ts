@@ -7,7 +7,7 @@ import type { Saved } from '../../runtime/store.ts'
 const UNSENT = 'owner-unsent'
 const MOST_UNSENT = 200
 const ANSWER_WITHIN_MS = 10_000
-const SLACK_FAULTS = new Set(['internal_error', 'fatal_error', 'service_unavailable', 'ratelimited', 'rate_limited', 'request_timeout'])
+export const SLACK_FAULTS = new Set(['internal_error', 'fatal_error', 'service_unavailable', 'ratelimited', 'rate_limited', 'request_timeout'])
 
 type Line = { id: string; text: string }
 

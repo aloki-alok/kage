@@ -288,6 +288,10 @@ test('a channel lists only its own Slack channel threads, never their lanes or a
   assert.deepEqual(s.threadsIn('GTEST1'), [])
   assert.deepEqual(s.threadsIn('CTEST3'), [])
   assert.deepEqual(s.threadsIn('CTEST9'), [])
+  s.saveSessions({ 'CTEST1:1.1': 'one', 'CTEST1:2.2': 'two' })
+  s.seen('CTEST1:2.2', { connector: 'slack', chat: 'CTEST1', thread: '2.2', kind: 'channel' }, 'test', 9_999_999_999_999)
+  assert.deepEqual(s.sessionThreads('CTEST1', 20), ['2.2', '1.1'])
+  assert.deepEqual(s.sessionThreads('CTEST1', 1), ['2.2'])
 })
 
 test('a lane has its thread\'s trust: a thread that loses it takes its lanes\' with it, and a run adds nothing of its own', () => {

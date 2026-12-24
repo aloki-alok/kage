@@ -54,6 +54,13 @@ const lines = {
   jobEnded: (job: string, place: string, day: string) => `Job ${job} in ${place} reached its end date (${day}), so it will not run again.`,
   turnUnfinished: (place: string, line: string) => `${place}: ${line}`,
   turnQuiet: (place: string, span: string, inThread: boolean) => `${place}: no progress for ${span}, so a run there may be stuck. ${inThread ? 'I said so in its thread. To end it, tag me there with `stop now`.' : 'To stop it, run `kage top`, pick it and press x.'}`,
+  missedMessages: (links: string[], count: number, more: boolean) => [
+    count ? `I was not connected and did not act on ${count} message${count === 1 ? '' : 's'} for me. Send ${count === 1 ? 'it' : 'them'} again if still wanted.` : 'I was not connected and could not read everything sent to me.',
+    ...links.map(l => `• ${l}`),
+    ...count > links.length && links.length ? [`• and ${count - links.length} more`] : [],
+    ...count && more ? ['There may be more that I could not read.'] : [],
+  ].join('\n'),
+  catchUpBlocked: (what: string, code: string) => `I could not look for ${what} sent while I was not connected: Slack said ${code}. Fix it with \`kage slack upgrade\` or \`kage slack save\`. I will not say this again until it has worked.`,
   limitLost: (lost: string[]) => `After the usage limit, ${lost.length} held message${lost.length === 1 ? '' : 's'} could not be resumed: ${lost.join(', ')}. Ask again in ${lost.length === 1 ? 'its thread' : 'their threads'}.`,
 }
 
@@ -83,7 +90,7 @@ const KINDS: Record<NoticeId, NoticeKind> = {
   smsOverCap: 'notice', smsAuthFailed: 'setup', smsReportUnposted: 'incident', smsReplyFailed: 'incident',
   afkP0: 'incident', afkHeld: 'notice', afkReplied: 'result', agentLoopStopped: 'incident', slackDown: 'incident',
   eventJobsPaused: 'setup', jobStillRuns: 'incident', jobsOverBudget: 'notice', jobHookOff: 'setup', cronImportBad: 'setup', settingsUnplaced: 'setup', settingsRejected: 'setup',
-  updateNpmFailed: 'setup', releaseHeld: 'update', releaseStopped: 'incident', released: 'update', limitLost: 'incident', turnUnfinished: 'incident', jobEnded: 'result', turnQuiet: 'incident', jobNeverRuns: 'setup', jobsNeverRun: 'setup', jobStepBlocked: 'setup',
+  updateNpmFailed: 'setup', releaseHeld: 'update', releaseStopped: 'incident', released: 'update', limitLost: 'incident', turnUnfinished: 'incident', jobEnded: 'result', turnQuiet: 'incident', jobNeverRuns: 'setup', jobsNeverRun: 'setup', jobStepBlocked: 'setup', missedMessages: 'incident', catchUpBlocked: 'setup',
   followEnded: 'result', followHeld: 'notice', followMissed: 'incident', followNote: 'notice',
 }
 

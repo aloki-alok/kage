@@ -4,8 +4,10 @@ import { log, logger } from '../../runtime/log.ts'
 import { SLACK_API } from '../../runtime/config-files.ts'
 import { loopGuard } from '../../core/agents.ts'
 import { startOwnerOutbox } from './owner-outbox.ts'
-import { classify, DROPS, taskFrom, type Ids, quoteMessage } from '../../core/gate.ts'
-import { agentTag, filesTag, postText, slackSaid, typedByPerson, type SlackMessage } from '../../core/slack-message.ts'
+import { classify, DROPS, taskFrom, type Ids } from '../../core/gate.ts'
+import { slackSaid, typedByPerson, type SlackMessage } from '../../core/slack-message.ts'
+import { startCatchUp } from './catch-up.ts'
+import { isChannelPost, postOf, quoted } from './channel-post.ts'
 import type { SlackFile } from '../../core/slack-files.ts'
 import { saveFiles } from '../../runtime/slack-files.ts'
 import { filesFolderName, parseSessionKey, sessionKey, slackConversation, type Conversation, type Lane } from '../../core/conversations.ts'
@@ -30,8 +32,6 @@ import { slackDirectory, type Directory } from './directory.ts'
 import { agentOf, taskText } from './task-text.ts'
 import { FAILED, PICKED_UP, turnMarks } from './marks.ts'
 
-const POST_SUBTYPES = new Set([undefined, 'bot_message', 'thread_broadcast', 'file_share'])
-
 export type Hub = {
   deliver(c: Conversation, task: Task, place: string, lane?: Lane, by?: string): Delivery
   stop(c: Conversation, cut: boolean, by: string): string
@@ -50,6 +50,7 @@ export type Hub = {
   channelPost?(post: ChannelPost): void
   channelCatchUp?(history: ChannelHistory): void
   channelGap?(): void
+  sessionThreads?(chat: string): string[]
   posted(): string
   sessionOf?(c: Conversation, lane: Lane): SessionNow | undefined
 } & Inbox
@@ -146,24 +147,15 @@ function slackIntake(k: Slack, failed: (task: Task) => Promise<boolean>) {
     if (source) o.hub.handled(source)
     if (queue.get(key) === next) queue.delete(key)
   }
+  const missed = startCatchUp({ saved: o.saved, hub: o.hub, bot: k.bot, user: k.user, ids, notify: k.notifyOwner, card: m => cardOf(k, m), run: m => intake(m, async () => {}, o.hub, hear) })
   transport.on('message', ({ event, ack }: { event: SlackMessage; ack: () => Promise<void> }) => intake(event, ack, o.hub, hear))
-  if (socket) keepSocketUp(socket, { dir: o.dir, name: o.name, gap: () => o.hub.channelGap?.(), notifyOwner: k.notifyOwner })
+  if (socket) keepSocketUp(socket, { dir: o.dir, name: o.name, gap: () => { o.hub.channelGap?.(); missed.lost() }, notifyOwner: k.notifyOwner })
   else transport.on('connected', () => writeSlackStatus(o, 'connected'))
+  transport.on('connected', () => missed.connected())
   transport.on('connected', () => o.hub.channelCatchUp?.(channelHistory(a => o.user.conversations.history(a), o.catchUpMax?.() ?? 1000,
     (m, channel) => { const x = { ...(m as object), channel } as SlackMessage; return isChannelPost(k, x) ? [postOf(k, x)] : [] })))
   return { transport, hear }
 }
-
-const quoted = (k: Slack, m: SlackMessage, text?: string) =>
-  quoteMessage({ user: m.user, ts: m.ts, text, client_msg_id: m.client_msg_id, blocks: (m as { blocks?: { block_id?: string }[] }).blocks }, k.ids.owner, { bot: k.ids.bot, title: k.o.title })
-
-const postOf = (k: Slack, m: SlackMessage): ChannelPost => ({
-  channel: m.channel, ts: m.ts, ...(m.user && { user: m.user }), ...(m.app_id && { app_id: m.app_id }), ...((m.bot_id || m.app_id) && { bot: true }), text: postText(m),
-  quoted: quoted(k, m, postText(m) + filesTag(m)),
-})
-
-const isChannelPost = ({ ids }: Slack, m: SlackMessage) => !!m.channel && !m.channel.startsWith('D') && m.channel_type !== 'im' && m.channel_type !== 'mpim' && m.user !== ids.bot && POST_SUBTYPES.has(m.subtype)
-  && !agentTag(ids.bot, ids.name).test(m.text ?? '')
 
 function cardOf({ o, ids }: Slack, m: SlackMessage): string | undefined {
   if (m.channel !== ids.botDm || m.user !== ids.owner || !m.thread_ts || m.thread_ts === m.ts) return undefined
