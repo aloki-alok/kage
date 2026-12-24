@@ -232,6 +232,11 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | `commands.ts` | Local slash commands (`connectors.commands`). |
 | `auto-update.ts` | Whether the hub may move its own checkout to origin's `stable` tag, the link to what changed, and `soakGate`: whether a commit ran long enough on the owner's hub to be released. |
 | `release.ts` | The next version and the release notes from merged PR titles. |
+| `phone-actions.ts` | What a paired phone may ask the app for (ADR 0033): every action, field, question, request kind and talk step, refused unless listed. |
+| `phone-devices.ts` | The paired phones: add, check a token, rename, remove, and read the stored list. Only token hashes are kept, and a damaged list lets nobody in. |
+| `phone-knock.ts` | Who may reach the phone listener at all: the owner's own Tailscale login, the exact Host and Origin, never a Funnel request. |
+| `phone-pairing.ts` | Pairing a phone: the window on the computer, the six digit number, Allow, and the one token a phone gets. |
+| `phone-secret.ts` | Hashing and comparing a phone's secret and token, and the shape of the randomness the pairing is given. |
 | `picture-size.ts` | The width and height of a PNG, GIF, JPEG or WebP, read from its first bytes. |
 | `preview.ts` | How an approval shows the call it asks about. |
 | `chat.ts` | One session's transcript as a chat for the app: what was asked, Kage's notes and replies, and each tool step with its full input and its result, every text masked. `maskSecrets` hides known secret values and token shapes. |
