@@ -6,7 +6,7 @@ export const startFailedNote = (place: string, why: string | undefined, schedule
 Run kage doctor and do the fix it names, then ${scheduled ? 'the next scheduled run tries again' : 'tag Kage there again'}.`)
 type Unquiet = 'busy' | 'asking' | 'starting' | 'watching' | 'just active' | 'waiting for a slot' | 'open in a terminal'
 
-export type Runner<M = unknown> = { start(key: string, id: string, first?: M): void; stop(key: string, asked?: boolean): void; lastActivity(key: string): number; busy(key: string): boolean | 'watching'; outlivesHub?(key: string): boolean }
+export type Runner<M = unknown> = { start(key: string, id: string, first?: M): void; stop(key: string, asked?: boolean): void; lastActivity(key: string): number; busy(key: string): boolean | 'watching' | 'background'; outlivesHub?(key: string): boolean }
 
 export function mixRunners<M>(panes: Runner<M>, next: Runner<M>, onPane: Set<string>): Runner<M> {
   const of = (k: string) => (onPane.has(k) ? panes : next)
@@ -59,7 +59,7 @@ export class Dispatcher<M> {
     this.#ending.delete(key)
     const send = this.#conns.get(key)
     if (send) {
-      this.#midTurn.set(key, this.#busy(key) ? [...(this.#midTurn.get(key) ?? []), msg] : [])
+      this.#midTurn.set(key, this.#running(key) ? [...(this.#midTurn.get(key) ?? []), msg] : [])
       send(msg)
       this.#opts.onSent?.(key, msg)
       return 'sent'
@@ -123,7 +123,7 @@ export class Dispatcher<M> {
     let cut: 'busy' | 'asking' | 'watching' | undefined
     if (this.#live.has(key)) {
       const kind = this.#busyKind(key)
-      cut = [...this.#perms.values()].includes(key) ? 'asking' : kind === true ? 'busy' : kind || undefined
+      cut = [...this.#perms.values()].includes(key) ? 'asking' : kind === true ? 'busy' : kind ? 'watching' : undefined
       const queued = cut ? this.#midTurn.get(key) ?? [] : []
       if (queued.length) this.#pending.set(key, [...queued, ...this.#pending.get(key) ?? []])
       this.#close(key, true)
@@ -165,7 +165,7 @@ export class Dispatcher<M> {
     const state = (k: string): Live['live'][number]['state'] => {
       if (!this.#conns.has(k)) return 'starting'
       const b = this.#busyKind(k)
-      return b === true ? 'busy' : asking.has(k) ? 'asking' : b === 'watching' ? 'watching' : 'quiet'
+      return b === true ? 'busy' : asking.has(k) ? 'asking' : b ? 'watching' : 'quiet'
     }
     return {
       live: [...this.#live].map(key => ({ key, state: state(key), quietMs: now - this.#last(key) })),
@@ -177,8 +177,10 @@ export class Dispatcher<M> {
 
   #last = (k: string) => Math.max(this.#touched.get(k) ?? 0, this.#runner.lastActivity(k))
 
+  hasBackground = (k: string) => this.#live.has(k) && this.#busyKind(k) === 'background'
   #busy(k: string): boolean { return !!this.#busyKind(k) }
-  #busyKind(k: string): boolean | 'watching' {
+  #running(k: string): boolean { const b = this.#busyKind(k); return b === true || b === 'watching' }
+  #busyKind(k: string): boolean | 'watching' | 'background' {
     try { return this.#runner.busy(k) } catch { return true }
   }
 
@@ -260,7 +262,7 @@ export class Dispatcher<M> {
     if (this.#held.has(key) || this.#pending.has(key) || this.#waiting.includes(key)) return 'blocked'
     if (!this.#live.has(key)) return 'ready'
     if (!this.#conns.has(key)) return 'blocked'
-    return this.#busy(key) ? 'busy' : 'ready'
+    return this.#running(key) ? 'busy' : 'ready'
   }
 
   #startError: string | undefined

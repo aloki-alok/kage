@@ -2208,6 +2208,17 @@ describe('a turn that failed or was cut is told apart from one that ended', () =
     assert.deepEqual(t.cuts, [[['Task from Sam: merge it'], 'failed', 'signed-out']])
     t.s.runner.stop('C1:5.5')
   })
+  test('an idle session with a command still running is busy in the background until it is two hours old', async t2 => {
+    const t = setup(), run = await running(t)
+    run.emit({ type: 'system', subtype: 'background_tasks_changed', tasks: [{ task_id: 'b1', task_type: 'local_bash', description: 'npm test' }] })
+    run.emit({ type: 'result', total_cost_usd: 1 })
+    run.emit({ type: 'system', subtype: 'session_state_changed', state: 'idle' })
+    await tick()
+    assert.equal(t.s.runner.busy('C1:5.5'), 'background')
+    t2.mock.method(Date, 'now', () => new Date().getTime() + 2 * 3600_000 + 1000)
+    assert.equal(t.s.runner.busy('C1:5.5'), false)
+    t.s.runner.stop('C1:5.5')
+  })
   test('a stop the owner asked for cuts the running turn as stopped', async () => {
     const t = setup()
     await running(t)

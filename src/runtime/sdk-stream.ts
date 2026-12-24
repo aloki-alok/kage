@@ -10,7 +10,7 @@ import { denyAll, senderNow } from './sdk-permissions.ts'
 import type { Hub, Session } from './sdk-sessions.ts'
 import { causeOfError, type RunnerCause } from '../core/runner-health.ts'
 import type { Cut } from '../core/unfinished.ts'
-import { endTurn, letGo } from '../core/background-work.ts'
+import { endTurn, letGo, nowRunning } from '../core/background-work.ts'
 
 export type Live = {
   key: string; s: Session; q: Query; inbox: Inbox; full: boolean; resumed: boolean
@@ -57,7 +57,7 @@ function onToolResults({ o }: Hub, { key }: Live, m: SDKMessage) {
 
 function onState(live: Live, t: Turn, m: SDKMessage) {
   const { s } = live
-  if (m.type === 'system' && m.subtype === 'background_tasks_changed') s.work.running = m.tasks.filter(x => !x.ambient).map(x => x.task_id)
+  if (m.type === 'system' && m.subtype === 'background_tasks_changed') nowRunning(s.work, m.tasks.filter(x => !x.ambient).map(x => x.task_id), s.last)
   if (m.type === 'system' && m.subtype === 'session_state_changed') { live.sawState = true; if (m.state === 'idle') for (const x of s.turn) x.mid = false; s.state = m.state; if (m.state === 'running') live.unseen = false; if (m.state === 'idle') sendAgain(live) }
   const life = m as { type: string; command_uuid?: string; state?: string }; if (life.type === 'command_lifecycle' && life.state === 'completed') for (const x of s.turn) if (x.uuid === life.command_uuid) x.read = true
   if (life.type === 'command_lifecycle') t.started = life.state === 'started' ? life.command_uuid : life.command_uuid === t.started ? undefined : t.started

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { endTurn, noWork, letGo } from '../background-work.ts'
+import { endTurn, noWork, letGo, nowRunning, inBackground, BACKGROUND_MAX_MS } from '../background-work.ts'
 
 const running = <T>(w: ReturnType<typeof noWork<T>>, ...ids: string[]) => { w.running = ids }
 
@@ -40,4 +40,17 @@ test('a session that closes lets go of every waiting message, once, and a new on
   endTurn(w, ['merge it'])
   assert.deepEqual([letGo(w), letGo(w)], [['merge it'], []])
   assert.deepEqual(endTurn(w, ['thanks']), ['thanks'])
+})
+
+test('a command left running keeps its session busy for two hours, counted from when it started', () => {
+  const w = noWork<string>()
+  nowRunning(w, ['b1'], 1_000)
+  nowRunning(w, ['b1', 'b2'], 5_000)
+  assert.equal(inBackground(w, 1_000 + BACKGROUND_MAX_MS - 1), true)
+  assert.equal(inBackground(w, 1_000 + BACKGROUND_MAX_MS), false)
+  assert.equal(BACKGROUND_MAX_MS, 2 * 3600_000)
+  nowRunning(w, [], 6_000)
+  assert.equal(inBackground(w, 6_000), false)
+  nowRunning(w, ['b3'], 9_000)
+  assert.equal(inBackground(w, 9_000 + BACKGROUND_MAX_MS - 1), true)
 })

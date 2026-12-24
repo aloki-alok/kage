@@ -13,7 +13,7 @@ import { ask, canUse, denyAll, preToolUse } from './sdk-permissions.ts'
 import { follow, tellCut, tellEnded, type Live } from './sdk-stream.ts'
 import type { Cut } from '../core/unfinished.ts'
 import type { RunnerCause } from '../core/runner-health.ts'
-import { letGo, noWork, type Work } from '../core/background-work.ts'
+import { inBackground, letGo, noWork, type Work } from '../core/background-work.ts'
 import type { Dispatcher, Runner } from '../core/sessions.ts'
 import type { sessionTools } from './kage-tools.ts'
 import type { deferredApprovals, liveApprovals } from './deferred-approvals.ts'
@@ -218,7 +218,7 @@ export function sdkSessions(o: SdkOptions) {
     busy(key) {
       const s = sessions.get(key)
       if (!s) return false
-      return s.state !== 'idle'
+      return s.state !== 'idle' || (inBackground(s.work, Date.now()) && 'background')
     },
   }
   const turnOf = (key: string) => { const s = sessions.get(key); return s && !s.stopped && s.state !== 'idle' ? s.turn[0]?.uuid : undefined }
