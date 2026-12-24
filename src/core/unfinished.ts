@@ -1,0 +1,19 @@
+import { RUNNER_FIXES, type RunnerCause } from './runner-health.ts'
+
+export type Cut = 'failed' | 'stopped' | 'closed' | 'restarted' | 'unread'
+
+const CHECK = 'Ask me to check what already ran.'
+const WHAT_ENDED = {
+  closed: 'the session closed while work was still running',
+  restarted: 'Kage restarted while I was working on it',
+}
+
+export function cutLine(why: Cut, replied: boolean, cause?: RunnerCause): string | undefined {
+  if (why === 'stopped') return undefined
+  if (why === 'unread') return 'I did not finish this: Kage restarted before I read it. Send it again.'
+  const lead = replied ? 'The reply above may be incomplete' : 'I did not finish this'
+  if (why !== 'failed') return `${lead}: ${WHAT_ENDED[why]}. ${CHECK}`
+  if (cause === 'signed-out') return `${lead}: Claude Code is signed out. Sign in to Claude on the computer Kage runs on (run claude, then /login), then ${replied ? 'ask me to check what already ran' : 'send it again'}.`
+  if (cause === 'account' || cause === 'model') return `${lead}. ${replied ? `${RUNNER_FIXES[cause].replace(/, then send.*|\. The next.*/, '.')} ${CHECK}` : RUNNER_FIXES[cause]}`
+  return `${lead}: the run ended with an error. ${replied ? CHECK : 'Send it again. If it fails again, run kage doctor on the computer Kage runs on.'}`
+}

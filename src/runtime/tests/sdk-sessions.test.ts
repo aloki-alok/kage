@@ -43,6 +43,7 @@ function setup(o: { profile?: true; saved?: Record<string, string>; transcript?:
   const turns: [string, string[], object | undefined, true | undefined][] = []
   const tools: [string, string, string | undefined][] = []
   const ended: string[][] = []
+  const cuts: [string[], string, string | undefined][] = []
   const posts: string[] = []
   const steps: string[] = []
   const slack = {
@@ -90,6 +91,7 @@ function setup(o: { profile?: true; saved?: Record<string, string>; transcript?:
     onCheckAnswer: (key, id, at) => answers.push([key, id, at].join(' ')),
     onTurn: (key, tasks, limit, done) => { turns.push([key, tasks.map(t => t.content), limit, done]) },
     onEnded: tasks => { ended.push(tasks.map(t => t.content)) },
+    onCut: (tasks, why, cause) => { cuts.push([tasks.map(t => t.content), why, cause]) },
     onTool: (key, tool, refused) => { tools.push([key, tool, refused]) },
     steps: { started: (key, id, command, who) => { steps.push(`start ${key} ${id} ${who} ${command}`) }, ended: (key, id) => { steps.push(`end ${key} ${id ?? 'all'}`) } },
   })
@@ -101,7 +103,7 @@ function setup(o: { profile?: true; saved?: Record<string, string>; transcript?:
     origin: { channel: o.channel ?? 'C1', ts: '5.5' },
   })
   const idOf = (text: string) => cardAt(openLedgers(dir).text('posted'), 'DBOT', `9.${posts.lastIndexOf(text) + 1}`)!
-  return { answers, sdk, posts, d, s, task, idOf, approvals, live, results, tokens, blocks, drops, turns, ended, call, servers, tools, keysDropped, steps }
+  return { answers, sdk, posts, d, s, task, idOf, approvals, live, results, tokens, blocks, drops, turns, ended, cuts, call, servers, tools, keysDropped, steps }
 }
 
 async function kageTools(run: { options: any }) {
@@ -282,17 +284,17 @@ describe('Kage sessions on the Agent SDK', () => {
     t.s.runner.stop('C1:5.5')
     assert.equal(t.ended.length, 1)
   })
-  test('a session closed while a command still runs ends the task that waits for it', async () => {
+  test('a session closed while a command still runs cuts the task that waits for it, never ends it', async () => {
     const t = setup()
     await leavesTestsRunning(t)
     t.s.runner.stop('C1:5.5')
-    assert.deepEqual(t.ended, [['Task from Sam: merge it']])
+    assert.deepEqual([t.ended, t.cuts], [[], [[['Task from Sam: merge it'], 'closed', undefined]]])
   })
-  test('a session whose process dies while a command still runs ends the task that waits for it', async () => {
+  test('a session whose process dies while a command still runs cuts the task that waits for it, never ends it', async () => {
     const t = setup(), run = await leavesTestsRunning(t)
     run.end()
     await tick()
-    assert.deepEqual(t.ended, [['Task from Sam: merge it']])
+    assert.deepEqual([t.ended, t.cuts], [[], [[['Task from Sam: merge it'], 'closed', undefined]]])
     t.s.runner.stop('C1:5.5')
   })
   test('a task sent between a turn\'s result and its idle state ends as done at the result of the turn the CLI started it in', async () => {
@@ -2181,4 +2183,51 @@ test('a private check closes only on its own successful nonempty SDK answer', as
     assert.deepEqual(t.answers, result === 'checked' ? ['dm check 123'] : [])
     t.s.runner.stop('dm')
   }
+})
+
+describe('a turn that failed or was cut is told apart from one that ended', () => {
+  const running = async (t: ReturnType<typeof setup>) => {
+    t.d.task('C1:5.5', t.task({ content: 'Task from Sam: merge it' }), 0)
+    await tick()
+    t.sdk.runs[0]!.emit({ type: 'system', subtype: 'session_state_changed', state: 'running' })
+    await tick()
+    return t.sdk.runs[0]!
+  }
+  test('a result with an error cuts the turn as failed and never ends it', async () => {
+    const t = setup(), run = await running(t)
+    run.emit({ type: 'result', total_cost_usd: 0, is_error: true, subtype: 'error_during_execution' })
+    await tick()
+    assert.deepEqual([t.ended, t.cuts], [[], [[['Task from Sam: merge it'], 'failed', undefined]]])
+    t.s.runner.stop('C1:5.5')
+  })
+  test('a signed-out Claude names its cause', async () => {
+    const t = setup(), run = await running(t)
+    run.emit({ type: 'assistant', parent_tool_use_id: null, error: 'authentication_failed', message: { content: [] } })
+    run.emit({ type: 'result', total_cost_usd: 0, is_error: true })
+    await tick()
+    assert.deepEqual(t.cuts, [[['Task from Sam: merge it'], 'failed', 'signed-out']])
+    t.s.runner.stop('C1:5.5')
+  })
+  test('a stop the owner asked for cuts the running turn as stopped', async () => {
+    const t = setup()
+    await running(t)
+    t.d.endThread('C1:5.5', true)
+    assert.deepEqual([t.ended, t.cuts], [[], [[['Task from Sam: merge it'], 'stopped', undefined]]])
+  })
+  test('a session Kage closes on its own cuts the running turn as closed', async () => {
+    const t = setup()
+    await running(t)
+    t.s.runner.stop('C1:5.5')
+    assert.deepEqual([t.ended, t.cuts], [[], [[['Task from Sam: merge it'], 'closed', undefined]]])
+  })
+  test('a process that dies mid-turn cuts the turn it was running, not one it never read', async () => {
+    const t = setup(), run = await running(t)
+    run.end()
+    await tick(30)
+    assert.deepEqual(t.cuts, [[['Task from Sam: merge it'], 'failed', undefined]])
+    t.sdk.runs[1]!.emit({ type: 'result', total_cost_usd: 1 })
+    await tick()
+    assert.deepEqual(t.ended, [])
+    t.s.runner.stop('C1:5.5')
+  })
 })

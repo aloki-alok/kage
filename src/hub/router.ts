@@ -97,14 +97,16 @@ import { safeReply } from '../core/outbound.ts'
 import { dreams } from './dreams.ts'
 import { mentionToKeep } from '../core/mentions.ts'
 import { DREAM_KEY, DREAM_LIMITS, flagRow, type DreamSend } from '../core/dream.ts'
+import { threadNotices } from './thread-notices.ts'
+import { turnEnds } from './turn-ends.ts'
 import { closedThreads } from '../runtime/closed-threads.ts'
 import { threadRotator } from '../runtime/thread-rotate.ts'
 import { startTelemetry } from './telemetry.ts'
 import { noticeOf, ownerLines } from '../core/messages.ts'
 import { postEvent } from '../core/post-kinds.ts'
-import { answersInThread, blockedTask, planDrop } from '../core/blocks.ts'
+import { answersInThread } from '../core/blocks.ts'
 import { approvalPreview } from '../core/preview.ts'
-import { answeredAsk, cardPosted, openWaiting, unanswered, waitingRows } from '../core/ledgers.ts'
+import { answeredAsk, cardPosted, openWaiting, waitingRows } from '../core/ledgers.ts'
 import { ghIssueLinks, ghWorkResults, issueReporter } from '../runtime/issue-report.ts'
 import { ownerJobs } from './owner-jobs.ts'
 import { jobBudget } from './job-budget.ts'
@@ -153,6 +155,7 @@ function stopThread(key: string, cut: boolean): string {
     kag.incidents.stopped(k, runs.of(k)?.trace); const r = d.endThread(k, cut)
     const dropped = 'ok' in r ? r.dropped.filter((m): m is Task => m.type === 'task') : []
     if (dropped.length) limits.turn(k, dropped, undefined, now)
+    ends.cut(dropped, 'stopped')
     return { r, dropped: dropped.length }
   }
   const lanes = Object.keys(d.saved()).filter(k => k.startsWith(`${key}#`)).map(end).filter(l => 'ok' in l.r)
@@ -165,6 +168,7 @@ function stopThread(key: string, cut: boolean): string {
 }
 const PROJECT = claudeProject(process.cwd()), topics = topicReader(PROJECT), previews = previewReader(PROJECT), faileds = failedReader(PROJECT)
 const rotator = threadRotator({ project: PROJECT, limit: () => config.harness?.rotateTokens ?? 200_000, carry: () => ({ count: config.harness?.jobCarry ?? 5, chars: config.harness?.jobCarryChars ?? 500 }), idOf: k => d.saved()[k], hasTranscript: id => tmux.hasTranscript(id), ready: k => d.ready(k), reset: k => d.reset(k) })
+const ends = turnEnds({ marks: { seen: t => slack.seen(t), cut: t => slack.cut(t), stopped: t => slack.stopped(t) }, posted: () => ledgers.text('posted'), tellOwner: text => void owner.say(text), say: (t, text) => sayInThread(`${t.meta.channel}:${t.meta.thread_ts}`, t, text) })
 const toSession = (key: string, task: Task) => {
   if (closedTo(key, task)) return 'sent'
   if (limits.hold(key, task, Date.now())) return 'held'
@@ -176,19 +180,8 @@ const toSession = (key: string, task: Task) => {
   }
   return r
 }
-const postNotice = (key: string, t: Task, text: string, kind: string) => t.asOwner ? void owner.say(ownerLines.followNote(t.meta.place, text)) : void postAsKage({ title: Title, bot, user }, t.meta.channel, t.meta.thread_ts || undefined, text).then(
-  r => ledgers.add('posted', [t.meta.channel, r.ts, r.by, key], `notice:${kind}`),
-  e => { log(`could not post the ${kind} notice`, logKey(key), e?.data?.error ?? e); if (off) void owner.say(text) })
-const sayInThread = (key: string, t: Task, text: string) => postNotice(key, t, text, 'blocked')
+const { postNotice, sayInThread, dropped } = threadNotices({ title: Title, side: () => ({ bot, user, off: !!off }), say: text => owner.say(text), ledgers, emit: (key, kind, detail) => runs.emit(key, kind, detail) })
 const { blocked, closedTo: closedOnly, isClosed } = closedThreads({ store, reset: key => d.reset(key), say: sayInThread, tellOwner: text => void owner.say(text) })
-const dropToldOwner = new Set<string>()
-function dropped(key: string, turn: Task[], reason: string, kind: string) {
-  log('a hook dropped the prompt in', logKey(key), kind)
-  runs.emit(key, 'refusal', `hook: ${kind}`)
-  const p = planDrop(turn, reason), t = blockedTask(turn)
-  if (p.reply && t) sayInThread(key, t, p.reply)
-  if (p.dm && !dropToldOwner.has(key)) { dropToldOwner.add(key); void owner.say(p.dm) }
-}
 const noteTrust = (key: string, t: Task) => (trust.heard(key, t), t.need || store.noteTask(key, senderOf(t) === 'owner', key in d.saved()))
 const jev = jevConfig(config.jev, secrets.jevKey)
 const steps = hubSteps({ mode: () => config.trust?.steps ?? 'off', lines: () => trust.session.lines(), home: process.env.HOME!, ledgers, ...jev && !('error' in jev) && { jev: jevStep(jev) } })
@@ -291,7 +284,7 @@ const sdk = sdkLib ? sdkSessions({
   budgetOf: kag.budgetOf,
   modelOf: key => modelFor(key, config.harness?.jobModel, k => k.includes('#side-kdream-') ? DEFAULT_MODEL : k.startsWith('voice:') && config.connectors?.voice?.model ? config.connectors.voice.model : kag.modelOf(k), id => store.schedules().find(s => s.id === id)?.model),
   onBlocked: blocked, onDropped: dropped,
-  onTurn: (key, tasks, limit, done) => limits.turn(key, tasks, limit, Date.now(), done), onEnded: tasks => { for (const t of unanswered(tasks, ledgers.text('posted'))) if (answersInThread(t)) slack.seen(t) },
+  onTurn: (key, tasks, limit, done) => limits.turn(key, tasks, limit, Date.now(), done), onEnded: tasks => ends.ended(tasks), onCut: (tasks, why, cause) => ends.cut(tasks, why, cause),
   grantOf: kag.grantOf, allowOf: kag.allowOf, reviewHeld: kag.reviewHeld,
   onTool: (key, tool, refused) => runs.emit(key, refused ? 'refusal' : 'tool', refused ? `${tool}: ${refused}` : tool),
 }) : undefined

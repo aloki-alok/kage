@@ -7,7 +7,7 @@ export const RUNNER_FIXES = {
   account: 'Your Claude account needs attention, such as billing or verification. Fix it at claude.ai, then send the message again.',
   model: 'Kage asked for a model this account cannot use. Run kage doctor, or pick another model in Kage settings.',
 } as const
-type RunnerCause = keyof typeof RUNNER_FIXES
+export type RunnerCause = keyof typeof RUNNER_FIXES
 
 const ERROR_CAUSES: Record<string, RunnerCause> = {
   authentication_failed: 'signed-out', oauth_org_not_allowed: 'signed-out', cloud_credential_error: 'signed-out',

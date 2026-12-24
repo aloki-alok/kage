@@ -8,7 +8,8 @@ import type { Task } from '../core/task.ts'
 import type { ToSession } from './protocol.ts'
 import { denyAll, senderNow } from './sdk-permissions.ts'
 import type { Hub, Session } from './sdk-sessions.ts'
-import { causeOfError } from '../core/runner-health.ts'
+import { causeOfError, type RunnerCause } from '../core/runner-health.ts'
+import type { Cut } from '../core/unfinished.ts'
 import { endTurn, letGo } from '../core/background-work.ts'
 
 export type Live = {
@@ -16,7 +17,7 @@ export type Live = {
   sawState: boolean; unseen: boolean
   send: (m: ToSession) => void; connect: () => void; reopen: (carried: SDKUserMessage[]) => void
 }
-type Turn = { blocked: boolean; started?: string; limit?: Limit['kind']; resetsAt?: number; window?: string }
+type Turn = { blocked: boolean; cause?: RunnerCause; started?: string; limit?: Limit['kind']; resetsAt?: number; window?: string }
 
 export const HOOK_ENDINGS = ['blocked_by_hook', 'stopped_by_hook', 'dropped_by_hook', 'not_passed_on', 'no_verdict']
 const ownerAgain = (t: Task): Task => ({ ...t, content: `${OWNER_AGAIN}\n${t.content}` })
@@ -38,7 +39,7 @@ export async function follow(h: Hub, live: Live) {
       onState(live, t, m)
       onStop(h, live, t, m)
       onLimit(t, m)
-      onRefused(h, m)
+      onRefused(h, t, m)
       onToolResults(h, live, m)
       if (m.type === 'result') onResult(h, live, t, m)
     }
@@ -82,9 +83,10 @@ function onStop({ o }: Hub, { key, s }: Live, t: Turn, m: SDKMessage) {
   }
 }
 
-function onRefused({ o }: Hub, m: SDKMessage) {
-  if (m.type !== 'assistant' || m.parent_tool_use_id || !m.error || !causeOfError(m.error)) return
-  o.onRun?.({ kind: 'refused', at: Date.now(), code: m.error })
+function onRefused({ o }: Hub, t: Turn, m: SDKMessage) {
+  if (m.type !== 'assistant' || m.parent_tool_use_id) return
+  t.cause = causeOfError(m.error)
+  if (t.cause) o.onRun?.({ kind: 'refused', at: Date.now(), code: m.error! })
 }
 
 function onLimit(t: Turn, m: SDKMessage) {
@@ -106,6 +108,7 @@ function turnModel({ spent }: Hub, live: Live, used: Record<string, { costUSD: n
 }
 
 export function tellEnded(o: Hub['o'], tasks: Task[]) { if (tasks.length) o.onEnded?.(tasks) }
+export function tellCut(o: Hub['o'], tasks: Task[], why: Cut, cause?: RunnerCause) { if (tasks.length) o.onCut?.(tasks, why, cause) }
 
 function onResult(h: Hub, live: Live, t: Turn, m: Extract<SDKMessage, { type: 'result' }>) {
   const { key, s } = live, { o } = h
@@ -119,19 +122,29 @@ function onResult(h: Hub, live: Live, t: Turn, m: Extract<SDKMessage, { type: 'r
     o.onTurn?.(key, tasks, limitNote(t))
     t.limit = t.window = t.resetsAt = undefined
   } else {
+    const failed = m.is_error && !t.blocked
     t.blocked = false
     const again = s.sender === 'owner' ? [] : s.turn.filter(x => (!x.mid || x.read) && senderOf(x.task) === 'owner').map(x => x.task)
     s.again.push(...again)
     const done = s.turn.filter(x => (!x.mid || x.read) && !again.includes(x.task)).map(x => x.task)
-    s.turn = s.turn.filter(x => x.mid && !x.read).map(x => ({ ...x, mid: false }))
+    s.turn = s.turn.filter(x => x.mid && !x.read).map(x => ({ ...x, mid: false, waits: true }))
     const leftover = s.turn.length ? lowestSender(s.turn.map(x => x.task)) : undefined
     if (leftover) s.sender = live.full || !s.sender ? leftover : lowest([s.sender, leftover])
     const check = done.length === 1 ? done[0] : undefined
     if (check?.checkAt && check.job && check.meta.channel === 'mac' && !m.is_error && m.subtype === 'success' && m.result?.trim()) o.onCheckAnswer?.(key, check.job, check.checkAt)
     if (done.length) o.onTurn?.(key, done, undefined, true)
-    tellEnded(o, endTurn(s.work, done))
+    const over = endTurn(s.work, failed ? [] : done)
+    if (failed) tellCut(o, [...done, ...over], 'failed', t.cause)
+    else tellEnded(o, over)
   }
+  t.cause = undefined
   if (!live.sawState) { s.state = 'idle'; sendAgain(live) }
+}
+
+function cutRead(o: Hub['o'], s: Session, t: Turn, unread: Set<unknown>) {
+  const read = s.turn.filter(x => !unread.has(x.uuid) && (x.uuid === t.started || x.read || (!x.mid && !x.waits)))
+  s.turn = s.turn.filter(x => !read.includes(x))
+  tellCut(o, read.map(x => x.task), 'failed', t.cause)
 }
 
 function afterEnd({ o }: Hub, live: Live, t: Turn) {
@@ -141,11 +154,12 @@ function afterEnd({ o }: Hub, live: Live, t: Turn) {
   o.steps?.ended(key)
   s.state = 'idle'
   if (s.stopped) return
-  tellEnded(o, letGo(s.work))
+  tellCut(o, letGo(s.work), 'closed')
   const lost = s.turn.filter(x => x.task.handoff)
   if (lost.length) { s.turn = s.turn.filter(x => !x.task.handoff); o.onTurn?.(key, lost.map(x => x.task)) }
   o.hub().disconnect(key, live.send)
   const gone = new Set(lost.map(x => channelTag(x.task)))
   const unread = [...live.inbox.drain(), ...s.carry.splice(0)].filter(u => !gone.has(u.message.content as string))
+  cutRead(o, s, t, new Set(unread.map(u => u.uuid)))
   setTimeout(() => { if (s.stopped) return; live.reopen(unread); for (const m of s.held.splice(0)) s.run!.send(m); if (s.turn.every(x => senderOf(x.task) === 'owner')) for (const a of s.again.splice(0)) s.run!.send(ownerAgain(a)) }, s.ownerTools && !live.full ? 0 : o.restartMs ?? 3000)
 }
