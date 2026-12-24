@@ -56,7 +56,10 @@ export function ownerOutbox(o: { saved: Saved | undefined; post: (text: string) 
 export function startOwnerOutbox(o: { bot: WebClient; dm: string; saved: Saved | undefined; hub: { noted?(text: string): void; sent?(kind: string, channel: string): void } }) {
   const box = ownerOutbox({
     saved: o.saved, noted: text => o.hub.noted?.(text),
-    post: text => o.bot.chat.postMessage({ channel: o.dm, text }).then(() => o.hub.sent?.(`notice:${noticeOf(text)}`, o.dm)),
+    post: async text => {
+      await o.bot.chat.postMessage({ channel: o.dm, text })
+      try { o.hub.sent?.(`notice:${noticeOf(text)}`, o.dm) } catch (e) { log('could not record a notice that was sent', (e as Error).message) }
+    },
   })
   setInterval(() => void box.flush(), 60_000).unref()
   return box.say

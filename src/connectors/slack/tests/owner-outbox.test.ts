@@ -1,6 +1,7 @@
+import type { WebClient } from '@slack/web-api'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { ownerOutbox } from '../owner-outbox.ts'
+import { ownerOutbox, startOwnerOutbox } from '../owner-outbox.ts'
 
 function setup() {
   const kept = new Map<string, unknown>(), posted: string[] = [], noted: string[] = [], slack = { network: true, refuses: new Set<string>(), code: 'msg_too_long', hangs: false }
@@ -91,4 +92,12 @@ test('a new notice does not overtake one that still waits', async () => {
   s.slack.network = true
   assert.equal(await box.say('Site is back'), true)
   assert.deepEqual(s.posted, ['Site is down', 'Site is back'])
+})
+
+test('a notice that went out is not sent again when Kage cannot record it', async () => {
+  const posted: string[] = []
+  const bot = { chat: { postMessage: async (m: { text: string }) => { posted.push(m.text) } } } as unknown as WebClient
+  const say = startOwnerOutbox({ bot, dm: 'D0TEST1', saved: undefined, hub: { sent: () => { throw new Error('database is locked') } } })
+  assert.deepEqual([await say('one'), await say('two')], [true, true])
+  assert.deepEqual(posted, ['one', 'two'])
 })
