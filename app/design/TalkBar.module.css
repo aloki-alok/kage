@@ -46,3 +46,13 @@
 .down { display: grid; rotate: 135deg; }
 .tools button > * { pointer-events: none; }
 @media (pointer: coarse) { .place { position: relative; z-index: 1; padding-block: 14px; margin-block: -14px; } }
+.bar[data-compact] { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s-2); padding: 6px 6px 6px var(--s-4); }
+.bar[data-compact] > .lead { flex: 1; min-width: 0; height: 44px; padding: 0; border: 0; background: none; text-align: left; gap: var(--s-3); }
+.bar[data-compact] > .lead:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: var(--r-sm); }
+.bar[data-compact] > .tools { flex: none; margin-left: auto; }
+.bar[data-compact] > :is(.fold, .trouble) { flex: 1 0 100%; }
+.waiting { font: 500 var(--t-body)/20px var(--ui); color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.more { flex: 1 0 100%; display: flex; align-items: center; gap: var(--s-1); min-height: 44px; border-top: 1px solid var(--hair); margin-top: 6px; padding-top: 6px; }
+.more > .state { flex: 1; }
+.type { min-width: 44px; height: 44px; padding: 0 var(--s-2); border: 0; border-radius: var(--r-sm); background: none; color: var(--text-2); font: 500 var(--t-body)/20px var(--ui); }
+.type:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
