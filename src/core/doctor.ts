@@ -1,3 +1,4 @@
+import type { SlackSetup } from './slack-setup.ts'
 import { findSecret } from './outbound.ts'
 import { scrubReport, type IssueReport } from './issue-report.ts'
 import { startsSince } from './boots.ts'
@@ -61,14 +62,14 @@ export function toolsLine(f: { nodeVersion: string; claude: boolean; tmuxNeeded:
 
 type TokenCheck = boolean | 'unavailable'
 
-export function tokenLines(f: { hasSettings: boolean; dir: string; file?: string; mode?: string; link?: boolean; slack: { app?: TokenCheck; user?: TokenCheck; bot?: TokenCheck }; transport?: 'socket' | 'http'; failed?: SecretCommand[] }): Line[] {
-  if (!f.hasSettings) return [fail(`tokens: no settings in ${f.dir}. Run kage slack app, then kage slack save`, { say: 'Slack is not set up yet. Open Connectors to add it.' })]
+export function tokenLines(f: { hasSettings: boolean; dir: string; file?: string; mode?: string; link?: boolean; slack: { app?: TokenCheck; user?: TokenCheck; bot?: TokenCheck }; transport?: 'socket' | 'http'; failed?: SecretCommand[]; none?: boolean }): Line[] {
+  if (!f.hasSettings) return [fail(`no settings in ${f.dir} yet. Open the Kage app, or run kage setup`, { say: 'Kage is not set up on this computer yet.' })]
   const failed = f.failed ?? []
   const names = [['app', 'SLACK_APP_TOKEN'], ['user', 'SLACK_USER_TOKEN'], ['bot', 'SLACK_BOT_TOKEN']] as const
   return [
     f.mode === '600' ? ok('token file is private (600)') : fail(`token file: run chmod 600 ${f.file}`, { say: 'The file that holds your sign-ins can be read by others on this computer.' }, f.link ? undefined : [['chmod', '600', f.file!]]),
     ...Object.values(f.slack).includes('unavailable') ? [fail('Slack could not verify access. Check the connection and run kage doctor again.', { say: 'Kage could not reach Slack to check your sign-in. Check the internet connection, then check again.', fix: { run: 'check' } })] : [],
-    ...names.filter(([k]) => f.slack[k] !== 'unavailable' && !(k === 'app' && f.transport === 'http') && !failed.some(c => c.path === `slack.${k}`)).map(([k, n]) => f.slack[k] ? ok(`${n} accepted by Slack`) : fail(`${n}: missing or rejected. Run kage slack save again`, { say: 'Slack did not accept one of its keys. Connect Slack again in Connectors.', fix: SLACK_HELP })),
+    ...names.filter(([k]) => !f.none && f.slack[k] !== 'unavailable' && !(k === 'app' && f.transport === 'http') && !failed.some(c => c.path === `slack.${k}`)).map(([k, n]) => f.slack[k] ? ok(`${n} accepted by Slack`) : fail(`${n}: missing or rejected. Run kage slack save again`, { say: 'Slack did not accept one of its keys. Connect Slack again in Connectors.', fix: SLACK_HELP })),
     ...failed.map(c => fail(`secrets.json ${c.path}: its command failed or printed nothing. Run it in a terminal to see why: ${c.command}`, { say: 'A saved key could not be read. Save that key again in its connector.' })),
   ]
 }
@@ -124,6 +125,17 @@ type SlackFacts = { connected: boolean; status: string; version: string } & ({ t
 
 const ROUTE_FIX = 'run kage tunnel on, or fix slack.publicUrl'
 const NO_ROUTE: AppWords = { say: 'Slack cannot reach Kage at its public address.', fix: { run: 'tunnel' } }
+
+const HALF_SLACK: AppWords = { say: 'Slack is missing a key, so Kage runs without it. Add the key in Connectors.' }
+const NO_SLACK: AppWords = { say: 'Slack refused its keys, so Kage runs without it. Save them again in Connectors.' }
+
+export function offSlackLines(f: { setup: SlackSetup; status: string; alive: boolean; version: string }): Line[] {
+  const running = [ok(`runs Kage ${f.version}`)]
+  if (f.setup.kind === 'partial') return [fail(`Slack is half set up, so Kage runs without it: ${f.setup.reason}. Run kage slack save, then kage restart`, HALF_SLACK), ...f.alive ? running : []]
+  if (f.alive && f.status.startsWith('refused ')) return [fail(`Slack is set up but off: ${f.status.replace(/^.*?: /, '')}. Run kage slack save, then kage restart`, NO_SLACK), ...running]
+  if (f.setup.kind === 'ready') return []
+  return f.alive ? [ok('Slack is not set up: Kage runs in the app'), ...running] : []
+}
 
 export function slackLines(f: SlackFacts): Line[] {
   if (f.transport === 'http' && !f.signing) return [fail('Slack is set to HTTP, but its signing secret is not saved: run kage slack save', { say: 'Slack is missing its signing secret. Save it in Connectors.', fix: SLACK_HELP })]

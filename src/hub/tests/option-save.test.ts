@@ -83,3 +83,11 @@ test('settings that already cannot start do not block an unrelated change', asyn
   const t = setup()
   assert.ok('ok' in await t.save('connectors.sms.perHour', '12'))
 })
+
+test('with no Slack, a value that boot rejects by its own rules is still refused', async () => {
+  const t = setup()
+  const odd = mkdtempSync(join(tmpdir(), "kage-it's-"))
+  const said = await t.save('harness.cwd', odd)
+  assert.match('refused' in said ? said.refused : '', /must not hold a quote.*Nothing was saved/)
+  assert.deepEqual(t.config(), { version: 1 })
+})

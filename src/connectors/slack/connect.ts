@@ -1,6 +1,7 @@
 import { SocketModeClient, LogLevel } from '@slack/socket-mode'
 import type { WebClient } from '@slack/web-api'
 import { log, logger } from '../../runtime/log.ts'
+import { SLACK_API } from '../../runtime/config-files.ts'
 import { loopGuard } from '../../core/agents.ts'
 import { classify, DROPS, taskFrom, type Ids, quoteMessage } from '../../core/gate.ts'
 import { agentTag, filesTag, postText, slackSaid, typedByPerson, type SlackMessage } from '../../core/slack-message.ts'
@@ -91,6 +92,8 @@ export async function intake(m: SlackMessage, ack: () => Promise<void>, hub: Pic
   if (fresh) await hear(m, source ?? '')
 }
 
+export type SlackLink = Awaited<ReturnType<typeof connectSlack>>
+
 export async function connectSlack(o: Options) {
   const { bot, user } = o
   const { ids, botUser } = await slackIds(o)
@@ -121,8 +124,8 @@ async function slackIds(o: Options) {
   const me = await o.user.auth.test()
   const botAuth = await o.bot.auth.test()
   if (me.team_id !== botAuth.team_id) {
-    log(`user token is for workspace ${me.team_id}, bot token for ${botAuth.team_id}; refusing to start`)
-    process.exit(1)
+    log(`user token is for workspace ${me.team_id}, bot token for ${botAuth.team_id}`)
+    throw Object.assign(new Error('the user token and the bot token are for different Slack workspaces'), { data: { error: 'workspace_mismatch' } })
   }
   const dm = await o.bot.conversations.open({ users: me.user_id! })
   const ids: Ids = { owner: me.user_id!, bot: botAuth.user_id!, botDm: dm.channel!.id!, name: o.name, teammates: o.teammates, trusted: o.trusted ?? [], apps: o.apps, team: me.team_id! }
@@ -132,7 +135,7 @@ async function slackIds(o: Options) {
 function slackIntake(k: Slack, failed: (task: Task) => Promise<boolean>) {
   const { o, ids } = k
   const queue = new Map<string, Promise<void>>()
-  const socket = o.http ? undefined : new SocketModeClient({ appToken: o.appToken ?? '', logger, logLevel: LogLevel.WARN })
+  const socket = o.http ? undefined : new SocketModeClient({ appToken: o.appToken ?? '', logger, logLevel: LogLevel.WARN, clientOptions: { slackApiUrl: `${SLACK_API}/` } })
   const transport: SlackIntake = socket ?? slackHttp(o.http!)
   transport.on('app_mention', async ({ ack }: { ack: () => Promise<void> }) => { await ack() })
   async function hear(m: SlackMessage, source: string) {

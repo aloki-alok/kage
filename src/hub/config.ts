@@ -1,6 +1,8 @@
 import { WebClient } from '@slack/web-api'
 import { connectorRows, connectorStates, liveStates } from '../core/connect.ts'
 import { jevRow } from '../core/jev.ts'
+import { slackSetup } from '../core/slack-setup.ts'
+import { keepingLocal, type Keep } from '../connectors/slack/absent.ts'
 import { smsProvider } from '../core/sms.ts'
 import { checkSettings, type Config, type Secrets } from '../core/config.ts'
 import { SLACK_PORT, slackTransport } from '../core/slack-transport.ts'
@@ -14,7 +16,7 @@ export function load() {
   let settings
   try { settings = readSettings(ENV_FILE) } catch (e) { log((e as Error).message); noteExit(dirname(ENV_FILE), 'crash', e); process.exit(1) }
   for (const f of settings.failed()) log(`secrets.json ${f.path} is unset: its command failed or printed nothing (${f.command})`)
-  const ok = checkSettings(settings.config, settings.secrets)
+  const ok = checkSettings(settings.config, settings.secrets, 'optional')
   if ('error' in ok) {
     log(`${ok.error} (${ENV_FILE})`)
     noteExit(dirname(ENV_FILE), 'crash', `settings refused: ${ok.error}`)
@@ -31,9 +33,12 @@ export function load() {
     TRUSTED_PEOPLE,
     TEAMMATE_EMAILS,
     TRUSTED_APPS,
-    slackHttp: slackTransport(settings) === 'http' ? { secret: settings.secrets.slack!.signing!, port: SLACK_PORT } : undefined,
-    bot: new WebClient(settings.secrets.slack!.bot!, { logger, slackApiUrl: `${SLACK_API}/` }),
-    user: new WebClient(settings.secrets.slack!.user!, { logger, slackApiUrl: `${SLACK_API}/` }),
+    slack: slackSetup(settings.config, settings.secrets, settings.failed()),
+    slackHttp: slackTransport(settings) === 'http' && settings.secrets.slack?.signing ? { secret: settings.secrets.slack.signing, port: SLACK_PORT } : undefined,
+    liveClients: (keep: () => Keep | undefined, fetch = keepingLocal(keep)) => {
+      const options = { logger, slackApiUrl: `${SLACK_API}/`, fetch }
+      return { bot: new WebClient(settings.secrets.slack!.bot!, options), user: new WebClient(settings.secrets.slack!.user!, options) }
+    },
   }
 }
 

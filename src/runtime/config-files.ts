@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process'
+import { execFile, execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { badValue, Config, fromEnv, Secrets, SecretsFile, settingTier } from '../core/config.ts'
@@ -90,6 +90,9 @@ export function sweepKeptCopies(envFile: string, now = new Date()): string[] {
   }
   return gone
 }
+
+export const secretAnswers = (command: string) => new Promise<boolean>(done =>
+  execFile('/bin/sh', ['-c', command], { encoding: 'utf8', timeout: 30_000 }, (error, out) => done(!error && out.trim() !== '')))
 
 const secretOutputs = new Map<string, string | undefined>()
 export function secretOutput(command: string): string | undefined {

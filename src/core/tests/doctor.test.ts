@@ -35,7 +35,7 @@ describe('decisions', () => {
       'tools: Node 20.1.0 is too old, Kage needs 22.18+ (macOS: brew upgrade node); Claude Code is missing (https://code.claude.com/docs/en/quickstart)')
   })
   test('no settings is one FAIL that names the folder', () => {
-    assert.deepEqual(text(tokenLines({ hasSettings: false, dir: '/c', mode: undefined, slack: {} })), ['fail:tokens: no settings in /c. Run kage slack app, then kage slack save'])
+    assert.deepEqual(text(tokenLines({ hasSettings: false, dir: '/c', mode: undefined, slack: {} })), ['fail:no settings in /c yet. Open the Kage app, or run kage setup'])
   })
   test('tokens: a loose file mode and a rejected token each fail', () => {
     const ls = tokenLines({ hasSettings: true, dir: '/c', file: '/c/secrets.json', mode: '644', slack: { app: true, user: false, bot: true } })

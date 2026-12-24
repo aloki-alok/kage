@@ -24,6 +24,7 @@ export type FromSession =
   | { type: 'hold'; key: string; pid: number }
   | { type: 'hello'; key: string; linkToken: string }
   | { type: 'permission'; id: string }
+  | { type: 'note'; text: string }
   | ChannelReply
   | { type: 'schedule'; id: string; cron: string; prompt: string; recurring: boolean; lane?: boolean; model?: string; probe?: ProbeArg; shadow?: { of: string; live: string } }
   | { type: 'unschedule'; id: string }

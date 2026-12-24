@@ -5,6 +5,7 @@ import { KEY_FIELDS, withSecret, type ConnectorName } from '../core/connect.ts'
 import { connectorKeySaver } from './connector-key.ts'
 import { markClaudeTokenSaved } from '../runtime/claude-login.ts'
 import { checkSettings } from '../core/config.ts'
+import { slackSetup } from '../core/slack-setup.ts'
 import { readSettings, setKey, updateSecrets, withKey } from '../runtime/config-files.ts'
 import { isFolder } from '../runtime/config-watch.ts'
 
@@ -22,8 +23,9 @@ function makeToken(o: SaverOptions, spec: OptionSpec): Saved {
 
 function startRefusal(envFile: string, key: string, value: unknown): string | undefined {
   const now = readSettings(envFile)
-  if ('error' in checkSettings(now.config, now.secrets)) return undefined
-  const then = checkSettings(withKey(now.config, key, value), now.secrets)
+  const slack = slackSetup(now.config, now.secrets, now.failed()).kind === 'ready' ? 'required' : 'optional'
+  if ('error' in checkSettings(now.config, now.secrets, slack)) return undefined
+  const then = checkSettings(withKey(now.config, key, value), now.secrets, slack)
   if (!('error' in then)) return undefined
   const missing = KEY_FIELDS.slack?.find(f => then.error.startsWith(`${f.key} is missing`))
   const why = missing ? `the ${missing.label} for Slack is missing. Fill it in first` : then.error
