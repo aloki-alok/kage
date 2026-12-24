@@ -24,7 +24,6 @@ export function NewChat({ show, close, started }: { show: boolean; close: () => 
         return;
       }
       setDraft('');
-      close();
       started(result.key, result.held);
     } catch (error) {
       setProblem(error instanceof DOMException && error.name === 'TimeoutError' ? `No confirmation yet. ${uncertain}` : `Could not confirm the chat. ${uncertain}`);
