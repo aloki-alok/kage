@@ -3,6 +3,7 @@ import type { WebClient } from '@slack/web-api'
 import { log, logger } from '../../runtime/log.ts'
 import { SLACK_API } from '../../runtime/config-files.ts'
 import { loopGuard } from '../../core/agents.ts'
+import { startOwnerOutbox } from './owner-outbox.ts'
 import { classify, DROPS, taskFrom, type Ids, quoteMessage } from '../../core/gate.ts'
 import { agentTag, filesTag, postText, slackSaid, typedByPerson, type SlackMessage } from '../../core/slack-message.ts'
 import type { SlackFile } from '../../core/slack-files.ts'
@@ -23,7 +24,7 @@ import { emptyRoom } from '../../runtime/claude-once.ts'
 import type { Inbox, Saved } from '../../runtime/store.ts'
 import { channelHistory, type ChannelHistory, type ChannelPost } from '../../runtime/channel-watch.ts'
 import { ownerReplyAt } from '../../core/owner-profile.ts'
-import { noticeOf, ownerLines } from '../../core/messages.ts'
+import { ownerLines } from '../../core/messages.ts'
 import { seenUpTo, type SessionNow, type ThreadMark } from '../../core/thread-delta.ts'
 import { slackDirectory, type Directory } from './directory.ts'
 import { agentOf, taskText } from './task-text.ts'
@@ -103,7 +104,7 @@ export async function connectSlack(o: Options) {
     o, ids, bot, user, dir, ownerName, replaying: new Set(), loops: loopGuard({ perWindow: 20, windowMs: 60_000, hops: 4 }),
     react: (channel, ts, name) => (channel === ids.botDm ? bot : user).reactions.add({ channel, timestamp: ts, name }).then(() => true, () => false),
     unreact: (channel, ts, name) => void (channel === ids.botDm ? bot : user).reactions.remove({ channel, timestamp: ts, name }).catch(() => {}),
-    notifyOwner: (text, noted = true) => { if (noted) o.hub.noted?.(text); return bot.chat.postMessage({ channel: ids.botDm, text }).then(() => { o.hub.sent?.(`notice:${noticeOf(text)}`, ids.botDm); return true }, e => (log('owner DM failed', e?.data?.error ?? e), false)) },
+    notifyOwner: startOwnerOutbox({ bot, dm: ids.botDm, saved: o.saved, hub: o.hub }),
   }
   k.afk = o.afk && startAfk({ dir: o.dir, title: o.title, ownerName, ids, bot, user, ...o.afk, notify: k.notifyOwner, contextOf: async m => (await dir.contextOf(m)).text, placeOf: dir.placeOf, nameOf: dir.nameOf, handOff: (m, brief) => awayHandOff(k, m, brief) })
   k.follow = o.follow && startFollows({ ...o.follow, dir: o.dir, userToken: o.userToken, ownerName, ids, user, people: dir, deliver: o.hub.deliver, notify: k.notifyOwner })
