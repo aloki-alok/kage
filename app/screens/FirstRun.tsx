@@ -134,17 +134,17 @@ export function FirstRun({ initial, preview, review, onDone }: Props) {
   );
 }
 
-type CardProps = { step: number; dir: 1 | -1; out?: { at: number; view: ReactNode } | undefined; review?: boolean | undefined; preview: boolean; finishing: boolean; onBack: () => void; onSkip: () => void; aside?: ReactNode; children: ReactNode };
+type CardProps = { step: number; dir: 1 | -1; out?: { at: number; view: ReactNode } | undefined; review?: boolean | undefined; preview: boolean; finishing: boolean; onBack: () => void; onSkip: () => void; aside?: ReactNode; children: ReactNode; steps?: readonly string[] | undefined };
 
-export function FirstRunCard({ step, dir, out, review, preview, finishing, onBack, onSkip, aside, children }: CardProps) {
+export function FirstRunCard({ step, dir, out, review, preview, finishing, onBack, onSkip, aside, children, steps = STEPS }: CardProps) {
   return (
     <div className={styles.frame}>
       <div className={styles.card}>
         <header className={styles.bar} data-tauri-drag-region>
           {!review && step > 0 && <button disabled={finishing} type="button" className={styles.back} onClick={onBack}><Icon name="back" />Back</button>}
           <button type="button" className={styles.skip} disabled={finishing} onClick={onSkip}>{preview ? 'Close preview' : review ? 'Close' : 'Finish later'}</button>
-          {!review && <div className={styles.progress} role="progressbar" aria-valuemin={1} aria-valuemax={STEPS.length} aria-valuenow={step + 1} aria-label="First run progress">
-            {STEPS.map((s, i) => <i key={s} data-done={i <= step || undefined} />)}
+          {!review && <div className={styles.progress} role="progressbar" aria-valuemin={1} aria-valuemax={steps.length} aria-valuenow={step + 1} aria-label="First run progress">
+            {steps.map((s, i) => <i key={s} data-done={i <= step || undefined} />)}
           </div>}
         </header>
         <div className={styles.host} data-dir={dir}>

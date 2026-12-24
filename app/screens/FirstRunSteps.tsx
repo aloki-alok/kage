@@ -96,8 +96,8 @@ export function HomeStep({ name, home, onHome, phone, fromWhere, onPhone, onNext
       </div>
       <label className={styles.phone}>
         <IconTile name="call" size={36} />
-        <span className={styles.phoneText}><b>Your phone, for a P0</b><span>{fromWhere && phone ? `From ${fromWhere}. Called only when you are away.` : `Optional. ${who} calls only when you are away.`}</span></span>
-        <input className={styles.tin} type="tel" inputMode="tel" autoComplete="tel" placeholder="+1 555 010 0000" aria-label="Your phone" aria-invalid={problem ? true : undefined} value={phone} onChange={event => { onPhone(cleanPhone(event.target.value)); setProblem(undefined); }} />
+        <span className={styles.phoneText}><b>Number for urgent calls</b><span>{fromWhere && phone ? `From ${fromWhere}. Called only when you are away.` : `Optional. ${who} calls only when you are away.`}</span></span>
+        <input className={styles.tin} type="tel" inputMode="tel" autoComplete="tel" placeholder="+1 555 010 0000" aria-label="Number for urgent calls" aria-invalid={problem ? true : undefined} value={phone} onChange={event => { onPhone(cleanPhone(event.target.value)); setProblem(undefined); }} />
       </label>
       {problem && <p className={styles.problem} role="alert">{problem}</p>}
       <div className={styles.acts}><Next onClick={next} /></div>
