@@ -1,0 +1,75 @@
+export type PhonePairing =
+  | { kind: 'none' }
+  | { kind: 'number'; number: string }
+  | { kind: 'expired' }
+  | { kind: 'locked' }
+  | { kind: 'other-account' }
+  | { kind: 'allowed' };
+
+export type PhoneFacts = {
+  os: 'iphone' | 'android' | 'other';
+  online: boolean;
+  reach: 'ok' | 'unreachable' | 'stopped';
+  onHomeScreen: boolean;
+  pairing: PhonePairing;
+  alerts: 'unasked' | 'on' | 'denied' | 'skipped' | 'unsupported';
+};
+
+export type PhoneAction = 'retry' | 'get-tailscale' | 'new-number' | 'allow-alerts' | 'skip-alerts' | 'start';
+
+type Button = { label: string; do: PhoneAction };
+
+export type PhoneScreen = {
+  id: string;
+  title: string;
+  lead: string;
+  steps?: string[];
+  number?: string;
+  main?: Button;
+  waiting?: boolean;
+  other?: Button;
+  hint?: { afterMs: number; text: string };
+};
+
+const MINUTE = 60_000;
+const retry: Button = { label: 'Try again', do: 'retry' };
+
+const ADD: Record<PhoneFacts['os'], string[]> = {
+  iphone: ['Tap Share. If you don\u2019t see it, tap the three dots first.', 'Tap Add to Home Screen, then Add.', 'Open Kage from your home screen.'],
+  android: ['Open the menu with three dots.', 'Tap Add to Home screen, then Install.', 'Open Kage from your home screen.'],
+  other: ['Open your browser\u2019s menu.', 'Add this page to your home screen.', 'Open Kage from there.'],
+};
+
+function blocked(facts: PhoneFacts): PhoneScreen | undefined {
+  if (!facts.online) return { id: 'offline', title: 'You\u2019re offline', lead: 'Kage comes back by itself when your phone has internet.', main: retry };
+  if (facts.reach === 'stopped') return { id: 'stopped', title: 'Kage is not running on your computer', lead: 'Your phone reached the computer. Open Kage there.', main: retry };
+  if (facts.reach === 'unreachable') return { id: 'unreachable', title: 'Can\u2019t reach Kage', lead: 'Check these in order.', steps: ['Turn on Tailscale on this phone. Turn off other apps like it.', 'Sign in with the same account as your computer.', 'Check that your computer is awake and online.'], main: retry, other: { label: 'Get Tailscale', do: 'get-tailscale' } };
+  return undefined;
+}
+
+function allowed(alerts: PhoneFacts['alerts']): PhoneScreen {
+  if (alerts === 'unasked') return { id: 'alerts', title: 'Get told when Kage needs you', lead: 'Your phone asks next. Lock screens show only the chat\u2019s name.', main: { label: 'Allow notifications', do: 'allow-alerts' }, other: { label: 'Not now', do: 'skip-alerts' } };
+  const lead = alerts === 'denied' ? 'Your notifications are off. You can turn them on in your phone\u2019s settings.' : 'Kage is ready on this phone.';
+  return { id: 'all-set', title: 'All set', lead, main: { label: 'Start typing', do: 'start' } };
+}
+
+export function phoneScreen(facts: PhoneFacts): PhoneScreen {
+  const stuck = blocked(facts);
+  if (stuck) return stuck;
+  const { pairing } = facts;
+  if (pairing.kind === 'allowed') return allowed(facts.alerts);
+  if (!facts.onHomeScreen) return { id: 'add', title: 'Add Kage to your home screen', lead: 'It then works like an app, and can tell you when it needs you.', steps: ADD[facts.os], hint: { afterMs: MINUTE, text: 'Kage cannot connect from the browser. Open it from the new icon.' } };
+  return paired(pairing);
+}
+
+function paired(pairing: Exclude<PhonePairing, { kind: 'allowed' }>): PhoneScreen {
+  const again: Button = { label: 'Get a new number', do: 'new-number' };
+  switch (pairing.kind) {
+    case 'number': return { id: 'number', title: 'Type this on your computer', lead: 'Then press Allow there.', number: pairing.number, main: again, waiting: true, hint: { afterMs: MINUTE, text: 'On your computer, open Kage, go to Settings, then Phone.' } };
+    case 'none': return { id: 'closed', title: 'Start on your computer', lead: 'Open Kage there, go to Settings, then Phone, and add this phone.', main: retry };
+    case 'expired': return { id: 'expired', title: 'That number ran out', lead: 'A number works for five minutes.', main: again };
+    case 'locked': return { id: 'locked', title: 'Too many wrong numbers', lead: 'Start again on your computer, then get a new number.', main: again };
+    case 'other-account': return { id: 'other-account', title: 'Use the same account', lead: 'Your phone\u2019s Tailscale is signed in as someone else. Sign in there the way you did on your computer.', main: retry };
+    default: return { id: 'unknown', title: 'Something is not right', lead: 'Kage did not understand the answer from your computer.', main: retry };
+  }
+}

@@ -5,6 +5,7 @@ import { TooltipProvider } from '../../design/Tooltip.tsx';
 import { connectorList } from './fixtures.ts';
 import { ConnectorsPage, DownPage, DetailsPage, SettingsPage } from './FormPages.tsx';
 import { TalkPage } from './TalkPage.tsx';
+import { PHONE_PAGES } from './PhonePages.tsx';
 import { FirstRunPage, NewChatPage, PalettePage, WhatsappPage } from './OverlayPages.tsx';
 
 const PAGES: Record<string, () => ReactNode> = {
@@ -32,6 +33,7 @@ const PAGES: Record<string, () => ReactNode> = {
   talk: () => <TalkPage at="home" />,
   'talk-away': () => <TalkPage at="away" />,
   'talk-settings': () => <TalkPage at="settings" />,
+  ...PHONE_PAGES,
 };
 
 const params = new URLSearchParams(location.search);

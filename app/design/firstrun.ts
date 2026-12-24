@@ -1,5 +1,6 @@
 export const STEPS = ['hello', 'name', 'home', 'notify', 'connect', 'task'] as const
 export type StepName = (typeof STEPS)[number]
+export const STEPS_WITH_PHONE: readonly (StepName | 'phone')[] = [...STEPS.slice(0, -1), 'phone', ...STEPS.slice(-1)]
 
 export const NAME_MAX = 21
 const SETTLE_MS = 280
