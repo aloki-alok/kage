@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { phoneJoin, type Reply } from '../phone-join.ts';
+import { doorCalls, phoneJoin, type Reply } from '../phone-join.ts';
 
 const NOT_PAIRED: Reply = { status: 403, body: { error: 'not allowed' } };
 const IN: Reply = { status: 200, body: { rows: [] } };
@@ -104,10 +104,10 @@ test('an unreachable computer keeps the number and comes back', async () => {
 test('a phone removed on the computer is told so and asks only when the person says', async () => {
   const kept = new Map<string, string>();
   await world({ health: IN }, { kept }).join.tick();
-  const w = world({}, { kept });
+  const w = world({ claim: [ok({ state: 'unknown' }), ok({ state: 'unknown' }), ok({ state: 'waiting' })] }, { kept });
   assert.equal((await screen(w)).id, 'removed');
   assert.equal((await screen(w)).id, 'removed');
-  assert.deepEqual(w.sent, ['health', 'health']);
+  assert.deepEqual(w.sent, ['health', 'claim nobody', 'health', 'health', 'claim nobody', 'health']);
   w.join.act('new-number');
   assert.equal((await screen(w)).id, 'number');
 });
@@ -117,7 +117,7 @@ test('a hub that is down is left to the app, not to these screens', async () => 
 });
 
 test('the app can hand a phone back after it was in', async () => {
-  const w = world({ health: [IN, NOT_PAIRED] });
+  const w = world({ health: [IN, NOT_PAIRED], claim: ok({ state: 'unknown' }) });
   await w.join.tick();
   assert.equal(await w.join.shut(), true);
   const state = w.join.state();
@@ -157,9 +157,6 @@ test('a number the computer has forgotten is replaced at once', async () => {
   assert.equal((await screen(w)).number, '482913');
   assert.equal((await screen(w)).id, 'phones-off');
   assert.equal((await screen(w)).number, '111111');
-  const refused = world({ ask: [ASKED, ok({ state: 'window-closed' })], claim: NOT_PAIRED });
-  await screen(refused);
-  assert.equal((await screen(refused)).id, 'closed');
 });
 
 test('a new number asked for while the old one is being checked is not lost', async () => {
@@ -182,4 +179,53 @@ test('a new number asked for while the old one is being checked is not lost', as
   await next;
   const state = join.state();
   assert.equal(state.kind === 'screen' && state.screen.number, '111111');
+});
+
+const BROKEN: Reply = { status: 500, body: { oops: true } };
+
+test('an answer the phone does not know never leaves it blank, and it moves on by itself', async () => {
+  const cases: Record<string, Reply[]>[] = [{ ask: [NOT_PAIRED, ASKED] }, { ask: [ok({ state: 'something-new' }), ASKED] }, { ask: [BROKEN, ASKED] }, { health: [BROKEN, NOT_PAIRED] }];
+  for (const replies of cases) {
+    const w = world(replies);
+    const first = await screen(w);
+    assert.equal(first.id, 'shut', JSON.stringify(replies));
+    assert.equal(first.main?.label, 'Try again');
+    assert.equal(w.join.polls(), true);
+    assert.equal((await screen(w)).id, 'number');
+  }
+});
+
+test('a bare refusal is not read as removed, keeps the paired mark, and comes back by itself', async () => {
+  const kept = new Map<string, string>();
+  await world({ health: IN }, { kept }).join.tick();
+  const w = world({ health: [NOT_PAIRED, IN], claim: NOT_PAIRED }, { kept });
+  const first = await screen(w);
+  assert.equal(first.id, 'shut');
+  assert.doesNotMatch(`${first.title} ${first.lead}`, /removed|no longer/);
+  assert.equal(kept.size, 1);
+  assert.deepEqual(await shown(w), { kind: 'in' });
+});
+
+test('a door that opened again between the two questions is not read as removed', async () => {
+  const kept = new Map<string, string>();
+  await world({ health: IN }, { kept }).join.tick();
+  const w = world({ health: [NOT_PAIRED, IN], claim: ok({ state: 'unknown' }) }, { kept });
+  assert.deepEqual(await shown(w), { kind: 'in' });
+});
+
+test('a refused claim keeps the number for when the computer lets the phone in again', async () => {
+  const w = world({ claim: [NOT_PAIRED, ok({ state: 'waiting' })] });
+  await screen(w);
+  assert.equal((await screen(w)).id, 'shut');
+  assert.equal((await screen(w)).number, '482913');
+});
+
+test('a request that never answers counts as out of reach', async t => {
+  const real = globalThis.fetch;
+  t.after(() => { globalThis.fetch = real; });
+  globalThis.fetch = (_, init) => new Promise((_done, fail) => init?.signal?.addEventListener('abort', () => fail(init.signal?.reason)));
+  const calls = doorCalls(20);
+  assert.deepEqual(await calls.probe(), { status: 'closed' });
+  assert.deepEqual(await calls.ask(), { status: 'closed' });
+  assert.deepEqual(await calls.claim('s'), { status: 'closed' });
 });

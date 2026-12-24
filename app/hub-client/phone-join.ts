@@ -3,11 +3,14 @@ import { getJson, postJson, type Got } from './fetch.ts';
 
 export type Reply = Got;
 
-export const doorCalls = {
-  probe: () => getJson('/api/health'),
-  ask: () => postJson('/api/pair/ask', {}),
-  claim: (secret: string) => postJson('/api/pair/claim', { secret }),
-};
+const ANSWER_MS = 10_000;
+const NOBODY = 'nobody';
+
+export const doorCalls = (within = ANSWER_MS) => ({
+  probe: () => getJson('/api/health', AbortSignal.timeout(within)),
+  ask: () => postJson('/api/pair/ask', {}, AbortSignal.timeout(within)),
+  claim: (secret: string) => postJson('/api/pair/claim', { secret }, AbortSignal.timeout(within)),
+});
 
 export type Joining = { kind: 'checking' } | { kind: 'in' } | { kind: 'screen'; screen: PhoneScreen };
 
@@ -56,46 +59,81 @@ const ENDS: Record<string, PhonePairing> = {
   'refused': { kind: 'none' }, 'busy': { kind: 'busy' },
 };
 
-function settle(m: Machine, state: unknown) {
-  if (typeof state !== 'string') return;
+function settle(m: Machine, state: unknown): boolean {
+  if (typeof state !== 'string') return false;
   if (state === 'paired') {
     m.ways.keep.write(PAIRED, '1');
     end(m, { kind: 'allowed' });
+    return true;
   }
   const over = Object.hasOwn(ENDS, state) ? ENDS[state] : undefined;
   if (over) end(m, over);
+  return Boolean(over);
+}
+
+function shut(m: Machine) {
+  m.now.pairing = { kind: 'shut' };
+}
+
+function enter(m: Machine) {
+  m.ways.keep.write(ASKED, undefined);
+  m.now.entered = true;
 }
 
 async function claimKept(m: Machine, secret: string, number: string) {
   const reply = await m.ways.claim(secret);
   const body = answered(m, reply);
   if (!body) return;
-  m.now.pairing = { kind: 'number', number };
-  if (reply.status !== 403 && body.state !== 'unknown') return settle(m, body.state);
-  end(m, { kind: 'none' });
-  await askAnew(m);
+  if (reply.status !== 200) return refusedClaim(m);
+  if (body.state === 'unknown') {
+    end(m, { kind: 'none' });
+    return askAnew(m);
+  }
+  if (body.state === 'waiting') m.now.pairing = { kind: 'number', number };
+  else if (!settle(m, body.state)) shut(m);
+}
+
+async function refusedClaim(m: Machine) {
+  const reply = await m.ways.probe();
+  if (!answered(m, reply)) return;
+  if (reply.status === 200) enter(m);
+  else shut(m);
 }
 
 async function askAnew(m: Machine) {
-  const body = answered(m, await m.ways.ask());
+  const reply = await m.ways.ask();
+  const body = answered(m, reply);
   if (!body) return;
-  if (body.state !== 'asked' || typeof body.secret !== 'string' || typeof body.number !== 'string') return settle(m, body.state);
+  if (reply.status !== 200) return shut(m);
+  if (body.state !== 'asked' || typeof body.secret !== 'string' || typeof body.number !== 'string') {
+    if (!settle(m, body.state)) shut(m);
+    return;
+  }
   m.ways.keep.write(ASKED, `${body.secret} ${body.number}`);
   m.now.pairing = { kind: 'number', number: body.number };
 }
 
-async function knockDoor(m: Machine) {
-  const reply = await m.ways.probe();
+async function wasRemoved(m: Machine) {
+  const reply = await m.ways.claim(NOBODY);
   const body = answered(m, reply);
   if (!body) return;
-  if (reply.status !== 403) {
-    if (reply.status === 200) m.ways.keep.write(PAIRED, '1');
-    m.now.entered = true;
-    return;
-  }
-  if (m.ways.keep.read(PAIRED)) m.now.pairing = { kind: 'removed' };
-  else if (!m.ways.home) m.now.pairing = { kind: 'none' };
-  else if (!m.now.pairing) await askAnew(m);
+  if (reply.status !== 200 || body.state !== 'unknown') return shut(m);
+  const again = await m.ways.probe();
+  if (!answered(m, again)) return;
+  if (again.status === 200) enter(m);
+  else if (again.status === 403) m.now.pairing = { kind: 'removed' };
+  else shut(m);
+}
+
+async function knockDoor(m: Machine) {
+  const reply = await m.ways.probe();
+  if (!answered(m, reply)) return;
+  if (reply.status === 200) m.ways.keep.write(PAIRED, '1');
+  if (reply.status === 200 || reply.status === 503) return enter(m);
+  if (reply.status !== 403) return shut(m);
+  if (m.ways.keep.read(PAIRED)) return wasRemoved(m);
+  if (!m.ways.home) m.now.pairing = { kind: 'none' };
+  else if (!m.now.pairing || m.now.pairing.kind === 'shut') await askAnew(m);
 }
 
 async function step(m: Machine) {
@@ -112,7 +150,7 @@ function joining({ ways, now }: Machine): Joining {
   return { kind: 'screen', screen };
 }
 
-const MOVES_ALONE = new Set(['unreachable', 'offline', 'stopped', 'other-account', 'phones-off', 'phones-stuck', 'tailscale-not-ready', 'list-damaged']);
+const MOVES_ALONE = new Set(['shut', 'unreachable', 'offline', 'stopped', 'other-account', 'phones-off', 'phones-stuck', 'tailscale-not-ready', 'list-damaged']);
 
 const moves = (joined: Joining) => joined.kind === 'checking' || (joined.kind === 'screen' && (Boolean(joined.screen.waiting) || MOVES_ALONE.has(joined.screen.id)));
 

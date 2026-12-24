@@ -6,6 +6,7 @@ export type PhonePairing =
   | { kind: 'other-account' }
   | { kind: 'removed' }
   | { kind: 'busy' }
+  | { kind: 'shut' }
   | { kind: 'allowed' };
 
 export type PhoneFacts = {
@@ -82,6 +83,7 @@ function paired(pairing: Exclude<PhonePairing, { kind: 'allowed' }>): PhoneScree
     case 'expired': return { id: 'expired', title: 'That number ran out', lead: 'A number works for five minutes.', main: again };
     case 'locked': return { id: 'locked', title: 'Too many wrong numbers', lead: 'Start again on your computer, then get a new number.', main: again };
     case 'removed': return { id: 'removed', title: 'This phone is no longer connected', lead: 'It was removed on your computer, or not used for 60 days. Add it again to use Kage here.', main: again };
+    case 'shut': return { id: 'shut', title: 'Can\u2019t connect right now', lead: 'Your computer did not let this phone in. This tries again by itself.', main: retry };
     case 'busy': return { id: 'busy', title: 'Too many phones are asking', lead: 'Finish adding them on your computer, then try again.', main: retry };
     case 'other-account': return { id: 'other-account', title: 'Use the same account', lead: 'Your phone\u2019s Tailscale is signed in as someone else. Sign in there the way you did on your computer.', main: retry };
     default: return { id: 'unknown', title: 'Something is not right', lead: 'Kage did not understand the answer from your computer.', main: retry };

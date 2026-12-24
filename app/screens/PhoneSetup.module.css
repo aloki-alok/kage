@@ -40,7 +40,11 @@ form.body { width: 100%; }
 .number input:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .number input[aria-invalid=true] { box-shadow: inset 0 0 0 1.5px var(--orange); }
 .problem { font: 400 var(--t-body)/20px var(--ui); color: var(--orange-text); }
-.who { margin-bottom: var(--s-3); font: 400 var(--t-body)/20px var(--ui); color: var(--text-3); }
+.asking { list-style: none; margin: 0; padding: 0; width: 100%; display: grid; gap: var(--s-1); justify-items: center; font: 400 var(--t-body)/20px var(--ui); color: var(--text-3); }
+.asking li { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--s-1) var(--s-2); min-width: 0; }
+.asking[data-several] { max-width: 360px; justify-items: stretch; }
+.asking[data-several] li { justify-content: space-between; text-align: left; padding: var(--s-1) var(--s-1) var(--s-1) var(--s-3); border-radius: var(--r-md); background: var(--fill); color: var(--text-2); }
+.number button { min-height: 44px; }
 
 .hintSlot { width: 100%; min-height: 60px; margin-top: var(--s-4); }
 .hint { max-width: 40ch; margin: 0 auto; font: 400 var(--t-body)/20px var(--ui); color: var(--text-2); animation: fade var(--move) var(--ease) backwards; }
@@ -65,3 +69,4 @@ form.body { width: 100%; }
   .out { display: none; }
   .tick path { animation: none; }
 }
+.late { animation: fade 150ms 600ms var(--ease) backwards; }

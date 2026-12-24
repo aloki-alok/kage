@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { PhoneAction, PhoneFacts } from '../hub-client/phone-arrive.ts';
+import type { PhoneAction, PhoneFacts, PhoneScreen } from '../hub-client/phone-arrive.ts';
 import { doorCalls, phoneJoin, type Joining } from '../hub-client/phone-join.ts';
 import { DOWNLOAD } from '../hub-client/phone-setup.ts';
 import { readPref, writePref } from '../host/prefs.ts';
 import { App } from './App.tsx';
 import { PhoneArrive } from './PhoneArrive.tsx';
+import styles from './PhoneSetup.module.css';
 
 const EVERY_MS = 2000;
+const CONNECTING: PhoneScreen = { id: 'connecting', title: 'Connecting', lead: 'Reaching your computer.' };
 
 function osOf(agent: string): PhoneFacts['os'] {
   if (/iPhone|iPad/.test(agent)) return 'iphone';
@@ -16,7 +18,7 @@ function osOf(agent: string): PhoneFacts['os'] {
 const fromHomeScreen = () => matchMedia('(display-mode: standalone)').matches || ('standalone' in navigator && navigator.standalone === true);
 
 const liveJoin = () => phoneJoin({
-  ...doorCalls,
+  ...doorCalls(),
   keep: { read: readPref, write: writePref },
   home: fromHomeScreen(),
   os: osOf(navigator.userAgent),
@@ -56,7 +58,7 @@ function useJoin() {
 
 export function PhoneGate() {
   const { state, act, shut } = useJoin();
-  if (state.kind === 'checking') return null;
+  if (state.kind === 'checking') return <div className={styles.late}><PhoneArrive screen={CONNECTING} onAct={act} /></div>;
   if (state.kind === 'in') return <App onShut={shut} />;
   return <PhoneArrive screen={state.screen} onAct={act} />;
 }
