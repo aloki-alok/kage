@@ -8,3 +8,8 @@
 @media (prefers-reduced-motion: reduce) { .pane { animation: none; } }
 @media (max-width: 520px) { .bad, .fact { text-align: left; } .fact { flex: 1; } }
 @media (max-width: 719px) and (pointer: coarse), (pointer: coarse) and (max-height: 500px) { .saved:empty { display: none; } }
+@media (min-width: 720px) {
+  .pane { gap: 56px; }
+  .tabBar { padding: var(--s-3) 0; }
+  .tabBar [role=tablist] { background: none; box-shadow: none; padding-inline: 0; }
+}

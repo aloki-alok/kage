@@ -6,6 +6,7 @@ import { Icon } from '../../design/Icon.tsx';
 import { IconButton } from '../../design/Button.tsx';
 import { Menu } from '../../design/Menu.tsx';
 import { Sheet } from '../../design/Dialog.tsx';
+import { usePhone } from '../../design/phone.ts';
 import { Shell } from '../../design/Shell.tsx';
 import type { TalkWords } from '../../design/TalkBar.tsx';
 import { TalkOptions } from '../TalkOptions.tsx';
@@ -52,7 +53,7 @@ export function TalkPage({ at }: { at: 'home' | 'away' | 'settings' }) {
   const since = useRef(Date.now() - 48_000);
   const talk: Talk = { view: on ? { phase: muted ? 'muted' : 'speaking', muted, since: since.current, lines, used: 13_299 } : undefined, why: undefined, key: MAIN_CHAT, place: crowd ? 'Follow up with the carrier about every dropped call since Tuesday' : 'the main chat', start: () => setOn(true), end: () => setOn(false), endFor: none, mute: setMuted, level: () => muted ? 0 : 0.35 + 0.3 * Math.abs(Math.sin(Date.now() / 170)) * Math.abs(Math.cos(Date.now() / 90)) };
   const { stack } = useWaits({ sidebar, asks: needs, cards: asking, row: MAIN_ROW, chat: MAIN_ROW.key, pendingSent: false, onAdvance: none });
-  const { docked, floating } = useTalkDock(talk, { phone: false, options: <TalkOptions settings={settingsState(fullSettings)} onAll={none} />, name: crowd ? 'Shadow assistant' : 'Kage', chat: at === 'settings' ? undefined : away ? other : MAIN_CHAT, archived: [], mustEnd: false, onBack: () => setAway(false) });
+  const { docked, floating } = useTalkDock(talk, { phone: usePhone(), options: <TalkOptions settings={settingsState(fullSettings)} onAll={none} />, name: crowd ? 'Shadow assistant' : 'Kage', chat: at === 'settings' ? undefined : away ? other : MAIN_CHAT, archived: [], mustEnd: false, onBack: () => setAway(false) });
   if (at === 'settings') return <><SettingsPage kind="full" />{floating}</>;
   return (
     <>

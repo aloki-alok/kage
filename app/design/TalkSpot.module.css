@@ -1,22 +1,44 @@
 .docked { width: 100%; max-width: var(--col-w); margin: 0 auto var(--s-2); container-type: inline-size; }
 .float {
-  position: fixed; z-index: var(--z-call); width: min(364px, calc(100vw - 24px)); container-type: inline-size; touch-action: none; user-select: none;
+  position: fixed; z-index: var(--z-call); width: fit-content; overflow: clip; touch-action: none; user-select: none;
   border-radius: var(--r-pop); box-shadow: var(--lift); cursor: grab;
+  background: color-mix(in oklab, var(--well) 84%, transparent); -webkit-backdrop-filter: blur(28px) saturate(170%); backdrop-filter: blur(28px) saturate(170%);
+  transition: opacity 200ms ease-out, scale var(--spring-ms) var(--spring);
 }
-.float[data-corner^=top] { top: calc(var(--bar-h) + var(--s-2)); }
-.float[data-corner^=bottom] { bottom: max(var(--s-4), calc(var(--dock-h, 0px) + var(--s-2))); }
-.float[data-corner$=left] { left: calc(var(--main-left, 0px) + var(--s-4)); }
-.float[data-corner$=right] { right: var(--s-4); }
+.float[data-corner=top-left] { transform-origin: 0 0; }
+.float[data-corner=top-right] { transform-origin: 100% 0; }
+.float[data-corner=bottom-left] { transform-origin: 0 100%; }
+.float[data-corner=bottom-right] { transform-origin: 100% 100%; }
+.inner { width: min(364px, calc(100vw - 24px)); container-type: inline-size; }
+.float[data-mini] { border-radius: 22px; }
+.float[data-mini] > .inner { width: max-content; container-type: normal; border-radius: inherit; }
+.float[data-corner$=right] > .inner { margin-left: auto; }
+.float .inner > [data-talk-bar] { background: none; transform: none; filter: none; opacity: 1; }
+.float .inner > [data-talk-bar] { transition: opacity 180ms ease-out; }
+.float:has([data-leaving]) { opacity: 0; scale: 0.96; transition: opacity 160ms ease-in, scale 200ms ease-in; }
+@starting-style {
+  .float:not([data-moved]) { opacity: 0; scale: 0.96; }
+  .float:not([data-moved]) .inner > [data-talk-bar], .float .inner > [data-grab] { opacity: 0; transform: none; filter: none; }
+  .docked[data-moved] > [data-talk-bar] { opacity: 1; transform: none; filter: none; }
+}
+:global(:root:has([data-talk-float][data-mini])) { --call-clear: 80px; }
+.float { bottom: max(var(--s-4), calc(var(--dock-h, 0px) + var(--s-2))); }
+.float { right: var(--s-4); --wide: 376px; --tall: 190px; }
+.float[data-mini] { --wide: 180px; --tall: 56px; }
+.float:has([data-whole]) { --tall: calc(min(280px, 36dvh) + 170px); }
+.float[data-placed] { inset: auto; }
+.float[data-placed][data-corner$=left] { left: max(12px, min(var(--x), calc(100vw - var(--wide)))); }
+.float[data-placed][data-corner$=right] { right: max(12px, min(var(--x), calc(100vw - var(--wide)))); }
+.float[data-placed][data-corner^=top] { top: max(12px, min(var(--y), calc(100dvh - var(--tall)))); }
+.float[data-placed][data-corner^=bottom] { bottom: max(12px, min(var(--y), calc(100dvh - var(--tall)))); }
 .float[data-dragging] { cursor: grabbing; }
-.float > * { background: color-mix(in oklab, var(--well) 84%, transparent); -webkit-backdrop-filter: blur(28px) saturate(170%); backdrop-filter: blur(28px) saturate(170%); border-radius: inherit; }
-@media (prefers-reduced-transparency: reduce) { .float > * { background: var(--well); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+@media (prefers-reduced-transparency: reduce) { .float { background: var(--well); -webkit-backdrop-filter: none; backdrop-filter: none; } }
 .float { pointer-events: auto; }
 @media (min-width: 800px) {
-  .float { transition: left var(--spring-ms) var(--spring), right var(--spring-ms) var(--spring); }
-  :root:has([role=dialog][data-side=right][data-state=open]) .float[data-corner$=left] { left: var(--s-4); }
-  :root:has([role=dialog][data-side=right][data-state=open]) .float[data-corner$=right] { right: calc(400px + var(--s-4)); }
+  .float:not([data-placed]):not(:has([data-leaving])) { transition: opacity 200ms ease-out, scale var(--spring-ms) var(--spring), right var(--spring-ms) var(--spring); }
+  :root:has([role=dialog][data-side=right][data-state=open]) .float:not([data-placed]) { right: calc(400px + var(--s-4)); }
 }
-@media (max-width: 719px) { .float[data-corner$=left], .float[data-corner$=right] { left: 12px; right: 12px; } }
+@media (max-width: 719px) { .float:not([data-placed]) { right: 12px; } }
 .float[data-phone][data-corner] { top: auto; bottom: calc(var(--tab-h, env(safe-area-inset-bottom)) + var(--dock-h, 0px) + var(--s-2)); left: 12px; right: 12px; margin: 0 auto; touch-action: auto; cursor: auto; transition: bottom var(--spring-ms) var(--spring); }
 @media (prefers-reduced-motion: reduce) { .float { transition: none; } }
 @media (prefers-reduced-motion: reduce) { .float[data-phone][data-corner] { transition: none; } }

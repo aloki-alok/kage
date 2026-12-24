@@ -59,3 +59,5 @@
 .bar[data-compact] > .lead > .word { flex: none; }
 .bar[data-compact] > .lead > .word { margin-right: -4px; }
 .bar[data-compact] > .lead > .waiting { flex: none; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shrink { display: grid; margin-left: auto; }
+.lead > .clock + .shrink { margin-left: 0; }
