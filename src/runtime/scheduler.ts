@@ -32,6 +32,7 @@ type Options = {
   failed: (task: Task) => void
   ready: (key: string) => 'ready' | 'busy' | 'blocked'
   trusted: (key: string) => boolean
+  shared?: () => readonly string[]
   ran?: (s: Schedule, at: number) => void
   activeKagelet?: (name: string) => boolean
   board?: (s: Schedule) => string | undefined

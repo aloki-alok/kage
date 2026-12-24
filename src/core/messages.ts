@@ -1,5 +1,11 @@
 const cut = (e: unknown) => String(e).slice(0, 120)
 
+export type DeadJob = { job: string; place: string; tools: string[]; wake: boolean; share: boolean }
+const teammateRuns = (wake: boolean) => wake ? "an event, watch or probe wake always runs with a teammate's trust" : "its runs get a teammate's trust (a teammate asked for it, or wrote in its thread)"
+const shareFix = (tools: string[]) => `add ${tools.join(', ')} to sharedTools, which opens ${tools.length === 1 ? 'it' : 'them'} to every teammate's task.`
+const ownJobFix = (wake: boolean) => `${wake ? 'make it a clock job' : 'set the job up again'} from your own DM with Kage`
+
+export const NAMED_JOBS = 10
 const lines = {
   jobStillRuns: (id: string) => `Job ${id} was not paused, so it still runs. Pause it with \`kage schedule pause ${id}\`.`,
   holdsLifted: (kagelet: string, n: number) => n ? `Lifted ${n} deny ${n === 1 ? 'hold' : 'holds'} on ${kagelet}. It may ask about those steps again.` : `${kagelet} has no deny holds.`,
@@ -28,6 +34,9 @@ const lines = {
   afkReplied: (urgency: string, who: string, where: string, note: string, reply: string) => `${urgency === 'p0' || urgency === 'high' ? ':exclamation: ' : ''}Replied to ${who} in ${where}: ${note}\n> ${reply.replace(/\n/g, '\n> ')}`,
   agentLoopStopped: (agent: string, place: string, loop: string) => `I stopped answering agent \`${agent}\` in ${place}: ${loop}. Its posts are dropped while it is over the limit. A thread over the limit opens again when a person writes in it.`,
   slackDown: () => 'Slack has not reconnected for 6 minutes, so I may miss tags. I keep retrying. If it lasts, run `kage logs` on the Mac.',
+  jobNeverRuns: (job: string, place: string, tools: string[], wake: boolean, share: boolean) => `Job ${job} in ${place} needs ${tools.join(', ')}, but ${teammateRuns(wake)}, which cannot use ${tools.join(', ')}, so it runs no turn and never will. To fix it, ${share ? shareFix(tools) : `${ownJobFix(wake)}, then run \`kage schedule rm ${job}\` to remove this one.`}`,
+  jobsNeverRun: (jobs: DeadJob[]) => `${jobs.length} jobs run no turn and never will, because their runs get a teammate's trust, which cannot use the tools they need:\n${jobs.slice(0, NAMED_JOBS).map(j => `• Job ${j.job} in ${j.place} needs ${j.tools.join(', ')}. To fix it, ${j.share ? shareFix(j.tools) : `${ownJobFix(j.wake)}, then run \`kage schedule rm ${j.job}\` to remove this one.`}`).join('\n')}${jobs.length > NAMED_JOBS ? `\n• and ${jobs.length - NAMED_JOBS} more, in my next message` : ''}`,
+  jobStepBlocked: (job: string, place: string, tools: string[], wake: boolean, share: boolean) => `Job ${job} in ${place} needs ${tools.join(', ')}, but ${teammateRuns(wake)}, which cannot use ${tools.join(', ')}, so its runs cannot do that step. To fix it, ${share ? shareFix(tools) : `${ownJobFix(wake)}.`}`,
   eventJobsPaused: (n: number) => `${n} event job${n === 1 ? ' is' : 's are'} paused because tripwires are off. Run \`kage config set tripwires.on true\` to turn ${n === 1 ? 'it' : 'them'} back on.`,
   jobsOverBudget: (spent: string, cap: string) => `Jobs are held: they spent ${spent} today, at the daily job budget of ${cap} (jobs.dailyUsd). They run again after midnight, or when you raise the budget. Probes keep checking, and nothing they find is lost.`,
   jobHookOff: (job: string) => `A webhook call for job ${job} could not run: job webhooks are off (tripwires.hookPort is 0, or tripwires.on is false). The call was dropped.`,
@@ -74,7 +83,7 @@ const KINDS: Record<NoticeId, NoticeKind> = {
   smsOverCap: 'notice', smsAuthFailed: 'setup', smsReportUnposted: 'incident', smsReplyFailed: 'incident',
   afkP0: 'incident', afkHeld: 'notice', afkReplied: 'result', agentLoopStopped: 'incident', slackDown: 'incident',
   eventJobsPaused: 'setup', jobStillRuns: 'incident', jobsOverBudget: 'notice', jobHookOff: 'setup', cronImportBad: 'setup', settingsUnplaced: 'setup', settingsRejected: 'setup',
-  updateNpmFailed: 'setup', releaseHeld: 'update', releaseStopped: 'incident', released: 'update', limitLost: 'incident', turnUnfinished: 'incident', jobEnded: 'result', turnQuiet: 'incident',
+  updateNpmFailed: 'setup', releaseHeld: 'update', releaseStopped: 'incident', released: 'update', limitLost: 'incident', turnUnfinished: 'incident', jobEnded: 'result', turnQuiet: 'incident', jobNeverRuns: 'setup', jobsNeverRun: 'setup', jobStepBlocked: 'setup',
   followEnded: 'result', followHeld: 'notice', followMissed: 'incident', followNote: 'notice',
 }
 

@@ -65,6 +65,17 @@ test('persistent problems share one private note and require fresh proof to clea
 
 const day = 86400000
 
+test('a job already told it can never run gets no second notice for its skipped runs', () => {
+  const store = openStore(':memory:')
+  store.addSchedule({ id: 'dead', key: 'C1:1', prompt: 'p', cron: '0 9 * * *', fromOwner: false, recurring: true, created: 0, lastFired: now - day })
+  store.setJobState('dead', { fails: 0, toldNeverRuns: true })
+  jobSkipped(store, 'dead', 1, now - 8 * day)
+  jobSkipped(store, 'dead', 1, now - day)
+  const notes: string[] = []
+  monitorHealth(store, now, 0, text => { notes.push(text); return true })
+  assert.deepEqual(notes, [])
+})
+
 test('a clock job with no good run for 7 days is told once, and a good run starts the count again', () => {
   const store = openStore(':memory:')
   store.addSchedule({ id: 'report', key: 'C1:1', prompt: 'private job', cron: '0 9 * * *', fromOwner: true, recurring: true, created: 0, lastFired: now - day })
