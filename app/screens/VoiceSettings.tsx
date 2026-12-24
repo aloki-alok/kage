@@ -11,6 +11,8 @@ import { checkVoiceHost } from '../hub-client/talk.ts';
 import { cue, setCues } from '../host/cues.ts';
 import { useCuesOn } from '../host/use-prefs.ts';
 import { onMac, talkKeyLabel } from '../host/keys.ts';
+import { usePhone } from '../design/phone.ts';
+import { shownName } from '../hub-client/kage-name.ts';
 import { LanguageChoice, PaceChoice, VoiceChoice, talkChanger, type ChangeTalk, type TalkSettings } from './VoiceChoices.tsx';
 import type { SettingsState } from './useSettings.ts';
 
@@ -82,14 +84,15 @@ const mac = onMac(navigator);
 
 export function VoiceGroup({ view, change, saving, used }: Props & { used?: number | undefined }) {
   const { talk } = view, set = talkChanger(change), [more, setMore] = useState(false);
+  const name = shownName(view.kageName, usePhone());
   return (
     <FormGroup title="Voice" note={`A new voice or speed works at once, even during a talk. A new language or computer starts with your next talk. The microphone is the one your ${throughDoor ? 'phone' : 'Mac'} uses.`}>
-      <FormRow label="Talk out loud" description={`Shows a call button in the message box. Your speech is turned into text on ${there('this Mac')}, and ${view.kageName} answers through Claude.`}>
-        <Switch label="Talk out loud" checked={talk.on} disabled={saving || throughDoor} onChange={on => set({ talkOn: on }, { on })} />
-      </FormRow>
+      {!throughDoor && <FormRow label="Talk out loud" description={`Shows a call button in the message box. Your speech is turned into text on ${there('this Mac')}, and ${name} answers through Claude.`}>
+        <Switch label="Talk out loud" checked={talk.on} disabled={saving} onChange={on => set({ talkOn: on }, { on })} />
+      </FormRow>}
       {talk.on && <>
-        {!throughDoor && <FormRow label="Speaking speed" description="How fast the voice speaks. The pitch stays the same."><PaceChoice /></FormRow>}
-        <FormRow label={`${view.kageName}'s voice`} description={talk.host ? 'Press play to hear one. Aiden and Ryan are made for English, and the others have an accent.' : 'Every voice but Mac needs a voice computer. Until you add one below, you hear the Mac voice.'} flush below={<VoiceChoice talk={talk} change={set} saving={saving} />} />
+        <FormRow label="Speaking speed" description="How fast the voice speaks. The pitch stays the same."><PaceChoice /></FormRow>
+        <FormRow label={`${name}'s voice`} description={talk.host ? 'Press play to hear one. Aiden and Ryan are made for English, and the others have an accent.' : `Every voice but Mac needs a voice computer. Until you add one ${throughDoor ? 'on your computer' : 'below'}, you hear the Mac voice.`} flush below={<VoiceChoice talk={talk} change={set} saving={saving} />} />
         <FormRow label="Language" description="The language you speak and hear. Hindi always uses the Mac voice."><LanguageChoice talk={talk} change={set} /></FormRow>
         <FormRow label="Sound effects" description="Soft taps when a call starts, ends or is muted."><SoundEffects /></FormRow>
         {!throughDoor && <>

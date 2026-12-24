@@ -4,6 +4,7 @@ import { SECTIONS, type Section } from './settings-sections.ts';
 import { throughDoor } from '../hub-client/door.ts';
 import { ALERT_PREVIEWS, writePref } from '../host/prefs.ts';
 import { usePref, useTheme } from '../host/use-prefs.ts';
+import { usePhone } from '../design/phone.ts';
 import { useRef, useState, type ReactNode } from 'react';
 import { Shell, type SideParts } from '../design/Shell.tsx';
 import { Mark, type MarkKind } from '../design/Mark.tsx';
@@ -36,7 +37,7 @@ function since(at: number, now: number) {
   return /^\d+[mh]$/.test(age) ? `${age} ago` : age === 'now' ? 'just now' : `on ${age}`;
 }
 
-function runnerState(runner: Runner, now: number): { mark: MarkKind; state: string; line: string } {
+export function runnerState(runner: Runner, now: number): { mark: MarkKind; state: string; line: string } {
   switch (runner.state) {
     case 'unknown': return { mark: 'pause', state: 'Not known', line: 'This Kage does not report runs yet. Press Update below.' };
     case 'unchecked': return { mark: 'idle', state: 'Not checked yet', line: 'Kage checks it on the first message it runs.' };
@@ -80,9 +81,26 @@ function NotifyPermissionRow() {
 
 const WAITING_LABELS: Record<string, string> = { channel: 'Questions channel', notifications: 'Notifications', gmailWatch: 'Mail watch', name: 'Your name', phone: 'Phone', kageName: 'Kage name' };
 
+function PreviewsRow() {
+  const previews = usePref(ALERT_PREVIEWS) === 'on';
+  return (
+    <FormRow label="Message previews" description="Show reply text and thread titles in notifications on this device. These may appear on the lock screen.">
+      <Switch label="Message previews" checked={previews} onChange={on => writePref(ALERT_PREVIEWS, on ? 'on' : undefined)} />
+    </FormRow>
+  );
+}
+
+function DeviceAlerts({ on }: { on: boolean }) {
+  return (
+    <FormGroup title="This device" note={on ? undefined : `Notifications are off on ${there('this computer')}.`}>
+      <PreviewsRow />
+      <NotifyPermissionRow />
+    </FormGroup>
+  );
+}
+
 function ChannelGroup({ view, change, saving }: { view: SettingsView; change: Change; saving?: boolean }) {
   const waiting = view.waiting.length ? ` Waiting to apply: ${view.waiting.map(f => WAITING_LABELS[f] ?? f).join(', ')}.` : '';
-  const previews = usePref(ALERT_PREVIEWS) === 'on';
   const note = (view.channel === 'app' ? 'Asks arrive as notifications. If the app is closed, they go to Slack.' : 'Asks arrive in your direct message with Kage. This app still shows every ask.') + waiting;
   const awayUntil = view.away.until ? new Date(view.away.until).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' }) : '';
   return (
@@ -93,10 +111,8 @@ function ChannelGroup({ view, change, saving }: { view: SettingsView; change: Ch
       <FormRow label="Notifications" description="Get alerts for private replies, questions, approvals and problems.">
         <Switch label="Notifications" checked={view.notifications} disabled={saving} onChange={notifications => void change({ notifications }, v => ({ ...v, notifications }))} />
       </FormRow>
-      {view.notifications && <FormRow label="Message previews" description="Show reply text and thread titles in notifications on this device. These may appear on the lock screen.">
-        <Switch label="Message previews" checked={previews} onChange={on => writePref(ALERT_PREVIEWS, on ? 'on' : undefined)} />
-      </FormRow>}
-      <NotifyPermissionRow />
+      {!throughDoor && view.notifications && <PreviewsRow />}
+      {!throughDoor && <NotifyPermissionRow />}
       <MailWatch settings={{ view, change, saving: Boolean(saving) }} />
       {view.away.on && <FormRow label="Away" description={`Kage is away${awayUntil ? ` until ${awayUntil}` : ''}. The stand-in answers simple things; everything else waits for you.`} />}
     </FormGroup>
@@ -190,11 +206,13 @@ function WelcomeGroup({ onWelcome }: { onWelcome: NonNullable<SettingsProps['onW
 
 export function SectionPage({ section, settings, runner, checking, onCheck, onWelcome, talkUsed }: Omit<SettingsProps, 'side' | 'talkBar' | 'onSection'>) {
   const { view, saving, change, forget, retry } = settings, more = { options: view.options, onSaved: () => void retry() };
+  const phone = usePhone(), here = throughDoor && <DeviceAlerts on={view.notifications} />;
+  const away = <ComputerOnly><ChannelGroup view={view} change={change} saving={saving} /><AwayGroup {...more} /></ComputerOnly>;
   switch (section) {
     case 'you': return <ComputerOnly><ProfileGroup key={`p:${view.ownerName}:${view.phone}`} view={view} change={change} saving={saving} /><FactsGroup view={view} forget={forget} /></ComputerOnly>;
     case 'kage': return <ComputerOnly><ShadowGroup key={`s:${view.kageName}`} view={view} change={change} saving={saving} /><ClaudeGroup view={view} runner={runner} checking={checking} onCheck={onCheck} onSaved={more.onSaved} /><ClaudeToken {...more} /><RunningGroup onSaved={more.onSaved} /><PrivacyGroup {...more} /></ComputerOnly>;
     case 'work': return <ComputerOnly><WorkGroups {...more} /></ComputerOnly>;
-    case 'alerts': return <ComputerOnly><ChannelGroup view={view} change={change} saving={saving} /><AwayGroup {...more} /></ComputerOnly>;
+    case 'alerts': return throughDoor && phone ? here : <>{here}{away}</>;
     case 'voice': return <VoiceGroup view={view} change={change} saving={saving} used={talkUsed} />;
     case 'look': return <><AppearanceGroup />{onWelcome && <WelcomeGroup onWelcome={onWelcome} />}</>;
   }
