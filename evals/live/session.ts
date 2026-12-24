@@ -106,7 +106,7 @@ async function runIn(c: Case, o: { code: string; claude: string; timeoutMs: numb
       memory: { own: join(config, 'own'), owner: join(config, 'owner') },
       settings: { set: (key, value) => { ev.settings.push({ key, value }) } },
       report: standInReport(ev),
-      schedules: { add: j => { jobs.push({ id: j.id, cron: j.cron ?? '', prompt: j.prompt, recurring: j.recurring }); ev.jobs.push({ cron: j.cron ?? '', prompt: j.prompt }) }, remove: id => { jobs.splice(jobs.findIndex(j => j.id === id), 1) }, list: () => jobs as never },
+      schedules: { add: j => { jobs.push({ id: j.id, cron: j.cron ?? '', prompt: j.prompt, recurring: j.recurring }); ev.jobs.push({ cron: j.cron ?? '', prompt: j.prompt, ...(j.ends && { ends: j.ends }) }) }, remove: id => { jobs.splice(jobs.findIndex(j => j.id === id), 1) }, list: () => jobs as never },
     }),
     hasTranscript: () => false, toHub: () => {},
     options: { cwd: work, settingSources: [], plugins: [{ type: 'local', path: o.code }], settings: { autoMemoryDirectory: join(config, 'own') }, pathToClaudeCodeExecutable: o.claude, persistSession: false },

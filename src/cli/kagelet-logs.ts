@@ -15,10 +15,10 @@ const name = out.args[0] ?? ''
 const file = readKagelets(kageletsDir(DIR)).find(f => f.name === name)
 if (!file) { console.error(`There is no kagelet named "${name}". kage kagelet list shows them.`); process.exit(1) }
 const sp = parseKagelet(name, file.text)
-if (out.json && !existsSync(DB)) { printJson({ name, runs: [] }, out.jq); process.exit(0) }
+if (out.json && !existsSync(DB)) { await printJson({ name, runs: [] }, out.jq); process.exit(0) }
 if (out.json) {
   const db = new DatabaseSync(DB, { readOnly: true })
-  printJson({ name, ...'error' in sp && { error: sp.error }, runs: kageletRuns(name, 'error' in sp ? '' : sp.key, { runs: ledgerText(db, 'runs'), costs: ledgerText(db, 'costs'), reports: ledgerText(db, 'reports') }, Date.now()).slice(0, 20) }, out.jq)
+  await printJson({ name, ...'error' in sp && { error: sp.error }, runs: kageletRuns(name, 'error' in sp ? '' : sp.key, { runs: ledgerText(db, 'runs'), costs: ledgerText(db, 'costs'), reports: ledgerText(db, 'reports') }, Date.now()).slice(0, 20) }, out.jq)
   process.exit(0)
 }
 if ('error' in sp) console.log(`${name} does not run: ${sp.error}`)

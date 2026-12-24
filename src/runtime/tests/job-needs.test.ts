@@ -22,7 +22,7 @@ function setup(o: { notifyFails?: boolean; probesOn?: boolean } = {}) {
   return { store, dms, looks, w, tick, set: (s: string) => { seen = dialer(s) }, fails: (f: boolean) => { fails = f }, breakPlace: (b: boolean) => { broken = b } }
 }
 
-test('present, missing, then back: one DM on the miss, one when it is back, and kage schedule list sees the miss', async () => {
+test('present, missing, then back: one DM on the miss, silence when it is back, and kage schedule list sees the miss', async () => {
   const t = setup()
   await t.tick(60_000)
   assert.deepEqual(t.dms, [])
@@ -35,8 +35,7 @@ test('present, missing, then back: one DM on the miss, one when it is back, and 
   assert.equal(t.dms.length, 1, 'still missing says nothing more')
   t.set('connected')
   await t.tick(240_000)
-  assert.equal(t.dms.length, 2)
-  assert.match(t.dms[1]!, /a1b2 .* again/)
+  assert.equal(t.dms.length, 1, 'coming back says nothing')
   assert.equal(t.store.jobState('a1b2').missing, undefined)
 })
 

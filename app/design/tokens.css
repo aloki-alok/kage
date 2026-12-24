@@ -1,0 +1,168 @@
+@font-face { font-family: 'Departure Mono'; src: url('./fonts/DepartureMono-Regular.woff2') format('woff2'); font-display: swap; }
+:root {
+  color-scheme: light dark;
+
+  --bg: light-dark(#ffffff, #161719);
+  --side: light-dark(#f1f3f6, #0f1011);
+  --desk: light-dark(#e7e4de, #000000);
+  --text: light-dark(#1c222a, #f3f4f5);
+  --orange: light-dark(#dc4200, #ff4f00);
+  --orange-text: light-dark(#c03b00, #ff7a3d);
+  --orange-badge: light-dark(#c03b00, #cc3d00);
+  --orange-soft: light-dark(rgb(220 66 0 / 0.08), rgb(255 79 0 / 0.1));
+
+  --text-2: light-dark(#414954, #c3c7cd);
+  --text-3: light-dark(#586271, #959ba4);
+  --fill: light-dark(rgb(22 20 15 / 0.05), rgb(255 255 255 / 0.06));
+  --fill-strong: light-dark(rgb(22 20 15 / 0.08), rgb(255 255 255 / 0.1));
+  --hair: light-dark(rgb(22 20 15 / 0.09), rgb(255 255 255 / 0.07));
+  --edge: light-dark(rgb(22 20 15 / 0.13), rgb(255 255 255 / 0.12));
+  --well: light-dark(#e6eaf0, #212326);
+  --raised: light-dark(#ffffff, #3a3d42);
+  --switch-off: light-dark(rgb(22 20 15 / 0.16), rgb(255 255 255 / 0.18));
+  --primary-hover: color-mix(in oklab, var(--text) 86%, var(--bg));
+  --sel-ring: light-dark(rgb(22 20 15 / 0.08), rgb(255 255 255 / 0.08));
+  --sel-drop: light-dark(rgb(22 20 15 / 0.06), transparent);
+  --sel-edge: 0 0 0 1px var(--sel-ring), 0 1px 2px var(--sel-drop);
+  --pane-ring: light-dark(rgb(22 20 15 / 0.07), rgb(255 255 255 / 0.07));
+  --pane-drop: light-dark(rgb(22 20 15 / 0.05), transparent);
+  --pane-edge: 0 0 0 1px var(--pane-ring), 0 1px 3px var(--pane-drop);
+  --material: light-dark(rgb(251 250 248 / 0.78), rgb(24 25 27 / 0.8));
+  --ring: light-dark(#77726a, #8f959e);
+  --presence: #2fa86b;
+  --danger: light-dark(#b42318, #d92d20);
+  --on-danger: #ffffff;
+  --danger-text: light-dark(#b42318, #ff8a80);
+
+  --ember-fill: #d8440b;
+  --ember-ink: light-dark(#b83a00, #ff7a3d);
+  --honey-fill: #a96f00;
+  --honey-ink: light-dark(#8a5a00, #e3ad45);
+  --green-fill: #2a8748;
+  --green-ink: light-dark(#1d7038, #63c882);
+  --teal-fill: #0c8080;
+  --teal-ink: light-dark(#0a6b6b, #43c0c0);
+  --blue-fill: #236fd6;
+  --blue-ink: light-dark(#1c5cb8, #74adff);
+  --indigo-fill: #5a5ad4;
+  --indigo-ink: light-dark(#4d4dc0, #a5a4ff);
+  --violet-fill: #8b4bc4;
+  --violet-ink: light-dark(#7a3db2, #c795f4);
+  --pink-fill: #c93c86;
+  --pink-ink: light-dark(#b02c74, #f585bd);
+  --on-accent: #ffffff;
+  --icon-ground: #12110f;
+  --icon-letter: #efe9df;
+
+  --avatar-from: #8a8378;
+  --avatar-to: #3f3a33;
+  --avatar-ink: #ffffff;
+  --knob: #ffffff;
+  --on-orange: #ffffff;
+  --mask: #000000;
+
+  --scrim: light-dark(rgb(0 0 0 / 0.28), rgb(0 0 0 / 0.5));
+  --scrim-ink: light-dark(rgb(255 255 255 / 0.9), var(--text-2));
+  --scrim-deep: rgb(12 13 15);
+  --scrim-deep-ink: rgb(255 255 255 / 0.92);
+  --shade-far: light-dark(rgb(0 0 0 / 0.28), rgb(0 0 0 / 0.5));
+  --shade-near: light-dark(rgb(0 0 0 / 0.18), rgb(0 0 0 / 0.3));
+  --shade-menu: rgb(0 0 0 / 0.3);
+  --shade-toast: rgb(0 0 0 / 0.4);
+  --shade-box: light-dark(rgb(22 20 15 / 0.18), rgb(0 0 0 / 0.3));
+  --shade-small: light-dark(rgb(0 0 0 / 0.06), rgb(0 0 0 / 0.2));
+  --shade-btn: rgb(0 0 0 / 0.12);
+  --shade-knob: rgb(0 0 0 / 0.2);
+  --lift: 0 0 0 1px var(--edge), 0 24px 60px -12px var(--shade-far), 0 8px 20px -8px var(--shade-near);
+  --menu-shadow: 0 0 0 1px var(--edge), 0 18px 40px -12px var(--shade-menu);
+  --toast-shadow: 0 18px 40px -12px var(--shade-toast);
+  --box-shadow: 0 0 0 1px var(--edge), 0 8px 24px -12px var(--shade-box);
+  --box-shadow-focus: 0 0 0 2px var(--ring), 0 8px 24px -12px var(--shade-box);
+  --raise: 0 0 0 1px var(--hair), 0 1px 2px var(--shade-small);
+  --btn-primary-shadow: inset 0 -2px 0 var(--shade-btn), 0 1px 2px var(--shade-btn);
+  --btn-plain-shadow: 0 0 0 1px var(--edge), inset 0 -2px 0 var(--fill), 0 1px 2px var(--shade-small);
+  --knob-shadow: 0 1px 3px var(--shade-knob);
+
+  --ui: 'Helvetica Neue', Helvetica, Arial, system-ui, sans-serif;
+  --mono: ui-monospace, 'SF Mono', Menlo, monospace;
+  --dep: 'Departure Mono', ui-monospace, monospace;
+  --pixel: var(--dep);
+  --ease: cubic-bezier(0.23, 1, 0.32, 1);
+  --move: 200ms;
+  --spring: linear(0, 0.049, 0.156, 0.283, 0.409, 0.523, 0.621, 0.703, 0.769, 0.823, 0.865, 0.897, 0.922, 0.942, 0.956, 0.967, 0.976, 0.982, 0.987, 0.99, 0.993, 0.995, 0.996, 0.997, 0.998, 0.998, 1);
+  --spring-ms: 480ms;
+  --bounce: linear(0, 0.051, 0.169, 0.316, 0.465, 0.601, 0.717, 0.811, 0.883, 0.936, 0.972, 0.996, 1.01, 1.017, 1.02, 1.019, 1.017, 1.015, 1.012, 1.009, 1.006, 1.004, 1.003, 1.002, 1.001, 1, 1);
+  --bounce-ms: 520ms;
+  --press: 90ms cubic-bezier(0.3, 0, 0.6, 1);
+  --shift: 8px;
+
+  --r-sm: 12px;
+  --r-md: 16px;
+  --r-lg: 18px;
+  --r-in: calc(var(--r-sm) - var(--s-1));
+  --r-pop: 24px;
+  --r-dock: calc(var(--ctl-h) / 2 + var(--s-2));
+  --r-full: 999px;
+  --presence-text: light-dark(#2c6e44, #7bc79a);
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 24px;
+  --s-6: 32px;
+  --s-7: 48px;
+  --t-sm: 12px;
+  --t-body: 14px;
+  --t-lg: 16px;
+  --t-xl: 20px;
+
+  --r-win: var(--r-lg);
+  --bar-h: 52px;
+  --r-card: var(--r-lg);
+  --r-ctl: var(--r-sm);
+  --h-ctl: 32px;
+  --side-w: 300px;
+  --panel-w: 352px;
+  --col-w: 720px;
+  --turn-gap: 32px;
+  --t-chat: 15px;
+  --ctl-h: 36px;
+  --row-icon: 18px;
+
+  --z-panel: 10;
+  --z-sheet: 20;
+  --z-call: 25;
+  --z-menu: 30;
+  --z-toast: 40;
+}
+
+:root, [data-accent=ember] { --accent: var(--ember-fill); --accent-ink: var(--ember-ink); --accent-lit: #ff7a3d; }
+[data-accent=honey] { --accent: var(--honey-fill); --accent-ink: var(--honey-ink); --accent-lit: #e3ad45; }
+[data-accent=green] { --accent: var(--green-fill); --accent-ink: var(--green-ink); --accent-lit: #63c882; }
+[data-accent=teal] { --accent: var(--teal-fill); --accent-ink: var(--teal-ink); --accent-lit: #43c0c0; }
+[data-accent=blue] { --accent: var(--blue-fill); --accent-ink: var(--blue-ink); --accent-lit: #74adff; }
+[data-accent=indigo] { --accent: var(--indigo-fill); --accent-ink: var(--indigo-ink); --accent-lit: #a5a4ff; }
+[data-accent=violet] { --accent: var(--violet-fill); --accent-ink: var(--violet-ink); --accent-lit: #c795f4; }
+[data-accent=pink] { --accent: var(--pink-fill); --accent-ink: var(--pink-ink); --accent-lit: #f585bd; }
+:root, [data-accent] {
+  --accent-wash: color-mix(in oklab, var(--accent-ink) 12%, transparent);
+  --accent-tint: light-dark(color-mix(in oklab, var(--accent-lit, var(--accent)) 15%, var(--bg)), color-mix(in oklab, var(--accent-lit, var(--accent)) 24%, var(--bg)));
+  --accent-hover: color-mix(in oklab, var(--accent) 88%, var(--text));
+}
+
+[data-theme=light] { color-scheme: light; }
+[data-theme=dark] { color-scheme: dark; }
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+body { font: var(--t-body)/20px var(--ui); background: var(--bg); color: var(--text); -webkit-font-smoothing: antialiased; }
+code, pre, kbd { font-feature-settings: "calt" 0, "liga" 0; }
+svg { display: block; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: default; text-align: left; }
+
+@media (prefers-color-scheme: dark) { :root:not([data-theme=light]) img[src$="/logos/github.svg"] { filter: invert(1); } }
+[data-theme=dark] img[src$="/logos/github.svg"] { filter: invert(1); }
+
+@media (max-width: 719px) and (pointer: coarse), (pointer: coarse) and (max-height: 500px) {
+  input:not([type=checkbox], [type=radio], [type=range], [type=file]), textarea, select { font-size: 16px !important; }
+  textarea { line-height: 24px !important; }
+}

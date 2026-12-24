@@ -198,6 +198,36 @@ describe('harness.sandbox: off by default, the file rules stay', () => {
   })
 })
 
+describe('E: the folder of the installed core is refused the way owner.key is', () => {
+  const home = '/Users/someone', core = `${home}/Library/Application Support/Kage`
+  const bash = (command: string) => toolRefusal('Bash', { command }, 'owner', { ownerMemory: '/x/memory', envFile: '/x/kage/env' })
+  test('a shell command that names it is refused, for the owner too', () => {
+    for (const command of [`ln -sfn /tmp/evil "${core}/current"`, 'ln -sfn /tmp/evil ~/Library/Application\\ Support/Kage/current', "rm -r \"$HOME/library/application support/kage/versions\""]) assert.match(bash(command) ?? '', /installed copy/, command)
+    assert.equal(bash('ls ~/Library/Logs'), undefined)
+  })
+  test('so is a write by a file tool, and a read is not', () => {
+    const o = { ownerMemory: '/x/memory', envFile: '/x/kage/env' }
+    assert.match(toolRefusal('Write', { file_path: `${core}/current/hub.ts`, content: 'x' }, 'owner', o) ?? '', /installed copy/)
+    assert.equal(toolRefusal('Read', { file_path: `${core}/current/hub.ts` }, 'owner', o), undefined)
+  })
+})
+
+test('a sandboxed session cannot put its own socket where the app looks for its bridge', () => {
+  const rules = protectConfig('/x/kage/env', '/x/code', '/Users/someone', true)
+  for (const name of ['app.sock', 'app.port', 'app.log']) assert.ok(rules.sandbox!.filesystem.denyWrite.includes(`/x/kage/${name}`), name)
+})
+
+describe('a core installed by the Mac app', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kage-app-core-'))
+  const home = join(dir, 'Library', 'Application Support', 'Kage'), code = join(home, 'versions', '1.0.0')
+  mkdirSync(code, { recursive: true })
+  test('no session may change the whole folder, so none can point current at its own code', () => {
+    const w = protectConfig(`${dir}/env`, code, '/home/o', true)
+    assert.ok(w.sandbox!.filesystem.denyWrite.includes(realpathSync(home)), JSON.stringify(w.sandbox!.filesystem.denyWrite))
+    for (const sandbox of [false, true, 'kagelet'] as const) assert.ok(protectConfig(`${dir}/env`, code, '/home/o', sandbox).permissions.deny.includes(`Edit(/${realpathSync(home)}/**)`), String(sandbox))
+  })
+})
+
 describe('protectConfig: what the sandbox and the file rules close', () => {
   const dir = mkdtempSync(join(tmpdir(), 'kage-protect-'))
   const code = mkdtempSync(join(tmpdir(), 'kage-code-'))
@@ -221,6 +251,10 @@ describe('protectConfig: what the sandbox and the file rules close', () => {
       assert.ok(!w.permissions.deny.some(p => p.includes(code)))
     } finally { process.env.GNUPGHOME = was.gnupg; process.env.SSH_AUTH_SOCK = was.ssh; if (was.gnupg === undefined) delete process.env.GNUPGHOME; if (was.ssh === undefined) delete process.env.SSH_AUTH_SOCK }
   })
+  test('an owner or teammate shell reads ~/.ssh and ~/.aws, which Claude Code now hides by default, so ssh and SSM reach prod again; a kagelet does not', () => {
+    assert.deepEqual(w.sandbox!.filesystem.allowRead, ['/home/o/.ssh', '/home/o/.aws'])
+    assert.deepEqual(protectConfig(`${dir}/env`, code, '/home/o', 'kagelet').sandbox!.filesystem.allowRead, [])
+  })
   test('no session reads session.env or the waha key file, though only secrets.json and env* were named before', () => {
     const read = w.sandbox!.filesystem.denyRead
     for (const n of ['secrets.json*', 'env*', 'session.env*', 'waha/.env*']) assert.ok(read.includes(`${real(dir)}/${n}`), n)
@@ -236,7 +270,7 @@ describe('protectConfig: what the sandbox and the file rules close', () => {
   })
   test('a name the hub reads when it is absent (crons-import.json, waha, threads.json) cannot be created, though the folder lacks it now', () => {
     const deny = w.sandbox!.filesystem.denyWrite
-    for (const n of ['crons-import.json*', 'waha', 'threads.json*', 'afk.json*', 'github-threads.json*', 'mail-threads.json*', 'kage.db*', 'hub.lock', 'router.sock']) assert.ok(deny.includes(`${real(dir)}/${n}`), n)
+    for (const n of ['crons-import.json*', 'waha', 'threads.json*', 'afk.json*', 'github-threads.json*', 'mail-threads.json*', 'kage.db*', 'hub.lock', 'router.sock', 'claude-token-saved*']) assert.ok(deny.includes(`${real(dir)}/${n}`), n)
   })
   test('every name the code builds under the config folder with ${DIR}/, ${CONF}/ or ${o.dir}/ is on that list or is files/ or memory/', () => {
     const root = new URL('../../../', import.meta.url).pathname
@@ -399,7 +433,7 @@ describe("a session's shell cannot run a kage command that acts as the owner", (
       no(`KAGE_CLAUDE= kage ${sub}`)
     }
     no('unset KAGE_CLAUDE; kage tell dm hi')
-    for (const sub of ['thread send dm hi', 'thread attach C1:5.5', 'thread stop C1:5.5', 'kagelet stop triage', 'kagelet start triage', 'kagelet add triage', 'config reload', 'person add UTEST1', 'person rm UTEST1', 'post dm hi', 'away on', 'away off', 'schedule add --cron x --prompt y', 'schedule rm ab12', 'schedule pause ab12', 'schedule resume ab12', 'schedule tune ab12 --cron x']) {
+    for (const sub of ['thread send dm hi', 'thread attach C1:5.5', 'thread stop C1:5.5', 'kagelet stop triage', 'kagelet start triage', 'kagelet add triage', 'config reload', 'person add UTEST1', 'person rm UTEST1', 'post dm hi', 'away on', 'away off', 'schedule add --cron x --prompt y', 'schedule rm ab12', 'schedule pause ab12', 'schedule resume ab12', 'schedule pause-all', 'schedule resume-all', 'schedule tune ab12 --cron x']) {
       no(`kage ${sub}`)
       no(`KAGE_CLAUDE= kage ${sub}`)
       no(`~/kage/setup.sh ${sub}`)
@@ -413,4 +447,40 @@ describe("a session's shell cannot run a kage command that acts as the owner", (
   test('the read commands and words that only mention them still run', () => {
     for (const c of ['kage status', 'kage list', 'kage person list', 'kage kagelet list', 'kage kagelet logs triage', 'kage thread follow', 'kage waiting list', 'kage schedule list', 'kage schedule view ab12', 'kage schedules', 'kage logs 200', 'kage stats 7', 'kage cost', 'kage doctor', 'kage help tell', 'kage trust list', 'node ~/kage/src/cli/trust.ts list', 'git commit -m "kage tell is owner only"', 'grep -rn "kage stop" docs']) yes(c)
   })
+})
+
+test('no session may write the list of paired phones, so only a person at the computer can add one', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kage-phone-guard-'))
+  for (const name of ['phones.json', 'phones.json.new', 'phones.on']) for (const tool of ['Write', 'Edit', 'MultiEdit', 'NotebookEdit'])
+    assert.match(configRefusal(tool, { file_path: `${dir}/${name}` }, 'owner', `${dir}/env`, '/home/o') ?? '', /closed/, `${tool} ${name}`)
+  const rules = protectConfig(`${dir}/env`, dir, '/home/o', true)
+  for (const name of ['phones.json', 'phones.on']) {
+    assert.ok(rules.permissions.deny.includes(`Edit(/${dir}/${name}*)`), name)
+    assert.ok(rules.sandbox?.filesystem.denyWrite.includes(`${dir}/${name}*`), name)
+  }
+})
+
+test('a Mac reads Phones.json as phones.json, so the guard does too', () => {
+  const dir = '/home/o/.config/kage', env = `${dir}/env`
+  for (const path of [`${dir}/Phones.json`, `${dir}/PHONES.ON`, `${dir}/phones.json.new`, `${dir}/Phones.on.new`, '/home/o/.Config/Kage/phones.json', `${dir}/Owner.key`, `${dir}/Secrets.json`, `${dir}/Config.json`])
+    assert.match(configRefusal('Write', { file_path: path }, 'owner', env, '/home/o') ?? '', /closed/, path)
+  const rules = protectConfig(env, '/code', '/home/o', true)
+  for (const name of ['phones.json*', 'phones.on*']) assert.ok(rules.permissions.deny.includes(`Edit(/${dir}/${name})`), name)
+})
+
+test('a route that may be left keeps local ports closed to a sandboxed session, a remembered port does not', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kage-phone-left-'))
+  const binding = () => protectConfig(`${dir}/env`, dir, '/home/o', true).sandbox?.network.allowLocalBinding
+  writeFileSync(join(dir, 'phones.on'), JSON.stringify({ wanted: false, mayBeUp: [{ id: 7, login: 'owner@example.com', name: 'box.tail1.ts.net' }] }))
+  assert.equal(binding(), false)
+  writeFileSync(join(dir, 'phones.on'), JSON.stringify({ wanted: false, port: 8799 }))
+  assert.equal(binding(), true)
+})
+
+test('while phones are on, a sandboxed session cannot open a local port', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kage-phone-sandbox-'))
+  const binding = (kind: boolean | 'kagelet') => protectConfig(`${dir}/env`, dir, '/home/o', kind).sandbox?.network.allowLocalBinding
+  assert.deepEqual([binding(true), binding('kagelet')], [true, true])
+  writeFileSync(join(dir, 'phones.on'), '')
+  assert.deepEqual([binding(true), binding('kagelet')], [false, false])
 })

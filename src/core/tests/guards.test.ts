@@ -1,6 +1,6 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { agentToolRefusal, privateToolRefusal, slackSendRefusal, voiceToolRefusal, mcpToolRefusal, sandboxed } from '../guards.ts'
+import { agentToolRefusal, guestToolRefusal, privateToolRefusal, slackSendRefusal, voiceToolRefusal, mcpToolRefusal, sandboxed } from '../guards.ts'
 
 describe('private sources on a teammate task', () => {
   const MAIL = 'mcp__claude_ai_Gmail__search_threads'
@@ -105,4 +105,15 @@ test('the OS sandbox: unset means teammates, so only a thread the owner did not 
   assert.equal(sandboxed('teammates', true), false)
   assert.equal(sandboxed(true, true), true)
   assert.equal(sandboxed(false, false), false)
+})
+
+describe('a guest in a conversation the owner asked Kage to follow', () => {
+  test('gets the reply tool and nothing else', () => {
+    for (const t of ['mcp__kage__reply', 'mcp__plugin_kage_kage__reply', 'ToolSearch']) assert.equal(guestToolRefusal(t, 'guest'), undefined, t)
+    for (const t of ['Read', 'Grep', 'Glob', 'Bash', 'Edit', 'WebFetch', 'Agent', 'TodoWrite', 'mcp__kage__edit_message', 'mcp__kage__db_read', 'mcp__kage__slack_search', 'mcp__kage__follow_thread', 'mcp__claude_ai_Gmail__search_threads'])
+      assert.match(guestToolRefusal(t, 'guest') ?? '', /only reply/, t)
+  })
+  test('the limit is only for guests', () => {
+    for (const s of ['owner', 'trusted', 'teammate', 'agent', undefined]) assert.equal(guestToolRefusal('Read', s), undefined)
+  })
 })

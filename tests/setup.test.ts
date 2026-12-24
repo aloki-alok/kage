@@ -1,7 +1,7 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
-import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -14,9 +14,9 @@ function world() {
   const dir = join(root, 'code'), conf = join(root, 'conf'), bin = join(root, 'bin'), home = join(root, 'home')
   for (const d of [dir, conf, bin, home, join(dir, 'src', 'cli'), join(dir, 'src', 'core')]) mkdirSync(d, { recursive: true })
   copyFileSync(join(REPO, 'setup.sh'), join(dir, 'setup.sh'))
-  for (const f of ['manifest.ts', 'tailscale.ts', 'config.ts', 'home.ts', 'update.ts', 'voice.ts', 'output.ts', 'setup-flow.ts']) copyFileSync(join(REPO, 'src', 'cli', f), join(dir, 'src', 'cli', f))
+  for (const f of ['manifest.ts', 'config.ts', 'home.ts', 'update.ts', 'voice.ts', 'output.ts', 'setup-flow.ts']) copyFileSync(join(REPO, 'src', 'cli', f), join(dir, 'src', 'cli', f))
   mkdirSync(join(dir, 'src', 'runtime'), { recursive: true })
-  for (const f of ['config-files.ts', 'hub-client.ts', 'owner-key.ts', 'self-update.ts']) copyFileSync(join(REPO, 'src', 'runtime', f), join(dir, 'src', 'runtime', f))
+  for (const f of ['config-files.ts', 'tailscale.ts', 'hub-client.ts', 'owner-key.ts', 'self-update.ts', 'claude-login.ts', 'claude-bin.ts', 'slack-scopes.ts', 'terminal-secret.ts']) copyFileSync(join(REPO, 'src', 'runtime', f), join(dir, 'src', 'runtime', f))
   symlinkSync(join(REPO, 'node_modules'), join(dir, 'node_modules'))
   for (const f of readdirSync(join(REPO, 'src', 'core')).filter(f => f.endsWith('.ts'))) cpSync(join(REPO, 'src', 'core', f), join(dir, 'src', 'core', f))
   const env = join(conf, 'env')
@@ -24,13 +24,13 @@ function world() {
 case "$1" in
   installed) [[ -f "${root}/service-on" ]] ;;
   on|start) touch "${root}/service-on"; sleep 30 >/dev/null 2>&1 & pid=$!
-    [[ -n "\${FAKE_NO_CONNECT:-}" ]] || echo "connected 2026-11-14T00:00:00Z pid $pid as @kagetest" > "${conf}/status" ;;
+    [[ -n "\${FAKE_NO_CONNECT:-}" ]] || echo "\${FAKE_STATE:-connected} 2026-11-14T00:00:00Z pid $pid as @kagetest" > "${conf}/status" ;;
   running) [[ -f "${root}/service-on" ]] ;;
   kind) echo none ;;
 esac
 `)
   exe(join(bin, 'curl'), '#!/bin/sh\ncat >/dev/null\necho \'{"ok":true,"user_id":"UTEST1"}\'\n')
-  exe(join(bin, 'claude'), '#!/bin/sh\necho 1.0.0\n')
+  exe(join(bin, 'claude'), '#!/bin/sh\n[ "$1" = auth ] && { echo "${FAKE_CLAUDE_STATUS:-}"; case "${FAKE_CLAUDE_STATUS:-}" in *\\"loggedIn\\":false*) exit 1 ;; esac; exit 0; }\necho 1.0.0\n')
   for (const b of ['open', 'xdg-open']) exe(join(bin, b), '#!/bin/sh\nexit 0\n')
   const run = (args: string[], stdin: string, extra: Record<string, string> = {}) => new Promise<{ code: number; out: string }>(res => {
     const p = execFile('/bin/bash', [join(dir, 'setup.sh'), ...args], {
@@ -66,11 +66,75 @@ describe('kage setup ends with Kage running and connected, not with a list of st
     assert.deepEqual(JSON.parse(readFileSync(join(w.conf, 'secrets.json'), 'utf8')).slack, { user: 'xoxp-TEST', bot: 'xoxb-TEST', signing: sig })
     assert.match(r.out, /Connected to Slack\. Tag @kagetest/)
   })
+  test('s skips Slack: it saves the name, starts Kage and sends the person to the app', async () => {
+    const w = world()
+    const r = await w.run(['setup'], 'kagetest\ns\n', { FAKE_STATE: 'local' })
+    assert.equal(r.code, 0, r.out)
+    assert.match(r.out, /I am running\. Open the app to talk to me: kage app/)
+    assert.equal(JSON.parse(readFileSync(join(w.conf, 'config.json'), 'utf8')).name, 'kagetest')
+    assert.ok(!existsSync(join(w.conf, 'secrets.json')))
+  })
+  test('with Slack already connected, setup stops before the Slack step, so s cannot be pressed', async () => {
+    const w = world()
+    writeFileSync(join(w.conf, 'status'), `connected x pid ${process.pid} as @kage\n`)
+    const r = await w.run(['setup'], 'kagetest\ns\n')
+    assert.equal(r.code, 0, r.out)
+    assert.match(r.out, /Kage is set up and connected to Slack/)
+    assert.doesNotMatch(r.out, /skips Slack/)
+  })
+  test('s with Slack tokens already saved keeps them and says Kage is connected, not that it failed to start', async () => {
+    const w = world()
+    writeFileSync(join(w.conf, 'config.json'), JSON.stringify({ version: 1 }))
+    writeFileSync(join(w.conf, 'secrets.json'), JSON.stringify({ slack: { app: 'xapp-TEST', user: 'xoxp-TEST', bot: 'xoxb-TEST' } }))
+    const r = await w.run(['setup'], 'kagetest\ns\n')
+    assert.equal(r.code, 0, r.out)
+    assert.match(r.out, /I am running, with the Slack you saved before\./)
+  })
   test('if Slack does not connect in time, it exits non-zero and points at kage doctor', async () => {
     const w = world()
     const r = await w.run(['setup'], ANSWERS, { FAKE_NO_CONNECT: '1' })
     assert.notEqual(r.code, 0)
     assert.match(r.out, /kage doctor/)
+  })
+})
+
+describe('kage setup checks the Claude login Kage will run on', () => {
+  test('signed out, it names the two commands that give Kage its own login', async () => {
+    const r = await world().run(['setup'], ANSWERS, { FAKE_CLAUDE_STATUS: '{"loggedIn":false}' })
+    assert.match(r.out, /Claude Code is signed out, so Kage cannot work\. Run claude setup-token, then kage login/)
+  })
+  test('signed in with claude auth login, it shows the day that login ends', async () => {
+    const r = await world().run(['setup'], ANSWERS, { FAKE_CLAUDE_STATUS: '{"loggedIn":true,"loginExpiresAt":"2099-01-08T16:36:45.991Z"}' })
+    assert.equal(r.code, 0, r.out)
+    assert.match(r.out, /Claude +your Claude login ends on 2099-01-08/)
+  })
+  test('kage login saves the token and the day it was saved, both private, and never prints the token', async () => {
+    const w = world()
+    const r = await w.run(['login'], 'sk-ant-oatTEST123\n')
+    assert.equal(r.code, 0, r.out)
+    assert.equal(JSON.parse(readFileSync(join(w.conf, 'secrets.json'), 'utf8')).claudeToken, 'sk-ant-oatTEST123')
+    for (const f of ['secrets.json', 'claude-token-saved']) assert.equal(statSync(join(w.conf, f)).mode & 0o777, 0o600, f)
+    assert.ok(!r.out.includes('sk-ant-oatTEST123'), 'no token in the output')
+  })
+  test('pasting the same token again keeps the day it was first saved, and a new token starts a new year', async () => {
+    const w = world(), saved = join(w.conf, 'claude-token-saved'), old = '2024-01-01T00:00:00.000Z'
+    assert.equal((await w.run(['login'], 'sk-ant-oatTEST123\n')).code, 0)
+    writeFileSync(saved, old)
+    assert.equal((await w.run(['login'], 'sk-ant-oatTEST123\n')).code, 0)
+    assert.equal(readFileSync(saved, 'utf8'), old)
+    assert.equal((await w.run(['login'], 'sk-ant-oatTEST456\n')).code, 0)
+    assert.notEqual(readFileSync(saved, 'utf8'), old)
+  })
+
+  test('pasting the same token again dates a token whose saved day is missing or unreadable', async () => {
+    const w = world(), saved = join(w.conf, 'claude-token-saved')
+    assert.equal((await w.run(['login'], 'sk-ant-oatTEST123\n')).code, 0)
+    rmSync(saved)
+    assert.equal((await w.run(['login'], 'sk-ant-oatTEST123\n')).code, 0)
+    assert.ok(existsSync(saved))
+    writeFileSync(saved, 'not a day')
+    assert.equal((await w.run(['login'], 'sk-ant-oatTEST123\n')).code, 0)
+    assert.ok(!Number.isNaN(Date.parse(readFileSync(saved, 'utf8'))))
   })
 })
 
@@ -124,7 +188,7 @@ esac
   const r = await w.run(['update'], '')
   return { r, ops: existsSync(ops) ? readFileSync(ops, 'utf8').trim().split('\n').filter(Boolean) : [] }
 }
-const git = (cwd: string, ...a: string[]) => new Promise<void>((res, rej) => execFile('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.test', ...a], { cwd }, e => e ? rej(e) : res()))
+const git = (cwd: string, ...a: string[]) => new Promise<void>((res, rej) => execFile('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.test', ...a], { cwd, env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null' } }, e => e ? rej(e) : res()))
 const touch = (f: string) => writeFileSync(f, '')
 
 describe('kage update moves the code and leaves the restart to the hub', () => {
@@ -169,6 +233,26 @@ describe('kage update says what is new in plain words', () => {
     assert.match(r.out, /Fixed\n  · An empty list pastes cleanly\n/)
     assert.doesNotMatch(r.out, /refactor|one table|words|#408|\x1b\[/)
     assert.match(r.out, /I'm not running\. Start me: kage start/)
+  })
+})
+
+describe('kage update works when the install is a git worktree, whose .git is a file', () => {
+  test('it updates instead of saying the install is not a git checkout', async () => {
+    const w = world()
+    const origin = join(w.root, 'origin.git'), other = join(w.root, 'other')
+    await git(w.dir, 'init', '-q', '-b', 'main', '--separate-git-dir', join(w.root, 'repo.git'))
+    assert.ok(statSync(join(w.dir, '.git')).isFile())
+    await git(w.dir, 'add', '-A')
+    await git(w.dir, 'commit', '-qm', 'base')
+    await git(w.root, 'clone', '-q', '--bare', w.dir, origin)
+    await git(w.dir, 'remote', 'add', 'origin', origin)
+    await git(w.dir, 'fetch', '-q', 'origin')
+    await git(w.root, 'clone', '-q', origin, other)
+    await git(other, 'commit', '-q', '--allow-empty', '-m', 'fix: a newer thing')
+    await git(other, 'push', '-q', 'origin', 'main')
+    const r = await w.run(['update'], '')
+    assert.equal(r.code, 0, r.out)
+    assert.match(r.out, /✦ Got the new version\./)
   })
 })
 

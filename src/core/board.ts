@@ -1,5 +1,9 @@
 import { startsLine, type Starts } from './boots.ts'
-import { CRON_RECURRING_TTL, cronJobsFromTranscript, nextRun, type Schedule } from './cron.ts'
+import { CRON_RECURRING_TTL, REPLY, cadence, lastDay, cronJobsFromTranscript, nextRun, promptPreview, type Schedule } from './cron.ts'
+import { HEARD_BY_SIRI, PASSED_ON, TYPED_BY_OWNER } from './task.ts'
+import { jobLane } from './conversations.ts'
+import type { ThreadMetaTable } from './thread-meta.ts'
+import { triggerLine, type JobState } from './tripwire.ts'
 
 export type Live = {
   live: { key: string; state: 'busy' | 'asking' | 'starting' | 'watching' | 'quiet'; quietMs: number }[]
@@ -35,12 +39,16 @@ export type State = 'asking' | 'working' | 'starting' | 'watching' | 'queued' | 
 export type Row = { key: string; place: string; connector: string; state: State; label: string; ageMs: number; next?: number; topic?: string }
 export const FOLDED = '+ended'
 
-const ASKER = /^(Task from [^:\n]{1,60}|Teammate task \([^)\n]{0,120}\)|Scheduled check[^:\n]{0,60}|[A-Z][^:\n]{0,40} task[^:\n]{0,60}):\s*/
-const PREAMBLE = /^(Scheduled run of job|Tripwire of job|This job started a new session|Job \w+ woke)\b|^(Before|After|Context):|^<\//
+const ASKER = new RegExp(String.raw`^(Task from [^:\n]{1,60}|${TYPED_BY_OWNER}|${PASSED_ON.slice(0, -2)}|Teammate task \([^)\n]{0,120}\)|Scheduled check[^:\n]{0,60}|[A-Z][^:\n]{0,40} task[^:\n]{0,60}):\s*`)
+const PREAMBLE = /^(Scheduled run of job|Tripwire of job|This job started a new session|This thread grew long|Job \w+ woke)\b|^(Before|After|Context):|^<\//
+const wordsOf = (text: string) => text.replace(ASKER, '').replace(HEARD_BY_SIRI, '').replace(/<@[A-Z0-9]+>/g, '').split(/\s+/).filter(Boolean).slice(0, 6)
 export function topicOf(firstAsk: string): string | undefined {
-  const body = firstAsk.replace(/^<channel[^>]*>\s*/, '').split('\n').map(l => l.trim()).find(l => l && !l.startsWith('>') && !PREAMBLE.test(l))
-  const words = body?.replace(ASKER, '').replace(/<@[A-Z0-9]+>/g, '').split(/\s+/).filter(Boolean).slice(0, 6)
-  return words?.length ? words.join(' ') : undefined
+  const lines = firstAsk.replace(/^<channel[^>]*>\s*/, '').split('\n').map(l => l.trim())
+  const body = lines.find(l => l && !l.startsWith('>') && !PREAMBLE.test(l))
+  const words = body ? wordsOf(body) : []
+  if (words.length >= 3) return words.join(' ')
+  const quoted = lines.flatMap(l => { const m = /^>\s*(?:\[[^\]]+\]\s*)?(.*)$/.exec(l); return m && m[1] ? [m[1]] : [] }).map(wordsOf).find(w => w.length >= 3)
+  return quoted?.join(' ') ?? (words.length ? words.join(' ') : undefined)
 }
 
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR
@@ -48,11 +56,26 @@ const ORDER: State[] = ['asking', 'working', 'starting', 'watching', 'queued', '
 const LABEL: Record<State, string> = { asking: 'asks you', working: 'working', starting: 'starting', watching: 'watching', queued: 'queued', held: 'in terminal', quiet: 'quiet', closed: 'closed' }
 const FROM_HUB = { busy: 'working', asking: 'asking', starting: 'starting', watching: 'watching', quiet: 'quiet' } as const
 
-export function boardRows(known: Known[], live: Live | undefined, activity: Map<string, number>, next: Map<string, number>, now: number, showEnded = false): { rows: Row[] } {
+function hubStates(live: Live | undefined) {
   const hub = new Map<string, { state: State; quietMs?: number }>()
   for (const l of live?.live ?? []) hub.set(l.key, { state: FROM_HUB[l.state], quietMs: l.quietMs })
-  for (const k of live?.waiting ?? []) hub.set(k, { state: 'queued' })
-  for (const k of live?.held ?? []) hub.set(k, { state: 'held' })
+  for (const k of live?.waiting ?? []) hub.set(k, { state: 'queued', quietMs: hub.get(k)?.quietMs })
+  for (const k of live?.held ?? []) hub.set(k, { state: 'held', quietMs: hub.get(k)?.quietMs })
+  return hub
+}
+
+export function threadRows(saved: { key: string; place: string; connector: string | null; lastSeen: number | null; topic?: string | null }[], live: Live, topicOf: (key: string) => string | undefined = () => undefined, meta: ThreadMetaTable = {}, previewOf: (key: string) => { preview: string; replyAt: number } | undefined = () => undefined, failedOf: (key: string) => boolean | undefined = () => undefined) {
+  const hub = hubStates(live)
+  return saved.map(({ key, place, connector, lastSeen, topic: stored }) => {
+    const topic = stored ?? topicOf(key)
+    const ageMs = hub.get(key)?.quietMs
+    const preview = previewOf(key)
+    return { key, place, connector: connector ?? 'slack', state: hub.get(key)?.state ?? 'closed', lastSeen, ...ageMs !== undefined && { ageMs }, ...topic && { topic }, ...preview, ...(failedOf(key) && { failed: true as const }), ...meta[key] }
+  })
+}
+
+export function boardRows(known: Known[], live: Live | undefined, activity: Map<string, number>, next: Map<string, number>, now: number, showEnded = false): { rows: Row[] } {
+  const hub = hubStates(live)
   const rows: Row[] = []
   for (const k of known) {
     const h = hub.get(k.key)
@@ -88,6 +111,36 @@ export function whenLabel(t: number | undefined, now: number): string {
   if (t === undefined) return '-'
   const d = new Date(t)
   return d.toDateString() === new Date(now).toDateString() ? hhmm(d) : `${DAYS[d.getDay()]} ${hhmm(d)}`
+}
+
+const dayLabel = (at: number) => new Date(at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+
+export function checkIssue(state: JobState | undefined, recurring: boolean) {
+  if (state?.appRetry) {
+    const { after, attempts } = state.appRetry
+    if (recurring) return { kind: 'undelivered', message: 'App delivery failed. Will try at the next run.', attempts }
+    return after ? { kind: 'retrying', message: 'App delivery failed. Retrying.', attempts, after }
+      : { kind: 'undelivered', message: 'App delivery failed. Run the check again.', attempts }
+  }
+  if (state?.refused) return { kind: 'probe-refused', message: 'Probe stopped. Review its permissions and files.' }
+  if (state?.fails) return { kind: 'probe-failed', message: 'Probe failed.', attempts: state.fails }
+  if (state?.undelivered || state?.blocked) return { kind: 'undelivered', message: 'The check could not reach its chat.' }
+  if (state?.pending) return { kind: 'notice-pending', message: 'A notice is waiting for delivery.' }
+}
+
+export function scheduleRows(active: Schedule[], pausedJobs: Schedule[], missing: ReadonlyMap<string, string[]>, placeOf: (key: string) => string, now: number, runningKeys?: ReadonlySet<string>) {
+  const jobs = [...active.map(job => ({ job, paused: false })), ...pausedJobs.map(job => ({ job, paused: true }))]
+  return jobs.map(({ job, paused }) => {
+    const next = paused || job.cron === REPLY ? undefined : nextRun(job.cron, new Date(now), 8 * DAY)
+    const when = paused ? `${cadence(job.cron)}, paused (kage schedule resume ${job.id})` : job.cron === REPLY
+      ? `${cadence(job.cron)}, until ${job.ends ? dayLabel(job.ends) : 'cancelled'}`
+      : `${cadence(job.cron)}${job.recurring ? '' : ', once'}${next ? `, next ${whenLabel(next.getTime(), now)}` : ''}${job.recurring ? `, ${job.ends ? `until ${lastDay(job.ends)}` : 'no end'}` : ''}`
+    return {
+      id: job.id, paused, place: placeOf(job.key), key: job.key, fromOwner: job.fromOwner, recurring: job.recurring,
+      when, next: next?.toISOString() ?? null, model: job.model ?? null, trigger: job.trigger ? triggerLine(job.trigger) : null,
+      blocked: missing.get(job.id) ?? [], prompt: promptPreview(job.prompt), ...(runningKeys?.has(jobLane(job.key, job.id)) && { running: true as const }),
+    }
+  })
 }
 
 export function watchingNext(lines: string[], now: number): number | undefined {

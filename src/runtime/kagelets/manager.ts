@@ -6,14 +6,14 @@ import { ALL, kageletTier } from '../../core/access.ts'
 import { objectiveOf } from '../../core/objective.ts'
 import type { Store } from '../store.ts'
 import type { Ledgers } from '../ledger.ts'
-import { folderFree, hasKagelet, jobPath, pauseKagelet, readKagelets, writeJob } from './files.ts'
+import { archiveKagelet, folderFree, hasKagelet, jobPath, pauseKagelet, readKagelets, writeJob } from './files.ts'
 
 const READ_COMMANDS = 'db-read-commands'
 const OLD_READ_COMMAND = 'db-read-command'
 const STANDING = 'standing-approvals'
 const commands = (store: Pick<Store, 'load'>) => (store.load(READ_COMMANDS) ?? {}) as Record<string, string>
 export const readCommand = (envCommand: string | undefined, store: Pick<Store, 'load'>, kagelet: string) =>
-  envCommand || commands(store)[kagelet] || (store.load(OLD_READ_COMMAND) as string | undefined)
+  commands(store)[kagelet] || envCommand || (store.load(OLD_READ_COMMAND) as string | undefined)
 const standings = (store: Pick<Store, 'load'>) => (store.load(STANDING) ?? {}) as Standing
 
 const OWNERS_HOME = 'owners'
@@ -25,8 +25,11 @@ type Options = { dir: string; max: number; ledgers: { text(name: 'runs' | 'costs
   measures?: { approved: (name: string) => string | undefined; approve: (name: string, command: string) => string | undefined; forget: (name: string) => void }
   openHome?: (owners: string[], name: string) => Promise<string>
   ownersMax?: number
+  routes?: () => Record<string, string>
 }
 type Had = Kagelet | undefined
+type Act = 'run' | 'archive' | 'restore'
+type Acted = { text: string } | { refused: string }
 type Refuse = (why: string) => string
 
 export function kageletManager(o: Options) {
@@ -34,6 +37,7 @@ export function kageletManager(o: Options) {
   return {
     list: (now: number) => list(o, now),
     manage: (a: Manage, now: number, ask?: AskOwner) => manage(o, a, now, ask),
+    act: (action: Act, name: string, now: number) => act(o, action, name, now),
   }
 }
 
@@ -66,14 +70,23 @@ async function manage(o: Options, a: Manage, now: number, ask?: AskOwner): Promi
     o.sync(now)
     return `removed ${a.name}: its file and its schedule are gone.`
   }
-  if (a.action === 'run') {
-    const r = rows(o, now).find(x => x.name === a.name)!
-    if (r.state !== 'runs') return `${a.name} does not run now: it is ${r.state === 'paused' ? 'paused. Resume it first' : `broken (${r.error})`}.`
-    if (!r.cron && r.after) return `${a.name} runs only after ${r.after}: run ${r.after} now, and ${a.name} runs when it ends.`
-    o.sync(now)
-    return o.runNow(`kagelet-${a.name}`, now) ?? `${a.name} is running now. Its report shows in the list when it ends.`
-  }
+  if (a.action === 'run') { const r = act(o, 'run', a.name, now); return 'text' in r ? r.text : r.refused }
   return save(o, a, now, ask)
+}
+
+function act(o: Options, action: Act, name: string, now: number): Acted {
+  if (!NAME.test(name) || !hasKagelet(o.dir, name)) return { refused: `There is no kagelet named "${name}".` }
+  if (action !== 'run') {
+    const text = archiveKagelet(o.dir, name, action === 'archive', now)
+    o.sync(now)
+    return { text }
+  }
+  const r = rows(o, now).find(x => x.name === name)
+  if (!r) return { refused: `${name} is archived. Restore it first.` }
+  if (r.state !== 'runs') return { refused: `${name} does not run now: it is ${r.state === 'paused' ? 'paused. Resume it first' : `broken (${r.error})`}.` }
+  if (!r.cron && r.after) return { refused: `${name} runs only after ${r.after}: run ${r.after} now, and ${name} runs when it ends.` }
+  o.sync(now)
+  return { text: o.runNow(`kagelet-${name}`, now) ?? `${name} is running now. Its report shows in the list when it ends.` }
 }
 
 function revoke(o: Options, tool: string, now: number): string {
@@ -159,19 +172,20 @@ type Shape = { by: Kagelet['by']; model: string; modelWhy: string; goal: Kagelet
 
 function fileText(a: Manage, { by, model, modelWhy, goal, had }: Shape, approved: boolean, standing: string[] = []) {
   const tools = a.tools ?? []
-  return kageletFile({ thread: a.thread ?? '', schedule: a.schedule ?? '', ...(a.after && { after: a.after }), tools, job: a.job ?? '', by, why: a.why ?? '', model, modelWhy, paused: !!had?.paused, ...(had?.resumed !== undefined && { resumed: had.resumed }), approved, standing, ...(goal && { objective: goal }), ...(had?.allow && { allow: had.allow }), ...((a.people ?? had?.people) && { people: a.people ?? had!.people }), ...((a.owners ?? had?.owners) && { owners: a.owners ?? had!.owners }) })
+  return kageletFile({ thread: a.thread ?? '', schedule: a.schedule ?? '', ...(a.after && { after: a.after }), tools, job: a.job ?? '', by, why: a.why ?? '', model, modelWhy, paused: !!had?.paused, ...(had?.resumed !== undefined && { resumed: had.resumed }), ...(had?.archived !== undefined && { archived: had.archived }), approved, standing, ...(goal && { objective: goal }), ...(had?.allow && { allow: had.allow }), ...((a.people ?? had?.people) && { people: a.people ?? had!.people }), ...((a.owners ?? had?.owners) && { owners: a.owners ?? had!.owners }) })
 }
 
 function readCommandOf(o: Options, a: Manage, tools: string[], refuse: Refuse): { command?: string } | string {
-  let command: string | undefined
-  if (tools.includes(DB_READ) && !o.envCommand) {
-    const known = [...new Set([...Object.values(commands(o.store)), o.store.load(OLD_READ_COMMAND) as string | undefined].filter((c): c is string => !!c))]
-    command = a.read_command?.trim() || commands(o.store)[a.name] || (known.length === 1 ? known[0] : undefined)
-    if (!known.length) return refuse(`${DB_READ} reads through the install's read command, and none is set: the owner sets kagelets.dbRead.command`)
-    if (!command) return refuse(`${DB_READ}: pass read_command, one of the install's read commands`)
-    if (!known.includes(command)) return refuse(`a kagelet never gets a read command the install does not already have: the owner sets kagelets.dbRead.command`)
-  }
-  return { command }
+  if (!tools.includes(DB_READ)) return {}
+  const routes = o.routes?.() ?? {}, own = commands(o.store)[a.name], named = a.read_command?.trim()
+  const command = named && Object.hasOwn(routes, named) ? routes[named] : named
+  const approved = [...Object.values(commands(o.store)), o.store.load(OLD_READ_COMMAND) as string | undefined].filter((c): c is string => !!c)
+  const known = [...new Set([o.envCommand, ...Object.values(routes), ...approved].filter((c): c is string => !!c))]
+  if (!known.length) return refuse(`${DB_READ} reads through the install's read command, and none is set: the owner sets kagelets.dbRead.command`)
+  if (command) return known.includes(command) ? { command } : refuse(`a kagelet never gets a read command the install does not already have: the owner sets kagelets.dbRead.command or a dbRead.routes route`)
+  if (own || o.envCommand) return {}
+  const only = [...new Set(approved)]
+  return only.length === 1 ? { command: only[0] } : refuse(`${DB_READ}: pass read_command, one of the install's read commands or a dbRead.routes name`)
 }
 
 function grantPlan(o: Options, a: Manage, tools: string[], had: Had, fresh: string[], measure: string | undefined) {

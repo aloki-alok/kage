@@ -4,7 +4,7 @@ import type { ProbeArg } from './probe-jobs.ts'
 
 export type Verdict = { type: 'verdict'; request_id: string; behavior: 'allow' | 'deny' }
 export type ToSession = Task | Verdict
-export type ChannelReply = { type: 'mail' | 'wa' | 'voice' | 'sms' | 'gh'; text: string }
+export type ChannelReply = { type: 'mail' | 'wa' | 'voice' | 'sms' | 'gh' | 'ghtag'; text: string }
 
 export type FromSession =
   | { type: 'board' }
@@ -16,7 +16,7 @@ export type FromSession =
   | { type: 'callcode' }
   | { type: 'stop'; key: string }
   | { type: 'kagelet'; action: PanelAction; name: string }
-  | { type: 'tell'; key: string; text: string }
+  | { type: 'tell' | 'discuss'; key: string; text: string; files?: string; via?: 'app' }
   | { type: 'say'; text: string; channel?: string; thread_ts?: string }
   | { type: 'away'; back?: true; until?: string; minutes?: number; note?: string }
   | { type: 'job'; action: string; key?: string; id?: string; spec?: object; change?: object }
@@ -24,6 +24,7 @@ export type FromSession =
   | { type: 'hold'; key: string; pid: number }
   | { type: 'hello'; key: string; linkToken: string }
   | { type: 'permission'; id: string }
+  | { type: 'note'; text: string }
   | ChannelReply
   | { type: 'schedule'; id: string; cron: string; prompt: string; recurring: boolean; lane?: boolean; model?: string; probe?: ProbeArg; shadow?: { of: string; live: string } }
   | { type: 'unschedule'; id: string }

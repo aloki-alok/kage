@@ -1,0 +1,17 @@
+.voices { border: 0; margin: 0; padding: 0; min-width: 0; width: 100%; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(156px, 100%), 1fr)); gap: var(--s-2); }
+.legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.card { position: relative; min-width: 0; border-radius: var(--r-sm); box-shadow: inset 0 0 0 1px var(--edge); transition: background-color 150ms var(--ease), box-shadow 150ms var(--ease); }
+.card:has(input:checked) { background: var(--fill-strong); box-shadow: inset 0 0 0 1.5px var(--text); }
+.card:has(input:focus-visible) { outline: 2px solid var(--ring); outline-offset: 2px; }
+.pick { display: grid; gap: 1px; min-height: 56px; align-content: center; padding: var(--s-2) 48px var(--s-2) var(--s-3); cursor: pointer; }
+.pick input { position: absolute; opacity: 0; pointer-events: none; }
+.pick b { font: 500 var(--t-body)/20px var(--ui); color: var(--text); }
+.pick span { font: 400 var(--t-sm)/16px var(--ui); color: var(--text-3); }
+.hear { position: absolute; right: 6px; top: 50%; width: 36px; height: 36px; margin-top: -18px; border-radius: var(--r-full); display: grid; place-items: center; color: var(--text-2); background: var(--fill); transition: background-color 150ms var(--ease), transform 100ms var(--ease); }
+.hear:active { transform: scale(0.94); }
+.hear:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.hear[aria-busy=true] { animation: wait 900ms ease-in-out infinite alternate; }
+@keyframes wait { to { opacity: 0.4; } }
+@media (hover: hover) and (pointer: fine) { .hear:hover { background: var(--fill-strong); color: var(--text); } .card:hover { background: var(--fill); } .card:has(input:checked):hover { background: var(--fill-strong); } }
+@media (prefers-reduced-motion: reduce) { .hear[aria-busy=true] { animation: none; opacity: 0.6; } .hear:active { transform: none; } }
+@media (pointer: coarse) { .hear::after { content: ""; position: absolute; inset: -4px; } }

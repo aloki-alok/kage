@@ -1,0 +1,17 @@
+.cast { position: relative; display: inline-block; line-height: 1; white-space: nowrap; font-family: var(--pixel); font-weight: 400; color: var(--text); }
+.cast[data-size=word] { font-size: 22px; }
+.cast[data-size=message] { font-size: 11px; }
+.cast[data-size=hello] { font-size: 33px; }
+.cast[data-size=glyph] { font-size: 44px; }
+.cast[data-size=hero] { font-size: 77px; }
+.cast[data-size=name] { font-size: 55px; }
+.cast[data-size=party] { font-size: 55px; letter-spacing: -0.02em; }
+
+.shadow {
+  position: absolute; left: 0; top: 0; pointer-events: none;
+  transform-origin: 0 82%;
+  transform: scaleY(calc(-1 * var(--len, 0.4))) skewX(calc(-1 * var(--skew, 56deg)));
+  opacity: var(--sop, 0.32);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 10%, var(--mask) 92%);
+  mask-image: linear-gradient(to bottom, transparent 10%, var(--mask) 92%);
+}

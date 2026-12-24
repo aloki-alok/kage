@@ -13,8 +13,9 @@ export const CAP_PAUSE = 'paused: it spent'
 
 const reportText =(r: Report) => r.needs ? `needs: ${r.needs} (${r.summary})` : r.summary
 
-export type PanelAction = 'run' | 'pause' | 'resume' | 'remove' | 'revoke' | 'unhold'
+export type PanelAction = 'run' | 'pause' | 'resume' | 'remove' | 'revoke' | 'unhold' | 'archive' | 'restore'
 export const PANEL_KEYS: Record<string, PanelAction> = { r: 'run', p: 'pause', u: 'resume', x: 'remove', v: 'revoke', h: 'unhold' }
+export const OWNER_KAGELET_ACTIONS: PanelAction[] = [...Object.values(PANEL_KEYS), 'archive', 'restore']
 
 export function actionLine(r: { type?: string; text?: string; refused?: string } | undefined, up: boolean) {
   if (r?.type !== 'kagelet') r = undefined

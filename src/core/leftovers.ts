@@ -22,9 +22,9 @@ export function leftoverLines(procs: Proc[], containers: Container[], own: numbe
   const lines: Line[] = []
   for (const p of procs) {
     const why = own.includes(p.pid) ? undefined : leftoverProcess(p)
-    if (why) lines.push({ kind: 'note', text: `leftover process ${p.pid} (${Math.round(p.cpu)}% CPU, up ${age(p.ageSec)}): ${why}. ${short(p.command)}. Stop it: kill ${p.pid}` })
+    if (why) lines.push({ kind: 'note', text: `leftover process ${p.pid} (${Math.round(p.cpu)}% CPU, up ${age(p.ageSec)}): ${why}. ${short(p.command)}. Stop it: kill ${p.pid}`, app: { say: 'A program left from an earlier task is still running and slows this computer. Restart the computer to clear it.' } })
   }
-  for (const c of containers.filter(crashLooping)) lines.push({ kind: 'note', text: `container ${c.name} restarted ${c.restarts} times, last within the hour: it looks stuck in a crash loop. Stop it: ${c.engine} stop ${c.name}` })
+  for (const c of containers.filter(crashLooping)) lines.push({ kind: 'note', text: `container ${c.name} restarted ${c.restarts} times, last within the hour: it looks stuck in a crash loop. Stop it: ${c.engine} stop ${c.name}`, app: { say: `A container named ${c.name} keeps restarting and slows this computer.` } })
   return lines
 }
 

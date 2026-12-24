@@ -6,6 +6,8 @@ import { z } from 'zod'
 import { connect, type Socket } from 'node:net'
 import { dirname } from 'node:path'
 import { load } from '../src/hub/config.ts'
+import { paneSlack } from '../src/connectors/slack/pane.ts'
+import { LOCAL_OWNER } from '../src/core/slack-setup.ts'
 import { log } from '../src/runtime/log.ts'
 import type { ToSession } from '../src/runtime/protocol.ts'
 import { withoutInvisible } from '../src/core/gate.ts'
@@ -24,8 +26,11 @@ if (!THREAD) {
   await new Promise(() => {})
 }
 
-const { ENV_FILE, Title, TRUSTED_APPS, config, bot, user } = load()
+const { ENV_FILE, Title, TRUSTED_APPS, config, slack: setup, liveClients } = load()
 const HUB = hubFiles(dirname(ENV_FILE)), SOCK = HUB.sock
+const note = (text: string) => !!router?.writable && (router.write(JSON.stringify({ type: 'note', text }) + '\n'), true)
+const pane = paneSlack({ dir: dirname(ENV_FILE), db: HUB.db, setup, keep: note, live: fetch => liveClients(() => undefined, fetch) })
+const { bot, user } = pane, off = pane.off()
 process.on('unhandledRejection', e => log('unhandled', e))
 
 let botDm = ''
@@ -41,8 +46,9 @@ const turn = paneTurn({
 let ownerId = ''
 const kage = sessionTools({
   title: Title, bot, user, owner: () => ownerId, botDm: () => botDm, dir: dirname(ENV_FILE), ledgers: openLedgers(dirname(ENV_FILE)),
-  memory: memoryDirs(process.env.HOME!, ENV_FILE, config.harness),
+  memory: memoryDirs(process.env.HOME!, ENV_FILE, config.harness), ownerChannel: () => pane.off() ? undefined : config.owner?.channel,
   turnSender: turn.sender,
+  slack: !off, appHolds: pane.off, appLater: () => {},
   foreignAgents: () => asksOtherAgents(config) ? [] : foreignAgentTags(TRUSTED_APPS, ownerId),
   send: m => { if (!router?.writable) return false; router.write(JSON.stringify(m) + '\n') },
   schedules: {
@@ -122,6 +128,7 @@ function link() {
 }
 
 mcp.oninitialized = () => {
+  if (off) { ownerId = LOCAL_OWNER; botDm = pane.dm(); return link() }
   user.auth.test().then(async me => {
     ownerId = me.user_id!
     botDm = (await bot.conversations.open({ users: me.user_id! })).channel!.id!

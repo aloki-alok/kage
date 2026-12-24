@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+export GIT_CONFIG_GLOBAL=/dev/null
 say() { printf '\n== %s\n' "$*"; }
 die() { printf 'upgrade drill FAILED: %s\n' "$*" >&2; exit 1; }
 

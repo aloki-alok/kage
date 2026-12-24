@@ -1,6 +1,6 @@
 import { dirname } from 'node:path'
 
-export const ownerOnlyTool = (tool: string) => /^mcp__.*(gmail|google_drive|google_calendar|granola|fireflies|kage_?_(browser|computer)_|kage_?_slack_(search|read)$)/i.test(tool)
+export const ownerOnlyTool = (tool: string) => /^mcp__.*(gmail|google_drive|google_calendar|calendar_upcoming|granola|fireflies|kage_?_(browser|computer)_|kage_?_slack_(search|read)$)/i.test(tool)
 export function privateToolRefusal(tool: string, sender: string | undefined): string | undefined {
   if (!ownerOnlyTool(tool) || sender === 'owner' || sender === 'trusted') return undefined
   return `${tool} reads the owner's private data, and this task did not come from the owner. Reply that this needs the owner, and stop.`
@@ -13,10 +13,14 @@ export function mcpToolRefusal(tool: string, sender: string | undefined, shared:
   if (shared.some(p => tool.startsWith(p))) return undefined
   return `${tool} is not among the tools the owner shares with other people's tasks (sharedTools). Reply that this needs the owner, and stop.`
 }
-const VOICE_OK = new Set(['mcp__kage__reply', 'mcp__plugin_kage_kage__reply', 'ToolSearch'])
+const REPLY_ONLY = new Set(['mcp__kage__reply', 'mcp__plugin_kage_kage__reply', 'ToolSearch'])
 export function voiceToolRefusal(tool: string, sender: string | undefined): string | undefined {
-  if (sender !== 'voice' || VOICE_OK.has(tool)) return undefined
+  if (sender !== 'voice' || REPLY_ONLY.has(tool)) return undefined
   return `${tool} is not allowed on a voice call: anyone may be talking. Answer from what you know, or say you will check with the owner.`
+}
+export function guestToolRefusal(tool: string, sender: string | undefined): string | undefined {
+  if (sender !== 'guest' || REPLY_ONLY.has(tool)) return undefined
+  return `${tool} is not allowed here: the person who wrote is not one of the owner's people, so this task may only reply. If the answer needs more, ask the owner with reply private=true and waiting_on set to owner.`
 }
 const AGENT_OK = new Set(['Read', 'Grep', 'Glob', 'ToolSearch', 'TodoWrite',
   'mcp__kage__reply', 'mcp__kage__edit_message', 'mcp__plugin_kage_kage__reply', 'mcp__plugin_kage_kage__edit_message'])
@@ -31,7 +35,7 @@ export function agentToolRefusal(tool: string, sender: string | undefined): stri
 const SLACK_SEND = /^mcp__[^_]*.*slack.*__.*(send|post|schedule|reply|add_message)/i
 export function slackSendRefusal(tool: string): string | undefined {
   if (!SLACK_SEND.test(tool) || /draft/i.test(tool)) return undefined
-  return `${tool} posts as the owner with no sign of Kage. Use the reply tool for this thread, or message_people to tell someone else.`
+  return `${tool} posts as the owner with no sign of Kage. Use the reply tool for this thread, message_people to tell someone else, or post_as_owner for a place the owner named.`
 }
 export const memoryDirs = (home: string, envFile: string, harness: { memory?: string | null; ownerMemory?: string | null } = {}) => ({
   own: harness.memory || `${dirname(envFile)}/memory`,

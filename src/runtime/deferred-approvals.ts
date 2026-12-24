@@ -57,6 +57,8 @@ export function deferredApprovals(store: Saved, heard: (v: CardVerdict) => void 
       const open = Object.values(r).filter(w => w.key === key && w.yes === undefined)
       return open.some(w => same(w, key, tool, input)) ? 'same' : open.length >= OPEN_PER_KEY ? 'full' : undefined
     },
+    open: (now: number) => Object.entries(rows()).filter(([, w]) => w.yes === undefined && now - w.at < CARD_TTL).sort(([, a], [, b]) => a.at - b.at)
+      .map(([id, w]) => ({ id, key: w.key, tool: w.tool, input: w.input, at: w.at })),
     pending: (key: string, now: number) => Object.values(rows()).some(w => w.key === key && w.yes === undefined && now - w.at < CARD_TTL),
     deniedAt(key: string, tool: string, input: Record<string, unknown>, now: number): number | undefined {
       return holds(now)[holdKey(key, tool, input)]
@@ -86,4 +88,15 @@ export function answerDeferred(a: ReturnType<typeof deferredApprovals>, send: (k
   send(c.key, { ...c.task, content: `Approval answer: ${text}` })
   if (behavior === 'allow') always?.(c)
   return true
+}
+
+type LiveApproval = { id: string; key: string; tool: string; input: Record<string, unknown>; at: number }
+
+export function liveApprovals() {
+  const waiting = new Map<string, LiveApproval>()
+  return {
+    add(card: LiveApproval) { waiting.set(card.id, card) },
+    drop(id: string) { waiting.delete(id) },
+    open: () => [...waiting.values()].sort((a, b) => a.at - b.at),
+  }
 }

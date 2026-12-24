@@ -19,9 +19,10 @@ test('a fresh install with no boots file runs every check and fails with its fix
   const { dir, status, lines } = doctor()
   assert.equal(status, 1)
   assert.ok(lines.every(l => /^(ok {4}|FAIL {2}|note {2})/.test(l)), lines.join('\n'))
-  assert.ok(lines.includes(`FAIL  tokens: no settings in ${dir}. Run kage slack app, then kage slack save`))
+  assert.ok(lines.includes(`FAIL  no settings in ${dir} yet. Open the Kage app, or run kage setup`))
   assert.ok(lines.includes('FAIL  not running: kage start'))
-  assert.ok(lines.at(-1)!.startsWith('FAIL  not connected to Slack yet') || lines.some(l => l.startsWith('FAIL  not connected to Slack yet')), 'the last checks ran')
+  assert.equal(lines.filter(l => /^FAIL.*not running/.test(l)).length, 1, 'said once')
+  assert.ok(lines.some(l => l.includes('runners: ')), 'the last checks ran')
   assert.ok(!lines.some(l => l.startsWith('All good')))
 })
 
@@ -35,5 +36,6 @@ test('planned starts add no note, and a crash in the boots file is named (#255)'
 
 test('a stale status file whose pid is gone is not connected', () => {
   const { lines } = doctor({ status: 'connected 2026-01-01T00:00:00Z pid 999999 as @kage\n' })
-  assert.ok(lines.some(l => l.startsWith('FAIL  not connected to Slack yet')))
+  assert.ok(lines.includes('FAIL  not running: kage start'), lines.join('\n'))
+  assert.ok(!lines.some(l => /^ok.*(connected|Slack|runs Kage)/.test(l)), lines.join('\n'))
 })

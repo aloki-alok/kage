@@ -1,0 +1,2 @@
+.label { font: 600 var(--t-body)/20px var(--ui); color: var(--text); display: flex; justify-content: space-between; gap: 12px; }
+.aside { font: 400 var(--t-sm)/16px var(--ui); font-variant-numeric: tabular-nums; flex: none; }

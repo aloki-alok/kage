@@ -19,7 +19,7 @@ test('with no connector set up, every connector stays off, and replay reaches on
   const c = startConnectors({ secrets: {} as Options['secrets'], conn: {}, store, slack, bot: {} as Options['bot'], ping: async () => true, say: async t => { said.push(t); return true },
     ownerAnswer: () => {}, NAME: 'Kage', CODE: dir, DIR: dir, d, inbox: { take: () => true, handled: () => {}, has: () => false }, emails: [],
     deliver: () => 'sent', placeOf: k => k, failed: () => {}, schedules: { add: () => {}, remove: () => {}, wake: () => {} } as unknown as Options['schedules'],
-    event: () => {}, ledgers: openLedgers(dir), tripwires: {}, posted: () => {}, cardOpen: () => false })
+    event: () => {}, ledgers: openLedgers(dir), tripwires: {}, posted: () => {}, cardOpen: () => false, off: () => false, appChat: () => ({ key: 'mac:x' }) })
   assert.deepEqual([c.github, c.meeting, c.email, c.voice, c.siri, c.whatsapp, c.sms], [undefined, undefined, undefined, undefined, undefined, undefined, undefined])
   assert.equal(c.replayOf('slack'), slackReplay)
   assert.equal(c.replayOf('hook'), c.jobs.replay)
@@ -42,7 +42,7 @@ test('a Siri ask opens its own DM thread under a Kage post, runs the words as th
   const c = startConnectors({ secrets: { siriToken: 'siri-tok-1234567890' } as Options['secrets'], conn: { siri: { port: 0, waitSeconds: 5 } }, store: openStore(':memory:'), slack, bot, ping: async () => true, say: async () => true,
     ownerAnswer: () => {}, NAME: 'Kage', CODE: dir, DIR: dir, d, inbox: { take: () => true, handled: () => {}, has: () => false }, emails: [],
     deliver: () => 'sent', placeOf: k => k, failed: () => {}, schedules: { add: () => {}, remove: () => {}, wake: () => {} } as unknown as Options['schedules'],
-    event: () => {}, ledgers: openLedgers(dir), tripwires: {}, posted: (cells, kind) => posted.push({ cells, kind }), cardOpen: key => carded.has(key) })
+    event: () => {}, ledgers: openLedgers(dir), tripwires: {}, posted: (cells, kind) => posted.push({ cells, kind }), cardOpen: key => carded.has(key), off: () => false, appChat: () => ({ key: 'mac:x' }) })
   try {
     const port = await c.siri!.listening
     const pending = fetch(`http://127.0.0.1:${port}/ask`, { method: 'POST', headers: { Authorization: 'Bearer siri-tok-1234567890' }, body: JSON.stringify({ text: 'is the build green' }) }).then(r => r.json())

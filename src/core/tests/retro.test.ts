@@ -61,3 +61,32 @@ test('due once a week, from Monday 09:00 on the Mac clock, or later in the week 
   assert.equal(retroDue(monday9 + DAY, undefined), true)
   assert.equal(retroDue(monday9 - DAY, undefined), false)
 })
+
+test('a clock job a model runs often is listed with its spend and the probe command that converts it, most spent first', () => {
+  const lane = (id: string) => `C1:1.1#side-job-${id}`
+  const costs = [tsvRow([at(now - DAY), lane('aa'), '3', '3']), tsvRow([at(now - DAY), lane('bb'), '9', '9']), tsvRow([at(now - 9 * DAY), lane('cc'), '50', '50'])].join('')
+  const posted = ['aa', 'bb'].flatMap(() => Array.from({ length: 10 }, (_, i) => post('C1:1.1', now - i * HOUR))).join('')
+  const jobs = [{ ...sched('aa'), lane: true as const }, { ...sched('bb'), lane: true as const }, { ...sched('cc'), lane: true as const }]
+  const text = retro({ ...base, schedules: jobs, runs: runs('aa', 'C1:1.1', 40) + runs('bb', 'C1:1.1', 30) + runs('cc', 'C1:1.1', 40), posted, costs }).join('\n')
+  assert.match(text, /Jobs a model polls[\s\S]*bb in #C1:1\.1: a model ran it 30 times this week for \$9\.00[\s\S]*aa in #C1:1\.1: a model ran it 40 times this week for \$3\.00/)
+  assert.match(text, /kage schedule tune aa --probe "<command>"/)
+  assert.doesNotMatch(text, /cc in/)
+})
+
+test('a probe, an event job, a reply watch, a one-shot, a job under 20 runs and a job with no lane of its own are not listed as polls', () => {
+  const lane = (id: string) => `C1:1.1#side-job-${id}`
+  const ids = ['pr', 'ev', 're', 'on', 'lo']
+  const costs = ids.map(id => tsvRow([at(now - DAY), lane(id), '5', '5'])).join('')
+  const posted = Array.from({ length: 30 }, (_, i) => post('C1:1.1', now - i * HOUR)).join('')
+  const jobs: Schedule[] = [
+    { ...sched('pr'), lane: true as const, trigger: { kind: 'probe', probe: { command: 'gh pr list', pins: {} } } as never },
+    { ...sched('ev'), lane: true as const, cron: '@event', trigger: { kind: 'hook', tokenHash: 'h' } },
+    { ...sched('re'), lane: true as const, cron: '@reply' },
+    { ...sched('on'), lane: true as const, recurring: false },
+    { ...sched('lo'), lane: true as const },
+    sched('th'),
+  ]
+  const ran = ['pr', 'ev', 're', 'on', 'th'].map(id => runs(id, 'C1:1.1', 40)).join('') + runs('lo', 'C1:1.1', 19)
+  const thread = tsvRow([at(now - DAY), 'C1:1.1', '7', '7'])
+  assert.doesNotMatch(retro({ ...base, schedules: jobs, runs: ran, posted, costs: costs + thread }).join('\n'), /Jobs a model polls/)
+})

@@ -1,6 +1,6 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { afkRequest, afkVerdict, JEV_MAX_CHARS, OTHER_BAR, OWNER_BAR, TRIAGE_MAX_CHARS, REACTIONS, reactionVerdict, jevChecks, jevConfig, jevRequest, jevVerdict, triageRequest, triageSkips, triageVerdict } from '../jev.ts'
+import { afkRequest, afkVerdict, JEV_MAX_CHARS, OTHER_BAR, OWNER_BAR, TRIAGE_MAX_CHARS, REACTIONS, reactionVerdict, jevChecks, jevConfig, jevRequest, jevVerdict, triageRequest, triageSkips, triageVerdict, jevRow } from '../jev.ts'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 
@@ -164,4 +164,11 @@ describe('Jev\'s AFK answer', () => {
     for (const b of [null, {}, answer('urgent', 1), answer('low', 1, 'x'), answer('low', 1, 0.5, Number.NaN), { answers: { urgency: { choice: 'low' } } }])
       assert.ok('error' in afkVerdict(b), JSON.stringify(b))
   })
+})
+
+test('the jev card says whether it has a key, waits for the restart after one is saved, and names a bad setting', () => {
+  assert.deepEqual(jevRow(undefined, undefined, undefined), { name: 'jev', state: 'unset', step: 'Optional. It checks whether a message from another agent needs an answer. Add a TypeSafe API key to turn it on.' })
+  assert.equal(jevRow(undefined, 'k', undefined).state, 'waiting')
+  assert.equal(jevRow(undefined, 'k', 'k').state, 'on')
+  assert.deepEqual(jevRow({ threshold: 3 }, 'k', 'k'), { name: 'jev', state: 'trouble', reason: 'jev.threshold 3 must be a number between 0 and 1, like 0.5', step: 'jev.threshold 3 must be a number between 0 and 1, like 0.5' })
 })

@@ -1,33 +1,57 @@
 #!/usr/bin/env node
-import { formatBytes, processLines, type HostSnapshot, type Metric } from '../core/host.ts'
+import { homedir } from 'node:os'
+import type { Probe } from '../core/host.ts'
+import { memArgs, memLines, ranked, type MemArgs, type MemMode } from '../core/mem-view.ts'
 import { hostSampler } from '../runtime/host.ts'
+import { containers, resourceSampler } from '../runtime/host-groups.ts'
 import { outputFlags, printJson } from './output.ts'
 
 const OBSERVE_MS = 1000
-const TOP_ROWS = 5
 
-const out = outputFlags(process.argv.slice(2))
-if (out.args.length) { console.error(`kage mem show takes --json or --jq, not ${out.args.join(' ')}`); process.exit(2) }
+const [modeArg = 'show', ...rest] = process.argv.slice(2)
+const mode: MemMode = modeArg === 'watch' ? 'watch' : 'show'
+const out = outputFlags(rest)
+if (mode === 'watch' && out.json) usage('kage mem watch draws a live screen. For JSON, run: kage mem show --json')
+const parsed = memArgs(out.args, mode)
+if ('error' in parsed) usage(parsed.error)
+const view: MemArgs = parsed
+if (mode === 'watch' && (!process.stdout.isTTY || !process.stdin.isTTY)) { console.error('kage mem watch needs a terminal. For one reading, run: kage mem show'); process.exit(1) }
 
-const sampler = hostSampler()
-await sampler.sample()
-await new Promise(r => setTimeout(r, OBSERVE_MS))
-const snap = await sampler.sample()
-if (out.json) { printJson(snap, out.jq); process.exit(0) }
-
-const shown = (m: Metric, fmt: (n: number) => string) => m.value === undefined ? `unknown (${m.missing})` : fmt(m.value)
-const VERDICT: Record<HostSnapshot['pressure']['level'], string> = {
-  normal: 'No pressure observed', elevated: 'Pressure observed', critical: 'Severe pressure observed', unknown: 'Not enough data to judge pressure',
+function usage(text: string): never {
+  console.error(text)
+  process.exit(2)
 }
 
-const m = snap.metrics
-const because = snap.pressure.because.length ? `: ${snap.pressure.because.join(', ')}` : ''
-console.log(`${VERDICT[snap.pressure.level]} on ${snap.host}, over ${(snap.intervalMs / 1000).toFixed(1)} s${because}.${snap.status === 'ok' ? '' : ` Some readings are missing (${snap.status}).`}\n`)
-console.log(`  RAM free     ${shown(m.availableRam, formatBytes)} of ${shown(m.totalRam, formatBytes)}${m.compressedRam.value ? `, ${formatBytes(m.compressedRam.value)} compressed` : ''}`)
-console.log(`  Swapping     in ${shown(m.swapInRate, n => `${formatBytes(n)}/s`)}, out ${shown(m.swapOutRate, n => `${formatBytes(n)}/s`)}`)
-console.log(`  Swap used    ${shown(m.swapUsed, formatBytes)} (used swap alone is not pressure)`)
-console.log(`  CPU          ${shown(m.cpuBusy, n => `${Math.round(n)}% of ${m.logicalCpus.value ?? '?'} logical CPUs`)}, load ${shown(m.load1, n => n.toFixed(2))}`)
-console.log(`  Disk         read ${shown(m.diskReadRate, n => `${formatBytes(n)}/s`)}, write ${shown(m.diskWriteRate, n => `${formatBytes(n)}/s`)}, ${shown(m.freeDisk, formatBytes)} free on ${snap.dataVolume}`)
-const procTable = processLines(snap.processes, TOP_ROWS)
-if (procTable.length) console.log(`\n${procTable.join('\n')}`)
-for (const p of snap.probes.filter(p => !p.ok)) console.log(`\n  ${p.name} failed: ${p.error}`)
+const host = hostSampler(), groups = resourceSampler()
+
+async function reading() {
+  const probes: Probe[] = []
+  const [snap, found, inside] = await Promise.all([host.sample(), groups.sample(probes), containers(probes)])
+  const failed = [...snap.probes, ...probes].filter(p => !p.ok && !/is not installed/.test(p.error ?? ''))
+  return { snap, found, inside, probes, failed }
+}
+
+const screen = (r: Awaited<ReturnType<typeof reading>>) =>
+  memLines({ snap: r.snap, groups: r.found, containers: r.inside, failed: r.failed, home: homedir(), width: process.stdout.isTTY ? process.stdout.columns : Infinity, sort: view.sort, limit: view.limit })
+
+await Promise.all([host.sample(), groups.sample([])])
+await new Promise(r => setTimeout(r, OBSERVE_MS))
+
+if (mode === 'show') {
+  const r = await reading()
+  if (out.json) {
+    const shownGroups = ranked(r.found, view.sort, out.args.includes('--limit') ? view.limit : r.found.length)
+    await printJson({ ...r.snap, resources: { windowMs: r.found[0]?.activity.windowMs ?? 0, groups: shownGroups, containers: r.inside, probes: r.probes } }, out.jq)
+  } else console.log(screen(r).join('\n'))
+  process.exit(0)
+}
+
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(sig, () => { process.stdout.write('\x1b[?25h\n'); process.exit(0) })
+process.stdout.write('\x1b[?25l')
+for (;;) {
+  const started = Date.now()
+  const lines = screen(await reading())
+  const footer = `  Every ${view.intervalMs / 1000} s. Ctrl-C to stop.`
+  process.stdout.write(`\x1b[H\x1b[2J${[...lines, '', footer].slice(0, Math.max(1, process.stdout.rows || lines.length + 2)).join('\n')}`)
+  await new Promise(r => setTimeout(r, Math.max(0, view.intervalMs - (Date.now() - started))))
+}

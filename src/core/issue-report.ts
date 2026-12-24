@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { TOKEN_SHAPES } from './chat.ts'
 
 type IssueKind = 'bug' | 'idea' | 'feedback'
 export type IssueReport = { kind: IssueKind; title: string; what: string; expected: string; steps?: string }
@@ -13,8 +14,7 @@ export function repoFromRemote(remote: string, setting?: string): string | undef
 }
 
 const SCRUBS: [RegExp, string][] = [
-  [/\b(?:xox[abposr]-[\w-]+|xapp-[\w-]+|gh[pousr]_\w{20,}|github_pat_\w{20,}|sk-[\w-]{20,}|AKIA[0-9A-Z]{16})/g, '[token]'],
-  [/\bBearer\s+[\w.~+/=-]{8,}/gi, 'Bearer [token]'],
+  ...TOKEN_SHAPES,
   [/<#[A-Z0-9]+(?:\|[^>]*)?>/g, '[channel]'],
   [/<@[A-Z0-9]+(?:\|[^>]*)?>/g, '[person]'],
   [/https?:\/\/[^\s<>|]+/g, '[link]'],
@@ -33,7 +33,7 @@ const SCRUBS: [RegExp, string][] = [
 
 const escaped = (n: string) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
-function scrub(text: string, names: string[]): string {
+export function scrub(text: string, names: string[]): string {
   let out = SCRUBS.reduce((t, [re, to]) => t.replace(re, to), text)
   const phrases = names.map(n => n.trim()).filter(n => n.length > 1).sort((a, b) => b.length - a.length)
   for (const n of phrases) out = out.replace(new RegExp(`(?<![\\p{L}\\p{N}_])${n.split(/\s+/).map(escaped).join('\\s+')}(?![\\p{L}\\p{N}_])`, 'giu'), '[name]')

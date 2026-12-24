@@ -2,12 +2,13 @@
 import { tilde, type Config } from '../core/config.ts'
 import { SECRETS } from '../core/secret-prompt.ts'
 import { slackTransport } from '../core/slack-transport.ts'
-import { ENV_FILE } from './home.ts'
+import { DIR, ENV_FILE } from './home.ts'
+import { markClaudeTokenSaved, tokenSavedAt } from '../runtime/claude-login.ts'
 import { readSettings, setKey, updateConfig, updateSecrets } from '../runtime/config-files.ts'
 import { readFileSync } from 'node:fs'
 import { keyHelp, settingDocs, settingsOverview } from '../core/setting-docs.ts'
 import { outputFlags, printJson } from './output.ts'
-import { SLACK_API } from '../runtime/config-files.ts'
+import { checkSlackToken } from '../runtime/slack-scopes.ts'
 
 const die = (msg: string): never => { console.error(msg); process.exit(1) }
 const [cmd = '', key = '', ...rest] = process.argv.slice(2)
@@ -22,8 +23,12 @@ if (cmd === 'has') {
   let token: string | undefined
   try { token = walk(readSettings(ENV_FILE).secrets, `slack.${key}`) } catch {}
   if (!token) die('not set')
-  const r = await fetch(`${SLACK_API}/${key === 'app' ? 'apps.connections.open' : 'auth.test'}`, { method: 'POST', headers: { Authorization: `Bearer ${token}` } }).then(x => x.json() as Promise<{ ok: boolean; error?: string }>).catch(() => ({ ok: false, error: 'no answer from Slack' }))
-  if (!r.ok) die(`Slack says: ${r.error}`)
+  const r = await checkSlackToken(token ?? '', key === 'app' ? 'app' : 'user')
+  if (r.verdict === 'offline') {
+    console.error('Slack could not verify the token')
+    process.exit(2)
+  }
+  if (r.verdict === 'auth') die(`Slack says: ${r.error}`)
   console.log('ok')
 } else if (cmd === 'get') {
   if (key === 'secrets' || key.startsWith('secrets.')) process.exit(0)
@@ -84,5 +89,7 @@ if (cmd === 'has') {
 } else if (cmd === 'save-claude') {
   const token = (await new Promise<string>(res => { let t = ''; process.stdin.on('data', d => t += d).on('end', () => res(t)) })).trim()
   if (!/^sk-ant-oat\S+$/.test(token)) die('Not a Claude login token: run claude setup-token and paste the sk-ant-oat... line it prints.')
-  updateSecrets(ENV_FILE, s => ({ ...s, claudeToken: token }))
+  let previousToken: unknown
+  updateSecrets(ENV_FILE, s => { previousToken = s.claudeToken; return { ...s, claudeToken: token } })
+  if (previousToken !== token || tokenSavedAt(DIR) === undefined) markClaudeTokenSaved(DIR)
 } else die('Usage: config.ts get <key> | has <key> | check-slack <app|user|bot> | set <key> <value> | save <name> | save-claude | transport')

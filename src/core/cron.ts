@@ -1,3 +1,4 @@
+import type { Objective } from './objective.ts'
 import type { Trigger } from './tripwire.ts'
 
 const FIELDS = [['minute', 0, 59], ['hour', 0, 23], ['day of month', 1, 31], ['month', 1, 12], ['day of week', 0, 7]] as const
@@ -65,6 +66,23 @@ export function nextRun(expr: string, from: Date, withinMs: number): Date | unde
 }
 
 export const REPLY = '@reply'
+export const UNTIL_HELP = 'until is "never" or the last day the job runs, as YYYY-MM-DD'
+
+export function endsFrom(until: string, now: number): { ends: number | undefined } | { error: string } {
+  if (until === 'never') return { ends: undefined }
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(until)
+  if (!m) return { error: UNTIL_HELP }
+  const [y, mo, d] = [Number(m[1]), Number(m[2]) - 1, Number(m[3])]
+  const day = new Date(y, mo, d)
+  if (day.getFullYear() !== y || day.getMonth() !== mo || day.getDate() !== d) return { error: `${until} is not a day: ${UNTIL_HELP}` }
+  const ends = new Date(y, mo, d + 1).getTime()
+  return ends <= now ? { error: `${until} is past: give a day from today on, or "never"` } : { ends }
+}
+
+export function lastDay(ends: number): string {
+  const d = new Date(ends - 1)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
 export const EVENT = '@event'
 
 export type Schedule = {
@@ -74,6 +92,8 @@ export type Schedule = {
   prompt: string
   recurring: boolean
   fromOwner: boolean
+  byOwner?: true
+  appReply?: true
   created: number
   lastFired: number
   lane?: true
@@ -81,13 +101,14 @@ export type Schedule = {
   ends?: number
   needs?: string[]
   model?: string
+  objective?: Objective
 }
 
 export type RunTrust = 'owner' | 'teammate' | 'wake'
 
 export function runTrust(s: Schedule, o: { ownerThread: boolean; probesOn: boolean }): RunTrust {
   const clock = s.cron !== REPLY && s.cron !== EVENT && (!s.trigger || (s.trigger.kind === 'probe' && !o.probesOn))
-  return !clock ? 'wake' : o.ownerThread && s.fromOwner ? 'owner' : 'teammate'
+  return !clock ? 'wake' : (o.ownerThread && s.fromOwner) || (s.byOwner && s.lane) ? 'owner' : 'teammate'
 }
 
 const LATE = 10 * MINUTE
@@ -171,19 +192,39 @@ export function liveCronJobs(results: { timestamp: string; text: string }[], sin
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const DAYS = ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays']
 const two = (n: string) => n.padStart(2, '0')
+const joinWords = (items: string[]): string => items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`
+const hourListWords = (min: string, hour: string): string | undefined => {
+  let hours: number[]
+  try { hours = [...parseCron(`0 ${hour} * * *`).sets[1]!].sort((a, b) => a - b) } catch { return undefined }
+  if (hours.length > 8) return `${hours.length} times a day`
+  return `daily at ${joinWords(hours.map(h => `${two(String(h))}:${two(min)}`))}`
+}
+const hourWords = (min: string, hour: string): string | undefined => {
+  const t = `:${two(min)}`
+  if (hour === '*') return min === '0' ? 'hourly' : `hourly at ${t}`
+  const step = /^(?:\*|0-23)\/(\d+)$/.exec(hour)
+  if (step) {
+    const n = Number(step[1])
+    if (n === 1) return min === '0' ? 'hourly' : `hourly at ${t}`
+    return `every ${n} hours${min === '0' ? '' : ` at ${t}`}`
+  }
+  const range = /^(\d+)-(\d+)$/.exec(hour)
+  if (range) return `hourly at ${t}, ${two(range[1]!)}:00 to ${two(range[2]!)}:59`
+  if (/^\d+$/.test(hour)) return `daily at ${two(hour)}${t}`
+  return hourListWords(min, hour)
+}
 export function cadence(cron: string): string {
   if (cron === REPLY) return 'when someone writes'
   if (cron === EVENT) return 'when its trigger fires'
   const f = cron.trim().split(/\s+/)
   if (f.length !== 5) return cron
   const [min, hour, dom, mon, dow] = f as [string, string, string, string, string]
+  if (dom !== '*' && dow !== '*') return cron
   let when: string | undefined
   const every = /^\*\/(\d+)$/.exec(min)
   const range = /^(\d+)-(\d+)$/.exec(hour)
-  if (dom !== '*' && dow !== '*') return cron
   if (every && 60 % Number(every[1]) === 0 && (hour === '*' || range)) when = `every ${every[1]} min${range ? `, ${two(range[1]!)}:00 to ${two(range[2]!)}:59` : ''}`
-  else if (/^\d+$/.test(min) && range) when = `hourly at :${two(min)}, ${two(range[1]!)}:00 to ${two(range[2]!)}:59`
-  else if (/^\d+$/.test(min) && /^\d+$/.test(hour)) when = `daily at ${two(hour)}:${two(min)}`
+  else if (/^\d+$/.test(min)) when = hourWords(min, hour)
   if (!when) return cron
   if (dom !== '*' || mon !== '*') {
     if (!/^\d+$/.test(dom) || !/^\d+$/.test(mon)) return cron

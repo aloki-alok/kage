@@ -1,0 +1,49 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { joined, listener } from '../turns.ts'
+
+const frame = (level: number) => new Int16Array(960).fill(Math.round(level * 32767))
+
+function run(levels: [number, number][], overKage = false) {
+  const events: string[] = []
+  const ears = listener({ onStart: () => events.push('start'), onEnd: f => events.push(`end ${f.length}`) })
+  for (const [level, times] of levels) for (let i = 0; i < times; i++) ears.push(frame(level), overKage)
+  return events
+}
+
+test('speech starts a turn and 0.42 seconds of quiet ends it, keeping the moment before the first word', () => {
+  assert.deepEqual(run([[0.002, 20], [0.1, 20], [0.002, 6]]), ['start'])
+  const [start, end] = run([[0.002, 20], [0.1, 20], [0.002, 7]])
+  assert.equal(start, 'start')
+  assert.ok(Number(end!.slice(4)) >= 31)
+})
+
+test('a pause between words does not end the turn', () => {
+  assert.deepEqual(run([[0.002, 20], [0.1, 10], [0.002, 6], [0.1, 10]]), ['start'])
+})
+
+test('a click, silence and a steady fan never start a turn', () => {
+  assert.deepEqual(run([[0.002, 50], [0.3, 2], [0.002, 50]]), [])
+  assert.deepEqual(run([[0.01, 400]]), [])
+})
+
+test('cutting in over Kage takes louder, longer speech than starting in silence', () => {
+  assert.deepEqual(run([[0.002, 20], [0.02, 10]]), ['start'])
+  assert.deepEqual(run([[0.002, 20], [0.02, 10]], true), [])
+  assert.deepEqual(run([[0.002, 20], [0.1, 4], [0.002, 5]], true), [])
+  assert.deepEqual(run([[0.002, 20], [0.1, 5]], true), ['start'])
+})
+
+test('a turn that never goes quiet still ends', () => {
+  const talking = Array.from({ length: 199 }, () => [[0.2, 4], [0.05, 1]] as [number, number][]).flat();
+  assert.deepEqual(run([[0.002, 5], ...talking]), ['start', 'end 1000'])
+})
+
+test('steady noise that begins mid-talk opens at most one short turn, then speech over it is still heard', () => {
+  assert.deepEqual(run([[0.002, 20], [0.03, 2000]]).map(e => e.split(' ')[0]), ['start', 'end'])
+  assert.deepEqual(run([[0.002, 20], [0.03, 2000], [0.3, 5]]).at(-1), 'start')
+})
+
+test('frames join in order', () => {
+  assert.deepEqual([...joined([new Int16Array([1, 2]), new Int16Array([3])])], [1, 2, 3])
+})

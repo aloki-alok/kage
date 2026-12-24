@@ -17,6 +17,15 @@ export function jevConfig(jev: { agents?: string[]; threshold?: number | null; m
   return { key, model: jev.model?.trim() || 'jev-latest', threshold, agents: !list.length || list.includes('all') ? 'all' : list, url: jev.url?.trim() || JEV_URL }
 }
 
+const JEV_UNSET = 'Optional. It checks whether a message from another agent needs an answer. Add a TypeSafe API key to turn it on.'
+
+export function jevRow(jev: Parameters<typeof jevConfig>[0], key: string | null | undefined, bootKey: string | null | undefined): { name: 'jev'; state: 'on' | 'unset' | 'waiting' | 'trouble'; step: string; reason?: string } {
+  const set = jevConfig(jev, key)
+  if (!set) return { name: 'jev', state: 'unset', step: JEV_UNSET }
+  if ('error' in set) return { name: 'jev', state: 'trouble', reason: set.error, step: set.error }
+  return bootKey?.trim() ? { name: 'jev', state: 'on', step: '' } : { name: 'jev', state: 'waiting', step: 'Saved. Kage starts it by itself once no task is running.' }
+}
+
 export const jevChecks = (c: JevConfig, app: string) => c.agents === 'all' || c.agents.includes(app)
 
 export const jevRequest = (text: string, model: string) => ({

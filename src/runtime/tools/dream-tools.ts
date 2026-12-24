@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { Dismissal, DreamLesson } from '../../core/dream.ts'
+import type { DreamSend } from '../../core/dream.ts'
 import type { KageTool, ToolContext } from '../kage-tools.ts'
 
 export function dreamTools(c: ToolContext): KageTool[] {
@@ -18,10 +18,20 @@ export function dreamTools(c: ToolContext): KageTool[] {
         flag: z.string().optional().describe('the id of the open knowledge flag this lesson answers'),
       })),
       dismiss: z.array(z.object({ flag: z.string(), reason: z.string() })).optional().describe('open knowledge flags that do not hold, each with the reason'),
+      promises: z.array(z.object({
+        key: z.string().describe('the thread key where the owner said it'),
+        quote: z.string().describe("the owner's exact words that make the promise"),
+        what: z.string().describe('what the owner will do, as one short line'),
+        due: z.string().describe('the day it is due, YYYY-MM-DD'),
+      })).optional().describe('things the owner said they would do later, each from their own words'),
+      replies: z.array(z.object({
+        key: z.string().describe('the thread key where the owner answered'),
+        asked: z.string().describe('the kind of question a teammate asked, as one short line with no names'),
+        quote: z.string().describe("the owner's exact words in their answer"),
+      })).optional().describe("how the owner answered a teammate's question, each from their own words"),
     },
     async run(args) {
-      const a = args as { lessons: DreamLesson[]; dismiss?: Dismissal[] }
-      return { text: apply(a.lessons, a.dismiss) }
+      return { text: apply(args as DreamSend) }
     },
   }]
 }

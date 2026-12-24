@@ -1,0 +1,32 @@
+.docked { width: 100%; max-width: var(--col-w); margin: 0 auto var(--s-2); container-type: inline-size; }
+.float {
+  position: fixed; z-index: var(--z-call); width: min(364px, calc(100vw - 24px)); container-type: inline-size; touch-action: none; user-select: none;
+  border-radius: var(--r-pop); box-shadow: var(--lift); cursor: grab;
+}
+.float[data-corner^=top] { top: calc(var(--bar-h) + var(--s-2)); }
+.float[data-corner^=bottom] { bottom: max(var(--s-4), calc(var(--dock-h, 0px) + var(--s-2))); }
+.float[data-corner$=left] { left: calc(var(--main-left, 0px) + var(--s-4)); }
+.float[data-corner$=right] { right: var(--s-4); }
+.float[data-dragging] { cursor: grabbing; }
+.float > * { background: color-mix(in oklab, var(--well) 84%, transparent); -webkit-backdrop-filter: blur(28px) saturate(170%); backdrop-filter: blur(28px) saturate(170%); border-radius: inherit; }
+@media (prefers-reduced-transparency: reduce) { .float > * { background: var(--well); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+.float { pointer-events: auto; }
+@media (min-width: 800px) {
+  .float { transition: left var(--spring-ms) var(--spring), right var(--spring-ms) var(--spring); }
+  :root:has([role=dialog][data-side=right][data-state=open]) .float[data-corner$=left] { left: var(--s-4); }
+  :root:has([role=dialog][data-side=right][data-state=open]) .float[data-corner$=right] { right: calc(400px + var(--s-4)); }
+}
+@media (max-width: 719px) { .float[data-corner$=left], .float[data-corner$=right] { left: 12px; right: 12px; } }
+.float[data-phone][data-corner] { top: auto; bottom: calc(var(--tab-h, env(safe-area-inset-bottom)) + var(--dock-h, 0px) + var(--s-2)); left: 12px; right: 12px; margin: 0 auto; touch-action: auto; cursor: auto; transition: bottom var(--spring-ms) var(--spring); }
+@media (prefers-reduced-motion: reduce) { .float { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .float[data-phone][data-corner] { transition: none; } }
+.docked:has(> [data-compact]) { margin-bottom: 0; }
+.docked > [data-talk-bar][data-compact] { border-radius: var(--r-pop); background: var(--bg); box-shadow: inset 0 0 0 1px var(--edge); transform: none; filter: none; transition: none; }
+.docked > [data-compact] > * { transition: opacity 160ms var(--ease) 80ms; }
+.docked > [data-compact][data-leaving] > * { opacity: 0; transition: opacity 100ms var(--ease); }
+@starting-style {
+  .docked > [data-talk-bar][data-compact] { opacity: 1; transform: none; filter: none; }
+  .docked > [data-compact] > * { opacity: 0; }
+}
+.docked > [data-talk-bar][data-compact][data-leaving] { opacity: 1; }
+:global(:root:has([data-talk-float][data-phone]) [data-room])::after, :global(:root:has([data-call-why]) [data-room])::after { content: ""; display: block; height: 80px; }

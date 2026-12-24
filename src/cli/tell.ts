@@ -4,6 +4,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { whoOf } from '../core/events.ts'
 import { typedInTerminal } from '../core/task.ts'
 import { repliesIn, stepTime, userLineWith } from '../core/transcript.ts'
+import { newLines } from '../runtime/transcript-tail.ts'
 import { askHub, DB, needHub, notRunning, TRANSCRIPTS } from './home.ts'
 import { pickThread } from './pick-thread.ts'
 
@@ -36,21 +37,18 @@ if (!r.ok) { console.error(`Could not tell ${place}: ${r.refused}.`); process.ex
 console.error(r.held ? `Told ${place}. It is open in kage thread attach, so it reads this when you quit there.` : `Told ${place}.`)
 if (!wait) process.exit(0)
 
-function newLines(file: string) {
+function added(file: string) {
   if (!file) return []
-  const from = read.get(file) ?? 0, size = sizeOf(file)
-  if (size <= from) return []
-  const chunk = readFileSync(file).subarray(from, size).toString('utf8')
-  const done = chunk.lastIndexOf('\n') + 1
-  read.set(file, from + Buffer.byteLength(chunk.slice(0, done)))
-  return chunk.slice(0, done).split('\n').filter(Boolean)
+  const { lines, offset } = newLines(file, read.get(file) ?? 0)
+  read.set(file, offset)
+  return lines
 }
 const mine = typedInTerminal(text.split('\n')[0]!)
 let readAt: string | undefined
 function step(): boolean {
   const ended = readAt ? db.prepare("select transcript from events where id > ? and kind = 'run.end' and who = ? and at >= ? order by id limit 1").get(startId, whoOf(key), readAt) as { transcript: string } | undefined : undefined
   for (const file of new Set([fileOf(), ...ended?.transcript ? [ended.transcript] : []])) {
-    for (const raw of newLines(file)) {
+    for (const raw of added(file)) {
       if (!readAt) { if (userLineWith(raw, mine)) readAt = new Date(stepTime(raw) ?? Date.now()).toISOString(); continue }
       for (const reply of repliesIn(raw)) {
       console.log(reply.text)

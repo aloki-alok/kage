@@ -4,6 +4,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { log } from '../runtime/log.ts'
 import { oneLine } from '../core/text.ts'
+import { HEARD_BY_SIRI } from '../core/task.ts'
 import { repliesIn } from '../core/transcript.ts'
 import { bearerOk, hourCap, listen, readBody } from './webhook.ts'
 
@@ -13,6 +14,7 @@ type Options = {
   siri: Siri
   start: (words: string) => Promise<string>
   asking: (key: string) => boolean
+  off?: () => boolean
   waitMs?: number
 }
 type Answer = { status: number; state: 'answered' | 'asks' | 'approval' | 'working' | 'failed' | 'busy' | 'bad'; say: string }
@@ -22,8 +24,8 @@ const MAX_SPOKEN = 450
 const TITLE_WORDS = 8
 
 export const siriWords = (words: string) =>
-  `From Siri, heard, not typed: ${oneLine(words)}\n`
-  + '(Siri reads your reply aloud if it comes within a few seconds: then answer in one to three plain sentences, no markdown, no links. '
+  `${HEARD_BY_SIRI}${oneLine(words)}\n`
+  + `(Siri reads your reply aloud if it comes within a few seconds: then answer in one to three plain sentences, no markdown, no links. `
   + 'For longer work, do it and post the result here when done. If you need something from me, ask one specific question. '
   + 'Misheard words are easy to act on, so a one-way step still needs my yes in this thread or on a card.)'
 
@@ -32,7 +34,7 @@ export const siriTitle = (words: string) => {
   return `${all.slice(0, TITLE_WORDS).join(' ').replace(/[.,;:!?]+$/, '')}${all.length > TITLE_WORDS ? '...' : ''}`
 }
 
-export function spoken(text: string): string {
+export function spoken(text: string, app = 'Slack'): string {
   const plain = oneLine(text
     .replace(/<(https?:[^|>]+)\|([^>]+)>/g, '$2')
     .replace(/<https?:[^>]+>/g, 'a link')
@@ -40,7 +42,7 @@ export function spoken(text: string): string {
     .replace(/```[\s\S]*?```/g, ' ')
     .replace(/[*_~`>]/g, ''))
   if (plain.length <= MAX_SPOKEN) return plain
-  const tail = ' The rest is in Slack.'
+  const tail = ` The rest is in ${app}.`
   const cut = plain.slice(0, MAX_SPOKEN - tail.length)
   const end = cut.lastIndexOf('. ')
   return `${end > 0 ? cut.slice(0, end + 1) : cut}${tail}`
@@ -50,11 +52,11 @@ export function turnReplies(transcript: string): SpokenReply[] {
   try { return readFileSync(transcript, 'utf8').split('\n').flatMap(repliesIn) } catch { return [] }
 }
 
-function outcome(replies: SpokenReply[]): Answer {
+function outcome(replies: SpokenReply[], app: string): Answer {
   const ask = replies.find(r => r.asksOwner)?.asksOwner
-  if (ask) return { status: 200, state: 'asks', say: `I need one answer first: ${spoken(ask)} Reply in Slack.` }
+  if (ask) return { status: 200, state: 'asks', say: `I need one answer first: ${spoken(ask, app)} Reply in ${app}.` }
   const text = replies.map(r => r.text).join(' ')
-  return { status: 200, state: 'answered', say: text.trim() ? spoken(text) : 'Done. The details are in Slack.' }
+  return { status: 200, state: 'answered', say: text.trim() ? spoken(text, app) : `Done. The details are in ${app}.` }
 }
 
 export function connectSiri(o: Options) {
@@ -76,9 +78,10 @@ export function connectSiri(o: Options) {
       const timer = setTimeout(() => { waiting.delete(key); done(undefined) }, waitMs)
       waiting.set(key, r => { clearTimeout(timer); waiting.delete(key); done(r) })
     })
-    return o.asking(key) ? { status: 200, state: 'approval', say: 'That needs your approval. The card is in Slack.' }
-      : replies ? outcome(replies)
-      : { status: 200, state: 'working', say: `I saved "${siriTitle(words)}". I'll reply in Slack.` }
+    const app = o.off?.() ? 'the Kage app' : 'Slack'
+    return o.asking(key) ? { status: 200, state: 'approval', say: `That needs your approval. The card is in ${app}.` }
+      : replies ? outcome(replies, app)
+      : { status: 200, state: 'working', say: `I saved "${siriTitle(words)}". I'll reply in ${app}.` }
   }
   const timed = async (words: string) => {
     const at = Date.now(), a = await ask(words)

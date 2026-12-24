@@ -1,0 +1,10 @@
+.switch { width: 42px; height: 26px; border-radius: 13px; background: var(--switch-off); position: relative; flex: none; transition: background-color 220ms ease; }
+.switch i { position: absolute; top: 2px; left: 2px; width: 22px; height: 22px; border-radius: 11px; background: var(--knob); box-shadow: var(--knob-shadow); transition: transform var(--spring-ms) var(--spring), width var(--spring-ms) var(--spring); }
+.switch:active:not(:disabled) i { width: 27px; }
+.switch[aria-checked=true] { background: var(--accent); }
+.switch[aria-checked=true] i { transform: translateX(16px); }
+.switch[aria-checked=true]:active:not(:disabled) i { transform: translateX(11px); }
+.switch:disabled { opacity: 0.4; }
+.switch:focus-visible { outline: 2px solid var(--text-2); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .switch, .switch i { transition-duration: 1ms; } }
+@media (pointer: coarse) { .switch::after { content: ''; position: absolute; inset: -9px -1px; } }

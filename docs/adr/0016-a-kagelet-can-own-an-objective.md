@@ -1,6 +1,6 @@
 # 0016. A kagelet can own an objective, measured by a number
 
-Status: Accepted. Built so far: `work` objectives for kagelets. `when_met: quiet` and objectives on a thread's watch jobs are not built yet.
+Status: Accepted. Built so far: `work` objectives for kagelets and for a thread's recurring jobs (#818). `when_met: quiet` is not built yet.
 
 ## Decision
 

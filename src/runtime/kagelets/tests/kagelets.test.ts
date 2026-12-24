@@ -127,7 +127,7 @@ test('no more than the cap run: past it, a kagelet is logged and gets no schedul
   assert.match(logs.join('\n'), /c does not run: .*2 kagelets/)
 })
 
-function manager(max = 10, envCommand?: string, openHome?: (owners: string[], name: string) => Promise<string>, ownersMax?: number) {
+function manager(max = 10, envCommand?: string, openHome?: (owners: string[], name: string) => Promise<string>, ownersMax?: number, routes?: Record<string, string>) {
   const dir = mkdtempSync(`${tmpdir()}/spec-`)
   const ran: string[] = [], synced: number[] = [], logs: string[] = [], grants: string[][] = []
   const reports: string[] = []
@@ -137,7 +137,7 @@ function manager(max = 10, envCommand?: string, openHome?: (owners: string[], na
     dir, max, ledgers: { events: () => [], text: (n: string) => n === 'reports' ? reports.join('') : '', add: (n, cells) => { if (n === 'grants') grants.push(cells) } },
     sync: now => { synced.push(now) },
     runNow: id => { ran.push(id); return undefined },
-    store, envCommand, log: l => logs.push(l), ...(openHome && { openHome }), ...(ownersMax !== undefined && { ownersMax }),
+    store, envCommand, log: l => logs.push(l), ...(openHome && { openHome }), ...(ownersMax !== undefined && { ownersMax }), ...(routes && { routes: () => routes }),
     measures: { approved: n => measured[n], approve: (n, c) => c.includes('changed-under-pin') ? 'the file changed' : void (measured[n] = c), forget: n => { delete measured[n] } },
   })
   return { dir, m, ran, synced, reports, store, logs, grants, measured }
@@ -383,6 +383,19 @@ test('a kagelet never gets a read command the install does not already have', as
   assert.doesNotMatch(JSON.stringify([...t.grants, ...one.grants]) + t.logs.join('') + one.logs.join(''), /-sql/)
 })
 
+test('a kagelet that names one of the owner\'s read routes reads that database, past the install\'s kagelet command', async () => {
+  const t = manager(10, '~/bin/gtm-sql', undefined, undefined, { prod: '~/bin/prod-sql', gtm: '~/bin/gtm-sql' }), o = owner(true)
+  assert.match(await t.m.manage({ action: 'save', name: 'calls', ...calls, read_command: 'prod' }, 1, o.ask), /saved calls/)
+  assert.equal(readCommand('~/bin/gtm-sql', t.store, 'calls'), '~/bin/prod-sql')
+  assert.match(await t.m.manage({ action: 'save', name: 'calls', ...calls, schedule: '0 10 * * *' }, 2, o.ask), /saved calls/)
+  assert.equal(readCommand('~/bin/gtm-sql', t.store, 'calls'), '~/bin/prod-sql')
+  assert.match(await t.m.manage({ action: 'save', name: 'other', ...calls }, 3, o.ask), /saved other/)
+  assert.equal(readCommand('~/bin/gtm-sql', t.store, 'other'), '~/bin/gtm-sql')
+  assert.match(await t.m.manage({ action: 'save', name: 'odd', ...calls, read_command: 'billing' }, 4, o.ask), /not saved: a kagelet never gets a read command the install does not already have/)
+  assert.deepEqual(o.cards, [])
+  assert.doesNotMatch(JSON.stringify(t.grants) + t.logs.join(''), /-sql/)
+})
+
 test('removing the last db_read kagelet keeps the read command the owner approved, so the next one may use it', async () => {
   const t = manager()
   t.store.save('db-read-commands', { calls: '~/bin/read-sql --ro' })
@@ -447,6 +460,35 @@ test('the manager pauses, resumes, runs now and removes; a paused one does not r
   assert.match(await t.m.manage({ action: 'remove', name: 'status' }, 6), /removed/)
   assert.equal(existsSync(`${t.dir}/status/job.md`), false)
   assert.match(await t.m.manage({ action: 'remove', name: 'status' }, 7), /no kagelet/i)
+})
+
+test('archive pauses a kagelet and hides it from the list, keeps its file and schedule data, and restore brings it back paused', async () => {
+  const t = manager()
+  await t.m.manage({ action: 'save', name: 'status', ...job }, 1)
+  const before = readFileSync(`${t.dir}/status/job.md`, 'utf8')
+  assert.deepEqual(t.m.act('archive', 'status', 2), { text: 'status is archived and paused. Its file stays; restore it to bring it back.' })
+  const text = readFileSync(`${t.dir}/status/job.md`, 'utf8')
+  assert.match(text, /^archived: 1970-01-01T00:00:00\.002Z$/m)
+  assert.match(text, /^paused: yes$/m)
+  assert.doesNotMatch(t.m.list(3), /status/)
+  assert.deepEqual(t.m.act('run', 'status', 4), { refused: 'status is archived. Restore it first.' })
+  assert.deepEqual(t.ran, [])
+  assert.deepEqual(t.m.act('archive', 'status', 5), { text: 'status is already archived.' })
+  assert.deepEqual(t.m.act('restore', 'status', 6), { text: 'status is back in the list, still paused. Resume it to run it again.' })
+  assert.doesNotMatch(readFileSync(`${t.dir}/status/job.md`, 'utf8'), /archived:/)
+  assert.match(readFileSync(`${t.dir}/status/job.md`, 'utf8'), /^paused: yes$/m)
+  assert.match(t.m.list(7), /status\s+paused/)
+  assert.equal(readFileSync(`${t.dir}/status/job.md`, 'utf8').replace(/^paused: yes\n/m, ''), before)
+  assert.deepEqual(t.m.act('run', 'status', 8), { refused: 'status does not run now: it is paused. Resume it first.' })
+  assert.deepEqual(t.m.act('archive', 'nope', 9), { refused: 'There is no kagelet named "nope".' })
+})
+
+test('saving an archived kagelet keeps it archived', async () => {
+  const t = manager()
+  await t.m.manage({ action: 'save', name: 'status', ...job }, 1)
+  t.m.act('archive', 'status', 2)
+  await t.m.manage({ action: 'save', name: 'status', ...job, why: 'new reason' }, 3)
+  assert.match(readFileSync(`${t.dir}/status/job.md`, 'utf8'), /^archived: /m)
 })
 
 function capped(names: string[]) {

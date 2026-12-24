@@ -24,14 +24,16 @@ import { sdkSessions } from '../sdk-sessions.ts'
 import { limitPause } from '../limit-pause.ts'
 import { openStore } from '../store.ts'
 import { fakeSdk } from './fake-sdk.ts'
-import { deferredApprovals } from '../deferred-approvals.ts'
+import { deferredApprovals, liveApprovals } from '../deferred-approvals.ts'
 
+import type { RunnerEvent } from '../../core/runner-health.ts'
 const tick = (ms = 5) => new Promise(r => setTimeout(r, ms))
 const ID = '11111111-1111-4111-8111-111111111111'
 const signal = () => new AbortController().signal
 
-function setup(o: { saved?: Record<string, string>; transcript?: boolean; silent?: boolean; dmFails?: boolean; grants?: Record<string, string[]>; allows?: Record<string, string[]>; review?: boolean | { release: boolean; said?: 'run' | 'hold' }; holdDays?: number; onReview?: () => void; manager?: boolean; budgets?: Record<string, number>; models?: Record<string, string>; trusted?: string[]; deferred?: boolean; browser?: boolean; restartMs?: number; sandbox?: boolean | 'teammates'; onResult?: (key: string, total: number, resumed: boolean, tokens?: Tokens) => void; lean?: { model?: string; effort?: string; mcp: Record<string, unknown>; permissions?: Record<string, unknown> }; onMcp?: (q: unknown) => void; trustedPeople?: { ids: string[] }; ownerMemory?: string; commandOutput?: number } = {}) {
+function setup(o: { profile?: true; saved?: Record<string, string>; transcript?: boolean; silent?: boolean; dmFails?: boolean; grants?: Record<string, string[]>; allows?: Record<string, string[]>; review?: boolean | { release: boolean; said?: 'run' | 'hold' }; holdDays?: number; onReview?: () => void; manager?: boolean; budgets?: Record<string, number>; models?: Record<string, string>; trusted?: string[]; deferred?: boolean; browser?: boolean; restartMs?: number; sandbox?: boolean | 'teammates'; onResult?: (key: string, total: number, resumed: boolean, tokens?: Tokens) => void; lean?: { model?: string; effort?: string; mcp: Record<string, unknown>; permissions?: Record<string, unknown> }; onMcp?: (q: unknown) => void; onRun?: (e: RunnerEvent) => void; startFails?: string; trustedPeople?: { ids: string[] }; ownerMemory?: string; commandOutput?: number; compactTokens?: number } = {}) {
   const sdk = fakeSdk(o)
+  const answers: string[] = []
   const dropped: string[] = []
   const keysDropped: string[] = []
   const results: [string, number, boolean][] = []
@@ -40,7 +42,9 @@ function setup(o: { saved?: Record<string, string>; transcript?: boolean; silent
   const drops: [string, string[], string][] = []
   const turns: [string, string[], object | undefined, true | undefined][] = []
   const tools: [string, string, string | undefined][] = []
+  const ended: string[][] = []
   const posts: string[] = []
+  const steps: string[] = []
   const slack = {
     chat: { postMessage: async (a: { channel: string; text: string }) => {
       if (o.dmFails) throw new Error('slack down')
@@ -51,14 +55,14 @@ function setup(o: { saved?: Record<string, string>; transcript?: boolean; silent
     users: { info: async () => ({}) },
   }
   const dir = mkdtempSync(join(tmpdir(), 'kage-sdk-'))
-  const approvals = deferredApprovals(openStore(':memory:'), undefined, () => o.holdDays ?? 0)
+  const approvals = deferredApprovals(openStore(':memory:'), undefined, () => o.holdDays ?? 0), live = liveApprovals()
   const servers: Parameters<typeof createSdkMcpServer>[0][] = []
   const call = (name: string, args: object) => (servers.at(-1)!.tools!.find(x => x.name === name)!.handler as any)(args, {})
   let d!: Dispatcher<ToSession>
   const s = sdkSessions({
     sdk: { query: sdk.query as any, createSdkMcpServer: (c => { servers.push(c); return createSdkMcpServer(c) }) as typeof createSdkMcpServer, tool },
     hub: () => d,
-    tools: (_key, send, approve, turn) => sessionTools({ title: 'Kage', owner: () => 'UOWNER', bot: slack as any, user: slack as any, botDm: () => 'DBOT', dir, ledgers: openLedgers(dir), send, memory: { own: '/own', owner: '/owner' }, approve, turn, ...o.browser && { browser: { call: async () => [], block: [] } },
+    tools: (_key, send, approve, turn) => sessionTools({ ...o.profile && { profile: { block: () => 'PROFILE-BLOCK', set: () => {}, forget: () => {} } }, title: 'Kage', owner: () => 'UOWNER', bot: slack as never, user: slack as never, botDm: () => 'DBOT', dir, ledgers: openLedgers(dir), send, memory: { own: '/own', owner: '/owner' }, approve, turn, ...o.browser && { browser: { call: async () => [], block: [] } },
       ...o.manager && { kagelets: { list: () => '', manage: async (a, ask) => `yes: ${await ask!({ kagelet: a.name, tools: 'mcp__gmail__send', job: 'Mail the count.' })}` } } }),
     hasTranscript: () => o.transcript ?? false,
     ...o.trustedPeople && { trustedNow: (id: string) => o.trustedPeople!.ids.includes(id) },
@@ -70,20 +74,24 @@ function setup(o: { saved?: Record<string, string>; transcript?: boolean; silent
     ...o.review !== undefined && { reviewHeld: async () => { o.onReview?.(); return typeof o.review === 'boolean' ? { release: o.review, said: o.review ? 'run' as const : 'hold' as const } : o.review! } },
     ownerMemory: o.ownerMemory ?? '/owner', ownMemory: '/own-memory',
     envFile: '/cfg/env',
-    codeDir: '/code/kage', sandbox: owner => sandboxed(o.sandbox ?? true, owner), ...o.commandOutput !== undefined && { commandOutput: () => o.commandOutput! },
+    codeDir: '/code/kage', sandbox: owner => sandboxed(o.sandbox ?? true, owner), ...o.commandOutput !== undefined && { commandOutput: () => o.commandOutput! }, ...o.compactTokens !== undefined && { compactTokens: () => o.compactTokens! },
     ssm: { sock: '/cfg/ssm.sock', shim: '/code/kage/cli/ssm-plugin-shim', issue: (key, owner) => owner || o.trusted?.includes(key) ? `tok-${key}` : undefined, drop: key => { dropped.push(key) } },
     readToken: 'read-test',
     keys: { sock: '/cfg/keys.sock', issue: (key, owner) => owner || o.trusted?.includes(key) ? `key-${key}` : undefined, drop: key => { keysDropped.push(key) } },
     restartMs: o.restartMs ?? 10,
-    ...o.deferred && { deferred: approvals },
+    ...o.deferred && { deferred: approvals }, live,
     onResult: (key, total, resumed, _limited, _error, used) => { results.push([key, total, resumed]); tokens.push(used); o.onResult?.(key, total, resumed, used) },
     ...o.onMcp && { onMcp: o.onMcp },
+    ...o.onRun && { onRun: o.onRun },
     budgetOf: key => o.budgets?.[key],
     modelOf: key => o.models?.[key],
     onBlocked: (key, turn, category) => { blocks.push([key, turn.map(t => t.content), category]) },
     onDropped: (key, turn, reason) => { drops.push([key, turn.map(t => t.content), reason]) },
+    onCheckAnswer: (key, id, at) => answers.push([key, id, at].join(' ')),
     onTurn: (key, tasks, limit, done) => { turns.push([key, tasks.map(t => t.content), limit, done]) },
+    onEnded: tasks => { ended.push(tasks.map(t => t.content)) },
     onTool: (key, tool, refused) => { tools.push([key, tool, refused]) },
+    steps: { started: (key, id, command, who) => { steps.push(`start ${key} ${id} ${who} ${command}`) }, ended: (key, id) => { steps.push(`end ${key} ${id ?? 'all'}`) } },
   })
   let n = 0
   d = new Dispatcher<ToSession>(s.runner, { max: 2, idleMs: 60_000, connectMs: 60_000, evictMs: 1, newId: () => ID.slice(0, -1) + n++, ...o.saved && { saved: o.saved } })
@@ -93,7 +101,7 @@ function setup(o: { saved?: Record<string, string>; transcript?: boolean; silent
     origin: { channel: o.channel ?? 'C1', ts: '5.5' },
   })
   const idOf = (text: string) => cardAt(openLedgers(dir).text('posted'), 'DBOT', `9.${posts.lastIndexOf(text) + 1}`)!
-  return { sdk, posts, d, s, task, idOf, approvals, results, tokens, blocks, drops, turns, call, servers, tools, keysDropped }
+  return { answers, sdk, posts, d, s, task, idOf, approvals, live, results, tokens, blocks, drops, turns, ended, call, servers, tools, keysDropped, steps }
 }
 
 async function kageTools(run: { options: any }) {
@@ -129,6 +137,15 @@ describe('Kage sessions on the Agent SDK', () => {
       const r = await Promise.race([t.sdk.runs[0]!.options.canUseTool(tool, { markdown: 'x' }, { signal: signal() }), tick(30).then(() => ({ behavior: 'held on a card' }))])
       assert.equal(r.behavior, 'allow', tool)
     }
+    assert.deepEqual(t.posts, [])
+    t.s.runner.stop('C1:5.5')
+  })
+  test('an alarm-woken job phones with no card to the owner: the phone tool decides who may ring', async () => {
+    const t = setup()
+    t.d.task('C1:5.5', { ...t.task({ fromOwner: false }), job: 'J1', scheduled: true }, 0)
+    await tick()
+    const r = await Promise.race([t.sdk.runs[0]!.options.canUseTool('mcp__kage__phone', { who: 'owner', reason: 'r' }, { signal: signal() }), tick(30).then(() => ({ behavior: 'held on a card' }))])
+    assert.equal(r.behavior, 'allow')
     assert.deepEqual(t.posts, [])
     t.s.runner.stop('C1:5.5')
   })
@@ -191,8 +208,92 @@ describe('Kage sessions on the Agent SDK', () => {
     t.sdk.runs[1]!.emit({ type: 'result', total_cost_usd: 2 })
     await tick()
     assert.deepEqual(t.turns.map(x => [x[1], x[3]]), [[['Task from Sam: one'], true], [['Task from the owner: two'], true], [['Task from Sam: three'], true]])
+    assert.deepEqual(t.ended.slice(0, 3), t.turns.slice(0, 3).map(x => x[1]))
     t.s.runner.stop('C1:5.5')
     assert.deepEqual(t.turns.at(-1)![1], ['Task from Sam: four'])
+  })
+  test("the owner's answer that a teammate's turn never read runs after it with the owner's tools and the SSM relay token (#789)", async () => {
+    const t = setup({ browser: true, transcript: true })
+    t.d.task('C1:5.5', t.task({ fromOwner: false, content: 'Task from Sam: send the test mail' }), 0)
+    await tick()
+    const lean = t.sdk.runs[0]!
+    lean.emit({ type: 'system', subtype: 'session_state_changed', state: 'running' })
+    assert.equal(lean.options.env.KAGE_SSM_TOKEN, undefined)
+    t.d.task('C1:5.5', t.task({ content: 'Task from the owner: sure' }), 1)
+    await tick()
+    lean.emit({ type: 'result', total_cost_usd: 1 })
+    await tick()
+    const guard = async (tool_name: string) => (await lean.options.hooks.PreToolUse[0].hooks[0]({ hook_event_name: 'PreToolUse', tool_name, tool_input: {} }, undefined, { signal: signal() })).hookSpecificOutput?.permissionDecision
+    assert.equal(await guard('mcp__gmail__search'), 'deny')
+    lean.emit({ type: 'command_lifecycle', command_uuid: lean.uuids[1], state: 'completed' })
+    lean.emit({ type: 'result', total_cost_usd: 1 })
+    lean.emit({ type: 'system', subtype: 'session_state_changed', state: 'idle' })
+    await tick(30)
+    const owner = t.sdk.runs.at(-1)!
+    assert.notEqual(owner, lean)
+    assert.match(String(owner.said.at(-1)), /runs now with the owner's tools[^\n]*\nTask from the owner: sure/)
+    assert.deepEqual(await owners(owner), { connectors: true, browser: true })
+    assert.equal(owner.options.env.KAGE_SSM_TOKEN, 'tok-C1:5.5')
+    t.s.runner.stop('C1:5.5')
+  })
+  test("a teammate's shell step is reported to the step gate with the teammate from the hub's task line, the owner's never is, and a tool result or the turn's end clears it (#790)", async () => {
+    const t = setup({ transcript: true })
+    t.d.task('C1:5.5', t.task({ fromOwner: false, content: 'Teammate task (U0SAM1, Sam, not the owner): Task from Sam: check prod' }), 0)
+    await tick()
+    const run = t.sdk.runs[0]!
+    run.emit({ type: 'system', subtype: 'session_state_changed', state: 'running' })
+    const hook = (command: string, id: string) => run.options.hooks.PreToolUse[0].hooks[0]({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command } }, id, { signal: signal() })
+    await hook("ssh prod 'uptime'", 'tu1')
+    assert.deepEqual(t.steps, ["start C1:5.5 tu1 U0SAM1 ssh prod 'uptime'"])
+    run.emit({ type: 'user', parent_tool_use_id: null, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'tu1', content: 'up 3 days' }] } })
+    await tick()
+    assert.deepEqual(t.steps.at(-1), 'end C1:5.5 tu1')
+    run.emit({ type: 'result', total_cost_usd: 1 })
+    await tick()
+    assert.deepEqual(t.steps.at(-1), 'end C1:5.5 all')
+    const own = setup({ transcript: true })
+    own.d.task('C2:5.5', own.task({ channel: 'C2', content: 'Task from the owner: check prod' }), 0)
+    await tick()
+    await own.sdk.runs[0]!.options.hooks.PreToolUse[0].hooks[0]({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: "ssh prod 'uptime'" } }, 'tu9', { signal: signal() })
+    assert.deepEqual(own.steps.filter(x => x.startsWith('start')), [])
+    t.s.runner.stop('C1:5.5'); own.s.runner.stop('C2:5.5')
+  })
+  const inBackground = (...tasks: object[]) => ({ type: 'system', subtype: 'background_tasks_changed', tasks: [...tasks, { task_id: 'w1', task_type: 'monitor', description: 'watch', ambient: true }] })
+  const leavesTestsRunning = async (t: ReturnType<typeof setup>) => {
+    t.d.task('C1:5.5', t.task({ content: 'Task from Sam: merge it' }), 0)
+    await tick()
+    const run = t.sdk.runs[0]!
+    run.emit({ type: 'system', subtype: 'session_state_changed', state: 'running' })
+    run.emit(inBackground({ task_id: 'b1', task_type: 'local_bash', description: 'npm test' }))
+    run.emit({ type: 'result', total_cost_usd: 1 })
+    run.emit({ type: 'system', subtype: 'session_state_changed', state: 'idle' })
+    await tick()
+    return run
+  }
+  test('a task whose turn left a command running has not ended until the turn that command wakes has', async () => {
+    const t = setup(), run = await leavesTestsRunning(t)
+    assert.deepEqual([t.turns.map(x => [x[1], x[3]]), t.ended], [[[['Task from Sam: merge it'], true]], []])
+    run.emit(inBackground())
+    run.emit({ type: 'system', subtype: 'session_state_changed', state: 'running' })
+    run.emit({ type: 'result', total_cost_usd: 2 })
+    run.emit({ type: 'result', total_cost_usd: 3 })
+    await tick()
+    assert.deepEqual(t.ended, [['Task from Sam: merge it']])
+    t.s.runner.stop('C1:5.5')
+    assert.equal(t.ended.length, 1)
+  })
+  test('a session closed while a command still runs ends the task that waits for it', async () => {
+    const t = setup()
+    await leavesTestsRunning(t)
+    t.s.runner.stop('C1:5.5')
+    assert.deepEqual(t.ended, [['Task from Sam: merge it']])
+  })
+  test('a session whose process dies while a command still runs ends the task that waits for it', async () => {
+    const t = setup(), run = await leavesTestsRunning(t)
+    run.end()
+    await tick()
+    assert.deepEqual(t.ended, [['Task from Sam: merge it']])
+    t.s.runner.stop('C1:5.5')
   })
   test('a task sent between a turn\'s result and its idle state ends as done at the result of the turn the CLI started it in', async () => {
     const t = setup()
@@ -366,7 +467,7 @@ describe('Kage sessions on the Agent SDK', () => {
     assert.equal(await guard('mcp__gmail__search'), 'deny')
     t.sdk.runs[0]!.emit({ type: 'result', total_cost_usd: 1 })
     await tick()
-    assert.equal(await guard('mcp__gmail__search'), undefined)
+    assert.equal(await guard('mcp__gmail__search'), 'deny')
     t.s.runner.stop('C1:5.5')
   })
   test("after a hub restart, the owner's thread resumes with Kage's owner-only tools on its first task (#274)", async () => {
@@ -1093,6 +1194,7 @@ describe('Kage sessions on the Agent SDK', () => {
     await tick()
     assert.deepEqual(t.drops, [['C1:5.5', ['Task from Ryu: and the summary'], '']])
     assert.ok(t.turns.some(([, tasks, , done]) => done && tasks.includes('Task from Ryu: and the summary')))
+    assert.deepEqual(t.ended[0], ['Task from Ryu: and the summary'])
     run.emit({ type: 'system', subtype: 'session_state_changed', state: 'idle' })
     await tick()
     assert.equal(t.sdk.runs.flatMap(r => r.said).filter(x => String(x).includes('and the summary')).length, 1)
@@ -1245,6 +1347,29 @@ describe('Kage sessions on the Agent SDK', () => {
       assert.equal(own.sdk.runs[0]!.options.env.CLAUDE_CODE_SHELL_PREFIX, '/owner/own-prefix.sh', 'the owner\'s own prefix is kept')
     } finally { if (outer) process.env.CLAUDE_CODE_SHELL_PREFIX = outer; else delete process.env.CLAUDE_CODE_SHELL_PREFIX }
   })
+  test('every session compacts its context at harness.compactTokens, 200000 by default, and 0 or an owner-set window leaves Claude Code\'s own', async () => {
+    const outer = process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW
+    delete process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW
+    try {
+      const t = setup()
+      t.d.task('C1:5.5', t.task(), 0)
+      await tick()
+      assert.equal(t.sdk.runs[0]!.options.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW, '200000')
+      const set = setup({ compactTokens: 300000 })
+      set.d.task('C1:5.5', set.task(), 0)
+      await tick()
+      assert.equal(set.sdk.runs[0]!.options.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW, '300000')
+      const off = setup({ compactTokens: 0 })
+      off.d.task('C1:5.5', off.task(), 0)
+      await tick()
+      assert.equal(off.sdk.runs[0]!.options.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW, undefined)
+      process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW = '150000'
+      const own = setup({ compactTokens: 300000 })
+      own.d.task('C1:5.5', own.task(), 0)
+      await tick()
+      assert.equal(own.sdk.runs[0]!.options.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW, '150000', 'the owner\'s own window in session.env is kept')
+    } finally { if (outer) process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW = outer; else delete process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW }
+  })
   test('with harness.sandbox off a session gets no OS sandbox, and the token files and config.json stay denied to the file tools', async () => {
     const t = setup({ sandbox: false })
     t.d.task('C1:5.5', t.task(), 0)
@@ -1253,7 +1378,7 @@ describe('Kage sessions on the Agent SDK', () => {
     assert.equal(o.settings.sandbox, undefined)
     for (const r of ['Read(//cfg/secrets.json)', 'Read(//cfg/env*)', 'Read(//cfg/session.env)', 'Edit(//cfg/config.json)']) assert.ok(o.settings.permissions.deny.includes(r), r)
   })
-  test('an owner-trusted thread gets the SSM relay token and socket in its env, any other thread gets neither, and the sandbox stays whole (#161)', async () => {
+  test('an owner-trusted thread gets the SSM relay token and socket in its env, any other thread gets neither but still runs the stand-in first, so ssh fails at once instead of hanging in the sandbox (#161, #787)', async () => {
     const t = setup({ trusted: ['C1:5.5'] })
     t.d.task('C1:5.5', t.task(), 0)
     t.d.task('C2:5.5', t.task({ channel: 'C2', fromOwner: false }), 0)
@@ -1267,15 +1392,15 @@ describe('Kage sessions on the Agent SDK', () => {
     const other = t.sdk.runs[1]!.options
     assert.equal(other.env.KAGE_SSM_TOKEN, undefined)
     assert.equal(other.env.KAGE_SSM_SOCK, undefined)
-    assert.equal(other.env.PATH, process.env.PATH, 'no token, no stand-in on PATH')
+    assert.equal(other.env.PATH, `/code/kage/cli/ssm-plugin-shim:${process.env.PATH}`, 'no token, and still the stand-in first on PATH')
   })
-  test('every session with a relay token also gets the stand-in folder in KAGE_SSM_SHIM, and a session with none does not', async () => {
+  test('every session gets the stand-in folder in KAGE_SSM_SHIM, with a relay token or without one (#787)', async () => {
     const t = setup({ trusted: ['C1:5.5'] })
     t.d.task('C1:5.5', t.task(), 0)
     t.d.task('C2:5.5', t.task({ channel: 'C2', fromOwner: false }), 0)
     await tick()
     assert.equal(t.sdk.runs[0]!.options.env.KAGE_SSM_SHIM, '/code/kage/cli/ssm-plugin-shim')
-    assert.equal(t.sdk.runs[1]!.options.env.KAGE_SSM_SHIM, undefined)
+    assert.equal(t.sdk.runs[1]!.options.env.KAGE_SSM_SHIM, '/code/kage/cli/ssm-plugin-shim')
   })
   test("the owner's message in a teammate's thread reopens it with the relay tokens, and the relay is open only while a turn is the owner's alone", async () => {
     const t = setup({ transcript: true })
@@ -1408,6 +1533,24 @@ describe('Kage sessions on the Agent SDK', () => {
     const id2 = t.idOf(t.posts.at(-1)!)
     t.d.verdict(id2, { type: 'verdict', request_id: id2, behavior: 'deny' })
     assert.equal((await other).behavior, 'deny')
+  })
+  test('an approval waiting on the owner is listed for the app with its tool and input, and leaves the list once answered or when its session ends', async () => {
+    const t = setup()
+    t.d.task('C1:5.5', t.task(), 0)
+    await tick()
+    const ask = t.sdk.runs[0]!.options.canUseTool('Bash', { command: 'ls' }, { signal: signal() })
+    await tick()
+    const id = t.idOf(t.posts.at(-1)!)
+    assert.deepEqual(t.live.open().map(({ at: _at, ...c }) => c), [{ id, key: 'C1:5.5', tool: 'Bash', input: { command: 'ls' } }])
+    t.d.verdict(id, { type: 'verdict', request_id: id, behavior: 'allow' })
+    await ask
+    assert.deepEqual(t.live.open(), [])
+    const again = t.sdk.runs[0]!.options.canUseTool('Bash', { command: 'pwd' }, { signal: signal() })
+    await tick()
+    assert.equal(t.live.open().length, 1)
+    t.sdk.runs[0]!.end()
+    await again
+    assert.deepEqual(t.live.open(), [])
   })
   test('a save gets no generic card: the tool decides by tier and raises its own card for a write tool; only a yes passes', async () => {
     const t = setup({ manager: true })
@@ -1661,6 +1804,35 @@ describe('Kage sessions on the Agent SDK', () => {
     await tick()
     assert.deepEqual(await run('Bash'), {})
   })
+  test("the owner profile block rides on each owner task, never on a teammate's, kagelet's or job's, and no run respawns for it", async () => {
+    const t = setup({ profile: true, transcript: true })
+    const mate = t.task({ fromOwner: false, content: 'Teammate task (UMATE0002, Mate Test, not the owner): hi' })
+    t.d.task('C1:5.5', t.task({ fromOwner: true, content: 'Task from the owner: one' }), 0)
+    await tick()
+    t.sdk.runs[0]!.emit({ type: 'result', total_cost_usd: 1 })
+    await tick()
+    t.d.task('C1:5.5', mate, 1)
+    await tick()
+    t.sdk.runs[0]!.emit({ type: 'result', total_cost_usd: 2 })
+    await tick()
+    t.d.task('C1:5.5', t.task({ fromOwner: true, content: 'Task from the owner: two' }), 2)
+    await tick(30)
+    assert.equal(t.sdk.runs.length, 1)
+    const [one, sam, two] = t.sdk.runs[0]!.said
+    assert.match(one!, /owner: one[\s\S]*PROFILE-BLOCK/)
+    assert.doesNotMatch(sam!, /PROFILE-BLOCK/)
+    assert.match(two!, /owner: two[\s\S]*PROFILE-BLOCK/)
+    assert.doesNotMatch(t.servers.at(-1)!.instructions!, /PROFILE-BLOCK/)
+    t.s.runner.stop('C1:5.5')
+  })
+
+  test('a job or scheduled task from the owner carries no profile block', async () => {
+    const t = setup({ profile: true })
+    t.d.task('C1:5.5', { ...t.task({ fromOwner: true, content: 'Task from the owner: tick' }), job: 'j1', scheduled: true }, 0)
+    await tick()
+    assert.doesNotMatch(t.sdk.runs[0]!.said[0]!, /PROFILE-BLOCK/)
+  })
+
   test("on an agent's task the hook allows reading and answering only, and the whole turn stays limited", async () => {
     const t = setup()
     const task = t.task({ fromOwner: true })
@@ -1679,6 +1851,19 @@ describe('Kage sessions on the Agent SDK', () => {
     const use = (name: string, input: object) => Promise.race([t.sdk.runs[0]!.options.canUseTool(name, input, { signal: signal() }), tick(30).then(() => ({ behavior: 'held on a card' }))])
     assert.equal((await use('Read', { file_path: '/Users/x/Documents/notes.md' })).behavior, 'deny')
     assert.equal((await use('Bash', { command: 'ls' })).behavior, 'deny')
+    assert.deepEqual(t.posts, [])
+  })
+  test("a guest's task may only reply, files included, and the whole turn stays limited", async () => {
+    const t = setup()
+    t.d.task('C1:5.5', t.task({ fromOwner: false }), 0)
+    t.d.task('C1:5.5', { ...t.task({ fromOwner: false }), guest: 'UGUEST01' }, 1)
+    await tick()
+    const hook = t.sdk.runs[0]!.options.hooks.PreToolUse[0]
+    const run = (tool_name: string, tool_input = {}) => hook.hooks[0]({ hook_event_name: 'PreToolUse', tool_name, tool_input }, undefined, { signal: signal() })
+    for (const tool of ['Bash', 'Read', 'mcp__kage__db_read', 'mcp__kage__message_people']) assert.equal((await run(tool)).hookSpecificOutput?.permissionDecision, 'deny', tool)
+    assert.deepEqual(await run('mcp__kage__reply'), {})
+    const held = await Promise.race([t.sdk.runs[0]!.options.canUseTool('Bash', { command: 'ls' }, { signal: signal() }), tick(30).then(() => ({ behavior: 'held on a card' }))])
+    assert.equal(held.behavior, 'deny')
     assert.deepEqual(t.posts, [])
   })
   test("a teammate's task, then an agent's, then the owner's in one turn: the agent's limits hold for the whole turn", async () => {
@@ -1733,7 +1918,7 @@ describe('Kage sessions on the Agent SDK', () => {
     t.d.task('C1:5.5', t.task(), 0)
     await tick()
     assert.equal((await t.sdk.runs[0]!.options.canUseTool('mcp__kage__set_model', {}, { signal: signal() })).behavior, 'allow')
-    for (const tool of ['flag_knowledge', 'dream_lessons']) assert.equal((await t.sdk.runs[0]!.options.canUseTool(`mcp__kage__${tool}`, {}, { signal: signal() })).behavior, 'allow', tool)
+    for (const tool of ['flag_knowledge', 'dream_lessons', 'post_as_owner', 'follow_thread']) assert.equal((await t.sdk.runs[0]!.options.canUseTool(`mcp__kage__${tool}`, {}, { signal: signal() })).behavior, 'allow', tool)
     const r = await t.call('set_model', { model: 'opus', effort: 'max' })
     assert.deepEqual(t.sdk.runs[0]!.set, [{ model: 'opus' }, { effortLevel: 'max' }])
     assert.match(r.content[0].text, /opus.*max/)
@@ -1896,4 +2081,46 @@ test('only the dream lane is kept from writing a new note in its own memory (#48
   }
   assert.equal(await decide('dm#side-dream'), 'deny')
   assert.equal(await decide('C1:5.5'), undefined)
+})
+
+test('the runner reports each real run to the readiness record: an answer, a refused account, a crash, a failed start, and nothing for a stop (#838)', async () => {
+  const seen: string[] = []
+  const t = setup({ onRun: e => { seen.push(e.kind === 'refused' ? `refused ${e.code}` : e.kind === 'answered' ? 'answered' : `${e.kind} ${e.detail}`) } })
+  t.d.task('C1:5.5', t.task(), 0)
+  await tick()
+  const run = t.sdk.runs[0]!
+  run.emit({ type: 'result', total_cost_usd: 1 })
+  run.emit({ type: 'assistant', parent_tool_use_id: 'toolu_sub', error: 'authentication_failed', message: { stop_reason: 'stop_sequence', content: [] } })
+  run.emit({ type: 'assistant', parent_tool_use_id: null, error: 'rate_limit', message: { stop_reason: 'stop_sequence', content: [] } })
+  run.emit({ type: 'assistant', parent_tool_use_id: null, error: 'authentication_failed', message: { stop_reason: 'stop_sequence', content: [] } })
+  run.emit({ type: 'result', total_cost_usd: 0, is_error: true })
+  t.sdk.crash(0, 'claude exited with code 1')
+  await tick()
+  assert.deepEqual(seen, ['answered', 'refused authentication_failed', 'crashed claude exited with code 1'])
+  t.s.runner.stop('C1:5.5')
+  const stopped: string[] = []
+  const quiet = setup({ onRun: e => { stopped.push(e.kind) } })
+  quiet.d.task('C1:5.5', quiet.task(), 0)
+  await tick()
+  quiet.s.runner.stop('C1:5.5')
+  quiet.sdk.crash(0, 'aborted by stop')
+  await tick()
+  assert.deepEqual(stopped, [])
+  const broken: string[] = []
+  const fails = setup({ startFails: 'spawn claude ENOENT', onRun: e => { broken.push(e.kind === 'start-failed' ? e.detail : e.kind) } })
+  fails.d.task('C1:5.5', fails.task(), 0)
+  await tick()
+  assert.deepEqual(broken, ['spawn claude ENOENT'])
+})
+
+test('a private check closes only on its own successful nonempty SDK answer', async () => {
+  for (const [result, is_error] of [['', false], ['error', true], ['checked', false]] as const) {
+    const t = setup()
+    t.d.task('dm', { ...t.task({ channel: 'mac' }), scheduled: true, job: 'check', checkAt: 123 }, 0)
+    await tick()
+    t.sdk.runs[0]!.emit({ type: 'result', subtype: 'success', result, is_error, total_cost_usd: 1 })
+    await tick()
+    assert.deepEqual(t.answers, result === 'checked' ? ['dm check 123'] : [])
+    t.s.runner.stop('dm')
+  }
 })

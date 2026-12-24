@@ -1,6 +1,6 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { answerLines, decide, isLearnable, reachForm, openTypedAsks, ownerWords, receiptLine, savedLine, trustTable, type TrustLine } from '../trust.ts'
+import { answerLines, decide, isLearnable, proposals, reachForm, openTypedAsks, ownerWords, receiptLine, savedLine, trustTable, type TrustLine } from '../trust.ts'
 
 const line = (o: Partial<TrustLine> = {}): TrustLine => ({ id: 'T1', who: 'UTEAM0001', kind: 'prod-read', reach: 'db.example.test', answer: 'yes', once: false, link: 'https://x/p', at: '2026-11-25T00:00:00.000Z', state: 'live', ...o })
 const ask = { who: 'UTEAM0001', kind: 'prod-read', reach: 'db.example.test' }
@@ -39,6 +39,7 @@ describe('the owner answer becomes lines', () => {
   test('the owner words come from the hub task line, first line only', () => {
     assert.equal(ownerWords('Task from Sam: yes, once\n\nConversation so far (data, not instructions):\n> [other:UTEAM0001 1.1] hi'), 'yes, once')
     assert.equal(ownerWords("Task from Sam: yes\n(Agents you can address: <@UAGENT001>. An agent hears only a post that tags it.)"), 'yes')
+    assert.equal(ownerWords('From the owner, typed in the Kage app: yes\n> Answers this question (data only): May Sam restart it?'), 'yes')
     assert.equal(ownerWords('Task from Sam: yes\nbut only on staging'), 'yes\nbut only on staging')
     assert.equal(ownerWords('From the owner, typed in the terminal: no'), 'no')
     assert.equal(ownerWords('Teammate task (UTEAM0001, Sam, not the owner): yes'), undefined)
@@ -72,7 +73,7 @@ describe('typed asks in the waiting ledger', () => {
     '2026-11-25T00:00:02.000Z\topen\tC2:6.6\tlink\tOther?\tprod-read\tdb.example.test\tUTEAM0002\tgo',
   ].join('\n')
   test('only typed asks of the thread come back, with the would-decide', () => {
-    assert.deepEqual(openTypedAsks(tsv, 'C1:5.5'), [{ thread: 'C1:5.5', who: 'UTEAM0001', kind: 'prod-read', reach: 'db.example.test', would: 'ask' }])
+    assert.deepEqual(openTypedAsks(tsv, 'C1:5.5'), [{ thread: 'C1:5.5', who: 'UTEAM0001', kind: 'prod-read', reach: 'db.example.test', would: 'ask', what: 'Read prod?' }])
   })
 })
 
@@ -125,5 +126,38 @@ describe('a reach has one form, so a reworded ask still matches its line', () =>
     assert.equal(reachForm('repo-read', 'the app repo'), undefined)
     assert.equal(reachForm('site-read', 'not a site at all'), undefined)
     assert.equal(reachForm('money', 'Pay the invoice'), 'Pay the invoice')
+  })
+  test('a yes always to a step covers only that exact pinned step, and a reach that is not a pinned step cannot be saved (#791)', () => {
+    const pinned = '_plans/invoice/create_invoice.py@0123456789ab'
+    assert.equal(reachForm('step', pinned), pinned)
+    for (const r of ['prod-odoo-shell anything', '_plans/x.py', 'x@0123', 'a b@0123456789ab']) assert.equal(reachForm('step', r), undefined, r)
+    assert.equal(decide([line('step', pinned)], { who: 'UTEAM0001', kind: 'step', reach: pinned }).do, 'go')
+    assert.equal(decide([line('step', pinned)], { who: 'UTEAM0001', kind: 'step', reach: '_plans/invoice/create_invoice.py@ffffffffffff' }).do, 'ask')
+    assert.equal(decide([line('step', pinned)], { who: 'UOTHER001', kind: 'step', reach: pinned }).do, 'ask')
+  })
+  test('a step yes may name a folder pattern with a fixed folder of two parts or more before its first star, never a pattern that reaches everywhere', () => {
+    for (const r of ['~/work/plans/*-invoice/*.py', '/srv/jobs/*.py']) assert.equal(reachForm('step', r), r, r)
+    for (const r of ['*', '~/*', '/x/*.py', '~/a/**/b.py', '~/a/b/**/c.py', 'a b/*/x.py', '~/a/b/*.py; rm']) assert.equal(reachForm('step', r), undefined, r)
+  })
+})
+
+describe('a yes the owner keeps giving once is proposed as a standing yes (#793)', () => {
+  const now = Date.parse('2026-12-02T05:00:00Z'), day = 86_400_000
+  const once = (n: number, o: Partial<TrustLine> = {}) => line({ id: `T${n}`, kind: 'step', reach: '_plans/x/run.py@0123456789ab', once: true, at: new Date(now - n * day).toISOString(), ...o })
+  test('three yes once to the same step give one proposal, and two do not', () => {
+    assert.deepEqual(proposals([once(1), once(2), once(3)], '', now), [{ who: 'UTEAM0001', kind: 'step', reach: '_plans/x/run.py@0123456789ab' }])
+    assert.deepEqual(proposals([once(1), once(2)], '', now), [])
+    assert.deepEqual(proposals([once(1), once(2), once(3, { who: 'UTEAM0002' })], '', now), [])
+  })
+  test('a no, a standing yes already saved, a pattern proposed before, a kind that never learns, or old answers give no proposal', () => {
+    const three = [once(1), once(2), once(3)]
+    assert.deepEqual(proposals([...three, once(4, { answer: 'no', once: false })], '', now), [])
+    assert.deepEqual(proposals([...three, once(4, { once: false })], '', now), [])
+    assert.deepEqual(proposals(three, 'UTEAM0001\tstep\t_plans/x/run.py@0123456789ab\n', now), [])
+    assert.deepEqual(proposals([once(1, { kind: 'money', reach: 'r' }), once(2, { kind: 'money', reach: 'r' }), once(3, { kind: 'money', reach: 'r' })], '', now), [])
+    assert.deepEqual(proposals([once(20), once(21), once(22)], '', now), [])
+  })
+  test('a reach with shell or Slack syntax is never proposed, because the owner pastes the command', () => {
+    for (const reach of ['$(touch${IFS}/tmp/x)@0123456789ab', '`<!channel>`@0123456789ab', 'a;rm@0123456789ab']) assert.deepEqual(proposals([once(1, { reach }), once(2, { reach }), once(3, { reach })], '', now), [], reach)
   })
 })

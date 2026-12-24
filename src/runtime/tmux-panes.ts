@@ -17,11 +17,11 @@ export const claudeProject = (cwd: string) => `${process.env.HOME}/.claude/proje
 
 export function paneArgs(a: {
   key: string; id: string; project: string; cwd: string; envFile: string; claude: string
-  settings: object; linkToken: string; ssm?: { token: string; sock: string; shim: string }
+  settings: object; linkToken: string; shim?: string; ssm?: { token: string; sock: string }
 }): string[] {
   const run = `while true; do if [ -f '${a.project}/${a.id}.jsonl' ]; then eval "$KAGE_CLAUDE --settings \"\$KAGE_PANE_SETTINGS\" --resume ${a.id}"; else eval "$KAGE_CLAUDE --settings \"\$KAGE_PANE_SETTINGS\" --session-id ${a.id}"; fi; echo 'restarting in 3s'; sleep 3; done`
   const env = [`KAGE_THREAD=${a.key}`, `KAGE_LINK_TOKEN=${a.linkToken}`, 'KAGE_SESSION=1', `KAGE_ENV=${a.envFile}`, `KAGE_CLAUDE=${a.claude}`, `KAGE_PANE_SETTINGS=${JSON.stringify(a.settings)}`,
-    ...a.ssm ? [`KAGE_SSM_TOKEN=${a.ssm.token}`, `KAGE_SSM_SOCK=${a.ssm.sock}`, `PATH=${a.ssm.shim}:${process.env.PATH}`] : []]
+    ...a.shim ? [`PATH=${a.shim}:${process.env.PATH}`] : [], ...a.ssm ? [`KAGE_SSM_TOKEN=${a.ssm.token}`, `KAGE_SSM_SOCK=${a.ssm.sock}`] : []]
   return ['-P', '-F', '#{pane_id}', '-c', a.cwd, ...env.flatMap(e => ['-e', e]), run]
 }
 
@@ -75,7 +75,7 @@ function start(p: Panes, key: string, id: string) {
     : ['new-session', '-d', '-s', o.name, '-n', 'threads']
   const token = o.ssm?.issue(key)
   const pane = tmux(...where, ...paneArgs({ key, id, project: p.project, cwd: process.cwd(), envFile: o.envFile, claude: o.claude, settings: o.settings(), linkToken: linkToken(o.ownerKey, key),
-    ...token && { ssm: { token, sock: o.ssm!.sock, shim: o.ssm!.shim } } })).trim()
+    shim: o.ssm?.shim, ...token && { ssm: { token, sock: o.ssm!.sock } } })).trim()
   tmux('set-option', '-p', '-t', pane, '@kage', id)
   tmux('set-option', '-p', '-t', pane, '@kage_place', ` ${o.placeOf(key)} `)
   tmux('set-option', '-w', '-t', board, 'pane-border-status', 'top')

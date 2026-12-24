@@ -1,6 +1,6 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { formatBytes, hostSnapshot, processLines, type ProcessIdentity, type Reading } from '../host.ts'
+import { hostSnapshot, type Reading } from '../host.ts'
 import { diskstatsBytes, meminfo, psiLevel, swapBytes } from '../host-linux.ts'
 import { ioregBytes, kernBoot, macPressure, swapUsage, topFootprints, vmStat } from '../host-mac.ts'
 
@@ -191,38 +191,5 @@ Swapouts:                                  9000.
   test('kern.boottime names the boot by its seconds', () => {
     assert.equal(kernBoot('{ sec = 1732850000, usec = 123456 } Fri Nov 29 10:13:20 2024'), '1732850000')
     assert.equal(kernBoot(''), undefined)
-  })
-})
-
-describe('process table lines keep footprint and resident bytes distinct', () => {
-  const proc = (pid: number, rssMiB: number, footprint: ProcessIdentity['footprint'], command: string): ProcessIdentity => ({
-    pid, startedAt: '2026-11-01T09:00:00.000Z', residentBytes: rssMiB * 1024 ** 2, footprint, command,
-  })
-  test('when footprints exist, both columns show and a missing row says n/a without em-dashes', () => {
-    assert.equal(formatBytes(512 * 1024 ** 2), '512 MiB')
-    assert.equal(formatBytes(1.5 * GiB), '1.5 GiB')
-    const lines = processLines([
-      proc(1234, 920, { value: Math.round(1.4 * GiB), unit: 'bytes', source: 'top mem' }, '/Applications/Safari'),
-      proc(5678, 48, { missing: 'not in top sample', source: 'top mem' }, '/usr/bin/node'),
-    ])
-    assert.deepEqual(lines, [
-      '  Most physical footprint',
-      '  FOOTPRINT   RESIDENT      PID  COMMAND',
-      '    1.4 GiB    920 MiB     1234  /Applications/Safari',
-      '        n/a     48 MiB     5678  /usr/bin/node',
-    ])
-    assert.ok(lines.every(l => !/[\u2013\u2014]/.test(l)))
-  })
-  test('when no displayed row has a footprint, only resident bytes are shown', () => {
-    const lines = processLines([
-      proc(812, 200, { missing: 'not in top sample', source: 'top mem' }, '/usr/bin/node'),
-      proc(900, 50, { value: 60 * 1024 ** 2, unit: 'bytes', source: 'top mem' }, '/usr/bin/git'),
-    ], 1)
-    assert.deepEqual(lines, [
-      '  Most resident memory',
-      '   RESIDENT      PID  COMMAND',
-      '    200 MiB      812  /usr/bin/node',
-    ])
-    assert.deepEqual(processLines([]), [])
   })
 })

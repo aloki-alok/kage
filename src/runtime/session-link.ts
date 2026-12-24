@@ -1,25 +1,36 @@
 import { chmodSync, mkdirSync, readdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { createServer, type Socket } from 'node:net'
+import type { connectorRows } from '../core/connect.ts'
+import type { AppOrder } from '../core/app-orders.ts'
+import type { AppCard, ChatCursor } from '../core/app-contract.ts'
+import type { ChatPage } from './chat-page.ts'
+import type { OwnerNote } from './owner-notes.ts'
+import type { KageletInfo } from './app-details.ts'
 import type { ProbeArg } from './probe-jobs.ts'
 import { dirname, join } from 'node:path'
-import type { LimitCounts } from '../core/board.ts'
-import { PANEL_KEYS, type PanelAction } from '../core/kagelets/view.ts'
+import type { waitingRows } from '../core/ledgers.ts'
+import type { LimitCounts, scheduleRows, threadRows } from '../core/board.ts'
+import type { ThreadAnswer } from './thread-meta.ts'
+import { OWNER_KAGELET_ACTIONS, type PanelAction } from '../core/kagelets/view.ts'
+import type { KageletRow } from '../core/kagelets/kagelet.ts'
 import type { Dispatcher } from '../core/sessions.ts'
 import type { Reloaded } from '../core/settings.ts'
 import { isJobLane } from '../core/conversations.ts'
 import { log } from './log.ts'
 import { linkToken, readToken, sameSecret } from './owner-key.ts'
+import { inboxActOf, type InboxAct } from '../core/inbox.ts'
 import type { ChannelReply, FromSession, ToSession } from './protocol.ts'
 import type { Updated } from './self-update.ts'
 import { awayCommand, type AfkCommand } from '../core/afk.ts'
 import type { scheduler } from './scheduler.ts'
 
-const REPLY_PREFIX: Record<ChannelReply['type'], string> = { mail: 'mail:', wa: 'wa:', voice: 'voice:', sms: 'sms:', gh: 'gh:' }
-type Replies = Record<ChannelReply['type'], (key: string, text: string) => void>
+const REPLY_PREFIX: Record<ChannelReply['type'], string> = { mail: 'mail:', wa: 'wa:', voice: 'voice:', sms: 'sms:', gh: 'gh:', ghtag: '' }
+type Reply = (key: string, text: string) => void
+type Replies = Record<Exclude<ChannelReply['type'], 'ghtag'>, Reply> & { ghtag?: Reply }
 const isReplyType = (t: unknown): t is ChannelReply['type'] => typeof t === 'string' && Object.hasOwn(REPLY_PREFIX, t)
 
 export function routeReply(key: string, m: ChannelReply, o: Replies) {
-  if (key.startsWith(REPLY_PREFIX[m.type])) o[m.type](key, m.text)
+  if (key.startsWith(REPLY_PREFIX[m.type])) o[m.type]?.(key, m.text)
 }
 
 const holdFile = (dir: string, key: string) => join(dir, 'held', encodeURIComponent(key))
@@ -39,10 +50,13 @@ export function restoreHolds(dir: string, d: Dispatcher<ToSession>) {
 
 type Options = Replies & {
   ownerKey: string
+  watched?: () => void
+  note?: (text: string) => void
   failed: (m: ToSession) => void
   schedules: Pick<ReturnType<typeof scheduler>, 'add' | 'remove'>
   callCode?: () => string
-  tell?: (key: string, text: string) => { ok: true; held?: true } | { refused: string }
+  tell?: (key: string, text: string, where: 'app' | 'terminal', files?: string[]) => { ok: true; key?: string; held?: true } | { refused: string }
+  start?: (text: string) => { ok: true; key: string } | { refused: string }
   say?: (text: string, at?: { channel: string; thread_ts: string }) => Promise<{ ok: true; channel: string; ts: string } | { refused: string }>
   relay?: (action: string, key?: string) => { ok: true; keys: string[] } | { refused: string }
   trust?: (action: string, id: string) => { ok: true; text: string } | { refused: string }
@@ -52,15 +66,40 @@ type Options = Replies & {
   quiesce?: () => { key: string; why: string }[]
   health?: () => string[]
   healthRows?: () => object[]
+  runner?: () => object
+  threads?: () => ReturnType<typeof threadRows>
+  orders?: () => AppOrder[]
+  waiting?: () => ReturnType<typeof waitingRows>
+  jobRows?: () => { jobs: ReturnType<typeof scheduleRows>; kagelets: KageletRow[]; archivedKagelets?: KageletRow[] }
+  connectors?: () => (Omit<ReturnType<typeof connectorRows>[number], 'name'> & { name: string })[]
+  chat?: (key: string, at?: ChatCursor) => ({ session: string } & ChatPage) | { refused: string }
+  cards?: () => AppCard[]
+  notes?: () => OwnerNote[]
+  kageletInfo?: (name: string) => KageletInfo | { refused: string }
+  spend?: () => { today: number; turns: number; average?: number }
+  people?: () => Record<string, string>
+  verdict?: (id: string, behavior: 'allow' | 'deny', always?: true) => boolean
+  inboxAct?: (c: InboxAct) => Promise<{ text: string } | { refused: string }>
   end?: (key: string, cut: boolean) => string
-  kagelet?: (action: PanelAction, name: string) => Promise<string>
+  kagelet?: (action: PanelAction, name: string) => Promise<string | { text: string } | { refused: string }>
   away?: (c: AfkCommand) => Promise<string>
   update?: (stable: boolean) => Promise<Updated>
   jobs?: (m: unknown) => { text: string } | { refused: string }
+  thread?: (m: Msg) => ThreadAnswer
+  settings?: { read: () => object; save: (body: unknown) => object; profile: (body: unknown) => object }
+  connect?: ConnectHandlers
+  optionSet?: (key: string, value: unknown) => Promise<object>
+  connectorKey?: (connector: string, key: string, value: string) => Promise<{ ok: true; text: string } | { refused: string }>
+  whatsappLink?: (opening: boolean) => Promise<object>
+}
+type ConnectHandlers = {
+  start: (connector: unknown, redirect: unknown) => ({ url: string } | { unsupported: string } | { refused: string }) | Promise<{ url: string } | { unsupported: string } | { refused: string }>
+  finish: (reply: { state?: string; code?: string; error?: string }) => Promise<object>
+  off: (connector: string) => { text: string } | { refused: string }
 }
 type Link = { d: Dispatcher<ToSession>; o: Options; dir: string; owned: Set<string> }
 type Conn = { sock: Socket; key: string; held: string; send: (m: ToSession) => void }
-type Msg = Partial<FromSession> & { key?: unknown; id?: unknown; text?: unknown; pid?: unknown; name?: unknown; action?: unknown; ownerKey?: unknown; readToken?: unknown; linkToken?: unknown }
+type Msg = Partial<FromSession> & { behavior?: unknown; always?: unknown; key?: unknown; after?: unknown; before?: unknown; id?: unknown; text?: unknown; pid?: unknown; name?: unknown; title?: unknown; action?: unknown; ownerKey?: unknown; readToken?: unknown; watching?: unknown; linkToken?: unknown; connector?: unknown; opening?: unknown; redirect?: unknown; state?: unknown; code?: unknown; error?: unknown; thread?: unknown; when?: unknown }
 
 export function listenForSessions(path: string, d: Dispatcher<ToSession>, o: Options) {
   try { unlinkSync(path) } catch {}
@@ -98,6 +137,8 @@ function free({ d, o, dir }: Link, key: string) {
   d.release(key, Date.now()).forEach(o.failed)
 }
 
+const ENVELOPE = ['type', 'via', 'ownerKey', 'readToken', 'watching', 'linkToken']
+const fieldsOf = (m: Msg) => Object.fromEntries(Object.entries(m).filter(([k]) => !ENVELOPE.includes(k)))
 const answer = (c: Conn, type: string, r: object) => c.sock.write(JSON.stringify({ type, ...r }) + '\n')
 
 type Command = { from: 'owner' | 'read' | 'update' | 'session'; run: (l: Link, c: Conn, m: Msg) => void }
@@ -117,10 +158,23 @@ const GATES: Record<Command['from'], { admits: (l: Link, m: Msg) => boolean; ref
 
 function command(l: Link, c: Conn, m: Msg) {
   const type = String(m.type), { from, run } = COMMANDS[type]!
-  if (GATES[from].admits(l, m)) return run(l, c, m)
-  log('socket refused', from, type)
+  if (GATES[from].admits(l, m)) {
+    if (m.watching === true) l.o.watched?.()
+    return run(l, c, m)
+  }
+  if (type !== 'board' || m.ownerKey || m.readToken) log('socket refused', from, type)
   GATES[from].refuse(c, type)
 }
+
+const tell = owner(({ o }, c, m) => {
+  if (typeof m.key !== 'string' || typeof m.text !== 'string') return
+  const action = m.type === 'discuss' ? 'discuss' : 'tell'
+  const { files: rawFiles, via } = m as { files?: unknown; via?: unknown }
+  const files = typeof rawFiles === 'string' ? rawFiles.split(',').filter(f => /^[\w-][\w.-]*\/[\w-][\w. -]*$/.test(f)).slice(0, 10) : undefined
+  if (!m.text.trim() && !files?.length) return answer(c, action, { refused: 'empty message' })
+  const where = action === 'discuss' || via === 'app' ? 'app' : 'terminal'
+  answer(c, action, o.tell?.(m.key, m.text.trim(), where, files) ?? { refused: 'this hub cannot take messages' })
+})
 
 const COMMANDS: Record<string, Command> = {
   hold: owner((l, c, m) => { if (typeof m.key === 'string') hold(l, c, m.key, typeof m.pid === 'number' ? m.pid : 0) }),
@@ -129,7 +183,24 @@ const COMMANDS: Record<string, Command> = {
     const limitCounts = o.limitCounts?.()
     answer(c, 'board', { ...d.status(Date.now()), ...(paused && { paused }), ...(limitCounts && { limitCounts }) })
   }),
-  health: read(({ o }, c) => answer(c, 'health', { lines: o.health?.() ?? [], rows: o.healthRows?.() ?? [] })),
+  health: read(({ o }, c) => answer(c, 'health', { lines: o.health?.() ?? [], rows: o.healthRows?.() ?? [], ...o.runner && { runner: o.runner() } })),
+  threads: read(({ o }, c) => answer(c, 'threads', { rows: o.threads?.() ?? [], ...o.orders && { orders: o.orders() } })),
+  waiting: read(({ o }, c) => answer(c, 'waiting', { rows: o.waiting?.() ?? [] })),
+  jobs: read(({ o }, c) => answer(c, 'jobs', o.jobRows?.() ?? { jobs: [], kagelets: [] })),
+  connectors: read(({ o }, c) => answer(c, 'connectors', { rows: o.connectors?.() ?? [] })),
+  chat: owner(({ o }, c, m) => answer(c, 'chat', typeof m.key !== 'string' ? { refused: 'say which chat to read' }
+    : o.chat?.(m.key, typeof m.after === 'number' ? { after: m.after } : typeof m.before === 'number' ? { before: m.before } : undefined) ?? { refused: 'this hub cannot show chats' })),
+  cards: owner(({ o }, c) => answer(c, 'cards', { rows: o.cards?.() ?? [] })),
+  notes: owner(({ o }, c) => answer(c, 'notes', { rows: o.notes?.() ?? [] })),
+  kageletInfo: owner(({ o }, c, m) => answer(c, 'kageletInfo', typeof m.name !== 'string' ? { refused: 'say which kagelet' } : o.kageletInfo?.(m.name) ?? { refused: 'this hub cannot show kagelets' })),
+  spend: read(({ o }, c) => answer(c, 'spend', o.spend?.() ?? { today: 0, turns: 0 })),
+  people: owner(({ o }, c) => answer(c, 'people', { names: o.people?.() ?? {} })),
+  verdict: owner(({ o }, c, m) => answer(c, 'verdict', typeof m.id !== 'string' || !['allow', 'deny'].includes(m.behavior as string) ? { refused: 'answer allow or deny' }
+    : !o.verdict ? { refused: 'this hub cannot answer cards' } : o.verdict(m.id, m.behavior as 'allow' | 'deny', m.always === true || undefined) ? { ok: true } : { refused: 'that card is already answered or gone' })),
+  inbox: owner(async ({ o }, c, m) => {
+    const act = inboxActOf({ ...m })
+    answer(c, 'inbox', !act ? { refused: 'say which item, and send or skip' } : await o.inboxAct?.(act) ?? { refused: 'this hub cannot work the inbox' })
+  }),
   update: update(({ o }, c, m) => {
     if (!o.update) return answer(c, 'update', { refused: 'this hub cannot update itself' })
     void o.update((m as { stable?: unknown }).stable === true).then(r => answer(c, 'update', r), (e: Error) => answer(c, 'update', { refused: e.message }))
@@ -141,15 +212,30 @@ const COMMANDS: Record<string, Command> = {
     const code = o.callCode?.()
     answer(c, 'callcode', code ? { code } : { refused: 'voice is off' })
   }),
-  tell: owner(({ o }, c, m) => {
-    if (typeof m.key !== 'string' || typeof m.text !== 'string') return
-    answer(c, 'tell', !m.text.trim() ? { refused: 'empty message' } : o.tell?.(m.key, m.text.trim()) ?? { refused: 'this hub cannot take messages' })
+  tell,
+  discuss: tell,
+  start: owner(({ o }, c, m) => {
+    if (typeof m.text !== 'string') return
+    answer(c, 'start', !m.text.trim() ? { refused: 'empty message' } : o.start?.(m.text) ?? { refused: 'this hub cannot start chats' })
   }),
+  thread: owner(({ o }, c, m) => answer(c, 'thread', o.thread ? o.thread(m) : { refused: 'this hub cannot change threads' })),
+  settings: owner(({ o }, c) => answer(c, 'settings', o.settings ? o.settings.read() : { refused: 'this hub cannot show settings' })),
+  'settings-save': owner(({ o }, c, m) => answer(c, 'settings-save', o.settings ? o.settings.save(fieldsOf(m)) : { refused: 'this hub cannot change settings' })),
+  profile: owner(({ o }, c, m) => answer(c, 'profile', o.settings ? o.settings.profile(fieldsOf(m)) : { refused: 'this hub cannot change the owner profile' })),
+  connect: owner(async ({ o }, c, m) => answer(c, 'connect', o.connect ? await o.connect.start(m.connector, m.redirect) : { refused: 'this hub cannot connect accounts' })),
+  disconnect: owner(({ o }, c, m) => answer(c, 'disconnect', o.connect && typeof m.connector === 'string' ? o.connect.off(m.connector) : { refused: 'this hub cannot disconnect accounts' })),
+  'connector-key': owner(async ({ o }, c, m) => {
+    const value = (m as { value?: unknown }).value
+    answer(c, 'connector-key', typeof m.connector === 'string' && typeof m.key === 'string' && typeof value === 'string' ? await o.connectorKey?.(m.connector, m.key, value) ?? { refused: 'this hub cannot take keys' } : { refused: 'say which connector, field and key to save' })
+  }),
+  'option-set': owner(async ({ o }, c, m) => answer(c, 'option-set', typeof m.key === 'string' ? await o.optionSet?.(m.key, (m as { value?: unknown }).value) ?? { refused: 'this hub cannot change that setting' } : { refused: 'say which setting to change' })),
+  'whatsapp-link': owner(({ o }, c, m) => void (o.whatsappLink ? o.whatsappLink(m.opening === true) : Promise.resolve({ refused: 'WhatsApp is not set up on this hub.' })).then(r => answer(c, 'whatsapp-link', r), () => answer(c, 'whatsapp-link', { refused: 'Kage could not reach the WhatsApp bridge.' }))),
+  oauth: owner(({ o }, c, m) => void (o.connect ? o.connect.finish({ ...typeof m.state === 'string' && { state: m.state }, ...typeof m.code === 'string' && { code: m.code }, ...typeof m.error === 'string' && { error: m.error } }) : Promise.resolve({ refused: 'this hub cannot connect accounts' })).then(r => answer(c, 'oauth', r), () => answer(c, 'oauth', { refused: 'Kage could not finish this sign-in.' }))),
   job: owner(({ o }, c, m) => answer(c, 'job', o.jobs ? o.jobs(m) : { refused: 'this hub cannot change jobs from the terminal' })),
   away: owner((l, c, m) => away(l, c, m as { back?: unknown; until?: unknown; minutes?: unknown; note?: unknown })),
   say: owner((l, c, m) => { if (typeof m.text === 'string') say(l, c, m.text, m as { channel?: unknown; thread_ts?: unknown }) }),
   relay: owner(({ o }, c, m) => answer(c, 'relay', typeof m.action === 'string' && ['allow', 'deny', 'list'].includes(m.action) ? o.relay?.(m.action, typeof m.key === 'string' ? m.key : undefined) ?? { refused: 'this hub has no relay' } : { refused: 'use allow, deny or list' })),
-  trust: owner(({ o }, c, m) => answer(c, 'trust', typeof m.action === 'string' && typeof m.id === 'string' ? o.trust?.(m.action, m.id) ?? { refused: 'this hub has no trust record' } : { refused: 'use revoke with an id' })),
+  trust: owner(({ o }, c, m) => answer(c, 'trust', typeof m.action === 'string' && typeof m.id === 'string' ? o.trust?.(m.action, m.id) ?? { refused: 'this hub has no trust record' } : { refused: 'use add or revoke with an id' })),
   kagelet: owner((l, c, m) => { if (typeof m.name === 'string') kagelet(l, c, m.name, m.action as PanelAction) }),
   stop: owner(({ d }, c, m) => { if (typeof m.key === 'string') answer(c, 'stop', d.stop(m.key, Date.now())) }),
   hello: session(({ d }, c, m) => {
@@ -193,14 +279,16 @@ function away({ o }: Link, c: Conn, m: { back?: unknown; until?: unknown; minute
 
 function kagelet({ o }: Link, c: Conn, name: string, action: PanelAction) {
   const reply = (r: { text: string } | { refused: string }) => answer(c, 'kagelet', r)
-  if (!Object.values(PANEL_KEYS).includes(action)) reply({ refused: `kage top runs, pauses, resumes or removes a kagelet, revokes the standing approval, or lifts deny holds, not ${String(action)}` })
+  if (!OWNER_KAGELET_ACTIONS.includes(action)) reply({ refused: `kage top runs, pauses, resumes, archives, restores or removes a kagelet, revokes the standing approval, or lifts deny holds, not ${String(action)}` })
   else if (!o.kagelet) reply({ refused: 'this hub cannot act on kagelets' })
-  else void o.kagelet(action, name).then(text => reply({ text }), (e: Error) => reply({ refused: e.message }))
+  else void o.kagelet(action, name).then(r => reply(typeof r === 'string' ? { text: r } : r), (e: Error) => reply({ refused: e.message }))
 }
 
 function fromSession({ d, o }: Link, { key }: Conn, m: Msg) {
   if (m.type === 'permission' && typeof m.id === 'string') {
     d.permission(key, m.id)
+  } else if (m.type === 'note' && typeof m.text === 'string') {
+    o.note?.(m.text)
   } else if (isReplyType(m.type) && typeof m.text === 'string') {
     routeReply(key, { type: m.type, text: m.text }, o)
   } else if (m.type === 'schedule') {

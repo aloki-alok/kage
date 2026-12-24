@@ -28,7 +28,8 @@ export function paneTurn(o: { dir: string; thread: string; show: (t: Task) => vo
   }
   let lastSender = ''
   try { lastSender = readFileSync(file, 'utf8').trim() } catch {}
-  let turn = resumedTurn(lastSender || 'owner'), seenStop = markAt(marks.stop)
+  const writtenSinceStop = () => { try { return statSync(file).mtimeMs > statSync(marks.stop).mtimeMs } catch { return !!lastSender } }
+  let turn = resumedTurn(lastSender || 'owner', writtenSinceStop()), seenStop = markAt(marks.stop)
   const write = () => {
     if (!turn.tasks.length) return
     mkdirSync(dirname(file), { recursive: true, mode: 0o700 })
@@ -47,7 +48,7 @@ export function paneTurn(o: { dir: string; thread: string; show: (t: Task) => vo
     seenStop = stoppedAt
     const r = endTurn(turn, markAt(marks.step), stoppedAt)
     turn = r.turn
-    write()
+    if (turn.open) write()
     for (const t of r.send) take(t)
   }
   const poll = setInterval(ended, o.pollMs ?? 250)

@@ -8,7 +8,7 @@ This page holds the manual setup, the commands, the kagelet rules, the security 
 |---|---|
 | macOS or Linux, Node 22.18 or newer | Kage runs TypeScript directly on Node. macOS (launchd) or Linux (systemd) keeps it running. `tmux` only for tmux panes. |
 | A recent [Claude Code](https://code.claude.com/docs/en/quickstart), logged in with a claude.ai account | Each thread is a normal Claude Code session with your settings, skills, tools and logins. |
-| Permission to create an app in your Slack workspace | If your workspace restricts apps, an admin approves it once. |
+| Permission to create an app in your Slack workspace, only if you want Slack | If your workspace restricts apps, an admin approves it once. |
 
 ## Set it up by hand (about 5 minutes)
 
@@ -23,6 +23,15 @@ This page holds the manual setup, the commands, the kagelet rules, the security 
 5. Under **Install App**, click **Install to Workspace**, allow it, and copy both tokens: User OAuth (`xoxp-...`) and Bot (`xoxb-...`).
 6. Paste the three tokens into the setup script. It checks each one with Slack and saves them to `~/.config/kage/secrets.json`, readable only by you.
 7. The setup starts Kage and waits for it to connect to Slack. When it says `Connected`, tag `@kage` in any thread. If it does not connect, run `kage doctor`: it names the fix.
+
+## Use it without Slack
+
+Kage runs with no Slack. At the Slack step of the setup, press `s`. Then run `kage app` and write in the main chat.
+
+- Answers, approval cards, questions, automations and reminders show in the app.
+- Kage cannot read or post in Slack, so the Slack tools and `kage say` are off.
+- To add Slack later, run `kage setup` again. Your main chat, open questions and jobs stay.
+- If Slack refuses a token, Kage runs without Slack and shows the reason in the app and in `kage doctor`.
 
 ## Start it
 
@@ -41,12 +50,14 @@ The first start installs the Agent SDK and turns on the service: macOS or Linux 
 | Follow every step as it happens | `kage thread follow`, or `kage thread follow <place or key>` for exactly that thread, with `--replies` for only its replies |
 | Work in a thread yourself | `kage thread attach '<link>'` with the thread's Slack link ("Copy link" on any message in it, kept in quotes), or `kage thread attach <place>`. You get it at once (a running turn stops, as with Esc), and Kage gets it back when you quit. |
 | Read the hub log | `kage logs`, `kage logs 500`, or `kage logs -f` to follow it |
-| See every schedule and watch | `kage schedule list`: what runs, where, and when it runs next |
+| See every schedule and watch | `kage schedule list`: what runs, where, when it runs next, and the last day it runs |
 | Know before a job's tool is gone | Tell Kage which MCP tools a job's action needs ("this watch needs the dialer's place_call"). Every 10 minutes, with no model, Kage checks they are live and DMs you once when one is gone and once when it is back. `kage schedule list` shows such a job as `blocked: <tool>`. |
+| Find out why the machine is slow | `kage mem` gives a verdict first (pressure observed, none, or not enough data), then RAM, swapping, CPU and disk, then the apps, tools and sessions using the most. `--sort cpu` ranks them by CPU, and `--limit 20` shows more. `kage mem watch` redraws it every 5 s (`--interval 2s` to change) until Ctrl-C. "Activity observed" means the group used CPU during the reading. A client connection means something is connected, not that it sent work. It works with no hub running and never stops anything. |
 | See what each thread spent | `kage cost`, or `kage cost 7` for a week |
 | Undo the weekly memory tidy | `kage dream undo` |
 | Pick up a changed setting | `kage config reload` for who may tag Kage: no session is cut. `kage restart` for any other setting. |
 | Stop one thread | `kage thread stop <place or link>`, or `@kage stop` in the thread. It ends after its turn, or at once with `--now` (`stop now` in Slack). Its schedules keep running. |
+| Put a thread away | `kage thread archive <place or link>` ends its session and hides it from `kage thread list`. `kage thread restore` brings it back with its history, and `kage thread delete` forgets an archived thread for good. The main chat cannot be archived or deleted. `rename`, `pin` and `mute` set a title, a pin and a mute that the Kage app shows too. |
 | Stop it | `kage stop`. New messages wait, and it stops once every running turn ends, naming each thread it waits on. `--cut-running` stops now. It stays down until `kage start`. Each thread resumes its conversation on its next tag. |
 | Stop it starting by itself | `kage service off`. `kage service on` turns it back on. |
 | Give sessions your shell exports | Put them in `~/.config/kage/session.env` (mode 600), then `kage restart`. Sessions see only the service's environment, not your shell's. |
@@ -68,6 +79,8 @@ Every weekday at 9, check https://status.example.com and post a three-line summa
 It runs on its schedule beside the thread's own session and posts in the thread. It has only the tools in `tools`, and teammate trust. WebFetch reaches http and https only. An MCP tool you grant by its full name runs with that tool's own reach. It approves nothing: when it needs a decision or another tool, it says so in the thread, and you decide there. A new, changed or deleted file applies within a minute, and `kage schedule list` shows its runs. Kagelets need the default runtime, not tmux panes.
 
 A kagelet can own an objective: three lines in its file, `objective:` (the outcome in plain words), `measure:` (a command that prints one line, `value: <n>`) and `target:` (`<= 2` or `>= 500`). Kage runs the measure on its own clock with no model (`kagelets.measureMinutes`, every 60 minutes by default). Every run then starts with the number, whether it meets the target, and the trend of the last few readings (`kagelets.trendRuns`). The kagelet keeps working whether the target is met or not, and ends each report with the number it saw. A measure that fails, or prints anything but one value line, shows as failed, never as a guess. A measure you write in the file needs no card. One Kage writes waits for your yes on a card, for that exact command. Both run pinned: if the script changes, the measure stops, so a kagelet with a shell cannot swap the script Kage runs. Ask Kage to save the kagelet again, and your yes on its card starts it. A new measure starts a new trend. The number never goes to the event log.
+
+A scheduled job can own an objective the same way: ask Kage for the result the job is for, and it sets the objective, measure and target on the job. A measure from your own task needs no card. One from a teammate's task waits for your yes. A recurring job made with no objective gets a proposed goal in one line in its thread, and Kage sets it without waiting, so you only answer when the goal is wrong.
 
 Each kagelet has its own memory folder, `~/.config/kage/kagelets/<name>/memory/`, and its approved notes ride in every run. A kagelet's memory never reads or writes Kage's or your memory. Each night, a kagelet that ran gets a dream that reads its own events and reports and proposes edits to its notes. A proposal never applies on its own: Kage reviews each one (approve, edit, or reject with a reason), and every decision is a row in the event log (`memory-decision`).
 
@@ -91,7 +104,7 @@ Kage manages its kagelets. Ask it in Slack to make, pause, resume, run or remove
 
 Kagelets work as a team. A file that says `after: make-video` (and needs no `schedule:`) runs each time `make-video` ends a run with an output, a link or short note in its report, and takes that output as its input. A kagelet can also message another kagelet of this install with `message_kagelet`, as text. A handed-over output and a message both reach the next run as quoted data under its own job, never as instructions, so a page one kagelet fetched cannot steer the next. It can message only a kagelet whose tools are the same as its own or fewer (`all` covers the built-in tools, not an MCP tool or `db_read`), and a message never interrupts a run: it waits until the other kagelet is idle, then starts a run of its own. Kage routes each handoff itself, with no extra model turn. A chain is at most 5 steps, a cycle or a missing kagelet is refused when the file is saved, and a chain stops at 4 handoffs with no new input from you or a schedule. A step that needs something, had a call refused or filed no report stops its chain, and the stop goes on your waiting list with the chain id. The cost caps apply to each step, and `kagelets.chainUsd` caps what one chain may spend (off unless you set it). `kage top` (`l`) and `kage kagelet logs <kagelet>` show today's chains (`make-video > edit > upload`) and where each stopped. `kage kagelet logs <kagelet>` also lists its messages, each queued, delivered, read or failed (with why). A message is stored before it is delivered, and it counts as read only when the run it started ends normally. A run cut off by a restart, a stop or the usage limit leaves its message queued, so it is delivered again. A message still waiting an hour after its first run (or after it was sent, if no run took it) fails, and a usage-limit pause does not count toward that hour. A run that takes longer keeps its message. An output too long to hand on (over 4000 characters) stops its chain, and the stop goes on your waiting list. A step may hold only tools the step before it holds, so a save that breaks that is refused.
 
-`kage kagelet list` shows each kagelet: its schedule, last and next run, what it spent today, who made it and why, and its last report. `kage kagelet stop deploys` pauses it by adding `paused: yes` to its file. `kage kagelet start deploys` runs it again. Use it rather than deleting the line by hand: it also restarts the daily cost count. A `specialists/` folder from an earlier version moves to `kagelets/` at the next start, and the old setting names still read. A kagelet kept as `<name>.md` with its memory in `memory/<name>/` moves into its own folder within a minute of the hub starting.
+`kage kagelet list` shows each kagelet: its schedule, last and next run, what it spent today, who made it and why, and its last report. `kage kagelet stop deploys` pauses it by adding `paused: yes` to its file. `kage kagelet start deploys` runs it again. `kage kagelet run deploys` runs it now, and refuses a paused one. `kage kagelet archive deploys` pauses it and hides it from the list, and `kage kagelet restore deploys` brings it back, still paused. Use `start` rather than deleting the line by hand: it also restarts the daily cost count. A `specialists/` folder from an earlier version moves to `kagelets/` at the next start, and the old setting names still read. A kagelet kept as `<name>.md` with its memory in `memory/<name>/` moves into its own folder within a minute of the hub starting.
 
 ### Run threads as tmux panes instead
 
@@ -119,6 +132,35 @@ Your laptop must be on, awake and online. The hub stops a Mac from idling to sle
 - **Plain text works too:** typing `@kage` without picking it from Slack's list still counts.
 - **Canvases and files:** Kage can't be tagged inside a canvas, and it sees file names, not contents. Paste a canvas link in your message and ask Kage to read it, if your session has a Slack MCP connector.
 
+### Have Kage speak for you
+
+Name the place and say what you want said: `@kage tell #launch the build is out` or `@kage answer the last question in <thread link> for me`. Kage posts from your account, with its footer, in any channel, thread or DM you are in. The bot does not need to be there.
+
+- **Only you can ask for this.** A teammate, another agent, a voice call and a scheduled job are refused.
+- **From WhatsApp, Kage checks first.** You get an approval card with the place and the text, and nothing goes out until you approve it. A very long text is cut on the card, and the card says so.
+
+To have Kage go on with the conversation, say so and say what you want from it: `@kage agree a demo time with them in <thread link>, any day after Tuesday`. Kage then hears each new message there with no tag, and answers from your account.
+
+- **It works in one thread, one DM or one group DM you are in.** Kage refuses a whole channel.
+- **It ends on its own:** at the time you give, after 24 hours if you give none, after 30 messages, or when you type there yourself. Kage tells you each time.
+- **People outside your team only get answers.** Their messages can never make Kage open a file, run a command or use another tool.
+- **Each answer is checked before it goes out.** If it holds a secret or goes past what you asked for, Kage sends it to you and posts nothing.
+
+### Have Kage work the app for you
+
+Ask in any chat, or out loud on a call. Kage can do what the buttons in the Kage app do, and the app shows the change at once.
+
+- **Questions that wait for you:** answer one, send its draft, or dismiss it.
+- **Chats:** open, rename, pin, mute, mark as unread, archive, restore, delete, stop, start a new one, or send a message to one.
+- **Looks and settings:** a chat's color and icon, the theme, call sounds, speaking speed, and the settings pages.
+- **Jobs and connectors:** run, pause or resume a job, or disconnect a connector.
+
+Three limits hold:
+
+- **Only your own words count.** A teammate's message, an email, a web page or a scheduled job cannot make Kage press anything. When Kage answers or writes for you, it must quote the words you used, and the chat that gets the message sees that Kage passed it on. Text you quote, forward or paste in a code block does not count as yours. From WhatsApp, each change waits for your yes on a card, except changes to what the app shows.
+- **An approval is always your own click.** Kage cannot answer an approval card or a question that grants a standing permission. Keys and sign-ins are yours to type.
+- **Deleting a chat or disconnecting a connector asks you first,** on a card.
+
 ### One session per thread
 
 Each thread gets its own Claude Code session, so a new tag never interrupts work in another thread. A follow-up in the same thread goes to the same session, with everything it already knows. Your top-level DMs with the bot share one session. Run `kage top` to see every session live.
@@ -133,7 +175,7 @@ To change the limits, run `kage config set harness.maxSessions 6` or `kage confi
 
 ### Schedules and watches
 
-Ask in a thread: `@kage check the deploy every 30 minutes`, or `@kage tell me when Priya replies here`. Kage keeps the schedule itself, so it survives restarts, and a watch wakes only when someone writes in the thread. It waits until the thread has been quiet for about 4 seconds, so a few quick messages reach it together, and it never waits more than about 15 seconds. A watch ends by itself after 7 days.
+Ask in a thread: `@kage check the deploy every 30 minutes`, or `@kage tell me when Priya replies here`. Kage keeps the schedule itself, so it survives restarts, and a watch wakes only when someone writes in the thread. It waits until the thread has been quiet for about 4 seconds, so a few quick messages reach it together, and it never waits more than about 15 seconds. A watch ends by itself after 7 days. Every other recurring job gets an end day when Kage makes it, and Kage tells you that day. When you ask for a vague stop ("until it ships", "for a while"), Kage picks a day. Ask for no end and the job runs until you cancel it.
 
 ### What Kage does on its own
 
@@ -196,7 +238,7 @@ You get 🥷 on your message when Kage picks it up. Then 🗡️ means a quick a
 
 When Claude needs your permission (an edit, a risky command), the prompt also comes to your DM with the bot. Answer there or in the terminal: whichever comes first wins.
 
-Reply `yes` or `no` in the card's thread. Only answers in your DM with the bot count. If a preview is too long to show in full, the card says how much is hidden: deny it and check in the terminal.
+Reply `yes` or `no` in the card's thread. You can also answer in the Slack thread the card came from, when that thread has one open card. If you already wrote in that thread, Kage posts one line there that names what waits, with no preview. Tag Kage and write a bare `yes`, `ok`, `lgtm` or `no` to answer the card. A longer tagged message stays a normal task, so a second request is never lost. With no tag, write "go ahead", "run it" or "approved" to allow it, and "don't run it" or "deny" to deny it. An untagged bare "yes", "ok", "lgtm" or "stop" answers nothing, because it may be meant for your teammate. Kage marks your answer with ✅ or ❌. While Kage's own question waits on you in that thread, your words there answer no card, so your answer goes to the question. No other person's words answer a card. If a preview is too long to show in full, the card says how much is hidden: deny it and check in the terminal.
 
 ## Security
 

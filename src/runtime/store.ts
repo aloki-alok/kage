@@ -1,11 +1,14 @@
 import type { DatabaseSync } from 'node:sqlite'
 import { isJobLane, parseSessionKey, threadOfJobLane, type Conversation } from '../core/conversations.ts'
 import type { Schedule } from '../core/cron.ts'
+import { objectiveOf, type Objective } from '../core/objective.ts'
 import { relayChannelOf } from '../core/ssm.ts'
 import type { JobState, Trigger } from '../core/tripwire.ts'
 import type { KageletMessage, MessageState } from '../core/kagelets/message.ts'
 import { ensureTrustTable, trustLinesOf } from './trust-store.ts'
+import { erasureOf } from './thread-erase.ts'
 import { openDb, readDb } from './sqlite.ts'
+import { topicStore } from './thread-list.ts'
 
 const SCHEMA = `
 create table if not exists conversations (
@@ -63,10 +66,19 @@ export type Store = ReturnType<typeof openStore>
 export type Saved = { load(name: string): unknown; save(name: string, value: unknown): void }
 export type Inbox = { take(source: string, connector: string, payload: string | null): boolean; handled(source: string): void; has(source: string): boolean }
 
+const objectiveLines = (o: Objective) => ({ objective: o.objective, measure: o.measure, target: `${o.target.op} ${o.target.n}` })
+function objectiveRow(text: unknown): { objective?: Objective } {
+  if (typeof text !== 'string') return {}
+  const row: unknown = JSON.parse(text)
+  if (typeof row !== 'object' || row === null) return {}
+  const parsed = objectiveOf(new Map(Object.entries(row).filter((e): e is [string, string] => typeof e[1] === 'string')))
+  return parsed && !('error' in parsed) ? { objective: parsed } : {}
+}
+
 const toSchedule = (r: Record<string, any>): Schedule => ({
-  id: r.id, key: r.key, cron: r.cron, prompt: r.prompt, recurring: r.recurring === 1, fromOwner: r.from_owner === 1,
-  created: Number(r.created), lastFired: Number(r.last_fired), ...(r.ends != null && { ends: Number(r.ends) }), ...(r.lane === 1 && { lane: true as const }),
-  ...(r.trigger != null && { trigger: JSON.parse(r.trigger) }), ...(r.needs != null && { needs: JSON.parse(r.needs) }), ...(r.model != null && { model: r.model }),
+  id: r.id, key: r.key, cron: r.cron, prompt: r.prompt, recurring: r.recurring === 1, fromOwner: r.from_owner === 1, ...(r.by_owner === 1 && { byOwner: true as const }),
+  ...(r.app_reply === 1 && { appReply: true as const }), created: Number(r.created), lastFired: Number(r.last_fired), ...(r.ends != null && { ends: Number(r.ends) }), ...(r.lane === 1 && { lane: true as const }),
+  ...(r.trigger != null && { trigger: JSON.parse(r.trigger) }), ...(r.needs != null && { needs: JSON.parse(r.needs) }), ...(r.model != null && { model: r.model }), ...objectiveRow(r.objective),
 })
 
 export const pausedJobsIn = (path: string): Schedule[] => readDb(path, [], db => {
@@ -77,9 +89,10 @@ export const pausedJobsIn = (path: string): Schedule[] => readDb(path, [], db =>
 export const schedulesIn = (path: string, key?: string): Schedule[] => readDb(path, [], db =>
   (db.prepare(`select * from schedules ${key === undefined ? '' : 'where key = ?'} order by created`).all(...(key === undefined ? [] : [threadOfJobLane(key)])) as Record<string, any>[]).map(toSchedule))
 
-export const missingToolsIn = (path: string): Map<string, string[]> => readDb(path, new Map(), db => {
+export const mainChatIn = (path: string): string | undefined => readDb(path, undefined, db => (db.prepare("select chat from conversations where key = 'dm'").get() as { chat: string } | undefined)?.chat)
+export const jobStatesIn = (path: string): Map<string, JobState> => readDb(path, new Map(), db => {
   const rows = db.prepare('select id, job_state from schedules where job_state is not null').all() as { id: string; job_state: string }[]
-  return new Map(rows.map(r => [r.id, (JSON.parse(r.job_state) as JobState).missing ?? []] as const).filter(([, m]) => m.length))
+  return new Map(rows.map(r => [r.id, JSON.parse(r.job_state) as JobState]))
 })
 
 export function openStore(path: string) {
@@ -87,10 +100,12 @@ export function openStore(path: string) {
   db.exec(SCHEMA)
   migrate(db)
   ensureTrustTable(db)
-  return { ...conversationsOf(db), ...schedulesOf(db), ...trustOf(db), ...trustLinesOf(db), ...inboxOf(db), ...messagesOf(db), ...stateOf(db), close: () => db.close() }
+  return { ...conversationsOf(db), ...topicStore(db), ...erasureOf(db), ...schedulesOf(db), ...trustOf(db), ...trustLinesOf(db), ...inboxOf(db), ...messagesOf(db), ...stateOf(db), close: () => db.close() }
 }
 
 function migrate(db: DatabaseSync) {
+  const conversationCols = new Set((db.prepare('pragma table_info(conversations)').all() as { name: string }[]).map(c => c.name))
+  if (!conversationCols.has('topic')) db.exec('alter table conversations add column topic text')
   const inboxCols = new Set((db.prepare('pragma table_info(inbox)').all() as { name: string }[]).map(c => c.name))
   const scheduleCols = new Set((db.prepare('pragma table_info(schedules)').all() as { name: string }[]).map(c => c.name))
   if (!scheduleCols.has('lane')) db.exec('alter table schedules add column lane integer')
@@ -98,6 +113,9 @@ function migrate(db: DatabaseSync) {
   if (!scheduleCols.has('job_state')) db.exec('alter table schedules add column job_state text')
   if (!scheduleCols.has('needs')) db.exec('alter table schedules add column needs text')
   if (!scheduleCols.has('model')) db.exec('alter table schedules add column model text')
+  if (!scheduleCols.has('by_owner')) db.exec('alter table schedules add column by_owner integer')
+  if (!scheduleCols.has('app_reply')) db.exec('alter table schedules add column app_reply integer')
+  if (!scheduleCols.has('objective')) db.exec('alter table schedules add column objective text')
   if (!inboxCols.has('delivered')) db.exec('alter table inbox add column delivered integer not null default 0')
   if (!inboxCols.has('held_until')) db.exec('alter table inbox add column held_until integer')
 }
@@ -117,6 +135,8 @@ function conversationsOf(db: DatabaseSync) {
       .map(r => ({ key: r.key, chat: r.chat }))
   },
   name(key: string, place: string) { db.prepare('update conversations set place = ? where key = ?').run(place, key) },
+  hasChat: (chat: string) => db.prepare('select 1 from conversations where chat = ? limit 1').get(chat) !== undefined,
+  rechat(from: string, to: string) { db.prepare("update conversations set chat = ? where chat = ? and (key = 'dm' or key like 'dm#%')").run(to, from) },
   seen(key: string, c: Conversation, place: string, now: number) {
     upsertConversation.run(key, ...row(c), place, now, now)
   },
@@ -124,7 +144,11 @@ function conversationsOf(db: DatabaseSync) {
     const r = db.prepare('select * from conversations where key = ?').get(key) as Record<string, any> | undefined
     if (!r) return undefined
     const conversation: Conversation = { connector: r.connector, chat: r.chat, kind: r.kind, ...(r.thread !== null && { thread: r.thread }), ...(r.agent_dm && { agentDm: true as const }) }
-    return { key: r.key as string, conversation, place: r.place as string, firstSeen: Number(r.first_seen), lastSeen: Number(r.last_seen) }
+    return { key: r.key as string, conversation, place: r.place as string, firstSeen: Number(r.first_seen), lastSeen: Number(r.last_seen), ...(r.topic && { topic: r.topic as string }) }
+  },
+  chatPlace(key: string): string | undefined {
+    const r = db.prepare('select place from conversations where chat = ? and place != key order by last_seen desc limit 1').get(key.split(':')[0]!) as { place: string } | undefined
+    return r?.place
   },
   sessions(): Record<string, string> {
     return Object.fromEntries((db.prepare('select key, claude_id from sessions').all() as { key: string; claude_id: string }[]).map(r => [r.key, r.claude_id]))
@@ -157,14 +181,20 @@ function conversationsOf(db: DatabaseSync) {
 
 function schedulesOf(db: DatabaseSync) {
   return {
-  addSchedule(s: Schedule) {
-    db.prepare('insert into schedules (id, key, cron, prompt, recurring, from_owner, created, last_fired, ends, lane, trigger, needs, model) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) on conflict (id) do nothing')
-      .run(s.id, s.key, s.cron, s.prompt, s.recurring ? 1 : 0, s.fromOwner ? 1 : 0, s.created, s.lastFired, s.ends ?? null, s.lane ? 1 : null, s.trigger ? JSON.stringify(s.trigger) : null, s.needs?.length ? JSON.stringify(s.needs) : null, s.model ?? null)
+  addSchedule(s: Schedule, initial?: JobState) {
+    db.prepare('insert into schedules (id, key, cron, prompt, recurring, from_owner, by_owner, created, last_fired, ends, lane, trigger, needs, model, objective, app_reply, job_state) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) on conflict (id) do nothing')
+      .run(s.id, s.key, s.cron, s.prompt, s.recurring ? 1 : 0, s.fromOwner ? 1 : 0, s.byOwner ? 1 : null, s.created, s.lastFired, s.ends ?? null, s.lane ? 1 : null, s.trigger ? JSON.stringify(s.trigger) : null, s.needs?.length ? JSON.stringify(s.needs) : null, s.model ?? null, s.objective ? JSON.stringify(objectiveLines(s.objective)) : null, s.appReply ? 1 : null, initial ? JSON.stringify(initial) : null)
   },
   schedules: (): Schedule[] => (db.prepare('select * from schedules order by created').all() as Record<string, any>[]).map(toSchedule),
-  tuneSchedule(id: string, cron: string, trigger: Trigger, resetBaseline: boolean) {
-    db.prepare('update schedules set cron = ?, trigger = ? where id = ?').run(cron, JSON.stringify(trigger), id)
-    if (resetBaseline) { const { fp: _f, last: _l, ...kept } = this.jobState(id); this.setJobState(id, kept) }
+  tuneSchedule(id: string, cron: string, trigger: Trigger, reset: false | 'baseline' | 'command') {
+    if (!reset) {
+      db.prepare('update schedules set cron = ?, trigger = ? where id = ?').run(cron, JSON.stringify(trigger), id)
+      return
+    }
+    const { fp: _f, last: _l, ...kept } = this.jobState(id)
+    const { pending, refused, healthNote, blocked, undelivered, ...rest } = kept
+    const state = reset === 'command' ? { ...rest, fails: 0 } : kept
+    db.prepare('update schedules set cron = ?, trigger = ?, job_state = ? where id = ?').run(cron, JSON.stringify(trigger), JSON.stringify(state), id)
   },
   setPrompt(id: string, prompt: string) { db.prepare('update schedules set prompt = ? where id = ?').run(prompt, id) },
   fired(id: string, at: number) { db.prepare('update schedules set last_fired = ? where id = ?').run(at, id) },

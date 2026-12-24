@@ -1,0 +1,9 @@
+const HOST_VOICES = ['aiden', 'ryan', 'eric', 'dylan', 'uncle_fu', 'vivian', 'serena', 'sohee', 'ono_anna'] as const
+export const TALK_VOICES = ['mac', ...HOST_VOICES] as const
+export type TalkVoice = (typeof TALK_VOICES)[number]
+export const TALK_LANGUAGE = /^[a-z]{2,3}([-_][A-Z]{2})?$/
+export const TALK_HOST = /^[A-Za-z0-9][\w.@-]{0,99}$/
+export const TALK_FOLDER = /^(?!.*\.\.)[A-Za-z0-9][\w./-]{0,199}$/
+export const TALK_MODEL = /^[A-Za-z][\w.[\]-]{0,79}$/
+export const TALK_DEFAULTS = { folder: 'kage-voice', model: 'sonnet', perHour: 300, keepWarm: 10 } as const
+export const TALK_LIMITS = { perHour: { min: 1, max: 5000 }, keepWarm: { min: 1, max: 1440 } } as const

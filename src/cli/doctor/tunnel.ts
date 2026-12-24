@@ -1,6 +1,6 @@
 import { tunnelLines, tunnelPlan, tunnelRoutes } from '../../core/tunnel.ts'
 import { settings } from '../home.ts'
-import { tailscaleBin, tailscaleState } from '../tailscale.ts'
+import { tailscaleBin, tailscaleState } from '../../runtime/tailscale.ts'
 import type { Group } from './context.ts'
 
 export const tunnel: Group = async () => {

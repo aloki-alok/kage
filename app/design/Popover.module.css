@@ -1,0 +1,10 @@
+.panel {
+  z-index: var(--z-menu); pointer-events: auto; width: min(364px, calc(100vw - 24px)); max-height: var(--radix-popover-content-available-height); overflow-y: auto; scrollbar-width: none;
+  padding: var(--s-3); border-radius: var(--r-pop); background: var(--well); box-shadow: var(--lift);
+  transform-origin: var(--radix-popover-content-transform-origin); animation: pop var(--spring-ms) var(--spring);
+}
+.panel[data-state=closed] { animation: shut 140ms ease-in forwards; }
+.panel:focus { outline: none; }
+@keyframes pop { from { opacity: 0; scale: 0.9; } }
+@keyframes shut { to { opacity: 0; scale: 0.96; } }
+@media (prefers-reduced-motion: reduce) { .panel, .panel[data-state=closed] { animation: fade 140ms ease-out; } @keyframes fade { from { opacity: 0; } } }

@@ -1,10 +1,13 @@
+import { ADDED_BY_KAGE } from './chat.ts'
+import { spokenIn } from './talk.ts'
 import { cardAnswer } from './gate.ts'
 import { openWaiting } from './ledgers.ts'
+import { TYPED_BY_OWNER } from './task.ts'
 import { oneLine } from './text.ts'
 
 export type TrustMode = 'off' | 'shadow' | 'on'
 
-const LEARNABLE = ['prod-read', 'site-read', 'repo-read']
+const LEARNABLE = ['prod-read', 'site-read', 'repo-read', 'step']
 const NEVER_LEARN = ['ssm-relay', 'money', 'delete', 'send-outside', 'prod-deploy', 'prod-write', 'prod-shell', 'secret', 'product', 'owner-shell']
 export const ASK_KINDS = [...LEARNABLE, ...NEVER_LEARN]
 export const isLearnable = (kind: string) => LEARNABLE.includes(kind)
@@ -37,8 +40,11 @@ function repoForm(reach: string): string | undefined {
   return url && owner && repo && SEGMENT.test(owner) && SEGMENT.test(repo) && repo !== '..' ? `${url.hostname}/${owner}/${repo}`.toLowerCase() : undefined
 }
 
+const PINNED_STEP = /^[^\s@]{1,150}@[0-9a-f]{12}$/
+const stepFolder = (reach: string) => /^[\w./~*-]{1,200}$/.test(reach) && reach.includes('*') && !reach.includes('**') && reach.slice(0, reach.indexOf('*')).split('/').filter(x => x && x !== '~').length >= 2
+
 export const reachForm = (kind: string, reach: string): string | undefined =>
-  kind === 'site-read' ? siteForm(reach) : kind === 'repo-read' ? repoForm(reach) : oneLine(reach)
+  kind === 'site-read' ? siteForm(reach) : kind === 'repo-read' ? repoForm(reach) : kind === 'step' ? (PINNED_STEP.test(reach.trim()) || stepFolder(reach.trim()) ? reach.trim() : undefined) : oneLine(reach)
 
 export type Decision = { do: 'go' | 'no'; line: TrustLine } | { do: 'ask'; why: 'never-learn' | 'unknown-kind' | 'no-line' }
 
@@ -52,22 +58,22 @@ export function decide(lines: TrustLine[], ask: AskRef): Decision {
   return yes ? { do: 'go', line: yes } : { do: 'ask', why: 'no-line' }
 }
 
-type OpenAsk = AskRef & { thread: string; would: string }
+type OpenAsk = AskRef & { thread: string; would: string; what: string }
 
 export const openTypedAsks = (waitingTsv: string, thread: string): OpenAsk[] =>
-  openWaiting(waitingTsv).filter(i => i.thread === thread && i.kind && i.reach && i.who).map(i => ({ thread, who: i.who!, kind: i.kind!, reach: i.reach!, would: i.would ?? '' }))
+  openWaiting(waitingTsv).filter(i => i.thread === thread && i.kind && i.reach && i.who).map(i => ({ thread, who: i.who!, kind: i.kind!, reach: i.reach!, would: i.would ?? '', what: i.what }))
 
-const OWNER_PREFIX = /^(?:Task from [^:\n]*|From the owner, typed in the terminal): /
-const ADDED_BY_KAGE = /\n+(?=\(Agents you can address:|\(This is the owner's answer|Conversation so far|New in the thread since)/
+const OWNER_PREFIX = new RegExp(`^(?:Task from [^:\\n]*|${TYPED_BY_OWNER}): `)
 
 export function ownerWords(content: string): string | undefined {
-  const prefix = OWNER_PREFIX.exec(content)
-  return prefix ? content.slice(prefix[0].length).split(ADDED_BY_KAGE)[0] : undefined
+  const spoken = spokenIn(content), prefix = OWNER_PREFIX.exec(content)
+  if (spoken !== undefined) return spoken
+  return prefix ? content.slice(prefix[0].length).split(ADDED_BY_KAGE)[0]!.split('\n').filter(line => !line.startsWith('> ')).join('\n') : undefined
 }
 
 const PLAIN_ANSWER = /^(y|yes|ok|okay|sure|approve|approved|go|n|no|deny)(?:[,. ]+once)?[.!]?$/i
 
-export function answerLines(asks: OpenAsk[], words: string): (AskRef & { answer: 'yes' | 'no'; once: boolean })[] {
+export function answerLines(asks: AskRef[], words: string): (AskRef & { answer: 'yes' | 'no'; once: boolean })[] {
   const plain = words.replaceAll('`', '').trim()
   const [ask] = asks
   if (asks.length !== 1 || !ask || !isLearnable(ask.kind) || !PLAIN_ANSWER.test(plain)) return []
@@ -75,6 +81,23 @@ export function answerLines(asks: OpenAsk[], words: string): (AskRef & { answer:
   if (!answer) return []
   return [{ who: ask.who, kind: ask.kind, reach: ask.reach, answer, once: answer === 'yes' && /\bonce\b/i.test(plain) }]
 }
+
+const PROPOSE_AFTER = 3, PROPOSE_DAYS = 14, DAY = 86_400_000
+const PASTE_SAFE = /^[\w./~@*:-]+$/
+const tripleOf = (a: AskRef) => `${a.who}\t${a.kind}\t${a.reach}`
+
+export function proposals(lines: TrustLine[], proposed: string, now: number): AskRef[] {
+  const done = new Set(proposed.split('\n').filter(Boolean).map(l => l.split('\t').slice(-3).join('\t')))
+  const settled = new Set(lines.filter(l => !(l.answer === 'yes' && l.once)).map(tripleOf))
+  const counts = new Map<string, { ask: AskRef; n: number }>()
+  for (const l of lines.filter(l => l.answer === 'yes' && l.once && isLearnable(l.kind) && now - Date.parse(l.at) <= PROPOSE_DAYS * DAY)) {
+    const k = tripleOf(l), c = counts.get(k) ?? { ask: { who: l.who, kind: l.kind, reach: l.reach }, n: 0 }
+    counts.set(k, { ...c, n: c.n + 1 })
+  }
+  return [...counts.entries()].filter(([k, c]) => c.n >= PROPOSE_AFTER && !settled.has(k) && !done.has(k) && PASTE_SAFE.test(c.ask.reach)).map(([, c]) => c.ask)
+}
+
+export const proposalLine = (ps: AskRef[]) => ps.length ? [`*You said yes once to each of these ${PROPOSE_AFTER} times or more (${ps.length})*`, ...ps.map(p => `• <@${p.who}> ${p.kind} on ${oneLine(p.reach)}: \`kage trust add ${p.who} ${p.kind} ${oneLine(p.reach)}\``), 'Each is proposed once. Nothing is saved until you run the command.'].join('\n') : undefined
 
 export const savedLine = (a: AskRef) => `A yes saves this for <@${a.who}>: ${a.kind} on ${a.reach}, from now on. Say "yes once" to keep it to this time.`
 

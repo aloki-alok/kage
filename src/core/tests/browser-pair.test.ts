@@ -2,7 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { addBrowserAgainLines, addBrowserLines, addBrowserPlan, extensionId, frame, HOST, hostBrowsers, hostManifest, unframe } from '../browser-pair.ts'
+import { addBrowserAgainLines, addBrowserLines, addBrowserPlan, appPairLines, extensionId, frame, HOST, hostBrowsers, hostManifest, unframe } from '../browser-pair.ts'
+import { namesTerminal } from '../terminal-words.ts'
 
 test('the extension id is the first 16 bytes of the key hash, written in the letters a to p', () => {
   const key = Buffer.from('a public key, as DER').toString('base64')
@@ -96,4 +97,16 @@ test('run again with a token saved, it keeps the token, opens nothing, and names
   assert.match(again, /chrome:\/\/extensions/)
   assert.match(again, /--reinstall/)
   assert.doesNotMatch(again, /Load unpacked, press|Developer mode/)
+})
+
+test('the app is told the pairing steps in plain words, with the folder only in the details', () => {
+  const ext = '/Users/someone/kage/extension'
+  const lines = appPairLines({ names: ['Chrome'], ext, opened: true, revealed: false })
+  const said = lines.filter(l => l.kind !== 'ok').map(l => l.app!.say)
+  assert.deepEqual(said.filter(namesTerminal), [])
+  assert.equal(said.some(s => s.includes(ext)), false)
+  assert.match(lines.map(l => l.text).join('\n'), /\/Users\/someone\/kage\/extension/)
+  const none = appPairLines({ names: [], ext, opened: false, revealed: false })
+  assert.equal(none[0]!.kind, 'fail')
+  assert.match(none[0]!.app!.say, /No Chrome browser/)
 })

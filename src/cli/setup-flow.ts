@@ -3,10 +3,14 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { createInterface } from 'node:readline/promises'
 import { validName } from '../core/gate.ts'
-import { fillSlackTokens, slackSlots, typeLines, type SlackSlots } from '../core/secret-prompt.ts'
+import { SECRETS, fillSlackTokens, slackSlots, typeLines, type SlackSlots } from '../core/secret-prompt.ts'
 import { slackTransport } from '../core/slack-transport.ts'
 import { FLICKER, MARK, besideWordmark, painter } from '../core/voice.ts'
-import { envFilePath, readSettings } from '../runtime/config-files.ts'
+import { envFilePath, readSettings, updateConfig } from '../runtime/config-files.ts'
+import { claudeBin } from '../runtime/claude-bin.ts'
+import { readClaudeLogin } from '../runtime/claude-login.ts'
+import { askSecret } from '../runtime/terminal-secret.ts'
+import { loginLine } from '../core/claude-login.ts'
 
 const ROOT = join(import.meta.dirname, '../..')
 const keys = Boolean(process.stdin.isTTY), screen = Boolean(process.stdout.isTTY)
@@ -32,7 +36,7 @@ async function ask(prompt: string): Promise<string> {
 }
 
 function header() {
-  const right = ['', `${v.work(MARK.kage)} Hi, I'm Kage. Let's get me into Slack.`, v.dim('  3 minutes · Ctrl-C quits')]
+  const right = ['', `${v.work(MARK.kage)} Hi, I'm Kage. Let's get me set up.`, v.dim('  3 minutes · Ctrl-C quits')]
   out()
   for (const line of screen && (process.stdout.columns ?? 0) >= 80 ? besideWordmark(v, right) : right.slice(1)) out(line)
   out()
@@ -44,6 +48,30 @@ function tools() {
   done('Tools ready', r.out.replace(/^ok:\s*/, '').replace(/, /g, ' · '))
 }
 
+async function claudeLogin() {
+  const hasToken = (() => { try { return !!readSettings(envFilePath()).secrets.claudeToken } catch { return false } })()
+  const login = await readClaudeLogin({ dir: dirname(envFilePath()), hasToken })
+  const line = login && loginLine(login, Date.now())
+  if (!keys || (login?.kind === 'token' && line?.kind === 'ok')) {
+    if (line?.kind === 'ok') return done('Claude', line.text)
+    return needs(line?.text ?? 'Claude Code gave no login status. Run claude setup-token, then kage login')
+  }
+  const signedIn = login !== undefined && login.kind !== 'signed-out' && line?.kind !== 'fail'
+  for (const l of [
+    `  ${v.you(MARK.you)}  ${'Claude'.padEnd(12)} ${v.dim(signedIn ? line!.text : login?.kind === 'token' ? 'own login ended' : 'not signed in')}`,
+    `  ${rail}  Give me my own Claude login, good for a year:`,
+    `  ${rail}  ${v.dim('1')}  A browser opens. Sign in to the Claude account I should work as.`,
+    `  ${rail}  ${v.dim('2')}  Copy the token it prints (${v.work('sk-ant-oat...')}) and paste it at the next prompt.`,
+  ]) out(l)
+  const answer = await ask(`  ${rail}  ${v.you('Enter to start')} ${signedIn ? v.dim('(s keeps your login)') : ''} `)
+  if (signedIn && answer.toLowerCase() === 's') return line!.kind === 'ok' ? done('Claude', line!.text) : needs(line!.text)
+  const token = spawnSync(claudeBin(), ['setup-token'], { stdio: 'inherit' }).status === 0
+    && await askSecret(`  ${rail}  Paste the token: `, SECRETS.claude, true)
+  if (token && sh(['login'], token).ok) return done('Claude', 'own login saved, good for a year')
+  if (!signedIn) stop('No Claude login yet. Run claude setup-token, then kage login, then kage setup again.')
+  needs('Not saved, so I use your login for now. kage login saves one later.')
+}
+
 async function name(): Promise<string> {
   for (let tries = 0; ; tries++) {
     const typed = (await ask(`  ${v.you(MARK.you)}  What do you call me in Slack? ${v.dim('[kage]')} `)).toLowerCase() || 'kage'
@@ -53,7 +81,7 @@ async function name(): Promise<string> {
   }
 }
 
-async function slackApp(nameIs: string) {
+async function slackApp(nameIs: string): Promise<boolean> {
   const r = sh(['slack', 'app', nameIs])
   const url = r.out.split('\n').find(l => l.startsWith('https://')) ?? ''
   if (!r.ok || !url) stop(r.out || 'Could not make the Slack app link.')
@@ -66,13 +94,15 @@ async function slackApp(nameIs: string) {
   ]
   for (const l of lines) out(l)
   for (;;) {
-    const a = await ask(`  ${rail}  ${v.you('Enter when you see the tokens')} ${v.dim('(o reopens)')} `)
+    const a = await ask(`  ${rail}  ${v.you('Enter when you see the tokens')} ${v.dim('(o reopens, s skips Slack)')} `)
+    if (a.toLowerCase() === 's') return false
     if (a.toLowerCase() !== 'o') break
     spawnSync(process.platform === 'darwin' ? 'open' : 'xdg-open', [url])
     erase(1)
   }
   erase(lines.length + 1)
   done('Slack app', 'created')
+  return true
 }
 
 const transport = (() => { try { return slackTransport(readSettings(envFilePath())) } catch { return 'socket' as const } })()
@@ -134,17 +164,33 @@ async function save(nameIs: string): Promise<void> {
   }
 }
 
-function connected(dir: string): boolean {
+function connected(dir: string, want = 'connected'): boolean {
   try {
     const [state, , , pid] = readFileSync(join(dir, 'status'), 'utf8').trim().split(/\s+/)
-    if (state !== 'connected' || !pid) return false
+    if (state !== want || !pid) return false
     process.kill(Number(pid), 0)
     return true
   } catch { return false }
 }
 
-async function start(nameIs: string) {
+async function startWithoutSlack(nameIs: string) {
+  updateConfig(envFilePath(), c => ({ ...c, ...nameIs !== 'kage' && { name: nameIs } }))
+  done('Slack', 'skipped')
   const r = sh(['start'])
+  if (!r.ok) stop(r.out.split('\n').filter(Boolean).pop() ?? 'Could not start.')
+  const dir = dirname(envFilePath()), until = Date.now() + Number(process.env.KAGE_SETUP_WAIT ?? 90) * 1000
+  const up = () => ['local', 'refused', 'connected'].find(state => connected(dir, state))
+  while (!up() && Date.now() < until) await new Promise(res => setTimeout(res, 250))
+  const state = up()
+  if (!state) stop('I did not start. Run kage doctor: it names the fix for each problem.')
+  if (state === 'connected') return done('I am running, with the Slack you saved before.')
+  done('I am running. Open the app to talk to me: kage app')
+  out(`     ${v.dim('To add Slack later, run kage setup again, or connect it in the app.')}`)
+  out()
+}
+
+async function start(nameIs: string) {
+  const r = sh([connected(dirname(envFilePath()), 'local') || connected(dirname(envFilePath()), 'refused') ? 'restart' : 'start'])
   if (!r.ok) stop(r.out.split('\n').filter(Boolean).pop() ?? 'Could not start.')
   const dir = dirname(envFilePath()), wait = Number(process.env.KAGE_SETUP_WAIT ?? 90), began = Date.now()
   let frame = 0
@@ -176,7 +222,13 @@ if (connected(dirname(envFilePath()))) {
 }
 gap()
 tools(); gap()
+await claudeLogin(); gap()
 const nameIs = await name(); gap()
-await slackApp(nameIs); gap()
-await save(nameIs); gap()
-await start(nameIs)
+if (await slackApp(nameIs)) {
+  gap()
+  await save(nameIs); gap()
+  await start(nameIs)
+} else {
+  gap()
+  await startWithoutSlack(nameIs)
+}

@@ -25,7 +25,7 @@ A monitor that asks a model what changed pays for a full run to learn that nothi
 4. **Distilled rule, later.** The model's past decisions would become a tested rule.
 5. **Retro note, later.** A job that nobody reacts to would get one line in the weekly retro.
 
-Only steps 1 to 3 exist today. Step 3 also takes webhooks: an alert or a deploy can call the job's own URL, and the call wakes it at once. Each wake runs in the job's own lane, so its session keeps only its own earlier wakes and not the whole thread.
+Only steps 1 to 3 exist today. A job never climbs the ladder on its own, because a job's own run may not change its trigger. So the weekly retro lists the clock jobs a model ran 20 or more times that week, most spent first, each with the `kage schedule tune <id> --probe "<command>"` line that moves it to step 2. Step 3 also takes webhooks: an alert or a deploy can call the job's own URL, and the call wakes it at once. Each wake runs in the job's own lane, so its session keeps only its own earlier wakes and not the whole thread.
 
 ## Kage judges the proof
 

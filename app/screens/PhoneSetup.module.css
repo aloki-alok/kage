@@ -1,0 +1,74 @@
+.setup { width: min(440px, 100% - 48px); display: flex; flex-direction: column; align-items: center; text-align: center; overflow-wrap: anywhere; }
+.setup[data-dialog] { width: 100%; }
+
+.stage { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr); }
+.stage > * { grid-area: 1 / 1; min-width: 0; }
+.in { animation: in var(--move) 120ms var(--ease) backwards; }
+.out { animation: out 120ms ease-in forwards; pointer-events: none; }
+@keyframes in { from { opacity: 0; translate: 16px 0; } }
+@keyframes out { to { opacity: 0; } }
+@keyframes fade { from { opacity: 0; } }
+
+.body { display: flex; flex-direction: column; align-items: center; }
+.title { margin: 0; font: 600 var(--t-xl)/28px var(--ui); letter-spacing: -0.01em; text-wrap: balance; }
+.title:focus { outline: none; }
+h1.title { font-size: 30px; line-height: 36px; letter-spacing: -0.02em; }
+.phone h1.title { font-size: var(--t-xl); line-height: 28px; letter-spacing: -0.01em; }
+form.body { width: 100%; }
+.middle { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 100%; }
+.setup[data-dialog] .doneSlot { min-height: 64px; }
+.setup[data-dialog] .done { margin: 0; }
+.setup[data-dialog] .middle { min-height: clamp(0px, 100dvh - 440px, 420px); justify-content: flex-end; }
+.setup[data-dialog] .hintSlot { min-height: 0; }
+.lead { margin: var(--s-3) 0 0; max-width: 40ch; font: 400 var(--t-lg)/24px var(--ui); color: var(--text-2); text-wrap: pretty; }
+.acts { margin-top: var(--s-5); display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s-2); max-width: 100%; }
+.acts button, .foot button { white-space: normal; height: auto; min-height: 44px; padding-block: var(--s-2); }
+
+.done { list-style: none; margin: 0 0 var(--s-5); padding: 0; display: grid; gap: var(--s-1); justify-items: center; font: 400 var(--t-body)/20px var(--ui); color: var(--text-3); }
+.done li { display: flex; align-items: center; gap: var(--s-2); animation: fold var(--move) 400ms var(--ease) backwards; }
+.done svg { flex: none; color: var(--presence-text); }
+@keyframes fold { from { opacity: 0; translate: 0 8px; } }
+
+.code { margin: var(--s-5) 0 0; display: grid; justify-items: center; gap: var(--s-3); max-width: 100%; }
+.code figcaption { display: grid; gap: var(--s-1); min-width: 0; }
+.code figcaption b { font: 600 var(--t-body)/20px var(--ui); }
+.code figcaption span { font: 400 var(--t-body)/20px var(--ui); color: var(--text-3); user-select: all; }
+
+.number { margin-top: var(--s-5); width: 100%; display: flex; flex-direction: column; align-items: center; gap: var(--s-2); }
+.number label { font: 500 var(--t-body)/20px var(--ui); color: var(--text-2); }
+.number input { width: min(240px, 100%); height: 56px; border: 0; border-radius: var(--r-lg); text-align: center; background: var(--bg); color: var(--text); box-shadow: inset 0 0 0 1px var(--edge); font: 500 28px/1 var(--ui); font-variant-numeric: tabular-nums; letter-spacing: 0.2em; }
+.number input:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.number input[aria-invalid=true] { box-shadow: inset 0 0 0 1.5px var(--orange); }
+.problem { font: 400 var(--t-body)/20px var(--ui); color: var(--orange-text); }
+.asking { list-style: none; margin: 0; padding: 0; width: 100%; display: grid; gap: var(--s-1); justify-items: center; font: 400 var(--t-body)/20px var(--ui); color: var(--text-3); }
+.asking li { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--s-1) var(--s-2); min-width: 0; }
+.asking[data-several] { max-width: 360px; justify-items: stretch; margin-top: var(--s-2); }
+.asking[data-several] li { flex-wrap: nowrap; justify-content: space-between; text-align: left; padding: var(--s-1) var(--s-1) var(--s-1) var(--s-3); border-radius: var(--r-md); background: var(--fill); color: var(--text-2); }
+.asking[data-several] span { min-width: 0; overflow-wrap: anywhere; }
+.asking[data-several] button { flex: none; }
+.number button { min-height: 44px; }
+
+.hintSlot { width: 100%; min-height: 60px; margin-top: var(--s-4); }
+.hint { max-width: 40ch; margin: 0 auto; font: 400 var(--t-body)/20px var(--ui); color: var(--text-2); animation: fade var(--move) var(--ease) backwards; }
+.hint b { font-weight: 600; color: var(--text); }
+
+.tick { display: grid; place-items: center; width: 56px; height: 56px; margin-bottom: var(--s-4); border-radius: var(--r-full); background: var(--fill); color: var(--presence-text); }
+.tick path { stroke-dasharray: 24; animation: draw 360ms 200ms var(--ease) backwards; }
+@keyframes draw { from { stroke-dashoffset: 24; } }
+
+.phone { min-height: 100dvh; display: grid; grid-template-columns: minmax(0, 1fr); padding: max(var(--s-5), env(safe-area-inset-top)) max(var(--s-5), env(safe-area-inset-right)) max(var(--s-5), env(safe-area-inset-bottom)) max(var(--s-5), env(safe-area-inset-left)); text-align: center; overflow-wrap: anywhere; }
+.page { display: flex; flex-direction: column; gap: var(--s-5); height: 100%; }
+.middle { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.middle > .title { margin-top: var(--s-5); }
+.big { margin-top: var(--s-6); font: 600 48px/56px var(--ui); font-variant-numeric: tabular-nums; letter-spacing: 0.04em; animation: fade 240ms 200ms var(--ease) backwards; }
+.steps { margin: var(--s-5) 0 0; padding: 0; list-style-position: inside; display: grid; gap: var(--s-3); width: 100%; max-width: 360px; text-align: left; font: 400 var(--t-lg)/24px var(--ui); counter-reset: step; }
+.steps li { list-style: none; counter-increment: step; display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: var(--s-3); }
+.steps li::before { content: counter(step); width: 24px; height: 24px; border-radius: var(--r-full); background: var(--fill-strong); display: grid; place-items: center; font: 600 var(--t-body)/1 var(--ui); }
+.foot { display: grid; gap: var(--s-2); width: 100%; max-width: 360px; margin: 0 auto; }
+
+@media (prefers-reduced-motion: reduce) {
+  .in, .done li, .hint, .big { animation: fade 150ms var(--ease) backwards; }
+  .out { display: none; }
+  .tick path { animation: none; }
+}
+.late { animation: fade 150ms 600ms var(--ease) backwards; }

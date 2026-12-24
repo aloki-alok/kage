@@ -11,8 +11,10 @@ A model poll costs a full run each tick, even when nothing changed. Pick the che
 2. If something outside can call a URL when it happens (an alert, a deploy, a form), call schedule with hook=true. The result holds the URL and its secret once: give both to the asker in the thread and never post the secret anywhere else.
 3. If the job reads one fixed command (a script, a query, a status call), call schedule with a cron and probe set to that command. The command runs with no model, and you wake only when its output changes.
 4. If the owner says to keep watching or keep working on something that has a number to move, such as open P1s, it is a goal, not a watch: make a kagelet with an objective (kagelets skill), so every run sees the number and works toward it. A watch is for an event to catch, such as a deploy that finishes.
-5. If the job needs judgment on every run (read a page, weigh a trend), it is work, not a watch. On the owner's task, make it a kagelet (kagelets skill), so it gets its own memory and a manager. On a teammate's task, use a plain schedule, which runs as a model poll in its own job lane.
-6. If you are unsure between 3 and 5, take 3 and add ignore lines. A probe that wakes too often costs little. A poll costs a run every tick.
+5. Before you save any recurring job for the owner, interview them as the kagelets skill says, and write the answers into the job. Give a job that is not a kagelet its objective on schedule: objective (the result, not the step), measure and target. If nobody named one, say the one you picked in one line in the thread and set it without waiting, because a wrong goal costs one line and a missing one leaves every run blind to whether the job works.
+6. If the job needs judgment on every run (read a page, weigh a trend), it is work, not a watch. On the owner's task, make it a kagelet (kagelets skill), so it gets its own memory and a manager. On a teammate's task, use a plain schedule, which runs as a model poll in its own job lane.
+7. If you are unsure between 3 and 6, take 3 and add ignore lines. A probe that wakes too often costs little. A poll costs a run every tick.
+8. Give every recurring job an end with until: the last day it runs. A run can never remove its own job, so a stop written in the prompt never stops it. Turn a vague stop into a day (for a release watch, a few days past the release it waits for) and say the day back. Use never only when the person asked for no end. If a script can tell that the work is finished (every send done, the release out), have it print a JSON object as its last line, with `wake` (false, or true with a `context` object for one last run first) and a `done` text that gives the reason. The hub then posts the reason and removes the job.
 
 ## Prove it before you move a live job
 
@@ -44,6 +46,13 @@ To move a live job, make the cheaper job a twin: `schedule` with `shadow_of` set
 4. When a job wakes you with real changes, leave it alone. The wake is the point.
 5. A probe that fails keeps retrying and pings the asker after a few misses. Fix the command with tune_job from a person's task. A monitor is never stopped on its own.
 6. When the source a timed job watches goes idle, suggest a slower schedule in the run's report and say when to speed it back up. A fast check on an idle source spends turns on nothing.
+7. When a run fails, its post names the job in plain words (whose job, what it is for), says in one sentence what broke and what that blocks, and ends with the one fix being done now. Never post a bare event name or a counter. A failure the reader cannot place costs them a turn to ask which one.
+
+## Write the alert a run posts
+
+1. Open every alert with what the job watches and why the owner asked for it, in plain words. An alert the owner cannot place costs them a turn to ask what it means.
+2. Then give the one change and what the owner should do. Put field names, flags and counters below that line or leave them out.
+3. If the change needs nothing from the owner, post nothing. An alert that says no action is needed still makes them stop and read it.
 
 ## Tell the asker how it wakes
 

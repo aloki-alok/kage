@@ -1,3 +1,4 @@
+import { phoneOfJid } from '../core/owner-profile.ts'
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import type { RequestListener } from 'node:http'
@@ -8,12 +9,12 @@ import { listen, readBody } from './webhook.ts'
 import type { Inbox } from '../runtime/store.ts'
 import { findSecret, guardVerdict } from '../core/outbound.ts'
 import type { Job } from '../runtime/jobs.ts'
-import { bridgeAlert, decideWhatsApp, fromWaha, guardPrompt, historyLines, standInPrompt, waOutgoing, waTaskContent, type Arming, type BridgeSeen, type WahaPayload, type WahaRow, type WaLine, ownerNote, ownerAnswer } from '../core/whatsapp.ts'
-import { ownerLines } from '../core/messages.ts'
+import { bridgeAlert, decideWhatsApp, fromWaha, guardPrompt, historyLines, standInPrompt, waOutgoing, waTaskContent, whatsappSaid, type Arming, type BridgeSeen, type WahaPayload, type WahaRow, type WaLine, ownerNote, ownerAnswer } from '../core/whatsapp.ts'
+import { ownerLines, ownerNotice } from '../core/messages.ts'
 
 export const wahaUrl = (set?: string | null) => set || 'http://127.0.0.1:3198'
 
-type WaTask = { chat: string; place: string; content: string; source?: string }
+type WaTask = { chat: string; place: string; content: string; said: string; source?: string }
 const ARM_MS = 60 * 60_000
 
 const MAX_BODY = 1_000_000
@@ -50,7 +51,7 @@ export function wahaHandler(hmac: string, inbox: Inbox, run: (p: WahaPayload, so
   }
 }
 
-type Options = { ownerAnswer?: (a: { code: string; behavior: 'allow' | 'deny' }) => void; dir: string; name: string; owner: string; waha: Record<string, string>; whatsapp: { wahaUrl?: string | null; model?: string | null; hookHost?: string | null; hookPort?: number }; memory: string; inbox: Inbox; onTask: (t: WaTask) => void; notify: (text: string) => void }
+type Options = { ownerSpoke?: (at: number) => void; ownerAnswer?: (a: { code: string; behavior: 'allow' | 'deny' }) => void; dir: string; name: string; owner: string; waha: Record<string, string>; whatsapp: { wahaUrl?: string | null; model?: string | null; hookHost?: string | null; hookPort?: number }; memory: string; inbox: Inbox; onTask: (t: WaTask) => void; notify: (text: string) => void }
 type Chats = {
   o: Options; url: string; model: string; room: string
   armed: Map<string, Arming & { brief: string }>; busy: Map<string, boolean>
@@ -120,6 +121,7 @@ async function onEvent(ch: Chats, p: WahaPayload, source?: string, replayed = fa
   const { o, armed } = ch
   const m = fromWaha(p)
   if (!m.chat) return
+  if (m.fromMe && !m.viaApi && !replayed && m.text) o.ownerSpoke?.(Date.now())
   if (o.ownerAnswer && ownerAnswer(m, [m.chat, ...m.to ? [m.to] : []])) {
     const me = await api(ch, '/api/sessions/default/me').then(r => r as { id?: string; lid?: string } | null, () => null)
     const a = ownerAnswer(m, [me?.id, me?.lid].filter((x): x is string => !!x))
@@ -132,7 +134,14 @@ async function onEvent(ch: Chats, p: WahaPayload, source?: string, replayed = fa
   if (action.kind === 'stand-in') { void standIn(ch, action.chat); return }
   if (!replayed && action.arm) armed.set(action.chat, { until: Date.now() + ARM_MS, replies: 0, brief: action.text })
   const place = `WhatsApp chat ${logRef(action.chat)}`
-  o.onTask({ chat: action.chat, place, content: waTaskContent(action.text, place, action.chat, await history(ch, action.chat), o.name, o.owner), ...(source && { source }) })
+  o.onTask({ chat: action.chat, place, content: waTaskContent(action.text, place, action.chat, await history(ch, action.chat), o.name, o.owner), said: whatsappSaid(m.text, o.name), ...(source && { source }) })
+}
+
+export async function wahaSelf(url: string, key: string): Promise<string | undefined> {
+  try {
+    const r = await fetch(`${url}/api/sessions/default/me`, { headers: { 'X-Api-Key': key }, signal: AbortSignal.timeout(5_000) })
+    return ((await r.json()) as { id?: string } | null)?.id
+  } catch { return undefined }
 }
 
 export function wahaToOwner(url: string, key: string, title: string, name: string): (text: string) => Promise<boolean> {
@@ -168,9 +177,16 @@ export function bridgeClock(o: { on: boolean; minutes?: number; look: () => Prom
     const r = bridgeAlert({ down: o.state.load(DOWN) === true, starting }, await o.look(), o.at)
     if (r.dm) {
       log(`whatsapp bridge ${r.down ? 'down' : 'back'}`)
-      if (!(await o.notify(r.dm))) return
+      if (!(await o.notify(ownerNotice(r.down ? 'whatsappDown' : 'whatsappBack', r.dm)))) return
     }
     starting = r.starting
     o.state.save(DOWN, r.down || undefined)
   } }]
+}
+
+export async function wahaOwnerPhone(url: string, key: string): Promise<string | undefined> {
+  try {
+    const r = await fetch(`${url}/api/sessions/default/me`, { headers: { 'X-Api-Key': key }, signal: AbortSignal.timeout(5_000) })
+    return phoneOfJid(((await r.json()) as { id?: string } | null)?.id)
+  } catch (e) { log('whatsapp own number not read', e); return undefined }
 }

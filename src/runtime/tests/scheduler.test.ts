@@ -6,11 +6,12 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { EVENT } from '../../core/cron.ts'
+import { kageletMeasures } from '../kagelets/measures.ts'
 import { scheduler } from '../scheduler.ts'
 import { openStore } from '../store.ts'
 
-function setup(result: Delivery = 'sent', catchUp?: { hours: number; staggerSeconds: number }) {
-  const store = openStore(':memory:')
+function setup(result: Delivery = 'sent', catchUp?: { hours: number; staggerSeconds: number }, board?: Parameters<typeof scheduler>[0]['board'], path = ':memory:') {
+  const store = openStore(path)
   store.seen('C1:5.5', { connector: 'slack', chat: 'C1', thread: '5.5', kind: 'channel' }, '#ops', 0)
   store.seen('C2:1.1', { connector: 'slack', chat: 'C2', thread: '1.1', kind: 'channel' }, '#two', 0)
   store.seen('mail:<r@x>', { connector: 'email', chat: '<r@x>', kind: 'mail' }, 'mail', 0)
@@ -25,21 +26,25 @@ function setup(result: Delivery = 'sent', catchUp?: { hours: number; staggerSeco
   const project = mkdtempSync(join(tmpdir(), 'kage-job-'))
   const fresh = { every: 20, carry: 5, chars: 500, posted: '', lanes: true, failing: false }
   const clock = { t: 0 }
+  const hold = { on: false }
   const timers: { at: number; fn: (now: number) => void }[] = []
   const s = scheduler({
     job: { end: k => ended.push(k), freshEvery: () => fresh.every, carryCount: () => fresh.carry, carryChars: () => fresh.chars, laneDefault: () => fresh.lanes, posted: () => fresh.posted, project, ...(catchUp && { catchUp: () => catchUp }) },
+    activeKagelet: name => name === 'queue',
     store, failed: t => failed.push(t), ran: j => ran.push(j.id),
     deliver: (key, task) => { if (key === breakOn) throw new Error('boom'); sent.push([key, task]); return fresh.failing ? 'failed' : result },
     ready: key => blocked.has(key) ? 'blocked' : busy.has(key) ? 'busy' : 'ready',
     trusted: key => owner.has(key),
     now: () => clock.t,
+    held: () => hold.on,
     soon: (fn, ms) => { timers.push({ at: clock.t + ms, fn }) },
+    ...(board && { board }),
   })
   const advance = (to: number) => {
     clock.t = to
     for (const x of timers.filter(x => x.at <= to)) { timers.splice(timers.indexOf(x), 1); x.fn(to) }
   }
-  return { project, store, s, ended, fresh, sent, failed, ran, busy, blocked, owner, breakAt: (k: string) => { breakOn = k }, advance }
+  return { project, store, s, ended, hold, fresh, sent, failed, ran, busy, blocked, owner, breakAt: (k: string) => { breakOn = k }, advance }
 }
 const job = { id: 'j1', cron: '*/15 * * * *', prompt: 'check the queue', recurring: true }
 const at = (s: string) => new Date(s).getTime()
@@ -69,6 +74,14 @@ test("a schedule made at the owner's trust runs at a teammate's once a teammate 
   t.s.tick(at('2026-11-03T10:30:05'))
   t.owner.add('C1:5.5')
   assert.deepEqual(t.sent.map(x => x[1].fromOwner), [true, false])
+})
+test("a lane job the owner set up in a thread a teammate already wrote in runs at the owner's trust; one in the thread's session does not", () => {
+  const t = setup()
+  t.s.add('C1:5.5', { ...job, byOwner: true }, at('2026-11-03T10:01:00'))
+  t.fresh.lanes = false
+  t.s.add('C1:5.5', { ...job, id: 'j2', byOwner: true }, at('2026-11-03T10:01:00'))
+  t.s.tick(at('2026-11-03T10:15:05'))
+  assert.deepEqual(t.sent.map(x => [x[1].job, x[1].fromOwner]).sort(), [['j1', true], ['j2', false]])
 })
 test('a run that cannot reach a session is reported, and a one-shot is gone after it runs', () => {
   const t = setup('failed')
@@ -146,6 +159,15 @@ test('owner trust comes from the hub, never from the session', () => {
   t.owner.add('C2:1.1')
   t.s.add('C2:1.1', { ...job, id: 'j2' }, at('2026-11-03T10:01:00'))
   assert.equal(t.store.schedules().find(s => s.id === 'j2')!.fromOwner, true)
+})
+test('a job the owner asked for in a shared thread stays owner-made, through a move, while its runs keep the thread trust', () => {
+  const t = setup()
+  t.s.add('C1:5.5', { ...job, byOwner: true }, at('2026-11-03T10:01:00'))
+  t.s.add('C1:5.5', { ...job, id: 'j2' }, at('2026-11-03T10:01:00'))
+  const [mine, theirs] = t.store.schedules()
+  assert.deepEqual([mine!.fromOwner, mine!.byOwner, theirs!.byOwner], [false, true, undefined])
+  assert.equal(t.s.move('C1:5.5', 'j1', 'C1:9.9', 1), undefined)
+  assert.equal(t.store.schedules().find(s => s.id === 'j1')!.byOwner, true)
 })
 test('a cron that never runs is refused, a leap day is not, and a dated cron set up here runs every year', () => {
   const t = setup()
@@ -730,4 +752,319 @@ test('a schedule keeps its own model, checked when it is saved, and only for a r
   assert.equal(t.store.schedules().find(x => x.id === 'j1')?.model, 'haiku')
   t.s.add('C1:5.5', { ...job, id: 'j6' }, now)
   assert.equal('model' in t.store.schedules().find(x => x.id === 'j6')!, false)
+})
+
+test('a job made to replace another removes it when it first runs, so both never run (#777)', () => {
+  const t = setup()
+  const now = at('2026-11-16T10:01:00')
+  assert.equal(t.s.add('C1:5.5', job, now), undefined)
+  assert.equal(t.s.add('C1:5.5', { ...job, id: 'j2', cron: '0 * * * *', replaces: 'j1' }, now), undefined)
+  t.s.tick(at('2026-11-16T10:15:05'))
+  assert.deepEqual(t.store.schedules().map(s => s.id).sort(), ['j1', 'j2'])
+  t.s.tick(at('2026-11-16T11:00:05'))
+  assert.deepEqual(t.store.schedules().map(s => s.id), ['j2'])
+  assert.equal(t.store.jobState('j2').replaces, undefined)
+  const runs = t.ran.length
+  t.s.tick(at('2026-11-16T11:15:05'))
+  assert.equal(t.ran.length, runs)
+})
+
+test('a replacing job whose first run reaches no session keeps the old job until a run lands (#777)', () => {
+  const t = setup()
+  const now = at('2026-11-16T10:01:00')
+  t.s.add('C1:5.5', job, now)
+  t.s.add('C1:5.5', { ...job, id: 'j2', cron: '0 * * * *', replaces: 'j1' }, now)
+  t.fresh.failing = true
+  t.s.tick(at('2026-11-16T11:00:05'))
+  assert.deepEqual(t.store.schedules().map(s => s.id).sort(), ['j1', 'j2'])
+  assert.equal(t.store.jobState('j2').replaces, 'j1')
+})
+
+test('replaces names a job in the same thread, not itself, a twin or a twinned job (#777)', () => {
+  const t = setup()
+  const now = at('2026-11-16T10:00:00')
+  assert.equal(t.s.add('C1:5.5', job, now), undefined)
+  assert.equal(t.s.add('C2:1.1', { ...job, id: 'k1' }, now), undefined)
+  assert.match(t.s.add('C1:5.5', { ...job, id: 'x1', replaces: 'nope' }, now) ?? '', /no job nope in this thread to replace/)
+  assert.match(t.s.add('C1:5.5', { ...job, id: 'x5', replaces: 'x5' }, now) ?? '', /no job x5 in this thread to replace/)
+  assert.match(t.s.add('C1:5.5', { ...job, id: 'x2', replaces: 'k1' }, now) ?? '', /no job k1 in this thread to replace/)
+  assert.equal(t.s.add('C1:5.5', { ...job, id: 'tw', shadow: { of: 'j1', live: 'l' } }, now), undefined)
+  assert.match(t.s.add('C1:5.5', { ...job, id: 'x3', replaces: 'tw' }, now) ?? '', /twin pair/)
+  assert.match(t.s.add('C1:5.5', { ...job, id: 'x4', replaces: 'j1' }, now) ?? '', /twin pair/)
+})
+
+test('a watch that replaces a clock job and wakes in the tick the clock job is due stops that job from running in the same tick (#777)', () => {
+  const t = setup()
+  t.s.add('C1:5.5', job, at('2026-11-16T10:00:00'))
+  t.s.add('C1:5.5', { ...watch, id: 'w2', replaces: 'j1' }, at('2026-11-16T10:00:00'))
+  t.s.tick(at('2026-11-16T10:13:00'))
+  t.advance(at('2026-11-16T10:13:30'))
+  t.s.heard({ chat: 'C1', thread: '5.5', quoted: '> [other:U9 7.7] org 12 is down' })
+  t.s.tick(at('2026-11-16T10:15:05'))
+  assert.deepEqual(t.sent.map(([key]) => key), ['C1:5.5'])
+  assert.deepEqual(t.store.schedules().map(s => s.id), ['w2'])
+})
+
+test('a replaced job that is paused or gone when the new job runs keeps the link, so it is removed once it is back (#777)', () => {
+  const t = setup()
+  const now = at('2026-11-16T10:01:00')
+  t.s.add('C1:5.5', job, now)
+  t.s.add('C1:5.5', { ...job, id: 'j2', cron: '0 * * * *', replaces: 'j1' }, now)
+  const j1 = t.store.schedules().find(s => s.id === 'j1')!
+  t.store.removeSchedule('j1')
+  t.s.tick(at('2026-11-16T11:00:05'))
+  assert.equal(t.store.jobState('j2').replaces, 'j1')
+  t.store.addSchedule(j1)
+  t.s.tick(at('2026-11-16T12:00:05'))
+  assert.deepEqual(t.store.schedules().map(s => s.id), ['j2'])
+  assert.equal(t.store.jobState('j2').replaces, undefined)
+})
+
+test('a job with an objective sees the number and its trend in every run; a job without one sees no scoreboard (#818)', async () => {
+  const store = openStore(':memory:')
+  const measures = kageletMeasures({ store, kind: 'job', settings: () => ({ measureMinutes: 60, trendRuns: 5 }), tripwires: () => ({}), event: () => {} })
+  const dir = mkdtempSync(join(tmpdir(), 'kage-goal-'))
+  const measure = join(dir, 'stale.sh')
+  const objective = { objective: 'Every item moves within 7 days', measure, target: { op: '<=' as const, n: 0 } }
+  const t = setup('sent', undefined, s => s.objective && measures.board(s.id, s.objective))
+  t.s.add('C1:5.5', { ...job, objective }, at('2026-11-03T10:01:00'))
+  t.s.add('C1:5.5', { ...job, id: 'j2' }, at('2026-11-03T10:01:00'))
+  assert.equal(measures.approve('j1', measure), undefined)
+  for (const [n, when] of [[5, 0], [3, 3_600_000]] as const) {
+    writeFileSync(measure, `#!/bin/sh\necho "value: ${n}"\n`, { mode: 0o755 })
+    assert.equal(measures.approve('j1', measure), undefined)
+    await measures.tick(t.store.schedules().filter(s => s.objective).map(s => ({ name: s.id, by: 'kage' as const, paused: false, objective: s.objective })), when)
+  }
+  t.s.tick(at('2026-11-03T10:15:05'))
+  const content = (id: string) => t.sent.find(([key]) => key.endsWith(id))![1].content
+  assert.match(content('j1'), /^Objective: Every item moves within 7 days\nNumber: 3 \(target <= 0, not met\)\. Trend, oldest first: 5, 3/)
+  assert.match(content('j1'), /Since the last measure: 5 to 3, down 2, toward the target\./)
+  assert.match(content('j1'), /check the queue$/)
+  assert.doesNotMatch(content('j2'), /Objective:/)
+})
+
+test('a budget hold keeps clock jobs, event wakes and reply watches from running a turn, loses none, and an owner run now still runs', () => {
+  const t = setup()
+  t.s.add('C1:5.5', job, at('2026-11-03T10:01:00'))
+  t.s.add('C1:5.5', { id: 'e1', cron: EVENT, prompt: 'check the alert', recurring: true, trigger: hook }, at('2026-11-03T10:01:00'))
+  t.s.add('C2:1.1', { id: 'w1', cron: '@reply', prompt: 'answer them', recurring: true }, at('2026-11-03T10:01:00'))
+  t.hold.on = true
+  t.s.wake('e1', ['> one'])
+  t.s.heard({ chat: 'C2', thread: '1.1', quoted: '> hi' })
+  t.s.tick(at('2026-11-03T10:15:05'))
+  t.s.tick(at('2026-11-03T10:30:05'))
+  assert.equal(t.sent.length, 0)
+  assert.deepEqual(t.ran, [])
+  t.s.runNow('j1', at('2026-11-03T10:31:00'))
+  assert.deepEqual(t.sent.map(([k]) => k), ['C1:5.5#side-job-j1'])
+  t.hold.on = false
+  t.s.tick(at('2026-11-03T10:45:05'))
+  assert.deepEqual(t.sent.map(([k]) => k).sort(), ['C1:5.5#side-job-e1', 'C1:5.5#side-job-j1', 'C1:5.5#side-job-j1', 'C2:1.1'].sort())
+  assert.match(t.sent.find(([k]) => k === 'C2:1.1')![1].content, /> hi/)
+})
+
+test('a job with an end runs up to its last day, and the hub removes it after (#780)', () => {
+  const t = setup()
+  const ends = new Date(2026, 10, 4).getTime()
+  for (const [id, extra] of [['clock', {}], ['chan', { cron: '@event', trigger: { kind: 'channel' as const, channel: 'C9', bots: true } }]] as const)
+    assert.equal(t.s.add('C1:5.5', { ...job, id, ...extra, ends }, new Date(2026, 10, 3, 9).getTime()), undefined)
+  t.s.tick(new Date(2026, 10, 3, 23, 45).getTime())
+  assert.deepEqual(t.ran, ['clock'])
+  t.s.tick(new Date(2026, 10, 4, 0, 0).getTime())
+  assert.deepEqual(t.store.schedules().map(s => s.id), [])
+})
+
+test('a watch keeps an end nearer than its 7 days, and a twin takes the end of the job it shadows (#780)', () => {
+  const t = setup()
+  const now = new Date(2026, 10, 3, 9).getTime(), soon = new Date(2026, 10, 5).getTime(), later = new Date(2026, 11, 1).getTime()
+  t.s.add('C1:5.5', { id: 'w1', cron: '@reply', prompt: 'watch', recurring: true, ends: soon }, now)
+  t.s.add('C2:1.1', { id: 'w2', cron: '@reply', prompt: 'watch', recurring: true, ends: later }, now)
+  t.s.add('C1:5.5', { ...job, ends: later }, now)
+  t.s.add('C1:5.5', { ...job, id: 'tw', prompt: 'SHADOW of j1', shadow: { of: 'j1', live: 'live' } }, now)
+  const ends = Object.fromEntries(t.store.schedules().map(s => [s.id, s.ends]))
+  assert.deepEqual(ends, { w1: soon, w2: now + 7 * 24 * 3600_000, j1: later, tw: later })
+})
+
+test('a private follow-up keeps its app destination when the main DM is backed by Slack and when it has its own Mac chat', () => {
+  for (const chat of ['dm', 'slack-CTEST1-1.1']) {
+    const path = join(mkdtempSync(join(tmpdir(), 'kage-check-')), 'jobs.db')
+    const t = setup('sent', undefined, undefined, path)
+    const key = chat === 'dm' ? 'dm' : 'mac:' + chat
+    t.store.seen(key, chat === 'dm' ? { connector: 'slack', chat: 'DBOT', kind: 'dm', agentDm: true } : { connector: 'mac', chat, kind: 'chat' }, 'Private chat', 0)
+    t.owner.add(key)
+    const follow = { ...job, recurring: false, appReply: true as const, byOwner: true }
+    assert.equal(t.s.add(key, follow, at('2026-11-03T10:01:00')), undefined)
+    assert.ok(t.s.move(key, job.id, 'C1:5.5', at('2026-11-03T10:02:00')))
+    t.store.close()
+    const restarted = setup('sent', undefined, undefined, path)
+    restarted.s.tick(at('2026-11-03T10:15:05'))
+    restarted.s.tick(at('2026-11-03T10:15:25'))
+    assert.equal(restarted.sent.length, 1)
+    const [to, task] = restarted.sent[0]!
+    assert.equal(task.fromOwner, false)
+    assert.equal(to, key)
+    assert.equal(task.meta.channel, 'mac')
+    assert.equal(task.meta.thread_ts, chat)
+    assert.equal(task.origin.channel, 'mac')
+    assert.equal(task.scheduled, true)
+    assert.equal(restarted.store.schedules().length, 0)
+    restarted.store.close()
+  }
+})
+
+test('an app timer cannot bind to a public thread or switch to a probe that posts to Slack', () => {
+  const t = setup()
+  t.store.seen('dm', { connector: 'slack', chat: 'DBOT', agentDm: true, kind: 'dm' }, 'Main chat', 0)
+  const timed = { ...job, appReply: true as const }
+  assert.ok(t.s.add('C1:5.5', timed, 0))
+  assert.ok(t.s.add('dm', { ...timed, cron: EVENT, trigger: { kind: 'channel', channel: 'C1', bots: true } }, 0))
+  assert.equal(t.s.add('dm', timed, 0), undefined)
+  assert.ok(t.s.tune('dm', job.id, { command: 'true' }, 0))
+  assert.equal(t.store.schedules()[0]!.trigger, undefined)
+})
+
+test('a failed private timer retries after a delay and records one accepted run without a Slack fallback', () => {
+  const t = setup()
+  t.store.seen('mac:home', { connector: 'mac', chat: 'home', kind: 'chat' }, 'Private', 0)
+  const due = at('2026-11-03T10:15:05')
+  const check = { ...job, appReply: true as const, recurring: false }
+  assert.ok(t.s.add('mac:home', { ...check, lane: true }, due - 60000))
+  assert.ok(t.s.add('mac:home', { ...check, model: 'haiku' }, due - 60000))
+  assert.equal(t.s.add('mac:home', check, due - 60000), undefined)
+  t.fresh.failing = true
+  t.s.tick(due)
+  t.s.tick(due + 10000)
+  assert.equal(t.sent.length, 1)
+  assert.deepEqual(t.failed, [])
+  assert.deepEqual(t.ran, [])
+  t.fresh.failing = false
+  t.s.tick(due + 60000)
+  t.s.tick(due + 120000)
+  assert.deepEqual(t.sent.map(([key]) => key), ['mac:home', 'mac:home'])
+  assert.deepEqual(t.ran, [job.id])
+  assert.deepEqual(t.store.schedules(), [])
+})
+
+test('private checks wait out a busy turn, stop retrying after three failures and allow manual recovery', () => {
+  const t = setup()
+  t.store.seen('mac:home', { connector: 'mac', chat: 'home', kind: 'chat' }, 'Private', 0)
+  const due = at('2026-11-03T10:15:05')
+  assert.equal(t.s.add('mac:home', { ...job, appReply: true, recurring: false }, due - 60000), undefined)
+  t.busy.add('mac:home')
+  t.s.tick(due)
+  t.s.tick(due + 600000)
+  assert.deepEqual(t.sent, [])
+  t.busy.clear()
+  t.fresh.failing = true
+  for (const minutes of [11, 12, 13, 17, 30, 90]) t.s.tick(due + minutes * 60000)
+  assert.equal(t.sent.length, 3)
+  assert.equal(t.failed.length, 0)
+  assert.equal(t.store.jobState(job.id).appRetry?.attempts, 3)
+  t.fresh.failing = false
+  assert.equal(t.s.runNow(job.id, due + 91 * 60000), undefined)
+  t.s.tick(due + 92 * 60000)
+  assert.deepEqual(t.ran, [job.id])
+  assert.deepEqual(t.store.schedules(), [])
+})
+
+test('a recurring app check waits for the next interval after failed delivery and clears the failure on acceptance', () => {
+  const t = setup()
+  t.store.seen('mac:home', { connector: 'mac', chat: 'home', kind: 'chat' }, 'Private', 0)
+  const due = at('2026-11-03T10:15:05')
+  assert.equal(t.s.add('mac:home', { ...job, appReply: true }, due - 60000), undefined)
+  t.fresh.failing = true
+  t.s.tick(due)
+  t.fresh.failing = false
+  t.s.tick(due + 60000)
+  assert.equal(t.sent.length, 1)
+  assert.equal(t.store.jobState(job.id).appRetry?.attempts, 1)
+  t.s.tick(due + 15 * 60000)
+  assert.equal(t.store.jobState(job.id).appRetry, undefined)
+  assert.deepEqual(t.ran, [job.id])
+  assert.deepEqual(t.sent.map(([, task]) => task.origin.channel), ['mac', 'mac'])
+})
+
+test('a private check remembers a recovery while busy, even across a restart and a second failure', () => {
+  const path = join(mkdtempSync(join(tmpdir(), 'kage-watch-')), 'jobs.db')
+  const t = setup('sent', undefined, undefined, path)
+  t.store.seen('dm', { connector: 'slack', chat: 'DBOT', agentDm: true, kind: 'dm' }, 'Main chat', 0)
+  const now = at('2026-11-03T10:01:00')
+  const watch = { ...job, recurring: false, appReply: true as const, byOwner: true, waitFor: { event: 'recovery' as const, source: 'monitor' } }
+  t.store.addSchedule({ ...job, cron: '0 23 * * *', id: 'monitor', key: 'C1:5.5', created: now, lastFired: now, fromOwner: true, trigger: { kind: 'probe', probe: { command: 'private-command', pins: {}, ignore: [], reads: [], writes: [] } } })
+  t.store.setJobState('monitor', { fails: 3, fp: 'old', last: 'private-output' })
+  assert.ok(t.s.add('dm', { ...watch, byOwner: false }, now))
+  assert.equal(t.s.add('dm', watch, now), undefined)
+  t.s.tick(now + 1000)
+  assert.equal(t.sent.length, 0)
+  t.busy.add('dm')
+  t.store.setJobState('monitor', { fails: 0, fp: 'old' })
+  t.s.tick(now + 2000)
+  assert.equal(t.sent.length, 0)
+  t.store.setJobState('monitor', { fails: 1 })
+  t.store.close()
+  const r = setup('sent', undefined, undefined, path)
+  r.s.tick(now + 3000)
+  r.s.tick(now + 4000)
+  assert.equal(r.sent.length, 1)
+  const task = r.sent[0]![1]
+  assert.equal(task.meta.channel, 'mac')
+  assert.match(task.content, /recovery.*monitor/)
+  assert.doesNotMatch(task.content, /private-/)
+  assert.ok(task.checkAt)
+  r.s.answered('dm', 'j1', task.checkAt - 1)
+  r.s.answered('mac:other', 'j1', task.checkAt)
+  r.s.tick(now + 15 * 60000)
+  assert.ok(r.store.schedules().some(s => s.id === 'j1'))
+  assert.equal(r.sent.filter(([, m]) => m.job === 'j1').length, 1)
+  r.s.answered('dm', 'j1', task.checkAt)
+  assert.deepEqual(r.store.schedules().map(s => s.id), ['monitor'])
+  r.store.close()
+})
+
+test('a missing report reaches its deadline without claiming success', () => {
+  const t = setup()
+  t.store.seen('mac:home', { connector: 'mac', chat: 'home', kind: 'chat' }, 'Home', 0)
+  const now = at('2026-11-03T10:01:00')
+  const watch = { ...job, recurring: false, appReply: true as const, byOwner: true, waitFor: { event: 'report' as const, source: 'queue' } }
+  assert.ok(t.s.add('mac:home', { ...watch, waitFor: { event: 'report', source: 'unknown' } }, now))
+  assert.equal(t.s.add('mac:home', watch, now), undefined)
+  t.s.reported('dm#side-kagelet-other')
+  t.s.tick(now + 60000)
+  assert.equal(t.sent.length, 0)
+  t.s.tick(now + 15 * 60000)
+  assert.match(t.sent[0]![1].content, /deadline.*report.*queue/i)
+})
+
+test('a new report from the selected Kagelet wakes its app chat before the deadline', () => {
+  const t = setup()
+  t.store.seen('mac:home', { connector: 'mac', chat: 'home', kind: 'chat' }, 'Home', 0)
+  const now = at('2026-11-03T10:01:00')
+  t.s.reported('dm#side-kagelet-queue')
+  assert.equal(t.s.add('mac:home', { ...job, recurring: false, appReply: true, byOwner: true, waitFor: { event: 'report', source: 'queue' } }, now), undefined)
+  t.s.tick(now + 1000)
+  assert.equal(t.sent.length, 0)
+  t.s.reported('dm#side-kagelet-queue')
+  t.s.tick(now + 2000)
+  assert.match(t.sent[0]![1].content, /observed.*report.*queue/)
+})
+
+test('changes need a successful sample and failure watches ignore a transient error', () => {
+  const t = setup()
+  t.store.seen('mac:home', { connector: 'mac', chat: 'home', kind: 'chat' }, 'Home', 0)
+  const now = at('2026-11-03T10:01:00')
+  t.store.addSchedule({ ...job, cron: '0 23 * * *', id: 'monitor', key: 'C1:5.5', created: now, lastFired: now, fromOwner: true, trigger: { kind: 'probe', probe: { command: 'check', pins: {}, ignore: [], reads: [], writes: [] } } })
+  const wait = (event: 'change' | 'failure') => t.s.add('mac:home', { ...job, id: event, recurring: false, appReply: true, byOwner: true, waitFor: { event, source: 'monitor' } }, now)
+  assert.ok(wait('change'))
+  t.store.setJobState('monitor', { fails: 0, fp: 'first' })
+  assert.equal(wait('change'), undefined)
+  assert.equal(wait('failure'), undefined)
+  t.store.setJobState('monitor', { fails: 1, fp: 'first' })
+  t.s.tick(now + 1000)
+  assert.equal(t.sent.length, 0)
+  t.store.setJobState('monitor', { fails: 3, fp: 'first' })
+  t.s.tick(now + 2000)
+  assert.deepEqual(t.sent.map(([, task]) => task.job), ['failure'])
+  t.store.setJobState('monitor', { fails: 0, fp: 'second' })
+  t.s.tick(now + 3000)
+  assert.deepEqual(t.sent.map(([, task]) => task.job), ['failure', 'change'])
 })

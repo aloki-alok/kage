@@ -3,11 +3,19 @@ import { basename } from 'node:path'
 import { checkSettings, diff, registryOf, type Config, type Secrets } from '../core/config.ts'
 import type { AllowLists, Reloaded } from '../core/settings.ts'
 import { files, readSettings } from './config-files.ts'
+import { slackSetup } from '../core/slack-setup.ts'
 import { ownerLines } from '../core/messages.ts'
 import { logRef } from './log.ts'
 
 export type Settings = { config: Config; secrets: Secrets }
 export type ConfigEvent = 'config.live' | 'config.restart' | 'config.refused'
+
+export const isFolder = (path: string) => {
+  const full = path.replace(/^~(?=\/|$)/, process.env.HOME!)
+  return existsSync(full) && statSync(full).isDirectory()
+}
+
+const slackStays = (boot: Settings, next: Settings) => slackSetup(boot.config, boot.secrets, []).kind === 'ready' && slackSetup(next.config, next.secrets, []).kind !== 'none'
 
 export function configWatcher(o: {
   envFile: string
@@ -27,10 +35,10 @@ export function configWatcher(o: {
     count++
     let next: Settings
     try { next = readSettings(o.envFile) } catch (e) { return refuse((e as Error).message, (e as { keys?: string[] }).keys ?? []) }
-    const ok = checkSettings(next.config, next.secrets)
+    const ok = checkSettings(next.config, next.secrets, slackStays(o.boot, next) ? 'required' : 'optional')
     if ('error' in ok) return refuse(ok.error, [])
-    const cwd = next.config.harness?.cwd?.replace(/^~(?=\/|$)/, process.env.HOME!)
-    if (cwd && !(existsSync(cwd) && statSync(cwd).isDirectory())) return refuse('harness.cwd is not a folder that exists', ['harness.cwd'])
+    const cwd = next.config.harness?.cwd
+    if (cwd && !isFolder(cwd)) return refuse('harness.cwd is not a folder that exists', ['harness.cwd'])
     told = ''
     const live = (Object.keys(lists(last)) as Key[]).filter(k => JSON.stringify(lists(last)[k]) !== JSON.stringify(lists(next)[k]))
     const changed = live.map(k => {

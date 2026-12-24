@@ -9,10 +9,16 @@ import type { scheduler } from '../runtime/scheduler.ts'
 import type { Inbox, Store } from '../runtime/store.ts'
 import { ownerLines } from '../core/messages.ts'
 
+function removeFromItsThread(store: Store, remove: (key: string, id: string) => void, id: string) {
+  const key = store.schedules().find(s => s.id === id)?.key
+  if (key) remove(key, id)
+  return key
+}
+
 export function startJobEvents(o: {
   store: Store; inbox: Inbox; notify: (text: string) => void
   ping: (key: string, text: string, job: string) => Promise<boolean>
-  schedules: Pick<ReturnType<typeof scheduler>, 'add' | 'remove' | 'wake'>
+  schedules: Pick<ReturnType<typeof scheduler>, 'add' | 'remove' | 'wake' | 'runNow'>
   event: (e: Omit<KageEvent, 'at' | 'chain' | 'transcript'>) => void
   ledgers: Parameters<typeof shadowSwaps>[0]['ledgers']
   tripwires: Config['tripwires']
@@ -24,7 +30,7 @@ export function startJobEvents(o: {
   const ev = jobEvents({ saved: o.store, schedules: () => o.store.schedules(), wake: o.schedules.wake, track, ping,
     cfg: () => ({ patternMax: t.patternMax || 200, maxPosts: t.maxPosts || 20, seenMax: t.seenMax || 500 }) })
   const swaps = shadowSwaps({ store: o.store, ledgers: o.ledgers, settings: () => t, owner: o.notify, ping, event: d => track('hub', d),
-    remove: id => { const s = o.store.schedules().find(x => x.id === id); if (s) facade.remove(s.key, id) }, restore: s => facade.restore(s) })
+    remove: id => void facade.removeAnywhere(id), restore: s => facade.restore(s) })
   if (!off) { ev.rebuild(); o.store.save('job-off-told', undefined) }
   else {
     const paused = o.store.schedules().filter(s => s.trigger?.kind === 'channel' || s.trigger?.kind === 'hook')
@@ -52,8 +58,10 @@ export function startJobEvents(o: {
       o.schedules.remove(key, id)
       if (!o.store.schedules().some(s => s.id === id)) ev.stopped(id)
     },
+    removeAnywhere: (id: string): string | undefined => removeFromItsThread(o.store, facade.remove, id),
     restore(s: Schedule) { o.store.addSchedule(s); ev.started(s.id, s.trigger) },
     hookUrl: (id: string) => hooks && `http://${host}:${t.hookPort}/hook/${id}`,
+    runNow: (id: string, now: number) => o.schedules.runNow(id, now),
     channelPost: (p: Parameters<typeof ev.channelPost>[0]) => { if (off) return; try { ev.channelPost(p) } catch (e) { log('channel post failed', e); track('hub', 'match failed=1') } },
     channelCatchUp: (h: Parameters<typeof ev.channelCatchUp>[0]) => { if (!off) void ev.channelCatchUp(h).catch(e => log('channel catch-up failed', e)) },
     channelGap: off ? () => {} : ev.channelGap,

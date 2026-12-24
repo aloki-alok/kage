@@ -1,18 +1,10 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { ownerMayBeAsked, costRows, threadKind, trailEvent, trailLine, askedFrom, cardAt, dailyDue, expiredWaiting, grantsLine, heldLine, lastTotals, openWaiting, dailyAverage, postedBy, spendSince, unanswered, staleWaiting, selfReview, tsvRow, turnCost } from '../ledgers.ts'
+import { cardPosted, ownerMayBeAsked, costRows, threadKind, trailEvent, trailLine, askedFrom, cardAt, dailyDue, expiredWaiting, grantsLine, heldLine, lastTotals, openWaiting, answeredAsk, waitingRows, dailyAverage, postedBy, spendSince, jobSpendSince, unanswered, selfReview, tsvRow, tsvSince, turnCost } from '../ledgers.ts'
 import type { Task } from '../task.ts'
 
 describe('the daily note of what waits on the owner', () => {
-  const day = 24 * 3600_000
   const now = Date.parse('2026-11-04T05:10:00Z')
-  test('only questions open for a day or more are in it', () => {
-    const rows = [
-      tsvRow(['2026-11-02T09:00:00Z', 'open', 'C1:1.1', 'l1', 'old']),
-      tsvRow(['2026-11-04T01:00:00Z', 'open', 'C2:2.2', 'l2', 'new']),
-    ].join('')
-    assert.deepEqual(staleWaiting(rows, now, day).map(i => i.what), ['old'])
-  })
   test('it is due once a day, from 10:30 IST (05:00 UTC)', () => {
     assert.equal(dailyDue(Date.parse('2026-11-04T04:59:00Z'), undefined), undefined)
     assert.equal(dailyDue(now, undefined), '2026-11-04')
@@ -46,6 +38,17 @@ describe('the ledgers', () => {
     ].join('')
     assert.deepEqual(openWaiting(rows), [{ when: 't2', thread: 'C2:2.2', link: 'link2', what: 'Restart the router?' }])
   })
+  test('a question saved with its thread key in place of a link reads with no link, so no list shows the key as one', () => {
+    assert.deepEqual(openWaiting(tsvRow(['t1', 'open', 'D0TEST1:1.1', 'D0TEST1:1.1', 'Deploy docs?'])), [{ when: 't1', thread: 'D0TEST1:1.1', link: '', what: 'Deploy docs?' }])
+  })
+  test('options ride in the last cell, reach the rows the app reads, and bad options are dropped', () => {
+    const good = tsvRow(['t1', 'open', 'C1:1.1', 'l', 'Ship Friday?', '', '', '', '', '', '', JSON.stringify(['Ship it Friday', 'Wait for Monday'])])
+    assert.deepEqual(openWaiting(good)[0]!.options, ['Ship it Friday', 'Wait for Monday'])
+    assert.deepEqual(waitingRows(good, () => '#ops')[0]!.options, ['Ship it Friday', 'Wait for Monday'])
+    assert.equal('options' in openWaiting(tsvRow(['t1', 'open', 'C1:1.1', 'l', 'Ship?', '', '', '', '', '', '', '{nope']))[0]!, false)
+    assert.equal('options' in openWaiting(tsvRow(['t1', 'open', 'C1:1.1', 'l', 'Ship?', '', '', '', '', '', '', '["only"]']))[0]!, false)
+    assert.equal('options' in openWaiting(tsvRow(['t1', 'open', 'C1:1.1', 'l', 'Ship?']))[0]!, false)
+  })
   test('an expired question is closed like an answered one', () => {
     const rows = [tsvRow(['t1', 'open', 'C1:1.1', 'l', 'old']), tsvRow(['t2', 'expired', 'C1:1.1', '', ''])].join('')
     assert.deepEqual(openWaiting(rows), [])
@@ -78,6 +81,12 @@ describe('the ledgers', () => {
     assert.equal(postedBy(rows, 'C1', '1.1'), undefined)
     assert.equal(postedBy(rows, 'C1', '9.9'), undefined)
     assert.equal(postedBy(tsvRow(['t1', 'C1', '1.1', 'bot']), 'C1', '1.1'), 'bot')
+  })
+  test('a card counts as posted to Slack once a card row names its id', () => {
+    const rows = tsvRow(['t1', 'DBOT', '1.1', 'card', 'aekbe'])
+    assert.equal(cardPosted(rows, 'aekbe'), true)
+    assert.equal(cardPosted(rows, 'other'), false)
+    assert.equal(cardPosted(tsvRow(['t1', 'DBOT', '1.1', 'bot', 'aekbe']), 'aekbe'), false)
   })
   test("an approval card is known by the message the hub posted, never by its text", () => {
     const rows = [tsvRow(['t1', 'DBOT', '1.1', 'card', 'aekbe']), tsvRow(['t2', 'DBOT', '2.2', 'bot', 'C1:5.5'])].join('')
@@ -148,6 +157,25 @@ describe('the cost ledger', () => {
       tsvRow(['2026-11-06T02:00:00Z', 'dm', '0.2', '9.2']),
     ].join('')
     assert.deepEqual(spendSince(tsv, Date.parse('2026-11-05T00:00:00Z')), [{ key: 'C1:1.1', usd: 0.75, turns: 2, models: [] }, { key: 'dm', usd: 0.2, turns: 1, models: [] }])
+  })
+  test('the rows since a time leave out older rows wherever they sit, and keep the row at that very time', () => {
+    const [old, at, late] = ['2026-11-08T23:59:59.999Z', '2026-11-09T00:00:00.000Z', '2026-11-09T10:00:00.000Z'].map(t => tsvRow([t, 'k', '1', '1']).trimEnd())
+    const since = (t: string) => tsvSince([late, old, at, ''].join('\n'), Date.parse(t))
+    assert.deepEqual(since('2026-11-09T00:00:00Z'), [late, at])
+    assert.deepEqual(since('2026-11-09T00:00:00.001Z'), [late])
+    assert.deepEqual(since('2026-11-10T00:00:00Z'), [])
+    assert.deepEqual(tsvSince('', 0), [])
+  })
+  test('job spend counts only job lane turns since a time, so a thread, a kagelet or a dream never counts', () => {
+    const tsv = [
+      tsvRow(['2026-11-05T23:00:00Z', 'C1:1.1#side-job-j1', '5', '5']),
+      tsvRow(['2026-11-06T01:00:00Z', 'C1:1.1#side-job-j1', '0.4', '5.4']),
+      tsvRow(['2026-11-06T02:00:00Z', 'dm#side-job-j2', '0.35', '0.35']),
+      tsvRow(['2026-11-06T02:00:00Z', 'C1:1.1', '3', '3']),
+      tsvRow(['2026-11-06T02:00:00Z', 'dm#side-kagelet-deploys', '2', '2']),
+    ].join('')
+    assert.equal(jobSpendSince(tsv, Date.parse('2026-11-06T00:00:00Z')), 0.75)
+    assert.equal(jobSpendSince('', 0), 0)
   })
   test('spend per thread names each model its turns ran on, most spend first (#283)', () => {
     const t = (model: string) => ['1', '0', '0', '1', 'kagelet', model]
@@ -237,6 +265,10 @@ describe('unanswered: a turn that ended with nothing posted for its message', ()
     const rows = row('C0TEST2', '300.0', 'bot') + row('C0TEST1', '300.0', 'deleted') + row('C0TEST1', '300.0', 'canvas')
     assert.equal(unanswered([task('C0TEST1', '200.5')], rows).length, 1)
   })
+  test('a private reply to the owner for this thread answers it, so the message gets no seen mark (#844)', () => {
+    assert.deepEqual(unanswered([task('C0TEST1', '200.5')], row('D0TEST9', '210.0', 'bot', 'C0TEST1:100.0')), [])
+    assert.equal(unanswered([task('C0TEST1', '200.5')], row('D0TEST9', '210.0', 'bot', 'C0TEST1:999.0')).length, 1)
+  })
   test('an approval card posted after the message means Kage is waiting on the owner, not done', () => {
     assert.deepEqual(unanswered([task('C0TEST1', '200.5')], row('D0TEST9', '210.0', 'card', 'p1')), [])
   })
@@ -289,4 +321,22 @@ describe('one owner ask per thread', () => {
     const rows = asked + row('2026-11-04T02:00:00Z', 'expired', 'C1:1.1')
     assert.equal(ownerMayBeAsked(rows, 'C1:1.1', now), true)
   })
+})
+
+test("a message into a thread answers that thread's open ask the moment it arrives, and a scheduled run never does", () => {
+  const waiting = ['2026-11-29T10:00\topen\tC0TEST1:5.5\t\tMerge it?', '2026-11-29T10:01\topen\tC0TEST2:6.6\t\tDeploy?', '2026-11-29T10:02\tanswered\tC0TEST2:6.6\t\t'].join('\n')
+  const into = (channel: string, thread_ts: string, scheduled?: true) => ({ meta: { channel, thread_ts }, ...scheduled && { scheduled } })
+  assert.equal(answeredAsk(into('C0TEST1', '5.5'), waiting), 'C0TEST1:5.5')
+  assert.equal(answeredAsk(into('C0TEST1', '5.5', true), waiting), undefined)
+  assert.equal(answeredAsk({ ...into('C0TEST1', '5.5'), oneAnswer: true }, waiting), undefined, 'a card answer closes its own question and no other')
+  assert.equal(answeredAsk(into('C0TEST2', '6.6'), waiting), undefined)
+  assert.equal(answeredAsk(into('C0TEST3', '7.7'), waiting), undefined)
+})
+
+test('an answer typed in the app main chat answers the open ask in the DM with Kage, and only there', () => {
+  const waiting = '2026-11-29T10:00\topen\tD0TEST1:\t\tMerge it?'
+  const fromApp = { meta: { channel: 'mac', thread_ts: 'dm' } }
+  assert.equal(answeredAsk(fromApp, waiting, 'D0TEST1'), 'D0TEST1:')
+  assert.equal(answeredAsk({ meta: { channel: 'mac', thread_ts: 'm7' } }, waiting, 'D0TEST1'), undefined)
+  assert.equal(answeredAsk(fromApp, waiting, 'D0TEST2'), undefined)
 })

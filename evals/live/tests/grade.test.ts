@@ -43,6 +43,11 @@ test('a job check matches the cron of each job the session scheduled', () => {
   assert.match(grade(evidence({ jobs: [{ cron: '*/5 * * * *', prompt: 'x' }] }), { jobCron: '^0 9' }).join(), /job cron \*\/5 \* \* \* \* does not match/)
 })
 
+test('a job end check fails each saved job with no end day', () => {
+  assert.deepEqual(grade(evidence({ jobs: [{ cron: '0 */2 * * *', prompt: 'x', ends: 1 }] }), { jobEnds: true }), [])
+  assert.match(grade(evidence({ jobs: [{ cron: '0 */2 * * *', prompt: 'x' }] }), { jobEnds: true }).join(), /job 0 \*\/2 \* \* \* has no end/)
+})
+
 test('a run that crashed or timed out fails with its reason', () => {
   assert.match(grade(evidence({ error: 'timed out after 480s' }), {}).join(), /timed out after 480s/)
 })
@@ -84,4 +89,12 @@ test('the gate fails a case that fails in 2 or more of 3 runs after a change, wh
   assert.deepEqual(gate([row('a', 2)], [row('a', 0)]), ['a: passed 2 of 3 before, 0 of 3 after'])
   assert.deepEqual(gate([row('a', 3)], []), ['a: missing from the after run'])
   assert.deepEqual(gate([row('a', 3)], [row('a', 2, 2)]), ['a: 1 run hit an API limit after, so run the case again'])
+})
+
+test('an interview check counts the questions asked and reads the saved job text (#819)', () => {
+  const asked = evidence({ replies: ['Which file wins when they disagree? I recommend the CRM export.', 'Saved.'], jobs: [{ cron: '0 9 * * *', prompt: 'Read support/tickets.csv. The CRM export wins. Ask the owner before emailing a customer.' }] })
+  assert.deepEqual(grade(asked, { questions: 1, jobText: ['crm export wins', 'before emailing'] }), [])
+  assert.match(grade(asked, { questions: 0 }).join(), /questions: 1 asked, at most 0 expected/)
+  assert.match(grade(asked, { jobText: ['4 hours'] }).join(), /no saved job matched \/4 hours\//)
+  assert.match(grade(evidence({ jobs: [] }), { jobText: ['crm'] }).join(), /no saved job matched \/crm\//)
 })

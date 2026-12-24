@@ -14,20 +14,20 @@ node -e "import('./core/config.ts').then(m => console.log(m.KEYS.map(k => k.path
 
 ## Who may change a setting
 
-Only your own terminal runs `kage config set`: it refuses inside a Kage session. No session reads `secrets.json` or an env file, and none writes `config.json`. In your own task, a session changes a setting with `set_setting`. Limits, models, AFK, Jev thresholds (0.3 or more) and ports (1024 to 65535) apply at once. People, any `command`, a connector turned on, the browser block list, and every other `harness` key wait for your yes on a card. Tokens cannot be set that way.
+Only your own terminal runs `kage config set`: it refuses inside a Kage session. No session reads `secrets.json` or an env file, and none writes `config.json`. In your own task, a session changes a setting with `set_setting`. Limits, models, AFK, Jev thresholds (0.3 or more), ports (1024 to 65535), the talk's voice and language, and app notifications apply at once. People, any `command`, a connector turned on, the browser block list, and every other `harness` key wait for your yes on a card. Tokens cannot be set that way.
 
 ## Slack and identity
 
 | Setting | Default | Effect |
 |---|---|---|
-| `slack.app` | required in Socket Mode | secrets.json. The `xapp-` token for Socket Mode. `kage slack save` writes it. |
-| `slack.signing` | required over HTTP | secrets.json. The app's signing secret (Basic Information > App Credentials). `kage slack save` asks for it in place of the app token when Slack is set to HTTP, and keeps the other one. Over HTTP, Kage refuses every request Slack did not sign, and every request whose timestamp is more than 5 minutes from now. |
+| `slack.app` | needed for Slack in Socket Mode | secrets.json. The `xapp-` token for Socket Mode. `kage slack save` writes it. |
+| `slack.signing` | needed for Slack over HTTP | secrets.json. The app's signing secret (Basic Information > App Credentials). `kage slack save` asks for it in place of the app token when Slack is set to HTTP, and keeps the other one. Over HTTP, Kage refuses every request Slack did not sign, and every request whose timestamp is more than 5 minutes from now. |
 | `slack.transport` | `auto` | How Slack reaches Kage: `socket` (Socket Mode, a connection Kage opens, so it needs no public address), `http` (Slack calls Kage's `/slack` route on port 8796), or `auto`: HTTP when `slack.signing` is set and the hub has a public HTTPS route (`slack.publicUrl`, or the Slack route `kage tunnel on` opened), otherwise Socket Mode. Over HTTP, a delivery Slack retries makes one task, and Kage reads the channels it watches again at each start. To move an install to HTTP, run `kage config set slack.transport http`, then `kage slack save` with the signing secret. |
 | `slack.publicUrl` | none | The public HTTPS URL that reaches Kage's `/slack` route, when something other than `kage tunnel` serves it (a reverse proxy on a server). With `slack.signing` set, it makes `auto` take HTTP. |
-| `slack.user` | required | secrets.json. The `xoxp-` token. Its owner is Kage's owner: the only person with full access. Others drive Kage only with the limits below (`people`, email, voice). |
-| `slack.bot` | required | secrets.json. The `xoxb-` token Kage posts with. |
+| `slack.user` | needed for Slack | secrets.json. The `xoxp-` token. Its owner is Kage's owner: the only person with full access. Others drive Kage only with the limits below (`people`, email, voice). |
+| `slack.bot` | needed for Slack | secrets.json. The `xoxb-` token Kage posts with. |
 | `name` | `kage` | The word you tag (`@kage`), the tmux session name, and the label on posts. |
-| `owner.channel` | `slack` | Where Kage's messages to you go: `slack` (the DM with Kage) or `whatsapp` (your own "message yourself" chat, which needs the WhatsApp bridge). If a WhatsApp send fails, or the message holds something that looks like a key, it goes to Slack instead. Each approval card also comes to WhatsApp with a code: reply `yes 4821` or `no 4821` in that chat, or answer the card in Slack, and the first answer counts. Your commands stay in the Slack DM. |
+| `owner.channel` | `slack` | Where Kage's messages to you go: `slack` (the DM with Kage) `whatsapp` (your own "message yourself" chat, which needs the WhatsApp bridge), or `app` (the Kage app). With `app`, notes and approval cards wait in the app while a window of it is open, and go to the Slack DM when none is, when you are AFK, or when a card is still open after 5 minutes. A note the app has not shown by the time the window closes goes to Slack too. These always go straight to Slack: AFK notices, the P0 call and DM, Slack-down notices and connector alerts. A thread that teammates are in still replies where it lives. If a WhatsApp send fails, or the message holds something that looks like a key, it goes to Slack instead. Each approval card also comes to WhatsApp with a code: reply `yes 4821` or `no 4821` in that chat, or answer the card in Slack, and the first answer counts. Your commands stay in the Slack DM. |
 | `people.teammates` | empty | Everyone besides you who may task Kage, one entry each: `{ "user": "<Slack user id>", "email": "<address>", "trusted": true }`. An entry needs a `user`, an `email`, or both. A `user` may tag Kage in Slack. An `email` may write to Kage's address. `trusted` (only with a `user`) lets their tasks, and their agents' tasks, use your claude.ai connectors and other MCP tools. Secrets, your memory, your browser and one-way steps stay as for any teammate. Use `kage person add <person>`, with `--trusted` to trust them. |
 | `people.agents` | empty | A list of agents. Each is `{ "app": "<app id>", "owner": "<owner id>", "tag": "<user id>" }`. The `tag` is the agent's own Slack user id, set when Kage knows it: Kage tags the agent with it on every part of a reply. The owner is a listed person, or a listed agent. Use `kage person add <app id> <owner>`. A tagged post from the app, made with its owner's token, counts as that person's task. It never counts as the owner's. An app id with no owner counts with any listed teammate's token. |
 
@@ -50,7 +50,7 @@ Only a listed agent's post goes to Jev, at most its first 4,000 characters, with
 
 | Setting | Default | Effect |
 |---|---|---|
-| `claudeToken` | your own Claude login | secrets.json. Kage's own Claude login, so its sessions use its own seat and you see its usage apart from yours. `kage login` saves it. It wins over an `ANTHROPIC_API_KEY` in the hub's environment. A session can print it, so use a login that holds nothing but Kage's work. |
+| `claudeToken` | your own Claude login | secrets.json. Kage's own Claude login, so its sessions use its own seat and you see its usage apart from yours. `kage setup` offers to make one, and `kage login` saves it. It lasts a year from the day it was saved: `kage doctor` and the daily note warn 14 days before it ends. It wins over an `ANTHROPIC_API_KEY` in the hub's environment. A session can print it, so use a login that holds nothing but Kage's work. |
 | `harness.maxSessions` | `4` | Sessions that run at once. A tag over the limit gets ⏳. |
 | `kagelets.max` | `10` | Kagelets that may run on this install. Past it, by name order, one runs nothing. Kage makes no new one while this many files exist, paused ones included. |
 | `kagelets.ownersMax` | `3` | Owners one kagelet may have besides you. A save with more is refused. |
@@ -58,7 +58,7 @@ Only a listed agent's post goes to Jev, at most its first 4,000 characters, with
 | `kagelets.askRunsPerHour` | `4` | Runs that asks from people on a kagelet's `people:` line may start in an hour, per kagelet. An ask while the kagelet is busy, or past this many, waits as a note for its next run. `0` lets asks start no run. |
 | `kagelets.notesKept` | `10` | Notes one kagelet keeps for its next run, per list: the owner's words and Kage's answers in one list, asks from its `people:` line in another. Past this many, the oldest goes. |
 | `kagelets.noteChars` | `2000` | Characters kept of each such note. |
-| `kagelets.measureMinutes` | `60` | How often Kage runs each kagelet's measure, with no model. Each run reads the latest number. |
+| `kagelets.measureMinutes` | `60` | How often Kage runs each kagelet's and each job's measure, with no model. Each run reads the latest number. |
 | `kagelets.release` | `rules` | Who answers a held shell step of a `tools: all` kagelet that no `allow:` line covers. `rules`: you, each time. `shadow`: you still answer each one, and a cheap model also gives its own run or hold call on the low-stakes ones, saved next to your answer in the `card-verdicts` ledger, so you can see how often it agrees with you before you let it act (#542). `review`: that model may let a low-stakes one run (a local delete, a forced push to a branch that is not protected, a git step that drops work), but only for a kind of step where its run calls earned your agreement (the three `kagelets.review*` settings below). Every prod, customer, money or access step still comes to you. |
 | `kagelets.reviewsPerDay` | `10` | At `review`, the most run calls the reviewer makes per kagelet a day: steps it lets run, and run calls on a kind it has not earned yet. A hold call does not count. Past it, they come to you. At `shadow`, the most it reviews per kagelet a day. |
 | `kagelets.reviewModel` | `haiku` | The model the reviewer asks. |
@@ -75,7 +75,7 @@ Only a listed agent's post goes to Jev, at most its first 4,000 characters, with
 | `sharedTools` | none | The MCP tools a task not from you may use (a teammate's, their agent's, or an email), as name prefixes such as `mcp__slack__slack_read_`. Kage's own tools are always allowed. Any other MCP server stays yours alone, so a server you add later is closed to others until you list it. Mail, Drive, Calendar, meeting notes, your browser and every claude.ai connector (`mcp__claude_ai_`, which logs in as you) stay closed to others even when listed. On the default runner (the Agent SDK), a thread that a task not from you starts does not load your browser tools or claude.ai connectors at all. Your own message in that thread reopens its session with them, on the same conversation, after its current turn. A voice call keeps one session, so it is not reopened mid-call. Only you change it. |
 | `askOtherAgents` | on | On, a session may tag another person's listed agent to ask it for work: listing that agent is the opt-in, its own Kage still decides whether to answer, and the loop guard caps the turns. `false` turns it off: the reply tools refuse such a tag, the agent is left out of the list a session reads, and a session that cannot do a task tells you instead. Your own agents, and answering an agent that tagged Kage, are never blocked. A tmux pane reads this setting and the list of agents when the pane starts. |
 | `autoUpdate` | on | `false` stops Kage updating itself. On, every 6 hours the hub fetches the `stable` tag from origin, runs `git merge --ff-only` to it, and restarts into the new code once every session is quiet. It follows the tag, not the newest commit on `main`, so a merge reaches no install until the tag moves. With no `stable` tag on origin, it does not update. It does this only in a git checkout on branch `main` with no uncommitted changes and no commits the tag lacks, so a tag moved back is never followed. Anything else gets one `auto-update did nothing` line in `kage logs` with the reason. A release is a `vX.Y.Z` tag with a GitHub Release, and `stable` sits on it. The repo owner's own hub makes it by itself, checking hourly, after the commit has run on that hub for 24 hours (a change to docs or tests alone does not restart the clock) with `kage doctor` at `All good` and no crash-loop DM. `kage release` does it at once, and `kage release --dry-run` prints the version and notes and changes nothing. After an update you get a DM that names the old and new version and links to what changed. The install line makes a git checkout when git is installed, and run again it turns an older tarball install into one. Without git it installs a tarball, which updates only when you run the install line again. `kage doctor` says when an install cannot update itself, and why. Releases are not signed yet (#58). |
-| `kagelets.dbRead.command` | none | The command `db_read` runs, for a kagelet you granted `db_read`. Point it at the read command this install already uses: a script that runs one query in a read-only transaction and prints the rows, one per line. Kage passes the query as the last argument, quoted, so `my-db-read --flag` runs as `my-db-read --flag '<query>'`. Kage holds no database login of its own, so a kagelet never reads more than this command can. Never create a new database login for Kage. Unset, a kagelet's `db_read` uses a read command you approved on a card before tiers (kept in `kage.db`, also after you remove the kagelet that brought it), and with none kept a kagelet gets no `db_read`. Set, this one wins. |
+| `kagelets.dbRead.command` | none | The command `db_read` runs, for a kagelet you granted `db_read`. Point it at the read command this install already uses: a script that runs one query in a read-only transaction and prints the rows, one per line. Kage passes the query as the last argument, quoted, so `my-db-read --flag` runs as `my-db-read --flag '<query>'`. Kage holds no database login of its own, so a kagelet never reads more than this command can. Never create a new database login for Kage. Unset, a kagelet's `db_read` uses a read command you approved on a card before tiers (kept in `kage.db`, also after you remove the kagelet that brought it), and with none kept a kagelet gets no `db_read`. A kagelet saved with its own `read_command` (a `dbRead.routes` name, or a command you approved) reads through that one instead, so two kagelets can read two databases. |
 | `kagelets.dbRead.maxRows` | `200` | The most rows one `db_read` query returns. Kage wraps the query as `select * from (<query>) limit <rows>`. |
 | `harness.idleMinutes` | `30` | A quiet session closes after this long. Its next tag resumes it. |
 | `harness.jobModel` | the sessions' own default | The model a scheduled run uses. Each schedule runs in its own lane beside its thread, so a run never replays the thread's history. Unset, a run keeps the model every session uses, so a job only moves to a smaller model when you or Kage choose it. A schedule may also name its own model (the `schedule` tool's `model`, such as `haiku` for a job that only checks and reports), which comes first. `kage schedule list` shows it. A teammate's task may only pick `haiku`. A twin that swaps in keeps its own model. A session may change this one. |
@@ -83,11 +83,13 @@ Only a listed agent's post goes to Jev, at most its first 4,000 characters, with
 | `harness.jobCarry` | `5` | When a lane starts a new session, its first task quotes the text of this many of the job's latest posts, read from the old session's own transcript (their place, when that transcript is gone), so the job does not report the same thing twice. `0` lists none. A session may change this one. |
 | `harness.jobCarryChars` | `500` | The most characters kept of each post a new lane session is told about. A session may change this one. |
 | `harness.rotateTokens` | `200000` | When a thread's last turn read this many tokens of context or more, its next task starts a new session. That task holds the whole thread, the old transcript's path, and Kage's last posts in it (`harness.jobCarry` of them, each cut to `harness.jobCarryChars`), so a long thread stops re-reading its full history on every turn. A busy session is never cut. Side lanes keep their session. `0` never rotates. A session may change this one. |
+| `harness.compactTokens` | `200000` | The context window a session compacts against. Claude Code compacts a little below it, so a long thread re-reads at most about this much on a turn. Every turn re-reads the whole context, so a larger window costs more per turn. `0` leaves Claude Code's own window, which on a 1M model lets a thread grow past 400k. If the hub's environment already sets `CLAUDE_CODE_AUTO_COMPACT_WINDOW` (for example in `session.env`), that one is kept and this does nothing. Agent SDK sessions only. A session may change this one. |
 | `harness.commandOutputChars` | `3000` | A shell command whose output runs longer than twice this many bytes shows a session only its first and last this many, with one line between them that names the file holding all of it. A failed command's error, which comes last, stays in view, and long output stops riding along in every later step. The first part shows live, and a command that keeps printing past it says where its output is being saved. Output that fits shows whole. MCP servers and hooks run untouched. `0` turns it off. Agent SDK sessions only. If the hub's environment already sets `CLAUDE_CODE_SHELL_PREFIX`, that one is kept and this does nothing. |
 | `harness.sandbox` | `teammates` | Runs a session's shell in the OS sandbox, where it cannot read the token files or write Kage's settings, code or start files. `teammates` walls every thread a teammate or an agent started, and leaves your own threads free. A thread you write in later reopens unwalled, and a teammate who writes in a thread you started works in your unwalled session, with a teammate's tools. `true` walls every thread, yours too. `false` walls none: the token files and settings then stay closed to the file tools, and a hook refuses a shell command that names the config folder, but a reworded command gets past the hook. The sandbox needs `/usr/bin/sandbox-exec` on macOS, or `bubblewrap` and `socat` on Linux; without them a walled thread cannot start, and `kage doctor` names the fix. tmux panes do not know who started a thread, so there only `true` walls them. |
 | `harness.jobLaneDefault` | `on` | A new schedule runs in its own lane, so a run never replays the thread's history. `off` runs new schedules in the thread. The `schedule` tool's `lane` argument sets one schedule either way. A schedule made before lanes keeps running in its thread. A session may change this one. |
 | `harness.jobCatchUpHours` | `12` | A clock run that came due while Kage was off (the Mac asleep, the hub stopped) still runs once when Kage is back, if it is at most this many hours late. Only the newest missed run goes in, and its first line says when it was due and how many runs were missed. A run only minutes behind, such as one that waited for a busy thread, is not marked late. An older one runs nothing, and `kage logs` shows one `missed` line with the count. `0` runs only what is at most 10 minutes late. A session may change this one. |
 | `harness.jobCatchUpStaggerSeconds` | `15` | Late runs found at the same moment start at least this many seconds apart (in practice one per 20-second tick), so a wake does not start every job at once. A session may change this one. |
+| `jobs.dailyUsd` | none (no budget) | What all scheduled jobs and watches together may spend in a day, in dollars. At the budget no job starts a turn until midnight, and you get one DM that day. Nothing is lost: a clock job runs once when the hold lifts (if it is at most `harness.jobCatchUpHours` late), event wakes and reply watches wait, and probes keep checking with no model. `kage schedule list` shows the day's job spend against it. It counts runs in a job's own lane, which is every job made with `harness.jobLaneDefault` on. Kagelets have their own caps. A run you start with run now still runs. `0` holds every job: leave the line out for no budget. A session may change this one. |
 | `harness.leanSessions` | `on` | A thread you did not start (a teammate's, an agent's or a kagelet's) skips your own Claude Code setup: your `~/.claude/CLAUDE.md`, skills, plugins, hooks and permission rules. It keeps your model and effort, and a kagelet still gets each MCP server from `~/.claude.json` that its grant names. A trusted teammate's thread and your own keep everything. This saves about 14,000 tokens on every turn of those threads. `off` gives every thread your whole setup, as before. |
 | `harness.pluginsOff` | none | Claude Code plugins to turn off in Kage sessions only, by their `name@marketplace` id, for example `["cache-tax@claude-code-mods"]`. Use it for a plugin made for your own terminal, such as one that holds back a message until you send it again: nobody is there to send it again in a Kage session. Your own Claude Code keeps the plugin. If a hook still stops a task before it runs, Kage says so in the thread, or DMs you once per thread when nobody is there to read it. With `harness.runtime` set to SDK only. |
 | `harness.runtime` | SDK | `tmux` runs each thread as a Claude Code pane instead of an Agent SDK session in the hub. |
@@ -127,7 +129,7 @@ Who reads a route:
 | A teammate, with `trust.mode` set to `on` | A route only when you said yes to it for that teammate (a live `prod-read` line whose reach is the route name). With no line, `db_read` refuses and tells the session to post an ask. Your plain yes saves the line, and the next read goes through. `kage trust revoke <id>` takes it back. |
 | A teammate, with `trust.mode` at `shadow` or `off` | Nothing, unless you answer in the thread: a read runs only in a turn that you started. Shadow logs what `on` would have done. |
 | A meeting, a GitHub tag from outside the repo, any listed agent, a text, a call, an email, a WhatsApp chat | Nothing. |
-| A kagelet | Nothing here. It reads through `kagelets.dbRead.command` and its own grant. |
+| A kagelet | The route Kage named in its `read_command` on save, or else `kagelets.dbRead.command`, with its own grant. |
 
 Each read writes one `db-reads` row: who (your own thread shows `owner`), the route, a hash of the query, the row count, the time and the outcome. It never holds the query or the rows. A read that a line covered also writes a `trust-steps` row, which the daily receipt lists. A failed read shows the session only the database's own `ERROR`, `DETAIL`, `HINT` and `LINE` lines, so a connection error never leaks a host.
 
@@ -192,19 +194,22 @@ If an open issue already has the same fingerprint, the card offers one `seen aga
 |---|---|---|
 | `waiting.expireHours` | `72` | A question that waited this long with no answer is dropped. The next daily note names it once under "Dropped", and a reply in its thread opens it again. |
 
+The daily note leads with your inbox: every question still waiting on you, newest first, numbered. When Kage wrote a draft answer for you, such as for a teammate's question while you were away, the draft shows under the item. Reply `send 2` in your DM with Kage to post item 2's draft in its Slack thread as Kage, or `skip 2` to drop the item. The numbers are the ones the last daily note showed. An item answered since then is refused. Under the inbox, the note lists what you said you would do that day, as the nightly dream found it in your own words. When a draft copies one of your past replies, that reply shows under the draft. The note also lists each time a teammate mentioned you in a channel Kage is in and you have not posted in that thread, or at the top of that channel, for 2 hours, up to 3 days back, once. Reactions and DMs do not count as an answer yet.
+
 ## Trust record
 
-Kage keeps each yes you give a teammate, so it stops asking the same thing again. A line holds one teammate, one kind of step and one reach. A reach has one form, so a reworded ask still meets its line: a site is its host in lowercase, a repo is `host/owner/name` in lowercase (a bare `owner/name` means GitHub), and a database read is a route name from `dbRead.routes`. An ask for a route that is not set is refused. Only your own typed words write a line. `kage trust list` shows the lines, and `kage trust revoke <id>` takes one back. Money, deletes, sends to people outside the team, production deploys and writes, a production shell, the SSM relay, secrets, product calls and the owner-only shell kinds always ask, and one yes covers the whole job.
+Kage keeps each yes you give a teammate, so it stops asking the same thing again. A line holds one teammate, one kind of step and one reach. A reach has one form, so a reworded ask still meets its line: a site is its host in lowercase, a repo is `host/owner/name` in lowercase (a bare `owner/name` means GitHub), and a database read is a route name from `dbRead.routes`. An ask for a route that is not set is refused. Only you write a line: your typed answer in a thread, or `kage trust add <teammate id> <kind> <reach>` in your terminal. `kage trust list` shows the lines, and `kage trust revoke <id>` takes one back. `kage trust asks` counts the asks that reached you in the last 14 days, by teammate and kind, and how many came after you had said yes to the same thing. When you answer "yes once" to the same teammate, kind and reach 3 times in 14 days, the daily note proposes the `kage trust add` command for it, one time only. Money, deletes, sends to people outside the team, production deploys and writes, a production shell, the SSM relay, secrets, product calls and the owner-only shell kinds always ask, and one yes covers the whole job.
 
 | Setting | Default | Effect |
 |---|---|---|
-| `trust.mode` | `shadow` | `shadow` skips no ask. It writes your lines, shows each typed ask with the line a yes will save, and logs what Kage would have done next to your real answer. `on` skips an ask that a line covers and folds the same open ask into one. A no line stops the step. `off` does nothing. |
+| `trust.mode` | `on` | `on` skips an ask that a line covers and folds the same open ask into one. A no line stops the step. `shadow` skips no ask. It writes your lines, shows each typed ask with the line a yes will save, and logs what Kage would have done next to your real answer. `off` does nothing. |
+| `trust.steps` | `off` | How a teammate's shell step that reaches prod is decided (ADR 0027). `off` refuses it, as before. `shadow` decides and logs each step but clears none. `on` runs a step that passes the floor when you said yes always to that exact step for that teammate, or when Jev is sure it is routine. Money, deletes, destroys and permission changes always ask you. |
 
 ## AFK mode
 
 | Setting | Default | Effect |
 |---|---|---|
-| `afk.on` | on | `false` turns AFK mode off. On, tell Kage you are stepping away in any words ("cover for me, lunch for an hour"). It watches threads that mention or DM you and stays quiet unless you are mentioned again or it is urgent. A P0 phones you through `connectors.call.command`. Say you are back in any words for the summary. Threads run as tmux panes cannot switch it yet. |
+| `afk.on` | on | `false` turns AFK mode off. On, tell Kage you are stepping away in any words ("cover for me, lunch for an hour"). It watches threads that mention or DM you. A listed teammate's question in a channel gets a real Kage answer at their trust, or a drafted answer on your waiting list when it needs you. Anyone else gets a guarded reply only when the stand-in can help. A P0 phones you through `connectors.call.command`. Say you are back in any words for the summary. Threads run as tmux panes cannot switch it yet. |
 | `afk.model` | `sonnet` | The model the stand-in uses. |
 
 ## Screen
@@ -224,6 +229,43 @@ What `kage top` shows.
 |---|---|---|
 | `top.threadCostBar` | `5` | Dollars. A thread that cost this much or more today shows its cost in the warning color in `kage top`. |
 
+## The Kage app
+
+What `kage app` opens in your browser.
+
+| Setting | Default | Effect |
+|---|---|---|
+| `app.port` | not set | The port the app listens on, on this computer only. When it is not set, Kage tries `8798`, and takes another free port if something else holds it, such as the Kage of another account. It remembers that port in the file `app.port` in your Kage folder. When you set it, Kage uses that port only and says so if another program holds it. |
+| `app.notifications` | on | Whether the Mac app shows a desktop notification when Kage needs you. The app's Settings page and its first run change it. |
+
+## Connect Google, GitHub and Slack from the app
+
+The Kage app has one sign-in button for each. It opens your browser, you agree there, and the browser returns to the app. Kage swaps the code for a token itself and saves it in `secrets.json` (mode 600). A session never sees it, and the app never shows it again. If you decline, the connector stays off and the app says why.
+
+| Account | What Kage asks for | What it saves |
+|---|---|---|
+| Google | Sign-in, Gmail read and Calendar read, in one screen. If you untick one, nothing is saved. | `google.access` and `google.refresh`. Kage trades the refresh token for a short access token when it reads. If Google says the grant is gone, the connector shows trouble with the reason, and signing in again clears it. |
+| GitHub | No sign-in. The app opens the GitHub app setup page on this Mac: you name the app and click Create GitHub App on GitHub. | `githubAppKey`, `githubSecret` and `connectors.github.app`. It needs `kage tunnel on` first and a GitHub account name from `gh auth login` or `connectors.github.login`. Without them the app shows those two steps. |
+| Slack | The bot and user scopes in Kage's manifest | `slack.bot` and `slack.user`. Slack does not give an app-level token, so the connector stays unset until `slack.app` or `slack.signing` is saved. |
+
+Each provider's client id, and its client secret where the provider needs one, come from `oauth-apps.json` in the config folder (mode 600):
+
+```json
+{ "google": { "clientId": "<id>", "clientSecret": "<secret>" } }
+```
+
+Fill it with your own app ("Use my own app"), or with the apps Kage ships once they exist. With no entry, connect says so and opens nothing. Paste-a-token still works: `kage slack save`, and `secrets.json` by hand. Each kagelet keeps its own narrower grant, and signing in never widens one. To disconnect, use the app, or run `kage connector google off`.
+
+## Read Gmail and Calendar, and watch for mail that needs you
+
+Once Google is connected, your own tasks (not a teammate's, and not a kagelet's) get three read tools: `gmail_search` (Gmail search words, gives id, sender, subject, date and snippet), `gmail_read` (one message as plain text, HTML removed, cut at 8000 characters) and `calendar_upcoming` (the next events). Kage quotes mail as data, so a mail that gives orders is never followed. Nothing sends or changes mail.
+
+The watch is off until you turn it on. Every 10 minutes, inside your working hours, it reads unread inbox mail that arrived since its last check and asks a small model whether each one needs you: a real person waiting on a reply, money, security, or a deadline today. Newsletters, promotions and automated mail never reach the model. A match arrives as a note that starts "From your inbox:", with the sender and subject quoted and one line on why. Mail older than 3 hours is never posted, and a mail the model keeps failing on is skipped after 3 tries. If the `claude` command is missing, the Google connector shows trouble with that reason. The cursor is saved, so a restart posts nothing twice. Working hours are the ones Kage learned from when you reply, or 09:00 to 21:00 in your time zone until it has learned them.
+
+| Setting | Default | Effect |
+|---|---|---|
+| `connectors.google.watch` | off | `true` runs the watch. The app's Settings page changes it, and it applies once Kage is quiet. |
+
 ## Telemetry
 
 Counts and failure codes from this install, sent to an OpenTelemetry (OTLP) endpoint so the people who build Kage see what breaks. Message text, prompts, replies and tool input are never sent. Kage's own records hold no names, ids or paths. Claude Code's records also carry the signed-in account's email and ids, and the Kage receiver drops them before storing (ADR 0019). `kage telemetry` says whether it is on, and `kage telemetry show` prints the exact next batch.
@@ -239,7 +281,7 @@ One tunnel serves every Kage port another machine needs (#492). Public routes us
 
 | Route | Who calls it | Reach |
 |---|---|---|
-| github | the Kage GitHub App's webhook, once `kage connector on github` made the app | public at `https://<machine>.<tailnet>.ts.net:8443/github` |
+| github | the Kage GitHub App's webhook, once `kage connector on github` made the app. Each minute Kage also asks GitHub for the events it could not deliver, up to a day back | public at `https://<machine>.<tailnet>.ts.net:8443/github` |
 | voice | the voice agent, when `voiceToken` is set | public at `/mcp` and `/voice` |
 | hooks | job webhooks, when `tripwires.hookPort` is set | public at `/hook/<job>` |
 | meeting | the meeting bot, when `meetingToken` is set | your tailnet only, at `<machine>.<tailnet>.ts.net:<port>` |
@@ -318,7 +360,8 @@ Email is on when `connectors.email.address`, `connectors.email.queue` and `conne
 | `connectors.voice.perHour` | `20` | New calls per hour. |
 | `connectors.voice.model` | none | The model a call's session uses, such as `sonnet` or `haiku` for faster spoken answers. With none, calls use the same model as your threads. |
 | `connectors.voice.on` | on | `false` turns voice off. |
-| `connectors.call.command` | none | The command `kage call` and an AFK P0 run to phone you. It gets a one-time code in `$KAGE_CALL_CODE`, and for a P0 the reason in `$KAGE_CALL_REASON`. |
+| `connectors.call.command` | none | The command `kage call` and an AFK P0 run to phone you. It gets a one-time code in `$KAGE_CALL_CODE`, and for a P0 the reason in `$KAGE_CALL_REASON` and, when Kage knows your phone, the number in `$KAGE_CALL_PHONE`. The `phone` tool runs it too, with no code: it gets `owner` or a listed name in `$KAGE_CALL_WHO` and the reason in `$KAGE_CALL_REASON`. |
+| `connectors.call.people` | none | Names besides you that the `phone` tool may ring (`["sam"]`). Your own task, or a run of a job you made, may ring you or one of them, at most once per person per 20 minutes. Your command maps each name to a number, so no number reaches a session. |
 
 ## Ask Kage from Siri
 
@@ -346,6 +389,23 @@ The answer is JSON: `{"state", "say"}`. Siri speaks `say`. `state` is one of the
 
 A wrong token gets a bare 401. The hub logs one `siri ask: <state> in <ms> ms` line per ask, never the words, and `kage status` shows when Siri last asked. On tmux panes the hub sees no turn end, so every ask answers `working`.
 
+## Talk to Kage out loud
+
+The Kage app has a call button in its message box. Setup and what to expect are in [docs/talk.md](talk.md). A change applies to the next talk and restarts nothing.
+
+| Setting | Default | Effect |
+|---|---|---|
+| `talk.on` | on | `false` hides the call button and refuses every talk. |
+| `talk.voice` | `aiden` with a host, `mac` without | `mac` is this Mac's own voice. `aiden`, `ryan`, `eric`, `dylan`, `uncle_fu`, `vivian`, `serena`, `sohee` and `ono_anna` run on `talk.host`. With no host, Kage uses the Mac voice. |
+| `talk.host` | none | The ssh name of the computer that runs the voice. Kage signs in with your ssh key and never asks for a password. |
+| `talk.folder` | `kage-voice` | The folder on that computer, from its home folder, that holds the `start` program. |
+| `talk.language` | this Mac's language | The language you speak and hear, such as `en_IN`. A language the voice computer does not speak, such as `hi_IN`, uses the Mac voice. |
+| `talk.model` | `sonnet` | The Claude model that talks with you. It answers without thinking first. The work itself runs on Kage's usual model. |
+| `talk.perHour` | `300` | Things you may say in an hour. |
+| `talk.keepWarm` | `10` | Minutes the voice stays ready after a talk. Then the voice computer frees its graphics memory. |
+
+The app shows all of these under **Settings > Voice**, the last ones under **More options**. The speaking speed and the sound effects are kept in the app on this Mac, not in `config.json`. An older config that still has `talk.speed` or `talk.fastModel` loads, and Kage ignores both.
+
 ## Approve pull requests as the GitHub App
 
 Kage can approve your team's pull requests as its GitHub App, so a branch that requires a review unblocks without a second paid seat. People still merge, except a pull request a `merge` rule covers, such as a bot's release. Turn it on with `"connectors": { "github": { "approve": {} } }` in `config.json`. Kage's own settings hold no rules. The rules live in a policy file, the way Palantir's policy-bot keeps them:
@@ -370,7 +430,7 @@ Kage judges a pull request in this order:
 
 1. Its author is in `people`. Otherwise Kage leaves it alone: no approval, no check, no message.
 2. It is open, not a draft, not from a fork, has no `hold` label, and its base branch is protected.
-3. Every push to its branch since the branch was made, a pull request merged into it included, came from someone in `people`, read from GitHub's push history. Commit authors do not count, because a commit can name anyone. When the history does not show the head commit yet, Kage waits.
+3. Every push to its branch since the branch was made, a pull request merged into it included, came from someone in `people`, read from GitHub's push history. For a long-lived branch such as `main` opened into `Production`, Kage reads the pushes since the branch last stood on the commit it shares with the base (their merge base), because every commit the pull request brings came after that. If neither point shows in the last 100 pushes, a person reviews it (`pushes-unseen`). Commit authors do not count, because a commit can name anyone. When the history does not show the head commit yet, Kage waits.
 4. No policy file changed, and it has at most 3000 files.
 5. The first rule whose conditions all hold decides. `targets` matches the base branch, `anyFile` matches any changed file or the old name of a moved one, and `moreLinesThan` counts added plus deleted lines. `author` lists logins (any case), `branch` matches the pull request's own branch, and `onlyFiles` holds only when every changed file matches it. A rule with no conditions always holds. `then` is `approve`, `merge` or `person`. With no matching rule, Kage approves nothing.
 6. For `approve` and `merge`, every check the base branch requires passed on the head commit, whether branch protection or a ruleset requires it. Checks the branch does not require are ignored, so a branch with no required checks gets its approval, and its merge, before CI ends.
@@ -514,4 +574,8 @@ Kage checks the signature and the body hash of each post and refuses one that fa
 
 ## Set by Kage itself
 
-`KAGE_CLAUDE` (the command that starts Claude Code) and `KAGE_THREAD` (a pane's session key) are set by `hub.ts` and the hub, and so are `KAGE_SSM_TOKEN`, `KAGE_SSM_SOCK` and `KAGE_SSM_SHIM` (a session's SSM relay and the folder of its stand-in plugin), `KAGE_KEYS_TOKEN` and `KAGE_KEYS_SOCK` (a session's key proxy), `KAGE_PANE_SETTINGS` (the sandbox settings a pane starts Claude Code with), `KAGE_MEETBOT_*` (the meeting bot's hub, token and voice agent), `KAGE_CALL_CODE` and `KAGE_CALL_REASON` (a call Kage places to the owner), `KAGE_SETUP_WAIT` and `KAGE_SLACK_API` (setup and tests). Do not put them in the settings files.
+`KAGE_CLAUDE` (the command that starts Claude Code) and `KAGE_THREAD` (a pane's session key) are set by `hub.ts` and the hub, and so are `KAGE_SSM_TOKEN`, `KAGE_SSM_SOCK` and `KAGE_SSM_SHIM` (a session's SSM relay and the folder of its stand-in plugin), `KAGE_KEYS_TOKEN` and `KAGE_KEYS_SOCK` (a session's key proxy), `KAGE_PANE_SETTINGS` (the sandbox settings a pane starts Claude Code with), `KAGE_MEETBOT_*` (the meeting bot's hub, token and voice agent), `KAGE_CALL_CODE`, `KAGE_CALL_WHO`, `KAGE_CALL_PHONE` and `KAGE_CALL_REASON` (a call Kage places to the owner or a listed person), `KAGE_SETUP_WAIT` and `KAGE_SLACK_API` (setup and tests). Do not put them in the settings files.
+
+## Thread marks
+
+`kage thread rename`, `pin`, `mute` and `archive` keep their marks in the hub state, not in a settings file. Mute changes only how a thread's row looks. Silencing notices for a muted thread comes with #746.

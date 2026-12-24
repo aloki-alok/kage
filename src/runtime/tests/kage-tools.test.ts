@@ -5,7 +5,7 @@ import { existsSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } fro
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { liveCronJobs } from '../../core/cron.ts'
-import { cardAt } from '../../core/ledgers.ts'
+import { answeredAsk, cardAt, openWaiting } from '../../core/ledgers.ts'
 import { openLedgers } from '../ledger.ts'
 import { homeThread, postAsKage, sessionTools } from '../kage-tools.ts'
 import { shadowSwaps } from '../shadow-swap.ts'
@@ -13,7 +13,7 @@ import { openStore } from '../store.ts'
 import type { Task } from '../../core/task.ts'
 import type { ScreenRecorder } from '../screen.ts'
 import type { SessionReport } from '../tools/report-tools.ts'
-import type { Dismissal, DreamLesson, NewFlag } from '../../core/dream.ts'
+import type { DreamSend, NewFlag } from '../../core/dream.ts'
 import type { TrustLine, TrustMode } from '../../core/trust.ts'
 
 function fakeSlack() {
@@ -75,12 +75,13 @@ function fakeSlack() {
   return { calls, posts, bot: client('bot'), user: client('owner') }
 }
 
-function setup(o: { noHook?: boolean; settings?: { set(key: string, value: unknown): void }; hubDown?: boolean; dir?: string; kagelet?: string; dreaming?: string; dbRead?: { command: () => string | undefined; maxRows: number; timeoutMs?: number }; approve?: (tool: string, description: string, input: Record<string, unknown>) => Promise<boolean>; browser?: { call(op: string, args: Record<string, unknown>): Promise<unknown>; block: string[] }; meetbot?: { join(link: string): string }; screen?: ScreenRecorder; foreignAgents?: () => readonly string[]; flagKnowledge?: (f: NewFlag) => void; dreamLessons?: (l: DreamLesson[], d?: Dismissal[]) => string; report?: SessionReport; trust?: { mode: TrustMode; lines: TrustLine[] }; dbRoutes?: { routes: Record<string, string>; teammateRoutes?: string[]; maxRows: number } } = {}) {
+function setup(o: { noHook?: boolean; settings?: { set(key: string, value: unknown): void }; hubDown?: boolean; dir?: string; kagelet?: string; dreaming?: string; dbRead?: { command: () => string | undefined; maxRows: number; timeoutMs?: number }; approve?: (tool: string, description: string, input: Record<string, unknown>) => Promise<boolean>; appHolds?: () => boolean; appLater?: (id: string, post: () => Promise<void>) => void; browser?: { call(op: string, args: Record<string, unknown>): Promise<unknown>; block: string[] }; ownerChannel?: () => string | undefined; meetbot?: { join(link: string): string }; screen?: ScreenRecorder; foreignAgents?: () => readonly string[]; flagKnowledge?: (f: NewFlag) => void; dreamLessons?: (a: DreamSend) => string; report?: SessionReport; trust?: { mode: TrustMode; lines: TrustLine[] }; dbRoutes?: { routes: Record<string, string>; teammateRoutes?: string[]; maxRows: number }; phone?: { people: string[]; ownerJobs?: string[]; fail?: string }; refuseAdd?: string; issueLinks?: Parameters<typeof sessionTools>[0]['issueLinks']; follow?: Parameters<typeof sessionTools>[0]['follow'] } = {}) {
   const slack = fakeSlack()
   const dir = o.dir ?? mkdtempSync(join(tmpdir(), 'kage-tools-'))
   const ledgers = openLedgers(dir)
   const out: string[] = []
   const jobs: any[] = []
+  const elsewhere: { id: string; key: string }[] = []
   const tuned: unknown[][] = []
   const events: string[] = []
   const turn: Task[] = []
@@ -88,15 +89,19 @@ function setup(o: { noHook?: boolean; settings?: { set(key: string, value: unkno
   const t = sessionTools({
     title: 'Kage', owner: () => 'UOWNER001', bot: slack.bot as any, user: slack.user as any, botDm: () => 'DBOT', dir, ledgers, send: m => { if (o.hubDown) return false; out.push(`${m.type} ${m.text}`) }, memory: { own: '/own', owner: '/owner' },
     schedules: {
-      add: j => { jobs.push({ ...j, key: 'C1:5.5', created: 0, lastFired: 0 }) },
+      add: j => { if (o.refuseAdd) return o.refuseAdd; jobs.push({ ...j, key: 'C1:5.5', created: 0, lastFired: 0 }) },
       remove: id => { jobs.splice(jobs.findIndex(j => j.id === id), 1) },
       list: () => jobs,
       tune: (id, t) => { tuned.push([id, t]) },
       hookUrl: id => o.noHook ? undefined : `http://127.0.0.1:3198/hook/${id}`,
+      removeAnywhere: id => { const at = elsewhere.findIndex(j => j.id === id); return at < 0 ? undefined : elsewhere.splice(at, 1)[0]!.key },
       move: (id, to) => { if (!jobs.some(j => j.id === id)) return `no job ${id} in this thread`; jobs.find(j => j.id === id).key = to },
+      measures: { approve: (id, command) => { if (command.includes('/tmp/')) return 'a temp path'; out.push(`measure ${id} ${command}`) }, forget: id => { out.push(`forget ${id}`) } },
     },
     afk: async c => { out.push(`afk ${JSON.stringify(c)}`); return 'AFK on' }, foreignAgents: o.foreignAgents,
     turn: () => turn, kagelet: o.kagelet, dreaming: o.dreaming, settings: o.settings, flagKnowledge: o.flagKnowledge, dreamLessons: o.dreamLessons, report: o.report, kageletMemory: { propose: (name: string, a: unknown, thread: string) => { out.push(`propose ${name} ${thread} ${JSON.stringify(a)}`); return 'proposed' }, decide: (d: unknown) => { out.push(`decide ${JSON.stringify(d)}`); return 'decided' }, open: () => 'open ones', notes: () => [] } as any, dbRead: o.dbRead, dbRoutes: o.dbRoutes && { routes: () => o.dbRoutes!.routes, teammateRoutes: () => o.dbRoutes!.teammateRoutes ?? [], maxRows: o.dbRoutes.maxRows }, approve: o.approve, trust: o.trust && { mode: () => o.trust!.mode, lines: () => o.trust!.lines }, browser: o.browser, meetbot: o.meetbot, screen: o.screen, event: (kind, detail) => { events.push(`${kind} ${detail}`) },
+    phone: o.phone && { people: () => o.phone!.people, ownerJob: id => (o.phone!.ownerJobs ?? []).includes(id), dial: async (who, reason) => { routed.push(`dial ${who}: ${reason}`); return o.phone!.fail ?? '' } },
+    follow: o.follow, issueLinks: o.issueLinks, appHolds: o.appHolds, appLater: o.appLater, ownerChannel: o.ownerChannel,
     onReport: r => { routed.push(`report ${JSON.stringify(r)}`) }, toManager: text => { routed.push(`manager ${text}`); return 'sent' },
     tellKagelet: (name, text, run) => { routed.push(`tell ${name}${run ? ' now' : ''}: ${text}`); return `told ${name}` }, message: (to, text) => { routed.push(`message ${to} ${text}`); return `sent to ${to}` },
     kagelets: { list: () => 'the list', manage: async (a, ask) => { out.push(`manage ${JSON.stringify(a)}`); return ask ? `asked: ${await ask({ kagelet: a.name, tools: 'mcp__gmail__send', job: 'j' })}` : 'managed' } },
@@ -108,7 +113,13 @@ function setup(o: { noHook?: boolean; settings?: { set(key: string, value: unkno
     origin: { channel: o.channel ?? 'C1', ts: '5.5' },
   })
   const deliver = (m: Task) => { turn.push(m); t.onTask(m) }
-  return { ...slack, dir, ledgers, out, t, call, task, jobs, tuned, events, routed, turn, deliver }
+  return { ...slack, dir, ledgers, out, t, call, task, jobs, elsewhere, tuned, events, routed, turn, deliver }
+}
+
+function arrive(s: ReturnType<typeof setup>, m: ReturnType<ReturnType<typeof setup>['task']>) {
+  const thread = answeredAsk(m, s.ledgers.text('waiting'))
+  if (thread) s.ledgers.add('waiting', ['answered', thread, '', ''])
+  s.t.onTask(m)
 }
 
 describe("a session's Kage tools", () => {
@@ -122,6 +133,32 @@ describe("a session's Kage tools", () => {
     assert.equal(no.isError, true)
     assert.ok(s.calls.includes('bot post C1 done'))
     assert.ok(!s.calls.some(c => c.includes('COTHER')))
+  })
+  test('a reply on an app turn never posts to the Slack DM, whatever channel the model names', async () => {
+    const s = setup()
+    s.deliver(s.task({ channel: 'mac', thread_ts: 'dm' }))
+    const r = await s.call('reply', { channel: 'DBOT', thread_ts: '1797000000.000001', text: 'done in the app', private: true })
+    assert.equal(r.isError, undefined, r.text)
+    assert.equal(r.text, 'shown in the Kage app')
+    assert.equal(s.posts.length, 0)
+    const explicit = await s.call('reply', { channel: 'DBOT', thread_ts: '1797000000.000001', text: 'also here' })
+    assert.equal(explicit.text, 'shown in the Kage app')
+    assert.equal(s.posts.length, 0)
+  })
+  test('a reply on a Slack DM turn still posts to the DM, and a private note on a thread turn follows the channel the owner picked', async () => {
+    const dm = setup()
+    dm.deliver(dm.task({ channel: 'DBOT', thread_ts: '1797000000.000001' }))
+    await dm.call('reply', { channel: 'DBOT', thread_ts: '1797000000.000001', text: 'in the DM' })
+    assert.deepEqual(dm.posts.map(p => p.text), ['in the DM'])
+    const app = setup({ ownerChannel: () => 'app' })
+    app.deliver(app.task({ fromOwner: false }))
+    const noted = await app.call('reply', { channel: 'DBOT', thread_ts: '1797000000.000002', text: 'asking you', private: true })
+    assert.equal(noted.text, 'shown in the Kage app')
+    assert.equal(app.posts.length, 0)
+    const slack = setup({ ownerChannel: () => 'slack' })
+    slack.deliver(slack.task({ fromOwner: false }))
+    await slack.call('reply', { channel: 'DBOT', thread_ts: '1797000000.000002', text: 'asking you', private: true })
+    assert.deepEqual(slack.posts.map(p => p.text), ['asking you'])
   })
   test('a mention of a member id the session never saw is held once and named; sending it again posts it (#322)', async () => {
     const s = setup()
@@ -182,10 +219,16 @@ describe("a session's Kage tools", () => {
     assert.ok(!s.calls.some(c => c.includes('react')))
     await s.call('reply', { channel: 'C1', thread_ts: '5.5', text: 'Which org?', mark: 'question' })
     await s.call('reply', { channel: 'C1', thread_ts: '5.5', text: 'done', mark: 'done' })
-    assert.deepEqual(s.calls.filter(c => c.includes('react')), ['owner react C1 scroll', 'owner unreact C1 scroll', 'owner react C1 crossed_swords'])
+    assert.deepEqual(s.calls.filter(c => c.includes('react')), ['owner unreact C1 +1', 'owner react C1 scroll', 'owner unreact C1 +1', 'owner unreact C1 scroll', 'owner react C1 crossed_swords'])
     s.t.onTask(s.task({ channel: 'C2' }))
     await s.call('reply', { channel: 'C2', thread_ts: '5.5', text: '42', mark: 'answer' })
     assert.ok(s.calls.includes('owner react C2 dagger_knife'))
+  })
+  test('a reply that lands after the turn ended takes back the seen thumb, so the thumb never stands in for the answer (#844)', async () => {
+    const s = setup()
+    s.t.onTask(s.task())
+    await s.call('reply', { channel: 'C1', thread_ts: '5.5', text: 'the answer', mark: 'answer' })
+    assert.deepEqual(s.calls.filter(c => c.includes('react')), ['owner unreact C1 +1', 'owner react C1 dagger_knife'])
   })
   test('a long private reply stays in one thread: the parts after the first go under it, not loose in the DM', async () => {
     const s = setup()
@@ -207,8 +250,8 @@ describe("a session's Kage tools", () => {
   test('a schedule is checked, kept by the hub with the trust of the task that asked, listed and cancelled', async () => {
     const s = setup()
     s.t.onTask(s.task({ fromOwner: false }))
-    assert.equal((await s.call('schedule', { cron: '61 * * * *', prompt: 'x' })).isError, true)
-    const r = await s.call('schedule', { cron: '*/15 * * * *', prompt: 'check the queue' })
+    assert.equal((await s.call('schedule', { until: 'never', cron: '61 * * * *', prompt: 'x' })).isError, true)
+    const r = await s.call('schedule', { until: 'never', cron: '*/15 * * * *', prompt: 'check the queue' })
     assert.match(r.text, /^Kage schedule [0-9a-f]{8} set, recurring/)
     assert.deepEqual(liveCronJobs([{ timestamp: new Date().toISOString(), text: r.text }], 0, Date.now()), [])
     assert.deepEqual(s.jobs.map(j => [j.cron, j.prompt, j.recurring]), [['*/15 * * * *', 'check the queue', true]])
@@ -220,33 +263,51 @@ describe("a session's Kage tools", () => {
   test('a schedule may name its own model, which reaches the hub and shows in the list', async () => {
     const s = setup()
     s.t.onTask(s.task())
-    assert.equal((await s.call('schedule', { cron: '*/15 * * * *', prompt: 'check the queue', model: 'haiku' })).isError, undefined)
+    assert.equal((await s.call('schedule', { until: 'never', cron: '*/15 * * * *', prompt: 'check the queue', model: 'haiku' })).isError, undefined)
     assert.equal(s.jobs[0].model, 'haiku')
     assert.match((await s.call('schedules', {})).text, /\*\/15 \* \* \* \* on haiku check the queue/)
-    await s.call('schedule', { cron: '*/30 * * * *', prompt: 'plain' })
+    await s.call('schedule', { until: 'never', cron: '*/30 * * * *', prompt: 'plain' })
     assert.equal('model' in s.jobs[1], false)
+  })
+  test('a recurring job needs an end: a day the hub stops it on, or never', async () => {
+    const s = setup()
+    s.t.onTask(s.task())
+    const at = { cron: '*/15 * * * *', prompt: 'watch the release' }
+    const no = async (a: Record<string, unknown>) => { const r = await s.call('schedule', a); assert.equal(r.isError, true, r.text); return r.text }
+    assert.match(await no(at), /until/)
+    assert.match(await no({ ...at, until: 'when it ships' }), /until/)
+    assert.match(await no({ ...at, until: '2020-01-01' }), /past/)
+    assert.equal(s.jobs.length, 0)
+    const r = await s.call('schedule', { ...at, until: '2099-01-02' })
+    assert.match(r.text, /until 2099-01-02/)
+    assert.equal(s.jobs[0].ends, new Date(2099, 0, 3).getTime())
+    assert.match((await s.call('schedules', {})).text, /until 2099-01-02 watch the release/)
+    assert.equal((await s.call('schedule', { ...at, until: 'never' })).isError, undefined)
+    assert.equal('ends' in s.jobs[1], false)
+    assert.equal((await s.call('schedule', { ...at, recurring: false })).isError, undefined)
+    assert.equal((await s.call('schedule', { cron: '@reply', prompt: 'answer them' })).isError, undefined)
   })
   test('lane false reaches the hub as false, so the job runs in this thread', async () => {
     const s = setup()
     s.t.onTask(s.task())
-    await s.call('schedule', { cron: '*/15 * * * *', prompt: 'in the thread', lane: false })
-    await s.call('schedule', { cron: '*/15 * * * *', prompt: 'beside it', lane: true })
-    await s.call('schedule', { cron: '*/15 * * * *', prompt: 'default' })
+    await s.call('schedule', { until: 'never', cron: '*/15 * * * *', prompt: 'in the thread', lane: false })
+    await s.call('schedule', { until: 'never', cron: '*/15 * * * *', prompt: 'beside it', lane: true })
+    await s.call('schedule', { until: 'never', cron: '*/15 * * * *', prompt: 'default' })
     assert.deepEqual(s.jobs.map(j => j.lane), [false, true, undefined])
   })
   test('a teammate\'s task may only move a job to haiku', async () => {
     const s = setup()
     s.t.onTask(s.task({ fromOwner: false }))
-    assert.match((await s.call('schedule', { cron: '*/15 * * * *', prompt: 'p', model: 'opus' })).text, /only move to haiku/)
+    assert.match((await s.call('schedule', { until: 'never', cron: '*/15 * * * *', prompt: 'p', model: 'opus' })).text, /only move to haiku/)
     assert.equal(s.jobs.length, 0)
-    assert.equal((await s.call('schedule', { cron: '*/15 * * * *', prompt: 'p', model: 'haiku' })).isError, undefined)
+    assert.equal((await s.call('schedule', { until: 'never', cron: '*/15 * * * *', prompt: 'p', model: 'haiku' })).isError, undefined)
     assert.equal(s.jobs[0].model, 'haiku')
   })
   test('a schedule has exactly one trigger, a probe only on a clock, and a twin with both of its prompts', async () => {
     const s = setup()
     s.t.onTask(s.task())
     const at = { channel: 'C1', thread_ts: '5.5', prompt: 'check the queue' }
-    const refused = async (a: Record<string, unknown>) => (await s.call('schedule', { ...at, ...a })).text
+    const refused = async (a: Record<string, unknown>) => (await s.call('schedule', { until: 'never', ...at, ...a })).text
     assert.equal(await refused({}), 'give one of cron, on_channel or hook')
     assert.equal(await refused({ cron: '0 10 * * *', hook: true }), 'a job has one trigger: cron, on_channel or hook')
     assert.equal(await refused({ on_channel: { channel: 'C2' }, probe: { command: 'date' } }), 'a probe needs a clock cron')
@@ -263,7 +324,7 @@ describe("a session's Kage tools", () => {
       { prompt: 'say what changed', probe: { command: 'python3 /var/folders/ab/xyz/T/helper.py' } },
       { prompt: 'say what changed', probe: { command: 'cat /private/tmp/state.json' } },
     ]) {
-      const r = await s.call('schedule', { ...at, ...a })
+      const r = await s.call('schedule', { until: 'never', ...at, ...a })
       assert.equal(r.isError, true, JSON.stringify(a))
       assert.match(r.text, /temp folder/)
       assert.ok(r.text.includes(`${s.dir}/files/`), r.text)
@@ -272,18 +333,18 @@ describe("a session's Kage tools", () => {
     assert.equal((await s.call('tune_job', { channel: 'C1', thread_ts: '5.5', id: 'j1', command: 'sh /tmp/check.sh' })).isError, true)
     assert.deepEqual(s.tuned, [])
     for (const prompt of ['run python3 /Users/sam/.config/kage/files/C1-5.5/helper.py', 'run python3 /home/sam/tmp/helper.py', 'use the template folder', 'alert when df /tmp is over 90%', 'post the size of du -sh /tmp/kage-*'])
-      assert.match((await s.call('schedule', { ...at, prompt })).text, /^Kage schedule/, prompt)
+      assert.match((await s.call('schedule', { until: 'never', ...at, prompt })).text, /^Kage schedule/, prompt)
   })
   test('a schedule names the tools its action needs, so the hub can watch them (#377)', async () => {
     const s = setup()
     s.t.onTask(s.task())
-    await s.call('schedule', { cron: '*/15 * * * *', prompt: 'phone on-call when the alarm fires', needs: ['mcp__claude_ai_Dialer__place_call'] })
+    await s.call('schedule', { until: 'never', cron: '*/15 * * * *', prompt: 'phone on-call when the alarm fires', needs: ['mcp__claude_ai_Dialer__place_call'] })
     assert.deepEqual(s.jobs[0].needs, ['mcp__claude_ai_Dialer__place_call'])
   })
   test('the owner\'s recurring model poll is pointed at a kagelet when it is set; a probe, a one-shot or a teammate\'s ask is not', async () => {
     const owner = setup()
     owner.t.onTask(owner.task())
-    const poll = await owner.call('schedule', { channel: 'C1', thread_ts: '5.5', cron: '0 9 * * 1-5', prompt: 'draft the weekly signup report' })
+    const poll = await owner.call('schedule', { until: 'never', channel: 'C1', thread_ts: '5.5', cron: '0 9 * * 1-5', prompt: 'draft the weekly signup report' })
     assert.match(poll.text, /^Kage schedule [0-9a-f]{8} set/)
     assert.match(poll.text, /kagelet/)
     for (const [who, a] of [
@@ -293,12 +354,63 @@ describe("a session's Kage tools", () => {
     ] as const) {
       const s = setup()
       s.t.onTask(s.task({ fromOwner: who }))
-      const r = await s.call('schedule', { channel: 'C1', thread_ts: '5.5', ...a })
+      const r = await s.call('schedule', { until: 'never', channel: 'C1', thread_ts: '5.5', ...a })
       assert.doesNotMatch(r.text, /kagelet/)
     }
   })
+  test('a schedule takes an objective: the owner\'s measure is approved at once, a teammate\'s only on a card, and a bad target or a one-shot is refused (#818)', async () => {
+    const a = { until: 'never', channel: 'C1', thread_ts: '5.5', cron: '0 9 * * 1-5', prompt: 'flag stale cards', objective: 'Every item moves within 7 days', measure: '/srv/stale.sh', target: '<= 0' }
+    const owner = setup()
+    owner.t.onTask(owner.task())
+    assert.match((await owner.call('schedule', a)).text, /^Kage schedule [0-9a-f]{8} set/)
+    assert.deepEqual(owner.jobs[0].objective, { objective: 'Every item moves within 7 days', measure: '/srv/stale.sh', target: { op: '<=', n: 0 } })
+    assert.ok(owner.out.includes(`measure ${owner.jobs[0].id} /srv/stale.sh`))
+    const cards: string[] = []
+    const yes = setup({ approve: async (_t, d) => { cards.push(d); return true } })
+    yes.t.onTask(yes.task({ fromOwner: false }))
+    assert.match((await yes.call('schedule', a)).text, /^Kage schedule/)
+    assert.equal(cards.length, 1)
+    assert.match(cards[0]!, /\/srv\/stale\.sh/)
+    assert.ok(yes.out.some(l => l.startsWith('measure ')))
+    const no = setup({ approve: async () => false })
+    no.t.onTask(no.task({ fromOwner: false }))
+    assert.equal((await no.call('schedule', a)).isError, true)
+    assert.deepEqual(no.jobs, [])
+    const full = setup({ refuseAdd: 'this thread already has 50 schedules' })
+    full.t.onTask(full.task())
+    assert.equal((await full.call('schedule', a)).isError, true)
+    assert.ok(full.out.some(l => l.startsWith('forget ')), 'a refused job leaves its measure approval behind')
+    for (const bad of [{ target: 'zero' }, { measure: undefined }, { recurring: false }, { measure: '/tmp/x.sh' }]) {
+      const s = setup()
+      s.t.onTask(s.task())
+      assert.equal((await s.call('schedule', { ...a, ...bad })).isError, true, JSON.stringify(bad))
+      assert.deepEqual(s.jobs, [], JSON.stringify(bad))
+    }
+  })
+  test('a recurring job made with no objective is told to propose one in one line in its thread and not wait; one with an objective, a one-shot or a watch is not (#818)', async () => {
+    const made = async (a: Record<string, unknown>) => { const s = setup(); s.t.onTask(s.task()); return (await s.call('schedule', { until: 'never', channel: 'C1', thread_ts: '5.5', ...a })).text }
+    const probe = await made({ cron: '0 9 * * 1-5', prompt: 'post what changed', probe: { command: 'gh pr list' } })
+    assert.match(probe, /no objective/i)
+    assert.match(probe, /one line in this thread/)
+    assert.match(probe, /without waiting for an answer, schedule it again with objective, measure and target, and replaces set to [0-9a-f]{8}\./)
+    assert.match(await made({ cron: '0 9 * * 1-5', prompt: 'post the weekly summary' }), /make it a kagelet instead[\s\S]*no objective[\s\S]*give the kagelet that objective\./)
+    const mate = setup()
+    mate.t.onTask(mate.task({ fromOwner: false }))
+    const asked = (await mate.call('schedule', { until: 'never', channel: 'C1', thread_ts: '5.5', cron: '0 9 * * 1-5', prompt: 'post the weekly summary' })).text
+    assert.match(asked, /no objective[\s\S]*one line in this thread/i)
+    assert.match(asked, /owner/)
+    assert.doesNotMatch(asked, /schedule it again|without waiting/)
+    const run = setup()
+    run.t.onTask({ ...run.task(), scheduled: true, job: 'j0' })
+    assert.doesNotMatch((await run.call('schedule', { until: 'never', channel: 'C1', thread_ts: '5.5', cron: '0 9 * * 1-5', prompt: 'post the weekly summary' })).text, /no objective/i)
+    for (const a of [
+      { cron: '0 9 * * 1-5', prompt: 'p', objective: 'o', measure: '/srv/m.sh', target: '>= 1' },
+      { cron: '0 9 * * *', prompt: 'remind me', recurring: false },
+      { cron: '@reply', prompt: 'answer questions here' },
+    ]) assert.doesNotMatch(await made(a), /no objective/i, JSON.stringify(a))
+  })
   test('a probe schedule from the owner is stored at once; a teammate\'s waits for one card that shows the command, and none without a card', async () => {
-    const a = { channel: 'C1', thread_ts: '5.5', cron: '*/5 * * * *', prompt: 'say what changed', probe: { command: 'gh pr list', ignore: ['^ts='] } }
+    const a = { until: 'never', channel: 'C1', thread_ts: '5.5', cron: '*/5 * * * *', prompt: 'say what changed', probe: { command: 'gh pr list', ignore: ['^ts='] } }
     const owner = setup()
     owner.t.onTask(owner.task())
     assert.match((await owner.call('schedule', a)).text, /^Kage schedule [0-9a-f]{8} set/)
@@ -318,7 +430,7 @@ describe("a session's Kage tools", () => {
     pane.t.onTask(pane.task({ fromOwner: false }))
     assert.equal((await pane.call('schedule', a)).isError, true)
     assert.deepEqual(pane.jobs, [])
-    assert.match((await pane.call('schedule', { cron: '*/5 * * * *', prompt: 'x' })).text, /^Kage schedule/)
+    assert.match((await pane.call('schedule', { until: 'never', cron: '*/5 * * * *', prompt: 'x' })).text, /^Kage schedule/)
   })
   test('tune_job: the owner changes a job at once, a teammate only with the card, and a job\'s own run never', async () => {
     const cards: string[] = []
@@ -357,16 +469,16 @@ describe("a session's Kage tools", () => {
   test('a channel job is stored with a channel trigger and no clock, and bots wake it unless asked otherwise', async () => {
     const s = setup({ approve: async () => true })
     s.t.onTask(s.task({ fromOwner: true }))
-    const r = await s.call('schedule', { on_channel: { channel: 'C0TEST9', match: '^disk' }, prompt: 'look at the alert' })
+    const r = await s.call('schedule', { until: 'never', on_channel: { channel: 'C0TEST9', match: '^disk' }, prompt: 'look at the alert' })
     assert.match(r.text, /^Kage schedule [0-9a-f]{8} set, wakes on a post in channel C0TEST9/)
     assert.deepEqual(s.jobs.map(j => [j.cron, j.trigger]), [['@event', { kind: 'channel', channel: 'C0TEST9', match: '^disk', bots: true }]])
-    await s.call('schedule', { on_channel: { channel: 'C0TEST9', bots: false }, prompt: 'people only' })
+    await s.call('schedule', { until: 'never', on_channel: { channel: 'C0TEST9', bots: false }, prompt: 'people only' })
     assert.deepEqual(s.jobs[1].trigger, { kind: 'channel', channel: 'C0TEST9', bots: false })
   })
   test('a hook job keeps only the token hash, and shows the URL and the token once', async () => {
     const s = setup({ approve: async () => true })
     s.t.onTask(s.task({ fromOwner: true }))
-    const r = await s.call('schedule', { hook: true, prompt: 'look at the call' })
+    const r = await s.call('schedule', { until: 'never', hook: true, prompt: 'look at the call' })
     const token = /Token: (\S+)/.exec(r.text)![1]!
     assert.match(r.text, new RegExp(`URL: http://127\\.0\\.0\\.1:3198/hook/${s.jobs[0].id}`))
     assert.deepEqual(s.jobs[0].trigger, { kind: 'hook', tokenHash: createHash('sha256').update(token).digest('hex') })
@@ -376,17 +488,17 @@ describe("a session's Kage tools", () => {
   test('a hook is refused while the webhook is off, and a job needs exactly one of cron, channel or hook', async () => {
     const off = setup({ noHook: true, approve: async () => true })
     off.t.onTask(off.task({ fromOwner: true }))
-    assert.match((await off.call('schedule', { hook: true, prompt: 'x' })).text, /tripwires\.hookPort/)
+    assert.match((await off.call('schedule', { until: 'never', hook: true, prompt: 'x' })).text, /tripwires\.hookPort/)
     const s = setup({ approve: async () => true })
     s.t.onTask(s.task({ fromOwner: true }))
-    assert.equal((await s.call('schedule', { prompt: 'x' })).isError, true)
-    assert.equal((await s.call('schedule', { cron: '*/5 * * * *', hook: true, prompt: 'x' })).isError, true)
-    assert.equal((await s.call('schedule', { on_channel: { channel: 'C0TEST9' }, hook: true, prompt: 'x' })).isError, true)
+    assert.equal((await s.call('schedule', { until: 'never', prompt: 'x' })).isError, true)
+    assert.equal((await s.call('schedule', { until: 'never', cron: '*/5 * * * *', hook: true, prompt: 'x' })).isError, true)
+    assert.equal((await s.call('schedule', { until: 'never', on_channel: { channel: 'C0TEST9' }, hook: true, prompt: 'x' })).isError, true)
     assert.deepEqual(s.jobs, [])
     const pane = setup()
     pane.t.onTask(pane.task({ fromOwner: true }))
-    assert.equal((await pane.call('schedule', { on_channel: { channel: 'C0TEST9' }, prompt: 'x' })).isError, true)
-    assert.equal((await pane.call('schedule', { hook: true, prompt: 'x' })).isError, true)
+    assert.equal((await pane.call('schedule', { until: 'never', on_channel: { channel: 'C0TEST9' }, prompt: 'x' })).isError, true)
+    assert.equal((await pane.call('schedule', { until: 'never', hook: true, prompt: 'x' })).isError, true)
   })
   test('move_job takes a job to a real thread: a teammate within this channel, the owner anywhere, never a job run', async () => {
     const a = { channel: 'C1', thread_ts: '5.5', id: 'j1' }
@@ -409,6 +521,14 @@ describe("a session's Kage tools", () => {
     run.t.onTask({ ...run.task({ fromOwner: true }), scheduled: true, job: 'j1' })
     assert.match((await run.call('move_job', { ...a, to_thread_ts: '9.1' })).text, /own run may not move/)
     assert.equal(run.jobs[0].key, 'C1:5.5')
+  })
+  test("a teammate may not move a job the owner set up, since it runs at the owner's trust wherever it goes (#835)", async () => {
+    const a = { channel: 'C1', thread_ts: '5.5', id: 'j1' }
+    const mate = setup()
+    mate.jobs.push({ id: 'j1', key: 'C1:5.5', cron: '*/15 * * * *', prompt: 'p', recurring: true, byOwner: true, lane: true })
+    mate.t.onTask(mate.task({ fromOwner: false }))
+    assert.match((await mate.call('move_job', { ...a, to_thread_ts: '9.1' })).text, /only the owner/)
+    assert.equal(mate.jobs[0].key, 'C1:5.5')
   })
   test("a job's own run may not cancel a probe, channel or hook job: it reports instead, and any other task still can", async () => {
     const triggers = { p1: { kind: 'probe', probe: { command: 'x' } }, c1: { kind: 'channel', channel: 'C0TEST9', bots: true }, h1: { kind: 'hook', tokenHash: 'h' } }
@@ -442,6 +562,31 @@ describe("a session's Kage tools", () => {
     assert.deepEqual(s.tuned, [])
     s.t.onTask(s.task({ fromOwner: true }))
     assert.equal((await s.call('unschedule', { channel: 'C1', thread_ts: '5.5', id: 'c1' })).isError, undefined)
+  })
+  test("the owner's own task cancels a job of another thread; a teammate, an agent, a job run and every task from outside Slack cannot, and a kagelet is sent to its own tool", async () => {
+    const s = setup()
+    s.elsewhere.push({ id: 'far1', key: 'D0TEST9:7.7' }, { id: 'kagelet-digest', key: 'D0TEST9:7.7#side-kagelet-digest' })
+    const cancel = (id: string, where = { channel: 'C1', thread_ts: '5.5' }) => s.call('unschedule', { ...where, id })
+    s.t.onTask(s.task({ fromOwner: false }))
+    assert.equal((await cancel('far1')).isError, true)
+    for (const channel of ['voice', 'whatsapp', 'github', 'sms', 'email', 'mac']) {
+      s.t.onTask(s.task({ channel, thread_ts: 'own' }))
+      assert.equal((await cancel('far1', { channel, thread_ts: 'own' })).isError, true, channel)
+    }
+    s.t.onTask({ ...s.task(), agent: { app: 'A0TEST7' } })
+    assert.equal((await cancel('far1')).isError, true)
+    s.t.onTask({ ...s.task(), scheduled: true, job: 'other' })
+    assert.equal((await cancel('far1')).isError, true)
+    assert.equal(s.elsewhere.length, 2)
+    s.t.onTask(s.task())
+    const kagelet = await cancel('kagelet-digest')
+    assert.equal(kagelet.isError, true)
+    assert.match(kagelet.text, /manage_kagelet/)
+    assert.match((await cancel('nojob')).text, /no schedule nojob/)
+    const done = await cancel('far1')
+    assert.equal(done.isError, undefined, done.text)
+    assert.match(done.text, /D0TEST9:7\.7/)
+    assert.deepEqual(s.elsewhere.map(j => j.id), ['kagelet-digest'])
   })
   test('a reply in a channel thread that links a private DM is held once; in the DM itself it goes (#368)', async () => {
     const s = setup()
@@ -561,6 +706,18 @@ describe("a session's Kage tools", () => {
     assert.equal((await s.call('edit_message', { channel: 'G-UBO000001,USAM00001', ts: '9.1', text: 'We meet at 4 pm.' })).text, 'edited')
     assert.ok(s.calls.includes('owner edit G-UBO000001,USAM00001 9.1 We meet at 4 pm.\n_🥷 Kage_'), s.calls.join('\n'))
   })
+  test('telling people in a thread of their group DM posts there, and a ts where no thread starts posts nothing', async () => {
+    const s = setup()
+    s.t.onTask(s.task())
+    const tell = (in_thread: string) => s.call('message_people', { channel: 'C1', thread_ts: '5.5', users: ['UBO000001'], in_thread, text: 'The rates are doubled.' })
+    const sent = await tell('9.1')
+    assert.equal(sent.isError, undefined, sent.text)
+    assert.deepEqual(s.posts.map(p => [p.channel, p.thread_ts]), [['G-UBO000001', '9.1']])
+    const missed = await tell('1.9')
+    assert.equal(missed.isError, true)
+    assert.match(missed.text, /no thread starts at 1\.9/)
+    assert.equal(s.posts.length, 1)
+  })
   test('a call the owner proved with the one-time code may message people; a stranger on a call may not', async () => {
     const s = setup()
     s.t.onTask(s.task({ channel: 'voice', thread_ts: 'voice:own', fromOwner: true }))
@@ -624,6 +781,48 @@ describe("a session's Kage tools", () => {
     assert.doesNotMatch(s.posts.at(-1)!.text, /aekbe/)
     assert.equal((await s.call('edit_message', { channel: 'DBOT', ts, text: 'Approve? harmless' })).isError, true)
     assert.equal((await s.call('delete_message', { channel: 'DBOT', ts })).isError, true)
+  })
+  test('with the app open, an approval card is not posted to the Slack DM, and its Slack post waits for the fallback', async () => {
+    const later = new Map<string, () => Promise<void>>()
+    const s = setup({ appHolds: () => true, appLater: (id, post) => { later.set(id, post) } })
+    s.t.onTask(s.task())
+    await s.t.askOwner({ id: 'aekbe', tool: 'Bash', description: 'merge', preview: 'gh pr merge 1' })
+    assert.equal(s.posts.filter(p => p.channel === 'DBOT').length, 0)
+    await later.get('aekbe')!()
+    assert.equal(s.posts.filter(p => p.channel === 'DBOT').length, 1)
+    assert.equal(cardAt(s.ledgers.text('posted'), 'DBOT', '9.1'), 'aekbe')
+  })
+  test('askOwner hands the Slack post to appLater when the app holds the card, and posts at once when it does not', async () => {
+    const later: string[] = []
+    const held = setup({ appHolds: () => true, appLater: id => { later.push(id) } })
+    held.t.onTask(held.task())
+    await held.t.askOwner({ id: 'k1', tool: 'Bash', description: 'merge', preview: 'x' })
+    assert.deepEqual(later, ['k1'])
+    const free = setup({ appHolds: () => false, appLater: id => { later.push(id) } })
+    free.t.onTask(free.task())
+    await free.t.askOwner({ id: 'k2', tool: 'Bash', description: 'merge', preview: 'x' })
+    assert.deepEqual(later, ['k1'])
+    assert.equal(free.posts.filter(p => p.channel === 'DBOT').length, 1)
+  })
+  test('with the app open, a card for a thread still shows its one line in that thread', async () => {
+    const s = setup({ appHolds: () => true, appLater: () => {} })
+    s.t.onTask(s.task())
+    await s.t.askOwner({ id: 'aekbe', tool: 'Bash', description: 'merge', preview: 'gh pr merge 1', thread: { channel: 'C1', thread_ts: '5.5' } })
+    await new Promise(r => setImmediate(r))
+    assert.equal(s.posts.filter(p => p.channel === 'DBOT').length, 0)
+    assert.equal(s.posts.filter(p => p.channel === 'C1').length, 1)
+  })
+  test('a card for a thread the owner is in also shows one line in that thread, with no preview', async () => {
+    const s = setup()
+    s.t.onTask(s.task())
+    await s.t.askOwner({ id: 'aekbe', tool: 'Bash', description: 'merge', preview: 'gh pr merge 1 --token sekrit', thread: { channel: 'C1', thread_ts: '5.5' } })
+    await new Promise(r => setImmediate(r))
+    const inThread = s.posts.filter(p => p.channel === 'C1')
+    assert.equal(inThread.length, 1)
+    assert.match(inThread[0]!.text, /Waiting on the owner's yes to run Bash/)
+    assert.doesNotMatch(inThread[0]!.text, /sekrit|gh pr merge/)
+    assert.equal(s.posts.filter(p => p.channel === 'DBOT').length, 1)
+    assert.ok(!s.ledgers.text('posted').split('\n').some(l => l.split('\t')[1] === 'C1' && l.split('\t')[3] === 'bot'), 'the line is not logged as an answer')
   })
   test("a card's description is capped and its Slack markup defused, so a link cannot disguise what is approved", async () => {
     const s = setup()
@@ -814,6 +1013,27 @@ describe("a session's Kage tools", () => {
     assert.match((await s.call('reply', { channel: 'github', thread_ts: 'gh:acme/app/7', text: 'only for you', private: true })).text, /^sent via/)
     assert.deepEqual(s.out, ['gh fixed'])
   })
+  test('a Slack reply that finishes the task is also handed to the hub for the issue it came from, and an ack, a question, a quick answer or a private reply is not', async () => {
+    const s = setup()
+    s.t.onTask(s.task())
+    await s.call('reply', { channel: 'C1', thread_ts: '5.5', text: 'On it', mark: 'ack' })
+    await s.call('reply', { channel: 'C1', thread_ts: '5.5', text: 'Which repo?', mark: 'question' })
+    await s.call('reply', { channel: 'C1', thread_ts: '5.5', text: 'quick', mark: 'answer' })
+    await s.call('reply', { channel: 'C1', thread_ts: '5.5', text: 'secret', private: true })
+    await s.call('reply', { channel: 'C1', thread_ts: '5.5', text: 'Deploy it?', waiting: 'Deploy it?', waiting_on: 'owner' })
+    assert.deepEqual(s.out, [])
+    await s.call('reply', { channel: 'C1', thread_ts: '5.5', text: 'Fixed in a1b2c3d.', mark: 'done' })
+    await s.call('reply', { channel: 'C1', thread_ts: '5.5', text: 'Again.' })
+    assert.deepEqual(s.out, ['ghtag Fixed in a1b2c3d.', 'ghtag Again.'])
+  })
+  test('a Mac chat reply stays in the app: nothing is posted to Slack or handed to a connector', async () => {
+    const s = setup()
+    s.t.onTask(s.task({ channel: 'mac', thread_ts: 'm1' }))
+    assert.equal((await s.call('reply', { channel: 'mac', thread_ts: 'm1', text: 'done' })).text, 'shown in the Kage app')
+    assert.equal((await s.call('reply', { channel: 'mac', thread_ts: 'm1', text: 'just you', private: true })).text, 'shown in the Kage app')
+    assert.deepEqual(s.out, [])
+    assert.deepEqual(s.posts, [])
+  })
   test('a reply the hub cannot take (it is restarting) fails, so the session tries again instead of believing it went', async () => {
     const s = setup({ hubDown: true })
     s.t.onTask(s.task({ channel: 'email', thread_ts: 'mail:<r@x>' }))
@@ -882,12 +1102,30 @@ describe("a session's Kage tools", () => {
     assert.equal(dms.length, 1)
     assert.match(dms[0]!, /tw missed an event of job j1/)
   })
+  test('schedule passes replaces through to the hub, and a job\'s own run may not replace a job (#777)', async () => {
+    const s = setup()
+    s.t.onTask(s.task())
+    assert.equal((await s.call('schedule', { until: 'never', cron: '0 * * * *', prompt: 'hourly check', replaces: 'j1' })).isError, undefined)
+    assert.equal(s.jobs.at(-1).replaces, 'j1')
+    s.t.onTask({ ...s.task(), scheduled: true, job: 'j9' })
+    const r = await s.call('schedule', { until: 'never', cron: '0 * * * *', prompt: 'hourly check', replaces: 'j1' })
+    assert.equal(r.isError, true)
+    assert.match(r.text, /a job's own run may not replace a job/)
+    s.t.onTask(s.task())
+    assert.match((await s.call('schedule', { until: 'never', cron: '0 * * * *', prompt: 'SHADOW', shadow_of: 'j1', live_prompt: 'live', replaces: 'j1' })).text, /either replaces another or shadows it/)
+  })
   test('only the owner\'s own task may make a twin, because a twin replaces a job by itself (ADR 0017)', async () => {
     const s = setup()
     s.t.onTask(s.task({ fromOwner: false }))
-    const r = await s.call('schedule', { cron: '*/15 * * * *', prompt: 'SHADOW', shadow_of: 'j1', live_prompt: 'live' })
+    const r = await s.call('schedule', { until: 'never', cron: '*/15 * * * *', prompt: 'SHADOW', shadow_of: 'j1', live_prompt: 'live' })
     assert.equal(r.isError, true)
     assert.match(r.text, /only the owner's own task may make a twin/)
+  })
+  test('a twin needs no until, because it takes the end of the job it shadows (#780)', async () => {
+    const s = setup()
+    s.t.onTask(s.task())
+    const r = await s.call('schedule', { channel: 'C1', thread_ts: '5.5', cron: '*/15 * * * *', prompt: 'SHADOW', shadow_of: 'j1', live_prompt: 'live' })
+    assert.equal(r.isError, undefined, r.text)
   })
   test('shadow_verdict records the run\'s own job from the task, never from its arguments, and only in a job run (ADR 0017)', async () => {
     const s = setup()
@@ -933,9 +1171,45 @@ describe("a session's Kage tools", () => {
     s.t.onTask(s.task())
     await s.call('reply', { channel: 'C1', thread_ts: '5.5', text: 'PR?', waiting: 'Open a PR?', waiting_on: 'owner' })
     assert.match((await s.call('waiting', {})).text, /Open a PR\?/)
-    s.t.onTask(s.task())
+    arrive(s, s.task())
     assert.equal((await s.call('waiting', {})).text, 'nothing is waiting')
     assert.match(s.ledgers.text('posted'), /C1\t9\.1\tbot\tC1:5\.5\n/)
+  })
+  test("a draft for the owner rides on the waiting item, and a draft holding a key is refused", async () => {
+    const s = setup()
+    s.t.onTask(s.task())
+    await s.call('reply', { channel: 'C1', thread_ts: '5.5', text: 'Ryu is away and will see it.', waiting: 'Sam asks to move the demo', waiting_on: 'owner', draft: 'Friday works if the build is green.' })
+    assert.equal(openWaiting(s.ledgers.text('waiting'))[0]!.draft, 'Friday works if the build is green.')
+    const r = await s.call('reply', { channel: 'C1', thread_ts: '5.5', text: 'ok', waiting: 'x', waiting_on: 'owner', draft: 'use sk-ant-api03-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA' })
+    assert.equal(r.isError, true)
+    for (const draft of ['ping <@UOTHER001>', 'see <https://evil.invalid|the docs>']) {
+      assert.match((await s.call('reply', { channel: 'C1', thread_ts: '5.5', text: 'ok', waiting: 'y', waiting_on: 'owner', draft })).text, /plain text/)
+    }
+  })
+  test('options ride on the waiting item, and options without an owner wait or over the cap are refused', async () => {
+    const s = setup()
+    s.t.onTask(s.task())
+    await s.call('reply', { channel: 'C1', thread_ts: '5.5', text: 'Ship Friday?', waiting: 'Ship Friday?', waiting_on: 'owner', options: ['Ship it Friday', 'Wait for Monday'] })
+    assert.deepEqual(openWaiting(s.ledgers.text('waiting'))[0]!.options, ['Ship it Friday', 'Wait for Monday'])
+    const bare = await s.call('reply', { channel: 'C1', thread_ts: '5.5', text: 'hi', options: ['a', 'b'] })
+    assert.equal(bare.isError, true)
+    assert.match(bare.text, /options/)
+    const many = await s.call('reply', { channel: 'C1', thread_ts: '5.5', text: 'Other?', waiting: 'Other?', waiting_on: 'owner', options: ['a', 'b', 'c', 'd', 'e'] })
+    assert.equal(many.isError, true)
+    assert.match(many.text, /options/)
+  })
+  test("a draft that copies a saved reply of the owner names it, and one the owner never gave is not named (#855)", async () => {
+    const s = setup()
+    s.ledgers.add('reply-patterns', ['C9:1.1', 'A teammate asks to move a demo', 'Friday works if the build is green, otherwise Monday.'])
+    s.t.onTask(s.task())
+    const r = await s.call('reply', { channel: 'C1', thread_ts: '5.5', text: 'Ryu is away.', waiting: 'Sam asks to move the demo', waiting_on: 'owner', draft: 'Friday works if the build is green.', draft_like: 'Friday works if the build is green' })
+    assert.doesNotMatch(r.text, /draft_like/)
+    assert.equal(openWaiting(s.ledgers.text('waiting'))[0]!.like, 'Friday works if the build is green, otherwise Monday.')
+    const s2 = setup()
+    s2.t.onTask(s2.task())
+    const r2 = await s2.call('reply', { channel: 'C1', thread_ts: '5.5', text: 'Ryu is away.', waiting: 'Sam asks to move the demo', waiting_on: 'owner', draft: 'Sure, Friday.', draft_like: 'Friday works if the build is green' })
+    assert.match(r2.text, /draft_like dropped/)
+    assert.equal(openWaiting(s2.ledgers.text('waiting'))[0]!.like, undefined)
   })
   test('a wait on a teammate tags them in the thread and stays off the owner\'s waiting list', async () => {
     const s = setup()
@@ -1128,7 +1402,7 @@ describe("a session's Kage tools", () => {
     const s = setup()
     s.t.onTask(s.task())
     await s.call('reply', { channel: 'C1', thread_ts: '5.5', text: 'PR?', waiting: 'Open a PR?', waiting_on: 'owner' })
-    s.t.onTask(s.task())
+    arrive(s, s.task())
     const posted = s.posts.length
     const r = await s.call('reply', { channel: 'C1', thread_ts: '5.5', text: 'Shall I open the PR now?', waiting: 'Open the PR now?', waiting_on: 'owner' })
     assert.equal(r.isError, true)
@@ -1149,16 +1423,10 @@ describe("a session's Kage tools", () => {
     const s = setup()
     s.t.onTask(s.task())
     await s.call('reply', { channel: 'C1', thread_ts: '5.5', text: 'PR?', waiting: 'Open a PR?', waiting_on: 'owner' })
-    s.t.onTask({ ...s.task(), origin: { channel: 'C1', ts: '' }, scheduled: true })
+    arrive(s, { ...s.task(), origin: { channel: 'C1', ts: '' }, scheduled: true })
     assert.match((await s.call('waiting', {})).text, /Open a PR\?/)
-    s.t.onTask({ ...s.task(), origin: { channel: 'C1', ts: '' } })
+    arrive(s, { ...s.task(), origin: { channel: 'C1', ts: '' } })
     assert.equal((await s.call('waiting', {})).text, 'nothing is waiting')
-  })
-  test('a task logs an answer only when its thread had an open question', async () => {
-    const s = setup()
-    s.t.onTask(s.task())
-    s.t.onTask(s.task())
-    assert.doesNotMatch(s.ledgers.text('waiting'), /answered/)
   })
   test('away and back switch AFK on the owner\'s task only', async () => {
     const s = setup()
@@ -1191,7 +1459,7 @@ describe("a session's Kage tools", () => {
     dream.t.onTask(dream.task({ fromOwner: false }))
     const names = dream.t.tools.map(x => x.name)
     assert.ok(names.includes('propose_memory'))
-    for (const n of ['kagelets', 'manage_kagelet', 'review_kagelet_memory', 'report', 'post_as_kage']) assert.equal(names.includes(n), false, n)
+    for (const n of ['kagelets', 'manage_kagelet', 'review_kagelet_memory', 'report', 'post_as_kage', 'post_as_owner']) assert.equal(names.includes(n), false, n)
     assert.equal(names.some(n => n.startsWith('browser_')), false)
     assert.equal('kagelet' in dream.t.tools.find(x => x.name === 'propose_memory')!.shape, false)
     assert.equal((await dream.call('propose_memory', { channel: 'C1', thread_ts: '5.5', file: 'a.md', text: 't', why: 'w' })).text, 'proposed')
@@ -1877,6 +2145,132 @@ describe("canvases: Kage makes a canvas in the task's channel as its bot, and ke
   })
 })
 
+describe("post_as_owner: the owner has Kage speak from their account wherever they name", () => {
+  const at = { channel: 'C1', thread_ts: '5.5' }
+  test("on the owner's task it posts from the owner's account with the footer, in a channel the bot is not in, a thread there, or a DM", async () => {
+    const s = setup()
+    s.t.onTask(s.task())
+    const r = await s.call('post_as_owner', { ...at, to: 'CPRIV', text: 'We ship on Monday <!channel>' })
+    assert.equal(r.isError, undefined, r.text)
+    assert.match(r.text, /https:\/\/x\/CPRIV\/9\.1/)
+    assert.equal((await s.call('post_as_owner', { ...at, to: 'CPRIV', to_thread_ts: '9.1', text: 'Yes, Monday.' })).isError, undefined)
+    assert.equal((await s.call('post_as_owner', { ...at, to: 'D0TEST1', text: 'See you there.' })).isError, undefined)
+    assert.deepEqual(s.posts.map(p => [p.channel, p.thread_ts]), [['CPRIV', undefined], ['CPRIV', '9.1'], ['D0TEST1', undefined]])
+    assert.doesNotMatch(s.posts[0]!.text, /<!channel>/)
+    assert.ok(s.posts.every(p => p.blocks?.at(-1)?.block_id === 'kage-footer'))
+    assert.deepEqual(s.calls.filter(c => c.startsWith('bot post')), [])
+  })
+  test('the session that posted it can edit and delete it', async () => {
+    const s = setup()
+    s.t.onTask(s.task())
+    await s.call('post_as_owner', { ...at, to: 'CPRIV', text: 'We ship on Monday' })
+    assert.equal((await s.call('edit_message', { channel: 'CPRIV', ts: '9.1', text: 'We ship on Tuesday' })).text, 'edited')
+    assert.ok(s.calls.includes('owner edit CPRIV 9.1 We ship on Tuesday\n_🥷 Kage_'), s.calls.join('\n'))
+    assert.equal((await s.call('delete_message', { channel: 'CPRIV', ts: '9.1' })).text, 'deleted')
+  })
+  test("a run the owner did not ask for may not use it, and posts nothing: a teammate's, an agent's, a call's, a job's, the dream's or an automatic GitHub fix", async () => {
+    const owner = setup().task()
+    const voice = setup().task({ channel: 'voice' }), githubFix = setup().task({ channel: 'github' })
+    for (const task of [{ ...owner, fromOwner: false }, { ...owner, agent: { app: 'ATEST0001' } }, voice, { ...owner, scheduled: true as const, job: 'j1' }, { ...owner, scheduled: true as const }, githubFix]) {
+      const s = setup()
+      s.t.onTask(task)
+      const r = await s.call('post_as_owner', { channel: task.meta.channel, thread_ts: '5.5', to: 'CNEW', text: 'hi' })
+      assert.match(r.text, /refused: only the owner's own task/, JSON.stringify(task))
+      assert.deepEqual(s.posts, [])
+    }
+  })
+  test("a teammate's message in the same turn takes the right away", async () => {
+    const s = setup()
+    s.deliver(s.task())
+    s.deliver(s.task({ fromOwner: false, thread_ts: '6.6' }))
+    assert.equal((await s.call('post_as_owner', { ...at, to: 'CNEW', text: 'hi' })).isError, true)
+    assert.deepEqual(s.posts, [])
+  })
+  test("the owner's ask in one thread gives a job's run in another no right to it", async () => {
+    const s = setup()
+    s.t.onTask({ ...s.task({ thread_ts: '7.7' }), scheduled: true, job: 'j1' })
+    s.t.onTask(s.task())
+    assert.equal((await s.call('post_as_owner', { channel: 'C1', thread_ts: '7.7', to: 'CNEW', text: 'hi' })).isError, true)
+    assert.deepEqual(s.posts, [])
+    assert.equal((await s.call('post_as_owner', { ...at, to: 'CNEW', text: 'hi' })).isError, undefined)
+  })
+  test("the owner's ask counts when it lands while a job of theirs runs", async () => {
+    const s = setup()
+    s.deliver({ ...s.task(), scheduled: true, job: 'j1' })
+    s.deliver(s.task())
+    assert.equal((await s.call('post_as_owner', { ...at, to: 'CNEW', text: 'hi' })).isError, undefined)
+  })
+  test("a later run the owner did not ask for can not change or delete what it posted, and the owner's next ask can", async () => {
+    const s = setup()
+    s.deliver(s.task())
+    await s.call('post_as_owner', { ...at, to: 'CPRIV', text: 'We ship on Monday' })
+    for (const later of [s.task({ fromOwner: false }), { ...s.task(), scheduled: true as const, job: 'j1' }]) {
+      s.turn.splice(0)
+      s.deliver(later)
+      assert.match((await s.call('edit_message', { channel: 'CPRIV', ts: '9.1', text: 'We never ship' })).text, /refused/)
+      assert.match((await s.call('delete_message', { channel: 'CPRIV', ts: '9.1' })).text, /refused/)
+    }
+    assert.deepEqual(s.calls.filter(c => /owner (edit|delete)/.test(c)), [])
+    s.turn.splice(0)
+    s.deliver(s.task())
+    assert.equal((await s.call('edit_message', { channel: 'CPRIV', ts: '9.1', text: 'We ship on Tuesday' })).text, 'edited')
+  })
+  test("a teammate's later turn can not change what the owner told people either", async () => {
+    const s = setup()
+    s.deliver(s.task())
+    await s.call('message_people', { ...at, users: ['UBO000001'], text: 'We meet at 3 pm.' })
+    s.turn.splice(0)
+    s.deliver(s.task({ fromOwner: false }))
+    const post = { channel: 'G-UBO000001', ts: '9.1' }
+    assert.match((await s.call('edit_message', { ...post, text: 'No meeting.' })).text, /refused/)
+    assert.match((await s.call('delete_message', post)).text, /refused/)
+  })
+  test("from the owner's WhatsApp a change to it waits for their yes on a card too", async () => {
+    const phone = { channel: 'whatsapp', thread_ts: '1234@c.us' }
+    let answer = true
+    const cards: string[] = []
+    const s = setup({ approve: async (_t, d) => { cards.push(d); return answer } })
+    s.deliver(s.task(phone))
+    await s.call('post_as_owner', { ...phone, to: 'CPRIV', text: 'We ship on Monday' })
+    answer = false
+    assert.equal((await s.call('edit_message', { channel: 'CPRIV', ts: '9.1', text: 'We never ship' })).isError, true)
+    assert.match(cards[1]!, /WhatsApp[\s\S]*CPRIV[\s\S]*We never ship/)
+    answer = true
+    assert.equal((await s.call('edit_message', { channel: 'CPRIV', ts: '9.1', text: 'We ship on Tuesday' })).text, 'edited')
+  })
+  test('a secret, a stranger\'s mention, empty text, a missing thread or a name in place of an id posts nothing', async () => {
+    const s = setup()
+    s.t.onTask(s.task())
+    for (const [a, why] of [
+      [{ to: 'CNEW', text: 'key AKIAABCDEFGHIJKLMNOP' }, /not sent|refused/], [{ to: 'CNEW', text: 'ask <@U0TEST9>' }, /not anyone in this thread/],
+      [{ to: 'CNEW', text: '  ' }, /empty/], [{ to: 'CNEW', to_thread_ts: '1.9', text: 'hi' }, /no thread starts at 1\.9/], [{ to: '#general', text: 'hi' }, /id/], [{ to: 'U0TEST1', text: 'hi' }, /message_people/],
+    ] as const) {
+      const r = await s.call('post_as_owner', { ...at, ...a })
+      assert.equal(r.isError, true, JSON.stringify(a))
+      assert.match(r.text, why)
+    }
+    assert.deepEqual(s.posts, [])
+  })
+  test("from the owner's WhatsApp it waits for their yes on a Slack card that shows where and what", async () => {
+    const a = { channel: 'whatsapp', thread_ts: '1234@c.us', to: 'CNEW', text: 'We ship on Monday' }
+    for (const answer of [true, false]) {
+      const cards: string[] = []
+      const s = setup({ approve: async (_t, d) => { cards.push(d); return answer } })
+      s.t.onTask(s.task({ channel: 'whatsapp', thread_ts: '1234@c.us' }))
+      assert.equal((await s.call('post_as_owner', a)).isError, answer ? undefined : true)
+      assert.match(cards[0]!, /WhatsApp[\s\S]*CNEW[\s\S]*We ship on Monday/)
+      assert.equal(s.posts.length, answer ? 1 : 0)
+    }
+    const noCard = setup()
+    noCard.t.onTask(noCard.task({ channel: 'whatsapp', thread_ts: '1234@c.us' }))
+    assert.equal((await noCard.call('post_as_owner', a)).isError, true)
+    assert.deepEqual(noCard.posts, [])
+  })
+  test('a kagelet session and its dream have no post_as_owner', () => {
+    for (const o of [{ kagelet: 'calls' }, { dreaming: 'calls' }]) assert.equal(setup(o).t.tools.some(x => x.name === 'post_as_owner'), false)
+  })
+})
+
 describe('post_as_kage: the owner has Kage post in a channel of their choosing', () => {
   test("on the owner's task it posts as the bot, top level or in a thread, with mentions defused", async () => {
     const s = setup()
@@ -2226,6 +2620,8 @@ describe('Slack reads', () => {
 describe("owner-only tools that act: a voice call or an agent's task never gets them, the owner's own task does", () => {
   const calls: [string, Record<string, unknown>][] = [
     ['post_as_kage', { to: 'CTEST9', text: 'hello' }],
+    ['post_as_owner', { to: 'CTEST9', text: 'hello' }],
+    ['follow_thread', { to: 'CTEST9', brief: 'hello' }],
     ['set_setting', { key: 'harness.jobCarry', value: 3 }],
     ['meeting_join', { link: 'https://meet.google.com/abc-defg-hij' }],
     ['browser_tabs', {}],
@@ -2233,7 +2629,7 @@ describe("owner-only tools that act: a voice call or an agent's task never gets 
   const refused = /refused: only the owner's own task/
   for (const [tool, args] of calls) {
     test(tool, async () => {
-      const s = setup({ settings: { set() {} }, browser: { call: async () => [], block: [] }, meetbot: { join: () => '' } })
+      const s = setup({ settings: { set() {} }, browser: { call: async () => [], block: [] }, meetbot: { join: () => '' }, follow: { set: async () => ({ text: 'on' }), stop: () => ({ text: 'off' }), clear: async () => undefined, live: () => true } })
       const at = (channel: string, thread_ts: string) => s.call(tool, { channel, thread_ts, ...args }) as Promise<{ text: string }>
       s.t.onTask(s.task({ channel: 'voice', thread_ts: 'voice:c1' }))
       assert.match((await at('voice', 'voice:c1')).text, refused)
@@ -2271,7 +2667,7 @@ describe('flag_knowledge: a working session flags a missing or wrong note for th
   })
   test('dream_lessons passes each flag id and the dismissals to the hub', async () => {
     const seen: unknown[] = []
-    const s = setup({ dreamLessons: (l, d) => { seen.push(l.map(x => x.flag), d); return 'kept 0' } })
+    const s = setup({ dreamLessons: a => { seen.push(a.lessons.map(x => x.flag), a.dismiss); return 'kept 0' } })
     await s.call('dream_lessons', { lessons: [{ kind: 'outdated', file: 'deploy.md', text: 't', evidence: [], confidence: 0.9, flag: 'f1' }], dismiss: [{ flag: 'f2', reason: 'keys.md covers it' }] })
     assert.deepEqual(seen, [['f1'], [{ flag: 'f2', reason: 'keys.md covers it' }]])
   })
@@ -2603,4 +2999,413 @@ describe("report_issue: a session files a bug or an idea to the Kage repo, on th
       assert.equal(has(setup({ kagelet: 'calls', dbRoutes: { routes: routes(dir), maxRows: 200 } })), false)
     })
   })
+
+  describe('phone', () => {
+    const PHONE = { people: ['sam'], ownerJobs: ['J1'] }
+    const dials = (s: ReturnType<typeof setup>) => s.routed.filter(r => r.startsWith('dial '))
+    const ask = (s: ReturnType<typeof setup>, who: string, reason = 'calls are failing') => s.call('phone', { channel: 'C1', thread_ts: '5.5', who, reason })
+
+    test('the owner on their own task phones themself or a listed person, and each call is in the ledger', async () => {
+      const s = setup({ phone: PHONE })
+      s.deliver(s.task())
+      const me = await ask(s, 'owner')
+      assert.equal(me.isError, undefined)
+      const sam = await ask(s, 'Sam', 'shed at capacity')
+      assert.equal(sam.isError, undefined)
+      assert.deepEqual(dials(s), ['dial owner: calls are failing', 'dial sam: shed at capacity'])
+      assert.match(s.ledgers.text('phone-calls'), /\towner\tC1:5\.5\t\tcalled\t/)
+      assert.match(s.ledgers.text('phone-calls'), /\tsam\tC1:5\.5\t\tcalled\tshed at capacity/)
+    })
+    test('a run of a job the owner made may phone, even when an alarm woke it at teammate trust', async () => {
+      const s = setup({ phone: PHONE })
+      s.deliver({ ...s.task({ fromOwner: false }), job: 'J1', scheduled: true })
+      assert.equal((await ask(s, 'sam')).isError, undefined)
+      assert.deepEqual(dials(s), ['dial sam: calls are failing'])
+      assert.match(s.ledgers.text('phone-calls'), /\tsam\tC1:5\.5\tJ1\tcalled\t/)
+    })
+    test('a teammate, an agent, a job a teammate made, or a mixed turn never phones', async () => {
+      const cases: ((s: ReturnType<typeof setup>) => Task[])[] = [
+        s => [s.task({ fromOwner: false })],
+        s => [{ ...s.task(), agent: { app: 'AMOMO' } }],
+        s => [{ ...s.task({ fromOwner: false }), job: 'J2', scheduled: true }],
+        s => [{ ...s.task({ fromOwner: false }), job: 'J1', scheduled: true }, s.task({ fromOwner: false })],
+        () => [],
+      ]
+      for (const tasks of cases) {
+        const s = setup({ phone: PHONE })
+        for (const t of tasks(s)) s.deliver(t)
+        const r = await ask(s, 'owner')
+        assert.equal(r.isError, true)
+        assert.deepEqual(dials(s), [])
+        if (tasks(s).length) assert.match(s.ledgers.text('phone-calls'), /\trefused: /)
+      }
+    })
+    test('only the owner or a listed person is phoned, and only from a task thread', async () => {
+      const s = setup({ phone: PHONE })
+      s.deliver(s.task())
+      const stranger = await ask(s, '+15550100')
+      assert.equal(stranger.isError, true)
+      assert.match(stranger.text, /owner, sam/)
+      const elsewhere = await s.call('phone', { channel: 'COTHER', thread_ts: '1.1', who: 'owner', reason: 'r' })
+      assert.equal(elsewhere.isError, true)
+      assert.match(s.ledgers.text('phone-calls'), /\towner\tCOTHER:1\.1\t\trefused: no task\t/)
+      assert.deepEqual(dials(s), [])
+    })
+    test('one call per person per 20 minutes, and a failed dial does not count', async () => {
+      const failing = setup({ phone: { ...PHONE, fail: 'dialer exited 1' } })
+      failing.deliver(failing.task())
+      const f = await ask(failing, 'sam')
+      assert.equal(f.isError, true)
+      assert.match(f.text, /dialer exited 1/)
+      assert.match(failing.ledgers.text('phone-calls'), /\tfailed: dialer exited 1\t/)
+      const s = setup({ phone: PHONE, dir: failing.dir })
+      s.deliver(s.task())
+      assert.equal((await ask(s, 'sam')).isError, undefined)
+      const again = await ask(s, 'sam')
+      assert.equal(again.isError, true)
+      assert.match(again.text, /already phoned sam/)
+      assert.equal((await ask(s, 'owner')).isError, undefined)
+      assert.deepEqual(dials(s), ['dial sam: calls are failing', 'dial owner: calls are failing'])
+    })
+    test('calls to one person in the same moment ring once', async () => {
+      const s = setup({ phone: PHONE })
+      s.deliver(s.task())
+      const results = await Promise.all([ask(s, 'sam'), ask(s, 'Sam'), ask(s, ' sam ')])
+      assert.deepEqual(results.map(r => r.isError ?? false), [false, true, true])
+      assert.deepEqual(dials(s), ['dial sam: calls are failing'])
+    })
+    test('with no dialer set, there is no phone tool, and a kagelet or the nightly dream never gets one', () => {
+      assert.equal(setup().t.tools.some(t => t.name === 'phone'), false)
+      for (const o of [{ kagelet: 'k' }, { dreaming: 'd' }, { dreamLessons: () => '' }]) assert.equal(setup({ ...o, phone: PHONE }).t.tools.some(t => t.name === 'phone'), false, JSON.stringify(o))
+    })
+    test('a reason with control characters still rings, flattened, and leaves a ledger row', async () => {
+      const s = setup({ phone: PHONE })
+      s.deliver(s.task())
+      assert.equal((await ask(s, 'sam', 'calls\u0000 failing\nsince 11:05\u001b')).isError, undefined)
+      assert.deepEqual(dials(s), ['dial sam: calls  failing since 11:05'])
+      assert.match(s.ledgers.text('phone-calls'), /\tsam\tC1:5\.5\t\tcalled\tcalls  failing since 11:05\n?$/)
+    })
+    test('a job is marked owner-made only when the owner alone asked for it, never from a teammate or a job run', async () => {
+      const made = async (tasks: (s: ReturnType<typeof setup>) => Task[]) => {
+        const s = setup()
+        for (const t of tasks(s)) s.deliver(t)
+        assert.equal((await s.call('schedule', { until: 'never', cron: '*/15 * * * *', prompt: 'watch' })).isError, undefined)
+        return s.jobs[0].byOwner
+      }
+      assert.equal(await made(s => [s.task()]), true)
+      assert.equal(await made(s => [s.task({ fromOwner: false })]), false)
+      assert.equal(await made(s => [s.task(), s.task({ fromOwner: false })]), false)
+      assert.equal(await made(s => [{ ...s.task(), agent: { app: 'AMOMO' } }]), false)
+      assert.equal(await made(s => [{ ...s.task(), job: 'J1', scheduled: true }]), false)
+    })
+  })
+})
+
+describe('link_issue: a thread and the issue it works on link to each other once (#820)', () => {
+  const run = (o: { public?: string[]; visibleFails?: boolean; commentFails?: boolean; yes?: boolean; noCard?: boolean } = {}) => {
+    const comments: string[] = [], cards: string[] = []
+    const s = setup({
+      issueLinks: {
+        visible: async repo => { if (o.visibleFails) throw new Error('gh: 502'); return (o.public ?? []).includes(repo) },
+        comment: async (repo, n, body) => { await new Promise(r => setTimeout(r, 5)); if (o.commentFails) throw new Error('gh: 502'); comments.push(`${repo}#${n} ${body}`) },
+      },
+      approve: o.noCard ? undefined : async (_t, d) => { cards.push(d); return o.yes ?? true },
+    })
+    const posted = () => s.calls.filter(c => c.startsWith('bot post C1') && c.includes('github.com')).length
+    return { s, comments, cards, posted, call: (url: string, thread_ts = '5.5') => s.call('link_issue', { channel: 'C1', thread_ts, url }) }
+  }
+  const URL = 'https://github.com/test-org/app/issues/42'
+  test('the owner\'s own thread links with no card: the issue gets the thread\'s link and the thread gets the issue link, each once', async () => {
+    const t = run()
+    t.s.t.onTask(t.s.task())
+    assert.equal((await t.call(URL)).isError, undefined)
+    assert.deepEqual(t.comments, ['test-org/app#42 Slack thread for this issue: https://x/p'])
+    assert.equal(t.posted(), 1)
+    assert.deepEqual(t.cards, [])
+    assert.match((await t.call('https://github.com/Test-Org/App/issues/42#issuecomment-1')).text, /already linked/)
+    assert.equal(t.comments.length, 1)
+    assert.equal(t.posted(), 1)
+  })
+  test('two calls at once comment once', async () => {
+    const t = run()
+    t.s.t.onTask(t.s.task())
+    await Promise.all([t.call(URL), t.call(URL)])
+    assert.equal(t.comments.length, 1)
+  })
+  test('a pull request link in any common form links, and another thread links the same issue again', async () => {
+    const t = run()
+    t.s.t.onTask(t.s.task())
+    t.s.t.onTask(t.s.task({ thread_ts: '6.6' }))
+    assert.equal((await t.call('https://github.com/test-org/app/pull/7/files?w=1')).isError, undefined)
+    assert.equal((await t.call(URL)).isError, undefined)
+    assert.equal((await t.call(URL, '6.6')).isError, undefined)
+    assert.deepEqual(t.comments.map(c => c.split(' ')[0]), ['test-org/app#7', 'test-org/app#42', 'test-org/app#42'])
+  })
+  test('a teammate\'s thread links only a public repo and only on the owner\'s card; a no, no card, or a failed check links nothing', async () => {
+    for (const [o, ok] of [[{ public: ['test-org/app'] }, true], [{}, false], [{ public: ['test-org/app'], visibleFails: true }, false], [{ public: ['test-org/app'], yes: false }, false], [{ public: ['test-org/app'], noCard: true }, false]] as [Parameters<typeof run>[0], boolean][]) {
+      const t = run(o)
+      t.s.t.onTask(t.s.task({ fromOwner: false }))
+      const r = await t.call(URL)
+      assert.equal(r.isError, ok ? undefined : true, JSON.stringify(o))
+      assert.equal(t.comments.length, ok ? 1 : 0, JSON.stringify(o))
+      assert.equal(t.posted(), ok ? 1 : 0, JSON.stringify(o))
+    }
+    const t = run({ public: ['test-org/app'] })
+    t.s.t.onTask(t.s.task({ fromOwner: false }))
+    await t.call(URL)
+    assert.match(t.cards[0]!, /test-org\/app#42/)
+  })
+  test('an agent\'s task needs the owner\'s card, and a job\'s own run never links', async () => {
+    const agent = run({ public: ['test-org/app'], yes: false })
+    agent.s.t.onTask({ ...agent.s.task({ fromOwner: false }), agent: { app: 'ATEST0001', tag: 'UAGENT001' } })
+    assert.equal((await agent.call(URL)).isError, true)
+    assert.equal(agent.cards.length, 1)
+    assert.equal(agent.comments.length, 0)
+    const job = run()
+    job.s.t.onTask({ ...job.s.task(), scheduled: true, job: 'j1' })
+    assert.equal((await job.call(URL)).isError, true)
+    assert.deepEqual([job.comments.length, job.cards.length], [0, 0])
+  })
+  test('a post that fails after the comment landed is retried without a second comment (#820)', async () => {
+    const t = run()
+    t.s.t.onTask(t.s.task())
+    const clients = [t.s.bot.chat, t.s.user.chat] as { postMessage: (a: never) => Promise<unknown> }[]
+    const real = clients.map(c => c.postMessage)
+    for (const c of clients) c.postMessage = async () => { throw Object.assign(new Error('x'), { data: { error: 'ratelimited' } }) }
+    await assert.rejects(t.call(URL))
+    clients.forEach((c, i) => { c.postMessage = real[i]! })
+    assert.deepEqual([t.comments.length, t.posted()], [1, 0])
+    assert.equal((await t.call(URL)).isError, undefined)
+    assert.deepEqual([t.comments.length, t.posted()], [1, 1])
+  })
+  test('an agent tagged into the owner\'s own thread needs the owner\'s card, and a thread with no Slack link links nothing', async () => {
+    const t = run({ yes: false })
+    t.s.t.onTask({ ...t.s.task(), agent: { app: 'ATEST0001', tag: 'UAGENT001' } })
+    assert.equal((await t.call(URL)).isError, true)
+    assert.deepEqual([t.cards.length, t.comments.length], [1, 0])
+    const bare = run()
+    bare.s.t.onTask({ ...bare.s.task(), meta: { ...bare.s.task().meta, permalink: '' } })
+    assert.equal((await bare.call(URL)).isError, true)
+    assert.equal(bare.comments.length, 0)
+  })
+  test('a link that is not a GitHub issue or pull request is refused, and a failed comment posts and records nothing, so the next call tries again', async () => {
+    const t = run()
+    t.s.t.onTask(t.s.task())
+    for (const bad of ['https://example.test/issues/1', 'https://github.com/test-org/app', 'github.com/test-org/app/issues/x', 'https://github.com/test-org/app/issues/42x'])
+      assert.equal((await t.call(bad)).isError, true, bad)
+    const f = run({ commentFails: true })
+    f.s.t.onTask(f.s.task())
+    assert.equal((await f.call(URL)).isError, true)
+    assert.equal(f.posted(), 0)
+    assert.equal(f.s.ledgers.text('issue-links').trim(), '')
+  })
+})
+
+describe('a place Kage carries on for the owner: only guarded replies go there, from the owner\'s account', () => {
+  const at = { channel: 'C1', thread_ts: '5.5' }
+  const place = (hold?: string, live: () => boolean = () => true) => {
+    const checked: string[] = []
+    const s = setup({ issueLinks: { comment: async () => {}, isPublic: async () => true } as never, follow: { set: async () => ({ text: 'on' }), stop: () => ({ text: 'off' }), clear: async (_t, text) => { checked.push(text); return hold }, live } })
+    const heard = (o: Partial<Task> = {}): Task => ({ ...s.task({ fromOwner: false }), content: 'Message from Gale: hi', origin: { channel: 'C1', ts: '' }, asOwner: 'thread', guest: 'UGUEST1', ...o })
+    return { ...s, checked, heard }
+  }
+  test('a reply goes out from the owner\'s account with the footer, and names no asker', async () => {
+    const s = place()
+    s.deliver(s.heard({ guest: undefined, content: 'Teammate task (UTEST2, Tam Test, not the owner): hi' }))
+    assert.equal((await s.call('reply', { ...at, text: 'Friday works.' })).isError, undefined)
+    assert.deepEqual(s.checked, ['Friday works.'])
+    assert.deepEqual(s.calls.filter(c => c.includes(' post ')), ['owner post C1 Friday works.\n_🥷 Kage_'])
+    assert.equal(s.posts[0]!.thread_ts, '5.5')
+  })
+  test('in the open chat of a DM the reply starts no thread', async () => {
+    const s = place()
+    s.deliver(s.heard({ asOwner: 'chat' }))
+    await s.call('reply', { ...at, text: 'Friday works.' })
+    assert.deepEqual(s.posts.map(p => p.thread_ts), [undefined])
+  })
+  test('a held reply posts nothing and says why, on the owner\'s own answer too', async () => {
+    for (const fromOwner of [false, true]) {
+      const s = place('not sent: held back')
+      s.deliver(s.heard({ fromOwner, guest: undefined }))
+      const r = await s.call('reply', { ...at, text: 'It costs 5.' })
+      assert.deepEqual([r.isError, r.text], [true, 'not sent: held back'])
+      assert.deepEqual(s.posts, [])
+    }
+  })
+  test('when the owner takes over during a long reply, the parts not posted yet stay back and the answer says so', async () => {
+    const s = place(undefined, () => false)
+    s.deliver(s.heard())
+    const r = await s.call('reply', { ...at, text: 'word '.repeat(3000) })
+    assert.equal(s.posts.length, 1)
+    assert.match(r.text, /ended before the rest/)
+  })
+  test('only the owner can have a reply posted as them deleted there', async () => {
+    const deleted = async (o: Partial<Task>) => {
+      const s = place()
+      s.deliver(s.heard(o))
+      const ts = /ts ([\d.]+)/.exec((await s.call('reply', { ...at, text: 'Friday works.' })).text)?.[1]
+      await s.call('delete_message', { channel: 'C1', ts })
+      return s.calls.filter(c => c.startsWith('owner delete')).length
+    }
+    assert.deepEqual([await deleted({}), await deleted({ guest: undefined }), await deleted({ guest: undefined, fromOwner: true })], [0, 0, 1])
+  })
+  test('with no follow desk, nothing is posted', async () => {
+    const s = setup()
+    s.deliver({ ...s.task({ fromOwner: false }), asOwner: 'thread' })
+    assert.equal((await s.call('reply', { ...at, text: 'hi' })).isError, true)
+    assert.deepEqual(s.posts, [])
+  })
+  test('a reply to another thread of that channel is refused, and an ack posts nothing', async () => {
+    const s = place()
+    s.deliver(s.heard())
+    assert.equal((await s.call('reply', { channel: 'C1', thread_ts: '6.6', text: 'hi' })).isError, true)
+    await s.call('reply', { ...at, text: 'On it', mark: 'ack' })
+    assert.deepEqual([s.posts, s.checked], [[], []])
+  })
+  test('what waits on the owner goes to their DM only, with no draft for the place and no saved yes for a guest', async () => {
+    const s = place()
+    s.deliver(s.heard())
+    const ask = { ...at, text: 'They want a price.', waiting: 'Which price?', waiting_on: 'owner' }
+    assert.equal((await s.call('reply', ask)).isError, true)
+    assert.equal((await s.call('reply', { ...ask, private: true, draft: 'It is free.' })).isError, true)
+    assert.equal((await s.call('reply', { ...ask, private: true, kind: 'prod-read', reach: 'main' })).isError, true)
+    assert.equal(s.posts.length, 0)
+    assert.equal((await s.call('reply', { ...ask, private: true })).isError, undefined)
+    assert.deepEqual(s.posts.map(p => p.channel), ['DBOT'])
+    assert.deepEqual(s.checked, [])
+  })
+  test('a message tagged earlier in the same turn does not open the place to an unguarded post', async () => {
+    const s = place('not sent: held back')
+    s.deliver(s.heard())
+    s.deliver(s.task())
+    assert.equal((await s.call('reply', { ...at, text: 'hi' })).isError, true)
+    assert.deepEqual(s.posts, [])
+  })
+  test('once the place is an ordinary thread again, a reply there is an ordinary reply', async () => {
+    const s = place('not sent: held back')
+    s.deliver(s.heard())
+    s.turn.splice(0)
+    s.deliver(s.task())
+    assert.equal((await s.call('reply', { ...at, text: 'hi' })).isError, undefined)
+    assert.deepEqual(s.checked, [])
+  })
+  test('an edit there passes the same check', async () => {
+    const s = place()
+    s.deliver(s.heard({ guest: undefined }))
+    await s.call('reply', { ...at, text: 'Friday works.' })
+    assert.equal((await s.call('edit_message', { channel: 'C1', ts: '9.1', text: 'Monday works.' })).text, 'edited')
+    assert.deepEqual(s.checked, ['Friday works.', 'Monday works.'])
+    const held = place('not sent: held back')
+    held.deliver(held.heard({ guest: undefined }))
+    held.ledgers.add('posted', ['C1', '9.9', 'owner', 'C1:5.5'])
+    assert.equal((await held.call('edit_message', { channel: 'C1', ts: '9.9', text: 'It costs 5.' })).text, 'not sent: held back')
+    assert.deepEqual(held.calls.filter(c => c.includes(' edit ')), [])
+  })
+  test('tools that post anything else there are refused, and a card leaves no line there', async () => {
+    const s = place()
+    s.deliver(s.heard({ guest: undefined }))
+    const tries: [string, Record<string, unknown>][] = [
+      ['send_file', { path: '/x/a.csv' }], ['make_canvas', { title: 't', markdown: 'm' }], ['link_issue', { url: 'https://github.com/o/r/issues/1' }], ['schedule', { prompt: 'p', cron: '0 9 * * *' }],
+    ]
+    for (const [tool, args] of tries) assert.match((await s.call(tool, { ...at, ...args })).text, /only reply posts/, tool)
+    assert.match((await s.call('message_people', { ...at, users: ['UTEST3'], text: 'hi' })).text, /only reply posts/)
+    await s.t.askOwner({ id: 'a1', tool: 'Bash', description: 'd', preview: 'p', thread: at })
+    assert.deepEqual(s.posts.map(p => p.channel), ['DBOT'])
+  })
+  test('the owner can still have Kage message someone else from there', async () => {
+    const s = place()
+    s.deliver(s.heard({ fromOwner: true, guest: undefined, content: 'Task from Sam: tell Tam' }))
+    assert.equal((await s.call('message_people', { ...at, users: ['UTEST3'], text: 'hi' })).isError, undefined)
+  })
+})
+
+describe('follow_thread: the owner has Kage carry on a conversation', () => {
+  const at = { channel: 'C1', thread_ts: '5.5' }
+  const desk = (o: Parameters<typeof setup>[0] = {}) => {
+    const asked: unknown[] = []
+    return { asked, ...setup({ ...o, follow: { set: async a => { asked.push(a); return { text: 'on' } }, stop: a => { asked.push(['stop', a]); return { text: 'off' } }, clear: async () => undefined, live: () => true } }) }
+  }
+  test('the owner\'s own task starts it and stops it in the place named', async () => {
+    const s = desk()
+    s.deliver(s.task())
+    assert.equal((await s.call('follow_thread', { ...at, to: 'CNEW', to_thread_ts: '9.1', brief: 'agree a time', minutes: 60 })).text, 'on')
+    assert.equal((await s.call('follow_thread', { ...at, to: 'D0TEST2', brief: 'agree a time' })).text, 'on')
+    assert.equal((await s.call('follow_thread', { ...at, to: 'D0TEST2', stop: true })).text, 'off')
+    assert.deepEqual(s.asked, [{ channel: 'CNEW', thread: '9.1', brief: 'agree a time', minutes: 60 }, { channel: 'D0TEST2', brief: 'agree a time' }, ['stop', { channel: 'D0TEST2' }]])
+  })
+  test('nobody else starts it: a teammate, an agent, a call, a job or a guest', async () => {
+    const owner = setup().task()
+    for (const task of [{ ...owner, fromOwner: false }, { ...owner, agent: { app: 'ATEST0001' } }, setup().task({ channel: 'voice' }), { ...owner, scheduled: true as const, job: 'j1' }, { ...owner, guest: 'UGUEST1' }]) {
+      const s = desk()
+      s.deliver(task)
+      assert.match((await s.call('follow_thread', { channel: task.meta.channel, thread_ts: '5.5', to: 'CNEW', to_thread_ts: '9.1', brief: 'b' })).text, /refused: only the owner's own task/, JSON.stringify(task))
+      assert.deepEqual(s.asked, [])
+    }
+  })
+  test('the task\'s own thread can be carried on, and the answer says to tell the owner privately', async () => {
+    const s = desk()
+    s.deliver(s.task({ thread_ts: '9.1' }))
+    assert.match((await s.call('follow_thread', { channel: 'C1', thread_ts: '9.1', to: 'C1', to_thread_ts: '9.1', brief: 'b' })).text, /^on .*private=true/)
+    assert.deepEqual(s.asked, [{ channel: 'C1', thread: '9.1', brief: 'b' }])
+  })
+  test('a person id and a thread that is not there are refused', async () => {
+    const s = desk()
+    s.deliver(s.task())
+    for (const a of [{ to: 'U0TEST1' }, { to: 'CNEW', to_thread_ts: '1.23' }]) assert.equal((await s.call('follow_thread', { ...at, brief: 'b', ...a })).isError, true, JSON.stringify(a))
+    assert.deepEqual(s.asked, [])
+  })
+  test('from WhatsApp the owner says yes on a card first', async () => {
+    for (const answer of [true, false]) {
+      const s = desk({ approve: async () => answer })
+      s.deliver(s.task({ channel: 'whatsapp' }))
+      const r = await s.call('follow_thread', { channel: 'whatsapp', thread_ts: '5.5', to: 'CNEW', to_thread_ts: '9.1', brief: 'b' })
+      assert.deepEqual([r.isError, s.asked.length], answer ? [undefined, 1] : [true, 0])
+    }
+  })
+  test('a kagelet, its dream and a hub with no follow desk have no such tool', () => {
+    for (const s of [desk({ kagelet: 'calls' }), desk({ dreaming: 'calls' }), setup()]) assert.equal(s.t.tools.some(x => x.name === 'follow_thread'), false)
+  })
+})
+
+test('a follow-up takes its destination from the current app turn and refuses mixed audiences', async () => {
+  const s = setup()
+  const ask = { cron: '0 9 * * *', recurring: false, prompt: 'check the deploy' }
+  s.deliver(s.task({ channel: 'mac', thread_ts: 'dm' }))
+  const r = await s.call('schedule', ask)
+  assert.equal(r.isError, undefined, r.text)
+  assert.equal(s.jobs[0].appReply, true)
+  s.deliver(s.task({ channel: 'DBOT' }))
+  assert.equal((await s.call('schedule', ask)).isError, true)
+  assert.equal(s.jobs.length, 1)
+  s.turn.shift()
+  await s.call('schedule', { ...ask, channel: 'mac', thread_ts: 'dm' })
+  assert.ok(!s.jobs[1].appReply)
+})
+
+test('a scheduled app result cannot follow an earlier Slack turn out of a shared DM', async () => {
+  const s = setup()
+  s.deliver(s.task({ channel: 'DBOT' }))
+  s.deliver({ ...s.task({ channel: 'mac', thread_ts: 'dm' }), scheduled: true, job: 'timer' })
+  for (const channel of ['DBOT', 'mac']) {
+    await s.call('reply', { channel, thread_ts: 'dm', private: true, text: 'private result' })
+  }
+  assert.equal(s.posts.length, 0)
+})
+
+test('only an owner app turn can wait for a signal and the clock is a one-time deadline', async () => {
+  const ask = { cron: '0 9 * * *', prompt: 'verify the queue', wait_for: { event: 'report', source: 'queue' } }
+  for (const [channel, fromOwner] of [['DBOT', true], ['mac', false], ['mac', true]] as const) {
+    const s = setup()
+    s.deliver(s.task({ channel, fromOwner }))
+    const result = await s.call('schedule', ask)
+    if (channel === 'mac' && fromOwner) {
+      assert.equal(result.isError, undefined, result.text)
+      assert.deepEqual(s.jobs[0].waitFor, ask.wait_for)
+      assert.equal(s.jobs[0].recurring, false)
+      assert.match(result.text, /report.*queue/)
+    } else {
+      assert.equal(result.isError, true)
+      assert.equal(s.jobs.length, 0)
+    }
+  }
 })

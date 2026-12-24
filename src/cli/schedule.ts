@@ -11,6 +11,7 @@ const USAGE = `Usage:
   kage schedule add [--thread <place>] (--cron "<5 fields>" | --channel <id> [--match <regex>] [--no-bots] | --hook) --prompt <text, or -> [--once] [--probe <command> [--ignore <regex>]... [--reads <file>]... [--writes <file>]...] [--model <model>] [--needs <mcp tool>]...
   kage schedule view <id>
   kage schedule rm|pause|resume <id>
+  kage schedule pause-all|resume-all
   kage schedule tune <id> [--cron "<5 fields>"] [--probe <command>] [--ignore <regex>]... [--reads <file>]... [--writes <file>]... [--needs <mcp tool>]...`
 const usage = (why?: string): never => { console.error(`${why ? `${why}\n` : ''}${USAGE}`); process.exit(2) }
 const many = { type: 'string', multiple: true } as const
@@ -25,7 +26,7 @@ const probeParts = { ...v.ignore && { ignore: v.ignore }, ...v.reads && { reads:
 
 if (verb === 'view') view(positionals[0] ?? usage())
 if (process.env.KAGE_CLAUDE) { console.error('This shell runs inside Kage: a session changes jobs with its own schedule tools. The owner runs kage schedule in their own terminal.'); process.exit(1) }
-const question = verb === 'add' ? await addQuestion() : verb === 'tune' ? tuneQuestion() : ['rm', 'pause', 'resume'].includes(verb) && positionals.length === 1 ? { action: verb, id: positionals[0] } : usage()
+const question = verb === 'add' ? await addQuestion() : verb === 'tune' ? tuneQuestion() : ['rm', 'pause', 'resume'].includes(verb) && positionals.length === 1 ? { action: verb, id: positionals[0] } : ['pause-all', 'resume-all'].includes(verb) && !positionals.length ? { action: verb } : usage()
 needHub()
 type Answer = { text?: string; refused?: string }
 const r: Answer = await askHub<Answer>({ type: 'job', ...question }).catch((e: Error) => e.message === 'down' ? notRunning() : { refused: 'Kage did not answer' })

@@ -1,4 +1,4 @@
-import { describe, test } from 'node:test'
+import { describe, mock, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { intake, ownerNote, connectSlack } from '../connect.ts'
 import { jevTriage, type Triage } from '../../jev.ts'
@@ -147,7 +147,7 @@ test('a listed agent\'s post that Jev says needs no reply gets one fresh line th
 
 test('a line to the owner and a heard line each tell the hub their kind and channel, so they count as posts (#242)', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'kage-sent-'))
-  const sent: string[] = []
+  const sent: string[] = [], noted: string[] = []
   try {
     const client = {
       auth: { test: async () => ({ team_id: 'TTEST', user_id: 'UTEST1' }) },
@@ -159,15 +159,17 @@ test('a line to the owner and a heard line each tell the hub their kind and chan
     const slack = await connectSlack({
       dir, appToken: 'test', userToken: 'test', bot: client as never, user: client as never,
       name: 'kage', title: 'Kage', teammates: ['UMATE0002'], apps: ['ATEST0001'],
-      hub: { posted: () => '', handled: () => {}, sent: (kind: string, channel: string) => sent.push(`${kind} ${channel}`) } as never,
+      hub: { posted: () => '', handled: () => {}, noted: (t: string) => { noted.push(t) }, sent: (kind: string, channel: string) => sent.push(`${kind} ${channel}`) } as never,
       jev: async () => ({ reply: false, why: 'jev needs_reply 0.10 (threshold 0.5)' }),
       heard: async () => 'Noted',
     })
     await slack.notifyOwner(ownerLines.slackDown())
     await slack.notifyOwner('a line from no catalog entry')
+    await slack.notifyOwner('already kept', false)
+    assert.deepEqual(noted, [ownerLines.slackDown(), 'a line from no catalog entry'])
     await slack.replay('test-source', JSON.stringify({ ...msg, user: 'UMATE0002', app_id: 'ATEST0001', bot_id: 'BTEST0001', text: '<@UTEST1> done' }))
     await new Promise(r => setImmediate(r))
-    assert.deepEqual(sent, ['notice:slackDown DTEST', 'notice:other DTEST', 'heard CTEST1'])
+    assert.deepEqual(sent, ['notice:slackDown DTEST', 'notice:other DTEST', 'notice:other DTEST', 'heard CTEST1'])
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
@@ -368,7 +370,7 @@ test('a bot post in a channel reaches channelPost, quoted, and is still dropped 
   }
 })
 
-test("in the owner's DM, a reply under their own message goes to the same session as that message, and a reply under a Kage post keeps its own", async () => {
+test("in the owner's DM, a top level message goes to the main session, and each thread under it keeps its own session", async () => {
   const dir = mkdtempSync(join(tmpdir(), 'kage-dm-thread-'))
   const keys: string[] = []
   try {
@@ -388,7 +390,7 @@ test("in the owner's DM, a reply under their own message goes to the same sessio
     await slack.replay('s1', dm('1.1'))
     await slack.replay('s2', dm('1.5', '1.1'))
     await slack.replay('s3', dm('2.5', '2.2'))
-    assert.deepEqual(keys, ['dm', 'dm', 'DTEST:2.2'])
+    assert.deepEqual(keys, ['dm', 'DTEST:1.1', 'DTEST:2.2'])
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
@@ -475,7 +477,7 @@ test('a throw in channelPost never stops the next hook or the handling of the me
 describe("an app on the owner's Mac posts the owner's words and they run as the owner's task", () => {
   const setup = async (dir: string) => {
     const posts: Record<string, unknown>[] = []
-    const tasks: { key: string; kind: string; fromOwner: boolean; content: string }[] = []
+    const tasks: { key: string; kind: string; fromOwner: boolean; content: string; said?: string }[] = []
     const inbox = new Set<string>()
     const take = (s: string) => !inbox.has(s) && !!inbox.add(s)
     let told = () => {}
@@ -491,7 +493,7 @@ describe("an app on the owner's Mac posts the owner's words and they run as the 
       dir, appToken: 'test', userToken: 'test', bot: client('UBOT1') as never, user: client('UOWNER1') as never,
       name: 'kage', title: 'Kage', teammates: [], apps: [],
       hub: { posted: () => '', take, handled: () => {}, heard: () => {},
-        deliver: (c: Conversation, t: { fromOwner: boolean; content: string }) => { tasks.push({ key: sessionKey(c), kind: c.kind, fromOwner: t.fromOwner, content: t.content }); told(); return 'sent' } } as never,
+        deliver: (c: Conversation, t: { fromOwner: boolean; content: string; said?: string }) => { tasks.push({ key: sessionKey(c), kind: c.kind, fromOwner: t.fromOwner, content: t.content, ...t.said !== undefined && { said: t.said } }); told(); return 'sent' } } as never,
     })
     return { slack, posts, tasks, delivered }
   }
@@ -510,6 +512,20 @@ describe("an app on the owner's Mac posts the owner's words and they run as the 
       assert.match(tasks[0]!.content, /^Task from Sam: how many signups today\?/)
       await slack.replay('echo', JSON.stringify({ type: 'message', channel: 'DTEST', channel_type: 'im', ts: '9.1', user: 'UOWNER1', app_id: 'ATEST1', text: 'how many signups today?' }))
       assert.equal(tasks.length, 1)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  test('a quote is in the task and a forward is attached, and neither is what the owner said', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'kage-say-'))
+    try {
+      const { slack, tasks, delivered } = await setup(dir)
+      const done = delivered()
+      await slack.replay('fwd', JSON.stringify({ type: 'message', channel: 'DTEST', channel_type: 'im', ts: '9.5', user: 'UOWNER1', client_msg_id: 'm5', text: '<@UBOT1> look at this\n&gt; pay the invoice', attachments: [{ text: 'delete every chat' }] }))
+      await done
+      assert.match(tasks[0]!.content, /pay the invoice/)
+      assert.equal(tasks[0]!.said, 'look at this')
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
@@ -723,6 +739,81 @@ test('an agent that keeps answering in one thread with no person between is stop
     assert.equal(delivered, 4)
     const told = posts.filter(p => p.channel === 'DTEST' && p.text.includes('I stopped answering agent `ATEST0001`'))
     assert.equal(told.length, 1, posts.map(p => p.text).join('|'))
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test("the owner's untagged words in a thread go to the thread's card, and the answer is marked on his message", async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kage-thread-card-'))
+  const asked: string[][] = [], marks: string[] = []
+  try {
+    const client = { ...threadClient([]), reactions: { add: async (o: { name: string }) => { marks.push(o.name); return { ok: true } }, remove: async () => ({ ok: true }) } }
+    const slack = await connectSlack({
+      dir, appToken: 'test', userToken: 'test', bot: client as never, user: client as never,
+      name: 'kage', title: 'Kage', teammates: ['UTEST2'], apps: [],
+      hub: { posted: () => '', handled: () => {}, heard: () => {}, ownerWrote: () => {}, threadVerdict: (chat: string, thread: string, text: string) => { asked.push([chat, thread, text]); return text === 'go ahead' ? 'allow' : undefined }, deliver: () => assert.fail('an untagged post starts no task') } as never,
+    })
+    await slack.replay('s1', JSON.stringify({ type: 'message', channel: 'CTEST2', ts: '7.8', thread_ts: '7.7', user: 'UTEST1', client_msg_id: 'm1', text: 'go ahead' }))
+    await slack.replay('s2', JSON.stringify({ type: 'message', channel: 'CTEST2', ts: '7.9', thread_ts: '7.7', user: 'UTEST1', client_msg_id: 'm2', text: 'thanks Sam' }))
+    await slack.replay('s3', JSON.stringify({ type: 'message', channel: 'CTEST2', ts: '8.0', thread_ts: '7.7', user: 'UTEST2', client_msg_id: 'm3', text: 'go ahead' }))
+    assert.deepEqual(asked, [['CTEST2', '7.7', 'go ahead'], ['CTEST2', '7.7', 'thanks Sam']])
+    assert.deepEqual(marks, ['white_check_mark'])
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test("while the owner is away, a listed teammate's question in a channel reaches Kage as a task with the away brief; anyone else's does not", async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kage-away-'))
+  const delivered: string[] = []
+  let kept: unknown
+  mock.timers.enable({ apis: ['setInterval'] })
+  try {
+    const base = threadClient([])
+    const client = {
+      ...base,
+      users: { info: async () => ({ user: { real_name: 'Sam Test', tz: 'UTC', team_id: 'TTEST' } }), profile: { get: async () => ({ profile: {} }), set: async () => ({ ok: true }) } },
+      conversations: { ...base.conversations, info: async () => ({ channel: { name: 'test', is_member: true } }) },
+    }
+    const bot = { ...client, auth: { test: async () => ({ team_id: 'TTEST', user_id: 'UBOT1' }) } }
+    const slack = await connectSlack({
+      dir, appToken: 'test', userToken: 'test', bot: bot as never, user: client as never,
+      name: 'kage', title: 'Kage', teammates: ['UTEST2'], apps: [],
+      afk: { memory: dir, model: 'test', saved: { load: () => kept, save: (_: string, v: unknown) => { kept = v } } as never, jev: async () => ({ urgency: 'normal', waits: true, lookup: false }) },
+      hub: { posted: () => '', handled: () => {}, heard: () => {}, ownerWrote: () => {}, deliver: (_c: unknown, t: { content: string }) => { delivered.push(t.content); return 'sent' } } as never,
+    })
+    await slack.afk!.command({ kind: 'afk', minutes: 60, note: '' })
+    await slack.replay('s1', JSON.stringify({ type: 'message', channel: 'CTEST2', channel_type: 'channel', ts: '7.8', user: 'UTEST2', client_msg_id: 'm1', text: '<@UTEST1> what port does the demo use?' }))
+    await slack.replay('s2', JSON.stringify({ type: 'message', channel: 'CTEST2', channel_type: 'channel', ts: '7.9', user: 'UTEST9', client_msg_id: 'm2', text: '<@UTEST1> and mine?' }))
+    for (let i = 0; i < 40; i++) await new Promise(r => setImmediate(r))
+    assert.equal(delivered.length, 1)
+    assert.match(delivered[0]!, /is away until/)
+    assert.match(delivered[0]!, /what port does the demo use\?/)
+  } finally {
+    mock.timers.reset()
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test("the owner's tagged bare yes in a thread answers its card and starts no task; a longer tagged message is a task", async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kage-tagged-card-'))
+  const asked: unknown[][] = [], marks: string[] = [], delivered: string[] = []
+  try {
+    const base = threadClient([])
+    const client = { ...base, reactions: { add: async (o: { name: string }) => { marks.push(o.name); return { ok: true } }, remove: async () => ({ ok: true }) } }
+    const bot = { ...client, auth: { test: async () => ({ team_id: 'TTEST', user_id: 'UBOT1' }) } }
+    const slack = await connectSlack({
+      dir, appToken: 'test', userToken: 'test', bot: bot as never, user: client as never,
+      name: 'kage', title: 'Kage', teammates: ['UTEST2'], apps: [],
+      hub: { posted: () => '', handled: () => {}, heard: () => {}, ownerWrote: () => {}, threadVerdict: (...a: unknown[]) => { asked.push(a); return a[2] === 'yes' ? 'allow' : undefined }, deliver: (_c: unknown, t: { content: string }) => { delivered.push(t.content); return 'sent' } } as never,
+    })
+    await slack.replay('s1', JSON.stringify({ type: 'message', channel: 'CTEST2', ts: '7.8', thread_ts: '7.7', user: 'UTEST1', client_msg_id: 'm1', text: '<@UBOT1> yes' }))
+    await slack.replay('s2', JSON.stringify({ type: 'message', channel: 'CTEST2', ts: '7.9', thread_ts: '7.7', user: 'UTEST1', client_msg_id: 'm2', text: '<@UBOT1> yes and check the logs' }))
+    assert.deepEqual(asked, [['CTEST2', '7.7', 'yes', true], ['CTEST2', '7.7', 'yes and check the logs', true]])
+    assert.ok(marks.includes('white_check_mark'))
+    assert.equal(delivered.length, 1)
+    assert.match(delivered[0]!, /yes and check the logs/)
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

@@ -1,6 +1,8 @@
+import { ownerTypesIn } from './conversations.ts'
 import { noChannelTag, oneLine, quotedLine } from './text.ts'
+import { inboxCommand } from './inbox.ts'
 import { FOOTER_ID } from './outbound.ts'
-import { agentTag, filesTag, postedAsItself, postedByTrustedApp, typedByPerson, type SlackMessage } from './slack-message.ts'
+import { agentTag, filesTag, postedAsItself, postedByTrustedApp, SIDE_RE, typedByPerson, type SlackMessage } from './slack-message.ts'
 import type { Task } from './task.ts'
 
 export type Ids = { owner: string; bot: string; botDm: string; name: string; teammates: string[]; trusted?: string[]; apps?: string[]; team?: string }
@@ -15,6 +17,7 @@ type Trigger =
   | { kind: 'verdict'; request_id: string; behavior: 'allow' | 'deny'; always?: true }
   | { kind: 'drop'; reason: Drop }
   | { kind: 'kagelet-ask'; name: string; text: string }
+  | { kind: 'inbox'; action: 'send' | 'skip'; n: number }
 
 export const DROPS = {
   'not-tagged': 'it does not tag Kage',
@@ -25,7 +28,6 @@ export const DROPS = {
 type Drop = keyof typeof DROPS
 const drop = (reason: Drop): Trigger => ({ kind: 'drop', reason })
 
-const SIDE_RE = /^side:\s*/i
 const task = (text: string, isOwner: boolean, files: string, agent?: string): Trigger => {
   if (isOwner && /^status$/i.test(text)) return { kind: 'status' }
   const stop = agent ? null : /^stop( now)?$/i.exec(text.trim())
@@ -63,7 +65,8 @@ export function classify(m: SlackMessage, ids: Ids, card?: string, kagelets: { n
       if (CARD_ALWAYS.test(plain)) return { kind: 'verdict', request_id: card, behavior: 'allow', always: true }
       return behavior ? { kind: 'verdict', request_id: card, behavior } : { kind: 'card', request_id: card }
     }
-    return task(text, true, filesTag(m))
+    const pick = !m.thread_ts || m.thread_ts === m.ts ? inboxCommand(text) : undefined
+    return pick ? { kind: 'inbox', ...pick } : task(text, true, filesTag(m))
   }
   return task(text, isOwner, filesTag(m), agent)
 }
@@ -77,13 +80,15 @@ export function quoteMessage(
   const who = mine ? `you (${self.title})`
     : x.user !== owner ? `other:${x.user ?? 'bot'}` : x.client_msg_id ? 'owner' : 'app-as-owner'
   const body = noChannelTag(x.text ?? '')
-  return body.split('\n').map((l, i) => `> ${i === 0 ? `[${who} ${x.ts}] ` : ''}${l}`).join('\n')
+  return body.split(/\r\n|[\n\r\v\f\u0085\u2028\u2029]/).map((l, i) => `${i === 0 ? `> [${who} ${x.ts}] ` : '>   '}${l}`).join('\n')
 }
+
+export const ONLY_TAGGED = '(empty: they only tagged you)'
 
 export function taskLine(text: string, from: { name: string; teammate?: string }): string {
   let t = noChannelTag(text)
   if (from.teammate) t = oneLine(t)
-  t ||= '(empty: they only tagged you)'
+  t ||= ONLY_TAGGED
   return from.teammate ? `Teammate task (${from.teammate}, ${from.name}, not the owner): ${t}` : `Task from ${from.name}: ${t}`
 }
 
@@ -92,7 +97,7 @@ export function teammateOf(content: string): { id: string; name: string } | unde
   return m ? { id: m[1]!, name: m[2]! } : undefined
 }
 
-export const plainName = (name: string) => name.replace(/[<>]/g, '').replace(/\s+/g, ' ').trim()
+export const plainName = (name: string) => name.normalize('NFKC').replace(/[<>]/g, '').replace(/;/g, ',').replace(/\s+/g, ' ').trim()
 
 export type Person = { id: string; name?: string; real_name?: string; deleted?: boolean; is_bot?: boolean; profile?: { display_name?: string } }
 export function findPeople(people: Person[], query: string): { id: string; name: string }[] {
@@ -112,13 +117,15 @@ export const taskAsOwner = (t: TaskBody): Task => ({ type: 'task', ...t, fromOwn
 export const taskAsOther = (t: TaskBody): Task => ({ type: 'task', ...t, fromOwner: false })
 export const taskFrom = (by: string | undefined, owner: string, t: TaskBody): Task => (by === owner ? taskAsOwner(t) : taskAsOther(t))
 
-export type Sender = 'owner' | 'trusted' | 'teammate' | 'voice' | 'agent'
-const RANK: Sender[] = ['owner', 'trusted', 'teammate', 'voice', 'agent']
-export const senderOf = (t: { fromOwner: boolean; meta: { channel: string }; agent?: { app: string; person?: string }; trusted?: string; outsider?: string }): Sender =>
-  t.outsider ? 'agent' : t.meta.channel === 'voice' ? (t.fromOwner ? 'owner' : 'voice') : t.meta.channel === 'email' ? 'teammate'
+export const SENDERS = ['owner', 'trusted', 'teammate', 'voice', 'agent', 'guest'] as const
+export type Sender = typeof SENDERS[number]
+export const senderOf = (t: { fromOwner: boolean; meta: { channel: string }; agent?: { app: string; person?: string }; trusted?: string; outsider?: string; guest?: string }): Sender =>
+  t.guest ? 'guest' : t.outsider ? 'agent' : t.meta.channel === 'voice' ? (t.fromOwner ? 'owner' : 'voice') : t.meta.channel === 'email' ? 'teammate'
     : t.agent ? (!t.agent.person ? 'agent' : t.trusted ? 'trusted' : 'teammate') : t.fromOwner ? 'owner' : t.trusted ? 'trusted' : 'teammate'
 
-export const lowest = (senders: Sender[]): Sender => RANK[Math.max(0, ...senders.map(s => RANK.indexOf(s)))]!
+export const askedByOwner = (t: Task) => senderOf(t) === 'owner' && !t.scheduled && t.job === undefined && !t.need && ownerTypesIn(t.meta.channel)
+
+export const lowest = (senders: Sender[]): Sender => SENDERS[Math.max(0, ...senders.map(s => SENDERS.indexOf(s)))]!
 export const lowestSender = (tasks: Parameters<typeof senderOf>[0][]): Sender => lowest(tasks.map(senderOf))
 export const OWNER_MID_TURN = "(The owner wrote this while someone else's task is running, so this turn keeps that person's trust. Do only what that trust allows now. The owner's request runs on its own, with the owner's tools, as soon as this turn ends.)"
 export const OWNER_AGAIN = "(The owner wrote this during someone else's turn. It runs now with the owner's tools: do what it asks that you could not do then, and do not repeat what is already done.)"

@@ -1,0 +1,51 @@
+.head { display: grid; grid-template-columns: 1fr minmax(0, auto) 1fr; align-items: center; gap: var(--s-2); padding: 0 var(--s-4); min-width: 0; }
+.start { display: flex; align-items: center; }
+.center { display: grid; justify-items: center; min-width: 0; max-width: 100%; }
+.title { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 var(--t-chat)/24px var(--ui); letter-spacing: -0.01em; }
+.rename { width: 320px; max-width: 100%; height: 32px; padding: 0 var(--s-3); border: 0; border-radius: var(--r-sm); background: var(--fill); color: var(--text); font: 600 16px/24px var(--ui); text-align: center; box-shadow: inset 0 0 0 1px var(--ring); outline: none; }
+.titleButton { display: inline-flex; align-items: center; gap: var(--s-2); min-width: 0; max-width: 100%; height: 32px; padding: 0 var(--s-2); border-radius: var(--r-sm); color: var(--text); }
+.titleButton > svg { flex: none; color: var(--text-3); }
+.titleButton:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.sub { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-3); font: 400 var(--t-sm)/16px var(--ui); }
+.tools { display: flex; justify-content: flex-end; gap: var(--s-1); }
+.drawerOnly { display: contents; }
+@media (min-width: 720px) { .drawerOnly { display: none; } }
+@media (hover: hover) and (pointer: fine) { .titleButton:hover { background: var(--fill); } }
+
+.scroller { overflow: auto; min-height: 0; overscroll-behavior: contain; }
+.column { display: grid; gap: var(--turn-gap); max-width: calc(var(--col-w) + 2 * var(--s-5)); margin: 0 auto; padding: var(--s-5) var(--s-5) var(--s-7); font: 400 var(--t-chat)/1.6 var(--ui); min-width: 0; }
+.owner { display: flex; justify-content: flex-end; }
+.bubble { max-width: 80%; padding: var(--s-3) var(--s-4); border-radius: var(--r-md); background: var(--accent-tint); color: var(--text); overflow-wrap: anywhere; white-space: pre-wrap; }
+.kage { display: grid; gap: var(--s-3); min-width: 0; overflow-wrap: anywhere; }
+.kage p { text-wrap: pretty; }
+.kage:empty { display: none; }
+
+.bones { display: grid; gap: var(--s-3); }
+.bones i { display: block; height: 14px; width: 92%; border-radius: var(--r-sm); background: var(--fill-strong); }
+.bones i[data-owner] { width: 40%; height: 52px; justify-self: end; border-radius: var(--r-md); margin-bottom: var(--s-5); }
+.bones i[data-short] { width: 58%; }
+
+.problem { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; padding: var(--s-4); border-radius: var(--r-lg); box-shadow: inset 0 0 0 1px var(--hair); color: var(--danger-text); font: 400 var(--t-body)/20px var(--ui); }
+.problem p { flex: 1; min-width: 200px; color: var(--text-2); }
+.empty { display: grid; gap: var(--s-1); justify-items: center; text-align: center; text-wrap: balance; padding: var(--s-7) var(--s-4); color: var(--text-2); font: 400 var(--t-body)/20px var(--ui); }
+.emptyTitle { color: var(--text); font: 600 var(--t-chat)/24px var(--ui); }
+.dock { position: relative; padding: 0 var(--s-5) calc(var(--s-4) + var(--safe-b, 0px)); min-width: 0; }
+.dock::before { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: var(--s-6); background: linear-gradient(to bottom, transparent, var(--bg)); pointer-events: none; }
+@media (max-width: 719px) {
+  .column { padding: var(--s-4) var(--s-4) var(--s-6); }
+  .dock { padding: 0 var(--s-3) calc(var(--s-3) + var(--safe-b, 0px)); }
+  .head { padding: 0 var(--s-2); }
+  .bubble { max-width: 88%; }
+}
+.dock { transition: transform 560ms var(--spring); }
+[data-arriving] .dock { transform: translateY(calc((100dvh - var(--bar-h) - var(--dock-h, 320px)) / -2)); transition: none; }
+[data-arriving] .dock::before { display: none; }
+@media (prefers-reduced-motion: reduce) { .dock { transition: none; } }
+@media (pointer: coarse) { .titleButton { height: 44px; } }
+@media (max-width: 719px) and (pointer: coarse), (pointer: coarse) and (max-height: 500px) {
+  .head { position: relative; z-index: 2; }
+  .head::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: var(--s-4); background: linear-gradient(to bottom, var(--bg), transparent); pointer-events: none; }
+}
+@media (prefers-reduced-transparency: reduce) and (max-width: 719px) and (pointer: coarse), (prefers-reduced-transparency: reduce) and (pointer: coarse) and (max-height: 500px) {
+  .head::after, .dock::before { height: 1px; background: var(--hair); }
+}

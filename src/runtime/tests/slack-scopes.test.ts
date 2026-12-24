@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { addScopes, authTest, checkScopes } from '../slack-scopes.ts'
+import { addScopes, authTest, checkScopes, checkSlackToken } from '../slack-scopes.ts'
 
 const reply = (scopes: string | null, body: object = { ok: true, bot_id: 'B1', team_id: 'T1' }) => async () =>
   new Response(JSON.stringify(body), { headers: scopes === null ? {} : { 'x-oauth-scopes': scopes } })
@@ -45,4 +45,16 @@ test('addScopes passes on why Slack refused the update', async () => {
 })
 test('a network failure is an error, not a throw', async () => {
   assert.deepEqual(await addScopes('cfg', 'A1', { bot: [], user: ['c'] }, (async () => { throw new Error('down') }) as any), { ok: false, error: 'network' })
+})
+
+test('a pasted token is asked about at Slack: refused, unreachable and accepted read differently', async () => {
+  const asked: string[] = []
+  const slack = (body: object) => (async (url: string) => { asked.push(url.split('/').at(-1)!); return new Response(JSON.stringify(body)) }) as unknown as typeof fetch
+  assert.deepEqual(await checkSlackToken('xoxb-1', 'bot', slack({ ok: true, team_id: 'T1' })), { verdict: 'ok', team: 'T1' })
+  assert.deepEqual(await checkSlackToken('xapp-1', 'app', slack({ ok: true })), { verdict: 'ok' })
+  assert.deepEqual(asked, ['auth.test', 'apps.connections.open'])
+  assert.deepEqual(await checkSlackToken('xoxp-1', 'user', slack({ ok: false, error: 'invalid_auth' })), { verdict: 'auth', error: 'invalid_auth' })
+  assert.deepEqual(await checkSlackToken('xapp-1', 'app', slack({ ok: false, error: 'missing_scope' })), { verdict: 'auth', error: 'missing_scope' })
+  assert.deepEqual(await checkSlackToken('xoxb-1', 'bot', slack({ ok: false, error: 'ratelimited' })), { verdict: 'offline' })
+  assert.deepEqual(await checkSlackToken('xoxb-1', 'bot', (async () => { throw new Error('down') }) as unknown as typeof fetch), { verdict: 'offline' })
 })
