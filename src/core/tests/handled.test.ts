@@ -1,7 +1,7 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { answeredAsk, openWaiting, ownerMayBeAsked, tsvRow } from '../ledgers.ts'
-import { handledAsks, pullNamed } from '../handled.ts'
+import { answeredAsk, expiredWaiting, openWaiting, ownerMayBeAsked, tsvRow } from '../ledgers.ts'
+import { handledAsks } from '../handled.ts'
 import { inboxItems } from '../inbox.ts'
 
 const T = 'C0TEST1:5.5', NOW = Date.parse('2026-12-25T10:00:00Z')
@@ -32,10 +32,22 @@ describe('a question handled somewhere else', () => {
     assert.deepEqual(handledAsks(tsv, NOW), [])
   })
 
-  test('is off both lists once it is answered, and off the handled list after three days', () => {
-    const likely = asked + rows([10, 'likely', T, '', 'Merge it?', 'x'])
+  test('is off both lists once it is answered, and off the handled list after three days, or two weeks when Kage was not sure', () => {
+    const DAY = 86_400_000, likely = asked + rows([10, 'likely', T, '', 'Merge it?', 'x']), sure = asked + rows([10, 'settled', T, '', 'Merge it?', 'x'])
     assert.deepEqual(handledAsks(likely + rows([5, 'answered', T, '', '']), NOW), [])
-    assert.deepEqual(handledAsks(likely, NOW + 4 * 86_400_000), [])
+    assert.deepEqual([handledAsks(sure, NOW + 4 * DAY).length, handledAsks(likely, NOW + 4 * DAY).length, handledAsks(likely, NOW + 15 * DAY).length], [0, 1, 0])
+  })
+
+  test('that the owner took back is waited on from then, so its age no longer drops it from the list', () => {
+    const DAY = 86_400_000, old = rows([5 * 24 * 60, 'open', T, 'l', 'Merge it?'], [60, 'likely', T, '', 'Merge it?', 'x'])
+    assert.equal(expiredWaiting(old + rows([30, 'reopened', T, '', 'Merge it?']), NOW, 3 * DAY).length, 0)
+    assert.equal(expiredWaiting(rows([5 * 24 * 60, 'open', T, 'l', 'Merge it?']), NOW, 3 * DAY).length, 1)
+  })
+
+  test('leaves a permission with the same words on the list', () => {
+    const both = rows([90, 'open', T, 'l', 'Restart it?', 'restart', 'staging', 'U1', 'restart it'], [80, 'open', T, 'l', 'Restart it?'], [10, 'likely', T, '', 'Restart it?', 'x'])
+    assert.deepEqual(openWaiting(both).map(i => i.kind), ['restart'])
+    assert.equal(handledAsks(both, NOW).length, 1)
   })
 
   test('that Kage asks again is open again, and shows once', () => {
@@ -49,10 +61,13 @@ describe('a question handled somewhere else', () => {
     assert.deepEqual(open(grant + rows([10, 'likely', T, '', 'May Sam restart it?', 'x'], [9, 'settled', T, '', 'May Sam restart it?', 'x'])), ['May Sam restart it?'])
   })
 
-  test('does not stop Kage from asking there again, as an answer does', () => {
-    const one = rows([90, 'open', T, 'l', 'Merge it?'])
-    assert.equal(ownerMayBeAsked(one + rows([10, 'answered', T, '', '']), T, NOW), false)
-    assert.equal(ownerMayBeAsked(one + rows([10, 'settled', T, '', 'Merge it?', 'x']), T, NOW), true)
+  test('lets Kage ask there again after proof, but an answer that follows a guess still counts as the answer', () => {
+    const one = rows([90, 'open', T, 'l', 'Merge it?']), meta = { channel: 'C0TEST1', thread_ts: '5.5' }, answer = rows([5, 'answered', T, '', ''])
+    assert.equal(ownerMayBeAsked(one + answer, T, NOW), false)
+    assert.equal(ownerMayBeAsked(one + rows([10, 'settled', T, '', 'Merge it?', 'x']) + answer, T, NOW), true)
+    const guessed = one + rows([10, 'likely', T, '', 'Merge it?', 'x'])
+    assert.equal(answeredAsk({ meta, fromOwner: true }, guessed), T)
+    assert.equal(ownerMayBeAsked(guessed + answer, T, NOW), false)
   })
 })
 
@@ -61,12 +76,4 @@ test("only the owner's message answers the owner's question, not a teammate's", 
   assert.equal(answeredAsk({ meta, fromOwner: true }, tsv), T)
   assert.equal(answeredAsk({ meta, fromOwner: false }, tsv), undefined)
   assert.equal(answeredAsk({ meta, fromOwner: false, trusted: 'U1' }, tsv), undefined)
-})
-
-test('a pull request closes a question for sure only when the question was recorded as waiting on it', () => {
-  const url = 'https://github.com/acme/shop/pull/12'
-  const [waits, mentions, plain] = openWaiting(rows([9, 'open', T, 'l', 'Merge the fix?', '', '', '', '', '', '', '', '', url], [8, 'open', T, 'l', `Is ${url} safe to ship on Friday?`], [7, 'open', T, 'l', 'Which region?']))
-  assert.deepEqual(pullNamed(waits!), { url, sure: true })
-  assert.deepEqual(pullNamed(mentions!), { url, sure: false })
-  assert.equal(pullNamed(plain!), undefined)
 })

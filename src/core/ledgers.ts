@@ -7,7 +7,7 @@ import { tsAfter } from './thread-delta.ts'
 
 export const tsvRow = (cells: (string | undefined)[]) => cells.map(c => (c ?? '').replace(/[\t\r\n]+/g, ' ')).join('\t') + '\n'
 
-type Waiting = { when: string; thread: string; link: string; what: string; kind?: string; reach?: string; who?: string; would?: string; draft?: string; like?: string; options?: string[]; app?: true; pull?: string; takenBack?: true }
+type Waiting = { when: string; thread: string; link: string; what: string; kind?: string; reach?: string; who?: string; would?: string; draft?: string; like?: string; options?: string[]; app?: true; pull?: string; takenBack?: string }
 
 export function optionsOf(cell: string | undefined): string[] | undefined {
   if (!cell) return undefined
@@ -43,11 +43,11 @@ export function askState(tsv: string): { open: Waiting[]; handled: Handled[] } {
   const open = new Map<string, Waiting[]>(), handled = new Map<string, Handled[]>()
   const add = <T extends Waiting>(to: Map<string, T[]>, item: T) => void to.set(item.thread, [...(to.get(item.thread) ?? []), item])
   const setAside = (thread: string, what: string, why: string, sure: boolean, handledAt: string) => {
-    for (const item of (open.get(thread) ?? []).filter(i => i.what === what && !i.kind)) {
-      closeWaiting(open, thread, what)
-      closeWaiting(handled, thread, what)
-      add(handled, { ...item, why, sure, handledAt })
-    }
+    const asks = open.get(thread) ?? [], done = (i: Waiting) => i.what === what && !i.kind, item = asks.findLast(done)
+    if (!item) return
+    open.set(thread, asks.filter(i => !done(i)))
+    closeWaiting(handled, thread, what)
+    add(handled, { ...item, why, sure, handledAt })
   }
   for (const line of tsv.split('\n')) {
     const cells = line.split('\t'), [when = '', status, thread = '', , what = '', why = ''] = cells
@@ -56,7 +56,7 @@ export function askState(tsv: string): { open: Waiting[]; handled: Handled[] } {
     else if (status === 'reopened') {
       const back = handled.get(thread)?.find(i => i.what === what)
       closeWaiting(handled, thread, what)
-      if (back) { const { why: _why, sure: _sure, handledAt: _at, ...item } = back; add(open, { ...item, takenBack: true }) }
+      if (back) { const { why: _why, sure: _sure, handledAt: _at, ...item } = back; add(open, { ...item, takenBack: when }) }
     } else if (status === 'open') { closeWaiting(handled, thread, what); add(open, waitingFrom(cells)) }
   }
   return { open: [...open.values()].flat(), handled: [...handled.values()].flat() }
@@ -68,9 +68,14 @@ export function askThread(meta: { channel: string; thread_ts: string }, botDm?: 
   return meta.channel === 'mac' && meta.thread_ts === MAIN_CHAT && botDm ? `${botDm}:` : `${meta.channel}:${meta.thread_ts}`
 }
 
+function askedStill(tsv: string): Waiting[] {
+  const { open, handled } = askState(tsv)
+  return [...open, ...handled.filter(h => !h.sure)]
+}
+
 export function answeredAsk(m: Parameters<typeof senderOf>[0] & { meta: { channel: string; thread_ts: string }; scheduled?: boolean; oneAnswer?: true }, waitingTsv: string, botDm?: string): string | undefined {
   const thread = askThread(m.meta, botDm)
-  return senderOf(m) === 'owner' && !m.scheduled && !m.oneAnswer && openWaiting(waitingTsv).some(i => i.thread === thread) ? thread : undefined
+  return senderOf(m) === 'owner' && !m.scheduled && !m.oneAnswer && askedStill(waitingTsv).some(i => i.thread === thread) ? thread : undefined
 }
 
 export function waitingRows(tsv: string, placeOf: (key: string) => string) {
@@ -88,7 +93,7 @@ export function ownerMayBeAsked(tsv: string, thread: string, now: number, window
     if (key !== thread || from === 'app') continue
     if (status === 'open' || status === 'reopened') asked = true
     else if (status === 'answered' && asked && now - Date.parse(when) < windowMs) return false
-    else if (status === 'answered' || status === 'expired' || status === 'settled' || status === 'likely') asked = false
+    else if (status === 'answered' || status === 'expired' || status === 'settled') asked = false
   }
   return true
 }
@@ -133,7 +138,7 @@ export function askedFrom(tsv: string, dm: string, ts: string): string | undefin
 
 export function expiredWaiting(tsv: string, now: number, ageMs: number) {
   const open = openWaiting(tsv)
-  const fresh = new Set(open.filter(i => !(now - Date.parse(i.when) >= ageMs)).map(i => i.thread))
+  const fresh = new Set(open.filter(i => !(now - Date.parse(i.takenBack ?? i.when) >= ageMs)).map(i => i.thread))
   return open.filter(i => !fresh.has(i.thread))
 }
 

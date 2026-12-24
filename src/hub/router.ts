@@ -109,7 +109,6 @@ import { answersInThread } from '../core/blocks.ts'
 import { approvalPreview } from '../core/preview.ts'
 import { handledRows } from '../core/handled.ts'
 import { waitingUpkeep } from './waiting-upkeep.ts'
-import { approvalCardText } from '../runtime/approval-card.ts'
 import { answeredAsk, cardPosted, openWaiting, unanswered, waitingRows } from '../core/ledgers.ts'
 import { ghIssueLinks, ghWorkResults, issueReporter } from '../runtime/issue-report.ts'
 import { ownerJobs } from './owner-jobs.ts'
@@ -215,8 +214,7 @@ const appOpen = appPresence(), hands = appHands({ ask: q => askSocket(HUB.sock, 
 const appKeep = appKept({ channel: () => config.owner?.channel, present: appOpen.present, away: () => !!slack.afk?.away(), now: Date.now, open: id => [...deferred.open(Date.now()), ...live.open()].some(c => c.id === id), post: text => slack.notifyOwner(text, false), pending: { load: () => (store.load('app-kept-notes') ?? []) as { at: number; text: string }[], save: list => store.save('app-kept-notes', list.length ? list : undefined) },
   save: keepNote })
 appKeep.restore(config.owner?.channel !== 'app' || off ? [] : deferred.open(Date.now()).filter(c => !cardPosted(ledgers.text('posted'), c.id)).map(c => ({ id: c.id, post: async () => {
-  const r = await bot.chat.postMessage({ channel: slack.ids.botDm, text: approvalCardText({ tool: c.tool, where: 'kept for the app before a restart', description: '', preview: approvalPreview(c.tool, c.input) }) })
-  upkeep.keptCardPosted(c, slack.ids.botDm, r.ts!)
+  await upkeep.postKept({ id: c.id, tool: c.tool, preview: approvalPreview(c.tool, c.input) }, slack.ids.botDm, text => bot.chat.postMessage({ channel: slack.ids.botDm, text }))
 } })))
 const owner = ownerLine(profile, { pick: () => !off ? config.owner?.channel : config.owner?.channel === 'whatsapp' && waSay ? 'whatsapp' : 'app', slack: slack.notifyOwner, app: off ? { holds: () => true, keep: keepNote } : { holds: appKeep.holds, keep: appKeep.note }, ...waSay && { whatsapp: waSay }, onWhatsapp: text => { notes.add(text, Date.now()); ledgers.event(postEvent(`notice:${noticeOf(text)}`, 'owner', 'whatsapp')) } })
 void prefillOwnerProfile(profile, { user, ownerId: slack.ids.owner, whatsapp: waOn ? { url: wahaUrl(config.connectors?.whatsapp?.wahaUrl), key: secrets.waha!.WAHA_API_KEY! } : undefined })
