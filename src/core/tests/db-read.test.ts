@@ -1,6 +1,6 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readGate, readOnlyQuery, turnAskers } from '../db-read.ts'
+import { dbFailureReason, readGate, readOnlyQuery, turnAskers } from '../db-read.ts'
 import type { TrustLine } from '../trust.ts'
 
 const ok = (sql: string) => {
@@ -139,4 +139,18 @@ describe('who may read a named route', () => {
     assert.equal(readers({ meta: { channel: 'D0TEST1' } }, 'D0TEST1').reader, false)
     assert.equal(readers({ fromOwner: true, content: 'Task from Sam: x', meta: { channel: 'D0TEST1' } }, 'D0TEST1').reader, true)
   })
+})
+
+test('a failed read keeps why it failed, with connection strings, hosts, values and secrets taken out', () => {
+  assert.equal(dbFailureReason('ERROR:  relation "calls" does not exist\nLINE 2: select 1', 1), 'exit 1: ERROR:  relation [quote] does not exist')
+  const conn = dbFailureReason('psql: error: connection to server at "db.example.test" (10.1.2.3), port 5432 failed: Connection refused', 2)
+  assert.match(conn, /^exit 2: .*Connection refused$/)
+  assert.doesNotMatch(conn, /example|10\.1/)
+  for (const leak of ['postgres://sam:hunter2@db/app', 'PGPASSWORD=hunter2', "password='hunter2'", '--password hunter2', 'sam@bastion', 'hostname bastion', 'db.internal.test']) {
+    const why = dbFailureReason(`cannot connect with ${leak} today`, 2)
+    assert.doesNotMatch(why, /hunter2|bastion|internal|@db/, leak)
+    assert.match(why, /cannot connect/, leak)
+  }
+  assert.equal(dbFailureReason('', 3), 'exit 3')
+  assert.equal(dbFailureReason('token xoxb-1234567890-abcdefghij rejected', 1).includes('xoxb'), false)
 })

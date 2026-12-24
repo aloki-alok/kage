@@ -1,5 +1,7 @@
 import { isOffSlack, onlyOwnerSpeaks } from './conversations.ts'
 import { senderOf, teammateOf } from './gate.ts'
+import { scrub } from './issue-report.ts'
+import { findSecret } from './outbound.ts'
 import { decide, type TrustLine, type TrustMode } from './trust.ts'
 
 
@@ -32,6 +34,22 @@ function scan(sql: string): { code: string; run: string } | { refused: string } 
     } else keep(1, s => s)
   }
   return { code, run }
+}
+
+const CONNECTIONS: [RegExp, string][] = [
+  [/\b[a-z][\w+.-]*:\/\/\S+|\S+@\S+/gi, '[connection]'],
+  [/(\w*(password|passwd|pwd|secret|token|key|user|host|hostaddr|dbname|port)\w*\s*=\s*|--\w*(password|token|secret)\w*[= ])('[^']*'|"[^"]*"|\S+)/gi, '[connection]'],
+  [/\b(hostname|host)\s+(?!name\b)[^\s"']+/gi, '$1 [host]'],
+]
+const DOTTED_NAME = /\b[a-z0-9_-]+(\.[a-z0-9_-]+)+\b/gi
+
+export function dbFailureReason(stderr: string, code: unknown): string {
+  const lines = stderr.split('\n').map(l => l.trim()).filter(Boolean)
+  const line = lines.find(l => /^(ERROR|FATAL):/.test(l)) ?? lines[0]
+  if (!line) return `exit ${code}`
+  const clean = scrub(CONNECTIONS.reduce((t, [shape, to]) => t.replace(shape, to), line), []).replace(DOTTED_NAME, '[host]')
+  const secret = findSecret(clean)
+  return `exit ${code}: ${secret ? `the error line held a ${secret}` : clean.slice(0, 200)}`
 }
 
 export function readOnlyQuery(sql: string, maxRows: number): { sql: string } | { refused: string } {

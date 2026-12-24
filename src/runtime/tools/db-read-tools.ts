@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { readGate, readOnlyQuery, turnAskers } from '../../core/db-read.ts'
+import { dbFailureReason, readGate, readOnlyQuery, turnAskers } from '../../core/db-read.ts'
 import type { KageTool, Result, ToolContext } from '../kage-tools.ts'
 
 type Options = ToolContext['o']
@@ -68,7 +68,7 @@ function routedRead(c: ToolContext, db: Routes): KageTool {
       for (const step of verdict.steps ?? []) c.append('trust-steps', [key, step.who, 'prod-read', route, step.line])
       const started = Date.now()
       const ran = await runRead(command, sql, db.maxRows, undefined, queryError)
-      note(ran.rows, Date.now() - started, ran.outcome.startsWith('refused') ? 'refused' : ran.outcome.startsWith('failed') ? 'failed' : 'ok')
+      note(ran.rows, Date.now() - started, ran.outcome.startsWith('refused') ? 'refused' : ran.outcome)
       return ran.result
     },
   }
@@ -80,10 +80,14 @@ async function runRead(command: string, sql: string, maxRows: number, timeoutMs:
   const q = readOnlyQuery(sql, maxRows)
   if ('refused' in q) return { result: refusal(q.refused), rows: 0, outcome: `refused: ${q.refused}` }
   const timeout = timeoutMs ?? 30_000
-  const r = await new Promise<{ out: string; err?: string }>(res => execFile('/bin/sh', ['-c', `${command} "$1"`, 'db_read', q.sql],
+  const r = await new Promise<{ out: string; err?: string; reason?: string }>(res => execFile('/bin/sh', ['-c', `${command} "$1"`, 'db_read', q.sql],
     { timeout, maxBuffer: 4 << 20, encoding: 'utf8' },
-    (e, out, stderr) => res(e ? { out, err: (e as { killed?: boolean }).killed ? `the query took longer than ${timeout / 1000} s` : why(stderr, (e as { code?: unknown }).code).slice(0, 500) } : { out })))
-  if (r.err) return { result: { isError: true, text: `db_read failed: ${r.err}` }, rows: 0, outcome: `failed: ${r.err.split('\n')[0]}` }
+    (e, out, stderr) => {
+      if (!e) return res({ out })
+      const { killed, code } = e as { killed?: boolean; code?: unknown }, slow = killed && `the query took longer than ${timeout / 1000} s`
+      res({ out, err: slow || why(stderr, code).slice(0, 500), reason: slow || dbFailureReason(stderr, code) })
+    }))
+  if (r.err) return { result: { isError: true, text: `db_read failed: ${r.err}` }, rows: 0, outcome: `failed: ${r.reason}` }
   const rows = r.out.split('\n').filter(l => l.trim()).length
   const text = r.out.length > LIMIT ? `${r.out.slice(0, LIMIT)}\n(cut at ${LIMIT} characters: aggregate in SQL to see it all)` : r.out
   return { result: { text: `${text || '(no rows)'}${rows >= maxRows ? `\n(may be capped at ${maxRows} rows)` : ''}` }, rows, outcome: 'ok' }
