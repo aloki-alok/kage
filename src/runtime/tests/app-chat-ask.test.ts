@@ -119,15 +119,40 @@ describe('a question Kage asks in an app chat', () => {
     assert.deepEqual(s.cards().map(c => c.what).sort(), ['Deploy it too?', 'Pay the invoice?'])
   })
 
-  test('once the owner answered, the chat does not ask for them again that day, as a Slack thread does not', async () => {
+  test('an app chat asks again after the owner answered, the main chat too', async () => {
+    for (const chat of ['m1', 'dm']) {
+      const s = session()
+      s.say(chat)
+      await s.ask(chat, 'Which branch?')
+      s.say(chat)
+      await s.ask(chat, 'And the tag?')
+      assert.deepEqual(s.cards().map(c => c.what), ['And the tag?'])
+    }
+  })
+
+  test('the Slack DM still asks once a day, and an app question answered there does not count', async () => {
     const s = session()
-    s.say('m1')
-    await s.ask('m1', 'Which branch?')
-    s.say('m1')
-    const again = await s.ask('m1', 'And the tag?')
-    assert.equal(again.isError, undefined)
-    assert.match(again.text, /no card/)
-    assert.deepEqual(s.cards(), [])
+    s.say('dm')
+    await s.ask('dm', 'Which branch?')
+    s.say('dm')
+    s.slackSays(BOT_DM, '')
+    const first = await s.askInDm('Pay the invoice?')
+    assert.equal(first.isError, undefined, first.text)
+    s.slackSays(BOT_DM, '')
+    const again = await s.askInDm('Pay the other one?')
+    assert.match(again.text, /you already asked the owner once/)
+  })
+
+  test('an app question replaced by a newer one does not reopen the Slack limit', async () => {
+    const s = session()
+    s.slackSays(BOT_DM, '')
+    await s.askInDm('Pay the invoice?')
+    s.turnOnly('dm')
+    await s.ask('dm', 'Which branch?')
+    await s.ask('dm', 'Deploy it too?')
+    s.slackSays(BOT_DM, '')
+    const again = await s.askInDm('Pay the other one?')
+    assert.match(again.text, /you already asked the owner once/)
   })
 
   test('archiving the chat drops it', async () => {

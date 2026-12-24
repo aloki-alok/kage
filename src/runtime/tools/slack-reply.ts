@@ -126,7 +126,6 @@ function appReply(c: ToolContext, a: ReplyArgs): Result {
   const ask = a.waiting_on?.trim() === 'owner' ? a.waiting?.trim() : undefined
   if (!chat || !ask) return { text: IN_APP }
   const key = askThread({ channel: 'mac', thread_ts: chat }, c.o.botDm())
-  if (!ownerMayBeAsked(c.ledger('waiting'), key, Date.now())) return { text: `${IN_APP}, with no card: the owner already answered one question in this chat today` }
   if (alreadyWaiting(c, key, ask)) return { text: IN_APP }
   for (const old of openWaiting(c.ledger('waiting')).filter(i => i.thread === key && i.app)) c.append('waiting', appWaitingRow('expired', key, old.what))
   c.append('waiting', appWaitingRow('open', key, ask, offeredOptions(a)))

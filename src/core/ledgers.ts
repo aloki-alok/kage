@@ -61,8 +61,8 @@ const OWNER_ASK_ONCE_MS = 24 * 3600_000
 export function ownerMayBeAsked(tsv: string, thread: string, now: number, windowMs = OWNER_ASK_ONCE_MS): boolean {
   let asked = false
   for (const line of tsv.split('\n')) {
-    const [when = '', status, key = ''] = line.split('\t')
-    if (key !== thread) continue
+    const [when = '', status, key = '', , , , , , , , , , from] = line.split('\t')
+    if (key !== thread || from === 'app') continue
     if (status === 'open') asked = true
     else if (status === 'answered' && asked && now - Date.parse(when) < windowMs) return false
     else if (status === 'answered' || status === 'expired') asked = false
