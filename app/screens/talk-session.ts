@@ -74,7 +74,7 @@ export function startTalk(key: string, show: Show) {
   async function openMic() {
     await panelPainted();
     if (screen.over()) return;
-    const opened = await openSound({ onFrame: f => { if (!samplePlaying()) turns?.hear(f); }, onLost: () => end('The microphone went away. Start again when it is back.') });
+    const opened = await openSound({ onFrame: (f, voice) => { if (!samplePlaying()) turns?.hear(f, voice); }, onLost: () => end('The microphone went away. Start again when it is back.') });
     if (screen.over()) return void opened.close();
     sound = opened;
     return opened;

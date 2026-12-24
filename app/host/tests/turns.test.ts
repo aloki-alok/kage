@@ -44,6 +44,21 @@ test('steady noise that begins mid-talk opens at most one short turn, then speec
   assert.deepEqual(run([[0.002, 20], [0.03, 2000], [0.3, 5]]).at(-1), 'start')
 })
 
+test('a loud sound that is not a voice never starts a turn', () => {
+  const events: string[] = [], ears = listener({ onStart: () => events.push('start'), onEnd: () => events.push('end') })
+  for (let i = 0; i < 20; i++) ears.push(frame(0.2), false, 0.3)
+  assert.deepEqual(events, [])
+  for (let i = 0; i < 3; i++) ears.push(frame(0.2), false, 0.95)
+  assert.deepEqual(events, ['start'])
+})
+
+test('a turn ends when the voice stops, even with loud typing still going', () => {
+  const events: string[] = [], ears = listener({ onStart: () => events.push('start'), onEnd: () => events.push('end') })
+  for (let i = 0; i < 20; i++) ears.push(frame(0.2), false, 0.95)
+  for (let i = 0; i < 7; i++) ears.push(frame(i % 2 ? 0.2 : 0.1), false, 0.05)
+  assert.deepEqual(events, ['start', 'end'])
+})
+
 test('frames join in order', () => {
   assert.deepEqual([...joined([new Int16Array([1, 2]), new Int16Array([3])])], [1, 2, 3])
 })

@@ -2,6 +2,8 @@ const QUIET_FRAMES = 7;
 const LEAD_FRAMES = 6;
 const MAX_FRAMES = 1000;
 const LOWEST = 0.012;
+const VOICE = 0.8;
+const VOICE_GONE = 0.35;
 const STEADY_FRAMES = 50;
 const STEADY_SPREAD = 1.5;
 
@@ -26,11 +28,11 @@ export function listener({ onStart, onEnd }: { onStart: () => void; onEnd: (fram
     if (levels.length > STEADY_FRAMES) levels.shift();
     return levels.length === STEADY_FRAMES && Math.max(...levels) < Math.min(...levels) * STEADY_SPREAD;
   }
-  function push(frame: Int16Array, overKage: boolean): void {
+  function push(frame: Int16Array, overKage: boolean, voice = 1): void {
     const level = loudness(frame), open = Math.max(LOWEST, floor * 3.5) * (overKage ? 2 : 1);
     if (clip) {
       clip.push(frame);
-      quiet = level < open * 0.6 ? quiet + 1 : 0;
+      quiet = level < open * 0.6 || voice < VOICE_GONE ? quiet + 1 : 0;
       const noise = steady(level);
       if (noise) floor = level;
       if (!noise && quiet < QUIET_FRAMES && clip.length < MAX_FRAMES) return;
@@ -40,7 +42,7 @@ export function listener({ onStart, onEnd }: { onStart: () => void; onEnd: (fram
     }
     floor += (level - floor) * (level < floor ? 0.3 : 0.01);
     lead.push(frame);
-    loud = level > open ? loud + 1 : 0;
+    loud = level > open && voice > VOICE ? loud + 1 : 0;
     if (loud >= (overKage ? 5 : 3)) { clip = lead; quiet = 0; return onStart(); }
     if (lead.length > LEAD_FRAMES + loud) lead.shift();
   }
