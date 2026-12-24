@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { STILL_MS, keyed, pressed, released, see, type Place, type Seen } from '../still.ts'
+import { STILL_MS, keyed, pressed, released, see, seenAs, type Place, type Seen } from '../still.ts'
 
 const at = (y: number): Place => ({ x: 100, y, w: 300, h: 48 })
 
@@ -18,12 +18,21 @@ test('a button counts only after it has been still for the set time', () => {
   assert.ok(pressed(long.seen, long.now))
 })
 
-test('a move, a hidden moment, new words or a gap in watching start the time again', () => {
+test('the same place and words keep their time while nobody watches', () => {
+  const seen = watched(Array.from({ length: 40 }, () => at(200))).seen
+  assert.ok(pressed(see(seen, at(200), 'q\nYes', 5_000), 5_000))
+})
+
+test('two questions with the same words are two, and so is a changed detail', () => {
+  assert.notEqual(seenAs('k1', 'Allow once', 'Allow this command?', 'rm a'), seenAs('k2', 'Allow once', 'Allow this command?', 'rm a'))
+  assert.notEqual(seenAs('k1', 'Allow once', 'Allow this command?', 'rm a'), seenAs('k1', 'Allow once', 'Allow this command?', 'rm b'))
+})
+
+test('a move, a hidden moment or new words start the time again', () => {
   const calm = Array.from({ length: 40 }, () => at(200))
   for (const last of [at(148), undefined]) assert.equal(pressed(watched([...calm, last]).seen, 700), undefined)
   const seen = watched(calm).seen
   assert.equal(pressed(see(seen, at(200), 'another\nYes', 700), 700), undefined)
-  assert.equal(pressed(see(seen, at(200), 'q\nYes', 5_000), 5_000), undefined)
 })
 
 test('slow drift is a move, and a pressed button that shrinks around its middle is not', () => {
@@ -59,19 +68,20 @@ function random(seed: number) {
   return (below: number) => { state = (Math.imul(state, 1664525) + 1013904223) >>> 0; return Math.floor((state / 2 ** 32) * below) }
 }
 
-type Card = { question: string; button: object }
+type Card = { id: string; question: string; detail: number; button: object }
 const ROW = 54, HIGH = 48
-const card = (n: number): Card => ({ question: `q${n}`, button: {} })
+const card = (n: number): Card => ({ id: `c${n}`, question: n % 2 ? 'Allow this command?' : 'Go ahead?', detail: 0, button: {} })
+const words = (c: Card) => seenAs(c.id, 'Yes', c.question, String(c.detail))
 
 function world(roll: (below: number) => number) {
   let cards = [card(0), card(1), card(2), card(3)], top = 100, made = 4, now = 0
-  const seen = new Map<object, Seen>(), frames: { at: number; cards: Card[]; top: number }[] = []
+  const seen = new Map<object, Seen>(), frames: { at: number; cards: Card[]; words: string[]; top: number }[] = []
   const placeOf = (i: number): Place => ({ x: 100, y: top + i * ROW + HIGH / 2, w: 300, h: HIGH })
-  const under = (y: number, list = cards, from = top) => list.find((_, i) => y >= from + i * ROW && y < from + i * ROW + HIGH)
+  const under = <T>(y: number, list: readonly T[], from = top) => list.find((_, i) => y >= from + i * ROW && y < from + i * ROW + HIGH)
   const paint = (wait: number) => {
     now += wait
-    frames.push({ at: now, cards: [...cards], top })
-    cards.forEach((c, i) => { const next = see(seen.get(c.button), placeOf(i), c.question, now); if (next) seen.set(c.button, next) })
+    frames.push({ at: now, cards: [...cards], words: cards.map(words), top })
+    cards.forEach((c, i) => { const next = see(seen.get(c.button), placeOf(i), words(c), now); if (next) seen.set(c.button, next) })
   }
   const moves = [
     () => { top += roll(200) - 100 },
@@ -79,15 +89,17 @@ function world(roll: (below: number) => number) {
     () => { cards = cards.filter((_, i) => i !== roll(cards.length)) },
     () => { cards.splice(roll(cards.length + 1), 0, card(made++)) },
     () => { cards = [...cards.slice(1), ...cards.slice(0, 1)] },
+    () => { const c = cards[roll(cards.length)]; if (c) c.detail++ },
   ]
   const move = () => moves[roll(moves.length)]?.()
   const live = (steps: number) => { for (let i = 0; i < steps; i++) { if (roll(30) === 0) move(); paint(roll(50) === 0 ? 100 + roll(400) : 16) } }
   return {
-    live, move, paint, under, frames,
+    live, move, paint, frames,
     time: () => now,
-    cards: () => cards,
-    press: (c: Card) => pressed(see(seen.get(c.button), placeOf(cards.indexOf(c)), c.question, now), now),
-    release: (down: Seen | undefined, c: Card) => released(down, placeOf(cards.indexOf(c)), c.question),
+    under: (y: number) => under(y, cards),
+    wordsUnder: (y: number, frame: (typeof frames)[number]) => under(y, frame.words, frame.top),
+    press: (c: Card) => pressed(see(seen.get(c.button), placeOf(cards.indexOf(c)), words(c), now), now),
+    release: (down: Seen | undefined, c: Card) => released(down, placeOf(cards.indexOf(c)), words(c)),
   }
 }
 
@@ -108,10 +120,10 @@ test(`over ${RUNS} random runs of moves and taps, no answer goes to a question t
     const lifted = w.under(y)
     if (lifted !== aimed || !w.release(down, lifted)) { refused++; continue }
     sent++
-    for (const frame of w.frames.filter(f => f.at >= touched - STILL_MS && f.at <= touched)) assert.equal(w.under(y, frame.cards, frame.top)?.question ?? aimed.question, aimed.question, `run ${run}`)
+    const answered = words(lifted)
+    for (const frame of w.frames.filter(f => f.at >= touched - STILL_MS && f.at <= touched)) assert.equal(w.wordsUnder(y, frame) ?? answered, answered, `run ${run}`)
     const before = w.frames.filter(f => f.at <= touched - STILL_MS).at(-1)
-    assert.ok(before, `run ${run} was accepted on a button newer than the set time`)
-    assert.ok(before.cards.includes(aimed), `run ${run}`)
+    assert.ok(before?.words.includes(answered), `run ${run} was accepted on a button newer than the set time`)
   }
   assert.ok(sent > RUNS / 10 && refused > RUNS / 20, `${sent} sent, ${refused} refused`)
 })
