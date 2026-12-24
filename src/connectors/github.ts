@@ -65,7 +65,7 @@ export function connectGithub(o: Options) {
     return took
   }
   const server = listen(githubRoute(o, run), o.port)
-  const stopLooking = o.missed ? missedEvents({ saved: o.saved, inbox: o.inbox, deliveries: o.missed, run }).start() : () => {}
+  const stopLooking = o.missed ? missedEvents({ saved: o.saved, inbox: o.inbox, deliveries: o.missed, run, relist: inst.relist }).start() : () => {}
   const replay = async (source: string, payload: string) => { const { type, body } = JSON.parse(payload); return run(type, body, source) }
   const comment = (key: string, text: string) => commentOn(o, st, key, text)
   const commentTagged = (key: string, text: string) => commentTaggedOn(o, st, key, text)
@@ -96,6 +96,7 @@ function installs(o: Options) {
     e => { log('github could not list the app installations', e); return false })
   let listed = refresh()
   return {
+    relist() { listed = refresh() },
     async retry() { if (!await listed) listed = refresh() },
     listed: () => listed,
     has: (id: number) => allowed.has(id),

@@ -31,7 +31,7 @@ const deliveriesIn = (json: string) => JSON.parse(json.replace(/"id":\s*(\d+)/g,
 export function appDeliveries(app: { id: number; key: string }, fetchFn: typeof fetch = fetch) {
   const get = async (url: string) => {
     const r = await fetchFn(url, { headers: { Authorization: `Bearer ${appJwt(app.id, app.key)}`, Accept: 'application/vnd.github+json' } })
-    if (!r.ok) throw new Error(`GitHub refused the app's token reading its deliveries (${r.status})`)
+    if (!r.ok) throw new GithubRefused(r.status, `GitHub refused to show the app's deliveries (${r.status})`)
     return r
   }
   return {
