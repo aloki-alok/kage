@@ -14,10 +14,10 @@ function makeSound(): Sound {
 }
 
 export function usePlayer(pace: number) {
-  const sound = useRef<Sound>(undefined), turn = useRef(0);
+  const sound = useRef<Sound>(undefined), turn = useRef(0), speed = useRef(pace);
   const [playing, setPlaying] = useState<string>();
   useEffect(() => () => { sound.current?.audio.pause(); void sound.current?.room.close(); sound.current = undefined; }, []);
-  useEffect(() => { if (sound.current) sound.current.audio.playbackRate = pace; }, [pace]);
+  useEffect(() => { speed.current = pace; if (sound.current) sound.current.audio.playbackRate = pace; }, [pace]);
   const stop = useCallback(() => { turn.current += 1; sound.current?.audio.pause(); setPlaying(undefined); }, []);
   const play = useCallback(async (names: readonly string[], onEach?: (at: number) => void) => {
     const mine = ++turn.current, { audio, room } = sound.current ??= makeSound();
@@ -28,7 +28,7 @@ export function usePlayer(pace: number) {
       setPlaying(name);
       onEach?.(at);
       audio.src = file;
-      audio.playbackRate = pace;
+      audio.playbackRate = speed.current;
       const over = new Promise(done => { audio.onended = done; audio.onerror = done; });
       try { await audio.play(); }
       catch (problem) { console.debug('The sample stopped early', problem); if (turn.current !== mine) return; break; }
@@ -37,7 +37,7 @@ export function usePlayer(pace: number) {
       await new Promise(done => setTimeout(done, 260));
     }
     if (turn.current === mine) setPlaying(undefined);
-  }, [pace]);
+  }, []);
   const level = useCallback(() => {
     const now = sound.current;
     if (!now || now.audio.paused) return 0;

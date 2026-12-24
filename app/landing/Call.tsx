@@ -41,8 +41,8 @@ export function Call() {
       <div className={styles.words}>
         <Title>Talk to it out loud</Title>
         <p>Press the phone in any chat and speak. Cut in, change your mind, or type while you talk. The work starts while you are still on the call.</p>
-        <Button tone="primary" size="large" className={`${styles.go} ${styles.hearCall}`} onClick={call}>{calling ? 'Stop the call' : 'Hear a real call'}</Button>
-        <p className={styles.small}>These voices run free on your own Linux computer with an NVIDIA card. Without one, Kage uses your Mac’s voice. Calls need macOS 26.</p>
+        <Button tone="primary" size="large" className={`${styles.go} ${styles.hearCall}`} onClick={call}>{calling ? 'Stop the call' : 'Hear a sample call'}</Button>
+        <p className={styles.small}>These voices run free on your own Linux computer with an NVIDIA card. Without one, Kage uses your Mac’s voice. Calls need macOS 26 and Apple’s free command line tools.</p>
       </div>
       <div className={styles.talk}>
         <div className={styles.call} data-cast="40" data-round="26">

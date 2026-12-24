@@ -21,7 +21,7 @@ export function Setup() {
       <div className={styles.install}>
         <div className={styles.words}>
           <Title>Have it running by morning</Title>
-          <p>The Mac app comes with Kage inside. Open it, sign in to Claude, and give Kage its first job. No terminal needed.</p>
+          <p>The Mac app comes with Kage inside. Open it, sign in to Claude, and give Kage its first job. You don’t need a terminal to set it up.</p>
           <div className={styles.get}>{phone ? <GetKage /> : <DownloadMac />}</div>
         </div>
         <Installer />

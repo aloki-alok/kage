@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url'
 const app = resolve(import.meta.dirname, '../../app'), pages = resolve(process.argv[2] ?? 'pages')
 const packages = createRequire(join(app, 'package.json'))
 const load = name => import(pathToFileURL(packages.resolve(name)).href)
+Object.defineProperty(globalThis, 'navigator', { value: { platform: 'MacIntel', userAgent: '' } })
 globalThis.matchMedia ??= () => ({ matches: false, addEventListener() {}, removeEventListener() {} })
 const { build, createServer } = await import(pathToFileURL(join(app, 'node_modules/vite/dist/node/index.js')).href)
 const { createElement } = (await load('react')).default, { renderToString } = (await load('react-dom/server')).default
@@ -23,7 +24,7 @@ const words = renderToString(createElement(Landing)).replace(/\/landing\/media\/
 await server.close()
 
 const facts = [
-  { '@context': 'https://schema.org', '@type': 'SoftwareApplication', name: 'Kage', description: 'Your own Claude Code, reachable from Slack, a call, email or the Kage app. It works on your computer and asks before anything it cannot undo.', applicationCategory: 'DeveloperApplication', operatingSystem: 'macOS, Linux', url: 'https://aloki-alok.github.io/kage/', codeRepository: 'https://github.com/aloki-alok/kage', license: 'https://polyformproject.org/licenses/noncommercial/1.0.0' },
+  { '@context': 'https://schema.org', '@type': 'SoftwareApplication', name: 'Kage', description: 'Your own Claude Code, reachable from Slack, a call, email or the Kage app. It works on your computer and stops for your yes before a risky step.', applicationCategory: 'DeveloperApplication', operatingSystem: 'macOS, Linux', url: 'https://aloki-alok.github.io/kage/', codeRepository: 'https://github.com/aloki-alok/kage', license: 'https://polyformproject.org/licenses/noncommercial/1.0.0' },
   { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: QUESTIONS.map(([name, text]) => ({ '@type': 'Question', name, acceptedAnswer: { '@type': 'Answer', text } })) },
 ].map(fact => `<script type="application/ld+json">${JSON.stringify(fact).replaceAll('<', '\\u003c')}</script>`).join('\n')
 

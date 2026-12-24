@@ -14,10 +14,10 @@ export const STEPS: readonly StepItem[] = [
 export const LIVE = ['Reading the 14:05 deploy', 'Searching the code', 'Changing 3 files', 'Running the checkout tests'] as const;
 
 export type Answer = 'Merge it' | 'Not yet';
-type State = { heard: number; step: number; words: number; asked: boolean; answer?: Answer };
-type Beat = 'hear' | 'step' | 'word' | 'ask' | 'skip' | 'again' | Answer;
+type State = { heard: number; step: number; words: number; asked: boolean; hushed: boolean; answer?: Answer };
+type Beat = 'hear' | 'step' | 'word' | 'ask' | 'hush' | 'skip' | 'again' | Answer;
 const ASK_WORDS = ASK.split(' '), FOUND_WORDS = FOUND.split(' ');
-const START: State = { heard: 0, step: -1, words: 0, asked: false };
+const START: State = { heard: 0, step: -1, words: 0, asked: false, hushed: false };
 
 function next(task: State, beat: Beat): State {
   switch (beat) {
@@ -25,9 +25,10 @@ function next(task: State, beat: Beat): State {
     case 'step': return { ...task, step: task.step + 1 };
     case 'word': return { ...task, words: task.words + 1 };
     case 'ask': return { ...task, asked: true };
+    case 'hush': return { ...task, hushed: true };
     case 'again': return START;
-    case 'skip': return { heard: ASK_WORDS.length, step: STEPS.length, words: FOUND_WORDS.length, asked: true };
-    case 'Merge it': case 'Not yet': return { ...task, answer: beat };
+    case 'skip': return { heard: ASK_WORDS.length, step: STEPS.length, words: FOUND_WORDS.length, asked: true, hushed: true };
+    case 'Merge it': case 'Not yet': return { ...task, answer: beat, hushed: false };
   }
 }
 
@@ -35,17 +36,22 @@ function upcoming(task: State): [Beat, number] | undefined {
   if (task.heard < ASK_WORDS.length) return ['hear', task.heard ? 210 : 1300];
   if (task.step < STEPS.length) return ['step', task.step < 0 ? 700 : 1300];
   if (task.words < FOUND_WORDS.length) return ['word', 45];
-  return task.asked ? undefined : ['ask', 350];
+  if (!task.asked) return ['ask', 350];
+  return task.hushed ? undefined : ['hush', 3200];
 }
 
-function spoken(task: State): { phase: TalkPhase; words?: TalkWords } {
-  const kage = (text: string) => ({ who: 'kage' as const, text });
-  if (!task.heard) return { phase: 'listening' };
-  if (task.step < 0) return { phase: 'hearing', words: { who: 'you', text: ASK_WORDS.slice(0, task.heard).join(' ') } };
-  if (task.step < 2) return { phase: 'speaking', words: kage('On it. I am reading the deploy first.') };
-  if (!task.asked) return { phase: 'speaking', words: kage('Found it. Three places still read the old name, so I am fixing them now.') };
-  if (!task.answer) return { phase: 'speaking', words: kage('It is fixed and the tests pass. Shall I merge it?') };
-  return { phase: 'speaking', words: kage(task.answer === 'Merge it' ? 'Merged. I will keep an eye on checkout.' : 'Okay, I will hold it until you say so.') };
+const kage = (text: string): TalkWords => ({ who: 'kage', text });
+
+function spoken(task: State): { phase: TalkPhase; lines: readonly TalkWords[] } {
+  const told = task.step >= 0;
+  const lines: TalkWords[] = [
+    ...task.heard ? [{ who: 'you' as const, text: ASK_WORDS.slice(0, task.heard).join(' ') }] : [],
+    ...told ? [kage('On it. I am reading the deploy first.')] : [],
+    ...task.step >= 2 ? [kage('Found it. Three places still read the old name, so I am fixing them now.')] : [],
+    ...task.asked ? [kage('It is fixed and the tests pass. Shall I merge it?')] : [],
+    ...task.answer ? [kage(task.answer === 'Merge it' ? 'Merged. I will keep an eye on checkout.' : 'Okay, I will hold it until you say so.')] : [],
+  ];
+  return { lines, phase: !task.heard || task.hushed ? 'listening' : told ? 'speaking' : 'hearing' };
 }
 
 export type Task = State & { found: string; talk: ReturnType<typeof spoken>; reply: (answer: Answer) => void; again: () => void };

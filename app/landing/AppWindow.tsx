@@ -1,12 +1,10 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { KageAvatar } from '../design/Avatar.tsx';
-import { IconButton } from '../design/Button.tsx';
 import { Markdown } from '../design/Chat.tsx';
 import { ChatList } from '../design/ChatList.tsx';
 import { Composer } from '../design/Composer.tsx';
 import { DecisionStack } from '../design/Decision.tsx';
 import { Frame } from '../design/Frame.tsx';
-import { Icon } from '../design/Icon.tsx';
 import { HomeTile, OwnerRow, type ListRowData } from '../design/ListRow.tsx';
 import { StepsLine } from '../design/Steps.tsx';
 import { ChatHead, Column, ComposerDock, KageTurn, OwnerTurn } from '../design/Thread.tsx';
@@ -83,11 +81,11 @@ export function AppWindow({ task, onCall }: { task: Task; onCall: (() => void) |
   useNewestInView(box, chat ? '' : `${task.step} ${task.words >> 3} ${task.asked} ${task.answer} ${said.length}`);
   const send = () => { if (draft.trim()) { setChat(undefined); setSaid([...said, draft.trim()]); setDraft(''); } };
   const home = <HomeTile mark={<KageAvatar size={48} radius={12} />} name="Kage" word="kage" count={waiting ? 1 : 0} countLabel="1 decision" current={!other} onSelect={goHome} />;
-  const foot = <OwnerRow name="Sam Rivera" note="Kage is on" onSettings={none} />;
+  const foot = <OwnerRow name="Sam Rivera" note="Kage is on" onSettings={() => { setChat(undefined); setSaid([...said, 'Open settings']); }} />;
   return (
     <div ref={box} className={styles.window} data-cast="15" data-round="18">
       <Frame side={<ChatList home={home} foot={foot} state={{ kind: 'ready', rows: ROWS }} empty="" current={chat} onSelect={setChat} onSearch={goHome} onNewChat={goHome} onRetry={none} />}>
-        <ChatHead title={other?.title ?? 'Kage'} tools={<IconButton label="More"><Icon name="dots" size={18} /></IconButton>} />
+        <ChatHead title={other?.title ?? 'Kage'} />
         <Column>
           {other ? <><OwnerTurn>{other.ask}</OwnerTurn><KageTurn><p>{other.answer}</p></KageTurn></> : <>{EARLIER.map(turn => <Turns key={turn.ask} {...turn} />)}{sent && <Work task={task} />}</>}
           {!other && said.map((text, i) => <Turns key={i} ask={text} answer={DEMO} />)}
