@@ -325,7 +325,7 @@ describe('one owner ask per thread', () => {
 
 test("a message into a thread answers that thread's open ask the moment it arrives, and a scheduled run never does", () => {
   const waiting = ['2026-11-29T10:00\topen\tC0TEST1:5.5\t\tMerge it?', '2026-11-29T10:01\topen\tC0TEST2:6.6\t\tDeploy?', '2026-11-29T10:02\tanswered\tC0TEST2:6.6\t\t'].join('\n')
-  const into = (channel: string, thread_ts: string, scheduled?: true) => ({ meta: { channel, thread_ts }, ...scheduled && { scheduled } })
+  const into = (channel: string, thread_ts: string, scheduled?: true) => ({ fromOwner: true, meta: { channel, thread_ts }, ...scheduled && { scheduled } })
   assert.equal(answeredAsk(into('C0TEST1', '5.5'), waiting), 'C0TEST1:5.5')
   assert.equal(answeredAsk(into('C0TEST1', '5.5', true), waiting), undefined)
   assert.equal(answeredAsk({ ...into('C0TEST1', '5.5'), oneAnswer: true }, waiting), undefined, 'a card answer closes its own question and no other')
@@ -335,8 +335,8 @@ test("a message into a thread answers that thread's open ask the moment it arriv
 
 test('an answer typed in the app main chat answers the open ask in the DM with Kage, and only there', () => {
   const waiting = '2026-11-29T10:00\topen\tD0TEST1:\t\tMerge it?'
-  const fromApp = { meta: { channel: 'mac', thread_ts: 'dm' } }
+  const fromApp = { fromOwner: true, meta: { channel: 'mac', thread_ts: 'dm' } }
   assert.equal(answeredAsk(fromApp, waiting, 'D0TEST1'), 'D0TEST1:')
-  assert.equal(answeredAsk({ meta: { channel: 'mac', thread_ts: 'm7' } }, waiting, 'D0TEST1'), undefined)
+  assert.equal(answeredAsk({ fromOwner: true, meta: { channel: 'mac', thread_ts: 'm7' } }, waiting, 'D0TEST1'), undefined)
   assert.equal(answeredAsk(fromApp, waiting, 'D0TEST2'), undefined)
 })

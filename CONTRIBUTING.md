@@ -95,6 +95,9 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | `src/hub/connector-key.ts` | Saves a key pasted in the app into `secrets.json`, for the fields `src/core/connect.ts` allows. |
 | `src/hub/option-save.ts` | Saves one setting from the app: a config key, a pasted secret, or a token Kage makes and shows once. It takes only the keys in `src/core/app-options.ts`. |
 | `src/hub/app-hands.ts` | Does an app action for a session over the same socket the app uses, and keeps the orders the app window follows. |
+| `src/hub/settle.ts` | Moves a question that waits on the owner to their Handled list: they replied in its thread, its pull request ended, or Kage found it done elsewhere. Only a merged pull request recorded on the question closes it for sure, and the owner can take any of them back. |
+| `src/hub/card-marks.ts` | Changes a posted approval card to what happened to it, wherever it was answered, and what a late answer is told. |
+| `src/hub/waiting-upkeep.ts` | Runs `settle.ts` and `card-marks.ts` in the hub: when they look, and where their edits go. |
 | `src/hub/updates.ts` | The hub's own code: the version it runs, the restart into newer code or changed settings, the auto-update to origin's stable tag, and the release the owner's hub makes. |
 | `src/hub/owner-digests.ts` | What the owner gets on a clock: the daily note (questions waiting a day, grants with no card) and the Monday retro. |
 | `src/hub/dreams.ts` | The nightly dreams: Kage's own over the day's threads, and each kagelet's over its runs. |
@@ -190,6 +193,7 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | `mentions.ts` | Who mentioned the owner in a channel Kage is in, and whether the owner posted in that thread since (`mentions` ledger): the daily note lists mentions left unanswered for 2 hours, up to 3 days old, once (#854). |
 | `promises.ts` | What the owner said they would do later: only their own words in a thread back one, the check a promise passes before the `promises` ledger keeps it, and the daily note's list of promises due that day (#855). |
 | `inbox.ts` | The owner's inbox: every open item waiting on him, newest first, with Kage's draft, the daily note's list, and `send N` and `skip N` from his DM. |
+| `handled.ts` | Questions handled without an answer: the owner's Handled list, and the pull request a question names or waits on. |
 | `ledgers.ts` | Reading the ledgers: questions waiting on the owner, what Kage posted, what turns cost, the daily note. |
 | `thread-answer.ts` | Cards in a thread: the owner's words there that answer its one open card (tagged, a bare yes or no counts; untagged, the words must name the step), and the line that shows a card in a thread the owner is in. |
 | `yes-words.ts` | The one reading of a typed yes, no or always: under a card (everyday words), said to Kage (tagged in a thread, so a bare yes), said in company (untagged, so the words must name the step), and the plain words that a saved yes needs. |
@@ -299,6 +303,8 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | `sdk-sessions.ts` | The default runner: an Agent SDK session per key, inside the hub. `src/runtime/tests/fake-sdk.ts` is the fake SDK its tests drive. |
 | `long-output.sh` | Every shell command an SDK session runs goes through it (`CLAUDE_CODE_SHELL_PREFIX`). Output past twice `harness.commandOutputChars` bytes shows only its start and end, with the path of a file that holds all of it, and the exit code stays the command's own. Permission rules still see the command as written. Claude Code starts MCP servers and hooks through the same prefix, so anything that is not a Bash tool call (which always ends in `&& pwd -P >| <file>`) runs untouched. |
 | `sdk-permissions.ts` | What a session on the Agent SDK may run: the tools that need no card, the owner's card (live in the turn, or deferred), a kagelet's grant, and the PreToolUse hook that runs the refusal chain in `src/runtime/path-guards.ts` and holds a kagelet's one-way shell step. |
+| `approval-card.ts` | The words of an approval card in Slack. |
+| `pull-state.ts` | Whether a GitHub pull request is open, closed or merged, read with the owner's `gh`. |
 | `sdk-stream.ts` | Reading one Agent SDK session's messages: the turn's state, a refusal or a hook that drops a prompt, a usage limit, each result and who the turn was for, and the restart that carries unread tasks into the next process. |
 | `owner-claude.ts` | The owner's own Claude Code setup as a lean session needs it (#506): the model and effort in `~/.claude/settings.json` and the user MCP servers in `~/.claude.json`, read when each session opens. |
 | `sdk-inbox.ts` | A session's input on the Agent SDK: the tasks waiting for its process, read as one stream. |

@@ -186,6 +186,21 @@ describe('a private ask from a Slack thread, with the app as the owner channel',
     assert.deepEqual(s.posts, [])
   })
 
+  test('keeps the pull request it waits on, and only when that is a pull request link', async () => {
+    const s = app(), url = 'https://github.com/acme/shop/pull/12'
+    s.slackSays('C1', '5.5')
+    await privately(s, 'Merge the fix?', { waits_on_pr: url })
+    assert.equal(openWaiting(s.ledgers.text('waiting'))[0]!.pull, url)
+    s.say('m1')
+    await s.ask('m1', 'Merge the other one?', { waits_on_pr: url, options: ['Yes', 'No'] })
+    const inChat = openWaiting(s.ledgers.text('waiting')).find(i => i.thread === 'mac:m1')!
+    assert.deepEqual([inChat.pull, inChat.options, inChat.app], [url, ['Yes', 'No'], true])
+    const other = app()
+    other.slackSays('C1', '5.5')
+    await privately(other, 'Merge the fix?', { waits_on_pr: 'the login one' })
+    assert.equal(openWaiting(other.ledgers.text('waiting'))[0]!.pull, undefined)
+  })
+
   test('keeps the Slack rules: only the owner is waited on, and they are asked once a day', async () => {
     const s = app()
     s.slackSays('C1', '5.5')

@@ -33,6 +33,20 @@ describe('the daily note drops a question nobody answered in time', () => {
     assert.doesNotMatch(s.notes[0]!.split('Waiting on you')[1]!.split('Dropped')[0]!, /Merge the old PR/)
     assert.deepEqual(openWaiting(s.ledgers.text('waiting')).map(i => i.what), ['Run the new check?'])
   })
+  test('a question handled since the last note is named with its reason, and one from before is not', async () => {
+    const dir = mkdtempSync(`${tmpdir()}/digests-`), notes: string[] = []
+    let at = '2026-11-08T01:00:00Z'
+    const ledgers = openLedgers(dir, () => at)
+    for (const [thread, what] of [['C1:1.1', 'Merge it?'], ['C2:2.2', 'Which region?'], ['C3:3.3', 'Old one?']]) ledgers.add('waiting', ['open', thread!, `l-${thread}`, what!])
+    ledgers.add('waiting', ['likely', 'C3:3.3', '', 'Old one?', 'You replied in the thread'])
+    at = '2026-11-10T01:00:00Z'
+    ledgers.add('waiting', ['settled', 'C1:1.1', '', 'Merge it?', 'The pull request was merged'])
+    ledgers.add('waiting', ['likely', 'C2:2.2', '', 'Which region?', 'You replied in the thread'])
+    await ownerDigests({ dir, ledgers, store: fakeStore(), placeOf: k => k, costTracked: false, expireHours: () => 72, notify: async t => { notes.push(t); return true } }).dailyNote(now)
+    assert.match(notes[0]!, /Merge it\? \(The pull request was merged\)/)
+    assert.match(notes[0]!, /Which region\? \(probably: You replied in the thread\)/)
+    assert.doesNotMatch(notes[0]!, /Old one/)
+  })
   test('a thread that asks again while the note posts stays open', async () => {
     const dir = mkdtempSync(`${tmpdir()}/digests-`)
     const ledgers = openLedgers(dir, () => '2026-11-06T00:00:00Z')

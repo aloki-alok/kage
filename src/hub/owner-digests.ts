@@ -1,5 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { dailyDue, expiredWaiting, grantsLine, heldLine } from '../core/ledgers.ts'
+import { handledAsks } from '../core/handled.ts'
 import { inboxItems, inboxNote } from '../core/inbox.ts'
 import { hourIn } from '../core/owner-profile.ts'
 import { appPromises, appShownRow, calendarDay, reminderZone, duePromises, promiseNote, shownRow } from '../core/promises.ts'
@@ -33,6 +34,7 @@ export function ownerDigests(o: { app?: PrivateNotes; dir: string; ledgers: Ledg
       if (!today) return
       const hours = o.expireHours(), tsv = o.ledgers.text('waiting')
       const expired = expiredWaiting(tsv, now, hours * 3600_000)
+      const handled = handledAsks(tsv, now, 24 * 3600_000).map(h => ({ ...h, what: `${h.what} (${h.sure ? '' : 'probably: '}${h.why})` }))
       const gone = new Set(expired.map(i => i.thread))
       const inbox = inboxItems(tsv).filter(i => !gone.has(i.thread)), waiting = inboxNote(inbox, o.placeOf)
       const promised = duePromises(o.ledgers.text('promises'), today), promises = promiseNote(promised, o.placeOf)
@@ -40,16 +42,16 @@ export function ownerDigests(o: { app?: PrivateNotes; dir: string; ledgers: Ledg
       const at = Date.parse(`${today}T05:00:00Z`)
       const noCard = grantsLine(o.ledgers.text('grants'), at - 24 * 3600_000, at)
       const released = heldLine([...o.ledgers.events(new Date(at - 24 * 3600_000).toISOString().slice(0, 10)), ...o.ledgers.events(today)], at - 24 * 3600_000, at)
-      const list = (title: string, items: typeof expired) => items.length ? [[`*${title} (${items.length})*`,
+      const list = (title: string, items: Pick<typeof expired[number], 'link' | 'what' | 'when'>[]) => items.length ? [[`*${title} (${items.length})*`,
         ...items.map(i => `• ${i.link ? `<${i.link}|${i.what}>` : i.what} (since ${i.when.slice(0, 10)})`)].join('\n')] : []
       const took = o.ledgers.text('trust-steps').split('\n').filter(Boolean).map(l => l.split('\t')).filter(([when = '']) => Date.parse(when) >= at - 24 * 3600_000 && Date.parse(when) < at).map(c => c.slice(1))
       const steps = receiptLine(took)
       const proposed = proposals(o.store.trustLines(), o.ledgers.text('trust-proposals'), now), propose = proposalLine(proposed)
       const login = await o.claudeLogin?.(), loginEnds = login && loginWarning(login, now)
-      const parts = [...loginEnds ? [loginEnds] : [], ...waiting ? [waiting] : [], ...promises ? [promises] : [], ...mentions ? [mentions] : [], ...list(`Dropped after ${hours} h. Reply in its thread if one still matters`, expired), ...noCard ? [noCard] : [], ...released ? [released] : [], ...steps ? [steps] : [], ...propose ? [propose] : []]
+      const parts = [...loginEnds ? [loginEnds] : [], ...waiting ? [waiting] : [], ...promises ? [promises] : [], ...mentions ? [mentions] : [], ...list('Handled with no answer from you. Reply in its thread if one still needs you', handled), ...list(`Dropped after ${hours} h. Reply in its thread if one still matters`, expired), ...noCard ? [noCard] : [], ...released ? [released] : [], ...steps ? [steps] : [], ...propose ? [propose] : []]
       const sent = !parts.length || await o.notify(parts.join('\n\n'))
       if (!sent) return
-      const held = [loginEnds && 'claude login', inbox.length && `${inbox.length} waiting`, promised.length && `${promised.length} promises`, unreplied.length && `${unreplied.length} mentions`, expired.length && `${expired.length} dropped`, noCard && 'grants', released && 'held releases', steps && `${took.length} steps`, propose && `${proposed.length} proposals`].filter(Boolean).join(', ')
+      const held = [loginEnds && 'claude login', inbox.length && `${inbox.length} waiting`, promised.length && `${promised.length} promises`, unreplied.length && `${unreplied.length} mentions`, expired.length && `${expired.length} dropped`, handled.length && `${handled.length} handled`, noCard && 'grants', released && 'held releases', steps && `${took.length} steps`, propose && `${proposed.length} proposals`].filter(Boolean).join(', ')
       o.ledgers.event({ kind: 'daily-note', who: 'hub', trace: '', detail: `${today} ${parts.length ? `sent: ${held}` : 'nothing to say'}` })
       const still = new Set(expiredWaiting(o.ledgers.text('waiting'), now, hours * 3600_000).map(i => i.thread))
       for (const thread of gone) if (still.has(thread)) o.ledgers.add('waiting', ['expired', thread, '', ''])

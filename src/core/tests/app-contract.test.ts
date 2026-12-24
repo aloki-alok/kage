@@ -58,6 +58,8 @@ test('an action takes only its own fields, each of the right type', () => {
   for (const body of [{ thread: 'C0TEST1:1.1', when: 'x', action: 'maybe' }, { when: 'x', action: 'send' }, { thread: 'C0TEST1:1.1', action: 'skip' }]) assert.equal(actionFields('inbox', body), undefined, JSON.stringify(body))
   assert.deepEqual(actionFields('inbox', { thread: 'C0TEST1:1.1', when: 'x', what: 'Which day?', action: 'answer', text: 'Monday', key: 'x' }), { thread: 'C0TEST1:1.1', when: 'x', what: 'Which day?', action: 'answer', text: 'Monday' })
   assert.equal(actionFields('inbox', { thread: 'C0TEST1:1.1', when: 'x', action: 'answer' }), undefined)
+  assert.deepEqual(actionFields('inbox', { thread: 'C0TEST1:1.1', when: 'x', what: 'Which day?', action: 'reopen', key: 'x' }), { thread: 'C0TEST1:1.1', when: 'x', what: 'Which day?', action: 'reopen' })
+  assert.equal(actionFields('inbox', { thread: 'C0TEST1:1.1', when: 'x', action: 'reopen' }), undefined, 'taking a question back names the question')
   assert.deepEqual(appRoute('POST', '/api/act/inbox', '127.0.0.1:1', 1), { kind: 'act', action: 'inbox' })
   assert.deepEqual(actionFields('kagelet', { name: 'dials', action: 'run', key: 'x' }), { name: 'dials', action: 'run' })
   for (const action of ['remove', 'revoke', 'unhold', 'tune']) assert.equal(actionFields('kagelet', { name: 'dials', action }), undefined, action)

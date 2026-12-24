@@ -34,7 +34,7 @@ const act = (action: AppAction, body: object) => phoneMay(route('POST', action =
 const ALLOWED: [AppAction, object][] = [
   ['tell', { key: 'app:1', text: 'hi' }], ['tell', { key: 'app:1', text: 'hi', refs: ['a/b.png'] }], ['discuss', { key: 'app:1', text: 'why' }],
   ['start', { text: 'new chat' }], ['end', { key: 'app:1', cut: true }], ['verdict', { id: 'c1', behavior: 'allow' }], ['verdict', { id: 'c1', behavior: 'deny' }],
-  ['inbox', { thread: 't', when: 'w', action: 'answer', text: 'yes' }], ['inbox', { thread: 't', when: 'w', action: 'send' }],
+  ['inbox', { thread: 't', when: 'w', action: 'answer', text: 'yes' }], ['inbox', { thread: 't', when: 'w', action: 'send' }], ['inbox', { thread: 't', when: 'w', what: 'q', action: 'reopen' }],
   ['away', { on: true, minutes: 30 }], ['away', { on: false }], ['job', { id: 'j', action: 'pause' }], ['job', { id: 'j', action: 'resume' }],
   ['kagelet', { name: 'k', action: 'pause' }], ['kagelet', { name: 'k', action: 'resume' }],
   ['thread', { key: 'app:1', action: 'rename', title: 'x' }], ['thread', { key: 'app:1', action: 'archive' }], ['thread', { key: 'app:1', action: 'pin' }],

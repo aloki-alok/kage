@@ -8,6 +8,7 @@ import type { OwnerNote } from './owner-notes.ts'
 import type { KageletInfo } from './app-details.ts'
 import type { ProbeArg } from './probe-jobs.ts'
 import { dirname, join } from 'node:path'
+import type { handledRows } from '../core/handled.ts'
 import type { waitingRows } from '../core/ledgers.ts'
 import type { LimitCounts, scheduleRows, threadRows } from '../core/board.ts'
 import type { ThreadAnswer } from './thread-meta.ts'
@@ -70,6 +71,7 @@ type Options = Replies & {
   threads?: () => ReturnType<typeof threadRows>
   orders?: () => AppOrder[]
   waiting?: () => ReturnType<typeof waitingRows>
+  handled?: () => ReturnType<typeof handledRows>
   jobRows?: () => { jobs: ReturnType<typeof scheduleRows>; kagelets: KageletRow[]; archivedKagelets?: KageletRow[] }
   connectors?: () => (Omit<ReturnType<typeof connectorRows>[number], 'name'> & { name: string })[]
   chat?: (key: string, at?: ChatCursor) => ({ session: string } & ChatPage) | { refused: string }
@@ -185,7 +187,7 @@ const COMMANDS: Record<string, Command> = {
   }),
   health: read(({ o }, c) => answer(c, 'health', { lines: o.health?.() ?? [], rows: o.healthRows?.() ?? [], ...o.runner && { runner: o.runner() } })),
   threads: read(({ o }, c) => answer(c, 'threads', { rows: o.threads?.() ?? [], ...o.orders && { orders: o.orders() } })),
-  waiting: read(({ o }, c) => answer(c, 'waiting', { rows: o.waiting?.() ?? [] })),
+  waiting: read(({ o }, c) => answer(c, 'waiting', { rows: o.waiting?.() ?? [], handled: o.handled?.() ?? [] })),
   jobs: read(({ o }, c) => answer(c, 'jobs', o.jobRows?.() ?? { jobs: [], kagelets: [] })),
   connectors: read(({ o }, c) => answer(c, 'connectors', { rows: o.connectors?.() ?? [] })),
   chat: owner(({ o }, c, m) => answer(c, 'chat', typeof m.key !== 'string' ? { refused: 'say which chat to read' }

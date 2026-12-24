@@ -16,6 +16,7 @@ function setup() {
   const kept = new Map<string, unknown>([['inbox', inboxItems(ledgers.text('waiting'))]])
   const posts: string[][] = [], told: unknown[][] = []
   const inbox = ownerInbox({
+    reopen: ({ what }) => ({ text: `Back: ${what}` }),
     store: { load: (k: string) => kept.get(k) } as unknown as Store, ledgers, placeOf: k => `#${k}`,
     post: async (channel, thread_ts, text) => { posts.push([channel, thread_ts, text]) },
     tell: (key, text, about) => { told.push([key, text, about]); return key === 'email:abc' ? { refused: 'tell works on Slack threads and Mac chats only for now' } : { ok: true } },
@@ -76,7 +77,7 @@ describe('send and skip work the inbox the note showed', () => {
   test('a post that fails puts the item back on the waiting list', async () => {
     const s = setup()
     const n = inboxItems(s.ledgers.text('waiting')).findIndex(i => i.thread === 'C1:2.2') + 1
-    const failing = ownerInbox({ store: { load: () => inboxItems(s.ledgers.text('waiting')) } as unknown as Store, ledgers: s.ledgers, placeOf: k => k, tell: () => ({ ok: true }), post: async () => { throw new Error('not_in_channel') } })
+    const failing = ownerInbox({ reopen: () => ({ text: '' }), store: { load: () => inboxItems(s.ledgers.text('waiting')) } as unknown as Store, ledgers: s.ledgers, placeOf: k => k, tell: () => ({ ok: true }), post: async () => { throw new Error('not_in_channel') } })
     assert.match(await failing.act({ action: 'send', n }), /Not posted: not_in_channel/)
     assert.equal(openWaiting(s.ledgers.text('waiting')).find(i => i.thread === 'C1:2.2')?.draft, 'Friday works if the build is green.')
   })
@@ -125,7 +126,7 @@ describe('send and skip work the inbox the note showed', () => {
 
   test('no note yet means nothing to act on', async () => {
     const s = setup()
-    const empty = ownerInbox({ store: { load: () => undefined } as unknown as Store, ledgers: s.ledgers, placeOf: k => k, tell: () => ({ ok: true }), post: async () => assert.fail('nothing is posted') })
+    const empty = ownerInbox({ reopen: () => ({ text: '' }), store: { load: () => undefined } as unknown as Store, ledgers: s.ledgers, placeOf: k => k, tell: () => ({ ok: true }), post: async () => assert.fail('nothing is posted') })
     assert.match(await empty.act({ action: 'send', n: 1 }), /no item 1/)
   })
 })

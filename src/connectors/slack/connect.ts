@@ -39,6 +39,7 @@ export type Hub = {
   deliver(c: Conversation, task: Task, place: string, lane?: Lane, by?: string): Delivery
   stop(c: Conversation, cut: boolean, by: string): string
   verdict(requestId: string, behavior: 'allow' | 'deny', always?: true): boolean
+  lateWords?(requestId: string): string | undefined
   status(): string
   heard(m: { chat: string; thread?: string; quoted: string }): void
   sent?(kind: string, channel: string): void
@@ -215,7 +216,7 @@ function control(k: Slack, m: SlackMessage, t: Control) {
   if (t.kind === 'verdict') {
     if (o.hub.verdict(t.request_id, t.behavior, t.always)) return void k.react(m.channel, m.ts, t.behavior === 'allow' ? 'white_check_mark' : 'x')
     log('no running session asked for', t.request_id)
-    return void underCard(`Request \`${t.request_id}\` is no longer waiting (its session ended or it was already answered). Tag the original thread again to redo it.`)
+    return void underCard(o.hub.lateWords?.(t.request_id) ?? `Request \`${t.request_id}\` is no longer waiting (its session ended or it was already answered). Tag the original thread again to redo it.`)
   }
   if (t.kind === 'card') return void underCard(`Reply \`yes\` or \`no\` here to answer this request.`)
   if (t.kind === 'inbox') {

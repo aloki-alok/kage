@@ -11,7 +11,7 @@ import { replyTool } from './slack-reply.ts'
 export function slackTools(c: ToolContext): KageTool[] {
   return [
     replyTool(c), editMessageTool(c), messagePeopleTool(c), sendFileTool(c), makeCanvasTool(c), editCanvasTool(c),
-    deleteMessageTool(c), waitingTool(c), logProdWriteTool(c),
+    deleteMessageTool(c), waitingTool(c), markHandledTool(c), logProdWriteTool(c),
     ...!c.name && !c.o.dreaming ? [postAsKageTool(c), postAsOwnerTool(c)] : [],
   ]
 }
@@ -83,6 +83,22 @@ function waitingTool({ ledger }: ToolContext): KageTool {
     async run() {
       const open = openWaiting(ledger('waiting'))
       return { text: open.length ? open.map(i => `${i.when} ${i.link} ${i.what}`).join('\n') : 'nothing is waiting' }
+    },
+  }
+}
+
+function markHandledTool(c: ToolContext): KageTool {
+  const { s, o } = c
+  return {
+    name: 'mark_handled',
+    description: 'Move an open question that waits on the owner to their Handled list, when what you read or did shows it no longer needs them (another thread finished it, someone else answered it). Not a guess from its age. The owner sees it as probably handled, with your reason, and can take it back.',
+    shape: {
+      channel: s.describe('channel attribute from the task tag'), thread_ts: s.describe('thread_ts attribute from the task tag'),
+      what: s.describe('the question, copied exactly from the waiting tool'), why: s.describe('one short plain line the owner reads: what shows it is handled ("Sam restarted it at 14:00")'),
+    },
+    async run(a) {
+      const said = o.markHandled?.({ what: String(a.what), why: String(a.why), from: `${a.channel}:${a.thread_ts}`, owner: c.ownerActs(a) }) ?? { refused: 'not available here' }
+      return 'refused' in said ? { isError: true, text: `refused: ${said.refused}` } : { text: said.text }
     },
   }
 }

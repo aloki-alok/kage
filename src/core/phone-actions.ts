@@ -12,7 +12,7 @@ export const PHONE_ACTIONS: Record<AppAction, Allowed | 'computer'> = {
   start: { text: 'any' },
   end: { key: 'any', cut: 'any' },
   verdict: { id: 'any', behavior: ['allow', 'deny'], always: [false] },
-  inbox: { thread: 'any', when: 'any', what: 'any', action: ['answer', 'send', 'skip'], text: 'any' },
+  inbox: { thread: 'any', when: 'any', what: 'any', action: ['answer', 'send', 'skip', 'reopen'], text: 'any' },
   away: { back: 'any', minutes: 'any', until: 'any', note: 'any' },
   job: { id: 'any', action: PAUSING },
   kagelet: { name: 'any', action: PAUSING },

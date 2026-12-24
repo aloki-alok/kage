@@ -178,7 +178,8 @@ test('a threads question gets the saved thread rows', async t => {
 
 test('a waiting question gets the open asks', async t => {
   const rows = [{ when: '2026-11-28T03:00:00.000Z', place: '#test', thread: 'C0TEST1:2.2', what: 'Ship it?', link: 'https://x.test/a' }]
-  assert.deepEqual(await askHub(t, 'waiting', { waiting: () => rows }), { type: 'waiting', rows })
+  const handled = [{ ...rows[0]!, why: 'You replied in the thread', sure: false, handledAt: '2026-11-28T04:00:00.000Z' }]
+  assert.deepEqual(await askHub(t, 'waiting', { waiting: () => rows, handled: () => handled }), { type: 'waiting', rows, handled })
 })
 
 test('a jobs question gets the schedules and kagelets', async t => {

@@ -1,12 +1,13 @@
 import { quotedLine } from './text.ts'
 import { MAIN_CHAT, isJobLane } from './conversations.ts'
 import type { KageEvent } from './events.ts'
+import { senderOf } from './gate.ts'
 import type { Task } from './task.ts'
 import { tsAfter } from './thread-delta.ts'
 
 export const tsvRow = (cells: (string | undefined)[]) => cells.map(c => (c ?? '').replace(/[\t\r\n]+/g, ' ')).join('\t') + '\n'
 
-type Waiting = { when: string; thread: string; link: string; what: string; kind?: string; reach?: string; who?: string; would?: string; draft?: string; like?: string; options?: string[]; app?: true }
+type Waiting = { when: string; thread: string; link: string; what: string; kind?: string; reach?: string; who?: string; would?: string; draft?: string; like?: string; options?: string[]; app?: true; pull?: string; takenBack?: true }
 
 export function optionsOf(cell: string | undefined): string[] | undefined {
   if (!cell) return undefined
@@ -17,7 +18,9 @@ export function optionsOf(cell: string | undefined): string[] | undefined {
   return options.every(o => o.length >= 1 && o.length <= 80) ? options : undefined
 }
 
-function closeWaiting(open: Map<string, Waiting[]>, thread: string, what: string) {
+type Handled = Waiting & { why: string; sure: boolean; handledAt: string }
+
+function closeWaiting<T extends Waiting>(open: Map<string, T[]>, thread: string, what: string) {
   const list = open.get(thread)
   if (!list) return
   if (!what) return open.delete(thread)
@@ -30,24 +33,44 @@ export function appWaitingRow(status: 'open' | 'expired', thread: string, what: 
   return [status, thread, '', what, '', '', '', '', '', '', offered ? JSON.stringify(offered) : '', 'app']
 }
 
-export function openWaiting(tsv: string): Waiting[] {
-  const open = new Map<string, Waiting[]>()
-  for (const line of tsv.split('\n')) {
-    const [when = '', status, thread = '', link = '', what = '', kind = '', reach = '', who = '', would = '', draft = '', like = '', offered = '', from = ''] = line.split('\t')
-    const options = optionsOf(offered)
-    if (status === 'answered' || status === 'expired' || status === 'sent') closeWaiting(open, thread, what)
-    else if (status === 'open') open.set(thread, [...(open.get(thread) ?? []), { when, thread, link: link === thread ? '' : link, what, ...kind && { kind, reach, who, would }, ...draft && { draft }, ...draft && like && { like }, ...options && { options }, ...from === 'app' && { app: true as const } }])
-  }
-  return [...open.values()].flat()
+function waitingFrom(cells: string[]): Waiting {
+  const [when = '', , thread = '', link = '', what = '', kind = '', reach = '', who = '', would = '', draft = '', like = '', offered = '', from = '', pull = ''] = cells
+  const options = optionsOf(offered)
+  return { when, thread, link: link === thread ? '' : link, what, ...kind && { kind, reach, who, would }, ...draft && { draft }, ...draft && like && { like }, ...options && { options }, ...from === 'app' && { app: true as const }, ...pull && { pull } }
 }
+
+export function askState(tsv: string): { open: Waiting[]; handled: Handled[] } {
+  const open = new Map<string, Waiting[]>(), handled = new Map<string, Handled[]>()
+  const add = <T extends Waiting>(to: Map<string, T[]>, item: T) => void to.set(item.thread, [...(to.get(item.thread) ?? []), item])
+  const setAside = (thread: string, what: string, why: string, sure: boolean, handledAt: string) => {
+    for (const item of (open.get(thread) ?? []).filter(i => i.what === what && !i.kind)) {
+      closeWaiting(open, thread, what)
+      closeWaiting(handled, thread, what)
+      add(handled, { ...item, why, sure, handledAt })
+    }
+  }
+  for (const line of tsv.split('\n')) {
+    const cells = line.split('\t'), [when = '', status, thread = '', , what = '', why = ''] = cells
+    if (status === 'answered' || status === 'expired' || status === 'sent') { closeWaiting(open, thread, what); closeWaiting(handled, thread, what) }
+    else if (status === 'settled' || status === 'likely') setAside(thread, what, why, status === 'settled', when)
+    else if (status === 'reopened') {
+      const back = handled.get(thread)?.find(i => i.what === what)
+      closeWaiting(handled, thread, what)
+      if (back) { const { why: _why, sure: _sure, handledAt: _at, ...item } = back; add(open, { ...item, takenBack: true }) }
+    } else if (status === 'open') { closeWaiting(handled, thread, what); add(open, waitingFrom(cells)) }
+  }
+  return { open: [...open.values()].flat(), handled: [...handled.values()].flat() }
+}
+
+export const openWaiting = (tsv: string): Waiting[] => askState(tsv).open
 
 export function askThread(meta: { channel: string; thread_ts: string }, botDm?: string): string {
   return meta.channel === 'mac' && meta.thread_ts === MAIN_CHAT && botDm ? `${botDm}:` : `${meta.channel}:${meta.thread_ts}`
 }
 
-export function answeredAsk(m: { meta: { channel: string; thread_ts: string }; scheduled?: boolean; oneAnswer?: true }, waitingTsv: string, botDm?: string): string | undefined {
+export function answeredAsk(m: Parameters<typeof senderOf>[0] & { meta: { channel: string; thread_ts: string }; scheduled?: boolean; oneAnswer?: true }, waitingTsv: string, botDm?: string): string | undefined {
   const thread = askThread(m.meta, botDm)
-  return !m.scheduled && !m.oneAnswer && openWaiting(waitingTsv).some(i => i.thread === thread) ? thread : undefined
+  return senderOf(m) === 'owner' && !m.scheduled && !m.oneAnswer && openWaiting(waitingTsv).some(i => i.thread === thread) ? thread : undefined
 }
 
 export function waitingRows(tsv: string, placeOf: (key: string) => string) {
@@ -63,9 +86,9 @@ export function ownerMayBeAsked(tsv: string, thread: string, now: number, window
   for (const line of tsv.split('\n')) {
     const [when = '', status, key = '', , , , , , , , , , from] = line.split('\t')
     if (key !== thread || from === 'app') continue
-    if (status === 'open') asked = true
+    if (status === 'open' || status === 'reopened') asked = true
     else if (status === 'answered' && asked && now - Date.parse(when) < windowMs) return false
-    else if (status === 'answered' || status === 'expired') asked = false
+    else if (status === 'answered' || status === 'expired' || status === 'settled' || status === 'likely') asked = false
   }
   return true
 }
