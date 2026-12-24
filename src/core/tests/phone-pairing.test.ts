@@ -244,3 +244,13 @@ test('a number shown just after a clock correction counts its 5 minutes from the
   c.look(10 * MIN)
   assert.equal(c.ask(10 * MIN - 1500).expiresAt, 15 * MIN)
 })
+
+test('Deny after Allow still stops the phone', () => {
+  const c = computer([123_456])
+  c.open()
+  const asked = c.ask()
+  const view = c.look()
+  c.allow('123456')
+  c.step({ kind: 'refuse', id: view.waiting[0]!.id }, 0)
+  assert.equal(c.claim(asked.secret).kind, 'refused')
+})
