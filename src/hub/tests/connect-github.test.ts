@@ -4,6 +4,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { connectorStates } from '../../core/connect.ts'
+import { namesTerminal } from '../../core/terminal-words.ts'
 import { readSettings } from '../../runtime/config-files.ts'
 import { githubSetup } from '../connect-github.ts'
 
@@ -34,14 +35,15 @@ function setup(o: { host?: string | undefined; login?: { login: string; id?: num
 test('without a public address the owner gets the steps, and no page opens', async () => {
   const t = setup({ host: undefined })
   const r = await t.setupFlow.start()
-  assert.ok('unsupported' in r && /kage tunnel on/.test(r.unsupported))
-  assert.equal(t.calls(), 0)
+  assert.ok('unsupported' in r && /Public address/.test(r.unsupported))
+  assert.deepEqual([t.calls(), t.routes, 'unsupported' in r && namesTerminal(r.unsupported)], [0, [], false])
 })
 
 test('without a GitHub account name the owner gets the steps', async () => {
   const t = setup({ login: undefined })
   const r = await t.setupFlow.start()
-  assert.ok('unsupported' in r && /gh auth login/.test(r.unsupported))
+  assert.ok('unsupported' in r && /GitHub username/.test(r.unsupported))
+  assert.equal('unsupported' in r && namesTerminal(r.unsupported), false)
 })
 
 test('connect returns the setup page, and the app is saved when GitHub hands it over', async () => {

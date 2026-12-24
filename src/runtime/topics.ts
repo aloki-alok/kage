@@ -24,6 +24,12 @@ export function topicReader(project: string) {
 }
 
 const identity = (s: string) => s
+const PREVIEW_MOST = 90
+function previewCut(line: string) {
+  const kept = line.slice(0, PREVIEW_MOST)
+  const half = /(?<![\w:]):[a-z0-9_+-]*$/.exec(kept)
+  return half && /^[a-z0-9_+-]*:/.test(line.slice(PREVIEW_MOST)) ? kept.slice(0, half.index).trimEnd() : kept
+}
 function tailReader<T>(project: string, maxBytes: number, pick: (entries: ReturnType<typeof chatEntries>) => T | undefined) {
   const seen = new Map<string, { size: number; value?: T }>()
   return (id: string): T | undefined => {
@@ -48,7 +54,7 @@ export function previewReader(project: string) {
     const refused = new Set(entries.flatMap(e => e.kind === 'result' && e.failed ? [e.of] : []))
     const last = entries.findLast(e => e.kind === 'reply' && !refused.has(e.id ?? '') || e.kind === 'note')
     if (!last || !('text' in last)) return undefined
-    const preview = last.text.split('\n')[0]!.trim().slice(0, 90)
+    const preview = previewCut(last.text.split('\n')[0]!.trim())
     const closing = entries.findLast(e => e.kind !== 'result')
     const replyAt = last.kind === 'reply' || last === closing ? last.at : 0
     return preview ? { preview, replyAt } : undefined

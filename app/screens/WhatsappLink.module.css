@@ -13,7 +13,7 @@
 .code img { width: 216px; height: 216px; image-rendering: pixelated; }
 .status { display: flex; align-items: center; gap: var(--s-2); font: 400 var(--t-body)/20px var(--ui); color: var(--text-2); min-height: 28px; }
 .problem { color: var(--orange-text); }
-.foot { display: flex; justify-content: flex-end; }
+.foot { display: flex; justify-content: flex-end; align-items: center; gap: var(--s-2); }
 
 @keyframes fade { from { opacity: 0; } }
 @keyframes appear { from { opacity: 0; scale: 0.97; } }

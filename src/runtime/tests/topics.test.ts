@@ -40,3 +40,16 @@ test('a session whose last step failed with nothing after it reads failed, and a
   assert.equal(failedOf('s3'), undefined)
   assert.equal(failedOf('missing'), undefined)
 })
+
+test('a preview cut to length never ends in half an emoji name', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kage-cut-'))
+  const previewOf = previewReader(dir)
+  const said = (id: string, text: string) => {
+    writeFileSync(join(dir, `${id}.jsonl`), ['{}', JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text }] } })].join('\n') + '\n')
+    return previewOf(id)?.preview
+  }
+  const pad = 'x'.repeat(84)
+  assert.equal(said('a', `${pad} :beetle: later`), pad)
+  assert.equal(said('b', `${'x'.repeat(78)} :beetle: later words`), `${'x'.repeat(78)} :beetle: la`)
+  assert.equal(said('c', `${'x'.repeat(86)} at:30 later words`), `${'x'.repeat(86)} at:`)
+})

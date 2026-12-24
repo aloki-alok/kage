@@ -1,6 +1,6 @@
-import { test } from 'node:test'
+import { test, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
-import { nextLink, pollLink, type Link } from '../whatsapp-link.ts'
+import { nextLink, pollLink, watchLink, type Link, type LinkEvent } from '../whatsapp-link.ts'
 
 const asking: Link = { phase: 'asking' }
 
@@ -29,4 +29,38 @@ test('polling asks the hub through the whatsapp-link action and turns a refusal 
     assert.deepEqual(urls, ['/api/act/whatsapp-link', '/api/act/whatsapp-link'])
     assert.deepEqual(bodies, ['{"opening":true}', '{}'])
   } finally { globalThis.fetch = real }
+})
+
+async function watching(t: TestContext, answers: LinkEvent[]) {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const asked: boolean[] = [], got: string[] = []
+  const watch = watchLink(e => got.push(e.kind), async opening => { asked.push(opening); return answers.shift() ?? { kind: 'answer', answer: {} } })
+  const after = async (ms: number) => { t.mock.timers.tick(ms); await new Promise(r => setImmediate(r)) }
+  await after(0)
+  return { asked, got, after, watch }
+}
+const down: LinkEvent = { kind: 'failed', why: 'x' }
+
+test('after a failure it keeps asking, with a longer pause each time, never longer than half a minute', async t => {
+  const w = await watching(t, Array.from({ length: 8 }, () => down))
+  for (const pause of [3_000, 6_000, 12_000, 24_000, 30_000, 30_000]) {
+    const before = w.asked.length
+    await w.after(pause - 1)
+    assert.equal(w.asked.length, before, `asked before ${pause}`)
+    await w.after(1)
+    assert.equal(w.asked.length, before + 1, `not asked at ${pause}`)
+  }
+  assert.deepEqual([w.asked[0], w.asked.slice(1).includes(true)], [true, false])
+})
+
+test('Try again asks at once, as an opening, and closing the sheet stops all asking', async t => {
+  const w = await watching(t, [down, down])
+  w.watch.retry()
+  await w.after(0)
+  assert.deepEqual(w.asked, [true, true])
+  await w.after(3_000)
+  assert.equal(w.asked.length, 3)
+  w.watch.stop()
+  await w.after(120_000)
+  assert.equal(w.asked.length, 3)
 })

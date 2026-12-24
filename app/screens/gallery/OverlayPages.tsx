@@ -24,7 +24,7 @@ export function NewChatPage() {
 }
 
 export function WhatsappPage({ failed }: { failed?: boolean }) {
-  const link = failed ? { phase: 'failed' as const, why: 'The WhatsApp bridge did not answer in 30 seconds. Check that Docker is running, then close this and link again.' } : { phase: 'scan' as const, qr };
+  const link = failed ? { phase: 'failed' as const, why: 'WhatsApp could not start. Press Try again.' } : { phase: 'scan' as const, qr };
   return <Behind><WhatsappLinkView link={link} onClose={none} /></Behind>;
 }
 

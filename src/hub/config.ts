@@ -1,5 +1,6 @@
 import { WebClient } from '@slack/web-api'
-import { connectorRows, connectorStates } from '../core/connect.ts'
+import { connectorRows, connectorStates, liveStates } from '../core/connect.ts'
+import { jevRow } from '../core/jev.ts'
 import { slackSetup } from '../core/slack-setup.ts'
 import { keepingLocal, type Keep } from '../connectors/slack/absent.ts'
 import { smsProvider } from '../core/sms.ts'
@@ -41,10 +42,11 @@ export function load() {
   }
 }
 
-export function connectorSetupRows(envFile: string, loaded: { config: Config; secrets: Secrets }, trouble: Parameters<typeof connectorStates>[0]['trouble'] = {}) {
+export function connectorSetupRows(envFile: string, loaded: { config: Config; secrets: Secrets }, trouble: Parameters<typeof connectorStates>[0]['trouble'] = {}, facts: Parameters<typeof liveStates>[1]['facts'] = {}) {
   let settings = loaded
   try { settings = readSettings(envFile) } catch (error) {
     log('could not read connector settings', error instanceof Error ? error.name : 'unknown error')
   }
-  return connectorRows(connectorStates({ config: settings.config, secrets: settings.secrets, trouble }), settings.secrets, smsProvider(settings.config.connectors?.sms))
+  const states = liveStates(connectorStates({ config: settings.config, secrets: settings.secrets, trouble }), { boot: connectorStates(loaded), config: settings.config, facts })
+  return [...connectorRows(states, settings.secrets, smsProvider(settings.config.connectors?.sms)), jevRow(settings.config.jev, settings.secrets.jevKey, loaded.secrets.jevKey)]
 }

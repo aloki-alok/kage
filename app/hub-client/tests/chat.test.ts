@@ -88,7 +88,7 @@ test('an earlier page from the predecessor session goes in front and becomes the
 
 test('an upload answer gives the saved ref, and every failure says why in plain words', () => {
   assert.deepEqual(readUpload(200, { ref: 'f/a.png', name: 'a.png', type: 'image/png', size: 3 }), { ref: 'f/a.png' })
-  assert.deepEqual(readUpload(401, null), { why: 'The app is signed out. Quit Kage and open it again. In a browser, run kage app.' })
+  assert.deepEqual(readUpload(401, null), { why: 'The app is signed out. Quit the Kage app and open it again. A browser page cannot start Kage by itself.' })
   assert.deepEqual(readUpload(413, { error: 'too large' }), { why: 'That file is over the 25 MB limit.' })
   const unsaved = (r: ReturnType<typeof readUpload>) => ('why' in r ? r.why : '')
   assert.match(unsaved(readUpload(200, { nope: true })), /could not be saved/i)
@@ -188,8 +188,8 @@ test('a note Kage already showed is not shown again, so an hourly warning reads 
 })
 
 test("a refusal reads as the owner's next step: bridge errors by their status, and Kage's own reason as a sentence", () => {
-  assert.equal(whyRefused(401, { error: 'run kage app to sign in' }), 'The app is signed out. Quit Kage and open it again. In a browser, run kage app.')
-  assert.equal(whyRefused(403, { error: 'only the app itself may act' }), 'Open Kage with kage app and try there.')
+  assert.equal(whyRefused(401, { error: 'run kage app to sign in' }), 'The app is signed out. Quit the Kage app and open it again. A browser page cannot start Kage by itself.')
+  assert.equal(whyRefused(403, { error: 'only the app itself may act' }), 'Open the Kage app on this computer and try there.')
   assert.equal(whyRefused(413, { error: 'that request is too large' }), 'That message is too long. Shorten it and send again.')
   assert.equal(whyRefused(503, { error: 'Kage is not running' }), 'Kage is not running, so nothing was changed. Go back to a chat and press Start Kage.')
   assert.equal(whyRefused(502, null), 'Something went wrong (502). Try again. If it stays, open Settings, then Kage, and press Check.')
@@ -337,4 +337,10 @@ test('a date divider stands before the first message of each day, and items with
     { kind: 'asked', key: 'b', text: 'next', at: day(10, 9) },
   ]
   assert.deepEqual([...dayDividers(items)], [['a', 'Wed 9 Dec'], ['b', 'Thu 10 Dec']])
+})
+
+test('what was asked, quoted and woken shows emoji, and code in it stays', () => {
+  const items = chatItems([{ kind: 'asked', at: 1, text: ':beetle: run `:bug:`', before: [{ who: 'Sam', text: ':wave: hi' }] }, { kind: 'wake', at: 2, text: ':alarm_clock: check' }], false)
+  assert.deepEqual(items.map(i => 'text' in i && i.text), ['🪲 run `:bug:`', '⏰ check'])
+  assert.deepEqual(items[0]!.kind === 'asked' && items[0]!.before, [{ who: 'Sam', text: '👋 hi' }])
 })

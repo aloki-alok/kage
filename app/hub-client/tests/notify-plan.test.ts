@@ -51,3 +51,7 @@ test('no plan ever says Kage replied', () => {
   ];
   for (const e of events) for (const previews of [false, true]) assert.doesNotMatch(noticePlan(e, previews).title, /replied/);
 });
+
+test('a notification shows emoji and keeps the characters inside a name', () => {
+  assert.equal(noticePlan({ kind: 'ask', key: 'mac:m1', question: ':beetle: *Is* snake_case_name `a*b` right?' }, true).title, 'Kage has a question: 🪲 Is snake_case_name a*b right?');
+});

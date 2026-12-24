@@ -14,6 +14,7 @@ import { useWorkOpen } from './useWorkOpen.ts';
 import { stepRows } from './step-rows.ts';
 import { writePref } from '../host/prefs.ts';
 import styles from './App.module.css';
+import { clip, emojify } from '../text/emoji.ts';
 import { APP_GONE, HUB_DOWN, SIGNED_OUT } from '../hub-client/words.ts';
 
 export const PROBLEMS: Record<NonNullable<ChatState['problem']>['kind'], string> = {
@@ -31,7 +32,7 @@ function Asked({ text, who, files = [], before = [], names, factsOf }: { text: s
     <div className={styles.folded}>
       <ThreadBefore lines={before.map(line => ({ ...line, who: askerName(line.who, names) ?? '' }))} />
       {who && <span className={styles.who}>{who}</span>}
-      {text && <Bubble>{long ? `${text.slice(0, LONG).trimEnd()}…` : text}</Bubble>}
+      {text && <Bubble>{long ? `${clip(text, LONG).trimEnd()}…` : text}</Bubble>}
       {long && <Button tone="quiet" size="small" onClick={() => setAll(true)}>Show the full message</Button>}
       {files.length > 0 && fileViews(files.map(f => attachment(f, factsOf)))}
     </div>
@@ -190,7 +191,7 @@ export function Body({ state, items, working, pending, open, onOpen, onContinue,
       })}
       {state.log && !items.length && !after.length && quiet && <p className={styles.quiet}>{quiet}</p>}
       {after}
-      {pending && <div className={styles.pending}><Bubble>{pending.text}{working && <span className={styles.pendingTag}> · waiting to send</span>}</Bubble></div>}
+      {pending && <div className={styles.pending}><Bubble>{emojify(pending.text)}{working && <span className={styles.pendingTag}> · waiting to send</span>}</Bubble></div>}
       {busy && <KageTurn><StepsLine summary="Thinking" state="live" steps={[]} /></KageTurn>}
       {pending?.held && <p className={styles.held}>Waiting. This chat is open in your terminal, so Kage reads this when you close it there.</p>}
       <div ref={end} className={styles.end} />

@@ -38,6 +38,7 @@ function connectorOptions(): OptionSpec[] {
     wa.on('on', 'WhatsApp', { fallback: true }), wa.pick('model', 'Model that answers', { choices: MODELS, fallback: 'sonnet' }), wa.count('checkMinutes', 'Minutes between checks', 5), wa.text('wahaUrl', 'Bridge address', { fallback: 'http://127.0.0.1:3198', shape: /^https?:\/\/[^\s/]+\S*$/, why: 'is a web address that starts with http' }), wa.count('hookPort', 'Local port', 3199, port),
     github.text('login', 'Your GitHub username'), github.list('accounts', 'Accounts Kage acts on', { hint: 'One a line. Empty means only yours.' }), github.count('perHour', 'Events answered an hour', 20), github.count('port', 'Local port', PORTS.github, port),
     browser.list('block', 'Sites Kage never reads', { hint: 'One a line, like bank.example.com. Covers their subdomains too.' }), browser.count('port', 'Local port', PORTS.browser, port),
+    secret('jev', 'jevKey', 'TypeSafe API key'),
     made('meeting', 'meetingToken', 'Transcript token', 'Your note taker sends it with each transcript.'), meeting.count('perHour', 'Transcripts an hour', 10), meeting.count('port', 'Local port', PORTS.meeting, port),
   ]
 }

@@ -23,3 +23,27 @@ export async function pollLink(opening: boolean): Promise<LinkEvent> {
   const got = await writeTo('/api/act/whatsapp-link', opening ? { opening: true } : {});
   return got.ok ? { kind: 'answer', answer: got.body } : { kind: 'failed', why: got.why };
 }
+
+const EVERY_MS = 3_000;
+const LONGEST_MS = 30_000;
+
+export function watchLink(send: (event: LinkEvent) => void, poll = pollLink): { retry: () => void; stop: () => void } {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let round = 0, failures = 0, stopped = false;
+  const ask = (opening: boolean) => {
+    const mine = ++round;
+    clearTimeout(timer);
+    void poll(opening).then(event => {
+      if (stopped || mine !== round) return;
+      send(event);
+      const pause = event.kind === 'answer' ? EVERY_MS : Math.min(EVERY_MS * 2 ** failures, LONGEST_MS);
+      failures = event.kind === 'answer' ? 0 : failures + 1;
+      timer = setTimeout(() => ask(false), pause);
+    });
+  };
+  ask(true);
+  return {
+    retry: () => { failures = 0; ask(true); },
+    stop: () => { stopped = true; clearTimeout(timer); },
+  };
+}

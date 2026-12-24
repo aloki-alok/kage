@@ -1,6 +1,6 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { choiceAsk, connectAsks, connectLines, connectorRows, connectorStates, halfSetLines, withSecret, type ConnectorName } from '../connect.ts'
+import { choiceAsk, connectAsks, connectLines, connectorRows, connectorStates, halfSetLines, liveStates, withSecret, type ConnectorName } from '../connect.ts'
 import type { Config, Secrets } from '../config.ts'
 
 const settings = (config: Partial<Config>, secrets: Partial<Secrets> = {}) => ({ config: { version: 1, ...config } as Config, secrets: secrets as Secrets })
@@ -68,7 +68,7 @@ test('connector rows give the setup step and only the names of missing settings'
 describe('kage doctor names a connector left half set up', () => {
   test('a connector with some of its settings and not all fails with its one step, and one never set up or turned off says nothing', () => {
     const s = settings({ connectors: { github: { login: 'me' }, email: { address: 'k@x.io' }, whatsapp: { on: false } } }, { voiceToken: 'v' })
-    assert.deepEqual(halfSetLines(connectorStates(s)), [
+    assert.deepEqual(halfSetLines(connectorStates(s)).map(({ kind, text }) => ({ kind, text })), [
       { kind: 'fail', text: 'github is half set up: run kage connector on github' },
       { kind: 'fail', text: 'email is half set up: needs connectors.email.queue and connectors.email.ownerEmail: run kage connector on email in a terminal to be asked (docs/settings.md, "Email")' },
     ])
@@ -176,5 +176,43 @@ describe('keys a person pastes instead of typing in a terminal', () => {
     assert.deepEqual(keysOf({ connectors: { sms } }, {}, 'sms')!.keys, [{ key: 'telnyxApiKey', label: 'Telnyx API key' }])
     assert.deepEqual(withSecret({}, 'telnyxApiKey', 'k'), { telnyxApiKey: 'k' })
     assert.deepEqual(withSecret({ slack: { bot: 'b' } }, 'slack.user', 'u'), { slack: { bot: 'b', user: 'u' } })
+  })
+})
+
+describe('a connector that is set up but not working yet says so, with the next step', () => {
+  const ready = settings({}, { voiceToken: 'v', browserToken: 'b' })
+  const of = (now = ready, boot = ready, facts: Parameters<typeof liveStates>[1]['facts'] = {}) => liveStates(connectorStates(now), { boot: connectorStates(boot), config: now.config, facts })
+  const reason = (s: ReturnType<typeof of>, name: ConnectorName) => { const x = s[name]; return x.state === 'waiting' ? x.reason : x.state }
+
+  test('saved after the hub started: it waits for the restart, and is never read as on or off', () => {
+    assert.match(reason(of(ready, settings({})), 'voice'), /^Saved\. Kage starts it by itself/)
+    assert.equal(of(settings({}), settings({})).voice.state, 'unset')
+  })
+
+  test('Chrome with a token and no browser connected waits for Chrome', () => {
+    assert.match(reason(of(ready, ready, { chromeConnected: false }), 'browser'), /Chrome is not connected/)
+    assert.equal(reason(of(ready, ready, { chromeConnected: true }), 'browser'), 'on')
+    assert.equal(reason(of(ready, ready, {}), 'browser'), 'on')
+  })
+
+  test('voice with no public address says calls may not arrive, until Kage has opened one or a call has come in', () => {
+    const routed = settings({ tunnel: { provider: 'tailscale', targets: ['http://127.0.0.1:8787/voice'] } }, { voiceToken: 'v', browserToken: 'b' })
+    assert.match(reason(of(), 'voice'), /no public address/)
+    assert.equal(reason(of(routed, routed, { tunnelUp: true }), 'voice'), 'on')
+    assert.match(reason(of(routed, routed, { tunnelUp: false }), 'voice'), /no public address/)
+    assert.equal(reason(of(ready, ready, { voiceHeard: true }), 'voice'), 'on')
+  })
+
+  test('GitHub with no installation says to install the app', () => {
+    const gh = settings({ connectors: { github: { app: { id: 1, slug: 'k' }, login: 'me', userId: 1 } } }, { githubAppKey: 'k', githubSecret: 's' })
+    assert.match(reason(of(gh, gh, { githubInstalls: 0 }), 'github'), /not installed on any account/)
+    assert.equal(reason(of(gh, gh, { githubInstalls: 2 }), 'github'), 'on')
+    assert.equal(reason(of(gh, gh, {}), 'github'), 'on')
+  })
+
+  test('the row carries the reason as its next step', () => {
+    const row = connectorRows(of(ready, ready, { chromeConnected: false })).find(r => r.name === 'browser')!
+    assert.equal(row.state, 'waiting')
+    assert.equal(row.step, 'Chrome is not connected now. Open Chrome, or open Settings and press Pair Chrome again.')
   })
 })

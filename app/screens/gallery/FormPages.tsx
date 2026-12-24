@@ -40,6 +40,11 @@ export function DetailsPage({ kind }: { kind: 'chat' | 'job' | 'kagelet' | 'inbo
   return <DetailsShell row={kind === 'inbox' ? { ...row, title: 'Kage' } : row}>{body}</DetailsShell>;
 }
 
+export function StoppedPage() {
+  const side = useGallerySide();
+  return <Shell side={side} title="Kage"><Body health={{ kind: 'closed' }} checking={false} onRetry={none} /></Shell>;
+}
+
 export function DownPage() {
   const side = useGallerySide();
   return <Shell side={side} title="Kage"><Body health={{ kind: 'hub-down' }} checking={false} onRetry={none} /></Shell>;

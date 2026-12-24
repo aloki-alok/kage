@@ -54,3 +54,40 @@ test('a folder that does not exist or an address that is not one is refused, so 
   assert.deepEqual(t.config(), { version: 1 })
   assert.ok('ok' in await t.save('harness.cwd', tmpdir()))
 })
+
+const SLACK = { slack: { bot: 'xoxb-1', user: 'xoxp-1', app: 'xapp-1' } }
+
+test('a setting that the next start would refuse is not saved, and the answer names what to fill in first', async () => {
+  const t = setup({}, SLACK)
+  const said = await t.save('slack.transport', 'http')
+  assert.equal('refused' in said && said.refused, 'Kage could not start with that change, because the Signing secret for Slack is missing. Fill it in first. Nothing was saved.')
+  assert.deepEqual(t.config(), { version: 1 })
+  assert.equal(t.reloads(), 0)
+})
+
+test('the same setting is saved once the thing it needs is there', async () => {
+  const t = setup({}, { slack: { ...SLACK.slack, signing: 'abc' } })
+  assert.ok('ok' in await t.save('slack.transport', 'http'))
+  assert.equal(t.config().slack.transport, 'http')
+})
+
+test('a value that boot rejects by its own rules is refused with that rule', async () => {
+  const t = setup({}, SLACK)
+  const odd = mkdtempSync(join(tmpdir(), "kage-it's-"))
+  const said = await t.save('harness.cwd', odd)
+  assert.match('refused' in said ? said.refused : '', /must not hold a quote.*Nothing was saved/)
+  assert.deepEqual(t.config(), { version: 1 })
+})
+
+test('settings that already cannot start do not block an unrelated change', async () => {
+  const t = setup()
+  assert.ok('ok' in await t.save('connectors.sms.perHour', '12'))
+})
+
+test('with no Slack, a value that boot rejects by its own rules is still refused', async () => {
+  const t = setup()
+  const odd = mkdtempSync(join(tmpdir(), "kage-it's-"))
+  const said = await t.save('harness.cwd', odd)
+  assert.match('refused' in said ? said.refused : '', /must not hold a quote.*Nothing was saved/)
+  assert.deepEqual(t.config(), { version: 1 })
+})
