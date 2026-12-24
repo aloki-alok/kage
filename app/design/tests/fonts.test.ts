@@ -32,7 +32,7 @@ test('Departure Mono is only set on its 11 px grid', () => {
 })
 
 const STANDS_ALONE = [
-  'design/TalkBar.module.css .word',
+  'design/TalkBar.module.css .word', 'design/TabBar.module.css .count',
   'design/ListRow.module.css .time', 'design/ListRow.module.css .count', 'design/ListRow.module.css .word',
   'screens/App.module.css .day', 'screens/App.module.css .sideCount', 'design/Tabs.module.css .count',
   'design/AskCard.module.css .age', 'design/Chat.module.css .bars', 'design/RunsStrip.module.css .strip',
