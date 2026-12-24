@@ -11,7 +11,7 @@ import { CommandChip } from '../design/CommandChip.tsx';
 import { DownState } from '../design/DownState.tsx';
 import { copyText } from '../host/prefs.ts';
 import { fetchHealth, type Health, type Runner } from '../hub-client/health.ts';
-import { openLive } from '../hub-client/live.ts';
+import { holdReload, openLive } from '../hub-client/live.ts';
 import { MAIN_ROW, chatKeyOf, nextWait, readSidebar, rowId, waitRow, waitsOf, type Sidebar, type Wait } from '../hub-client/sidebar.ts';
 import type { Note } from '../hub-client/chat.ts';
 import { sideParts } from './SidebarNav.tsx';
@@ -246,7 +246,7 @@ export function App() {
   const [creating, setCreating] = useState(false);
   const newChat = () => { if (showWelcome || !ready) return; layout.closeDrawer(); setCreating(true); };
   const manage = useManage();
-  const talk = useTalk();
+  const talk = useTalk(); holdReload(Boolean(talk.view));
 
   const { row, setOpenRow } = useSelectedRow(sidebar, complete);
   const open = (next: SideRow & { opening?: true }) => { layout.closeDrawer(); setView('row'); setOpenRow(next); writePref('kage.open', rowId(next)); };

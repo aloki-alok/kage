@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { request } from 'node:http'
 import { appToken } from '../owner-key.ts'
 import type { AppRunner } from '../app-run.ts'
-import { appBridge } from '../app-bridge.ts'
+import { appBridge, type Limits } from '../app-bridge.ts'
 
 export const KEY = 'b2'.repeat(32)
 const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex')
@@ -36,7 +36,7 @@ function fakeHub(dir: string, answer: (q: Record<string, unknown>) => object | s
   return { sock, asked, close: () => server.close() }
 }
 
-export async function setup(t: { after: (f: () => void) => void }, answer: (q: Record<string, unknown>) => object | string = q => ({ type: q.type, lines: ['ok'] }), now = () => 1_000_000, run?: AppRunner) {
+export async function setup(t: { after: (f: () => void) => void }, answer: (q: Record<string, unknown>) => object | string = q => ({ type: q.type, lines: ['ok'] }), now = () => 1_000_000, run?: AppRunner, limits?: Limits) {
   const dir = mkdtempSync(join(tmpdir(), 'kage-app-'))
   const dist = join(dir, 'dist')
   mkdirSync(dist)
@@ -52,7 +52,7 @@ export async function setup(t: { after: (f: () => void) => void }, answer: (q: R
   truncateSync(join(thread, 'F0TEST4-huge.png'), 26 * 1024 * 1024)
   const hub = fakeHub(dir, answer)
   const stops: number[] = []
-  const bridge = appBridge({ port: 0, sock: hub.sock, ownerKey: KEY, dist, files, code: 'test-code', now, onStop: () => stops.push(1), eventsEveryMs: 50, ...run && { run } })
+  const bridge = appBridge({ port: 0, sock: hub.sock, ownerKey: KEY, dist, files, code: 'test-code', now, onStop: () => stops.push(1), eventsEveryMs: 50, beatEveryMs: 40, ...run && { run }, ...limits && { limits } })
   const port = await bridge.listening
   t.after(() => { bridge.close(); hub.close() })
   const mint = async () => JSON.parse((await call(port, 'POST', '/mint', { authorization: `Bearer ${appToken(KEY)}` })).body) as { url: string }
@@ -61,5 +61,5 @@ export async function setup(t: { after: (f: () => void) => void }, answer: (q: R
     const opened = await call(port, 'GET', new URL(url).pathname + new URL(url).search)
     return String(opened.headers['set-cookie']).split(';')[0]!
   }
-  return { port, hub, mint, signIn, stops }
+  return { port, hub, mint, signIn, stops, dist }
 }
