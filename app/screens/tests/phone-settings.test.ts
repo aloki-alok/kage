@@ -12,6 +12,7 @@ const view = readSettings({
     { key: 'b', group: 'claude', label: 'Token', kind: 'secret', saved: true },
     { key: 'c', group: 'privacy', label: 'Updates', kind: 'switch', fallback: true },
     { key: 'd', group: 'limits', label: 'Daily limit', kind: 'number' },
+    { key: 'e', group: 'claude', label: 'Other token', kind: 'secret' },
   ],
 });
 const values = Object.fromEntries(computerRows(view, { state: 'Working', trouble: false }).map(r => [r.label, r.value]));
@@ -30,6 +31,7 @@ test('what is set on the computer reads as words a person would say', () => {
   assert.equal(values.Notifications, 'Off');
   assert.equal(values['Who may ask'], 'Teammates only');
   assert.equal(values.Token, 'Saved');
+  assert.equal('Other token' in values, false);
   assert.equal(values.Updates, 'On');
   assert.equal(values['Daily limit'], 'Not set');
   assert.equal(values.City, 'Pune');

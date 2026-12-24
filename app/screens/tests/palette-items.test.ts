@@ -31,3 +31,10 @@ test('on a phone, search offers nothing the tabs already do', () => {
   assert.equal(offered.includes('Open Connectors'), true)
   assert.equal(labels('settings').includes('Open Settings'), true)
 })
+
+test('on a phone, an app chat does not repeat its first message beside its name', () => {
+  const mac: SideRow = { ...chat(9), connector: 'mac', place: 'Why did it fail?' }
+  const hints = (phone: boolean) => paletteItems({ ...sources, phone, waits: [], sidebar: { ...sidebar, chats: [{ title: 'Today', rows: [mac] }] } }, 'number 9').map(i => i.hint)
+  assert.deepEqual(hints(true), [undefined])
+  assert.deepEqual(hints(false), ['Why did it fail?'])
+})

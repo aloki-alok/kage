@@ -24,7 +24,7 @@ export function computerRows(view: SettingsView, claude: { state: string; troubl
     { id: 'mail', label: 'Mail that needs you', value: onOff(view.gmailWatch) },
     { id: 'away', label: 'Away', value: onOff(view.away.on) },
     { id: 'talk', label: 'Talk out loud', value: onOff(view.talk.on) },
-    ...view.options.map(option => ({ id: `option:${option.key}`, label: option.label, value: optionWords(option) })),
+    ...view.options.filter(option => option.saved || (option.kind !== 'secret' && option.kind !== 'made')).map(option => ({ id: `option:${option.key}`, label: option.label, value: optionWords(option) })),
     ...view.facts.map(fact => ({ id: `fact:${fact.key}`, label: fact.label, value: fact.value })),
   ];
 }
