@@ -56,7 +56,7 @@ export async function owner({ tree, closing }: ReturnType<typeof install>, from:
   const hub = createServer(c => { c.on('error', () => {}); c.end('{}\n') })
   await new Promise<void>(r => hub.listen(join(dir, 'router.sock'), r))
   const { KAGE_THREAD: _, KAGE_SESSION: __, KAGE_CLAUDE: ___, XDG_CONFIG_HOME: ____, ...base } = process.env
-  const env = { ...base, HOME: home, PATH: `${bin}:${process.env.PATH}`, KAGE_ENV: join(dir, 'env'), KAGE_APP_PORT_FROM: String(from), NO_COLOR: '1' }
+  const env = { ...base, HOME: home, PATH: `${bin}:${process.env.PATH}`, KAGE_ENV: join(dir, 'env'), KAGE_APP_PORT_FROM: String(from), NO_COLOR: '1', NODE_OPTIONS: '--disable-warning=ExperimentalWarning' }
   const kage = (mode: string) => new Promise<{ code: number; out: string }>(done => execFile(process.execPath, [join(tree, 'src', 'cli', 'app.ts'), mode], { env, encoding: 'utf8', timeout: 40_000 },
     (e, stdout, stderr) => done({ code: e ? Number(e.code ?? 1) : 0, out: (stdout + stderr).trim() })))
   closing.push(async () => {

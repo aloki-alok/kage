@@ -45,11 +45,11 @@ export function world(version = '1.0.0') {
   mkdirSync(join(resources, 'node', 'bin'), { recursive: true })
   symlinkSync(process.execPath, join(resources, 'node', 'bin', 'node'))
   const env = { HOME: home, PATH: `${bin}:${process.env.PATH}` }
-  const found = spawnSync('sh', ['-c', 'command -v systemctl launchctl loginctl npm'], { env, encoding: 'utf8' }).stdout.trim().split('\n')
+  const found = spawnSync('sh', ['-c', 'for name in systemctl launchctl loginctl npm; do command -v $name; done'], { env, encoding: 'utf8' }).stdout.trim().split('\n')
   assert.deepEqual(found, ['systemctl', 'launchctl', 'loginctl', 'npm'].map(n => join(bin, n)), 'the fakes come first on PATH')
   put(join(bundle, 'src', 'cli', 'config.ts'), "if (process.argv[3] === 'name') console.log('kagetestonly')")
   for (const path of [env.PATH, coreEnv(join(support, 'current'), env).PATH!]) {
-    const found = spawnSync('sh', ['-c', 'command -v systemctl launchctl loginctl npm'], { env: { PATH: path }, encoding: 'utf8' }).stdout.trim().split('\n')
+    const found = spawnSync('sh', ['-c', 'for name in systemctl launchctl loginctl npm; do command -v $name; done'], { env: { PATH: path }, encoding: 'utf8' }).stdout.trim().split('\n')
     assert.deepEqual(found, ['systemctl', 'launchctl', 'loginctl', 'npm'].map(n => join(bin, n)), 'the fakes come first on PATH')
   }
   const steps: string[] = []

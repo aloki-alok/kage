@@ -221,8 +221,8 @@ test('a refused claim keeps the number for when the computer lets the phone in a
 });
 
 test('a request that never answers counts as out of reach', async t => {
-  const real = globalThis.fetch;
-  t.after(() => { globalThis.fetch = real; });
+  const real = globalThis.fetch, awake = setInterval(() => undefined, 1000);
+  t.after(() => { globalThis.fetch = real; clearInterval(awake); });
   globalThis.fetch = (_, init) => new Promise((_done, fail) => init?.signal?.addEventListener('abort', () => fail(init.signal?.reason)));
   const calls = doorCalls(20);
   assert.deepEqual(await calls.probe(), { status: 'closed' });
