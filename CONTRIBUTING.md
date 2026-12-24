@@ -91,6 +91,7 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | `src/hub/router.ts` | The hub, loaded by `hub.ts`: wires connectors, the dispatcher, the runner and the store. Its header names the few rules still in it. |
 | `src/hub/config.ts` | Reads the settings files and makes the Slack clients. Only `src/hub/router.ts`, `plugin/server.ts` and `src/cli/` import it; everything else logs through `src/runtime/log.ts`. |
 | `src/hub/slack-side.ts` | Picks the Slack side once at start: the live connector, or the one from `src/connectors/slack/absent.ts` when Slack is not set up or refuses its tokens. It moves the main chat to the real DM when Slack is added (ADR 0034). |
+| `src/hub/secret-retry.ts` | Runs a failed Slack secret command again, further apart, for about a day. Kage restarts at a quiet moment once every command answers. |
 | `src/hub/connector-key.ts` | Saves a key pasted in the app into `secrets.json`, for the fields `src/core/connect.ts` allows. |
 | `src/hub/option-save.ts` | Saves one setting from the app: a config key, a pasted secret, or a token Kage makes and shows once. It takes only the keys in `src/core/app-options.ts`. |
 | `src/hub/app-hands.ts` | Does an app action for a session over the same socket the app uses, and keeps the orders the app window follows. |
