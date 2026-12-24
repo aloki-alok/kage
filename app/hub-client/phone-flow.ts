@@ -53,10 +53,10 @@ function claimRanOut(view: PhoneView, joining: Joining, now: number) {
   return view.pairing.state === 'expired' || view.pairing.state === 'closed' || now - joining.at >= CLAIM_MS;
 }
 
-function troubleStep(view: PhoneView, underway: boolean): { facts: ComputerFacts; broken: boolean } | undefined {
+function troubleStep(view: PhoneView, underway: boolean, midway: boolean): { facts: ComputerFacts; broken: boolean } | undefined {
   if (view.reason === 'no-tailscale-app') return { facts: factsOf(view, {}, 'missing'), broken: true };
   if (view.link) return { facts: factsOf(view, {}, 'https-off'), broken: true };
-  const blocks = view.problem && view.reason !== 'moved' && (underway || !view.phones.length);
+  const blocks = view.problem && view.reason !== 'moved' && !midway && (underway || !view.phones.length);
   return blocks ? { facts: factsOf(view, { said: view.problem }), broken: !view.phones.length } : undefined;
 }
 
@@ -73,14 +73,15 @@ export function flowStep(view: PhoneView, local: Local, { name, now = Date.now()
     return { kind: 'setup', screen: { ...screen, leave: leaveOf(view, local, screen, broken) }, ...(note && { note }) };
   };
   if (!view.wanted) return setup(factsOf(view, { started: false }), view.problem);
-  const { joining } = local, joined = joining && newPhone(view, joining);
+  const joined = local.joining && newPhone(view, local.joining);
   if (joined) return setup(factsOf(view, { pairing: { kind: 'done', device: joined.name } }));
+  const joining = view.pairing.state === 'refused' ? undefined : local.joining, midway = Boolean(joining) || view.pairing.waiting.length > 0;
   const underway = local.adding || Boolean(joining) || !view.phones.length || UNDERWAY.includes(view.pairing.state);
-  const trouble = troubleStep(view, underway);
+  const trouble = troubleStep(view, underway, midway);
   if (trouble) return setup(trouble.facts, undefined, trouble.broken);
-  if (joining) return setup(factsOf(view, { pairing: { kind: claimRanOut(view, joining, now) ? 'expired' : 'finishing' } }));
+  if (joining) return setup(factsOf(view, { pairing: { kind: claimRanOut(view, joining, now) ? 'expired' : 'finishing' } }), view.problem);
   if (!underway) return { kind: 'list', ...(view.problem && { problem: view.problem }) };
-  return setup(factsOf(view, { hasTailscaleOnPhone: WINDOW_OPEN.includes(view.pairing.state), pairing: pairingOf(view, local) }));
+  return setup(factsOf(view, { hasTailscaleOnPhone: WINDOW_OPEN.includes(view.pairing.state), pairing: pairingOf(view, local) }), midway ? view.problem : undefined);
 }
 
 const SAYS_IT = new Set(['said', 'install', 'secure']);

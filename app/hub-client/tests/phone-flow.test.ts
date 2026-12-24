@@ -97,6 +97,29 @@ test('a problem while adding a phone replaces the code, and can be left', () => 
   assert.equal(flowStep(down, justStarted).kind, 'list');
 });
 
+test('a problem that comes while a phone is asking or finishing is said above the step, and the step stays', () => {
+  const slow = 'Tailscale is slow to answer.';
+  for (const phones of [[], [phone]]) {
+    const typing = screenOf(asking({ on: false, phones, problem: slow }), { ...justStarted, adding: phones.length > 0 });
+    assert.deepEqual([typing.screen.id, typing.note, bannerFor(typing, undefined)], ['type-number', slow, slow]);
+  }
+  const finishing = screenOf(view({ on: false, phones: [phone], problem: slow }, 'allowed'), { ...justStarted, joining: { before: ['a'], at: Date.now() } });
+  assert.deepEqual([finishing.screen.id, finishing.note], ['finishing', slow]);
+});
+
+test('a phone turned away after Allow is not waited for, and is still named if it had joined', () => {
+  assert.equal(id(view({}, 'refused'), allowed), 'open-kage');
+  assert.equal(screenOf(view({ phones: [pad] }, 'refused'), allowed).screen.title, 'Your iPad is connected');
+});
+
+test('a new number and Done both stop waiting for the last phone', async () => {
+  for (const action of ['new-number', 'done'] as const) {
+    const set: Local[] = [];
+    await runAction(action, { view: view(), local: allowed, change: async () => undefined, set: next => set.push(next), open: () => undefined, copy: () => undefined });
+    assert.deepEqual(set.map(next => next.joining), [undefined], action);
+  }
+});
+
 test('a changed computer name does not stop the phone from being added again', () => {
   const moved = view({ phones: [phone], reason: 'moved', problem: 'The name changed. Add each phone again there.' });
   assert.equal(id(moved, { ...justStarted, adding: true }), 'get-tailscale');
