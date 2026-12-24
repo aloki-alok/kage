@@ -14,7 +14,7 @@ const LOOKUPS = 20
 export const NEEDS_PERSON = new Set(['missing_scope', 'invalid_auth', 'not_authed', 'token_revoked', 'token_expired', 'account_inactive', 'no_permission', 'not_allowed_token_type'])
 
 export type Reader = { hub: Pick<Inbox, 'has'> & { sessionThreads?(chat: string): string[] }; bot: WebClient; user: WebClient; ids: Ids }
-export type Found = { message: SlackMessage; link?: string; answered?: boolean }
+export type Found = { message: SlackMessage; link?: string; answered?: boolean; unread?: boolean }
 export type Read = { found: Found[]; more: boolean }
 
 export const slackCode = (e: unknown) => (e as { data?: { error?: string } } | undefined)?.data?.error
@@ -75,11 +75,15 @@ export async function tagsSince(o: Reader, since: string): Promise<Read> {
     const channel = x.channel?.id, ts = x.ts
     const listed = x.user === o.ids.owner || o.ids.teammates.includes(x.user ?? '')
     if (!ts || !channel || !listed || !tsAfter(ts, since) || o.hub.has(sourceOf({ channel, ts }))) continue
-    if (++lookups > LOOKUPS) { more = true; break }
+    const unread: Found = { message: { channel, ts, user: x.user, text: '' }, link: x.permalink, unread: true }
+    if (++lookups > LOOKUPS) { found.push(unread); continue }
     try {
       const got = await readMatch(o, x, channel, ts)
       if (got) found.push(got)
-    } catch (e) { unreadable(e); more = true }
+    } catch (e) {
+      unreadable(e)
+      found.push(unread)
+    }
   }
   return { found, more }
 }

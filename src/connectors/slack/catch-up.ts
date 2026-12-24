@@ -43,7 +43,7 @@ async function act(o: Options, found: Found[]): Promise<Found[]> {
   const missed: Found[] = []
   for (const f of [...once.values()].sort((a, b) => tsAfter(a.message.ts, b.message.ts) ? 1 : -1)) {
     if (o.hub.has(sourceOf(f.message))) continue
-    const verdict = verdictOf(o, f.message)
+    const verdict = f.unread ? 'tell' : verdictOf(o, f.message)
     if (verdict === 'skip') continue
     if (verdict === 'run' && !f.answered && Date.now() - Number(f.message.ts) * 1000 <= ACT_WITHIN_MS) await o.run({ ...f.message, caughtUp: true })
     else missed.push(f)

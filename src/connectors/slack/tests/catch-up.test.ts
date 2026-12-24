@@ -354,19 +354,53 @@ test('a thread Slack will not let Kage read is told once, until a sweep has read
   const w = world(t)
   await w.wasUp(30)
   const partial = () => w.notices.filter(n => /could not read everything/.test(n)).length
-  w.slack.push(said('CTEST1', 1, '<@UBOT> what changed'))
+  w.sessions.push(at(9000))
   w.failing.replies = 'not_in_channel'
   const hub = await w.start()
   await w.pass(2)
   await hub.reconnect()
   assert.equal(partial(), 1)
-  await w.pass(10)
+  w.failing.replies = undefined
+  await w.pass(2)
   await hub.reconnect()
   await w.pass(2)
-  w.slack.push(said('CTEST2', -14, '<@UBOT> and here'))
+  w.failing.replies = 'not_in_channel'
   await hub.reconnect()
   await w.pass(1)
   assert.equal(partial(), 2)
+})
+
+test('every tag in a thread Slack will not let Kage read is listed with its link, once, at each reconnect', async t => {
+  const w = world(t)
+  await w.wasUp(30)
+  const first = said('CTEST1', 1, '<@UBOT> what changed')
+  w.slack.push(first)
+  w.failing.replies = 'not_in_channel'
+  const hub = await w.start()
+  const second = said('CTEST2', -1, '<@UBOT> and here')
+  w.slack.push(second)
+  await w.pass(2)
+  await hub.reconnect()
+  await w.pass(2)
+  await hub.reconnect()
+  const listed = w.notices.filter(n => /did not act/.test(n))
+  assert.equal(listed.length, 2)
+  assert.ok(listed[0]!.includes(link('CTEST1', first.ts)))
+  assert.ok(listed[1]!.includes(link('CTEST2', second.ts)) && !listed[1]!.includes(link('CTEST1', first.ts)))
+  assert.deepEqual(w.delivered, [])
+})
+
+test('tags past the lookups one sweep makes are listed with their links, not lost', async t => {
+  const w = world(t)
+  await w.wasUp(30)
+  const tags = Array.from({ length: 25 }, (_, i) => said('CTEST1', 25 - i, `<@UBOT> task ${i}`))
+  w.slack.push(...tags)
+  const hub = await w.start()
+  await w.pass(2)
+  await hub.reconnect()
+  assert.deepEqual(tsOf(w.delivered), tags.slice(5).map(m => m.ts).sort())
+  assert.equal(w.notices.length, 1)
+  for (const m of tags.slice(0, 5)) assert.ok(w.notices[0]!.includes(link('CTEST1', m.ts)), m.text)
 })
 
 test('a deleted thread Kage had a session for is not reported as unread', async t => {
