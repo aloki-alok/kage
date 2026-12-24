@@ -1,7 +1,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
 use tauri::webview::{NewWindowResponse, PageLoadEvent};
 use tauri::{AppHandle, LogicalPosition, Manager, TitleBarStyle, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
@@ -104,19 +105,54 @@ fn open_in_browser(url: &Url) -> bool {
     false
 }
 
+fn quoted(text: &str) -> String {
+    serde_json::to_string(text).unwrap_or_else(|_| "\"\"".into())
+}
+
 fn open_signed_in(window: WebviewWindow, resources: PathBuf, kage: KageOrigin) {
-    std::thread::spawn(move || match signed_in_url(&resources) {
+    std::thread::spawn(move || match signed_in_url(&resources, |step| { let _ = window.eval(format!("showStep({})", quoted(step))); }) {
         Ok(url) => {
             if let Ok(mut origin) = kage.lock() {
                 *origin = Some(url.origin().ascii_serialization());
             }
             let _ = window.navigate(url);
         }
-        Err(reason) => {
-            let quoted = serde_json::to_string(&reason).unwrap_or_else(|_| "\"\"".into());
-            let _ = window.eval(format!("showFailure({quoted})"));
+        Err(failure) => {
+            let _ = window.eval(format!("showFailure({}, {})", quoted(&failure.reason), failure.details));
         }
     });
+}
+
+struct Failure {
+    reason: String,
+    details: String,
+}
+
+impl From<String> for Failure {
+    fn from(reason: String) -> Self {
+        Failure { reason, details: "\"\"".into() }
+    }
+}
+
+enum Said<'a> {
+    Step(&'a str),
+    Details(&'a str),
+    Link(&'a str),
+}
+
+fn said(line: &str) -> Said<'_> {
+    if let Some(step) = line.strip_prefix("step ") {
+        Said::Step(step)
+    } else if let Some(details) = line.strip_prefix("details ") {
+        Said::Details(details)
+    } else {
+        Said::Link(line)
+    }
+}
+
+fn entry_in(root: &Path, resources: &Path) -> PathBuf {
+    let own = root == resources.join("kage");
+    root.join(if own { "src/cli/desktop.ts" } else { "src/cli/app.ts" })
 }
 
 fn kage_root_in(resources: &Path, kage_home: Option<&str>, home: Option<&str>) -> PathBuf {
@@ -140,21 +176,44 @@ fn kage_root(resources: &Path) -> PathBuf {
     kage_root_in(resources, std::env::var("KAGE_HOME").ok().as_deref(), std::env::var("HOME").ok().as_deref())
 }
 
-fn signed_in_url(resources: &Path) -> Result<Url, String> {
-    let out = Command::new(resources.join("node/bin/node"))
-        .arg(kage_root(resources).join("src/cli/app.ts"))
+fn signed_in_url(resources: &Path, on_step: impl Fn(&str)) -> Result<Url, Failure> {
+    let broken = |e: std::io::Error| Failure::from(format!("Kage could not run its own Node: {e}"));
+    let mut child = Command::new(resources.join("node/bin/node"))
+        .arg(entry_in(&kage_root(resources), resources))
         .arg("url")
-        .output()
-        .map_err(|e| format!("Kage could not run its own Node: {e}"))?;
-    if !out.status.success() {
-        return Err(String::from_utf8_lossy(&out.stderr).trim().to_string());
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(broken)?;
+    let mut errors = child.stderr.take();
+    let complaint = std::thread::spawn(move || {
+        let mut text = String::new();
+        if let Some(pipe) = errors.as_mut() {
+            let _ = pipe.read_to_string(&mut text);
+        }
+        text
+    });
+    let (mut link, mut details) = (String::new(), quoted(""));
+    if let Some(pipe) = child.stdout.take() {
+        for line in BufReader::new(pipe).lines().map_while(Result::ok) {
+            match said(&line) {
+                Said::Step(step) => on_step(step),
+                Said::Details(json) => details = json.to_string(),
+                Said::Link(text) if !text.trim().is_empty() => link = text.trim().to_string(),
+                Said::Link(_) => {}
+            }
+        }
     }
-    let url = Url::parse(String::from_utf8_lossy(&out.stdout).trim())
-        .map_err(|_| "Kage answered with a link it could not read.".to_string())?;
+    let status = child.wait().map_err(broken)?;
+    let reason = complaint.join().unwrap_or_default();
+    if !status.success() {
+        return Err(Failure { reason: reason.trim().to_string(), details });
+    }
+    let url = Url::parse(&link).map_err(|_| Failure::from("Kage answered with a link it could not read.".to_string()))?;
     if url.scheme() == "http" && url.host_str() == Some("127.0.0.1") {
         Ok(url)
     } else {
-        Err("Kage answered with a link outside this Mac.".into())
+        Err(Failure::from("Kage answered with a link outside this Mac.".to_string()))
     }
 }
 
@@ -209,6 +268,20 @@ mod tests {
         let bundled = base.join("bundle-resources");
         assert_eq!(kage_root_in(&bundled, None, Some(home.to_str().unwrap())), bundled.join("kage"));
         assert_eq!(kage_root_in(&bundled, None, None), bundled.join("kage"));
+    }
+
+    #[test]
+    fn only_the_bundled_copy_installs_and_a_checkout_runs_as_before() {
+        let resources = Path::new("/a/Kage.app/Contents/Resources");
+        assert!(entry_in(&resources.join("kage"), resources).ends_with("src/cli/desktop.ts"));
+        assert!(entry_in(Path::new("/h/kage"), resources).ends_with("src/cli/app.ts"));
+    }
+
+    #[test]
+    fn a_line_from_kage_is_a_step_the_details_or_the_link() {
+        assert!(matches!(said("step Starting Kage"), Said::Step("Starting Kage")));
+        assert!(matches!(said("details \"x\""), Said::Details("\"x\"")));
+        assert!(matches!(said("http://127.0.0.1:1/"), Said::Link(_)));
     }
 
     #[test]
