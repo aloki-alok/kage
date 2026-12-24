@@ -4,7 +4,7 @@ import { keyed, pressed, released, see, seenAs, type Place, type Seen } from './
 const ANSWER = '[data-answer]', PAGE = '[data-room]', SIGN_MS = 1200, QUIET_FRAMES = 12;
 const MAY_MOVE = ['transitionrun', 'transitionstart', 'transitionend', 'transitioncancel', 'animationstart', 'animationend', 'load', 'focusin', 'focusout', 'input', 'toggle', 'pointerover', 'pointerout'];
 const own = ownScrolls();
-let seen = new WeakMap<Element, Seen>(), foreign = -Infinity;
+let seen = new WeakMap<Element, Seen>(), foreign = -Infinity, scrolledAt = -Infinity;
 let down: { on: Element | null; seen: Seen | undefined } | undefined;
 let typed: { on: Element; repeat: boolean } | undefined;
 let watchers = 0, frame = 0, quiet = 0, changes: MutationObserver | undefined;
@@ -58,6 +58,7 @@ function forget() {
 }
 
 function onScroll(event: Event) {
+  scrolledAt = event.timeStamp;
   if (!own.scrolled(event.timeStamp)) foreign = event.timeStamp;
   wake();
 }
@@ -121,6 +122,11 @@ function stop() {
   frame = 0;
 }
 
+export function movedByApp() {
+  own.contentChanged(performance.now());
+  wake();
+}
+
 export function watchAnswers() {
   if (watchers++ === 0) start();
   wake();
@@ -130,7 +136,7 @@ export function watchAnswers() {
 function onDown(event: PointerEvent) {
   typed = undefined;
   const on = event.target instanceof Element ? event.target.closest<HTMLElement>(ANSWER) : null;
-  down = { on, seen: on ? pressed(look(on).next, event.timeStamp, own.last()) : undefined };
+  down = { on, seen: on ? pressed(look(on).next, event.timeStamp, scrolledAt) : undefined };
   wake();
 }
 

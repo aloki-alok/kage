@@ -5,6 +5,7 @@ import { Popover } from './Popover.tsx';
 import { TalkWave } from './TalkWave.tsx';
 import { talkLabel } from './talk-label.ts';
 import styles from './TalkBar.module.css';
+import { movedByApp } from './still-press.ts';
 
 export type TalkPhase = 'connecting' | 'listening' | 'hearing' | 'thinking' | 'speaking' | 'muted';
 
@@ -55,7 +56,7 @@ function useSmoothHeight() {
 
 function Words({ lines, name, whole }: { lines: readonly TalkWords[]; name: string; whole: boolean }) {
   const { outer, inner: box } = useSmoothHeight();
-  useEffect(() => { box.current?.scrollTo({ top: box.current.scrollHeight }); }, [box, lines, whole]);
+  useEffect(() => { movedByApp(); box.current?.scrollTo({ top: box.current.scrollHeight }); }, [box, lines, whole]);
   const from = whole ? 0 : Math.max(0, lines.length - 1);
   return (
     <div ref={outer} className={styles.fold}><div ref={box} className={styles.words} data-whole={whole || undefined} tabIndex={0} role="log" aria-live="off" aria-label="What was said">
