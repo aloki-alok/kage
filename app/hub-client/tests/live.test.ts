@@ -19,7 +19,7 @@ class FakeSource extends EventTarget {
 }
 
 function fakeBrowser() {
-  const document = Object.assign(new EventTarget(), { visibilityState: 'visible' })
+  const document = Object.assign(new EventTarget(), { visibilityState: 'visible', querySelector: () => null, querySelectorAll: () => [] })
   const window = new EventTarget()
   Object.assign(globalThis, { EventSource: FakeSource, document, window })
   FakeSource.all = []
@@ -52,4 +52,19 @@ test('returning to view replaces the stream, a hidden page does not, and closing
   document.dispatchEvent(new Event('visibilitychange'))
   assert.equal(FakeSource.all.length, 3)
   assert.equal(openStreams(), 0)
+})
+
+test('an open page reloads once when the bridge serves a newer build, also after the stream is replaced', () => {
+  fakeBrowser()
+  let reloads = 0
+  Object.assign(globalThis, { location: { reload: () => { reloads++ } } })
+  const beat = (build: string) => FakeSource.all.at(-1)!.dispatchEvent(new MessageEvent('beat', { data: JSON.stringify({ build }) }))
+  const first = openLive(() => {}, () => {})
+  beat('one')
+  first()
+  const again = openLive(() => {}, () => {})
+  beat('two')
+  beat('two')
+  again()
+  assert.equal(reloads, 1)
 })

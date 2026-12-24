@@ -61,5 +61,5 @@ export async function setup(t: { after: (f: () => void) => void }, answer: (q: R
     const opened = await call(port, 'GET', new URL(url).pathname + new URL(url).search)
     return String(opened.headers['set-cookie']).split(';')[0]!
   }
-  return { port, hub, mint, signIn, stops }
+  return { port, hub, mint, signIn, stops, dist }
 }

@@ -1,3 +1,5 @@
+import { whileSending } from './new-build.ts';
+
 export type Got = { status: number; body: unknown } | { status: 'closed' };
 
 export async function bodyOf(res: Response): Promise<unknown> {
@@ -31,7 +33,7 @@ export async function fetchText(path: string): Promise<string | undefined> {
 
 export async function postJson(path: string, fields: object, signal?: AbortSignal): Promise<Got> {
   try {
-    const res = await fetch(path, { signal, method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(fields) });
+    const res = await whileSending(fetch(path, { signal, method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(fields) }));
     return { status: res.status, body: await bodyOf(res) };
   } catch (e) {
     if (!(e instanceof TypeError)) throw e;

@@ -55,6 +55,14 @@ function importClosure(entry: string): string[] {
   return [...seen].sort()
 }
 
+export function builtStamp(dist: string): string | undefined {
+  try {
+    return readFileSync(join(dist, BUILT_FROM), 'utf8')
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e
+  }
+}
+
 export function ensureAppBuilt(appDir: string, npm: RunNpm): AppBuild {
   if (!existsSync(join(appDir, 'package.json'))) return { ready: true }
   const want = sourceHash(appDir), stamp = join(appDir, 'dist', BUILT_FROM)

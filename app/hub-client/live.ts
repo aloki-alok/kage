@@ -1,4 +1,5 @@
 import { APP_STREAMED } from '../../src/core/app-contract.ts';
+import { buildWatch, pageBusy } from './new-build.ts';
 import { keepStream, type StreamEvents } from './stream-keeper.ts';
 
 function parsed(data: string): unknown {
@@ -19,10 +20,16 @@ export function troubleOf(answer: unknown): string | undefined {
 
 const LOST = 'The live connection to Kage closed';
 const TICK_MS = 1_000;
+const offerBuild = buildWatch({ busy: () => pageBusy(document), reload: () => location.reload() });
+
+export { holdReload } from './new-build.ts';
 
 function connect(onAnswer: (answer: unknown) => void, onTrouble: (why: string) => void, on: StreamEvents) {
   const source = new EventSource('/api/events');
-  source.addEventListener('beat', on.heard);
+  source.addEventListener('beat', event => {
+    on.heard();
+    offerBuild((event as MessageEvent<string>).data);
+  });
   for (const question of APP_STREAMED) source.addEventListener(question, event => {
     on.heard();
     const answer = parsed((event as MessageEvent<string>).data), why = troubleOf(answer);

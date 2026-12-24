@@ -8,6 +8,7 @@ import { APP_BRIDGE_MARK, APP_COOKIE, APP_SESSION_MS, OPEN_TOKEN_MS, UPLOAD_MOST
 import { REDIRECT_PATH } from '../core/oauth.ts'
 import { filesFolderName } from '../core/conversations.ts'
 import { readBody } from '../connectors/webhook.ts'
+import { builtStamp } from './app-build.ts'
 import { appEvents } from './app-events.ts'
 import { askSocket, HUB_GONE } from './hub-client.ts'
 import { appToken, readToken, sameSecret } from './owner-key.ts'
@@ -245,7 +246,7 @@ export function appBridge(o: Bridge) {
   const read = readToken(o.ownerKey), opener = appToken(o.ownerKey)
   const reveals = (body: string) => [o.ownerKey, read, opener].some(secret => body.includes(secret))
   const sessions = signedSessions(o.ownerKey, now), links = oneTimeTokens(now)
-  const events = appEvents({ sock: o.sock, readToken: read, reveals, everyMs: o.eventsEveryMs ?? 1_000, beatMs: o.beatEveryMs ?? 10_000 })
+  const events = appEvents({ sock: o.sock, readToken: read, reveals, everyMs: o.eventsEveryMs ?? 1_000, beatMs: o.beatEveryMs ?? 10_000, build: () => builtStamp(o.dist) })
   const talk = o.talk && appTalk({ ...o.talk, ask: question => askSocket(o.sock, { ...question, readToken: read, ownerKey: o.ownerKey }) })
   let port = o.port
   const fromOwner = (req: IncomingMessage) => sameSecret(req.headers.authorization, `Bearer ${opener}`)

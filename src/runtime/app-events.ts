@@ -2,7 +2,7 @@ import type { ServerResponse } from 'node:http'
 import { APP_STREAMED, type AppQuestion } from '../core/app-contract.ts'
 import { askSocket, HUB_GONE } from './hub-client.ts'
 
-type Events = { sock: string; readToken: string; reveals: (body: string) => boolean; everyMs: number; beatMs: number }
+type Events = { sock: string; readToken: string; reveals: (body: string) => boolean; everyMs: number; beatMs: number; build: () => string | undefined }
 
 const line = (event: AppQuestion | 'beat', data: string) => `event: ${event}\ndata: ${data}\n\n`
 
@@ -21,7 +21,7 @@ export function appEvents(o: Events) {
   const pages = new Set<ServerResponse>()
   const last = new Map<AppQuestion, string>()
   let timer: NodeJS.Timeout | undefined, beating: NodeJS.Timeout | undefined, polling = false
-  const beat = () => line('beat', '{}')
+  const beat = () => line('beat', JSON.stringify({ build: o.build() }))
 
   async function poll() {
     if (polling) return

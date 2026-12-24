@@ -1,3 +1,4 @@
+import { whileSending } from './new-build.ts';
 import { SIGNED_OUT } from './words.ts';
 export type UploadRead = { ref: string } | { why: string };
 
@@ -12,7 +13,7 @@ export function readUpload(status: number, body: unknown): UploadRead {
 }
 
 export function uploadFile(key: string, file: File, onProgress?: (done: number) => void): Promise<UploadRead> {
-  return new Promise(resolve => {
+  return whileSending(new Promise<UploadRead>(resolve => {
     const xhr = new XMLHttpRequest();
     xhr.open('POST', `/api/upload?${new URLSearchParams({ key })}`);
     xhr.withCredentials = true;
@@ -26,5 +27,5 @@ export function uploadFile(key: string, file: File, onProgress?: (done: number) 
     };
     xhr.onerror = () => resolve({ why: UNFINISHED });
     xhr.send(file);
-  });
+  }));
 }
