@@ -1,0 +1,118 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { turnEnds } from '../turn-ends.ts'
+import type { Task } from '../../core/task.ts'
+
+const task = (ts: string, o: Partial<Task> = {}, channel = 'C0TEST1'): Task => ({
+  type: 'task', content: 'Task from Sam: merge it', fromOwner: false,
+  meta: { channel, thread_ts: '5.000', place: '#ops', permalink: '' }, origin: { channel, ts }, ...o,
+})
+
+function hub(posted = '') {
+  const marks: string[] = [], said: string[] = [], told: string[] = []
+  const mark = (name: string) => (t: Task) => { marks.push(`${name} ${t.origin.ts}`) }
+  const ran: string[] = []
+  const woken: [string, Task][] = []
+  const ends = turnEnds({
+    jobRan: (id, ok) => ran.push(`${id} ${ok}`),
+    wake: (key, t) => { woken.push([key, t]) },
+    marks: { seen: mark('seen'), cut: mark('cut'), stopped: mark('stopped') }, posted: () => posted,
+    say: (t, text) => said.push(`${t.meta.thread_ts} ${text}`), tellOwner: text => told.push(text),
+  })
+  return { ends, marks, said, told, ran, woken }
+}
+
+test('a finished turn nobody answered is marked seen', () => {
+  const h = hub()
+  h.ends.ended([task('6.000')])
+  assert.deepEqual(h.marks, ['seen 6.000'])
+})
+
+test('cut turns get the failure mark each, and one line per thread', () => {
+  const h = hub()
+  h.ends.cut([task('6.000'), task('7.000')], 'failed')
+  assert.deepEqual(h.marks, ['cut 6.000', 'cut 7.000'])
+  assert.equal(h.said.length, 1)
+  assert.match(h.said[0]!, /^5\.000 I did not finish this/)
+})
+
+test('a cut turn that already replied says the reply may be incomplete', () => {
+  const h = hub('2026-12-10T10:00:00Z\tC0TEST1\t8.000\tbot\tC0TEST1:5.000\n')
+  h.ends.cut([task('6.000')], 'failed')
+  assert.match(h.said[0]!, /The reply above may be incomplete/)
+})
+
+test('a stop the owner asked for marks the message and posts nothing more', () => {
+  const h = hub()
+  h.ends.cut([task('6.000')], 'stopped')
+  assert.deepEqual([h.marks, h.said, h.told], [['stopped 6.000'], [], []])
+})
+
+test('a cut turn from outside Slack reaches the owner, and a scheduled run says nothing per run', () => {
+  const h = hub()
+  h.ends.cut([task('6.000', {}, 'whatsapp'), task('', { scheduled: true, job: 'abc' })], 'failed')
+  assert.deepEqual([h.marks, h.said], [[], []])
+  assert.equal(h.told.length, 1)
+  assert.match(h.told[0]!, /^#ops: I did not finish this/)
+})
+
+const row = (ts: string, o: Partial<Task> = {}, at = 1000, sent = true) => ({ key: `C0TEST1:${ts}`, at, ...sent && { sent: true as const }, task: task(ts, { content: '', ...o }) })
+
+test('after a restart a turn that was never ended resumes once with a warning, never with its old text', () => {
+  const h = hub(), resumed: [string, Task][] = []
+  h.ends.restarted([row('6.000')], 2000, { known: () => true, send: (key, t) => { resumed.push([key, t]); return 'sent' } })
+  assert.equal(resumed[0]![0], 'C0TEST1:6.000')
+  assert.match(resumed[0]![1].content, /^You were cut off by a restart\. Check what already ran before you go on\./)
+  assert.deepEqual([resumed[0]![1].resumed, resumed[0]![1].fromOwner, h.marks], [true, false, []])
+})
+
+test('a turn that cannot resume says so: cut off twice, too old, no session, or never read', () => {
+  const h = hub(), resumed: Task[] = []
+  const to = { known: (key: string) => !key.endsWith('8.000'), send: (_k: string, t: Task) => { resumed.push(t); return 'sent' as const } }
+  h.ends.restarted([row('6.000', { resumed: true }), row('7.000', {}, -13 * 3600_000), row('8.000'), row('9.000', {}, 1000, false)], 2000, to)
+  assert.deepEqual([resumed, h.marks], [[], ['cut 6.000', 'cut 7.000', 'cut 8.000', 'cut 9.000']])
+  assert.match(h.said.join('\n'), /restarted while I was working/)
+  assert.match(h.said.join('\n'), /restarted before I read it/)
+})
+
+test('a job run counts as good when its turn ends and bad when it is cut, but not when the owner stopped it', () => {
+  const h = hub(), run = task('', { scheduled: true, job: 'abc' })
+  h.ends.ended([run])
+  h.ends.cut([run], 'failed')
+  h.ends.cut([run], 'stopped')
+  assert.deepEqual(h.ran, ['abc true', 'abc false'])
+})
+
+test('an asked turn that wrote an answer and posted nothing wakes its session once, then is left alone', () => {
+  const h = hub()
+  h.ends.ended([task('5.500'), task('6.000')], 'C0TEST1:5.000')
+  assert.deepEqual(h.woken.map(([key, t]) => [key, t.origin.ts, t.nudged, t.replayed]), [['C0TEST1:5.000', '6.000', true, true]])
+  assert.match(h.woken[0]![1].content, /^Nothing was posted/)
+  assert.deepEqual(h.marks, ['seen 5.500'])
+  h.ends.ended([h.woken[0]![1]], 'C0TEST1:5.000')
+  assert.deepEqual([h.woken.length, h.marks], [1, ['seen 5.500', 'seen 6.000']])
+})
+
+test('no wake for a job, a scheduled run, a followed conversation, another app, or a turn already answered', () => {
+  const h = hub()
+  h.ends.ended([task('', { scheduled: true, job: 'a' }), task('6.000', { asOwner: 'thread' }), task('7.000', { agent: { app: 'A0TEST1' } }), task('8.000', {}, 'whatsapp')], 'k')
+  const answered = hub('2026-12-10T10:00:00Z\tC0TEST1\t9.500\tbot\tC0TEST1:5.000\n')
+  answered.ends.ended([task('9.000')], 'k')
+  assert.deepEqual([h.woken, answered.woken], [[], []])
+})
+
+test('work left running after a reply is told in plain words, and the reply is not called incomplete', () => {
+  const h = hub('2026-12-10T10:00:00Z\tC0TEST1\t8.000\tbot\tC0TEST1:5.000\n')
+  h.ends.cut([task('6.000')], 'left')
+  assert.deepEqual([h.marks, h.said], [[], ['5.000 Something I left running for this stopped when my session closed. Ask me if you still need it.']])
+  const quiet = hub()
+  quiet.ends.cut([task('6.000')], 'left')
+  assert.deepEqual(quiet.marks, ['cut 6.000'])
+  assert.match(quiet.said[0]!, /I did not finish this: the session closed while work was still running/)
+})
+
+test('a turn the safety check stopped is marked seen with no line of its own, and its job run is not good', () => {
+  const h = hub()
+  h.ends.cut([task('6.000'), task('', { scheduled: true, job: 'abc' })], 'blocked')
+  assert.deepEqual([h.marks, h.said, h.told, h.ran], [['seen 6.000'], [], [], ['abc false']])
+})

@@ -1,0 +1,50 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { openStore } from '../store.ts'
+import { openTurns } from '../open-turns.ts'
+import type { Task } from '../../core/task.ts'
+
+const task = (ts: string, o: Partial<Task> = {}): Task => ({
+  type: 'task', content: 'Task from Sam: deploy it', fromOwner: false, said: 'deploy it',
+  meta: { channel: 'C0TEST1', thread_ts: '5.000', place: '#ops', permalink: '' }, origin: { channel: 'C0TEST1', ts }, ...o,
+})
+const KEY = 'C0TEST1:5.000'
+
+test('a turn that never ended survives a restart without its text, and is taken only once', () => {
+  const store = openStore(':memory:')
+  const before = openTurns(store)
+  before.sent(KEY, task('6.000'), 100)
+  before.opened(KEY, task('6.000'), 200)
+  before.opened(KEY, task('7.000'), 300)
+  before.opened(KEY, task('8.000'), 300)
+  before.closed([task('8.000')])
+  const rows = openTurns(store).take()
+  assert.deepEqual(rows.map(r => [r.key, r.task.origin.ts, r.at, !!r.sent]), [[KEY, '6.000', 100, true], [KEY, '7.000', 300, false]])
+  assert.doesNotMatch(JSON.stringify(rows), /deploy it/)
+  assert.deepEqual(openTurns(store).take(), [])
+})
+
+test('a scheduled run and a kagelet hand-off are not turns to resume', () => {
+  const store = openStore(':memory:')
+  const turns = openTurns(store)
+  turns.opened(KEY, task('', { scheduled: true, job: 'abc' }), 0)
+  turns.opened(KEY, task('6.000', { handoff: { chain: 'c', message: 'm', hops: 1 } }), 0)
+  turns.opened(KEY, task('6.000', { need: { name: 'n', id: 'i' } }), 0)
+  assert.deepEqual(turns.take(), [])
+})
+
+test('a turn resumed after one restart is never taken for unread at the next, even before its session connects', () => {
+  const store = openStore(':memory:')
+  openTurns(store).opened(KEY, task('6.000', { resumed: true }), 100)
+  assert.deepEqual(openTurns(store).take().map(r => r.sent), [true])
+})
+
+test('only turns left from before the start are taken, and they stay saved until then', () => {
+  const store = openStore(':memory:')
+  openTurns(store).sent(KEY, task('6.000'), 100)
+  const turns = openTurns(store), left = turns.left()
+  assert.equal(openTurns(store).left().length, 1, 'a crash while starting loses nothing')
+  turns.opened(KEY, task('7.000'), 200)
+  assert.deepEqual(turns.take(left).map(r => r.task.origin.ts), ['6.000'])
+  assert.deepEqual(turns.left().map(r => r.task.origin.ts), ['7.000'])
+})

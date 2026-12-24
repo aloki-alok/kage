@@ -1,6 +1,6 @@
 import type { Store } from './store.ts'
 import type { Schedule } from '../core/cron.ts'
-import type { JobState } from '../core/tripwire.ts'
+import type { JobRuns, JobState } from '../core/tripwire.ts'
 
 const WEEK = 7 * 86400000
 const REPORT_LIMIT = 3
@@ -49,6 +49,31 @@ export function monitorHealth(store: Store, now: number, threshold: number, save
     const change = notice(job, state, threshold)
     if (change) changes.push({ id: job.id, state, ...change })
   }
-  if (!changes.length || !save(changes.map(c => c.text).join('\n'), now)) return
+  const stale = staleJobs(store, now), texts = [...changes, ...stale].map(c => c.text)
+  if (!texts.length || !save(texts.join('\n'), now)) return
   for (const { id, state, mark } of changes) store.setJobState(id, { ...state, healthNote: mark })
+  for (const { id } of stale) noteRun(store, id, r => ({ ...r, told: true }))
+}
+
+function noteRun(store: Store, id: string, change: (runs: JobRuns) => JobRuns) {
+  const state = store.jobState(id)
+  store.setJobState(id, { ...state, runs: change(state.runs ?? { failed: 0, skipped: 0 }) })
+}
+
+export function jobRan(store: Store, id: string, ok: boolean, now: number) {
+  noteRun(store, id, r => ok ? { okAt: now, failed: 0, skipped: 0 } : { ...r, badSince: r.badSince ?? now, badAt: now, failed: r.failed + 1 })
+}
+
+export function jobSkipped(store: Store, id: string, n: number, now: number) {
+  noteRun(store, id, r => ({ ...r, badSince: r.badSince ?? now, badAt: now, skipped: r.skipped + n }))
+}
+
+function staleJobs(store: Store, now: number) {
+  return store.schedules().flatMap(job => {
+    const runs = kagelet(job.key, job.id) ? undefined : store.jobState(job.id).runs
+    if (!runs || runs.told || !(now - (runs.badSince ?? now) >= WEEK)) return []
+    if ((runs.badAt ?? 0) < job.lastFired) return []
+    const count = `${runs.failed} ${runs.failed === 1 ? 'run' : 'runs'} failed and ${runs.skipped} ${runs.skipped === 1 ? 'was' : 'were'} skipped`
+    return [{ id: job.id, text: `Job ${job.id} has not succeeded for 7 days: ${count}. Check it with \`kage schedule list\`.` }]
+  })
 }

@@ -43,6 +43,8 @@ function setup(o: { profile?: true; saved?: Record<string, string>; transcript?:
   const turns: [string, string[], object | undefined, true | undefined][] = []
   const tools: [string, string, string | undefined][] = []
   const ended: string[][] = []
+  const cuts: [string[], string, string | undefined][] = []
+  const silent: (string | undefined)[] = []
   const posts: string[] = []
   const steps: string[] = []
   const slack = {
@@ -89,7 +91,8 @@ function setup(o: { profile?: true; saved?: Record<string, string>; transcript?:
     onDropped: (key, turn, reason) => { drops.push([key, turn.map(t => t.content), reason]) },
     onCheckAnswer: (key, id, at) => answers.push([key, id, at].join(' ')),
     onTurn: (key, tasks, limit, done) => { turns.push([key, tasks.map(t => t.content), limit, done]) },
-    onEnded: tasks => { ended.push(tasks.map(t => t.content)) },
+    onEnded: (tasks, unsaid) => { ended.push(tasks.map(t => t.content)); silent.push(unsaid) },
+    onCut: (tasks, why, cause) => { cuts.push([tasks.map(t => t.content), why, cause]) },
     onTool: (key, tool, refused) => { tools.push([key, tool, refused]) },
     steps: { started: (key, id, command, who) => { steps.push(`start ${key} ${id} ${who} ${command}`) }, ended: (key, id) => { steps.push(`end ${key} ${id ?? 'all'}`) } },
   })
@@ -101,7 +104,7 @@ function setup(o: { profile?: true; saved?: Record<string, string>; transcript?:
     origin: { channel: o.channel ?? 'C1', ts: '5.5' },
   })
   const idOf = (text: string) => cardAt(openLedgers(dir).text('posted'), 'DBOT', `9.${posts.lastIndexOf(text) + 1}`)!
-  return { answers, sdk, posts, d, s, task, idOf, approvals, live, results, tokens, blocks, drops, turns, ended, call, servers, tools, keysDropped, steps }
+  return { answers, sdk, posts, d, s, task, idOf, approvals, live, results, tokens, blocks, drops, turns, ended, cuts, silent, call, servers, tools, keysDropped, steps }
 }
 
 async function kageTools(run: { options: any }) {
@@ -282,17 +285,17 @@ describe('Kage sessions on the Agent SDK', () => {
     t.s.runner.stop('C1:5.5')
     assert.equal(t.ended.length, 1)
   })
-  test('a session closed while a command still runs ends the task that waits for it', async () => {
+  test('a session closed while a command still runs cuts the task that waits for it, never ends it', async () => {
     const t = setup()
     await leavesTestsRunning(t)
     t.s.runner.stop('C1:5.5')
-    assert.deepEqual(t.ended, [['Task from Sam: merge it']])
+    assert.deepEqual([t.ended, t.cuts], [[], [[['Task from Sam: merge it'], 'left', undefined]]])
   })
-  test('a session whose process dies while a command still runs ends the task that waits for it', async () => {
+  test('a session whose process dies while a command still runs cuts the task that waits for it, never ends it', async () => {
     const t = setup(), run = await leavesTestsRunning(t)
     run.end()
     await tick()
-    assert.deepEqual(t.ended, [['Task from Sam: merge it']])
+    assert.deepEqual([t.ended, t.cuts], [[], [[['Task from Sam: merge it'], 'left', undefined]]])
     t.s.runner.stop('C1:5.5')
   })
   test('a task sent between a turn\'s result and its idle state ends as done at the result of the turn the CLI started it in', async () => {
@@ -2181,4 +2184,117 @@ test('a private check closes only on its own successful nonempty SDK answer', as
     assert.deepEqual(t.answers, result === 'checked' ? ['dm check 123'] : [])
     t.s.runner.stop('dm')
   }
+})
+
+describe('a turn that failed or was cut is told apart from one that ended', () => {
+  const running = async (t: ReturnType<typeof setup>) => {
+    t.d.task('C1:5.5', t.task({ content: 'Task from Sam: merge it' }), 0)
+    await tick()
+    t.sdk.runs[0]!.emit({ type: 'system', subtype: 'session_state_changed', state: 'running' })
+    await tick()
+    return t.sdk.runs[0]!
+  }
+  test('a result with an error cuts the turn as failed and never ends it', async () => {
+    const t = setup(), run = await running(t)
+    run.emit({ type: 'result', total_cost_usd: 0, is_error: true, subtype: 'error_during_execution' })
+    await tick()
+    assert.deepEqual([t.ended, t.cuts], [[], [[['Task from Sam: merge it'], 'failed', undefined]]])
+    t.s.runner.stop('C1:5.5')
+  })
+  test('a signed-out Claude names its cause', async () => {
+    const t = setup(), run = await running(t)
+    run.emit({ type: 'assistant', parent_tool_use_id: null, error: 'authentication_failed', message: { content: [] } })
+    run.emit({ type: 'result', total_cost_usd: 0, is_error: true })
+    await tick()
+    assert.deepEqual(t.cuts, [[['Task from Sam: merge it'], 'failed', 'signed-out']])
+    t.s.runner.stop('C1:5.5')
+  })
+  test('an idle session with a command still running is busy in the background until it is two hours old', async t2 => {
+    const t = setup(), run = await running(t)
+    run.emit({ type: 'system', subtype: 'background_tasks_changed', tasks: [{ task_id: 'b1', task_type: 'local_bash', description: 'npm test' }] })
+    run.emit({ type: 'result', total_cost_usd: 1 })
+    run.emit({ type: 'system', subtype: 'session_state_changed', state: 'idle' })
+    await tick()
+    assert.equal(t.s.runner.busy('C1:5.5'), 'background')
+    t2.mock.method(Date, 'now', () => new Date().getTime() + 2 * 3600_000 + 1000)
+    assert.equal(t.s.runner.busy('C1:5.5'), false)
+    t.s.runner.stop('C1:5.5')
+  })
+  test('a stop the owner asked for cuts the running turn as stopped', async () => {
+    const t = setup()
+    await running(t)
+    t.d.endThread('C1:5.5', true)
+    assert.deepEqual([t.ended, t.cuts], [[], [[['Task from Sam: merge it'], 'stopped', undefined]]])
+  })
+  test('a session closed because the safety check stopped the turn is cut as blocked, so no second line follows', async () => {
+    const t = setup(), run = await running(t)
+    run.emit({ type: 'system', subtype: 'model_refusal_no_fallback', original_model: 'opus', api_refusal_category: 'cyber' })
+    await tick()
+    t.s.runner.stop('C1:5.5')
+    assert.deepEqual(t.cuts, [[['Task from Sam: merge it'], 'blocked', undefined]])
+  })
+  test('a session Kage closes on its own cuts the running turn as closed', async () => {
+    const t = setup()
+    await running(t)
+    t.s.runner.stop('C1:5.5')
+    assert.deepEqual([t.ended, t.cuts], [[], [[['Task from Sam: merge it'], 'closed', undefined]]])
+  })
+  test('a process that dies mid-turn cuts the turn it was running, not one it never read', async () => {
+    const t = setup(), run = await running(t)
+    run.end()
+    await tick(30)
+    assert.deepEqual(t.cuts, [[['Task from Sam: merge it'], 'failed', undefined]])
+    t.sdk.runs[1]!.emit({ type: 'result', total_cost_usd: 1 })
+    await tick()
+    assert.deepEqual(t.ended, [])
+    t.s.runner.stop('C1:5.5')
+  })
+})
+
+describe('a turn that ends with closing text and nothing posted says so', () => {
+  const use = (name: string, isError?: true) => [
+    { type: 'assistant', parent_tool_use_id: null, message: { content: [{ type: 'tool_use', id: 'u1', name, input: {} }] } },
+    { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'u1', ...isError && { is_error: true } }] } },
+  ]
+  const endsWith = async (frames: object[], result: object) => {
+    const t = setup()
+    t.d.task('C1:5.5', t.task({ content: 'Task from Sam: how many?' }), 0)
+    await tick()
+    for (const m of [...frames, { type: 'result', total_cost_usd: 1, subtype: 'success', ...result }]) t.sdk.runs[0]!.emit(m)
+    await tick()
+    t.s.runner.stop('C1:5.5')
+    return t.silent
+  }
+  test('closing text with no post names the thread', async () => assert.deepEqual(await endsWith([], { result: 'There are 12.' }), ['C1:5.5']))
+  test('a reply, edit, file or canvas that went through is an answer', async () => {
+    for (const name of ['mcp__kage__reply', 'mcp__kage__edit_message', 'mcp__kage__send_file', 'mcp__kage__edit_canvas']) assert.deepEqual(await endsWith(use(name), { result: 'Done.' }), [undefined])
+  })
+  test('a post that was refused is not an answer', async () => assert.deepEqual(await endsWith(use('mcp__kage__reply', true), { result: 'There are 12.' }), ['C1:5.5']))
+  test('closing text that says no reply is needed is silence on purpose', async () => {
+    for (const result of ['No reply needed.', 'No response is needed here.', 'Nothing to add.']) assert.deepEqual(await endsWith([], { result }), [undefined], result)
+    for (const result of ['No action is needed on your side, the deploy already went out.', 'There is nothing to add to the invoice: the total is $40.', 'No reply needed. The total is $40.']) assert.deepEqual(await endsWith([], { result }), ['C1:5.5'], result)
+  })
+  test('a post made before a background command ended still counts when that command wakes the session', async () => {
+    const t = setup(), tasks = (...ids: string[]) => ({ type: 'system', subtype: 'background_tasks_changed', tasks: ids.map(task_id => ({ task_id, task_type: 'local_bash', description: 'npm test' })) })
+    t.d.task('C1:5.5', t.task({ content: 'Task from Sam: run it' }), 0)
+    await tick()
+    for (const m of [...use('mcp__slack__slack_send_message'), tasks('b1'), { type: 'result', total_cost_usd: 1, subtype: 'success', result: 'Started.' }, tasks(), { type: 'result', total_cost_usd: 2, subtype: 'success', result: 'It passed.' }]) t.sdk.runs[0]!.emit(m)
+    await tick()
+    t.s.runner.stop('C1:5.5')
+    assert.deepEqual(t.silent, [undefined])
+  })
+  test('a reply to one question does not hide an unposted answer to the next, while a server still runs', async () => {
+    const t = setup(), running = { type: 'system', subtype: 'background_tasks_changed', tasks: [{ task_id: 'b1', task_type: 'local_bash', description: 'npm start' }] }
+    t.d.task('C1:5.5', t.task({ content: 'Task from Sam: start it' }), 0)
+    await tick()
+    for (const m of [...use('mcp__kage__reply'), running, { type: 'result', total_cost_usd: 1, subtype: 'success', result: 'Up.' }, { type: 'system', subtype: 'session_state_changed', state: 'idle' }]) t.sdk.runs[0]!.emit(m)
+    await tick()
+    t.d.task('C1:5.5', t.task({ content: 'Task from Sam: which port?' }), 1)
+    await tick()
+    t.sdk.runs[0]!.emit({ type: 'result', total_cost_usd: 2, subtype: 'success', result: 'Port 3000.' })
+    await tick()
+    assert.deepEqual([t.ended, t.silent], [[['Task from Sam: which port?']], ['C1:5.5']])
+    t.s.runner.stop('C1:5.5')
+  })
+  test('no closing text is silence on purpose', async () => assert.deepEqual(await endsWith([], { result: '  ' }), [undefined]))
 })

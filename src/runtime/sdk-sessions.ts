@@ -10,8 +10,10 @@ import { lowest, lowestSender, OWNER_MID_TURN, senderOf, type Sender } from '../
 import { certFileEnv, protectConfig } from './path-guards.ts'
 import { grantServers, laneOptions, shellGrant } from '../core/kagelets/kagelet.ts'
 import { ask, canUse, denyAll, preToolUse } from './sdk-permissions.ts'
-import { follow, tellEnded, type Live } from './sdk-stream.ts'
-import { letGo, noWork, type Work } from '../core/background-work.ts'
+import { follow, tellCut, tellEnded, type Live } from './sdk-stream.ts'
+import type { Cut } from '../core/unfinished.ts'
+import type { RunnerCause } from '../core/runner-health.ts'
+import { inBackground, letGo, noWork, type Work } from '../core/background-work.ts'
 import type { Dispatcher, Runner } from '../core/sessions.ts'
 import type { sessionTools } from './kage-tools.ts'
 import type { deferredApprovals, liveApprovals } from './deferred-approvals.ts'
@@ -34,10 +36,10 @@ export type Session = {
   id: string
   kage: Kage
   sender?: Sender
-  turn: { task: Task; mid: boolean; uuid: string; read?: boolean }[]
+  turn: { task: Task; mid: boolean; uuid: string; read?: boolean; waits?: boolean }[]
   state: 'idle' | 'running' | 'requires_action'
   last: number
-  stopped: boolean
+  stopped: boolean; blocked?: boolean
   run?: { q: Query; inbox: Inbox; send: (m: ToSession) => void; started: number }
   asks: Map<string, (b: 'allow' | 'deny') => void>
   ownerTools: boolean; ownerThread: boolean; connectors?: true; carry: SDKUserMessage[]; again: Task[]; held: Task[]; work: Work<Task>
@@ -62,7 +64,8 @@ export type SdkOptions = {
   onBlocked?: (key: string, turn: Task[], category: string | null) => void
   onDropped?: (key: string, turn: Task[], reason: string, kind: string) => void
   onTurn?: (key: string, tasks: Task[], limit?: Limit, done?: true) => void
-  onEnded?: (tasks: Task[]) => void
+  onEnded?: (tasks: Task[], unsaid?: string) => void
+  onCut?: (tasks: Task[], why: Cut, cause?: RunnerCause) => void
   grantOf?: (key: string) => string[] | undefined; allowOf?: (key: string) => string[]; reviewHeld?: (key: string, command: string) => Promise<Review>
   onTool?: (key: string, tool: string, refused?: string) => void
   budgetOf?: (key: string) => number | undefined
@@ -197,13 +200,14 @@ export function sdkSessions(o: SdkOptions) {
       sessions.set(key, s)
       o.onStart?.()
     },
-    stop(key) {
+    stop(key, asked) {
       const s = sessions.get(key)
       if (!s) return
       s.stopped = true
-      const open = [...s.turn.splice(0).map(x => x.task), ...s.held.splice(0)]
+      const open = [...s.turn.splice(0).map(x => x.task), ...s.held.splice(0), ...s.again.splice(0)]
       if (open.length) o.onTurn?.(key, open)
-      tellEnded(o, letGo(s.work))
+      tellCut(o, open, asked ? 'stopped' : s.blocked ? 'blocked' : 'closed')
+      tellCut(o, letGo(s.work), asked ? 'stopped' : 'left')
       denyAll(s)
       o.ssm?.drop(key)
       o.keys?.drop(key)
@@ -215,7 +219,7 @@ export function sdkSessions(o: SdkOptions) {
     busy(key) {
       const s = sessions.get(key)
       if (!s) return false
-      return s.state !== 'idle'
+      return s.state !== 'idle' || (inBackground(s.work, Date.now()) && 'background')
     },
   }
   const turnOf = (key: string) => { const s = sessions.get(key); return s && !s.stopped && s.state !== 'idle' ? s.turn[0]?.uuid : undefined }

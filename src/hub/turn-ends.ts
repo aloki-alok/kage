@@ -1,0 +1,60 @@
+import { answersInThread } from '../core/blocks.ts'
+import { unanswered } from '../core/ledgers.ts'
+import { ownerLines } from '../core/messages.ts'
+import type { Task } from '../core/task.ts'
+import { CATCH_UP } from '../core/cron.ts'
+import { NOTHING_POSTED_NOTE, RESUME_NOTE } from '../core/unfinished.ts'
+import type { OpenTurn } from '../runtime/open-turns.ts'
+import { cutLine, type Cut } from '../core/unfinished.ts'
+import type { RunnerCause } from '../core/runner-health.ts'
+
+type Marks = { seen: (t: Task) => void; cut: (t: Task) => void; stopped: (t: Task) => void }
+type Options = { wake: (key: string, t: Task) => void; jobRan: (id: string, ok: boolean) => void; marks: Marks; posted: () => string; say: (t: Task, text: string) => void; tellOwner: (text: string) => void }
+
+type Resume = { known: (key: string) => boolean; send: (key: string, t: Task) => string }
+
+const asked = (t: Task) => !!t.origin.ts && !t.scheduled
+
+const awaitsWords = (t: Task) => asked(t) && answersInThread(t) && !t.nudged && !t.job && !t.need && !t.handoff && !t.asOwner && !(t.agent && !t.agent.person)
+
+export function turnEnds(o: Options) {
+  const replied = (t: Task) => !unanswered([t], o.posted()).length
+  const markCut = (t: Task, why: Cut) => {
+    if (why === 'left' && replied(t)) return
+    o.marks[why === 'stopped' ? 'stopped' : why === 'blocked' ? 'seen' : 'cut'](t)
+  }
+  const tell = (t: Task, why: Cut, cause: RunnerCause | undefined, told: Set<string>) => {
+    const line = cutLine(why, replied(t), cause)
+    const thread = `${t.meta.channel}:${t.meta.thread_ts}`
+    if (!line || told.has(thread)) return
+    told.add(thread)
+    if (answersInThread(t)) o.say(t, line)
+    else o.tellOwner(ownerLines.turnUnfinished(t.meta.place, line))
+  }
+  const jobs = (tasks: Task[], ok: boolean) => { for (const t of tasks) if (t.job) o.jobRan(t.job, ok) }
+  const cut = (tasks: Task[], why: Cut, cause?: RunnerCause) => {
+    const told = new Set<string>()
+    if (why !== 'stopped') jobs(tasks, false)
+    for (const t of tasks.filter(asked)) {
+      if (answersInThread(t)) markCut(t, why)
+      tell(t, why, cause, told)
+    }
+  }
+  return {
+    cut,
+    restarted(rows: OpenTurn[], now: number, to: Resume) {
+      for (const { key, at, sent, task } of rows) {
+        if (!sent) cut([task], 'unread')
+        else if (task.resumed || !(now - at < CATCH_UP) || !to.known(key)) cut([task], 'restarted')
+        else if (to.send(key, { ...task, content: RESUME_NOTE, resumed: true, replayed: true }) === 'failed') cut([task], 'restarted')
+      }
+    },
+    ended(tasks: Task[], unsaid?: string) {
+      jobs(tasks, true)
+      const quiet = unanswered(tasks, o.posted()).filter(answersInThread)
+      const last = unsaid === undefined ? undefined : quiet.findLast(awaitsWords)
+      for (const t of quiet) if (t !== last) o.marks.seen(t)
+      if (last) o.wake(unsaid!, { ...last, content: NOTHING_POSTED_NOTE, nudged: true, replayed: true })
+    },
+  }
+}

@@ -818,3 +818,34 @@ test("the owner's tagged bare yes in a thread answers its card and starts no tas
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test('a queued message loses the hourglass once a session takes it, and a cut turn trades the ninja for its mark', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kage-queued-'))
+  const marks: string[] = []
+  const tasks: Task[] = []
+  try {
+    const client = {
+      auth: { test: async () => ({ team_id: 'TTEST', user_id: 'UTEST1' }) },
+      conversations: { open: async () => ({ channel: { id: 'DTEST' } }), history: async () => ({ messages: [] }), replies: async () => ({ messages: [] }), info: async () => ({ channel: { name: 'general' } }) },
+      users: { info: async () => ({ user: { real_name: 'Sam Test' } }) },
+      chat: { getPermalink: async () => ({ permalink: '' }) },
+      reactions: { add: async (o: { name: string }) => { marks.push(`+${o.name}`); return { ok: true } }, remove: async (o: { name: string }) => { marks.push(`-${o.name}`); return { ok: true } } },
+    }
+    const slack = await connectSlack({
+      dir, appToken: 'test', userToken: 'test', bot: client as never, user: client as never,
+      name: 'kage', title: 'Kage', teammates: [], apps: [],
+      hub: { posted: () => '', handled: () => {}, deliver: (_c: Conversation, t: Task) => { tasks.push(t); return 'queued' } } as never,
+    })
+    await slack.replay('test-q', JSON.stringify({ ...msg, client_msg_id: 'q', ts: '7.7', text: '<@UTEST1> check the logs' }))
+    marks.length = 0
+    slack.delivered(tasks[0]!)
+    slack.delivered(tasks[0]!)
+    assert.deepEqual(marks, ['-hourglass_flowing_sand'])
+    marks.length = 0
+    slack.cut(tasks[0]!)
+    slack.stopped(tasks[0]!)
+    assert.deepEqual(marks, ['-ninja', '+warning', '-ninja', '+octagonal_sign'])
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})

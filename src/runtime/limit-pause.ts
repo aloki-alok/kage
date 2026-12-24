@@ -7,7 +7,7 @@ import { ownerLines } from '../core/messages.ts'
 export type Limit = { kind: 'rate_limit' | 'overloaded'; until?: number; window?: string }
 const RETRY = { rate_limit: 15 * 60_000, overloaded: 5 * 60_000 }
 
-const sourceOf = (t: Task) => (t.scheduled ? undefined : t.source ?? (t.origin.ts ? `slack:${t.origin.channel}:${t.origin.ts}` : undefined))
+export const sourceOf = (t: Task) => (t.scheduled ? undefined : t.source ?? (t.origin.ts ? `slack:${t.origin.channel}:${t.origin.ts}` : undefined))
 
 type Options = {
   store: Pick<Store, 'delivered' | 'hold' | 'held' | 'release' | 'handled' | 'load' | 'save'>
@@ -28,6 +28,8 @@ type Pause = {
   kind: Limit['kind']; probing?: string
 }
 const TOLD = 'limit-told'
+const OWED = 'limit-owed'
+type Owed = { until: number; runs: [string, { key: string; task: Task }][] }
 const threadOf = (key: string) => key.split('#')[0]!
 
 export function limitPause(o: Options) {
@@ -41,7 +43,13 @@ export function limitPause(o: Options) {
       p.drainUntil = now + 10_000
       p.until = Math.max(p.until ?? 0, p.drainUntil)
     },
-    restore() { for (const r of o.store.held()) p.until = Math.max(p.until ?? 0, r.until) },
+    restore() {
+      for (const r of o.store.held()) p.until = Math.max(p.until ?? 0, r.until)
+      const owed = o.store.load(OWED) as Owed | undefined
+      if (!owed) return
+      for (const [job, run] of owed.runs) p.owed.set(job, run)
+      p.until = Math.max(p.until ?? 0, owed.until)
+    },
     hold(key: string, t: Task, now: number): boolean {
       if (p.until === undefined) return false
       if (!t.scheduled && !p.probing && now >= p.drainUntil) {
@@ -71,11 +79,13 @@ function setTold({ o, told }: Pause, key: string, at: number | undefined, now: n
   o.store.save(TOLD, Object.keys(told).length ? told : undefined)
 }
 
+const saveOwed = ({ o, owed, until }: Pause) => o.store.save(OWED, owed.size ? { until: until ?? 0, runs: [...owed] } satisfies Owed : undefined)
+
 function keep(p: Pause, key: string, t: Task, limit: Limit, now: number): boolean {
   const { o } = p
   const source = sourceOf(t)
   if (source && o.store.hold(source, p.until!)) p.open.add(source)
-  else if (t.scheduled && t.job) p.owed.set(t.job, { key, task: t })
+  else if (t.scheduled && t.job) { p.owed.set(t.job, { key, task: t }); saveOwed(p) }
   else return false
   p.counts.held++
   if (p.until! > Math.max(p.drainUntil, now) && p.until! - (p.told[threadOf(key)] ?? -Infinity) > 30 * 60_000) {
@@ -125,5 +135,5 @@ async function lift(p: Pause) {
     }
   }
   if (lost.length) o.tellOwner(ownerLines.limitLost(lost))
-  for (const [job, { key, task }] of [...p.owed]) { p.owed.delete(job); p.counts.replays++; o.redeliver(key, task) }
+  for (const [job, { key, task }] of [...p.owed]) { p.owed.delete(job); p.counts.replays++; o.redeliver(key, task); saveOwed(p) }
 }

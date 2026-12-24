@@ -131,6 +131,10 @@ describe("the token file on a task the owner did not send (#117)", () => {
     no('Bash', { command: 'cat ~/.config/kage/memory/x ~/.config/kage/kage.db' }, 'owner')
     no('Bash', { command: 'ls ~/.config/kage/' }, 'owner')
   })
+  test("the owner's shell may name the memory and files folders themselves, with or without a slash, and no neighbour", () => {
+    for (const command of ['ls ~/.config/kage/memory/', 'ls ~/.config/kage/memory', 'ls /home/o/.config/kage/files/', 'grep -rn "cancel" ~/.config/kage/memory | head -5', 'find ~/.config/kage/memory -name "*.md" 2>/dev/null']) yes('Bash', { command }, 'owner')
+    for (const command of ['ls ~/.config/kage/', 'cat ~/.config/kage/secrets.json', 'cat ~/.config/kage/owner.key', 'cat ~/.config/kage/memory/../secrets.json', 'ls ~/.config/kage/memoryx', 'cat ~/.config/kage/memory/ ~/.config/kage/secrets.json']) no('Bash', { command }, 'owner')
+  })
   test('the owner may read and edit config.json and the folder listing', () => {
     yes('Read', { file_path: '/home/o/.config/kage/config.json' }, 'owner')
     yes('Read', { file_path: '/home/o/.config/kage/./config.json' }, 'owner')
@@ -483,4 +487,29 @@ test('while phones are on, a sandboxed session cannot open a local port', () => 
   assert.deepEqual([binding(true), binding('kagelet')], [true, true])
   writeFileSync(join(dir, 'phones.on'), '')
   assert.deepEqual([binding(true), binding('kagelet')], [false, false])
+})
+
+test('stepping out of the memory folder does not open the token files, for the owner or a teammate', () => {
+  const ENV = '/home/o/.config/kage/env', HOME = '/home/o'
+  for (const sender of ['owner', 'teammate']) {
+    for (const command of ['cd ~/.config/kage/memory && cat ../secrets.json', 'cd /home/o/.config/kage/files; cd ..; cat owner.key', 'cd ~/.config/kage/memory/notes && cat ../../env']) {
+      assert.match(configRefusal('Bash', { command }, sender, ENV, HOME) ?? '', /owner|closed/, `${command} ${sender}`)
+    }
+    assert.equal(configRefusal('Bash', { command: 'cat ~/.config/kage/memory/notes/../a.md' }, sender, ENV, HOME), undefined)
+    assert.equal(configRefusal('Bash', { command: 'cat ../notes.md' }, sender, ENV, HOME), undefined)
+  }
+})
+
+test('a command cannot use the name of an open folder to work out the way to the token files', () => {
+  const ENV = '/home/o/.config/kage/env', HOME = '/home/o'
+  for (const command of ['cat "$(dirname ~/.config/kage/memory)/secrets.json"', 'cd ~/.config/kage/memory && cat "$PWD"/../secrets.json', 'd=~/.config/kage/memory; cat ${d%/*}/owner.key', 'cat ~/.config/kage/memory/a.md "$(dirname ~/.config/kage/memory/a.md)/../secrets.json"']) {
+    for (const sender of ['owner', 'teammate']) assert.match(configRefusal('Bash', { command }, sender, ENV, HOME) ?? '', /owner|closed/, `${command} ${sender}`)
+  }
+})
+
+test('the owner may name an open folder only to list or search it, and a teammate keeps what they had', () => {
+  const ENV = '/home/o/.config/kage/env', HOME = '/home/o', ask = (tool: string, input: Record<string, unknown>, sender: string) => configRefusal(tool, input, sender, ENV, HOME)
+  for (const command of ['cd ~/.config/kage/memory', 'ls ~/.config/kage/memory; cat x', 'ls `dirname ~/.config/kage/files`', 'ls ~/.config/kage/files | xargs dirname', 'find ~/.config/kage/memory -delete', 'find ~/.config/kage/files -exec sh x +', 'rg --pre x y ~/.config/kage/memory']) assert.ok(ask('Bash', { command }, 'owner'), command)
+  for (const command of ['cd ~/.config/kage/memory && ls', 'cp report.txt ~/.config/kage/files', 'git -C ~/.config/kage/memory log']) assert.equal(ask('Bash', { command }, 'teammate'), undefined, command)
+  for (const [tool, input] of [['Grep', { pattern: 'x', path: '/home/o/.config/kage/memory' }], ['Glob', { pattern: '*.md', path: '~/.config/kage/files' }], ['Read', { file_path: '~/.config/kage/files' }]] as const) for (const sender of ['owner', 'teammate']) assert.equal(ask(tool, input, sender), undefined, `${tool} ${sender}`)
 })
