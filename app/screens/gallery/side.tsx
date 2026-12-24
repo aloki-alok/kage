@@ -22,9 +22,10 @@ function SideFoot() {
 
 export function useGallerySide(): SideParts {
   const params = new URLSearchParams(location.search);
+  const [open, setOpen] = useState(() => !matchMedia('(max-width: 719px)').matches || params.get('side') === 'open');
   const [layout, setLayout] = useState<Side>(() => ({ ...readSide(undefined), collapsed: params.get('side') === 'collapsed' }));
   const edge: Edge = { side: layout, label: layout.collapsed ? 'Drag to show the list, or press ⌃⌘S' : 'Drag to resize the list. ⌃⌘S hides it', onChange: next => setLayout(next) };
   const home = <HomeTile mark={<KageAvatar size={48} radius={12} />} name="Kage" word="kage" count={0} countLabel="No decisions" current={false} onSelect={none} />;
   const body = <ChatList home={home} foot={<SideFoot />} state={{ kind: 'ready', rows: recentRows.map(toRow) }} empty="Nothing here yet." onSelect={none} onSearch={none} onNewChat={none} onRetry={none} />;
-  return { body, edge };
+  return { body, hidden: !open, onShow: () => setOpen(true), onHide: () => setOpen(false), edge };
 }

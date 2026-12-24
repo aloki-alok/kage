@@ -8,6 +8,8 @@
 .titleButton:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .sub { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-3); font: 400 var(--t-sm)/16px var(--ui); }
 .tools { display: flex; justify-content: flex-end; gap: var(--s-1); }
+.drawerOnly { display: contents; }
+@media (min-width: 720px) { .drawerOnly { display: none; } }
 @media (hover: hover) and (pointer: fine) { .titleButton:hover { background: var(--fill); } }
 
 .scroller { overflow: auto; min-height: 0; overscroll-behavior: contain; }

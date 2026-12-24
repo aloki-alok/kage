@@ -7,4 +7,4 @@
 @keyframes arrive { from { opacity: 0; transform: translateX(var(--from, 28px)); } }
 @media (prefers-reduced-motion: reduce) { .pane { animation: none; } }
 @media (max-width: 520px) { .bad, .fact { text-align: left; } .fact { flex: 1; } }
-.saved:empty { display: none; }
+@media (max-width: 719px) and (pointer: coarse), (pointer: coarse) and (max-height: 500px) { .saved:empty { display: none; } }

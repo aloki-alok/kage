@@ -12,10 +12,10 @@ import { onMac, shortcutLabel } from '../host/keys.ts';
 type SideProps = {
   sidebar: Sidebar; decisions: number; complete: boolean; ownerName?: string | undefined; awayLabel?: string | undefined;
   selected?: string | undefined; onSelect: (row: SideRow) => void; onSearch: () => void; onNew: () => void; onTalk?: () => void; onSettings: () => void;
-  edge: Edge;
+  hidden: boolean; onShow: () => void; onHide: () => void; edge: Edge;
 };
 
-export type ListProps = Omit<SideProps, 'edge' | 'onSettings' | 'ownerName' | 'awayLabel' | 'onTalk'>;
+export type ListProps = Omit<SideProps, 'hidden' | 'onShow' | 'onHide' | 'edge' | 'onSettings' | 'ownerName' | 'awayLabel' | 'onTalk'>;
 
 const seenAt = (key: string) => { const seen = Number(readPref(`kage.seen.${key}`) ?? 0); return Number.isFinite(seen) ? seen : 0; };
 const decisionLabel = (count: number) => (count === 1 ? '1 decision' : `${count} decisions`);
@@ -37,7 +37,7 @@ function SidebarBody({ sidebar, decisions, complete, ownerName, awayLabel, selec
 }
 
 export function sideParts(props: SideProps): SideParts {
-  return { edge: props.edge, body: <SidebarBody {...props} /> };
+  return { hidden: props.hidden, onShow: props.onShow, onHide: props.onHide, edge: props.edge, body: <SidebarBody {...props} /> };
 }
 
 export function ChatListPage(props: ListProps) {

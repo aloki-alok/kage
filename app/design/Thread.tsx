@@ -15,6 +15,10 @@ function RenameField({ title, onDone }: { title: string; onDone: (typed?: string
   return <input className={styles.rename} aria-label="Chat name" enterKeyHint="done" value={value} autoFocus onFocus={event => event.target.select()} onChange={event => setValue(event.target.value)} onBlur={() => onDone(value)} onKeyDown={event => { if (event.nativeEvent.isComposing) return; if (event.key === 'Enter') onDone(value); if (event.key === 'Escape') onDone(); }} />;
 }
 
+export function DrawerOnly({ children }: { children: ReactNode }) {
+  return <span className={styles.drawerOnly}>{children}</span>;
+}
+
 export function ChatHead({ title, icon, sub, onDetails, tools, lead, onRenamed, editName }: { editName?: string | undefined; onRenamed?: ((typed?: string) => void) | undefined; title?: string | undefined; icon?: HeadIcon | undefined; sub?: ReactNode; onDetails?: (() => void) | undefined; tools?: ReactNode; lead?: ReactNode }) {
   const phone = usePhone();
   return (
