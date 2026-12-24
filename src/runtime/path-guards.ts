@@ -20,14 +20,15 @@ export function configRefusal(tool: string, input: Record<string, unknown>, send
     .flatMap(v => v.split(/[\s'"=:;&|<>()]+/)).filter(Boolean).map(w => posix.normalize(w).replace(/\/$/, ''))
   const inside = (w: string) => { const low = w.toLowerCase(), f = forms.map(f => f.toLowerCase()).find(f => low === f || low.startsWith(`${f}/`)); return f === undefined ? undefined : low.slice(f.length + 1) }
   const at = words.map(inside).filter((x): x is string => x !== undefined)
+  const leavesOpenFolder = tool === 'Bash' && words.some(w => w === '..' || w.startsWith('../')), beyond = (r: string) => leavesOpenFolder || !/^(?:files|memory)(?:\/|$)/.test(r)
   if (sender === 'owner') {
     const first = (r: string) => r.split('/')[0]!
     const closed = `Kage's token files (secrets.json and the env files) are closed to every session, the owner's too. Kage's own tools post as Kage, so no session needs a token. Use the reply or message_people tool.`
-    if (tool === 'Bash') return at.some(r => !/^(?:files|memory)(?:\/|$)/.test(r)) ? closed : undefined
+    if (tool === 'Bash') return at.some(beyond) ? closed : undefined
     if (CONFIG_WRITES.has(tool)) return at.some(r => first(r) === 'config.json' || PHONE_FILE.test(first(r)) || TOKEN_FILE.test(first(r)) || SIGNING_FILE.test(r)) ? CLOSED_WRITE : undefined
     return at.some(r => r === '' || r === '.' || /[*?[{]/.test(r) || TOKEN_FILE.test(first(r)) || SIGNING_FILE.test(r)) ? closed : undefined
   }
-  if (!at.some(r => !/^(?:files|memory)(?:\/|$)/.test(r))) return
+  if (!at.some(beyond)) return
   return `Kage's config folder holds its tokens, and this task did not come from the owner. Reply that this needs the owner, and stop.`
 }
 const AT_COMMAND = String.raw`(?:^|[;&|(\x60]|\$\(|\b(?:sh|bash|zsh|eval|exec|env|xargs|sudo|command|nohup|time)\s+(?:-\S+\s+)*)\s*(?:\w+=\S*\s+)*`

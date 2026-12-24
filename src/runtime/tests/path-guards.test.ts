@@ -488,3 +488,14 @@ test('while phones are on, a sandboxed session cannot open a local port', () => 
   writeFileSync(join(dir, 'phones.on'), '')
   assert.deepEqual([binding(true), binding('kagelet')], [false, false])
 })
+
+test('stepping out of the memory folder does not open the token files, for the owner or a teammate', () => {
+  const ENV = '/home/o/.config/kage/env', HOME = '/home/o'
+  for (const sender of ['owner', 'teammate']) {
+    for (const command of ['cd ~/.config/kage/memory && cat ../secrets.json', 'cd /home/o/.config/kage/files; cd ..; cat owner.key', 'cd ~/.config/kage/memory/notes && cat ../../env']) {
+      assert.match(configRefusal('Bash', { command }, sender, ENV, HOME) ?? '', /owner|closed/, `${command} ${sender}`)
+    }
+    assert.equal(configRefusal('Bash', { command: 'cat ~/.config/kage/memory/notes/../a.md' }, sender, ENV, HOME), undefined)
+    assert.equal(configRefusal('Bash', { command: 'cat ../notes.md' }, sender, ENV, HOME), undefined)
+  }
+})
