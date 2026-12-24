@@ -14,3 +14,4 @@
 @keyframes wait { to { opacity: 0.4; } }
 @media (hover: hover) and (pointer: fine) { .hear:hover { background: var(--fill-strong); color: var(--text); } .card:hover { background: var(--fill); } .card:has(input:checked):hover { background: var(--fill-strong); } }
 @media (prefers-reduced-motion: reduce) { .hear[aria-busy=true] { animation: none; opacity: 0.6; } .hear:active { transform: none; } }
+@media (pointer: coarse) { .hear::after { content: ""; position: absolute; inset: -4px; } }

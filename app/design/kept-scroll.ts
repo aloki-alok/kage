@@ -14,7 +14,8 @@ export function useKeptScroll(name: string) {
     const box = ref.current;
     if (!box || !memory || !id) return;
     const kept = memory.places.get(id);
-    if (kept && !kept.atEnd) {
+    const follows = box.querySelector('[data-follows-end]') !== null;
+    if (kept && !(kept.atEnd && follows)) {
       box.dataset.kept = '';
       box.scrollTop = kept.top;
     }
