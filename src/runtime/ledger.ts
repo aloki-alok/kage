@@ -52,6 +52,17 @@ export function openLedgers(dir: string, now = () => new Date().toISOString(), t
   const insert = db.prepare('insert into ledger (name, at, cells) values (?, ?, ?)')
   const insertEvent = db.prepare('insert into events (at, kind, who, trace, chain, detail, transcript) values (?, ?, ?, ?, ?, ?, ?)')
 
+  const newRows = db.prepare('select id, at, cells from ledger where name = ? and id > ? order by id')
+  const read = new Map<LedgerName, { id: number; text: string }>()
+  const grown = (name: LedgerName) => {
+    const had = read.get(name) ?? { id: 0, text: '' }
+    const rows = newRows.all(name, had.id) as { id: number; at: string; cells: string }[]
+    if (!rows.length) return had.text
+    const text = had.text + tsvOf(rows)
+    read.set(name, { id: rows.at(-1)!.id, text })
+    return text
+  }
+
   const event = (e: Parameters<typeof eventRow>[0]) => {
     const r = eventRow(e)
     try { insertEvent.run(now(), r.kind, r.who, r.trace, r.chain, r.detail, r.transcript) } catch (err) { log('event write failed', e.kind, err) }
@@ -65,7 +76,7 @@ export function openLedgers(dir: string, now = () => new Date().toISOString(), t
       rowEvent(name, cells, event, kind)
     },
     text(name: LedgerName, since?: string): string {
-      try { return ledgerText(db, name, since) } catch (e) { log('ledger read failed', name, e); return '' }
+      try { return since === undefined ? grown(name) : ledgerText(db, name, since) } catch (e) { log('ledger read failed', name, e); return '' }
     },
     event,
     events: (day: string) => eventsOn(db, day),
@@ -77,9 +88,9 @@ export function openLedgers(dir: string, now = () => new Date().toISOString(), t
   }
 }
 
+const tsvOf = (rows: { at: string; cells: string }[]) => rows.map(r => tsvRow([r.at, ...JSON.parse(r.cells) as string[]])).join('')
 export const ledgerText = (db: DatabaseSync, name: LedgerName, since = '') =>
-  (db.prepare('select at, cells from ledger where name = ? and at >= ? order by id').all(name, since) as { at: string; cells: string }[])
-    .map(r => tsvRow([r.at, ...JSON.parse(r.cells) as string[]])).join('')
+  tsvOf(db.prepare('select at, cells from ledger where name = ? and at >= ? order by id').all(name, since) as { at: string; cells: string }[])
 
 export const eventsOn = (db: DatabaseSync, day: string) =>
   db.prepare('select at, kind, who, trace, chain, detail, transcript from events where at >= ? and at < ? order by id')

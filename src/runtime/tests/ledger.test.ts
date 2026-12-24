@@ -31,6 +31,18 @@ describe('the ledgers live in kage.db, and read back as the TSV text the parsers
     pane.add('posted', ['C1', '2.2', 'bot', 'k'])
     assert.equal(hub.text('posted').split('\n').filter(Boolean).length, 2)
   })
+  test('a ledger read before is read again with every row since, from any writer and in order', () => {
+    const d = dir()
+    const hub = openLedgers(d, () => '2026-11-09T00:00:00.000Z'), pane = openLedgers(d, () => '2026-11-09T00:00:01.000Z')
+    hub.add('runs', ['a', 'k'])
+    assert.equal(hub.text('runs'), '2026-11-09T00:00:00.000Z\ta\tk\n')
+    pane.add('runs', ['b', 'k'])
+    pane.add('posted', ['C1', '2.2', 'bot', 'k'])
+    hub.add('runs', ['c', 'k'])
+    assert.deepEqual(hub.text('runs').split('\n').filter(Boolean).map(l => l.split('\t')[1]), ['a', 'b', 'c'])
+    assert.deepEqual(hub.text('runs').split('\n').filter(Boolean).map(l => l.split('\t')[1]), ['a', 'b', 'c'])
+    assert.deepEqual(hub.text('runs', '2026-11-09T00:00:01.000Z').split('\n').filter(Boolean).map(l => l.split('\t')[1]), ['b'])
+  })
   test('the opener hears each row added, with its cells as written', () => {
     const got: string[] = []
     const l = openLedgers(dir(), undefined, undefined, (name, cells) => { got.push(`${name} ${cells.join('|')}`) })
