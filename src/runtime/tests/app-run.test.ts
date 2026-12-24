@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ARGS, appRunner } from '../app-run.ts'
@@ -91,4 +91,28 @@ test('a sign-in that does not finish says so, without what it printed, and never
   assert.equal(got.ok, false)
   assert.equal(JSON.stringify(got).includes('abc123'), false)
   assert.match(got.summary, /did not finish/)
+})
+
+test('the Claude check reads the status the program prints, and tells signed out apart from unreadable', async () => {
+  const check = (body: string) => appRunner({ command: script('exit 9'), env: process.env, others: { 'claude-status': [script(body), []] } })('claude-status')
+  const yes = await check(`echo '{"loggedIn":true}'`)
+  assert.deepEqual([yes.ok, yes.problems], [true, []])
+  const no = await check(`echo 'a warning' >&2; echo '{"loggedIn":false}'; exit 1`)
+  assert.deepEqual([no.ok, no.problems[0]?.fix], [false, { run: 'claude-sign-in' }])
+  const lost = await check('echo boom; exit 1')
+  assert.deepEqual([lost.ok, lost.problems.some(p => p.fix && 'run' in p.fix && p.fix.run === 'claude-sign-in')], [false, false])
+})
+
+test('a new sign-in replaces the one left open, and cancel stops it', { timeout: 20_000 }, async () => {
+  const marks = mkdtempSync(join(tmpdir(), 'kage-signin-'))
+  const login = script(`n=$(ls ${marks} | wc -l | tr -d ' '); touch ${marks}/$n; sleep 3`)
+  const run = appRunner({ command: script('exit 9'), env: process.env, others: { 'claude-sign-in': [login, []] } })
+  const started = async (count: number) => { for (let i = 0; i < 100 && readdirSync(marks).length < count; i++) await new Promise(r => setTimeout(r, 20)) }
+  const first = run('claude-sign-in')
+  await started(1)
+  const second = run('claude-sign-in')
+  await started(2)
+  assert.equal((await first).ok, false)
+  assert.equal((await run('claude-sign-in-cancel')).ok, true)
+  assert.equal((await second).ok, false)
 })
