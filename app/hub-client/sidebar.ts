@@ -2,6 +2,7 @@ import { plain, plainSlack, titled } from './titles.ts';
 import { clip, emojify } from '../text/emoji.ts';
 import { MAIN_CHAT, type AppCard } from '../../src/core/app-contract.ts';
 import { ageLabel } from './age-label.ts';
+import { handledRows, type HandledRow } from './handled.ts';
 export type RowMark = 'needs' | 'work' | 'watch' | 'sched' | 'plug' | 'failed' | 'idle' | 'channel' | 'dm' | 'mac' | 'mail' | 'whatsapp' | 'call' | 'siri' | 'meet' | 'code' | 'pause' | 'queued' | 'held';
 export type RowKind = 'main' | 'chat' | 'needs' | 'job' | 'kagelet' | 'connector';
 export type JobInfo = { kind: 'job'; id: string; place: string; when: string; next?: number; model?: string; trigger?: string; blocked: string[]; prompt: string; paused: boolean };
@@ -11,7 +12,7 @@ export type KageletBrief = {
 };
 export type SideRow = { kind: RowKind; key: string; title: string; sub?: string; place?: string; mark: RowMark; connector?: string; meta: string; typed?: string; what?: string; opens?: string[]; info?: JobInfo | KageletBrief; pinned?: true; muted?: true; older?: true; draft?: string; like?: string; link?: string; at?: number; preview?: string; replyAt?: number; options?: string[] };
 export type ChatGroup = { title: string; rows: SideRow[] };
-export type Sidebar = { pinned: SideRow; needs: SideRow[]; chats: ChatGroup[]; known: string[]; jobs: SideRow[]; kagelets: SideRow[]; connectors: SideRow[]; archived: SideRow[] };
+export type Sidebar = { pinned: SideRow; needs: SideRow[]; handled: HandledRow[]; chats: ChatGroup[]; known: string[]; jobs: SideRow[]; kagelets: SideRow[]; connectors: SideRow[]; archived: SideRow[] };
 export const nothingListed = (s: Sidebar) => ![s.needs, s.chats, s.jobs, s.kagelets].some(rows => rows.length);
 export const MAIN_ROW: SideRow = { kind: 'main', key: MAIN_CHAT, title: 'Kage', mark: 'idle', meta: '', opens: [MAIN_CHAT] };
 
@@ -141,7 +142,7 @@ export function readSidebar(before: Sidebar, answer: unknown, now: number): Side
       const apart = before.archived.filter(r => r.kind === 'kagelet');
       return { ...before, pinned: { ...MAIN_ROW, ...(num(main?.replyAt) !== undefined && { replyAt: num(main?.replyAt) }), ...(plain(main?.preview) && { preview: plain(main?.preview) }), ...(main?.muted === true && { muted: true as const }), mark: CHAT_MARKS[text(main?.state) ?? ''] ?? (main?.failed === true ? 'failed' : 'idle') }, chats: chatGroups(others, now), known, archived: [...archivedChats(others, now), ...apart] };
     }
-    case 'waiting': return rows ? { ...before, needs: needsRows(rows, now) } : before;
+    case 'waiting': return rows ? { ...before, needs: needsRows(rows, now), handled: handledRows(rowsOf(answer, 'handled') ?? []) } : before;
     case 'connectors': return rows ? { ...before, connectors: connectorRows(rows) } : before;
     case 'jobs': {
       const jobs = rowsOf(answer, 'jobs'), kagelets = rowsOf(answer, 'kagelets');

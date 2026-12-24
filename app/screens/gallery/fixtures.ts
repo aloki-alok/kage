@@ -74,6 +74,7 @@ export const sidebar: Sidebar = {
   kagelets: [kageletRow],
   connectors: [row({ kind: 'connector', key: 'whatsapp', title: 'WhatsApp', mark: 'failed', meta: 'trouble', connector: 'whatsapp' })],
   archived: [],
+  handled: [],
 };
 
 export const chatEntries: ChatEntry[] = [

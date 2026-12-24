@@ -132,7 +132,7 @@ test('a dismissed question goes away at once, and undo brings it back with nothi
   const { store, sent, timers } = setupHeld();
   assert.deepEqual(await store.send(ask('a'), dismiss, 'chat:a'), { ok: true });
   assert.deepEqual(store.open([ask('a')]), []);
-  assert.deepEqual(store.done('chat:a'), [{ id: 'a', label: 'Dismissed: Ship a?', undo: true }]);
+  assert.deepEqual(store.done('chat:a'), [{ id: 'a', label: 'Done elsewhere: Ship a?', undo: true }]);
   store.undo('a');
   assert.deepEqual(store.open([ask('a')]).map(w => w.id), ['a']);
   assert.equal(timers.length, 0);
@@ -148,7 +148,7 @@ test('a dismissal nobody undid is sent once, and can no longer be undone', async
   store.undo('a');
   assert.deepEqual(sent, ['inbox:skip']);
   assert.deepEqual(store.open([ask('a')]), []);
-  assert.deepEqual(store.done('chat:a'), [{ id: 'a', label: 'Dismissed: Ship a?' }]);
+  assert.deepEqual(store.done('chat:a'), [{ id: 'a', label: 'Done elsewhere: Ship a?' }]);
 });
 
 test('leaving the app sends a dismissal that still waited', async () => {

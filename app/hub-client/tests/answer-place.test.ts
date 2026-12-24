@@ -24,7 +24,7 @@ test('a held answer shows what the hub said, not that it was answered', () => {
   const held = { held: true as const, text: 'This chat is open in your terminal. The answer waits.' }
   assert.equal(doneWords(wait('q1'), { by: 'button', label: 'Yes' }, held), held.text)
   assert.equal(doneWords(wait('q1'), { by: 'words', text: 'skip' }, {}), 'You answered “skip”')
-  assert.equal(doneWords(wait('q1'), { by: 'dismiss' }, {}), 'Dismissed: Merge it?')
+  assert.equal(doneWords(wait('q1'), { by: 'dismiss' }, {}), 'Done elsewhere: Merge it?')
 })
 
 test('the next chat opens only when this one has nothing left', () => {

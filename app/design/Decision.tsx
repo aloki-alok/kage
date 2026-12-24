@@ -59,7 +59,7 @@ function Foot({ d, acting, counts }: { d: Decision } & Guard) {
       <span>{d.problem ? <em className={styles.problem} role="alert">{d.problem}</em> : d.note}</span>
       {d.where && <a href={d.where} target="_blank" rel="noreferrer">Open where asked</a>}
       {d.onOpen && <button type="button" onClick={d.onOpen}>Open chat</button>}
-      {d.onDismiss && <button type="button" {...answerOf('dismiss')} disabled={d.busy !== undefined} onClick={event => { if (!counts(event)) return; acting(); d.onDismiss?.(); }}>Dismiss</button>}
+      {d.onDismiss && <button type="button" {...answerOf('dismiss')} disabled={d.busy !== undefined} onClick={event => { if (!counts(event)) return; acting(); d.onDismiss?.(); }}>Done elsewhere</button>}
     </div>
   );
 }

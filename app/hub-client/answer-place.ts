@@ -14,7 +14,7 @@ export function answerPlace({ key, place }: Pick<Wait, 'key' | 'place'>): string
 
 export type Choice = { by: 'button'; label: string } | { by: 'words'; text: string } | { by: 'dismiss' };
 
-export const busyLabel = (c: Choice) => (c.by === 'button' ? c.label : c.by === 'words' ? c.text : 'Dismiss');
+export const busyLabel = (c: Choice) => (c.by === 'button' ? c.label : c.by === 'words' ? c.text : 'Done elsewhere');
 
 const sendsDraft = (w: Wait, c: Choice) => Boolean(w.draft) && c.by === 'button' && c.label === SEND;
 
@@ -31,7 +31,7 @@ export function requestOf(w: Wait, c: Choice): { action: 'verdict' | 'inbox'; fi
 
 export function doneWords(w: Wait, c: Choice, reply: { held?: true; text?: string }): string {
   if (reply.held) return reply.text ?? HELD;
-  if (c.by === 'dismiss') return `Dismissed: ${w.headline}`;
+  if (c.by === 'dismiss') return `Done elsewhere: ${w.headline}`;
   if (sendsDraft(w, c)) return 'Draft sent';
   if (w.card) return `${busyLabel(c) === DENY ? 'Denied' : 'Allowed'}: ${w.headline}`;
   return `You answered “${busyLabel(c)}”`;
