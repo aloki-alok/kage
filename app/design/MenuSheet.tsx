@@ -2,6 +2,7 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { Button } from './Button.tsx';
 import { ACCENTS, ACCENT_NAMES } from './accent.ts';
+import { askDraft } from './ask-draft.ts';
 import { BottomSheet } from './BottomSheet.tsx';
 import { CHAT_ICONS } from './chat-icons.ts';
 import { Icon } from './Icon.tsx';
@@ -9,11 +10,12 @@ import type { MenuAsk, MenuEntry } from './Menu.tsx';
 import styles from './MenuSheet.module.css';
 
 function Ask({ ask, done }: { ask: MenuAsk; done: () => void }) {
-  const [value, setValue] = useState(ask.value);
-  const save = (event: FormEvent) => { event.preventDefault(); done(); ask.onDone(value); };
+  const draft = askDraft(ask.title, ask.value), [value, setValue] = useState(draft.value);
+  const type = (typed: string) => { draft.keep(typed); setValue(typed); };
+  const save = (event: FormEvent) => { event.preventDefault(); draft.drop(); done(); ask.onDone(value); };
   return (
     <form className={styles.ask} onSubmit={save}>
-      <input aria-label={ask.title} enterKeyHint="done" autoFocus value={value} onFocus={event => event.target.select()} onChange={event => setValue(event.target.value)} />
+      <input aria-label={ask.title} enterKeyHint="done" autoFocus value={value} onFocus={event => event.target.select()} onChange={event => type(event.target.value)} />
       <Button type="submit" tone="default" size="large">Save</Button>
     </form>
   );

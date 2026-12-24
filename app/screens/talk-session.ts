@@ -6,8 +6,9 @@ import { samplePlaying } from '../host/sample.ts';
 import { cue } from '../host/cues.ts';
 import { endTalk } from '../hub-client/talk.ts';
 import { talkTurns } from './talk-turns.ts';
+import { liveAt } from './talk-live.ts';
 
-export type TalkView = { phase: TalkPhase; muted: boolean; since?: number; lines: TalkWords[]; note?: string; trouble?: string; used?: number };
+export type TalkView = { phase: TalkPhase; muted: boolean; since?: number; lines: TalkWords[]; note?: string; trouble?: string; used?: number; live?: number };
 type Show = (view: TalkView | undefined, why?: string) => void;
 
 const LOOK_MS = 120;
@@ -19,7 +20,7 @@ function talkScreen(show: Show) {
   return {
     view: () => view,
     over: () => over,
-    change(next: Partial<TalkView>) { if (over) return; view = { ...view, ...next }; show(view); },
+    change(next: Partial<TalkView>) { if (over) return; const live = liveAt(view, next, Date.now()); view = { ...view, ...next, ...(live !== undefined && { live }) }; show(view); },
     close(why?: string) { over = true; show(undefined, why); },
   };
 }
