@@ -8,7 +8,7 @@ export type Account = 'a' | 'b'
 export type Fails = { listen: boolean; status: boolean; serve: boolean; applied: boolean; removal: boolean; save: boolean; hang: boolean; slowRemoval: boolean; slowStatus: boolean; missing: boolean }
 const NOTHING: Fails = { listen: false, status: false, serve: false, applied: false, removal: false, save: false, hang: false, slowRemoval: false, slowStatus: false, missing: false }
 
-type Served = { to?: number; mine?: boolean }
+type Served = { to?: number; mine?: boolean; name?: string }
 
 export function numbers(seed: number) {
   let state = seed
@@ -71,22 +71,29 @@ function computerAt(facts: Facts) {
 const current = ({ truth }: Facts): Served => truth.account === 'out' ? {} : truth.serve[truth.account]
 const forwarded = ({ truth }: Facts, port: number) => truth.forward && port === PORT
 
-function removal(facts: Facts, port: number): Reached {
-  const served = current(facts)
-  if (facts.fails.removal || facts.fails.status) return { leads: true, trouble: { problem: 'could not remove' } }
-  if (served.to === port) Object.assign(served, { to: undefined, mine: false })
+const failedRemoval: Reached = { leads: true, trouble: { problem: 'could not remove' } }
+
+function removal(facts: Facts, name: string, port: number): Reached {
+  const served = current(facts), { truth } = facts
+  if (facts.fails.removal || facts.fails.status) return failedRemoval
+  if (served.to === port && truth.account !== 'out') {
+    const actual = truth.names[truth.account]
+    if (served.name !== name) served.name = actual
+    if (served.name !== actual) return failedRemoval
+    Object.assign(served, { to: undefined, mine: false, name: undefined })
+  }
   return forwarded(facts, port) ? { leads: true, trouble: { problem: 'still there' } } : { leads: false }
 }
 
 function opener(facts: Facts, aborts: () => number): World['route']['open'] {
   const { truth, fails } = facts
-  return async (_name, port, record) => {
+  return async (name, port, record) => {
     await facts.slowly()
-    const served = current(facts), apply = () => Object.assign(served, { to: port, mine: true })
+    const served = current(facts), apply = () => Object.assign(served, { to: port, mine: true, name })
     if (forwarded(facts, port)) return { leads: true, unsafe: true, trouble: { problem: 'a TCP forward' } }
     if (served.to !== undefined && served.to !== port) return { leads: false, trouble: { problem: 'held by another' } }
     if (!record()) return { leads: served.to === port }
-    if (served.to === port) return { leads: true }
+    if (served.to === port && served.name === name) return { leads: true }
     if (truth.account === 'out') return { leads: true, trouble: { problem: 'serve failed' } }
     if (fails.hang) {
       if (fails.applied) apply()
@@ -105,17 +112,17 @@ function fakeRoute(facts: Facts): World['route'] {
   return {
     present: async () => !fails.missing,
     open: opener(facts, () => aborts),
-    async close(_name, port) {
+    async close(name, port) {
       if (fails.slowRemoval) await facts.held()
       await facts.slowly()
-      return removal(facts, port)
+      return removal(facts, name, port)
     },
     closeNow(made, port) {
       truth.stopping = true
-      if (fails.status) return removal(facts, port)
+      if (fails.status) return failedRemoval
       const owner = truth.account === 'out' ? undefined : ownerAt(truth, truth.account)
       if (!owner || !made.some(m => sameAccount(m, owner))) return { leads: true, away: true }
-      return { ...removal(facts, port), owner }
+      return { ...removal(facts, owner.name, port), owner }
     },
     abort() {
       aborts++

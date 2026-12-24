@@ -3,6 +3,7 @@ import { PHONE_HTTPS_PORT } from '../core/phone-knock.ts'
 export const WORDS = {
   noTailscale: 'Tailscale is not on this computer.',
   portBusy: 'Another program on this computer uses the port Kage needs for phones.',
+  portTaken: 'Another program on this computer uses the port Kage needs for phones, and the old address may still reach that program. Quit it, so Kage can hold the port.',
   notSavedOn: 'Kage could not save that, so phones stay off.',
   notSavedOpen: 'Kage could not save how phones are set up, so no phone gets in.',
   notSavedOff: 'Phones are off now, but Kage could not save that, so they turn on again when Kage next starts.',

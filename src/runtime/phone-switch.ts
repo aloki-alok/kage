@@ -132,7 +132,7 @@ async function serve(m: Machine, owner: Owner, port: number): Promise<Trouble | 
   if (got.unsafe) await removeRoute(m, await w.computer())
   if (got.trouble) return got.trouble
   if (unsaved) return { problem: WORDS.notSavedOpen }
-  return s.wanted ? opened(m, owner.name) : undefined
+  return opened(m, owner.name)
 }
 
 async function open(m: Machine): Promise<Trouble | undefined> {
@@ -142,7 +142,7 @@ async function open(m: Machine): Promise<Trouble | undefined> {
   if (!stillWanted()) return undefined
   if (!await hold(m)) {
     await removeRoute(m, computer)
-    return { problem: WORDS.portBusy }
+    return { problem: routeMayBeUp(s) ? WORDS.portTaken : WORDS.portBusy }
   }
   if (!stillWanted()) return undefined
   const no = why(computer)
@@ -159,11 +159,13 @@ async function remove(m: Machine): Promise<Trouble | undefined> {
     if (s.unsaved) save(m, {})
     return undefined
   }
-  if (!await hold(m) && made(s).some(x => !x.login)) {
+  const held = await hold(m)
+  if (!held && made(s).some(x => !x.login)) {
     save(m, { made: [] })
     return undefined
   }
   const trouble = await removeRoute(m, await w.computer())
+  if (!held && routeMayBeUp(s)) return { problem: WORDS.portTaken }
   return trouble ?? (routeMayBeUp(s) ? { problem: WORDS.signedAway } : undefined)
 }
 

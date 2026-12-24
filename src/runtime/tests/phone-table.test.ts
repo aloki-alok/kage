@@ -78,6 +78,8 @@ const TABLE: [string, Step[], Expected][] = [
   ['stop cannot remove, next start works', ['start', 'on', 'fail removal', 'stop', 'heal', 'start'], { ...OPEN, words: WORDS.notRemovedAtStop }],
   ['failed off, stop cannot remove, next start repairs', ['start', 'on', 'fail removal', 'off', 'stop', 'heal', 'start'], { ...OFF, words: WORDS.notRemovedAtStop }],
   ['restart with the port taken, port freed, removal fails', ['start', 'on', 'fail removal', 'off', 'stop', 'fail listen', 'start', 'heal', 'fail removal', 'check'], { ...SHUT, words: /could not remove/ }],
+  ['restart with the port taken and removal failing', ['start', 'on', 'fail removal', 'stop', 'fail listen', 'start'], { wanted: true, port: 'free', route: 'up', phone: 'nothing', words: WORDS.portTaken }],
+  ['restart while off, port taken and removal failing', ['start', 'on', 'fail removal', 'off', 'stop', 'fail listen', 'start'], { wanted: false, port: 'free', route: 'up', phone: 'nothing', words: WORDS.portTaken }],
   ['start, computer status fails', ['start', 'on', 'stop', 'fail status', 'start'], { ...STUCK, route: 'none', words: /Tailscale is not running/ }],
   ['start, port taken with a route left', ['start', 'on', 'fail removal', 'stop', 'heal', 'fail listen', 'start'], { wanted: true, port: 'free', route: 'none', phone: 'nothing', words: WORDS.portBusy }],
 ]
@@ -155,7 +157,7 @@ const EVENTS: Step[] = [
   'fail listen', 'fail status', 'fail serve', 'fail applied', 'fail removal', 'fail save', 'fail hang', 'fail slowRemoval', 'fail slowStatus', 'fail missing',
 ]
 
-const OFF_WORDS: (string | undefined)[] = [undefined, WORDS.stillRemoving, WORDS.signedAway, WORDS.notSavedOff, WORDS.notRemovedAtStop, WORDS.damaged, 'could not remove', 'still there']
+const OFF_WORDS: (string | undefined)[] = [WORDS.portTaken, undefined, WORDS.stillRemoving, WORDS.signedAway, WORDS.notSavedOff, WORDS.notRemovedAtStop, WORDS.damaged, 'could not remove', 'still there']
 const calm = (w: World, read: string | undefined) => read === undefined || read === WORDS.notRemovedAtStop || read === WORDS.moved(w.truth.stored.name!)
 
 function rulesHold(w: World, running: boolean, asked: boolean, story: () => string) {
@@ -176,7 +178,7 @@ function rulesHold(w: World, running: boolean, asked: boolean, story: () => stri
 function wantedWords(w: World): (string | RegExp | undefined)[] | undefined {
   const { truth, fails } = w, port = truth.held
   if (fails.missing) return [WORDS.noTailscale]
-  if (port === undefined) return [WORDS.portBusy]
+  if (port === undefined) return [truth.stored.made?.length ? WORDS.portTaken : WORDS.portBusy]
   if (fails.status || truth.account === 'out') return [/Tailscale is not running/]
   const served = truth.serve[truth.account]
   if (truth.forward && port === PORT) return ['a TCP forward']
@@ -187,7 +189,7 @@ function wantedWords(w: World): (string | RegExp | undefined)[] | undefined {
 
 function offWords(w: World): (string | undefined)[] {
   const { truth, fails } = w
-  if (truth.held === undefined) return fails.listen ? [...OFF_WORDS] : [undefined, WORDS.notRemovedAtStop, WORDS.notSavedOff, WORDS.damaged]
+  if (truth.held === undefined) return fails.listen ? [...OFF_WORDS, WORDS.portTaken] : [undefined, WORDS.notRemovedAtStop, WORDS.notSavedOff, WORDS.damaged]
   if (fails.status || truth.account === 'out') return [WORDS.signedAway, WORDS.notSavedOff]
   const here = w.mine(truth.account)
   if (fails.removal) return ['could not remove', WORDS.notSavedOff, ...here ? [] : [WORDS.signedAway]]
@@ -217,7 +219,7 @@ async function settles(w: World, asked: boolean, story: () => string) {
   for (const account of ['a', 'b'] as const) if (w.truth.serve[account].to === ELSEWHERE) w.truth.serve[account].to = undefined
   for (let round = 0; round < 4; round++) await w.fire()
   const { held } = w.truth
-  if (asked) assert.deepEqual([held !== undefined, w.truth.serve.a.to, w.life().gate()], [true, held, undefined], `did not open: ${story()}`)
+  if (asked) assert.deepEqual([held !== undefined, w.truth.serve.a.to, w.truth.serve.a.name, w.life().gate()], [true, held, w.truth.names.a, undefined], `did not open: ${story()}`)
   else {
     assert.equal(w.mine('a'), false, `route left: ${story()}`)
     w.truth.account = 'b'
