@@ -21,6 +21,7 @@ export type Task = {
   asOwner?: 'thread' | 'chat'
   scheduled?: true
   replayed?: true
+  resumed?: true
   handoff?: { chain: string; message: string; hops: number }
   need?: { name: string; id: string }
   oneAnswer?: true

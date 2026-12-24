@@ -7,7 +7,7 @@ import { ownerLines } from '../core/messages.ts'
 export type Limit = { kind: 'rate_limit' | 'overloaded'; until?: number; window?: string }
 const RETRY = { rate_limit: 15 * 60_000, overloaded: 5 * 60_000 }
 
-const sourceOf = (t: Task) => (t.scheduled ? undefined : t.source ?? (t.origin.ts ? `slack:${t.origin.channel}:${t.origin.ts}` : undefined))
+export const sourceOf = (t: Task) => (t.scheduled ? undefined : t.source ?? (t.origin.ts ? `slack:${t.origin.channel}:${t.origin.ts}` : undefined))
 
 type Options = {
   store: Pick<Store, 'delivered' | 'hold' | 'held' | 'release' | 'handled' | 'load' | 'save'>

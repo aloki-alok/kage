@@ -51,3 +51,22 @@ test('a cut turn from outside Slack reaches the owner, and a scheduled run says 
   assert.equal(h.told.length, 1)
   assert.match(h.told[0]!, /^#ops: I did not finish this/)
 })
+
+const row = (ts: string, o: Partial<Task> = {}, at = 1000, sent = true) => ({ key: `C0TEST1:${ts}`, at, ...sent && { sent: true as const }, task: task(ts, { content: '', ...o }) })
+
+test('after a restart a turn that was never ended resumes once with a warning, never with its old text', () => {
+  const h = hub(), resumed: [string, Task][] = []
+  h.ends.restarted([row('6.000')], 2000, { known: () => true, send: (key, t) => { resumed.push([key, t]); return 'sent' } })
+  assert.equal(resumed[0]![0], 'C0TEST1:6.000')
+  assert.match(resumed[0]![1].content, /^You were cut off by a restart\. Check what already ran before you go on\./)
+  assert.deepEqual([resumed[0]![1].resumed, resumed[0]![1].fromOwner, h.marks], [true, false, []])
+})
+
+test('a turn that cannot resume says so: cut off twice, too old, no session, or never read', () => {
+  const h = hub(), resumed: Task[] = []
+  const to = { known: (key: string) => !key.endsWith('8.000'), send: (_k: string, t: Task) => { resumed.push(t); return 'sent' as const } }
+  h.ends.restarted([row('6.000', { resumed: true }), row('7.000', {}, -13 * 3600_000), row('8.000'), row('9.000', {}, 1000, false)], 2000, to)
+  assert.deepEqual([resumed, h.marks], [[], ['cut 6.000', 'cut 7.000', 'cut 8.000', 'cut 9.000']])
+  assert.match(h.said.join('\n'), /restarted while I was working/)
+  assert.match(h.said.join('\n'), /restarted before I read it/)
+})

@@ -2,6 +2,8 @@ import { RUNNER_FIXES, type RunnerCause } from './runner-health.ts'
 
 export type Cut = 'failed' | 'stopped' | 'closed' | 'restarted' | 'unread'
 
+export const RESUME_NOTE = 'You were cut off by a restart. Check what already ran before you go on. Do not repeat a send, a post or a deploy that already happened. The request is earlier in this session. If you cannot see it, say so in the thread and ask for it again.'
+
 const CHECK = 'Ask me to check what already ran.'
 const WHAT_ENDED = {
   closed: 'the session closed while work was still running',
