@@ -2,8 +2,10 @@ import { randomBytes } from 'node:crypto'
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { addBrowserAgainLines, addBrowserLines, addBrowserPlan, extensionId, HOST, hostBrowsers, hostManifest } from '../core/browser-pair.ts'
-import { choiceAsk, connectAsks, connectLines, connectorStates, connectorStep, OFF_NOTES, type Ask, type ConnectorName } from '../core/connect.ts'
+import { appLines, APP_REPORT_ENV } from '../core/app-report.ts'
+import { addBrowserAgainLines, addBrowserLines, addBrowserPlan, appPairLines, extensionId, HOST, hostBrowsers, hostManifest } from '../core/browser-pair.ts'
+import { choiceAsk, connectAsks, connectLines, connectorStates, connectorStep, withSecret, type Ask, type ConnectorName } from '../core/connect.ts'
+import { turnedOn, turnOff } from '../runtime/connector-switch.ts'
 import { typeLines } from '../core/secret-prompt.ts'
 import { smsCheck } from '../connectors/sms-send.ts'
 import { smsProvider } from '../core/sms.ts'
@@ -11,43 +13,33 @@ import { createInterface } from 'node:readline/promises'
 import { readSettings, setKey, updateConfig, updateSecrets } from '../runtime/config-files.ts'
 import type { Config } from '../core/config.ts'
 import { DIR, ENV_FILE, settingsExist } from './home.ts'
-import { createApp } from './github-app.ts'
+import { createApp } from '../runtime/github-app.ts'
 import { githubOwner } from '../core/github.ts'
-import { tailscaleBin, tailscaleState, tunnelUrl } from './tailscale.ts'
+import { tailscaleBin, tailscaleState, tunnelUrl } from '../runtime/tailscale.ts'
 import { outputFlags, printJson } from './output.ts'
 
 const die = (msg: string): never => { console.error(msg); process.exit(1) }
 const out = outputFlags(process.argv.slice(2))
 const [name, ...args] = out.args
-const NAMES: ConnectorName[] = ['github', 'browser', 'email', 'voice', 'siri', 'whatsapp', 'meeting', 'sms']
+const NAMES: ConnectorName[] = ['github', 'browser', 'email', 'voice', 'siri', 'whatsapp', 'meeting', 'sms', 'slack', 'google']
 const SWITCHED = ['email', 'voice', 'siri', 'whatsapp', 'sms'] as const
 if (!settingsExist()) die(`No settings in ${DIR}. Run kage setup first.`)
 const state = () => connectorStates(readSettings(ENV_FILE))
 const change = (write: () => void) => { try { write() } catch (e) { die((e as Error).message) } }
 
-if (!name && out.json) { printJson(Object.entries(state()).map(([connector, s]) => ({ name: connector, ...s })), out.jq); process.exit(0) }
+if (!name && out.json) { await printJson(Object.entries(state()).map(([connector, s]) => ({ name: connector, ...s })), out.jq); process.exit(0) }
 if (!name) { console.log(connectLines(state()).join('\n')); process.exit(0) }
-if (!NAMES.includes(name as ConnectorName)) die(`kage connector on takes github, browser, email, voice, siri, whatsapp, meeting or sms, not ${name}.`)
+if (!NAMES.includes(name as ConnectorName)) die(`kage connector on takes github, browser, email, voice, siri, whatsapp, meeting, sms, slack or google, not ${name}.`)
 const n = name as ConnectorName
 const off = args[0] === 'off'
 
 const quit: (line: string) => never = line => { console.log(line); process.exit(0) }
+if (off) { const r = turnOff(ENV_FILE, n); 'refused' in r ? die(r.refused) : quit(r.text) }
+if (n === 'slack' || n === 'google') { const s = state()[n]; s.state === 'on' ? quit(`${n} is on.`) : die(`${n}: ${connectorStep(n, s)}`) }
 if (n === 'github') await connectGithub()
-const before = state()[n]
-if (off && before.state === 'unset' && !before.partial) quit(`${n} is not set up, so it is off already.`)
-if (off && before.state === 'off') quit(`${n} is off already.`)
-if (n === 'browser' && off) {
-  change(() => updateSecrets(ENV_FILE, ({ browserToken: _, ...s }) => s))
-  quit(`browser is off. ${OFF_NOTES.browser}`)
-}
 if (n === 'browser') pairBrowser()
-if (n === 'meeting' && off) die('The meeting bot has no off switch yet. Remove meetingToken from secrets.json to turn it off.')
 const switched = SWITCHED.find(k => k === n)
-const turned = (c: Config): Config => {
-  const { on: _, ...rest } = c.connectors?.[switched!] ?? {}
-  return { ...c, connectors: { ...c.connectors, [switched!]: off ? { ...rest, on: false } : rest } }
-}
-if (off) { change(() => updateConfig(ENV_FILE, turned)); quit(`${n} is off. ${OFF_NOTES[n] ?? ''}`.trim()) }
+const turned = (c: Config): Config => turnedOn(c, switched!, false)
 let filled = false
 let checked: Awaited<ReturnType<typeof smsCheck>> = 'ok'
 const settle = () => {
@@ -75,7 +67,7 @@ async function ask(asks: Ask[]) {
     if (found) { change(() => setKey(ENV_FILE, a.key, found)); console.log(`Filled ${a.key} from your tunnel: ${found}`); filled = true; continue }
     if (a.kind === 'made') {
       const token = randomBytes(24).toString('hex')
-      change(() => updateSecrets(ENV_FILE, s => secretAt(s, a.key, token)))
+      change(() => updateSecrets(ENV_FILE, s => withSecret(s, a.key, token)))
       console.log(a.show ? `Made ${a.key}: ${a.question}. Token: ${token}` : `Made ${a.key}: ${a.question}.`)
       continue
     }
@@ -87,10 +79,20 @@ async function ask(asks: Ask[]) {
       const verdict = a.key === 'twilioAuthToken' || a.key === 'telnyxApiKey' ? await checkSms(value) : 'ok'
       if (verdict === 'auth' && a.key === 'twilioAuthToken') { await askSid(); continue }
       if (verdict === 'auth') { console.log('The provider refused that key. Paste it again.'); continue }
-      try { if (a.kind === 'secret') updateSecrets(ENV_FILE, s => secretAt(s, a.key, value)); else setKey(ENV_FILE, a.key, value); break } catch (e) { console.log((e as Error).message.replace(/^config\.json: /, '')) }
+      const failed = saveAnswer(a, value)
+      if (!failed) break
+      console.log(failed)
     }
     if (a.key === 'twilioAuthToken' || a.key === 'telnyxApiKey') await fixNumber()
   }
+}
+
+function saveAnswer(a: Ask, value: string): string | undefined {
+  try {
+    if (a.kind === 'secret') updateSecrets(ENV_FILE, s => withSecret(s, a.key, value))
+    else setKey(ENV_FILE, a.key, value)
+    return undefined
+  } catch (e) { return (e as Error).message.replace(/^config\.json: /, '') }
 }
 
 async function checkSms(token: string) {
@@ -120,10 +122,6 @@ async function fixNumber() {
   }
 }
 
-function secretAt<T extends Record<string, unknown>>(s: T, key: string, value: string): T {
-  const [head, sub] = key.split('.') as [string, string | undefined]
-  return sub ? { ...s, [head]: { ...s[head] as object, [sub]: value } } : { ...s, [head]: value }
-}
 
 async function line(prompt: string) {
   const rl = createInterface({ input: process.stdin, output: process.stdout })
@@ -166,7 +164,8 @@ function pairBrowser(): never {
   if (!plan.open) { console.log(`Token: ${token}`); process.exit(0) }
   const opened = mac ? run('open', ['-a', 'Google Chrome', 'chrome://extensions']) : ['google-chrome', 'chromium', 'brave-browser', 'microsoft-edge'].some(b => run('which', [b]) && (spawn(b, ['chrome://extensions'], { detached: true, stdio: 'ignore' }).unref(), true))
   const revealed = mac && run('open', ['-R', ext])
-  console.log(addBrowserLines({ names: found.map(b => b.name), ext, token, showToken: args.includes('--show-token'), platform: process.platform, opened, revealed }).join('\n'))
+  const names = found.map(b => b.name)
+  console.log(process.env[APP_REPORT_ENV] ? appLines(appPairLines({ names, ext, opened, revealed })) : addBrowserLines({ names, ext, token, showToken: args.includes('--show-token'), platform: process.platform, opened, revealed }).join('\n'))
   process.exit(0)
 }
 
@@ -176,13 +175,6 @@ async function connectGithub(): Promise<never> {
   if (at >= 0 && !/^[\w-]+$/.test(org ?? '')) die('Usage: kage connector on github --org <org name>')
   const github = (g: NonNullable<NonNullable<Config['connectors']>['github']>) => change(() => updateConfig(ENV_FILE, c => ({ ...c, connectors: { ...c.connectors, github: g } })))
   const install = (slug: string) => `https://github.com/apps/${slug}/installations/new`
-  if (off) {
-    if (!gh.app) quit('github is not set up, so it is off already.')
-    const { app, ...rest } = gh
-    change(() => updateSecrets(ENV_FILE, ({ githubAppKey: _k, githubSecret: _s, githubToken: _t, ...x }) => x))
-    github(rest)
-    quit(`github is off. The app @${app.slug} stays on GitHub until you delete it: https://github.com/apps/${app.slug}, then App settings, Advanced, Delete. Then kage tunnel on closes its public address.`)
-  }
   const owner = (needId: boolean) => {
     const who = githubOwner({ login: gh.login ?? undefined, userId: gh.userId, me: gh.userId ? undefined : ghUser(), needId })
     return 'error' in who ? die(who.error) : who

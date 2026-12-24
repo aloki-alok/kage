@@ -180,4 +180,16 @@ describe('approvals that wait outside a session', () => {
     assert.match(sent[0]!, /said no.*Do not run it/)
     assert.equal(a.take('CTEST1:5.5', 'Bash', { command: 'ls' }, 2), false)
   })
+  test('the open cards list only cards still waiting for the owner, oldest first, without the task they carry', () => {
+    const a = deferredApprovals(openStore(':memory:'))
+    a.add({ ...call, id: 'later', input: { command: 'rm -rf build' } }, 5)
+    a.add(call, 0)
+    a.add({ ...call, id: 'yesed', input: { command: 'pwd' } }, 1)
+    a.answer('yesed', 'allow', 2)
+    assert.deepEqual(a.open(10), [
+      { id: 'abcde', key: 'CTEST1:5.5', tool: 'Bash', input: { command: 'ls' }, at: 0 },
+      { id: 'later', key: 'CTEST1:5.5', tool: 'Bash', input: { command: 'rm -rf build' }, at: 5 },
+    ])
+    assert.deepEqual(a.open(HOUR * 48), [])
+  })
 })

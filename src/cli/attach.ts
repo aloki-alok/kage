@@ -2,6 +2,7 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { readFileSync, rmSync } from 'node:fs'
 import { connect, type Socket } from 'node:net'
+import { claudeBin } from '../runtime/claude-bin.ts'
 import { asOwner, CWD, DB, DIR, needHub, notRunning, SOCK } from './home.ts'
 import { pickThread } from './pick-thread.ts'
 
@@ -50,7 +51,7 @@ for (const sig of ['SIGINT', 'SIGQUIT', 'SIGHUP'] as const) process.on(sig, () =
 const running = () => spawnSync('pgrep', ['-f', id]).status === 0
 for (let waited = 0; running() && waited < 15_000; waited += 250) await new Promise(r => setTimeout(r, 250))
 if (running()) { console.error(`Kage's copy of ${place} is still running. Try kage thread attach again in a minute.`); process.exit(1) }
-claude = spawn('claude', ['--resume', id], { stdio: 'inherit', cwd: CWD })
+claude = spawn(claudeBin(), ['--resume', id], { stdio: 'inherit', cwd: CWD })
 claude.on('exit', code => {
   const file = `${DIR}/held/${encodeURIComponent(key)}`
   try { if (readFileSync(file, 'utf8') === String(process.pid)) rmSync(file) } catch {}

@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process'
-import { globSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, globSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { availableParallelism, tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -9,12 +9,15 @@ const files = [...new Set(args.filter(a => !a.startsWith('--')).flatMap(g => glo
 if (!files.length) { console.error('no test files match'); process.exit(1) }
 
 const scratch = mkdtempSync(join(tmpdir(), 'kr-'))
+const noRealNpm = join(scratch, 'no-real-npm')
+mkdirSync(noRealNpm)
+writeFileSync(join(noRealNpm, 'npm'), `#!/bin/sh\necho "a test reached the real npm: npm $* in $(pwd)" >&2\necho "$(pwd): npm $*" >> '${join(scratch, 'npm-reached')}'\nexit 97\n`, { mode: 0o755 })
 
 type Result = { file: string; code: number | null; ms: number; out: string; killed: boolean }
 const runOne = (file: string) => new Promise<Result>(done => {
   const start = Date.now()
   const { NODE_TEST_CONTEXT: _, ...rest } = process.env
-  const env = { ...rest, TMPDIR: scratch }
+  const env = { ...rest, TMPDIR: scratch, PATH: `${noRealNpm}:${rest.PATH}` }
   const child = spawn(process.execPath, ['--test', `--test-timeout=${limit}`, file], { stdio: ['ignore', 'pipe', 'pipe'], env, detached: true })
   let out = ''
   child.stdout.on('data', d => { out += d })
@@ -37,6 +40,8 @@ const worker = async () => {
   }
 }
 await Promise.all(Array.from({ length: Math.max(1, availableParallelism() - 1) }, worker))
+const reached = existsSync(join(scratch, 'npm-reached')) ? readFileSync(join(scratch, 'npm-reached'), 'utf8').trim() : ''
 rmSync(scratch, { recursive: true, force: true })
 console.log(`\n${pass} files passed, ${failed.length} failed${failed.length ? `: ${failed.map(r => r.file).join(', ')}` : ''}`)
-process.exit(failed.length ? 1 : 0)
+if (reached) console.log(`tests reached the real npm:\n${reached}`)
+process.exit(failed.length || reached ? 1 : 0)

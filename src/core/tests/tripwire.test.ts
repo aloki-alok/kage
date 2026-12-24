@@ -126,6 +126,14 @@ describe('decide', () => {
     assert.deepEqual(decide(s, ok(out), probe, o).wake, { context: '{"replies":2}' })
     assert.deepEqual(decide({ fails: 0 }, ok(out), probe, o).wake, { context: '{"replies":2}' })
   })
+  test('a verdict line can say the job is done and why, with or without a last wake (#780)', () => {
+    const quiet = decide({ fails: 0 }, ok('v1\n{"wake": false, "done": "all 5 sent"}'), probe, o)
+    assert.deepEqual([quiet.done, quiet.wake], ['all 5 sent', undefined])
+    const last = decide({ fails: 0 }, ok('{"wake": true, "context": {"sent": 5}, "done": "all 5 sent"}'), probe, o)
+    assert.deepEqual([last.done, last.wake], ['all 5 sent', { context: '{"sent":5}' }])
+    for (const line of ['{"wake": false, "done": true}', '{"wake": false, "done": " "}', '{"sent": 3, "done": "3"}', '{"done": "x"}', '{"wake": "yes", "done": "x"}', 'the job is {"done": "x"}']) assert.equal(decide({ fails: 0 }, ok(line), probe, o).done, undefined, line)
+    assert.equal(decide({ fails: 0 }, { ...ok('{"wake": false, "done": "x"}'), ok: false }, probe, o).done, undefined)
+  })
   test('a last line that is not a valid verdict falls back to the change rule (#516)', () => {
     for (const line of ['{"wake": "yes"}', '{"wake": true', '{"wake": true, "context": "x"}', '[true]']) {
       const s: JobState = { fp: fpOf(`v1\n${line}`), last: `v1\n${line}`, fails: 0 }

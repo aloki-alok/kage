@@ -64,7 +64,7 @@ async function printStatusJson(): Promise<never> {
   if ('refused' in board) { console.error(refusedLine(board.refused, inTerminal)); process.exit(1) }
   const health: { rows?: object[] } = await askHub<{ rows?: object[] }>({ type: 'health' }).catch(() => ({}))
   const place = placeNamer()
-  printJson({
+  await printJson({
     says: summary.says, warn: summary.warn ?? null, ...facts, version: facts.version ?? null, upSec: facts.upSec ?? null, dailyAverage: facts.dailyAverage ?? null,
     paused: board.live.paused ?? null, connectors: health.rows ?? [], threads: board.live.live.map(t => ({ ...t, place: place(t.key) })),
     kagelets: kageletRows(readKagelets(kageletsDir(DIR)), { runs: ledgers.text('runs'), costs: ledgers.text('costs'), now }),

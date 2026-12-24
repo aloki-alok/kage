@@ -1,0 +1,80 @@
+import { test, type TestContext } from 'node:test'
+import assert from 'node:assert/strict'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import type { TalkStep } from '../../../core/talk.ts'
+import { appTalk } from '../index.ts'
+import type { Parts } from '../line.ts'
+
+async function setup(t: TestContext, { newsMs, lostMs }: { newsMs?: number; lostMs?: number } = {}) {
+  const log = { opening: 0, mostOpening: 0, forgotten: [] as string[] }
+  const parts = (key: string): Parts => ({
+    hear: async () => 'hello',
+    brain: { async *think() { yield `This is ${key}.` }, used: () => ({ answers: 0, read: 0, reused: 0, wrote: 0 }), fresh: () => false, forget: () => { log.forgotten.push(key) } },
+    async *speak() { yield Buffer.alloc(2) },
+    desk: { recent: [], open: { waiting: [], cards: [], reaches: [] }, sessions: () => [], hand: async () => ({ key }), news: signal => new Promise(r => { signal.addEventListener('abort', () => r(undefined)) }) },
+    cap: { full: () => false, add: () => {} },
+  })
+  const talk = appTalk({
+    room: '/nowhere', lostMs, newsMs, ask: async () => ({}) as never, settings: () => ({ talk: {}, name: 'kage' }),
+    open: async key => {
+      log.mostOpening = Math.max(log.mostOpening, ++log.opening)
+      await new Promise(r => setTimeout(r, 20))
+      log.opening--
+      return parts(key)
+    },
+  })
+  const server = createServer((req, res) => { const u = new URL(req.url!, 'http://x'); void talk.handle(req, res, u.pathname.slice(1) as TalkStep, u.searchParams) })
+  await new Promise<void>(r => { server.listen(0, '127.0.0.1', r) })
+  t.after(() => { talk.close(); server.closeAllConnections(); server.close() })
+  const step = async (path: string, body?: Buffer<ArrayBuffer>) => (await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/${path}`, { method: 'POST', ...body && { body } })).text()
+  return { log, step }
+}
+const clip = Buffer.alloc(4)
+
+test('a second window takes the talk over, and the first can neither speak in it nor end it', async t => {
+  const { step, log } = await setup(t)
+  assert.match(await step('start?key=a&talk=first'), /This is a\./)
+  assert.match(await step('start?key=b&talk=second'), /This is b\./)
+  assert.deepEqual(log.forgotten, ['a'])
+  assert.match(await step('turn?talk=first', clip), /"gone"/)
+  assert.match(await step('news?talk=first'), /"gone"/)
+  await step('end?talk=first')
+  assert.match(await step('turn?talk=second', clip), /This is b\./)
+})
+
+test('two starts at once open their parts one after the other, and only the last one lives', async t => {
+  const { step, log } = await setup(t)
+  const [first, second] = await Promise.all([step('start?key=a&talk=first'), new Promise(r => setTimeout(r, 5)).then(() => step('start?key=b&talk=second'))])
+  assert.equal(log.mostOpening, 1)
+  assert.doesNotMatch(first, /This is/)
+  assert.match(second, /This is b\./)
+})
+
+test('news that is still being waited for ends with the talk', async t => {
+  const { step } = await setup(t)
+  await step('start?key=a&talk=first')
+  const news = step('news?talk=first')
+  await new Promise(r => setTimeout(r, 20))
+  await step('end?talk=first')
+  assert.match(await news, /"end":true/)
+})
+
+test('a quiet talk answers the wait for news in time, so the page never takes silence for a lost Kage', async t => {
+  const { step } = await setup(t, { newsMs: 30 })
+  await step('start?key=a&talk=first')
+  assert.equal(await step('news?talk=first'), '{"end":true}\n')
+})
+
+test('a window that disappears without saying so ends its talk', async t => {
+  const { step, log } = await setup(t, { lostMs: 60 })
+  await step('start?key=a&talk=first')
+  const waiting = step('news?talk=first')
+  await new Promise(r => setTimeout(r, 150))
+  assert.deepEqual(log.forgotten, [])
+  await step('turn?talk=first', clip)
+  void waiting.catch((e: Error) => assert.match(e.message, /terminated|fetch failed/))
+  await step('start?key=b&talk=second')
+  await new Promise(r => setTimeout(r, 150))
+  assert.deepEqual(log.forgotten, ['a', 'b'])
+})

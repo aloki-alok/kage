@@ -1,5 +1,8 @@
 import { execFile } from 'node:child_process'
-import { doctorBug, doctorNews, failureNews, repeatedFailures, type FailuresTold } from '../core/doctor.ts'
+import { inspect } from 'node:util'
+import { doctorBug, doctorNews, failureNews, repeatedFailures, type FailureSeen, type FailuresTold } from '../core/doctor.ts'
+import { errorCode } from '../core/telemetry.ts'
+import { oneLine } from '../core/text.ts'
 import type { IssueReport } from '../core/issue-report.ts'
 
 type Options = {
@@ -25,7 +28,7 @@ export function doctorWatch(o: Options) {
     o.store.save('doctor-last', n.failing)
     o.event(`doctor failing=${n.failing.length} told=${n.stable.length}`)
     if (n.dm && !await o.say(n.dm)) return
-    o.store.save('doctor-told', n.stable)
+    if (!told.length || n.stable.length || !n.failing.length) o.store.save('doctor-told', n.stable)
     const now = (o.now ?? Date.now)(), filed = (o.store.load('doctor-filed') ?? {}) as Record<string, number>
     const due = n.stable.filter(f => filed[f] === undefined || now - filed[f] >= 86_400_000).flatMap(f => { const r = doctorBug(f); return r ? [[f, r] as const] : [] })
     if (!o.file || !due.length || !await (o.canFile?.() ?? Promise.resolve(true))) return
@@ -34,11 +37,28 @@ export function doctorWatch(o: Options) {
   }
 }
 
-export function failureWatch(o: Pick<Options, 'store' | 'say'> & { events: () => { kind: string; detail: string }[]; day: () => string; atLeast: () => number }) {
+export function failureWatch(o: Pick<Options, 'store' | 'say'> & { events: () => { kind: string; detail: string }[]; day: () => string; atLeast: () => number; seen?: () => Record<string, FailureSeen> }) {
   return async () => {
     const before = (o.store.load('failures-told') ?? { day: '', told: [] }) as FailuresTold
-    const n = failureNews(repeatedFailures(o.events(), o.atLeast()), before, o.day())
+    const n = failureNews(repeatedFailures(o.events(), o.atLeast()), before, o.day(), o.seen?.())
     if (n.dm && !await o.say(n.dm)) return
     o.store.save('failures-told', n.told)
+  }
+}
+
+const utcDay = (t: number) => new Date(t).toISOString().slice(0, 10)
+const argText = (a: unknown) => typeof a === 'string' ? a : a instanceof Error ? a.message : inspect(a, { breakLength: Infinity })
+
+export function failureSeen() {
+  let day = '', byCode: Record<string, FailureSeen> = {}
+  return {
+    see(args: unknown[], now: number) {
+      const code = errorCode(args[0])
+      if (!code) return
+      if (utcDay(now) !== day) { day = utcDay(now); byCode = {} }
+      const was = byCode[code]?.at ?? [], at = new Date(now).toTimeString().slice(0, 5)
+      byCode[code] = { at: (was.at(-1) === at ? was : [...was, at]).slice(-3), last: oneLine(args.slice(1).map(argText).join(' ')).slice(0, 2000) }
+    },
+    on: (d: string) => d === day ? byCode : {},
   }
 }

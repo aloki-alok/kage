@@ -1,29 +1,28 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { isJobLane, jobLane, modelFor, matchThreads, threadOfJobLane, parseSessionKey, placeFor, sessionKey, slackConversation, slackLinkKey, type Conversation } from '../conversations.ts'
+import { isSlackThreadKey, isJobLane, jobLane, modelFor, matchThreads, threadOfJobLane, parseSessionKey, placeFor, sessionKey, slackConversation, slackLinkKey, type Conversation } from '../conversations.ts'
 
 const DM = 'DBOT00001'
 
 describe('where a Slack message lives', () => {
   test('a top-level message starts its own thread, and its replies share it', () => {
-    const top = slackConversation({ channel: 'C1', ts: '5.5', channel_type: 'channel' }, DM, () => false)
-    const reply = slackConversation({ channel: 'C1', ts: '6.6', thread_ts: '5.5', channel_type: 'channel' }, DM, () => false)
+    const top = slackConversation({ channel: 'C1', ts: '5.5', channel_type: 'channel' }, DM)
+    const reply = slackConversation({ channel: 'C1', ts: '6.6', thread_ts: '5.5', channel_type: 'channel' }, DM)
     assert.deepEqual(top, { connector: 'slack', chat: 'C1', thread: '5.5', kind: 'channel' })
     assert.deepEqual(reply, top)
   })
   test("the top level of the owner's DM with the agent is one rolling conversation; a thread under a Kage post is its own", () => {
-    const kagePosted = (ts: string) => ts === '2.2'
-    assert.deepEqual(slackConversation({ channel: DM, ts: '1.1', channel_type: 'im' }, DM, kagePosted), { connector: 'slack', chat: DM, kind: 'dm', agentDm: true })
-    assert.deepEqual(slackConversation({ channel: DM, ts: '3.3', thread_ts: '2.2', channel_type: 'im' }, DM, kagePosted), { connector: 'slack', chat: DM, thread: '2.2', kind: 'dm' })
+    assert.deepEqual(slackConversation({ channel: DM, ts: '1.1', channel_type: 'im' }, DM), { connector: 'slack', chat: DM, kind: 'dm', agentDm: true })
+    assert.deepEqual(slackConversation({ channel: DM, ts: '3.3', thread_ts: '2.2', channel_type: 'im' }, DM), { connector: 'slack', chat: DM, thread: '2.2', kind: 'dm' })
   })
-  test("a reply under the owner's own top-level DM joins the rolling conversation, so no second session redoes that ask", () => {
-    const reply = slackConversation({ channel: DM, ts: '3.3', thread_ts: '1.1', channel_type: 'im' }, DM, () => false)
-    assert.equal(sessionKey(reply), 'dm')
+  test("a reply under the owner's own top-level DM gets its own session for that thread", () => {
+    const reply = slackConversation({ channel: DM, ts: '3.3', thread_ts: '1.1', channel_type: 'im' }, DM)
+    assert.equal(sessionKey(reply), `${DM}:1.1`)
   })
   test('DMs, group DMs and channels are told apart', () => {
-    assert.equal(slackConversation({ channel: 'D9', ts: '1.1', channel_type: 'im' }, DM, () => false).kind, 'dm')
-    assert.equal(slackConversation({ channel: 'C9', ts: '1.1', channel_type: 'mpim' }, DM, () => false).kind, 'group')
-    assert.equal(slackConversation({ channel: 'C9', ts: '1.1', channel_type: 'group' }, DM, () => false).kind, 'channel')
+    assert.equal(slackConversation({ channel: 'D9', ts: '1.1', channel_type: 'im' }, DM).kind, 'dm')
+    assert.equal(slackConversation({ channel: 'C9', ts: '1.1', channel_type: 'mpim' }, DM).kind, 'group')
+    assert.equal(slackConversation({ channel: 'C9', ts: '1.1', channel_type: 'group' }, DM).kind, 'channel')
   })
 })
 
@@ -150,4 +149,9 @@ test('a job lane runs on its own schedule\'s model first, then harness.jobModel'
   assert.equal(modelFor('C1:5.5#side-job-j2', 'sonnet', other, own), 'sonnet')
   assert.equal(modelFor('C1:5.5#side-job-j2', undefined, other, own), undefined)
   assert.equal(modelFor('C1:5.5', 'sonnet', other, own), 'other:C1:5.5')
+})
+
+test('only a plain Slack thread key counts as a Slack thread, not a lane, another agent, the main DM or another connector', () => {
+  assert.equal(isSlackThreadKey('D0TEST1:3.3'), true)
+  for (const k of ['D0TEST1:3.3#side-job-x', 'ag/D0TEST1:3.3', 'dm', 'wa:9', 'mac:m1', 'nope']) assert.equal(isSlackThreadKey(k), false, k)
 })

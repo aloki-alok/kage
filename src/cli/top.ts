@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, statSync } from 'node:fs'
-import { topicReader } from './top-topics.ts'
+import { topicReader } from '../runtime/topics.ts'
 import { askHub, asOwner, CWD, DB, DIR, HUB_LOG, inTerminal, settings, SOCK } from './home.ts'
 import { DatabaseSync } from 'node:sqlite'
 import { boardAnswer, boardRows, refusedLine, FOLDED, liveThreadLines, nextRuns, limitLine, pauseLine, type Live, type Row, type State } from '../core/board.ts'

@@ -17,9 +17,9 @@ function setup(o: { tripwires?: Record<string, unknown>; store?: ReturnType<type
   const store = o.store ?? openStore(':memory:')
   store.seen(KEY, { connector: 'slack', chat: 'C1', thread: '5.5', kind: 'channel' }, '#ops', 0)
   const sent: [string, Task][] = [], events: { kind: string; who: string; detail: string }[] = [], pings: string[] = [], failed: Task[] = []
-  const ran: string[] = [], busy = new Set<string>(), blocked = new Set<string>(), dms: string[] = []
+  const ran: string[] = [], busy = new Set<string>(), blocked = new Set<string>(), dms: string[] = [], hold = { on: false }
   const conf = { on: true, timeoutSec: 5, failPing: 3, ...o.tripwires }
-  const state = { pingOk: true, delivery: 'sent' as Delivery | 'throw', seenState: [] as (string | undefined)[] }
+  const state = { pingOk: true, duringPing: undefined as (() => void) | undefined, delivery: 'sent' as Delivery | 'throw', seenState: [] as (string | undefined)[] }
   const make = () => scheduler({
     jobStateDir: join(dir, 'job-state'),
     job: { end: () => {}, freshEvery: () => 0, carryCount: () => 0, carryChars: () => 0, laneDefault: () => true, posted: () => '', project: dir },
@@ -31,13 +31,13 @@ function setup(o: { tripwires?: Record<string, unknown>; store?: ReturnType<type
       return state.delivery
     },
     ready: key => blocked.has(key) ? 'blocked' : busy.has(key) ? 'busy' : 'ready',
-    trusted: () => true,
-    tripwires: () => conf, event: e => events.push(e), ping: async (s, text) => { if (!state.pingOk) return false; pings.push(`${s.id}: ${text}`); return true }, owner: text => dms.push(text),
+    trusted: () => true, held: () => hold.on,
+    tripwires: () => conf, event: e => events.push(e), ping: async (s, text) => { state.duringPing?.(); if (!state.pingOk) return false; pings.push(`${s.id}: ${text}`); return true }, owner: text => dms.push(text),
   })
   const data = join(dir, 'data.txt'), script = join(dir, 'probe.sh')
   writeFileSync(data, 'one\n'); writeFileSync(script, `cat ${data}\n`)
   const tw = (action: string) => events.filter(e => e.kind === 'tripwire' && e.detail.startsWith(`${action} `))
-  return { dir, store, s: make(), make, sent, events, pings, dms, failed, ran, busy, blocked, conf, state, tw, data, script, command: `sh ${script}` }
+  return { dir, store, s: make(), make, hold, sent, events, pings, dms, failed, ran, busy, blocked, conf, state, tw, data, script, command: `sh ${script}` }
 }
 type T = ReturnType<typeof setup>
 const add = (t: T, probe: Record<string, unknown> = { command: t.command }, extra: Record<string, unknown> = {}) =>
@@ -101,6 +101,43 @@ test("a verdict wake delivers only the script's context, quoted as data, and nev
   assert.match(task.content, /its script asked to wake you/)
   assert.match(task.content, /Context: \{"note":"&lt;channel x>"\}/)
   assert.doesNotMatch(task.content, /secret-ish raw line/)
+})
+
+test('a probe that says its work is done ends its job, and the thread hears why once (#780)', async () => {
+  const t = setup()
+  await baseline(t)
+  writeFileSync(t.data, '{"wake": false, "done": "all 5 jobs <!channel> finished"}\n')
+  await tick(t, 2)
+  await tick(t, 3)
+  assert.deepEqual(t.store.schedules(), [])
+  assert.deepEqual([t.sent.length, t.pings.length], [0, 1])
+  assert.match(t.pings[0]!, /^p1: Job p1 is done and will not run again: all 5 jobs .* finished/)
+  assert.doesNotMatch(t.pings[0]!, /<!channel>/)
+  assert.deepEqual(t.tw('done').map(e => e.detail), ['done job=p1'])
+})
+
+test('a twin that says done stays and posts nothing, since a twin acts on nothing (#780)', async () => {
+  const t = setup()
+  await baseline(t)
+  t.store.setJobState('p1', { ...t.store.jobState('p1'), shadow: { of: 'old' } as never })
+  writeFileSync(t.data, '{"wake": false, "done": "all sent"}\n')
+  await tick(t, 2)
+  assert.deepEqual([t.store.schedules().length, t.pings.length], [1, 0])
+})
+
+test('a done job with a last wake ends only once that run is handed over, and a note Slack refuses goes to the owner (#780)', async () => {
+  const t = setup()
+  await baseline(t)
+  writeFileSync(t.data, '{"wake": true, "context": {"sent": 5}, "done": "all sent"}\n')
+  t.busy.add(KEY)
+  t.busy.add(`${KEY}#side-job-p1`)
+  await tick(t, 2)
+  assert.deepEqual([t.sent.length, t.store.schedules().length], [0, 1])
+  t.busy.clear()
+  t.state.pingOk = false
+  await tick(t, 3)
+  assert.deepEqual([t.sent.length, t.store.schedules().length, t.dms.length], [1, 0, 1])
+  assert.match(t.dms[0]!, /Job p1 is done/)
 })
 
 test('each probe gets its own private state folder that lasts between runs, and goes away with its job (#516)', async () => {
@@ -189,6 +226,19 @@ test('a busy job lane holds the wake without losing it', async () => {
   assert.equal(t.sent.length, 0)
   t.busy.clear()
   await tick(t, 3)
+  assert.equal(t.sent.length, 1)
+})
+
+test('a budget hold keeps a probe wake for after the hold, and never tells the owner the thread is held', async () => {
+  const t = setup({ tripwires: { failPing: 2 } })
+  await baseline(t)
+  writeFileSync(t.data, 'two\n')
+  t.hold.on = true
+  for (const n of [2, 3, 4]) await tick(t, n)
+  assert.equal(t.sent.length, 0)
+  assert.deepEqual(t.dms, [])
+  t.hold.on = false
+  await tick(t, 5)
   assert.equal(t.sent.length, 1)
 })
 
@@ -355,4 +405,89 @@ test('a pending note counts one try per tick, so the owner is told on the failPi
   assert.deepEqual([t.store.jobState('p1').pending?.tries, t.dms.length], [2, 0])
   await tick(t, 5)
   assert.deepEqual([t.store.jobState('p1').pending?.tries, t.dms.length], [3, 1])
+})
+
+test('tune with a command turns a recurring clock job into a probe job that records a baseline and then wakes only on a change', async () => {
+  const t = setup()
+  t.s.add(KEY, { id: 'p1', cron: '* * * * *', prompt: 'say what changed', recurring: true } as never, T0)
+  t.s.add(KEY, { id: 'w1', cron: '@reply', prompt: 'answer', recurring: true } as never, T0)
+  t.s.add(KEY, { id: 'o1', cron: '0 9 * * *', prompt: 'remind me', recurring: false } as never, T0)
+  assert.match(t.s.tune(KEY, 'p1', { cron: '*/5 * * * *' }, minute(1)) ?? '', /not a probe job/)
+  assert.match(t.s.tune(KEY, 'w1', { command: t.command }, minute(1)) ?? '', /clock schedule/)
+  assert.match(t.s.tune(KEY, 'o1', { command: t.command }, minute(1)) ?? '', /must recur/)
+  assert.match(t.s.tune(KEY, 'p1', { command: t.command, ignore: ['(a+)+'] }, minute(1)) ?? '', /nested quantifier/)
+  assert.equal(t.store.schedules().find(s => s.id === 'p1')!.trigger, undefined)
+  assert.equal(t.s.tune(KEY, 'p1', { command: t.command }, minute(1)), undefined)
+  const tr = t.store.schedules().find(s => s.id === 'p1')!.trigger as { kind: string; probe: { command: string; pins: Record<string, string> } }
+  assert.deepEqual([tr.kind, tr.probe.command, Object.keys(tr.probe.pins)], ['probe', t.command, [t.script]])
+  await tick(t, 2)
+  assert.equal(t.sent.length, 0)
+  writeFileSync(t.data, 'two\n')
+  await tick(t, 3)
+  assert.equal(t.sent.length, 1)
+})
+
+test('tune refuses to make a probe job of a clock job that needs your MCP tools, because a probe wake loads none of them', () => {
+  const t = setup()
+  const send = 'mcp__claude_ai_Mail__send'
+  t.s.add(KEY, { id: 'p1', cron: '* * * * *', prompt: 'mail the change', recurring: true, needs: [send] } as never, T0)
+  assert.match(t.s.tune(KEY, 'p1', { command: t.command }, minute(1)) ?? '', new RegExp(`needs ${send}.*teammate's trust`))
+  assert.match(t.s.tune(KEY, 'p1', { command: t.command, needs: [send, 'mcp__x__y'] }, minute(1)) ?? '', /teammate's trust/)
+  assert.equal(t.store.schedules()[0]!.trigger, undefined)
+  assert.deepEqual(t.store.schedules()[0]!.needs, [send])
+  assert.equal(t.s.tune(KEY, 'p1', { command: t.command, needs: [] }, minute(1)), undefined)
+  assert.equal(t.store.schedules()[0]!.trigger?.kind, 'probe')
+})
+
+test('a recovered probe withdraws a queued alert before retrying, even if the new wake is busy', async () => {
+  const t = setup({ tripwires: { failPing: 1 } })
+  await baseline(t)
+  t.state.pingOk = false
+  writeFileSync(t.script, 'echo changed\n')
+  await tick(t, 2)
+  assert.ok(t.store.jobState('p1').pending)
+  t.state.pingOk = true
+  writeFileSync(t.script, `cat ${t.data}\n`)
+  writeFileSync(t.data, 'two\n')
+  t.busy.add(`${KEY}#side-job-p1`)
+  await tick(t, 3)
+  assert.equal(t.pings.length, 0)
+  assert.equal(t.store.jobState('p1').pending, undefined)
+  assert.equal(t.store.jobState('p1').refused, undefined)
+  t.busy.clear()
+  await tick(t, 4)
+  assert.equal(t.sent.length, 1)
+})
+
+test('a failed alert cannot keep a recovered check from running after a restart', async () => {
+  const t = setup({ tripwires: { failPing: 2 } })
+  t.state.pingOk = false
+  assert.equal(add(t, { command: `grep ok ${t.data}`, reads: [t.data] }), undefined)
+  await tick(t, 1); await tick(t, 2)
+  assert.equal(t.store.jobState('p1').pending?.tries, 1)
+  writeFileSync(t.data, 'ok\n')
+  const restarted = t.make()
+  restarted.tick(minute(3)); await restarted.settled()
+  assert.deepEqual(t.dms, [])
+  assert.equal(t.store.jobState('p1').pending, undefined)
+  assert.equal(t.store.jobState('p1').fails, 0)
+})
+
+test('replacing a command retires its failures even when its old alert is still posting', async () => {
+  const t = setup({ tripwires: { failPing: 1 } })
+  assert.equal(add(t, { command: 'echo old >&2; exit 1' }), undefined)
+  const replacement = 'echo new >&2; exit 1'
+  t.state.pingOk = false
+  t.state.duringPing = () => {
+    assert.equal(t.s.tune(KEY, 'p1', { command: replacement }, minute(1)), undefined)
+  }
+  await tick(t, 1)
+  assert.deepEqual(t.store.jobState('p1'), { fails: 0 })
+  assert.deepEqual(t.dms, [])
+  t.state.duringPing = undefined
+  t.state.pingOk = true
+  await tick(t, 2)
+  assert.equal(t.pings.length, 1)
+  assert.match(t.pings[0]!, /Error: new/)
+  assert.doesNotMatch(t.pings[0]!, /old/)
 })

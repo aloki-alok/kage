@@ -1,7 +1,7 @@
 import { askHub, DB, DIR, inTerminal, needHub, notRunning } from './home.ts'
 import { refusedLine } from '../core/board.ts'
 import { pickThread } from './pick-thread.ts'
-import { hasKagelet, kageletsDir, pauseKagelet } from '../runtime/kagelets/files.ts'
+import { archivedLine, hasKagelet, kageletsDir, pauseKagelet } from '../runtime/kagelets/files.ts'
 import { errVoice } from './voice.ts'
 
 if (process.env.KAGE_CLAUDE) { console.error('This shell runs inside Kage: a session cannot stop a thread. The owner runs kage stop in their own terminal, or writes "@kage stop" in the thread.'); process.exit(1) }
@@ -10,7 +10,12 @@ const resume = args.includes('--resume'), kageletOnly = resume || args.includes(
 const TARGET_FLAGS = ['--resume', '--kagelet', '--thread']
 const name = args.filter(a => a !== '--now' && !TARGET_FLAGS.includes(a)).join(' ')
 const KAGELETS = kageletsDir(DIR)
-if (!threadOnly && hasKagelet(KAGELETS, name)) { console.log(pauseKagelet(KAGELETS, name, !resume)); process.exit(0) }
+if (!threadOnly && hasKagelet(KAGELETS, name)) {
+  const blocked = resume ? archivedLine(KAGELETS, name) : undefined
+  if (blocked) { console.error(blocked); process.exit(1) }
+  console.log(pauseKagelet(KAGELETS, name, !resume))
+  process.exit(0)
+}
 if (kageletOnly) { console.error(`There is no kagelet named "${name}". kage kagelet list shows them.`); process.exit(1) }
 needHub(DB)
 const cut = args.includes('--now')

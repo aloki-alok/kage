@@ -2,7 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { noticeOf, ownerLines as L } from '../messages.ts'
+import { noticeKind, noticeOf, ownerLines as L, ownerNotice } from '../messages.ts'
+import { startFailedNote } from '../sessions.ts'
 
 const cases: [string, string][] = [
   [L.emailHeld(['a@x.test', 'b@x.test'], 'outside domain', 'hi\nthere'), 'Held an email reply to a@x.test, b@x.test (outside domain). Send it yourself if it is fine:\nhi\nthere'],
@@ -17,7 +18,6 @@ const cases: [string, string][] = [
   [L.githubMergeRefused('acme/app#7', '405 Pull Request is not mergeable', 'https://gh/pr'), 'Kage approved release acme/app#7 but could not merge it: 405 Pull Request is not mergeable. Merge it by hand: https://gh/pr'],
   [L.githubCommentFailed('acme/app#7', 'Error: no installation'), 'Kage could not post on acme/app#7 (Error: no installation). The fix session\'s report is in kage logs.'],
   [L.githubFixSpent('alok', 3), '@alok Kage tried 3 fixes and this pull request is still stuck, so Kage stopped. It needs you.'],
-  [L.githubChecksDenied(), 'Kage approves pull requests, but GitHub refused its Kage policy check, so agents cannot read why a pull request waits. Give the GitHub App Checks: Read and write, then accept the new permission on each org.'],
   [L.githubBadPolicy('acme/policies kage-approve.json is not valid JSON'), 'Kage approves nothing under a broken policy file until it is fixed: acme/policies kage-approve.json is not valid JSON'],
   [L.githubStillFailing(['acme/app#7', 'acme/web#3'], 'Error: GitHub answered 502 to POST /repos/acme/app/pulls/7/reviews'), 'GitHub kept failing for 15 minutes (Error: GitHub answered 502 to POST /repos/acme/app/pulls/7/reviews), so Kage has not approved acme/app#7, acme/web#3. The next push or finished check tries again.'],
   [L.githubFailed('x'.repeat(130)), `A GitHub event failed here (${'x'.repeat(120)}). It runs again if Kage restarts within 10 minutes; otherwise redeliver it from the app's Advanced page on GitHub.`],
@@ -34,6 +34,7 @@ const cases: [string, string][] = [
   [L.slackDown(), 'Slack has not reconnected for 6 minutes, so I may miss tags. I keep retrying. If it lasts, run `kage logs` on the Mac.'],
   [L.eventJobsPaused(1), '1 event job is paused because tripwires are off. Run `kage config set tripwires.on true` to turn it back on.'],
   [L.eventJobsPaused(3), '3 event jobs are paused because tripwires are off. Run `kage config set tripwires.on true` to turn them back on.'],
+  [L.jobsOverBudget('$5.20', '$5.00'), 'Jobs are held: they spent $5.20 today, at the daily job budget of $5.00 (jobs.dailyUsd). They run again after midnight, or when you raise the budget. Probes keep checking, and nothing they find is lost.'],
   [L.jobHookOff('deploy-watch'), 'A webhook call for job deploy-watch could not run: job webhooks are off (tripwires.hookPort is 0, or tripwires.on is false). The call was dropped.'],
   [L.holdsLifted('ops', 2), 'Lifted 2 deny holds on ops. It may ask about those steps again.'],
   [L.holdsLifted('ops', 1), 'Lifted 1 deny hold on ops. It may ask about those steps again.'],
@@ -50,6 +51,10 @@ const cases: [string, string][] = [
   [L.smsOverCap(30), 'More than 30 texts came in this hour, so I am storing them without answering until the hour is up. Each one counts in its campaign report.'],
   [L.smsAuthFailed('20003'), "The SMS provider refused Kage's credentials (code 20003), so I paused the campaigns that were sending. Fix the keys in secrets.json, then resume each campaign."],
   [L.smsReportUnposted(3, 'promo: done'), 'A campaign report did not post in its thread after 3 tries, so I marked the campaign done and put the report here:\npromo: done'],
+  [L.followEnded('#ops', 'you wrote there yourself'), 'I stopped carrying on the conversation in #ops: you wrote there yourself. Say so if I should go on.'],
+  [L.followHeld('#ops', 'a price', 'It costs 5.'), 'I did not post this as you in #ops (a price). Send it yourself if it is fine:\nIt costs 5.'],
+  [L.followMissed('#ops'), 'A message in #ops, where I carry on for you, reached no session, so nobody answered it.'],
+  [L.followNote('a thread in #test', 'Paused.'), 'In a thread in #test, where I carry on for you: Paused.'],
   [L.smsReplyFailed('SMS contact 7', '21610'), 'A text reply to SMS contact 7 did not go out: the SMS provider said 21610.'],
 ]
 
@@ -66,4 +71,21 @@ test('a line the catalog wrote is known by its id, so a post of it counts under 
 test('every owner line has a case above', () => {
   const src = readFileSync(fileURLToPath(import.meta.url), 'utf8')
   assert.deepEqual(Object.keys(L).filter(k => !src.includes(`L.${k}(`)), [])
+})
+
+test('each owner line says what kind of alert it is, so the app can sort it without a task id (#838)', () => {
+  assert.equal(noticeKind(L.slackDown()), 'incident')
+  assert.equal(noticeKind(L.settingsRejected('bad json')), 'setup')
+  assert.equal(noticeKind(L.released('1.0.0', 'https://x.test/r')), 'update')
+  assert.equal(noticeKind(L.afkReplied('low', 'Sam', '#ops', 'asked for the deck', 'here it is')), 'result')
+  assert.equal(noticeKind(L.emailHeld(['a@x.test'], 'outside domain', 'hi')), 'notice')
+  assert.equal(noticeKind('a line no catalog entry wrote'), 'notice')
+})
+
+test('a line built outside the catalog is named where it is made: a failed start is an incident, an update an update, a doctor failure a setup problem', () => {
+  assert.equal(noticeKind(startFailedNote('#ops', 'spawn claude ENOENT')), 'incident')
+  assert.equal(noticeKind(ownerNotice('updated', 'Updated Kage from a to b.')), 'update')
+  assert.equal(noticeKind(ownerNotice('doctorFailing', 'FAIL  slack token')), 'setup')
+  assert.equal(noticeKind(ownerNotice('scopesMissing', 'Slack scopes missing')), 'setup')
+  assert.equal(noticeKind(ownerNotice('failuresRepeat', 'mail poll failed 3 times')), 'incident')
 })

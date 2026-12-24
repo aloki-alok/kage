@@ -36,3 +36,12 @@ export const slackReadTools = (user: WebClient, ownerRead: (a: Record<string, un
     }) }
   },
 }]
+
+export async function noThreadAt(user: WebClient, channel: string, ts: string): Promise<string | undefined> {
+  const r = await user.conversations.replies({ channel, ts, limit: 1 }).catch((e: { data?: { error?: string } }) => {
+    if (e.data?.error) return undefined
+    throw e
+  })
+  const first = r?.messages?.[0]
+  return first?.ts === ts && (!first.thread_ts || first.thread_ts === ts) ? undefined : `no thread starts at ${ts} in ${channel}: give the ts of its first message`
+}

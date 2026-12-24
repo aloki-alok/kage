@@ -20,6 +20,7 @@ function world() {
   const home = join(root, 'home'), bin = join(root, 'bin'), origin = join(root, 'origin'), dir = join(home, 'kage-code')
   for (const d of [home, bin, origin, join(home, '.config/kage')]) mkdirSync(d, { recursive: true })
   writeFileSync(join(bin, 'claude'), '#!/bin/sh\necho 1.0.0\n'); chmodSync(join(bin, 'claude'), 0o755)
+  writeFileSync(join(bin, 'npm'), '#!/bin/sh\nexit 0\n'); chmodSync(join(bin, 'npm'), 0o755)
   writeFileSync(join(home, '.config/kage/env'), 'KAGE_NAME=kage\n')
   git(root, 'init', '-q', '-b', 'main', origin)
   writeFileSync(join(origin, 'package.json'), '{"name":"fake","version":"1.0.0"}\n')

@@ -8,7 +8,7 @@ const die = why => { process.stderr.write(`kage ssm: ${why}\n`); process.exit(1)
 if (args[0] === '--version') { process.stdout.write('1.2.764.0\n'); process.exit(0) }
 
 const { KAGE_SSM_TOKEN: token, KAGE_SSM_SOCK: path } = process.env
-if (!token || !path) die('KAGE_SSM_TOKEN is not set: this is not an owner thread of Kage, so the SSM relay is off')
+if (!token || !path) die("KAGE_SSM_TOKEN is not set: this turn runs at a teammate's trust, so the SSM relay is off. Do not retry ssh or put another plugin first on PATH. For a read, use db_read. For anything else, ask the owner: their yes runs the step in the owner's own turn.")
 if (args[0] === FROM_ENV) args[0] = process.env[FROM_ENV] ?? args[0]
 
 const s = connect({ path, allowHalfOpen: true })

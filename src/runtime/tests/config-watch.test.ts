@@ -2,7 +2,7 @@ import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { importLegacy, readSettings, updateConfig, updateSecrets } from '../config-files.ts'
 import { configWatcher, type ConfigEvent } from '../config-watch.ts'
 
@@ -117,6 +117,32 @@ describe('the watcher itself', () => {
     assert.deepEqual((t.w.check() as { restart: string[] }).restart, ['secrets.browserToken'])
     assert.deepEqual(t.seen.restart, [true])
     assert.ok(!JSON.stringify([t.seen.events, t.seen.log]).includes('browser-token-fake'))
+    t.w.close()
+  })
+})
+
+describe('a reload with no Slack', () => {
+  const start = (secrets: object) => {
+    const dir = mkdtempSync(join(tmpdir(), 'kage-watch-')), env = join(dir, 'env')
+    writeFileSync(join(dir, 'config.json'), JSON.stringify({ version: 1 }), { mode: 0o600 })
+    writeFileSync(join(dir, 'secrets.json'), JSON.stringify(secrets), { mode: 0o600 })
+    const told: string[] = [], restart: boolean[] = []
+    const w = configWatcher({ envFile: env, boot: readSettings(env), log: () => {}, apply: () => {}, event: () => {}, tell: t => told.push(t), restartWanted: y => restart.push(y), debounceMs: 20 })
+    return { env, w, told, restart }
+  }
+  test('a setting saved on an install with no Slack is taken, and adding Slack asks for a restart', () => {
+    const t = start({})
+    updateConfig(t.env, c => ({ ...c, name: 'other' }))
+    assert.deepEqual((t.w.check() as { restart: string[] }).restart, ['name'])
+    updateSecrets(t.env, s => ({ ...s, slack: { app: 'xapp-fake', user: 'xoxp-fake', bot: 'xoxb-fake' } }))
+    assert.ok((t.w.check() as { restart: string[] }).restart.some(k => k.startsWith('secrets.slack')))
+    assert.deepEqual(t.told, [])
+    t.w.close()
+  })
+  test('a running Slack install still refuses a file that lost one token', () => {
+    const t = start({ slack: { app: 'xapp-fake', user: 'xoxp-fake', bot: 'xoxb-fake' } })
+    writeFileSync(join(dirname(t.env), 'secrets.json'), JSON.stringify({ slack: { user: 'xoxp-fake', bot: 'xoxb-fake' } }), { mode: 0o600 })
+    assert.match(JSON.stringify(t.w.check()), /slack\.app is missing/)
     t.w.close()
   })
 })

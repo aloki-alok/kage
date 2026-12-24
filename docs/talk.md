@@ -1,0 +1,52 @@
+# Talk to Kage out loud
+
+Open a chat in the Kage app and press the phone in the message box. Talk as you would to a person. You can cut in at any time, stay silent, or type while you talk.
+
+When you ask for work, Kage says it is on it and the work starts in the same chat. The chat shows the words you said. Kage also gets a short written instruction made from the talk. Kage also knows your other open sessions. Ask what is running, or name one, and the task goes into that session. From a Slack thread, the work goes to your private chat about that thread. Kage tells you the result when it arrives. You can open another chat, Settings or Connectors while you talk: the bar stays on screen and names the chat your talk is in. Only one talk runs at a time, so starting one in a second window ends the first. You can also ask for anything the app does, such as "dismiss the alert question", "pin the billing chat" or "open voice settings". An approval card still needs your click on screen.
+
+Your speech is turned into text on this Mac. The text goes to Claude, along with the names and last messages of your recent Kage sessions, so it knows what is going on. It also gets the time where you are and what Kage has saved about you under **Settings > You**, but never your phone number. The talk ends when you hang up, turn voice off in Settings, or close the window.
+
+## Control the talk
+
+Click a button on the bar, or say it.
+
+| To | Click | Or say |
+|---|---|---|
+| End the talk | The red button | "Hang up" or "goodbye" |
+| Turn your microphone off | The microphone | "Mute me" |
+| Turn it back on | The microphone | Only by click, because Kage cannot hear you |
+| Speak faster or slower | The two sliders, then **Speaking speed** | "Speak faster" or "speak slower" |
+| Read the whole talk | The speech bubble | |
+
+The two sliders open a small panel on the call with the speaking speed and the voices. **All voice settings** there opens **Settings > Voice**, and the talk goes on. In Settings you also pick the language, turn the sound effects off, and see how many tokens this talk has used. Press play on a voice to hear it. The first talk in a new language downloads it from Apple, which can take a few minutes. `~/.config/kage/app.log` keeps one line of totals for each talk.
+
+**Speaking speed** goes from 0.8x to 1.5x and keeps the pitch. It stops at 1.5x because a voice computer has to make speech faster than you hear it.
+
+Kage uses the microphone your Mac uses. To change it, open System Settings, Sound, and start the talk again.
+
+A Claude model that answers without thinking first talks with you, so you do not wait. A question that needs careful thought goes to Kage as a task, and tasks run on Kage's usual model.
+
+## What you need
+
+- macOS 26 or later.
+- The Xcode command line tools. If they are missing, run `xcode-select --install`.
+
+The first talk builds a small speech reader, so it starts slower than the next ones.
+
+## Use Aiden and the other voices
+
+These voices need a Linux computer with an NVIDIA graphics card and about 3 GB of free video memory. This Mac must reach it with `ssh <name>` and no password.
+
+1. On that computer, make the folder and install the voice:
+   ```sh
+   mkdir -p ~/kage-voice && cd ~/kage-voice && python3 -m venv v && v/bin/pip install faster-qwen3-tts==0.5.4 transformers==5.16.1
+   ```
+2. Make a program named `start` in that folder:
+   ```sh
+   printf '#!/usr/bin/env bash\nexec v/bin/python "$@"\n' > start && chmod +x start
+   ```
+3. In the app, open **Settings > Voice**, type the computer's ssh name under **Voice computer** and pick a voice. Aiden and Ryan are made for English, and the others have an accent in it. **Check** tells you whether Kage can reach it and finds the voice there.
+
+The first start downloads the voice model and may take longer than the 90 seconds Kage waits. If it does, start the talk again. Kage frees the graphics card 10 minutes after your last talk. Change that under **More options**.
+
+If that computer is off or cannot be reached, the talk uses the Mac voice. The next talk tries the computer again.

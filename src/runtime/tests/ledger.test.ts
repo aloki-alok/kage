@@ -31,6 +31,18 @@ describe('the ledgers live in kage.db, and read back as the TSV text the parsers
     pane.add('posted', ['C1', '2.2', 'bot', 'k'])
     assert.equal(hub.text('posted').split('\n').filter(Boolean).length, 2)
   })
+  test('a ledger read before is read again with every row since, from any writer and in order', () => {
+    const d = dir()
+    const hub = openLedgers(d, () => '2026-11-09T00:00:00.000Z'), pane = openLedgers(d, () => '2026-11-09T00:00:01.000Z')
+    hub.add('runs', ['a', 'k'])
+    assert.equal(hub.text('runs'), '2026-11-09T00:00:00.000Z\ta\tk\n')
+    pane.add('runs', ['b', 'k'])
+    pane.add('posted', ['C1', '2.2', 'bot', 'k'])
+    hub.add('runs', ['c', 'k'])
+    assert.deepEqual(hub.text('runs').split('\n').filter(Boolean).map(l => l.split('\t')[1]), ['a', 'b', 'c'])
+    assert.deepEqual(hub.text('runs').split('\n').filter(Boolean).map(l => l.split('\t')[1]), ['a', 'b', 'c'])
+    assert.deepEqual(hub.text('runs', '2026-11-09T00:00:01.000Z').split('\n').filter(Boolean).map(l => l.split('\t')[1]), ['b'])
+  })
   test('the opener hears each row added, with its cells as written', () => {
     const got: string[] = []
     const l = openLedgers(dir(), undefined, undefined, (name, cells) => { got.push(`${name} ${cells.join('|')}`) })
@@ -226,4 +238,13 @@ test("a turn's cost row keeps its model when the turn named one, and an older ro
   record('C1:1.1', 0.5, false, { input: 2, cacheWrite: 0, cacheRead: 0, output: 1, who: 'owner', model: 'claude-haiku-x' })
   record('C1:2.2', 0.25, false, { input: 2, cacheWrite: 0, cacheRead: 0, output: 1, who: 'owner' })
   assert.deepEqual(costRows(l.text('costs')).map(r => [r.key, r.tokens?.model, r.tokens?.who]), [['C1:1.1', 'claude-haiku-x', 'owner'], ['C1:2.2', undefined, 'owner']])
+})
+
+test('the first turn of a new session counts in full, even when the old session in that place cost less', () => {
+  const rows: string[][] = []
+  const spent = costRecorder({ text: () => '2026-11-06T01:00:00Z\tdm#side-dream\t2\t2\n', add: (_n: string, r: string[]) => void rows.push(r) } as never)
+  assert.equal(spent('dm#side-dream', 3, false, undefined, 'night-2'), 3)
+  assert.equal(spent('dm#side-dream', 3.5, false, undefined, 'night-2'), 0.5)
+  assert.equal(spent('dm#side-dream', 4, false, undefined, 'night-3'), 4)
+  assert.equal(spent('dm#side-dream', 4.25, true, undefined, 'night-3'), 0.25)
 })

@@ -1,0 +1,37 @@
+.scrim { position: fixed; inset: 0; z-index: var(--z-sheet); background: var(--scrim); animation: fade 240ms ease-out backwards; }
+.scrim[data-state=closed] { animation: gone 180ms ease-in forwards; }
+.content {
+  position: fixed; z-index: var(--z-sheet); display: grid; gap: var(--s-4); background: var(--bg); color: var(--text);
+  box-shadow: var(--lift); padding: var(--s-5); outline: none;
+}
+.content[data-side=center] {
+  left: 50%; top: 50%; translate: -50% -50%; width: min(480px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow: auto;
+  border-radius: var(--r-lg); animation: rise var(--spring-ms) var(--spring) backwards;
+}
+.content[data-side=center][data-state=closed] { animation: sink 160ms ease-in forwards; }
+.content[data-side=right] {
+  top: 0; right: 0; bottom: 0; width: min(400px, calc(100vw - 32px)); align-content: start; overflow: auto;
+  animation: slide var(--spring-ms) var(--spring) backwards;
+}
+.content[data-side=right][data-state=closed] { animation: leave 200ms ease-in forwards; }
+.head { display: grid; gap: var(--s-1); padding-right: var(--s-6); }
+.title { font: 600 var(--t-chat)/24px var(--ui); text-wrap: balance; overflow-wrap: anywhere; }
+.description { color: var(--text-2); font: 400 var(--t-body)/20px var(--ui); }
+.body { font: 400 var(--t-body)/20px var(--ui); min-width: 0; }
+.foot { display: flex; justify-content: flex-end; gap: var(--s-2); flex-wrap: wrap; }
+.close {
+  position: absolute; top: var(--s-4); right: var(--s-4); width: 28px; height: 28px; border-radius: var(--r-sm);
+  display: grid; place-items: center; color: var(--text-3);
+}
+.close:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+@media (max-width: 799px) { :root:has([data-talk-float][data-corner^=bottom]) .content[data-side=right] { padding-bottom: 200px; } }
+@media (pointer: coarse) { .close::after { content: ''; position: absolute; inset: -8px; } }
+@media (hover: hover) and (pointer: fine) { .close:hover { background: var(--fill); color: var(--text); } }
+
+@keyframes fade { from { opacity: 0; } }
+@keyframes gone { to { opacity: 0; } }
+@keyframes rise { from { opacity: 0; transform: scale(0.92); } }
+@keyframes sink { to { opacity: 0; transform: scale(0.96); } }
+@keyframes slide { from { transform: translateX(100%); } }
+@keyframes leave { to { transform: translateX(100%); } }
+@media (prefers-reduced-motion: reduce) { .content[data-side] { animation-name: fade; } .content[data-side][data-state=closed] { animation-name: gone; } }

@@ -1,9 +1,17 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { approvalPreview } from '../preview.ts'
+import { approvalPreview, cardTitle } from '../preview.ts'
 
 test('a shell command shows as itself, with real line breaks, not as escaped JSON', () => {
   assert.equal(approvalPreview('Bash', { command: 'cd /srv &&\n  ./deploy.sh "prod"', description: 'Deploy' }), 'cd /srv &&\n  ./deploy.sh "prod"')
+})
+
+test('a card title is the step in plain words: its description first, then the file or the first command line', () => {
+  assert.equal(cardTitle('Bash', { command: 'git push origin main', description: 'Push the fix to main' }), 'Push the fix to main')
+  assert.equal(cardTitle('Bash', { command: 'ls -la\n-p' }), 'ls -la')
+  assert.equal(cardTitle('Edit', { file_path: '/a/b.py' }), '/a/b.py')
+  assert.equal(cardTitle('mcp__x__browser_click', { description: 'mail.example.com: click Send' }), 'mail.example.com: click Send')
+  assert.equal(cardTitle('Read', {}), '')
 })
 
 test('an edit shows the file, then the lines it removes and adds', () => {

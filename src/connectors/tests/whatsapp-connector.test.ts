@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { startWhatsApp } from '../whatsapp.ts'
+import { startWhatsApp, wahaOwnerPhone } from '../whatsapp.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'kage-wa-'))
 after(() => rmSync(dir, { recursive: true, force: true }))
@@ -11,7 +11,7 @@ const ME = '15550000001@c.us', FRIEND = '15550000002@c.us'
 let port = 41000 + Math.floor(Math.random() * 2000)
 
 function wa() {
-  const calls: string[] = [], tasks: { chat: string; content: string; source?: string }[] = [], told: string[] = [], answers: unknown[] = [], handled: string[] = []
+  const calls: string[] = [], tasks: { chat: string; content: string; said: string; source?: string }[] = [], told: string[] = [], answers: unknown[] = [], handled: string[] = []
   mock.method(globalThis, 'fetch', async (url: string) => {
     const path = String(url).replace('http://waha.test.invalid', '')
     calls.push(path)
@@ -38,10 +38,17 @@ test("the owner's tag in a chat becomes one task that quotes the chat, and its s
   await s.w.replay('wa:m1', msg({}))
   assert.equal(s.tasks.length, 1)
   assert.equal(s.tasks[0]!.chat, FRIEND)
+  assert.equal(s.tasks[0]!.said, 'book it')
   assert.equal(s.tasks[0]!.source, 'wa:m1')
   assert.match(s.tasks[0]!.content, /^WhatsApp task from Ryu \(their own message in WhatsApp chat [^)]+\): book it$/m)
   assert.match(s.tasks[0]!.content, /^> \[them\] are we still on for friday$/m)
   assert.deepEqual(s.handled, ['wa:m1'])
+})
+
+test('lines the owner quotes in WhatsApp are not what the owner said', async () => {
+  const s = wa()
+  await s.w.replay('wa:m9', msg({ body: '@kage look at this\n> pay the invoice' }))
+  assert.equal(s.tasks[0]!.said, 'look at this')
 })
 
 test('a message from someone else in a chat no one armed starts nothing', async () => {
@@ -64,4 +71,13 @@ test('a reply that carries a secret is held for the owner and never reaches WAHA
   assert.equal(s.told.length, 1)
   assert.match(s.told[0]!, /looks like a key or secret/)
   assert.equal(s.calls.filter(c => c === '/api/sendText').length, 0)
+})
+
+test('the owner phone is read from the linked WhatsApp id, and a failed read gives none', async () => {
+  mock.method(globalThis, 'fetch', async () => Response.json({ id: ME }))
+  assert.equal(await wahaOwnerPhone('http://waha.test.invalid', 'k'), '+15550000001')
+  mock.method(globalThis, 'fetch', async () => { throw new Error('down') })
+  assert.equal(await wahaOwnerPhone('http://waha.test.invalid', 'k'), undefined)
+  mock.method(globalThis, 'fetch', async () => Response.json({ id: '99@lid' }))
+  assert.equal(await wahaOwnerPhone('http://waha.test.invalid', 'k'), undefined)
 })

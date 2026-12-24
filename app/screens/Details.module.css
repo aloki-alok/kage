@@ -1,0 +1,37 @@
+.text { margin: 0; font: 400 var(--t-body)/20px var(--ui); color: var(--text-2); overflow-wrap: anywhere; }
+.ext { display: block; padding: var(--s-1) 0; font: 400 var(--t-body)/20px var(--ui); color: var(--text); text-decoration: underline; text-decoration-color: var(--text-3); text-underline-offset: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.libSearch { width: 100%; height: var(--h-ctl); padding: 0 var(--s-3); border: 0; border-radius: var(--r-sm); background: var(--bg); box-shadow: inset 0 0 0 1px var(--edge); font: 400 var(--t-body) var(--ui); color: var(--text); outline: none; margin-bottom: var(--s-2); }
+.libSearch:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+@media (pointer: coarse) { .libSearch { font-size: var(--t-lg); } }
+.libGroup { font: 400 var(--t-sm)/16px var(--ui); color: var(--text-3); margin: var(--s-3) 0 var(--s-1); }
+.libRow { display: flex; gap: var(--s-3); align-items: center; width: 100%; padding: var(--s-1); border-radius: var(--r-sm); font: 400 var(--t-body)/20px var(--ui); color: var(--text); text-align: left; }
+button.libRow:hover { background: var(--fill); }
+button.libRow:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+.libThumb { width: 44px; height: 28px; object-fit: cover; border-radius: var(--r-sm); flex: none; }
+.libName { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.libSub { color: var(--text-3); font: 400 var(--t-sm)/16px var(--ui); margin-left: var(--s-2); }
+.libTime { color: var(--text-3); font: 400 var(--t-sm)/16px var(--ui); flex: none; }
+.libEmpty { color: var(--text-3); font: 400 var(--t-body)/20px var(--ui); margin: var(--s-2) 0 0; }
+.chips { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+.chips code { font: 400 var(--t-sm)/16px var(--mono); padding: var(--s-1) var(--s-2); border-radius: var(--r-sm); background: var(--fill); color: var(--text-2); }
+.why { font: 400 var(--t-sm)/16px var(--ui); color: var(--orange-text); align-self: center; }
+.job[open] summary { margin-bottom: 8px; }
+
+@media (hover: hover) and (pointer: fine) {
+  .job summary:hover { color: var(--text-2); }
+}
+.ext:hover { color: var(--text); text-decoration-color: var(--text); }
+.ext:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: var(--r-sm); }
+.upcoming { margin: 0 0 var(--s-3); font: 600 var(--t-body)/20px var(--ui); overflow-wrap: anywhere; }
+.check { display: block; width: 100%; overflow: hidden; border-radius: var(--r-lg); box-shadow: inset 0 0 0 1px var(--hair); background: var(--bg); }
+.check:focus-visible, button.check:hover { outline: 2px solid var(--ring); outline-offset: 3px; }
+.horizon { display: block; width: 100%; background: linear-gradient(165deg,#293851 4%,#505064 40%,#bd886e 100%); }
+.when { display: grid; grid-template-columns: 1fr auto; align-items: center; padding: var(--s-4); font: 400 var(--t-body)/20px var(--ui); color: var(--text-3); }
+.when time { grid-column: 1; font: 600 var(--t-chat)/24px var(--ui); color: var(--text); }
+.fold summary, .job summary { display: flex; align-items: center; gap: var(--s-2); min-height: 32px; border-radius: var(--r-sm); list-style: none; font: 500 var(--t-body)/20px var(--ui); color: var(--text-2); cursor: pointer; }
+.fold summary::-webkit-details-marker, .job summary::-webkit-details-marker { display: none; }
+.fold summary::after, .job summary::after { content: ''; width: 6px; height: 6px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; rotate: -45deg; transition: rotate 160ms var(--ease); }
+.fold[open] summary::after, .job[open] summary::after { rotate: 45deg; }
+.fold summary:focus-visible, .job summary:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .fold summary::after, .job summary::after { transition: none; } }
+.fold[open] summary { margin-bottom: var(--s-2); }

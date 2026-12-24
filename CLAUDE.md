@@ -19,9 +19,12 @@ Each step ends with a check. Go to the next step only when the check passes.
    osascript -e "tell application \"Terminal\" to do script \"cd '$PWD' && ./setup.sh setup\"" -e 'tell application "Terminal" to activate'
    ```
    On Linux, ask them to run `kage setup` in a new terminal. Then tell the person what the window does:
-   1. It asks for the name they tag in Slack. Enter keeps `kage`.
-   2. It opens Slack with the app filled in and lists the clicks: **Next** and **Create**, an app-level token with the scope `connections:write`, then **Install App > Install to Workspace > Allow**. If Slack says the app needs approval, a workspace admin approves it once.
-   3. They paste the three tokens into one hidden prompt, in any order. Kage then starts and waits for Slack.
+   1. It offers Kage its own Claude login, good for a year: a browser opens, they sign in to the Claude account Kage should work as, and paste the token it prints into the hidden prompt. If they are already signed in to Claude Code, `s` keeps that login.
+   2. It asks for the name they tag in Slack. Enter keeps `kage`.
+   3. It opens Slack with the app filled in and lists the clicks: **Next** and **Create**, an app-level token with the scope `connections:write`, then **Install App > Install to Workspace > Allow**. If Slack says the app needs approval, a workspace admin approves it once.
+   4. They paste the three tokens into one hidden prompt, in any order. Kage then starts and waits for Slack.
+
+   If the person does not want Slack now, they press `s` at step 3. The window then ends with `I am running`, and they talk to Kage with `kage app`. Skip step 4 below.
 
    Check: ask the person to tell you when the window ends with `Connected to Slack. Tag @<name> in any thread to try it.` If it stops on an error, the line names the fix.
 
@@ -31,7 +34,7 @@ Each step ends with a check. Go to the next step only when the check passes.
    ```
    Check: the last line is `All good`. Every `FAIL` line names its fix. Do that fix, then run the doctor again. On Linux, if `loginctl show-user "$USER" -p Linger` prints `Linger=no`, ask the person to run `sudo loginctl enable-linger $USER`, so Kage also starts at boot with no login.
 
-4. Tell the person to tag `@<name>` in any Slack thread. They get 🥷 when Kage picks the task up, then 🗡️ for a quick answer, 📜 when Kage waits on their reply, and ⚔️ when the task is done. A message that needed nothing, such as a thanks inside a thread, ends with 👍 in place of the 🥷. Each thread runs in its own Claude Code session.
+4. Tell the person to tag `@<name>` in any Slack thread. They get 🥷 when Kage picks the task up, then 🗡️ for a quick answer, 📜 when Kage waits on their reply, and ⚔️ when the task is done. A message that needed nothing, such as a thanks inside a thread, ends with 👍 in place of the 🥷. A turn that ends while its background work still runs (a test run, a CI watch) keeps the 🥷: the 👍 waits until that work ends and the turn it wakes has still posted nothing. Each thread runs in its own Claude Code session.
 
 ## Run it
 

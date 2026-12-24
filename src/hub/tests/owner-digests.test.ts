@@ -5,9 +5,12 @@ import { tmpdir } from 'node:os'
 import { openLedgers } from '../../runtime/ledger.ts'
 import { openWaiting } from '../../core/ledgers.ts'
 import { ownerDigests } from '../owner-digests.ts'
+import { duePromises, promiseRow } from '../../core/promises.ts'
 import type { Store } from '../../runtime/store.ts'
+import type { ClaudeLogin } from '../../core/claude-login.ts'
 
 const now = Date.parse('2026-11-10T05:10:00Z')
+const fakeStore = () => { const kept = new Map<string, unknown>(); return { trustLines: () => [], save: (k: string, v: unknown) => void kept.set(k, v), load: (k: string) => kept.get(k) } as unknown as Store }
 function setup(sent: boolean) {
   const dir = mkdtempSync(`${tmpdir()}/digests-`)
   let at = '2026-11-06T00:00:00Z'
@@ -16,7 +19,7 @@ function setup(sent: boolean) {
   at = '2026-11-08T12:00:00Z'
   ledgers.add('waiting', ['open', 'C2:2.2', 'l2', 'Run the new check?'])
   const notes: string[] = []
-  const d = ownerDigests({ dir, ledgers, store: {} as Store, placeOf: k => k, costTracked: false, expireHours: () => 72,
+  const d = ownerDigests({ dir, ledgers, store: fakeStore(), placeOf: k => k, costTracked: false, expireHours: () => 72,
     notify: async t => { notes.push(t); return sent } })
   return { d, ledgers, notes }
 }
@@ -26,8 +29,8 @@ describe('the daily note drops a question nobody answered in time', () => {
     const s = setup(true)
     await s.d.dailyNote(now)
     assert.match(s.notes[0]!, /Dropped after 72 h\. Reply in its thread if one still matters \(1\)[\s\S]*Merge the old PR\?/)
-    assert.match(s.notes[0]!, /Still waiting on you \(1\)[\s\S]*Run the new check\?/)
-    assert.doesNotMatch(s.notes[0]!.split('Still waiting')[1]!.split('Dropped')[0]!, /Merge the old PR/)
+    assert.match(s.notes[0]!, /Waiting on you \(1\)\*\n1\. <l2\|C2:2\.2>: Run the new check\?/)
+    assert.doesNotMatch(s.notes[0]!.split('Waiting on you')[1]!.split('Dropped')[0]!, /Merge the old PR/)
     assert.deepEqual(openWaiting(s.ledgers.text('waiting')).map(i => i.what), ['Run the new check?'])
   })
   test('a thread that asks again while the note posts stays open', async () => {
@@ -35,7 +38,7 @@ describe('the daily note drops a question nobody answered in time', () => {
     const ledgers = openLedgers(dir, () => '2026-11-06T00:00:00Z')
     ledgers.add('waiting', ['open', 'C1:1.1', 'l1', 'Merge the old PR?'])
     const late = openLedgers(dir, () => '2026-11-10T05:09:00Z')
-    const d = ownerDigests({ dir, ledgers, store: {} as Store, placeOf: k => k, costTracked: false, expireHours: () => 72,
+    const d = ownerDigests({ dir, ledgers, store: fakeStore(), placeOf: k => k, costTracked: false, expireHours: () => 72,
       notify: async () => { late.add('waiting', ['open', 'C1:1.1', 'l1', 'And the new one?']); return true } })
     await d.dailyNote(now)
     assert.deepEqual(openWaiting(ledgers.text('waiting')).map(i => i.what), ['Merge the old PR?', 'And the new one?'])
@@ -44,6 +47,19 @@ describe('the daily note drops a question nobody answered in time', () => {
     const s = setup(false)
     await s.d.dailyNote(now)
     assert.equal(openWaiting(s.ledgers.text('waiting')).length, 2)
+  })
+})
+
+describe('the daily note is an inbox with drafts (#854)', () => {
+  test('a fresh item shows too, with its draft, and the list is kept for send and skip', async () => {
+    const dir = mkdtempSync(`${tmpdir()}/digests-`)
+    const ledgers = openLedgers(dir, () => '2026-11-10T01:00:00Z')
+    ledgers.add('waiting', ['open', 'C3:3.3', 'l3', 'Sam asks to move the demo', '', '', '', '', 'Friday works if the build is green.'])
+    const store = fakeStore(), notes: string[] = []
+    await ownerDigests({ dir, ledgers, store, placeOf: k => k, costTracked: false, expireHours: () => 72, notify: async t => { notes.push(t); return true } }).dailyNote(now)
+    assert.match(notes[0]!, /1\. <l3\|C3:3\.3>: Sam asks to move the demo\n {3}Draft: Friday works if the build is green\./)
+    assert.match(notes[0]!, /`send 1`/)
+    assert.deepEqual((store.load('inbox') as { thread: string }[]).map(i => i.thread), ['C3:3.3'])
   })
 })
 
@@ -75,10 +91,99 @@ describe('the daily note lists each step Kage took alone (#667)', () => {
     clock = '2026-11-09T20:00:00Z'
     ledgers.add('trust-steps', ['C1:2.2', 'UTEAM0001', 'prod-read', 'db.example.test', 'T2'])
     const notes: string[] = []
-    const d = ownerDigests({ dir, ledgers, store: {} as Store, placeOf: k => k, costTracked: false, expireHours: () => 72, notify: async t => { notes.push(t); return true } })
+    const d = ownerDigests({ dir, ledgers, store: fakeStore(), placeOf: k => k, costTracked: false, expireHours: () => 72, notify: async t => { notes.push(t); return true } })
     await d.dailyNote(now)
     assert.match(notes[0]!, /Steps Kage took on its own \(1\)[\s\S]*db\.example\.test \(line T2\)/)
     assert.doesNotMatch(notes[0]!, /old\.example\.test/)
     assert.match(ledgers.events('2026-11-09').filter(e => e.kind === 'daily-note').map(e => e.detail).join(), /1 steps/)
   })
+})
+
+describe('the daily note proposes a yes the owner keeps giving once, one time only (#793)', () => {
+  test('three yes once to one step are proposed with the command that saves them, and the next note does not repeat it', async () => {
+    const dir = mkdtempSync(`${tmpdir()}/digests-`)
+    const ledgers = openLedgers(dir, () => '2026-11-09T20:00:00Z')
+    const at = (d: number) => new Date(now - d * 86_400_000).toISOString()
+    const lines = [1, 2, 3].map(d => ({ id: `T${d}`, who: 'UTEAM0001', kind: 'step', reach: '_plans/x/run.py@0123456789ab', answer: 'yes' as const, once: true, link: 'l', at: at(d), state: 'live' }))
+    const notes: string[] = []
+    const d = ownerDigests({ dir, ledgers, store: { ...fakeStore(), trustLines: () => lines } as unknown as Store, placeOf: k => k, costTracked: false, expireHours: () => 72, notify: async t => { notes.push(t); return true } })
+    await d.dailyNote(now)
+    assert.match(notes[0]!, /kage trust add UTEAM0001 step _plans\/x\/run\.py@0123456789ab/)
+    await d.dailyNote(now + 86_400_000)
+    assert.equal(notes.filter(n => /kage trust add/.test(n)).length, 1)
+  })
+})
+
+describe('a promise the dream found comes back on its day (#855)', () => {
+  test('a promise due today is in the note once, and one due later waits', async () => {
+    const dir = mkdtempSync(`${tmpdir()}/digests-`)
+    const ledgers = openLedgers(dir, () => '2026-11-09T03:00:00Z')
+    ledgers.add('promises', promiseRow({ key: 'C1:1.1', quote: "I'll check the deploy tomorrow", what: 'Check the deploy', due: '2026-11-10' }))
+    ledgers.add('promises', promiseRow({ key: 'C2:2.2', quote: "I'll send it on Friday", what: 'Send the report', due: '2026-11-13' }))
+    const notes: string[] = []
+    const d = ownerDigests({ dir, ledgers, store: fakeStore(), placeOf: k => k, costTracked: false, expireHours: () => 72, notify: async t => { notes.push(t); return true } })
+    await d.dailyNote(now)
+    assert.match(notes[0]!, /You said you would \(1\)\*\n• C1:1\.1: Check the deploy/)
+    assert.doesNotMatch(notes[0]!, /Send the report/)
+    assert.deepEqual(duePromises(ledgers.text('promises'), '2026-11-13').map(p => p.what), ['Send the report'])
+  })
+})
+
+describe('a mention the owner left unanswered for 2 hours is in the note once (#854)', () => {
+  test('an old unanswered mention is listed and then marked shown, an answered one is not', async () => {
+    const dir = mkdtempSync(`${tmpdir()}/digests-`)
+    const ledgers = openLedgers(dir, () => '2026-11-10T01:00:00Z')
+    ledgers.add('mentions', ['mention', 'C1:1.1', 'UTEAM0001', '<@UOWNER001> billing bug?'])
+    ledgers.add('mentions', ['mention', 'C2:2.2', 'UTEAM0002', '<@UOWNER001> deploy window?'])
+    ledgers.add('mentions', ['reply', 'C2:2.2'])
+    const notes: string[] = []
+    const d = ownerDigests({ dir, ledgers, store: fakeStore(), placeOf: k => k, costTracked: false, expireHours: () => 72, notify: async t => { notes.push(t); return true } })
+    await d.dailyNote(now)
+    assert.match(notes[0]!, /Mentioned, no reply from you \(1\)\*\n• <@UTEAM0001> in C1:1\.1: <@UOWNER001> billing bug\?/)
+    assert.doesNotMatch(notes[0]!, /deploy window/)
+    assert.match(ledgers.text('mentions'), /\tshown\tC1:1\.1/)
+  })
+})
+
+describe('the daily note warns before the Claude login ends', () => {
+  const noteFor = async (login: ClaudeLogin) => {
+    const dir = mkdtempSync(`${tmpdir()}/digests-`), notes: string[] = [], ledgers = openLedgers(dir, () => '2026-11-10T05:00:00Z')
+    await ownerDigests({ dir, ledgers, store: fakeStore(), placeOf: k => k, costTracked: false, expireHours: () => 72,
+      notify: async t => { notes.push(t); return true }, claudeLogin: async () => login }).dailyNote(now)
+    return { notes, logged: ledgers.events('2026-11-10').filter(e => e.kind === 'daily-note').map(e => e.detail).join() }
+  }
+  test('a token 10 days from its end is named in the note with its fix, even on a day with nothing else', async () => {
+    const { notes, logged } = await noteFor({ kind: 'token', savedAt: now - 355 * 86_400_000 })
+    assert.match(notes[0]!, /Kage's own Claude login ends on 2026-11-20, in 10 days\. Run claude setup-token, then kage login/)
+    assert.match(logged, /sent: claude login/)
+  })
+  test('a login far from its end adds nothing', async () => {
+    const { notes, logged } = await noteFor({ kind: 'token', savedAt: now - 10 * 86_400_000 })
+    assert.deepEqual(notes, [])
+    assert.match(logged, /nothing to say/)
+  })
+  test('a token saved before Kage counted its year asks, in the note, to be saved again', async () => {
+    const { notes } = await noteFor({ kind: 'token' })
+    assert.match(notes[0]!, /saved before Kage counted its year.*Run claude setup-token, then kage login/)
+  })
+})
+
+test('private commitments retry in the app after a failed save even when the general digest already went out', async () => {
+  const dir = mkdtempSync(`${tmpdir()}/app-digest-`)
+  const ledgers = openLedgers(dir)
+  ledgers.add('promises', ['app', 'dm', '2026-11-10', 'read the draft', "I'll read the draft tomorrow"])
+  const posts: string[] = [], saved: string[] = []
+  let ready = false, attempts = 0
+  const d = ownerDigests({ dir, ledgers, store: fakeStore(), placeOf: k => k, costTracked: false, expireHours: () => 72,
+    notify: async text => { posts.push(text); return true },
+    app: { zone: () => 'America/New_York', save: text => { attempts++; if (ready) saved.push(text); return ready } } })
+  await d.dailyNote(now)
+  assert.equal(attempts, 0)
+  await d.dailyNote(Date.parse('2026-11-10T14:00:00Z'))
+  assert.equal(attempts, 1)
+  ready = true
+  await d.dailyNote(Date.parse('2026-11-10T14:10:00Z'))
+  await d.dailyNote(Date.parse('2026-11-10T14:20:00Z'))
+  assert.deepEqual(saved, ['You planned to read the draft (today).'])
+  assert.ok(!posts.join('').includes('draft'))
 })

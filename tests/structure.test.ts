@@ -5,7 +5,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { posix } from 'node:path'
 
 const root = new URL('..', import.meta.url).pathname
-const files = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '*.ts', '*.js'], { cwd: root, encoding: 'utf8' }).split('\n')
+const files = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '*.ts', '*.tsx', '*.js'], { cwd: root, encoding: 'utf8' }).split('\n')
   .filter(f => f && !/(^|\/)tests\//.test(f) && !f.startsWith('docs/'))
 const text = new Map(files.map(f => [f, readFileSync(`${root}/${f}`, 'utf8')]))
 const code = (f: string) => text.get(f)!.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '$1')
@@ -14,6 +14,7 @@ const lines = (f: string) => text.get(f)!.split('\n').slice(0, -1).filter(l => !
 const inDir = (d: string) => files.filter(f => f.startsWith(`${d}/`) && f.endsWith('.ts') && !f.slice(d.length + 1).includes('/'))
 const under = (d: string) => files.filter(f => f.startsWith(`${d}/`) && f.endsWith('.ts') && !f.includes('/tests/'))
 const importsOf = (f: string) => [...code(f).matchAll(/(?:\bfrom|^import|\bimport\(|\brequire\()\s*['"](\.[^'"]*)['"]/gm)].map(m => posix.join(posix.dirname(f), m[1]!))
+const packagesOf = (f: string) => [...code(f).matchAll(/(?:\bfrom|^import|\bimport\()\s*['"]([^.'"][^'"]*)['"]/gm)].map(m => m[1]!)
 
 const MAX_LINES = 300
 const EXPORT_LAYERS = ['src/core', 'src/runtime', 'src/connectors', 'src/hub', 'src/cli', 'plugin', 'metabot', 'meetbot', 'evals']
@@ -56,8 +57,39 @@ test("a tool asks ownerNow() whether this is the owner's turn, never the per-tas
   assert.deepEqual(files.filter(f => f !== 'src/runtime/kage-tools.ts' && /\bownerTask\.get\(/.test(code(f))), [])
 })
 
+test('logs go to stderr: only a hook that answers Claude Code writes to stdout, since in a tmux pane stdout carries the channel protocol', () => {
+  const hookAnswers = ['plugin/private-data-guard.ts']
+  const writers = [...['src/core', 'src/runtime', 'src/connectors', 'src/hub', 'plugin'].flatMap(under), 'hub.ts'].filter(f => !hookAnswers.includes(f) && /\bconsole\.(log|info|debug|dir|table)\(|\bstdout\.write\(/.test(code(f)))
+  assert.deepEqual(writers, [], 'use log() from src/runtime/log.ts or console.error')
+})
+
 test('the hub and the plugin never import a kage command (cli/)', () => {
   assert.deepEqual([...inDir('src/hub'), ...inDir('plugin')].filter(f => importsOf(f).some(p => p.startsWith('src/cli/'))), [], 'move what both need into src/runtime/ or src/core/')
+})
+
+test('the app keeps one UI for every platform: design/ knows nothing of Kage, and only host/ and hub-client/ reach outside (ADR 0028)', () => {
+  const app = files.filter(f => f.startsWith('app/') && /\.tsx?$/.test(f) && !f.endsWith('vite.config.ts'))
+  const part = (p: string) => p.startsWith('app/') ? p.split('/')[1]! : p.startsWith('src/core/app-contract') ? 'contract' : 'kage'
+  const mayImport: Record<string, string[]> = {
+    design: ['design', 'text'],
+    screens: ['design', 'screens', 'hub-client', 'host', 'text', 'contract'],
+    'hub-client': ['hub-client', 'text', 'contract'],
+    text: ['text'],
+    host: ['host'],
+  }
+  const platform = /\b(Notification|EventSource|fetch|localStorage|navigator\.(clipboard|setAppBadge|serviceWorker))\b|__TAURI/
+  const reachesOut: Record<string, RegExp> = { 'hub-client': /\b(Notification|navigator\.)/, host: /\b(EventSource|fetch)\b/ }
+  const breaks = app.flatMap(f => {
+    const own = part(f)
+    const allowed = mayImport[own] ?? [own, 'design', 'screens', 'hub-client', 'host', 'contract']
+    return [
+      ...importsOf(f).map(part).filter(p => !allowed.includes(p)).map(p => `${f} imports ${p}/`),
+      ...packagesOf(f).filter(p => p.startsWith('@tauri-apps') && own !== 'host').map(p => `${f} imports ${p}`),
+      ...(platform.test(code(f)) && !(own in reachesOut) ? [`${f} touches a platform API`] : []),
+      ...(own in reachesOut && reachesOut[own]!.test(code(f)) ? [`${f} reaches outside its job`] : []),
+    ]
+  })
+  assert.deepEqual(breaks, [], 'screens go through hub-client/ for data and host/ for the platform, and design/ imports only design/ and the plain functions in text/')
 })
 
 test(`a source file is ${MAX_LINES} lines or fewer, imports aside, and a long one never grows`, () => {
@@ -95,11 +127,12 @@ test('an export is used outside its file: by another source file, or by its own 
 const SLASHED = /^\s*(\/\/|\/\*|\*\s|\*$)|  \/\/ /
 const HASHED = /^\s*#(?!!)|\s{2,}#\s/
 const COMMENTS: Record<string, RegExp | 'prose'> = {
-  ts: SLASHED, js: SLASHED, mjs: SLASHED, swift: SLASHED,
+  ts: SLASHED, js: SLASHED, mjs: SLASHED, swift: SLASHED, rs: SLASHED, m: SLASHED,
+  tsx: /^\s*(\/\/|\/\*|\*\s|\*$|\{\/\*)|  \/\/ |\{\/\*/, css: /\/\*/,
   sh: HASHED, yml: HASHED, yaml: HASHED, py: HASHED, toml: HASHED, gitignore: HASHED,
   html: /<!--|^\s*(\/\/|\/\*)|  \/\/ /,
   json: /^\s*(\/\/|\/\*)/, svg: /<!--/,
-  md: 'prose', txt: 'prose', plist: 'prose', png: 'prose', jpg: 'prose', woff2: 'prose', 'node-version': 'prose',
+  md: 'prose', txt: 'prose', plist: 'prose', png: 'prose', jpg: 'prose', tiff: 'prose', woff2: 'prose', 'node-version': 'prose', lock: 'prose',
 }
 const syntaxOf = (f: string, firstLine: string) => {
   const name = f.split('/').pop()!

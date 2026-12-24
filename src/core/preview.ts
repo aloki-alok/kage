@@ -9,6 +9,14 @@ const field = ([k, v]: [string, unknown]) =>
   typeof v === 'string' ? `${k}: ${v.replaceAll('\n', '\n  ')}` : `${k}: ${JSON.stringify(v)}`
 const plain = (v: unknown): v is Input => !!v && typeof v === 'object' && !Array.isArray(v)
 
+const text = (v: unknown) => typeof v === 'string' ? v.trim() : ''
+export function cardTitle(tool: string, input: Input): string {
+  const description = text(input.description)
+  if (description) return description.split('\n')[0]!.trim()
+  if (tool === 'Bash') return text(input.command).split('\n')[0]!.trim()
+  return text(input.file_path) || text(input.pattern) || text(input.url) || text(input.prompt)
+}
+
 export function approvalPreview(tool: string, input: Input): string {
   if (tool === 'Bash') return String(input.command ?? '')
   if (tool === 'Edit') return `${input.file_path}\n${diff(input.old_string, input.new_string)}`

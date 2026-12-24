@@ -1,4 +1,6 @@
 import { log } from '../runtime/log.ts'
+import { stepJevRequest, stepJevVerdict } from '../core/step.ts'
+import type { JevStep } from '../runtime/step-gate.ts'
 import { afkRequest, afkVerdict, jevChecks, jevRequest, jevVerdict, reactionVerdict, triageRequest, triageSkips, triageVerdict, type JevConfig, type Urgency } from '../core/jev.ts'
 
 const JEV_WAIT_MS = 4000
@@ -65,5 +67,15 @@ export function jevAfk(c: JevConfig, o: { fetch?: typeof fetch; timeoutMs?: numb
     const v = 'status' in a ? { error: `HTTP ${a.status}` } : afkVerdict(a.json)
     if ('error' in v) return void log(`afk: jev ${v.error}, using the Claude triage`)
     return v
+  }
+}
+
+export function jevStep(c: JevConfig, o: { fetch?: typeof fetch; timeoutMs?: number } = {}): JevStep {
+  const go = o.fetch ?? fetch
+  return async masked => {
+    const a = await jevPost(c, () => stepJevRequest(masked, c.model), go, o.timeoutMs ?? JEV_WAIT_MS)
+    if ('failed' in a) return { error: a.failed }
+    if ('status' in a) return { error: `HTTP ${a.status}` }
+    return stepJevVerdict(a.json)
   }
 }

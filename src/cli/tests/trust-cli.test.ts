@@ -24,7 +24,7 @@ test('kage trust lists the lines, and revoke asks the hub with an owner key', as
   const hub = createServer(s => s.on('data', b => {
     const m = JSON.parse(String(b).split('\n')[0]!) as Record<string, unknown>
     asked.push(m)
-    s.end(JSON.stringify({ type: 'trust', ...(m.id === 'T9' ? { refused: 'no line T9 to revoke' } : { ok: true, text: `done ${m.id}` }) }) + '\n')
+    s.end(JSON.stringify({ type: 'trust', ...(m.id === 'T9' ? { refused: 'no line T9 to revoke' } : { ok: true, text: `done ${m.action} ${m.id}` }) }) + '\n')
   })).listen(join(dir, 'router.sock'))
   t.after(() => hub.close())
   await new Promise(r => hub.once('listening', r))
@@ -38,14 +38,18 @@ test('kage trust lists the lines, and revoke asks the hub with an owner key', as
 
   const ok = await run(['revoke', 'T1'], env)
   assert.equal(ok.code, 0, ok.out)
-  assert.match(ok.out, /done T1/)
+  assert.match(ok.out, /done revoke T1/)
   const revoke = await run(['revoke', 'T9'], env)
   assert.equal(revoke.code, 1)
   assert.match(revoke.out, /Refused: no line T9 to revoke/)
   assert.deepEqual(asked.map(m => [m.type, m.action, m.id, m.ownerKey]), [['trust', 'revoke', 'T1', 'ab'.repeat(32)], ['trust', 'revoke', 'T9', 'ab'.repeat(32)]])
 
+  const added = await run(['add', 'UTEAM0003', 'step', '~/plans/*-invoice/*.py'], env)
+  assert.equal(added.code, 0, added.out)
+  assert.match(added.out, /done add UTEAM0003 step ~\/plans\/\*-invoice\/\*\.py/)
+  assert.equal((await run(['add', 'UTEAM0003', 'step'], env)).code, 1)
   const inSession = await run(['revoke', 'T1'], { ...env, KAGE_CLAUDE: '1' })
   assert.equal(inSession.code, 1)
-  assert.equal(asked.length, 2)
+  assert.equal(asked.length, 3)
   assert.equal((await run([], env)).code, 1)
 })

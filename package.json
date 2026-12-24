@@ -1,6 +1,6 @@
 {
   "name": "kage",
-  "version": "0.7.0",
+  "version": "0.14.0",
   "description": "Your own Claude Code, reachable from Slack, WhatsApp, email, phone calls, meetings and your browser. It works on your machine with your setup and answers where you asked.",
   "license": "PolyForm-Noncommercial-1.0.0",
   "type": "module",
@@ -9,25 +9,25 @@
     "node": ">=22.18"
   },
   "scripts": {
-    "test": "node tests/run.ts 'src/core/**/*.test.ts' 'src/connectors/**/*.test.ts' 'src/runtime/**/*.test.ts' 'src/cli/**/*.test.ts' 'src/hub/**/*.test.ts' 'plugin/**/*.test.ts' 'metabot/**/*.test.ts' 'evals/**/*.test.ts' 'tests/*.test.ts'",
+    "test": "node tests/run.ts 'src/core/**/*.test.ts' 'src/connectors/**/*.test.ts' 'src/runtime/**/*.test.ts' 'src/cli/**/*.test.ts' 'src/hub/**/*.test.ts' 'plugin/**/*.test.ts' 'metabot/**/*.test.ts' 'evals/**/*.test.ts' 'app/*/tests/*.test.ts' 'tests/*.test.ts'",
     "eval": "node evals/run.ts",
     "eval:live": "node evals/live/run.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@anthropic-ai/claude-agent-sdk": "0.3.331",
-    "@aws-sdk/client-s3": "3.1176.0",
-    "@aws-sdk/client-sesv2": "3.1176.0",
-    "@aws-sdk/client-sqs": "3.1176.0",
+    "@anthropic-ai/claude-agent-sdk": "0.3.354",
+    "@aws-sdk/client-s3": "3.1190.0",
+    "@aws-sdk/client-sesv2": "3.1190.0",
+    "@aws-sdk/client-sqs": "3.1190.0",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@slack/socket-mode": "^3.2.0",
-    "@slack/web-api": "^8.5.0",
-    "mailauth": "8.1.0",
-    "mailparser": "3.15.0",
+    "@slack/web-api": "^8.8.0",
+    "mailauth": "8.2.1",
+    "mailparser": "3.15.5",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@types/mailparser": "^3.9.0",
+    "@types/mailparser": "^3.10.0",
     "@types/node": "^26",
     "typescript": "^7.0"
   },

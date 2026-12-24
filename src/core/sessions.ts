@@ -1,8 +1,9 @@
-
+import { ownerNotice } from './messages.ts'
+import type { Live } from './board.ts'
 export type Delivery = 'sent' | 'starting' | 'queued' | 'held' | 'failed'
-export const startFailedNote = (place: string, why: string | undefined, scheduled = false) =>
+export const startFailedNote = (place: string, why: string | undefined, scheduled = false) => ownerNotice('startFailed',
   `Kage could not start a session for ${scheduled ? `a scheduled run in ${place}, so that run did not happen` : `${place}, so that message has no answer yet`}.${why ? ` Cause: ${why.replace(/\s+/g, ' ').slice(0, 200)}.` : ''}
-Run kage doctor and do the fix it names, then ${scheduled ? 'the next scheduled run tries again' : 'tag Kage there again'}.`
+Run kage doctor and do the fix it names, then ${scheduled ? 'the next scheduled run tries again' : 'tag Kage there again'}.`)
 type Unquiet = 'busy' | 'asking' | 'starting' | 'watching' | 'just active' | 'waiting for a slot' | 'open in a terminal'
 
 export type Runner<M = unknown> = { start(key: string, id: string, first?: M): void; stop(key: string): void; lastActivity(key: string): number; busy(key: string): boolean | 'watching'; outlivesHub?(key: string): boolean }
@@ -20,7 +21,7 @@ export function mixRunners<M>(panes: Runner<M>, next: Runner<M>, onPane: Set<str
 
 export class Dispatcher<M> {
   #runner: Runner<M>
-  #opts: { max: number; idleMs: number; connectMs: number; evictMs: number; newId: () => string; onSent?: (key: string, m: M) => void }
+  #opts: { max: number; idleMs: number; connectMs: number; evictMs: number; newId: () => string; onSent?: (key: string, m: M) => void; onAccepted?: (key: string, m: M) => void }
   #ids: Map<string, string>
   #live = new Set<string>()
   #conns = new Map<string, (m: M) => void>()
@@ -33,7 +34,7 @@ export class Dispatcher<M> {
   #perms = new Map<string, string>()
   #startedAt = new Map<string, number>()
 
-  constructor(w: Runner<M>, o: { max: number; idleMs: number; connectMs: number; evictMs: number; newId: () => string; saved?: Record<string, string>; onSent?: (key: string, m: M) => void }) {
+  constructor(w: Runner<M>, o: { max: number; idleMs: number; connectMs: number; evictMs: number; newId: () => string; saved?: Record<string, string>; onSent?: (key: string, m: M) => void; onAccepted?: (key: string, m: M) => void }) {
     this.#runner = w
     this.#opts = o
     this.#ids = new Map(Object.entries(o.saved ?? {}))
@@ -48,6 +49,12 @@ export class Dispatcher<M> {
 
   lastStartError(): string | undefined { return this.#startError }
   task(key: string, msg: M, now: number): Delivery {
+    const delivery = this.#deliver(key, msg, now)
+    if (delivery !== 'failed') this.#opts.onAccepted?.(key, msg)
+    return delivery
+  }
+
+  #deliver(key: string, msg: M, now: number): Delivery {
     this.#touched.set(key, now)
     this.#ending.delete(key)
     const send = this.#conns.get(key)
@@ -155,7 +162,7 @@ export class Dispatcher<M> {
 
   status(now: number) {
     const asking = new Set(this.#perms.values())
-    const state = (k: string) => {
+    const state = (k: string): Live['live'][number]['state'] => {
       if (!this.#conns.has(k)) return 'starting'
       const b = this.#busyKind(k)
       return b === true ? 'busy' : asking.has(k) ? 'asking' : b === 'watching' ? 'watching' : 'quiet'

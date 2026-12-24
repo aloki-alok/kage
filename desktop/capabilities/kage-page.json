@@ -1,0 +1,8 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "kage-page",
+  "description": "The signed-in Kage page may check and request notification permission, open notification settings, show a Mac alert, open its chat, set the Dock badge and move the window by its top bar, and nothing else.",
+  "windows": ["main"],
+  "remote": { "urls": ["http://127.0.0.1:*"] },
+  "permissions": ["allow-alert", "allow-notification-status", "allow-notification-settings", "allow-notification-chat", "allow-badge", "core:window:allow-start-dragging"]
+}

@@ -18,6 +18,26 @@ describe('the store', () => {
     s.seen('C1:5.5', c, '#general-renamed', 150)
     assert.equal(s.conversation('C1:5.5')!.lastSeen, 200)
   })
+  test('a conversation topic is saved once and keeps its first value', () => {
+    const s = openStore(':memory:')
+    const c = { connector: 'slack', chat: 'C1', thread: '5.5', kind: 'channel' } as const
+    s.seen('C1:5.5', c, '#general', 100)
+    assert.equal(s.topic('C1:5.5'), undefined)
+    s.setTopic('C1:5.5', 'merge the pricing experiment')
+    s.setTopic('C1:5.5', 'This thread grew long so it')
+    s.seen('C1:5.5', c, '#general', 200)
+    assert.equal(s.topic('C1:5.5'), 'merge the pricing experiment')
+    assert.equal(s.conversation('C1:5.5')!.topic, 'merge the pricing experiment')
+  })
+  test('a thread never seen takes the newest named place of another thread in its chat, and an unknown chat has none', () => {
+    const s = openStore(':memory:')
+    const dm = (thread: string) => ({ connector: 'slack', chat: DM, thread, kind: 'dm' }) as const
+    s.seen(`${DM}:1.1`, dm('1.1'), 'DM with Kage (old)', 100)
+    s.seen(`${DM}:2.2`, dm('2.2'), 'DM with Kage', 200)
+    s.seen(`${DM}:3.3`, dm('3.3'), `${DM}:3.3`, 300)
+    assert.equal(s.chatPlace(`${DM}:9.9`), 'DM with Kage')
+    assert.equal(s.chatPlace('C404:9.9'), undefined)
+  })
   test('each conversation keeps its session id for good, and a restart reads them all back', () => {
     const path = `${process.env.TMPDIR ?? '/tmp'}/kage-store-${process.pid}-${Date.now()}.db`
     const a = openStore(path)
@@ -341,4 +361,11 @@ test('opening the store waits while the old hub flushes its log on exit, instead
   const until = Date.now() + 1500
   while (Date.now() < until) assert.doesNotThrow(() => openStore(path).close())
   await new Promise(r => old.once('exit', r))
+})
+
+test('a schedule keeps its objective across a restart', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kage-sched-'))
+  const objective = { objective: 'Every item moves within 7 days', measure: '/x/stale-items.sh', target: { op: '<=' as const, n: 0 } }
+  openStore(join(dir, 'kage.db')).addSchedule({ id: 'j1', key: 'C1:5.5', cron: '0 9 * * *', prompt: 'p', recurring: true, fromOwner: true, created: 1, lastFired: 0, objective })
+  assert.deepEqual(openStore(join(dir, 'kage.db')).schedules()[0]!.objective, objective)
 })

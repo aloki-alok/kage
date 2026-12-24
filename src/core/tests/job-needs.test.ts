@@ -44,10 +44,19 @@ test("a teammate-trust job with none of its tools is told it runs no turn; one t
   assert.doesNotMatch(e!.dm!, /runs no turn/)
 })
 
-test('the tool coming back tells the owner once more', () => {
+test('the tool coming back clears silently, with no DM', () => {
   const [c] = needsChanges([job([DIAL])], live([DIAL]))
-  assert.deepEqual(c!.missing, [])
-  assert.match(c!.dm!, /a1b2 .*again/)
+  assert.deepEqual(c, { id: 'a1b2', missing: [] })
+})
+
+test('a tool that flaps back within the cooldown does not warn again, and warns after it', () => {
+  const now = 100 * 3600_000
+  const recent = needsChanges([{ ...job(), notedAt: now - 1000 }], live([]), now)[0]!
+  assert.deepEqual(recent.missing, [DIAL])
+  assert.equal(recent.dm, undefined)
+  const later = needsChanges([{ ...job(), notedAt: now - 1000 }], live([]), now + 7 * 3600_000)[0]!
+  assert.match(later.dm!, /a1b2 in #alerts/)
+  assert.equal(later.notedAt, now + 7 * 3600_000)
 })
 
 test('a job with no needs is never checked', () => {

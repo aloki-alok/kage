@@ -1,10 +1,10 @@
 const MAX = 120
-const short = (s: string) => {
+export const short = (s: string) => {
   const first = s.trim().split('\n')[0]!.trim()
   return first.length > MAX ? `${first.slice(0, MAX - 1)}…` : first
 }
-const REPLY_TOOL = /^mcp__(plugin_kage_)?kage__reply$/
-const toolName = (name: string) => name.startsWith('mcp__') ? name.slice(name.lastIndexOf('__') + 2).replaceAll('_', ' ') : name
+export const REPLY_TOOL = /^mcp__(plugin_kage_)?kage__reply$/
+export const toolName = (name: string) => name.startsWith('mcp__') ? name.slice(name.lastIndexOf('__') + 2).replaceAll('_', ' ') : name
 
 export function stepTime(raw: string): number | undefined {
   try {
@@ -12,6 +12,8 @@ export function stepTime(raw: string): number | undefined {
     return Number.isNaN(t) ? undefined : t
   } catch { return undefined }
 }
+
+export const stepTitle = (i: Record<string, unknown>) => String(i.description ?? i.command ?? i.file_path ?? i.pattern ?? i.prompt ?? i.url ?? '')
 
 export type Step = { kind: string; text: string }
 
@@ -30,7 +32,7 @@ export function transcriptSteps(raw: string): Step[] {
     else if (r.type === 'assistant' && b.type === 'tool_use' && b.name) {
       const i = b.input ?? {}
       if (REPLY_TOOL.test(b.name)) out.push({ kind: 'reply', text: short(String(i.text ?? '')) })
-      else out.push({ kind: toolName(b.name), text: short(String(i.description ?? i.command ?? i.file_path ?? i.pattern ?? i.prompt ?? i.url ?? '')) })
+      else out.push({ kind: toolName(b.name), text: short(stepTitle(i)) })
     } else if (r.type === 'user' && b.type === 'tool_result' && b.is_error) {
       const c = b.content
       out.push({ kind: 'error', text: short(typeof c === 'string' ? c : Array.isArray(c) ? c.map(x => x?.text ?? '').join('') : '') })

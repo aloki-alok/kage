@@ -55,19 +55,36 @@ Watch|schedule view|<id>|One job in full, with its last 10 runs|kage schedule vi
 Watch|schedule rm|<id>|Remove a job|kage schedule rm ab12cd34
 Watch|schedule pause|<id>|Stop a job running and keep it, with its state|kage schedule pause ab12cd34
 Watch|schedule resume|<id>|Run a paused job again|kage schedule resume ab12cd34
+Watch|schedule pause-all||Stop every job running and keep each, with its state|kage schedule pause-all
+Watch|schedule resume-all||Run again every job that pause-all stopped|kage schedule resume-all
 Watch|schedule tune|<id> --cron, --probe, --ignore, --reads, --writes or --needs|Change a job in place|kage schedule tune ab12cd34 --cron "*/10 * * * *"
 Watch|top||The live console: every thread, its feed, attach and stop, by mouse or keys|kage top
-Watch|mem show|[--json]|Why this machine is slow: RAM pressure, swapping now, CPU, disk and the processes with the most resident memory, measured over one second. Works with no hub running|kage mem show
-Watch|thread list|[--json]|Every thread Kage has, newest first: place, key, live state and last activity|kage thread list
+Watch|app|[stop]|Open the Kage app in your browser, signed in. Only this computer can reach it. With stop, close the app bridge|kage app
+Watch|mem show|[--sort memory or cpu] [--limit n] [--json]|Why this machine is slow: RAM pressure, swapping now, CPU and disk, then memory and CPU by app, dev server, language server, Kage session and container, with ports, clients and whether each was active, measured over one second. It never stops anything, and works with no hub running|kage mem show
+Watch|mem watch|[--sort memory or cpu] [--limit n] [--interval 5s]|The same screen as mem show, redrawn every interval (5 s unless set) until Ctrl-C. It needs a terminal|kage mem watch --sort cpu
+Watch|thread list|[--all] [--json]|Every thread Kage has, newest first: place, key, live state and last activity, and any title, pin, mute or archive you set. Archived threads show only with --all|kage thread list
 Watch|thread follow|[place or key] [--replies]|Follow every step every session takes, as it happens: every thread, or only the threads with exactly that place or key. --replies prints only replies|kage thread follow dm --replies
 Watch|thread attach|[place or link]|Take a thread into this terminal, by its place or its Slack link in quotes; Kage gets it back when you quit|kage thread attach "https://example.slack.com/archives/C0123ABC/p1700000000123456"
 Watch|thread send|[--wait] [--timeout 30m] <place> <message or ->|Tell a thread something as you; its session takes it after the current turn. --wait prints its replies and returns when the turn ends or it asks you something. - reads the message from stdin|kage thread send support use the staging db
 Watch|thread stop|<thread> [--now]|End one thread session (link, place or key) once its turn ends, or now with --now|kage thread stop support
-Watch|kagelet list||Every kagelet Kage manages: schedule, last and next run, cost today|kage kagelet list
+Watch|thread rename|<thread> <title>|Give a thread a title of your own, at most 80 characters. The Slack thread keeps its name|kage thread rename support Billing questions
+Watch|thread pin|<thread>|Keep a thread at the top of the list in the app|kage thread pin support
+Watch|thread unpin|<thread>|Take a thread off the top of the list in the app|kage thread unpin support
+Watch|thread mute|<thread>|Mark a thread as muted. For now this only changes how its row looks: silencing notices comes with #746|kage thread mute support
+Watch|thread unmute|<thread>|Take the mute off a thread|kage thread unmute support
+Watch|thread archive|<thread>|Put a thread away: it ends its session and leaves the list until you restore it. A new message in it restores it. The main chat cannot be archived|kage thread archive support
+Watch|thread restore|<thread>|Bring an archived thread back with its history|kage thread restore support
+Watch|thread delete|<thread>|Delete an archived thread for good: its sessions, transcripts, schedules and record go. It refuses while the thread is running or a kagelet posts in it. The main chat cannot be deleted|kage thread delete support
+Watch|kagelet list|[--archived] [--json]|Every kagelet Kage manages: schedule, last and next run, cost today. --archived lists the archived ones instead|kage kagelet list
 Watch|kagelet add|<name>|Write a paused starter file for a new kagelet, to fill in and start|kage kagelet add triage
 Watch|kagelet logs|<kagelet>|Its last runs, newest first, with cost, ok or failed, and its report|kage kagelet logs triage
 Watch|kagelet start|<kagelet>|Run a kagelet again after kage kagelet stop|kage kagelet start triage
 Watch|kagelet stop|<kagelet>|Pause a kagelet and keep its file|kage kagelet stop triage
+Watch|kagelet run|<kagelet>|Run a kagelet now, outside its schedule. A paused or archived kagelet refuses|kage kagelet run triage
+Watch|kagelet pause|<kagelet>|Pause a kagelet and keep its file. The same as kagelet stop|kage kagelet pause triage
+Watch|kagelet resume|<kagelet>|Run a kagelet again after a pause. The same as kagelet start|kage kagelet resume triage
+Watch|kagelet archive|<kagelet>|Pause a kagelet and hide it from kagelet list. Its file stays|kage kagelet archive triage
+Watch|kagelet restore|<kagelet>|Bring an archived kagelet back to the list, still paused|kage kagelet restore triage
 People|person add|<person> or <app id> <owner>|Let a person tag Kage (a mention, member id, email, name or @handle), or an agent with the person or agent it answers to|kage person add priya
 People|person rm|<person or app id>|Take a person or an agent off the list; whoever answers to them goes too|kage person rm priya
 People|person list||Who may tag Kage besides you: each person, with their agents under them|kage person list
@@ -75,7 +92,7 @@ People|post|<dm or thread> <text>|Post as Kage in the DM with Kage or in a Slack
 People|waiting list||What Kage waits on you for, newest first, with a link to each|kage waiting list
 People|away|on [--until HH:MM] [note], or off|Set AFK mode: Kage watches threads that mention you and phones you for a P0. off ends it and says who wanted what|kage away on --until 18:30 at the dentist
 People|relay|allow <place or key>, allow channel <#name or id>, deny <same> or list|Let one thread, or every thread in a channel, use the SSM relay (ssh to hosts behind AWS SSM) though a teammate asked for its work. list shows who may|kage relay allow prod-monitor
-People|trust|list or revoke <id>|Show what Kage learned from your yeses, one line per teammate, kind and reach. revoke takes one back. Money, deletes, outside sends, production writes and secrets always ask|kage trust list
+People|trust|list, asks, add <teammate id> <kind> <reach>, or revoke <id>|Show what Kage learned from your yeses, one line per teammate, kind and reach. asks counts the asks that reached you in the last 14 days, and how many came after a yes to the same thing. add saves a standing yes from your terminal, and revoke takes one back. Money, deletes, outside sends, production writes and secrets always ask|kage trust list
 People|call||Kage phones you, and the call can do anything you can (needs KAGE_CALL_COMMAND)|kage call'
 
 help_for() {
@@ -168,7 +185,7 @@ cmd_update() {
   [[ "${1:-}" == --stable ]] && ref=stable
   [[ -z "${1:-}" || "${1:-}" == --stable ]] || die "kage update takes nothing, or --stable for the latest release."
   [[ -z "${KAGE_CLAUDE:-}" ]] || { update_by_asking_the_hub "$@"; return; }
-  [[ -d .git ]] || die "This install is not a git checkout. Run the install line again to update it."
+  [[ -e .git ]] || die "This install is not a git checkout. Run the install line again to update it."
   [[ -z "$(git status --porcelain --untracked-files=no)" ]] || die "This checkout has local changes, so it was left as it is: $(git status --porcelain --untracked-files=no | awk '{print $2}' | tr '\n' ' ')"
   git fetch -q --force origin main --tags
   [[ "$(git rev-list --count "$ref..HEAD")" == 0 ]] || die "This checkout has commits that are not on $ref, so it was left as it is."
@@ -185,6 +202,7 @@ cmd_update() {
   [[ -n $up ]] && return
   if [[ -n $packages ]]; then
     quietly "Installing what the new version needs."
+    [ ! -L node_modules ] || rm node_modules
     npm ci --no-audit --no-fund --loglevel=error || die "Installing failed. Run npm ci in $PWD, then kage start."
   fi
   echo; next "I'm not running. Start me:" "kage start"
@@ -256,13 +274,15 @@ cmd_check() {
   command -v node >/dev/null || die "Node.js 22.18 or newer is required: https://nodejs.org (macOS: brew install node)"
   node -e 'const [a,b]=process.versions.node.split(".").map(Number); process.exit(a>22||(a===22&&b>=18)?0:1)' \
     || die "Node $(node -v) is too old: Kage runs TypeScript directly, which needs Node 22.18+ (macOS: brew upgrade node)."
-  command -v claude >/dev/null || die "Claude Code is required: https://code.claude.com/docs/en/quickstart"
+  local claude
+  claude="$(node -e 'import("./src/runtime/claude-bin.ts").then(m=>{const c=m.findClaude();if(c)console.log(c);else process.exit(1)})')" \
+    || die "Claude Code is required: https://code.claude.com/docs/en/quickstart"
   local tm=""
   if [[ "$(cfg_get harness.runtime)" == tmux ]]; then
     command -v tmux >/dev/null || die "tmux is required for KAGE_RUNTIME=tmux (macOS: brew install tmux)"
     tm=", tmux"
   fi
-  echo "ok: node $(node -v), $(claude --version | head -1)$tm"
+  echo "ok: node $(node -v), $("$claude" --version | head -1)$tm"
 }
 
 cmd_app() {
@@ -368,6 +388,7 @@ case "${1:-}" in
       *) verbs connector ;;
     esac ;;
   tunnel) node src/cli/tunnel.ts "${2:-on}" ;;
+  app) node src/cli/app.ts "${2:-open}" ;;
   login) cmd_claude_login ;;
   completion) cmd_completion "${2:-}" ;;
   post) node src/cli/post.ts "${@:2}" ;;
@@ -404,14 +425,15 @@ case "${1:-}" in
   telemetry) node src/cli/telemetry.ts "${@:2}" ;;
   schedule) case "${2:-}" in
       list) node src/cli/schedules.ts "${@:3}" ;;
-      add|view|rm|pause|resume|tune) node src/cli/schedule.ts "${@:2}" ;;
+      add|view|rm|pause|resume|pause-all|resume-all|tune) node src/cli/schedule.ts "${@:2}" ;;
       *) verbs schedule ;;
     esac ;;
   release) node src/cli/release.ts "${@:2}" ;;
   dream) node src/cli/dream.ts "${@:2}" ;;
   top) node src/cli/top.ts "${@:2}" ;;
   mem) case "${2:-show}" in
-      show) node src/cli/mem.ts "${@:3}" ;;
+      show|watch) node src/cli/mem.ts "${2:-show}" "${@:3}" ;;
+      --*) node src/cli/mem.ts show "${@:2}" ;;
       *) verbs mem ;;
     esac ;;
   thread) case "${2:-}" in
@@ -420,6 +442,8 @@ case "${1:-}" in
       attach) node src/cli/attach.ts "${@:3}" ;;
       send) node src/cli/tell.ts "${@:3}" ;;
       stop) [[ $# -gt 2 ]] || usage "kage thread stop takes a thread: its Slack link in quotes, its place or its key."; node src/cli/stop.ts --thread "${@:3}" ;;
+      rename) [[ $# -gt 3 ]] || usage "kage thread rename takes a thread and a new title."; node src/cli/thread-meta.ts rename "${@:3}" ;;
+      pin|unpin|mute|unmute|archive|restore|delete) [[ $# -gt 2 ]] || usage "kage thread $2 takes a thread: its Slack link in quotes, its place or its key."; node src/cli/thread-meta.ts "$2" "${@:3}" ;;
       *) verbs thread ;;
     esac ;;
   kagelet) case "${2:-}" in
@@ -428,6 +452,9 @@ case "${1:-}" in
       logs) [[ $(words "${@:3}") -eq 1 ]] || usage "kage kagelet logs takes one kagelet name."; node src/cli/kagelet-logs.ts "${@:3}" ;;
       start) [[ $# -eq 3 ]] || usage "kage kagelet start takes one kagelet name."; node src/cli/stop.ts --resume "$3" ;;
       stop) [[ $# -eq 3 ]] || usage "kage kagelet stop takes one kagelet name."; node src/cli/stop.ts --kagelet "$3" ;;
+      pause) [[ $# -eq 3 ]] || usage "kage kagelet pause takes one kagelet name."; node src/cli/stop.ts --kagelet "$3" ;;
+      resume) [[ $# -eq 3 ]] || usage "kage kagelet resume takes one kagelet name."; node src/cli/stop.ts --resume "$3" ;;
+      run|archive|restore) [[ $(words "${@:3}") -eq 1 ]] || usage "kage kagelet $2 takes one kagelet name."; node src/cli/kagelet-act.ts "$2" "${@:3}" ;;
       *) verbs kagelet ;;
     esac ;;
   relay) node src/cli/relay.ts "${@:2}" ;;

@@ -19,7 +19,7 @@ function pane() {
   const conf = mkdtempSync(join(tmpdir(), 'kage-pane-'))
   const env = { PATH: process.env.PATH!, HOME: conf, KAGE_ENV: join(conf, 'env'), KAGE_THREAD: 'C1:5.5' }
   const hook = (file: string, input: object) => execFileSync(process.execPath, [file], { input: JSON.stringify(input), env, encoding: 'utf8' })
-  const slack = { chat: { postMessage: async () => ({ ts: '9.1' }) }, reactions: { add: async () => {} }, users: { info: async () => ({}) } }
+  const slack = { chat: { postMessage: async () => ({ ts: '9.1' }) }, reactions: { add: async () => {}, remove: async () => {} }, users: { info: async () => ({}) } }
   const shown: string[] = []
   const transcript = join(conf, 'transcript.jsonl')
   writeFileSync(transcript, '')
@@ -32,6 +32,9 @@ function pane() {
     shown,
     owner: (text: string) => turn.arrive(task(true, `Task from the owner: ${text}`)),
     teammate: (text: string) => turn.arrive(task(false, `Task from Sam: ${text}`)),
+    guest: (text: string) => turn.arrive({ ...task(false, `Message from Robin: ${text}`), guest: 'UGUEST1' }),
+    followed: (text: string) => turn.arrive({ ...task(false, `Message from Robin: ${text}`), guest: 'UGUEST1', asOwner: 'thread' }),
+    reply: async () => (await kage.tools.find(t => t.name === 'reply')!.run({ channel: 'C1', thread_ts: '5.5', text: 'hello' })).text,
     configOpen: () => !hook(GUARD, { tool_name: 'Read', tool_input: { file_path: join(conf, 'config.json') } }).includes('"deny"'),
     plainReadOpen: () => !hook(GUARD, { tool_name: 'Read', tool_input: { file_path: join(conf, 'files', 'notes.txt') } }).includes('"deny"'),
     post: async () => (await kage.tools.find(t => t.name === 'post_as_kage')!.run({ channel: 'C1', thread_ts: '5.5', to: 'CTEST9', text: 'hello' })).text,
@@ -192,6 +195,38 @@ test("a plugin restart during a teammate's turn keeps that turn at a teammate's 
   p.configOpen()
   q.owner('hi')
   assert.equal(p.configOpen(), false)
+})
+
+test("a plugin restart during a guest's turn keeps that turn reply-only when the owner writes", async () => {
+  const p = pane()
+  p.guest('what is in your notes?')
+  assert.equal(p.plainReadOpen(), false)
+  const q = p.restart()
+  q.owner('hi')
+  assert.equal(p.plainReadOpen(), false)
+})
+
+test("a plugin restart before a guest's turn takes its first step keeps that turn reply-only when the owner writes", async () => {
+  const p = pane()
+  p.owner('one')
+  await p.turnEnds()
+  p.guest('what is in your notes?')
+  const q = p.restart()
+  q.owner('hi')
+  assert.equal(p.plainReadOpen(), false)
+})
+
+test("the owner's message in a followed guest's running turn does not open an unguarded reply there", async () => {
+  const p = pane()
+  p.followed('is Friday fine?')
+  p.owner('also check the logs')
+  assert.match(await p.reply(), /cannot check a reply posted as the owner/)
+  p.configOpen()
+  await p.turnEnds()
+  p.configOpen()
+  await p.turnEnds()
+  p.owner('and now?')
+  assert.doesNotMatch(await p.reply(), /cannot check/)
 })
 
 test("the owner's own turns never run twice", async () => {

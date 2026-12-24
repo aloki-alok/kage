@@ -1,12 +1,12 @@
 import { randomBytes } from 'node:crypto'
-import { EVENT, nextRun, parseCron, REPLY } from '../core/cron.ts'
+import { endsFrom, EVENT, lastDay, nextRun, parseCron, REPLY } from '../core/cron.ts'
 import { hookTokenHash, tempPaths, type Trigger } from '../core/tripwire.ts'
 import type { ProbeArg } from './probe-jobs.ts'
 import type { NewJob } from './schedule-edits.ts'
 
 type JobSpec = {
   cron?: string; prompt: string; recurring?: boolean; lane?: boolean; model?: string; needs?: string[]; probe?: ProbeArg
-  on_channel?: { channel: string; match?: string; bots?: boolean }; hook?: boolean
+  on_channel?: { channel: string; match?: string; bots?: boolean }; hook?: boolean; until?: string
 }
 type HookUrl = ((id: string) => string | undefined) | undefined
 
@@ -22,11 +22,13 @@ export function jobFromSpec(a: JobSpec, hookUrl: HookUrl, folder: string, extra:
   const cron = trigger ? EVENT : a.cron!
   if (cron !== REPLY && !trigger) try { parseCron(cron) } catch (e) { return (e as Error).message }
   if (!a.prompt.trim()) return 'the prompt is empty'
+  const end = a.until === undefined ? { ends: undefined } : endsFrom(a.until, Date.now())
+  if ('error' in end) return end.error
   const temp = tempPaths([a.prompt, a.probe?.command, ...extra].filter(Boolean).join('\n'))
   if (temp.length) return `refused: this job names ${temp.join(', ')}, a temp folder the OS clears on its own, so the job fails once the file is gone. Copy the file into this thread's files folder, ${folder}/, and name that path in the job instead.`
   const job: NewJob = {
     id: randomBytes(4).toString('hex'), cron, prompt: a.prompt, recurring: a.recurring !== false, ...(trigger && { trigger }), ...(a.lane !== undefined && { lane: a.lane }),
-    ...(a.needs?.length && { needs: a.needs }), ...(a.model && { model: a.model }), ...(a.probe && { probe: a.probe }),
+    ...(a.needs?.length && { needs: a.needs }), ...(a.model && { model: a.model }), ...(a.probe && { probe: a.probe }), ...(end.ends && { ends: end.ends }),
   }
   return { job, ...token && { token } }
 }
@@ -37,5 +39,5 @@ export function jobSetLine(job: NewJob, token: string | undefined, hookUrl: Hook
   if (token) return `Kage schedule ${job.id} set, wakes on a call to its webhook. Shown once, give both to whoever sends the calls:\nURL: ${hookUrl!(job.id)}\nToken: ${token}\nSend: POST with the header "Authorization: Bearer <token>".`
   if (job.cron === REPLY) return `Watching: job ${job.id} runs each time someone writes in this thread, for 7 days. Kept by Kage: it survives restarts.`
   const next = nextRun(job.cron, new Date(), 366 * 24 * 3600_000)
-  return `Kage schedule ${job.id} set, ${job.recurring ? 'recurring' : 'one-shot'} (${job.cron}). Next run: ${next?.toLocaleString() ?? 'none within a year'}. Kept by Kage: it survives restarts and runs until unschedule.`
+  return `Kage schedule ${job.id} set, ${job.recurring ? 'recurring' : 'one-shot'} (${job.cron}). Next run: ${next?.toLocaleString() ?? 'none within a year'}. Kept by Kage: it survives restarts and runs until ${job.ends ? `${lastDay(job.ends)} or unschedule, whichever comes first` : 'unschedule'}.`
 }

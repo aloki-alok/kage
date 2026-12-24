@@ -38,3 +38,10 @@ export function applyLessons(o: { dir: string; chats: Record<string, string>; le
   for (const d of dropped) note(['dropped', d.lesson.file, d.why])
   return { kept: count, done, said: [`kept ${done.length}${done.length ? `: ${done.map(l => l.file).join(', ')}` : ''}`, `dropped ${dropped.length}${dropped.length ? `: ${dropped.map(d => `${d.lesson.file} (${d.why})`).join('; ')}` : ''}`].join('\n') }
 }
+
+export function writeNote(dir: string, file: string, text: string, hook: string) {
+  const path = join(dir, file), index = join(dir, 'MEMORY.md')
+  if (isLink(path) || isLink(index)) return
+  writeFileSync(path, `${text}\n`)
+  if (!read(index).split('\n').some(line => line.includes(`](${file})`))) appendFileSync(index, `${read(index) && !read(index).endsWith('\n') ? '\n' : ''}- [${file.replace(/\.md$/, '')}](${file}): ${hook}\n`)
+}
