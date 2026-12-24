@@ -41,7 +41,7 @@ type Options = {
   placeOf: (key: string) => string; failed: (m: ToSession) => void
   posted: (cells: string[], kind: string) => void; cardOpen: (key: string) => boolean
   off: () => boolean; appChat: (words: string) => { key: string } | { refused: string }
-  schedules: Parameters<typeof startJobEvents>[0]['schedules']; event: Parameters<typeof startJobEvents>[0]['event']; ledgers: Parameters<typeof startJobEvents>[0]['ledgers']; tripwires: Config['tripwires']
+  schedules: Parameters<typeof startJobEvents>[0]['schedules']; event: Parameters<typeof startJobEvents>[0]['event']; ledgers: Parameters<typeof startJobEvents>[0]['ledgers']; tripwires: Config['tripwires']; shared?: () => readonly string[]
 }
 
 export function startConnectors(o: Options) {
@@ -68,7 +68,7 @@ export function startConnectors(o: Options) {
   })
 
   const sms = startSms(o)
-  const jobs = startJobEvents({ store, inbox, ping: o.ping, notify: text => void o.say(text), schedules: o.schedules, event: o.event, ledgers: o.ledgers, tripwires: o.tripwires })
+  const jobs = startJobEvents({ store, inbox, ping: o.ping, notify: text => void o.say(text), schedules: o.schedules, event: o.event, ledgers: o.ledgers, tripwires: o.tripwires, shared: o.shared })
 
   const replies = {
     voice: (key: string, text: string) => { if (!meeting?.say(key, text)) voice?.reply(key, text) },

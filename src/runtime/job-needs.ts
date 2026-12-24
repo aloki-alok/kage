@@ -1,5 +1,6 @@
 import { runTrust } from '../core/cron.ts'
 import { liveTools, needsChanges } from '../core/job-needs.ts'
+import { ownerLines } from '../core/messages.ts'
 import type { Job } from './jobs.ts'
 import { log } from './log.ts'
 import type { Store } from './store.ts'
@@ -36,16 +37,23 @@ export function needsWatch(o: {
   look?: () => Promise<Servers>
   minutes?: number
   probesOn: () => boolean
+  shared?: () => readonly string[]
 }) {
   const needing = () => o.store.schedules().filter(s => s.needs?.length)
   const check = async (servers: Servers) => {
     const live = liveTools(servers)
     const jobs = needing().map(s => ({ id: s.id, place: o.placeOf(s.key), needs: s.needs!, missing: o.store.jobState(s.id).missing, notedAt: o.store.jobState(s.id).notedAt, toldNeverRuns: o.store.jobState(s.id).toldNeverRuns, runs: runTrust(s, { ownerThread: o.store.trust(s.key) === true, probesOn: o.probesOn() }) }))
-    for (const c of needsChanges(jobs, live)) {
-      if (c.dm && !(await o.notify(c.dm))) continue
-      const { missing: _m, toldNeverRuns: _t, ...rest } = o.store.jobState(c.id)
-      o.store.setJobState(c.id, { ...rest, ...(c.missing.length && { missing: c.missing }), ...(c.notedAt && { notedAt: c.notedAt }), ...(c.toldNeverRuns && { toldNeverRuns: c.toldNeverRuns }) })
+    const changes = needsChanges(jobs, live, Date.now(), o.shared?.())
+    const dead = changes.flatMap(c => c.never ?? [])
+    const listed = dead.length > 1 && await o.notify(ownerLines.jobsNeverRun(dead))
+    for (const c of changes) {
+      if (c.never && dead.length > 1 ? !listed : c.dm && !(await o.notify(c.dm))) continue
+      save(c)
     }
+  }
+  const save = (c: ReturnType<typeof needsChanges>[number]) => {
+    const { missing: _m, toldNeverRuns: _t, ...rest } = o.store.jobState(c.id)
+    o.store.setJobState(c.id, { ...rest, ...(c.missing.length && { missing: c.missing }), ...(c.notedAt && { notedAt: c.notedAt }), ...(c.toldNeverRuns && { toldNeverRuns: c.toldNeverRuns }) })
   }
   let queue = Promise.resolve()
   const seen = (servers: Servers) => (queue = queue.then(() => check(servers)).catch(e => log('job tools check failed', e)))

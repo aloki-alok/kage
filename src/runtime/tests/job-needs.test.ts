@@ -141,3 +141,16 @@ test("a job that was already dead before anyone was told is told once, and not a
   assert.equal(t.store.jobState('e5f6').toldNeverRuns, true)
   assert.equal(noticeKind(t.dms[0]!), 'setup')
 })
+
+test('many dead jobs are told in one message that names at most ten, and each is told once', async () => {
+  const t = setup()
+  for (let i = 0; i < 12; i++) t.store.addSchedule({ id: `d${i}`, key: 'C2:6.6', cron: '*/10 * * * *', prompt: 'p', recurring: true, fromOwner: false, created: i + 1, lastFired: 0, needs: [DIAL] })
+  await t.tick(60_000)
+  await t.tick(120_000)
+  assert.equal(t.dms.length, 1)
+  assert.match(t.dms[0]!, /^12 jobs run no turn/)
+  assert.equal(t.dms[0]!.match(/• Job d\d+ /g)!.length, 10)
+  assert.match(t.dms[0]!, /and 2 more/)
+  assert.equal(noticeKind(t.dms[0]!), 'setup')
+  for (let i = 0; i < 12; i++) assert.equal(t.store.jobState(`d${i}`).toldNeverRuns, true)
+})

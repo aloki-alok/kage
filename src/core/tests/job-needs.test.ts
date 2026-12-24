@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { liveTools, needsChanges, twinLacks } from '../job-needs.ts'
+import { liveTools, needsChanges, neverRunsRefusal, twinLacks } from '../job-needs.ts'
 import { EVENT, type Schedule } from '../cron.ts'
 
 const server = (name: string, status: string, tools: string[] = []) => ({ name, status, tools: tools.map(t => ({ name: t })) })
@@ -125,4 +125,43 @@ test('a job that can never run is told once, with the command that removes it, e
 test('a told job that runs as the owner again forgets it was told', () => {
   const [c] = needsChanges([{ ...job([DIAL]), toldNeverRuns: true }], live([DIAL]))
   assert.deepEqual(c, { id: 'a1b2', missing: [] })
+})
+
+const CRM = 'mcp__crm__read'
+const teammate = (needs: string[]) => ({ ...job(), runs: 'teammate' as const, needs })
+
+test("a teammate-trust job whose tool the owner shares is not dead: it has the tool when its server is up", () => {
+  assert.deepEqual(needsChanges([teammate([CRM])], live([CRM]), 0, ['mcp__crm__']), [])
+  const [down] = needsChanges([teammate([CRM])], live([]), 9e9, ['mcp__crm__'])
+  assert.equal(down!.toldNeverRuns, undefined)
+  assert.doesNotMatch(down!.dm!, /never|schedule rm/)
+})
+
+test('a dead job whose tools could be shared names that fix and never says to remove it', () => {
+  const [c] = needsChanges([teammate([CRM])], live([CRM]))
+  assert.match(c!.dm!, /add mcp__crm__read to sharedTools/)
+  assert.doesNotMatch(c!.dm!, /schedule rm/)
+})
+
+test('a claude.ai tool listed in sharedTools still cannot be shared', () => {
+  const [c] = needsChanges([teammate([DIAL])], live([DIAL]), 0, ['mcp__claude_ai_Dialer__'])
+  assert.match(c!.dm!, /kage schedule rm a1b2/)
+  assert.doesNotMatch(c!.dm!, /sharedTools/)
+})
+
+test('a job with one shared and one private need runs, and is told only the step it cannot do', () => {
+  const [c] = needsChanges([teammate([DIAL, CRM])], live([DIAL, CRM]), 9e9, ['mcp__crm__'])
+  assert.deepEqual(c!.missing, [DIAL])
+  assert.equal(c!.toldNeverRuns, undefined)
+  assert.match(c!.dm!, /cannot do that step/)
+  assert.doesNotMatch(c!.dm!, /mcp__crm__read|never|schedule rm/)
+})
+
+test('only a job that could never run is refused: a shared tool keeps it alive', () => {
+  const made = (needs: string[]): Schedule => ({ id: 'j', key: 'C1:5.5', cron: '*/10 * * * *', prompt: 'p', recurring: true, fromOwner: false, created: 0, lastFired: 0, needs })
+  const trust = { ownerThread: false, probesOn: true, shared: ['mcp__crm__'] }
+  assert.equal(neverRunsRefusal(made([CRM]), trust), undefined)
+  assert.equal(neverRunsRefusal(made([CRM, DIAL]), trust), undefined)
+  assert.match(neverRunsRefusal(made([DIAL]), trust)!, /would never run/)
+  assert.match(neverRunsRefusal(made([CRM]), { ...trust, shared: [] })!, /sharedTools/)
 })

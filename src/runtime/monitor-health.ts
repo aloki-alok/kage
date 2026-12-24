@@ -70,8 +70,8 @@ export function jobSkipped(store: Store, id: string, n: number, now: number) {
 
 function staleJobs(store: Store, now: number) {
   return store.schedules().flatMap(job => {
-    const runs = kagelet(job.key, job.id) ? undefined : store.jobState(job.id).runs
-    if (!runs || runs.told || !(now - (runs.badSince ?? now) >= WEEK)) return []
+    const { runs, toldNeverRuns } = store.jobState(job.id)
+    if (kagelet(job.key, job.id) || toldNeverRuns || !runs || runs.told || !(now - (runs.badSince ?? now) >= WEEK)) return []
     if ((runs.badAt ?? 0) < job.lastFired) return []
     const count = `${runs.failed} ${runs.failed === 1 ? 'run' : 'runs'} failed and ${runs.skipped} ${runs.skipped === 1 ? 'was' : 'were'} skipped`
     return [{ id: job.id, text: `Job ${job.id} has not succeeded for 7 days: ${count}. Check it with \`kage schedule list\`.` }]
