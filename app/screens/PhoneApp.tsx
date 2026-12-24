@@ -41,7 +41,7 @@ export function PhoneApp({ data }: { data: AppData }) {
   useChatOpener(sidebar, waits, chats.open);
   useOrders(orders, { openPage: page => (page === 'connectors' ? openConnectors() : openSettings(page)), showList: () => routes.tab('chats') });
   const here: PhoneHere = { data, chats, onSettingsSection: openSection, onConnectors: openConnectors, onBack: routes.back, onNew: () => setSheet('new'), onSearch: () => setSheet('search'), talkBar, onTalk };
-  const bar = <TabBar tabs={phoneTabs(waits.length)} current={spot.tab} onSelect={openTab} />;
+  const bar = <TabBar tabs={phoneTabs(waits.length, data.name)} current={spot.tab} onSelect={openTab} />;
   const memory = useMemo(() => new Map<string, { key: string; places: typeof places }>(), [places]);
   const scoped = (key: string) => memory.get(key) ?? memory.set(key, { key, places }).get(key)!;
   const pages: StackPage[] = [

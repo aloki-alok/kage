@@ -1,6 +1,6 @@
 import { test, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -17,6 +17,8 @@ function stubLsof(tree: string) {
   chmodSync(ps, 0o755)
   writeFileSync(stub, `#!/bin/sh\necho "$@" >> '${calls}'\n[ -f '${how}' ] && . '${how}'\nexec /usr/sbin/lsof "$@"\n`)
   chmodSync(stub, 0o755)
+  for (const warm of [ps, stub]) spawnSync(warm, ['-v'])
+  rmSync(calls, { force: true })
   return {
     calls: () => (existsSync(calls) ? readFileSync(calls, 'utf8').split('\n').filter(Boolean).length : 0),
     slow: (seconds: number) => writeFileSync(how, `sleep ${seconds}\n`),

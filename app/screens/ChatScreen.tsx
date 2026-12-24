@@ -89,10 +89,10 @@ function workingOf(row: SideRow, entries: readonly ChatEntry[]) {
   return row.mark === 'needs' && entries.some(e => e.kind === 'step' && !resultIds.has(e.id));
 }
 
-function troubleOf(problem: ChatState['problem'], sendProblem: string | undefined, runnerFix: string | undefined, hubOffline: string | undefined): [string | undefined, string | undefined] {
+function troubleOf(problem: ChatState['problem'], sendProblem: string | undefined, runnerFix: string | undefined, hubOffline: string | undefined, name: string): [string | undefined, string | undefined] {
   const offline = hubOffline ?? (problem && problem.kind !== 'failed' ? PROBLEMS[problem.kind] : undefined);
   const failedWhy = problem?.kind === 'failed' ? problem.why : undefined;
-  return [offline, offline ?? failedWhy ?? sendProblem ?? (runnerFix ? `Kage can't run Claude Code right now. ${runnerFix}` : undefined)];
+  return [offline, offline ?? failedWhy ?? sendProblem ?? (runnerFix ? `${name} can't run Claude Code right now. ${runnerFix}` : undefined)];
 }
 
 function useOpenWork(key: string) {
@@ -120,7 +120,7 @@ export function ChatScreen({ list, side, manage, row, sidebar, asks, cards, note
   const fill = (text: string) => { write(text); requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('[data-composer]')?.focus()); };
   const waitsNode = <Waits key="waits" stack={waits.stack} row={row} onOpen={onOpen} />;
   const trouble = row.kind === 'main' ? <TroubleNotes rows={sidebar.connectors.filter(c => c.meta === 'trouble')} onConnectors={onConnectors} /> : undefined;
-  const [offline, troubleLine] = troubleOf(state.problem, sendProblem, runnerFix, hubOffline);
+  const [offline, troubleLine] = troubleOf(state.problem, sendProblem, runnerFix, hubOffline, name);
   const { title, sub } = heading(row, name);
   const signedOut = claude && CLAUDE_MISSING[claude.state];
   const rowMenu = manage.menuFor(row, false, key);

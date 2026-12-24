@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { Dialog } from 'radix-ui';
 import { Composer } from '../design/Composer.tsx';
+import { useName } from '../design/named.ts';
 import { KageAvatar } from '../design/Avatar.tsx';
 import { Button } from '../design/Button.tsx';
 import { act } from '../hub-client/chat.ts';
@@ -40,21 +41,21 @@ export function NewChat({ show, close, started }: { show: boolean; close: () => 
 type ViewProps = { show: boolean; draft: string; busy: boolean; problem: string; onDraft: (text: string) => void; onSend: () => void; onOpenChange: (open: boolean) => void };
 
 export function NewChatView(props: ViewProps) {
-  const { show, draft, busy, problem, onDraft, onSend, onOpenChange } = props;
+  const { show, draft, busy, problem, onDraft, onSend, onOpenChange } = props, name = useName();
   if (!usePhone()) return <NewChatDialog {...props} />;
   return (
     <BottomSheet open={show} onOpenChange={onOpenChange} title="New private chat" description="Replies stay in this app." tall>
       <div className={styles.sheet}>
         <KageAvatar size={42} />
         {problem && <p role="alert">{problem}</p>}
-        <Composer placeholder="Message Kage…" value={draft} onChange={onDraft} onSend={onSend} busy={busy} />
+        <Composer placeholder={`Message ${name}…`} value={draft} onChange={onDraft} onSend={onSend} busy={busy} />
       </div>
     </BottomSheet>
   );
 }
 
 function NewChatDialog({ show, draft, busy, problem, onDraft, onSend, onOpenChange }: ViewProps) {
-  const manners = useDialogManners();
+  const manners = useDialogManners(), name = useName();
   return (
     <Dialog.Root open={show} onOpenChange={onOpenChange}>
       <Dialog.Portal>
@@ -65,7 +66,7 @@ function NewChatDialog({ show, draft, busy, problem, onDraft, onSend, onOpenChan
             <Dialog.Title>New private chat</Dialog.Title>
             <Dialog.Description>Replies stay in this app.</Dialog.Description>
           </div>
-          <Composer placeholder="Message Kage…" value={draft} onChange={onDraft} onSend={onSend} busy={busy} />
+          <Composer placeholder={`Message ${name}…`} value={draft} onChange={onDraft} onSend={onSend} busy={busy} />
           {problem && <p role="alert">{problem}</p>}
           <Dialog.Close asChild><Button tone="quiet" disabled={busy}>Cancel</Button></Dialog.Close>
         </Dialog.Content>

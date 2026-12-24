@@ -103,12 +103,12 @@ function DeviceAlerts({ on, who }: { on: boolean; who: string }) {
 
 function ChannelGroup({ view, change, saving }: { view: SettingsView; change: Change; saving?: boolean }) {
   const waiting = view.waiting.length ? ` Waiting to apply: ${view.waiting.map(f => WAITING_LABELS[f] ?? f).join(', ')}.` : '';
-  const note = (view.channel === 'app' ? 'Asks arrive as notifications. If the app is closed, they go to Slack.' : 'Asks arrive in your direct message with Kage. This app still shows every ask.') + waiting;
+  const note = (view.channel === 'app' ? 'Asks arrive as notifications. If the app is closed, they go to Slack.' : `Asks arrive in your direct message with ${shownName(view.kageName)}. This app still shows every ask.`) + waiting;
   const awayUntil = view.away.until ? new Date(view.away.until).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' }) : '';
   return (
     <FormGroup title={`Where ${shownName(view.kageName)} finds you`}>
       <FormRow label="Questions and results go to" description={note}>
-        <Segmented label="Where Kage finds you" options={CHANNELS} value={view.channel} disabled={saving} onChange={(channel: Channel) => void change({ channel }, v => ({ ...v, channel }))} />
+        <Segmented label={`Where ${shownName(view.kageName)} finds you`} options={CHANNELS} value={view.channel} disabled={saving} onChange={(channel: Channel) => void change({ channel }, v => ({ ...v, channel }))} />
       </FormRow>
       <FormRow label="Notifications" description="Get alerts for private replies, questions, approvals and problems.">
         <Switch label="Notifications" checked={view.notifications} disabled={saving} onChange={notifications => void change({ notifications }, v => ({ ...v, notifications }))} />

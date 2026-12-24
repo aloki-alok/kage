@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
+import { useName } from './named.ts';
 import { Icon } from './Icon.tsx';
 import { IconButton } from './Button.tsx';
 import { Popover } from './Popover.tsx';
@@ -69,12 +70,12 @@ function Words({ lines, name, whole }: { lines: readonly TalkWords[]; name: stri
 const keepTyping = (event: PointerEvent) => event.preventDefault();
 
 export function TalkBar({ phase, name, mark: wordmark, muted, since, live, lines, note, trouble, place, onBack, leaving, level, options, onMute, onEnd, whole, onWhole, compact = false, onType }: TalkBarProps) {
-  const shadow = useShadow(level), bar = useRef<HTMLElement>(null), micOpen = since !== undefined, said = note ?? talkLabel(phase, micOpen, muted);
+  const called = useName(), shadow = useShadow(level), bar = useRef<HTMLElement>(null), micOpen = since !== undefined, said = note ?? talkLabel(phase, micOpen, muted, called);
   const [more, setMore] = useState(false), shown = !compact || more;
   const mark = <>
     <span className={styles.word} aria-hidden>{wordmark}<span ref={shadow} className={styles.shadow}>{wordmark}</span></span>
     <TalkWave level={level} />
-    {compact ? (live !== undefined ? <Clock since={live} /> : <span className={styles.waiting}>{talkLabel(phase, false, muted)}</span>) : since !== undefined && <Clock since={since} />}
+    {compact ? (live !== undefined ? <Clock since={live} /> : <span className={styles.waiting}>{talkLabel(phase, false, muted, called)}</span>) : since !== undefined && <Clock since={since} />}
   </>;
   const state = (
     <div className={styles.state}>
