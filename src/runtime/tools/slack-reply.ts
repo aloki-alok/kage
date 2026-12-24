@@ -20,7 +20,7 @@ export function replyTool(c: ToolContext): KageTool {
   const { Title, s } = c
   return {
     name: 'reply',
-    description: `Reply to the owner in Slack: in the thread the task came from, or privately in their DM with ${Title}.`,
+    description: c.o.slack === false ? 'Answer the owner. They read it in the Kage app. private=true sends it there as a note of its own.' : `Reply to the owner in Slack: in the thread the task came from, or privately in their DM with ${Title}.`,
     shape: {
       channel: s.describe('channel attribute from the task tag'),
       thread_ts: s.describe('thread_ts attribute from the task tag'),

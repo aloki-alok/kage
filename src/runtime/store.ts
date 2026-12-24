@@ -134,6 +134,8 @@ function conversationsOf(db: DatabaseSync) {
       .map(r => ({ key: r.key, chat: r.chat }))
   },
   name(key: string, place: string) { db.prepare('update conversations set place = ? where key = ?').run(place, key) },
+  hasChat: (chat: string) => db.prepare('select 1 from conversations where chat = ? limit 1').get(chat) !== undefined,
+  rechat(from: string, to: string) { db.prepare("update conversations set chat = ? where chat = ? and (key = 'dm' or key like 'dm#%')").run(to, from) },
   seen(key: string, c: Conversation, place: string, now: number) {
     upsertConversation.run(key, ...row(c), place, now, now)
   },

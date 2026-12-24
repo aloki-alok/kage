@@ -36,6 +36,7 @@ async function crashLoopDm(tokensOf: () => { user: string; bot: string }, boots:
   if (boots < 3 || now - Number(existsSync(sentAt) ? readFileSync(sentAt, 'utf8') : 0) < 3600) return
   try {
     const tokens = tokensOf()
+    if (!tokens.user || !tokens.bot) return
     const owner = (await slack('auth.test', tokens.user)).user_id
     const text = `Kage started ${boots} times in 10 minutes, so it is probably crashing. The last lines of its log:\n\`\`\`\n${last}\n\`\`\`\nRun kage logs for more.`
     if (owner && (await slack('chat.postMessage', tokens.bot, { channel: owner, text })).ok) writeFileSync(sentAt, String(now))
@@ -53,7 +54,7 @@ function claudeCommand(route: string | undefined) {
 }
 
 {
-  if (!existsSync(ENV_FILE) && !existsSync(`${CONF}/config.json`)) { console.error(`No settings in ${CONF} yet. Run kage setup first.`); process.exit(0) }
+  if (!existsSync(ENV_FILE) && !existsSync(`${CONF}/config.json`)) { console.error(`No settings in ${CONF} yet. Open the Kage app or run kage setup first.`); process.exit(0) }
   const log = `${CONF}/hub.log`
   rotate(log)
   let files: typeof import('./src/runtime/config-files.ts') | undefined

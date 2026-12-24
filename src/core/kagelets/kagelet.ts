@@ -1,6 +1,6 @@
 import { DEFAULT_MODEL, modelRefusal } from '../config.ts'
 import { nextRun, parseCron } from '../cron.ts'
-import { slackLinkKey } from '../conversations.ts'
+import { appHomeKey, slackLinkKey } from '../conversations.ts'
 import { clockTime, whenLabel } from '../board.ts'
 import { spendSince } from '../ledgers.ts'
 import { CAP_PAUSE } from './view.ts'
@@ -24,7 +24,7 @@ export function parseKagelet(name: string, text: string): Kagelet | { error: str
   if (!m) return { error: 'it needs front matter between --- lines: thread, schedule, tools' }
   const head = new Map(m[1]!.split('\n').map(l => /^(\w+):\s*(.*)$/.exec(l.trim())).filter(x => !!x).map(x => [x[1]!, x[2]!.trim()]))
   const link = head.get('thread') ?? ''
-  const thread = slackLinkKey(link)
+  const thread = slackLinkKey(link) ?? appHomeKey(link)
   if (!thread) return { error: 'thread must be a Slack message link ("Copy link" in Slack)' }
   const cron = head.get('schedule') ?? ''
   const after = head.get('after') ?? ''

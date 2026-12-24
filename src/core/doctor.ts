@@ -1,3 +1,4 @@
+import type { SlackSetup } from './slack-setup.ts'
 import { findSecret } from './outbound.ts'
 import { scrubReport, type IssueReport } from './issue-report.ts'
 import { startsSince } from './boots.ts'
@@ -114,6 +115,14 @@ export function bootNotes(f: { boots: string | undefined; now: number; darwin: b
 type SlackFacts = { connected: boolean; status: string; version: string } & ({ transport: 'socket' } | { transport: 'http'; signing: boolean; route?: { url: string; answer: number | string } })
 
 const ROUTE_FIX = 'run kage tunnel on, or fix slack.publicUrl'
+
+export function offSlackLines(f: { setup: SlackSetup; status: string; alive: boolean; version: string }): Line[] {
+  const running = [ok(`runs Kage ${f.version}`)]
+  if (f.setup.kind === 'partial') return [fail(`Slack is half set up, so Kage runs without it: ${f.setup.reason}. Run kage slack save, then kage restart`), ...f.alive ? running : []]
+  if (f.alive && f.status.startsWith('refused ')) return [fail(`Slack is set up but off: ${f.status.replace(/^.*?: /, '')}. Run kage slack save, then kage restart`), ...running]
+  if (f.setup.kind === 'ready') return []
+  return f.alive ? [ok('Slack is not set up: Kage runs in the app'), ...running] : [fail('Kage is not running: run kage start, or kage logs to see why')]
+}
 
 export function slackLines(f: SlackFacts): Line[] {
   if (f.transport === 'http' && !f.signing) return [fail('Slack is set to HTTP, but its signing secret is not saved: run kage slack save')]

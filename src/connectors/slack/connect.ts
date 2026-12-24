@@ -91,6 +91,8 @@ export async function intake(m: SlackMessage, ack: () => Promise<void>, hub: Pic
   if (fresh) await hear(m, source ?? '')
 }
 
+export type SlackLink = Awaited<ReturnType<typeof connectSlack>>
+
 export async function connectSlack(o: Options) {
   const { bot, user } = o
   const { ids, botUser } = await slackIds(o)
@@ -121,8 +123,8 @@ async function slackIds(o: Options) {
   const me = await o.user.auth.test()
   const botAuth = await o.bot.auth.test()
   if (me.team_id !== botAuth.team_id) {
-    log(`user token is for workspace ${me.team_id}, bot token for ${botAuth.team_id}; refusing to start`)
-    process.exit(1)
+    log(`user token is for workspace ${me.team_id}, bot token for ${botAuth.team_id}`)
+    throw Object.assign(new Error('the user token and the bot token are for different Slack workspaces'), { data: { error: 'workspace_mismatch' } })
   }
   const dm = await o.bot.conversations.open({ users: me.user_id! })
   const ids: Ids = { owner: me.user_id!, bot: botAuth.user_id!, botDm: dm.channel!.id!, name: o.name, teammates: o.teammates, trusted: o.trusted ?? [], apps: o.apps, team: me.team_id! }

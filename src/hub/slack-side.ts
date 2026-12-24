@@ -1,0 +1,72 @@
+import type { WebClient } from '@slack/web-api'
+import { localClients, localSlack, type Keep } from '../connectors/slack/absent.ts'
+import type { SlackLink } from '../connectors/slack/connect.ts'
+import { LOCAL_DM, slackRefusal, slackSetup, type SlackSetup } from '../core/slack-setup.ts'
+import { MAIN_CHAT } from '../core/conversations.ts'
+import { appWaitingRow, openWaiting } from '../core/ledgers.ts'
+import { log } from '../runtime/log.ts'
+import { readSettings } from '../runtime/config-files.ts'
+import type { Ledgers } from '../runtime/ledger.ts'
+import type { Store } from '../runtime/store.ts'
+
+type SlackSide = { slack: SlackLink; bot: WebClient; user: WebClient; off?: { trouble?: string } }
+type Options = {
+  setup: SlackSetup; dir: string; name: string; keep: Keep
+  store: Pick<Store, 'conversation' | 'rechat' | 'load' | 'save'>; ledgers: Pick<Ledgers, 'add' | 'text'>
+  live: () => Promise<Omit<SlackSide, 'off'>>
+}
+
+const TOLD = 'slack-off-told'
+const notice = (trouble: string | undefined) => trouble
+  ? `Slack is set up but not connected: ${trouble}. Kage runs in the app until this is fixed.`
+  : 'Slack is disconnected. Kage runs in the app now.'
+
+function tell(o: Options, text: string) {
+  if (o.store.load(TOLD) !== text && o.keep(text)) o.store.save(TOLD, text)
+}
+
+function without(o: Options, trouble?: string): SlackSide {
+  const dm = o.store.conversation(MAIN_CHAT)?.conversation.chat ?? LOCAL_DM
+  if (trouble) log(`Slack is off: ${trouble}`)
+  if (trouble || dm !== LOCAL_DM) tell(o, notice(trouble))
+  return { ...localClients({ dm, keep: o.keep }), slack: localSlack({ dir: o.dir, name: o.name, dm, keep: o.keep, trouble }), off: trouble ? { trouble } : {} }
+}
+
+function moveMainChat({ store, ledgers }: Options, dm: string) {
+  if (store.conversation(MAIN_CHAT)?.conversation.chat !== LOCAL_DM) return
+  const from = `${LOCAL_DM}:`, to = `${dm}:`, open = openWaiting(ledgers.text('waiting'))
+  for (const q of open.filter(q => q.thread === from)) {
+    const moved = q.app ? appWaitingRow('open', to, q.what, q.options)
+      : ['open', to, q.link, q.what, q.kind ?? '', q.reach ?? '', q.who ?? '', q.would ?? '', q.draft ?? '', q.like ?? '', q.options ? JSON.stringify(q.options) : '']
+    if (!open.some(x => x.thread === to && x.what === q.what)) ledgers.add('waiting', moved)
+    ledgers.add('waiting', ['expired', from, '', q.what])
+  }
+  store.rechat(LOCAL_DM, dm)
+}
+
+export function slackTrouble(off: SlackSide['off'], envFile: string): { slack?: string } {
+  if (off?.trouble) return { slack: off.trouble }
+  if (!off) return {}
+  const now = readSettings(envFile)
+  return slackSetup(now.config, now.secrets, now.failed()).kind === 'ready' ? { slack: 'Restart Kage to connect Slack' } : {}
+}
+
+export function lateRefusal(o: { dir: string; name: string; keep: Keep }, trouble: string) {
+  log(`Slack is off: ${trouble}`)
+  o.keep(notice(trouble))
+  void localSlack({ ...o, dm: LOCAL_DM, trouble }).start()
+}
+
+export async function slackSide(o: Options): Promise<SlackSide> {
+  if (o.setup.kind !== 'ready') return without(o, o.setup.kind === 'partial' ? o.setup.reason : undefined)
+  try {
+    const side = await o.live()
+    moveMainChat(o, side.slack.ids.botDm)
+    o.store.save(TOLD, undefined)
+    return side
+  } catch (e) {
+    const trouble = slackRefusal(e)
+    if (!trouble) throw e
+    return without(o, trouble)
+  }
+}

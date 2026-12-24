@@ -15,7 +15,7 @@ const need = (settings: [string, unknown][], turnedOff = false): ConnectorState 
 
 export function connectorStates({ config, secrets, trouble = {} }: { config: Config; secrets: Secrets; trouble?: Trouble }): Record<ConnectorName, ConnectorState> {
   const states = connectorStatesOf({ config, secrets })
-  for (const [name, reason] of Object.entries(trouble) as [ConnectorName, string][]) if (states[name].state === 'on') states[name] = { state: 'trouble', reason }
+  for (const [name, reason] of Object.entries(trouble) as [ConnectorName, string][]) if (states[name].state === 'on' || name === 'slack') states[name] = { state: 'trouble', reason }
   return states
 }
 
