@@ -43,7 +43,7 @@ const lines = {
   followNote: (where: string, text: string) => `In ${where}, where I carry on for you: ${text}`,
   jobEnded: (job: string, place: string, day: string) => `Job ${job} in ${place} reached its end date (${day}), so it will not run again.`,
   turnUnfinished: (place: string, line: string) => `${place}: ${line}`,
-  turnQuiet: (place: string, span: string, inThread: boolean) => `${place}: no progress for ${span}, so a run there may be stuck. ${inThread ? 'I said so in its thread. To end it, tag me there with `stop now`.' : 'Run `kage top` to see it.'}`,
+  turnQuiet: (place: string, span: string, inThread: boolean) => `${place}: no progress for ${span}, so a run there may be stuck. ${inThread ? 'I said so in its thread. To end it, tag me there with `stop now`.' : 'To stop it, run `kage top`, pick it and press x.'}`,
   limitLost: (lost: string[]) => `After the usage limit, ${lost.length} held message${lost.length === 1 ? '' : 's'} could not be resumed: ${lost.join(', ')}. Ask again in ${lost.length === 1 ? 'its thread' : 'their threads'}.`,
 }
 
