@@ -52,7 +52,7 @@ export function PhoneApp({ data }: { data: AppData }) {
     <SheetBack.Provider value={routes.sheet}>
       <PageStack pages={pages} how={move} />
       {floating}
-      {!top && (spot.tab === 'chats' || spot.tab === 'needs') && data.talk.why && <div className={styles.callWhy} role="alert">{data.talk.why}</div>}
+      {!top && (spot.tab === 'chats' || spot.tab === 'needs') && data.talk.why && <div className={styles.callWhy} data-call-why role="alert">{data.talk.why}</div>}
       <NewChat show={sheet === 'new'} close={() => setSheet(undefined)} started={(key, held) => { setSheet(undefined); chats.open(startedChat(key, held)); }} />
       {sidebar && <Palette open={sheet === 'search'} onClose={() => setSheet(undefined)} sidebar={sidebar} waits={waits} current={visible} onOpen={chats.open} onNextWaiting={() => { const next = waitRow(nextWait(waits, visible ? rowId(visible) : undefined)); if (next) chats.open(next); }} onNewChat={() => setSheet('new')} onConnectors={openConnectors} onSettings={() => openSettings()} onMarkUnread={row => writePref(`kage.seen.${row.key}`, '0')} />}
       <Toasts items={manage.toasts} onDismiss={manage.dismiss} />
