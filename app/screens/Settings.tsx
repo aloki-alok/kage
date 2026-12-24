@@ -69,10 +69,10 @@ function ProfileGroup({ view, change, saving }: { view: SettingsView; change: Ch
   );
 }
 
-function NotifyPermissionRow() {
-  const check = useNotificationSetup();
+function NotifyPermissionRow({ phone = false }: { phone?: boolean }) {
+  const check = useNotificationSetup(false, phone);
   return (
-    <FormRow label={check.native ? 'Mac notifications' : 'Browser notifications'} description={check.hint}>
+    <FormRow label={phone ? 'Notifications' : check.native ? 'Mac notifications' : 'Browser notifications'} description={check.hint}>
       {check.showSettings && <Button size="small" onClick={check.settings}>Open Settings</Button>}
       {!check.blocked && <Button size="small" busy={check.test === 'busy'} onClick={check.send}>{check.label}</Button>}
     </FormRow>
@@ -91,10 +91,11 @@ function PreviewsRow() {
 }
 
 function DeviceAlerts({ on }: { on: boolean }) {
+  const phone = usePhone();
   return (
     <FormGroup title="This device" note={on ? undefined : `Notifications are off on ${there('this computer')}.`}>
       <PreviewsRow />
-      <NotifyPermissionRow />
+      <NotifyPermissionRow phone={phone} />
     </FormGroup>
   );
 }

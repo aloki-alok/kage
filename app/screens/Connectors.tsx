@@ -157,7 +157,7 @@ export function ConnectorsView({ side, talkBar, settings, list, waiting, timedOu
         {why && <Banner>{why}</Banner>}
         {list === undefined && <Skeleton lines={[70, 60, 75, 55]} />}
         {list === 'failed' && <div className={styles.banner}><Banner>Could not load connectors. Kage tries again in a few seconds.</Banner></div>}
-        {Array.isArray(list) && !list.length && <ChatEmpty title="No connectors yet">Kage lists Slack, WhatsApp, GitHub and the rest here once it reports them. If this stays empty, open Settings, Kage, and press Check.</ChatEmpty>}
+        {Array.isArray(list) && !list.length && <ChatEmpty title="No connectors yet">Kage lists Slack, WhatsApp, GitHub and the rest here once it reports them. If this stays empty, {throughDoor ? 'check Kage on your computer.' : 'open Settings, Kage, and press Check.'}</ChatEmpty>}
         {Array.isArray(list) && connectorSections(list).map(s => (
           <section key={s.title} className={styles.section}>
             <h2 className={styles.groupTitle}>{s.title}</h2>
