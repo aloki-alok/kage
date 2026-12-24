@@ -28,11 +28,8 @@ import { ownerLines } from '../../core/messages.ts'
 import { seenUpTo, type SessionNow, type ThreadMark } from '../../core/thread-delta.ts'
 import { slackDirectory, type Directory } from './directory.ts'
 import { agentOf, taskText } from './task-text.ts'
-import { SEEN_REACTION } from '../../core/blocks.ts'
+import { FAILED, PICKED_UP, turnMarks } from './marks.ts'
 
-const PICKED_UP = 'ninja'
-const WAITING = 'hourglass_flowing_sand'
-const FAILED = 'warning'
 const POST_SUBTYPES = new Set([undefined, 'bot_message', 'thread_broadcast', 'file_share'])
 
 export type Hub = {
@@ -74,6 +71,7 @@ type Slack = {
   notifyOwner(text: string, noted?: boolean): Promise<boolean>
   replaying: Set<string>
   loops: ReturnType<typeof loopGuard>
+  marks: ReturnType<typeof turnMarks>
   afk?: ReturnType<typeof startAfk>
   follow?: ReturnType<typeof startFollows>
 }
@@ -100,16 +98,16 @@ export async function connectSlack(o: Options) {
   const { ids, botUser } = await slackIds(o)
   const dir = slackDirectory(user, ids, o.title)
   const ownerName = (await dir.nameOf(ids.owner)).split(' ')[0] || 'the owner'
+  const react: Slack['react'] = (channel, ts, name) => (channel === ids.botDm ? bot : user).reactions.add({ channel, timestamp: ts, name }).then(() => true, () => false)
+  const unreact: Slack['unreact'] = (channel, ts, name) => void (channel === ids.botDm ? bot : user).reactions.remove({ channel, timestamp: ts, name }).catch(e => { if (e?.data?.error !== 'no_reaction') log('could not remove a reaction', channel, e?.data?.error ?? e) })
   const k: Slack = {
     o, ids, bot, user, dir, ownerName, replaying: new Set(), loops: loopGuard({ perWindow: 20, windowMs: 60_000, hops: 4 }),
-    react: (channel, ts, name) => (channel === ids.botDm ? bot : user).reactions.add({ channel, timestamp: ts, name }).then(() => true, () => false),
-    unreact: (channel, ts, name) => void (channel === ids.botDm ? bot : user).reactions.remove({ channel, timestamp: ts, name }).catch(() => {}),
+    react, unreact, marks: turnMarks(react, unreact),
     notifyOwner: startOwnerOutbox({ bot, dm: ids.botDm, saved: o.saved, hub: o.hub }),
   }
   k.afk = o.afk && startAfk({ dir: o.dir, title: o.title, ownerName, ids, bot, user, ...o.afk, notify: k.notifyOwner, contextOf: async m => (await dir.contextOf(m)).text, placeOf: dir.placeOf, nameOf: dir.nameOf, handOff: (m, brief) => awayHandOff(k, m, brief) })
   k.follow = o.follow && startFollows({ ...o.follow, dir: o.dir, userToken: o.userToken, ownerName, ids, user, people: dir, deliver: o.hub.deliver, notify: k.notifyOwner })
-  const failed = (task: Task) => k.react(task.origin.channel, task.origin.ts, FAILED)
-  const seen = (task: Task) => { k.unreact(task.origin.channel, task.origin.ts, PICKED_UP); void k.react(task.origin.channel, task.origin.ts, SEEN_REACTION) }
+  const { failed, seen, cut, stopped, delivered } = k.marks
   const { transport, hear } = slackIntake(k, failed)
   const replay = async (source: string, payload: string) => {
     const m = JSON.parse(payload) as SlackMessage
@@ -118,7 +116,7 @@ export async function connectSlack(o: Options) {
   }
   const allow = (l: { teammates: string[]; trusted: string[]; apps: string[] }) => { ids.teammates = l.teammates; ids.trusted = l.trusted; ids.apps = l.apps }
   const { placeOf, nameOf, knownNames, nameMap } = dir
-  return { ids, ownerName, botUser, transport, failed, seen, notifyOwner: k.notifyOwner, placeOf, nameOf, knownNames, nameMap, afk: k.afk, follow: k.follow, replay, allow, say: sayAsOwner({ user, ids, hub: o.hub, hear }), start: () => transport.start() }
+  return { ids, ownerName, botUser, transport, failed, seen, cut, stopped, delivered, notifyOwner: k.notifyOwner, placeOf, nameOf, knownNames, nameMap, afk: k.afk, follow: k.follow, replay, allow, say: sayAsOwner({ user, ids, hub: o.hub, hear }), start: () => transport.start() }
 }
 
 async function slackIds(o: Options) {
@@ -323,7 +321,8 @@ async function deliverTask(k: Slack, m: SlackMessage, t: TaskTrigger, pickedUp?:
   const r = asked
     ? o.hub.deliver(asked, task, place)
     : o.hub.deliver(conv, task, t.side ? `${place} (side)` : place, t.side ? `side-${m.ts}` : 'main', m.user)
-  if (r === 'queued' || r === 'held') k.react(m.channel, m.ts, WAITING)
-  else if (r === 'sent' && k.replaying.has(m.ts)) k.unreact(m.channel, m.ts, WAITING)
+  if (r === 'queued' || r === 'held') k.marks.queued(m.channel, m.ts)
+  else if (r === 'sent' && k.replaying.has(m.ts)) k.marks.started(m.channel, m.ts)
+  else if (k.replaying.has(m.ts)) k.marks.expect(m.channel, m.ts)
   return r === 'failed' ? task : undefined
 }
