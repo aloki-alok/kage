@@ -103,6 +103,7 @@ test('a flick down shuts it, and the spring carries on at the speed of the finge
   motion.release();
   run(16);
   assert.ok(y() > 40 + 10, `the first frame only reached ${y()}`);
+  assert.equal(closed(), 0);
   run(1000);
   assert.equal(closed(), 1);
 });
