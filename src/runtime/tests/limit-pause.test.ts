@@ -361,3 +361,23 @@ test('every task list a turn or a stop ends is settled once: done only for a tur
   p.turn('k', [run('a')], { kind: 'rate_limit' }, 0, true)
   assert.deepEqual(settled, ['1.1 true', '2.2 false', 'a,b false'])
 })
+
+test('a scheduled run held by the limit survives a restart and runs once at the reset', async () => {
+  const h = hub()
+  h.p.turn('C1:5.5', [run('a1')], { kind: 'rate_limit', until: 55 * MIN }, 1000)
+  const after = () => {
+    const redelivered: string[] = []
+    const p = limitPause({ store: h.store, notice: () => {}, end: () => [], replay: async () => {}, redeliver: (key, task) => redelivered.push(`${key} ${task.job}`), log: () => {}, tellOwner: () => {} })
+    p.restore()
+    return { p, redelivered }
+  }
+  const second = after()
+  assert.equal(second.p.paused(2000)?.until, 55 * MIN)
+  await second.p.tick(54 * MIN)
+  assert.deepEqual(second.redelivered, [])
+  await second.p.tick(55 * MIN)
+  assert.deepEqual(second.redelivered, ['C1:5.5 a1'])
+  const third = after()
+  await third.p.tick(56 * MIN)
+  assert.deepEqual([third.p.paused(), third.redelivered], [undefined, []])
+})
