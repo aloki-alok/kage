@@ -15,12 +15,15 @@ type Options = {
 type Listed = { number: number; draft?: boolean; user: { login: string }; head: { sha: string }; base: { ref: string } }
 const SETTLED = new Set(['person', 'stop', 'skip'])
 const SEEN_MS = 86_400_000
+const CHECK_REFUSED_MS = 3_600_000
 const RETRY_MS = [60_000, 240_000, 600_000]
 const githubDown = (e: unknown) => (e instanceof GithubRefused && e.status >= 500) || (e instanceof TypeError && e.message === 'fetch failed')
 const digest = (text: string) => createHash('sha256').update(text).digest('hex').slice(0, 12)
 const seenKey = (sha: string, policyText: string, draft: boolean, base: string) => `${sha}:${digest(policyText)}:${draft ? 'draft' : 'ready'}:${base}`
 
-async function writeCheck(call: GithubCall, repo: string, run: CheckRun, own: OwnRun | undefined) {
+async function writeCheck(ctx: Ctx, call: GithubCall, repo: string, run: CheckRun, own: OwnRun | undefined) {
+  const now = (ctx.o.now ?? Date.now)()
+  if (now < (ctx.noChecksUntil.get(repo) ?? 0)) return
   if (own && own.status === run.status && own.conclusion === (run.conclusion ?? null) && own.title === run.output.title) return
   const { name: _name, head_sha: _sha, ...change } = run
   const reopens = own?.status === 'completed' && run.status !== 'completed'
@@ -29,7 +32,8 @@ async function writeCheck(call: GithubCall, repo: string, run: CheckRun, own: Ow
     else await call('POST', `/repos/${repo}/check-runs`, run)
   } catch (e) {
     if (!(e instanceof GithubRefused && e.status === 403)) throw e
-    log(`github approve: GitHub refused the Kage policy check on ${repo} (403), so Kage approves without it`)
+    ctx.noChecksUntil.set(repo, now + CHECK_REFUSED_MS)
+    log(`github approve: GitHub refused the Kage policy check on ${repo} (403), so Kage approves without it and asks again in an hour`)
   }
 }
 
@@ -38,7 +42,7 @@ type Ctx = ReturnType<typeof context>
 function context(o: Options) {
   const told = new Set<string>(), policies = new Map<string, string>(), seen: Seen = o.seen?.load() ?? {}
   const ctx = {
-    o, bot: `${o.slug}[bot]`, writeCheck, found: undefined as string[] | undefined,
+    o, bot: `${o.slug}[bot]`, noChecksUntil: new Map<string, number>(), found: undefined as string[] | undefined,
     retrying: new Set<string>(), outageTold: false,
     remember(repo: string, n: number, key: string) { seen[`${repo}#${n}`] = `${key}|${(o.now ?? Date.now)()}`; o.seen?.save(seen) },
     judged(repo: string, n: number, key: string) {
@@ -67,7 +71,7 @@ async function act(ctx: Ctx, call: GithubCall, read: Awaited<ReturnType<typeof r
   const { facts: f, approvals, url } = read
   if (x.kind === 'approve' && mayApprove && !approvals.some(a => a.sha === f.sha)) await call('POST', `/repos/${f.repo}/pulls/${f.number}/reviews`, { commit_id: f.sha, event: 'APPROVE', body: x.body })
   if (x.merge && (mayApprove || approvals.some(a => a.sha === f.sha))) await merge(ctx, call, f.repo, f.number, f.sha, url)
-  if (x.kind !== 'skip') await ctx.writeCheck(call, f.repo, checkRun(policy, f, x), read.own)
+  if (x.kind !== 'skip') await writeCheck(ctx, call, f.repo, checkRun(policy, f, x), read.own)
   const once = x.kind === 'person' && ctx.once(`${f.repo}#${f.number}@${f.sha}`)
   if (once && ctx.found) ctx.found.push(`${f.repo}#${f.number}: ${x.why} ${url}`)
   else if (once) ctx.o.notify(ownerLines.githubNeedsPerson(`${f.repo}#${f.number}: ${x.why}`, url))

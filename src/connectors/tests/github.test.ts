@@ -17,7 +17,7 @@ const fixCall = async (method: string, path: string, body?: unknown) => {
   return { number: 7, title: 'Faster calls', html_url: 'https://gh/acme/app/pull/7', state: 'open', draft: false, user: { id: 1 }, labels: [], head: { sha: 'abc1234def', ref: 'fix/a', repo: { full_name: 'acme/app' } }, base: { ref: 'main', repo: { full_name: 'acme/app' } } }
 }
 const installed = (action: string, id: number, login: string) => JSON.stringify({ action, installation: { id, account: { login } }, sender: { login, id: 3 } })
-async function setup(postMs = 0, perHour = 100, store: Store = openStore(':memory:'), listFails = 0, fixMode?: 'shadow' | 'on') {
+async function setup(postMs = 0, perHour = 100, store: Store = openStore(':memory:'), listFails = 0, fixMode?: 'shadow' | 'on', answerMs?: number, missed?: Parameters<typeof connectGithub>[0]['missed']) {
   const posts: { text: string; thread?: string }[] = []
   const tasks: { key: string; content: string; fromOwner: boolean; outsider?: string }[] = []
   const installs = [{ id: 41, account: { login: 'me' } }, { id: 77, account: { login: 'stranger' } }]
@@ -28,7 +28,7 @@ async function setup(postMs = 0, perHour = 100, store: Store = openStore(':memor
   let throwing = false
   const gh = connectGithub({
     saved: store, ownerId: 1, ownerLogin: 'me', accounts: ['me'], app: { id: 1, slug: 'kage-me', key: 'k' }, secret: SECRET, port: 0, installations: async () => { listed++; if (listed <= listFails) throw new Error('GitHub down'); return installs },
-    botDm: 'DB', perHour, notify: (t: string) => void told.push(t),
+    botDm: 'DB', perHour, notify: (t: string) => void told.push(t), ...(answerMs && { answerMs }), ...(missed && { missed }),
     ...(fixMode && { fix: { mode: fixMode, perPr: 3, call: () => fixCall } }),
     inbox: { take: (s, c, p) => store.take(s, c, p, Date.now()), handled: s => store.handled(s), has: s => store.has(s) },
     post: async (text, thread) => { await new Promise(r => setTimeout(r, postMs)); if (failing()) return undefined; posts.push({ text, ...(thread && { thread }) }); return String(ts++) },
@@ -372,5 +372,26 @@ test('the owner tag is remembered across a restart, and a comment that fails tel
     await t.gh.commentTagged(key, 'Done.')
     assert.equal(commented.length, 0)
     assert.match(t.told.at(-1)!, /could not post on acme\/app#83/)
+  } finally { t.gh.close() }
+})
+
+test('a tag GitHub could not deliver reaches Kage soon after it starts', async () => {
+  const store = openStore(':memory:')
+  store.save('github-heard-until', Date.now() - 60_000)
+  const lost = { id: '9', guid: 'lost', event: 'issue_comment', status_code: 500, delivered_at: new Date().toISOString() }
+  const t = await setup(0, 100, store, 0, undefined, undefined, { since: async () => [lost], payload: async () => JSON.parse(review(130)) })
+  try {
+    for (let i = 0; i < 100 && !t.tasks.length; i++) await new Promise(r => setTimeout(r, 20))
+    assert.deepEqual(t.sources, ['github:lost'])
+  } finally { t.gh.close() }
+})
+test('an event that takes long to handle is answered before GitHub gives up on it, and still runs', async () => {
+  const t = await setup(400, 100, openStore(':memory:'), 0, undefined, 50)
+  try {
+    const at = Date.now()
+    assert.equal((await t.send(review(120))).status, 202)
+    assert.ok(Date.now() - at < 350)
+    while (!t.tasks.length && Date.now() - at < 5000) await new Promise(r => setTimeout(r, 20))
+    assert.equal(t.tasks.length, 1)
   } finally { t.gh.close() }
 })
