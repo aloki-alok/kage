@@ -1,4 +1,4 @@
-import { useRef, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { heightOf, useRoom } from './room.ts';
 import { Icon } from './Icon.tsx';
 import type { IconName } from './icons.ts';
@@ -8,12 +8,17 @@ import styles from './Thread.module.css';
 
 export type HeadIcon = IconName | 'kage';
 
-export function ChatHead({ title, icon, sub, onDetails, tools, lead }: { title?: string | undefined; icon?: HeadIcon | undefined; sub?: ReactNode; onDetails?: (() => void) | undefined; tools?: ReactNode; lead?: ReactNode }) {
+function RenameField({ title, onDone }: { title: string; onDone: (typed?: string) => void }) {
+  const [value, setValue] = useState(title);
+  return <input className={styles.rename} aria-label="Chat name" enterKeyHint="done" value={value} autoFocus onFocus={event => event.target.select()} onChange={event => setValue(event.target.value)} onBlur={() => onDone(value)} onKeyDown={event => { if (event.nativeEvent.isComposing) return; if (event.key === 'Enter') onDone(value); if (event.key === 'Escape') onDone(); }} />;
+}
+
+export function ChatHead({ title, icon, sub, onDetails, tools, lead, onRenamed }: { onRenamed?: ((typed?: string) => void) | undefined; title?: string | undefined; icon?: HeadIcon | undefined; sub?: ReactNode; onDetails?: (() => void) | undefined; tools?: ReactNode; lead?: ReactNode }) {
   return (
     <header className={styles.head} data-head data-tauri-drag-region>
       <div className={styles.start}>{lead}</div>
       <div className={styles.center}>
-        {title && (onDetails
+        {title && (onRenamed ? <RenameField title={title} onDone={onRenamed} /> : onDetails
           ? <button type="button" className={styles.titleButton} onClick={onDetails} title={title} aria-label={`${title}, open details`}>{icon === 'kage' ? <KageAvatar size={22} /> : icon && <AccentIcon name={icon} />}<span className={styles.title}>{title}</span><Icon name="down" size={14} /></button>
           : <h1 className={styles.title} title={title}>{title}</h1>)}
         {sub && <span className={styles.sub}>{sub}</span>}

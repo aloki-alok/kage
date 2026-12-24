@@ -14,9 +14,6 @@
 .row[data-unread] .title { font-weight: 600; }
 .time[data-working] { font: 400 var(--t-sm)/16px var(--ui); }
 .row[aria-current] { background: var(--accent-wash); }
-.row[data-renaming] { grid-template-areas: "face title title"; align-items: center; }
-.row[data-renaming] > :first-child { grid-area: face; }
-.rename { grid-area: title; min-width: 0; height: 32px; padding: 0 var(--s-2); border: 0; border-radius: var(--r-sm); background: var(--bg); color: var(--text); font: 400 var(--t-chat) var(--ui); box-shadow: inset 0 0 0 1px var(--ring); outline: none; }
 .row:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
@@ -35,6 +32,19 @@
   font-variant-numeric: tabular-nums; box-shadow: 0 0 0 2px var(--side);
 }
 .tile[aria-current] .count { box-shadow: 0 0 0 2px var(--side); }
+
+.nudge { display: grid; grid-template-rows: minmax(0, 0fr); opacity: 0; transition: grid-template-rows var(--spring-ms) var(--spring), opacity 150ms var(--ease); }
+.nudge[data-open] { grid-template-rows: minmax(0, 1fr); opacity: 1; }
+.nudgeClip { min-height: 0; overflow: hidden; }
+.nudgeCard { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--s-3); row-gap: var(--s-3); margin: var(--s-1) 0 var(--s-2); padding: var(--s-3); border-radius: var(--r-md); background: var(--fill); transform: scale(0.8); transform-origin: calc(100% - 58px) 100%; transition: transform var(--spring-ms) var(--spring); }
+.nudge[data-open] .nudgeCard { transform: none; }
+.nudgeMark { display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--r-sm); background: var(--fill-strong); color: var(--orange-text); }
+.nudgeText b { font: 600 var(--t-body)/20px var(--ui); color: var(--text); }
+.nudgeText p { font: 400 var(--t-sm)/18px var(--ui); color: var(--text-2); text-wrap: pretty; }
+.nudgeActs { grid-column: 1 / -1; display: flex; gap: var(--s-2); }
+.phoneIcon { display: grid; animation: arrive var(--spring-ms) var(--spring) 120ms backwards; }
+@keyframes arrive { from { opacity: 0; transform: scale(0.6); } }
+@media (prefers-reduced-motion: reduce) { .nudge { transition: opacity 150ms; } .nudgeCard { transform: none; transition: none; } .phoneIcon { animation: none; } }
 
 .owner { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-1) 0 var(--s-1) var(--s-3); }
 .ownerText { flex: 1; min-width: 0; display: grid; }

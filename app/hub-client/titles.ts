@@ -18,3 +18,8 @@ export function titleOf(topic: string | undefined, place: string): string {
   const plain = topic === undefined ? '' : plainSlack(topic);
   return plain.length < SHORTEST_TITLE || STUB.test(plain) ? place : plain;
 }
+
+export function newTitle(typed: string, title: string): string | undefined {
+  const next = typed.trim();
+  return next && next !== title ? next : undefined;
+}

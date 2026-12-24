@@ -1,7 +1,7 @@
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { Icon } from './Icon.tsx';
 import { Tooltip } from './Tooltip.tsx';
-import { IconButton } from './Button.tsx';
+import { Button, IconButton } from './Button.tsx';
 import { AccentTile } from './Avatar.tsx';
 import type { Accent } from './accent.ts';
 import type { IconName } from './icons.ts';
@@ -9,15 +9,9 @@ import styles from './ListRow.module.css';
 
 export type ListRowData = { id: string; icon: IconName; accent: Accent; title: string; time: string; place: string; unread?: boolean; needs?: boolean; working?: boolean };
 
-type RowProps = { row: ListRowData; current?: boolean; renaming?: boolean; onRename?: (title: string) => void; onSelect: () => void };
+type RowProps = { row: ListRowData; current?: boolean; onSelect: () => void };
 
-function RenameField({ title, onRename }: { title: string; onRename: (title: string) => void }) {
-  const [value, setValue] = useState(title);
-  return <input className={styles.rename} aria-label="Chat name" value={value} autoFocus onChange={event => setValue(event.target.value)} onBlur={() => onRename(value)} onKeyDown={event => { if (event.key === 'Enter') onRename(value); if (event.key === 'Escape') onRename(title); }} />;
-}
-
-export function ListRow({ row, current = false, renaming = false, onRename, onSelect }: RowProps) {
-  if (renaming && onRename) return <div className={styles.row} data-accent={row.accent} data-renaming><AccentTile name={row.icon} size={36} /><RenameField title={row.title} onRename={onRename} /></div>;
+export function ListRow({ row, current = false, onSelect }: RowProps) {
   return (
     <Tooltip text={row.title} side="right">
       <button type="button" className={styles.row} data-accent={row.accent} aria-current={current || undefined} data-unread={row.unread || undefined} data-needs={row.needs || undefined} onClick={onSelect}>
@@ -42,11 +36,28 @@ export function HomeTile({ mark, name, word, accent, count, countLabel, current 
   );
 }
 
-export function OwnerRow({ name, note, onSettings }: { name: string; note?: string | undefined; onSettings: () => void }) {
+type OwnerProps = { name: string; note?: string | undefined; onSettings: () => void; onPhone?: (() => void) | undefined };
+
+export function OwnerRow({ name, note, onSettings, onPhone }: OwnerProps) {
   return (
     <div className={styles.owner}>
       <span className={styles.ownerText}><span className={styles.ownerName}>{name}</span>{note && <span className={styles.ownerNote}>{note}</span>}</span>
+      {onPhone && <span className={styles.phoneIcon}><IconButton label="Kage on your phone" onClick={onPhone}><Icon name="phone" size={18} /></IconButton></span>}
       <IconButton label="Settings (⌘,)" onClick={onSettings}><Icon name="gear" size={18} /></IconButton>
+    </div>
+  );
+}
+
+export function PhoneNudge({ open, onSetUp, onDismiss }: { open: boolean; onSetUp: () => void; onDismiss: () => void }) {
+  return (
+    <div className={styles.nudge} data-open={open || undefined} inert={!open}>
+      <div className={styles.nudgeClip}>
+        <section className={styles.nudgeCard} aria-label="Kage on your phone">
+          <span className={styles.nudgeMark}><Icon name="phone" size={20} /></span>
+          <div className={styles.nudgeText}><b>Take Kage with you</b><p>Chat, answer and talk from your phone.</p></div>
+          <div className={styles.nudgeActs}><Button size="sm" tone="primary" onClick={onSetUp}>Set up my phone</Button><Button size="sm" tone="ghost" onClick={onDismiss}>Not now</Button></div>
+        </section>
+      </div>
     </div>
   );
 }

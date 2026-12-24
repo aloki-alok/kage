@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { MenuEntry } from '../design/Menu.tsx';
 import { manage, manageVerbs, type ManageVerb } from '../hub-client/manage.ts';
+import { newTitle } from '../hub-client/titles.ts';
 import type { SideRow } from '../hub-client/sidebar.ts';
 import { chatIcon, lookMenu } from './chat-look.ts';
 import { writePref } from '../host/prefs.ts';
@@ -11,11 +12,18 @@ const DONE_VERB: Partial<Record<ManageVerb, string>> = { archive: 'Archived', de
 
 export type Toast = { id: string; text: string; action?: { label: string; onClick: () => void } };
 
+function useToasts() {
+  const [toasts, setToasts] = useState<Toast[]>([]);
+  const tell = useCallback((toast: Toast) => setToasts(list => [...list.slice(-2), toast]), []);
+  const dismiss = useCallback((id: string) => setToasts(list => list.filter(t => t.id !== id)), []);
+  return { toasts, tell, dismiss };
+}
+
 export function useManage() {
   const [available, setAvailable] = useState(true);
   const [renaming, setRenaming] = useState<string>();
   const [leaving, setLeaving] = useState<ReadonlySet<string>>(new Set());
-  const [toasts, setToasts] = useState<Toast[]>([]);
+  const { toasts, tell, dismiss } = useToasts();
   const [confirmingDelete, setConfirmingDelete] = useState<string>();
   const [, setMarkTick] = useState(0);
   useEffect(() => {
@@ -23,8 +31,6 @@ export function useManage() {
     const timer = setTimeout(() => setConfirmingDelete(undefined), 6000);
     return () => clearTimeout(timer);
   }, [confirmingDelete]);
-  const tell = useCallback((toast: Toast) => setToasts(list => [...list.slice(-2), toast]), []);
-  const dismiss = useCallback((id: string) => setToasts(list => list.filter(t => t.id !== id)), []);
 
   const run = useCallback(async (row: SideRow, verb: ManageVerb, title?: string) => {
     const hide = verb === 'archive' || verb === 'delete';
@@ -64,9 +70,10 @@ export function useManage() {
     return [...lookMenu(key, row.kind === 'main' ? undefined : chatIcon(row, key), () => setMarkTick(t => t + 1)), ...(verbs.length ? [{ kind: 'separator' } as const, ...verbs] : [])];
   }, [verbsFor]);
 
-  const rename = useCallback((row: SideRow, title: string) => {
+  const rename = useCallback((row: SideRow, typed = '') => {
     setRenaming(undefined);
-    if (title !== row.title) void run(row, 'rename', title);
+    const title = newTitle(typed, row.title);
+    if (title) void run(row, 'rename', title);
   }, [run]);
 
   return { available, renaming, leaving, toasts, dismiss, menuFor, rename, run };

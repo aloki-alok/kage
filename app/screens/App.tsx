@@ -269,7 +269,7 @@ export function App() {
   useSettingsShortcut(() => openSettings());
   useOrders(orders, { openPage: page => page === 'connectors' ? setView('connectors') : openSettings(page), showList: layout.show });
   const side = sideParts({
-    sidebar: sidebar ?? EMPTY, decisions: waits.length, complete: Boolean(sidebar) && complete, manage, onNew: newChat, ...(ready && settings.view.talk.on && !talk.view && !showWelcome && { onTalk: () => talk.start(MAIN_CHAT, 'the main chat') }), onSearch: () => setPaletteOpen(true),
+    sidebar: sidebar ?? EMPTY, decisions: waits.length, complete: Boolean(sidebar) && complete, onNew: newChat, ...(ready && settings.view.talk.on && !talk.view && !showWelcome && { onTalk: () => talk.start(MAIN_CHAT, 'the main chat') }), onSearch: () => setPaletteOpen(true),
     awayLabel: settings.view.away.on ? 'Away' : undefined, selected: view !== 'row' || !row ? undefined : rowId(row), onSelect: open,
     ownerName: settings.view.ownerName, onSettings: () => openSettings(), hidden: layout.hidden, onShow: () => layout.setHidden(false), onHide: () => layout.setHidden(true), edge: layout.edge,
   });

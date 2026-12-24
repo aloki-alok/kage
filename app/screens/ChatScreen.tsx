@@ -164,6 +164,7 @@ export function ChatScreen({ side, manage, row, sidebar, asks, cards, notes, nam
       sub={row.kind === 'needs' ? sub : undefined}
       onDetails={() => setDetailsOpen(true)}
       tools={more}
+      onRenamed={manage.renaming === row.key ? typed => manage.rename(row, typed) : undefined}
       composer={<>
         {troubleLine && <div className={styles.statusbar} role="alert">{troubleLine}{offline === HUB_DOWN && <StartKage onStarted={onStarted} />}</div>}
         {talkBar}
