@@ -11,7 +11,7 @@ import { Palette } from './Palette.tsx';
 import type { Page, Tab } from './phone-route.ts';
 import { phoneTabs } from './phone-tabs.ts';
 import { PhonePage, PhoneRoot, type PhoneHere } from './PhonePages.tsx';
-import type { Section } from './Settings.tsx';
+import type { Section } from './settings-sections.ts';
 import { useAlerts } from './useAlerts.ts';
 import type { AppData } from './useAppData.ts';
 import { useAppTalk } from './useAppTalk.tsx';
@@ -21,25 +21,25 @@ import { usePhoneChats } from './usePhoneChats.ts';
 import { usePhoneRoute } from './usePhoneRoute.ts';
 import { startedChat } from './useWelcome.ts';
 
-const pageKey = (page: Page) => (page.at === 'chat' ? page.id : page.at);
+const pageKey = (page: Page) => (page.at === 'chat' ? page.id : page.at === 'settings' ? `settings:${page.section}` : page.at);
 
 export function PhoneApp({ data }: { data: AppData }) {
   const { settings, sidebar, complete, inbox: { cards, notes }, waits, runner, manage, orders } = data;
   const { routes, spot, move } = usePhoneRoute();
   const chats = usePhoneChats(routes, spot.stack, sidebar, complete);
-  const [section, setSection] = useState<Section>('you');
   const [places] = useState(() => new Map<string, { top: number; atEnd: boolean }>());
   const [sheet, setSheet] = useState<'new' | 'search'>();
   const top = spot.stack.at(-1);
   const visible = top ? (top.at === 'chat' ? chats.rowFor(top.id) : undefined) : spot.tab === 'kage' ? sidebar?.pinned : undefined;
   const openTab = (tab: Tab) => { if (top) return; routes.tab(tab); };
-  const openSettings = (to: Section = 'you') => { setSection(to); routes.tab('settings'); };
+  const openSection = (section: Section) => routes.push({ at: 'settings', section });
+  const openSettings = (section?: Section) => { routes.tab('settings'); if (section) openSection(section); };
   const openConnectors = () => { routes.tab('settings'); routes.push({ at: 'connectors' }); };
   const { talkBar, floating, onTalk } = useAppTalk(data, { visible, showWelcome: false, open: chats.open, openVoice: () => openSettings('voice') });
   useAlerts(sidebar, complete, cards, notes, waits.length, settings.loaded && !settings.loadFailed && settings.view.notifications, runner, visible?.key ?? '');
   useChatOpener(sidebar, waits, chats.open);
   useOrders(orders, { openPage: page => (page === 'connectors' ? openConnectors() : openSettings(page)), showList: () => routes.tab('chats') });
-  const here: PhoneHere = { data, chats, section, onSection: setSection, onConnectors: openConnectors, onBack: routes.back, onNew: () => setSheet('new'), onSearch: () => setSheet('search'), talkBar, onTalk };
+  const here: PhoneHere = { data, chats, onSettingsSection: openSection, onConnectors: openConnectors, onBack: routes.back, onNew: () => setSheet('new'), onSearch: () => setSheet('search'), talkBar, onTalk };
   const bar = <TabBar tabs={phoneTabs(waits.length)} current={spot.tab} onSelect={openTab} />;
   const memory = useMemo(() => new Map<string, { key: string; places: typeof places }>(), [places]);
   const scoped = (key: string) => memory.get(key) ?? memory.set(key, { key, places }).get(key)!;

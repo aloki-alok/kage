@@ -163,3 +163,12 @@ test('a sheet that closes before its entry is written leaves no entry behind', (
   settle();
   assert.equal(depth(), 0);
 });
+
+test('a settings section is a page: it comes back after a reload, and an unknown one does not', () => {
+  const page: Page = { at: 'settings', section: 'voice' };
+  const { routes, entries } = setup();
+  routes.tab('settings');
+  routes.push(page);
+  assert.deepEqual(setup({ state: entries.at(-1) }).spot(), { tab: 'settings', stack: [page] });
+  assert.deepEqual(setup({ state: { kagePhone: { tab: 'settings', stack: [{ at: 'settings', section: 'nope' }] } } }).spot(), { tab: 'kage', stack: [] });
+});

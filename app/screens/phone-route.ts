@@ -1,7 +1,8 @@
 import { MAIN_ROW, rowId } from '../hub-client/sidebar.ts';
+import { isSection, type Section } from './settings-sections.ts';
 
 export type Tab = 'kage' | 'chats' | 'needs' | 'settings';
-export type Page = { at: 'chat'; id: string } | { at: 'connectors' };
+export type Page = { at: 'chat'; id: string } | { at: 'connectors' } | { at: 'settings'; section: Section };
 export type Spot = { tab: Tab; stack: readonly Page[] };
 export type Move = 'push' | 'pop' | 'none';
 export type PhoneNow = { spot: Spot; move: Move };
@@ -12,7 +13,7 @@ const TABS: Record<Tab, true> = { kage: true, chats: true, needs: true, settings
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 const isTab = (value: unknown): value is Tab => typeof value === 'string' && Object.hasOwn(TABS, value);
-const isPage = (value: unknown): value is Page => isObject(value) && (value.at === 'connectors' || (value.at === 'chat' && typeof value.id === 'string' && value.id !== ''));
+const isPage = (value: unknown): value is Page => isObject(value) && (value.at === 'connectors' || (value.at === 'settings' && isSection(value.section)) || (value.at === 'chat' && typeof value.id === 'string' && value.id !== ''));
 const toEntry = (spot: Spot) => ({ kagePhone: spot });
 const same = (a: Page | undefined, b: Page) => JSON.stringify(a) === JSON.stringify(b);
 

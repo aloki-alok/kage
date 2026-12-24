@@ -7,13 +7,14 @@ import { ChatScreen } from './ChatScreen.tsx';
 import { Connectors } from './Connectors.tsx';
 import { NeedsYou } from './NeedsYou.tsx';
 import type { Page, Tab } from './phone-route.ts';
-import { Settings, type Section } from './Settings.tsx';
+import type { Section } from './settings-sections.ts';
+import { SettingsList, SettingsPage } from './PhoneSettings.tsx';
 import { ChatListPage } from './SidebarNav.tsx';
 import { EMPTY, type AppData } from './useAppData.ts';
 import type { usePhoneChats } from './usePhoneChats.ts';
 
 export type PhoneHere = {
-  data: AppData; chats: ReturnType<typeof usePhoneChats>; section: Section; onSection: (section: Section) => void;
+  data: AppData; chats: ReturnType<typeof usePhoneChats>; onSettingsSection: (section: Section) => void;
   onConnectors: () => void; onBack: () => void; onNew: () => void; onSearch: () => void; talkBar: ReactNode; onTalk: ((key: string, title: string) => void) | undefined;
 };
 
@@ -36,7 +37,7 @@ export function PhoneRoot(props: PhoneHere & { tab: Tab }) {
   if (tab === 'kage') return <PhoneChat {...props} row={sidebar?.pinned} advance={chats.open} />;
   if (!ready) return <Starting data={data} />;
   if (tab === 'needs') return <NeedsYou side={PHONE_SIDE} sidebar={sidebar ?? EMPTY} asks={data.asks} cards={data.cards} onOpen={chats.open} />;
-  if (tab === 'settings') return <Settings section={props.section} onSection={props.onSection} talkUsed={data.talk.view?.used} side={PHONE_SIDE} talkBar={props.talkBar} settings={settings} runner={data.runner} checking={data.checking} onCheck={data.check} onConnectors={props.onConnectors} />;
+  if (tab === 'settings') return <SettingsList side={PHONE_SIDE} talkBar={props.talkBar} settings={settings} runner={data.runner} onOpen={props.onSettingsSection} onConnectors={props.onConnectors} />;
   return <ChatListPage sidebar={sidebar ?? EMPTY} decisions={waits.length} complete={Boolean(sidebar) && complete} onNew={props.onNew} onSearch={props.onSearch} onSelect={chats.open} />;
 }
 
@@ -44,6 +45,11 @@ export function PhonePage({ page, ...here }: PhoneHere & { page: Page }) {
   if (page.at === 'connectors') {
     if (!here.data.ready) return <Starting data={here.data} back={here.onBack} />;
     return <Connectors side={{ phone: { back: here.onBack } }} talkBar={here.talkBar} settings={here.data.settings} />;
+  }
+  if (page.at === 'settings') {
+    const { data } = here;
+    if (!data.ready) return <Starting data={data} back={here.onBack} />;
+    return <SettingsPage section={page.section} side={{ phone: { back: here.onBack } }} talkBar={here.talkBar} talkUsed={data.talk.view?.used} settings={data.settings} runner={data.runner} checking={data.checking} onCheck={data.check} />;
   }
   const row = here.chats.rowFor(page.id);
   return <PhoneChat key={row ? rowId(row) : page.id} {...here} row={row} back={here.onBack} advance={here.chats.swap} />;

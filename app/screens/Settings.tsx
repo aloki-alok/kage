@@ -1,5 +1,6 @@
 import { ComputerOnly } from './ComputerOnly.tsx';
 import { there } from '../hub-client/computer.ts';
+import { SECTIONS, type Section } from './settings-sections.ts';
 import { throughDoor } from '../hub-client/door.ts';
 import { ALERT_PREVIEWS, writePref } from '../host/prefs.ts';
 import { usePref, useTheme } from '../host/use-prefs.ts';
@@ -167,9 +168,9 @@ function AppearanceGroup() {
   );
 }
 
-type SettingsProps = { side: SideParts; talkBar?: ReactNode; section: Section; onSection: (next: Section) => void; talkUsed?: number | undefined; settings: SettingsState; runner: Runner; checking: boolean; onCheck: () => void; onWelcome?: (mode: 'preview' | 'review' | 'setup') => void; onConnectors?: () => void };
+export type SettingsProps = { side: SideParts; talkBar?: ReactNode; section: Section; onSection: (next: Section) => void; talkUsed?: number | undefined; settings: SettingsState; runner: Runner; checking: boolean; onCheck: () => void; onWelcome?: (mode: 'preview' | 'review' | 'setup') => void };
 
-export type Section = 'you' | 'kage' | 'work' | 'alerts' | 'voice' | 'look';
+export type { Section };
 
 function WelcomeGroup({ onWelcome }: { onWelcome: NonNullable<SettingsProps['onWelcome']> }) {
   return (
@@ -187,7 +188,7 @@ function WelcomeGroup({ onWelcome }: { onWelcome: NonNullable<SettingsProps['onW
   );
 }
 
-function SectionPage({ section, settings, runner, checking, onCheck, onWelcome, talkUsed }: Omit<SettingsProps, 'side' | 'talkBar' | 'onSection'>) {
+export function SectionPage({ section, settings, runner, checking, onCheck, onWelcome, talkUsed }: Omit<SettingsProps, 'side' | 'talkBar' | 'onSection'>) {
   const { view, saving, change, forget, retry } = settings, more = { options: view.options, onSaved: () => void retry() };
   switch (section) {
     case 'you': return <ComputerOnly><ProfileGroup key={`p:${view.ownerName}:${view.phone}`} view={view} change={change} saving={saving} /><FactsGroup view={view} forget={forget} /></ComputerOnly>;
@@ -199,31 +200,40 @@ function SectionPage({ section, settings, runner, checking, onCheck, onWelcome, 
   }
 }
 
-export function Settings({ side, talkBar, section, onSection, onConnectors, ...page }: SettingsProps) {
-  const { view, loaded, loadFailed, saving, savedNote, retry, why } = page.settings;
+export const claudeTrouble = (runner: Runner, view: SettingsView) => runner.state === 'failing' || view.signedIn === false;
+
+export function SettingsGate({ settings, children }: { settings: SettingsState; children: ReactNode }) {
+  const { loaded, loadFailed, retry, why } = settings;
+  return (
+    <>
+      {why && <Banner>{why}</Banner>}
+      {!loaded && <Skeleton lines={[60, 80, 70]} />}
+      {loaded && loadFailed && <Banner>Could not load your settings. Nothing was changed. <Button size="small" onClick={() => void retry()}>Try again</Button></Banner>}
+      {loaded && !loadFailed && children}
+    </>
+  );
+}
+
+export const SavedNote = ({ settings }: { settings: SettingsState }) => <p aria-live="polite" className={styles.saved}>{settings.saving ? 'Saving…' : settings.savedNote}</p>;
+
+export function Settings({ side, talkBar, section, onSection, ...page }: SettingsProps) {
+  const { view } = page.settings;
   const [byKeys, setByKeys] = useState(false), [way, setWay] = useState<'on' | 'back'>('on');
   const top = useRef<HTMLDivElement>(null);
-  const claudeTrouble = page.runner.state === 'failing' || view.signedIn === false;
-  const tabs = [{ id: 'you', label: 'You' }, { id: 'kage', label: 'Kage', count: claudeTrouble ? 1 : 0 }, { id: 'work', label: 'Work' }, { id: 'alerts', label: 'Alerts' }, { id: 'voice', label: 'Voice' }, { id: 'look', label: 'Look' }] as const;
+  const tabs = SECTIONS.map(t => ({ id: t.id, label: t.label, count: t.id === 'kage' && claudeTrouble(page.runner, view) ? 1 : 0 }));
   const show = (next: Section, keys: boolean) => { const at = (id: Section) => tabs.findIndex(t => t.id === id); setWay(at(next) < at(section) ? 'back' : 'on'); onSection(next); setByKeys(keys); top.current?.closest('[data-scroller]')?.scrollTo({ top: 0 }); };
   return (
     <Shell side={side} title="Settings" sub={`${view.kageName} on ${there('this Mac')}`} composer={talkBar}>
       <FormPage>
-        {why && <Banner>{why}</Banner>}
-        {onConnectors && <div><Button tone="outline" onClick={onConnectors}>Open connectors</Button></div>}
-        {!loaded && <Skeleton lines={[60, 80, 70]} />}
-        {loaded && loadFailed && <Banner>Could not load your settings. Nothing was changed. <Button size="small" onClick={() => void retry()}>Try again</Button></Banner>}
-        {loaded && !loadFailed && (
-          <>
-            <div ref={top} className={styles.tabBar}>
-              <Tabs label="Settings sections" tabs={tabs} current={section} onChange={show} focused={byKeys} />
-              <p aria-live="polite" className={styles.saved}>{saving ? 'Saving…' : savedNote}</p>
-            </div>
-            <div key={section} role="tabpanel" aria-label={tabs.find(t => t.id === section)?.label} className={styles.pane} data-way={way}>
-              <SectionPage section={section} {...page} />
-            </div>
-          </>
-        )}
+        <SettingsGate settings={page.settings}>
+          <div ref={top} className={styles.tabBar}>
+            <Tabs label="Settings sections" tabs={tabs} current={section} onChange={show} focused={byKeys} />
+            <SavedNote settings={page.settings} />
+          </div>
+          <div key={section} role="tabpanel" aria-label={tabs.find(t => t.id === section)?.label} className={styles.pane} data-way={way}>
+            <SectionPage section={section} {...page} />
+          </div>
+        </SettingsGate>
       </FormPage>
     </Shell>
   );
