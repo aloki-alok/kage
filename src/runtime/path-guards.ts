@@ -8,6 +8,7 @@ const CONFIG_TOOLS = new Set(['Read', 'Grep', 'Glob', 'Edit', 'MultiEdit', 'Writ
 const CONFIG_WRITES = new Set(['Edit', 'MultiEdit', 'Write', 'NotebookEdit'])
 const NOT_PATHS = new Set(['content', 'old_string', 'new_string', 'new_source', 'description', 'edits'])
 const TOKEN_FILE = /^(?:secrets\.json|owner\.key[\w.-]*|env[\w.-]*|session\.env[\w.-]*|waha)$/
+const PHONE_FILE = /^phones\.[\w.]*$/
 const SIGNING_FILE = /^screen(?:\/signing|\/?$)/ 
 export function configRefusal(tool: string, input: Record<string, unknown>, sender: string | undefined, envFile: string, home = process.env.HOME ?? ''): string | undefined {
   if (!CONFIG_TOOLS.has(tool)) return
@@ -22,7 +23,7 @@ export function configRefusal(tool: string, input: Record<string, unknown>, send
     const first = (r: string) => r.split('/')[0]!
     const closed = `Kage's token files (secrets.json and the env files) are closed to every session, the owner's too. Kage's own tools post as Kage, so no session needs a token. Use the reply or message_people tool.`
     if (tool === 'Bash') return at.some(r => !/^(?:files|memory)\//.test(r)) ? closed : undefined
-    if (CONFIG_WRITES.has(tool)) return at.some(r => first(r) === 'config.json' || TOKEN_FILE.test(first(r)) || SIGNING_FILE.test(r)) ? CLOSED_WRITE : undefined
+    if (CONFIG_WRITES.has(tool)) return at.some(r => first(r) === 'config.json' || PHONE_FILE.test(first(r)) || TOKEN_FILE.test(first(r)) || SIGNING_FILE.test(r)) ? CLOSED_WRITE : undefined
     return at.some(r => r === '' || r === '.' || /[*?[{]/.test(r) || TOKEN_FILE.test(first(r)) || SIGNING_FILE.test(r)) ? closed : undefined
   }
   if (!at.some(r => !/^(?:files|memory)(?:\/|$)/.test(r))) return
@@ -46,7 +47,7 @@ function secretCommandRefusal(tool: string, input: Record<string, unknown>, envF
 }
 const CONFIG_NAMES = ['session.env', 'telemetry-id', 'kagelets', 'job-state', 'config.json*', 'crons-import.json*', 'waha', 'screen', 'threads.json*', 'afk.json*', 'github-threads.json*', 'mail-threads.json*',
   'kage.db*', 'hub.lock', 'hub.log*', 'router.sock', 'ssm.sock', 'keys.sock', '.archive', 'updated-from', 'browser-seen', 'wa-notes', 'retro-sent', 'dream-sent', 'daily-sent', 'crash-dm-at',
-  'config-unknown-told', 'boots', 'held', 'sender', 'ledgers', 'last-seen', 'claude-token-saved*']
+  'config-unknown-told', 'phones.json*', 'phones.on*', 'boots', 'held', 'sender', 'ledgers', 'last-seen', 'claude-token-saved*']
 export function protectConfig(envFile: string, codeDir: string, home = process.env.HOME ?? '', sandbox: boolean | 'kagelet' = false) {
   const dirs = [...new Set([dirname(envFile), realish(dirname(envFile))])]
   const tokens = dirs.flatMap(d => [`${d}/secrets.json*`, `${d}/owner.key*`, `${d}/env*`, `${d}/session.env*`, `${d}/waha/.env*`])
@@ -55,7 +56,7 @@ export function protectConfig(envFile: string, codeDir: string, home = process.e
     ...(() => { try { return readdirSync(d) } catch { return [] } })().filter(n => !kept.has(n))])].map(n => `${d}/${n}`))
   const deny = (f: string) => [`Edit(/${f})`]
   const logins = [`${home}/Library/LaunchAgents`, `${home}/.config/systemd`]
-  const permissions = { deny: [...dirs.flatMap(d => [`Read(/${d}/secrets.json)`, `Read(/${d}/owner.key)`, `Read(/${d}/env*)`, `Read(/${d}/session.env)`, `Read(/${d}/waha/.env)`, ...['secrets.json', 'owner.key', 'env*', 'config.json', 'session.env', 'waha/.env'].flatMap(f => deny(`${d}/${f}`))]),
+  const permissions = { deny: [...dirs.flatMap(d => [`Read(/${d}/secrets.json)`, `Read(/${d}/owner.key)`, `Read(/${d}/env*)`, `Read(/${d}/session.env)`, `Read(/${d}/waha/.env)`, ...['secrets.json', 'owner.key', 'env*', 'config.json', 'session.env', 'waha/.env', 'phones.json', 'phones.on'].flatMap(f => deny(`${d}/${f}`))]),
     ...sandbox === 'kagelet' ? [...new Set([codeDir, realish(codeDir), ...logins])].flatMap(d => deny(`${d}/**`)) : []] }
   if (!sandbox) return { permissions }
   return {

@@ -418,3 +418,14 @@ describe("a session's shell cannot run a kage command that acts as the owner", (
     for (const c of ['kage status', 'kage list', 'kage person list', 'kage kagelet list', 'kage kagelet logs triage', 'kage thread follow', 'kage waiting list', 'kage schedule list', 'kage schedule view ab12', 'kage schedules', 'kage logs 200', 'kage stats 7', 'kage cost', 'kage doctor', 'kage help tell', 'kage trust list', 'node ~/kage/src/cli/trust.ts list', 'git commit -m "kage tell is owner only"', 'grep -rn "kage stop" docs']) yes(c)
   })
 })
+
+test('no session may write the list of paired phones, so only a person at the computer can add one', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kage-phone-guard-'))
+  for (const name of ['phones.json', 'phones.json.new', 'phones.on']) for (const tool of ['Write', 'Edit', 'MultiEdit', 'NotebookEdit'])
+    assert.match(configRefusal(tool, { file_path: `${dir}/${name}` }, 'owner', `${dir}/env`, '/home/o') ?? '', /closed/, `${tool} ${name}`)
+  const rules = protectConfig(`${dir}/env`, dir, '/home/o', true)
+  for (const name of ['phones.json', 'phones.on']) {
+    assert.ok(rules.permissions.deny.includes(`Edit(/${dir}/${name})`), name)
+    assert.ok(rules.sandbox?.filesystem.denyWrite.includes(`${dir}/${name}*`), name)
+  }
+})
