@@ -1,15 +1,15 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { knock, phoneComputer, PHONE_HTTPS_PORT } from '../phone-knock.ts'
+import { knock, phoneComputer, PHONE_HTTPS_PORT, sameAccount } from '../phone-knock.ts'
 
 const status = (self: object = {}, login = 'owner@example.com') => ({
-  BackendState: 'Running',
-  Self: { DNSName: 'box.tail0000.ts.net.', UserID: 7, ...self },
+  BackendState: 'Running', TUN: true,
+  Self: { DNSName: 'box.tail0000.ts.net.', UserID: 7, TailscaleIPs: ['100.64.0.1', 'fd7a:115c:a1e0::1'], ...self },
   User: { 7: { LoginName: login } },
 })
 const computer = phoneComputer(status())
 const HOST = 'box.tail0000.ts.net:8444'
-const headers = (more: Record<string, string | string[] | undefined> = {}) => ({ host: HOST, 'tailscale-user-login': 'owner@example.com', origin: `https://${HOST}`, ...more })
+const headers = (more: Record<string, string | string[] | undefined> = {}) => ({ host: HOST, 'x-forwarded-for': '100.64.0.2', 'tailscale-user-login': 'owner@example.com', origin: `https://${HOST}`, ...more })
 const why = (got: ReturnType<typeof knock>) => got.ok ? 'in' : got.reason
 const get = (more?: Record<string, string | string[] | undefined>, on = computer) => why(knock({ method: 'GET', headers: headers({ origin: undefined, ...more }) }, on))
 const post = (more?: Record<string, string | string[] | undefined>, on = computer) => why(knock({ method: 'POST', headers: headers(more) }, on))
@@ -72,6 +72,24 @@ test('every refusal has a plain sentence to show and a status', () => {
 })
 
 test('a user id too big for a JavaScript number still finds its owner', () => {
-  const reported: unknown = JSON.parse('{"BackendState":"Running","Self":{"DNSName":"box.tail0000.ts.net.","UserID":9007199254740993},"User":{"9007199254740993":{"LoginName":"owner@example.com"}}}')
-  assert.deepEqual(phoneComputer(reported), { name: 'box.tail0000.ts.net', login: 'owner@example.com' })
+  const reported: unknown = JSON.parse('{"BackendState":"Running","TUN":true,"Self":{"DNSName":"box.tail0000.ts.net.","UserID":9007199254740993,"TailscaleIPs":["100.64.0.1"]},"User":{"9007199254740993":{"LoginName":"owner@example.com"}}}')
+  assert.deepEqual(phoneComputer(reported), { id: Number('9007199254740993'), name: 'box.tail0000.ts.net', login: 'owner@example.com', addresses: ['100.64.0.1'], userspace: false })
+})
+
+test('a request that began on this computer, or does not say where it began, is refused', () => {
+  for (const from of ['100.64.0.1', 'fd7a:115c:a1e0::1', '', undefined, ['100.64.0.2']]) assert.equal(get({ 'x-forwarded-for': from }), 'this-computer', String(from))
+  assert.equal(phoneComputer(status({ TailscaleIPs: [] })).hasOwnProperty('reason'), true)
+})
+
+test('a computer whose Tailscale has no network device refuses everyone', () => {
+  for (const TUN of [false, undefined]) assert.equal(get({}, phoneComputer({ ...status(), TUN })), 'userspace')
+})
+
+test('an account is its Tailscale user id with its login: a tailnet rename keeps it, another login or tailnet does not', () => {
+  const made = { id: 7, login: 'owner@example.com', name: 'box.tail1.ts.net' }
+  assert.equal(sameAccount(made, { ...made, name: 'box.fancy-name.ts.net' }), true)
+  assert.equal(sameAccount(made, { id: 8, login: 'friend@example.com', name: made.name }), false)
+  assert.equal(sameAccount(made, { ...made, id: 9 }), false)
+  assert.equal(sameAccount(made, { ...made, login: 'friend@example.com' }), false)
+  assert.equal(sameAccount({ id: 0, login: '', name: '' }, made), true)
 })

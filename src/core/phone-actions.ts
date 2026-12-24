@@ -33,7 +33,7 @@ export const PHONE_TALK: Record<TalkStep, boolean> = { start: true, turn: true, 
 export const PHONE_ROUTES: Record<AppRoute['kind'], boolean> = {
   ping: true, ask: true, events: true, act: true, chat: true, cards: true, notes: true, kagelet: true, people: true, facts: false,
   settings: true, file: true, saved: true, upload: true, talk: true,
-  refuse: false, run: false, mint: false, stop: false, open: false, oauth: false,
+  refuse: false, run: false, mint: false, stop: false, open: false, oauth: false, phone: false,
 }
 
 const fits = (allowed: Allowed, fields: Fields) => Object.entries(fields).every(([name, value]) => {

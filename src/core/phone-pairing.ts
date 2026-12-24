@@ -117,7 +117,7 @@ export function pairingStep(before: Pairing, event: Event, now: number): { pairi
     case 'ask': return ask(pairing, event)
     case 'allow': return allow(pairing, event.typed)
     case 'refuse': {
-      const request = waitingIn(pairing).find(r => r.id === event.id)
+      const request = pairing.requests.find(r => r.id === event.id && (r.status === 'waiting' || r.status === 'allowed'))
       return say(request ? settle(pairing, request, { status: 'refused' }) : pairing, 'done')
     }
     case 'claim': return claim(pairing, event)

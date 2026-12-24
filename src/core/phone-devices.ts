@@ -7,7 +7,7 @@ const HEX_16 = /^[0-9a-f]{16}$/
 const HEX_64 = /^[0-9a-f]{64}$/
 
 const time = z.number().int().nonnegative()
-const device = z.strictObject({ id: z.string().regex(HEX_16), name: z.string().min(1).max(NAME_MOST + 8), tokenHash: z.string().regex(HEX_64), addedAt: time, seenAt: time })
+const device = z.strictObject({ id: z.string().regex(HEX_16), name: z.string().min(1).max(NAME_MOST + 8), tokenHash: z.string().regex(HEX_64), addedAt: time, seenAt: time, host: z.string().optional() })
 const unrepeated = (devices: Device[]) => (['id', 'name', 'tokenHash'] as const).every(field => new Set(devices.map(d => d[field])).size === devices.length)
 const stored = z.strictObject({ version: z.literal(1), devices: z.array(device).refine(unrepeated) })
 
