@@ -11,6 +11,7 @@ import type { SessionReport } from '../../src/runtime/tools/report-tools.ts'
 import { sdkSessions, type Sdk } from '../../src/runtime/sdk-sessions.ts'
 import { openStore } from '../../src/runtime/store.ts'
 import { openLedgers } from '../../src/runtime/ledger.ts'
+import { answeredAsk } from '../../src/core/ledgers.ts'
 import type { ToSession } from '../../src/runtime/protocol.ts'
 import { refuseLiveConfig } from '../harness.ts'
 import { fixtureText, type Evidence, type Expect, type Generated } from './grade.ts'
@@ -84,6 +85,12 @@ const standInReport = (ev: Evidence): SessionReport => ({
   find: async () => undefined, comment: async () => {},
 })
 
+function startTask(ev: Evidence, ledgers: ReturnType<typeof openLedgers>, byOwner: boolean) {
+  ev.asks = []
+  const answered = byOwner && answeredAsk({ meta: { channel: CHANNEL, thread_ts: THREAD } }, ledgers.text('waiting'))
+  if (answered) ledgers.add('waiting', ['answered', answered])
+}
+
 async function runIn(c: Case, o: { code: string; claude: string; timeoutMs: number; trace?: string }, work: string, config: string): Promise<Evidence> {
   const fixture = writeFixture(work, c.files)
   const ev: Evidence = { replies: [], asks: [], tools: [], cards: [], settings: [], jobs: [], files: {}, commands: {}, turns: [], fixture, filed: [] }
@@ -125,7 +132,7 @@ async function runIn(c: Case, o: { code: string; claude: string; timeoutMs: numb
     store.seen(KEY, { connector: 'slack', chat: CHANNEL, thread: THREAD, kind: 'channel' }, '#eval', Date.now())
     for (const t of c.tasks) {
       ownerTurn = t.from === 'owner'
-      ev.asks = []
+      startTask(ev, ledgers, ownerTurn)
       const body = {
         content: taskContent(t),
         meta: { channel: CHANNEL, thread_ts: THREAD, place: '#eval', permalink: '' }, origin: { channel: CHANNEL, ts: THREAD },

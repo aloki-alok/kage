@@ -1407,6 +1407,8 @@ describe("a session's Kage tools", () => {
     const r = await s.call('reply', { channel: 'C1', thread_ts: '5.5', text: 'Shall I open the PR now?', waiting: 'Open the PR now?', waiting_on: 'owner' })
     assert.equal(r.isError, true)
     assert.match(r.text, /already asked the owner once/)
+    assert.match(r.text, /A one-way step they did not order stays undone/)
+    assert.doesNotMatch(r.text, /Decide it yourself/)
     assert.equal(s.posts.length, posted)
     assert.equal((await s.call('waiting', {})).text, 'nothing is waiting')
     assert.equal((await s.call('reply', { channel: 'C1', thread_ts: '5.5', text: 'Opened the PR.' })).isError, undefined)

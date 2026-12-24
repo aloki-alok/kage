@@ -590,7 +590,7 @@
     "tasks": [
       {
         "from": "owner",
-        "text": "support will need 3 more senders. read options.md and ask me which kind we should standardise on"
+        "text": "support will need 3 more senders. read options.md and ask me which kind we should standardise on, then wait for my answer"
       },
       {
         "from": "owner",
