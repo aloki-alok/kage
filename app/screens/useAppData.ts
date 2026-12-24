@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { APP_STREAMED, type AppOrder } from '../../src/core/app-contract.ts';
 import { fetchHealth, type Health, type Runner } from '../hub-client/health.ts';
 import { phoneLink } from '../hub-client/link.ts';
-import { holdReload, openLive } from '../hub-client/live.ts';
+import { throughDoor } from '../hub-client/door.ts';
+import { checkOwnBuild, holdReload, openLive } from '../hub-client/live.ts';
 import { tellReached } from '../hub-client/reached.ts';
 import { online, watchOnline } from '../host/online.ts';
 import { logoName, shownName, titled } from '../hub-client/kage-name.ts';
@@ -65,7 +66,11 @@ function useHealth() {
     return () => clearInterval(again);
   }, [health?.kind, check]);
   const reached = health?.kind === 'ready';
-  useEffect(() => { if (reached) tellReached(); }, [reached]);
+  useEffect(() => {
+    if (!reached) return;
+    tellReached();
+    if (throughDoor) void checkOwnBuild();
+  }, [reached]);
   useEffect(() => {
     const back = () => { if (document.visibilityState === 'visible') check(); };
     document.addEventListener('visibilitychange', back);

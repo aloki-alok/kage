@@ -118,13 +118,14 @@ test('on a phone the Kage chat shows only what Kage asked there, and the compute
 const dismiss = { by: 'dismiss' } as const;
 
 function setupHeld() {
-  const sent: string[] = [], timers: (() => void)[] = [];
+  const sent: string[] = [], gone: string[] = [], timers: (() => void)[] = [];
   let reply: ActResult = { ok: true };
   const store = createAnswers({
     act: async (action, fields) => { sent.push(`${action}:${String(fields.action)}`); return reply; },
+    dismissed: id => { gone.push(id); },
     later: run => { timers.push(run); return () => { timers.splice(timers.indexOf(run), 1); }; },
   });
-  return { store, sent, timers, refuse: (why: string) => { reply = { ok: false, why }; } };
+  return { store, sent, gone, timers, refuse: (why: string) => { reply = { ok: false, why }; } };
 }
 
 test('a dismissed question goes away at once, and undo brings it back with nothing sent', async () => {
@@ -166,4 +167,24 @@ test('a dismissal Kage refused brings the question back with the reason', async 
   await new Promise(done => setImmediate(done));
   assert.deepEqual(store.open([ask('a')]).map(w => w.id), ['a']);
   assert.deepEqual(store.tried().a, { problem: 'Kage is busy' });
+});
+
+test('words typed under a dismissed question are let go only once Kage took the dismissal', async () => {
+  const kept = setupHeld();
+  await kept.store.send(ask('a'), dismiss, 'chat:a');
+  assert.equal(kept.store.holding(), true);
+  assert.deepEqual(kept.gone, []);
+  kept.store.undo('a');
+  assert.equal(kept.store.holding(), false);
+  assert.deepEqual(kept.gone, []);
+  await kept.store.send(ask('a'), dismiss, 'chat:a');
+  kept.store.flush();
+  await new Promise(done => setImmediate(done));
+  assert.deepEqual(kept.gone, ['a']);
+  const refused = setupHeld();
+  refused.refuse('Kage is busy');
+  await refused.store.send(ask('a'), dismiss, 'chat:a');
+  refused.store.flush();
+  await new Promise(done => setImmediate(done));
+  assert.deepEqual(refused.gone, []);
 });

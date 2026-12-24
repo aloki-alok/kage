@@ -1,5 +1,6 @@
 import { APP_STREAMED } from '../../src/core/app-contract.ts';
-import { buildWatch, pageBusy } from './new-build.ts';
+import { fetchText } from './fetch.ts';
+import { buildWatch, entryOf, pageBusy } from './new-build.ts';
 import { keepStream, type StreamEvents } from './stream-keeper.ts';
 
 function parsed(data: string): unknown {
@@ -20,7 +21,13 @@ export function troubleOf(answer: unknown): string | undefined {
 
 const LOST = 'The live connection to Kage closed';
 const TICK_MS = 1_000;
-const offerBuild = buildWatch({ busy: () => pageBusy(document), reload: () => location.reload() });
+let stale = false;
+const offerBuild = buildWatch({ busy: () => pageBusy(document), stale: () => stale, reload: () => location.reload() });
+
+export async function checkOwnBuild() {
+  const mine = entryOf(document.documentElement.outerHTML), served = entryOf(await fetchText('/') ?? '');
+  stale = mine !== undefined && served !== undefined && mine !== served;
+}
 
 export { holdReload, holdReloadWhile } from './new-build.ts';
 

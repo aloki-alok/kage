@@ -56,7 +56,7 @@ function onceReached(entries: Entries): Entries {
   return next.size === entries.size ? entries : next;
 }
 
-export function createAnswers({ act, later }: { act: Act; later?: Parameters<typeof heldBack>[0] }) {
+export function createAnswers({ act, later, dismissed }: { act: Act; later?: Parameters<typeof heldBack>[0]; dismissed?: (id: string) => void }) {
   let entries: Entries = new Map();
   const asked = new Map<string, { question: string; chat: string }>(), watchers = new Set<() => void>();
 
@@ -79,7 +79,7 @@ export function createAnswers({ act, later }: { act: Act; later?: Parameters<typ
   function dismiss(w: Wait, choice: Choice, chat: string): ActResult {
     const gone = { state: 'answered', label: doneWords(w, choice, {}), chat, listed: true } as const;
     put(w.id, { ...gone, undo: true });
-    held.hold(w.id, () => { put(w.id, gone); void ask(w, choice); });
+    held.hold(w.id, () => { put(w.id, gone); void ask(w, choice).then(reply => { if (reply.ok) dismissed?.(w.id); }); });
     return { ok: true };
   }
 
@@ -102,6 +102,7 @@ export function createAnswers({ act, later }: { act: Act; later?: Parameters<typ
     reached: () => publish(onceReached(entries)),
     undo: (id: string) => { if (held.drop(id)) publish(without(entries, id)); },
     flush: held.flush,
+    holding: held.any,
     settle,
     watch: (heard: () => void) => { watchers.add(heard); return () => { watchers.delete(heard); }; },
     snapshot: () => entries,

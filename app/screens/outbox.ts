@@ -4,7 +4,7 @@ import type { ActResult } from '../hub-client/chat.ts';
 import type { UploadRead } from '../hub-client/upload.ts';
 
 export type Pending = { text: string; session?: string | undefined; askedAt: number; held?: true; sending?: true };
-export type Outgoing = { draft: string; held: Held; problem?: string | undefined; unreached?: true | undefined; pending?: Pending | undefined };
+export type Outgoing = { draft: string; held: Held; problem?: string | undefined; unreached?: true | undefined; failed?: true | undefined; pending?: Pending | undefined };
 type Context = { asked: number; session: string | undefined };
 export type Seen = { session: string | undefined; asked: number };
 export type Started = { key: string; held?: true };
@@ -45,7 +45,10 @@ function outgoingStore({ load, save }: Pick<Ways, 'load' | 'save'>) {
     for (const [key, chat] of chats) if (chat.unreached) change(key, { problem: undefined, unreached: undefined });
   }
   const holdsFiles = () => [...chats.values()].some(chat => chat.held.files.length > 0);
-  const unsent = (key: string) => chats.get(key)?.problem !== undefined;
+  function unsent(key: string) {
+    const chat = chats.get(key);
+    return chat?.failed === true && (chat.draft.trim() !== '' || chat.held.files.length > 0);
+  }
   return { of, change, write, hold, watch, holdsFiles, reached, unsent };
 }
 
@@ -59,7 +62,7 @@ export function createOutbox({ most, upload, act, ...disk }: Ways) {
       const up = await upload(key, file, done => hold(key, held => markUpload(held, index, done)));
       if ('why' in up) {
         hold(key, held => lockFiles(markUpload(held, index, 'failed'), false));
-        change(key, { problem: `Could not attach ${file.name}. ${up.why}` });
+        change(key, { problem: `Could not attach ${file.name}. ${up.why}`, failed: true });
         return undefined;
       }
       hold(key, held => markSaved(held, index, up.ref));
@@ -77,13 +80,13 @@ export function createOutbox({ most, upload, act, ...disk }: Ways) {
     const files = own ? held.files.length : 0;
     if (held.sending || (!text && !files)) return undefined;
     const words = files ? undefined : { text, session, askedAt: asked };
-    change(key, { held: lockFiles(held, true), problem: undefined, unreached: undefined, ...(words && { pending: { ...words, sending: true }, ...(own && { draft: '' }) }) });
+    change(key, { held: lockFiles(held, true), problem: undefined, unreached: undefined, failed: undefined, ...(words && { pending: { ...words, sending: true }, ...(own && { draft: '' }) }) });
     const refs = own ? await uploadAll(key) : [];
     if (!refs) return undefined;
     const r = await act(isSlackThreadKey(key) ? 'discuss' : 'tell', { key, text, ...(refs.length && { refs }) });
     if (!r.ok) {
       hold(key, now => lockFiles(now, false));
-      change(key, { problem: r.why, unreached: r.unreached, ...(words && { pending: earlier }) });
+      change(key, { problem: r.why, unreached: r.unreached, failed: true, ...(words && { pending: earlier }) });
       if (words) giveBack(key, readyMade ?? raw);
       return undefined;
     }

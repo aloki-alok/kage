@@ -5,7 +5,7 @@ export async function keepShell() {
   try {
     await navigator.serviceWorker.register('/sw.js');
     const { active } = await navigator.serviceWorker.ready;
-    active?.postMessage({ assets: loadedAssets() });
+    active?.postMessage({ keep: loadedAssets() });
   } catch (error) {
     console.error('Kage could not keep itself for offline use', error);
   }

@@ -195,6 +195,11 @@ test('a chat whose message did not go says so from the list, until it is sent', 
   await box.send('a', context);
   assert.equal(box.unsent('a'), true);
   assert.equal(box.unsent('b'), false);
-  box.setProblem('a', undefined);
+  box.reached();
+  assert.equal(box.unsent('a'), true);
+  box.write('a', '');
   assert.equal(box.unsent('a'), false);
+  box.write('b', 'Half a thought');
+  box.setProblem('b', 'Could not stop.');
+  assert.equal(box.unsent('b'), false);
 });

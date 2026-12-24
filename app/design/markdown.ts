@@ -138,7 +138,10 @@ export function markdownBlocks(source: string): Block[] {
         const nested = innerList(lines, i, base + 1), at = last.items.length - 1;
         last.inner = Object.assign([...last.inner ?? []], { [at]: [...last.inner?.[at] ?? [], ...nested.blocks] });
         i = nested.end;
-      } else if (last?.kind === 'list' && last.ordered === ordered) last.items.push(spans);
+      } else if (last?.kind === 'list' && last.ordered === ordered) {
+        base = indentOf(line);
+        last.items.push(spans);
+      }
       else {
         base = indentOf(line);
         out.push({ kind: 'list', ordered, start: ordered ? Number(item[1]) : 1, items: [spans] });

@@ -179,3 +179,10 @@ test('a bullet under a numbered step stays inside that step, and the numbers go 
   assert.equal(list.items.length, 3)
   assert.deepEqual(list.inner?.[1], [{ kind: 'list', ordered: false, start: 1, items: [[{ kind: 'text', text: 'Only above 200 calls' }]] }])
 })
+
+test('a bullet nests under the bullet above it, even when the list starts indented', () => {
+  const [list] = markdownBlocks('  - a\n- b\n  - c')
+  assert.ok(list?.kind === 'list')
+  assert.equal(list.items.length, 2)
+  assert.equal(list.inner?.[1]?.length, 1)
+})

@@ -14,6 +14,7 @@ export function heldBack(later: Later = afterUndo) {
   return {
     hold(id: string, run: () => void) { held.set(id, { run, cancel: later(() => take(id)?.run()) }); },
     drop: (id: string) => take(id) !== undefined,
+    any: () => held.size > 0,
     flush() { for (const id of [...held.keys()]) take(id)?.run(); },
   };
 }
