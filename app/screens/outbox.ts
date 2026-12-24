@@ -35,11 +35,12 @@ function outgoingStore({ load, save }: Pick<Ways, 'load' | 'save'>) {
   }
   const hold = (key: string, next: (held: Held) => Held) => change(key, { held: next(of(key).held) });
   const watch = (heard: () => void) => { watchers.add(heard); return () => { watchers.delete(heard); }; };
-  return { of, change, write, hold, watch };
+  const holdsFiles = () => [...chats.values()].some(chat => chat.held.files.length > 0);
+  return { of, change, write, hold, watch, holdsFiles };
 }
 
 export function createOutbox({ most, upload, act, ...disk }: Ways) {
-  const { of, change, write, hold, watch } = outgoingStore(disk);
+  const { of, change, write, hold, watch, holdsFiles } = outgoingStore(disk);
 
   async function uploadAll(key: string): Promise<string[] | undefined> {
     for (const [index, file] of of(key).held.files.entries()) {
@@ -75,7 +76,7 @@ export function createOutbox({ most, upload, act, ...disk }: Ways) {
   }
 
   return {
-    of, write, send, watch,
+    of, write, send, watch, holdsFiles,
     addFiles: (key: string, files: File[]) => hold(key, held => addFiles(held, files, most)),
     removeFile: (key: string, index: number) => hold(key, held => removeFile(held, index)),
     setProblem: (key: string, problem: string | undefined) => change(key, { problem }),

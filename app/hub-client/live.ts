@@ -22,7 +22,7 @@ const LOST = 'The live connection to Kage closed';
 const TICK_MS = 1_000;
 const offerBuild = buildWatch({ busy: () => pageBusy(document), reload: () => location.reload() });
 
-export { holdReload } from './new-build.ts';
+export { holdReload, holdReloadWhile } from './new-build.ts';
 
 function connect(onAnswer: (answer: unknown) => void, onTrouble: (why: string) => void, on: StreamEvents) {
   const source = new EventSource('/api/events');

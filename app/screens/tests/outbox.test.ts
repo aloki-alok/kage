@@ -99,3 +99,13 @@ test('a saved draft comes back, words typed while sending are kept, and a watche
   box.write('a', 'x');
   assert.equal(heard, before);
 });
+
+test('files not sent yet are known in any chat, until they are sent or removed', async () => {
+  const { box } = setup();
+  assert.equal(box.holdsFiles(), false);
+  box.addFiles('a', [photo()]);
+  box.write('b', 'words only');
+  assert.equal(box.holdsFiles(), true);
+  box.removeFile('a', 0);
+  assert.equal(box.holdsFiles(), false);
+});

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { buildWatch, holdReload, pageBusy, whileSending } from '../new-build.ts'
+import { buildWatch, holdReload, holdReloadWhile, pageBusy, whileSending } from '../new-build.ts'
 
 function watched() {
   const page = { busy: false, reloads: 0 }
@@ -57,5 +57,13 @@ test('a page is busy during a call and until a send ends, even one that fails', 
   assert.equal(pageBusy(screen()), true)
   fail(new Error('dropped'))
   await assert.rejects(sending, /dropped/)
+  assert.equal(pageBusy(screen()), false)
+})
+
+test('a page is busy while a chat that is not on screen still holds files', () => {
+  let files = true
+  holdReloadWhile(() => files)
+  assert.equal(pageBusy(screen()), true)
+  files = false
   assert.equal(pageBusy(screen()), false)
 })

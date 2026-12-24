@@ -9,6 +9,7 @@ import { Menu } from '../design/Menu.tsx';
 import type { Manage } from './useManage.ts';
 import { MAIN_CHAT, UPLOAD_MOST_BYTES, isSlackThreadKey, type AppCard, type ChatEntry } from '../../src/core/app-contract.ts';
 import { act, chatItems, type Note } from '../hub-client/chat.ts';
+import { holdReloadWhile } from '../hub-client/live.ts';
 import { uploadFile } from '../hub-client/upload.ts';
 import { createOutbox } from './outbox.ts';
 import { chatKeyOf, type SideRow, type Sidebar } from '../hub-client/sidebar.ts';
@@ -49,6 +50,7 @@ function heading(row: SideRow): { title: string; sub?: string } {
 type Props = { onStarted: () => void; side: SideParts; manage: Manage; row: SideRow; sidebar: Sidebar; asks: readonly SideRow[]; cards: AppCard[]; notes: Note[]; names: Record<string, string>; onOpen: (row: SideRow & { opening?: true }) => void; onAnswered: (id: string) => void; onConnectors?: () => void; runnerFix?: string; hubOffline?: string; talkBar?: ReactNode; onTalk?: ((key: string, title: string) => void) | undefined };
 
 const outbox = createOutbox({ most: UPLOAD_MOST_BYTES, upload: uploadFile, act, load: key => readPref(`kage.draft.${key}`), save: (key, text) => writePref(`kage.draft.${key}`, text || undefined) });
+holdReloadWhile(outbox.holdsFiles);
 
 function useTell(key: string, asked: number, session: string | undefined, onOpen: Props['onOpen']) {
   const { draft, held, problem, pending } = useSyncExternalStore(outbox.watch, () => outbox.of(key));

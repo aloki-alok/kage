@@ -5,9 +5,14 @@ const WORDS = 'textarea, input:not([type]), input[type="text"], input[type="sear
 
 let onCall = false;
 let sends = 0;
+const holds: (() => boolean)[] = [];
 
 export function holdReload(on: boolean) {
   onCall = on;
+}
+
+export function holdReloadWhile(held: () => boolean) {
+  holds.push(held);
 }
 
 export async function whileSending<T>(sending: Promise<T>): Promise<T> {
@@ -22,7 +27,7 @@ export async function whileSending<T>(sending: Promise<T>): Promise<T> {
 const holdsWords = (field: unknown) => typeof field === 'object' && field !== null && 'value' in field && field.value !== '';
 
 export function pageBusy(page: Screen): boolean {
-  return onCall || sends > 0 || Boolean(page.querySelector(BUSY)) || [...page.querySelectorAll(WORDS)].some(holdsWords);
+  return onCall || sends > 0 || holds.some(held => held()) || Boolean(page.querySelector(BUSY)) || [...page.querySelectorAll(WORDS)].some(holdsWords);
 }
 
 function buildNamed(data: string): string | undefined {
