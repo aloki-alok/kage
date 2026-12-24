@@ -1,4 +1,4 @@
-import { ownerOf, PHONE_HTTPS_PORT, phoneComputer, sameAccount, type Owner } from '../core/phone-knock.ts'
+import { ownerOf, PHONE_HTTPS_PORT, phoneComputer, type Owner } from '../core/phone-knock.ts'
 import { phoneRoute, servedPorts, serveOff, serveOn } from '../core/phone-serve.ts'
 import { parsedJson } from './app-reply.ts'
 import { type binCache } from './phone-world.ts'
@@ -68,13 +68,13 @@ async function closeRoute(run: Run, name: string, port: number): Promise<Reached
   }
 }
 
-function closeRouteNow(bin: string, made: Owner[], port: number): Reached & { owner?: Owner; away?: boolean } {
+function closeRouteNow(bin: string, may: (owner: Owner) => boolean, stored: string, port: number): Reached & { owner?: Owner } {
   const until = Date.now() + STOP_MS
   const run = (args: string[]) => tailscaleRun(bin, args, Math.max(1, until - Date.now()))
   try {
     const owner = ownerOf(phoneComputer(parsedJson(run(['status', '--json']))))
-    if (!owner || !made.some(m => sameAccount(m, owner))) return { leads: true, away: true }
-    const route = phoneRoute(parsedJson(run(['serve', 'status', '--json']) || '{}'), owner.name, port)
+    if (owner && !may(owner)) return { leads: false }
+    const route = phoneRoute(parsedJson(run(['serve', 'status', '--json']) || '{}'), owner?.name ?? stored, port)
     if (route.holder === 'unread') return notRemoved
     if (route.holder !== 'kage' && route.holder !== 'kage-old-name') return { ...stillThere(route), owner }
     if (route.holder === 'kage-old-name') run(serveOn(port))
@@ -100,9 +100,9 @@ export function tailscaleRoute(bin: ReturnType<typeof binCache>): World['route']
     },
     open: (name, port, record) => running(run => openRoute(run, name, port, record)),
     close: (name, port) => running(run => closeRoute(run, name, port)),
-    closeNow(made, port) {
+    closeNow(may, stored, port) {
       const found = bin.found()
-      return found ? closeRouteNow(found, made, port) : notRemoved
+      return found ? closeRouteNow(found, may, stored, port) : notRemoved
     },
     abort: () => ending.abort(),
   }

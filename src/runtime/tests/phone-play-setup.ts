@@ -8,6 +8,7 @@ function change(w: World, step: Step) {
   if (step === 'rename') truth.names.a = truth.names.a.startsWith('box') ? 'desk.tail1.ts.net' : 'box.tail1.ts.net'
   else if (step === 'forward') truth.forward = true
   else if (step === 'unforward') truth.forward = false
+  else if ((step === 'switch' || step === 'logout') && truth.servedUnseen) return
   else if (step === 'switch') truth.account = truth.account === 'a' ? 'b' : 'a'
   else if (step === 'logout') truth.account = 'out'
   else if (step === 'wipe' && at) Object.assign(at, { to: undefined, mine: false })

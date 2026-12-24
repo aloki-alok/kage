@@ -15,7 +15,7 @@ export type World = {
     present(): Promise<boolean>
     open(name: string, port: number, record: () => boolean): Promise<Reached>
     close(name: string, port: number): Promise<Reached>
-    closeNow(made: Owner[], port: number): Reached & { owner?: Owner; away?: boolean }
+    closeNow(may: (owner: Owner) => boolean, storedName: string, port: number): Reached & { owner?: Owner }
     abort(): void
   }
   now(): number
@@ -46,6 +46,7 @@ function firstState(kept: Setup): State {
 const made = (s: State) => s.kept.made ?? []
 const madeBy = (s: State, owner: Owner) => made(s).some(m => sameAccount(m, owner))
 const routeMayBeUp = (s: State) => made(s).length > 0
+const mayClose = ({ w, s }: Machine, owner: Owner) => routeMayBeUp(s) && (w.door.held() || madeBy(s, owner))
 
 function save({ w, s }: Machine, change: Partial<Setup>): boolean {
   const next = { ...s.kept, wanted: s.wanted, ...change }
@@ -104,10 +105,12 @@ async function stillSignedInAs({ w, s }: Machine, owner: Owner): Promise<boolean
 
 async function removeRoute(m: Machine, computer: Computer): Promise<Trouble | undefined> {
   const { w, s } = m, owner = ownerOf(computer), port = portOf(m)
-  if (!owner || port === undefined || !madeBy(s, owner)) return routeMayBeUp(s) ? { problem: WORDS.signedAway } : undefined
+  const away = routeMayBeUp(s) ? { problem: WORDS.signedAway } : undefined
+  if (!owner || port === undefined || !mayClose(m, owner)) return away
   const got = await w.route.close(owner.name, port)
+  const recorded = madeBy(s, owner)
   if (!got.leads && await stillSignedInAs(m, owner)) forget(m, owner)
-  return got.trouble
+  return got.trouble ?? (recorded ? undefined : away)
 }
 
 function opened(m: Machine, name: string): Trouble | undefined {
@@ -254,9 +257,9 @@ function stop(m: Machine) {
   w.route.abort()
   const port = portOf(m)
   if (routeMayBeUp(s) && port !== undefined) {
-    const got = w.route.closeNow(made(s), port)
+    const got = w.route.closeNow(owner => mayClose(m, owner), s.kept.name ?? '', port)
     if (got.owner && !got.leads && !s.opening) forget(m, got.owner)
-    save(m, { note: got.leads && !got.away ? WORDS.notRemovedAtStop : undefined })
+    save(m, { note: got.leads ? WORDS.notRemovedAtStop : undefined })
   } else if (s.unsaved) {
     save(m, {})
   }

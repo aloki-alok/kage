@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { type Owner, phoneComputer, sameAccount } from '../../core/phone-knock.ts'
+import { type Owner, phoneComputer } from '../../core/phone-knock.ts'
 import { phoneSwitch, type Reached, type Setup, type World } from '../phone-switch.ts'
 
 export const PORT = 8799, SPARE = 8850, ELSEWHERE = 9999
@@ -23,7 +23,7 @@ export const tick = () => new Promise<void>(done => setImmediate(done))
 function fakeFacts(seed?: number) {
   const truth = {
     account: 'a' as Account | 'out', names: { a: 'box.tail1.ts.net', b: 'box.tail2.ts.net' }, serve: { a: {} as Served, b: {} as Served },
-    forward: false, held: undefined as number | undefined, stored: { wanted: false } as Setup, now: 1_000_000, stopping: false, asked: 0,
+    forward: false, held: undefined as number | undefined, stored: { wanted: false } as Setup, now: 1_000_000, stopping: false, asked: 0, servedUnseen: false,
   }
   const fails: Fails = { ...NOTHING }
   const waiting: (() => void)[] = []
@@ -89,7 +89,12 @@ function opener(facts: Facts, aborts: () => number): World['route']['open'] {
   const { truth, fails } = facts
   return async (name, port, record) => {
     await facts.slowly()
-    const served = current(facts), apply = () => Object.assign(served, { to: port, mine: true, name })
+    const served = current(facts)
+    const apply = () => {
+      const landed = current(facts)
+      truth.servedUnseen = landed !== truth.serve[name.includes('.tail2.') ? 'b' : 'a']
+      Object.assign(landed, { to: port, mine: true, name })
+    }
     if (forwarded(facts, port)) return { leads: true, unsafe: true, trouble: { problem: 'a TCP forward' } }
     if (served.to !== undefined && served.to !== port) return { leads: false, trouble: { problem: 'held by another' } }
     if (!record()) return { leads: served.to === port }
@@ -117,11 +122,12 @@ function fakeRoute(facts: Facts): World['route'] {
       await facts.slowly()
       return removal(facts, name, port)
     },
-    closeNow(made, port) {
+    closeNow(may, _stored, port) {
       truth.stopping = true
       if (fails.status) return failedRemoval
       const owner = truth.account === 'out' ? undefined : ownerAt(truth, truth.account)
-      if (!owner || !made.some(m => sameAccount(m, owner))) return { leads: true, away: true }
+      if (!owner) return { leads: true }
+      if (!may(owner)) return { leads: false }
       return { ...removal(facts, owner.name, port), owner }
     },
     abort() {
@@ -155,6 +161,7 @@ function fakeSwitchWorld(facts: Facts, timer: (work: () => void) => () => void):
       truth.asked++
       if (fails.slowStatus) await facts.held()
       await facts.slowly()
+      truth.servedUnseen = false
       return computerAt(facts)
     },
     route: fakeRoute(facts),

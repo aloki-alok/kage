@@ -126,6 +126,17 @@ test('a switch of account while the route is being removed keeps the old account
   assert.deepEqual([w.mine('a'), w.truth.held !== undefined], [true, true])
 })
 
+for (const step of ['off', 'stop'] as const) test(`${step} removes a route to the held port from an account Kage never recorded`, async t => {
+  t.mock.method(console, 'error', () => {})
+  const w = fakeWorld()
+  for (const first of ['start', 'on'] as const) await play(w, first)
+  Object.assign(w.truth.serve.b, { to: PORT, mine: true, name: w.truth.names.b })
+  await play(w, 'switch')
+  await play(w, step)
+  assert.equal(w.truth.serve.b.to, undefined)
+  assert.equal(w.truth.stored.made?.[0]?.login, 'a@example.com')
+})
+
 test('the warning about a new address goes once a phone is added again', async () => {
   const w = fakeWorld()
   for (const step of ['start', 'on', 'off', 'rename', 'on'] as const) await play(w, step)
@@ -178,12 +189,13 @@ function rulesHold(w: World, running: boolean, asked: boolean, story: () => stri
 function wantedWords(w: World): (string | RegExp | undefined)[] | undefined {
   const { truth, fails } = w, port = truth.held
   if (fails.missing) return [WORDS.noTailscale]
-  if (port === undefined) return [truth.stored.made?.length ? WORDS.portTaken : WORDS.portBusy]
+  const taken = truth.stored.made?.length ? [WORDS.portTaken] : [WORDS.portBusy]
+  if (port === undefined) return fails.save ? [WORDS.portTaken, WORDS.portBusy] : taken
   if (fails.status || truth.account === 'out') return [/Tailscale is not running/]
   const served = truth.serve[truth.account]
   if (truth.forward && port === PORT) return ['a TCP forward']
   if (served.to !== undefined && served.to !== port) return ['held by another']
-  if (fails.serve && served.to !== port) return fails.save ? ['serve failed', WORDS.notSavedOpen] : ['serve failed']
+  if (fails.serve && (served.to !== port || served.name !== truth.names[truth.account])) return fails.save ? ['serve failed', WORDS.notSavedOpen] : ['serve failed']
   return undefined
 }
 
