@@ -8,7 +8,7 @@ This page holds the manual setup, the commands, the kagelet rules, the security 
 |---|---|
 | macOS or Linux, Node 22.18 or newer | Kage runs TypeScript directly on Node. macOS (launchd) or Linux (systemd) keeps it running. `tmux` only for tmux panes. |
 | A recent [Claude Code](https://code.claude.com/docs/en/quickstart), logged in with a claude.ai account | Each thread is a normal Claude Code session with your settings, skills, tools and logins. |
-| Permission to create an app in your Slack workspace | If your workspace restricts apps, an admin approves it once. |
+| Permission to create an app in your Slack workspace, only if you want Slack | If your workspace restricts apps, an admin approves it once. |
 
 ## Set it up by hand (about 5 minutes)
 
@@ -23,6 +23,15 @@ This page holds the manual setup, the commands, the kagelet rules, the security 
 5. Under **Install App**, click **Install to Workspace**, allow it, and copy both tokens: User OAuth (`xoxp-...`) and Bot (`xoxb-...`).
 6. Paste the three tokens into the setup script. It checks each one with Slack and saves them to `~/.config/kage/secrets.json`, readable only by you.
 7. The setup starts Kage and waits for it to connect to Slack. When it says `Connected`, tag `@kage` in any thread. If it does not connect, run `kage doctor`: it names the fix.
+
+## Use it without Slack
+
+Kage runs with no Slack. At the Slack step of the setup, press `s`. Then run `kage app` and write in the main chat.
+
+- Answers, approval cards, questions, automations and reminders show in the app.
+- Kage cannot read or post in Slack, so the Slack tools and `kage say` are off.
+- To add Slack later, run `kage setup` again. Your main chat, open questions and jobs stay.
+- If Slack refuses a token, Kage runs without Slack and shows the reason in the app and in `kage doctor`.
 
 ## Start it
 

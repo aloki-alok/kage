@@ -41,3 +41,4 @@ Status, Decision, How it is checked. The Decision states the architecture as it 
 | [0031](0031-kage-carries-on-a-conversation-the-owner-names.md) | Kage carries on a conversation as the owner, in a place the owner names | Accepted |
 | [0032](0032-a-voice-talk-hands-work-to-the-open-chat.md) | A voice talk hands work to the open chat, and only the owner's own words can do it | Accepted |
 | [0033](0033-phones-connect-through-tailscale-to-their-own-listener.md) | Phones connect through Tailscale to a separate listener | Accepted, rules built |
+| [0034](0034-slack-is-one-connector-and-kage-runs-without-it.md) | Slack is one connector, and Kage runs without it | Accepted |
