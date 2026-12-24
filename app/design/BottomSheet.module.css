@@ -1,0 +1,21 @@
+.scrim { position: fixed; inset: 0; z-index: var(--z-sheet); background: var(--scrim); touch-action: none; }
+.sheet {
+  position: fixed; left: 0; right: 0; bottom: calc(100dvh - var(--vvh, 100dvh)); z-index: var(--z-sheet);
+  display: flex; flex-direction: column; max-height: calc(var(--vvh, 100dvh) - env(safe-area-inset-top) - var(--s-6));
+  max-width: 640px; margin: 0 auto; border-radius: 20px 20px 0 0; background: var(--bg); color: var(--text); box-shadow: var(--lift); outline: none;
+}
+.sheet::after { content: ""; position: absolute; top: 100%; left: 0; right: 0; height: 120px; background: var(--bg); }
+.sheet[data-tall] { height: 100%; }
+.head { position: relative; flex: none; display: grid; justify-items: center; align-content: start; gap: var(--s-1); min-height: 44px; padding: var(--s-5) 56px var(--s-3); text-align: center; touch-action: none; }
+.grabber { position: absolute; top: 6px; left: 50%; translate: -50% 0; width: 36px; height: 5px; border-radius: var(--r-full); background: var(--fill-strong); }
+.title { font: 600 var(--t-chat)/24px var(--ui); text-wrap: balance; overflow-wrap: anywhere; }
+.hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.description { color: var(--text-2); font: 400 var(--t-body)/20px var(--ui); }
+.close { position: absolute; top: var(--s-3); right: var(--s-3); width: 30px; height: 30px; border-radius: var(--r-full); display: grid; place-items: center; color: var(--text-2); background: var(--fill); }
+.close::after { content: ''; position: absolute; inset: -7px; }
+.close:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 0 var(--s-4) calc(var(--s-4) + env(safe-area-inset-bottom)); font: 400 var(--t-body)/20px var(--ui); }
+.foot { flex: none; display: grid; gap: var(--s-2); padding: 0 var(--s-4) calc(var(--s-4) + env(safe-area-inset-bottom)); }
+.foot > * { min-height: 44px; justify-content: center; }
+.body:has(+ .foot) { padding-bottom: var(--s-4); }
+.body kbd { display: none; }

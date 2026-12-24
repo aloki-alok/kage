@@ -94,11 +94,14 @@ export function createPhoneRoutes(past: Past, link?: string) {
     walk.arrived();
   }
   function sheet(close: () => void) {
+    let gone = false;
     walk.later(() => {
+      if (gone) return;
       past.pushState(toEntry(spot()), '');
       sheets.push(close);
     });
     return () => {
+      gone = true;
       const at = sheets.indexOf(close);
       if (at < 0) return;
       sheets.splice(at, 1);

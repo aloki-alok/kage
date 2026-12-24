@@ -155,3 +155,11 @@ test('watchers hear every move until they leave', () => {
   routes.push(chat);
   assert.deepEqual(heard, ['kage0', 'needs0']);
 });
+
+test('a sheet that closes before its entry is written leaves no entry behind', () => {
+  const { routes, settle, depth } = setup();
+  routes.sheet(() => undefined)();
+  routes.sheet(() => undefined)();
+  settle();
+  assert.equal(depth(), 0);
+});

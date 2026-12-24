@@ -3,6 +3,7 @@ import { writePref } from '../host/prefs.ts';
 import { PageStack, RootPage, type StackPage } from '../design/PageStack.tsx';
 import { TabBar } from '../design/TabBar.tsx';
 import { KeptScroll } from '../design/kept-scroll.ts';
+import { SheetBack } from '../design/sheet-back.ts';
 import { Toasts } from '../design/Overlays.tsx';
 import { nextWait, rowId, waitRow } from '../hub-client/sidebar.ts';
 import { NewChat } from './NewChat.tsx';
@@ -47,12 +48,12 @@ export function PhoneApp({ data }: { data: AppData }) {
     ...spot.stack.map(page => ({ key: pageKey(page), node: <KeptScroll value={scoped(pageKey(page))}><PhonePage page={page} {...here} /></KeptScroll> })),
   ];
   return (
-    <>
+    <SheetBack.Provider value={routes.sheet}>
       <PageStack pages={pages} how={move} />
       {floating}
       <NewChat show={sheet === 'new'} close={() => setSheet(undefined)} started={(key, held) => { setSheet(undefined); chats.open(startedChat(key, held)); }} />
       {sidebar && <Palette open={sheet === 'search'} onClose={() => setSheet(undefined)} sidebar={sidebar} waits={waits} current={visible} onOpen={chats.open} onNextWaiting={() => { const next = waitRow(nextWait(waits, visible ? rowId(visible) : undefined)); if (next) chats.open(next); }} onNewChat={() => setSheet('new')} onConnectors={openConnectors} onSettings={() => openSettings()} onMarkUnread={row => writePref(`kage.seen.${row.key}`, '0')} />}
       <Toasts items={manage.toasts} onDismiss={manage.dismiss} />
-    </>
+    </SheetBack.Provider>
   );
 }

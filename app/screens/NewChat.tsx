@@ -5,6 +5,8 @@ import { KageAvatar } from '../design/Avatar.tsx';
 import { Button } from '../design/Button.tsx';
 import { act } from '../hub-client/chat.ts';
 import { useDialogManners } from '../design/dialog-manners.ts';
+import { BottomSheet } from '../design/BottomSheet.tsx';
+import { usePhone } from '../design/phone.ts';
 import styles from './NewChat.module.css';
 
 export function NewChat({ show, close, started }: { show: boolean; close: () => void; started: (key: string, held?: boolean) => void }) {
@@ -37,7 +39,21 @@ export function NewChat({ show, close, started }: { show: boolean; close: () => 
 
 type ViewProps = { show: boolean; draft: string; busy: boolean; problem: string; onDraft: (text: string) => void; onSend: () => void; onOpenChange: (open: boolean) => void };
 
-export function NewChatView({ show, draft, busy, problem, onDraft, onSend, onOpenChange }: ViewProps) {
+export function NewChatView(props: ViewProps) {
+  const { show, draft, busy, problem, onDraft, onSend, onOpenChange } = props;
+  if (!usePhone()) return <NewChatDialog {...props} />;
+  return (
+    <BottomSheet open={show} onOpenChange={onOpenChange} title="New private chat" description="Replies stay in this app." tall>
+      <div className={styles.sheet}>
+        <KageAvatar size={42} />
+        {problem && <p role="alert">{problem}</p>}
+        <Composer placeholder="Message Kage…" value={draft} onChange={onDraft} onSend={onSend} busy={busy} />
+      </div>
+    </BottomSheet>
+  );
+}
+
+function NewChatDialog({ show, draft, busy, problem, onDraft, onSend, onOpenChange }: ViewProps) {
   const manners = useDialogManners();
   return (
     <Dialog.Root open={show} onOpenChange={onOpenChange}>

@@ -5,6 +5,8 @@ import { CHAT_ICONS, isChatIcon, type ChatIcon } from './chat-icons.ts';
 import { Icon } from './Icon.tsx';
 import type { IconName } from './icons.ts';
 import { Kbd } from './Button.tsx';
+import { MenuSheet } from './MenuSheet.tsx';
+import { usePhone } from './phone.ts';
 import styles from './Menu.module.css';
 
 export type MenuEntry =
@@ -33,7 +35,11 @@ function Icons({ label, value, accent, onPick }: { label: string; value: IconNam
 
 type MenuProps = { trigger: ReactNode; items: readonly MenuEntry[]; open?: boolean; onOpenChange?: (open: boolean) => void; align?: 'start' | 'end' };
 
-export function Menu({ trigger, items, open, onOpenChange, align = 'end' }: MenuProps) {
+export function Menu(props: MenuProps) {
+  return usePhone() ? <MenuSheet {...props} /> : <Dropdown {...props} />;
+}
+
+function Dropdown({ trigger, items, open, onOpenChange, align = 'end' }: MenuProps) {
   return (
     <DropdownMenu.Root open={open} onOpenChange={onOpenChange} modal={false}>
       <DropdownMenu.Trigger asChild>{trigger}</DropdownMenu.Trigger>

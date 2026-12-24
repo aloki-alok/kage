@@ -4,6 +4,8 @@ import { Icon } from './Icon.tsx';
 import { filterCommands, groupCommands, moveActive, type CommandEntry } from './command-filter.ts';
 import { Kbd } from './Button.tsx';
 import { useDialogManners } from './dialog-manners.ts';
+import { BottomSheet } from './BottomSheet.tsx';
+import { usePhone } from './phone.ts';
 import styles from './Command.module.css';
 
 export type CommandItem = CommandEntry & { shortcut?: string; onSelect: () => void };
@@ -60,7 +62,16 @@ export function CommandList({ items, filter = filterCommands, placeholder = 'Sea
   );
 }
 
-export function CommandDialog({ open, onOpenChange, ...list }: ListProps & { open: boolean; onOpenChange: (open: boolean) => void }) {
+type CommandDialogProps = ListProps & { open: boolean; onOpenChange: (open: boolean) => void };
+
+export function CommandDialog(props: CommandDialogProps) {
+  const phone = usePhone();
+  const { open, onOpenChange, ...list } = props;
+  if (!phone) return <DeskCommand {...props} />;
+  return <BottomSheet open={open} onOpenChange={onOpenChange} title="Search" hideTitle tall><CommandList {...list} /></BottomSheet>;
+}
+
+function DeskCommand({ open, onOpenChange, ...list }: CommandDialogProps) {
   const manners = useDialogManners();
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
