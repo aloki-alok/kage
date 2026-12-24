@@ -35,8 +35,8 @@ export function load() {
     TRUSTED_APPS,
     slack: slackSetup(settings.config, settings.secrets, settings.failed()),
     slackHttp: slackTransport(settings) === 'http' && settings.secrets.slack?.signing ? { secret: settings.secrets.slack.signing, port: SLACK_PORT } : undefined,
-    liveClients: (keep: () => Keep | undefined) => {
-      const options = { logger, slackApiUrl: `${SLACK_API}/`, fetch: keepingLocal(keep) }
+    liveClients: (keep: () => Keep | undefined, fetch = keepingLocal(keep)) => {
+      const options = { logger, slackApiUrl: `${SLACK_API}/`, fetch }
       return { bot: new WebClient(settings.secrets.slack!.bot!, options), user: new WebClient(settings.secrets.slack!.user!, options) }
     },
   }
