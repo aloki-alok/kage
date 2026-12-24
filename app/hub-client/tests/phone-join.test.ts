@@ -63,7 +63,7 @@ test('a reloaded page keeps its number', async () => {
 });
 
 test('each end of a number has its screen, and a new number can be asked for', async () => {
-  for (const [state, id] of [['expired', 'expired'], ['too-many-tries', 'locked'], ['window-closed', 'closed'], ['refused', 'closed'], ['unknown', 'closed']] as const) {
+  for (const [state, id] of [['expired', 'expired'], ['too-many-tries', 'locked'], ['window-closed', 'closed'], ['refused', 'closed']] as const) {
     const w = world({ claim: ok({ state }) });
     await screen(w);
     assert.equal((await screen(w)).id, id, state);
@@ -141,4 +141,23 @@ test('it keeps asking only on screens the computer can change', async () => {
   const tab = world({}, { home: false });
   await tab.join.tick();
   assert.equal(tab.join.polls(), false);
+});
+
+test('a phone that switches to the right account moves on by itself', async () => {
+  const other: Reply = { status: 403, body: { code: 'other-account', error: 'x' } };
+  const w = world({ health: [other, NOT_PAIRED] });
+  assert.equal((await screen(w)).id, 'other-account');
+  assert.equal((await screen(w)).number, '482913');
+});
+
+test('a number the computer has forgotten is replaced at once', async () => {
+  const off: Reply = { status: 503, body: { code: 'phones-off', error: 'x' } };
+  const again = ok({ state: 'asked', secret: 's2', number: '111111', expiresAt: 9 });
+  const w = world({ ask: [ASKED, again], claim: [off, ok({ state: 'unknown' })] });
+  assert.equal((await screen(w)).number, '482913');
+  assert.equal((await screen(w)).id, 'phones-off');
+  assert.equal((await screen(w)).number, '111111');
+  const refused = world({ ask: [ASKED, ok({ state: 'window-closed' })], claim: NOT_PAIRED });
+  await screen(refused);
+  assert.equal((await screen(refused)).id, 'closed');
 });

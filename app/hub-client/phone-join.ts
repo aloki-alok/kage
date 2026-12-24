@@ -33,6 +33,7 @@ function answered(m: Machine, reply: Reply): Record<string, unknown> | undefined
   m.now = { ...m.now, reach: reply.status === 'closed' ? 'unreachable' : 'ok', told: undefined };
   if (reply.status === 'closed') return undefined;
   const body = isObject(reply.body) ? reply.body : {};
+  if (m.now.pairing?.kind === 'other-account' && body.code !== 'other-account') m.now.pairing = undefined;
   if (isToldCode(body.code)) m.now.told = { code: body.code, said: String(body.error ?? '') };
   else if (body.code === 'other-account') m.now.pairing = { kind: 'other-account' };
   else return body;
@@ -46,7 +47,7 @@ function end(m: Machine, pairing: PhonePairing) {
 
 const ENDS: Record<string, PhonePairing> = {
   'expired': { kind: 'expired' }, 'too-many-tries': { kind: 'locked' }, 'window-closed': { kind: 'none' },
-  'refused': { kind: 'none' }, 'unknown': { kind: 'none' }, 'busy': { kind: 'busy' },
+  'refused': { kind: 'none' }, 'busy': { kind: 'busy' },
 };
 
 function settle(m: Machine, state: unknown) {
@@ -64,7 +65,9 @@ async function claimKept(m: Machine, secret: string, number: string) {
   const body = answered(m, reply);
   if (!body) return;
   m.now.pairing = { kind: 'number', number };
-  settle(m, reply.status === 403 ? 'unknown' : body.state);
+  if (reply.status !== 403 && body.state !== 'unknown') return settle(m, body.state);
+  end(m, { kind: 'none' });
+  await askAnew(m);
 }
 
 async function askAnew(m: Machine) {
