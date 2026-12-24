@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { codeOf, ensureAppBuilt, portHolder } from '../app-build.ts'
+import { codeOf, ensureAppBuilt } from '../app-build.ts'
 
 const sourceTree = () => {
   const root = mkdtempSync(join(tmpdir(), 'kage-app-build-')), app = join(root, 'app')
@@ -154,13 +154,4 @@ test('a changed file anywhere behind the server gives new code, and an unrelated
   assert.equal(codeOf(entry), before)
   writeFileSync(join(root, 'src', 'core', 'conversations.ts'), "export const MAIN_CHAT = 'other'")
   assert.notEqual(codeOf(entry), before)
-})
-
-test('a server left running from before an update is told apart from the current one and from another program', () => {
-  assert.equal(portHolder('{"app":"kage-app-bridge","code":"new"}', 'new'), 'bridge')
-  assert.equal(portHolder('{"app":"kage-app-bridge","code":"old"}', 'new'), 'old bridge')
-  assert.equal(portHolder('{"app":"kage-app-bridge"}', 'new'), 'old bridge')
-  assert.equal(portHolder('{"app":"something"}', 'new'), 'other')
-  assert.equal(portHolder('<html>', 'new'), 'other')
-  assert.equal(portHolder('null', 'new'), 'other')
 })

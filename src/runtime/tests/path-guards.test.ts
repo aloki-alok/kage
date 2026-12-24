@@ -212,6 +212,11 @@ describe('E: the folder of the installed core is refused the way owner.key is', 
   })
 })
 
+test('a sandboxed session cannot put its own socket where the app looks for its bridge', () => {
+  const rules = protectConfig('/x/kage/env', '/x/code', '/Users/someone', true)
+  for (const name of ['app.sock', 'app.port', 'app.log']) assert.ok(rules.sandbox!.filesystem.denyWrite.includes(`/x/kage/${name}`), name)
+})
+
 describe('a core installed by the Mac app', () => {
   const dir = mkdtempSync(join(tmpdir(), 'kage-app-core-'))
   const home = join(dir, 'Library', 'Application Support', 'Kage'), code = join(home, 'versions', '1.0.0')

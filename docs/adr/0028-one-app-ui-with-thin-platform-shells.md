@@ -16,7 +16,10 @@ The Kage app is one web UI in `app/`. Every platform runs that same UI in its ow
 The app is a client of the running hub, and it reaches the hub through a bridge:
 
 1. `kage app` starts the bridge if it is not running, asks it for a one-time token, and opens the page in the default browser with that token in the URL.
-2. The bridge is its own process (`src/runtime/app-bridge.ts`), so a new bridge never restarts the hub. It listens on `127.0.0.1` only, on `app.port`, and refuses any request whose Host is not that loopback address.
+2. The bridge is its own process (`src/runtime/app-bridge.ts`), so a new bridge never restarts the hub. It listens on `127.0.0.1` only and refuses any request whose Host is not that loopback address. Its port is `app.port` when the owner set one, and only that. With none set, it takes the port it used last, then `8798`, then the next free port, never a connector's port.
+   - Another account on the same computer may run its own Kage, so a port does not say whose bridge answers. `kage app` asks its bridge over `app.sock` in the Kage folder, and sends the owner's app token nowhere else. Only this account can make a socket it owns in its own folder, and a sandboxed session may not write it. A program that holds a port is never asked who it is.
+   - Holding that socket is also the lock: one account has one bridge.
+   - A bridge from before the socket cannot prove itself. The new bridge finds it as a process of this account that writes `app.log` and runs `src/cli/app.ts serve`, ends it with a signal, and sends it nothing. If `app.log` was deleted while it ran, the old bridge stays until a restart, and Kage takes another port.
 3. The bridge trades the one-time token for a session cookie (`HttpOnly`, `SameSite=Strict`). A request with no session, or a used or wrong token, gets 401.
 4. The bridge reads the owner key and asks the hub over its socket with the read token made from it. ADR 0029 adds the listed actions the app takes as the owner. The page never sees the key or either token, and it may ask only the questions `src/core/app-contract.ts` lists. Both sides import that file.
 5. The bridge serves the built page from `app/dist`, which `npm --prefix app run build` writes.

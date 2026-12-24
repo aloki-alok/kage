@@ -1,7 +1,6 @@
 import { createHash, type Hash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
-import { APP_BRIDGE_MARK } from '../core/app-contract.ts'
 import { unlinkLinkedPackages } from './hub-log.ts'
 
 type RunNpm = (args: string[]) => boolean
@@ -19,15 +18,6 @@ export function codeOf(entry: string): string {
   const hash = createHash('sha256')
   hashClosure(hash, dirname(entry), entry)
   return hash.digest('hex')
-}
-
-export type PortHolder = 'bridge' | 'old bridge' | 'other' | 'nobody'
-
-export function portHolder(ping: string, code: string): PortHolder {
-  let said: unknown
-  try { said = JSON.parse(ping) } catch (e) { if (e instanceof SyntaxError) return 'other'; throw e }
-  if (typeof said !== 'object' || said === null || !('app' in said) || said.app !== APP_BRIDGE_MARK) return 'other'
-  return 'code' in said && said.code === code ? 'bridge' : 'old bridge'
 }
 
 function sourceHash(appDir: string): string {

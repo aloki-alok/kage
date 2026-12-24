@@ -4,67 +4,67 @@ import { existsSync, openSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
-import { APP_PORT } from '../core/app-contract.ts'
 import { appWindowCommand, CHROME_MAC } from '../core/app-window.ts'
 import { appRunner } from '../runtime/app-run.ts'
 import { appBridge } from '../runtime/app-bridge.ts'
-import { codeOf, ensureAppBuilt, portHolder, type PortHolder } from '../runtime/app-build.ts'
+import { codeOf, ensureAppBuilt } from '../runtime/app-build.ts'
+import { appCandidates, askBridge, endBridges, holdControl, portFree, rememberedPort, rememberPort, type Ask, type Told } from '../runtime/app-control.ts'
 import { askSocket } from '../runtime/hub-client.ts'
 import { appToken, readOwnerKey } from '../runtime/owner-key.ts'
 import { DIR, HUB_LOG, SOCK, notRunning, settings } from './home.ts'
 
 const mode = process.argv[2] || 'open'
 const die = (msg: string, inMacApp = msg): never => { console.error(mode === 'url' ? inMacApp : msg); process.exit(1) }
-if (!['open', 'url', 'stop', 'serve'].includes(mode)) die('Usage: kage app [stop]')
+if (!['open', 'url', 'stop', 'bridge'].includes(mode)) die('Usage: kage app [stop]')
 
 const HERE = fileURLToPath(import.meta.url)
 const ROOT = dirname(dirname(dirname(HERE)))
 const APP = join(ROOT, 'app')
 const DIST = join(APP, 'dist')
 const LOG = join(DIR, 'app.log')
-const PORT = settings().config.app?.port ?? APP_PORT
-const BASE = `http://127.0.0.1:${PORT}`
+const CONFIGURED = settings().config.app?.port
+const FROM = Number(process.env.KAGE_APP_PORT_FROM) || undefined
 const KEY = readOwnerKey(DIR) || die('Kage could not read its owner key. Run kage app in your own terminal, not from a Kage session.', 'Kage could not read its key, the file owner.key in your Kage settings folder. Delete that file, then restart this computer.')
-const FROM_OWNER = { authorization: `Bearer ${appToken(KEY)}` }
-const PORT_TAKEN = `Another program holds port ${PORT}. Run kage config set app.port <a free port>, then kage app again.`
-const PORT_TAKEN_IN_APP = `Another program uses port ${PORT}, which Kage needs. Quit that program, then press Try again.`
+const TOKEN = appToken(KEY)
+const PORT_TAKEN = `Another program holds port ${CONFIGURED}. Run kage config set app.port <a free port>, then kage app again.`
+const PORT_TAKEN_IN_APP = `Another program uses port ${CONFIGURED}, which Kage needs. Quit that program, then press Try again.`
 const portTaken = () => die(PORT_TAKEN, PORT_TAKEN_IN_APP)
-
-const refused = (e: unknown) => (e as { cause?: { code?: string } }).cause?.code === 'ECONNREFUSED'
-
-type Reached = Response | 'nobody' | 'mute'
-
-async function reach(method: 'GET' | 'POST', path: string, headers: Record<string, string> = {}): Promise<Reached> {
-  try { return await fetch(BASE + path, { method, headers, signal: AbortSignal.timeout(3_000) }) } catch (e) {
-    return refused(e) ? 'nobody' : 'mute'
-  }
-}
 
 const ownEnv = (...keys: string[]) => Object.fromEntries(keys.flatMap(k => (process.env[k] ? [[k, process.env[k]]] : [])))
 
-const said = (r: Reached) => (typeof r === 'string' ? 'nothing' : String(r.status))
+const running = () => askBridge(DIR, TOKEN, 'status')
 
-async function whoHoldsPort(): Promise<PortHolder> {
-  const ping = await reach('GET', '/api/ping')
-  if (ping === 'nobody') return 'nobody'
-  if (ping === 'mute') return 'other'
-  return portHolder(await ping.text(), codeOf(HERE))
+async function gone() {
+  for (let tries = 0; tries < 30 && await running(); tries++) await sleep(100)
 }
 
-async function endOldBridge() {
-  await reach('POST', '/stop', FROM_OWNER)
-  for (let tries = 0; tries < 30 && await whoHoldsPort() !== 'nobody'; tries++) await sleep(100)
-  return whoHoldsPort()
+const stale = (told: Told) => told.refused || told.code !== codeOf(HERE) || Boolean(CONFIGURED && told.port && told.port !== CONFIGURED)
+
+async function retire(told: Told) {
+  if (told.refused) await endBridges(LOG, ['bridge'])
+  else await askBridge(DIR, TOKEN, 'stop')
+  await gone()
 }
 
 async function startBridge() {
   const log = openSync(LOG, 'a', 0o600)
-  spawn(process.execPath, [...process.execArgv, HERE, 'serve'], { detached: true, stdio: ['ignore', log, log], env: ownEnv('PATH', 'HOME', 'KAGE_ENV', 'USER', 'LANG', 'TMPDIR', 'SSH_AUTH_SOCK', 'CLAUDE_CONFIG_DIR') }).unref()
-  for (let tries = 0; tries < 30; tries++) {
+  const env = ownEnv('PATH', 'HOME', 'KAGE_ENV', 'USER', 'LANG', 'TMPDIR', 'SSH_AUTH_SOCK', 'CLAUDE_CONFIG_DIR', 'KAGE_APP_PORT', 'KAGE_APP_PORT_FROM')
+  const child = spawn(process.execPath, [...process.execArgv, HERE, 'bridge'], { detached: true, stdio: ['ignore', log, log], env })
+  child.unref()
+  for (let tries = 0; tries < 80 && !child.exitCode; tries++) {
     await sleep(100)
-    if ((await whoHoldsPort()) === 'bridge') return
+    const told = await running()
+    if (told?.port && !stale(told)) return
   }
+  if (CONFIGURED && !await portFree(CONFIGURED)) portTaken()
   die(`The app did not start. Its log is ${LOG}.`, 'Kage did not start. Press Try again.')
+}
+
+async function ensureBridge() {
+  const told = await running()
+  if (told && stale(told)) await retire(told)
+  else if (told?.port) return
+  await startBridge()
 }
 
 const hubAnswers = () => askSocket(SOCK, { type: 'board' }, 2_000).then(() => true, () => false)
@@ -94,13 +94,9 @@ async function signedInUrl() {
   const built = ensureAppBuilt(APP, buildStep)
   if ('failed' in built) die(`I could not build the app page: ${built.failed}. Its output is above.`, 'Kage could not build its screen. Install the newest Kage app.')
   if (!existsSync(join(DIST, 'index.html'))) die('The app page is missing from this install. Run the install line again, then kage app.', 'This copy of Kage is missing its screen. Install the newest Kage app.')
-  const found = await whoHoldsPort(), holder = found === 'old bridge' ? await endOldBridge() : found
-  if (holder === 'other') portTaken()
-  if (holder === 'nobody') await startBridge()
-  const minted = await reach('POST', '/mint', FROM_OWNER)
-  if (typeof minted !== 'string' && minted.status === 401) die(`The app on port ${PORT} was started with an older owner key. End it (lsof -ti :${PORT} gives its process id), then run kage app again.`, 'An older copy of Kage is still running. Restart this computer, then open Kage.')
-  if (typeof minted === 'string' || !minted.ok) return die(`The app answered ${said(minted)}. Its log is ${LOG}.`, 'Kage did not answer as expected. Press Try again.')
-  return ((await minted.json()) as { url: string }).url
+  await ensureBridge()
+  const minted = await askBridge(DIR, TOKEN, 'mint')
+  return minted?.url ?? die(`The app did not answer as expected. Its log is ${LOG}.`, 'Kage did not answer as expected. Press Try again.')
 }
 
 async function open() {
@@ -116,11 +112,15 @@ async function open() {
 }
 
 async function stop() {
-  const holder = await whoHoldsPort()
-  if (holder === 'nobody') return console.log('The app is not open.')
-  if (holder === 'other') portTaken()
-  const stopped = await reach('POST', '/stop', FROM_OWNER)
-  if (typeof stopped === 'string' || !stopped.ok) die(`The app did not stop (it answered ${said(stopped)}). End it with lsof -ti :${PORT}, then kill.`)
+  const told = await running()
+  const ended = await endBridges(LOG, told?.refused ? ['serve', 'bridge'] : ['serve'])
+  if (told && !told.refused) {
+    if (!await askBridge(DIR, TOKEN, 'stop')) die(`The app did not stop. Its log is ${LOG}.`)
+    await gone()
+  } else if (!ended) {
+    if (CONFIGURED && !await portFree(CONFIGURED)) portTaken()
+    return console.log('The app is not open.')
+  }
   console.log('Closed the app.')
 }
 
@@ -129,14 +129,48 @@ function talkSettings() {
   return { talk: config.talk ?? {}, name: config.name ?? 'kage', ...typeof secrets.claudeToken === 'string' && { claudeToken: secrets.claudeToken } }
 }
 
-function serve() {
-  const bridge = appBridge({ port: PORT, sock: SOCK, ownerKey: KEY, dist: DIST, code: codeOf(HERE), files: join(DIR, 'files'), onStop: quit, run: appRunner({ command: join(ROOT, 'setup.sh'), env: { ...ownEnv('HOME', 'KAGE_ENV', 'USER', 'LANG', 'TMPDIR', 'SSH_AUTH_SOCK', 'XDG_CONFIG_HOME', 'CLAUDE_CONFIG_DIR'), PATH: `${dirname(process.execPath)}:${process.env.PATH ?? '/usr/bin:/bin'}:${process.env.HOME}/.local/bin:/opt/homebrew/bin:/usr/local/bin` } }), talk: { room: join(DIR, 'talk'), settings: talkSettings } })
-  process.once('SIGTERM', quit)
-  process.once('SIGINT', quit)
-  function quit() { bridge.close(); process.exit(0) }
-  bridge.listening.then(port => console.error(`kage app: listening on 127.0.0.1:${port}`), (e: NodeJS.ErrnoException) => die(e.code === 'EADDRINUSE' ? PORT_TAKEN : `The app could not start: ${e.message}`))
+function bridgeOptions(onStop: () => void) {
+  const run = appRunner({ command: join(ROOT, 'setup.sh'), env: { ...ownEnv('HOME', 'KAGE_ENV', 'USER', 'LANG', 'TMPDIR', 'SSH_AUTH_SOCK', 'XDG_CONFIG_HOME', 'CLAUDE_CONFIG_DIR'), PATH: `${dirname(process.execPath)}:${process.env.PATH ?? '/usr/bin:/bin'}:${process.env.HOME}/.local/bin:/opt/homebrew/bin:/usr/local/bin` } })
+  return { sock: SOCK, ownerKey: KEY, dist: DIST, code: codeOf(HERE), files: join(DIR, 'files'), onStop, run, talk: { room: join(DIR, 'talk'), settings: talkSettings } }
 }
 
-if (mode === 'serve') serve()
+async function listenSomewhere(options: ReturnType<typeof bridgeOptions>) {
+  let busy: unknown
+  for (const candidate of appCandidates({ configured: CONFIGURED, remembered: rememberedPort(DIR), from: FROM })) {
+    const app = appBridge({ ...options, port: candidate })
+    try { return { app, port: await app.listening } } catch (e) {
+      app.close()
+      if ((e as NodeJS.ErrnoException).code !== 'EADDRINUSE') throw e
+      busy = e
+    }
+  }
+  throw busy
+}
+
+async function mint(port: number): Promise<Told> {
+  const minted = await fetch(`http://127.0.0.1:${port}/mint`, { method: 'POST', headers: { authorization: `Bearer ${TOKEN}` }, signal: AbortSignal.timeout(3_000) })
+  return minted.ok ? Object(await minted.json()) : {}
+}
+
+async function bridge() {
+  let serving: Awaited<ReturnType<typeof listenSomewhere>> | undefined
+  const options = bridgeOptions(quit)
+  async function answer(ask: Ask): Promise<Told> {
+    if (ask === 'mint' && serving) return mint(serving.port)
+    if (ask === 'stop') setTimeout(quit, 50)
+    return { code: options.code, port: serving?.port }
+  }
+  const control = await holdControl(DIR, TOKEN, answer)
+  if (!control) return
+  function quit() { serving?.app.close(); control?.close(); process.exit(0) }
+  process.once('SIGTERM', quit)
+  process.once('SIGINT', quit)
+  await endBridges(LOG, ['serve'])
+  serving = await listenSomewhere(options).catch((e: NodeJS.ErrnoException) => die(e.code === 'EADDRINUSE' ? PORT_TAKEN : `The app could not start: ${e.message}`))
+  rememberPort(DIR, serving.port)
+  console.error(`kage app: listening on 127.0.0.1:${serving.port}`)
+}
+
+if (mode === 'bridge') await bridge()
 else if (mode === 'url') console.log(await signedInUrl())
 else await (mode === 'stop' ? stop() : open())

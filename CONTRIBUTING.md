@@ -337,6 +337,7 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | `thread-list.ts` | The saved sessions and their places, connectors and last activity, newest first, for the socket and `kage thread list`. |
 | `hub-client.ts` | The client end of that socket: one question to the running hub, one answer. Node modules only, because the shell scripts read settings through `src/cli/home.ts`, which imports it. |
 | `app-bridge.ts` | The loopback server behind `kage app` (ADR 0028): it trades a one-time link for a signed session cookie, asks the hub only with the read token, refuses an answer that holds a secret, and serves the built app with a strict content policy. |
+| `app-control.ts` | How `kage app` finds its own bridge: the socket in the Kage folder that only this account can write, the port it remembers, and ending a bridge that has no socket (ADR 0028). |
 | `app-build.ts` | Builds the app page in `app/dist` when it is missing or was built from other source, so `kage app` works after an install or an update. A copy that carries only the built page (the Mac app) is used as it is. |
 | `app-run.ts` | Runs the few `kage` commands the app has a button for (start, restart, update, check, open the public address, pair Chrome), one at a time. |
 | `core-files.ts` | The core the Mac app puts in `Application Support/Kage`: clone to a temporary name, check against a list of every file, size and right to run, rename, then point `current` at it. |
