@@ -114,8 +114,8 @@ test('a row shows a button only when the hub says its setup can finish, and othe
   assert.deepEqual(end(view('whatsapp', 'trouble', 'link')), { button: { label: 'Link again', action: 'link' } })
   assert.deepEqual(end(view('google', 'trouble', 'connect')), { button: { label: 'Sign in with Google', action: 'connect' } })
   assert.deepEqual(end(view('slack', 'on', 'disconnect')), { button: { label: 'Disconnect', action: 'disconnect' } })
-  assert.deepEqual(end(view('slack', 'unset')), { word: 'Coming soon' })
-  assert.deepEqual(end(view('voice', 'unset')), { word: 'Coming soon' })
+  assert.deepEqual(end(view('slack', 'unset')), { word: 'Not set up' })
+  assert.deepEqual(end(view('voice', 'unset')), { word: 'Not set up' })
   assert.deepEqual(end(view('sms', 'off')), { word: 'Off' })
   assert.deepEqual(end(view('whatsapp', 'on')), { word: 'On' })
   assert.deepEqual(end(view('google', 'on')), { word: 'Signed in' })
@@ -155,3 +155,7 @@ test('a connector that should run and keeps failing to start has trouble, it is 
   const views = readConnectors({ rows: [{ name: 'siri', state: 'on' }] }, { rows: [{ name: 'siri', on: false, failedLastHour: 1, lastFailure: 'siri could not listen: port in use' }] })
   assert.deepEqual(views.map(v => [v.state, v.problem]), [['trouble', 'siri could not listen: port in use']])
 })
+
+test('a channel that was never linked offers to link, not to link again', () => {
+  assert.deepEqual(rowEnd({ name: 'whatsapp', state: 'unset', can: 'link' }), { button: { label: 'Link with a QR code', action: 'link' } });
+});
