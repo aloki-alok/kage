@@ -3,7 +3,7 @@ import { Icon } from '../design/Icon.tsx';
 import { canStep, planSteps, stepFrom, STEPS, type StepName } from '../design/firstrun.ts';
 import { firstRun, savedChanges, stillStarting, untilUp, type FirstRunProfile } from '../hub-client/first-run.ts';
 import { readPref, writePref } from '../host/prefs.ts';
-import { NOT_RUNNING, REOPEN } from '../hub-client/words.ts';
+import { NOT_RUNNING } from '../hub-client/words.ts';
 import { fetchSettings } from '../hub-client/settings.ts';
 import { useSlow } from './useSlow.ts';
 import type { ActResult } from '../hub-client/chat.ts';
@@ -17,7 +17,7 @@ const LEAVE_MS = 170;
 const SIGNED_IN_MS = 900;
 const SAYS_STARTING_MS = 3000;
 const STARTING = 'Still starting. This saves by itself.';
-const NEVER_STARTED = `Kage did not start, so nothing was saved. ${REOPEN}`;
+const NEVER_STARTED = 'Kage did not start, so nothing was saved. Quit the Kage app and open it again.';
 export const NAME_PREF = 'kage.setup.name';
 export const SETUP_PREF = 'kage.setup';
 
