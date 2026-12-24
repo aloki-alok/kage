@@ -30,6 +30,10 @@ const PAIRS: { fg: string, layers: string[], min: number, use: string }[] = [
   { fg: 'danger-text', layers: ['bg'], min: TEXT, use: 'failed state text next to what failed' },
   { fg: 'text', layers: ['well'], min: TEXT, use: 'secondary button label and the owner bubble' },
   { fg: 'text-2', layers: ['side'], min: TEXT, use: 'second line of a list row' },
+  { fg: 'text', layers: ['bubble'], min: TEXT, use: 'the owner’s own words' },
+  { fg: 'text-3', layers: ['bubble'], min: TEXT, use: 'sending and waiting beside the owner’s own words' },
+  { fg: 'text', layers: ['answer'], min: TEXT, use: 'an answer button' },
+  { fg: 'text-3', layers: ['answer'], min: TEXT, use: 'the hint to write your own answer' },
 ]
 
 for (const theme of THEMES) {

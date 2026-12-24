@@ -21,9 +21,12 @@ function Ask({ ask, done }: { ask: MenuAsk; done: () => void }) {
   );
 }
 
-function Entry({ entry, done, onAsk }: { entry: MenuEntry; done: () => void; onAsk: (ask: MenuAsk) => void }) {
+type More = Extract<MenuEntry, { kind: 'more' }>;
+
+function Entry({ entry, done, onAsk, onMore }: { entry: MenuEntry; done: () => void; onAsk: (ask: MenuAsk) => void; onMore: (label: string) => void }) {
   switch (entry.kind) {
     case 'separator': return <hr className={styles.sep} />;
+    case 'more': return <button type="button" className={styles.item} onClick={() => onMore(entry.label)}><span className={styles.text}>{entry.label}</span><Icon name="next" size={16} /></button>;
     case 'label': return <p className={styles.label}>{entry.text}</p>;
     case 'note': return <p className={styles.note}>{entry.text}</p>;
     case 'colors': return (
@@ -51,11 +54,13 @@ type Props = { trigger: ReactNode; items: readonly MenuEntry[]; open?: boolean |
 export function MenuSheet({ trigger, items, open, onOpenChange }: Props) {
   const [own, setOwn] = useState(false);
   const [ask, setAsk] = useState<MenuAsk>();
-  const change = (next: boolean) => { if (next) setAsk(undefined); setOwn(next); onOpenChange?.(next); };
+  const [more, setMore] = useState<string>();
+  const page = items.find((entry): entry is More => entry.kind === 'more' && entry.label === more);
+  const change = (next: boolean) => { if (next) { setAsk(undefined); setMore(undefined); } setOwn(next); onOpenChange?.(next); };
   const askNow = (next: MenuAsk) => flushSync(() => setAsk(next));
   return (
-    <BottomSheet open={open ?? own} onOpenChange={change} trigger={trigger} title={ask?.title ?? 'Options'} hideTitle={!ask}>
-      {ask ? <Ask ask={ask} done={() => change(false)} /> : <div className={styles.list}>{items.map((entry, i) => <Entry key={i} entry={entry} done={() => change(false)} onAsk={askNow} />)}</div>}
+    <BottomSheet open={open ?? own} onOpenChange={change} trigger={trigger} title={ask?.title ?? page?.label ?? 'Options'} hideTitle={!ask && !page}>
+      {ask ? <Ask ask={ask} done={() => change(false)} /> : <div className={styles.list}>{(page?.items ?? items).map((entry, i) => <Entry key={i} entry={entry} done={() => change(false)} onAsk={askNow} onMore={setMore} />)}</div>}
     </BottomSheet>
   );
 }

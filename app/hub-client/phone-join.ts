@@ -1,5 +1,6 @@
 import { isToldCode, phoneScreen, type PhoneAction, type PhoneFacts, type PhonePairing, type PhoneScreen } from './phone-arrive.ts';
 import { getJson, postJson, type Got } from './fetch.ts';
+import { nobodyBehind } from './health.ts';
 
 export type Reply = Got;
 
@@ -38,9 +39,15 @@ function keptAsk({ keep }: Ways): { secret: string; number: string } | undefined
   return secret && number ? { secret, number } : undefined;
 }
 
+function reachOf({ status }: Reply): PhoneFacts['reach'] {
+  if (status === 'closed') return 'unreachable';
+  return nobodyBehind(status) ? 'stopped' : 'ok';
+}
+
 function answered(m: Machine, reply: Reply): Record<string, unknown> | undefined {
-  m.now = { ...m.now, reach: reply.status === 'closed' ? 'unreachable' : 'ok', told: undefined };
-  if (reply.status === 'closed') return undefined;
+  const reach = reachOf(reply);
+  m.now = { ...m.now, reach, told: undefined };
+  if (reach !== 'ok' || reply.status === 'closed') return undefined;
   const body = isObject(reply.body) ? reply.body : {};
   if (m.now.pairing?.kind === 'other-account' && body.code !== 'other-account') m.now.pairing = undefined;
   if (isToldCode(body.code)) m.now.told = { code: body.code, said: String(body.error ?? '') };

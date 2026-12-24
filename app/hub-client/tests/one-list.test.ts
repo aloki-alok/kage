@@ -90,3 +90,9 @@ test('on a phone a second line is only the last message, and a paused or failed 
   assert.equal(at('j3').place, '')
   assert.equal(at('j3').time, 'Paused')
 })
+
+test('a pinned chat stays at the top, above newer chats and work running now', () => {
+  const rows = oneList(sidebar([chat('new', NOW - 1000), chat('busy', NOW, { mark: 'work' }), chat('kept', NOW - 99_000_000, { pinned: true })]), { decisions: 0, now: NOW, seen: unseen }).rows
+  assert.deepEqual(rows.slice(0, 3).map(r => r.row.key), ['kept', 'busy', 'new'])
+  assert.deepEqual(rows.slice(0, 3).map(r => r.pinned), [true, false, false])
+})

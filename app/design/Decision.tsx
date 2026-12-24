@@ -51,6 +51,8 @@ function Answers({ d, acting, counts }: { d: Decision } & Guard) {
   );
 }
 
+const hasFoot = (d: Decision) => Boolean(d.problem || d.note || d.where || d.onOpen || d.onDismiss);
+
 function Foot({ d, acting, counts }: { d: Decision } & Guard) {
   return (
     <div className={styles.foot}>
@@ -67,7 +69,7 @@ function Open({ d, id, acting, counts }: { d: Decision; id: string } & Guard) {
     <div className={styles.body} id={id}>
       {d.detail && <div className={styles.detail} data-shown>{d.detail}</div>}
       <Answers d={d} acting={acting} counts={counts} />
-      <Foot d={d} acting={acting} counts={counts} />
+      {hasFoot(d) && <Foot d={d} acting={acting} counts={counts} />}
     </div>
   );
 }
@@ -87,7 +89,7 @@ function LostWords({ lost, counts }: { lost: Lost; counts: Guard['counts'] }) {
   );
 }
 
-type StackProps = { decisions: readonly Decision[]; done?: readonly { id: string; text: string }[]; lost?: readonly Lost[]; replacing?: boolean };
+type StackProps = { decisions: readonly Decision[]; done?: readonly { id: string; text: string; onUndo?: () => void }[]; lost?: readonly Lost[]; replacing?: boolean };
 
 export function DecisionStack({ decisions, done = [], lost = [], replacing = false }: StackProps) {
   const box = useRef<HTMLElement>(null), phone = usePhone(), held = useFoldAway(decisions, phone, box);
@@ -99,12 +101,12 @@ export function DecisionStack({ decisions, done = [], lost = [], replacing = fal
   if (!held.length && !done.length && !lost.length) return null;
   return (
     <section ref={box} className={styles.stack} aria-label="Waiting for you">
-      <span className={styles.said} role="status">{refused ? 'Not sent. Tap again.' : ''}</span>
-      {done.map(d => <p key={d.id} className={styles.done}><Icon name="done" size={16} /><span>{d.text}</span></p>)}
+      <span className={styles.said} role="status">{refused ? 'That just moved. Tap again.' : ''}</span>
+      {done.map(d => <p key={d.id} className={styles.done}><Icon name="done" size={16} /><span>{d.text}</span>{d.onUndo && <button type="button" className={styles.undo} onClick={d.onUndo}>Undo</button>}</p>)}
       {lost.map(l => <LostWords key={l.id} lost={l} counts={counts} />)}
       {held.map(({ item: d, leaving }) => {
         const on = phone || d.id === open, body = `${group}-${d.id}`;
-        const head = <><AccentTile name={d.icon} size={32} /><span className={styles.words}><b data-shown>{d.question}</b><span>{d.from}{d.age && <> <time>{d.age}</time></>}</span></span></>;
+        const head = <><AccentTile name={d.icon} size={32} /><span className={styles.words}><b data-shown dir="auto">{d.question}</b><span><bdi>{d.from}</bdi>{d.age && <> <time>{d.age}</time></>}</span></span></>;
         return (
           <article key={d.id} className={styles.decision} data-card={d.id} tabIndex={-1} data-accent={d.accent} data-open={on || undefined} data-leaving={leaving || undefined} inert={leaving}>
             {phone || (alone && on) ? <div className={styles.head}>{head}</div> : <button type="button" className={styles.head} aria-expanded={on} aria-controls={on ? body : undefined} onClick={() => pick(d.id)}>{head}</button>}

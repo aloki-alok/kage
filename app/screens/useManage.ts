@@ -10,7 +10,7 @@ import { phoneVerbs } from '../hub-client/phone-limits.ts';
 
 const LABEL: Record<ManageVerb, string> = { rename: 'Rename', pin: 'Pin to top', unpin: 'Unpin', mute: 'Mute', unmute: 'Unmute', archive: 'Archive', restore: 'Restore', delete: 'Delete for good', pause: 'Pause', resume: 'Resume', run: 'Run now' };
 const COLLAPSE_MS = 220;
-const DONE_VERB: Partial<Record<ManageVerb, string>> = { archive: 'Archived', delete: 'Deleted' };
+const DONE_VERB: Partial<Record<ManageVerb, string>> = { archive: 'Archived', restore: 'Restored', delete: 'Deleted' };
 
 export type Toast = { id: string; text: string; action?: { label: string; onClick: () => void } };
 
@@ -75,7 +75,8 @@ export function useManage() {
 
   const menuFor = useCallback((row: SideRow, archived: boolean, key: string): MenuEntry[] => {
     const verbs = verbsFor(row, archived);
-    return [...lookMenu(key, row.kind === 'main' ? undefined : chatIcon(row, key), () => setMarkTick(t => t + 1)), ...(verbs.length ? [{ kind: 'separator' } as const, ...verbs] : [])];
+    const look = lookMenu(key, row.kind === 'main' ? undefined : chatIcon(row, key), () => setMarkTick(t => t + 1));
+    return verbs.length ? [...verbs, { kind: 'separator' }, { kind: 'more', label: 'Change look', items: look }] : look;
   }, [verbsFor]);
 
   return { available, renaming, leaving, toasts, dismiss, menuFor, rename, run };

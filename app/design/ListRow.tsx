@@ -7,18 +7,18 @@ import type { Accent } from './accent.ts';
 import type { IconName } from './icons.ts';
 import styles from './ListRow.module.css';
 
-export type ListRowData = { id: string; icon: IconName; accent: Accent; title: string; time: string; place: string; unread?: boolean; needs?: boolean; working?: boolean };
+export type ListRowData = { id: string; icon: IconName; accent: Accent; title: string; time: string; place: string; unread?: boolean; needs?: boolean; working?: boolean; pinned?: boolean; unsent?: boolean };
 
 type RowProps = { row: ListRowData; current?: boolean; onSelect: () => void };
 
 export function ListRow({ row, current = false, onSelect }: RowProps) {
   return (
     <Tooltip text={row.title} side="right">
-      <button type="button" className={styles.row} data-focus={row.id} data-accent={row.accent} aria-current={current || undefined} data-single={(!row.place && !row.needs) || undefined} data-unread={row.unread || undefined} data-needs={row.needs || undefined} onClick={onSelect}>
+      <button type="button" className={styles.row} data-focus={row.id} data-accent={row.accent} aria-current={current || undefined} data-single={(!row.place && !row.needs && !row.unsent) || undefined} data-unread={row.unread || undefined} data-needs={row.needs || undefined} onClick={onSelect}>
         <span className={styles.face}><AccentTile name={row.icon} size={36} />{row.working && <i className={styles.pulse} aria-hidden="true" />}</span>
-        <span className={styles.title}>{row.title}</span>
+        <span className={styles.title}>{row.title}{row.pinned && <span className={styles.pin}><Icon name="pin" size={14} /><span className={styles.hidden}>Pinned</span></span>}</span>
         <time className={styles.time} data-working={row.working || undefined}>{row.time}</time>
-        <span className={styles.place}>{row.needs && <span className={styles.needs}>Needs you<span className={styles.hidden}>. </span></span>}{row.unread && <span className={styles.hidden}>Unread. </span>}{row.place}</span>
+        <span className={styles.place}>{row.unsent && <span className={styles.unsent}>Not sent<span className={styles.hidden}>. </span></span>}{row.needs && <span className={styles.needs}>Needs you<span className={styles.hidden}>. </span></span>}{row.unread && <span className={styles.hidden}>Unread. </span>}{row.place}</span>
       </button>
     </Tooltip>
   );

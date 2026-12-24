@@ -31,7 +31,7 @@ export function StepsLine({ summary, took, state = 'done', steps, open: controll
   return (
     <div className={styles.steps} data-state={state}>
       <button type="button" className={styles.line} aria-expanded={open} onClick={toggle} disabled={!steps.length}>
-        <Icon name="next" size={12} className={styles.caret} data-open={open || undefined} />
+        <span className={styles.caret} data-open={open || undefined}><Icon name="next" size={12} /></span>
         <span>{state === 'failed' && 'Failed: '}{line}</span>
       </button>
       {open && <StepRows steps={steps} />}

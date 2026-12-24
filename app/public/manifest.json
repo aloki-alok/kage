@@ -1,13 +1,15 @@
 {
+  "id": "/",
   "name": "Kage",
   "short_name": "Kage",
-  "description": "Your Kage, on this Mac.",
+  "description": "Your Kage, on your computer and your phone.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#161513",
-  "theme_color": "#161513",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
   "icons": [
-    { "src": "/icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+    { "src": "/icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-full.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }

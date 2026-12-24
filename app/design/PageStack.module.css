@@ -1,6 +1,6 @@
 .stack { position: fixed; inset: 0 0 auto; height: var(--vvh, 100dvh); overflow: clip; background: var(--bg); --safe-b: env(safe-area-inset-bottom); }
 .page { position: absolute; inset: 0; background: var(--bg); transition: transform var(--spring-ms) var(--spring); }
-.page::after { content: ""; position: absolute; inset: 0; z-index: var(--z-sheet); background: var(--scrim); opacity: 0; pointer-events: none; transition: opacity var(--spring-ms) var(--spring); }
+.page::after { content: ""; position: absolute; inset: 0; z-index: var(--z-sheet); background: var(--shade-page); opacity: 0; pointer-events: none; transition: opacity var(--spring-ms) var(--spring); }
 .page[data-role=under] { transform: translateX(-24%); }
 .page[data-role=under]::after { opacity: 1; }
 .page[data-role=enter] { box-shadow: var(--lift); }
@@ -12,12 +12,15 @@
 }
 .root { display: flex; flex-direction: column; height: 100%; font: 400 var(--t-body)/20px var(--ui); }
 .content { flex: 1; min-height: 0; }
+.content [data-room]::before { content: ""; display: block; height: 0; transition: height var(--move) var(--ease); }
+.stack[data-noticed] .content [data-room]::before { height: 48px; }
 .root:has(> nav) .content { --safe-b: 0px; }
 @media (pointer: coarse) {
   .stack:has(textarea:focus, input:not([type=checkbox], [type=radio], [type=file], [type=range]):focus) { --safe-b: 0px; }
   .stack:has(textarea:focus, input:not([type=checkbox], [type=radio], [type=file], [type=range]):focus) .root > nav { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
+  .content [data-room]::before { transition: none; }
   .page, .page::after { transition: opacity 150ms var(--ease); }
   .page[data-role=under], .page[data-role=leaving] { transform: none; }
   .page[data-role=under]::after { opacity: 0; }

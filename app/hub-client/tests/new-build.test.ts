@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { buildWatch, holdReload, holdReloadWhile, pageBusy, whileSending } from '../new-build.ts'
+import { buildWatch, entryOf, holdReload, holdReloadWhile, pageBusy, whileSending } from '../new-build.ts'
 
 function watched() {
   const page = { busy: false, reloads: 0 }
@@ -66,4 +66,24 @@ test('a page is busy while a chat that is not on screen still holds files', () =
   assert.equal(pageBusy(screen()), true)
   files = false
   assert.equal(pageBusy(screen()), false)
+})
+
+test('a page opened from the phone’s own copy reloads when the computer serves other files, once it is free', () => {
+  const page = { busy: true, reloads: 0, stale: false }
+  const heard = buildWatch({ busy: () => page.busy, stale: () => page.stale, reload: () => { page.reloads++ } })
+  const beat = () => heard(JSON.stringify({ build: 'two' }))
+  beat()
+  page.stale = true
+  beat()
+  assert.equal(page.reloads, 0)
+  page.busy = false
+  beat(); beat()
+  assert.equal(page.reloads, 1)
+})
+
+test('two pages are the same build only when they load the same script', () => {
+  const page = (hash: string) => `<script type="module" crossorigin src="/assets/index-${hash}.js"></script>`
+  assert.equal(entryOf(page('a1')), '/assets/index-a1.js')
+  assert.notEqual(entryOf(page('a1')), entryOf(page('b2')))
+  assert.equal(entryOf('<p>Sign in to your network</p>'), undefined)
 })

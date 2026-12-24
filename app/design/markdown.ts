@@ -7,7 +7,7 @@ export type Span =
   | { kind: 'image'; alt: string; src: string };
 export type Block =
   | { kind: 'p' | 'h'; spans: Span[] }
-  | { kind: 'list'; ordered: boolean; start: number; items: Span[][] }
+  | { kind: 'list'; ordered: boolean; start: number; items: Span[][]; inner?: Block[][] }
   | { kind: 'code'; text: string }
   | { kind: 'table'; head: Span[][]; rows: Span[][][] }
   | { kind: 'quote'; blocks: Block[] };
@@ -61,6 +61,7 @@ function fencedCode(lines: string[], i: number): { text: string; end: number } {
   }
   return { text: body.join('\n'), end: i };
 }
+const INDENT = /^\s*/;
 const ITEM = /^\s*(?:[-*•◦▪]|(\d+)[.)])\s+(.*)$/;
 const HEAD = /^#{1,6}\s+(.*)$/;
 const QUOTE = /^\s*(?:>|&gt;) ?(.*)$/;
@@ -97,10 +98,18 @@ function tableBlock(lines: string[], i: number): { block: Block; end: number } {
   return { block: { kind: 'table', head, rows }, end: j - 1 };
 }
 
+const indentOf = (line: string) => INDENT.exec(line)![0].replaceAll('\t', '    ').length;
+
+function innerList(lines: string[], i: number, base: number): { blocks: Block[]; end: number } {
+  let end = i;
+  while (end + 1 < lines.length && ITEM.test(lines[end + 1]!) && indentOf(lines[end + 1]!) > base) end++;
+  return { blocks: markdownBlocks(lines.slice(i, end + 1).join('\n')), end };
+}
+
 export function markdownBlocks(source: string): Block[] {
   const lines = source.replace(/\r\n/g, '\n').split('\n');
   const out: Block[] = [];
-  let para: string[] = [];
+  let para: string[] = [], base = 0;
   const flush = () => {
     if (para.length) out.push({ kind: 'p', spans: markdownSpans(para.join('\n')) });
     para = [];
@@ -125,8 +134,18 @@ export function markdownBlocks(source: string): Block[] {
       i = code.end;
     } else if (item) {
       const ordered = item[1] !== undefined, last = out.at(-1), spans = markdownSpans(item[2]!);
-      if (last?.kind === 'list' && last.ordered === ordered) last.items.push(spans);
-      else out.push({ kind: 'list', ordered, start: ordered ? Number(item[1]) : 1, items: [spans] });
+      if (last?.kind === 'list' && indentOf(line) > base + 1) {
+        const nested = innerList(lines, i, base + 1), at = last.items.length - 1;
+        last.inner = Object.assign([...last.inner ?? []], { [at]: [...last.inner?.[at] ?? [], ...nested.blocks] });
+        i = nested.end;
+      } else if (last?.kind === 'list' && last.ordered === ordered) {
+        base = indentOf(line);
+        last.items.push(spans);
+      }
+      else {
+        base = indentOf(line);
+        out.push({ kind: 'list', ordered, start: ordered ? Number(item[1]) : 1, items: [spans] });
+      }
     } else if (head) {
       out.push({ kind: 'h', spans: markdownSpans(head[1]!) });
     } else if (line.trim()) {

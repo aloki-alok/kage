@@ -27,14 +27,14 @@ function useLeft(top: StackPage, how: How) {
   return { left, how: seen.current.how, settle };
 }
 
-export function PageStack({ pages, how }: { pages: readonly StackPage[]; how: How }) {
+export function PageStack({ pages, how, noticed = false }: { pages: readonly StackPage[]; how: How; noticed?: boolean }) {
   const top = pages[pages.length - 1] ?? { key: '', node: null };
   const { left, how: moving, settle } = useLeft(top, how);
   useVisibleHeight();
   const stack = usePageFocus(top.key, how);
   const done = (event: TransitionEvent) => { if (event.target === event.currentTarget && (event.propertyName === 'transform' || event.propertyName === 'opacity')) settle(); };
   return (
-    <div ref={stack} className={styles.stack}>
+    <div ref={stack} className={styles.stack} data-noticed={noticed || undefined}>
       {stackLayers(top, left, moving).map(({ page, role }) => (
         <div key={page.key} data-page={page.key} className={styles.page} data-role={role} inert={role === 'under' || role === 'leaving'} onTransitionEnd={done}>{page.node}</div>
       ))}

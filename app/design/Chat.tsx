@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Copier } from './copier.ts';
 import { Mark } from './Mark.tsx';
 import { Icon } from './Icon.tsx';
 import { Trace } from './Trace.tsx';
@@ -7,7 +8,7 @@ import { markdownBlocks, type Block, type Span } from './markdown.ts';
 import styles from './Chat.module.css';
 
 export function Bubble({ children }: { children: ReactNode }) {
-  return <div className={styles.bubble}>{children}</div>;
+  return <div className={styles.bubble} dir="auto">{children}</div>;
 }
 
 export type Attachment = { name: string; href?: string; picture?: string; html?: string; mdText?: string; size?: number; width?: number; height?: number; type?: string };
@@ -84,13 +85,13 @@ function Table({ block, names }: { block: { head: Span[][]; rows: Span[][][] }; 
 
 function MarkdownBlock({ block, names }: { block: Block; names?: Names }) {
   switch (block.kind) {
-    case 'p': return <p><Spans spans={block.spans} names={names} /></p>;
-    case 'h': return <p className={styles.heading}><Spans spans={block.spans} names={names} /></p>;
+    case 'p': return <p dir="auto"><Spans spans={block.spans} names={names} /></p>;
+    case 'h': return <p className={styles.heading} dir="auto"><Spans spans={block.spans} names={names} /></p>;
     case 'code': return <CodeBlock code={block.text} />;
     case 'table': return <Table block={block} names={names} />;
     case 'quote': return <blockquote className={styles.mdQuote}>{block.blocks.map((inner, i) => <MarkdownBlock key={i} block={inner} names={names} />)}</blockquote>;
     case 'list': {
-      const items = block.items.map((spans, i) => <li key={i}><Spans spans={spans} names={names} /></li>);
+      const items = block.items.map((spans, i) => <li key={i} dir="auto"><Spans spans={spans} names={names} />{block.inner?.[i]?.map((inner, n) => <MarkdownBlock key={n} block={inner} names={names} />)}</li>);
       return block.ordered ? <ol start={block.start}>{items}</ol> : <ul>{items}</ul>;
     }
   }
@@ -98,6 +99,19 @@ function MarkdownBlock({ block, names }: { block: Block; names?: Names }) {
 
 export function Markdown({ text, names }: { text: string; names?: Names }) {
   return <div className={styles.prose}>{markdownBlocks(text).map((block, i) => <MarkdownBlock key={i} block={block} names={names} />)}</div>;
+}
+
+const COPIED_MS = 1600;
+
+function CopyCode({ code }: { code: string }) {
+  const copy = useContext(Copier), [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), COPIED_MS);
+    return () => clearTimeout(timer);
+  }, [copied]);
+  if (!copy) return null;
+  return <button type="button" className={styles.copy} aria-live="polite" onClick={() => void copy(code).then(setCopied)}>{copied ? 'Copied' : 'Copy'}</button>;
 }
 
 export function CodeBlock({ code, wrap = false }: { code: string; wrap?: boolean }) {
@@ -112,7 +126,7 @@ export function CodeBlock({ code, wrap = false }: { code: string; wrap?: boolean
     observer.observe(el);
     return () => observer.disconnect();
   }, [code]);
-  return <pre ref={ref} className={styles.code} data-wrap={wrap || undefined} tabIndex={scrollable ? 0 : undefined}><code>{code}</code></pre>;
+  return <div className={styles.codeBox}><pre ref={ref} className={styles.code} data-wrap={wrap || undefined} tabIndex={scrollable ? 0 : undefined}><code>{code}</code></pre><CopyCode code={code} /></div>;
 }
 
 export function Bars({ on, of = 5 }: { on: number; of?: number }) {

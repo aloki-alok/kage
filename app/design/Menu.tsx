@@ -14,6 +14,7 @@ export type MenuEntry =
   | { kind?: 'item'; label: string; onSelect: () => void; ask?: MenuAsk; shortcut?: string; disabled?: boolean; checked?: boolean; lead?: ReactNode }
   | { kind: 'colors'; label: string; value: Accent; onPick: (accent: Accent) => void }
   | { kind: 'icons'; label: string; value: IconName; accent: Accent; onPick: (icon: ChatIcon) => void }
+  | { kind: 'more'; label: string; items: readonly MenuEntry[] }
   | { kind: 'separator' }
   | { kind: 'label'; text: string }
   | { kind: 'note'; text: string };
@@ -36,8 +37,10 @@ function Icons({ label, value, accent, onPick }: { label: string; value: IconNam
 
 type MenuProps = { trigger: ReactNode; items: readonly MenuEntry[]; open?: boolean; onOpenChange?: (open: boolean) => void; align?: 'start' | 'end' };
 
+const spread = (entry: MenuEntry): readonly MenuEntry[] => (entry.kind === 'more' ? entry.items : [entry]);
+
 export function Menu(props: MenuProps) {
-  return usePhone() ? <MenuSheet {...props} /> : <Dropdown {...props} />;
+  return usePhone() ? <MenuSheet {...props} /> : <Dropdown {...props} items={props.items.flatMap(spread)} />;
 }
 
 function Dropdown({ trigger, items, open, onOpenChange, align = 'end' }: MenuProps) {
@@ -47,6 +50,7 @@ function Dropdown({ trigger, items, open, onOpenChange, align = 'end' }: MenuPro
       <DropdownMenu.Portal>
         <DropdownMenu.Content className={styles.menu} align={align} sideOffset={6} collisionPadding={8}>
           {items.map((entry, i) => {
+            if (entry.kind === 'more') return null;
             if (entry.kind === 'separator') return <DropdownMenu.Separator key={i} className={styles.sep} />;
             if (entry.kind === 'colors') return <Colors key={i} {...entry} />;
             if (entry.kind === 'icons') return <Icons key={i} {...entry} />;

@@ -11,7 +11,7 @@ export async function bodyOf(res: Response): Promise<unknown> {
   }
 }
 
-const unreached = (e: unknown) => e instanceof TypeError || (e instanceof DOMException && e.name === 'TimeoutError');
+export const unreached = (e: unknown) => e instanceof TypeError || (e instanceof DOMException && e.name === 'TimeoutError');
 
 export async function getJson(path: string, signal?: AbortSignal): Promise<Got> {
   try {
@@ -33,9 +33,12 @@ export async function fetchText(path: string): Promise<string | undefined> {
   }
 }
 
+const OUTLIVES_PAGE = 16_000;
+
 export async function postJson(path: string, fields: object, signal?: AbortSignal): Promise<Got> {
   try {
-    const res = await whileSending(fetch(path, { signal, method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(fields) }));
+    const body = JSON.stringify(fields);
+    const res = await whileSending(fetch(path, { signal, method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body, keepalive: body.length < OUTLIVES_PAGE }));
     return { status: res.status, body: await bodyOf(res) };
   } catch (e) {
     if (!unreached(e)) throw e;

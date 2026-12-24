@@ -40,13 +40,16 @@ function buildNamed(data: string): string | undefined {
   }
 }
 
-export function buildWatch({ busy, reload }: { busy: () => boolean; reload: () => void }) {
+const ENTRY = /\/assets\/index-[\w-]+\.js/;
+export const entryOf = (html: string) => ENTRY.exec(html)?.[0];
+
+export function buildWatch({ busy, reload, stale = () => false }: { busy: () => boolean; reload: () => void; stale?: () => boolean }) {
   let mine: string | undefined, reloaded = false;
   return (data: string) => {
     const served = buildNamed(data);
     if (!served || reloaded) return;
     mine ??= served;
-    if (served === mine || busy()) return;
+    if ((served === mine && !stale()) || busy()) return;
     reloaded = true;
     reload();
   };

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import type { ChatEntry } from '../../../src/core/app-contract.ts'
 import { MAIN_CHAT, type AppCard } from '../../../src/core/app-contract.ts'
 import { cardsIn, chatItems, earlierJoin, joinPage, readCards, readChatPage, readAct, readNotes, thinking, whyRefused, dayDividers, type ChatItem, type ChatLog } from '../chat.ts'
+import { firstUnseen } from '../unseen.ts'
 import { readUpload } from '../upload.ts'
 import { seenMark } from '../sidebar.ts'
 
@@ -343,4 +344,11 @@ test('what was asked, quoted and woken shows emoji, and code in it stays', () =>
   const items = chatItems([{ kind: 'asked', at: 1, text: ':beetle: run `:bug:`', before: [{ who: 'Sam', text: ':wave: hi' }] }, { kind: 'wake', at: 2, text: ':alarm_clock: check' }], false)
   assert.deepEqual(items.map(i => 'text' in i && i.text), ['🪲 run `:bug:`', '⏰ check'])
   assert.deepEqual(items[0]!.kind === 'asked' && items[0]!.before, [{ who: 'Sam', text: '👋 hi' }])
+})
+
+test('the line for new messages sits above what Kage said, never above the owner’s own words', () => {
+  const items = [{ kind: 'reply', key: 'r1', at: 1 }, { kind: 'asked', key: 'a1', at: 5 }, { kind: 'reply', key: 'r2', at: 6 }] as ChatItem[]
+  assert.equal(firstUnseen(items, 2), 'r2')
+  assert.equal(firstUnseen(items, 6), undefined)
+  assert.equal(firstUnseen(items, 0), undefined)
 })

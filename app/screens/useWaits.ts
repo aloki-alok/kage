@@ -2,12 +2,18 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { AppCard } from '../../src/core/app-contract.ts';
 import { advanceTo, leavesChat, lostDrafts, waitsHere, type Choice } from '../hub-client/answer-place.ts';
 import { act } from '../hub-client/chat.ts';
+import { holdReloadWhile } from '../hub-client/live.ts';
+import { onReached } from '../hub-client/reached.ts';
 import { rowId, waitRow, waitsOf, type SideRow, type Sidebar, type Wait } from '../hub-client/sidebar.ts';
+import { watchLeaving } from '../host/leaving.ts';
 import { readPref } from '../host/prefs.ts';
-import { useAnswerDrafts } from './answer-drafts.ts';
+import { useAnswerDrafts, writeAnswerDraft } from './answer-drafts.ts';
 import { createAnswers } from './answers.ts';
 
-const answers = createAnswers({ act });
+const answers = createAnswers({ act, dismissed: id => writeAnswerDraft(id, '') });
+holdReloadWhile(answers.holding);
+onReached(answers.reached);
+watchLeaving(answers.flush);
 const draftOf = (id: string) => readPref(`kage.answer.${id}`) ?? '';
 
 type Here = { sidebar: Sidebar; asks: readonly SideRow[]; cards: AppCard[]; row: SideRow; chat: string; pendingSent: boolean; onAdvance: (row: SideRow) => void; phone?: boolean; list?: string };
@@ -42,7 +48,7 @@ export function useWaits({ sidebar, asks, cards, row, chat, pendingSent, onAdvan
 
   async function onAct(w: Wait, choice: Choice) {
     const r = await answers.send(w, choice, chat);
-    if (!r?.ok) return;
+    if (!r?.ok || choice.by === 'dismiss') return;
     drafts.write(w.id, '');
     const now = latest.current;
     if (row.kind === 'main' || r.held || !leavesChat(w, choice) || now.here !== here) return;
@@ -54,5 +60,5 @@ export function useWaits({ sidebar, asks, cards, row, chat, pendingSent, onAdvan
 
   const questions = mine.filter(w => w.kind === 'question');
   const full = pendingSent && questions.length ? mine.filter(w => w.kind === 'card') : mine;
-  return { mine, questions, stack: { full, done: answers.done(chat), tried: answers.tried(), drafts, onAct, replacing, lost: lostDrafts(answers.shown(), list ?? here, present, drafts.of) } };
+  return { mine, questions, stack: { full, done: answers.done(chat), tried: answers.tried(), drafts, onAct, replacing, undo: answers.undo, lost: lostDrafts(answers.shown(), list ?? here, present, drafts.of) } };
 }

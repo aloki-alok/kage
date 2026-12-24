@@ -2,7 +2,7 @@ import { there } from './computer.ts';
 import { rowId, sourceOf, type SideRow, type Sidebar } from './sidebar.ts';
 
 export type RowKind = 'chat' | 'slack' | 'github' | 'mail' | 'message' | 'call' | 'check' | 'schedule' | 'automation';
-export type OneRow = { id: string; row: SideRow; kind: RowKind; title: string; time: string; place: string; unread: boolean; needs: boolean; working: boolean };
+export type OneRow = { id: string; row: SideRow; kind: RowKind; title: string; time: string; place: string; unread: boolean; needs: boolean; working: boolean; pinned: boolean };
 export type OneList = { decisions: number; rows: OneRow[] };
 type ListContext = { decisions: number; now: number; seen: (key: string) => number; selected?: string; phone?: boolean };
 
@@ -50,12 +50,13 @@ export function oneList(sidebar: Sidebar, context: ListContext): OneList {
   for (const row of all) if (!byId.has(rowId(row))) byId.set(rowId(row), row);
   const rows = [...byId.values()]
     .map(row => ({ row, at: activityOf(row, context.now) }))
-    .sort((a, b) => b.at - a.at)
+    .sort((a, b) => Number(b.row.pinned === true) - Number(a.row.pinned === true) || b.at - a.at)
     .map(({ row }): OneRow => ({
       id: rowId(row), row, kind: kindOf(row), title: row.title, place: placeOf(row, context.phone === true),
       time: timeOf(row, context.phone === true),
       working: busy(row),
       needs: row.mark === 'needs',
+      pinned: row.pinned === true,
       unread: row.kind === 'chat' && rowId(row) !== context.selected && (row.at ?? 0) > context.seen(row.key),
     }));
   return { decisions: context.decisions, rows };

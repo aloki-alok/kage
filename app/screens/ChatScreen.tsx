@@ -7,11 +7,10 @@ import { Composer } from '../design/Composer.tsx';
 import { IconButton } from '../design/Button.tsx';
 import { Menu } from '../design/Menu.tsx';
 import type { Manage } from './useManage.ts';
-import { MAIN_CHAT, UPLOAD_MOST_BYTES, isSlackThreadKey, type AppCard, type ChatEntry } from '../../src/core/app-contract.ts';
+import { MAIN_CHAT, isSlackThreadKey, type AppCard, type ChatEntry } from '../../src/core/app-contract.ts';
 import { act, chatItems, type Note } from '../hub-client/chat.ts';
-import { holdReloadWhile } from '../hub-client/live.ts';
-import { uploadFile } from '../hub-client/upload.ts';
-import { createOutbox, stillPending } from './outbox.ts';
+import { outbox } from './app-outbox.ts';
+import { stillPending } from './outbox.ts';
 import { chatKeyOf, nothingListed, type SideRow, type Sidebar } from '../hub-client/sidebar.ts';
 import { Body, PROBLEMS, TroubleNotes } from './ChatBody.tsx';
 import { Waits } from './WaitCards.tsx';
@@ -21,7 +20,7 @@ import { ChatEmpty } from '../design/Thread.tsx';
 import { usePhone } from '../design/phone.ts';
 import { DetailsBody, detailsTitle } from './Details.tsx';
 import { useChatLog, type ChatState } from './useChatLog.ts';
-import { readPref, writePref } from '../host/prefs.ts';
+import { readPref } from '../host/prefs.ts';
 import { CLAUDE_MISSING, ClaudeMissing } from './ClaudeMissing.tsx';
 import { FirstWords, useAccept, useFirstOffer } from './FirstJob.tsx';
 import type { Claude } from './useClaude.ts';
@@ -53,10 +52,7 @@ function heading(row: SideRow, name: string): { title: string; sub?: string } {
   }
 }
 
-type Props = { list?: { asked: boolean; show: (on: boolean) => void }; onStarted: () => void; side: SideParts; manage: Manage; row: SideRow; sidebar: Sidebar; asks: readonly SideRow[]; cards: AppCard[]; notes: Note[]; names: Record<string, string>; onOpen: (row: SideRow & { opening?: true }) => void; onConnectors?: () => void; runnerFix?: string; hubOffline?: string; talkBar?: ReactNode; onTalk?: ((key: string, title: string) => void) | undefined; name: string; mark: string; claude?: Claude | undefined; onAdvance?: (row: SideRow) => void };
-
-const outbox = createOutbox({ most: UPLOAD_MOST_BYTES, upload: uploadFile, act, load: key => readPref(`kage.draft.${key}`), save: (key, text) => writePref(`kage.draft.${key}`, text || undefined) });
-holdReloadWhile(outbox.holdsFiles);
+type Props = { list?: { asked: boolean; show: (on: boolean) => void }; onStarted: () => void; side: SideParts; manage: Manage; row: SideRow; sidebar: Sidebar; asks: readonly SideRow[]; cards: AppCard[]; notes: Note[]; names: Record<string, string>; onOpen: (row: SideRow & { opening?: true }) => void; onConnectors?: () => void; runnerFix?: string; hubOffline?: string; talkBar?: ReactNode; onTalk?: ((key: string, title: string) => void) | undefined; name: string; mark: string; claude?: Claude | undefined; onAdvance?: (row: SideRow) => void; onLeft?: (() => void) | undefined };
 
 function useTell(key: string, asked: number, session: string | undefined, onOpen: Props['onOpen']) {
   const { draft, held, problem, pending } = useSyncExternalStore(outbox.watch, () => outbox.of(key));
@@ -95,13 +91,23 @@ function troubleOf(problem: ChatState['problem'], sendProblem: string | undefine
   return [offline, offline ?? failedWhy ?? sendProblem ?? (runnerFix ? `${name} can't run Claude Code right now. ${runnerFix}` : undefined)];
 }
 
+const isArchived = (sidebar: Sidebar, row: SideRow) => row.kind === 'chat' && sidebar.archived.some(r => r.kind === 'chat' && r.key === row.key);
+
+function useLeaves(leaving: boolean, onLeft: (() => void) | undefined) {
+  const was = useRef(leaving);
+  useEffect(() => {
+    if (leaving && !was.current) onLeft?.();
+    was.current = leaving;
+  }, [leaving]);
+}
+
 function useOpenWork(key: string) {
   const [open, setOpen] = useState<string>();
   useEffect(() => setOpen(undefined), [key]);
   return [open, setOpen] as const;
 }
 
-export function ChatScreen({ list, side, manage, row, sidebar, asks, cards, notes, names, onOpen, onConnectors, runnerFix, hubOffline, onStarted, talkBar, onTalk, name, mark, claude, onAdvance = onOpen }: Props) {
+export function ChatScreen({ list, side, manage, row, sidebar, asks, cards, notes, names, onOpen, onConnectors, runnerFix, hubOffline, onStarted, talkBar, onTalk, name, mark, claude, onAdvance = onOpen, onLeft }: Props) {
   const key = chatKeyOf(row, sidebar.known);
   const state = useChatLog(key, side.phone !== undefined);
   const entries = state.log?.entries ?? [];
@@ -117,13 +123,14 @@ export function ChatScreen({ list, side, manage, row, sidebar, asks, cards, note
   const pending = stillPending(sentPending, { session: state.log?.session, asked });
   useStopKeys(working, stop);
   const waits = useWaits({ sidebar, asks, cards, row, chat: key, pendingSent: Boolean(pending && !pending.sending), onAdvance, phone: side.phone !== undefined });
-  const fill = (text: string) => { write(text); requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('[data-composer]')?.focus()); };
+  const fill = (text: string) => { write(draft.trim() ? `${draft.trimEnd()}\n${text}` : text); requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('[data-composer]')?.focus()); };
   const waitsNode = <Waits key="waits" stack={waits.stack} row={row} onOpen={onOpen} />;
   const trouble = row.kind === 'main' ? <TroubleNotes rows={sidebar.connectors.filter(c => c.meta === 'trouble')} onConnectors={onConnectors} /> : undefined;
   const [offline, troubleLine] = troubleOf(state.problem, sendProblem, runnerFix, hubOffline, name);
   const { title, sub } = heading(row, name);
   const signedOut = claude && CLAUDE_MISSING[claude.state];
-  const rowMenu = manage.menuFor(row, false, key);
+  const rowMenu = manage.menuFor(row, isArchived(sidebar, row), key);
+  useLeaves(manage.leaving.has(row.key), onLeft);
   const more = rowMenu && <Menu items={rowMenu} trigger={<IconButton label="More"><Icon name="dots" size={18} /></IconButton>} />;
   const runLabel = row.kind === 'job' || row.kind === 'kagelet' ? row.title : undefined;
   const first = useFirstOffer({ offer: !phone && row.kind === 'main' && !asks.length && !cards.length && !signedOut && !offline && !sendProblem, loaded: Boolean(state.log), messages: entries.length, earlier: Boolean(state.log && (state.log.from > 0 || state.log.prev)), sending: sending || Boolean(pending) });
@@ -144,7 +151,7 @@ export function ChatScreen({ list, side, manage, row, sidebar, asks, cards, note
       arriving={first && list && !list.asked && nothingListed(sidebar) ? { onList: () => list.show(true) } : undefined}
       composer={<>
         {claude && <ClaudeMissing claude={claude} name={name} />}
-        {troubleLine && !signedOut && <div className={styles.statusbar} role="alert">{troubleLine}{offline === HUB_DOWN && <StartKage onStarted={onStarted} />}</div>}
+        {troubleLine && !signedOut && !(phone && offline) && <div className={styles.statusbar} role="alert">{troubleLine}{offline === HUB_DOWN && <StartKage onStarted={onStarted} />}</div>}
         {first && <FirstWords mark={mark} offer={first.offer} />}
         {talkBar}
         <Composer onTalk={onTalk && (() => onTalk(key, heading(row, name).title))} value={draft} onChange={write} onSend={() => void tell()} onStop={stop} attach={attach} working={working} busy={sending} hint={!offline && isSlackThreadKey(key) ? 'Only you see this chat. Enter sends.' : undefined} placeholder={waits.questions.length && !pending ? `Answer ${name}` : row.kind === 'main' ? `Message ${name}` : isSlackThreadKey(key) ? `Reply privately to ${name}` : `Reply to ${name}`} offline={offline} focusOn={key} offer={offered} />

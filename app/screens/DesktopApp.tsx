@@ -46,7 +46,7 @@ export function DesktopApp({ data }: { data: AppData }) {
   const onPhoneSection = view === 'settings' && section === 'phone', waitingOnSetup = chatWaitsOnSetup(claudeMissing, sidebar, row);
   const phoneNudge = usePhoneNudge({ name, onPhoneSection, waiting: waitingOnSetup, onSetUp: () => openSettings('phone') });
   const side = sideParts({
-    ...phoneNudge,
+    ...phoneNudge, leaving: manage.leaving,
     sidebar: sidebar ?? EMPTY, decisions: waits.length, complete: Boolean(sidebar) && complete, onNew: newChat, ...(ready && onHomeTalk && !showWelcome && { onTalk: onHomeTalk }), onSearch: () => setPaletteOpen(true),
     awayLabel: settings.view.away.on ? 'Away' : undefined, selected: view !== 'row' || !row ? undefined : rowId(row), onSelect: open,
     ownerName: settings.view.ownerName, name, mark, onSettings: () => openSettings(), hidden: layout.hidden, onShow: () => layout.setHidden(false), onHide: () => layout.setHidden(true), edge: layout.edge,
@@ -56,7 +56,7 @@ export function DesktopApp({ data }: { data: AppData }) {
     if (showWelcome) return <FirstRun initial={welcome === 'preview' ? undefined : settings.view} ownToken={ownToken} preview={welcome === 'preview'} review={welcome === 'review'} onDone={closeWelcome} />;
     if (ready && view === 'connectors') return <Connectors side={side} talkBar={talkBar} settings={settings} />;
     if (ready && view === 'settings') return <Settings section={section} onSection={openSettings} talkUsed={talk.view?.used} side={side} talkBar={talkBar} settings={settings} runner={runner} checking={data.checking} onCheck={data.check} onWelcome={setWelcome} />;
-    if (row && sidebar) return <ChatScreen list={layout} name={name} mark={mark} claude={claudeMissing} onStarted={retry} side={side} manage={manage} row={row} sidebar={sidebar} asks={asks} cards={cards} notes={notes ?? []} names={names} onOpen={open} onConnectors={openConnectors} runnerFix={runnerFix} hubOffline={hubOffline} talkBar={talkBar} onTalk={onTalk} />;
+    if (row && sidebar) return <ChatScreen list={layout} name={name} mark={mark} claude={claudeMissing} onStarted={retry} side={side} manage={manage} row={row} sidebar={sidebar} asks={asks} cards={cards} notes={notes ?? []} names={names} onOpen={open} onConnectors={openConnectors} runnerFix={runnerFix} hubOffline={hubOffline} talkBar={talkBar} onTalk={onTalk} onLeft={() => open(sidebar.pinned)} />;
     return <Shell side={side} composer={talkBar}><Body health={health} trouble={data.trouble} checking={data.checking} onRetry={retry} /></Shell>;
   };
   return <>{screen()}{floating}<NewChat show={route.creating} close={route.leave} started={(key, held) => open(startedChat(key, held))} />{sidebar && <Palette open={paletteOpen} onClose={() => setPaletteOpen(false)} sidebar={sidebar} waits={waits} current={row} onOpen={open} onNextWaiting={() => { const t = waitRow(nextWait(waits, row ? rowId(row) : undefined)); if (t) open(t); }} onNewChat={newChat} onConnectors={openConnectors} onSettings={() => openSettings()} onMarkUnread={r => writePref(`kage.seen.${r.key}`, '0')} />}<Toasts items={manage.toasts} onDismiss={manage.dismiss} /></>;

@@ -108,7 +108,8 @@ test('a Slack mention becomes a mention span and a channel ref becomes text', ()
 test("Slack's bullets, nested ones included, read as list items", () => {
   const blocks = markdownBlocks('Status:\n• Builds are up\n  ◦ Acme is back\n• Mail is fine')
   assert.deepEqual(blocks.map(b => b.kind), ['p', 'list'])
-  assert.equal(blocks[1]!.kind === 'list' && blocks[1]!.items.length, 3)
+  assert.equal(blocks[1]!.kind === 'list' && blocks[1]!.items.length, 2)
+  assert.equal(blocks[1]!.kind === 'list' && blocks[1]!.inner?.[0]?.[0]?.kind, 'list')
 })
 
 test('Slack escapes &lt; &gt; and &amp; in text and code, and the chat shows the real characters', () => {
@@ -169,4 +170,19 @@ test('message text shows emoji, and code and link addresses stay as written', ()
     { kind: 'link', text: '🔥 log', href: 'https://x.dev/:bug:' }, { kind: 'text', text: ' ' }, { kind: 'link', text: 'https://y.dev/:bug:x', href: 'https://y.dev/:bug:x' },
   ])
   assert.deepEqual(markdownBlocks('```\n:bug:\n```'), [{ kind: 'code', text: ':bug:' }])
+})
+
+test('a bullet under a numbered step stays inside that step, and the numbers go on', () => {
+  const [list, ...rest] = markdownBlocks('1. Raise the count\n2. Add a jitter\n   - Only above 200 calls\n3. Restart')
+  assert.equal(rest.length, 0)
+  assert.ok(list?.kind === 'list')
+  assert.equal(list.items.length, 3)
+  assert.deepEqual(list.inner?.[1], [{ kind: 'list', ordered: false, start: 1, items: [[{ kind: 'text', text: 'Only above 200 calls' }]] }])
+})
+
+test('a bullet nests under the bullet above it, even when the list starts indented', () => {
+  const [list] = markdownBlocks('  - a\n- b\n  - c')
+  assert.ok(list?.kind === 'list')
+  assert.equal(list.items.length, 2)
+  assert.equal(list.inner?.[1]?.length, 1)
 })

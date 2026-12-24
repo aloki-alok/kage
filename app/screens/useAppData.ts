@@ -1,7 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { APP_STREAMED, type AppOrder } from '../../src/core/app-contract.ts';
 import { fetchHealth, type Health, type Runner } from '../hub-client/health.ts';
-import { holdReload, openLive } from '../hub-client/live.ts';
+import { phoneLink } from '../hub-client/link.ts';
+import { throughDoor } from '../hub-client/door.ts';
+import { checkOwnBuild, holdReload, openLive } from '../hub-client/live.ts';
+import { tellReached } from '../hub-client/reached.ts';
+import { online, watchOnline } from '../host/online.ts';
 import { logoName, shownName, titled } from '../hub-client/kage-name.ts';
 import { MAIN_ROW, readSidebar, type Sidebar } from '../hub-client/sidebar.ts';
 import { useInbox } from './useInbox.ts';
@@ -16,7 +20,7 @@ const READY_RECHECK_MS = 15_000;
 const UNKNOWN: Runner = { state: 'unknown' };
 export const EMPTY: Sidebar = { pinned: MAIN_ROW, needs: [], chats: [], known: [], jobs: [], kagelets: [], connectors: [], archived: [] };
 
-function useLiveSidebar(on: boolean, attempt: number, onTrouble: (why: string) => void, onFine: () => void): { sidebar?: Sidebar; orders?: AppOrder[]; complete: boolean } {
+function useLiveSidebar({ on, keep }: { on: boolean; keep: boolean }, attempt: number, onTrouble: (why: string) => void, onFine: () => void): { sidebar?: Sidebar; orders?: AppOrder[]; complete: boolean } {
   const [answers, setAnswers] = useState<Map<string, unknown>>(new Map());
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
@@ -32,7 +36,7 @@ function useLiveSidebar(on: boolean, attempt: number, onTrouble: (why: string) =
     return () => { clearInterval(tick); close(); };
   }, [on, attempt, onTrouble, onFine]);
   const sidebar = useMemo(() => [...answers.values()].reduce<Sidebar>((s, answer) => readSidebar(s, answer, now), EMPTY), [answers, now]);
-  if (!on || !answers.size) return { complete: false };
+  if ((!on && !keep) || !answers.size) return { complete: false };
   const { orders } = (answers.get('threads') ?? {}) as { orders?: AppOrder[] };
   return { sidebar, ...orders && { orders }, complete: APP_STREAMED.every(t => answers.has(t)) };
 }
@@ -61,22 +65,34 @@ function useHealth() {
     const again = setInterval(health.kind === 'ready' ? () => void fetchHealth().then(next => setHealth(next)) : check, health.kind === 'ready' ? READY_RECHECK_MS : DOWN_RECHECK_MS);
     return () => clearInterval(again);
   }, [health?.kind, check]);
+  const reached = health?.kind === 'ready';
+  useEffect(() => {
+    if (!reached) return;
+    tellReached();
+    if (throughDoor) void checkOwnBuild();
+  }, [reached]);
+  useEffect(() => {
+    const back = () => { if (document.visibilityState === 'visible') check(); };
+    document.addEventListener('visibilitychange', back);
+    const unwatch = watchOnline(back);
+    return () => { document.removeEventListener('visibilitychange', back); unwatch(); };
+  }, [check]);
   return { health, checking, trouble, check, onTrouble, onFine, retry, attempt };
 }
 
-export function useAppData() {
+export function useAppData({ keep = false }: { keep?: boolean } = {}) {
   const settings = useSettings(), health = useHealth();
-  const live = useLiveSidebar(health.health?.kind === 'ready', health.attempt, health.onTrouble, health.onFine);
+  const live = useLiveSidebar({ on: health.health?.kind === 'ready', keep }, health.attempt, health.onTrouble, health.onFine);
   const ready = health.health?.kind === 'ready';
   const inbox = useInbox(ready);
   const runner = health.health?.kind === 'ready' ? health.health.runner : UNKNOWN;
   const answered = useAnswered(live.sidebar, inbox.cards);
   const name = shownName(settings.view.kageName), mark = logoName(settings.view.kageName);
   const sidebar = useMemo(() => live.sidebar && titled(live.sidebar, name), [live.sidebar, name]);
-  const manage = useManage();
+  const manage = useManage(), connected = useSyncExternalStore(watchOnline, online);
   const talk = useTalk();
   holdReload(Boolean(talk.view));
-  return { settings, ...health, ...live, sidebar, name, mark, ready, inbox, runner, ...answered, manage, talk };
+  return { settings, link: phoneLink(health.health, connected), ...health, ...live, sidebar, name, mark, ready, inbox, runner, ...answered, manage, talk };
 }
 
 export type AppData = ReturnType<typeof useAppData>;

@@ -229,3 +229,15 @@ test('a request that never answers counts as out of reach', async t => {
   assert.deepEqual(await calls.ask(), { status: 'closed' });
   assert.deepEqual(await calls.claim('s'), { status: 'closed' });
 });
+
+test('a computer that answers for a stopped Kage says so, and never that it refused the phone', async () => {
+  for (const kept of [new Map<string, string>(), new Map([['kage.phonePaired', '1']])]) {
+    for (const home of [true, false]) {
+      const w = world({ health: { status: 502, body: null } }, { home, kept });
+      assert.equal((await screen(w)).id, 'stopped');
+      assert.equal(w.join.polls(), true);
+      w.answers.health = IN;
+      assert.deepEqual(await shown(w), { kind: 'in' });
+    }
+  }
+});

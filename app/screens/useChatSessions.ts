@@ -5,7 +5,7 @@ import { rowId, waitRow, type SideRow, type Sidebar, type Wait } from '../hub-cl
 
 export function findRow(sidebar: Sidebar, id: string | undefined): SideRow | undefined {
   if (!id) return undefined;
-  const lists = [[sidebar.pinned], sidebar.needs, ...sidebar.chats.map(g => g.rows), sidebar.jobs, sidebar.kagelets];
+  const lists = [[sidebar.pinned], sidebar.needs, ...sidebar.chats.map(g => g.rows), sidebar.jobs, sidebar.kagelets, sidebar.archived];
   return lists.flat().find(r => rowId(r) === id);
 }
 
