@@ -226,6 +226,7 @@ async function exactWords(w: World, story: () => string) {
 async function settles(w: World, asked: boolean, story: () => string) {
   w.heal()
   await w.quiet()
+  await w.fire()
   w.truth.forward = false
   w.truth.account = 'a'
   for (const account of ['a', 'b'] as const) if (w.truth.serve[account].to === ELSEWHERE) w.truth.serve[account].to = undefined

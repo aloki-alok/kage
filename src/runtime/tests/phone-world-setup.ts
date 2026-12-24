@@ -161,7 +161,7 @@ function fakeSwitchWorld(facts: Facts, timer: (work: () => void) => () => void):
       truth.asked++
       if (fails.slowStatus) await facts.held()
       await facts.slowly()
-      truth.servedUnseen = false
+      if (!fails.status) truth.servedUnseen = false
       return computerAt(facts)
     },
     route: fakeRoute(facts),
