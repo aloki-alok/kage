@@ -1,7 +1,28 @@
 import type { PhoneVerb, PhoneView } from '../../src/core/app-contract.ts';
 import { computerScreen, DOWNLOAD, type ComputerAction, type ComputerFacts, type ComputerPairing, type ComputerScreen, type Leave } from './phone-setup.ts';
 
-export type Local = { adding: boolean; wrong: boolean; joined?: string | undefined };
+export type Joining = { before: string[]; at: number };
+
+export type Local = { adding: boolean; wrong: boolean; joining?: Joining | undefined };
+
+const CLAIM_MS = 5 * 60_000;
+
+export function readJoining(kept: string | undefined, now: number): Joining | undefined {
+  const read = parsed(kept);
+  if (typeof read !== 'object' || read === null || !('before' in read) || !('at' in read)) return undefined;
+  const { before, at } = read;
+  if (!Array.isArray(before) || typeof at !== 'number' || now - at >= CLAIM_MS) return undefined;
+  return { before: before.filter(id => typeof id === 'string'), at };
+}
+
+function parsed(kept: string | undefined): unknown {
+  try {
+    return JSON.parse(kept ?? 'null');
+  } catch (e) {
+    if (!(e instanceof SyntaxError)) throw e;
+    return null;
+  }
+}
 
 export const justStarted: Local = { adding: false, wrong: false };
 
@@ -15,22 +36,28 @@ type State = PhoneView['pairing']['state'];
 const UNDERWAY: readonly State[] = ['waiting', 'several-waiting', 'no-phone', 'expired', 'too-many-tries', 'refused'];
 const WINDOW_OPEN: readonly State[] = ['no-phone', 'refused'];
 
-const factsOf = (view: PhoneView, more: Partial<Pick<ComputerFacts, 'started' | 'hasTailscaleOnPhone' | 'pairing' | 'said'>> = {}, link: 'ready' | 'missing' | 'https-off' = 'ready'): ComputerFacts =>
+const factsOf = (view: PhoneView, more: Partial<Pick<ComputerFacts, 'started' | 'hasTailscaleOnPhone' | 'pairing' | 'said' | 'name'>> = {}, link: 'ready' | 'missing' | 'https-off' = 'ready'): ComputerFacts =>
   ({ way: 'app', link, started: true, hasTailscaleOnPhone: false, phoneOnline: false, pairing: { kind: 'none' }, address: view.address ?? '', ...more });
 
 function pairingOf(view: PhoneView, local: Local): ComputerPairing {
   const { state, triesLeft, waiting } = view.pairing;
-  if (local.joined) return { kind: 'done', device: local.joined };
   if (state === 'expired') return { kind: 'expired' };
   if (state === 'too-many-tries') return { kind: 'locked' };
-  const [first] = waiting;
-  return first ? { kind: 'asking', device: first.name, login: first.login, triesLeft, wrong: local.wrong } : { kind: 'none' };
+  const phones = waiting.map(({ id, name, login }) => ({ id, name, login }));
+  return phones.length ? { kind: 'asking', phones, triesLeft, wrong: local.wrong } : { kind: 'none' };
 }
 
-function troubleStep(view: PhoneView): ComputerFacts | undefined {
-  if (view.reason === 'no-tailscale-app') return factsOf(view, {}, 'missing');
-  if (view.link) return factsOf(view, {}, 'https-off');
-  return view.problem && !view.phones.length ? factsOf(view, { said: view.problem }) : undefined;
+const newPhone = (view: PhoneView, joining: Joining) => view.phones.find(phone => !joining.before.includes(phone.id));
+
+function claimRanOut(view: PhoneView, joining: Joining, now: number) {
+  return view.pairing.state === 'expired' || view.pairing.state === 'closed' || now - joining.at >= CLAIM_MS;
+}
+
+function troubleStep(view: PhoneView, underway: boolean): { facts: ComputerFacts; broken: boolean } | undefined {
+  if (view.reason === 'no-tailscale-app') return { facts: factsOf(view, {}, 'missing'), broken: true };
+  if (view.link) return { facts: factsOf(view, {}, 'https-off'), broken: true };
+  const blocks = view.problem && view.reason !== 'moved' && (underway || !view.phones.length);
+  return blocks ? { facts: factsOf(view, { said: view.problem }), broken: !view.phones.length } : undefined;
 }
 
 function leaveOf(view: PhoneView, local: Local, screen: ComputerScreen, broken: boolean): Leave | undefined {
@@ -39,16 +66,19 @@ function leaveOf(view: PhoneView, local: Local, screen: ComputerScreen, broken: 
   return broken && !local.adding ? 'off' : 'later';
 }
 
-export function flowStep(view: PhoneView, local: Local): Step {
+export function flowStep(view: PhoneView, local: Local, { name, now = Date.now() }: { name?: string; now?: number } = {}): Step {
   if (view.reason === 'route-held' && view.heldPort !== undefined && view.problem) return { kind: 'replace', sentence: view.problem, port: view.heldPort };
   const setup = (facts: ComputerFacts, note?: string, broken = false): Step => {
-    const screen = computerScreen(facts);
+    const screen = computerScreen({ ...facts, name });
     return { kind: 'setup', screen: { ...screen, leave: leaveOf(view, local, screen, broken) }, ...(note && { note }) };
   };
   if (!view.wanted) return setup(factsOf(view, { started: false }), view.problem);
-  const trouble = troubleStep(view);
-  if (trouble) return setup(trouble, undefined, true);
-  const underway = local.adding || Boolean(local.joined) || !view.phones.length || UNDERWAY.includes(view.pairing.state);
+  const { joining } = local, joined = joining && newPhone(view, joining);
+  if (joined) return setup(factsOf(view, { pairing: { kind: 'done', device: joined.name } }));
+  const underway = local.adding || Boolean(joining) || !view.phones.length || UNDERWAY.includes(view.pairing.state);
+  const trouble = troubleStep(view, underway);
+  if (trouble) return setup(trouble.facts, undefined, trouble.broken);
+  if (joining) return setup(factsOf(view, { pairing: { kind: claimRanOut(view, joining, now) ? 'expired' : 'finishing' } }));
   if (!underway) return { kind: 'list', ...(view.problem && { problem: view.problem }) };
   return setup(factsOf(view, { hasTailscaleOnPhone: WINDOW_OPEN.includes(view.pairing.state), pairing: pairingOf(view, local) }));
 }
@@ -64,24 +94,26 @@ export function bannerFor(step: Step, why: string | undefined): string | undefin
 export type Acts = {
   view: PhoneView;
   local: Local;
-  number?: string;
+  value?: string | undefined;
   change: (verb: PhoneVerb, fields?: object) => Promise<PhoneView | undefined | void>;
   set: (next: Local) => void;
   open: (url: string) => void;
   copy: (text: string) => void;
 };
 
-async function allow({ view, local, number, change, set }: Acts) {
-  const got = await change('allow', { number });
-  if (got?.answer?.kind === 'allowed') set({ ...justStarted, joined: view.pairing.waiting[0]?.name ?? 'phone' });
+async function allow({ view, local, value, change, set }: Acts) {
+  const before = view.phones.map(phone => phone.id);
+  const got = await change('allow', { number: value });
+  if (got?.answer?.kind === 'allowed') set({ ...justStarted, joining: { before, at: Date.now() } });
   else if (got?.answer?.kind === 'wrong') set({ ...local, wrong: true });
 }
 
 export async function runAction(action: ComputerAction, acts: Acts): Promise<void> {
-  const { view, local, change, set, open, copy } = acts;
+  const { view, local, value, change, set, open, copy } = acts;
   switch (action) {
     case 'start': case 'check': await change('on'); return;
-    case 'skip-get': case 'new-number': set({ ...local, wrong: false }); await change('open'); return;
+    case 'skip-get': case 'new-number': set({ ...local, wrong: false, joining: undefined }); await change('open'); return;
+    case 'not-mine': await change('deny', { id: value }); return;
     case 'allow': return allow(acts);
     case 'done': set(justStarted); await change('close'); return;
     case 'add-another': set({ ...justStarted, adding: true }); return;

@@ -26,7 +26,7 @@ type PhonePairingState = 'closed' | 'too-many-tries' | 'no-phone' | 'waiting' | 
 type PhoneAllowed = { kind: 'allowed' | 'expired' | 'too-many-tries' | 'window-closed' | 'not-a-number' } | { kind: 'wrong'; left: number }
 export type PhoneView = {
   on: boolean; wanted: boolean; address?: string; problem?: string; link?: string
-  reason?: 'route-held' | 'no-tailscale-app'
+  reason?: 'route-held' | 'no-tailscale-app' | 'moved'
   heldPort?: number
   pairing: { state: PhonePairingState; triesLeft: number; waiting: { id: string; name: string; login: string; expiresAt: number }[] }
   phones: { id: string; name: string; addedAt: number; seenAt: number; host?: string }[]

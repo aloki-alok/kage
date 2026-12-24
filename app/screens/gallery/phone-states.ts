@@ -8,7 +8,7 @@ export function computerStates(long: boolean) {
   const who = long ? LONG : SHORT;
   const base = { started: true, hasTailscaleOnPhone: false, phoneOnline: false, pairing: { kind: 'none' }, address: who.address } as const;
   const at = (way: string, link: string, more: Partial<Pick<ComputerFacts, 'started' | 'phoneOnline' | 'pairing'>> = {}): ComputerFacts => ({ ...base, ...connectionFrom(way, link), ...more });
-  const asking: ComputerPairing = { kind: 'asking', device: who.device, login: who.login, triesLeft: 5, wrong: false };
+  const asking: ComputerPairing = { kind: 'asking', phones: [{ id: 'w', name: who.device, login: who.login }], triesLeft: 5, wrong: false };
   return {
     intro: at('app', 'missing', { started: false }),
     'builtin-signed-out': at('built-in', 'signed-out'),
@@ -43,10 +43,10 @@ export function computerAfter(facts: ComputerFacts, action: ComputerAction): Com
     case 'reopen-sign-in': return link('https-off');
     case 'open-tailscale': case 'allow-secure': case 'open-approval': case 'check': return link('ready');
     case 'skip-get': return { ...facts, hasTailscaleOnPhone: true };
-    case 'copy-address': return { ...facts, pairing: { kind: 'asking', device: SHORT.device, login: SHORT.login, triesLeft: 5, wrong: false } };
+    case 'copy-address': return { ...facts, pairing: { kind: 'asking', phones: [{ id: 'w', name: SHORT.device, login: SHORT.login }], triesLeft: 5, wrong: false } };
     case 'allow': return { ...facts, pairing: { kind: 'done', device: SHORT.device } };
     case 'new-number': case 'add-another': return { ...facts, phoneOnline: true, pairing: { kind: 'none' } };
-    case 'done': return facts;
+    case 'done': case 'not-mine': return facts;
   }
 }
 

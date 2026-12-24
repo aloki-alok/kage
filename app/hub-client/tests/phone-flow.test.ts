@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { PhoneView } from '../../../src/core/app-contract.ts';
-import { bannerFor, flowStep, justStarted, nudgeShape, runAction, type Local } from '../phone-flow.ts';
+import { bannerFor, flowStep, justStarted, nudgeShape, readJoining, runAction, type Local } from '../phone-flow.ts';
 
 const view = (more: Partial<PhoneView> = {}, state: PhoneView['pairing']['state'] = 'closed'): PhoneView => ({ on: true, wanted: true, address: 'https://box.tail1.ts.net:8444', pairing: { state, triesLeft: 5, waiting: [] }, phones: [], ...more });
 const phone = { id: 'a', name: 'iPhone', addedAt: 1, seenAt: 2 };
@@ -30,7 +30,7 @@ test('a link from Tailscale is the step that allows a secure address', () => {
 test('any other refusal shows its own sentence', () => {
   const step = screenOf(view({ on: false, problem: 'This computer is tagged in Tailscale, so it has no owner.' }));
   assert.equal(step.screen.lead, 'This computer is tagged in Tailscale, so it has no owner.');
-  assert.equal(step.screen.main.do, 'check');
+  assert.equal(step.screen.main?.do, 'check');
 });
 
 test('a port another program holds offers to replace exactly the port shown', () => {
@@ -57,9 +57,63 @@ test('a wrong number is said on the number screen', () => {
   assert.equal(screen.number?.problem, 'That number does not match. 4 tries left.');
 });
 
-test('allowing a phone says it is connected, then the list takes over', () => {
-  assert.equal(screenOf(view({}, 'allowed'), { ...justStarted, joined: 'iPhone' }).screen.title, 'Your iPhone is connected');
+const allowed: Local = { ...justStarted, joining: { before: [], at: Date.now() } };
+const pad = { id: 'p', name: 'iPad', addedAt: 3, seenAt: 3 };
+
+test('after Allow it waits for the phone to be listed, then names that phone, then the list takes over', () => {
+  const waiting = screenOf(view({}, 'allowed'), allowed).screen;
+  assert.deepEqual([waiting.id, waiting.title, waiting.main], ['finishing', 'Finishing on your phone', undefined]);
+  assert.equal(screenOf(view({ phones: [pad] }, 'allowed'), allowed).screen.title, 'Your iPad is connected');
+  const second = screenOf(view({ phones: [phone, pad] }, 'allowed'), { ...justStarted, joining: { before: ['a'], at: Date.now() } }).screen;
+  assert.equal(second.title, 'Your iPad is connected');
   assert.equal(flowStep(view({ phones: [phone] }, 'allowed'), justStarted).kind, 'list');
+});
+
+test('a phone that never collects its place ends on the number that ran out', () => {
+  assert.equal(id(view({}, 'expired'), allowed), 'expired');
+  assert.equal(id(view({}, 'closed'), allowed), 'expired');
+  assert.equal(id(view({ pairing: asking().pairing }), { ...justStarted, joining: { before: [], at: Date.now() - 6 * 60_000 } }), 'expired');
+  assert.equal(id(view({ pairing: asking().pairing }), allowed), 'finishing');
+});
+
+test('a reopened page remembers that it is waiting, for as long as the claim can still come', () => {
+  const kept = JSON.stringify({ before: ['a'], at: 1000 });
+  assert.deepEqual(readJoining(kept, 2000), { before: ['a'], at: 1000 });
+  assert.equal(readJoining(kept, 1000 + 6 * 60_000), undefined);
+  for (const bad of [undefined, 'x', '{}', '{"before":1,"at":2}']) assert.equal(readJoining(bad, 2000), undefined);
+});
+
+test('with several phones asking it names none, and lists each one', () => {
+  const two = view({ pairing: { state: 'several-waiting', triesLeft: 5, waiting: [{ id: 'w', name: 'iPad', login: 'sam@example.com', expiresAt: 9 }, { id: 'x', name: 'iPhone', login: 'sam@example.com', expiresAt: 9 }] } });
+  const screen = screenOf(two).screen;
+  assert.deepEqual(screen.number?.phones.map(p => [p.id, p.name, p.login]), [['w', 'iPad', 'sam@example.com'], ['x', 'iPhone', 'sam@example.com']]);
+  assert.equal(screenOf(asking()).screen.number?.phones.length, 1);
+});
+
+test('a problem while adding a phone replaces the code, and can be left', () => {
+  const down = view({ on: false, phones: [phone], problem: 'Tailscale is not running.' }, 'allowed');
+  const step = screenOf(down, { ...justStarted, adding: true }).screen;
+  assert.deepEqual([step.id, step.lead, step.main?.label, step.leave, step.code], ['said', 'Tailscale is not running.', 'Check again', 'later', undefined]);
+  assert.equal(flowStep(down, justStarted).kind, 'list');
+});
+
+test('a changed computer name does not stop the phone from being added again', () => {
+  const moved = view({ phones: [phone], reason: 'moved', problem: 'The name changed. Add each phone again there.' });
+  assert.equal(id(moved, { ...justStarted, adding: true }), 'get-tailscale');
+});
+
+test('there is no code for Kage without an address', () => {
+  const noAddress = view({ address: undefined }, 'no-phone');
+  const screen = screenOf(noAddress).screen;
+  assert.deepEqual([screen.id, screen.code, screen.main], ['address', undefined, undefined]);
+});
+
+test('a renamed Kage is called by its name', () => {
+  const named = (v: PhoneView, local = justStarted) => { const step = flowStep(v, local, { name: 'Rex' }); return step.kind === 'setup' ? JSON.stringify(step.screen) : ''; };
+  for (const shownFor of [named(view({ wanted: false })), named(view({}, 'no-phone')), named(view({}, 'too-many-tries')), named(view({ phones: [pad] }, 'allowed'), allowed)]) {
+    assert.match(shownFor, /Rex/);
+    assert.doesNotMatch(shownFor, /Kage/);
+  }
 });
 
 test('adding another phone runs the steps again and can be left', () => {
@@ -122,8 +176,7 @@ test('with no phone listed every step can cancel the setup', () => {
 });
 
 test('the connected step offers no way out but its own two buttons', () => {
-  assert.equal(screenOf(view({ phones: [phone] }, 'allowed'), { ...justStarted, joined: 'iPhone' }).screen.leave, undefined);
-  assert.equal(screenOf(view({}, 'allowed'), { ...justStarted, joined: 'iPhone' }).screen.leave, undefined);
+  assert.equal(screenOf(view({ phones: [phone] }, 'allowed'), allowed).screen.leave, undefined);
 });
 
 test('a broken connection with phones already listed can still turn phones off', () => {
@@ -142,4 +195,14 @@ test('a refusal is said once', () => {
   assert.equal(bannerFor(flowStep(view({ wanted: false, problem: 'Still removing.' }), justStarted), undefined), 'Still removing.');
   assert.equal(bannerFor(flowStep(view({ phones: [phone] }), justStarted), 'Give the phone a name.'), 'Give the phone a name.');
   assert.equal(bannerFor(flowStep(view({ phones: [phone], problem: 'Down.' }), justStarted), 'Down.'), 'Down.');
+});
+
+test('Allow remembers who was listed, and Not mine turns one phone away', async () => {
+  const sent: unknown[] = [], set: Local[] = [];
+  const change = async (verb: string, fields?: object) => { sent.push([verb, fields]); return { ...view({ phones: [phone] }, 'allowed'), answer: { kind: 'allowed' as const } }; };
+  const acts = { view: { ...asking(), phones: [phone] }, local: justStarted, change, set: (next: Local) => set.push(next), open: () => undefined, copy: () => undefined };
+  await runAction('allow', { ...acts, value: '123456' });
+  assert.deepEqual(set[0]?.joining?.before, ['a']);
+  await runAction('not-mine', { ...acts, value: 'w' });
+  assert.deepEqual(sent, [['allow', { number: '123456' }], ['deny', { id: 'w' }]]);
 });

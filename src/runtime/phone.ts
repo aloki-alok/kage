@@ -122,6 +122,7 @@ export function appPhone(o: Phone) {
       ...problem !== undefined && { problem },
       ...answered && bin.found() === undefined && { reason: 'no-tailscale-app' as const },
       ...words.link !== undefined && { link: words.link },
+      ...words.moved && problem === words.problem && { reason: 'moved' as const },
       ...words.heldPort !== undefined && problem === words.problem && { reason: 'route-held' as const, heldPort: words.heldPort },
     }
   }

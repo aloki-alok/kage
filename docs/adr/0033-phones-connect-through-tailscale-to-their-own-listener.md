@@ -28,7 +28,7 @@ The listener applies four rules in this order. Each is a pure function in `src/c
 
 A phone with no cookie loads the app page and its files with `GET`, so it can show the number, and reaches the two pairing requests. Nothing else opens. The page is public code.
 
-Deny or Remove after Allow stops a phone that has not collected its token. Closing the window does not, because the owner already said yes.
+Deny or Remove after Allow stops a phone that has not collected its token. Closing the window does not, because the owner already said yes. Leaving Settings does not close the window, so the owner can come back to the same step.
 
 ## Three rules for turning phones on and off
 

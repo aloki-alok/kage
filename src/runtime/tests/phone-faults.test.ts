@@ -137,7 +137,9 @@ test('a rename that happened while phones were off or Kage was stopped is told',
   await w.pair()
   await w.owner('off')
   w.tailscale.rename('desk.tail1.ts.net')
-  assert.match((await w.owner('on')).body.problem, /new address, https:\/\/desk\.tail1/)
+  const renamed = (await w.owner('on')).body
+  assert.match(renamed.problem, /new address, https:\/\/desk\.tail1/)
+  assert.equal(renamed.reason, 'moved')
   w.stop()
   w.tailscale.rename('third.tail1.ts.net')
   await w.restart()

@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button } from '../design/Button.tsx';
 import { Banner, Skeleton } from '../design/Feedback.tsx';
 import { FormGroup } from '../design/Form.tsx';
-import { copyText } from '../host/prefs.ts';
-import { bannerFor, flowStep, justStarted, runAction, type Local, type Step } from '../hub-client/phone-flow.ts';
+import { useName } from '../design/named.ts';
+import { copyText, readPref, writePref } from '../host/prefs.ts';
+import { bannerFor, flowStep, justStarted, readJoining, runAction, type Local, type Step } from '../hub-client/phone-flow.ts';
 import type { ComputerAction, ComputerScreen, Leave } from '../hub-client/phone-setup.ts';
 import { appWords } from '../hub-client/words.ts';
 import { PhoneList } from './PhoneList.tsx';
@@ -12,6 +13,7 @@ import { usePhoneView } from './usePhoneView.ts';
 import styles from './PhoneSection.module.css';
 
 const COPIED_MS = 2000;
+const JOINING = 'kage.phoneJoining';
 
 type Phones = ReturnType<typeof usePhoneView>;
 
@@ -36,20 +38,43 @@ function useCopied() {
     setCopied(true);
     setTimeout(() => setCopied(false), COPIED_MS);
   });
-  const shown = (screen: ComputerScreen): ComputerScreen => (copied && screen.main.do === 'copy-address' ? { ...screen, main: { ...screen.main, label: 'Copied' } } : screen);
+  const shown = (screen: ComputerScreen): ComputerScreen => (copied && screen.main?.do === 'copy-address' ? { ...screen, main: { ...screen.main, label: 'Copied' } } : screen);
   return { copy, shown };
+}
+
+function useLocal() {
+  const [local, keep] = useState<Local>(() => ({ ...justStarted, joining: readJoining(readPref(JOINING), Date.now()) }));
+  const set = (next: Local) => {
+    writePref(JOINING, next.joining && JSON.stringify(next.joining));
+    keep(next);
+  };
+  return [local, set] as const;
+}
+
+function useLanding(place: string) {
+  const box = useRef<HTMLDivElement>(null), acted = useRef(false);
+  useEffect(() => {
+    const at = document.activeElement;
+    if (!acted.current || (at && at !== document.body)) return;
+    box.current?.querySelector<HTMLElement>('[data-first-focus]:not([inert] *), [data-landing]')?.focus({ preventScroll: true });
+  }, [place]);
+  const arm = () => { acted.current = true; };
+  return { ref: box, onClickCapture: arm, onKeyDownCapture: arm };
 }
 
 export function PhoneSection() {
   const { view, why, busy, change } = usePhoneView();
-  const [local, setLocal] = useState<Local>(justStarted);
+  const [local, setLocal] = useLocal();
+  const name = useName();
   const { copy, shown } = useCopied();
-  if (!view) return why ? <Banner>{why}</Banner> : <Skeleton lines={[60, 80, 70]} />;
-  const step = flowStep(view, local), banner = bannerFor(step, why);
-  const act = (action: ComputerAction, number?: string) => void runAction(action, { view, local, change, set: setLocal, copy, open: url => window.open(url, '_blank', 'noopener'), ...(number && { number }) });
+  const step = view && flowStep(view, local, { name });
+  const landing = useLanding(`${step?.kind} ${step?.kind === 'setup' ? step.screen.id : view?.phones.length}`);
+  if (!view || !step) return why ? <Banner>{why}</Banner> : <Skeleton lines={[60, 80, 70]} />;
+  const banner = bannerFor(step, why);
+  const act = (action: ComputerAction, value?: string) => void runAction(action, { view, local, value, change, set: setLocal, copy, open: url => window.open(url, '_blank', 'noopener') });
   const leave = (how: Leave) => { setLocal(justStarted); void change(how === 'later' ? 'close' : 'off'); };
   return (
-    <>
+    <div className={styles.section} {...landing}>
       {banner && <Banner>{appWords(banner)}</Banner>}
       {step.kind === 'replace' && <Replace step={step} busy={busy} change={change} />}
       {step.kind === 'list' && <PhoneList view={view} busy={busy} change={change} onAdd={() => act('add-another')} />}
@@ -58,6 +83,6 @@ export function PhoneSection() {
           <PhoneSetup inDialog busy={busy} screen={shown(step.screen)} onAct={act} onLeave={leave} />
         </div>
       )}
-    </>
+    </div>
   );
 }
