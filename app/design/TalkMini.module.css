@@ -1,0 +1,5 @@
+.mini { display: flex; align-items: center; gap: var(--s-3); height: 44px; padding: 0 var(--s-4); border: 0; border-radius: inherit; background: none; color: var(--text-2); font: 500 var(--t-body)/20px var(--ui); white-space: nowrap; cursor: inherit; }
+.mini[data-phase=speaking], .mini[data-phase=hearing] { color: var(--accent-ink); }
+.mini:focus-visible { outline: 2px solid var(--ring); outline-offset: -3px; }
+.mini [role=timer] { padding: 0; background: none; }
+.waiting { color: var(--text-2); }

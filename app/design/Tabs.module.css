@@ -11,4 +11,4 @@
 @media (prefers-reduced-motion: reduce) { .indicator { transition: none; } .tab:active { transform: none; } }
 @media (max-width: 719px) { .tabs { display: grid; width: 100%; } .tab { padding: 0 var(--s-1); } .count { position: absolute; top: -8px; right: -4px; } }
 @media (pointer: coarse) { .tab { height: 44px; } }
-@container (max-width: 560px) { .tab { padding: 0 var(--s-1); } }
+@container (max-width: 560px) { .tab { padding: 0 var(--s-1); } .count { position: absolute; top: -6px; right: -2px; } }

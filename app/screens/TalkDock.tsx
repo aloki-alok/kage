@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { TalkBar } from '../design/TalkBar.tsx';
+import { TalkMini } from '../design/TalkMini.tsx';
 import { TalkDocked, TalkFloat } from '../design/TalkSpot.tsx';
-import { isCorner, type Corner } from '../design/float-snap.ts';
+import { placeFrom, type Place } from '../design/float-place.ts';
 import { onMac, talkKey } from '../host/keys.ts';
 import { readPref, writePref } from '../host/prefs.ts';
 import { accentOf } from './chat-look.ts';
@@ -40,7 +41,7 @@ function typeHere() {
   field.focus();
 }
 
-const CORNER_PREF = 'kage.talkCorner';
+const PLACE_PREF = 'kage.talkPlace';
 const LEAVE_MS = 260;
 
 function useLinger(talk: Talk): Shown & { leaving: boolean } | undefined {
@@ -54,20 +55,48 @@ function useLinger(talk: Talk): Shown & { leaving: boolean } | undefined {
   return last.current && { ...last.current, leaving: gone };
 }
 
+function useOpened({ calling, floating, trouble }: { calling: boolean; floating: boolean; trouble: string | undefined }) {
+  const [opened, setOpened] = useState(false), refocus = useRef(false), told = useRef<string>(undefined);
+  useEffect(() => {
+    if (!calling) return;
+    told.current = undefined;
+    setOpened(false);
+  }, [calling]);
+  useEffect(() => { if (!floating) setOpened(false); }, [floating]);
+  useEffect(() => {
+    if (!trouble || !floating || told.current === trouble) return;
+    told.current = trouble;
+    setOpened(true);
+  }, [trouble, floating]);
+  useEffect(() => {
+    if (refocus.current) document.querySelector<HTMLElement>('[data-talk-float] [data-resize]')?.focus({ preventScroll: true });
+    refocus.current = false;
+  }, [opened]);
+  const resize = (open: boolean) => {
+    refocus.current = Boolean(document.activeElement?.closest('[data-talk-float]'));
+    setOpened(open);
+  };
+  return [opened, resize] as const;
+}
+
 export function useTalkDock(talk: Talk, { name, mark, phone, chat, archived, mustEnd, onBack, options }: Dock): { docked: ReactNode; floating: ReactNode } {
   const { end, endFor } = talk, gone = talk.key !== undefined && archived.includes(talk.key), [whole, setWhole] = useState(false), spot = useRef<DOMRect>(undefined), shown = useLinger(talk);
-  const [corner, setCorner] = useState<Corner>(() => { const saved = readPref(CORNER_PREF); return isCorner(saved) ? saved : 'bottom-right'; });
+  const [place, setPlace] = useState<Place | undefined>(() => placeFrom(readPref(PLACE_PREF)));
+  const here = shown?.key === chat;
+  const [opened, resize] = useOpened({ calling: Boolean(talk.view), floating: Boolean(shown) && !here, trouble: talk.view?.trouble });
   useTalkKeys(talk);
   useEffect(() => { if (mustEnd) end(); }, [mustEnd, end]);
   useEffect(() => { if (gone) endFor('The call ended, because its chat was archived.'); }, [gone, endFor]);
-  useEffect(() => { if (!shown) spot.current = undefined; }, [shown]);
+  const placed = useRef(false), moved = placed.current;
+  useEffect(() => { placed.current = Boolean(shown); if (!shown) spot.current = undefined; }, [shown]);
   const why = talk.why && <div className={styles.statusbar} role="alert">{talk.why}</div>;
   if (!shown) return { docked: why, floating: undefined };
-  const here = shown.key === chat, accent = accentOf(shown.key);
-  const bar = (
+  const accent = accentOf(shown.key);
+  const small = !opened && !here && !phone;
+  const bar = small ? <TalkMini phase={shown.view.phase} muted={shown.view.muted} since={shown.view.since} name={name} leaving={shown.leaving} level={talk.level} /> : (
     <TalkBar {...shown.view} name={phone ? name : name.toLowerCase()} mark={mark ?? name.toLowerCase()} compact={phone} onType={here && phone ? typeHere : undefined} level={talk.level} leaving={shown.leaving} onMute={talk.mute} onEnd={() => thenType(end)} whole={whole} onWhole={setWhole}
-      options={options} {...(!here && { place: shown.place, onBack: () => thenType(() => onBack(shown.key)) })} />
+      options={options} {...(!here && { onShrink: phone ? undefined : () => resize(false), place: shown.place, onBack: () => thenType(() => onBack(shown.key)) })} />
   );
-  if (here) return { docked: <>{why}<TalkDocked accent={accent} last={spot}>{bar}</TalkDocked></>, floating: undefined };
-  return { docked: why, floating: <TalkFloat accent={accent} last={spot} corner={corner} onCorner={next => { setCorner(next); writePref(CORNER_PREF, next); }}>{bar}</TalkFloat> };
+  if (here) return { docked: <>{why}<TalkDocked accent={accent} last={spot} moved={moved}>{bar}</TalkDocked></>, floating: undefined };
+  return { docked: why, floating: <TalkFloat accent={accent} last={spot} moved={moved} place={place} mini={small} onOpen={small && !shown.leaving ? () => resize(true) : undefined} onPlace={next => { setPlace(next); writePref(PLACE_PREF, JSON.stringify(next)); }}>{bar}</TalkFloat> };
 }

@@ -14,7 +14,7 @@ const SENTENCES = /(?<=[.!?]) /;
 export type TalkWords = { who: 'you' | 'kage'; text: string };
 type TalkBarProps = {
   phase: TalkPhase; name: string; mark: string; muted: boolean; since?: number | undefined; live?: number | undefined; lines: readonly TalkWords[]; note?: string | undefined; trouble?: string | undefined; place?: string | undefined; onBack?: () => void; leaving?: boolean;
-  level: () => number; options: ReactNode; onMute: (on: boolean) => void; onEnd: () => void; whole: boolean; onWhole: (on: boolean) => void; compact?: boolean; onType?: (() => void) | undefined;
+  level: () => number; options: ReactNode; onMute: (on: boolean) => void; onEnd: () => void; whole: boolean; onWhole: (on: boolean) => void; compact?: boolean; onType?: (() => void) | undefined; onShrink?: (() => void) | undefined;
 };
 
 function useShadow(level: () => number) {
@@ -33,7 +33,7 @@ function useShadow(level: () => number) {
   return shadow;
 }
 
-function Clock({ since }: { since: number }) {
+export function Clock({ since }: { since: number }) {
   const [now, setNow] = useState(Date.now);
   useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 1_000); return () => clearInterval(timer); }, []);
   const seconds = Math.max(0, Math.floor((now - since) / 1_000));
@@ -69,13 +69,14 @@ function Words({ lines, name, whole }: { lines: readonly TalkWords[]; name: stri
 
 const keepTyping = (event: PointerEvent) => event.preventDefault();
 
-export function TalkBar({ phase, name, mark: wordmark, muted, since, live, lines, note, trouble, place, onBack, leaving, level, options, onMute, onEnd, whole, onWhole, compact = false, onType }: TalkBarProps) {
+export function TalkBar({ phase, name, mark: wordmark, muted, since, live, lines, note, trouble, place, onBack, leaving, level, options, onMute, onEnd, whole, onWhole, compact = false, onType, onShrink }: TalkBarProps) {
   const called = useName(), shadow = useShadow(level), bar = useRef<HTMLElement>(null), micOpen = since !== undefined, said = note ?? talkLabel(phase, micOpen, muted, called);
   const [more, setMore] = useState(false), shown = !compact || more;
   const mark = <>
     <span className={styles.word} aria-hidden>{wordmark}<span ref={shadow} className={styles.shadow}>{wordmark}</span></span>
     <TalkWave level={level} />
     {compact ? (live !== undefined ? <Clock since={live} /> : <span className={styles.waiting}>{talkLabel(phase, false, muted, called)}</span>) : since !== undefined && <Clock since={since} />}
+    {onShrink && <span className={styles.shrink}><IconButton small label="Minimize the call" data-resize onClick={onShrink}><Icon name="down" size={16} /></IconButton></span>}
   </>;
   const state = (
     <div className={styles.state}>

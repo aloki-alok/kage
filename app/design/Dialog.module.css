@@ -24,7 +24,7 @@
   display: grid; place-items: center; color: var(--text-3);
 }
 .close:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-@media (max-width: 799px) { :root:has([data-talk-float][data-corner^=bottom]) .content[data-side=right] { padding-bottom: 200px; } }
+@media (max-width: 799px) { :root:has([data-talk-float][data-corner^=bottom]) .content[data-side=right] { padding-bottom: var(--call-clear, 200px); } }
 @media (pointer: coarse) { .close::after { content: ''; position: absolute; inset: -8px; } }
 @media (hover: hover) and (pointer: fine) { .close:hover { background: var(--fill); color: var(--text); } }
 
