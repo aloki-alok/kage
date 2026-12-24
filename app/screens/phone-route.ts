@@ -6,7 +6,8 @@ export type Page = { at: 'chat'; id: string } | { at: 'connectors' } | { at: 'se
 export type Spot = { tab: Tab; stack: readonly Page[] };
 export type Move = 'push' | 'pop' | 'none';
 export type PhoneNow = { spot: Spot; move: Move };
-type Past = { readonly state: unknown; pushState: (state: unknown, unused: string) => void; replaceState: (state: unknown, unused: string) => void; back: () => void };
+type Past = { readonly state: unknown; pushState: (state: unknown, unused: string) => void; replaceState: (state: unknown, unused: string) => void; back: () => void; go: (delta: number) => void };
+type Platform = { swipes: boolean };
 
 const START: Spot = { tab: 'kage', stack: [] };
 const TABS: Record<Tab, true> = { kage: true, chats: true, needs: true, settings: true };
@@ -15,6 +16,8 @@ const isObject = (value: unknown): value is Record<string, unknown> => typeof va
 const isTab = (value: unknown): value is Tab => typeof value === 'string' && Object.hasOwn(TABS, value);
 const isPage = (value: unknown): value is Page => isObject(value) && (value.at === 'connectors' || (value.at === 'settings' && isSection(value.section)) || (value.at === 'chat' && typeof value.id === 'string' && value.id !== ''));
 const toEntry = (spot: Spot) => ({ kagePhone: spot });
+const toSheetEntry = (spot: Spot) => ({ ...toEntry(spot), kageSheet: true });
+const leftBySheet = (state: unknown) => isObject(state) && state.kageSheet === true;
 const same = (a: Page | undefined, b: Page) => JSON.stringify(a) === JSON.stringify(b);
 
 function fromEntry(state: unknown): Spot {
@@ -26,6 +29,7 @@ function fromEntry(state: unknown): Spot {
 function landing(past: Past, link: string | undefined): Spot {
   if (link === undefined) {
     const kept = fromEntry(past.state);
+    if (leftBySheet(past.state)) return kept;
     past.replaceState(toEntry(kept), '');
     return kept;
   }
@@ -40,20 +44,38 @@ function landing(past: Past, link: string | undefined): Spot {
 }
 
 function history(past: Past, link: string | undefined) {
-  let now: PhoneNow = { spot: landing(past, link), move: 'none' }, coming = 0;
+  let stale = link === undefined && leftBySheet(past.state);
+  let now: PhoneNow = { spot: landing(past, link), move: 'none' }, coming = stale ? 1 : 0;
   const watchers = new Set<(now: PhoneNow) => void>(), waiting: (() => void)[] = [];
   const show = (spot: Spot, move: Move) => {
     now = { spot, move };
     for (const heard of watchers) heard(now);
   };
+  const back = (steps = 1) => {
+    coming++;
+    if (steps === 1) past.back();
+    else past.go(-steps);
+  };
   return {
     now: () => now,
     show,
-    back() { coming++; past.back(); },
+    start() {
+      if (!stale) return;
+      stale = false;
+      past.back();
+    },
+    back,
     later(act: () => void) { if (coming) waiting.push(act); else act(); },
+    next(act: () => void) { if (coming) waiting.unshift(act); else act(); },
     asked: () => coming > 0,
     arrived() {
-      if (coming && (coming -= 1) === 0) for (const act of waiting.splice(0)) act();
+      if (!coming) return;
+      coming -= 1;
+      while (!coming) {
+        const act = waiting.shift();
+        if (!act) return;
+        act();
+      }
     },
     watch(heard: (now: PhoneNow) => void) {
       watchers.add(heard);
@@ -63,7 +85,7 @@ function history(past: Past, link: string | undefined) {
   };
 }
 
-export function createPhoneRoutes(past: Past, link?: string) {
+export function createPhoneRoutes(past: Past, link?: string, { swipes }: Platform = { swipes: true }) {
   const walk = history(past, link), sheets: (() => void)[] = [];
   let leaving = false;
   const spot = () => walk.now().spot;
@@ -73,12 +95,19 @@ export function createPhoneRoutes(past: Past, link?: string) {
     else past.replaceState(toEntry(next), '');
     walk.show(next, move);
   }
-  const tab = (to: Tab) => walk.later(() => { if (to !== spot().tab) write({ tab: to, stack: [] }, 'none', 'replace'); });
-  const push = (page: Page) => walk.later(() => {
-    if (same(spot().stack.at(-1), page)) return;
-    const how = sheets.splice(0).length ? 'replace' : 'push';
-    write({ tab: spot().tab, stack: [...spot().stack, page] }, 'push', how);
-  });
+  function unwind(pages: number, then: () => void) {
+    const open = sheets.splice(0);
+    for (const close of open) close();
+    const steps = open.length + pages;
+    if (steps) walk.back(steps);
+    walk.next(then);
+  }
+  const tab = (to: Tab) => walk.later(() => unwind(to === spot().tab ? 0 : spot().stack.length, () => {
+    if (to !== spot().tab) write({ tab: to, stack: [] }, 'none', 'replace');
+  }));
+  const push = (page: Page) => walk.later(() => unwind(0, () => {
+    if (!same(spot().stack.at(-1), page)) write({ tab: spot().tab, stack: [...spot().stack, page] }, 'push', 'push');
+  }));
   const swap = (page: Page) => walk.later(() => {
     if (spot().stack.length) write({ tab: spot().tab, stack: [...spot().stack.slice(0, -1), page] }, 'none', 'replace');
   });
@@ -88,17 +117,18 @@ export function createPhoneRoutes(past: Past, link?: string) {
     walk.back();
   }
   function popped(state: unknown) {
-    const ours = leaving;
+    const ours = leaving, next = fromEntry(state);
     leaving = false;
+    const shorter = !walk.asked() && next.stack.length < spot().stack.length;
     if (!walk.asked()) sheets.pop()?.();
-    walk.show(fromEntry(state), ours ? 'pop' : 'none');
+    walk.show(next, ours || (shorter && !swipes) ? 'pop' : 'none');
     walk.arrived();
   }
   function sheet(close: () => void) {
     let gone = false;
     walk.later(() => {
       if (gone) return;
-      past.pushState(toEntry(spot()), '');
+      past.pushState(toSheetEntry(spot()), '');
       sheets.push(close);
     });
     return () => {
@@ -109,7 +139,7 @@ export function createPhoneRoutes(past: Past, link?: string) {
       walk.back();
     };
   }
-  return { now: walk.now, watch: walk.watch, tab, push, swap, back, popped, sheet };
+  return { now: walk.now, watch: walk.watch, start: walk.start, tab, push, swap, back, popped, sheet };
 }
 
 export type PhoneRoutes = ReturnType<typeof createPhoneRoutes>;

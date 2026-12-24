@@ -44,7 +44,7 @@ export function PhoneApp({ data }: { data: AppData }) {
   const memory = useMemo(() => new Map<string, { key: string; places: typeof places }>(), [places]);
   const scoped = (key: string) => memory.get(key) ?? memory.set(key, { key, places }).get(key)!;
   const pages: StackPage[] = [
-    { key: `tab:${spot.tab}`, node: <KeptScroll value={scoped(`tab:${spot.tab}`)}><RootPage bar={bar}><PhoneRoot tab={spot.tab} {...here} /></RootPage></KeptScroll> },
+    { key: 'tabs', node: <RootPage bar={bar}><KeptScroll key={spot.tab} value={scoped(`tab:${spot.tab}`)}><PhoneRoot tab={spot.tab} {...here} /></KeptScroll></RootPage> },
     ...spot.stack.map(page => ({ key: pageKey(page), node: <KeptScroll value={scoped(pageKey(page))}><PhonePage page={page} {...here} /></KeptScroll> })),
   ];
   return (

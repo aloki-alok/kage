@@ -1,21 +1,24 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createPhoneRoutes, type Page } from '../phone-route.ts';
+import { swipesByItself } from '../own-back.ts';
 
 const chat: Page = { at: 'chat', id: 'chat:C1:1.0' };
 const other: Page = { at: 'chat', id: 'chat:C2:2.0' };
 
-function setup({ state = null as unknown, link = undefined as string | undefined } = {}) {
+function setup({ state = null as unknown, link = undefined as string | undefined, swipes = true } = {}) {
   const entries: unknown[] = [state], calls: string[] = [];
-  let at = 0, pending = 0;
+  let at = 0;
+  const pending: number[] = [];
   const past = {
     get state() { return entries[at]; },
     pushState(next: unknown) { calls.push('push'); entries.splice(++at, entries.length, next); },
     replaceState(next: unknown) { calls.push('replace'); entries[at] = next; },
-    back() { calls.push('back'); pending++; },
+    back() { calls.push('back'); pending.push(1); },
+    go(delta: number) { calls.push(`go${delta}`); pending.push(-delta); },
   };
-  const routes = createPhoneRoutes(past, link);
-  const settle = () => { while (pending) { pending--; routes.popped(entries[--at]); } };
+  const routes = createPhoneRoutes(past, link, { swipes });
+  const settle = () => { while (pending.length) { at -= pending.shift() ?? 0; routes.popped(entries[at]); } };
   const swipe = () => { routes.popped(entries[--at]); };
   return { routes, calls, entries, settle, swipe, spot: () => routes.now().spot, move: () => routes.now().move, depth: () => at };
 }
@@ -101,16 +104,81 @@ test('a sheet closed by hand gives its history entry back', () => {
   assert.deepEqual(spot(), { tab: 'kage', stack: [] });
 });
 
-test('a page opened from a sheet takes the sheet entry, so back never reopens the sheet', () => {
-  const { routes, calls, settle, depth, spot } = setup();
+test('a page opened while a sheet is open shuts the sheet and takes its entry', () => {
+  const { routes, settle, depth, spot } = setup();
   routes.tab('chats');
-  const release = routes.sheet(() => undefined);
+  let closed = 0;
+  const release = routes.sheet(() => closed++);
   routes.push(chat);
   release();
   settle();
+  assert.equal(closed, 1);
   assert.equal(depth(), 1);
-  assert.equal(calls.includes('back'), false);
   assert.deepEqual(spot().stack, [chat]);
+});
+
+test('a tab chosen from a sheet opens, and its page goes back to that tab', () => {
+  const { routes, settle, depth, spot } = setup();
+  routes.tab('chats');
+  let closed = 0;
+  const release = routes.sheet(() => closed++);
+  routes.tab('settings');
+  routes.push({ at: 'connectors' });
+  release();
+  settle();
+  assert.equal(closed, 1);
+  assert.deepEqual(spot(), { tab: 'settings', stack: [{ at: 'connectors' }] });
+  assert.equal(depth(), 1);
+  routes.back();
+  settle();
+  assert.deepEqual(spot(), { tab: 'settings', stack: [] });
+});
+
+test('a tab chosen over pages takes them all down, so back never walks into the old tab', () => {
+  const { routes, settle, depth, spot } = setup();
+  routes.tab('chats');
+  routes.push(chat);
+  routes.sheet(() => undefined);
+  routes.tab('settings');
+  settle();
+  assert.deepEqual(spot(), { tab: 'settings', stack: [] });
+  assert.equal(depth(), 0);
+});
+
+test('after a reload the entry a sheet left behind is dropped, so the next back works', () => {
+  const first = setup();
+  first.routes.tab('chats');
+  first.routes.push(chat);
+  first.routes.sheet(() => undefined);
+  const again = setup({ state: first.entries.at(-1) });
+  again.routes.start();
+  again.routes.start();
+  assert.deepEqual(again.calls, ['back']);
+  assert.deepEqual(again.spot(), { tab: 'chats', stack: [chat] });
+});
+
+test('where the phone does not animate its own back, the page slides out', () => {
+  const android = setup({ swipes: false });
+  android.routes.push(chat);
+  android.swipe();
+  assert.equal(android.move(), 'pop');
+});
+
+test('back that only shuts a sheet moves no page', () => {
+  const android = setup({ swipes: false });
+  android.routes.push(chat);
+  android.routes.sheet(() => undefined);
+  android.swipe();
+  assert.equal(android.move(), 'none');
+});
+
+test('closing a sheet that sits on another leaves the one under it open', () => {
+  const { routes, settle } = setup();
+  let closed = 0;
+  routes.sheet(() => closed++);
+  routes.sheet(() => undefined)();
+  settle();
+  assert.equal(closed, 0);
 });
 
 test('a move asked for while a sheet entry is still going away waits for it', () => {
@@ -171,4 +239,10 @@ test('a settings section is a page: it comes back after a reload, and an unknown
   routes.push(page);
   assert.deepEqual(setup({ state: entries.at(-1) }).spot(), { tab: 'settings', stack: [page] });
   assert.deepEqual(setup({ state: { kagePhone: { tab: 'settings', stack: [{ at: 'settings', section: 'nope' }] } } }).spot(), { tab: 'kage', stack: [] });
+});
+
+test('an iPhone or iPad animates its own back, an Android phone does not', () => {
+  assert.equal(swipesByItself('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)', 5), true);
+  assert.equal(swipesByItself('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', 5), true);
+  assert.equal(swipesByItself('Mozilla/5.0 (Linux; Android 15; Pixel 9)', 5), false);
 });
