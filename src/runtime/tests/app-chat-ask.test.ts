@@ -53,10 +53,14 @@ function session(dir = mkdtempSync(join(tmpdir(), 'kage-app-ask-')), ownerChanne
     reply({ channel: 'mac', thread_ts: chat, text: question, waiting: question, waiting_on: 'owner', ...more })
   const cards = () => waitingRows(ledgers.text('waiting'), () => 'Fix the build')
     .map(({ thread, what, options: offered }) => ({ thread, what, ...offered && { options: offered } }))
-  return { dir, ledgers, say, reply, ask, cards, posts, slackSays, askInDm, turnOnly }
+  return { dir, ledgers, say, reply, ask, cards, posts, slackSays, askInDm, turnOnly, instructions: tools.instructions }
 }
 
 describe('a question Kage asks in an app chat', () => {
+  test('the session is told to mark it, since a question in plain words makes no card', () => {
+    assert.match(session().instructions, /channel "mac".*set waiting, and waiting_on "owner"/)
+  })
+
   test('waits on the owner with its words and answers', async () => {
     const s = session()
     s.say('m1')
