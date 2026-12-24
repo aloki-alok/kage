@@ -8,12 +8,13 @@ const TERMINAL: readonly RegExp[] = [
   /\bgh auth\b/,
   /\btailscale (?:up|serve|funnel)\b/,
   /\bkill \d/,
-  /[Tt]erminal\b/,
+  /\b(?:in|from) (?:a|the) [Tt]erminal\b/,
+  /\b[Rr]un\b[^.]{0,60}\b[Tt]erminal\b/,
   /\/waha\/|\.\/setup\.sh/,
-  /(?:~|\.\.?)\/[\w.]/,
+  /(?<![\w\\/])(?:~|\.\.?)\/[\w.]/,
   /(?<![\w:/.])\/(?:Users|Applications|home|opt|usr|etc|tmp|var|private)\//,
-  /[\w-]+\.(?:sh|json)\b/,
-  /(?:^|\s)--[a-z]{3,}/,
+  /(?<![\w/.-])[\w-]+\.(?:sh|json)\b(?!\()/,
+  /(?:^|\s)--[a-z]{3,}(?![\w-]*[:)])/,
 ]
 const LINK = /\bhttps?:\/\/[^\s)]+/g
 

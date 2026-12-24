@@ -189,7 +189,7 @@ test('a note Kage already showed is not shown again, so an hourly warning reads 
 
 test("a refusal reads as the owner's next step: bridge errors by their status, and Kage's own reason as a sentence", () => {
   assert.equal(whyRefused(401, { error: 'run kage app to sign in' }), 'The app is signed out. Quit the Kage app and open it again. A browser page cannot start Kage by itself.')
-  assert.equal(whyRefused(403, { error: 'only the app itself may act' }), 'Open Kage with kage app and try there.')
+  assert.equal(whyRefused(403, { error: 'only the app itself may act' }), 'Open the Kage app on this computer and try there.')
   assert.equal(whyRefused(413, { error: 'that request is too large' }), 'That message is too long. Shorten it and send again.')
   assert.equal(whyRefused(503, { error: 'Kage is not running' }), 'Kage is not running, so nothing was changed. Go back to a chat and press Start Kage.')
   assert.equal(whyRefused(502, null), 'Something went wrong (502). Try again. If it stays, open Settings, then Kage, and press Check.')

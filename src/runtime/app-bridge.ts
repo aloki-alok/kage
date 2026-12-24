@@ -193,7 +193,7 @@ function uniqueName(dir: string, name: string): string {
 
 function asOwner({ json, sock, ownerKey, signedIn, redirect, files, limits }: Owner) {
   function refusal(req: IncomingMessage, res: ServerResponse) {
-    if (!signedIn(req)) return json(res, 401, { error: 'run kage app to sign in' }), true
+    if (!signedIn(req)) return json(res, 401, { error: 'open Kage again to sign in' }), true
     const site = req.headers['sec-fetch-site']
     if (site !== undefined && site !== 'same-origin') return json(res, 403, { error: 'only the app itself may read this' }), true
     return false
@@ -205,7 +205,7 @@ function asOwner({ json, sock, ownerKey, signedIn, redirect, files, limits }: Ow
     return ask(json, res, sock, { type: 'chat', key: route.key, ...route.at, ownerKey })
   }
   async function act(req: IncomingMessage, res: ServerResponse, action: AppAction) {
-    if (!signedIn(req)) return json(res, 401, { error: 'run kage app to sign in' })
+    if (!signedIn(req)) return json(res, 401, { error: 'open Kage again to sign in' })
     if (req.headers.origin !== `http://${req.headers.host}`) return json(res, 403, { error: 'only the app itself may act' })
     const body = await readBody(req, ACTION_BYTES)
     if (!body) return json(res, 413, { error: 'that request is too large' })
@@ -214,7 +214,7 @@ function asOwner({ json, sock, ownerKey, signedIn, redirect, files, limits }: Ow
     return ask(json, res, sock, { type: action, ...fields, ...action === 'connect' && { redirect: redirect() }, via: 'app', ownerKey })
   }
   async function upload(req: IncomingMessage, res: ServerResponse, clock: Clock, key: string) {
-    if (!signedIn(req)) return json(res, 401, { error: 'run kage app to sign in' })
+    if (!signedIn(req)) return json(res, 401, { error: 'open Kage again to sign in' })
     if (req.headers.origin !== `http://${req.headers.host}`) return json(res, 403, { error: 'only the app itself may upload' })
     clock.within(limits.uploadMs)
     clock.dropWhenStalled(limits.stallMs)
@@ -237,7 +237,7 @@ const listenOn = (server: Server, port: number) => new Promise<number>((resolve,
 })
 
 function outsider(req: IncomingMessage, signedIn: (req: IncomingMessage) => boolean, what: string): { status: number; why: string } | undefined {
-  if (!signedIn(req)) return { status: 401, why: 'run kage app to sign in' }
+  if (!signedIn(req)) return { status: 401, why: 'open Kage again to sign in' }
   if (req.headers.origin !== `http://${req.headers.host}`) return { status: 403, why: `only the app itself may ${what}` }
 }
 
@@ -264,10 +264,10 @@ export function appBridge(o: Bridge) {
         res.once('finish', () => o.onStop?.())
         return json(res, 200, { stopped: true })
       case 'open':
-        if (!links.use(route.token)) return json(res, 401, { error: 'this link was used or is too old. Run kage app again' })
+        if (!links.use(route.token)) return json(res, 401, { error: 'this link was used or is too old. Open Kage again' })
         res.writeHead(303, { ...SAFE_HEADERS, location: '/', 'set-cookie': `${APP_COOKIE}=${sessions.make()}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${APP_SESSION_MS / 1000}` })
         return res.end()
-      case 'ask': return signedIn(req) ? ask(json, res, o.sock, { type: route.question, readToken: read }) : json(res, 401, { error: 'run kage app to sign in' })
+      case 'ask': return signedIn(req) ? ask(json, res, o.sock, { type: route.question, readToken: read }) : json(res, 401, { error: 'open Kage again to sign in' })
       case 'act': return act(req, res, route.action)
       case 'run': {
         const no = outsider(req, signedIn, 'do that')
@@ -276,7 +276,7 @@ export function appBridge(o: Bridge) {
       }
       case 'chat': case 'cards': case 'notes': case 'kagelet': case 'people': case 'settings': return readAsOwner(req, res, route)
       case 'events':
-        if (!signedIn(req)) return json(res, 401, { error: 'run kage app to sign in' })
+        if (!signedIn(req)) return json(res, 401, { error: 'open Kage again to sign in' })
         res.writeHead(200, { ...SAFE_HEADERS, 'content-type': 'text/event-stream', 'cache-control': 'no-store' })
         return events.open(res)
       case 'oauth': return oauthCallback(o, res, route.reply)
