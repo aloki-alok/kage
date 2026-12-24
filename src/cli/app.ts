@@ -8,7 +8,7 @@ import { appWindowCommand, CHROME_MAC } from '../core/app-window.ts'
 import { appRunner } from '../runtime/app-run.ts'
 import { appBridge } from '../runtime/app-bridge.ts'
 import { codeOf, ensureAppBuilt } from '../runtime/app-build.ts'
-import { appCandidates, askBridge, endBridges, holdControl, portFree, rememberedPort, rememberPort, type Ask, type Told } from '../runtime/app-control.ts'
+import { appCandidates, askBridge, bridgesOf, endBridges, holdControl, portFree, rememberedPort, rememberPort, type Ask, type Told } from '../runtime/app-control.ts'
 import { askSocket } from '../runtime/hub-client.ts'
 import { appToken, readOwnerKey } from '../runtime/owner-key.ts'
 import { DIR, HUB_LOG, SOCK, notRunning, settings } from './home.ts'
@@ -32,18 +32,35 @@ const portTaken = () => die(PORT_TAKEN, PORT_TAKEN_IN_APP)
 
 const ownEnv = (...keys: string[]) => Object.fromEntries(keys.flatMap(k => (process.env[k] ? [[k, process.env[k]]] : [])))
 
-const running = () => askBridge(DIR, TOKEN, 'status')
+type Answer = Awaited<ReturnType<typeof askBridge>>
+
+const QUICK_MS = 1_000, PATIENCE_MS = 7_000
+const ask = (what: Ask, waitMs = QUICK_MS) => askBridge(DIR, TOKEN, what, waitMs)
+const running = () => ask('status')
+const stuck = () => die('The app stopped answering and would not end. Restart this computer, then run kage app.', 'Kage’s screen stopped answering. Restart this computer, then open Kage.')
 
 async function gone() {
-  for (let tries = 0; tries < 30 && await running(); tries++) await sleep(100)
+  for (const until = Date.now() + 3_000; Date.now() < until && await running();) await sleep(100)
 }
 
 const stale = (told: Told) => told.refused || told.code !== codeOf(HERE) || Boolean(CONFIGURED && told.port && told.port !== CONFIGURED)
+const usable = (told: Answer) => Boolean(told && told !== 'silent' && !stale(told))
 
-async function retire(told: Told) {
-  if (told.refused) await endBridges(LOG, ['bridge'])
-  else await askBridge(DIR, TOKEN, 'stop')
-  await gone()
+async function retire(first: Told | 'silent') {
+  const suspects = bridgesOf(DIR, ['bridge'])
+  const told = first === 'silent' ? await ask('status', PATIENCE_MS) : first
+  if (!told) return false
+  if (usable(told)) return told !== 'silent' && Boolean(told.port)
+  if (told === 'silent') {
+    if (!suspects.length || await endBridges(DIR, ['bridge'], suspects)) stuck()
+    return false
+  }
+  if (!told.refused) {
+    await ask('stop')
+    await gone()
+  }
+  if (await endBridges(DIR, ['bridge'], suspects)) stuck()
+  return false
 }
 
 async function startBridge() {
@@ -51,10 +68,10 @@ async function startBridge() {
   const env = ownEnv('PATH', 'HOME', 'KAGE_ENV', 'USER', 'LANG', 'TMPDIR', 'SSH_AUTH_SOCK', 'CLAUDE_CONFIG_DIR', 'KAGE_APP_PORT', 'KAGE_APP_PORT_FROM')
   const child = spawn(process.execPath, [...process.execArgv, HERE, 'bridge'], { detached: true, stdio: ['ignore', log, log], env })
   child.unref()
-  for (let tries = 0; tries < 80 && !child.exitCode; tries++) {
+  for (const until = Date.now() + 7_000; Date.now() < until && !child.exitCode;) {
     await sleep(100)
     const told = await running()
-    if (told?.port && !stale(told)) return
+    if (told && told !== 'silent' && told.port && usable(told)) return
   }
   if (CONFIGURED && !await portFree(CONFIGURED)) portTaken()
   die(`The app did not start. Its log is ${LOG}.`, 'Kage did not start. Press Try again.')
@@ -62,8 +79,9 @@ async function startBridge() {
 
 async function ensureBridge() {
   const told = await running()
-  if (told && stale(told)) await retire(told)
-  else if (told?.port) return
+  if (told && !usable(told)) {
+    if (await retire(told)) return
+  } else if (told && told !== 'silent' && told.port) return
   await startBridge()
 }
 
@@ -95,8 +113,8 @@ async function signedInUrl() {
   if ('failed' in built) die(`I could not build the app page: ${built.failed}. Its output is above.`, 'Kage could not build its screen. Install the newest Kage app.')
   if (!existsSync(join(DIST, 'index.html'))) die('The app page is missing from this install. Run the install line again, then kage app.', 'This copy of Kage is missing its screen. Install the newest Kage app.')
   await ensureBridge()
-  const minted = await askBridge(DIR, TOKEN, 'mint')
-  return minted?.url ?? die(`The app did not answer as expected. Its log is ${LOG}.`, 'Kage did not answer as expected. Press Try again.')
+  const minted = await ask('mint', 4_000)
+  return (minted !== 'silent' && minted?.url) || die(`The app did not answer as expected. Its log is ${LOG}.`, 'Kage did not answer as expected. Press Try again.')
 }
 
 async function open() {
@@ -112,12 +130,14 @@ async function open() {
 }
 
 async function stop() {
+  const suspects = bridgesOf(DIR, ['serve', 'bridge'])
   const told = await running()
-  const ended = await endBridges(LOG, told?.refused ? ['serve', 'bridge'] : ['serve'])
-  if (told && !told.refused) {
-    if (!await askBridge(DIR, TOKEN, 'stop')) die(`The app did not stop. Its log is ${LOG}.`)
+  if (told && told !== 'silent' && !told.refused) {
+    await ask('stop')
     await gone()
-  } else if (!ended) {
+  }
+  if (await endBridges(DIR, ['serve', 'bridge'], suspects) || (told === 'silent' && !suspects.length)) stuck()
+  if (!told && !suspects.length) {
     if (CONFIGURED && !await portFree(CONFIGURED)) portTaken()
     return console.log('The app is not open.')
   }
@@ -161,14 +181,15 @@ async function bridge() {
     return { code: options.code, port: serving?.port }
   }
   const control = await holdControl(DIR, TOKEN, answer)
-  if (!control) return
+  if (!control) return console.error('kage app: another bridge holds app.sock')
   function quit() { serving?.app.close(); control?.close(); process.exit(0) }
   process.once('SIGTERM', quit)
   process.once('SIGINT', quit)
-  await endBridges(LOG, ['serve'])
+  await endBridges(DIR, ['serve'])
   serving = await listenSomewhere(options).catch((e: NodeJS.ErrnoException) => die(e.code === 'EADDRINUSE' ? PORT_TAKEN : `The app could not start: ${e.message}`))
-  rememberPort(DIR, serving.port)
-  console.error(`kage app: listening on 127.0.0.1:${serving.port}`)
+  const { port } = serving
+  try { rememberPort(DIR, port) } catch (e) { console.error(`kage app: could not remember port ${port}: ${(e as Error).message}`) }
+  console.error(`kage app: listening on 127.0.0.1:${port}`)
 }
 
 if (mode === 'bridge') await bridge()

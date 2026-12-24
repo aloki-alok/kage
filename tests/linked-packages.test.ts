@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { chmodSync, existsSync, globSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ensureAppBuilt } from '../src/runtime/app-build.ts'
@@ -9,7 +10,7 @@ import { npmCi } from '../src/runtime/hub-log.ts'
 const root = new URL('..', import.meta.url).pathname
 
 function linked() {
-  const dir = mkdtempSync(join(tmpdir(), 'kage-linked-')), shared = join(dir, 'shared'), project = join(dir, 'project')
+  const dir = mkdtempSync(join(tmpdir(), 'kage-linked-')), shared = join(dir, 'shared'), project = join(dir, 'app')
   for (const d of [shared, project]) mkdirSync(d)
   writeFileSync(join(shared, 'kept'), '')
   symlinkSync(shared, join(project, 'node_modules'))
@@ -44,11 +45,30 @@ test('installing packages for an update or a stuck hub does not empty a linked p
 
 const RUNS_NPM_CI = /(^|&&|\|\||;|\{|\$\()\s*npm (--prefix \S+ )?ci\b/
 
-test('every script unlinks a linked packages folder before npm ci', () => {
-  const sites = globSync(['*.sh', 'desktop/*.sh'], { cwd: root }).flatMap(file => {
-    const lines = readFileSync(join(root, file), 'utf8').split('\n')
-    return lines.flatMap((line, i) => (RUNS_NPM_CI.test(line) && !line.includes('$STAGE') ? [{ file, before: `${lines[i - 1]}\n${line.slice(0, line.search(/npm (--prefix \S+ )?ci\b/))}` }] : []))
+function installSteps() {
+  return globSync(['*.sh', 'desktop/*.sh'], { cwd: root }).sort().flatMap(file => {
+    const lines = readFileSync(join(root, file), 'utf8').replace(/\\\n\s*/g, ' ').split('\n')
+    return lines.flatMap((line, i) => {
+      if (!RUNS_NPM_CI.test(line) || line.includes('$STAGE')) return []
+      let first = i
+      while (lines[first - 1]?.includes('node_modules')) first--
+      return [{ file, step: lines.slice(first, i + 1).join('\n') }]
+    })
   })
-  assert.deepEqual(sites.map(s => s.file).sort(), ['desktop/build.sh', 'install.sh', 'service.sh', 'setup.sh'])
-  assert.deepEqual(sites.filter(s => !/\[ ! -L \S*node_modules"? \]+ \|\| rm \S*node_modules/.test(s.before)).map(s => s.file), [])
+}
+
+test('each script keeps a linked packages folder whole when it installs', async t => {
+  const steps = installSteps()
+  assert.deepEqual(steps.map(s => s.file), ['desktop/build.sh', 'install.sh', 'service.sh', 'setup.sh'])
+  for (const { file, step } of steps) await t.test(file, () => {
+    const { dir, shared, project } = linked(), bin = join(dir, 'bin'), ran = join(dir, 'ran')
+    mkdirSync(bin)
+    writeFileSync(join(bin, 'npm'), `#!/bin/sh\n[ "$1" = --prefix ] && cd "$2"\nrm -f node_modules/kept\necho ran >> '${ran}'\n`)
+    chmodSync(join(bin, 'npm'), 0o755)
+    writeFileSync(join(project, 'package-lock.json'), '{}')
+    const script = `set -euo pipefail\n[ "$(command -v npm)" = "$FAKE/npm" ] || exit 99\ndie() { exit 1; }\n${step}\n`
+    execFileSync('bash', ['--norc', '-c', script], { cwd: project, env: { PATH: `${bin}:/usr/bin:/bin`, FAKE: bin, ROOT: dir, DIR: project } })
+    assert.equal(existsSync(ran), true)
+    assert.deepEqual(readdirSync(shared), ['kept'])
+  })
 })
