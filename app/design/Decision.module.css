@@ -3,7 +3,7 @@
 .stack > .said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); box-shadow: none; }
 .said + * { box-shadow: none; }
 .choice, .buttons > button, .foot button { position: relative; }
-.choice[data-refused]::after, .buttons > button[data-refused]::after, .foot button[data-refused]::after { content: 'Not sent'; position: absolute; inset: 0; display: grid; place-items: center; border-radius: inherit; background: var(--bg); box-shadow: inset 0 0 0 2px var(--ring); color: var(--text); font: 500 var(--t-sm)/16px var(--ui); }
+.choice[data-refused]::after, .buttons > button[data-refused]::after, .foot button[data-refused]::after { content: 'Tap again'; position: absolute; inset: 0; display: grid; place-items: center; border-radius: inherit; background: var(--bg); box-shadow: inset 0 0 0 2px var(--ring); color: var(--text); font: 500 var(--t-sm)/16px var(--ui); }
 .own button[data-refused] { outline: 2px solid var(--ring); outline-offset: 2px; }
 .head { display: flex; align-items: flex-start; gap: var(--s-3); width: 100%; padding: var(--s-3) var(--s-4); }
 .decision[data-open] .head { padding-top: var(--s-4); }
@@ -38,6 +38,10 @@
 .decision:focus:not(:focus-visible) { outline: none; }
 .problem { display: block; margin-block: calc(-1 * var(--s-3)); font-style: normal; color: var(--danger-text); }
 .done { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-3) var(--s-4); font: 400 var(--t-body)/20px var(--ui); color: var(--text-2); overflow-wrap: anywhere; }
+.done > span { flex: 1; min-width: 0; }
+.undo { flex: none; min-height: 32px; padding: 0 var(--s-3); border-radius: var(--r-full); background: var(--fill-strong); color: var(--text); font: 500 var(--t-body)/20px var(--ui); }
+.undo:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+@media (pointer: coarse) { .undo { min-height: 44px; margin-block: calc(-1 * var(--s-2)); } }
 .done svg { flex: none; margin: 0 var(--s-2); color: var(--presence-text); }
 .head:focus-visible, .choice:focus-visible, .foot :is(a, button):focus-visible, .own button:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .head:focus-visible { border-radius: var(--r-pop); }

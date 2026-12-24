@@ -87,7 +87,7 @@ function LostWords({ lost, counts }: { lost: Lost; counts: Guard['counts'] }) {
   );
 }
 
-type StackProps = { decisions: readonly Decision[]; done?: readonly { id: string; text: string }[]; lost?: readonly Lost[]; replacing?: boolean };
+type StackProps = { decisions: readonly Decision[]; done?: readonly { id: string; text: string; onUndo?: () => void }[]; lost?: readonly Lost[]; replacing?: boolean };
 
 export function DecisionStack({ decisions, done = [], lost = [], replacing = false }: StackProps) {
   const box = useRef<HTMLElement>(null), phone = usePhone(), held = useFoldAway(decisions, phone, box);
@@ -99,8 +99,8 @@ export function DecisionStack({ decisions, done = [], lost = [], replacing = fal
   if (!held.length && !done.length && !lost.length) return null;
   return (
     <section ref={box} className={styles.stack} aria-label="Waiting for you">
-      <span className={styles.said} role="status">{refused ? 'Not sent. Tap again.' : ''}</span>
-      {done.map(d => <p key={d.id} className={styles.done}><Icon name="done" size={16} /><span>{d.text}</span></p>)}
+      <span className={styles.said} role="status">{refused ? 'That just moved. Tap again.' : ''}</span>
+      {done.map(d => <p key={d.id} className={styles.done}><Icon name="done" size={16} /><span>{d.text}</span>{d.onUndo && <button type="button" className={styles.undo} onClick={d.onUndo}>Undo</button>}</p>)}
       {lost.map(l => <LostWords key={l.id} lost={l} counts={counts} />)}
       {held.map(({ item: d, leaving }) => {
         const on = phone || d.id === open, body = `${group}-${d.id}`;

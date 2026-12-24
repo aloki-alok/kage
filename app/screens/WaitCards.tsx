@@ -41,7 +41,7 @@ export function Waits({ stack, row, onOpen }: { stack: Stack; row: SideRow; onOp
     <>
       <div className={styles.srOnly} aria-live="polite">{done.map(d => <p key={d.id}>{d.label}</p>)}</div>
       <KageTurn>
-        <DecisionStack key={rowId(row)} replacing={replacing} decisions={full.map(w => decisionOf(w, row, stack, onOpen, phone))} done={done.map(d => ({ id: d.id, text: d.label }))}
+        <DecisionStack key={rowId(row)} replacing={replacing} decisions={full.map(w => decisionOf(w, row, stack, onOpen, phone))} done={done.map(d => ({ id: d.id, text: d.label, ...(d.undo && { onUndo: () => stack.undo(d.id) }) }))}
           lost={lost.map(l => ({ ...l, onCopy: () => copyText(l.text), onDrop: () => drafts.write(l.id, '') }))} />
       </KageTurn>
     </>
