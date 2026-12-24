@@ -36,9 +36,8 @@ const task = (text: string, isOwner: boolean, files: string, agent?: string): Tr
   return side ? { kind: 'task', text: text.slice(side[0].length) + files, side: true } : { kind: 'task', text: text + files, ...(agent && { agent }) }
 }
 
-const GO_WORDS = 'yes|ok|okay|sure|approve|approved|allow|lgtm|go|ahead|do|run|merge|for|it|this|that|the|pr|now|once|please|pls|thanks|thx|bro|kage|:\\+1:|👍'
-const PASTED_CODE = '(?!(?:later|after|first|never|until|maybe|wrong|other|which|where|today|tests)\\b)[a-z]{5}'
-const CARD_YES = new RegExp(`^(?:y|yes|ok|okay|sure|approve|approved|go)(?:\\s+${PASTED_CODE}|(?:[\\s,.!]+(?:${GO_WORDS}))*)[\\s.!]*$`, 'iu')
+const GO_WORDS = 'yes|ok|okay|sure|approve|approved|allow|lgtm|go|ahead|proceed|do|run|merge|ship|for|and|it|this|that|the|pr|now|once|fine|cool|please|pls|thanks|thank you|thx|ty|bro|kage|:(?:\\+1|thumbsup|white_check_mark):(?::skin-tone-\\d:)?|👍\\p{Emoji_Modifier}?|✅'
+const CARD_YES = new RegExp(`^(?:y|yes|ok|okay|sure|approve|approved|go)(?:[\\s,.!…–-]+(?:${GO_WORDS}))*[\\s.!…]*$`, 'iu')
 const CARD_NO = /^(n|no|deny|stop|cancel)\b/i
 export const cardAnswer = (plain: string): 'yes' | 'no' | undefined => CARD_YES.test(plain) ? 'yes' : CARD_NO.test(plain) ? 'no' : undefined
 const CARD_ALWAYS = /^always(,? (allow|allow it|fine|ok))?[.!]?$/i
@@ -63,7 +62,8 @@ export function classify(m: SlackMessage, ids: Ids, card?: string, kagelets: { n
   if (inDm) {
     const plain = text.replaceAll('`', '').trim()
     if (card && !m.fromSocket) {
-      const behavior = CARD_YES.test(plain) ? 'allow' : CARD_NO.test(plain) ? 'deny' : null
+      const withoutOwnCode = plain.endsWith(` ${card}`) ? plain.slice(0, -card.length).replace(/[\s,]+$/, '') : plain
+      const behavior = CARD_YES.test(withoutOwnCode) ? 'allow' : CARD_NO.test(plain) ? 'deny' : null
       if (CARD_ALWAYS.test(plain)) return { kind: 'verdict', request_id: card, behavior: 'allow', always: true }
       return behavior ? { kind: 'verdict', request_id: card, behavior } : { kind: 'card', request_id: card }
     }
