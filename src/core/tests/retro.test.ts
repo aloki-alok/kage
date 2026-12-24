@@ -90,3 +90,13 @@ test('a probe, an event job, a reply watch, a one-shot, a job under 20 runs and 
   const thread = tsvRow([at(now - DAY), 'C1:1.1', '7', '7'])
   assert.doesNotMatch(retro({ ...base, schedules: jobs, runs: ran, posted, costs: costs + thread }).join('\n'), /Jobs a model polls/)
 })
+
+test('a post that names its job counts for that job wherever it was posted, and not for another job of the same thread', () => {
+  const byJob = Array.from({ length: 30 }, (_, i) => tsvRow([at(now - i * HOUR), 'C1', `9.${i}`, 'bot', `C1:9.${i}`, 'aa'])).join('')
+  const sameThread = Array.from({ length: 30 }, (_, i) => tsvRow([at(now - i * HOUR), 'C1', '1.1', 'bot', 'C1:1.1', 'aa'])).join('')
+  const ran = runs('aa', 'C1:1.1', 30) + runs('bb', 'C1:1.1', 30)
+  assert.deepEqual(retro({ ...base, schedules: [sched('aa')], runs: ran, posted: byJob }), [])
+  const both = retro({ ...base, schedules: [sched('aa'), sched('bb')], runs: ran, posted: sameThread }).join('\n')
+  assert.match(both, /bb in .*posted 0 times/)
+  assert.doesNotMatch(both, /aa in/)
+})

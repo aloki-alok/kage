@@ -25,11 +25,14 @@ export function retro(o: {
   const runs = new Map<string, number>()
   for (const [, id] of rows(o.runs, since)) runs.set(id!, (runs.get(id!) ?? 0) + 1)
   const posts = new Map<string, number>()
-  for (const [, , , by, key] of rows(o.posted, since)) if ((by === 'bot' || by === 'owner') && key) posts.set(key, (posts.get(key) ?? 0) + 1)
+  for (const [, , , by, key, job] of rows(o.posted, since)) {
+    const from = job ? `job ${job}` : key
+    if ((by === 'bot' || by === 'owner') && from) posts.set(from, (posts.get(from) ?? 0) + 1)
+  }
   const quiet: string[] = []
   for (const s of o.schedules) {
     const ran = runs.get(s.id) ?? 0
-    const posted = posts.get(s.key) ?? 0
+    const posted = (posts.get(`job ${s.id}`) ?? 0) + (posts.get(s.key) ?? 0)
     if (ran >= MANY_RUNS && posted <= ran * QUIET_SHARE) {
       quiet.push(`• ${s.id} in ${o.placeOf(s.key)}: ran ${ran} times this week, posted ${posted} time${posted === 1 ? '' : 's'}. To stop it, tell Kage "unschedule ${s.id}" in any thread.`)
     }
