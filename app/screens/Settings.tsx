@@ -29,7 +29,6 @@ import { RunRow } from './Options.tsx';
 import { AwayGroup, ClaudeToken, PrivacyGroup, RunningGroup, WorkGroups } from './WorkSettings.tsx';
 import { VoiceGroup } from './VoiceSettings.tsx';
 import styles from './Settings.module.css';
-import { movedByApp } from '../design/still-press.ts';
 
 const VIA: Record<'sdk' | 'panes', string> = { sdk: 'Agent SDK, with the Kage plugin', panes: 'Terminal panes' };
 
@@ -241,7 +240,7 @@ export function Settings({ side, talkBar, section, onSection, ...page }: Setting
   const [byKeys, setByKeys] = useState(false), [way, setWay] = useState<'on' | 'back'>('on');
   const top = useRef<HTMLDivElement>(null);
   const tabs = SECTIONS.map(t => ({ id: t.id, label: t.label, count: t.id === 'kage' && claudeTrouble(page.runner, view) ? 1 : 0 }));
-  const show = (next: Section, keys: boolean) => { const at = (id: Section) => tabs.findIndex(t => t.id === id); setWay(at(next) < at(section) ? 'back' : 'on'); onSection(next); setByKeys(keys); movedByApp(); top.current?.closest('[data-scroller]')?.scrollTo({ top: 0 }); };
+  const show = (next: Section, keys: boolean) => { const at = (id: Section) => tabs.findIndex(t => t.id === id); setWay(at(next) < at(section) ? 'back' : 'on'); onSection(next); setByKeys(keys); top.current?.closest('[data-scroller]')?.scrollTo({ top: 0 }); };
   return (
     <Shell side={side} title="Settings" sub={`${view.kageName} on ${there('this Mac')}`} composer={talkBar}>
       <FormPage>

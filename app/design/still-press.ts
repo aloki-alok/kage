@@ -1,22 +1,16 @@
-import { CHAIN_MS, ownScrolls } from './own-scroll.ts';
 import { keyed, pressed, released, see, seenAs, type Place, type Seen } from './still.ts';
 
 const ANSWER = '[data-answer]', PAGE = '[data-room]', SIGN_MS = 1200, QUIET_FRAMES = 12;
 const MAY_MOVE = ['transitionrun', 'transitionstart', 'transitionend', 'transitioncancel', 'animationstart', 'animationend', 'load', 'focusin', 'focusout', 'input', 'toggle', 'pointerover', 'pointerout'];
-const own = ownScrolls();
-let seen = new WeakMap<Element, Seen>(), foreign = -Infinity, scrolledAt = -Infinity;
+let seen = new WeakMap<Element, Seen>();
 let down: { on: Element | null; seen: Seen | undefined } | undefined;
 let typed: { on: Element; repeat: boolean } | undefined;
-let watchers = 0, frame = 0, quiet = 0, changes: MutationObserver | undefined;
-
-function clipped(button: HTMLElement, x: number, y: number) {
-  const page = button.closest(PAGE)?.getBoundingClientRect();
-  return x < 0 || y < 0 || x >= innerWidth || y >= innerHeight || (page !== undefined && (y < page.top || y >= page.bottom));
-}
+let watchers = 0, frame = 0, quiet = 0, scrolledAt = -Infinity, changes: MutationObserver | undefined;
 
 function placeOf(button: HTMLElement): Place | undefined {
-  const box = button.getBoundingClientRect(), x = box.left + box.width / 2, y = box.top + box.height / 2;
-  if (!clipped(button, x, y) && !button.contains(document.elementFromPoint(x, y))) return undefined;
+  const box = button.getBoundingClientRect(), x = box.left + box.width / 2, y = box.top + box.height / 2, page = button.closest(PAGE)?.getBoundingClientRect();
+  const clipped = y < 0 || y >= innerHeight || (page !== undefined && (y < page.top || y >= page.bottom));
+  if (!clipped && !button.contains(document.elementFromPoint(x, y))) return undefined;
   return { x: x - (visualViewport?.offsetLeft ?? 0), y: y - (visualViewport?.offsetTop ?? 0), w: button.offsetWidth, h: button.offsetHeight };
 }
 
@@ -32,8 +26,7 @@ function wordsOf(button: HTMLElement) {
 }
 
 function look(button: HTMLElement) {
-  const now = performance.now(), theirs = own.last() > foreign && now - own.last() < CHAIN_MS;
-  const before = seen.get(button), next = see(before, placeOf(button), wordsOf(button), now, scrolledOf(button), theirs);
+  const before = seen.get(button), next = see(before, placeOf(button), wordsOf(button), performance.now(), scrolledOf(button));
   if (next) seen.set(button, next);
   else seen.delete(button);
   return { next, changed: next !== before };
@@ -52,65 +45,29 @@ function wake() {
   if (watchers > 0 && !frame) frame = requestAnimationFrame(tick);
 }
 
-function forget() {
+export function startAgain() {
   seen = new WeakMap();
   wake();
 }
 
 function onScroll(event: Event) {
   scrolledAt = event.timeStamp;
-  if (!own.scrolled(event.timeStamp)) foreign = event.timeStamp;
   wake();
 }
-
-const onWheel = (event: Event) => own.wheelOrKey(event.timeStamp);
-const onTouch = (event: Event) => { const t = event instanceof TouchEvent ? event.touches[0] : undefined; if (t) own.touch(t.clientX, t.clientY); };
-const onDrag = (event: Event) => { const t = event instanceof TouchEvent ? event.touches[0] : undefined; if (t) own.drag(t.clientX, t.clientY, event.timeStamp); };
-const onLift = (event: Event) => own.lift(event.timeStamp);
-const onRelease = () => own.hold(false);
-
-const SCROLL_KEYS = ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '];
-const TAKES_KEYS = 'input, textarea, select, button, [contenteditable]';
-
-function onScrollKey(event: Event) {
-  if (!(event instanceof KeyboardEvent) || !SCROLL_KEYS.includes(event.key)) return;
-  if (event.target instanceof Element && event.target.matches(TAKES_KEYS)) return;
-  own.wheelOrKey(event.timeStamp);
-}
-
-function onPress(event: Event) {
-  if (!(event instanceof PointerEvent) || event.pointerType === 'touch') return;
-  own.interrupt();
-  const on = event.target;
-  if (on instanceof HTMLElement && on.scrollHeight > on.clientHeight && event.offsetX >= on.clientWidth) own.hold(true);
-}
-
-function onShift() {
-  own.interrupt();
-  wake();
-}
-
-function onChange(records: MutationRecord[]) {
-  const inPage = (node: Node) => (node instanceof Element ? node : node.parentElement)?.closest(PAGE);
-  if (records.some(r => r.type !== 'attributes' && inPage(r.target))) own.contentChanged(performance.now());
-  wake();
-}
-
-const OWN_INPUT: readonly [string, (event: Event) => void][] = [['scroll', onScroll], ['wheel', onWheel], ['touchstart', onTouch], ['touchmove', onDrag], ['touchend', onLift], ['touchcancel', onLift], ['pointerdown', onPress], ['pointerup', onRelease], ['pointercancel', onRelease], ['keydown', onScrollKey], ['focusin', onShift]];
 
 function listen(on: boolean) {
-  const set = (target: EventTarget | null | undefined, type: string, heard: (event: Event) => void) => target?.[on ? 'addEventListener' : 'removeEventListener'](type, heard, { capture: true, passive: true });
+  const set = (target: EventTarget | null | undefined, type: string, heard: (event: Event) => void) => target?.[on ? 'addEventListener' : 'removeEventListener'](type, heard, true);
   for (const type of MAY_MOVE) set(document, type, wake);
-  for (const [type, heard] of OWN_INPUT) set(document, type, heard);
-  set(window, 'resize', wake);
-  set(visualViewport, 'resize', onShift);
+  set(document, 'scroll', onScroll);
+  set(window, 'resize', startAgain);
+  set(visualViewport, 'resize', startAgain);
   set(visualViewport, 'scroll', wake);
   set(document.fonts, 'loadingdone', wake);
-  set(document, 'visibilitychange', forget);
+  set(document, 'visibilitychange', startAgain);
 }
 
 function start() {
-  changes = new MutationObserver(onChange);
+  changes = new MutationObserver(wake);
   changes.observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
   listen(true);
 }
@@ -120,11 +77,6 @@ function stop() {
   listen(false);
   cancelAnimationFrame(frame);
   frame = 0;
-}
-
-export function movedByApp() {
-  own.contentChanged(performance.now());
-  wake();
 }
 
 export function watchAnswers() {

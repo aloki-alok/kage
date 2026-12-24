@@ -16,7 +16,7 @@ import { writePref } from '../host/prefs.ts';
 import styles from './App.module.css';
 import { clip, emojify } from '../text/emoji.ts';
 import { APP_GONE, HUB_DOWN, SIGNED_OUT } from '../hub-client/words.ts';
-import { movedByApp } from '../design/still-press.ts';
+import { startAgain } from '../design/still-press.ts';
 
 export const PROBLEMS: Record<NonNullable<ChatState['problem']>['kind'], string> = {
   'signed-out': SIGNED_OUT,
@@ -89,7 +89,7 @@ function Item({ item, open, runLabel, onOpen, names, onContinue, factsOf }: { it
 const spoken = (i: ChatItem) => i.kind === 'reply' || i.kind === 'note';
 
 function toEnd(end: Element | null, behavior: ScrollBehavior = 'auto') {
-  movedByApp();
+  startAgain();
   end?.scrollIntoView({ block: 'end', behavior });
 }
 
@@ -142,7 +142,7 @@ function useEarlierOnScroll(state: ChatState & { earlier: () => void }) {
   }, [earlier]);
   useLayoutEffect(() => {
     const box = top.current?.closest('[data-scroller]');
-    if (box && fromBottom.current !== undefined) { movedByApp(); box.scrollTop = box.scrollHeight - fromBottom.current; }
+    if (box && fromBottom.current !== undefined) { startAgain(); box.scrollTop = box.scrollHeight - fromBottom.current; }
     fromBottom.current = undefined;
   }, [from]);
   useEffect(() => { if (!state.loadingEarlier) fromBottom.current = undefined; }, [state.loadingEarlier]);

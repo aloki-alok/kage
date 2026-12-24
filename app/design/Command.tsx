@@ -7,7 +7,6 @@ import { useDialogManners } from './dialog-manners.ts';
 import { BottomSheet } from './BottomSheet.tsx';
 import { usePhone } from './phone.ts';
 import styles from './Command.module.css';
-import { movedByApp } from './still-press.ts';
 
 export type CommandItem = CommandEntry & { shortcut?: string; onSelect: () => void };
 
@@ -21,7 +20,6 @@ function useCommandKeys(shown: readonly CommandItem[]) {
     const box = list.current;
     const row = activeItem && box?.querySelector<HTMLElement>(`[data-id="${CSS.escape(activeItem.id)}"]`);
     if (!box || !row) return;
-    movedByApp();
     if (row.offsetTop < box.scrollTop) box.scrollTop = row.offsetTop;
     else if (row.offsetTop + row.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTop = row.offsetTop + row.offsetHeight - box.clientHeight;
   }, [activeItem]);

@@ -1,5 +1,5 @@
 import { createContext, useContext, useLayoutEffect, useRef } from 'react';
-import { movedByApp } from './still-press.ts';
+import { startAgain } from './still-press.ts';
 
 export type ScrollMemory = { key: string; places: Map<string, { top: number; atEnd: boolean }> };
 
@@ -18,7 +18,7 @@ export function useKeptScroll(name: string) {
     const follows = box.querySelector('[data-follows-end]') !== null;
     if (kept && !(kept.atEnd && follows)) {
       box.dataset.kept = '';
-      movedByApp();
+      startAgain();
       box.scrollTop = kept.top;
     }
     const keep = () => memory.places.set(id, { top: box.scrollTop, atEnd: box.scrollHeight - box.scrollTop - box.clientHeight <= END_SLACK });
