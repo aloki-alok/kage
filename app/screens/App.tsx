@@ -21,7 +21,7 @@ import { Connectors } from './Connectors.tsx';
 import { FirstRun } from './FirstRun.tsx';
 import { useClaude } from './useClaude.ts';
 import { useWelcome } from './useWelcome.ts';
-import { shownName } from '../hub-client/kage-name.ts';
+import { logoName, shownName, titled } from '../hub-client/kage-name.ts';
 import { useManage } from './useManage.ts';
 import { Toasts } from '../design/Overlays.tsx';
 import { ALERT_PREVIEWS, readPref, writePref } from '../host/prefs.ts';
@@ -232,10 +232,9 @@ export function App() {
   const { cards: inboxCards, notes, names } = useInbox(health?.kind === 'ready');
   const runner = health?.kind === 'ready' ? health.runner : UNKNOWN;
   const { cards, asks, waits } = useAnswered(raw, inboxCards);
-  const sidebar = raw;
   const route = useRoute(), { view, section, openSettings, openConnectors } = route;
   const ready = health?.kind === 'ready';
-  const kageName = shownName(settings.view.kageName), ownToken = settings.view.options.some(o => o.key === 'claudeToken' && o.saved);
+  const kageName = shownName(settings.view.kageName), sidebar = useMemo(() => raw && titled(raw, kageName), [raw, kageName]), ownToken = settings.view.options.some(o => o.key === 'claudeToken' && o.saved);
   const [openedChat] = useState(() => new URLSearchParams(location.search).has('open'));
   const { welcome, setWelcome, showWelcome, end: endWelcome } = useWelcome(settings, openedChat);
   const layout = useSideLayout(view);
@@ -265,11 +264,11 @@ export function App() {
   const side = sideParts({
     sidebar: sidebar ?? EMPTY, decisions: waits.length, complete: Boolean(sidebar) && complete, onNew: newChat, ...(ready && settings.view.talk.on && !talk.view && !showWelcome && { onTalk: () => talk.start(MAIN_CHAT, 'the main chat') }), onSearch: () => setPaletteOpen(true),
     awayLabel: settings.view.away.on ? 'Away' : undefined, selected: view !== 'row' || !row ? undefined : rowId(row), onSelect: open,
-    ownerName: settings.view.ownerName, name: kageName, onSettings: () => openSettings(), hidden: layout.hidden, onShow: () => layout.setHidden(false), onHide: () => layout.setHidden(true), edge: layout.edge,
+    ownerName: settings.view.ownerName, name: kageName, mark: logoName(settings.view.kageName), onSettings: () => openSettings(), hidden: layout.hidden, onShow: () => layout.setHidden(false), onHide: () => layout.setHidden(true), edge: layout.edge,
   });
 
   const hubOffline = health?.kind === 'signed-out' ? SIGNED_OUT : health?.kind === 'closed' ? APP_GONE : undefined;
-  const { docked: talkBar, floating } = useTalkDock(talk, { options: <TalkOptions settings={settings} onAll={() => openSettings('voice')} />, name: sidebar?.pinned.title ?? settings.view.kageName, chat: view === 'row' && row && sidebar ? chatKeyOf(row, sidebar.known) : undefined, archived: (sidebar?.archived ?? []).map(r => chatKeyOf(r, sidebar?.known ?? [])), mustEnd: Boolean(showWelcome) || (settings.loaded && !settings.loadFailed && !settings.view.talk.on), onBack: key => { const to = sidebar && rowWithKey(sidebar, key); if (to) open(to); } });
+  const { docked: talkBar, floating } = useTalkDock(talk, { options: <TalkOptions settings={settings} onAll={() => openSettings('voice')} />, name: kageName, mark: logoName(settings.view.kageName), chat: view === 'row' && row && sidebar ? chatKeyOf(row, sidebar.known) : undefined, archived: (sidebar?.archived ?? []).map(r => chatKeyOf(r, sidebar?.known ?? [])), mustEnd: Boolean(showWelcome) || (settings.loaded && !settings.loadFailed && !settings.view.talk.on), onBack: key => { const to = sidebar && rowWithKey(sidebar, key); if (to) open(to); } });
   const screen = (): ReactNode => {
   if (showWelcome) return <FirstRun initial={welcome === 'preview' ? undefined : settings.view} ownToken={ownToken} preview={welcome === 'preview'} review={welcome === 'review'} onDone={closeWelcome} />;
   if (ready && view === 'connectors') return <Connectors side={side} talkBar={talkBar} settings={settings} />;

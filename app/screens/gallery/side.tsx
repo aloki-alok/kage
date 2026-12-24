@@ -14,7 +14,7 @@ function SideFoot() {
   const [nudge, setNudge] = useState(true);
   return (
     <>
-      <PhoneNudge open={nudge} onSetUp={() => setNudge(false)} onDismiss={() => setNudge(false)} />
+      <PhoneNudge name="Kage" open={nudge} onSetUp={() => setNudge(false)} onDismiss={() => setNudge(false)} />
       <OwnerRow name="Sam Rivera" note="Kage is on" onSettings={none} {...(!nudge && { onPhone: () => setNudge(true) })} />
     </>
   );
