@@ -93,7 +93,7 @@ export function appBridge(o: Bridge) {
     fields: (route, body) => actionFields(route.action, body),
     deny: (_, res, status, why) => json(res, status, { error: why }),
   })
-  const phone = appPhone({ retryMs: 3000, watchMs: 5000, ...o.phone ?? { port: PHONE_PORT, bin: tailscaleBin }, dir: dirname(o.files), now, answering, stopTalk: id => talk?.stop(id) })
+  const phone = appPhone({ retryMs: 3000, watchMs: 60_000, ...o.phone ?? { port: PHONE_PORT, bin: tailscaleBin }, dir: dirname(o.files), now, answering, stopTalk: id => talk?.stop(id) })
 
   async function answer(req: IncomingMessage, res: ServerResponse, clock: Clock, route: AppRoute) {
     if (isShared(route)) return local(req, res, clock, route)

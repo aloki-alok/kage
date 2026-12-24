@@ -39,7 +39,7 @@ Phones are never sent to a port Kage does not hold.
 - Off shuts the door at once. The listener stays and answers only that phones are off, until the route is gone.
 - When the port cannot be opened, Kage removes its own route and says why.
 - A clean stop removes the route. The next start opens it again after the same checks.
-- While phones are on, Kage checks the route and the computer's name every 5 seconds. A renamed computer gets a new address, so each phone is added again.
+- While phones are on, Kage checks the route and the computer's name every minute, and when the phone settings open. A renamed computer gets a new address, so each phone is added again.
 
 ## What a phone is told
 
