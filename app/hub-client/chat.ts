@@ -1,6 +1,7 @@
 import { MAIN_CHAT, type AppAction, type AppCard, type ChatCursor, type ChatEntry, type ChatWhere, type SavedFile, type ThreadLine } from '../../src/core/app-contract.ts';
 import { joinFacts, readFacts, withFacts, type Facts } from './file-facts.ts';
 import { fetchText, getJson, postJson } from './fetch.ts';
+import { emojify } from '../text/emoji.ts';
 import { APP_GONE, NOT_RUNNING, SIGNED_OUT, appWords, wentWrong } from './words.ts';
 
 export { fetchText };
@@ -133,7 +134,7 @@ export function chatItems(all: readonly ChatEntry[], working: boolean, notes: re
     if (e.kind !== 'result') notesUntil(e.at);
     if (e.kind === 'asked') {
       group = undefined;
-      return out.push({ kind: 'asked', key: once(`asked-${e.at}`), at: e.at, text: e.text, ...(e.who && { who: e.who }), ...(e.files && { files: e.files }), ...(e.before && { before: e.before }), ...(e.where && { where: e.where }) });
+      return out.push({ kind: 'asked', key: once(`asked-${e.at}`), at: e.at, text: emojify(e.text), ...(e.who && { who: e.who }), ...(e.files && { files: e.files }), ...(e.before && { before: e.before.map(l => ({ ...l, text: emojify(l.text) })) }), ...(e.where && { where: e.where }) });
     }
     if (e.kind === 'sent') {
       group = undefined;
@@ -141,7 +142,7 @@ export function chatItems(all: readonly ChatEntry[], working: boolean, notes: re
     }
     if (e.kind === 'note' || e.kind === 'reply' || e.kind === 'wake' || e.kind === 'summary') {
       group = undefined;
-      return out.push({ kind: e.kind, key: once(`${e.kind === 'note' ? 'said' : e.kind}-${e.at}`), text: e.text, at: e.at });
+      return out.push({ kind: e.kind, key: once(`${e.kind === 'note' ? 'said' : e.kind}-${e.at}`), text: e.kind === 'wake' ? emojify(e.text) : e.text, at: e.at });
     }
     if (e.kind === 'result') {
       const found = steps.get(e.of);

@@ -77,3 +77,8 @@ test('the names Kage knows are read at the boundary, keeping only Slack ids with
   assert.deepEqual(readPeople(200, { type: 'people', names: { U0TEST1: 'Bo Test', U0TEST2: 7, nope: 'x' } }), { U0TEST1: 'Bo Test' })
   assert.deepEqual(readPeople(401, null), {})
 })
+
+test('a kagelet report and goal show emoji', () => {
+  const read = readKageletInfo(200, { name: 'digest', job: 'do :bug:', objective: ':dart: fewer bugs', runs: [{ at: 1, usd: 0, status: 'ok', report: ':white_check_mark: done' }] })
+  assert.deepEqual(read.kind === 'info' && [read.info.objective, read.info.runs[0]!.report], ['🎯 fewer bugs', '✅ done'])
+})

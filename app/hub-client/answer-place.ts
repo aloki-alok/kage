@@ -23,7 +23,7 @@ export function requestOf(w: Wait, c: Choice): { action: 'verdict' | 'inbox'; fi
     const label = c.by === 'button' ? c.label : DENY;
     return { action: 'verdict', fields: { id: w.card.id, behavior: label === DENY ? 'deny' : 'allow', always: label === ALWAYS } };
   }
-  const item = { thread: w.key, when: new Date(w.at).toISOString(), what: w.headline };
+  const item = { thread: w.key, when: new Date(w.at).toISOString(), what: w.need?.what ?? w.headline };
   if (c.by === 'dismiss') return { action: 'inbox', fields: { ...item, action: 'skip' } };
   if (sendsDraft(w, c)) return { action: 'inbox', fields: { ...item, action: 'send' } };
   return { action: 'inbox', fields: { ...item, action: 'answer', text: busyLabel(c) } };

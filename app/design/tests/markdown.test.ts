@@ -162,3 +162,11 @@ test('an image from Kage\'s own files or a data URL becomes a picture, and a web
   assert.deepEqual(markdownSpans('See ![a chart](https://example.org/chart.png) here'), [{ kind: 'text', text: 'See ' }, { kind: 'link', text: 'a chart', href: 'https://example.org/chart.png' }, { kind: 'text', text: ' here' }])
   assert.deepEqual(markdownSpans('![x](javascript:alert(1))'), [{ kind: 'text', text: '![x](javascript:alert(1))' }])
 })
+
+test('message text shows emoji, and code and link addresses stay as written', () => {
+  assert.deepEqual(markdownSpans(':tada: *:bug: fixed* `:bug:` [:fire: log](https://x.dev/:bug:) https://y.dev/:bug:x'), [
+    { kind: 'text', text: '🎉 ' }, { kind: 'bold', text: '🐛 fixed' }, { kind: 'text', text: ' ' }, { kind: 'code', text: ':bug:' }, { kind: 'text', text: ' ' },
+    { kind: 'link', text: '🔥 log', href: 'https://x.dev/:bug:' }, { kind: 'text', text: ' ' }, { kind: 'link', text: 'https://y.dev/:bug:x', href: 'https://y.dev/:bug:x' },
+  ])
+  assert.deepEqual(markdownBlocks('```\n:bug:\n```'), [{ kind: 'code', text: ':bug:' }])
+})

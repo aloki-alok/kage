@@ -72,7 +72,7 @@ export function useManage() {
 
   const rename = useCallback((row: SideRow, typed = '') => {
     setRenaming(undefined);
-    const title = newTitle(typed, row.title);
+    const title = newTitle(typed, row.typed ?? row.title);
     if (title) void run(row, 'rename', title);
   }, [run]);
 

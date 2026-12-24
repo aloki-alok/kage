@@ -338,3 +338,9 @@ test('a date divider stands before the first message of each day, and items with
   ]
   assert.deepEqual([...dayDividers(items)], [['a', 'Wed 9 Dec'], ['b', 'Thu 10 Dec']])
 })
+
+test('what was asked, quoted and woken shows emoji, and code in it stays', () => {
+  const items = chatItems([{ kind: 'asked', at: 1, text: ':beetle: run `:bug:`', before: [{ who: 'Sam', text: ':wave: hi' }] }, { kind: 'wake', at: 2, text: ':alarm_clock: check' }], false)
+  assert.deepEqual(items.map(i => 'text' in i && i.text), ['🪲 run `:bug:`', '⏰ check'])
+  assert.deepEqual(items[0]!.kind === 'asked' && items[0]!.before, [{ who: 'Sam', text: '👋 hi' }])
+})
