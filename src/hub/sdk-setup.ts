@@ -1,8 +1,14 @@
-import { execFileSync } from 'node:child_process'
+import { findClaude } from '../runtime/claude-bin.ts'
+
+const found = () => {
+  const claude = findClaude()
+  if (!claude) throw new Error('no claude program on the PATH or in the packages')
+  return claude
+}
 
 export const loadSdk = () => (async () => ({
   lib: await import('@anthropic-ai/claude-agent-sdk'),
-  claude: execFileSync('/bin/sh', ['-c', 'command -v claude'], { encoding: 'utf8' }).trim(),
+  claude: found(),
 }))().catch((e: Error) => {
   console.error(`Agent SDK not usable (${e.message}), so threads open as tmux panes. Run npm ci, then restart.`)
   return undefined

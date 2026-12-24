@@ -44,13 +44,13 @@ async function crashLoopDm(tokensOf: () => { user: string; bot: string }, boots:
   } catch (e) { say(`could not DM the owner about the restarts: ${e}`) }
 }
 
-function claudeCommand(route: string | undefined) {
+function claudeCommand(route: string | undefined, claude: string) {
   let tools = ''
   for (const t of ['reply', 'edit_message', 'delete_message', 'send_file', 'make_canvas', 'edit_canvas', 'message_people', 'schedule', 'unschedule', 'schedules']) tools += ` mcp__kage__${t} mcp__plugin_kage_kage__${t}`
   tools += ` --disallowedTools CronCreate CronDelete CronList`
-  if (route === 'plugin') return `claude --channels plugin:kage@kage --allowedTools${tools}`
+  if (route === 'plugin') return `${claude} --channels plugin:kage@kage --allowedTools${tools}`
   const mcp = JSON.stringify({ mcpServers: { kage: { command: process.execPath, args: [join(DIR, 'plugin', 'server.ts')] } } })
-  return `claude --mcp-config '${mcp}' --allowedTools${tools} --dangerously-load-development-channels server:kage`
+  return `${claude} --mcp-config '${mcp}' --allowedTools${tools} --dangerously-load-development-channels server:kage`
 }
 
 {
@@ -89,7 +89,8 @@ function claudeCommand(route: string | undefined) {
   if (/['"\\]/.test(mem + DIR)) { say('Move kage or KAGE_MEMORY to a path without quotes or backslashes.'); process.exit(0) }
   mkdirSync(mem, { recursive: true })
   process.env.KAGE_ENV = ENV_FILE
-  process.env.KAGE_CLAUDE = claudeCommand(cfg.harness?.route ?? envValue(legacy, 'KAGE_ROUTE'))
+  const { claudeShell } = await import('./src/runtime/claude-bin.ts')
+  process.env.KAGE_CLAUDE = claudeCommand(cfg.harness?.route ?? envValue(legacy, 'KAGE_ROUTE'), claudeShell())
   process.env.KAGE_CWD = home(cfg.harness?.cwd ?? envValue(legacy, 'KAGE_CWD') ?? '') || process.env.KAGE_CWD || process.env.HOME!
   process.chdir(process.env.KAGE_CWD)
   try { await import('./src/hub/router.ts') } catch (e) {
