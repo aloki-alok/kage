@@ -1,8 +1,6 @@
 import { z } from 'zod'
 import { PHONE_HTTPS_PORT } from './phone-knock.ts'
 
-export const PHONE_PORT = 8799
-
 const handler = z.looseObject({ Proxy: z.string().optional() })
 const serveConfig = z.looseObject({
   TCP: z.record(z.string(), z.looseObject({ HTTPS: z.boolean().optional(), TCPForward: z.string().optional() })).nullish(),
@@ -28,15 +26,21 @@ function leadsOnlyTo(web: NonNullable<Config['Web']>[string], target: string): b
   return handlers.length === 1 && handlers[0]?.[0] === '/' && handlers[0][1].Proxy === target
 }
 
-const leadsThere = (c: Config, target: string) => !!c.TCP?.[PHONE_HTTPS_PORT]
-  && webOn(c).some(([, entry]) => Object.values(entry.Handlers ?? {}).some(h => h.Proxy === target))
+const underName = (c: Config, computer: string) => webOn(c).filter(([host]) => host === `${computer}:${PHONE_HTTPS_PORT}`)
+
+function answering(c: Config, computer: string) {
+  const present = underName(c, computer)
+  return present.length ? present : webOn(c)
+}
+
+const leadsThere = (c: Config, computer: string, target: string) => !!c.TCP?.[PHONE_HTTPS_PORT]
+  && answering(c, computer).some(([, entry]) => Object.values(entry.Handlers ?? {}).some(h => h.Proxy === target))
 
 function held(c: Config, computer: string, target: string): PhoneRoute['holder'] {
-  const tcp = c.TCP?.[PHONE_HTTPS_PORT], web = webOn(c)
-  const allKage = web.every(([, entry]) => leadsOnlyTo(entry, target))
-  if (!tcp) return allKage ? 'free' : 'other'
-  if (!tcp.HTTPS || tcp.TCPForward !== undefined || !web.length || !allKage) return 'other'
-  return web.some(([host]) => host === `${computer}:${PHONE_HTTPS_PORT}`) ? 'kage' : 'kage-old-name'
+  const tcp = c.TCP?.[PHONE_HTTPS_PORT], web = answering(c, computer)
+  if (!tcp) return 'free'
+  if (!tcp.HTTPS || tcp.TCPForward !== undefined || !web.length || !web.every(([, entry]) => leadsOnlyTo(entry, target))) return 'other'
+  return underName(c, computer).length ? 'kage' : 'kage-old-name'
 }
 
 function plainTarget(c: Config, computer: string): number | undefined {
@@ -54,7 +58,7 @@ export function phoneRoute(reported: unknown, computer: string, port: number): P
   const background = read.data, foreground = Object.values(background.Foreground ?? {})
   const funnel = [background, ...foreground].some(funnelled)
   const forwarded = [background, ...foreground].some(c => forwardsTo(c, port))
-  const leads = forwarded || [background, ...foreground].some(c => leadsThere(c, targetOf(port)))
+  const leads = forwarded || [background, ...foreground].some(c => leadsThere(c, computer, targetOf(port)))
   if (foreground.some(used)) return { holder: 'other', funnel, forwarded, leads }
   const holder = held(background, computer, targetOf(port))
   const replaceable = holder === 'other' && !funnel ? plainTarget(background, computer) : undefined

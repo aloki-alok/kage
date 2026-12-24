@@ -36,3 +36,14 @@ test('every served local port is skipped: foreground ones and TCP forwards too',
   const config = { TCP: { 2222: { TCPForward: 'localhost:4001' } }, Foreground: { one: theirs() } }
   assert.deepEqual(servedPorts(config).sort(), [4000, 4001])
 })
+
+test('an entry for an old name that no TCP entry serves leaves the port free', () => {
+  const left = { Web: { 'old.tail1.ts.net:8444': to('http://127.0.0.1:4000') } }
+  assert.deepEqual([phoneRoute(left, NAME, 8799).holder, phoneRoute(left, NAME, 8799).leads], ['free', false])
+})
+
+test('only the entry under the present name counts, also beside one left from an old name', () => {
+  const both = (now: string, old: string) => ({ TCP: { 8444: { HTTPS: true } }, Web: { [`${NAME}:8444`]: to(`http://127.0.0.1:${now}`), 'old.tail1.ts.net:8444': to(`http://127.0.0.1:${old}`) } })
+  assert.equal(phoneRoute(both('8799', '4000'), NAME, 8799).holder, 'kage')
+  assert.deepEqual([phoneRoute(both('4000', '8799'), NAME, 8799).holder, phoneRoute(both('4000', '8799'), NAME, 8799).leads], ['other', false])
+})

@@ -72,13 +72,14 @@ async function closeRoute(run: Run, name: string, port: number): Promise<Reached
   }
 }
 
-function closeRouteNow(bin: string, may: (owner: Owner) => boolean, stored: string, port: number): Reached & { owner?: Owner } {
+function closeRouteNow(bin: string, may: (owner: Owner) => boolean, port: number): Reached & { owner?: Owner } {
   const until = Date.now() + STOP_MS
   const run = (args: string[]) => tailscaleRun(bin, args, Math.max(1, until - Date.now()))
   try {
     const owner = ownerOf(phoneComputer(parsedJson(run(['status', '--json']))))
-    if (owner && !may(owner)) return { leads: false }
-    const route = phoneRoute(parsedJson(run(['serve', 'status', '--json']) || '{}'), owner?.name ?? stored, port)
+    if (!owner) return { leads: true }
+    if (!may(owner)) return { leads: false }
+    const route = phoneRoute(parsedJson(run(['serve', 'status', '--json']) || '{}'), owner.name, port)
     if (route.holder === 'unread') return notRemoved
     if (route.holder !== 'kage' && route.holder !== 'kage-old-name') return { ...stillThere(route), owner }
     if (route.holder === 'kage-old-name') run(serveOn(port))
@@ -104,9 +105,9 @@ export function tailscaleRoute(bin: ReturnType<typeof binCache>): World['route']
     },
     open: (name, port, record, replacing) => running(run => openRoute(run, name, port, record, replacing)),
     close: (name, port) => running(run => closeRoute(run, name, port)),
-    closeNow(may, stored, port) {
+    closeNow(may, port) {
       const found = bin.found()
-      return found ? closeRouteNow(found, may, stored, port) : notRemoved
+      return found ? closeRouteNow(found, may, port) : notRemoved
     },
     abort: () => ending.abort(),
   }

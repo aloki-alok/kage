@@ -244,7 +244,6 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | `phone-pairing.ts` | Pairing a phone: the window on the computer, the six digit number, Allow, and the one token a phone gets. |
 | `phone-secret.ts` | Hashing and comparing a phone's secret and token, and the shape of the randomness the pairing is given. |
 | `phone-serve.ts` | Whether port 8444 in `tailscale serve status` is free, Kage's own route to the phone listener, someone else's or public, and the two commands that open and close that route (ADR 0033). |
-| `port-candidates.ts` | Which local ports to try, in order: the remembered one, a first choice, spares, then any free one, never a reserved one. |
 | `picture-size.ts` | The width and height of a PNG, GIF, JPEG or WebP, read from its first bytes. |
 | `preview.ts` | How an approval shows the call it asks about. |
 | `chat.ts` | One session's transcript as a chat for the app: what was asked, Kage's notes and replies, and each tool step with its full input and its result, every text masked. `maskSecrets` hides known secret values and token shapes. |

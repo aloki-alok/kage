@@ -124,7 +124,7 @@ function fakeRoute(facts: Facts): World['route'] {
       await facts.slowly()
       return removal(facts, name, port)
     },
-    closeNow(may, _stored, port) {
+    closeNow(may, port) {
       truth.stopping = true
       if (fails.status) return failedRemoval
       const owner = truth.account === 'out' ? undefined : ownerAt(truth, truth.account)

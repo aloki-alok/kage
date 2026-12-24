@@ -32,6 +32,15 @@ test('stopping leaves the route alone under an account Kage may not touch', asyn
   const { tailscale, route } = await adapter(t)
   await route.open(NAME, 8799, () => true)
   const before = tailscale.ran().length
-  assert.deepEqual(route.closeNow(() => false, NAME, 8799), { leads: false })
+  assert.deepEqual(route.closeNow(() => false, 8799), { leads: false })
+  assert.equal(tailscale.ran().length, before)
+})
+
+test('stopping removes nothing when Tailscale names no owner', async t => {
+  const { tailscale, route } = await adapter(t)
+  await route.open(NAME, 8799, () => true)
+  const before = tailscale.ran().length
+  tailscale.set('status', JSON.stringify({ BackendState: 'NeedsLogin' }))
+  assert.deepEqual(route.closeNow(() => true, 8799), { leads: true })
   assert.equal(tailscale.ran().length, before)
 })

@@ -1,9 +1,9 @@
 import { test, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
-import { rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { phonesMayBeReachable } from '../phone-store.ts'
-import { freePort, NAME, until, world } from './phone-door-setup.ts'
+import { freePort, inTurn, NAME, until, world } from './phone-door-setup.ts'
 
 type Served = { Web?: Record<string, { Handlers: Record<string, { Proxy: string }> }> }
 type Door = Awaited<ReturnType<typeof world>>
@@ -23,7 +23,7 @@ const DAMAGE = {
 async function lostSetup(t: TestContext, damage: (file: string) => void) {
   quiet(t)
   const port = await freePort()
-  const w = await world(t, { prefer: port, watchMs: 100 })
+  const w = await world(t, { pick: inTurn(port, await freePort()), watchMs: 100 })
   await w.on()
   w.tailscale.set('refuse', 'no')
   w.stop()
@@ -117,4 +117,58 @@ test('a route Kage cannot read is still removed after Off, once it can', async t
   await w.owner('off')
   w.tailscale.set('serve', served)
   await until(() => target(w) === undefined)
+})
+
+const STALE = {
+  'Tailscale signed out, then Kage quit': async (w: Door) => {
+    w.tailscale.set('status', JSON.stringify({ BackendState: 'NeedsLogin' }))
+    w.tailscale.set('serve', '{}')
+    w.stop()
+    w.tailscale.signInAs('owner@example.com', NAME)
+  },
+  'the disk was full at Off': async (w: Door) => {
+    chmodSync(w.dir, 0o500)
+    await w.owner('off')
+    w.stop()
+    chmodSync(w.dir, 0o700)
+  },
+  'the disk was full at quit': async (w: Door) => {
+    chmodSync(w.dir, 0o500)
+    w.stop()
+    chmodSync(w.dir, 0o700)
+  },
+}
+
+for (const [how, leaveRecord] of Object.entries(STALE)) test(`a record that outlived its route (${how}) does not cost a second Kage its route`, async t => {
+  quiet(t)
+  const first = await world(t)
+  t.after(() => chmodSync(first.dir, 0o700))
+  await first.on()
+  await leaveRecord(first)
+  const second = await world(t, { shares: first.tailscale.dir })
+  await second.on()
+  const route = target(second), removals = () => second.tailscale.ran().filter(line => line.endsWith(' off')).length, before = removals()
+  await first.restart()
+  await sleep(500)
+  assert.deepEqual([target(second), removals()], [route, before])
+})
+
+test('reason and heldPort come only with the held-route sentence', async t => {
+  const { w } = await lostSetup(t, DAMAGE.missing)
+  await w.owner('on')
+  writeFileSync(join(w.dir, 'phones.json'), 'x')
+  const look = (await w.owner('look')).body
+  assert.match(look.problem, /list of phones is damaged/)
+  assert.deepEqual([look.reason, look.heldPort], [undefined, undefined])
+})
+
+test('Off on a tagged computer says what is true there, and leaves the address', async t => {
+  quiet(t)
+  const w = await world(t, { watchMs: 100 })
+  await w.on()
+  const route = target(w)
+  w.tailscale.set('status', JSON.stringify({ BackendState: 'Running', TUN: true, Self: { DNSName: `${NAME}.`, Tags: ['tag:box'], TailscaleIPs: ['100.64.0.1'] } }))
+  const off = await w.owner('off')
+  assert.match(off.body.refused, /tagged in Tailscale.*tailscale serve --https=8444 off/)
+  assert.equal(target(w), route)
 })

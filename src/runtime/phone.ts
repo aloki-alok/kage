@@ -1,10 +1,8 @@
+import { randomInt } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { z } from 'zod'
 import type { PhoneVerb, PhoneView } from '../core/app-contract.ts'
 import { PHONE_HTTPS_PORT } from '../core/phone-knock.ts'
-import { PORTS } from '../core/connect.ts'
-import { PHONE_PORT } from '../core/phone-serve.ts'
-import { portCandidates } from '../core/port-candidates.ts'
 import { readBody } from '../connectors/webhook.ts'
 import type { Answering } from './app-answers.ts'
 import { parsedJson } from './app-reply.ts'
@@ -18,20 +16,19 @@ import { binCache, computerWatch, type Bin } from './phone-world.ts'
 const OWNER_BYTES = 4096
 
 type Phone = {
-  dir: string; port?: number; first?: number; bin: Bin; now: () => number; answering: Answering; stopTalk: (id: string) => void
+  dir: string; port?: number; pick?: () => number; bin: Bin; now: () => number; answering: Answering; stopTalk: (id: string) => void
   retryMs: number; watchMs: number; onMs: number
 }
 
-const SPARE_FROM = 8850, SPARES = 40, ANSWER_MS = 1000
-const RESERVED: ReadonlySet<number> = new Set([...Object.values(PORTS), 8443, 8444, 8796, 8801])
+const FIRST_PORT = 20_000, PORT_SPAN = 10_000, DRAWS = 20, ANSWER_MS = 1000
 
-function phonePorts(o: Phone, targets: () => Promise<number[]>): World['ports'] {
-  return async (remembered, made) => {
+export function phonePorts(o: { port?: number; pick?: () => number }, targets: () => Promise<number[]>): World['ports'] {
+  const pick = o.pick ?? (() => FIRST_PORT + randomInt(PORT_SPAN))
+  return async (remembered, mayBeUp) => {
     if (o.port) return [o.port]
-    if (made && remembered !== undefined) return [remembered]
-    const first = o.port ?? o.first ?? PHONE_PORT, spares = o.port === undefined && o.first === undefined ? SPARES : 0
-    const taken = new Set(await targets())
-    return portCandidates({ remembered, first, spareFrom: SPARE_FROM, spares, reserved: RESERVED }).filter(port => !taken.has(port))
+    if (mayBeUp && remembered !== undefined) return [remembered]
+    const taken = new Set(await targets()), drawn = Array.from({ length: DRAWS }, pick)
+    return [...new Set([...remembered === undefined ? [] : [remembered], ...drawn])].filter(port => !taken.has(port))
   }
 }
 
@@ -124,7 +121,7 @@ export function appPhone(o: Phone) {
       ...seen && !('reason' in seen) && { address: `https://${seen.name}:${PHONE_HTTPS_PORT}` },
       ...problem !== undefined && { problem },
       ...words.link !== undefined && { link: words.link },
-      ...words.heldPort !== undefined && { reason: 'route-held' as const, heldPort: words.heldPort },
+      ...words.heldPort !== undefined && problem === words.problem && { reason: 'route-held' as const, heldPort: words.heldPort },
     }
   }
 
@@ -135,8 +132,7 @@ export function appPhone(o: Phone) {
     if (!body) return json(res, 413, { error: 'that request is too large' })
     if (verb === 'on' || verb === 'off') {
       const failed = await (verb === 'on' ? life.on(REPLACE.safeParse(parsedJson(body.toString('utf8'))).data?.port) : life.off())
-      const held = failed?.heldPort !== undefined && { reason: 'route-held' as const, heldPort: failed.heldPort }
-      return json(res, failed ? 409 : 200, { ...await view(), ...failed && { refused: failed.problem }, ...held })
+      return json(res, failed ? 409 : 200, { ...await view(), ...failed && { refused: failed.problem } })
     }
     const { status, refused, answer } = change(book, life.gate() === undefined, verb, parsedJson(body.toString('utf8')))
     return json(res, status, refused !== undefined ? { refused } : { ...await view(), ...answer && { answer } })

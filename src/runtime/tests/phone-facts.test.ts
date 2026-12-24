@@ -69,3 +69,29 @@ for (const quit of ['off', 'stop'] as const) test(`${quit} just before the route
   await settle()
   assert.deepEqual([facts.truth.serve.a.to, recorded(facts.truth.stored)], [undefined, []])
 })
+
+async function served(t: TestContext, steps: Step[]) {
+  const w = await played(t, steps)
+  return { w, b: () => w.truth.serve.b.to }
+}
+
+test('a record held only in memory does not let a route be served', async t => {
+  const { w, b } = await served(t, ['start', 'fail hang', 'on', 'switch', 'fail save', 'release'])
+  for (const step of ['wipe', 'check'] as const) await play(w, step)
+  assert.deepEqual([b(), recorded(w.truth.stored)], [undefined, ['a@example.com']])
+})
+
+test('a save that failed at Off is tried again within seconds', async t => {
+  const w = await played(t, ['start', 'on', 'fail save', 'off'])
+  assert.equal(w.delay(), 3000)
+})
+
+test('quitting saves an Off that could not be saved before', async t => {
+  const w = await played(t, ['start', 'on', 'fail save', 'off', 'heal', 'stop'])
+  assert.equal(w.truth.stored.wanted, false)
+})
+
+test('On clears the sentence left from the last run', async t => {
+  const w = await played(t, ['start', 'on', 'fail removal', 'stop', 'heal', 'start', 'on'])
+  assert.equal(w.life().words([]).problem, undefined)
+})

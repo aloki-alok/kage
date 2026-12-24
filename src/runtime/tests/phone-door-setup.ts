@@ -150,13 +150,18 @@ function requests({ at }: Door) {
   return { stream, begin, send }
 }
 
-type World = { phonePort?: number; prefer?: number; watchMs?: number; onMs?: number; shares?: string; talk?: Parameters<typeof appBridge>[0]['talk'] }
+export function inTurn(...ports: number[]) {
+  let drawn = 0
+  return () => ports[drawn++ % ports.length]!
+}
 
-export async function world(t: Cleanup, { phonePort = 0, prefer, watchMs = 100_000, onMs = 10_000, shares, talk }: World = {}) {
+type World = { phonePort?: number; pick?: () => number; watchMs?: number; onMs?: number; shares?: string; talk?: Parameters<typeof appBridge>[0]['talk'] }
+
+export async function world(t: Cleanup, { phonePort, pick, watchMs = 100_000, onMs = 10_000, shares, talk }: World = {}) {
   const { dir, files, dist } = folders()
   const tailscale = fakeTailscale(shares ?? join(dir, 'tailscale-home'), shares === undefined), hub = fakeHub(dir, q => ({ type: q.type, ok: true }))
-  const clock = { now: 1_000_000 }
-  const start = () => appBridge({ port: 0, sock: hub.sock, ownerKey: KEY, dist, files, code: 'test-code', now: () => clock.now, eventsEveryMs: 20, beatEveryMs: 20, phone: { ...prefer === undefined ? { port: phonePort } : { first: prefer }, bin: () => tailscale.bin, retryMs: 100, watchMs, onMs }, ...talk && { talk } })
+  const clock = { now: 1_000_000 }, free = await freePort()
+  const start = () => appBridge({ port: 0, sock: hub.sock, ownerKey: KEY, dist, files, code: 'test-code', now: () => clock.now, eventsEveryMs: 20, beatEveryMs: 20, phone: { ...phonePort ? { port: phonePort } : { pick: pick ?? (() => free) }, bin: () => tailscale.bin, retryMs: 100, watchMs, onMs }, ...talk && { talk } })
   let bridge = start(), port = await bridge.listening, door = 0
   t.after(() => { bridge.close(); hub.close() })
 

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { join } from 'node:path'
-import { freePort, NAME, until, world } from './phone-door-setup.ts'
+import { freePort, inTurn, NAME, until, world } from './phone-door-setup.ts'
 
 type World = Awaited<ReturnType<typeof world>>
 
@@ -32,9 +32,9 @@ test('a second Kage on the same port leaves the first one its route', async t =>
 test('a second Kage picks its own port, keeps it, and leaves a route that leads to another port alone', async t => {
   quiet(t)
   const port = await freePort()
-  const first = await world(t, { prefer: port })
+  const first = await world(t, { pick: inTurn(port, await freePort()) })
   await first.on()
-  const second = await world(t, { prefer: port, shares: first.tailscale.dir })
+  const second = await world(t, { pick: inTurn(port, await freePort()), shares: first.tailscale.dir })
   const before = changes(first)
   const on = await second.owner('on')
   assert.equal(on.status, 409)
@@ -151,11 +151,11 @@ test('when another program takes the port and the old route cannot be removed, t
 test('a second Kage does not take the port that another route still leads to', async t => {
   quiet(t)
   const port = await freePort()
-  const first = await world(t, { prefer: port })
+  const first = await world(t, { pick: inTurn(port, await freePort()) })
   await first.on()
   first.tailscale.set('refuse', 'no')
   first.stop()
-  const second = await world(t, { prefer: port, shares: first.tailscale.dir })
+  const second = await world(t, { pick: inTurn(port, await freePort()), shares: first.tailscale.dir })
   await second.owner('on')
   assert.notEqual((JSON.parse(readFileSync(join(second.dir, 'phones.on'), 'utf8')) as { port: number }).port, port)
 })

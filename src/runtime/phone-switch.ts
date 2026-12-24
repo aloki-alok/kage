@@ -16,7 +16,7 @@ export type World = {
     present(): Promise<boolean>
     open(name: string, port: number, record: () => boolean, replacing?: number): Promise<Reached>
     close(name: string, port: number): Promise<Reached>
-    closeNow(may: (owner: Owner) => boolean, storedName: string, port: number): Reached & { owner?: Owner }
+    closeNow(may: (owner: Owner) => boolean, port: number): Reached & { owner?: Owner }
     abort(): void
   }
   now(): number
@@ -26,6 +26,7 @@ export type World = {
   onMs: number
 }
 
+const AWAY: string[] = [WORDS.signedAway, WORDS.taggedAway]
 const LOOK_AGAIN_MS = 2000
 const ANSWER_MS = 1000
 
@@ -54,7 +55,8 @@ async function stillSignedInAs({ w, s }: Machine, owner: Owner): Promise<boolean
 
 async function removeRoute(m: Machine, computer: Computer): Promise<Trouble | undefined> {
   const { w, s } = m, owner = ownerOf(computer), port = routePort(m)
-  const away = routeMayBeUp(s) ? { problem: WORDS.signedAway } : undefined
+  const tagged = 'reason' in computer && computer.reason === 'computer-tagged'
+  const away = routeMayBeUp(s) ? { problem: tagged ? WORDS.taggedAway : WORDS.signedAway } : undefined
   if (!owner || port === undefined || !mayRemoveRouteOf(m, owner)) return away
   const got = await w.route.close(owner.name, port)
   const recorded = mayBeUpFor(s, owner)
@@ -118,7 +120,7 @@ function schedule(m: Machine) {
   const { w, s } = m
   s.cancel()
   if (s.ended || idle(s)) return
-  const soon = unwritten(s) || (s.fault && s.fault.problem !== WORDS.signedAway)
+  const soon = unwritten(s) || (s.fault && !AWAY.includes(s.fault.problem))
   s.cancel = w.later(soon ? Math.min(w.retryMs, w.watchMs) : w.watchMs, () => void check(m))
 }
 
@@ -198,7 +200,7 @@ function stop(m: Machine) {
   w.route.abort()
   const port = routePort(m)
   if (routeMayBeUp(s) && port !== undefined) {
-    const got = w.route.closeNow(owner => mayRemoveRouteOf(m, owner), s.openedAs ?? s.setup.mayBeUp!.at(-1)!.name, port)
+    const got = w.route.closeNow(owner => mayRemoveRouteOf(m, owner), port)
     if (got.owner && !got.leads && !s.opening) markRouteGone(m, got.owner)
     change(m, { note: got.leads ? WORDS.notRemovedAtStop : undefined })
   } else if (unwritten(s)) {

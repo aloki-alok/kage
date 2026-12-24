@@ -10,6 +10,7 @@ export const WORDS = {
   turningOn: 'Kage is still turning phones on.',
   stillRemoving: 'Phones are off. Kage is still removing its address from Tailscale.',
   signedAway: 'Phones are off. The old address goes away when Tailscale is running and signed in as before.',
+  taggedAway: `Phones are off. This computer is tagged in Tailscale, so it has no owner and Kage leaves its old address. To remove it, run tailscale serve --https=${PHONE_HTTPS_PORT} off on this computer.`,
   notRemovedAtStop: 'Kage could not remove its address from Tailscale when it last stopped.',
   damaged: 'Kage could not read how phones were set up, so they are off. Turn them on again.',
   slow: 'Tailscale is slow to answer, so Kage cannot say yet whether phones get in.',
