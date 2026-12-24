@@ -17,8 +17,8 @@ const AGENT = 'Mozilla/5.0 (iPhone)'
 
 const STAND_IN = `#!${process.execPath}
 const fs = require('node:fs'), path = require('node:path')
-const who = () => { const s = read('status'); return Object.values(s.User ?? {})[0]?.LoginName }
-const at = file => path.join(__dirname, file !== 'serve' || who() === undefined || who() === 'owner@example.com' ? file : 'serve.' + who())
+const profile = () => { const s = read('status'), login = Object.values(s.User ?? {})[0]?.LoginName; return login && login + ' ' + s.Self.DNSName.replace(/^[^.]+\\./, '') }
+const at = file => path.join(__dirname, file !== 'serve' || [undefined, 'owner@example.com tail1.ts.net.'].includes(profile()) ? file : 'serve ' + profile())
 const read = file => fs.existsSync(at(file)) ? JSON.parse(fs.readFileSync(at(file), 'utf8')) : {}
 const args = process.argv.slice(2), line = args.join(' ')
 if (fs.existsSync(at('hang'))) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 30000)

@@ -147,3 +147,25 @@ test('when another program takes the port and the old route cannot be removed, t
   await until(async () => target(w) === undefined)
   await until(async () => (await w.owner('look')).body.problem === 'Another program on this computer uses the port Kage needs for phones.')
 })
+
+test('a second Kage does not take the port that another route still leads to', async t => {
+  quiet(t)
+  const port = await freePort()
+  const first = await world(t, { prefer: port })
+  await first.on()
+  first.tailscale.set('refuse', 'no')
+  first.stop()
+  const second = await world(t, { prefer: port, shares: first.tailscale.dir })
+  await second.owner('on')
+  assert.notEqual((JSON.parse(readFileSync(join(second.dir, 'phones.on'), 'utf8')) as { port: number }).port, port)
+})
+
+test('the same login in another tailnet is another account', async t => {
+  quiet(t)
+  const port = await freePort()
+  const w = await world(t, { phonePort: port })
+  await w.on()
+  w.tailscale.signInAs('owner@example.com', 'box.tail9.ts.net')
+  assert.match((await w.owner('off')).body.problem, /signed in as before/)
+  assert.equal(await held(port), true)
+})
