@@ -2,7 +2,7 @@ import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { hostSnapshot, type Reading } from '../host.ts'
 import { diskstatsBytes, meminfo, psiLevel, swapBytes } from '../host-linux.ts'
-import { ioregBytes, kernBoot, macPressure, swapUsage, vmStat } from '../host-mac.ts'
+import { ioregBytes, kernBoot, macPressure, swapUsage, topFootprints, vmStat } from '../host-mac.ts'
 
 const GiB = 1024 ** 3
 const reading = (over: Partial<Reading> = {}): Reading => ({
@@ -163,10 +163,22 @@ Swapouts:                                  9000.
     assert.deepEqual(vmStat(vm), { availableBytes: (10000 + 150000 + 5000) * 16384, compressedBytes: 60000 * 16384, swapInBytes: 4000 * 16384, swapOutBytes: 9000 * 16384 })
     assert.equal(vmStat('nonsense'), undefined)
   })
-  test('swapusage reads used swap in its own units', () => {
+  test('swapusage reads used swap in whole bytes across units, including 0.00B', () => {
+    assert.equal(swapUsage('total = 0.00M  used = 0.00B  free = 0.00B  (encrypted)'), 0)
+    assert.equal(swapUsage('total = 1024.00B  used = 512B  free = 512B'), 512)
     assert.equal(swapUsage('total = 2048.00M  used = 1024.50M  free = 1023.50M  (encrypted)'), 1024.5 * 1024 ** 2)
+    assert.equal(swapUsage('total = 5120.00M  used = 3830.19M  free = 1289.81M  (encrypted)'), Math.round(3830.19 * 1024 ** 2))
     assert.equal(swapUsage('total = 4.00G  used = 1.25G  free = 2.75G'), 1.25 * GiB)
     assert.equal(swapUsage(''), undefined)
+  })
+  test('topFootprints reads the PID MEM table in bytes, including suffixed PIDs, and ignores headers, deltas and N/A', () => {
+    const top = 'Processes: 440 total\nPhysMem: 7516M used\n\nPID    MEM  \n101    0B\n202    4289K+\n303    15M- \n404    1.5G*\n505    2T\n606    N/A\n707*   240M\n808-   64K+\n909+   1G\n'
+    assert.deepEqual([...(topFootprints(top) ?? [])], [
+      [101, 0], [202, 4289 * 1024], [303, 15 * 1024 ** 2], [404, Math.round(1.5 * GiB)], [505, 2 * 1024 ** 4],
+      [707, 240 * 1024 ** 2], [808, 64 * 1024], [909, GiB],
+    ])
+    assert.equal(topFootprints('Processes: 1 total\n'), undefined)
+    assert.equal(topFootprints('PID    MEM  \n606    N/A\n'), undefined)
   })
   test('the kernel pressure level maps 1, 2 and 4 to normal, warn and critical', () => {
     assert.deepEqual(['1', '2', '4', '7', ''].map(macPressure), [0, 1, 2, undefined, undefined])

@@ -1,14 +1,40 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { hostSampler, parsePs } from '../host.ts'
+import { spawn } from 'node:child_process'
+import { chmodSync, mkdirSync, mkdtempSync, rmdirSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { hostSampler, parsePs, pathMissing, userProcesses } from '../host.ts'
 
 describe('ps lines become process identities', () => {
+  const samplePs = [
+    '    1 10824 Sat Oct 17 20:26:37 2026 /sbin/init',
+    '  812 204800 Sun Nov  1 09:00:00 2026 /usr/bin/node',
+    '  999 51200 Sun Nov  1 09:05:00 2026 /usr/bin/git',
+    'bad line',
+  ].join('\n')
   test('pid, start time and resident bytes, largest first, with no footprint guessed from RSS', () => {
-    const out = parsePs('    1 10824 Sat Oct 17 20:26:37 2026 /sbin/init\n  812 204800 Sun Nov  1 09:00:00 2026 /usr/bin/node\nbad line\n')
-    assert.deepEqual(out.map(p => [p.pid, p.residentBytes, p.command]), [[812, 204800 * 1024, '/usr/bin/node'], [1, 10824 * 1024, '/sbin/init']])
+    const out = parsePs(samplePs)
+    assert.deepEqual(out.map(p => [p.pid, p.residentBytes, p.command]), [
+      [812, 204800 * 1024, '/usr/bin/node'], [999, 51200 * 1024, '/usr/bin/git'], [1, 10824 * 1024, '/sbin/init'],
+    ])
     assert.equal(out[0]!.startedAt, new Date('Nov  1 09:00:00 2026').toISOString())
     assert.equal(out[0]!.footprint.value, undefined)
     assert.match(out[0]!.footprint.missing!, /resident bytes only/)
+  })
+  test('footprints rank processes by footprint over RSS and never fill a missing PID from RSS', () => {
+    const out = parsePs(samplePs, new Map([[1, 500 * 1024 ** 2], [812, 150 * 1024 ** 2]]))
+    assert.deepEqual(out.map(p => p.pid), [1, 812, 999])
+    assert.deepEqual(out[0]!.footprint, { value: 500 * 1024 ** 2, unit: 'bytes', source: 'top mem' })
+    assert.deepEqual(out[1]!.footprint, { value: 150 * 1024 ** 2, unit: 'bytes', source: 'top mem' })
+    assert.equal(out[2]!.footprint.value, undefined)
+    assert.equal(out[2]!.footprint.source, 'top mem')
+    assert.match(out[2]!.footprint.missing!, /not in top/)
+  })
+  test('a failed top probe marks every footprint missing with the failure reason', () => {
+    const out = parsePs(samplePs, 'top: timed out after 4000 ms')
+    assert.deepEqual(out.map(p => p.pid), [812, 999, 1])
+    for (const p of out) assert.deepEqual(p.footprint, { missing: 'top: timed out after 4000 ms', source: 'top mem' })
   })
 })
 
@@ -29,5 +55,62 @@ describe('the sampler on this machine', { skip: process.platform !== 'linux' && 
     assert.ok(second.metrics.swapInRate.value! >= 0)
     assert.ok(second.processes.length > 0)
     assert.ok(second.probes.every(p => p.ok), JSON.stringify(second.probes))
+    assert.ok(!second.probes.some(p => p.name === 'top'), 'a screen that shows no footprint never pays for one')
+  })
+  test('footprints are read only when asked for, and a slow or failed read says why on every process', { skip: process.platform !== 'darwin' }, async () => {
+    const snap = await hostSampler().sample({ footprints: true })
+    const top = snap.probes.find(p => p.name === 'top')
+    assert.ok(top)
+    if (top.ok) assert.ok(snap.processes.some(p => p.footprint.source === 'top mem' && p.footprint.value !== undefined))
+    else assert.ok(snap.processes.every(p => p.footprint.missing === `top: ${top.error}`))
+  })
+  test('a slow probe does not stretch the time between two samples, so rates stay true', async () => {
+    const slow = { name: 'slow', read: () => new Promise<void>(ok => setTimeout(ok, 400)) }
+    const extra = [[], [slow]]
+    const sampler = hostSampler({ extra: () => extra.shift() ?? [] })
+    const start = performance.now()
+    await sampler.sample()
+    await new Promise(r => setTimeout(r, 300))
+    const between = performance.now() - start
+    const second = await sampler.sample()
+    assert.ok(second.intervalMs < between + 200, `${second.intervalMs} ms counted for ${Math.round(between)} ms`)
+  })
+})
+
+describe('a missing working folder', () => {
+  test('only a folder that is gone counts: one behind a file does, one we may not read does not', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'kage-cwd-'))
+    const file = join(dir, 'file'), locked = join(dir, 'locked')
+    writeFileSync(file, '')
+    mkdirSync(join(locked, 'in'), { recursive: true })
+    chmodSync(locked, 0o000)
+    try {
+      assert.deepEqual(await Promise.all([dir, join(dir, 'none'), join(file, 'in')].map(pathMissing)), [false, true, true])
+      if (process.getuid?.() !== 0) assert.equal(await pathMissing(join(locked, 'in')), false)
+    } finally { chmodSync(locked, 0o700); rmSync(dir, { recursive: true, force: true }) }
+  })
+})
+
+describe('shared user process inventory', { skip: process.platform !== 'linux' && process.platform !== 'darwin' }, () => {
+  test('userProcesses preserves non-ASCII folders while present and flags them once gone', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'kage-café-'))
+    const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 10000)'], { cwd: dir, stdio: ['ignore', 'pipe', 'ignore'] })
+    await new Promise<void>((ok, no) => { child.once('spawn', () => ok()); child.once('error', no) })
+    try {
+      const live = (await userProcesses()).find(p => p.pid === child.pid)
+      assert.ok(live, `missing live child ${child.pid}`)
+      assert.equal(live.cwdGone, false)
+      rmdirSync(dir)
+      const procs = await userProcesses()
+      const self = procs.find(p => p.pid === process.pid)
+      const orphan = procs.find(p => p.pid === child.pid)
+      assert.ok(self && !self.cwdGone)
+      assert.ok(orphan, `missing orphan child ${child.pid}`)
+      assert.equal(orphan.cwdGone, true)
+      assert.match(orphan.command, /setInterval/)
+    } finally {
+      child.kill('SIGKILL')
+      await new Promise(ok => child.once('close', ok))
+    }
   })
 })
