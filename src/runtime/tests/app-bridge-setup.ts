@@ -13,7 +13,7 @@ export type Reply = { status: number; headers: Record<string, string | string[] 
 
 export function call(port: number, method: string, path: string, headers: Record<string, string> = {}, payload?: Buffer | string): Promise<Reply> {
   return new Promise((done, fail) => {
-    const req = request({ host: '127.0.0.1', port, method, path, headers: { host: `127.0.0.1:${port}`, ...headers } }, res => {
+    const req = request({ host: '127.0.0.1', port, method, path, agent: false, headers: { host: `127.0.0.1:${port}`, ...headers } }, res => {
       let body = ''
       res.on('data', c => { body += c })
       res.on('end', () => done({ status: res.statusCode!, headers: res.headers, body }))
