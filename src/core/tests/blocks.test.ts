@@ -1,6 +1,6 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { OFF_LIMITS, OWNER_BLOCKED, planBlock, planDrop, TEAMMATE_DROPPED } from '../blocks.ts'
+import { OFF_LIMITS, OWNER_BLOCKED, planBlock, planDrop, TEAMMATE_DROPPED, unpostedOnceIdle } from '../blocks.ts'
 import type { Task } from '../task.ts'
 
 const task = (o: Partial<Task> & { content?: string } = {}): Task => ({
@@ -97,5 +97,25 @@ describe('what Kage does when a hook drops the prompt before the model reads it'
   test('a hook that gives no reason still gets a readable line', () => {
     const p = planDrop([task({ fromOwner: true, content: 'Task from Ryu: check this' })], '')
     assert.match(p.reply!, /gave no reason/)
+  })
+})
+
+describe('a thread message whose turn ends with no post', () => {
+  const ask = task({ fromOwner: true, meta: { channel: 'C1', thread_ts: '5.5', place: '#bugs', permalink: 'https://x/p' }, origin: { channel: 'C1', ts: '5.6' } })
+  test('is unposted at once when no background work runs', () => {
+    assert.deepEqual(unpostedOnceIdle(new Map(), 'C1:5.5', [ask], '', false), [ask])
+  })
+  test('waits while background work runs, and is answered by the post the woken turn makes', () => {
+    const waiting = new Map<string, Task[]>()
+    assert.deepEqual(unpostedOnceIdle(waiting, 'C1:5.5', [ask], '', true), [])
+    assert.deepEqual(unpostedOnceIdle(waiting, 'C1:5.5', [], 'x\tC1\t5.7\tbot\n', false), [])
+    assert.equal(waiting.size, 0)
+  })
+  test('is unposted once the work ends and the woken turn still posted nothing; a DM-only or off-Slack task never is', () => {
+    const waiting = new Map<string, Task[]>()
+    unpostedOnceIdle(waiting, 'C1:5.5', [ask], '', true)
+    assert.deepEqual(unpostedOnceIdle(waiting, 'C1:5.5', [], '', true), [])
+    assert.deepEqual(unpostedOnceIdle(waiting, 'C1:5.5', [], '', false), [ask])
+    assert.deepEqual(unpostedOnceIdle(new Map(), 'k', [task({ origin: { channel: 'D1', ts: '' } })], '', false), [])
   })
 })
