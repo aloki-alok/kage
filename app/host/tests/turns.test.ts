@@ -52,6 +52,31 @@ test('a loud sound that is not a voice never starts a turn', () => {
   assert.deepEqual(events, ['start'])
 })
 
+test('a short word starts a turn although its first loud moment does not sound like a voice yet', () => {
+  const heard = (likes: number[], overKage = false) => {
+    const events: string[] = [], ears = listener({ onStart: () => events.push('start'), onEnd: f => events.push(`end ${f.length}`) })
+    for (let i = 0; i < 30; i++) ears.push(frame(0.002), overKage, 0)
+    for (const like of likes) ears.push(frame(0.2), overKage, like)
+    for (let i = 0; i < 7; i++) ears.push(frame(0.002), overKage, 0)
+    return events
+  }
+  assert.deepEqual(heard([0.1, 0.6, 0.6]).map(e => e.split(' ')[0]), ['start', 'end'])
+  assert.deepEqual(heard([0.6, 0.6]).map(e => e.split(' ')[0]), ['start', 'end'])
+  assert.deepEqual(heard([0.1, 0.6, 0.1, 0.1]), [])
+  assert.deepEqual(heard([0.1, 0.1, 0.1, 0.6, 0.6], true).map(e => e.split(' ')[0]), ['start', 'end'])
+  assert.deepEqual(heard([0.9, 0.9, 0.9, 0.9], true), [])
+})
+
+test('a soft opening is kept, up to a second before the voice is sure', () => {
+  let clip: Int16Array[] = []
+  const ears = listener({ onStart() {}, onEnd: f => { clip = f } })
+  for (let i = 0; i < 40; i++) ears.push(frame(0.002), false, 0)
+  for (let i = 0; i < 16; i++) ears.push(frame(0.008), false, 0.2)
+  for (let i = 0; i < 5; i++) ears.push(frame(0.2), false, 0.9)
+  for (let i = 0; i < 7; i++) ears.push(frame(0.002), false, 0)
+  assert.equal(clip.filter(f => f[0] === frame(0.008)[0]).length, 16)
+})
+
 test('a turn ends when the voice stops, even with loud typing still going', () => {
   const events: string[] = [], ears = listener({ onStart: () => events.push('start'), onEnd: () => events.push('end') })
   for (let i = 0; i < 20; i++) ears.push(frame(0.2), false, 0.95)

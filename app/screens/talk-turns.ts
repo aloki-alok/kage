@@ -117,7 +117,7 @@ export function talkTurns(o: Room) {
   }
 
   return {
-    hear: (frame: Int16Array, like = 1) => ears.push(frame, voice.busy(), like),
+    hear: (frame: Int16Array, like?: number) => ears.push(frame, voice.busy(), like),
     reset: ears.reset,
     stop() { connected.resolve(false); for (const t of s.open) t.stop.abort(); },
     settle() {

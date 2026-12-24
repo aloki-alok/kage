@@ -1,5 +1,5 @@
 import micWorklet from './mic-worklet.js?url&no-inline';
-import { CLEAN_RATE, cleaned } from './clean.ts';
+import { CLEAN_RATE, cleaned, strength } from './clean.ts';
 import { openDenoiser } from './denoise.ts';
 import { pace } from './pace.ts';
 import { stretcher } from './stretch.ts';
@@ -67,7 +67,7 @@ function player() {
 
 const plainMic = (e: unknown) => { console.error('kage talk: no noise cleaning, using the plain microphone:', e); return undefined; };
 
-export async function openSound(o: { onFrame: (frame: Int16Array, voice: number) => void; onLost: () => void }) {
+export async function openSound(o: { onFrame: (frame: Int16Array, voice: number | undefined) => void; onLost: () => void }) {
   const input = new AudioContext({ sampleRate: CLEAN_RATE }), voice = player();
   const meter = input.createAnalyser();
   let stream: MediaStream | undefined, source: MediaStreamAudioSourceNode | undefined, frames: AudioWorkletNode | undefined, dead = 0, heardAnything = false, closed = false;
@@ -101,7 +101,7 @@ export async function openSound(o: { onFrame: (frame: Int16Array, voice: number)
     frames = new AudioWorkletNode(input, 'mic');
     frames.port.onmessage = (e: MessageEvent<Float32Array>) => {
       if (closed || !stream?.getAudioTracks()[0]?.enabled) return;
-      heardAnything ||= e.data.some(v => Math.abs(v) >= DEAD_LEVEL);
+      heardAnything ||= strength(e.data) >= DEAD_LEVEL;
       dead = heardAnything ? 0 : dead + 1;
       const { frame, voice: like } = cleaned(e.data, denoiser?.clean);
       o.onFrame(frame, like);
