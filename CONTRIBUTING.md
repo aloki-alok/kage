@@ -388,7 +388,8 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | `auto-update.ts` | The version line, and the git calls that pull origin's `stable` tag (the decision is `src/core/auto-update.ts`). |
 | `config-watch.ts` | Watching config.json and secrets.json: a `people` change applies now, any other key restarts the hub once it is quiet, and a wrong file is refused and DMed. |
 | `hold-keys.ts` | Taking `sessionKeys` out of the environment before the router loads, so no session copies one (#182). |
-| `jobs.ts` | The hub's timed work on one clock: each job on its own period, retried next period when it fails. |
+| `jobs.ts` | The hub's timed work on one clock: each job on its own period, retried next period when it fails. A job that holds the hub for a second or more is named in the log. |
+| `stalls.ts` | One log line each time the hub stops for a second or more (#670): how long, how much of it was the hub's own work, and how many reads came from swap or disk, so its own work and a wait look different. A Mac that slept reads as a pause, not a stall. |
 | `kagelets/memory.ts` | A kagelet's memory folder on disk and the proposals waiting on Kage's review. |
 | `key-proxy.ts` | The key proxy (#182): a unix socket that adds a held key to requests for its one host, so the session never sees it. |
 | `dream-lessons.ts` | Applying the dream's checked lessons to Kage's memory: a kept one becomes a note with an index line, a retired note moves to `.archive/`, and every drop is a ledger line. |
