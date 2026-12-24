@@ -37,6 +37,7 @@ export function createSheetMotion(stage: Stage) {
     const last = samples.at(-1), first = samples.find(s => stage.now() - s.at <= SPEED_WINDOW_MS);
     speed = last && first && last.at > first.at ? ((last.y - first.y) / (last.at - first.at)) * 1000 : 0;
     if (throwsShut(y, speed, stage.height())) settle(stage.height(), stage.closed);
+    else if (stage.still()) paint(0);
     else settle(0);
   }
 

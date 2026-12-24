@@ -1,12 +1,14 @@
 import { useEffect } from 'react';
+import { fitOf } from './visible-height.ts';
 
 export function useVisibleHeight() {
   useEffect(() => {
     const view = window.visualViewport, root = document.documentElement;
     if (!view) return;
     const fit = () => {
-      root.style.setProperty('--vvh', `${view.height}px`);
-      if (view.height < window.innerHeight) window.scrollTo(0, 0);
+      const { height, toTop } = fitOf(view, window.innerHeight);
+      root.style.setProperty('--vvh', `${height}px`);
+      if (toTop) window.scrollTo(0, 0);
     };
     fit();
     view.addEventListener('resize', fit);

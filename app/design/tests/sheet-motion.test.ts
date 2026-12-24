@@ -6,8 +6,9 @@ import { dragStart } from '../sheet-gesture.ts';
 
 function setup({ height = 400, still = false } = {}) {
   let time = 0, queued: (() => void) | undefined, closed = 0, y = Number.NaN;
+  const fades: boolean[] = [];
   const motion = createSheetMotion({
-    height: () => height, now: () => time, paint: next => { y = next; }, closed: () => closed++, still: () => still, fade: (_shown, then) => then(),
+    height: () => height, now: () => time, paint: next => { y = next; }, closed: () => closed++, still: () => still, fade: (shown, then) => { fades.push(shown); then(); },
     frame: run => { queued = run; return () => { if (queued === run) queued = undefined; }; },
   });
   const run = (ms: number) => {
@@ -18,7 +19,7 @@ function setup({ height = 400, still = false } = {}) {
       next();
     }
   };
-  return { motion, run, y: () => y, closed: () => closed, pass: (ms: number) => { time += ms; }, moving: () => queued !== undefined };
+  return { motion, run, fades, y: () => y, closed: () => closed, pass: (ms: number) => { time += ms; }, moving: () => queued !== undefined };
 }
 
 const near = (actual: number, expected: number, by = 1) => assert.ok(Math.abs(actual - expected) <= by, `${actual} is not ${expected}`);
@@ -138,4 +139,37 @@ test('a finger drags the sheet from its handle, or down from the top of what it 
   assert.equal(dragStart(0, -10, false, true), 'leave');
   assert.equal(dragStart(0, -10, true, false), 'drag');
   assert.equal(dragStart(20, 8, true, true), 'leave');
+});
+
+test('with reduced motion, a short drag let go goes back without blinking', () => {
+  const { motion, y, closed, fades, pass } = setup({ still: true });
+  motion.open();
+  motion.grab();
+  pass(200);
+  motion.drag(30);
+  pass(200);
+  motion.release();
+  assert.equal(y(), 0);
+  assert.equal(closed(), 0);
+  assert.deepEqual(fades, [true]);
+});
+
+test('with reduced motion, a long drag let go still shuts the sheet', () => {
+  const { motion, closed, pass } = setup({ still: true });
+  motion.open();
+  motion.grab();
+  pass(200);
+  motion.drag(300);
+  pass(200);
+  motion.release();
+  assert.equal(closed(), 1);
+});
+
+test('with reduced motion, showing a dragged sheet again puts it back in place', () => {
+  const { motion, y } = setup({ still: true });
+  motion.open();
+  motion.grab();
+  motion.drag(40);
+  motion.show();
+  assert.equal(y(), 0);
 });
