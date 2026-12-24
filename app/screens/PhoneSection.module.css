@@ -1,0 +1,7 @@
+.setup { display: flex; flex-direction: column; align-items: center; gap: var(--s-3); width: 100%; }
+.replace { display: grid; gap: var(--s-4); padding: var(--s-4); }
+.replace p { margin: 0; font: 400 var(--t-lg)/24px var(--ui); color: var(--text); text-wrap: pretty; overflow-wrap: anywhere; }
+.acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s-2); }
+.acts button { min-height: 44px; }
+.off { display: flex; justify-content: center; }
+.rename { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }

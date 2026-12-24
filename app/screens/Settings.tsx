@@ -20,7 +20,10 @@ import { OwnerAvatar, IconTile, KageAvatar } from '../design/Avatar.tsx';
 import { NAME_MAX, cleanName, cleanPhone, phoneProblem } from '../design/firstrun.ts';
 import { e164, type Channel, type SettingsView } from '../hub-client/settings.ts';
 import type { Runner } from '../hub-client/health.ts';
-import { ageLabel } from '../hub-client/age-label.ts';
+import { sinceLabel } from '../hub-client/age-label.ts';
+import { askNote } from '../hub-client/ask-note.ts';
+import { PhoneSection } from './PhoneSection.tsx';
+import { useSlackOn } from './useSlackOn.ts';
 import { usd, useSpend } from './Details.tsx';
 import type { SettingsState } from './useSettings.ts';
 import { chooseTheme } from '../host/theme.ts';
@@ -33,17 +36,12 @@ import styles from './Settings.module.css';
 
 const VIA: Record<'sdk' | 'panes', string> = { sdk: 'Agent SDK, with the Kage plugin', panes: 'Terminal panes' };
 
-function since(at: number, now: number) {
-  const age = ageLabel(at, now);
-  return /^\d+[mh]$/.test(age) ? `${age} ago` : age === 'now' ? 'just now' : `on ${age}`;
-}
-
 export function runnerState(runner: Runner, now: number): { mark: MarkKind; state: string; line: string } {
   switch (runner.state) {
     case 'unknown': return { mark: 'pause', state: 'Not known', line: 'This Kage does not report runs yet. Press Update below.' };
     case 'unchecked': return { mark: 'idle', state: 'Not checked yet', line: 'Kage checks it on the first message it runs.' };
-    case 'ready': return { mark: 'done', state: 'Working', line: `Last answered ${since(runner.at, now)}.` };
-    case 'failing': return { mark: 'failed', state: 'Not working', line: `${runner.fix} Failing since ${since(runner.since, now)}.` };
+    case 'ready': return { mark: 'done', state: 'Working', line: `Last answered ${sinceLabel(runner.at, now)}.` };
+    case 'failing': return { mark: 'failed', state: 'Not working', line: `${runner.fix} Failing since ${sinceLabel(runner.since, now)}.` };
   }
 }
 
@@ -103,7 +101,7 @@ function DeviceAlerts({ on, who }: { on: boolean; who: string }) {
 
 function ChannelGroup({ view, change, saving }: { view: SettingsView; change: Change; saving?: boolean }) {
   const waiting = view.waiting.length ? ` Waiting to apply: ${view.waiting.map(f => WAITING_LABELS[f] ?? f).join(', ')}.` : '';
-  const note = (view.channel === 'app' ? 'Asks arrive as notifications. If the app is closed, they go to Slack.' : `Asks arrive in your direct message with ${shownName(view.kageName)}. This app still shows every ask.`) + waiting;
+  const note = askNote(view.channel, useSlackOn(), shownName(view.kageName)) + waiting;
   const awayUntil = view.away.until ? new Date(view.away.until).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' }) : '';
   return (
     <FormGroup title={`Where ${shownName(view.kageName)} finds you`}>
@@ -215,6 +213,7 @@ export function SectionPage({ section, settings, runner, checking, onCheck, onWe
     case 'kage': return <ComputerOnly><ShadowGroup key={`s:${view.kageName}`} view={view} change={change} saving={saving} /><ClaudeGroup view={view} runner={runner} checking={checking} onCheck={onCheck} onSaved={more.onSaved} /><ClaudeToken {...more} /><RunningGroup onSaved={more.onSaved} /><PrivacyGroup {...more} /></ComputerOnly>;
     case 'work': return <ComputerOnly><WorkGroups {...more} /></ComputerOnly>;
     case 'alerts': return throughDoor && phone ? here : <>{here}{away}</>;
+    case 'phone': return throughDoor ? null : <PhoneSection />;
     case 'voice': return <VoiceGroup view={view} change={change} saving={saving} used={talkUsed} />;
     case 'look': return <><AppearanceGroup />{onWelcome && <WelcomeGroup onWelcome={onWelcome} />}</>;
   }

@@ -9,6 +9,7 @@ import { ChatScreen } from './ChatScreen.tsx';
 import { Connectors } from './Connectors.tsx';
 import { FirstRun } from './FirstRun.tsx';
 import { NewChat } from './NewChat.tsx';
+import { chatWaitsOnSetup, NudgeSlot } from './NudgeSlot.tsx';
 import { Palette } from './Palette.tsx';
 import { Settings } from './Settings.tsx';
 import { sideParts } from './SidebarNav.tsx';
@@ -42,7 +43,10 @@ export function DesktopApp({ data }: { data: AppData }) {
   const ownToken = settings.view.options.some(o => o.key === 'claudeToken' && o.saved), claude = useClaude({ on: ready && !showWelcome, ownToken });
   const claudeMissing = runner.state === 'ready' ? undefined : claude;
   const runnerFix = runner.state === 'failing' && !(runner.cause === 'signed-out' && claude.justSignedIn) ? runner.fix : undefined;
+  const onPhoneSection = view === 'settings' && section === 'phone', waitingOnSetup = chatWaitsOnSetup(claudeMissing, sidebar, row);
+  const nudge = <NudgeSlot name={name} hidden={onPhoneSection || waitingOnSetup} onSetUp={() => openSettings('phone')} />;
   const side = sideParts({
+    nudge,
     sidebar: sidebar ?? EMPTY, decisions: waits.length, complete: Boolean(sidebar) && complete, onNew: newChat, ...(ready && onHomeTalk && !showWelcome && { onTalk: onHomeTalk }), onSearch: () => setPaletteOpen(true),
     awayLabel: settings.view.away.on ? 'Away' : undefined, selected: view !== 'row' || !row ? undefined : rowId(row), onSelect: open,
     ownerName: settings.view.ownerName, name, mark, onSettings: () => openSettings(), hidden: layout.hidden, onShow: () => layout.setHidden(false), onHide: () => layout.setHidden(true), edge: layout.edge,
