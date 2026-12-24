@@ -6,7 +6,7 @@ import { KageTurn } from '../design/Thread.tsx';
 import { copyText } from '../host/prefs.ts';
 import { throughDoor } from '../hub-client/door.ts';
 import { ageLabel } from '../hub-client/age-label.ts';
-import { ALLOW, ALWAYS, DENY, SEND, answerPlace, canAnswer, whereAsked } from '../hub-client/answer-place.ts';
+import { ALLOW, ALWAYS, DENY, SEND, answerPlace, askedIn, canAnswer, whereAsked } from '../hub-client/answer-place.ts';
 import { rowId, waitRow, type SideRow, type Wait } from '../hub-client/sidebar.ts';
 import { accentOf, chatIcon } from './chat-look.ts';
 import type { useWaits } from './useWaits.ts';
@@ -28,7 +28,7 @@ function question(w: Wait, stack: Stack): Pick<Decision, 'answers' | 'detail' | 
 function decisionOf(w: Wait, row: SideRow, stack: Stack, onOpen: (row: SideRow) => void, phone: boolean): Decision {
   const from = waitRow(w), away = from && rowId(from) !== rowId(row) ? from : undefined, age = ageLabel(w.at, Date.now());
   return {
-    id: w.id, question: w.headline, from: (phone ? w.row?.title ?? w.place : w.place ?? from?.title) ?? 'Kage', age: /^\d+[mh]$/.test(age) ? `${age} ago` : age, icon: from && from.kind !== 'main' ? chatIcon(from) : 'words', accent: accentOf(from?.key ?? w.key),
+    id: w.id, question: w.headline, from: (phone ? askedIn(w.headline, w.row?.title, w.place) : w.place ?? from?.title) ?? 'Kage', age: /^\d+[mh]$/.test(age) ? `${age} ago` : age, icon: from && from.kind !== 'main' ? chatIcon(from) : 'words', accent: accentOf(from?.key ?? w.key),
     ...(w.card ? approval(w.card, phone) : question(w, stack)), busy: stack.tried[w.id]?.busy, problem: stack.tried[w.id]?.problem,
     onAnswer: label => void stack.onAct(w, { by: 'button', label }), onOpen: away && (() => onOpen(away)), onDismiss: w.card ? undefined : () => void stack.onAct(w, { by: 'dismiss' }),
   };

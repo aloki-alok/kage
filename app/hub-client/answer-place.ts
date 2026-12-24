@@ -58,3 +58,5 @@ export function lostDrafts(shown: Shown, chat: string, present: ReadonlySet<stri
 export function waitsHere(left: readonly Wait[], { main, phone, inChat }: { main: boolean; phone: boolean; inChat: (w: Wait) => boolean }): Wait[] {
   return main && !phone ? [...left] : left.filter(inChat);
 }
+
+export const askedIn = (headline: string, chat: string | undefined, place: string | undefined) => [chat, place].find(name => name && name !== headline);

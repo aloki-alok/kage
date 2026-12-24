@@ -55,3 +55,4 @@
   .buttons > button { justify-content: center; font-size: var(--t-body); }
   .own input { height: 48px; font-size: 16px; }
 }
+@media (max-width: 719px), (pointer: coarse) and (max-height: 500px) { .foot > span { text-wrap: balance; } }

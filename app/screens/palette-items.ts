@@ -34,7 +34,8 @@ export function allPaletteItems(p: PaletteSources): PaletteItem[] {
   const open = (row: SideRow) => () => { p.onOpen(row); p.onClose(); };
   const act = (label: string, shortcut: string | undefined, run: () => void): PaletteItem => ({ id: `act:${label}`, group: 'Actions', label, ...(shortcut && { shortcut }), run: () => { run(); p.onClose(); } });
   const chats = p.sidebar.chats.flatMap(g => g.rows);
-  const hint = (row: SideRow, place: string | undefined) => (p.phone && row.connector === 'mac' ? undefined : place);
+  const somewhere = (row: SideRow, place: string | undefined) => row.connector !== undefined && row.connector !== 'mac' && place !== row.title;
+  const hint = (row: SideRow, place: string | undefined) => (!p.phone || somewhere(row, place) ? place : undefined);
   return [
     ...(p.current && p.current.kind === 'chat' ? [{ id: 'this-chat-unread', group: 'This chat', label: 'Mark as unread', run: () => { p.onMarkUnread(p.current!); p.onClose(); } } satisfies PaletteItem] : []),
     ...(p.phone ? [] : [{ id: 'act:next-waiting', group: 'This chat', label: 'Next waiting item', shortcut: '⌘J', run: () => { p.onNextWaiting(); p.onClose(); } }]),

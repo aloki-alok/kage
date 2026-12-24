@@ -38,3 +38,12 @@ test('on a phone, an app chat does not repeat its first message beside its name'
   assert.deepEqual(hints(true), [undefined])
   assert.deepEqual(hints(false), ['Why did it fail?'])
 })
+
+test('on a phone, the right side of a row is its channel or repository, never a second title', () => {
+  const at = (connector: string | undefined, place: string, title = 'Refund came back'): SideRow => ({ ...chat(9), title, place, ...(connector && { connector }) })
+  const hint = (row: SideRow) => paletteItems({ ...sources, phone: true, waits: [], sidebar: { ...sidebar, chats: [{ title: 'Today', rows: [row] }] } }, row.title)[0]?.hint
+  assert.equal(hint(at('slack', '#support')), '#support')
+  assert.equal(hint(at('github', 'sam/shop')), 'sam/shop')
+  assert.equal(hint(at(undefined, 'Why did it fail?')), undefined)
+  assert.equal(hint(at('slack', 'Refund came back')), undefined)
+})
