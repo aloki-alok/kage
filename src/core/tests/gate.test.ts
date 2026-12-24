@@ -251,6 +251,14 @@ describe('replies in an approval card thread', () => {
     for (const text of ['yes', 'Yes!', 'ok.', 'go ahead', 'approve', 'yes vbhio'])
       assert.deepEqual(reply(text), { kind: 'verdict', request_id: card, behavior: 'allow' }, text)
   })
+  test('a question, a condition or a new instruction that opens with a yes word approves nothing', () => {
+    for (const text of ['ok, what does it cost?', 'ok?', 'yes if tests pass', 'yes, we need to do X', 'go with the second', 'ok makes sense', 'yes\nbut not on prod', 'yes later', 'yes\nlater', 'ok maybe', 'yes run the tests', 'approve the other one', 'yes only staging'])
+      assert.deepEqual(reply(text), { kind: 'card', request_id: card }, text)
+  })
+  test('a yes with only polite or go-ahead words after it still approves', () => {
+    for (const text of ['yes please', 'Yes, go ahead.', 'ok do it', 'sure, run it now', 'go for it', 'approved, thanks!', 'yes :+1:', 'yes once'])
+      assert.deepEqual(reply(text), { kind: 'verdict', request_id: card, behavior: 'allow' }, text)
+  })
   test('under a card, only the owner\'s own typed reply answers: not an edit, a bot, an app post or a teammate', () => {
     for (const o of [{ subtype: 'message_changed' }, { bot_id: 'B1' }, { app_id: 'A0TEST1' }, { client_msg_id: undefined }, { user: MATE }]) {
       assert.equal(reply('yes', o).kind, 'drop', JSON.stringify(o))
