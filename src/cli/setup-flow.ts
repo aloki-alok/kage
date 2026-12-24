@@ -35,7 +35,7 @@ async function ask(prompt: string): Promise<string> {
 }
 
 function header() {
-  const right = ['', `${v.work(MARK.kage)} Hi, I'm Kage. Let's get me into Slack.`, v.dim('  3 minutes · Ctrl-C quits')]
+  const right = ['', `${v.work(MARK.kage)} Hi, I'm Kage. Let's get me set up.`, v.dim('  3 minutes · Ctrl-C quits')]
   out()
   for (const line of screen && (process.stdout.columns ?? 0) >= 80 ? besideWordmark(v, right) : right.slice(1)) out(line)
   out()
