@@ -1,4 +1,4 @@
-import { saidAlways, saidToKage } from './yes-words.ts'
+import { saidAlways, saidUnderCard } from './yes-words.ts'
 import { ownerTypesIn } from './conversations.ts'
 import { noChannelTag, oneLine, quotedLine } from './text.ts'
 import { inboxCommand } from './inbox.ts'
@@ -60,7 +60,7 @@ export function classify(m: SlackMessage, ids: Ids, card?: string, kagelets: { n
     const plain = text.replaceAll('`', '').trim()
     if (card && !m.fromSocket) {
       const withoutOwnCode = plain.endsWith(` ${card}`) ? plain.slice(0, -card.length).trimEnd().replace(/,$/, '') : plain
-      const behavior = ({ yes: 'allow', no: 'deny', neither: undefined } as const)[saidToKage(withoutOwnCode) ?? (OPENS_WITH_NO.test(plain) ? 'no' : 'neither')]
+      const behavior = ({ yes: 'allow', no: 'deny', neither: undefined } as const)[saidUnderCard(withoutOwnCode) ?? (OPENS_WITH_NO.test(plain) ? 'no' : 'neither')]
       if (saidAlways(plain)) return { kind: 'verdict', request_id: card, behavior: 'allow', always: true }
       return behavior ? { kind: 'verdict', request_id: card, behavior } : { kind: 'card', request_id: card }
     }

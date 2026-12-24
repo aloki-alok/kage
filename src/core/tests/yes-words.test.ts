@@ -16,12 +16,17 @@ const saved = (text: string): Said => answerLines([{ who: 'U0TESTMATE', kind: 'p
 
 const TABLE: [words: string[], card: Said, tagged: Said, untagged: Said, saved: Said][] = [
   [['yes', 'yep', 'yeah', 'yup', 'ok', 'sure', 'Yes.'], 'yes', 'yes', '-', 'yes'],
-  [['lgtm', 'ship it', 'yep, ship it', 'merge it', 'yes please', 'ok thanks', '👍', ':+1:', 'yes 👍🏽', 'yes go ahead and run it', 'proceed'], 'yes', 'yes', '-', '-'],
-  [['go ahead', 'yes, go ahead', 'do it', 'run it', 'yep do it', 'go for it'], 'yes', 'yes', 'yes', '-'],
+  [['lgtm', 'yes please', '👍', ':+1:', 'yes 👍🏽', 'proceed', 'ok kage'], 'yes', 'yes', '-', '-'],
+  [[
+    'ship it', 'yep, ship it', 'merge it', 'yes merge this', 'ok ship the pr', 'ok.\nmerge the pr', 'yes go ahead and run it', 'ok do that now',
+    'ok thanks', 'ok, thank you kage', '👍 thanks', 'sure, thanks bro', 'ok cool', 'ok for now', 'yeah yeah',
+  ], 'yes', '-', '-', '-'],
+  [['go ahead', 'yes, go ahead', 'do it', 'run it', 'yep do it', 'yup do it', 'go for it'], 'yes', 'yes', 'yes', '-'],
   [['approved', 'approve'], 'yes', 'yes', 'yes', 'yes'],
-  [['no', 'nope', 'nah', 'No.'], 'no', 'no', '-', 'no'],
+  [['no', 'nope', 'nah', 'No.', 'no once', 'nope, once'], 'no', 'no', '-', 'no'],
+  [['deny once'], 'no', 'no', '-', 'no'],
   [["don't", 'don’t', 'not now', 'no thanks'], 'no', 'no', '-', '-'],
-  [["don't run it", 'don’t run it', "no, don't do it"], 'no', 'no', 'no', '-'],
+  [["don't run it", 'don’t run it', "no, don't do it", "nah don't run it"], 'no', 'no', 'no', '-'],
   [['deny'], 'no', 'no', 'no', 'no'],
   [[
     'go ahead?', 'ok?', 'should we go ahead', 'go ahead if tests pass', 'yes but staging only', 'do it tomorrow', 'ship it after lunch', 'yep, first run the tests',

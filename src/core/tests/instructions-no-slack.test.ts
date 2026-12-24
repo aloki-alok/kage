@@ -24,3 +24,12 @@ test('without Slack no tool that only works in Slack is offered', () => {
   assert.deepEqual(names.map(name => ({ name })).filter(offered(false)).map(t => t.name), ['reply', 'waiting', 'log_prod_write', 'schedule'])
   assert.equal(names.map(name => ({ name })).filter(offered(true)).length, names.length)
 })
+
+test('with and without Slack, a preference for a one-way step is not an order, and a pick that answers Kage is (#726)', () => {
+  for (const slack of [true, false]) {
+    const text = instructions('Kage', MEM, true, undefined, slack)
+    assert.match(text, /For a one-way step, an order says to do it now/)
+    assert.match(text, /it is not an order/)
+    assert.match(text, /A pick that answers your own question about doing that step is the yes/)
+  }
+})
