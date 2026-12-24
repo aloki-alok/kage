@@ -99,6 +99,23 @@ async function denyCard(hub: Hub) {
   await hub.said('card answered deny')
 }
 
+const SIRI = { token: 'siri-FAKE-0123456789', port: 18797 }
+
+async function askSiri(hub: Hub) {
+  const notes = async () => JSON.stringify(await hub.get('/api/notes'))
+  const before = await notes()
+  const r = await fetch(`http://127.0.0.1:${SIRI.port}/ask`, { method: 'POST', headers: { authorization: `Bearer ${SIRI.token}`, 'content-type': 'application/json' }, body: JSON.stringify({ text: 'say hi from siri' }) })
+  const got = await r.json() as { state: string; say: string }
+  assert.equal(r.status, 200, JSON.stringify(got))
+  assert.ok(got.state === 'answered' && got.say.includes('echo: say hi from siri') && !got.say.includes('Slack'), JSON.stringify(got))
+  const { rows } = await hub.get<{ rows: { key: string }[] }>('/api/threads')
+  const chat = rows.find(t => t.key.startsWith('mac:'))
+  assert.ok(chat, JSON.stringify(rows))
+  assert.match(JSON.stringify(await hub.get(`/api/chat?key=${encodeURIComponent(chat.key)}`)), /echo: say hi from siri/)
+  assert.equal(await notes(), before, 'no stray note')
+  step('Siri gets its answer, and the answer is in an app chat')
+}
+
 async function withoutSlack(at: At, hub: Hub) {
   assert.match(hub.log(), /in the app, with no Slack/)
   step('the hub starts with no Slack token')
@@ -110,6 +127,7 @@ async function withoutSlack(at: At, hub: Hub) {
   step('a message in the main chat gets an answer')
   await denyCard(hub)
   step('an approval card shows and a deny reaches the session')
+  await askSiri(hub)
   await hub.tell('PLEASE-REMIND', 'reminder set')
   await hub.tell('PLEASE-ASK', 'Which colour')
   await openQuestion(hub)
@@ -171,6 +189,8 @@ const slack = await workspace(() => refused)
 let hub: Hub | undefined
 const restart = async (extra: Record<string, string> = {}) => { await hub?.stop(); hub = undefined; return hub = await startHub(at, extra) }
 try {
+  writeFileSync(join(at.dir, 'config.json'), JSON.stringify({ ...base, connectors: { siri: { port: SIRI.port } } }), { mode: 0o600 })
+  writeFileSync(join(at.dir, 'secrets.json'), JSON.stringify({ siriToken: SIRI.token }), { mode: 0o600 })
   await withoutSlack(at, await restart())
   const before = await hub!.replies()
   await afterRestart(await restart(), before)

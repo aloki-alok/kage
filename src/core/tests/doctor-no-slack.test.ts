@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { offSlackLines } from '../doctor.ts'
+import { offSlackLines, tokenLines } from '../doctor.ts'
 
 const base = { status: 'local 2026-12-24T00:00:00.000Z pid 7 as @kage', alive: true, version: '1.0' }
 
@@ -37,4 +37,9 @@ test('every Slack failure has words for the app', () => {
 test('a working Slack is left to the usual lines', () => {
   assert.deepEqual(offSlackLines({ ...base, status: 'connected x pid 7 as @kage', setup: { kind: 'ready' } }), [])
   assert.deepEqual(offSlackLines({ ...base, status: '', alive: false, setup: { kind: 'ready' } }), [])
+})
+
+test('a secrets file with no Slack key in it asks for no Slack token', () => {
+  const lines = tokenLines({ hasSettings: true, dir: '/d', file: '/d/secrets.json', mode: '600', slack: {}, none: true })
+  assert.deepEqual(lines.map(l => [l.kind, l.text]), [['ok', 'token file is private (600)']])
 })
