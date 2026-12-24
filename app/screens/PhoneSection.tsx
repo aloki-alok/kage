@@ -3,7 +3,7 @@ import { Button } from '../design/Button.tsx';
 import { Banner, Skeleton } from '../design/Feedback.tsx';
 import { FormGroup } from '../design/Form.tsx';
 import { copyText } from '../host/prefs.ts';
-import { flowStep, justStarted, runAction, type Local, type Step } from '../hub-client/phone-flow.ts';
+import { bannerFor, flowStep, justStarted, runAction, type Local, type Step } from '../hub-client/phone-flow.ts';
 import type { ComputerAction, ComputerScreen } from '../hub-client/phone-setup.ts';
 import { appWords } from '../hub-client/words.ts';
 import { PhoneList } from './PhoneList.tsx';
@@ -49,17 +49,16 @@ export function PhoneSection() {
   const [local, setLocal] = useState<Local>(justStarted);
   const { copy, shown } = useCopied();
   if (!view) return why ? <Banner>{why}</Banner> : <Skeleton lines={[60, 80, 70]} />;
-  const step = flowStep(view, local);
+  const step = flowStep(view, local), banner = bannerFor(step, why);
   const act = (action: ComputerAction, number?: string) => void runAction(action, { view, local, change, set: setLocal, copy, open: url => window.open(url, '_blank', 'noopener'), ...(number && { number }) });
   const later = () => { setLocal(justStarted); void change('close'); };
   return (
     <>
-      {why && <Banner>{why}</Banner>}
+      {banner && <Banner>{appWords(banner)}</Banner>}
       {step.kind === 'replace' && <Replace step={step} busy={busy} change={change} />}
-      {step.kind === 'list' && <PhoneList view={view} problem={step.problem} busy={busy} change={change} onAdd={() => act('add-another')} />}
+      {step.kind === 'list' && <PhoneList view={view} busy={busy} change={change} onAdd={() => act('add-another')} />}
       {step.kind === 'setup' && (
         <div className={styles.setup}>
-          {step.note && step.note !== why && <Banner>{appWords(step.note)}</Banner>}
           <PhoneSetup inDialog busy={busy} screen={shown(step.screen)} onAct={act} onLater={later} />
           {view.wanted && <TurnOff busy={busy} change={change} />}
         </div>

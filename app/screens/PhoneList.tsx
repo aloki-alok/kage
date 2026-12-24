@@ -2,11 +2,9 @@ import { useState, type FormEvent } from 'react';
 import type { PhoneView } from '../../src/core/app-contract.ts';
 import { IconTile } from '../design/Avatar.tsx';
 import { Button } from '../design/Button.tsx';
-import { Banner } from '../design/Feedback.tsx';
 import { FormGroup, FormRow } from '../design/Form.tsx';
 import { TextField } from '../design/TextField.tsx';
 import { sinceLabel } from '../hub-client/age-label.ts';
-import { appWords } from '../hub-client/words.ts';
 import type { usePhoneView } from './usePhoneView.ts';
 import styles from './PhoneSection.module.css';
 
@@ -41,10 +39,9 @@ function PhoneRow({ phone, busy, change }: { phone: Phone; busy: boolean; change
   );
 }
 
-export function PhoneList({ view, problem, busy, change, onAdd }: { view: PhoneView; problem?: string | undefined; busy: boolean; change: Change; onAdd: () => void }) {
+export function PhoneList({ view, busy, change, onAdd }: { view: PhoneView; busy: boolean; change: Change; onAdd: () => void }) {
   return (
     <>
-      {problem && <Banner>{appWords(problem)}</Banner>}
       <FormGroup title="Your phones" note="Phones reach Kage only while the computer is awake. One that is not used for 60 days is removed.">
         {view.phones.map(phone => <PhoneRow key={phone.id} phone={phone} busy={busy} change={change} />)}
       </FormGroup>

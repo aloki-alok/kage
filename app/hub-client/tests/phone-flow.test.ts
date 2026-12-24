@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { PhoneView } from '../../../src/core/app-contract.ts';
-import { flowStep, justStarted, nudgeShows, runAction, type Local } from '../phone-flow.ts';
+import { bannerFor, flowStep, justStarted, nudgeShows, runAction, type Local } from '../phone-flow.ts';
 
 const view = (more: Partial<PhoneView> = {}, state: PhoneView['pairing']['state'] = 'closed'): PhoneView => ({ on: true, wanted: true, address: 'https://box.tail1.ts.net:8444', pairing: { state, triesLeft: 5, waiting: [] }, phones: [], ...more });
 const phone = { id: 'a', name: 'iPhone', addedAt: 1, seenAt: 2 };
@@ -105,4 +105,16 @@ test('the nudge shows only to someone with no phone who has not put it off', () 
   assert.equal(nudgeShows(view(), quiet), false);
   assert.equal(nudgeShows(view({ wanted: false, phones: [phone] }), quiet), false);
   assert.equal(nudgeShows(undefined, quiet), false);
+});
+
+test('a refusal is said once', () => {
+  const tagged = flowStep(view({ on: false, problem: 'Tagged.' }), justStarted);
+  assert.equal(bannerFor(tagged, 'Tagged.'), undefined);
+  assert.equal(bannerFor(flowStep(view({ reason: 'no-tailscale-app', problem: 'x' }), justStarted), 'Tailscale is not on this computer.'), undefined);
+  assert.equal(bannerFor(flowStep(view({ reason: 'route-held', heldPort: 1, problem: 'Held.' }), justStarted), 'Held.'), undefined);
+  assert.equal(bannerFor(flowStep(view({ link: 'https://login.tailscale.com/x', problem: 'y' }), justStarted), 'y'), undefined);
+  assert.equal(bannerFor(flowStep(view({ wanted: false }), justStarted), 'Kage could not save that, so phones stay off.'), 'Kage could not save that, so phones stay off.');
+  assert.equal(bannerFor(flowStep(view({ wanted: false, problem: 'Still removing.' }), justStarted), undefined), 'Still removing.');
+  assert.equal(bannerFor(flowStep(view({ phones: [phone] }), justStarted), 'Give the phone a name.'), 'Give the phone a name.');
+  assert.equal(bannerFor(flowStep(view({ phones: [phone], problem: 'Down.' }), justStarted), 'Down.'), 'Down.');
 });

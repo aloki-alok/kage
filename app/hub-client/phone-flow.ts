@@ -47,6 +47,14 @@ export function flowStep(view: PhoneView, local: Local): Step {
   return setup(factsOf(view, { hasTailscaleOnPhone: WINDOW_OPEN.includes(view.pairing.state), pairing: pairingOf(view, local) }));
 }
 
+const SAYS_IT = new Set(['said', 'install', 'secure']);
+
+export function bannerFor(step: Step, why: string | undefined): string | undefined {
+  if (step.kind === 'replace') return undefined;
+  if (step.kind === 'list') return why ?? step.problem;
+  return SAYS_IT.has(step.screen.id) ? undefined : why ?? step.note;
+}
+
 export type Acts = {
   view: PhoneView;
   local: Local;
