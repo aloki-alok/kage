@@ -893,6 +893,27 @@ describe('a channel job with a pinned read command (#376)', () => {
     assert.match(t.sent[0]![1].content, /> one\n> two\nPinned read output[\s\S]*> ok/)
   })
 
+  test('a command tuned while no session takes the wake replaces the kept output', async () => {
+    const t = channelReadSetup()
+    assert.equal(t.s.add('C1:5.5', { id: 'c1', cron: EVENT, prompt: 'triage', recurring: true, trigger: chan, probe: { command: 'echo old' } }, 0), undefined)
+    t.down.on = true
+    t.s.wake('c1', ['> alert']); t.advance(20_000); t.s.tick(20_000); await t.s.settled()
+    assert.equal(t.s.tune('C1:5.5', 'c1', { command: 'echo new' }, 21_000), undefined)
+    t.down.on = false
+    t.advance(40_000); t.s.tick(40_000); await t.s.settled()
+    assert.match(t.sent[0]![1].content, /> new\ntriage$/)
+  })
+
+  test('a job moved to another thread while its read runs wakes there', async () => {
+    const t = channelReadSetup()
+    t.store.seen('C2:1.1', { connector: 'slack', chat: 'C2', thread: '1.1', kind: 'channel' }, '#other', 0)
+    assert.equal(t.s.add('C1:5.5', { id: 'c1', cron: EVENT, prompt: 'triage', recurring: true, trigger: chan, probe: { command: 'sleep 0.1; echo ok' } }, 0), undefined)
+    t.s.wake('c1', ['> alert']); t.s.tick(20_000)
+    assert.equal(t.s.move('C1:5.5', 'c1', 'C2:1.1', 20_001), undefined)
+    await t.s.settled()
+    assert.deepEqual(t.sent.map(([key]) => key), ['C2:1.1#side-job-c1'])
+  })
+
   test('every kind of line break in the read stays inside the quote', async () => {
     const t = channelReadSetup()
     assert.equal(t.s.add('C1:5.5', { id: 'c1', cron: EVENT, prompt: 'triage', recurring: true, trigger: chan, probe: { command: 'printf "a\\rb\\r\\nc\\342\\200\\250d\\n"' } }, 0), undefined)
@@ -935,6 +956,9 @@ describe('a channel job with a pinned read command (#376)', () => {
     writeFileSync(script, 'echo ok\n'); await wake(60_000)
     writeFileSync(script, 'echo changed\n'); await wake(80_000)
     assert.equal(t.pings.length, 2)
+    assert.equal(t.s.tune('C1:5.5', 'c1', { command: `sh ${script}` }, 81_000), undefined)
+    writeFileSync(script, 'echo changed again\n'); await wake(100_000)
+    assert.equal(t.pings.length, 3)
   })
 
   test('with probes switched off, or none of its tools at hand, the read never runs', async () => {

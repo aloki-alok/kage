@@ -240,7 +240,7 @@ function tuneJobTool(c: ToolContext, jobs: Jobs): KageTool {
       if (!c.ownerOnly(args)) {
         const on = jobs.list().find(j => j.id === id)?.trigger
         const when = on?.kind === 'channel' ? `when a post matches${on.match ? ` /${on.match}/` : ''} in ${on.channel}` : 'on its clock'
-        const why = await probeCard(c, `Change job ${id}: ${Object.entries(change).map(([k, v]) => `${k} to ${JSON.stringify(v)}`).join(', ')}. Kage runs the command ${when}, as you, with no model. A path in reads or writes is not pinned, so a script listed there can change with no new yes.`, { id, ...change })
+        const why = await probeCard(c, `Change job ${id}, which runs ${when}: ${Object.entries(change).map(([k, v]) => `${k} to ${JSON.stringify(v)}`).join(', ')}. Kage runs the command as you, with no model. A path in reads or writes is not pinned, so a script listed there can change with no new yes.`, { id, ...change })
         if (why) return { isError: true, text: why }
       }
       const no = jobs.tune!(id, change)

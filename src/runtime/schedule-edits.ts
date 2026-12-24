@@ -124,7 +124,7 @@ export function tune(o: Host, from: string, id: string, t: TuneArg, now: number)
   const fresh = pin(command, next)
   const pins = t.command === undefined ? Object.fromEntries(Object.entries(fresh).map(([p, h]) => [p, old.pins[p] ?? h])) : fresh
   setNeeds()
-  const reset = tr.kind !== 'probe' ? false : t.command !== undefined ? 'command' : t.ignore !== undefined ? 'baseline' : false
+  const reset = tr.kind === 'channel' ? 'command' : t.command !== undefined ? 'command' : t.ignore !== undefined ? 'baseline' : false
   store.tuneSchedule(id, cron, tr.kind === 'channel' ? { ...tr, probe: { ...next, pins } } : { kind: 'probe', probe: { ...next, pins } }, reset)
   log('tuned', id, 'for', s.key)
 }

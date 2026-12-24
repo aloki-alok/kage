@@ -25,9 +25,9 @@ const channelProbe = (i: Record<string, unknown>) => {
   const c = i.on_channel, p = i.probe
   return record(c) && record(p) ? JSON.stringify([c.channel, c.match, c.bots, p.command, p.ignore, p.reads, p.writes]) : undefined
 }
-const saysWhat = (input: Record<string, unknown>, x: { title?: string; description?: string }) => {
+const saysWhat = (name: string, input: Record<string, unknown>, x: { title?: string; description?: string }) => {
   const c = input.on_channel, p = input.probe
-  return record(c) && record(p) ? channelReadText(String(p.command), String(c.channel), c.match as string | undefined) : x.title ?? x.description ?? ''
+  return name === 'mcp__kage__schedule' && record(c) && record(p) ? channelReadText(String(p.command), String(c.channel), c.match as string | undefined) : x.title ?? x.description ?? ''
 }
 const allowDeferred = (s: Session, name: string, input: Record<string, unknown>) => {
   const p = name === 'mcp__kage__schedule' ? channelProbe(input) : undefined
@@ -45,8 +45,8 @@ export function canUse({ o }: Hub, key: string, s: Session): CanUseTool {
         : { behavior: 'allow' as const, updatedInput: input })
       : (ALLOWED.includes(name) && !eventNeedsCard(name, input, senderNow(o, s))) || SLACK_READS.includes(name) || (name === 'mcp__kage__manage_kagelet' && (input.action === 'save' || input.action === 'revoke')) ? Promise.resolve({ behavior: 'allow' as const, updatedInput: input })
       : neverAsks(s) ? Promise.resolve({ behavior: 'deny' as const, message: 'This task may only answer: no card goes to the owner.' }) : o.deferred?.take(key, name, input, Date.now()) ? allowDeferred(s, name, input)
-      : o.deferred && s.turn.length ? defer({ o }, key, s, name, saysWhat(input, x), input)
-      : ask({ o }, key, s, name, saysWhat(input, x), input, x.signal)
+      : o.deferred && s.turn.length ? defer({ o }, key, s, name, saysWhat(name, input, x), input)
+      : ask({ o }, key, s, name, saysWhat(name, input, x), input, x.signal)
   }
 }
 
