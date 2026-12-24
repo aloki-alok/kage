@@ -109,7 +109,7 @@ function ConnectorCard({ c, now, waiting, timedOut, onConnect, onCancel, onLink,
         {timedOut && <span className={styles.state}>Timed out</span>}
         {timedOut && <Button size="small" onClick={() => onConnect(c.name)}>Try again</Button>}
         {timedOut && <Button tone="quiet" size="small" onClick={() => onCancel(c.name)}>Dismiss</Button>}
-        {onSettings && <Button size="small" onClick={onSettings}>{c.state === 'unset' && !button ? 'Set up' : 'Settings'}</Button>}
+        {onSettings && !waiting && <Button size="small" onClick={onSettings}>{c.state === 'unset' && !button ? 'Set up' : 'Settings'}</Button>}
       </div>
     </div>
   );
