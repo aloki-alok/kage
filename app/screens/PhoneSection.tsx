@@ -68,7 +68,8 @@ export function PhoneSection() {
   const name = useName();
   const { copy, shown } = useCopied();
   const step = view && flowStep(view, local, { name });
-  const landing = useLanding(`${step?.kind} ${step?.kind === 'setup' ? step.screen.id : view?.phones.length}`);
+  const shownOnes = step?.kind === 'setup' ? `${step.screen.id} ${step.screen.number?.phones.length}` : view?.phones.length;
+  const landing = useLanding(`${step?.kind} ${shownOnes}`);
   if (!view || !step) return why ? <Banner>{why}</Banner> : <Skeleton lines={[60, 80, 70]} />;
   const banner = bannerFor(step, why);
   const act = (action: ComputerAction, value?: string) => void runAction(action, { view, local, value, change, set: setLocal, copy, open: url => window.open(url, '_blank', 'noopener') });
