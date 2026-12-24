@@ -47,10 +47,11 @@ describe('the daily note drops a question nobody answered in time', () => {
     assert.match(notes[0]!, /Which region\? \(probably: You replied in the thread\)/)
     assert.doesNotMatch(notes[0]!, /Old one/)
   })
-  const pausing = async (o: { sent?: boolean; refuse?: boolean; during?: (add: (cells: string[]) => void) => void; asks: [thread: string, what: string, job?: string][] }) => {
+  const pausing = async (o: { sent?: boolean; refuse?: boolean; before?: string[]; during?: (add: (cells: string[]) => void) => void; asks: [thread: string, what: string, job?: string][] }) => {
     const dir = mkdtempSync(`${tmpdir()}/digests-`), notes: string[] = [], paused: string[] = []
     const ledgers = openLedgers(dir, () => '2026-11-06T00:00:00Z'), late = openLedgers(dir, () => '2026-11-10T05:09:00Z')
     for (const [thread, what, job = ''] of o.asks) ledgers.add('waiting', ['open', thread, 'https://x.test/p1', what, '', '', '', '', '', '', '', '', '', job])
+    if (o.before) ledgers.add('waiting', o.before)
     const store = { ...fakeStore(), schedules: () => [{ id: 'ab12', key: 'dm' }, { id: 'cd34', key: 'C2:2.2' }] } as unknown as Store
     await ownerDigests({ dir, ledgers, store, placeOf: k => k, costTracked: false, expireHours: () => 72, pauseJob: id => { paused.push(id); return !o.refuse },
       notify: async t => { notes.push(t); if (notes.length === 1) o.during?.(cells => void late.add('waiting', cells)); return o.sent ?? true } }).dailyNote(now)
@@ -67,6 +68,11 @@ describe('the daily note drops a question nobody answered in time', () => {
   test('two questions about one job pause it once and say nothing false', async () => {
     const s = await pausing({ asks: [['D1:', 'Stop the queue check?', 'ab12'], ['D1:', 'Is the queue check still useful?', 'ab12']] })
     assert.deepEqual([s.paused, s.notes.length], [['ab12'], 1])
+  })
+  test('a job stays on when the owner answered one of two questions about it, in any place', async () => {
+    const s = await pausing({ asks: [['C2:2.2', 'Stop the export?', 'cd34'], ['D1:', 'Is the export still useful?', 'cd34']], before: ['answered', 'D1:', '', 'Is the export still useful?'] })
+    assert.deepEqual([s.paused, s.notes.length], [[], 1])
+    assert.match(s.notes[0]!, /Dropped after 72 h[\s\S]*Stop the export\?/)
   })
   test('a job stays on when the owner answers while the note goes out, or when it cannot be paused, and a second note says so', async () => {
     const asks: [string, string, string?][] = [['C2:2.2', 'Stop the export?', 'cd34']]

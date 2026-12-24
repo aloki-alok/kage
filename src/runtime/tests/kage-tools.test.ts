@@ -1466,6 +1466,23 @@ describe("a session's Kage tools", () => {
     assert.match(item!.what, /^Stop the queue check\? With no answer, Kage pauses job ab12cd34\.$/)
     assert.match(JSON.stringify(s.posts.at(-1)), /With no answer, Kage pauses job ab12cd34/)
   })
+  test('an ask to stop a job never goes out by email or to GitHub', async () => {
+    for (const channel of ['email', 'github']) {
+      const s = setup()
+      s.t.onTask(s.task({ channel, thread_ts: '1' }))
+      s.jobs.push({ id: 'ab12cd34', recurring: true })
+      const r = await s.call('reply', { channel, thread_ts: '1', text: 'Stop it?', waiting: 'Stop it?', waiting_on: 'owner', stops_job: 'ab12cd34' })
+      assert.equal(r.isError, true, channel)
+      assert.doesNotMatch(s.out.join(), /ab12cd34/)
+    }
+  })
+  test('a question that is still open may be posted again on a day with three questions', async () => {
+    const s = setup()
+    s.t.onTask(s.task())
+    const ask = (what: string) => s.call('reply', { channel: 'C1', thread_ts: '5.5', text: what, waiting: what, waiting_on: 'owner' })
+    for (const what of ['Which region?', 'Pay the invoice?', 'Invite Sam?']) await ask(what)
+    assert.deepEqual([(await ask('Pay the invoice?')).isError ?? false, (await ask('Delete the bucket?')).isError ?? false], [false, true])
+  })
   test('only the owner\'s task, or the job itself, may ask to stop a job', async () => {
     const ask = async (over: object) => {
       const s = setup()

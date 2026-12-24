@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { foreignAgentRefusal } from '../../core/agents.ts'
-import { appWaitingRow, askThread, openWaiting, optionsOf, ownerMayBeAsked } from '../../core/ledgers.ts'
+import { appWaitingRow, askThread, openWaiting, optionsOf, ownerMayBeAsked, silenceLine } from '../../core/ledgers.ts'
 import { findSecret, layoutRefusal, secretRefusal } from '../../core/outbound.ts'
 import { oneLine } from '../../core/text.ts'
 import { savedReply } from '../../core/reply-patterns.ts'
@@ -143,7 +143,7 @@ const ownerAsk = (a: ReplyArgs) => a.waiting_on?.trim() === 'owner' ? a.waiting?
 function keepPlainAsk(c: ToolContext, a: ReplyArgs, key: string): Result {
   const ask = ownerAsk(a)
   if (!ask) return { text: IN_APP }
-  if (!ownerMayBeAsked(c.ledger('waiting'), key, Date.now(), ask)) return { isError: true, text: ASKED_OWNER_ALREADY }
+  if (!alreadyWaiting(c, key, ask) && !ownerMayBeAsked(c.ledger('waiting'), key, Date.now(), ask)) return { isError: true, text: ASKED_OWNER_ALREADY }
   if (!alreadyWaiting(c, key, ask)) c.append('waiting', withPull(withOptions(['open', key, c.links.get(key) ?? '', ask], offeredOptions(a)), a))
   return { text: IN_APP }
 }
@@ -164,6 +164,7 @@ function withPull(cells: string[], a: ReplyArgs): string[] {
 function stopRefusal(c: ToolContext, a: ReplyArgs): string | undefined {
   const id = a.stops_job
   if (!id) return undefined
+  if (a.channel !== 'mac' && !a.private && Object.hasOwn(OFF_SLACK_REPLIES, a.channel)) return 'not sent: stops_job works only in Slack and in the Kage app. Ask the owner there, with private=true.'
   if (!ownerAsk(a)) return 'not sent: stops_job goes with waiting and waiting_on "owner"'
   if (c.jobRun() ? c.job() !== id : !c.ownerActs(a)) return 'not sent: only the owner\'s own task, or a run of that job, may ask to stop a job. Post the reply again without stops_job.'
   if (id.startsWith('kagelet-') || !c.o.schedules?.list().some(j => j.id === id && j.recurring)) return `not sent: ${id} is not a repeating job of this thread. The schedules tool lists them.`
@@ -171,7 +172,7 @@ function stopRefusal(c: ToolContext, a: ReplyArgs): string | undefined {
 }
 
 function sayWhatSilenceDoes(a: ReplyArgs) {
-  const line = `With no answer, Kage pauses job ${a.stops_job}.`
+  const line = silenceLine(a.stops_job!)
   a.waiting = `${a.waiting!.trim()} ${line}`
   a.text = `${a.text}\n${line}`
 }
@@ -183,7 +184,7 @@ async function slackReply(c: ToolContext, a: ReplyArgs, key: string): Promise<Re
   if (ask && on !== 'owner' && a.private) return { isError: true, text: 'not sent: a teammate cannot see the owner\'s DM. Ask them in the thread, or set waiting_on to "owner"' }
   const waitedOn = !ask || a.private ? undefined : on !== 'owner' ? on : c.ownerNow(key) ? undefined : c.o.owner()
   if (waitedOn && !a.text.includes(`<@${waitedOn}>`)) a.text = `<@${waitedOn}>${/^(```|\|)/.test(a.text) ? '\n' : ' '}${a.text}`
-  if (ask && on === 'owner' && !ownerMayBeAsked(c.ledger('waiting'), key, Date.now(), ask)) return { isError: true, text: ASKED_OWNER_ALREADY }
+  if (ask && on === 'owner' && !alreadyWaiting(c, key, ask) && !ownerMayBeAsked(c.ledger('waiting'), key, Date.now(), ask)) return { isError: true, text: ASKED_OWNER_ALREADY }
   const typed = ask && on === 'owner' ? typedAsk(c, key, a.kind, a.reach) : undefined
   if (typed && 'text' in typed) return typed
   const verdict = ask && on === 'owner' ? trustVerdict(c, key, ask, typed) : { would: '' }

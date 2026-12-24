@@ -1,6 +1,6 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { cardPosted, ownerMayBeAsked, costRows, threadKind, trailEvent, trailLine, askedFrom, cardAt, dailyDue, expiredWaiting, grantsLine, heldLine, lastTotals, openWaiting, answeredAsk, waitingRows, dailyAverage, postedBy, spendSince, jobSpendSince, unanswered, selfReview, tsvRow, tsvSince, turnCost } from '../ledgers.ts'
+import { cardPosted, silenceLine, ownerMayBeAsked, costRows, threadKind, trailEvent, trailLine, askedFrom, cardAt, dailyDue, expiredWaiting, grantsLine, heldLine, lastTotals, openWaiting, answeredAsk, waitingRows, dailyAverage, postedBy, spendSince, jobSpendSince, unanswered, selfReview, tsvRow, tsvSince, turnCost } from '../ledgers.ts'
 import type { Task } from '../task.ts'
 
 describe('the daily note of what waits on the owner', () => {
@@ -318,6 +318,11 @@ describe('one owner ask per thread', () => {
     const may = (first: string, then: string) => ownerMayBeAsked(row('2026-11-04T01:00:00Z', 'open', 'C1:1.1', first) + row('2026-11-04T02:00:00Z', 'answered', 'C1:1.1'), 'C1:1.1', now, then)
     for (const [first, then] of [['Merge PR 12?', 'Merge PR 13?'], ['Delete the staging database?', 'Delete the prod database?'], ['Pay the Acme invoice?', 'Pay the Globex invoice?'], ['Do it?', 'Delete all the backups?'], ['Delete it?', 'Delete all the old backups?'], ['Ok?', 'Do it?'], ['क्या मैं डिप्लॉय कर दूँ?', 'क्या मैं डेटाबेस हटा दूँ?']]) assert.equal(may(first!, then!), true, `${first} / ${then}`)
     for (const [first, then] of [['Do it?', 'do it'], ['Merge PR 12?', 'Can I merge PR 12 now?'], ['Open a PR?', 'Open the PR now?'], ['क्या मैं डिप्लॉय कर दूँ?', 'क्या मैं अब डिप्लॉय कर दूँ?']]) assert.equal(may(first!, then!), false, `${first} / ${then}`)
+  })
+  test('what Kage adds about silence is no part of the question', () => {
+    const rows = row('2026-11-04T01:00:00Z', 'open', 'C1:1.1', `Stop the queue check? ${silenceLine('ab12')}`) + row('2026-11-04T02:00:00Z', 'answered', 'C1:1.1')
+    assert.equal(ownerMayBeAsked(rows, 'C1:1.1', now, 'Stop the queue check?'), false)
+    assert.equal(ownerMayBeAsked(rows, 'C1:1.1', now, `Stop the export? ${silenceLine('cd34')}`), true)
   })
   test('three questions still open count toward the three a day too', () => {
     const rows = ['Which region?', 'Pay the invoice?', 'Invite Sam?'].map(what => row('2026-11-04T01:00:00Z', 'open', 'C1:1.1', what)).join('')

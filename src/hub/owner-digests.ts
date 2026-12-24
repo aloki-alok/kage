@@ -1,5 +1,5 @@
 import { readFileSync, writeFileSync } from 'node:fs'
-import { dailyDue, expiredWaiting, grantsLine, heldLine } from '../core/ledgers.ts'
+import { dailyDue, expiredWaiting, grantsLine, heldLine, stopsAnswered } from '../core/ledgers.ts'
 import { handledAsks } from '../core/handled.ts'
 import { inboxItems, inboxNote } from '../core/inbox.ts'
 import { ownerLines } from '../core/messages.ts'
@@ -36,7 +36,8 @@ export function ownerDigests(o: { app?: PrivateNotes; dir: string; ledgers: Ledg
       const hours = o.expireHours(), tsv = o.ledgers.text('waiting')
       const expired = expiredWaiting(tsv, now, hours * 3600_000)
       const handled = handledAsks(tsv, now, 24 * 3600_000).map(h => ({ ...h, what: `${h.what} (${h.sure ? '' : 'probably: '}${h.why})` }))
-      const jobIds = new Set(o.store.schedules().map(j => j.id)), toPause = expired.filter(i => i.stopsJob && jobIds.has(i.stopsJob))
+      const jobIds = new Set(o.store.schedules().map(j => j.id)), said = stopsAnswered(tsv)
+      const toPause = expired.filter(i => i.stopsJob && jobIds.has(i.stopsJob) && !((said.get(i.stopsJob) ?? '') >= i.when))
       const gone = new Set(expired.map(i => i.thread))
       const inbox = inboxItems(tsv).filter(i => !gone.has(i.thread)), waiting = inboxNote(inbox, o.placeOf)
       const promised = duePromises(o.ledgers.text('promises'), today), promises = promiseNote(promised, o.placeOf)
@@ -55,9 +56,10 @@ export function ownerDigests(o: { app?: PrivateNotes; dir: string; ledgers: Ledg
       if (!sent) return
       const held = [loginEnds && 'claude login', inbox.length && `${inbox.length} waiting`, promised.length && `${promised.length} promises`, unreplied.length && `${unreplied.length} mentions`, expired.length && `${expired.length} dropped`, handled.length && `${handled.length} handled`, noCard && 'grants', released && 'held releases', steps && `${took.length} steps`, propose && `${proposed.length} proposals`].filter(Boolean).join(', ')
       o.ledgers.event({ kind: 'daily-note', who: 'hub', trace: '', detail: `${today} ${parts.length ? `sent: ${held}` : 'nothing to say'}` })
+      const saidNow = stopsAnswered(o.ledgers.text('waiting'))
       const stillOpen = expiredWaiting(o.ledgers.text('waiting'), now, hours * 3600_000), still = new Set(stillOpen.map(i => i.thread))
       for (const id of new Set(toPause.map(i => i.stopsJob!))) {
-        const unanswered = toPause.filter(i => i.stopsJob === id).every(i => stillOpen.some(w => w.thread === i.thread && w.what === i.what))
+        const unanswered = toPause.filter(i => i.stopsJob === id).every(i => stillOpen.some(w => w.thread === i.thread && w.what === i.what) && !((saidNow.get(id) ?? '') >= i.when))
         if (!unanswered || !o.pauseJob(id)) await o.notify(ownerLines.jobStillRuns(id))
       }
       for (const thread of gone) if (still.has(thread)) o.ledgers.add('waiting', ['expired', thread, '', ''])

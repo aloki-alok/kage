@@ -91,8 +91,24 @@ const OWNER_ASK_ONCE_MS = 24 * 3600_000
 const OWNER_ASKS_A_DAY = 3
 const SMALL_WORDS = new Set('a an the to it its is this that now too also please should shall can could may i we you me my for of in on at with or and do did want ok yes still again अब'.split(' '))
 
+export const silenceLine = (job: string) => `With no answer, Kage pauses job ${job}.`
+const SILENCE_LINE = /With no answer, Kage pauses job \S+\.$/
+
+export function stopsAnswered(tsv: string): Map<string, string> {
+  const rows = tsv.split('\n').map(line => line.split('\t')), answered = new Map<string, string>()
+  let asks: Waiting[] = []
+  for (const [when = '', status = '', thread = '', link = '', what = '', ...rest] of rows) {
+    const closed = ['answered', 'expired', 'sent'].includes(status) ? asks.filter(i => i.thread === thread && (!what || i.what === what)) : []
+    asks = asks.filter(i => !closed.includes(i))
+    if (status === 'open') asks.push(waitingFrom([when, status, thread, link, what, ...rest]))
+    const jobs = status === 'answered' ? closed.flatMap(i => i.stopsJob ?? []) : []
+    jobs.forEach(job => answered.set(job, when))
+  }
+  return answered
+}
+
 function wordsOf(what: string): Set<string> {
-  const all = what.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? [], telling = all.filter(w => !SMALL_WORDS.has(w))
+  const all = what.replace(SILENCE_LINE, '').toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? [], telling = all.filter(w => !SMALL_WORDS.has(w))
   return new Set(telling.length ? telling : all)
 }
 
