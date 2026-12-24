@@ -3,6 +3,8 @@ import { log } from '../runtime/log.ts'
 
 const API = 'https://api.github.com'
 const PAGES = 10
+const ANSWER_MS = 15_000
+const timed = (fetchFn: typeof fetch): typeof fetch => (url, init) => fetchFn(url, { ...init, signal: AbortSignal.timeout(ANSWER_MS) })
 const part = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url')
 
 export function appJwt(id: number, key: string, now = Date.now()): string {
@@ -16,7 +18,7 @@ export async function appInstallations(app: { id: number; key: string }, fetchFn
   const all: { id: number; account?: { login?: string } }[] = []
   let url: string | undefined = `${API}/app/installations?per_page=100`
   for (let page = 0; url && page < PAGES; page++) {
-    const r: Response = await fetchFn(url, { headers })
+    const r: Response = await timed(fetchFn)(url, { headers })
     if (!r.ok) throw new Error(`GitHub refused the app's token listing installations (${r.status})`)
     all.push(...await r.json() as typeof all)
     url = /<([^>]+)>;\s*rel="next"/.exec(r.headers.get('link') ?? '')?.[1]
@@ -30,7 +32,7 @@ const deliveriesIn = (json: string) => JSON.parse(json.replace(/"id":\s*(\d+)/g,
 
 export function appDeliveries(app: { id: number; key: string }, fetchFn: typeof fetch = fetch) {
   const get = async (url: string) => {
-    const r = await fetchFn(url, { headers: { Authorization: `Bearer ${appJwt(app.id, app.key)}`, Accept: 'application/vnd.github+json' } })
+    const r = await timed(fetchFn)(url, { headers: { Authorization: `Bearer ${appJwt(app.id, app.key)}`, Accept: 'application/vnd.github+json' } })
     if (!r.ok) throw new GithubRefused(r.status, `GitHub refused to show the app's deliveries (${r.status})`)
     return r
   }
@@ -64,7 +66,7 @@ export function installationCall(app: { id: number; key: string }, fetchFn: type
   const token = async (installation: number) => {
     const held = tokens.get(installation)
     if (held && held.until > now()) return held.token
-    const r = await fetchFn(`${API}/app/installations/${installation}/access_tokens`, { method: 'POST', headers: { Authorization: `Bearer ${appJwt(app.id, app.key)}`, Accept: 'application/vnd.github+json' } })
+    const r = await timed(fetchFn)(`${API}/app/installations/${installation}/access_tokens`, { method: 'POST', headers: { Authorization: `Bearer ${appJwt(app.id, app.key)}`, Accept: 'application/vnd.github+json' } })
     if (!r.ok) throw new GithubRefused(r.status, `GitHub refused an installation token for ${installation} (${r.status})`)
     const got = await r.json() as { token: string; expires_at: string }
     tokens.set(installation, { token: got.token, until: Date.parse(got.expires_at) - TOKEN_MARGIN_MS })
@@ -73,7 +75,7 @@ export function installationCall(app: { id: number; key: string }, fetchFn: type
   return installation => async (method, path, body) => {
     const headers: Record<string, string> = { Authorization: `Bearer ${await token(installation)}`, Accept: 'application/vnd.github+json' }
     if (body) headers['Content-Type'] = 'application/json'
-    const r = await fetchFn(`${API}${path}`, { method, headers, ...(body && { body: JSON.stringify(body) }) })
+    const r = await timed(fetchFn)(`${API}${path}`, { method, headers, ...(body && { body: JSON.stringify(body) }) })
     if (!r.ok) throw new GithubRefused(r.status, `GitHub answered ${r.status} to ${method} ${path}`)
     return r.status === 204 ? {} : r.json()
   }
