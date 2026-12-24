@@ -12,7 +12,8 @@ const TOKEN_FILE = /^(?:secrets\.json|owner\.key[\w.-]*|env[\w.-]*|session\.env[
 const OPEN_INSIDE = /^(?:files|memory)\//, OPEN_FOLDER = /^(?:files|memory)$/
 const TOKEN_NAME = /\b(?:secrets\.json|owner\.key|session\.env)\b/
 const LISTS = /^\s*(?:ls|cat|grep|rg|find|wc|head|tail|du|tree|stat|sort)\b[^;&<>()`$\\{}\n]*$/
-const onlyLists = (command: string) => command.replace(/ 2>\/dev\/null/g, '').split('|').every(part => LISTS.test(part))
+const RUNS_MORE = /\s-(?:delete|exec|ok|fprint|-pre|-compress-program)/
+const onlyLists = (command: string) => !RUNS_MORE.test(command) && command.replace(/ 2>\/dev\/null/g, '').split('|').every(part => LISTS.test(part))
 const PHONE_FILE = /^phones\.[\w.]*$/
 const SIGNING_FILE = /^screen(?:\/signing|\/?$)/ 
 export function configRefusal(tool: string, input: Record<string, unknown>, sender: string | undefined, envFile: string, home = process.env.HOME ?? ''): string | undefined {
@@ -26,7 +27,7 @@ export function configRefusal(tool: string, input: Record<string, unknown>, send
   const at = words.map(inside).filter((x): x is string => x !== undefined)
   const command = tool === 'Bash' ? String(input.command ?? '') : ''
   const strays = tool === 'Bash' && (words.some(w => w === '..' || w.startsWith('../') || w.startsWith('/../')) || TOKEN_NAME.test(command))
-  const beyond = (r: string) => strays || !(OPEN_INSIDE.test(r) || OPEN_FOLDER.test(r) && onlyLists(command))
+  const beyond = (r: string) => strays || !(OPEN_INSIDE.test(r) || OPEN_FOLDER.test(r) && (tool !== 'Bash' || sender !== 'owner' || onlyLists(command)))
   if (sender === 'owner') {
     const first = (r: string) => r.split('/')[0]!
     const closed = `Kage's token files (secrets.json and the env files) are closed to every session, the owner's too. Kage's own tools post as Kage, so no session needs a token. Use the reply or message_people tool.`

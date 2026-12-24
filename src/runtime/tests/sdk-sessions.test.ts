@@ -2271,8 +2271,8 @@ describe('a turn that ends with closing text and nothing posted says so', () => 
   })
   test('a post that was refused is not an answer', async () => assert.deepEqual(await endsWith(use('mcp__kage__reply', true), { result: 'There are 12.' }), ['C1:5.5']))
   test('closing text that says no reply is needed is silence on purpose', async () => {
-    for (const result of ['No reply needed.', 'Sam only said thanks, so there is nothing to do.', 'No response is needed here.']) assert.deepEqual(await endsWith([], { result }), [undefined], result)
-    assert.deepEqual(await endsWith([], { result: `There is nothing to do for the first one. ${'The second one needs a restart. '.repeat(12)}` }), ['C1:5.5'])
+    for (const result of ['No reply needed.', 'No response is needed here.', 'Nothing to add.']) assert.deepEqual(await endsWith([], { result }), [undefined], result)
+    for (const result of ['No action is needed on your side, the deploy already went out.', 'There is nothing to add to the invoice: the total is $40.', 'No reply needed. The total is $40.']) assert.deepEqual(await endsWith([], { result }), ['C1:5.5'], result)
   })
   test('a post made before a background command ended still counts when that command wakes the session', async () => {
     const t = setup(), tasks = (...ids: string[]) => ({ type: 'system', subtype: 'background_tasks_changed', tasks: ids.map(task_id => ({ task_id, task_type: 'local_bash', description: 'npm test' })) })
@@ -2282,6 +2282,19 @@ describe('a turn that ends with closing text and nothing posted says so', () => 
     await tick()
     t.s.runner.stop('C1:5.5')
     assert.deepEqual(t.silent, [undefined])
+  })
+  test('a reply to one question does not hide an unposted answer to the next, while a server still runs', async () => {
+    const t = setup(), running = { type: 'system', subtype: 'background_tasks_changed', tasks: [{ task_id: 'b1', task_type: 'local_bash', description: 'npm start' }] }
+    t.d.task('C1:5.5', t.task({ content: 'Task from Sam: start it' }), 0)
+    await tick()
+    for (const m of [...use('mcp__kage__reply'), running, { type: 'result', total_cost_usd: 1, subtype: 'success', result: 'Up.' }, { type: 'system', subtype: 'session_state_changed', state: 'idle' }]) t.sdk.runs[0]!.emit(m)
+    await tick()
+    t.d.task('C1:5.5', t.task({ content: 'Task from Sam: which port?' }), 1)
+    await tick()
+    t.sdk.runs[0]!.emit({ type: 'result', total_cost_usd: 2, subtype: 'success', result: 'Port 3000.' })
+    await tick()
+    assert.deepEqual([t.ended, t.silent], [[['Task from Sam: which port?']], ['C1:5.5']])
+    t.s.runner.stop('C1:5.5')
   })
   test('no closing text is silence on purpose', async () => assert.deepEqual(await endsWith([], { result: '  ' }), [undefined]))
 })

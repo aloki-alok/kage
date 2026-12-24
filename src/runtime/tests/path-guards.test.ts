@@ -502,7 +502,14 @@ test('stepping out of the memory folder does not open the token files, for the o
 
 test('a command cannot use the name of an open folder to work out the way to the token files', () => {
   const ENV = '/home/o/.config/kage/env', HOME = '/home/o'
-  for (const command of ['cat "$(dirname ~/.config/kage/memory)/secrets.json"', 'cd ~/.config/kage/memory && cat "$PWD"/../secrets.json', 'd=~/.config/kage/memory; cat ${d%/*}/owner.key', 'cd ~/.config/kage/memory', 'ls ~/.config/kage/memory; cat x', 'ls `dirname ~/.config/kage/files`', 'ls ~/.config/kage/files | xargs dirname', 'cat ~/.config/kage/memory/a.md "$(dirname ~/.config/kage/memory/a.md)/../secrets.json"']) {
+  for (const command of ['cat "$(dirname ~/.config/kage/memory)/secrets.json"', 'cd ~/.config/kage/memory && cat "$PWD"/../secrets.json', 'd=~/.config/kage/memory; cat ${d%/*}/owner.key', 'cat ~/.config/kage/memory/a.md "$(dirname ~/.config/kage/memory/a.md)/../secrets.json"']) {
     for (const sender of ['owner', 'teammate']) assert.match(configRefusal('Bash', { command }, sender, ENV, HOME) ?? '', /owner|closed/, `${command} ${sender}`)
   }
+})
+
+test('the owner may name an open folder only to list or search it, and a teammate keeps what they had', () => {
+  const ENV = '/home/o/.config/kage/env', HOME = '/home/o', ask = (tool: string, input: Record<string, unknown>, sender: string) => configRefusal(tool, input, sender, ENV, HOME)
+  for (const command of ['cd ~/.config/kage/memory', 'ls ~/.config/kage/memory; cat x', 'ls `dirname ~/.config/kage/files`', 'ls ~/.config/kage/files | xargs dirname', 'find ~/.config/kage/memory -delete', 'find ~/.config/kage/files -exec sh x +', 'rg --pre x y ~/.config/kage/memory']) assert.ok(ask('Bash', { command }, 'owner'), command)
+  for (const command of ['cd ~/.config/kage/memory && ls', 'cp report.txt ~/.config/kage/files', 'git -C ~/.config/kage/memory log']) assert.equal(ask('Bash', { command }, 'teammate'), undefined, command)
+  for (const [tool, input] of [['Grep', { pattern: 'x', path: '/home/o/.config/kage/memory' }], ['Glob', { pattern: '*.md', path: '~/.config/kage/files' }], ['Read', { file_path: '~/.config/kage/files' }]] as const) for (const sender of ['owner', 'teammate']) assert.equal(ask(tool, input, sender), undefined, `${tool} ${sender}`)
 })

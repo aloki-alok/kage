@@ -6,8 +6,8 @@ export const RESUME_NOTE = 'You were cut off by a restart. Check what already ra
 
 export const NOTHING_POSTED_NOTE = 'Nothing was posted in the thread for the request above, and your closing text is shown to no one. If it is an answer, post it with the reply tool, leaving out anything meant only for the owner. If silence was right, end again.'
 
-const SAYS_NO_REPLY = /\bno (?:reply|response|answer|action|follow-up)\b[^.]*\b(?:needed|required|necessary)\b|\bnothing (?:to (?:do|add|answer|reply|post)|needed|more to)\b/i
-export const silentOnPurpose = (closing: string) => closing.length < 300 && SAYS_NO_REPLY.test(closing)
+const SAYS_NO_REPLY = /^(?:no (?:reply|response|answer)(?: is)? (?:needed|required|necessary)|nothing to (?:reply|add|answer|post))(?: here)?[.!]*$/i
+export const silentOnPurpose = (closing: string) => SAYS_NO_REPLY.test(closing.trim())
 
 const CHECK = 'Ask me to check what already ran.'
 const WHAT_ENDED = {

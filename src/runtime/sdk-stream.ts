@@ -17,7 +17,7 @@ export type Live = {
   sawState: boolean; unseen: boolean
   send: (m: ToSession) => void; connect: () => void; reopen: (carried: SDKUserMessage[]) => void
 }
-type Turn = { blocked: boolean; posting: Set<string>; spoke?: true; cause?: RunnerCause; started?: string; limit?: Limit['kind']; resetsAt?: number; window?: string }
+type Turn = { blocked: boolean; posting: Set<string>; spoke?: true; answered: WeakSet<Task>; cause?: RunnerCause; started?: string; limit?: Limit['kind']; resetsAt?: number; window?: string }
 
 export const HOOK_ENDINGS = ['blocked_by_hook', 'stopped_by_hook', 'dropped_by_hook', 'not_passed_on', 'no_verdict']
 const ownerAgain = (t: Task): Task => ({ ...t, content: `${OWNER_AGAIN}\n${t.content}` })
@@ -31,7 +31,7 @@ function sendAgain(live: Live) {
 }
 
 export async function follow(h: Hub, live: Live) {
-  const t: Turn = { blocked: false, posting: new Set() }
+  const t: Turn = { blocked: false, posting: new Set(), answered: new WeakSet() }
   try {
     for await (const m of live.q as AsyncIterable<SDKMessage>) {
       live.s.last = Date.now()
@@ -145,12 +145,12 @@ function onResult(h: Hub, live: Live, t: Turn, m: Extract<SDKMessage, { type: 'r
     const check = done.length === 1 ? done[0] : undefined
     if (check?.checkAt && check.job && check.meta.channel === 'mac' && !m.is_error && m.subtype === 'success' && m.result?.trim()) o.onCheckAnswer?.(key, check.job, check.checkAt)
     if (done.length) o.onTurn?.(key, done, undefined, true)
-    const over = endTurn(s.work, failed ? [] : done)
+    if (t.spoke) for (const x of done) t.answered.add(x)
+    const over = endTurn(s.work, failed ? [] : done), unposted = !t.spoke && over.some(x => !t.answered.has(x))
     if (failed) tellCut(o, [...done, ...over], 'failed', t.cause)
-    else tellEnded(o, over, m.subtype === 'success' && m.result?.trim() && !t.spoke && !silentOnPurpose(m.result) ? key : undefined)
+    else tellEnded(o, over, m.subtype === 'success' && m.result?.trim() && unposted && !silentOnPurpose(m.result) ? key : undefined)
   }
-  t.cause = undefined
-  if (!s.work.waiting.length) t.spoke = undefined
+  t.cause = t.spoke = undefined
   if (!live.sawState) { s.state = 'idle'; sendAgain(live) }
 }
 
