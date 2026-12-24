@@ -42,7 +42,7 @@
 .nudgeMark { display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--r-sm); background: var(--fill-strong); color: var(--orange-text); }
 .nudgeText b { font: 600 var(--t-body)/20px var(--ui); color: var(--text); }
 .nudgeText p { font: 400 var(--t-sm)/18px var(--ui); color: var(--text-2); text-wrap: pretty; }
-.nudgeActs { grid-column: 1 / -1; display: flex; gap: var(--s-2); }
+.nudgeActs { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: var(--s-2); }
 .phoneIcon { display: grid; animation: arrive 200ms var(--spring) 80ms backwards; }
 @keyframes arrive { from { opacity: 0; transform: scale(0.6); } }
 @media (prefers-reduced-motion: reduce) { .nudge { transition: grid-template-rows 0s 150ms, opacity 150ms; } .nudge[data-open] { transition: grid-template-rows 0s, opacity 150ms; } .nudgeCard { transform: none; transition: none; } .phoneIcon { animation: appear 150ms var(--ease) backwards; } }
