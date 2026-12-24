@@ -161,3 +161,25 @@ test('a number the computer has forgotten is replaced at once', async () => {
   await screen(refused);
   assert.equal((await screen(refused)).id, 'closed');
 });
+
+test('a new number asked for while the old one is being checked is not lost', async () => {
+  let answer!: (reply: Reply) => void;
+  const numbers = ['482913', '111111'];
+  const kept = new Map<string, string>();
+  const join = phoneJoin({
+    probe: async () => NOT_PAIRED,
+    ask: async () => ok({ state: 'asked', secret: `s${numbers.length}`, number: numbers.shift(), expiresAt: 9 }),
+    claim: () => new Promise<Reply>(done => { answer = done; }),
+    keep: { read: key => kept.get(key), write: (key, value) => void (value === undefined ? kept.delete(key) : kept.set(key, value)) },
+    home: true, os: 'iphone', online: () => true,
+  });
+  await join.tick();
+  const checking = join.tick();
+  join.act('new-number');
+  const next = join.tick();
+  answer(ok({ state: 'waiting' }));
+  await checking;
+  await next;
+  const state = join.state();
+  assert.equal(state.kind === 'screen' && state.screen.number, '111111');
+});

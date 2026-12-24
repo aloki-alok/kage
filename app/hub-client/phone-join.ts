@@ -110,23 +110,39 @@ const MOVES_ALONE = new Set(['unreachable', 'offline', 'stopped', 'other-account
 
 const moves = (joined: Joining) => joined.kind === 'checking' || (joined.kind === 'screen' && (Boolean(joined.screen.waiting) || MOVES_ALONE.has(joined.screen.id)));
 
+function restart({ ways, now }: Machine, action: 'retry' | 'new-number'): Now {
+  if (action === 'new-number') {
+    ways.keep.write(PAIRED, undefined);
+    ways.keep.write(ASKED, undefined);
+  }
+  return now.entered ? now : FRESH;
+}
+
 export function phoneJoin(ways: Ways) {
   const m: Machine = { ways, now: FRESH };
-  let working: Promise<void> | undefined;
-  const tick = () => working ??= step(m).finally(() => { working = undefined; });
+  let working: Promise<void> | undefined, asked: 'retry' | 'new-number' | undefined;
+  async function after(first: () => Promise<void>) {
+    await first();
+    while (asked) {
+      m.now = restart(m, asked);
+      asked = undefined;
+      await step(m);
+    }
+  }
+  const run = (first: () => Promise<void>) => working ??= after(first).finally(() => { working = undefined; });
+  const tick = () => run(() => step(m));
   function act(action: PhoneAction) {
     if (action === 'start') m.now = { ...m.now, entered: true };
     if (action !== 'retry' && action !== 'new-number') return;
-    if (action === 'new-number') {
-      ways.keep.write(PAIRED, undefined);
-      ways.keep.write(ASKED, undefined);
-    }
-    m.now = FRESH;
+    if (working) asked = action;
+    else m.now = restart(m, action);
   }
   async function shut() {
     await working;
-    m.now = FRESH;
-    await knockDoor(m);
+    await run(() => {
+      m.now = FRESH;
+      return knockDoor(m);
+    });
     return joining(m).kind !== 'in';
   }
   return { tick, act, shut, state: () => joining(m), polls: () => moves(joining(m)) };
