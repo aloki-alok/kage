@@ -132,9 +132,10 @@ type CodeProps = { view: SettingsView; runner: Runner; checking: boolean; onChec
 function ClaudeGroup({ view, runner, checking, onCheck, onSaved }: CodeProps) {
   const spend = useSpend(), signedOut = view.signedIn === false, now = runnerState(runner, Date.now());
   const ownToken = view.options.some(o => o.key === 'claudeToken' && o.saved);
-  const said = ownToken ? "Kage uses its own Claude login, and it stopped working. Replace its token below." : 'Press Sign in to Claude, and finish in your browser.';
-  const { mark, state, line } = signedOut ? { mark: 'failed' as const, state: 'Signed out', line: said } : now;
-  const canSignIn = !ownToken && (signedOut || (runner.state === 'failing' && runner.cause === 'signed-out'));
+  const loggedOut = signedOut || (runner.state === 'failing' && runner.cause === 'signed-out');
+  const said = ownToken ? 'Kage uses its own Claude login, and it stopped working. Replace its token below.' : 'Press Sign in to Claude, then send your message again.';
+  const { mark, state, line } = loggedOut ? { mark: 'failed' as const, state: 'Signed out', line: said } : now;
+  const canSignIn = !ownToken && loggedOut;
   const trouble = signedOut || runner.state === 'failing';
   return (
     <FormGroup title="Claude Code" note={trouble ? undefined : 'Kage uses its own Claude seat, not yours.'}>

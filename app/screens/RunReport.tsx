@@ -15,7 +15,7 @@ function Problem({ problem, onRun }: { problem: AppProblem; onRun: (run: AppRun)
   const [copied, setCopied] = useState(false);
   const details = problem.details;
   return (
-    <li className={styles.problem}>
+    <li className={styles.problem} role={problem.tone === 'bad' ? 'alert' : undefined}>
       <span className={problem.tone === 'bad' ? styles.bad : styles.said}>{problem.say}</span>
       {(problem.fix || details) && <span className={styles.fixes}>
         {problem.fix && <Fix fix={problem.fix} onRun={onRun} />}
@@ -29,7 +29,7 @@ export function RunReport({ report, onRun }: { report: AppReport; onRun: (run: A
   const { ok, summary, fine, problems } = report;
   return (
     <div className={styles.report}>
-      <span className={ok ? styles.said : styles.bad} role={ok ? 'status' : 'alert'}>{summary}</span>
+      {(ok || problems.length !== 1) && <span className={ok ? styles.said : styles.bad} role={ok ? 'status' : 'alert'}>{summary}</span>}
       {problems.length > 0 && <ul className={styles.problems}>{problems.map((p, i) => <Problem key={`${i}:${p.say}`} problem={p} onRun={onRun} />)}</ul>}
       {fine.length > 0 && <details className={styles.fine}>
         <summary>{fine.length === 1 ? '1 part is fine' : `${fine.length} parts are fine`}</summary>

@@ -25,7 +25,7 @@ export function WhatsappLinkView({ link, onClose, onRetry }: { link: Link; onClo
         <Dialog.Overlay className={styles.scrim} />
         <Dialog.Content className={styles.sheet} {...manners} aria-describedby={undefined}>
           <Dialog.Title className={styles.title}>Link WhatsApp</Dialog.Title>
-          <p className={styles.lead}>On your phone, open WhatsApp, then Settings, Linked devices, Link a device. Scan this code.</p>
+          {link.phase !== 'failed' && <p className={styles.lead}>On your phone, open WhatsApp, then Settings, Linked devices, Link a device. Scan this code.</p>}
           {link.phase === 'scan' && <div className={styles.code}><img src={link.qr} alt="WhatsApp link code" /></div>}
           <span className={styles.status} role="status">
             {(link.phase === 'asking' || link.phase === 'starting') && <><Spinner cell={2} />Getting the code…</>}
