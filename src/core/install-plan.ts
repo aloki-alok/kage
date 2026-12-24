@@ -13,6 +13,7 @@ export const STUCK = {
   silent: 'Kage did not start. Press Try again.',
   unknown: 'Kage could not open. Press Try again.',
   already: 'Kage is already set up on this computer.',
+  missing: 'Kage was set up from a folder that is missing, on an unplugged disk or deleted.',
   running: 'Kage is still running. Quit it, then press Try again.',
   newest: 'Get the newest Kage app.',
 } as const

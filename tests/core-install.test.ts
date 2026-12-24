@@ -5,7 +5,7 @@ import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSy
 import { join } from 'node:path'
 import { readOnlyPlace } from '../src/core/install-plan.ts'
 import { namesTerminal } from '../src/core/terminal-words.ts'
-import { put, world, type World } from './fake-bundle.ts'
+import { put, serviceFor, servicePath, world, type World } from './fake-bundle.ts'
 
 const current = (w: World) => join(w.support, 'current')
 const versions = (w: World) => existsSync(join(w.support, 'versions')) ? readdirSync(join(w.support, 'versions')).sort() : []
@@ -58,10 +58,10 @@ describe('a terminal install always wins', () => {
     assert.deepEqual(await w.open(), { kind: 'terminal' })
     nothingInstalled(w)
   })
-  test('a service whose checkout is gone is left alone too', async () => {
+  test('a service whose checkout is gone is not touched without a yes', async () => {
     const w = world()
-    put(plist(w), plistFor(join(w.home, 'gone', 'hub.ts')))
-    assert.deepEqual(await w.open(), { kind: 'terminal' })
+    put(servicePath(w), serviceFor(join(w.home, 'gone', 'hub.ts')))
+    await assert.rejects(w.open(), /folder that is missing/)
     nothingInstalled(w)
   })
 })
@@ -197,8 +197,8 @@ describe('repair', () => {
     rmSync(join(w.home, 'hub-up'))
     await w.open()
     assert.equal(serviceText(w), before)
-    assert.match(w.calls(), / start |kickstart|bootstrap/)
-    assert.doesNotMatch(w.calls(), /daemon-reload/)
+    assert.match(w.calls(), process.platform === 'darwin' ? /launchctl bootstrap/ : /systemctl --user start/)
+    assert.doesNotMatch(w.calls(), process.platform === 'darwin' ? /bootout/ : /daemon-reload/)
   })
   test('a hub that stays down gives one plain sentence', async () => {
     const w = world()

@@ -8,8 +8,9 @@ The Mac app is the installer. A person opens it, and Kage runs. The window can c
 
 1. The app decides who owns the Kage on this computer, in one place (`src/core/ownership.ts`), and says one of four things.
    - Ours: `current` points into our folder, or our own record says a first install was started. The app installs or repairs.
-   - Someone else's: a usable checkout, a service file that is not ours (even when its folder is missing), or a hub that answers with no service of ours. The app installs nothing and touches no service file.
+   - Someone else's: a usable checkout, a service file that is not ours and whose `hub.ts` is there or cannot be read, or a hub that answers with no service of ours. The app installs nothing and touches no service file.
    - Unclear: settings or chats exist, and nothing above fits. The app asks the person: "Try again" or "Use this app". "Use this app" keeps the settings and chats. It never starts a second hub while one holds the lock.
+   - Unclear too: a service file whose folder is missing (an unplugged disk or a deleted folder), with no checkout and no hub that answers. After "Use this app", the app keeps a copy of that file in `replaced-services`, then removes the service and sets up its own.
    - None: the app installs.
 2. The app installs nothing from a disk image or from the read-only copy macOS makes of a new download. It asks the person to move Kage to Applications.
 3. The core lives in `~/Library/Application Support/Kage/versions/<version>/`: the code, the packages, Node and the app page. `current` links to the one in use. The service runs `current`, never a path inside `Kage.app`.

@@ -33,7 +33,7 @@ try {
 } catch (e) {
   const said = e instanceof Stuck ? e.message : fullDisk(String(e)) ? STUCK.full : STUCK.unknown
   const cause = e instanceof Error ? String(e.cause ?? (e instanceof Stuck ? '' : e.stack)) : String(e)
-  if (said === STUCK.already) out('choose')
+  if (said === STUCK.already || said === STUCK.missing) out('choose')
   out(`details ${JSON.stringify(details({ app: read(() => versionOf(ROOT), 'unknown'), core: read(() => versionOf(currentLink(SUPPORT)), 'none'), said, cause, log: read(() => readFileSync(HUB_LOG, 'utf8'), '') }))}`)
   writeSync(2, `${said}\n`)
   process.exit(1)

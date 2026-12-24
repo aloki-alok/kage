@@ -1,10 +1,10 @@
 import { spawnSync } from 'node:child_process'
-import { accessSync, constants, existsSync, linkSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { accessSync, constants, copyFileSync, existsSync, linkSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { basename, join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { older, readOnlyPlace, STEPS, Stuck, STUCK } from '../core/install-plan.ts'
 import { currentLink, ensureCore, intact, linkedVersion, versionOf } from './core-files.ts'
-import { firstInstall, serviceFiles, whose, type Computer, type Env } from './core-owner.ts'
+import { firstInstall, serviceFiles, whose, type Computer, type Env, type Installed } from './core-owner.ts'
 import { oneAtATime } from './open-lock.ts'
 import { files } from './config-files.ts'
 
@@ -50,6 +50,15 @@ async function answered(o: Prepare, otherwise: string = STUCK.silent) {
   }
 }
 
+function retire(o: Prepare, dir: string, orphans: Installed[]) {
+  const keep = join(o.support, 'replaced-services')
+  mkdirSync(keep, { recursive: true, mode: 0o700 })
+  for (const old of orphans) {
+    copyFileSync(old.path, join(keep, `${Date.now()}-${basename(old.path)}`), constants.COPYFILE_EXCL)
+    service(dir, 'off', o.env, old.name)
+  }
+}
+
 async function bringUp(o: Prepare, dir: string, changed: boolean, up: boolean) {
   o.say(STEPS.start)
   firstSettings(o.envFile)
@@ -60,7 +69,7 @@ async function bringUp(o: Prepare, dir: string, changed: boolean, up: boolean) {
   await answered(o)
 }
 
-async function ourCore(o: Prepare): Promise<Prepared> {
+async function ourCore(o: Prepare, orphans: Installed[]): Promise<Prepared> {
   const up = await o.answers()
   const newer = () => older(versionOf(o.bundle), linkedVersion(o.support))
   if (up && !intact(currentLink(o.support)) && !newer()) return { kind: 'terminal' }
@@ -68,6 +77,10 @@ async function ourCore(o: Prepare): Promise<Prepared> {
   writeFileSync(firstInstall(o.support), '', { mode: 0o600 })
   const core = { bundle: o.bundle, support: o.support, path: o.env.PATH, say: () => o.say(STEPS.place) }
   const { dir, changed } = ensureCore(core)
+  if (orphans.length) {
+    if (await o.answers() || (await whose(o)).owner === 'theirs') return { kind: 'terminal' }
+    retire(o, dir, orphans)
+  }
   if (up && !changed) return { kind: 'core', dir }
   try {
     await bringUp(o, dir, changed, up)
@@ -82,10 +95,10 @@ async function ourCore(o: Prepare): Promise<Prepared> {
 
 export async function prepare(o: Prepare): Promise<Prepared> {
   return oneAtATime(o.support, async () => {
-    const owner = await whose(o)
+    const { owner, orphans } = await whose(o)
     if (owner === 'theirs') return { kind: 'terminal' }
-    if (owner === 'unclear') throw new Stuck(STUCK.already)
+    if (owner === 'unclear') throw new Stuck(orphans.length ? STUCK.missing : STUCK.already)
     if (readOnlyPlace(o.bundle, writable)) throw new Stuck(STUCK.move)
-    return ourCore(o)
+    return ourCore(o, orphans)
   })
 }

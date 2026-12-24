@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { coreEnv, prepare, type Prepare } from '../src/runtime/desktop-start.ts'
@@ -60,3 +60,22 @@ export function world(version = '1.0.0') {
 }
 
 export type World = ReturnType<typeof world>
+
+const darwin = process.platform === 'darwin'
+const serviceFileName = (name: string) => darwin ? `dev.kage.hub.${name}.plist` : `kage-${name}.service`
+const serviceDir = (w: World) => darwin ? join(w.home, 'Library', 'LaunchAgents') : join(w.home, '.config', 'systemd', 'user')
+
+export const servicePath = (w: World, name = 'kagetestonly') => join(serviceDir(w), serviceFileName(name))
+export const services = (w: World) => existsSync(serviceDir(w)) ? readdirSync(serviceDir(w)).sort() : []
+export const onlyService = (...names: string[]) => names.map(serviceFileName).sort()
+export const serviceFor = (hub: string) => darwin
+  ? `<plist><dict><key>ProgramArguments</key><array><string>/usr/local/bin/node</string><string>${hub}</string></array></dict></plist>`
+  : `ExecStart="/usr/local/bin/node" "${hub}"\n`
+
+const timesCalled = (w: World, line: RegExp) => w.calls().split('\n').filter(said => line.test(said)).length
+export const stopped = (w: World, name = 'kagetestonly') => timesCalled(w, darwin
+  ? new RegExp(`^launchctl bootout \\S+/dev\\.kage\\.hub\\.${name}$`)
+  : new RegExp(`^systemctl --user disable --now kage-${name}\\.service$`))
+export const started = (w: World, name = 'kagetestonly') => timesCalled(w, darwin
+  ? new RegExp(`^launchctl bootstrap \\S+ .*/dev\\.kage\\.hub\\.${name}\\.plist$`)
+  : new RegExp(`^systemctl --user enable --now kage-${name}\\.service$`))

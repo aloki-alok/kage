@@ -5,20 +5,20 @@ import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, readlinkSy
 import { join } from 'node:path'
 import { ownerOf, type Facts } from '../src/core/ownership.ts'
 import { intact } from '../src/runtime/core-files.ts'
-import { put, world, type World } from './fake-bundle.ts'
+import { onlyService, put, serviceFor, servicePath, services, started, stopped, world, type World } from './fake-bundle.ts'
 
-const agents = (w: World) => join(w.home, '.config', 'systemd', 'user')
-const units = (w: World) => existsSync(agents(w)) ? readdirSync(agents(w)).sort() : []
 const current = (w: World) => join(w.support, 'current')
 const clear = (w: World) => writeFileSync(join(w.home, 'service-calls'), '')
 
-const NOTHING: Facts = { checkout: false, foreignService: false, hub: 'none', current: false, record: false, settings: false, chosen: false }
+const NOTHING: Facts = { checkout: false, foreignService: false, orphanService: false, hub: 'none', current: false, record: false, settings: false, chosen: false }
 
 test('A: one function names who owns the Kage on this computer', () => {
   const cases: [Partial<Facts>, string][] = [
     [{}, 'none'], [{ current: true }, 'ours'], [{ record: true, settings: true }, 'ours'], [{ current: true, hub: 'ours' }, 'ours'],
     [{ checkout: true, current: true }, 'theirs'], [{ foreignService: true, record: true }, 'theirs'], [{ hub: 'other', record: true, chosen: true }, 'theirs'],
     [{ settings: true }, 'unclear'], [{ settings: true, chosen: true }, 'none'],
+    [{ orphanService: true }, 'unclear'], [{ orphanService: true, current: true }, 'unclear'], [{ orphanService: true, chosen: true }, 'none'],
+    [{ orphanService: true, record: true, chosen: true }, 'ours'], [{ orphanService: true, hub: 'other', chosen: true }, 'theirs'], [{ orphanService: true, checkout: true }, 'theirs'],
   ]
   for (const [facts, owner] of cases) assert.equal(ownerOf({ ...NOTHING, ...facts }), owner, JSON.stringify(facts))
 })
@@ -29,7 +29,7 @@ test('A1: a first open that was cut off never takes over a terminal hub that ans
   writeFileSync(join(w.support, 'first-install'), '')
   put(join(w.home, 'hub-up'), '')
   assert.deepEqual(await w.open(), { kind: 'terminal' })
-  assert.deepEqual(units(w), [])
+  assert.deepEqual(services(w), [])
   assert.equal(w.calls(), '')
 })
 
@@ -51,15 +51,6 @@ test('A2: choosing this app never starts a second hub while one holds the lock',
   assert.doesNotMatch(w.calls(), /enable|start|bootstrap/)
 })
 
-test('A3: the service file of a checkout on a disk that is not there is never touched', async () => {
-  const w = world()
-  const unit = join(agents(w), 'kage-kagetestonly.service'), text = 'ExecStart="/usr/bin/node" "/Volumes/absent-disk/kage/hub.ts"\n'
-  put(unit, text)
-  assert.deepEqual(await w.open({ chosen: true }), { kind: 'terminal' })
-  assert.equal(readFileSync(unit, 'utf8'), text)
-  assert.equal(existsSync(w.support), false)
-})
-
 test('A4: after a rename our service moves to the new name, and only one is left', async () => {
   const w = world()
   await w.open()
@@ -67,9 +58,10 @@ test('A4: after a rename our service moves to the new name, and only one is left
   rmSync(join(w.home, 'hub-up'))
   clear(w)
   assert.equal((await w.open()).kind, 'core')
-  assert.deepEqual(units(w), ['kage-kagerenamed1.service'])
-  assert.match(w.calls(), /disable --now kage-kagetestonly\.service/)
-  assert.match(w.calls(), /enable --now kage-kagerenamed1\.service/)
+  assert.deepEqual(services(w), onlyService('kagerenamed1'))
+  assert.ok(stopped(w) >= 1, w.calls())
+  assert.equal(started(w, 'kagerenamed1'), 1, w.calls())
+  assert.equal(started(w), 0, w.calls())
 })
 
 describe('B: damage', () => {
@@ -137,7 +129,7 @@ test('F: of two opens at once, one does the work and the other waits, then opens
   const w = world()
   const said = await Promise.all([opener(w), opener(w)])
   assert.equal(said.join('').match(/Putting Kage in place/g)?.length, 1, said.join('---'))
-  assert.equal(w.calls().match(/enable --now/g)?.length, 1)
+  assert.equal(started(w), 1, w.calls())
   for (const one of said) assert.match(one, /core\n$/)
   assert.deepEqual(readdirSync(join(w.support, 'versions')), ['1.0.0'])
 })
@@ -160,4 +152,70 @@ test('A: a hub that starts answering during the first open leaves no claim behin
   assert.deepEqual(await w.open({ answers: async () => asked++ > 0 }), { kind: 'terminal' })
   assert.equal(existsSync(w.support), false)
   assert.equal(w.calls(), '')
+})
+
+const MISSING = 'Kage was set up from a folder that is missing, on an unplugged disk or deleted.'
+const GONE = '/Volumes/absent-disk/kage/hub.ts'
+const kept = (w: World) => {
+  const dir = join(w.support, 'replaced-services')
+  return existsSync(dir) ? readdirSync(dir).map(f => readFileSync(join(dir, f), 'utf8')) : []
+}
+const orphaned = (name: string) => {
+  const w = world()
+  put(servicePath(w, name), serviceFor(GONE))
+  put(join(w.home, '.config', 'kage', 'kage.db'), 'chats')
+  return w
+}
+
+describe('a service whose Kage folder is missing', () => {
+  for (const name of ['kagetestonly', 'oldname']) {
+    test(`changes nothing until the person says so (${name})`, async () => {
+      const w = orphaned(name)
+      await assert.rejects(w.open(), { message: MISSING })
+      assert.equal(readFileSync(servicePath(w, name), 'utf8'), serviceFor(GONE))
+      assert.equal(existsSync(w.support), false)
+      assert.equal(w.calls(), '')
+    })
+
+    test(`with the press is kept as a copy and replaced by one service of ours (${name})`, async () => {
+      const w = orphaned(name)
+      assert.equal((await w.open({ chosen: true })).kind, 'core')
+      assert.deepEqual(kept(w), [serviceFor(GONE)])
+      assert.deepEqual(services(w), onlyService('kagetestonly'))
+      assert.ok(readFileSync(servicePath(w), 'utf8').includes(join(current(w), 'hub.ts')))
+      assert.ok(stopped(w, name) >= 1, w.calls())
+      assert.equal(started(w), 1, w.calls())
+      assert.equal(readFileSync(join(w.home, '.config', 'kage', 'kage.db'), 'utf8'), 'chats')
+      assert.equal((await w.open()).kind, 'core')
+      assert.equal(kept(w).length, 1)
+    })
+  }
+
+  for (const [when, after] of [['before anything is written', 1], ['while the core is copied', 2]] as const) {
+    test(`is left alone when a hub starts answering ${when}`, async () => {
+      const w = orphaned('oldname')
+      let asked = 0
+      assert.deepEqual(await w.open({ chosen: true, answers: async () => asked++ >= after }), { kind: 'terminal' })
+      assert.equal(readFileSync(servicePath(w, 'oldname'), 'utf8'), serviceFor(GONE))
+      assert.deepEqual(services(w), onlyService('oldname'))
+      assert.equal(w.calls(), '')
+    })
+  }
+
+  test('is not one whose folder is there: that stays, whatever is pressed', async () => {
+    const w = world()
+    put(join(w.home, 'code', 'hub.ts'), 'mine')
+    put(servicePath(w, 'oldname'), serviceFor(join(w.home, 'code', 'hub.ts')))
+    assert.deepEqual(await w.open({ chosen: true }), { kind: 'terminal' })
+    assert.equal(readFileSync(servicePath(w, 'oldname'), 'utf8'), serviceFor(join(w.home, 'code', 'hub.ts')))
+    assert.equal(w.calls(), '')
+  })
+
+  test('is not one that cannot be read: that counts as there', async () => {
+    const w = world()
+    mkdirSync(servicePath(w, 'oldname'), { recursive: true })
+    assert.deepEqual(await w.open({ chosen: true }), { kind: 'terminal' })
+    assert.deepEqual(services(w), onlyService('oldname'))
+    assert.equal(w.calls(), '')
+  })
 })
