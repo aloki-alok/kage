@@ -1,6 +1,8 @@
+import { after } from 'node:test'
 import assert from 'node:assert/strict'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { request, type IncomingMessage } from 'node:http'
+import { createServer, type AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { appBridge } from '../app-bridge.ts'
@@ -38,6 +40,38 @@ else {
   fs.writeFileSync(at('serve'), JSON.stringify(serve))
 }
 `
+
+const PATIENCE_MS = 10_000
+const LINGER_MS = 5000
+
+after(() => {
+  setTimeout(() => {
+    console.error(`something kept this test file alive ${LINGER_MS} ms after its last test: a listener, a socket or a timer was not closed`)
+    process.exit(1)
+  }, LINGER_MS).unref()
+})
+
+export async function until(holds: () => unknown) {
+  const deadline = Date.now() + PATIENCE_MS
+  while (!await holds()) {
+    assert.ok(Date.now() < deadline, `still not true after ${PATIENCE_MS} ms: ${holds}`)
+    await new Promise(done => setTimeout(done, 25))
+  }
+}
+
+export function soon<T>(work: Promise<T>, what: string): Promise<T> {
+  let timer: NodeJS.Timeout
+  const late = new Promise<never>((_, fail) => { timer = setTimeout(fail, PATIENCE_MS, new Error(`${what} did not happen within ${PATIENCE_MS} ms`)) })
+  return Promise.race([work, late]).finally(() => clearTimeout(timer))
+}
+
+export async function freePort() {
+  const holder = createServer()
+  await new Promise<void>(done => holder.listen(0, '127.0.0.1', done))
+  const { port } = holder.address() as AddressInfo
+  await new Promise(done => holder.close(done))
+  return port
+}
 
 type Cleanup = { after: (f: () => void) => void }
 

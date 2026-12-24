@@ -4,7 +4,7 @@ import { chmodSync, readFileSync, writeFileSync } from 'node:fs'
 import { connect, createServer, type AddressInfo } from 'node:net'
 import { networkInterfaces } from 'node:os'
 import { join } from 'node:path'
-import { HOST, world } from './phone-door-setup.ts'
+import { freePort, HOST, soon, until, world } from './phone-door-setup.ts'
 
 const quiet = (t: { mock: { method: (o: Console, m: 'error', f: () => void) => unknown } }) => t.mock.method(console, 'error', () => {})
 
@@ -19,7 +19,7 @@ test('phones are off until the owner turns them on, and off again closes the doo
   const phone = await w.pair(), stream = await w.stream(phone.cookie)
   const ended = new Promise(done => stream.once('close', done))
   const off = await w.owner('off')
-  await ended
+  await soon(ended, 'the stream ending')
   assert.equal(off.body.on, false)
   assert.equal(w.tailscale.ran().at(-1), 'serve --https=8444 off')
   await assert.rejects(w.phone('GET', '/api/cards', { cookie: phone.cookie }), /ECONNREFUSED|ECONNRESET/)
@@ -74,7 +74,6 @@ test('when Tailscale refuses, phones stay off and the approval link is passed on
 
 const ON_AGAIN = /^serve --bg --yes --https=8444 http:\/\/127\.0\.0\.1:\d+$/
 const settled = () => new Promise(done => setTimeout(done, 600))
-const until = async (holds: () => unknown) => { while (!await holds()) await new Promise(done => setTimeout(done, 25)) }
 
 test('a clean stop takes the route down, and the next start puts it back', async t => {
   quiet(t)
@@ -227,14 +226,6 @@ test('Remove shuts the phone out even when the list cannot be saved, and says so
 
 const RENAMED = 'desk.tail1.ts.net'
 
-async function freePort() {
-  const holder = createServer()
-  await new Promise<void>(done => holder.listen(0, '127.0.0.1', done))
-  const { port } = holder.address() as AddressInfo
-  await new Promise(done => holder.close(done))
-  return port
-}
-
 test('after the computer is renamed, Off still closes the route and On opens it under the new name', async t => {
   quiet(t)
   const w = await world(t, { phonePort: await freePort() })
@@ -323,7 +314,7 @@ test('Off shuts phones out before it waits for a hung Tailscale', { timeout: 30_
   await settled()
   const before = Date.now()
   const off = w.owner('off')
-  await ended
+  await soon(ended, 'the stream ending')
   assert.ok(Date.now() - before < 1000)
   assert.equal(code(await w.phone('GET', '/api/cards', { cookie: phone.cookie })), 'phones-off')
   const reply = await off

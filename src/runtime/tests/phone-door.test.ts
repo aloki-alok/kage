@@ -254,6 +254,23 @@ test('removing a phone ends the talk it started', async t => {
   assert.deepEqual(ended, ['ended'])
 })
 
+test('turning phones off ends the talk a phone started', async t => {
+  logged(t)
+  const ended: string[] = []
+  const parts = {
+    hear: async () => '', speak: async function* () {}, cap: { full: () => false, add: () => {} },
+    desk: { recent: [], open: [], sessions: () => [], news: async () => undefined },
+    brain: { say: async () => '', forget: () => { ended.push('ended') }, used: () => ({ answers: 0, read: 0, reused: 0, wrote: 0 }), close: () => {} },
+  } as unknown as Parts
+  const w = await world(t, { talk: { room: mkdtempSync(join(tmpdir(), 'kage-talk-')), settings: () => ({ talk: {}, name: 'kage' }), open: async () => parts } })
+  await w.on()
+  const phone = await w.pair()
+  assert.equal((await w.phone('POST', '/api/talk/start?key=app:1&talk=talk-0001', { cookie: phone.cookie })).status, 200)
+  assert.deepEqual(ended, [])
+  await w.owner('off')
+  assert.deepEqual(ended, ['ended'])
+})
+
 test('a phone that hangs up while Kage asks Tailscale who it is leaves no live stream behind', async t => {
   logged(t)
   const w = await world(t)
