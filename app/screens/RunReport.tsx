@@ -4,7 +4,7 @@ import { Button } from '../design/Button.tsx';
 import type { AppFix, AppProblem, AppReport, AppRun } from '../hub-client/run.ts';
 import styles from './Options.module.css';
 
-const RUN_WORDS: Record<AppRun, string> = { start: 'Start Kage', restart: 'Restart', update: 'Update', check: 'Check again', tunnel: 'Try again', 'pair-chrome': 'Pair Chrome' };
+const RUN_WORDS: Record<AppRun, string> = { start: 'Start Kage', restart: 'Restart', update: 'Update', check: 'Check again', tunnel: 'Try again', 'pair-chrome': 'Pair Chrome', tailscale: 'Sign in to Tailscale' };
 
 function Fix({ fix, onRun }: { fix: AppFix; onRun: (run: AppRun) => void }) {
   if ('url' in fix) return <a className={styles.link} href={fix.url} target="_blank" rel="noopener">{fix.label}</a>;

@@ -5,7 +5,10 @@ import { APP_REPORT_ENV, BUSY, failedReport, readReport } from '../core/app-repo
 
 export type AppRunner = (name: AppRun) => Promise<AppReport>
 
-export const ARGS: Record<AppRun, string[]> = { start: ['start'], restart: ['restart'], update: ['update'], check: ['doctor'], tunnel: ['tunnel', 'on'], 'pair-chrome': ['connector', 'on', 'browser', '--reinstall'] }
+export const ARGS: Record<AppRun, string[]> = { start: ['start'], restart: ['restart'], update: ['update'], check: ['doctor'], tunnel: ['tunnel', 'on'], 'pair-chrome': ['connector', 'on', 'browser', '--reinstall'], tailscale: [] }
+
+type Others = Partial<Record<AppRun, [string, string[]]>>
+const OTHERS: Others = { tailscale: ['open', ['-a', 'Tailscale']] }
 
 const SHORT_MS = 120_000
 const INSTALL_MS = 10 * 60_000
@@ -15,9 +18,9 @@ function stopAll(pid: number | undefined) {
   try { process.kill(-pid, 'SIGTERM') } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ESRCH') throw e }
 }
 
-function runToEnd(command: string, name: AppRun, env: NodeJS.ProcessEnv, mostMs: number): Promise<AppReport> {
+function runToEnd([command, args]: [string, string[]], name: AppRun, env: NodeJS.ProcessEnv, mostMs: number): Promise<AppReport> {
   return new Promise(done => {
-    const p = spawn(command, ARGS[name], { env: { ...env, [APP_REPORT_ENV]: '1' }, detached: true, stdio: ['ignore', 'pipe', 'pipe'] })
+    const p = spawn(command, args, { env: { ...env, [APP_REPORT_ENV]: '1' }, detached: true, stdio: ['ignore', 'pipe', 'pipe'] })
     let out = '', err = '', late = false
     const timer = setTimeout(() => { late = true; stopAll(p.pid) }, mostMs)
     p.stdout.on('data', c => { out += String(c) })
@@ -30,11 +33,11 @@ function runToEnd(command: string, name: AppRun, env: NodeJS.ProcessEnv, mostMs:
   })
 }
 
-export function appRunner(o: { command: string; env: NodeJS.ProcessEnv; mostMs?: number }): AppRunner {
+export function appRunner(o: { command: string; env: NodeJS.ProcessEnv; mostMs?: number; others?: Others }): AppRunner {
   let busy = false
   return async name => {
     if (busy) return failedReport(BUSY)
     busy = true
-    try { return await runToEnd(o.command, name, o.env, o.mostMs ?? (name === 'update' ? INSTALL_MS : SHORT_MS)) } finally { busy = false }
+    try { return await runToEnd({ ...OTHERS, ...o.others }[name] ?? [o.command, ARGS[name]], name, o.env, o.mostMs ?? (name === 'update' ? INSTALL_MS : SHORT_MS)) } finally { busy = false }
   }
 }

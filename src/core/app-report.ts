@@ -12,8 +12,11 @@ const TOO_LONG: Partial<Record<AppRun, string>> = { restart: 'Kage is still work
 const TOOK_TOO_LONG = 'That took too long, so it was stopped.'
 const DONE: Record<AppRun, string> = {
   start: 'Kage is starting.', restart: 'Kage is restarting.', update: 'The update is done.', check: 'Everything is working.',
-  tunnel: 'The public address is ready.', 'pair-chrome': 'Chrome is ready to pair.',
+  tunnel: 'Tailscale is ready.', 'pair-chrome': 'Chrome is ready to pair.',
+  tailscale: 'Tailscale is open.',
 }
+
+const AFTER: Partial<Record<AppRun, AppProblem>> = { tailscale: { say: 'Sign in there, then try the address again.', tone: 'todo', fix: { run: 'tunnel' } } }
 
 export const appLines = (lines: Line[]) => `${MARK}${JSON.stringify(lines)}`
 
@@ -40,7 +43,7 @@ export const failedReport = (say: string, text?: string, fix?: AppFix): AppRepor
   ({ ok: false, summary: say, fine: [], problems: text ? [{ say: 'Press Copy details to share what Kage saw.', tone: 'bad', ...fix && { fix }, ...details(text) }] : [] })
 
 function fromWords(run: AppRun, ok: boolean, out: string[]): AppReport {
-  if (ok) return { ok, summary: DONE[run], fine: out.filter(plain), problems: [] }
+  if (ok) return { ok, summary: DONE[run], fine: out.filter(plain), problems: AFTER[run] ? [AFTER[run]] : [] }
   const last = out.filter(plain).at(-1)
   return failedReport(last ?? FAILED, out.join('\n') || undefined, run === 'check' ? undefined : { run: 'check' })
 }

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { chmodSync, existsSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ARGS, appRunner } from '../app-run.ts'
@@ -15,7 +15,7 @@ function script(body: string) {
 
 test('a run gives a report built from its command, without color codes, and says whether it worked', async () => {
   const run = appRunner({ command: script(`printf '\\033[32m%s\\033[0m\\n\\n' "$*"; [ "$1" != update ]`), env: process.env })
-  assert.deepEqual(await run('tunnel'), { ok: true, summary: 'The public address is ready.', fine: ['tunnel on'], problems: [] })
+  assert.deepEqual(await run('tunnel'), { ok: true, summary: 'Tailscale is ready.', fine: ['tunnel on'], problems: [] })
   const failed = await run('update')
   assert.deepEqual([failed.ok, failed.summary], [false, 'update'])
   assert.equal(failed.problems[0]!.details, 'update')
@@ -66,4 +66,12 @@ test('Pair Chrome from the app pairs again, even when Chrome was paired before',
   const run = appRunner({ command: script('echo "$*"'), env: process.env })
   assert.equal((await run('pair-chrome')).ok, true)
   assert.deepEqual(ARGS['pair-chrome'], ['connector', 'on', 'browser', '--reinstall'])
+})
+
+test('Sign in to Tailscale opens the Tailscale app, then offers to try the address again', async () => {
+  const opened = join(mkdtempSync(join(tmpdir(), 'kage-run-')), 'opened')
+  const run = appRunner({ command: script('exit 9'), env: process.env, others: { tailscale: [script(`echo "$*" > ${opened}`), ['-a', 'Tailscale']] } })
+  const got = await run('tailscale')
+  assert.equal(readFileSync(opened, 'utf8'), '-a Tailscale\n')
+  assert.deepEqual([got.ok, got.problems[0]!.fix], [true, { run: 'tunnel' }])
 })

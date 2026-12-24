@@ -99,3 +99,16 @@ export function tunnelLines(f: { provider?: 'tailscale' | 'off'; installed: bool
     : state === 'tailnet' ? { kind: 'fail', text: `${r.name} is on your tailnet only, and ${r.name === 'github' ? 'GitHub calls it' : 'its caller is'} from the internet. Allow Funnel for this machine in the Tailscale admin page, then run kage tunnel on.`, app: { say: `${r.name} is reachable only from your own devices. Tailscale must allow a public address for this computer.`, fix: { run: 'tunnel' } } }
     : { kind: 'ok', text: `${r.name} is public at https://${host}:${PUBLIC_PORT}${r.paths[0]}` })]
 }
+
+const stopped = (say: string, text: string, fix: NonNullable<Line['app']>['fix']): Line => ({ kind: 'fail', text, app: { say, ...fix && { fix } } })
+
+export const appStopped = {
+  missing: (text: string) => stopped('Tailscale is not on this computer. Kage needs it for a public address.', text, GET_TAILSCALE),
+  signedOut: (text: string, platform: string) => platform === 'darwin'
+    ? stopped('Tailscale is signed out or stopped. Sign in to it, then press Try again.', text, { run: 'tailscale' })
+    : stopped('Tailscale is signed out or stopped. Sign in to it on this computer, then press Try again.', text, { run: 'tunnel' }),
+  unread: (text: string) => stopped('Kage could not read what Tailscale is sharing, so it changed nothing.', text, { run: 'tunnel' }),
+  blocked: (link: string | undefined) => stopped('Tailscale does not allow a public address for this computer yet. Allow it, then open the address again.', `funnel not allowed ${link ?? ''}`.trim(), { url: link ?? 'https://tailscale.com/kb/1223/funnel', label: link ? 'Allow it' : 'How to allow it' }),
+}
+
+export const appReady = (wanted: number): Line => ({ kind: 'ok', text: wanted ? 'The public address is open.' : 'This computer is ready for a public address. It opens once a connector that needs one is connected.' })
