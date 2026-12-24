@@ -106,7 +106,7 @@ test("a verdict wake delivers only the script's context, quoted as data, and nev
 test('a probe that says its work is done ends its job, and the thread hears why once (#780)', async () => {
   const t = setup()
   await baseline(t)
-  writeFileSync(t.data, '{"done": "all 5 jobs <!channel> finished"}\n')
+  writeFileSync(t.data, '{"wake": false, "done": "all 5 jobs <!channel> finished"}\n')
   await tick(t, 2)
   await tick(t, 3)
   assert.deepEqual(t.store.schedules(), [])
@@ -114,6 +114,15 @@ test('a probe that says its work is done ends its job, and the thread hears why 
   assert.match(t.pings[0]!, /^p1: Job p1 is done and will not run again: all 5 jobs .* finished/)
   assert.doesNotMatch(t.pings[0]!, /<!channel>/)
   assert.deepEqual(t.tw('done').map(e => e.detail), ['done job=p1'])
+})
+
+test('a twin that says done stays and posts nothing, since a twin acts on nothing (#780)', async () => {
+  const t = setup()
+  await baseline(t)
+  t.store.setJobState('p1', { ...t.store.jobState('p1'), shadow: { of: 'old' } as never })
+  writeFileSync(t.data, '{"wake": false, "done": "all sent"}\n')
+  await tick(t, 2)
+  assert.deepEqual([t.store.schedules().length, t.pings.length], [1, 0])
 })
 
 test('a done job with a last wake ends only once that run is handed over, and a note Slack refuses goes to the owner (#780)', async () => {

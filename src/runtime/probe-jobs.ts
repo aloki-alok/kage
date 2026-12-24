@@ -97,7 +97,7 @@ async function check(o: Options, s: Schedule, probe: Probe, now: number) {
     if (pending || refused || old.fails) o.store.setJobState(s.id, { ...old, fails: 0 })
     return
   }
-  if (d.done) return end(o, s, d.done)
+  if (d.done && !d.state.shadow) return end(o, s, d.done)
   if (d.ping) d.state.pending = { text: d.ping, f: run.refused ? { job: s.id, path: /^changed or missing: (\S+?)(,|$)/.exec(run.refused)?.[1] ?? '-' } : { job: s.id, fails: d.state.fails }, tries: 0 }
   o.store.setJobState(s.id, d.state)
   if (d.state.pending) await flush(o, s, t.failPing)

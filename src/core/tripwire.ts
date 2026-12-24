@@ -109,9 +109,8 @@ function verdictOf(out: string): Verdict | undefined {
   try { v = JSON.parse(last) } catch { return undefined }
   if (!plainObject(v)) return undefined
   const done = typeof v.done === 'string' ? oneLine(v.done).slice(0, DONE_MAX) : ''
-  if (typeof v.wake !== 'boolean' && (v.wake !== undefined || !done)) return undefined
-  if (v.context !== undefined && !plainObject(v.context)) return undefined
-  return { wake: v.wake === true, ...v.context !== undefined && { context: JSON.stringify(v.context) }, ...done && { done } }
+  if (typeof v.wake !== 'boolean' || (v.context !== undefined && !plainObject(v.context))) return undefined
+  return { wake: v.wake, ...v.context !== undefined && { context: JSON.stringify(v.context) }, ...done && { done } }
 }
 
 export type Wake = { before?: string; after: string } | { context: string }
