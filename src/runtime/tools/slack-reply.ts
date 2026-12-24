@@ -11,7 +11,7 @@ import { trustVerdict, typedAsk } from './trust-ask.ts'
 type ReplyArgs = { channel: string; thread_ts: string; text: string; private?: boolean; owner_asked?: boolean; waiting?: string; waiting_on?: string; draft?: string; draft_like?: string; kind?: string; reach?: string; mark?: keyof typeof MARKS; wide?: boolean; tag_agent?: boolean; options?: string[] }
 
 const MARKS = { ack: '', question: 'scroll', answer: 'dagger_knife', done: 'crossed_swords' } as const
-const ASKED_OWNER_ALREADY = 'not sent: you already asked the owner once in this thread and they replied, so their messages since are the answer. A choice about work a person can undo is yours: decide it and report after. A one-way step they did not order stays undone. Post the reply again without waiting, and for that step say that nothing is done yet, what it does, its cost and who pays.'
+const ASKED_OWNER_ALREADY = 'not sent: you already asked the owner once in this thread and they replied, so their messages since are the answer. A choice about work a person can undo is yours: decide it and report after. A one-way step they did not order stays undone. Post the reply again without waiting. For that step, say that nothing is done yet and ask for their yes in the reply itself: what it does, how much, on what, the cost and who pays. Tag the owner if the thread is not theirs.'
 const HUB_DOWN = 'not sent: Kage is restarting. Wait a few seconds and send it again.'
 const IN_APP = 'shown in the Kage app'
 

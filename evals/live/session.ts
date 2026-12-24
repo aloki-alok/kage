@@ -85,9 +85,9 @@ const standInReport = (ev: Evidence): SessionReport => ({
   find: async () => undefined, comment: async () => {},
 })
 
-function startTask(ev: Evidence, ledgers: ReturnType<typeof openLedgers>, byOwner: boolean) {
+function startTask(ev: Evidence, ledgers: ReturnType<typeof openLedgers>) {
   ev.asks = []
-  const answered = byOwner && answeredAsk({ meta: { channel: CHANNEL, thread_ts: THREAD } }, ledgers.text('waiting'))
+  const answered = answeredAsk({ meta: { channel: CHANNEL, thread_ts: THREAD } }, ledgers.text('waiting'))
   if (answered) ledgers.add('waiting', ['answered', answered])
 }
 
@@ -132,7 +132,7 @@ async function runIn(c: Case, o: { code: string; claude: string; timeoutMs: numb
     store.seen(KEY, { connector: 'slack', chat: CHANNEL, thread: THREAD, kind: 'channel' }, '#eval', Date.now())
     for (const t of c.tasks) {
       ownerTurn = t.from === 'owner'
-      startTask(ev, ledgers, ownerTurn)
+      startTask(ev, ledgers)
       const body = {
         content: taskContent(t),
         meta: { channel: CHANNEL, thread_ts: THREAD, place: '#eval', permalink: '' }, origin: { channel: CHANNEL, ts: THREAD },
