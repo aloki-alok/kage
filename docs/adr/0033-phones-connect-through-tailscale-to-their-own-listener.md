@@ -28,7 +28,7 @@ The listener applies four rules in this order. Each is a pure function in `src/c
 
 A phone with no cookie loads the app page and its files with `GET`, so it can show the number, and reaches the two pairing requests. Nothing else opens. The page is public code.
 
-Deny or Remove after Allow stops a phone that has not collected its token. Closing the window does not, because the owner already said yes.
+Deny or Remove after Allow stops a phone that has not collected its token. Closing the window does not, because the owner already said yes. Leaving Settings does not close the window, so the owner can come back to the same step.
 
 ## Three rules for turning phones on and off
 
@@ -76,7 +76,7 @@ On answers `409` with these fields, and the settings page reads the same two fro
 | `reason` | `route-held` |
 | `heldPort` | N |
 
-The settings page is not built yet. It will show the sentence with one button, **Replace it**, beside **Cancel**. The button sends On with `{"replace": true, "port": N}`, where N is the `heldPort` it showed. Kage reads Tailscale again right before the change. It replaces only the route that sends to local port N. Anything else gets the same refusal with the new port, or none. Tailscale has no command that changes a route only if it is unchanged. A route that someone else changes between that read and the serve command is overwritten. Kage accepts that gap.
+Settings, then Phone shows the sentence with one button, **Replace it**, beside **Cancel**. **Cancel** turns phones off. The button sends On with `{"replace": true, "port": N}`, where N is the `heldPort` it showed. Kage reads Tailscale again right before the change. It replaces only the route that sends to local port N. Anything else gets the same refusal with the new port, or none. Tailscale has no command that changes a route only if it is unchanged. A route that someone else changes between that read and the serve command is overwritten. Kage accepts that gap.
 
 Kage offers this only for one background HTTPS route under the computer's present name, with the single path `/`, to `http://127.0.0.1:N`. It never offers it for Funnel, a foreground serve, a TCP forward, another path, a folder, another computer or an old name. Then the refusal has no `reason`, and the owner removes the route in Tailscale. Setting a path that exists [replaces its handler](https://github.com/tailscale/tailscale/blob/27047635f237d1f3e0b08c0f487674757f30d2f7/cmd/tailscale/cli/serve_v2.go#L1294).
 

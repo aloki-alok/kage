@@ -1,6 +1,6 @@
 .fact { font: 400 var(--t-body)/20px var(--ui); color: var(--text-2); text-align: right; max-width: 240px; }
 .bad { margin: 0; font: 400 var(--t-sm)/16px var(--ui); color: var(--orange-text); text-align: right; }
-.tabBar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-1) var(--s-3); padding: var(--s-2) 0; background: var(--bg); }
+.tabBar { container-type: inline-size; position: sticky; top: 0; z-index: 5; display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-1) var(--s-3); padding: var(--s-2) 0; background: var(--bg); }
 .saved { margin: 0; font: 400 var(--t-sm)/16px var(--ui); color: var(--text-3); }
 .pane { display: flex; flex-direction: column; gap: var(--s-6); min-width: 0; animation: arrive var(--spring-ms) var(--spring); }
 .pane[data-way=back] { --from: -28px; }

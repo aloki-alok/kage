@@ -8,3 +8,8 @@ export function ageLabel(at: number, now: number): string {
   if (ago < DAY) return `${Math.floor(ago / HOUR)}h`;
   return (ago < 7 * DAY ? WEEKDAY : DAY_MONTH).format(at);
 }
+
+export function sinceLabel(at: number, now: number) {
+  const age = ageLabel(at, now);
+  return /^\d+[mh]$/.test(age) ? `${age} ago` : age === 'now' ? 'just now' : `on ${age}`;
+}

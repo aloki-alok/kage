@@ -5,18 +5,19 @@ import { cleanNumber, computerScreen, connectionFrom, type ComputerFacts, type C
 const base = { started: true, hasTailscaleOnPhone: false, phoneOnline: false, pairing: { kind: 'none' }, address: 'https://my-computer.example.ts.net:8444' } as const
 const facts = (more: Partial<Omit<ComputerFacts, 'way' | 'link'>> = {}, way = 'app', link = 'ready'): ComputerFacts => ({ ...base, ...connectionFrom(way, link), ...more })
 const see = (more: Partial<Omit<ComputerFacts, 'way' | 'link'>> = {}, way = 'app', link = 'ready') => computerScreen(facts(more, way, link))
-const asking = { kind: 'asking', device: 'iPhone', login: 'sam@example.com', triesLeft: 5, wrong: false } as const
+const who = { id: 'w', name: 'iPhone', login: 'sam@example.com' }
+const asking = { kind: 'asking' as const, phones: [who], triesLeft: 5, wrong: false }
 
 test('before anything starts it offers to take Kage along, and can be put off', () => {
   const screen = see({ started: false }, 'app', 'missing')
   assert.equal(screen.id, 'intro')
-  assert.equal(screen.main.do, 'start')
-  assert.equal(screen.skippable, true)
+  assert.equal(screen.main?.do, 'start')
+  assert.equal(screen.leave, 'later')
   assert.match(screen.lead, /connects your phone to this computer privately/)
 })
 
 test('each thing wrong with the computer gives its own screen with one next action', () => {
-  const next = (link: string) => see({}, 'app', link).main.do
+  const next = (link: string) => see({}, 'app', link).main?.do
   assert.equal(next('missing'), 'download')
   assert.equal(next('off'), 'open-tailscale')
   assert.equal(next('signed-out'), 'sign-in')
@@ -35,20 +36,20 @@ test('the built-in connection never asks to install or open anything', () => {
   assert.deepEqual(connectionFrom('built-in', 'missing'), { way: 'built-in', link: 'unknown' })
   assert.deepEqual(connectionFrom('built-in', 'off'), { way: 'built-in', link: 'unknown' })
   const screen = see({}, 'built-in', 'signed-out')
-  assert.equal(screen.main.do, 'sign-in')
+  assert.equal(screen.main?.do, 'sign-in')
   assert.match(screen.lead, /nothing to install/)
 })
 
 test('a state Kage does not know still gives a screen that can check again', () => {
   const screen = see({}, 'app', 'something-new')
   assert.equal(screen.id, 'unknown')
-  assert.equal(screen.main.do, 'check')
+  assert.equal(screen.main?.do, 'check')
   assert.deepEqual(connectionFrom('other', 'ready'), { way: 'app', link: 'unknown' })
 })
 
 test('it resumes from facts: the phone gets Tailscale until a new phone appears or the person says it has it', () => {
   assert.equal(see().id, 'get-tailscale')
-  assert.equal(see().main.do, 'skip-get')
+  assert.equal(see().main?.do, 'skip-get')
   assert.equal(see().code?.address, 'https://tailscale.com/download')
   assert.equal(see({ phoneOnline: true }).id, 'open-kage')
   assert.equal(see({ hasTailscaleOnPhone: true }).code?.address, base.address)
@@ -57,15 +58,15 @@ test('it resumes from facts: the phone gets Tailscale until a new phone appears 
 test('a phone that asks shows the number box, even when it was never seen online', () => {
   const screen = see({ pairing: asking })
   assert.equal(screen.id, 'type-number')
-  assert.equal(screen.main.do, 'allow')
-  assert.deepEqual(screen.number, { device: 'iPhone', login: 'sam@example.com' })
+  assert.equal(screen.main?.do, 'allow')
+  assert.deepEqual(screen.number, { phones: [who] })
 })
 
 test('a wrong number says how many tries are left, and a closed window offers a new one', () => {
   assert.equal(see({ pairing: { ...asking, wrong: true, triesLeft: 2 } }).number?.problem, 'That number does not match. 2 tries left.')
   assert.equal(see({ pairing: { ...asking, wrong: true, triesLeft: 1 } }).number?.problem, 'That number does not match. 1 try left.')
-  assert.equal(see({ pairing: { kind: 'expired' } }).main.do, 'new-number')
-  assert.equal(see({ pairing: { kind: 'locked' } }).main.do, 'new-number')
+  assert.equal(see({ pairing: { kind: 'expired' } }).main?.do, 'new-number')
+  assert.equal(see({ pairing: { kind: 'locked' } }).main?.do, 'new-number')
 })
 
 test('finished parts fold to one line each', () => {
@@ -78,7 +79,7 @@ test('a finished setup is one screen with nothing to skip, even on a fresh visit
   const screen = see({ started: false, pairing: { kind: 'done', device: 'iPhone' } })
   assert.equal(screen.id, 'connected')
   assert.equal(screen.title, 'Your iPhone is connected')
-  assert.equal(screen.skippable, false)
+  assert.equal(screen.leave, undefined)
   assert.deepEqual(screen.done, [])
 })
 

@@ -6,7 +6,7 @@ export type Route = Place | { at: 'new' };
 export type Shown = { here: Route; behind: Place };
 type Past = { readonly state: unknown; pushState: (state: unknown, unused: string) => void; replaceState: (state: unknown, unused: string) => void; back: () => void };
 
-const SECTIONS: Record<Section, true> = { you: true, kage: true, work: true, alerts: true, voice: true, look: true };
+const SECTIONS: Record<Section, true> = { you: true, kage: true, work: true, alerts: true, voice: true, phone: true, look: true };
 export const MAIN: Place = { at: 'chat', id: rowId(MAIN_ROW) };
 
 const isSection = (value: unknown): value is Section => typeof value === 'string' && Object.hasOwn(SECTIONS, value);

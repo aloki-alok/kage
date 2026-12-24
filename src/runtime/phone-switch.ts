@@ -223,11 +223,12 @@ function newAddress(s: State, phones: Paired[]): string | undefined {
   return WORDS.moved(s.openedAs)
 }
 
-function words({ s }: Machine, phones: Paired[]): { problem?: string; link?: string; heldPort?: number } {
+function words({ s }: Machine, phones: Paired[]): { problem?: string; link?: string; heldPort?: number; moved?: true } {
   if (offNotSaved(s)) return { problem: WORDS.notSavedOff }
   if (s.fault) return { ...s.fault }
-  const problem = pending(s) ?? newAddress(s, phones) ?? s.setup.note
-  return { ...problem !== undefined && { problem } }
+  const soon = pending(s), moved = newAddress(s, phones)
+  const problem = soon ?? moved ?? s.setup.note
+  return { ...problem !== undefined && { problem }, ...soon === undefined && moved !== undefined && { moved: true as const } }
 }
 
 export function phoneSwitch(w: World) {

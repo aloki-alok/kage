@@ -21,7 +21,7 @@ function InFirstRun({ children }: { children: ReactNode }) {
 
 function Computer({ start }: { start: ComputerFacts }) {
   const [facts, setFacts] = useState(start);
-  return <InFirstRun><PhoneSetup screen={hinted(computerScreen(facts))} onAct={action => setFacts(computerAfter(facts, action))} onLater={() => setFacts(start)} /></InFirstRun>;
+  return <InFirstRun><PhoneSetup screen={hinted(computerScreen(facts))} onAct={action => setFacts(computerAfter(facts, action))} onLeave={() => setFacts(start)} /></InFirstRun>;
 }
 
 function FromNudge({ start }: { start: ComputerFacts }) {
@@ -30,7 +30,7 @@ function FromNudge({ start }: { start: ComputerFacts }) {
   return (
     <Shell side={side} title="Kage">
       <Dialog open title="Kage on your phone">
-        <PhoneSetup inDialog screen={computerScreen(facts)} onAct={action => setFacts(computerAfter(facts, action))} onLater={none} />
+        <PhoneSetup inDialog screen={computerScreen(facts)} onAct={action => setFacts(computerAfter(facts, action))} onLeave={none} />
       </Dialog>
     </Shell>
   );

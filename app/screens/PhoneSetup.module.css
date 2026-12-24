@@ -14,10 +14,15 @@
 .title:focus { outline: none; }
 h1.title { font-size: 30px; line-height: 36px; letter-spacing: -0.02em; }
 .phone h1.title { font-size: var(--t-xl); line-height: 28px; letter-spacing: -0.01em; }
-.number + .acts { margin-top: var(--s-2); }
+form.body { width: 100%; }
+.middle { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 100%; }
+.setup[data-dialog] .doneSlot { min-height: 64px; }
+.setup[data-dialog] .done { margin: 0; }
+.setup[data-dialog] .middle { min-height: clamp(0px, 100dvh - 440px, 420px); justify-content: flex-end; }
+.setup[data-dialog] .hintSlot { min-height: 0; }
 .lead { margin: var(--s-3) 0 0; max-width: 40ch; font: 400 var(--t-lg)/24px var(--ui); color: var(--text-2); text-wrap: pretty; }
 .acts { margin-top: var(--s-5); display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s-2); max-width: 100%; }
-.acts button, .foot button, .number button { white-space: normal; height: auto; min-height: 44px; padding-block: var(--s-2); }
+.acts button, .foot button { white-space: normal; height: auto; min-height: 44px; padding-block: var(--s-2); }
 
 .done { list-style: none; margin: 0 0 var(--s-5); padding: 0; display: grid; gap: var(--s-1); justify-items: center; font: 400 var(--t-body)/20px var(--ui); color: var(--text-3); }
 .done li { display: flex; align-items: center; gap: var(--s-2); animation: fold var(--move) 400ms var(--ease) backwards; }
@@ -25,7 +30,6 @@ h1.title { font-size: 30px; line-height: 36px; letter-spacing: -0.02em; }
 @keyframes fold { from { opacity: 0; translate: 0 8px; } }
 
 .code { margin: var(--s-5) 0 0; display: grid; justify-items: center; gap: var(--s-3); max-width: 100%; }
-.qr { width: 176px; height: 176px; display: grid; place-items: center; border-radius: var(--r-md); border: 1.5px dashed var(--ring); color: var(--text-3); }
 .code figcaption { display: grid; gap: var(--s-1); min-width: 0; }
 .code figcaption b { font: 600 var(--t-body)/20px var(--ui); }
 .code figcaption span { font: 400 var(--t-body)/20px var(--ui); color: var(--text-3); user-select: all; }
@@ -36,7 +40,13 @@ h1.title { font-size: 30px; line-height: 36px; letter-spacing: -0.02em; }
 .number input:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .number input[aria-invalid=true] { box-shadow: inset 0 0 0 1.5px var(--orange); }
 .problem { font: 400 var(--t-body)/20px var(--ui); color: var(--orange-text); }
-.who { margin-bottom: var(--s-3); font: 400 var(--t-body)/20px var(--ui); color: var(--text-3); }
+.asking { list-style: none; margin: 0; padding: 0; width: 100%; display: grid; gap: var(--s-1); justify-items: center; font: 400 var(--t-body)/20px var(--ui); color: var(--text-3); }
+.asking li { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--s-1) var(--s-2); min-width: 0; }
+.asking[data-several] { max-width: 360px; justify-items: stretch; margin-top: var(--s-2); }
+.asking[data-several] li { flex-wrap: nowrap; justify-content: space-between; text-align: left; padding: var(--s-1) var(--s-1) var(--s-1) var(--s-3); border-radius: var(--r-md); background: var(--fill); color: var(--text-2); }
+.asking[data-several] span { min-width: 0; overflow-wrap: anywhere; }
+.asking[data-several] button { flex: none; }
+.number button { min-height: 44px; }
 
 .hintSlot { width: 100%; min-height: 60px; margin-top: var(--s-4); }
 .hint { max-width: 40ch; margin: 0 auto; font: 400 var(--t-body)/20px var(--ui); color: var(--text-2); animation: fade var(--move) var(--ease) backwards; }
@@ -61,3 +71,4 @@ h1.title { font-size: 30px; line-height: 36px; letter-spacing: -0.02em; }
   .out { display: none; }
   .tick path { animation: none; }
 }
+.late { animation: fade 150ms 600ms var(--ease) backwards; }
