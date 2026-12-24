@@ -140,3 +140,11 @@ test('every voice setting can be changed from the app, and emptying one brings b
 test('voice is off where Kage does not run on a Mac, so the app shows no call button', () => {
   assert.equal((setup(undefined, undefined, 'linux').s.read() as { talk: { on: boolean } }).talk.on, false)
 })
+
+test('the settings say whether nobody has used this Kage yet', () => {
+  const t = setup()
+  const read = (fresh?: () => boolean) => appSettings({ envFile: join(t.dir, 'env'), profile: t.profile, running: () => ({ version: 1 }), runner: () => ({ state: 'unchecked' }), away: () => ({ on: false }), ...fresh && { fresh } }).read().fresh
+  assert.equal(read(() => true), true)
+  assert.equal(read(() => false), false)
+  assert.equal(read(), false)
+})

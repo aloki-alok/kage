@@ -12,6 +12,7 @@ type Deps = {
   runner: () => { state: string; cause?: string }
   away: () => { on: boolean; until?: number }
   platform?: NodeJS.Platform
+  fresh?: () => boolean
 }
 type Talk = NonNullable<Config['talk']>
 type Applies = 'now' | 'when Kage is quiet'
@@ -62,6 +63,7 @@ export function appSettings(d: Deps) {
         talk: talkView(config.talk ?? {}, (d.platform ?? process.platform) === 'darwin'),
         away: d.away(),
         claude: { signedIn, ...run.cause && { problem: run.cause } },
+        fresh: d.fresh?.() ?? false,
         profile: (Object.keys(FACTS) as FactKey[]).flatMap(key => facts[key] ? [{ key, label: FACTS[key], value: facts[key].value, source: facts[key].source }] : []),
         waiting,
         options: optionRows({ config, secrets }),

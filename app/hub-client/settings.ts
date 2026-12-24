@@ -14,6 +14,7 @@ export type SettingsView = {
   notifications: boolean;
   gmailWatch: boolean;
   signedIn: boolean | null;
+  fresh: boolean;
   facts: Fact[];
   talk: { on: boolean; voice: TalkVoice; host: string; language: string; folder: string; model: string; perHour: number; keepWarm: number };
   away: { on: boolean; until?: number };
@@ -53,6 +54,7 @@ export function readSettings(body: unknown): SettingsView {
     notifications: b.notifications !== false,
     gmailWatch: b.gmailWatch === true,
     signedIn: typeof claude.signedIn === 'boolean' ? claude.signedIn : null,
+    fresh: b.fresh === true,
     talk: talkOf(b.talk),
     facts: Array.isArray(b.profile) ? b.profile.flatMap(factOf) : [],
     away: isObject(b.away) && b.away.on === true ? { on: true, ...(typeof b.away.until === 'number' ? { until: b.away.until } : {}) } : { on: false },
