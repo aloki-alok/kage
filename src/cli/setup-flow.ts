@@ -178,8 +178,11 @@ async function startWithoutSlack(nameIs: string) {
   const r = sh(['start'])
   if (!r.ok) stop(r.out.split('\n').filter(Boolean).pop() ?? 'Could not start.')
   const dir = dirname(envFilePath()), until = Date.now() + Number(process.env.KAGE_SETUP_WAIT ?? 90) * 1000
-  while (!connected(dir, 'local') && Date.now() < until) await new Promise(res => setTimeout(res, 250))
-  if (!connected(dir, 'local')) stop('I did not start. Run kage doctor: it names the fix for each problem.')
+  const up = () => ['local', 'refused', 'connected'].find(state => connected(dir, state))
+  while (!up() && Date.now() < until) await new Promise(res => setTimeout(res, 250))
+  const state = up()
+  if (!state) stop('I did not start. Run kage doctor: it names the fix for each problem.')
+  if (state === 'connected') return done('I am running, with the Slack you saved before.')
   done('I am running. Open the app to talk to me: kage app')
   out(`     ${v.dim('To add Slack later, run kage setup again, or connect it in the app.')}`)
   out()
