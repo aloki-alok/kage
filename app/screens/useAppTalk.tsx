@@ -13,6 +13,7 @@ export function useAppTalk({ talk, settings, sidebar }: AppData, { visible, show
   const phone = usePhone();
   const { docked, floating } = useTalkDock(talk, {
     phone,
+    mark: phone ? settings.view.kageName : undefined,
     options: <TalkOptions settings={settings} onAll={openVoice} />,
     name: phone ? shownName(settings.view.kageName, true) : sidebar?.pinned.title ?? settings.view.kageName,
     chat: visible && sidebar ? chatKeyOf(visible, sidebar.known) : undefined,

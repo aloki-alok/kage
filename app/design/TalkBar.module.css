@@ -57,3 +57,4 @@
 .type { min-width: 44px; height: 44px; padding: 0 var(--s-2); border: 0; border-radius: var(--r-sm); background: none; color: var(--text-2); font: 500 var(--t-body)/20px var(--ui); }
 .type:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .bar[data-compact] > .lead > .word { flex: none; }
+.bar[data-compact] > .lead > .word { margin-right: -4px; }

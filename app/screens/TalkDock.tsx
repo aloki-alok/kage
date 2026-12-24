@@ -8,7 +8,7 @@ import { accentOf } from './chat-look.ts';
 import type { Talk } from './useTalk.ts';
 import styles from './App.module.css';
 
-type Dock = { name: string; phone: boolean; chat?: string | undefined; archived: readonly string[]; mustEnd: boolean; onBack: (key: string) => void; options: ReactNode };
+type Dock = { name: string; mark?: string | undefined; phone: boolean; chat?: string | undefined; archived: readonly string[]; mustEnd: boolean; onBack: (key: string) => void; options: ReactNode };
 type Shown = { view: NonNullable<Talk['view']>; key: string; place: string };
 
 function useTalkKeys({ view, mute, end }: Talk) {
@@ -48,7 +48,7 @@ function useLinger(talk: Talk): Shown & { leaving: boolean } | undefined {
   return last.current && { ...last.current, leaving: gone };
 }
 
-export function useTalkDock(talk: Talk, { name, phone, chat, archived, mustEnd, onBack, options }: Dock): { docked: ReactNode; floating: ReactNode } {
+export function useTalkDock(talk: Talk, { name, mark, phone, chat, archived, mustEnd, onBack, options }: Dock): { docked: ReactNode; floating: ReactNode } {
   const { end, endFor } = talk, gone = talk.key !== undefined && archived.includes(talk.key), [whole, setWhole] = useState(false), spot = useRef<DOMRect>(undefined), shown = useLinger(talk);
   const [corner, setCorner] = useState<Corner>(() => { const saved = readPref(CORNER_PREF); return isCorner(saved) ? saved : 'bottom-right'; });
   useTalkKeys(talk);
@@ -59,7 +59,7 @@ export function useTalkDock(talk: Talk, { name, phone, chat, archived, mustEnd, 
   if (!shown) return { docked: why, floating: undefined };
   const here = shown.key === chat, accent = accentOf(shown.key);
   const bar = (
-    <TalkBar {...shown.view} name={phone ? name : name.toLowerCase()} compact={phone} onType={here && phone ? typeHere : undefined} level={talk.level} leaving={shown.leaving} onMute={talk.mute} onEnd={() => thenType(end)} whole={whole} onWhole={setWhole}
+    <TalkBar {...shown.view} name={phone ? name : name.toLowerCase()} mark={mark ?? name.toLowerCase()} compact={phone} onType={here && phone ? typeHere : undefined} level={talk.level} leaving={shown.leaving} onMute={talk.mute} onEnd={() => thenType(end)} whole={whole} onWhole={setWhole}
       options={options} {...(!here && { place: shown.place, onBack: () => thenType(() => onBack(shown.key)) })} />
   );
   if (here) return { docked: <>{why}<TalkDocked accent={accent} last={spot}>{bar}</TalkDocked></>, floating: undefined };

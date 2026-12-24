@@ -41,7 +41,8 @@
   .send::after, .talk::after, .stop::after { content: ''; position: absolute; inset: min(0px, (100% - 44px) / 2); }
 }
 @media (max-width: 719px), (pointer: coarse) and (max-height: 500px) {
-  .box { interpolate-size: allow-keywords; height: auto; transition: height var(--spring-ms) var(--spring), opacity 180ms var(--ease), box-shadow 150ms var(--ease); }
-  :global(:has(> [data-talk-bar]:not([data-leaving]))) ~ .box:not(:focus-within):has(textarea:placeholder-shown):not(:has(.chips)) { height: 0; min-height: 0; padding-block: 0; overflow: hidden; opacity: 0; box-shadow: none; pointer-events: none; }
+  .box { transition: opacity 120ms var(--ease) 80ms, box-shadow 150ms var(--ease); }
+  :global(:has(> [data-compact])) ~ .box { margin-top: var(--s-2); }
+  :global(:has(> [data-compact])) ~ .box:not(:focus-within):has(textarea:placeholder-shown):not(:has(.chips)) { display: grid; align-content: center; height: 56px; margin-top: -56px; }
+  :global(:has(> [data-compact]:not([data-leaving]))) ~ .box:not(:focus-within):has(textarea:placeholder-shown):not(:has(.chips)) { opacity: 0; box-shadow: none; pointer-events: none; transition-delay: 0ms; }
 }
-@media (prefers-reduced-motion: reduce) { .box { transition: opacity 150ms; } }
