@@ -12,12 +12,13 @@ import { DownState } from '../design/DownState.tsx';
 import { copyText } from '../host/prefs.ts';
 import { fetchHealth, type Health, type Runner } from '../hub-client/health.ts';
 import { openLive } from '../hub-client/live.ts';
-import { MAIN_ROW, chatKeyOf, nextWait, readSidebar, rowId, waitRow, waitsOf, type Sidebar, type Wait } from '../hub-client/sidebar.ts';
+import { MAIN_ROW, chatKeyOf, nextWait, readSidebar, rowId, waitRow, type Sidebar, type Wait } from '../hub-client/sidebar.ts';
 import type { Note } from '../hub-client/chat.ts';
 import { sideParts } from './SidebarNav.tsx';
 import { ChatScreen } from './ChatScreen.tsx';
 import { Palette } from './Palette.tsx';
 import { useInbox } from './useInbox.ts';
+import { useAnswered } from './useWaits.ts';
 import { Connectors } from './Connectors.tsx';
 import { FirstRun } from './FirstRun.tsx';
 import { useManage } from './useManage.ts';
@@ -150,7 +151,7 @@ function useHealth() {
   return { health, checking, trouble, check, onTrouble, onFine, retry, attempt };
 }
 
-function useKeyboardNav(raw: Sidebar | undefined, cards: AppCard[], row: SideRow | undefined, open: (row: SideRow) => void, openPalette: () => void, newChat: () => void) {
+function useKeyboardNav(waits: readonly Wait[], row: SideRow | undefined, open: (row: SideRow) => void, openPalette: () => void, newChat: () => void) {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.altKey || document.querySelector('[role="dialog"]')) return;
@@ -164,14 +165,14 @@ function useKeyboardNav(raw: Sidebar | undefined, cards: AppCard[], row: SideRow
         openPalette();
         return;
       }
-      if (!(event.metaKey && event.key.toLowerCase() === 'j') || event.shiftKey || !raw) return;
+      if (!(event.metaKey && event.key.toLowerCase() === 'j') || event.shiftKey) return;
       event.preventDefault();
-      const target = waitRow(nextWait(waitsOf(raw, raw.needs, cards), row ? rowId(row) : undefined));
+      const target = waitRow(nextWait(waits, row ? rowId(row) : undefined));
       if (target) open(target);
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [raw, cards, row, open, openPalette, newChat]);
+  }, [waits, row, open, openPalette, newChat]);
 }
 
 function useSettingsShortcut(openSettings: () => void) {
@@ -232,10 +233,9 @@ function usePage() {
 export function App() {
   const settings = useSettings(), { health, checking, trouble, check, onTrouble, onFine, retry, attempt } = useHealth();
   const { sidebar: raw, orders, complete } = useLiveSidebar(health?.kind === 'ready', attempt, onTrouble, onFine);
-  const { cards: inboxCards, notes, names, answered } = useInbox(health?.kind === 'ready');
+  const { cards: inboxCards, notes, names } = useInbox(health?.kind === 'ready');
   const runner = health?.kind === 'ready' ? health.runner : UNKNOWN;
-  const cards = inboxCards ?? [];
-  const waits = raw ? waitsOf(raw, raw.needs, cards) : [];
+  const { cards, asks, waits } = useAnswered(raw, inboxCards);
   const sidebar = raw;
   const { view, setView, section, setSection, openSettings } = usePage();
   const ready = health?.kind === 'ready';
@@ -261,7 +261,7 @@ export function App() {
     if (welcome === 'preview') history.replaceState(null, '', location.pathname);
     if (key) open({ kind: 'chat', key, opening: true, title: 'Private chat', connector: 'mac', mark: held ? 'held' : 'queued', meta: '' });
   }
-  useKeyboardNav(raw, cards, row, open, () => setPaletteOpen(true), newChat);
+  useKeyboardNav(waits, row, open, () => setPaletteOpen(true), newChat);
   useChatOpener(sidebar, waits, target => {
     setWelcome('closed');
     open(target);
@@ -280,7 +280,7 @@ export function App() {
   if (showWelcome) return <FirstRun initial={welcome === 'preview' ? undefined : settings.view} preview={welcome === 'preview'} review={welcome === 'review'} onDone={closeWelcome} />;
   if (ready && view === 'connectors') return <Connectors side={side} talkBar={talkBar} settings={settings} />;
   if (ready && view === 'settings') return <Settings section={section} onSection={setSection} talkUsed={talk.view?.used} side={side} talkBar={talkBar} settings={settings} runner={runner} checking={checking} onCheck={check} onWelcome={setWelcome} />;
-  if (row && sidebar) return <ChatScreen onStarted={retry} side={side} manage={manage} row={row} sidebar={sidebar} asks={raw?.needs ?? []} cards={cards} notes={notes ?? []} names={names} onOpen={open} onAnswered={answered} onConnectors={() => setView('connectors')} runnerFix={runner.state === 'failing' ? runner.fix : undefined} hubOffline={hubOffline} talkBar={talkBar} onTalk={settings.view.talk.on && !talk.view ? talk.start : undefined} />;
+  if (row && sidebar) return <ChatScreen onStarted={retry} side={side} manage={manage} row={row} sidebar={sidebar} asks={asks} cards={cards} notes={notes ?? []} names={names} onOpen={open} onConnectors={() => setView('connectors')} runnerFix={runner.state === 'failing' ? runner.fix : undefined} hubOffline={hubOffline} talkBar={talkBar} onTalk={settings.view.talk.on && !talk.view ? talk.start : undefined} />;
   return (
     <Shell side={side} composer={talkBar}>
       <Body health={health} trouble={trouble} checking={checking} onRetry={retry} />
