@@ -263,7 +263,7 @@ export type ActResult = { ok: true; text?: string; key?: string; held?: true } |
 
 const BY_STATUS: Record<number, string> = {
   401: SIGNED_OUT,
-  403: 'Open Kage with kage app and try there.',
+  403: 'Open the Kage app on this computer and try there.',
   413: 'That message is too long. Shorten it and send again.',
   503: NOT_RUNNING,
 };

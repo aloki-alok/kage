@@ -68,7 +68,7 @@ test('connector rows give the setup step and only the names of missing settings'
 describe('kage doctor names a connector left half set up', () => {
   test('a connector with some of its settings and not all fails with its one step, and one never set up or turned off says nothing', () => {
     const s = settings({ connectors: { github: { login: 'me' }, email: { address: 'k@x.io' }, whatsapp: { on: false } } }, { voiceToken: 'v' })
-    assert.deepEqual(halfSetLines(connectorStates(s)), [
+    assert.deepEqual(halfSetLines(connectorStates(s)).map(({ kind, text }) => ({ kind, text })), [
       { kind: 'fail', text: 'github is half set up: run kage connector on github' },
       { kind: 'fail', text: 'email is half set up: needs connectors.email.queue and connectors.email.ownerEmail: run kage connector on email in a terminal to be asked (docs/settings.md, "Email")' },
     ])

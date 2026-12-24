@@ -13,8 +13,8 @@ import { askSocket } from '../runtime/hub-client.ts'
 import { appToken, readOwnerKey } from '../runtime/owner-key.ts'
 import { DIR, HUB_LOG, SOCK, notRunning, settings } from './home.ts'
 
-const die = (msg: string): never => { console.error(msg); process.exit(1) }
 const mode = process.argv[2] || 'open'
+const die = (msg: string, inMacApp = msg): never => { console.error(mode === 'url' ? inMacApp : msg); process.exit(1) }
 if (!['open', 'url', 'stop', 'serve'].includes(mode)) die('Usage: kage app [stop]')
 
 const HERE = fileURLToPath(import.meta.url)
@@ -24,9 +24,11 @@ const DIST = join(APP, 'dist')
 const LOG = join(DIR, 'app.log')
 const PORT = settings().config.app?.port ?? APP_PORT
 const BASE = `http://127.0.0.1:${PORT}`
-const KEY = readOwnerKey(DIR) || die('Kage could not read its owner key. Run kage app in your own terminal, not from a Kage session.')
+const KEY = readOwnerKey(DIR) || die('Kage could not read its owner key. Run kage app in your own terminal, not from a Kage session.', 'Kage could not read its key on this computer. Restart the computer, then open Kage again.')
 const FROM_OWNER = { authorization: `Bearer ${appToken(KEY)}` }
 const PORT_TAKEN = `Another program holds port ${PORT}. Run kage config set app.port <a free port>, then kage app again.`
+const PORT_TAKEN_IN_APP = `Another program uses port ${PORT}, which Kage needs. Quit that program, then press Try again.`
+const portTaken = () => die(PORT_TAKEN, PORT_TAKEN_IN_APP)
 
 const refused = (e: unknown) => (e as { cause?: { code?: string } }).cause?.code === 'ECONNREFUSED'
 
@@ -57,12 +59,12 @@ async function endOldBridge() {
 
 async function startBridge() {
   const log = openSync(LOG, 'a', 0o600)
-  spawn(process.execPath, [...process.execArgv, HERE, 'serve'], { detached: true, stdio: ['ignore', log, log], env: ownEnv('PATH', 'HOME', 'KAGE_ENV', 'USER', 'LANG', 'TMPDIR', 'SSH_AUTH_SOCK') }).unref()
+  spawn(process.execPath, [...process.execArgv, HERE, 'serve'], { detached: true, stdio: ['ignore', log, log], env: ownEnv('PATH', 'HOME', 'KAGE_ENV', 'USER', 'LANG', 'TMPDIR', 'SSH_AUTH_SOCK', 'CLAUDE_CONFIG_DIR') }).unref()
   for (let tries = 0; tries < 30; tries++) {
     await sleep(100)
     if ((await whoHoldsPort()) === 'bridge') return
   }
-  die(`The app did not start. Its log is ${LOG}.`)
+  die(`The app did not start. Its log is ${LOG}.`, 'Kage did not start. Press Try again.')
 }
 
 const hubAnswers = () => askSocket(SOCK, { type: 'board' }, 2_000).then(() => true, () => false)
@@ -71,12 +73,15 @@ async function startHub() {
   if (await hubAnswers()) return
   const service = join(ROOT, 'service.sh')
   const env = { ...ownEnv('HOME', 'KAGE_ENV', 'XDG_CONFIG_HOME'), PATH: `${dirname(process.execPath)}:${process.env.PATH ?? '/usr/bin:/bin'}` }
-  if (spawnSync(service, ['installed'], { env, stdio: 'ignore' }).status !== 0) notRunning()
+  if (spawnSync(service, ['installed'], { env, stdio: 'ignore' }).status !== 0) {
+    if (mode === 'url') die('', 'Kage is not set up to run on this computer yet.')
+    notRunning()
+  }
   spawnSync(service, ['start'], { env, stdio: 'ignore', timeout: 15_000 })
   for (const until = Date.now() + 30_000; Date.now() < until; await sleep(200)) {
     if (await hubAnswers()) return
   }
-  die(`Kage did not start. Its log is ${HUB_LOG}.`)
+  die(`Kage did not start. Its log is ${HUB_LOG}.`, 'Kage did not start. Press Try again.')
 }
 
 function buildStep(args: string[]) {
@@ -87,14 +92,14 @@ function buildStep(args: string[]) {
 async function signedInUrl() {
   await startHub()
   const built = ensureAppBuilt(APP, buildStep)
-  if ('failed' in built) die(`I could not build the app page: ${built.failed}. Its output is above.`)
-  if (!existsSync(join(DIST, 'index.html'))) die('The app page is missing from this install. Run the install line again, then kage app.')
+  if ('failed' in built) die(`I could not build the app page: ${built.failed}. Its output is above.`, 'Kage could not build its screen. Install the newest Kage app.')
+  if (!existsSync(join(DIST, 'index.html'))) die('The app page is missing from this install. Run the install line again, then kage app.', 'This copy of Kage is missing its screen. Install the newest Kage app.')
   const found = await whoHoldsPort(), holder = found === 'old bridge' ? await endOldBridge() : found
-  if (holder === 'other') die(PORT_TAKEN)
+  if (holder === 'other') portTaken()
   if (holder === 'nobody') await startBridge()
   const minted = await reach('POST', '/mint', FROM_OWNER)
-  if (typeof minted !== 'string' && minted.status === 401) die(`The app on port ${PORT} was started with an older owner key. End it (lsof -ti :${PORT} gives its process id), then run kage app again.`)
-  if (typeof minted === 'string' || !minted.ok) return die(`The app answered ${said(minted)}. Its log is ${LOG}.`)
+  if (typeof minted !== 'string' && minted.status === 401) die(`The app on port ${PORT} was started with an older owner key. End it (lsof -ti :${PORT} gives its process id), then run kage app again.`, 'An older copy of Kage is still running. Restart this computer, then open Kage.')
+  if (typeof minted === 'string' || !minted.ok) return die(`The app answered ${said(minted)}. Its log is ${LOG}.`, 'Kage did not answer as expected. Press Try again.')
   return ((await minted.json()) as { url: string }).url
 }
 
@@ -113,7 +118,7 @@ async function open() {
 async function stop() {
   const holder = await whoHoldsPort()
   if (holder === 'nobody') return console.log('The app is not open.')
-  if (holder === 'other') die(PORT_TAKEN)
+  if (holder === 'other') portTaken()
   const stopped = await reach('POST', '/stop', FROM_OWNER)
   if (typeof stopped === 'string' || !stopped.ok) die(`The app did not stop (it answered ${said(stopped)}). End it with lsof -ti :${PORT}, then kill.`)
   console.log('Closed the app.')
@@ -125,7 +130,7 @@ function talkSettings() {
 }
 
 function serve() {
-  const bridge = appBridge({ port: PORT, sock: SOCK, ownerKey: KEY, dist: DIST, code: codeOf(HERE), files: join(DIR, 'files'), onStop: quit, run: appRunner({ command: join(ROOT, 'setup.sh'), env: { ...ownEnv('HOME', 'KAGE_ENV', 'USER', 'LANG', 'TMPDIR', 'SSH_AUTH_SOCK', 'XDG_CONFIG_HOME'), PATH: `${dirname(process.execPath)}:${process.env.PATH ?? '/usr/bin:/bin'}` } }), talk: { room: join(DIR, 'talk'), settings: talkSettings } })
+  const bridge = appBridge({ port: PORT, sock: SOCK, ownerKey: KEY, dist: DIST, code: codeOf(HERE), files: join(DIR, 'files'), onStop: quit, run: appRunner({ command: join(ROOT, 'setup.sh'), env: { ...ownEnv('HOME', 'KAGE_ENV', 'USER', 'LANG', 'TMPDIR', 'SSH_AUTH_SOCK', 'XDG_CONFIG_HOME', 'CLAUDE_CONFIG_DIR'), PATH: `${dirname(process.execPath)}:${process.env.PATH ?? '/usr/bin:/bin'}:${process.env.HOME}/.local/bin:/opt/homebrew/bin:/usr/local/bin` } }), talk: { room: join(DIR, 'talk'), settings: talkSettings } })
   process.once('SIGTERM', quit)
   process.once('SIGINT', quit)
   function quit() { bridge.close(); process.exit(0) }

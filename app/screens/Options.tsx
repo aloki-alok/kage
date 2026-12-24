@@ -6,7 +6,8 @@ import { Select } from '../design/Select.tsx';
 import { Switch } from '../design/Switch.tsx';
 import { TextArea, TextField } from '../design/TextField.tsx';
 import { saveOption, startingValue, type OptionRow } from '../hub-client/options.ts';
-import { runKage, type AppRun, type Ran } from '../hub-client/run.ts';
+import { runKage, type AppReport, type AppRun } from '../hub-client/run.ts';
+import { RunReport } from './RunReport.tsx';
 import styles from './Options.module.css';
 
 type RowProps = { option: OptionRow; onSaved: () => void };
@@ -76,11 +77,11 @@ export function OptionGroup({ title, note, options, onSaved }: { title?: string;
 }
 
 export function RunRow({ run, label, description, action, onDone }: { run: AppRun; label: string; description: string; action: string; onDone?: () => void }) {
-  const [busy, setBusy] = useState(false), [ran, setRan] = useState<Ran>();
-  const go = async () => { setBusy(true); setRan(undefined); setRan(await runKage(run)); setBusy(false); onDone?.(); };
+  const [busy, setBusy] = useState(false), [report, setReport] = useState<AppReport>();
+  const go = async (next: AppRun) => { setBusy(true); setReport(undefined); setReport(await runKage(next)); setBusy(false); onDone?.(); };
   return (
-    <FormRow label={label} description={description} below={ran && <div className={ran.ok ? styles.said : styles.bad} role={ran.ok ? 'status' : 'alert'}>{ran.lines.map((l, i) => <span key={i}>{l}</span>)}</div>}>
-      <Button size="small" busy={busy} onClick={() => void go()}>{action}</Button>
+    <FormRow label={label} description={description} below={report && <RunReport report={report} onRun={next => void go(next)} />}>
+      <Button size="small" busy={busy} onClick={() => void go(run)}>{action}</Button>
     </FormRow>
   );
 }

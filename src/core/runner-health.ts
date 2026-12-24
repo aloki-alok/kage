@@ -1,13 +1,13 @@
 import { oneLine } from './text.ts'
 
-const FIXES = {
+export const RUNNER_FIXES = {
   'start-failed': 'Run kage doctor and do the fix it names. The next message tries again.',
   crashed: 'Run kage doctor and do the fix it names. The next message tries again.',
   'signed-out': 'Claude Code is signed out. Run claude in a terminal on this computer, sign in with /login, then send the message again.',
   account: 'Your Claude account needs attention, such as billing or verification. Fix it at claude.ai, then send the message again.',
   model: 'Kage asked for a model this account cannot use. Run kage doctor, or pick another model in Kage settings.',
 } as const
-type RunnerCause = keyof typeof FIXES
+type RunnerCause = keyof typeof RUNNER_FIXES
 
 const ERROR_CAUSES: Record<string, RunnerCause> = {
   authentication_failed: 'signed-out', oauth_org_not_allowed: 'signed-out', cloud_credential_error: 'signed-out',
@@ -36,7 +36,7 @@ function causeOf(e: Exclude<RunnerEvent, { kind: 'answered' }>): { cause: Runner
 export function afterRun(h: RunnerHealth, e: RunnerEvent): RunnerHealth {
   if (e.kind === 'answered') return { state: 'ready', at: e.at }
   const { cause, detail } = causeOf(e)
-  return { state: 'failing', since: h.state === 'failing' ? h.since : e.at, at: e.at, cause, fix: FIXES[cause], ...(detail && { detail }) }
+  return { state: 'failing', since: h.state === 'failing' ? h.since : e.at, at: e.at, cause, fix: RUNNER_FIXES[cause], ...(detail && { detail }) }
 }
 
 export function runnerRecord(via: 'sdk' | 'panes') {

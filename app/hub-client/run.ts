@@ -1,15 +1,32 @@
-import type { AppRun } from '../../src/core/app-contract.ts';
+import type { AppFix, AppProblem, AppReport, AppRun } from '../../src/core/app-contract.ts';
 import { postJson } from './fetch.ts';
 import { APP_GONE, SIGNED_OUT } from './words.ts';
 
-export type { AppRun };
-export type Ran = { ok: boolean; lines: string[] };
+export type { AppFix, AppProblem, AppReport, AppRun };
 
-export async function runKage(run: AppRun): Promise<Ran> {
+const COULD_NOT = 'Kage could not do that. Try again.';
+const record = (x: unknown) => typeof x === 'object' && x !== null ? x as Record<string, unknown> : {};
+const texts = (x: unknown) => Array.isArray(x) ? x.filter((l): l is string => typeof l === 'string') : [];
+const failed = (summary: string): AppReport => ({ ok: false, summary, fine: [], problems: [] });
+
+function fixOf(raw: unknown): AppFix | undefined {
+  const { run, url, label } = record(raw);
+  if (typeof run === 'string') return { run: run as AppRun };
+  return typeof url === 'string' && url.startsWith('https://') && typeof label === 'string' ? { url, label } : undefined;
+}
+
+function problemOf(raw: unknown): AppProblem | undefined {
+  const { say, tone, details, fix: asked } = record(raw), fix = fixOf(asked);
+  if (typeof say !== 'string') return undefined;
+  return { say, tone: tone === 'todo' ? 'todo' : 'bad', ...fix && { fix }, ...typeof details === 'string' && { details } };
+}
+
+export async function runKage(run: AppRun): Promise<AppReport> {
   const got = await postJson(`/api/run/${run}`, {});
-  if (got.status === 'closed') return { ok: false, lines: [APP_GONE] };
-  if (got.status === 401) return { ok: false, lines: [SIGNED_OUT] };
-  const body = typeof got.body === 'object' && got.body !== null ? got.body as { ok?: unknown; lines?: unknown } : {};
-  const lines = Array.isArray(body.lines) ? body.lines.filter((l): l is string => typeof l === 'string') : [];
-  return { ok: got.status === 200 && body.ok === true, lines: lines.length ? lines : [got.status === 200 ? 'Done.' : 'Kage could not do that. Try again.'] };
+  if (got.status === 'closed') return failed(APP_GONE);
+  if (got.status === 401) return failed(SIGNED_OUT);
+  const body = record(got.body);
+  if (got.status !== 200 || typeof body.summary !== 'string') return failed(COULD_NOT);
+  const problems = Array.isArray(body.problems) ? body.problems.map(problemOf).filter(p => p !== undefined) : [];
+  return { ok: body.ok === true, summary: body.summary, fine: texts(body.fine), problems };
 }

@@ -112,7 +112,7 @@ test('with no client id for a provider, connect says so in plain words and opens
   const p = await fakeProvider(t, () => GOOGLE)
   const s = setup(p.base, {})
   const r = s.flow.start('google', REDIRECT)
-  assert.deepEqual(r, { refused: 'Kage has no Google sign-in app on this Mac yet. Add your own app in oauth-apps.json, or wait for the Kage app.' })
+  assert.deepEqual(r, { refused: 'Kage has no Google sign-in app on this Mac yet, so it cannot connect Google.' })
 })
 
 test('only a loopback redirect from the app bridge is accepted', async t => {

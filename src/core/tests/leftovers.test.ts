@@ -29,7 +29,7 @@ test('a container the restart policy restarted within the hour is crash-looping,
 
 test('each finding is a note with the PID or name, the numbers and the command that stops it', () => {
   const lines = leftoverLines([proc({ pid: 77, cpu: 112, ageSec: 38 * 3600, cwdGone: true, command: 'node --test core/tests/x.test.ts' })], [box({ engine: 'podman', name: 'db', restarts: 9, startedSec: 40 })], [])
-  assert.deepEqual(lines, [
+  assert.deepEqual(lines.map(({ kind, text }) => ({ kind, text })), [
     { kind: 'note', text: 'leftover process 77 (112% CPU, up 38 h): its folder is gone. node --test core/tests/x.test.ts. Stop it: kill 77' },
     { kind: 'note', text: 'container db restarted 9 times, last within the hour: it looks stuck in a crash loop. Stop it: podman stop db' },
   ])

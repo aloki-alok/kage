@@ -53,6 +53,6 @@ async function saveKey(o: SaverOptions, connector: string, key: string, value: s
 
 export function connectorKeySaver(o: SaverOptions) {
   return async (connector: string, key: string, value: string): Promise<ConnectorKeyResult> => {
-    try { return await saveKey(o, connector, key, value) } catch { return { refused: 'Kage could not save that key. Run kage doctor in a terminal and read what it says.' } }
+    try { return await saveKey(o, connector, key, value) } catch { return { refused: 'Kage could not save that key. Open Settings, then Kage, and press Check.' } }
   }
 }

@@ -27,6 +27,6 @@ export function RunningGroup({ onSaved }: { onSaved: () => void }) {
   );
 }
 
-export const ClaudeToken = ({ options, onSaved }: Props) => <OptionGroup title="Kage's own Claude login" note="In a terminal, claude setup-token prints one while you are signed in as Kage's account." options={pick(options, 'claude')} onSaved={onSaved} />;
+export const ClaudeToken = ({ options, onSaved }: Props) => <OptionGroup title="Kage's own Claude login" note="Only for a separate Claude account for Kage. Leave it empty to use the sign-in on this computer." options={pick(options, 'claude')} onSaved={onSaved} />;
 export const AwayGroup = ({ options, onSaved }: Props) => <OptionGroup title="When you are away" options={pick(options, 'away')} onSaved={onSaved} />;
 export const PrivacyGroup = ({ options, onSaved }: Props) => <OptionGroup title="Privacy and updates" options={pick(options, 'privacy')} onSaved={onSaved} />;

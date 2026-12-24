@@ -29,10 +29,16 @@ export function loginWarning(login: ClaudeLogin, now: number): string | undefine
   if (daysLeft <= WARN_DAYS) return `${whose} ends on ${day(endsAt)}, in ${daysLeft} day${daysLeft === 1 ? '' : 's'}. ${fix}`
 }
 
+function loginApp(login: ClaudeLogin, ended: boolean) {
+  if (login.kind === 'token') return { say: ended ? "Kage's own Claude login has ended. Replace its token under Kage's own Claude login." : "Kage's own Claude login needs a new token soon. Replace it under Kage's own Claude login." }
+  return { say: ended ? 'Claude Code is signed out, so Kage cannot work.' : 'Your Claude sign-in ends soon. Sign in again.', fix: { run: 'claude-sign-in' as const } }
+}
+
 export function loginLine(login: ClaudeLogin, now: number): Line {
   const warning = loginWarning(login, now)
   const endsAt = loginEndsAt(login)
-  if (warning) return { kind: login.kind === 'signed-out' || (endsAt !== undefined && endsAt <= now) ? 'fail' : 'note', text: warning }
+  const ended = login.kind === 'signed-out' || (endsAt !== undefined && endsAt <= now)
+  if (warning) return { kind: ended ? 'fail' : 'note', text: warning, app: loginApp(login, ended) }
   if (endsAt === undefined) return { kind: 'ok', text: 'Claude Code is signed in' }
   return { kind: 'ok', text: `${whoseAndFix(login)[0]} ends on ${day(endsAt)}` }
 }

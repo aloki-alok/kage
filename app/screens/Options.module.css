@@ -3,3 +3,11 @@
 .made { display: flex; align-items: center; gap: var(--s-2); min-width: 0; }
 .made code { flex: 1; min-width: 0; padding: var(--s-2) var(--s-3); border-radius: var(--r-sm); background: var(--well); color: var(--text); font: 400 var(--t-sm)/16px var(--mono); overflow-wrap: anywhere; user-select: all; }
 .start { display: flex; flex-direction: column; align-items: center; gap: var(--s-2); }
+.report { display: flex; flex-direction: column; gap: var(--s-2); min-width: 0; }
+.problems { display: flex; flex-direction: column; gap: var(--s-3); margin: 0; padding: 0; list-style: none; }
+.problem { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-1); }
+.fixes { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+.link { color: var(--text); font: 500 var(--t-body)/20px var(--ui); text-underline-offset: 3px; }
+.fine { font: 400 var(--t-body)/20px var(--ui); color: var(--text-2); overflow-wrap: anywhere; }
+.fine summary { cursor: default; }
+.fine ul { margin: var(--s-1) 0 0; padding-left: var(--s-4); }
