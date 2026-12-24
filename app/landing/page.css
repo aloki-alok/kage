@@ -1,0 +1,10 @@
+@property --bg { syntax: "<color>"; inherits: true; initial-value: #161719; }
+@property --side { syntax: "<color>"; inherits: true; initial-value: #0f1011; }
+@property --text { syntax: "<color>"; inherits: true; initial-value: #ffffff; }
+@property --ink { syntax: "<color>"; inherits: true; initial-value: #f6f1e6; }
+@property --ground { syntax: "<color>"; inherits: true; initial-value: #24373a; }
+html { --rim: rgb(255 255 255 / 0.09); transition: --bg 420ms ease, --side 420ms ease, --text 420ms ease, --ink 420ms ease, --ground 1200ms ease; }
+html { background: var(--ground, #24373a); scroll-padding-top: 88px; -webkit-text-size-adjust: 100%; }
+[data-theme=light] { --bg: #f5f4f0; --side: #eae9e4; --rim: rgb(255 255 255 / 0.7); }
+body { background: transparent; overflow-x: clip; }
+@media (prefers-reduced-motion: reduce) { html { transition: none; } }
