@@ -137,6 +137,29 @@ for (const step of ['off', 'stop'] as const) test(`${step} removes a route to th
   assert.equal(w.truth.stored.made?.[0]?.login, 'a@example.com')
 })
 
+test('a serve that lands on another account records that account', async t => {
+  t.mock.method(console, 'error', () => {})
+  const w = fakeWorld()
+  for (const step of ['start', 'fail hang', 'on', 'switch', 'release'] as const) await play(w, step)
+  assert.deepEqual(w.truth.stored.made?.map(m => m.login), ['a@example.com', 'b@example.com'])
+})
+
+test('without the port, a route under an account Kage never recorded is left alone', async t => {
+  t.mock.method(console, 'error', () => {})
+  const w = fakeWorld()
+  for (const step of ['start', 'on', 'fail removal', 'stop', 'heal', 'switch'] as const) await play(w, step)
+  Object.assign(w.truth.serve.b, { to: PORT, mine: false, name: w.truth.names.b })
+  for (const step of ['fail listen', 'start', 'off', 'stop'] as const) await play(w, step)
+  assert.equal(w.truth.serve.b.to, PORT)
+})
+
+test('while the old account is away Kage checks once a minute, not every few seconds', async t => {
+  t.mock.method(console, 'error', () => {})
+  const w = fakeWorld()
+  for (const step of ['start', 'on', 'switch', 'off'] as const) await play(w, step)
+  assert.equal(w.delay(), 60_000)
+})
+
 test('the warning about a new address goes once a phone is added again', async () => {
   const w = fakeWorld()
   for (const step of ['start', 'on', 'off', 'rename', 'on'] as const) await play(w, step)

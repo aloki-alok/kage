@@ -145,7 +145,7 @@ function fakePorts({ truth, fails }: Facts): World['ports'] {
   }
 }
 
-function fakeSwitchWorld(facts: Facts, timer: (work: () => void) => () => void): World {
+function fakeSwitchWorld(facts: Facts, timer: (work: () => void, ms: number) => () => void): World {
   const { truth, fails } = facts
   return {
     door: fakeDoor(facts),
@@ -166,7 +166,7 @@ function fakeSwitchWorld(facts: Facts, timer: (work: () => void) => () => void):
     },
     route: fakeRoute(facts),
     now: () => truth.now,
-    later: (_ms, work) => timer(work),
+    later: (ms, work) => timer(work, ms),
     retryMs: 3000,
     watchMs: 60_000,
     onMs: 1,
@@ -175,9 +175,10 @@ function fakeSwitchWorld(facts: Facts, timer: (work: () => void) => () => void):
 
 export function fakeWorld(seed?: number) {
   const facts = fakeFacts(seed), { truth, fails, broken, release } = facts
-  let timer: (() => void) | undefined
+  let timer: (() => void) | undefined, delay = 0
 
-  const world = fakeSwitchWorld(facts, work => {
+  const world = fakeSwitchWorld(facts, (work, ms) => {
+    delay = ms
     timer = work
     return () => { if (timer === work) timer = undefined }
   })
@@ -192,6 +193,7 @@ export function fakeWorld(seed?: number) {
   return {
     truth, fails, broken, quiet, unstick, release, mine: facts.mine,
     life: () => life,
+    delay: () => delay,
     heal: () => {
       unstick()
       Object.assign(fails, NOTHING)
