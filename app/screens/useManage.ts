@@ -52,6 +52,12 @@ export function useManage() {
     if (hide) setTimeout(() => setLeaving(set => { const next = new Set(set); next.delete(row.key); return next; }), 4000);
   }, [tell]);
 
+  const rename = useCallback((row: SideRow, typed = '') => {
+    setRenaming(undefined);
+    const title = newTitle(typed, row.typed ?? row.title);
+    if (title) void run(row, 'rename', title);
+  }, [run]);
+
   const verbsFor = useCallback((row: SideRow, archived: boolean): MenuEntry[] => {
     if (!available) return [];
     const offered = manageVerbs(row, archived), verbs = throughDoor ? phoneVerbs(offered) : offered;
@@ -62,21 +68,15 @@ export function useManage() {
         const item: MenuEntry = { label: confirming ? 'Confirm delete for good' : LABEL.delete, onSelect: () => { if (confirming) { setConfirmingDelete(undefined); void run(row, verb); } else setConfirmingDelete(row.key); } };
         return confirming ? [{ kind: 'separator' }, { kind: 'note', text: 'This deletes the chat for good. It cannot be undone.' }, item] : [{ kind: 'separator' }, item];
       }
-      const item: MenuEntry = { label: LABEL[verb], onSelect: () => { setConfirmingDelete(undefined); return verb === 'rename' ? setRenaming(row.key) : void run(row, verb); } };
+      const item: MenuEntry = { label: LABEL[verb], onSelect: () => { setConfirmingDelete(undefined); return verb === 'rename' ? setRenaming(row.key) : void run(row, verb); }, ...(verb === 'rename' && { ask: { title: 'Rename chat', value: row.typed ?? row.title, onDone: (typed: string) => rename(row, typed) } }) };
       return [item];
     }), ...unread];
-  }, [available, confirmingDelete, run]);
+  }, [available, confirmingDelete, run, rename]);
 
   const menuFor = useCallback((row: SideRow, archived: boolean, key: string): MenuEntry[] => {
     const verbs = verbsFor(row, archived);
     return [...lookMenu(key, row.kind === 'main' ? undefined : chatIcon(row, key), () => setMarkTick(t => t + 1)), ...(verbs.length ? [{ kind: 'separator' } as const, ...verbs] : [])];
   }, [verbsFor]);
-
-  const rename = useCallback((row: SideRow, typed = '') => {
-    setRenaming(undefined);
-    const title = newTitle(typed, row.typed ?? row.title);
-    if (title) void run(row, 'rename', title);
-  }, [run]);
 
   return { available, renaming, leaving, toasts, dismiss, menuFor, rename, run };
 }

@@ -9,8 +9,9 @@ import { MenuSheet } from './MenuSheet.tsx';
 import { usePhone } from './phone.ts';
 import styles from './Menu.module.css';
 
+export type MenuAsk = { title: string; value: string; onDone: (typed: string) => void };
 export type MenuEntry =
-  | { kind?: 'item'; label: string; onSelect: () => void; shortcut?: string; disabled?: boolean; checked?: boolean; lead?: ReactNode }
+  | { kind?: 'item'; label: string; onSelect: () => void; ask?: MenuAsk; shortcut?: string; disabled?: boolean; checked?: boolean; lead?: ReactNode }
   | { kind: 'colors'; label: string; value: Accent; onPick: (accent: Accent) => void }
   | { kind: 'icons'; label: string; value: IconName; accent: Accent; onPick: (icon: ChatIcon) => void }
   | { kind: 'separator' }
