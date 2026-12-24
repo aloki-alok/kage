@@ -36,3 +36,21 @@ test('a refusal says why, and an answer that is not a view is not taken for one'
   assert.equal((await lookAtPhones()).ok, false);
   assert.equal((await changePhones('on')).ok, false);
 });
+
+test('a closed app, a lost sign-in and a failed read each say what happened', async () => {
+  globalThis.fetch = async () => { throw new TypeError('no connection') };
+  const closed = await lookAtPhones();
+  answering(401, {});
+  const signedOut = await lookAtPhones();
+  answering(500, {});
+  const failed = await lookAtPhones();
+  assert.deepEqual([closed, signedOut, failed].map(r => r.ok), [false, false, false]);
+  assert.equal(new Set([closed, signedOut, failed].map(r => r.ok ? '' : r.why)).size, 3);
+});
+
+test('a view needs on, phones and a list of who waits', async () => {
+  for (const body of [null, [], { ...VIEW, on: 1 }, { ...VIEW, phones: {} }, { ...VIEW, pairing: null }, { ...VIEW, pairing: { waiting: 0 } }]) {
+    answering(200, body);
+    assert.equal((await lookAtPhones()).ok, false, JSON.stringify(body));
+  }
+});

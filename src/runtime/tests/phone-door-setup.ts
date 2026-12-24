@@ -1,12 +1,10 @@
 import assert from 'node:assert/strict'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { request, type IncomingMessage } from 'node:http'
-import type { Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { appBridge } from '../app-bridge.ts'
 import { appToken } from '../owner-key.ts'
-import { fromTailscale } from '../phone-peer.ts'
 import { call, fakeHub, KEY } from './app-bridge-setup.ts'
 
 export const NAME = 'box.tail1.ts.net'
@@ -47,29 +45,29 @@ function fakeTailscale(dir: string) {
   const bin = join(dir, 'tailscale')
   writeFileSync(bin, STAND_IN)
   chmodSync(bin, 0o755)
-  const rename = (name: string) => writeFileSync(join(dir, 'status'), JSON.stringify({ BackendState: 'Running', Self: { DNSName: `${name}.`, UserID: 7, TailscaleIPs: ['100.64.0.1'] }, User: { 7: { LoginName: LOGIN } } }))
+  const rename = (name: string) => writeFileSync(join(dir, 'status'), JSON.stringify({ BackendState: 'Running', TUN: true, Self: { DNSName: `${name}.`, UserID: 7, TailscaleIPs: ['100.64.0.1'] }, User: { 7: { LoginName: LOGIN } } }))
   rename(NAME)
   writeFileSync(join(dir, 'serve'), '{}')
   const ran = () => existsSync(join(dir, 'ran')) ? readFileSync(join(dir, 'ran'), 'utf8').trim().split('\n') : []
   const served = () => JSON.parse(readFileSync(join(dir, 'serve'), 'utf8')) as { TCP?: Record<string, unknown>; Web?: Record<string, unknown> }
-  return { bin, ran, rename, served, set: (file: 'serve' | 'refuse' | 'slow' | 'hang', text: string) => writeFileSync(join(dir, file), text), unset: (file: 'refuse' | 'hang') => rmSync(join(dir, file)) }
+  return { bin, ran, rename, served, set: (file: 'serve' | 'status' | 'refuse' | 'slow' | 'hang', text: string) => writeFileSync(join(dir, file), text), unset: (file: 'refuse' | 'hang') => rmSync(join(dir, file)) }
 }
 
 type Sent = { cookie?: string; headers?: Record<string, string>; body?: unknown; without?: string[] }
 
-function headersFor(method: string, sent: Sent) {
+export function headersFor(method: string, sent: Sent) {
   const all: Record<string, string> = { host: HOST, 'tailscale-user-login': LOGIN, 'x-forwarded-for': '100.64.0.2', 'user-agent': AGENT, ...method !== 'GET' && { origin: ORIGIN }, ...sent.cookie && { cookie: sent.cookie }, ...sent.headers }
   for (const name of sent.without ?? []) delete all[name]
   return all
 }
 
-async function signIn(port: number) {
+export async function signIn(port: number) {
   const minted = await call(port, 'POST', '/mint', { authorization: `Bearer ${appToken(KEY)}` })
   const url = new URL((JSON.parse(minted.body) as { url: string }).url)
   return String((await call(port, 'GET', url.pathname + url.search)).headers['set-cookie']).split(';')[0]!
 }
 
-async function asked(port: number, cookie: string, verb: string, body: object) {
+export async function asked(port: number, cookie: string, verb: string, body: object) {
   const look = verb === 'look'
   const reply = await call(port, look ? 'GET' : 'POST', look ? '/api/phone' : `/api/phone/${verb}`, { cookie, origin: `http://127.0.0.1:${port}` }, look ? undefined : JSON.stringify(body))
   return { status: reply.status, body: JSON.parse(reply.body) }
@@ -108,14 +106,13 @@ function requests({ at }: Door) {
   return { stream, begin, send }
 }
 
-type World = { phonePort?: number; talk?: Parameters<typeof appBridge>[0]['talk'] }
+type World = { phonePort?: number; watchMs?: number; talk?: Parameters<typeof appBridge>[0]['talk'] }
 
-export async function world(t: Cleanup, { phonePort = 0, talk }: World = {}) {
+export async function world(t: Cleanup, { phonePort = 0, watchMs = 100_000, talk }: World = {}) {
   const { dir, files, dist } = folders()
   const tailscale = fakeTailscale(dir), hub = fakeHub(dir, q => ({ type: q.type, ok: true }))
-  const clock = { now: 1_000_000 }, peers = { real: false }
-  const peer = async (socket: Socket) => peers.real ? fromTailscale(socket) : true
-  const start = () => appBridge({ port: 0, sock: hub.sock, ownerKey: KEY, dist, files, code: 'test-code', now: () => clock.now, eventsEveryMs: 20, beatEveryMs: 20, phone: { port: phonePort, bin: () => tailscale.bin, peer, retryMs: 100 }, ...talk && { talk } })
+  const clock = { now: 1_000_000 }
+  const start = () => appBridge({ port: 0, sock: hub.sock, ownerKey: KEY, dist, files, code: 'test-code', now: () => clock.now, eventsEveryMs: 20, beatEveryMs: 20, phone: { port: phonePort, bin: () => tailscale.bin, retryMs: 100, watchMs }, ...talk && { talk } })
   let bridge = start(), port = await bridge.listening, door = 0
   t.after(() => { bridge.close(); hub.close() })
 
@@ -155,5 +152,5 @@ export async function world(t: Cleanup, { phonePort = 0, talk }: World = {}) {
     door = await bridge.phone ?? 0
     session = await signIn(port)
   }
-  return { dir, hub, clock, tailscale, owner, phone, on, ask, claim, pair, ...requests({ at: () => door }), stop, listen, restart, peers, door: () => door, computer: () => ({ port, session }) }
+  return { dir, hub, clock, tailscale, owner, phone, on, ask, claim, pair, ...requests({ at: () => door }), stop, listen, restart, door: () => door, computer: () => ({ port, session }) }
 }

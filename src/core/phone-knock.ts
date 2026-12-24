@@ -4,11 +4,13 @@ export const PHONE_HTTPS_PORT = 8444
 
 const status = z.looseObject({
   BackendState: z.literal('Running'),
+  TUN: z.boolean().optional(),
   Self: z.looseObject({ DNSName: z.string().min(1), UserID: z.number().optional(), Tags: z.array(z.string()).nullish(), TailscaleIPs: z.array(z.string()).min(1) }),
   User: z.record(z.string(), z.looseObject({ LoginName: z.string() })).nullish(),
 })
 
 const REFUSALS = {
+  'userspace': 'Tailscale on this computer runs in userspace mode, so Kage cannot keep phones safe and leaves them off.',
   'no-tailscale': 'Tailscale is not running and signed in on this computer.',
   'computer-tagged': 'This computer is tagged in Tailscale, so it has no owner. Phones need a computer signed in as you.',
   'computer-no-login': 'Tailscale does not say who this computer belongs to.',
@@ -24,7 +26,7 @@ const REFUSALS = {
 type Reason = keyof typeof REFUSALS
 type Headers = Record<string, string | string[] | undefined>
 
-export function phoneComputer(reported: unknown): { reason: Reason } | { name: string; login: string; addresses: string[] } {
+export function phoneComputer(reported: unknown): { reason: Reason } | { name: string; login: string; addresses: string[]; userspace: boolean } {
   const read = status.safeParse(reported)
   if (!read.success) return { reason: 'no-tailscale' }
   const { Self: self, User: users } = read.data
@@ -32,13 +34,23 @@ export function phoneComputer(reported: unknown): { reason: Reason } | { name: s
   const login = Object.entries(users ?? {}).find(([id]) => Number(id) === self.UserID)?.[1].LoginName
   if (!login) return { reason: 'computer-no-login' }
   if (!/^[\x21-\x7e]+$/.test(login)) return { reason: 'login-not-plain' }
-  return { name: self.DNSName.replace(/\.$/, ''), login, addresses: self.TailscaleIPs }
+  return { name: self.DNSName.replace(/\.$/, ''), login, addresses: self.TailscaleIPs, userspace: read.data.TUN !== true }
 }
+
+export const PHONE_TOLD = {
+  'tailscale-not-ready': { status: 503, error: 'Tailscale on your computer is starting or signed out. Open Tailscale there, then try again.' },
+  'other-account': { status: 403, error: 'This phone uses a different Tailscale account.' },
+  'phones-off': { status: 503, error: 'Phones are off on your computer. Turn them on in Kage there.' },
+  'list-damaged': { status: 503, error: 'Kage cannot read its list of phones. Check Kage on your computer.' },
+} as const
+
+export const whyNot = (reason: Reason) => REFUSALS[reason]
 
 const refused = (reason: Reason) => ({ ok: false as const, reason, status: reason === 'wrong-host' ? 421 : 403, why: REFUSALS[reason] })
 
 export function knock(request: { method: string | undefined; headers: Headers }, computer: ReturnType<typeof phoneComputer>): { ok: true; login: string } | ReturnType<typeof refused> {
   if ('reason' in computer) return refused(computer.reason)
+  if (computer.userspace) return refused('userspace')
   const { headers, method } = request
   if (headers['tailscale-funnel-request'] !== undefined) return refused('public-request')
   const host = `${computer.name}:${PHONE_HTTPS_PORT}`

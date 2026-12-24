@@ -1,13 +1,15 @@
 import { test, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { ServerResponse } from 'node:http'
+import { createServer, type AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import type { Parts } from '../talk/line.ts'
-import { call } from './app-bridge-setup.ts'
-import { HOST, ORIGIN, world } from './phone-door-setup.ts'
+import { appBridge } from '../app-bridge.ts'
+import { call, KEY } from './app-bridge-setup.ts'
+import { asked, headersFor, HOST, ORIGIN, signIn, world } from './phone-door-setup.ts'
 
 const logged = (t: TestContext) => {
   const lines: string[] = []
@@ -17,6 +19,7 @@ const logged = (t: TestContext) => {
 const REFUSED = { status: 403, body: '{"error":"not allowed"}' }
 const seen = (reply: { status: number; body: string }) => ({ status: reply.status, body: reply.body })
 const tell = { key: 'app:1', text: 'hi' }
+const OTHER_ACCOUNT = '{"code":"other-account","error":"This phone uses a different Tailscale account."}'
 
 async function paired(t: TestContext) {
   const log = logged(t), w = await world(t)
@@ -37,9 +40,9 @@ test('an unpaired phone reads nothing of yours and tells Kage nothing', async t 
 
 test('another Tailscale login is refused, paired cookie and all', async t => {
   const { w, cookie, log } = await paired(t)
-  assert.deepEqual(seen(await w.phone('GET', '/api/threads', { cookie, headers: { 'tailscale-user-login': 'guest@example.com' } })), REFUSED)
-  assert.deepEqual(seen(await w.phone('POST', '/api/pair/ask', { headers: { 'tailscale-user-login': 'guest@example.com' } })), REFUSED)
-  assert.match(log.join('\n'), /refused other-login/)
+  assert.equal((await w.phone('GET', '/api/threads', { cookie, headers: { 'tailscale-user-login': 'guest@example.com' } })).body, OTHER_ACCOUNT)
+  assert.equal((await w.phone('POST', '/api/pair/ask', { headers: { 'tailscale-user-login': 'guest@example.com' } })).body, OTHER_ACCOUNT)
+  assert.match(log.join('\n'), /told other-account/)
 })
 
 test('a request with no Tailscale header is refused', async t => {
@@ -210,7 +213,7 @@ test('an unpaired phone loads the app page and its files with GET, and nothing e
   for (const method of ['POST', 'HEAD', 'PUT']) assert.equal((await w.phone(method, '/')).status, 403, method)
   for (const path of ['/%2e%2e/phones.json', '/assets/..%2f..%2fphones.json', '/..%2fowner.key', '//api/threads', '/files/C0TEST1_1.1/note.md'])
     assert.doesNotMatch((await w.phone('GET', path)).body, /saved words|tokenHash|b2b2/, path)
-  assert.deepEqual(seen(await w.phone('GET', '/', { headers: { 'tailscale-user-login': 'guest@example.com' } })), REFUSED)
+  assert.equal((await w.phone('GET', '/', { headers: { 'tailscale-user-login': 'guest@example.com' } })).body, OTHER_ACCOUNT)
   assert.deepEqual(w.hub.asked, [])
 })
 
@@ -268,18 +271,6 @@ test('a phone that hangs up while Kage asks Tailscale who it is leaves no live s
   assert.equal(w.hub.asked.length, before)
 })
 
-test('a stolen cookie is no use to a program on this computer, whatever headers it writes', async t => {
-  const { w, cookie, log } = await paired(t)
-  w.peers.real = true
-  await w.restart()
-  w.hub.asked.length = 0
-  for (const path of ['/api/cards', '/api/ping', '/']) assert.deepEqual(seen(await w.phone('GET', path, { cookie })), REFUSED, path)
-  assert.deepEqual(seen(await w.phone('POST', '/api/act/start', { cookie, body: { text: 'hi' } })), REFUSED)
-  assert.deepEqual(w.hub.asked, [])
-  assert.match(log.join('\n'), /refused not-tailscale/)
-  assert.match((await w.owner('look')).body.problem, /did not come from Tailscale/)
-})
-
 test('a request that came from this computer through Tailscale is refused', async t => {
   const { w, cookie } = await paired(t)
   assert.deepEqual(seen(await w.phone('GET', '/api/cards', { cookie, headers: { 'x-forwarded-for': '100.64.0.1' } })), REFUSED)
@@ -308,3 +299,72 @@ for (const [what, path, body] of [['an action', '/api/act/tell', JSON.stringify(
     assert.deepEqual(w.hub.asked, [])
     assert.equal(existsSync(join(w.dir, 'files', 'app_1')), false)
   })
+
+const said = (reply: { status: number; body: string }) => [reply.status, (JSON.parse(reply.body) as { code?: string }).code]
+
+test('with nothing about identity stubbed, the owner phone pairs and gets in', async t => {
+  logged(t)
+  const w = await world(t)
+  const free = createServer()
+  await new Promise<void>(done => free.listen(0, '127.0.0.1', done))
+  const { port } = free.address() as AddressInfo
+  await new Promise(done => free.close(done))
+  const dir = mkdtempSync(join(tmpdir(), 'kage-phone-real-'))
+  const bridge = appBridge({ port: 0, sock: w.hub.sock, ownerKey: KEY, dist: join(w.dir, 'dist'), files: join(dir, 'files'), code: 'real', phone: { port, bin: () => w.tailscale.bin } })
+  t.after(() => bridge.close())
+  const computer = await bridge.listening, session = await signIn(computer)
+  const owner = async (verb: string, body: object = {}) => (await asked(computer, session, verb, body)).body
+  const phone = (method: string, path: string, body?: object, cookie?: string) => call(port, method, path, headersFor(method, { cookie }), body && JSON.stringify(body))
+  await owner('on')
+  await owner('open')
+  const got = JSON.parse((await phone('POST', '/api/pair/ask')).body) as { secret: string; number: string }
+  await owner('allow', { number: got.number })
+  const cookie = String((await phone('POST', '/api/pair/claim', { secret: got.secret })).headers['set-cookie']).split(';')[0]!
+  assert.equal((await phone('GET', '/api/cards', undefined, cookie)).status, 200)
+})
+
+test('another account is told only that it is another account', async t => {
+  const { w, cookie } = await paired(t)
+  const other = { 'tailscale-user-login': 'other@example.com' }
+  const check = async () => {
+    for (const path of ['/', '/api/cards']) assert.equal((await w.phone('GET', path, { cookie, headers: other })).body, OTHER_ACCOUNT, path)
+  }
+  await check()
+  writeFileSync(join(w.dir, 'phones.json'), 'x')
+  await check()
+})
+
+test('a damaged list tells the owner phone what is wrong, and still loads the page', async t => {
+  const { w, cookie } = await paired(t)
+  writeFileSync(join(w.dir, 'phones.json'), 'x')
+  assert.deepEqual(said(await w.phone('GET', '/api/cards', { cookie })), [503, 'list-damaged'])
+  assert.deepEqual(said(await w.phone('POST', '/api/pair/ask')), [503, 'list-damaged'])
+  assert.equal((await w.phone('GET', '/', { cookie })).status, 200)
+})
+
+test('while Tailscale starts the phone is told so, and works again within seconds', async t => {
+  const { w, cookie } = await paired(t)
+  const status = readFileSync(join(w.dir, 'status'), 'utf8')
+  w.tailscale.set('status', '{"BackendState":"Starting"}')
+  w.clock.now += 61_000
+  const reply = await w.phone('GET', '/api/cards', { cookie })
+  assert.deepEqual(said(reply), [503, 'tailscale-not-ready'])
+  assert.doesNotMatch(reply.body, /example\.com|tail1/)
+  assert.equal((await w.phone('GET', '/api/cards', { cookie, headers: { 'tailscale-user-login': 'other@example.com' } })).body, OTHER_ACCOUNT)
+  w.tailscale.set('status', status)
+  w.clock.now += 5_000
+  assert.equal((await w.phone('GET', '/api/cards', { cookie })).status, 200)
+})
+
+test('a list that cannot record when a phone was last here does not lock it out', async t => {
+  const { w, cookie } = await paired(t)
+  chmodSync(w.dir, 0o500)
+  t.after(() => chmodSync(w.dir, 0o700))
+  w.clock.now += 61_000
+  for (let i = 0; i < 3; i++) assert.equal((await w.phone('GET', '/api/cards', { cookie })).status, 200)
+  assert.match((await w.owner('look')).body.problem, /could not save/)
+  chmodSync(w.dir, 0o700)
+  w.clock.now += 61_000
+  assert.equal((await w.phone('GET', '/api/cards', { cookie })).status, 200)
+  assert.equal((await w.owner('look')).body.problem, undefined)
+})

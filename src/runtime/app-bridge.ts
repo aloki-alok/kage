@@ -11,14 +11,13 @@ import { LIMITS, SAFE_HEADERS, jsonHiding, listenOn, timedServer, type Clock, ty
 import { askSocket, HUB_GONE } from './hub-client.ts'
 import { appToken, readToken, sameSecret } from './owner-key.ts'
 import { appPhone } from './phone.ts'
-import { fromTailscale } from './phone-peer.ts'
 import { tailscaleBin } from './tailscale.ts'
 import type { AppRunner } from './app-run.ts'
 import { appTalk } from './talk/index.ts'
 
 export type { Limits }
 
-type Phone = { port: number; bin: () => string | undefined; peer?: typeof fromTailscale; retryMs?: number }
+type Phone = { port: number; bin: () => string | undefined; retryMs?: number; watchMs?: number }
 type Bridge = { port: number; sock: string; ownerKey: string; dist: string; files: string; code: string; now?: () => number; onStop?: () => void; eventsEveryMs?: number; beatEveryMs?: number; run?: AppRunner; talk?: Pick<Parameters<typeof appTalk>[0], 'room' | 'settings' | 'open'>; limits?: Limits; phone?: Phone }
 
 const SESSION_SHAPE = /^(\d+)\.([0-9a-f]{32})\.([0-9a-f]{64})$/
@@ -94,7 +93,7 @@ export function appBridge(o: Bridge) {
     fields: (route, body) => actionFields(route.action, body),
     deny: (_, res, status, why) => json(res, status, { error: why }),
   })
-  const phone = appPhone({ peer: fromTailscale, retryMs: 30_000, ...o.phone ?? { port: PHONE_PORT, bin: tailscaleBin }, dir: dirname(o.files), now, answering, stopTalk: id => talk?.stop(id) })
+  const phone = appPhone({ retryMs: 3000, watchMs: 5000, ...o.phone ?? { port: PHONE_PORT, bin: tailscaleBin }, dir: dirname(o.files), now, answering, stopTalk: id => talk?.stop(id) })
 
   async function answer(req: IncomingMessage, res: ServerResponse, clock: Clock, route: AppRoute) {
     if (isShared(route)) return local(req, res, clock, route)

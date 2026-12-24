@@ -8,9 +8,7 @@ A phone reaches Kage on the owner's own computer over the owner's private Tailsc
 
 `tailscale serve` takes HTTPS on port 8444 and passes each request to a listener of its own on `127.0.0.1`. The loopback app keeps its listener and its rules (ADR 0028, 0029). Port 8444 is not one of the ports [Funnel can listen on](https://tailscale.com/docs/features/tailscale-funnel), so the phone address cannot be made public.
 
-Before any of them, the listener checks that a process running as root opened the connection, as Tailscale's does. It reads `/proc/net/tcp` on Linux and `netstat -anv` on macOS. Where Tailscale runs as the owner (the Mac App Store app, userspace networking) or on any other system, every phone is refused.
-
-The listener then applies four rules in this order. Each is a pure function in `src/core/`.
+The listener applies four rules in this order. Each is a pure function in `src/core/`.
 
 1. **Who may knock** (`phone-knock.ts`). `Tailscale-User-Login` equals the login of this computer. `Host` is exactly `<computer>.<tailnet>.ts.net:8444`. A request that writes has exactly that `https` origin. A request marked `Tailscale-Funnel-Request` is refused. So is one whose `X-Forwarded-For` is missing or is this computer's own Tailscale address, because a local program can reach the listener through Tailscale too. A tagged computer has no owner login, so it refuses everyone and says why.
 2. **Which phone** (`phone-devices.ts`). A paired phone holds a random 32 byte token. Kage stores only its hash. A removed phone, an unknown token and a phone not used for 60 days are refused. A damaged list lets nobody in.
@@ -32,13 +30,30 @@ A phone with no cookie loads the app page and its files with `GET`, so it can sh
 
 Deny or Remove after Allow stops a phone that has not collected its token. Closing the window does not, because the owner already said yes.
 
-## When Kage is not running
+## Kage holds the port or removes the route
 
-A clean stop removes the route, and the next start opens it again after the same checks. A crash leaves it, and another program that binds the port is then sent the phone's requests, cookie included.
+Phones are never sent to a port Kage does not hold.
 
-The cookie is of no use to that program: Kage refuses its connections, and refuses what it sends through Tailscale from this computer. The program can still show the phone a page of its own until Kage is back. A sandboxed session started while phones are on gets no local port binding.
+- Phones turn on only when Tailscale uses its network device. In userspace mode, any member of the tailnet reaches a local port directly.
+- A TCP forward to the port skips the identity headers, so phones stay off while one exists.
+- Off shuts the door at once. The listener stays and answers only that phones are off, until the route is gone.
+- When the port cannot be opened, Kage removes its own route and says why.
+- A clean stop removes the route. The next start opens it again after the same checks.
+- While phones are on, Kage checks the route and the computer's name every 5 seconds. A renamed computer gets a new address, so each phone is added again.
 
-A Unix socket target would close that gap, and Kage cannot use one. Serve has `unix:` targets [since 1.94.0](https://github.com/tailscale/tailscale/blob/v1.94.0/ipn/ipnlocal/serve.go), only root may set one [since 1.98.9](https://tailscale.com/security-bulletins#ts-2026-005), and the standalone Mac app [dropped them in 1.106.5](https://tailscale.com/changelog).
+## What a phone is told
+
+The owner's phone gets a code and one sentence for: Tailscale is not ready, another Tailscale account, phones are off, the list is damaged. Another account gets only that it is another account. Everything else is refused with no reason.
+
+## What is left open
+
+- **Another user account on the same computer** can connect to the listener and write the headers itself. It still needs a paired token, or the owner typing its number.
+- **An unsandboxed program run by the owner** already has the owner's access.
+- **A crash, or a failed removal followed by a stop,** leaves the route. Another program that binds the port is then sent the phone's requests, cookie included, and can replay the cookie. A sandboxed session started while phones are on gets no local port binding.
+
+Kage does not check which process opened a connection. On macOS `netstat` started by Node prints nothing, and the check refused the Mac App Store Tailscale.
+
+A Unix socket target would close the crash gap, and Kage cannot use one. Serve has `unix:` targets [since 1.94.0](https://github.com/tailscale/tailscale/blob/v1.94.0/ipn/ipnlocal/serve.go), only root may set one [since 1.98.9](https://tailscale.com/security-bulletins#ts-2026-005), and the standalone Mac app [dropped them in 1.106.5](https://tailscale.com/changelog).
 
 ## Why
 

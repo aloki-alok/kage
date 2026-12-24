@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { chmodSync, writeFileSync } from 'node:fs'
+import { chmodSync, readFileSync, writeFileSync } from 'node:fs'
 import { connect, createServer, type AddressInfo } from 'node:net'
 import { networkInterfaces } from 'node:os'
 import { join } from 'node:path'
@@ -104,7 +104,7 @@ for (const [what, serve] of Object.entries(OTHERS)) test(`a start with ${what} o
 
 test('a stop that cannot take the route down is told at the next start', async t => {
   quiet(t)
-  const w = await world(t)
+  const w = await world(t, { phonePort: await freePort() })
   await w.on()
   w.tailscale.set('refuse', 'no')
   w.stop()
@@ -170,11 +170,11 @@ test('a damaged list lets nobody in and is not written over', async t => {
   await w.on()
   const phone = await w.pair()
   writeFileSync(join(w.dir, 'phones.json'), '{"version":1,"devices":"no"}')
-  assert.equal((await w.phone('GET', '/api/cards', { cookie: phone.cookie })).status, 403)
+  assert.equal((await w.phone('GET', '/api/cards', { cookie: phone.cookie })).status, 503)
   await w.owner('open')
   const asked = await w.ask()
   await w.owner('allow', { number: asked.number })
-  assert.equal((await w.claim(asked.secret)).status, 403)
+  assert.equal((await w.claim(asked.secret)).status, 503)
   assert.match((await w.owner('look')).body.problem, /damaged/)
 })
 
@@ -267,4 +267,112 @@ test('a route under an old name that points elsewhere is never claimed', async t
   assert.equal((await w.owner('on')).status, 409)
   await w.owner('off')
   assert.deepEqual(w.tailscale.ran(), [])
+})
+
+const code = (reply: { body: string }) => (JSON.parse(reply.body) as { code?: string }).code
+const look = async (w: Awaited<ReturnType<typeof world>>) => (await w.owner('look')).body as { on: boolean; address?: string; problem?: string }
+
+for (const [mode, tun] of [['runs in userspace', false], ['does not say how it runs', undefined]] as const)
+  test(`when Tailscale ${mode}, phones stay off`, async t => {
+    quiet(t)
+    const w = await world(t)
+    w.tailscale.set('status', JSON.stringify({ ...JSON.parse(readFileSync(join(w.dir, 'status'), 'utf8')), TUN: tun }))
+    const reply = await w.owner('on')
+    assert.equal(reply.status, 409)
+    assert.match(reply.body.refused, /userspace/)
+    assert.deepEqual(w.tailscale.ran(), [])
+  })
+
+test('a port taken by another program at start loses its route at once', async t => {
+  quiet(t)
+  const phonePort = await freePort()
+  const w = await world(t, { phonePort })
+  await w.on()
+  const route = readFileSync(join(w.dir, 'serve'), 'utf8')
+  w.stop()
+  w.tailscale.set('serve', route)
+  const thief = createServer()
+  await new Promise<void>(done => thief.listen(phonePort, '127.0.0.1', done))
+  t.after(() => thief.close())
+  await w.listen()
+  await until(() => !w.tailscale.served().TCP?.['8444'])
+  assert.match((await look(w)).problem!, /Another program/)
+})
+
+test('a TCP forward to the door is someone else, so phones stay off', async t => {
+  quiet(t)
+  const phonePort = await freePort()
+  const w = await world(t, { phonePort })
+  w.tailscale.set('serve', JSON.stringify({ TCP: { 9999: { TCPForward: `127.0.0.1:${phonePort}` } } }))
+  const reply = await w.owner('on')
+  assert.equal(reply.status, 409)
+  assert.match(reply.body.refused, /forward/)
+  assert.deepEqual(w.tailscale.ran(), [])
+  await assert.rejects(w.phone('GET', '/api/cards'))
+})
+
+test('Off shuts phones out before it waits for a hung Tailscale', { timeout: 30_000 }, async t => {
+  quiet(t)
+  const phonePort = await freePort()
+  const w = await world(t, { phonePort, watchMs: 50 })
+  await w.on()
+  const phone = await w.pair()
+  const events = await w.stream(phone.cookie)
+  const ended = new Promise(done => events.once('close', done))
+  w.tailscale.set('hang', '')
+  await settled()
+  const before = Date.now()
+  const off = w.owner('off')
+  await ended
+  assert.ok(Date.now() - before < 1000)
+  assert.equal(code(await w.phone('GET', '/api/cards', { cookie: phone.cookie })), 'phones-off')
+  const reply = await off
+  assert.ok(Date.now() - before < 3000, `Off took ${Date.now() - before} ms`)
+  assert.equal(reply.status, 200)
+  assert.match(reply.body.problem, /still removing/)
+  w.tailscale.unset('hang')
+  await until(() => !w.tailscale.served().TCP?.['8444'])
+  await until(async () => w.phone('GET', '/api/cards').then(() => false, () => true))
+  await settled()
+  assert.equal(w.tailscale.served().TCP?.['8444'], undefined)
+})
+
+test('a route that cannot be removed leaves Kage holding the port and saying phones are off', async t => {
+  quiet(t)
+  const w = await world(t)
+  await w.on()
+  const phone = await w.pair()
+  w.tailscale.set('refuse', 'no')
+  assert.equal((await w.owner('off')).status, 409)
+  assert.equal(code(await w.phone('GET', '/api/cards', { cookie: phone.cookie })), 'phones-off')
+  assert.equal(code(await w.phone('GET', '/api/cards', { headers: { 'tailscale-user-login': 'other@example.com' } })), 'other-account')
+})
+
+test('a route that vanished while phones are on is put back', async t => {
+  quiet(t)
+  const w = await world(t, { watchMs: 50 })
+  await w.on()
+  w.tailscale.set('serve', '{}')
+  await until(() => w.tailscale.served().TCP?.['8444'])
+})
+
+test('a route taken by another program while phones are on is shown, not touched', async t => {
+  quiet(t)
+  const w = await world(t, { watchMs: 50 })
+  await w.on()
+  w.tailscale.set('serve', JSON.stringify(OTHERS['another route']))
+  await until(async () => /8444/.test((await look(w)).problem ?? ''))
+  assert.deepEqual(w.tailscale.served(), OTHERS['another route'])
+})
+
+test('a renamed computer gets its route under the new name, and the owner is told', async t => {
+  quiet(t)
+  const w = await world(t)
+  await w.on()
+  w.tailscale.rename(RENAMED)
+  w.clock.now += 61_000
+  const view = await look(w)
+  assert.equal(view.address, `https://${RENAMED}:8444`)
+  assert.match(view.problem!, /new address/)
+  assert.ok(w.tailscale.served().Web?.[`${RENAMED}:8444`])
 })

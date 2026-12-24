@@ -12,13 +12,16 @@ const serveConfig = z.looseObject({
 const served = serveConfig.extend({ Foreground: z.record(z.string(), serveConfig).nullish() })
 
 type Config = z.infer<typeof serveConfig>
-type PhoneRoute = { holder: 'free' | 'kage' | 'kage-old-name' | 'other' | 'unread'; funnel: boolean }
+type PhoneRoute = { holder: 'free' | 'kage' | 'kage-old-name' | 'other' | 'unread'; funnel: boolean; forwarded: boolean }
 
 const onPort = ([host]: [string, unknown]) => host.endsWith(`:${PHONE_HTTPS_PORT}`)
 const funnelled = (c: Config) => Object.entries(c.AllowFunnel ?? {}).filter(onPort).some(([, on]) => on)
 const webOn = (c: Config) => Object.entries(c.Web ?? {}).filter(onPort)
 const used = (c: Config) => !!c.TCP?.[PHONE_HTTPS_PORT] || webOn(c).length > 0
 const targetOf = (port: number) => `http://127.0.0.1:${port}`
+
+const forwardsTo = (c: Config, port: number) => Object.values(c.TCP ?? {})
+  .some(t => new RegExp(`(^|/)(127\\.0\\.0\\.1|localhost|\\[::1\\]|0\\.0\\.0\\.0):${port}$`).test(t.TCPForward ?? ''))
 
 function leadsOnlyTo(web: NonNullable<Config['Web']>[string], target: string): boolean {
   const handlers = Object.entries(web.Handlers ?? {})
@@ -35,11 +38,12 @@ function held(c: Config, computer: string, target: string): PhoneRoute['holder']
 
 export function phoneRoute(reported: unknown, computer: string, port: number): PhoneRoute {
   const read = served.safeParse(reported)
-  if (!read.success) return { holder: 'unread', funnel: false }
+  if (!read.success) return { holder: 'unread', funnel: false, forwarded: false }
   const background = read.data, foreground = Object.values(background.Foreground ?? {})
   const funnel = [background, ...foreground].some(funnelled)
-  if (foreground.some(used)) return { holder: 'other', funnel }
-  return { holder: held(background, computer, targetOf(port)), funnel }
+  const forwarded = [background, ...foreground].some(c => forwardsTo(c, port))
+  if (foreground.some(used)) return { holder: 'other', funnel, forwarded }
+  return { holder: held(background, computer, targetOf(port)), funnel, forwarded }
 }
 
 export const serveOn = (port: number) => ['serve', '--bg', '--yes', `--https=${PHONE_HTTPS_PORT}`, targetOf(port)]

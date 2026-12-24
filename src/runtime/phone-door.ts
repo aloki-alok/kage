@@ -1,18 +1,18 @@
 import type { IncomingMessage, Server, ServerResponse } from 'node:http'
-import type { Socket } from 'node:net'
 import { appRoute, cookieValue } from '../core/app-contract.ts'
 import { phoneMay } from '../core/phone-actions.ts'
-import { knock, type phoneComputer } from '../core/phone-knock.ts'
+import { knock, PHONE_TOLD } from '../core/phone-knock.ts'
 import { readBody } from '../connectors/webhook.ts'
 import { appAnswers, isShared, type Answering } from './app-answers.ts'
 import { SAFE_HEADERS, listenOn, parsedJson, timedServer, type Clock } from './app-reply.ts'
 import type { PhoneBook } from './phone-book.ts'
+import type { computerWatch } from './phone-switch.ts'
 
 const PHONE_COOKIE = '__Host-kage_phone'
 const COOKIE_SECONDS = 60 * 24 * 3600
 const PAIR_BYTES = 1024
 
-type Door = { peer: (socket: Socket) => Promise<boolean>; port: number; book: PhoneBook; answering: Answering; computer: () => Promise<ReturnType<typeof phoneComputer>> }
+type Door = { port: number; book: PhoneBook; answering: Answering; computer: ReturnType<typeof computerWatch> }
 
 const cookie = (token: string) => `${PHONE_COOKIE}=${token}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=${COOKIE_SECONDS}`
 const pathOf = (req: IncomingMessage) => URL.parse(req.url ?? '/', 'http://phone.invalid')?.pathname ?? ''
@@ -22,6 +22,20 @@ function refuse(req: IncomingMessage, res: ServerResponse, reason: string) {
   if (res.headersSent || res.destroyed) return res.destroy()
   res.writeHead(403, { ...SAFE_HEADERS, 'content-type': 'application/json', 'cache-control': 'no-store' })
   res.end('{"error":"not allowed"}')
+}
+
+function tell(req: IncomingMessage, res: ServerResponse, code: keyof typeof PHONE_TOLD) {
+  console.error('kage phone door: told', code, req.method, JSON.stringify(pathOf(req).slice(0, 120)))
+  const { status, error } = PHONE_TOLD[code]
+  res.writeHead(status, { ...SAFE_HEADERS, 'content-type': 'application/json', 'cache-control': 'no-store' })
+  res.end(JSON.stringify({ code, error }))
+}
+
+function turnAway(req: IncomingMessage, res: ServerResponse, reason: string, owner: string | undefined) {
+  const login = req.headers['tailscale-user-login']
+  if (reason === 'other-login') return tell(req, res, 'other-account')
+  if (reason !== 'no-tailscale' || owner === undefined || typeof login !== 'string') return refuse(req, res, reason)
+  return tell(req, res, login === owner ? 'tailscale-not-ready' : 'other-account')
 }
 
 function secretIn(body: Buffer | undefined): string | undefined {
@@ -45,22 +59,7 @@ async function pair(o: Door, req: IncomingMessage, res: ServerResponse, login: s
   return json(res, 200, { state: reply.kind })
 }
 
-function peerCheck(peer: Door['peer']) {
-  const known = new WeakMap<Socket, Promise<boolean>>()
-  let stranger = false
-  return {
-    stranger: () => stranger,
-    async trusted(socket: Socket) {
-      const asked = known.get(socket) ?? peer(socket)
-      known.set(socket, asked)
-      const yes = await asked
-      stranger = !yes
-      return yes
-    },
-  }
-}
-
-function doorAnswers(o: Door, peers: ReturnType<typeof peerCheck>) {
+function doorAnswers(o: Door, shut: () => boolean) {
   const who = new WeakMap<IncomingMessage, string>()
   const answer = appAnswers(o.answering, {
     signedIn: req => { const id = who.get(req); return id !== undefined && o.book.still(id) },
@@ -70,14 +69,15 @@ function doorAnswers(o: Door, peers: ReturnType<typeof peerCheck>) {
   })
 
   return async function admit(req: IncomingMessage, res: ServerResponse, clock: Clock, loopback: number) {
-    if (!await peers.trusted(req.socket)) return refuse(req, res, 'not-tailscale')
-    const computer = await o.computer()
+    const computer = await o.computer.current()
     if (res.destroyed || req.socket.destroyed) return
     const came = knock({ method: req.method, headers: req.headers }, computer)
-    if (!came.ok) return refuse(req, res, came.reason)
+    if (!came.ok) return turnAway(req, res, came.reason, o.computer.login())
+    if (shut()) return tell(req, res, 'phones-off')
     const token = cookieValue(req.headers.cookie, PHONE_COOKIE)
     const device = o.book.device(token)
     const route = appRoute(req.method ?? 'GET', req.url ?? '/', `127.0.0.1:${loopback}`, loopback)
+    if (o.book.damaged() && !(req.method === 'GET' && route.kind === 'file')) return tell(req, res, 'list-damaged')
     if (!device || token === undefined) {
       return req.method === 'GET' && route.kind === 'file' ? answer(req, res, clock, route) : pair(o, req, res, came.login)
     }
@@ -91,25 +91,42 @@ function doorAnswers(o: Door, peers: ReturnType<typeof peerCheck>) {
 }
 
 export function phoneDoor(o: Door) {
-  const peers = peerCheck(o.peer)
-  const admit = doorAnswers(o, peers)
+  let shut = false
+  const admit = doorAnswers(o, () => shut)
   let server: Server | undefined, open: Promise<number> | undefined, bound: number | undefined
 
   function listen(): Promise<number> {
+    shut = false
     if (open) return open
     const made = timedServer(o.answering.limits, o.answering.json, (req, res, clock) => admit(req, res, clock, bound ?? o.port))
     server = made
-    open = listenOn(made, o.port).then(port => bound = port, (e: unknown) => { open = undefined; throw e })
+    open = listenOn(made, o.port).then(port => {
+      if (server !== made) {
+        made.close()
+        throw new Error('the door was closed while it opened')
+      }
+      return bound = port
+    }, (e: unknown) => { open = undefined; throw e })
     return open
   }
 
-  function close() {
+  function drop() {
     o.book.dropAll()
     o.book.forgetPairing()
     server?.closeAllConnections()
-    server?.close()
-    server = open = bound = undefined
   }
 
-  return { listen, close, port: () => bound, stranger: peers.stranger }
+  function close() {
+    drop()
+    server?.close()
+    server = open = bound = undefined
+    shut = false
+  }
+
+  return {
+    listen, close,
+    shut() { shut = server !== undefined; drop() },
+    isShut: () => shut,
+    port: () => bound,
+  }
 }

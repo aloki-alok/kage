@@ -7,24 +7,43 @@ import { phoneStore } from './phone-store.ts'
 
 const SEEN_EVERY_MS = 60_000
 const LIST_CHECK_MS = 1000
+const UNSAVED = 'Kage could not save when your phones were last here. Check the disk and the Kage folder.'
 const random: Random = { below: limit => randomInt(limit), hex: bytes => randomBytes(bytes).toString('hex') }
 
 type Event = Parameters<typeof pairingStep>[1]
 type Open = { responses: Set<ServerResponse>; talks: Set<string> }
 
+function seenKeeper(store: ReturnType<typeof phoneStore>, now: () => number) {
+  let failedAt: number | undefined
+  return {
+    failed: () => failedAt === undefined ? undefined : UNSAVED,
+    save(devices: Device[]) {
+      if (failedAt !== undefined && now() - failedAt < SEEN_EVERY_MS) return
+      try {
+        store.save(devices)
+        failedAt = undefined
+      } catch (e) {
+        console.error('kage phone: could not save:', (e as Error).message)
+        failedAt = now()
+      }
+    },
+  }
+}
+
 function deviceList(store: ReturnType<typeof phoneStore>, now: () => number, drop: (id: string) => void) {
-  const shutOut = new Set<string>()
+  const shutOut = new Set<string>(), seen = seenKeeper(store, now)
   const list = () => { const read = store.read(); return 'refused' in read ? [] : phoneDevices.list(read.devices, now()) }
   return {
     list,
-    problem() { const read = store.read(); return 'refused' in read ? read.refused : undefined },
+    damaged() { const read = store.read(); return 'refused' in read ? read.refused : undefined },
+    problem() { return this.damaged() ?? seen.failed() },
     device(token: string | undefined): Device | undefined {
       const read = store.read()
       if ('refused' in read) return undefined
       const used = phoneDevices.use(read.devices, token, now())
       const before = read.devices.find(d => d.id === used.device?.id)
       const stale = before && used.device && used.device.seenAt - before.seenAt >= SEEN_EVERY_MS
-      if (stale || used.devices.length !== read.devices.length) store.save(used.devices)
+      if (stale || used.devices.length !== read.devices.length) seen.save(used.devices)
       return used.device && !shutOut.has(used.device.id) ? used.device : undefined
     },
     still: (id: string) => !shutOut.has(id) && list().some(d => d.id === id),
