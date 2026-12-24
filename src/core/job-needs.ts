@@ -1,5 +1,5 @@
 import { runTrust, type RunTrust, type Schedule } from './cron.ts'
-import { mcpToolRefusal, OWN_TOOLS, ownerOnlyTool, privateToolRefusal } from './guards.ts'
+import { mcpToolRefusal, OWN_TOOLS, ownerOnlyTool, privateToolRefusal, slackSendRefusal } from './guards.ts'
 import { ownerLines, type DeadJob } from './messages.ts'
 
 type ServerStatus = { name: string; status: string; tools?: { name: string }[] }
@@ -24,7 +24,7 @@ export function liveTools(servers: ServerStatus[]): Live {
 const own = (t: string) => OWN_TOOLS.test(t)
 const teammateHas = (t: string, shared: readonly string[] = []) => own(t) ? !ownerOnlyTool(t)
   : t.startsWith('mcp__') && !mcpToolRefusal(t, 'teammate', shared) && !privateToolRefusal(t, 'teammate')
-const shareable = (tools: string[]) => tools.every(t => !own(t) && teammateHas(t, [t]))
+const shareable = (tools: string[]) => tools.every(t => !own(t) && !slackSendRefusal(t) && teammateHas(t, [t]))
 
 export const wakeLacks = (needs: string[] | undefined, shared?: readonly string[]) => (needs ?? []).filter(t => !teammateHas(t, shared))
 

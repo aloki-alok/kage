@@ -165,3 +165,9 @@ test('only a job that could never run is refused: a shared tool keeps it alive',
   assert.match(neverRunsRefusal(made([DIAL]), trust)!, /would never run/)
   assert.match(neverRunsRefusal(made([CRM]), { ...trust, shared: [] })!, /sharedTools/)
 })
+
+test('a tool that posts as the owner is never offered for sharing, because the gate refuses it anyway', () => {
+  const never = neverRunsRefusal({ id: 'j', key: 'C1:1', cron: '0 9 * * *', prompt: 'p', recurring: true, fromOwner: false, created: 0, lastFired: 0, needs: ['mcp__slack__slack_send_message'] }, { ownerThread: false, probesOn: true, shared: [] })
+  assert.match(never!, /would never run/)
+  assert.doesNotMatch(never!, /sharedTools/)
+})

@@ -105,7 +105,7 @@ export function tune(o: Host, from: string, id: string, t: TuneArg, now: number)
   const { store } = o
   const s = store.schedules().find(x => x.id === id && x.key === threadOfJobLane(from))
   const { needs, ...probeChange } = t
-  const setNeeds = () => { if (!needs) return; store.setNeeds(id, needs); const { missing: _, ...rest } = store.jobState(id); store.setJobState(id, rest) }
+  const setNeeds = () => { if (!needs) return; store.setNeeds(id, needs); const { missing: _, toldNeverRuns: _told, ...rest } = store.jobState(id); store.setJobState(id, rest) }
   if (!s) return `no ${needs && !Object.keys(probeChange).length ? '' : 'probe '}job ${id} in this thread`
   const never = needs && neverRunsRefusal({ ...s, needs }, trustOf(o, s.key))
   if (never) return never

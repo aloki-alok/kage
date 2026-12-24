@@ -1,6 +1,6 @@
 import { runTrust } from '../core/cron.ts'
 import { liveTools, needsChanges } from '../core/job-needs.ts'
-import { ownerLines } from '../core/messages.ts'
+import { NAMED_JOBS as NAMED, ownerLines } from '../core/messages.ts'
 import type { Job } from './jobs.ts'
 import { log } from './log.ts'
 import type { Store } from './store.ts'
@@ -47,7 +47,7 @@ export function needsWatch(o: {
     const dead = changes.flatMap(c => c.never ?? [])
     const listed = dead.length > 1 && await o.notify(ownerLines.jobsNeverRun(dead))
     for (const c of changes) {
-      if (c.never && dead.length > 1 ? !listed : c.dm && !(await o.notify(c.dm))) continue
+      if (c.never && dead.length > 1 ? !listed || !dead.slice(0, NAMED).includes(c.never) : c.dm && !(await o.notify(c.dm))) continue
       save(c)
     }
   }
