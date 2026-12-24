@@ -20,6 +20,7 @@ import { DetailsBody, detailsTitle } from './Details.tsx';
 import { useChatLog, type ChatState } from './useChatLog.ts';
 import { readPref, writePref } from '../host/prefs.ts';
 import { offersFirstJob } from '../hub-client/first-run.ts';
+import { useSlow } from './useSlow.ts';
 import { quietLine } from './chat-quiet.ts';
 import { CLAUDE_MISSING, ClaudeMissing } from './ClaudeMissing.tsx';
 import { FirstJob } from './FirstJob.tsx';
@@ -121,6 +122,7 @@ export function ChatScreen({ side, manage, row, sidebar, asks, cards, notes, nam
   const [offline, troubleLine] = troubleOf(state.problem, sendProblem, runnerFix, hubOffline);
   const { title, sub } = heading(row, name);
   const signedOut = claude && CLAUDE_MISSING[claude.state];
+  const slow = useSlow(sending);
   const rowMenu = manage.menuFor(row, false, key);
   const more = rowMenu && <Menu items={rowMenu} trigger={<IconButton label="More"><Icon name="dots" size={18} /></IconButton>} />;
   const runLabel = row.kind === 'job' || row.kind === 'kagelet' ? row.title : undefined;
@@ -144,7 +146,7 @@ export function ChatScreen({ side, manage, row, sidebar, asks, cards, notes, nam
         <Composer onTalk={onTalk && (() => onTalk(key, heading(row, name).title))} value={draft} onChange={write} onSend={() => void tell()} onStop={stop} attach={attach} working={working} busy={sending} hint={!offline && isSlackThreadKey(key) ? 'Only you see this chat. Enter sends.' : undefined} placeholder={waits.questions.length && !pending ? `Answer ${name}` : row.kind === 'main' ? `Message ${name}` : isSlackThreadKey(key) ? `Reply privately to ${name}` : `Reply to ${name}`} offline={offline} focusOn={key} />
       </>}
     >
-      <Body state={state} items={items} working={working} pending={pending} open={openWork} onOpen={toggleWork} before={trouble} onContinue={detail => fill(detail ? `Please continue. The last step failed: ${detail}` : 'Please continue from where you stopped.')} after={[waitsNode]} names={id => names[id]} waiting={waits.mine.length} seenAt={seenAt} seenKey={key} seenFloor={row.at ?? 0} runLabel={runLabel} quiet={quietLine({ loaded: Boolean(state.log), items: items.length, cards: waits.stack, sending: sending || Boolean(pending), text: quiet })} />
+      <Body state={state} items={items} working={working} pending={pending} open={openWork} onOpen={toggleWork} before={trouble} onContinue={detail => fill(detail ? `Please continue. The last step failed: ${detail}` : 'Please continue from where you stopped.')} after={[waitsNode]} names={id => names[id]} waiting={waits.mine.length} seenAt={seenAt} seenKey={key} seenFloor={row.at ?? 0} runLabel={runLabel} quiet={slow ? `Still sending your message to ${name}.` : quietLine({ loaded: Boolean(state.log), items: items.length, cards: waits.stack, sending: sending || Boolean(pending), text: quiet })} />
       <Sheet open={detailsOpen} onOpenChange={setDetailsOpen} title={title} description={detailsTitle(row)}><DetailsBody row={{ ...row, key }} entries={entries} whole={state.log ? state.log.from === 0 : undefined} cards={cards} sidebar={sidebar} needs={asks} onOpen={to => { setDetailsOpen(false); onOpen(to); }} /></Sheet>
     </Shell>
   );
