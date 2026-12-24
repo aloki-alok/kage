@@ -63,7 +63,7 @@ export function createOutbox({ most, upload, act, ...disk }: Ways) {
   }
 
   async function send(key: string, { asked, session }: Context, readyMade?: string): Promise<Started | undefined> {
-    const { draft: raw, held } = of(key), own = readyMade === undefined, text = (readyMade ?? raw).trim();
+    const { draft: raw, held, pending: earlier } = of(key), own = readyMade === undefined, text = (readyMade ?? raw).trim();
     const files = own ? held.files.length : 0;
     if (held.sending || (!text && !files)) return undefined;
     const words = files ? undefined : { text, session, askedAt: asked };
@@ -73,7 +73,7 @@ export function createOutbox({ most, upload, act, ...disk }: Ways) {
     const r = await act(isSlackThreadKey(key) ? 'discuss' : 'tell', { key, text, ...(refs.length && { refs }) });
     if (!r.ok) {
       hold(key, now => lockFiles(now, false));
-      change(key, { problem: r.why, ...(words && { pending: undefined }) });
+      change(key, { problem: r.why, ...(words && { pending: earlier }) });
       if (words) giveBack(key, readyMade ?? raw);
       return undefined;
     }

@@ -64,6 +64,7 @@ function useSaving(preview: boolean) {
   const [why, setWhy] = useState<string>();
   const lock = useRef(false);
   const left = useLeft();
+  const [starting, setStarting] = useState(false);
   const slow = useSlow(busy, SAYS_STARTING_MS);
   async function run(patch: FirstRunProfile, task = ''): Promise<{ key?: string; held?: boolean } | undefined> {
     if (lock.current) return undefined;
@@ -72,7 +73,9 @@ function useSaving(preview: boolean) {
     setWhy(undefined);
     const saved = await untilUp(() => firstRun.save(patch, preview), got => !left.current && stillStarting(got));
     if (saved.ok && task && !preview) await untilUp(fetchSettings, got => !left.current && !got);
+    setStarting(Boolean(task));
     const result: ActResult = saved.ok && !left.current ? await firstRun.start(task, preview) : saved;
+    setStarting(false);
     lock.current = false;
     setBusy(false);
     if (left.current) return undefined;
@@ -80,7 +83,7 @@ function useSaving(preview: boolean) {
     setWhy(result.why === NOT_RUNNING ? NEVER_STARTED : result.why);
     return undefined;
   }
-  return { busy, why, wait: slow ? STARTING : undefined, run };
+  return { busy, why, wait: slow && !starting ? STARTING : undefined, run };
 }
 
 function useName(initial: string | undefined, preview: boolean) {

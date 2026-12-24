@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { earlierJoin, fetchChatPage, joinPage, type ChatLog, type ChatRead } from '../hub-client/chat.ts';
-import { pollDelay } from './chat-poll.ts';
+import { forChat, pollDelay } from './chat-poll.ts';
 
 export type ChatState = { log?: ChatLog; problem?: Exclude<ChatRead, { kind: 'page' }>; loadingEarlier?: boolean };
 
 export function useChatLog(key: string): ChatState & { earlier: () => void } {
-  const [state, setState] = useState<ChatState>({});
+  const [state, setState] = useState<ChatState & { of?: string }>({});
   const log = useRef<ChatLog>(undefined);
   useEffect(() => {
     let stopped = false;
@@ -13,7 +13,7 @@ export function useChatLog(key: string): ChatState & { earlier: () => void } {
     let failures = 0;
     let pulling = false;
     log.current = undefined;
-    setState({});
+    setState({ of: key });
     async function pull(): Promise<void> {
       pulling = true;
       const read = await fetchChatPage(key, log.current && { after: log.current.next });
@@ -31,7 +31,7 @@ export function useChatLog(key: string): ChatState & { earlier: () => void } {
         failures = 0;
         const grew = joined.entries.length !== log.current?.entries.length;
         log.current = joined;
-        setState(before => (grew || before.problem || !before.log ? { log: joined, loadingEarlier: before.loadingEarlier } : before));
+        setState(before => (grew || before.problem || !before.log ? { of: key, log: joined, loadingEarlier: before.loadingEarlier } : before));
       }
       timer = setTimeout(() => void pull(), pollDelay(failures, document.hidden));
     }
@@ -59,5 +59,5 @@ export function useChatLog(key: string): ChatState & { earlier: () => void } {
       setState(s => ({ ...s, log: log.current, loadingEarlier: false, ...(read.kind !== 'page' && { problem: read }) }));
     });
   }, [key, state.loadingEarlier]);
-  return { ...state, earlier };
+  return { ...forChat(state, key), earlier };
 }

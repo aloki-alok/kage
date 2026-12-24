@@ -144,3 +144,14 @@ test('a ready-made message is sent without touching what is typed, and comes to 
   await failed.box.send('a', context, 'What can you do?')
   assert.equal(failed.box.of('a').draft, 'What can you do?')
 })
+
+test('a failed send leaves the earlier message that is still waiting', async () => {
+  let answer: { ok: true } | { ok: false; why: string } = { ok: true }
+  const box = createOutbox({ most: 10, upload: async () => ({ ref: 'r' }), act: async () => answer, load: () => undefined, save: () => {} })
+  box.write('a', 'first')
+  await box.send('a', context)
+  answer = { ok: false, why: 'Not running.' }
+  box.write('a', 'second')
+  await box.send('a', context)
+  assert.equal(box.of('a').pending?.text, 'first')
+})
