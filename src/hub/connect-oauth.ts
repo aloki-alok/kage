@@ -10,7 +10,7 @@ const NAMES: readonly string[] = ['github', 'browser', 'email', 'voice', 'siri',
 const PROVIDER_NAMES: Record<OAuthProvider, string> = { slack: 'Slack', google: 'Google' }
 const IGNORED = { refused: 'This sign-in did not start in Kage, so Kage ignored it.' }
 
-type Flow = { envFile: string; now?: () => number; ttlMs?: number; fetch?: typeof fetch; endpoints?: Record<OAuthProvider, Endpoints & { token: string }>; github?: { start: () => Promise<Started> }; connected?: (provider: OAuthProvider) => void; troubled?: (provider: OAuthProvider) => boolean }
+type Flow = { envFile: string; now?: () => number; ttlMs?: number; fetch?: typeof fetch; endpoints?: Record<OAuthProvider, Endpoints & { token: string }>; github?: { start: () => Promise<Started> }; githubInstall?: () => string | undefined; connected?: (provider: OAuthProvider) => void; troubled?: (provider: OAuthProvider) => boolean }
 type Pending = { provider: OAuthProvider; state: string; verifier: string; redirect: string; until: number }
 type Started = { url: string } | { unsupported: string } | { refused: string }
 type Finished = { connector: OAuthProvider; state: 'on' | 'unset' } | { refused: string }
@@ -22,7 +22,10 @@ export function connectFlow(o: Flow) {
 
   function start(connector: unknown, redirect: unknown): Started | Promise<Started> {
     if (typeof connector !== 'string' || !NAMES.includes(connector)) return { refused: `Kage cannot connect ${String(connector)}.` }
-    if (connector === 'github') return o.github ? o.github.start() : { refused: 'this hub cannot set up GitHub' }
+    if (connector === 'github') {
+      const install = o.githubInstall?.()
+      return install ? { url: install } : o.github ? o.github.start() : { refused: 'this hub cannot set up GitHub' }
+    }
     const provider = providerOf(connector)
     if (!provider) return { unsupported: unsupportedReason(connector) ?? `${connector} has no sign-in.` }
     if (typeof redirect !== 'string' || !isRedirect(redirect)) return { refused: 'The sign-in must come back to the Kage app on this Mac.' }

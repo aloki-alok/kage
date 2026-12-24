@@ -195,3 +195,12 @@ test('a Google grant that has trouble can be signed in again, though it still re
   trouble = true
   started(s.flow.start('google', REDIRECT))
 })
+
+test('connect github with an app that is installed nowhere opens its install page, not a second setup', async t => {
+  const p = await fakeProvider(t, () => ({}))
+  const s = setup(p.base)
+  let started = 0
+  const flow = connectFlow({ envFile: s.envFile, githubInstall: () => 'https://github.com/apps/kage-me/installations/new', github: { start: async () => { started++; return { url: 'x' } } } })
+  assert.deepEqual(await flow.start('github', REDIRECT), { url: 'https://github.com/apps/kage-me/installations/new' })
+  assert.equal(started, 0)
+})

@@ -20,7 +20,7 @@ export async function checkScopes(tokens: { user?: string | null; bot?: string |
 
 const TOKEN_REFUSED = ['invalid_auth', 'not_authed', 'token_revoked', 'token_expired', 'account_inactive', 'not_allowed_token_type', 'missing_scope']
 
-export type SlackVerdict = { verdict: 'ok'; team?: string } | { verdict: 'auth'; error: string } | { verdict: 'offline' }
+type SlackVerdict = { verdict: 'ok'; team?: string } | { verdict: 'auth'; error: string } | { verdict: 'offline' }
 
 export async function checkSlackToken(token: string, kind: 'bot' | 'user' | 'app', f: Fetch = fetch): Promise<SlackVerdict> {
   try {

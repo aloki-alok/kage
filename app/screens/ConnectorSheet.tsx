@@ -10,7 +10,7 @@ import styles from './Connectors.module.css';
 
 const HEARS_FROM_OUTSIDE = ['voice', 'siri', 'sms', 'github', 'meeting'];
 
-export const hasSettings = (c: ConnectorView, settings: SettingsState) => settings.view.options.some(o => o.group === c.name) || c.name === 'browser' || (c.name === 'google' && c.state === 'on');
+export const hasSettings = (c: ConnectorView, settings: SettingsState) => settings.view.options.some(o => o.group === c.name) || c.name === 'browser' || (c.name === 'google' && (c.state === 'on' || c.state === 'waiting'));
 
 type Props = { c: ConnectorView; settings: SettingsState; onClose: () => void; onChanged: () => void; onDisconnect: (name: string) => void };
 
@@ -34,11 +34,11 @@ export function ConnectorSheet({ c, settings, onClose, onChanged, onDisconnect }
       <div className={styles.sheet}>
         <OptionGroup options={switches} onSaved={saved} />
         {c.name === 'google' && c.state === 'on' && <FormGroup><MailWatch settings={settings} /></FormGroup>}
-        {c.name === 'browser' && <FormGroup title="Chrome extension"><RunRow run="pair-chrome" label={c.state === 'on' ? 'Pair Chrome again' : 'Pair Chrome'} description="Opens Chrome's extensions page and shows the folder to add." action="Pair" onDone={saved} /></FormGroup>}
+        {c.name === 'browser' && <FormGroup title="Chrome extension"><RunRow run="pair-chrome" label={c.state === 'unset' ? 'Pair Chrome' : 'Pair Chrome again'} description="Opens Chrome's extensions page and shows the folder to add." action="Pair" onDone={saved} /></FormGroup>}
         <OptionGroup title={setUp ? 'Settings' : 'Set it up'} options={fields} onSaved={saved} />
         {HEARS_FROM_OUTSIDE.includes(c.name) && <FormGroup title="Public address"><RunRow run="tunnel" label="Let it reach this Mac" description="Opens an address through Tailscale for the connectors that need one." action="Open" onDone={saved} /></FormGroup>}
         <OptionGroup title="Limits" options={all.filter(o => o.kind === 'number')} onSaved={saved} />
-        {c.can === 'disconnect' && c.name !== 'slack' && <Disconnect c={c} onYes={() => { onDisconnect(c.name); onClose(); }} />}
+        {(c.can === 'disconnect' || c.can === 'install') && c.name !== 'slack' && <Disconnect c={c} onYes={() => { onDisconnect(c.name); onClose(); }} />}
       </div>
     </Sheet>
   );

@@ -17,7 +17,7 @@ import styles from './Connectors.module.css';
 const EVERY_MS = 10_000;
 const WAITING_EVERY_MS = 2_000;
 const GIVE_UP_MS = 120_000;
-const GLYPH: Record<ConnectorState, 'failed' | 'pause' | 'plug'> = { trouble: 'failed', off: 'pause', unset: 'pause', on: 'plug' };
+const GLYPH: Record<ConnectorState, 'failed' | 'pause' | 'plug'> = { trouble: 'failed', waiting: 'pause', off: 'pause', unset: 'pause', on: 'plug' };
 
 function useConnectors(waiting: boolean) {
   const [list, setList] = useState<ConnectorView[] | 'failed'>();
@@ -41,7 +41,7 @@ function useConnecting(list: ConnectorView[] | 'failed' | undefined) {
   useEffect(() => {
     if (!Array.isArray(list)) return;
     setStarted(s => {
-      const keep = Object.entries(s).filter(([name]) => list.find(c => c.name === name)?.state !== 'on');
+      const keep = Object.entries(s).filter(([name]) => !['on', 'waiting'].includes(list.find(c => c.name === name)?.state ?? ''));
       return keep.length === Object.keys(s).length ? s : Object.fromEntries(keep);
     });
   }, [list]);
@@ -83,6 +83,7 @@ function pillOf(c: ConnectorView): { text: string; tone?: 'ok' | 'bad' } {
   if (c.state === 'trouble') return { text: 'Having trouble', tone: 'bad' };
   if (c.state === 'on') return { text: stateWord(c.name, 'on', 'On'), tone: 'ok' };
   if (c.state === 'off') return { text: 'Off' };
+  if (c.state === 'waiting') return { text: 'Not live yet' };
   return { text: stateWord(c.name, 'unset', 'Not set up') };
 }
 

@@ -64,7 +64,7 @@ export function connectGithub(o: Options) {
   const replay = async (source: string, payload: string) => { const { type, body } = JSON.parse(payload); return run(type, body, source) }
   const comment = (key: string, text: string) => commentOn(o, st, key, text)
   const commentTagged = (key: string, text: string) => commentTaggedOn(o, st, key, text)
-  return { listening: server.listening, replay, comment, commentTagged, close: () => { clearInterval(sweeps); server.close() } }
+  return { listening: server.listening, installations: st.inst.count, replay, comment, commentTagged, close: () => { clearInterval(sweeps); server.close() } }
 }
 
 function approverFor(o: Options, inst: ReturnType<typeof installs>, queue: (job: () => Promise<unknown>) => void) {
@@ -87,12 +87,17 @@ function fixerFor(o: Options, inst: ReturnType<typeof installs>) {
 function installs(o: Options) {
   const list = o.installations ?? (() => appInstallations(o.app))
   let allowed: Set<number> = new Set()
-  const refresh = () => list().then(all => { allowed = installedOn(all, o.accounts); log(`github on: @${o.app.slug}, ${allowed.size} installation${allowed.size === 1 ? '' : 's'} on ${o.accounts.join(', ')}`); return true },
+  let known = false, askedAt = Date.now()
+  const refresh = () => list().then(all => { allowed = installedOn(all, o.accounts); known = true; log(`github on: @${o.app.slug}, ${allowed.size} installation${allowed.size === 1 ? '' : 's'} on ${o.accounts.join(', ')}`); return true },
     e => { log('github could not list the app installations', e); return false })
   let listed = refresh()
   return {
     async retry() { if (!await listed) listed = refresh() },
     listed: () => listed,
+    count() {
+      if (known && !allowed.size && Date.now() - askedAt > 30_000) { askedAt = Date.now(); listed = refresh() }
+      return known ? allowed.size : undefined
+    },
     has: (id: number) => allowed.has(id),
     ids: () => [...allowed],
     changed(p: Installed) {

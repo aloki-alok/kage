@@ -123,7 +123,7 @@ function connectorRows(rows: Fields[]): SideRow[] {
   return rows.flatMap(r => {
     const key = text(r.name), state = text(r.state);
     if (!key || !state) return [];
-    return [{ kind: 'connector' as const, key, title: sourceOf(key), connector: key, mark: state === 'on' ? ('plug' as const) : ('idle' as const), meta: state === 'unset' ? 'not set up' : state }];
+    return [{ kind: 'connector' as const, key, title: sourceOf(key), connector: key, mark: state === 'on' ? ('plug' as const) : ('idle' as const), meta: state === 'unset' ? 'not set up' : state === 'waiting' ? 'not live yet' : state }];
   });
 }
 
