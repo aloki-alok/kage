@@ -21,4 +21,4 @@ Rule 1 is an instruction to a model, not a gate. The live evals show how often i
 
 ## How it is checked
 
-`evals/live/cases.json` (the ten `consent-` cases), `src/core/tests/yes-words.test.ts` (each phrase in each place), `src/core/tests/trust.test.ts` (the floor).
+`evals/live/cases.json` (the eleven `consent-` cases), `src/core/tests/yes-words.test.ts` (each phrase in each place), `src/core/tests/trust.test.ts` (the floor).

@@ -30,6 +30,6 @@ test('with and without Slack, a preference for a one-way step is not an order, a
     const text = instructions('Kage', MEM, true, undefined, slack)
     assert.match(text, /For a one-way step, an order says to do it now/)
     assert.match(text, /it is not an order/)
-    assert.match(text, /A pick that answers your own question about doing that step is the yes/)
+    assert.match(text, /A pick is the yes only when it answers your ask to do the step now/)
   }
 })
