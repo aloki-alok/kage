@@ -51,3 +51,18 @@ test('a removed phone ends its own call, and no other one', async t => {
   talk.stop('talk-0001')
   assert.deepEqual(ended, ['ended'])
 })
+
+test('a caller that left before the answer starts no talk', async t => {
+  let opened = 0
+  const talk = appTalk({ room: mkdtempSync(join(tmpdir(), 'kage-talk-')), ask: async () => { throw new Error('unused') }, settings: () => ({ talk: {}, name: 'kage' }), open: async () => { opened++; throw new Error('voice is off') } })
+  let handled: Promise<unknown> | undefined
+  const server = createServer((req, res) => {
+    handled = talk.handle(req, res, 'start', new URL(req.url!, 'http://x').searchParams)
+    req.on('end', () => res.destroy())
+  })
+  t.after(() => { talk.close(); server.close() })
+  await new Promise<void>(done => server.listen(0, '127.0.0.1', done))
+  await assert.rejects(call((server.address() as AddressInfo).port, 'POST', '/api/talk/start?key=dm&talk=talk-0001'))
+  await handled
+  assert.equal(opened, 0)
+})
