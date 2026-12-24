@@ -5,7 +5,7 @@ import { APP_GONE, SIGNED_OUT, wentWrong } from './words.ts';
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
-const isView = (v: unknown): v is PhoneView => isObject(v) && typeof v.on === 'boolean' && Array.isArray(v.phones) && isObject(v.pairing) && Array.isArray(v.pairing.waiting);
+const isView = (v: unknown): v is PhoneView => isObject(v) && typeof v.on === 'boolean' && typeof v.wanted === 'boolean' && Array.isArray(v.phones) && isObject(v.pairing) && Array.isArray(v.pairing.waiting);
 
 const UNREAD = 'Kage did not say how your phones are.';
 

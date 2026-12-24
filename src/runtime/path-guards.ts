@@ -3,6 +3,7 @@ import { basename, dirname, join, posix, resolve } from 'node:path'
 import { SecretsFile } from '../core/config.ts'
 import { secretCommands } from '../core/secret-commands.ts'
 import { agentToolRefusal, guestToolRefusal, mcpToolRefusal, SECRET_DIRS, SECRET_FILE, SECRET_GLOB, privateToolRefusal, slackSendRefusal, voiceToolRefusal } from '../core/guards.ts'
+import { phonesMayBeReachable } from './phone-store.ts'
 
 const CONFIG_TOOLS = new Set(['Read', 'Grep', 'Glob', 'Edit', 'MultiEdit', 'Write', 'NotebookEdit', 'Bash'])
 const CONFIG_WRITES = new Set(['Edit', 'MultiEdit', 'Write', 'NotebookEdit'])
@@ -63,7 +64,7 @@ export function protectConfig(envFile: string, codeDir: string, home = process.e
     permissions,
     sandbox: {
       enabled: true, failIfUnavailable: true, autoAllowBashIfSandboxed: false, allowUnsandboxedCommands: false,
-      network: { allowedDomains: ['*'], allowLocalBinding: !dirs.some(d => existsSync(join(d, 'phones.on'))), allowAllUnixSockets: sandbox !== 'kagelet',
+      network: { allowedDomains: ['*'], allowLocalBinding: !dirs.some(phonesMayBeReachable), allowAllUnixSockets: sandbox !== 'kagelet',
         ...sandbox === 'kagelet' && { allowUnixSockets: [process.env.GNUPGHOME ?? `${home}/.gnupg`, process.env.SSH_AUTH_SOCK].filter((s): s is string => !!s) } },
       filesystem: {
         allowWrite: ['/'], allowRead: sandbox === 'kagelet' ? [] : [`${home}/.ssh`, `${home}/.aws`], denyRead: tokens,

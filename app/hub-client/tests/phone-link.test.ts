@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { changePhones, lookAtPhones } from '../phone-link.ts';
 
-const VIEW = { on: true, address: 'https://box.tail1.ts.net:8444', pairing: { state: 'no-phone', triesLeft: 5, waiting: [] }, phones: [{ id: 'a', name: 'iPhone', addedAt: 1, seenAt: 2 }] };
+const VIEW = { on: true, wanted: true, address: 'https://box.tail1.ts.net:8444', pairing: { state: 'no-phone', triesLeft: 5, waiting: [] }, phones: [{ id: 'a', name: 'iPhone', addedAt: 1, seenAt: 2 }] };
 type Asked = { path: string; method: string; body: unknown };
 
 function answering(status: number, body: unknown) {

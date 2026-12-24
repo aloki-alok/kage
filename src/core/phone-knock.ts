@@ -41,6 +41,7 @@ export const PHONE_TOLD = {
   'tailscale-not-ready': { status: 503, error: 'Tailscale on your computer is starting or signed out. Open Tailscale there, then try again.' },
   'other-account': { status: 403, error: 'This phone uses a different Tailscale account.' },
   'phones-off': { status: 503, error: 'Phones are off on your computer. Turn them on in Kage there.' },
+  'phones-stuck': { status: 503, error: 'Phones are not working on your computer. Check Kage there.' },
   'list-damaged': { status: 503, error: 'Kage cannot read its list of phones. Check Kage on your computer.' },
 } as const
 

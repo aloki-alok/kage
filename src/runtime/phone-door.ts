@@ -6,13 +6,14 @@ import { readBody } from '../connectors/webhook.ts'
 import { appAnswers, isShared, type Answering } from './app-answers.ts'
 import { SAFE_HEADERS, listenOn, parsedJson, timedServer, type Clock } from './app-reply.ts'
 import type { PhoneBook } from './phone-book.ts'
-import type { computerWatch } from './phone-switch.ts'
+import type { computerWatch } from './phone-world.ts'
 
 const PHONE_COOKIE = '__Host-kage_phone'
 const COOKIE_SECONDS = 60 * 24 * 3600
 const PAIR_BYTES = 1024
 
-type Door = { port: number; book: PhoneBook; answering: Answering; computer: ReturnType<typeof computerWatch> }
+type Phones = { gate(): 'phones-off' | 'phones-stuck' | undefined; settled(): Promise<unknown> }
+type Door = { port: number; book: PhoneBook; answering: Answering; computer: ReturnType<typeof computerWatch>; phones: Phones }
 
 const cookie = (token: string) => `${PHONE_COOKIE}=${token}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=${COOKIE_SECONDS}`
 const pathOf = (req: IncomingMessage) => URL.parse(req.url ?? '/', 'http://phone.invalid')?.pathname ?? ''
@@ -59,7 +60,7 @@ async function pair(o: Door, req: IncomingMessage, res: ServerResponse, login: s
   return json(res, 200, { state: reply.kind })
 }
 
-function doorAnswers(o: Door, shut: () => boolean) {
+function doorAnswers(o: Door) {
   const who = new WeakMap<IncomingMessage, string>()
   const answer = appAnswers(o.answering, {
     signedIn: req => { const id = who.get(req); return id !== undefined && o.book.still(id) },
@@ -70,10 +71,12 @@ function doorAnswers(o: Door, shut: () => boolean) {
 
   return async function admit(req: IncomingMessage, res: ServerResponse, clock: Clock, loopback: number) {
     const computer = await o.computer.current()
+    await o.phones.settled()
     if (res.destroyed || req.socket.destroyed) return
     const came = knock({ method: req.method, headers: req.headers }, computer)
     if (!came.ok) return turnAway(req, res, came.reason, o.computer.login())
-    if (shut()) return tell(req, res, 'phones-off')
+    const shut = o.phones.gate()
+    if (shut) return tell(req, res, shut)
     const token = cookieValue(req.headers.cookie, PHONE_COOKIE)
     const device = o.book.device(token)
     const route = appRoute(req.method ?? 'GET', req.url ?? '/', `127.0.0.1:${loopback}`, loopback)
@@ -91,12 +94,10 @@ function doorAnswers(o: Door, shut: () => boolean) {
 }
 
 export function phoneDoor(o: Door) {
-  let shut = false
-  const admit = doorAnswers(o, () => shut)
+  const admit = doorAnswers(o)
   let server: Server | undefined, open: Promise<number> | undefined, bound: number | undefined
 
   function listen(): Promise<number> {
-    shut = false
     if (open) return open
     const made = timedServer(o.answering.limits, o.answering.json, (req, res, clock) => admit(req, res, clock, bound ?? o.port))
     server = made
@@ -120,13 +121,7 @@ export function phoneDoor(o: Door) {
     drop()
     server?.close()
     server = open = bound = undefined
-    shut = false
   }
 
-  return {
-    listen, close,
-    shut() { shut = server !== undefined; drop() },
-    isShut: () => shut,
-    port: () => bound,
-  }
+  return { listen, close, drop, held: () => bound !== undefined, port: () => bound ?? o.port, bound: () => bound }
 }

@@ -12,7 +12,7 @@ const serveConfig = z.looseObject({
 const served = serveConfig.extend({ Foreground: z.record(z.string(), serveConfig).nullish() })
 
 type Config = z.infer<typeof serveConfig>
-type PhoneRoute = { holder: 'free' | 'kage' | 'kage-old-name' | 'other' | 'unread'; funnel: boolean; forwarded: boolean }
+type PhoneRoute = { holder: 'free' | 'kage' | 'kage-old-name' | 'other' | 'unread'; funnel: boolean; forwarded: boolean; leads: boolean }
 
 const onPort = ([host]: [string, unknown]) => host.endsWith(`:${PHONE_HTTPS_PORT}`)
 const funnelled = (c: Config) => Object.entries(c.AllowFunnel ?? {}).filter(onPort).some(([, on]) => on)
@@ -28,6 +28,9 @@ function leadsOnlyTo(web: NonNullable<Config['Web']>[string], target: string): b
   return handlers.length === 1 && handlers[0]?.[0] === '/' && handlers[0][1].Proxy === target
 }
 
+const leadsThere = (c: Config, target: string) => !!c.TCP?.[PHONE_HTTPS_PORT]
+  && webOn(c).some(([, entry]) => Object.values(entry.Handlers ?? {}).some(h => h.Proxy === target))
+
 function held(c: Config, computer: string, target: string): PhoneRoute['holder'] {
   const tcp = c.TCP?.[PHONE_HTTPS_PORT], web = webOn(c)
   const allKage = web.every(([, entry]) => leadsOnlyTo(entry, target))
@@ -38,12 +41,13 @@ function held(c: Config, computer: string, target: string): PhoneRoute['holder']
 
 export function phoneRoute(reported: unknown, computer: string, port: number): PhoneRoute {
   const read = served.safeParse(reported)
-  if (!read.success) return { holder: 'unread', funnel: false, forwarded: false }
+  if (!read.success) return { holder: 'unread', funnel: false, forwarded: false, leads: false }
   const background = read.data, foreground = Object.values(background.Foreground ?? {})
   const funnel = [background, ...foreground].some(funnelled)
   const forwarded = [background, ...foreground].some(c => forwardsTo(c, port))
-  if (foreground.some(used)) return { holder: 'other', funnel, forwarded }
-  return { holder: held(background, computer, targetOf(port)), funnel, forwarded }
+  const leads = forwarded || [background, ...foreground].some(c => leadsThere(c, targetOf(port)))
+  if (foreground.some(used)) return { holder: 'other', funnel, forwarded, leads }
+  return { holder: held(background, computer, targetOf(port)), funnel, forwarded, leads }
 }
 
 export const serveOn = (port: number) => ['serve', '--bg', '--yes', `--https=${PHONE_HTTPS_PORT}`, targetOf(port)]

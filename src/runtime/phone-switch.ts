@@ -1,207 +1,232 @@
-import { PHONE_HTTPS_PORT, phoneComputer, whyNot } from '../core/phone-knock.ts'
-import type { PhoneBook } from './phone-book.ts'
-import type { phoneDoor } from './phone-door.ts'
-import { closeRoute, closeRouteNow, NOT_REMOVED, openRoute, reported, type Trouble } from './phone-route.ts'
+import { PHONE_HTTPS_PORT, type phoneComputer, whyNot } from '../core/phone-knock.ts'
 
-const SEEN_FRESH_MS = 60_000
-const UNSEEN_FRESH_MS = 2000
-const ASKED_MS = 30_000
-const CHECK_MS = 5000
+export type Reach = 'none' | 'up' | 'unknown'
+export type Trouble = { problem: string; link?: string }
+export type Reached = { route: Reach; trouble?: Trouble; unsafe?: boolean }
+export type Setup = { wanted: boolean; left?: boolean; name?: string; movedAt?: number; note?: string }
+export type Computer = ReturnType<typeof phoneComputer>
+
+export type World = {
+  door: { listen(): Promise<boolean>; close(): void; drop(): void; held(): boolean; port(): number }
+  setup: { read(): Setup; write(setup: Setup): void }
+  computer(): Promise<Computer>
+  route: {
+    present(): Promise<boolean>
+    open(name: string, port: number, stillWanted: () => boolean): Promise<Reached>
+    close(name: string, port: number): Promise<Reached>
+    closeNow(name: string, port: number): Reached
+    abort(): void
+  }
+  now(): number
+  later(ms: number, work: () => void): () => void
+  retryMs: number
+  watchMs: number
+}
+
 const LOOK_AGAIN_MS = 2000
 const ANSWER_MS = 1000
 
-const UNREAD = 'Kage could not ask Tailscale who this computer is.'
-const PORT_BUSY = 'Another program on this computer uses the port Kage needs for phones.'
-const NOT_RECORDED = 'Phones are off now, but Kage could not save that, so they turn on again when Kage next starts.'
-const STILL_REMOVING = 'Phones are off. Kage is still removing its address from Tailscale.'
-const NOT_REMOVED_AT_STOP = 'Kage could not remove its address from Tailscale when it last stopped.'
-const renamedTo = (name: string) => `This computer's name in Tailscale changed, so your phones need the new address, https://${name}:${PHONE_HTTPS_PORT}. Add each phone again there.`
-
-type Computer = ReturnType<typeof phoneComputer>
-
-export function computerWatch(o: { bin: () => string | undefined; now: () => number }) {
-  let seen: { computer: Computer; at: number } | undefined, asking: Promise<Computer> | undefined, login: string | undefined
-
-  async function fresh(withinMs = ASKED_MS): Promise<Computer> {
-    const bin = o.bin()
-    const computer = phoneComputer(bin ? await reported(bin, ['status', '--json'], withinMs) : undefined)
-    seen = { computer, at: o.now() }
-    if (!('reason' in computer)) login = computer.login
-    return computer
-  }
-
-  return {
-    fresh,
-    login: () => login,
-    current(): Promise<Computer> {
-      const keeps = seen && !('reason' in seen.computer) ? SEEN_FRESH_MS : UNSEEN_FRESH_MS
-      if (seen && o.now() - seen.at < keeps) return Promise.resolve(seen.computer)
-      return asking ??= fresh(CHECK_MS).finally(() => asking = undefined)
-    },
-  }
-}
+export const WORDS = {
+  noTailscale: 'Tailscale is not on this computer.',
+  portBusy: 'Another program on this computer uses the port Kage needs for phones.',
+  notSavedOn: 'Kage could not save that, so phones stay off.',
+  notSavedOpen: 'Kage could not save how phones are set up, so no phone gets in.',
+  notSavedOff: 'Phones are off now, but Kage could not save that, so they turn on again when Kage next starts.',
+  turningOn: 'Kage is still turning phones on.',
+  stillRemoving: 'Phones are off. Kage is still removing its address from Tailscale.',
+  notRemovedAtStop: 'Kage could not remove its address from Tailscale when it last stopped.',
+  broke: 'Kage hit an error while setting up phones. Turn them off and on again.',
+  moved: (name: string) => `This computer's name in Tailscale changed, so your phones need the new address, https://${name}:${PHONE_HTTPS_PORT}. Add each phone again there.`,
+} as const
 
 export function why(computer: Computer) {
-  return 'reason' in computer ? whyNot(computer.reason) : computer.userspace ? whyNot('userspace') : UNREAD
+  if ('reason' in computer) return whyNot(computer.reason)
+  return computer.userspace ? whyNot('userspace') : undefined
 }
 
-export function saved(write: () => void): boolean {
+type State = {
+  kept: Setup; wanted: boolean; route: Reach; ok: boolean; ended: boolean; opening: boolean
+  fault?: Trouble; unsaved?: string; checking?: Promise<unknown>; turn: Promise<unknown>; checkedAt: number; cancel: () => void
+}
+type Machine = { w: World; s: State }
+
+function firstState(kept: Setup): State {
+  const route = kept.wanted || kept.left ? 'unknown' : 'none'
+  return { kept, wanted: kept.wanted, route, ok: false, ended: false, opening: false, turn: Promise.resolve(), checkedAt: -Infinity, cancel: () => {} }
+}
+
+function save({ w, s }: Machine, change: Partial<Setup>): boolean {
+  const next = { ...s.kept, wanted: s.wanted, ...change }
   try {
-    write()
-    return true
+    w.setup.write(next)
   } catch (e) {
     console.error('kage phone: could not save:', (e as Error).message)
     return false
   }
+  s.kept = next
+  s.unsaved = undefined
+  return true
 }
 
-type Parts = { bin: () => string | undefined; computer: ReturnType<typeof computerWatch>; door: ReturnType<typeof phoneDoor>; book: PhoneBook; port: number; now: () => number; retryMs: number; watchMs: number }
-type Turn = { withinMs: number; gone: () => boolean }
+async function removeRoute({ w, s }: Machine, computer: Computer): Promise<Trouble | undefined> {
+  const name = 'reason' in computer ? s.kept.name ?? '' : computer.name
+  const got = await w.route.close(name, w.door.port())
+  if (!s.ended) s.route = got.route
+  return got.trouble
+}
 
-const listening = (door: Parts['door']) => door.listen().catch((e: Error) => {
-  console.error('kage phone: could not listen:', e.message)
+function opened(m: Machine, name: string): Trouble | undefined {
+  const { w, s } = m
+  if (!s.wanted) return undefined
+  const before = s.kept.name
+  if (name !== before && !save(m, { name, ...before !== undefined && { movedAt: w.now() } })) return { problem: WORDS.notSavedOpen }
+  s.ok = true
   return undefined
-})
-
-async function removeRoute(o: Parts, computer: Computer): Promise<Trouble | undefined> {
-  const bin = o.bin()
-  if (!bin || 'reason' in computer) return { problem: NOT_REMOVED }
-  return closeRoute(bin, computer.name, o.door.port() ?? o.port)
 }
 
-async function turnOn(o: Parts, { withinMs, gone }: Turn, opened: (name: string) => void): Promise<Trouble | undefined> {
-  const bin = o.bin()
-  if (!bin) return { problem: 'Tailscale is not on this computer.' }
-  const computer = await o.computer.fresh(withinMs)
-  if (gone()) return undefined
-  const port = await listening(o.door)
-  if (port === undefined) {
-    if (!('reason' in computer)) await removeRoute(o, computer)
-    return { problem: PORT_BUSY }
+async function open(m: Machine): Promise<Trouble | undefined> {
+  const { w, s } = m, stillWanted = () => s.wanted && !s.ended
+  if (!await w.route.present()) return { problem: WORDS.noTailscale }
+  const computer = await w.computer()
+  if (!stillWanted()) return undefined
+  if (!await w.door.listen()) {
+    await removeRoute(m, computer)
+    return { problem: WORDS.portBusy }
   }
-  if (gone()) return undefined
-  if ('reason' in computer) return { problem: why(computer) }
-  const trouble = computer.userspace
-    ? { problem: why(computer), unsafe: true }
-    : await openRoute({ bin, name: computer.name, port, withinMs, stopped: gone })
-  if (trouble?.unsafe) {
-    await removeRoute(o, computer)
-    o.door.close()
+  if (!stillWanted()) return undefined
+  const no = why(computer)
+  if ('reason' in computer || no !== undefined) {
+    if (!('reason' in computer)) await removeRoute(m, computer)
+    return { problem: no! }
   }
-  if (!trouble && !gone()) opened(computer.name)
+  if (s.route === 'none') s.route = 'unknown'
+  s.opening = true
+  const got = await w.route.open(computer.name, w.door.port(), stillWanted).finally(() => s.opening = false)
+  if (s.ended) return undefined
+  s.route = got.route
+  if (got.unsafe) await removeRoute(m, computer)
+  return got.trouble ?? opened(m, computer.name)
+}
+
+async function remove(m: Machine): Promise<Trouble | undefined> {
+  const { w, s } = m
+  if (s.route !== 'none' && !w.door.held()) await w.door.listen()
+  const trouble = s.route !== 'none' || w.door.held() ? await removeRoute(m, await w.computer()) : undefined
+  if (s.route === 'none' && !s.ended && (s.kept.left || s.unsaved)) save(m, { left: false })
   return trouble
 }
 
-function inOrder() {
-  let trouble: Trouble | undefined, turning: Promise<unknown> = Promise.resolve()
-  return {
-    trouble: () => trouble,
-    say: (problem: string) => { trouble = { problem } },
-    run(work: () => Promise<Trouble | undefined>) {
-      const next = turning.then(work).then(found => trouble = found)
-      turning = next.catch((e: Error) => console.error('kage phone:', e.message))
-      return next
-    },
-  }
+function schedule(m: Machine) {
+  const { w, s } = m
+  s.cancel()
+  if (s.ended || (!s.wanted && s.route === 'none')) return
+  s.cancel = w.later(s.fault ? Math.min(w.retryMs, w.watchMs) : w.watchMs, () => void check(m))
 }
 
-const within = <T>(ms: number, work: Promise<T>) => new Promise<{ done: T } | undefined>((done, fail) => {
+async function reconcile(m: Machine): Promise<Trouble | undefined> {
+  const { w, s } = m
+  if (s.ended) return undefined
+  const asked = s.wanted
+  let found: Trouble | undefined
+  try {
+    found = asked ? await open(m) : await remove(m)
+  } catch (e) {
+    console.error('kage phone:', (e as Error).message)
+    found = { problem: WORDS.broke }
+  }
+  if (s.ended || s.wanted !== asked) return found
+  if (found) s.ok = false
+  s.fault = found
+  s.checkedAt = w.now()
+  if (!s.wanted && s.route === 'none') w.door.close()
+  schedule(m)
+  return found
+}
+
+function run(m: Machine): Promise<Trouble | undefined> {
+  const next = m.s.turn.then(() => reconcile(m))
+  m.s.turn = next
+  return next
+}
+
+function check(m: Machine): Promise<unknown> {
+  const { s } = m
+  if (s.ended || (!s.wanted && s.route === 'none')) return Promise.resolve()
+  return s.checking ??= run(m).finally(() => s.checking = undefined)
+}
+
+const within = <T>(ms: number, work: Promise<T>) => new Promise<{ done: T } | undefined>(done => {
   const timer = setTimeout(() => done(undefined), ms)
-  work.then(value => done({ done: value }), fail).finally(() => clearTimeout(timer))
+  void work.then(value => done({ done: value })).finally(() => clearTimeout(timer))
 })
 
-async function switchOff(o: Parts, queue: ReturnType<typeof inOrder>): Promise<Trouble | undefined> {
-  o.door.shut()
-  const recorded = saved(() => o.book.keep(false))
-  const removal = queue.run(async () => {
-    const left = await removeRoute(o, await o.computer.fresh())
-    if (!left) o.door.close()
-    return left
-  })
-  const answered = await within(ANSWER_MS, removal)
-  if (!answered) queue.say(STILL_REMOVING)
-  return recorded ? answered?.done : { problem: NOT_RECORDED }
-}
-
-function takeDown(o: Parts) {
-  const port = o.door.port(), on = o.book.on()
-  const bin = port !== undefined && (on || o.door.isShut()) ? o.bin() : undefined
-  if (port !== undefined && bin) {
-    const note = closeRouteNow(bin, port) ? '' : NOT_REMOVED_AT_STOP
-    if (on) saved(() => o.book.keep(true, note))
+async function on(m: Machine): Promise<Trouble | undefined> {
+  const { s } = m
+  if (!save(m, { wanted: true, note: undefined }) && !s.wanted) return { problem: WORDS.notSavedOn }
+  if (!s.wanted) {
+    s.ok = false
+    s.fault = undefined
   }
-  o.door.close()
+  s.wanted = true
+  s.checking = undefined
+  return run(m)
 }
 
-function nameWatch() {
-  let name: string | undefined, renamed: string | undefined
+async function off(m: Machine): Promise<Trouble | undefined> {
+  const { w, s } = m
+  s.wanted = s.ok = false
+  s.checking = undefined
+  s.cancel()
+  w.door.drop()
+  s.fault = undefined
+  if (!save(m, { left: s.route !== 'none', note: undefined }) && s.kept.wanted) s.unsaved = WORDS.notSavedOff
+  const answered = await within(ANSWER_MS, run(m))
+  return s.unsaved ? { problem: s.unsaved } : answered?.done
+}
+
+function stop(m: Machine) {
+  const { w, s } = m
+  if (s.ended) return
+  s.ended = true
+  s.cancel()
+  w.route.abort()
+  if (s.route !== 'none' || w.door.held()) {
+    s.route = w.route.closeNow(s.kept.name ?? '', w.door.port()).route
+    const stuck = s.route !== 'none'
+    save(m, { left: stuck || s.opening, note: stuck ? WORDS.notRemovedAtStop : undefined })
+  } else if (s.unsaved) {
+    save(m, { left: false })
+  }
+  w.door.close()
+}
+
+function pending(s: State) {
+  if (s.ended) return undefined
+  if (s.wanted) return s.ok ? undefined : WORDS.turningOn
+  return s.route === 'none' ? undefined : WORDS.stillRemoving
+}
+
+function words({ s }: Machine, newestPhone: number): { problem?: string; link?: string } {
+  const { movedAt, name, note } = s.kept
+  const moved = movedAt !== undefined && name !== undefined && newestPhone <= movedAt ? WORDS.moved(name) : undefined
+  const problem = s.unsaved ?? s.fault?.problem ?? pending(s) ?? moved ?? note
+  return { ...problem !== undefined && { problem }, ...s.fault?.link !== undefined && { link: s.fault.link } }
+}
+
+export function phoneSwitch(w: World) {
+  const m: Machine = { w, s: firstState(w.setup.read()) }, { s } = m
   return {
-    renamed: () => renamed,
-    quiet: () => { renamed = undefined },
-    forget: () => { name = renamed = undefined },
-    opened(now: string) {
-      if (name !== undefined && name !== now) renamed = renamedTo(now)
-      name = now
-    },
-  }
-}
-
-export function phoneSwitch(o: Parts) {
-  const queue = inOrder()
-  let era = 0, stopped = false, timer: NodeJS.Timeout | undefined, checking: Promise<unknown> | undefined, checkedAt = -Infinity
-  const names = nameWatch()
-
-  const since = (mine: number) => () => stopped || mine !== era
-  const turn = (withinMs: number, gone: () => boolean) => turnOn(o, { withinMs, gone }, names.opened)
-
-  function later(ms: number) {
-    clearTimeout(timer)
-    if (!stopped && o.book.on()) timer = setTimeout(() => void check(), ms).unref()
-  }
-
-  function check(): Promise<unknown> {
-    if (stopped || !o.book.on()) return Promise.resolve()
-    const gone = since(era)
-    return checking ??= queue.run(async () => gone() ? queue.trouble() : turn(CHECK_MS, gone)).then(found => {
-      checkedAt = o.now()
-      later(found ? o.retryMs : o.watchMs)
-    }).finally(() => checking = undefined)
-  }
-
-  async function on(): Promise<Trouble | undefined> {
-    const gone = since(++era)
-    names.forget()
-    return queue.run(async () => {
-      const found = await turn(ASKED_MS, gone)
-      if (gone()) return found
-      if (found) {
-        if (!o.book.on()) o.door.close()
-        return found
-      }
-      o.book.keep(true)
-      checkedAt = o.now()
-      later(o.watchMs)
-      return undefined
-    })
-  }
-
-  function off(): Promise<Trouble | undefined> {
-    era++
-    clearTimeout(timer)
-    names.quiet()
-    checking = undefined
-    return switchOff(o, queue)
-  }
-
-  return {
-    on, off, check,
-    stop() {
-      stopped = true
-      clearTimeout(timer)
-      takeDown(o)
-    },
-    trouble: () => queue.trouble(),
-    renamed: names.renamed,
-    lookAgain: async () => { if (o.now() - checkedAt >= LOOK_AGAIN_MS) await within(ANSWER_MS, check()) },
+    on: () => on(m),
+    off: () => off(m),
+    check: () => check(m),
+    stop: () => stop(m),
+    start: () => check(m),
+    gate: () => !s.wanted ? 'phones-off' as const : !s.ok || !w.door.held() ? 'phones-stuck' as const : undefined,
+    wanted: () => s.wanted,
+    route: () => s.route,
+    needsDoor: () => s.wanted || s.route !== 'none',
+    settled: () => s.wanted && !s.ok ? s.turn : Promise.resolve(),
+    words: (newestPhone: number) => words(m, newestPhone),
+    async lookAgain() { if (w.now() - s.checkedAt >= LOOK_AGAIN_MS) await within(ANSWER_MS, check(m)) },
   }
 }

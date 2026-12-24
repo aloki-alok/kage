@@ -7,13 +7,25 @@ import type { Answering } from './app-answers.ts'
 import { parsedJson } from './app-reply.ts'
 import { phoneBook, type PhoneBook } from './phone-book.ts'
 import { phoneDoor } from './phone-door.ts'
-import { computerWatch, phoneSwitch, saved, why } from './phone-switch.ts'
+import { tailscaleRoute } from './phone-route.ts'
+import { phoneSwitch, why, type World } from './phone-switch.ts'
+import { binCache, computerWatch, type Bin } from './phone-world.ts'
 
 const OWNER_BYTES = 4096
 
 type Phone = {
-  dir: string; port: number; bin: () => string | undefined; now: () => number; answering: Answering; stopTalk: (id: string) => void
+  dir: string; port: number; bin: Bin; now: () => number; answering: Answering; stopTalk: (id: string) => void
   retryMs: number; watchMs: number
+}
+
+function saved(write: () => void): boolean {
+  try {
+    write()
+    return true
+  } catch (e) {
+    console.error('kage phone: could not save:', (e as Error).message)
+    return false
+  }
 }
 
 const STILL_LISTED = 'That phone is shut out for now, but Kage could not save that, so it can get in again after Kage restarts. Remove it again.'
@@ -55,25 +67,38 @@ function change(book: PhoneBook, on: boolean, verb: 'open' | 'close' | 'allow' |
   return OK
 }
 
+function parts(o: Phone) {
+  const bin = binCache(o.bin), book = phoneBook(o), computer = computerWatch({ bin, now: o.now })
+  const door = phoneDoor({ port: o.port, book, answering: o.answering, computer, phones: { gate: () => life.gate(), settled: () => life.settled() } })
+  const listen = () => door.listen().then(() => true, (e: Error) => {
+    console.error('kage phone: could not listen:', e.message)
+    return false
+  })
+  const world: World = {
+    door: { ...door, listen }, setup: book.setup, computer: computer.fresh, route: tailscaleRoute(bin), now: o.now, retryMs: o.retryMs, watchMs: o.watchMs,
+    later(ms, work) {
+      const timer = setTimeout(work, ms).unref()
+      return () => clearTimeout(timer)
+    },
+  }
+  const life = phoneSwitch(world)
+  return { book, computer, door, life, listen }
+}
+
 export function appPhone(o: Phone) {
-  let found: string | undefined
-  const bin = () => found ??= o.bin()
-  const book = phoneBook(o), computer = computerWatch({ bin, now: o.now })
-  const door = phoneDoor({ port: o.port, book, answering: o.answering, computer })
-  const life = phoneSwitch({ bin, computer, door, book, port: o.port, now: o.now, retryMs: o.retryMs, watchMs: o.watchMs })
-  const open = () => book.on() && door.port() !== undefined && !door.isShut()
+  const { book, computer, door, life, listen } = parts(o)
 
   async function view(): Promise<PhoneView> {
     await life.lookAgain()
-    const on = open()
-    const seen = on ? await computer.current() : undefined
-    const trouble = life.trouble()
-    const problem = book.problem() ?? (seen && 'reason' in seen ? why(seen) : undefined) ?? trouble?.problem ?? life.renamed() ?? book.note()
+    const phones = book.list(), words = life.words(Math.max(0, ...phones.map(p => p.addedAt)))
+    const seen = life.gate() === undefined ? await computer.current() : undefined
+    const broken = seen && why(seen)
+    const problem = book.problem() ?? broken ?? words.problem
     return {
-      on, pairing: book.look(), phones: book.list(),
+      on: seen !== undefined && broken === undefined, wanted: life.wanted(), pairing: book.look(), phones,
       ...seen && !('reason' in seen) && { address: `https://${seen.name}:${PHONE_HTTPS_PORT}` },
       ...problem !== undefined && { problem },
-      ...trouble?.link !== undefined && { link: trouble.link },
+      ...words.link !== undefined && { link: words.link },
     }
   }
 
@@ -86,17 +111,16 @@ export function appPhone(o: Phone) {
       const failed = await (verb === 'on' ? life.on() : life.off())
       return json(res, failed ? 409 : 200, { ...await view(), ...failed && { refused: failed.problem } })
     }
-    const { status, refused, answer } = change(book, open(), verb, parsedJson(body.toString('utf8')))
+    const { status, refused, answer } = change(book, life.gate() === undefined, verb, parsedJson(body.toString('utf8')))
     return json(res, status, refused !== undefined ? { refused } : { ...await view(), ...answer && { answer } })
   }
 
-  const ready: Promise<number | undefined> = book.on()
-    ? door.listen().then(port => { void life.check(); return port }, (e: Error) => {
-      console.error('kage phone: could not listen:', e.message)
-      void life.check()
-      return undefined
-    })
-    : Promise.resolve(undefined)
+  async function begin(): Promise<number | undefined> {
+    if (!life.needsDoor()) return undefined
+    await listen()
+    void life.start()
+    return door.bound()
+  }
 
-  return { handle, ready, close: life.stop }
+  return { handle, ready: begin(), close: life.stop }
 }

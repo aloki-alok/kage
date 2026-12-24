@@ -111,9 +111,7 @@ export function phoneBook(o: { dir: string; now: () => number; stopTalk: (id: st
   return {
     ...open,
     ...deviceList(store, o.now, open.drop),
-    on: store.on,
-    keep: store.keep,
-    note: store.note,
+    setup: store.setup,
     openWindow: () => step({ kind: 'open' }),
     closeWindow: () => step({ kind: 'close' }),
     forgetPairing() { pairing = CLOSED_PAIRING },

@@ -341,9 +341,10 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | `phone.ts` | The computer's side of phones: turn them on and off through `tailscale serve`, and the signed-in app's pairing, list, rename and remove (ADR 0033). |
 | `phone-door.ts` | The listener for phones: who may knock, the device cookie, the route, what a phone may do, and pairing for a phone with no cookie. Every refusal looks the same. |
 | `phone-book.ts` | The paired phones and the pairing window in the bridge's memory, and each phone's open streams and talk, which end when it is removed. |
-| `phone-switch.ts` | Turns phones on and off in order, watches the route and the computer's name while they are on, and takes the route down when the bridge stops. |
+| `phone-switch.ts` | Whether phones are on: what the owner asked for, the port and the route, one step that makes them match, and the words the owner reads (ADR 0033). |
 | `phone-route.ts` | Opens and closes the phone route with Tailscale, including the short, blocking removal when the bridge stops. |
-| `phone-store.ts` | `phones.json` (token hashes, mode 0600, written whole) and the mark that phones are on. |
+| `phone-world.ts` | Finds Tailscale and asks it about this computer without blocking the bridge, and keeps the answer for a short time. |
+| `phone-store.ts` | `phones.json` (token hashes, mode 0600, written whole) and `phones.on`: what the owner asked for, a route that may be left, and the computer's name. |
 | `app-build.ts` | Builds the app page in `app/dist` when it is missing or was built from other source, so `kage app` works after an install or an update. A copy that carries only the built page (the Mac app) is used as it is. |
 | `app-run.ts` | Runs the few `kage` commands the app has a button for (start, restart, update, check, open the public address, pair Chrome), one at a time. |
 | `app-presence.ts` | Whether an app window is open: the hub notes each question the app's stream marks `watching`, and counts the app present for 30 seconds after the last one. |

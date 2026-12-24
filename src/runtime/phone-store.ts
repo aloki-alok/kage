@@ -1,5 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { z } from 'zod'
+import type { Setup } from './phone-switch.ts'
 import { phoneDevices, type Device } from '../core/phone-devices.ts'
 
 function replace(file: string, text: string) {
@@ -7,6 +9,18 @@ function replace(file: string, text: string) {
   rmSync(tmp, { force: true })
   writeFileSync(tmp, text, { mode: 0o600, flag: 'wx' })
   renameSync(tmp, file)
+}
+
+const setupShape = z.object({ wanted: z.boolean(), left: z.boolean().optional(), name: z.string().optional(), movedAt: z.number().optional(), note: z.string().optional() })
+
+function readSetup(file: string): Setup {
+  try {
+    return setupShape.parse(JSON.parse(readFileSync(file, 'utf8')))
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return { wanted: false }
+    console.error('kage phone: could not read how phones are set up:', (e as Error).message)
+    return { wanted: true }
+  }
 }
 
 export function phoneStore(dir: string) {
@@ -25,12 +39,20 @@ export function phoneStore(dir: string) {
       mkdirSync(dir, { recursive: true, mode: 0o700 })
       replace(list, JSON.stringify(phoneDevices.stored(devices)))
     },
-    on: () => existsSync(marker),
-    note: () => existsSync(marker) ? readFileSync(marker, 'utf8') || undefined : undefined,
-    keep(on: boolean, note = '') {
-      if (!on) return rmSync(marker, { force: true })
-      mkdirSync(dir, { recursive: true, mode: 0o700 })
-      replace(marker, note)
+    setup: {
+      read: () => readSetup(marker),
+      write(setup: Setup) {
+        if (!setup.wanted && !setup.left && setup.name === undefined && setup.note === undefined) return rmSync(marker, { force: true })
+        mkdirSync(dir, { recursive: true, mode: 0o700 })
+        replace(marker, JSON.stringify(setup))
+      },
     },
   }
+}
+
+export function phonesMayBeReachable(dir: string): boolean {
+  const marker = join(dir, 'phones.on')
+  if (!existsSync(marker)) return false
+  const { wanted, left } = readSetup(marker)
+  return wanted || !!left
 }
