@@ -1,20 +1,20 @@
 import { ownerOf, type Owner, type phoneComputer, sameAccount, whyNot } from '../core/phone-knock.ts'
-import { forgetRemovedRoute, hasRecordFor, hasUnreadableRecord, holdPort, mayRemoveRouteOf, recordServedRoute, routeMayBeUp, routePort, saveSetup, savedBeforeServing } from './phone-record.ts'
+import { change, changeOnlyIfSaved, ensureRouteOnDisk, hasUnreadableRecord, holdPort, markRouteGone, markRouteUp, mayBeUpFor, mayRemoveRouteOf, routeMayBeUp, routePort, unwritten, writeSetup } from './phone-record.ts'
 import { WORDS } from './phone-words.ts'
 
-export type Trouble = { problem: string; link?: string }
-export type Reached = { leads: boolean; trouble?: Trouble; unsafe?: boolean }
-export type Setup = { wanted: boolean; port?: number; made?: Owner[]; name?: string; movedAt?: number; note?: string }
+export type Trouble = { problem: string; link?: string; heldPort?: number }
+export type Reached = { leads: boolean; ran?: boolean; trouble?: Trouble; unsafe?: boolean }
+export type Setup = { wanted: boolean; port?: number; mayBeUp?: Owner[]; note?: string }
 export type Computer = ReturnType<typeof phoneComputer>
 
 export type World = {
   door: { listen(port: number): Promise<boolean>; close(): void; drop(): void; held(): boolean; port(): number | undefined }
-  ports(remembered: number | undefined, made: boolean): Promise<number[]>
+  ports(remembered: number | undefined, mayBeUp: boolean): Promise<number[]>
   setup: { read(): Setup; write(setup: Setup): void }
   computer(): Promise<Computer>
   route: {
     present(): Promise<boolean>
-    open(name: string, port: number, record: () => boolean): Promise<Reached>
+    open(name: string, port: number, record: () => boolean, replacing?: number): Promise<Reached>
     close(name: string, port: number): Promise<Reached>
     closeNow(may: (owner: Owner) => boolean, storedName: string, port: number): Reached & { owner?: Owner }
     abort(): void
@@ -35,14 +35,17 @@ export function why(computer: Computer) {
 }
 
 type State = {
-  kept: Setup; wanted: boolean; ok: boolean; ended: boolean; opening: boolean; asks: number
-  fault?: Trouble; unsaved?: string; checking?: Promise<unknown>; turn: Promise<unknown>; checkedAt: number; cancel: () => void
+  setup: Setup; written: Setup; ok: boolean; ended: boolean; opening: boolean; asks: number
+  fault?: Trouble; openedAs?: string; checking?: Promise<unknown>; turn: Promise<unknown>; checkedAt: number; cancel: () => void
 }
 type Machine = { w: World; s: State }
 
 function firstState(kept: Setup): State {
-  return { kept, wanted: kept.wanted, ok: false, ended: false, opening: false, asks: 0, turn: Promise.resolve(), checkedAt: -Infinity, cancel: () => {} }
+  return { setup: kept, written: kept, ok: false, ended: false, opening: false, asks: 0, turn: Promise.resolve(), checkedAt: -Infinity, cancel: () => {} }
 }
+
+const idle = (s: State) => !s.setup.wanted && !routeMayBeUp(s) && !unwritten(s)
+const offNotSaved = (s: State) => !s.setup.wanted && s.written.wanted
 
 async function stillSignedInAs({ w, s }: Machine, owner: Owner): Promise<boolean> {
   const now = ownerOf(await w.computer())
@@ -54,38 +57,34 @@ async function removeRoute(m: Machine, computer: Computer): Promise<Trouble | un
   const away = routeMayBeUp(s) ? { problem: WORDS.signedAway } : undefined
   if (!owner || port === undefined || !mayRemoveRouteOf(m, owner)) return away
   const got = await w.route.close(owner.name, port)
-  const recorded = hasRecordFor(s, owner)
-  if (!got.leads && await stillSignedInAs(m, owner)) forgetRemovedRoute(m, owner)
+  const recorded = mayBeUpFor(s, owner)
+  if (!got.leads && await stillSignedInAs(m, owner)) markRouteGone(m, owner)
   return got.trouble ?? (recorded ? undefined : away)
 }
 
-function opened(m: Machine, name: string): Trouble | undefined {
-  const { w, s } = m, before = s.kept.name
-  if (name !== before && !saveSetup(m, { name, ...before !== undefined && { movedAt: w.now() } })) return { problem: WORDS.notSavedOpen }
-  return undefined
-}
-
-async function serve(m: Machine, owner: Owner, port: number): Promise<Trouble | undefined> {
+async function serve(m: Machine, owner: Owner, port: number, replacing?: number): Promise<Trouble | undefined> {
   const { w, s } = m
   let unsaved = false
   s.opening = true
   const got = await w.route.open(owner.name, port, () => {
-    if (!s.wanted || s.ended) return false
-    unsaved = !savedBeforeServing(m, owner)
+    if (!s.setup.wanted || s.ended) return false
+    unsaved = !ensureRouteOnDisk(m, owner)
     return !unsaved
-  }).finally(() => s.opening = false)
+  }, replacing).finally(() => s.opening = false)
   const now = ownerOf(await w.computer())
   if (s.ended) return undefined
-  if (now && !sameAccount(owner, now)) recordServedRoute(m, now)
-  else if (now && !got.leads) forgetRemovedRoute(m, owner)
+  if (now && !sameAccount(owner, now)) {
+    if (got.ran) markRouteUp(m, now)
+  } else if (now && !got.leads) markRouteGone(m, owner)
   if (got.unsafe) await removeRoute(m, await w.computer())
   if (got.trouble) return got.trouble
   if (unsaved) return { problem: WORDS.notSavedOpen }
-  return opened(m, owner.name)
+  s.openedAs = owner.name
+  return undefined
 }
 
-async function open(m: Machine): Promise<Trouble | undefined> {
-  const { w, s } = m, stillWanted = () => s.wanted && !s.ended
+async function open(m: Machine, replacing?: number): Promise<Trouble | undefined> {
+  const { w, s } = m, stillWanted = () => s.setup.wanted && !s.ended
   if (!await w.route.present()) return { problem: WORDS.noTailscale }
   const computer = await w.computer()
   if (!stillWanted()) return undefined
@@ -99,21 +98,18 @@ async function open(m: Machine): Promise<Trouble | undefined> {
     if (!('reason' in computer)) await removeRoute(m, computer)
     return { problem: no! }
   }
-  return serve(m, { login: computer.login, name: computer.name }, w.door.port()!)
+  return serve(m, { id: computer.id, login: computer.login, name: computer.name }, w.door.port()!, replacing)
 }
 
 async function remove(m: Machine): Promise<Trouble | undefined> {
-  const { w, s } = m
-  if (!routeMayBeUp(s)) {
-    if (s.unsaved) saveSetup(m, {})
-    return undefined
-  }
+  const { s } = m
+  if (!routeMayBeUp(s)) return undefined
   const held = await holdPort(m)
   if (!held && hasUnreadableRecord(s)) {
-    saveSetup(m, { made: [] })
+    change(m, { mayBeUp: [] })
     return undefined
   }
-  const trouble = await removeRoute(m, await w.computer())
+  const trouble = await removeRoute(m, await m.w.computer())
   if (!held && routeMayBeUp(s)) return { problem: WORDS.portTaken }
   return trouble ?? (routeMayBeUp(s) ? { problem: WORDS.signedAway } : undefined)
 }
@@ -121,39 +117,40 @@ async function remove(m: Machine): Promise<Trouble | undefined> {
 function schedule(m: Machine) {
   const { w, s } = m
   s.cancel()
-  if (s.ended || (!s.wanted && !routeMayBeUp(s))) return
-  const soon = s.fault && s.fault.problem !== WORDS.signedAway
+  if (s.ended || idle(s)) return
+  const soon = unwritten(s) || (s.fault && s.fault.problem !== WORDS.signedAway)
   s.cancel = w.later(soon ? Math.min(w.retryMs, w.watchMs) : w.watchMs, () => void check(m))
 }
 
-async function reconcile(m: Machine): Promise<Trouble | undefined> {
+async function reconcile(m: Machine, replacing?: number): Promise<Trouble | undefined> {
   const { w, s } = m
   if (s.ended) return undefined
-  const asked = s.wanted, asks = s.asks
+  if (unwritten(s)) writeSetup(m)
+  const asked = s.setup.wanted, asks = s.asks
   let found: Trouble | undefined
   try {
-    found = asked ? await open(m) : await remove(m)
+    found = asked ? await open(m, replacing) : await remove(m)
   } catch (e) {
     console.error('kage phone:', (e as Error).message)
     found = { problem: WORDS.broke }
   }
   if (s.ended || s.asks !== asks) return found
-  s.ok = asked && !found
+  s.ok = !found
   s.fault = found
   s.checkedAt = w.now()
-  if (!s.wanted && !routeMayBeUp(s)) w.door.close()
+  if (!s.setup.wanted && !routeMayBeUp(s)) w.door.close()
   schedule(m)
   return found
 }
 
-function run(m: Machine): Promise<Trouble | undefined> {
-  const next = m.s.turn.then(() => reconcile(m))
+function run(m: Machine, replacing?: number): Promise<Trouble | undefined> {
+  const next = m.s.turn.then(() => reconcile(m, replacing))
   m.s.turn = next
   return next
 }
 
-function go(m: Machine): Promise<Trouble | undefined> {
-  const { s } = m, next = run(m)
+function go(m: Machine, replacing?: number): Promise<Trouble | undefined> {
+  const { s } = m, next = run(m, replacing)
   const checking: Promise<unknown> = next.finally(() => { if (s.checking === checking) s.checking = undefined })
   s.checking = checking
   return next
@@ -161,7 +158,7 @@ function go(m: Machine): Promise<Trouble | undefined> {
 
 function check(m: Machine): Promise<unknown> {
   const { s } = m
-  if (s.ended || (!s.wanted && !routeMayBeUp(s))) return Promise.resolve()
+  if (s.ended || idle(s)) return Promise.resolve()
   return s.checking ?? go(m)
 }
 
@@ -170,29 +167,27 @@ export const within = <T>(ms: number, work: Promise<T>) => new Promise<{ done: T
   void work.then(value => done({ done: value })).finally(() => clearTimeout(timer))
 })
 
-async function on(m: Machine): Promise<Trouble | undefined> {
-  const { w, s } = m
-  if (!saveSetup(m, { wanted: true, note: undefined }) && !s.wanted) return { problem: WORDS.notSavedOn }
-  if (!s.wanted) {
+async function on(m: Machine, replacing?: number): Promise<Trouble | undefined> {
+  const { w, s } = m, was = s.setup.wanted
+  if (!changeOnlyIfSaved(m, { wanted: true, note: undefined }) && !was) return { problem: WORDS.notSavedOn }
+  if (!was) {
     s.asks++
     s.ok = false
     s.fault = undefined
   }
-  s.wanted = true
-  return (await within(w.onMs, go(m)))?.done
+  return (await within(w.onMs, go(m, replacing)))?.done
 }
 
 async function off(m: Machine): Promise<Trouble | undefined> {
   const { w, s } = m
   s.asks++
-  s.wanted = s.ok = false
   s.cancel()
+  change(m, { wanted: false, note: undefined })
   w.door.drop()
   s.fault = undefined
-  if (!saveSetup(m, { note: undefined }) && s.kept.wanted) s.unsaved = WORDS.notSavedOff
   if (!routeMayBeUp(s)) w.door.close()
   const answered = await within(ANSWER_MS, go(m))
-  return s.unsaved ? { problem: s.unsaved } : answered?.done
+  return offNotSaved(s) ? { problem: WORDS.notSavedOff } : answered?.done
 }
 
 function stop(m: Machine) {
@@ -203,42 +198,50 @@ function stop(m: Machine) {
   w.route.abort()
   const port = routePort(m)
   if (routeMayBeUp(s) && port !== undefined) {
-    const got = w.route.closeNow(owner => mayRemoveRouteOf(m, owner), s.kept.name ?? '', port)
-    if (got.owner && !got.leads && !s.opening) forgetRemovedRoute(m, got.owner)
-    saveSetup(m, { note: got.leads ? WORDS.notRemovedAtStop : undefined })
-  } else if (s.unsaved) {
-    saveSetup(m, {})
+    const got = w.route.closeNow(owner => mayRemoveRouteOf(m, owner), s.openedAs ?? s.setup.mayBeUp!.at(-1)!.name, port)
+    if (got.owner && !got.leads && !s.opening) markRouteGone(m, got.owner)
+    change(m, { note: got.leads ? WORDS.notRemovedAtStop : undefined })
+  } else if (unwritten(s)) {
+    writeSetup(m)
   }
   w.door.close()
 }
 
 function pending(s: State) {
   if (s.ended) return undefined
-  if (s.wanted) return s.ok ? undefined : WORDS.turningOn
+  if (s.setup.wanted) return s.ok ? undefined : WORDS.turningOn
   return routeMayBeUp(s) ? WORDS.stillRemoving : undefined
 }
 
-function words({ s }: Machine, newestPhone: number): { problem?: string; link?: string } {
-  const { movedAt, name, note } = s.kept
-  const moved = s.wanted && movedAt !== undefined && name !== undefined && newestPhone <= movedAt ? WORDS.moved(name) : undefined
-  const problem = s.unsaved ?? s.fault?.problem ?? pending(s) ?? moved ?? note
-  return { ...problem !== undefined && { problem }, ...s.fault?.link !== undefined && { link: s.fault.link } }
+type Paired = { host?: string }
+
+function newAddress(s: State, phones: Paired[]): string | undefined {
+  const hosts = phones.flatMap(phone => phone.host ?? [])
+  if (!s.setup.wanted || s.openedAs === undefined || !hosts.length || hosts.includes(s.openedAs)) return undefined
+  return WORDS.moved(s.openedAs)
+}
+
+function words({ s }: Machine, phones: Paired[]): { problem?: string; link?: string; heldPort?: number } {
+  if (offNotSaved(s)) return { problem: WORDS.notSavedOff }
+  if (s.fault) return { ...s.fault }
+  const problem = pending(s) ?? newAddress(s, phones) ?? s.setup.note
+  return { ...problem !== undefined && { problem } }
 }
 
 export function phoneSwitch(w: World) {
   const m: Machine = { w, s: firstState(w.setup.read()) }, { s } = m
   return {
-    on: () => on(m),
+    on: (replacing?: number) => on(m, replacing),
     off: () => off(m),
     check: () => check(m),
     stop: () => stop(m),
     start: () => check(m),
     hold: () => holdPort(m),
-    gate: () => !s.wanted ? 'phones-off' as const : !s.ok || !w.door.held() ? 'phones-stuck' as const : undefined,
-    wanted: () => s.wanted,
-    needsDoor: () => s.wanted || routeMayBeUp(s),
-    settled: () => s.wanted && !s.ok ? s.turn : Promise.resolve(),
-    words: (newestPhone: number) => words(m, newestPhone),
+    gate: () => !s.setup.wanted ? 'phones-off' as const : !s.ok || !w.door.held() ? 'phones-stuck' as const : undefined,
+    wanted: () => s.setup.wanted,
+    needsDoor: () => s.setup.wanted || routeMayBeUp(s),
+    settled: () => s.setup.wanted && !s.ok ? s.turn : Promise.resolve(),
+    words: (phones: Paired[]) => words(m, phones),
     async lookAgain() { if (w.now() - s.checkedAt >= LOOK_AGAIN_MS) await within(ANSWER_MS, check(m)) },
   }
 }

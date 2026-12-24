@@ -361,7 +361,7 @@ test('a damaged list tells the owner phone what is wrong, and still loads the pa
 
 test('while Tailscale starts the phone is told so, and works again within seconds', async t => {
   const { w, cookie } = await paired(t)
-  const status = readFileSync(join(w.dir, 'status'), 'utf8')
+  const status = readFileSync(join(w.tailscale.dir, 'status'), 'utf8')
   w.tailscale.set('status', '{"BackendState":"Starting"}')
   w.clock.now += 61_000
   const reply = await w.phone('GET', '/api/cards', { cookie })

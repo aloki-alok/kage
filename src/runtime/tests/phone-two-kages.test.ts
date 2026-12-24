@@ -49,7 +49,7 @@ test('a Kage that crashed, lost its route by hand and lost its port to a second 
   assert.equal(route(), PORT)
 
   const b = second.start()
-  const told = (who: typeof b) => who.words(0).problem
+  const told = (who: typeof b) => who.words([]).problem
   await b.check()
   say(`B starts again and says "${told(b)}"`)
   assert.equal(route(), undefined)

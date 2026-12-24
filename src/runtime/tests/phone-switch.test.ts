@@ -267,7 +267,7 @@ for (const [mode, tun] of [['runs in userspace', false], ['does not say how it r
   test(`when Tailscale ${mode}, phones stay off`, async t => {
     quiet(t)
     const w = await world(t)
-    w.tailscale.set('status', JSON.stringify({ ...JSON.parse(readFileSync(join(w.dir, 'status'), 'utf8')), TUN: tun }))
+    w.tailscale.set('status', JSON.stringify({ ...JSON.parse(readFileSync(join(w.tailscale.dir, 'status'), 'utf8')), TUN: tun }))
     const reply = await w.owner('on')
     assert.equal(reply.status, 409)
     assert.match(reply.body.refused, /userspace/)
@@ -279,7 +279,7 @@ test('a port taken by another program at start loses its route at once', async t
   const phonePort = await freePort()
   const w = await world(t, { phonePort })
   await w.on()
-  const route = readFileSync(join(w.dir, 'serve'), 'utf8'), record = readFileSync(join(w.dir, 'phones.on'), 'utf8')
+  const route = readFileSync(join(w.tailscale.dir, 'serve'), 'utf8'), record = readFileSync(join(w.dir, 'phones.on'), 'utf8')
   w.stop()
   w.tailscale.set('serve', route)
   writeFileSync(join(w.dir, 'phones.on'), record)
@@ -361,6 +361,7 @@ test('a renamed computer gets its route under the new name, and the owner is tol
   quiet(t)
   const w = await world(t)
   await w.on()
+  await w.pair()
   w.tailscale.rename(RENAMED)
   w.clock.now += 61_000
   const view = await look(w)

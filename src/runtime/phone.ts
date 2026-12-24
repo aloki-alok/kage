@@ -47,6 +47,8 @@ function saved(write: () => void): boolean {
 
 const STILL_LISTED = 'That phone is shut out for now, but Kage could not save that, so it can get in again after Kage restarts. Remove it again.'
 
+const REPLACE = z.looseObject({ replace: z.literal(true), port: z.number().int() })
+
 const ARGS = {
   allow: z.looseObject({ number: z.string().max(20) }),
   deny: z.looseObject({ id: z.string().max(40) }),
@@ -113,7 +115,7 @@ export function appPhone(o: Phone) {
 
   async function view(): Promise<PhoneView> {
     const answered = await within(ANSWER_MS, asked())
-    const phones = book.list(), words = life.words(Math.max(0, ...phones.map(p => p.addedAt)))
+    const phones = book.list(), words = life.words(phones)
     const seen = answered?.done
     const broken = seen && why(seen)
     const problem = book.problem() ?? broken ?? words.problem ?? (answered ? undefined : WORDS.slow)
@@ -122,6 +124,7 @@ export function appPhone(o: Phone) {
       ...seen && !('reason' in seen) && { address: `https://${seen.name}:${PHONE_HTTPS_PORT}` },
       ...problem !== undefined && { problem },
       ...words.link !== undefined && { link: words.link },
+      ...words.heldPort !== undefined && { reason: 'route-held' as const, heldPort: words.heldPort },
     }
   }
 
@@ -131,8 +134,9 @@ export function appPhone(o: Phone) {
     const body = await readBody(req, OWNER_BYTES)
     if (!body) return json(res, 413, { error: 'that request is too large' })
     if (verb === 'on' || verb === 'off') {
-      const failed = await (verb === 'on' ? life.on() : life.off())
-      return json(res, failed ? 409 : 200, { ...await view(), ...failed && { refused: failed.problem } })
+      const failed = await (verb === 'on' ? life.on(REPLACE.safeParse(parsedJson(body.toString('utf8'))).data?.port) : life.off())
+      const held = failed?.heldPort !== undefined && { reason: 'route-held' as const, heldPort: failed.heldPort }
+      return json(res, failed ? 409 : 200, { ...await view(), ...failed && { refused: failed.problem }, ...held })
     }
     const { status, refused, answer } = change(book, life.gate() === undefined, verb, parsedJson(body.toString('utf8')))
     return json(res, status, refused !== undefined ? { refused } : { ...await view(), ...answer && { answer } })

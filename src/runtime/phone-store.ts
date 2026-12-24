@@ -12,11 +12,11 @@ function replace(file: string, text: string) {
   renameSync(tmp, file)
 }
 
-const setupShape = z.object({
-  wanted: z.boolean(), port: z.number().int().optional(), made: z.array(z.object({ login: z.string(), name: z.string() })).optional(),
-  name: z.string().optional(), movedAt: z.number().optional(), note: z.string().optional(),
+const setupShape = z.strictObject({
+  wanted: z.boolean(), port: z.number().int().optional(), mayBeUp: z.array(z.strictObject({ id: z.number(), login: z.string(), name: z.string() })).optional(),
+  note: z.string().optional(),
 })
-const DAMAGED: Setup = { wanted: false, made: [{ login: '', name: '' }], note: WORDS.damaged }
+const DAMAGED: Setup = { wanted: false, mayBeUp: [{ id: 0, login: '', name: '' }], note: WORDS.damaged }
 
 function readSetup(file: string): Setup {
   try {
@@ -47,7 +47,7 @@ export function phoneStore(dir: string) {
     setup: {
       read: () => readSetup(marker),
       write(setup: Setup) {
-        if (!setup.wanted && !setup.made?.length && setup.port === undefined && setup.name === undefined && setup.note === undefined) return rmSync(marker, { force: true })
+        if (!setup.wanted && !setup.mayBeUp?.length && setup.port === undefined && setup.note === undefined) return rmSync(marker, { force: true })
         mkdirSync(dir, { recursive: true, mode: 0o700 })
         replace(marker, JSON.stringify(setup))
       },
@@ -58,6 +58,6 @@ export function phoneStore(dir: string) {
 export function phonesMayBeReachable(dir: string): boolean {
   const marker = join(dir, 'phones.on')
   if (!existsSync(marker)) return false
-  const { wanted, made } = readSetup(marker)
-  return wanted || !!made?.length
+  const { wanted, mayBeUp } = readSetup(marker)
+  return wanted || !!mayBeUp?.length
 }

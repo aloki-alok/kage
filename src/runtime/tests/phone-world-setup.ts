@@ -58,14 +58,15 @@ function fakeDoor({ truth, fails, broken, mine }: Facts): World['door'] {
   }
 }
 
-const ownerAt = (truth: Facts['truth'], account: Account): Owner => ({ login: `${account}@example.com`, name: truth.names[account] })
+const USER_IDS = { a: 7, b: 8 }
+const ownerAt = (truth: Facts['truth'], account: Account): Owner => ({ id: USER_IDS[account], login: `${account}@example.com`, name: truth.names[account] })
 
 function computerAt(facts: Facts) {
   const { truth, fails } = facts
   if (fails.status) return phoneComputer(undefined)
   if (truth.account === 'out') return phoneComputer({ BackendState: 'NeedsLogin' })
   const owner = ownerAt(truth, truth.account)
-  return phoneComputer({ BackendState: 'Running', TUN: true, Self: { DNSName: `${owner.name}.`, UserID: 7, TailscaleIPs: ['100.64.0.1'] }, User: { 7: { LoginName: owner.login } } })
+  return phoneComputer({ BackendState: 'Running', TUN: true, Self: { DNSName: `${owner.name}.`, UserID: owner.id, TailscaleIPs: ['100.64.0.1'] }, User: { [owner.id]: { LoginName: owner.login } } })
 }
 
 const current = ({ truth }: Facts): Served => truth.account === 'out' ? {} : truth.serve[truth.account]
@@ -87,7 +88,7 @@ function removal(facts: Facts, name: string, port: number): Reached {
 
 function opener(facts: Facts, aborts: () => number): World['route']['open'] {
   const { truth, fails } = facts
-  return async (name, port, record) => {
+  return async (name, port, record, replacing) => {
     await facts.slowly()
     const served = current(facts)
     const apply = () => {
@@ -96,18 +97,18 @@ function opener(facts: Facts, aborts: () => number): World['route']['open'] {
       Object.assign(landed, { to: port, mine: true, name })
     }
     if (forwarded(facts, port)) return { leads: true, unsafe: true, trouble: { problem: 'a TCP forward' } }
-    if (served.to !== undefined && served.to !== port) return { leads: false, trouble: { problem: 'held by another' } }
+    if (served.to !== undefined && served.to !== port && served.to !== replacing) return { leads: false, trouble: { problem: 'held by another', heldPort: served.to } }
     if (!record()) return { leads: served.to === port }
     if (served.to === port && served.name === name) return { leads: true }
-    if (truth.account === 'out') return { leads: true, trouble: { problem: 'serve failed' } }
+    if (truth.account === 'out') return { leads: true, ran: true, trouble: { problem: 'serve failed' } }
     if (fails.hang) {
       if (fails.applied) apply()
       const before = aborts()
       await facts.held()
-      if (aborts() !== before) return { leads: true }
+      if (aborts() !== before) return { leads: true, ran: true }
     }
     if (!fails.serve || fails.applied) apply()
-    return fails.serve ? { leads: true, trouble: { problem: 'serve failed' } } : { leads: true }
+    return fails.serve ? { leads: true, ran: true, trouble: { problem: 'serve failed' } } : { leads: true, ran: true }
   }
 }
 

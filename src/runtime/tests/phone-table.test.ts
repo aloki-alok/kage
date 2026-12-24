@@ -6,9 +6,11 @@ import { ELSEWHERE, fakeWorld, numbers, PORT, tick } from './phone-world-setup.t
 
 type Expected = { wanted: boolean; port: 'held' | 'free'; route: 'up' | 'none'; phone: 'answered' | 'phones-off' | 'phones-stuck' | 'nothing'; words?: string | RegExp }
 
+const PAIRED = [{ host: 'box.tail1.ts.net' }]
+
 function seen(w: World): Omit<Expected, 'words'> & { words?: string } {
   const life = w.life(), held = w.truth.held !== undefined, web = w.mine('a') || w.mine('b'), forward = w.truth.forward
-  const words = life.words(0).problem
+  const words = life.words(PAIRED).problem
   return {
     wanted: life.wanted(), port: held ? 'held' : 'free', route: web || forward ? 'up' : 'none',
     phone: held ? life.gate() ?? 'answered' : 'nothing',
@@ -134,14 +136,14 @@ for (const step of ['off', 'stop'] as const) test(`${step} removes a route to th
   await play(w, 'switch')
   await play(w, step)
   assert.equal(w.truth.serve.b.to, undefined)
-  assert.equal(w.truth.stored.made?.[0]?.login, 'a@example.com')
+  assert.equal(w.truth.stored.mayBeUp?.[0]?.login, 'a@example.com')
 })
 
 test('a serve that lands on another account records that account', async t => {
   t.mock.method(console, 'error', () => {})
   const w = fakeWorld()
   for (const step of ['start', 'fail hang', 'on', 'switch', 'release'] as const) await play(w, step)
-  assert.deepEqual(w.truth.stored.made?.map(m => m.login), ['a@example.com', 'b@example.com'])
+  assert.deepEqual(w.truth.stored.mayBeUp?.map(m => m.login), ['a@example.com', 'b@example.com'])
 })
 
 test('without the port, a route under an account Kage never recorded is left alone', async t => {
@@ -160,21 +162,22 @@ test('while the old account is away Kage checks once a minute, not every few sec
   assert.equal(w.delay(), 60_000)
 })
 
-test('the warning about a new address goes once a phone is added again', async () => {
+test('the warning about a new address goes once a phone is added under the present name', async () => {
   const w = fakeWorld()
   for (const step of ['start', 'on', 'off', 'rename', 'on'] as const) await play(w, step)
-  assert.equal(w.life().words(w.truth.now).problem, WORDS.moved(DESK))
-  assert.equal(w.life().words(w.truth.now + 1).problem, undefined)
+  assert.equal(w.life().words(PAIRED).problem, WORDS.moved(DESK))
+  assert.equal(w.life().words([...PAIRED, { host: DESK }]).problem, undefined)
+  assert.equal(w.life().words([]).problem, undefined)
 })
 
 test('stopping while Tailscale is still opening the route leaves it recorded', async t => {
   t.mock.method(console, 'error', () => {})
   const w = fakeWorld()
   for (const step of ['start', 'fail hang', 'on', 'off', 'stop'] as const) await play(w, step)
-  assert.equal(w.truth.stored.made?.length, 1)
+  assert.equal(w.truth.stored.mayBeUp?.length, 1)
   await play(w, 'heal')
   await play(w, 'start')
-  assert.equal(w.truth.stored.made?.length ?? 0, 0)
+  assert.equal(w.truth.stored.mayBeUp?.length ?? 0, 0)
 })
 
 test('another Kage keeps its route when this one is turned on, off and stopped', async t => {
@@ -187,24 +190,27 @@ test('another Kage keeps its route when this one is turned on, off and stopped',
 
 const SEQUENCES = 400, STEPS = 25, SEED = Number(process.env.PHONE_SEED ?? 20261224)
 const EVENTS: Step[] = [
+  'rename tailnet', 'free disk', 'free disk', 'lose setup', 'damage setup',
   'on', 'on', 'on', 'off', 'off', 'off', 'check', 'check', 'check', 'start', 'start', 'stop', 'rename', 'forward', 'unforward', 'wipe', 'release', 'release', 'heal', 'heal', 'switch', 'switch', 'logout', 'other', 'unother',
   'fail listen', 'fail status', 'fail serve', 'fail applied', 'fail removal', 'fail save', 'fail hang', 'fail slowRemoval', 'fail slowStatus', 'fail missing',
 ]
 
+const WHILE_STOPPED = /^(start|heal|switch|rename.*|free disk|lose setup|damage setup|fail .*)$/
+
 const OFF_WORDS: (string | undefined)[] = [WORDS.portTaken, undefined, WORDS.stillRemoving, WORDS.signedAway, WORDS.notSavedOff, WORDS.notRemovedAtStop, WORDS.damaged, 'could not remove', 'still there']
-const calm = (w: World, read: string | undefined) => read === undefined || read === WORDS.notRemovedAtStop || read === WORDS.moved(w.truth.stored.name!)
+const calm = (_: World, read: string | undefined) => read === undefined || read === WORDS.notRemovedAtStop || read.startsWith("This computer's name in Tailscale changed")
 
 function rulesHold(w: World, running: boolean, asked: boolean, story: () => string) {
   w.check(`${w.broken[0]} ${story()}`)
   const { truth } = w, life = w.life()
   if (!running) return assert.equal(truth.held, undefined, `held after stop: ${story()}`)
-  const held = truth.held !== undefined, answered = held && life.gate() === undefined, read = life.words(0).problem
+  const held = truth.held !== undefined, answered = held && life.gate() === undefined, read = life.words(PAIRED).problem
   if (answered) assert.ok(asked && life.wanted() && truth.stored.wanted, `answered without a saved yes: ${story()}`)
   if (answered) assert.ok(calm(w, read), `answered while reading "${read}": ${story()}`)
   if (!asked) assert.ok(!answered, `answered after off: ${story()}`)
   if (!life.wanted()) assert.ok(OFF_WORDS.includes(read), `off, but reading "${read}": ${story()}`)
   if (!life.wanted() && held) assert.ok(read !== undefined, `held while off with no reason: ${story()}`)
-  if (life.wanted()) assert.ok(!read?.startsWith('Phones are off') || read === WORDS.notSavedOff, `on, but reading "${read}": ${story()}`)
+  if (life.wanted()) assert.ok(!read?.startsWith('Phones are off'), `on, but reading "${read}": ${story()}`)
   if (life.wanted() && !answered) assert.ok(read !== undefined, `no reason given: ${story()}`)
   return answered
 }
@@ -212,7 +218,7 @@ function rulesHold(w: World, running: boolean, asked: boolean, story: () => stri
 function wantedWords(w: World): (string | RegExp | undefined)[] | undefined {
   const { truth, fails } = w, port = truth.held
   if (fails.missing) return [WORDS.noTailscale]
-  const taken = truth.stored.made?.length ? [WORDS.portTaken] : [WORDS.portBusy]
+  const taken = truth.stored.mayBeUp?.length ? [WORDS.portTaken] : [WORDS.portBusy]
   if (port === undefined) return fails.save ? [WORDS.portTaken, WORDS.portBusy] : taken
   if (fails.status || truth.account === 'out') return [/Tailscale is not running/]
   const served = truth.serve[truth.account]
@@ -229,7 +235,7 @@ function offWords(w: World): (string | undefined)[] {
   const here = w.mine(truth.account)
   if (fails.removal) return ['could not remove', WORDS.notSavedOff, ...here ? [] : [WORDS.signedAway]]
   if (truth.forward && truth.held === PORT) return ['still there', WORDS.notSavedOff, ...here ? [] : [WORDS.signedAway]]
-  assert.ok(!here, `the route of this account is still up: ${JSON.stringify(w.truth)} ${JSON.stringify(w.fails)} ${w.life().words(0).problem}`)
+  assert.ok(!here, `the route of this account is still up: ${JSON.stringify(w.truth)} ${JSON.stringify(w.fails)} ${w.life().words(PAIRED).problem}`)
   return [WORDS.signedAway, WORDS.notSavedOff]
 }
 
@@ -238,15 +244,17 @@ async function exactWords(w: World, story: () => string) {
   await w.quiet()
   await w.fire()
   await w.fire()
-  const life = w.life(), read = life.words(0).problem, at = () => `${read} / ${JSON.stringify(w.truth)} / ${JSON.stringify(w.fails)} / ${story()}`
+  const life = w.life(), read = life.words(PAIRED).problem, at = () => `${read} / ${JSON.stringify(w.truth)} / ${JSON.stringify(w.fails)} / ${story()}`
   if (!life.wanted()) return assert.ok(offWords(w).includes(read), `wrong words while off: ${at()}`)
   const wrong = wantedWords(w)
   if (wrong) return assert.ok(wrong.some(words => words instanceof RegExp ? words.test(read ?? '') : words === read), `wrong words while stuck: ${at()}`)
   if (w.fails.save && read === WORDS.notSavedOpen) return
-  assert.ok(calm(w, read) && life.gate() === undefined, `should be open: ${at()}`)
+  const name = w.truth.names[w.truth.account === 'out' ? 'a' : w.truth.account]
+  const expected: (string | undefined)[] = PAIRED.some(phone => phone.host === name) ? [undefined, WORDS.notRemovedAtStop] : [WORDS.moved(name)]
+  assert.ok(expected.includes(read) && life.gate() === undefined, `should be open: ${at()}`)
 }
 
-async function settles(w: World, asked: boolean, story: () => string) {
+async function settles(w: World, asked: boolean, story: () => string, lost: boolean) {
   w.heal()
   await w.quiet()
   await w.fire()
@@ -254,6 +262,13 @@ async function settles(w: World, asked: boolean, story: () => string) {
   w.truth.account = 'a'
   for (const account of ['a', 'b'] as const) if (w.truth.serve[account].to === ELSEWHERE) w.truth.serve[account].to = undefined
   for (let round = 0; round < 4; round++) await w.fire()
+  const shown = w.life().words([]).heldPort
+  if (asked && shown !== undefined) {
+    assert.ok(lost, `held by a route Kage made and still knows: ${story()}`)
+    void w.life().on(shown)
+    for (let round = 0; round < 3; round++) await w.fire()
+  }
+  assert.equal(w.truth.stored.wanted, asked, `the disk does not say what was asked: ${story()}`)
   const { held } = w.truth
   if (asked) assert.deepEqual([held !== undefined, w.truth.serve.a.to, w.truth.serve.a.name, w.life().gate()], [true, held, w.truth.names.a, undefined], `did not open: ${story()}`)
   else {
@@ -267,29 +282,32 @@ async function settles(w: World, asked: boolean, story: () => string) {
 
 test(`${SEQUENCES} random runs of ${STEPS} overlapping steps keep the rules, seed ${SEED}`, async t => {
   t.mock.method(console, 'error', () => {})
-  const next = numbers(SEED), reached = { answered: 0, heldWhileOff: 0, stuck: 0, leftAtStop: 0, away: 0, another: 0, exact: 0 }
+  const next = numbers(SEED), reached = { answered: 0, heldWhileOff: 0, stuck: 0, leftAtStop: 0, away: 0, another: 0, exact: 0, lost: 0, replaced: 0 }
   for (let run = 0; run < SEQUENCES; run++) {
     const w = fakeWorld(SEED + run), played: string[] = []
     const story = () => `seed ${SEED}, run ${run}: ${played.join(', ')}`
     await play(w, 'start')
     let running = true, asked = false
     for (let count = 0; count < STEPS; count++) {
-      const step = EVENTS[next(EVENTS.length)]!
-      if (!running && step !== 'start' && !step.startsWith('fail') && step !== 'heal' && step !== 'switch') continue
-      if (running && step === 'start') continue
+      const offered = running && w.life().words([]).heldPort !== undefined && next(2) === 0
+      const step = offered ? 'replace' as const : EVENTS[next(EVENTS.length)]!
+      if (!running && !WHILE_STOPPED.test(step)) continue
+      if (running && (step === 'start' || step === 'lose setup' || step === 'damage setup')) continue
       const couldSave = !w.fails.save, waits = next(3) === 0 ? 40 : next(6)
       played.push(`${step}/${waits}`)
       await begin(w, step)
       for (let n = 0; n < waits; n++) await tick()
-      if (step === 'on' && couldSave) asked = true
+      if ((step === 'on' || step === 'replace') && couldSave) asked = true
       if (step === 'off') asked = false
       if (step === 'stop') running = false
       if (step === 'start') { running = true; asked = w.truth.stored.wanted }
+      if (step === 'lose setup' || step === 'damage setup') reached.lost++
+      if (step === 'replace') reached.replaced++
       if (rulesHold(w, running, asked, story)) reached.answered++
       if (running && !asked && w.truth.held !== undefined) reached.heldWhileOff++
       if (running && w.life().gate() === 'phones-stuck') reached.stuck++
       if (step === 'stop' && (w.mine('a') || w.mine('b'))) reached.leftAtStop++
-      if (running && w.life().words(0).problem === WORDS.signedAway) reached.away++
+      if (running && w.life().words(PAIRED).problem === WORDS.signedAway) reached.away++
       if (w.truth.serve.a.to === ELSEWHERE) reached.another++
       if (running && next(8) === 0) {
         played.push('look')
@@ -299,7 +317,7 @@ test(`${SEQUENCES} random runs of ${STEPS} overlapping steps keep the rules, see
     }
     if (!running) { await play(w, 'start'); asked = w.truth.stored.wanted }
     await w.quiet()
-    await settles(w, asked, story)
+    await settles(w, asked, story, played.some(step => /^(lose|damage) setup/.test(step)))
   }
   t.diagnostic(JSON.stringify(reached))
   for (const [state, times] of Object.entries(reached)) assert.ok(times > 5, `the runs reached "${state}" only ${times} times`)

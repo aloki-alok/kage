@@ -12,7 +12,7 @@ const serveConfig = z.looseObject({
 const served = serveConfig.extend({ Foreground: z.record(z.string(), serveConfig).nullish() })
 
 type Config = z.infer<typeof serveConfig>
-type PhoneRoute = { holder: 'free' | 'kage' | 'kage-old-name' | 'other' | 'unread'; funnel: boolean; forwarded: boolean; leads: boolean }
+type PhoneRoute = { holder: 'free' | 'kage' | 'kage-old-name' | 'other' | 'unread'; funnel: boolean; forwarded: boolean; leads: boolean; replaceable?: number }
 
 const onPort = ([host]: [string, unknown]) => host.endsWith(`:${PHONE_HTTPS_PORT}`)
 const funnelled = (c: Config) => Object.entries(c.AllowFunnel ?? {}).filter(onPort).some(([, on]) => on)
@@ -39,6 +39,15 @@ function held(c: Config, computer: string, target: string): PhoneRoute['holder']
   return web.some(([host]) => host === `${computer}:${PHONE_HTTPS_PORT}`) ? 'kage' : 'kage-old-name'
 }
 
+function plainTarget(c: Config, computer: string): number | undefined {
+  const tcp = c.TCP?.[PHONE_HTTPS_PORT], [web, ...more] = webOn(c)
+  if (!tcp?.HTTPS || tcp.TCPForward !== undefined || more.length || web?.[0] !== `${computer}:${PHONE_HTTPS_PORT}`) return undefined
+  const [handler, ...others] = Object.entries(web[1].Handlers ?? {})
+  if (others.length || handler?.[0] !== '/') return undefined
+  const port = /^http:\/\/127\.0\.0\.1:(\d+)$/.exec(handler[1].Proxy ?? '')?.[1]
+  return port === undefined ? undefined : Number(port)
+}
+
 export function phoneRoute(reported: unknown, computer: string, port: number): PhoneRoute {
   const read = served.safeParse(reported)
   if (!read.success) return { holder: 'unread', funnel: false, forwarded: false, leads: false }
@@ -47,7 +56,9 @@ export function phoneRoute(reported: unknown, computer: string, port: number): P
   const forwarded = [background, ...foreground].some(c => forwardsTo(c, port))
   const leads = forwarded || [background, ...foreground].some(c => leadsThere(c, targetOf(port)))
   if (foreground.some(used)) return { holder: 'other', funnel, forwarded, leads }
-  return { holder: held(background, computer, targetOf(port)), funnel, forwarded, leads }
+  const holder = held(background, computer, targetOf(port))
+  const replaceable = holder === 'other' && !funnel ? plainTarget(background, computer) : undefined
+  return { holder, funnel, forwarded, leads, ...replaceable !== undefined && { replaceable } }
 }
 
 export const serveOn = (port: number) => ['serve', '--bg', '--yes', `--https=${PHONE_HTTPS_PORT}`, targetOf(port)]

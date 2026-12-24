@@ -46,7 +46,7 @@ test('a failed Off followed by a failed On keeps the port, and stop removes the 
   await w.on()
   w.tailscale.set('refuse', 'no')
   await w.owner('off')
-  const status = readFileSync(join(w.dir, 'status'), 'utf8')
+  const status = readFileSync(join(w.tailscale.dir, 'status'), 'utf8')
   w.tailscale.set('status', '{"BackendState":"Starting"}')
   assert.equal((await w.owner('on')).status, 409)
   assert.deepEqual([routeUp(w), await held(port)], [true, true])
@@ -134,6 +134,7 @@ test('a garbled record of the setup opens nothing', async t => {
 test('a rename that happened while phones were off or Kage was stopped is told', async t => {
   const { w } = await started(t)
   await w.on()
+  await w.pair()
   await w.owner('off')
   w.tailscale.rename('desk.tail1.ts.net')
   assert.match((await w.owner('on')).body.problem, /new address, https:\/\/desk\.tail1/)

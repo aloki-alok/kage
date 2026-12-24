@@ -1,11 +1,21 @@
+import { WORDS } from '../phone-words.ts'
 import { ELSEWHERE, fakeWorld, type Fails } from './phone-world-setup.ts'
 
 export type World = ReturnType<typeof fakeWorld>
-export type Step = 'on' | 'off' | 'check' | 'start' | 'stop' | 'rename' | 'forward' | 'unforward' | 'wipe' | 'release' | 'heal' | 'switch' | 'logout' | 'other' | 'unother' | `fail ${keyof Fails}`
+export type Step = 'on' | 'off' | 'check' | 'start' | 'stop' | 'rename' | 'forward' | 'unforward' | 'wipe' | 'release' | 'heal' | 'switch' | 'logout' | 'other' | 'unother' | 'rename tailnet' | 'free disk' | 'lose setup' | 'damage setup' | 'replace' | `fail ${keyof Fails}`
+
+function lose({ truth }: World, left: World['truth']['stored']) {
+  truth.stored = left
+  for (const served of Object.values(truth.serve)) served.mine = false
+}
 
 function change(w: World, step: Step) {
   const { truth } = w, at = truth.account === 'out' ? undefined : truth.serve[truth.account]
-  if (step === 'rename') truth.names.a = truth.names.a.startsWith('box') ? 'desk.tail1.ts.net' : 'box.tail1.ts.net'
+  if (step === 'rename') truth.names.a = truth.names.a.replace(/^[^.]+/, host => host === 'box' ? 'desk' : 'box')
+  else if (step === 'rename tailnet') truth.names.a = truth.names.a.replace(/(tail1|fancy)(?=\.ts)/, net => net === 'tail1' ? 'fancy' : 'tail1')
+  else if (step === 'free disk') w.fails.save = false
+  else if (step === 'lose setup') lose(w, { wanted: false })
+  else if (step === 'damage setup') lose(w, { wanted: false, mayBeUp: [{ id: 0, login: '', name: '' }], note: WORDS.damaged })
   else if (step === 'forward') truth.forward = true
   else if (step === 'unforward') truth.forward = false
   else if ((step === 'switch' || step === 'logout') && truth.servedUnseen) return
@@ -24,7 +34,9 @@ function change(w: World, step: Step) {
 
 export async function begin(w: World, step: Step) {
   const life = w.life()
+  const shown = life.words([]).heldPort
   if (step === 'on' || step === 'off') void life[step]()
+  else if (step === 'replace') void (shown !== undefined && life.on(shown))
   else if (step === 'check') void w.fire()
   else if (step === 'start') await w.start()
   else if (step === 'stop') await w.stop()

@@ -1,7 +1,7 @@
 import type { IncomingMessage, Server, ServerResponse } from 'node:http'
 import { appRoute, cookieValue } from '../core/app-contract.ts'
 import { phoneMay } from '../core/phone-actions.ts'
-import { knock, PHONE_TOLD } from '../core/phone-knock.ts'
+import { knock, PHONE_HTTPS_PORT, PHONE_TOLD } from '../core/phone-knock.ts'
 import { readBody } from '../connectors/webhook.ts'
 import { appAnswers, isShared, type Answering } from './app-answers.ts'
 import { SAFE_HEADERS, listenOn, parsedJson, timedServer, type Clock } from './app-reply.ts'
@@ -53,7 +53,7 @@ async function pair(o: Door, req: IncomingMessage, res: ServerResponse, login: s
     const reply = o.book.ask(login, req.headers['user-agent'])
     return json(res, 200, reply.kind === 'asked' ? { state: reply.kind, secret: reply.secret, number: reply.number, expiresAt: reply.expiresAt } : { state: reply.kind })
   }
-  const secret = secretIn(body), reply = secret === undefined ? undefined : o.book.claim(secret)
+  const secret = secretIn(body), reply = secret === undefined ? undefined : o.book.claim(secret, String(req.headers.host).slice(0, -`:${PHONE_HTTPS_PORT}`.length))
   if (!reply) return refuse(req, res, 'bad-claim')
   if (reply.kind !== 'paired') return json(res, 200, reply.kind === 'waiting' ? { state: reply.kind, others: reply.others, expiresAt: reply.expiresAt } : { state: reply.kind })
   res.setHeader('set-cookie', cookie(reply.token))

@@ -118,11 +118,14 @@ export function phoneBook(o: { dir: string; now: () => number; stopTalk: (id: st
     allow: (typed: string) => step({ kind: 'allow', typed }),
     deny: (id: string) => step({ kind: 'refuse', id }),
     ask: (login: string, agent: string | undefined) => step({ kind: 'ask', login, agent: agent ?? '', random }),
-    claim(secret: string) {
+    claim(secret: string, host: string) {
       const read = kept()
       if ('refused' in read) return undefined
       const next = pairingStep(pairing, { kind: 'claim', secret, devices: read.devices, random }, o.now())
-      if (next.reply.kind === 'paired') store.save(next.reply.devices)
+      if (next.reply.kind === 'paired') {
+        const before = new Set(read.devices.map(d => d.id))
+        store.save(next.reply.devices.map(d => before.has(d.id) ? d : { ...d, host }))
+      }
       pairing = next.pairing
       return next.reply
     },
