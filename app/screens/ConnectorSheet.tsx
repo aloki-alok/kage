@@ -1,7 +1,8 @@
+import { useState } from 'react';
 import { Button } from '../design/Button.tsx';
-import { Sheet } from '../design/Dialog.tsx';
+import { Dialog, Sheet } from '../design/Dialog.tsx';
 import { FormGroup, FormRow } from '../design/Form.tsx';
-import { connectorNote, guidanceOf, type ConnectorView } from '../hub-client/connectors.ts';
+import { connectorNote, disconnectAsk, guidanceOf, type ConnectorView } from '../hub-client/connectors.ts';
 import { MailWatch } from './MailWatch.tsx';
 import { OptionGroup, RunRow } from './Options.tsx';
 import type { SettingsState } from './useSettings.ts';
@@ -9,14 +10,19 @@ import styles from './Connectors.module.css';
 
 const HEARS_FROM_OUTSIDE = ['voice', 'siri', 'sms', 'github', 'meeting'];
 
-const LEAVES: Record<string, string> = {
-  google: 'Kage forgets this sign-in. Remove the grant itself at myaccount.google.com/permissions.',
-  github: 'Kage forgets its GitHub keys. The app stays on GitHub until you delete it there.',
-};
-
 export const hasSettings = (c: ConnectorView, settings: SettingsState) => settings.view.options.some(o => o.group === c.name) || c.name === 'browser' || (c.name === 'google' && c.state === 'on');
 
 type Props = { c: ConnectorView; settings: SettingsState; onClose: () => void; onChanged: () => void; onDisconnect: (name: string) => void };
+
+function Disconnect({ c, onYes }: { c: ConnectorView; onYes: () => void }) {
+  const [asking, setAsking] = useState(false), ask = disconnectAsk(c);
+  return (
+    <FormGroup>
+      <FormRow label="Disconnect"><Button size="small" onClick={() => setAsking(true)}>Disconnect</Button></FormRow>
+      <Dialog open={asking} onOpenChange={setAsking} title={ask.title} description={ask.lose} footer={<><Button tone="outline" onClick={() => setAsking(false)}>Cancel</Button><Button tone="destructive" onClick={onYes}>Disconnect</Button></>} />
+    </FormGroup>
+  );
+}
 
 export function ConnectorSheet({ c, settings, onClose, onChanged, onDisconnect }: Props) {
   const all = settings.view.options.filter(o => o.group === c.name), setUp = c.state !== 'unset';
@@ -32,7 +38,7 @@ export function ConnectorSheet({ c, settings, onClose, onChanged, onDisconnect }
         <OptionGroup title={setUp ? 'Settings' : 'Set it up'} options={fields} onSaved={saved} />
         {HEARS_FROM_OUTSIDE.includes(c.name) && <FormGroup title="Public address"><RunRow run="tunnel" label="Let it reach this Mac" description="Opens an address through Tailscale for the connectors that need one." action="Open" onDone={saved} /></FormGroup>}
         <OptionGroup title="Limits" options={all.filter(o => o.kind === 'number')} onSaved={saved} />
-        {c.can === 'disconnect' && c.name !== 'slack' && <FormGroup><FormRow label="Disconnect" description={LEAVES[c.name]}><Button size="small" onClick={() => { onDisconnect(c.name); onClose(); }}>Disconnect</Button></FormRow></FormGroup>}
+        {c.can === 'disconnect' && c.name !== 'slack' && <Disconnect c={c} onYes={() => { onDisconnect(c.name); onClose(); }} />}
       </div>
     </Sheet>
   );

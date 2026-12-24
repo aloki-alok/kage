@@ -154,3 +154,10 @@ export async function disconnectConnector(connector: string): Promise<{ ok: true
   const got = await writeTo('/api/act/disconnect', { connector });
   return got.ok ? { ok: true } : got;
 }
+
+const LOSES: Record<string, string> = {
+  github: 'Kage deletes the keys of its GitHub app, so tags on GitHub stop reaching it. To connect again you set up a new app. The old app stays on GitHub until you delete it there.',
+  google: 'Kage forgets this sign-in, so it can no longer read your mail or calendar, and work that reads them stops. The grant stays in your Google account until you remove it at myaccount.google.com/permissions.',
+};
+
+export const disconnectAsk = (c: Pick<ConnectorView, 'name' | 'title'>) => ({ title: `Disconnect ${c.title}?`, lose: LOSES[c.name] ?? `Work that uses ${c.title} stops until you connect it again.` });
