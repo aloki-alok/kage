@@ -143,7 +143,7 @@ describe('a question Kage asks in an app chat', () => {
     const first = await s.askInDm('Pay the invoice?')
     assert.equal(first.isError, undefined, first.text)
     s.slackSays(BOT_DM, '')
-    const again = await s.askInDm('Pay the other one?')
+    const again = await s.askInDm('Shall I pay the invoice now?')
     assert.match(again.text, /you already asked the owner once/)
   })
 
@@ -155,7 +155,7 @@ describe('a question Kage asks in an app chat', () => {
     await s.ask('dm', 'Which branch?')
     await s.ask('dm', 'Deploy it too?')
     s.slackSays(BOT_DM, '')
-    const again = await s.askInDm('Pay the other one?')
+    const again = await s.askInDm('Shall I pay the invoice now?')
     assert.match(again.text, /you already asked the owner once/)
   })
 
@@ -201,14 +201,14 @@ describe('a private ask from a Slack thread, with the app as the owner channel',
     assert.equal(openWaiting(other.ledgers.text('waiting'))[0]!.pull, undefined)
   })
 
-  test('keeps the Slack rules: only the owner is waited on, and they are asked once a day', async () => {
+  test('keeps the Slack rules: only the owner is waited on, and the same question is asked once a day', async () => {
     const s = app()
     s.slackSays('C1', '5.5')
     await privately(s, 'Sam checks it', { waiting_on: 'UTEAM0001' })
     assert.deepEqual(s.cards(), [])
     await privately(s, 'Merge it?')
     s.slackSays('C1', '5.5')
-    const again = await privately(s, 'Deploy it?')
+    const again = await privately(s, 'Merge it now?')
     assert.match(again.text, /you already asked the owner once/)
     assert.deepEqual(s.cards(), [])
   })

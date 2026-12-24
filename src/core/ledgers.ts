@@ -7,7 +7,7 @@ import { tsAfter } from './thread-delta.ts'
 
 export const tsvRow = (cells: (string | undefined)[]) => cells.map(c => (c ?? '').replace(/[\t\r\n]+/g, ' ')).join('\t') + '\n'
 
-type Waiting = { when: string; thread: string; link: string; what: string; kind?: string; reach?: string; who?: string; would?: string; draft?: string; like?: string; options?: string[]; app?: true; pull?: string; takenBack?: string }
+type Waiting = { when: string; thread: string; link: string; what: string; kind?: string; reach?: string; who?: string; would?: string; draft?: string; like?: string; options?: string[]; app?: true; pull?: string; takenBack?: string; stopsJob?: string }
 
 export function optionsOf(cell: string | undefined): string[] | undefined {
   if (!cell) return undefined
@@ -34,9 +34,9 @@ export function appWaitingRow(status: 'open' | 'expired', thread: string, what: 
 }
 
 function waitingFrom(cells: string[]): Waiting {
-  const [when = '', , thread = '', link = '', what = '', kind = '', reach = '', who = '', would = '', draft = '', like = '', offered = '', from = '', pull = ''] = cells
+  const [when = '', , thread = '', link = '', what = '', kind = '', reach = '', who = '', would = '', draft = '', like = '', offered = '', from = '', pull = '', stopsJob = ''] = cells
   const options = optionsOf(offered)
-  return { when, thread, link: link === thread ? '' : link, what, ...kind && { kind, reach, who, would }, ...draft && { draft }, ...draft && like && { like }, ...options && { options }, ...from === 'app' && { app: true as const }, ...pull && { pull } }
+  return { when, thread, link: link === thread ? '' : link, what, ...kind && { kind, reach, who, would }, ...draft && { draft }, ...draft && like && { like }, ...options && { options }, ...from === 'app' && { app: true as const }, ...pull && { pull }, ...stopsJob && { stopsJob } }
 }
 
 export function askState(tsv: string): { open: Waiting[]; handled: Handled[] } {
@@ -88,16 +88,30 @@ export function waitingRows(tsv: string, placeOf: (key: string) => string) {
 
 const OWNER_ASK_ONCE_MS = 24 * 3600_000
 
-export function ownerMayBeAsked(tsv: string, thread: string, now: number, windowMs = OWNER_ASK_ONCE_MS): boolean {
-  let asked = false
+const OWNER_ASKS_A_DAY = 3
+const SMALL_WORDS = new Set('a an the to it its is this that now too also please should shall can could may i we you me my for of in on at with or and do did want ok yes no still again'.split(' '))
+const wordsOf = (what: string) => new Set((what.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).filter(w => !SMALL_WORDS.has(w)))
+
+function sameQuestion(a: string, b: string): boolean {
+  const x = wordsOf(a), y = wordsOf(b)
+  return [...x].filter(w => y.has(w)).length >= 0.6 * Math.min(x.size, y.size)
+}
+
+export function ownerMayBeAsked(tsv: string, thread: string, now: number, what?: string): boolean {
+  let asked: string[] = []
+  const answered: string[] = []
   for (const line of tsv.split('\n')) {
-    const [when = '', status, key = '', , , , , , , , , , from] = line.split('\t')
+    const [when = '', status, key = '', , ask = '', , , , , , , , from] = line.split('\t')
     if (key !== thread || from === 'app') continue
-    if (status === 'open' || status === 'reopened') asked = true
-    else if (status === 'answered' && asked && now - Date.parse(when) < windowMs) return false
-    else if (status === 'answered' || status === 'expired' || status === 'settled') asked = false
+    if (status === 'open' || status === 'reopened') asked.push(ask)
+    else if (status === 'answered' || status === 'expired' || status === 'settled') {
+      const closed = asked.filter(a => !ask || a === ask)
+      if (status === 'answered' && now - Date.parse(when) < OWNER_ASK_ONCE_MS) answered.push(...closed)
+      asked = asked.filter(a => !closed.includes(a))
+    }
   }
-  return true
+  if (what === undefined) return !answered.length
+  return answered.length < OWNER_ASKS_A_DAY && !answered.some(a => sameQuestion(a, what))
 }
 
 const ANSWERS = new Set(['bot', 'owner', 'card'])

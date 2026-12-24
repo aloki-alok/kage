@@ -9,10 +9,10 @@ import { pullLink } from '../../core/handled.ts'
 import { isLearnable, savedLine } from '../../core/trust.ts'
 import { trustVerdict, typedAsk } from './trust-ask.ts'
 
-type ReplyArgs = { channel: string; thread_ts: string; text: string; private?: boolean; owner_asked?: boolean; waiting?: string; waiting_on?: string; draft?: string; draft_like?: string; kind?: string; reach?: string; mark?: keyof typeof MARKS; wide?: boolean; tag_agent?: boolean; options?: string[]; waits_on_pr?: string }
+type ReplyArgs = { channel: string; thread_ts: string; text: string; private?: boolean; owner_asked?: boolean; waiting?: string; waiting_on?: string; draft?: string; draft_like?: string; kind?: string; reach?: string; mark?: keyof typeof MARKS; wide?: boolean; tag_agent?: boolean; options?: string[]; waits_on_pr?: string; stops_job?: string }
 
 const MARKS = { ack: '', question: 'scroll', answer: 'dagger_knife', done: 'crossed_swords' } as const
-const ASKED_OWNER_ALREADY = 'not sent: you already asked the owner once in this thread and they replied, so their messages since are the answer. A choice about work a person can undo is yours: decide it and report after. A one-way step they did not order stays undone. Post the reply again without waiting. For that step, say that nothing is done yet and ask for their yes in the reply itself: what it does, how much, on what, the cost and who pays. Tag the owner if the thread is not theirs.'
+const ASKED_OWNER_ALREADY = 'not sent: you already asked the owner once about this in this thread, or three other things today, and they replied, so their messages since are the answer. A choice about work a person can undo is yours: decide it and report after. A one-way step they did not order stays undone. Post the reply again without waiting. For that step, say that nothing is done yet and ask for their yes in the reply itself: what it does, how much, on what, the cost and who pays. Tag the owner if the thread is not theirs.'
 const HUB_DOWN = 'not sent: Kage is restarting. Wait a few seconds and send it again.'
 const IN_APP = 'shown in the Kage app'
 
@@ -34,6 +34,7 @@ export function replyTool(c: ToolContext): KageTool {
       draft_like: s.optional().describe("With draft: the owner's words from owner-replies.md in your memory that the draft copies. The owner sees them under the draft."),
       options: z.array(z.string()).max(4).optional().describe('With waiting and waiting_on "owner": 2 to 4 short answers the owner can pick in the Kage app instead of typing. Each is one line under 80 characters, written as the words the owner would send. List the same answers in the message text for Slack readers.'),
       waits_on_pr: s.optional().describe('With waiting and waiting_on "owner", when the ask is done once one GitHub pull request is merged ("Merge the login fix?"): its full link. Kage then closes the ask by itself after the merge. Leave it out when the owner must still answer something after the merge.'),
+      stops_job: s.optional().describe('With waiting and waiting_on "owner", when you ask whether to stop one scheduled job of this thread: its id. If the owner never answers, Kage pauses that job and tells them how to bring it back.'),
       wide: z.boolean().optional().describe('true only for a log or code where wrapped lines are fine. Never for a table.'),
       tag_agent: z.boolean().optional().describe('On a task another agent posted: true only when that agent must read this post (the answer to its ask, or a question to it). An agent hears only posts that tag it, so acks, progress and thanks stay untagged.'),
       kind: s.optional().describe('With waiting and waiting_on owner, when a teammate\'s task needs the owner\'s yes: what kind of step it is (prod-read, site-read, repo-read, or one that always asks: ssm-relay, money, delete, send-outside, prod-deploy, prod-write, prod-shell, secret, product, owner-shell). With reach. Once the owner said yes to this kind and reach for that teammate, Kage does not ask again.'),
@@ -139,7 +140,7 @@ const ownerAsk = (a: ReplyArgs) => a.waiting_on?.trim() === 'owner' ? a.waiting?
 function keepPlainAsk(c: ToolContext, a: ReplyArgs, key: string): Result {
   const ask = ownerAsk(a)
   if (!ask) return { text: IN_APP }
-  if (!ownerMayBeAsked(c.ledger('waiting'), key, Date.now())) return { isError: true, text: ASKED_OWNER_ALREADY }
+  if (!ownerMayBeAsked(c.ledger('waiting'), key, Date.now(), ask)) return { isError: true, text: ASKED_OWNER_ALREADY }
   if (!alreadyWaiting(c, key, ask)) c.append('waiting', withPull(withOptions(['open', key, c.links.get(key) ?? '', ask], offeredOptions(a)), a))
   return { text: IN_APP }
 }
@@ -153,8 +154,8 @@ function withOptions(cells: string[], offered: string[] | undefined): string[] {
 
 const PULL_CELL = 12
 function withPull(cells: string[], a: ReplyArgs): string[] {
-  const pull = pullLink(a.waits_on_pr)
-  return pull ? [...cells, ...Array<string>(PULL_CELL - cells.length).fill(''), pull] : cells
+  const pull = pullLink(a.waits_on_pr), job = a.stops_job
+  return pull || job ? [...cells, ...Array<string>(PULL_CELL - cells.length).fill(''), pull ?? '', ...job ? [job] : []] : cells
 }
 
 async function slackReply(c: ToolContext, a: ReplyArgs, key: string): Promise<Result> {
@@ -164,7 +165,8 @@ async function slackReply(c: ToolContext, a: ReplyArgs, key: string): Promise<Re
   if (ask && on !== 'owner' && a.private) return { isError: true, text: 'not sent: a teammate cannot see the owner\'s DM. Ask them in the thread, or set waiting_on to "owner"' }
   const waitedOn = !ask || a.private ? undefined : on !== 'owner' ? on : c.ownerNow(key) ? undefined : c.o.owner()
   if (waitedOn && !a.text.includes(`<@${waitedOn}>`)) a.text = `<@${waitedOn}>${/^(```|\|)/.test(a.text) ? '\n' : ' '}${a.text}`
-  if (ask && on === 'owner' && !ownerMayBeAsked(c.ledger('waiting'), key, Date.now())) return { isError: true, text: ASKED_OWNER_ALREADY }
+  if (a.stops_job && !/^[\w-]{1,64}$/.test(a.stops_job)) return { isError: true, text: 'not sent: stops_job takes the id of one job, as schedule_list shows it' }
+  if (ask && on === 'owner' && !ownerMayBeAsked(c.ledger('waiting'), key, Date.now(), ask)) return { isError: true, text: ASKED_OWNER_ALREADY }
   const typed = ask && on === 'owner' ? typedAsk(c, key, a.kind, a.reach) : undefined
   if (typed && 'text' in typed) return typed
   const verdict = ask && on === 'owner' ? trustVerdict(c, key, ask, typed) : { would: '' }

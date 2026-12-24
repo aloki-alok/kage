@@ -1454,6 +1454,14 @@ describe("a session's Kage tools", () => {
       assert.doesNotMatch(s.ledgers.text('waiting'), /prod-read/)
     })
   })
+  test('an ask to stop a job names that job on the waiting list', async () => {
+    const s = setup()
+    s.t.onTask(s.task())
+    await s.call('reply', { channel: 'C1', thread_ts: '5.5', text: 'This job finds nothing. Stop it?', waiting: 'Stop job ab12cd34?', waiting_on: 'owner', stops_job: 'ab12cd34' })
+    const [item] = openWaiting(s.ledgers.text('waiting'))
+    assert.deepEqual([item!.stopsJob, item!.pull], ['ab12cd34', undefined])
+    assert.equal((await s.call('reply', { channel: 'C1', thread_ts: '5.5', text: 'Stop it?', waiting: 'Stop the other?', waiting_on: 'owner', stops_job: 'every job' })).isError, true)
+  })
   test('after the owner replied to an ask, a reworded owner ask in that thread is refused and posts nothing', async () => {
     const s = setup()
     s.t.onTask(s.task())

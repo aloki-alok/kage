@@ -47,6 +47,22 @@ describe('the daily note drops a question nobody answered in time', () => {
     assert.match(notes[0]!, /Which region\? \(probably: You replied in the thread\)/)
     assert.doesNotMatch(notes[0]!, /Old one/)
   })
+  test('a job whose question to stop it went unanswered is paused once the note is out, and only that job', async () => {
+    const run = async (sent: boolean) => {
+      const dir = mkdtempSync(`${tmpdir()}/digests-`), notes: string[] = [], paused: string[] = []
+      const ledgers = openLedgers(dir, () => '2026-11-06T00:00:00Z')
+      const ask = (thread: string, what: string, job = '') => ledgers.add('waiting', ['open', thread, '', what, '', '', '', '', '', '', '', '', '', job])
+      ask('C1:1.1', 'Stop the queue check?', 'ab12'); ask('C2:2.2', 'Stop a job of another thread?', 'cd34'); ask('C3:3.3', 'Merge it?')
+      const store = { ...fakeStore(), schedules: () => [{ id: 'ab12', key: 'C1:1.1' }, { id: 'cd34', key: 'C9:9.9' }] } as unknown as Store
+      await ownerDigests({ dir, ledgers, store, placeOf: k => k, costTracked: false, expireHours: () => 72, pauseJob: id => { paused.push(id); return true }, notify: async t => { notes.push(t); return sent } }).dailyNote(now)
+      return { notes, paused }
+    }
+    const s = await run(true)
+    assert.deepEqual(s.paused, ['ab12'])
+    assert.match(s.notes[0]!, /Paused, because you did not say whether to stop it[\s\S]*Stop the queue check\?[\s\S]*kage schedule resume ab12/)
+    assert.doesNotMatch(s.notes[0]!, /resume cd34/)
+    assert.deepEqual((await run(false)).paused, [])
+  })
   test('a thread that asks again while the note posts stays open', async () => {
     const dir = mkdtempSync(`${tmpdir()}/digests-`)
     const ledgers = openLedgers(dir, () => '2026-11-06T00:00:00Z')

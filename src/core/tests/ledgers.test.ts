@@ -309,6 +309,16 @@ describe('one owner ask per thread', () => {
     const rows = asked + row('2026-11-04T02:00:00Z', 'answered', 'C1:1.1')
     assert.equal(ownerMayBeAsked(rows, 'C1:1.1', now), false)
   })
+  test('the same question reworded waits a day, and a different one may still be asked', () => {
+    const rows = asked.replace('Deploy?', 'Open a PR for the login fix?') + row('2026-11-04T02:00:00Z', 'answered', 'C1:1.1')
+    const may = (what: string) => ownerMayBeAsked(rows, 'C1:1.1', now, what)
+    assert.deepEqual([may('Shall I open the PR for the login fix now?'), may('Login fix PR?'), may('Which region should the new server use?')], [false, false, true])
+  })
+  test('a fourth question in a day is refused, however new it is', () => {
+    const rows = ['Which region?', 'Pay the invoice?', 'Invite Sam?'].map(what => row('2026-11-04T01:00:00Z', 'open', 'C1:1.1', what) + row('2026-11-04T02:00:00Z', 'answered', 'C1:1.1')).join('')
+    assert.equal(ownerMayBeAsked(rows, 'C1:1.1', now, 'Delete the bucket?'), false)
+    assert.equal(ownerMayBeAsked(rows, 'C1:1.1', now + 25 * 3600_000, 'Delete the bucket?'), true)
+  })
   test('another thread may still ask', () => {
     const rows = asked + row('2026-11-04T02:00:00Z', 'answered', 'C1:1.1')
     assert.equal(ownerMayBeAsked(rows, 'C1:2.2', now), true)
