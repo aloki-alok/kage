@@ -115,6 +115,7 @@ export function actionFields(action: AppAction, body: unknown): Record<string, s
     case 'inbox': {
       const { what } = body as { what?: unknown }
       if (verb === 'answer') return typeof thread === 'string' && typeof when === 'string' && typeof text === 'string' && (what === undefined || typeof what === 'string') ? { thread, when, ...what !== undefined && { what }, action: verb, text } : undefined
+      if (verb === 'reopen') return typeof thread === 'string' && typeof when === 'string' && typeof what === 'string' ? { thread, when, what, action: verb } : undefined
       return typeof thread === 'string' && typeof when === 'string' && (verb === 'send' || verb === 'skip') ? { thread, when, action: verb } : undefined
     }
     case 'discuss':

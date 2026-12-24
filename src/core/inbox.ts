@@ -25,13 +25,13 @@ export function inboxCommand(text: string): Command | undefined {
   return m ? { action: m[1]!.toLowerCase() as Command['action'], n: Number(m[2]) } : undefined
 }
 
-export type InboxAct = { thread: string; when: string; what?: string } & ({ action: 'send' | 'skip' } | { action: 'answer'; text: string })
+export type InboxAct = { thread: string; when: string; what?: string } & ({ action: 'send' | 'skip' | 'reopen' } | { action: 'answer'; text: string })
 
 export function inboxActOf(m: Record<string, unknown>): InboxAct | undefined {
   const { thread, when, what, action, text } = m
   if (typeof thread !== 'string' || typeof when !== 'string') return undefined
   const item = { thread, when, ...typeof what === 'string' && { what } }
-  if (action === 'send' || action === 'skip') return { ...item, action }
+  if (action === 'send' || action === 'skip' || (action === 'reopen' && typeof what === 'string')) return { ...item, action }
   return action === 'answer' && typeof text === 'string' && text.trim() ? { ...item, action, text: text.trim() } : undefined
 }
 

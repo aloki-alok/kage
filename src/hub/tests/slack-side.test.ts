@@ -78,7 +78,7 @@ test('adding Slack moves the main chat and its open questions to the real DM, on
   assert.equal(got.off, undefined)
   assert.equal(w.store.conversation('dm')!.conversation.chat, 'D0REALDM00')
   assert.deepEqual(w.open().sort(), [['D0REALDM00:', 'Ship it?', ''], ['D0REALDM00:', 'Which colour?', 'Red/Blue'], [`${LOCAL_DM}:1.000001`, 'From a meeting?', '']])
-  assert.equal(answeredAsk({ meta: { channel: 'mac', thread_ts: 'dm' } }, w.ledgers.text('waiting'), 'D0REALDM00'), 'D0REALDM00:')
+  assert.equal(answeredAsk({ fromOwner: true, meta: { channel: 'mac', thread_ts: 'dm' } }, w.ledgers.text('waiting'), 'D0REALDM00'), 'D0REALDM00:')
 })
 
 test('a move cut in the middle finishes on the next start with no doubled question', async t => {
