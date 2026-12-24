@@ -44,5 +44,5 @@
   .box { transition: opacity 120ms var(--ease) 80ms, box-shadow 150ms var(--ease); }
   :global(:has(> [data-compact])) ~ .box { margin-top: var(--s-2); }
   :global(:has(> [data-compact])) ~ .box:not(:focus-within):has(textarea:placeholder-shown):not(:has(.chips)) { display: grid; align-content: center; height: 56px; margin-top: -56px; }
-  :global(:has(> [data-compact]:not([data-leaving]))) ~ .box:not(:focus-within):has(textarea:placeholder-shown):not(:has(.chips)) { opacity: 0; box-shadow: none; pointer-events: none; transition-delay: 0ms; }
+  :global(:has(> [data-compact]:not([data-leaving]))) ~ .box:not([data-typing], :focus-within):has(textarea:placeholder-shown):not(:has(.chips)) { opacity: 0; box-shadow: none; pointer-events: none; visibility: hidden; transition: opacity 120ms var(--ease), box-shadow 150ms var(--ease), visibility 0s 200ms; }
 }

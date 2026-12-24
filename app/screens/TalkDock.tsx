@@ -32,7 +32,13 @@ function thenType(act: () => void) {
   if (byKeyboard) requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-composer]')?.focus());
 }
 
-const typeHere = () => document.querySelector<HTMLElement>('[data-composer]')?.focus();
+function typeHere() {
+  const field = document.querySelector<HTMLElement>('[data-composer]'), box = field?.closest<HTMLElement>('[data-box]');
+  if (!field || !box) return;
+  box.dataset.typing = '';
+  field.addEventListener('blur', () => delete box.dataset.typing, { once: true });
+  field.focus();
+}
 
 const CORNER_PREF = 'kage.talkCorner';
 const LEAVE_MS = 260;

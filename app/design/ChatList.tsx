@@ -34,7 +34,7 @@ export function ChatList({ home, title, foot, onSearch, searchKey = '⌘K', onNe
         {!offered && <IconButton label={title ? 'New chat' : 'New chat, ⌘N'} onClick={onNewChat}><Icon name="plus" size={18} /></IconButton>}
       </div>
       {home && <div className={styles.home}>{home}</div>}
-      <div ref={scroller} className={styles.scroll}><ListBody {...body} {...(offered && { onNewChat })} /></div>
+      <div ref={scroller} className={styles.scroll} data-room><ListBody {...body} {...(offered && { onNewChat })} /></div>
       {foot && <div className={styles.foot}>{foot}</div>}
     </nav>
   );

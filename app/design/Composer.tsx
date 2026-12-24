@@ -44,7 +44,7 @@ export function Composer({ value, placeholder, onChange, onSend, onStop, onTalk,
   }
 
   return (
-    <div className={styles.box} data-offline={offline ? true : undefined} data-drop={dragging || undefined}>
+    <div className={styles.box} data-box data-offline={offline ? true : undefined} data-drop={dragging || undefined}>
       {dragging && <div className={styles.drop} aria-hidden="true">Drop to attach</div>}
       {attach && <AttachChips attach={attach} />}
       <div className={styles.compose}>

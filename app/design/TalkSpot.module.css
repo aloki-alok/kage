@@ -29,3 +29,4 @@
   .docked > [data-compact] > * { opacity: 0; }
 }
 .docked > [data-talk-bar][data-compact][data-leaving] { opacity: 1; }
+:global(:root:has([data-talk-float][data-phone]) [data-room])::after { content: ""; display: block; height: 80px; }

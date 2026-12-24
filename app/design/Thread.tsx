@@ -33,7 +33,7 @@ export function ChatHead({ title, icon, sub, onDetails, tools, lead, onRenamed, 
 
 export function Column({ children, busy = false }: { children: ReactNode; busy?: boolean }) {
   const scroller = useKeptScroll('column');
-  return <div ref={scroller} className={styles.scroller} data-scroller><div className={styles.column} aria-busy={busy || undefined}>{children}</div></div>;
+  return <div ref={scroller} className={styles.scroller} data-scroller data-room><div className={styles.column} aria-busy={busy || undefined}>{children}</div></div>;
 }
 
 export function OwnerTurn({ children }: { children: ReactNode }) {
