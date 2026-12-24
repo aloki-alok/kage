@@ -24,21 +24,21 @@ function Code({ caption, address }: { caption: string; address: string }) {
   );
 }
 
-function WhoAsks({ phones, busy, onAct }: { phones: Asking[] } & Pick<Props, 'busy' | 'onAct'>) {
+function WhoAsks({ phones, onAct }: { phones: Asking[] } & Pick<Props, 'onAct'>) {
   const several = phones.length > 1;
   return (
     <ul id="pair-who" className={styles.asking} data-several={several || undefined}>
       {phones.map(phone => (
         <li key={phone.id}>
           <span>{phone.name}, signed in as {phone.login}</span>
-          <Button size="small" tone="quiet" aria-label={`Not mine: ${phone.name}, ${phone.login}`} onClick={() => { if (!busy) onAct('not-mine', phone.id); }}>Not mine</Button>
+          <Button size="small" tone="quiet" aria-label={`Not mine: ${phone.name}, ${phone.login}`} onClick={() => onAct('not-mine', phone.id)}>Not mine</Button>
         </li>
       ))}
     </ul>
   );
 }
 
-function NumberField({ screen, busy, value, onValue, onAct }: Pick<Props, 'screen' | 'busy' | 'onAct'> & { value: string; onValue: (next: string) => void }) {
+function NumberField({ screen, value, onValue, onAct }: Pick<Props, 'screen' | 'onAct'> & { value: string; onValue: (next: string) => void }) {
   const { phones, problem } = screen.number ?? { phones: [] };
   const [only, second] = phones;
   return (
@@ -46,7 +46,7 @@ function NumberField({ screen, busy, value, onValue, onAct }: Pick<Props, 'scree
       <label htmlFor="pair-number">Number on your {only && !second ? only.name : 'phone'}</label>
       <input id="pair-number" data-first-focus autoComplete="off" inputMode="numeric" value={value} aria-describedby="pair-who" aria-invalid={problem ? true : undefined} onChange={e => onValue(cleanNumber(e.target.value))} />
       {problem && <p className={styles.problem} role="alert">{problem}</p>}
-      <WhoAsks phones={phones} busy={busy} onAct={onAct} />
+      <WhoAsks phones={phones} onAct={onAct} />
     </div>
   );
 }
@@ -80,7 +80,7 @@ function Body(props: Props) {
         <Title className={styles.title} tabIndex={-1} {...(!screen.number && { 'data-first-focus': true })}>{screen.title}</Title>
         <p className={styles.lead}>{screen.lead}</p>
         {screen.code && <Code {...screen.code} />}
-        {screen.number && <NumberField screen={screen} busy={props.busy} value={value} onValue={setValue} onAct={onAct} />}
+        {screen.number && <NumberField screen={screen} value={value} onValue={setValue} onAct={onAct} />}
       </div>
       <Acts {...props} ready={value.length === 6} />
       <Hint id={screen.id} hint={screen.hint} />

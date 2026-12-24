@@ -72,7 +72,7 @@ export function PhoneSection() {
   const landing = useLanding(`${step?.kind} ${shownOnes}`);
   if (!view || !step) return why ? <Banner>{why}</Banner> : <Skeleton lines={[60, 80, 70]} />;
   const banner = bannerFor(step, why);
-  const act = (action: ComputerAction, value?: string) => void runAction(action, { view, local, value, change, set: setLocal, copy, open: url => window.open(url, '_blank', 'noopener') });
+  const act = (action: ComputerAction, value?: string) => void runAction(action, { view, local, value, busy, change, set: setLocal, copy, open: url => window.open(url, '_blank', 'noopener') });
   const leave = (how: Leave) => { setLocal(justStarted); void change(how === 'later' ? 'close' : 'off'); };
   return (
     <div className={styles.section} {...landing}>

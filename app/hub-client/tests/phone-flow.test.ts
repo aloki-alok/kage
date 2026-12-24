@@ -238,3 +238,12 @@ test('Allow remembers who was listed, and Not mine turns one phone away', async 
   await runAction('not-mine', { ...acts, value: 'w' });
   assert.deepEqual(sent, [['allow', { number: '123456' }], ['deny', { id: 'w' }]]);
 });
+
+test('Not mine waits while another answer is being sent, so it cannot turn away the phone just let in', async () => {
+  const sent: string[] = [];
+  const acts = { view: asking(), local: justStarted, value: 'w', change: async (verb: string) => void sent.push(verb), set: () => undefined, open: () => undefined, copy: () => undefined };
+  await runAction('not-mine', { ...acts, busy: true });
+  assert.deepEqual(sent, []);
+  await runAction('not-mine', { ...acts, busy: false });
+  assert.deepEqual(sent, ['deny']);
+});

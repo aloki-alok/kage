@@ -98,6 +98,7 @@ export type Acts = {
   view: PhoneView;
   local: Local;
   value?: string | undefined;
+  busy?: boolean;
   change: (verb: PhoneVerb, fields?: object) => Promise<PhoneView | undefined | void>;
   set: (next: Local) => void;
   open: (url: string) => void;
@@ -112,11 +113,11 @@ async function allow({ view, local, value, change, set }: Acts) {
 }
 
 export async function runAction(action: ComputerAction, acts: Acts): Promise<void> {
-  const { view, local, value, change, set, open, copy } = acts;
+  const { view, local, value, busy, change, set, open, copy } = acts;
   switch (action) {
     case 'start': case 'check': await change('on'); return;
     case 'skip-get': case 'new-number': set({ ...local, wrong: false, joining: undefined }); await change('open'); return;
-    case 'not-mine': await change('deny', { id: value }); return;
+    case 'not-mine': if (!busy) await change('deny', { id: value }); return;
     case 'allow': return allow(acts);
     case 'done': set(justStarted); await change('close'); return;
     case 'add-another': set({ ...justStarted, adding: true }); return;

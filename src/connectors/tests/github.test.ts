@@ -132,6 +132,21 @@ test('a delivery stored but never handled, because the hub died, runs on the nex
     assert.deepEqual(t.store.unhandled(0), [])
   } finally { t.gh.close() }
 })
+test('a closed connector stops reading the events GitHub could not deliver', async ctx => {
+  ctx.mock.timers.enable({ apis: ['setInterval'] })
+  const settled = () => new Promise(r => setImmediate(r))
+  let reads = 0
+  const t = await setup(0, 100, openStore(':memory:'), 0, undefined, undefined, { since: async () => { reads++; return [] }, payload: async () => ({}) })
+  try {
+    await settled()
+    ctx.mock.timers.tick(60_000)
+    await settled()
+    assert.equal(reads, 1)
+  } finally { t.gh.close() }
+  ctx.mock.timers.tick(180_000)
+  await settled()
+  assert.equal(reads, 1)
+})
 test('an unsigned delivery is refused before anything is stored', async () => {
   const t = await setup()
   try {
