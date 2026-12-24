@@ -17,7 +17,7 @@ export function configRefusal(tool: string, input: Record<string, unknown>, send
   const words = Object.entries(input).filter(([k, v]) => !NOT_PATHS.has(k) && typeof v === 'string').map(([, v]) => v as string)
     .map(v => v.replace(/(^|[\s'"=:])~(?=\/)/g, `$1${home}`).replace(/\$\{?HOME\}?/g, home))
     .flatMap(v => v.split(/[\s'"=:;&|<>()]+/)).filter(Boolean).map(w => posix.normalize(w).replace(/\/$/, ''))
-  const inside = (w: string) => { const f = forms.find(f => w === f || w.startsWith(`${f}/`)); return f === undefined ? undefined : w.slice(f.length + 1) }
+  const inside = (w: string) => { const low = w.toLowerCase(), f = forms.map(f => f.toLowerCase()).find(f => low === f || low.startsWith(`${f}/`)); return f === undefined ? undefined : low.slice(f.length + 1) }
   const at = words.map(inside).filter((x): x is string => x !== undefined)
   if (sender === 'owner') {
     const first = (r: string) => r.split('/')[0]!
@@ -56,14 +56,14 @@ export function protectConfig(envFile: string, codeDir: string, home = process.e
     ...(() => { try { return readdirSync(d) } catch { return [] } })().filter(n => !kept.has(n))])].map(n => `${d}/${n}`))
   const deny = (f: string) => [`Edit(/${f})`]
   const logins = [`${home}/Library/LaunchAgents`, `${home}/.config/systemd`]
-  const permissions = { deny: [...dirs.flatMap(d => [`Read(/${d}/secrets.json)`, `Read(/${d}/owner.key)`, `Read(/${d}/env*)`, `Read(/${d}/session.env)`, `Read(/${d}/waha/.env)`, ...['secrets.json', 'owner.key', 'env*', 'config.json', 'session.env', 'waha/.env', 'phones.json', 'phones.on'].flatMap(f => deny(`${d}/${f}`))]),
+  const permissions = { deny: [...dirs.flatMap(d => [`Read(/${d}/secrets.json)`, `Read(/${d}/owner.key)`, `Read(/${d}/env*)`, `Read(/${d}/session.env)`, `Read(/${d}/waha/.env)`, ...['secrets.json', 'owner.key', 'env*', 'config.json', 'session.env', 'waha/.env', 'phones.json*', 'phones.on*'].flatMap(f => deny(`${d}/${f}`))]),
     ...sandbox === 'kagelet' ? [...new Set([codeDir, realish(codeDir), ...logins])].flatMap(d => deny(`${d}/**`)) : []] }
   if (!sandbox) return { permissions }
   return {
     permissions,
     sandbox: {
       enabled: true, failIfUnavailable: true, autoAllowBashIfSandboxed: false, allowUnsandboxedCommands: false,
-      network: { allowedDomains: ['*'], allowLocalBinding: true, allowAllUnixSockets: sandbox !== 'kagelet',
+      network: { allowedDomains: ['*'], allowLocalBinding: !dirs.some(d => existsSync(join(d, 'phones.on'))), allowAllUnixSockets: sandbox !== 'kagelet',
         ...sandbox === 'kagelet' && { allowUnixSockets: [process.env.GNUPGHOME ?? `${home}/.gnupg`, process.env.SSH_AUTH_SOCK].filter((s): s is string => !!s) } },
       filesystem: {
         allowWrite: ['/'], allowRead: sandbox === 'kagelet' ? [] : [`${home}/.ssh`, `${home}/.aws`], denyRead: tokens,

@@ -425,7 +425,23 @@ test('no session may write the list of paired phones, so only a person at the co
     assert.match(configRefusal(tool, { file_path: `${dir}/${name}` }, 'owner', `${dir}/env`, '/home/o') ?? '', /closed/, `${tool} ${name}`)
   const rules = protectConfig(`${dir}/env`, dir, '/home/o', true)
   for (const name of ['phones.json', 'phones.on']) {
-    assert.ok(rules.permissions.deny.includes(`Edit(/${dir}/${name})`), name)
+    assert.ok(rules.permissions.deny.includes(`Edit(/${dir}/${name}*)`), name)
     assert.ok(rules.sandbox?.filesystem.denyWrite.includes(`${dir}/${name}*`), name)
   }
+})
+
+test('a Mac reads Phones.json as phones.json, so the guard does too', () => {
+  const dir = '/home/o/.config/kage', env = `${dir}/env`
+  for (const path of [`${dir}/Phones.json`, `${dir}/PHONES.ON`, `${dir}/phones.json.new`, `${dir}/Phones.on.new`, '/home/o/.Config/Kage/phones.json', `${dir}/Owner.key`, `${dir}/Secrets.json`, `${dir}/Config.json`])
+    assert.match(configRefusal('Write', { file_path: path }, 'owner', env, '/home/o') ?? '', /closed/, path)
+  const rules = protectConfig(env, '/code', '/home/o', true)
+  for (const name of ['phones.json*', 'phones.on*']) assert.ok(rules.permissions.deny.includes(`Edit(/${dir}/${name})`), name)
+})
+
+test('while phones are on, a sandboxed session cannot open a local port', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kage-phone-sandbox-'))
+  const binding = (kind: boolean | 'kagelet') => protectConfig(`${dir}/env`, dir, '/home/o', kind).sandbox?.network.allowLocalBinding
+  assert.deepEqual([binding(true), binding('kagelet')], [true, true])
+  writeFileSync(join(dir, 'phones.on'), '')
+  assert.deepEqual([binding(true), binding('kagelet')], [false, false])
 })
