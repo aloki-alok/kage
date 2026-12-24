@@ -343,6 +343,7 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | `phone-door.ts` | The listener for phones: who may knock, the device cookie, the route, what a phone may do, and pairing for a phone with no cookie. Every refusal looks the same. |
 | `phone-book.ts` | The paired phones and the pairing window in the bridge's memory, and each phone's open streams and talk, which end when it is removed. |
 | `phone-switch.ts` | Whether phones are on: what the owner asked for, the port and the route, one step that makes them match, and the words the owner reads (ADR 0033). |
+| `phone-record.ts` | What Kage wrote down about phones: the local port it holds, the accounts and names it made a route under, and whether a route may still be up (ADR 0033). |
 | `phone-route.ts` | Opens and closes the phone route with Tailscale, including the short, blocking removal when the bridge stops. |
 | `phone-world.ts` | Finds Tailscale and asks it about this computer without blocking the bridge, and keeps the answer for a short time. |
 | `phone-words.ts` | Every sentence the phone switch shows the owner. |
