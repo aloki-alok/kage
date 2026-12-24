@@ -19,3 +19,4 @@
 .foot > * { min-height: 44px; justify-content: center; }
 .body:has(+ .foot) { padding-bottom: var(--s-4); }
 .body kbd { display: none; }
+.head[data-bare] { min-height: 24px; padding: var(--s-4) 0 0; }

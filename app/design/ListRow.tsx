@@ -14,7 +14,7 @@ type RowProps = { row: ListRowData; current?: boolean; onSelect: () => void };
 export function ListRow({ row, current = false, onSelect }: RowProps) {
   return (
     <Tooltip text={row.title} side="right">
-      <button type="button" className={styles.row} data-focus={row.id} data-accent={row.accent} aria-current={current || undefined} data-unread={row.unread || undefined} data-needs={row.needs || undefined} onClick={onSelect}>
+      <button type="button" className={styles.row} data-focus={row.id} data-accent={row.accent} aria-current={current || undefined} data-single={(!row.place && !row.needs) || undefined} data-unread={row.unread || undefined} data-needs={row.needs || undefined} onClick={onSelect}>
         <span className={styles.face}><AccentTile name={row.icon} size={36} />{row.working && <i className={styles.pulse} aria-hidden="true" />}</span>
         <span className={styles.title}>{row.title}</span>
         <time className={styles.time} data-working={row.working || undefined}>{row.time}</time>

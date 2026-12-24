@@ -9,6 +9,7 @@ import { ConnectorSheet, hasSettings } from './ConnectorSheet.tsx';
 import type { SettingsState } from './useSettings.ts';
 import { Skeleton, Banner } from '../design/Feedback.tsx';
 import { Spinner } from '../design/Mark.tsx';
+import { usePhone } from '../design/phone.ts';
 import { ChatEmpty } from '../design/Thread.tsx';
 import { connectConnector, connectorNote, connectorSections, disconnectConnector, fetchConnectors, guidanceOf, rowEnd, stateWord, type ConnectorState, type ConnectorView } from '../hub-client/connectors.ts';
 import { ageLabel } from '../hub-client/age-label.ts';
@@ -88,31 +89,56 @@ function pillOf(c: ConnectorView): { text: string; tone?: 'ok' | 'bad' } {
   return { text: stateWord(c.name, 'unset', 'Not set up') };
 }
 
-function ConnectorCard({ c, now, waiting, timedOut, onConnect, onCancel, onLink, onSettings }: CardProps) {
-  const heard = c.heard ? `heard ${ageLabel(c.heard, now)}${/^\d+[mh]$/.test(ageLabel(c.heard, now)) ? ' ago' : ''}` : undefined;
+function useFacts({ c, now }: Pick<CardProps, 'c' | 'now'>) {
+  const age = c.heard ? ageLabel(c.heard, now) : '';
+  const heard = age ? `heard ${age}${/^\d+[mh]$/.test(age) ? ' ago' : ''}` : undefined;
   const logo = logoFor(c.name);
   const tile = logo ? <LogoTile src={logo} size={28} /> : <IconTile name={glyphForConnector(c.name) ?? GLYPH[c.state]} size={28} />;
-  const end = rowEnd(c);
-  const button = !throughDoor && 'button' in end && end.button.action !== 'disconnect' ? end.button : undefined;
-  const pill = pillOf(c);
   const guided = guidanceOf(c);
   const desc = (guided && c.problem && c.failed > 0 ? `${guided} (${c.failed} failed in the last hour)` : guided) ?? connectorNote(c.name, c.state);
+  return { tile, pill: pillOf(c), about: [desc, heard].filter(Boolean).join(' · ') };
+}
+
+function Actions({ c, waiting, timedOut, onConnect, onCancel, onLink, onSettings }: Omit<CardProps, 'now'>) {
+  const end = rowEnd(c);
+  const button = !throughDoor && 'button' in end && end.button.action !== 'disconnect' ? end.button : undefined;
+  return <>
+    {throughDoor && c.state !== 'on' && <span className={styles.state}>Finish this on your computer</span>}
+    {button && !waiting && !timedOut && <Button size="small" onClick={() => (button.action === 'link' ? onLink() : onConnect(c.name))}>{button.label}</Button>}
+    {button && waiting && <span className={styles.state}><Spinner cell={2} />Waiting</span>}
+    {button && waiting && <Button tone="quiet" size="small" onClick={() => onConnect(c.name)}>Try again</Button>}
+    {button && waiting && <Button tone="quiet" size="small" onClick={() => onCancel(c.name)}>Cancel</Button>}
+    {timedOut && <span className={styles.state}>Timed out</span>}
+    {timedOut && <Button size="small" onClick={() => onConnect(c.name)}>Try again</Button>}
+    {timedOut && <Button tone="quiet" size="small" onClick={() => onCancel(c.name)}>Dismiss</Button>}
+    {onSettings && !waiting && !throughDoor && <Button size="small" onClick={onSettings}>{c.state === 'unset' && !button ? 'Set up' : 'Settings'}</Button>}
+  </>;
+}
+
+const pillClass = (tone?: 'ok' | 'bad') => (tone ? styles[`pill-${tone}`] : styles.pill);
+
+function ConnectorCard(props: CardProps) {
+  const { tile, pill, about } = useFacts(props);
   return (
     <div className={styles.card}>
-      <div className={styles.cardTop}>{tile}<b>{c.title}</b></div>
-      {(desc || heard) && <p className={styles.cardDesc}>{desc}{desc && heard ? ' · ' : ''}{heard}</p>}
+      <div className={styles.cardTop}>{tile}<b>{props.c.title}</b></div>
+      {about && <p className={styles.cardDesc}>{about}</p>}
       <div className={styles.cardFoot}>
-        <span className={pill.tone ? styles[`pill-${pill.tone}`] : styles.pill}>{pill.text}</span>
-        {throughDoor && c.state !== 'on' && <span className={styles.state}>Finish this on your computer</span>}
-        {button && !waiting && !timedOut && <Button size="small" onClick={() => (button.action === 'link' ? onLink() : onConnect(c.name))}>{button.label}</Button>}
-        {button && waiting && <span className={styles.state}><Spinner cell={2} />Waiting</span>}
-        {button && waiting && <Button tone="quiet" size="small" onClick={() => onConnect(c.name)}>Try again</Button>}
-        {button && waiting && <Button tone="quiet" size="small" onClick={() => onCancel(c.name)}>Cancel</Button>}
-        {timedOut && <span className={styles.state}>Timed out</span>}
-        {timedOut && <Button size="small" onClick={() => onConnect(c.name)}>Try again</Button>}
-        {timedOut && <Button tone="quiet" size="small" onClick={() => onCancel(c.name)}>Dismiss</Button>}
-        {onSettings && !waiting && !throughDoor && <Button size="small" onClick={onSettings}>{c.state === 'unset' && !button ? 'Set up' : 'Settings'}</Button>}
+        <span className={pillClass(pill.tone)}>{pill.text}</span>
+        <Actions {...props} />
       </div>
+    </div>
+  );
+}
+
+function ConnectorRow(props: CardProps) {
+  const { tile, pill, about } = useFacts(props), [open, setOpen] = useState(props.timedOut);
+  return (
+    <div className={styles.item}>
+      <button type="button" className={styles.line} aria-expanded={open} onClick={() => setOpen(!open)}>
+        {tile}<b>{props.c.title}</b><span className={pillClass(pill.tone)}>{pill.text}</span>
+      </button>
+      {open && <div className={styles.more}>{about && <p>{about}</p>}<div className={styles.cardFoot}><Actions {...props} /></div></div>}
     </div>
   );
 }
@@ -120,7 +146,8 @@ function ConnectorCard({ c, now, waiting, timedOut, onConnect, onCancel, onLink,
 type ViewProps = { side: SideParts; talkBar?: ReactNode; settings: SettingsState; list: ConnectorView[] | 'failed' | undefined; waiting: string[]; timedOut: string[]; why: string | undefined; linking?: ReactNode; onConnect: (name: string) => void; onDisconnect: (name: string) => void; onCancel: (name: string) => void; onLink: () => void; onSaved: () => void };
 
 export function ConnectorsView({ side, talkBar, settings, list, waiting, timedOut, why, linking, onConnect, onDisconnect, onCancel, onLink, onSaved }: ViewProps) {
-  const now = Date.now(), [open, setOpen] = useState<string>();
+  const now = Date.now(), [open, setOpen] = useState<string>(), phone = usePhone();
+  const Row = phone ? ConnectorRow : ConnectorCard;
   const shown = Array.isArray(list) ? list.find(c => c.name === open) : undefined;
   const look = Array.isArray(list) ? list.filter(c => c.state === 'trouble').length : 0;
   const sub = !Array.isArray(list) ? undefined : look ? `${look} need${look === 1 ? 's' : ''} a look` : `${list.filter(c => c.state === 'on').length} of ${list.length} on`;
@@ -134,9 +161,9 @@ export function ConnectorsView({ side, talkBar, settings, list, waiting, timedOu
         {Array.isArray(list) && connectorSections(list).map(s => (
           <section key={s.title} className={styles.section}>
             <h2 className={styles.groupTitle}>{s.title}</h2>
-            <div className={styles.grid}>
+            <div className={phone ? styles.list : styles.grid}>
               {s.rows.map(c => (
-                <ConnectorCard key={c.name} c={c} now={now} waiting={waiting.includes(c.name)} timedOut={timedOut.includes(c.name)} onConnect={onConnect} onCancel={onCancel} onLink={onLink} {...(hasSettings(c, settings) && { onSettings: () => setOpen(c.name) })} />
+                <Row key={c.name} c={c} now={now} waiting={waiting.includes(c.name)} timedOut={timedOut.includes(c.name)} onConnect={onConnect} onCancel={onCancel} onLink={onLink} {...(hasSettings(c, settings) && { onSettings: () => setOpen(c.name) })} />
               ))}
             </div>
           </section>

@@ -23,3 +23,11 @@ test('with no words typed each group still shows only its first five', () => {
   assert.equal(groups.filter(g => g === 'Needs you').length, 5)
   assert.equal(groups.filter(g => g === 'Automations').length, 5)
 })
+
+test('on a phone, search offers nothing the tabs already do', () => {
+  const offered = paletteItems({ ...sources, phone: true }, '').map(i => i.label)
+  assert.equal(offered.includes('Open Settings'), false)
+  assert.equal(offered.includes('Next waiting item'), false)
+  assert.equal(offered.includes('Open Connectors'), true)
+  assert.equal(labels('settings').includes('Open Settings'), true)
+})

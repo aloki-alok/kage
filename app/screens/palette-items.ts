@@ -9,6 +9,7 @@ export type PaletteSources = {
   sidebar: Sidebar;
   waits: readonly Wait[];
   current?: SideRow;
+  phone?: boolean;
   onOpen: (row: SideRow) => void;
   onNextWaiting: () => void;
   onNewChat: () => void;
@@ -35,13 +36,13 @@ export function allPaletteItems(p: PaletteSources): PaletteItem[] {
   const chats = p.sidebar.chats.flatMap(g => g.rows);
   return [
     ...(p.current && p.current.kind === 'chat' ? [{ id: 'this-chat-unread', group: 'This chat', label: 'Mark as unread', run: () => { p.onMarkUnread(p.current!); p.onClose(); } } satisfies PaletteItem] : []),
-    { id: 'act:next-waiting', group: 'This chat', label: 'Next waiting item', shortcut: '⌘J', run: () => { p.onNextWaiting(); p.onClose(); } },
+    ...(p.phone ? [] : [{ id: 'act:next-waiting', group: 'This chat', label: 'Next waiting item', shortcut: '⌘J', run: () => { p.onNextWaiting(); p.onClose(); } }]),
     ...p.waits.flatMap(w => { const row = waitRow(w); return row ? [{ id: `wait:${w.id}`, group: 'Needs you', label: w.headline, hint: w.place, run: open(row) } satisfies PaletteItem] : []; }),
     ...chats.map(row => ({ id: `chat:${rowId(row)}`, group: 'Chats', label: row.title, hint: row.place, run: open(row) })),
     ...[...p.sidebar.kagelets, ...p.sidebar.jobs].map(row => ({ id: `auto:${rowId(row)}`, group: 'Automations', label: row.title, hint: row.kind === 'kagelet' ? 'Kagelet' : 'Job', run: open(row) })),
     act(throughDoor ? 'New chat' : `New chat in ${there('this Mac')}`, '⌘N', p.onNewChat),
     act('Open Connectors', undefined, p.onConnectors),
-    act('Open Settings', '⌘,', p.onSettings),
+    ...(p.phone ? [] : [act('Open Settings', '⌘,', p.onSettings)]),
   ];
 }
 

@@ -19,3 +19,8 @@
 @media (prefers-reduced-motion: reduce) { .dialog { animation-name: fade; } }
 @media (pointer: coarse) { .item { min-height: 44px; } .input { min-height: 44px; } }
 @media (max-width: 719px), (pointer: coarse) and (max-height: 500px) { .list { max-height: none; } }
+.command[data-bare] { box-shadow: none; border-radius: 0; }
+.command[data-bare] .search { height: 56px; }
+.command[data-bare] .input { font-size: 16px; }
+.cancel { flex: none; min-width: 44px; height: 44px; border: 0; background: none; color: var(--text); font: 500 var(--t-chat)/24px var(--ui); }
+.cancel:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; border-radius: var(--r-sm); }

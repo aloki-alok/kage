@@ -29,7 +29,7 @@ function SidebarBody({ sidebar, decisions, complete, ownerName, awayLabel, selec
   return (
     <ChatList
       {...(title ? { title } : { home, foot: <OwnerRow name={ownerName ?? 'You'} note={awayLabel} onSettings={onSettings ?? (() => undefined)} /> })} state={state} current={selected}
-      empty="Nothing here yet. Chats, Slack threads and checks show up here as Kage works."
+      empty={title ? 'Chats, Slack threads and checks show up here.' : 'Nothing here yet. Chats, Slack threads and checks show up here as Kage works.'}
       onSelect={id => { const row = rowOf(id); if (row) onSelect(row); }}
       onSearch={onSearch} searchKey={shortcutLabel('k', onMac(navigator))} onNewChat={onNew} onTalk={onTalk} onRetry={() => location.reload()}
     />

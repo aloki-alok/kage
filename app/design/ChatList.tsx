@@ -9,7 +9,7 @@ export type ListState = { kind: 'ready'; rows: readonly ListRowData[] } | { kind
 
 type ChatListProps = { home?: ReactNode; title?: string; state: ListState; current?: string | undefined; empty: string; foot?: ReactNode; onSelect: (id: string) => void; onSearch: () => void; searchKey?: string; onNewChat: () => void; onTalk?: (() => void) | undefined; onRetry: () => void };
 
-function ListBody({ state, current, empty, onSelect, onRetry }: Pick<ChatListProps, 'state' | 'current' | 'empty' | 'onSelect' | 'onRetry'>) {
+function ListBody({ state, current, empty, onSelect, onRetry, onNewChat }: Pick<ChatListProps, 'state' | 'current' | 'empty' | 'onSelect' | 'onRetry'> & { onNewChat?: (() => void) | undefined }) {
   if (state.kind === 'loading') return <div className={styles.bones} aria-busy="true" aria-label="Loading chats">{Array.from({ length: 8 }, (_, i) => <span key={i} className={styles.bone}><i /><i /></span>)}</div>;
   if (state.kind === 'failed') return (
     <div className={styles.failed} role="alert">
@@ -17,22 +17,24 @@ function ListBody({ state, current, empty, onSelect, onRetry }: Pick<ChatListPro
       <Button tone="outline" size="sm" busy={state.retrying ?? false} onClick={onRetry}>Try again</Button>
     </div>
   );
-  if (!state.rows.length) return <p className={styles.empty}>{empty}</p>;
+  if (!state.rows.length) return onNewChat ? (
+    <div className={styles.none}><p className={styles.noneTitle}>No chats yet</p><p>{empty}</p><Button tone="primary" size="large" onClick={onNewChat}>New chat</Button></div>
+  ) : <p className={styles.empty}>{empty}</p>;
   return <ul className={styles.rows} aria-label="Tasks">{state.rows.map(row => <li key={row.id}><ListRow row={row} current={row.id === current} onSelect={() => onSelect(row.id)} /></li>)}</ul>;
 }
 
 export function ChatList({ home, title, foot, onSearch, searchKey = '⌘K', onNewChat, onTalk, ...body }: ChatListProps) {
-  const scroller = useKeptScroll('list');
+  const scroller = useKeptScroll('list'), offered = Boolean(title) && body.state.kind === 'ready' && !body.state.rows.length;
   return (
     <nav className={styles.side} aria-label="Chats" data-page={title ? true : undefined}>
       <div className={styles.top} data-tauri-drag-region>
         {title && <h1 className={styles.title}>{title}</h1>}
         {onTalk && <IconButton label="Call Kage" onClick={onTalk}><Icon name="call" size={18} /></IconButton>}
         <IconButton label={title ? 'Search' : `Search, ${searchKey}`} aria-keyshortcuts={searchKey === '⌘K' ? 'Meta+K' : 'Control+K'} onClick={onSearch}><Icon name="search" size={18} /></IconButton>
-        <IconButton label={title ? 'New chat' : 'New chat, ⌘N'} onClick={onNewChat}><Icon name="plus" size={18} /></IconButton>
+        {!offered && <IconButton label={title ? 'New chat' : 'New chat, ⌘N'} onClick={onNewChat}><Icon name="plus" size={18} /></IconButton>}
       </div>
       {home && <div className={styles.home}>{home}</div>}
-      <div ref={scroller} className={styles.scroll}><ListBody {...body} /></div>
+      <div ref={scroller} className={styles.scroll}><ListBody {...body} {...(offered && { onNewChat })} /></div>
       {foot && <div className={styles.foot}>{foot}</div>}
     </nav>
   );

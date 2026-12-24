@@ -17,6 +17,8 @@ import { Body, PROBLEMS, TroubleNotes } from './ChatBody.tsx';
 import { Waits } from './WaitCards.tsx';
 import { useWaits } from './useWaits.ts';
 import { quietLine } from './chat-quiet.ts';
+import { ChatEmpty } from '../design/Thread.tsx';
+import { usePhone } from '../design/phone.ts';
 import { DetailsBody, detailsTitle } from './Details.tsx';
 import { useChatLog, type ChatState } from './useChatLog.ts';
 import { readPref, writePref } from '../host/prefs.ts';
@@ -106,6 +108,7 @@ export function ChatScreen({ side, manage, row, sidebar, asks, cards, notes, nam
   const { draft, write, sending, problem: sendProblem, pending: sentPending, tell, stop, attach } = useTell(key, asked, state.log?.session, onOpen);
   const seenAt = useSeen(key);
   const [openWork, toggleWork] = useOpenWork(key);
+  const phone = usePhone();
   const [detailsOpen, setDetailsOpen] = useState(false);
   useEffect(() => setDetailsOpen(false), [key]);
   const pending = sentPending && sentPending.session === state.log?.session && asked <= sentPending.askedAt ? sentPending : undefined;
@@ -119,7 +122,8 @@ export function ChatScreen({ side, manage, row, sidebar, asks, cards, notes, nam
   const rowMenu = manage.menuFor(row, false, key);
   const more = rowMenu && <Menu items={rowMenu} trigger={<IconButton label="More"><Icon name="dots" size={18} /></IconButton>} />;
   const runLabel = row.kind === 'job' || row.kind === 'kagelet' ? row.title : undefined;
-  const quiet = runLabel ? `${runLabel} has not run here yet.` : row.kind === 'main' ? 'No messages yet. Ask Kage to do something.' : 'No messages yet.';
+  const line = runLabel ? `${runLabel} has not run here yet.` : row.kind === 'main' ? 'No messages yet. Ask Kage to do something.' : 'No messages yet.';
+  const quiet = phone ? <ChatEmpty title="No messages yet">{runLabel ? line : row.kind === 'main' ? 'Ask Kage to do something.' : 'Send one to start.'}</ChatEmpty> : <p className={styles.quiet}>{line}</p>;
   return (
     <Shell
       side={side}

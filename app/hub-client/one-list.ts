@@ -23,12 +23,19 @@ function jobPlace(row: SideRow): string {
 }
 
 function placeOf(row: SideRow, phone: boolean): string {
+  if (phone) return row.kind === 'chat' ? row.preview ?? '' : '';
   if (row.kind === 'job') return jobPlace(row);
   if (row.kind === 'kagelet') return row.info?.kind === 'kagelet' && row.info.state !== 'runs' ? `Automation, ${row.info.state}` : 'Automation';
   const place = row.place ?? '';
-  if (row.connector === 'mac') return phone ? row.preview ?? '' : `Chat on ${there('this Mac')}`;
+  if (row.connector === 'mac') return `Chat on ${there('this Mac')}`;
   if (row.connector === 'slack') return place.startsWith('#') ? `In ${place}` : place || 'Slack';
   return place || sourceOf(row.connector ?? 'chat');
+}
+
+function timeOf(row: SideRow, phone: boolean): string {
+  if (busy(row)) return 'Working';
+  if (!phone || row.info?.kind !== 'job') return row.meta;
+  return row.info.paused ? 'Paused' : row.mark === 'failed' ? 'Failed' : row.meta;
 }
 
 function activityOf(row: SideRow, now: number): number {
@@ -46,7 +53,7 @@ export function oneList(sidebar: Sidebar, context: ListContext): OneList {
     .sort((a, b) => b.at - a.at)
     .map(({ row }): OneRow => ({
       id: rowId(row), row, kind: kindOf(row), title: row.title, place: placeOf(row, context.phone === true),
-      time: busy(row) ? 'Working' : row.meta,
+      time: timeOf(row, context.phone === true),
       working: busy(row),
       needs: row.mark === 'needs',
       unread: row.kind === 'chat' && rowId(row) !== context.selected && (row.at ?? 0) > context.seen(row.key),

@@ -7,10 +7,10 @@ import styles from './BottomSheet.module.css';
 
 export type BottomSheetProps = {
   open?: boolean | undefined; onOpenChange?: ((open: boolean) => void) | undefined; trigger?: ReactNode; title: string; description?: string | undefined;
-  hideTitle?: boolean; tall?: boolean; footer?: ReactNode; children?: ReactNode;
+  hideTitle?: boolean; tall?: boolean; bare?: boolean; footer?: ReactNode; children?: ReactNode;
 };
 
-export function BottomSheet({ open, onOpenChange, trigger, title, description, hideTitle = false, tall = false, footer, children }: BottomSheetProps) {
+export function BottomSheet({ open, onOpenChange, trigger, title, description, hideTitle = false, tall = false, bare = false, footer, children }: BottomSheetProps) {
   const [own, setOwn] = useState(false);
   const wanted = open ?? own;
   const change = (next: boolean) => { setOwn(next); onOpenChange?.(next); };
@@ -25,11 +25,11 @@ export function BottomSheet({ open, onOpenChange, trigger, title, description, h
           ref={setSheet} className={styles.sheet} data-tall={tall || undefined} {...manners} {...(!description && { 'aria-describedby': undefined })}
           onOpenAutoFocus={event => { manners.onOpenAutoFocus(); event.preventDefault(); if (event.target instanceof HTMLElement) event.target.focus(); }}
         >
-          <header className={styles.head} data-grab>
+          <header className={styles.head} data-grab data-bare={bare || undefined}>
             <span className={styles.grabber} aria-hidden="true" />
             <Dialog.Title className={hideTitle ? styles.hidden : styles.title}>{title}</Dialog.Title>
             {description && <Dialog.Description className={styles.description}>{description}</Dialog.Description>}
-            <Dialog.Close className={styles.close} aria-label="Close"><Icon name="close" size={16} /></Dialog.Close>
+            {!bare && <Dialog.Close className={styles.close} aria-label="Close"><Icon name="close" size={16} /></Dialog.Close>}
           </header>
           {children && <div className={styles.body}>{children}</div>}
           {footer && <footer className={styles.foot}>{footer}</footer>}

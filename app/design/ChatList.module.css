@@ -21,3 +21,6 @@
 .side[data-page] .scroll { padding-top: var(--s-3); }
 .side[data-page] .top::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: var(--s-3); background: linear-gradient(to bottom, var(--bg), transparent); pointer-events: none; }
 @media (prefers-reduced-transparency: reduce) { .side[data-page] .top::after { height: 1px; background: var(--hair); } }
+.none { display: grid; gap: var(--s-1); justify-items: center; text-align: center; text-wrap: balance; padding: var(--s-7) var(--s-4); color: var(--text-2); font: 400 var(--t-body)/20px var(--ui); }
+.noneTitle { color: var(--text); font: 600 var(--t-chat)/24px var(--ui); }
+.none > button { margin-top: var(--s-4); }
