@@ -106,7 +106,7 @@ export const OFF_NOTES: Partial<Record<ConnectorName, string>> = {
 }
 
 export const halfSetLines = (states: Record<ConnectorName, ConnectorState>): Line[] =>
-  Object.entries(states).flatMap(([name, s]) => s.state === 'unset' && s.partial ? [{ kind: 'fail' as const, text: `${name} is half set up: ${connectorStep(name as ConnectorName, s)}` }] : [])
+  Object.entries(states).flatMap(([name, s]) => s.state === 'unset' && s.partial ? [{ kind: 'fail' as const, text: `${name} is half set up: ${connectorStep(name as ConnectorName, s)}`, app: { say: `${name} is half set up. Finish it in Connectors.` } }] : [])
 
 export type Ask = { key: string; question: string; kind: 'plain' | 'secret' | 'made'; show?: boolean; choices?: string[]; check?: (value: string) => string | undefined }
 

@@ -38,6 +38,7 @@ const tailnetPorts = (config: Config) => [
 ]
 
 const CHECK_PATH = '/kage-funnel-check'
+const GET_TAILSCALE = { url: 'https://tailscale.com/download', label: 'Get Tailscale' }
 
 function ownership(settings: { config: Config }, status: unknown) {
   const s = (status ?? {}) as ServeStatus, handlers = kageWeb(s)?.[1].Handlers ?? {}
@@ -85,16 +86,16 @@ const list = (names: string[]) => names.length < 2 ? names.join('') : `${names.s
 export function tunnelLines(f: { provider?: 'tailscale' | 'off'; installed: boolean; running: boolean; funnel: boolean; dns?: string; routes: TunnelRoute[]; status: unknown; foreign?: string[] }): Line[] {
   if (f.provider !== 'tailscale' || !f.routes.length) return []
   const closed = `${list(f.routes.map(r => r.name))} ${f.routes.length > 1 ? 'are' : 'is'} closed`
-  if (!f.installed) return [{ kind: 'fail', text: `Tailscale is not installed, so ${closed}. Install it from https://tailscale.com/download, then run kage tunnel on.` }]
-  if (!f.running) return [{ kind: 'fail', text: `Tailscale is stopped, so ${closed}. Run tailscale up, then kage tunnel on.` }]
+  if (!f.installed) return [{ kind: 'fail', text: `Tailscale is not installed, so ${closed}. Install it from https://tailscale.com/download, then run kage tunnel on.`, app: { say: `Tailscale is not installed, so ${closed}.`, fix: GET_TAILSCALE } }]
+  if (!f.running) return [{ kind: 'fail', text: `Tailscale is stopped, so ${closed}. Run tailscale up, then kage tunnel on.`, app: { say: `Tailscale is signed out or stopped, so ${closed}. Sign in to Tailscale, then try again.`, fix: { run: 'tunnel' } } }]
   const host = (f.dns ?? '').replace(/\.$/, '')
   const foreign = f.foreign ?? []
   const exposed: Line[] = foreign.length && funnelled((f.status ?? {}) as ServeStatus)
-    ? [{ kind: 'fail', text: `${list(foreign)} on port ${PUBLIC_PORT} ${foreign.length > 1 ? 'are' : 'is'} public, because Funnel is on for that port. Move ${foreign.length > 1 ? 'them' : 'it'} to another port, or run kage tunnel off.` }] : []
+    ? [{ kind: 'fail', text: `${list(foreign)} on port ${PUBLIC_PORT} ${foreign.length > 1 ? 'are' : 'is'} public, because Funnel is on for that port. Move ${foreign.length > 1 ? 'them' : 'it'} to another port, or run kage tunnel off.`, app: { say: 'Something Kage did not make is public through Tailscale. Move it to another port in Tailscale.' } }] : []
   return [...exposed, ...routeStates(f.routes, f.status).map(({ route: r, state }): Line =>
-    state === 'closed' && r.reach === 'internet' && !f.funnel ? { kind: 'fail', text: `${r.name} is closed: Funnel is not allowed for this machine. Run kage tunnel on for the link that allows it.` }
-    : state === 'closed' ? { kind: 'fail', text: `${r.name} is closed. Run kage tunnel on.` }
+    state === 'closed' && r.reach === 'internet' && !f.funnel ? { kind: 'fail', text: `${r.name} is closed: Funnel is not allowed for this machine. Run kage tunnel on for the link that allows it.`, app: { say: `Tailscale does not allow a public address for this computer yet, so ${r.name} is closed.`, fix: { run: 'tunnel' } } }
+    : state === 'closed' ? { kind: 'fail', text: `${r.name} is closed. Run kage tunnel on.`, app: { say: `The public address for ${r.name} is closed.`, fix: { run: 'tunnel' } } }
     : r.reach === 'tailnet' ? { kind: 'ok', text: `${r.name} is on your tailnet at ${host}:${r.port}` }
-    : state === 'tailnet' ? { kind: 'fail', text: `${r.name} is on your tailnet only, and ${r.name === 'github' ? 'GitHub calls it' : 'its caller is'} from the internet. Allow Funnel for this machine in the Tailscale admin page, then run kage tunnel on.` }
+    : state === 'tailnet' ? { kind: 'fail', text: `${r.name} is on your tailnet only, and ${r.name === 'github' ? 'GitHub calls it' : 'its caller is'} from the internet. Allow Funnel for this machine in the Tailscale admin page, then run kage tunnel on.`, app: { say: `${r.name} is reachable only from your own devices. Tailscale must allow a public address for this computer.`, fix: { run: 'tunnel' } } }
     : { kind: 'ok', text: `${r.name} is public at https://${host}:${PUBLIC_PORT}${r.paths[0]}` })]
 }

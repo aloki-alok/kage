@@ -171,6 +171,8 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | `app-hands.ts` | The app actions Kage may do for the owner, what each needs, which wait for a card, and the check that a quote is the owner's own words. |
 | `app-orders.ts` | What Kage may change in the app window: open a chat or page, a chat's color and icon, theme, sounds, speech speed. A later order replaces the same kind, and a window runs each once. |
 | `app-contract.ts` | What the Kage app may ask the bridge (ADR 0028): the default port, the questions it may put to the hub, the cookie and token lifetimes, and the route for each request, with a refusal for any host but this computer. |
+| `app-report.ts` | What a run from the app says: the doctor's lines or a command's output turned into a summary, what is fine, and each problem in plain words with the button or link that fixes it. A line with no app words never shows its command. |
+| `terminal-words.ts` | Whether a string names a terminal command or a file path, so the app never shows one. |
 | `talk-options.ts` | What a voice talk can be set to: the voices, allowed shapes, limits and every default. The app, the hub and the talk read it from here. |
 | `talk.ts` | The pure half of a voice talk in the app: splitting an answer into spoken sentences and tasks, what counts as a result, what the talker is told, and which voice the settings pick. |
 | `registry.ts` | Who is listed besides the owner: people, agents and each agent's owner, as `people` in config.json. |

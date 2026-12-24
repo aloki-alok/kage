@@ -23,7 +23,7 @@ export const missingScopes = (wanted: string[], granted: string[]) => [...new Se
 const KINDS = ['bot', 'user'] as const
 
 export function scopeLines(m: Missing): Line[] {
-  const lines = KINDS.filter(k => m[k].length).map(k => ({ kind: 'fail' as const, text: `the Slack app lacks ${k} scopes ${m[k].join(', ')}: run kage slack upgrade` }))
+  const lines = KINDS.filter(k => m[k].length).map(k => ({ kind: 'fail' as const, text: `the Slack app lacks ${k} scopes ${m[k].join(', ')}: run kage slack upgrade`, app: { say: `Your Slack app is missing some ${k} permissions, so parts of Kage cannot work in Slack.`, fix: { url: 'https://api.slack.com/apps', label: 'Open your Slack apps' } } }))
   return lines.length ? lines : [{ kind: 'ok', text: 'the Slack app has every scope' }]
 }
 
