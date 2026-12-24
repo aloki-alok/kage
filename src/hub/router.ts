@@ -279,7 +279,7 @@ const sdk = sdkLib ? sdkSessions({
   onStart: () => store.saveSessions(d.saved()), lean: () => harness.leanSessions === false ? undefined : ownerClaude(),
   onCheckAnswer: (key, id, at) => schedules.answered(key, id, at),
   onResult: (key, total, resumed, limited, error, tokens) => {
-    const usd = recordCost(key, total, resumed, tokens), transcript = d.saved()[key] ? `${PROJECT}/${d.saved()[key]}.jsonl` : ''
+    const usd = recordCost(key, total, resumed, tokens, d.saved()[key]), transcript = d.saved()[key] ? `${PROJECT}/${d.saved()[key]}.jsonl` : ''
     kag.routes.ended(key, usd ?? 0, transcript, Date.now(), limited, error)
     siri?.ended(key, () => turnReplies(transcript))
   },
