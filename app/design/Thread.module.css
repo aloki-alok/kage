@@ -36,7 +36,7 @@
   .bubble { max-width: 88%; }
 }
 @media (pointer: coarse) { .titleButton { height: 44px; } }
-@media (max-width: 719px), (pointer: coarse) and (max-height: 500px) {
+@media (max-width: 719px) and (pointer: coarse), (pointer: coarse) and (max-height: 500px) {
   .head { position: relative; z-index: 2; }
   .head::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: var(--s-4); background: linear-gradient(to bottom, var(--bg), transparent); pointer-events: none; }
 }

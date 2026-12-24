@@ -1,6 +1,8 @@
 import { useSyncExternalStore } from 'react';
+import { PHONE_QUERY } from './phone-query.ts';
 
-export const PHONE_QUERY = '(max-width: 719px), (pointer: coarse) and (max-height: 500px)';
+let always = false;
+export const alwaysPhone = () => { always = true; };
 
 function watch(changed: () => void) {
   const query = matchMedia(PHONE_QUERY);
@@ -8,5 +10,5 @@ function watch(changed: () => void) {
   return () => query.removeEventListener('change', changed);
 }
 
-export const usePhone = () => useSyncExternalStore(watch, () => matchMedia(PHONE_QUERY).matches);
+export const usePhone = () => useSyncExternalStore(watch, () => always || matchMedia(PHONE_QUERY).matches);
 export const onTouch = () => matchMedia('(pointer: coarse)').matches;

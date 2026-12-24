@@ -162,7 +162,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: def
 @media (prefers-color-scheme: dark) { :root:not([data-theme=light]) img[src$="/logos/github.svg"] { filter: invert(1); } }
 [data-theme=dark] img[src$="/logos/github.svg"] { filter: invert(1); }
 
-@media (max-width: 719px), (pointer: coarse) and (max-height: 500px) {
+@media (max-width: 719px) and (pointer: coarse), (pointer: coarse) and (max-height: 500px) {
   input:not([type=checkbox], [type=radio], [type=range], [type=file]), textarea, select { font-size: 16px !important; }
   textarea { line-height: 24px !important; }
 }

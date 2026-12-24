@@ -18,7 +18,7 @@
 @keyframes rise { from { opacity: 0; transform: translateY(var(--shift)); } }
 @media (prefers-reduced-motion: reduce) { .dialog { animation-name: fade; } }
 @media (pointer: coarse) { .item { min-height: 44px; } .input { min-height: 44px; } }
-@media (max-width: 719px), (pointer: coarse) and (max-height: 500px) { .list { max-height: none; } }
+@media (max-width: 719px) and (pointer: coarse), (pointer: coarse) and (max-height: 500px) { .list { max-height: none; } }
 .command[data-bare] { box-shadow: none; border-radius: 0; }
 .command[data-bare] .search { height: 56px; }
 .command[data-bare] .input { font-size: 16px; }

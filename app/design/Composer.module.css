@@ -40,7 +40,7 @@
   .send, .talk, .stop { position: relative; margin-bottom: 6px; }
   .send::after, .talk::after, .stop::after { content: ''; position: absolute; inset: min(0px, (100% - 44px) / 2); }
 }
-@media (max-width: 719px), (pointer: coarse) and (max-height: 500px) {
+@media (max-width: 719px) and (pointer: coarse), (pointer: coarse) and (max-height: 500px) {
   .box { transition: opacity 120ms var(--ease) 80ms, box-shadow 150ms var(--ease); }
   :global(:has(> [data-compact])) ~ .box { margin-top: var(--s-2); }
   :global(:has(> [data-compact])) ~ .box:not(:focus-within):has(textarea:placeholder-shown):not(:has(.chips)) { display: grid; align-content: center; height: 56px; margin-top: -56px; }

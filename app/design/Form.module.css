@@ -23,4 +23,4 @@
 .nav > .control { color: var(--text-3); }
 .nav:active { background: var(--fill-strong); }
 .nav:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
-@media (max-width: 719px), (pointer: coarse) and (max-height: 500px) { .row[data-info] > .left { flex-basis: auto; } }
+@media (max-width: 719px) and (pointer: coarse), (pointer: coarse) and (max-height: 500px) { .row[data-info] > .left { flex-basis: auto; } }
