@@ -49,7 +49,7 @@ export function DownloadMac() {
         <a className={styles.download} href={DMG} onClick={() => setStarted(true)}>Download for Mac</a>
         <CopyPrompt tone="ghost" />
       </div>
-      <p className={styles.after} role="status">{started ? 'Open the download, drag Kage to Applications, then open it. Kage sets itself up from there.' : 'For Macs with an Apple chip and macOS 13 or later, 249 MB. On an Intel Mac or Linux, use the setup prompt.'}</p>
+      <p className={styles.after} role="status">{started ? 'Open the download, drag Kage to Applications, then open it. Kage sets itself up from there.' : 'For Macs with an Apple chip and macOS 13 or later, about 250 MB. On an Intel Mac or Linux, use the setup prompt.'}</p>
     </>
   );
 }

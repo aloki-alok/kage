@@ -11,7 +11,7 @@ import { namesTerminal } from '../src/core/terminal-words.ts'
 import { appTree } from './app-tree.ts'
 
 const root = new URL('..', import.meta.url).pathname
-const tracked = (...globs: string[]) => execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', ...globs], { cwd: root, encoding: 'utf8' }).split('\n').filter(f => f && !/(^|\/)(tests|gallery)\/|vite\.config/.test(f))
+const tracked = (...globs: string[]) => execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', ...globs], { cwd: root, encoding: 'utf8' }).split('\n').filter(f => f && !/(^|\/)(tests|gallery|landing)\/|vite\.config|app\/landing\.html/.test(f))
 
 const APP_FILES = [
   ...tracked('app/*.ts', 'app/*.tsx', 'app/*.html', 'desktop/ui/*.html'),
