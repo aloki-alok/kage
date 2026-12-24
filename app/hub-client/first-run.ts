@@ -1,9 +1,9 @@
 import { act, type ActResult } from './chat.ts';
 import { connectConnector } from './connectors.ts';
-import { e164, saveSetting } from './settings.ts';
+import { saveSetting } from './settings.ts';
 import type { Wrote } from './write.ts';
 
-export type FirstRunProfile = { name: string; channel: 'app' | 'slack'; phone?: string; notifications: boolean };
+export type FirstRunProfile = { name?: string; channel?: 'app' | 'slack'; notifications?: boolean };
 export type FirstRunResult = Wrote;
 
 const done: FirstRunResult = { ok: true };
@@ -33,8 +33,10 @@ export const firstRun = {
     return result;
   },
   save: async (profile: FirstRunProfile, preview: boolean): Promise<FirstRunResult> => {
-    if (preview) return done;
-    const got = await saveSetting({ kageName: profile.name, channel: profile.channel, ...(profile.phone !== undefined && { phone: e164(profile.phone) }), notifications: profile.notifications });
+    const { name, ...rest } = profile;
+    const patch = { ...rest, ...(name !== undefined && { kageName: name }) };
+    if (preview || !Object.keys(patch).length) return done;
+    const got = await saveSetting(patch);
     return got.ok ? done : got;
   },
   connect: async (connector: string, preview: boolean): Promise<FirstRunResult> => {

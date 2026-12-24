@@ -120,7 +120,7 @@ function ShadowGroup({ view, change, saving }: { view: SettingsView; change: Cha
   return (
     <FormGroup title="Your shadow">
       <FormRow lead={<KageAvatar size={44} />} label={view.kageName} description="Its icon shows on every reply" />
-      <FormRow label="Name" description="The name your team tags in Slack and GitHub. Applies when Kage is quiet.">
+      <FormRow label="Name" description="What you call it. Applies when it is quiet.">
         <TextField disabled={saving} label="Your shadow's name" value={name} maxLength={NAME_MAX} onChange={e => setName(cleanName(e.target.value))} onBlur={save} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
       </FormRow>
     </FormGroup>
