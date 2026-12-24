@@ -19,6 +19,7 @@ export type SlackMessage = {
   attachments?: { title?: string; text?: string; fallback?: string; pretext?: string; fields?: { title?: string; value?: string }[] }[]
   blocks?: { block_id?: string }[]
   fromSocket?: true
+  caughtUp?: true
 }
 
 export const filesTag = (m: { files?: { name?: string }[] }) =>

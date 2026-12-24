@@ -6,6 +6,7 @@ import { loopGuard } from '../../core/agents.ts'
 import { startOwnerOutbox } from './owner-outbox.ts'
 import { classify, DROPS, taskFrom, type Ids } from '../../core/gate.ts'
 import { slackSaid, typedByPerson, type SlackMessage } from '../../core/slack-message.ts'
+import { startCatchUp } from './catch-up.ts'
 import { isChannelPost, postOf, quoted } from './channel-post.ts'
 import type { SlackFile } from '../../core/slack-files.ts'
 import { saveFiles } from '../../runtime/slack-files.ts'
@@ -144,9 +145,11 @@ function slackIntake(k: Slack, failed: (task: Task) => Promise<boolean>) {
     if (source) o.hub.handled(source)
     if (queue.get(key) === next) queue.delete(key)
   }
+  const missed = startCatchUp({ saved: o.saved, hub: o.hub, bot: k.bot, user: k.user, ids, notify: k.notifyOwner, card: m => cardOf(k, m), run: m => intake(m, async () => {}, o.hub, hear) })
   transport.on('message', ({ event, ack }: { event: SlackMessage; ack: () => Promise<void> }) => intake(event, ack, o.hub, hear))
-  if (socket) keepSocketUp(socket, { dir: o.dir, name: o.name, gap: () => o.hub.channelGap?.(), notifyOwner: k.notifyOwner })
+  if (socket) keepSocketUp(socket, { dir: o.dir, name: o.name, gap: () => { o.hub.channelGap?.(); missed.lost() }, notifyOwner: k.notifyOwner })
   else transport.on('connected', () => writeSlackStatus(o, 'connected'))
+  transport.on('connected', () => missed.connected())
   transport.on('connected', () => o.hub.channelCatchUp?.(channelHistory(a => o.user.conversations.history(a), o.catchUpMax?.() ?? 1000,
     (m, channel) => { const x = { ...(m as object), channel } as SlackMessage; return isChannelPost(k, x) ? [postOf(k, x)] : [] })))
   return { transport, hear }
@@ -250,7 +253,7 @@ async function triaged(k: Slack, m: SlackMessage, t: TaskTrigger, thread: string
 
 function taggedCardAnswer(k: Slack, m: SlackMessage, t: TaskTrigger): boolean {
   const { o, ids } = k
-  if (m.user !== ids.owner || m.channel === ids.botDm || !m.thread_ts || m.thread_ts === m.ts || m.fromSocket || t.side || t.agent) return false
+  if (m.user !== ids.owner || m.channel === ids.botDm || !m.thread_ts || m.thread_ts === m.ts || m.fromSocket || m.caughtUp || t.side || t.agent) return false
   const said = o.hub.threadVerdict?.(m.channel, m.thread_ts, t.text, true)
   if (said) k.react(m.channel, m.ts, said === 'allow' ? 'white_check_mark' : 'x')
   return !!said

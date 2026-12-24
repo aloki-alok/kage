@@ -43,6 +43,12 @@ const lines = {
   followNote: (where: string, text: string) => `In ${where}, where I carry on for you: ${text}`,
   jobEnded: (job: string, place: string, day: string) => `Job ${job} in ${place} reached its end date (${day}), so it will not run again.`,
   turnUnfinished: (place: string, line: string) => `${place}: ${line}`,
+  missedMessages: (links: string[], count: number, more: boolean) => [
+    count ? `I was not connected and did not act on ${count} message${count === 1 ? '' : 's'} for me. Send ${count === 1 ? 'it' : 'them'} again if still wanted.` : 'I was not connected and could not read everything sent to me.',
+    ...links.map(l => `• ${l}`),
+    ...count > links.length && links.length ? [`• and ${count - links.length} more`] : [],
+    ...count && more ? ['There may be more that I could not read.'] : [],
+  ].join('\n'),
   limitLost: (lost: string[]) => `After the usage limit, ${lost.length} held message${lost.length === 1 ? '' : 's'} could not be resumed: ${lost.join(', ')}. Ask again in ${lost.length === 1 ? 'its thread' : 'their threads'}.`,
 }
 
@@ -72,7 +78,7 @@ const KINDS: Record<NoticeId, NoticeKind> = {
   smsOverCap: 'notice', smsAuthFailed: 'setup', smsReportUnposted: 'incident', smsReplyFailed: 'incident',
   afkP0: 'incident', afkHeld: 'notice', afkReplied: 'result', agentLoopStopped: 'incident', slackDown: 'incident',
   eventJobsPaused: 'setup', jobsOverBudget: 'notice', jobHookOff: 'setup', cronImportBad: 'setup', settingsUnplaced: 'setup', settingsRejected: 'setup',
-  updateNpmFailed: 'setup', releaseHeld: 'update', releaseStopped: 'incident', released: 'update', limitLost: 'incident', turnUnfinished: 'incident', jobEnded: 'result',
+  updateNpmFailed: 'setup', releaseHeld: 'update', releaseStopped: 'incident', released: 'update', limitLost: 'incident', turnUnfinished: 'incident', jobEnded: 'result', missedMessages: 'incident',
   followEnded: 'result', followHeld: 'notice', followMissed: 'incident', followNote: 'notice',
 }
 
