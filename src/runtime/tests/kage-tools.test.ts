@@ -102,6 +102,7 @@ function setup(o: { noHook?: boolean; settings?: { set(key: string, value: unkno
     turn: () => turn, kagelet: o.kagelet, dreaming: o.dreaming, settings: o.settings, flagKnowledge: o.flagKnowledge, dreamLessons: o.dreamLessons, report: o.report, kageletMemory: { propose: (name: string, a: unknown, thread: string) => { out.push(`propose ${name} ${thread} ${JSON.stringify(a)}`); return 'proposed' }, decide: (d: unknown) => { out.push(`decide ${JSON.stringify(d)}`); return 'decided' }, open: () => 'open ones', notes: () => [] } as any, dbRead: o.dbRead, dbRoutes: o.dbRoutes && { routes: () => o.dbRoutes!.routes, teammateRoutes: () => o.dbRoutes!.teammateRoutes ?? [], maxRows: o.dbRoutes.maxRows }, approve: o.approve, trust: o.trust && { mode: () => o.trust!.mode, lines: () => o.trust!.lines }, browser: o.browser, meetbot: o.meetbot, screen: o.screen, event: (kind, detail) => { events.push(`${kind} ${detail}`) },
     phone: o.phone && { people: () => o.phone!.people, ownerJob: id => (o.phone!.ownerJobs ?? []).includes(id), dial: async (who, reason) => { routed.push(`dial ${who}: ${reason}`); return o.phone!.fail ?? '' } },
     follow: o.follow, issueLinks: o.issueLinks, appHolds: o.appHolds, appLater: o.appLater, ownerChannel: o.ownerChannel,
+    markHandled: m => { routed.push(`handled ${m.thread} ${m.what}: ${m.why}`); return { text: 'Moved' } },
     onReport: r => { routed.push(`report ${JSON.stringify(r)}`) }, toManager: text => { routed.push(`manager ${text}`); return 'sent' },
     tellKagelet: (name, text, run) => { routed.push(`tell ${name}${run ? ' now' : ''}: ${text}`); return `told ${name}` }, message: (to, text) => { routed.push(`message ${to} ${text}`); return `sent to ${to}` },
     kagelets: { list: () => 'the list', manage: async (a, ask) => { out.push(`manage ${JSON.stringify(a)}`); return ask ? `asked: ${await ask({ kagelet: a.name, tools: 'mcp__gmail__send', job: 'j' })}` : 'managed' } },
@@ -1201,6 +1202,35 @@ describe("a session's Kage tools", () => {
     assert.equal((await s.call('waiting', {})).text, 'nothing is waiting')
     assert.match(s.ledgers.text('posted'), /C1\t9\.1\tbot\tC1:5\.5\n/)
   })
+  test("only the owner's own task marks a question handled, and naming the owner's thread does not help a teammate", async () => {
+    const s = setup()
+    s.deliver(s.task())
+    assert.equal((await s.call('mark_handled', { channel: 'C1', thread_ts: '5.5', question_thread: 'C9:9.9', what: 'Merge it?', why: 'Sam merged it' })).isError, undefined)
+    assert.deepEqual(s.routed, ['handled C9:9.9 Merge it?: Sam merged it'])
+    s.turn.length = 0
+    s.deliver(s.task({ fromOwner: false }))
+    s.deliver(s.task({ fromOwner: false, thread_ts: '7.7' }))
+    for (const thread_ts of ['5.5', '7.7']) {
+      assert.match((await s.call('mark_handled', { channel: 'C1', thread_ts, question_thread: `C1:${thread_ts}`, what: 'Merge it?', why: 'x' })).text, /^refused/)
+    }
+    assert.equal(s.routed.length, 1)
+  })
+
+  test('the waiting tool names the thread of each question, so the right one can be marked', async () => {
+    const s = setup()
+    s.t.onTask(s.task())
+    await s.call('reply', { channel: 'C1', thread_ts: '5.5', text: 'PR?', waiting: 'Open a PR?', waiting_on: 'owner' })
+    assert.match((await s.call('waiting', {})).text, /C1:5\.5/)
+  })
+
+  test('a Slack question keeps the pull request it waits on, also with a draft and answers', async () => {
+    const s = setup(), url = 'https://github.com/acme/shop/pull/12'
+    s.t.onTask(s.task())
+    await s.call('reply', { channel: 'C1', thread_ts: '5.5', text: 'Merge it?', waiting: 'Merge it?', waiting_on: 'owner', waits_on_pr: url, options: ['Yes', 'No'] })
+    const [item] = openWaiting(s.ledgers.text('waiting'))
+    assert.deepEqual([item!.pull, item!.options], [url, ['Yes', 'No']])
+  })
+
   test("a draft for the owner rides on the waiting item, and a draft holding a key is refused", async () => {
     const s = setup()
     s.t.onTask(s.task())

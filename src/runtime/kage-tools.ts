@@ -5,7 +5,7 @@ import { mkdirSync } from 'node:fs'
 import { z } from 'zod'
 import { log } from './log.ts'
 import { cardLine } from '../core/thread-answer.ts'
-import { approvalCardText } from './approval-card.ts'
+import { approvalCardBody, approvalCardText } from './approval-card.ts'
 import type { AfkCommand } from '../core/afk.ts'
 import type { Schedule } from '../core/cron.ts'
 import type { TuneArg } from './probe-jobs.ts'
@@ -110,8 +110,8 @@ export async function postAsKage(o: { title: string; bot: WebClient; user: WebCl
 type SessionOptions = {
   slack?: boolean
   appHolds?: () => boolean
-  markHandled?: (m: { what: string; why: string; from: string; owner: boolean }) => { text: string } | { refused: string }
-  cardPosted?: (c: { id: string; tool: string; channel: string; ts: string }) => void
+  markHandled?: (m: { thread: string; what: string; why: string }) => { text: string } | { refused: string }
+  cardPosted?: (c: { id: string; tool: string; channel: string; ts: string; body?: string }) => void
   appLater?: (id: string, post: () => Promise<void>) => void
   cardOut?: (c: { id: string; tool: string; description: string; place: string; preview: string }) => void
   title: string
@@ -328,10 +328,11 @@ async function askOwner(t: Thread, p: { id: string; tool: string; description: s
   const { o, bot, append } = t
   const description = slackPlain((p.description.length > 400 ? `${p.description.slice(0, 400)}...` : p.description).replaceAll('```', "'''").replace(/\s*\n\s*/g, ' '))
   const preview = p.preview.replaceAll('```', "'''")
+  const card = { where: t.where, description, preview }
   const toSlack = async () => {
-    const r = await bot.chat.postMessage({ channel: o.botDm(), text: approvalCardText({ tool: p.tool, where: t.where, description, preview }) })
+    const r = await bot.chat.postMessage({ channel: o.botDm(), text: approvalCardText({ tool: p.tool, ...card }) })
     append('posted', [o.botDm(), r.ts!, 'card', p.id])
-    o.cardPosted?.({ id: p.id, tool: p.tool, channel: o.botDm(), ts: r.ts! })
+    o.cardPosted?.({ id: p.id, tool: p.tool, channel: o.botDm(), ts: r.ts!, body: approvalCardBody(card) })
   }
   if (o.appHolds?.() && o.appLater) o.appLater(p.id, toSlack)
   else await toSlack()

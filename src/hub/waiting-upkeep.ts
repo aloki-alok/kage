@@ -1,3 +1,4 @@
+import { approvalCardBody, approvalCardText } from '../runtime/approval-card.ts'
 import type { Ledgers } from '../runtime/ledger.ts'
 import { log } from '../runtime/log.ts'
 import { pullState } from '../runtime/pull-state.ts'
@@ -17,9 +18,11 @@ export function waitingUpkeep(o: Options) {
     ...settler,
     lateWords: marks.lateWords,
     cardPosted: marks.posted,
-    keptCardPosted(c: { id: string; tool: string }, channel: string, ts: string) {
-      o.ledgers.add('posted', [channel, ts, 'card', c.id])
-      marks.posted({ id: c.id, tool: c.tool, channel, ts })
+    async postKept(c: { id: string; tool: string; preview: string }, channel: string, post: (text: string) => Promise<{ ts?: string }>) {
+      const card = { where: 'kept for the app before a restart', description: '', preview: c.preview }
+      const { ts } = await post(approvalCardText({ tool: c.tool, ...card }))
+      o.ledgers.add('posted', [channel, ts!, 'card', c.id])
+      marks.posted({ id: c.id, tool: c.tool, body: approvalCardBody(card), channel, ts: ts! })
     },
     cardHeard(id: string, behavior: 'allow' | 'deny', heard: boolean) {
       if (heard) marks.answered(id, behavior)

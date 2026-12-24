@@ -4,9 +4,10 @@ import type { Saved } from '../runtime/store.ts'
 const POSTS = 'card-posts', ANSWERS = 'card-answers'
 const LISTED_WITHIN_MS = 60_000
 const KEPT_MS = 7 * 86_400_000
+const GONE = new Set(['message_not_found', 'channel_not_found', 'cant_update_message', 'edit_window_closed', 'is_archived'])
 
 type Said = 'allow' | 'deny'
-type Post = { id: string; tool: string; channel: string; ts: string; at: number }
+type Post = { id: string; tool: string; channel: string; ts: string; body?: string; at: number }
 type Options = { saved: Saved; now: () => number; open: () => ReadonlySet<string>; edit: (channel: string, ts: string, text: string) => Promise<unknown> }
 
 const WORDS: Record<Said | 'none', string> = { allow: 'Approved', deny: 'Denied', none: 'No longer waiting' }
@@ -17,14 +18,18 @@ export function cardMarks(o: Options) {
   const answers = () => (o.saved.load(ANSWERS) ?? {}) as Record<string, { said: Said; at: number }>
   const put = (list: Post[]) => o.saved.save(POSTS, list.length ? list : undefined)
   let sweeping = false
+  const failed = new Set<string>()
 
   async function markOne(post: Post) {
     try {
-      await o.edit(post.channel, post.ts, `*${WORDS[answers()[post.id]?.said ?? 'none']}:* ${toolWords(post.tool)}`)
+      await o.edit(post.channel, post.ts, `*${WORDS[answers()[post.id]?.said ?? 'none']}:* ${toolWords(post.tool)}${post.body ? `\n${post.body}` : ''}`)
     } catch (e) {
-      log('could not mark a card as answered', (e as { data?: { error?: string } }).data?.error ?? (e as Error).message)
-      if (o.now() - post.at < KEPT_MS) return
+      const why = (e as { data?: { error?: string } }).data?.error
+      if (!failed.has(post.ts)) log('could not mark a card as answered', why ?? (e as Error).message)
+      failed.add(post.ts)
+      if (!GONE.has(why ?? '') && o.now() - post.at < KEPT_MS) return
     }
+    failed.delete(post.ts)
     put(posts().filter(p => p.channel !== post.channel || p.ts !== post.ts))
   }
 

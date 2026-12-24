@@ -82,7 +82,7 @@ function waitingTool({ ledger }: ToolContext): KageTool {
     shape: {},
     async run() {
       const open = openWaiting(ledger('waiting'))
-      return { text: open.length ? open.map(i => `${i.when} ${i.link} ${i.what}`).join('\n') : 'nothing is waiting' }
+      return { text: open.length ? open.map(i => `${i.when} ${i.thread} ${i.link} ${i.what}`).join('\n') : 'nothing is waiting' }
     },
   }
 }
@@ -91,13 +91,15 @@ function markHandledTool(c: ToolContext): KageTool {
   const { s, o } = c
   return {
     name: 'mark_handled',
-    description: 'Move an open question that waits on the owner to their Handled list, when what you read or did shows it no longer needs them (another thread finished it, someone else answered it). Not a guess from its age. The owner sees it as probably handled, with your reason, and can take it back.',
+    description: 'Move an open question that waits on the owner to their Handled list, when what you read or did shows it no longer needs them (another thread finished it, someone else answered it). Only in the owner\'s own task. Not a guess from its age. The owner sees it as probably handled, with your reason, and can take it back.',
     shape: {
       channel: s.describe('channel attribute from the task tag'), thread_ts: s.describe('thread_ts attribute from the task tag'),
+      question_thread: s.describe('the thread of the question, as the waiting tool shows it (channel:thread)'),
       what: s.describe('the question, copied exactly from the waiting tool'), why: s.describe('one short plain line the owner reads: what shows it is handled ("Sam restarted it at 14:00")'),
     },
     async run(a) {
-      const said = o.markHandled?.({ what: String(a.what), why: String(a.why), from: `${a.channel}:${a.thread_ts}`, owner: c.ownerActs(a) }) ?? { refused: 'not available here' }
+      if (!c.ownerActs(a)) return { isError: true, text: "refused: only the owner's own task can move a question off their list" }
+      const said = o.markHandled?.({ thread: String(a.question_thread), what: String(a.what), why: String(a.why) }) ?? { refused: 'not available here' }
       return 'refused' in said ? { isError: true, text: `refused: ${said.refused}` } : { text: said.text }
     },
   }

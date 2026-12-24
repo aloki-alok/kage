@@ -11,7 +11,7 @@ import type { SessionReport } from '../../src/runtime/tools/report-tools.ts'
 import { sdkSessions, type Sdk } from '../../src/runtime/sdk-sessions.ts'
 import { openStore } from '../../src/runtime/store.ts'
 import { openLedgers } from '../../src/runtime/ledger.ts'
-import { answeredAsk } from '../../src/core/ledgers.ts'
+import { openWaiting } from '../../src/core/ledgers.ts'
 import type { ToSession } from '../../src/runtime/protocol.ts'
 import { refuseLiveConfig } from '../harness.ts'
 import { fixtureText, type Evidence, type Expect, type Generated } from './grade.ts'
@@ -87,8 +87,8 @@ const standInReport = (ev: Evidence): SessionReport => ({
 
 function startTask(ev: Evidence, ledgers: ReturnType<typeof openLedgers>) {
   ev.asks = []
-  const answered = answeredAsk({ meta: { channel: CHANNEL, thread_ts: THREAD } }, ledgers.text('waiting'))
-  if (answered) ledgers.add('waiting', ['answered', answered])
+  const thread = `${CHANNEL}:${THREAD}`
+  if (openWaiting(ledgers.text('waiting')).some(i => i.thread === thread)) ledgers.add('waiting', ['answered', thread])
 }
 
 async function runIn(c: Case, o: { code: string; claude: string; timeoutMs: number; trace?: string }, work: string, config: string): Promise<Evidence> {
