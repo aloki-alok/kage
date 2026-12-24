@@ -36,7 +36,9 @@ const task = (text: string, isOwner: boolean, files: string, agent?: string): Tr
   return side ? { kind: 'task', text: text.slice(side[0].length) + files, side: true } : { kind: 'task', text: text + files, ...(agent && { agent }) }
 }
 
-const CARD_YES = /^(y|yes|ok|okay|sure|approve|approved|go)\b(?!.*\b(no|not|don'?t|never|wait|but|stop|cancel|hold|later|after|first|away|until)\b)/i
+const GO_WORDS = 'yes|ok|okay|sure|approve|approved|allow|lgtm|go|ahead|do|run|merge|for|it|this|that|the|pr|now|once|please|pls|thanks|thx|bro|kage|:\\+1:|👍'
+const PASTED_CODE = '(?!(?:later|after|first|never|until|maybe|wrong|other|which|where|today|tests)\\b)[a-z]{5}'
+const CARD_YES = new RegExp(`^(?:y|yes|ok|okay|sure|approve|approved|go)(?:\\s+${PASTED_CODE}|(?:[\\s,.!]+(?:${GO_WORDS}))*)[\\s.!]*$`, 'iu')
 const CARD_NO = /^(n|no|deny|stop|cancel)\b/i
 export const cardAnswer = (plain: string): 'yes' | 'no' | undefined => CARD_YES.test(plain) ? 'yes' : CARD_NO.test(plain) ? 'no' : undefined
 const CARD_ALWAYS = /^always(,? (allow|allow it|fine|ok))?[.!]?$/i
