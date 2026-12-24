@@ -58,3 +58,4 @@
 .type:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .bar[data-compact] > .lead > .word { flex: none; }
 .bar[data-compact] > .lead > .word { margin-right: -4px; }
+.bar[data-compact] > .lead > .waiting { flex: none; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

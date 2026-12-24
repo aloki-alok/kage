@@ -74,7 +74,7 @@ export function TalkBar({ phase, name, mark: wordmark, muted, since, live, lines
   const mark = <>
     <span className={styles.word} aria-hidden>{wordmark}<span ref={shadow} className={styles.shadow}>{wordmark}</span></span>
     <TalkWave level={level} />
-    {compact ? (live !== undefined ? <Clock since={live} /> : <span className={styles.waiting}>{said}</span>) : since !== undefined && <Clock since={since} />}
+    {compact ? (live !== undefined ? <Clock since={live} /> : <span className={styles.waiting}>{talkLabel(phase, false, muted)}</span>) : since !== undefined && <Clock since={since} />}
   </>;
   const state = (
     <div className={styles.state}>
