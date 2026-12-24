@@ -17,8 +17,8 @@ export function phoneStore(dir: string) {
         return phoneDevices.parse(JSON.parse(readFileSync(list, 'utf8')))
       } catch (e) {
         if ((e as NodeJS.ErrnoException).code === 'ENOENT') return { devices: [] }
-        if (e instanceof SyntaxError) return phoneDevices.parse(undefined)
-        throw e
+        console.error('kage phone: could not read the list of phones:', (e as Error).message)
+        return phoneDevices.parse(undefined)
       }
     },
     save(devices: Device[]) {
@@ -26,10 +26,11 @@ export function phoneStore(dir: string) {
       replace(list, JSON.stringify(phoneDevices.stored(devices)))
     },
     on: () => existsSync(marker),
-    keep(on: boolean) {
+    note: () => existsSync(marker) ? readFileSync(marker, 'utf8') || undefined : undefined,
+    keep(on: boolean, note = '') {
       if (!on) return rmSync(marker, { force: true })
       mkdirSync(dir, { recursive: true, mode: 0o700 })
-      replace(marker, '')
+      replace(marker, note)
     },
   }
 }

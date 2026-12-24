@@ -1,8 +1,11 @@
 import { test, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync, statSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { ServerResponse } from 'node:http'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
+import type { Parts } from '../talk/line.ts'
 import { call } from './app-bridge-setup.ts'
 import { HOST, ORIGIN, world } from './phone-door-setup.ts'
 
@@ -23,10 +26,10 @@ async function paired(t: TestContext) {
   return { w, log, ...phone }
 }
 
-test('an unpaired phone reads nothing and tells Kage nothing', async t => {
+test('an unpaired phone reads nothing of yours and tells Kage nothing', async t => {
   const log = logged(t), w = await world(t)
   await w.on()
-  for (const [method, path] of [['GET', '/api/threads'], ['GET', '/api/events'], ['GET', '/'], ['POST', '/api/act/tell'], ['GET', '/api/file?ref=C0TEST1_1.1/note.md']] as const)
+  for (const [method, path] of [['GET', '/api/threads'], ['GET', '/api/events'], ['POST', '/api/act/tell'], ['GET', '/api/file?ref=C0TEST1_1.1/note.md']] as const)
     assert.deepEqual(seen(await w.phone(method, path, { ...method === 'POST' && { body: tell } })), REFUSED, path)
   assert.deepEqual(w.hub.asked, [])
   assert.match(log.join('\n'), /phone door: refused not-paired GET "\/api\/threads"/)
@@ -71,7 +74,7 @@ test('a removed phone is refused at once, and its open stream ends', { timeout: 
   w.hub.asked.length = 0
   assert.deepEqual(seen(await w.phone('POST', '/api/act/tell', { cookie, body: tell })), REFUSED)
   assert.deepEqual(w.hub.asked.filter(q => q.type === 'tell'), [])
-  for (const path of ['/', '/api/ping']) assert.deepEqual(seen(await w.phone('GET', path, { cookie })), REFUSED, path)
+  for (const path of ['/api/cards', '/api/ping']) assert.deepEqual(seen(await w.phone('GET', path, { cookie })), REFUSED, path)
 })
 
 test('five wrong numbers close the window, and nobody gets in', async t => {
@@ -185,3 +188,123 @@ test('the computer side needs the signed-in app and its own origin', async t => 
   assert.equal((await call(port, 'GET', '/api/phone', { cookie: session, 'sec-fetch-site': 'cross-site' })).status, 403)
   assert.deepEqual(w.tailscale.ran(), [])
 })
+
+const CLOSED_TO_UNPAIRED = [
+  '/api/ping', '/api/events', '/api/chat?key=app:1', '/api/cards', '/api/notes', '/api/kagelet?name=k', '/api/people', '/api/settings', '/api/file?ref=C0TEST1_1.1/note.md',
+  '/api/board', '/api/health', '/api/spend', '/api/threads', '/api/waiting', '/api/jobs', '/api/connectors', '/api/phone', '/api/nothing', '/open?t=x', '/oauth/callback?code=x',
+  '/mint', '/stop', '/api/upload?key=app:1', '/api/act/tell', '/api/run/restart', '/api/talk/start?key=app:1&talk=talk-0001', '/api/phone/allow', '/api/phone/open',
+]
+
+test('an unpaired phone loads the app page and its files with GET, and nothing else opens', async t => {
+  logged(t)
+  const w = await world(t)
+  await w.on()
+  for (const [path, body] of [['/', '<!doctype html><title>Kage</title>'], ['/assets/app.js', 'page code']] as const) {
+    const reply = await w.phone('GET', path)
+    assert.deepEqual([reply.status, reply.body, reply.headers['set-cookie']], [200, body, undefined], path)
+  }
+  for (const path of CLOSED_TO_UNPAIRED) for (const method of ['GET', 'POST', 'HEAD', 'PUT', 'DELETE']) {
+    if (path.startsWith('/api/pair')) continue
+    assert.equal((await w.phone(method, path)).status, 403, `${method} ${path}`)
+  }
+  for (const method of ['POST', 'HEAD', 'PUT']) assert.equal((await w.phone(method, '/')).status, 403, method)
+  for (const path of ['/%2e%2e/phones.json', '/assets/..%2f..%2fphones.json', '/..%2fowner.key', '//api/threads', '/files/C0TEST1_1.1/note.md'])
+    assert.doesNotMatch((await w.phone('GET', path)).body, /saved words|tokenHash|b2b2/, path)
+  assert.deepEqual(seen(await w.phone('GET', '/', { headers: { 'tailscale-user-login': 'guest@example.com' } })), REFUSED)
+  assert.deepEqual(w.hub.asked, [])
+})
+
+const answered = (reply: { body: string }) => (JSON.parse(reply.body) as { state: string }).state
+
+test('Deny after Allow stops the phone, and closing the window does not', async t => {
+  logged(t)
+  const w = await world(t)
+  await w.on()
+  await w.owner('open')
+  const asked = await w.ask()
+  const [waiting] = (await w.owner('look')).body.pairing.waiting
+  await w.owner('allow', { number: asked.number })
+  await w.owner('deny', { id: waiting.id })
+  const claimed = await w.claim(asked.secret)
+  assert.deepEqual([answered(claimed), claimed.headers['set-cookie']], ['refused', undefined])
+  await w.owner('open')
+  const second = await w.ask()
+  await w.owner('allow', { number: second.number })
+  await w.owner('close')
+  assert.equal(answered(await w.claim(second.secret)), 'paired')
+})
+
+test('removing a phone ends the talk it started', async t => {
+  logged(t)
+  const ended: string[] = []
+  const parts = {
+    hear: async () => '', speak: async function* () {}, cap: { full: () => false, add: () => {} },
+    desk: { recent: [], open: [], sessions: () => [], news: async () => undefined },
+    brain: { say: async () => '', forget: () => { ended.push('ended') }, used: () => ({ answers: 0, read: 0, reused: 0, wrote: 0 }), close: () => {} },
+  } as unknown as Parts
+  const w = await world(t, { talk: { room: mkdtempSync(join(tmpdir(), 'kage-talk-')), settings: () => ({ talk: {}, name: 'kage' }), open: async () => parts } })
+  await w.on()
+  const phone = await w.pair()
+  assert.equal((await w.phone('POST', '/api/talk/start?key=app:1&talk=talk-0001', { cookie: phone.cookie })).status, 200)
+  assert.deepEqual(ended, [])
+  await w.owner('remove', { id: phone.id })
+  assert.deepEqual(ended, ['ended'])
+})
+
+test('a phone that hangs up while Kage asks Tailscale who it is leaves no live stream behind', async t => {
+  logged(t)
+  const w = await world(t)
+  await w.on()
+  const phone = await w.pair()
+  w.tailscale.set('slow', '')
+  w.clock.now += 61_000
+  w.hub.asked.length = 0
+  const gone = w.begin(phone.cookie)
+  await sleep(100)
+  gone.destroy()
+  await sleep(700)
+  const before = w.hub.asked.length
+  await sleep(300)
+  assert.equal(w.hub.asked.length, before)
+})
+
+test('a stolen cookie is no use to a program on this computer, whatever headers it writes', async t => {
+  const { w, cookie, log } = await paired(t)
+  w.peers.real = true
+  await w.restart()
+  w.hub.asked.length = 0
+  for (const path of ['/api/cards', '/api/ping', '/']) assert.deepEqual(seen(await w.phone('GET', path, { cookie })), REFUSED, path)
+  assert.deepEqual(seen(await w.phone('POST', '/api/act/start', { cookie, body: { text: 'hi' } })), REFUSED)
+  assert.deepEqual(w.hub.asked, [])
+  assert.match(log.join('\n'), /refused not-tailscale/)
+  assert.match((await w.owner('look')).body.problem, /did not come from Tailscale/)
+})
+
+test('a request that came from this computer through Tailscale is refused', async t => {
+  const { w, cookie } = await paired(t)
+  assert.deepEqual(seen(await w.phone('GET', '/api/cards', { cookie, headers: { 'x-forwarded-for': '100.64.0.1' } })), REFUSED)
+  assert.deepEqual(seen(await w.phone('GET', '/api/cards', { cookie, without: ['x-forwarded-for'] })), REFUSED)
+})
+
+for (const [how, spoil] of [['deleted', (file: string) => rmSync(file)], ['damaged', (file: string) => writeFileSync(file, 'no')]] as const)
+  test(`when the list is ${how}, every open stream ends`, { timeout: 10_000 }, async t => {
+    const { w, cookie } = await paired(t)
+    const events = await w.stream(cookie)
+    const ended = new Promise<string>(done => events.once('close', () => done('closed')))
+    spoil(join(w.dir, 'phones.json'))
+    assert.equal(await Promise.race([ended, sleep(3000, 'still open')]), 'closed')
+  })
+
+for (const [what, path, body] of [['an action', '/api/act/tell', JSON.stringify(tell)], ['an upload', '/api/upload?key=app:1', 'file bytes']] as const)
+  test(`a phone taken off the list while ${what} is still arriving gets nothing done`, async t => {
+    const { w, cookie } = await paired(t)
+    const sending = w.send(cookie, path)
+    sending.req.write(body.slice(0, 4))
+    await sleep(100)
+    writeFileSync(join(w.dir, 'phones.json'), JSON.stringify({ version: 1, devices: [] }))
+    sending.req.end(body.slice(4))
+    assert.equal(await sending.status.catch(() => 403), 403)
+    await sleep(100)
+    assert.deepEqual(w.hub.asked, [])
+    assert.equal(existsSync(join(w.dir, 'files', 'app_1')), false)
+  })

@@ -9,11 +9,11 @@ export function tailscaleBin(): string | undefined {
   try { execFileSync('tailscale', ['version'], { stdio: 'ignore', timeout: 10_000 }); return 'tailscale' } catch { return existsSync(MAC_APP) ? MAC_APP : undefined }
 }
 
-export const tailscaleRun = (bin: string, args: string[]) =>
-  execFileSync(bin, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 30_000 })
+export const tailscaleRun = (bin: string, args: string[], withinMs = 30_000) =>
+  execFileSync(bin, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: withinMs, killSignal: 'SIGKILL' })
 
-export const tailscaleAsk = (bin: string, args: string[]) => new Promise<string>((done, fail) => {
-  execFile(bin, args, { encoding: 'utf8', timeout: 30_000 }, (e, stdout, stderr) => e ? fail(Object.assign(e, { stdout, stderr })) : done(stdout))
+export const tailscaleAsk = (bin: string, args: string[], withinMs = 30_000) => new Promise<string>((done, fail) => {
+  execFile(bin, args, { encoding: 'utf8', timeout: withinMs, killSignal: 'SIGKILL' }, (e, stdout, stderr) => e ? fail(Object.assign(e, { stdout, stderr })) : done(stdout))
 })
 
 export function tailscaleState(bin: string): { running: boolean; funnel: boolean; dns?: string; serve: unknown } {

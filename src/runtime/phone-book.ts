@@ -6,22 +6,63 @@ import type { Random } from '../core/phone-secret.ts'
 import { phoneStore } from './phone-store.ts'
 
 const SEEN_EVERY_MS = 60_000
+const LIST_CHECK_MS = 1000
 const random: Random = { below: limit => randomInt(limit), hex: bytes => randomBytes(bytes).toString('hex') }
 
 type Event = Parameters<typeof pairingStep>[1]
 type Open = { responses: Set<ServerResponse>; talks: Set<string> }
 
-function openThings(stopTalk: (id: string) => void) {
-  const byDevice = new Map<string, Open>()
-  const of = (id: string) => {
-    const found = byDevice.get(id) ?? { responses: new Set<ServerResponse>(), talks: new Set<string>() }
-    byDevice.set(id, found)
-    return found
+function deviceList(store: ReturnType<typeof phoneStore>, now: () => number, drop: (id: string) => void) {
+  const shutOut = new Set<string>()
+  const list = () => { const read = store.read(); return 'refused' in read ? [] : phoneDevices.list(read.devices, now()) }
+  return {
+    list,
+    problem() { const read = store.read(); return 'refused' in read ? read.refused : undefined },
+    device(token: string | undefined): Device | undefined {
+      const read = store.read()
+      if ('refused' in read) return undefined
+      const used = phoneDevices.use(read.devices, token, now())
+      const before = read.devices.find(d => d.id === used.device?.id)
+      const stale = before && used.device && used.device.seenAt - before.seenAt >= SEEN_EVERY_MS
+      if (stale || used.devices.length !== read.devices.length) store.save(used.devices)
+      return used.device && !shutOut.has(used.device.id) ? used.device : undefined
+    },
+    still: (id: string) => !shutOut.has(id) && list().some(d => d.id === id),
+    rename(id: string, name: string): boolean {
+      const read = store.read()
+      const renamed = 'refused' in read ? undefined : phoneDevices.rename(read.devices, id, name)
+      if (renamed) store.save(renamed)
+      return !!renamed
+    },
+    remove(id: string) {
+      shutOut.add(id)
+      drop(id)
+      const read = store.read()
+      if (!('refused' in read)) store.save(phoneDevices.remove(read.devices, id))
+    },
   }
+}
+
+function openThings(stopTalk: (id: string) => void, listed: () => string[]) {
+  const byDevice = new Map<string, Open>()
+  let watch: NodeJS.Timeout | undefined
   function drop(id: string) {
     for (const talk of byDevice.get(id)?.talks ?? []) stopTalk(talk)
     for (const res of byDevice.get(id)?.responses ?? []) res.destroy()
     byDevice.delete(id)
+    if (byDevice.size) return
+    clearInterval(watch)
+    watch = undefined
+  }
+  function dropUnlisted() {
+    const known = new Set(listed())
+    for (const id of [...byDevice.keys()]) if (!known.has(id)) drop(id)
+  }
+  const of = (id: string) => {
+    const found = byDevice.get(id) ?? { responses: new Set<ServerResponse>(), talks: new Set<string>() }
+    byDevice.set(id, found)
+    watch ??= setInterval(dropUnlisted, LIST_CHECK_MS).unref()
+    return found
   }
   return {
     drop,
@@ -36,7 +77,9 @@ function openThings(stopTalk: (id: string) => void) {
 }
 
 export function phoneBook(o: { dir: string; now: () => number; stopTalk: (id: string) => void }) {
-  const store = phoneStore(o.dir), open = openThings(o.stopTalk)
+  const store = phoneStore(o.dir)
+  const listed = () => { const read = store.read(); return 'refused' in read ? [] : read.devices.map(d => d.id) }
+  const open = openThings(o.stopTalk, listed)
   let pairing = CLOSED_PAIRING
   const kept = () => store.read()
 
@@ -48,31 +91,10 @@ export function phoneBook(o: { dir: string; now: () => number; stopTalk: (id: st
 
   return {
     ...open,
+    ...deviceList(store, o.now, open.drop),
     on: store.on,
     keep: store.keep,
-    problem() { const read = kept(); return 'refused' in read ? read.refused : undefined },
-    device(token: string | undefined): Device | undefined {
-      const read = kept()
-      if ('refused' in read) return undefined
-      const used = phoneDevices.use(read.devices, token, o.now())
-      const before = read.devices.find(d => d.id === used.device?.id)
-      const stale = before && used.device && used.device.seenAt - before.seenAt >= SEEN_EVERY_MS
-      if (stale || used.devices.length !== read.devices.length) store.save(used.devices)
-      return used.device
-    },
-    still(id: string) { return this.list().some(d => d.id === id) },
-    list() { const read = kept(); return 'refused' in read ? [] : phoneDevices.list(read.devices, o.now()) },
-    rename(id: string, name: string): boolean {
-      const read = kept()
-      const renamed = 'refused' in read ? undefined : phoneDevices.rename(read.devices, id, name)
-      if (renamed) store.save(renamed)
-      return !!renamed
-    },
-    remove(id: string) {
-      const read = kept()
-      if (!('refused' in read)) store.save(phoneDevices.remove(read.devices, id))
-      open.drop(id)
-    },
+    note: store.note,
     openWindow: () => step({ kind: 'open' }),
     closeWindow: () => step({ kind: 'close' }),
     forgetPairing() { pairing = CLOSED_PAIRING },

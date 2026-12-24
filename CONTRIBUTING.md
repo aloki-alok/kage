@@ -239,6 +239,7 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | `phone-devices.ts` | The paired phones: add, check a token, rename, remove, and read the stored list. Only token hashes are kept, and a damaged list lets nobody in. |
 | `phone-knock.ts` | Who may reach the phone listener at all: the owner's own Tailscale login, the exact Host and Origin, never a Funnel request. |
 | `phone-pairing.ts` | Pairing a phone: the window on the computer, the six digit number, Allow, and the one token a phone gets. |
+| `phone-peer.ts` | Reading `/proc/net/tcp` and macOS `netstat -anv` for who holds the far end of a connection to the phone listener. |
 | `phone-secret.ts` | Hashing and comparing a phone's secret and token, and the shape of the randomness the pairing is given. |
 | `phone-serve.ts` | Whether port 8444 in `tailscale serve status` is free, Kage's own route to the phone listener, someone else's or public, and the two commands that open and close that route (ADR 0033). |
 | `picture-size.ts` | The width and height of a PNG, GIF, JPEG or WebP, read from its first bytes. |
@@ -338,6 +339,8 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | `phone.ts` | The computer's side of phones: turn them on and off through `tailscale serve`, and the signed-in app's pairing, list, rename and remove (ADR 0033). |
 | `phone-door.ts` | The listener for phones: who may knock, the device cookie, the route, what a phone may do, and pairing for a phone with no cookie. Every refusal looks the same. |
 | `phone-book.ts` | The paired phones and the pairing window in the bridge's memory, and each phone's open streams and talk, which end when it is removed. |
+| `phone-route.ts` | Opens and closes the phone route with Tailscale, including the short, blocking removal when the bridge stops. |
+| `phone-peer.ts` | Whether a connection to the phone listener was made by a process running as root, as Tailscale's is, so a local program with a stolen cookie is refused. |
 | `phone-store.ts` | `phones.json` (token hashes, mode 0600, written whole) and the mark that phones are on. |
 | `app-build.ts` | Builds the app page in `app/dist` when it is missing or was built from other source, so `kage app` works after an install or an update. A copy that carries only the built page (the Mac app) is used as it is. |
 | `app-run.ts` | Runs the few `kage` commands the app has a button for (start, restart, update, check, open the public address, pair Chrome), one at a time. |

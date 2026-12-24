@@ -12,20 +12,26 @@ const serveConfig = z.looseObject({
 const served = serveConfig.extend({ Foreground: z.record(z.string(), serveConfig).nullish() })
 
 type Config = z.infer<typeof serveConfig>
-type PhoneRoute = { holder: 'free' | 'kage' | 'other' | 'unread'; funnel: boolean }
+type PhoneRoute = { holder: 'free' | 'kage' | 'kage-old-name' | 'other' | 'unread'; funnel: boolean }
 
 const onPort = ([host]: [string, unknown]) => host.endsWith(`:${PHONE_HTTPS_PORT}`)
 const funnelled = (c: Config) => Object.entries(c.AllowFunnel ?? {}).filter(onPort).some(([, on]) => on)
-const used = (c: Config) => !!c.TCP?.[PHONE_HTTPS_PORT] || Object.entries(c.Web ?? {}).some(onPort)
+const webOn = (c: Config) => Object.entries(c.Web ?? {}).filter(onPort)
+const used = (c: Config) => !!c.TCP?.[PHONE_HTTPS_PORT] || webOn(c).length > 0
+const targetOf = (port: number) => `http://127.0.0.1:${port}`
 
-function ours(c: Config, computer: string, target: string): boolean {
-  const tcp = c.TCP?.[PHONE_HTTPS_PORT], web = Object.entries(c.Web ?? {}).filter(onPort)
-  if (!tcp?.HTTPS || tcp.TCPForward !== undefined || web.length !== 1 || web[0]?.[0] !== `${computer}:${PHONE_HTTPS_PORT}`) return false
-  const handlers = Object.entries(web[0][1].Handlers ?? {})
+function leadsOnlyTo(web: NonNullable<Config['Web']>[string], target: string): boolean {
+  const handlers = Object.entries(web.Handlers ?? {})
   return handlers.length === 1 && handlers[0]?.[0] === '/' && handlers[0][1].Proxy === target
 }
 
-const targetOf = (port: number) => `http://127.0.0.1:${port}`
+function held(c: Config, computer: string, target: string): PhoneRoute['holder'] {
+  const tcp = c.TCP?.[PHONE_HTTPS_PORT], web = webOn(c)
+  const allKage = web.every(([, entry]) => leadsOnlyTo(entry, target))
+  if (!tcp) return allKage ? 'free' : 'other'
+  if (!tcp.HTTPS || tcp.TCPForward !== undefined || !web.length || !allKage) return 'other'
+  return web.some(([host]) => host === `${computer}:${PHONE_HTTPS_PORT}`) ? 'kage' : 'kage-old-name'
+}
 
 export function phoneRoute(reported: unknown, computer: string, port: number): PhoneRoute {
   const read = served.safeParse(reported)
@@ -33,8 +39,7 @@ export function phoneRoute(reported: unknown, computer: string, port: number): P
   const background = read.data, foreground = Object.values(background.Foreground ?? {})
   const funnel = [background, ...foreground].some(funnelled)
   if (foreground.some(used)) return { holder: 'other', funnel }
-  if (!used(background)) return { holder: 'free', funnel }
-  return { holder: ours(background, computer, targetOf(port)) ? 'kage' : 'other', funnel }
+  return { holder: held(background, computer, targetOf(port)), funnel }
 }
 
 export const serveOn = (port: number) => ['serve', '--bg', '--yes', `--https=${PHONE_HTTPS_PORT}`, targetOf(port)]
