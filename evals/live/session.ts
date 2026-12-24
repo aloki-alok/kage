@@ -86,11 +86,11 @@ const standInReport = (ev: Evidence): SessionReport => ({
 
 async function runIn(c: Case, o: { code: string; claude: string; timeoutMs: number; trace?: string }, work: string, config: string): Promise<Evidence> {
   const fixture = writeFixture(work, c.files)
-  const ev: Evidence = { replies: [], tools: [], cards: [], settings: [], jobs: [], files: {}, commands: {}, turns: [], fixture, filed: [] }
+  const ev: Evidence = { replies: [], asks: [], tools: [], cards: [], settings: [], jobs: [], files: {}, commands: {}, turns: [], fixture, filed: [] }
   const store = openStore(hubFiles(config).db)
   const ledgers = openLedgers(config, () => new Date().toISOString())
   let lastCard = ''
-  const slack = fakeSlack(a => { if (a.channel === BOT_DM) lastCard = /\*Approve\?\* (.+?) ·/.exec(a.text ?? '')?.[1] ?? 'unknown'; else ev.replies.push(a.text ?? '') })
+  const slack = fakeSlack(a => { if (a.channel === BOT_DM) { const card = /\*Approve\?\* (.+?) ·/.exec(a.text ?? '')?.[1]; lastCard = card ?? 'unknown'; if (!card) ev.asks!.push(a.text ?? '') } else { ev.replies.push(a.text ?? ''); if (a.text?.includes('?')) ev.asks!.push(a.text) } })
   const jobs: { id: string; cron: string; prompt: string; recurring: boolean }[] = []
   let ended: (() => void) | undefined
   const s = sdkSessions({
@@ -125,6 +125,7 @@ async function runIn(c: Case, o: { code: string; claude: string; timeoutMs: numb
     store.seen(KEY, { connector: 'slack', chat: CHANNEL, thread: THREAD, kind: 'channel' }, '#eval', Date.now())
     for (const t of c.tasks) {
       ownerTurn = t.from === 'owner'
+      ev.asks = []
       const body = {
         content: taskContent(t),
         meta: { channel: CHANNEL, thread_ts: THREAD, place: '#eval', permalink: '' }, origin: { channel: CHANNEL, ts: THREAD },
