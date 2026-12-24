@@ -103,6 +103,34 @@ test("a verdict wake delivers only the script's context, quoted as data, and nev
   assert.doesNotMatch(task.content, /secret-ish raw line/)
 })
 
+test('a probe that says its work is done ends its job, and the thread hears why once (#780)', async () => {
+  const t = setup()
+  await baseline(t)
+  writeFileSync(t.data, '{"done": "all 5 jobs <!channel> finished"}\n')
+  await tick(t, 2)
+  await tick(t, 3)
+  assert.deepEqual(t.store.schedules(), [])
+  assert.deepEqual([t.sent.length, t.pings.length], [0, 1])
+  assert.match(t.pings[0]!, /^p1: Job p1 is done and will not run again: all 5 jobs .* finished/)
+  assert.doesNotMatch(t.pings[0]!, /<!channel>/)
+  assert.deepEqual(t.tw('done').map(e => e.detail), ['done job=p1'])
+})
+
+test('a done job with a last wake ends only once that run is handed over, and a note Slack refuses goes to the owner (#780)', async () => {
+  const t = setup()
+  await baseline(t)
+  writeFileSync(t.data, '{"wake": true, "context": {"sent": 5}, "done": "all sent"}\n')
+  t.busy.add(KEY)
+  t.busy.add(`${KEY}#side-job-p1`)
+  await tick(t, 2)
+  assert.deepEqual([t.sent.length, t.store.schedules().length], [0, 1])
+  t.busy.clear()
+  t.state.pingOk = false
+  await tick(t, 3)
+  assert.deepEqual([t.sent.length, t.store.schedules().length, t.dms.length], [1, 0, 1])
+  assert.match(t.dms[0]!, /Job p1 is done/)
+})
+
 test('each probe gets its own private state folder that lasts between runs, and goes away with its job (#516)', async () => {
   const t = setup()
   const script = join(t.dir, 'count.sh')

@@ -57,7 +57,7 @@ function scheduleTool(c: ToolContext, jobs: Jobs): KageTool {
       hook: z.boolean().optional().describe('instead of cron: give this job a webhook. The result holds its URL and token once: give both to whoever sends the calls. A teammate\'s ask needs the owner\'s yes on a card'),
       lane: z.boolean().optional().describe('true runs each run in its own lane beside this thread, so it never replays this thread\'s history (it keeps its own); false runs it in this thread. Default: the install\'s setting, usually true. Ignored for @reply'),
       probe: z.object({
-        command: z.string().describe('a fixed shell command Kage runs on the clock with no model. The model wakes only when its output changes, so the prompt then says what to do about the change'),
+        command: z.string().describe('a fixed shell command Kage runs on the clock with no model. The model wakes only when its output changes, so the prompt then says what to do about the change. A last output line of {"done": "why"} ends the job for good and posts why, so give a watch with a finish line a script that prints it'),
         ignore: z.array(z.string()).optional().describe('regexes: a line that matches one is dropped before the output is compared (timestamps, counters)'),
         reads: z.array(z.string()).optional().describe('files the command reads as data, whose change is the point. They are not pinned'),
         writes: z.array(z.string()).optional().describe('files the command writes besides a redirect or tee. They are not pinned'),
