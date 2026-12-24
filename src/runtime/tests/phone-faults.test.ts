@@ -120,6 +120,17 @@ test('a start after phones were turned off removes the route that was left, and 
   await until(async () => !routeUp(w) && !await held(port))
 })
 
+test('a garbled record of the setup opens nothing', async t => {
+  const { w, port } = await started(t)
+  await w.on()
+  const phone = await w.pair()
+  w.stop()
+  writeFileSync(join(w.dir, 'phones.on'), '{"wanted":')
+  await w.restart()
+  assert.equal((await w.owner('look')).body.wanted, false)
+  assert.equal(await phoneGets(port, phone.cookie), 'ECONNREFUSED')
+})
+
 test('a rename that happened while phones were off or Kage was stopped is told', async t => {
   const { w } = await started(t)
   await w.on()

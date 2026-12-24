@@ -46,6 +46,7 @@ Deny or Remove after Allow stops a phone that has not collected its token. Closi
 - Off refuses phones at once. The listener stays and answers only that phones are off, until the route is gone.
 - When the port cannot be opened, Kage tries to remove its own route and says why.
 - A failed On stays asked for and is tried again, until the owner presses Off. A save that fails is the exception: then phones stay off.
+- A record of the request that cannot be read opens nothing. Kage treats it as Off with a route that may be left.
 - A renamed computer gets a new address. Kage keeps the name that phones opened under, compares it at each opening, and names the new address until a phone is added again.
 
 ## What a phone is told

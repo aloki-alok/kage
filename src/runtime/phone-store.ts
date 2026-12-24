@@ -19,7 +19,7 @@ function readSetup(file: string): Setup {
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code === 'ENOENT') return { wanted: false }
     console.error('kage phone: could not read how phones are set up:', (e as Error).message)
-    return { wanted: true }
+    return { wanted: false, left: true }
   }
 }
 
