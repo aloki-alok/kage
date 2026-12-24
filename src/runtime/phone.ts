@@ -99,11 +99,11 @@ function parts(o: Phone) {
     },
   }
   const life = phoneSwitch(world)
-  return { book, computer, door, life }
+  return { bin, book, computer, door, life }
 }
 
 export function appPhone(o: Phone) {
-  const { book, computer, door, life } = parts(o)
+  const { bin, book, computer, door, life } = parts(o)
 
   async function asked() {
     await life.lookAgain()
@@ -120,6 +120,7 @@ export function appPhone(o: Phone) {
       on: seen !== undefined && broken === undefined, wanted: life.wanted(), pairing: book.look(), phones,
       ...seen && !('reason' in seen) && { address: `https://${seen.name}:${PHONE_HTTPS_PORT}` },
       ...problem !== undefined && { problem },
+      ...answered && bin.found() === undefined && { reason: 'no-tailscale-app' as const },
       ...words.link !== undefined && { link: words.link },
       ...words.heldPort !== undefined && problem === words.problem && { reason: 'route-held' as const, heldPort: words.heldPort },
     }
