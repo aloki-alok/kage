@@ -17,6 +17,7 @@ import { writePref } from '../host/prefs.ts';
 import styles from './App.module.css';
 import { clip, emojify } from '../text/emoji.ts';
 import { APP_GONE, HUB_DOWN, SIGNED_OUT } from '../hub-client/words.ts';
+import { startAgain } from '../design/still-press.ts';
 
 export const PROBLEMS: Record<NonNullable<ChatState['problem']>['kind'], string> = {
   'signed-out': SIGNED_OUT,
@@ -88,6 +89,11 @@ function Item({ item, open, runLabel, onOpen, names, onContinue, factsOf }: { it
 
 const spoken = (i: ChatItem) => i.kind === 'reply' || i.kind === 'note';
 
+function toEnd(end: Element | null, behavior: ScrollBehavior = 'auto') {
+  startAgain();
+  end?.scrollIntoView({ block: 'end', behavior });
+}
+
 function useStickToEnd(count: number, sent: object | undefined) {
   const end = useRef<HTMLDivElement>(null);
   const atEnd = useRef(true);
@@ -104,15 +110,15 @@ function useStickToEnd(count: number, sent: object | undefined) {
     return () => watch.disconnect();
   }, []);
   useEffect(() => {
-    if (atEnd.current) end.current?.scrollIntoView({ block: 'end' });
+    if (atEnd.current) toEnd(end.current);
   }, [count]);
   useLayoutEffect(() => {
-    if (sent) end.current?.scrollIntoView({ block: 'end' });
+    if (sent) toEnd(end.current);
   }, [sent]);
   useEffect(() => {
     const root = end.current?.closest('[data-scroller]');
     if (!root || typeof ResizeObserver === 'undefined') return;
-    const follow = () => { if (atEnd.current) end.current?.scrollIntoView({ block: 'end' }); };
+    const follow = () => { if (atEnd.current) toEnd(end.current); };
     const observer = new ResizeObserver(follow);
     observer.observe(root);
     if (root.firstElementChild) observer.observe(root.firstElementChild);
@@ -120,7 +126,7 @@ function useStickToEnd(count: number, sent: object | undefined) {
   }, []);
   const jump = useCallback(() => {
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    end.current?.scrollIntoView({ block: 'end', behavior: still ? 'auto' : 'smooth' });
+    toEnd(end.current, still ? 'auto' : 'smooth');
   }, []);
   return { end, away, jump, atEnd };
 }
@@ -137,7 +143,7 @@ function useEarlierOnScroll(state: ChatState & { earlier: () => void }) {
   }, [earlier]);
   useLayoutEffect(() => {
     const box = top.current?.closest('[data-scroller]');
-    if (box && fromBottom.current !== undefined) box.scrollTop = box.scrollHeight - fromBottom.current;
+    if (box && fromBottom.current !== undefined) { startAgain(); box.scrollTop = box.scrollHeight - fromBottom.current; }
     fromBottom.current = undefined;
   }, [from]);
   useEffect(() => { if (!state.loadingEarlier) fromBottom.current = undefined; }, [state.loadingEarlier]);

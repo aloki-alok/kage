@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { STILL_MS, keyed, pressed, released, see, seenAs, type Place, type Seen } from '../still.ts'
+import { SCROLL_MS, STILL_MS, keyed, pressed, released, see, seenAs, type Place, type Seen } from '../still.ts'
 
 const at = (y: number): Place => ({ x: 100, y, w: 300, h: 48 })
 
@@ -61,6 +61,35 @@ test('a key or a screen reader answers the question that had focus, and a held k
   assert.equal(keyed(undefined, null, a), true)
 })
 
+const scrolled = (y: number) => ({ x: 0, y })
+const settled = () => see(undefined, at(400), 'q', 0, scrolled(0))
+
+test('no touch counts until nothing has scrolled for the set time, whoever scrolled', () => {
+  const seen = settled()
+  assert.equal(pressed(seen, 2000, 2000 - SCROLL_MS + 1), undefined)
+  assert.ok(pressed(seen, 2000, 2000 - SCROLL_MS))
+})
+
+test('a scroll does not start the long wait again, a move inside the content does', () => {
+  const rode = see(settled(), at(300), 'q', 2000, scrolled(100))
+  assert.ok(pressed(rode, 2000 + SCROLL_MS, 2000))
+  const moved = see(settled(), at(248), 'q', 2000, scrolled(100))
+  assert.equal(pressed(moved, 2000 + STILL_MS - 1, 2000), undefined)
+})
+
+test('content that shifts while the button stays put changes nothing, then or at the next scroll', () => {
+  let seen = see(settled(), at(400), 'q', 1000, scrolled(60))
+  seen = see(seen, at(350), 'q', 2000, scrolled(110))
+  assert.ok(pressed(seen, 2000 + SCROLL_MS, 2000))
+})
+
+test('small slips during a scroll add up, a tiny scroll in between does not forgive them', () => {
+  let seen = see(settled(), at(300), 'q', 1000, scrolled(97))
+  seen = see(seen, at(300), 'q', 1016, scrolled(98))
+  seen = see(seen, at(200), 'q', 1032, scrolled(195))
+  assert.equal(pressed(seen, 1032 + SCROLL_MS), undefined)
+})
+
 const SEED = 20261224, RUNS = 4000
 
 function random(seed: number) {
@@ -74,15 +103,17 @@ const card = (n: number): Card => ({ id: `c${n}`, question: n % 2 ? 'Allow this 
 const words = (c: Card) => seenAs(c.id, 'Yes', c.question, String(c.detail))
 
 function world(roll: (below: number) => number) {
-  let cards = [card(0), card(1), card(2), card(3)], top = 100, made = 4, now = 0
-  const seen = new Map<object, Seen>(), frames: { at: number; cards: Card[]; words: string[]; top: number }[] = []
+  let cards = [card(0), card(1), card(2), card(3)], top = 100, scroll = 0, made = 4, now = 0, scrolledAt = -Infinity
+  const seen = new Map<object, Seen>(), frames: { at: number; words: string[]; top: number; scroll: number }[] = []
   const placeOf = (i: number): Place => ({ x: 100, y: top + i * ROW + HIGH / 2, w: 300, h: HIGH })
   const under = <T>(y: number, list: readonly T[], from = top) => list.find((_, i) => y >= from + i * ROW && y < from + i * ROW + HIGH)
+  const look = (c: Card, i: number) => see(seen.get(c.button), placeOf(i), words(c), now, { x: 0, y: scroll })
   const paint = (wait: number) => {
     now += wait
-    frames.push({ at: now, cards: [...cards], words: cards.map(words), top })
-    cards.forEach((c, i) => { const next = see(seen.get(c.button), placeOf(i), words(c), now); if (next) seen.set(c.button, next) })
+    frames.push({ at: now, words: cards.map(words), top, scroll })
+    cards.forEach((c, i) => { const next = look(c, i); if (next) seen.set(c.button, next) })
   }
+  const slide = (by: number) => { scroll += by; top -= by; scrolledAt = now }
   const moves = [
     () => { top += roll(200) - 100 },
     () => { top += roll(9) - 4 },
@@ -90,40 +121,64 @@ function world(roll: (below: number) => number) {
     () => { cards.splice(roll(cards.length + 1), 0, card(made++)) },
     () => { cards = [...cards.slice(1), ...cards.slice(0, 1)] },
     () => { const c = cards[roll(cards.length)]; if (c) c.detail++ },
+    () => { slide(roll(200) - 100) },
+    () => { cards.unshift(card(made++)); top -= ROW; scroll += ROW; scrolledAt = now },
   ]
   const move = () => moves[roll(moves.length)]?.()
-  const live = (steps: number) => { for (let i = 0; i < steps; i++) { if (roll(30) === 0) move(); paint(roll(50) === 0 ? 100 + roll(400) : 16) } }
+  const fling = () => {
+    const way = roll(2) === 0 ? 1 : -1
+    for (let step = 2 + roll(12); step > 0; step--) { slide(way * step); if (roll(12) === 0) move(); paint(16) }
+  }
+  const live = (steps: number) => {
+    for (let i = 0; i < steps; i++) {
+      if (roll(40) === 0) fling()
+      if (roll(30) === 0) move()
+      paint(roll(50) === 0 ? 100 + roll(400) : 16)
+    }
+  }
   return {
-    live, move, paint, frames,
+    live, move, paint, fling, frames,
     time: () => now,
+    scrolledAt: () => scrolledAt,
     under: (y: number) => under(y, cards),
     wordsUnder: (y: number, frame: (typeof frames)[number]) => under(y, frame.words, frame.top),
-    press: (c: Card) => pressed(see(seen.get(c.button), placeOf(cards.indexOf(c)), words(c), now), now),
+    press: (c: Card) => pressed(look(c, cards.indexOf(c)), now, scrolledAt),
     release: (down: Seen | undefined, c: Card) => released(down, placeOf(cards.indexOf(c)), words(c)),
   }
 }
 
-test(`over ${RUNS} random runs of moves and taps, no answer goes to a question that was not under the finger (seed ${SEED})`, () => {
+type Frame = ReturnType<typeof world>['frames'][number]
+
+const placed = (frame: Frame, words: string) => { const i = frame.words.indexOf(words), view = frame.top + i * ROW; return i < 0 ? undefined : { view, content: view + frame.scroll } }
+
+test(`over ${RUNS} random runs of scrolls, other moves and taps, no answer goes to a question that was not under the finger (seed ${SEED})`, t => {
   const roll = random(SEED)
-  let sent = 0, refused = 0
+  let sent = 0, refused = 0, soonAfterScroll = 0
   for (let run = 0; run < RUNS; run++) {
     const w = world(roll)
     w.paint(16)
     w.live(20 + roll(100))
+    if (roll(3) === 0) { w.fling(); for (let i = roll(40); i > 0; i--) w.paint(16) }
     const y = 100 + roll(4 * ROW)
-    if (roll(3) === 0) { w.move(); if (roll(2) === 0) w.paint(16) }
+    if (roll(4) === 0) { w.move(); if (roll(2) === 0) w.paint(16) }
     const aimed = w.under(y)
     if (!aimed) continue
-    const touched = w.time(), down = w.press(aimed)
+    const touched = w.time(), scrolledAt = w.scrolledAt(), down = w.press(aimed)
     w.live(roll(12))
     if (roll(4) === 0) w.move()
     const lifted = w.under(y)
     if (lifted !== aimed || !w.release(down, lifted)) { refused++; continue }
     sent++
-    const answered = words(lifted)
-    for (const frame of w.frames.filter(f => f.at >= touched - STILL_MS && f.at <= touched)) assert.equal(w.wordsUnder(y, frame) ?? answered, answered, `run ${run}`)
-    const before = w.frames.filter(f => f.at <= touched - STILL_MS).at(-1)
+    if (touched - scrolledAt < STILL_MS) soonAfterScroll++
+    const answered = words(lifted), past = w.frames.filter(f => f.at <= touched)
+    assert.ok(touched - scrolledAt >= SCROLL_MS, `run ${run} was accepted too soon after a scroll`)
+    for (const frame of past.filter(f => f.at >= touched - SCROLL_MS)) assert.equal(w.wordsUnder(y, frame) ?? answered, answered, `run ${run}`)
+    const before = past.filter(f => f.at <= touched - STILL_MS).at(-1)
     assert.ok(before?.words.includes(answered), `run ${run} was accepted on a button newer than the set time`)
+    const spots = past.filter(f => f.at >= (before?.at ?? 0)).map(f => placed(f, answered))
+    const jumped = spots.some((spot, i) => { const last = spots[i - 1]; return !spot || (last !== undefined && Math.abs(spot.view - last.view) > 8 && Math.abs(spot.content - last.content) > 8) })
+    assert.ok(!jumped, `run ${run} was accepted after something other than scrolling moved the button`)
   }
-  assert.ok(sent > RUNS / 10 && refused > RUNS / 20, `${sent} sent, ${refused} refused`)
+  t.diagnostic(`seed ${SEED}: ${RUNS} runs, ${sent} sent (${soonAfterScroll} within ${STILL_MS} ms of a scroll), ${refused} refused`)
+  assert.ok(sent > RUNS / 10 && refused > RUNS / 20 && soonAfterScroll > 20, `${sent} sent, ${refused} refused, ${soonAfterScroll} soon after a scroll`)
 })

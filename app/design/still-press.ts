@@ -1,16 +1,23 @@
 import { keyed, pressed, released, see, seenAs, type Place, type Seen } from './still.ts';
 
-const ANSWER = '[data-answer]', SIGN_MS = 1200, QUIET_FRAMES = 12;
-const MAY_MOVE = ['scroll', 'transitionrun', 'transitionstart', 'transitionend', 'transitioncancel', 'animationstart', 'animationend', 'load', 'focusin', 'focusout', 'input', 'toggle', 'pointerover', 'pointerout'];
+const ANSWER = '[data-answer]', PAGE = '[data-room]', SIGN_MS = 1200, QUIET_FRAMES = 12;
+const MAY_MOVE = ['transitionrun', 'transitionstart', 'transitionend', 'transitioncancel', 'animationstart', 'animationend', 'load', 'focusin', 'focusout', 'input', 'toggle', 'pointerover', 'pointerout'];
 let seen = new WeakMap<Element, Seen>();
 let down: { on: Element | null; seen: Seen | undefined } | undefined;
 let typed: { on: Element; repeat: boolean } | undefined;
-let watchers = 0, frame = 0, quiet = 0, changes: MutationObserver | undefined;
+let watchers = 0, frame = 0, quiet = 0, scrolledAt = -Infinity, changes: MutationObserver | undefined;
 
 function placeOf(button: HTMLElement): Place | undefined {
-  const box = button.getBoundingClientRect(), x = box.left + box.width / 2, y = box.top + box.height / 2;
-  if (!button.contains(document.elementFromPoint(x, y))) return undefined;
+  const box = button.getBoundingClientRect(), x = box.left + box.width / 2, y = box.top + box.height / 2, page = button.closest(PAGE)?.getBoundingClientRect();
+  const clipped = y < 0 || y >= innerHeight || (page !== undefined && (y < page.top || y >= page.bottom));
+  if (!clipped && !button.contains(document.elementFromPoint(x, y))) return undefined;
   return { x: x - (visualViewport?.offsetLeft ?? 0), y: y - (visualViewport?.offsetTop ?? 0), w: button.offsetWidth, h: button.offsetHeight };
+}
+
+function scrolledOf(button: Element) {
+  let x = 0, y = 0;
+  for (let at = button.parentElement; at; at = at.parentElement) { x += at.scrollLeft; y += at.scrollTop; }
+  return { x, y };
 }
 
 function wordsOf(button: HTMLElement) {
@@ -19,7 +26,7 @@ function wordsOf(button: HTMLElement) {
 }
 
 function look(button: HTMLElement) {
-  const before = seen.get(button), next = see(before, placeOf(button), wordsOf(button), performance.now());
+  const before = seen.get(button), next = see(before, placeOf(button), wordsOf(button), performance.now(), scrolledOf(button));
   if (next) seen.set(button, next);
   else seen.delete(button);
   return { next, changed: next !== before };
@@ -38,19 +45,25 @@ function wake() {
   if (watchers > 0 && !frame) frame = requestAnimationFrame(tick);
 }
 
-function forget() {
+export function startAgain() {
   seen = new WeakMap();
   wake();
 }
 
+function onScroll(event: Event) {
+  scrolledAt = event.timeStamp;
+  wake();
+}
+
 function listen(on: boolean) {
-  const set = (target: EventTarget | null | undefined, type: string, heard: () => void) => target?.[on ? 'addEventListener' : 'removeEventListener'](type, heard, true);
+  const set = (target: EventTarget | null | undefined, type: string, heard: (event: Event) => void) => target?.[on ? 'addEventListener' : 'removeEventListener'](type, heard, true);
   for (const type of MAY_MOVE) set(document, type, wake);
-  set(window, 'resize', wake);
-  set(visualViewport, 'resize', wake);
+  set(document, 'scroll', onScroll);
+  set(window, 'resize', startAgain);
+  set(visualViewport, 'resize', startAgain);
   set(visualViewport, 'scroll', wake);
   set(document.fonts, 'loadingdone', wake);
-  set(document, 'visibilitychange', forget);
+  set(document, 'visibilitychange', startAgain);
 }
 
 function start() {
@@ -75,7 +88,7 @@ export function watchAnswers() {
 function onDown(event: PointerEvent) {
   typed = undefined;
   const on = event.target instanceof Element ? event.target.closest<HTMLElement>(ANSWER) : null;
-  down = { on, seen: on ? pressed(look(on).next, event.timeStamp) : undefined };
+  down = { on, seen: on ? pressed(look(on).next, event.timeStamp, scrolledAt) : undefined };
   wake();
 }
 
