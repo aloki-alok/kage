@@ -120,9 +120,21 @@ test('finishing later keeps the first run for the next launch, and a run started
   assert.equal(afterSetup('review', true), 'ignore')
 })
 
-test('the first job is offered only when nothing is typed or attached', async () => {
-  const { offersFirstJob } = await import('../first-run.ts')
-  assert.equal(offersFirstJob('', 0), true)
-  assert.equal(offersFirstJob('half a thought', 0), false)
-  assert.equal(offersFirstJob('', 1), false)
+test('a setup save waits for a hub that is starting, and gives up only after the wait', async () => {
+  const { untilUp } = await import('../first-run.ts')
+  let clock = 0, calls = 0
+  const wait = { waitMs: 5000, pauseMs: 1000, now: () => clock, sleep: async (ms: number) => { clock += ms } }
+  assert.equal(await untilUp(async () => ++calls, n => n < 3, wait), 3)
+  calls = 0
+  assert.equal(await untilUp(async () => ++calls, () => true, wait), 6)
+  calls = 0
+  assert.equal(await untilUp(async () => ++calls, () => false, wait), 1)
+})
+
+test('the first jobs are offered only in a chat that has never had a message', async () => {
+  const { offersFirstJobs, FIRST_JOBS } = await import('../first-run.ts')
+  const fresh = { loaded: true, messages: 0, earlier: false, offeredBefore: false, sending: false }
+  assert.equal(offersFirstJobs(fresh), true)
+  for (const used of [{ loaded: false }, { messages: 1 }, { earlier: true }, { offeredBefore: true }, { sending: true }]) assert.equal(offersFirstJobs({ ...fresh, ...used }), false, JSON.stringify(used))
+  assert.equal(FIRST_JOBS.length, 3)
 })

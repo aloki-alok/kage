@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { accountEnds, canStartOne, offeredAccounts } from '../hub-client/accounts.ts';
 import { fetchConnectors, type ConnectorView } from '../hub-client/connectors.ts';
-import { firstRun, sources } from '../hub-client/first-run.ts';
+import { firstRun, sources, stillStarting, untilUp } from '../hub-client/first-run.ts';
 import type { ConnectState } from './FirstRunSteps.tsx';
 
 const PREVIEW_MS = 1200;
@@ -17,7 +17,7 @@ export function useConnections(preview: boolean) {
   const [list, setList] = useState<ConnectorView[]>(preview ? [stub('slack'), stub('github')] : []);
   const cancelled = useRef(new Set<string>());
   const set = (id: string, state: ConnectState) => setConns(c => ({ ...c, [id]: state }));
-  const refresh = useCallback(() => { if (!preview) void fetchConnectors().then(got => { if (got) setList(got); }); }, [preview]);
+  const refresh = useCallback(() => { if (!preview) void untilUp(fetchConnectors, got => !got).then(got => { if (got) setList(got); }); }, [preview]);
   useEffect(refresh, [refresh]);
 
   async function arrived(id: string): Promise<boolean | undefined> {
@@ -39,7 +39,8 @@ export function useConnections(preview: boolean) {
     setWhy(undefined);
     cancelled.current.delete(id);
     if (preview) await pause(PREVIEW_MS);
-    const result = await firstRun.connect(id, preview);
+    const result = await untilUp(() => firstRun.connect(id, preview), got => !cancelled.current.has(id) && stillStarting(got));
+    if (cancelled.current.has(id)) return;
     if (!result.ok) { set(id, 'off'); setWhy(result.why); return; }
     const done = preview ? !cancelled.current.has(id) : await arrived(id);
     if (done === undefined) return;

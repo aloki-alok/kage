@@ -1,13 +1,20 @@
-import { Button } from '../design/Button.tsx';
+import { useEffect } from 'react';
+import { FIRST_JOBS, offersFirstJobs } from '../hub-client/first-run.ts';
+import { readPref, writePref } from '../host/prefs.ts';
 import styles from './App.module.css';
 
-export const FIRST_JOB = 'What can you do for me? Give me three things to try.';
+const OFFERED_PREF = 'kage.firstjobs.done';
 
-export function FirstJob({ name, onSend }: { name: string; onSend: (text: string) => void }) {
+type Chat = { offer: boolean; loaded: boolean; messages: number; earlier: boolean; sending: boolean };
+
+export function useFirstJobs({ offer, ...chat }: Chat, name: string, onSend: (text: string) => void) {
+  const used = offer && chat.loaded && (chat.messages > 0 || chat.earlier);
+  useEffect(() => { if (used) writePref(OFFERED_PREF, '1'); }, [used]);
+  if (!offer || !offersFirstJobs({ ...chat, offeredBefore: Boolean(readPref(OFFERED_PREF)) })) return undefined;
   return (
     <div className={styles.first}>
-      <span>No messages yet. Give {name} its first job.</span>
-      <Button tone="primary" onClick={() => onSend(FIRST_JOB)}>{FIRST_JOB}</Button>
+      <p>Hi, I’m {name}. Try one of these.</p>
+      {FIRST_JOBS.map(job => <button key={job} type="button" onClick={() => onSend(job)}>{job}</button>)}
     </div>
   );
 }

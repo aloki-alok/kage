@@ -1,6 +1,6 @@
 import { validName } from '../../src/core/app-contract.ts';
 import type { ClaudeState } from '../hub-client/claude.ts';
-import { shownName } from '../hub-client/kage-name.ts';
+import { logoName, shownName } from '../hub-client/kage-name.ts';
 import { reviewRequest, sources } from '../hub-client/first-run.ts';
 import { Switch } from '../design/Switch.tsx';
 import { useNotificationSetup } from './useNotificationSetup.ts';
@@ -41,22 +41,27 @@ function Hero({ name }: { name: string }) {
   );
 }
 
-type NameProps = { name: string; busy?: boolean; why?: string | undefined; onName: (value: string) => void; onNext: () => void };
+function Said({ why, wait }: { why?: string | undefined; wait?: string | undefined }) {
+  if (why) return <p className={styles.problem} role="alert">{why}</p>;
+  return wait ? <p className={styles.note} role="status">{wait}</p> : null;
+}
 
-export function NameStep({ name, busy, why, onName, onNext }: NameProps) {
+type NameProps = { name: string; busy?: boolean; wait?: string | undefined; why?: string | undefined; onName: (value: string) => void; onNext: () => void };
+
+export function NameStep({ name, busy, wait, why, onName, onNext }: NameProps) {
   const [typed, setTyped] = useState(false);
   const valid = !name || validName(name);
   const next = () => { if (valid && !busy) onNext(); };
   return (
     <div className={styles.step}>
-      <Hero name={typed && name ? name : shownName(name)} />
-      <Head title="Name your shadow" lead="It does your work on your Mac. Keep this name, or type your own." />
+      <Hero name={logoName(name)} />
+      <Head title="Name your shadow" lead="It does your work on your computer. Keep this name, or type your own." />
       <label className={styles.field}>
         <span>Name</span>
-        <input autoFocus onFocus={event => event.target.select()} maxLength={NAME_MAX} autoComplete="off" spellCheck={false} value={typed ? name : shownName(name)} onChange={event => { setTyped(true); onName(cleanName(event.target.value)); }} onKeyDown={event => { if (event.key === 'Enter') next(); }} />
+        <input autoFocus onFocus={event => event.target.select()} maxLength={NAME_MAX} autoComplete="off" spellCheck={false} readOnly={busy} value={typed ? name : shownName(name)} onChange={event => { setTyped(true); onName(cleanName(event.target.value)); }} onKeyDown={event => { if (event.key === 'Enter') next(); }} />
       </label>
       {!valid && <p className={styles.problem} role="alert">Start with a letter and use at least two characters.</p>}
-      {why && <p className={styles.problem} role="alert">{why}</p>}
+      <Said why={why} wait={wait} />
       <div className={styles.acts}><Button tone="primary" size="large" busy={busy} onClick={next}>Continue<Icon name="next" /></Button></div>
     </div>
   );
@@ -92,10 +97,10 @@ export function ClaudeStep({ name, state, onSignIn, onCheck, onCancel, onNext }:
   );
 }
 
-type NotifyProps = { name: string; preview: boolean; busy?: boolean; why?: string | undefined; onNext: (allowed: boolean) => void };
+type NotifyProps = { name: string; preview: boolean; busy?: boolean; wait?: string | undefined; why?: string | undefined; onNext: (allowed: boolean) => void };
 
-export function NotifyStep({ name, preview, busy, why, onNext }: NotifyProps) {
-  const check = useNotificationSetup(preview);
+export function NotifyStep({ name, preview, busy, wait, why, onNext }: NotifyProps) {
+  const check = useNotificationSetup(preview, shownName(name));
   const sent = check.test === 'sent';
   return (
     <div className={styles.step}>
@@ -103,7 +108,7 @@ export function NotifyStep({ name, preview, busy, why, onNext }: NotifyProps) {
       <div className={styles.alertHead} aria-live="polite">
         <Head title={sent ? 'Did you see the banner?' : `Hear from ${shownName(name)} when it needs you`} lead={check.hint} />
       </div>
-      {why && <p className={styles.problem} role="alert">{why}</p>}
+      <Said why={why} wait={wait} />
       <div className={styles.acts}>
         {sent && <Button tone="primary" size="large" busy={busy} onClick={() => onNext(true)}>I saw it</Button>}
         {check.showSettings && <Button tone={check.blocked ? 'primary' : 'plain'} size="large" onClick={check.settings}>Open Settings</Button>}
@@ -150,9 +155,9 @@ export function ConnectStep({ name, rows, states, ends, why, onConnect, onLink, 
   );
 }
 
-type TaskProps = { name?: string; connected: string[]; finishing: boolean; why?: string | undefined; onFinish: (task: string) => void };
+type TaskProps = { name?: string; connected: string[]; finishing: boolean; wait?: string | undefined; why?: string | undefined; onFinish: (task: string) => void };
 
-export function TaskStep({ name = '', connected, finishing, why, onFinish }: TaskProps) {
+export function TaskStep({ name = '', connected, finishing, wait, why, onFinish }: TaskProps) {
   const who = shownName(name);
   const [selected, setSelected] = useState<string[]>([]);
   const [drafts, setDrafts] = useState(false);
@@ -182,7 +187,7 @@ export function TaskStep({ name = '', connected, finishing, why, onFinish }: Tas
           <Switch label="Prepare drafts" checked={drafts} onChange={setDrafts} />
         </div>
       </div>}
-      {why && <p className={styles.problem} role="alert">{why}</p>}
+      <Said why={why} wait={wait} />
       <div className={styles.acts}>
         <Button tone="primary" size="large" busy={finishing} disabled={custom && !task.trim()} onClick={start}>{custom ? 'Start chat' : 'Review my work'}</Button>
         <Button size="large" disabled={finishing} onClick={() => setCustom(!custom)}>{custom ? 'Review open work' : 'Write a task'}</Button>

@@ -27,8 +27,11 @@
 .summaryBody { margin: 8px 0 0 16px; }
 .wake p { margin: 8px 0 0 16px; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
 @media (hover: hover) and (pointer: fine) { .wake summary:hover { color: var(--text-2); } }
-.quiet { font-size: var(--t-body); color: var(--text-3); margin: 8px 0; }
-.first { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-3); }
+.quiet { font-size: var(--t-body); color: var(--text-3); margin: 8px 0; text-wrap: balance; }
+.first { display: grid; justify-items: start; margin: 0 0 var(--s-3); padding: 0 var(--s-2); font-size: var(--t-body); color: var(--text-2); }
+.first p { margin: 0 0 var(--s-2); color: var(--text); text-wrap: balance; }
+.first button { width: 100%; min-height: 36px; padding: var(--s-2) 0; border: 0; border-top: 1px solid var(--line); background: none; color: inherit; font: inherit; text-align: left; text-wrap: balance; cursor: pointer; }
+.first button:hover, .first button:focus-visible { color: var(--text); }
 .statusActs { display: flex; gap: var(--s-2); }
 .end { height: 12px; }
 .wait { margin-bottom: 12px; }

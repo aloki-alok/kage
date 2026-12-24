@@ -25,7 +25,7 @@
 
 .step { overflow-wrap: anywhere; width: min(580px, 100% - 48px); display: flex; flex-direction: column; align-items: center; text-align: center; }
 .title { margin: 0; font: 600 30px/36px var(--ui); letter-spacing: -0.02em; text-wrap: balance; }
-.lead { margin: var(--s-3) 0 0; max-width: 420px; font: 400 var(--t-chat)/24px var(--ui); color: var(--text-2); text-wrap: pretty; }
+.lead { margin: var(--s-3) 0 0; max-width: 420px; font: 400 var(--t-chat)/24px var(--ui); color: var(--text-2); text-wrap: balance; }
 .acts { flex-wrap: wrap; margin-top: var(--s-5); display: flex; gap: var(--s-2); justify-content: center; }
 .hero { position: relative; width: min(440px, 100%); height: 200px; display: grid; place-items: center; margin-bottom: var(--s-4); }
 .word { animation: wordin 600ms 320ms var(--ease) backwards; }
@@ -42,6 +42,7 @@
 .field input:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .field input[aria-invalid=true] { box-shadow: 0 0 0 1.5px var(--orange); }
 .problem { margin: var(--s-2) 0 0; font: 400 var(--t-body)/20px var(--ui); color: var(--orange-text); text-align: left; width: 100%; }
+.note { margin: 0; font-size: 13px; color: var(--text-3); text-wrap: balance; }
 
 .later { width: 100%; margin-top: 20px; text-align: left; }
 .later h3 { margin: 0 0 var(--s-2) var(--s-1); font: 500 var(--t-body)/20px var(--ui); color: var(--text-2); }

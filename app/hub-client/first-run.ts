@@ -1,3 +1,4 @@
+import { NOT_RUNNING } from './words.ts';
 import { act, type ActResult } from './chat.ts';
 import { connectConnector } from './connectors.ts';
 import { saveSetting } from './settings.ts';
@@ -43,7 +44,21 @@ export function afterSetup(welcome: 'preview' | 'review' | 'setup' | 'closed' | 
   return welcome ? 'forget' : 'resume';
 }
 
-export const offersFirstJob = (draft: string, files: number) => !draft && !files;
+type Wait = { waitMs?: number; pauseMs?: number; now?: () => number; sleep?: (ms: number) => Promise<unknown> };
+
+const later = (ms: number) => new Promise(done => setTimeout(done, ms));
+
+export async function untilUp<R>(attempt: () => Promise<R>, starting: (got: R) => boolean, { waitMs = 60_000, pauseMs = 1000, now = Date.now, sleep = later }: Wait = {}): Promise<R> {
+  const until = now() + waitMs;
+  let got = await attempt();
+  while (starting(got) && now() < until) {
+    await sleep(pauseMs);
+    got = await attempt();
+  }
+  return got;
+}
+
+export const stillStarting = (got: { ok: boolean; why?: string }) => !got.ok && got.why === NOT_RUNNING;
 
 export const firstRun = {
   start: async (task: string, preview: boolean): Promise<ActResult> => {
@@ -67,3 +82,13 @@ export const firstRun = {
     return got.ok ? done : got;
   },
 };
+
+export const FIRST_JOBS = [
+  'What can you do for me on this computer?',
+  'How much free space is left on this computer?',
+  'What are the biggest files in my Downloads folder? Delete nothing.',
+];
+
+type Chat = { loaded: boolean; messages: number; earlier: boolean; offeredBefore: boolean; sending: boolean };
+
+export const offersFirstJobs = ({ loaded, messages, earlier, offeredBefore, sending }: Chat) => loaded && !messages && !earlier && !offeredBefore && !sending;
