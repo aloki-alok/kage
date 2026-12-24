@@ -8,7 +8,7 @@ import { oneList } from '../hub-client/one-list.ts';
 import { chatKeyOf, rowId, type SideRow, type Sidebar } from '../hub-client/sidebar.ts';
 import { useUnsent } from './app-outbox.ts';
 import { accentOf, chatIcon } from './chat-look.ts';
-import { readPref } from '../host/prefs.ts';
+import { readPref, writePref } from '../host/prefs.ts';
 import { onMac, shortcutLabel } from '../host/keys.ts';
 
 type SideProps = {
@@ -19,7 +19,16 @@ type SideProps = {
 
 export type ListProps = Omit<SideProps, 'hidden' | 'onShow' | 'onHide' | 'edge' | 'onSettings' | 'ownerName' | 'awayLabel' | 'onTalk'>;
 
-const seenAt = (key: string) => { const seen = Number(readPref(`kage.seen.${key}`) ?? 0); return Number.isFinite(seen) ? seen : 0; };
+const FIRST_OPENED = 'kage.first-opened';
+function firstOpened() {
+  const kept = readPref(FIRST_OPENED);
+  if (kept) return kept;
+  const now = String(Date.now());
+  writePref(FIRST_OPENED, now);
+  return now;
+}
+
+const seenAt = (key: string) => { const seen = Number(readPref(`kage.seen.${key}`) ?? firstOpened()); return Number.isFinite(seen) ? seen : 0; };
 const decisionLabel = (count: number) => (count === 1 ? '1 decision' : `${count} decisions`);
 
 function SidebarBody({ leaving, sidebar, decisions, complete, ownerName, name, mark, awayLabel, selected, onSelect, onSearch, onNew, onTalk, onSettings, nudge, onPhone, title }: ListProps & Partial<SideProps> & { title?: string }) {

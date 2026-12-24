@@ -40,6 +40,7 @@ export function allPaletteItems(p: PaletteSources): PaletteItem[] {
     ...(p.current && p.current.kind === 'chat' ? [{ id: 'this-chat-unread', group: 'This chat', label: 'Mark as unread', run: () => { p.onMarkUnread(p.current!); p.onClose(); } } satisfies PaletteItem] : []),
     ...(p.phone ? [] : [{ id: 'act:next-waiting', group: 'This chat', label: 'Next waiting item', shortcut: '⌘J', run: () => { p.onNextWaiting(); p.onClose(); } }]),
     ...p.waits.flatMap(w => { const row = waitRow(w); return row ? [{ id: `wait:${w.id}`, group: 'Needs you', label: w.headline, hint: hint(row, w.place), run: open(row) } satisfies PaletteItem] : []; }),
+    { id: `chat:${rowId(p.sidebar.pinned)}`, group: 'Main chat', label: p.sidebar.pinned.title, run: open(p.sidebar.pinned) },
     ...chats.map(row => ({ id: `chat:${rowId(row)}`, group: 'Chats', label: row.title, hint: hint(row, row.place), run: open(row) })),
     ...p.sidebar.archived.filter(row => row.kind === 'chat').map(row => ({ id: `archived:${rowId(row)}`, group: 'Archived', label: row.title, run: open(row) })),
     ...[...p.sidebar.kagelets, ...p.sidebar.jobs].map(row => ({ id: `auto:${rowId(row)}`, group: 'Automations', label: row.title, hint: row.kind === 'kagelet' ? 'Kagelet' : 'Job', run: open(row) })),
@@ -51,7 +52,7 @@ export function allPaletteItems(p: PaletteSources): PaletteItem[] {
 
 export function paletteFilter<T extends { group: string; label: string; hint?: string | undefined }>(all: readonly T[], query: string): T[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  return words.length ? all.filter(i => words.every(w => `${i.group} ${i.label} ${i.hint ?? ''}`.toLowerCase().includes(w))) : firstFive(all.filter(i => i.group !== 'Archived'));
+  return words.length ? all.filter(i => words.every(w => `${i.group} ${i.label} ${i.hint ?? ''}`.toLowerCase().includes(w))) : firstFive(all.filter(i => i.group !== 'Archived' && i.group !== 'Main chat'));
 }
 
 export const paletteItems = (p: PaletteSources, query: string): PaletteItem[] => paletteFilter(allPaletteItems(p), query);

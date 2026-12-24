@@ -1,6 +1,6 @@
 .stack { position: fixed; inset: 0 0 auto; height: var(--vvh, 100dvh); overflow: clip; background: var(--bg); --safe-b: env(safe-area-inset-bottom); }
 .page { position: absolute; inset: 0; background: var(--bg); transition: transform var(--spring-ms) var(--spring); }
-.page::after { content: ""; position: absolute; inset: 0; z-index: var(--z-sheet); background: var(--scrim); opacity: 0; pointer-events: none; transition: opacity var(--spring-ms) var(--spring); }
+.page::after { content: ""; position: absolute; inset: 0; z-index: var(--z-sheet); background: var(--shade-page); opacity: 0; pointer-events: none; transition: opacity var(--spring-ms) var(--spring); }
 .page[data-role=under] { transform: translateX(-24%); }
 .page[data-role=under]::after { opacity: 1; }
 .page[data-role=enter] { box-shadow: var(--lift); }

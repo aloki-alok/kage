@@ -18,7 +18,7 @@
 .detail pre { max-height: 240px; overflow: auto; }
 .buttons { display: flex; flex-wrap: wrap; gap: var(--s-2); }
 .choices { display: grid; gap: 6px; }
-.choice, .own { min-height: 44px; border-radius: var(--r-sm); background: var(--bg); box-shadow: inset 0 0 0 1px var(--edge); font: 500 var(--t-body)/20px var(--ui); color: var(--text); }
+.choice, .own { min-height: 44px; border-radius: var(--r-sm); background: var(--answer); box-shadow: inset 0 0 0 1px var(--edge); font: 500 var(--t-body)/20px var(--ui); color: var(--text); }
 .choice { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); width: 100%; padding: var(--s-3) var(--s-4); overflow-wrap: anywhere; transition: background-color 150ms var(--ease), transform var(--bounce-ms) var(--bounce); }
 .choice > span { min-width: 0; }
 .choice i { flex: none; font-style: normal; font-weight: 400; color: var(--text-3); }
@@ -29,7 +29,7 @@
 .own input::placeholder { color: var(--text-3); }
 .own:focus-within { box-shadow: inset 0 0 0 2px var(--ring); }
 .own button { display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--r-in); background: var(--accent); color: var(--on-accent); }
-.foot { display: flex; align-items: center; gap: var(--s-1); min-height: 32px; font: 400 var(--t-sm)/16px var(--ui); color: var(--text-3); }
+.foot { display: flex; align-items: center; gap: var(--s-2); min-height: 32px; font: 400 var(--t-sm)/16px var(--ui); color: var(--text-3); }
 .foot > span { flex: 1; min-width: 0; }
 .foot :is(a, button) { display: inline-flex; flex: none; align-items: center; min-height: 32px; padding: 0 var(--s-2); border-radius: var(--r-full); font: 500 var(--t-sm)/16px var(--ui); color: var(--text-2); text-decoration: none; }
 .lost { display: grid; gap: var(--s-2); padding: var(--s-3) var(--s-4); font: 400 var(--t-body)/20px var(--ui); color: var(--text-2); overflow-wrap: anywhere; }
@@ -48,7 +48,7 @@
 @media (hover: hover) and (pointer: fine) {
   button.head:hover b { color: var(--text); }
   .decision:not([data-open]) .head:hover { background: var(--fill); }
-  .choice:hover:not(:disabled) { background: color-mix(in oklab, var(--bg) 92%, var(--text)); }
+  .choice:hover:not(:disabled) { background: color-mix(in oklab, var(--answer) 92%, var(--text)); }
   .foot :is(a, button):hover { color: var(--text); background: var(--fill); }
 }
 @starting-style { .body { opacity: 0; transform: translateY(-6px); } }

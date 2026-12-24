@@ -8,11 +8,11 @@
 
 .send {
   width: 32px; height: 32px; margin-bottom: 4px; border-radius: var(--r-full); flex: none; margin-left: auto;
-  background: var(--accent); color: var(--on-accent); display: grid; place-items: center;
+  background: var(--ember-fill); color: var(--on-accent); display: grid; place-items: center;
   transition: background-color 150ms var(--ease), color 150ms var(--ease), transform var(--bounce-ms) var(--bounce);
 }
-.talk { width: 32px; height: 32px; margin-bottom: 4px; border-radius: var(--r-full); flex: none; margin-left: auto; display: grid; place-items: center; color: var(--on-accent); background: var(--accent); transition: background-color 150ms var(--ease), transform var(--bounce-ms) var(--bounce); }
-.talk:hover { background: var(--accent-hover); }
+.talk { width: 32px; height: 32px; margin-bottom: 4px; border-radius: var(--r-full); flex: none; margin-left: auto; display: grid; place-items: center; color: var(--on-accent); background: var(--ember-fill); transition: background-color 150ms var(--ease), transform var(--bounce-ms) var(--bounce); }
+.talk:hover { background: color-mix(in oklab, var(--ember-fill) 88%, var(--text)); }
 .talk:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .stop + .talk { margin-left: 0; }
 .send:active:not(:disabled), .talk:active { transform: scale(0.88); transition: transform var(--press); }
@@ -36,10 +36,10 @@
 @keyframes fade { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .drop { animation: none; } .send, .talk { transition: background-color 150ms; } .send:active:not(:disabled), .talk:active { transform: none; } }
 .field[data-offered]::placeholder { color: var(--text); opacity: 1; }
-.offer { height: 32px; margin-bottom: 4px; padding: 0 var(--s-2) 0 var(--s-3); border-radius: var(--r-full); flex: none; display: inline-flex; align-items: center; gap: var(--s-2); font: 500 var(--t-body)/20px var(--ui); color: var(--on-accent); background: var(--accent); }
+.offer { height: 32px; margin-bottom: 4px; padding: 0 var(--s-2) 0 var(--s-3); border-radius: var(--r-full); flex: none; display: inline-flex; align-items: center; gap: var(--s-2); font: 500 var(--t-body)/20px var(--ui); color: var(--on-accent); background: var(--ember-fill); }
 .offer:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .offer:active { transform: scale(0.96); transition: transform var(--press); }
-@media (hover: hover) and (pointer: fine) { .offer:hover { background: var(--accent-hover); } }
+@media (hover: hover) and (pointer: fine) { .offer:hover { background: color-mix(in oklab, var(--ember-fill) 88%, var(--text)); } }
 @media (pointer: coarse) {
   .field { min-height: 44px; padding: 10px var(--s-1); }
   .send, .talk, .stop { position: relative; margin-bottom: 6px; }

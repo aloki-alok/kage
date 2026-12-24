@@ -18,6 +18,8 @@
   --hair: light-dark(rgb(22 20 15 / 0.09), rgb(255 255 255 / 0.07));
   --edge: light-dark(rgb(22 20 15 / 0.13), rgb(255 255 255 / 0.12));
   --well: light-dark(#e6eaf0, #212326);
+  --bubble: light-dark(#eceef2, #2a2d31);
+  --answer: light-dark(#ffffff, #2f3236);
   --raised: light-dark(#ffffff, #3a3d42);
   --switch-off: light-dark(rgb(22 20 15 / 0.16), rgb(255 255 255 / 0.18));
   --primary-hover: color-mix(in oklab, var(--text) 86%, var(--bg));
@@ -62,6 +64,7 @@
   --mask: #000000;
 
   --scrim: light-dark(rgb(0 0 0 / 0.28), rgb(0 0 0 / 0.5));
+  --shade-page: light-dark(rgb(0 0 0 / 0.08), rgb(0 0 0 / 0.3));
   --scrim-ink: light-dark(rgb(255 255 255 / 0.9), var(--text-2));
   --scrim-deep: rgb(12 13 15);
   --scrim-deep-ink: rgb(255 255 255 / 0.92);
@@ -163,6 +166,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: def
 [data-theme=dark] img[src$="/logos/github.svg"] { filter: invert(1); }
 
 @media (max-width: 719px) and (pointer: coarse), (pointer: coarse) and (max-height: 500px) {
-  input:not([type=checkbox], [type=radio], [type=range], [type=file]), textarea, select { font-size: 16px !important; }
+  :root { --t-chat: 17px; --t-body: 15px; --t-sm: 13px; --t-lg: 17px; }
+  input:not([type=checkbox], [type=radio], [type=range], [type=file]), textarea, select { font-size: 17px !important; }
   textarea { line-height: 24px !important; }
 }

@@ -46,12 +46,13 @@ type PictureProps = { name: string; src: string; width?: number | undefined; hei
 export function Picture({ name, src, width, height, size }: PictureProps) {
   const [broken, setBroken] = useState(false);
   if (broken) return <FileRow name={name} size={size} />;
-  const known = width && height ? pictureBox({ width, height }, COLUMN, TALLEST) : undefined;
+  const [own, setOwn] = useState<{ width: number; height: number }>(), shape = width && height ? { width, height } : own;
+  const known = shape && pictureBox(shape, COLUMN, TALLEST);
   const box = known ?? UNKNOWN;
   return (
     <Lightbox src={src} name={name}>
       <button type="button" className={styles.open} aria-label={`Open ${name} full size`} style={{ width: box.width }}>
-        <img className={styles.picture} src={src} alt="" width={box.width} height={box.height} style={{ aspectRatio: `${box.width} / ${box.height}` }} loading="lazy" decoding="async" data-cropped={box.cropped || undefined} data-unknown={known ? undefined : true} onError={() => setBroken(true)} />
+        <img className={styles.picture} src={src} alt="" width={box.width} height={box.height} style={{ aspectRatio: `${box.width} / ${box.height}` }} loading="lazy" decoding="async" data-cropped={box.cropped || undefined} data-unknown={known ? undefined : true} onLoad={event => { const { naturalWidth, naturalHeight } = event.currentTarget; if (naturalWidth && naturalHeight) setOwn({ width: naturalWidth, height: naturalHeight }); }} onError={() => setBroken(true)} />
       </button>
     </Lightbox>
   );
