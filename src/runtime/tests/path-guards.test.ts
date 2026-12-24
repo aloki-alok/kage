@@ -131,6 +131,10 @@ describe("the token file on a task the owner did not send (#117)", () => {
     no('Bash', { command: 'cat ~/.config/kage/memory/x ~/.config/kage/kage.db' }, 'owner')
     no('Bash', { command: 'ls ~/.config/kage/' }, 'owner')
   })
+  test("the owner's shell may name the memory and files folders themselves, with or without a slash, and no neighbour", () => {
+    for (const command of ['ls ~/.config/kage/memory/', 'ls ~/.config/kage/memory', 'ls /home/o/.config/kage/files/']) yes('Bash', { command }, 'owner')
+    for (const command of ['ls ~/.config/kage/', 'cat ~/.config/kage/secrets.json', 'cat ~/.config/kage/owner.key', 'cat ~/.config/kage/memory/../secrets.json', 'ls ~/.config/kage/memoryx', 'cat ~/.config/kage/memory/ ~/.config/kage/secrets.json']) no('Bash', { command }, 'owner')
+  })
   test('the owner may read and edit config.json and the folder listing', () => {
     yes('Read', { file_path: '/home/o/.config/kage/config.json' }, 'owner')
     yes('Read', { file_path: '/home/o/.config/kage/./config.json' }, 'owner')
