@@ -8,7 +8,7 @@ import { readSettings, setKey, updateConfig, updateSecrets } from '../runtime/co
 import { readFileSync } from 'node:fs'
 import { keyHelp, settingDocs, settingsOverview } from '../core/setting-docs.ts'
 import { outputFlags, printJson } from './output.ts'
-import { SLACK_API } from '../runtime/config-files.ts'
+import { checkSlackToken } from '../runtime/slack-scopes.ts'
 
 const die = (msg: string): never => { console.error(msg); process.exit(1) }
 const [cmd = '', key = '', ...rest] = process.argv.slice(2)
@@ -23,12 +23,12 @@ if (cmd === 'has') {
   let token: string | undefined
   try { token = walk(readSettings(ENV_FILE).secrets, `slack.${key}`) } catch {}
   if (!token) die('not set')
-  const r = await fetch(`${SLACK_API}/${key === 'app' ? 'apps.connections.open' : 'auth.test'}`, { method: 'POST', headers: { Authorization: `Bearer ${token}` } }).then(x => x.json() as Promise<{ ok: boolean; error?: string }>).catch(() => ({ ok: false, error: 'no answer from Slack' }))
-  if (!r.ok && !['invalid_auth', 'not_authed', 'token_revoked', 'token_expired', 'account_inactive'].includes(r.error ?? '')) {
+  const r = await checkSlackToken(token ?? '', key === 'app' ? 'app' : 'user')
+  if (r.verdict === 'offline') {
     console.error('Slack could not verify the token')
     process.exit(2)
   }
-  if (!r.ok) die(`Slack says: ${r.error}`)
+  if (r.verdict === 'auth') die(`Slack says: ${r.error}`)
   console.log('ok')
 } else if (cmd === 'get') {
   if (key === 'secrets' || key.startsWith('secrets.')) process.exit(0)

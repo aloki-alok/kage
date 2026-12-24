@@ -18,6 +18,19 @@ export async function checkScopes(tokens: { user?: string | null; bot?: string |
   return { bot: await one(tokens.bot, wanted.bot), user: await one(tokens.user, wanted.user) }
 }
 
+const TOKEN_REFUSED = ['invalid_auth', 'not_authed', 'token_revoked', 'token_expired', 'account_inactive', 'not_allowed_token_type', 'missing_scope']
+
+export type SlackVerdict = { verdict: 'ok'; team?: string } | { verdict: 'auth'; error: string } | { verdict: 'offline' }
+
+export async function checkSlackToken(token: string, kind: 'bot' | 'user' | 'app', f: Fetch = fetch): Promise<SlackVerdict> {
+  try {
+    const r = await f(`${SLACK_API}/${kind === 'app' ? 'apps.connections.open' : 'auth.test'}`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(10_000) })
+    const body = await r.json() as { ok: boolean; error?: string; team_id?: string }
+    if (body.ok) return { verdict: 'ok', ...(body.team_id && { team: body.team_id }) }
+    return body.error && TOKEN_REFUSED.includes(body.error) ? { verdict: 'auth', error: body.error } : { verdict: 'offline' }
+  } catch { return { verdict: 'offline' } }
+}
+
 const slackCall = async (method: string, token: string, args: Record<string, string>, f: Fetch): Promise<Record<string, unknown>> => {
   const r = await f(`${SLACK_API}/${method}`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: new URLSearchParams(args), signal: AbortSignal.timeout(15_000) })
   const body: unknown = await r.json()
