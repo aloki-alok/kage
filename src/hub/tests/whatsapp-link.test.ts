@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { whatsappLink } from '../whatsapp-link.ts'
+import { namesTerminal } from '../../core/terminal-words.ts'
 
 const PNG = Buffer.from('89504e470d0a1a0a', 'hex')
 
@@ -56,7 +57,7 @@ test('a bridge that does not answer is refused in plain words, and a wrong key n
 test('a create or start the bridge rejects is refused with a plain reason, not left as STARTING', async t => {
   for (const status of [undefined, 'STOPPED']) {
     const w = await waha(t, status, 500)
-    assert.deepEqual(await whatsappLink({ url: w.url, key: 'k1' })(true), { refused: 'The WhatsApp bridge would not start the session. Check it from the terminal with kage doctor.' })
+    assert.deepEqual(await whatsappLink({ url: w.url, key: 'k1' })(true), { refused: 'WhatsApp did not start. Kage keeps trying.' })
   }
 })
 
@@ -64,8 +65,8 @@ test('a FAILED session restarts only on the poll that opens the sheet, and a lat
   const w = await waha(t, 'FAILED')
   const link = whatsappLink({ url: w.url, key: 'k1' })
   assert.deepEqual(await link(true), { status: 'STARTING' })
-  assert.deepEqual(await link(false), { refused: 'WhatsApp could not start. Check the bridge from the terminal with kage doctor.' })
-  assert.deepEqual(await link(false), { refused: 'WhatsApp could not start. Check the bridge from the terminal with kage doctor.' })
+  assert.deepEqual(await link(false), { refused: 'WhatsApp could not start. Press Try again.' })
+  assert.deepEqual(await link(false), { refused: 'WhatsApp could not start. Press Try again.' })
   assert.equal(w.calls.filter(c => c.endsWith('/restart')).length, 1)
 })
 
@@ -74,4 +75,15 @@ test('WORKING tells the caller, so the row can refresh at once', async t => {
   let told = 0
   await whatsappLink({ url: w.url, key: 'k1', onWorking: () => { told++ } })()
   assert.equal(told, 1)
+})
+
+test('nothing the sheet is told names the terminal', async t => {
+  const said: string[] = []
+  for (const [status, key, posts] of [['FAILED', 'k1', 201], ['WORKING', 'wrong', 201], ['STOPPED', 'k1', 500], [undefined, 'k1', 500]] as const) {
+    const w = await waha(t, status, posts)
+    const got = await whatsappLink({ url: w.url, key })()
+    if ('refused' in got) said.push(got.refused)
+  }
+  assert.equal(said.length, 4)
+  assert.deepEqual(said.filter(namesTerminal), [])
 })
