@@ -139,6 +139,7 @@
   .title { font-size: min((100vw - 48px) / 9, 55px); line-height: 1.1; }
   .looseCall { right: 0; top: -150px; width: min(420px, 100%); }
   .scene { padding-top: 140px; gap: 40px; }
+  .opening { padding-bottom: 188px; }
 }
 @media (max-width: 719px) {
   .nav, .hero, .scene, .foot { width: calc(100% - 48px); }

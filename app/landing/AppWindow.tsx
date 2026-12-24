@@ -79,12 +79,14 @@ export function AppWindow({ task, onCall }: { task: Task; onCall: (() => void) |
   const other = ROWS.find(row => row.id === chat), goHome = () => setChat(undefined);
   const waiting = task.asked && !task.answer, sent = task.step >= 0;
   useNewestInView(box, chat ? '' : `${task.step} ${task.words >> 3} ${task.asked} ${task.answer} ${said.length}`);
-  const send = () => { if (draft.trim()) { setChat(undefined); setSaid([...said, draft.trim()]); setDraft(''); } };
+  const tell = (text: string) => { setChat(undefined); setSaid([...said, text]); };
+  const send = () => { if (draft.trim()) { tell(draft.trim()); setDraft(''); } };
+  const startTyping = () => { goHome(); box.current?.querySelector<HTMLElement>('[data-composer]')?.focus({ preventScroll: true }); };
   const home = <HomeTile mark={<KageAvatar size={48} radius={12} />} name="Kage" word="kage" count={waiting ? 1 : 0} countLabel="1 decision" current={!other} onSelect={goHome} />;
-  const foot = <OwnerRow name="Sam Rivera" note="Kage is on" onSettings={() => { setChat(undefined); setSaid([...said, 'Open settings']); }} />;
+  const foot = <OwnerRow name="Sam Rivera" note="Kage is on" onSettings={() => tell('Open settings')} />;
   return (
     <div ref={box} className={styles.window} data-cast="15" data-round="18">
-      <Frame side={<ChatList home={home} foot={foot} state={{ kind: 'ready', rows: ROWS }} empty="" current={chat} onSelect={setChat} onSearch={goHome} onNewChat={goHome} onRetry={none} />}>
+      <Frame side={<ChatList home={home} foot={foot} state={{ kind: 'ready', rows: ROWS }} empty="" current={chat} onSelect={setChat} onSearch={() => tell('Search my chats')} onNewChat={startTyping} onRetry={none} />}>
         <ChatHead title={other?.title ?? 'Kage'} />
         <Column>
           {other ? <><OwnerTurn>{other.ask}</OwnerTurn><KageTurn><p>{other.answer}</p></KageTurn></> : <>{EARLIER.map(turn => <Turns key={turn.ask} {...turn} />)}{sent && <Work task={task} />}</>}

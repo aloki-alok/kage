@@ -59,7 +59,7 @@ export type Task = State & { found: string; talk: ReturnType<typeof spoken>; rep
 export function useTask(): Task {
   const [task, tell] = useReducer(next, START);
   useEffect(() => {
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { if (!task.asked) tell('skip'); return; }
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { if (!task.hushed) tell(task.asked ? 'hush' : 'skip'); return; }
     const beat = upcoming(task);
     if (!beat) return;
     const timer = setTimeout(() => tell(beat[0]), beat[1]);
