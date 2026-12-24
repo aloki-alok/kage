@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { capRows, chatKeyOf, jobName, MAIN_ROW, matchRows, nextWait, readSidebar, rowId, sidebarSections, waitingSidebar, waitsOf, type SideRow, type Sidebar } from '../sidebar.ts'
+import { MAIN_CHAT } from '../../../src/core/app-contract.ts'
+import { capRows, cardQuestion, chatKeyOf, jobName, MAIN_ROW, matchRows, nextWait, readSidebar, rowId, sidebarSections, waitingSidebar, waitsOf, type SideRow, type Sidebar } from '../sidebar.ts'
 
 const NOW = new Date(2026, 10, 29, 15, 0).getTime()
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR
@@ -407,4 +408,56 @@ test('follow-up counts running automations once and selects the earliest schedul
   assert.equal(followUp(side, [], NOW + 3 * MIN).upcoming?.key, 'daily')
   assert.deepEqual(panel.attention.map(r => r.key), ['broken'])
   assert.deepEqual(panel.working.map(r => r.key), ['busy'])
+})
+
+const loaded = (rows: unknown[]) => readSidebar(empty, { type: 'threads', rows }, NOW)
+const thread = (more: Record<string, unknown>) => ({ key: 'C1:1.1', place: '#support', connector: 'slack', state: 'quiet', lastSeen: NOW, ...more })
+
+test('a chat row shows emoji in its title, place and preview, and search still finds it', () => {
+  const side = loaded([thread({ topic: ':beetle: *Bug from s', preview: ':tada: *Fixed* snake_case_name' })])
+  const row = side.chats[0]!.rows[0]!
+  assert.deepEqual([row.title, row.sub, row.preview, row.typed], ['🪲 Bug from s', '#support', '🎉 Fixed snake_case_name', undefined])
+  assert.deepEqual(matchRows(side, 'bug').map(r => r.title), ['🪲 Bug from s'])
+  const archived = loaded([thread({ topic: ':beetle: *Bug from s', archived: NOW })]).archived[0]!
+  assert.equal(archived.title, '🪲 Bug from s')
+})
+
+test('a title the owner typed keeps its marks, shows emoji and keeps what they typed for renaming', () => {
+  const row = loaded([thread({ title: ':rocket: *launch* plan' })]).chats[0]!.rows[0]!
+  assert.deepEqual([row.title, row.typed], ['🚀 *launch* plan', ':rocket: *launch* plan'])
+  const kept = loaded([thread({ archived: NOW, title: ':rocket: go' })]).archived[0]!
+  assert.deepEqual([kept.title, kept.typed], ['🚀 go', ':rocket: go'])
+})
+
+test('a place that only repeats the title stays hidden when both carry Slack marks', () => {
+  const row = loaded([thread({ connector: 'mac', key: 'mac:a', place: ':bug: fix the *dialer…', topic: ':bug: fix the *dialer today' })]).chats[0]!.rows[0]!
+  assert.deepEqual([row.title, row.sub], ['🐛 fix the dialer today', 'Mac'])
+})
+
+test('a question shows emoji, and its identity and the answer sent back keep the words the hub wrote', () => {
+  const what = ':beetle: *Bug*: ship it?', when = new Date(NOW).toISOString()
+  const side = readSidebar(empty, { type: 'waiting', rows: [{ thread: 'C1:1.1', what, when, draft: ':wave: hi', options: [':rocket: Ship', 'Hold'] }] }, NOW)
+  const need = side.needs[0]!
+  assert.deepEqual([need.title, need.what, need.draft, need.options], ['🪲 Bug: ship it?', what, '👋 hi', ['🚀 Ship', 'Hold']])
+  assert.equal(rowId(need), `needs:C1:1.1:${what}`)
+  assert.equal(waitsOf(side, side.needs, [])[0]!.id, `q:C1:1.1:${NOW}:${what}`)
+})
+
+test('automations are named without marks, and a shortcode colon does not end the name', () => {
+  assert.equal(jobName(':beetle: watch the *error* log. Then post'), '🪲 watch the error log')
+  const side = readSidebar(empty, { type: 'jobs', jobs: [{ id: 'j1', prompt: ':mag: check `a:b` :fire:', place: '#ops', when: 'daily' }], kagelets: [{ name: 'digest', state: 'runs', why: ':bulb: asked', result: { summary: ':white_check_mark: done', needs: ':key: a key' } }] }, NOW)
+  const job = side.jobs[0]!, kagelet = side.kagelets[0]!
+  assert.equal(job.title, '🔍 check a:b 🔥')
+  assert.equal(jobName(':our-logo: watch the log'), ':our-logo: watch the log')
+  assert.equal(job.info?.kind === 'job' && job.info.prompt, '🔍 check `a:b` 🔥')
+  assert.deepEqual(kagelet.info?.kind === 'kagelet' && [kagelet.info.summary, kagelet.info.needs, kagelet.info.why], ['✅ done', '🔑 a key', '💡 asked'])
+})
+
+test('a card title shows emoji, and a command stays exactly as it will run', () => {
+  assert.equal(cardQuestion({ tool: 'Bash', title: ':rocket: Deploy the site', preview: 'make deploy' }), '🚀 Deploy the site')
+  assert.equal(cardQuestion({ tool: 'Bash', title: 'echo :bug:', preview: 'echo :bug:\necho done' }), 'echo :bug:')
+})
+
+test('the main chat preview shows emoji and no marks', () => {
+  assert.equal(loaded([thread({ key: MAIN_CHAT, preview: ':tada: *done*' })]).pinned.preview, '🎉 done')
 })

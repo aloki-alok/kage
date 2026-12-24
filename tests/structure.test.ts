@@ -71,9 +71,10 @@ test('the app keeps one UI for every platform: design/ knows nothing of Kage, an
   const app = files.filter(f => f.startsWith('app/') && /\.tsx?$/.test(f) && !f.endsWith('vite.config.ts'))
   const part = (p: string) => p.startsWith('app/') ? p.split('/')[1]! : p.startsWith('src/core/app-contract') ? 'contract' : 'kage'
   const mayImport: Record<string, string[]> = {
-    design: ['design'],
-    screens: ['design', 'screens', 'hub-client', 'host', 'contract'],
-    'hub-client': ['hub-client', 'contract'],
+    design: ['design', 'text'],
+    screens: ['design', 'screens', 'hub-client', 'host', 'text', 'contract'],
+    'hub-client': ['hub-client', 'text', 'contract'],
+    text: ['text'],
     host: ['host'],
   }
   const platform = /\b(Notification|EventSource|fetch|localStorage|navigator\.(clipboard|setAppBadge|serviceWorker))\b|__TAURI/
@@ -88,7 +89,7 @@ test('the app keeps one UI for every platform: design/ knows nothing of Kage, an
       ...(own in reachesOut && reachesOut[own]!.test(code(f)) ? [`${f} reaches outside its job`] : []),
     ]
   })
-  assert.deepEqual(breaks, [], 'screens go through hub-client/ for data and host/ for the platform, and design/ imports only design/')
+  assert.deepEqual(breaks, [], 'screens go through hub-client/ for data and host/ for the platform, and design/ imports only design/ and the plain functions in text/')
 })
 
 test(`a source file is ${MAX_LINES} lines or fewer, imports aside, and a long one never grows`, () => {
