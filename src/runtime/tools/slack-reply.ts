@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { foreignAgentRefusal } from '../../core/agents.ts'
-import { askThread, openWaiting, optionsOf, ownerMayBeAsked } from '../../core/ledgers.ts'
+import { appWaitingRow, askThread, openWaiting, optionsOf, ownerMayBeAsked } from '../../core/ledgers.ts'
 import { findSecret, layoutRefusal, secretRefusal } from '../../core/outbound.ts'
 import { oneLine } from '../../core/text.ts'
 import { savedReply } from '../../core/reply-patterns.ts'
@@ -128,8 +128,8 @@ function appReply(c: ToolContext, a: ReplyArgs): Result {
   const key = askThread({ channel: 'mac', thread_ts: chat }, c.o.botDm())
   if (!ownerMayBeAsked(c.ledger('waiting'), key, Date.now())) return { text: `${IN_APP}, with no card: the owner already answered one question in this chat today` }
   if (alreadyWaiting(c, key, ask)) return { text: IN_APP }
-  if (openWaiting(c.ledger('waiting')).some(i => i.thread === key)) c.append('waiting', ['expired', key, '', ''])
-  c.append('waiting', withOptions(['open', key, '', ask], offeredOptions(a)))
+  for (const old of openWaiting(c.ledger('waiting')).filter(i => i.thread === key && i.app)) c.append('waiting', appWaitingRow('expired', key, old.what))
+  c.append('waiting', appWaitingRow('open', key, ask, offeredOptions(a)))
   return { text: IN_APP }
 }
 

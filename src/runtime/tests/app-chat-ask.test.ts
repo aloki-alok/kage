@@ -13,12 +13,16 @@ import { threadMeta } from '../thread-meta.ts'
 
 const BOT_DM = 'DBOT'
 
-function session(dir = mkdtempSync(join(tmpdir(), 'kage-app-ask-'))) {
+function session(dir = mkdtempSync(join(tmpdir(), 'kage-app-ask-')), ownerChannel?: string) {
   const ledgers = openLedgers(dir)
   const turn: Task[] = []
+  const posts: string[] = []
+  const bot = new WebClient()
+  bot.chat.postMessage = async a => { posts.push(a.channel); return { ok: true, ts: `9.${posts.length}` } }
   const tools = sessionTools({
+    ...ownerChannel && { ownerChannel: () => ownerChannel },
     title: 'Kage', owner: () => 'UOWNER001', botDm: () => BOT_DM, dir, ledgers,
-    bot: new WebClient(), user: new WebClient(), send: () => true, memory: { own: '/own', owner: '/owner' }, turn: () => turn,
+    bot, user: new WebClient(), send: () => true, memory: { own: '/own', owner: '/owner' }, turn: () => turn,
   })
   const typed = (chat: string): Task => ({
     type: 'task', content: 'From the owner, typed in the Kage app: hi', fromOwner: true,
@@ -32,12 +36,24 @@ function session(dir = mkdtempSync(join(tmpdir(), 'kage-app-ask-'))) {
     turn.splice(0, turn.length, task)
     tools.onTask(task)
   }
+  const turnOnly = (chat: string) => {
+    turn.splice(0, turn.length, typed(chat))
+    tools.onTask(typed(chat))
+  }
+  const slackSays = (channel: string, thread_ts: string) => {
+    const task: Task = { ...typed('unused'), meta: { channel, thread_ts, place: '#ops', permalink: '' }, origin: { channel, ts: '1.000001' } }
+    const answered = answeredAsk(task, ledgers.text('waiting'), BOT_DM)
+    if (answered) ledgers.add('waiting', ['answered', answered, '', ''])
+    turn.splice(0, turn.length, task)
+    tools.onTask(task)
+  }
+  const askInDm = (question: string) => reply({ channel: BOT_DM, thread_ts: '', private: true, text: question, waiting: question, waiting_on: 'owner' })
   const reply = (args: Record<string, unknown>) => tools.tools.find(t => t.name === 'reply')!.run(args)
   const ask = (chat: string, question: string, more: Record<string, unknown> = {}) =>
     reply({ channel: 'mac', thread_ts: chat, text: question, waiting: question, waiting_on: 'owner', ...more })
   const cards = () => waitingRows(ledgers.text('waiting'), () => 'Fix the build')
     .map(({ thread, what, options: offered }) => ({ thread, what, ...offered && { options: offered } }))
-  return { dir, ledgers, say, reply, ask, cards }
+  return { dir, ledgers, say, reply, ask, cards, posts, slackSays, askInDm, turnOnly }
 }
 
 describe('a question Kage asks in an app chat', () => {
@@ -91,6 +107,16 @@ describe('a question Kage asks in an app chat', () => {
     assert.equal(s.ledgers.text('waiting').split('\n').filter(l => l.includes('\topen\t')).length, 1)
     await s.ask('m1', 'Deploy it too?')
     assert.deepEqual(s.cards(), [{ thread: 'mac:m1', what: 'Deploy it too?' }])
+  })
+
+  test('a question from the Slack DM stays when the main app chat asks its own', async () => {
+    const s = session()
+    s.slackSays(BOT_DM, '')
+    await s.askInDm('Pay the invoice?')
+    s.turnOnly('dm')
+    await s.ask('dm', 'Which branch?')
+    await s.ask('dm', 'Deploy it too?')
+    assert.deepEqual(s.cards().map(c => c.what).sort(), ['Deploy it too?', 'Pay the invoice?'])
   })
 
   test('once the owner answered, the chat does not ask for them again that day, as a Slack thread does not', async () => {

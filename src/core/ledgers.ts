@@ -6,7 +6,7 @@ import { tsAfter } from './thread-delta.ts'
 
 export const tsvRow = (cells: (string | undefined)[]) => cells.map(c => (c ?? '').replace(/[\t\r\n]+/g, ' ')).join('\t') + '\n'
 
-type Waiting = { when: string; thread: string; link: string; what: string; kind?: string; reach?: string; who?: string; would?: string; draft?: string; like?: string; options?: string[] }
+type Waiting = { when: string; thread: string; link: string; what: string; kind?: string; reach?: string; who?: string; would?: string; draft?: string; like?: string; options?: string[]; app?: true }
 
 export function optionsOf(cell: string | undefined): string[] | undefined {
   if (!cell) return undefined
@@ -26,13 +26,17 @@ function closeWaiting(open: Map<string, Waiting[]>, thread: string, what: string
   else open.delete(thread)
 }
 
+export function appWaitingRow(status: 'open' | 'expired', thread: string, what: string, offered?: string[]): string[] {
+  return [status, thread, '', what, '', '', '', '', '', '', offered ? JSON.stringify(offered) : '', 'app']
+}
+
 export function openWaiting(tsv: string): Waiting[] {
   const open = new Map<string, Waiting[]>()
   for (const line of tsv.split('\n')) {
-    const [when = '', status, thread = '', link = '', what = '', kind = '', reach = '', who = '', would = '', draft = '', like = '', offered = ''] = line.split('\t')
+    const [when = '', status, thread = '', link = '', what = '', kind = '', reach = '', who = '', would = '', draft = '', like = '', offered = '', from = ''] = line.split('\t')
     const options = optionsOf(offered)
     if (status === 'answered' || status === 'expired' || status === 'sent') closeWaiting(open, thread, what)
-    else if (status === 'open') open.set(thread, [...(open.get(thread) ?? []), { when, thread, link: link === thread ? '' : link, what, ...kind && { kind, reach, who, would }, ...draft && { draft }, ...draft && like && { like }, ...options && { options } }])
+    else if (status === 'open') open.set(thread, [...(open.get(thread) ?? []), { when, thread, link: link === thread ? '' : link, what, ...kind && { kind, reach, who, would }, ...draft && { draft }, ...draft && like && { like }, ...options && { options }, ...from === 'app' && { app: true as const } }])
   }
   return [...open.values()].flat()
 }
