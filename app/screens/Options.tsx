@@ -7,12 +7,13 @@ import { Switch } from '../design/Switch.tsx';
 import { TextArea, TextField } from '../design/TextField.tsx';
 import { saveOption, startingValue, type OptionRow } from '../hub-client/options.ts';
 import { runKage, type AppReport, type AppRun } from '../hub-client/run.ts';
-import { CHOICE_WORDS } from '../hub-client/option-words.ts';
 import { RunReport } from './RunReport.tsx';
 import styles from './Options.module.css';
 
 type RowProps = { option: OptionRow; onSaved: () => void };
 type Note = { text: string; bad?: boolean; made?: string };
+
+const CHOICE_WORDS: Record<string, string> = { auto: 'Automatic', socket: 'Direct connection', http: 'Web address', telnyx: 'Telnyx', twilio: 'Twilio', teammates: 'Teammates only', true: 'Everyone', false: 'Nobody', haiku: 'Haiku', sonnet: 'Sonnet', opus: 'Opus', fable: 'Fable' };
 
 function useSave(option: OptionRow, onSaved: () => void) {
   const [busy, setBusy] = useState(false), [note, setNote] = useState<Note>();
