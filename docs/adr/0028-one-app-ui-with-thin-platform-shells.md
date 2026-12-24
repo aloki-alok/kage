@@ -1,6 +1,6 @@
 # 0028. The app is one web UI, and each platform adds only a thin shell
 
-Status: Accepted.
+Status: Accepted. Amended by ADR 0033: phones connect through Tailscale.
 
 ## Decision
 
@@ -39,7 +39,7 @@ Over http, a browser sends the session cookie to every port on 127.0.0.1, becaus
 2. Delete `owner.key`, then run `kage start`. Kage makes a new key at start, and a new key closes Kage's own sessions that are still open.
 3. Run `kage app` to open the app with the new key.
 
-Phones cannot reach a hub on a laptop by itself. The contract is plain HTTP plus one event stream, so a relay can carry it later without a change to the app.
+Phones reach the hub through Tailscale (ADR 0033). The contract is plain HTTP plus one event stream, so a relay can carry it later without a change to the app.
 
 ## How it is checked
 
