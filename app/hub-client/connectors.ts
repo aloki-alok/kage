@@ -3,11 +3,11 @@ import { getJson } from './fetch.ts';
 import { sourceOf } from './sidebar.ts';
 import { writeTo } from './write.ts';
 
-export type ConnectorState = 'trouble' | 'off' | 'unset' | 'on';
-export type Can = 'connect' | 'link' | 'disconnect';
+export type ConnectorState = 'trouble' | 'waiting' | 'off' | 'unset' | 'on';
+export type Can = 'connect' | 'link' | 'disconnect' | 'install';
 export type ConnectorView = { name: string; title: string; state: ConnectorState; failed: number; heard?: number; problem?: string; can?: Can; step?: string; keys?: { key: string; label: string }[] };
 
-const ORDER: ConnectorState[] = ['trouble', 'off', 'unset', 'on'];
+const ORDER: ConnectorState[] = ['trouble', 'waiting', 'off', 'unset', 'on'];
 const SAME: Record<string, string> = { meetings: 'meeting' };
 const TITLES: Record<string, string> = { browser: 'Chrome', voice: 'Voice calls', mac: 'Screen', screen: 'Screen' };
 
@@ -25,7 +25,8 @@ function viewOf(name: string, setup: Record<string, unknown> | undefined, health
   const heard = str(health?.lastHeardAt) ? Date.parse(String(health?.lastHeardAt)) : NaN;
   const lastFailure = str(health?.lastFailure) ? String(health?.lastFailure) : undefined;
   const hubTrouble = setup?.state === 'trouble' && str(setup.reason) ? String(setup.reason) : undefined;
-  const set = hubTrouble ? 'trouble' : setup?.state === 'unset' ? 'unset' : setup?.state === 'off' || health?.on === false ? 'off' : 'on';
+  const stopped = health?.on === false && !failed;
+  const set = hubTrouble ? 'trouble' : setup?.state === 'waiting' ? 'waiting' : setup?.state === 'unset' ? 'unset' : setup?.state === 'off' || stopped ? 'off' : 'on';
   const down = health?.bridgeDown === true;
   const state: ConnectorState = set === 'on' && (down || failed > 0) ? 'trouble' : set;
   const problem = state !== 'trouble' ? undefined : hubTrouble ?? lastFailure ?? (down ? 'Its bridge is not answering' : undefined);
@@ -33,7 +34,7 @@ function viewOf(name: string, setup: Record<string, unknown> | undefined, health
     name, title: TITLES[name] ?? sourceOf(name), state, failed,
     ...(!Number.isNaN(heard) && { heard }),
     ...(problem && { problem }),
-    ...(setup?.can === 'connect' || setup?.can === 'link' || setup?.can === 'disconnect' ? { can: setup.can } : {}),
+    ...(setup?.can === 'connect' || setup?.can === 'link' || setup?.can === 'disconnect' || setup?.can === 'install' ? { can: setup.can } : {}),
     ...(typeof setup?.step === 'string' && setup.step.trim() ? { step: setup.step } : {}),
     ...(keyFieldsOf(setup?.keys) ? { keys: keyFieldsOf(setup?.keys)! } : {}),
   };
@@ -60,10 +61,10 @@ const GOOGLE_SOON = "Coming soon. Gmail and Calendar arrive with Kage's own Goog
 
 export type RowEnd = { button: { label: string; action: Can } } | { word: string };
 
-const WORDS: Record<ConnectorState, string> = { trouble: 'Having trouble', off: 'Off', unset: 'Coming soon', on: 'On' };
+const WORDS: Record<ConnectorState, string> = { trouble: 'Having trouble', waiting: 'Not live yet', off: 'Off', unset: 'Not set up', on: 'On' };
 
 export function rowEnd(c: Pick<ConnectorView, 'name' | 'state' | 'can' | 'keys'>): RowEnd {
-  if (c.can) return { button: { label: c.can === 'link' ? 'Link again' : c.can === 'disconnect' ? 'Disconnect' : connectLabel(c.name), action: c.can } };
+  if (c.can) return { button: { label: c.can === 'link' && c.state !== 'unset' ? 'Link again' : c.can === 'disconnect' ? 'Disconnect' : c.can === 'install' ? 'Install on GitHub' : connectLabel(c.name), action: c.can } };
   if (c.keys?.length) return { word: 'Not set up' };
   return { word: stateWord(c.name, c.state, WORDS[c.state]) };
 }
@@ -104,7 +105,7 @@ const ON_WORDS: Record<string, string> = { google: 'Signed in', github: 'Signed 
 export const stateWord = (name: string, state: ConnectorState, said: string) => (name === 'google' && (state === 'off' || state === 'unset') ? 'Coming soon' : state === 'on' && Object.hasOwn(ON_WORDS, name) ? ON_WORDS[name]! : said);
 
 export function connectorNote(name: string, state: ConnectorState): string | undefined {
-  if (name === 'google' && state !== 'on') return GOOGLE_SOON;
+  if (name === 'google' && state !== 'on' && state !== 'waiting') return GOOGLE_SOON;
   if (Object.hasOwn(REACH, name)) return REACH[name]![state === 'on' ? 'on' : 'off'];
   return Object.hasOwn(USES, name) ? USES[name] : undefined;
 }
@@ -154,3 +155,11 @@ export async function disconnectConnector(connector: string): Promise<{ ok: true
   const got = await writeTo('/api/act/disconnect', { connector });
   return got.ok ? { ok: true } : got;
 }
+
+const LOSES: Record<string, string> = {
+  github: 'Kage deletes the keys of its GitHub app, so tags on GitHub stop reaching it. To connect again you set up a new app. The old app stays on GitHub until you delete it there.',
+  google: 'Kage forgets this sign-in, so it can no longer read your mail or calendar, and work that reads them stops. The grant stays in your Google account until you remove it at myaccount.google.com/permissions.',
+  browser: 'Kage forgets this pairing, so it can no longer use your Chrome. The extension stays in Chrome until you remove it there.',
+};
+
+export const disconnectAsk = (c: Pick<ConnectorView, 'name' | 'title'>) => ({ title: `Disconnect ${c.title}?`, lose: LOSES[c.name] ?? `Work that uses ${c.title} stops until you connect it again.` });

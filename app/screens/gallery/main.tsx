@@ -3,8 +3,9 @@ import type { ReactNode } from 'react';
 import '../../design/tokens.css';
 import { TooltipProvider } from '../../design/Tooltip.tsx';
 import { connectorList } from './fixtures.ts';
-import { ConnectorsPage, DownPage, DetailsPage, SettingsPage } from './FormPages.tsx';
+import { ConnectorsPage, DownPage, StoppedPage, DetailsPage, SettingsPage } from './FormPages.tsx';
 import { TalkPage } from './TalkPage.tsx';
+import { PHONE_PAGES } from './PhonePages.tsx';
 import { FirstRunPage, NewChatPage, PalettePage, WhatsappPage } from './OverlayPages.tsx';
 
 const PAGES: Record<string, () => ReactNode> = {
@@ -14,9 +15,8 @@ const PAGES: Record<string, () => ReactNode> = {
   connectors: () => <ConnectorsPage list={connectorList} />,
   'connectors-empty': () => <ConnectorsPage list={[]} />,
   'connectors-failed': () => <ConnectorsPage list="failed" />,
-  'firstrun-hello': () => <FirstRunPage name="hello" />,
   'firstrun-name': () => <FirstRunPage name="name" />,
-  'firstrun-home': () => <FirstRunPage name="home" />,
+  'firstrun-claude': () => <FirstRunPage name="claude" />,
   'firstrun-notify': () => <FirstRunPage name="notify" />,
   'firstrun-connect': () => <FirstRunPage name="connect" />,
   'firstrun-task': () => <FirstRunPage name="task" />,
@@ -29,9 +29,11 @@ const PAGES: Record<string, () => ReactNode> = {
   'details-inbox': () => <DetailsPage kind="inbox" />,
   palette: () => <PalettePage />,
   down: () => <DownPage />,
+  stopped: () => <StoppedPage />,
   talk: () => <TalkPage at="home" />,
   'talk-away': () => <TalkPage at="away" />,
   'talk-settings': () => <TalkPage at="settings" />,
+  ...PHONE_PAGES,
 };
 
 const params = new URLSearchParams(location.search);

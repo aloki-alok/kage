@@ -1,3 +1,5 @@
+import { emojify } from '../text/emoji.ts';
+
 export type Span =
   | { kind: 'text' | 'bold' | 'italic' | 'strike' | 'code'; text: string }
   | { kind: 'link'; text: string; href: string }
@@ -14,32 +16,33 @@ const INLINE = /`([^`\n]+)`|\*\*([^*\n]+)\*\*|\*([^*\s][^*\n]*)\*|(?<![\w])_([^_
 
 const ENTITY: Record<string, string> = { '&lt;': '<', '&gt;': '>', '&amp;': '&' };
 const unescape = (text: string) => text.replace(/&(?:lt|gt|amp);/g, e => ENTITY[e]!);
+const words = (text: string) => emojify(unescape(text));
 
 function spanOf(m: RegExpExecArray): Span {
   if (m[1] !== undefined) return { kind: 'code', text: unescape(m[1]) };
-  if (m[2] !== undefined) return { kind: 'bold', text: unescape(m[2]) };
-  if (m[3] !== undefined) return { kind: 'bold', text: unescape(m[3]) };
-  if (m[4] !== undefined) return { kind: 'italic', text: unescape(m[4]) };
-  if (m[5] !== undefined) return { kind: 'link', text: unescape(m[5]), href: unescape(m[6]!) };
+  if (m[2] !== undefined) return { kind: 'bold', text: words(m[2]) };
+  if (m[3] !== undefined) return { kind: 'bold', text: words(m[3]) };
+  if (m[4] !== undefined) return { kind: 'italic', text: words(m[4]) };
+  if (m[5] !== undefined) return { kind: 'link', text: words(m[5]), href: unescape(m[6]!) };
   if (m[9] !== undefined) return { kind: 'mention', id: m[9] };
-  if (m[10] !== undefined) return { kind: 'text', text: `#${unescape(m[11]!)}` };
-  if (m[12] !== undefined) return { kind: 'link', text: unescape(m[12]), href: unescape(m[12]) };
-  if (m[13] !== undefined) return { kind: 'strike', text: unescape(m[13]) };
+  if (m[10] !== undefined) return { kind: 'text', text: `#${words(m[11]!)}` };
+  if (m[12] !== undefined) return { kind: 'link', text: words(m[12]), href: unescape(m[12]) };
+  if (m[13] !== undefined) return { kind: 'strike', text: words(m[13]) };
   if (m[14] !== undefined) return { kind: 'text', text: `@${m[14]}` };
-  if (m[15] !== undefined) return { kind: 'text', text: unescape(m[15]) };
-  if (m[16] !== undefined) return /^https?:/.test(m[17]!) ? { kind: 'link', text: unescape(m[16]) || unescape(m[17]!), href: unescape(m[17]!) } : { kind: 'image', alt: unescape(m[16]), src: unescape(m[17]!) };
-  return { kind: 'link', text: unescape(m[8] ?? m[7]!), href: unescape(m[7]!) };
+  if (m[15] !== undefined) return { kind: 'text', text: words(m[15]) };
+  if (m[16] !== undefined) return /^https?:/.test(m[17]!) ? { kind: 'link', text: words(m[16]) || words(m[17]!), href: unescape(m[17]!) } : { kind: 'image', alt: words(m[16]), src: unescape(m[17]!) };
+  return { kind: 'link', text: words(m[8] ?? m[7]!), href: unescape(m[7]!) };
 }
 
 export function markdownSpans(text: string): Span[] {
   const out: Span[] = [];
   let at = 0;
   for (const m of text.matchAll(INLINE)) {
-    if (m.index > at) out.push({ kind: 'text', text: unescape(text.slice(at, m.index)) });
+    if (m.index > at) out.push({ kind: 'text', text: words(text.slice(at, m.index)) });
     out.push(spanOf(m));
     at = m.index + m[0].length;
   }
-  if (at < text.length) out.push({ kind: 'text', text: unescape(text.slice(at)) });
+  if (at < text.length) out.push({ kind: 'text', text: words(text.slice(at)) });
   return out;
 }
 

@@ -3,7 +3,7 @@ set -euo pipefail
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENV_FILE="${KAGE_ENV:-$HOME/.config/kage/env}"
 cfg() { KAGE_ENV="$ENV_FILE" node "$DIR/src/cli/config.ts" get "$1" 2>/dev/null || true; }
-NAME="$(cfg name)"; NAME="${NAME:-kage}"
+NAME="${KAGE_SERVICE_NAME:-$(cfg name)}"; NAME="${NAME:-kage}"
 WORK="$(cfg harness.cwd)"; WORK="${WORK:-${KAGE_CWD:-$HOME}}"
 LABEL="dev.kage.hub.$NAME"
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
@@ -12,6 +12,8 @@ UNIT_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/$UNIT"
 GUI="gui/$(id -u)"
 LOG="$(dirname "$ENV_FILE")/hub.log"
 NODE="$(command -v node || true)"
+
+name() { echo "$NAME"; }
 
 kind() {
   case "$(uname -s)" in
@@ -63,25 +65,33 @@ WantedBy=default.target
 EOF
 }
 
+put_whole() {
+  local new="$1.new.$$"
+  if "$3" >"$new" && [[ "$(tail -n 1 "$new")" == "$2" ]] && mv "$new" "$1"; then return 0; fi
+  rm -f "$new"
+  echo "Could not write $1. The disk may have no space left on device." >&2
+  exit 1
+}
+
 on() {
   [[ "$DIR$ENV_FILE$WORK$PATH$NODE" =~ [\'\"\\\&\<\>] ]] && { echo "Move kage, its config folder or harness.cwd, and every PATH folder, to paths without quotes, backslashes, & or angle brackets." >&2; exit 1; }
   [[ -n $NODE ]] || { echo "node is not on PATH." >&2; exit 1; }
   if [[ -n "${TMUX:-}" && "$(tmux display-message -p '#S' 2>/dev/null)" == "$NAME" ]]; then
     echo "Run this from a terminal outside the tmux session $NAME." >&2; exit 1
   fi
-  (cd "$DIR" && { [[ package-lock.json -ot node_modules/.package-lock.json ]] || npm ci --no-audit --no-fund --loglevel=error; }) \
+  (cd "$DIR" && { [[ package-lock.json -ot node_modules/.package-lock.json ]] || { { [ ! -L node_modules ] || rm node_modules; } && npm ci --no-audit --no-fund --loglevel=error; }; }) \
     || { echo "npm ci failed: run it in $DIR and read the error." >&2; exit 1; }
   case "$(kind)" in
     launchd)
       mkdir -p "$(dirname "$PLIST")"
-      plist_text >"$PLIST"
+      put_whole "$PLIST" "</dict></plist>" plist_text
       launchctl bootout "$GUI/$LABEL" 2>/dev/null || true
       for _ in {1..50}; do launchctl print "$GUI/$LABEL" >/dev/null 2>&1 || break; sleep 0.2; done
       launchctl bootstrap "$GUI" "$PLIST"
       echo "On: macOS keeps $NAME running and starts it at login (LaunchAgent $LABEL)." ;;
     systemd)
       mkdir -p "$(dirname "$UNIT_FILE")"
-      unit_text >"$UNIT_FILE"
+      put_whole "$UNIT_FILE" "WantedBy=default.target" unit_text
       systemctl --user daemon-reload
       systemctl --user enable --now "$UNIT" 2>&1 | grep -v '^Created symlink' || true
       echo "On: systemd keeps $NAME running (user unit $UNIT)."
@@ -132,6 +142,6 @@ restart() {
 
 [[ "${BASH_SOURCE[0]}" == "$0" ]] || return 0
 case "${1:-}" in
-  on|off|start|stop|restart|running|installed|stale|kind) "$1" ;;
+  on|off|start|stop|restart|running|installed|stale|kind|name) "$1" ;;
   *) echo "Usage: kage service on | off" >&2; exit 2 ;;
 esac

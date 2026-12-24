@@ -132,6 +132,21 @@ test('a delivery stored but never handled, because the hub died, runs on the nex
     assert.deepEqual(t.store.unhandled(0), [])
   } finally { t.gh.close() }
 })
+test('a closed connector stops reading the events GitHub could not deliver', async ctx => {
+  ctx.mock.timers.enable({ apis: ['setInterval'] })
+  const settled = () => new Promise(r => setImmediate(r))
+  let reads = 0
+  const t = await setup(0, 100, openStore(':memory:'), 0, undefined, undefined, { since: async () => { reads++; return [] }, payload: async () => ({}) })
+  try {
+    await settled()
+    ctx.mock.timers.tick(60_000)
+    await settled()
+    assert.equal(reads, 1)
+  } finally { t.gh.close() }
+  ctx.mock.timers.tick(180_000)
+  await settled()
+  assert.equal(reads, 1)
+})
 test('an unsigned delivery is refused before anything is stored', async () => {
   const t = await setup()
   try {
@@ -374,6 +389,18 @@ test('the owner tag is remembered across a restart, and a comment that fails tel
     assert.equal(commented.length, 0)
     assert.match(t.told.at(-1)!, /could not post on acme\/app#83/)
   } finally { t.gh.close() }
+})
+
+test('the connector counts where its app is installed, and says nothing until it has listed them', async () => {
+  const t = await setup()
+  try {
+    await t.send(installed('suspend', 41, 'me'), 'installation')
+    assert.equal(t.gh.installations(), 0)
+    await t.send(installed('unsuspend', 41, 'me'), 'installation')
+    assert.equal(t.gh.installations(), 1)
+  } finally { t.gh.close() }
+  const down = await setup(0, 100, openStore(':memory:'), 99)
+  try { assert.equal(down.gh.installations(), undefined) } finally { down.gh.close() }
 })
 
 test('a tag GitHub could not deliver reaches Kage soon after it starts', async () => {

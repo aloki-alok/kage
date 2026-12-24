@@ -4,7 +4,7 @@ import { Sheet } from '../../design/Dialog.tsx';
 import { Shell } from '../../design/Shell.tsx';
 import type { ConnectorView } from '../../hub-client/connectors.ts';
 import type { SideRow } from '../../hub-client/sidebar.ts';
-import { Body } from '../App.tsx';
+import { Body } from '../AppBody.tsx';
 import { ConnectorsView } from '../Connectors.tsx';
 import { DetailsBody, detailsTitle } from '../Details.tsx';
 import { Settings, type Section } from '../Settings.tsx';
@@ -38,6 +38,11 @@ export function DetailsPage({ kind }: { kind: 'chat' | 'job' | 'kagelet' | 'inbo
   const row = kind === 'chat' ? chatRow : kind === 'job' ? jobRow : kind === 'kagelet' ? kageletRow : sidebar.pinned;
   const body = <DetailsBody row={row} entries={kind === 'chat' ? chatEntries : []} whole cards={[]} sidebar={sidebar} needs={sidebar.needs} onOpen={none} onSteps={none} />;
   return <DetailsShell row={kind === 'inbox' ? { ...row, title: 'Kage' } : row}>{body}</DetailsShell>;
+}
+
+export function StoppedPage() {
+  const side = useGallerySide();
+  return <Shell side={side} title="Kage"><Body health={{ kind: 'closed' }} checking={false} onRetry={none} /></Shell>;
 }
 
 export function DownPage() {

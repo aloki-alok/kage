@@ -14,9 +14,6 @@
 .row[data-unread] .title { font-weight: 600; }
 .time[data-working] { font: 400 var(--t-sm)/16px var(--ui); }
 .row[aria-current] { background: var(--accent-wash); }
-.row[data-renaming] { grid-template-areas: "face title title"; align-items: center; }
-.row[data-renaming] > :first-child { grid-area: face; }
-.rename { grid-area: title; min-width: 0; height: 32px; padding: 0 var(--s-2); border: 0; border-radius: var(--r-sm); background: var(--bg); color: var(--text); font: 400 var(--t-chat) var(--ui); box-shadow: inset 0 0 0 1px var(--ring); outline: none; }
 .row:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
@@ -29,12 +26,27 @@
 .tile:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .mark { position: relative; display: block; }
 .word { font: 400 22px/16px var(--dep); font-synthesis: none; white-space: nowrap; max-width: 100%; text-box: trim-both cap alphabetic; }
+.word[data-long] { font-size: 11px; }
 .count {
   position: absolute; top: -4px; right: -4px; min-width: 18px; height: 18px; padding: 0 var(--s-1); border-radius: var(--r-full);
   display: grid; place-items: center; background: var(--orange-badge); color: var(--on-orange); font: 400 11px/16px var(--dep);
   font-variant-numeric: tabular-nums; box-shadow: 0 0 0 2px var(--side);
 }
 .tile[aria-current] .count { box-shadow: 0 0 0 2px var(--side); }
+
+.nudge { display: grid; grid-template-rows: minmax(0, 0fr); opacity: 0; transition: grid-template-rows 280ms var(--spring), opacity 150ms var(--ease); }
+.nudge[data-open] { grid-template-rows: minmax(0, 1fr); opacity: 1; }
+.nudgeClip { min-height: 0; overflow: hidden; }
+.nudgeCard { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--s-3); row-gap: var(--s-3); margin: var(--s-1) 0 var(--s-2); padding: var(--s-3); border-radius: var(--r-md); background: var(--fill); transform: scale(0.8); transform-origin: calc(100% - 58px) 100%; transition: transform 280ms var(--spring); }
+.nudge[data-open] .nudgeCard { transform: none; }
+.nudgeMark { display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--r-sm); background: var(--fill-strong); color: var(--orange-text); }
+.nudgeText b { font: 600 var(--t-body)/20px var(--ui); color: var(--text); }
+.nudgeText p { font: 400 var(--t-sm)/18px var(--ui); color: var(--text-2); text-wrap: pretty; }
+.nudgeActs { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: var(--s-2); }
+.phoneIcon { display: grid; animation: arrive 200ms var(--spring) 80ms backwards; }
+@keyframes arrive { from { opacity: 0; transform: scale(0.6); } }
+@media (prefers-reduced-motion: reduce) { .nudge { transition: grid-template-rows 0s 150ms, opacity 150ms; } .nudge[data-open] { transition: grid-template-rows 0s, opacity 150ms; } .nudgeCard { transform: none; transition: none; } .phoneIcon { animation: appear 150ms var(--ease) backwards; } }
+@keyframes appear { from { opacity: 0; } }
 
 .owner { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-1) 0 var(--s-1) var(--s-3); }
 .ownerText { flex: 1; min-width: 0; display: grid; }
@@ -45,4 +57,9 @@
 @media (hover: hover) and (pointer: fine) {
   .row:hover:not([aria-current]) { background: var(--fill); }
   .tile:hover:not([aria-current]) { background: color-mix(in oklab, var(--fill-strong) 50%, transparent); color: var(--text); }
+}
+@media (max-width: 719px) and (pointer: coarse), (pointer: coarse) and (max-height: 500px) {
+  .row { min-height: 60px; align-content: center; }
+  .row[data-single] { grid-template-areas: "face title time"; align-items: center; }
+  .row[data-single] .place { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }

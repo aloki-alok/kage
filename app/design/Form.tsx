@@ -1,16 +1,17 @@
 import type { ReactNode } from 'react';
+import { Icon } from './Icon.tsx';
 import styles from './Form.module.css';
 
 export function FormPage({ children }: { children: ReactNode }) {
   return <div className={styles.page}>{children}</div>;
 }
 
-type GroupProps = { title?: string; note?: ReactNode; children: ReactNode };
+type GroupProps = { title?: string; note?: ReactNode; landing?: boolean; children: ReactNode };
 
-export function FormGroup({ title, note, children }: GroupProps) {
+export function FormGroup({ title, note, landing = false, children }: GroupProps) {
   return (
     <section className={styles.section}>
-      {title && <h2 className={styles.title}>{title}</h2>}
+      {title && <h2 className={styles.title} {...(landing && { tabIndex: -1, 'data-landing': true })}>{title}</h2>}
       <div className={styles.group}>{children}</div>
       {note && <p className={styles.note}>{note}</p>}
     </section>
@@ -39,5 +40,14 @@ export function InfoRow({ label, value }: { label: string; value: ReactNode }) {
       <div className={styles.left}><span className={styles.text}><b>{label}</b></span></div>
       <div className={styles.control}>{value}</div>
     </div>
+  );
+}
+
+export function NavRow({ lead, label, children, onSelect }: { lead: ReactNode; label: string; children?: ReactNode; onSelect: () => void }) {
+  return (
+    <button type="button" className={`${styles.row} ${styles.nav}`} onClick={onSelect}>
+      <span className={styles.left}>{lead}<span className={styles.text}><b>{label}</b></span></span>
+      <span className={styles.control}>{children}<Icon name="next" size={14} /></span>
+    </button>
   );
 }

@@ -277,8 +277,8 @@ export function badValue(c: Config): string | undefined {
   const hook = c.tripwires?.hookPort
   if (hook && !(Number.isInteger(hook) && hook >= 1024 && hook <= 65535)) return 'tripwires.hookPort must be 0 (off) or a port from 1024 to 65535'
 }
-export function checkSettings(c: Config, s: Secrets): { name: string; teammates: string[]; trusted: string[]; emails: string[]; apps: string[] } | { error: string } {
-  for (const k of ['user', 'bot', slackTransport({ config: c, secrets: s }) === 'http' ? 'signing' : 'app'] as const) if (!s.slack?.[k]) return { error: `slack.${k} is missing in secrets.json` }
+export function checkSettings(c: Config, s: Secrets, slack: 'required' | 'optional' = 'required'): { name: string; teammates: string[]; trusted: string[]; emails: string[]; apps: string[] } | { error: string } {
+  if (slack === 'required') for (const k of ['user', 'bot', slackTransport({ config: c, secrets: s }) === 'http' ? 'signing' : 'app'] as const) if (!s.slack?.[k]) return { error: `slack.${k} is missing in secrets.json` }
   const bad = badValue(c)
   if (bad) return { error: bad }
   const name = (c.name || 'kage').toLowerCase()

@@ -3,13 +3,16 @@ import { connect } from 'node:net'
 
 export const HUB_GONE: ReadonlySet<string> = new Set(['down', 'silent'])
 
+const down = (unsent: boolean) => Object.assign(new Error('down'), { unsent })
+const RESTARTS_WITHIN_MS = 60_000
+
 export function askSocket<T>(SOCK: string, question: object, timeoutMs = 5000): Promise<T> {
   return new Promise((res, rej) => {
-    if (!existsSync(SOCK)) return rej(new Error('down'))
+    if (!existsSync(SOCK)) return rej(down(true))
     const s = connect(SOCK)
-    let buf = ''
+    let buf = '', reached = false
     s.setTimeout(timeoutMs, () => { s.destroy(); rej(new Error('silent')) })
-    s.on('connect', () => s.write(JSON.stringify(question) + '\n'))
+    s.on('connect', () => (reached = true) && s.write(JSON.stringify(question) + '\n'))
     s.on('data', b => {
       buf += b
       const i = buf.indexOf('\n')
@@ -17,7 +20,25 @@ export function askSocket<T>(SOCK: string, question: object, timeoutMs = 5000): 
       s.destroy()
       try { res(JSON.parse(buf.slice(0, i)) as T) } catch (badLine) { rej(badLine) }
     })
-    s.on('error', () => rej(new Error('down')))
-    s.on('close', () => rej(new Error('down')))
+    s.on('error', () => rej(down(!reached)))
+    s.on('close', () => rej(down(!reached)))
   })
+}
+
+export function throughRestart({ waitMs = 20_000, pauseMs = 500 } = {}) {
+  const answered = new Map<string, number>()
+  return async <T>(sock: string, question: object): Promise<T> => {
+    const until = Date.now() + waitMs
+    for (;;) {
+      try {
+        const answer = await askSocket<T>(sock, question)
+        answered.set(sock, Date.now())
+        return answer
+      } catch (e) {
+        const restarting = (e as { unsent?: boolean }).unsent && Date.now() - (answered.get(sock) ?? -Infinity) < RESTARTS_WITHIN_MS
+        if (!restarting || Date.now() >= until) throw e
+        await new Promise(done => setTimeout(done, pauseMs))
+      }
+    }
+  }
 }

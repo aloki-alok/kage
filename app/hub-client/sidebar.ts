@@ -1,4 +1,5 @@
-import { plainSlack, titleOf } from './titles.ts';
+import { plain, plainSlack, titled } from './titles.ts';
+import { clip, emojify } from '../text/emoji.ts';
 import { MAIN_CHAT, type AppCard } from '../../src/core/app-contract.ts';
 import { ageLabel } from './age-label.ts';
 export type RowMark = 'needs' | 'work' | 'watch' | 'sched' | 'plug' | 'failed' | 'idle' | 'channel' | 'dm' | 'mac' | 'mail' | 'whatsapp' | 'call' | 'siri' | 'meet' | 'code' | 'pause' | 'queued' | 'held';
@@ -8,9 +9,10 @@ export type KageletBrief = {
   kind: 'kagelet'; name: string; state: string; error?: string; cron?: string; after?: string; tools: string[]; lastRun?: number; next?: number;
   costToday: number; avg7: number; summary?: string; needs?: string; why?: string; model?: string;
 };
-export type SideRow = { kind: RowKind; key: string; title: string; sub?: string; place?: string; mark: RowMark; connector?: string; meta: string; opens?: string[]; info?: JobInfo | KageletBrief; pinned?: true; muted?: true; older?: true; draft?: string; like?: string; link?: string; at?: number; preview?: string; replyAt?: number; options?: string[] };
+export type SideRow = { kind: RowKind; key: string; title: string; sub?: string; place?: string; mark: RowMark; connector?: string; meta: string; typed?: string; what?: string; opens?: string[]; info?: JobInfo | KageletBrief; pinned?: true; muted?: true; older?: true; draft?: string; like?: string; link?: string; at?: number; preview?: string; replyAt?: number; options?: string[] };
 export type ChatGroup = { title: string; rows: SideRow[] };
 export type Sidebar = { pinned: SideRow; needs: SideRow[]; chats: ChatGroup[]; known: string[]; jobs: SideRow[]; kagelets: SideRow[]; connectors: SideRow[]; archived: SideRow[] };
+export const nothingListed = (s: Sidebar) => ![s.needs, s.chats, s.jobs, s.kagelets].some(rows => rows.length);
 export const MAIN_ROW: SideRow = { kind: 'main', key: MAIN_CHAT, title: 'Kage', mark: 'idle', meta: '', opens: [MAIN_CHAT] };
 
 type Fields = Record<string, unknown>;
@@ -30,18 +32,18 @@ const groupOfRow = (row: SideRow, at: number, now: number): ChatGroup['title'] =
 
 function chatGroups(rows: Fields[], now: number): ChatGroup[] {
   const chats = rows.filter(r => num(r.archived) === undefined).flatMap(r => {
-    const key = text(r.key), place = text(r.place), state = text(r.state);
+    const key = text(r.key), place = plainSlack(text(r.place) ?? ''), state = text(r.state);
     const at = typeof r.ageMs === 'number' ? now - r.ageMs : typeof r.lastSeen === 'number' ? r.lastSeen : 0;
     if (!key || !place || !state || isLane(key)) return [];
     const connector = text(r.connector) ?? 'slack', topic = text(r.topic);
-    const title = text(r.title) ?? titleOf(topic, place), named = title !== place;
-    const said = plainSlack(topic ?? '').trim().toLowerCase(), where = place.trim().toLowerCase().replace(/…$/, '');
+    const { title, typed } = titled(text(r.title), topic, place), named = title !== place;
+    const said = plainSlack(topic ?? '').trim().toLowerCase(), where = place.toLowerCase().replace(/…$/, '');
     const echoes = said.startsWith(where) || (connector === 'mac' && said !== '' && where.startsWith(said));
     const sub = named && topic && !echoes ? (connector === 'slack' ? place : `${sourceOf(connector)} · ${place}`) : connector === 'slack' ? undefined : sourceOf(connector);
     const live = LIVE_LABEL[state];
-    const preview = text(r.preview);
+    const preview = plain(r.preview);
     const mark = CHAT_MARKS[state] ?? (r.failed === true ? 'failed' as const : glyphOf(connector, key, place));
-    const row: SideRow = { kind: 'chat', key, title, ...(sub && { sub }), place, mark, connector, meta: live ?? (at ? ageLabel(at, now) : ''), opens: [key], at, ...(preview && { preview }), ...(num(r.replyAt) !== undefined && { replyAt: num(r.replyAt) }), ...(r.pinned === true && { pinned: true as const }), ...(r.muted === true && { muted: true as const }) };
+    const row: SideRow = { kind: 'chat', key, title, ...(typed && { typed }), ...(sub && { sub }), place, mark, connector, meta: live ?? (at ? ageLabel(at, now) : ''), opens: [key], at, ...(preview && { preview }), ...(num(r.replyAt) !== undefined && { replyAt: num(r.replyAt) }), ...(r.pinned === true && { pinned: true as const }), ...(r.muted === true && { muted: true as const }) };
     return [{ at, row }];
   }).sort((a, b) => b.at - a.at);
   const titles: ChatGroup['title'][] = ['Working', 'Today', 'This week', 'Older'];
@@ -50,9 +52,9 @@ function chatGroups(rows: Fields[], now: number): ChatGroup[] {
 
 function archivedChats(rows: Fields[], now: number): SideRow[] {
   return rows.flatMap(r => {
-    const key = text(r.key), place = text(r.place), archived = num(r.archived);
+    const key = text(r.key), place = plainSlack(text(r.place) ?? ''), archived = num(r.archived);
     if (!key || !place || archived === undefined || isLane(key)) return [];
-    return [{ kind: 'chat' as const, key, title: text(r.title) ?? titleOf(text(r.topic), place), place, mark: 'idle' as const, meta: ageLabel(archived, now), opens: [key] }];
+    return [{ kind: 'chat' as const, key, ...titled(text(r.title), text(r.topic), place), place, mark: 'idle' as const, meta: ageLabel(archived, now), opens: [key] }];
   });
 }
 
@@ -70,14 +72,14 @@ function jobInfo(r: Fields, id: string, prompt: string, place: string): JobInfo 
 
 function kageletBrief(r: Fields, name: string, state: string): KageletBrief {
   const result = isFields(r.result) ? r.result : {};
-  const pick = { error: text(r.error), cron: text(r.cron), after: text(r.after), lastRun: num(r.lastRun), next: num(r.next), summary: text(result.summary), needs: text(result.needs), why: text(r.why), model: text(r.model) };
+  const pick = { error: text(r.error), cron: text(r.cron), after: text(r.after), lastRun: num(r.lastRun), next: num(r.next), summary: plain(result.summary), needs: plain(result.needs), why: plain(r.why), model: text(r.model) };
   const kept = Object.fromEntries(Object.entries(pick).filter(([, v]) => v !== undefined && v !== ''));
   return { kind: 'kagelet', name, state, tools: strings(r.tools), costToday: num(r.costToday) ?? 0, avg7: num(r.avg7) ?? 0, ...kept };
 }
 const NAME_MAX = 48;
 
 export function jobName(prompt: string): string {
-  const clause = prompt.replace(/\s*\([^)]*(?:\)|$)\s*/g, ' ').split(/[.:;]\s|[.:;]$/)[0]!.trim();
+  const clause = plainSlack(prompt).replace(/\s*\([^)]*(?:\)|$)\s*/g, ' ').split(/(?<!:[a-z0-9_+-]+)[.:;]\s|[.:;]$/)[0]!.trim();
   if (clause.length <= NAME_MAX) return clause;
   const cut = clause.slice(0, NAME_MAX + 1);
   return `${cut.slice(0, cut.lastIndexOf(' ')).replace(/[,\s]+$/, '')}…`;
@@ -85,21 +87,21 @@ export function jobName(prompt: string): string {
 
 function needsRows(rows: Fields[], now: number): SideRow[] {
   return rows.flatMap(r => {
-    const key = text(r.thread), title = text(r.what), at = Date.parse(text(r.when) ?? ''), place = text(r.place);
-    if (!key || !title || Number.isNaN(at)) return [];
-    const draft = text(r.draft), like = text(r.like), link = text(r.link);
-    const offered = Array.isArray(r.options) ? r.options.filter(text) : [];
+    const key = text(r.thread), what = text(r.what), at = Date.parse(text(r.when) ?? ''), place = plain(r.place);
+    if (!key || !what || Number.isNaN(at)) return [];
+    const title = plainSlack(what), draft = emojify(text(r.draft) ?? ''), like = emojify(text(r.like) ?? ''), link = text(r.link);
+    const offered = Array.isArray(r.options) ? strings(r.options).filter(Boolean).map(emojify) : [];
     const options = offered.length >= 2 && offered.length <= 4 ? offered : undefined;
-    return [{ at, row: { kind: 'needs' as const, key, title, ...(place && { sub: place, place }), mark: 'needs' as const, meta: ageLabel(at, now), opens: [key], at, ...draft && { draft }, ...draft && like && { like }, ...link && { link }, ...options && { options } } }];
+    return [{ at, row: { kind: 'needs' as const, key, title, ...(title !== what && { what }), ...(place && { sub: place, place }), mark: 'needs' as const, meta: ageLabel(at, now), opens: [key], at, ...draft && { draft }, ...draft && like && { like }, ...link && { link }, ...options && { options } } }];
   }).sort((a, b) => b.at - a.at).map(n => n.row).filter((row, i, all) => all.findIndex(r => rowId(r) === rowId(row)) === i);
 }
 
 function jobRows(rows: Fields[]): SideRow[] {
   return rows.flatMap((r): SideRow[] => {
-    const key = text(r.id), prompt = text(r.prompt) ?? '', chat = text(r.key), place = text(r.place) ?? '';
+    const key = text(r.id), prompt = text(r.prompt) ?? '', chat = text(r.key), place = plainSlack(text(r.place) ?? '');
     if (!key) return [];
     const opens = chat ? [chat.includes('#') ? chat : `${chat}#side-job-${key}`, chat] : [];
-    const issue = isFields(r.issue) && text(r.issue.message), info = jobInfo(r, key, prompt, place);
+    const issue = isFields(r.issue) && text(r.issue.message), info = jobInfo(r, key, emojify(prompt), place);
     const mark = info.paused ? 'pause' : issue ? 'failed' : r.running === true ? 'work' : r.trigger ? 'watch' : 'sched';
     if (issue && !info.paused) info.when = issue;
     const sub = [info.paused ? 'paused' : info.when, place].filter(Boolean).join(' · ');
@@ -123,7 +125,7 @@ function connectorRows(rows: Fields[]): SideRow[] {
   return rows.flatMap(r => {
     const key = text(r.name), state = text(r.state);
     if (!key || !state) return [];
-    return [{ kind: 'connector' as const, key, title: sourceOf(key), connector: key, mark: state === 'on' ? ('plug' as const) : ('idle' as const), meta: state === 'unset' ? 'not set up' : state }];
+    return [{ kind: 'connector' as const, key, title: sourceOf(key), connector: key, mark: state === 'on' ? ('plug' as const) : ('idle' as const), meta: state === 'unset' ? 'not set up' : state === 'waiting' ? 'not live yet' : state }];
   });
 }
 
@@ -137,7 +139,7 @@ export function readSidebar(before: Sidebar, answer: unknown, now: number): Side
       const known = rows.flatMap(r => text(r.key) ?? []).filter(k => k !== MAIN_CHAT);
       const others = rows.filter(r => r !== main);
       const apart = before.archived.filter(r => r.kind === 'kagelet');
-      return { ...before, pinned: { ...MAIN_ROW, ...(num(main?.replyAt) !== undefined && { replyAt: num(main?.replyAt) }), ...(text(main?.preview) && { preview: text(main?.preview) }), ...(main?.muted === true && { muted: true as const }), mark: CHAT_MARKS[text(main?.state) ?? ''] ?? (main?.failed === true ? 'failed' : 'idle') }, chats: chatGroups(others, now), known, archived: [...archivedChats(others, now), ...apart] };
+      return { ...before, pinned: { ...MAIN_ROW, ...(num(main?.replyAt) !== undefined && { replyAt: num(main?.replyAt) }), ...(plain(main?.preview) && { preview: plain(main?.preview) }), ...(main?.muted === true && { muted: true as const }), mark: CHAT_MARKS[text(main?.state) ?? ''] ?? (main?.failed === true ? 'failed' : 'idle') }, chats: chatGroups(others, now), known, archived: [...archivedChats(others, now), ...apart] };
     }
     case 'waiting': return rows ? { ...before, needs: needsRows(rows, now) } : before;
     case 'connectors': return rows ? { ...before, connectors: connectorRows(rows) } : before;
@@ -157,7 +159,7 @@ export function seenMark(atEnd: boolean, firstLoad: boolean, maxAt: number, floo
   return mark > 0 ? mark : undefined;
 }
 
-export const rowId = (row: SideRow) => (row.kind === 'needs' ? `needs:${row.key}:${row.title}` : `${row.kind}:${row.key}`);
+export const rowId = (row: SideRow) => (row.kind === 'needs' ? `needs:${row.key}:${row.what ?? row.title}` : `${row.kind}:${row.key}`);
 const MATCHES_SHOWN = 50;
 
 export function matchRows(sidebar: Sidebar, query: string): SideRow[] {
@@ -204,7 +206,9 @@ export function capRows(rows: SideRow[], limit: number, open: string | undefined
   return { shown, hidden: rows.length - shown.length };
 }
 
-export const cardQuestion = (card: Pick<AppCard, 'tool' | 'title'>) => card.title || (card.tool === 'Bash' ? 'Run this command?' : `Let Kage use ${card.tool}?`);
+type Asked = Pick<AppCard, 'tool' | 'title'> & { preview?: string };
+export const isCommand = (card: Asked) => card.tool === 'Bash' && Boolean(card.title) && (card.preview ?? '').trim().startsWith(card.title);
+export const cardQuestion = (card: Asked) => (isCommand(card) ? card.title : emojify(card.title)) || (card.tool === 'Bash' ? 'Run this command?' : `Let Kage use ${card.tool}?`);
 
 const DM_ASK = /^D[A-Z0-9]+:$/;
 const holds = (row: SideRow, key: string) => row.key === key || (row.opens?.includes(key) ?? false) || (row.kind === 'main' && DM_ASK.test(key));
@@ -216,7 +220,7 @@ export type Wait = { id: string; kind: 'question' | 'card'; key: string; headlin
 export function waitsOf(s: Sidebar, needs: readonly SideRow[], cards: readonly AppCard[]): Wait[] {
   const rows = [s.pinned, ...s.chats.flatMap(g => g.rows), ...s.jobs, ...s.kagelets];
   const home = (key: string) => rows.find(r => holds(r, key));
-  const questions: Wait[] = needs.map(n => ({ id: `q:${n.key}:${n.at ?? 0}:${n.title}`, kind: 'question', key: n.key, headline: n.title, ...(n.place ?? n.sub) && { place: n.place ?? n.sub }, at: n.at ?? 0, ...n.draft && { draft: n.draft }, ...n.like && { like: n.like }, ...n.link && { link: n.link }, ...n.options && { options: n.options }, need: n, ...home(n.key) && { row: home(n.key) } }));
+  const questions: Wait[] = needs.map(n => ({ id: `q:${n.key}:${n.at ?? 0}:${n.what ?? n.title}`, kind: 'question', key: n.key, headline: n.title, ...(n.place ?? n.sub) && { place: n.place ?? n.sub }, at: n.at ?? 0, ...n.draft && { draft: n.draft }, ...n.like && { like: n.like }, ...n.link && { link: n.link }, ...n.options && { options: n.options }, need: n, ...home(n.key) && { row: home(n.key) } }));
   const approvals: Wait[] = cards.map(c => ({ id: `c:${c.id}`, kind: 'card', key: c.key, headline: cardQuestion(c), ...c.place && { place: c.place }, at: c.at, card: c, ...home(c.key) && { row: home(c.key) } }));
   return [...questions, ...approvals].sort((a, b) => a.at - b.at);
 }
@@ -262,7 +266,7 @@ export function waitingSidebar(s: Sidebar, cards: readonly AppCard[], now: numbe
   for (const g of s.chats) for (const row of g.rows) {
     const list = byRow.get(row);
     if (list) waiting.push({ row: waitedRow(row, list), at: Math.min(...list.map(h => h.at)) });
-    else threads.push(busy(row) ? { ...row, sub: undefined } : { ...row, ...(row.preview && { sub: row.preview.slice(0, 56) }) });
+    else threads.push(busy(row) ? { ...row, sub: undefined } : { ...row, ...(row.preview && { sub: clip(row.preview, 56) }) });
   }
   for (const row of [...s.jobs, ...s.kagelets]) {
     const list = byRow.get(row);

@@ -37,6 +37,8 @@
     padding: 5px 14px;
   }
   button:active { background: var(--fill-strong); transform: scale(0.97); transition: transform 100ms ease-out; }
+  #actions:not([hidden]) { display: flex; gap: 8px; }
+  textarea { position: fixed; opacity: 0; -webkit-user-select: text; user-select: text; }
   [hidden] { display: none; }
   @media (prefers-reduced-motion: no-preference) {
     #starting { animation: breathe 2.4s ease-in-out infinite; }
@@ -52,15 +54,39 @@
   </picture>
   <p id="starting" role="status">Starting Kage</p>
   <p id="reason" role="alert" hidden></p>
-  <button id="again" type="button" hidden onclick="location.reload()">Try again</button>
+  <div id="actions" hidden>
+    <button type="button" onclick="location.reload()">Try again</button>
+    <button id="use" type="button" hidden onclick="useThisApp()">Use this app</button>
+    <button id="copy" type="button" hidden onclick="copyDetails()">Copy details</button>
+  </div>
 </main>
 <script>
-  function showFailure(reason) {
+  let details = '';
+  function showStep(step) {
+    document.getElementById('starting').textContent = step;
+  }
+  function copyDetails() {
+    const box = document.createElement('textarea');
+    box.value = details;
+    document.body.append(box);
+    box.select();
+    const copied = document.execCommand('copy');
+    box.remove();
+    document.getElementById('copy').textContent = copied ? 'Copied' : 'Could not copy';
+  }
+  function useThisApp() {
+    location.hash = 'use-this-app';
+    location.reload();
+  }
+  function showFailure(reason, more, choose) {
+    document.getElementById('use').hidden = !choose;
+    details = more || '';
+    document.getElementById('copy').hidden = !details;
     document.getElementById('starting').hidden = true;
     const line = document.getElementById('reason');
     line.textContent = reason || 'Kage could not open.';
     line.hidden = false;
-    document.getElementById('again').hidden = false;
+    document.getElementById('actions').hidden = false;
   }
 </script>
 </body>

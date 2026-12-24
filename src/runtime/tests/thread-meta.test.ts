@@ -5,7 +5,7 @@ import { threadMeta } from '../thread-meta.ts'
 
 const make = () => {
   const store = openStore(':memory:')
-  const meta = threadMeta({ store, known: () => true, end: () => {}, erase: () => {}, live: () => false, kageletsAt: () => [], ownerChat: () => undefined })
+  const meta = threadMeta({ store, ledgers: { text: () => '', add: () => {} }, known: () => true, end: () => {}, erase: () => {}, live: () => false, kageletsAt: () => [], ownerChat: () => undefined })
   return { store, meta }
 }
 

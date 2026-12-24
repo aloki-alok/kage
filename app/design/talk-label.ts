@@ -1,15 +1,14 @@
 import type { TalkPhase } from './TalkBar.tsx';
 
-const LABELS: Record<TalkPhase, string> = {
+const LABELS: Record<Exclude<TalkPhase, 'muted'>, string> = {
   connecting: 'Connecting',
   listening: 'Listening',
   hearing: 'Hearing you',
   thinking: 'Thinking',
   speaking: 'Talking',
-  muted: 'Muted. Kage can’t hear you.',
 };
 
-export function talkLabel(phase: TalkPhase, micOpen: boolean, muted: boolean): string {
-  if (phase !== 'connecting' || !micOpen) return LABELS[phase];
-  return muted ? LABELS.muted : 'Connecting, go ahead';
+export function talkLabel(phase: TalkPhase, micOpen: boolean, muted: boolean, name: string): string {
+  if (phase === 'muted' || (phase === 'connecting' && micOpen && muted)) return `Muted. ${name} can’t hear you.`;
+  return phase === 'connecting' && micOpen ? 'Connecting, go ahead' : LABELS[phase];
 }

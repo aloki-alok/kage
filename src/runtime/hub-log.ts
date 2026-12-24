@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, readFileSync, rmSync, statSync, truncateSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, readFileSync, rmSync, statSync, truncateSync, writeFileSync, lstatSync, unlinkSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 
 export function rotate(log: string, max = 10 * 1024 * 1024) {
@@ -11,8 +11,15 @@ export const packagesStale = (dir: string) => {
   try { return statSync(`${dir}/package-lock.json`).mtimeMs >= statSync(`${dir}/node_modules/.package-lock.json`).mtimeMs } catch { return true }
 }
 
-export const npmCi = (dir: string) =>
+export function unlinkLinkedPackages(dir: string) {
+  const packages = `${dir}/node_modules`
+  if (lstatSync(packages, { throwIfNoEntry: false })?.isSymbolicLink()) unlinkSync(packages)
+}
+
+export function npmCi(dir: string) {
+  unlinkLinkedPackages(dir)
   execFileSync('npm', ['ci', '--no-audit', '--no-fund', '--loglevel=error'], { cwd: dir, stdio: ['ignore', 'inherit', 'inherit'], timeout: 300_000 })
+}
 
 type ExitCause = 'update' | 'settings' | 'restart' | 'crash'
 

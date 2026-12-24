@@ -37,8 +37,8 @@ You need macOS or Linux, Node 22.18 or newer, and [Claude Code](https://code.cla
    ```sh
    curl -fsSL https://raw.githubusercontent.com/aloki-alok/kage/main/install.sh | bash
    ```
-2. Follow the setup. It opens your Slack app with everything filled in. You click **Create** and **Allow**, then paste three tokens into the terminal.
-3. Tag `@kage` in any Slack thread.
+2. Follow the setup. It opens your Slack app with everything filled in. You click **Create** and **Allow**, then paste three tokens into the terminal. To start without Slack, press `s`.
+3. Tag `@kage` in any Slack thread. Without Slack, run `kage app` and write in the main chat.
 
 Or let a coding agent do it. Paste this into Claude Code, and it stops only for the clicks a person has to make:
 

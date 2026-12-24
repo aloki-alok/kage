@@ -1,7 +1,7 @@
 import { createHash, type Hash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
-import { APP_BRIDGE_MARK } from '../core/app-contract.ts'
+import { unlinkLinkedPackages } from './hub-log.ts'
 
 type RunNpm = (args: string[]) => boolean
 type AppBuild = { ready: true } | { failed: string }
@@ -18,15 +18,6 @@ export function codeOf(entry: string): string {
   const hash = createHash('sha256')
   hashClosure(hash, dirname(entry), entry)
   return hash.digest('hex')
-}
-
-export type PortHolder = 'bridge' | 'old bridge' | 'other' | 'nobody'
-
-export function portHolder(ping: string, code: string): PortHolder {
-  let said: unknown
-  try { said = JSON.parse(ping) } catch (e) { if (e instanceof SyntaxError) return 'other'; throw e }
-  if (typeof said !== 'object' || said === null || !('app' in said) || said.app !== APP_BRIDGE_MARK) return 'other'
-  return 'code' in said && said.code === code ? 'bridge' : 'old bridge'
 }
 
 function sourceHash(appDir: string): string {
@@ -55,10 +46,19 @@ function importClosure(entry: string): string[] {
   return [...seen].sort()
 }
 
+export function builtStamp(dist: string): string | undefined {
+  try {
+    return readFileSync(join(dist, BUILT_FROM), 'utf8')
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e
+  }
+}
+
 export function ensureAppBuilt(appDir: string, npm: RunNpm): AppBuild {
   if (!existsSync(join(appDir, 'package.json'))) return { ready: true }
   const want = sourceHash(appDir), stamp = join(appDir, 'dist', BUILT_FROM)
   if (existsSync(stamp) && readFileSync(stamp, 'utf8') === want) return { ready: true }
+  unlinkLinkedPackages(appDir)
   for (const step of [['ci', '--include=dev', '--no-audit', '--no-fund', '--no-update-notifier', '--loglevel=error'], ['run', 'build', '--silent']]) {
     if (!npm(step)) return { failed: `npm ${step.slice(0, 2).join(' ')} failed in ${appDir}` }
   }

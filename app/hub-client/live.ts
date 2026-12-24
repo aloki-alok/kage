@@ -1,4 +1,6 @@
 import { APP_STREAMED } from '../../src/core/app-contract.ts';
+import { buildWatch, pageBusy } from './new-build.ts';
+import { keepStream, type StreamEvents } from './stream-keeper.ts';
 
 function parsed(data: string): unknown {
   try {
@@ -16,13 +18,44 @@ export function troubleOf(answer: unknown): string | undefined {
   return typeof error === 'string' && error ? error : 'Kage could not answer';
 }
 
-export function openLive(onAnswer: (answer: unknown) => void, onTrouble: (why: string) => void): () => void {
+const LOST = 'The live connection to Kage closed';
+const TICK_MS = 1_000;
+const offerBuild = buildWatch({ busy: () => pageBusy(document), reload: () => location.reload() });
+
+export { holdReload, holdReloadWhile } from './new-build.ts';
+
+function connect(onAnswer: (answer: unknown) => void, onTrouble: (why: string) => void, on: StreamEvents) {
   const source = new EventSource('/api/events');
+  source.addEventListener('beat', event => {
+    on.heard();
+    offerBuild((event as MessageEvent<string>).data);
+  });
   for (const question of APP_STREAMED) source.addEventListener(question, event => {
+    on.heard();
     const answer = parsed((event as MessageEvent<string>).data), why = troubleOf(answer);
     if (why) onTrouble(why);
     else onAnswer(answer);
   });
-  source.onerror = () => { if (source.readyState === EventSource.CLOSED) onTrouble('The live connection to Kage closed'); };
-  return () => source.close();
+  source.onerror = () => {
+    if (source.readyState !== EventSource.CLOSED) return;
+    onTrouble(LOST);
+    on.closed();
+  };
+  return { close: () => source.close() };
+}
+
+export function openLive(onAnswer: (answer: unknown) => void, onTrouble: (why: string) => void): () => void {
+  const keeper = keepStream({ now: Date.now, connect: on => connect(onAnswer, onTrouble, on), silent: () => onTrouble(LOST) });
+  const tick = setInterval(keeper.tick, TICK_MS);
+  const back = () => { if (document.visibilityState === 'visible') keeper.wake(); };
+  document.addEventListener('visibilitychange', back);
+  window.addEventListener('online', back);
+  window.addEventListener('pageshow', back);
+  return () => {
+    clearInterval(tick);
+    document.removeEventListener('visibilitychange', back);
+    window.removeEventListener('online', back);
+    window.removeEventListener('pageshow', back);
+    keeper.stop();
+  };
 }

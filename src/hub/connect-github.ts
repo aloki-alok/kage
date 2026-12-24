@@ -14,8 +14,8 @@ type Deps = {
   routeOn: () => void
 }
 
-const NEEDS_ADDRESS = 'GitHub needs a public address for the app, so it can send Kage the tags. 1. In a terminal, run kage tunnel on and allow Funnel when it asks. 2. Press Connect GitHub again.'
-const NEEDS_LOGIN = 'Kage needs your GitHub account name. 1. In a terminal, run gh auth login, or run kage config set connectors.github.login <your GitHub name>. 2. Press Connect GitHub again.'
+const NEEDS_ADDRESS = 'GitHub needs a public address first. In the Settings of GitHub, press Open under Public address, then press Set up GitHub again.'
+const NEEDS_LOGIN = 'Kage needs your GitHub username. Type it in the Settings of GitHub, then press Set up GitHub again.'
 
 export function githubSetup(d: Deps) {
   let open: Promise<Setup> | undefined

@@ -14,9 +14,24 @@ export const APP_STREAMED = ['threads', 'waiting', 'jobs', 'connectors'] as cons
 const APP_QUESTIONS = ['board', 'health', 'spend', ...APP_STREAMED] as const
 export type AppQuestion = (typeof APP_QUESTIONS)[number]
 const APP_ACTIONS = ['tell', 'discuss', 'end', 'start', 'verdict', 'kagelet', 'job', 'thread', 'settings-save', 'profile', 'away', 'connect', 'disconnect', 'whatsapp-link', 'inbox', 'connector-key', 'option-set'] as const
-const APP_RUNS = ['start', 'restart', 'update', 'check', 'tunnel', 'pair-chrome'] as const
+const APP_RUNS = ['start', 'restart', 'update', 'check', 'tunnel', 'pair-chrome', 'tailscale', 'claude-status', 'claude-sign-in', 'claude-sign-in-cancel'] as const
 export type AppRun = (typeof APP_RUNS)[number]
+export type AppFix = { run: AppRun } | { url: string; label: string }
+export type AppProblem = { say: string; tone: 'bad' | 'todo'; fix?: AppFix; details?: string }
+export type AppReport = { ok: boolean; summary: string; fine: string[]; problems: AppProblem[] }
 export type AppAction = (typeof APP_ACTIONS)[number]
+const PHONE_VERBS = ['on', 'off', 'open', 'close', 'allow', 'deny', 'rename', 'remove'] as const
+export type PhoneVerb = (typeof PHONE_VERBS)[number]
+type PhonePairingState = 'closed' | 'too-many-tries' | 'no-phone' | 'waiting' | 'several-waiting' | 'allowed' | 'expired' | 'refused'
+type PhoneAllowed = { kind: 'allowed' | 'expired' | 'too-many-tries' | 'window-closed' | 'not-a-number' } | { kind: 'wrong'; left: number }
+export type PhoneView = {
+  on: boolean; wanted: boolean; address?: string; problem?: string; link?: string
+  reason?: 'route-held' | 'no-tailscale-app' | 'moved'
+  heldPort?: number
+  pairing: { state: PhonePairingState; coming: boolean; triesLeft: number; waiting: { id: string; name: string; login: string; expiresAt: number }[] }
+  phones: { id: string; name: string; addedAt: number; seenAt: number; host?: string }[]
+  answer?: PhoneAllowed
+}
 export const APP_COOKIE = 'kage_app'
 export const APP_BRIDGE_MARK = 'kage-app-bridge'
 export const OPEN_TOKEN_MS = 60_000
@@ -53,12 +68,14 @@ export type AppRoute =
   | { kind: 'notes' }
   | { kind: 'kagelet'; name: string }
   | { kind: 'people' }
+  | { kind: 'facts' }
   | { kind: 'settings' }
   | { kind: 'file'; path: string }
   | { kind: 'saved'; ref: string }
   | { kind: 'oauth'; reply: OAuthReply }
   | { kind: 'upload'; key: string }
   | { kind: 'talk'; step: TalkStep; params: URLSearchParams }
+  | { kind: 'phone'; verb: PhoneVerb | 'look' }
 
 const refuse = (status: 400 | 404 | 405 | 421, why: string): AppRoute => ({ kind: 'refuse', status, why })
 const wrongMethod = refuse(405, 'that method is not allowed here')
@@ -112,6 +129,7 @@ export function actionFields(action: AppAction, body: unknown): Record<string, s
   }
 }
 
+export type ComputerFacts = { freeBytes?: number; totalBytes?: number; upDays?: number }
 export type OAuthReply = { state?: string; code?: string; error?: string }
 export type ChatCursor = { after: number } | { before: number; session?: string } | { tail: string }
 
@@ -140,6 +158,13 @@ function oauthRoute(params: URLSearchParams): AppRoute {
     reply[field] = value
   }
   return { kind: 'oauth', reply }
+}
+
+function phoneRoute(method: string, pathname: string): AppRoute {
+  if (pathname === '/api/phone') return method === 'GET' ? { kind: 'phone', verb: 'look' } : wrongMethod
+  const verb = PHONE_VERBS.find(v => pathname === `/api/phone/${v}`)
+  if (method !== 'POST') return wrongMethod
+  return verb ? { kind: 'phone', verb } : refuse(404, 'the app may not do that')
 }
 
 const SAVED_REF = /^[\w-][\w.-]*\/[\w-][\w. -]*$/
@@ -183,9 +208,11 @@ export function appRoute(method: string, url: string, host: string | undefined, 
   if (pathname === '/api/notes') return get ? { kind: 'notes' } : wrongMethod
   if (pathname === '/api/settings') return get ? { kind: 'settings' } : post ? { kind: 'act', action: 'settings-save' } : wrongMethod
   if (pathname === '/api/people') return get ? { kind: 'people' } : wrongMethod
+  if (pathname === '/api/facts') return get ? { kind: 'facts' } : wrongMethod
   if (pathname === '/api/file') return get ? savedRoute(searchParams.get('ref')) : wrongMethod
   if (pathname === '/api/upload') return !post ? wrongMethod : searchParams.get('key') ? { kind: 'upload', key: searchParams.get('key')! } : refuse(400, 'say which chat the file is for')
   if (pathname === '/api/kagelet') return !get ? wrongMethod : searchParams.get('name') ? { kind: 'kagelet', name: searchParams.get('name')! } : refuse(400, 'say which kagelet')
+  if (pathname === '/api/phone' || pathname.startsWith('/api/phone/')) return phoneRoute(method, pathname)
   if (pathname.startsWith('/api/talk/')) return post ? talkRoute(pathname.slice('/api/talk/'.length), searchParams) : wrongMethod
   if (pathname.startsWith('/api/run/')) {
     const run = APP_RUNS.find(r => r === pathname.slice('/api/run/'.length))

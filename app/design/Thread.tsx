@@ -1,20 +1,32 @@
-import { useRef, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { heightOf, useRoom } from './room.ts';
+import { usePhone } from './phone.ts';
 import { Icon } from './Icon.tsx';
 import type { IconName } from './icons.ts';
 import { AccentIcon, KageAvatar } from './Avatar.tsx';
 import { Button } from './Button.tsx';
+import { useKeptScroll } from './kept-scroll.ts';
 import styles from './Thread.module.css';
 
 export type HeadIcon = IconName | 'kage';
 
-export function ChatHead({ title, icon, sub, onDetails, tools, lead }: { title?: string | undefined; icon?: HeadIcon | undefined; sub?: ReactNode; onDetails?: (() => void) | undefined; tools?: ReactNode; lead?: ReactNode }) {
+function RenameField({ title, onDone }: { title: string; onDone: (typed?: string) => void }) {
+  const [value, setValue] = useState(title);
+  return <input className={styles.rename} aria-label="Chat name" enterKeyHint="done" value={value} autoFocus onFocus={event => event.target.select()} onChange={event => setValue(event.target.value)} onBlur={() => onDone(value)} onKeyDown={event => { if (event.nativeEvent.isComposing) return; if (event.key === 'Enter') onDone(value); if (event.key === 'Escape') onDone(); }} />;
+}
+
+export function DrawerOnly({ children }: { children: ReactNode }) {
+  return <span className={styles.drawerOnly}>{children}</span>;
+}
+
+export function ChatHead({ title, icon, sub, onDetails, tools, lead, onRenamed, editName }: { editName?: string | undefined; onRenamed?: ((typed?: string) => void) | undefined; title?: string | undefined; icon?: HeadIcon | undefined; sub?: ReactNode; onDetails?: (() => void) | undefined; tools?: ReactNode; lead?: ReactNode }) {
+  const phone = usePhone();
   return (
     <header className={styles.head} data-head data-tauri-drag-region>
       <div className={styles.start}>{lead}</div>
       <div className={styles.center}>
-        {title && (onDetails
-          ? <button type="button" className={styles.titleButton} onClick={onDetails} title={title} aria-label={`${title}, open details`}>{icon === 'kage' ? <KageAvatar size={22} /> : icon && <AccentIcon name={icon} />}<span className={styles.title}>{title}</span><Icon name="down" size={14} /></button>
+        {title && (onRenamed ? <RenameField title={editName ?? title} onDone={onRenamed} /> : onDetails
+          ? <button type="button" className={styles.titleButton} onClick={onDetails} title={title} aria-label={`${title}, open details`}>{icon === 'kage' ? <KageAvatar size={22} /> : icon && <AccentIcon name={icon} />}<span className={styles.title}>{title}</span>{!phone && <Icon name="down" size={14} />}</button>
           : <h1 className={styles.title} title={title}>{title}</h1>)}
         {sub && <span className={styles.sub}>{sub}</span>}
       </div>
@@ -23,12 +35,9 @@ export function ChatHead({ title, icon, sub, onDetails, tools, lead }: { title?:
   );
 }
 
-export function DrawerOnly({ children }: { children: ReactNode }) {
-  return <span className={styles.drawerOnly}>{children}</span>;
-}
-
 export function Column({ children, busy = false }: { children: ReactNode; busy?: boolean }) {
-  return <div className={styles.scroller} data-scroller><div className={styles.column} aria-busy={busy || undefined}>{children}</div></div>;
+  const scroller = useKeptScroll('column');
+  return <div ref={scroller} className={styles.scroller} data-scroller data-room><div className={styles.column} aria-busy={busy || undefined}>{children}</div></div>;
 }
 
 export function OwnerTurn({ children }: { children: ReactNode }) {

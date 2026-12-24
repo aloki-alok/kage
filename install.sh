@@ -31,7 +31,7 @@ else
 fi
 
 "$DIR/setup.sh" check >/dev/null || exit 1
-npm_out="$(cd "$DIR" && npm ci --omit=dev --no-audit --no-fund --no-update-notifier --loglevel=error 2>&1)" \
+npm_out="$(cd "$DIR" && { [ ! -L node_modules ] || rm node_modules; } && npm ci --omit=dev --no-audit --no-fund --no-update-notifier --loglevel=error 2>&1)" \
   || die "npm ci failed in $(short "$DIR"):"$'\n'"$npm_out"
 say "Packages" "ready"
 

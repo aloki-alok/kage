@@ -1,6 +1,7 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import { PassThrough } from 'node:stream'
+import { claudeBin } from '../claude-bin.ts'
 import { CLAUDE_MISSING } from '../claude-once.ts'
 import { field, parsed } from './json.ts'
 
@@ -14,7 +15,7 @@ const INTERRUPT_MS = 5_000
 const ARGS = ['-p', '--tools', '', '--strict-mcp-config', '--setting-sources', '', '--no-session-persistence', '--input-format', 'stream-json', '--output-format', 'stream-json', '--include-partial-messages', '--verbose']
 
 function claude(o: Setup, model: string, on: { said: (text: string) => void; done: (trouble: string | undefined, usage: unknown) => void; gone: (why: string) => void }) {
-  const p: ChildProcessWithoutNullStreams = spawn('claude', [...ARGS, '--model', model, '--system-prompt', o.system], { cwd: o.cwd, env: o.env })
+  const p: ChildProcessWithoutNullStreams = spawn(claudeBin(o.env), [...ARGS, '--model', model, '--system-prompt', o.system], { cwd: o.cwd, env: o.env })
   let why = 'Claude stopped. Say that again.', giveUp: ReturnType<typeof setTimeout> | undefined
   const over = () => { clearTimeout(giveUp); on.gone(why) }
   const watch = (ms = o.quietMs ?? QUIET_MS) => {

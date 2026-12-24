@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Icon } from '../design/Icon.tsx';
+import { useName } from '../design/named.ts';
 import { Attachments, Bubble, Markdown, ThreadBefore } from '../design/Chat.tsx';
 import { StepsLine } from '../design/Steps.tsx';
 import { KageTurn, TurnSkeleton } from '../design/Thread.tsx';
@@ -14,7 +15,9 @@ import { useWorkOpen } from './useWorkOpen.ts';
 import { stepRows } from './step-rows.ts';
 import { writePref } from '../host/prefs.ts';
 import styles from './App.module.css';
+import { clip, emojify } from '../text/emoji.ts';
 import { APP_GONE, HUB_DOWN, SIGNED_OUT } from '../hub-client/words.ts';
+import { startAgain } from '../design/still-press.ts';
 
 export const PROBLEMS: Record<NonNullable<ChatState['problem']>['kind'], string> = {
   'signed-out': SIGNED_OUT,
@@ -31,7 +34,7 @@ function Asked({ text, who, files = [], before = [], names, factsOf }: { text: s
     <div className={styles.folded}>
       <ThreadBefore lines={before.map(line => ({ ...line, who: askerName(line.who, names) ?? '' }))} />
       {who && <span className={styles.who}>{who}</span>}
-      {text && <Bubble>{long ? `${text.slice(0, LONG).trimEnd()}…` : text}</Bubble>}
+      {text && <Bubble>{long ? `${clip(text, LONG).trimEnd()}…` : text}</Bubble>}
       {long && <Button tone="quiet" size="small" onClick={() => setAll(true)}>Show the full message</Button>}
       {files.length > 0 && fileViews(files.map(f => attachment(f, factsOf)))}
     </div>
@@ -54,7 +57,7 @@ type Names = (id: string) => string | undefined;
 function Summary({ text, names }: { text: string; names: Names }) {
   return (
     <details className={styles.wake}>
-      <summary><Icon name="next" size={12} /><span>Kage's summary</span></summary>
+      <summary><Icon name="next" size={12} /><span>{`${useName()}'s summary`}</span></summary>
       <div className={`${styles.note} ${styles.summaryBody}`}><Markdown text={text} names={names} /></div>
     </details>
   );
@@ -86,6 +89,11 @@ function Item({ item, open, runLabel, onOpen, names, onContinue, factsOf }: { it
 
 const spoken = (i: ChatItem) => i.kind === 'reply' || i.kind === 'note';
 
+function toEnd(end: Element | null, behavior: ScrollBehavior = 'auto') {
+  startAgain();
+  end?.scrollIntoView({ block: 'end', behavior });
+}
+
 function useStickToEnd(count: number, sent: object | undefined) {
   const end = useRef<HTMLDivElement>(null);
   const atEnd = useRef(true);
@@ -93,6 +101,7 @@ function useStickToEnd(count: number, sent: object | undefined) {
   useEffect(() => {
     const el = end.current;
     if (!el) return;
+    if (el.closest('[data-scroller]')?.hasAttribute('data-kept')) atEnd.current = false;
     const watch = new IntersectionObserver(([seen]) => {
       atEnd.current = seen?.isIntersecting ?? true;
       setAway(!atEnd.current);
@@ -101,15 +110,15 @@ function useStickToEnd(count: number, sent: object | undefined) {
     return () => watch.disconnect();
   }, []);
   useEffect(() => {
-    if (atEnd.current) end.current?.scrollIntoView({ block: 'end' });
+    if (atEnd.current) toEnd(end.current);
   }, [count]);
   useLayoutEffect(() => {
-    if (sent) end.current?.scrollIntoView({ block: 'end' });
+    if (sent) toEnd(end.current);
   }, [sent]);
   useEffect(() => {
     const root = end.current?.closest('[data-scroller]');
     if (!root || typeof ResizeObserver === 'undefined') return;
-    const follow = () => { if (atEnd.current) end.current?.scrollIntoView({ block: 'end' }); };
+    const follow = () => { if (atEnd.current) toEnd(end.current); };
     const observer = new ResizeObserver(follow);
     observer.observe(root);
     if (root.firstElementChild) observer.observe(root.firstElementChild);
@@ -117,7 +126,7 @@ function useStickToEnd(count: number, sent: object | undefined) {
   }, []);
   const jump = useCallback(() => {
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    end.current?.scrollIntoView({ block: 'end', behavior: still ? 'auto' : 'smooth' });
+    toEnd(end.current, still ? 'auto' : 'smooth');
   }, []);
   return { end, away, jump, atEnd };
 }
@@ -134,7 +143,7 @@ function useEarlierOnScroll(state: ChatState & { earlier: () => void }) {
   }, [earlier]);
   useLayoutEffect(() => {
     const box = top.current?.closest('[data-scroller]');
-    if (box && fromBottom.current !== undefined) box.scrollTop = box.scrollHeight - fromBottom.current;
+    if (box && fromBottom.current !== undefined) { startAgain(); box.scrollTop = box.scrollHeight - fromBottom.current; }
     fromBottom.current = undefined;
   }, [from]);
   useEffect(() => { if (!state.loadingEarlier) fromBottom.current = undefined; }, [state.loadingEarlier]);
@@ -148,10 +157,10 @@ function useEarlierOnScroll(state: ChatState & { earlier: () => void }) {
   return { top, load };
 }
 
-type BodyProps = { state: ChatState & { earlier: () => void }; items: ChatItem[]; working: boolean; pending?: { text: string; held?: true }; open?: string | undefined; onOpen: (key: string | undefined) => void; onContinue?: (detail: string) => void; before?: ReactNode; after: ReactNode[]; names: Names; quiet?: string; waiting?: number; seenAt?: number; seenKey?: string; seenFloor?: number; runLabel?: string | undefined };
+type BodyProps = { state: ChatState & { earlier: () => void }; items: ChatItem[]; working: boolean; pending?: { text: string; held?: true; sending?: true }; who?: string; open?: string | undefined; onOpen: (key: string | undefined) => void; onContinue?: (detail: string) => void; before?: ReactNode; after: ReactNode[]; names: Names; quiet?: ReactNode; waiting?: number; seenAt?: number; seenKey?: string; seenFloor?: number; runLabel?: string | undefined };
 
-export function Body({ state, items, working, pending, open, onOpen, onContinue, before, after, names, quiet, waiting = 0, seenAt = 0, seenKey, seenFloor = 0, runLabel }: BodyProps) {
-  const busy = Boolean(state.log) && thinking(items, working, pending && { held: pending.held === true });
+export function Body({ state, items, working, pending, open, onOpen, onContinue, before, after, names, quiet, waiting = 0, seenAt = 0, seenKey, seenFloor = 0, runLabel, who = 'Kage' }: BodyProps) {
+  const busy = Boolean(state.log) && thinking(items, working, pending && !pending.sending ? { held: pending.held === true } : undefined);
   const { end, away, jump, atEnd } = useStickToEnd(items.length + (pending ? 1 : 0) + after.length + (busy ? 1 : 0), pending);
   const earlier = useEarlierOnScroll(state);
   const days = dayDividers(items);
@@ -162,8 +171,8 @@ export function Body({ state, items, working, pending, open, onOpen, onContinue,
   const prevLive = useRef({ n: items.length, waiting });
   useEffect(() => {
     const prev = prevLive.current;
-    if (items.length > prev.n && items.at(-1) && spoken(items.at(-1)!)) setLiveMsg('Kage replied');
-    if (waiting > prev.waiting) setLiveMsg(`Kage needs you. ${waiting} waiting.`);
+    if (items.length > prev.n && items.at(-1) && spoken(items.at(-1)!)) setLiveMsg(`${who} replied`);
+    if (waiting > prev.waiting) setLiveMsg(`${who} needs you. ${waiting} waiting.`);
     prevLive.current = { n: items.length, waiting };
   }, [items.length, waiting]);
   const markedFor = useRef('');
@@ -188,12 +197,12 @@ export function Body({ state, items, working, pending, open, onOpen, onContinue,
           </Fragment>
         );
       })}
-      {state.log && !items.length && !after.length && quiet && <p className={styles.quiet}>{quiet}</p>}
+      {quiet}
       {after}
-      {pending && <div className={styles.pending}><Bubble>{pending.text}{working && <span className={styles.pendingTag}> · waiting to send</span>}</Bubble></div>}
+      {pending && <div className={styles.pending}><Bubble>{emojify(pending.text)}{(pending.sending || working) && <span className={styles.pendingTag}>{pending.sending ? ' · sending' : ' · waiting to send'}</span>}</Bubble></div>}
       {busy && <KageTurn><StepsLine summary="Thinking" state="live" steps={[]} /></KageTurn>}
       {pending?.held && <p className={styles.held}>Waiting. This chat is open in your terminal, so Kage reads this when you close it there.</p>}
-      <div ref={end} className={styles.end} />
+      <div ref={end} className={styles.end} data-follows-end />
       <div className={styles.latestRail} data-shown={away || undefined} aria-hidden={!away}>
         {waiting > 0
           ? <button type="button" className={styles.needsPill} aria-label={`Go to ${waiting} waiting`} tabIndex={away ? 0 : -1} onClick={jump}><Icon name="latest" size={14} /><span>{waiting === 1 ? '1 decision' : `${waiting} decisions`}</span></button>

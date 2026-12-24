@@ -27,7 +27,7 @@ describe('doctor lines', () => {
     assert.deepEqual(scopeLines({ bot: [], user: [] }), [{ kind: 'ok', text: 'the Slack app has every scope' }])
   })
   test('missing scopes: one FAIL line per kind, naming the fix', () => {
-    assert.deepEqual(scopeLines({ bot: [], user: ['mpim:write', 'files:read'] }), [
+    assert.deepEqual(scopeLines({ bot: [], user: ['mpim:write', 'files:read'] }).map(({ kind, text }) => ({ kind, text })), [
       { kind: 'fail', text: 'the Slack app lacks user scopes mpim:write, files:read: run kage slack upgrade' },
     ])
     assert.equal(scopeLines({ bot: ['x'], user: ['y'] }).length, 2)

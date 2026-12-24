@@ -28,6 +28,7 @@ export const fullSettings: SettingsView = {
   gmailWatch: true,
   talk: { on: true, voice: 'aiden', host: 'my-pc', language: '', ...TALK_DEFAULTS },
   signedIn: true,
+  fresh: false,
   facts: [
     { key: 'team', label: 'Team', value: 'Platform, billing and the on-call rotation for the dialer in US East', source: 'From a Slack thread in #eng-platform' },
     { key: 'tz', label: 'Time zone', value: 'Europe/Lisbon', source: 'From your calendar' },
@@ -38,9 +39,9 @@ export const fullSettings: SettingsView = {
   options: galleryOptions,
 };
 
-export const newSettings: SettingsView = { phone: '', homeUnset: true, channel: 'slack', kageName: 'kage', notifications: false, gmailWatch: false, talk: { on: true, voice: 'mac', host: '', language: '', ...TALK_DEFAULTS }, signedIn: null, facts: [], away: { on: false }, waiting: [], options: [] };
+export const newSettings: SettingsView = { phone: '', homeUnset: true, channel: 'slack', kageName: 'kage', notifications: false, gmailWatch: false, talk: { on: true, voice: 'mac', host: '', language: '', ...TALK_DEFAULTS }, signedIn: null, fresh: true, facts: [], away: { on: false }, waiting: [], options: [] };
 
-export const failingRunner: Runner = { state: 'failing', via: 'sdk', since: now - 3 * HOUR, at: now - 4 * MIN, cause: 'auth', fix: 'Claude Code is signed out on this Mac. Run claude in a terminal and sign in again.' };
+export const failingRunner: Runner = { state: 'failing', via: 'sdk', since: now - 3 * HOUR, at: now - 4 * MIN, cause: 'signed-out', fix: 'Claude Code is signed out. Open Settings, then Kage, and press Sign in to Claude. Then send the message again.' };
 export const uncheckedRunner: Runner = { state: 'unchecked', via: 'sdk' };
 
 export const connectorList: ConnectorView[] = [
@@ -50,7 +51,7 @@ export const connectorList: ConnectorView[] = [
   { name: 'sms', title: 'SMS', state: 'off', failed: 0, can: 'connect' },
   { name: 'google', title: 'Google', state: 'on', failed: 0, heard: now - 40 * MIN },
   { name: 'github', title: 'GitHub', state: 'unset', failed: 0, can: 'connect' },
-  { name: 'browser', title: 'Chrome', state: 'unset', failed: 0, can: 'connect' },
+  { name: 'browser', title: 'Chrome', state: 'on', failed: 0, can: 'disconnect' },
   { name: 'linear', title: 'Linear workspace for the platform, billing and dialer teams', state: 'trouble', failed: 3, problem: 'Linear refused the token: it was revoked on Monday.', can: 'connect' },
 ];
 

@@ -52,7 +52,7 @@ export function createApp(o: { login: string; hook: string; org?: string; open: 
           html(res, 200, donePage({ slug: a.slug, url: a.html_url, hook: o.hook, account }))
           finish(undefined, { id: a.id, slug: a.slug, key: a.pem, secret: a.webhook_secret, ownerId: a.owner.id, url: a.html_url })
         })
-        .catch(e => { html(res, 502, failPage({ title: 'GitHub said no', why: (e as Error).message.replace(/ Run kage connector on github again\.$/, '') })); finish(e as Error) })
+        .catch(e => { html(res, 502, failPage({ title: 'GitHub said no', why: (e as Error).message.replace(/,? (?:then |Then )?[Rr]un kage connector on github again\.$/, '.').replace(/\.\.$/, '.') })); finish(e as Error) })
     })
     const timer = setTimeout(() => finish(new Error('No app was created on GitHub in time. Run kage connector on github again.')), o.waitMs ?? 600_000)
     function finish(e: Error | undefined, app?: App) {

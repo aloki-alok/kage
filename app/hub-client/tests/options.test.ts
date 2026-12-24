@@ -26,8 +26,9 @@ test('a save carries one key and value, and a made token comes back once', () =>
   assert.deepEqual(sent, [{ url: '/api/act/option-set', body: JSON.stringify({ key: 'voiceToken', value: true }) }])
 }))
 
-test('a run gives its lines, and one the hub could not do gives them as the reason', async () => {
-  await answering(200, { ok: true, lines: ['Waking up.'] }, async sent => { assert.deepEqual(await runKage('start'), { ok: true, lines: ['Waking up.'] }); assert.equal(sent[0]?.url, '/api/run/start') })
-  await answering(200, { ok: false, lines: ['Tailscale is not installed.'] }, async () => assert.deepEqual(await runKage('tunnel'), { ok: false, lines: ['Tailscale is not installed.'] }))
-  await answering(500, null, async () => assert.equal((await runKage('check')).ok, false))
+test('a run gives its report, keeps only the fixes the app can offer, and says so when the hub could not', async () => {
+  await answering(200, { ok: true, summary: 'Kage is starting.', fine: ['Waking up.'], problems: [] }, async sent => { assert.deepEqual(await runKage('start'), { ok: true, summary: 'Kage is starting.', fine: ['Waking up.'], problems: [] }); assert.equal(sent[0]?.url, '/api/run/start') })
+  const problem = { say: 'Tailscale is not installed.', tone: 'bad', fix: { url: 'https://tailscale.com/download', label: 'Get Tailscale' } }
+  await answering(200, { ok: false, summary: '1 thing needs attention.', fine: [], problems: [problem, { say: 7 }, { say: 'No way out.', tone: 'bad', fix: { url: 'javascript:alert(1)', label: 'x' } }] }, async () => assert.deepEqual((await runKage('tunnel')).problems, [problem, { say: 'No way out.', tone: 'bad' }]))
+  await answering(500, null, async () => assert.deepEqual([(await runKage('check')).ok, (await runKage('check')).summary], [false, 'Kage could not do that. Try again.']))
 })

@@ -2,11 +2,17 @@ import type { ReactNode } from 'react';
 import { Dialog as RadixDialog } from 'radix-ui';
 import { Icon } from './Icon.tsx';
 import { useDialogManners } from './dialog-manners.ts';
+import { BottomSheet } from './BottomSheet.tsx';
+import { usePhone } from './phone.ts';
 import styles from './Dialog.module.css';
 
 type DialogProps = { open?: boolean; onOpenChange?: (open: boolean) => void; trigger?: ReactNode; title: string; description?: string; footer?: ReactNode; children?: ReactNode; side?: 'center' | 'right'; modal?: boolean };
 
-export function Dialog({ open, onOpenChange, trigger, title, description, footer, children, side = 'center', modal = true }: DialogProps) {
+export function Dialog(props: DialogProps) {
+  return usePhone() ? <BottomSheet {...props} /> : <DeskDialog {...props} />;
+}
+
+function DeskDialog({ open, onOpenChange, trigger, title, description, footer, children, side = 'center', modal = true }: DialogProps) {
   const manners = useDialogManners();
   return (
     <RadixDialog.Root {...(open !== undefined && { open })} onOpenChange={onOpenChange} modal={modal}>

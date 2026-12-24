@@ -1,3 +1,3 @@
-.wave { display: flex; align-items: center; gap: 3px; height: 28px; }
-.wave i { width: 3px; height: 26px; border-radius: 2px; background: currentColor; transform: scaleY(calc(0.12 + var(--h, 0) * 0.88)); transition: transform 90ms linear; }
+.wave { display: flex; align-items: center; justify-content: flex-end; gap: 3px; height: 28px; }
+.wave i { flex: none; width: 3px; height: 26px; border-radius: 2px; background: currentColor; transform: scaleY(calc(0.12 + var(--h, 0) * 0.88)); transition: transform 90ms linear; }
 @media (prefers-reduced-motion: reduce) { .wave { display: none; } }

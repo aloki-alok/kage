@@ -33,6 +33,8 @@ function readRunner(raw: unknown): Runner {
   return { state: 'unknown' };
 }
 
+export const isShut = (health: Health | undefined) => health?.kind === 'hub-down' || (health?.kind === 'failed' && health.status === 403);
+
 export function readHealth(status: number, body: unknown): Health {
   if (status === 401) return { kind: 'signed-out' };
   if (status === 503) return { kind: 'hub-down' };

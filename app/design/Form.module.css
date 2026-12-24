@@ -18,3 +18,9 @@
 :global(body):has([data-talk-float]) .page { padding-bottom: 200px; }
 .note { margin: 0 var(--s-4); font: 400 var(--t-sm)/16px var(--ui); color: var(--text-3); }
 @media (max-width: 520px) { .control { text-align: left; } .below { padding-left: 0; } }
+.nav { width: 100%; flex-wrap: nowrap; text-align: left; color: var(--text); transition: background-color 150ms var(--ease); }
+.nav .left { flex-basis: 0; }
+.nav > .control { color: var(--text-3); }
+.nav:active { background: var(--fill-strong); }
+.nav:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+@media (max-width: 719px) and (pointer: coarse), (pointer: coarse) and (max-height: 500px) { .row[data-info] > .left { flex-basis: auto; } }

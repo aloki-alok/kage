@@ -51,6 +51,7 @@ export function restoreHolds(dir: string, d: Dispatcher<ToSession>) {
 type Options = Replies & {
   ownerKey: string
   watched?: () => void
+  note?: (text: string) => void
   failed: (m: ToSession) => void
   schedules: Pick<ReturnType<typeof scheduler>, 'add' | 'remove'>
   callCode?: () => string
@@ -70,7 +71,7 @@ type Options = Replies & {
   orders?: () => AppOrder[]
   waiting?: () => ReturnType<typeof waitingRows>
   jobRows?: () => { jobs: ReturnType<typeof scheduleRows>; kagelets: KageletRow[]; archivedKagelets?: KageletRow[] }
-  connectors?: () => ReturnType<typeof connectorRows>
+  connectors?: () => (Omit<ReturnType<typeof connectorRows>[number], 'name'> & { name: string })[]
   chat?: (key: string, at?: ChatCursor) => ({ session: string } & ChatPage) | { refused: string }
   cards?: () => AppCard[]
   notes?: () => OwnerNote[]
@@ -161,7 +162,7 @@ function command(l: Link, c: Conn, m: Msg) {
     if (m.watching === true) l.o.watched?.()
     return run(l, c, m)
   }
-  log('socket refused', from, type)
+  if (type !== 'board' || m.ownerKey || m.readToken) log('socket refused', from, type)
   GATES[from].refuse(c, type)
 }
 
@@ -286,6 +287,8 @@ function kagelet({ o }: Link, c: Conn, name: string, action: PanelAction) {
 function fromSession({ d, o }: Link, { key }: Conn, m: Msg) {
   if (m.type === 'permission' && typeof m.id === 'string') {
     d.permission(key, m.id)
+  } else if (m.type === 'note' && typeof m.text === 'string') {
+    o.note?.(m.text)
   } else if (isReplyType(m.type) && typeof m.text === 'string') {
     routeReply(key, { type: m.type, text: m.text }, o)
   } else if (m.type === 'schedule') {

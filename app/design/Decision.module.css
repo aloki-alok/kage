@@ -1,5 +1,10 @@
 .stack { min-width: 0; border-radius: var(--r-pop); background: var(--well); overflow: clip; }
 .stack > * + * { box-shadow: 0 -1px 0 var(--hair); }
+.stack > .said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); box-shadow: none; }
+.said + * { box-shadow: none; }
+.choice, .buttons > button, .foot button { position: relative; }
+.choice[data-refused]::after, .buttons > button[data-refused]::after, .foot button[data-refused]::after { content: 'Not sent'; position: absolute; inset: 0; display: grid; place-items: center; border-radius: inherit; background: var(--bg); box-shadow: inset 0 0 0 2px var(--ring); color: var(--text); font: 500 var(--t-sm)/16px var(--ui); }
+.own button[data-refused] { outline: 2px solid var(--ring); outline-offset: 2px; }
 .head { display: flex; align-items: flex-start; gap: var(--s-3); width: 100%; padding: var(--s-3) var(--s-4); }
 .decision[data-open] .head { padding-top: var(--s-4); }
 .words { display: grid; gap: 2px; min-width: 0; flex: 1; }
@@ -31,7 +36,7 @@
 .kept { color: var(--text); white-space: pre-wrap; user-select: text; }
 .decision:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; border-radius: var(--r-pop); }
 .decision:focus:not(:focus-visible) { outline: none; }
-.problem { font: 400 var(--t-body)/20px var(--ui); color: var(--danger-text); }
+.problem { display: block; margin-block: calc(-1 * var(--s-3)); font-style: normal; color: var(--danger-text); }
 .done { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-3) var(--s-4); font: 400 var(--t-body)/20px var(--ui); color: var(--text-2); overflow-wrap: anywhere; }
 .done svg { flex: none; margin: 0 var(--s-2); color: var(--presence-text); }
 .head:focus-visible, .choice:focus-visible, .foot :is(a, button):focus-visible, .own button:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
@@ -46,3 +51,15 @@
 @media (max-width: 519px) { .body { padding-left: var(--s-4); } .own input { font-size: 16px; } }
 @media (pointer: coarse) { .foot :is(a, button) { min-height: 44px; } }
 @media (prefers-reduced-motion: reduce) { .body { transition: opacity 150ms; transform: none; } .choice:active:not(:disabled) { transform: none; } }
+@media (pointer: coarse) { .buttons { row-gap: var(--s-3); } }
+.decision[data-leaving] { overflow: clip; }
+@media (max-width: 719px) and (pointer: coarse), (pointer: coarse) and (max-height: 500px) {
+  .body { padding-left: var(--s-4); }
+  .foot { min-height: 44px; }
+  .buttons { display: grid; gap: var(--s-2); }
+  .buttons > button, .choice, .own { min-height: 48px; }
+  .buttons > button { justify-content: center; font-size: var(--t-body); }
+  .own input { height: 48px; font-size: 16px; }
+}
+@media (max-width: 719px) and (pointer: coarse), (pointer: coarse) and (max-height: 500px) { .foot > span { text-wrap: balance; } }
+@media (max-width: 719px) and (pointer: coarse), (pointer: coarse) and (max-height: 500px) { .words time { white-space: nowrap; } }

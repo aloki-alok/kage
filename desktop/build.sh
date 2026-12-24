@@ -21,6 +21,7 @@ mkdir -p "$STAGE/kage" "$STAGE/node/bin" "$STAGE/ui" "$CACHE"
 cp "$HERE/ui/index.html" "$ROOT/docs/brand/icon-dark.png" "$ROOT/docs/brand/icon-light.png" "$STAGE/ui/"
 
 echo "Building the app page"
+[ ! -L "$ROOT/app/node_modules" ] || rm "$ROOT/app/node_modules"
 npm --prefix "$ROOT/app" ci --no-audit --no-fund --loglevel=error
 npm --prefix "$ROOT/app" run build --silent
 

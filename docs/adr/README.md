@@ -35,8 +35,11 @@ Status, Decision, How it is checked. The Decision states the architecture as it 
 | [0025](0025-a-read-route-is-a-database-login-not-a-filter.md) | A read route is safe because of its database login, and a teammate's yes covers it | Accepted |
 | [0026](0026-a-held-release-tells-the-owner.md) | A soaked commit that fails a release check tells the owner once | Accepted |
 | [0027](0027-a-teammates-step-is-judged-on-what-runs.md) | A teammate's step that reaches prod is judged on what will run | Accepted |
-| [0028](0028-one-app-ui-with-thin-platform-shells.md) | The app is one web UI, and each platform adds only a thin shell | Accepted |
+| [0028](0028-one-app-ui-with-thin-platform-shells.md) | The app is one web UI, and each platform adds only a thin shell | Accepted, amended by 0033 |
 | [0029](0029-the-app-acts-as-the-owner.md) | The app acts as the owner, through a listed set of actions | Accepted |
 | [0030](0030-away-mode-hands-teammates-to-kage.md) | While the owner is away, a teammate's question goes to a real Kage session | Accepted |
 | [0031](0031-kage-carries-on-a-conversation-the-owner-names.md) | Kage carries on a conversation as the owner, in a place the owner names | Accepted |
 | [0032](0032-a-voice-talk-hands-work-to-the-open-chat.md) | A voice talk hands work to the open chat, and only the owner's own words can do it | Accepted |
+| [0033](0033-phones-connect-through-tailscale-to-their-own-listener.md) | Phones connect through Tailscale to a separate listener | Accepted, rules built |
+| [0034](0034-slack-is-one-connector-and-kage-runs-without-it.md) | Slack is one connector, and Kage runs without it | Accepted |
+| [0035](0035-the-mac-app-installs-the-core-outside-itself.md) | The Mac app installs the core outside itself, and never beside a terminal install | Accepted |

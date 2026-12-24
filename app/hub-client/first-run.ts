@@ -1,9 +1,10 @@
+import { NOT_RUNNING } from './words.ts';
 import { act, type ActResult } from './chat.ts';
 import { connectConnector } from './connectors.ts';
-import { e164, saveSetting } from './settings.ts';
+import { saveSetting } from './settings.ts';
 import type { Wrote } from './write.ts';
 
-export type FirstRunProfile = { name: string; channel: 'app' | 'slack'; phone?: string; notifications: boolean };
+export type FirstRunProfile = { name?: string; channel?: 'app' | 'slack'; notifications?: boolean };
 export type FirstRunResult = Wrote;
 
 const done: FirstRunResult = { ok: true };
@@ -25,6 +26,40 @@ export function reviewRequest(connected: string[], selected: string[], drafts: b
   ].join('\n');
 }
 
+export function savedChanges(initial: FirstRunProfile) {
+  let kept = initial;
+  return {
+    patch: ({ name, channel, notifications }: FirstRunProfile): FirstRunProfile => ({
+      ...(name && name !== kept.name && { name }),
+      ...(channel && channel !== kept.channel && { channel }),
+      ...(notifications !== undefined && notifications !== kept.notifications && { notifications }),
+    }),
+    saved(patch: FirstRunProfile) { kept = { ...kept, ...patch }; },
+  };
+}
+
+export function afterSetup(welcome: 'preview' | 'review' | 'setup' | 'closed' | undefined, later: boolean): 'done' | 'resume' | 'forget' | 'ignore' {
+  if (welcome && welcome !== 'setup') return 'ignore';
+  if (!later) return 'done';
+  return welcome ? 'forget' : 'resume';
+}
+
+type Wait = { waitMs?: number; pauseMs?: number; now?: () => number; sleep?: (ms: number) => Promise<unknown> };
+
+const later = (ms: number) => new Promise(done => setTimeout(done, ms));
+
+export async function untilUp<R>(attempt: () => Promise<R>, starting: (got: R) => boolean, { waitMs = 60_000, pauseMs = 1000, now = Date.now, sleep = later }: Wait = {}): Promise<R> {
+  const until = now() + waitMs;
+  let got = await attempt();
+  while (starting(got) && now() < until) {
+    await sleep(pauseMs);
+    got = await attempt();
+  }
+  return got;
+}
+
+export const stillStarting = (got: { ok: boolean; why?: string }) => !got.ok && got.why === NOT_RUNNING;
+
 export const firstRun = {
   start: async (task: string, preview: boolean): Promise<ActResult> => {
     if (preview || !task.trim()) return done;
@@ -33,8 +68,10 @@ export const firstRun = {
     return result;
   },
   save: async (profile: FirstRunProfile, preview: boolean): Promise<FirstRunResult> => {
-    if (preview) return done;
-    const got = await saveSetting({ kageName: profile.name, channel: profile.channel, ...(profile.phone !== undefined && { phone: e164(profile.phone) }), notifications: profile.notifications });
+    const { name, ...rest } = profile;
+    const patch = { ...rest, ...(name !== undefined && { kageName: name }) };
+    if (preview || !Object.keys(patch).length) return done;
+    const got = await saveSetting(patch);
     return got.ok ? done : got;
   },
   connect: async (connector: string, preview: boolean): Promise<FirstRunResult> => {
@@ -45,3 +82,7 @@ export const firstRun = {
     return got.ok ? done : got;
   },
 };
+
+type Chat = { loaded: boolean; messages: number; earlier: boolean; offeredBefore: boolean; sending: boolean };
+
+export const offersFirstJobs = ({ loaded, messages, earlier, offeredBefore, sending }: Chat) => loaded && !messages && !earlier && !offeredBefore && !sending;

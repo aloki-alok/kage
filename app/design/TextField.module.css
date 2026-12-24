@@ -3,3 +3,4 @@
 .field:focus { box-shadow: inset 0 0 0 1.5px var(--text); }
 .field[aria-invalid=true] { box-shadow: inset 0 0 0 1.5px var(--orange); }
 @media (pointer: coarse) { .field { font-size: var(--t-lg); } }
+@media (pointer: coarse) { .field:not([data-multi]) { height: 44px; } }

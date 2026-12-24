@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { focusAfter, nextOpen, tooSoon } from '../decision-open.ts'
+import { focusAfter, nextOpen } from '../decision-open.ts'
 
 const question = (id: string) => ({ id }), approval = (id: string) => ({ id, buttons: true })
 
@@ -30,12 +30,6 @@ test('a permission card does not open under a pointer or focus that is on the ca
   const emptied = nextOpen(nextOpen(undefined, [question('q1')], false), [], false)
   assert.equal(nextOpen(emptied, [approval('c1')], true).id, undefined)
   assert.equal(nextOpen(emptied, [approval('c1')], false).id, 'c1')
-})
-
-test('a pointer click on a permission button that just moved there is ignored, a key press is not', () => {
-  assert.equal(tooSoon(true, 1_000, 1_200), true)
-  assert.equal(tooSoon(true, 1_000, 1_700), false)
-  assert.equal(tooSoon(false, 1_000, 1_001), false)
 })
 
 test('after an answer focus goes to the next card, else the composer, and never leaves another field', () => {

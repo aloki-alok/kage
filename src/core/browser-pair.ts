@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import type { Line } from './doctor.ts'
 
 export const HOST = 'dev.kage.pair'
 
@@ -24,6 +25,17 @@ export function addBrowserLines(f: { names: string[]; ext: string; token: string
     f.revealed ? '2. Drag the highlighted extension folder from the Finder window onto the Extensions page.' : `2. Click Load unpacked, go to ${f.ext.replace(/\/[^/]+\/?$/, '')}, click the extension folder once, then click Select.`,
     ...(f.showToken || !paired ? ['', `Token: ${f.token}`] : []),
     `Sites Kage must never read: run kage config set connectors.browser.block '["bank.example.com","1password.com"]'`,
+  ]
+}
+
+export function appPairLines(f: { names: string[]; ext: string; opened: boolean; revealed: boolean }): Line[] {
+  if (!f.names.length) return [{ kind: 'fail', text: 'no Chromium browser was found to pair', app: { say: 'No Chrome browser was found on this computer. Install Chrome, then press Pair again.', fix: { url: 'https://www.google.com/chrome/', label: 'Get Chrome' } } }]
+  const step = (say: string, text = say): Line => ({ kind: 'note', text, app: { say } })
+  return [
+    { kind: 'ok', text: `Pairing is set up for ${f.names.join(', ')}. There is nothing to paste.` },
+    step(f.opened ? '1. On the Extensions page that just opened, turn on Developer mode.' : "1. In Chrome, open the Extensions page from the Window menu, then turn on Developer mode."),
+    step(f.revealed ? '2. Drag the highlighted extension folder from Finder onto the Extensions page.' : '2. Press Load unpacked and choose the extension folder. Copy details shows where it is.', f.revealed ? undefined : `The extension folder is ${f.ext}`),
+    step('3. If Kage is already on that page, press its reload arrow.'),
   ]
 }
 

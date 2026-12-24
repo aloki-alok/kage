@@ -24,6 +24,8 @@ Each step ends with a check. Go to the next step only when the check passes.
    3. It opens Slack with the app filled in and lists the clicks: **Next** and **Create**, an app-level token with the scope `connections:write`, then **Install App > Install to Workspace > Allow**. If Slack says the app needs approval, a workspace admin approves it once.
    4. They paste the three tokens into one hidden prompt, in any order. Kage then starts and waits for Slack.
 
+   If the person does not want Slack now, they press `s` at step 3. The window then ends with `I am running`, and they talk to Kage with `kage app`. Skip step 4 below.
+
    Check: ask the person to tell you when the window ends with `Connected to Slack. Tag @<name> in any thread to try it.` If it stops on an error, the line names the fix.
 
 3. Prove it works.

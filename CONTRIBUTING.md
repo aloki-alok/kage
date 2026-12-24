@@ -90,6 +90,8 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | `hub.ts` | The hub's entry, run by the service: the log file's size, the boot count and the crash-loop DM, then `src/hub/router.ts`. Node modules only, so a bad pull is still caught. It stays at the root because every install's service runs this path. |
 | `src/hub/router.ts` | The hub, loaded by `hub.ts`: wires connectors, the dispatcher, the runner and the store. Its header names the few rules still in it. |
 | `src/hub/config.ts` | Reads the settings files and makes the Slack clients. Only `src/hub/router.ts`, `plugin/server.ts` and `src/cli/` import it; everything else logs through `src/runtime/log.ts`. |
+| `src/hub/slack-side.ts` | Picks the Slack side once at start: the live connector, or the one from `src/connectors/slack/absent.ts` when Slack is not set up or refuses its tokens. It moves the main chat to the real DM when Slack is added (ADR 0034). |
+| `src/hub/secret-retry.ts` | Runs a failed Slack secret command again, further apart, for about a day. Kage restarts at a quiet moment once every command answers. |
 | `src/hub/connector-key.ts` | Saves a key pasted in the app into `secrets.json`, for the fields `src/core/connect.ts` allows. |
 | `src/hub/option-save.ts` | Saves one setting from the app: a config key, a pasted secret, or a token Kage makes and shows once. It takes only the keys in `src/core/app-options.ts`. |
 | `src/hub/app-hands.ts` | Does an app action for a session over the same socket the app uses, and keeps the orders the app window follows. |
@@ -127,7 +129,7 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | `plugin/turn-end.ts` | The plugin's Stop hook: marks the end of a pane's turn, so `src/runtime/pane-turn.ts` can give the owner's folded-in message its own turn with the owner's tools. |
 | `src/core/` | Pure rules. See the table below. |
 | `src/connectors/` | Where Kage hears from. Each turns a message into a `Task` (`src/core/task.ts`). Who may drive Kage is decided in `src/core/gate.ts`, not here. |
-| `src/connectors/slack/` | The Slack connector, end to end: `connect.ts` (the transport Slack reaches Kage by, the gate's call, tasks and replies), `directory.ts` (names, places and the thread a task quotes), `task-text.ts` (the task's text: who asked, agent notes, trust), `socket.ts` (the Socket Mode link and its restarts), `http.ts` (the same events, slash commands and button presses over HTTP, signed, at `/slack`), `commands.ts` (slash commands), `say.ts` (`kage say`), `afk.ts` (the AFK stand-in's Slack side), `follow.ts` (the Slack side of a conversation Kage carries on for the owner) and `heard.ts` (the one-or-two-word ack). Slack's pure rules stay in `src/core/slack-*.ts`, the session's Slack tools in `src/runtime/tools/slack-tools.ts` and `src/runtime/slack-read-tools.ts`, and `kage slack` in `src/cli/slack.ts`. |
+| `src/connectors/slack/` | The Slack connector, end to end: `connect.ts` (the transport Slack reaches Kage by, the gate's call, tasks and replies), `directory.ts` (names, places and the thread a task quotes), `task-text.ts` (the task's text: who asked, agent notes, trust), `socket.ts` (the Socket Mode link and its restarts), `http.ts` (the same events, slash commands and button presses over HTTP, signed, at `/slack`), `commands.ts` (slash commands), `say.ts` (`kage say`), `pane.ts` (a tmux pane follows the hub: with Slack off, its posts go to the app), `absent.ts` (the same shape when there is no Slack: what is for the owner goes to the app, and every other call is refused), `afk.ts` (the AFK stand-in's Slack side), `follow.ts` (the Slack side of a conversation Kage carries on for the owner) and `heard.ts` (the one-or-two-word ack). Slack's pure rules stay in `src/core/slack-*.ts`, the session's Slack tools in `src/runtime/tools/slack-tools.ts` and `src/runtime/slack-read-tools.ts`, and `kage slack` in `src/cli/slack.ts`. |
 | `src/runtime/` | Where sessions run, and the hub's state. See the table below. |
 | `src/cli/` | The commands behind `kage <command>`. They run from source. `src/cli/config.ts` reads and changes settings for the shell scripts and `kage config set`. `src/cli/doctor/` is `kage doctor`: one file per check group, and `run.ts` prints their lines. |
 | `setup.sh` | The `kage` command: setup steps, start, stop, logs. `doctor` calls `src/cli/doctor/run.ts`. |
@@ -138,7 +140,8 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | `CLAUDE.md` | The one file coding agents read first: setup steps, where the docs are, and the rules for the config folder. |
 | `extension/` | Kage's Chrome extension (#114): plain JS, no build. It polls the hub (`src/connectors/browser.ts`), reads tabs, and acts in them through Chrome's debugger, one action at a time; a major step waits for the owner's yes (src/core/browser-act.ts majorAct). |
 | `app/` | Kage's desktop app: one web UI, its own package (React, Vite), the same on every platform. `tests/structure.test.ts` keeps its parts apart. |
-| `desktop/` | The Mac app window (Tauri, ADR 0028). It carries Kage and its own Node, runs `kage app url`, and shows that signed-in page in a native window. `desktop/build.sh` builds `Kage.app` and the dmg, unsigned for now. |
+| `desktop/` | The Mac app window (Tauri, ADR 0028). It carries Kage and its own Node. With no terminal install, it puts that copy in `Application Support/Kage`, starts it, and shows the signed-in page in a native window (ADR 0035). `desktop/build.sh` builds `Kage.app` and the dmg, unsigned for now. |
+| `app/text/` | Plain text functions that both the design system and `hub-client/` use: Slack emoji names to emoji. They import nothing else. |
 | `app/design/` | The design system: tokens, components and the gallery. It knows nothing of Kage. `contrast.ts` and its test hold every text and mark colour to WCAG AA in light and dark. |
 | `meetbot/` | Kage's meeting bot (#63): its own package, run on any machine with a screen or Xvfb. It drives its own Chromium into a Google Meet and talks to the hub at the meeting webhook (`src/connectors/meeting.ts`). All of Meet's page knowledge is `meetbot/page.js`. |
 | `screen/` | Kage Screen (macOS 15 or later): a small ScreenCaptureKit app that records the screen or takes one picture of it, reads the front window's elements, and acts on the Mac for the `computer_look` and `computer_act` tools (a ref, clicks, keys, typing), drawing Kage's own cursor so the owner sees each step. CI type-checks it on macOS. It runs as its own app, so macOS asks the owner once to allow it, and the hub and its sessions never hold screen access. `src/runtime/screen.ts` builds and drives it. |
@@ -171,6 +174,8 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | `app-hands.ts` | The app actions Kage may do for the owner, what each needs, which wait for a card, and the check that a quote is the owner's own words. |
 | `app-orders.ts` | What Kage may change in the app window: open a chat or page, a chat's color and icon, theme, sounds, speech speed. A later order replaces the same kind, and a window runs each once. |
 | `app-contract.ts` | What the Kage app may ask the bridge (ADR 0028): the default port, the questions it may put to the hub, the cookie and token lifetimes, and the route for each request, with a refusal for any host but this computer. |
+| `app-report.ts` | What a run from the app says: the doctor's lines or a command's output turned into a summary, what is fine, and each problem in plain words with the button or link that fixes it. A line with no app words never shows its command. |
+| `terminal-words.ts` | Whether a string names a terminal command or a file path, so the app never shows one. |
 | `talk-options.ts` | What a voice talk can be set to: the voices, allowed shapes, limits and every default. The app, the hub and the talk read it from here. |
 | `talk.ts` | The pure half of a voice talk in the app: splitting an answer into spoken sentences and tasks, what counts as a result, what the talker is told, and which voice the settings pick. |
 | `registry.ts` | Who is listed besides the owner: people, agents and each agent's owner, as `people` in config.json. |
@@ -214,6 +219,7 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | `slack-scopes.ts` | The bot and user scopes the Slack app needs (the manifest writes them), which a granted list lacks, the doctor's lines, and whether the owner is told of a missing set. `src/runtime/slack-scopes.ts` asks Slack, and `src/cli/slack.ts` is `kage slack upgrade` (it adds the missing scopes to the app's manifest with a configuration token, or prints the lines to paste), and `src/cli/doctor/scopes.ts` is the doctor line. |
 | `slack-manifest.ts` | The Slack app manifest for the chosen transport: Socket Mode with no URL, or HTTP with events and each slash command sent to the public `/slack` route. `src/cli/manifest.ts` writes it for `kage slack app`. |
 | `slack-transport.ts` | How Slack reaches Kage (ADR 0023): Socket Mode or HTTP from `slack.transport`, what `auto` picks (HTTP only with the signing secret and a public route), the Slack route the tunnel opens, and what one HTTP request means (a challenge, an event, a slash command or a button press). `src/connectors/slack/http.ts` is the HTTP receiver. |
+| `slack-setup.ts` | Whether Slack is not set up, ready or half set up, which refusals mean a bad token and not a network fault, and the local ids Kage uses with no Slack. No Slack sender can hold them (ADR 0034). |
 | `slack-files.ts` | Files attached to a Slack task: which the hub downloads (not canvases or quip docs, 25 MB each, 10 per task), the saved name, and the lines that list them in the task text. `src/runtime/slack-files.ts` downloads them with the user token into the thread's files folder. |
 | `ssm.ts` | The one call the SSM relay runs for a session (the arguments aws gives `session-manager-plugin`: operation, region, stream and endpoint hosts), and which session keys may hold a token. |
 | `cron.ts` | Cron expressions, which schedules are due (an `@event` job never is), and reading Claude Code's own cron jobs. |
@@ -233,6 +239,12 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | `commands.ts` | Local slash commands (`connectors.commands`). |
 | `auto-update.ts` | Whether the hub may move its own checkout to origin's `stable` tag, the link to what changed, and `soakGate`: whether a commit ran long enough on the owner's hub to be released. |
 | `release.ts` | The next version and the release notes from merged PR titles. |
+| `phone-actions.ts` | What a paired phone may ask the app for (ADR 0033): every action, field, question, request kind and talk step, refused unless listed. |
+| `phone-devices.ts` | The paired phones: add, check a token, rename, remove, and read the stored list. Only token hashes are kept, and a damaged list lets nobody in. |
+| `phone-knock.ts` | Who may reach the phone listener at all: the owner's own Tailscale login, the exact Host and Origin, never a Funnel request. |
+| `phone-pairing.ts` | Pairing a phone: the window on the computer, the six digit number, Allow, and the one token a phone gets. |
+| `phone-secret.ts` | Hashing and comparing a phone's secret and token, and the shape of the randomness the pairing is given. |
+| `phone-serve.ts` | Whether port 8444 in `tailscale serve status` is free, Kage's own route to the phone listener, someone else's or public, and the two commands that open and close that route (ADR 0033). |
 | `picture-size.ts` | The width and height of a PNG, GIF, JPEG or WebP, read from its first bytes. |
 | `preview.ts` | How an approval shows the call it asks about. |
 | `chat.ts` | One session's transcript as a chat for the app: what was asked, Kage's notes and replies, and each tool step with its full input and its result, every text masked. `maskSecrets` hides known secret values and token shapes. |
@@ -273,6 +285,8 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | `runner-health.ts` | Whether Claude Code really runs for Kage (#838): unchecked until a run, ready after a turn that answered, failing with a cause and its fix after a failed start, a crash or a refused account, and ready again after the next answer. The SDK runner feeds it, and the app reads it from `/api/health`. |
 | `socket-watch.ts` | When to restart the Slack socket by hand, because its own reconnect can stay down. |
 | `app-window.ts` | How `kage app` opens the app: its own Chrome window with no tabs or address bar when Chrome is on the Mac, else the default browser. |
+| `ownership.ts` | Who owns the Kage on this computer: ours, someone else's, unclear or none. The Mac app installs only for ours and none. |
+| `install-plan.ts` | The Mac app's first open: its step names, the one plain sentence for each way it can stop, the disk image and read-only copy test, and reading a service file for the hub it runs. |
 | `board.ts`, `top-layout.ts` | What `kage top` shows: each thread's state and row (`board.ts`), and where its panes go for a terminal size, the list scroll, the state marks and the chart math (`top-layout.ts`). `src/cli/top.ts` reads the hub and the store and takes keys and the mouse, `src/cli/top-feeds.ts` follows each thread's transcript, `src/cli/top-hub.ts` asks the hub for the board over its socket, `src/cli/top-draw.ts` draws the header, the ask banner, the tabbed panes, the charts and the dialogs, and `src/cli/top-screen.ts` is its grid of cells. |
 
 ### src/runtime/
@@ -324,9 +338,27 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | `owner-notes.ts` | Kage's notes to the owner from the last week, newest 200, so the Mac app's pinned Kage chat shows them without Slack. |
 | `thread-list.ts` | The saved sessions and their places, connectors and last activity, newest first, for the socket and `kage thread list`. |
 | `hub-client.ts` | The client end of that socket: one question to the running hub, one answer. Node modules only, because the shell scripts read settings through `src/cli/home.ts`, which imports it. |
-| `app-bridge.ts` | The loopback server behind `kage app` (ADR 0028): it trades a one-time link for a signed session cookie, asks the hub only with the read token, refuses an answer that holds a secret, and serves the built app with a strict content policy. |
+| `app-bridge.ts` | The loopback server behind `kage app` (ADR 0028, and it starts the phone listener of ADR 0033): it trades a one-time link for a signed session cookie, asks the hub only with the read token, refuses an answer that holds a secret, and serves the built app with a strict content policy. |
+| `app-control.ts` | How `kage app` finds its own bridge: the socket in the Kage folder that only this account can write, the port it remembers, and ending a bridge that has no socket (ADR 0028). |
+| `app-answers.ts` | What both listeners answer once a request is let in: chats, files, uploads, actions, the live stream and talk, with each listener's own sign-in, origin, field and refusal rules passed in. |
+| `app-reply.ts` | The plumbing both listeners share: safe headers, JSON that never holds a secret, request time limits and listening on `127.0.0.1` only. |
+| `phone.ts` | The computer's side of phones: turn them on and off through `tailscale serve`, and the signed-in app's pairing, list, rename and remove (ADR 0033). |
+| `phone-door.ts` | The listener for phones: who may knock, the device cookie, the route, what a phone may do, and pairing for a phone with no cookie. Every refusal looks the same. |
+| `phone-book.ts` | The paired phones and the pairing window in the bridge's memory, and each phone's open streams and talk, which end when it is removed. |
+| `phone-switch.ts` | Whether phones are on: what the owner asked for, the port and the route, one step that makes them match, and the words the owner reads (ADR 0033). |
+| `phone-record.ts` | What Kage wrote down about phones: the local port it holds, and the accounts under which a route may still be up (ADR 0033). |
+| `phone-route.ts` | Opens and closes the phone route with Tailscale, including the short, blocking removal when the bridge stops. |
+| `phone-world.ts` | Finds Tailscale and asks it about this computer without blocking the bridge, and keeps the answer for a short time. |
+| `phone-words.ts` | Every sentence the phone switch shows the owner. |
+| `phone-store.ts` | `phones.json` (token hashes, mode 0600, written whole) and `phones.on`: what the owner asked for, a route that may be left, and the computer's name. |
 | `app-build.ts` | Builds the app page in `app/dist` when it is missing or was built from other source, so `kage app` works after an install or an update. A copy that carries only the built page (the Mac app) is used as it is. |
 | `app-run.ts` | Runs the few `kage` commands the app has a button for (start, restart, update, check, open the public address, pair Chrome), one at a time. |
+| `core-files.ts` | The core the Mac app puts in `Application Support/Kage`: clone to a temporary name, check against a list of every file, size and right to run, rename, then point `current` at it. |
+| `core-owner.ts` | Reads the facts about this computer (checkout, service files, hub, `current`, settings) for `ownership.ts`. |
+| `service-run.ts` | Runs a core's `service.sh` with that core's Node first on the PATH. |
+| `open-lock.ts` | One open of the Mac app at a time: the second waits for the first and takes its failure. |
+| `desktop-start.ts` | What the Mac app does before it opens the window: leaves a Kage that is not the app's own alone, installs or repairs the core, writes first settings, and turns on or starts the service from `current` (ADR 0035). |
+| `computer-facts.ts` | What the Mac app may say about this computer before any job: free space, disk size and days since the last restart. It opens no files of the owner's. |
 | `app-presence.ts` | Whether an app window is open: the hub notes each question the app's stream marks `watching`, and counts the app present for 30 seconds after the last one. |
 | `app-events.ts` | The app's live stream: while a page is open, it asks the hub each app question once a second with the read token, marks each as `watching`, and sends a page only the answers that changed, as server-sent events. |
 | `talk/index.ts` | A voice talk behind the app's bridge: opens the parts for one chat, streams each turn to the page as lines of JSON, and closes the voice 10 minutes after the last talk. |
@@ -342,8 +374,10 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | `self-update.ts` | The fast-forward behind `kage update` that the hub runs for an owner thread: fetch origin, refuse local changes or commits, merge `--ff-only` origin's `main` or the `stable` tag, and answer with what moved. The caller names no ref. `src/cli/update.ts` asks for it from a session. |
 | `protocol.ts` | The messages on that socket. |
 | `slack-read-tools.ts` | The two Slack read tools the owner's own task gets (`slack_search`, `slack_read`): a Slack task, or an owner-verified voice call, where they load up front so a live call skips tool discovery. |
+| `src/runtime/tools/offered.ts` | Which tools a session gets when there is no Slack: the ones that only work in Slack are left out. |
 | `followed-place.ts` | A place Kage carries on for the owner, as one session sees it: which turn is there, the tools closed there, and the guarded post from the owner's account. |
 | `claude-once.ts` | One isolated `claude -p` answer for the guards and stand-ins (WhatsApp, Slack AFK): no MCP, no settings, nothing saved, run in an empty folder. |
+| `claude-bin.ts` | The one place that finds Claude Code: a `claude` on the PATH, else the program that ships inside the Agent SDK packages. |
 | `claude-login.ts` | Reading the Claude login: a saved token with the day `kage login` saved it (the `claude-token-saved` file, mode 600), or `claude auth status --json` for the owner's own login. |
 | `transcript-tail.ts` | Reading the lines a session transcript gained since the last read (for `kage thread follow` and `kage top`). |
 | `store.ts` | One SQLite file: conversations, their sessions, schedules, trust, the inbox of every message heard, and what connectors keep across a restart (AFK, GitHub and mail threads, each kagelet's `db_read` command and the standing approval of each write tool), and every kagelet message with its delivery state, stored before delivery so a restart replays it. The hub is the only writer of these tables. |

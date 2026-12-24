@@ -16,7 +16,7 @@ function world() {
   copyFileSync(join(REPO, 'setup.sh'), join(dir, 'setup.sh'))
   for (const f of ['manifest.ts', 'config.ts', 'home.ts', 'update.ts', 'voice.ts', 'output.ts', 'setup-flow.ts']) copyFileSync(join(REPO, 'src', 'cli', f), join(dir, 'src', 'cli', f))
   mkdirSync(join(dir, 'src', 'runtime'), { recursive: true })
-  for (const f of ['config-files.ts', 'tailscale.ts', 'hub-client.ts', 'owner-key.ts', 'self-update.ts', 'claude-login.ts', 'terminal-secret.ts']) copyFileSync(join(REPO, 'src', 'runtime', f), join(dir, 'src', 'runtime', f))
+  for (const f of ['config-files.ts', 'tailscale.ts', 'hub-client.ts', 'owner-key.ts', 'self-update.ts', 'claude-login.ts', 'claude-bin.ts', 'slack-scopes.ts', 'terminal-secret.ts']) copyFileSync(join(REPO, 'src', 'runtime', f), join(dir, 'src', 'runtime', f))
   symlinkSync(join(REPO, 'node_modules'), join(dir, 'node_modules'))
   for (const f of readdirSync(join(REPO, 'src', 'core')).filter(f => f.endsWith('.ts'))) cpSync(join(REPO, 'src', 'core', f), join(dir, 'src', 'core', f))
   const env = join(conf, 'env')
@@ -24,7 +24,7 @@ function world() {
 case "$1" in
   installed) [[ -f "${root}/service-on" ]] ;;
   on|start) touch "${root}/service-on"; sleep 30 >/dev/null 2>&1 & pid=$!
-    [[ -n "\${FAKE_NO_CONNECT:-}" ]] || echo "connected 2026-11-14T00:00:00Z pid $pid as @kagetest" > "${conf}/status" ;;
+    [[ -n "\${FAKE_NO_CONNECT:-}" ]] || echo "\${FAKE_STATE:-connected} 2026-11-14T00:00:00Z pid $pid as @kagetest" > "${conf}/status" ;;
   running) [[ -f "${root}/service-on" ]] ;;
   kind) echo none ;;
 esac
@@ -65,6 +65,30 @@ describe('kage setup ends with Kage running and connected, not with a list of st
     assert.equal(r.code, 0, r.out)
     assert.deepEqual(JSON.parse(readFileSync(join(w.conf, 'secrets.json'), 'utf8')).slack, { user: 'xoxp-TEST', bot: 'xoxb-TEST', signing: sig })
     assert.match(r.out, /Connected to Slack\. Tag @kagetest/)
+  })
+  test('s skips Slack: it saves the name, starts Kage and sends the person to the app', async () => {
+    const w = world()
+    const r = await w.run(['setup'], 'kagetest\ns\n', { FAKE_STATE: 'local' })
+    assert.equal(r.code, 0, r.out)
+    assert.match(r.out, /I am running\. Open the app to talk to me: kage app/)
+    assert.equal(JSON.parse(readFileSync(join(w.conf, 'config.json'), 'utf8')).name, 'kagetest')
+    assert.ok(!existsSync(join(w.conf, 'secrets.json')))
+  })
+  test('with Slack already connected, setup stops before the Slack step, so s cannot be pressed', async () => {
+    const w = world()
+    writeFileSync(join(w.conf, 'status'), `connected x pid ${process.pid} as @kage\n`)
+    const r = await w.run(['setup'], 'kagetest\ns\n')
+    assert.equal(r.code, 0, r.out)
+    assert.match(r.out, /Kage is set up and connected to Slack/)
+    assert.doesNotMatch(r.out, /skips Slack/)
+  })
+  test('s with Slack tokens already saved keeps them and says Kage is connected, not that it failed to start', async () => {
+    const w = world()
+    writeFileSync(join(w.conf, 'config.json'), JSON.stringify({ version: 1 }))
+    writeFileSync(join(w.conf, 'secrets.json'), JSON.stringify({ slack: { app: 'xapp-TEST', user: 'xoxp-TEST', bot: 'xoxb-TEST' } }))
+    const r = await w.run(['setup'], 'kagetest\ns\n')
+    assert.equal(r.code, 0, r.out)
+    assert.match(r.out, /I am running, with the Slack you saved before\./)
   })
   test('if Slack does not connect in time, it exits non-zero and points at kage doctor', async () => {
     const w = world()

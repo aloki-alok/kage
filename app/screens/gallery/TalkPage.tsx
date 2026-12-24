@@ -14,6 +14,7 @@ import { Waits } from '../WaitCards.tsx';
 import { useWaits } from '../useWaits.ts';
 import { MAIN_ROW, type SideRow } from '../../hub-client/sidebar.ts';
 import { fullSettings, settingsState, sidebar } from './fixtures.ts';
+import { newTitle } from '../../hub-client/titles.ts';
 import { accentOf, chatIcon, lookMenu } from '../chat-look.ts';
 import type { Talk } from '../useTalk.ts';
 import { SettingsPage } from './FormPages.tsx';
@@ -47,14 +48,15 @@ export function TalkPage({ at }: { at: 'home' | 'away' | 'settings' }) {
   const side = useGallerySide(), [draft, setDraft] = useState(crowd ? LONG : ''), [details, setDetails] = useState(false), [muted, setMuted] = useState(false), [on, setOn] = useState(true), [away, setAway] = useState(at !== 'home');
   const key = away ? other : MAIN_CHAT, [, redraw] = useState(0);
   const icon = chatIcon({ kind: 'chat', key: other, title: other, connector: 'github', mark: 'code', meta: '' });
+  const [named, setNamed] = useState(other), [renaming, setRenaming] = useState(false);
   const since = useRef(Date.now() - 48_000);
   const talk: Talk = { view: on ? { phase: muted ? 'muted' : 'speaking', muted, since: since.current, lines, used: 13_299 } : undefined, why: undefined, key: MAIN_CHAT, place: crowd ? 'Follow up with the carrier about every dropped call since Tuesday' : 'the main chat', start: () => setOn(true), end: () => setOn(false), endFor: none, mute: setMuted, level: () => muted ? 0 : 0.35 + 0.3 * Math.abs(Math.sin(Date.now() / 170)) * Math.abs(Math.cos(Date.now() / 90)) };
-  const { stack } = useWaits({ sidebar, asks: needs, cards: asking, row: MAIN_ROW, chat: MAIN_ROW.key, pendingSent: false, onAdvance: none, onAnswered: none });
-  const { docked, floating } = useTalkDock(talk, { options: <TalkOptions settings={settingsState(fullSettings)} onAll={none} />, name: crowd ? 'Shadow assistant' : 'Kage', chat: at === 'settings' ? undefined : away ? other : MAIN_CHAT, archived: [], mustEnd: false, onBack: () => setAway(false) });
+  const { stack } = useWaits({ sidebar, asks: needs, cards: asking, row: MAIN_ROW, chat: MAIN_ROW.key, pendingSent: false, onAdvance: none });
+  const { docked, floating } = useTalkDock(talk, { phone: false, options: <TalkOptions settings={settingsState(fullSettings)} onAll={none} />, name: crowd ? 'Shadow assistant' : 'Kage', chat: at === 'settings' ? undefined : away ? other : MAIN_CHAT, archived: [], mustEnd: false, onBack: () => setAway(false) });
   if (at === 'settings') return <><SettingsPage kind="full" />{floating}</>;
   return (
     <>
-      <Shell side={side} tools={<Menu items={lookMenu(key, away ? icon : undefined, () => redraw(n => n + 1))} trigger={<IconButton label="More"><Icon name="dots" size={18} /></IconButton>} />} title={away ? other : 'Kage'} accent={accentOf(key)} icon={away ? icon : 'kage'} onDetails={() => setDetails(true)} composer={<>{docked}<Composer value={draft} placeholder="Message Kage" onChange={setDraft} onSend={() => { setDraft(''); setAway(!away); }} onTalk={on ? undefined : talk.start.bind(undefined, MAIN_CHAT, 'the main chat')} /></>}>
+      <Shell side={side} tools={<Menu items={[...lookMenu(key, away ? icon : undefined, () => redraw(n => n + 1)), ...(away ? [{ label: 'Rename', onSelect: () => setRenaming(true) }] : [])]} trigger={<IconButton label="More"><Icon name="dots" size={18} /></IconButton>} />} title={away ? named : 'Kage'} onRenamed={renaming ? typed => { setRenaming(false); setNamed(newTitle(typed ?? '', named) ?? named); } : undefined} accent={accentOf(key)} icon={away ? icon : 'kage'} onDetails={() => setDetails(true)} composer={<>{docked}<Composer value={draft} placeholder="Message Kage" onChange={setDraft} onSend={() => { setDraft(''); setAway(!away); }} onTalk={on ? undefined : talk.start.bind(undefined, MAIN_CHAT, 'the main chat')} /></>}>
         {crowd && Array.from({ length: 12 }, (_, i) => <Prose key={i}><p>Earlier line {i + 1}. The carrier returned errors, and the dialer gives up after one retry.</p></Prose>)}
         <Bubble>Why did so many calls drop on Tuesday afternoon?</Bubble>
         <Prose><p>The carrier returned errors from 13:50 to 15:10, and the dialer gives up after one retry. Raising the retry count to 3 fixes it.</p><p data-last>Want me to open the change?</p></Prose>

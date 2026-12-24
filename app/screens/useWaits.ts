@@ -1,15 +1,26 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { AppCard } from '../../src/core/app-contract.ts';
-import { advanceTo, busyLabel, doneWords, leavesChat, lostDrafts, requestOf, type Choice } from '../hub-client/answer-place.ts';
+import { advanceTo, leavesChat, lostDrafts, waitsHere, type Choice } from '../hub-client/answer-place.ts';
 import { act } from '../hub-client/chat.ts';
 import { rowId, waitRow, waitsOf, type SideRow, type Sidebar, type Wait } from '../hub-client/sidebar.ts';
+import { readPref } from '../host/prefs.ts';
 import { useAnswerDrafts } from './answer-drafts.ts';
+import { createAnswers } from './answers.ts';
 
-const DONE_SHOWN = 2;
-const shown = new Map<string, { question: string; chat: string }>();
+const answers = createAnswers({ act });
+const draftOf = (id: string) => readPref(`kage.answer.${id}`) ?? '';
 
-export type Tried = { busy?: string; problem?: string };
-type Here = { sidebar: Sidebar; asks: readonly SideRow[]; cards: AppCard[]; row: SideRow; chat: string; pendingSent: boolean; onAdvance: (row: SideRow) => void; onAnswered: (id: string) => void };
+type Here = { sidebar: Sidebar; asks: readonly SideRow[]; cards: AppCard[]; row: SideRow; chat: string; pendingSent: boolean; onAdvance: (row: SideRow) => void; phone?: boolean; list?: string };
+
+export function useAnswered(sidebar: Sidebar | undefined, listed: AppCard[] | undefined) {
+  useSyncExternalStore(answers.watch, answers.snapshot);
+  useEffect(() => {
+    if (sidebar && listed) answers.settle(new Set(waitsOf(sidebar, sidebar.needs, listed).map(w => w.id)), draftOf);
+  }, [sidebar?.needs, listed]);
+  const waits = answers.open(sidebar ? waitsOf(sidebar, sidebar.needs, listed ?? []) : []);
+  const kept = new Set<unknown>(waits.map(w => w.need ?? w.card));
+  return { waits, asks: (sidebar?.needs ?? []).filter(n => kept.has(n)), cards: (listed ?? []).filter(c => kept.has(c)) };
+}
 
 function useAdvanced(here: string) {
   const [advanced, setAdvanced] = useState<string>();
@@ -17,28 +28,22 @@ function useAdvanced(here: string) {
   return [advanced === here, setAdvanced] as const;
 }
 
-export function useWaits({ sidebar, asks, cards, row, chat, pendingSent, onAdvance, onAnswered }: Here) {
-  const [answered, setAnswered] = useState<Record<string, { label: string; chat: string }>>({});
-  const [tried, setTried] = useState<Record<string, Tried>>({});
+export function useWaits({ sidebar, asks, cards, row, chat, pendingSent, onAdvance, phone = false, list }: Here) {
+  const entries = useSyncExternalStore(answers.watch, answers.snapshot);
   const drafts = useAnswerDrafts(), here = rowId(row);
   const [replacing, setAdvanced] = useAdvanced(here);
-  const all = waitsOf(sidebar, asks, cards), left = all.filter(w => !answered[w.id]);
+  const all = waitsOf(sidebar, asks, cards), left = answers.open(all);
   const inChat = (w: Wait) => w.key === chat || (w.row !== undefined && rowId(w.row) === here);
-  const mine = row.kind === 'main' ? left : left.filter(inChat);
+  const mine = waitsHere(left, { main: row.kind === 'main', phone, inChat });
   const latest = useRef({ left, inChat, here });
   latest.current = { left, inChat, here };
-  for (const w of mine) shown.set(w.id, { question: w.headline, chat: here });
-  const present = new Set([...all.map(w => w.id), ...Object.keys(answered), ...Object.keys(tried).filter(id => tried[id]?.busy !== undefined)]);
+  answers.see(mine, list ?? here);
+  const present = new Set([...all.map(w => w.id), ...[...entries].flatMap(([id, e]) => (e.state === 'refused' ? [] : [id]))]);
 
   async function onAct(w: Wait, choice: Choice) {
-    setTried(t => ({ ...t, [w.id]: { busy: busyLabel(choice) } }));
-    const { action, fields } = requestOf(w, choice);
-    const r = await act(action, fields);
-    setTried(t => ({ ...t, [w.id]: r.ok ? {} : { problem: r.why } }));
-    if (!r.ok) return;
-    setAnswered(a => ({ ...a, [w.id]: { label: doneWords(w, choice, r), chat } }));
+    const r = await answers.send(w, choice, chat);
+    if (!r?.ok) return;
     drafts.write(w.id, '');
-    if (w.card) onAnswered(w.card.id);
     const now = latest.current;
     if (row.kind === 'main' || r.held || !leavesChat(w, choice) || now.here !== here) return;
     const next = waitRow(advanceTo(now.left, w.id, now.inChat));
@@ -48,7 +53,6 @@ export function useWaits({ sidebar, asks, cards, row, chat, pendingSent, onAdvan
   }
 
   const questions = mine.filter(w => w.kind === 'question');
-  const done = Object.entries(answered).filter(([, d]) => d.chat === chat).map(([id, d]) => ({ id, label: d.label })).slice(-DONE_SHOWN);
   const full = pendingSent && questions.length ? mine.filter(w => w.kind === 'card') : mine;
-  return { mine, questions, stack: { full, done, tried, drafts, onAct, replacing, lost: lostDrafts(shown, here, present, drafts.of) } };
+  return { mine, questions, stack: { full, done: answers.done(chat), tried: answers.tried(), drafts, onAct, replacing, lost: lostDrafts(answers.shown(), list ?? here, present, drafts.of) } };
 }

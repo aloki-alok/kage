@@ -35,7 +35,7 @@ describe('decisions', () => {
       'tools: Node 20.1.0 is too old, Kage needs 22.18+ (macOS: brew upgrade node); Claude Code is missing (https://code.claude.com/docs/en/quickstart)')
   })
   test('no settings is one FAIL that names the folder', () => {
-    assert.deepEqual(text(tokenLines({ hasSettings: false, dir: '/c', mode: undefined, slack: {} })), ['fail:tokens: no settings in /c. Run kage slack app, then kage slack save'])
+    assert.deepEqual(text(tokenLines({ hasSettings: false, dir: '/c', mode: undefined, slack: {} })), ['fail:no settings in /c yet. Open the Kage app, or run kage setup'])
   })
   test('tokens: a loose file mode and a rejected token each fail', () => {
     const ls = tokenLines({ hasSettings: true, dir: '/c', file: '/c/secrets.json', mode: '644', slack: { app: true, user: false, bot: true } })
@@ -64,8 +64,8 @@ describe('decisions', () => {
   test('jev: silent when off, its line when it works, a fail when it exits non-zero', () => {
     assert.equal(jevLine({ status: 0, out: '' }), undefined)
     assert.deepEqual(jevLine({ status: 0, out: 'jevKey accepted' }), { kind: 'ok', text: 'jevKey accepted' })
-    assert.deepEqual(jevLine({ status: 1, out: 'jev: bad' }), { kind: 'fail', text: 'jev: bad' })
-    assert.deepEqual(jevLine({ status: 1, out: '' }), { kind: 'fail', text: 'jev: the check did not run' })
+    assert.equal(render(jevLine({ status: 1, out: 'jev: bad' })!), 'FAIL  jev: bad')
+    assert.equal(render(jevLine({ status: 1, out: '' })!), 'FAIL  jev: the check did not run')
   })
   test('sandbox: sandbox-exec on a Mac, bubblewrap and socat on Linux', () => {
     assert.equal(sandboxLine({ on: false, platform: 'linux', sandboxExec: false, bwrap: false, socat: false }).kind, 'ok', 'off: a missing sandbox blocks nothing')

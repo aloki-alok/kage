@@ -23,7 +23,7 @@ export function requestOf(w: Wait, c: Choice): { action: 'verdict' | 'inbox'; fi
     const label = c.by === 'button' ? c.label : DENY;
     return { action: 'verdict', fields: { id: w.card.id, behavior: label === DENY ? 'deny' : 'allow', always: label === ALWAYS } };
   }
-  const item = { thread: w.key, when: new Date(w.at).toISOString(), what: w.headline };
+  const item = { thread: w.key, when: new Date(w.at).toISOString(), what: w.need?.what ?? w.headline };
   if (c.by === 'dismiss') return { action: 'inbox', fields: { ...item, action: 'skip' } };
   if (sendsDraft(w, c)) return { action: 'inbox', fields: { ...item, action: 'send' } };
   return { action: 'inbox', fields: { ...item, action: 'answer', text: busyLabel(c) } };
@@ -54,3 +54,9 @@ export type Shown = ReadonlyMap<string, { question: string; chat: string }>;
 export function lostDrafts(shown: Shown, chat: string, present: ReadonlySet<string>, textOf: (id: string) => string) {
   return [...shown].flatMap(([id, s]) => (s.chat === chat && !present.has(id) && textOf(id).trim() ? [{ id, question: s.question, text: textOf(id) }] : []));
 }
+
+export function waitsHere(left: readonly Wait[], { main, phone, inChat }: { main: boolean; phone: boolean; inChat: (w: Wait) => boolean }): Wait[] {
+  return main && !phone ? [...left] : left.filter(inChat);
+}
+
+export const askedIn = (headline: string, chat: string | undefined, place: string | undefined) => [chat, place].find(name => name && name !== headline);

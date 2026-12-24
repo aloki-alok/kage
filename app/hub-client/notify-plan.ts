@@ -1,4 +1,6 @@
 import type { Note } from './chat.ts';
+import { plainSlack } from './titles.ts';
+import { clip } from '../text/emoji.ts';
 
 export type NoticeEvent =
   | { kind: 'ask'; key: string; question: string }
@@ -43,7 +45,7 @@ const KIND_SAYS: Record<Note['kind'], string | undefined> = {
   notice: 'Kage posted a notice.',
 };
 
-export const snippet = (value: string) => value.replace(/[*_`]/g, '').replace(/\s+/g, ' ').trim().slice(0, 120);
+export const snippet = (value: string) => clip(plainSlack(value.replace(/\s+/g, ' ')), 120);
 export const noteSays = (note: Note) => reasons.get(note.reason ?? '') ?? KIND_SAYS[note.kind];
 
 const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);

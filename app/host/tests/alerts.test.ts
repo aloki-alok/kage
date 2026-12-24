@@ -80,3 +80,15 @@ test('native setup reads without prompting, requests only on click and checks pe
   assert.equal(await requestTest(), true)
   assert.deepEqual(calls, ['notification_status', 'prompt', 'notification_settings', 'prompt', 'alert'])
 })
+
+test('the test banner speaks as the name the assistant was given', async () => {
+  const { requestTest } = await import('../alerts.ts')
+  const sent: { title: string; body: string }[] = []
+  class Notice {
+    static permission = 'granted'
+    constructor(title: string, o: { body: string }) { sent.push({ title, body: o.body }) }
+  }
+  Object.assign(globalThis, { window: {}, Notification: Notice })
+  await requestTest('sol')
+  assert.deepEqual(sent, [{ title: 'Test from sol', body: 'sol tells you like this when it needs you.' }])
+})

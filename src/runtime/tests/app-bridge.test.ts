@@ -1,6 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { writeFileSync } from 'node:fs'
 import { request } from 'node:http'
+import { join } from 'node:path'
 import { appToken, readToken } from '../owner-key.ts'
 import { KEY, call, setup, type Reply } from './app-bridge-setup.ts'
 
@@ -292,6 +294,26 @@ test('a hub answer that holds a secret reaches the event stream as an error, nev
   const text = await live.until(s => s.includes('event: connectors'))
   assert.match(text, /event: threads\ndata: \{"type":"threads","error":"the hub answered with something the page may not see"\}/)
   assert.ok(!text.includes(KEY))
+})
+
+test('a quiet stream keeps beating, so a page can tell a live stream from a dead one', { timeout: 5_000 }, async t => {
+  const { port, signIn } = await setup(t, q => ({ type: q.type, rows: [] }))
+  const live = stream(port, await signIn())
+  t.after(live.close)
+  assert.equal(await live.opened, 200)
+  const beats = (text: string) => text.split('event: beat\ndata: {').length - 1
+  assert.ok(beats(await live.until(s => beats(s) >= 3)) >= 3)
+})
+
+test('each beat names the build of the page being served, and a new build shows on the open stream', { timeout: 5_000 }, async t => {
+  const { port, signIn, dist } = await setup(t, q => ({ type: q.type, rows: [] }))
+  writeFileSync(join(dist, '.built-from'), 'build-one')
+  const live = stream(port, await signIn())
+  t.after(live.close)
+  assert.equal(await live.opened, 200)
+  assert.match(await live.until(s => s.includes('build-one')), /event: beat\ndata: \{"build":"build-one"\}\n\n/)
+  writeFileSync(join(dist, '.built-from'), 'build-two')
+  assert.match(await live.until(s => s.includes('build-two')), /\{"build":"build-two"\}/)
 })
 
 test('the event stream needs a session', { timeout: 5_000 }, async t => {

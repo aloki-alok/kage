@@ -11,7 +11,7 @@ export function StartKage({ onStarted }: { onStarted: () => void }) {
     const ran = await runKage('start');
     setBusy(false);
     if (ran.ok) onStarted();
-    else setWhy(ran.lines.join(' '));
+    else setWhy(ran.summary);
   };
   return <span className={styles.start}><Button tone="primary" size="small" busy={busy} onClick={() => void start()}>Start Kage</Button>{why && <span className={styles.bad} role="alert">{why}</span>}</span>;
 }

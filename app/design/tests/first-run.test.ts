@@ -1,13 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { canStep, cleanName, heroPieces, cleanPhone, phoneProblem, shadowName, stepFrom, STEPS } from '../firstrun.ts'
+import { canStep, cleanName, heroPieces, cleanPhone, phoneProblem, stepFrom, planSteps, STEPS } from '../firstrun.ts'
 
-test('a shadow name keeps lowercase letters, digits and hyphens, at most 21, and falls back to kage', () => {
+test('a shadow name keeps lowercase letters, digits and hyphens, at most 21', () => {
   assert.equal(cleanName('Kage Two!'), 'kagetwo')
   assert.equal(cleanName('a'.repeat(30)), 'a'.repeat(21))
   assert.equal(cleanName('ro-bot_9'), 'ro-bot9')
-  assert.equal(shadowName(''), 'kage')
-  assert.equal(shadowName('Sol'), 'sol')
 })
 
 test('a step button pressed within 280 ms of the last step change does nothing, but a key or a later press moves on', () => {
@@ -16,11 +14,18 @@ test('a step button pressed within 280 ms of the last step change does nothing, 
   assert.equal(canStep(1000, 900, false), true)
 })
 
-test('steps clamp at both ends and name six steps', () => {
-  assert.equal(STEPS.length, 6)
-  assert.equal(stepFrom(0, -1), 0)
-  assert.equal(stepFrom(5, 1), 5)
-  assert.equal(stepFrom(2, 1), 3)
+test('setup asks for a name and notifications, and adds only the steps that have something to do', () => {
+  assert.deepEqual(planSteps({ claude: false, connect: false, review: false }), ['name', 'notify'])
+  assert.deepEqual(planSteps({ claude: true, connect: false, review: false }), ['name', 'claude', 'notify'])
+  assert.deepEqual(planSteps({ claude: true, connect: true, review: true }), [...STEPS])
+})
+
+test('a step move clamps at both ends of the plan, and a saved step that left the plan starts over', () => {
+  const plan = planSteps({ claude: true, connect: false, review: false })
+  assert.equal(stepFrom(plan, 'name', -1), 'name')
+  assert.equal(stepFrom(plan, 'name', 1), 'claude')
+  assert.equal(stepFrom(plan, 'notify', 1), 'notify')
+  assert.equal(stepFrom(plan, 'connect', 1), 'name')
 })
 
 test('a phone number may be empty, and otherwise needs 7 to 15 digits with its country code', () => {

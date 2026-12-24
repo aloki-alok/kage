@@ -202,6 +202,7 @@ cmd_update() {
   [[ -n $up ]] && return
   if [[ -n $packages ]]; then
     quietly "Installing what the new version needs."
+    [ ! -L node_modules ] || rm node_modules
     npm ci --no-audit --no-fund --loglevel=error || die "Installing failed. Run npm ci in $PWD, then kage start."
   fi
   echo; next "I'm not running. Start me:" "kage start"
@@ -273,13 +274,15 @@ cmd_check() {
   command -v node >/dev/null || die "Node.js 22.18 or newer is required: https://nodejs.org (macOS: brew install node)"
   node -e 'const [a,b]=process.versions.node.split(".").map(Number); process.exit(a>22||(a===22&&b>=18)?0:1)' \
     || die "Node $(node -v) is too old: Kage runs TypeScript directly, which needs Node 22.18+ (macOS: brew upgrade node)."
-  command -v claude >/dev/null || die "Claude Code is required: https://code.claude.com/docs/en/quickstart"
+  local claude
+  claude="$(node -e 'import("./src/runtime/claude-bin.ts").then(m=>{const c=m.findClaude();if(c)console.log(c);else process.exit(1)})')" \
+    || die "Claude Code is required: https://code.claude.com/docs/en/quickstart"
   local tm=""
   if [[ "$(cfg_get harness.runtime)" == tmux ]]; then
     command -v tmux >/dev/null || die "tmux is required for KAGE_RUNTIME=tmux (macOS: brew install tmux)"
     tm=", tmux"
   fi
-  echo "ok: node $(node -v), $(claude --version | head -1)$tm"
+  echo "ok: node $(node -v), $("$claude" --version | head -1)$tm"
 }
 
 cmd_app() {

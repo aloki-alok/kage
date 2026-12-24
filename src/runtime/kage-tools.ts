@@ -24,6 +24,7 @@ import type { EventKind } from '../core/events.ts'
 import { slackPlain } from '../core/outbound.ts'
 import { changeRefusal } from './tools/slack-people.ts'
 import { slackTools } from './tools/slack-tools.ts'
+import { offered } from './tools/offered.ts'
 import { scheduleTools } from './tools/schedule-tools.ts'
 import { kageletTools } from './tools/kagelet-tools.ts'
 import { dbReadTools } from './tools/db-read-tools.ts'
@@ -106,6 +107,7 @@ export async function postAsKage(o: { title: string; bot: WebClient; user: WebCl
 }
 
 type SessionOptions = {
+  slack?: boolean
   appHolds?: () => boolean
   appLater?: (id: string, post: () => Promise<void>) => void
   cardOut?: (c: { id: string; tool: string; description: string; place: string; preview: string }) => void
@@ -189,10 +191,10 @@ export function sessionTools(o: SessionOptions) {
   }
   const ownerRead = (a: Record<string, unknown>) => ownerOnly(a) && !agents.get(`${a.channel}:${a.thread_ts}`)
   const reads = o.kagelet || o.dreaming ? [] : slackReadTools(user, ownerRead)
-  const tools = [...slackTools(c), ...scheduleTools(c), ...kageletTools(c), ...dbReadTools(c), ...phoneTools(c), ...ownerTools(c), ...smsTools(c), ...browserTools(c), ...screenTools(c), ...dreamTools(c), ...reportTools(c), ...issueLinkTools(c), ...profileTools(c), ...appTools(c), ...googleTools(c), ...followTools(c), ...reads].map(closedIn(t.followed, ownerActs))
+  const tools = [...slackTools(c), ...scheduleTools(c), ...kageletTools(c), ...dbReadTools(c), ...phoneTools(c), ...ownerTools(c), ...smsTools(c), ...browserTools(c), ...screenTools(c), ...dreamTools(c), ...reportTools(c), ...issueLinkTools(c), ...profileTools(c), ...appTools(c), ...googleTools(c), ...followTools(c), ...reads].filter(offered(o.slack !== false)).map(closedIn(t.followed, ownerActs))
   return {
     tools,
-    instructions: instructions(Title, o.memory, !!o.browser, o.kagelet ? { kagelet: o.kagelet } : o.dreaming ? { dreaming: o.dreaming } : undefined),
+    instructions: instructions(Title, o.memory, !!o.browser, o.kagelet ? { kagelet: o.kagelet } : o.dreaming ? { dreaming: o.dreaming } : undefined, o.slack !== false),
     profile: o.profile && (() => ownerProfileLines(o.profile!.block())),
     onTask: (m: Task) => onTask(t, m),
     askOwner: (p: { id: string; tool: string; description: string; preview: string; thread?: { channel: string; thread_ts: string } }) => askOwner(t, p),

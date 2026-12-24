@@ -40,6 +40,7 @@ type Options = {
   deliver: (c: Conversation, task: Task, place: string, lane?: Lane, by?: string) => Delivery
   placeOf: (key: string) => string; failed: (m: ToSession) => void
   posted: (cells: string[], kind: string) => void; cardOpen: (key: string) => boolean
+  off: () => boolean; appChat: (words: string) => { key: string } | { refused: string }
   schedules: Parameters<typeof startJobEvents>[0]['schedules']; event: Parameters<typeof startJobEvents>[0]['event']; ledgers: Parameters<typeof startJobEvents>[0]['ledgers']; tripwires: Config['tripwires']
 }
 
@@ -87,12 +88,20 @@ export function startConnectors(o: Options) {
   return { github, meeting, email, voice, siri, whatsapp, sms, replies, replayOf, jobs, clock }
 }
 
+function appSiri({ appChat }: Options, words: string): string {
+  const got = appChat(siriWords(words))
+  if ('refused' in got) throw new Error(got.refused)
+  return got.key
+}
+
 function startSiri(o: Options) {
   const { secrets, conn, slack, bot, d } = o
   const dm = slack.ids.botDm
   return connectSiri({
     siri: { ...conn.siri, token: secrets.siriToken },
+    off: o.off,
     async start(words) {
+      if (o.off()) return appSiri(o, words)
       const head = await bot.chat.postMessage({ channel: dm, text: `:studio_microphone: ${siriTitle(words)}` })
       const key = `${dm}:${head.ts}`
       o.posted([dm, head.ts!, 'bot', key], 'notice:siri')

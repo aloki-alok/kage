@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Tooltip as RadixTooltip } from 'radix-ui';
+import { onTouch } from './phone.ts';
 import styles from './Tooltip.module.css';
 
 export function TooltipProvider({ children }: { children: ReactNode }) {
@@ -7,6 +8,7 @@ export function TooltipProvider({ children }: { children: ReactNode }) {
 }
 
 export function Tooltip({ text, children, side = 'top', open }: { text: ReactNode; children: ReactNode; side?: 'top' | 'right' | 'bottom' | 'left'; open?: boolean }) {
+  if (onTouch()) return children;
   return (
     <RadixTooltip.Root {...(open !== undefined && { open })}>
       <RadixTooltip.Trigger asChild>{children}</RadixTooltip.Trigger>

@@ -36,3 +36,4 @@
 }
 .lightboxPicture:focus-visible img { outline: 2px solid var(--ring); outline-offset: 3px; }
 @media (max-width: 719px) { :root:has([data-talk-float][data-corner^=bottom]) .viewport { bottom: 200px; } }
+@media (max-width: 719px) and (pointer: coarse), (pointer: coarse) and (max-height: 500px) { .viewport.viewport { bottom: calc(var(--tab-h, env(safe-area-inset-bottom)) + var(--dock-h, 0px) + var(--s-2)); } }

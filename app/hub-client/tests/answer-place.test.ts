@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { advanceTo, doneWords, lostDrafts, requestOf, SEND, ALLOW, whereAsked } from '../answer-place.ts'
+import { askedIn, advanceTo, doneWords, lostDrafts, requestOf, SEND, ALLOW, whereAsked } from '../answer-place.ts'
 import type { Wait } from '../sidebar.ts'
 
 const wait = (id: string, more: Partial<Wait> = {}): Wait => ({ id, kind: 'question', key: 'C0TEST1:1.1', headline: 'Merge it?', at: 0, ...more })
@@ -47,4 +47,11 @@ test('typed text is kept in view when its card leaves this chat', () => {
   const text = (id: string) => ({ q1: 'after lunch', q2: '  ', q3: 'no' })[id] ?? ''
   assert.deepEqual(lostDrafts(shown, 'chat:a', new Set(), text), [{ id: 'q1', question: 'Merge it?', text: 'after lunch' }])
   assert.deepEqual(lostDrafts(shown, 'chat:a', new Set(['q1']), text), [])
+})
+
+test('under a question stands its chat, or the place when the chat is named after the question', () => {
+  assert.equal(askedIn('Refund it?', 'Refund came back twice', '#support'), 'Refund came back twice')
+  assert.equal(askedIn('Which day?', 'Which day?', '#sales'), '#sales')
+  assert.equal(askedIn('Which day?', undefined, '#sales'), '#sales')
+  assert.equal(askedIn('Which day?', 'Which day?', 'Which day?'), undefined)
 })

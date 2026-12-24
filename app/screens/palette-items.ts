@@ -1,3 +1,5 @@
+import { there } from '../hub-client/computer.ts';
+import { throughDoor } from '../hub-client/door.ts';
 import { rowId, waitRow, type SideRow, type Sidebar, type Wait } from '../hub-client/sidebar.ts';
 
 export type PaletteItem = { id: string; group: string; label: string; hint?: string; shortcut?: string; run: () => void };
@@ -7,6 +9,7 @@ export type PaletteSources = {
   sidebar: Sidebar;
   waits: readonly Wait[];
   current?: SideRow;
+  phone?: boolean;
   onOpen: (row: SideRow) => void;
   onNextWaiting: () => void;
   onNewChat: () => void;
@@ -31,15 +34,17 @@ export function allPaletteItems(p: PaletteSources): PaletteItem[] {
   const open = (row: SideRow) => () => { p.onOpen(row); p.onClose(); };
   const act = (label: string, shortcut: string | undefined, run: () => void): PaletteItem => ({ id: `act:${label}`, group: 'Actions', label, ...(shortcut && { shortcut }), run: () => { run(); p.onClose(); } });
   const chats = p.sidebar.chats.flatMap(g => g.rows);
+  const somewhere = (row: SideRow, place: string | undefined) => row.connector !== undefined && row.connector !== 'mac' && place !== row.title;
+  const hint = (row: SideRow, place: string | undefined) => (!p.phone || somewhere(row, place) ? place : undefined);
   return [
     ...(p.current && p.current.kind === 'chat' ? [{ id: 'this-chat-unread', group: 'This chat', label: 'Mark as unread', run: () => { p.onMarkUnread(p.current!); p.onClose(); } } satisfies PaletteItem] : []),
-    { id: 'act:next-waiting', group: 'This chat', label: 'Next waiting item', shortcut: '⌘J', run: () => { p.onNextWaiting(); p.onClose(); } },
-    ...p.waits.flatMap(w => { const row = waitRow(w); return row ? [{ id: `wait:${w.id}`, group: 'Needs you', label: w.headline, hint: w.place, run: open(row) } satisfies PaletteItem] : []; }),
-    ...chats.map(row => ({ id: `chat:${rowId(row)}`, group: 'Chats', label: row.title, hint: row.place, run: open(row) })),
+    ...(p.phone ? [] : [{ id: 'act:next-waiting', group: 'This chat', label: 'Next waiting item', shortcut: '⌘J', run: () => { p.onNextWaiting(); p.onClose(); } }]),
+    ...p.waits.flatMap(w => { const row = waitRow(w); return row ? [{ id: `wait:${w.id}`, group: 'Needs you', label: w.headline, hint: hint(row, w.place), run: open(row) } satisfies PaletteItem] : []; }),
+    ...chats.map(row => ({ id: `chat:${rowId(row)}`, group: 'Chats', label: row.title, hint: hint(row, row.place), run: open(row) })),
     ...[...p.sidebar.kagelets, ...p.sidebar.jobs].map(row => ({ id: `auto:${rowId(row)}`, group: 'Automations', label: row.title, hint: row.kind === 'kagelet' ? 'Kagelet' : 'Job', run: open(row) })),
-    act('New chat in this Mac', '⌘N', p.onNewChat),
+    act(throughDoor ? 'New chat' : `New chat in ${there('this Mac')}`, '⌘N', p.onNewChat),
     act('Open Connectors', undefined, p.onConnectors),
-    act('Open Settings', '⌘,', p.onSettings),
+    ...(p.phone ? [] : [act('Open Settings', '⌘,', p.onSettings)]),
   ];
 }
 
