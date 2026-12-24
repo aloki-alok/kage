@@ -198,6 +198,17 @@ describe('harness.sandbox: off by default, the file rules stay', () => {
   })
 })
 
+describe('a core installed by the Mac app', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kage-app-core-'))
+  const home = join(dir, 'Library', 'Application Support', 'Kage'), code = join(home, 'versions', '1.0.0')
+  mkdirSync(code, { recursive: true })
+  test('no session may change the whole folder, so none can point current at its own code', () => {
+    const w = protectConfig(`${dir}/env`, code, '/home/o', true)
+    assert.ok(w.sandbox!.filesystem.denyWrite.includes(realpathSync(home)), JSON.stringify(w.sandbox!.filesystem.denyWrite))
+    for (const sandbox of [false, true, 'kagelet'] as const) assert.ok(protectConfig(`${dir}/env`, code, '/home/o', sandbox).permissions.deny.includes(`Edit(/${realpathSync(home)}/**)`), String(sandbox))
+  })
+})
+
 describe('protectConfig: what the sandbox and the file rules close', () => {
   const dir = mkdtempSync(join(tmpdir(), 'kage-protect-'))
   const code = mkdtempSync(join(tmpdir(), 'kage-code-'))
