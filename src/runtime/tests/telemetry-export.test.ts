@@ -90,3 +90,17 @@ test('a batch the receiver refuses (400, 413) is skipped, a 429 is sent again', 
   await f.exp.run()
   assert.equal(f.cursor(), 2)
 })
+
+test('a send that throws is logged with its cause, keeps the rows and is not a failed job', async t => {
+  const said: string[] = []
+  t.mock.method(console, 'error', (...a: unknown[]) => { said.push(a.join(' ')) })
+  let cursor: number | undefined = 0
+  const exp = telemetryExporter({
+    events: () => [row(1, 'run.end', '$0.10, no report')], maxId: () => 1, resource: {},
+    cursor: { load: () => cursor, save: n => { cursor = n } },
+    post: async () => { throw new TypeError('fetch failed', { cause: Object.assign(new Error('getaddrinfo'), { code: 'ENOTFOUND' }) }) },
+  })
+  await exp.run()
+  assert.equal(cursor, 0)
+  assert.match(said.join('\n'), /telemetry send failed.*ENOTFOUND/)
+})
