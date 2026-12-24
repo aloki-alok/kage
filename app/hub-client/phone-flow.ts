@@ -1,5 +1,5 @@
 import type { PhoneVerb, PhoneView } from '../../src/core/app-contract.ts';
-import { computerScreen, DOWNLOAD, type ComputerAction, type ComputerFacts, type ComputerPairing, type ComputerScreen } from './phone-setup.ts';
+import { computerScreen, DOWNLOAD, type ComputerAction, type ComputerFacts, type ComputerPairing, type ComputerScreen, type Leave } from './phone-setup.ts';
 
 export type Local = { adding: boolean; wrong: boolean; joined?: string | undefined };
 
@@ -33,15 +33,21 @@ function troubleStep(view: PhoneView): ComputerFacts | undefined {
   return view.problem && !view.phones.length ? factsOf(view, { said: view.problem }) : undefined;
 }
 
+function leaveOf(view: PhoneView, local: Local, screen: ComputerScreen, broken: boolean): Leave | undefined {
+  if (!view.wanted || screen.id === 'connected') return undefined;
+  if (!view.phones.length) return 'cancel';
+  return broken && !local.adding ? 'off' : 'later';
+}
+
 export function flowStep(view: PhoneView, local: Local): Step {
   if (view.reason === 'route-held' && view.heldPort !== undefined && view.problem) return { kind: 'replace', sentence: view.problem, port: view.heldPort };
-  const setup = (facts: ComputerFacts, note?: string): Step => {
+  const setup = (facts: ComputerFacts, note?: string, broken = false): Step => {
     const screen = computerScreen(facts);
-    return { kind: 'setup', screen: { ...screen, skippable: view.wanted && view.phones.length > 0 && screen.id !== 'connected' }, ...(note && { note }) };
+    return { kind: 'setup', screen: { ...screen, leave: leaveOf(view, local, screen, broken) }, ...(note && { note }) };
   };
   if (!view.wanted) return setup(factsOf(view, { started: false }), view.problem);
   const trouble = troubleStep(view);
-  if (trouble) return setup(trouble);
+  if (trouble) return setup(trouble, undefined, true);
   const underway = local.adding || Boolean(local.joined) || !view.phones.length || UNDERWAY.includes(view.pairing.state);
   if (!underway) return { kind: 'list', ...(view.problem && { problem: view.problem }) };
   return setup(factsOf(view, { hasTailscaleOnPhone: WINDOW_OPEN.includes(view.pairing.state), pairing: pairingOf(view, local) }));
@@ -87,5 +93,8 @@ export async function runAction(action: ComputerAction, acts: Acts): Promise<voi
   }
 }
 
-export const nudgeShows = (view: PhoneView | undefined, { dismissed, waitingOnSetup }: { dismissed: boolean; waitingOnSetup: boolean }) =>
-  Boolean(view && !view.wanted && !view.phones.length && !dismissed && !waitingOnSetup);
+export function nudgeShape(view: PhoneView | undefined, { dismissed, waitingOnSetup }: { dismissed: boolean; waitingOnSetup: boolean }): 'card' | 'icon' | undefined {
+  if (!view || view.phones.length || waitingOnSetup) return undefined;
+  if (dismissed) return 'icon';
+  return view.wanted ? undefined : 'card';
+}

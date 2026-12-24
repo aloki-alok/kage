@@ -42,7 +42,7 @@ export function OwnerRow({ name, note, onSettings, onPhone }: OwnerProps) {
   return (
     <div className={styles.owner}>
       <span className={styles.ownerText}><span className={styles.ownerName}>{name}</span>{note && <span className={styles.ownerNote}>{note}</span>}</span>
-      {onPhone && <span className={styles.phoneIcon}><IconButton label="Kage on your phone" onClick={onPhone}><Icon name="phone" size={18} /></IconButton></span>}
+      {onPhone && <span className={styles.phoneIcon}><IconButton label="Set up my phone" onClick={onPhone}><Icon name="phone" size={18} /></IconButton></span>}
       <IconButton label="Settings (⌘,)" onClick={onSettings}><Icon name="gear" size={18} /></IconButton>
     </div>
   );

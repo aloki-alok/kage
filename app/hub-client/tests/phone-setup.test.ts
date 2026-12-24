@@ -11,7 +11,7 @@ test('before anything starts it offers to take Kage along, and can be put off', 
   const screen = see({ started: false }, 'app', 'missing')
   assert.equal(screen.id, 'intro')
   assert.equal(screen.main.do, 'start')
-  assert.equal(screen.skippable, true)
+  assert.equal(screen.leave, 'later')
   assert.match(screen.lead, /connects your phone to this computer privately/)
 })
 
@@ -78,7 +78,7 @@ test('a finished setup is one screen with nothing to skip, even on a fresh visit
   const screen = see({ started: false, pairing: { kind: 'done', device: 'iPhone' } })
   assert.equal(screen.id, 'connected')
   assert.equal(screen.title, 'Your iPhone is connected')
-  assert.equal(screen.skippable, false)
+  assert.equal(screen.leave, undefined)
   assert.deepEqual(screen.done, [])
 })
 

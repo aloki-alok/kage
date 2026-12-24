@@ -16,6 +16,8 @@ export type ComputerAction = 'start' | 'download' | 'open-tailscale' | 'sign-in'
 
 type Button = { label: string; do: ComputerAction };
 
+export type Leave = 'later' | 'cancel' | 'off';
+
 export type ComputerScreen = {
   id: string;
   title: string;
@@ -23,14 +25,14 @@ export type ComputerScreen = {
   main: Button;
   other?: Button;
   waiting?: boolean;
-  skippable: boolean;
+  leave?: Leave | undefined;
   done: string[];
   code?: { caption: string; address: string };
   number?: { device: string; login: string; problem?: string };
   hint?: { afterMs: number; text: string };
 };
 
-type Draft = Omit<ComputerScreen, 'skippable' | 'done'>;
+type Draft = Omit<ComputerScreen, 'leave' | 'done'>;
 
 const WHAT = 'Tailscale is a free app that connects your phone to this computer privately.';
 export const DOWNLOAD = 'https://tailscale.com/download';
@@ -85,11 +87,11 @@ function openKage(address: string): Draft {
 
 export function computerScreen(facts: ComputerFacts): ComputerScreen {
   const paired = facts.pairing.kind === 'done' ? facts.pairing.device : undefined;
-  const skip = (draft: Draft, done: string[] = []) => ({ ...draft, done, skippable: true });
+  const skip = (draft: Draft, done: string[] = []) => ({ ...draft, done, leave: 'later' as const });
   if (!paired && !facts.started) return skip({ id: 'intro', title: 'Take Kage with you', lead: `Chat, answer and talk from your phone. ${WHAT} It is free for personal use.`, main: { label: 'Set up my phone', do: 'start' } });
   if (facts.said) return skip({ id: 'said', title: 'Not ready yet', lead: facts.said, main: { label: 'Check again', do: 'check' } });
   if (facts.link !== 'ready') return skip((LINKS[facts.link] ?? LINKS.unknown)(facts.way));
-  if (paired) return { id: 'connected', title: `Your ${paired} is connected`, lead: 'Open Kage from its home screen. This computer has to be awake.', main: { label: 'Done', do: 'done' }, other: { label: 'Add another phone', do: 'add-another' }, done: [], skippable: false };
+  if (paired) return { id: 'connected', title: `Your ${paired} is connected`, lead: 'Open Kage from its home screen. This computer has to be awake.', main: { label: 'Done', do: 'done' }, other: { label: 'Add another phone', do: 'add-another' }, done: [] };
   const computer = 'This computer is connected';
   const pairing = pairingScreen(facts.pairing);
   if (pairing) return skip(pairing, [computer, 'Your phone has Tailscale']);

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { PhoneView } from '../../../src/core/app-contract.ts';
-import { bannerFor, flowStep, justStarted, nudgeShows, runAction, type Local } from '../phone-flow.ts';
+import { bannerFor, flowStep, justStarted, nudgeShape, runAction, type Local } from '../phone-flow.ts';
 
 const view = (more: Partial<PhoneView> = {}, state: PhoneView['pairing']['state'] = 'closed'): PhoneView => ({ on: true, wanted: true, address: 'https://box.tail1.ts.net:8444', pairing: { state, triesLeft: 5, waiting: [] }, phones: [], ...more });
 const phone = { id: 'a', name: 'iPhone', addedAt: 1, seenAt: 2 };
@@ -65,8 +65,7 @@ test('allowing a phone says it is connected, then the list takes over', () => {
 test('adding another phone runs the steps again and can be left', () => {
   const add = screenOf(view({ phones: [phone] }, 'allowed'), { ...justStarted, adding: true });
   assert.equal(add.screen.id, 'get-tailscale');
-  assert.equal(add.screen.skippable, true);
-  assert.equal(screenOf(view()).screen.skippable, false);
+  assert.equal(add.screen.leave, 'later');
 });
 
 test('an open window brings a reopened page back to the step, with phones already listed', () => {
@@ -96,15 +95,41 @@ test('each button sends the right change', async () => {
   assert.equal(local.at(-1)?.adding, true);
 });
 
-test('the nudge shows only to someone with no phone who has not put it off', () => {
+test('the nudge is a card until it is put off, then an icon, and goes once a phone is listed', () => {
   const off = view({ wanted: false });
   const quiet = { dismissed: false, waitingOnSetup: false };
-  assert.equal(nudgeShows(off, quiet), true);
-  assert.equal(nudgeShows(off, { ...quiet, dismissed: true }), false);
-  assert.equal(nudgeShows(off, { ...quiet, waitingOnSetup: true }), false);
-  assert.equal(nudgeShows(view(), quiet), false);
-  assert.equal(nudgeShows(view({ wanted: false, phones: [phone] }), quiet), false);
-  assert.equal(nudgeShows(undefined, quiet), false);
+  const put = { ...quiet, dismissed: true };
+  assert.equal(nudgeShape(off, quiet), 'card');
+  assert.equal(nudgeShape(off, put), 'icon');
+  assert.equal(nudgeShape(view(), put), 'icon');
+  assert.equal(nudgeShape(view(), quiet), undefined);
+  assert.equal(nudgeShape(off, { ...quiet, waitingOnSetup: true }), undefined);
+  assert.equal(nudgeShape(off, { ...put, waitingOnSetup: true }), undefined);
+  assert.equal(nudgeShape(view({ wanted: false, phones: [phone] }), quiet), undefined);
+  assert.equal(nudgeShape(view({ phones: [phone] }), put), undefined);
+  assert.equal(nudgeShape(undefined, put), undefined);
+});
+
+test('with no phone listed every step can cancel the setup', () => {
+  const leave = (v: PhoneView) => screenOf(v).screen.leave;
+  assert.equal(leave(view()), 'cancel');
+  assert.equal(leave(view({}, 'no-phone')), 'cancel');
+  assert.equal(leave(asking()), 'cancel');
+  assert.equal(leave(view({}, 'expired')), 'cancel');
+  assert.equal(leave(view({ on: false, reason: 'no-tailscale-app', problem: 'x' })), 'cancel');
+  assert.equal(leave(view({ on: false, problem: 'Tagged.' })), 'cancel');
+  assert.equal(leave(view({ wanted: false })), undefined);
+});
+
+test('the connected step offers no way out but its own two buttons', () => {
+  assert.equal(screenOf(view({ phones: [phone] }, 'allowed'), { ...justStarted, joined: 'iPhone' }).screen.leave, undefined);
+  assert.equal(screenOf(view({}, 'allowed'), { ...justStarted, joined: 'iPhone' }).screen.leave, undefined);
+});
+
+test('a broken connection with phones already listed can still turn phones off', () => {
+  const broken = view({ on: false, reason: 'no-tailscale-app', problem: 'x', phones: [phone] });
+  assert.equal(screenOf(broken).screen.leave, 'off');
+  assert.equal(screenOf(broken, { ...justStarted, adding: true }).screen.leave, 'later');
 });
 
 test('a refusal is said once', () => {

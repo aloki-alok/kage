@@ -14,10 +14,14 @@
 .title:focus { outline: none; }
 h1.title { font-size: 30px; line-height: 36px; letter-spacing: -0.02em; }
 .phone h1.title { font-size: var(--t-xl); line-height: 28px; letter-spacing: -0.01em; }
-.number + .acts { margin-top: var(--s-2); }
+form.body { width: 100%; }
+.middle { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 100%; }
+.setup[data-dialog] .doneSlot { min-height: 64px; }
+.setup[data-dialog] .done { margin: 0; }
+.setup[data-dialog] .middle { min-height: clamp(0px, 100dvh - 440px, 420px); }
 .lead { margin: var(--s-3) 0 0; max-width: 40ch; font: 400 var(--t-lg)/24px var(--ui); color: var(--text-2); text-wrap: pretty; }
 .acts { margin-top: var(--s-5); display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s-2); max-width: 100%; }
-.acts button, .foot button, .number button { white-space: normal; height: auto; min-height: 44px; padding-block: var(--s-2); }
+.acts button, .foot button { white-space: normal; height: auto; min-height: 44px; padding-block: var(--s-2); }
 
 .done { list-style: none; margin: 0 0 var(--s-5); padding: 0; display: grid; gap: var(--s-1); justify-items: center; font: 400 var(--t-body)/20px var(--ui); color: var(--text-3); }
 .done li { display: flex; align-items: center; gap: var(--s-2); animation: fold var(--move) 400ms var(--ease) backwards; }

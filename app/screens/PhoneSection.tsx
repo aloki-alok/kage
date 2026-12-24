@@ -4,7 +4,7 @@ import { Banner, Skeleton } from '../design/Feedback.tsx';
 import { FormGroup } from '../design/Form.tsx';
 import { copyText } from '../host/prefs.ts';
 import { bannerFor, flowStep, justStarted, runAction, type Local, type Step } from '../hub-client/phone-flow.ts';
-import type { ComputerAction, ComputerScreen } from '../hub-client/phone-setup.ts';
+import type { ComputerAction, ComputerScreen, Leave } from '../hub-client/phone-setup.ts';
 import { appWords } from '../hub-client/words.ts';
 import { PhoneList } from './PhoneList.tsx';
 import { PhoneSetup } from './PhoneSetup.tsx';
@@ -29,10 +29,6 @@ function Replace({ step, busy, change }: { step: Extract<Step, { kind: 'replace'
   );
 }
 
-function TurnOff({ busy, change }: Pick<Phones, 'busy' | 'change'>) {
-  return <div className={styles.off}><Button tone="quiet" size="large" disabled={busy} onClick={() => void change('off')}>Turn off phones</Button></div>;
-}
-
 function useCopied() {
   const [copied, setCopied] = useState(false);
   const copy = (text: string) => void copyText(text).then(ok => {
@@ -51,7 +47,7 @@ export function PhoneSection() {
   if (!view) return why ? <Banner>{why}</Banner> : <Skeleton lines={[60, 80, 70]} />;
   const step = flowStep(view, local), banner = bannerFor(step, why);
   const act = (action: ComputerAction, number?: string) => void runAction(action, { view, local, change, set: setLocal, copy, open: url => window.open(url, '_blank', 'noopener'), ...(number && { number }) });
-  const later = () => { setLocal(justStarted); void change('close'); };
+  const leave = (how: Leave) => { setLocal(justStarted); void change(how === 'later' ? 'close' : 'off'); };
   return (
     <>
       {banner && <Banner>{appWords(banner)}</Banner>}
@@ -59,8 +55,7 @@ export function PhoneSection() {
       {step.kind === 'list' && <PhoneList view={view} busy={busy} change={change} onAdd={() => act('add-another')} />}
       {step.kind === 'setup' && (
         <div className={styles.setup}>
-          <PhoneSetup inDialog busy={busy} screen={shown(step.screen)} onAct={act} onLater={later} />
-          {view.wanted && <TurnOff busy={busy} change={change} />}
+          <PhoneSetup inDialog busy={busy} screen={shown(step.screen)} onAct={act} onLeave={leave} />
         </div>
       )}
     </>
