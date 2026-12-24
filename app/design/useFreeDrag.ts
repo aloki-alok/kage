@@ -1,7 +1,7 @@
 import { useRef, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react';
 import { heldInside, placeOf, stepByKey, type Place, type Point } from './float-place.ts';
 
-type Grab = { id: number; x: number; y: number; box: DOMRect; moved: boolean };
+type Grab = { id: number; x: number; y: number; at: Point; moved: boolean };
 
 const SLOP = 3;
 const page = () => ({ width: innerWidth, height: innerHeight });
@@ -11,10 +11,10 @@ export function useFreeDrag(onPlace: (place: Place) => void) {
 
   function down(event: PointerEvent<HTMLDivElement>) {
     const el = panel.current;
-    if (!el || event.button !== 0 || !el.contains(event.target as Node) || (event.target as Element).closest('button:not([data-grab]), input, select, [role=log]')) return;
+    if (!el || grab.current || event.button !== 0 || !el.contains(event.target as Node) || (event.target as Element).closest('button:not([data-grab]), input, select, [role=log]')) return;
     dragged.current = false;
     for (const moving of el.getAnimations()) moving.finish();
-    grab.current = { id: event.pointerId, x: event.clientX, y: event.clientY, box: el.getBoundingClientRect(), moved: false };
+    grab.current = { id: event.pointerId, x: event.clientX, y: event.clientY, at: { x: 0, y: 0 }, moved: false };
     el.setPointerCapture(event.pointerId);
   }
 
@@ -26,8 +26,9 @@ export function useFreeDrag(onPlace: (place: Place) => void) {
     if (!held.moved) return;
     dragged.current = true;
     el.dataset.dragging = '';
-    const at = heldInside(held.box, by, page());
-    el.style.transform = `translate(${at.x}px, ${at.y}px)`;
+    const box = el.getBoundingClientRect(), { x, y } = held.at;
+    held.at = heldInside({ left: box.left - x, right: box.right - x, top: box.top - y, bottom: box.bottom - y }, by, page());
+    el.style.transform = `translate(${held.at.x}px, ${held.at.y}px)`;
   }
 
   function up(event: PointerEvent<HTMLDivElement>) {

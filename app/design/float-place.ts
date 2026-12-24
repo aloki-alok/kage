@@ -15,9 +15,18 @@ export function placeOf(box: Edges, page: Page): Place {
   return { corner: `${top ? 'top' : 'bottom'}-${left ? 'left' : 'right'}`, x: left ? box.left : page.width - box.right, y: top ? box.top : page.height - box.bottom };
 }
 
+function fieldsOf(saved: string | undefined): Record<string, unknown> {
+  if (!saved?.startsWith('{')) return {};
+  try {
+    return JSON.parse(saved) as Record<string, unknown>;
+  } catch (e) {
+    if (e instanceof SyntaxError) return {};
+    throw e;
+  }
+}
+
 export function placeFrom(saved: string | undefined): Place | undefined {
-  if (!saved?.startsWith('{')) return undefined;
-  const { corner, x, y } = JSON.parse(saved) as Record<string, unknown>;
+  const { corner, x, y } = fieldsOf(saved);
   return isCorner(corner) && typeof x === 'number' && typeof y === 'number' ? { corner, x, y } : undefined;
 }
 

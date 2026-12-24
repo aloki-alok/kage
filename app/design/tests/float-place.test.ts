@@ -24,13 +24,12 @@ test('a window smaller than the panel keeps its top left in reach', () => {
 test('a saved place comes back, and anything else is ignored', () => {
   const place = { corner: 'top-right', x: 40, y: 90 }
   assert.deepEqual(placeFrom(JSON.stringify(place)), place)
-  for (const bad of [undefined, '', 'top-left', '{}', '{"corner":"middle","x":1,"y":2}', '{"corner":"top-left","x":"1","y":2}', '{"corner":"top-left","x":null,"y":2}']) assert.equal(placeFrom(bad), undefined)
+  for (const bad of [undefined, '', 'top-left', '{}', '{bad', '{"corner":"middle","x":1,"y":2}', '{"corner":"top-left","x":"1","y":2}', '{"corner":"top-left","x":null,"y":2}']) assert.equal(placeFrom(bad), undefined)
 })
 
 test('arrow keys step the panel, other keys leave it', () => {
-  const up = stepByKey('ArrowUp'), right = stepByKey('ArrowRight')
-  assert.ok(up && up.x === 0 && up.y < 0)
-  assert.ok(right && right.x > 0 && right.y === 0)
+  const ways = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].map(key => { const by = stepByKey(key); return by && [Math.sign(by.x), Math.sign(by.y)] })
+  assert.deepEqual(ways, [[0, -1], [0, 1], [-1, 0], [1, 0]])
   assert.equal(stepByKey('Enter'), undefined)
 })
 

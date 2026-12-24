@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { MAIN_CHAT } from '../../../src/core/app-contract.ts';
 import { Bubble, Prose } from '../../design/Chat.tsx';
 import { Composer } from '../../design/Composer.tsx';
@@ -51,7 +51,9 @@ export function TalkPage({ at }: { at: 'home' | 'away' | 'settings' }) {
   const icon = chatIcon({ kind: 'chat', key: other, title: other, connector: 'github', mark: 'code', meta: '' });
   const [named, setNamed] = useState(other), [renaming, setRenaming] = useState(false);
   const since = useRef(Date.now() - 48_000);
-  const talk: Talk = { view: on ? { phase: muted ? 'muted' : 'speaking', muted, since: since.current, lines, used: 13_299 } : undefined, why: undefined, key: MAIN_CHAT, place: crowd ? 'Follow up with the carrier about every dropped call since Tuesday' : 'the main chat', start: () => setOn(true), end: () => setOn(false), endFor: none, mute: setMuted, level: () => muted ? 0 : 0.35 + 0.3 * Math.abs(Math.sin(Date.now() / 170)) * Math.abs(Math.cos(Date.now() / 90)) };
+  const [trouble, setTrouble] = useState<string>();
+  useEffect(() => { const tell = (e: Event) => setTrouble(e instanceof CustomEvent ? e.detail : undefined); addEventListener('gallery-trouble', tell); return () => removeEventListener('gallery-trouble', tell); }, []);
+  const talk: Talk = { view: on ? { phase: muted ? 'muted' : 'speaking', muted, since: since.current, lines, trouble, used: 13_299 } : undefined, why: undefined, key: MAIN_CHAT, place: crowd ? 'Follow up with the carrier about every dropped call since Tuesday' : 'the main chat', start: () => setOn(true), end: () => setOn(false), endFor: none, mute: setMuted, level: () => muted ? 0 : 0.35 + 0.3 * Math.abs(Math.sin(Date.now() / 170)) * Math.abs(Math.cos(Date.now() / 90)) };
   const { stack } = useWaits({ sidebar, asks: needs, cards: asking, row: MAIN_ROW, chat: MAIN_ROW.key, pendingSent: false, onAdvance: none });
   const { docked, floating } = useTalkDock(talk, { phone: usePhone(), options: <TalkOptions settings={settingsState(fullSettings)} onAll={none} />, name: crowd ? 'Shadow assistant' : 'Kage', chat: at === 'settings' ? undefined : away ? other : MAIN_CHAT, archived: [], mustEnd: false, onBack: () => setAway(false) });
   if (at === 'settings') return <><SettingsPage kind="full" />{floating}</>;

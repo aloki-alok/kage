@@ -24,7 +24,7 @@
 .nav:active { background: var(--fill-strong); }
 .nav:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 @media (max-width: 719px) and (pointer: coarse), (pointer: coarse) and (max-height: 500px) { .row[data-info] > .left { flex-basis: auto; } }
-@media (min-width: 720px) {
+@media (min-width: 720px) and (pointer: fine), (min-width: 720px) and (min-height: 501px) {
   .page { max-width: 680px; gap: var(--s-6); }
   .page .section { gap: var(--s-2); }
   .page .title { margin: 0; font: 600 var(--t-lg)/24px var(--ui); letter-spacing: -0.01em; }

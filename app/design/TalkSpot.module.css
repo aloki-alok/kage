@@ -3,7 +3,7 @@
   position: fixed; z-index: var(--z-call); width: fit-content; overflow: clip; touch-action: none; user-select: none;
   border-radius: var(--r-pop); box-shadow: var(--lift); cursor: grab;
   background: color-mix(in oklab, var(--well) 84%, transparent); -webkit-backdrop-filter: blur(28px) saturate(170%); backdrop-filter: blur(28px) saturate(170%);
-  transition: opacity 200ms ease-out, scale var(--spring-ms) var(--spring);
+  --come: opacity 200ms ease-out, scale var(--spring-ms) var(--spring); transition: var(--come);
 }
 .float[data-corner=top-left] { transform-origin: 0 0; }
 .float[data-corner=top-right] { transform-origin: 100% 0; }
@@ -15,7 +15,7 @@
 .float[data-corner$=right] > .inner { margin-left: auto; }
 .float .inner > [data-talk-bar] { background: none; transform: none; filter: none; opacity: 1; }
 .float .inner > [data-talk-bar] { transition: opacity 180ms ease-out; }
-.float:has([data-leaving]) { opacity: 0; scale: 0.96; transition: opacity 160ms ease-in, scale 200ms ease-in; }
+.float:has([data-leaving]) { opacity: 0; scale: 0.96; --come: opacity 160ms ease-in, scale 200ms ease-in; }
 @starting-style {
   .float:not([data-moved]) { opacity: 0; scale: 0.96; }
   .float:not([data-moved]) .inner > [data-talk-bar], .float .inner > [data-grab] { opacity: 0; transform: none; filter: none; }
@@ -35,13 +35,12 @@
 @media (prefers-reduced-transparency: reduce) { .float { background: var(--well); -webkit-backdrop-filter: none; backdrop-filter: none; } }
 .float { pointer-events: auto; }
 @media (min-width: 800px) {
-  .float:not([data-placed]):not(:has([data-leaving])) { transition: opacity 200ms ease-out, scale var(--spring-ms) var(--spring), right var(--spring-ms) var(--spring); }
+  .float:not([data-placed]) { transition: var(--come), right var(--spring-ms) var(--spring); }
   :root:has([role=dialog][data-side=right][data-state=open]) .float:not([data-placed]) { right: calc(400px + var(--s-4)); }
 }
 @media (max-width: 719px) { .float:not([data-placed]) { right: 12px; } }
-.float[data-phone][data-corner] { top: auto; bottom: calc(var(--tab-h, env(safe-area-inset-bottom)) + var(--dock-h, 0px) + var(--s-2)); left: 12px; right: 12px; margin: 0 auto; touch-action: auto; cursor: auto; transition: bottom var(--spring-ms) var(--spring); }
-@media (prefers-reduced-motion: reduce) { .float { transition: none; } }
-@media (prefers-reduced-motion: reduce) { .float[data-phone][data-corner] { transition: none; } }
+.float[data-phone][data-corner] { top: auto; bottom: calc(var(--tab-h, env(safe-area-inset-bottom)) + var(--dock-h, 0px) + var(--s-2)); left: 12px; right: 12px; margin: 0 auto; touch-action: auto; cursor: auto; transition: var(--come), bottom var(--spring-ms) var(--spring); }
+@media (prefers-reduced-motion: reduce) { .float[data-corner][data-corner][data-corner] { scale: none; transition: opacity 150ms; } }
 .docked:has(> [data-compact]) { margin-bottom: 0; }
 .docked > [data-talk-bar][data-compact] { border-radius: var(--r-pop); background: var(--bg); box-shadow: inset 0 0 0 1px var(--edge); transform: none; filter: none; transition: none; }
 .docked > [data-compact] > * { transition: opacity 160ms var(--ease) 80ms; }
