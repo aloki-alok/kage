@@ -68,14 +68,16 @@ export function askThread(meta: { channel: string; thread_ts: string }, botDm?: 
   return meta.channel === 'mac' && meta.thread_ts === MAIN_CHAT && botDm ? `${botDm}:` : `${meta.channel}:${meta.thread_ts}`
 }
 
-function askedStill(tsv: string): Waiting[] {
+export const GUESS_SHOWN_MS = 14 * 86_400_000
+
+function askedStill(tsv: string, now: number): Waiting[] {
   const { open, handled } = askState(tsv)
-  return [...open, ...handled.filter(h => !h.sure)]
+  return [...open, ...handled.filter(h => !h.sure && !(now - Date.parse(h.handledAt) >= GUESS_SHOWN_MS))]
 }
 
-export function answeredAsk(m: Parameters<typeof senderOf>[0] & { meta: { channel: string; thread_ts: string }; scheduled?: boolean; oneAnswer?: true }, waitingTsv: string, botDm?: string): string | undefined {
+export function answeredAsk(m: Parameters<typeof senderOf>[0] & { meta: { channel: string; thread_ts: string }; scheduled?: boolean; oneAnswer?: true }, waitingTsv: string, botDm?: string, now = Date.now()): string | undefined {
   const thread = askThread(m.meta, botDm)
-  return senderOf(m) === 'owner' && !m.scheduled && !m.oneAnswer && askedStill(waitingTsv).some(i => i.thread === thread) ? thread : undefined
+  return senderOf(m) === 'owner' && !m.scheduled && !m.oneAnswer && askedStill(waitingTsv, now).some(i => i.thread === thread) ? thread : undefined
 }
 
 export function waitingRows(tsv: string, placeOf: (key: string) => string) {
