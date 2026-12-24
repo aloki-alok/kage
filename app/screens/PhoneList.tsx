@@ -1,8 +1,9 @@
-import { useState, type FormEvent } from 'react';
+import { useId, useState, type FormEvent } from 'react';
 import type { PhoneView } from '../../src/core/app-contract.ts';
 import { IconTile } from '../design/Avatar.tsx';
 import { Button } from '../design/Button.tsx';
 import { FormGroup, FormRow } from '../design/Form.tsx';
+import { useName } from '../design/named.ts';
 import { TextField } from '../design/TextField.tsx';
 import { sinceLabel } from '../hub-client/age-label.ts';
 import type { usePhoneView } from './usePhoneView.ts';
@@ -30,19 +31,22 @@ function Renaming({ phone, change, onDone }: { phone: Phone; change: Change; onD
 
 function PhoneRow({ phone, busy, change }: { phone: Phone; busy: boolean; change: Change }) {
   const [mode, setMode] = useState<'rest' | 'renaming' | 'removing'>('rest');
-  const rest = () => setMode('rest');
-  if (mode === 'renaming') return <Renaming phone={phone} change={change} onDone={rest} />;
+  const [back, setBack] = useState<'rename' | 'remove'>();
+  const question = useId();
+  const rest = (from: 'rename' | 'remove') => { setBack(from); setMode('rest'); };
+  if (mode === 'renaming') return <Renaming phone={phone} change={change} onDone={() => rest('rename')} />;
+  const asking = mode === 'removing';
   return (
-    <FormRow lead={<IconTile name="phone" />} label={phone.name} description={`Last here ${sinceLabel(phone.seenAt, Date.now())}`}>
-      {mode === 'rest' ? (
+    <FormRow lead={<IconTile name="phone" />} label={phone.name} description={asking ? <span id={question}>Remove {phone.name}?</span> : `Last here ${sinceLabel(phone.seenAt, Date.now())}`}>
+      {asking ? (
         <>
-          <Button key="rename" onClick={() => setMode('renaming')}>Rename</Button>
-          <Button key="ask" aria-label={`Remove ${phone.name}`} onClick={() => setMode('removing')}>Remove</Button>
+          <Button key="remove" tone="destructive" disabled={busy} aria-describedby={question} onClick={() => void change('remove', { id: phone.id })}>Remove</Button>
+          <Button key="keep" autoFocus aria-describedby={question} onClick={() => rest('remove')}>Keep</Button>
         </>
       ) : (
         <>
-          <Button key="remove" tone="destructive" disabled={busy} aria-label={`Remove ${phone.name} now`} onClick={() => void change('remove', { id: phone.id })}>Remove</Button>
-          <Button key="keep" autoFocus onClick={rest}>Keep</Button>
+          <Button key="rename" autoFocus={back === 'rename'} onClick={() => setMode('renaming')}>Rename</Button>
+          <Button key="ask" autoFocus={back === 'remove'} aria-label={`Remove ${phone.name}`} onClick={() => setMode('removing')}>Remove</Button>
         </>
       )}
     </FormRow>
@@ -50,9 +54,10 @@ function PhoneRow({ phone, busy, change }: { phone: Phone; busy: boolean; change
 }
 
 export function PhoneList({ view, busy, change, onAdd }: { view: PhoneView; busy: boolean; change: Change; onAdd: () => void }) {
+  const name = useName();
   return (
     <>
-      <FormGroup title="Your phones" note="Phones reach Kage only while the computer is awake. One that is not used for 60 days is removed.">
+      <FormGroup landing title="Your phones" note={`Phones reach ${name} only while the computer is awake. One that is not used for 60 days is removed.`}>
         {view.phones.map(phone => <PhoneRow key={phone.id} phone={phone} busy={busy} change={change} />)}
       </FormGroup>
       <FormGroup>

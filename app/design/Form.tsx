@@ -6,12 +6,12 @@ export function FormPage({ children }: { children: ReactNode }) {
   return <div className={styles.page}>{children}</div>;
 }
 
-type GroupProps = { title?: string; note?: ReactNode; children: ReactNode };
+type GroupProps = { title?: string; note?: ReactNode; landing?: boolean; children: ReactNode };
 
-export function FormGroup({ title, note, children }: GroupProps) {
+export function FormGroup({ title, note, landing = false, children }: GroupProps) {
   return (
     <section className={styles.section}>
-      {title && <h2 className={styles.title}>{title}</h2>}
+      {title && <h2 className={styles.title} {...(landing && { tabIndex: -1, 'data-landing': true })}>{title}</h2>}
       <div className={styles.group}>{children}</div>
       {note && <p className={styles.note}>{note}</p>}
     </section>
