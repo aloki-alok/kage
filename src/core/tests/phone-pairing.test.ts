@@ -254,3 +254,20 @@ test('Deny after Allow still stops the phone', () => {
   c.step({ kind: 'refuse', id: view.waiting[0]!.id }, 0)
   assert.equal(c.claim(asked.secret).kind, 'refused')
 })
+
+test('the computer hears that a phone it let in is coming, until that phone joins or is turned away', () => {
+  for (const end of ['joins', 'turned away'] as const) {
+    const c = computer()
+    c.open()
+    const first = c.ask(), firstId = c.look().waiting[0]!.id
+    assert.equal(c.look().coming, false)
+    c.allow(first.number)
+    c.ask()
+    assert.deepEqual([c.look().state, c.look().coming], ['waiting', true])
+    c.step({ kind: 'refuse', id: c.look().waiting[0]!.id }, 0)
+    assert.deepEqual([c.look().state, c.look().coming], ['refused', true])
+    if (end === 'joins') c.claim(first.secret)
+    else c.step({ kind: 'refuse', id: firstId }, 0)
+    assert.equal(c.look().coming, false, end)
+  }
+})

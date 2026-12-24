@@ -19,7 +19,7 @@ type Event = { kind: 'open' | 'close' | 'look' } | { kind: 'ask'; login: string;
 
 type Shown = 'closed' | 'too-many-tries' | 'no-phone' | 'waiting' | 'several-waiting' | 'allowed' | 'expired' | 'refused'
 type Reply =
-  | { kind: 'computer'; state: Shown; triesLeft: number; waiting: Pick<Request, 'id' | 'name' | 'login' | 'expiresAt'>[] }
+  | { kind: 'computer'; state: Shown; coming: boolean; triesLeft: number; waiting: Pick<Request, 'id' | 'name' | 'login' | 'expiresAt'>[] }
   | { kind: 'asked'; secret: string; number: string; expiresAt: number }
   | { kind: 'paired'; token: string; devices: Device[] }
   | { kind: 'waiting'; others: boolean; expiresAt: number }
@@ -105,7 +105,7 @@ function shown(pairing: Pairing): Shown {
 
 function view(pairing: Pairing): Step {
   const waiting = waitingIn(pairing).map(({ id, name, login, expiresAt }) => ({ id, name, login, expiresAt }))
-  return { pairing, reply: { kind: 'computer', state: shown(pairing), triesLeft: Math.max(0, TRIES_MOST - pairing.tries), waiting } }
+  return { pairing, reply: { kind: 'computer', state: shown(pairing), coming: pairing.requests.some(r => r.status === 'allowed'), triesLeft: Math.max(0, TRIES_MOST - pairing.tries), waiting } }
 }
 
 export function pairingStep(before: Pairing, event: Event, now: number): { pairing: Pairing; reply: Reply } {

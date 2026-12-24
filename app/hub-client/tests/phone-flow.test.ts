@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import type { PhoneView } from '../../../src/core/app-contract.ts';
 import { bannerFor, flowStep, justStarted, nudgeShape, readJoining, runAction, type Local } from '../phone-flow.ts';
 
-const view = (more: Partial<PhoneView> = {}, state: PhoneView['pairing']['state'] = 'closed'): PhoneView => ({ on: true, wanted: true, address: 'https://box.tail1.ts.net:8444', pairing: { state, triesLeft: 5, waiting: [] }, phones: [], ...more });
+const view = (more: Partial<PhoneView> = {}, state: PhoneView['pairing']['state'] = 'closed'): PhoneView => ({ on: true, wanted: true, address: 'https://box.tail1.ts.net:8444', pairing: { state, coming: state === 'allowed', triesLeft: 5, waiting: [] }, phones: [], ...more });
 const phone = { id: 'a', name: 'iPhone', addedAt: 1, seenAt: 2 };
-const asking = (more: Partial<PhoneView> = {}): PhoneView => view({ ...more, pairing: { state: 'waiting', triesLeft: 5, waiting: [{ id: 'w', name: 'iPhone', login: 'sam@example.com', expiresAt: 9 }] } });
+const asking = (more: Partial<PhoneView> = {}): PhoneView => view({ ...more, pairing: { state: 'waiting', coming: false, triesLeft: 5, waiting: [{ id: 'w', name: 'iPhone', login: 'sam@example.com', expiresAt: 9 }] } });
 
 const screenOf = (v: PhoneView, local: Local = justStarted) => {
   const step = flowStep(v, local);
@@ -73,7 +73,7 @@ test('a phone that never collects its place ends on the number that ran out', ()
   assert.equal(id(view({}, 'expired'), allowed), 'expired');
   assert.equal(id(view({}, 'closed'), allowed), 'expired');
   assert.equal(id(view({ pairing: asking().pairing }), { ...justStarted, joining: { before: [], at: Date.now() - 6 * 60_000 } }), 'expired');
-  assert.equal(id(view({ pairing: asking().pairing }), allowed), 'finishing');
+  assert.equal(id(view({ pairing: { ...asking().pairing, coming: true } }), allowed), 'finishing');
 });
 
 test('a reopened page remembers that it is waiting, for as long as the claim can still come', () => {
@@ -84,7 +84,7 @@ test('a reopened page remembers that it is waiting, for as long as the claim can
 });
 
 test('with several phones asking it names none, and lists each one', () => {
-  const two = view({ pairing: { state: 'several-waiting', triesLeft: 5, waiting: [{ id: 'w', name: 'iPad', login: 'sam@example.com', expiresAt: 9 }, { id: 'x', name: 'iPhone', login: 'sam@example.com', expiresAt: 9 }] } });
+  const two = view({ pairing: { state: 'several-waiting', coming: false, triesLeft: 5, waiting: [{ id: 'w', name: 'iPad', login: 'sam@example.com', expiresAt: 9 }, { id: 'x', name: 'iPhone', login: 'sam@example.com', expiresAt: 9 }] } });
   const screen = screenOf(two).screen;
   assert.deepEqual(screen.number?.phones.map(p => [p.id, p.name, p.login]), [['w', 'iPad', 'sam@example.com'], ['x', 'iPhone', 'sam@example.com']]);
   assert.equal(screenOf(asking()).screen.number?.phones.length, 1);
@@ -110,6 +110,15 @@ test('a problem that comes while a phone is asking or finishing is said above th
 test('a phone turned away after Allow is not waited for, and is still named if it had joined', () => {
   assert.equal(id(view({}, 'refused'), allowed), 'open-kage');
   assert.equal(screenOf(view({ phones: [pad] }, 'refused'), allowed).screen.title, 'Your iPad is connected');
+});
+
+test('the next phone gets its number box when the last one was turned away after Allow', () => {
+  assert.equal(id(asking(), allowed), 'type-number');
+});
+
+test('turning one phone away does not stop waiting for the phone that was let in', () => {
+  const pairing = { ...view({}, 'refused').pairing, coming: true };
+  assert.equal(id(view({ pairing }), allowed), 'finishing');
 });
 
 test('a new number and Done both stop waiting for the last phone', async () => {

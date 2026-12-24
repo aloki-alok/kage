@@ -28,7 +28,7 @@ export type PhoneView = {
   on: boolean; wanted: boolean; address?: string; problem?: string; link?: string
   reason?: 'route-held' | 'no-tailscale-app' | 'moved'
   heldPort?: number
-  pairing: { state: PhonePairingState; triesLeft: number; waiting: { id: string; name: string; login: string; expiresAt: number }[] }
+  pairing: { state: PhonePairingState; coming: boolean; triesLeft: number; waiting: { id: string; name: string; login: string; expiresAt: number }[] }
   phones: { id: string; name: string; addedAt: number; seenAt: number; host?: string }[]
   answer?: PhoneAllowed
 }

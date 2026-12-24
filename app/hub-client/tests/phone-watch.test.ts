@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import type { PhoneView } from '../../../src/core/app-contract.ts';
 import { watchPhones } from '../phone-watch.ts';
 
-const view = (name: string): PhoneView => ({ on: true, wanted: true, address: name, pairing: { state: 'closed', triesLeft: 5, waiting: [] }, phones: [] });
+const view = (name: string): PhoneView => ({ on: true, wanted: true, address: name, pairing: { state: 'closed', coming: false, triesLeft: 5, waiting: [] }, phones: [] });
 
 function held<T>() {
   let done!: (value: T) => void;

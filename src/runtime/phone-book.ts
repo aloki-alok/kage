@@ -132,7 +132,7 @@ export function phoneBook(o: { dir: string; now: () => number; stopTalk: (id: st
     look() {
       const reply = step({ kind: 'look' })
       if (reply.kind !== 'computer') throw new Error('the pairing did not say what it shows')
-      return { state: reply.state, triesLeft: reply.triesLeft, waiting: reply.waiting }
+      return { state: reply.state, coming: reply.coming, triesLeft: reply.triesLeft, waiting: reply.waiting }
     },
   }
 }

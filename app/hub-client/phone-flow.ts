@@ -53,6 +53,8 @@ function claimRanOut(view: PhoneView, joining: Joining, now: number) {
   return view.pairing.state === 'expired' || view.pairing.state === 'closed' || now - joining.at >= CLAIM_MS;
 }
 
+const stillComing = (view: PhoneView, joining: Joining, now: number) => view.pairing.coming || claimRanOut(view, joining, now);
+
 function troubleStep(view: PhoneView, underway: boolean, midway: boolean): { facts: ComputerFacts; broken: boolean } | undefined {
   if (view.reason === 'no-tailscale-app') return { facts: factsOf(view, {}, 'missing'), broken: true };
   if (view.link) return { facts: factsOf(view, {}, 'https-off'), broken: true };
@@ -75,7 +77,7 @@ export function flowStep(view: PhoneView, local: Local, { name, now = Date.now()
   if (!view.wanted) return setup(factsOf(view, { started: false }), view.problem);
   const joined = local.joining && newPhone(view, local.joining);
   if (joined) return setup(factsOf(view, { pairing: { kind: 'done', device: joined.name } }));
-  const joining = view.pairing.state === 'refused' ? undefined : local.joining, midway = Boolean(joining) || view.pairing.waiting.length > 0;
+  const joining = local.joining && stillComing(view, local.joining, now) ? local.joining : undefined, midway = Boolean(joining) || view.pairing.waiting.length > 0;
   const underway = local.adding || Boolean(joining) || !view.phones.length || UNDERWAY.includes(view.pairing.state);
   const trouble = troubleStep(view, underway, midway);
   if (trouble) return setup(trouble.facts, undefined, trouble.broken);
