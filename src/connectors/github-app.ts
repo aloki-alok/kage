@@ -23,6 +23,32 @@ export async function appInstallations(app: { id: number; key: string }, fetchFn
   return all
 }
 
+export type Delivered = { id: string; guid: string; event: string; status_code: number; delivered_at: string }
+const DELIVERY_PAGES = 30
+const deliveriesIn = (json: string) => JSON.parse(json.replace(/"id":\s*(\d+)/g, '"id":"$1"')) as Delivered[]
+
+export function appDeliveries(app: { id: number; key: string }, fetchFn: typeof fetch = fetch) {
+  const get = async (url: string) => {
+    const r = await fetchFn(url, { headers: { Authorization: `Bearer ${appJwt(app.id, app.key)}`, Accept: 'application/vnd.github+json' } })
+    if (!r.ok) throw new Error(`GitHub refused the app's token reading its deliveries (${r.status})`)
+    return r
+  }
+  return {
+    async since(from: number): Promise<Delivered[]> {
+      const found: Delivered[] = []
+      let url: string | undefined = `${API}/app/hook/deliveries?per_page=100`
+      for (let page = 0; url && page < DELIVERY_PAGES; page++) {
+        const r = await get(url), all = deliveriesIn(await r.text()), recent = all.filter(d => Date.parse(d.delivered_at) >= from)
+        found.push(...recent)
+        if (recent.length < all.length) break
+        url = /<([^>]+)>;\s*rel="next"/.exec(r.headers.get('link') ?? '')?.[1]
+      }
+      return found
+    },
+    payload: async (id: string): Promise<unknown> => (await (await get(`${API}/app/hook/deliveries/${id}`)).json() as { request: { payload: unknown } }).request.payload,
+  }
+}
+
 export class GithubRefused extends Error {
   readonly status: number
   constructor(status: number, message: string) { super(message); this.status = status }

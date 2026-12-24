@@ -179,6 +179,14 @@ test('when GitHub refuses the check, Kage still approves and sends the owner not
   assert.deepEqual(told, [])
 })
 
+test('a repo that refuses the check once is not asked again', async () => {
+  let asked = 0
+  const gh = fakeGithub({ refuse: (method, path) => method === 'POST' && path.endsWith('/check-runs') ? (asked++, 403) : undefined }), { a } = setup(gh)
+  await a.handle('pull_request', pushed)
+  await a.handle('pull_request', pushed)
+  assert.equal(asked, 1)
+})
+
 const reviewsDown = (status: number, down = { on: true }) => ({ down, gh: fakeGithub({ refuse: (method, path) => down.on && method === 'POST' && path.endsWith('/reviews') ? status : undefined }) })
 const runWaits = async (s: ReturnType<typeof setup>) => {
   while (s.waits.length) { s.waits.shift()!.job(); await s.queued.shift()!() }
