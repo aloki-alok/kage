@@ -34,3 +34,4 @@
   .head { padding: 0 var(--s-2); }
   .bubble { max-width: 88%; }
 }
+@media (pointer: coarse) { .titleButton { height: 44px; } }

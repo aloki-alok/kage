@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, type KeyboardEvent } from 'react';
 import { Icon } from './Icon.tsx';
 import { AttachChips, AttachMenu, pasteFiles, useDropFiles } from './AttachTray.tsx';
 import { onTouch } from './phone.ts';
+import { sendsOnEnter } from './composer-keys.ts';
 import type { Attachments } from './useAttachments.ts';
 import styles from './Composer.module.css';
 
@@ -37,7 +38,7 @@ export function Composer({ value, placeholder, onChange, onSend, onStop, onTalk,
   }, [value]);
 
   function sendOnEnter(event: KeyboardEvent<HTMLTextAreaElement>) {
-    if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
+    if (!sendsOnEnter({ key: event.key, shiftKey: event.shiftKey, composing: event.nativeEvent.isComposing }, onTouch())) return;
     event.preventDefault();
     if (canSend) onSend();
   }
@@ -56,7 +57,8 @@ export function Composer({ value, placeholder, onChange, onSend, onStop, onTalk,
         value={value}
         placeholder={placeholder}
         aria-label={placeholder}
-        aria-description={hint ?? 'Enter sends. Shift+Enter adds a line.'}
+        aria-description={onTouch() ? hint?.replace(' Enter sends.', '') : hint ?? 'Enter sends. Shift+Enter adds a line.'}
+        enterKeyHint={onTouch() ? 'enter' : 'send'}
         aria-disabled={offline ? true : undefined}
         onChange={event => onChange(event.target.value)}
         onKeyDown={sendOnEnter}
@@ -65,7 +67,7 @@ export function Composer({ value, placeholder, onChange, onSend, onStop, onTalk,
       <div className={styles.row}>
         {working && onStop && <button type="button" className={styles.stop} onClick={onStop} aria-label="Stop work" aria-keyshortcuts="Meta+." title="Stop work (⌘.)"><Icon name="stop" size={14} />Stop</button>}
         {onTalk && !filled && !offline ? <button type="button" className={styles.talk} onClick={onTalk} aria-label="Call Kage" title="Call Kage"><Icon name="call" size={18} /></button> :
-        <button type="button" className={styles.send} onClick={onSend} disabled={!canSend} data-hidden={!filled || Boolean(offline) || undefined} aria-label="Send" title="Send (Enter)" aria-busy={busy || undefined}><Icon name="up" size={16} /></button>}
+        <button type="button" className={styles.send} onClick={onSend} disabled={!canSend} data-hidden={!filled || Boolean(offline) || undefined} aria-label="Send" title={onTouch() ? 'Send' : 'Send (Enter)'} aria-busy={busy || undefined}><Icon name="up" size={16} /></button>}
       </div>
       </div>
     </div>

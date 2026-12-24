@@ -46,3 +46,4 @@
 @media (max-width: 519px) { .body { padding-left: var(--s-4); } .own input { font-size: 16px; } }
 @media (pointer: coarse) { .foot :is(a, button) { min-height: 44px; } }
 @media (prefers-reduced-motion: reduce) { .body { transition: opacity 150ms; transform: none; } .choice:active:not(:disabled) { transform: none; } }
+@media (pointer: coarse) { .buttons { row-gap: var(--s-3); } }

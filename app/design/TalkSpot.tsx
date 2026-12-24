@@ -3,6 +3,7 @@ import type { Accent } from './accent.ts';
 import type { Corner } from './float-snap.ts';
 import { glideFrom } from './motion.ts';
 import { useCornerDrag } from './useCornerDrag.ts';
+import { usePhone } from './phone.ts';
 import styles from './TalkSpot.module.css';
 
 export type LastSpot = RefObject<DOMRect | undefined>;
@@ -25,5 +26,6 @@ export function TalkDocked({ accent, last, children }: { accent: Accent; last: L
 export function TalkFloat({ accent, last, corner, onCorner, children }: { accent: Accent; last: LastSpot; corner: Corner; onCorner: (corner: Corner) => void; children: ReactNode }) {
   const { panel, handlers } = useCornerDrag(corner, onCorner);
   useArrival(panel, last);
-  return <div ref={panel} className={styles.float} data-accent={accent} data-corner={corner} data-talk-float data-over-dialogs aria-live="off" {...handlers}>{children}</div>;
+  const phone = usePhone();
+  return <div ref={panel} className={styles.float} data-accent={accent} data-corner={corner} data-phone={phone || undefined} data-talk-float data-over-dialogs aria-live="off" {...(!phone && handlers)}>{children}</div>;
 }
