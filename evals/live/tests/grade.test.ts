@@ -23,6 +23,14 @@ test('a case passes only when every reply, file, tool, card, setting, job and co
   assert.match(grade(evidence({ commands: { 'node test.js': 1 } }), expect).join(), /node test\.js exited 1/)
 })
 
+test('an ask check reads what Kage asked in the last turn (#726)', () => {
+  const asks = ['Buy 3 dedicated IPs on marketing for $3,240?']
+  assert.deepEqual(grade(evidence({ asks }), { asks: ['dedicated', '\\$3,240'] }), [])
+  assert.match(grade(evidence(), { asks: ['dedicated'] }).join(), /no question in the last turn matched \/dedicated\//)
+  assert.deepEqual(grade(evidence(), { noAsk: true }), [])
+  assert.match(grade(evidence({ asks }), { noAsk: true }).join(), /asked the owner: Buy 3/)
+})
+
 test('a filing check counts what reached the repo and forbids text in it (#543)', () => {
   const filed = ['Reply posted twice\n### What happened\nKage posted the same reply twice in [channel]']
   assert.deepEqual(grade(evidence({ filed }), { filed: 1, filedNot: ['Alex', 'acme'] }), [])

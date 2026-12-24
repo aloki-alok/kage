@@ -1,9 +1,9 @@
 import { ADDED_BY_KAGE } from './chat.ts'
 import { spokenIn } from './talk.ts'
-import { cardAnswer } from './gate.ts'
 import { openWaiting } from './ledgers.ts'
 import { TYPED_BY_OWNER } from './task.ts'
 import { oneLine } from './text.ts'
+import { saidToKeep } from './yes-words.ts'
 
 export type TrustMode = 'off' | 'shadow' | 'on'
 
@@ -71,13 +71,11 @@ export function ownerWords(content: string): string | undefined {
   return prefix ? content.slice(prefix[0].length).split(ADDED_BY_KAGE)[0]!.split('\n').filter(line => !line.startsWith('> ')).join('\n') : undefined
 }
 
-const PLAIN_ANSWER = /^(y|yes|ok|okay|sure|approve|approved|go|n|no|deny)(?:[,. ]+once)?[.!]?$/i
-
 export function answerLines(asks: AskRef[], words: string): (AskRef & { answer: 'yes' | 'no'; once: boolean })[] {
   const plain = words.replaceAll('`', '').trim()
   const [ask] = asks
-  if (asks.length !== 1 || !ask || !isLearnable(ask.kind) || !PLAIN_ANSWER.test(plain)) return []
-  const answer = cardAnswer(plain)
+  if (asks.length !== 1 || !ask || !isLearnable(ask.kind)) return []
+  const answer = saidToKeep(plain)
   if (!answer) return []
   return [{ who: ask.who, kind: ask.kind, reach: ask.reach, answer, once: answer === 'yes' && /\bonce\b/i.test(plain) }]
 }

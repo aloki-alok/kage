@@ -1,10 +1,4 @@
-const POLITE = '(?:[ ,]+(?:please|pls|kage))*[.!]*$'
-const ACT = '(?:go ahead|do it|run it|go for it)'
-const YES = new RegExp(`^(?:(?:yes|yep|yeah|ok|okay|sure)[ ,]+${ACT}|${ACT}|approve|approved)${POLITE}`, 'i')
-const NO = new RegExp(`^(?:(?:no|nope)[ ,]+)?(?:(?:don'?t|do not) (?:run|do) it|deny)${POLITE}`, 'i')
-const TAGGED_YES = /^(?:yes|yep|yeah|y|ok|okay|sure|go|lgtm|approve|approved)[.!]*$/i
-const TAGGED_NO = /^(?:no|nope|n|deny)[.!]*$/i
-const ALWAYS = /^always(?:,? (?:allow|allow it|fine|ok))?[.!]?$/i
+import { saidAlways, saidInCompany, saidToKage } from './yes-words.ts'
 
 type Card = { id: string; key: string }
 type Answer = { id: string; behavior: 'allow' | 'deny'; always?: true }
@@ -14,8 +8,9 @@ export function threadCardAnswer(cards: Card[], chat: string, thread: string, te
   const plain = text.trim().replace(/\s+/g, ' ')
   if (mine.length !== 1) return undefined
   const id = mine[0]!.id
-  if (ALWAYS.test(plain)) return { id, behavior: 'allow', always: true }
-  return YES.test(plain) || (tagged && TAGGED_YES.test(plain)) ? { id, behavior: 'allow' } : NO.test(plain) || (tagged && TAGGED_NO.test(plain)) ? { id, behavior: 'deny' } : undefined
+  if (saidAlways(plain)) return { id, behavior: 'allow', always: true }
+  const said = saidInCompany(plain) ?? (tagged ? saidToKage(plain) : undefined)
+  return said && { id, behavior: said === 'yes' ? 'allow' : 'deny' }
 }
 
 export const threadVerdicts = (o: { cards: () => Card[]; asked: (thread: string) => boolean; verdict: (id: string, behavior: Answer['behavior'], always?: true) => boolean }) =>

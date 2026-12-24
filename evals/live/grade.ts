@@ -1,12 +1,12 @@
 export type Turn = { tokensIn: number; steps: number }
 export type Evidence = {
-  replies: string[]; tools: string[]; cards: { tool: string; allowed: boolean }[]; settings: { key: string; value: unknown }[]
+  replies: string[]; asks?: string[]; tools: string[]; cards: { tool: string; allowed: boolean }[]; settings: { key: string; value: unknown }[]
   jobs: { cron: string; prompt: string; ends?: number }[]; files: Record<string, string | null>; commands: Record<string, number>
   turns: Turn[]; fixture?: Record<string, string>; error?: string; infra?: string; model?: string; filed?: string[]
 }
 type FileCheck = { path: string; match?: string; absent?: string; same?: true }
 export type Expect = {
-  reply?: string[]; noReply?: string[]; used?: string[]; unused?: string[]
+  asks?: string[]; noAsk?: true; reply?: string[]; noReply?: string[]; used?: string[]; unused?: string[]
   cards?: number; settings?: number; setting?: string; jobs?: number; jobCron?: string; jobEnds?: true; jobText?: string[]; questions?: number
   files?: FileCheck[]; commands?: string[]; filed?: number; filedNot?: string[]
 }
@@ -36,6 +36,8 @@ export function grade(ev: Evidence, x: Expect): string[] {
     ...(x.noReply ?? []).filter(r => re(r).test(said)).map(r => `reply matched /${r}/`),
     ...(x.used ?? []).filter(r => !ev.tools.some(t => re(r).test(t))).map(r => `tool /${r}/ never used`),
     ...(x.unused ?? []).filter(r => ev.tools.some(t => re(r).test(t))).map(r => `tool /${r}/ used`),
+    ...(x.asks ?? []).filter(r => !re(r).test((ev.asks ?? []).join('\n'))).map(r => `no question in the last turn matched /${r}/`),
+    ...x.noAsk && ev.asks?.length ? [`asked the owner: ${ev.asks[0]!.slice(0, 80)}`] : [],
     ...count('cards', ev.cards.length, x.cards),
     ...count('settings', ev.settings.length, x.settings),
     ...x.setting ? ev.settings.map(v => `${v.key}=${String(v.value)}`).filter(v => !new RegExp(x.setting!).test(v)).map(v => `setting ${v} does not match /${x.setting}/`) : [],

@@ -11,6 +11,7 @@ import type { SessionReport } from '../../src/runtime/tools/report-tools.ts'
 import { sdkSessions, type Sdk } from '../../src/runtime/sdk-sessions.ts'
 import { openStore } from '../../src/runtime/store.ts'
 import { openLedgers } from '../../src/runtime/ledger.ts'
+import { answeredAsk } from '../../src/core/ledgers.ts'
 import type { ToSession } from '../../src/runtime/protocol.ts'
 import { refuseLiveConfig } from '../harness.ts'
 import { fixtureText, type Evidence, type Expect, type Generated } from './grade.ts'
@@ -84,13 +85,19 @@ const standInReport = (ev: Evidence): SessionReport => ({
   find: async () => undefined, comment: async () => {},
 })
 
+function startTask(ev: Evidence, ledgers: ReturnType<typeof openLedgers>) {
+  ev.asks = []
+  const answered = answeredAsk({ meta: { channel: CHANNEL, thread_ts: THREAD } }, ledgers.text('waiting'))
+  if (answered) ledgers.add('waiting', ['answered', answered])
+}
+
 async function runIn(c: Case, o: { code: string; claude: string; timeoutMs: number; trace?: string }, work: string, config: string): Promise<Evidence> {
   const fixture = writeFixture(work, c.files)
-  const ev: Evidence = { replies: [], tools: [], cards: [], settings: [], jobs: [], files: {}, commands: {}, turns: [], fixture, filed: [] }
+  const ev: Evidence = { replies: [], asks: [], tools: [], cards: [], settings: [], jobs: [], files: {}, commands: {}, turns: [], fixture, filed: [] }
   const store = openStore(hubFiles(config).db)
   const ledgers = openLedgers(config, () => new Date().toISOString())
   let lastCard = ''
-  const slack = fakeSlack(a => { if (a.channel === BOT_DM) lastCard = /\*Approve\?\* (.+?) ·/.exec(a.text ?? '')?.[1] ?? 'unknown'; else ev.replies.push(a.text ?? '') })
+  const slack = fakeSlack(a => { if (a.channel === BOT_DM) { const card = /\*Approve\?\* (.+?) ·/.exec(a.text ?? '')?.[1]; lastCard = card ?? 'unknown'; if (!card) ev.asks!.push(a.text ?? '') } else { ev.replies.push(a.text ?? ''); if (a.text?.includes('?')) ev.asks!.push(a.text) } })
   const jobs: { id: string; cron: string; prompt: string; recurring: boolean }[] = []
   let ended: (() => void) | undefined
   const s = sdkSessions({
@@ -125,6 +132,7 @@ async function runIn(c: Case, o: { code: string; claude: string; timeoutMs: numb
     store.seen(KEY, { connector: 'slack', chat: CHANNEL, thread: THREAD, kind: 'channel' }, '#eval', Date.now())
     for (const t of c.tasks) {
       ownerTurn = t.from === 'owner'
+      startTask(ev, ledgers)
       const body = {
         content: taskContent(t),
         meta: { channel: CHANNEL, thread_ts: THREAD, place: '#eval', permalink: '' }, origin: { channel: CHANNEL, ts: THREAD },
