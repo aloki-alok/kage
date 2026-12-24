@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { mcpStatus, needsWatch } from '../job-needs.ts'
 import { openStore } from '../store.ts'
 import { jobRunner } from '../jobs.ts'
+import { noticeKind } from '../../core/messages.ts'
 
 const DIAL = 'mcp__claude_ai_Dialer__place_call'
 const dialer = (status: string) => [{ name: 'claude.ai Dialer', status, tools: status === 'connected' ? [{ name: 'place_call' }] : [] }]
@@ -127,4 +128,16 @@ test("with tripwires off, the owner's probe job runs on its clock as the owner, 
   add(on)
   await on.tick(60_000)
   assert.match(on.dms[0]!, /p9q0 .*teammate's trust/)
+})
+
+test("a job that was already dead before anyone was told is told once, and not again", async () => {
+  const t = setup()
+  t.store.addSchedule({ id: 'e5f6', key: 'C2:6.6', cron: '*/10 * * * *', prompt: 'phone on-call', recurring: true, fromOwner: false, created: 0, lastFired: 0, needs: [DIAL] })
+  t.store.setJobState('e5f6', { fails: 0, missing: [DIAL] })
+  await t.tick(60_000)
+  await t.tick(120_000)
+  assert.equal(t.dms.length, 1)
+  assert.match(t.dms[0]!, /kage schedule rm e5f6/)
+  assert.equal(t.store.jobState('e5f6').toldNeverRuns, true)
+  assert.equal(noticeKind(t.dms[0]!), 'setup')
 })

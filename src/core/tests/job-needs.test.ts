@@ -82,7 +82,7 @@ test("a job whose runs get a teammate's trust misses every owner tool, even when
   assert.match(c!.dm!, /a1b2 in #alerts/)
   assert.match(c!.dm!, /teammate's trust/)
   assert.match(c!.dm!, /set the job up again from your own DM/)
-  assert.deepEqual(needsChanges([{ ...job([DIAL, slackRead]), runs: 'teammate' as const, needs: [DIAL, slackRead, reply] }], live([DIAL])), [], 'a second look says nothing')
+  assert.deepEqual(needsChanges([{ ...job([DIAL, slackRead]), toldNeverRuns: true, runs: 'teammate' as const, needs: [DIAL, slackRead, reply] }], live([DIAL])), [], 'a second look after the owner was told says nothing')
 })
 
 test("a wake's DM says to make it a clock job, because setting it up again keeps the teammate's trust", () => {
@@ -108,4 +108,21 @@ test("a twin woken by events lacks each of the old job's tools a teammate's trus
   assert.deepEqual(twinLacks(old, job({}), owner), [])
   assert.deepEqual(twinLacks(job({ needs: ['mcp__kage__reply'] }), job({ cron: EVENT }), owner), [])
   assert.deepEqual(twinLacks(old, job({ cron: EVENT }), { ...owner, ownerThread: false }), [])
+})
+
+test('a job that can never run is told once, with the command that removes it, even when the miss was saved long ago', () => {
+  const dead = { ...job([DIAL]), runs: 'teammate' as const, notedAt: 1000 }
+  const [c] = needsChanges([dead], live([DIAL]), 2000)
+  assert.match(c!.dm!, /a1b2 in #alerts/)
+  assert.match(c!.dm!, /runs no turn and never will/)
+  assert.match(c!.dm!, /`kage schedule rm a1b2`/)
+  assert.equal(c!.toldNeverRuns, true)
+  assert.deepEqual(needsChanges([{ ...dead, toldNeverRuns: true }], live([DIAL]), 9e9), [])
+  const [more] = needsChanges([{ ...dead, toldNeverRuns: true, needs: [DIAL, 'mcp__x__y'] }], live([DIAL]), 9e9)
+  assert.equal(more!.dm, undefined, 'one more missing tool is the same dead job')
+})
+
+test('a told job that runs as the owner again forgets it was told', () => {
+  const [c] = needsChanges([{ ...job([DIAL]), toldNeverRuns: true }], live([DIAL]))
+  assert.deepEqual(c, { id: 'a1b2', missing: [] })
 })

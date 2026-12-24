@@ -554,6 +554,7 @@ test('a job moves to another Slack thread with its id and state; trust never ris
 test('a job keeps the tools it needs in the store, and tune_job changes them on any kind of job (#377)', () => {
   const t = setup()
   const dial = 'mcp__claude_ai_Dialer__place_call'
+  t.owner.add('C1:5.5')
   t.s.add('C1:5.5', { ...job, needs: [dial] }, 0)
   assert.deepEqual(t.store.schedules()[0]!.needs, [dial])
   assert.equal(t.s.tune('C1:5.5', 'j1', { needs: [] }, 1), undefined)
@@ -570,8 +571,10 @@ test('a job keeps the tools it needs in the store, and tune_job changes them on 
 test('a job missing every tool it needs runs no turn, on the clock, on a wake or on run now, until a tool comes back; one with part of them still runs', () => {
   const t = setup()
   const read = 'mcp__slack__slack_read_channel', dial = 'mcp__claude_ai_Dialer__place_call', kageRead = 'mcp__kage__slack_read', reply = 'mcp__kage__reply'
-  t.s.add('C1:5.5', { ...job, needs: [read, dial, kageRead, reply] }, at('2026-11-03T10:01:00'))
-  t.s.add('C1:5.5', { id: 'e1', cron: EVENT, prompt: 'check the alert', recurring: true, trigger: hook, needs: [read, reply] }, at('2026-11-03T10:01:00'))
+  t.s.add('C1:5.5', job, at('2026-11-03T10:01:00'))
+  t.s.add('C1:5.5', { id: 'e1', cron: EVENT, prompt: 'check the alert', recurring: true, trigger: hook }, at('2026-11-03T10:01:00'))
+  t.store.setNeeds('j1', [read, dial, kageRead, reply])
+  t.store.setNeeds('e1', [read, reply])
   t.store.setJobState('j1', { ...t.store.jobState('j1'), missing: [read, dial, kageRead] })
   t.store.setJobState('e1', { ...t.store.jobState('e1'), missing: [read] })
   t.s.tick(at('2026-11-03T10:15:05'))
@@ -600,6 +603,21 @@ test("a job whose runs get the owner's trust still runs with every tool marked m
   t.s.tick(at('2026-11-03T10:15:05'))
   assert.deepEqual(t.sent.map(x => x[1].job).sort(), ['j1', 'once'])
   assert.ok(t.sent.every(x => x[1].fromOwner))
+})
+
+test('a job that could never run a turn is refused when it is made or tuned, and one that keeps the owner\'s trust is not', () => {
+  const t = setup()
+  const dial = 'mcp__claude_ai_Dialer__place_call'
+  const now = at('2026-11-16T10:00:00')
+  assert.match(t.s.add('C1:5.5', { ...job, needs: [dial] }, now) ?? '', /would never run.*mcp__claude_ai_Dialer__place_call.*teammate's trust/)
+  t.owner.add('C1:5.5')
+  assert.match(t.s.add('C1:5.5', { id: 'e1', cron: EVENT, prompt: 'p', recurring: true, trigger: hook, needs: [dial] }, now) ?? '', /would never run/)
+  assert.deepEqual(t.store.schedules(), [])
+  assert.equal(t.s.add('C1:5.5', { ...job, needs: [dial] }, now), undefined)
+  assert.equal(t.s.add('C2:1.1', { ...job, id: 'own', needs: ['mcp__kage__reply'] }, now), undefined, 'its own tools are always there')
+  assert.equal(t.s.add('C2:1.1', { ...job, id: 'bare' }, now), undefined)
+  assert.match(t.s.tune('C2:1.1', 'bare', { needs: [dial] }, now) ?? '', /would never run/)
+  assert.equal(t.store.schedules().find(s => s.id === 'bare')!.needs, undefined)
 })
 
 describe('a watch wakes when the thread goes quiet, not on the tick (#428)', () => {

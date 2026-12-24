@@ -57,6 +57,8 @@ const cases: [string, string][] = [
   [L.followHeld('#ops', 'a price', 'It costs 5.'), 'I did not post this as you in #ops (a price). Send it yourself if it is fine:\nIt costs 5.'],
   [L.followMissed('#ops'), 'A message in #ops, where I carry on for you, reached no session, so nobody answered it.'],
   [L.followNote('a thread in #test', 'Paused.'), 'In a thread in #test, where I carry on for you: Paused.'],
+  [L.jobNeverRuns('a1b2', '#ops', ['mcp__x__y'], false), 'Job a1b2 in #ops needs mcp__x__y, but its runs get a teammate\'s trust (a teammate asked for it, or wrote in its thread), which loads none of your MCP tools, so it runs no turn and never will. To fix it, set the job up again from your own DM with Kage. To remove it, run `kage schedule rm a1b2`.'],
+  [L.jobNeverRuns('a1b2', '#ops', ['mcp__x__y', 'mcp__x__z'], true), 'Job a1b2 in #ops needs mcp__x__y, mcp__x__z, but an event, watch or probe wake always runs with a teammate\'s trust, which loads none of your MCP tools, so it runs no turn and never will. To fix it, make it a clock job from your own DM with Kage. To remove it, run `kage schedule rm a1b2`.'],
   [L.smsReplyFailed('SMS contact 7', '21610'), 'A text reply to SMS contact 7 did not go out: the SMS provider said 21610.'],
 ]
 

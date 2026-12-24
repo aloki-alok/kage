@@ -40,11 +40,11 @@ export function needsWatch(o: {
   const needing = () => o.store.schedules().filter(s => s.needs?.length)
   const check = async (servers: Servers) => {
     const live = liveTools(servers)
-    const jobs = needing().map(s => ({ id: s.id, place: o.placeOf(s.key), needs: s.needs!, missing: o.store.jobState(s.id).missing, notedAt: o.store.jobState(s.id).notedAt, runs: runTrust(s, { ownerThread: o.store.trust(s.key) === true, probesOn: o.probesOn() }) }))
+    const jobs = needing().map(s => ({ id: s.id, place: o.placeOf(s.key), needs: s.needs!, missing: o.store.jobState(s.id).missing, notedAt: o.store.jobState(s.id).notedAt, toldNeverRuns: o.store.jobState(s.id).toldNeverRuns, runs: runTrust(s, { ownerThread: o.store.trust(s.key) === true, probesOn: o.probesOn() }) }))
     for (const c of needsChanges(jobs, live)) {
       if (c.dm && !(await o.notify(c.dm))) continue
-      const { missing: _m, ...rest } = o.store.jobState(c.id)
-      o.store.setJobState(c.id, { ...rest, ...(c.missing.length && { missing: c.missing }), ...(c.notedAt && { notedAt: c.notedAt }) })
+      const { missing: _m, toldNeverRuns: _t, ...rest } = o.store.jobState(c.id)
+      o.store.setJobState(c.id, { ...rest, ...(c.missing.length && { missing: c.missing }), ...(c.notedAt && { notedAt: c.notedAt }), ...(c.toldNeverRuns && { toldNeverRuns: c.toldNeverRuns }) })
     }
   }
   let queue = Promise.resolve()
