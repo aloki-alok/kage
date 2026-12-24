@@ -190,3 +190,11 @@ describe('pins', () => {
     assert.deepEqual(pinIn(`ls ${join(dir, 'sub')}`), {})
   })
 })
+
+test('a command whose detached child keeps its output open still ends at the timeout', { timeout: 10_000 }, async () => {
+  const command = `${process.execPath} -e "require('child_process').spawn('sleep', ['4'], { detached: true, stdio: 'inherit' }).unref()"`
+  const start = Date.now()
+  const r = await runProbe({ command, pins: {}, ignore: [], reads: [], writes: [] }, { timeoutMs: 1000, maxBytes: 1000, patternMax: 200, lineMax: 200 })
+  assert.equal(r.why, 'timeout')
+  assert.ok(Date.now() - start < 3500)
+})

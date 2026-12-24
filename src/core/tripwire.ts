@@ -7,11 +7,11 @@ export type FollowUp = { source: string; event: 'change' | 'failure' | 'recovery
 export type JobState = { unreported?: number; healthNote?: 'silent' | 'stopped' | 'failing'; follow?: FollowUp; appRetry?: { attempts: number; after?: number }; missing?: string[]; notedAt?: number; shadow?: Shadow; replaces?: string; fp?: string; last?: string; fails: number; refused?: string; undelivered?: true; blocked?: number; pending?: { text: string; f: Record<string, string | number>; tries: number; dm?: true } }
 export type Trigger =
   | { kind: 'probe'; probe: Probe }
-  | { kind: 'channel'; channel: string; match?: string; bots: boolean }
+  | { kind: 'channel'; channel: string; match?: string; bots: boolean; probe?: Probe }
   | { kind: 'hook'; tokenHash: string }
 export const triggerLine = (t: Trigger) =>
   t.kind === 'probe' ? `probe: ${t.probe.command}`
-    : t.kind === 'channel' ? `watches ${t.channel}${t.match ? ` for /${t.match}/` : ''}${t.bots ? ', bots too' : ', every post by a person'}`
+    : t.kind === 'channel' ? `watches ${t.channel}${t.match ? ` for /${t.match}/` : ''}${t.bots ? ', bots too' : ', every post by a person'}${t.probe ? `, probe: ${t.probe.command}` : ''}`
       : 'webhook'
 
 export const hookTokenHash = (token: string) => createHash('sha256').update(token).digest('hex')
@@ -115,9 +115,12 @@ function verdictOf(out: string): Verdict | undefined {
 
 export type Wake = { before?: string; after: string } | { context: string }
 
+export const stoppedText = (command: string, why: string) => `A tripwire probe is stopped: ${command}\n${why}\nFix: add a file the probe reads to reads, a file it writes to writes, or approve the probe again.`
+export const channelReadText = (command: string, channel: string, match?: string) => `Run the command ${command} when a post matches${match ? ` /${match}/` : ''} in ${channel}, as you, with no model, and quote its output under the posts. Scripts it names are pinned.`
+
 export function decide(state: JobState, run: { ok: boolean; out: string; fp: string; err?: string; refused?: string }, probe: Probe, o: { failPing: number; lineMax: number }): { state: JobState; wake?: Wake; ping?: string; done?: string } {
   if (run.refused) {
-    const ping = run.refused === state.refused ? undefined : `A tripwire probe is stopped: ${probe.command}\n${run.refused}\nFix: add a file the probe reads to reads, a file it writes to writes, or approve the probe again.`
+    const ping = run.refused === state.refused ? undefined : stoppedText(probe.command, run.refused)
     return { state: { ...state, fails: 0, refused: run.refused }, ...(ping && { ping }) }
   }
   if (!run.ok) {

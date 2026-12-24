@@ -3,7 +3,7 @@ import { awayCommand } from '../../core/afk.ts'
 import { isOffSlack } from '../../core/conversations.ts'
 import { EVENT, lastDay, REPLY, UNTIL_HELP } from '../../core/cron.ts'
 import { objectiveOf, type Objective } from '../../core/objective.ts'
-import { tempPaths } from '../../core/tripwire.ts'
+import { channelReadText, tempPaths } from '../../core/tripwire.ts'
 import { jobFromSpec, jobSetLine } from '../job-spec.ts'
 import type { KageTool, Result, ToolContext } from '../kage-tools.ts'
 import type { ProbeArg } from '../probe-jobs.ts'
@@ -57,11 +57,11 @@ function scheduleTool(c: ToolContext, jobs: Jobs): KageTool {
       hook: z.boolean().optional().describe('instead of cron: give this job a webhook. The result holds its URL and token once: give both to whoever sends the calls. A teammate\'s ask needs the owner\'s yes on a card'),
       lane: z.boolean().optional().describe('true runs each run in its own lane beside this thread, so it never replays this thread\'s history (it keeps its own); false runs it in this thread. Default: the install\'s setting, usually true. Ignored for @reply'),
       probe: z.object({
-        command: z.string().describe('a fixed shell command Kage runs on the clock with no model. The model wakes only when its output changes, so the prompt then says what to do about the change. A last output line of {"wake": false, "done": "why"} ends the job for good and posts why, so give a watch with a finish line a script that prints it'),
-        ignore: z.array(z.string()).optional().describe('regexes: a line that matches one is dropped before the output is compared (timestamps, counters)'),
+        command: z.string().describe('a fixed shell command Kage runs with no model: on the clock when cron is set, or once per wake when on_channel is set. On the clock the model wakes only when its output changes, so the prompt then says what to do about the change, and a last output line of {"wake": false, "done": "why"} ends the job for good and posts why, so give a watch with a finish line a script that prints it'),
+        ignore: z.array(z.string()).optional().describe('regexes: a line that matches one is dropped before the output is compared or quoted (timestamps, counters)'),
         reads: z.array(z.string()).optional().describe('files the command reads as data, whose change is the point. They are not pinned'),
         writes: z.array(z.string()).optional().describe('files the command writes besides a redirect or tee. They are not pinned'),
-      }).optional().describe('a clock schedule only. The command is pinned when set, with every script it names: an edited script stops the probe until a new yes. A teammate\'s probe needs the owner\'s yes on a card'),
+      }).optional().describe('with cron or on_channel. On a clock, Kage wakes only when the output changes; on a channel watch, Kage runs it once per wake and quotes its output under the posts. Scripts it names are pinned: an edit stops it until a new yes. A teammate\'s probe needs the owner\'s yes on a card'),
       shadow_of: s.optional().describe('make this job a twin of that job id in this thread: it runs beside it and acts on nothing. Each run ends with shadow_verdict. The hub swaps it in by itself after enough real events where both agree, and stops for the owner on any miss (ADR 0017)'),
       replaces: s.optional().describe('the id of a job in this thread that this one takes over from. The hub removes that job once this one\'s first run lands, so both never run. Use it instead of telling this job to unschedule the other'),
       live_prompt: s.optional().describe('with shadow_of: the prompt this twin runs once it swaps in and acts for real'),
@@ -97,7 +97,8 @@ async function runSchedule(c: ToolContext, jobs: Jobs, args: Record<string, unkn
   if (built.job.trigger && !c.o.approve) return { isError: true, text: 'webhook and channel jobs need the Agent SDK runner: this session cannot show the owner a card' }
   const { job, token } = built
   if (a.probe && !c.ownerOnly(args)) {
-    const why = await probeCard(c, `Run the command ${a.probe.command} on a clock (${job.cron}), as you, with no model, and wake a session when its output changes. Scripts it names are pinned.`, { cron: job.cron, probe: a.probe })
+    const what = a.on_channel ? channelReadText(a.probe.command, a.on_channel.channel, a.on_channel.match) : `Run the command ${a.probe.command} on a clock (${job.cron}), as you, with no model, and wake a session when its output changes. Scripts it names are pinned.`
+    const why = await probeCard(c, what, { ...(a.on_channel ? { on_channel: a.on_channel } : { cron: job.cron }), probe: a.probe })
     if (why) return { isError: true, text: why }
   }
   if (goal) {
@@ -223,7 +224,7 @@ function tuneJobTool(c: ToolContext, jobs: Jobs): KageTool {
   const { s } = c
   return {
     name: 'tune_job',
-    description: 'Change a job of this thread: the MCP tools it needs (any job), or a probe job\'s ignore regexes, reads, writes, command or cron. A command on a recurring clock job with no probe makes it a probe job. Only the owner\'s task may call it, or a teammate\'s task with the owner\'s yes on a card. A run woken by a job may never call it: it puts the change it suggests in its report. A new ignore or command restarts the job\'s baseline, so it wakes nothing by itself.',
+    description: 'Change a job of this thread: the MCP tools it needs (any job), a probe or channel job\'s ignore regexes, reads, writes or command, or a probe job\'s cron. A command on a recurring clock job with no probe makes it a probe job. Only the owner\'s task may call it, or a teammate\'s task with the owner\'s yes on a card. A run woken by a job may never call it: it puts the change it suggests in its report. A new ignore or command restarts a probe job\'s baseline, so it wakes nothing by itself.',
     shape: {
       id: s.describe('the job id'), channel: s.describe('channel attribute from the task tag'), thread_ts: s.describe('thread_ts attribute from the task tag'),
       cron: s.optional(), command: s.optional(),
@@ -237,7 +238,9 @@ function tuneJobTool(c: ToolContext, jobs: Jobs): KageTool {
       const temp = tempRefusal(c, args, typeof change.command === 'string' ? change.command : undefined)
       if (temp) return temp
       if (!c.ownerOnly(args)) {
-        const why = await probeCard(c, `Change job ${id}: ${Object.entries(change).map(([k, v]) => `${k} to ${JSON.stringify(v)}`).join(', ')}. Kage runs the command on its clock, as you, with no model. A path in reads or writes is not pinned, so a script listed there can change with no new yes.`, { id, ...change })
+        const on = jobs.list().find(j => j.id === id)?.trigger
+        const when = on?.kind === 'channel' ? `when a post matches${on.match ? ` /${on.match}/` : ''} in ${on.channel}` : 'on its clock'
+        const why = await probeCard(c, `Change job ${id}, which runs ${when}: ${Object.entries(change).map(([k, v]) => `${k} to ${JSON.stringify(v)}`).join(', ')}. Kage runs the command as you, with no model. A path in reads or writes is not pinned, so a script listed there can change with no new yes.`, { id, ...change })
         if (why) return { isError: true, text: why }
       }
       const no = jobs.tune!(id, change)
