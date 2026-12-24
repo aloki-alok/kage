@@ -22,6 +22,8 @@ const TOLD = { 'phones-off': 'Phones are off', 'phones-stuck': 'Phones are not w
 
 export type ToldCode = keyof typeof TOLD;
 
+const SAID_AGAIN: Partial<Record<ToldCode, string>> = { 'phones-off': 'Turn them on in Kage on your computer.' };
+
 export const isToldCode = (value: unknown): value is ToldCode => typeof value === 'string' && Object.hasOwn(TOLD, value);
 
 export type PhoneAction = 'retry' | 'get-tailscale' | 'new-number' | 'allow-alerts' | 'skip-alerts' | 'start';
@@ -51,7 +53,7 @@ const ADD: Record<PhoneFacts['os'], string[]> = {
 
 function blocked(facts: PhoneFacts): PhoneScreen | undefined {
   if (!facts.online) return { id: 'offline', title: 'You\u2019re offline', lead: 'Kage comes back by itself when your phone has internet.', main: retry };
-  if (facts.told) return { id: facts.told.code, title: TOLD[facts.told.code], lead: facts.told.said, main: retry };
+  if (facts.told) return { id: facts.told.code, title: TOLD[facts.told.code], lead: SAID_AGAIN[facts.told.code] ?? facts.told.said, main: retry };
   if (facts.reach === 'stopped') return { id: 'stopped', title: 'Kage is not running on your computer', lead: 'Your phone reached the computer. Open Kage there.', main: retry };
   if (facts.reach === 'unreachable') return { id: 'unreachable', title: 'Can\u2019t reach Kage', lead: 'Check these in order.', steps: ['Turn on Tailscale on this phone. Turn off other apps like it.', 'Sign in with the same account as your computer.', 'Check that your computer is awake and online.'], main: retry, other: { label: 'Get Tailscale', do: 'get-tailscale' } };
   return undefined;

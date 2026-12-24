@@ -61,3 +61,9 @@ test('no phone screen uses words a newcomer would not know', () => {
   const screens = pairings.flatMap(pairing => (['ok', 'unreachable', 'stopped'] as const).flatMap(reach => [true, false].map(onHomeScreen => see({ pairing, reach, onHomeScreen }))))
   assert.doesNotMatch(JSON.stringify(screens), /tailnet|\bvpn\b|certificate|\bnode\b|admin console|\u2014/i)
 })
+
+test('phones off says it once: the title says it, the line under it says what to do', () => {
+  const screen = phoneScreen({ os: 'iphone', online: true, reach: 'ok', told: { code: 'phones-off', said: 'Phones are off on your computer. Turn them on in Kage there.' }, onHomeScreen: true, pairing: { kind: 'none' }, alerts: 'skipped' });
+  assert.equal(screen.title, 'Phones are off');
+  assert.equal(screen.lead, 'Turn them on in Kage on your computer.');
+});

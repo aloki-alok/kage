@@ -84,12 +84,12 @@ test('a closed window, three phones waiting and another account are said plainly
   assert.equal((await screen(other)).id, 'other-account');
 });
 
-test('phones off shows the sentence the computer sent, and it moves on when they are on again', async () => {
-  const off: Reply = { status: 503, body: { code: 'phones-off', error: 'Phones are off on your computer.' } };
-  const w = world({ health: [off, NOT_PAIRED] });
+test('a phone that is told why shows the sentence the computer sent, and it moves on when that ends', async () => {
+  const stuck: Reply = { status: 503, body: { code: 'phones-stuck', error: 'Phones are not working on your computer.' } };
+  const w = world({ health: [stuck, NOT_PAIRED] });
   const first = await screen(w);
-  assert.equal(first.id, 'phones-off');
-  assert.equal(first.lead, 'Phones are off on your computer.');
+  assert.equal(first.id, 'phones-stuck');
+  assert.equal(first.lead, 'Phones are not working on your computer.');
   assert.equal((await screen(w)).id, 'number');
 });
 
