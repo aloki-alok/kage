@@ -1,7 +1,7 @@
 import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { filesFolderName, parseSessionKey } from '../core/conversations.ts'
-import { openWaiting } from '../core/ledgers.ts'
+import { askState } from '../core/ledgers.ts'
 import { changeThreadMeta, isThreadVerb, threadOf, type ThreadMetaTable } from '../core/thread-meta.ts'
 import type { Ledgers } from './ledger.ts'
 import type { Store } from './store.ts'
@@ -44,7 +44,8 @@ export function eraseThread(o: { store: Erasable; project: string; files: string
 }
 
 function dropAsks(ledgers: Options['ledgers'], key: string) {
-  if (openWaiting(ledgers.text('waiting')).some(i => i.thread === key)) ledgers.add('waiting', ['expired', key, '', ''])
+  const { open, handled } = askState(ledgers.text('waiting'))
+  if ([...open, ...handled].some(i => i.thread === key)) ledgers.add('waiting', ['expired', key, '', ''])
 }
 
 export function threadMeta(o: Options) {
