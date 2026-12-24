@@ -39,3 +39,16 @@ test('a slow async job is never started twice at once', async () => {
   j.tick(30)
   assert.equal(starts, 2)
 })
+
+test('a job that holds the hub for a second or more is named in the log, and a slow job that waits is not', async () => {
+  const held: [string, number][] = [], at = { ms: 0 }
+  const r = jobRunner([
+    { name: 'heavy', every: 1, run: () => { at.ms += 1500 } },
+    { name: 'light', every: 1, run: () => { at.ms += 20 } },
+    { name: 'waits', every: 1, run: async () => { await Promise.resolve(); at.ms += 5000 } },
+    { name: 'breaks', every: 1, run: () => { at.ms += 2000; throw new Error('x') } },
+  ], 0, () => {}, { clock: () => at.ms, say: (name, ms) => held.push([name, ms]) })
+  r.tick(10)
+  await new Promise(done => setImmediate(done))
+  assert.deepEqual(held, [['heavy', 1500], ['breaks', 2000]])
+})
