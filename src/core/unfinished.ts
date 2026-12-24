@@ -26,3 +26,7 @@ export function cutLine(why: Cut, replied: boolean, cause?: RunnerCause): string
   if (cause === 'account' || cause === 'model') return `${lead}. ${replied ? `${RUNNER_FIXES[cause].replace(/, then send.*|\. The next.*/, '.')} ${CHECK}` : RUNNER_FIXES[cause]}`
   return `${lead}: the run ended with an error. ${replied ? CHECK : 'Send it again. If it fails again, run kage doctor on the computer Kage runs on.'}`
 }
+
+export const quietSpan = (ms: number) => ms < 3600_000 ? `${Math.floor(ms / 60_000)} minutes` : `${Math.floor(ms / 3600_000)} hour${ms < 2 * 3600_000 ? '' : 's'}`
+
+export const quietLine = (ms: number) => `I have made no progress on this for ${quietSpan(ms)}, so I may be stuck. I have not ended it. To end it, tag me here with \`stop now\`, then send your request again.`

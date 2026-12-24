@@ -43,6 +43,7 @@ const lines = {
   followNote: (where: string, text: string) => `In ${where}, where I carry on for you: ${text}`,
   jobEnded: (job: string, place: string, day: string) => `Job ${job} in ${place} reached its end date (${day}), so it will not run again.`,
   turnUnfinished: (place: string, line: string) => `${place}: ${line}`,
+  turnQuiet: (place: string, span: string, inThread: boolean) => `${place}: no progress for ${span}, so a run there may be stuck. ${inThread ? 'I said so in its thread. To end it, tag me there with `stop now`.' : 'Run `kage top` to see it.'}`,
   limitLost: (lost: string[]) => `After the usage limit, ${lost.length} held message${lost.length === 1 ? '' : 's'} could not be resumed: ${lost.join(', ')}. Ask again in ${lost.length === 1 ? 'its thread' : 'their threads'}.`,
 }
 
@@ -72,7 +73,7 @@ const KINDS: Record<NoticeId, NoticeKind> = {
   smsOverCap: 'notice', smsAuthFailed: 'setup', smsReportUnposted: 'incident', smsReplyFailed: 'incident',
   afkP0: 'incident', afkHeld: 'notice', afkReplied: 'result', agentLoopStopped: 'incident', slackDown: 'incident',
   eventJobsPaused: 'setup', jobsOverBudget: 'notice', jobHookOff: 'setup', cronImportBad: 'setup', settingsUnplaced: 'setup', settingsRejected: 'setup',
-  updateNpmFailed: 'setup', releaseHeld: 'update', releaseStopped: 'incident', released: 'update', limitLost: 'incident', turnUnfinished: 'incident', jobEnded: 'result',
+  updateNpmFailed: 'setup', releaseHeld: 'update', releaseStopped: 'incident', released: 'update', limitLost: 'incident', turnUnfinished: 'incident', turnQuiet: 'incident', jobEnded: 'result',
   followEnded: 'result', followHeld: 'notice', followMissed: 'incident', followNote: 'notice',
 }
 

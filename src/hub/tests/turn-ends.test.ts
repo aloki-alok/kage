@@ -12,14 +12,16 @@ function hub(posted = '') {
   const marks: string[] = [], said: string[] = [], told: string[] = []
   const mark = (name: string) => (t: Task) => { marks.push(`${name} ${t.origin.ts}`) }
   const ran: string[] = []
+  const noted: string[] = []
   const woken: [string, Task][] = []
   const ends = turnEnds({
+    note: (t, text) => noted.push(`${t.meta.thread_ts} ${text}`),
     jobRan: (id, ok) => ran.push(`${id} ${ok}`),
     wake: (key, t) => { woken.push([key, t]) },
     marks: { seen: mark('seen'), cut: mark('cut'), stopped: mark('stopped') }, posted: () => posted,
     say: (t, text) => said.push(`${t.meta.thread_ts} ${text}`), tellOwner: text => told.push(text),
   })
-  return { ends, marks, said, told, ran, woken }
+  return { ends, marks, said, told, ran, woken, noted }
 }
 
 test('a finished turn nobody answered is marked seen', () => {
@@ -115,4 +117,31 @@ test('a turn the safety check stopped is marked seen with no line of its own, an
   const h = hub()
   h.ends.cut([task('6.000'), task('', { scheduled: true, job: 'abc' })], 'blocked')
   assert.deepEqual([h.marks, h.said, h.told, h.ran], [['seen 6.000'], [], [], ['abc false']])
+})
+
+const HALF_HOUR = 30 * 60_000
+
+test('a quiet turn for a teammate is said once in its thread, and the owner is told', () => {
+  const h = hub()
+  h.ends.quiet([task('6.000'), task('7.000')], HALF_HOUR)
+  assert.equal(h.noted.length, 1)
+  assert.match(h.noted[0]!, /^5\.000 I have made no progress on this for 30 minutes.*`stop now`/)
+  assert.equal(h.told.length, 1)
+  assert.match(h.told[0]!, /^#ops: .*30 minutes/)
+  assert.deepEqual(h.marks, [])
+})
+
+test('a quiet turn for the owner is said in its thread only', () => {
+  const h = hub()
+  h.ends.quiet([task('6.000', { fromOwner: true, content: 'Task from Alex: merge it' })], 2 * 60 * 60_000)
+  assert.match(h.noted[0]!, /for 2 hours/)
+  assert.deepEqual(h.told, [])
+})
+
+test('a quiet run with no thread to speak in reaches the owner only', () => {
+  const h = hub()
+  h.ends.quiet([task('6.000', { scheduled: true, job: 'a1' })], HALF_HOUR)
+  assert.deepEqual(h.noted, [])
+  assert.equal(h.told.length, 1)
+  assert.deepEqual(h.ran, [])
 })
