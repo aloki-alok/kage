@@ -397,7 +397,7 @@ test('an event that takes long to handle is answered before GitHub gives up on i
   } finally { t.gh.close() }
 })
 
-test('a tag that arrives while Kage checks the open pull requests is handled before the next one is checked', async () => {
+test('a tag that arrives while Kage checks the open pull requests waits for the one being checked and goes before the next', async () => {
   const order: string[] = [], store = openStore(':memory:')
   let started = () => {}, release = () => {}
   const checking = new Promise<void>(r => { started = r }), first = new Promise<void>(r => { release = r })
@@ -409,7 +409,7 @@ test('a tag that arrives while Kage checks the open pull requests is handled bef
     const n = /\/pulls\/(\d)\/reviews/.exec(path)?.[1]
     if (!n) throw new GithubRefused(404, path)
     order.push(`check ${n}`)
-    if (n === '1') { started(); await first }
+    if (n === '1') { started(); await first; order.push('check 1 ends') }
     return []
   }
   const gh = connectGithub({
@@ -423,9 +423,10 @@ test('a tag that arrives while Kage checks the open pull requests is handled bef
     await checking
     const body = review(12), sent = fetch(`http://127.0.0.1:${port}/github`, { method: 'POST', body, headers: { 'x-github-event': 'issue_comment', 'x-github-delivery': 'tag1', 'x-hub-signature-256': `sha256=${createHmac('sha256', SECRET).update(body).digest('hex')}` } })
     while (!store.has('github:tag1')) await new Promise(r => setTimeout(r, 5))
+    await new Promise(r => setTimeout(r, 50))
     release()
     await sent
-    while (order.length < 3) await new Promise(r => setTimeout(r, 5))
-    assert.deepEqual(order, ['check 1', 'tag', 'check 2'])
+    while (order.length < 4) await new Promise(r => setTimeout(r, 5))
+    assert.deepEqual(order, ['check 1', 'check 1 ends', 'tag', 'check 2'])
   } finally { gh.close() }
 })

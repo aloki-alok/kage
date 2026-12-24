@@ -439,6 +439,27 @@ test('a sweep that began under the old policy keeps an approval given under the 
   assert.deepEqual(gh.dismissals(), [])
 })
 
+test('a sweep keeps an approval on a pull request that moved to another branch, or got a push, after it was listed', async () => {
+  for (const listed of [{ head: { sha: 'bbb2222' }, base: { ref: 'dev' } }, { head: { sha: 'aaa1111' }, base: { ref: 'main' } }]) {
+    const gh = fakeGithub({ open: [{ number: 7, user: { login: 'eve' }, ...listed }], reviews: approvedByKage })
+    await setup(gh).a.sweep(41)
+    assert.deepEqual(gh.dismissals(), [])
+  }
+})
+
+test('a GitHub that takes too long is tried again a minute later, like one that is down', async () => {
+  const gh = fakeGithub()
+  let slow = true
+  const call: GithubCall = async (...a) => { if (slow) throw new DOMException('The operation was aborted due to timeout', 'TimeoutError'); return gh.call(...a) }
+  const { a, told, waits, queued } = setup(gh, call)
+  await a.handle('pull_request', pushed)
+  assert.deepEqual([waits.map(w => w.ms), told], [[60_000], []])
+  slow = false
+  waits[0]!.job()
+  await queued.shift()!()
+  assert.equal(gh.reviews().length, 1)
+})
+
 test('a sweep asked for by a policy change does not hold the event that found it', async () => {
   let policy = POLICY, listing = false
   const gh = fakeGithub()

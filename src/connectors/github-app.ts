@@ -3,8 +3,10 @@ import { log } from '../runtime/log.ts'
 
 const API = 'https://api.github.com'
 const PAGES = 10
-const ANSWER_MS = 15_000
-const timed = (fetchFn: typeof fetch): typeof fetch => (url, init) => fetchFn(url, { ...init, signal: AbortSignal.timeout(ANSWER_MS) })
+const READ_MS = 15_000
+const WRITE_MS = 60_000
+const READS = new Set(['GET', undefined])
+const timed = (fetchFn: typeof fetch): typeof fetch => (url, init) => fetchFn(url, { ...init, signal: AbortSignal.timeout(READS.has(init?.method) ? READ_MS : WRITE_MS) })
 const part = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url')
 
 export function appJwt(id: number, key: string, now = Date.now()): string {

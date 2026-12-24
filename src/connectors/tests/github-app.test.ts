@@ -75,8 +75,10 @@ test('a GitHub that never answers fails the call instead of holding up every eve
     payload: () => appDeliveries(app, silent).payload('1'),
     token: () => installationCall(app, silent)(41)('GET', '/x'),
     call: () => installationCall(app, tokenOnly)(41)('GET', '/x'),
+    write: () => installationCall(app, tokenOnly)(41)('PUT', '/x'),
   }
   const waited = new Promise<string>(r => setTimeout(() => r('still waiting'), 200))
   for (const [name, call] of Object.entries(calls)) assert.equal(await Promise.race([call().then(() => 'answered', e => (e as Error).message), waited]), 'no answer in time', name)
-  assert.ok(limits.every(ms => ms <= 30_000))
+  assert.ok(limits.at(-1)! > limits.at(-3)!, 'a write that GitHub may already have made gets longer than a read')
+  assert.ok(limits.every(ms => ms <= 60_000))
 })

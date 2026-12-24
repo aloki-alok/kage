@@ -17,7 +17,7 @@ const SETTLED = new Set(['person', 'stop', 'skip'])
 const SEEN_MS = 86_400_000
 const CHECK_REFUSED_MS = 3_600_000
 const RETRY_MS = [60_000, 240_000, 600_000]
-const githubDown = (e: unknown) => (e instanceof GithubRefused && e.status >= 500) || (e instanceof TypeError && e.message === 'fetch failed')
+const githubDown = (e: unknown) => (e instanceof GithubRefused && e.status >= 500) || (e instanceof TypeError && e.message === 'fetch failed') || (e instanceof DOMException && e.name === 'TimeoutError')
 const digest = (text: string) => createHash('sha256').update(text).digest('hex').slice(0, 12)
 const seenKey = (sha: string, policyText: string, draft: boolean, base: string) => `${sha}:${digest(policyText)}:${draft ? 'draft' : 'ready'}:${base}`
 
@@ -138,11 +138,16 @@ async function leftAlone(ctx: Ctx, call: GithubCall, repo: string, pr: Listed, p
   ctx.remember(repo, pr.number, seenKey(pr.head.sha, policyText, pr.draft === true, pr.base.ref))
 }
 
+async function changedSince(ctx: Ctx, call: GithubCall, repo: string, listed: Listed, text: string) {
+  const now = await call('GET', `/repos/${repo}/pulls/${listed.number}`) as Listed
+  return now.head.sha !== listed.head.sha || now.base.ref !== listed.base.ref || (await loadPolicy(call, repo, listed.base.ref, ctx.o.policyRepo))?.text !== text
+}
+
 async function sweepOne(ctx: Ctx, installation: number, call: GithubCall, repo: string, pr: Listed, text: string, policy: ApprovePolicy) {
   if (ctx.judged(repo, pr.number, seenKey(pr.head.sha, text, pr.draft === true, pr.base.ref))) return
   const approvals = await kageApprovals(call, repo, pr.number, ctx.bot)
   if (approvals.length && policy.people.includes(pr.user.login.toLowerCase())) return checkOne(ctx, installation, call, repo, pr.number, false)
-  if (approvals.length && (await loadPolicy(call, repo, pr.base.ref, ctx.o.policyRepo))?.text !== text) return
+  if (approvals.length && await changedSince(ctx, call, repo, pr, text)) return
   await leftAlone(ctx, call, repo, pr, text, approvals)
 }
 
