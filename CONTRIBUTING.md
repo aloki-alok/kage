@@ -341,7 +341,8 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | `app-run.ts` | Runs the few `kage` commands the app has a button for (start, restart, update, check, open the public address, pair Chrome), one at a time. |
 | `core-files.ts` | The core the Mac app puts in `Application Support/Kage`: clone to a temporary name, check against a list of every file, size and right to run, rename, then point `current` at it. |
 | `core-owner.ts` | Reads the facts about this computer (checkout, service files, hub, `current`, settings) for `ownership.ts`. |
-| `open-lock.ts` | One open of the Mac app at a time: the second waits for the first. |
+| `service-run.ts` | Runs a core's `service.sh` with that core's Node first on the PATH. |
+| `open-lock.ts` | One open of the Mac app at a time: the second waits for the first and takes its failure. |
 | `desktop-start.ts` | What the Mac app does before it opens the window: leaves a Kage that is not the app's own alone, installs or repairs the core, writes first settings, and turns on or starts the service from `current` (ADR 0035). |
 | `app-presence.ts` | Whether an app window is open: the hub notes each question the app's stream marks `watching`, and counts the app present for 30 seconds after the last one. |
 | `app-events.ts` | The app's live stream: while a page is open, it asks the hub each app question once a second with the read token, marks each as `watching`, and sends a page only the answers that changed, as server-sent events. |

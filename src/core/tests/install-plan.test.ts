@@ -35,7 +35,7 @@ test('D: the details a person copies carry no email, number, home, token, query 
     `${at} [kage] claudeToken sk-ant-oat01-abcdefghijklmnopqrstuvwxyz`,
     `${at} [kage] hook hunter2hunter2 ran`,
   ].join('\n')
-  const got = details({ app: '1.0.0', core: 'none', said: STUCK.silent, cause: 'service.sh: /home/asha/x denied', log })
+  const got = details({ app: '1.0.0', core: 'none', said: STUCK.silent, cause: 'service.sh: /home/asha/x denied\ndb password = hunter22', log })
   assert.match(got, /Kage app 1\.0\.0, installed core none\nKage did not start/)
   assert.match(got, /hub start 3/)
   assert.match(got, /post_failed/)

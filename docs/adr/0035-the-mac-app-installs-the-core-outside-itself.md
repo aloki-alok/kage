@@ -15,7 +15,10 @@ The Mac app is the installer. A person opens it, and Kage runs. The window can c
 2. The app installs nothing from a disk image or from the read-only copy macOS makes of a new download. It asks the person to move Kage to Applications.
 3. The core lives in `~/Library/Application Support/Kage/versions/<version>/`: the code, the packages, Node and the app page. `current` links to the one in use. The service runs `current`, never a path inside `Kage.app`.
 4. The copy is an APFS clone under a temporary name. Kage checks every file and size against a list taken from the app, renames the folder, then moves `current`. A crash or a full disk leaves no half version in use, and the next open finishes the job.
-5. Each open checks the installed core: every file, size and right to run. A damaged core is copied again, and a missing or stopped service is set up or started. A core that looks whole but does not come up is copied again once. Nothing is replaced under a hub that answers. After a rename, the service moves to the new name. A second open waits for the first.
+5. Each open checks the installed core: every file, size and right to run. A damaged core is copied again, and a missing or stopped service is set up or started. A core that looks whole but does not come up is copied again once. Nothing is replaced under a hub that answers or holds the lock. A silent hub of our own service gets one restart. After a rename, the service moves to the new name. A second open waits for the first and takes its failure.
+   - `service.sh` writes a service file to a temporary name, checks its last line, then renames it.
+   - An empty or cut service file under our name is ours to repair when `current` or our record exists.
+   - If the settings cannot be read, no service changes, because the service name comes from them.
 6. The app writes `config.json` with `"version": 1` only when no settings exist. It never changes a file that exists.
 7. A newer app keeps an older healthy core running, and writes both versions to `waiting-version.json`. Updates are a later step. An older app never replaces a newer core. If the newer core is damaged, it says "Get the newest Kage app".
 8. Kage finds Claude Code on the PATH first, else the program inside the Agent SDK packages (`src/runtime/claude-bin.ts`). It does not change that program.
@@ -29,5 +32,6 @@ The check is a list of files, sizes and rights to run, not a trial start. A tria
 
 ## How it is checked
 
+- `tests/install-states.test.ts` is the table of states: what each press shows and what changes on disk.
 - `tests/core-install.test.ts` runs the install on fake folders with a fake `launchctl` and `systemctl`.
 - `tests/desktop-install.test.ts` takes an empty home to a real hub that answers, on Linux, with a fake `claude` inside the packages.

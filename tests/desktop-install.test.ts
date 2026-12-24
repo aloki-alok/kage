@@ -8,7 +8,8 @@ import { delimiter, dirname, join } from 'node:path'
 import { intact } from '../src/runtime/core-files.ts'
 import { askSocket } from '../src/runtime/hub-client.ts'
 import { appToken, readOwnerKey } from '../src/runtime/owner-key.ts'
-import { coreEnv, prepare } from '../src/runtime/desktop-start.ts'
+import { prepare } from '../src/runtime/desktop-start.ts'
+import { coreEnv } from '../src/runtime/service-run.ts'
 import { put } from './fake-bundle.ts'
 
 const REPO = join(import.meta.dirname, '..')

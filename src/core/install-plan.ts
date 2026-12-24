@@ -4,6 +4,8 @@ import { errorCode } from './telemetry.ts'
 
 export const STEPS = { place: 'Putting Kage in place', start: 'Starting Kage', open: 'Opening Kage' } as const
 
+const USE_THIS_APP = 'Use this app runs Kage from this app. Your settings and chats stay.'
+
 export const STUCK = {
   move: 'Move Kage to your Applications folder, then open it again.',
   full: 'This computer is out of disk space. Free some space, then press Try again.',
@@ -12,11 +14,18 @@ export const STUCK = {
   service: 'Kage could not be set to run on this computer. Press Try again.',
   silent: 'Kage did not start. Press Try again.',
   unknown: 'Kage could not open. Press Try again.',
-  already: 'Kage is already set up on this computer.',
-  missing: 'Kage was set up from a folder that is missing, on an unplugged disk or deleted.',
-  running: 'Kage is still running. Quit it, then press Try again.',
+  already: `Kage is already set up on this computer.\n${USE_THIS_APP}`,
+  missing: `Kage was set up from a folder that is missing, on an unplugged disk or deleted.\n${USE_THIS_APP}`,
+  checkout: 'Kage is set up from a folder on this computer and is not running. Start it from that folder, then press Try again.',
+  elsewhere: 'Another Kage is set up on this computer and is not running. Start it where you set it up, then press Try again.',
+  other: 'A Kage that this app did not start is running and does not answer. Stop it where you started it, then press Try again.',
+  hung: 'Kage is running but does not answer, even after a restart. Restart this computer, then open Kage again.',
   newest: 'Get the newest Kage app.',
 } as const
+
+export const CHOICE: readonly string[] = [STUCK.already, STUCK.missing]
+export const brokenSettings = (dir: string) => `Kage cannot read its settings in ${dir}. Fix config.json or secrets.json there, then press Try again.`
+export const unreadableService = (path: string) => `Kage cannot read the service file ${path}. Make that file readable or remove it, then press Try again.`
 
 export class Stuck extends Error {}
 

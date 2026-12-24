@@ -2,9 +2,10 @@ import { spawnSync } from 'node:child_process'
 import { readFileSync, writeSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { details, fullDisk, reasonFrom, STEPS, Stuck, STUCK } from '../core/install-plan.ts'
+import { CHOICE, details, fullDisk, reasonFrom, STEPS, Stuck, STUCK } from '../core/install-plan.ts'
 import { currentLink, versionOf } from '../runtime/core-files.ts'
-import { coreEnv, prepare } from '../runtime/desktop-start.ts'
+import { prepare } from '../runtime/desktop-start.ts'
+import { coreEnv } from '../runtime/service-run.ts'
 import { askSocket } from '../runtime/hub-client.ts'
 import { lockHeld } from '../runtime/hub-lock.ts'
 import { ENV_FILE, HUB_LOG, SOCK } from './home.ts'
@@ -25,7 +26,7 @@ async function signedInUrl() {
   const done = spawnSync(core ? join(core, 'node', 'bin', 'node') : process.execPath, [join(core ?? ROOT, 'src', 'cli', 'app.ts'), 'url'],
     { encoding: 'utf8', timeout: 90_000, ...core && { env: coreEnv(core, process.env) } })
   if (done.status === 0) return done.stdout.trim()
-  throw new Stuck(reasonFrom(done.stderr ?? ''), { cause: done.stderr || done.error?.message })
+  throw new Stuck(at.kind === 'terminal' && at.ifStuck || reasonFrom(done.stderr ?? ''), { cause: done.stderr || done.error?.message })
 }
 
 try {
@@ -33,7 +34,7 @@ try {
 } catch (e) {
   const said = e instanceof Stuck ? e.message : fullDisk(String(e)) ? STUCK.full : STUCK.unknown
   const cause = e instanceof Error ? String(e.cause ?? (e instanceof Stuck ? '' : e.stack)) : String(e)
-  if (said === STUCK.already || said === STUCK.missing) out('choose')
+  if (CHOICE.includes(said)) out('choose')
   out(`details ${JSON.stringify(details({ app: read(() => versionOf(ROOT), 'unknown'), core: read(() => versionOf(currentLink(SUPPORT)), 'none'), said, cause, log: read(() => readFileSync(HUB_LOG, 'utf8'), '') }))}`)
   writeSync(2, `${said}\n`)
   process.exit(1)

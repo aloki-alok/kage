@@ -37,7 +37,7 @@ fn said(line: &str) -> Said<'_> {
 }
 
 pub fn signed_in_url(resources: &Path, chosen: bool, on_step: impl Fn(&str)) -> Result<Url, Failure> {
-    let broken = |e: std::io::Error| Failure::from(format!("Kage could not run its own Node: {e}"));
+    let broken = |e: std::io::Error| Failure::from(format!("Kage could not run its own Node: {e}. Download Kage again."));
     let mut child = Command::new(resources.join("node/bin/node"))
         .arg(entry_in(&kage_root(resources), resources))
         .arg("url")
@@ -71,11 +71,11 @@ pub fn signed_in_url(resources: &Path, chosen: bool, on_step: impl Fn(&str)) -> 
     if !status.success() {
         return Err(Failure { reason: reason.trim().to_string(), details, choose });
     }
-    let url = Url::parse(&link).map_err(|_| Failure::from("Kage answered with a link it could not read.".to_string()))?;
+    let url = Url::parse(&link).map_err(|_| Failure::from("Kage answered with a link it could not read. Press Try again.".to_string()))?;
     if url.scheme() == "http" && url.host_str() == Some("127.0.0.1") {
         Ok(url)
     } else {
-        Err(Failure::from("Kage answered with a link outside this Mac.".to_string()))
+        Err(Failure::from("Kage answered with a link outside this Mac. Press Try again.".to_string()))
     }
 }
 

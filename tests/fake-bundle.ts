@@ -3,7 +3,8 @@ import { spawnSync } from 'node:child_process'
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { coreEnv, prepare, type Prepare } from '../src/runtime/desktop-start.ts'
+import { prepare, type Prepare } from '../src/runtime/desktop-start.ts'
+import { coreEnv } from '../src/runtime/service-run.ts'
 
 const REPO = join(import.meta.dirname, '..')
 
@@ -18,7 +19,8 @@ echo "$(basename "$0") $*" >> "$HOME/service-calls"
 case "$*" in
   *"enable --now"*|*" start "*|*" restart "*|*bootstrap*|*kickstart*) [[ -f "$HOME/hub-stays-down" ]] || touch "$HOME/hub-up" ;;
   *show-user*) echo yes ;;
-  *print*) exit 1 ;;
+  *is-active*) [[ -f "$HOME/service-running" ]] || exit 3 ;;
+  *print*) [[ -f "$HOME/service-running" ]] && echo "state = running" || exit 1 ;;
 esac
 exit 0
 `

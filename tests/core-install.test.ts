@@ -24,7 +24,7 @@ describe('a terminal install always wins', () => {
     const w = world()
     put(join(w.home, 'code', 'hub.ts'), 'mine')
     put(plist(w), plistFor(join(w.home, 'code', 'hub.ts')))
-    assert.deepEqual(await w.open(), { kind: 'terminal' })
+    assert.equal((await w.open()).kind, 'terminal')
     assert.equal(readFileSync(plist(w), 'utf8'), plistFor(join(w.home, 'code', 'hub.ts')))
     nothingInstalled(w)
   })
@@ -32,13 +32,13 @@ describe('a terminal install always wins', () => {
     const w = world()
     put(join(w.home, 'code', 'hub.ts'), 'mine')
     put(join(w.home, '.config', 'systemd', 'user', 'kage-bob.service'), `ExecStart="/usr/bin/node" "${join(w.home, 'code', 'hub.ts')}"\n`)
-    assert.deepEqual(await w.open(), { kind: 'terminal' })
+    assert.equal((await w.open()).kind, 'terminal')
     nothingInstalled(w)
   })
   test('a service file Kage cannot read, outside the app, is left alone', async () => {
     const w = world()
     put(plist(w), '<plist>my own wrapper</plist>')
-    assert.deepEqual(await w.open(), { kind: 'terminal' })
+    assert.equal((await w.open()).kind, 'terminal')
     nothingInstalled(w)
   })
   for (const where of ['kage', 'elsewhere']) {
@@ -48,14 +48,14 @@ describe('a terminal install always wins', () => {
       put(join(checkout, 'src', 'cli', 'app.ts'), 'mine')
       mkdirSync(join(checkout, 'node_modules'), { recursive: true })
       const env = where === 'kage' ? w.env : { ...w.env, KAGE_HOME: checkout }
-      assert.deepEqual(await w.open({ env }), { kind: 'terminal' })
+      assert.equal((await w.open({ env })).kind, 'terminal')
       nothingInstalled(w)
     })
   }
   test('a hub that already answers, with no core of ours, is never joined by a second one', async () => {
     const w = world()
     put(join(w.home, 'hub-up'), '')
-    assert.deepEqual(await w.open(), { kind: 'terminal' })
+    assert.equal((await w.open()).kind, 'terminal')
     nothingInstalled(w)
   })
   test('a service whose checkout is gone is not touched without a yes', async () => {

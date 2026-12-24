@@ -28,7 +28,7 @@ test('A1: a first open that was cut off never takes over a terminal hub that ans
   mkdirSync(join(w.support, 'versions'), { recursive: true })
   writeFileSync(join(w.support, 'first-install'), '')
   put(join(w.home, 'hub-up'), '')
-  assert.deepEqual(await w.open(), { kind: 'terminal' })
+  assert.equal((await w.open()).kind, 'terminal')
   assert.deepEqual(services(w), [])
   assert.equal(w.calls(), '')
 })
@@ -36,7 +36,7 @@ test('A1: a first open that was cut off never takes over a terminal hub that ans
 test('A2: settings with no owner in sight install nothing until the person says so', async () => {
   const w = world()
   put(join(w.home, '.config', 'kage', 'kage.db'), 'chats')
-  await assert.rejects(w.open(), { message: 'Kage is already set up on this computer.' })
+  await assert.rejects(w.open(), { message: /^Kage is already set up on this computer/ })
   assert.equal(existsSync(w.support), false)
   assert.equal(w.calls(), '')
   assert.equal((await w.open({ chosen: true })).kind, 'core')
@@ -47,7 +47,7 @@ test('A2: settings with no owner in sight install nothing until the person says 
 test('A2: choosing this app never starts a second hub while one holds the lock', async () => {
   const w = world()
   put(join(w.home, '.config', 'kage', 'config.json'), '{"version":1}')
-  await assert.rejects(w.open({ chosen: true, locked: async () => true }), /still running/)
+  await assert.rejects(w.open({ chosen: true, locked: async () => true, waitMs: 300 }), /did not start is running/)
   assert.doesNotMatch(w.calls(), /enable|start|bootstrap/)
 })
 
@@ -90,7 +90,7 @@ describe('B: damage', () => {
     await w.open()
     rmSync(join(current(w), 'hub.ts'))
     clear(w)
-    assert.deepEqual(await w.open(), { kind: 'terminal' })
+    assert.equal((await w.open()).kind, 'terminal')
     assert.equal(existsSync(join(current(w), 'hub.ts')), false)
     assert.equal(w.calls(), '')
   })
@@ -139,7 +139,7 @@ test('F: a lock left by an open that died is taken over', async () => {
   const module = new URL('../src/runtime/open-lock.ts', import.meta.url).href
   const dead = spawn(process.execPath, ['--input-type=module', '-e', `
     const { oneAtATime } = await import(${JSON.stringify(module)})
-    await oneAtATime(${JSON.stringify(w.support)}, async () => process.kill(process.pid, 'SIGKILL'))
+    await oneAtATime(${JSON.stringify(w.support)}, 'open', async () => process.kill(process.pid, 'SIGKILL'))
   `])
   const signal = await new Promise(r => dead.on('exit', (_, s) => r(s)))
   assert.equal(signal, 'SIGKILL')
@@ -149,12 +149,12 @@ test('F: a lock left by an open that died is taken over', async () => {
 test('A: a hub that starts answering during the first open leaves no claim behind', async () => {
   const w = world()
   let asked = 0
-  assert.deepEqual(await w.open({ answers: async () => asked++ > 0 }), { kind: 'terminal' })
+  assert.equal((await w.open({ answers: async () => asked++ > 0 })).kind, 'terminal')
   assert.equal(existsSync(w.support), false)
   assert.equal(w.calls(), '')
 })
 
-const MISSING = 'Kage was set up from a folder that is missing, on an unplugged disk or deleted.'
+const MISSING = /^Kage was set up from a folder that is missing/
 const GONE = '/Volumes/absent-disk/kage/hub.ts'
 const kept = (w: World) => {
   const dir = join(w.support, 'replaced-services')
@@ -195,7 +195,7 @@ describe('a service whose Kage folder is missing', () => {
     test(`is left alone when a hub starts answering ${when}`, async () => {
       const w = orphaned('oldname')
       let asked = 0
-      assert.deepEqual(await w.open({ chosen: true, answers: async () => asked++ >= after }), { kind: 'terminal' })
+      assert.equal((await w.open({ chosen: true, answers: async () => asked++ >= after })).kind, 'terminal')
       assert.equal(readFileSync(servicePath(w, 'oldname'), 'utf8'), serviceFor(GONE))
       assert.deepEqual(services(w), onlyService('oldname'))
       assert.equal(w.calls(), '')
@@ -206,7 +206,7 @@ describe('a service whose Kage folder is missing', () => {
     const w = world()
     put(join(w.home, 'code', 'hub.ts'), 'mine')
     put(servicePath(w, 'oldname'), serviceFor(join(w.home, 'code', 'hub.ts')))
-    assert.deepEqual(await w.open({ chosen: true }), { kind: 'terminal' })
+    assert.equal((await w.open({ chosen: true })).kind, 'terminal')
     assert.equal(readFileSync(servicePath(w, 'oldname'), 'utf8'), serviceFor(join(w.home, 'code', 'hub.ts')))
     assert.equal(w.calls(), '')
   })
@@ -214,7 +214,7 @@ describe('a service whose Kage folder is missing', () => {
   test('is not one that cannot be read: that counts as there', async () => {
     const w = world()
     mkdirSync(servicePath(w, 'oldname'), { recursive: true })
-    assert.deepEqual(await w.open({ chosen: true }), { kind: 'terminal' })
+    assert.equal((await w.open({ chosen: true })).kind, 'terminal')
     assert.deepEqual(services(w), onlyService('oldname'))
     assert.equal(w.calls(), '')
   })
