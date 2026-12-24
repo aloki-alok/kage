@@ -1,6 +1,6 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { cardPosted, ownerMayBeAsked, costRows, threadKind, trailEvent, trailLine, askedFrom, cardAt, dailyDue, expiredWaiting, grantsLine, heldLine, lastTotals, openWaiting, answeredAsk, waitingRows, dailyAverage, postedBy, spendSince, jobSpendSince, unanswered, selfReview, tsvRow, turnCost } from '../ledgers.ts'
+import { cardPosted, ownerMayBeAsked, costRows, threadKind, trailEvent, trailLine, askedFrom, cardAt, dailyDue, expiredWaiting, grantsLine, heldLine, lastTotals, openWaiting, answeredAsk, waitingRows, dailyAverage, postedBy, spendSince, jobSpendSince, unanswered, selfReview, tsvRow, tsvSince, turnCost } from '../ledgers.ts'
 import type { Task } from '../task.ts'
 
 describe('the daily note of what waits on the owner', () => {
@@ -157,6 +157,14 @@ describe('the cost ledger', () => {
       tsvRow(['2026-11-06T02:00:00Z', 'dm', '0.2', '9.2']),
     ].join('')
     assert.deepEqual(spendSince(tsv, Date.parse('2026-11-05T00:00:00Z')), [{ key: 'C1:1.1', usd: 0.75, turns: 2, models: [] }, { key: 'dm', usd: 0.2, turns: 1, models: [] }])
+  })
+  test('the rows since a time leave out older rows wherever they sit, and keep the row at that very time', () => {
+    const [old, at, late] = ['2026-11-08T23:59:59.999Z', '2026-11-09T00:00:00.000Z', '2026-11-09T10:00:00.000Z'].map(t => tsvRow([t, 'k', '1', '1']).trimEnd())
+    const since = (t: string) => tsvSince([late, old, at, ''].join('\n'), Date.parse(t))
+    assert.deepEqual(since('2026-11-09T00:00:00Z'), [late, at])
+    assert.deepEqual(since('2026-11-09T00:00:00.001Z'), [late])
+    assert.deepEqual(since('2026-11-10T00:00:00Z'), [])
+    assert.deepEqual(tsvSince('', 0), [])
   })
   test('job spend counts only job lane turns since a time, so a thread, a kagelet or a dream never counts', () => {
     const tsv = [
