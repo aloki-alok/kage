@@ -110,7 +110,7 @@ export function ChatScreen({ side, manage, row, sidebar, asks, cards, notes, nam
   useEffect(() => setDetailsOpen(false), [key]);
   const pending = sentPending && sentPending.session === state.log?.session && asked <= sentPending.askedAt ? sentPending : undefined;
   useStopKeys(working, stop);
-  const waits = useWaits({ sidebar, asks, cards, row, chat: key, pendingSent: Boolean(pending), onAdvance });
+  const waits = useWaits({ sidebar, asks, cards, row, chat: key, pendingSent: Boolean(pending), onAdvance, phone: side.phone !== undefined });
   const fill = (text: string) => { write(text); requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('[data-composer]')?.focus()); };
   const waitsNode = <Waits key="waits" stack={waits.stack} row={row} onOpen={onOpen} />;
   const trouble = row.kind === 'main' ? <TroubleNotes rows={sidebar.connectors.filter(c => c.meta === 'trouble')} onConnectors={onConnectors} /> : undefined;

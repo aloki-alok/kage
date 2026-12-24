@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { AppCard } from '../../src/core/app-contract.ts';
-import { advanceTo, leavesChat, lostDrafts, type Choice } from '../hub-client/answer-place.ts';
+import { advanceTo, leavesChat, lostDrafts, waitsHere, type Choice } from '../hub-client/answer-place.ts';
 import { act } from '../hub-client/chat.ts';
 import { rowId, waitRow, waitsOf, type SideRow, type Sidebar, type Wait } from '../hub-client/sidebar.ts';
 import { readPref } from '../host/prefs.ts';
@@ -10,7 +10,7 @@ import { createAnswers } from './answers.ts';
 const answers = createAnswers({ act });
 const draftOf = (id: string) => readPref(`kage.answer.${id}`) ?? '';
 
-type Here = { sidebar: Sidebar; asks: readonly SideRow[]; cards: AppCard[]; row: SideRow; chat: string; pendingSent: boolean; onAdvance: (row: SideRow) => void };
+type Here = { sidebar: Sidebar; asks: readonly SideRow[]; cards: AppCard[]; row: SideRow; chat: string; pendingSent: boolean; onAdvance: (row: SideRow) => void; phone?: boolean; list?: string };
 
 export function useAnswered(sidebar: Sidebar | undefined, listed: AppCard[] | undefined) {
   useSyncExternalStore(answers.watch, answers.snapshot);
@@ -28,16 +28,16 @@ function useAdvanced(here: string) {
   return [advanced === here, setAdvanced] as const;
 }
 
-export function useWaits({ sidebar, asks, cards, row, chat, pendingSent, onAdvance }: Here) {
+export function useWaits({ sidebar, asks, cards, row, chat, pendingSent, onAdvance, phone = false, list }: Here) {
   const entries = useSyncExternalStore(answers.watch, answers.snapshot);
   const drafts = useAnswerDrafts(), here = rowId(row);
   const [replacing, setAdvanced] = useAdvanced(here);
   const all = waitsOf(sidebar, asks, cards), left = answers.open(all);
   const inChat = (w: Wait) => w.key === chat || (w.row !== undefined && rowId(w.row) === here);
-  const mine = row.kind === 'main' ? left : left.filter(inChat);
+  const mine = waitsHere(left, { main: row.kind === 'main', phone, inChat });
   const latest = useRef({ left, inChat, here });
   latest.current = { left, inChat, here };
-  answers.see(mine, here);
+  answers.see(mine, list ?? here);
   const present = new Set([...all.map(w => w.id), ...[...entries].flatMap(([id, e]) => (e.state === 'refused' ? [] : [id]))]);
 
   async function onAct(w: Wait, choice: Choice) {
@@ -54,5 +54,5 @@ export function useWaits({ sidebar, asks, cards, row, chat, pendingSent, onAdvan
 
   const questions = mine.filter(w => w.kind === 'question');
   const full = pendingSent && questions.length ? mine.filter(w => w.kind === 'card') : mine;
-  return { mine, questions, stack: { full, done: answers.done(chat), tried: answers.tried(), drafts, onAct, replacing, lost: lostDrafts(answers.shown(), here, present, drafts.of) } };
+  return { mine, questions, stack: { full, done: answers.done(chat), tried: answers.tried(), drafts, onAct, replacing, lost: lostDrafts(answers.shown(), list ?? here, present, drafts.of) } };
 }

@@ -54,3 +54,7 @@ export type Shown = ReadonlyMap<string, { question: string; chat: string }>;
 export function lostDrafts(shown: Shown, chat: string, present: ReadonlySet<string>, textOf: (id: string) => string) {
   return [...shown].flatMap(([id, s]) => (s.chat === chat && !present.has(id) && textOf(id).trim() ? [{ id, question: s.question, text: textOf(id) }] : []));
 }
+
+export function waitsHere(left: readonly Wait[], { main, phone, inChat }: { main: boolean; phone: boolean; inChat: (w: Wait) => boolean }): Wait[] {
+  return main && !phone ? [...left] : left.filter(inChat);
+}
