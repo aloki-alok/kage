@@ -20,7 +20,8 @@ function setup({ state = null as unknown, link = undefined as string | undefined
   const routes = createPhoneRoutes(past, link, { swipes });
   const settle = () => { while (pending.length) { at -= pending.shift() ?? 0; routes.popped(entries[at]); } };
   const swipe = () => { routes.popped(entries[--at]); };
-  return { routes, calls, entries, settle, swipe, spot: () => routes.now().spot, move: () => routes.now().move, depth: () => at };
+  const forward = () => { routes.popped(entries[++at]); settle(); };
+  return { routes, calls, entries, settle, swipe, forward, spot: () => routes.now().spot, move: () => routes.now().move, depth: () => at };
 }
 
 test('it opens on the Kage tab with nothing pushed', () => {
@@ -245,4 +246,28 @@ test('an iPhone or iPad animates its own back, an Android phone does not', () =>
   assert.equal(swipesByItself('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)', 5), true);
   assert.equal(swipesByItself('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', 5), true);
   assert.equal(swipesByItself('Mozilla/5.0 (Linux; Android 15; Pixel 9)', 5), false);
+});
+
+test('forward onto an entry whose sheet is gone steps off it, so the next back is not eaten', () => {
+  const { routes, swipe, forward, spot, depth } = setup();
+  routes.push(chat);
+  routes.sheet(() => undefined);
+  swipe();
+  forward();
+  assert.equal(depth(), 1);
+  swipe();
+  assert.deepEqual(spot().stack, []);
+});
+
+test('forward onto the second of two sheets steps back to the one still open', () => {
+  const { routes, swipe, forward, depth } = setup();
+  let closed = 0;
+  routes.sheet(() => closed++);
+  routes.sheet(() => closed++);
+  swipe();
+  forward();
+  assert.equal(depth(), 1);
+  assert.equal(closed, 1);
+  swipe();
+  assert.equal(closed, 2);
 });

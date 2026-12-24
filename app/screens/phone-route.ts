@@ -16,8 +16,9 @@ const isObject = (value: unknown): value is Record<string, unknown> => typeof va
 const isTab = (value: unknown): value is Tab => typeof value === 'string' && Object.hasOwn(TABS, value);
 const isPage = (value: unknown): value is Page => isObject(value) && (value.at === 'connectors' || (value.at === 'settings' && isSection(value.section)) || (value.at === 'chat' && typeof value.id === 'string' && value.id !== ''));
 const toEntry = (spot: Spot) => ({ kagePhone: spot });
-const toSheetEntry = (spot: Spot) => ({ ...toEntry(spot), kageSheet: true });
-const leftBySheet = (state: unknown) => isObject(state) && state.kageSheet === true;
+const toSheetEntry = (spot: Spot, depth: number) => ({ ...toEntry(spot), kageSheet: depth });
+const sheetDepth = (state: unknown) => (isObject(state) && typeof state.kageSheet === 'number' ? state.kageSheet : 0);
+const leftBySheet = (state: unknown) => sheetDepth(state) > 0;
 const same = (a: Page | undefined, b: Page) => JSON.stringify(a) === JSON.stringify(b);
 
 function fromEntry(state: unknown): Spot {
@@ -117,6 +118,7 @@ export function createPhoneRoutes(past: Past, link?: string, { swipes }: Platfor
     walk.back();
   }
   function popped(state: unknown) {
+    if (!walk.asked() && sheetDepth(state) > sheets.length) return walk.back();
     const ours = leaving, next = fromEntry(state);
     leaving = false;
     const shorter = !walk.asked() && next.stack.length < spot().stack.length;
@@ -128,8 +130,8 @@ export function createPhoneRoutes(past: Past, link?: string, { swipes }: Platfor
     let gone = false;
     walk.later(() => {
       if (gone) return;
-      past.pushState(toSheetEntry(spot()), '');
       sheets.push(close);
+      past.pushState(toSheetEntry(spot(), sheets.length), '');
     });
     return () => {
       gone = true;
