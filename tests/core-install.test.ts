@@ -58,11 +58,11 @@ describe('a terminal install always wins', () => {
     assert.deepEqual(await w.open(), { kind: 'terminal' })
     nothingInstalled(w)
   })
-  test('a service whose checkout is gone is taken over', async () => {
+  test('a service whose checkout is gone is left alone too', async () => {
     const w = world()
     put(plist(w), plistFor(join(w.home, 'gone', 'hub.ts')))
-    assert.equal((await w.open()).kind, 'core')
-    assert.match(w.calls(), /enable --now|bootstrap/)
+    assert.deepEqual(await w.open(), { kind: 'terminal' })
+    nothingInstalled(w)
   })
 })
 
@@ -109,7 +109,7 @@ describe('a clean computer', () => {
       const w = world()
       const path = w.envFile.replace(/env$/, file), text = '{ "version":1,\n\n   "name": "kage" }'
       put(path, text, 0o640)
-      await w.open()
+      await w.open({ chosen: true })
       assert.equal(readFileSync(path, 'utf8'), text)
       assert.equal(statSync(path).mode & 0o777, 0o640)
       assert.deepEqual(readdirSync(join(w.home, '.config', 'kage')), [file])
@@ -180,14 +180,6 @@ describe('repair', () => {
       assert.match(w.calls(), /start|enable|bootstrap/)
     })
   }
-  test('a damaged core under a running hub is replaced and the hub restarted', async () => {
-    const w = world()
-    await w.open()
-    rmSync(join(current(w), 'hub.ts'))
-    writeFileSync(join(w.home, 'service-calls'), '')
-    await w.open()
-    assert.match(w.calls(), / restart |kickstart/)
-  })
   test('a missing service is turned on again', async () => {
     const w = world()
     await w.open()

@@ -1,11 +1,11 @@
 import { spawnSync } from 'node:child_process'
-import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
-import { fullDisk, Stuck, STUCK } from '../core/install-plan.ts'
+import { fullDisk, older, Stuck, STUCK } from '../core/install-plan.ts'
 
-type Manifest = [path: string, size: number][]
+type Manifest = [path: string, size: number, run?: number][]
 export type Stage = 'copying' | 'copied' | 'checked' | 'named'
-type Core = { bundle: string; support: string; path?: string; at?: (stage: Stage) => void; say?: () => void }
+type Core = { bundle: string; support: string; path?: string; again?: boolean; at?: (stage: Stage) => void; say?: () => void }
 
 const MANIFEST = '.core-manifest.json'
 const NEEDED = ['package.json', 'hub.ts', 'service.sh', 'src/cli/app.ts', 'node_modules', 'node/bin/node']
@@ -17,14 +17,14 @@ function filesIn(root: string, under = ''): Manifest {
   return readdirSync(join(root, under)).sort().flatMap((name): Manifest => {
     const path = under ? `${under}/${name}` : name, info = lstatSync(join(root, path))
     if (info.isDirectory()) return filesIn(root, path)
-    return path === MANIFEST ? [] : [[path, info.isSymbolicLink() ? -1 : info.size]]
+    return path === MANIFEST ? [] : [info.isSymbolicLink() ? [path, -1] : [path, info.size, info.mode & 0o111]]
   })
 }
 
 function holds(dir: string, wanted: Manifest): boolean {
-  return wanted.every(([path, size]) => {
+  return wanted.every(([path, size, run = 0]) => {
     const info = lstatSync(join(dir, path), { throwIfNoEntry: false })
-    return info !== undefined && (size === -1 ? info.isSymbolicLink() : info.isFile() && info.size === size)
+    return info !== undefined && (size === -1 ? info.isSymbolicLink() : info.isFile() && info.size === size && (info.mode & run) === run)
   })
 }
 
@@ -32,6 +32,13 @@ export function intact(dir: string): boolean {
   let wanted: unknown
   try { wanted = JSON.parse(readFileSync(join(dir, MANIFEST), 'utf8')) } catch { return false }
   return Array.isArray(wanted) && wanted.length > 0 && holds(dir, wanted as Manifest)
+}
+
+export function linkedVersion(support: string): string | undefined {
+  const current = currentLink(support)
+  if (!lstatSync(current, { throwIfNoEntry: false })?.isSymbolicLink()) return undefined
+  const target = readlinkSync(current)
+  return dirname(target) === 'versions' ? basename(target) : undefined
 }
 
 export function versionOf(dir: string): string {
@@ -73,7 +80,7 @@ function sweep(versions: string) {
 function stageCopy(o: Core, stage: string) {
   const node = nodeOf(o.bundle)
   if (!NEEDED.every(p => existsSync(p.startsWith('node/') ? join(dirname(o.bundle), p) : join(o.bundle, p)))) throw new Stuck(STUCK.incomplete)
-  const wanted: Manifest = [...filesIn(o.bundle), ...filesIn(node).map(([p, s]): Manifest[number] => [`node/${p}`, s])]
+  const wanted: Manifest = [...filesIn(o.bundle), ...filesIn(node).map(([p, ...rest]): Manifest[number] => [`node/${p}`, ...rest])]
   mkdirSync(stage, { recursive: true, mode: 0o700 })
   clone(`${o.bundle}/.`, stage, o.path)
   o.at?.('copying')
@@ -118,15 +125,16 @@ function recordWaiting(support: string, installed: string, app: string) {
 export function ensureCore(o: Core): { dir: string; changed: boolean } {
   const current = currentLink(o.support), app = versionOf(o.bundle), versions = join(o.support, 'versions')
   try {
-    if (intact(current)) {
+    if (!o.again && intact(current)) {
       recordWaiting(o.support, basename(realpathSync(current)), app)
       return { dir: current, changed: false }
     }
+    if (older(app, linkedVersion(o.support))) throw new Stuck(STUCK.newest)
     o.say?.()
     mkdirSync(versions, { recursive: true, mode: 0o700 })
     sweep(versions)
     const target = join(versions, app)
-    if (!intact(target)) place(o, versions, target)
+    if (o.again || !intact(target)) place(o, versions, target)
     link(o.support, app)
     recordWaiting(o.support, app, app)
     return { dir: current, changed: true }

@@ -3,7 +3,7 @@ set -euo pipefail
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENV_FILE="${KAGE_ENV:-$HOME/.config/kage/env}"
 cfg() { KAGE_ENV="$ENV_FILE" node "$DIR/src/cli/config.ts" get "$1" 2>/dev/null || true; }
-NAME="$(cfg name)"; NAME="${NAME:-kage}"
+NAME="${KAGE_SERVICE_NAME:-$(cfg name)}"; NAME="${NAME:-kage}"
 WORK="$(cfg harness.cwd)"; WORK="${WORK:-${KAGE_CWD:-$HOME}}"
 LABEL="dev.kage.hub.$NAME"
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
@@ -12,6 +12,8 @@ UNIT_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/$UNIT"
 GUI="gui/$(id -u)"
 LOG="$(dirname "$ENV_FILE")/hub.log"
 NODE="$(command -v node || true)"
+
+name() { echo "$NAME"; }
 
 kind() {
   case "$(uname -s)" in
@@ -132,6 +134,6 @@ restart() {
 
 [[ "${BASH_SOURCE[0]}" == "$0" ]] || return 0
 case "${1:-}" in
-  on|off|start|stop|restart|running|installed|stale|kind) "$1" ;;
+  on|off|start|stop|restart|running|installed|stale|kind|name) "$1" ;;
   *) echo "Usage: kage service on | off" >&2; exit 2 ;;
 esac

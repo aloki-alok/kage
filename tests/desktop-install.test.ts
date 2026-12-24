@@ -89,7 +89,7 @@ test('a clean home goes from nothing to a real hub that answers, with no claude 
   let bridge = ''
   try {
     const steps: string[] = []
-    await prepare({ bundle, support, envFile, env, waitMs: 60_000, say: s => steps.push(s), answers: () => askSocket(sock, { type: 'board' }, 2_000).then(() => true, () => false) })
+    await prepare({ bundle, support, envFile, env, waitMs: 60_000, say: s => steps.push(s), locked: async () => false, answers: () => askSocket(sock, { type: 'board' }, 2_000).then(() => true, () => false) })
       .catch(e => { throw new Error(`${(e as Error).message}\n${log()}`) })
     assert.deepEqual(steps, ['Putting Kage in place', 'Starting Kage'])
     const started = performance.now()

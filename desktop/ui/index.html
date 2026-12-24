@@ -56,6 +56,7 @@
   <p id="reason" role="alert" hidden></p>
   <div id="actions" hidden>
     <button type="button" onclick="location.reload()">Try again</button>
+    <button id="use" type="button" hidden onclick="useThisApp()">Use this app</button>
     <button id="copy" type="button" hidden onclick="copyDetails()">Copy details</button>
   </div>
 </main>
@@ -73,7 +74,12 @@
     box.remove();
     document.getElementById('copy').textContent = copied ? 'Copied' : 'Could not copy';
   }
-  function showFailure(reason, more) {
+  function useThisApp() {
+    location.hash = 'use-this-app';
+    location.reload();
+  }
+  function showFailure(reason, more, choose) {
+    document.getElementById('use').hidden = !choose;
     details = more || '';
     document.getElementById('copy').hidden = !details;
     document.getElementById('starting').hidden = true;

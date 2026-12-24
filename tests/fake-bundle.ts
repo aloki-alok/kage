@@ -53,7 +53,7 @@ export function world(version = '1.0.0') {
   const steps: string[] = []
   const opts = (more: Partial<Prepare> = {}): Prepare => ({
     bundle, support, envFile, env, waitMs: 1_000, say: s => steps.push(s),
-    answers: async () => existsSync(join(home, 'hub-up')), ...more,
+    answers: async () => existsSync(join(home, 'hub-up')), locked: async () => false, ...more,
   })
   const calls = () => existsSync(join(home, 'service-calls')) ? readFileSync(join(home, 'service-calls'), 'utf8') : ''
   return { root, home, bin, bundle, resources, support, envFile, env, steps, calls, opts, open: (more: Partial<Prepare> = {}) => prepare(opts(more)) }
