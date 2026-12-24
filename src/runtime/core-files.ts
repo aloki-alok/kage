@@ -80,9 +80,8 @@ function stageCopy(o: Core, stage: string) {
   clone(node, join(stage, 'node'), o.path)
   o.at?.('copied')
   ready(stage)
-  const stamped = wanted.map(([p, s]): Manifest[number] => [p, p === 'node_modules/.package-lock.json' ? lstatSync(join(stage, p)).size : s])
-  if (!holds(stage, stamped)) throw new Error('the copy is not whole')
-  writeFileSync(join(stage, MANIFEST), JSON.stringify(stamped))
+  if (!holds(stage, wanted)) throw new Error('the copy is not whole')
+  writeFileSync(join(stage, MANIFEST), JSON.stringify(wanted))
   o.at?.('checked')
 }
 
