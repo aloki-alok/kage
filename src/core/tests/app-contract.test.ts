@@ -164,6 +164,7 @@ test('a built file gets its content type, and an unknown one is served as bytes'
   assert.equal(contentType('index.html'), 'text/html; charset=utf-8')
   assert.equal(contentType('manifest.webmanifest'), 'application/manifest+json')
   assert.equal(contentType('assets/x.woff2'), 'font/woff2')
+  assert.equal(contentType('assets/x.wasm'), 'application/wasm')
   assert.equal(contentType('notes'), 'application/octet-stream')
 })
 

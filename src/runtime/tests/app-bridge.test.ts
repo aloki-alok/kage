@@ -49,6 +49,13 @@ test('a saved html file is served as a page the app can frame, scripts still off
   assert.match(String(notes.headers['content-type']), /text\/plain/)
 })
 
+test('the app page may run its own sound cleaner, and still no script from a string', async t => {
+  const { port, signIn } = await setup(t)
+  const page = await call(port, 'GET', '/', { cookie: await signIn() })
+  const scripts = String(page.headers['content-security-policy']).split('; ').find(p => p.startsWith('script-src'))
+  assert.equal(scripts, "script-src 'self' 'wasm-unsafe-eval'")
+})
+
 test('mint needs the app token, so only the owner terminal can open a session', async t => {
   const { port } = await setup(t)
   assert.equal((await call(port, 'POST', '/mint')).status, 401)

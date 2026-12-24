@@ -10,7 +10,7 @@ import type { appEvents } from './app-events.ts'
 import { HUB_GONE, throughRestart } from './hub-client.ts'
 import type { appTalk } from './talk/index.ts'
 
-const PAGE_POLICY = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'"
+const PAGE_POLICY = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'"
 const NO_FILE = new Set(['ENOENT', 'EISDIR', 'ENOTDIR'])
 const PICTURES: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' }
 const SAVED_MOST = UPLOAD_MOST_BYTES
