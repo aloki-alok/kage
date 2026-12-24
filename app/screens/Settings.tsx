@@ -20,6 +20,7 @@ import type { SettingsState } from './useSettings.ts';
 import { chooseTheme } from '../host/theme.ts';
 import { useNotificationSetup } from './useNotificationSetup.ts';
 import { MailWatch } from './MailWatch.tsx';
+import { RunRow } from './Options.tsx';
 import { AwayGroup, ClaudeToken, PrivacyGroup, RunningGroup, WorkGroups } from './WorkSettings.tsx';
 import { VoiceGroup } from './VoiceSettings.tsx';
 import styles from './Settings.module.css';
@@ -126,17 +127,21 @@ function ShadowGroup({ view, change, saving }: { view: SettingsView; change: Cha
   );
 }
 
-type CodeProps = { view: SettingsView; runner: Runner; checking: boolean; onCheck: () => void };
+type CodeProps = { view: SettingsView; runner: Runner; checking: boolean; onCheck: () => void; onSaved: () => void };
 
-function ClaudeGroup({ view, runner, checking, onCheck }: CodeProps) {
+function ClaudeGroup({ view, runner, checking, onCheck, onSaved }: CodeProps) {
   const spend = useSpend(), signedOut = view.signedIn === false, now = runnerState(runner, Date.now());
-  const { mark, state, line } = signedOut ? { mark: 'failed' as const, state: 'Signed out', line: 'Run claude in a terminal and sign in again.' } : now;
+  const ownToken = view.options.some(o => o.key === 'claudeToken' && o.saved);
+  const said = ownToken ? "Kage uses its own Claude login, and it stopped working. Replace its token below." : 'Press Sign in to Claude, and finish in your browser.';
+  const { mark, state, line } = signedOut ? { mark: 'failed' as const, state: 'Signed out', line: said } : now;
+  const canSignIn = !ownToken && (signedOut || (runner.state === 'failing' && runner.cause === 'signed-out'));
   const trouble = signedOut || runner.state === 'failing';
   return (
     <FormGroup title="Claude Code" note={trouble ? undefined : 'Kage uses its own Claude seat, not yours.'}>
       <FormRow lead={mark === 'idle' ? undefined : <Mark kind={mark} />} label={state} description={line} tone={trouble ? 'trouble' : undefined}>
         <Button busy={checking} onClick={onCheck}>Check again</Button>
       </FormRow>
+      {canSignIn && <RunRow run="claude-sign-in" label="Claude sign-in" description="Opens your browser. Finish there, then come back." action="Sign in to Claude" onDone={() => { onSaved(); onCheck(); }} />}
       {!trouble && runner.state !== 'unknown' && <InfoRow label="Runs through" value={VIA[runner.via]} />}
       {spend && <InfoRow label="Spent today" value={`${usd(spend.today)}, ${spend.turns} turns`} />}
       {spend?.average !== undefined && <InfoRow label="7-day average" value={`${usd(spend.average)} a day`} />}
@@ -181,7 +186,7 @@ function SectionPage({ section, settings, runner, checking, onCheck, onWelcome, 
   const { view, saving, change, forget, retry } = settings, more = { options: view.options, onSaved: () => void retry() };
   switch (section) {
     case 'you': return <><ProfileGroup key={`p:${view.ownerName}:${view.phone}`} view={view} change={change} saving={saving} /><FactsGroup view={view} forget={forget} /></>;
-    case 'kage': return <><ShadowGroup key={`s:${view.kageName}`} view={view} change={change} saving={saving} /><ClaudeGroup view={view} runner={runner} checking={checking} onCheck={onCheck} /><ClaudeToken {...more} /><RunningGroup onSaved={more.onSaved} /><PrivacyGroup {...more} /></>;
+    case 'kage': return <><ShadowGroup key={`s:${view.kageName}`} view={view} change={change} saving={saving} /><ClaudeGroup view={view} runner={runner} checking={checking} onCheck={onCheck} onSaved={more.onSaved} /><ClaudeToken {...more} /><RunningGroup onSaved={more.onSaved} /><PrivacyGroup {...more} /></>;
     case 'work': return <WorkGroups {...more} />;
     case 'alerts': return <><ChannelGroup view={view} change={change} saving={saving} /><AwayGroup {...more} /></>;
     case 'voice': return <VoiceGroup view={view} change={change} saving={saving} used={talkUsed} />;

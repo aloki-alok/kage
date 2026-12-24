@@ -14,9 +14,12 @@ const DONE: Record<AppRun, string> = {
   start: 'Kage is starting.', restart: 'Kage is restarting.', update: 'The update is done.', check: 'Everything is working.',
   tunnel: 'Tailscale is ready.', 'pair-chrome': 'Chrome is ready to pair.',
   tailscale: 'Tailscale is open.',
+  'claude-sign-in': 'You are signed in to Claude.',
 }
 
 const AFTER: Partial<Record<AppRun, AppProblem>> = { tailscale: { say: 'Sign in there, then try the address again.', tone: 'todo', fix: { run: 'tunnel' } } }
+
+const NOT_SIGNED_IN = 'The sign-in did not finish. Press Sign in to Claude again, and finish in the browser that opens.'
 
 export const appLines = (lines: Line[]) => `${MARK}${JSON.stringify(lines)}`
 
@@ -49,6 +52,7 @@ function fromWords(run: AppRun, ok: boolean, out: string[]): AppReport {
 }
 
 export function readReport(run: AppRun, ran: { ok: boolean; out: string; late: boolean }): AppReport {
+  if (run === 'claude-sign-in') return ran.ok ? fromWords(run, true, []) : failedReport(NOT_SIGNED_IN)
   const all = clean(ran.out)
   const sent = all.findLast(l => l.startsWith(MARK))
   if (ran.late) return failedReport(TOO_LONG[run] ?? TOOK_TOO_LONG, all.join('\n') || undefined)

@@ -75,3 +75,20 @@ test('Sign in to Tailscale opens the Tailscale app, then offers to try the addre
   assert.equal(readFileSync(opened, 'utf8'), '-a Tailscale\n')
   assert.deepEqual([got.ok, got.problems[0]!.fix], [true, { run: 'tunnel' }])
 })
+
+test('Sign in to Claude runs the documented sign-in, keeps its input open, and none of what it prints reaches the app', async () => {
+  const login = script(`echo "visit https://claude.ai/oauth/authorize?code=abc123"; echo "$*"; [ -p /dev/stdin ] || [ -S /dev/stdin ]`)
+  const run = appRunner({ command: script('exit 9'), env: process.env, others: { 'claude-sign-in': [login, ['auth', 'login']] } })
+  const got = await run('claude-sign-in')
+  assert.deepEqual(got, { ok: true, summary: 'You are signed in to Claude.', fine: [], problems: [] })
+})
+
+test('a sign-in that does not finish says so, without what it printed, and never blocks other buttons meanwhile', async () => {
+  const run = appRunner({ command: script('echo started'), env: process.env, others: { 'claude-sign-in': [script('echo code=abc123; sleep 0.3; exit 1'), []] } })
+  const first = run('claude-sign-in')
+  assert.equal((await run('restart')).ok, true)
+  const got = await first
+  assert.equal(got.ok, false)
+  assert.equal(JSON.stringify(got).includes('abc123'), false)
+  assert.match(got.summary, /did not finish/)
+})

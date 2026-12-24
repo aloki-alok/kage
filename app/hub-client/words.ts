@@ -7,7 +7,11 @@ export const HUB_DOWN = 'Kage is not running on this Mac. Your chats are saved.'
 export const NOT_RUNNING = 'Kage is not running, so nothing was changed. Go back to a chat and press Start Kage.';
 export const wentWrong = (status: number) => `Something went wrong (${status}). Try again. If it stays, open Settings, then Kage, and press Check.`;
 
+const SIGN_IN = 'open Settings, then Kage, and press Sign in to Claude';
+
 const IN_APP: readonly [RegExp, string][] = [
+  [/Run claude in a terminal on this computer, sign in with \/login, then send the message again\./g, `${SIGN_IN[0]!.toUpperCase()}${SIGN_IN.slice(1)}. Then send the message again.`],
+  [/Run kage doctor, or pick another model in Kage settings\./g, 'Pick another model in Settings, then Work.'],
   [/Run kage doctor(?: in a terminal)?(?: and (?:do the fix it names|read what it says))?\./gi, CHECK],
   [/(?:In a terminal, )?run kage tunnel on(?= and|\.)/gi, 'Open the connector\'s Settings, press Open under Public address,'],
 ];

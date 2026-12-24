@@ -125,7 +125,7 @@ function talkSettings() {
 }
 
 function serve() {
-  const bridge = appBridge({ port: PORT, sock: SOCK, ownerKey: KEY, dist: DIST, code: codeOf(HERE), files: join(DIR, 'files'), onStop: quit, run: appRunner({ command: join(ROOT, 'setup.sh'), env: { ...ownEnv('HOME', 'KAGE_ENV', 'USER', 'LANG', 'TMPDIR', 'SSH_AUTH_SOCK', 'XDG_CONFIG_HOME'), PATH: `${dirname(process.execPath)}:${process.env.PATH ?? '/usr/bin:/bin'}` } }), talk: { room: join(DIR, 'talk'), settings: talkSettings } })
+  const bridge = appBridge({ port: PORT, sock: SOCK, ownerKey: KEY, dist: DIST, code: codeOf(HERE), files: join(DIR, 'files'), onStop: quit, run: appRunner({ command: join(ROOT, 'setup.sh'), env: { ...ownEnv('HOME', 'KAGE_ENV', 'USER', 'LANG', 'TMPDIR', 'SSH_AUTH_SOCK', 'XDG_CONFIG_HOME', 'CLAUDE_CONFIG_DIR'), PATH: `${dirname(process.execPath)}:${process.env.PATH ?? '/usr/bin:/bin'}:${process.env.HOME}/.local/bin:/opt/homebrew/bin:/usr/local/bin` } }), talk: { room: join(DIR, 'talk'), settings: talkSettings } })
   process.once('SIGTERM', quit)
   process.once('SIGINT', quit)
   function quit() { bridge.close(); process.exit(0) }

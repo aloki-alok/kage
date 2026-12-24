@@ -31,7 +31,7 @@ export function loginWarning(login: ClaudeLogin, now: number): string | undefine
 
 function loginApp(login: ClaudeLogin, ended: boolean) {
   if (login.kind === 'token') return { say: ended ? "Kage's own Claude login has ended. Replace its token under Kage's own Claude login." : "Kage's own Claude login needs a new token soon. Replace it under Kage's own Claude login." }
-  return { say: ended ? 'Claude Code is signed out, so Kage cannot work.' : 'Your Claude sign-in ends soon. Sign in again.' }
+  return { say: ended ? 'Claude Code is signed out, so Kage cannot work.' : 'Your Claude sign-in ends soon. Sign in again.', fix: { run: 'claude-sign-in' as const } }
 }
 
 export function loginLine(login: ClaudeLogin, now: number): Line {

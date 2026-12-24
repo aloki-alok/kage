@@ -5,13 +5,15 @@ import { APP_REPORT_ENV, BUSY, failedReport, readReport } from '../core/app-repo
 
 export type AppRunner = (name: AppRun) => Promise<AppReport>
 
-export const ARGS: Record<AppRun, string[]> = { start: ['start'], restart: ['restart'], update: ['update'], check: ['doctor'], tunnel: ['tunnel', 'on'], 'pair-chrome': ['connector', 'on', 'browser', '--reinstall'], tailscale: [] }
+export const ARGS: Record<AppRun, string[]> = { start: ['start'], restart: ['restart'], update: ['update'], check: ['doctor'], tunnel: ['tunnel', 'on'], 'pair-chrome': ['connector', 'on', 'browser', '--reinstall'], tailscale: [], 'claude-sign-in': [] }
 
 type Others = Partial<Record<AppRun, [string, string[]]>>
-const OTHERS: Others = { tailscale: ['open', ['-a', 'Tailscale']] }
+const OTHERS: Others = { tailscale: ['open', ['-a', 'Tailscale']], 'claude-sign-in': ['claude', ['auth', 'login']] }
 
 const SHORT_MS = 120_000
 const INSTALL_MS = 10 * 60_000
+const SIGN_IN_MS = 5 * 60_000
+const MOST_MS: Partial<Record<AppRun, number>> = { update: INSTALL_MS, 'claude-sign-in': SIGN_IN_MS }
 
 function stopAll(pid: number | undefined) {
   if (pid === undefined) return
@@ -20,11 +22,11 @@ function stopAll(pid: number | undefined) {
 
 function runToEnd([command, args]: [string, string[]], name: AppRun, env: NodeJS.ProcessEnv, mostMs: number): Promise<AppReport> {
   return new Promise(done => {
-    const p = spawn(command, args, { env: { ...env, [APP_REPORT_ENV]: '1' }, detached: true, stdio: ['ignore', 'pipe', 'pipe'] })
+    const p = spawn(command, args, { env: { ...env, [APP_REPORT_ENV]: '1' }, detached: true, stdio: [name === 'claude-sign-in' ? 'pipe' : 'ignore', 'pipe', 'pipe'] })
     let out = '', err = '', late = false
     const timer = setTimeout(() => { late = true; stopAll(p.pid) }, mostMs)
-    p.stdout.on('data', c => { out += String(c) })
-    p.stderr.on('data', c => { err += String(c) })
+    p.stdout?.on('data', c => { out += String(c) })
+    p.stderr?.on('data', c => { err += String(c) })
     p.on('error', e => { clearTimeout(timer); done(failedReport('Kage could not start that. Try again.', e.message)) })
     p.on('close', code => {
       clearTimeout(timer)
@@ -34,10 +36,11 @@ function runToEnd([command, args]: [string, string[]], name: AppRun, env: NodeJS
 }
 
 export function appRunner(o: { command: string; env: NodeJS.ProcessEnv; mostMs?: number; others?: Others }): AppRunner {
-  let busy = false
+  const busy = new Set<string>()
   return async name => {
-    if (busy) return failedReport(BUSY)
-    busy = true
-    try { return await runToEnd({ ...OTHERS, ...o.others }[name] ?? [o.command, ARGS[name]], name, o.env, o.mostMs ?? (name === 'update' ? INSTALL_MS : SHORT_MS)) } finally { busy = false }
+    const lane = name === 'claude-sign-in' ? name : 'kage'
+    if (busy.has(lane)) return failedReport(BUSY)
+    busy.add(lane)
+    try { return await runToEnd({ ...OTHERS, ...o.others }[name] ?? [o.command, ARGS[name]], name, o.env, o.mostMs ?? MOST_MS[name] ?? SHORT_MS) } finally { busy.delete(lane) }
   }
 }

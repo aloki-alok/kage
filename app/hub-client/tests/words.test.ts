@@ -1,6 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { appWords, wentWrong } from '../words.ts'
+import { RUNNER_FIXES } from '../../../src/core/runner-health.ts'
+import { namesTerminal } from '../../../src/core/terminal-words.ts'
 
 test('a fix the hub words for a terminal is said as the button that does it in the app', () => {
   assert.equal(appWords('Run kage doctor and do the fix it names. The next message tries again.'), 'Open Settings, then Kage, and press Check. The next message tries again.')
@@ -11,4 +13,9 @@ test('a fix the hub words for a terminal is said as the button that does it in t
 
 test('an unknown failure names its number and where to look', () => {
   assert.equal(wentWrong(502), 'Something went wrong (502). Try again. If it stays, open Settings, then Kage, and press Check.')
+})
+
+test('a sign-in or model fix worded for a terminal is said as what to press', () => {
+  for (const fix of Object.values(RUNNER_FIXES)) assert.equal(namesTerminal(appWords(fix)), false, fix)
+  assert.match(appWords(RUNNER_FIXES['signed-out']), /Sign in to Claude/)
 })
