@@ -1,5 +1,6 @@
 const QUIET_FRAMES = 7;
 const LEAD_FRAMES = 20;
+const LEAD_OVER_KAGE = 6;
 const MAX_FRAMES = 1000;
 const LOWEST = 0.012;
 const LOUD_FRAMES = { overKage: 5, voiceUnknown: 3, voiceKnown: 2 };
@@ -48,7 +49,7 @@ export function listener({ onStart, onEnd }: { onStart: () => void; onEnd: (fram
     voiced = loud ? voiced + Number((voice ?? 1) > VOICE) : 0;
     const enough = overKage ? LOUD_FRAMES.overKage : voice === undefined ? LOUD_FRAMES.voiceUnknown : LOUD_FRAMES.voiceKnown;
     if (loud >= enough && voiced >= VOICE_FRAMES) { clip = lead; quiet = 0; return onStart(); }
-    if (lead.length > LEAD_FRAMES) lead.shift();
+    while (lead.length > (overKage ? LEAD_OVER_KAGE + loud : LEAD_FRAMES)) lead.shift();
   }
   return { push, reset, speaking: () => Boolean(clip) };
 }

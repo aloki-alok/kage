@@ -63,6 +63,9 @@ test('a short word starts a turn although its first loud moment does not sound l
   assert.deepEqual(heard([0.1, 0.6, 0.6]).map(e => e.split(' ')[0]), ['start', 'end'])
   assert.deepEqual(heard([0.6, 0.6]).map(e => e.split(' ')[0]), ['start', 'end'])
   assert.deepEqual(heard([0.1, 0.6, 0.1, 0.1]), [])
+  const twice: string[] = [], ears = listener({ onStart: () => twice.push('start'), onEnd() {} })
+  for (const [level, like] of [[0.2, 0.6], [0.002, 0], [0.2, 0.6], [0.2, 0.1]] as const) ears.push(frame(level), false, like)
+  assert.deepEqual(twice, [])
   assert.deepEqual(heard([0.1, 0.1, 0.1, 0.6, 0.6], true).map(e => e.split(' ')[0]), ['start', 'end'])
   assert.deepEqual(heard([0.9, 0.9, 0.9, 0.9], true), [])
 })
@@ -75,6 +78,26 @@ test('a soft opening is kept, up to a second before the voice is sure', () => {
   for (let i = 0; i < 5; i++) ears.push(frame(0.2), false, 0.9)
   for (let i = 0; i < 7; i++) ears.push(frame(0.002), false, 0)
   assert.equal(clip.filter(f => f[0] === frame(0.008)[0]).length, 16)
+})
+
+test('what is heard while Kage speaks stays out of the words that follow', () => {
+  let clip: Int16Array[] = []
+  const ears = listener({ onStart() {}, onEnd: f => { clip = f } })
+  for (let i = 0; i < 40; i++) ears.push(frame(0.005), true, 0.9)
+  for (let i = 0; i < 3; i++) ears.push(frame(0.002), false, 0)
+  for (let i = 0; i < 5; i++) ears.push(frame(0.2), false, 0.9)
+  for (let i = 0; i < 7; i++) ears.push(frame(0.002), false, 0)
+  assert.ok(clip.filter(f => f[0] === frame(0.005)[0]).length <= 6)
+})
+
+test('a turn never repeats sound from the one before it', () => {
+  const clips: Int16Array[][] = [], ears = listener({ onStart() {}, onEnd: f => { clips.push(f) } })
+  for (const level of [0.2, 0.3]) {
+    for (let i = 0; i < 5; i++) ears.push(frame(level), false, 0.9)
+    for (let i = 0; i < 7; i++) ears.push(frame(0.002), false, 0)
+  }
+  assert.equal(clips.length, 2)
+  assert.ok(clips[1]!.every(f => f[0] !== frame(0.2)[0]))
 })
 
 test('a turn ends when the voice stops, even with loud typing still going', () => {
