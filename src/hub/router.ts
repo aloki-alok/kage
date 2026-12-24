@@ -300,7 +300,6 @@ kag.sync(Date.now())
 const saved = store.sessions()
 const runningAtStart = tmux.adoptable(OWNER_KEY_IS_NEW)
 for (const [k, id] of Object.entries(saved)) if (!tmux.hasTranscript(id) && !runningAtStart.has(id)) { delete saved[k]; store.forget(k) }
-
 const onPane = new Set(Object.keys(saved).filter(k => runningAtStart.has(saved[k]!)))
 const runner = !sdk ? tmux.runner : onPane.size ? mixRunners(tmux.runner, sdk.runner, onPane) : sdk.runner
 const d: Dispatcher<ToSession> = new Dispatcher<ToSession>(runner, {
