@@ -8,6 +8,7 @@ import { ageLabel } from '../hub-client/age-label.ts';
 import { ALLOW, ALWAYS, DENY, SEND, answerPlace, canAnswer, whereAsked } from '../hub-client/answer-place.ts';
 import { rowId, waitRow, type SideRow, type Wait } from '../hub-client/sidebar.ts';
 import { accentOf, chatIcon } from './chat-look.ts';
+import { hasCards } from './chat-quiet.ts';
 import type { useWaits } from './useWaits.ts';
 import styles from './App.module.css';
 
@@ -38,7 +39,7 @@ export function Waits({ stack, row, onOpen }: { stack: Stack; row: SideRow; onOp
   return (
     <>
       <div className={styles.srOnly} aria-live="polite">{done.map(d => <p key={d.id}>{d.label}</p>)}</div>
-      {(full.length > 0 || done.length > 0 || lost.length > 0) && <KageTurn>
+      {hasCards(stack) && <KageTurn>
         <DecisionStack key={rowId(row)} replacing={replacing} decisions={full.map(w => decisionOf(w, row, stack, onOpen))} done={done.map(d => ({ id: d.id, text: d.label }))}
           lost={lost.map(l => ({ ...l, onCopy: () => copyText(l.text), onDrop: () => drafts.write(l.id, '') }))} />
       </KageTurn>}

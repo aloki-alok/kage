@@ -16,6 +16,7 @@ import { chatKeyOf, type SideRow, type Sidebar } from '../hub-client/sidebar.ts'
 import { Body, PROBLEMS, TroubleNotes } from './ChatBody.tsx';
 import { Waits } from './WaitCards.tsx';
 import { useWaits } from './useWaits.ts';
+import { quietLine } from './chat-quiet.ts';
 import { DetailsBody, detailsTitle } from './Details.tsx';
 import { useChatLog, type ChatState } from './useChatLog.ts';
 import { readPref, writePref } from '../host/prefs.ts';
@@ -136,7 +137,7 @@ export function ChatScreen({ side, manage, row, sidebar, asks, cards, notes, nam
         <Composer onTalk={onTalk && (() => onTalk(key, heading(row).title))} value={draft} onChange={write} onSend={() => void tell()} onStop={stop} attach={attach} working={working} busy={sending} hint={!offline && isSlackThreadKey(key) ? 'Only you see this chat. Enter sends.' : undefined} placeholder={waits.questions.length && !pending ? 'Answer Kage' : row.kind === 'main' ? 'Message Kage' : isSlackThreadKey(key) ? 'Reply privately to Kage' : 'Reply to Kage'} offline={offline} focusOn={key} />
       </>}
     >
-      <Body state={state} items={items} working={working} pending={pending} open={openWork} onOpen={toggleWork} before={trouble} onContinue={detail => fill(detail ? `Please continue. The last step failed: ${detail}` : 'Please continue from where you stopped.')} after={[waitsNode]} names={id => names[id]} waiting={waits.mine.length} seenAt={seenAt} seenKey={key} seenFloor={row.at ?? 0} runLabel={runLabel} quiet={quiet} />
+      <Body state={state} items={items} working={working} pending={pending} open={openWork} onOpen={toggleWork} before={trouble} onContinue={detail => fill(detail ? `Please continue. The last step failed: ${detail}` : 'Please continue from where you stopped.')} after={[waitsNode]} names={id => names[id]} waiting={waits.mine.length} seenAt={seenAt} seenKey={key} seenFloor={row.at ?? 0} runLabel={runLabel} quiet={quietLine({ loaded: Boolean(state.log), items: items.length, cards: waits.stack, sending: Boolean(pending), text: quiet })} />
       <Sheet open={detailsOpen} onOpenChange={setDetailsOpen} title={title} description={detailsTitle(row)}><DetailsBody row={{ ...row, key }} entries={entries} whole={state.log ? state.log.from === 0 : undefined} cards={cards} sidebar={sidebar} needs={asks} onOpen={to => { setDetailsOpen(false); onOpen(to); }} /></Sheet>
     </Shell>
   );

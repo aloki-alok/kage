@@ -190,7 +190,7 @@ export function Body({ state, items, working, pending, open, onOpen, onContinue,
           </Fragment>
         );
       })}
-      {state.log && !items.length && !after.length && quiet && <p className={styles.quiet}>{quiet}</p>}
+      {quiet && <p className={styles.quiet}>{quiet}</p>}
       {after}
       {pending && <div className={styles.pending}><Bubble>{emojify(pending.text)}{working && <span className={styles.pendingTag}> · waiting to send</span>}</Bubble></div>}
       {busy && <KageTurn><StepsLine summary="Thinking" state="live" steps={[]} /></KageTurn>}
