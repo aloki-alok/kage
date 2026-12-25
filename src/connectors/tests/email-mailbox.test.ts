@@ -112,6 +112,23 @@ test('a reply-all that leaves Kage out of it stays silent', async () => {
   assert.deepEqual([m.delivered, m.told, m.deleted], [[], [], ['r1']])
 })
 
+test('a notice that SNS wrapped in its own envelope is read like a raw one', async () => {
+  dnsAnswers()
+  const m = mailbox({ messages: [JSON.stringify({ Type: 'Notification', TopicArn: 'arn:aws:sns:us-west-1:000000000000:mail', Message: received(await signed(mailFrom(OWNER))) })] })
+  await waited()
+  assert.equal(m.delivered.length, 1)
+  assert.deepEqual(m.deleted, ['r1'])
+})
+
+test('a queue message that is no mail is deleted with a log line that names its kind', async t => {
+  const lines: string[] = []
+  t.mock.method(console, 'error', (...a: unknown[]) => { lines.push(a.join(' ')) })
+  const m = mailbox({ messages: [JSON.stringify({ Type: 'SubscriptionConfirmation' }), JSON.stringify({ notificationType: 'Bounce' }), 'null'] })
+  await waited()
+  assert.deepEqual(m.deleted, ['r1', 'r2', 'r3'])
+  assert.deepEqual(lines.flatMap(l => /could not use a queue message: (.*)/.exec(l)?.[1] ?? []), ['SubscriptionConfirmation', 'Bounce', 'no type'])
+})
+
 test('an unsigned mail is recorded once and dropped, and every queue message is deleted, even one that is not a mail', async () => {
   const m = mailbox({ messages: [received(unsigned), received(unsigned), JSON.stringify({ notificationType: 'Bounce' }), 'not json'] })
   await settle()

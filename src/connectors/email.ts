@@ -88,7 +88,11 @@ type Received = {
   notificationType: 'Received'; mail: { messageId: string }
   receipt: { action: { bucketName: string; objectKey: string }; spamVerdict?: Verdict; virusVerdict?: Verdict; dmarcVerdict?: Verdict }
 }
-type Notice = { notificationType?: string }
+type Notice = { notificationType?: string; Type?: string; Message?: unknown }
+function noticeIn(body: string): Notice {
+  const n = (JSON.parse(body) ?? {}) as Notice
+  return n.Type === 'Notification' && typeof n.Message === 'string' ? noticeIn(n.Message) : n
+}
 const isReceived = (n: Notice): n is Received => n.notificationType === 'Received'
 const verdictOf = (v: Verdict | undefined) => v?.status ?? 'missing'
 
@@ -125,7 +129,7 @@ async function settle(box: Mailbox, m: Message) {
 
 async function settled(box: Mailbox, m: Message): Promise<boolean> {
   let notice: Notice
-  try { notice = JSON.parse(m.Body ?? '{}') as Notice } catch (e) { log('mail handling failed, and it can never be read', e); return true }
+  try { notice = noticeIn(m.Body ?? '{}') } catch (e) { log('mail handling failed, and it can never be read', e); return true }
   try { await handle(box, notice) } catch (e) {
     const last = Number(m.Attributes?.ApproximateReceiveCount ?? 1) >= MAIL_TRIES
     log(last ? 'mail handling failed for the last time, so the mail is dropped' : 'mail handling failed, and the queue sends it again', e)
@@ -137,7 +141,7 @@ async function settled(box: Mailbox, m: Message): Promise<boolean> {
 
 async function handle(box: Mailbox, n: Notice) {
   const { o, threads } = box
-  if (!isReceived(n)) return
+  if (!isReceived(n)) { log(`mail could not use a queue message: ${String(n.notificationType ?? n.Type ?? 'no type').slice(0, 60)}`); return }
   const mail = await readMail(box, n)
   const source = `mail:${mail.messageId}`
   if (o.inbox.has(source)) return
