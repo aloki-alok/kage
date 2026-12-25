@@ -65,7 +65,13 @@ function chat(hearsTaskEnds = true) {
     sent, told, tasks, world, w, ownerSays: (body: string) => says(true, body), friendSays: (body: string) => says(false, body),
     set: (name: string) => writeFileSync(file(name), ''), unset: (name: string) => rmSync(file(name), { force: true }), has: (name: string) => existsSync(file(name)),
     endTask: () => w.taskOver(FRIEND, tasks.at(-1)!.source ?? ''),
-    async armed() { await says(true, '@kage take over'); w.taskOver(FRIEND, tasks.at(-1)!.source ?? '') },
+    handOver: () => w.takeOver(FRIEND),
+    async armed() {
+      await says(true, '@kage take over')
+      assert.equal((await w.takeOver(FRIEND)).isError, undefined)
+      assert.match(told.pop()!, /I now answer new messages/)
+      w.taskOver(FRIEND, tasks.at(-1)!.source ?? '')
+    },
   }
 }
 
@@ -84,6 +90,7 @@ test('a friend who writes while the task works gets one answer: the reply of the
 test('when the task ends with no reply, the stand-in answers the friend who waited', async () => {
   const c = chat()
   await c.ownerSays('@kage take over')
+  await c.handOver()
   await c.friendSays('so, friday?')
   await pause()
   assert.deepEqual(c.sent, [])
@@ -95,6 +102,7 @@ test('when the task ends with no reply, the stand-in answers the friend who wait
 test('on a hub that never hears a task end, the stand-in does not wait for one', async () => {
   const c = chat(false)
   await c.ownerSays('@kage take over')
+  await c.handOver()
   await c.friendSays('so, friday?')
   await until(() => c.sent.length > 0, 'the stand-in answered')
   assert.deepEqual(c.sent, ['stand-in here'])

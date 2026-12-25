@@ -28,19 +28,19 @@ describe('other people never drive Kage', () => {
 describe("the owner's tag is the only way in", () => {
   test('his tag at the start becomes a task without the tag', () => {
     assert.deepEqual(decide(msg({ fromMe: true, text: '@kage take over this, reply for me' })),
-      { kind: 'owner-task', chat: CHAT, text: 'take over this, reply for me', arm: true })
+      { kind: 'owner-task', chat: CHAT, text: 'take over this, reply for me', oneToOne: true })
   })
   test('his tag inside normal text works too, any case', () => {
     assert.deepEqual(decide(msg({ fromMe: true, text: 'hmm @Kage, make an issue for this' })),
-      { kind: 'owner-task', chat: CHAT, text: 'hmm make an issue for this', arm: true })
+      { kind: 'owner-task', chat: CHAT, text: 'hmm make an issue for this', oneToOne: true })
   })
   test('in a group the tag still hands Kage the task, but the group is never armed, so no member can steer a stand-in that writes as the owner (#230)', () => {
     assert.deepEqual(decide(msg({ chat: '120363000000000001@g.us', fromMe: true, text: '@kage sum up this group' })),
-      { kind: 'owner-task', chat: '120363000000000001@g.us', text: 'sum up this group', arm: false })
+      { kind: 'owner-task', chat: '120363000000000001@g.us', text: 'sum up this group', oneToOne: false })
   })
   test('punctuation around the tag does not hide it', () => {
     const cases: [string, string][] = [['thanks @kage.', 'thanks'], ['@kage. look at this', 'look at this'], ['look at this (@kage)', 'look at this'], ['look at this (@kage).', 'look at this .']]
-    for (const [text, ask] of cases) assert.deepEqual(decide(msg({ fromMe: true, text })), { kind: 'owner-task', chat: CHAT, text: ask, arm: true }, text)
+    for (const [text, ask] of cases) assert.deepEqual(decide(msg({ fromMe: true, text })), { kind: 'owner-task', chat: CHAT, text: ask, oneToOne: true }, text)
     for (const text of ['(@kage look at this)', 'look (and tell @kage)', '@kage...']) assert.equal(decide(msg({ fromMe: true, text })).kind, 'owner-task', text)
     assert.equal(whatsappSaid('look at this (@kage)', 'kage'), 'look at this')
   })
@@ -73,7 +73,7 @@ describe('the owner typing takes the chat back', () => {
   })
   test('his tagged message in an armed chat is an instruction, not a takeover', () => {
     assert.deepEqual(decide(msg({ fromMe: true, text: '@kage keep it short' }), armed()),
-      { kind: 'owner-task', chat: CHAT, text: 'keep it short', arm: true })
+      { kind: 'owner-task', chat: CHAT, text: 'keep it short', oneToOne: true })
   })
   test('arming ends at its time', () => {
     assert.deepEqual(decide(msg({ text: 'hello?' }), armed({ until: NOW })), { kind: 'ignore' })
