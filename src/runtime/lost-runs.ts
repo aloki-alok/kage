@@ -8,7 +8,7 @@ const GIVE_UP_AFTER = 12 * 60 * MIN
 const SAME_OUTAGE = 2 * 60 * MIN
 const SAVED = 'lost-runs'
 
-type Lost = { key: string; task: Task; since: number; tries: number; at?: number; sent?: number }
+type Lost = { key: string; task: Task; since: number; tries: number; at?: number; touched: number }
 type Options = {
   store: Pick<Store, 'load' | 'save'>
   scheduled: (job: string) => boolean
@@ -24,10 +24,10 @@ export function lostRuns(o: Options) {
   return {
     add(key: string, tasks: Task[], now: number) {
       for (const task of tasks) {
-        const job = task.job!, last = all()[job], before = last && now - (last.sent ?? last.since) < SAME_OUTAGE ? last : undefined
+        const job = task.job!, last = all()[job], before = last && now - last.touched < SAME_OUTAGE ? last : undefined
         const since = before?.since ?? now, tries = before?.tries ?? 0
         if (now - since >= GIVE_UP_AFTER) { forget(job); o.gone(task); continue }
-        save({ ...all(), [job]: { key, task, since, tries: tries + 1, at: now + (WAITS[tries] ?? LONGEST_WAIT) } })
+        save({ ...all(), [job]: { key, task, since, tries: tries + 1, touched: now, at: now + (WAITS[tries] ?? LONGEST_WAIT) } })
         o.log('a scheduled run could not reach Claude, so it runs again later', job)
       }
     },
@@ -37,7 +37,7 @@ export function lostRuns(o: Options) {
         if (run.at === undefined || now < run.at) continue
         if (!run.task.once && !o.scheduled(job)) { forget(job); continue }
         const { at: _, ...sent } = run
-        save({ ...all(), [job]: { ...sent, sent: now } })
+        save({ ...all(), [job]: { ...sent, touched: now } })
         o.redeliver(run.key, run.task)
       }
     },

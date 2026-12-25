@@ -64,3 +64,17 @@ test('a retry cut short by a restart does not count against a failure days later
   w.lost.tick(48 * HOUR + 5 * MIN)
   assert.equal(w.sent.length, 2)
 })
+
+test('a job that keeps coming due in one long outage is given up too, however often it runs', () => {
+  for (const every of [5, 15, 60, 90].map(m => m * MIN)) {
+    const w = world()
+    let sent = 0
+    for (let now = 0; now <= 13 * HOUR; now += MIN) {
+      w.lost.tick(now)
+      const retried = w.sent.length > sent
+      sent = w.sent.length
+      if (retried || now % every === 0) w.lost.add('C1:5.5', [run('j1')], now)
+    }
+    assert.deepEqual(w.gone, ['j1'], `every ${every / MIN} minutes`)
+  }
+})
