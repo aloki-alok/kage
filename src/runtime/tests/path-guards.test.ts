@@ -523,3 +523,14 @@ test('a link that points into the config folder is closed like the folder itself
   assert.match(write(join(root, 'link', 'me.md')) ?? '', /config folder/)
   assert.equal(write(join(root, 'notes.md')), undefined)
 })
+
+test('a link into the config folder is followed from a shell word, a relative path and a name with a star or bracket', () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'kage-link-'))), cfg = join(root, 'cfg')
+  mkdirSync(join(cfg, 'kagelets'), { recursive: true }); mkdirSync(join(root, 'work'))
+  symlinkSync(join(cfg, 'kagelets'), join(root, 'link'))
+  const no = (tool: string, input: Record<string, unknown>) => configRefusal(tool, input, 'teammate', join(cfg, 'env'), root, root)
+  for (const command of [`echo x > ${root}/link/me.md`, 'echo x > link/me.md', 'echo x > ~/link/me.md', 'cd link && ls', `cat "${root}/link/*"`]) assert.match(no('Bash', { command }) ?? '', /owner/, command)
+  for (const file_path of [`${root}/link/[x].md`, 'link/me.md', '~/link/me.md']) assert.match(no('Write', { file_path }) ?? '', /owner/, file_path)
+  assert.match(no('Glob', { path: `${root}/link`, pattern: '*' }) ?? '', /owner/)
+  for (const command of ['ls work', `echo x > ${root}/work/me.md`, 'git log --oneline | head -3']) assert.equal(no('Bash', { command }), undefined, command)
+})
