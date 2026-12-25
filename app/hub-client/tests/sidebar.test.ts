@@ -174,7 +174,7 @@ test('a job and a kagelet keep the details the panel shows, read at the boundary
     { name: 'seo', key: 'C2:2.2#side-kagelet-seo', state: 'runs', cron: '0 9 * * *', tools: ['WebSearch'], lastRun: NOW - HOUR, next: NOW + HOUR, costToday: 0.5, avg7: 0.25, result: { at: NOW, summary: 'ranked 3rd', needs: 'approve the post?' }, why: 'track ranking', model: 'haiku', link: 'https://x.slack.com/archives/C2/p2' },
   ] }, NOW)
   assert.deepEqual(s.jobs[0]!.info, { kind: 'job', id: 'j1', place: '#ops', when: 'hourly, next 13:00', next: Date.parse('2026-11-29T13:00:00.000Z'), model: 'sonnet', blocked: ['db_write'], prompt: 'Builds watch', paused: false })
-  assert.deepEqual(s.kagelets[0]!.info, { kind: 'kagelet', name: 'seo', state: 'runs', cron: '0 9 * * *', tools: ['WebSearch'], lastRun: NOW - HOUR, next: NOW + HOUR, costToday: 0.5, avg7: 0.25, summary: 'ranked 3rd', needs: 'approve the post?', why: 'track ranking', model: 'haiku' })
+  assert.deepEqual(s.kagelets[0]!.info, { kind: 'kagelet', name: 'seo', state: 'runs', cron: '0 9 * * *', tools: ['WebSearch'], lastRun: NOW - HOUR, next: NOW + HOUR, costToday: 0.5, avg7: 0.25, summary: 'ranked 3rd', needs: 'approve the post?', why: 'track ranking', model: 'haiku', reported: NOW })
 })
 
 test('a row opens the first of its chats Kage has saved, and an ask posted in another channel finds its chat by the same Slack message', () => {

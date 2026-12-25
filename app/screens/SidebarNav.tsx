@@ -7,6 +7,7 @@ import type { Edge } from '../design/Frame.tsx';
 import { oneList } from '../hub-client/one-list.ts';
 import { chatKeyOf, rowId, type SideRow, type Sidebar } from '../hub-client/sidebar.ts';
 import { useUnsent } from './app-outbox.ts';
+import { AwaySummary } from './AwaySummary.tsx';
 import { accentOf, chatIcon } from './chat-look.ts';
 import { readPref, writePref } from '../host/prefs.ts';
 import { onMac, shortcutLabel } from '../host/keys.ts';
@@ -40,6 +41,7 @@ function SidebarBody({ leaving, sidebar, decisions, complete, ownerName, name, m
   const home = <HomeTile mark={<KageAvatar size={48} radius={12} />} name={name} word={mark ?? name} accent={accentOf(sidebar.pinned.key)} count={decisions} countLabel={decisionLabel(decisions)} current={selected === rowId(sidebar.pinned)} onSelect={() => onSelect(sidebar.pinned)} />;
   return (
     <ChatList
+      head={complete && <AwaySummary sidebar={sidebar} decisions={decisions} seen={seenAt} onSelect={onSelect} />}
       {...(title ? { title } : { home, foot: <>{nudge}<OwnerRow name={ownerName ?? 'You'} note={awayLabel} onSettings={onSettings ?? (() => undefined)} onPhone={onPhone} /></> })} state={state} current={selected}
       empty={title ? 'Chats, threads and checks show up here.' : `Nothing here yet. Chats, threads and checks show up here as ${name} works.`}
       onSelect={id => { const row = rowOf(id); if (row) onSelect(row); }}
