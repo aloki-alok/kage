@@ -23,6 +23,7 @@ const OLDEST_MS = 6 * 86_400_000
 const PAGE = 100
 const PAGES = 20
 const API_MS = 5_000
+const SEND_MS = 60_000
 const UNTOLD = 'whatsapp-missed'
 const FAILING = 'whatsapp-catch-up-failing'
 const FAILS_BEFORE_SAYING = 3
@@ -175,7 +176,7 @@ async function send(ch: Chats, chat: string, text: string, hist?: WaLine[]) {
     o.notify(ownerLines.whatsappHeld(chat.split('@')[0]!, verdict.reason, text))
     return 'held'
   }
-  await api(ch, '/api/sendText', { method: 'POST', body: JSON.stringify({ session: 'default', chatId: chat, text: waOutgoing(text, `${o.name[0]!.toUpperCase()}${o.name.slice(1)}`) }) })
+  await api(ch, '/api/sendText', { method: 'POST', signal: AbortSignal.timeout(SEND_MS), body: JSON.stringify({ session: 'default', chatId: chat, text: waOutgoing(text, `${o.name[0]!.toUpperCase()}${o.name.slice(1)}`) }) })
   return 'sent'
 }
 
@@ -233,14 +234,14 @@ export async function wahaSelf(url: string, key: string): Promise<string | undef
 }
 
 export function wahaToOwner(url: string, key: string, title: string, name: string): (text: string) => Promise<boolean> {
-  const call = (path: string, init?: RequestInit) => fetch(url + path, { ...init, headers: { 'X-Api-Key': key, 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(5_000) })
+  const call = (path: string, init?: RequestInit) => fetch(url + path, { signal: AbortSignal.timeout(API_MS), ...init, headers: { 'X-Api-Key': key, 'Content-Type': 'application/json' } })
   return async text => {
     const note = ownerNote(text, name)
     if (!note) return false
     try {
       const me = ((await (await call('/api/sessions/default/me')).json()) as { id?: string } | null)?.id
       if (!me) return false
-      return (await call('/api/sendText', { method: 'POST', body: JSON.stringify({ session: 'default', chatId: me, text: waOutgoing(note, title) }) })).ok
+      return (await call('/api/sendText', { method: 'POST', signal: AbortSignal.timeout(SEND_MS), body: JSON.stringify({ session: 'default', chatId: me, text: waOutgoing(note, title) }) })).ok
     } catch (e) { log('whatsapp owner note failed', e); return false }
   }
 }

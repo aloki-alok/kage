@@ -1,9 +1,9 @@
 import { test, mock, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { startWhatsApp, wahaOwnerPhone } from '../whatsapp.ts'
+import { startWhatsApp, wahaOwnerPhone, wahaToOwner } from '../whatsapp.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'kage-wa-'))
 after(() => rmSync(dir, { recursive: true, force: true }))
@@ -71,6 +71,21 @@ test('a reply that carries a secret is held for the owner and never reaches WAHA
   assert.equal(s.told.length, 1)
   assert.match(s.told[0]!, /looks like a key or secret/)
   assert.equal(s.calls.filter(c => c === '/api/sendText').length, 0)
+})
+
+test('a slow send gets a minute, because a send given up too soon goes out and is reported as failed', async t => {
+  const bin = join(dir, 'bin'), path = process.env.PATH
+  mkdirSync(bin)
+  writeFileSync(join(bin, 'claude'), '#!/bin/sh\ncat > /dev/null\necho SEND\n', { mode: 0o755 })
+  process.env.PATH = `${bin}:${path}`
+  t.after(() => { process.env.PATH = path })
+  const s = wa(), limits = new Map<unknown, number>(), real = AbortSignal.timeout.bind(AbortSignal)
+  mock.method(AbortSignal, 'timeout', (ms: number) => { const signal = real(ms); limits.set(signal, ms); return signal })
+  const sent: (number | undefined)[] = [], fake = globalThis.fetch
+  mock.method(globalThis, 'fetch', async (url: string, init?: RequestInit) => { if (String(url).endsWith('/api/sendText')) sent.push(limits.get(init?.signal)); return fake(url, init) })
+  await s.w.send(`wa:${FRIEND}`, 'see you on friday')
+  await wahaToOwner('http://waha.test.invalid', 'k', 'Kage', 'kage')('the job is done')
+  assert.deepEqual(sent, [60_000, 60_000])
 })
 
 test('the owner phone is read from the linked WhatsApp id, and a failed read gives none', async () => {
