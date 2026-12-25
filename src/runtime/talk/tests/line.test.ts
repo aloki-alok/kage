@@ -6,7 +6,7 @@ import { talkLine, type Parts } from '../line.ts'
 
 const quiet = new AbortController().signal
 
-function setup(answers: Record<string, string>, over: { open?: Parts['open']; heard?: string; news?: News; refuse?: string; full?: boolean; hear?: () => Promise<string>; mute?: string; held?: boolean; stopped?: boolean; waitForNews?: (signal: AbortSignal) => Promise<undefined> } = {}) {
+function setup(answers: Record<string, string>, over: { open?: Parts['open']; heard?: string; news?: News; refuse?: string; full?: boolean; hear?: () => Promise<string>; mute?: string; held?: boolean; stopped?: boolean; thinkMs?: number; waitForNews?: (signal: AbortSignal) => Promise<undefined> } = {}) {
   const prompts: string[] = [], tasks: string[][] = [], events: TalkEvent[] = []
   let release: (() => void) | undefined
   const clock = { at: new Date(2026, 11, 23, 12, 0) }
@@ -17,6 +17,7 @@ function setup(answers: Record<string, string>, over: { open?: Parts['open']; he
     brain: {
       async *think(text, signal) {
         prompts.push(text)
+        if (over.thinkMs) await new Promise(r => setTimeout(r, over.thinkMs))
         if (over.stopped) throw new Error('Claude stopped')
         const key = Object.keys(answers).find(k => text.includes(k))
         if (key === 'slow') { yield 'First. '; if (signal.aborted) return; await new Promise<void>(r => { release = r; signal.addEventListener('abort', () => r()) }); if (signal.aborted) return }
@@ -99,6 +100,75 @@ test('a hum changes nothing', async () => {
   await s.line.turn(clip, '', s.tell, quiet)
   assert.deepEqual(s.events, [{ heard: '' }])
   assert.deepEqual(s.prompts, [])
+})
+
+test('words meant for someone else get no sound and no task', async () => {
+  const s = setup({ 'He was not': '<do>ignore</do>' }, { heard: 'He was not' })
+  await s.line.turn(clip, '', s.tell, quiet)
+  assert.deepEqual(s.events, [{ heard: 'He was not' }, { ignored: true }])
+  assert.deepEqual(s.tasks, [])
+})
+
+test('a failed task told in a turn it ignored is told again on the next real turn', async () => {
+  const s = setup({ 'check my mail': 'On it. <task>Read my mail</task>', 'He was not': '<do>ignore</do>' }, { heard: 'check my mail', refuse: 'Kage is paused' })
+  await s.line.turn(clip, '', s.tell, quiet)
+  s.over.heard = 'He was not'
+  await s.line.turn(clip, '', s.tell, quiet)
+  s.over.heard = 'are you there'
+  await s.line.turn(clip, '', s.tell, quiet)
+  assert.match(s.prompts.at(-1)!, /could not start: Kage is paused[^]*are you there$/)
+  await s.line.turn(clip, '', s.tell, quiet)
+  assert.doesNotMatch(s.prompts.at(-1)!, /could not start/)
+})
+
+async function cutBy(background: string[], carry: string, thinkMs = 0) {
+  const s = setup({ 'He was not': '<do>ignore</do>', 'not for you': carry, slow: '' }, { heard: 'open slack, slow', thinkMs })
+  const turns = [s.line.turn(clip, '', s.tell, quiet)]
+  for (const words of background) {
+    await new Promise(r => setTimeout(r, 5))
+    s.over.heard = words
+    turns.push(s.line.turn(clip, 'early', s.tell, quiet))
+  }
+  await Promise.all(turns)
+  return s
+}
+
+test('background speech that cuts an answer off does not lose it: Kage carries on and still starts the task', async () => {
+  const s = await cutBy(['He was not'], 'On it. <task>Open Slack</task>')
+  assert.deepEqual(s.tasks, [['Open Slack', 'open slack, slow']])
+  assert.deepEqual(s.events.filter(e => 'say' in e).at(-1), { say: 'On it.', n: 0 })
+})
+
+test('the cut answer ending late does not make Kage forget that it still owes one', async () => {
+  const s = await cutBy(['He was not'], 'On it. <task>Open Slack</task>', 20)
+  assert.deepEqual(s.tasks, [['Open Slack', 'open slack, slow']])
+})
+
+test('a second background voice, before the first was judged, still leaves the answer to carry on with', async () => {
+  const t = await cutBy(['slow, on the telly', 'He was not'], 'On it. <task>Open Slack</task>')
+  assert.equal(t.tasks[0]?.[0], 'Open Slack')
+})
+
+test('carrying on after a task was handed over can never start it twice', async () => {
+  const s = setup({ 'check my mail': 'On it. <task>Read my mail</task>', 'He was not': '<do>ignore</do>', 'not for you': 'Still on it. <task>Read my mail</task>' }, { heard: 'check my mail' })
+  await s.line.turn(clip, '', s.tell, quiet)
+  s.over.heard = 'He was not'
+  await s.line.turn(clip, '0', s.tell, quiet)
+  assert.equal(s.tasks.length, 1)
+  assert.deepEqual(s.events.filter(e => 'say' in e).at(-1), { say: 'Still on it.', n: 0 })
+})
+
+test('background speech while nothing was being said starts nothing', async () => {
+  const s = setup({ 'He was not': '<do>ignore</do>' }, { heard: 'He was not' })
+  await s.line.turn(clip, '', s.tell, quiet)
+  assert.equal(s.prompts.length, 1)
+})
+
+test('a note told in a turn that was cut off does not pile up', async () => {
+  const s = setup({ slow: '' }, { heard: 'slow' })
+  const turn = (cut: string) => { const stop = new AbortController(), going = s.line.turn(clip, cut, s.tell, stop.signal); return { stop, going } }
+  for (const cut of ['early', 'early', 'early']) { const t = turn(cut); await new Promise(r => setTimeout(r, 5)); t.stop.abort(); await t.going }
+  assert.equal(s.prompts.at(-1)!.match(/before you could answer/g)?.length, 1)
 })
 
 test('a refused task is shown, and the talker learns of it on the next turn', async () => {

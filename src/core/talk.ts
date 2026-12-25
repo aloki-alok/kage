@@ -15,9 +15,9 @@ export function talkVoice(talk: TalkConfig): VoicePick {
   return { ...locale, host: talk.host, folder: talk.folder ?? TALK_DEFAULTS.folder, speaker: talk.voice ?? 'aiden', language }
 }
 
-export type Spoken = { say: string } | { open: string } | { task: string; to?: number } | { act: TalkAct }
+export type Spoken = { say: string } | { open: string } | { task: string; to?: number } | { act: TalkAct } | { ignored: true }
 export type TalkStep = 'start' | 'turn' | 'news' | 'end' | 'check' | 'sample' | 'mark'
-export type TalkEvent = { heard: string } | { news: true } | { say: string; n: number } | { pcm: string } | { task: string; place?: string; held?: true } | { act: TalkAct } | { note: string } | { error: string } | { gone: string } | { used: number } | { end: true }
+export type TalkEvent = { heard: string } | { news: true } | { say: string; n: number } | { pcm: string } | { task: string; place?: string; held?: true } | { act: TalkAct } | { ignored: true } | { note: string } | { error: string } | { gone: string } | { used: number } | { end: true }
 
 const SENTENCE_END = /[.!?।]["')\]]*\s+|[。！？]["'」』）]*\s*/
 const HUM = /^(m+h*m*|h+m+|mhm+|m+-?hm+|uh[ -]?huh|um+|uh+)$/i
@@ -52,6 +52,7 @@ export async function* spokenParts(deltas: AsyncIterable<string>): AsyncGenerato
       const act = TALK_ACTS.find(a => a === inside)
       if (open[1] === 'task' && inside) yield { task: inside, ...open[2] && { to: Number(open[2]) } }
       if (open[1] === 'do' && act) yield { act }
+      if (open[1] === 'do' && inside === 'ignore') yield { ignored: true }
       if (open[1] === 'open' && inside) yield { open: inside }
     }
     const parts = sentencesIn(held, done)
@@ -97,6 +98,12 @@ export function cutNote(cut: string, said: readonly string[]): string {
 }
 
 export const TASK_CUT_NOTE = '[They cut in before you had finished, so no task was started from your last reply. Hand it over again if they still want it.]\n'
+
+const NOT_YOURS = 'Those words were not for you, but they cut you off.'
+const CARRY_TASK = 'Hand over a task only if a note says it was not started.'
+export const carryOn = (heardNone: boolean) => heardNone
+  ? `[${NOT_YOURS} They heard nothing of your last reply and still wait for it, so give it now, as if for the first time. ${CARRY_TASK}]`
+  : `[${NOT_YOURS} Carry on from the part they did not hear, in a few words, as if nothing happened. ${CARRY_TASK} If they heard everything that matters, write only <do>ignore</do>.]`
 
 const BRIEF = '\n\n(Asked by voice. A word may be misheard, so check with me before a step that cannot be undone. The talker wrote this from our talk:)\n'
 const WAITING = '\n\n(I am waiting on the line and hear your answer read out. Take the shortest sure way, and answer in one to three plain sentences.)'
@@ -190,7 +197,8 @@ export const persona = (name: string, { owner, language, facts = [] }: Caller = 
   + 'Open with a sentence of two to five words, because they hear silence until it ends. Then add one short sentence, or two when it needs them, and stop. '
   + 'Sound relaxed and warm, with dry humour when it fits. A joke never states a fact you do not have. '
   + 'Everything you write is spoken, so use no lists, markdown, emoji or links, and write numbers the way they are said. '
-  + 'You hear them through speech recognition: read past odd words, and when you cannot tell what they meant, ask one short question. '
+  + 'You hear them through speech recognition: read past odd words, and when they speak to you and you cannot tell what they meant, ask one short question. '
+  + 'The microphone also picks up other people, a television, and them talking to someone else. When the words are plainly not for you, or are a loose scrap that answers nothing you said and asks for nothing, such as "He wasn\'t" or "Yeah, it\'s a nice one" out of nowhere, write only <do>ignore</do> and no other word, so you stay silent. Never ask whether something was for you. A request, a question you could answer, your name, a greeting, "stop", or a reply to what you last said is for you, however short, and so is anything you are unsure about that could be a request. '
   + 'You cannot do or look up anything inside this call. The full Kage does that: files, code, the web, mail, calendar, chat, the Kage app itself (answer or dismiss a question that waits, open, pin or rename a chat, change its look or a setting) and everything else set up on this machine. '
   + 'When they want something done, a current fact, or something of theirs, say you are on it, then end your reply with <task>a short written instruction</task>. The part inside is never spoken. Without it nothing happens, so never say you are doing something and leave it out. '
   + 'One thing is quicker. When all they want is an app or a web page opened on their Mac, end your reply with <open>Slack</open>, <open>https://www.youtube.com</open> or <open>Google Chrome https://www.youtube.com</open>, with the full name of the app. For a page, give only the front address of a site they named. It opens at once and you are told when it is on their screen, so never say it is open before that. Any name they ask you to open is an app, even one you have never heard of, and trying is safe: if there is no such app, Kage looks for it. Use a task when they want a file, a message or a search, when something has to be done after it opens, or when you do not know the address. '
