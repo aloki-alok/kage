@@ -21,7 +21,7 @@ const MAX_TELLS = 3
 export type AskedFrom = { key: string; channel: string; thread_ts: string }
 export type Report = { summary: string; needs: string; output: string }
 type Handover = { id: string; name: string; lane: string; from?: AskedFrom; text: string; at: number; handed?: number; starts?: number; report?: Report; failure?: string; stopped?: true; result?: string; ready?: number; told?: true; turnFailed?: true; tells?: number }
-type Owed = { name: string; from: AskedFrom; text: string; needs: string; at: number }
+type Owed = { id: string; name: string; from: AskedFrom; text: string; needs: string; at: number }
 
 type Options = {
   dir: string; store: Pick<Store, 'load' | 'save' | 'conversation'>
@@ -57,10 +57,14 @@ const owedIn = (d: Desk, now: number) => ((d.o.store.load(OWED) ?? []) as Owed[]
 const saveOwed = (d: Desk, owed: Owed[]) => d.o.store.save(OWED, owed.length ? owed : undefined)
 const onlyOwed = (d: Desk, name: string, need: string, now: number) => { const mine = owedIn(d, now).filter(w => w.name === name && w.needs === need); return mine.length === 1 ? mine[0] : undefined }
 
-function finish(d: Desk, n: Handover, result: string, now: number) {
+function finish(n: Handover, result: string, now: number) {
   n.result = result.slice(0, HANDOVER_CHARS)
   n.ready = now
-  if (n.report?.needs && n.from) saveOwed(d, [...owedIn(d, now), { name: n.name, from: n.from, text: n.text, needs: n.report.needs.trim(), at: now }])
+}
+
+function owe(d: Desk, n: Handover, needs: string, now: number) {
+  const rest = owedIn(d, now).filter(w => w.id !== n.id)
+  saveOwed(d, needs && n.from ? [...rest, { id: n.id, name: n.name, from: n.from, text: n.text, needs, at: now }] : rest)
 }
 
 function outcome({ report, failure, stopped }: Handover) {
@@ -110,13 +114,13 @@ function start(d: Desk, id: string, now: number) {
   const why = blocked(o, n.name, now) ?? ((n.starts ?? 0) >= MAX_STARTS ? `its run was cut ${MAX_STARTS} times before it reported` : undefined)
   const free = !why && !list.some(m => m.lane === n.lane && running(m)) && o.idle(n.lane)
   const task = free ? jobTask(o, n) : undefined
-  if (why) return update(d, id, m => finish(d, m, `${(m.starts ?? 0) >= MAX_STARTS ? 'failed' : 'did not run'}: ${why}`, now))
+  if (why) return update(d, id, m => finish(m, `${(m.starts ?? 0) >= MAX_STARTS ? 'failed' : 'did not run'}: ${why}`, now))
   if (task) {
     update(d, id, m => { m.handed = now; m.starts = (m.starts ?? 0) + 1 })
     if (sent(o.deliver(n.lane, task))) return o.ledgers.add('runs', [`kagelet-${n.name}`, n.lane])
     update(d, id, m => { delete m.handed; m.starts! -= 1 })
   }
-  if (now - Math.max(n.at, d.resumed) > HOUR) update(d, id, m => finish(d, m, 'did not run: it was busy for over an hour', now))
+  if (now - Math.max(n.at, d.resumed) > HOUR) update(d, id, m => finish(m, 'did not run: it was busy for over an hour', now))
 }
 
 function toWaiting(d: Desk, n: Handover, why: string) {
@@ -140,7 +144,7 @@ function pump(d: Desk, now: number) {
     const n = read(d, id)
     if (!n || n.result !== undefined) continue
     if (n.handed === undefined) start(d, id, now)
-    else if (now - Math.max(n.handed, d.resumed) > HOUR && d.o.idle(n.lane)) update(d, id, m => finish(d, m, outcome(m), now))
+    else if (now - Math.max(n.handed, d.resumed) > HOUR && d.o.idle(n.lane)) update(d, id, m => finish(m, outcome(m), now))
   }
   for (const { id } of all(d)) { const n = read(d, id); if (n?.result !== undefined && n.from) tellBack(d, id, now) }
 }
@@ -187,7 +191,7 @@ function settle(d: Desk, tasks: Task[], done: boolean, now: number) {
       if (!n) continue
       if (t.back) toldBack(d, n, done)
       else if (!running(n)) continue
-      else if (done || n.report || n.stopped) finish(d, n, outcome(n), now)
+      else if (done || n.report || n.stopped) finish(n, outcome(n), now)
       else { delete n.handed; delete n.failure }
     }
   })
@@ -207,7 +211,7 @@ function replay(d: Desk, now: number) {
   change(d, list => {
     for (const n of list) {
       if (n.result !== undefined) delete n.told
-      else if (n.report || n.stopped) finish(d, n, outcome(n), now)
+      else if (n.report || n.stopped) finish(n, outcome(n), now)
       else delete n.handed
     }
   })
@@ -220,7 +224,7 @@ export function kageletHandovers(o: Options) {
   return {
     hand: (name: string, text: string, from: AskedFrom | undefined, now: number, need?: string) => hand(d, name, text, from, now, need),
     pump: (now: number) => pump(d, now),
-    reported: (lane: string, report: Report) => onLane(lane, n => { n.report ??= report }),
+    reported: (lane: string, report: Report, now = Date.now()) => onLane(lane, n => { n.report ??= report; owe(d, n, n.report.needs.trim(), now) }),
     ended: (key: string, limited: boolean, error?: string) => { if (!limited && error) ended(d, key, error) },
     owes: (name: string, need: string, now = Date.now()) => !!onlyOwed(d, name, need, now),
     stopped: (lane: string) => onLane(lane, n => { n.stopped = true }),

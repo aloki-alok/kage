@@ -199,7 +199,7 @@ test('a chat turn that fails does not use up the result: it is told again, then 
 
 const stuck = (t: ReturnType<typeof setup>, text: string, needs: string, at: number) => {
   t.h.hand('fude', text, from, at)
-  t.h.reported(LANE, { summary: 'stuck', needs, output: '' })
+  t.h.reported(LANE, { summary: 'stuck', needs, output: '' }, at)
   t.h.settle([t.jobs.at(-1)!], true, at)
   t.h.pump(at)
   t.h.settle([t.answers.at(-1)![1]], true, at)
@@ -249,4 +249,21 @@ test('a chat that hands the work again, or a day gone by, drops what was owed', 
   const u = setup()
   stuck(u, 'old work', 'x', 1)
   assert.equal(u.h.owes('fude', 'x', 25 * HOUR), false)
+})
+
+test('a need answered before its run ends still carries the work, and the result reaches the chat', () => {
+  const t = setup()
+  t.h.hand('fude', 'answer the refund mail', from, 0)
+  t.h.reported(LANE, { summary: 'stuck', needs: 'the order number', output: '' })
+  assert.equal(t.h.owes('fude', 'the order number', 1), true)
+  t.h.hand('fude', 'it is order 42', undefined, 1, 'the order number')
+  t.h.settle([t.jobs[0]!], true, 2)
+  t.h.pump(3)
+  assert.match(words(t.jobs.at(-1)!), /> answer the refund mail[\s\S]*> it is order 42/)
+  t.h.settle([t.answers.at(-1)![1]], true, 3)
+  t.h.reported(LANE, report)
+  t.h.settle([t.jobs.at(-1)!], true, 4)
+  t.h.pump(4)
+  assert.match(words(t.answers.at(-1)![1]), /drafted two replies/)
+  assert.equal(t.h.owes('fude', 'the order number', 5), false)
 })
