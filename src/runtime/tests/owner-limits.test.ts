@@ -81,7 +81,7 @@ test('a settings file that cannot be read, or whose limits have the wrong shape,
     const p = place()
     p.put(file, text)
     let why = ''
-    try { p.read() } catch (e) { why = (e as Error).message.replace(p.home, '~') }
+    try { p.read() } catch (e) { why = (e as Error).message }
     return why
   }
   for (const file of ['.claude/settings.json', 'work/.claude/settings.json', 'work/.claude/settings.local.json'])

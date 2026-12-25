@@ -22,7 +22,7 @@ const MAX_TELLS = 3
 
 export type AskedFrom = { key: string; channel: string; thread_ts: string }
 export type Report = { summary: string; needs: string; output: string }
-type Handover = { id: string; name: string; lane: string; from?: AskedFrom; text: string; at: number; handed?: number; starts?: number; report?: Report; checks?: Pick<Draft, 'job' | 'notes'>; failure?: string; stopped?: true; result?: string; check?: string; ready?: number; told?: true; turnFailed?: true; tells?: number }
+type Handover = { id: string; name: string; lane: string; from?: AskedFrom; text: string; at: number; handed?: number; starts?: number; unstarted?: string; report?: Report; checks?: Pick<Draft, 'job' | 'notes'>; failure?: string; stopped?: true; result?: string; check?: string; ready?: number; told?: true; turnFailed?: true; tells?: number }
 type Owed = { id: string; name: string; from: AskedFrom; text: string; needs: string; at: number }
 
 type Due = { id: string; text: string }
@@ -37,7 +37,7 @@ type Options = {
   idle: (key: string) => boolean
   granted: (key: string) => boolean
   paused: (now: number) => number | undefined
-  capUsd?: number
+  capUsd?: number; startError?: () => string | undefined
   memory?: (name: string) => { file: string; text: string }[]
   log: (line: string) => void
   check?: (draft: Draft) => Promise<string>
@@ -127,11 +127,12 @@ function start(d: Desk, id: string, now: number) {
   const task = free ? jobTask(o, n) : undefined
   if (why) return update(d, id, m => finish(m, `${(m.starts ?? 0) >= MAX_STARTS ? 'failed' : 'did not run'}: ${why}`, now))
   if (task) {
-    update(d, id, m => { m.handed = now; m.starts = (m.starts ?? 0) + 1 })
-    if (sent(o.deliver(n.lane, task))) return o.ledgers.add('runs', [`kagelet-${n.name}`, n.lane])
-    update(d, id, m => { delete m.handed; m.starts! -= 1 })
+    update(d, id, m => { m.handed = now; m.starts = (m.starts ?? 0) + 1; delete m.unstarted })
+    const got = o.deliver(n.lane, task)
+    if (sent(got)) return o.ledgers.add('runs', [`kagelet-${n.name}`, n.lane])
+    update(d, id, m => { delete m.handed; m.starts! -= 1; if (got === 'failed') m.unstarted = o.startError?.() ?? 'no cause given' })
   }
-  if (now - Math.max(n.at, d.resumed) > HOUR) update(d, id, m => finish(m, 'did not run: it was busy for over an hour', now))
+  if (now - Math.max(n.at, d.resumed) > HOUR) update(d, id, m => finish(m, m.unstarted ? `did not run: it could not start for over an hour (${m.unstarted})` : 'did not run: it was busy for over an hour', now))
 }
 
 function toWaiting(d: Desk, n: Handover, why: string) {

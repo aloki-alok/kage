@@ -86,7 +86,7 @@ function hidden(settings: Json) {
   return skills.filter(([, v]) => v !== 'on')
 }
 
-function limitsOf({ path, anchor, user }: Source) {
+function limitsOf({ path, anchor, user }: Source, home: string) {
   try {
     const text = read(path), settings = record(parsed(text), 'the file'), rules = record(settings.permissions, 'permissions')
     return {
@@ -95,7 +95,7 @@ function limitsOf({ path, anchor, user }: Source) {
       lists: LISTS.map(name => settings[name] === undefined ? undefined : list(settings, name)),
       skills: hidden(settings),
     }
-  } catch (e) { throw new Error(`cannot read ${path}: ${(e as Error).message}. It may hold limits, so a kagelet that takes handed work does not start`) }
+  } catch (e) { throw new Error(`cannot read ${path.replace(home, '~')}: ${(e as Error).message}. It may hold limits, so a kagelet that takes handed work does not start`) }
 }
 
 const unique = (all: unknown[]) => [...new Map(all.map(x => [JSON.stringify(x), x])).values()]
@@ -122,8 +122,8 @@ function merged(files: ReturnType<typeof limitsOf>[]): Limits {
 
 export function ownerLimits(cwd: string, env: { HOME?: string; CLAUDE_CONFIG_DIR?: string } = process.env): OwnerLimits {
   const home = env.HOME || homedir(), dir = env.CLAUDE_CONFIG_DIR || `${home}/.claude`
-  const user = limitsOf({ path: `${dir}/settings.json`, anchor: dir, user: true })
-  const folder = folderSettings(cwd, home).map(path => limitsOf({ path, anchor: cwd }))
+  const user = limitsOf({ path: `${dir}/settings.json`, anchor: dir, user: true }, home)
+  const folder = folderSettings(cwd, home).map(path => limitsOf({ path, anchor: cwd }, home))
   return { folder: merged(folder), all: merged([user, ...folder]) }
 }
 

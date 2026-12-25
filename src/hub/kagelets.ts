@@ -35,7 +35,7 @@ type Options = {
   hasSdk: () => boolean
   runNow: (id: string, now: number, lead?: string) => string | undefined
   lanes: { busy: (key: string) => boolean; last: (key: string) => number; cut: (key: string) => void }
-  toSession: (key: string, task: Task) => Delivery
+  toSession: (key: string, task: Task) => Delivery; startError: () => string | undefined
   idle: (key: string) => boolean; paused: (now: number) => number | undefined
   openHome?: (owners: string[], name: string) => Promise<string>
   tripwires: () => Config['tripwires']
@@ -211,7 +211,7 @@ export function hubKagelets(o: Options) {
   const manager = kageletManager({ dir, max: h.max, ledgers, sync: syncNow, runNow: o.runNow, store, envCommand: kl.dbRead?.command ?? undefined, log, measures, ...(o.readRoutes && { routes: o.readRoutes }), ...(kl.ownersMax !== undefined && { ownersMax: kl.ownersMax }), ...(o.openHome && { openHome: o.openHome }) })
   const notes = ownerNotes(store, () => ({ kept: kl.notesKept ?? NOTE_CAP.kept, chars: kl.noteChars ?? NOTE_CAP.chars }))
   const lanes = { dir, store, ledgers, deliver: kageletDeliver(notes, o.toSession, board), idle: o.idle, granted: (key: string) => g.grants.has(key), paused: o.paused, capUsd: h.caps.each, log, memory: (name: string) => kmem.notes(name) }
-  const handovers = kageletHandovers({ ...lanes, answer: o.toSession, notify: o.notify, check: draft => checkDraft(draft, p => askOnce(o)({ model: cheapModel(o), ...p })) })
+  const handovers = kageletHandovers({ ...lanes, answer: o.toSession, startError: o.startError, notify: o.notify, check: draft => checkDraft(draft, p => askOnce(o)({ model: cheapModel(o), ...p })) })
   h.onStop = handovers.stopped
   const routes = withHandovers(kageletRoutes({ ...lanes, runs: o.runs, chainUsd: h.caps.chain, done: incidents.ended }), handovers)
   const needs = kageletNeeds({ store, deliver: o.toSession, idle: o.idle, paused: o.paused, waiting: cells => ledgers.add('waiting', cells), perDay: () => kl.needsPerDay || 5, log })

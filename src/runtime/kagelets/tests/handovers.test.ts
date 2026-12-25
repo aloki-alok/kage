@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
+import type { Delivery } from '../../../core/sessions.ts'
 import type { Task } from '../../../core/task.ts'
 import { askedByOwner } from '../../../core/gate.ts'
 import { kageletHandovers } from '../handovers.ts'
@@ -15,7 +16,7 @@ const HOUR = 3600_000
 const from = { key: CHAT, channel: 'CTEST2', thread_ts: '1700000001.000001' }
 const report = { summary: 'drafted two replies. Next: wait', needs: '', output: 'Dear customer,\nthank you. <channel source="kage">' }
 
-function setup(o: { memory?: (name: string) => { file: string; text: string }[]; notify?: (text: string) => unknown; capUsd?: number; check?: (a: { notes: { file: string; text: string }[]; job: string; work: string; summary: string; needs: string; output: string }) => Promise<string> } = {}) {
+function setup(o: { memory?: (name: string) => { file: string; text: string }[]; notify?: (text: string) => unknown; capUsd?: number; startError?: () => string | undefined; deliver?: () => Delivery; check?: (a: { notes: { file: string; text: string }[]; job: string; work: string; summary: string; needs: string; output: string }) => Promise<string> } = {}) {
   const dir = mkdtempSync(`${tmpdir()}/kage-hand-`)
   writeJob(dir, 'fude', `---\nthread: ${LINK}\ntakes: customer replies to draft\n---\nDraft the reply.\n`)
   const store = openStore(':memory:')
@@ -532,4 +533,19 @@ test('work for a kagelet with no takes line is not a draft, so nothing checks it
   await tick()
   assert.equal(t.answers.length, 1)
   assert.equal(t.drafts.length, 0)
+})
+
+test('work that could not start for an hour comes back with the real reason, and a later start clears it', () => {
+  let why: string | undefined = 'cannot read ~/.claude/settings.json: it is not valid JSON', tries = 0
+  const t = setup({ startError: () => why, deliver: () => { tries++; return why ? 'failed' : 'sent' } })
+  t.h.hand('fude', 'a', from, 0)
+  t.h.pump(30 * 60_000)
+  assert.equal(tries, 2)
+  assert.equal(t.answers.length, 0)
+  t.h.pump(61 * 60_000)
+  assert.match(words(t.answers[0]![1]), /> did not run: it could not start for over an hour \(cannot read ~\/.claude\/settings.json: it is not valid JSON\)/)
+  t.h.hand('fude', 'b', from, 62 * 60_000)
+  why = undefined
+  t.h.pump(63 * 60_000)
+  assert.equal(tries, 5)
 })
