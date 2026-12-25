@@ -41,7 +41,7 @@ export function PermissionsGroup() {
   const [all, setAll] = useState(false);
   const rows = read?.kind === 'rows' ? read.rows : [];
   return (
-    <FormGroup title="Always allowed" note={problem ?? 'Removing one takes effect on the next request.'}>
+    <FormGroup title="Always allowed" note={problem ?? (rows.length ? 'Removing one takes effect on the next request.' : undefined)}>
       {!read && <FormRow label="Loading…" />}
       {read?.kind === 'failed' && <FormRow label={read.why}><Button onClick={() => void load()}>Try again</Button></FormRow>}
       {read?.kind === 'rows' && !rows.length && <FormRow label="Nothing yet. An always you give shows here." />}
