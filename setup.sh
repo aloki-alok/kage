@@ -194,10 +194,11 @@ cmd_update() {
   [[ -z "${KAGE_CLAUDE:-}" ]] || { update_by_asking_the_hub "$@"; return; }
   [[ -e .git ]] || die "This install is not a git checkout. Run the install line again to update it."
   [[ -z "$(git status --porcelain --untracked-files=no)" ]] || die "This checkout has local changes, so it was left as it is: $(git status --porcelain --untracked-files=no | awk '{print $2}' | tr '\n' ' ')"
+  packages_here || { quietly "Putting my packages back."; install_packages; }
   git fetch -q --force origin main --tags
   [[ "$(git rev-list --count "$ref..HEAD")" == 0 ]] || die "This checkout has commits that are not on $ref, so it was left as it is."
   old="$(git rev-parse --short HEAD)"
-  [[ "$(git rev-parse HEAD)" != "$(git rev-parse "$ref^{commit}")" ]] || { packages_here || { quietly "Putting my packages back."; install_packages; }; says "I'm already on the newest version."; return; }
+  [[ "$(git rev-parse HEAD)" != "$(git rev-parse "$ref^{commit}")" ]] || { says "I'm already on the newest version."; return; }
   local packages="" up=""
   git diff --quiet HEAD "$ref" -- package-lock.json || packages=1
   running && up=1
@@ -385,7 +386,7 @@ for a in "$@"; do [[ $a == -h || $a == --help ]] && { [[ $1 == "$a" || $1 == hel
 
 
 case "${1:-}" in
-  start|update|stop|check|link|service) ;;
+  start|update|stop|check|link|service|help|logs|completion) ;;
   *) packages_here || die "My packages are missing, so an install was cut off. Run kage update to put them back." ;;
 esac
 

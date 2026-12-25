@@ -161,7 +161,7 @@ describe('kage save writes the tokens to secrets.json, private, and keeps the ot
   })
 })
 
-async function updateWorld(lockChanges: boolean, hubUp = true) {
+async function updateWorld(lockChanges: boolean, hubUp = true, cutOff = false) {
   const w = world()
   const ops = join(w.root, 'ops')
   writeFileSync(join(w.dir, 'src', 'cli', 'quiet.ts'), `import { appendFileSync } from 'node:fs'\nappendFileSync(${JSON.stringify(ops)}, 'drain\\n')\n`)
@@ -185,6 +185,10 @@ esac
   writeFileSync(join(other, lockChanges ? 'package-lock.json' : 'README.md'), '{"version":"2"}\n')
   await git(other, 'add', '-A'); await git(other, 'commit', '-qm', 'two'); await git(other, 'push', '-q', 'origin', 'main')
   if (hubUp) touch(join(w.root, 'hub-up'))
+  if (cutOff) {
+    rmSync(join(w.dir, 'node_modules')); mkdirSync(join(w.dir, 'node_modules'))
+    exe(join(w.root, 'bin', 'npm'), `#!/bin/sh\necho "npm $1" >> "${ops}"\nrmdir node_modules && ln -s "${join(REPO, 'node_modules')}" node_modules\n`)
+  }
   const r = await w.run(['update'], '')
   return { r, ops: existsSync(ops) ? readFileSync(ops, 'utf8').trim().split('\n').filter(Boolean) : [] }
 }
@@ -202,6 +206,13 @@ describe('kage update moves the code and leaves the restart to the hub', () => {
     const { r, ops } = await updateWorld(false)
     assert.equal(r.code, 0, r.out)
     assert.deepEqual(ops, [], r.out)
+  })
+  test('after an install that was cut off, one update puts the packages back, with the hub up or down', async () => {
+    for (const hubUp of [true, false]) {
+      const { r, ops } = await updateWorld(false, hubUp, true)
+      assert.equal(r.code, 0, r.out)
+      assert.equal(ops.filter(o => o === 'npm ci').length, 1, r.out)
+    }
   })
   test('with the hub down, it installs the new packages itself', async () => {
     const { r, ops } = await updateWorld(true, false)
@@ -331,6 +342,9 @@ test('after an install that was cut off, a command says what to run, and kage up
   assert.notEqual(broken.code, 0)
   assert.match(broken.out, /kage update/)
   assert.doesNotMatch(broken.out, /ERR_MODULE|Cannot find package/)
+  writeFileSync(join(w.conf, 'hub.log'), 'a line from the hub\n')
+  assert.match((await w.run(['logs', '5'], '')).out, /a line from the hub/)
+  assert.equal((await w.run(['help'], '')).code, 0)
   const started = await w.run(['start'], '')
   assert.equal(started.code, 0, started.out)
   assert.ok(existsSync(join(w.dir, 'node_modules', 'zod')))
