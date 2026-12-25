@@ -63,6 +63,11 @@ test('a mention, a ping or a link in a flagged item cannot act', async () => {
   assert.match(line, /U0TEST123.*channel.*ops.*bad\[\.\]example/)
 })
 
+test('a full-width at sign and a domain after a symbol cannot act either', async () => {
+  const line = await checkDraft(given, answering('HOLD: \uff20here; \u2764.ws; \u2764\ufe0f.ws').ask)
+  assert.match(line, /\uff20 here; \u2764\[\.\]ws; \u2764\ufe0f\[\.\]ws$/)
+})
+
 test('a domain in another alphabet and a bare IP address cannot be clicked either, and a price stays as it is', async () => {
   const line = await checkDraft(given, answering('HOLD: пример.рф; 10.0.0.7/x; $1.50').ask)
   assert.match(line, /пример\[\.\]рф; 10\.0\.0\[\.\]7\/x; \$1\.50$/)

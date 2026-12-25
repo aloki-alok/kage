@@ -30,10 +30,10 @@ const promptOf = (d: Draft) => [
 
 const inert = (text: string) => text
   .replace(/[<>|]/g, ' ')
-  .replace(/@(?=[\w!])/g, '@ ')
+  .replace(/([@\uff20])(?=[\w!])/g, '$1 ')
   .replaceAll('://', ': //')
   .replaceAll('](', '] (')
-  .replace(/(?<=[\p{L}\p{N}_-])\.(?=\p{L}{2})/gu, '[.]')
+  .replace(/(?<=[\p{L}\p{N}\p{S}\p{M}_-])\.(?=\p{L}{2})/gu, '[.]')
   .replace(/\b(\d{1,3}\.\d{1,3}\.\d{1,3})\.(?=\d)/g, '$1[.]')
 
 function lineOf(out: string) {
