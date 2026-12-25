@@ -238,7 +238,7 @@ function afterEnd({ o }: Hub, live: Live, t: Turn) {
   if (s.exits === MAX_EXITS) return giveUp(o, key, s)
   tellCut(o, letGo(s.work), 'left')
   const lost = s.turn.filter(x => x.task.handoff || x.task.handover)
-  if (lost.length) { s.turn = s.turn.filter(x => !x.task.handoff); o.onTurn?.(key, lost.map(x => x.task)) }
+  if (lost.length) { s.turn = s.turn.filter(x => !lost.includes(x)); o.onTurn?.(key, lost.map(x => x.task)) }
   o.hub().disconnect(key, live.send)
   const gone = new Set(lost.map(x => channelTag(x.task)))
   const unread = [...live.inbox.drain(), ...s.carry.splice(0)].filter(u => !gone.has(u.message.content as string))

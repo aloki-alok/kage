@@ -139,7 +139,7 @@ const COMMANDS = new Map<string, string>(Object.entries(conn.commands ?? {}))
 const store = openStore(HUB.db)
 const deferred = deferredApprovals(store, v => ledgers.add('card-verdicts', cardVerdictCells(v)), () => kl.denyHoldDays ?? 7), live = liveApprovals(), notes = ownerNotes(store), sessionKeys = () => [...Object.keys(d.saved()), ...savedThreadsIn(HUB.db).map(t => t.key)]
 const answerCard = (id: string, behavior: 'allow' | 'deny', always?: true, onComputer?: true) => answerDeferred(deferred, (key, answer) => { const task = { ...answer, ...onComputer && { onComputer } }; if (toSession(key, task) === 'failed') failed(task) }, id, behavior, Date.now(), always && (c => kag.alwaysAllow(c.key, c.tool, c.input)))
-const SSM_SOCK = `${DIR}/ssm.sock`, SSM_SHIM = `${CODE}/src/cli/ssm-plugin-shim`, relays = relayRules({ ownerOnly: key => store.relayOk(key), turns: () => sdk, steps: { allow: key => steps.allow(key), passOf: key => steps.passOf(key) } })
+const SSM_SOCK = `${DIR}/ssm.sock`, SSM_SHIM = `${CODE}/src/cli/ssm-plugin-shim`, relays = relayRules({ answering: key => kag.answering(key), ownerOnly: key => store.relayOk(key), turns: () => sdk, steps: { allow: key => steps.allow(key), passOf: key => steps.passOf(key) } })
 const ssm = ssmRelay({ path: SSM_SOCK, plugin: findPlugin(undefined, [SSM_SHIM]), ...relays, log })
 const KEYS_SOCK = `${DIR}/keys.sock`, keys = keyProxy({ path: KEYS_SOCK, routes: config.sessionKeys ?? {}, trusted: relays.trusted, log })
 const ledgers = openLedgers(DIR, undefined, line => log(line), (name, cells) => { if (name === 'posted' && cells[3]) runs.posted(cells[3]) })

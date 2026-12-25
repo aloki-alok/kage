@@ -180,3 +180,63 @@ test('a turn that ends while another is being delivered is not overwritten', () 
   assert.equal(t.answers.length, 1)
   assert.match(words(t.answers[0]![1]), /kagelet "fude"/)
 })
+
+test('a chat turn that fails does not use up the result: it is told again, then goes to the waiting list', () => {
+  const t = setup()
+  t.h.hand('fude', 'a', from, 0)
+  t.h.reported(LANE, report)
+  t.h.settle([t.jobs[0]!], true, 1)
+  t.h.pump(2)
+  for (let i = 0; i < 3; i++) {
+    t.h.ended(CHAT, false, 'error_during_execution')
+    t.h.settle([t.answers.at(-1)![1]], true, 3 + i)
+    t.h.pump(3 + i)
+  }
+  assert.equal(t.answers.length, 3)
+  assert.equal(t.waiting.length, 1)
+  assert.match(t.waiting[0]![3]!, /fude result.*drafted two replies/)
+})
+
+test('a chat counts as answering only while a result turn is open in it', () => {
+  const t = setup()
+  t.h.hand('fude', 'a', from, 0)
+  assert.equal(t.h.answering(CHAT), false)
+  t.h.reported(LANE, report)
+  t.h.settle([t.jobs[0]!], true, 1)
+  t.h.pump(2)
+  assert.equal(t.h.answering(CHAT), true)
+  t.h.settle([t.answers[0]![1]], true, 3)
+  assert.equal(t.h.answering(CHAT), false)
+})
+
+test('the answer to a need carries the work on, and its result reaches the chat that asked', () => {
+  const t = setup()
+  const needy = (job: Task, at: number) => { t.h.reported(LANE, { summary: 'stuck', needs: 'the order number', output: '' }); t.h.settle([job], true, at); t.h.pump(at); t.h.settle([t.answers.at(-1)![1]], true, at) }
+  t.h.hand('fude', 'answer the refund mail', from, 0)
+  assert.equal(t.h.owes('fude', 0), false)
+  needy(t.jobs[0]!, 1)
+  assert.equal(t.h.owes('fude', 2), true)
+  t.h.hand('fude', 'it is order 42', undefined, 3)
+  assert.match(words(t.jobs[1]!), /> answer the refund mail[\s\S]*> it is order 42/)
+  t.h.reported(LANE, report)
+  t.h.settle([t.jobs[1]!], true, 4)
+  t.h.pump(4)
+  assert.equal(t.answers.at(-1)![0], CHAT)
+  assert.match(words(t.answers.at(-1)![1]), /drafted two replies/)
+  assert.equal(t.h.owes('fude', 5), false)
+})
+
+test('with two jobs waiting on an answer, neither is guessed at; an old one is forgotten', () => {
+  const t = setup()
+  const needy = (at: number) => { t.h.reported(LANE, { summary: 'stuck', needs: 'x', output: '' }); t.h.settle([t.jobs.at(-1)!], true, at); t.h.pump(at); t.h.settle([t.answers.at(-1)![1]], true, at) }
+  t.h.hand('fude', 'first', from, 0); needy(1)
+  t.h.hand('fude', 'second', from, 2); needy(3)
+  assert.equal(t.h.owes('fude', 4), false)
+  t.h.hand('fude', 'it is 42', undefined, 5)
+  assert.doesNotMatch(words(t.jobs.at(-1)!), /> first|> second/)
+  const u = setup()
+  u.h.hand('fude', 'first', from, 0)
+  u.h.reported(LANE, { summary: 'stuck', needs: 'x', output: '' })
+  u.h.settle([u.jobs[0]!], true, 1)
+  assert.equal(u.h.owes('fude', 25 * HOUR), false)
+})

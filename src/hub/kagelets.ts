@@ -128,8 +128,9 @@ function alwaysAllow(o: Options, dir: string, key: string, tool: string, input: 
 
 type Talk = { h: Hub; notes: ReturnType<typeof ownerNotes>; manager: ReturnType<typeof kageletManager>; handovers: ReturnType<typeof kageletHandovers> }
 
-function handsOver(r: KageletRow, runNow: boolean, asked: boolean) {
+function handsOver(r: KageletRow, runNow: boolean, asked: boolean, owed: boolean) {
   if (!r.cron && !r.after) return true
+  if (!asked && owed && runNow) return r.state !== 'paused'
   if (!runNow || !asked || (!r.cron && !r.takes)) return false
   return r.state !== 'paused' || !r.cron
 }
@@ -137,7 +138,7 @@ function handsOver(r: KageletRow, runNow: boolean, asked: boolean) {
 async function tell(t: Talk, name: string, text: string, runNow: boolean, now: number, from?: AskedFrom): Promise<string> {
   const row = rowsIn(t.h.dir, '', now).find(r => r.name === name), lane = row?.key
   if (!lane || !t.h.g.grants.has(lane)) return `no kagelet named "${name}" runs here`
-  if (handsOver(row, runNow, !!from)) {
+  if (handsOver(row, runNow, !!from, t.handovers.owes(name, now))) {
     t.h.o.runs.emit(lane, 'owner-note', `${text.length} characters, handed over by Kage`)
     return t.handovers.hand(name, text, from, now)
   }
@@ -210,7 +211,7 @@ export function hubKagelets(o: Options) {
   const needs = kageletNeeds({ store, deliver: o.toSession, idle: o.idle, paused: o.paused, waiting: cells => ledgers.add('waiting', cells), perDay: () => kl.needsPerDay || 5, log })
   const t: Talk = { h, notes, manager, handovers }
   return {
-    dir, kmem, manager, routes, sync: syncNow, notes, needs, board, measures, reviewHeld,
+    dir, kmem, manager, routes, answering: handovers.answering, sync: syncNow, notes, needs, board, measures, reviewHeld,
     incidents: { ...incidents, stopped: (key: string, trace: string | undefined) => { handovers.stopped(key); incidents.stopped(key, trace) } },
     tell: (name: string, text: string, runNow: boolean, now = Date.now(), from?: AskedFrom) => tell(t, name, text, runNow, now, from),
     ask: (chat: string, thread: string, name: string, from: string, text: string, now = Date.now()) => ask(t, chat, thread, name, from, text, now),

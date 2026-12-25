@@ -2,9 +2,10 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { relayRules } from '../relay-rules.ts'
 
-function rules(o: { typedHere?: boolean; ownerOnly?: boolean; ownerTurn?: boolean; running?: boolean } = {}) {
+function rules(o: { typedHere?: boolean; ownerOnly?: boolean; ownerTurn?: boolean; running?: boolean; answering?: boolean } = {}) {
   const asked: string[] = []
   const r = relayRules({
+    answering: () => o.answering ?? false,
     ownerOnly: () => o.ownerOnly ?? true,
     turns: () => o.running === false ? undefined : { computerTurn: () => o.typedHere ? 'turn-c' : undefined, ownerTurn: () => o.ownerTurn ?? false, turnOf: () => 'turn-1' },
     steps: { allow: async key => { asked.push(key); return { ok: true } }, passOf: () => 'pass-1' },
@@ -41,4 +42,15 @@ test('Slack threads keep their rules', async () => {
   const r = rules({ ownerOnly: false })
   assert.deepEqual(await r.clear('C1:1.1'), { ok: true })
   assert.deepEqual(r.asked, ['C1:1.1'])
+})
+
+test('a turn that reads a kagelet\'s handed result reaches no server, by trust, by a tunnel or by a cleared step', async () => {
+  for (const key of ['C1:1.1', 'mac:a1']) {
+    const r = rules({ answering: true, typedHere: true, ownerOnly: true, ownerTurn: true })
+    assert.equal(r.trusted(key), false)
+    assert.equal(r.turnOf(key), undefined)
+    const said = await r.clear(key)
+    assert.match('why' in said ? said.why : '', /kagelet/)
+    assert.deepEqual(r.asked, [])
+  }
 })

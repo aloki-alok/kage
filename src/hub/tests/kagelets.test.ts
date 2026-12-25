@@ -203,3 +203,48 @@ test('the owner\'s hand-over runs a specialist and its report comes back to the 
   kag.routes.pump(Date.now())
   assert.equal(sent.length, before)
 })
+
+function handHub(dir: string, busy: () => boolean = () => false) {
+  const ledgers = openLedgers(dir), store = openStore(':memory:'), sent: [string, Task][] = [], cut: string[] = []
+  const CHAT = 'CTEST9:1700000001.000001'
+  store.seen(CHAT, { connector: 'slack', chat: 'CTEST9', thread: '1700000001.000001', kind: 'channel' }, '#desk', 0)
+  const kag = hubKagelets({ dir, kl: {}, mem: { own: join(dir, 'm1'), owner: join(dir, 'm2') }, store, ledgers,
+    runs: runEvents(ledgers, () => 't1'), title: 'Kage', notify: () => {}, hasSdk: () => true, runNow: () => undefined, toSession: (key, task) => { sent.push([key, task]); return 'sent' }, lanes: { busy, last: () => 0, cut: k => { cut.push(k) } },
+    idle: () => true, paused: () => undefined, tripwires: () => ({}) })
+  kag.sync(0)
+  return { kag, sent, cut, from: { key: CHAT, channel: 'CTEST9', thread_ts: '1700000001.000001' } }
+}
+
+test('a hand-over run that errors, or that the stall check cuts, tells the asking chat why', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kage-hub-err-'))
+  writeJob(kageletsDir(dir), 'posts', `---\nthread: ${LINK}\ntakes: drafts\n---\nDraft.\n`)
+  let busy = false
+  const t = handHub(dir, () => busy)
+  const back = () => { t.kag.routes.settle([t.sent.at(-1)![1]], false); t.kag.routes.pump(Date.now()); return t.sent.at(-1)![1].content }
+  await t.kag.tell('posts', 'a', false, Date.now(), t.from)
+  t.kag.routes.ended(LANE, 0, '', Date.now(), false, 'error_during_execution')
+  t.kag.routes.settle([t.sent.at(-1)![1]], true)
+  t.kag.routes.pump(Date.now())
+  assert.match(t.sent.at(-1)![1].content, /> failed: the run stopped with error_during_execution/)
+  t.kag.routes.settle([t.sent.at(-1)![1]], true)
+  await t.kag.tell('posts', 'b', false, Date.now(), t.from)
+  busy = true
+  t.kag.sync(Date.now() + 24 * 3600_000)
+  assert.deepEqual(t.cut, [LANE])
+  assert.match(back(), /> failed: it was stopped before it reported/)
+})
+
+test('a need run hands a scheduled kagelet work only when that kagelet is owed an answer', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kage-hub-need-'))
+  writeJob(kageletsDir(dir), 'posts', `---\nthread: ${LINK}\nschedule: 0 9 * * *\n---\nPost.\n`)
+  const t = handHub(dir)
+  assert.match(await t.kag.tell('posts', 'hi', true), /^told posts/)
+  assert.equal(t.sent.length, 0)
+  await t.kag.tell('posts', 'post the news', true, Date.now(), t.from)
+  t.kag.routes.reported(LANE, { summary: 'stuck', needs: 'which news', output: '' })
+  t.kag.routes.settle([t.sent.at(-1)![1]], true)
+  t.kag.routes.pump(Date.now())
+  t.kag.routes.settle([t.sent.at(-1)![1]], true)
+  assert.match(await t.kag.tell('posts', 'the launch', true), /^handed to posts/)
+  assert.match(t.sent.at(-1)![1].content, /> post the news[\s\S]*> the launch/)
+})

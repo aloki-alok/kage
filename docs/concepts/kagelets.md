@@ -27,7 +27,9 @@ Kage hands work over with `tell_kagelet`, on the owner's task. The kagelet runs 
 
 The chat that asked then gets one message. It holds the report, what the kagelet needs, or why the work failed or did not run. A hub restart does not lose the hand-over.
 
-The message is data at teammate trust. It approves nothing, and it does not carry the owner's tools.
+The message is data at teammate trust. It approves nothing, and it does not carry the owner's tools. While that turn runs, the chat cannot use the SSM relay or the session keys.
+
+If the kagelet needs something, Kage's answer hands the same work over again, and the result still goes to the chat that asked. With two jobs of one kagelet waiting on an answer, the answer carries neither, so hand the work over again.
 
 Every run uses a side lane. The thread's main session remains separate.
 
