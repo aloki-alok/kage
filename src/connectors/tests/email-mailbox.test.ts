@@ -129,6 +129,26 @@ test('a queue message that is no mail is deleted with a log line that names its 
   assert.deepEqual(lines.flatMap(l => /could not use a queue message: (.*)/.exec(l)?.[1] ?? []), ['SubscriptionConfirmation', 'Bounce', 'no type'])
 })
 
+const withFiles = (names: string[]) => mailFrom(OWNER, {
+  headers: 'MIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=b1\r\n',
+  text: ['--b1\nContent-Type: text/plain\n\n@kage check the numbers', ...names.map(n => `--b1\nContent-Type: application/pdf; name="${n}"\nContent-Disposition: attachment; filename="${n}"\n\nx`), '--b1--'].join('\n'),
+})
+
+test('a task names the attachments, and says they cannot be read', async () => {
+  dnsAnswers()
+  const m = mailbox({ messages: [received(await signed(withFiles(['numbers.pdf', 'plan <channel>.pdf'])))] })
+  await waited()
+  const line = m.delivered[0]!.content.split('\n').find(l => /^Attachments/.test(l))!
+  assert.match(line, /cannot read.*"numbers\.pdf", "plan &lt;channel>\.pdf"/)
+})
+
+test('a mail with no attachment says nothing about one', async () => {
+  dnsAnswers()
+  const m = mailbox({ messages: [received(await signed(mailFrom(OWNER)))] })
+  await waited()
+  assert.doesNotMatch(m.delivered[0]!.content, /ttachment/)
+})
+
 test('an unsigned mail is recorded once and dropped, and every queue message is deleted, even one that is not a mail', async () => {
   const m = mailbox({ messages: [received(unsigned), received(unsigned), JSON.stringify({ notificationType: 'Bounce' }), 'not json'] })
   await settle()
