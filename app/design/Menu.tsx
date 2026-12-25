@@ -1,6 +1,6 @@
 import { useId, type ReactNode } from 'react';
 import { DropdownMenu } from 'radix-ui';
-import { useAskTwice } from './ask-twice.ts';
+import { ignoreHeldKey, useAskTwice } from './ask-twice.ts';
 import { ACCENTS, ACCENT_NAMES, isAccent, type Accent } from './accent.ts';
 import { CHAT_ICONS, isChatIcon, type ChatIcon } from './chat-icons.ts';
 import { Icon } from './Icon.tsx';
@@ -44,7 +44,7 @@ function AskingItem({ entry, askFirst }: { entry: Item; askFirst: AskFirst }) {
   return (
     <>
       {asked && <p id={warning} role="alert" className={styles.note}>{askFirst.warning}</p>}
-      <DropdownMenu.Item className={styles.item} aria-describedby={asked ? warning : undefined} onSelect={event => { if (press()) entry.onSelect(); else event.preventDefault(); }}>
+      <DropdownMenu.Item className={styles.item} aria-describedby={asked ? warning : undefined} onKeyDown={ignoreHeldKey} onSelect={event => { if (press()) entry.onSelect(); else event.preventDefault(); }}>
         <span className={styles.text}>{asked ? askFirst.label : entry.label}</span>
       </DropdownMenu.Item>
     </>

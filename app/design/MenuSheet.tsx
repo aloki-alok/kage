@@ -1,7 +1,7 @@
 import { useId, useState, type FormEvent, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { Button } from './Button.tsx';
-import { useAskTwice } from './ask-twice.ts';
+import { ignoreHeldKey, useAskTwice } from './ask-twice.ts';
 import { ACCENTS, ACCENT_NAMES } from './accent.ts';
 import { askDraft } from './ask-draft.ts';
 import { BottomSheet } from './BottomSheet.tsx';
@@ -27,7 +27,7 @@ function AskingItem({ label, askFirst, go }: { label: string; askFirst: AskFirst
   return (
     <>
       {asked && <p id={warning} role="alert" className={styles.note}>{askFirst.warning}</p>}
-      <button type="button" className={styles.item} aria-describedby={asked ? warning : undefined} onClick={() => { if (press()) go(); }}><span className={styles.text}>{asked ? askFirst.label : label}</span></button>
+      <button type="button" className={styles.item} aria-describedby={asked ? warning : undefined} onKeyDown={ignoreHeldKey} onClick={() => { if (press()) go(); }}><span className={styles.text}>{asked ? askFirst.label : label}</span></button>
     </>
   );
 }
