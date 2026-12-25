@@ -44,7 +44,7 @@ function connectorOptions(): OptionSpec[] {
 }
 
 function workOptions(): OptionSpec[] {
-  const work = at('work', 'harness'), jobs = at('jobs', 'harness'), kagelets = at('kagelets', 'kagelets'), away = at('away', 'afk'), privacy = at('privacy', ''), limits = at('limits', '')
+  const work = at('work', 'harness'), jobs = at('jobs', 'harness'), kagelets = at('kagelets', 'kagelets'), away = at('away', 'afk'), privacy = at('privacy', ''), updates = at('updates', ''), limits = at('limits', '')
   const cap = { min: 0 }
   return [
     work.count('maxSessions', 'Chats at once', 4, { max: 50 }), work.count('idleMinutes', 'Close quiet chats after', 30, { hint: 'A chat with nothing new for this long closes. The next message opens it again.' }), work.text('cwd', 'Work folder'), work.pick('sandbox', 'Protected shell', { choices: ['teammates', 'true', 'false'], fallback: 'teammates', hint: 'Runs commands where they cannot read your keys. Pick whose chats get it.' }),
@@ -54,7 +54,7 @@ function workOptions(): OptionSpec[] {
     { ...limits.count('jobs.dailyUsd', 'Scheduled work', 0, cap), fallback: undefined }, { ...limits.count('kagelets.dailyUsd', 'One kagelet', 0, cap), fallback: undefined }, { ...limits.count('kagelets.totalDailyUsd', 'All kagelets', 0, cap), fallback: undefined },
     away.on('on', 'Stand in for me', { fallback: true, hint: 'While you are away, answers simple questions for you.' }), away.pick('model', 'Stand-in model', { choices: MODELS, fallback: 'sonnet' }),
     privacy.on('telemetry.on', 'Send usage counts', { fallback: true, hint: 'Counts and error codes only, never your words.' }), privacy.on('report.enabled', 'Offer bug reports', { fallback: true }), privacy.list('report.redact', 'Words to redact'),
-    privacy.on('askOtherAgents', 'Ask others\' agents', { fallback: true, hint: 'Only agents you listed.' }), privacy.on('autoUpdate', 'Update by itself', { fallback: true }),
+    privacy.on('askOtherAgents', 'Ask others\' agents', { fallback: true, hint: 'Only agents you listed.' }), updates.on('autoUpdate', 'Update by itself', { fallback: true }),
     secret('claude', 'claudeToken', 'Kage\'s Claude token', { starts: 'sk-ant-oat', hint: 'Optional. Without one, your own Claude sign-in is used.' }),
   ]
 }

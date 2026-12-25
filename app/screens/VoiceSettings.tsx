@@ -104,13 +104,13 @@ export function VoiceGroup({ view, change, used }: Props & { used?: number | und
         <Switch label="Talk out loud" checked={talk.on} onChange={on => set({ talkOn: on }, { on })} />
       </FormRow>}
       {talk.on && <>
-        <FormRow label="Speaking speed"><PaceChoice /></FormRow>
         <FormRow label="Voice" info="Mac is Apple's built-in voice. All the others are Qwen3-TTS, a free voice model by Alibaba's Qwen team. They are made on your voice computer, so what Kage says is not sent to a voice company." description={!talk.host && 'Others need a voice computer'} flush below={<VoiceChoice talk={talk} change={set} />} />
+        {!throughDoor && <VoiceComputer view={view} change={change} />}
+        <FormRow label="Speaking speed"><PaceChoice /></FormRow>
         <FormRow short label="Language" description={talk.language === 'hi_IN' && 'Hindi uses the Mac voice'}><LanguageChoice talk={talk} change={set} /></FormRow>
         <FoldRow label="More options">
           <FormRow label="Sound effects"><SoundEffects /></FormRow>
           {!throughDoor && <>
-            <VoiceComputer view={view} change={change} />
             <ModelRow talk={talk} change={set} />
             <KeepReadyRow talk={talk} change={set} />
             {EXTRAS.map(extra => <ExtraRow key={extra.field} extra={extra} talk={talk} change={set} />)}

@@ -4,7 +4,6 @@ import { Button } from '../design/Button.tsx';
 import { Dialog, Sheet } from '../design/Dialog.tsx';
 import { FoldRow, FormGroup, FormRow } from '../design/Form.tsx';
 import { disconnectAsk, guidanceOf, type ConnectorView } from '../hub-client/connectors.ts';
-import { MailWatch } from './MailWatch.tsx';
 import { isRare } from '../hub-client/options.ts';
 import { OptionGroup, OptionRows, RunRow } from './Options.tsx';
 import type { SettingsState } from './useSettings.ts';
@@ -47,7 +46,6 @@ export function ConnectorSheet({ c, settings, onClose, onChanged, onDisconnect }
     <Sheet open onOpenChange={open => { if (!open) onClose(); }} title={c.title} {...(guided && { description: guided })}>
       <div className={styles.sheet}>
         <OptionGroup options={switches} onSaved={saved} />
-        {c.name === 'google' && c.state === 'on' && <FormGroup><MailWatch settings={settings} /></FormGroup>}
         {c.name === 'browser' && <FormGroup><RunRow run="pair-chrome" label={setUp ? 'Pair Chrome again' : 'Pair Chrome'} info="Opens the extensions page in Chrome, where you finish the pairing." action="Pair" onDone={saved} /></FormGroup>}
         {create && !setUp && <SlackSteps create={create} />}
         <OptionGroup options={fields} onSaved={saved} />

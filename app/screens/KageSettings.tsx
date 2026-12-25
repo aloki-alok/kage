@@ -1,7 +1,6 @@
-import type { ReactNode } from 'react';
 import { Button } from '../design/Button.tsx';
 import { NAME_MAX, cleanName } from '../design/firstrun.ts';
-import { FoldRow, FormGroup, FormRow, InfoRow } from '../design/Form.tsx';
+import { FoldRow, FormGroup, FormPart, FormRow, InfoRow } from '../design/Form.tsx';
 import { Mark } from '../design/Mark.tsx';
 import { TextField } from '../design/TextField.tsx';
 import { throughDoor } from '../hub-client/door.ts';
@@ -21,41 +20,46 @@ type Change = SettingsState['change'];
 
 type Props = { options: readonly OptionRow[]; onSaved: () => void };
 
-const WORK = ['limits', 'work', 'jobs', 'kagelets'];
+const MORE = [['Updates', 'updates'], ['Chats', 'work'], ['Schedules', 'jobs'], ['Kagelets', 'kagelets'], ['Privacy', 'privacy'], ['Claude', 'claude']] as const;
 
-const pick = (options: readonly OptionRow[], ...groups: string[]) => groups.flatMap(group => options.filter(o => o.group === group));
+const pick = (options: readonly OptionRow[], group: string, rare: boolean) => options.filter(o => o.group === group && isRare(o) === rare);
 
-function WorkGroups({ options, onSaved }: Props) {
-  const shown = pick(options, ...WORK).filter(o => !isRare(o));
-  return shown.length > 0 && <FormGroup title="Limits"><OptionRows options={shown} onSaved={onSaved} /></FormGroup>;
-}
-
-export function MoreOptions({ options, groups, onSaved, children }: Props & { groups: readonly string[]; children?: ReactNode }) {
-  return (
-    <FormGroup>
-      <FoldRow label="More options">
-        <OptionRows options={pick(options, ...groups).filter(isRare)} onSaved={onSaved} />
-        {children}
-      </FoldRow>
+function SpendingGroup({ options, onSaved }: Props) {
+  const spend = useSpend(), limits = pick(options, 'limits', false);
+  return (spend || limits.length > 0) && (
+    <FormGroup title="Spending">
+      {spend && <InfoRow label="Spent today" value={usd(spend.today)} />}
+      <OptionRows options={limits} onSaved={onSaved} />
     </FormGroup>
   );
 }
 
-const CheckRow = () => <FormGroup><RunRow run="check" label="Check everything" action="Check" /></FormGroup>;
+const PrivacyGroup = ({ options, onSaved }: Props) => <FormGroup title="Privacy"><OptionRows options={pick(options, 'privacy', false)} onSaved={onSaved} /></FormGroup>;
 
-function UpkeepRows({ onSaved }: { onSaved: () => void }) {
+function UpkeepRows({ options, onSaved }: Props) {
   return (
     <>
       <RunRow run="update" label="Update" action="Update" onDone={onSaved} />
+      <OptionRows options={pick(options, 'updates', true)} onSaved={onSaved} />
       <RunRow run="restart" label="Restart" info="Waits for running work to finish first." action="Restart" onDone={onSaved} />
     </>
   );
 }
 
-const front = (options: readonly OptionRow[], group: string) => pick(options, group).filter(o => !isRare(o));
-
-export const AwayGroup = ({ options, onSaved }: Props) => <FormGroup><OptionRows options={front(options, 'away')} onSaved={onSaved} /></FormGroup>;
-const PrivacyGroup = ({ options, onSaved }: Props) => <FormGroup title="Privacy"><OptionRows options={front(options, 'privacy')} onSaved={onSaved} /></FormGroup>;
+function MoreOptions({ options, onSaved, runner }: Props & { runner: Runner }) {
+  return (
+    <FormGroup>
+      <FoldRow label="More options">
+        {MORE.filter(([, group]) => group === 'updates' || group === 'claude' || pick(options, group, true).length > 0).map(([title, group]) => (
+          <FormPart key={group} title={title}>
+            {group === 'updates' ? <UpkeepRows options={options} onSaved={onSaved} /> : <OptionRows options={pick(options, group, true)} onSaved={onSaved} />}
+            {group === 'claude' && <ClaudeDetails runner={runner} />}
+          </FormPart>
+        ))}
+      </FoldRow>
+    </FormGroup>
+  );
+}
 
 function ShadowGroup({ view, change }: { view: SettingsView; change: Change }) {
   const [name, setName] = useDraft(view.kageName);
@@ -72,7 +76,7 @@ function ShadowGroup({ view, change }: { view: SettingsView; change: Change }) {
 type CodeProps = { view: SettingsView; runner: Runner; checking: boolean; onCheck: () => void; onSaved: () => void };
 
 function ClaudeGroup({ view, runner, checking, onCheck, onSaved }: CodeProps) {
-  const spend = useSpend(), signedOut = view.signedIn === false, now = runnerState(runner, Date.now());
+  const signedOut = view.signedIn === false, now = runnerState(runner, Date.now());
   const ownToken = view.options.some(o => o.key === 'claudeToken' && o.saved);
   const loggedOut = signedOut || (runner.state === 'failing' && runner.cause === 'signed-out');
   const said = ownToken ? "Replace Kage's Claude token in More options." : 'Sign in, then send your message again.';
@@ -87,7 +91,6 @@ function ClaudeGroup({ view, runner, checking, onCheck, onSaved }: CodeProps) {
         </FormRow>
       )}
       {canSignIn && <RunRow run="claude-sign-in" label="Claude sign-in" info="Opens your browser. Sign in there, then come back." action="Sign in to Claude" onDone={() => { onSaved(); onCheck(); }} />}
-      {spend && <InfoRow label="Spent today" value={usd(spend.today)} />}
     </FormGroup>
   );
 }
@@ -111,11 +114,11 @@ export function KagePage({ options, onSaved, view, change, runner, checking, onC
     <>
       <ShadowGroup view={view} change={change} />
       <ClaudeGroup view={view} runner={runner} checking={checking} onCheck={onCheck} onSaved={onSaved} />
-      <WorkGroups {...more} />
-      {!throughDoor && <PermissionsGroup />}
+      <SpendingGroup {...more} />
+      {!throughDoor && <PermissionsGroup><OptionRows options={pick(options, 'work', false)} onSaved={onSaved} /></PermissionsGroup>}
       <PrivacyGroup {...more} />
-      <CheckRow />
-      <MoreOptions {...more} groups={['claude', 'privacy', ...WORK]}><ClaudeDetails runner={runner} /><UpkeepRows onSaved={onSaved} /></MoreOptions>
+      <FormGroup><RunRow run="check" label="Check everything" action="Check" /></FormGroup>
+      <MoreOptions {...more} runner={runner} />
     </>
   );
 }

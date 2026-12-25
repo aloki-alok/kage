@@ -9,11 +9,11 @@ import { there } from '../hub-client/computer.ts';
 import { throughDoor } from '../hub-client/door.ts';
 import type { Runner } from '../hub-client/health.ts';
 import { shownName } from '../hub-client/kage-name.ts';
-import { ChannelGroup, DeviceAlerts } from './AlertSettings.tsx';
+import { AlertsPage, DeviceAlerts } from './AlertSettings.tsx';
 import { ComputerOnly } from './ComputerOnly.tsx';
 import { Connectors } from './Connectors.tsx';
 import { AppearanceGroup, GeneralPage, type OpenSetup } from './GeneralSettings.tsx';
-import { AwayGroup, KagePage, MoreOptions } from './KageSettings.tsx';
+import { KagePage } from './KageSettings.tsx';
 import { PhoneSection } from './PhoneSection.tsx';
 import { claudeTrouble } from './runner-state.ts';
 import { SECTIONS, type Section } from './settings-sections.ts';
@@ -44,7 +44,7 @@ export function SectionPage({ section, settings, runner, checking, onCheck, onWe
   switch (section) {
     case 'you': return <>{throughDoor && <AppearanceGroup />}{!(throughDoor && phone) && <ComputerOnly><GeneralPage view={view} change={change} forget={forget} onWelcome={onWelcome} /></ComputerOnly>}</>;
     case 'kage': return <ComputerOnly><KagePage {...more} view={view} change={change} runner={runner} checking={checking} onCheck={onCheck} /></ComputerOnly>;
-    case 'alerts': return <>{here}{!(throughDoor && phone) && <ComputerOnly><ChannelGroup view={view} change={change} /><AwayGroup {...more} /><MoreOptions {...more} groups={['away']} /></ComputerOnly>}</>;
+    case 'alerts': return <>{here}{!(throughDoor && phone) && <ComputerOnly><AlertsPage view={view} change={change} onSaved={more.onSaved} /></ComputerOnly>}</>;
     case 'phone': return throughDoor ? null : <PhoneSection />;
     case 'voice': return <VoiceGroup view={view} change={change} used={talkUsed} />;
     case 'connectors': return <Connectors settings={settings} />;

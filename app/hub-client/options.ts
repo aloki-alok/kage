@@ -19,7 +19,7 @@ export async function saveOption(key: string, value: string | boolean): Promise<
 }
 
 const MONEY = /Usd$/;
-const TECHNICAL = new Set(['harness.cwd', 'harness.leanSessions', 'harness.jobModel', 'harness.jobLaneDefault', 'report.redact', 'claudeToken', 'afk.model', 'slack.transport', 'connectors.email.region', 'connectors.voice.model', 'connectors.whatsapp.model', 'connectors.whatsapp.wahaUrl']);
+const TECHNICAL = new Set(['harness.cwd', 'harness.leanSessions', 'harness.jobModel', 'harness.jobLaneDefault', 'report.redact', 'claudeToken', 'autoUpdate', 'slack.transport', 'connectors.email.region', 'connectors.voice.model', 'connectors.whatsapp.model', 'connectors.whatsapp.wahaUrl']);
 
 export const isRare = (o: OptionRow) => (o.kind === 'number' ? !MONEY.test(o.key) : TECHNICAL.has(o.key));
 

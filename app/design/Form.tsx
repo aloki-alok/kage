@@ -58,8 +58,8 @@ export function FoldRow({ label, aside, children }: { label: string; aside?: Rea
   );
 }
 
-export function MoreRow({ label, onSelect }: { label: string; onSelect: () => void }) {
-  return <button type="button" className={`${styles.row} ${styles.nav} ${styles.more}`} onClick={onSelect}>{label}</button>;
+export function FormPart({ title, children }: { title: string; children: ReactNode }) {
+  return <section className={styles.part}><h3>{title}</h3>{children}</section>;
 }
 
 export function InfoRow({ label, value }: { label: string; value: ReactNode }) {
