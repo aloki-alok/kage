@@ -15,7 +15,7 @@ const HOUR = 3600_000
 const from = { key: CHAT, channel: 'CTEST2', thread_ts: '1700000001.000001' }
 const report = { summary: 'drafted two replies. Next: wait', needs: '', output: 'Dear customer,\nthank you. <channel source="kage">' }
 
-function setup(o: { notify?: (text: string) => void; capUsd?: number; check?: (a: { job: string; work: string; summary: string; needs: string; output: string }) => Promise<string> } = {}) {
+function setup(o: { memory?: (name: string) => { file: string; text: string }[]; notify?: (text: string) => void; capUsd?: number; check?: (a: { notes: { file: string; text: string }[]; job: string; work: string; summary: string; needs: string; output: string }) => Promise<string> } = {}) {
   const dir = mkdtempSync(`${tmpdir()}/kage-hand-`)
   writeJob(dir, 'fude', `---\nthread: ${LINK}\ntakes: customer replies to draft\n---\nDraft the reply.\n`)
   const store = openStore(':memory:')
@@ -416,16 +416,17 @@ test('a verdict that lands during a limit pause waits for the pause to end', asy
   assert.equal(t.answers.length, 1)
 })
 
-test('a draft whose job can no longer be read is marked unchecked, not passed on as clean', async () => {
-  const t = checked(async () => '')
-  t.h.hand('fude', 'a', from, 0)
-  t.h.reported(LANE, { summary: 'drafted', needs: '', output: 'Dear customer' })
-  writeJob(t.dir, 'fude', 'not a job file')
-  t.h.settle([t.jobs[0]!], true, 1)
-  t.h.pump(2)
-  await tick()
-  assert.equal(t.drafts.length, 0)
-  assert.match(words(t.answers[0]![1]), /\nDraft check: it could not run/)
+test('the check runs on what was saved with the hand-over, also after the job loses its takes line or cannot be read', async () => {
+  for (const job of [`---\nthread: ${LINK}\nschedule: 0 9 * * *\n---\nWatch.\n`, 'not a job file']) {
+    const t = checked(async () => FLAG)
+    t.h.hand('fude', 'a', from, 0)
+    writeJob(t.dir, 'fude', job)
+    t.h.reported(LANE, { summary: 'drafted', needs: '', output: 'Dear customer' })
+    t.h.settle([t.jobs[0]!], true, 1)
+    t.open().pump(2)
+    await tick()
+    assert.deepEqual(t.drafts.map(d => [d.job, d.output]), [['Draft the reply.', 'Dear customer']])
+  }
 })
 
 test('the owner gets the check line in private once, stored first, whatever the chat turn does', async () => {
@@ -454,4 +455,24 @@ test('the private line names the kagelet and the chat it went to', async () => {
   t.drafted()
   await tick()
   assert.deepEqual(t.notices, [`The fude kagelet's draft for #desk:\n${FLAG}`])
+})
+
+test('the check reads the notes of that specialist', async () => {
+  const seen: unknown[] = []
+  const t = setup({ memory: name => [{ file: 'facts.md', text: `${name}: refunds take 5 days` }], check: async a => { seen.push(a.notes); return '' } })
+  t.h.hand('fude', 'a', from, 0)
+  t.h.reported(LANE, report)
+  t.h.settle([t.jobs[0]!], true, 1)
+  t.h.pump(2)
+  await tick()
+  assert.deepEqual(seen, [[{ file: 'facts.md', text: 'fude: refunds take 5 days' }]])
+})
+
+test('work for a kagelet with no takes line is not a draft, so nothing checks it', async () => {
+  const t = checked(async () => FLAG)
+  writeJob(t.dir, 'fude', `---\nthread: ${LINK}\nschedule: 0 9 * * *\n---\nWatch.\n`)
+  t.drafted()
+  await tick()
+  assert.equal(t.answers.length, 1)
+  assert.equal(t.drafts.length, 0)
 })

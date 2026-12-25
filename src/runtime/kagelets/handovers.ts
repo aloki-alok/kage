@@ -22,7 +22,7 @@ const MAX_TELLS = 3
 
 export type AskedFrom = { key: string; channel: string; thread_ts: string }
 export type Report = { summary: string; needs: string; output: string }
-type Handover = { id: string; name: string; lane: string; from?: AskedFrom; text: string; at: number; handed?: number; starts?: number; report?: Report; failure?: string; stopped?: true; result?: string; check?: string; warned?: true; ready?: number; told?: true; turnFailed?: true; tells?: number }
+type Handover = { id: string; name: string; lane: string; from?: AskedFrom; text: string; at: number; handed?: number; starts?: number; report?: Report; checks?: Pick<Draft, 'job' | 'notes'>; failure?: string; stopped?: true; result?: string; check?: string; warned?: true; ready?: number; told?: true; turnFailed?: true; tells?: number }
 type Owed = { id: string; name: string; from: AskedFrom; text: string; needs: string; at: number }
 
 type State = { list: Handover[]; owed: Owed[] }
@@ -151,18 +151,21 @@ function giveUp(d: Desk, n: Handover) {
   toWaiting(d, n, `${MAX_TELLS} turns ended without it`)
 }
 
-function draftOf(o: Options, n: Handover): Draft | 'unreadable' | undefined {
-  if (!o.check || !n.report || n.check !== undefined) return undefined
-  const file = readKagelets(o.dir).find(f => f.name === n.name)
-  const sp = file && parseKagelet(n.name, file.text)
-  if (!sp || 'error' in sp) return 'unreadable'
-  return sp.takes ? { job: sp.job, notes: o.memory?.(n.name) ?? [], work: n.text, summary: n.report.summary, needs: n.report.needs, output: n.report.output } : undefined
+function checksFor(o: Options, name: string): Handover['checks'] {
+  const file = o.check && readKagelets(o.dir).find(f => f.name === name)
+  const sp = file ? parseKagelet(name, file.text) : undefined
+  return sp && !('error' in sp) && sp.takes ? { job: sp.job, notes: o.memory?.(name) ?? [] } : undefined
 }
 
-function check(d: Desk, id: string, draft: Draft | 'unreadable', now: number) {
+function draftOf(n: Handover): Draft | undefined {
+  if (!n.checks || !n.report || n.check !== undefined) return undefined
+  return { ...n.checks, work: n.text, summary: n.report.summary, needs: n.report.needs, output: n.report.output }
+}
+
+function check(d: Desk, id: string, draft: Draft, now: number) {
   if (d.checking.has(id)) return
   d.checking.add(id)
-  void (draft === 'unreadable' ? Promise.resolve(UNCHECKED) : d.o.check!(draft)).catch(() => UNCHECKED).then(line => {
+  void d.o.check!(draft).catch(() => UNCHECKED).then(line => {
     d.checking.delete(id)
     if (!read(d, id)?.from) return
     update(d, id, m => { m.check = line })
@@ -172,7 +175,7 @@ function check(d: Desk, id: string, draft: Draft | 'unreadable', now: number) {
 
 function tellBack(d: Desk, id: string, now: number) {
   const { o } = d, n = read(d, id)!, from = n.from!
-  const draft = draftOf(o, n)
+  const draft = draftOf(n)
   if (now - n.ready! > DAY) return update(d, id, m => { if (draft) m.check = UNCHECKED; toWaiting(d, m, 'no turn took it within a day') })
   if (draft) return check(d, id, draft, now)
   if (n.told || !o.idle(from.key)) return
@@ -209,11 +212,12 @@ function hand(d: Desk, name: string, said: string, asked: AskedFrom | undefined,
   if (why) return `not handed over: ${name}: ${why}`
   const lane = rowsOf(o, now).find(r => r.name === name)!.key!
   const id = (o.newId ?? randomUUID)()
+  const checks = checksFor(o, name)
   let from: AskedFrom | undefined
   change(d, (list, s) => {
     const work = carried(s, name, said, asked, need, now)
     from = work.from
-    list.push({ id, name, lane, ...(from && { from }), text: work.text, at: now })
+    list.push({ id, name, lane, ...(from && { from }), ...(checks && { checks }), text: work.text, at: now })
   })
   pump(d, now)
   const when = read(d, id)?.handed === undefined ? 'It runs when it is free.' : 'It runs now.'
