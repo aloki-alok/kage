@@ -139,7 +139,7 @@ const COMMANDS = new Map<string, string>(Object.entries(conn.commands ?? {}))
 const store = openStore(HUB.db)
 const deferred = deferredApprovals(store, v => ledgers.add('card-verdicts', cardVerdictCells(v)), () => kl.denyHoldDays ?? 7), live = liveApprovals(), notes = ownerNotes(store), sessionKeys = () => [...Object.keys(d.saved()), ...savedThreadsIn(HUB.db).map(t => t.key)]
 const answerCard = (id: string, behavior: 'allow' | 'deny', always?: true, onComputer?: true) => answerDeferred(deferred, (key, answer) => { const task = { ...answer, ...onComputer && { onComputer } }; if (toSession(key, task) === 'failed') failed(task) }, id, behavior, Date.now(), always && (c => kag.alwaysAllow(c.key, c.tool, c.input)))
-const SSM_SOCK = `${DIR}/ssm.sock`, SSM_SHIM = `${CODE}/src/cli/ssm-plugin-shim`, relays = relayRules({ answering: key => kag.answering(key), ownerOnly: key => store.relayOk(key), turns: () => sdk, steps: { allow: key => steps.allow(key), passOf: key => steps.passOf(key) } })
+const SSM_SOCK = `${DIR}/ssm.sock`, SSM_SHIM = `${CODE}/src/cli/ssm-plugin-shim`, relays = relayRules({ ownerOnly: key => store.relayOk(key), turns: () => sdk, steps: { allow: key => steps.allow(key), passOf: key => steps.passOf(key) } })
 const ssm = ssmRelay({ path: SSM_SOCK, plugin: findPlugin(undefined, [SSM_SHIM]), ...relays, log })
 const KEYS_SOCK = `${DIR}/keys.sock`, keys = keyProxy({ path: KEYS_SOCK, routes: config.sessionKeys ?? {}, trusted: relays.trusted, log })
 const ledgers = openLedgers(DIR, undefined, line => log(line), (name, cells) => { if (name === 'posted' && cells[3]) runs.posted(cells[3]) })
@@ -196,7 +196,7 @@ const toSession = (key: string, task: Task) => {
 }
 const { postNotice, sayInThread, sayStillOpen, dropped } = threadNotices({ title: Title, side: () => ({ bot, user, off: !!off }), say: text => owner.say(text), ledgers, emit: (key, kind, detail) => runs.emit(key, kind, detail) })
 const { blocked, closedTo: closedOnly, isClosed } = closedThreads({ store, reset: key => d.reset(key), say: sayInThread, tellOwner: text => void owner.say(text) })
-const noteTrust = (key: string, t: Task) => (trust.heard(key, t), t.need || t.handover?.back || store.noteTask(key, senderOf(t) === 'owner', key in d.saved()))
+const noteTrust = (key: string, t: Task) => (trust.heard(key, t), t.need || store.noteTask(key, senderOf(t) === 'owner', key in d.saved()))
 const jev = jevConfig(config.jev, secrets.jevKey)
 const steps = hubSteps({ mode: () => config.trust?.steps ?? 'off', lines: () => trust.session.lines(), home: process.env.HOME!, ledgers, ...jev && !('error' in jev) && { jev: jevStep(jev) } })
 if (jev && 'error' in jev) log(`jev is off: ${jev.error}`)
@@ -276,7 +276,7 @@ const sdk = sdkLib ? sdkSessions({
     dbRead: { command: () => readCommand(kl.dbRead?.command ?? undefined, store, key.split('#side-kagelet-')[1] ?? ''), maxRows: kl.dbRead?.maxRows || 200 }, ...readRoutesFor(key, config),
     kagelets: { list: () => kag.manager.list(Date.now()), manage: (a, ask) => kag.manager.manage(a, Date.now(), ask) }, approve,
     event: (kind, detail) => runs.emit(key, kind, detail), trust: trust.session,
-    onReport: r => { schedules.reported(key); kag.routes.reported(key, r) }, message: (to, text) => kag.routes.message(key, to, text), toManager: needs => kag.needs.add(key, key.split('#side-kagelet-')[1] ?? '', needs, Date.now()), tellKagelet: (name, text, now, chat) => kag.tell(name, text, now, Date.now(), chat && { ...chat, key }),
+    onReport: r => { schedules.reported(key); kag.routes.reported(key, r) }, message: (to, text) => kag.routes.message(key, to, text), toManager: needs => kag.needs.add(key, key.split('#side-kagelet-')[1] ?? '', needs, Date.now()), tellKagelet: (name, text, now, chat, need) => kag.tell(name, text, now, Date.now(), chat && { ...chat, key }, need),
   }),
   hasTranscript: tmux.hasTranscript, project: PROJECT, trustedNow: person => (slack.ids.trusted ?? []).includes(person),
   toHub: (key, m) => routeReply(key, m, replies),

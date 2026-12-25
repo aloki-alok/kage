@@ -21,7 +21,7 @@ const MAX_TELLS = 3
 export type AskedFrom = { key: string; channel: string; thread_ts: string }
 export type Report = { summary: string; needs: string; output: string }
 type Handover = { id: string; name: string; lane: string; from?: AskedFrom; text: string; at: number; handed?: number; starts?: number; report?: Report; failure?: string; stopped?: true; result?: string; ready?: number; told?: true; turnFailed?: true; tells?: number }
-type Owed = { name: string; from: AskedFrom; text: string; at: number }
+type Owed = { name: string; from: AskedFrom; text: string; needs: string; at: number }
 
 type Options = {
   dir: string; store: Pick<Store, 'load' | 'save' | 'conversation'>
@@ -55,12 +55,12 @@ const update = (d: Desk, id: string, edit: (n: Handover, list: Handover[]) => vo
 
 const owedIn = (d: Desk, now: number) => ((d.o.store.load(OWED) ?? []) as Owed[]).filter(w => now - w.at < DAY)
 const saveOwed = (d: Desk, owed: Owed[]) => d.o.store.save(OWED, owed.length ? owed : undefined)
-const onlyOwed = (d: Desk, name: string, now: number) => { const mine = owedIn(d, now).filter(w => w.name === name); return mine.length === 1 ? mine[0] : undefined }
+const onlyOwed = (d: Desk, name: string, need: string, now: number) => { const mine = owedIn(d, now).filter(w => w.name === name && w.needs === need); return mine.length === 1 ? mine[0] : undefined }
 
 function finish(d: Desk, n: Handover, result: string, now: number) {
   n.result = result.slice(0, HANDOVER_CHARS)
   n.ready = now
-  if (n.report?.needs && n.from) saveOwed(d, [...owedIn(d, now), { name: n.name, from: n.from, text: n.text, at: now }])
+  if (n.report?.needs && n.from) saveOwed(d, [...owedIn(d, now), { name: n.name, from: n.from, text: n.text, needs: n.report.needs.trim(), at: now }])
 }
 
 function outcome({ report, failure, stopped }: Handover) {
@@ -145,14 +145,14 @@ function pump(d: Desk, now: number) {
   for (const { id } of all(d)) { const n = read(d, id); if (n?.result !== undefined && n.from) tellBack(d, id, now) }
 }
 
-function carried(d: Desk, name: string, text: string, from: AskedFrom | undefined, now: number) {
-  const owed = from ? undefined : onlyOwed(d, name, now)
+function carried(d: Desk, name: string, text: string, from: AskedFrom | undefined, need: string | undefined, now: number) {
+  const owed = from || !need ? undefined : onlyOwed(d, name, need, now)
+  saveOwed(d, owedIn(d, now).filter(w => from ? w.name !== name || w.from.key !== from.key : !owed || w.name !== name || w.needs !== need))
   if (!owed) return { from, text }
-  saveOwed(d, owedIn(d, now).filter(w => w.name !== name))
   return { from: owed.from, text: `${owed.text}\n\nThe answer to what it needed:\n${text}`.slice(-2 * HANDOVER_CHARS) }
 }
 
-function hand(d: Desk, name: string, said: string, asked: AskedFrom | undefined, now: number): string {
+function hand(d: Desk, name: string, said: string, asked: AskedFrom | undefined, now: number, need?: string): string {
   const { o } = d
   if (said.length > HANDOVER_CHARS) return `not handed over: the work is longer than ${HANDOVER_CHARS} characters`
   if (all(d).filter(n => n.name === name && n.handed === undefined && n.result === undefined).length >= WAITING_PER_KAGELET) return `not handed over: ${name} already has ${WAITING_PER_KAGELET} waiting`
@@ -160,7 +160,7 @@ function hand(d: Desk, name: string, said: string, asked: AskedFrom | undefined,
   if (why) return `not handed over: ${name}: ${why}`
   const lane = rowsOf(o, now).find(r => r.name === name)!.key!
   const id = (o.newId ?? randomUUID)()
-  const { from, text } = carried(d, name, said, asked, now)
+  const { from, text } = carried(d, name, said, asked, need, now)
   save(d, [...all(d), { id, name, lane, ...(from && { from }), text, at: now }])
   pump(d, now)
   const when = read(d, id)?.handed === undefined ? 'It runs when it is free.' : 'It runs now.'
@@ -218,12 +218,11 @@ export function kageletHandovers(o: Options) {
   const d: Desk = { o, resumed: 0 }
   const onLane = (lane: string, edit: (n: Handover) => void) => change(d, list => { const n = list.find(m => m.lane === lane && running(m)); if (n) edit(n) })
   return {
-    hand: (name: string, text: string, from: AskedFrom | undefined, now: number) => hand(d, name, text, from, now),
+    hand: (name: string, text: string, from: AskedFrom | undefined, now: number, need?: string) => hand(d, name, text, from, now, need),
     pump: (now: number) => pump(d, now),
     reported: (lane: string, report: Report) => onLane(lane, n => { n.report ??= report }),
     ended: (key: string, limited: boolean, error?: string) => { if (!limited && error) ended(d, key, error) },
-    owes: (name: string, now = Date.now()) => !!onlyOwed(d, name, now),
-    answering: (key: string) => all(d).some(n => n.told && n.from?.key === key),
+    owes: (name: string, need: string, now = Date.now()) => !!onlyOwed(d, name, need, now),
     stopped: (lane: string) => onLane(lane, n => { n.stopped = true }),
     settle: (tasks: Task[], done: boolean, now = Date.now()) => settle(d, tasks, done, now),
     replay: (now: number) => replay(d, now),

@@ -80,7 +80,7 @@ function tellKageletTool(c: ToolContext, tell: NonNullable<Options['tellKagelet'
       const need = c.need()
       if (need !== undefined && a.name !== need) return { isError: true, text: `this run handles ${need}'s need, so it may only answer ${need}` }
       if (need === undefined && (c.jobRun() || !c.ownerOnly(args))) return { isError: true, text: 'only the owner\'s own task, or the run that handles a kagelet\'s need, may tell a kagelet something. A job\'s run puts it in its report' }
-      return { text: await tell(a.name, String(a.text ?? ''), a.run_now === true, need === undefined ? { channel: a.channel, thread_ts: a.thread_ts } : undefined) }
+      return { text: await tell(a.name, String(a.text ?? ''), a.run_now === true, need === undefined ? { channel: a.channel, thread_ts: a.thread_ts } : undefined, c.needId()) }
     },
   }
 }

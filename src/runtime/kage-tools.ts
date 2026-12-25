@@ -67,6 +67,7 @@ export type ToolContext = {
   ownerAsks: () => Task[]
   turnIsOwners: () => boolean
   need: () => string | undefined
+  needId: () => string | undefined
   job: () => string | undefined
   ownerNow: (key: string) => boolean; ownerOnly: (a: Record<string, unknown>) => boolean; ownerActs: (a: Record<string, unknown>) => boolean; pingIn: (channel: string) => boolean
   name: string | undefined
@@ -156,7 +157,7 @@ type SessionOptions = {
   onReport?: (r: { needs: string; output: string; summary: string }) => void
   message?: (to: string, text: string) => string
   toManager?: (needs: string) => string
-  tellKagelet?: (name: string, text: string, runNow: boolean, askedIn?: { channel: string; thread_ts: string }) => string | Promise<string>
+  tellKagelet?: (name: string, text: string, runNow: boolean, askedIn?: { channel: string; thread_ts: string }, needId?: string) => string | Promise<string>
 }
 type Thread = {
   o: SessionOptions; Title: string; bot: WebClient; user: WebClient
@@ -166,7 +167,7 @@ type Thread = {
   sentForPeople: Map<string, SentForPeople>; footers: Map<string, Signer>; scheduledRun: Map<string, boolean>
   dmThread: Map<string, string>; links: Map<string, string>; asked: Set<string>
   names: Record<string, string>; seenIds: Set<string>; heldOnce: Set<string>
-  followed: FollowedPlace; latest?: Task; job?: string; need?: string; jobThread: string; where: string
+  followed: FollowedPlace; latest?: Task; job?: string; need?: string; needId?: string; jobThread: string; where: string
 }
 
 export function sessionTools(o: SessionOptions) {
@@ -191,7 +192,7 @@ export function sessionTools(o: SessionOptions) {
   const c: ToolContext = {
     o, Title, bot, user, s: z.string(), taskChannels, ownerTask, unanswered, askers, agents, sentForPeople, dmThread, links,
     react: (channel, ts, name) => react(t, channel, ts, name), post: (...a) => post(t, ...a), change: async (a, ping) => await changeRefusal(c, a) ?? change(t, a, ping), nameMentions: text => nameMentions(t, text),
-    names, append, ledger, filesOf, ownerAsks, turnIsOwners, jobRun: () => t.job !== undefined || t.need !== undefined, job: () => t.job, need: () => t.need, ownerNow, ownerOnly, ownerActs, pingIn, followed: t.followed, name: o.kagelet, unseenMention: (text, also) => unseenMention(t, text, also),
+    names, append, ledger, filesOf, ownerAsks, turnIsOwners, jobRun: () => t.job !== undefined || t.need !== undefined, job: () => t.job, need: () => t.need, needId: () => t.needId, ownerNow, ownerOnly, ownerActs, pingIn, followed: t.followed, name: o.kagelet, unseenMention: (text, also) => unseenMention(t, text, also),
   }
   const ownerRead = (a: Record<string, unknown>) => ownerOnly(a) && !agents.get(`${a.channel}:${a.thread_ts}`)
   const reads = o.kagelet || o.dreaming ? [] : slackReadTools(user, ownerRead)
@@ -314,6 +315,7 @@ function onTask(t: Thread, m: Task) {
   t.followed.heard(m)
   t.job = m.job
   t.need = m.need?.name
+  t.needId = m.need?.id
   t.jobThread = key
   askers.set(key, teammateOf(m.content))
   scheduledRun.set(key, m.scheduled === true)

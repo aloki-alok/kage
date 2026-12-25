@@ -208,6 +208,7 @@ function handHub(dir: string, busy: () => boolean = () => false) {
   const ledgers = openLedgers(dir), store = openStore(':memory:'), sent: [string, Task][] = [], cut: string[] = []
   const CHAT = 'CTEST9:1700000001.000001'
   store.seen(CHAT, { connector: 'slack', chat: 'CTEST9', thread: '1700000001.000001', kind: 'channel' }, '#desk', 0)
+  store.seen('CTEST1:1700000000.123456', { connector: 'slack', chat: 'CTEST1', thread: '1700000000.123456', kind: 'channel' }, '#posts', 0)
   const kag = hubKagelets({ dir, kl: {}, mem: { own: join(dir, 'm1'), owner: join(dir, 'm2') }, store, ledgers,
     runs: runEvents(ledgers, () => 't1'), title: 'Kage', notify: () => {}, hasSdk: () => true, runNow: () => undefined, toSession: (key, task) => { sent.push([key, task]); return 'sent' }, lanes: { busy, last: () => 0, cut: k => { cut.push(k) } },
     idle: () => true, paused: () => undefined, tripwires: () => ({}) })
@@ -245,6 +246,8 @@ test('a need run hands a scheduled kagelet work only when that kagelet is owed a
   t.kag.routes.settle([t.sent.at(-1)![1]], true)
   t.kag.routes.pump(Date.now())
   t.kag.routes.settle([t.sent.at(-1)![1]], true)
-  assert.match(await t.kag.tell('posts', 'the launch', true), /^handed to posts/)
+  t.kag.needs.add(LANE, 'posts', 'which news', Date.now())
+  const need = t.sent.at(-1)![1].need!.id
+  assert.match(await t.kag.tell('posts', 'the launch', true, Date.now(), undefined, need), /^handed to posts/)
   assert.match(t.sent.at(-1)![1].content, /> post the news[\s\S]*> the launch/)
 })

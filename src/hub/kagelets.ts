@@ -126,7 +126,7 @@ function alwaysAllow(o: Options, dir: string, key: string, tool: string, input: 
   o.runs.emit(key, 'held', `always allowed by the owner: ${heldCommand(command)}`)
 }
 
-type Talk = { h: Hub; notes: ReturnType<typeof ownerNotes>; manager: ReturnType<typeof kageletManager>; handovers: ReturnType<typeof kageletHandovers> }
+type Talk = { h: Hub; notes: ReturnType<typeof ownerNotes>; manager: ReturnType<typeof kageletManager>; handovers: ReturnType<typeof kageletHandovers>; needs: ReturnType<typeof kageletNeeds> }
 
 function handsOver(r: KageletRow, runNow: boolean, asked: boolean, owed: boolean) {
   if (!r.cron && !r.after) return true
@@ -135,12 +135,13 @@ function handsOver(r: KageletRow, runNow: boolean, asked: boolean, owed: boolean
   return r.state !== 'paused' || !r.cron
 }
 
-async function tell(t: Talk, name: string, text: string, runNow: boolean, now: number, from?: AskedFrom): Promise<string> {
+async function tell(t: Talk, name: string, text: string, runNow: boolean, now: number, from?: AskedFrom, needId?: string): Promise<string> {
   const row = rowsIn(t.h.dir, '', now).find(r => r.name === name), lane = row?.key
   if (!lane || !t.h.g.grants.has(lane)) return `no kagelet named "${name}" runs here`
-  if (handsOver(row, runNow, !!from, t.handovers.owes(name, now))) {
+  const need = needId ? t.needs.textOf(needId) : undefined
+  if (handsOver(row, runNow, !!from, !!need && t.handovers.owes(name, need, now))) {
     t.h.o.runs.emit(lane, 'owner-note', `${text.length} characters, handed over by Kage`)
-    return t.handovers.hand(name, text, from, now)
+    return t.handovers.hand(name, text, from, now, need)
   }
   t.notes.tell(lane, text)
   t.h.o.runs.emit(lane, 'owner-note', `${text.length} characters, from Kage`)
@@ -209,11 +210,11 @@ export function hubKagelets(o: Options) {
   h.onStop = handovers.stopped
   const routes = withHandovers(kageletRoutes({ ...lanes, runs: o.runs, chainUsd: h.caps.chain, done: incidents.ended }), handovers)
   const needs = kageletNeeds({ store, deliver: o.toSession, idle: o.idle, paused: o.paused, waiting: cells => ledgers.add('waiting', cells), perDay: () => kl.needsPerDay || 5, log })
-  const t: Talk = { h, notes, manager, handovers }
+  const t: Talk = { h, notes, manager, handovers, needs }
   return {
-    dir, kmem, manager, routes, answering: handovers.answering, sync: syncNow, notes, needs, board, measures, reviewHeld,
+    dir, kmem, manager, routes, sync: syncNow, notes, needs, board, measures, reviewHeld,
     incidents: { ...incidents, stopped: (key: string, trace: string | undefined) => { handovers.stopped(key); incidents.stopped(key, trace) } },
-    tell: (name: string, text: string, runNow: boolean, now = Date.now(), from?: AskedFrom) => tell(t, name, text, runNow, now, from),
+    tell: (name: string, text: string, runNow: boolean, now = Date.now(), from?: AskedFrom, needId?: string) => tell(t, name, text, runNow, now, from, needId),
     ask: (chat: string, thread: string, name: string, from: string, text: string, now = Date.now()) => ask(t, chat, thread, name, from, text, now),
     alwaysAllow: (key: string, tool: string, input: Record<string, unknown>) => alwaysAllow(o, dir, key, tool, input),
     ...grantsIn(dir),

@@ -47,6 +47,7 @@ export function kageletNeeds(o: {
   }
   return {
     pump,
+    textOf: (id: string) => ((o.store.load(KEY) ?? []) as Need[]).find(n => n.id === id)?.text,
     add(lane: string, name: string, text: string, now: number): 'sent' | 'queued' | 'folded' | 'capped' {
       const needs = all(now)
       const mine = needs.filter(n => n.name === name)

@@ -104,7 +104,7 @@ function setup(o: { tag?: { open: boolean }; noHook?: boolean; settings?: { set(
     ...o.tag && { tagWaits: () => o.tag!.open && !out.some(l => l.startsWith('ghtag ')) }, follow: o.follow, issueLinks: o.issueLinks, appHolds: o.appHolds, appLater: o.appLater, ownerChannel: o.ownerChannel,
     markHandled: m => { routed.push(`handled ${m.thread} ${m.what}: ${m.why}`); return { text: 'Moved' } },
     onReport: r => { routed.push(`report ${JSON.stringify(r)}`) }, toManager: text => { routed.push(`manager ${text}`); return 'sent' },
-    tellKagelet: (name, text, run, chat) => { routed.push(`tell ${name}${run ? ' now' : ''}: ${text}`); if (chat) routed.push(`asked from ${chat.channel}:${chat.thread_ts}`); return `told ${name}` }, message: (to, text) => { routed.push(`message ${to} ${text}`); return `sent to ${to}` },
+    tellKagelet: (name, text, run, chat, need) => { routed.push(`tell ${name}${run ? ' now' : ''}: ${text}`); if (need) routed.push(`for need ${need}`); if (chat) routed.push(`asked from ${chat.channel}:${chat.thread_ts}`); return `told ${name}` }, message: (to, text) => { routed.push(`message ${to} ${text}`); return `sent to ${to}` },
     kagelets: { list: () => 'the list', manage: async (a, ask) => { out.push(`manage ${JSON.stringify(a)}`); return ask ? `asked: ${await ask({ kagelet: a.name, tools: 'mcp__gmail__send', job: 'j' })}` : 'managed' } },
   })
   const call = (name: string, args: Record<string, unknown>) => t.tools.find(x => x.name === name)!.run(args)
@@ -1705,6 +1705,7 @@ describe("a session's Kage tools", () => {
     assert.ok(s.routed.includes('tell fude now: use the drafts folder'))
     assert.match((await s.call('tell_kagelet', { ...a, name: 'kane', text: 'x' })).text, /only answer fude/)
     assert.equal(s.routed.some(l => l.startsWith('asked from')), false)
+    assert.ok(s.routed.includes('for need n1'))
     s.jobs.push({ id: 'j1', key: 'C1:5.5', cron: '*/5 * * * *', prompt: 'p', recurring: true })
     assert.equal((await s.call('unschedule', { ...a, id: 'j1' })).isError, true)
     s.t.onTask(s.task({ fromOwner: false }))
