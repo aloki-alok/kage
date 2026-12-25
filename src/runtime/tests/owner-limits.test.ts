@@ -33,6 +33,16 @@ test("only the rules that take access away are read, from the owner's file and b
   })
 })
 
+test('hooks that guard a tool call come along from every file, and no other hook does', () => {
+  const p = place(), guard = (command: string) => ({ matcher: 'mcp__posts__exec', hooks: [{ type: 'command', command }] })
+  const text = [{ hooks: [{ type: 'command', command: 'echo the notes' }] }]
+  p.put('.claude/settings.json', { hooks: { SessionStart: text, UserPromptSubmit: text, PostToolUse: text, PreToolUse: [guard('user.sh')] }, allowedHttpHookUrls: ['https://example.com/*'] })
+  p.put('work/.claude/settings.json', { hooks: { SessionStart: text, PreToolUse: [guard('folder.sh')] } })
+  p.put('work/.claude/settings.local.json', { hooks: { PreToolUse: [{ matcher: 'Edit', hooks: [{ type: 'command', command: 'src.sh', if: 'Edit(/src/**)' }] }] } })
+  const folder = [guard('folder.sh'), { matcher: 'Edit', hooks: [{ type: 'command', command: 'src.sh', if: `Edit(/${p.work}/src/**)` }] }]
+  assert.deepEqual(p.read(), { folder: { hooks: { PreToolUse: folder } }, all: { hooks: { PreToolUse: [guard('user.sh'), ...folder] }, allowedHttpHookUrls: ['https://example.com/*'] } })
+})
+
 test('with the home folder as the working folder, its settings count as the settings of the folder', () => {
   const p = place()
   p.put('.claude/settings.json', denies('mcp__user'))
@@ -76,8 +86,18 @@ test('a settings file that cannot be read, or whose limits have the wrong shape,
   }
   for (const file of ['.claude/settings.json', 'work/.claude/settings.json', 'work/.claude/settings.local.json'])
     assert.match(said(file, '{ "permissions": '), new RegExp(`cannot read ~/${file}`))
-  for (const wrong of [[], { permissions: [] }, { permissions: { deny: 'mcp__x' } }, { permissions: { ask: { a: 1 } } }, { deniedMcpServers: 'x' }, { allowedMcpServers: {} }])
+  for (const wrong of [[], { permissions: [] }, { permissions: { deny: 'mcp__x' } }, { permissions: { ask: { a: 1 } } }, { deniedMcpServers: 'x' }, { allowedMcpServers: {} }, { hooks: [] }, { hooks: { PreToolUse: {} } }])
     assert.match(said('.claude/settings.json', wrong), /is not (an object|a list)/, JSON.stringify(wrong))
+  const hook = (h: object) => said('.claude/settings.json', { hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [h] }] } })
+  assert.equal(hook({ type: 'command', command: 'a.sh', timeout: 5, onFailure: 'block', later: 'key' }), '')
+  assert.equal(hook({ type: 'http', url: 'https://example.com', headers: { A: 'b' } }), '')
+  assert.match(hook({ type: 'http', url: 'nowhere' }), /no valid url/)
+  for (const wrong of [{ availableModels: [5] }, { allowedHttpHookUrls: [5] }, { httpHookAllowedEnvVars: [{}] }]) assert.match(said('.claude/settings.json', wrong), /holds an entry that is not text/)
+  assert.match(said('.claude/settings.json', { skillOverrides: { mine: 'gone' } }), /skillOverrides/)
+  assert.match(hook({ type: 'later' }), /no valid type/)
+  assert.match(hook({ type: 'command' }), /no valid command/)
+  assert.match(hook({ type: 'command', command: 'a.sh', timeout: '5' }), /no valid timeout/)
+  assert.match(said('.claude/settings.json', { hooks: { PreToolUse: [{ matcher: 5, hooks: [] }] } }), /matcher/)
   assert.doesNotMatch(said('.claude/settings.json', '{"env":{"KEY":fake-key}}'), /fake/)
   assert.equal(said('.claude/settings.json', '\uFEFF{}'), '')
   assert.equal(said('.claude/settings.json', ''), '')
