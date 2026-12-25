@@ -166,7 +166,7 @@ function kageletTable(v: View, r: Rect, focus: boolean) {
     const fg = (c: string) => (on ? (focus ? 'bg' : 'hi') : c)
     if (on) paint({ x0: r.x0 + 1, y0: y, x1: r.x1 - 1, y1: y }, focus ? 'sel' : 'btn')
     put(r.x0 + 2, y, st === 'paused' ? '◌' : st === 'on' ? '●' : '◆', fg(tone))
-    const cells = [k.name, st, k.cron || `after ${k.after ?? ''}`, whenLabel(k.next, v.now), `$${k.costToday.toFixed(2)}`, `$${k.avg7.toFixed(2)}`, k.state === 'broken' ? k.error ?? '' : k.result?.summary ?? 'no report yet']
+    const cells = [k.name, st, k.cron || (k.after ? `after ${k.after}` : 'when handed'), whenLabel(k.next, v.now), `$${k.costToday.toFixed(2)}`, `$${k.avg7.toFixed(2)}`, k.state === 'broken' ? k.error ?? '' : k.result?.summary ?? 'no report yet']
     cols.forEach(([x], j) => put(r.x0 + x, y, clip(cells[j]!, (cols[j + 1]?.[0] ?? inner) - x - 1), fg(j === 0 ? 'hi' : 'mid')))
   })
   const picked = v.kagelets[v.pick]

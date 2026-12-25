@@ -165,7 +165,7 @@ function manageKageletTool(c: ToolContext, team: Team): KageTool {
   const { s } = c
   return {
     name: 'manage_kagelet',
-    description: 'Create or change (save), pause, resume, run now, or remove a kagelet: a recurring job that runs on its own schedule in its thread, with only the tools you grant, and reports to you. save needs name, thread (a Slack message link), schedule (5-field cron) or after (the kagelet whose output starts it), tools, job and why. Read tools (WebSearch, WebFetch, db_read) are yours to grant. Every MCP tool is a write tool unless it is act: it needs the owner\'s yes on a card the first time; that yes stands for later kagelets. An act tool (prod, money, customers, access, deletes) is never a kagelet\'s. revoke with name set to a tool when the owner says to revoke it: it takes that tool from every kagelet that holds it, and ends its standing approval. Owner tasks only.',
+    description: 'Create or change (save), pause, resume, run now, or remove a kagelet: a recurring job that runs on its own schedule in its thread, with only the tools you grant, and reports to you. save needs name, thread (a Slack message link), schedule (5-field cron), after (the kagelet whose output starts it) or takes (what to hand it), tools, job and why. Read tools (WebSearch, WebFetch, db_read) are yours to grant. Every MCP tool is a write tool unless it is act: it needs the owner\'s yes on a card the first time; that yes stands for later kagelets. An act tool (prod, money, customers, access, deletes) is never a kagelet\'s. revoke with name set to a tool when the owner says to revoke it: it takes that tool from every kagelet that holds it, and ends its standing approval. Owner tasks only.',
     shape: {
       channel: s.describe('channel attribute from the task tag'),
       thread_ts: s.describe('thread_ts attribute from the task tag'),
@@ -173,6 +173,7 @@ function manageKageletTool(c: ToolContext, team: Team): KageTool {
       name: s.describe('short lowercase name: letters, digits, dashes. For revoke: the tool, e.g. mcp__gmail__send'),
       thread: s.optional().describe('save: where it posts: a Slack thread link the owner picked, or "owners" to open a new thread in a group DM with you and its owners. Ask the owner which; the file then keeps the link'),
       schedule: s.optional().describe('save: a 5-field cron in local time, e.g. "0 9 * * 1-5"'),
+      takes: s.optional().describe('save: one line on what to hand it, e.g. "customer replies to draft". With it, schedule and after may both be left out, and the kagelet runs only when tell_kagelet hands it work. Leave out to keep its own'),
       after: s.optional().describe('save: the kagelet whose report output starts this one, as a chain step (at most 5 deep, no cycles); schedule may then be left out'),
       tools: z.array(s).optional().describe('save: its grant, by full tool name: WebSearch, WebFetch, db_read, outside MCP tools, or all for every built-in tool (shell, files, web) in a sandbox with one-way steps held; an MCP tool is still named'),
       read_command: s.optional().describe('save with db_read: a dbRead.routes name (prod), or a read command the owner already approved. It wins over kagelets.dbRead.command for this kagelet. Leave out to keep this kagelet\'s own'),
