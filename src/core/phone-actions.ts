@@ -29,7 +29,7 @@ export const PHONE_ACTIONS: Record<AppAction, Allowed | 'computer'> = {
 
 export const PHONE_QUESTIONS: Record<AppQuestion, boolean> = { board: true, health: true, spend: true, threads: true, waiting: true, jobs: true, connectors: true }
 
-export const PHONE_TALK: Record<TalkStep, boolean> = { start: true, turn: true, news: true, end: true, sample: true, mark: true, check: false }
+export const PHONE_TALK: Record<TalkStep, boolean> = { start: true, turn: true, news: true, end: true, sample: true, mark: true, check: false, voices: true, teach: true, forget: true, 'only-me': true, whose: true }
 
 export const PHONE_ROUTES: Record<AppRoute['kind'], boolean> = {
   ping: true, ask: true, events: true, act: true, chat: true, search: true, cards: true, notes: true, kagelet: true, people: true, facts: false, permissions: false,

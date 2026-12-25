@@ -1,0 +1,10 @@
+.sheet { display: flex; flex-direction: column; gap: var(--s-5); }
+.reading { display: flex; flex-direction: column; gap: var(--s-4); }
+.lead { margin: 0; font: 400 var(--t-body)/20px var(--ui); color: var(--text-2); }
+.line { margin: 0; max-width: 34ch; font: 500 20px/28px var(--ui); color: var(--text); text-wrap: pretty; }
+.acts { display: flex; align-items: center; gap: var(--s-4); min-height: 44px; }
+.trouble { margin: 0; font: 400 var(--t-body)/20px var(--ui); color: var(--orange-text); }
+.verdict { margin: 0; font: 600 28px/36px var(--ui); letter-spacing: -0.02em; color: var(--text-2); }
+.verdict[data-mine=true] { color: var(--green-ink); }
+.verdict[data-mine=false] { color: var(--orange-text); }
+.wave { display: inline-flex; align-items: center; height: 24px; color: var(--green-ink); }

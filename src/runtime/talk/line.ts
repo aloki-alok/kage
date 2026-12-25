@@ -1,13 +1,14 @@
 import { setTimeout as sleep } from 'node:timers/promises'
 import { greeting, newsPrompt, onlyHum, sessionNews, spokenParts, timeLine, type SessionLine, type Spoken, type TalkAct, type TalkEvent } from '../../core/talk.ts'
 import { openTarget, type OpenTarget } from '../../core/talk-open.ts'
+import type { Whose } from '../../core/owner-voice.ts'
 import type { Brain } from './brain.ts'
 import { cutTurns, type Turn } from './cut-turns.ts'
 import type { Desk } from './desk.ts'
 import type { TalkNote } from './log.ts'
 import { newsBox } from './newsbox.ts'
 
-export type Parts = { now?: () => Date; open?: (target: OpenTarget) => Promise<string>; hear: (pcm: Buffer) => Promise<string>; brain: Brain; speak: (text: string, signal: AbortSignal) => AsyncIterable<Buffer>; desk: Desk; cap: { full: (now: number) => boolean; add: (now: number) => void } }
+export type Parts = { now?: () => Date; open?: (target: OpenTarget) => Promise<string>; hear: (pcm: Buffer) => Promise<string>; whose?: (pcm: Buffer) => Promise<Whose | undefined>; brain: Brain; speak: (text: string, signal: AbortSignal) => AsyncIterable<Buffer>; desk: Desk; cap: { full: (now: number) => boolean; add: (now: number) => void } }
 type Tell = (e: TalkEvent) => void
 type Ask = { prompt: string; lines?: SessionLine[]; tell: Tell; signal: AbortSignal; heard?: string | undefined; turn: Turn }
 
@@ -149,19 +150,29 @@ export function talkLine(o: Parts, note = unlogged) {
   const over = new AbortController(), box = newsBox(o.desk.news), talk = talker(o, over.signal, { opened: box.add, note })
   let hearing: Promise<unknown> | undefined
 
+  async function whoSpoke(clip: Buffer) {
+    const began = Date.now()
+    try {
+      const whose = await o.whose?.(clip)
+      if (whose) note('whose', { ...whose, ms: Date.now() - began })
+      return whose
+    } catch (e) { note('voice check failed', { why: e instanceof Error ? e.message : String(e) }) }
+  }
+
   async function wordsIn(clip: Buffer) {
-    const words = o.hear(clip), settled = words.then(() => {}, shownToCaller).then(() => { if (hearing === settled) hearing = undefined })
+    const both = Promise.all([o.hear(clip), whoSpoke(clip)]), settled = both.then(() => {}, shownToCaller).then(() => { if (hearing === settled) hearing = undefined })
     hearing = settled
-    const heard = await words
-    return onlyHum(heard) ? '' : heard
+    const [words, whose] = await both, heard = onlyHum(words) ? '' : words
+    return whose?.mine === false ? { heard: '', stranger: Boolean(heard) } : { heard, stranger: false }
   }
 
   return {
     async start(tell: Tell, signal: AbortSignal) { await talk.tellThem('greeting', { prompt: greeting(o.desk.recent, o.desk.open), lines: o.desk.sessions(), tell, signal }) },
     async turn(clip: Buffer, cut: string, tell: Tell, signal: AbortSignal) {
-      const heard = await wordsIn(clip)
+      const { heard, stranger } = await wordsIn(clip)
       if (signal.aborted || over.signal.aborted) return
       tell({ heard })
+      if (stranger) tell({ note: 'Ignored another voice' })
       if (!heard) return
       box.ownerSpoke({ heardNone: cut === 'early' })
       if (o.cap.full(Date.now())) {

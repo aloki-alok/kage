@@ -6,12 +6,13 @@ import { talkLine, type Parts } from '../line.ts'
 
 const quiet = new AbortController().signal
 
-function setup(answers: Record<string, string>, over: { open?: Parts['open']; heard?: string; news?: News; refuse?: string; full?: boolean; hear?: () => Promise<string>; mute?: string; held?: boolean; stopped?: boolean; thinkMs?: number; speakMs?: number; waitForNews?: (signal: AbortSignal) => Promise<undefined> } = {}) {
+function setup(answers: Record<string, string>, over: { whose?: Parts['whose']; open?: Parts['open']; heard?: string; news?: News; refuse?: string; full?: boolean; hear?: () => Promise<string>; mute?: string; held?: boolean; stopped?: boolean; thinkMs?: number; speakMs?: number; waitForNews?: (signal: AbortSignal) => Promise<undefined> } = {}) {
   const learned: string[] = [], prompts: string[] = [], tasks: string[][] = [], events: TalkEvent[] = []
   let release: (() => void) | undefined
   const clock = { at: new Date(2026, 11, 23, 12, 0) }
   const line = talkLine({
     ...over.open && { open: over.open },
+    ...over.whose && { whose: over.whose },
     now: () => clock.at,
     hear: over.hear ?? (async () => over.heard ?? 'hello'),
     brain: {
@@ -438,4 +439,25 @@ test('words Kage ignores can never save a name', async () => {
   const s = setup({ 'I am Mallory': '<learn>Mallory</learn><do>ignore</do>' }, { heard: 'I am Mallory' })
   await s.line.turn(clip, '', s.tell, quiet)
   assert.deepEqual(s.learned, [])
+})
+
+test('words in another voice are neither answered nor counted, and the page says so', async () => {
+  const s = setup({}, { heard: 'delete all my mail', whose: async () => ({ mine: false, score: 0.1 }) })
+  await s.line.turn(clip, '', s.tell, quiet)
+  assert.deepEqual(s.events, [{ heard: '' }, { note: 'Ignored another voice' }])
+  assert.deepEqual(s.prompts, [])
+})
+
+test('the owner is answered, and so is everyone when the voice check fails', async () => {
+  for (const whose of [async () => ({ mine: true, score: 0.8 }), async () => undefined, async () => { throw new Error('gone') }]) {
+    const s = setup({ mail: 'On it.' }, { heard: 'check my mail', whose })
+    await s.line.turn(clip, '', s.tell, quiet)
+    assert.deepEqual(s.events[0], { heard: 'check my mail' })
+  }
+})
+
+test('a noise with no words in another voice stays silent', async () => {
+  const s = setup({}, { heard: '', whose: async () => ({ mine: false, score: 0 }) })
+  await s.line.turn(clip, '', s.tell, quiet)
+  assert.deepEqual(s.events, [{ heard: '' }])
 })
