@@ -3,6 +3,7 @@ export const typedInApp = (text: string) => `From the owner, typed in the Kage a
 export const TYPED_BY_OWNER = 'From the owner, typed in the (?:terminal|Kage app)'
 export const PASSED_ON = 'From the owner, passed on by Kage: '
 export const HEARD_BY_SIRI = 'From Siri, heard, not typed: '
+export const ACT_WITHIN_MS = 60 * 60_000
 export const withoutQuotes = (text: string) => text.replace(/```[\s\S]*?(?:```|$)/g, '').split(/^(?:&gt;|>){3}/m)[0]!.split('\n').filter(line => !/^\s*(?:&gt;|>)/.test(line)).join('\n').trim()
 export type Task = {
   type: 'task'

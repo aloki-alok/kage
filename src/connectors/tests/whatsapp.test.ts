@@ -135,15 +135,24 @@ describe('the hub checks the bridge on its clock and DMs only on a change', () =
   const at = { url: 'http://127.0.0.1:3198', qr: '/kage/waha/qr.sh' }
   const DOWN: BridgeSeen = { reached: false }, UP: BridgeSeen = { reached: true, code: 200, status: 'WORKING' }
   const STARTING: BridgeSeen = { reached: true, code: 200, status: 'STARTING' }
-  function hub(store = openStore(':memory:'), o: { on?: boolean; minutes?: number } = {}) {
+  function hub(store = openStore(':memory:'), o: { on?: boolean; minutes?: number; heard?: () => Promise<void> } = {}) {
     const dms: string[] = []
     let now = UP, slackUp = true
-    const jobs = bridgeClock({ on: o.on ?? true, minutes: o.minutes, look: async () => now, at, state: store, notify: async t => { if (slackUp) dms.push(t); return slackUp } })
+    const jobs = bridgeClock({ on: o.on ?? true, minutes: o.minutes, heard: o.heard, look: async () => now, at, state: store, notify: async t => { if (slackUp) dms.push(t); return slackUp } })
     return { store, dms, jobs, check: () => jobs[0]!.run(0), set: (s: BridgeSeen) => { now = s }, slack: (up: boolean) => { slackUp = up } }
   }
   test('the job runs every connectors.whatsapp.checkMinutes, 5 when unset', () => {
     assert.equal(hub(undefined, { minutes: 2 }).jobs[0]!.every, 2 * 60_000)
     assert.equal(hub().jobs[0]!.every, 5 * 60_000)
+  })
+  test('each look at a working session catches up, and a look that finds it down does not', async () => {
+    let caught = 0
+    const h = hub(undefined, { heard: async () => { caught++ } })
+    h.set(DOWN); await h.check()
+    h.set(STARTING); await h.check()
+    assert.equal(caught, 0)
+    h.set(UP); await h.check(); await h.check()
+    assert.equal(caught, 2)
   })
   test('a container restart (STARTING, then WORKING) sends nothing', async () => {
     const h = hub()
@@ -178,7 +187,9 @@ describe('the hub checks the bridge on its clock and DMs only on a change', () =
   test('WhatsApp turned off while down, then on: no stray back DM', async () => {
     const first = hub()
     first.set(DOWN); await first.check()
+    first.store.save('whatsapp-heard-up-to', 1)
     assert.deepEqual(hub(first.store, { on: false }).jobs, [])
+    assert.equal(first.store.load('whatsapp-heard-up-to'), undefined)
     const again = hub(first.store)
     await again.check()
     assert.deepEqual(again.dms, [])

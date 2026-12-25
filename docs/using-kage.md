@@ -264,6 +264,8 @@ Kage acts with your full Claude Code permissions. Keep your usual permission set
 
 Start with `kage doctor`. It checks the tools, the tokens, the Agent SDK (or, for tmux panes, the plugin and the org approval), the session and the Slack connection, and prints the fix for each failure.
 
+If this computer has under 10 GB free, Kage tells you once, because a full disk can stop Kage and its bridges without a word. It tells you again only after the space went back over 12 GB. `kage doctor` shows the free space.
+
 | You see | Do this |
 |---|---|
 | No 🥷 on your message | Run `kage status`. If Kage is stopped, `kage start`. If it runs, `kage logs` shows the error. |
