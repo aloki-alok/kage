@@ -5,7 +5,7 @@ import type { VoiceStep } from '../../core/talk.ts'
 import type { VoiceModel } from './voice-model.ts'
 
 const RATE = 16_000
-const LEAST = RATE * 0.4
+const LEAST = RATE * 0.3
 const MOST_OTHERS = 10
 const TRIES_A_CALL = 3
 

@@ -12,7 +12,7 @@ export function useVoiceEar(onTurn?: (clip: Clip) => void) {
   async function start() {
     close();
     const mine = asked.current, frames: Int16Array[] = [];
-    const turns = listener({ onStart: () => {}, onEnd: heard => onTurn?.(joined(heard)) });
+    const turns = listener({ onStart: () => {}, onEnd: (heard, spoken) => { const [from, to] = spoken.split('-').map(Number); onTurn?.(joined(heard).slice(from, to)); } });
     setTrouble(undefined);
     try {
       const sound = await openSound({ onFrame: (frame, voice) => { if (onTurn) turns.push(frame, false, voice); else frames.push(frame); }, onLost: () => { close(); setTrouble(LOST); } });

@@ -6,7 +6,7 @@ import { talkLine, type Parts } from '../line.ts'
 
 const quiet = new AbortController().signal
 
-function setup(answers: Record<string, string>, over: { whose?: Parts['whose']; open?: Parts['open']; heard?: string; news?: News; refuse?: string; full?: boolean; hear?: () => Promise<string>; mute?: string; held?: boolean; stopped?: boolean; thinkMs?: number; speakMs?: number; waitForNews?: (signal: AbortSignal) => Promise<undefined> } = {}) {
+function setup(answers: Record<string, string>, over: { whose?: Parts['whose']; open?: Parts['open']; heard?: string; news?: News; refuse?: string; full?: boolean; hear?: (pcm: Buffer) => Promise<string>; mute?: string; held?: boolean; stopped?: boolean; thinkMs?: number; speakMs?: number; waitForNews?: (signal: AbortSignal) => Promise<undefined> } = {}) {
   const learned: string[] = [], prompts: string[] = [], tasks: string[][] = [], events: TalkEvent[] = []
   let release: (() => void) | undefined
   const clock = { at: new Date(2026, 11, 23, 12, 0) }
@@ -446,6 +446,14 @@ test('words in another voice are neither answered nor counted, and the page says
   await s.line.turn(clip, '', s.tell, quiet)
   assert.deepEqual(s.events, [{ heard: '' }, { note: 'Ignored another voice' }])
   assert.deepEqual(s.prompts, [])
+})
+
+test('the voice check judges only the part with speech, and the words are read from the whole clip', async () => {
+  const judged: number[] = [], read: number[] = [], whole = Buffer.alloc(3200), talking = whole.subarray(800, 2400)
+  const s = setup({}, { hear: async pcm => { read.push(pcm.length); return 'hello' }, whose: async pcm => { judged.push(pcm.length); return { mine: true, score: 0.8 } } })
+  await s.line.turn(whole, '', s.tell, quiet, talking)
+  await s.line.turn(whole, '', s.tell, quiet)
+  assert.deepEqual([judged, read], [[1600, 3200], [3200, 3200]])
 })
 
 test('the owner is answered, and so is everyone when the voice check fails', async () => {

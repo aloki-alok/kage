@@ -104,10 +104,10 @@ export function talkTurns(o: Room) {
       s.cut = voice.busy() ? String(aloud?.n ?? 'early') : s.thinking ? 'early' : '';
       void voice.pause();
     },
-    onEnd(frames) {
+    onEnd(frames, spoken) {
       const cut = s.cut;
       s.reading = true;
-      void connected.promise.then(ok => { if (ok) return take('turn', { cut }, joined(frames)); });
+      void connected.promise.then(ok => { if (ok) return take('turn', { cut, spoken }, joined(frames)); });
     },
   });
 

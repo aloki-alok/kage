@@ -1,13 +1,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { averageVoice, readVoiceBook, speechThirds, whoseVoice, type VoiceBook } from '../owner-voice.ts'
+import { spokenPart, averageVoice, readVoiceBook, speechThirds, whoseVoice, type VoiceBook } from '../owner-voice.ts'
 
 const at = (score: number) => [score, Math.sqrt(1 - score * score), 0]
 const mine = [1, 0, 0]
 const book = (over: Partial<VoiceBook> = {}): VoiceBook => ({ on: true, owner: mine, others: [], ...over })
 
 test('the longer a clip is, the closer it must be to the owner, so a quick stop still works', () => {
-  for (const [seconds, line] of [[0.6, 0.2], [1.4, 0.2], [1.5, 0.3], [2.9, 0.3], [3, 0.35], [8, 0.35]] as const) {
+  for (const [seconds, line] of [[0.5, 0.2], [0.9, 0.2], [1, 0.25], [1.4, 0.25], [1.5, 0.35], [2.9, 0.35], [3, 0.4], [8, 0.4]] as const) {
     assert.equal(whoseVoice(book(), at(line + 0.01), seconds)?.mine, true, `${seconds} s, just above ${line}`)
     assert.equal(whoseVoice(book(), at(line - 0.01), seconds)?.mine, false, `${seconds} s, just below ${line}`)
   }
@@ -50,4 +50,10 @@ test('a score that is not a number judges nobody, so the owner is still heard', 
 test('the other people in a voice file are kept, and only the damaged ones are dropped', () => {
   const asha = { name: 'Asha', voice: [0, 1, 0] }
   assert.deepEqual(readVoiceBook(JSON.stringify(book({ others: [asha, { name: 'Ben', voice: [] }] }))).others, [asha])
+})
+
+test('only the part where somebody speaks is judged, and a part that does not fit means the whole clip', () => {
+  const clip = Buffer.from([0, 1, 2, 3, 4, 5, 6, 7])
+  assert.deepEqual([...spokenPart(clip, '1-3')], [2, 3, 4, 5])
+  for (const part of [null, '', '3-3', '3-1', '1-9', 'x-2']) assert.deepEqual(spokenPart(clip, part), clip, String(part))
 })

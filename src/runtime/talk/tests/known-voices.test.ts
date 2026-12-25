@@ -126,8 +126,8 @@ test('a sound too short to judge is let through', async t => {
   const { known, step } = setup(t)
   await step('teach', {}, me)
   await step('only-me', { on: '1' })
-  assert.equal(await known.whose(spoken(9000, 0.3)), undefined)
-  assert.equal((await known.whose(spoken(9000, 0.5)))?.mine, false)
+  assert.equal(await known.whose(spoken(9000, 0.24)), undefined)
+  for (const seconds of [0.3, 0.36, 0.5]) assert.equal((await known.whose(spoken(9000, seconds)))?.mine, false, `${seconds} seconds`)
 })
 
 test('teaching again replaces one voice and keeps the others, and ten others is the most', async t => {

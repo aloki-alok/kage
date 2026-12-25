@@ -159,8 +159,8 @@ export function talkLine(o: Parts, note = unlogged) {
     } catch (e) { note('voice check failed', { why: e instanceof Error ? e.message : String(e) }) }
   }
 
-  async function wordsIn(clip: Buffer) {
-    const both = Promise.all([o.hear(clip), whoSpoke(clip)]), settled = both.then(() => {}, shownToCaller).then(() => { if (hearing === settled) hearing = undefined })
+  async function wordsIn(clip: Buffer, talking: Buffer) {
+    const both = Promise.all([o.hear(clip), whoSpoke(talking)]), settled = both.then(() => {}, shownToCaller).then(() => { if (hearing === settled) hearing = undefined })
     hearing = settled
     const [words, whose] = await both, heard = onlyHum(words) ? '' : words
     return whose?.mine === false ? { heard: '', stranger: Boolean(heard) } : { heard, stranger: false }
@@ -168,8 +168,8 @@ export function talkLine(o: Parts, note = unlogged) {
 
   return {
     async start(tell: Tell, signal: AbortSignal) { await talk.tellThem('greeting', { prompt: greeting(o.desk.recent, o.desk.open), lines: o.desk.sessions(), tell, signal }) },
-    async turn(clip: Buffer, cut: string, tell: Tell, signal: AbortSignal) {
-      const { heard, stranger } = await wordsIn(clip)
+    async turn(clip: Buffer, cut: string, tell: Tell, signal: AbortSignal, talking = clip) {
+      const { heard, stranger } = await wordsIn(clip, talking)
       if (signal.aborted || over.signal.aborted) return
       tell({ heard })
       if (stranger) tell({ note: 'Ignored another voice' })

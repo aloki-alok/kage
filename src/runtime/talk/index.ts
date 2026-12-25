@@ -18,6 +18,7 @@ import { macOpener } from './open.ts'
 import { checkHost } from './voice.ts'
 import { voiceModel, type VoiceModel } from './voice-model.ts'
 import { voices } from './voices.ts'
+import { spokenPart } from '../../core/owner-voice.ts'
 
 export type TalkSettings = { talk: NonNullable<Config['talk']>; name: string; claudeToken?: string }
 type Options = { room: string; ask: AskHub; settings: () => TalkSettings; lostMs?: number; newsMs?: number; model?: VoiceModel; open?: (key: string, note: (text: string) => void, log: TalkNote) => Promise<Parts> }
@@ -217,7 +218,7 @@ export function appTalk(o: Options) {
     const id = params.get('talk')!
     if (step === 'start') return begin(id, params.get('key')!, tell, signal)
     if (!live?.line || live.id !== id) return tell({ gone: 'This talk ended. Another window may have started one, or Kage restarted.' })
-    return step === 'turn' ? live.line.turn(body, params.get('cut') ?? '', tell, signal) : live.line.news(tell, signal, o.newsMs ?? NEWS_WAIT_MS)
+    return step === 'turn' ? live.line.turn(body, params.get('cut') ?? '', tell, signal, spokenPart(body, params.get('spoken'))) : live.line.news(tell, signal, o.newsMs ?? NEWS_WAIT_MS)
   }
 
   async function handle(req: IncomingMessage, res: ServerResponse, step: TalkStep, params: URLSearchParams) {

@@ -4,7 +4,7 @@ export type VoicesView = { on: boolean; taught: boolean; others: string[] }
 
 const RATE = 16_000
 const SHORTEST_LINE = 0.2
-const lineFor = (seconds: number) => seconds < 1.5 ? SHORTEST_LINE : seconds < 3 ? 0.3 : 0.35
+const lineFor = (seconds: number) => seconds < 1 ? SHORTEST_LINE : seconds < 1.5 ? 0.25 : seconds < 3 ? 0.35 : 0.4
 const SAME_PERSON = 0.6
 const FRAME = 960
 const SPEECH = 0.008
@@ -24,6 +24,11 @@ export function whoseVoice(book: VoiceBook, voice: readonly number[], seconds: n
   if (!Number.isFinite(score)) return
   if (closest && closest.score > score && closest.score >= SHORTEST_LINE) return { mine: false, score, name: closest.name }
   return { mine: score >= lineFor(seconds), score }
+}
+
+export function spokenPart(clip: Buffer, part: string | null): Buffer {
+  const [from = 0, to = 0] = /^\d{1,7}-\d{1,7}$/.test(part ?? '') ? part!.split('-').map(at => Number(at) * 2) : []
+  return from < to && to <= clip.length ? clip.subarray(from, to) : clip
 }
 
 export function speechThirds(pcm: Int16Array): Int16Array[] | undefined {
