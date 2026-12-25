@@ -58,7 +58,7 @@ const saveOwed = (d: Desk, owed: Owed[]) => d.o.store.save(OWED, owed.length ? o
 const onlyOwed = (d: Desk, name: string, need: string, now: number) => { const mine = owedIn(d, now).filter(w => w.name === name && w.needs === need); return mine.length === 1 ? mine[0] : undefined }
 
 function finish(n: Handover, result: string, now: number) {
-  n.result = result.slice(0, HANDOVER_CHARS)
+  n.result = result
   n.ready = now
 }
 

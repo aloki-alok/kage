@@ -33,6 +33,8 @@ export function kageletTools(c: ToolContext): KageTool[] {
   ]
 }
 
+const REPORT_CHARS = 4000
+
 function reportTool(c: ToolContext, name: string): KageTool {
   const { s } = c
   return {
@@ -52,6 +54,8 @@ function reportTool(c: ToolContext, name: string): KageTool {
       if (!c.ownerTask.has(key)) return { isError: true, text: 'refused: report from your own thread only' }
       const next = a.next?.trim()
       if (!next) return { isError: true, text: 'refused: say your next step in next, in one line, then report again' }
+      const long = Object.entries({ summary: a.summary, next, needs: a.needs, output: a.output }).find(([, v]) => (v?.length ?? 0) > REPORT_CHARS)
+      if (long) return { isError: true, text: `refused: ${long[0]} is longer than ${REPORT_CHARS} characters. Put the whole of it in a canvas or a file, give the link with a short answer, then report again` }
       const needs = a.needs?.trim() ?? ''
       c.append('reports', [name, `${a.summary.trim().replace(/\.?\s*$/, '')}${/[!?]$/.test(a.summary.trim()) ? '' : '.'} Next: ${next}`, needs])
       c.o.event?.('report', needs ? 'needs' : 'ok')

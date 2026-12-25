@@ -3572,3 +3572,16 @@ test('only an owner app turn can wait for a signal and the clock is a one-time d
     }
   }
 })
+
+test('a report field longer than 4000 characters is refused whole, never cut', async () => {
+  const s = setup({ kagelet: 'status' })
+  s.t.onTask({ ...s.task({ fromOwner: false }), scheduled: true })
+  const a = { channel: 'C1', thread_ts: '5.5', summary: 'done', next: 'none' }
+  for (const long of [{ output: 'x'.repeat(4001) }, { summary: 'x'.repeat(4001) }, { needs: 'x'.repeat(4001) }]) {
+    const r = await s.call('report', { ...a, ...long })
+    assert.equal(r.isError, true)
+    assert.match(r.text, /longer than 4000 characters.*link/)
+  }
+  assert.equal(s.routed.length, 0)
+  assert.equal((await s.call('report', { ...a, output: 'x'.repeat(4000) })).isError, undefined)
+})
