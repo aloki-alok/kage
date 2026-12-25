@@ -31,7 +31,7 @@ export function permissionRows(g: Grants): Permission[] {
     })),
     ...g.allowed.map(a => ({ id: `kagelet:${a.name}:${a.command}`, what: `${a.name} can run ${a.command}`, source: `In the job file of ${a.name}`, ...given(`kagelet:${a.name}:${a.command}`) })),
     ...Object.entries(g.standing).map(([tool, at]) => ({ id: `tool:${tool}`, what: `Automations can use ${tool} without asking`, source: 'Your approval', at })),
-    ...g.relay.map(key => ({ id: `relay:${key}`, what: `${g.placeOf(key)} can open server connections`, source: 'Added with kage relay allow', ...given(`relay:${key}`) })),
+    ...g.relay.map(key => ({ id: `relay:${key}`, what: `${key.includes(':') ? `One thread in ${g.placeOf(key)}` : g.placeOf(key)} can open server connections`, source: 'Added with kage relay allow', ...given(`relay:${key}`) })),
     ...g.shared.map(tool => set(`config:shared:${tool}`, `Teammates’ tasks can use ${tool}`, 'config.json, sharedTools')),
     ...g.teammateDb.map(route => set(`config:db:${route}`, `Teammates’ tasks can read the ${route} database`, 'config.json, dbRead.teammateRoutes')),
     ...g.claude.map(rule => set(`config:claude:${rule}`, `Claude Code runs ${rule} without asking`, 'your Claude Code settings.json, permissions.allow')),

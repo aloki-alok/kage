@@ -17,6 +17,7 @@ import { useAlerts } from './useAlerts.ts';
 import { EMPTY, type AppData } from './useAppData.ts';
 import { useAppTalk } from './useAppTalk.tsx';
 import { useChatOpener, useChatSessions } from './useChatSessions.ts';
+import { usePresence } from './useAway.ts';
 import { useOrders } from './useOrders.ts';
 import { useClaude } from './useClaude.ts';
 import { useFollowRoute, useRoute } from './useRoute.ts';
@@ -29,6 +30,7 @@ export function DesktopApp({ data }: { data: AppData }) {
   const route = useRoute(), { view, section, openSettings, openConnectors } = route;
   const layout = useSideLayout(view);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  usePresence();
   const { row, setOpenRow } = useChatSessions(sidebar, complete);
   const open = (next: Opening) => { layout.closeDrawer(); setOpenRow(next); writePref('kage.open', rowId(next)); route.go({ at: 'chat', id: rowId(next) }); };
   const { welcome, setWelcome, showWelcome, closeWelcome } = useWelcome(settings, open);

@@ -17,18 +17,24 @@ function here() {
   writePref(LAST_HERE, String(now));
 }
 
-export function useAway() {
-  const [since, setSince] = useState(() => stamp(SINCE));
+export function usePresence() {
   useEffect(() => {
-    const unwatch = watchPrefs(() => setSince(stamp(SINCE)));
     here();
     const timer = setInterval(here, EVERY);
     document.addEventListener('visibilitychange', here);
     return () => {
-      unwatch();
       clearInterval(timer);
       document.removeEventListener('visibilitychange', here);
     };
+  }, []);
+}
+
+export function useAway() {
+  const [since, setSince] = useState(() => stamp(SINCE));
+  useEffect(() => {
+    const unwatch = watchPrefs(() => setSince(stamp(SINCE)));
+    setSince(stamp(SINCE));
+    return () => { unwatch(); };
   }, []);
   return { since, dismiss: () => writePref(SINCE, undefined) };
 }

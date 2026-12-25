@@ -18,6 +18,7 @@ import { useAlerts } from './useAlerts.ts';
 import type { AppData } from './useAppData.ts';
 import { useAppTalk } from './useAppTalk.tsx';
 import { useChatOpener } from './useChatSessions.ts';
+import { usePresence } from './useAway.ts';
 import { useOrders } from './useOrders.ts';
 import { useSlow } from './useSlow.ts';
 import { usePhoneChats } from './usePhoneChats.ts';
@@ -35,6 +36,7 @@ export function PhoneApp({ data }: { data: AppData }) {
   const chats = usePhoneChats(routes, spot.stack, sidebar, complete);
   const [places] = useState(() => new Map<string, { top: number; atEnd: boolean }>());
   const [sheet, setSheet] = useState<'new' | 'search'>();
+  usePresence();
   const showSheet = (next: 'new' | 'search') => {
     flushSync(() => setSheet(next));
     document.querySelector<HTMLElement>('[role=dialog] :is(textarea, input)')?.focus();
