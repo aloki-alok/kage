@@ -15,6 +15,7 @@ type Options = {
   setup: SlackSetup; dir: string; name: string; keep: Keep
   store: Pick<Store, 'conversation' | 'rechat' | 'load' | 'save'>; ledgers: Pick<Ledgers, 'add' | 'text'>
   live: () => Promise<Omit<SlackSide, 'off'>>
+  reach?: () => Promise<boolean>; pause?: (ms: number) => Promise<void>
   back: () => void; later?: Parameters<typeof retrySecrets>[0]['later']
 }
 
@@ -61,9 +62,20 @@ function partial(o: Options, { reason, retry }: { reason: string; retry?: string
   return without(o, `${reason}. Kage tries it again by itself`)
 }
 
+const REACH_EVERY_MS = 5_000
+const sleep = (ms: number) => new Promise<void>(done => setTimeout(done, ms))
+
+async function untilReached(reach: () => Promise<boolean>, pause = sleep) {
+  if (await reach()) return
+  log('Slack cannot be reached from this computer, so Kage waits for it and tries every few seconds')
+  do await pause(REACH_EVERY_MS); while (!await reach())
+  log('Slack answers again')
+}
+
 export async function slackSide(o: Options): Promise<SlackSide> {
   if (o.setup.kind === 'partial') return partial(o, o.setup)
   if (o.setup.kind === 'none') return without(o)
+  if (o.reach) await untilReached(o.reach, o.pause)
   try {
     const side = await o.live()
     moveMainChat(o, side.slack.ids.botDm)

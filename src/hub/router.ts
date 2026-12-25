@@ -15,7 +15,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname } from 'node:path'
-import { connectorSetupRows, load } from './config.ts'
+import { connectorSetupRows, load, slackReached } from './config.ts'
 import { connectFlow } from './connect-oauth.ts'
 import { appSavers } from './option-save.ts'
 import { smsCheck } from '../connectors/sms-send.ts'
@@ -69,6 +69,7 @@ import { failedReader, previewReader, topicReader } from '../runtime/topics.ts'
 import { cardVerdictCells } from '../core/held-review.ts'
 import { threadVerdicts } from '../core/thread-answer.ts'
 import { limitPause } from '../runtime/limit-pause.ts'
+import { lostRuns } from '../runtime/lost-runs.ts'
 import { findPlugin, ssmRelay } from '../runtime/ssm-relay.ts'
 import { keyProxy } from '../runtime/key-proxy.ts'
 import { trustFor } from './trust.ts'
@@ -202,13 +203,13 @@ else if (jev) log(`jev checks ${jev.agents === 'all' ? 'every listed agent' : je
 const profile = ownerProfile({ saved: store, say: (text, force) => owner.say(text, force) })
 const google = startGoogle({ envFile: ENV_FILE, dir: DIR, config, connected: !!secrets.google?.refresh, saved: store, profile, say: text => owner.say(text) })
 const keepNote = (text: string) => { const kept = notes.add(text, Date.now()); if (kept) ledgers.event(postEvent(`notice:${noticeOf(text)}`, 'owner', 'app')); return kept }
-const { slack, bot, user, off } = await slackSide({ back: () => updates.restartToConnect(), setup, store, ledgers, dir: DIR, name: NAME, keep: keepNote, live: async () => { const { app, bot, user } = liveClients(() => store.hasChat(LOCAL_DM) ? keepNote : undefined); if (!slackHttp) await app.apps.connections.open()
+const slackLink = { up: true }, { slack, bot, user, off } = await slackSide({ reach: slackReached, back: () => updates.restartToConnect(), setup, store, ledgers, dir: DIR, name: NAME, keep: keepNote, live: async () => { const { app, bot, user } = liveClients(() => store.hasChat(LOCAL_DM) ? keepNote : undefined); if (!slackHttp) await app.apps.connections.open()
 return { bot, user, slack: await connectSlack({
   saved: store, catchUpMax: () => config.tripwires?.catchUpMax || 1000, dir: DIR, appToken: secrets.slack?.app ?? undefined, http: slackHttp, userToken: secrets.slack!.user!, bot, user, name: NAME, title: Title, askOtherAgents: asksOtherAgents(config), teammates: TEAMMATES, trusted: TRUSTED_PEOPLE, apps: TRUSTED_APPS,
   hub: { ownerSpoke: at => profile.spoke(at), deliver, stop: (c, cut, by) => {
       const key = sessionKey(c, { lane: 'main' })
       return stopReply(stops(by, key), cut, () => stopThread(key, cut), () => !!sdk?.endOwnTurn(key, by))
-    }, verdict: (id, behavior, always) => ownerVerdict(id, behavior, always), noted: text => notes.add(text, Date.now()), status: () => commands.status(), heard: m => schedules.heard(m), sent: (kind, channel) => ledgers.event(postEvent(kind, 'bot', channel)), channelPost: p => jobs.channelPost(p), channelCatchUp: h => jobs.channelCatchUp(h), channelGap: () => jobs.channelGap(),
+    }, verdict: (id, behavior, always) => ownerVerdict(id, behavior, always), noted: text => notes.add(text, Date.now()), status: () => commands.status(), heard: m => schedules.heard(m), sent: (kind, channel) => ledgers.event(postEvent(kind, 'bot', channel)), channelPost: p => jobs.channelPost(p), channelCatchUp: h => { slackLink.up = true; jobs.channelCatchUp(h) }, channelGap: () => { slackLink.up = false; jobs.channelGap() },
     posted: () => ledgers.text('posted'), sessionOf: (c, lane) => rotator.sessionOf(sessionKey(c, { lane })), kageletsIn: (chat, thread) => kag.peopleIn(chat, thread), kageletAsk: (chat, thread, name, from, text) => kag.ask(chat, thread, name, from, text), ownerInbox: c => waitingInbox.act(c), mention: e => { const keep = mentionToKeep(ledgers.text('mentions', new Date(Date.now() - 3 * 86_400_000).toISOString()), e); if (keep) ledgers.add('mentions', keep) }, threadVerdict: threadVerdicts({ cards: () => [...deferred.open(Date.now()), ...live.open()], asked: thread => openWaiting(ledgers.text('waiting')).some(i => i.thread === thread), verdict: ownerVerdict }), lateWords: upkeep.lateWords, ownerAnswered: upkeep.ownerReplied, ownerWrote: (chat, thread, text) => { upkeep.ownerReplied(chat, thread); for (const k of kag.notes.wrote(kag.lanes(), chat, thread, text)) runs.emit(k, 'owner-note', `${text.length} characters`) }, ...inbox, sessionThreads: chat => store.sessionThreads(chat, 20) },
   jev: jev && !('error' in jev) ? jevCheck(jev) : undefined, ackWords: config.jev?.ackWords !== false,
   triage: jev && !('error' in jev) ? jevTriage(jev, (who, detail) => runs.emit(who, 'triage', detail)) : undefined,
@@ -253,9 +254,9 @@ const kag = hubKagelets({ dir: DIR, kl, mem: MEM, store, ledgers, runs, title: T
 const sessionOptions = (claude: string) => sdkSessionOptions({ code: CODE, ownMemory: MEM.own, pluginsOff: harness.pluginsOff, claude })
 const needs = needsWatch({ store, placeOf, shared: () => config.sharedTools ?? [], notify: t => owner.say(t), probesOn: () => tripwireCfg(config.tripwires ?? {}).on, ...sdkLib && { look: sdkLook(sdkLib.lib.query as Parameters<typeof sdkLook>[0], sessionOptions(sdkLib.claude)) } })
 const reporter = config.report?.enabled !== false ? issueReporter({ code: CODE, repo: config.report?.repo ?? undefined, version: () => VERSION, perDay: config.report?.perDay ?? 3, names: slack.knownNames, redact: config.report?.redact }) : undefined
-const runnerNow = runnerRecord(sdkLib ? 'sdk' : 'panes')
+const ownToken = () => !!process.env.CLAUDE_CODE_OAUTH_TOKEN, runnerNow = runnerRecord(sdkLib ? 'sdk' : 'panes', ownToken)
 const sdk = sdkLib ? sdkSessions({
-  sdk: sdkLib.lib, onRun: runnerNow.see,
+  sdk: sdkLib.lib, onRun: runnerNow.see, ownToken,
   deferred, live,
   hub: () => d,
   tools: (key, send, approve, turn) => sessionTools({
@@ -294,7 +295,7 @@ const sdk = sdkLib ? sdkSessions({
   budgetOf: kag.budgetOf,
   modelOf: key => modelFor(key, config.harness?.jobModel, k => k.includes('#side-kdream-') ? DEFAULT_MODEL : k.startsWith('voice:') && config.connectors?.voice?.model ? config.connectors.voice.model : kag.modelOf(k), id => store.schedules().find(s => s.id === id)?.model),
   onBlocked: blocked, onDropped: dropped,
-  onTurn: (key, tasks, limit, done) => limits.turn(key, tasks, limit, Date.now(), done), onEnded: (tasks, unsaid) => { turns.closed(tasks); ends.ended(tasks, unsaid) }, onCut: (tasks, why, cause) => { turns.closed(tasks); ends.cut(tasks, why, cause) },
+  onTurn: (key, tasks, limit, done) => limits.turn(key, tasks, limit, Date.now(), done), onEnded: (tasks, unsaid) => { turns.closed(tasks); ends.ended(tasks, unsaid); lost.settled(tasks) }, onLost: (key, tasks) => { turns.closed(tasks); lost.add(key, tasks, Date.now()) }, onCut: (tasks, why, cause) => { turns.closed(tasks); lost.settled(tasks); ends.cut(tasks, why, cause) },
   grantOf: kag.grantOf, allowOf: kag.allowOf, reviewHeld: kag.reviewHeld,
   onTool: (key, tool, refused) => runs.emit(key, refused ? 'refusal' : 'tool', refused ? `${tool}: ${refused}` : tool),
 }) : undefined
@@ -310,17 +311,17 @@ const d: Dispatcher<ToSession> = new Dispatcher<ToSession>(runner, {
   max: MAX, idleMs: IDLE_MIN * 60_000, connectMs: (CLAUDE.includes('development-channels') ? 30 : 3) * 60_000,
   evictMs: 2 * 60_000, newId: randomUUID, saved, onSent: (key, m) => { if (m.type === 'task') slack.delivered(m); if (sdk && !onPane.has(key) && m.type === 'task') turns.sent(key, m, Date.now()); if (sdk && !onPane.has(key) && m.type === 'task' && m.scheduled && m.job) sentToKagelet(store, key, m.job, m.replayed); const marks = m.type === 'task' && markDelivered((store.load('threadMarks') ?? {}) as Record<string, ThreadMark>, key, m, d.saved()[key]); if (marks) store.save('threadMarks', marks) }, onAccepted: (_key, m) => { const thread = m.type === 'task' ? answeredAsk(m, ledgers.text('waiting'), slack.ids.botDm) : undefined; if (thread) ledgers.add('waiting', ['answered', thread, '', '']) },
 })
+const scheduled = (id: string) => store.schedules().some(s => s.id === id), redeliver = (key: string, task: Task) => { if (toSession(key, { ...task, replayed: true }) === 'failed') failed(task) }
 const limits = limitPause({
   store, log, event: detail => ledgers.event({ kind: 'limit', who: 'hub', trace: '', detail }), settle: (tasks, done) => { if (!done) turns.closed(tasks); kag.routes.settle(tasks, done); kag.needs.settle(tasks, done) },
   tellOwner: text => void owner.say(text),
   end: key => d.end(key).filter(m => m.type === 'task'),
   defers: key => !!sdk && !onPane.has(key),
   notice: (t, text) => postNotice(`${t.meta.channel}:${t.meta.thread_ts}`, t, text, 'limit'),
-  replay: r => replayOf(r.connector)?.(r.source, r.payload) ?? Promise.reject(new Error(`no ${r.connector} connector to replay through`)),
-  scheduled: id => store.schedules().some(s => s.id === id),
-  redeliver: (key, task) => { if (toSession(key, { ...task, replayed: true }) === 'failed') failed(task) },
+  replay: r => replayOf(r.connector)?.(r.source, r.payload) ?? Promise.reject(new Error(`no ${r.connector} connector to replay through`)), scheduled, redeliver,
 })
 limits.restore()
+const lost = lostRuns({ store, log, scheduled, redeliver, gone: task => { ends.cut([task], 'failed'); if (!task.once) void owner.say(ownerLines.runLost(task.job!, task.meta.place)) } })
 d.adopt(Object.keys(saved).filter(k => runningAtStart.has(saved[k]!)), Date.now())
 restoreHolds(DIR, d)
 const pingThread = threadPing({ title: Title, bot, user, thread: key => store.conversation(key)?.conversation, posted: cells => ledgers.add('posted', cells, 'notice:ping') })
@@ -330,7 +331,7 @@ const schedules = scheduler({ store, failed, activeKagelet: kag.active, jobState
   ready: key => d.ready(key),
   trusted: key => store.trust(key) === true, shared: () => config.sharedTools ?? [], job: { end: k => { if (!d.hasBackground(k)) d.reset(k) }, project: PROJECT, carryChars: () => config.harness?.jobCarryChars ?? 500, laneDefault: () => config.harness?.jobLaneDefault ?? true, freshEvery: () => config.harness?.jobFreshEvery ?? 20, carryCount: () => config.harness?.jobCarry ?? 5, posted: () => ledgers.text('posted'), catchUp: () => ({ hours: config.harness?.jobCatchUpHours ?? 12, staggerSeconds: config.harness?.jobCatchUpStaggerSeconds ?? 15 }) },
   ran: j => ledgers.add('runs', [j.id, j.key]), board: kag.jobGoals.board, held: jobBudget({ cap: () => config.jobs?.dailyUsd, costs: since => ledgers.text('costs', new Date(since).toISOString()), tell: t => void owner.say(t), store }).held,
-  tripwires: () => config.tripwires ?? {}, event: e => ledgers.event(e), owner: t => void owner.say(t), ping: (s, text) => pingThread(s.key, text, s.id),
+  offline: () => !slackLink.up, tripwires: () => config.tripwires ?? {}, event: e => ledgers.event(e), owner: t => void owner.say(t), ping: (s, text) => pingThread(s.key, text, s.id),
 })
 importCrons(DIR, runningAtStart.size, schedules, t => void owner.say(t))
 
@@ -360,7 +361,7 @@ runJobs([
   { name: 'schedules', every: 20_000, run: now => { if (!limits.draining(now)) schedules.tick(now); jobs.swaps.tick(now) } },
   { name: 'sweep', every: 60_000, run: now => d.sweep(now).forEach(failed) },
   { name: 'quiet turns', every: 60_000, run: now => seeQuiet(sdk?.watched() ?? [], now, !!limits.paused(now)) },
-  { name: 'limit pause', every: 20_000, run: now => limits.tick(now) },
+  { name: 'limit pause', every: 20_000, run: now => { lost.tick(now); return limits.tick(now) } },
   { name: 'monitor health', every: 10 * 60_000, run: now => {
     const t = tripwireCfg(config.tripwires ?? {})
     if (!limits.paused(now)) monitorHealth(store, now, t.on ? t.failPing : 0, notes.add, key => !sdk || onPane.has(key) || d.ready(key) !== 'ready')

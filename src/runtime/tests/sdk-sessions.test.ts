@@ -43,6 +43,7 @@ function setup(o: { profile?: true; saved?: Record<string, string>; transcript?:
   const turns: [string, string[], object | undefined, true | undefined][] = []
   const tools: [string, string, string | undefined][] = []
   const ended: string[][] = []
+  const lost: [string, (string | undefined)[]][] = []
   const cuts: [string[], string, string | undefined][] = []
   const silent: (string | undefined)[] = []
   const posts: string[] = []
@@ -92,6 +93,7 @@ function setup(o: { profile?: true; saved?: Record<string, string>; transcript?:
     onCheckAnswer: (key, id, at) => answers.push([key, id, at].join(' ')),
     onTurn: (key, tasks, limit, done) => { turns.push([key, tasks.map(t => t.content), limit, done]) },
     onEnded: (tasks, unsaid) => { ended.push(tasks.map(t => t.content)); silent.push(unsaid) },
+    onLost: (key, tasks) => { lost.push([key, tasks.map(t => t.job)]) },
     onCut: (tasks, why, cause) => { cuts.push([tasks.map(t => t.content), why, cause]) },
     onTool: (key, tool, refused) => { tools.push([key, tool, refused]) },
     steps: { started: (key, id, command, who) => { steps.push(`start ${key} ${id} ${who} ${command}`) }, ended: (key, id) => { steps.push(`end ${key} ${id ?? 'all'}`) } },
@@ -104,7 +106,7 @@ function setup(o: { profile?: true; saved?: Record<string, string>; transcript?:
     origin: { channel: o.channel ?? 'C1', ts: '5.5' },
   })
   const idOf = (text: string) => cardAt(openLedgers(dir).text('posted'), 'DBOT', `9.${posts.lastIndexOf(text) + 1}`)!
-  return { answers, sdk, posts, d, s, task, idOf, approvals, live, results, tokens, blocks, drops, turns, ended, cuts, silent, call, servers, tools, keysDropped, steps }
+  return { answers, sdk, posts, d, s, task, idOf, approvals, live, results, tokens, blocks, drops, turns, ended, cuts, lost, silent, call, servers, tools, keysDropped, steps }
 }
 
 async function kageTools(run: { options: any }) {
@@ -2256,6 +2258,39 @@ describe('a turn that failed or was cut is told apart from one that ended', () =
     run.emit({ type: 'result', total_cost_usd: 0, is_error: true, subtype: 'error_during_execution' })
     await tick()
     assert.deepEqual([t.ended, t.cuts], [[], [[['Task from Sam: merge it'], 'failed', undefined]]])
+    t.s.runner.stop('C1:5.5')
+  })
+  const offline = { type: 'assistant', parent_tool_use_id: null, error: 'server_error', message: { content: [] } }
+  const failedResult = { type: 'result', total_cost_usd: 0, is_error: true }
+  const scheduledRun = async () => {
+    const t = setup()
+    t.d.task('C1:5.5', { ...t.task(), scheduled: true, job: 'j1' }, 0)
+    await tick()
+    return { t, run: t.sdk.runs[0]! }
+  }
+  test('a scheduled run that could not reach Claude and did nothing is handed back to run again, not cut', async () => {
+    const { t, run } = await scheduledRun()
+    run.emit(offline)
+    run.emit(failedResult)
+    await tick()
+    assert.deepEqual([t.lost, t.cuts], [[['C1:5.5', ['j1']]], []])
+    t.s.runner.stop('C1:5.5')
+  })
+  test('a scheduled run that used a tool before the connection dropped is cut, so nothing is sent twice', async () => {
+    const { t, run } = await scheduledRun()
+    run.emit({ type: 'assistant', parent_tool_use_id: null, message: { content: [{ type: 'tool_use', id: 'toolu_1', name: 'Bash', input: {} }] } })
+    run.emit(offline)
+    run.emit(failedResult)
+    await tick()
+    assert.deepEqual([t.lost, t.cuts.length], [[], 1])
+    t.s.runner.stop('C1:5.5')
+  })
+  test("a person's message that could not reach Claude is still cut, so they are told", async () => {
+    const t = setup(), run = await running(t)
+    run.emit(offline)
+    run.emit(failedResult)
+    await tick()
+    assert.deepEqual([t.lost, t.cuts.length], [[], 1])
     t.s.runner.stop('C1:5.5')
   })
   test('a signed-out Claude names its cause', async () => {

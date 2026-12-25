@@ -16,7 +16,7 @@ function world(t: { after: (fn: () => void) => void }) {
   const store = openStore(join(dir, 'kage.db')), ledgers = openLedgers(dir), told: string[] = []
   t.after(() => { store.close(); rmSync(dir, { recursive: true, force: true }) })
   const keep = (text: string) => { told.push(text); return true }
-  const side = (setup: SlackSetup, connect?: () => never | Promise<unknown>, more: { later?: (ms: number, run: () => void) => void; back?: () => void } = {}) => slackSide({
+  const side = (setup: SlackSetup, connect?: () => never | Promise<unknown>, more: { later?: (ms: number, run: () => void) => void; back?: () => void; reach?: () => Promise<boolean>; pause?: (ms: number) => Promise<void> } = {}) => slackSide({
     back: () => {}, ...more,
     setup, store, ledgers, dir, name: 'kage', keep,
     live: async () => {
@@ -65,6 +65,16 @@ test('a network fault is not a reason to drop Slack', async t => {
   const w = world(t)
   await assert.rejects(w.side({ kind: 'ready' }, () => { throw new Error('getaddrinfo ENOTFOUND slack.com') }), /ENOTFOUND/)
   assert.deepEqual(w.told, [])
+})
+
+test('while Slack cannot be reached, Kage tries again at a short, steady pace and connects at the first answer', async t => {
+  const w = world(t), waits: number[] = []
+  let tries = 0, connected = 0
+  const got = await w.side({ kind: 'ready' }, async () => { connected++ }, { reach: async () => ++tries > 200, pause: async ms => { waits.push(ms) } })
+  assert.equal(got.off, undefined)
+  assert.equal(connected, 1, 'it signs in once, after Slack answers')
+  assert.equal(waits.length, 200)
+  assert.ok(Math.max(...waits) <= 5_000, `the longest wait was ${Math.max(...waits)} ms`)
 })
 
 test('adding Slack moves the main chat and its open questions to the real DM, once', async t => {

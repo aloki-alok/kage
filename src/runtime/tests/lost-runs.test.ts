@@ -1,0 +1,56 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import type { Task } from '../../core/task.ts'
+import { lostRuns } from '../lost-runs.ts'
+import { openStore } from '../store.ts'
+
+const MIN = 60_000, HOUR = 60 * MIN
+const run = (job: string, o: Partial<Task> = {}): Task => ({
+  type: 'task', content: `Scheduled run of job ${job}`, fromOwner: true, scheduled: true, job,
+  meta: { channel: 'C1', thread_ts: '5.5', place: '#general', permalink: '' }, origin: { channel: 'C1', ts: '' }, ...o,
+})
+
+function world(store = openStore(':memory:')) {
+  const sent: string[] = [], gone: string[] = [], jobs = new Set(['j1', 'j2'])
+  const lost = lostRuns({ store, scheduled: id => jobs.has(id), redeliver: (key, t) => sent.push(`${key} ${t.job}`), gone: t => gone.push(t.job!), log: () => {} })
+  return { store, sent, gone, jobs, lost }
+}
+
+test('a lost run goes out again after 5 minutes, once', () => {
+  const w = world()
+  w.lost.add('C1:5.5', [run('j1')], 0)
+  w.lost.tick(4 * MIN)
+  assert.deepEqual(w.sent, [])
+  w.lost.tick(5 * MIN)
+  w.lost.tick(6 * MIN)
+  assert.deepEqual(w.sent, ['C1:5.5 j1'])
+})
+
+test('a run that keeps failing is tried less often, and given up after 12 hours with one notice', () => {
+  const w = world()
+  w.lost.add('C1:5.5', [run('j1')], 0)
+  let sent = 0
+  for (let now = 0; now < 20 * HOUR; now += MIN) {
+    w.lost.tick(now)
+    if (w.sent.length > sent) { sent = w.sent.length; w.lost.add('C1:5.5', [run('j1')], now) }
+  }
+  assert.deepEqual(w.gone, ['j1'])
+  assert.ok(sent >= 10 && sent <= 20, `${sent} tries`)
+})
+
+test('a later run of the same job that worked cancels the retry', () => {
+  const w = world()
+  w.lost.add('C1:5.5', [run('j1')], 0)
+  w.lost.settled([run('j1')])
+  w.lost.tick(HOUR)
+  assert.deepEqual(w.sent, [])
+})
+
+test('a retry survives a restart, a removed job is dropped, and a one-time job still runs', () => {
+  const before = world()
+  before.lost.add('C1:5.5', [run('j1'), run('j2'), run('once1', { once: true })], 0)
+  const after = world(before.store)
+  after.jobs.delete('j2')
+  after.lost.tick(5 * MIN)
+  assert.deepEqual(after.sent, ['C1:5.5 j1', 'C1:5.5 once1'])
+})

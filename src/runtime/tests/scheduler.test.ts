@@ -778,6 +778,16 @@ describe('runs missed while the hub was off (#486)', () => {
     t.s.tick(at('2026-11-03T12:00:20'))
     assert.deepEqual(t.sent.map(([k]) => k), ['C1:5.5#side-job-j1', 'C2:1.1#side-job-j2'])
   })
+  test('late probes start apart too, so a restart does not run them all at once', () => {
+    const t = setup('sent', { hours: 12, staggerSeconds: 15 }), start = at('2026-11-03T12:00:00')
+    for (const id of ['p1', 'p2', 'p3']) t.s.add('C1:5.5', { ...daily, id, trigger: { kind: 'probe', probe: { command: 'true', ignore: [], reads: [], writes: [], pins: {} } } }, at('2026-11-02T08:00:00'))
+    const begun = () => t.store.schedules().filter(s => s.lastFired >= start).length
+    t.s.tick(start)
+    assert.equal(begun(), 1)
+    t.s.tick(start + 20_000)
+    t.s.tick(start + 40_000)
+    assert.equal(begun(), 3)
+  })
   test('a run on time is not held back by a late one', () => {
     const t = setup('sent', { hours: 12, staggerSeconds: 15 })
     t.s.add('C1:5.5', daily, at('2026-11-02T08:00:00'))

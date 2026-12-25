@@ -39,6 +39,7 @@ type Options = {
   ping: (s: Schedule, text: string) => Promise<boolean>
   owner: (text: string) => void
   wake: (s: Schedule, text: string, now: number) => 'sent' | 'busy' | 'blocked' | 'failed'
+  offline?: () => boolean
   stateDir?: string
 }
 type Cfg = ReturnType<typeof tripwireCfg>
@@ -93,6 +94,7 @@ async function check(o: Options, s: Schedule, probe: Probe, now: number) {
   const run = await execProbe(o, s, probe, t)
   const live = o.store.schedules().find(x => x.id === s.id)
   if (!live || JSON.stringify(live.trigger) !== JSON.stringify(s.trigger)) return emit(o, s, 'tick', { job: s.id, outcome: 'discarded', ms: run.ms, kb: 0 })
+  if (!run.ok && !run.refused && o.offline?.()) return emit(o, s, 'tick', { job: s.id, outcome: 'failed', ms: run.ms, kb: 0, why: 'offline' })
   const d = decide(o.store.jobState(s.id), run, probe, { failPing: t.failPing, lineMax: t.lineMax })
   emit(o, s, 'tick', { job: s.id, outcome: run.refused ? 'refused' : !run.ok ? 'failed' : d.wake ? 'changed' : 'same', ms: run.ms, kb: Math.ceil(Buffer.byteLength(run.out) / 1024), ...run.why && { why: run.why } })
   if (run.why) log('tripwire probe failed', s.id, run.why, run.err.trim().split('\n').pop() ?? '')
