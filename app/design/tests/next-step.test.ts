@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { nextStep } from '../ask-twice.ts';
+import { nextStep } from '../next-step.ts';
 
 test('the first press only asks, a second one that comes too fast does nothing, and a later one goes', () => {
   assert.equal(nextStep(undefined, 1_000), 'ask');
