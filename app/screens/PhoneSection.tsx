@@ -63,7 +63,7 @@ function useLanding(place: string) {
   return { ref: box, onClickCapture: arm, onKeyDownCapture: arm };
 }
 
-const NOT_OPENED = 'Tailscale did not open. Open it yourself on this computer. This moves on by itself.';
+const NOT_OPENED = 'Tailscale did not open. Open it on the computer Kage runs on. This moves on by itself.';
 
 function useTailscale(at: string | undefined) {
   const [failedAt, setFailedAt] = useState<string>();

@@ -167,7 +167,7 @@ test('a connector nobody set up says the next step in plain words, never a key n
     assert.ok(said, name)
     assert.doesNotMatch(said, /docs|_|token:|hmac|key/i, name)
   }
-  assert.match(guidanceOf({ name: 'whatsapp', state: 'unset', step: steps.whatsapp })!, /terminal/)
+  assert.match(guidanceOf({ name: 'whatsapp', state: 'unset', step: steps.whatsapp })!, /cannot be set up from the app yet/)
 })
 
 test('the count on the page counts the cards on the page', () => {

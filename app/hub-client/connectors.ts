@@ -143,7 +143,7 @@ function wordsOnly(text: string): string {
 
 const FIRST_STEPS: Record<string, string> = {
   slack: 'Create a Slack app, then paste what it gives you.',
-  whatsapp: 'Needs Docker. For now, it is set up in a terminal.',
+  whatsapp: 'Needs Docker, and cannot be set up from the app yet.',
   voice: 'Lets a phone agent talk to Kage. Make a token, then paste it into your agent.',
   siri: 'Lets you ask Kage from Siri. Make a token, then add it to your Shortcut.',
   meeting: 'Lets a note taker send its notes. Make a token, then paste it there.',
