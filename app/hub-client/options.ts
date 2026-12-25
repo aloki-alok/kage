@@ -17,3 +17,16 @@ export async function saveOption(key: string, value: string | boolean): Promise<
   const body = isObject(got.body) ? got.body : {};
   return { ok: true, text: typeof body.text === 'string' ? body.text : 'Saved.', ...(typeof body.made === 'string' && { made: body.made }) };
 }
+
+const MONEY = /Usd$/;
+const TECHNICAL = new Set(['harness.cwd', 'harness.leanSessions', 'harness.jobModel', 'harness.jobLaneDefault', 'report.redact', 'claudeToken', 'afk.model', 'slack.transport', 'connectors.email.region', 'connectors.voice.model', 'connectors.whatsapp.model', 'connectors.whatsapp.wahaUrl']);
+
+export const isRare = (o: OptionRow) => (o.kind === 'number' ? !MONEY.test(o.key) : TECHNICAL.has(o.key));
+
+const UNITS: readonly [RegExp, string][] = [[MONEY, '$ a day'], [/(Minutes|^harness\.idleMinutes)$/, 'min'], [/Seconds$/, 's'], [/Hours$/, 'hours'], [/(perHour|PerHour)$/, 'an hour'], [/perMinute$/, 'a minute'], [/PerDay$/, 'a day'], [/FreshEvery$/, 'runs'], [/Tokens$/, 'tokens']];
+
+export const unitOf = (key: string) => UNITS.find(([ends]) => ends.test(key))?.[1];
+
+const EMPTY: Record<string, string> = { 'harness.cwd': 'Home folder', 'harness.jobModel': 'Usual model', 'connectors.voice.model': 'Same as chats', 'connectors.github.accounts': 'Only yours', 'connectors.sms.accountSid': 'AC…', 'connectors.browser.block': 'bank.example.com', 'report.redact': 'One a line' };
+
+export const emptyMeans = (o: OptionRow) => (MONEY.test(o.key) ? 'No limit' : EMPTY[o.key] ?? String(o.fallback ?? 'Not set'));

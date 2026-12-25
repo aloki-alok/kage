@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readOptions, saveOption, startingValue } from '../options.ts'
+import { emptyMeans, isRare, readOptions, saveOption, startingValue, unitOf, type OptionRow } from '../options.ts'
 import { runKage } from '../run.ts'
 
 test('only well-formed settings reach the page, so a newer or broken hub cannot break it', () => {
@@ -31,4 +31,20 @@ test('a run gives its report, keeps only the fixes the app can offer, and says s
   const problem = { say: 'Tailscale is not installed.', tone: 'bad', fix: { url: 'https://tailscale.com/download', label: 'Get Tailscale' } }
   await answering(200, { ok: false, summary: '1 thing needs attention.', fine: [], problems: [problem, { say: 7 }, { say: 'No way out.', tone: 'bad', fix: { url: 'javascript:alert(1)', label: 'x' } }] }, async () => assert.deepEqual((await runKage('tunnel')).problems, [problem, { say: 'No way out.', tone: 'bad' }]))
   await answering(500, null, async () => assert.deepEqual([(await runKage('check')).ok, (await runKage('check')).summary], [false, 'Kage could not do that. Try again.']))
+})
+
+const row = (key: string, kind: OptionRow['kind'] = 'number'): OptionRow => ({ key, group: 'g', kind, label: key })
+
+test('ports, counts and other technical settings wait under More options, and money limits stay in front', () => {
+  for (const key of ['connectors.sms.port', 'harness.maxSessions', 'kagelets.needsPerDay']) assert.equal(isRare(row(key)), true, key)
+  assert.equal(isRare(row('harness.cwd', 'text')), true)
+  assert.equal(isRare(row('slack.transport', 'choice')), true)
+  for (const key of ['jobs.dailyUsd', 'kagelets.dailyUsd', 'kagelets.totalDailyUsd']) assert.equal(isRare(row(key)), false, key)
+  assert.equal(isRare(row('harness.sandbox', 'choice')), false)
+  assert.equal(isRare(row('slack.bot', 'secret')), false)
+})
+
+test('the unit and what an empty field means sit at the field, not in a sentence', () => {
+  assert.deepEqual([unitOf('harness.idleMinutes'), unitOf('kagelets.dailyUsd'), unitOf('connectors.voice.perHour'), unitOf('connectors.sms.port')], ['min', '$ a day', 'an hour', undefined])
+  assert.deepEqual([emptyMeans(row('jobs.dailyUsd')), emptyMeans(row('harness.cwd', 'text')), emptyMeans({ ...row('harness.maxSessions'), fallback: 4 }), emptyMeans(row('other', 'text'))], ['No limit', 'Home folder', '4', 'Not set'])
 })

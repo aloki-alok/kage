@@ -34,11 +34,11 @@ export function FormRow({ label, description, lead, below, flush, tone, children
   );
 }
 
-export function ExactName({ name }: { name: string }) {
+export function FoldRow({ label, aside, children }: { label: string; aside?: ReactNode; children: ReactNode }) {
   return (
-    <details className={styles.exact}>
-      <summary title={name}>Exact name</summary>
-      <code>{name}</code>
+    <details className={styles.fold}>
+      <summary><b title={label}>{label}</b>{aside && <span>{aside}</span>}<Icon name="next" size={14} /></summary>
+      {children}
     </details>
   );
 }
