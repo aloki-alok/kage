@@ -1,6 +1,6 @@
 .row {
   position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "face title time" "face place place";
-  column-gap: var(--s-3); row-gap: 2px; align-items: baseline; width: 100%; padding: var(--s-2); border-radius: var(--r-md);
+  column-gap: var(--s-3); row-gap: 2px; align-items: baseline; width: 100%; padding: var(--s-2) var(--s-4) var(--s-2) var(--s-2); border-radius: var(--r-lg);
   color: var(--text-2); text-align: left; transition: background-color 150ms var(--ease), transform var(--spring-ms) var(--spring);
 }
 .row:active { transform: scale(0.98); transition: transform var(--press); }
@@ -21,7 +21,7 @@
 
 .tile {
   display: grid; justify-items: center; gap: 14px; width: fit-content; min-width: 116px; max-width: 100%; margin: 0 auto; padding: var(--s-4) var(--s-4) 20px;
-  border-radius: 20px; color: var(--text-2); transition: background-color 150ms var(--ease), color 150ms var(--ease);
+  border-radius: var(--r-pop); color: var(--text-2); transition: background-color 150ms var(--ease), color 150ms var(--ease);
 }
 .tile:active { transform: scale(0.97); }
 .tile[aria-current] { background: var(--accent-wash); color: var(--text); }
@@ -39,9 +39,9 @@
 .nudge { display: grid; grid-template-rows: minmax(0, 0fr); opacity: 0; transition: grid-template-rows 280ms var(--spring), opacity 150ms var(--ease); }
 .nudge[data-open] { grid-template-rows: minmax(0, 1fr); opacity: 1; }
 .nudgeClip { min-height: 0; overflow: hidden; }
-.nudgeCard { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--s-3); row-gap: var(--s-3); margin: var(--s-1) 0 var(--s-2); padding: var(--s-3); border-radius: var(--r-md); background: var(--fill); transform: scale(0.8); transform-origin: calc(100% - 58px) 100%; transition: transform 280ms var(--spring); }
+.nudgeCard { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--s-3); row-gap: var(--s-3); margin: var(--s-1) 0 var(--s-2); padding: var(--s-4); border-radius: var(--r-md); background: var(--fill); transform: scale(0.8); transform-origin: calc(100% - 58px) 100%; transition: transform 280ms var(--spring); }
 .nudge[data-open] .nudgeCard { transform: none; }
-.nudgeMark { display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--r-sm); background: var(--fill-strong); color: var(--orange-text); }
+.nudgeMark { display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--r-full); background: var(--fill-strong); color: var(--orange-text); }
 .nudgeText b { font: 600 var(--t-body)/20px var(--ui); color: var(--text); }
 .nudgeText p { font: 400 var(--t-sm)/18px var(--ui); color: var(--text-2); text-wrap: pretty; }
 .nudgeActs { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: var(--s-2); }

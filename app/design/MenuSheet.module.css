@@ -1,18 +1,18 @@
 .list { display: grid; gap: 2px; }
-.item { display: flex; align-items: center; gap: var(--s-3); min-height: 48px; padding: 0 var(--s-3); border-radius: var(--r-sm); color: var(--text); font: 400 var(--t-chat)/24px var(--ui); text-align: left; }
+.item { display: flex; align-items: center; gap: var(--s-3); min-height: 48px; padding: 0 var(--s-3); border-radius: var(--r-pop); color: var(--text); font: 400 var(--t-chat)/24px var(--ui); text-align: left; }
 .item:active { background: var(--fill); }
 .item:disabled { color: var(--text-3); }
 .text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.sep { border: 0; border-top: 1px solid var(--hair); margin: var(--s-2) 0; }
+.sep { border: 0; border-top: 1px solid var(--hair); margin: var(--s-2) var(--s-3); }
 .label { padding: var(--s-2) var(--s-3) var(--s-1); color: var(--text-3); font: 500 var(--t-sm)/16px var(--ui); }
 .note { padding: var(--s-2) var(--s-3); color: var(--text-2); }
 .picks { display: flex; flex-wrap: wrap; gap: var(--s-1); padding: var(--s-1); }
 .picks[data-colors] { display: grid; grid-template-columns: repeat(4, 44px); justify-content: space-between; padding: var(--s-1) var(--s-3); }
-.color, .icon { width: 44px; height: 44px; display: grid; place-items: center; border-radius: var(--r-sm); color: var(--text-2); }
+.color, .icon { width: 44px; height: 44px; display: grid; place-items: center; border-radius: var(--r-full); color: var(--text-2); }
 .color i { width: 26px; height: 26px; border-radius: var(--r-full); background: var(--accent); }
 .color[aria-pressed=true] { box-shadow: inset 0 0 0 2px var(--ring); }
 .icon[aria-pressed=true] { background: var(--fill-strong); color: var(--accent-ink); }
 .ask { display: grid; gap: var(--s-3); }
-.ask input { min-width: 0; height: 48px; padding: 0 var(--s-4); border: 0; border-radius: var(--r-sm); background: var(--fill); color: var(--text); font: 400 16px/24px var(--ui); box-shadow: inset 0 0 0 1px var(--edge); outline: none; }
+.ask input { min-width: 0; height: 48px; padding: 0 var(--s-4); border: 0; border-radius: var(--r-pop); background: var(--fill); color: var(--text); font: 400 16px/24px var(--ui); box-shadow: inset 0 0 0 1px var(--edge); outline: none; }
 .ask input:focus-visible { box-shadow: inset 0 0 0 2px var(--ring); }
 .ask > button { width: 100%; min-height: 48px; justify-content: center; }

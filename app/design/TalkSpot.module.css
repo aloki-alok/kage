@@ -10,7 +10,7 @@
 .float[data-corner=bottom-left] { transform-origin: 0 100%; }
 .float[data-corner=bottom-right] { transform-origin: 100% 100%; }
 .inner { width: min(364px, calc(100vw - 24px)); container-type: inline-size; }
-.float[data-mini] { border-radius: 22px; }
+.float[data-mini] { border-radius: var(--r-md); }
 .float[data-mini] > .inner { width: max-content; container-type: normal; border-radius: inherit; }
 .float[data-corner$=right] > .inner { margin-left: auto; }
 .float .inner > [data-talk-bar] { background: none; transform: none; filter: none; opacity: 1; }

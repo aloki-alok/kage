@@ -2,7 +2,7 @@
 .sheet {
   position: fixed; left: 0; right: 0; bottom: calc(100dvh - var(--vvh, 100dvh)); z-index: var(--z-sheet);
   display: flex; flex-direction: column; max-height: calc(var(--vvh, 100dvh) - env(safe-area-inset-top) - var(--s-6));
-  max-width: 640px; margin: 0 auto; border-radius: 20px 20px 0 0; background: var(--bg); color: var(--text); box-shadow: var(--lift); outline: none;
+  max-width: 640px; margin: 0 auto; border-radius: var(--r-pop) var(--r-pop) 0 0; background: var(--bg); color: var(--text); box-shadow: var(--lift); outline: none;
 }
 .sheet::after { content: ""; position: absolute; top: 100%; left: 0; right: 0; height: 120px; background: var(--bg); }
 .sheet[data-tall] { height: 100%; }

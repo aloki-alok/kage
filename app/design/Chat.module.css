@@ -1,6 +1,6 @@
 .bubble {
   margin: 0 0 0 auto; width: fit-content; max-width: 80%;
-  background: var(--bubble); color: var(--text); padding: var(--s-3) var(--s-4); border-radius: 20px;
+  background: var(--bubble); color: var(--text); padding: 10px 18px; border-radius: var(--r-md);
   font: 400 var(--t-chat)/24px var(--ui); overflow-wrap: anywhere; white-space: pre-wrap;
 }
 
