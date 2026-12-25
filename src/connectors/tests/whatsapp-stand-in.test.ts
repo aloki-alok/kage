@@ -145,3 +145,29 @@ test('a task for a chat that cannot be read says so, in place of an empty chat',
   assert.ok(lines.some(l => /whatsapp chat could not be read/.test(l)))
   assert.doesNotMatch(lines.join('\n'), /15550000002/)
 })
+
+test('a stand-in that fails tells the owner whose message waits, once per chat in an hour', async t => {
+  const c = chat()
+  await c.armed()
+  c.set('claude-fails')
+  await c.friendSays('so, friday?')
+  await until(() => c.told.length > 0, 'the owner was told')
+  assert.match(c.told[0]!, /15550000002.*claude exited 1/)
+  await c.friendSays('hello?')
+  await pause()
+  assert.deepEqual([c.sent, c.told.length], [[], 1])
+  const now = Date.now()
+  t.mock.method(Date, 'now', () => now + 61 * 60_000)
+  await c.armed()
+  await c.friendSays('are you there?')
+  await until(() => c.told.length > 1, 'the owner was told again after an hour')
+})
+
+test('a stand-in message WhatsApp does not take is told to the owner', async () => {
+  const c = chat()
+  await c.armed()
+  c.world.sendFails = true
+  await c.friendSays('so, friday?')
+  await until(() => c.told.length > 0, 'the owner was told')
+  assert.match(c.told[0]!, /WAHA \/api\/sendText 500/)
+})

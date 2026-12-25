@@ -18,6 +18,7 @@ export const wahaUrl = (set?: string | null) => set || 'http://127.0.0.1:3198'
 
 type WaTask = { chat: string; place: string; content: string; said: string; source?: string }
 const ARM_MS = 60 * 60_000
+const FAILURE_TOLD_EVERY_MS = 60 * 60_000
 const CAUGHT_UP_TO = 'whatsapp-heard-up-to'
 const OVERLAP_MS = 5 * 60_000
 const OLDEST_MS = 6 * 86_400_000
@@ -69,13 +70,13 @@ export function wahaHandler(hmac: string, inbox: Inbox, run: (p: WahaPayload, so
 type Options = { hearsTaskEnds: boolean; ownerSpoke?: (at: number) => void; ownerAnswer?: (a: { code: string; behavior: 'allow' | 'deny' }) => void; dir: string; name: string; owner: string; waha: Record<string, string>; whatsapp: { wahaUrl?: string | null; model?: string | null; hookHost?: string | null; hookPort?: number }; memory: string; inbox: Inbox; saved: Saved; onTask: (t: WaTask) => void; notify: (text: string) => Promise<boolean> }
 type Chats = {
   o: Options; url: string; model: string; room: string
-  armed: Map<string, Arming & { brief: string }>; busy: Map<string, boolean>; turns: ReturnType<typeof chatTurns>
+  armed: Map<string, Arming & { brief: string }>; busy: Map<string, boolean>; turns: ReturnType<typeof chatTurns>; failureTold: Map<string, number>
 }
 
 export function startWhatsApp(o: Options) {
   const HMAC = o.waha.WHATSAPP_HOOK_HMAC_KEY
   if (!HMAC) throw new Error('secrets.json waha has no WHATSAPP_HOOK_HMAC_KEY: the webhook would have no secret')
-  const ch: Chats = { o, url: wahaUrl(o.whatsapp.wahaUrl), model: o.whatsapp.model || DEFAULT_MODEL, room: emptyRoom(o.dir), armed: new Map(), busy: new Map(), turns: chatTurns({ maxMs: ARM_MS, now: Date.now, answer: chat => void standIn(ch, chat) }) }
+  const ch: Chats = { o, url: wahaUrl(o.whatsapp.wahaUrl), model: o.whatsapp.model || DEFAULT_MODEL, room: emptyRoom(o.dir), armed: new Map(), busy: new Map(), failureTold: new Map(), turns: chatTurns({ maxMs: ARM_MS, now: Date.now, answer: chat => void standIn(ch, chat) }) }
   mkdirSync(o.memory, { recursive: true, mode: 0o700 })
   const HOST = o.whatsapp.hookHost || '127.0.0.1'
   const PORT = o.whatsapp.hookPort || 3199
@@ -209,7 +210,16 @@ async function standIn(ch: Chats, chat: string) {
       log('whatsapp stand-in', result, 'in', logRef(chat), `(${a.replies})`)
       if (result === 'dropped' && armed.has(chat)) busy.set(chat, true)
     } while (busy.get(chat))
-  } catch (e) { log('whatsapp stand-in failed in', logRef(chat), e) } finally { busy.delete(chat) }
+  } catch (e) {
+    log('whatsapp stand-in failed in', logRef(chat), e)
+    if (armed.has(chat)) await tellStandInFailed(ch, chat, e)
+  } finally { busy.delete(chat) }
+}
+
+async function tellStandInFailed({ o, failureTold }: Chats, chat: string, e: unknown) {
+  const now = Date.now()
+  if (now - (failureTold.get(chat) ?? -Infinity) < FAILURE_TOLD_EVERY_MS) return
+  if (await o.notify(ownerLines.whatsappStandInFailed(chat.split('@')[0]!, e)).catch(() => false)) failureTold.set(chat, now)
 }
 
 async function onEvent(ch: Chats, p: WahaPayload, replayed: boolean, source?: string, caughtUp = false) {
