@@ -18,7 +18,6 @@ import type { SettingsState } from './useSettings.ts';
 type Change = SettingsState['change'];
 type Page = { view: SettingsView; change: Change; onSaved: () => void };
 
-
 function PhonePermissionRow({ who, phone }: { who: string; phone: boolean }) {
   const check = useNotificationSetup(false, who, phone);
   return (
