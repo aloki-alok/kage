@@ -6,11 +6,11 @@ const at = (score: number) => [score, Math.sqrt(1 - score * score), 0]
 const mine = [1, 0, 0]
 const book = (over: Partial<VoiceBook> = {}): VoiceBook => ({ on: true, owner: mine, others: [], ...over })
 
-test('a long clip counts as the owner from 0.30, and a short word from 0.20, so a quick stop still works', () => {
-  assert.equal(whoseVoice(book(), at(0.31), 4)?.mine, true)
-  assert.equal(whoseVoice(book(), at(0.25), 4)?.mine, false)
-  assert.equal(whoseVoice(book(), at(0.25), 2)?.mine, true)
-  assert.equal(whoseVoice(book(), at(0.15), 2)?.mine, false)
+test('the longer a clip is, the closer it must be to the owner, so a quick stop still works', () => {
+  for (const [seconds, line] of [[0.6, 0.2], [1.4, 0.2], [1.5, 0.3], [2.9, 0.3], [3, 0.35], [8, 0.35]] as const) {
+    assert.equal(whoseVoice(book(), at(line + 0.01), seconds)?.mine, true, `${seconds} s, just above ${line}`)
+    assert.equal(whoseVoice(book(), at(line - 0.01), seconds)?.mine, false, `${seconds} s, just below ${line}`)
+  }
 })
 
 test('someone who sounds like the owner is told apart once Kage knows them too', () => {

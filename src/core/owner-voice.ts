@@ -3,9 +3,8 @@ export type Whose = { mine: boolean; score: number; name?: string }
 export type VoicesView = { on: boolean; taught: boolean; others: string[] }
 
 const RATE = 16_000
-const LINE = 0.3
-const SHORT_LINE = 0.2
-const SHORT_SECONDS = 2.2
+const SHORTEST_LINE = 0.2
+const lineFor = (seconds: number) => seconds < 1.5 ? SHORTEST_LINE : seconds < 3 ? 0.3 : 0.35
 const SAME_PERSON = 0.6
 const FRAME = 960
 const SPEECH = 0.008
@@ -23,8 +22,8 @@ export function whoseVoice(book: VoiceBook, voice: readonly number[], seconds: n
   if (!book.on || !book.owner) return
   const score = alike(voice, book.owner), closest = book.others.map(o => ({ name: o.name, score: alike(voice, o.voice) })).sort((a, b) => b.score - a.score)[0]
   if (!Number.isFinite(score)) return
-  if (closest && closest.score > score && closest.score >= SHORT_LINE) return { mine: false, score, name: closest.name }
-  return { mine: score >= (seconds < SHORT_SECONDS ? SHORT_LINE : LINE), score }
+  if (closest && closest.score > score && closest.score >= SHORTEST_LINE) return { mine: false, score, name: closest.name }
+  return { mine: score >= lineFor(seconds), score }
 }
 
 export function speechThirds(pcm: Int16Array): Int16Array[] | undefined {
