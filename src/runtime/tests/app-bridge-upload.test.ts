@@ -1,6 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { connect } from 'node:net'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { Parts } from '../talk/line.ts'
 import { call, setup } from './app-bridge-setup.ts'
 
 const limits = { requestMs: 300, uploadMs: 2_000, stallMs: 500 }
@@ -93,4 +97,21 @@ test('headers that drip in are cut at the short limit', { timeout: 8_000 }, asyn
   })
   assert.match(got, /^HTTP\/1\.1 408/)
   assert.ok(Date.now() - started < limits.uploadMs)
+})
+
+test('speech from a slow phone arrives whole, although it takes longer than any other request may', { timeout: 8_000 }, async t => {
+  const heard: number[] = []
+  const parts = {
+    hear: async (pcm: Buffer) => { heard.push(pcm.length); return '' }, speak: async function* () {}, cap: { full: () => false, add: () => {} },
+    desk: { recent: [], open: [], sessions: () => [], news: async () => undefined },
+    brain: { say: async () => '', forget: () => {}, used: () => ({ answers: 0, read: 0, reused: 0, wrote: 0 }), close: () => {} },
+  } as unknown as Parts
+  const bridge = await setup(t, undefined, undefined, undefined, limits, { room: mkdtempSync(join(tmpdir(), 'kage-talk-')), settings: () => ({ talk: {}, name: 'kage' }), open: async () => parts })
+  const headers = { cookie: await bridge.signIn(), origin: `http://127.0.0.1:${bridge.port}` }
+  assert.equal((await call(bridge.port, 'POST', '/api/talk/start?key=app:1&talk=talk-0001', headers)).status, 200)
+  const r = await trickle(bridge.port, { path: '/api/talk/turn?key=app:1&talk=talk-0001', headers, bytes: 10, everyMs: 100 })
+  assert.equal(r.status, 200, r.body)
+  assert.deepEqual(heard, [10])
+  const stalled = await trickle(bridge.port, { path: '/api/talk/turn?key=app:1&talk=talk-0001', headers, bytes: 10, everyMs: 50, stopAfter: 3 })
+  assert.equal(stalled.status, 408, stalled.body)
 })
