@@ -31,5 +31,6 @@ export type Task = {
   oneAnswer?: true
   answers?: string
   deltaOf?: string
+  past?: string
   threadMark?: string
 }

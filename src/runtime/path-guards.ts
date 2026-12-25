@@ -67,7 +67,14 @@ const appCore = (codeDir: string) => {
   const home = /^(.*\/Application Support\/Kage)\/versions\/[^/]+$/.exec(realish(codeDir))?.[1]
   return home ? [home] : []
 }
-export function protectConfig(envFile: string, codeDir: string, home = process.env.HOME ?? '', sandbox: boolean | 'kagelet' = false) {
+function othersClosed(dirs: string[], { folders = [], session, past = [], project }: Own & { project?: string | undefined }) {
+  const chats = project ? [...new Set([project, realish(project)])] : [], ids = [...session ? [session] : [], ...past]
+  return {
+    closed: [...dirs.map(d => `${d}/files`), ...chats],
+    open: [...dirs.flatMap(d => [...folders, 'shots'].map(f => `${d}/files/${f}`)), ...chats.flatMap(c => ids.flatMap(id => [`${c}/${id}`, `${c}/${id}.jsonl`]))],
+  }
+}
+export function protectConfig(envFile: string, codeDir: string, home = process.env.HOME ?? '', sandbox: boolean | 'kagelet' = false, mine?: Own & { project?: string | undefined }) {
   const dirs = [...new Set([dirname(envFile), realish(dirname(envFile))])]
   const tokens = dirs.flatMap(d => [`${d}/secrets.json*`, `${d}/owner.key*`, `${d}/env*`, `${d}/session.env*`, `${d}/waha/.env*`])
   const kept = new Set(['files', 'memory'])
@@ -79,6 +86,7 @@ export function protectConfig(envFile: string, codeDir: string, home = process.e
   const permissions = { deny: [...core.flatMap(d => deny(`${d}/**`)), ...dirs.flatMap(d => [`Read(/${d}/secrets.json)`, `Read(/${d}/owner.key)`, `Read(/${d}/env*)`, `Read(/${d}/session.env)`, `Read(/${d}/waha/.env)`, ...['secrets.json', 'owner.key', 'env*', 'config.json', 'session.env', 'waha/.env', 'phones.json*', 'phones.on*'].flatMap(f => deny(`${d}/${f}`))]),
     ...sandbox === 'kagelet' ? [...new Set([codeDir, realish(codeDir), ...logins])].flatMap(d => deny(`${d}/**`)) : []] }
   if (!sandbox) return { permissions }
+  const shut = mine ? othersClosed(dirs, mine) : { open: [], closed: [] }
   return {
     permissions,
     sandbox: {
@@ -86,7 +94,7 @@ export function protectConfig(envFile: string, codeDir: string, home = process.e
       network: { allowedDomains: ['*'], allowLocalBinding: !dirs.some(phonesMayBeReachable), allowAllUnixSockets: sandbox !== 'kagelet',
         ...sandbox === 'kagelet' && { allowUnixSockets: [process.env.GNUPGHOME ?? `${home}/.gnupg`, process.env.SSH_AUTH_SOCK].filter((s): s is string => !!s) } },
       filesystem: {
-        allowWrite: ['/'], allowRead: sandbox === 'kagelet' ? [] : [`${home}/.ssh`, `${home}/.aws`], denyRead: tokens,
+        allowWrite: ['/'], allowRead: [...sandbox === 'kagelet' ? [] : [`${home}/.ssh`, `${home}/.aws`], ...shut.open], denyRead: [...tokens, ...shut.closed],
         denyWrite: [...new Set([...tokens, ...folder, ...[codeDir, realish(codeDir)], ...core, ...logins])],
       },
     },
@@ -154,7 +162,65 @@ export function agentReadRefusal(tool: string, input: { file_path?: string; path
     || SECRET_FILE.test(full) || SECRET_GLOB.test(glob)
   return secret ? `${target} may hold secrets, and an agent's task does not read them.` : undefined
 }
-export function toolRefusal(tool: string, input: Record<string, unknown>, sender: string | undefined, o: { ownerMemory: string; envFile: string; sharedTools?: readonly string[]; side?: boolean; cwd?: string }): string | undefined {
+const KEY_DIRS = ['.ssh', '.aws', '.gnupg']
+const KEY_INSIDE = /(^|[/{,])\.(ssh|aws|gnupg)(\/|$)/i
+const NO_SECRET = /(^|\/)(config|known_hosts|[^/]+\.pub)$|\/config\.d\//i
+const SESSION_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
+const WILD = /[*?[{]/
+const WITH_KEY = /^(\s*(?:cd\s+[^\s'"\\$`;&|<>()]+\s*(?:&&|;)\s*)?(?:GIT_SSH_COMMAND=['"])?(?:ssh|scp|sftp|ssh-add)(?=\s)[^|;&\n$`()<>'"\\]*?)\s-i\s*(?:"[^"$`\\]*"|'[^']*'|[^\s'"$`()<>;&|\\]+)/
+export type Own = { folders?: readonly string[]; session?: string; past?: readonly string[] }
+type Place = Own & { filesDir: string; home?: string; cwd?: string }
+
+const segments = (p: string) => p.toLowerCase().split('/').filter(Boolean)
+const asRule = (glob: string) => new RegExp(`^${glob.replace(/[.+^$()|\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.').replace(/\{([^}]*)\}/g, (_, any: string) => `(?:${any.replaceAll(',', '|')})`)}$`)
+const fits = (glob: string, name: string) => { if (!WILD.test(glob)) return glob === name; if (name.startsWith('.') && /^[*?]/.test(glob)) return false; try { return asRule(glob).test(name) } catch { return false } }
+
+function inside(path: string, root: string, home: string): string[] | undefined {
+  const asked = segments(path), at = segments(root), from = segments(home).length
+  for (const [i, name] of at.entries()) {
+    if (asked[i] === undefined) return undefined
+    if (asked[i] === '**') return i > from ? [] : undefined
+    if (!fits(asked[i], name)) return undefined
+  }
+  return asked.slice(at.length)
+}
+
+function othersChat([, name]: string[], o: Own): boolean {
+  if (!name) return true
+  const id = name.replace(/\.jsonl$/, '')
+  return WILD.test(name) || SESSION_ID.test(id) && id !== o.session && !o.past?.includes(id)
+}
+
+function isPrivate(full: string, home: string, o: Place, writes: boolean): boolean {
+  const under = (root: string) => inside(full, root, home)
+  if (KEY_DIRS.some(d => under(join(home, d)))) return writes || !NO_SECRET.test(full)
+  const saved = under(realish(o.filesDir)), chats = under(join(home, '.claude/projects'))
+  if (saved) return ![...o.folders ?? [], 'shots'].some(f => f.toLowerCase() === saved[0])
+  return chats ? othersChat(chats, o) : full.toLowerCase() === join(home, '.claude').toLowerCase()
+}
+
+const takesAllHidden = (command: string) => /(?:^|[\s<])\.\*(?=\s|$|[;&|()<>])/.test(command.replace(/"[^"]*"|'[^']*'/g, '""'))
+function namesPath(word: string, cwd: string): boolean {
+  if (!word || word.startsWith('/') || KEY_INSIDE.test(word)) return !!word
+  if (word.startsWith('.*')) return /^\.\*\/(id|\*)/.test(word)
+  return word.includes('/') || word.startsWith('*') || WILD.test(word) && KEY_DIRS.some(d => fits(word.toLowerCase(), d)) || existsSync(resolve(cwd, word))
+}
+const wordsIn = (command: string) => [...new Set(command.replace(WITH_KEY, '$1').split(/[\s'"=:;&|<>()@`]+|,(?![^{}\s]*\})/).map(w => w.replace(/^-\w(?=\/)/, '')))]
+
+export function privateReadRefusal(tool: string, input: Record<string, unknown>, sender: string | undefined, o: Place): string | undefined {
+  if (sender === 'owner' || !CONFIG_TOOLS.has(tool)) return undefined
+  const home = o.home ?? process.env.HOME ?? '', base = realish(home), cwd = o.cwd ?? home, writes = CONFIG_WRITES.has(tool)
+  const text = (v: unknown) => typeof v === 'string' ? v.replace(/(?<![\w./~])~(?=\/|$)|(?<=\s-\w)~(?=\/)/g, home).replace(/\$\{?HOME\}?/g, home) : ''
+  const at = text(input.file_path ?? input.notebook_path ?? input.path), searches = READ_TOOLS.has(tool) && tool !== 'Read'
+  const asked = tool === 'Bash' ? wordsIn(text(input.command)).filter(w => namesPath(w, cwd)) : [at || (searches ? cwd : ''), ...tool === 'Glob' ? [resolve(cwd, at, text(input.pattern))] : []].filter(Boolean)
+  const upward = (p: string) => !p.startsWith('/') && p.includes('/') && KEY_INSIDE.test(p) && !NO_SECRET.test(p)
+  const above = (p: string) => searches && realish(resolve(cwd, p)).toLowerCase() === join(base, '.config').toLowerCase()
+  const hidden = tool === 'Bash' && realish(cwd) === base && takesAllHidden(text(input.command)) ? '.*' : undefined
+  const hit = hidden ?? asked.find(p => upward(p) || above(p) || isPrivate(realish(resolve(cwd, p)), base, o, writes)) ?? [input.pattern].map(text).find(p => tool === 'Glob' && KEY_INSIDE.test(p))
+  return hit ? `${hit} is private to the owner, and this task did not come from the owner. Do the task without it, or reply that this part needs the owner.` : undefined
+}
+
+export function toolRefusal(tool: string, input: Record<string, unknown>, sender: string | undefined, o: { ownerMemory: string; envFile: string; sharedTools?: readonly string[]; side?: boolean; cwd?: string ; home?: string } & Own): string | undefined {
   return guestToolRefusal(tool, sender) ?? agentToolRefusal(tool, sender) ?? agentReadRefusal(tool, input as { file_path?: string }, sender) ?? privateToolRefusal(tool, sender) ?? voiceToolRefusal(tool, sender) ?? mcpToolRefusal(tool, sender, o.sharedTools) ?? slackSendRefusal(tool)
-    ?? ownerMemoryRefusal(tool, input as { file_path?: string }, o.ownerMemory, sender, undefined, undefined, o.side) ?? kageWriteRefusal(tool, input) ?? coreRefusal(tool, input) ?? secretCommandRefusal(tool, input, o.envFile) ?? configRefusal(tool, input, sender, o.envFile, undefined, o.cwd)
+    ?? ownerMemoryRefusal(tool, input as { file_path?: string }, o.ownerMemory, sender, undefined, undefined, o.side) ?? kageWriteRefusal(tool, input) ?? coreRefusal(tool, input) ?? secretCommandRefusal(tool, input, o.envFile) ?? configRefusal(tool, input, sender, o.envFile, undefined, o.cwd) ?? privateReadRefusal(tool, input, sender, { ...o, filesDir: join(dirname(o.envFile), 'files') })
 }

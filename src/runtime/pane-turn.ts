@@ -13,6 +13,9 @@ export function markTurn(dir: string, thread: string, mark: 'step' | 'stop', tra
   writeFileSync(file, String(Date.now()), { mode: 0o600 })
 }
 
+const pastFile = (dir: string, thread: string) => `${senderFile(dir, thread)}.past`
+export const pastOf = (dir: string, thread: string) => { try { return readFileSync(pastFile(dir, thread), 'utf8').split('\n').filter(Boolean) } catch { return [] } }
+
 export function paneTurn(o: { dir: string; thread: string; show: (t: Task) => void; pollMs?: number }) {
   const file = senderFile(o.dir, o.thread), marks = turnMarks(o.dir, o.thread)
   const markAt = (f: string) => { try { return Number(readFileSync(f, 'utf8')) || 0 } catch { return 0 } }
@@ -37,6 +40,7 @@ export function paneTurn(o: { dir: string; thread: string; show: (t: Task) => vo
   }
   const take = (t: Task) => {
     ended()
+    if (t.past) { mkdirSync(dirname(file), { recursive: true, mode: 0o700 }); writeFileSync(pastFile(o.dir, o.thread), `${t.past}\n`, { mode: 0o600 }) }
     const r = arrive(turn, t, Date.now(), markAt(marks.step) > seenStop || startedSinceStop())
     turn = r.turn
     write()

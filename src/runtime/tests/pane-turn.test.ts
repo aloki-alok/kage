@@ -36,7 +36,7 @@ function pane() {
     followed: (text: string) => turn.arrive({ ...task(false, `Message from Robin: ${text}`), guest: 'UGUEST1', asOwner: 'thread' }),
     reply: async () => (await kage.tools.find(t => t.name === 'reply')!.run({ channel: 'C1', thread_ts: '5.5', text: 'hello' })).text,
     configOpen: () => !hook(GUARD, { tool_name: 'Read', tool_input: { file_path: join(conf, 'config.json') } }).includes('"deny"'),
-    plainReadOpen: () => !hook(GUARD, { tool_name: 'Read', tool_input: { file_path: join(conf, 'files', 'notes.txt') } }).includes('"deny"'),
+    plainReadOpen: () => !hook(GUARD, { tool_name: 'Read', tool_input: { file_path: join(conf, 'files', 'C1_5.5', 'notes.txt') } }).includes('"deny"'),
     post: async () => (await kage.tools.find(t => t.name === 'post_as_kage')!.run({ channel: 'C1', thread_ts: '5.5', to: 'CTEST9', text: 'hello' })).text,
     stopNow: () => { hook(TURN_END, { hook_event_name: 'Stop', transcript_path: transcript }) },
     turnEnds: async () => { await tick(15); hook(TURN_END, { hook_event_name: 'Stop', transcript_path: transcript }); await tick() },
