@@ -143,3 +143,29 @@ test('a task for a session that is open in a terminal says it has to wait', asyn
   const desk = await openDesk(h.ask, 'dm', 1)
   assert.deepEqual(await desk.hand('check', 'check it'), { key: 'dm', held: true })
 })
+
+const step = (id: string, title: string): ChatEntry => ({ kind: 'step', at: Date.now(), id, tool: 'Bash', title, detail: '' })
+const result = (of: string, failed = false): ChatEntry => ({ kind: 'result', at: Date.now(), of, text: '', failed, images: 0 })
+
+test('a task that goes on without an answer tells what is done so far, once', async () => {
+  const h = hub({ dm: { session: 's1', entries: [] } })
+  const desk = await openDesk(h.ask, 'dm', 1, 15_000, { firstMs: 20, againMs: 5_000 })
+  h.state.states.dm = 'working'
+  await desk.hand('Open YouTube', 'open youtube')
+  h.chats.dm!.entries.push(step('t1', 'Open YouTube in Chrome'), result('t1'), step('t2', 'Read the page'))
+  assert.deepEqual(await desk.news(soon()), { texts: [], cards: [], progress: ['Finished: Open YouTube in Chrome', 'Running now: Read the page'] })
+  assert.equal(await desk.news(AbortSignal.timeout(60)), undefined)
+  h.chats.dm!.entries.push(result('t2'), { kind: 'reply', at: Date.now() + 9, text: 'It is open.' })
+  assert.deepEqual(await desk.news(soon()), { texts: ['It is open.'], cards: [] })
+})
+
+test('a quick answer is told with no word on progress before it', async () => {
+  const h = hub({ dm: { session: 's1', entries: [] } })
+  const desk = await openDesk(h.ask, 'dm', 1, 15_000, { firstMs: 200, againMs: 5_000 })
+  h.state.states.dm = 'working'
+  await desk.hand('Open YouTube', 'open youtube')
+  h.chats.dm!.entries.push(step('t1', 'Open it'), result('t1', true))
+  assert.equal(await desk.news(AbortSignal.timeout(40)), undefined)
+  h.chats.dm!.entries.push({ kind: 'reply', at: Date.now() + 9, text: 'Done.' })
+  assert.deepEqual((await desk.news(soon()))?.texts, ['Done.'])
+})

@@ -1,5 +1,6 @@
 import { mkdirSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import { join } from 'node:path'
 import { hourCap, readBody } from '../../connectors/webhook.ts'
 import type { Config } from '../../core/config.ts'
 import { persona, talkVoice, wav, type TalkEvent, type TalkFact, type TalkStep } from '../../core/talk.ts'
@@ -10,6 +11,8 @@ import { openDesk, type AskHub } from './desk.ts'
 import { MIC_RATE, openEar } from './ear.ts'
 import { earKeeper, untilStopped } from './ears.ts'
 import { talkLine, type Parts } from './line.ts'
+import { openTalkLog, type TalkNote } from './log.ts'
+import { macOpener } from './open.ts'
 import { checkHost } from './voice.ts'
 import { voices } from './voices.ts'
 
@@ -70,7 +73,7 @@ function talkParts(o: Options) {
     const cap = caps.get(perHour) ?? hourCap(perHour)
     caps.set(perHour, cap)
     const env = { ...Object.fromEntries(CLAUDE_ENV.flatMap(k => process.env[k] ? [[k, process.env[k]]] : [])), PATH: `${process.env.PATH ?? ''}:${process.env.HOME}/.local/bin:/opt/homebrew/bin:/usr/local/bin`, ...claudeToken && { CLAUDE_CODE_OAUTH_TOKEN: claudeToken } }
-    return { hear: ear.hear, speak: speakAs(talk), desk, cap, brain: openBrain({ cwd: o.room, model: () => o.settings().talk.model ?? TALK_DEFAULTS.model, system: persona(name, { owner: profile.owner?.name ?? undefined, language: talk.language, facts: profile.profile }), env }) }
+    return { ...process.platform === 'darwin' && { open: macOpener() }, hear: ear.hear, speak: speakAs(talk), desk, cap, brain: openBrain({ cwd: o.room, model: () => o.settings().talk.model ?? TALK_DEFAULTS.model, system: persona(name, { owner: profile.owner?.name ?? undefined, language: talk.language, facts: profile.profile }), env }) }
   }
   return { open, close, sample, stopWaiting() { waiting.abort(); waiting = new AbortController() } }
 }
@@ -116,9 +119,38 @@ async function sendSample(res: ServerResponse, make: () => Promise<Buffer>) {
   }
 }
 
+function noteOf(step: TalkStep, to: () => TalkNote | undefined) {
+  let sounded = false
+  return {
+    clip: (clip: Buffer, cut: string) => to()?.('clip', { seconds: Number((clip.length / 2 / MIC_RATE).toFixed(1)), ...cut && { cut } }),
+    event(e: TalkEvent) {
+      if ('end' in e || 'news' in e) return
+      if (!('pcm' in e)) { to()?.(Object.keys(e)[0]!, { step, ...e }); return }
+      if (!sounded) to()?.('sound', { step })
+      sounded = true
+    },
+  }
+}
+
+const sendJson = (res: ServerResponse, body: string) => res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(body)
+
+function tellPage(res: ServerResponse, step: TalkStep, to: () => TalkNote | undefined) {
+  res.writeHead(200, { 'content-type': 'application/x-ndjson', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' })
+  const note = noteOf(step, to)
+  return { clip: note.clip, event: (e: TalkEvent) => { note.event(e); if (!res.writableEnded && !res.destroyed) res.write(`${JSON.stringify(e)}\n`) } }
+}
+
+type Live = { id: string; line?: ReturnType<typeof talkLine>; note: TalkNote }
+
+function newTalk(room: string, id: string, chat: string): Live {
+  const note = openTalkLog(join(room, 'log'), id)
+  note('start', { chat })
+  return { id, note }
+}
+
 export function appTalk(o: Options) {
   const parts = talkParts(o), open = o.open ?? parts.open
-  let live: { id: string; line?: ReturnType<typeof talkLine> } | undefined
+  let live: Live | undefined
   let opening: Promise<unknown> = Promise.resolve()
 
   const idle = idleClose(() => (o.settings().talk.keepWarm ?? TALK_DEFAULTS.keepWarm) * MINUTE_MS, parts.close)
@@ -126,6 +158,7 @@ export function appTalk(o: Options) {
 
   function end() {
     page.clear()
+    live?.note('end')
     live?.line?.end()
     live = undefined
     parts.stopWaiting()
@@ -134,7 +167,7 @@ export function appTalk(o: Options) {
 
   async function begin(id: string, key: string, tell: (e: TalkEvent) => void, signal: AbortSignal) {
     end()
-    const mine: NonNullable<typeof live> = { id }
+    const mine = newTalk(o.room, id, key)
     live = mine
     const opened = opening.then(() => {
       if (live !== mine || signal.aborted) return
@@ -142,14 +175,14 @@ export function appTalk(o: Options) {
       return open(key, note => tell({ note }))
     })
     opening = opened.catch(toldByStart)
-    const made = await opened.then(p => p && talkLine(p), (e: unknown) => { if (live === mine) end(); throw e })
+    const made = await opened.then(p => p && talkLine(p, mine.note), (e: unknown) => { if (live === mine) end(); throw e })
     if (!made) return
     if (live !== mine || signal.aborted) { made.end(); if (live === mine) end(); return }
     mine.line = made
     return made.start(tell, signal)
   }
 
-  async function run(step: Exclude<TalkStep, 'end' | 'check' | 'sample'>, params: URLSearchParams, body: Buffer, tell: (e: TalkEvent) => void, signal: AbortSignal) {
+  async function run(step: Exclude<TalkStep, 'end' | 'check' | 'sample' | 'mark'>, params: URLSearchParams, body: Buffer, tell: (e: TalkEvent) => void, signal: AbortSignal) {
     const id = params.get('talk')!
     if (step === 'start') return begin(id, params.get('key')!, tell, signal)
     if (!live?.line || live.id !== id) return tell({ gone: 'This talk ended. Another window may have started one, or Kage restarted.' })
@@ -159,17 +192,17 @@ export function appTalk(o: Options) {
   async function handle(req: IncomingMessage, res: ServerResponse, step: TalkStep, params: URLSearchParams) {
     const body = await readBody(req, LONGEST_CLIP)
     if (res.destroyed) return
-    if (step === 'check') return res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(await checkHost(params.get('host')!, o.settings().talk.folder)))
+    if (step === 'check') return sendJson(res, JSON.stringify(await checkHost(params.get('host')!, o.settings().talk.folder)))
     if (step === 'sample') { await sendSample(res, () => parts.sample(params.get('voice') as TalkVoice)); if (!live) idle.soon(); return }
-    if (step === 'end') { if (live?.id === params.get('talk')) end(); return res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end('{}') }
+    if (step === 'end' || step === 'mark') { if (live?.id === params.get('talk')) step === 'end' ? end() : live?.note(params.get('what')!, { ms: Number(params.get('ms')) }); return sendJson(res, '{}') }
     if (step === 'turn' && (!body?.length || body.length % 2)) return res.writeHead(400, { 'content-type': 'application/json' }).end('{"error":"that is not a clip of speech"}')
     const gone = page.hold(res)
-    res.writeHead(200, { 'content-type': 'application/x-ndjson', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' })
-    const tell = (e: TalkEvent) => { if (!res.writableEnded && !res.destroyed) res.write(`${JSON.stringify(e)}\n`) }
-    try { await run(step, params, body ?? Buffer.alloc(0), tell, gone) } catch (e) {
-      if (!gone.aborted) { console.error(`kage talk: ${step} failed:`, e); tell({ error: whyOf(e) }) }
+    const tell = tellPage(res, step, () => live?.id === params.get('talk') ? live?.note : undefined)
+    if (step === 'turn') tell.clip(body!, params.get('cut') ?? '')
+    try { await run(step, params, body ?? Buffer.alloc(0), tell.event, gone) } catch (e) {
+      if (!gone.aborted) { console.error(`kage talk: ${step} failed:`, e); tell.event({ error: whyOf(e) }) }
     }
-    tell({ end: true })
+    tell.event({ end: true })
     res.end()
   }
   const stop = (id: string) => { if (live?.id === id) end() }

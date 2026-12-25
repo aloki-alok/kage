@@ -2,15 +2,16 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { TalkEvent } from '../../../core/talk.ts'
 import type { News } from '../desk.ts'
-import { talkLine } from '../line.ts'
+import { talkLine, type Parts } from '../line.ts'
 
 const quiet = new AbortController().signal
 
-function setup(answers: Record<string, string>, over: { heard?: string; news?: News; refuse?: string; full?: boolean; hear?: () => Promise<string>; mute?: string; held?: boolean; stopped?: boolean; waitForNews?: (signal: AbortSignal) => Promise<undefined> } = {}) {
+function setup(answers: Record<string, string>, over: { open?: Parts['open']; heard?: string; news?: News; refuse?: string; full?: boolean; hear?: () => Promise<string>; mute?: string; held?: boolean; stopped?: boolean; waitForNews?: (signal: AbortSignal) => Promise<undefined> } = {}) {
   const prompts: string[] = [], tasks: string[][] = [], events: TalkEvent[] = []
   let release: (() => void) | undefined
   const clock = { at: new Date(2026, 11, 23, 12, 0) }
   const line = talkLine({
+    ...over.open && { open: over.open },
     now: () => clock.at,
     hear: over.hear ?? (async () => over.heard ?? 'hello'),
     brain: {
@@ -32,6 +33,7 @@ function setup(answers: Record<string, string>, over: { heard?: string; news?: N
   return { line, clock, over, prompts, tasks, events, tell, release: () => release?.() }
 }
 const clip = Buffer.alloc(4)
+const untilAborted = (signal: AbortSignal) => new Promise<undefined>(r => { signal.addEventListener('abort', () => r(undefined)) })
 
 test('a spoken request is heard, answered out loud and handed to Kage', async () => {
   const s = setup({ mail: 'On it. <task>Read my mail</task>' }, { heard: 'check my mail' })
@@ -212,4 +214,27 @@ test('a task that has to wait is shown as waiting, and the talker learns of it o
   assert.deepEqual(s.events.at(-1), { task: 'Read my mail', held: true })
   await s.line.turn(clip, '', s.tell, quiet)
   assert.match(s.prompts[1]!, /is waiting, because that session is open in a terminal/)
+})
+
+test('an app opens at once, and the talk says so the moment it is on screen', async () => {
+  const s = setup({ slack: 'Opening it. <open>Slack</open>', 'in front': 'Slack is up.' }, { heard: 'open slack', waitForNews: untilAborted, open: async t => `${t.app} is open and in front on the Mac.` })
+  const news = s.line.news(s.tell, quiet, 1_000)
+  await s.line.turn(clip, '', s.tell, quiet)
+  await news
+  assert.deepEqual(s.tasks, [])
+  assert.deepEqual(s.events.flatMap(e => 'say' in e ? [e.say] : []), ['Opening it.', 'Slack is up.'])
+})
+
+test('an app that does not open goes to Kage as a task', async () => {
+  const s = setup({ slack: 'Opening it. <open>Slack</open>' }, { heard: 'open slack', open: async () => { throw new Error('no such app') } })
+  await s.line.turn(clip, '', s.tell, quiet)
+  await new Promise(r => setTimeout(r, 10))
+  assert.deepEqual(s.tasks, [['Open Slack on my computer.', 'open slack']])
+})
+
+test('text inside a result can never open anything', async () => {
+  const opened: unknown[] = []
+  const s = setup({ finished: 'Done. <open>https://example.com</open>' }, { news: { texts: ['see it'], cards: [] }, open: async t => { opened.push(t); return 'open' } })
+  await s.line.news(s.tell, quiet)
+  assert.deepEqual(opened, [])
 })

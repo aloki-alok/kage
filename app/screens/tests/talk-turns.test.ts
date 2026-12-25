@@ -7,19 +7,19 @@ import { talkTurns } from '../talk-turns.ts';
 const loud = () => new Int16Array(1600).fill(9000), quiet = () => new Int16Array(1600);
 const settle = () => new Promise(done => setTimeout(done, 20));
 
-function room() {
+function room(aloud = () => false) {
   const steps: string[] = [], encoder = new TextEncoder();
   let startStream: ReadableStreamDefaultController<Uint8Array> | undefined;
   globalThis.fetch = async (input: string | URL | Request) => {
     const step = /talk\/(\w+)/.exec(String(input))?.[1] ?? '';
-    steps.push(step);
+    steps.push(step === 'mark' ? `mark ${/what=(\w+)/.exec(String(input))?.[1]}` : step);
     return new Response(new ReadableStream<Uint8Array>({ start(c) {
       if (step === 'start') startStream = c;
       else { c.enqueue(encoder.encode('{"heard":"what time is it"}\n{"end":true}\n')); c.close(); }
     } }), { headers: { 'content-type': 'application/x-ndjson' } });
   };
   let view: TalkView = { phase: 'connecting', muted: false, lines: [] };
-  const voice = { say: () => undefined, play: () => undefined, hush: () => undefined, pause: async () => undefined, resume: async () => undefined, busy: () => false, aloud: () => false, sentence: () => undefined, level: () => 0, close: async () => undefined };
+  const voice = { say: () => undefined, play: () => undefined, hush: () => undefined, pause: async () => undefined, resume: async () => undefined, busy: () => false, aloud, sentence: () => undefined, level: () => 0, close: async () => undefined };
   const screen: TalkScreen = { view: () => view, over: () => false, change: next => { view = { ...view, ...next }; }, close: () => undefined };
   const sound = { voice, close: () => undefined, micLevel: () => 0, mute: () => undefined, silentMic: () => undefined } satisfies Sound;
   const turns = talkTurns({ id: 't1', sound, screen, end: () => undefined, act: () => undefined });
@@ -46,4 +46,29 @@ test('words said to a talk that never connects are not sent', async () => {
   assert.equal(await started, 'Kage is not running.');
   await settle();
   assert.deepEqual(r.steps, ['start']);
+});
+
+test('the page tells Kage once that an answer was heard', async () => {
+  let on = false;
+  const r = room(() => on), started = r.turns.start('dm');
+  r.send({ say: 'Hey.', n: 0 });
+  r.send({ pcm: 'AAAA' });
+  await started;
+  await settle();
+  on = true;
+  r.turns.settle();
+  r.turns.settle();
+  assert.deepEqual(r.steps, ['start', 'mark played']);
+});
+
+test('sound that was sent and never played is told too', async () => {
+  const r = room(), started = r.turns.start('dm');
+  r.send({ pcm: 'AAAA' });
+  r.send({ say: 'Hey.', n: 0 });
+  await started;
+  await settle();
+  r.turns.settle(Date.now() + 1_000);
+  assert.deepEqual(r.steps, ['start']);
+  r.turns.settle(Date.now() + 4_000);
+  assert.deepEqual(r.steps, ['start', 'mark silent']);
 });

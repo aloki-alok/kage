@@ -1,14 +1,17 @@
 import { setTimeout as sleep } from 'node:timers/promises'
 import { TASK_CUT_NOTE, cutNote, greeting, newsPrompt, onlyHum, sessionNews, spokenParts, timeLine, type SessionLine, type TalkEvent } from '../../core/talk.ts'
+import { openTarget, type OpenTarget } from '../../core/talk-open.ts'
 import type { Brain } from './brain.ts'
 import type { Desk } from './desk.ts'
+import type { TalkNote } from './log.ts'
 import { newsBox } from './newsbox.ts'
 
-export type Parts = { now?: () => Date; hear: (pcm: Buffer) => Promise<string>; brain: Brain; speak: (text: string, signal: AbortSignal) => AsyncIterable<Buffer>; desk: Desk; cap: { full: (now: number) => boolean; add: (now: number) => void } }
+export type Parts = { now?: () => Date; open?: (target: OpenTarget) => Promise<string>; hear: (pcm: Buffer) => Promise<string>; brain: Brain; speak: (text: string, signal: AbortSignal) => AsyncIterable<Buffer>; desk: Desk; cap: { full: (now: number) => boolean; add: (now: number) => void } }
 type Tell = (e: TalkEvent) => void
 type Ask = { prompt: string; lines?: SessionLine[]; tell: Tell; signal: AbortSignal; heard?: string }
 
 const LEAVING_WAIT_MS = 1_000
+const unlogged: TalkNote = () => {}
 const shownToCaller = () => undefined
 
 async function aloud(speak: Parts['speak'], { text, tell, signal }: { text: string; tell: Tell; signal: AbortSignal }): Promise<string | undefined> {
@@ -17,29 +20,49 @@ async function aloud(speak: Parts['speak'], { text, tell, signal }: { text: stri
   }
 }
 
-function talker(o: Parts, over: AbortSignal) {
-  let current: { stop: AbortController; done: Promise<void> } | undefined
-  let said: string[] = []
-  let taskNews = ''
-  let taskOpen = false, leaving = false
-  const known = new Map<number, string>()
+type On = { opened: (text: string) => void; note: TalkNote }
+
+function handing(o: Parts, over: AbortSignal, on: On) {
+  const state = { taskNews: '', taskOpen: false }
 
   async function hand({ task, to }: { task: string; to?: number }, heard: string, tell: Tell) {
-    taskOpen = false
+    state.taskOpen = false
     await o.desk.hand(task, heard, to).then(({ place, held }) => {
-      if (held) taskNews = `[The task "${task}" is waiting, because that session is open in a terminal. It starts when they leave it.]\n`
+      if (held) state.taskNews = `[The task "${task}" is waiting, because that session is open in a terminal. It starts when they leave it.]\n`
       tell({ task, ...place && { place }, ...held && { held } })
     }, (e: Error) => {
-      taskNews = `[The task "${task}" could not start: ${e.message}]\n`
+      state.taskNews = `[The task "${task}" could not start: ${e.message}]\n`
       tell({ error: `Kage did not take that task: ${e.message}` })
     })
   }
+
+  async function open(what: string, heard: string, tell: Tell) {
+    const target = openTarget(what), asKage = () => hand({ task: `Open ${what} on my computer.` }, heard, tell)
+    state.taskOpen = false
+    if (!o.open || !target) return asKage()
+    on.note('open', { task: `Open ${what}` })
+    tell({ note: `Opening ${target.app ?? new URL(target.url!).hostname}` })
+    void o.open(target).then(text => { if (!over.aborted) on.opened(text) }, (e: Error) => {
+      on.note('open failed', { why: e.message })
+      if (!over.aborted) return asKage()
+    })
+  }
+
+  return { state, hand, open }
+}
+
+function talker(o: Parts, over: AbortSignal, on: On) {
+  let current: { stop: AbortController; done: Promise<void> } | undefined
+  let said: string[] = []
+  let leaving = false
+  const { state, hand, open } = handing(o, over, on)
+  const known = new Map<number, string>()
 
   async function answer({ prompt, lines: sessions = [], tell, signal, heard }: Ask) {
     const lines: string[] = []
     let toldError = false
     said = lines
-    taskOpen = heard !== undefined
+    state.taskOpen = heard !== undefined
     if (o.brain.fresh()) known.clear()
     for await (const part of spokenParts(o.brain.think(`${timeLine(o.now?.() ?? new Date())}${sessionNews(sessions, known)}${prompt}`, signal))) {
       if (signal.aborted) return
@@ -50,9 +73,10 @@ function talker(o: Parts, over: AbortSignal) {
         if (error && !toldError) { toldError = true; tell({ error }) }
       } else if (heard === undefined) continue
       else if ('act' in part) { leaving = part.act === 'hangup'; tell({ act: part.act }) }
+      else if ('open' in part) await open(part.open, heard, tell)
       else await hand(part, heard, tell)
     }
-    taskOpen = false
+    state.taskOpen = false
     const { read, wrote } = o.brain.used()
     tell({ used: read + wrote })
   }
@@ -62,8 +86,8 @@ function talker(o: Parts, over: AbortSignal) {
     leaving: () => leaving,
     promptFor(heard: string, cut: string) {
       leaving = false
-      const prompt = `${taskNews}${cutNote(cut, said)}${taskOpen ? TASK_CUT_NOTE : ''}${heard}`
-      taskNews = ''
+      const prompt = `${state.taskNews}${cutNote(cut, said)}${state.taskOpen ? TASK_CUT_NOTE : ''}${heard}`
+      state.taskNews = ''
       return prompt
     },
     say(ask: Ask) {
@@ -77,8 +101,8 @@ function talker(o: Parts, over: AbortSignal) {
   }
 }
 
-export function talkLine(o: Parts) {
-  const over = new AbortController(), talk = talker(o, over.signal), box = newsBox(o.desk.news)
+export function talkLine(o: Parts, note = unlogged) {
+  const over = new AbortController(), box = newsBox(o.desk.news), talk = talker(o, over.signal, { opened: box.add, note })
   let hearing: Promise<unknown> | undefined
 
   async function wordsIn(clip: Buffer) {
@@ -107,6 +131,7 @@ export function talkLine(o: Parts) {
       if (signal.aborted || over.signal.aborted || talk.leaving()) return
       const got = box.take()
       if (!got) return
+      note('news', got)
       tell({ news: true })
       await talk.say({ prompt: newsPrompt(got.texts, got.cards, got), tell, signal }).catch((e: Error) => { box.notTold(); throw e })
     },
