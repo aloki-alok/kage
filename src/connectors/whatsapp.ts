@@ -9,7 +9,7 @@ import type { Inbox, Saved } from '../runtime/store.ts'
 import { findSecret, guardVerdict } from '../core/outbound.ts'
 import type { Job } from '../runtime/jobs.ts'
 import { ARM_MS, MAX_STAND_IN_REPLIES, bridgeAlert, decideWhatsApp, fromWaha, guardPrompt, historyLines, mayWriteIn, oneToOne, standInPrompt, waChatWords, waOutgoing, waTaskContent, whatsappSaid, type BridgeSeen, type WahaPayload, type WahaRow, type WaLine, ownerNote, ownerAnswer, waSentAt, waTooOld, withMedia } from '../core/whatsapp.ts'
-import { HANDED_OVER, handOvers } from './whatsapp-takeover.ts'
+import { HANDED_OVER, handOvers, ownerWords } from './whatsapp-takeover.ts'
 import { chatTurns } from '../core/whatsapp-turns.ts'
 import { ownerLines, ownerNotice } from '../core/messages.ts'
 import { oneLine } from '../core/text.ts'
@@ -35,14 +35,14 @@ type Failing = { times: number; said: boolean }
 type Options = { ownerSpoke?: (at: number) => void; ownerAnswer?: (a: { code: string; behavior: 'allow' | 'deny' }) => void; dir: string; name: string; owner: string; waha: Record<string, string>; whatsapp: { wahaUrl?: string | null; model?: string | null; hookHost?: string | null; hookPort?: number }; memory: string; inbox: Inbox; saved: Saved; onTask: (t: WaTask) => void; notify: (text: string) => Promise<boolean> }
 type Chats = {
   o: Options; url: string; model: string; room: string
-  hand: ReturnType<typeof handOvers>; busy: Map<string, boolean>; turns: ReturnType<typeof chatTurns>; failureTold: Map<string, number>; tagged: Map<string, { name?: string; ask: string }>
+  hand: ReturnType<typeof handOvers>; words: ReturnType<typeof ownerWords>; busy: Map<string, boolean>; turns: ReturnType<typeof chatTurns>; failureTold: Map<string, number>; tagged: Map<string, { name?: string; ask: string }>
 }
 
 export function startWhatsApp(o: Options) {
   const HMAC = o.waha.WHATSAPP_HOOK_HMAC_KEY
   if (!HMAC) throw new Error('secrets.json waha has no WHATSAPP_HOOK_HMAC_KEY: the webhook would have no secret')
   const tagged: Chats['tagged'] = new Map()
-  const ch: Chats = { o, url: wahaUrl(o.whatsapp.wahaUrl), model: o.whatsapp.model || DEFAULT_MODEL, room: emptyRoom(o.dir), hand: handOvers({ saved: o.saved, tell: o.notify, where: chat => chatWords({ tagged }, chat) }), busy: new Map(), failureTold: new Map(), tagged, turns: chatTurns({ maxMs: ARM_MS, now: Date.now, answer: (chat, askedMeanwhile) => answer(ch, chat, askedMeanwhile) }) }
+  const ch: Chats = { o, url: wahaUrl(o.whatsapp.wahaUrl), model: o.whatsapp.model || DEFAULT_MODEL, room: emptyRoom(o.dir), hand: handOvers({ saved: o.saved, tell: o.notify, where: chat => chatWords({ tagged }, chat) }), words: ownerWords(), busy: new Map(), failureTold: new Map(), tagged, turns: chatTurns({ maxMs: ARM_MS, now: Date.now, answer: (chat, askedMeanwhile) => answer(ch, chat, askedMeanwhile) }) }
   ch.hand.restarted(Number(o.saved.load(CAUGHT_UP_TO) ?? 0))
   mkdirSync(o.memory, { recursive: true, mode: 0o700 })
   const HOST = o.whatsapp.hookHost || '127.0.0.1'
@@ -50,10 +50,10 @@ export function startWhatsApp(o: Options) {
   const hook = listen(wahaHandler(HMAC, o.inbox, (p, source) => run(ch, p, source)), PORT, HOST)
   void hook.listening.then(() => log(`whatsapp on: listening on ${HOST}:${PORT}`), e => log('whatsapp could not listen', e))
   return {
-    send: (key: string, text: string) => sendForTask(ch, key.slice('wa:'.length), text),
+    send: (key: string, text: string, read: string[] = []) => sendForTask(ch, key.slice('wa:'.length), text, read),
     chatWords: (chat: string) => chatWords(ch, chat),
     takeOver: ch.hand.takeOver, stopAnswering: ch.hand.stop,
-    taskOver(chat: string, source: string, well: boolean) { ch.hand.taskOver(chat, source, well); ch.turns.over(chat, source) },
+    taskOver(chat: string, source: string, well: boolean) { ch.words.tagOver(chat, source); ch.hand.taskOver(chat, source, well); ch.turns.over(chat, source) },
     replay: async (source: string, payload: string) => run(ch, JSON.parse(payload) as WahaPayload, source, true),
     catchUp: () => catchUp(ch),
     close: hook.close,
@@ -174,11 +174,11 @@ async function send(ch: Chats, chat: string, text: string, stillAsked: () => boo
   return 'sent'
 }
 
-async function sendForTask(ch: Chats, chat: string, text: string) {
-  const done = ch.turns.sending(chat), written = ch.hand.ownerWrites(chat)
+async function sendForTask(ch: Chats, chat: string, text: string, read: string[]) {
+  const done = ch.turns.sending(chat), written = ch.words.writtenAtTag(chat, read)
   let result
-  try { result = await send(ch, chat, text, () => ch.hand.ownerWrites(chat) === written) } finally { done(result === 'sent') }
-  if (result === 'dropped') hold(ch, chat, 'you wrote there while I checked it', text)
+  try { result = await send(ch, chat, text, () => ch.words.written(chat) === written) } finally { done(result === 'sent') }
+  if (result === 'dropped') hold(ch, chat, 'you wrote there after you asked for it', text)
 }
 
 async function standIn(ch: Chats, chat: string) {
@@ -216,7 +216,7 @@ async function onEvent(ch: Chats, p: WahaPayload, replayed: boolean, source?: st
   const { o, hand } = ch
   const m = fromWaha(p)
   if (!m.chat) return
-  if (m.fromMe && !m.viaApi) hand.ownerWrote(m.chat)
+  const written = m.fromMe && !m.viaApi ? ch.words.wrote(m.chat) : 0
   const late = !replayed && waTooOld(p, Date.now())
   if (m.fromMe && !m.viaApi && !replayed && m.text) o.ownerSpoke?.(waSentAt(p, Date.now()))
   if (o.ownerAnswer && ownerAnswer(m, [m.chat, ...m.to ? [m.to] : []])) {
@@ -235,6 +235,7 @@ async function onEvent(ch: Chats, p: WahaPayload, replayed: boolean, source?: st
   if (action.kind === 'disarm') { hand.endAndTell(action.chat, `I sent ${MAX_STAND_IN_REPLIES} answers, which is my limit`); return }
   if (late) { if (action.kind === 'owner-task') keepForNotice(ch, [p]); return }
   if (action.kind === 'stand-in') { void standIn(ch, action.chat); return }
+  ch.words.tagBegan(action.chat, { source: source ?? '', written })
   if (action.oneToOne) hand.tagged(action.chat, action.text, source ?? '', !replayed)
   ch.turns.started(action.chat, source ?? '')
   void noteTagged(ch, action.chat, action.text)

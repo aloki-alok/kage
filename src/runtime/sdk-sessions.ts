@@ -47,13 +47,15 @@ export type Session = {
   ownerTools: boolean; ownerThread: boolean; connectors?: true; carry: SDKUserMessage[]; again: Task[]; held: Task[]; work: Work<Task>
 }
 
+const readBy = (s: Session) => [...s.work.waiting, ...s.turn.filter(x => !x.mid || x.read)].map(x => x.task)
+
 export type SdkOptions = {
   sdk: Sdk
   hub: () => Dispatcher<ToSession>
   tools: (key: string, send: (m: ChannelReply) => void, approve: (tool: string, description: string, input: Record<string, unknown>) => Promise<boolean>, turn: () => Task[]) => Kage
   hasTranscript: (id: string) => boolean; project?: string
   trustedNow?: (person: string) => boolean
-  toHub: (key: string, m: ChannelReply) => void
+  toHub: (key: string, m: ChannelReply, read: Task[]) => void
   ownerIds?: readonly string[]
   options: Options
   ownerMemory: string; ownMemory?: string; sharedTools?: readonly string[]
@@ -204,7 +206,7 @@ export function sdkSessions(o: SdkOptions) {
     start(key, id, first) {
       const s: Session = sessions.get(key) ?? {
         id, state: 'idle', last: 0, beat: 0, tools: new Set(), stopped: false, asks: new Map(), turn: [], carry: [], again: [], held: [], work: noWork(), ownerTools: key.startsWith('voice:') || (first?.type === 'task' && senderOf(first) === 'owner'), ownerThread: first?.type === 'task' && senderOf(first) === 'owner', ...first?.type === 'task' && senderOf(first) === 'trusted' && { connectors: true as const },
-        kage: o.tools(key, m => o.toHub(key, m), (tool, description, input) => ask(h, key, s, tool, description, input, new AbortController().signal).then(r => r.behavior === 'allow'), () => s.turn.map(x => x.task)),
+        kage: o.tools(key, m => o.toHub(key, m, readBy(s)), (tool, description, input) => ask(h, key, s, tool, description, input, new AbortController().signal).then(r => r.behavior === 'allow'), () => s.turn.map(x => x.task)),
       }
       Object.assign(s, { id, stopped: false })
       if (first?.type === 'task') keepOwn(s, first)

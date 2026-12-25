@@ -59,15 +59,15 @@ function chat(store = new Map<string, unknown>()) {
   })
   after(() => w.close())
   let id = 0
-  const says = async (fromMe: boolean, body: string) => {
-    const event = JSON.stringify({ event: 'message.any', payload: { id: `m${++id}`, from: FRIEND, fromMe, body, timestamp: Math.floor(Date.now() / 1000) } })
+  const says = async (fromMe: boolean, body: string, from = FRIEND) => {
+    const event = JSON.stringify({ event: 'message.any', payload: { id: `m${++id}`, from, fromMe, body, timestamp: Math.floor(Date.now() / 1000) } })
     const post = () => new Promise<boolean>(done => request({ host: '127.0.0.1', port: hookPort, path: '/waha', method: 'POST', headers: { 'x-webhook-hmac': createHmac('sha512', 'test-hmac').update(event).digest('hex') } }, r => { r.resume(); r.on('end', () => done(true)) }).on('error', () => done(false)).end(event))
     for (let tries = 0; !(await post()) && tries < 50; tries++) await new Promise(r => setTimeout(r, 20))
     await new Promise(r => setTimeout(r, 50))
   }
   const file = (name: string) => join(dir, name)
   return {
-    sent, told, tasks, world, w, ownerSays: (body: string) => says(true, body), friendSays: (body: string) => says(false, body),
+    sent, told, tasks, world, w, ownerSays: (body: string, where?: string) => says(true, body, where), friendSays: (body: string) => says(false, body),
     set: (name: string) => writeFileSync(file(name), ''), unset: (name: string) => rmSync(file(name), { force: true }), has: (name: string) => existsSync(file(name)),
     store, asked: (who: 'guard' | 'stand-in') => existsSync(file(`${who}-asked`)) ? readFileSync(file(`${who}-asked`), 'utf8') : '',
     endTask: () => w.taskOver(FRIEND, tasks.at(-1)!.source ?? '', true), dieTask: () => w.taskOver(FRIEND, tasks.at(-1)!.source ?? '', false),
@@ -386,6 +386,36 @@ test('a reply of a task does not go out when the owner typed or tagged in that c
     assert.deepEqual(c.sent, [], words)
     assert.match(c.told[0]!, /Held .*you wrote there.*[^]*friday works/)
   }
+})
+
+test('a reply of a task does not go out when the owner typed in that chat before the task sent it, in a group too', async () => {
+  for (const where of [FRIEND, '15550000004@g.us']) {
+    const c = chat()
+    await c.ownerSays('@kage tell him friday works', where)
+    await c.ownerSays('never mind, I told him', where)
+    await c.w.send(`wa:${where}`, 'friday works', [c.tasks[0]!.source!])
+    assert.deepEqual(c.sent, [], where)
+    assert.match(c.told[0]!, /Held .*you wrote there.*[^]*friday works/)
+  }
+})
+
+test('a reply counts from the latest tag its task has read: a later tag it has not read holds it, one it has read does not', async () => {
+  for (const [readIt, goesOut] of [[true, true], [false, false], [undefined, false]] as const) {
+    const c = chat()
+    await c.ownerSays('@kage tell him friday works')
+    await c.ownerSays('@kage and that I bring the car')
+    const [first, second] = c.tasks.map(t => t.source!)
+    await c.w.send(`wa:${FRIEND}`, 'friday works', readIt === undefined ? [] : readIt ? [first!, second!] : [first!])
+    assert.deepEqual(c.sent, goesOut ? ['friday works'] : [], `read the second: ${readIt}`)
+    assert.equal(c.told.length, goesOut ? 0 : 1)
+  }
+})
+
+test('a reply for a tag from before a restart is held when the owner wrote there since', async () => {
+  const c = chat()
+  await c.ownerSays('never mind, I told him')
+  await c.w.send(`wa:${FRIEND}`, 'friday works', ['wa:from-before'])
+  assert.deepEqual([c.sent, c.told.length], [[], 1])
 })
 
 test('a restart ends a hand-over, and the owner is told once, by the name of the chat', async () => {

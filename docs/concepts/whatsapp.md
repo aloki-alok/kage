@@ -30,7 +30,7 @@ The stand-in reads only its dedicated notes and recent chat history. It has no M
 
 The hand-over ends when you type in that chat yourself, when a tag there has the word "stop" in it, or when the hour ends. Any other tag pauses the stand-in until its task is done, and keeps what you asked before: the stand-in and the guard read every ask since the hand-over. Kage also ends the hand-over, and tells you, when a task you gave it there does not finish, when it restarts, and after 30 answers. It never takes the chat over again by itself.
 
-If you type or tag in a chat while Kage checks a reply for it, that reply does not go out, and you get its text. If someone writes there while a reply goes out, the stand-in answers them. When the chat is not handed over, Kage tells you instead.
+If you type or tag in a chat after you asked for a reply there, that reply does not go out, and you get its text. A later tag does not hold the reply when its task has read that tag too. If someone writes there while a reply goes out, the stand-in answers them. When the chat is not handed over, Kage tells you instead.
 
 Every outgoing message passes a secret check and a guard. Unsafe text is held and sent to the owner's Slack DM.
 

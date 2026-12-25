@@ -48,7 +48,7 @@ function setup(o: { profile?: true; saved?: Record<string, string>; transcript?:
   const backs: string[] = []
   const silent: (string | undefined)[] = [], noReply: ([string[], string] | undefined)[] = []
   const posts: string[] = []
-  const steps: string[] = []
+  const steps: string[] = [], replies: [string, string[]][] = []
   const slack = {
     chat: { postMessage: async (a: { channel: string; text: string }) => {
       if (o.dmFails) throw new Error('slack down')
@@ -70,7 +70,7 @@ function setup(o: { profile?: true; saved?: Record<string, string>; transcript?:
       ...o.manager && { kagelets: { list: () => '', manage: async (a, ask) => `yes: ${await ask!({ kagelet: a.name, tools: 'mcp__gmail__send', job: 'Mail the count.' })}` } } }),
     hasTranscript: () => o.transcript ?? false,
     ...o.trustedPeople && { trustedNow: (id: string) => o.trustedPeople!.ids.includes(id) },
-    toHub: () => {}, ownerIds: ['UOWNER', 'DBOT'],
+    toHub: (_key, m, read) => { replies.push([m.text, read.map(t => t.content)]) }, ownerIds: ['UOWNER', 'DBOT'],
     options: { cwd: '/home', settingSources: ['user', 'project', 'local'] },
     ...o.lean && { lean: () => o.lean },
     grantOf: key => o.grants?.[key],
@@ -107,7 +107,7 @@ function setup(o: { profile?: true; saved?: Record<string, string>; transcript?:
     origin: { channel: o.channel ?? 'C1', ts: '5.5' },
   })
   const idOf = (text: string) => cardAt(openLedgers(dir).text('posted'), 'DBOT', `9.${posts.lastIndexOf(text) + 1}`)!
-  return { backs, answers, sdk, posts, d, s, task, idOf, approvals, live, results, tokens, blocks, drops, turns, ended, cuts, lost, silent, noReply, call, servers, tools, keysDropped, steps }
+  return { backs, answers, sdk, posts, d, s, task, idOf, approvals, live, results, tokens, blocks, drops, turns, ended, cuts, lost, silent, noReply, call, servers, tools, keysDropped, steps, replies }
 }
 
 async function kageTools(run: { options: any }) {
@@ -363,6 +363,22 @@ describe('Kage sessions on the Agent SDK', () => {
     await tick()
     assert.deepEqual(t.turns.map(x => [x[1], x[3]]), [[['Task from Sam: one'], true], [['Task from Sam: two'], true]])
     t.s.runner.stop('C1:5.5')
+  })
+  test('a reply to an outside chat goes to the hub with the tasks Claude has read, not with one still in the queue', async () => {
+    const t = setup(), key = 'wa:15550000002@c.us', reply = { channel: 'whatsapp', thread_ts: '15550000002@c.us', text: 'friday works' }
+    const tag = (content: string) => { const x = t.task({ content, channel: 'whatsapp' }); x.meta.thread_ts = '15550000002@c.us'; return x }
+    t.d.task(key, tag('one'), 0)
+    await tick()
+    const run = t.sdk.runs[0]!
+    run.emit({ type: 'system', subtype: 'session_state_changed', state: 'running' })
+    t.d.task(key, tag('two'), 1)
+    await tick()
+    await t.call('reply', reply)
+    run.emit({ type: 'command_lifecycle', command_uuid: run.uuids[1], state: 'completed' })
+    await tick()
+    await t.call('reply', reply)
+    assert.deepEqual(t.replies, [['friday works', ['one']], ['friday works', ['one', 'two']]])
+    t.s.runner.stop(key)
   })
   test("the owner's message sent between a teammate turn's result and idle waits for idle, then runs with the owner's tools (#644)", async () => {
     const t = setup({ browser: true, transcript: true, restartMs: 60_000 })
