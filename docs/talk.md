@@ -45,7 +45,7 @@ These voices need a Linux computer with an NVIDIA graphics card and about 3 GB o
    ```sh
    printf '#!/usr/bin/env bash\nexec v/bin/python "$@"\n' > start && chmod +x start
    ```
-3. In the app, open **Settings > Voice**, type the computer's ssh name under **Voice computer** and pick a voice. Aiden and Ryan are made for English, and the others have an accent in it. **Check** tells you whether Kage can reach it and finds the voice there.
+3. In the app, open **Settings > Voice > More options**, type the computer's ssh name under **Voice computer** and pick a voice. Aiden and Ryan are made for English, and the others have an accent in it. **Check** tells you whether Kage can reach it and finds the voice there.
 
 The first start downloads the voice model and may take longer than the 90 seconds Kage waits. If it does, start the talk again. Kage frees the graphics card 10 minutes after your last talk. Change that under **More options**.
 
