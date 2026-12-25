@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createOutbox, stillPending, stillWaiting } from '../outbox.ts';
+import { createOutbox, stillPending, stillWaiting, type Ask } from '../outbox.ts';
 import type { UploadRead } from '../../hub-client/upload.ts';
 
 const photo = () => new File(['pixels'], 'photo.jpg', { type: 'image/jpeg' });
@@ -242,33 +242,65 @@ test('the same words are a new message once the box was cleared, or ten minutes 
   assert.deepEqual(ids.map(id => ids.indexOf(id)), [0, 1, 2, 2, 4]);
 });
 
-async function sentAll(box: ReturnType<typeof setup>['box'], ...texts: string[]) {
-  for (const text of texts) { box.write('a', text); await box.send('a', context) }
-  return (...since: string[]) => stillWaiting(box.of('a'), { session: 's1', texts: ['old one', 'old two', ...since] }).map(m => m.text)
+const old = [{ at: 1, text: 'ok' }, { at: 2, text: 'old two' }]
+const chat = (...since: string[]) => [...old, ...since.map((text, i) => ({ at: 3 + i, text }))]
+const seenIn = (box: ReturnType<typeof setup>['box'], asks: Ask[]) => stillWaiting(box.of('a'), { session: 's1', asks }).map(m => m.text)
+async function sentAll(box: ReturnType<typeof setup>['box'], texts: string[], asks = old) {
+  for (const text of texts) { box.write('a', text); await box.send('a', { asks, asked: asks.at(-1)?.at ?? 0, session: 's1' }) }
 }
 
 test('messages sent one after another while Kage is busy all stay on screen, in order, each until the chat shows it', async () => {
   const { box } = setup()
-  const seen = await sentAll(box, 'first', 'second')
-  assert.deepEqual(seen(), ['first', 'second'])
-  assert.deepEqual(seen('first'), ['second'])
-  box.write('a', 'third')
-  await box.send('a', { asked: 3, session: 's1' })
-  assert.deepEqual(seen('first'), ['second', 'third'])
-  assert.deepEqual(seen('first', 'second'), ['third'])
-  assert.deepEqual(seen('first', 'second', 'third'), [])
+  await sentAll(box, ['first', 'second'])
+  assert.deepEqual(seenIn(box, chat()), ['first', 'second'])
+  assert.deepEqual(seenIn(box, chat('first')), ['second'])
+  await sentAll(box, ['third'], chat('first'))
+  assert.deepEqual([box.of('a').earlier?.length, seenIn(box, chat('first'))], [1, ['second', 'third']])
+  assert.deepEqual(seenIn(box, chat('first', 'second')), ['third'])
+  assert.deepEqual(seenIn(box, chat('first', 'second', 'third')), [])
 })
 
 test('messages the chat shows as one leave together, and a short word inside another message is not taken for it', async () => {
-  const seen = await sentAll(setup().box, 'first', 'second', 'ok')
-  assert.deepEqual(seen('first\nsecond'), ['ok'])
-  assert.deepEqual(seen('first\nsecond', 'ok'), [])
-  assert.deepEqual(seen('look here'), ['second', 'ok'])
+  const { box } = setup()
+  await sentAll(box, ['first', 'second', 'ok'])
+  assert.deepEqual(seenIn(box, chat('first\nsecond')), ['ok'])
+  assert.deepEqual(seenIn(box, chat('first\nsecond', 'ok')), [])
+  assert.deepEqual(seenIn(box, chat('look here')), ['second', 'ok'])
 })
 
-test('a send that fails takes only its own message off the screen', async () => {
+test('the same words sent twice wait twice, also once more is sent after the first is read', async () => {
+  const { box } = setup()
+  await sentAll(box, ['ok', 'ok'])
+  assert.deepEqual(seenIn(box, chat('ok')), ['ok'])
+  await sentAll(box, ['and this'], chat('ok'))
+  assert.deepEqual(seenIn(box, chat('ok')), ['ok', 'and this'])
+  assert.deepEqual(seenIn(box, chat('ok', 'ok')), ['and this'])
+})
+
+test('loading older messages, or fewer, does not change what waits', async () => {
+  const { box } = setup()
+  await sentAll(box, ['first', 'second'])
+  const older = Array.from({ length: 9 }, (_, i) => ({ at: i / 10, text: `older ${i}` }))
+  assert.deepEqual(seenIn(box, [...older, ...chat('first')]), ['second'])
+  assert.deepEqual(seenIn(box, chat('first', 'second').slice(-2)), [])
+})
+
+test('sending only a photo leaves the messages that wait', async () => {
+  const { box, uploads } = setup()
+  await sentAll(box, ['first', 'second'])
+  box.addFiles('a', [photo()])
+  const sending = box.send('a', { asks: old, asked: 2, session: 's1' })
+  uploads[0]?.({ ref: 'r1' })
+  await sending
+  assert.deepEqual(seenIn(box, old), ['first', 'second'])
+})
+
+test('the messages that wait stay while the newest is still going out, and a failed one takes only itself off', async () => {
   const { box } = setup({ replies: [{ ok: true }, { ok: true }, { ok: false, why: 'Not running.' }] })
-  const seen = await sentAll(box, 'first', 'second', 'third')
-  assert.deepEqual(seen(), ['first', 'second'])
+  await sentAll(box, ['first', 'second'])
+  const third = sentAll(box, ['third'])
+  assert.deepEqual(seenIn(box, old), ['first', 'second', 'third'])
+  await third
+  assert.deepEqual(seenIn(box, old), ['first', 'second'])
   assert.equal(box.of('a').draft, 'third')
 })
