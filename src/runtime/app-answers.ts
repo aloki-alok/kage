@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { readFile, realpath, stat } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { join, sep } from 'node:path'
+import { whyNotSaved } from '../core/app-settings.ts'
 import { APP_BRIDGE_MARK, UPLOAD_MOST_BYTES, contentType, type AppAction, type AppQuestion, type AppRoute, type OAuthReply } from '../core/app-contract.ts'
 import { filesFolderName } from '../core/conversations.ts'
 import { readBody } from '../connectors/webhook.ts'
@@ -135,7 +136,8 @@ function asOwner({ json, sock, ownerKey, redirect, files, limits }: Answering, f
     const body = await readBody(req, ACTION_BYTES)
     if (!body) return json(res, 413, { error: 'that request is too large' })
     if (!front.signedIn(req)) return signedOut(req, res)
-    const { action } = route, fields = front.fields(route, parsedJson(body.toString('utf8')))
+    const { action } = route, given = parsedJson(body.toString('utf8')), fields = front.fields(route, given), refused = fields ? undefined : whyNotSaved(action, given)
+    if (refused) return json(res, 400, { refused })
     if (!fields) return front.deny(req, res, 400, `that is not a valid ${action}`)
     return ask(json, res, sock, { type: action, ...fields, ...action === 'connect' && { redirect: redirect() }, via: 'app', ownerKey }, undefined, true)
   }

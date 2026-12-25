@@ -67,3 +67,11 @@ test('whatsapp-link from the app reaches the hub as the owner and returns its an
   assert.equal((await post(port, 'whatsapp-link', {}, { cookie, origin: 'https://evil.example.test' })).status, 403)
   assert.equal(hub.asked.length, asked)
 })
+
+test('a setting with a bad value comes back with its reason, and never reaches the hub', async t => {
+  const { port, hub, signIn } = await setup(t)
+  const r = await post(port, 'settings-save', { talkPerHour: 0 }, { cookie: await signIn(), origin: `http://127.0.0.1:${port}` })
+  assert.equal(r.status, 400)
+  assert.deepEqual(await r.json(), { refused: 'Hourly limit is a whole number from 1 to 5000' })
+  assert.deepEqual(hub.asked, [])
+})
