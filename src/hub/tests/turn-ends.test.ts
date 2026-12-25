@@ -16,7 +16,7 @@ function hub(posted = '', stoppers: string[] = []) {
   const noted: string[] = []
   const woken: [string, Task][] = [], over: string[] = []
   const ends = turnEnds({
-    over: t => { over.push(t.origin.ts) }, where: t => t.meta.channel === 'whatsapp' ? 'the WhatsApp chat "Sam"' : 'the email "Invoice" from kim@example.com',
+    over: t => { over.push(t.origin.ts) }, where: t => ({ whatsapp: 'the WhatsApp chat "Sam"', email: 'the email "Invoice" from kim@example.com' })[t.meta.channel] ?? t.meta.place,
     note: (t, text) => noted.push(`${t.meta.thread_ts} ${t.origin.ts} ${text}`),
     mayStop: (by, key) => stoppers.includes(`${by} ${key}`),
     jobRan: (id, ok) => ran.push(`${id} ${ok}`),
@@ -100,7 +100,14 @@ test('a cut turn from outside Slack reaches the owner, and a scheduled run says 
   h.ends.cut([task('6.000', {}, 'whatsapp'), task('', { scheduled: true, job: 'abc' })], 'failed')
   assert.deepEqual([h.marks, h.said], [[], []])
   assert.equal(h.told.length, 1)
-  assert.match(h.told[0]!, /^#ops: I did not finish this/)
+  assert.match(h.told[0]!, /^the WhatsApp chat "Sam": I did not finish this/)
+})
+
+test('a quiet turn outside Slack names the chat to the owner', () => {
+  const h = hub()
+  h.ends.quiet([task('6.000', {}, 'whatsapp')], 45 * 60_000, 'whatsapp:x')
+  assert.match(h.told[0]!, /the WhatsApp chat "Sam"/)
+  assert.doesNotMatch(h.told[0]!, /#ops/)
 })
 
 const row = (ts: string, o: Partial<Task> = {}, at = 1000, sent = true) => ({ key: `C0TEST1:${ts}`, at, ...sent && { sent: true as const }, task: task(ts, { content: '', ...o }) })

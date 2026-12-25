@@ -49,7 +49,7 @@ export function turnEnds(o: Options) {
     if (!line || told.has(thread)) return
     told.add(thread)
     if (answersInThread(t)) o.say(t, line)
-    else o.tellOwner(ownerLines.turnUnfinished(t.meta.place, line))
+    else o.tellOwner(ownerLines.turnUnfinished(o.where(t), line))
   }
   const jobs = (tasks: Task[], ok: boolean) => { for (const t of tasks) if (t.job) o.jobRan(t.job, ok) }
   const cut = (tasks: Task[], why: Cut, cause?: RunnerCause) => {
@@ -57,7 +57,7 @@ export function turnEnds(o: Options) {
     tasks.forEach(t => o.over(t))
     if (why !== 'stopped') {
       jobs(tasks, false)
-      for (const t of tasks) if (t.once && t.job) o.tellOwner(ownerLines.onceCut(t.job, t.meta.place))
+      for (const t of tasks) if (t.once && t.job) o.tellOwner(ownerLines.onceCut(t.job, o.where(t)))
     }
     for (const t of tasks) if (lostInApp(t, why)) o.tellOwner(ownerLines.turnUnfinished(t.meta.place, cutLine(why, false, cause)!))
     for (const t of tasks.filter(asked)) {
@@ -73,7 +73,7 @@ export function turnEnds(o: Options) {
         const theirs = group.filter(t => senderOf(t) !== 'owner'), t = theirs[0] ?? group[0]!
         const inThread = asked(t) && answersInThread(t) && !t.asOwner
         if (inThread) o.note(t, quietLine(ms, theirs.every(mayEnd)))
-        if (theirs.length || !inThread) o.tellOwner(ownerLines.turnQuiet(t.meta.place, quietSpan(ms), inThread))
+        if (theirs.length || !inThread) o.tellOwner(ownerLines.turnQuiet(o.where(t), quietSpan(ms), inThread))
       }
     },
     restarted(rows: OpenTurn[], now: number, to: Resume) {

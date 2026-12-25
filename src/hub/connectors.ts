@@ -51,7 +51,7 @@ export function startConnectors(o: Options) {
   const email = connectEmail({
     mail: { ...conn.email, teammateEmails: o.emails, accessKeyId: secrets.aws?.accessKeyId, secretAccessKey: secrets.aws?.secretAccessKey }, saved: store, name: NAME, nameOf: slack.nameOf, deliver, inbox, dir: DIR,
     notify: text => void o.say(text),
-    failed: task => void o.say(startFailedNote(task.meta.place, d.lastStartError())),
+    failed: task => void o.say(startFailedNote(whereOf(task), d.lastStartError())),
   })
   const voice = connectVoice({
     voice: { ...conn.voice, token: secrets.voiceToken }, name: NAME, deliver,
@@ -74,11 +74,11 @@ export function startConnectors(o: Options) {
     voice: (key: string, text: string) => { if (!meeting?.say(key, text) && voice?.reply(key, text) === false) void o.say(ownerLines.callOver(text)) },
     wa: (key: string, text: string) => void whatsapp?.send(key, text).catch(e => {
       log('whatsapp send failed in', logRef(key), e)
-      void o.say(ownerLines.whatsappSendFailed(placeOf(key), e))
+      void o.say(ownerLines.whatsappSendFailed(whatsapp?.chatWords(key.slice('wa:'.length)) ?? placeOf(key), e))
     }),
     mail: (key: string, text: string) => void email?.send(key, text).catch(e => {
       log('mail reply failed', logRef(key), e)
-      void o.say(ownerLines.emailReplyFailed(placeOf(key), e))
+      void o.say(ownerLines.emailReplyFailed(email?.threadWords(key) ?? placeOf(key), e))
     }),
     sms: (key: string, text: string) => void sms?.connector.reply(key, text),
     gh: (key: string, text: string) => void github?.comment(key, text),

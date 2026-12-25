@@ -3,6 +3,9 @@ import assert from 'node:assert/strict'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { SQSClient } from '@aws-sdk/client-sqs'
+import { SESv2Client } from '@aws-sdk/client-sesv2'
+import type { Task } from '../../core/task.ts'
 import { startConnectors } from '../connectors.ts'
 import { openLedgers } from '../../runtime/ledger.ts'
 import { openStore } from '../../runtime/store.ts'
@@ -73,4 +76,24 @@ test('an answer to a call that is over reaches the owner instead of vanishing', 
     c.replies.voice('voice:gone', 'The order ships Monday.')
     assert.deepEqual(said, ['A call ended before I could say this:\nThe order ships Monday.'])
   } finally { await c.voice?.close() }
+})
+
+test('a mail reply that could not go out names the mail to the owner, and a Slack thread keeps its own name', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'kage-conn-')), said: string[] = []
+  t.mock.method(SQSClient.prototype, 'send', () => new Promise(() => {}))
+  t.mock.method(SESv2Client.prototype, 'send', async () => { throw new Error('SES is down') })
+  const store = openStore(':memory:'), key = 'mail:<m1@example.com>'
+  store.save('mail-threads', { [key]: { mail: { from: 'owner@example.com', to: ['kage@example.com'], cc: [], references: [], messageId: '<m1@example.com>', subject: 'The report', text: '', dkim: [], verdicts: {} } } })
+  const slack = { ids: { botDm: 'DTEST1' }, replay: async () => '', nameOf: async () => 'x', ownerName: 'Owner', notifyOwner: async () => true } as unknown as Options['slack']
+  const d = { lastStartError: () => undefined, end: () => {}, hasFreeSlot: () => true } as unknown as Options['d']
+  const c = startConnectors({ hearsTaskEnds: true, secrets: { aws: { accessKeyId: 'test', secretAccessKey: 'test' } } as Options['secrets'], conn: { email: { queue: 'https://sqs.test.invalid/q', address: 'kage@example.com', ownerEmail: 'owner@example.com' } }, store, slack, bot: {} as Options['bot'], ping: async () => true, say: async x => { said.push(x); return true },
+    ownerAnswer: () => {}, NAME: 'Kage', CODE: dir, DIR: dir, d, inbox: { take: () => true, handled: () => {}, has: () => false }, emails: [],
+    deliver: () => 'sent', placeOf: () => 'email thread 5b56cce2', failed: () => {}, schedules: { add: () => {}, remove: () => {}, wake: () => {} } as unknown as Options['schedules'],
+    event: () => {}, ledgers: openLedgers(dir), tripwires: {}, posted: () => {}, cardOpen: () => false, off: () => false, appChat: () => ({ key: 'mac:x' }) })
+  c.replies.mail(key, 'hi')
+  for (let i = 0; i < 100 && !said.length; i++) await new Promise(r => setTimeout(r, 10))
+  assert.match(said[0]!, /the email "The report" from owner@example\.com: .*SES is down/)
+  const task = { meta: { channel: 'email', thread_ts: key, place: 'email thread 5b56cce2', permalink: '' } } as Task
+  assert.equal(c.whereOf(task), 'the email "The report" from owner@example.com')
+  assert.equal(c.whereOf({ ...task, meta: { ...task.meta, channel: 'C0TEST1', place: '#ops' } }), '#ops')
 })

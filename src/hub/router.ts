@@ -346,7 +346,7 @@ function failed(m: ToSession) {
   if (m.job) jobRan(store, m.job, false, Date.now())
   log('could not deliver to a session:', m.meta.place, m.origin.ts, `(attach: tmux attach -t ${NAME})`)
   if (!m.origin.ts) void owner.say(startFailedNote(m.meta.place, d.lastStartError(), true))
-  else if (!answersInThread(m)) void owner.say(startFailedNote(m.meta.place, d.lastStartError()))
+  else if (!answersInThread(m)) void owner.say(startFailedNote(whereOf(m), d.lastStartError()))
   else slack.failed(m)
 }
 
