@@ -43,7 +43,7 @@ summary + .row::before, :is(.row, .fold) + :is(.row, .fold)::before { content: '
   .row:not([data-short]) > .control:is(:has(> :is(input, textarea)), :has(> :not(button) + button)) { flex: 1 1 100%; justify-content: space-between; }
   .row:not([data-short]) > .control > :is(input, textarea) { width: 100%; }
 }
-@media (max-width: 520px) { .row[data-short] { column-gap: var(--s-2); } .row[data-short] > .left { flex-basis: 96px; } .row[data-short] > .control { margin-left: auto; } .row[data-short] input { width: 152px; } }
+@media (max-width: 520px) { .row[data-short] { column-gap: var(--s-1); } .row[data-short] > .left { flex-basis: 96px; } .row[data-short] > .control { margin-left: auto; } .row[data-short] input { width: 152px; } }
 .nav { width: 100%; flex-wrap: nowrap; text-align: left; color: var(--text); transition: background-color 150ms var(--ease); }
 .nav .left { flex-basis: 0; }
 .nav + .nav:has(.left > :first-child:not(.text))::before { left: calc(var(--in-lg) + 32px + var(--s-3)); }

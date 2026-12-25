@@ -27,7 +27,7 @@ const pick = (options: readonly OptionRow[], group: string, rare: boolean) => op
 function SpendingGroup({ options, onSaved }: Props) {
   const spend = useSpend(), limits = pick(options, 'limits', false);
   return (spend || limits.length > 0) && (
-    <FormGroup title="Spending">
+    <FormGroup title="Spending limits">
       {spend && <InfoRow label="Spent today" value={usd(spend.today)} />}
       <OptionRows options={limits} onSaved={onSaved} />
     </FormGroup>

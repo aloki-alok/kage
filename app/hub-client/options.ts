@@ -33,7 +33,7 @@ export const unitOf = (key: string) => UNITS.find(([ends]) => ends.test(key))?.[
 
 const EMPTY: Record<string, string> = { 'harness.cwd': 'Home folder', 'harness.jobModel': 'Usual model', 'connectors.voice.model': 'Same as chats', 'connectors.github.accounts': 'Only yours', 'connectors.sms.accountSid': 'AC…', 'connectors.browser.block': 'bank.example.com', 'report.redact': 'One a line' };
 
-const CHOICE_WORDS: Record<string, string> = { auto: 'Automatic', socket: 'Direct connection', http: 'Web address', telnyx: 'Telnyx', twilio: 'Twilio', teammates: 'Teammates only', true: 'Everyone', false: 'Nobody', haiku: 'Haiku', sonnet: 'Sonnet', opus: 'Opus', fable: 'Fable' };
+const CHOICE_WORDS: Record<string, string> = { auto: 'Automatic', socket: 'Direct connection', http: 'Web address', telnyx: 'Telnyx', twilio: 'Twilio', teammates: 'Teammates', true: 'Everyone', false: 'Nobody', haiku: 'Haiku', sonnet: 'Sonnet', opus: 'Opus', fable: 'Fable' };
 
 export type Choice = { value: string; label: string };
 const named = (value: string): Choice => ({ value, label: CHOICE_WORDS[value] ?? value });
