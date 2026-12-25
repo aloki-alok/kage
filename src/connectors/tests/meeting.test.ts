@@ -229,3 +229,24 @@ test('a question split across caption lines is asked once, whole, and its later 
     assert.equal(t.tasks.length, 2)
   } finally { t.m.close() }
 })
+
+test('while the bot is in one call, a join for another is refused with the reason, until that call ends or goes quiet for long', async () => {
+  const t = await setup(100, 300)
+  const A = 'https://meet.google.com/abc-defg-hij', B = 'https://meet.google.com/xyz-defg-hij'
+  try {
+    await t.bot('/meetbot/next?after=0')
+    assert.equal(t.m.join(A), '')
+    assert.equal(t.m.join(A), '')
+    assert.match(t.m.join(B), /in another call/)
+    assert.equal((await t.bot('/meetbot/ended', { method: 'POST', body: JSON.stringify({ call: 'abc-defg-hij' }) })).ok, true)
+    assert.equal(t.m.join(B), '')
+    t.later(9 * 60_000)
+    await t.bot('/meetbot/segments', { method: 'POST', body: JSON.stringify({ call: 'xyz-defg-hij', segments: [{ speaker: 'Jane', text: 'Still here.' }] }) })
+    t.later(9 * 60_000)
+    await t.bot('/meetbot/next?after=0')
+    assert.match(t.m.join(A), /in another call/)
+    t.later(11 * 60_000)
+    await t.bot('/meetbot/next?after=0')
+    assert.equal(t.m.join(A), '')
+  } finally { t.m.close() }
+})

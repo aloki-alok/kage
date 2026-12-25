@@ -15,6 +15,7 @@ import { ownerLines } from '../core/messages.ts'
 const MAX_BODY = 5_000_000
 const CMD_MS = 5 * 60_000
 const RECENT = 40, LOST_MS = 120_000
+const IN_CALL_MS = 10 * 60_000
 
 type Options = {
   startError?: () => string | undefined
@@ -42,7 +43,7 @@ export function connectMeeting(o: Options) {
   const now = o.now ?? Date.now
   const run = transcripts(o, now)
   const q = botQueue(o, now)
-  const calls = liveCalls(o, now, q.queue)
+  const calls = liveCalls(o, now, q)
   const { listening, close: closeServer } = listen((req, res) => {
     if (!bearerOk(req.headers.authorization, o.token)) { res.writeHead(401).end(); return }
     if (req.url?.startsWith('/meetbot/')) { botRoute(req, res, q, calls); return }
@@ -110,6 +111,9 @@ function botQueue(o: Options, now: () => number) {
   let seq = now()
   let waiter: { res: ServerResponse; after: number; timer: NodeJS.Timeout } | undefined
   let lastPoll = -Infinity
+  let inCall: { call: string; at: number } | undefined
+  const seen = (call: string) => { inCall = { call, at: now() } }
+  const left = (call: string) => { if (inCall?.call === call) inCall = undefined }
   const newer = (after: number) => cmds.filter(c => c.seq > after && now() - c.at < CMD_MS)
   const answer = () => {
     if (!waiter) return
@@ -128,6 +132,9 @@ function botQueue(o: Options, now: () => number) {
     const url = meetLink(link)
     if (!url) return 'not a Google Meet link (https://meet.google.com/abc-defg-hij)'
     if (!waiter && now() - lastPoll >= staleMs) return 'the meeting bot is not connected: start it on its machine and check it can reach this hub'
+    const call = url.split('/').at(-1)!
+    if (inCall && inCall.call !== call && now() - inCall.at < IN_CALL_MS) return 'the meeting bot is in another call, and it can be in only one. Ask again when that call has ended, or remove it from that call first'
+    seen(call)
     queue({ op: 'join', link: url })
     return ''
   }
@@ -139,14 +146,15 @@ function botQueue(o: Options, now: () => number) {
     answer()
   }
   const close = () => { if (waiter) { clearTimeout(waiter.timer); waiter.res.writeHead(204).end(); waiter = undefined } }
-  return { queue, join, poll, close }
+  return { queue, join, poll, seen, left, close }
 }
 
-function liveCalls(o: Options, now: () => number, queue: (c: Command) => void) {
+function liveCalls(o: Options, now: () => number, { queue, seen, left }: Queue) {
   const askWaitMs = o.askWaitMs ?? 2000
   const live = new Map<string, Live>()
   const asks = hourCap(o.perHour * 6)
   function heard(call: string, lines: Line[]) {
+    seen(call)
     const c = live.get(call) ?? { recent: [], asked: 0, said: [] }
     live.set(call, c)
     for (const l of lines) {
@@ -184,6 +192,7 @@ function liveCalls(o: Options, now: () => number, queue: (c: Command) => void) {
     return true
   }
   function ended(call: string) {
+    left(call)
     clearTimeout(live.get(call)?.pending?.timer)
     live.delete(call)
     o.end?.(meetKey(call))
