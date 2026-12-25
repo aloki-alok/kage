@@ -37,7 +37,7 @@ const VIA: Record<'sdk' | 'panes', string> = { sdk: 'Agent SDK, with the Kage pl
 
 export function runnerState(runner: Runner, now: number): { mark: MarkKind; state: string; line: string } {
   switch (runner.state) {
-    case 'unknown': return { mark: 'pause', state: 'Not known', line: 'This Kage does not report runs yet. Press Update below.' };
+    case 'unknown': return { mark: 'pause', state: 'Not known', line: 'This Kage does not report runs yet.' };
     case 'unchecked': return { mark: 'idle', state: 'Not checked yet', line: '' };
     case 'ready': return { mark: 'done', state: 'Working', line: `Last answered ${sinceLabel(runner.at, now)}.` };
     case 'failing': return { mark: 'failed', state: 'Not working', line: `${runner.fix} Failing since ${sinceLabel(runner.since, now)}.` };
@@ -103,7 +103,7 @@ function ChannelGroup({ view, change, saving }: { view: SettingsView; change: Ch
   const awayUntil = view.away.until ? new Date(view.away.until).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' }) : '';
   return (
     <FormGroup>
-      <FormRow label="Questions go to" description={[slackOff, waiting].filter(Boolean).join(' ')}>
+      <FormRow short label="Questions go to" description={[slackOff, waiting].filter(Boolean).join(' ')}>
         <Segmented label="Questions go to" options={CHANNELS} value={view.channel} disabled={saving} onChange={(channel: Channel) => void change({ channel }, v => ({ ...v, channel }))} />
       </FormRow>
       <FormRow label="Notifications">
@@ -155,9 +155,11 @@ function ClaudeGroup({ view, runner, checking, onCheck, onSaved }: CodeProps) {
   const trouble = signedOut || runner.state === 'failing';
   return (
     <FormGroup title="Claude Code">
-      <FormRow lead={mark === 'idle' ? undefined : <Mark kind={mark} />} label={state} description={line} tone={trouble ? 'trouble' : undefined}>
-        <Button size="small" busy={checking} onClick={onCheck}>Check again</Button>
-      </FormRow>
+      {runner.state === 'unknown' && !loggedOut ? <RunRow run="update" label={state} description={line} action="Update" onDone={() => { onSaved(); onCheck(); }} /> : (
+        <FormRow lead={mark === 'idle' ? undefined : <Mark kind={mark} />} label={state} description={line} tone={trouble ? 'trouble' : undefined}>
+          <Button size="small" busy={checking} onClick={onCheck}>Check again</Button>
+        </FormRow>
+      )}
       {canSignIn && <RunRow run="claude-sign-in" label="Claude sign-in" description="Opens your browser" action="Sign in to Claude" onDone={() => { onSaved(); onCheck(); }} />}
       {spend && <InfoRow label="Spent today" value={usd(spend.today)} />}
     </FormGroup>

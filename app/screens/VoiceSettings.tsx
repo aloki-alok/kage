@@ -66,7 +66,7 @@ function ExtraRow({ extra, talk, change, saving }: { extra: Extra; talk: TalkSet
     change(extra.save(next), { [field]: numeric ? Number(next) : next || TALK_DEFAULTS[field] });
   };
   return (
-    <FormRow label={label}>
+    <FormRow label={label} short={numeric}>
       <TextField disabled={saving} label={unit ? `${label}, ${unit}` : label} placeholder={String(TALK_DEFAULTS[field])} value={typed ?? String(talk[field])} maxLength={200} inputMode={numeric ? 'numeric' : 'text'} autoCapitalize="none" autoCorrect="off" spellCheck={false} onChange={e => setTyped(e.target.value)} onBlur={save} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
       {unit && <span aria-hidden="true">{unit}</span>}
     </FormRow>
@@ -91,7 +91,7 @@ export function VoiceGroup({ view, change, saving, used }: Props & { used?: numb
       {talk.on && <>
         <FormRow label="Speaking speed"><PaceChoice /></FormRow>
         <FormRow label="Voice" description={!talk.host && 'Others need a voice computer'} flush below={<VoiceChoice talk={talk} change={set} saving={saving} />} />
-        <FormRow label="Language" description={talk.language === 'hi_IN' && 'Hindi uses the Mac voice'}><LanguageChoice talk={talk} change={set} /></FormRow>
+        <FormRow short label="Language" description={talk.language === 'hi_IN' && 'Hindi uses the Mac voice'}><LanguageChoice talk={talk} change={set} /></FormRow>
         <FoldRow label="More options">
           <FormRow label="Sound effects"><SoundEffects /></FormRow>
           {!throughDoor && <>

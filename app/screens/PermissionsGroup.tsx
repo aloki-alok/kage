@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Permission } from '../../src/core/app-contract.ts';
 import { Button } from '../design/Button.tsx';
-import { FoldRow, FormGroup, FormRow } from '../design/Form.tsx';
+import { FoldRow, FormGroup, FormRow, MoreRow } from '../design/Form.tsx';
 import { act } from '../hub-client/chat.ts';
 import { askerName, fetchPeople } from '../hub-client/details.ts';
 import { fetchPermissions, shortGrant, type Permissions } from '../hub-client/permissions.ts';
@@ -55,7 +55,7 @@ export function PermissionsGroup() {
       {read?.kind === 'failed' && <FormRow label={read.why}><Button size="small" onClick={() => void load()}>Try again</Button></FormRow>}
       {read?.kind === 'rows' && !rows.length && <FormRow label="Nothing yet" />}
       {(all ? given : given.slice(0, SHOWN)).map(line)}
-      {!all && given.length > SHOWN && <FormRow label={`${given.length - SHOWN} more`}><Button size="small" onClick={() => setAll(true)}>Show all</Button></FormRow>}
+      {!all && given.length > SHOWN && <MoreRow label={`Show all ${given.length}`} onSelect={() => setAll(true)} />}
       {filed.length > 0 && <FoldRow label={`${filed.length} set in files`}>{filed.map(line)}</FoldRow>}
     </FormGroup>
   );

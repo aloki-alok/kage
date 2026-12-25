@@ -20,7 +20,7 @@ function read(got: Got): Permissions {
 
 export const fetchPermissions = async (): Promise<Permissions> => read(await getJson('/api/permissions'));
 export function shortGrant(what: string, name?: string): string {
-  if (name && /^(Can ask|Owns) /.test(what)) return `${name} ${what[0]!.toLowerCase()}${what.slice(1)}`;
+  if (/^(Can ask|Owns) /.test(what)) return `${name ?? 'Someone'} ${what[0]!.toLowerCase()}${what.slice(1)}`;
   if (name && what === 'Trusted teammate') return `${what}: ${name}`;
-  return what.replace(/,? without asking$/, '');
+  return what.replace(/any built-in tool, the shell included,/, 'every tool').replace(/ without asking$/, '');
 }

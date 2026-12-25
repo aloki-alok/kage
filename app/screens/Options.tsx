@@ -70,7 +70,7 @@ function MadeToken({ token }: { token: string }) {
 function OptionRowView({ option, onSaved }: RowProps) {
   const { busy, note, save } = useSave(option, onSaved);
   const said = note && <div className={note.bad ? styles.bad : styles.said} role={note.bad ? 'alert' : 'status'}>{note.text}{note.made && <MadeToken token={note.made} />}</div>;
-  return <FormRow label={option.label} description={option.hint} below={said}><Control option={option} busy={busy} note={note} save={save} /></FormRow>;
+  return <FormRow label={option.label} description={option.hint} below={said} short={option.kind === 'number' || option.kind === 'choice'}><Control option={option} busy={busy} note={note} save={save} /></FormRow>;
 }
 
 export const OptionRows = ({ options, onSaved }: { options: readonly OptionRow[]; onSaved: () => void }) => options.map(o => <OptionRowView key={o.key} option={o} onSaved={onSaved} />);

@@ -204,7 +204,7 @@ function isEntry(e: unknown): e is ChatEntry {
   }
 }
 
-export const UNREADABLE = 'Kage sent something the app could not show. Try again. If it stays, open Settings, then Kage, and press Update.';
+export const UNREADABLE = 'Kage sent something the app could not show. Try again. If it stays, open Settings, then Kage, then More options, and press Update.';
 
 export function trouble(status: number, body: unknown): Trouble | undefined {
   if (status === 401) return { kind: 'signed-out' };

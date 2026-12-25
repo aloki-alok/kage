@@ -18,9 +18,9 @@ export function FormGroup({ title, note, landing = false, children }: GroupProps
   );
 }
 
-export function FormRow({ label, description, lead, below, flush, tone, children }: { label: string; description?: ReactNode; lead?: ReactNode; below?: ReactNode; flush?: boolean; tone?: 'trouble'; children?: ReactNode }) {
+export function FormRow({ label, description, lead, below, flush, tone, short, children }: { label: string; short?: boolean; description?: ReactNode; lead?: ReactNode; below?: ReactNode; flush?: boolean; tone?: 'trouble'; children?: ReactNode }) {
   return (
-    <div className={styles.row} data-tone={tone}>
+    <div className={styles.row} data-tone={tone} data-short={short || undefined}>
       <div className={styles.left}>
         {lead}
         <span className={styles.text}>
@@ -41,6 +41,10 @@ export function FoldRow({ label, aside, children }: { label: string; aside?: Rea
       {children}
     </details>
   );
+}
+
+export function MoreRow({ label, onSelect }: { label: string; onSelect: () => void }) {
+  return <button type="button" className={`${styles.row} ${styles.nav} ${styles.more}`} onClick={onSelect}>{label}</button>;
 }
 
 export function InfoRow({ label, value }: { label: string; value: ReactNode }) {

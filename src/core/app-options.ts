@@ -47,7 +47,7 @@ function workOptions(): OptionSpec[] {
   const work = at('work', 'harness'), jobs = at('jobs', 'harness'), kagelets = at('kagelets', 'kagelets'), away = at('away', 'afk'), privacy = at('privacy', ''), limits = at('limits', '')
   const cap = { min: 0 }
   return [
-    work.count('maxSessions', 'Chats at once', 4, { max: 50 }), work.count('idleMinutes', 'Close quiet chats after', 30), work.text('cwd', 'Work folder'), work.pick('sandbox', 'Wall in shell work', { choices: ['teammates', 'true', 'false'], fallback: 'teammates', hint: 'Protects your keys and Kage' }),
+    work.count('maxSessions', 'Chats at once', 4, { max: 50 }), work.count('idleMinutes', 'Close quiet chats after', 30), work.text('cwd', 'Work folder'), work.pick('sandbox', 'Protected shell', { choices: ['teammates', 'true', 'false'], fallback: 'teammates', hint: 'Keeps commands away from your keys' }),
     work.on('leanSessions', 'Lighter guest chats', { fallback: true, hint: 'Skips your Claude Code setup' }), work.count('rotateTokens', 'Fresh session after', 200000, { max: 1_000_000, min: 20_000 }),
     jobs.text('jobModel', 'Schedule model', { choices: MODELS }), jobs.count('jobCatchUpHours', 'Run missed jobs within', 12, { min: 0 }), jobs.on('jobLaneDefault', 'Separate schedule chats', { fallback: true }), jobs.count('jobFreshEvery', 'Fresh start every', 20, { min: 0 }),
     kagelets.count('max', 'Most kagelets', 10), kagelets.count('needsPerDay', 'Kagelet questions', 5, { min: 0 }), kagelets.count('incidentsPerHour', 'Failure messages', 5), kagelets.count('turnStallMinutes', 'Stuck run ends after', 20),
