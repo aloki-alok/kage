@@ -55,7 +55,7 @@ function TryIt() {
   return (
     <FormGroup>
       <FormRow short flush label="Try it" description={!ear.open && 'Take turns talking and see who Kage hears'} below={ear.open && <p className={styles.verdict} role="status" data-mine={heard?.mine}>{heard ? whoWords(heard) : 'Say something, then pause'}</p>}>
-        {ear.open && <span className={styles.wave}><TalkWave level={ear.level} count={12} /></span>}
+        {ear.open && <span className={styles.wave}><TalkWave level={ear.level} count={8} /></span>}
         <Button size="small" onClick={ear.open ? ear.stop : start}>{ear.open ? 'Stop' : 'Try'}</Button>
       </FormRow>
       {wrong && <FormRow label="Could not listen" tone="trouble" description={<span role="alert">{wrong}</span>} />}
