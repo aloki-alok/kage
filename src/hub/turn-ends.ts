@@ -7,7 +7,7 @@ import { CATCH_UP } from '../core/cron.ts'
 import { NOTHING_POSTED_NOTE, quietLine, quietSpan, RESUME_NOTE } from '../core/unfinished.ts'
 import { senderOf, teammateOf } from '../core/gate.ts'
 import type { OpenTurn } from '../runtime/open-turns.ts'
-import { cutLine, type Cut } from '../core/unfinished.ts'
+import { cutLine, type Cut, type Unreplied } from '../core/unfinished.ts'
 import type { RunnerCause } from '../core/runner-health.ts'
 
 type Marks = { seen: (t: Task) => void; cut: (t: Task) => void; stopped: (t: Task) => void }
@@ -18,6 +18,13 @@ type Resume = { known: (key: string) => boolean; send: (key: string, t: Task) =>
 const asked = (t: Task) => !!t.origin.ts && !t.scheduled
 
 const withoutPings = (text: string) => safeReply(text).replace(/<@([UW][A-Z0-9]+)(?:\|[^>]*)?>/g, '$1')
+
+const someoneWaitsOutside = (t: Task) => asked(t) && !t.job && (t.meta.channel === 'email' || t.meta.channel === 'whatsapp')
+
+function nothingSentLines({ tasks, wrote }: Unreplied): string[] {
+  const perThread = new Map(tasks.filter(someoneWaitsOutside).map(t => [`${t.meta.channel}:${t.meta.thread_ts}`, t]))
+  return [...perThread.values()].map(t => ownerLines.nothingSent(t.meta.place, wrote, !!t.resumed))
+}
 
 const lostInApp = (t: Task, why: Cut) => t.meta.channel === 'mac' && !t.scheduled && (why === 'restarted' || why === 'unread')
 
@@ -75,9 +82,10 @@ export function turnEnds(o: Options) {
         else if (to.send(key, { ...task, content: RESUME_NOTE, resumed: true, replayed: true }) === 'failed') cut([task], 'restarted')
       }
     },
-    ended(tasks: Task[], unsaid?: string, dropped: Task[] = []) {
+    ended(tasks: Task[], unsaid?: string, unreplied?: Unreplied, dropped: Task[] = []) {
       for (const t of dropped) tellResult(o, t)
       jobs(tasks, true)
+      if (unreplied) nothingSentLines(unreplied).forEach(line => o.tellOwner(line))
       tasks.forEach(t => o.over(t))
       const quiet = unanswered(tasks, o.posted()).filter(answersInThread)
       const last = unsaid === undefined ? undefined : quiet.findLast(awaitsWords)

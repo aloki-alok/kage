@@ -46,7 +46,7 @@ function setup(o: { profile?: true; saved?: Record<string, string>; transcript?:
   const lost: [string, (string | undefined)[]][] = []
   const cuts: [string[], string, string | undefined][] = []
   const backs: string[] = []
-  const silent: (string | undefined)[] = []
+  const silent: (string | undefined)[] = [], noReply: ([string[], string] | undefined)[] = []
   const posts: string[] = []
   const steps: string[] = []
   const slack = {
@@ -93,7 +93,7 @@ function setup(o: { profile?: true; saved?: Record<string, string>; transcript?:
     onDropped: (key, turn, reason) => { drops.push([key, turn.map(t => t.content), reason]) },
     onCheckAnswer: (key, id, at) => answers.push([key, id, at].join(' ')),
     onTurn: (key, tasks, limit, done) => { turns.push([key, tasks.map(t => t.content), limit, done]) },
-    onEnded: (tasks, unsaid, dropped) => { ended.push(tasks.map(t => t.content)); silent.push(unsaid); backs.push(...(dropped ?? []).map(t => t.handover!.back!)) },
+    onEnded: (tasks, unsaid, unreplied, dropped) => { ended.push(tasks.map(t => t.content)); silent.push(unsaid); noReply.push(unreplied && [unreplied.tasks.map(t => t.content), unreplied.wrote]); backs.push(...(dropped ?? []).map(t => t.handover!.back!)) },
     onLost: (key, tasks) => { lost.push([key, tasks.map(t => t.job)]) },
     onCut: (tasks, why, cause) => { cuts.push([tasks.map(t => t.content), why, cause]) },
     onTool: (key, tool, refused) => { tools.push([key, tool, refused]) },
@@ -107,7 +107,7 @@ function setup(o: { profile?: true; saved?: Record<string, string>; transcript?:
     origin: { channel: o.channel ?? 'C1', ts: '5.5' },
   })
   const idOf = (text: string) => cardAt(openLedgers(dir).text('posted'), 'DBOT', `9.${posts.lastIndexOf(text) + 1}`)!
-  return { backs, answers, sdk, posts, d, s, task, idOf, approvals, live, results, tokens, blocks, drops, turns, ended, cuts, lost, silent, call, servers, tools, keysDropped, steps }
+  return { backs, answers, sdk, posts, d, s, task, idOf, approvals, live, results, tokens, blocks, drops, turns, ended, cuts, lost, silent, noReply, call, servers, tools, keysDropped, steps }
 }
 
 async function kageTools(run: { options: any }) {
@@ -2576,6 +2576,33 @@ describe('a turn that ends with closing text and nothing posted says so', () => 
     await tick()
     assert.deepEqual([t.ended, t.silent], [[['Task from Sam: which port?']], ['C1:5.5']])
     t.s.runner.stop('C1:5.5')
+  })
+  test('an ended turn names the tasks no reply was handed over for, with what it wrote', async () => {
+    const cases: [object[], object, unknown][] = [
+      [[], { result: 'Friday works.' }, [['Task from Sam: friday?'], 'Friday works.']],
+      [[], { result: 'No reply needed.' }, [['Task from Sam: friday?'], 'No reply needed.']],
+      [use('mcp__slack__slack_send_message'), { result: 'Posted in #ops.' }, [['Task from Sam: friday?'], 'Posted in #ops.']],
+      [use('mcp__kage__reply', true), { result: 'It failed.' }, [['Task from Sam: friday?'], 'It failed.']],
+      [use('mcp__kage__reply'), { result: 'Done.' }, undefined],
+    ]
+    for (const [frames, result, want] of cases) {
+      const t = setup()
+      t.d.task('C1:5.5', t.task({ content: 'Task from Sam: friday?' }), 0)
+      await tick()
+      for (const m of [...frames, { type: 'result', total_cost_usd: 1, subtype: 'success', ...result }]) t.sdk.runs[0]!.emit(m)
+      await tick()
+      t.s.runner.stop('C1:5.5')
+      assert.deepEqual(t.noReply, [want], JSON.stringify([frames, result]))
+    }
+  })
+  test('a reply made before a background command ended still counts for that task', async () => {
+    const t = setup(), tasks = (...ids: string[]) => ({ type: 'system', subtype: 'background_tasks_changed', tasks: ids.map(id => ({ task_id: id, task_type: 'local_bash', description: 'npm test' })) })
+    t.d.task('C1:5.5', t.task({ content: 'Task from Sam: friday?' }), 0)
+    await tick()
+    for (const m of [...use('mcp__kage__reply'), tasks('b1'), { type: 'result', total_cost_usd: 1, subtype: 'success', result: 'Started.' }, tasks(), { type: 'result', total_cost_usd: 2, subtype: 'success', result: 'It passed.' }]) t.sdk.runs[0]!.emit(m)
+    await tick()
+    t.s.runner.stop('C1:5.5')
+    assert.deepEqual(t.noReply, [undefined])
   })
   test('no closing text is silence on purpose', async () => assert.deepEqual(await endsWith([], { result: '  ' }), [undefined]))
 })

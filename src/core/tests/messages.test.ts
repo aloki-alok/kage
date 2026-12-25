@@ -29,6 +29,7 @@ const cases: [string, string][] = [
   [L.smsReplyBlocked('the contact', false), 'A text reply to the contact did not go out: Kage does not know that number.'],
   [L.whatsappSendFailed('a WhatsApp chat', new Error('500')), 'A WhatsApp message to a WhatsApp chat did not go out (Error: 500). Send it yourself, or ask me again when WhatsApp is back.'],
   [L.whatsappStandInFailed('15550001', new Error('claude exited 1')), 'I could not answer 15550001 on WhatsApp for you (Error: claude exited 1), so they wait for a reply. Write to them yourself.'],
+  [L.nothingSent('email thread ab12', 'Friday works.', false), 'email thread ab12: I finished and sent nothing there. I wrote:\nFriday works.'],
   [L.callOver('It ships Monday.'), 'A call ended before I could say this:\nIt ships Monday.'],
   [L.meetingOverCap(5, 'Standup'), 'More than 5 meeting transcripts came in this hour, so I am skipping them. Send "Standup" again after the hour is up.'],
   [L.meetingNoThread('Standup'), 'Notes for the meeting "Standup" could not open a thread here. Send it again.'],

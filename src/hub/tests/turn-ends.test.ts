@@ -41,6 +41,31 @@ test('every task that ends, well or badly, is said to be over, so a chat that wa
   assert.deepEqual(h.over, ['6.000', '7.000', '8.000'])
 })
 
+test('an email or WhatsApp task that ended with no reply is told to the owner, with what it wrote', () => {
+  const h = hub(), end = (tasks: Task[], wrote: string) => h.ends.ended(tasks, undefined, { tasks, wrote })
+  end([task('6.000', {}, 'whatsapp'), task('7.000', {}, 'whatsapp')], 'Friday works.')
+  end([task('8.000', {}, 'email')], '  ')
+  assert.equal(h.told.length, 2)
+  assert.match(h.told[0]!, /^#ops: I finished and sent nothing there\. I wrote:\nFriday works\.$/)
+  assert.match(h.told[1]!, /^#ops: I finished and sent nothing there\.$/)
+  end([task('9.000', {}, 'email')], 'x'.repeat(9000))
+  assert.ok(h.told[2]!.length < 2000)
+  assert.deepEqual([h.said, h.marks], [[], []])
+})
+
+test('a task that went on after a restart does not claim that nothing was sent before it', () => {
+  const h = hub(), tasks = [task('6.000', { resumed: true }, 'whatsapp')]
+  h.ends.ended(tasks, undefined, { tasks, wrote: 'All done.' })
+  assert.match(h.told[0]!, /sent nothing there since the restart/)
+})
+
+test('a Slack thread, the app, a job, or a task that replied says nothing to the owner when it ends', () => {
+  const h = hub()
+  for (const t of [task('6.000'), task('6.000', {}, 'mac'), task('6.000', { job: 'abc' }, 'whatsapp'), task('6.000', { scheduled: true }, 'email')]) h.ends.ended([t], undefined, { tasks: [t], wrote: 'x' })
+  h.ends.ended([task('6.000', {}, 'whatsapp')])
+  assert.deepEqual(h.told, [])
+})
+
 test('cut turns get the failure mark each, and one line per thread', () => {
   const h = hub()
   h.ends.cut([task('6.000'), task('7.000')], 'failed')
@@ -245,9 +270,9 @@ test('after a crash an app chat carries on, one it cannot carry on is told to th
 test('a hand-over result the chat said nothing about goes to the owner alone, never into the chat', () => {
   const h = hub()
   const back = (text: string, channel?: string) => task('', { scheduled: true, handover: { id: 'h1', name: 'fude', back: text } }, channel)
-  h.ends.ended([], undefined, [back('drafted two replies <!channel> <@U0TEST1>'), back('for a chat', 'whatsapp')])
+  h.ends.ended([], undefined, undefined, [back('drafted two replies <!channel> <@U0TEST1>'), back('for a chat', 'whatsapp')])
   assert.deepEqual(h.said, [])
   assert.deepEqual(h.told, ['The fude kagelet finished for #ops:\ndrafted two replies channel U0TEST1', 'The fude kagelet finished for #ops:\nfor a chat'])
-  h.ends.ended([], undefined, [back('key AKIAABCDEFGHIJKLMNOP')])
+  h.ends.ended([], undefined, undefined, [back('key AKIAABCDEFGHIJKLMNOP')])
   assert.doesNotMatch(h.told[2]!, /AKIA/)
 })

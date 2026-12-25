@@ -11,7 +11,7 @@ import { certFileEnv, protectConfig } from './path-guards.ts'
 import { grantServers, laneOptions, shellGrant } from '../core/kagelets/kagelet.ts'
 import { keepOwn, ownOf, ask, canUse, denyAll, preToolUse } from './sdk-permissions.ts'
 import { follow, tellCut, tellEnded, type Live } from './sdk-stream.ts'
-import type { Cut } from '../core/unfinished.ts'
+import type { Cut, Unreplied } from '../core/unfinished.ts'
 import type { RunnerCause } from '../core/runner-health.ts'
 import { inBackground, letGo, noWork, ownedByNone, wakesAWaiter, type Work } from '../core/background-work.ts'
 import type { Dispatcher, Runner } from '../core/sessions.ts'
@@ -66,7 +66,7 @@ export type SdkOptions = {
   onBlocked?: (key: string, turn: Task[], category: string | null) => void
   onDropped?: (key: string, turn: Task[], reason: string, kind: string) => void
   onTurn?: (key: string, tasks: Task[], limit?: Limit, done?: true) => void
-  onEnded?: (tasks: Task[], unsaid?: string, dropped?: Task[]) => void
+  onEnded?: (tasks: Task[], unsaid?: string, unreplied?: Unreplied, dropped?: Task[]) => void
   onLost?: (key: string, tasks: Task[]) => void
   onCut?: (tasks: Task[], why: Cut, cause?: RunnerCause) => void
   grantOf?: (key: string) => string[] | undefined; allowOf?: (key: string) => string[]; reviewHeld?: (key: string, command: string) => Promise<Review>
