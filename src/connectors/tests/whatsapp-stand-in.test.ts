@@ -240,6 +240,38 @@ test('a hand-over ends after its hour', async t => {
   assert.deepEqual(c.sent, [])
 })
 
+test('when the hour ends before the friend got an answer, the owner is told once that they still wait', async t => {
+  for (const during of ['stand-in', 'guard', 'task'] as const) {
+    const c = chat(), now = Date.now()
+    await c.armed()
+    if (during === 'task') await c.ownerSays('@kage look at the calendar')
+    else c.set(`${during}-waits`)
+    await c.friendSays('so, friday?')
+    if (during !== 'task') await until(() => c.asked(during) !== '', `the ${during} was asked`)
+    const clock = t.mock.method(Date, 'now', () => now + 61 * 60_000)
+    if (during === 'task') c.endTask()
+    else c.unset(`${during}-waits`)
+    await until(() => c.told.length > 0, `the owner was told, ${during}`)
+    await c.friendSays('hello?')
+    c.endTask()
+    await pause()
+    clock.mock.restore()
+    assert.deepEqual([c.sent, c.told.length], [[], 1], during)
+    assert.match(c.told[0]!, /I stopped answering in .*hour.*still waits/)
+  }
+})
+
+test('the end of the hour is not told again for a later tag', async t => {
+  const c = chat(), now = Date.now()
+  await c.armed()
+  t.mock.method(Date, 'now', () => now + 61 * 60_000)
+  await c.ownerSays('@kage check the calendar and tell only me')
+  await c.friendSays('so, friday?')
+  c.endTask()
+  await pause()
+  assert.deepEqual([c.sent, c.told], [[], []])
+})
+
 test('a chat is not taken over when the owner cannot be told, or types while being told', async () => {
   const c = chat()
   await c.ownerSays('@kage take care of this one')

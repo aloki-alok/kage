@@ -9,7 +9,7 @@ import type { Inbox, Saved } from '../runtime/store.ts'
 import { findSecret, guardVerdict } from '../core/outbound.ts'
 import type { Job } from '../runtime/jobs.ts'
 import { ARM_MS, MAX_REDRAWS, MAX_STAND_IN_REPLIES, bridgeAlert, decideWhatsApp, fromWaha, guardPrompt, historyLines, mayWriteIn, oneToOne, standInPrompt, waChatWords, waOutgoing, waTaskContent, whatsappSaid, type BridgeSeen, type WahaPayload, type WahaRow, type WaLine, ownerNote, ownerAnswer, waSentAt, waTooOld, withMedia } from '../core/whatsapp.ts'
-import { HANDED_OVER, handOvers, ownerWords } from './whatsapp-takeover.ts'
+import { HANDED_OVER, handOvers, ownerWords, tellRestarted } from './whatsapp-takeover.ts'
 import { chatTurns } from '../core/whatsapp-turns.ts'
 import { ownerLines, ownerNotice } from '../core/messages.ts'
 import { oneLine } from '../core/text.ts'
@@ -43,7 +43,7 @@ export function startWhatsApp(o: Options) {
   if (!HMAC) throw new Error('secrets.json waha has no WHATSAPP_HOOK_HMAC_KEY: the webhook would have no secret')
   const tagged: Chats['tagged'] = new Map()
   const ch: Chats = { o, url: wahaUrl(o.whatsapp.wahaUrl), model: o.whatsapp.model || DEFAULT_MODEL, room: emptyRoom(o.dir), hand: handOvers({ saved: o.saved, tell: o.notify, where: chat => chatWords({ tagged }, chat) }), words: ownerWords(), busy: new Map(), failureTold: new Map(), tagged, turns: chatTurns({ maxMs: ARM_MS, now: Date.now, answer: (chat, askedMeanwhile) => answer(ch, chat, askedMeanwhile) }) }
-  ch.hand.restarted(Number(o.saved.load(CAUGHT_UP_TO) ?? 0))
+  tellRestarted({ saved: o.saved, tell: o.notify }, Number(o.saved.load(CAUGHT_UP_TO) ?? 0))
   mkdirSync(o.memory, { recursive: true, mode: 0o700 })
   const HOST = o.whatsapp.hookHost || '127.0.0.1'
   const PORT = o.whatsapp.hookPort || 3199
@@ -145,7 +145,7 @@ async function history(ch: Chats, chat: string): Promise<WaLine[]> {
 
 function answer(ch: Chats, chat: string, askedMeanwhile: boolean) {
   if (ch.hand.live(chat)) void standIn(ch, chat)
-  else if (askedMeanwhile) void ch.o.notify(ownerLines.whatsappUnanswered(chatWords(ch, chat)))
+  else if (!ch.hand.hourOver(chat) && askedMeanwhile) void ch.o.notify(ownerLines.whatsappUnanswered(chatWords(ch, chat)))
 }
 
 const chatWords = ({ tagged }: Pick<Chats, 'tagged'>, chat: string) => waChatWords(tagged.get(chat)?.name, tagged.get(chat)?.ask)
@@ -194,7 +194,8 @@ async function standIn(ch: Chats, chat: string) {
   try {
     do {
       const a = hand.live(chat)
-      if (!a || ch.turns.mustWait(chat)) break
+      if (!a) { hand.hourOver(chat); break }
+      if (ch.turns.mustWait(chat)) break
       if (a.replies >= MAX_STAND_IN_REPLIES) { hand.endAtLimit(chat); break }
       busy.set(chat, false)
       const hist = await history(ch, chat)
@@ -211,7 +212,7 @@ async function standIn(ch: Chats, chat: string) {
     } while (busy.get(chat))
   } catch (e) {
     log('whatsapp stand-in failed in', logRef(chat), e)
-    if (hand.live(chat)) await tellStandInFailed(ch, chat, e)
+    if (!hand.hourOver(chat) && hand.live(chat)) await tellStandInFailed(ch, chat, e)
   } finally { busy.delete(chat) }
 }
 

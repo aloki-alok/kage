@@ -32,14 +32,23 @@ export function ownerWords() {
   }
 }
 
+const marksIn = (saved: Saved) => (saved.load(HANDED_OVER) ?? {}) as Marks
+
+const savedMarks = (saved: Saved) => (chat: string, m?: Marks[string]) => {
+  const { [chat]: _, ...rest } = marksIn(saved), next = m ? { ...rest, [chat]: m } : rest
+  saved.save(HANDED_OVER, Object.keys(next).length ? next : undefined)
+}
+
+export function tellRestarted({ saved, tell }: Pick<Options, 'saved' | 'tell'>, lastUp: number) {
+  for (const m of Object.values(marksIn(saved))) if (m.until > lastUp) void tell(ownerLines.whatsappEnded(m.where, 'Kage restarted')).catch(() => false)
+  saved.save(HANDED_OVER, undefined)
+}
+
 export function handOvers({ saved, tell, where }: Options) {
   const armed = new Map<string, Arming>(), asks = new Map<string, Ask[]>()
   const asksOf = (chat: string) => asks.get(chat) ?? []
   const live = (chat: string) => { const a = armed.get(chat); return a && a.until > Date.now() ? a : undefined }
-  const mark = (chat: string, m?: Marks[string]) => {
-    const { [chat]: _, ...rest } = (saved.load(HANDED_OVER) ?? {}) as Marks, marks = m ? { ...rest, [chat]: m } : rest
-    saved.save(HANDED_OVER, Object.keys(marks).length ? marks : undefined)
-  }
+  const mark = savedMarks(saved)
   const end = (chat: string) => {
     const was = live(chat)
     if (!armed.delete(chat)) return false
@@ -48,17 +57,24 @@ export function handOvers({ saved, tell, where }: Options) {
     return !!was
   }
   const say = (text: string) => tell(text).catch(() => false)
-  const endAndTell = (chat: string, why: string) => { if (end(chat)) void say(ownerLines.whatsappEnded(where(chat), why)) }
+  const endWith = (chat: string, why: string) => { end(chat); void say(ownerLines.whatsappEnded(where(chat), why)) }
+  const endAndTell = (chat: string, why: string) => { if (live(chat)) endWith(chat, why) }
   const closeAsks = (chat: string) => { for (const a of asksOf(chat)) a.mayHandOver = false }
 
   return {
     armed, live,
     endAtLimit: (chat: string) => endAndTell(chat, `I wrote ${MAX_STAND_IN_REPLIES} answers, which is my limit`),
+    hourOver(chat: string) {
+      const over = armed.has(chat) && !live(chat)
+      if (over) endWith(chat, 'the hour is over, and someone there still waits for an answer')
+      return over
+    },
     beganBy: (chat: string, at: number) => (live(chat)?.until ?? Infinity) - ARM_MS <= at,
     told: (chat: string) => asksOf(chat).map(a => a.ask).join('. Then they added: '),
     takeBack(chat: string) { closeAsks(chat); end(chat) },
     tagged(chat: string, ask: string, source: string, fresh: boolean) {
       const stops = SAYS_STOP.test(ask), handedOver = !!live(chat)
+      if (!handedOver) end(chat)
       if (stops) { closeAsks(chat); endAndTell(chat, 'you said stop') }
       const a = live(chat), before = asksOf(chat), again = before.find(x => x.source === source)
       if (a) armed.set(chat, { ...a, replies: 0 })
@@ -84,10 +100,6 @@ export function handOvers({ saved, tell, where }: Options) {
     stop(chat: string): WaChatSaid {
       closeAsks(chat)
       return end(chat) ? { text: 'stopped: new messages in this chat get no answer from you' } : { isError: true, text: 'you do not answer new messages in this chat' }
-    },
-    restarted(lastUp: number) {
-      for (const m of Object.values((saved.load(HANDED_OVER) ?? {}) as Marks)) if (m.until > lastUp) void say(ownerLines.whatsappEnded(m.where, 'Kage restarted'))
-      saved.save(HANDED_OVER, undefined)
     },
   }
 }
