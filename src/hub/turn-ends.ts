@@ -33,7 +33,7 @@ const awaitsWords = (t: Task) => asked(t) && answersInThread(t) && !t.nudged && 
 
 function tellResult(o: Options, t: Task) {
   const { name, back } = t.handover!
-  o.tellOwner(ownerLines.handedResult(name, t.meta.place, findSecret(back!) ? 'I am not showing it, because it looks like it holds a key or secret. Ask that chat for it.' : withoutPings(back!)))
+  o.tellOwner(ownerLines.handedResult(name, o.where(t), findSecret(back!) ? 'I am not showing it, because it looks like it holds a key or secret. Ask that chat for it.' : withoutPings(back!)))
 }
 
 export function turnEnds(o: Options) {

@@ -289,7 +289,7 @@ test('a hand-over result the chat said nothing about goes to the owner alone, ne
   const back = (text: string, channel?: string) => task('', { scheduled: true, handover: { id: 'h1', name: 'fude', back: text } }, channel)
   h.ends.ended([], undefined, undefined, [back('drafted two replies <!channel> <@U0TEST1>'), back('for a chat', 'whatsapp')])
   assert.deepEqual(h.said, [])
-  assert.deepEqual(h.told, ['The fude kagelet finished for #ops:\ndrafted two replies channel U0TEST1', 'The fude kagelet finished for #ops:\nfor a chat'])
+  assert.deepEqual(h.told, ['The fude kagelet finished for #ops:\ndrafted two replies channel U0TEST1', 'The fude kagelet finished for the WhatsApp chat "Sam":\nfor a chat'])
   h.ends.ended([], undefined, undefined, [back('key AKIAABCDEFGHIJKLMNOP')])
   assert.doesNotMatch(h.told[2]!, /AKIA/)
 })
