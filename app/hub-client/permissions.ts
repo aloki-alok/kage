@@ -22,5 +22,5 @@ export const fetchPermissions = async (): Promise<Permissions> => read(await get
 export function shortGrant(what: string, name?: string): string {
   if (/^(Can ask|Owns) /.test(what)) return `${name ?? 'Someone'} ${what[0]!.toLowerCase()}${what.slice(1)}`;
   if (name && what === 'Trusted teammate') return `${what}: ${name}`;
-  return what.replace(/any built-in tool, the shell included,/, 'every tool').replace(/ without asking$/, '');
+  return what.replace(/any built-in tool, the shell included,/, 'every built-in tool').replace(/ without asking$/, '');
 }

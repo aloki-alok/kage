@@ -1,9 +1,10 @@
 import { chatKeyOf, rowId, type RowMark, type SideRow, type Sidebar } from './sidebar.ts';
 
-export type AwayItem = { id: string; row: SideRow; title: string; state: 'Replied' | 'Ran' | 'Reported' | 'Failed'; at: number };
+export type AwayItem = { id: string; row: SideRow; title: string; state: 'Replied' | 'Ran' | 'Reported' | 'Failed' | 'Missed' | 'No reply'; at: number };
 export type AwayWindow = { from: number; to: number };
 
 const AWAY = 3 * 3_600_000;
+const TROUBLE: readonly AwayItem['state'][] = ['Failed', 'Missed', 'No reply'];
 const BUSY: readonly RowMark[] = ['work', 'needs', 'queued', 'held'];
 
 export function awayWindow(lastHere: number | undefined, kept: AwayWindow | undefined, now: number): AwayWindow | undefined {
@@ -27,15 +28,15 @@ export function watchActivity(doc: EventTarget, stamp: () => void, now: () => nu
 
 function outcome(row: SideRow): { state: AwayItem['state']; at: number } | undefined {
   if (row.info?.kind === 'job') {
-    const { lastOk = 0, lastBad = 0 } = row.info;
-    return lastBad > lastOk ? { state: 'Failed', at: lastBad } : { state: 'Ran', at: lastOk };
+    const { lastOk = 0, lastBad = 0, lastMissed } = row.info;
+    return lastBad > lastOk ? { state: lastBad === lastMissed ? 'Missed' : 'Failed', at: lastBad } : { state: 'Ran', at: lastOk };
   }
   if (row.info?.kind === 'kagelet') {
     if (row.mark === 'failed') return { state: 'Failed', at: row.info.lastRun ?? 0 };
     return row.info.needs ? undefined : { state: 'Reported', at: row.info.reported ?? 0 };
   }
   if (BUSY.includes(row.mark)) return undefined;
-  return row.mark === 'failed' ? { state: 'Failed', at: row.at ?? 0 } : { state: 'Replied', at: row.replyAt ?? 0 };
+  return row.mark === 'failed' ? { state: 'No reply', at: row.at ?? 0 } : { state: 'Replied', at: row.replyAt ?? 0 };
 }
 
 export function awayItems(sidebar: Sidebar, waiting: readonly string[], { from, to }: AwayWindow, seen: (key: string) => number): AwayItem[] {
@@ -44,6 +45,6 @@ export function awayItems(sidebar: Sidebar, waiting: readonly string[], { from, 
     const what = outcome(row), key = chatKeyOf(row, sidebar.known);
     if (!what || what.at < from || what.at > to || what.at <= seen(key) || [key, row.key, ...(row.opens ?? [])].some(k => waiting.includes(k))) return [];
     return [{ id: rowId(row), row, title: row.title, ...what }];
-  }).sort((a, b) => Number(b.state === 'Failed') - Number(a.state === 'Failed') || b.at - a.at);
+  }).sort((a, b) => Number(TROUBLE.includes(b.state)) - Number(TROUBLE.includes(a.state)) || b.at - a.at);
 }
 

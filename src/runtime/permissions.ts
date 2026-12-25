@@ -31,7 +31,7 @@ type Options = {
   }
   relay: (action: string, key?: string) => { ok: true } | { refused: string }
   placeOf: (key: string) => string
-  config: () => Pick<Grants, 'shared' | 'teammateDb' | 'trusted' | 'apps' | 'claude'>
+  config: () => Pick<Grants, 'shared' | 'teammateDb' | 'trusted' | 'apps' | 'github' | 'claude'>
 }
 
 const GONE = 'That permission is already gone.'

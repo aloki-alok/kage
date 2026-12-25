@@ -5,7 +5,7 @@ import { ageLabel } from './age-label.ts';
 import { handledRows, type HandledRow } from './handled.ts';
 export type RowMark = 'needs' | 'work' | 'watch' | 'sched' | 'plug' | 'failed' | 'idle' | 'channel' | 'dm' | 'mac' | 'mail' | 'whatsapp' | 'call' | 'siri' | 'meet' | 'code' | 'pause' | 'queued' | 'held';
 export type RowKind = 'main' | 'chat' | 'needs' | 'job' | 'kagelet' | 'connector';
-export type JobInfo = { kind: 'job'; id: string; place: string; when: string; next?: number; model?: string; trigger?: string; blocked: string[]; prompt: string; paused: boolean; lastOk?: number; lastBad?: number };
+export type JobInfo = { kind: 'job'; id: string; place: string; when: string; next?: number; model?: string; trigger?: string; blocked: string[]; prompt: string; paused: boolean; lastOk?: number; lastBad?: number; lastMissed?: number };
 export type KageletBrief = {
   kind: 'kagelet'; name: string; state: string; error?: string; cron?: string; after?: string; tools: string[]; lastRun?: number; next?: number;
   costToday: number; avg7: number; summary?: string; needs?: string; why?: string; model?: string; reported?: number;
@@ -67,8 +67,8 @@ const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string =>
 const when = (v: unknown) => { const at = Date.parse(text(v) ?? ''); return Number.isNaN(at) ? undefined : at; };
 
 function jobInfo(r: Fields, id: string, prompt: string, place: string): JobInfo {
-  const next = when(r.next), model = text(r.model), trigger = text(r.trigger), lastOk = when(r.lastSuccess), lastBad = when(r.lastFailure);
-  return { kind: 'job', id, place, when: text(r.when) ?? '', ...(next !== undefined && { next }), ...(model && { model }), ...(trigger && { trigger }), blocked: strings(r.blocked), prompt, paused: r.paused === true, ...(lastOk !== undefined && { lastOk }), ...(lastBad !== undefined && { lastBad }) };
+  const next = when(r.next), model = text(r.model), trigger = text(r.trigger), lastOk = when(r.lastSuccess), lastBad = when(r.lastFailure), lastMissed = when(r.lastMissed);
+  return { kind: 'job', id, place, when: text(r.when) ?? '', ...(next !== undefined && { next }), ...(model && { model }), ...(trigger && { trigger }), blocked: strings(r.blocked), prompt, paused: r.paused === true, ...(lastOk !== undefined && { lastOk }), ...(lastBad !== undefined && { lastBad }), ...(lastMissed !== undefined && { lastMissed }) };
 }
 
 function kageletBrief(r: Fields, name: string, state: string): KageletBrief {

@@ -89,7 +89,7 @@ test('a clock job with no good run for 7 days is told once, and a good run start
   assert.deepEqual(notes, [])
   check(now); check(now)
   assert.deepEqual(notes, ['Job report has not succeeded for 7 days: 1 run failed and 2 were skipped. Check it with `kage schedule list`.'])
-  assert.deepEqual(store.jobState('report').runs, { okAt: now - 9 * day, badSince: now - 8 * day, badAt: now - day, failed: 1, skipped: 2, told: true })
+  assert.deepEqual(store.jobState('report').runs, { okAt: now - 9 * day, badSince: now - 8 * day, badAt: now - day, missedAt: now - day, failed: 1, skipped: 2, told: true })
   jobRan(store, 'report', true, now)
   assert.deepEqual(store.jobState('report').runs, { okAt: now, failed: 0, skipped: 0 })
   check(now + 8 * day)

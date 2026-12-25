@@ -212,7 +212,7 @@ export function SectionPage({ section, settings, runner, checking, onCheck, onWe
   switch (section) {
     case 'you': return <ComputerOnly><ProfileGroup key={`p:${view.ownerName}:${view.phone}`} view={view} change={change} saving={saving} /><FactsGroup view={view} forget={forget} /></ComputerOnly>;
     case 'kage': return <ComputerOnly><ShadowGroup key={`s:${view.kageName}`} view={view} change={change} saving={saving} /><ClaudeGroup view={view} runner={runner} checking={checking} onCheck={onCheck} onSaved={more.onSaved} /><PrivacyGroup {...more} /><CheckRow /><MoreOptions {...more} groups={['claude', 'privacy']}><ClaudeDetails runner={runner} /><UpkeepRows onSaved={more.onSaved} /></MoreOptions></ComputerOnly>;
-    case 'work': return <ComputerOnly><WorkGroups {...more} /><PermissionsGroup /><WorkMore {...more} /></ComputerOnly>;
+    case 'work': return <ComputerOnly><WorkGroups {...more} />{!throughDoor && <PermissionsGroup />}<WorkMore {...more} /></ComputerOnly>;
     case 'alerts': return throughDoor && phone ? here : <>{here}{away}</>;
     case 'phone': return throughDoor ? null : <PhoneSection />;
     case 'voice': return <VoiceGroup view={view} change={change} saving={saving} used={talkUsed} />;

@@ -42,7 +42,7 @@ test('what happened after the owner came back is not listed', () => {
 
 test('a chat answered or failed while away is listed, failures first, then newest', () => {
   const s = withChats(chat('old', { replyAt: SINCE - 1, at: SINCE - 1 }), chat('answered', { replyAt: NOW - 3 * HOUR }), chat('later'), chat('broke', { mark: 'failed', at: NOW - 5 * HOUR }))
-  assert.deepEqual(items(s), [['broke', 'Failed'], ['later', 'Replied'], ['answered', 'Replied']])
+  assert.deepEqual(items(s), [['broke', 'No reply'], ['later', 'Replied'], ['answered', 'Replied']])
 })
 
 test('what already needs you, is still working, or was read is not repeated', () => {
@@ -56,6 +56,8 @@ test('a job or an automation says only what its records say about its last run',
     jobs: [
       { id: 'a', prompt: 'Morning report', key: 'dm', lastSuccess: new Date(NOW - HOUR).toISOString() },
       { id: 'b', prompt: 'Nightly sync', key: 'dm', lastSuccess: new Date(SINCE - HOUR).toISOString(), lastFailure: new Date(NOW - 2 * HOUR).toISOString() },
+      { id: 'd', prompt: 'Slept through', key: 'dm', lastSuccess: new Date(SINCE - HOUR).toISOString(), lastFailure: new Date(NOW - 3 * HOUR).toISOString(), lastMissed: new Date(NOW - 3 * HOUR).toISOString() },
+      { id: 'e', prompt: 'Missed, then broke', key: 'dm', lastFailure: new Date(NOW - 4 * HOUR).toISOString(), lastMissed: new Date(NOW - 5 * HOUR).toISOString() },
       { id: 'c', prompt: 'Weekly tidy', key: 'dm', lastSuccess: new Date(SINCE - HOUR).toISOString() },
     ],
     kagelets: [
@@ -66,5 +68,5 @@ test('a job or an automation says only what its records say about its last run',
     type: 'jobs',
   }
   const s = readSidebar(empty, answer, NOW)
-  assert.deepEqual(items(s), [['Nightly sync', 'Failed'], ['Morning report', 'Ran'], ['watcher', 'Reported']])
+  assert.deepEqual(items(s), [['Nightly sync', 'Failed'], ['Slept through', 'Missed'], ['Missed, then broke', 'Failed'], ['Morning report', 'Ran'], ['watcher', 'Reported']])
 })

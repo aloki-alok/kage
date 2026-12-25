@@ -2,14 +2,14 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { permissionRows, type Grants } from '../permissions.ts'
 
-const none: Grants = { lines: [], allowed: [], held: [], asks: [], measured: [], standing: {}, relay: [], shared: [], teammateDb: [], trusted: [], apps: [], claude: [], times: {}, placeOf: () => '#ops' }
+const none: Grants = { lines: [], allowed: [], held: [], asks: [], measured: [], standing: {}, relay: [], shared: [], teammateDb: [], trusted: [], apps: [], github: [], claude: [], times: {}, placeOf: () => '#ops' }
 const rowsOf = (g: Grants) => permissionRows(g).map(l => l.row)
 
 const sample: { [K in Exclude<keyof Grants, 'times' | 'placeOf'>]: Grants[K] } = {
   lines: [{ id: 'T1', who: 'U1', kind: 'step', reach: 'deploy', answer: 'yes', once: false, link: '', at: '2026-12-01T00:00:00Z', state: 'live' }],
   allowed: [{ name: 'a', command: 'make' }], held: [{ name: 'a', tools: ['mcp__x__post'] }], asks: [{ name: 'a', list: 'people', id: 'U1' }],
   measured: [{ of: 'job', name: 'j', command: './n.sh', inFile: false }], standing: { mcp__x__post: 1 }, relay: ['C1'], shared: ['mcp__x__read'],
-  teammateDb: ['orders'], trusted: ['U1'], apps: ['UAPP'], claude: [{ rule: 'Bash(ls)', file: 'settings.json' }],
+  teammateDb: ['orders'], trusted: ['U1'], apps: ['UAPP'], github: ['approve'], claude: [{ rule: 'Bash(ls)', file: 'settings.json' }],
 }
 
 test('every kind of grant gets a row', () => {

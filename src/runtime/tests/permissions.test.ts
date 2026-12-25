@@ -31,7 +31,7 @@ function setup(config: Config = {}) {
   kag.sync(Date.now())
   const dropped: string[] = []
   const commands = ownerCommands({ store, dropRelay: (k: string) => dropped.push(k) } as unknown as Parameters<typeof ownerCommands>[0])
-  const hub = permissionHub({ store, kagelets: kag, relay: commands.relay, placeOf: () => '#ops', config: () => ({ shared: [], teammateDb: [], claude: [], trusted: [], apps: [], ...config }) })
+  const hub = permissionHub({ store, kagelets: kag, relay: commands.relay, placeOf: () => '#ops', config: () => ({ shared: [], teammateDb: [], claude: [], trusted: [], apps: [], github: [], ...config }) })
   const write = (name: string, tools: string, head = '') => writeJob(kageletsDir(dir), name, `---\nthread: ${LINK}\nschedule: 0 9 * * *\ntools: ${tools}\n${head}---\nDeploy staging.\n`)
   const job = (name = 'posts') => readFileSync(join(kageletsDir(dir), name, 'job.md'), 'utf8')
   return { dir, store, ledgers, kag, hub, commands, dropped, write, job }

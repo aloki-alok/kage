@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Permission } from '../../src/core/app-contract.ts';
 import { Button } from '../design/Button.tsx';
 import { FoldRow, FormGroup, FormRow, MoreRow } from '../design/Form.tsx';
@@ -18,6 +18,7 @@ function usePermissions() {
   const [names, setNames] = useState<Record<string, string>>({});
   const [removing, setRemoving] = useState<string>();
   const [problem, setProblem] = useState<string>();
+  const list = useRef<HTMLDivElement>(null);
   const load = useCallback(async () => setRead(await fetchPermissions()), []);
   useEffect(() => {
     void load();
@@ -30,12 +31,13 @@ function usePermissions() {
     if (!done.ok) setProblem(done.why);
     await load();
     setRemoving(undefined);
+    if (done.ok) list.current?.focus();
   }
-  return { read, names, removing, problem, remove, load };
+  return { list, read, names, removing, problem, remove, load };
 }
 
 export function PermissionsGroup() {
-  const { read, names, removing, problem, remove, load } = usePermissions();
+  const { list, read, names, removing, problem, remove, load } = usePermissions();
   const [all, setAll] = useState(false);
   const rows = read?.kind === 'rows' ? read.rows : [];
   const given = rows.filter(r => !r.config), filed = rows.filter(r => r.config);
@@ -50,7 +52,7 @@ export function PermissionsGroup() {
     );
   };
   return (
-    <FormGroup title="Always allowed" note={problem}>
+    <FormGroup title="Always allowed" note={problem} groupRef={list}>
       {!read && <FormRow label="Loading…" />}
       {read?.kind === 'failed' && <FormRow label={read.why}><Button size="small" onClick={() => void load()}>Try again</Button></FormRow>}
       {read?.kind === 'rows' && !rows.length && <FormRow label="Nothing yet" />}

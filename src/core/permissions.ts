@@ -11,6 +11,8 @@ const STEPS: Record<string, (reach: string) => string> = {
   step: reach => `Run the step ${reach}`,
 }
 
+const ON_GITHUB = { approve: 'Kage approves pull requests that pass your policy', fix: 'Kage pushes fixes to your stuck pull requests' }
+
 export type ClaudeRule = { rule: string; file: string }
 type AskList = 'people' | 'owners'
 export type Grants = {
@@ -25,6 +27,7 @@ export type Grants = {
   teammateDb: readonly string[]
   trusted: readonly string[]
   apps: readonly string[]
+  github: readonly ('approve' | 'fix')[]
   claude: readonly ClaudeRule[]
   times: Readonly<Record<string, number>>
   placeOf: (key: string) => string
@@ -113,6 +116,7 @@ function settingRows(g: Grants): Listed[] {
     ...[...new Set(g.teammateDb)].map(route => set(`config:db:${route}`, { what: `Teammates’ tasks can read the ${route} database` }, 'config.json, dbRead.teammateRoutes')),
     ...[...new Set(g.trusted)].map(who => set(`config:trusted:${who}`, { what: 'Trusted teammate', who }, 'config.json, people.teammates')),
     ...[...new Set(g.apps)].map(app => set(`config:app:${app}`, { what: `Trusted app ${app} can give Kage tasks` }, 'config.json, people.agents')),
+    ...g.github.map(may => set(`config:github:${may}`, { what: ON_GITHUB[may] }, `config.json, connectors.github.${may}`)),
     ...grouped(g.claude, c => c.rule).map(same => set(`config:claude:${same[0]!.rule}`, phrased(same[0]!.rule, w => `Claude Code runs ${w} without asking`), `${[...new Set(same.map(c => c.file))].join(' and ')}, permissions.allow`)),
   ]
 }

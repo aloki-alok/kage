@@ -42,10 +42,11 @@ summary + .row::before, :is(.row, .fold) + :is(.row, .fold)::before { content: '
   .page .group { border-radius: 0; background: none; box-shadow: none; overflow: visible; }
   .page .row { min-height: 52px; padding: var(--s-2) 0; }
   .page summary + .row::before, .page :is(.row, .fold) + :is(.row, .fold)::before { left: 0; }
-  .page .fold > summary { min-height: 40px; padding-left: 0; padding-right: 0; }
+  .page .fold > summary { padding-left: 0; padding-right: 0; }
   .page .row[data-info] { min-height: 48px; padding: var(--s-3) 0; }
   .page .control { margin-left: auto; }
   .page .text { gap: var(--s-1); }
   .page .text > span { max-width: 52ch; }
   .page .note { margin: var(--s-1) 0 0; max-width: 60ch; }
 }
+@media (min-width: 720px) and (pointer: fine) { .page .fold > summary { min-height: 40px; } }

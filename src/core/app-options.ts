@@ -14,7 +14,7 @@ const at = (group: string, prefix: string) => {
 const secret = (group: string, key: string, label: string, more: More = {}): OptionSpec => ({ key, group, kind: 'secret', label, ...more })
 const made = (group: string, key: string, label: string, hint?: string): OptionSpec => ({ key, group, kind: 'made', label, ...hint && { hint } })
 const port = { min: 1024, max: 65535 }
-const MODELS = ['haiku', 'sonnet', 'opus', 'fable'] as const
+const MODELS = ['haiku', 'sonnet', 'opus', 'fable'] as const, MODEL_NAMES = 'haiku, sonnet, opus or fable'
 const phone = { shape: /^\+[1-9]\d{6,14}$/, why: 'is a number with a country code, like +14155550100' }
 const address = { shape: /^[^\s@]+@[^\s@]+$/, why: 'is an email address' }
 
@@ -32,7 +32,7 @@ function connectorOptions(): OptionSpec[] {
     sms.count('perHour', 'Texts answered', 30), sms.count('perMinute', 'Campaign texts', 30), sms.count('port', 'Local port', PORTS.sms, port),
     email.on('on', 'Email', { fallback: true }), email.text('address', 'Kage\'s address', address), email.text('ownerEmail', 'Your address', { ...address, hint: 'Only its domain gets replies' }),
     email.text('queue', 'Mail queue address'), email.text('region', 'AWS region', { fallback: 'us-west-1' }), secret('email', 'aws.accessKeyId', 'AWS access key ID'), secret('email', 'aws.secretAccessKey', 'AWS secret access key'),
-    voice.on('on', 'Voice calls', { fallback: true }), made('voice', 'voiceToken', 'Voice agent token'), voice.text('model', 'Call model', { choices: MODELS }),
+    voice.on('on', 'Voice calls', { fallback: true }), made('voice', 'voiceToken', 'Voice agent token'), voice.text('model', 'Call model', { choices: MODELS, hint: MODEL_NAMES }),
     voice.count('max', 'Calls at once', 1), voice.count('perHour', 'New calls', 20), voice.count('port', 'Local port', PORTS.voice, port),
     siri.on('on', 'Siri', { fallback: true }), made('siri', 'siriToken', 'Shortcut token', 'Paste into your Siri Shortcut'), siri.count('waitSeconds', 'Siri waits', 20), siri.count('perHour', 'Requests', 30), siri.count('port', 'Local port', PORTS.siri, port),
     wa.on('on', 'WhatsApp', { fallback: true }), wa.pick('model', 'Reply model', { choices: MODELS, fallback: 'sonnet' }), wa.count('checkMinutes', 'Check every', 5), wa.text('wahaUrl', 'Bridge address', { fallback: 'http://127.0.0.1:3198', shape: /^https?:\/\/[^\s/]+\S*$/, why: 'is a web address that starts with http' }), wa.count('hookPort', 'Local port', 3199, port),
@@ -49,7 +49,7 @@ function workOptions(): OptionSpec[] {
   return [
     work.count('maxSessions', 'Chats at once', 4, { max: 50 }), work.count('idleMinutes', 'Close quiet chats after', 30), work.text('cwd', 'Work folder'), work.pick('sandbox', 'Protected shell', { choices: ['teammates', 'true', 'false'], fallback: 'teammates', hint: 'Keeps commands away from your keys' }),
     work.on('leanSessions', 'Lighter guest chats', { fallback: true, hint: 'Skips your Claude Code setup' }), work.count('rotateTokens', 'Fresh session after', 200000, { max: 1_000_000, min: 20_000 }),
-    jobs.text('jobModel', 'Schedule model', { choices: MODELS }), jobs.count('jobCatchUpHours', 'Run missed jobs within', 12, { min: 0 }), jobs.on('jobLaneDefault', 'Separate schedule chats', { fallback: true }), jobs.count('jobFreshEvery', 'Fresh start every', 20, { min: 0 }),
+    jobs.text('jobModel', 'Schedule model', { choices: MODELS, hint: MODEL_NAMES }), jobs.count('jobCatchUpHours', 'Run missed jobs within', 12, { min: 0 }), jobs.on('jobLaneDefault', 'Separate schedule chats', { fallback: true }), jobs.count('jobFreshEvery', 'Fresh start every', 20, { min: 0 }),
     kagelets.count('max', 'Most kagelets', 10), kagelets.count('needsPerDay', 'Kagelet questions', 5, { min: 0 }), kagelets.count('incidentsPerHour', 'Failure messages', 5), kagelets.count('turnStallMinutes', 'Stuck run ends after', 20),
     { ...limits.count('jobs.dailyUsd', 'Scheduled work', 0, cap), fallback: undefined }, { ...limits.count('kagelets.dailyUsd', 'One kagelet', 0, cap), fallback: undefined }, { ...limits.count('kagelets.totalDailyUsd', 'All kagelets', 0, cap), fallback: undefined },
     away.on('on', 'Stand in for me', { fallback: true, hint: 'Answers simple things while away' }), away.pick('model', 'Stand-in model', { choices: MODELS, fallback: 'sonnet' }),
