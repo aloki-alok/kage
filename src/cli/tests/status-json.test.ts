@@ -27,7 +27,7 @@ test('kage status --json gives the summary, each connector, each thread and each
   writeFileSync(join(dir, 'config.json'), '{"version":1}')
   writeFileSync(join(dir, 'owner.key'), KEY, { mode: 0o600 })
   openStore(join(dir, 'kage.db'))
-  const d = new Dispatcher<ToSession>({ start: () => {}, stop: () => {}, lastActivity: () => 0, busy: () => true }, { max: 4, idleMs: 9e9, connectMs: 9e9, evictMs: 0, newId: () => 'id1' })
+  const d = new Dispatcher<ToSession>({ start: () => {}, stop: () => {}, lastActivity: () => 0, busy: () => true }, { max: 4, idleMs: 9e9, connectMs: 9e9, evictMs: 0, stale: () => false, onHeld: () => {}, newId: () => 'id1' })
   d.task('C0TEST1:5.5', task('work'), 0)
   d.connect('C0TEST1:5.5', () => {})
   const hub = listenForSessions(join(dir, 'router.sock'), d, {

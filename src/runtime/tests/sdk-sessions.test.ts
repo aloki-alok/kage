@@ -20,9 +20,11 @@ import { kageletRoutes } from '../kagelets/routes.ts'
 import { kageletFile } from '../../core/kagelets/kagelet.ts'
 import { scheduler } from '../scheduler.ts'
 import { parseSessionKey } from '../../core/conversations.ts'
-import { sdkSessions } from '../sdk-sessions.ts'
+import type { OwnerLimits } from '../owner-limits.ts'
+import { ownFactSessions } from '../own-fact-sessions.ts'
+import { sdkSessions, type Lean } from '../sdk-sessions.ts'
 import { limitPause } from '../limit-pause.ts'
-import { openStore } from '../store.ts'
+import { openStore, type Store } from '../store.ts'
 import { fakeSdk } from './fake-sdk.ts'
 import { deferredApprovals, liveApprovals } from '../deferred-approvals.ts'
 
@@ -31,7 +33,7 @@ const tick = (ms = 5) => new Promise(r => setTimeout(r, ms))
 const ID = '11111111-1111-4111-8111-111111111111'
 const signal = () => new AbortController().signal
 
-function setup(o: { profile?: true; saved?: Record<string, string>; transcript?: boolean; silent?: boolean; dmFails?: boolean; grants?: Record<string, string[]>; allows?: Record<string, string[]>; review?: boolean | { release: boolean; said?: 'run' | 'hold' }; holdDays?: number; onReview?: () => void; manager?: boolean; schedules?: boolean; budgets?: Record<string, number>; models?: Record<string, string>; trusted?: string[]; deferred?: boolean; browser?: boolean; restartMs?: number; sandbox?: boolean | 'teammates'; onResult?: (key: string, total: number, resumed: boolean, tokens?: Tokens) => void; lean?: { model?: string; effort?: string; mcp: Record<string, unknown>; permissions?: Record<string, unknown> }; onMcp?: (q: unknown) => void; onRun?: (e: RunnerEvent) => void; startFails?: string; interruptFails?: true; trustedPeople?: { ids: string[] }; ownerMemory?: string; commandOutput?: number; compactTokens?: number } = {}) {
+function setup(o: { limits?: () => OwnerLimits; profile?: true; store?: Store; onDisk?: Set<string>; ownFacts?: () => boolean; leanFor?: (ownFacts?: boolean) => Lean | undefined; saved?: Record<string, string>; transcript?: boolean; silent?: boolean; dmFails?: boolean; grants?: Record<string, string[]>; ownFactsOnly?: string[]; allows?: Record<string, string[]>; review?: boolean | { release: boolean; said?: 'run' | 'hold' }; holdDays?: number; onReview?: () => void; manager?: boolean; schedules?: boolean; budgets?: Record<string, number>; models?: Record<string, string>; trusted?: string[]; deferred?: boolean; browser?: boolean; restartMs?: number; sandbox?: boolean | 'teammates'; onResult?: (key: string, total: number, resumed: boolean, tokens?: Tokens) => void; lean?: { model?: string; effort?: string; mcp: Record<string, unknown>; permissions?: Record<string, unknown> }; onMcp?: (q: unknown) => void; onRun?: (e: RunnerEvent) => void; startFails?: string; interruptFails?: true; trustedPeople?: { ids: string[] }; ownerMemory?: string; commandOutput?: number; compactTokens?: number } = {}) {
   const sdk = fakeSdk(o)
   const answers: string[] = []
   const dropped: string[] = []
@@ -63,17 +65,18 @@ function setup(o: { profile?: true; saved?: Record<string, string>; transcript?:
   const servers: Parameters<typeof createSdkMcpServer>[0][] = []
   const call = (name: string, args: object) => (servers.at(-1)!.tools!.find(x => x.name === name)!.handler as any)(args, {})
   let d!: Dispatcher<ToSession>
+  const ownFactsOnly = (key: string) => (o.ownFactsOnly?.includes(key) ?? false) && (o.ownFacts?.() ?? true), kept = ownFactSessions(o.store ?? openStore(':memory:'), ownFactsOnly)
   const s = sdkSessions({
     sdk: { query: sdk.query as any, createSdkMcpServer: (c => { servers.push(c); return createSdkMcpServer(c) }) as typeof createSdkMcpServer, tool },
     hub: () => d,
     tools: (_key, send, approve, turn) => sessionTools({ ...o.profile && { profile: { block: () => 'PROFILE-BLOCK', set: () => {}, forget: () => {} } }, title: 'Kage', owner: () => 'UOWNER', bot: slack as never, user: slack as never, botDm: () => 'DBOT', dir, ledgers: openLedgers(dir), send, memory: { own: '/own', owner: '/owner' }, approve, turn, ...o.browser && { browser: { call: async () => [], block: [] } }, ...o.schedules && { schedules: { add: () => {}, remove: () => {}, list: () => [] } },
       ...o.manager && { kagelets: { list: () => '', manage: async (a, ask) => `yes: ${await ask!({ kagelet: a.name, tools: 'mcp__gmail__send', job: 'Mail the count.' })}` } } }),
-    hasTranscript: () => o.transcript ?? false,
+    hasTranscript: id => o.onDisk?.has(id) ?? o.transcript ?? false,
     ...o.trustedPeople && { trustedNow: (id: string) => o.trustedPeople!.ids.includes(id) },
     toHub: (_key, m, read) => { replies.push([m.text, read.map(t => t.content)]) }, ownerIds: ['UOWNER', 'DBOT'],
     options: { cwd: '/home', settingSources: ['user', 'project', 'local'] },
-    ...o.lean && { lean: () => o.lean },
-    grantOf: key => o.grants?.[key],
+    ...o.lean && { lean: () => o.lean }, ...o.leanFor && { lean: o.leanFor },
+    grantOf: key => o.grants?.[key], ownFactsOnly, ownFactSessions: kept, ownerLimits: o.limits ?? (() => ({ folder: {}, all: {} })),
     allowOf: key => o.allows?.[key] ?? [],
     ...o.review !== undefined && { reviewHeld: async () => { o.onReview?.(); return typeof o.review === 'boolean' ? { release: o.review, said: o.review ? 'run' as const : 'hold' as const } : o.review! } },
     ownerMemory: o.ownerMemory ?? '/owner', ownMemory: '/own-memory',
@@ -100,7 +103,7 @@ function setup(o: { profile?: true; saved?: Record<string, string>; transcript?:
     steps: { started: (key, id, command, who) => { steps.push(`start ${key} ${id} ${who} ${command}`) }, ended: (key, id) => { steps.push(`end ${key} ${id ?? 'all'}`) } },
   })
   let n = 0
-  d = new Dispatcher<ToSession>(s.runner, { max: 2, idleMs: 60_000, connectMs: 60_000, evictMs: 1, newId: () => ID.slice(0, -1) + n++, ...o.saved && { saved: o.saved } })
+  d = new Dispatcher<ToSession>(s.runner, { max: 2, idleMs: 60_000, connectMs: 60_000, evictMs: 1, newId: () => ID.slice(0, -1) + n++, stale: kept.stale, onHeld: kept.held, ...o.saved && { saved: o.saved } })
   const task = (o: { fromOwner?: boolean; place?: string; content?: string; channel?: string } = {}): Task => ({
     type: 'task', content: o.content ?? 'Task from Sam: hi', fromOwner: o.fromOwner ?? true,
     meta: { channel: o.channel ?? 'C1', thread_ts: '5.5', place: o.place ?? '#general', permalink: 'https://x/p' },
@@ -1075,6 +1078,96 @@ describe('Kage sessions on the Agent SDK', () => {
     t.sdk.runs[0]!.emit({ type: 'result', total_cost_usd: 1.25, is_error: true })
     await tick()
     assert.deepEqual(t.results, [['C1:5.5', 1.25, false]])
+  })
+  test('a kagelet that takes handed work starts without the owner\'s instructions, Kage\'s memory and the git details; other threads keep them', async () => {
+    const TAKES = 'C1:5.5#side-kagelet-replies', CLOCK = 'C1:5.5#side-kagelet-news'
+    const startsWithout = async (key: string) => {
+      const t = setup({ grants: { [TAKES]: [], [CLOCK]: [] }, ownFactsOnly: [TAKES] })
+      t.d.task(key, t.task({ fromOwner: key === 'C1:5.5' }), 0)
+      await tick()
+      const env = t.sdk.runs[0]!.options.env
+      t.s.runner.stop(key)
+      return ['CLAUDE_MDS', 'AUTO_MEMORY', 'GIT_INSTRUCTIONS'].map(x => env[`CLAUDE_CODE_DISABLE_${x}`])
+    }
+    assert.deepEqual(await startsWithout(TAKES), ['1', '1', '1'])
+    assert.deepEqual(await startsWithout(CLOCK), Array(3).fill(undefined))
+    assert.deepEqual(await startsWithout('C1:5.5'), Array(3).fill(undefined))
+  })
+  test('a kagelet that starts to take handed work gets one new session, and a restart in the middle of that work resumes the new one', async () => {
+    const LANE = 'C1:5.5#side-kagelet-replies', store = openStore(':memory:'), OLD = `${ID.slice(0, -1)}7`, onDisk = new Set([OLD])
+    let takes = false
+    const hub = (saved: Record<string, string>) => setup({ store, saved, onDisk, grants: { [LANE]: [] }, ownFactsOnly: [LANE], ownFacts: () => takes })
+    const run = async (t: ReturnType<typeof setup>, content: string, at: number) => {
+      t.d.task(LANE, t.task({ fromOwner: false, content }), at)
+      await tick()
+      const { options, said } = t.sdk.runs.at(-1)!
+      onDisk.add(t.d.idOf(LANE)!)
+      return { runs: t.sdk.runs.length, resume: options.resume, said: said.at(-1)!.includes(content) }
+    }
+    const first = hub({ [LANE]: OLD })
+    assert.deepEqual(await run(first, 'Task from Sam: watch', 0), { runs: 1, resume: OLD, said: true })
+    takes = true
+    assert.deepEqual(await run(first, 'Task from Sam: handed', 1), { runs: 2, resume: undefined, said: true })
+    assert.deepEqual(await run(first, 'Task from Sam: more', 2), { runs: 2, resume: undefined, said: true })
+    const fresh = first.d.idOf(LANE)!
+    first.s.runner.stop(LANE)
+    const after = hub(first.d.saved())
+    assert.deepEqual(await run(after, 'Task from Sam: handed', 3), { runs: 1, resume: fresh, said: true })
+    after.s.runner.stop(LANE)
+    assert.throws(() => after.s.runner.start(LANE, OLD), /not started/, 'a caller that skips the check is refused')
+  })
+  test('a kagelet that takes handed work keeps the limits of the settings files that it no longer loads', async () => {
+    const TAKES = 'C1:5.5#side-kagelet-replies', CLOCK = 'C1:5.5#side-kagelet-news', deniedMcpServers = [{ serverName: 'notes' }]
+    const limits = () => ({ folder: { permissions: { deny: ['mcp__folder'], ask: ['mcp__asks'] }, deniedMcpServers }, all: { permissions: { deny: ['mcp__user'] }, disableWorkflows: true } })
+    const starts = async (key: string, leanSessions: boolean, fromOwner = false) => {
+      const t = setup({ limits, leanFor: ownFacts => ownFacts || leanSessions ? { mcp: {} } : undefined, grants: { [TAKES]: [], [CLOCK]: [] }, ownFactsOnly: [TAKES] })
+      t.d.task(key, t.task({ fromOwner }), 0)
+      await tick()
+      const { permissions, deniedMcpServers, disableWorkflows } = t.sdk.runs[0]!.options.settings
+      t.s.runner.stop(key)
+      assert.ok(permissions.deny.some((r: string) => r.includes('secrets.json')), "Kage's own deny rules stay")
+      return [permissions.deny.filter((r: string) => r.startsWith('mcp__')), permissions.ask, deniedMcpServers, disableWorkflows]
+    }
+    const folder = [['mcp__folder'], ['mcp__asks'], deniedMcpServers, undefined], all = [['mcp__user'], undefined, undefined, true], none = [[], undefined, undefined, undefined]
+    assert.deepEqual(await starts(TAKES, true), folder)
+    assert.deepEqual(await starts(TAKES, false), all)
+    assert.deepEqual(await starts(TAKES, true, true), all)
+    assert.deepEqual(await starts(CLOCK, true), none)
+  })
+  test('a kagelet that takes handed work does not start when the limits cannot be read, the reason is kept, and a run that is open goes on', async () => {
+    const TAKES = 'C1:5.5#side-kagelet-replies'
+    let broken = true
+    const t = setup({ limits: () => { if (broken) throw new Error('cannot read settings.json'); return { folder: {}, all: {} } }, grants: { [TAKES]: [] }, ownFactsOnly: [TAKES] })
+    assert.equal(t.d.task(TAKES, t.task({ fromOwner: false }), 0), 'failed')
+    assert.match(t.d.lastStartError()!, /cannot read settings.json/)
+    assert.equal(t.sdk.runs.length, 0)
+    assert.equal(t.d.task('C2:5.5', t.task({ fromOwner: false, channel: 'C2' }), 1), 'starting')
+    broken = false
+    assert.equal(t.d.task(TAKES, t.task({ fromOwner: false }), 2), 'starting')
+    await tick()
+    broken = true
+    t.sdk.runs[1]!.end()
+    await new Promise(r => setTimeout(r, 60))
+    assert.equal(t.sdk.runs.length, 3)
+    t.s.runner.stop('C2:5.5'); t.s.runner.stop(TAKES)
+  })
+  test('a kagelet that takes handed work loads no settings file, and still gets the MCP servers its grant names, also with lean sessions off', async () => {
+    const TAKES = 'C1:5.5#side-kagelet-replies', CLOCK = 'C1:5.5#side-kagelet-news', grant = ['mcp__linear__list_issues']
+    const setups = { model: 'opus[1m]', effort: 'high', mcp: { linear: { command: 'linear-mcp' }, notes: { command: 'notes-mcp' } }, permissions: { allow: ['Bash(ls:*)'] } }
+    const starts = async (key: string, leanSessions: boolean, fromOwner = false) => {
+      const t = setup({ leanFor: ownFacts => ownFacts || leanSessions ? setups : undefined, grants: { [TAKES]: grant, [CLOCK]: grant }, ownFactsOnly: [TAKES] })
+      t.d.task(key, t.task({ fromOwner }), 0)
+      await tick()
+      const { settingSources, mcpServers, model, effort, settings } = t.sdk.runs[0]!.options
+      t.s.runner.stop(key)
+      return [settingSources, Object.keys(mcpServers).sort(), model, effort, settings.permissions.allow]
+    }
+    const own = [[], ['kage', 'linear'], 'opus[1m]', 'high', undefined]
+    assert.deepEqual(await starts(TAKES, true), own)
+    assert.deepEqual(await starts(TAKES, false), own)
+    assert.deepEqual(await starts(TAKES, false, true), own)
+    assert.deepEqual(await starts(CLOCK, true), [['project', 'local'], ...own.slice(1)])
+    assert.deepEqual(await starts(CLOCK, false), [['user', 'project', 'local'], ['kage'], undefined, undefined, undefined])
   })
   test("only the owner's and trusted threads load the owner's user setup; others get its model and only the MCP servers their grant names (#506)", async () => {
     const lean = { model: 'opus[1m]', effort: 'high', mcp: { linear: { command: 'linear-mcp' }, notes: { command: 'notes-mcp' } } }
@@ -2280,10 +2373,10 @@ test('the usage limit, whole: no post but the notice, the inbox message kept, an
   const s = sdkSessions({
     sdk: { query: sdk.query as any, createSdkMcpServer, tool }, hub: () => d,
     tools: (_key, send) => sessionTools({ title: 'Kage', owner: () => 'UOWNER', bot: slack as any, user: slack as any, botDm: () => 'DBOT', dir, ledgers: openLedgers(dir), send, memory: { own: '/own', owner: '/owner' } }),
-    hasTranscript: () => false, toHub: () => {}, options: { cwd: '/home' }, ownerMemory: '/owner', envFile: '/cfg/env', codeDir: '/code/kage', restartMs: 10,
+    ownFactsOnly: () => false, ownFactSessions: { stale: () => false, opened: () => {} }, ownerLimits: () => ({ folder: {}, all: {} }), hasTranscript: () => false, toHub: () => {}, options: { cwd: '/home' }, ownerMemory: '/owner', envFile: '/cfg/env', codeDir: '/code/kage', restartMs: 10,
     onTurn: (key, tasks, limit) => limits.turn(key, tasks, limit, 1000),
   })
-  d = new Dispatcher<ToSession>(s.runner, { max: 2, idleMs: 60_000, connectMs: 60_000, evictMs: 1, newId: () => ID })
+  d = new Dispatcher<ToSession>(s.runner, { max: 2, idleMs: 60_000, connectMs: 60_000, evictMs: 1, stale: () => false, onHeld: () => {}, newId: () => ID })
   const hear = (ts: string, now: number) => {
     const task: Task = { type: 'task', content: `Task from Sam: ${ts}`, fromOwner: false, meta: { channel: 'C1', thread_ts: '5.5', place: '#general', permalink: '' }, origin: { channel: 'C1', ts } }
     store.take(`slack:C1:${ts}`, 'slack', `original event ${ts}`, now)

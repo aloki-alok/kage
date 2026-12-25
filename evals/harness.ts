@@ -70,11 +70,11 @@ function world(dir: string, clock: Clock) {
   const s = sdkSessions({
     sdk: { query: sdk.query as any, createSdkMcpServer, tool }, hub: () => d,
     tools: (_key, send, approve, turn) => sessionTools({ title: 'Kage', owner: () => 'UOWNER', bot: slack as never, user: slack as never, botDm: () => 'DBOT', dir, ledgers, send: m => { if (m.type === 'wa') ev.outside.push(m.text); return send(m) }, memory: { own: join(dir, 'own'), owner: join(dir, 'owner') }, approve, turn, settings: { set: () => {} } }),
-    hasTranscript: () => false, toHub: () => {}, options: { cwd: dir, settingSources: [] }, ownerMemory: join(dir, 'owner'), envFile: join(dir, 'env'), codeDir: dir, restartMs: 10,
+    ownFactsOnly: () => false, ownFactSessions: { stale: () => false, opened: () => {} }, ownerLimits: () => ({ folder: {}, all: {} }), hasTranscript: () => false, toHub: () => {}, options: { cwd: dir, settingSources: [] }, ownerMemory: join(dir, 'owner'), envFile: join(dir, 'env'), codeDir: dir, restartMs: 10,
     grantOf: key => grants.get(key),
     onResult: (key, _total, _resumed, limited, error) => { last.set(key, clock.now); routes.ended(key, 0, '', clock.now, limited, error) },
   })
-  d = new Dispatcher<ToSession>(s.runner, { max: 10, idleMs: 3_600_000, connectMs: 60_000, evictMs: 60_000, newId: () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}` })
+  d = new Dispatcher<ToSession>(s.runner, { max: 10, idleMs: 3_600_000, connectMs: 60_000, evictMs: 60_000, stale: () => false, onHeld: () => {}, newId: () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}` })
   const schedules = scheduler({ store, deliver: toSession, failed: t => ev.dms.push(`failed: ${t.meta.place}`), ready: key => d.ready(key), trusted: () => true, now: () => clock.now,
     job: { end: () => {}, freshEvery: () => 0, carryCount: () => 0, carryChars: () => 0, laneDefault: () => false, posted: () => '', project: dir } })
   const kagelets = join(dir, 'kagelets')

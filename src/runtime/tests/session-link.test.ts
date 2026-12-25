@@ -22,7 +22,7 @@ const until = async (ok: () => boolean) => { for (let i = 0; i < 100 && !ok(); i
 test('kage config reload: the socket answers with what the hub did with the settings file', async t => {
   const d = new Dispatcher<ToSession>(
     { start: () => {}, stop: () => {}, lastActivity: () => 0, busy: () => false },
-    { max: 2, idleMs: 9e9, connectMs: 9e9, evictMs: 0, newId: () => 'id1' },
+    { max: 2, idleMs: 9e9, connectMs: 9e9, evictMs: 0, stale: () => false, onHeld: () => {}, newId: () => 'id1' },
   )
   const sock = join(mkdtempSync(join(tmpdir(), 'kage-link-')), 's.sock')
   const answers = [{ changed: ['KAGE_TEAMMATES: added UTEST0002'], restart: ['KAGE_NAME'], count: 1 }, { refused: 'KAGE_TEAMMATES has "priya"' }]
@@ -47,7 +47,7 @@ test('kage config reload: the socket answers with what the hub did with the sett
 test('the board says when the usage limit paused Kage, and carries the limit counts', async t => {
   const d = new Dispatcher<ToSession>(
     { start: () => {}, stop: () => {}, lastActivity: () => 0, busy: () => false },
-    { max: 2, idleMs: 9e9, connectMs: 9e9, evictMs: 0, newId: () => 'id1' },
+    { max: 2, idleMs: 9e9, connectMs: 9e9, evictMs: 0, stale: () => false, onHeld: () => {}, newId: () => 'id1' },
   )
   const sock = join(mkdtempSync(join(tmpdir(), 'kage-link-')), 's.sock')
   let paused: { until: number; held: number } | undefined = { until: 5000, held: 2 }
@@ -72,7 +72,7 @@ test('the board says when the usage limit paused Kage, and carries the limit cou
 test('kage restart and stop ask the hub to drain, and hear which threads they wait on', async t => {
   const d = new Dispatcher<ToSession>(
     { start: () => {}, stop: () => {}, lastActivity: () => 0, busy: () => false },
-    { max: 2, idleMs: 9e9, connectMs: 9e9, evictMs: 0, newId: () => 'id1' },
+    { max: 2, idleMs: 9e9, connectMs: 9e9, evictMs: 0, stale: () => false, onHeld: () => {}, newId: () => 'id1' },
   )
   const sock = join(mkdtempSync(join(tmpdir(), 'kage-link-')), 's.sock')
   const waits = [[{ key: 'C1:5.5', why: 'busy' }], []]
@@ -97,7 +97,7 @@ test('kage restart and stop ask the hub to drain, and hear which threads they wa
 test('kage stop <thread> asks the hub to end one session, after its turn or now', async t => {
   const d = new Dispatcher<ToSession>(
     { start: () => {}, stop: () => {}, lastActivity: () => 0, busy: () => false },
-    { max: 2, idleMs: 9e9, connectMs: 9e9, evictMs: 0, newId: () => 'id1' },
+    { max: 2, idleMs: 9e9, connectMs: 9e9, evictMs: 0, stale: () => false, onHeld: () => {}, newId: () => 'id1' },
   )
   const sock = join(mkdtempSync(join(tmpdir(), 'kage-link-')), 's.sock')
   const server = listenForSessions(sock, d, { ownerKey: KEY, mail: () => {}, wa: () => {}, voice: () => {}, sms: () => {}, gh: () => {}, failed: () => {}, schedules: { add: () => undefined, remove: () => {} }, end: (key, cut) => `${key} cut=${cut}` })
@@ -119,7 +119,7 @@ test('kage stop <thread> asks the hub to end one session, after its turn or now'
 test('the console lists, allows and denies relay threads, and a session cannot', async () => {
   const d = new Dispatcher<ToSession>(
     { start: () => {}, stop: () => {}, lastActivity: () => 0, busy: () => false },
-    { max: 3, idleMs: 9e9, connectMs: 9e9, evictMs: 0, newId: () => 'id1' },
+    { max: 3, idleMs: 9e9, connectMs: 9e9, evictMs: 0, stale: () => false, onHeld: () => {}, newId: () => 'id1' },
   )
   d.task('B', task('b'), 0)
   d.connect('B', () => {})
@@ -149,7 +149,7 @@ test('the console lists, allows and denies relay threads, and a session cannot',
 async function askHub(t: { after: (cleanup: () => void) => void }, type: string, callbacks: Partial<Parameters<typeof listenForSessions>[2]>, extra: object = {}) {
   const dispatcher = new Dispatcher<ToSession>(
     { start: () => {}, stop: () => {}, lastActivity: () => 0, busy: () => false },
-    { max: 2, idleMs: 9e9, connectMs: 9e9, evictMs: 0, newId: () => 'id1' },
+    { max: 2, idleMs: 9e9, connectMs: 9e9, evictMs: 0, stale: () => false, onHeld: () => {}, newId: () => 'id1' },
   )
   const sock = join(mkdtempSync(join(tmpdir(), 'kage-link-')), 's.sock')
   const server = listenForSessions(sock, dispatcher, { ownerKey: KEY, mail: () => {}, wa: () => {}, voice: () => {}, sms: () => {}, gh: () => {}, failed: () => {}, schedules: { add: () => undefined, remove: () => {} }, ...callbacks })
@@ -198,7 +198,7 @@ test('only a connected session acts as one: a holder or a socket with no hello g
   const stopped: string[] = [], removed: string[] = [], added: string[] = []
   const d = new Dispatcher<ToSession>(
     { start: () => {}, stop: k => stopped.push(k), lastActivity: () => 0, busy: () => false },
-    { max: 3, idleMs: 9e9, connectMs: 9e9, evictMs: 0, newId: () => 'id1', saved: { H: 'idH' } },
+    { max: 3, idleMs: 9e9, connectMs: 9e9, evictMs: 0, stale: () => false, onHeld: () => {}, newId: () => 'id1', saved: { H: 'idH' } },
   )
   d.task('A', task('a'), 0)
   d.task('B', task('b'), 0)

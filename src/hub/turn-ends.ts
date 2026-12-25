@@ -32,7 +32,8 @@ const lostInApp = (t: Task, why: Cut) => t.meta.channel === 'mac' && !t.schedule
 const awaitsWords = (t: Task) => asked(t) && answersInThread(t) && !t.nudged && !t.job && !t.need && !t.handoff && !t.asOwner && !(t.agent && !t.agent.person)
 
 function tellResult(o: Options, t: Task) {
-  const { name, back } = t.handover!
+  const { name, back, noticed } = t.handover!
+  if (noticed) return
   o.tellOwner(ownerLines.handedResult(name, o.where(t), findSecret(back!) ? 'I am not showing it, because it looks like it holds a key or secret. Ask that chat for it.' : withoutPings(back!)))
 }
 

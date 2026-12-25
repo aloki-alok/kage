@@ -27,7 +27,7 @@ function world(t: { after: (f: () => void) => void }) {
   const ran: string[] = []
   const kagelets = join(dir, 'kagelets')
   const manager = kageletManager({ dir: kagelets, max: 10, ledgers: { events: () => [], text: () => '', add: () => {} }, sync: () => {}, runNow: id => { ran.push(id); return undefined }, store, log: () => {} })
-  const d = new Dispatcher<ToSession>({ start: () => {}, stop: () => {}, lastActivity: () => 0, busy: () => false }, { max: 2, idleMs: 9e9, connectMs: 9e9, evictMs: 0, newId: () => 'x' })
+  const d = new Dispatcher<ToSession>({ start: () => {}, stop: () => {}, lastActivity: () => 0, busy: () => false }, { max: 2, idleMs: 9e9, connectMs: 9e9, evictMs: 0, stale: () => false, onHeld: () => {}, newId: () => 'x' })
   const hub = listenForSessions(join(dir, 'router.sock'), d, {
     ownerKey: KEY, mail: () => {}, wa: () => {}, voice: () => {}, sms: () => {}, gh: () => {}, failed: () => {}, schedules: { add: () => undefined, remove: () => {} },
     kagelet: (action, name) => Promise.resolve(action === 'run' || action === 'archive' || action === 'restore' ? manager.act(action, name, Date.now()) : action === 'unhold' ? 'no holds' : manager.manage({ action, name }, Date.now())),

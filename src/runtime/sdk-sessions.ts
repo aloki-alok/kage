@@ -1,4 +1,6 @@
 import type { Tokens } from '../core/ledgers.ts'
+import type { ownFactSessions } from './own-fact-sessions.ts'
+import type { OwnerLimits } from './owner-limits.ts'
 import { VOICE_READS_LINE, voiceToolOptions } from './slack-read-tools.ts'
 import type { createSdkMcpServer, EffortLevel, Options, Query, SDKUserMessage, tool } from '@anthropic-ai/claude-agent-sdk'
 import { randomUUID } from 'node:crypto'
@@ -41,7 +43,7 @@ export type Session = {
   turn: { task: Task; mid: boolean; uuid: string; read?: boolean; waits?: boolean }[]
   state: 'idle' | 'running' | 'requires_action'
   last: number; beat: number; tools: Set<string>; compacting?: boolean; limitUntil?: number
-  allHere?: boolean; stopped: boolean; blocked?: boolean; exits?: number; endedBy?: string
+  allHere?: boolean; ownFacts?: boolean; limits?: OwnerLimits | undefined; stopped: boolean; blocked?: boolean; exits?: number; endedBy?: string
   run?: { q: Query; inbox: Inbox; send: (m: ToSession) => void; started: number }
   asks: Map<string, (b: 'allow' | 'deny') => void>
   ownerTools: boolean; ownerThread: boolean; connectors?: true; carry: SDKUserMessage[]; again: Task[]; held: Task[]; work: Work<Task>
@@ -72,7 +74,7 @@ export type SdkOptions = {
   onEnded?: (tasks: Task[], unsaid?: string, unreplied?: Unreplied, dropped?: Task[]) => void
   onLost?: (key: string, tasks: Task[]) => void
   onCut?: (tasks: Task[], why: Cut, cause?: RunnerCause) => void
-  grantOf?: (key: string) => string[] | undefined; allowOf?: (key: string) => string[]; reviewHeld?: (key: string, command: string) => Promise<Review>
+  grantOf?: (key: string) => string[] | undefined; ownFactsOnly: (key: string) => boolean; ownFactSessions: Omit<ReturnType<typeof ownFactSessions>, 'held'>; allowOf?: (key: string) => string[]; reviewHeld?: (key: string, command: string) => Promise<Review>
   onTool?: (key: string, tool: string, refused?: string) => void
   budgetOf?: (key: string) => number | undefined
   modelOf?: (key: string) => string | undefined
@@ -82,7 +84,7 @@ export type SdkOptions = {
   live?: ReturnType<typeof liveApprovals>
   keys?: { sock: string; issue: (key: string, ownerSession: boolean) => string | undefined; drop: (key: string) => void }
   restartMs?: number
-  lean?: () => Lean | undefined
+  lean?: (ownFacts?: boolean) => Lean | undefined; ownerLimits: () => OwnerLimits
 }
 export type Hub = { o: SdkOptions; sessions: Map<string, Session>; picks: Map<string, Pick>; spent: Map<string, Record<string, number>> }
 
@@ -121,7 +123,9 @@ function queryOptions(h: Hub, key: string, s: Session, full: boolean, resumed: b
   const compactWindow = compactAt !== '0' && !env.CLAUDE_CODE_AUTO_COMPACT_WINDOW && { CLAUDE_CODE_AUTO_COMPACT_WINDOW: compactAt }
   const budget = o.budgetOf?.(key)
   const grant = o.grantOf?.(key)
-  const owners = !full && !s.connectors ? o.lean?.() : undefined
+  const { ownFacts } = s
+  const owners = ownFacts || (!full && !s.connectors) ? o.lean?.(ownFacts) : undefined
+  const limits = s.limits?.[full || s.connectors || !o.lean?.() ? 'all' : 'folder']
   const walled = protectConfig(o.envFile, o.codeDir, undefined, shellGrant(grant) ? 'kagelet' : o.sandbox?.(s.ownerThread) === true, s.ownerThread ? undefined : { ...ownOf(key, s), project: o.project })
   const ssmToken = grant ? undefined : o.ssm?.issue(key, s.ownerThread)
   const keysToken = grant ? undefined : o.keys?.issue(key, s.ownerThread)
@@ -129,7 +133,8 @@ function queryOptions(h: Hub, key: string, s: Session, full: boolean, resumed: b
   return {
     ...o.options,
     ...owners && { settingSources: (o.options.settingSources ?? []).filter(x => x !== 'user'), ...owners.model && { model: owners.model }, ...owners.effort && { effort: owners.effort as EffortLevel } },
-    settings: { ...(o.options.settings as object), ...walled, ...owners?.permissions && !grant && { permissions: { ...owners.permissions, deny: [...Array.isArray(owners.permissions.deny) ? owners.permissions.deny : [], ...walled.permissions.deny] } }, ...!full && !s.connectors && { disableClaudeAiConnectors: true } },
+    ...ownFacts && { settingSources: [] },
+    settings: { ...(o.options.settings as object), ...limits, ...walled, ...limits?.permissions && { permissions: { ...limits.permissions, deny: [...limits.permissions.deny ?? [], ...walled.permissions.deny] } }, ...owners?.permissions && !grant && { permissions: { ...owners.permissions, deny: [...Array.isArray(owners.permissions.deny) ? owners.permissions.deny : [], ...walled.permissions.deny] } }, ...!full && !s.connectors && { disableClaudeAiConnectors: true } },
     ...(resumed ? { resume: s.id } : { sessionId: s.id }),
     ...(o.modelOf?.(key) && { model: o.modelOf(key) }),
     ...picks.get(key),
@@ -138,7 +143,7 @@ function queryOptions(h: Hub, key: string, s: Session, full: boolean, resumed: b
     systemPrompt: { type: 'preset', preset: 'claude_code' },
     mcpServers: { ...o.options.mcpServers, ...owners && grantServers(owners.mcp, grant), kage: server },
     disallowedTools: [...o.options.disallowedTools ?? [], 'CronCreate', 'CronDelete', 'CronList'],
-    env: { ...env, ...certFileEnv(), ...longOutput, ...compactWindow, CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS: '1', KAGE_SESSION: '1', ...read, ...o.ssm && { KAGE_SSM_SHIM: o.ssm.shim, PATH: `${o.ssm.shim}:${env.PATH}` }, ...ssmToken && { KAGE_SSM_TOKEN: ssmToken, KAGE_SSM_SOCK: o.ssm!.sock }, ...keysToken && { KAGE_KEYS_TOKEN: keysToken, KAGE_KEYS_SOCK: o.keys!.sock } },
+    env: { ...env, ...ownFacts && { CLAUDE_CODE_DISABLE_CLAUDE_MDS: '1', CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1', CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS: '1' }, ...certFileEnv(), ...longOutput, ...compactWindow, CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS: '1', KAGE_SESSION: '1', ...read, ...o.ssm && { KAGE_SSM_SHIM: o.ssm.shim, PATH: `${o.ssm.shim}:${env.PATH}` }, ...ssmToken && { KAGE_SSM_TOKEN: ssmToken, KAGE_SSM_SOCK: o.ssm!.sock }, ...keysToken && { KAGE_KEYS_TOKEN: keysToken, KAGE_KEYS_SOCK: o.keys!.sock } },
     canUseTool: canUse(h, key, s),
     hooks: { PreToolUse: [{ onFailure: 'block', hooks: [preToolUse(h, key, s)] }] },
   }
@@ -184,6 +189,7 @@ function open(h: Hub, key: string, s: Session, carried: SDKUserMessage[] = []) {
   const full = s.ownerTools
   const resumed = o.hasTranscript(s.id)
   const grant = o.grantOf?.(key)
+  o.ownFactSessions.opened(key, s.id, { ownFacts: !!s.ownFacts, resumed })
   let q: Query
   const server = kageServer(h, key, s, full, key.startsWith('voice:'), () => q)
   q = o.sdk.query({ prompt: inbox, options: queryOptions(h, key, s, full, resumed, server) })
@@ -199,6 +205,12 @@ function open(h: Hub, key: string, s: Session, carried: SDKUserMessage[] = []) {
   void follow(h, live)
 }
 
+function ownFactsOf(o: SdkOptions, key: string, id: string) {
+  const ownFacts = o.ownFactsOnly(key)
+  if (ownFacts && o.hasTranscript(id) && o.ownFactSessions.stale(key, id)) throw new Error("not started: this session holds the owner's notes, and this kagelet writes for other people")
+  return { ownFacts, limits: ownFacts ? o.ownerLimits() : undefined }
+}
+
 export function sdkSessions(o: SdkOptions) {
   const sessions = new Map<string, Session>()
   const h: Hub = { o, sessions, picks: new Map(), spent: new Map() }
@@ -208,7 +220,7 @@ export function sdkSessions(o: SdkOptions) {
         id, state: 'idle', last: 0, beat: 0, tools: new Set(), stopped: false, asks: new Map(), turn: [], carry: [], again: [], held: [], work: noWork(), ownerTools: key.startsWith('voice:') || (first?.type === 'task' && senderOf(first) === 'owner'), ownerThread: first?.type === 'task' && senderOf(first) === 'owner', ...first?.type === 'task' && senderOf(first) === 'trusted' && { connectors: true as const },
         kage: o.tools(key, m => o.toHub(key, m, readBy(s)), (tool, description, input) => ask(h, key, s, tool, description, input, new AbortController().signal).then(r => r.behavior === 'allow'), () => s.turn.map(x => x.task)),
       }
-      Object.assign(s, { id, stopped: false })
+      Object.assign(s, { id, stopped: false, ...ownFactsOf(o, key, id) })
       if (first?.type === 'task') keepOwn(s, first)
       try { openOrReport(h, key, s) } catch (e) { sessions.delete(key); throw e }
       sessions.set(key, s)

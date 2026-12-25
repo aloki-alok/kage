@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { Dispatcher, mixRunners, startFailedNote, type Runner } from '../sessions.ts'
 
 describe('one Claude session per thread', () => {
-  function setup(o: { max?: number; saved?: Record<string, string>; busyThrows?: boolean } = {}) {
+  function setup(o: { max?: number; saved?: Record<string, string>; busyThrows?: boolean; stale?: (key: string, id: string) => boolean; onHeld?: (key: string) => void } = {}) {
     const started: [string, string][] = []
     const reached: [string, string][] = []
     const stopped: string[] = []
@@ -23,11 +23,35 @@ describe('one Claude session per thread', () => {
         busy: k => { if (o.busyThrows) throw new Error('tmux capture failed'); return busy.has(k) || (watching.has(k) ? 'watching' : behind.has(k) ? 'background' : false) },
         outlivesHub: k => panes.has(k),
       },
-      { max: o.max ?? 2, idleMs: 1000, connectMs: 100, evictMs: 300, newId: () => `id${++n}`, saved: o.saved, onSent: (k, m) => reached.push([k, m]), onAccepted: (k, m) => accepted.push([k, m]) },
+      { max: o.max ?? 2, idleMs: 1000, connectMs: 100, evictMs: 300, newId: () => `id${++n}`, saved: o.saved, stale: o.stale ?? (() => false), onHeld: o.onHeld ?? (() => {}), onSent: (k, m) => reached.push([k, m]), onAccepted: (k, m) => accepted.push([k, m]) },
     )
     const inbox = (k: string) => { const got: string[] = []; d.connect(k, m => got.push(m)); return got }
     return { d, started, stopped, activity, busy, watching, behind, broken, panes, inbox, reached, accepted }
   }
+
+  test('a session that must not go on gives way to one new session, asleep, open or after a terminal, and the task still arrives', () => {
+    const old = new Set(['old']), held: string[] = []
+    const { d, started, stopped, inbox } = setup({ saved: { A: 'old', B: 'kept' }, stale: (_k, id) => old.has(id), onHeld: k => held.push(k) })
+    assert.equal(d.resumable('A'), undefined)
+    assert.equal(d.resumable('B'), 'kept')
+    d.task('A', 'a1', 0)
+    d.task('B', 'b1', 0)
+    assert.deepEqual(started, [['A', 'id1'], ['B', 'kept']])
+    assert.deepEqual(inbox('A'), ['a1'])
+    d.task('A', 'a2', 1)
+    assert.equal(started.length, 2)
+    old.add('id1')
+    d.task('A', 'a3', 2)
+    assert.deepEqual([stopped, started.at(-1)], [['A'], ['A', 'id2']])
+    assert.deepEqual(inbox('A'), ['a3'])
+    assert.deepEqual(d.hold('A'), { id: 'id2' })
+    assert.deepEqual(held, ['A'])
+    old.add('id2')
+    d.task('A', 'a4', 3)
+    d.release('A', 4)
+    assert.deepEqual(started.at(-1), ['A', 'id3'])
+    assert.deepEqual(inbox('A'), ['a4'])
+  })
 
   test('a queued thread that starts on a follow-up is not started a second time by the sweep', () => {
     const { d, started } = setup({ max: 1 })
@@ -612,7 +636,7 @@ describe('switching runtime without closing the panes that run', () => {
 })
 
 test('ending a thread hands back the tasks it still held for a session that had not read them', () => {
-  const d = new Dispatcher<string>({ start: () => {}, stop: () => {}, lastActivity: () => 0, busy: () => false }, { max: 1, idleMs: 9e9, connectMs: 9e9, evictMs: 0, newId: () => 'id' })
+  const d = new Dispatcher<string>({ start: () => {}, stop: () => {}, lastActivity: () => 0, busy: () => false }, { max: 1, idleMs: 9e9, connectMs: 9e9, evictMs: 0, stale: () => false, onHeld: () => {}, newId: () => 'id' })
   d.task('A', 'one', 0)
   d.task('A', 'two', 1)
   assert.deepEqual(d.end('A'), ['one', 'two'])

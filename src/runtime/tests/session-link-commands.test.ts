@@ -21,7 +21,7 @@ test('a terminal holds a thread for as long as it stays connected, then hands it
   const started: string[] = []
   const d = new Dispatcher<ToSession>(
     { start: k => started.push(k), stop: () => {}, lastActivity: () => 0, busy: () => false },
-    { max: 2, idleMs: 9e9, connectMs: 9e9, evictMs: 0, newId: () => 'id1', saved: { A: 'id1' } },
+    { max: 2, idleMs: 9e9, connectMs: 9e9, evictMs: 0, stale: () => false, onHeld: () => {}, newId: () => 'id1', saved: { A: 'id1' } },
   )
   const sock = join(mkdtempSync(join(tmpdir(), 'kage-link-')), 's.sock')
   const server = listenForSessions(sock, d, { ownerKey: KEY, mail: () => {}, wa: () => {}, voice: () => {}, sms: () => {}, gh: () => {}, failed: () => {}, schedules: { add: () => undefined, remove: () => {} } })
@@ -57,7 +57,7 @@ test('a hold outlives a hub restart: the new hub holds the thread before any tas
     const started: string[] = []
     const d = new Dispatcher<ToSession>(
       { start: k => started.push(k), stop: () => {}, lastActivity: () => 0, busy: () => false },
-      { max: 2, idleMs: 9e9, connectMs: 9e9, evictMs: 0, newId: () => 'new', saved: { A: 'id1', B: 'id2' } },
+      { max: 2, idleMs: 9e9, connectMs: 9e9, evictMs: 0, stale: () => false, onHeld: () => {}, newId: () => 'new', saved: { A: 'id1', B: 'id2' } },
     )
     return { d, started }
   }
@@ -97,7 +97,7 @@ test('a hold outlives a hub restart: the new hub holds the thread before any tas
 test("a session's schedule always lands in its own thread, whatever key the message names", async () => {
   const d = new Dispatcher<ToSession>(
     { start: () => {}, stop: () => {}, lastActivity: () => 0, busy: () => false },
-    { max: 2, idleMs: 9e9, connectMs: 9e9, evictMs: 0, newId: () => 'id1' },
+    { max: 2, idleMs: 9e9, connectMs: 9e9, evictMs: 0, stale: () => false, onHeld: () => {}, newId: () => 'id1' },
   )
   d.task('A', task('a'), 0)
   const added: string[] = []
@@ -123,7 +123,7 @@ test("a session's schedule always lands in its own thread, whatever key the mess
 test("a job lane's session cannot unschedule over the socket", async () => {
   const d = new Dispatcher<ToSession>(
     { start: () => {}, stop: () => {}, lastActivity: () => 0, busy: () => false },
-    { max: 2, idleMs: 9e9, connectMs: 9e9, evictMs: 0, newId: () => 'id1' },
+    { max: 2, idleMs: 9e9, connectMs: 9e9, evictMs: 0, stale: () => false, onHeld: () => {}, newId: () => 'id1' },
   )
   d.task('C1:5.5#side-job-j1', task('a'), 0)
   const removed: string[] = []
@@ -146,7 +146,7 @@ test('the console reads the live board and stops a quiet session over the socket
   const stopped: string[] = []
   const d = new Dispatcher<ToSession>(
     { start: () => {}, stop: k => stopped.push(k), lastActivity: () => 0, busy: () => false },
-    { max: 3, idleMs: 9e9, connectMs: 9e9, evictMs: 0, newId: () => 'id1' },
+    { max: 3, idleMs: 9e9, connectMs: 9e9, evictMs: 0, stale: () => false, onHeld: () => {}, newId: () => 'id1' },
   )
   d.task('A', task('a'), 0)
   d.connect('A', () => {})
@@ -181,7 +181,7 @@ test('the console reads the live board and stops a quiet session over the socket
 test('the console tells a thread something as the owner, and a session cannot', async () => {
   const d = new Dispatcher<ToSession>(
     { start: () => {}, stop: () => {}, lastActivity: () => 0, busy: () => false },
-    { max: 3, idleMs: 9e9, connectMs: 9e9, evictMs: 0, newId: () => 'id1' },
+    { max: 3, idleMs: 9e9, connectMs: 9e9, evictMs: 0, stale: () => false, onHeld: () => {}, newId: () => 'id1' },
   )
   d.task('B', task('b'), 0)
   d.connect('B', () => {})
@@ -222,7 +222,7 @@ test('the console tells a thread something as the owner, and a session cannot', 
 test("kage say: an app on this Mac posts the owner's words, and a session cannot", async () => {
   const d = new Dispatcher<ToSession>(
     { start: () => {}, stop: () => {}, lastActivity: () => 0, busy: () => false },
-    { max: 3, idleMs: 9e9, connectMs: 9e9, evictMs: 0, newId: () => 'id1' },
+    { max: 3, idleMs: 9e9, connectMs: 9e9, evictMs: 0, stale: () => false, onHeld: () => {}, newId: () => 'id1' },
   )
   d.task('B', task('b'), 0)
   d.connect('B', () => {})
@@ -252,7 +252,7 @@ test("kage say: an app on this Mac posts the owner's words, and a session cannot
 test('kage top runs, pauses, resumes and removes a kagelet through the manager; it cannot save one, and a session cannot act', async () => {
   const d = new Dispatcher<ToSession>(
     { start: () => {}, stop: () => {}, lastActivity: () => 0, busy: () => false },
-    { max: 3, idleMs: 9e9, connectMs: 9e9, evictMs: 0, newId: () => 'id1' },
+    { max: 3, idleMs: 9e9, connectMs: 9e9, evictMs: 0, stale: () => false, onHeld: () => {}, newId: () => 'id1' },
   )
   d.task('B', task('b'), 0)
   d.connect('B', () => {})
@@ -282,7 +282,7 @@ test('kage top runs, pauses, resumes and removes a kagelet through the manager; 
 test('a session socket cannot change a thread, and a caller without the owner key is refused', async () => {
   const d = new Dispatcher<ToSession>(
     { start: () => {}, stop: () => {}, lastActivity: () => 0, busy: () => false },
-    { max: 3, idleMs: 9e9, connectMs: 9e9, evictMs: 0, newId: () => 'id1' },
+    { max: 3, idleMs: 9e9, connectMs: 9e9, evictMs: 0, stale: () => false, onHeld: () => {}, newId: () => 'id1' },
   )
   d.task('B', task('b'), 0)
   d.connect('B', () => {})
@@ -328,7 +328,7 @@ test('a reply goes only to a conversation of its own channel: a text never reach
 test('connect, disconnect and the sign-in reply are the owner key only, and a session socket cannot sign an account in', async () => {
   const d = new Dispatcher<ToSession>(
     { start: () => {}, stop: () => {}, lastActivity: () => 0, busy: () => false },
-    { max: 3, idleMs: 9e9, connectMs: 9e9, evictMs: 0, newId: () => 'id1' },
+    { max: 3, idleMs: 9e9, connectMs: 9e9, evictMs: 0, stale: () => false, onHeld: () => {}, newId: () => 'id1' },
   )
   d.task('B', task('b'), 0)
   d.connect('B', () => {})

@@ -22,6 +22,7 @@ import { kageletRoutes } from '../runtime/kagelets/routes.ts'
 import { kageletReview } from '../runtime/kagelets/review.ts'
 import { kageletHandovers, type AskedFrom, type Report } from '../runtime/kagelets/handovers.ts'
 import { claudeOnce, emptyRoom } from '../runtime/claude-once.ts'
+import { checkDraft } from '../core/kagelets/draft-check.ts'
 import { cardVerdicts, reviewEvidence } from '../core/held-review.ts'
 import { syncKagelets } from '../runtime/kagelets/sync.ts'
 import type { Ledgers, runEvents } from '../runtime/ledger.ts'
@@ -30,15 +31,16 @@ import type { Schedule } from '../core/cron.ts'
 
 type Options = {
   dir: string; kl: NonNullable<Config['kagelets']>; mem: { own: string; owner: string }
-  store: Store; ledgers: Ledgers; runs: ReturnType<typeof runEvents>; title: string; notify: (text: string) => void
+  store: Store; ledgers: Ledgers; runs: ReturnType<typeof runEvents>; title: string; notify: (text: string, noted?: boolean) => Promise<boolean>
   hasSdk: () => boolean
   runNow: (id: string, now: number, lead?: string) => string | undefined
   lanes: { busy: (key: string) => boolean; last: (key: string) => number; cut: (key: string) => void }
-  toSession: (key: string, task: Task) => Delivery
+  toSession: (key: string, task: Task) => Delivery; startError: () => string | undefined
   idle: (key: string) => boolean; paused: (now: number) => number | undefined
   openHome?: (owners: string[], name: string) => Promise<string>
   tripwires: () => Config['tripwires']
   readRoutes?: () => Record<string, string>
+  ask?: (a: { model: string; system: string; prompt: string }) => Promise<string>
 }
 const LAST_WORDS_BYTES = 4_000_000
 
@@ -88,12 +90,15 @@ function sync(h: Hub, now: number) {
   g.allows = new Map(files.map(f => parseKagelet(f.name, f.text)).flatMap(k => 'allow' in k && k.allow && g.grants.has(k.key) ? [[k.key, k.allow] as const] : []))
 }
 
+const cheapModel = (o: Options) => o.kl.reviewModel || 'haiku'
+const askOnce = (o: Options) => o.ask ?? (async (a: { model: string; system: string; prompt: string }) => claudeOnce({ ...a, cwd: emptyRoom(o.dir), tools: '', timeoutMs: 30_000 }))
+
 function reviewOf(o: Options, dir: string) {
   const { kl, ledgers } = o
   return kageletReview({
-    settings: () => ({ release: kl.release ?? 'rules', perDay: kl.reviewsPerDay || 10, model: kl.reviewModel || 'haiku' }),
+    settings: () => ({ release: kl.release ?? 'rules', perDay: kl.reviewsPerDay || 10, model: cheapModel(o) }),
     kagelet: key => parsedIn(dir).find(k => k.key === key),
-    ask: a => claudeOnce({ ...a, cwd: emptyRoom(o.dir), tools: '', timeoutMs: 30_000 }),
+    ask: askOnce(o),
     event: (key, detail) => o.runs.emit(key, 'held', detail),
     today: () => new Date().toISOString().slice(0, 10),
     evidence: kind => {
@@ -206,7 +211,7 @@ export function hubKagelets(o: Options) {
   const manager = kageletManager({ dir, max: h.max, ledgers, sync: syncNow, runNow: o.runNow, store, envCommand: kl.dbRead?.command ?? undefined, log, measures, ...(o.readRoutes && { routes: o.readRoutes }), ...(kl.ownersMax !== undefined && { ownersMax: kl.ownersMax }), ...(o.openHome && { openHome: o.openHome }) })
   const notes = ownerNotes(store, () => ({ kept: kl.notesKept ?? NOTE_CAP.kept, chars: kl.noteChars ?? NOTE_CAP.chars }))
   const lanes = { dir, store, ledgers, deliver: kageletDeliver(notes, o.toSession, board), idle: o.idle, granted: (key: string) => g.grants.has(key), paused: o.paused, capUsd: h.caps.each, log, memory: (name: string) => kmem.notes(name) }
-  const handovers = kageletHandovers({ ...lanes, answer: o.toSession, notify: o.notify })
+  const handovers = kageletHandovers({ ...lanes, answer: o.toSession, startError: o.startError, notify: o.notify, check: draft => checkDraft(draft, p => askOnce(o)({ model: cheapModel(o), ...p })) })
   h.onStop = handovers.stopped
   const routes = withHandovers(kageletRoutes({ ...lanes, runs: o.runs, chainUsd: h.caps.chain, done: incidents.ended }), handovers)
   const needs = kageletNeeds({ store, deliver: o.toSession, idle: o.idle, paused: o.paused, waiting: cells => ledgers.add('waiting', cells), perDay: () => kl.needsPerDay || 5, log })
@@ -247,6 +252,7 @@ export function hubKagelets(o: Options) {
     active: (name: string) => parsed().some(k => k.name === name && !k.paused && g.grants.has(k.key)),
     lanes: () => g.grants.keys(),
     grantOf: (key: string) => g.grants.get(key) ?? (key.includes('#side-kagelet-') || key.includes('#side-kdream-') ? [] : undefined),
+    ownFactsOnly: (key: string) => key.includes('#side-kagelet-') && !parsed().some(k => k.key === key && !k.takes),
     modelOf: (key: string) => g.models.get(key),
     allowOf: (key: string) => g.allows.get(key) ?? [],
     budgetOf: (key: string) => key.includes('#side-kagelet-') ? budgetLeft(rowsIn(dir, ledgers.text('costs'), Date.now()), key, h.caps) : undefined,

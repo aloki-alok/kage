@@ -58,12 +58,12 @@ async function hub(o: { chainUsd?: number; capUsd?: number; max?: number; memory
     sdk: { query: (x: any) => { if (fail.start) throw new Error('no claude'); return sdk.query(x) as any }, createSdkMcpServer, tool },
     hub: () => d,
     tools: () => ({ tools: [], instructions: '', onTask() {}, askOwner: async () => {} }) as any,
-    hasTranscript: () => false, toHub: () => {}, options: { cwd: dir, settingSources: [] }, ownerMemory: '/owner', envFile: '/cfg/env', codeDir: '/code/kage', restartMs: 10,
+    ownFactsOnly: () => false, ownFactSessions: { stale: () => false, opened: () => {} }, ownerLimits: () => ({ folder: {}, all: {} }), hasTranscript: () => false, toHub: () => {}, options: { cwd: dir, settingSources: [] }, ownerMemory: '/owner', envFile: '/cfg/env', codeDir: '/code/kage', restartMs: 10,
     onResult: (key, total, _resumed, limited, error) => { const usd = total - (totals.get(key) ?? 0); totals.set(key, total); routes.ended(key, usd, '', clock.now, limited, error) },
     onTurn: (key, ts, limit, done) => limits.turn(key, ts, limit, clock.now, done),
   })
   let ids = 0
-  d = new Dispatcher<ToSession>(s.runner, { max: o.max ?? 10, idleMs: 3_600_000, connectMs: 60_000, evictMs: 60_000, newId: () => `00000000-0000-4000-8000-${String(++ids).padStart(12, '0')}` })
+  d = new Dispatcher<ToSession>(s.runner, { max: o.max ?? 10, idleMs: 3_600_000, connectMs: 60_000, evictMs: 60_000, stale: () => false, onHeld: () => {}, newId: () => `00000000-0000-4000-8000-${String(++ids).padStart(12, '0')}` })
   limits = limitPause({
     scheduled: () => true,
     store, notice: () => {}, end: key => d.end(key).filter((m): m is Task => m.type === 'task'), replay: async () => {},

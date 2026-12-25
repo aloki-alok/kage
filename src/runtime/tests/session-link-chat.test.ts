@@ -20,7 +20,7 @@ function hub(t: { after: (f: () => void) => void }) {
   const inboxCalls: unknown[][] = []
   const d = new Dispatcher<ToSession>(
     { start: () => {}, stop: () => {}, lastActivity: () => 0, busy: () => false },
-    { max: 4, idleMs: 9e9, connectMs: 9e9, evictMs: 0, newId: () => 'id1', saved: {} },
+    { max: 4, idleMs: 9e9, connectMs: 9e9, evictMs: 0, stale: () => false, onHeld: () => {}, newId: () => 'id1', saved: {} },
   )
   const sock = join(mkdtempSync(join(tmpdir(), 'kage-chat-')), 's.sock')
   const server = listenForSessions(sock, d, {

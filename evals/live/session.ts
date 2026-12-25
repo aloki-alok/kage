@@ -124,12 +124,12 @@ async function runIn(c: Case, o: { code: string; claude: string; timeoutMs: numb
       report: standInReport(ev), ...c.whatsapp && { waChat: standInChat },
       schedules: { add: j => { jobs.push({ id: j.id, cron: j.cron ?? '', prompt: j.prompt, recurring: j.recurring }); ev.jobs.push({ cron: j.cron ?? '', prompt: j.prompt, ...(j.ends && { ends: j.ends }) }) }, remove: id => { jobs.splice(jobs.findIndex(j => j.id === id), 1) }, list: () => jobs as never },
     }),
-    hasTranscript: () => false, toHub: () => {},
+    ownFactsOnly: () => false, ownFactSessions: { stale: () => false, opened: () => {} }, ownerLimits: () => ({ folder: {}, all: {} }), hasTranscript: () => false, toHub: () => {},
     options: { cwd: work, settingSources: [], plugins: [{ type: 'local', path: o.code }], settings: { autoMemoryDirectory: join(config, 'own') }, pathToClaudeCodeExecutable: o.claude, persistSession: false },
     ownerMemory: join(config, 'owner'), envFile: LIVE_ENV_FILE, codeDir: o.code, lean: () => ({ mcp: {} }), sandbox: owner => sandboxed(undefined, owner),
     onTurn: (_key, _tasks, limit, done) => { if (limit) ev.infra = limit.kind; if (done || limit) ended?.() },
   })
-  const d: Dispatcher<ToSession> = new Dispatcher<ToSession>(s.runner, { max: 1, idleMs: 3_600_000, connectMs: 120_000, evictMs: 60_000, newId: () => crypto.randomUUID() })
+  const d: Dispatcher<ToSession> = new Dispatcher<ToSession>(s.runner, { max: 1, idleMs: 3_600_000, connectMs: 120_000, evictMs: 60_000, stale: () => false, onHeld: () => {}, newId: () => crypto.randomUUID() })
   const permission = d.permission.bind(d)
   let ownerTurn = true
   d.permission = (key, id) => {

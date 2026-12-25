@@ -28,7 +28,7 @@ function world(t: { after: (f: () => void) => void }, o: { away?: boolean } = {}
   writeFileSync(join(dir, 'owner.key'), KEY, { mode: 0o600 })
   openStore(join(dir, 'kage.db')).saveSessions({ 'C0TEST1:5.5': 'id1', 'mail:abc': 'id2' })
   const said: unknown[] = [], away: unknown[] = []
-  const d = new Dispatcher<ToSession>({ start: () => {}, stop: () => {}, lastActivity: () => 0, busy: () => false }, { max: 2, idleMs: 9e9, connectMs: 9e9, evictMs: 0, newId: () => 'id1' })
+  const d = new Dispatcher<ToSession>({ start: () => {}, stop: () => {}, lastActivity: () => 0, busy: () => false }, { max: 2, idleMs: 9e9, connectMs: 9e9, evictMs: 0, stale: () => false, onHeld: () => {}, newId: () => 'id1' })
   const hub = listenForSessions(join(dir, 'router.sock'), d, {
     ownerKey: KEY, mail: () => {}, wa: () => {}, voice: () => {}, sms: () => {}, gh: () => {}, failed: () => {}, schedules: { add: () => undefined, remove: () => {} },
     say: async (text, at) => { said.push({ text, ...at }); return { ok: true as const, channel: at?.channel ?? 'DTEST', ts: '9.9' } },

@@ -19,3 +19,19 @@ test("the owner's Claude Code model, effort, permission rules and user MCP serve
   writeFileSync(join(home, '.claude.json'), JSON.stringify({ mcpServers: ['linear'] }))
   assert.deepEqual(ownerClaude({ HOME: home }), { model: undefined, effort: undefined, mcp: {}, permissions: {} })
 })
+
+test("the folder's own MCP servers come too when a folder is named: the owner's private ones, and the shared ones the owner said yes to", () => {
+  const home = mkdtempSync(join(tmpdir(), 'kage-owner-mcp-')), folder = join(home, 'work')
+  const put = (file: string, o: object) => { mkdirSync(join(home, file, '..'), { recursive: true }); writeFileSync(join(home, file), JSON.stringify(o)) }
+  const mcp = (cwd?: string) => ownerClaude({ HOME: home }, cwd).mcp
+  put('.claude.json', { mcpServers: { linear: { command: 'user' }, notes: { command: 'user' } }, projects: { [folder]: { mcpServers: { linear: { command: 'private' } } } } })
+  put('work/.mcp.json', { mcpServers: { linear: { command: 'shared' }, notes: { command: 'shared' }, files: { command: 'shared' } } })
+  const user = { linear: { command: 'user' }, notes: { command: 'user' } }
+  assert.deepEqual(mcp(), user)
+  assert.deepEqual(mcp(folder), { ...user, linear: { command: 'private' } })
+  put('work/.claude/settings.local.json', { enabledMcpjsonServers: ['notes', 'files'], disabledMcpjsonServers: ['files'] })
+  assert.deepEqual(mcp(folder), { linear: { command: 'private' }, notes: { command: 'shared' } })
+  put('work/.claude/settings.local.json', {})
+  put('.claude/settings.json', { enableAllProjectMcpServers: true })
+  assert.deepEqual(mcp(folder), { linear: { command: 'private' }, notes: { command: 'shared' }, files: { command: 'shared' } })
+})

@@ -401,7 +401,7 @@ describe('with the real dispatcher', () => {
     const stopped: string[] = []
     const d = new Dispatcher<Task>(
       { start: () => {}, stop: k => stopped.push(k), lastActivity: () => 0, busy: () => false },
-      { max: 2, idleMs: 9e9, connectMs: 9e9, evictMs: 300, newId: (() => { let n = 0; return () => `id${++n}` })() },
+      { max: 2, idleMs: 9e9, connectMs: 9e9, evictMs: 300, stale: () => false, onHeld: () => {}, newId: (() => { let n = 0; return () => `id${++n}` })() },
     )
     const clock = { now: 1_000_000 }
     const ownerTask = { type: 'task', content: 'x', fromOwner: true, meta: { channel: 'C1', thread_ts: '1.1', place: '#g', permalink: '' }, origin: { channel: 'C1', ts: '1.1' } } as Task

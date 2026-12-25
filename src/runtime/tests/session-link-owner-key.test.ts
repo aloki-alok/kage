@@ -24,7 +24,7 @@ function hub(t: { after: (f: () => void) => void }) {
   const acted: string[] = []
   const d = new Dispatcher<ToSession>(
     { start: () => {}, stop: k => acted.push(`stop ${k}`), lastActivity: () => 0, busy: () => false },
-    { max: 4, idleMs: 9e9, connectMs: 9e9, evictMs: 0, newId: () => 'id1', saved: { H: 'idH' } },
+    { max: 4, idleMs: 9e9, connectMs: 9e9, evictMs: 0, stale: () => false, onHeld: () => {}, newId: () => 'id1', saved: { H: 'idH' } },
   )
   d.task('A', task('a'), 0)
   d.connect('A', () => {})
