@@ -22,7 +22,7 @@ export function configRefusal(tool: string, input: Record<string, unknown>, send
   const forms = [...new Set([dir, realish(dir), dir.startsWith(`${home}/`) ? dir.slice(home.length + 1) : ''])].filter(Boolean)
   const words = Object.entries(input).filter(([k, v]) => !NOT_PATHS.has(k) && typeof v === 'string').map(([, v]) => v as string)
     .map(v => v.replace(/(^|[\s'"=:])~(?=\/)/g, `$1${home}`).replace(/\$\{?HOME\}?/g, home))
-    .flatMap(v => v.split(/[\s'"=:;&|<>()]+/)).filter(Boolean).map(w => posix.normalize(w).replace(/\/$/, ''))
+    .flatMap(v => tool === 'Bash' ? v.split(/[\s'"=:;&|<>()]+/) : [...v.split(/[\s'"=:;&|<>()]+/), ...v.startsWith('/') && !/[*?[{]/.test(v) ? [realish(v)] : []]).filter(Boolean).map(w => posix.normalize(w).replace(/\/$/, ''))
   const inside = (w: string) => { const low = w.toLowerCase(), f = forms.map(f => f.toLowerCase()).find(f => low === f || low.startsWith(`${f}/`)); return f === undefined ? undefined : low.slice(f.length + 1) }
   const at = words.map(inside).filter((x): x is string => x !== undefined)
   const command = tool === 'Bash' ? String(input.command ?? '') : ''

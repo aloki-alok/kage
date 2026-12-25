@@ -513,3 +513,13 @@ test('the owner may name an open folder only to list or search it, and a teammat
   for (const command of ['cd ~/.config/kage/memory && ls', 'cp report.txt ~/.config/kage/files', 'git -C ~/.config/kage/memory log']) assert.equal(ask('Bash', { command }, 'teammate'), undefined, command)
   for (const [tool, input] of [['Grep', { pattern: 'x', path: '/home/o/.config/kage/memory' }], ['Glob', { pattern: '*.md', path: '~/.config/kage/files' }], ['Read', { file_path: '~/.config/kage/files' }]] as const) for (const sender of ['owner', 'teammate']) assert.equal(ask(tool, input, sender), undefined, `${tool} ${sender}`)
 })
+
+test('a link that points into the config folder is closed like the folder itself', () => {
+  const root = mkdtempSync(join(tmpdir(), 'kage-link-')), cfg = join(root, 'cfg')
+  mkdirSync(join(cfg, 'kagelets'), { recursive: true })
+  symlinkSync(join(cfg, 'kagelets'), join(root, 'link'))
+  const write = (file_path: string) => configRefusal('Write', { file_path, content: 'x' }, undefined, join(cfg, 'env'), root)
+  assert.match(write(join(cfg, 'kagelets', 'me.md')) ?? '', /config folder/)
+  assert.match(write(join(root, 'link', 'me.md')) ?? '', /config folder/)
+  assert.equal(write(join(root, 'notes.md')), undefined)
+})
