@@ -31,10 +31,24 @@ const domainOf = (a: string) => lower(a).split('@')[1] ?? ''
 
 export const mailName = (m: InboundMail) => `${quotedLine(m.from).slice(0, 100)}, "${quotedLine(m.subject).slice(0, 100)}"`
 
-export function newPart(text: string): string {
-  const cut = text.search(/^On [^\n]*(\n[^\n]*)?wrote:\s*$/m)
-  return (cut >= 0 ? text.slice(0, cut) : text)
-    .split('\n').filter(l => !/^\s*>/.test(l)).join('\n').trim()
+const OLDER_TEXT_STARTS = [
+  /^On [^\n]*(\n[^\n]*)?wrote:\s*$/m,
+  /^[ \t]*-{2,}[ \t]*(Original|Forwarded) message[ \t]*-{2,}\s*$/im,
+  /^[ \t]*Begin forwarded message:\s*$/im,
+  /^[ \t]*\*?From:\*?[^\n]*\n\s*\*?(Sent|Date):\*?[^\n]*\n\s*\*?To:/im,
+]
+const isQuoted = (line: string) => /^\s*>/.test(line)
+
+function splitMail(text: string): { top: string[]; older: string } {
+  const cut = Math.min(text.length, ...OLDER_TEXT_STARTS.map(re => text.search(re)).filter(at => at >= 0))
+  return { top: text.slice(0, cut).split('\n'), older: text.slice(cut) }
+}
+
+export const newPart = (text: string): string => splitMail(text).top.filter(l => !isQuoted(l)).join('\n').trim()
+
+function quotedPart(text: string): string {
+  const { top, older } = splitMail(text)
+  return [...top.filter(isQuoted), older].join('\n').trim()
 }
 
 function listedSender(m: InboundMail, c: MailConfig): { sender: 'owner' | 'teammate' } | { drop: string } {
@@ -61,12 +75,11 @@ export function mailTask(m: InboundMail, c: MailConfig, known: (key: string) => 
   if ('drop' in listed) return listed
   const { sender } = listed, from = lower(m.from)
   if (!signaturesOf(m, c).some(s => s.pass)) return { drop: `no valid ${selectorOf(c)} signature for ${domainOf(from)}` }
-  const ask = newPart(m.text)
+  const ask = newPart(m.text), quoted = quotedPart(m.text)
   if (!new RegExp(`@${c.name}\\b`, 'i').test(ask)) return { drop: 'not tagged in the new text', ...toKageAlone(m, c) && { forgotTag: true } }
   const keyOf = (chat: string) => sessionKey({ connector: 'email', chat, kind: 'mail' })
   const inThread = (k: string) => { const p = known(k); return !!p && [p.from, ...p.to, ...p.cc].map(lower).includes(from) }
   const key = [...m.references, m.inReplyTo].filter((id): id is string => !!id).map(keyOf).find(inThread) ?? keyOf(m.messageId)
-  const quoted = m.text.slice(m.text.indexOf(ask) + ask.length).trim()
   return { key, sender, ask, quoted }
 }
 
