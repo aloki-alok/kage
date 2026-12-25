@@ -8,6 +8,7 @@ import { Button } from '../design/Button.tsx';
 import { askerName } from '../hub-client/details.ts';
 import type { SavedFile, ThreadLine } from '../../src/core/app-contract.ts';
 import { dayDividers, thinking, type ChatItem } from '../hub-client/chat.ts';
+import { heardIn, repliedSince, sayAgain } from '../hub-client/announce.ts';
 import { firstUnseen } from '../hub-client/unseen.ts';
 import { attachment, fileViews, type FactsOf } from './fileViews.tsx';
 import { seenMark, type SideRow } from '../hub-client/sidebar.ts';
@@ -88,8 +89,6 @@ function Item({ item, open, runLabel, onOpen, names, onContinue, factsOf, shown 
     }
   }
 }
-
-const spoken = (i: ChatItem) => i.kind === 'reply' || i.kind === 'note';
 
 function toEnd(end: Element | null, behavior: ScrollBehavior = 'auto') {
   startAgain();
@@ -188,13 +187,13 @@ export function Body({ state, items, working, pending, open, onOpen, onContinue,
   const newKey = firstUnseen(items, seenAt);
   const [liveMsg, setLiveMsg] = useState('');
   const { view, onWork } = useWorkOpen(items, open, onOpen);
-  const prevLive = useRef({ n: items.length, waiting });
+  const prevLive = useRef({ ...heardIn(seenKey, items, Boolean(state.log)), waiting });
   useEffect(() => {
     const prev = prevLive.current;
-    if (items.length > prev.n && items.at(-1) && spoken(items.at(-1)!)) setLiveMsg(`${who} replied`);
-    if (waiting > prev.waiting) setLiveMsg(`${who} needs you. ${waiting} waiting.`);
-    prevLive.current = { n: items.length, waiting };
-  }, [items.length, waiting]);
+    if (repliedSince(prev, seenKey, items)) setLiveMsg(was => sayAgain(was, `${who} replied`));
+    if (waiting > prev.waiting) setLiveMsg(was => sayAgain(was, `${who} needs you. ${waiting} waiting.`));
+    prevLive.current = { ...heardIn(seenKey, items, Boolean(state.log)), waiting };
+  }, [items, seenKey, waiting]);
   const markedFor = useRef('');
   useEffect(() => {
     if (!seenKey || !items.length) return;
