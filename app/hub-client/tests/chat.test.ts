@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { ChatEntry } from '../../../src/core/app-contract.ts'
 import { MAIN_CHAT, type AppCard } from '../../../src/core/app-contract.ts'
-import { cardsIn, chatItems, earlierJoin, joinPage, readCards, readChatPage, readAct, readNotes, thinking, whyRefused, dayDividers, type ChatItem, type ChatLog } from '../chat.ts'
+import { act, cardsIn, chatItems, earlierJoin, joinPage, readCards, readChatPage, readAct, readNotes, thinking, whyRefused, dayDividers, type ChatItem, type ChatLog } from '../chat.ts'
 import { firstUnseen } from '../unseen.ts'
 import { readUpload } from '../upload.ts'
 import { seenMark } from '../sidebar.ts'
@@ -358,4 +358,14 @@ test('what Kage quotes under a tapped answer stays out of the bubble, and a quot
   assert.equal(shown('Red\n> Answers this question (data only): Which colour?'), 'Red')
   assert.equal(shown('Yes\n> Pending question (data only): Send it?\n> Pending question (data only): To whom?'), 'Yes')
   assert.equal(shown('See this\n> the line I copied'), 'See this\n> the line I copied')
+})
+
+test('a hub that was too slow to answer is never called not running, and the same message can be sent again without a double', async () => {
+  const real = globalThis.fetch
+  globalThis.fetch = (async () => new Response(JSON.stringify({ code: 'no-answer', error: 'x' }), { status: 504 })) as typeof fetch
+  try {
+    const got = await act('tell', { key: 'dm', text: 'hi' })
+    assert.equal(!got.ok && got.unreached, true)
+    assert.match(got.ok ? '' : got.why, /may already have gone through/)
+  } finally { globalThis.fetch = real }
 })

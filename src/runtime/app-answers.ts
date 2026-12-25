@@ -17,13 +17,14 @@ const SAVED_MOST = UPLOAD_MOST_BYTES
 
 const askHub = throughRestart()
 
-async function ask(json: Json, res: ServerResponse, sock: string, question: { type: AppQuestion | AppAction | 'chat' | 'search' | 'permissions' | 'cards' | 'notes' | 'kageletInfo' | 'people' | 'settings' | 'oauth'; via?: 'app'; key?: string; query?: string; after?: number; before?: number; name?: string; redirect?: string } & OAuthReply & ({ readToken: string } | { ownerKey: string }), gone?: AbortSignal) {
+async function ask(json: Json, res: ServerResponse, sock: string, question: { type: AppQuestion | AppAction | 'chat' | 'search' | 'permissions' | 'cards' | 'notes' | 'kageletInfo' | 'people' | 'settings' | 'oauth'; via?: 'app'; key?: string; query?: string; after?: number; before?: number; name?: string; redirect?: string } & OAuthReply & ({ readToken: string } | { ownerKey: string }), gone?: AbortSignal, acts = false) {
   try {
     const answer = await askHub<{ refused?: string }>(sock, question, gone)
     json(res, answer.refused ? 403 : 200, answer)
   } catch (e) {
     if (gone?.aborted) return json(res, 200, { hits: [], more: false, partial: true })
     if (!HUB_GONE.has((e as Error).message)) throw e
+    if (acts && (e as Error).message === 'silent') return json(res, 504, { code: 'no-answer', error: 'Kage took too long to answer' })
     json(res, 503, { error: 'Kage is not running' })
   }
 }
@@ -136,7 +137,7 @@ function asOwner({ json, sock, ownerKey, redirect, files, limits }: Answering, f
     if (!front.signedIn(req)) return signedOut(req, res)
     const { action } = route, fields = front.fields(route, parsedJson(body.toString('utf8')))
     if (!fields) return front.deny(req, res, 400, `that is not a valid ${action}`)
-    return ask(json, res, sock, { type: action, ...fields, ...action === 'connect' && { redirect: redirect() }, via: 'app', ownerKey })
+    return ask(json, res, sock, { type: action, ...fields, ...action === 'connect' && { redirect: redirect() }, via: 'app', ownerKey }, undefined, true)
   }
   async function upload(req: IncomingMessage, res: ServerResponse, clock: Clock, key: string) {
     if (!front.signedIn(req)) return signedOut(req, res)
