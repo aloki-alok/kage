@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Button } from '../design/Button.tsx';
 import { Dialog, Sheet } from '../design/Dialog.tsx';
 import { FoldRow, FormGroup, FormRow } from '../design/Form.tsx';
-import { disconnectAsk, guidanceOf, type ConnectorView } from '../hub-client/connectors.ts';
+import { disconnectAsk, guidanceOf, slackAppLink, type ConnectorView } from '../hub-client/connectors.ts';
 import { MailWatch } from './MailWatch.tsx';
 import { isRare } from '../hub-client/options.ts';
 import { OptionGroup, OptionRows, RunRow } from './Options.tsx';
@@ -12,7 +12,7 @@ import styles from './Connectors.module.css';
 
 const HEARS_FROM_OUTSIDE = ['voice', 'siri', 'sms', 'github', 'meeting'];
 
-export const hasSettings = (c: ConnectorView, settings: SettingsState) => settings.view.options.some(o => o.group === c.name) || c.name === 'browser' || (c.name === 'google' && (c.state === 'on' || c.state === 'waiting'));
+export const hasSettings = (c: ConnectorView, settings: SettingsState) => !(c.name === 'whatsapp' && c.state === 'unset') && (settings.view.options.some(o => o.group === c.name) || c.name === 'browser' || (c.name === 'google' && (c.state === 'on' || c.state === 'waiting')));
 
 type Props = { c: ConnectorView; settings: SettingsState; onClose: () => void; onChanged: () => void; onDisconnect: (name: string) => void };
 
@@ -22,6 +22,16 @@ function Disconnect({ c, onYes }: { c: ConnectorView; onYes: () => void }) {
     <FormGroup>
       <FormRow label="Disconnect"><Button size="small" onClick={() => setAsking(true)}>Disconnect</Button></FormRow>
       <Dialog open={asking} onOpenChange={setAsking} title={ask.title} description={ask.lose} footer={<><Button tone="outline" onClick={() => setAsking(false)}>Cancel</Button><Button tone="destructive" onClick={onYes}>Disconnect</Button></>} />
+    </FormGroup>
+  );
+}
+
+function SlackSteps({ name }: { name: string }) {
+  return (
+    <FormGroup>
+      <FormRow label="1. Create the app" description="Pick your workspace, then Next and Create"><Button size="small" onClick={() => window.open(slackAppLink(name), '_blank', 'noopener')}>Open Slack</Button></FormRow>
+      <FormRow label="2. App-level token" description="In Basic Information, make one with connections:write" />
+      <FormRow label="3. Bot and user tokens" description="In Install App, press Install, then copy both" />
     </FormGroup>
   );
 }
@@ -39,6 +49,7 @@ export function ConnectorSheet({ c, settings, onClose, onChanged, onDisconnect }
         <OptionGroup options={switches} onSaved={saved} />
         {c.name === 'google' && c.state === 'on' && <FormGroup><MailWatch settings={settings} /></FormGroup>}
         {c.name === 'browser' && <FormGroup><RunRow run="pair-chrome" label={setUp ? 'Pair Chrome again' : 'Pair Chrome'} description="Opens Chrome extensions" action="Pair" onDone={saved} /></FormGroup>}
+        {c.name === 'slack' && !setUp && <SlackSteps name={settings.view.kageName} />}
         <OptionGroup options={fields} onSaved={saved} />
         {tunnel && c.state !== 'on' && <FormGroup>{tunnel}</FormGroup>}
         {(rare.length > 0 || (tunnel && c.state === 'on')) && <FormGroup><FoldRow label="More options"><OptionRows options={rare} onSaved={saved} />{c.state === 'on' && tunnel}</FoldRow></FormGroup>}

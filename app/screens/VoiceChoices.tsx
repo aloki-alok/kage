@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { there } from '../hub-client/computer.ts';
 import { TALK_VOICES, type TalkVoice } from '../../src/core/app-contract.ts';
 import { PaceSlider } from '../design/PaceSlider.tsx';
@@ -23,10 +24,16 @@ const LANGUAGES = [
 type Choice = { talk: TalkSettings; change: ChangeTalk };
 
 export function VoiceChoice({ talk, change }: Choice) {
-  const heard = useSample();
+  const heard = useSample(), [refused, setRefused] = useState<TalkVoice>();
+  const pick = (voice: TalkVoice) => {
+    const missing = voice !== 'mac' && !talk.host;
+    setRefused(missing ? voice : undefined);
+    if (!missing) change({ talkVoice: voice }, { voice });
+  };
   return (
     <>
-      <VoicePicker voices={VOICES} value={talk.voice} heard={heard.trouble ? undefined : heard.voice} playing={heard.playing === true} onHear={v => void playSample(v, () => voiceSample(v))} onChange={voice => change({ talkVoice: voice }, { voice })} />
+      <VoicePicker voices={VOICES} value={talk.voice} heard={heard.trouble ? undefined : heard.voice} playing={heard.playing === true} onHear={v => void playSample(v, () => voiceSample(v))} onChange={pick} />
+      {refused && !talk.host && <span role="alert">{NAMES[refused]} needs a voice computer. Add one in More options.</span>}
       {heard.trouble && <span role="alert">{heard.trouble}</span>}
     </>
   );

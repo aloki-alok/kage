@@ -26,3 +26,5 @@ export function slackManifest(o: ManifestFor) {
     },
   }
 }
+
+export const slackAppLink = (name: string) => `https://api.slack.com/apps?new_app=1&manifest_json=${encodeURIComponent(JSON.stringify(slackManifest({ name, transport: 'socket' })))}`

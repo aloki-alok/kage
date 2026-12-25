@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { connectConnector, connectLabel, connectorNote, connectorSections, disconnectAsk, guidanceOf, readConnectors, rowEnd, stateWord } from '../connectors.ts'
+import { connectConnector, connectLabel, connectorNote, connectorSections, disconnectAsk, guidanceOf, readConnectors, rowEnd, stateWord, connectorCount } from '../connectors.ts'
 
 test('each connector shows one state from its setup and its health, carrying the hub next step when a row needs one', () => {
   const setup = { rows: [
@@ -37,7 +37,7 @@ test('guidance says what is missing and what happens next, in words, with no ter
   assert.equal(guidanceOf({ name: 'browser', state: 'off', step: 'run kage connector on browser to turn it back on' }), 'It is off. Turn it back on when you are ready.')
   assert.equal(guidanceOf({ name: 'github', state: 'unset', step: 'run kage connector on github' }), 'Create the GitHub app once. Kage opens GitHub for you and saves its keys itself.')
   assert.equal(guidanceOf({ name: 'browser', state: 'unset', step: 'run kage connector on browser' }), 'Pair the Chrome extension once. Kage prepares it for you.')
-  assert.equal(guidanceOf({ name: 'slack', state: 'unset', step: 'connect it from the Kage app, or in docs/settings.md, "Slack and identity"' }), 'connect it from the Kage app, or in docs/settings.md, "Slack and identity"')
+  assert.equal(guidanceOf({ name: 'slack', state: 'unset', step: 'connect it from the Kage app, or in docs/settings.md, "Slack and identity"' }), 'Create a Slack app, then paste what it gives you.')
   assert.equal(guidanceOf({ name: 'sms', state: 'trouble', problem: 'Its bridge is not answering' }), 'Its bridge is not answering')
   assert.equal(guidanceOf({ name: 'voice', state: 'on', step: '' }), undefined)
 })
@@ -159,3 +159,18 @@ test('a connector that should run and keeps failing to start has trouble, it is 
 test('a channel that was never linked offers to link, not to link again', () => {
   assert.deepEqual(rowEnd({ name: 'whatsapp', state: 'unset', can: 'link' }), { button: { label: 'Link with a QR code', action: 'link' } });
 });
+
+test('a connector nobody set up says the next step in plain words, never a key name or a docs path', () => {
+  const steps = { slack: 'connect it from the Kage app, or in docs/settings.md, "Slack and identity"', whatsapp: 'needs wahaApiKey and whatsappHookHmacKey: run kage connector on whatsapp in a terminal to be asked (docs/settings.md, "WhatsApp")', voice: 'needs voiceToken: run kage connector on voice in a terminal to be asked (docs/settings.md, "Voice and calls")', siri: 'needs siriToken: run kage connector on siri in a terminal to be asked (docs/settings.md, "Ask Kage from Siri")' }
+  for (const [name, step] of Object.entries(steps)) {
+    const said = guidanceOf({ name, state: 'unset', step })
+    assert.ok(said, name)
+    assert.doesNotMatch(said, /docs|_|token:|hmac|key/i, name)
+  }
+  assert.match(guidanceOf({ name: 'whatsapp', state: 'unset', step: steps.whatsapp })!, /terminal/)
+})
+
+test('the count on the page counts the cards on the page', () => {
+  const view = (name: string, state: 'on' | 'unset') => ({ name, title: name, state, failed: 0 })
+  assert.deepEqual(connectorCount([view('slack', 'on'), view('email', 'on'), view('sms', 'unset')]), { on: 1, all: 2 })
+})

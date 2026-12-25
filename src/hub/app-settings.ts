@@ -39,7 +39,12 @@ const CONFIG_FIELDS = {
   talkFolder: talkField('folder'), talkModel: talkField('model'), talkPerHour: talkField('perHour'), talkKeepWarm: talkField('keepWarm'),
 } as const
 
-const readEachTalk = (f: keyof SettingsPatch) => f.startsWith('talk')
+const appliesNow = (f: keyof SettingsPatch) => f.startsWith('talk') || f === 'notifications'
+
+function laterOptions(saved: Config, running: Config) {
+  const now = new Map(optionRows({ config: running, secrets: {} }).map(o => [o.key, JSON.stringify(o.value)]))
+  return optionRows({ config: saved, secrets: {} }).filter(o => JSON.stringify(o.value) !== now.get(o.key)).map(o => o.label)
+}
 
 function talkView(talk: Talk, isMac: boolean) {
   const { folder, model, perHour, keepWarm } = talk
@@ -54,7 +59,7 @@ export function appSettings(d: Deps) {
   return {
     read() {
       const { config, secrets } = onDisk(), running = d.running(), facts = d.profile.get().facts
-      const waiting = (Object.keys(CONFIG_FIELDS) as (keyof typeof CONFIG_FIELDS)[]).filter(f => !readEachTalk(f) && JSON.stringify(CONFIG_FIELDS[f].get(config)) !== JSON.stringify(CONFIG_FIELDS[f].get(running)))
+      const waiting = (Object.keys(CONFIG_FIELDS) as (keyof typeof CONFIG_FIELDS)[]).filter(f => !appliesNow(f) && JSON.stringify(CONFIG_FIELDS[f].get(config)) !== JSON.stringify(CONFIG_FIELDS[f].get(running)))
       const run = d.runner()
       const signedIn = run.state === 'ready' ? true : run.state === 'failing' && run.cause === 'signed-out' ? false : null
       return {
@@ -67,7 +72,8 @@ export function appSettings(d: Deps) {
         claude: { signedIn, ...run.cause && { problem: run.cause } },
         fresh: d.fresh?.() ?? false,
         profile: (Object.keys(FACTS) as FactKey[]).flatMap(key => facts[key] ? [{ key, label: FACTS[key], value: facts[key].value, source: facts[key].source }] : []),
-        waiting,
+        waiting: [...waiting, ...laterOptions(config, running)],
+        calls: Boolean(config.connectors?.call?.command),
         options: optionRows({ config, secrets }),
       }
     },
@@ -94,7 +100,7 @@ export function appSettings(d: Deps) {
         try { restore() } catch (r) { lost = `. The profile could not be restored: ${(r as Error).message}` }
         return { refused: `${(e as Error).message.replace(/^config\.json: /, '')}${lost}` }
       }
-      const saved: Saved[] = (Object.keys(patch) as (keyof SettingsPatch)[]).map(field => ({ field, applies: PROFILE_FIELDS[field] || readEachTalk(field) ? 'now' : 'when Kage is quiet' }))
+      const saved: Saved[] = (Object.keys(patch) as (keyof SettingsPatch)[]).map(field => ({ field, applies: PROFILE_FIELDS[field] || appliesNow(field) ? 'now' : 'when Kage is quiet' }))
       return { ok: true, saved }
     },
     profile(body: unknown): Answer {

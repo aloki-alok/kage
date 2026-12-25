@@ -22,7 +22,7 @@ import type { Runner } from '../hub-client/health.ts';
 import { sinceLabel } from '../hub-client/age-label.ts';
 import { PhoneSection } from './PhoneSection.tsx';
 import { useDraft } from './use-draft.ts';
-import { useSlackOn } from './useSlackOn.ts';
+import { useConnectorOn } from './useConnectorOn.ts';
 import { usd, useSpend } from './Details.tsx';
 import type { SettingsState } from './useSettings.ts';
 import { chooseTheme } from '../host/theme.ts';
@@ -53,14 +53,14 @@ function ProfileGroup({ view, change }: { view: SettingsView; change: Change }) 
   const [phone, setPhone] = useDraft(view.phone);
   const [name, setName] = useDraft(view.ownerName ?? '');
   const bad = phoneProblem(phone);
-  const saveName = () => { const next = name.trim(); if (next && next !== view.ownerName) void change({ name: next }, v => ({ ...v, ownerName: next })); };
+  const saveName = () => { const next = name.trim(); if (!next) return setName(view.ownerName ?? ''); if (next && next !== view.ownerName) void change({ name: next }, v => ({ ...v, ownerName: next })); };
   const savePhone = () => { if (!bad && phone !== view.phone) void change({ phone: e164(phone) }, v => ({ ...v, phone: e164(phone) })); };
   return (
     <FormGroup>
       <FormRow label="Your name">
         <TextField label="Your name" value={name} maxLength={80} onChange={e => setName(e.target.value)} onBlur={saveName} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
       </FormRow>
-      <FormRow label="Your phone" description="Called only when something is down" below={bad && <p className={styles.bad} role="alert">{bad}</p>}>
+      <FormRow label="Your phone" description={view.calls ? 'Called only when something is down' : 'Saved for later. Calls are not set up.'} below={bad && <p className={styles.bad} role="alert">{bad}</p>}>
         <TextField label="Your phone number" type="tel" inputMode="tel" autoComplete="tel" placeholder="+1 555 010 0000" bad={Boolean(bad)} value={phone} onChange={e => setPhone(cleanPhone(e.target.value))} onBlur={savePhone} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
       </FormRow>
     </FormGroup>
@@ -99,12 +99,11 @@ function DeviceAlerts({ on, who }: { on: boolean; who: string }) {
 }
 
 function ChannelGroup({ view, change }: { view: SettingsView; change: Change }) {
-  const slackOff = useSlackOn() === false && view.channel === 'slack' && 'Slack is not connected.';
-  const waiting = view.waiting.length > 0 && `Applies when quiet: ${view.waiting.map(f => WAITING_LABELS[f] ?? f).join(', ')}.`;
+  const slackOff = useConnectorOn('slack') === false && view.channel === 'slack' && 'Slack is not connected.';
   const awayUntil = view.away.until ? new Date(view.away.until).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' }) : '';
   return (
     <FormGroup>
-      <FormRow short label="Questions go to" description={[slackOff, waiting].filter(Boolean).join(' ')}>
+      <FormRow short label="Questions go to" description={slackOff}>
         <Segmented label="Questions go to" options={CHANNELS} value={view.channel} onChange={(channel: Channel) => void change({ channel }, v => ({ ...v, channel }))} />
       </FormRow>
       <FormRow label="Notifications">
@@ -118,6 +117,11 @@ function ChannelGroup({ view, change }: { view: SettingsView; change: Change }) 
   );
 }
 
+function Forget({ label, onForget }: { label: string; onForget: () => Promise<unknown> }) {
+  const [sure, setSure] = useState(false);
+  return <Button size="small" tone={sure ? 'destructive' : undefined} aria-label={sure ? `Yes, forget ${label}` : `Forget ${label}`} onBlur={() => setSure(false)} onClick={() => (sure ? void onForget() : setSure(true))}>{sure ? 'Yes, forget' : 'Forget'}</Button>;
+}
+
 function FactsGroup({ view, forget }: { view: SettingsView; forget: (key: string) => Promise<void> }) {
   return (
     <FormGroup title={`What ${shownName(view.kageName)} knows`}>
@@ -125,7 +129,7 @@ function FactsGroup({ view, forget }: { view: SettingsView; forget: (key: string
       {view.facts.map(f => (
         <FormRow key={f.key} label={f.label}>
           <span className={styles.fact}>{f.value}</span>
-          <Button size="small" aria-label={`Forget ${f.label}`} onClick={() => void forget(f.key)}>Forget</Button>
+          <Forget label={f.label} onForget={() => forget(f.key)} />
         </FormRow>
       ))}
     </FormGroup>
@@ -134,7 +138,7 @@ function FactsGroup({ view, forget }: { view: SettingsView; forget: (key: string
 
 function ShadowGroup({ view, change }: { view: SettingsView; change: Change }) {
   const [name, setName] = useDraft(view.kageName);
-  const save = () => { if (name && name !== view.kageName) void change({ kageName: name }, v => ({ ...v, kageName: name })); };
+  const save = () => { if (!name) return setName(view.kageName); if (name !== view.kageName) void change({ kageName: name }, v => ({ ...v, kageName: name })); };
   return (
     <FormGroup>
       <FormRow label="Name">
@@ -192,26 +196,34 @@ function AppearanceGroup() {
   );
 }
 
-export type SettingsProps = { side: SideParts; talkBar?: ReactNode; section: Section; onSection: (next: Section) => void; talkUsed?: number | undefined; settings: SettingsState; runner: Runner; checking: boolean; onCheck: () => void; onWelcome?: (mode: 'preview' | 'review' | 'setup') => void };
+export type SettingsProps = { side: SideParts; talkBar?: ReactNode; section: Section; onConnectors?: () => void; onSection: (next: Section) => void; talkUsed?: number | undefined; settings: SettingsState; runner: Runner; checking: boolean; onCheck: () => void; onWelcome?: (mode: 'preview' | 'review' | 'setup') => void };
 
 export type { Section };
+
+function SetupGroup({ onConnectors, onWelcome }: Pick<SettingsProps, 'onConnectors' | 'onWelcome'>) {
+  return onConnectors && (
+    <FormGroup>
+      <FormRow label="Connectors" description="Slack, GitHub, Chrome and more"><Button size="small" onClick={onConnectors}>Open</Button></FormRow>
+      {onWelcome && <FormRow label="Finish setup"><Button size="small" onClick={() => onWelcome('setup')}>Set up</Button></FormRow>}
+    </FormGroup>
+  );
+}
 
 function WelcomeGroup({ onWelcome }: { onWelcome: NonNullable<SettingsProps['onWelcome']> }) {
   return (
     <FormGroup>
       <FormRow label="Review open work"><Button size="small" onClick={() => onWelcome('review')}>Review</Button></FormRow>
-      <FormRow label="Finish setup"><Button size="small" onClick={() => onWelcome('setup')}>Set up</Button></FormRow>
       <FormRow label="Replay welcome"><Button size="small" onClick={() => onWelcome('preview')}>Show</Button></FormRow>
     </FormGroup>
   );
 }
 
-export function SectionPage({ section, settings, runner, checking, onCheck, onWelcome, talkUsed }: Omit<SettingsProps, 'side' | 'talkBar' | 'onSection'>) {
+export function SectionPage({ section, settings, runner, checking, onCheck, onWelcome, onConnectors, talkUsed }: Omit<SettingsProps, 'side' | 'talkBar' | 'onSection'>) {
   const { view, change, forget, retry } = settings, more = { options: view.options, onSaved: () => void retry() };
   const phone = usePhone(), here = throughDoor && <DeviceAlerts who={shownName(view.kageName)} on={view.notifications} />;
   const away = <ComputerOnly><ChannelGroup view={view} change={change} /><AwayGroup {...more} /><MoreOptions {...more} groups={['away']} /></ComputerOnly>;
   switch (section) {
-    case 'you': return <ComputerOnly><ProfileGroup view={view} change={change} /><FactsGroup view={view} forget={forget} /></ComputerOnly>;
+    case 'you': return <ComputerOnly><ProfileGroup view={view} change={change} /><SetupGroup onConnectors={onConnectors} onWelcome={onWelcome} /><FactsGroup view={view} forget={forget} /></ComputerOnly>;
     case 'kage': return <ComputerOnly><ShadowGroup view={view} change={change} /><ClaudeGroup view={view} runner={runner} checking={checking} onCheck={onCheck} onSaved={more.onSaved} /><PrivacyGroup {...more} /><CheckRow /><MoreOptions {...more} groups={['claude', 'privacy']}><ClaudeDetails runner={runner} /><UpkeepRows onSaved={more.onSaved} /></MoreOptions></ComputerOnly>;
     case 'work': return <ComputerOnly><WorkGroups {...more} />{!throughDoor && <PermissionsGroup />}<WorkMore {...more} /></ComputerOnly>;
     case 'alerts': return throughDoor && phone ? here : <>{here}{away}</>;
@@ -224,13 +236,14 @@ export function SectionPage({ section, settings, runner, checking, onCheck, onWe
 export const claudeTrouble = (runner: Runner, view: SettingsView) => runner.state === 'failing' || view.signedIn === false;
 
 export function SettingsGate({ settings, children }: { settings: SettingsState; children: ReactNode }) {
-  const { loaded, loadFailed, retry, why } = settings;
+  const { loaded, loadFailed, retry, why, view } = settings;
   return (
     <>
-      {why && <Banner>{why}</Banner>}
       {!loaded && <Skeleton lines={[60, 80, 70]} />}
       {loaded && loadFailed && <Banner>Could not load your settings. Nothing was changed. <Button size="small" onClick={() => void retry()}>Try again</Button></Banner>}
+      {loaded && !loadFailed && view.waiting.length > 0 && <p className={styles.waits} role="status">Starts when {shownName(view.kageName)} is quiet: {view.waiting.map(f => WAITING_LABELS[f] ?? f).join(', ')}.</p>}
       {loaded && !loadFailed && children}
+      {why && <div className={styles.trouble}><Banner>{why}</Banner></div>}
     </>
   );
 }

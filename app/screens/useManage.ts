@@ -25,6 +25,7 @@ export function useManage() {
   const [available, setAvailable] = useState(true);
   const [renaming, setRenaming] = useState<string>();
   const [leaving, setLeaving] = useState<ReadonlySet<string>>(new Set());
+  const [left, setLeft] = useState<ReadonlySet<string>>(new Set());
   const { toasts, tell, dismiss } = useToasts();
   const [, setMarkTick] = useState(0);
   const run = useCallback(async (row: SideRow, verb: ManageVerb, title?: string) => {
@@ -40,6 +41,7 @@ export function useManage() {
       else tell({ id: `${row.key}-${Date.now()}`, text: result.why });
       return;
     }
+    setLeft(set => { const next = new Set(set); if (hide) next.add(row.key); else next.delete(row.key); return next; });
     const said = DONE_VERB[verb];
     if (said) tell({ id: `${row.key}-${Date.now()}`, text: `${said} ${row.title}.`, ...(verb === 'archive' && { action: { label: 'Undo', onClick: () => { setLeaving(set => { const next = new Set(set); next.delete(row.key); return next; }); void manage(row, 'restore'); } } }) });
     if (hide) setTimeout(() => setLeaving(set => { const next = new Set(set); next.delete(row.key); return next; }), 4000);
@@ -68,6 +70,6 @@ export function useManage() {
     return verbs.length ? [...verbs, { kind: 'separator' }, { kind: 'more', label: 'Change look', items: look }] : look;
   }, [verbsFor]);
 
-  return { available, renaming, leaving, toasts, dismiss, menuFor, rename, run };
+  return { available, renaming, leaving, left, toasts, dismiss, menuFor, rename, run };
 }
 export type Manage = ReturnType<typeof useManage>;

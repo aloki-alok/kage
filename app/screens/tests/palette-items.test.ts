@@ -61,3 +61,12 @@ test('a match says who said it, and two matches from the same moment stay two it
   assert.deepEqual(items.map(i => i.detail), ['Bo Test: the walnut order', 'You: the walnut order', 'Kage: the walnut order'])
   assert.equal(new Set(items.map(i => i.id)).size, 3)
 })
+
+test('archived chats stay out of an empty search, behind one row that finds them all', () => {
+  const kept = { ...sources, sidebar: { ...sidebar, archived: [chat(41), chat(42)] } }
+  const open = paletteItems(kept, '')
+  assert.equal(open.some(i => i.group === 'Archived'), false)
+  assert.equal(open.find(i => i.label === 'Archived chats')?.fill, 'archived')
+  assert.deepEqual(paletteItems(kept, 'archived').filter(i => i.group === 'Archived').map(i => i.label), ['Chat number 41', 'Chat number 42'])
+  assert.equal(labels('').includes('Archived chats'), false, 'no row when nothing is archived')
+})
