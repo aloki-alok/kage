@@ -293,3 +293,9 @@ test('a hand-over result the chat said nothing about goes to the owner alone, ne
   h.ends.ended([], undefined, undefined, [back('key AKIAABCDEFGHIJKLMNOP')])
   assert.doesNotMatch(h.told[2]!, /AKIA/)
 })
+
+test('a silent turn after the owner got the draft in private sends nothing more', () => {
+  const h = hub()
+  h.ends.ended([], undefined, undefined, [task('', { scheduled: true, handover: { id: 'h1', name: 'fude', back: 'Draft check: x\ndraft', noticed: true } })])
+  assert.deepEqual([...h.told, ...h.said], [])
+})

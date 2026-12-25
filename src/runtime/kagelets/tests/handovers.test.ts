@@ -362,6 +362,7 @@ test('a specialist draft is checked before the chat gets it, and the hub line si
   assert.doesNotMatch(said, /word for word|line above/)
   assert.match(said, /Do not put that line or anything it names in the chat/)
   assert.ok(back.handover!.back!.startsWith(`${FLAG}\n`))
+  assert.equal(back.handover!.noticed, true)
 })
 
 test('a clean draft carries no check line', async () => {
@@ -370,6 +371,7 @@ test('a clean draft carries no check line', async () => {
   await tick()
   assert.equal(t.answers.length, 1)
   assert.doesNotMatch(words(t.answers[0]![1]), /Draft check/)
+  assert.deepEqual(t.answers[0]![1].handover, { id: 'h1', name: 'fude', back: 'drafted\nDear customer' })
   assert.deepEqual(t.notices, [])
 })
 
