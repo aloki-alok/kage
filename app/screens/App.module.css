@@ -1,7 +1,7 @@
 .banner { margin-bottom: 22px; }
 .decision { border: 0; margin: 0; padding: 0; min-width: 0; }
 .pending { color: var(--text-2); }
-.pending .pendingTag { color: var(--text-3); font-size: var(--t-sm); }
+.pending .pendingTag { display: inline-block; color: var(--text-3); font-size: var(--t-sm); }
 .note { color: var(--text-3); }
 .note > div { font-size: var(--t-body); }
 .held { font-size: var(--t-sm); color: var(--text-3); text-align: right; margin: -14px 0 16px; }
