@@ -56,10 +56,13 @@ export function builtStamp(dist: string): string | undefined {
   }
 }
 
+export function appIsBuilt(appDir: string): boolean {
+  return !existsSync(join(appDir, 'package.json')) || builtStamp(join(appDir, 'dist')) === sourceHash(appDir)
+}
+
 export function ensureAppBuilt(appDir: string, npm: RunNpm): AppBuild {
-  if (!existsSync(join(appDir, 'package.json'))) return { ready: true }
+  if (appIsBuilt(appDir)) return { ready: true }
   const want = sourceHash(appDir), stamp = join(appDir, 'dist', BUILT_FROM)
-  if (existsSync(stamp) && readFileSync(stamp, 'utf8') === want) return { ready: true }
   unlinkLinkedPackages(appDir)
   for (const step of [['ci', '--include=dev', '--no-audit', '--no-fund', '--no-update-notifier', '--loglevel=error'], ['run', 'build', '--silent']]) {
     if (!npm(step)) return { failed: `npm ${step.slice(0, 2).join(' ')} failed in ${appDir}` }
