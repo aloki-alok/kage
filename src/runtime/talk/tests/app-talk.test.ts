@@ -15,7 +15,7 @@ async function setup(t: TestContext, { newsMs, lostMs, room = mkdtempSync(join(t
     hear: async () => 'hello',
     brain: { async *think() { yield `This is ${key}.` }, used: () => ({ answers: 0, read: 0, reused: 0, wrote: 0 }), fresh: () => false, forget: () => { log.forgotten.push(key) } },
     async *speak() { yield Buffer.alloc(2) },
-    desk: { recent: [], open: { waiting: [], cards: [], reaches: [] }, sessions: () => [], hand: async () => ({ key }), news: signal => new Promise(r => { signal.addEventListener('abort', () => r(undefined)) }) },
+    desk: { learn: async () => {}, recent: [], open: { waiting: [], cards: [], reaches: [] }, sessions: () => [], hand: async () => ({ key }), news: signal => new Promise(r => { signal.addEventListener('abort', () => r(undefined)) }) },
     cap: { full: () => false, add: () => {} },
   })
   const talk = appTalk({

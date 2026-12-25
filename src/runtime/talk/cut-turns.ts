@@ -15,11 +15,14 @@ export function cutTurns(now = Date.now) {
     return newsToldAgain ? undefined : { turn: last, cut }
   }
 
+  function begin(kind: Kind, words?: string, asked = now()): Turn {
+    last = { kind, words, asked, said: [], acted: false, bye: false, ended: false, failed: false, notes: '' }
+    return last
+  }
+
   return {
-    begin(kind: Kind, words?: string, asked = now()): Turn {
-      last = { kind, words, asked, said: [], acted: false, bye: false, ended: false, failed: false, notes: '' }
-      return last
-    },
+    begin,
+    unanswered(words: string) { begin('owner', words).failed = true },
     heard(words: string, cut: string, taskNews: string): { prompt: string; notes: string } {
       const notes = `${kept}${taskNews}`, before = last
       kept = ''

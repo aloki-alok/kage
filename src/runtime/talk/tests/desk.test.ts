@@ -201,3 +201,12 @@ test('steps after words that are not theirs are not told, even while their task 
   h.chats.dm!.entries.push(spoken('open  youtube'), step('t2', 'Open it'), result('t2'))
   assert.deepEqual((await desk.news(soon()))?.progress, ['Finished: Open it'])
 })
+
+test('a learned name goes to the owner profile, and a refusal is told', async () => {
+  const h = hub({ dm: { session: 's1', entries: [] } })
+  const desk = await openDesk(async question => (question as { type: string }).type === 'profile' ? (h.asked.push({ ...question }), h.state.tell) as never : h.ask(question), 'dm', 1)
+  await desk.learn('Priya')
+  assert.deepEqual(h.asked.at(-1), { type: 'profile', action: 'set', key: 'words', value: 'Priya' })
+  h.state.tell = { refused: 'Kage is paused' }
+  await assert.rejects(desk.learn('Priya'), /Kage is paused/)
+})

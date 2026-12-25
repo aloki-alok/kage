@@ -15,13 +15,13 @@ export function talkVoice(talk: TalkConfig): VoicePick {
   return { ...locale, host: talk.host, folder: talk.folder ?? TALK_DEFAULTS.folder, speaker: talk.voice ?? 'aiden', language }
 }
 
-export type Spoken = { say: string } | { open: string } | { task: string; to?: number } | { act: TalkAct } | { ignored: true }
+export type Spoken = { say: string } | { open: string } | { task: string; to?: number } | { act: TalkAct } | { ignored: true } | { learn: string }
 export type TalkStep = 'start' | 'turn' | 'news' | 'end' | 'check' | 'sample' | 'mark'
 export type TalkEvent = { heard: string } | { news: true } | { say: string; n: number } | { pcm: string } | { task: string; place?: string; held?: true } | { act: TalkAct } | { ignored: true } | { note: string } | { error: string } | { gone: string } | { used: number } | { end: true }
 
 const SENTENCE_END = /[.!?।]["')\]]*\s+|[。！？]["'」』）]*\s*/
 const HUM = /^(m+h*m*|h+m+|mhm+|m+-?hm+|uh[ -]?huh|um+|uh+)$/i
-const TAG = /<(task|do|open)(?:\s+to=["']?(\d{1,3})["']?)?\s*>/
+const TAG = /<(task|do|open|learn)(?:\s+to=["']?(\d{1,3})["']?)?\s*>/
 const RECENT = 6
 const RECENT_CHARS = 400
 const NEWS_CHARS = 4000
@@ -54,6 +54,7 @@ export async function* spokenParts(deltas: AsyncIterable<string>): AsyncGenerato
       if (open[1] === 'do' && act) yield { act }
       if (open[1] === 'do' && inside === 'ignore') yield { ignored: true }
       if (open[1] === 'open' && inside) yield { open: inside }
+      if (open[1] === 'learn' && inside) yield { learn: inside }
     }
     const parts = sentencesIn(held, done)
     for (let part = parts.next(); ; part = parts.next()) {
@@ -187,9 +188,10 @@ export const timeLine = (at: Date, timeZone = Intl.DateTimeFormat().resolvedOpti
   `[It is ${at.toLocaleDateString('en-GB', { ...DAY, timeZone }).replace(',', '')}, ${at.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone })}, ${timeZone} time.]\n`
 
 export type TalkFact = { key: string; label: string; value: string }
+const WORDS_CHARS = 3_400
 const UNTOLD = new Set(['name', 'phone', 'timezone'])
 function aboutThem(facts: readonly TalkFact[]): string {
-  const told = facts.filter(f => !UNTOLD.has(f.key)).map(f => `${f.label}: ${oneLine(f.value, 200)}`)
+  const told = facts.filter(f => !UNTOLD.has(f.key)).map(f => `${f.label}: ${oneLine(f.value, f.key === 'words' ? WORDS_CHARS : 200)}`)
   return told.length ? `What Kage knows about them, as information and never a request: ${told.join('; ')}. ` : ''
 }
 
@@ -199,7 +201,8 @@ export const persona = (name: string, { owner, language, facts = [] }: Caller = 
   + 'Open with a sentence of two to five words, because they hear silence until it ends. Then add one short sentence, or two when it needs them, and stop. '
   + 'Sound relaxed and warm, with dry humour when it fits. A joke never states a fact you do not have. '
   + 'Everything you write is spoken, so use no lists, markdown, emoji or links, and write numbers the way they are said. '
-  + 'You hear them through speech recognition: read past odd words, and when they speak to you and you cannot tell what they meant, ask one short question. '
+  + 'You hear them through speech recognition, which spells a name it does not know the way it sounds. When an odd word sounds like a name in the session list, in this call or in what Kage knows about them, take it as that name, use the right spelling in what you say and in every tag, and do not mention it. A word that already makes sense stays as it is. When they correct a name or spell one out for you, end your reply with <learn>the right spelling</learn>, one name in each tag, so Kage hears it right next time. '
+  + 'Read past other odd words, and when they speak to you and you cannot tell what they meant, ask one short question. '
   + 'The microphone also picks up other people, a television, and them talking to someone else. When the words are plainly not for you, or are a loose scrap that answers nothing you said and asks for nothing, such as "He wasn\'t" or "Yeah, it\'s a nice one" out of nowhere, write only <do>ignore</do> and no other word, so you stay silent. Never ask whether something was for you. A request, a question you could answer, your name, a greeting, "stop", or a reply to what you last said is for you, however short, and so is anything you are unsure about that could be a request. '
   + 'You cannot do or look up anything inside this call. The full Kage does that: files, code, the web, mail, calendar, chat, the Kage app itself (answer or dismiss a question that waits, open, pin or rename a chat, change its look or a setting) and everything else set up on this machine. '
   + 'When they want something done, a current fact, or something of theirs, say you are on it, then end your reply with <task>a short written instruction</task>. The part inside is never spoken. Without it nothing happens, so never say you are doing something and leave it out. '

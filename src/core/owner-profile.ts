@@ -1,10 +1,10 @@
 export type Source = 'asked' | 'Slack profile' | 'WhatsApp' | 'learned' | 'this Mac'
-export type FactKey = 'name' | 'home' | 'phone' | 'timezone' | 'language' | 'tone' | 'team'
+export type FactKey = 'name' | 'home' | 'phone' | 'timezone' | 'language' | 'tone' | 'team' | 'words'
 type Fact = { value: string; source: Source; at: number }
 export type Profile = { facts: Partial<Record<FactKey, Fact>>; replies: number[] }
 
 export const FACTS: Record<FactKey, string> = {
-  name: 'Name', home: 'Home', phone: 'Phone', timezone: 'Time zone', language: 'Language', tone: 'How they like replies', team: 'Who they work with',
+  name: 'Name', home: 'Home', phone: 'Phone', timezone: 'Time zone', language: 'Language', tone: 'How they like replies', team: 'Who they work with', words: 'Names and words',
 }
 const RANK: Record<Source, number> = { asked: 5, 'Slack profile': 4, WhatsApp: 3, learned: 2, 'this Mac': 1 }
 const HIDDEN: FactKey[] = ['phone']
@@ -14,7 +14,21 @@ const HALVE_AT = 1000
 
 export const emptyProfile = (): Profile => ({ facts: {}, replies: new Array<number>(24).fill(0) })
 
+const WORDS_KEPT = 80
+const WORD_LONGEST = 40
+
+function wordList(old: string, more: string): string {
+  const words = `${old}, ${more}`.split(/[,\n]/).map(w => w.trim()).filter(w => w && w.length <= WORD_LONGEST)
+  return words.filter((w, i) => words.findIndex(x => x.toLowerCase() === w.toLowerCase()) === i).slice(-WORDS_KEPT).join(', ')
+}
+
+function addWords(p: Profile, more: string, source: Source, at: number): Profile {
+  const old = p.facts.words, value = wordList(old?.value ?? '', more)
+  return value && value !== old?.value ? { ...p, facts: { ...p.facts, words: { value, source: old && RANK[old.source] > RANK[source] ? old.source : source, at } } } : p
+}
+
 export function record(p: Profile, key: FactKey, value: string, source: Source, at: number): Profile {
+  if (key === 'words') return addWords(p, value, source, at)
   const old = p.facts[key]
   const clean = value.trim()
   if (!clean || (old && RANK[source] < RANK[old.source])) return p
@@ -86,7 +100,7 @@ export function profileBlock(p: Profile): string {
     return f ? [`- ${FACTS[k]}: ${HIDDEN.includes(k) ? 'known' : f.value} (${f.source})`] : []
   })
   const w = workWindow(p)
-  const missing = toAsk(p, keys).map(k => FACTS[k].toLowerCase())
+  const missing = toAsk(p, keys.filter(k => k !== 'words')).map(k => FACTS[k].toLowerCase())
   return [
     'What Kage knows about the owner. Each fact says where it came from. Nothing else about them is known, so never assume it.',
     ...lines,

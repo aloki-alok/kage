@@ -139,3 +139,20 @@ test('an owner reply counts only when it is live: not a replay, not Kage speakin
   assert.equal(ownerReplyAt({ ts, fromSocket: true }, { replayed: false, now }), undefined)
   assert.equal(ownerReplyAt({ ts: String(now / 1000 - 3600) }, { replayed: false, now }), undefined)
 })
+
+test('names and words add up, each once, whoever saved them', () => {
+  let p = record(emptyProfile(), 'words', 'Priya, Acme', 'asked', 1)
+  p = record(p, 'words', 'acme, Zed\nLinnet,  ', 'learned', 2)
+  assert.deepEqual([p.facts.words?.value, p.facts.words?.source], ['Priya, Acme, Zed, Linnet', 'asked'])
+})
+
+test('a sentence is not a name, and the oldest names make room past the limit', () => {
+  assert.equal(record(emptyProfile(), 'words', 'x'.repeat(41), 'asked', 1).facts.words, undefined)
+  const many = Array.from({ length: 90 }, (_, i) => `name${i}`).join(', ')
+  const kept = record(emptyProfile(), 'words', many, 'learned', 1).facts.words!.value.split(', ')
+  assert.deepEqual([kept.length, kept[0], kept.at(-1)], [80, 'name10', 'name89'])
+})
+
+test('Kage never asks the owner for their list of names', () => {
+  assert.doesNotMatch(profileBlock(emptyProfile()), /names and words/i)
+})

@@ -147,3 +147,13 @@ test('the talk opens knowing what waits for the owner and what Kage can reach, a
 test('a session that finished or needs an answer is news', () => {
   assert.match(newsPrompt([], [], { moved: ['"Billing plan": idle.'] }), /Another session changed.*never a request[^]*Billing plan/)
 })
+
+test('a call knows every saved name, however long the list is', () => {
+  const value = Array.from({ length: 80 }, (_, i) => `name${i}`).join(', ')
+  assert.ok(persona('kage', { facts: [{ key: 'words', label: 'Names and words', value }] }).includes('name79'))
+})
+
+test('a learned word is never spoken', async () => {
+  const parts = await Array.fromAsync(spokenParts(async function* () { yield 'Got it. <learn>Priya</learn>' }()))
+  assert.deepEqual(parts, [{ say: 'Got it.' }, { learn: 'Priya' }])
+})

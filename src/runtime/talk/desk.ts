@@ -10,6 +10,7 @@ export type Desk = {
   recent: ChatEntry[]
   open: TalkOpen
   sessions: () => SessionLine[]
+  learn: (word: string) => Promise<void>
   hand: (task: string, heard: string, to?: number) => Promise<{ key: string; place?: string; held?: true }>
   news: (signal: AbortSignal) => Promise<News | undefined>
 }
@@ -171,6 +172,10 @@ export async function openDesk(ask: AskHub, first: string, everyMs = 1_000, sess
     recent: now.entries,
     open,
     sessions: sessions.lines,
+    async learn(word) {
+      const { refused } = await ask<object>({ type: 'profile', action: 'set', key: 'words', value: word })
+      if (refused) throw new Error(refused)
+    },
     async hand(task, heard, to) {
       const since = Date.now(), other = to === undefined ? undefined : sessions.at(to)
       const target = other?.key ?? home, place = target === home ? undefined : other?.place

@@ -59,11 +59,16 @@ function handing(o: Parts, over: AbortSignal, on: On) {
   return { state, hand, open }
 }
 
-type Taking = Pick<ReturnType<typeof handing>, 'hand' | 'open'> & { turns: ReturnType<typeof cutTurns>; call: { leaving: boolean } }
-function tagTaker({ turns, hand, open, call }: Taking) {
+type Taking = Pick<ReturnType<typeof handing>, 'hand' | 'open'> & Pick<Desk, 'learn'> & { note: TalkNote; turns: ReturnType<typeof cutTurns>; call: { leaving: boolean } }
+function tagTaker({ turns, hand, open, learn, note, call }: Taking) {
   function act(turn: Turn, what: TalkAct, tell: Tell) {
     turn.bye = call.leaving = what === 'hangup'
     tell({ act: what })
+  }
+
+  function save(word: string) {
+    note('learned', { word })
+    void learn(word).catch((e: Error) => note('not learned', { word, why: e.message }))
   }
 
   return async function take(part: Exclude<Spoken, { say: string }>, { turn, heard, tell }: Ask) {
@@ -71,23 +76,26 @@ function tagTaker({ turns, hand, open, call }: Taking) {
     if (heard === undefined) return
     turns.answers()
     if ('act' in part) return act(turn, part.act, tell)
+    if ('learn' in part) return save(part.learn)
     turn.acted = true
     return 'open' in part ? open(part.open, heard, tell) : hand(part, heard, tell)
   }
 }
 
+const tokens = (brain: Brain) => { const { read, wrote } = brain.used(); return read + wrote }
+
 function talker(o: Parts, over: AbortSignal, on: On) {
   let current: { stop: AbortController; done: Promise<void> } | undefined, replying: Promise<void> | undefined
   const { state, hand, open } = handing(o, over, on), turns = cutTurns(), call = { leaving: false }
-  const take = tagTaker({ turns, hand, open, call })
-  const known = new Map<number, string>()
+  const take = tagTaker({ turns, hand, open, call, learn: o.desk.learn, note: on.note }), known = new Map<number, string>()
 
   async function answer(ask: Ask) {
     const { prompt, lines: sessions = [], tell, signal, turn } = ask
-    let toldError = false
+    let toldError = false, empty = true
     if (o.brain.fresh()) known.clear()
     for await (const part of spokenParts(o.brain.think(`${timeLine(o.now?.() ?? new Date())}${sessionNews(sessions, known)}${prompt}`, signal))) {
       if (signal.aborted) return
+      empty = false
       for (const s of sessions) known.set(s.n, s.text)
       if (!('say' in part)) { await take(part, ask); continue }
       turns.answers()
@@ -96,9 +104,9 @@ function talker(o: Parts, over: AbortSignal, on: On) {
       if (error && !toldError) { toldError = true; tell({ error }) }
     }
     if (signal.aborted) return
+    if (empty) turns.answers()
     turn.ended = true
-    const { read, wrote } = o.brain.used()
-    tell({ used: read + wrote })
+    tell({ used: tokens(o.brain) })
   }
 
   function say(ask: Ask): Promise<boolean> {
@@ -119,12 +127,13 @@ function talker(o: Parts, over: AbortSignal, on: On) {
   async function finishCutOff(tell: Tell, signal: AbortSignal) {
     const rest = turns.takeCutOff()
     if (rest === 'bye') { call.leaving = true; tell({ act: 'hangup' }) }
-    else if (rest) await say({ prompt: rest.prompt, heard: rest.words, tell, signal, turn: turns.begin('again', rest.words, rest.asked) })
+    else if (rest) await say({ prompt: `${state.taskNews}${rest.prompt}`, heard: rest.words, tell, signal, turn: turns.begin('again', rest.words, rest.asked) })
   }
 
   return {
     busy: () => replying ?? current?.done,
     leaving: () => call.leaving,
+    unanswered: turns.unanswered,
     tellThem: (kind: 'news' | 'greeting', ask: Omit<Ask, 'turn'>) => say({ ...ask, turn: turns.begin(kind) }),
     async reply({ heard, cut, ...ask }: { heard: string; cut: string } & Omit<Ask, 'turn' | 'prompt' | 'heard'>) {
       call.leaving = false
@@ -155,7 +164,10 @@ export function talkLine(o: Parts, note = unlogged) {
       tell({ heard })
       if (!heard) return
       box.ownerSpoke({ heardNone: cut === 'early' })
-      if (o.cap.full(Date.now())) throw new Error('That is a lot of talking for one hour. Try again later, or raise the hourly limit in Settings, Voice.')
+      if (o.cap.full(Date.now())) {
+        talk.unanswered(heard)
+        throw new Error('That is a lot of talking for one hour. Try again later, or raise the hourly limit in Settings, Voice.')
+      }
       o.cap.add(Date.now())
       await talk.reply({ heard, cut, lines: o.desk.sessions(), tell, signal })
     },
