@@ -25,10 +25,12 @@ const PHONE_VERBS = ['on', 'off', 'open', 'close', 'allow', 'deny', 'rename', 'r
 export type PhoneVerb = (typeof PHONE_VERBS)[number]
 type PhonePairingState = 'closed' | 'too-many-tries' | 'no-phone' | 'waiting' | 'several-waiting' | 'allowed' | 'expired' | 'refused'
 type PhoneAllowed = { kind: 'allowed' | 'expired' | 'too-many-tries' | 'window-closed' | 'not-a-number' } | { kind: 'wrong'; left: number }
+export type TailscaleWait = 'off' | 'signed-out' | 'needs-approval' | 'unknown'
 export type PhoneView = {
   on: boolean; wanted: boolean; address?: string; problem?: string; link?: string
   reason?: 'route-held' | 'no-tailscale-app' | 'moved'
   heldPort?: number
+  tailscale?: TailscaleWait
   pairing: { state: PhonePairingState; coming: boolean; triesLeft: number; waiting: { id: string; name: string; login: string; expiresAt: number }[] }
   phones: { id: string; name: string; addedAt: number; seenAt: number; host?: string }[]
   answer?: PhoneAllowed

@@ -1,3 +1,4 @@
+import type { TailscaleWait } from './app-contract.ts'
 import { z } from 'zod'
 
 export const PHONE_HTTPS_PORT = 8444
@@ -27,13 +28,21 @@ type Reason = keyof typeof REFUSALS
 type Headers = Record<string, string | string[] | undefined>
 
 export type Owner = { id: number; login: string; name: string }
-type Computer = { reason: Reason; owner?: Owner } | { id: number; name: string; login: string; addresses: string[]; userspace: boolean }
+type Computer = { reason: Reason; owner?: Owner; waits?: TailscaleWait } | { id: number; name: string; login: string; addresses: string[]; userspace: boolean }
 
 const signedIn = z.looseObject({
   BackendState: z.enum(['Running', 'Stopped']),
   Self: z.looseObject({ DNSName: z.string().min(1), UserID: z.number() }),
   User: z.record(z.string(), z.looseObject({ LoginName: z.string() })),
 })
+
+const WAITS: Record<string, TailscaleWait | undefined> = { Stopped: 'off', NeedsLogin: 'signed-out', NeedsMachineAuth: 'needs-approval', Starting: undefined }
+const backend = z.looseObject({ BackendState: z.enum(['Stopped', 'NeedsLogin', 'NeedsMachineAuth', 'Starting']) })
+
+function tailscaleWaits(reported: unknown): TailscaleWait | undefined {
+  const read = backend.safeParse(reported)
+  return read.success ? WAITS[read.data.BackendState] : 'unknown'
+}
 
 const plainName = (dns: string) => dns.replace(/\.$/, '')
 const loginOf = (users: Record<string, { LoginName: string }> | null | undefined, id: number | undefined) => Object.entries(users ?? {}).find(([key]) => Number(key) === id)?.[1].LoginName
@@ -42,8 +51,8 @@ export function phoneComputer(reported: unknown): Computer {
   const read = status.safeParse(reported)
   if (!read.success) {
     const stopped = signedIn.safeParse(reported).data
-    const login = stopped && loginOf(stopped.User, stopped.Self.UserID)
-    return { reason: 'no-tailscale', ...stopped && login && { owner: { id: stopped.Self.UserID, login, name: plainName(stopped.Self.DNSName) } } }
+    const login = stopped && loginOf(stopped.User, stopped.Self.UserID), waits = tailscaleWaits(reported)
+    return { reason: 'no-tailscale', ...waits && { waits }, ...stopped && login && { owner: { id: stopped.Self.UserID, login, name: plainName(stopped.Self.DNSName) } } }
   }
   const { Self: self, User: users } = read.data
   if (self.Tags?.length) return { reason: 'computer-tagged' }

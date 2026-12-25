@@ -253,3 +253,22 @@ test('Not mine waits while another answer is being sent, so it cannot turn away 
   await runAction('not-mine', { ...acts, busy: false });
   assert.deepEqual(sent, ['deny']);
 });
+
+test('each thing Tailscale waits for has its own step, said once', () => {
+  const steps = { off: 'turn-on', 'signed-out': 'sign-in', 'needs-approval': 'approval', unknown: 'unknown' } as const;
+  for (const [tailscale, step] of Object.entries(steps)) {
+    const shown = screenOf(view({ on: false, problem: 'Tailscale is not running.', tailscale: tailscale as keyof typeof steps }));
+    assert.equal(shown.screen.id, step);
+    assert.equal(shown.screen.leave, 'cancel');
+    assert.equal(bannerFor(shown, 'Tailscale is not running.'), undefined);
+  }
+});
+
+test('the Tailscale steps open Tailscale or its approval page', async () => {
+  const did: string[] = [];
+  const acts = { view: view(), local: justStarted, change: async () => undefined, set: () => undefined, copy: () => undefined, open: (url: string) => { did.push(url); }, openTailscale: async () => { did.push('app'); } };
+  await runAction('open-tailscale', acts);
+  await runAction('sign-in', acts);
+  await runAction('open-approval', acts);
+  assert.deepEqual(did, ['app', 'app', 'https://login.tailscale.com/admin/machines']);
+});

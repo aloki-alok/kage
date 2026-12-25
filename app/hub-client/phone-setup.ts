@@ -38,6 +38,7 @@ export type ComputerScreen = {
 type Draft = Omit<ComputerScreen, 'leave' | 'done'>;
 
 const WHAT = 'Tailscale is a free app that connects your phone to this computer privately.';
+export const APPROVAL = 'https://login.tailscale.com/admin/machines';
 export const DOWNLOAD = 'https://tailscale.com/download';
 const MINUTE = 60_000;
 const HALF_MINUTE = 30_000;

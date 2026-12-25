@@ -53,3 +53,14 @@ test('no look starts while a change is on its way', async () => {
   await watch.look();
   assert.equal(looks, 1);
 });
+
+test('a refusal goes away once the problem behind it is gone', async () => {
+  const why: (string | undefined)[] = [];
+  let now: PhoneView = { ...view('a'), problem: 'Tailscale is not running.' };
+  const watch = watchPhones({ look: async () => ({ ok: true, view: now }), change: async () => ({ ok: false, why: 'Tailscale is not running.' }), onView: () => undefined, onWhy: w => why.push(w) });
+  await watch.change('on');
+  assert.equal(why.at(-1), 'Tailscale is not running.');
+  now = view('a');
+  await watch.look();
+  assert.equal(why.at(-1), undefined);
+});

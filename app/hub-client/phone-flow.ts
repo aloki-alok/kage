@@ -1,5 +1,5 @@
-import type { PhoneVerb, PhoneView } from '../../src/core/app-contract.ts';
-import { computerScreen, DOWNLOAD, type ComputerAction, type ComputerFacts, type ComputerPairing, type ComputerScreen, type Leave } from './phone-setup.ts';
+import type { PhoneVerb, PhoneView, TailscaleWait } from '../../src/core/app-contract.ts';
+import { APPROVAL, computerScreen, DOWNLOAD, type ComputerAction, type ComputerFacts, type ComputerPairing, type ComputerScreen, type Leave } from './phone-setup.ts';
 
 export type Joining = { before: string[]; at: number };
 
@@ -36,7 +36,7 @@ type State = PhoneView['pairing']['state'];
 const UNDERWAY: readonly State[] = ['waiting', 'several-waiting', 'no-phone', 'expired', 'too-many-tries', 'refused'];
 const WINDOW_OPEN: readonly State[] = ['no-phone', 'refused'];
 
-const factsOf = (view: PhoneView, more: Partial<Pick<ComputerFacts, 'started' | 'hasTailscaleOnPhone' | 'pairing' | 'said' | 'name'>> = {}, link: 'ready' | 'missing' | 'https-off' = 'ready'): ComputerFacts =>
+const factsOf = (view: PhoneView, more: Partial<Pick<ComputerFacts, 'started' | 'hasTailscaleOnPhone' | 'pairing' | 'said' | 'name'>> = {}, link: 'ready' | 'missing' | 'https-off' | TailscaleWait = 'ready'): ComputerFacts =>
   ({ way: 'app', link, started: true, hasTailscaleOnPhone: false, phoneOnline: false, pairing: { kind: 'none' }, address: view.address ?? '', ...more });
 
 function pairingOf(view: PhoneView, local: Local): ComputerPairing {
@@ -62,6 +62,7 @@ function troubleStep(view: PhoneView, underway: boolean, midway: boolean): { fac
   if (view.reason === 'no-tailscale-app') return { facts: factsOf(view, {}, 'missing'), broken: true };
   if (view.link) return { facts: factsOf(view, {}, 'https-off'), broken: true };
   const blocks = view.problem && view.reason !== 'moved' && !midway && (underway || !view.phones.length);
+  if (blocks && view.tailscale) return { facts: factsOf(view, {}, view.tailscale), broken: !view.phones.length };
   return blocks ? { facts: factsOf(view, { said: view.problem }), broken: !view.phones.length } : undefined;
 }
 
@@ -89,7 +90,7 @@ export function flowStep(view: PhoneView, local: Local, { name, now = Date.now()
   return setup(factsOf(view, { hasTailscaleOnPhone: WINDOW_OPEN.includes(view.pairing.state), pairing: pairingOf(view, local) }), midway ? view.problem : undefined);
 }
 
-const SAYS_IT = new Set(['said', 'install', 'secure']);
+const SAYS_IT = new Set(['said', 'install', 'secure', 'turn-on', 'sign-in', 'approval', 'unknown']);
 
 export function bannerFor(step: Step, why: string | undefined): string | undefined {
   if (step.kind === 'replace') return undefined;
@@ -106,6 +107,7 @@ export type Acts = {
   set: (next: Local) => void;
   open: (url: string) => void;
   copy: (text: string) => void;
+  openTailscale?: () => Promise<void>;
 };
 
 async function allow({ view, local, value, change, set }: Acts) {
@@ -127,7 +129,9 @@ export async function runAction(action: ComputerAction, acts: Acts): Promise<voi
     case 'download': open(DOWNLOAD); return;
     case 'allow-secure': if (view.link) open(view.link); return;
     case 'copy-address': if (view.address) copy(view.address); return;
-    case 'open-tailscale': case 'sign-in': case 'reopen-sign-in': case 'cancel-sign-in': case 'open-approval': return;
+    case 'open-tailscale': case 'sign-in': case 'reopen-sign-in': await acts.openTailscale?.(); return;
+    case 'open-approval': open(APPROVAL); return;
+    case 'cancel-sign-in': return;
     default: { const unhandled: never = action; return unhandled; }
   }
 }
