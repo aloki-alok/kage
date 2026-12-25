@@ -3,6 +3,7 @@ import { agentTag, SIDE_RE, type SlackMessage } from '../../core/slack-message.t
 import { saidAlways, saidUnderCard } from '../../core/yes-words.ts'
 import { tsAfter } from '../../core/thread-delta.ts'
 import { ownerLines } from '../../core/messages.ts'
+import { ACT_WITHIN_MS } from '../../core/task.ts'
 import { log } from '../../runtime/log.ts'
 import type { Inbox, Saved } from '../../runtime/store.ts'
 import { dmSince, tagsSince, NEEDS_PERSON, slackCode, sourceOf, type Found, type Read, type Reader } from './missed-read.ts'
@@ -11,7 +12,6 @@ const TICK_MS = 60_000
 const SLEPT_MS = 3 * TICK_MS
 const OVERLAP_MS = 5 * 60_000
 const OLDEST_MS = 6 * 86_400_000
-const ACT_WITHIN_MS = 60 * 60_000
 const LONGEST_BACKOFF_MS = 60 * 60_000
 const LINKS = 20
 const COMMAND = /^(?:stop(?: now)?|status)[\s.!]*$/i
