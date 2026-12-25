@@ -36,7 +36,7 @@ const radioMenu: MenuEntry[] = [
   { label: 'Away', checked: false, onSelect: () => undefined },
   { kind: 'separator' },
   { label: 'Settings', shortcut: '⌘,', onSelect: () => undefined },
-  { kind: 'note', text: 'A P0 still calls you while you are away.' },
+  { kind: 'separator' }, { kind: 'note', text: 'A P0 still calls you while you are away.' },
 ];
 
 function Block({ title, children, wide = false }: { title: string; children: ReactNode; wide?: boolean }) {
