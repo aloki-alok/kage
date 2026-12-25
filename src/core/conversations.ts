@@ -92,4 +92,5 @@ export function matchThreads<R extends ThreadRow>(rows: R[], arg: string): R[] {
   return exact.length ? exact : want ? rows.filter(r => r.place.toLowerCase().includes(want)) : []
 }
 
+export const filesFolder = (key: string) => key.split('#')[0]!.replace(/[^\w.-]/g, '_')
 export const filesFolderName = (channel: string, thread_ts: string) => `${channel}_${thread_ts}`.replace(/[^\w.-]/g, '_')

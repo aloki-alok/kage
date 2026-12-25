@@ -154,7 +154,37 @@ export function agentReadRefusal(tool: string, input: { file_path?: string; path
     || SECRET_FILE.test(full) || SECRET_GLOB.test(glob)
   return secret ? `${target} may hold secrets, and an agent's task does not read them.` : undefined
 }
-export function toolRefusal(tool: string, input: Record<string, unknown>, sender: string | undefined, o: { ownerMemory: string; envFile: string; sharedTools?: readonly string[]; side?: boolean; cwd?: string }): string | undefined {
+const KEY_DIRS = ['.ssh', '.aws', '.gnupg']
+const KEY_GLOB = /(^|[/{,])\.(ssh|aws|gnupg)(\/|$)/
+const NO_SECRET = /(^|\/)(config|known_hosts|[^/]+\.pub)$|\/config\.d\//
+const SESSION_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
+type Own = { filesDir: string; folders?: readonly string[]; session?: string; given?: string; home?: string; cwd?: string }
+
+function othersTranscript(inside: string[], o: Own): boolean {
+  const [, name] = inside, id = name?.replace(/\.jsonl$/, '')
+  if (!id) return true
+  return SESSION_ID.test(id) && id !== o.session && !o.given?.includes(id)
+}
+
+function isPrivate(full: string, home: string, o: Own): boolean {
+  const under = (dir: string) => full === dir ? [] : full.startsWith(`${dir}/`) ? full.slice(dir.length + 1).split('/') : undefined
+  for (const d of KEY_DIRS) if (under(join(home, d))) return !NO_SECRET.test(full)
+  const saved = under(realish(o.filesDir))
+  if (saved) return ![...o.folders ?? [], 'shots'].includes(saved[0] ?? '')
+  if (full === join(home, '.claude')) return true
+  const chats = under(join(home, '.claude/projects'))
+  return !!chats && othersTranscript(chats, o)
+}
+
+export function privateReadRefusal(tool: string, input: Record<string, unknown>, sender: string | undefined, o: Own): string | undefined {
+  if (sender === 'owner' || !CONFIG_TOOLS.has(tool)) return undefined
+  const home = o.home ?? process.env.HOME ?? '', base = realish(home), text = (v: unknown) => typeof v === 'string' ? v.replace(/(^|[\s'"=:])~(?=\/|$)/g, `$1${home}`).replace(/\$\{?HOME\}?/g, home) : ''
+  const paths = tool === 'Bash' ? [...new Set(text(input.command).split(/[\s'"=:;&|<>()]+/))] : [text(input.file_path ?? input.notebook_path ?? input.path)]
+  const hit = paths.find(p => p && isPrivate(realish(resolve(o.cwd ?? home, p)), base, o)) ?? [input.pattern, input.glob].map(text).find(p => tool === 'Glob' && KEY_GLOB.test(p))
+  return hit ? `${hit} is private to the owner, and this task did not come from the owner. Do the task without it, or reply that this part needs the owner.` : undefined
+}
+
+export function toolRefusal(tool: string, input: Record<string, unknown>, sender: string | undefined, o: { ownerMemory: string; envFile: string; sharedTools?: readonly string[]; side?: boolean; cwd?: string } & Omit<Own, 'filesDir'>): string | undefined {
   return guestToolRefusal(tool, sender) ?? agentToolRefusal(tool, sender) ?? agentReadRefusal(tool, input as { file_path?: string }, sender) ?? privateToolRefusal(tool, sender) ?? voiceToolRefusal(tool, sender) ?? mcpToolRefusal(tool, sender, o.sharedTools) ?? slackSendRefusal(tool)
-    ?? ownerMemoryRefusal(tool, input as { file_path?: string }, o.ownerMemory, sender, undefined, undefined, o.side) ?? kageWriteRefusal(tool, input) ?? coreRefusal(tool, input) ?? secretCommandRefusal(tool, input, o.envFile) ?? configRefusal(tool, input, sender, o.envFile, undefined, o.cwd)
+    ?? ownerMemoryRefusal(tool, input as { file_path?: string }, o.ownerMemory, sender, undefined, undefined, o.side) ?? kageWriteRefusal(tool, input) ?? coreRefusal(tool, input) ?? secretCommandRefusal(tool, input, o.envFile) ?? configRefusal(tool, input, sender, o.envFile, undefined, o.cwd) ?? privateReadRefusal(tool, input, sender, { ...o, filesDir: join(dirname(o.envFile), 'files') })
 }

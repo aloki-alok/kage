@@ -1,3 +1,4 @@
+import { filesFolder, filesFolderName } from '../core/conversations.ts'
 import type { CanUseTool, HookCallback } from '@anthropic-ai/claude-agent-sdk'
 import { SLACK_READS } from './slack-read-tools.ts'
 import { log } from './log.ts'
@@ -52,11 +53,13 @@ export function canUse({ o }: Hub, key: string, s: Session): CanUseTool {
 
 const soleTeammate = (turn: { task: Task }[]) => { const ids = new Set(turn.map(x => teammateOf(x.task.content)?.id)); return ids.size === 1 ? [...ids][0] : undefined }
 
+const ownFolders = (key: string, s: Session) => [filesFolder(key), ...s.turn.map(({ task: { meta } }) => filesFolderName(meta.channel, meta.thread_ts))]
+
 export function preToolUse({ o }: Hub, key: string, s: Session): HookCallback {
   return async (input, toolUseID) => {
     const i = input as { tool_name: string; tool_input?: Record<string, unknown>; cwd?: string }
     const grant = o.grantOf?.(key)
-    const path = toolRefusal(i.tool_name, i.tool_input ?? {}, neverAsks(s) ?? senderNow(o, s), { ...o, side: key.includes('#side-'), ...i.cwd && { cwd: i.cwd } }) ?? (key === DREAM_KEY && o.ownMemory ? dreamNoteRefusal(i.tool_name, i.tool_input ?? {}, o.ownMemory) : undefined), held = grant && grantRefusal(i.tool_name, grant, i.tool_input ?? {}, o.allowOf?.(key))
+    const path = toolRefusal(i.tool_name, i.tool_input ?? {}, neverAsks(s) ?? senderNow(o, s), { ...o, side: key.includes('#side-'), folders: ownFolders(key, s), session: s.id, given: s.turn.map(x => x.task.content).join('\n'), ...i.cwd && { cwd: i.cwd } }) ?? (key === DREAM_KEY && o.ownMemory ? dreamNoteRefusal(i.tool_name, i.tool_input ?? {}, o.ownMemory) : undefined), held = grant && grantRefusal(i.tool_name, grant, i.tool_input ?? {}, o.allowOf?.(key))
     const step = !!held && !path && i.tool_name === 'Bash' && shellGrant(grant!), command = { command: String(i.tool_input?.command ?? '') }
     const taken = step && !!o.deferred?.take(key, 'Bash', command, Date.now()), deniedAt = step && !taken ? o.deferred?.deniedAt(key, 'Bash', command, Date.now()) : undefined, wait = step && !taken && !deniedAt ? o.deferred?.waiting(key, 'Bash', command, Date.now()) : undefined
     const review = step && !taken && !deniedAt && wait !== 'same' ? await o.reviewHeld?.(key, command.command) : undefined, released = taken || !!review?.release, card = step && !released && !deniedAt && !wait && o.deferred && s.turn.length ? await defer({ o }, key, s, 'Bash', `A kagelet's one-way step: ${heldCommand(command.command)}.${canAlwaysAllow(command.command) ? ' Reply `always` to run it and let this exact command run with no ask from now on.' : ''}`, command, review?.said) : undefined
