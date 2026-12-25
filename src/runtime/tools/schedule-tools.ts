@@ -134,6 +134,7 @@ async function measureRefusal(c: ToolContext, jobs: Jobs, id: string, goal: Obje
 }
 
 function scheduleRefusal(c: ToolContext, a: ScheduleArgs) {
+  if (c.need() !== undefined) return 'refused: what a kagelet asks for may not make a job, because the job could run with the owner\'s rights. Answer it with tell_kagelet, or ask the owner.'
   if (!a.shadow_of !== !a.live_prompt?.trim()) return 'a twin needs both shadow_of and live_prompt'
   if (a.shadow_of && c.jobRun()) return 'refused: a job\'s own run may not make a twin. Suggest it in your report.'
   if (a.replaces && c.jobRun()) return 'refused: a job\'s own run may not replace a job. Suggest it in your report.'
