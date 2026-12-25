@@ -24,7 +24,7 @@ A tag alone answers nobody else. Kage goes on answering in a chat only when you 
 
 While a task runs for the chat, the stand-in waits. It stays silent about messages that came before the task's reply, and it answers them if the task ends with no reply.
 
-A tag can miss the webhook, for example while the hub is down. So each time the bridge check finds a working session, Kage reads what you sent since the last check. A missed tag under an hour old runs, and its task says when you sent it. It does not arm the chat. An older one is not run: Kage lists it in your Slack DM with Kage at the next check, so you can send it again. If the read itself keeps failing, Kage says so there once. The same hour applies to a message WhatsApp delivers late. Kage reads back six days at most.
+A tag can miss the webhook, for example while the hub is down. So each time the bridge check finds a working session, Kage reads what you sent since the last check. A missed tag under an hour old runs, and its task says when you sent it. It does not arm the chat. An older one is not run: Kage lists it in your Slack DM with Kage at the next check, so you can send it again. If the read itself keeps failing, Kage says so there once. A message without a tag that you sent after a hand-over ends that hand-over then, as if the webhook had brought it. The same hour applies to a message WhatsApp delivers late. Kage reads back six days at most.
 
 The stand-in reads only its dedicated notes and recent chat history. It has no MCP servers or project settings.
 

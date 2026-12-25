@@ -115,9 +115,14 @@ async function readMissed(ch: Chats) {
     const from = mark - OVERLAP_MS, oldest = started - OLDEST_MS, since = Math.floor(Math.max(from, oldest) / 1000)
     const { rows, more } = await sentByOwnerSince(ch, since)
     for (const p of rows.sort((a, b) => (a.timestamp ?? 0) - (b.timestamp ?? 0))) {
-      if (!p.id || !((p.timestamp ?? 0) >= since) || decideWhatsApp(fromWaha(p), ch.hand.armed, o.name, started).kind !== 'owner-task') continue
-      const source = `wa:${p.id}`
-      if (o.inbox.has(source)) continue
+      const m = fromWaha(p), source = `wa:${m.id}`, action = decideWhatsApp(m, ch.hand.armed, o.name, started)
+      if (!m.id || !((p.timestamp ?? 0) >= since) || o.inbox.has(source)) continue
+      if (m.fromMe && action.kind === 'disarm' && ch.hand.beganBy(m.chat, waSentAt(p, started) + 999)) {
+        o.inbox.take(source, 'whatsapp', null)
+        ch.words.wrote(m.chat)
+        ch.hand.takeBack(m.chat)
+      }
+      if (action.kind !== 'owner-task') continue
       if (waTooOld(p, started)) {
         keepForNotice(ch, [p])
         o.inbox.take(source, 'whatsapp', null)

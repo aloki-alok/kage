@@ -53,6 +53,7 @@ export function handOvers({ saved, tell, where }: Options) {
 
   return {
     armed, live, endAndTell,
+    beganBy: (chat: string, at: number) => (live(chat)?.until ?? Infinity) - ARM_MS <= at,
     told: (chat: string) => asksOf(chat).map(a => a.ask).join('. Then they added: '),
     takeBack(chat: string) { closeAsks(chat); end(chat) },
     tagged(chat: string, ask: string, source: string, fresh: boolean) {

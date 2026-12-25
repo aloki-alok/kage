@@ -411,6 +411,25 @@ test('a reply counts from the latest tag its task has read: a later tag it has n
   }
 })
 
+test('what the owner typed after the hand-over ends it, also when no webhook brought it', async () => {
+  const sentAt = (seconds: number) => Math.floor(Date.now() / 1000) + seconds
+  const typed = { id: 'missed1', from: FRIEND, fromMe: true, source: 'app', body: 'I am here' }
+  const rows = { after: { ...typed, timestamp: sentAt(1) }, before: { ...typed, timestamp: sentAt(-120) }, own: { ...typed, source: 'api', timestamp: sentAt(1) } }
+  for (const [when, row] of Object.entries(rows)) {
+    const c = chat()
+    await c.w.catchUp()
+    await c.armed()
+    await c.ownerSays('@kage tell him friday works')
+    c.world.missed = [row]
+    await c.w.catchUp()
+    await c.w.send(`wa:${FRIEND}`, 'friday works', [c.tasks.at(-1)!.source!])
+    c.endTask()
+    await c.friendSays('so, friday?')
+    await pause()
+    assert.deepEqual(c.sent, when === 'after' ? [] : ['friday works', 'stand-in here'], when)
+  }
+})
+
 test('a reply for a tag from before a restart is held when the owner wrote there since', async () => {
   const c = chat()
   await c.ownerSays('never mind, I told him')
