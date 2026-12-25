@@ -187,7 +187,7 @@ function onResult(h: Hub, live: Live, t: Turn, m: Extract<SDKMessage, { type: 'r
     if (t.spoke) for (const x of done) t.answered.add(x)
     const over = endTurn(s.work, failed ? [] : done), unposted = !t.spoke && over.some(x => !t.answered.has(x))
     if (failed) tellFailed(o, key, t, done, over)
-    else tellEnded(o, over, m.subtype === 'success' && m.result?.trim() && unposted && !silentOnPurpose(m.result) ? key : undefined, t.spoke ? [] : over.filter(x => x.handover?.back && !t.answered.has(x)))
+    else tellEnded(o, over, m.subtype === 'success' && m.result?.trim() && unposted && !silentOnPurpose(m.result) ? key : undefined, t.spoke || m.is_error ? [] : over.filter(x => x.handover?.back && !t.answered.has(x)))
   }
   t.cause = t.spoke = t.offline = t.acted = undefined
   if (!live.sawState) { s.state = 'idle'; sendAgain(live) }

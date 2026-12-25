@@ -1016,6 +1016,12 @@ describe('Kage sessions on the Agent SDK', () => {
     t.sdk.runs[0]!.emit({ type: 'result', subtype: 'success', result: 'done' })
     await tick()
     assert.deepEqual(t.backs, ['quiet result'])
+    t.d.task('C1:5.5', back('refused'), 2)
+    await tick()
+    t.sdk.runs[0]!.emit({ type: 'system', subtype: 'model_refusal_no_fallback', original_model: 'opus', api_refusal_category: 'cyber' })
+    t.sdk.runs[0]!.emit({ type: 'result', subtype: 'success', is_error: true })
+    await tick()
+    assert.deepEqual(t.backs, ['quiet result'], 'a refused turn is told again, so its result is not given out here too')
     t.s.runner.stop('C1:5.5')
   })
   test('a turn that ends well reports the tasks it read; one sent mid-turn waits for the next turn; a closed session reports the rest', async () => {

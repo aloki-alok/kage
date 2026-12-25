@@ -262,6 +262,6 @@ test('a need run hands a scheduled kagelet work only when that kagelet is owed a
   t.kag.routes.settle([t.sent.at(-1)![1]], true)
   t.kag.needs.add(LANE, 'posts', 'which news', Date.now())
   const need = t.sent.at(-1)![1].need!.id
-  assert.match(await t.kag.tell('posts', 'the launch', true, Date.now(), undefined, need), /^handed to posts/)
+  assert.match(await t.kag.tellFrom(t.from.key)('posts', 'the launch', true, undefined, need), /^handed to posts/)
   assert.match(t.sent.at(-1)![1].content, /> post the news[\s\S]*> the launch/)
 })
