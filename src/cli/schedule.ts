@@ -8,7 +8,7 @@ import { askHub, DB, needHub, notRunning, placeNamer } from './home.ts'
 import { pickThread } from './pick-thread.ts'
 
 const USAGE = `Usage:
-  kage schedule add [--thread <place>] (--cron "<5 fields>" | --channel <id> [--match <regex>] [--no-bots] | --hook) --prompt <text, or -> [--once] [--probe <command> [--ignore <regex>]... [--reads <file>]... [--writes <file>]...] [--model <model>] [--needs <mcp tool>]...
+  kage schedule add [--thread <place>] (--cron "<5 fields>" | --channel <id> [--match <regex>] [--no-bots] | --hook) --prompt <text, or -> [--once] [--until <YYYY-MM-DD, or never>] [--probe <command> [--ignore <regex>]... [--reads <file>]... [--writes <file>]...] [--model <model>] [--needs <mcp tool>]...
   kage schedule view <id>
   kage schedule rm|pause|resume <id>
   kage schedule pause-all|resume-all
@@ -16,7 +16,7 @@ const USAGE = `Usage:
 const usage = (why?: string): never => { console.error(`${why ? `${why}\n` : ''}${USAGE}`); process.exit(2) }
 const many = { type: 'string', multiple: true } as const
 const one = { type: 'string' } as const
-const FLAGS = { thread: one, cron: one, channel: one, match: one, 'no-bots': { type: 'boolean' }, hook: { type: 'boolean' }, prompt: one, once: { type: 'boolean' }, probe: one, ignore: many, reads: many, writes: many, model: one, needs: many } as const
+const FLAGS = { thread: one, cron: one, channel: one, match: one, 'no-bots': { type: 'boolean' }, hook: { type: 'boolean' }, prompt: one, once: { type: 'boolean' }, until: one, probe: one, ignore: many, reads: many, writes: many, model: one, needs: many } as const
 
 const [verb = '', ...rest] = process.argv.slice(2)
 let parsed: ReturnType<typeof parseArgs<{ options: typeof FLAGS; allowPositionals: true }>>
@@ -39,7 +39,7 @@ async function addQuestion() {
   const prompt = (v.prompt === '-' ? readFileSync(0, 'utf8') : v.prompt ?? '').trim()
   const key = v.thread ? (await pickThread(v.thread, false)).key : 'dm'
   const spec = {
-    ...v.cron && { cron: v.cron }, prompt, ...v.once && { recurring: false },
+    ...v.cron && { cron: v.cron }, prompt, ...v.once && { recurring: false }, ...v.until && { until: v.until },
     ...v.probe && { probe: { command: v.probe, ...probeParts } },
     ...v.channel && { on_channel: { channel: v.channel, ...v.match && { match: v.match }, ...v['no-bots'] && { bots: false } } },
     ...v.hook && { hook: true }, ...v.model && { model: v.model }, ...v.needs && { needs: v.needs },
