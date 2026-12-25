@@ -1,4 +1,4 @@
-export type CommandEntry = { id: string; group: string; label: string; hint?: string | undefined };
+export type CommandEntry = { id: string; group: string; label: string; hint?: string | undefined; detail?: string };
 
 export function filterCommands<T extends CommandEntry>(items: readonly T[], query: string): T[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);

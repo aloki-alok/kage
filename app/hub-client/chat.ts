@@ -290,7 +290,7 @@ export async function act(action: AppAction, fields: Record<string, string | boo
 }
 
 const dayOf = (at: number) => new Date(at).toDateString();
-const dayLabel = (at: number) => new Date(at).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '');
+export const dayLabel = (at: number) => new Date(at).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '');
 
 export function dayDividers(items: readonly ChatItem[]): Map<string, string> {
   const out = new Map<string, string>();

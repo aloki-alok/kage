@@ -10,7 +10,9 @@ import styles from './Command.module.css';
 
 export type CommandItem = CommandEntry & { shortcut?: string; onSelect: () => void };
 
-type ListProps = { items: readonly CommandItem[]; filter?: (items: readonly CommandItem[], query: string) => CommandItem[]; placeholder?: string; loading?: boolean; problem?: string; onRetry?: () => void; onCancel?: () => void };
+type ListProps = { items: readonly CommandItem[]; filter?: (items: readonly CommandItem[], query: string) => CommandItem[]; placeholder?: string; loading?: boolean; problem?: string; onRetry?: () => void; onCancel?: () => void; onQuery?: (query: string) => void; extra?: readonly CommandItem[]; note?: { say: string; retry?: () => void } | undefined };
+
+const NONE: readonly CommandItem[] = [];
 
 function useCommandKeys(shown: readonly CommandItem[]) {
   const [active, setActive] = useState(0);
@@ -31,33 +33,35 @@ function useCommandKeys(shown: readonly CommandItem[]) {
   return { list, activeItem, setActive, onKey };
 }
 
-export function CommandList({ items, filter = filterCommands, placeholder = 'Search or run a command', loading = false, problem, onRetry, onCancel }: ListProps) {
+export function CommandList({ items, filter = filterCommands, placeholder = 'Search or run a command', loading = false, problem, onRetry, onCancel, onQuery, extra = NONE, note }: ListProps) {
   const [query, setQuery] = useState('');
-  const shown = useMemo(() => filter(items, query), [filter, items, query]);
+  const shown = useMemo(() => [...filter(items, query), ...extra], [filter, items, query, extra]);
   const keys = useCommandKeys(shown);
   return (
     <div className={styles.command} data-bare={onCancel && true}>
       <div className={styles.search}>
         <Icon name="search" size={16} />
-        <input className={styles.input} value={query} placeholder={placeholder} aria-label={placeholder} role="combobox" aria-expanded="true" aria-controls="command-list" aria-activedescendant={keys.activeItem && `command-${keys.activeItem.id}`} onChange={event => { setQuery(event.target.value); keys.setActive(0); }} onKeyDown={keys.onKey} />
+        <input className={styles.input} value={query} placeholder={placeholder} aria-label={placeholder} role="combobox" aria-expanded="true" aria-controls="command-list" aria-activedescendant={keys.activeItem && `command-${keys.activeItem.id}`} onChange={event => { setQuery(event.target.value); keys.setActive(0); onQuery?.(event.target.value); }} onKeyDown={keys.onKey} />
         {onCancel && <button type="button" className={styles.cancel} onClick={onCancel}>Cancel</button>}
       </div>
       <div className={styles.list} id="command-list" role="listbox" aria-label="Results" ref={keys.list} aria-busy={loading || undefined}>
         {loading && <p className={styles.state}>Loading chats…</p>}
         {problem && <p className={styles.state} role="alert">{problem} {onRetry && <button type="button" className={styles.retry} onClick={onRetry}>Try again</button>}</p>}
-        {!loading && !problem && !shown.length && <p className={styles.state}>{query.trim() ? `Nothing matches “${query.trim()}”. Try a shorter word.` : 'Nothing to search yet.'}</p>}
+        {!loading && !problem && !note && !shown.length && <p className={styles.state}>{query.trim() ? `Nothing matches “${query.trim()}”. Try a shorter word.` : 'Nothing to search yet.'}</p>}
         {groupCommands(shown).map(group => (
           <div key={group.group} role="group" aria-label={group.group}>
             <div className={styles.group}>{group.group}</div>
             {group.items.map(item => (
               <div key={item.id} id={`command-${item.id}`} data-id={item.id} role="option" aria-selected={item === keys.activeItem} className={styles.item} onMouseMove={() => keys.setActive(shown.indexOf(item))} onClick={item.onSelect}>
-                <span className={styles.label} title={item.label}>{item.label}</span>
-                {item.hint && <span className={styles.hint}>{item.hint}</span>}
+                {item.detail
+                  ? <span className={styles.two}><span className={styles.line}><span className={styles.label} title={item.label}>{item.label}</span>{item.hint && <span className={styles.hint}>{item.hint}</span>}</span><span className={styles.detail}>{item.detail}</span></span>
+                  : <><span className={styles.label} title={item.label}>{item.label}</span>{item.hint && <span className={styles.hint}>{item.hint}</span>}</>}
                 {item.shortcut && <Kbd>{item.shortcut}</Kbd>}
               </div>
             ))}
           </div>
         ))}
+        {note && <p className={styles.note} role="status">{note.say} {note.retry && <button type="button" className={styles.retry} onClick={note.retry}>Try again</button>}</p>}
       </div>
     </div>
   );

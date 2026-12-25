@@ -101,3 +101,6 @@
 .locked { display: contents; }
 .locked :disabled { opacity: 0.5; }
 .callWhy { position: fixed; left: var(--s-3); right: var(--s-3); bottom: calc(var(--tab-h, env(safe-area-inset-bottom)) + var(--s-2)); z-index: var(--z-call); padding: var(--s-3) var(--s-4); border-radius: var(--r-md); background: var(--well); box-shadow: var(--lift); font: 400 var(--t-body)/20px var(--ui); color: var(--danger-text); }
+.turn { display: contents; }
+.found { border-radius: var(--r-sm); outline: none; animation: found 2400ms var(--ease); }
+@keyframes found { from, 60% { background: var(--fill-strong); box-shadow: 0 0 0 var(--s-2) var(--fill-strong); } }
