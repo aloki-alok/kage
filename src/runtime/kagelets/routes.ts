@@ -5,6 +5,7 @@ import { loopGuard } from '../../core/agents.ts'
 import { messageInput, parseMessage, type KageletMessage } from '../../core/kagelets/message.ts'
 import type { Store } from '../store.ts'
 import type { Ledgers, runEvents } from '../ledger.ts'
+import { addressOf } from '../../core/conversations.ts'
 import type { Task } from '../../core/task.ts'
 import type { Delivery } from '../../core/sessions.ts'
 import { readKagelets } from './files.ts'
@@ -84,11 +85,12 @@ function check(r: Routes, m: KageletMessage, now: number): { why: string } | 'wa
 }
 
 function taskFor(o: Options, m: KageletMessage, sp: { name: string; text: string }, conversation: NonNullable<ReturnType<Store['conversation']>>): Task {
+  const address = addressOf(conversation.conversation)
   return taskAsOther({
     scheduled: true, handoff: { chain: m.contextId, message: m.messageId, hops: m.hops },
     content: `${kageletPrompt(parseKagelet(m.to, sp.text) as Kagelet, o.memory?.(m.to))}\n\n${messageInput(m)}`,
-    meta: { channel: conversation.conversation.chat, thread_ts: conversation.conversation.thread ?? '', place: conversation.place, permalink: '' },
-    origin: { channel: conversation.conversation.chat, ts: '' },
+    meta: { ...address, place: conversation.place, permalink: '' },
+    origin: { channel: address.channel, ts: '' },
   })
 }
 

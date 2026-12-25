@@ -1719,6 +1719,12 @@ describe("a session's Kage tools", () => {
     const k = setup({ kagelet: 'fude' })
     assert.equal(k.t.tools.some(x => x.name === 'tell_kagelet'), false)
   })
+  test('what a kagelet needs reaches Kage from an app chat, with nothing sent to Slack', async () => {
+    const s = setup({ kagelet: 'replies' })
+    s.t.onTask({ ...s.task({ channel: 'mac', thread_ts: 'kagelet-replies', fromOwner: false }), scheduled: true })
+    assert.match((await s.call('report', { channel: 'mac', thread_ts: 'kagelet-replies', summary: 'stuck', next: 'wait', needs: 'which day' })).text, /Your manager has your need/)
+    assert.deepEqual([s.posts, s.routed.includes('manager which day')], [[], true])
+  })
   test('a kagelet reports one line per run; what it needs is posted in its thread and goes to Kage, not the owner', async () => {
     const s = setup({ kagelet: 'status' })
     s.t.onTask({ ...s.task({ fromOwner: false }), scheduled: true })

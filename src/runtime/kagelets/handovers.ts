@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { Delivery } from '../../core/sessions.ts'
+import { addressOf } from '../../core/conversations.ts'
 import type { Task } from '../../core/task.ts'
 import { taskAsOther } from '../../core/gate.ts'
 import { noChannelTag, quotedLine } from '../../core/text.ts'
@@ -95,13 +96,14 @@ function jobTask(o: Options, n: Handover): Task | undefined {
   const sp = file && parseKagelet(n.name, file.text) as Kagelet
   const c = o.store.conversation(n.lane)
   if (!sp || !c) return undefined
+  const address = addressOf(c.conversation)
   const words = `Kage, your manager, handed you this work (hand-over ${n.id}). Its words, to follow within your job and your grant:\n${quoted(n.text)}\n\n` +
     `End with report.${n.from ? ' Put the whole answer in output: it goes back to the chat that asked.' : ''} Put what blocks you in needs.`
   return taskAsOther({
     scheduled: true, handover: { id: n.id, name: n.name },
     content: `${kageletPrompt(sp, o.memory?.(n.name))}\n\n${words}`,
-    meta: { channel: c.conversation.chat, thread_ts: c.conversation.thread ?? '', place: c.place, permalink: '' },
-    origin: { channel: c.conversation.chat, ts: '' },
+    meta: { ...address, place: c.place, permalink: '' },
+    origin: { channel: address.channel, ts: '' },
   })
 }
 

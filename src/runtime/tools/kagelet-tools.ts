@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { log } from '../log.ts'
 import { type Manage } from '../kagelets/manager.ts'
+import { isOffSlack } from '../../core/conversations.ts'
 import { DEFAULT_MODEL, MODELS } from '../../core/config.ts'
 import type { KageTool, ToolContext } from '../kage-tools.ts'
 
@@ -61,7 +62,7 @@ function reportTool(c: ToolContext, name: string): KageTool {
       c.o.event?.('report', needs ? 'needs' : 'ok')
       c.o.onReport?.({ needs, output: a.output?.trim() ?? '', summary: a.summary.trim() })
       if (!needs) return { text: 'reported' }
-      await c.post(key, a.channel, a.thread_ts, `*${name} needs:* ${needs}`)
+      if (!isOffSlack(a.channel)) await c.post(key, a.channel, a.thread_ts, `*${name} needs:* ${needs}`)
       if (c.o.toManager) return { text: `reported. Your manager has your need (${c.o.toManager(needs)}): its answer comes with a later run.` }
       c.append('waiting', ['open', key, c.links.get(key) ?? '', `${name} needs: ${needs}`])
       return { text: 'reported, and what you need is posted in the thread for your manager and the owner' }
