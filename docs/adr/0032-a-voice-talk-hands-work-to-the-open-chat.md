@@ -12,7 +12,7 @@ Status: Accepted
 6. The talk opens an app by itself, or the front page of a site whose name the owner just said, because the owner waits for it on screen. Any other address goes to Kage as a task in the owner's own words, without the address, because the talker also reads text from other people. Only a turn the owner spoke can open anything. (`src/core/talk-open.ts`)
 7. A task with no answer after 8 seconds tells which steps are finished. The chat's session can be busy long after the step the owner waits for.
 8. Each talk is written to a file only the owner can read, with the words, the tasks and the times. It is kept 30 days and never sent anywhere. (`src/runtime/talk/log.ts`)
-9. Words that are not for Kage get no answer. The talker judges this from the words, so a second person or a television stays unanswered, and anything that could be a request is answered. When such words cut an answer off, Kage gives the lost part again by itself, and a task starts only if it had not started before. (`src/runtime/talk/line.ts` `turnNotes`)
+9. Words that are not for Kage get no answer. The talker judges this from the words, so a second person or a television stays unanswered, and anything that could be a request is answered. When such words cut off a request that has started nothing yet, the talk asks it again once, in its exact words. When it has started something, Kage only says the rest and can start nothing. A new request from the owner drops whatever waited. (`src/runtime/talk/cut-turns.ts`)
 
 ## Why
 

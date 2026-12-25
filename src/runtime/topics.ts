@@ -9,7 +9,7 @@ export function topicReader(project: string) {
     try {
       fd = openSync(`${project}/${id}.jsonl`, 'r')
       const buf = Buffer.alloc(65_536), head = buf.subarray(0, readSync(fd, buf, 0, buf.length, 0)).toString('utf8')
-      const line = head.split('\n').find(l => l.includes('"type":"user"'))
+      const line = head.split('\n').find(l => l.includes('"type":"user"') && !l.includes('"isCompactSummary":true'))
       const c = line && (JSON.parse(line) as { message?: { content?: string | { type: string; text?: string }[] } }).message?.content
       return topicOf(typeof c === 'string' ? c : c?.find(x => x.type === 'text')?.text ?? '')
     } catch { return undefined } finally { if (fd !== undefined) closeSync(fd) }

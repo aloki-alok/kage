@@ -99,11 +99,13 @@ export function cutNote(cut: string, said: readonly string[]): string {
 
 export const TASK_CUT_NOTE = '[They cut in before you had finished, so no task was started from your last reply. Hand it over again if they still want it.]\n'
 
-const NOT_YOURS = 'Those words were not for you, but they cut you off.'
-const CARRY_TASK = 'Hand over a task only if a note says it was not started.'
-export const carryOn = (heardNone: boolean) => heardNone
-  ? `[${NOT_YOURS} They heard nothing of your last reply and still wait for it, so give it now, as if for the first time. ${CARRY_TASK}]`
-  : `[${NOT_YOURS} Carry on from the part they did not hear, in a few words, as if nothing happened. ${CARRY_TASK} If they heard everything that matters, write only <do>ignore</do>.]`
+const CUT_BY_OTHERS = 'Words that were not for you cut you off.'
+export const askAgain = (words: string, cut: string, said: readonly string[]) => said.length && cut !== 'early'
+  ? `${cutNote(cut, said)}[${CUT_BY_OTHERS} What they had asked is below and is not finished. Carry on from the part they did not hear, as if nothing happened, and do what it needs.]\n${words}`
+  : `[${CUT_BY_OTHERS} What was said before that is below, and nobody has answered it. Take it as said just now.]\n${words}`
+export const sayTheRest = (cut: string, said: readonly string[]) => cut === 'early'
+  ? `[${CUT_BY_OTHERS} They heard nothing of your last reply. Say the part that matters now, as if for the first time. Anything it started is already running.]`
+  : `${cutNote(cut, said)}[${CUT_BY_OTHERS} Say the part they did not hear, in a few words, as if nothing happened. Anything it started is already running. If they heard what matters, write only <do>ignore</do>.]`
 
 const BRIEF = '\n\n(Asked by voice. A word may be misheard, so check with me before a step that cannot be undone. The talker wrote this from our talk:)\n'
 const WAITING = '\n\n(I am waiting on the line and hear your answer read out. Take the shortest sure way, and answer in one to three plain sentences.)'

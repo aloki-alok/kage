@@ -14,6 +14,13 @@ test('a session whose transcript appears after its row gets its topic on a later
   assert.equal(topicFor('s1', 11_000), 'count the open P1s today please')
 })
 
+test('a session that starts with the summary of an older one takes its topic from what a person asked', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kage-topics-'))
+  const line = (o: object) => `${JSON.stringify({ type: 'user', ...o })}\n`
+  writeFileSync(join(dir, 's3.jsonl'), line({ message: { content: 'This session is being continued from a previous conversation' }, isCompactSummary: true }) + line({ message: { content: '<channel source="kage">\nTask from Sam: count the open P1s today please' } }))
+  assert.equal(topicReader(dir)('s3', 0), 'count the open P1s today please')
+})
+
 test('the preview is the last line Kage spoke, and it follows new lines', () => {
   const dir = mkdtempSync(join(tmpdir(), 'kage-preview-'))
   const previewOf = previewReader(dir)
