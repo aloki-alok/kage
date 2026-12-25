@@ -1,12 +1,13 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useId, useState, type FormEvent, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { Button } from './Button.tsx';
+import { useAskTwice } from './ask-twice.ts';
 import { ACCENTS, ACCENT_NAMES } from './accent.ts';
 import { askDraft } from './ask-draft.ts';
 import { BottomSheet } from './BottomSheet.tsx';
 import { CHAT_ICONS } from './chat-icons.ts';
 import { Icon } from './Icon.tsx';
-import type { MenuAsk, MenuEntry } from './Menu.tsx';
+import type { AskFirst, MenuAsk, MenuEntry } from './Menu.tsx';
 import styles from './MenuSheet.module.css';
 
 function Ask({ ask, done }: { ask: MenuAsk; done: () => void }) {
@@ -18,6 +19,16 @@ function Ask({ ask, done }: { ask: MenuAsk; done: () => void }) {
       <input aria-label={ask.title} enterKeyHint="done" autoFocus value={value} onFocus={event => event.target.select()} onChange={event => type(event.target.value)} />
       <Button type="submit" tone="default" size="large">Save</Button>
     </form>
+  );
+}
+
+function AskingItem({ label, askFirst, go }: { label: string; askFirst: AskFirst; go: () => void }) {
+  const { asked, press } = useAskTwice(), warning = useId();
+  return (
+    <>
+      {asked && <p id={warning} role="alert" className={styles.note}>{askFirst.warning}</p>}
+      <button type="button" className={styles.item} aria-describedby={asked ? warning : undefined} onClick={() => { if (press()) go(); }}><span className={styles.text}>{asked ? askFirst.label : label}</span></button>
+    </>
   );
 }
 
@@ -39,8 +50,8 @@ function Entry({ entry, done, onAsk, onMore }: { entry: MenuEntry; done: () => v
         {CHAT_ICONS.map(({ name, title }) => <button key={name} type="button" className={styles.icon} aria-label={title} aria-pressed={name === entry.value} onClick={() => entry.onPick(name)}><Icon name={name} size={20} /></button>)}
       </div>
     );
-    default: return (
-      <button type="button" className={styles.item} disabled={entry.disabled} aria-pressed={entry.checked} onClick={() => { if (entry.ask) return onAsk(entry.ask); if (!entry.stays) done(); entry.onSelect(); }}>
+    default: return entry.askFirst ? <AskingItem label={entry.label} askFirst={entry.askFirst} go={() => { done(); entry.onSelect(); }} /> : (
+      <button type="button" className={styles.item} disabled={entry.disabled} aria-pressed={entry.checked} onClick={() => { if (entry.ask) return onAsk(entry.ask); done(); entry.onSelect(); }}>
         {entry.lead}
         <span className={styles.text}>{entry.label}</span>
         {entry.checked && <Icon name="done" size={18} />}
