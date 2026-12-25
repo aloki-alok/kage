@@ -42,7 +42,7 @@ function PreviewsRow() {
 function NotificationsRow({ view, change }: { view: SettingsView; change: Change }) {
   const { blocked, test, hint, showSettings, settings, send, label } = useNotificationSetup(false, shownName(view.kageName)), on = view.notifications;
   return (
-    <FormRow label="Notifications" tone={on && blocked ? 'trouble' : undefined} description={on && (blocked || test !== 'idle') && hint}>
+    <FormRow short label="Notifications" tone={on && blocked ? 'trouble' : undefined} description={on && (blocked || test !== 'idle') && hint}>
       {on && showSettings && <Button size="small" onClick={settings}>Open Settings</Button>}
       {on && !blocked && <Button size="small" busy={test === 'busy'} onClick={send}>{label}</Button>}
       <Switch label="Notifications" checked={on} onChange={notifications => void change({ notifications }, v => ({ ...v, notifications }))} />
