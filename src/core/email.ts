@@ -24,7 +24,7 @@ export type MailConfig = {
   selector?: string
 }
 
-type MailTask = { key: string; sender: 'owner' | 'teammate'; ask: string; quoted: string } | { drop: string }
+type MailTask = { key: string; sender: 'owner' | 'teammate'; ask: string; quoted: string } | { drop: string; forgotTag?: true }
 
 const lower = (a: string) => a.trim().toLowerCase()
 const domainOf = (a: string) => lower(a).split('@')[1] ?? ''
@@ -49,6 +49,8 @@ function listedSender(m: InboundMail, c: MailConfig): { sender: 'owner' | 'teamm
 const selectorOf = (c: MailConfig) => c.selector ?? 'google'
 const signaturesOf = (m: InboundMail, c: MailConfig) => m.dkim.filter(s => lower(s.domain) === domainOf(m.from) && s.selector === selectorOf(c))
 
+const toKageAlone = (m: InboundMail, c: MailConfig) => m.to.length > 0 && [...m.to, ...m.cc].every(a => lower(a) === lower(c.self))
+
 export function signatureUnread(m: InboundMail, c: MailConfig): boolean {
   const theirs = signaturesOf(m, c)
   return 'sender' in listedSender(m, c) && theirs.some(s => s.unread) && !theirs.some(s => s.pass)
@@ -60,7 +62,7 @@ export function mailTask(m: InboundMail, c: MailConfig, known: (key: string) => 
   const { sender } = listed, from = lower(m.from)
   if (!signaturesOf(m, c).some(s => s.pass)) return { drop: `no valid ${selectorOf(c)} signature for ${domainOf(from)}` }
   const ask = newPart(m.text)
-  if (!new RegExp(`@${c.name}\\b`, 'i').test(ask)) return { drop: 'not tagged in the new text' }
+  if (!new RegExp(`@${c.name}\\b`, 'i').test(ask)) return { drop: 'not tagged in the new text', ...toKageAlone(m, c) && { forgotTag: true } }
   const keyOf = (chat: string) => sessionKey({ connector: 'email', chat, kind: 'mail' })
   const inThread = (k: string) => { const p = known(k); return !!p && [p.from, ...p.to, ...p.cc].map(lower).includes(from) }
   const key = [...m.references, m.inReplyTo].filter((id): id is string => !!id).map(keyOf).find(inThread) ?? keyOf(m.messageId)

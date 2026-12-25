@@ -142,8 +142,10 @@ async function handle(box: Mailbox, n: Notice) {
   const source = `mail:${mail.messageId}`
   if (o.inbox.has(source)) return
   const t = mailTask(mail, o.cfg, k => threads[k]?.mail)
-  if ('drop' in t) log('mail dropped from', logRef(mail.from), t.drop)
-  else {
+  if ('drop' in t) {
+    log('mail dropped from', logRef(mail.from), t.drop)
+    if (t.forgotTag) o.notify(ownerLines.emailUntagged(mailName(mail), o.cfg.name))
+  } else {
     threads[t.key] = { mail }
     o.saved.save('mail-threads', threads)
     o.onTask({ key: t.key, sender: t.sender, from: mail.from, subject: mail.subject, ask: t.ask, quoted: t.quoted })

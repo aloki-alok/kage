@@ -96,6 +96,22 @@ test('a stranger whose signature cannot be looked up is dropped at once, so they
   assert.deepEqual([m.deleted, m.taken, m.told], [['r1'], ['mail:<s1@example.com>'], []])
 })
 
+test('a listed sender who writes to Kage alone and forgets the tag is named to the owner once, and gets no mail', async () => {
+  dnsAnswers()
+  const raw = await signed(mailFrom(OWNER, { text: 'please look at this' }))
+  const m = mailbox({ messages: [received(raw), received(raw)] })
+  await waited()
+  assert.deepEqual([m.delivered, m.sent, m.told.length], [[], [], 1])
+  assert.match(m.told[0]!, /owner@example\.com, "The report".*without @kage/)
+})
+
+test('a reply-all that leaves Kage out of it stays silent', async () => {
+  dnsAnswers()
+  const m = mailbox({ messages: [received(await signed(mailFrom(OWNER, { to: `${SELF}, lee@example.com`, text: 'thanks all' })))] })
+  await waited()
+  assert.deepEqual([m.delivered, m.told, m.deleted], [[], [], ['r1']])
+})
+
 test('an unsigned mail is recorded once and dropped, and every queue message is deleted, even one that is not a mail', async () => {
   const m = mailbox({ messages: [received(unsigned), received(unsigned), JSON.stringify({ notificationType: 'Bounce' }), 'not json'] })
   await settle()
