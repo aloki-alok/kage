@@ -43,11 +43,14 @@ function skippedMinutes(t: number): number {
   return lost > 0 && new Date(t - lost * MINUTE).getTimezoneOffset() !== offset ? lost : 0
 }
 
-const secondTime = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes()).getTime() < minuteOf(d.getTime())
+const firstTime = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes()).getTime()
 
-function runsAt(c: Cron, t: number): boolean {
+function runsAt(c: Cron, t: number, since = -Infinity): boolean {
   const d = new Date(t), everyHour = c.sets[1]!.size === 24
-  if (cronMatches(c, d)) return everyHour || !secondTime(d)
+  if (cronMatches(c, d)) {
+    const first = firstTime(d)
+    return everyHour || first >= minuteOf(t) || first < since
+  }
   const lost = everyHour || !dayMatches(c, d) ? 0 : skippedMinutes(t)
   if (!lost) return false
   const wall = d.getHours() * 60 + d.getMinutes() - lost
@@ -65,12 +68,12 @@ function lastMatch(c: Cron, from: number, floor: number): number | undefined {
   return undefined
 }
 
-function firstMatch(c: Cron, from: number, to: number): number | undefined {
+function firstMatch(c: Cron, from: number, to: number, since?: number): number | undefined {
   for (let t = from; t <= to;) {
     const d = new Date(t)
     if (!dayMatches(c, d)) { d.setHours(24, 0, 0, 0); t = d.getTime(); continue }
     if (!c.sets[1]!.has(d.getHours()) && !skippedMinutes(t)) { t += HOUR_PART - t % HOUR_PART; continue }
-    if (runsAt(c, t)) return t
+    if (runsAt(c, t, since)) return t
     t += MINUTE
   }
   return undefined
@@ -155,7 +158,7 @@ export function dueSchedules(all: Schedule[], now: number, catchUp = CATCH_UP): 
     try { c = parseCron(s.cron) } catch { continue }
     if (!s.recurring) {
       if (s.lastFired) { drop.push(s.id); continue }
-      const due = firstMatch(c, minuteOf(s.created) + MINUTE, now)
+      const due = firstMatch(c, minuteOf(s.created) + MINUTE, now, minuteOf(s.created) + MINUTE)
       if (due === undefined) continue
       fire.push(s); drop.push(s.id)
       if (now - due > LATE) late[s.id] = { due, missed: 1 }

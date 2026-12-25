@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { filesFolderName } from '../core/conversations.ts'
 import { dueSchedules, type Schedule } from '../core/cron.ts'
 import type { JobState } from '../core/tripwire.ts'
-import { kageletsDir, pauseKagelet } from '../runtime/kagelets/files.ts'
+import { archivedLine, hasKagelet, kageletsDir, pauseKagelet } from '../runtime/kagelets/files.ts'
 import { jobFromSpec, jobSetLine } from '../runtime/job-spec.ts'
 import type { TuneArg } from '../runtime/probe-jobs.ts'
 import type { NewJob } from '../runtime/schedule-edits.ts'
@@ -36,12 +36,13 @@ const kageletOf = (id: string) => /^kagelet-(.+)$/.exec(id)?.[1]
 const heldKagelets = (d: Deps) => (d.store.load('paused-kagelets') ?? []) as string[]
 
 function setKagelet(d: Deps, name: string, on: boolean, byPauseAll = false): Answer {
-  const text = pauseKagelet(kageletsDir(d.dir), name, !on), s = find(d, `kagelet-${name}`)
+  const dir = kageletsDir(d.dir), closed = on && archivedLine(dir, name), known = hasKagelet(dir, name)
+  const text = pauseKagelet(dir, name, !on), s = find(d, `kagelet-${name}`)
   const { [`kagelet-${name}`]: _, ...rest } = paused(d)
   d.store.save('paused-jobs', rest)
   d.store.save('paused-kagelets', [...heldKagelets(d).filter(n => n !== name), ...byPauseAll ? [name] : []])
   if (!on && s) d.jobs.remove(s.key, s.id)
-  return text.startsWith('There is no') || text.includes('archived') ? { refused: text } : { text }
+  return closed || !known ? { refused: text } : { text }
 }
 
 function pause(d: Deps, id: string, byPauseAll = false): Answer {
@@ -101,7 +102,8 @@ function pauseAll(d: Deps): Answer {
 function resumeAll(d: Deps): Answer {
   const ids = [...Object.entries(paused(d)).filter(([, p]) => p.byPauseAll).map(([id]) => id), ...heldKagelets(d).map(n => `kagelet-${n}`)]
   if (!ids.length) return { text: 'No job was paused by pause-all, so nothing was resumed.' }
-  const gone = ids.map(id => resume(d, id)).flatMap(r => 'text' in r && r.text.startsWith('Removed') ? [r.text] : [])
+  const answers = ids.map(id => resume(d, id))
+  const gone = answers.flatMap(r => 'refused' in r ? [`Not resumed: ${r.refused}`] : r.text.startsWith('Removed') ? [r.text] : [])
   const back = ids.length - gone.length
   return { text: [`Resumed ${back} job${back === 1 ? '' : 's'}.`, ...gone].join(' ') }
 }

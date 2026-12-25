@@ -8,7 +8,7 @@ import { dueSchedules } from '../../core/cron.ts'
 import { hookTokenHash } from '../../core/tripwire.ts'
 import { add, tune } from '../../runtime/schedule-edits.ts'
 import { openStore } from '../../runtime/store.ts'
-import { readKagelets, writeJob } from '../../runtime/kagelets/files.ts'
+import { archiveKagelet, pauseKagelet, readKagelets, writeJob } from '../../runtime/kagelets/files.ts'
 import { syncKagelets } from '../../runtime/kagelets/sync.ts'
 import { ownerJobs } from '../owner-jobs.ts'
 
@@ -197,4 +197,25 @@ test('a kagelet is not removed as a job, because its file would bring it back', 
   h.sync()
   assert.match(h.say({ action: 'rm', id: 'kagelet-deploys' }), /kage kagelet archive deploys|pause/)
   assert.equal(h.store.schedules().length, 1)
+})
+
+test('resume-all leaves alone a kagelet that was started again and then paused on purpose', () => {
+  const h = withKagelet(), dir = `${h.dir}/kagelets`
+  h.sync()
+  h.say({ action: 'pause-all' })
+  pauseKagelet(dir, 'deploys', false)
+  assert.equal(h.sync(), true)
+  pauseKagelet(dir, 'deploys', true)
+  h.sync()
+  assert.match(h.say({ action: 'resume-all' }), /nothing was resumed/)
+  assert.equal(h.sync(), false)
+})
+
+test('resume-all counts only what runs again, and names what stays paused; a name with the word archived is a normal name', () => {
+  const h = withKagelet(), dir = `${h.dir}/kagelets`
+  writeJob(dir, 'archived-mail', KAGELET)
+  h.sync()
+  assert.match(h.say({ action: 'pause-all' }), /^Paused 2 jobs\. (?!.*Not paused)/)
+  archiveKagelet(dir, 'deploys', true)
+  assert.match(h.say({ action: 'resume-all' }), /^Resumed 1 job\. Not resumed: deploys is archived/)
 })

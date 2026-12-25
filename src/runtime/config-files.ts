@@ -108,7 +108,7 @@ export function secretOutput(command: string): string | undefined {
 export function readSettings(envFile: string): { config: Config; secrets: Secrets; failed: () => SecretCommand[] } {
   const f = files(envFile)
   if (!existsSync(f.config)) {
-    if (!existsSync(f.legacy) && existsSync(f.secrets)) { const early = parse(SecretsFile, f.secrets); return { config: { version: 1 }, secrets: lazySecrets(early, secretOutput), failed: () => failedSecrets(early, secretOutput) } }
+    if (!existsSync(f.legacy) && existsSync(f.secrets)) { const early = parse(SecretsFile, f.secrets); if (!early.slack) return { config: { version: 1 }, secrets: lazySecrets(early, secretOutput), failed: () => failedSecrets(early, secretOutput) } }
     if (!existsSync(f.legacy)) throw new Error(`No settings at ${f.dir}. Run kage setup first.`)
     return { ...fromEnv(parseEnv(readFileSync(f.legacy, 'utf8'))), failed: () => [] }
   }

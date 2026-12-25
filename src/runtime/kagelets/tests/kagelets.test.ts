@@ -655,3 +655,9 @@ test('a kagelet that stops on a mistake is told to the owner once, also after a 
   look(file('0 99 * * *').text)
   assert.equal(told.length, 3)
 })
+
+test('an archived kagelet with a mistake in its file tells the owner nothing', () => {
+  const told: string[] = []
+  syncKagelets([{ name: 'old', text: file('0 99 * * *').text.replace('---\nSummarise', 'archived: 2026-12-01\n---\nSummarise') }], openStore(':memory:'), 1000, () => {}, 10, () => [], line => told.push(line))
+  assert.deepEqual(told, [])
+})

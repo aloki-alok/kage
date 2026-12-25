@@ -317,3 +317,10 @@ test('a message sent while Kage works is saved by Claude Code as an attachment, 
   assert.deepEqual(chatEntries([queued({ prompt: `<channel source="kage" channel="C1" thread_ts="5.5" place="DM" permalink="">\n${words}\n</channel>` })], none), [{ kind: 'asked', at: Date.parse(at), text: 'also add the VAT column', where: { channel: 'C1', thread: '5.5', place: 'DM' } }])
   assert.deepEqual(chatEntries([queued({ prompt: words, isMeta: true }), queued({ prompt: 'x', commandMode: 'task-notification' }), queued({ prompt: [{ type: 'text', text: 'x' }] }), line({ type: 'attachment', attachment: { type: 'file', prompt: 'x' } })], none), [])
 })
+
+test('a secret saved later is hidden too, and the same list hides the same way twice', () => {
+  const before = ['first-secret-1'], after = [...before, 'second-secret-2'], text = 'first-secret-1 and second-secret-2'
+  assert.equal(maskSecrets(text, before), '[secret] and second-secret-2')
+  assert.equal(maskSecrets(text, after), '[secret] and [secret]')
+  assert.equal(maskSecrets(text, after), '[secret] and [secret]')
+})

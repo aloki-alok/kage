@@ -19,7 +19,9 @@ export function syncKagelets(files: { name: string; text: string }[], store: Pic
     if (!('error' in sp) && !sp.paused && ++running > max) sp = { error: `this install runs at most ${max} kagelets (kagelets.max)` }
     if ('error' in sp) {
       const line = wrong[f.name] = ownerLines.kageletBroken(f.name, sp.error)
-      if (said[f.name] !== line) { log(`kagelet ${f.name} does not run: ${sp.error}`); tell(line) }
+      const isNew = said[f.name] !== line
+      if (isNew) log(`kagelet ${f.name} does not run: ${sp.error}`)
+      if (isNew && !/^archived:/m.test(f.text)) tell(line)
       continue
     }
     const id = `kagelet-${sp.name}`
@@ -35,6 +37,8 @@ export function syncKagelets(files: { name: string; text: string }[], store: Pic
     store.addSchedule({ id, key: sp.key, cron: sp.cron, prompt, recurring: true, fromOwner: false, created: cur?.created ?? now, lastFired: cur?.lastFired ?? 0 })
   }
   for (const s of store.schedules()) if ((s.id.startsWith('kagelet-') && !ids.has(s.id)) || (s.key.includes('#side-kagelet-') && !grants.has(s.key))) store.removeSchedule(s.id)
+  const held = (store.load('paused-kagelets') ?? []) as string[], still = held.filter(name => !parsed.some(k => k.name === name && !k.paused))
+  if (still.length < held.length) store.save('paused-kagelets', still)
   if (JSON.stringify(wrong) !== JSON.stringify(said)) store.save('broken-kagelets', wrong)
   return grants
 }

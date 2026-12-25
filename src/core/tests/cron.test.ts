@@ -227,6 +227,13 @@ describe('jobs on the two days a year the clock moves', () => {
     assert.deepEqual(runs('30 1 * * *', '2027-11-07T04:00:00Z', 6), ['05:30'])
     assert.deepEqual(runs('0 * * * *', '2027-11-07T04:30:00Z', 3), ['05:00', '06:00', '07:00'])
   })
+  test('a one-time job set in the second of the two hours still runs in it', () => {
+    const created = Date.parse('2026-11-01T06:15:00Z')
+    const job: Schedule = { id: 'j', key: 'k', cron: '48 1 1 11 *', prompt: 'x', recurring: false, fromOwner: true, created, lastFired: 0 }
+    assert.equal(dueSchedules([job], Date.parse('2026-11-01T06:47:00Z')).fire.length, 0)
+    assert.equal(dueSchedules([job], Date.parse('2026-11-01T06:48:00Z')).fire.length, 1)
+    assert.equal(dueSchedules([{ ...job, created: Date.parse('2026-11-01T05:15:00Z') }], Date.parse('2026-11-01T05:48:00Z')).fire.length, 1)
+  })
   test('a time the clock jumps over in spring still runs once, right after the jump', () => {
     assert.deepEqual(runs('30 2 * * *', '2027-03-14T05:00:00Z', 6), ['07:30'])
     assert.deepEqual(runs('30 3 * * *', '2027-03-14T05:00:00Z', 6), ['07:30'])

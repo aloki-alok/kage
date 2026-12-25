@@ -250,3 +250,9 @@ test('a new computer with no Kage folder saves the Claude login, and it is still
   assert.equal(readSettings(env).secrets.claudeToken, 'sk-ant-oat01-fake')
   assert.equal(hasSettings(env), false)
 })
+
+test('a config file that went missing next to saved Slack tokens is an error, never an empty config', () => {
+  const w = world('')
+  writeFileSync(join(w.dir, 'secrets.json'), JSON.stringify({ slack: { app: 'xapp-fake', user: 'xoxp-fake', bot: 'xoxb-fake' } }), { mode: 0o600 })
+  assert.throws(() => readSettings(w.env), /No settings/)
+})
