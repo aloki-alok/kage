@@ -23,7 +23,7 @@ import styles from './Settings.module.css';
 
 const WAITING_LABELS: Record<string, string> = { channel: 'Questions channel', notifications: 'Notifications', gmailWatch: 'Mail watch', name: 'Your name', phone: 'Phone', kageName: 'Kage name' };
 
-export type SettingsProps = { side: SideParts; talkBar?: ReactNode; section: Section; onSection: (next: Section) => void; talkUsed?: number | undefined; settings: SettingsState; runner: Runner; checking: boolean; onCheck: () => void; onWelcome?: OpenSetup };
+export type SettingsProps = { side: SideParts; talkBar?: ReactNode; section: Section; onSection: (next: Section) => void; settings: SettingsState; runner: Runner; checking: boolean; onCheck: () => void; onWelcome?: OpenSetup };
 
 export function SettingsGate({ settings, children }: { settings: SettingsState; children: ReactNode }) {
   const { loaded, loadFailed, retry, why, view } = settings;
@@ -38,7 +38,7 @@ export function SettingsGate({ settings, children }: { settings: SettingsState; 
   );
 }
 
-export function SectionPage({ section, settings, runner, checking, onCheck, onWelcome, talkUsed }: Omit<SettingsProps, 'side' | 'talkBar' | 'onSection'>) {
+export function SectionPage({ section, settings, runner, checking, onCheck, onWelcome }: Omit<SettingsProps, 'side' | 'talkBar' | 'onSection'>) {
   const { view, change, forget, retry } = settings, more = { options: view.options, onSaved: () => void retry() };
   const phone = usePhone(), here = throughDoor && <DeviceAlerts who={shownName(view.kageName)} on={view.notifications} />;
   switch (section) {
@@ -46,7 +46,7 @@ export function SectionPage({ section, settings, runner, checking, onCheck, onWe
     case 'kage': return <ComputerOnly><KagePage {...more} view={view} change={change} runner={runner} checking={checking} onCheck={onCheck} /></ComputerOnly>;
     case 'alerts': return <>{here}{!(throughDoor && phone) && <ComputerOnly><AlertsPage view={view} change={change} onSaved={more.onSaved} /></ComputerOnly>}</>;
     case 'phone': return throughDoor ? null : <PhoneSection />;
-    case 'voice': return <VoiceGroup view={view} change={change} used={talkUsed} />;
+    case 'voice': return <VoiceGroup view={view} change={change} />;
     case 'connectors': return <Connectors settings={settings} />;
   }
 }

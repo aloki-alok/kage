@@ -18,7 +18,7 @@ Click a button on the bar, or say it.
 | Speak faster or slower | The two sliders, then **Speaking speed** | "Speak faster" or "speak slower" |
 | Read the whole talk | The speech bubble | |
 
-The two sliders open a small panel on the call with the speaking speed and the voices. **All voice settings** there opens **Settings > Voice**, and the talk goes on. In Settings you also pick the language, turn the sound effects off, and see how many tokens this talk has used. Press play on a voice to hear it. The first talk in a new language downloads it from Apple, which can take a few minutes. `~/.config/kage/app.log` keeps one line of totals for each talk.
+The two sliders open a small panel on the call with the speaking speed and the voices. **All voice settings** there opens **Settings > Voice**, and the talk goes on. In Settings you also pick the language and turn the sound effects off. Press play on a voice to hear it. The first talk in a new language downloads it from Apple, which can take a few minutes. `~/.config/kage/app.log` keeps one line of totals for each talk.
 
 **Speaking speed** goes from 0.8x to 1.5x and keeps the pitch. It stops at 1.5x because a voice computer has to make speech faster than you hear it.
 

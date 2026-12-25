@@ -1,6 +1,6 @@
 import { TALK_DEFAULTS, TALK_VOICES, type TalkVoice } from '../../src/core/app-contract.ts';
 import { getJson } from './fetch.ts';
-import { readOptions, type OptionRow } from './options.ts';
+import { isUntouchedTuning, readOptions, type OptionRow } from './options.ts';
 import { writeTo, type Wrote } from './write.ts';
 
 export type Fact = { key: string; label: string; value: string; source: string };
@@ -61,7 +61,7 @@ export function readSettings(body: unknown): SettingsView {
     away: isObject(b.away) && b.away.on === true ? { on: true, ...(typeof b.away.until === 'number' ? { until: b.away.until } : {}) } : { on: false },
     calls: b.calls === true,
     waiting: Array.isArray(b.waiting) ? b.waiting.filter((x): x is string => typeof x === 'string') : [],
-    options: readOptions(b.options),
+    options: readOptions(b.options).filter(o => !isUntouchedTuning(o)),
   };
 }
 

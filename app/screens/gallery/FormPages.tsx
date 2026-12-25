@@ -17,7 +17,7 @@ const none = () => undefined;
 export function SettingsPage({ kind }: { kind: 'full' | 'empty' | 'failed' }) {
   const side = useGallerySide(), [section, setSection] = useState<Section>(new URLSearchParams(location.search).has('voice') ? 'voice' : 'you');
   const state = kind === 'full' ? settingsState(fullSettings) : kind === 'empty' ? settingsState(newSettings) : settingsState(newSettings, { loaded: true, loadFailed: true });
-  return <Settings section={section} onSection={setSection} talkUsed={13_299} side={side} settings={state} runner={kind === 'full' ? failingRunner : uncheckedRunner} checking={false} onCheck={none} onWelcome={none} />;
+  return <Settings section={section} onSection={setSection} side={side} settings={state} runner={kind === 'full' ? failingRunner : uncheckedRunner} checking={false} onCheck={none} onWelcome={none} />;
 }
 
 export function ConnectorsPage({ list }: { list: ConnectorView[] | 'failed' }) {

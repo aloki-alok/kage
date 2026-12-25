@@ -45,7 +45,7 @@ export function PhonePage({ page, ...here }: PhoneHere & { page: Page }) {
     const { data } = here;
     if (!data.sidebar) return <Starting data={data} back={here.onBack} />;
     if (page.section === 'connectors') return <ConnectorsPage side={{ phone: { back: here.onBack } }} talkBar={here.talkBar} settings={data.settings} />;
-    return <SettingsPage section={page.section} side={{ phone: { back: here.onBack } }} talkBar={here.talkBar} talkUsed={data.talk.view?.used} settings={data.settings} runner={data.runner} checking={data.checking} onCheck={data.check} />;
+    return <SettingsPage section={page.section} side={{ phone: { back: here.onBack } }} talkBar={here.talkBar} settings={data.settings} runner={data.runner} checking={data.checking} onCheck={data.check} />;
   }
   const row = here.chats.rowFor(page.id);
   return <PhoneChat key={row ? rowId(row) : page.id} {...here} row={row} back={here.onBack} advance={here.chats.swap} />;

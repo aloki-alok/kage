@@ -23,6 +23,10 @@ const TECHNICAL = new Set(['harness.cwd', 'harness.leanSessions', 'harness.jobMo
 
 export const isRare = (o: OptionRow) => (o.kind === 'number' ? !MONEY.test(o.key) : TECHNICAL.has(o.key));
 
+const TUNING = /\.(port|hookPort|leanSessions|rotateTokens|jobLaneDefault|jobFreshEvery|incidentsPerHour|turnStallMinutes)$/;
+
+export const isUntouchedTuning = (o: OptionRow) => TUNING.test(o.key) && (o.value === undefined || o.value === o.fallback);
+
 const UNITS: readonly [RegExp, string][] = [[MONEY, '$ a day'], [/(Minutes|^harness\.idleMinutes)$/, 'min'], [/Seconds$/, 's'], [/Hours$/, 'hours'], [/(perHour|PerHour)$/, 'an hour'], [/perMinute$/, 'a minute'], [/PerDay$/, 'a day'], [/FreshEvery$/, 'runs'], [/Tokens$/, 'tokens']];
 
 export const unitOf = (key: string) => UNITS.find(([ends]) => ends.test(key))?.[1];

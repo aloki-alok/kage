@@ -96,7 +96,7 @@ function SoundEffects() {
 
 const mac = onMac(navigator);
 
-export function VoiceGroup({ view, change, used }: Props & { used?: number | undefined }) {
+export function VoiceGroup({ view, change }: Props) {
   const { talk } = view, set = talkChanger(change);
   return (
     <FormGroup>
@@ -117,7 +117,6 @@ export function VoiceGroup({ view, change, used }: Props & { used?: number | und
             <InfoRow label="Mute shortcut" value={talkKeyLabel('mute', mac)} />
             <InfoRow label="Hang up shortcut" value={talkKeyLabel('hangup', mac)} />
           </>}
-          {used !== undefined && <InfoRow label="Tokens this talk" value={used.toLocaleString('en-US')} />}
         </FoldRow>
       </>}
     </FormGroup>

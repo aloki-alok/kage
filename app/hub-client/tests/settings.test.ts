@@ -79,3 +79,14 @@ test('only a Kage that says it is unused counts as new, so an older answer never
   assert.equal(readSettings({ ...answer, fresh: true }).fresh, true)
   assert.equal(readSettings(answer).fresh, false)
 })
+
+const port = { key: 'connectors.sms.port', group: 'sms', kind: 'number', label: 'Local port', fallback: 8791 }
+const lean = { key: 'harness.leanSessions', group: 'work', kind: 'switch', label: 'Lighter guest chats', fallback: true }
+const folder = { key: 'harness.cwd', group: 'work', kind: 'text', label: 'Work folder' }
+
+test('internal tuning stays out of the app until somebody changed it, and everyday settings always show', () => {
+  const shown = (...options: object[]) => readSettings({ options }).options.map(o => o.key)
+  assert.deepEqual(shown(port, lean, folder), ['harness.cwd'])
+  assert.deepEqual(shown({ ...port, value: 8791 }, { ...lean, value: true }, folder), ['harness.cwd'])
+  assert.deepEqual(shown({ ...port, value: 9000 }, { ...lean, value: false }), ['connectors.sms.port', 'harness.leanSessions'])
+})
