@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useRef, type CSSProperties } from 'react';
 import { heightOf, useRoom } from './room.ts';
 import { KageAvatar } from './Avatar.tsx';
 import { Icon } from './Icon.tsx';
@@ -11,7 +11,9 @@ export function TabBar<Id extends string>({ tabs, current, onSelect }: { tabs: r
   const bar = useRef<HTMLElement>(null);
   useRoom(bar, '--tab-h', heightOf);
   return (
-    <nav ref={bar} className={styles.bar} aria-label="Tabs">
+    <nav ref={bar} className={styles.room} aria-label="Tabs">
+      <div className={styles.bar} style={{ '--n': tabs.length, '--at': Math.max(0, tabs.findIndex(tab => tab.id === current)) } as CSSProperties}>
+        <i className={styles.lit} aria-hidden="true" />
       {tabs.map(tab => (
         <button key={tab.id} type="button" className={styles.tab} aria-current={tab.id === current ? 'page' : undefined} aria-label={tab.count ? `${tab.label}, ${tab.countLabel ?? tab.count}` : tab.label} onClick={() => onSelect(tab.id)}>
           <span className={styles.icon}>
@@ -21,6 +23,7 @@ export function TabBar<Id extends string>({ tabs, current, onSelect }: { tabs: r
           <span className={styles.label}>{tab.label}</span>
         </button>
       ))}
+      </div>
     </nav>
   );
 }

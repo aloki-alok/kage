@@ -18,15 +18,15 @@ export function KageAvatar({ size = 32, radius = Math.round(size * 0.28) }: { si
 }
 
 export function LogoTile({ src, size = 32, dim = false }: { src: string; size?: number; dim?: boolean }) {
-  return <span className={styles.tile} data-logo data-dim={dim || undefined} style={{ width: size, height: size, borderRadius: Math.round(size * 0.28) }}><img src={src} alt="" /></span>;
+  return <span className={styles.tile} data-logo data-dim={dim || undefined} style={{ width: size, height: size, borderRadius: size / 2 }}><img src={src} alt="" /></span>;
 }
 
 export function IconTile({ name, size = 32 }: { name: IconName; size?: number }) {
-  return <span className={styles.tile} style={{ width: size, height: size, borderRadius: Math.round(size * 0.28) }}><Icon name={name} /></span>;
+  return <span className={styles.tile} style={{ width: size, height: size, borderRadius: size / 2 }}><Icon name={name} /></span>;
 }
 
 export function AccentTile({ name, size = 32 }: { name: IconName; size?: number }) {
-  return <span className={styles.accent} style={{ width: size, height: size, borderRadius: Math.round(size * 0.3) }}><Icon name={name} size={Math.round(size * 0.54)} /></span>;
+  return <span className={styles.accent} style={{ width: size, height: size, borderRadius: size / 2 }}><Icon name={name} size={Math.round(size * 0.54)} /></span>;
 }
 
 export function AccentIcon({ name, size = 18 }: { name: IconName; size?: number }) {

@@ -21,7 +21,7 @@ export function Asks() {
       </div>
       <div className={styles.asks}>
         {CARDS.map((card, i) => (
-          <div key={card.id} className={styles.askCard} data-cast={24 + i * 20} data-round="18">
+          <div key={card.id} className={styles.askCard} data-cast={24 + i * 20} data-round="32">
             <DecisionStack decisions={said[card.id] ? [] : [{ ...card, onAnswer: label => setSaid(now => ({ ...now, [card.id]: label })) }]} done={said[card.id] ? [{ id: card.id, text: `${card.question} You said: ${said[card.id]}` }] : []} />
           </div>
         ))}

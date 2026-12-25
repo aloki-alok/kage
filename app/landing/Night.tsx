@@ -21,7 +21,7 @@ export function Night() {
         <p>Tell Kage what to look after and how often. It can use a plain check that wakes Claude only when something changes, so quiet nights cost little.</p>
       </div>
       <ul className={styles.watches} aria-label="Watches that ran last night">
-        {WATCHES.map((w, i) => <li key={w.row.id} data-cast={20 + i * 14} data-round="18"><ListRow row={w.row} current={open === w.row.id} onSelect={() => setOpen(w.row.id)} /><RunsStrip runs={w.runs} size="large" /><p className={styles.last} data-shown={open === w.row.id}>{w.last}</p></li>)}
+        {WATCHES.map((w, i) => <li key={w.row.id} data-cast={20 + i * 14} data-round="32"><ListRow row={w.row} current={open === w.row.id} onSelect={() => setOpen(w.row.id)} /><RunsStrip runs={w.runs} size="large" /><p className={styles.last} data-shown={open === w.row.id}>{w.last}</p></li>)}
       </ul>
     </section>
   );

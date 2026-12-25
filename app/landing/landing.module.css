@@ -48,14 +48,14 @@
 
 .doors { display: grid; grid-template-columns: minmax(0, 1fr); gap: 32px; align-items: start; }
 .pinned { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; list-style: none; }
-.pinned li, .watches li { min-width: 0; padding: 8px; border-radius: 16px; background: var(--bg); transition: transform 280ms var(--ease); }
+.pinned li, .watches li { min-width: 0; padding: 8px; border-radius: calc(var(--r-lg) + 8px); background: var(--bg); transition: transform 280ms var(--ease); }
 .pinned li[data-open] { transform: translate(-2px, -2px); }
 .sheet { min-height: 404px; padding: 28px; border-radius: 18px; background: var(--bg); color: var(--text); font: 400 var(--t-chat)/24px var(--ui); }
 .swap { display: grid; gap: var(--turn-gap); animation: arrive 220ms var(--ease); }
 @keyframes arrive { from { opacity: 0; } }
 
 .asks { display: grid; grid-template-columns: minmax(0, 1fr); gap: 32px; }
-.askCard { min-width: 0; border-radius: 18px; background: var(--bg); color: var(--text); font: 400 var(--t-chat)/22px var(--ui); }
+.askCard { min-width: 0; border-radius: var(--r-pop); background: var(--bg); color: var(--text); font: 400 var(--t-chat)/22px var(--ui); }
 .pair { display: flex; flex-wrap: wrap; gap: 8px; }
 .download { display: inline-flex; align-items: center; justify-content: center; height: 52px; padding: 0 28px; border-radius: 999px; background: var(--text); color: var(--bg); font: 600 16px/24px var(--ui); text-decoration: none; touch-action: manipulation; }
 .download:active { transform: scale(0.97); }
@@ -89,7 +89,7 @@
 .call { width: 100%; border-radius: 26px; background: var(--bg); container-type: inline-size; }
 
 .watches { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; list-style: none; }
-.watches li { padding: 16px; border-radius: 18px; }
+.watches li { padding: 16px; border-radius: var(--r-pop); }
 .watches li > :nth-child(2) { margin: 8px; }
 .last { margin: 0 8px 4px; font: 400 15px/22px var(--ui); color: var(--text-2); transition: opacity 200ms ease; }
 .last[data-shown=false] { opacity: 0; visibility: hidden; }

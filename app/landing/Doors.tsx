@@ -27,7 +27,7 @@ export function Doors() {
       </div>
       <div className={styles.doors}>
         <ul className={styles.pinned} aria-label="Places you can ask from">
-          {DOORS.map(d => <li key={d.row.id} data-cast={d.row.id === open ? 46 : 16} data-round="16" data-open={d.row.id === open || undefined}><ListRow row={d.row} current={d.row.id === open} onSelect={() => setOpen(d.row.id)} /></li>)}
+          {DOORS.map(d => <li key={d.row.id} data-cast={d.row.id === open ? 46 : 16} data-round="34" data-open={d.row.id === open || undefined}><ListRow row={d.row} current={d.row.id === open} onSelect={() => setOpen(d.row.id)} /></li>)}
         </ul>
         <div className={styles.sheet} data-cast="34" data-round="18" aria-live="polite">
           <div key={door.row.id} className={styles.swap}>

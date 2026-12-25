@@ -99,13 +99,14 @@
   --press: 90ms cubic-bezier(0.3, 0, 0.6, 1);
   --shift: 8px;
 
-  --r-sm: 12px;
-  --r-md: 16px;
-  --r-lg: 18px;
+  --r-sm: 16px;
+  --r-md: 22px;
+  --r-lg: 26px;
   --r-in: calc(var(--r-sm) - var(--s-1));
-  --r-pop: 24px;
+  --r-pop: 32px;
   --r-dock: calc(var(--ctl-h) / 2 + var(--s-2));
   --r-full: 999px;
+  --in-lg: 20px;
   --presence-text: light-dark(#2c6e44, #7bc79a);
   --s-1: 4px;
   --s-2: 8px;
