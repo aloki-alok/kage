@@ -69,7 +69,7 @@ function tagTaker({ turns, hand, open, call }: Taking) {
   return async function take(part: Exclude<Spoken, { say: string }>, { turn, heard, tell }: Ask) {
     if ('ignored' in part) { turns.ignored(turn); return tell(part) }
     if (heard === undefined) return
-    turns.answers(turn)
+    turns.answers()
     if ('act' in part) return act(turn, part.act, tell)
     turn.acted = true
     return 'open' in part ? open(part.open, heard, tell) : hand(part, heard, tell)
@@ -77,7 +77,7 @@ function tagTaker({ turns, hand, open, call }: Taking) {
 }
 
 function talker(o: Parts, over: AbortSignal, on: On) {
-  let current: { stop: AbortController; done: Promise<void> } | undefined
+  let current: { stop: AbortController; done: Promise<void> } | undefined, replying: Promise<void> | undefined
   const { state, hand, open } = handing(o, over, on), turns = cutTurns(), call = { leaving: false }
   const take = tagTaker({ turns, hand, open, call })
   const known = new Map<number, string>()
@@ -90,7 +90,7 @@ function talker(o: Parts, over: AbortSignal, on: On) {
       if (signal.aborted) return
       for (const s of sessions) known.set(s.n, s.text)
       if (!('say' in part)) { await take(part, ask); continue }
-      turns.answers(turn)
+      turns.answers()
       tell({ say: part.say, n: turn.said.push(part.say) - 1 })
       const error = await aloud(o.speak, { text: part.say, tell, signal })
       if (error && !toldError) { toldError = true; tell({ error }) }
@@ -104,21 +104,26 @@ function talker(o: Parts, over: AbortSignal, on: On) {
   function say(ask: Ask): Promise<boolean> {
     current?.stop.abort()
     const stop = new AbortController(), signal = AbortSignal.any([ask.signal, stop.signal, over])
-    const done = answer({ ...ask, signal }).catch((e: Error) => { if (!signal.aborted) throw e }).then(() => !signal.aborted)
+    const done = answer({ ...ask, signal }).catch((e: Error) => { if (signal.aborted) return; ask.turn.failed = true; throw e }).then(() => !signal.aborted)
     const mine = { stop, done: done.then(() => {}, shownToCaller) }
     current = mine
     return done.finally(() => { if (current === mine) current = undefined })
   }
 
-  async function finishCutTurns(tell: Tell, signal: AbortSignal) {
-    for (let next = turns.next(); next; next = turns.next()) {
-      if (next === 'bye') { call.leaving = true; tell({ act: 'hangup' }); return }
-      if (!await say({ prompt: next.prompt, heard: next.heard, tell, signal, turn: turns.begin('again', next.words) })) return
-    }
+  function wholeReply(reply: Promise<void>): Promise<void> {
+    const mine = reply.catch(shownToCaller).then(() => { if (replying === mine) replying = undefined })
+    replying = mine
+    return reply
+  }
+
+  async function finishCutOff(tell: Tell, signal: AbortSignal) {
+    const rest = turns.takeCutOff()
+    if (rest === 'bye') { call.leaving = true; tell({ act: 'hangup' }) }
+    else if (rest) await say({ prompt: rest.prompt, heard: rest.words, tell, signal, turn: turns.begin('again', rest.words, rest.asked) })
   }
 
   return {
-    busy: () => current?.done,
+    busy: () => replying ?? current?.done,
     leaving: () => call.leaving,
     tellThem: (kind: 'news' | 'greeting', ask: Omit<Ask, 'turn'>) => say({ ...ask, turn: turns.begin(kind) }),
     async reply({ heard, cut, ...ask }: { heard: string; cut: string } & Omit<Ask, 'turn' | 'prompt' | 'heard'>) {
@@ -126,7 +131,7 @@ function talker(o: Parts, over: AbortSignal, on: On) {
       const { prompt, notes } = turns.heard(heard, cut, state.taskNews), turn = turns.begin('owner', heard)
       turn.notes = notes
       state.taskNews = ''
-      if (await say({ ...ask, prompt, heard, turn })) await finishCutTurns(ask.tell, ask.signal)
+      await wholeReply(say({ ...ask, prompt, heard, turn }).then(whole => whole ? finishCutOff(ask.tell, ask.signal) : undefined))
     },
   }
 }
