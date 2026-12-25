@@ -200,3 +200,13 @@ test('a quiet run with no thread to speak in reaches the owner only', () => {
   assert.equal(h.told.length, 1)
   assert.deepEqual(h.ran, [])
 })
+
+test('a reminder that a restart cut is told to the owner, and never run again by itself', () => {
+  const h = hub(), sent: string[] = []
+  const cut = { key: 'C0TEST1:5.000', at: 1000, sent: true as const, task: task('', { scheduled: true, job: 'abc', once: true }) }
+  h.ends.restarted([cut], 2000, { known: () => true, send: key => { sent.push(key); return 'sent' } })
+  assert.deepEqual(sent, [])
+  assert.equal(h.told.length, 1)
+  assert.match(h.told[0]!, /restarted.*abc.*#ops/)
+  assert.deepEqual(h.ran, ['abc false'])
+})

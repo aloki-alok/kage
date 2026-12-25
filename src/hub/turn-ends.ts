@@ -54,7 +54,8 @@ export function turnEnds(o: Options) {
     },
     restarted(rows: OpenTurn[], now: number, to: Resume) {
       for (const { key, at, sent, task } of rows) {
-        if (!sent) cut([task], 'unread')
+        if (task.once && task.job) { jobs([task], false); o.tellOwner(ownerLines.onceCut(task.job, task.meta.place)) }
+        else if (!sent) cut([task], 'unread')
         else if (task.resumed || !(now - at < CATCH_UP) || !to.known(key)) cut([task], 'restarted')
         else if (to.send(key, { ...task, content: RESUME_NOTE, resumed: true, replayed: true }) === 'failed') cut([task], 'restarted')
       }
