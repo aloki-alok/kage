@@ -37,3 +37,11 @@ test('the tail of a long file starts at its first whole line', () => {
   assert.deepEqual(tailLines(f, 1000), ['first line', 'second', 'third'])
   assert.deepEqual(tailLines(join(f, 'missing'), 10), [])
 })
+
+test('a message sent while a session worked is a person line too, in the order it came', () => {
+  const f = join(mkdtempSync(join(tmpdir(), 'kage-lines-')), 't.jsonl')
+  const queued = JSON.stringify({ type: 'attachment', attachment: { type: 'queued_command', commandMode: 'prompt', prompt: 'never squash' } })
+  const first = JSON.stringify({ type: 'user', message: { content: 'one' } }), last = JSON.stringify({ type: 'user', message: { content: 'three' } })
+  writeFileSync(f, [first, JSON.stringify({ type: 'assistant' }), queued, last].join('\n'))
+  for (const bytes of [7, 64, undefined]) assert.deepEqual(personLines(f, bytes), [first, queued, last])
+})

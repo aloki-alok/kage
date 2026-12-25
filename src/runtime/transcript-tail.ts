@@ -51,17 +51,18 @@ export function tailLines(file: string, bytes: number): string[] {
 }
 
 const LONGEST_LINE = 64 * 1024 * 1024
+const PERSON_MARKS = ['"type":"user"', '"type":"queued_command"']
 const typedByPerson = (line: Buffer) => !line.includes('"type":"tool_result"') || line.includes('"type":"text"')
 
 function personLinesIn(buf: Buffer): string[] {
-  const found: string[] = []
-  for (let at = buf.indexOf('"type":"user"'); at >= 0;) {
-    const next = buf.indexOf(10, at), end = next < 0 ? buf.length : next
-    const line = buf.subarray(buf.lastIndexOf(10, at) + 1, end)
-    if (typedByPerson(line)) found.push(line.toString('utf8'))
-    at = buf.indexOf('"type":"user"', end)
+  const found = new Map<number, string>()
+  for (const mark of PERSON_MARKS) for (let at = buf.indexOf(mark); at >= 0;) {
+    const next = buf.indexOf(10, at), end = next < 0 ? buf.length : next, start = buf.lastIndexOf(10, at) + 1
+    const line = buf.subarray(start, end)
+    if (typedByPerson(line)) found.set(start, line.toString('utf8'))
+    at = buf.indexOf(mark, end)
   }
-  return found
+  return [...found].sort((a, b) => a[0] - b[0]).map(([, line]) => line)
 }
 
 export function personLines(file: string, chunk = 8 * 1024 * 1024): string[] {

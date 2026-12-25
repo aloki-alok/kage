@@ -49,7 +49,8 @@ test('a message sent while a session works counts as a user line everywhere, and
   assert.deepEqual(transcriptSteps(queued({})), [{ kind: 'input', text: 'Task from the owner: please never squash the commits' }])
   assert.match(chatText([queued({})]), /never squash/)
   assert.match(ownerText([queued({})]), /never squash/)
-  for (const other of [{ isMeta: true }, { commandMode: 'task-notification' }]) {
+  assert.equal(userLineWith(queued({ origin: { kind: 'human' } }), 'never squash'), true)
+  for (const other of [{ isMeta: true }, { commandMode: 'task-notification' }, { origin: { kind: 'peer' } }]) {
     assert.equal(userLineWith(queued(other), 'never squash'), false)
     assert.deepEqual([transcriptSteps(queued(other)), chatText([queued(other)]), ownerText([queued(other)])], [[], '', ''])
   }
