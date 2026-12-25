@@ -5,19 +5,23 @@ import { hourCap, readBody } from '../../connectors/webhook.ts'
 import type { Config } from '../../core/config.ts'
 import { persona, talkVoice, wav, type TalkEvent, type TalkFact, type TalkStep } from '../../core/talk.ts'
 import { TALK_DEFAULTS, type TalkVoice } from '../../core/talk-options.ts'
+import { isVoiceStep } from '../../core/app-contract.ts'
 import { HUB_GONE } from '../hub-client.ts'
 import { openBrain } from './brain.ts'
 import { openDesk, type AskHub } from './desk.ts'
 import { MIC_RATE, openEar } from './ear.ts'
 import { earKeeper, untilStopped } from './ears.ts'
+import { knownVoices } from './known-voices.ts'
 import { talkLine, type Parts } from './line.ts'
 import { openTalkLog, type TalkNote } from './log.ts'
 import { macOpener } from './open.ts'
 import { checkHost } from './voice.ts'
+import { voiceModel, type VoiceModel } from './voice-model.ts'
 import { voices } from './voices.ts'
+import { spokenPart } from '../../core/owner-voice.ts'
 
 export type TalkSettings = { talk: NonNullable<Config['talk']>; name: string; claudeToken?: string }
-type Options = { room: string; ask: AskHub; settings: () => TalkSettings; lostMs?: number; newsMs?: number; open?: (key: string, note: (text: string) => void, log: TalkNote) => Promise<Parts> }
+type Options = { room: string; ask: AskHub; settings: () => TalkSettings; lostMs?: number; newsMs?: number; model?: VoiceModel; open?: (key: string, note: (text: string) => void, log: TalkNote) => Promise<Parts> }
 
 const LONGEST_CLIP = 62 * MIC_RATE * 2
 const CLAUDE_ENV = ['HOME', 'USER', 'LANG', 'TMPDIR', 'CLAUDE_CONFIG_DIR']
@@ -33,8 +37,8 @@ function talkParts(o: Options) {
   const caps = new Map<number, ReturnType<typeof hourCap>>(), samples = new Map<string, Buffer>()
   let quit = new AbortController()
   let waiting = new AbortController()
-  const spoken = voices(o.room, () => quit.signal)
-  const close = () => { quit.abort(); quit = new AbortController(); ears.close(); spoken.close() }
+  const spoken = voices(o.room, () => quit.signal), model = o.model ?? voiceModel(o.room), known = knownVoices(o.room, model)
+  const close = () => { quit.abort(); quit = new AbortController(); ears.close(); spoken.close(); model.close() }
 
   async function wake(talk: TalkSettings['talk'], note: (text: string) => void) {
     const [heard, voice] = await Promise.allSettled([ears.open(talk.language, note, waiting.signal), untilStopped(spoken.wake(talkVoice(talk), note), waiting.signal)])
@@ -71,6 +75,7 @@ function talkParts(o: Options) {
     mkdirSync(o.room, { recursive: true, mode: 0o700 })
     const { talk, name, claudeToken } = o.settings()
     if (talk.on === false) throw new Error('Voice is off. Turn it on in Settings.')
+    known.wake().catch((e: Error) => { log('voice check failed', { why: e.message }); note('Kage cannot tell voices apart now, so it listens to everyone') })
     const opening = [openDesk(o.ask, key), o.ask<{ owner?: { name?: string | null }; profile?: TalkFact[] }>({ type: 'settings' }), wake(talk, note)] as const
     await Promise.allSettled(opening)
     const [desk, profile, ear] = await Promise.all(opening)
@@ -78,9 +83,9 @@ function talkParts(o: Options) {
     const cap = caps.get(perHour) ?? hourCap(perHour)
     caps.set(perHour, cap)
     const env = { ...Object.fromEntries(CLAUDE_ENV.flatMap(k => process.env[k] ? [[k, process.env[k]]] : [])), PATH: `${process.env.PATH ?? ''}:${process.env.HOME}/.local/bin:/opt/homebrew/bin:/usr/local/bin`, ...claudeToken && { CLAUDE_CODE_OAUTH_TOKEN: claudeToken } }
-    return { ...process.platform === 'darwin' && { open: macOpener() }, hear: ear.hear, speak: speakAs(talk, log), desk, cap, brain: openBrain({ cwd: o.room, model: () => o.settings().talk.model ?? TALK_DEFAULTS.model, system: persona(name, { owner: profile.owner?.name ?? undefined, language: talk.language, facts: profile.profile }), env }) }
+    return { ...process.platform === 'darwin' && { open: macOpener() }, hear: ear.hear, whose: known.whose, speak: speakAs(talk, log), desk, cap, brain: openBrain({ cwd: o.room, model: () => o.settings().talk.model ?? TALK_DEFAULTS.model, system: persona(name, { owner: profile.owner?.name ?? undefined, language: talk.language, facts: profile.profile }), env }) }
   }
-  return { open, close, sample, stopWaiting() { waiting.abort(); waiting = new AbortController() } }
+  return { open, close, sample, known, stopWaiting() { waiting.abort(); waiting = new AbortController() } }
 }
 
 const whyOf = (e: unknown) => {
@@ -112,6 +117,13 @@ function idleClose(waitMs: () => number, close: () => void) {
   let timer: ReturnType<typeof setTimeout> | undefined
   const stop = () => clearTimeout(timer)
   return { stop, soon() { stop(); timer = setTimeout(close, waitMs()); timer.unref() } }
+}
+
+async function sendVoices(res: ServerResponse, answer: () => Promise<object>) {
+  try { sendJson(res, JSON.stringify(await answer())) } catch (e) {
+    console.error('kage talk: voice check failed:', e)
+    res.writeHead(422, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify({ error: whyOf(e) }))
+  }
 }
 
 async function sendSample(res: ServerResponse, make: () => Promise<Buffer>) {
@@ -202,11 +214,11 @@ export function appTalk(o: Options) {
     return made.start(tell, signal)
   }
 
-  async function run(step: Exclude<TalkStep, 'end' | 'check' | 'sample' | 'mark'>, params: URLSearchParams, body: Buffer, tell: (e: TalkEvent) => void, signal: AbortSignal) {
+  async function run(step: 'start' | 'turn' | 'news', params: URLSearchParams, body: Buffer, tell: (e: TalkEvent) => void, signal: AbortSignal) {
     const id = params.get('talk')!
     if (step === 'start') return begin(id, params.get('key')!, tell, signal)
     if (!live?.line || live.id !== id) return tell({ gone: 'This talk ended. Another window may have started one, or Kage restarted.' })
-    return step === 'turn' ? live.line.turn(body, params.get('cut') ?? '', tell, signal) : live.line.news(tell, signal, o.newsMs ?? NEWS_WAIT_MS)
+    return step === 'turn' ? live.line.turn(body, params.get('cut') ?? '', tell, signal, spokenPart(body, params.get('spoken'))) : live.line.news(tell, signal, o.newsMs ?? NEWS_WAIT_MS)
   }
 
   async function handle(req: IncomingMessage, res: ServerResponse, step: TalkStep, params: URLSearchParams) {
@@ -214,6 +226,7 @@ export function appTalk(o: Options) {
     if (res.destroyed) return
     if (step === 'check') return sendJson(res, JSON.stringify(await checkHost(params.get('host')!, o.settings().talk.folder)))
     if (step === 'sample') { await sendSample(res, () => parts.sample(params.get('voice') as TalkVoice)); if (!live) idle.soon(); return }
+    if (isVoiceStep(step)) { await sendVoices(res, async () => { if (!body) throw new Error('That was longer than a minute. Read the three sentences once.'); return parts.known.step(step, params, body) }); if (!live) idle.soon(); return }
     const talk = params.get('talk')!, note = logs.of(talk)
     if (step === 'mark') note()?.(params.get('what')!, { ms: Number(params.get('ms')) })
     if (step === 'end' && live?.id === talk) end('page ended it')

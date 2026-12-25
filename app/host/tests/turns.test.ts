@@ -111,3 +111,23 @@ test('a turn ends when the voice stops, even with loud typing still going', () =
 test('frames join in order', () => {
   assert.deepEqual([...joined([new Int16Array([1, 2]), new Int16Array([3])])], [1, 2, 3])
 })
+
+test('a turn says which part of it is speech: from the first loud frame to the last, without the room around it', () => {
+  const heard: { frames: Int16Array[]; spoken: string }[] = []
+  const ears = listener({ onStart: () => {}, onEnd: (frames, spoken) => heard.push({ frames, spoken }) })
+  for (const [level, times] of [[0.002, 30], [0.1, 10], [0.002, 3], [0.1, 5], [0.002, 7]] as const) for (let i = 0; i < times; i++) ears.push(frame(level), false)
+  const [turn] = heard, [from, to] = turn!.spoken.split('-').map(Number)
+  assert.equal((to! - from!) / 960, 18)
+  assert.deepEqual([...joined(turn!.frames).slice(from, from! + 2)], [3277, 3277])
+  assert.ok(joined(turn!.frames)[from! - 1]! < 100)
+})
+
+test('noise that was already loud before the first word never cuts words out of the part to judge', () => {
+  for (const noisy of [18, 26, 30, 60]) {
+    const heard: { frames: Int16Array[]; spoken: string }[] = []
+    const ears = listener({ onStart: () => {}, onEnd: (frames, spoken) => heard.push({ frames, spoken }) })
+    for (const [voice, level, times] of [[0.1, 0.002, 5], [0.1, 0.1, noisy], [0.9, 0.2, 9], [0.1, 0.002, 7]] as const) for (let i = 0; i < times; i++) ears.push(frame(level), false, voice)
+    const [from, to] = heard[0]!.spoken.split('-').map(Number), judged = joined(heard[0]!.frames).slice(from, to)
+    assert.equal(judged.filter(v => v > 6000).length, 9 * 960, `${noisy} noisy frames`)
+  }
+})

@@ -188,6 +188,7 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | `talk-options.ts` | What a voice talk can be set to: the voices, allowed shapes, limits and every default. The app, the hub and the talk read it from here. |
 | `talk.ts` | The pure half of a voice talk in the app: splitting an answer into spoken sentences and tasks, what counts as a result, what the talker is told, and which voice the settings pick. |
 | `talk-open.ts` | What a talk may open by itself: an app by name, or the front page of a site the owner just named. |
+| `owner-voice.ts` | Decides whose voice a clip is: how close it must be to the owner, and closer than anyone else Kage knows. |
 | `talk-log.ts` | What `kage talks` shows: each line of a talk with its time, how long the first sound and each result took, and sounds that never played. |
 | `registry.ts` | Who is listed besides the owner: people, agents and each agent's owner, as `people` in config.json. |
 | `slack-message.ts` | What a Slack message event is, whether a person typed it, and the `@kage` tag. |
@@ -395,6 +396,9 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | `talk/ears.ts` | Keeps one speech reader ready between calls, and starts another for a new language. |
 | `talk/voice.ts` | Text to speech: the Mac's own voice, or the others from `voice.py` on a computer reached over ssh. |
 | `talk/voices.ts` | Which voices are awake: one on this Mac and at most one computer. The Mac speaks while a newly picked computer wakes. |
+| `talk/known-voices.ts` | The voices Kage knows, in one private file: teach, forget, turn the check on, and say whose voice a clip is. |
+| `talk/voice-model.ts` | Fetches the voice model once, checks it, and runs it in its own process, so a fault in it cannot stop Kage. |
+| `talk/voice-print.ts` | That process: turns a clip of speech into the numbers that describe the voice. |
 | `talk/json.ts` | Reads one field from a line of JSON that may not be JSON. |
 | `self-update.ts` | The fast-forward behind `kage update` that the hub runs for an owner thread: fetch origin, refuse local changes or commits, merge `--ff-only` origin's `main` or the `stable` tag, and answer with what moved. The caller names no ref. `src/cli/update.ts` asks for it from a session. |
 | `protocol.ts` | The messages on that socket. |

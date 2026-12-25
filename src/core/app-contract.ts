@@ -2,7 +2,9 @@ import { parseProfileEdit, parseSettingsPatch } from './app-settings.ts'
 export { newOrders, type AppOrder } from './app-orders.ts'
 import { isThreadVerb } from './thread-meta.ts'
 import { TALK_HOST, TALK_VOICES } from './talk-options.ts'
-import type { TalkAct, TalkEvent, TalkStep } from './talk.ts'
+import { OTHER_NAME, TEACH_LINES, type VoicesView, type Whose } from './owner-voice.ts'
+import type { TalkAct, TalkEvent, TalkStep, VoiceStep } from './talk.ts'
+export { TEACH_LINES, type VoicesView, type Whose }
 export { TALK_DEFAULTS, TALK_VOICES, type TalkVoice } from './talk-options.ts'
 export { cadence } from './cron.ts'
 export { MODELS, optionRows, type OptionRow } from './app-options.ts'
@@ -195,7 +197,17 @@ const savedRoute = (ref: string | null): AppRoute => ref && SAVED_REF.test(ref) 
 
 const TALK_ID = /^[\w-]{8,64}$/
 const TALK_CUT = /^(early|\d{1,3})?$/
+const VOICE_STEPS: Record<VoiceStep, (params: URLSearchParams) => string | undefined> = {
+  voices: () => undefined,
+  whose: () => undefined,
+  teach: p => p.has('name') && !OTHER_NAME.test(p.get('name')!) ? 'give a name of 1 to 40 characters' : undefined,
+  forget: p => p.has('name') && !OTHER_NAME.test(p.get('name')!) ? 'say whose voice to forget' : undefined,
+  'only-me': p => /^[01]$/.test(p.get('on') ?? '') ? undefined : 'say on or off',
+}
+export const isVoiceStep = (step: string): step is VoiceStep => Object.hasOwn(VOICE_STEPS, step)
+
 function talkRoute(step: string, params: URLSearchParams): AppRoute {
+  if (isVoiceStep(step)) { const why = VOICE_STEPS[step](params); return why ? refuse(400, why) : { kind: 'talk', step, params } }
   if (step !== 'start' && step !== 'turn' && step !== 'news' && step !== 'end' && step !== 'check' && step !== 'sample' && step !== 'mark') return refuse(404, 'the app may not do that')
   if (step === 'check') return TALK_HOST.test(params.get('host') ?? '') ? { kind: 'talk', step, params } : refuse(400, 'say which computer to check')
   if (step === 'sample') return TALK_VOICES.some(v => v === params.get('voice')) ? { kind: 'talk', step, params } : refuse(400, 'say which voice to hear')

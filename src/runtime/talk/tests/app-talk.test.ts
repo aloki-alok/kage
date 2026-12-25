@@ -10,16 +10,17 @@ import { appTalk } from '../index.ts'
 import type { Parts } from '../line.ts'
 
 async function setup(t: TestContext, { newsMs, lostMs, room = mkdtempSync(join(tmpdir(), 'kage-talk-')), broken }: { broken?: string; newsMs?: number; lostMs?: number; room?: string } = {}) {
-  const log = { opening: 0, mostOpening: 0, forgotten: [] as string[] }
+  const log = { opening: 0, mostOpening: 0, forgotten: [] as string[], judged: [] as number[] }
   const parts = (key: string): Parts => ({
     hear: async () => 'hello',
+    whose: async pcm => { log.judged.push(pcm.length); return undefined },
     brain: { async *think() { yield `This is ${key}.` }, used: () => ({ answers: 0, read: 0, reused: 0, wrote: 0 }), fresh: () => false, forget: () => { log.forgotten.push(key) } },
     async *speak() { yield Buffer.alloc(2) },
     desk: { learn: async () => {}, recent: [], open: { waiting: [], cards: [], reaches: [] }, sessions: () => [], hand: async () => ({ key }), news: signal => new Promise(r => { signal.addEventListener('abort', () => r(undefined)) }) },
     cap: { full: () => false, add: () => {} },
   })
   const talk = appTalk({
-    room, lostMs, newsMs, ask: async () => ({}) as never, settings: () => ({ talk: {}, name: 'kage' }),
+    room, lostMs, newsMs, model: { awake: () => true, ready: async () => {}, close: () => {}, voiceOf: async () => [1, 0] }, ask: async () => ({}) as never, settings: () => ({ talk: {}, name: 'kage' }),
     open: async key => {
       log.mostOpening = Math.max(log.mostOpening, ++log.opening)
       await new Promise(r => setTimeout(r, 20))
@@ -113,4 +114,21 @@ test('a talk that another window took over says so in its log', async t => {
   const lines = logged(room)
   assert.equal(lines.find(l => l.what === 'end')!.why, 'another talk started')
   assert.ok(lines.some(l => l.what === 'gone'))
+})
+
+test('the page can teach Kage a voice, and a refusal says why', async t => {
+  const s = await setup(t), reading = Buffer.from(new Int16Array(16_000 * 9).fill(3000).buffer)
+  assert.equal(await s.step('voices'), '{"on":false,"taught":false,"others":[]}')
+  assert.match(await s.step('only-me?on=1'), /Teach Kage your voice first/)
+  assert.match(await s.step('teach', Buffer.alloc(63 * 32_000)), /longer than a minute/)
+  assert.equal(await s.step('teach', reading), '{"on":false,"taught":true,"others":[]}')
+  assert.equal(await s.step('whose', reading), '{"whose":{"mine":true,"score":1}}')
+})
+
+test('the page says which part of a turn is speech, and only that part is judged', async t => {
+  const { step, log } = await setup(t)
+  await step('start?key=dm&talk=talk-0001')
+  await step('turn?talk=talk-0001&spoken=100-300', Buffer.alloc(1000))
+  await step('turn?talk=talk-0001', Buffer.alloc(1000))
+  assert.deepEqual(log.judged, [400, 1000])
 })

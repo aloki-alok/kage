@@ -14,6 +14,7 @@ import { cue, setCues } from '../host/cues.ts';
 import { useCuesOn } from '../host/use-prefs.ts';
 import { onMac, talkKeyLabel } from '../host/keys.ts';
 import { LanguageChoice, PaceChoice, VoiceChoice, talkChanger, type ChangeTalk, type TalkSettings } from './VoiceChoices.tsx';
+import { OnlyMeRow } from './OnlyMe.tsx';
 import type { SettingsState } from './useSettings.ts';
 
 type Props = { view: SettingsView; change: SettingsState['change'] };
@@ -106,6 +107,7 @@ export function VoiceGroup({ view, change }: Props) {
       {talk.on && <>
         <FormRow label="Voice" info="Mac is Apple's built-in voice. All the others are Qwen3-TTS, a free voice model by Alibaba's Qwen team. They are made on your voice computer, so what Kage says is not sent to a voice company." description={!talk.host && 'Others need a voice computer'} flush below={<VoiceChoice talk={talk} change={set} />} />
         {!throughDoor && <VoiceComputer view={view} change={change} />}
+        <OnlyMeRow />
         <FormRow label="Speaking speed"><PaceChoice /></FormRow>
         <FormRow short label="Language" description={talk.language === 'hi_IN' && 'Hindi uses the Mac voice'}><LanguageChoice talk={talk} change={set} /></FormRow>
         <FoldRow label="More options">

@@ -28,6 +28,16 @@ Kage uses the microphone your Mac uses. To change it, open System Settings, Soun
 
 A Claude model that answers without thinking first talks with you, so you do not wait. A question that needs careful thought goes to Kage as a task, and tasks run on Kage's usual model.
 
+## Only listen to me
+
+Turn on **Settings > Voice > Only listen to me** and Kage ignores the TV and other people in a call. Read three sentences once, so Kage learns how you sound. It is off until you turn it on.
+
+If someone at home sounds like you, add their voice too. Then Kage asks whose voice is closer. **Try it** shows who Kage hears.
+
+When it ignores a voice, the call says "Ignored another voice". If that was you, teach it again or turn it off. If the check stops working, Kage listens to everyone.
+
+It is a filter, not a password. A recording or a copy of your voice can pass, so an approval card still needs your click. Setup downloads a 30 MB voice model once ([CAM++](https://github.com/modelscope/3D-Speaker)). The voices stay in one private file on your computer, and **Forget** deletes it.
+
 ## What you need
 
 - macOS 26 or later.
