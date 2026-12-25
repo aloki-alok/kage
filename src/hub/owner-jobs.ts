@@ -46,9 +46,11 @@ function resume(d: Deps, id: string): Answer {
   if (!p) return { refused: `no paused job ${id}` }
   const now = Date.now()
   d.store.save('paused-jobs', rest)
+  if (p.job.ends && now >= p.job.ends) return { text: `Removed ${id}: its end day passed while it was paused.` }
   if (!p.job.recurring && dueSchedules([p.job], now).fire.length) return { text: `Removed ${id}: its time passed while it was paused.` }
   d.jobs.restore(p.job.recurring ? { ...p.job, lastFired: now } : { ...p.job, created: now })
-  d.store.setJobState(id, p.state)
+  const runs = p.state.runs
+  d.store.setJobState(id, runs?.badSince ? { ...p.state, runs: { ...runs, badSince: runs.badSince + now - p.at } } : p.state)
   return { text: `Resumed ${id}.` }
 }
 

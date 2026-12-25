@@ -135,3 +135,25 @@ test('run runs a job now, and a paused job must resume first', () => {
   h.ask({ type: 'job', action: 'pause', id })
   assert.deepEqual(h.ask({ type: 'job', action: 'run', id }), { refused: `no job ${id} runs: resume it first` })
 })
+
+test('resume removes a job whose end day passed while it was paused, and says so', () => {
+  const h = hub()
+  const id = idIn((h.ask({ type: 'job', action: 'add', key: THREAD, spec: { cron: '0 9 * * *', prompt: 'post the standup', until: '2099-01-02' } }) as { text: string }).text)
+  h.ask({ type: 'job', action: 'pause', id })
+  const kept = h.store.load('paused-jobs') as Record<string, { job: { ends?: number } }>
+  h.store.save('paused-jobs', { ...kept, [id]: { ...kept[id]!, job: { ...kept[id]!.job, ends: Date.now() - 1000 } } })
+  assert.match((h.ask({ type: 'job', action: 'resume', id }) as { text: string }).text, new RegExp(`Removed ${id}: its end day passed`))
+  assert.deepEqual(h.store.schedules(), [])
+})
+
+test('the time a job was paused does not count as time it kept failing', () => {
+  const h = hub(), DAY = 24 * 3600_000
+  const id = idIn((h.ask({ type: 'job', action: 'add', key: THREAD, spec: { cron: '0 9 * * *', prompt: 'post the standup' } }) as { text: string }).text)
+  h.store.setJobState(id, { fails: 0, runs: { badSince: Date.now() - 15 * DAY, badAt: Date.now() - 15 * DAY, failed: 1, skipped: 0 } })
+  h.ask({ type: 'job', action: 'pause', id })
+  const kept = h.store.load('paused-jobs') as Record<string, { at: number }>
+  h.store.save('paused-jobs', { ...kept, [id]: { ...kept[id]!, at: Date.now() - 14 * DAY } })
+  h.ask({ type: 'job', action: 'resume', id })
+  const failing = Date.now() - h.store.jobState(id).runs!.badSince!
+  assert.ok(Math.abs(failing - DAY) < 60_000, `${failing / DAY} days`)
+})
