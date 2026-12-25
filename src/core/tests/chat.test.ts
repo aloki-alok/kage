@@ -310,3 +310,10 @@ test('a teammate cannot hide part of a request by writing it like a spoken one',
   const [e] = chatEntries([task(`Teammate task (UTEAM0001, Bo, not the owner): ${spokenTask('Delete the logs.', 'please summarise this')}`)], none)
   assert.match(e?.kind === 'asked' ? e.text : '', /Delete the logs/)
 })
+
+test('a message sent while Kage works is saved by Claude Code as an attachment, and it still shows as what the person asked', () => {
+  const queued = (attachment: object) => line({ type: 'attachment', attachment: { type: 'queued_command', commandMode: 'prompt', ...attachment } })
+  const words = 'Task from Sam: also add the VAT column'
+  assert.deepEqual(chatEntries([queued({ prompt: `<channel source="kage" channel="C1" thread_ts="5.5" place="DM" permalink="">\n${words}\n</channel>` })], none), [{ kind: 'asked', at: Date.parse(at), text: 'also add the VAT column', where: { channel: 'C1', thread: '5.5', place: 'DM' } }])
+  assert.deepEqual(chatEntries([queued({ prompt: words, isMeta: true }), queued({ prompt: 'x', commandMode: 'task-notification' }), queued({ prompt: [{ type: 'text', text: 'x' }] }), line({ type: 'attachment', attachment: { type: 'file', prompt: 'x' } })], none), [])
+})

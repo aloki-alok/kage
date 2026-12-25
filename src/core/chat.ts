@@ -48,7 +48,8 @@ function channelWhere(content: string, mask: Mask): ChatWhere | undefined {
 const detailOf = (i: Record<string, unknown>) => typeof i.command === 'string' ? i.command : JSON.stringify(i, null, 2)
 
 type Block = { type?: string; id?: string; tool_use_id?: string; text?: string; name?: string; input?: Record<string, unknown>; is_error?: boolean; content?: unknown }
-type Line = { type?: string; isMeta?: boolean; isCompactSummary?: boolean; timestamp?: string; message?: { content?: unknown } }
+type Queued = { type?: string; commandMode?: string; isMeta?: boolean; prompt?: unknown }
+type Line = { type?: string; attachment?: Queued; isMeta?: boolean; isCompactSummary?: boolean; timestamp?: string; message?: { content?: unknown } }
 type Mask = (s: string) => string
 
 const maskedLeaves = (v: unknown, mask: Mask): unknown =>
@@ -203,6 +204,8 @@ function entriesOf(raw: string, mask: Mask): ChatEntry[] {
   if (r.isMeta || r.isCompactSummary) return []
   const at = Date.parse(r.timestamp ?? '') || 0, content = r.message?.content
   if (r.type === 'user' && typeof content === 'string') return [taskEntry(content, at, mask)]
+  const sent = r.type === 'attachment' && r.attachment?.type === 'queued_command' && r.attachment.commandMode === 'prompt' && !r.attachment.isMeta ? r.attachment.prompt : undefined
+  if (typeof sent === 'string') return [taskEntry(sent, at, mask)]
   if (!Array.isArray(content)) return []
   if (r.type === 'assistant') return (content as Block[]).flatMap(b => fromAssistant(b, at, mask))
   if (r.type === 'user') return (content as Block[]).filter(b => b.type === 'tool_result').map(b => resultOf(b, at, mask))
