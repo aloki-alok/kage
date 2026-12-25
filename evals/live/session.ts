@@ -129,7 +129,7 @@ async function runIn(c: Case, o: { code: string; claude: string; timeoutMs: numb
     ownerMemory: join(config, 'owner'), envFile: LIVE_ENV_FILE, codeDir: o.code, lean: () => ({ mcp: {} }), sandbox: owner => sandboxed(undefined, owner),
     onTurn: (_key, _tasks, limit, done) => { if (limit) ev.infra = limit.kind; if (done || limit) ended?.() },
   })
-  const d: Dispatcher<ToSession> = new Dispatcher<ToSession>(s.runner, { max: 1, idleMs: 3_600_000, connectMs: 120_000, evictMs: 60_000, newId: () => crypto.randomUUID() })
+  const d: Dispatcher<ToSession> = new Dispatcher<ToSession>(s.runner, { max: 1, idleMs: 3_600_000, connectMs: 120_000, evictMs: 60_000, stale: () => false, onHeld: () => {}, newId: () => crypto.randomUUID() })
   const permission = d.permission.bind(d)
   let ownerTurn = true
   d.permission = (key, id) => {

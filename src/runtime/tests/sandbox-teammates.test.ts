@@ -36,7 +36,7 @@ async function run(ownerThread: boolean, steps: string[]) {
   writeFileSync(`${cfg}/secrets.json`, '{"slack":{"bot":"xoxb-FAKE-SECRET"}}')
   writeFileSync(`${cfg}/config.json`, '{"version":1}')
   const { key } = ownerKey(cfg), told: string[] = []
-  const d = new Dispatcher<ToSession>({ start: () => {}, stop: () => {}, lastActivity: () => 0, busy: () => false }, { max: 2, idleMs: 9e9, connectMs: 9e9, evictMs: 0, newId: () => 'id1' })
+  const d = new Dispatcher<ToSession>({ start: () => {}, stop: () => {}, lastActivity: () => 0, busy: () => false }, { max: 2, idleMs: 9e9, connectMs: 9e9, evictMs: 0, stale: () => false, onHeld: () => {}, newId: () => 'id1' })
   const hub = listenForSessions(`${cfg}/router.sock`, d, { ownerKey: key, mail: () => {}, wa: () => {}, voice: () => {}, sms: () => {}, gh: () => {}, failed: () => {}, schedules: { add: () => undefined, remove: () => {} }, tell: (_key, text) => (told.push(text), { ok: true }) })
   writeFileSync(`${work}/ask.mjs`, ASK_HUB)
   const own = { folders: ['C1_5.5'], session: 'own-chat', past: ['old-chat'], project: `${root}/chats` }

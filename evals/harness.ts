@@ -74,7 +74,7 @@ function world(dir: string, clock: Clock) {
     grantOf: key => grants.get(key),
     onResult: (key, _total, _resumed, limited, error) => { last.set(key, clock.now); routes.ended(key, 0, '', clock.now, limited, error) },
   })
-  d = new Dispatcher<ToSession>(s.runner, { max: 10, idleMs: 3_600_000, connectMs: 60_000, evictMs: 60_000, newId: () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}` })
+  d = new Dispatcher<ToSession>(s.runner, { max: 10, idleMs: 3_600_000, connectMs: 60_000, evictMs: 60_000, stale: () => false, onHeld: () => {}, newId: () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}` })
   const schedules = scheduler({ store, deliver: toSession, failed: t => ev.dms.push(`failed: ${t.meta.place}`), ready: key => d.ready(key), trusted: () => true, now: () => clock.now,
     job: { end: () => {}, freshEvery: () => 0, carryCount: () => 0, carryChars: () => 0, laneDefault: () => false, posted: () => '', project: dir } })
   const kagelets = join(dir, 'kagelets')

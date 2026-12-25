@@ -2376,7 +2376,7 @@ test('the usage limit, whole: no post but the notice, the inbox message kept, an
     ownFactsOnly: () => false, ownFactSessions: { stale: () => false, opened: () => {} }, ownerLimits: () => ({ folder: {}, all: {} }), hasTranscript: () => false, toHub: () => {}, options: { cwd: '/home' }, ownerMemory: '/owner', envFile: '/cfg/env', codeDir: '/code/kage', restartMs: 10,
     onTurn: (key, tasks, limit) => limits.turn(key, tasks, limit, 1000),
   })
-  d = new Dispatcher<ToSession>(s.runner, { max: 2, idleMs: 60_000, connectMs: 60_000, evictMs: 1, newId: () => ID })
+  d = new Dispatcher<ToSession>(s.runner, { max: 2, idleMs: 60_000, connectMs: 60_000, evictMs: 1, stale: () => false, onHeld: () => {}, newId: () => ID })
   const hear = (ts: string, now: number) => {
     const task: Task = { type: 'task', content: `Task from Sam: ${ts}`, fromOwner: false, meta: { channel: 'C1', thread_ts: '5.5', place: '#general', permalink: '' }, origin: { channel: 'C1', ts } }
     store.take(`slack:C1:${ts}`, 'slack', `original event ${ts}`, now)

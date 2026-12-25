@@ -22,7 +22,7 @@ export function mixRunners<M>(panes: Runner<M>, next: Runner<M>, onPane: Set<str
 type Options<M> = {
   max: number; idleMs: number; connectMs: number; evictMs: number; newId: () => string; saved?: Record<string, string>
   onSent?: (key: string, m: M) => void; onAccepted?: (key: string, m: M) => void
-  stale?: (key: string, id: string) => boolean; onHeld?: (key: string) => void
+  stale: (key: string, id: string) => boolean; onHeld: (key: string) => void
 }
 
 export class Dispatcher<M> {
@@ -48,7 +48,7 @@ export class Dispatcher<M> {
 
   saved = () => Object.fromEntries(this.#ids)
   idOf = (key: string) => this.#ids.get(key)
-  resumable = (key: string) => { const id = this.#ids.get(key); return id && this.#opts.stale?.(key, id) ? undefined : id }
+  resumable = (key: string) => { const id = this.#ids.get(key); return id && this.#opts.stale(key, id) ? undefined : id }
   connection = (key: string) => this.#conns.get(key)
 
   adopt(keys: string[], now: number) {
@@ -139,7 +139,7 @@ export class Dispatcher<M> {
     }
     this.#waiting = this.#waiting.filter(k => k !== key)
     this.#held.add(key)
-    this.#opts.onHeld?.(key)
+    this.#opts.onHeld(key)
     return cut ? { id, cut } : { id }
   }
 

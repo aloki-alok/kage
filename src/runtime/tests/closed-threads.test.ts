@@ -15,7 +15,7 @@ function setup() {
   let n = 0
   const d = new Dispatcher<Task>(
     { start: (k, id) => started.push([k, id]), stop: () => {}, lastActivity: () => 0, busy: () => false },
-    { max: 4, idleMs: 60_000, connectMs: 60_000, evictMs: 1, newId: () => `new${++n}`, saved: { 'D1:5.5': 'flagged' } },
+    { max: 4, idleMs: 60_000, connectMs: 60_000, evictMs: 1, stale: () => false, onHeld: () => {}, newId: () => `new${++n}`, saved: { 'D1:5.5': 'flagged' } },
   )
   store.saveSessions(d.saved())
   const said: string[] = []

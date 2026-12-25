@@ -23,7 +23,7 @@ describe('one Claude session per thread', () => {
         busy: k => { if (o.busyThrows) throw new Error('tmux capture failed'); return busy.has(k) || (watching.has(k) ? 'watching' : behind.has(k) ? 'background' : false) },
         outlivesHub: k => panes.has(k),
       },
-      { max: o.max ?? 2, idleMs: 1000, connectMs: 100, evictMs: 300, newId: () => `id${++n}`, saved: o.saved, stale: o.stale, onHeld: o.onHeld, onSent: (k, m) => reached.push([k, m]), onAccepted: (k, m) => accepted.push([k, m]) },
+      { max: o.max ?? 2, idleMs: 1000, connectMs: 100, evictMs: 300, newId: () => `id${++n}`, saved: o.saved, stale: o.stale ?? (() => false), onHeld: o.onHeld ?? (() => {}), onSent: (k, m) => reached.push([k, m]), onAccepted: (k, m) => accepted.push([k, m]) },
     )
     const inbox = (k: string) => { const got: string[] = []; d.connect(k, m => got.push(m)); return got }
     return { d, started, stopped, activity, busy, watching, behind, broken, panes, inbox, reached, accepted }
@@ -636,7 +636,7 @@ describe('switching runtime without closing the panes that run', () => {
 })
 
 test('ending a thread hands back the tasks it still held for a session that had not read them', () => {
-  const d = new Dispatcher<string>({ start: () => {}, stop: () => {}, lastActivity: () => 0, busy: () => false }, { max: 1, idleMs: 9e9, connectMs: 9e9, evictMs: 0, newId: () => 'id' })
+  const d = new Dispatcher<string>({ start: () => {}, stop: () => {}, lastActivity: () => 0, busy: () => false }, { max: 1, idleMs: 9e9, connectMs: 9e9, evictMs: 0, stale: () => false, onHeld: () => {}, newId: () => 'id' })
   d.task('A', 'one', 0)
   d.task('A', 'two', 1)
   assert.deepEqual(d.end('A'), ['one', 'two'])

@@ -135,7 +135,7 @@ test("a pane's plugin says hello with the token its pane was started with, and t
   for (let i = 0; i < 100 && !existsSync(`${dir}/token`); i++) await new Promise(r => setTimeout(r, 50))
   const paneEnv = { KAGE_LINK_TOKEN: readFileSync(`${dir}/token`, 'utf8').trim() }
 
-  const d = new Dispatcher<ToSession>({ start: () => {}, stop: () => {}, lastActivity: () => 0, busy: () => false }, { max: 2, idleMs: 9e9, connectMs: 9e9, evictMs: 0, newId: () => 'idA' })
+  const d = new Dispatcher<ToSession>({ start: () => {}, stop: () => {}, lastActivity: () => 0, busy: () => false }, { max: 2, idleMs: 9e9, connectMs: 9e9, evictMs: 0, stale: () => false, onHeld: () => {}, newId: () => 'idA' })
   d.task('C1:5.5', taskAsOwner({ content: 'for the pane', meta: { channel: 'C1', thread_ts: '5.5', place: '#g', permalink: '' }, origin: { channel: 'C1', ts: '5.5' } }), 0)
   const server = listenForSessions(join(dir, 's.sock'), d, { ownerKey: KEY, mail: () => {}, wa: () => {}, voice: () => {}, sms: () => {}, gh: () => {}, failed: () => {}, schedules: { add: () => undefined, remove: () => {} } })
   t.after(() => server.close())

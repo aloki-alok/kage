@@ -63,7 +63,7 @@ async function hub(o: { chainUsd?: number; capUsd?: number; max?: number; memory
     onTurn: (key, ts, limit, done) => limits.turn(key, ts, limit, clock.now, done),
   })
   let ids = 0
-  d = new Dispatcher<ToSession>(s.runner, { max: o.max ?? 10, idleMs: 3_600_000, connectMs: 60_000, evictMs: 60_000, newId: () => `00000000-0000-4000-8000-${String(++ids).padStart(12, '0')}` })
+  d = new Dispatcher<ToSession>(s.runner, { max: o.max ?? 10, idleMs: 3_600_000, connectMs: 60_000, evictMs: 60_000, stale: () => false, onHeld: () => {}, newId: () => `00000000-0000-4000-8000-${String(++ids).padStart(12, '0')}` })
   limits = limitPause({
     scheduled: () => true,
     store, notice: () => {}, end: key => d.end(key).filter((m): m is Task => m.type === 'task'), replay: async () => {},

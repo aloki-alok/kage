@@ -16,7 +16,7 @@ function hub(t: { after: (f: () => void) => void }) {
   const asked: boolean[] = []
   const d = new Dispatcher<ToSession>(
     { start: () => {}, stop: () => {}, lastActivity: () => 0, busy: () => false },
-    { max: 4, idleMs: 9e9, connectMs: 9e9, evictMs: 0, newId: () => 'id1', saved: {} },
+    { max: 4, idleMs: 9e9, connectMs: 9e9, evictMs: 0, stale: () => false, onHeld: () => {}, newId: () => 'id1', saved: {} },
   )
   const sock = join(mkdtempSync(join(tmpdir(), 'kage-upd-')), 's.sock')
   const server = listenForSessions(sock, d, {
@@ -60,7 +60,7 @@ test('no token, a teammate or pane link token, a wrong read token and a wrong ke
 })
 
 test('a hub with no update hook refuses instead of staying silent', async t => {
-  const d = new Dispatcher<ToSession>({ start: () => {}, stop: () => {}, lastActivity: () => 0, busy: () => false }, { max: 1, idleMs: 9e9, connectMs: 9e9, evictMs: 0, newId: () => 'x', saved: {} })
+  const d = new Dispatcher<ToSession>({ start: () => {}, stop: () => {}, lastActivity: () => 0, busy: () => false }, { max: 1, idleMs: 9e9, connectMs: 9e9, evictMs: 0, stale: () => false, onHeld: () => {}, newId: () => 'x', saved: {} })
   const sock = join(mkdtempSync(join(tmpdir(), 'kage-upd-')), 's.sock')
   const server = listenForSessions(sock, d, { ownerKey: KEY, mail: () => {}, wa: () => {}, voice: () => {}, sms: () => {}, gh: () => {}, failed: () => {}, schedules: { add: () => undefined, remove: () => {} } })
   t.after(() => server.close())
