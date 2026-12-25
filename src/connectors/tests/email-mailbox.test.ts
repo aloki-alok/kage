@@ -43,7 +43,7 @@ function mailbox(o: { messages?: string[]; received?: number; s3Fails?: number; 
   mock.method(SESv2Client.prototype, 'send', async (cmd: { input: { Content: { Raw: { Data: Uint8Array } } } }) => { sent.push(Buffer.from(cmd.input.Content.Raw.Data).toString('utf8')); return {} })
   const seen = new Set<string>()
   const email = connectEmail({
-    mail: { queue: 'https://sqs.test.invalid/q', address: SELF, ownerEmail: o.owner ?? OWNER,accessKeyId: 'test', secretAccessKey: 'test' },
+    mail: { queue: 'https://sqs.test.invalid/q', address: SELF, ownerEmail: o.owner ?? OWNER, accessKeyId: 'test', secretAccessKey: 'test' },
     saved: { load: (k: string) => k === 'mail-threads' ? o.threads : undefined, save: () => {} } as never,
     name: 'kage', nameOf: async id => id, dir, notify: text => { told.push(text) },
     deliver: (_c, task) => { delivered.push(task); return 'sent' }, failed: () => {},
@@ -189,6 +189,25 @@ test('a very long history is cut in the task, which says so', async () => {
   assert.ok(content.length < 25_000, String(content.length))
   assert.match(content, /> old line 0\n/)
   assert.match(content, /cut here: \d+ more characters/i)
+})
+
+test('a queue that cannot be read is logged when it breaks and when it works again, not at every try', async t => {
+  const lines: string[] = [], polls = ['down', 'down', 'down', 'up', 'up', 'down']
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  mailbox()
+  t.mock.method(SQSClient.prototype, 'send', async () => {
+    const next = polls.shift()
+    if (next === 'down') throw new Error('offline')
+    return next ? {} : parked
+  })
+  t.mock.method(console, 'error', (...a: unknown[]) => { lines.push(a.join(' ').replace(/^\S+ \[kage\] /, '')) })
+  connectEmail({
+    mail: { queue: 'https://sqs.test.invalid/q', address: SELF, ownerEmail: OWNER, accessKeyId: 'test', secretAccessKey: 'test' }, saved: { load: () => undefined, save: () => {} } as never,
+    name: 'kage', nameOf: async id => id, dir: dirs[0]!, notify: () => {}, deliver: () => 'sent', failed: () => {}, inbox: {} as never,
+  })
+  for (let i = 0; i < 5; i++) { await settle(); t.mock.timers.tick(30_000) }
+  await settle()
+  assert.deepEqual([polls, lines.filter(l => l.startsWith('mail poll'))], [[], ['mail poll failed Error: offline', 'mail poll works again', 'mail poll failed Error: offline']])
 })
 
 test('a reply inside the owner domain goes out as a reply on the thread, and an unknown thread is refused', async () => {

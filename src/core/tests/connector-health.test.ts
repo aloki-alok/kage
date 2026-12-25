@@ -23,6 +23,14 @@ test('each connector gets one line: on or off, when it last heard something, and
   ])
 })
 
+test('a mail queue that broke hours ago still shows as failing until it works again', () => {
+  const h = started('email')
+  h.see(['mail poll failed', new Error('ExpiredToken')], start + MIN)
+  assert.match(h.lines(start + 300 * MIN)[0]!, /failed 1x in 1h: mail poll failed: ExpiredToken/)
+  h.see(['mail poll works again'], start + 301 * MIN)
+  assert.equal(h.lines(start + 302 * MIN)[0], 'email     on · nothing heard since the hub started 5h ago')
+})
+
 test('a failure older than an hour drops off the line, and a start line is not an event', () => {
   const h = started('voice')
   h.see(['voice request failed', new Error('boom')], start + MIN)

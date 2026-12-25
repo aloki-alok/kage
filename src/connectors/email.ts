@@ -162,12 +162,16 @@ async function handle(box: Mailbox, n: Notice) {
 
 async function poll(box: Mailbox) {
   const queue = box.o.mail.queue
+  let failing = false
   for (;;) {
     try {
       const res = await box.sqs.send(new ReceiveMessageCommand({ QueueUrl: queue, WaitTimeSeconds: 20, MessageSystemAttributeNames: ['ApproximateReceiveCount'], MaxNumberOfMessages: 5 }))
       for (const m of res.Messages ?? []) await settle(box, m)
+      if (failing) log('mail poll works again')
+      failing = false
     } catch (e) {
-      log('mail poll failed', e)
+      if (!failing) log('mail poll failed', e)
+      failing = true
       await new Promise(r => setTimeout(r, 30_000))
     }
   }
