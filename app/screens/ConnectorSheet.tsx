@@ -40,7 +40,7 @@ export function ConnectorSheet({ c, settings, onClose, onChanged, onDisconnect }
   const all = settings.view.options.filter(o => o.group === c.name), setUp = c.state !== 'unset';
   const saved = () => { void settings.retry(); onChanged(); };
   const switches = setUp ? all.filter(o => o.kind === 'switch') : [];
-  const fields = all.filter(o => o.kind !== 'switch' && !isRare(o)), rare = all.filter(isRare);
+  const fields = all.filter(o => o.kind !== 'switch' && !isRare(o) && !(c.create && o.key === 'slack.signing')), rare = all.filter(isRare);
   const tunnel = HEARS_FROM_OUTSIDE.includes(c.name) && <RunRow run="tunnel" label="Public address" description={`Opens ${there('this Mac')} through Tailscale`} action="Open" onDone={saved} />;
   const guided = c.state === 'on' && !c.problem ? undefined : guidanceOf(c);
   return (
