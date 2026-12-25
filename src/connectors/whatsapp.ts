@@ -225,7 +225,7 @@ async function onEvent(ch: Chats, p: WahaPayload, replayed: boolean, source?: st
   const { o, hand } = ch
   const m = fromWaha(p)
   if (!m.chat) return
-  const written = m.fromMe && !m.viaApi ? ch.words.wrote(m.chat) : 0
+  const written = m.fromMe && !m.viaApi && (!replayed || caughtUp) ? ch.words.wrote(m.chat) : ch.words.written(m.chat)
   const late = !replayed && waTooOld(p, Date.now())
   if (m.fromMe && !m.viaApi && !replayed && m.text) o.ownerSpoke?.(waSentAt(p, Date.now()))
   if (o.ownerAnswer && ownerAnswer(m, [m.chat, ...m.to ? [m.to] : []])) {

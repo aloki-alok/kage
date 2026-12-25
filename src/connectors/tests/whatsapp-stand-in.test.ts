@@ -38,12 +38,12 @@ function chat(store = new Map<string, unknown>()) {
   const dir = join(root, `w${++n}`), sent: string[] = [], told: string[] = [], tasks: { content: string; source?: string }[] = []
   mkdirSync(dir)
   process.env.KAGE_TEST_WORLD = dir
-  const world: { historyFails: boolean; sendFails: boolean; name?: string; telling?: () => Promise<boolean>; reading?: () => Promise<void>; missed?: object[] } = { historyFails: false, sendFails: false }
+  const world: { historyFails: boolean; sendFails: boolean; name?: string; telling?: () => Promise<boolean>; reading?: () => Promise<void>; missed?: object[]; rows?: object[] } = { historyFails: false, sendFails: false }
   mock.method(globalThis, 'fetch', async (url: string, init?: RequestInit) => {
     const path = new URL(url).pathname
     if (path === '/api/default/chats/all/messages') return Response.json(world.missed ?? [])
     if (path.endsWith('/messages')) await world.reading?.()
-    if (path.endsWith('/messages')) return world.historyFails ? new Response('no', { status: 500 }) : Response.json([{ fromMe: false, body: 'are we on for friday' }])
+    if (path.endsWith('/messages')) return world.historyFails ? new Response('no', { status: 500 }) : Response.json(world.rows ?? [{ fromMe: false, body: 'are we on for friday' }])
     if (path === '/api/default/chats/overview' && world.name) return Response.json([{ id: '15550000003@c.us', name: 'Wrong chat' }, { id: new URL(url).searchParams.get('ids'), name: world.name }])
     if (path === '/api/sendText') {
       if (world.sendFails) return new Response('no', { status: 500 })
@@ -461,6 +461,28 @@ test('what the owner typed after the hand-over ends it, also when no webhook bro
     await pause()
     assert.deepEqual(c.sent, when === 'after' ? [] : ['friday works', 'stand-in here'], when)
   }
+})
+
+test('a tag that runs again after a pause keeps its place: what the owner typed in the pause holds the reply, the second run does not', async () => {
+  for (const typed of [true, false]) {
+    const c = chat()
+    await c.ownerSays('@kage tell him friday works')
+    if (typed) await c.ownerSays('never mind, I told him')
+    await c.w.replay('wa:m1', JSON.stringify({ id: 'm1', from: FRIEND, fromMe: true, body: '@kage tell him friday works', timestamp: Math.floor(Date.now() / 1000) }))
+    assert.equal(c.tasks.length, 2)
+    await c.w.send(`wa:${FRIEND}`, 'friday works', ['wa:m1'])
+    assert.deepEqual([c.sent, c.told.length], typed ? [[], 1] : [['friday works'], 0], `typed: ${typed}`)
+    if (typed) assert.match(c.told[0]!, /Held .*you wrote there.*[^]*friday works/)
+  }
+})
+
+test('a second run of a tag does not hold the reply to another tag', async () => {
+  const c = chat()
+  await c.ownerSays('@kage tell him friday works')
+  await c.ownerSays('@kage and that I bring the car')
+  await c.w.replay('wa:m1', JSON.stringify({ id: 'm1', from: FRIEND, fromMe: true, body: '@kage tell him friday works' }))
+  await c.w.send(`wa:${FRIEND}`, 'I bring the car', ['wa:m2'])
+  assert.deepEqual([c.sent, c.told], [['I bring the car'], []])
 })
 
 test('a reply for a tag from before a restart is held when the owner wrote there since', async () => {

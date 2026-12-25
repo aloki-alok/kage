@@ -23,7 +23,9 @@ export function ownerWords() {
       counts.set(chat, written(chat) + 1)
       return written(chat)
     },
-    tagBegan: (chat: string, tag: Tag) => void tags.set(chat, [...tagsOf(chat).filter(t => t.source !== tag.source), tag]),
+    tagBegan(chat: string, tag: Tag) {
+      if (!tagsOf(chat).some(t => t.source === tag.source)) tags.set(chat, [...tagsOf(chat), tag])
+    },
     tagOver: (chat: string, source: string) => void tags.set(chat, tagsOf(chat).filter(t => t.source !== source)),
     writtenAtTag(chat: string, read: string[]) {
       if (!read.length) return tagsOf(chat)[0]?.written ?? written(chat)
