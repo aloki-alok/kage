@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
-import { log } from '../runtime/log.ts'
+import { log, logKey } from '../runtime/log.ts'
 import { askSocket } from '../runtime/hub-client.ts'
 import { hubLock } from '../runtime/hub-lock.ts'
 import { noteExit } from '../runtime/hub-log.ts'
@@ -52,8 +52,8 @@ export function replayMissed(store: Pick<Store, 'unhandled' | 'handled'>, replay
   if (missed.length) log(`replaying ${missed.length} message${missed.length === 1 ? '' : 's'} the last run heard but never handled`)
   for (const r of missed) {
     const replay = replayOf(r.connector)
-    if (replay) void replay(r.source, r.payload).catch(e => log('replay failed', r.source, e))
-    else { log('cannot replay', r.source, '(its connector is off)'); store.handled(r.source) }
+    if (replay) void replay(r.source, r.payload).catch(e => log('replay failed', logKey(r.source), e))
+    else { log('cannot replay', logKey(r.source), '(its connector is off)'); store.handled(r.source) }
   }
 }
 
