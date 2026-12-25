@@ -8,7 +8,7 @@ export function TooltipProvider({ children }: { children: ReactNode }) {
 }
 
 export function Tooltip({ text, children, side = 'top', open }: { text: ReactNode; children: ReactNode; side?: 'top' | 'right' | 'bottom' | 'left'; open?: boolean }) {
-  if (onTouch()) return children;
+  if (!text || onTouch()) return children;
   return (
     <RadixTooltip.Root {...(open !== undefined && { open })}>
       <RadixTooltip.Trigger asChild>{children}</RadixTooltip.Trigger>

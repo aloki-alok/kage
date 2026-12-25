@@ -9,7 +9,7 @@ export type AppHand = { look: (what: AppLook) => Promise<string>; act: (h: Hand)
 const no = (text: string): Result => ({ isError: true, text })
 const ownTask = (c: ToolContext, a: Record<string, unknown>) => c.ownerActs(a) && !c.jobRun() && !c.o.turn?.().some(t => t.scheduled || t.job !== undefined || t.need) && askedIn(c, { channel: String(a.channel), thread_ts: String(a.thread_ts) })
 
-const WINDOW = `window is one of: {do:"open", key} shows a chat. {do:"open", page} shows a page: ${OPEN_PAGES.join(', ')} (you, kage, work, alerts, voice and look are settings pages). {do:"look", key, color, icon} sets a chat's color (auto, ${LOOK_COLORS.join(', ')}) and icon (auto, ${LOOK_ICONS.join(', ')}). {do:"theme", value: system, light or dark}. {do:"sounds"}, {do:"previews"} and {do:"sidebar"} take value true or false: call sounds, message text in alerts, the chat list. {do:"speed", value} is how fast the voice speaks, 0.8 to 1.5. {do:"unread", key}.`
+const WINDOW = `window is one of: {do:"open", key} shows a chat. {do:"open", page} shows a page: ${OPEN_PAGES.join(', ')} (all are tabs in Settings: you is General, with the theme, and kage holds limits and permissions). {do:"look", key, color, icon} sets a chat's color (auto, ${LOOK_COLORS.join(', ')}) and icon (auto, ${LOOK_ICONS.join(', ')}). {do:"theme", value: system, light or dark}. {do:"sounds"}, {do:"previews"} and {do:"sidebar"} take value true or false: call sounds, message text in alerts, the chat list. {do:"speed", value} is how fast the voice speaks, 0.8 to 1.5. {do:"unread", key}.`
 
 async function press(c: ToolContext, app: AppHand, h: Hand): Promise<Result> {
   const missing = missingFrom(h)

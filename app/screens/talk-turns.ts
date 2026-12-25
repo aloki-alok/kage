@@ -70,7 +70,6 @@ function onEvent(o: Room, s: State, turn: Turn, e: TalkEvent, speaking: boolean)
   const { screen } = o;
   if (screen.over()) return;
   if ('heard' in e) return heard(o, s, turn, e.heard);
-  if ('used' in e) return screen.change({ used: e.used });
   if ('gone' in e) return o.end(e.gone);
   if ('error' in e) return failed(o, s, turn, e.error);
   if ('note' in e) return screen.change({ note: e.note });

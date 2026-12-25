@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { rowId, type SideRow } from '../hub-client/sidebar.ts';
 import { writePref } from '../host/prefs.ts';
 import { createRoutes } from './route.ts';
-import type { Section } from './Settings.tsx';
+import type { Section } from './settings-sections.ts';
 
 export function useRoute() {
   const [routes] = useState(() => createRoutes(history));
@@ -18,7 +18,6 @@ export function useRoute() {
     leave: routes.leave,
     popped: routes.popped,
     openSettings: (section: Section = 'you') => routes.go({ at: 'settings', section }),
-    openConnectors: () => routes.go({ at: 'connectors' }),
   };
 }
 

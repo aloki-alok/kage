@@ -7,11 +7,10 @@ import { throughDoor } from '../hub-client/door.ts';
 import { shownName } from '../hub-client/kage-name.ts';
 import { computerRows, phoneSections, setOnComputer } from './phone-settings.ts';
 import { SECTIONS, type Section } from './settings-sections.ts';
-import { SavedNote, SectionPage, SettingsGate, claudeTrouble, runnerState, type SettingsProps } from './Settings.tsx';
+import { claudeTrouble, runnerState } from './runner-state.ts';
+import { SavedNote, SectionPage, SettingsGate, type SettingsProps } from './Settings.tsx';
 
-type HomeProps = Pick<SettingsProps, 'side' | 'talkBar' | 'settings' | 'runner'> & { onOpen: (section: Section) => void; onConnectors: () => void };
-
-const ROWS = SECTIONS.filter(s => s.id !== 'you');
+type HomeProps = Pick<SettingsProps, 'side' | 'talkBar' | 'settings' | 'runner'> & { onOpen: (section: Section) => void };
 
 function SetOnComputer({ settings, runner }: Pick<SettingsProps, 'settings' | 'runner'>) {
   const { view } = settings, trouble = claudeTrouble(runner, view);
@@ -23,37 +22,34 @@ function SetOnComputer({ settings, runner }: Pick<SettingsProps, 'settings' | 'r
   );
 }
 
-function HereList({ settings, runner, onOpen, onConnectors }: Pick<HomeProps, 'settings' | 'runner' | 'onOpen' | 'onConnectors'>) {
+function HereList({ settings, runner, onOpen }: Pick<HomeProps, 'settings' | 'runner' | 'onOpen'>) {
   return (
     <>
       <FormGroup>
         {phoneSections(settings.view.talk.on).map(row => <NavRow key={row.id} lead={<IconTile name={row.icon} />} label={row.label} onSelect={() => onOpen(row.id)} />)}
-        <NavRow lead={<IconTile name="plug" />} label="Connectors" onSelect={onConnectors} />
       </FormGroup>
       <SetOnComputer settings={settings} runner={runner} />
     </>
   );
 }
 
-export function SettingsList({ side, talkBar, settings, runner, onOpen, onConnectors }: HomeProps) {
+const leadOf = ({ id, icon }: (typeof SECTIONS)[number], owner: string) => (id === 'you' ? <OwnerAvatar name={owner} size={32} /> : id === 'kage' ? <KageAvatar /> : <IconTile name={icon} />);
+
+export function SettingsList({ side, talkBar, settings, runner, onOpen }: HomeProps) {
   const { view } = settings, owner = view.ownerName ?? 'You';
   return (
     <Shell side={side} title="Settings" sub={`${shownName(view.kageName)} on ${there('this Mac')}`} composer={talkBar}>
       <FormPage>
         <SettingsGate settings={settings}>
-          {throughDoor ? <HereList settings={settings} runner={runner} onOpen={onOpen} onConnectors={onConnectors} /> : <>
-          <FormGroup>
-            <NavRow lead={<OwnerAvatar name={owner} size={44} />} label={owner} onSelect={() => onOpen('you')} />
-          </FormGroup>
-          <FormGroup>
-            {ROWS.map(row => (
-              <NavRow key={row.id} lead={row.id === 'kage' ? <KageAvatar /> : <IconTile name={row.icon} />} label={row.label} onSelect={() => onOpen(row.id)}>
-                {row.id === 'kage' && claudeTrouble(runner, view) && <Mark kind="failed" label="Needs a look" />}
-              </NavRow>
-            ))}
-            <NavRow lead={<IconTile name="plug" />} label="Connectors" onSelect={onConnectors} />
-          </FormGroup>
-          </>}
+          {throughDoor ? <HereList settings={settings} runner={runner} onOpen={onOpen} /> : (
+            <FormGroup>
+              {SECTIONS.map(row => (
+                <NavRow key={row.id} lead={leadOf(row, owner)} label={row.label} onSelect={() => onOpen(row.id)}>
+                  {row.id === 'kage' && claudeTrouble(runner, view) && <Mark kind="failed" label="Needs a look" />}
+                </NavRow>
+              ))}
+            </FormGroup>
+          )}
         </SettingsGate>
       </FormPage>
     </Shell>

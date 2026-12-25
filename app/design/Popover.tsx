@@ -4,7 +4,7 @@ import { BottomSheet } from './BottomSheet.tsx';
 import { usePhone } from './phone.ts';
 import styles from './Popover.module.css';
 
-type PopoverProps = { label: string; above: RefObject<HTMLElement | null>; trigger: ReactNode; children: ReactNode };
+type PopoverProps = { label: string; align?: 'start' | 'end'; above: RefObject<HTMLElement | null>; trigger: ReactNode; children: ReactNode };
 
 const InSheet = createContext(false);
 
@@ -17,14 +17,14 @@ export function Popover(props: PopoverProps) {
   );
 }
 
-function Floating({ label, above, trigger, children }: PopoverProps) {
+function Floating({ label, above, trigger, align = 'end', children }: PopoverProps) {
   const byKeys = useRef(false);
   return (
     <RadixPopover.Root>
       <RadixPopover.Anchor virtualRef={above} />
       <RadixPopover.Trigger asChild onClickCapture={event => { byKeys.current = event.detail === 0; }}>{trigger}</RadixPopover.Trigger>
       <RadixPopover.Portal>
-        <RadixPopover.Content className={styles.panel} aria-label={label} side="top" align="end" sideOffset={8} collisionPadding={12} data-over-dialogs onOpenAutoFocus={event => { if (!byKeys.current) event.preventDefault(); }}>
+        <RadixPopover.Content className={styles.panel} aria-label={label} side="top" align={align} sideOffset={8} collisionPadding={12} data-over-dialogs onOpenAutoFocus={event => { if (!byKeys.current) event.preventDefault(); }}>
           {children}
         </RadixPopover.Content>
       </RadixPopover.Portal>

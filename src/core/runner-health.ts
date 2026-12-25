@@ -48,7 +48,7 @@ const REFUSED: Partial<Record<RunnerCause, AppWords>> = {
   'signed-out': { say: 'Claude Code is signed out, so Kage cannot work.', fix: { run: 'claude-sign-in' } },
   'token-refused': { say: "Claude refused Kage's own Claude token. Replace it in Settings, under Kage's Claude token." },
   account: { say: 'Your Claude account needs attention, such as billing or verification. Fix it at claude.ai.' },
-  model: { say: 'Kage asked for a model this account cannot use. Pick another one in Settings, then Work.' },
+  model: { say: 'Kage asked for a model this account cannot use. Pick another one in Settings, then Kage.' },
 }
 const DOCTOR_FIXES: Partial<Record<RunnerCause, string>> = { model: 'Kage asked for a model this account cannot use. Pick another one with kage config.' }
 

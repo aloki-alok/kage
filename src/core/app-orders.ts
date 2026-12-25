@@ -1,6 +1,6 @@
 export const LOOK_COLORS = ['ember', 'honey', 'green', 'teal', 'blue', 'indigo', 'violet', 'pink'] as const
 export const LOOK_ICONS = ['words', 'dm', 'channel', 'mail', 'call', 'sched', 'watch', 'bolt', 'code', 'bug', 'data', 'tool', 'rocket', 'chart', 'money', 'cart', 'work', 'people', 'book', 'idea', 'lab', 'shield', 'globe', 'home', 'plane', 'cup', 'music', 'camera', 'game', 'flag', 'star', 'heart'] as const
-export const OPEN_PAGES = ['connectors', 'you', 'kage', 'work', 'alerts', 'voice', 'look'] as const
+export const OPEN_PAGES = ['connectors', 'you', 'kage', 'alerts', 'voice'] as const
 export const APP_LOOKS = ['cards', 'chats', 'jobs', 'connectors', 'settings'] as const
 export type AppLook = (typeof APP_LOOKS)[number]
 const THEMES = ['system', 'light', 'dark'] as const

@@ -7,6 +7,14 @@ summary + .row::before, :is(.row, .fold) + :is(.row, .fold)::before { content: '
 .text { min-width: 0; display: flex; flex-direction: column; gap: var(--s-1); }
 .text b { font: 400 var(--t-chat)/20px var(--ui); overflow-wrap: anywhere; text-wrap: balance; }
 .text > span { font: 400 var(--t-body)/20px var(--ui); color: var(--text-3); overflow-wrap: anywhere; }
+.about { display: inline-flex; margin-left: 6px; vertical-align: -4px; }
+.kept { white-space: nowrap; }
+.about button { position: relative; display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--text-3); cursor: pointer; transition: color 150ms var(--ease); }
+.about button::after { content: ''; position: absolute; inset: -12px; }
+.about button:is(:active, [data-state=open]) { color: var(--text); }
+@media (hover: hover) and (pointer: fine) { .about button:hover { color: var(--text); } }
+.about button:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+.aboutText { margin: 0; padding: var(--s-1) var(--s-2); font: 400 var(--t-body)/20px var(--ui); color: var(--text-2); text-wrap: pretty; }
 .below { flex: 1 0 100%; min-width: 0; padding-left: 40px; }
 .below[data-flush=true] { padding-left: 0; }
 .row[data-tone=trouble] .text > span { color: var(--orange-text); }
@@ -16,6 +24,9 @@ summary + .row::before, :is(.row, .fold) + :is(.row, .fold)::before { content: '
 .fold > summary b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 var(--t-chat)/20px var(--ui); color: var(--text); }
 .fold > summary span { flex: none; font: 400 var(--t-sm)/16px var(--ui); color: var(--text-3); }
 .fold > summary svg { flex: none; color: var(--text-3); }
+.part { position: relative; }
+.part > h3 { margin: 0; padding: var(--s-5) var(--in-lg) var(--s-1); font: 600 var(--t-body)/20px var(--ui); color: var(--text); }
+.part::before { content: ''; position: absolute; top: 0; left: var(--in-lg); right: var(--in-lg); height: 1px; background: var(--hair); }
 .fold[open] > summary svg { transform: rotate(90deg); }
 .fold > summary:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .fold code { font: 400 var(--t-sm)/16px var(--mono); color: var(--text-3); overflow-wrap: anywhere; }
@@ -29,11 +40,10 @@ summary + .row::before, :is(.row, .fold) + :is(.row, .fold)::before { content: '
 @media (max-width: 520px) {
   .control { text-align: left; }
   .below { padding-left: 0; }
-  .row:not([data-short]) > .control:is(:has(> input), :has(> :not(button) + button)) { flex: 1 1 100%; justify-content: space-between; }
-  .row:not([data-short]) > .control > input { width: 100%; }
+  .row:not([data-short]) > .control:is(:has(> :is(input, textarea)), :has(> :not(button) + button)) { flex: 1 1 100%; justify-content: space-between; }
+  .row:not([data-short]) > .control > :is(input, textarea) { width: 100%; }
 }
-@media (max-width: 520px) { .row[data-short] > .left { flex-basis: 96px; } .row[data-short] > .control { margin-left: auto; } .row[data-short] input { width: 104px; } }
-.more { min-height: 44px; font: 400 var(--t-body)/20px var(--ui); color: var(--text-3); }
+@media (max-width: 520px) { .row[data-short] { column-gap: var(--s-1); } .row[data-short] > .left { flex-basis: 96px; } .row[data-short] > .control { margin-left: auto; } .row[data-short] input { width: 152px; } }
 .nav { width: 100%; flex-wrap: nowrap; text-align: left; color: var(--text); transition: background-color 150ms var(--ease); }
 .nav .left { flex-basis: 0; }
 .nav + .nav:has(.left > :first-child:not(.text))::before { left: calc(var(--in-lg) + 32px + var(--s-3)); }

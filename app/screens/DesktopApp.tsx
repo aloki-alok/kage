@@ -6,7 +6,6 @@ import { nextWait, rowId, waitRow } from '../hub-client/sidebar.ts';
 import { APP_GONE, SIGNED_OUT } from '../hub-client/words.ts';
 import { Body } from './AppBody.tsx';
 import { ChatScreen } from './ChatScreen.tsx';
-import { Connectors } from './Connectors.tsx';
 import { FirstRun } from './FirstRun.tsx';
 import { NewChat } from './NewChat.tsx';
 import { chatWaitsOnSetup, usePhoneNudge } from './NudgeSlot.tsx';
@@ -26,8 +25,8 @@ import { useSideLayout } from './useSideLayout.ts';
 import { startedChat, useWelcome, type Opening } from './useWelcome.ts';
 
 export function DesktopApp({ data }: { data: AppData }) {
-  const { settings, health, ready, sidebar, name, mark, orders, complete, inbox: { cards: inboxCards, notes, names }, cards, asks, waits, runner, manage, talk, retry } = data;
-  const route = useRoute(), { view, section, openSettings, openConnectors } = route;
+  const { settings, health, ready, sidebar, name, mark, orders, complete, inbox: { cards: inboxCards, notes, names }, cards, asks, waits, runner, manage, retry } = data;
+  const route = useRoute(), { view, section, openSettings } = route, openConnectors = () => openSettings('connectors');
   const layout = useSideLayout(view);
   const [paletteOpen, setPaletteOpen] = useState(false);
   usePresence();
@@ -40,7 +39,7 @@ export function DesktopApp({ data }: { data: AppData }) {
   useKeyboardNav(waits, row, open, () => setPaletteOpen(true), newChat);
   useChatOpener(sidebar, waits, target => { setWelcome('closed'); open(target); });
   useSettingsShortcut(() => openSettings());
-  useOrders(orders, { openPage: page => page === 'connectors' ? openConnectors() : openSettings(page), showList: layout.show });
+  useOrders(orders, { openPage: openSettings, showList: layout.show });
   const { talkBar, floating, onTalk, onHomeTalk } = useAppTalk(data, { visible: view === 'row' ? row : undefined, showWelcome, open, openVoice: () => openSettings('voice') });
   const ownToken = settings.view.options.some(o => o.key === 'claudeToken' && o.saved), claude = useClaude({ on: ready && !showWelcome, ownToken });
   const claudeMissing = runner.state === 'ready' ? undefined : claude;
@@ -56,8 +55,7 @@ export function DesktopApp({ data }: { data: AppData }) {
   const hubOffline = health?.kind === 'signed-out' ? SIGNED_OUT : health?.kind === 'closed' ? APP_GONE : undefined;
   const screen = () => {
     if (showWelcome) return <FirstRun initial={welcome === 'preview' ? undefined : settings.view} ownToken={ownToken} preview={welcome === 'preview'} review={welcome === 'review'} onDone={closeWelcome} />;
-    if (ready && view === 'connectors') return <Connectors side={side} talkBar={talkBar} settings={settings} />;
-    if (ready && view === 'settings') return <Settings onConnectors={openConnectors} section={section} onSection={openSettings} talkUsed={talk.view?.used} side={side} talkBar={talkBar} settings={settings} runner={runner} checking={data.checking} onCheck={data.check} onWelcome={setWelcome} />;
+    if (ready && view === 'settings') return <Settings section={section} onSection={openSettings} side={side} talkBar={talkBar} settings={settings} runner={runner} checking={data.checking} onCheck={data.check} onWelcome={setWelcome} />;
     if (row && sidebar) return <ChatScreen list={layout} name={name} mark={mark} claude={claudeMissing} onStarted={retry} side={side} manage={manage} row={row} sidebar={sidebar} asks={asks} cards={cards} notes={notes ?? []} names={names} onOpen={open} onConnectors={openConnectors} runnerFix={runnerFix} hubOffline={hubOffline} talkBar={talkBar} onTalk={onTalk} onLeft={() => open(sidebar.pinned)} />;
     return <Shell side={side} composer={talkBar}><Body health={health} trouble={data.trouble} checking={data.checking} onRetry={retry} /></Shell>;
   };

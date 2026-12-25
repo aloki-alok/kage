@@ -1,12 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Permission } from '../../src/core/app-contract.ts';
 import { Button } from '../design/Button.tsx';
-import { FoldRow, FormGroup, FormRow, MoreRow } from '../design/Form.tsx';
+import { FoldRow, FormGroup, FormRow } from '../design/Form.tsx';
 import { act } from '../hub-client/chat.ts';
 import { askerName, fetchPeople } from '../hub-client/details.ts';
 import { fetchPermissions, shortGrant, type Permissions } from '../hub-client/permissions.ts';
-
-const SHOWN = 5;
 
 function day(at: number) {
   const then = new Date(at);
@@ -36,9 +34,8 @@ function usePermissions() {
   return { list, read, names, removing, problem, remove, load };
 }
 
-export function PermissionsGroup() {
+export function PermissionsGroup({ children }: { children: ReactNode }) {
   const { list, read, names, removing, problem, remove, load } = usePermissions();
-  const [all, setAll] = useState(false);
   const rows = read?.kind === 'rows' ? read.rows : [];
   const given = rows.filter(r => !r.config), filed = rows.filter(r => r.config);
   const line = (row: Permission) => {
@@ -52,13 +49,15 @@ export function PermissionsGroup() {
     );
   };
   return (
-    <FormGroup title="Always allowed" note={problem} groupRef={list}>
-      {!read && <FormRow label="Loading…" />}
-      {read?.kind === 'failed' && <FormRow label={read.why}><Button size="small" onClick={() => void load()}>Try again</Button></FormRow>}
-      {read?.kind === 'rows' && !rows.length && <FormRow label="Nothing yet" />}
-      {(all ? given : given.slice(0, SHOWN)).map(line)}
-      {!all && given.length > SHOWN && <MoreRow label={`Show all ${given.length}`} onSelect={() => setAll(true)} />}
-      {filed.length > 0 && <FoldRow label={`${filed.length} set in files`}>{filed.map(line)}</FoldRow>}
+    <FormGroup title="Safety" note={problem} groupRef={list}>
+      {children}
+      <FoldRow label="Always allowed" aside={read?.kind === 'rows' ? rows.length || 'Nothing yet' : undefined}>
+        {!read && <FormRow label="Loading…" />}
+        {read?.kind === 'failed' && <FormRow label={read.why}><Button size="small" onClick={() => void load()}>Try again</Button></FormRow>}
+        {read?.kind === 'rows' && !rows.length && <FormRow label="Nothing yet" />}
+        {given.map(line)}
+        {filed.length > 0 && <FoldRow label="Set in files" aside={filed.length}>{filed.map(line)}</FoldRow>}
+      </FoldRow>
     </FormGroup>
   );
 }

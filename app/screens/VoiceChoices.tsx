@@ -16,7 +16,10 @@ export type ChangeTalk = (patch: SettingsPatch, next: Partial<TalkSettings>) => 
 export const talkChanger = (change: SettingsState['change']): ChangeTalk => (patch, next) => void change(patch, v => ({ ...v, talk: { ...v.talk, ...next } }));
 
 const NAMES: Record<TalkVoice, string> = { mac: 'Mac', aiden: 'Aiden', ryan: 'Ryan', eric: 'Eric', dylan: 'Dylan', uncle_fu: 'Uncle Fu', vivian: 'Vivian', serena: 'Serena', sohee: 'Sohee', ono_anna: 'Ono Anna' };
-const VOICES = TALK_VOICES.map(value => ({ value, label: NAMES[value] }));
+const SOUND: Record<Exclude<TalkVoice, 'mac'>, string> = { aiden: 'Sunny American man', ryan: 'Lively man with rhythm, English', eric: 'Lively man from Chengdu', dylan: 'Young man from Beijing', uncle_fu: 'Seasoned, mellow Chinese man', vivian: 'Bright young Chinese woman', serena: 'Warm, gentle Chinese woman', sohee: 'Warm Korean woman', ono_anna: 'Playful Japanese woman' };
+const madeOn = (host: string) => host ? `made on ${host}` : 'needs a voice computer';
+const fromOf = (voice: TalkVoice, host: string) => voice === 'mac' ? `Apple's built-in voice, made on ${there('this Mac')}.` : `${SOUND[voice]}. Qwen3-TTS by Alibaba, ${madeOn(host)}.`;
+const voicesOn = (host: string) => TALK_VOICES.map(value => ({ value, label: NAMES[value], from: fromOf(value, host) }));
 const LANGUAGES = [
   ['', `Same as ${there('this Mac')}`], ['en_IN', 'English (India)'], ['en_US', 'English (US)'], ['en_GB', 'English (UK)'], ['hi_IN', 'Hindi'], ['es_ES', 'Spanish'], ['fr_FR', 'French'], ['de_DE', 'German'], ['it_IT', 'Italian'], ['pt_BR', 'Portuguese'], ['ja_JP', 'Japanese'], ['ko_KR', 'Korean'], ['zh_CN', 'Chinese'],
 ].map(([value, label]) => ({ value: value!, label: label! }));
@@ -32,7 +35,7 @@ export function VoiceChoice({ talk, change }: Choice) {
   };
   return (
     <>
-      <VoicePicker voices={VOICES} value={talk.voice} heard={heard.trouble ? undefined : heard.voice} playing={heard.playing === true} onHear={v => void playSample(v, () => voiceSample(v))} onChange={pick} />
+      <VoicePicker voices={voicesOn(talk.host)} value={talk.voice} heard={heard.trouble ? undefined : heard.voice} playing={heard.playing === true} onHear={v => void playSample(v, () => voiceSample(v))} onChange={pick} />
       {refused && !talk.host && <span role="alert">{NAMES[refused]} needs a voice computer. Add one on your computer, in Settings, Voice.</span>}
       {heard.trouble && <span role="alert">{heard.trouble}</span>}
     </>

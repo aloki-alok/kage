@@ -8,7 +8,7 @@ import { endTalk, markTalk } from '../hub-client/talk.ts';
 import { talkTurns } from './talk-turns.ts';
 import { liveAt } from './talk-live.ts';
 
-export type TalkView = { phase: TalkPhase; muted: boolean; since?: number; lines: TalkWords[]; note?: string; trouble?: string; used?: number; live?: number };
+export type TalkView = { phase: TalkPhase; muted: boolean; since?: number; lines: TalkWords[]; note?: string; trouble?: string; live?: number };
 type Show = (view: TalkView | undefined, why?: string) => void;
 
 const LOOK_MS = 120;

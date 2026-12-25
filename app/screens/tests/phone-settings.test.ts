@@ -2,15 +2,15 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readSettings } from '../../hub-client/settings.ts';
 import { computerRows, phoneSections, setOnComputer } from '../phone-settings.ts';
-import { isSection } from '../settings-sections.ts';
+import { SECTIONS } from '../settings-sections.ts';
 
 const view = readSettings({ owner: { name: 'Sam', channel: 'app' }, kage: { name: 'kage' }, talk: { on: true } })
 const values = Object.fromEntries(computerRows(view, { state: 'Working', trouble: false }).map(r => [r.label, r.value]));
 
-test('a phone changes its alerts, voice and look, and nothing else', () => {
-  assert.deepEqual(phoneSections(true).map(s => s.id), ['alerts', 'voice', 'look']);
-  assert.deepEqual(phoneSections(false).map(s => s.id), ['alerts', 'look']);
-  assert.deepEqual(['you', 'kage', 'work', 'alerts', 'voice', 'look'].filter(id => isSection(id) && setOnComputer(id)), ['you', 'kage', 'work']);
+test('a phone changes its theme, alerts, voice and connectors, and nothing else', () => {
+  assert.deepEqual(phoneSections(true).map(s => s.id), ['you', 'alerts', 'voice', 'connectors']);
+  assert.deepEqual(phoneSections(false).map(s => s.id), ['you', 'alerts', 'connectors']);
+  assert.deepEqual(SECTIONS.map(s => s.id).filter(setOnComputer), ['kage', 'phone']);
 });
 
 const labels = (body: unknown) => computerRows(readSettings(body), { state: 'Working', trouble: false }).map(r => r.label)

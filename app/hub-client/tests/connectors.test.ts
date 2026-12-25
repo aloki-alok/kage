@@ -88,8 +88,10 @@ test('a way people reach kage says whether messages arrive and where Kage answer
   assert.equal(connectorNote('sms', 'unset'), 'Messages do not arrive yet. Kage will answer by text.')
   assert.equal(connectorNote('voice', 'off'), 'Calls do not arrive. Kage would answer out loud.')
   assert.equal(connectorNote('google', 'on'), 'Reads mail and calendar. Never sends.')
+  assert.equal(connectorNote('jev', 'on'), 'Checks if posts from agents you listed need a reply.')
+  assert.equal(connectorNote('meeting', 'on'), 'Writes notes from your meeting transcripts.')
   assert.equal(connectorNote('browser', 'on'), 'Reads the pages you allow. Every click needs your yes.')
-  assert.equal(connectorNote('jev', 'on'), undefined)
+  assert.equal(connectorNote('something-new', 'on'), undefined)
 })
 
 test('a tool that is on says Signed in or Allowed, and a way people reach kage keeps On', () => {

@@ -4,8 +4,10 @@ import { useState } from 'react';
 import { TALK_DEFAULTS } from '../../src/core/app-contract.ts';
 import { Button } from '../design/Button.tsx';
 import { FoldRow, FormGroup, FormRow, InfoRow } from '../design/Form.tsx';
+import { Select } from '../design/Select.tsx';
 import { Switch } from '../design/Switch.tsx';
 import { TextField } from '../design/TextField.tsx';
+import { keepWarmChoices, modelChoices } from '../hub-client/options.ts';
 import type { SettingsPatch, SettingsView } from '../hub-client/settings.ts';
 import { checkVoiceHost } from '../hub-client/talk.ts';
 import { cue, setCues } from '../host/cues.ts';
@@ -39,25 +41,23 @@ function VoiceComputer({ view: { talk }, change }: Props) {
     if (next) run(next);
   };
   const checking = check !== undefined && check.ready === undefined;
-  const status = !check ? undefined : checking ? `Checking ${check.host}` : check.ready ? `${check.host} is ready.` : check.why;
+  const status = !check ? undefined : checking ? `Checking ${check.host}` : check.ready ? `${check.host} is on and has the voices` : check.why;
   return (
-    <FormRow label="Voice computer" tone={check?.ready === false ? 'trouble' : undefined} description={<span role="status">{status ?? 'SSH name, needs NVIDIA'}</span>}>
+    <FormRow label="Voice computer" tone={check?.ready === false ? 'trouble' : undefined} info={`Makes the natural voices, such as Ryan. It needs an NVIDIA graphics card, and ${there('this Mac')} must reach it over SSH. Check tests that Kage can reach it and that the voices are there. When it is off, the Mac speaks instead.`} description={status && <span role="status">{status}</span>}>
       <TextField label="Voice computer" placeholder="my-pc" value={typed ?? talk.host} maxLength={100} autoCapitalize="none" autoCorrect="off" spellCheck={false} onChange={e => setTyped(e.target.value)} onBlur={save} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
       {talk.host && <Button size="small" disabled={checking} onClick={() => run(talk.host)}>Check</Button>}
     </FormRow>
   );
 }
 
-type Extra = { label: string; field: 'folder' | 'model' | 'perHour' | 'keepWarm'; save: (text: string) => SettingsPatch; unit?: string };
+type Extra = { label: string; field: 'folder' | 'perHour'; save: (text: string) => SettingsPatch; unit?: string; info: string };
 const EXTRAS: readonly Extra[] = [
-  { label: 'Voice folder', field: 'folder', save: v => ({ talkFolder: v }) },
-  { label: 'Talking model', field: 'model', save: v => ({ talkModel: v }) },
-  { label: 'Hourly limit', field: 'perHour', save: v => ({ talkPerHour: Number(v) }), unit: 'turns' },
-  { label: 'Keep voice ready', field: 'keepWarm', save: v => ({ talkKeepWarm: Number(v) }), unit: 'min' },
+  { label: 'Voice folder', field: 'folder', save: v => ({ talkFolder: v }), info: 'The folder on the voice computer that holds the voices.' },
+  { label: 'Hourly limit', field: 'perHour', save: v => ({ talkPerHour: Number(v) }), unit: 'turns', info: 'The most replies Kage gives in one hour of talking. Each reply uses Claude, so this stops a forgotten call or a TV from using a lot. Raise it if you reach it.' },
 ];
 
 function ExtraRow({ extra, talk, change }: { extra: Extra; talk: TalkSettings; change: ChangeTalk }) {
-  const { field, label, unit } = extra, numeric = Boolean(unit), [typed, setTyped] = useState<string>();
+  const { field, label, unit, info } = extra, numeric = Boolean(unit), [typed, setTyped] = useState<string>();
   const save = () => {
     const next = typed?.trim();
     setTyped(undefined);
@@ -66,9 +66,24 @@ function ExtraRow({ extra, talk, change }: { extra: Extra; talk: TalkSettings; c
     change(extra.save(next), { [field]: numeric ? Number(next) : next || TALK_DEFAULTS[field] });
   };
   return (
-    <FormRow label={label} short={numeric}>
-      <TextField label={unit ? `${label}, ${unit}` : label} placeholder={String(TALK_DEFAULTS[field])} value={typed ?? String(talk[field])} maxLength={200} inputMode={numeric ? 'numeric' : 'text'} autoCapitalize="none" autoCorrect="off" spellCheck={false} onChange={e => setTyped(e.target.value)} onBlur={save} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
-      {unit && <span aria-hidden="true">{unit}</span>}
+    <FormRow label={label} short={numeric} info={info}>
+      <TextField label={label} unit={unit} placeholder={String(TALK_DEFAULTS[field])} value={typed ?? String(talk[field])} maxLength={200} inputMode={numeric ? 'numeric' : 'text'} autoCapitalize="none" autoCorrect="off" spellCheck={false} onChange={e => setTyped(e.target.value)} onBlur={save} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
+    </FormRow>
+  );
+}
+
+function ModelRow({ talk, change }: { talk: TalkSettings; change: ChangeTalk }) {
+  return (
+    <FormRow short label="Talking model" info="The model that answers you in a call: Claude, by Anthropic. Sonnet is the usual one.">
+      <Select label="Talking model" options={modelChoices(talk.model)} value={talk.model} onChange={model => change({ talkModel: model }, { model })} />
+    </FormRow>
+  );
+}
+
+function KeepReadyRow({ talk, change }: { talk: TalkSettings; change: ChangeTalk }) {
+  return (
+    <FormRow short label="Keep voice ready" info="How long the voice stays loaded after a call, so the next call starts faster. After that, the voice computer frees its graphics card.">
+      <Select label="Keep voice ready" options={keepWarmChoices(talk.keepWarm)} value={String(talk.keepWarm)} onChange={min => change({ talkKeepWarm: Number(min) }, { keepWarm: Number(min) })} />
     </FormRow>
   );
 }
@@ -81,26 +96,27 @@ function SoundEffects() {
 
 const mac = onMac(navigator);
 
-export function VoiceGroup({ view, change, used }: Props & { used?: number | undefined }) {
+export function VoiceGroup({ view, change }: Props) {
   const { talk } = view, set = talkChanger(change);
   return (
     <FormGroup>
-      {!throughDoor && <FormRow label="Talk out loud" description={`Transcribed on ${there('this Mac')}`}>
+      {!throughDoor && <FormRow label="Talk out loud" info={`Your speech is turned into text on ${there('this Mac')}. Only the text goes to Claude.`}>
         <Switch label="Talk out loud" checked={talk.on} onChange={on => set({ talkOn: on }, { on })} />
       </FormRow>}
       {talk.on && <>
+        <FormRow label="Voice" info="Mac is Apple's built-in voice. All the others are Qwen3-TTS, a free voice model by Alibaba's Qwen team. They are made on your voice computer, so what Kage says is not sent to a voice company." description={!talk.host && 'Others need a voice computer'} flush below={<VoiceChoice talk={talk} change={set} />} />
+        {!throughDoor && <VoiceComputer view={view} change={change} />}
         <FormRow label="Speaking speed"><PaceChoice /></FormRow>
-        <FormRow label="Voice" description={!talk.host && 'Others need a voice computer'} flush below={<VoiceChoice talk={talk} change={set} />} />
         <FormRow short label="Language" description={talk.language === 'hi_IN' && 'Hindi uses the Mac voice'}><LanguageChoice talk={talk} change={set} /></FormRow>
         <FoldRow label="More options">
           <FormRow label="Sound effects"><SoundEffects /></FormRow>
           {!throughDoor && <>
-            <VoiceComputer view={view} change={change} />
+            <ModelRow talk={talk} change={set} />
+            <KeepReadyRow talk={talk} change={set} />
             {EXTRAS.map(extra => <ExtraRow key={extra.field} extra={extra} talk={talk} change={set} />)}
             <InfoRow label="Mute shortcut" value={talkKeyLabel('mute', mac)} />
             <InfoRow label="Hang up shortcut" value={talkKeyLabel('hangup', mac)} />
           </>}
-          {used !== undefined && <InfoRow label="Tokens this talk" value={used.toLocaleString('en-US')} />}
         </FoldRow>
       </>}
     </FormGroup>

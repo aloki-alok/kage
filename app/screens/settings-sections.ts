@@ -1,13 +1,19 @@
 export const SECTIONS = [
-  { id: 'you', label: 'You', icon: 'people' },
+  { id: 'you', label: 'General', icon: 'people' },
   { id: 'kage', label: 'Kage', icon: 'gear' },
-  { id: 'work', label: 'Work', icon: 'work' },
-  { id: 'alerts', label: 'Alerts', icon: 'needs' },
+  { id: 'alerts', label: 'Alerts', icon: 'bell' },
   { id: 'voice', label: 'Voice', icon: 'mic' },
   { id: 'phone', label: 'Phone', icon: 'phone' },
-  { id: 'look', label: 'Look', icon: 'palette' },
+  { id: 'connectors', label: 'Connectors', icon: 'plug' },
 ] as const;
 
 export type Section = (typeof SECTIONS)[number]['id'];
+export type SettingsPlace = { at: 'settings'; section: Section };
 
-export const isSection = (value: unknown): value is Section => SECTIONS.some(s => s.id === value);
+const MOVED: ReadonlyMap<unknown, Section> = new Map([['work', 'kage'], ['look', 'you']]);
+
+export function settingsPlace(saved: Record<string, unknown>): SettingsPlace | undefined {
+  if (saved.at === 'connectors') return { at: 'settings', section: 'connectors' };
+  const section = MOVED.get(saved.section) ?? SECTIONS.find(s => s.id === saved.section)?.id;
+  return saved.at === 'settings' && section ? { at: 'settings', section } : undefined;
+}

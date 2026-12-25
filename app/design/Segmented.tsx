@@ -34,7 +34,7 @@ export function Segmented<T extends string>({ label, options, value, onChange, d
     <div ref={group} role="radiogroup" aria-label={label} className={styles.seg} onKeyDown={move}>
       <span ref={thumb} className={styles.thumb} style={{ left: 0 }} data-instant="" aria-hidden />
       {options.map(o => (
-        <button key={o.value} type="button" role="radio" data-value={o.value} aria-checked={o.value === value} tabIndex={o.value === value ? 0 : -1} className={styles.option} disabled={disabled} onClick={() => onChange(o.value)}>{o.label}</button>
+        <button key={o.value} type="button" role="radio" data-value={o.value} aria-checked={o.value === value} tabIndex={o.value === value ? 0 : -1} className={styles.option} disabled={disabled} onClick={() => { if (o.value !== value) onChange(o.value); }}>{o.label}</button>
       ))}
     </div>
   );
