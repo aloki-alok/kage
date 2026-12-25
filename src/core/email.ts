@@ -14,6 +14,7 @@ export type InboundMail = {
   subject: string
   text: string
   attachments?: string[]
+  autoSubmitted?: string
 }
 
 export type MailConfig = {
@@ -56,6 +57,7 @@ function listedSender(m: InboundMail, c: MailConfig): { sender: 'owner' | 'teamm
   for (const v of ['spam', 'virus', 'dmarc'] as const) {
     if (m.verdicts[v] !== 'PASS') return { drop: `${v} verdict ${m.verdicts[v]}` }
   }
+  if (m.autoSubmitted && lower(m.autoSubmitted.split(';')[0]!) !== 'no') return { drop: 'a machine sent it' }
   const from = lower(m.from)
   if (from === lower(c.owner)) return { sender: 'owner' }
   return c.teammates.map(lower).includes(from) ? { sender: 'teammate' } : { drop: 'the sender is not listed' }
@@ -170,6 +172,7 @@ export function composeReply(r: {
     `Subject: ${encoded(/^re:/i.test(subject) ? subject : `Re: ${subject}`)}`,
     `In-Reply-To: ${clean(r.inReplyTo)}`,
     r.references.length ? folded('References:', r.references.map(clean)) : '',
+    'Auto-Submitted: auto-replied',
     'MIME-Version: 1.0',
     'Content-Type: text/plain; charset=UTF-8',
     'Content-Transfer-Encoding: base64',

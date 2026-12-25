@@ -155,6 +155,10 @@ describe('replies', () => {
     assert.match(raw, /\r\n\r\n/)
     assert.match(Buffer.from(raw.split('\r\n\r\n')[1]!, 'base64').toString(), /Line 2 é/)
   })
+  test('a reply says that a machine sent it, so no auto-reply answers it', () => {
+    const raw = composeReply({ from: 'K <k@k>', to: ['a@b'], cc: [], subject: 'x', inReplyTo: '<b@g>', references: [], text: 'y', name: 'K' })
+    assert.match(raw.split('\r\n\r\n')[0]!, /^Auto-Submitted: auto-replied$/m)
+  })
   test('a header value cannot inject another header', () => {
     const raw = composeReply({ from: 'K <k@k>', to: ['a@b'], cc: [], subject: 'x\r\nBcc: evil@x.com', inReplyTo: '<b@g>', references: [], text: 'y', name: 'K' })
     assert.doesNotMatch(raw, /^Bcc:/m)

@@ -113,6 +113,7 @@ async function readMail({ s3, o }: Mailbox, n: Received): Promise<InboundMail> {
     references: list(p.references),
     subject: p.subject ?? '',
     text: p.text ?? '',
+    ...p.headers.has('auto-submitted') && { autoSubmitted: String(p.headers.get('auto-submitted')) },
     ...p.attachments.length && { attachments: p.attachments.map(a => a.filename ?? a.contentType) },
   }
   if (signatureUnread(mail, o.cfg)) throw new SignatureUnread(mail)

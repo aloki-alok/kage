@@ -149,6 +149,15 @@ test('a mail with no attachment says nothing about one', async () => {
   assert.doesNotMatch(m.delivered[0]!.content, /ttachment/)
 })
 
+test('a mail a machine sent by itself starts nothing and tells nobody, and one marked as sent by a person runs', async () => {
+  dnsAnswers()
+  const auto = (id: string, value: string, text?: string) => signed(mailFrom(OWNER, { id, headers: `Auto-Submitted: ${value}\r\n`, ...text && { text } }))
+  const m = mailbox({ messages: [received(await auto('a1', 'auto-replied')), received(await auto('a2', 'Auto-Generated; owner-email="x@example.com"', 'I am away')), received(await auto('a3', 'No'))] })
+  await waited()
+  assert.equal(m.delivered.length, 1)
+  assert.deepEqual([m.taken.at(-1), m.told], ['mail:<a3@example.com>', []])
+})
+
 test('an unsigned mail is recorded once and dropped, and every queue message is deleted, even one that is not a mail', async () => {
   const m = mailbox({ messages: [received(unsigned), received(unsigned), JSON.stringify({ notificationType: 'Bounce' }), 'not json'] })
   await settle()
