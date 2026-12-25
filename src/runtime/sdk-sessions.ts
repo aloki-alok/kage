@@ -9,7 +9,7 @@ import { ownerOnlyTool } from '../core/guards.ts'
 import { allAskedBy, lowest, lowestSender, OWNER_MID_TURN, senderOf, type Sender } from '../core/gate.ts'
 import { certFileEnv, protectConfig } from './path-guards.ts'
 import { grantServers, laneOptions, shellGrant } from '../core/kagelets/kagelet.ts'
-import { ask, canUse, denyAll, preToolUse } from './sdk-permissions.ts'
+import { keepOwn, ownOf, ask, canUse, denyAll, preToolUse } from './sdk-permissions.ts'
 import { follow, tellCut, tellEnded, type Live } from './sdk-stream.ts'
 import type { Cut } from '../core/unfinished.ts'
 import type { RunnerCause } from '../core/runner-health.ts'
@@ -37,6 +37,7 @@ export type Session = {
   id: string
   kage: Kage
   sender?: Sender
+  folders?: Set<string>; past?: Set<string>
   turn: { task: Task; mid: boolean; uuid: string; read?: boolean; waits?: boolean }[]
   state: 'idle' | 'running' | 'requires_action'
   last: number; beat: number; tools: Set<string>; compacting?: boolean; limitUntil?: number
@@ -50,7 +51,7 @@ export type SdkOptions = {
   sdk: Sdk
   hub: () => Dispatcher<ToSession>
   tools: (key: string, send: (m: ChannelReply) => void, approve: (tool: string, description: string, input: Record<string, unknown>) => Promise<boolean>, turn: () => Task[]) => Kage
-  hasTranscript: (id: string) => boolean
+  hasTranscript: (id: string) => boolean; project?: string
   trustedNow?: (person: string) => boolean
   toHub: (key: string, m: ChannelReply) => void
   options: Options
@@ -118,7 +119,7 @@ function queryOptions(h: Hub, key: string, s: Session, full: boolean, resumed: b
   const budget = o.budgetOf?.(key)
   const grant = o.grantOf?.(key)
   const owners = !full && !s.connectors ? o.lean?.() : undefined
-  const walled = protectConfig(o.envFile, o.codeDir, undefined, shellGrant(grant) ? 'kagelet' : o.sandbox?.(s.ownerThread) === true)
+  const walled = protectConfig(o.envFile, o.codeDir, undefined, shellGrant(grant) ? 'kagelet' : o.sandbox?.(s.ownerThread) === true, s.ownerThread ? undefined : { ...ownOf(key, s), project: o.project })
   const ssmToken = grant ? undefined : o.ssm?.issue(key, s.ownerThread)
   const keysToken = grant ? undefined : o.keys?.issue(key, s.ownerThread)
   const read = s.ownerThread && !grant && o.readToken ? { KAGE_READ_TOKEN: o.readToken } : {}
@@ -153,6 +154,7 @@ function sendTo({ o }: Hub, live: Live) {
     const reopen = s.ownerTools && !full && s.state === 'idle' && (live.sawState ? !live.unseen : !s.turn.length)
     if (reopen && s.turn.length) { const over = s.turn.splice(0).map(x => x.task); o.onTurn?.(key, over, undefined, true); tellEnded(o, over) }
     const uuid = randomUUID(); s.turn.push({ task: m, mid: s.state !== 'idle', uuid })
+    keepOwn(s, m)
     s.kage.onTask(m)
     s.state = 'running'; s.last = Date.now()
     if (reopen || s.carry.length) { s.carry.push(userMessage(shown, uuid)); live.q.close() } else { live.inbox.push(userMessage(shown, uuid)); live.unseen = true }
@@ -198,6 +200,7 @@ export function sdkSessions(o: SdkOptions) {
         kage: o.tools(key, m => o.toHub(key, m), (tool, description, input) => ask(h, key, s, tool, description, input, new AbortController().signal).then(r => r.behavior === 'allow'), () => s.turn.map(x => x.task)),
       }
       Object.assign(s, { id, stopped: false })
+      if (first?.type === 'task') keepOwn(s, first)
       try { openOrReport(h, key, s) } catch (e) { sessions.delete(key); throw e }
       sessions.set(key, s)
       o.onStart?.()

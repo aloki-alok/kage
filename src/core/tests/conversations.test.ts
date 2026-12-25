@@ -1,6 +1,6 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { isSlackThreadKey, isJobLane, jobLane, modelFor, matchThreads, threadOfJobLane, parseSessionKey, placeFor, sessionKey, slackConversation, slackLinkKey, type Conversation } from '../conversations.ts'
+import { ownFolders, isSlackThreadKey, isJobLane, jobLane, modelFor, matchThreads, threadOfJobLane, parseSessionKey, placeFor, sessionKey, slackConversation, slackLinkKey, type Conversation } from '../conversations.ts'
 
 const DM = 'DBOT00001'
 
@@ -154,4 +154,11 @@ test('a job lane runs on its own schedule\'s model first, then harness.jobModel'
 test('only a plain Slack thread key counts as a Slack thread, not a lane, another agent, the main DM or another connector', () => {
   assert.equal(isSlackThreadKey('D0TEST1:3.3'), true)
   for (const k of ['D0TEST1:3.3#side-job-x', 'ag/D0TEST1:3.3', 'dm', 'wa:9', 'mac:m1', 'nope']) assert.equal(isSlackThreadKey(k), false, k)
+})
+
+test('a thread knows the names its saved files folder may have, off Slack too', () => {
+  assert.deepEqual(ownFolders('C1:5.5#side-job-ab'), ['C1_5.5'])
+  assert.ok(ownFolders('gh:acme/app/7').includes('github_gh_acme_app_7'))
+  assert.ok(ownFolders('wa:919@c.us').includes('whatsapp_919_c.us'))
+  assert.ok(ownFolders('mail:<r@x>').includes('email_mail__r_x_'))
 })

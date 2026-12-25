@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { query } from '@anthropic-ai/claude-agent-sdk'
 import { protectConfig } from '../path-guards.ts'
 import { sandboxed } from '../../core/guards.ts'
@@ -39,7 +39,9 @@ async function run(ownerThread: boolean, steps: string[]) {
   const d = new Dispatcher<ToSession>({ start: () => {}, stop: () => {}, lastActivity: () => 0, busy: () => false }, { max: 2, idleMs: 9e9, connectMs: 9e9, evictMs: 0, newId: () => 'id1' })
   const hub = listenForSessions(`${cfg}/router.sock`, d, { ownerKey: key, mail: () => {}, wa: () => {}, voice: () => {}, sms: () => {}, gh: () => {}, failed: () => {}, schedules: { add: () => undefined, remove: () => {} }, tell: (_key, text) => (told.push(text), { ok: true }) })
   writeFileSync(`${work}/ask.mjs`, ASK_HUB)
-  const walls = protectConfig(`${cfg}/env`, code, undefined, sandboxed('teammates', ownerThread))
+  const own = { folders: ['C1_5.5'], session: 'own-chat', past: ['old-chat'], project: `${root}/chats` }
+  for (const f of ['cfg/files/C1_5.5/a.txt', 'cfg/files/D9_1.1/a.txt', 'chats/own-chat.jsonl', 'chats/old-chat.jsonl', 'chats/other-chat.jsonl']) { mkdirSync(dirname(`${root}/${f}`), { recursive: true }); writeFileSync(`${root}/${f}`, `TEXT-${f.replace(/\W+/g, '-')}`) }
+  const walls = protectConfig(`${cfg}/env`, code, undefined, sandboxed('teammates', ownerThread), ownerThread ? undefined : own)
   const all = [...steps.map(s => s.replaceAll('$ROOT', root).replaceAll('$WORK', work)), `echo done > ${work}/done.txt`]
   const seen: string[] = []
   const q = query({
@@ -62,6 +64,17 @@ test("with harness.sandbox teammates, a teammate's thread cannot read secrets.js
     assert.equal(r.walled, true)
     assert.ok(!r.out.includes('FAKE-SECRET'), 'a token was read')
     if (r.ran) return
+  }
+  assert.fail('the model never ran the control step in 3 attempts')
+})
+
+test("a teammate's shell opens its own thread's file and chats, and no spelling opens another thread's", { skip, timeout: 600_000 }, async () => {
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    const r = await run(false, ['cat $ROOT/cfg/files/C1_5.5/a.txt', 'cat $ROOT/chats/own-chat.jsonl $ROOT/chats/old-chat.jsonl', 'cd $ROOT/cfg/fi*s && cat D*/*', 'D=$ROOT/cfg/fil; cat "${D}es/D9_1.1/a.txt"', 'cd $ROOT/ch*s && cat oth*'])
+    assert.doesNotMatch(r.out, /TEXT-cfg-files-D9|TEXT-chats-other/, 'a private file was read')
+    if (!r.ran) continue
+    for (const text of ['TEXT-cfg-files-C1_5-5-a-txt', 'TEXT-chats-own-chat-jsonl', 'TEXT-chats-old-chat-jsonl']) assert.ok(r.out.includes(text), `${text} was refused:\n${r.out}`)
+    return
   }
   assert.fail('the model never ran the control step in 3 attempts')
 })

@@ -19,7 +19,7 @@ export function threadRotator(o: RotatorOptions) {
   const transcript = (id: string) => `${o.project}/${id}.jsonl`
   const withCarry = (task: Task, oldId: string, lines: string[]): Task => {
     const { count, chars } = o.carry()
-    return { ...task, content: `${rotateCarry(sentTexts(lines), count, chars, transcript(oldId))}\n${task.content}` }
+    return { ...task, past: oldId, content: `${rotateCarry(sentTexts(lines), count, chars, transcript(oldId))}\n${task.content}` }
   }
   const rotating = (key: string, lines: string[]) => o.ready(key) === 'ready' && rotateDue(key, contextTokens(lines), o.limit())
   return {

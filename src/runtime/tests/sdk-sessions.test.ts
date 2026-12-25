@@ -1739,6 +1739,16 @@ describe('Kage sessions on the Agent SDK', () => {
     const asked = await lane.canUseTool('Bash', { command: 'git push --force' }, { signal: signal() })
     assert.equal(asked.behavior, 'deny')
   })
+  test("a teammate's task reads its own thread's files, also after the turn, and nobody else's", async () => {
+    const t = setup()
+    t.d.task('C1:5.5', t.task({ fromOwner: false }), 0)
+    await tick()
+    const read = async (file_path: string) => (await t.sdk.runs[0]!.options.hooks.PreToolUse[0].hooks[0]({ hook_event_name: 'PreToolUse', tool_name: 'Read', tool_input: { file_path } }, undefined, { signal: signal() })).hookSpecificOutput?.permissionDecision
+    assert.equal(await read('/cfg/files/C1_5.5/a.pdf'), undefined)
+    assert.equal(await read('/cfg/files/D9_1.1/a.pdf'), 'deny')
+    const walls = t.sdk.runs[0]!.options.settings.sandbox?.filesystem
+    if (walls) assert.ok(walls.denyRead.includes('/cfg/files') && walls.allowRead.includes('/cfg/files/C1_5.5'))
+  })
   test('a held step that can never be kept as a rule does not offer the owner to reply always', async () => {
     const key = 'C1:5.5#side-kagelet-ops'
     const t = setup({ grants: { [key]: ['all'] }, deferred: true })
