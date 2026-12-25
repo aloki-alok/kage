@@ -13,8 +13,9 @@ function setup() {
     made.push(one)
     if (!pick.host) one.ready()
   }))
-  const hear = async (pick: VoicePick) => { let heard = ''; for await (const c of all.speak('hi', quiet, pick)) heard += c.toString(); return heard }
-  return { all, made, hear, hosts: () => made.filter(m => m.pick.host) }
+  const spoke: string[] = []
+  const hear = async (pick: VoicePick) => { let heard = ''; for await (const c of all.speak('hi', quiet, pick, by => { spoke.push(by) })) heard += c.toString(); return heard }
+  return { all, made, spoke, hear, hosts: () => made.filter(m => m.pick.host) }
 }
 
 test('while a newly picked computer wakes, the Mac speaks, and the computer takes over when it is ready', async () => {
@@ -80,4 +81,15 @@ test('a sentence the voice computer fails to start is spoken by the Mac', async 
   await first
   s.hosts()[0]!.broken = true
   assert.equal(await s.hear(far), 'mac')
+})
+
+test('it tells which voice really spoke, also when the Mac had to step in', async () => {
+  const s = setup()
+  await s.hear(far)
+  s.hosts()[0]!.ready()
+  await s.all.wake(far)
+  await s.hear(far)
+  s.hosts()[0]!.broken = true
+  await s.hear(far)
+  assert.deepEqual(s.spoke, ['mac', 'aiden on box', 'mac'])
 })

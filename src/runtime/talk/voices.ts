@@ -21,15 +21,16 @@ export function voices(room: string, quit: () => AbortSignal, wakeOne: (pick: Vo
     return made.is
   }
 
-  async function* speak(text: string, signal: AbortSignal, pick: VoicePick) {
+  async function* speak(text: string, signal: AbortSignal, pick: VoicePick, spokenBy: (voice: string) => void = unheard) {
     const had = at(pick), ready = had?.name === nameOf(pick) && had.ready?.alive() ? had.ready : undefined
     if (!ready) wake(pick).catch(unheard)
     let begun = false
     try {
-      for await (const pcm of (ready ?? await wake({})).speak(text, signal, pick)) { begun = true; yield pcm }
+      for await (const pcm of (ready ?? await wake({})).speak(text, signal, pick)) { if (!begun) spokenBy(ready && pick.host ? `${pick.speaker} on ${pick.host}` : 'mac'); begun = true; yield pcm }
     } catch (e) {
       if (!ready || !pick.host || begun || signal.aborted) throw e
       console.error(`kage talk: ${pick.host} could not speak, so the Mac did:`, e)
+      spokenBy('mac')
       yield* (await wake({})).speak(text, signal, pick)
     }
   }
