@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { ownerLimits } from '../owner-limits.ts'
+import { limitsOrTell, ownerLimits } from '../owner-limits.ts'
 
 function place() {
   const home = mkdtempSync(join(tmpdir(), 'kage-limits-')), work = join(home, 'work')
@@ -85,4 +85,18 @@ test('a settings file that cannot be read, or whose limits have the wrong shape,
   p.put('.claude/settings.json', denies('mcp__x'))
   chmodSync(join(p.home, '.claude/settings.json'), 0)
   assert.throws(() => p.read(), /cannot read/)
+})
+
+test('the owner is told once why a kagelet does not start, and again when it breaks after a repair', () => {
+  let broken = true
+  const told: string[] = [], read = limitsOrTell(() => { if (broken) throw new Error('cannot read settings.json'); return { folder: {}, all: {} } }, text => told.push(text))
+  assert.throws(read, /cannot read settings.json/)
+  assert.throws(read)
+  assert.equal(told.length, 1)
+  assert.match(told[0]!, /cannot read settings.json/)
+  broken = false
+  assert.deepEqual(read(), { folder: {}, all: {} })
+  broken = true
+  assert.throws(read)
+  assert.equal(told.length, 2)
 })

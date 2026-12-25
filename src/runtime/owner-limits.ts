@@ -2,6 +2,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, resolve } from 'node:path'
 import type { Settings } from '@anthropic-ai/claude-agent-sdk'
+import { ownerLines } from '../core/messages.ts'
 
 type Json = Record<string, unknown>
 type Limits = Pick<Settings, 'deniedMcpServers' | 'allowedMcpServers' | 'availableModels' | 'skillOverrides'> & { permissions?: NonNullable<Settings['permissions']> }
@@ -92,4 +93,20 @@ export function ownerLimits(cwd: string, env: { HOME?: string; CLAUDE_CONFIG_DIR
   const user = limitsOf({ path: `${dir}/settings.json`, anchor: dir, user: true })
   const folder = folderSettings(cwd, home).map(path => limitsOf({ path, anchor: cwd }))
   return { folder: merged(folder), all: merged([user, ...folder]) }
+}
+
+export function limitsOrTell(limits: () => OwnerLimits, tell: (text: string) => void) {
+  let told = ''
+  return () => {
+    try {
+      const now = limits()
+      told = ''
+      return now
+    } catch (e) {
+      const why = (e as Error).message
+      if (why !== told) tell(ownerLines.limitsUnread(why))
+      told = why
+      throw e
+    }
+  }
 }
