@@ -33,7 +33,8 @@ const inert = (text: string) => text
   .replace(/@(?=[\w!])/g, '@ ')
   .replaceAll('://', ': //')
   .replaceAll('](', '] (')
-  .replace(/(?<=[\w-])\.(?=[a-z]{2})/gi, '[.]')
+  .replace(/(?<=[\p{L}\p{N}_-])\.(?=\p{L}{2})/gu, '[.]')
+  .replace(/\b(\d{1,3}\.\d{1,3}\.\d{1,3})\.(?=\d)/g, '$1[.]')
 
 function lineOf(out: string) {
   const said = out.trim()

@@ -62,3 +62,8 @@ test('a mention, a ping or a link in a flagged item cannot act', async () => {
   assert.doesNotMatch(line, /[<>|]|:\/\/|\]\(|@[\w!]|[\w-]\.[a-z]{2}/i)
   assert.match(line, /U0TEST123.*channel.*ops.*bad\[\.\]example/)
 })
+
+test('a domain in another alphabet and a bare IP address cannot be clicked either, and a price stays as it is', async () => {
+  const line = await checkDraft(given, answering('HOLD: пример.рф; 10.0.0.7/x; $1.50').ask)
+  assert.match(line, /пример\[\.\]рф; 10\.0\.0\[\.\]7\/x; \$1\.50$/)
+})
