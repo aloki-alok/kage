@@ -267,6 +267,21 @@ test('a need run hands a scheduled kagelet work only when that kagelet is owed a
   assert.match(t.sent.at(-1)![1].content, /> post the news[\s\S]*> the launch/)
 })
 
+test('a kagelet lane with no readable file counts as one that takes handed work, and the file is read at the moment of asking', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kage-hub-own-')), clock = '---\nthread: kage:app/news\nschedule: 0 9 * * *\n---\nWatch.\n'
+  writeJob(kageletsDir(dir), 'news', clock)
+  const { kag } = handHub(dir), NEWS = 'mac:kagelet-news#side-kagelet-news'
+  assert.equal(kag.ownFactsOnly(NEWS), false)
+  writeJob(kageletsDir(dir), 'news', clock.replace('schedule', 'paused: true\nschedule'))
+  assert.equal(kag.ownFactsOnly(NEWS), false)
+  writeJob(kageletsDir(dir), 'news', clock.replace('schedule', 'takes: drafts\nschedule'))
+  assert.equal(kag.ownFactsOnly(NEWS), true, 'before the next sync')
+  writeJob(kageletsDir(dir), 'news', 'no front matter')
+  assert.equal(kag.ownFactsOnly(NEWS), true)
+  assert.equal(kag.ownFactsOnly('mac:kagelet-gone#side-kagelet-gone'), true)
+  assert.deepEqual(['mac:kagelet-news#side-kdream-news', 'mac:kagelet-news', 'CTEST1:1700000000.123456'].map(kag.ownFactsOnly), [false, false, false])
+})
+
 test('a kagelet that lives in the app is addressed there: for handed work, for its question, and for a message', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'kage-hub-app-'))
   writeJob(kageletsDir(dir), 'replies', '---\nthread: kage:app/replies\ntakes: drafts\n---\nDraft.\n')
