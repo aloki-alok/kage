@@ -82,6 +82,7 @@ import { cardList, chatReader, masker, noteList } from '../runtime/chat-page.ts'
 import { kageletInfo, spendNow } from '../runtime/app-details.ts'
 import { openStore, type Inbox } from '../runtime/store.ts'
 import { costRecorder, openLedgers, runEvents } from '../runtime/ledger.ts'
+import { ownFactSessions } from '../runtime/own-fact-sessions.ts'
 import { ownerClaude } from '../runtime/owner-claude.ts'
 import { readClaudeLogin } from '../runtime/claude-login.ts'
 import { EVENT_DAYS } from '../core/events.ts'
@@ -257,6 +258,7 @@ const kag = hubKagelets({ dir: DIR, kl, mem: MEM, store, ledgers, runs, title: T
 const sessionOptions = (claude: string) => sdkSessionOptions({ code: CODE, ownMemory: MEM.own, pluginsOff: harness.pluginsOff, claude })
 const needs = needsWatch({ store, placeOf, shared: () => config.sharedTools ?? [], notify: t => owner.say(t), probesOn: () => tripwireCfg(config.tripwires ?? {}).on, ...sdkLib && { look: sdkLook(sdkLib.lib.query as Parameters<typeof sdkLook>[0], sessionOptions(sdkLib.claude)) } })
 const reporter = config.report?.enabled !== false ? issueReporter({ code: CODE, repo: config.report?.repo ?? undefined, version: () => VERSION, perDay: config.report?.perDay ?? 3, names: slack.knownNames, redact: config.report?.redact }) : undefined
+const ownFacts = ownFactSessions(store, kag.ownFactsOnly)
 const ownToken = () => !!process.env.CLAUDE_CODE_OAUTH_TOKEN, runnerNow = runnerRecord(sdkLib ? 'sdk' : 'panes', ownToken)
 const sdk = sdkLib ? sdkSessions({
   sdk: sdkLib.lib, onRun: runnerNow.see, ownToken,
@@ -299,7 +301,7 @@ const sdk = sdkLib ? sdkSessions({
   modelOf: key => modelFor(key, config.harness?.jobModel, k => k.includes('#side-kdream-') ? DEFAULT_MODEL : k.startsWith('voice:') && config.connectors?.voice?.model ? config.connectors.voice.model : kag.modelOf(k), id => store.schedules().find(s => s.id === id)?.model),
   onBlocked: blocked, onDropped: dropped,
   onTurn: (key, tasks, limit, done) => limits.turn(key, tasks, limit, Date.now(), done), onEnded: (tasks, unsaid, unreplied, dropped) => { turns.closed(tasks); ends.ended(tasks, unsaid, unreplied, dropped); lost.settled(tasks) }, onLost: (key, tasks) => { turns.closed(tasks); lost.add(key, tasks, Date.now()) }, onCut: (tasks, why, cause) => { turns.closed(tasks); lost.settled(tasks); ends.cut(tasks, why, cause) },
-  grantOf: kag.grantOf, ownFactsOnly: kag.ownFactsOnly, allowOf: kag.allowOf, reviewHeld: kag.reviewHeld,
+  grantOf: kag.grantOf, ownFactsOnly: kag.ownFactsOnly, ownFactSessions: ownFacts, allowOf: kag.allowOf, reviewHeld: kag.reviewHeld,
   onTool: (key, tool, refused) => runs.emit(key, refused ? 'refusal' : 'tool', refused ? `${tool}: ${refused}` : tool),
 }) : undefined
 if (sdk) mkdirSync(MEM.own, { recursive: true })
@@ -312,7 +314,7 @@ const onPane = new Set(Object.keys(saved).filter(k => runningAtStart.has(saved[k
 const runner = !sdk ? tmux.runner : onPane.size ? mixRunners(tmux.runner, sdk.runner, onPane) : sdk.runner
 const d: Dispatcher<ToSession> = new Dispatcher<ToSession>(runner, {
   max: MAX, idleMs: IDLE_MIN * 60_000, connectMs: (CLAUDE.includes('development-channels') ? 30 : 3) * 60_000,
-  evictMs: 2 * 60_000, newId: randomUUID, saved, onSent: (key, m) => { if (m.type === 'task') slack.delivered(m); if (sdk && !onPane.has(key) && m.type === 'task') turns.sent(key, m, Date.now()); if (sdk && !onPane.has(key) && m.type === 'task' && m.scheduled && m.job) sentToKagelet(store, key, m.job, m.replayed); const marks = m.type === 'task' && markDelivered((store.load('threadMarks') ?? {}) as Record<string, ThreadMark>, key, m, d.idOf(key)); if (marks) store.save('threadMarks', marks) }, onAccepted: (_key, m) => { const thread = m.type === 'task' ? answeredAsk(m, ledgers.text('waiting'), slack.ids.botDm) : undefined; if (thread) ledgers.add('waiting', ['answered', thread, '', '']) },
+  evictMs: 2 * 60_000, newId: randomUUID, saved, stale: ownFacts.stale, onHeld: ownFacts.held, onSent: (key, m) => { if (m.type === 'task') slack.delivered(m); if (sdk && !onPane.has(key) && m.type === 'task') turns.sent(key, m, Date.now()); if (sdk && !onPane.has(key) && m.type === 'task' && m.scheduled && m.job) sentToKagelet(store, key, m.job, m.replayed); const marks = m.type === 'task' && markDelivered((store.load('threadMarks') ?? {}) as Record<string, ThreadMark>, key, m, d.idOf(key)); if (marks) store.save('threadMarks', marks) }, onAccepted: (_key, m) => { const thread = m.type === 'task' ? answeredAsk(m, ledgers.text('waiting'), slack.ids.botDm) : undefined; if (thread) ledgers.add('waiting', ['answered', thread, '', '']) },
 })
 const scheduled = (id: string) => store.schedules().some(s => s.id === id), redeliver = (key: string, task: Task) => { if (toSession(key, { ...task, replayed: true }) === 'failed') failed(task) }
 const limits = limitPause({
@@ -419,5 +421,5 @@ startupNotes({ dir: DIR, code: CODE, version: VERSION, envFile: ENV_FILE, store,
 store.prune(Date.now() - 7 * 86_400_000)
 kag.routes.replay(Date.now()); kag.needs.replay(Date.now())
 replayMissed(store, replayOf, Date.now())
-ends.restarted(turns.take(cutTurns), Date.now(), { known: key => !!d.idOf(key) && tmux.hasTranscript(d.idOf(key)!), send: toSession })
+ends.restarted(turns.take(cutTurns), Date.now(), { known: key => !!d.resumable(key) && tmux.hasTranscript(d.idOf(key)!), send: toSession })
 log(off ? `listening as ${slack.botUser} (@${NAME}) in the app, with no Slack; up to ${MAX} sessions` : `listening as ${slack.botUser} (@${NAME}) over ${slackHttp ? 'HTTP' : 'Socket Mode'} for ${slack.ownerName} ${slack.ids.owner}; up to ${MAX} sessions; teammates ${TEAMMATES.join(',') || 'none'}`)

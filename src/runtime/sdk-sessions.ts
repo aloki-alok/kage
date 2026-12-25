@@ -1,4 +1,5 @@
 import type { Tokens } from '../core/ledgers.ts'
+import type { ownFactSessions } from './own-fact-sessions.ts'
 import { VOICE_READS_LINE, voiceToolOptions } from './slack-read-tools.ts'
 import type { createSdkMcpServer, EffortLevel, Options, Query, SDKUserMessage, tool } from '@anthropic-ai/claude-agent-sdk'
 import { randomUUID } from 'node:crypto'
@@ -41,7 +42,7 @@ export type Session = {
   turn: { task: Task; mid: boolean; uuid: string; read?: boolean; waits?: boolean }[]
   state: 'idle' | 'running' | 'requires_action'
   last: number; beat: number; tools: Set<string>; compacting?: boolean; limitUntil?: number
-  allHere?: boolean; stopped: boolean; blocked?: boolean; exits?: number; endedBy?: string
+  allHere?: boolean; ownFacts?: boolean; stopped: boolean; blocked?: boolean; exits?: number; endedBy?: string
   run?: { q: Query; inbox: Inbox; send: (m: ToSession) => void; started: number }
   asks: Map<string, (b: 'allow' | 'deny') => void>
   ownerTools: boolean; ownerThread: boolean; connectors?: true; carry: SDKUserMessage[]; again: Task[]; held: Task[]; work: Work<Task>
@@ -72,7 +73,7 @@ export type SdkOptions = {
   onEnded?: (tasks: Task[], unsaid?: string, unreplied?: Unreplied, dropped?: Task[]) => void
   onLost?: (key: string, tasks: Task[]) => void
   onCut?: (tasks: Task[], why: Cut, cause?: RunnerCause) => void
-  grantOf?: (key: string) => string[] | undefined; ownFactsOnly: (key: string) => boolean; allowOf?: (key: string) => string[]; reviewHeld?: (key: string, command: string) => Promise<Review>
+  grantOf?: (key: string) => string[] | undefined; ownFactsOnly: (key: string) => boolean; ownFactSessions: Omit<ReturnType<typeof ownFactSessions>, 'held'>; allowOf?: (key: string) => string[]; reviewHeld?: (key: string, command: string) => Promise<Review>
   onTool?: (key: string, tool: string, refused?: string) => void
   budgetOf?: (key: string) => number | undefined
   modelOf?: (key: string) => string | undefined
@@ -121,7 +122,7 @@ function queryOptions(h: Hub, key: string, s: Session, full: boolean, resumed: b
   const compactWindow = compactAt !== '0' && !env.CLAUDE_CODE_AUTO_COMPACT_WINDOW && { CLAUDE_CODE_AUTO_COMPACT_WINDOW: compactAt }
   const budget = o.budgetOf?.(key)
   const grant = o.grantOf?.(key)
-  const ownFacts = o.ownFactsOnly(key)
+  const { ownFacts } = s
   const owners = ownFacts || (!full && !s.connectors) ? o.lean?.(ownFacts) : undefined
   const walled = protectConfig(o.envFile, o.codeDir, undefined, shellGrant(grant) ? 'kagelet' : o.sandbox?.(s.ownerThread) === true, s.ownerThread ? undefined : { ...ownOf(key, s), project: o.project })
   const ssmToken = grant ? undefined : o.ssm?.issue(key, s.ownerThread)
@@ -186,6 +187,7 @@ function open(h: Hub, key: string, s: Session, carried: SDKUserMessage[] = []) {
   const full = s.ownerTools
   const resumed = o.hasTranscript(s.id)
   const grant = o.grantOf?.(key)
+  o.ownFactSessions.opened(key, s.id, { ownFacts: !!s.ownFacts, resumed })
   let q: Query
   const server = kageServer(h, key, s, full, key.startsWith('voice:'), () => q)
   q = o.sdk.query({ prompt: inbox, options: queryOptions(h, key, s, full, resumed, server) })
@@ -201,6 +203,12 @@ function open(h: Hub, key: string, s: Session, carried: SDKUserMessage[] = []) {
   void follow(h, live)
 }
 
+function ownFactsOf(o: SdkOptions, key: string, id: string) {
+  const ownFacts = o.ownFactsOnly(key)
+  if (ownFacts && o.hasTranscript(id) && o.ownFactSessions.stale(key, id)) throw new Error("not started: this session holds the owner's notes, and this kagelet writes for other people")
+  return ownFacts
+}
+
 export function sdkSessions(o: SdkOptions) {
   const sessions = new Map<string, Session>()
   const h: Hub = { o, sessions, picks: new Map(), spent: new Map() }
@@ -210,7 +218,7 @@ export function sdkSessions(o: SdkOptions) {
         id, state: 'idle', last: 0, beat: 0, tools: new Set(), stopped: false, asks: new Map(), turn: [], carry: [], again: [], held: [], work: noWork(), ownerTools: key.startsWith('voice:') || (first?.type === 'task' && senderOf(first) === 'owner'), ownerThread: first?.type === 'task' && senderOf(first) === 'owner', ...first?.type === 'task' && senderOf(first) === 'trusted' && { connectors: true as const },
         kage: o.tools(key, m => o.toHub(key, m, readBy(s)), (tool, description, input) => ask(h, key, s, tool, description, input, new AbortController().signal).then(r => r.behavior === 'allow'), () => s.turn.map(x => x.task)),
       }
-      Object.assign(s, { id, stopped: false })
+      Object.assign(s, { id, stopped: false, ownFacts: ownFactsOf(o, key, id) })
       if (first?.type === 'task') keepOwn(s, first)
       try { openOrReport(h, key, s) } catch (e) { sessions.delete(key); throw e }
       sessions.set(key, s)

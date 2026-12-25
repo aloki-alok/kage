@@ -321,6 +321,7 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | `approval-card.ts` | The words of an approval card in Slack. |
 | `pull-state.ts` | Whether a GitHub pull request is open, closed or merged, read with the owner's `gh`. |
 | `sdk-stream.ts` | Reading one Agent SDK session's messages: the turn's state, a refusal or a hook that drops a prompt, a usage limit, each result and who the turn was for, and the restart that carries unread tasks into the next process. |
+| `own-fact-sessions.ts` | Which session of a kagelet that takes handed work began without the owner's instructions and notes. Any other session of it is left for one new session: one from before it took such work, or one that was open in a terminal. |
 | `owner-claude.ts` | The owner's own Claude Code setup as a lean session needs it (#506): the model and effort in `~/.claude/settings.json` and the user MCP servers in `~/.claude.json`, read when each session opens. A kagelet that takes handed work loads no settings file, so for it the folder's own MCP servers are read here too: the private ones, and the ones in `.mcp.json` that the owner said yes to. |
 | `sdk-inbox.ts` | A session's input on the Agent SDK: the tasks waiting for its process, read as one stream. |
 | `tmux-panes.ts` | The other runner: a Claude Code pane per key. |

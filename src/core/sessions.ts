@@ -19,9 +19,15 @@ export function mixRunners<M>(panes: Runner<M>, next: Runner<M>, onPane: Set<str
   }
 }
 
+type Options<M> = {
+  max: number; idleMs: number; connectMs: number; evictMs: number; newId: () => string; saved?: Record<string, string>
+  onSent?: (key: string, m: M) => void; onAccepted?: (key: string, m: M) => void
+  stale?: (key: string, id: string) => boolean; onHeld?: (key: string) => void
+}
+
 export class Dispatcher<M> {
   #runner: Runner<M>
-  #opts: { max: number; idleMs: number; connectMs: number; evictMs: number; newId: () => string; onSent?: (key: string, m: M) => void; onAccepted?: (key: string, m: M) => void }
+  #opts: Options<M>
   #ids: Map<string, string>
   #live = new Set<string>()
   #conns = new Map<string, (m: M) => void>()
@@ -34,7 +40,7 @@ export class Dispatcher<M> {
   #perms = new Map<string, string>()
   #startedAt = new Map<string, number>()
 
-  constructor(w: Runner<M>, o: { max: number; idleMs: number; connectMs: number; evictMs: number; newId: () => string; saved?: Record<string, string>; onSent?: (key: string, m: M) => void; onAccepted?: (key: string, m: M) => void }) {
+  constructor(w: Runner<M>, o: Options<M>) {
     this.#runner = w
     this.#opts = o
     this.#ids = new Map(Object.entries(o.saved ?? {}))
@@ -42,6 +48,7 @@ export class Dispatcher<M> {
 
   saved = () => Object.fromEntries(this.#ids)
   idOf = (key: string) => this.#ids.get(key)
+  resumable = (key: string) => { const id = this.#ids.get(key); return id && this.#opts.stale?.(key, id) ? undefined : id }
   connection = (key: string) => this.#conns.get(key)
 
   adopt(keys: string[], now: number) {
@@ -58,6 +65,7 @@ export class Dispatcher<M> {
   #deliver(key: string, msg: M, now: number): Delivery {
     this.#touched.set(key, now)
     this.#ending.delete(key)
+    if (this.#live.has(key) && !this.resumable(key)) this.#close(key)
     const send = this.#conns.get(key)
     if (send) {
       this.#midTurn.set(key, this.#running(key) ? [...(this.#midTurn.get(key) ?? []), msg] : [])
@@ -131,6 +139,7 @@ export class Dispatcher<M> {
     }
     this.#waiting = this.#waiting.filter(k => k !== key)
     this.#held.add(key)
+    this.#opts.onHeld?.(key)
     return cut ? { id, cut } : { id }
   }
 
@@ -268,7 +277,7 @@ export class Dispatcher<M> {
 
   #startError: string | undefined
   #start(key: string, now: number): boolean {
-    if (!this.#ids.has(key)) this.#ids.set(key, this.#opts.newId())
+    if (!this.resumable(key)) this.#ids.set(key, this.#opts.newId())
     try {
       this.#runner.start(key, this.#ids.get(key)!, this.#pending.get(key)?.[0])
     } catch (e) {
