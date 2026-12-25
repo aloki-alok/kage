@@ -1,9 +1,9 @@
 import { createHash, type Hash } from 'node:crypto'
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { unlinkLinkedPackages } from './hub-log.ts'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { takeLock } from './hub-lock.ts'
+import { uptime } from 'node:os'
 
 type RunNpm = (args: string[]) => boolean
 type AppBuild = { ready: true } | { failed: string }
@@ -68,14 +68,43 @@ export function ensureAppBuilt(appDir: string, npm: RunNpm): AppBuild {
   return { ready: true }
 }
 
-const BUILD_WAIT_MS = 5 * 60_000
+const BUILD_WAIT_MS = 5 * 60_000, JUST_MADE_MS = 5_000
 const CANNOT_LOCK = new Set(['EACCES', 'EPERM', 'EROFS'])
+type Waiting = { everyMs?: number; waitMs?: number; waiting?: () => void }
 
-export async function buildAlone<T>(lock: string, build: () => T): Promise<T> {
-  for (const until = Date.now() + BUILD_WAIT_MS; Date.now() < until; await sleep(300)) {
-    const held = await takeLock(lock).catch((e: NodeJS.ErrnoException) => { if (CANNOT_LOCK.has(e.code ?? '')) return 'no lock here'; throw e })
-    if (!held) continue
-    try { return build() } finally { if (typeof held !== 'string') held.close() }
+const alive = (pid: number) => { try { process.kill(pid, 0); return true } catch (e) { return (e as NodeJS.ErrnoException).code === 'EPERM' } }
+const holderOf = (lock: string) => { try { return readFileSync(lock, 'utf8') } catch { return '' } }
+
+function abandoned(lock: string): boolean {
+  try {
+    const age = Date.now() - statSync(lock).mtimeMs, pid = Number(holderOf(lock))
+    return age > uptime() * 1000 || (pid > 0 ? !alive(pid) : age > JUST_MADE_MS)
+  } catch { return false }
+}
+
+async function takeBuild(lock: string): Promise<boolean> {
+  try {
+    writeFileSync(lock, String(process.pid), { flag: 'wx', mode: 0o600 })
+  } catch (e) {
+    const { code = '' } = e as NodeJS.ErrnoException
+    if (code !== 'EEXIST') throw e
+    if (abandoned(lock)) rmSync(lock, { force: true })
+    return false
+  }
+  await sleep(100)
+  return holderOf(lock) === String(process.pid)
+}
+
+export async function buildAlone<T>(lock: string, build: () => T, { everyMs = 300, waitMs = BUILD_WAIT_MS, waiting }: Waiting = {}): Promise<T> {
+  let said = false
+  for (const until = Date.now() + waitMs; Date.now() < until; await sleep(everyMs)) {
+    let mine: boolean
+    try { mine = await takeBuild(lock) } catch (e) {
+      if (CANNOT_LOCK.has((e as NodeJS.ErrnoException).code ?? '')) return build()
+      throw e
+    }
+    if (mine) try { return build() } finally { rmSync(lock, { force: true }) }
+    if (!said && existsSync(lock)) { said = true; waiting?.() }
   }
   throw new Error('another build of the app page did not end')
 }

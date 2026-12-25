@@ -128,7 +128,7 @@ function buildStep(args: string[]) {
 
 async function signedInUrl() {
   await startHub()
-  const built = await buildAlone(join(DIR, 'app.build'), () => ensureAppBuilt(APP, buildStep)).catch((e: Error) => ({ failed: e.message }))
+  const built = await buildAlone(join(DIR, 'app.build'), () => ensureAppBuilt(APP, buildStep), { waiting: () => console.error('Another start is building the app page. This one waits for it.') }).catch((e: Error) => ({ failed: e.message }))
   if ('failed' in built) die(`I could not build the app page: ${built.failed}. Its output is above.`, 'Kage could not build its screen. Install the newest Kage app.')
   if (!existsSync(join(DIST, 'index.html'))) die('The app page is missing from this install. Run the install line again, then kage app.', 'This copy of Kage is missing its screen. Install the newest Kage app.')
   await ensureBridge()
