@@ -78,11 +78,11 @@ function onSteps({ o }: Hub, { key, s }: Live, m: SDKMessage) {
   }
 }
 
-const POSTS = /^mcp__.+__(reply|post_as_kage|post_as_owner|message_people|edit_message|send_file|make_canvas|edit_canvas|\w*send_message|\w*add_reaction)$/
+const POSTS = /^mcp__.+__(reply|post_as_kage|post_as_owner|message_people|take_over_chat|edit_message|send_file|make_canvas|edit_canvas|\w*send_message|\w*add_reaction)$/
 
 function repliesOrTellsOwner(tool: string, input: unknown, ownerIds: readonly string[]): boolean {
-  const { to, channel_id } = (input ?? {}) as { to?: string; channel_id?: string }
-  return /__(reply|message_people)$/.test(tool) || ownerIds.some(id => id === to || id === channel_id)
+  const { to, channel_id, stop } = (input ?? {}) as { to?: string; channel_id?: string; stop?: boolean }
+  return /__(reply|message_people)$/.test(tool) || /__take_over_chat$/.test(tool) && !stop || ownerIds.some(id => id === to || id === channel_id)
 }
 
 function onPost({ o }: Hub, t: Turn, m: SDKMessage) {

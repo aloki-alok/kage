@@ -92,9 +92,10 @@ export function startConnectors(o: Options) {
     if (t.meta.channel === 'whatsapp' && whatsapp) return whatsapp.chatWords(t.meta.thread_ts)
     return t.meta.channel === 'email' && email ? email.threadWords(t.meta.thread_ts) : t.meta.place
   }
+  const waChat = (key: string) => whatsapp && key.startsWith('wa:') ? { takeOver: () => whatsapp.takeOver(key.slice('wa:'.length)), stop: () => whatsapp.stopAnswering(key.slice('wa:'.length)) } : undefined
   const taskOver = (t: Task) => { if (t.meta.channel === 'whatsapp') whatsapp?.taskOver(t.meta.thread_ts, t.source ?? '') }
 
-  return { github, meeting, email, voice, siri, whatsapp, sms, replies, replayOf, jobs, clock, taskOver, whereOf }
+  return { github, meeting, email, voice, siri, whatsapp, sms, replies, replayOf, jobs, clock, taskOver, whereOf, waChat }
 }
 
 function appSiri({ appChat }: Options, words: string): string {

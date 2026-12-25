@@ -75,7 +75,7 @@ function fakeSlack() {
   return { calls, posts, bot: client('bot'), user: client('owner') }
 }
 
-function setup(o: { tag?: { open: boolean }; noHook?: boolean; settings?: { set(key: string, value: unknown): void }; hubDown?: boolean; dir?: string; kagelet?: string; dreaming?: string; dbRead?: { command: () => string | undefined; maxRows: number; timeoutMs?: number }; approve?: (tool: string, description: string, input: Record<string, unknown>) => Promise<boolean>; appHolds?: () => boolean; appLater?: (id: string, post: () => Promise<void>) => void; browser?: { call(op: string, args: Record<string, unknown>): Promise<unknown>; block: string[] }; ownerChannel?: () => string | undefined; meetbot?: { join(link: string): string }; screen?: ScreenRecorder; foreignAgents?: () => readonly string[]; flagKnowledge?: (f: NewFlag) => void; dreamLessons?: (a: DreamSend) => string; report?: SessionReport; trust?: { mode: TrustMode; lines: TrustLine[] }; dbRoutes?: { routes: Record<string, string>; teammateRoutes?: string[]; maxRows: number }; phone?: { people: string[]; ownerJobs?: string[]; fail?: string }; refuseAdd?: string; issueLinks?: Parameters<typeof sessionTools>[0]['issueLinks']; follow?: Parameters<typeof sessionTools>[0]['follow'] } = {}) {
+function setup(o: { tag?: { open: boolean }; noHook?: boolean; settings?: { set(key: string, value: unknown): void }; hubDown?: boolean; dir?: string; kagelet?: string; dreaming?: string; dbRead?: { command: () => string | undefined; maxRows: number; timeoutMs?: number }; approve?: (tool: string, description: string, input: Record<string, unknown>) => Promise<boolean>; appHolds?: () => boolean; appLater?: (id: string, post: () => Promise<void>) => void; browser?: { call(op: string, args: Record<string, unknown>): Promise<unknown>; block: string[] }; ownerChannel?: () => string | undefined; meetbot?: { join(link: string): string }; screen?: ScreenRecorder; foreignAgents?: () => readonly string[]; flagKnowledge?: (f: NewFlag) => void; dreamLessons?: (a: DreamSend) => string; report?: SessionReport; trust?: { mode: TrustMode; lines: TrustLine[] }; dbRoutes?: { routes: Record<string, string>; teammateRoutes?: string[]; maxRows: number }; phone?: { people: string[]; ownerJobs?: string[]; fail?: string }; refuseAdd?: string; issueLinks?: Parameters<typeof sessionTools>[0]['issueLinks']; follow?: Parameters<typeof sessionTools>[0]['follow']; waChat?: Parameters<typeof sessionTools>[0]['waChat'] } = {}) {
   const slack = fakeSlack()
   const dir = o.dir ?? mkdtempSync(join(tmpdir(), 'kage-tools-'))
   const ledgers = openLedgers(dir)
@@ -101,7 +101,7 @@ function setup(o: { tag?: { open: boolean }; noHook?: boolean; settings?: { set(
     afk: async c => { out.push(`afk ${JSON.stringify(c)}`); return 'AFK on' }, foreignAgents: o.foreignAgents,
     turn: () => turn, kagelet: o.kagelet, dreaming: o.dreaming, settings: o.settings, flagKnowledge: o.flagKnowledge, dreamLessons: o.dreamLessons, report: o.report, kageletMemory: { propose: (name: string, a: unknown, thread: string) => { out.push(`propose ${name} ${thread} ${JSON.stringify(a)}`); return 'proposed' }, decide: (d: unknown) => { out.push(`decide ${JSON.stringify(d)}`); return 'decided' }, open: () => 'open ones', notes: () => [] } as any, dbRead: o.dbRead, dbRoutes: o.dbRoutes && { routes: () => o.dbRoutes!.routes, teammateRoutes: () => o.dbRoutes!.teammateRoutes ?? [], maxRows: o.dbRoutes.maxRows }, approve: o.approve, trust: o.trust && { mode: () => o.trust!.mode, lines: () => o.trust!.lines }, browser: o.browser, meetbot: o.meetbot, screen: o.screen, event: (kind, detail) => { events.push(`${kind} ${detail}`) },
     phone: o.phone && { people: () => o.phone!.people, ownerJob: id => (o.phone!.ownerJobs ?? []).includes(id), dial: async (who, reason) => { routed.push(`dial ${who}: ${reason}`); return o.phone!.fail ?? '' } },
-    ...o.tag && { tagWaits: () => o.tag!.open && !out.some(l => l.startsWith('ghtag ')) }, follow: o.follow, issueLinks: o.issueLinks, appHolds: o.appHolds, appLater: o.appLater, ownerChannel: o.ownerChannel,
+    ...o.tag && { tagWaits: () => o.tag!.open && !out.some(l => l.startsWith('ghtag ')) }, follow: o.follow, waChat: o.waChat, issueLinks: o.issueLinks, appHolds: o.appHolds, appLater: o.appLater, ownerChannel: o.ownerChannel,
     markHandled: m => { routed.push(`handled ${m.thread} ${m.what}: ${m.why}`); return { text: 'Moved' } },
     onReport: r => { routed.push(`report ${JSON.stringify(r)}`) }, toManager: text => { routed.push(`manager ${text}`); return 'sent' },
     tellKagelet: (name, text, run, chat, need) => { routed.push(`tell ${name}${run ? ' now' : ''}: ${text}`); if (need) routed.push(`for need ${need}`); if (chat) routed.push(`asked from ${chat.channel}:${chat.thread_ts}`); return `told ${name}` }, message: (to, text) => { routed.push(`message ${to} ${text}`); return `sent to ${to}` },
@@ -3593,4 +3593,34 @@ test('a report field longer than 4000 characters is refused whole, never cut', a
   }
   assert.equal(s.routed.length, 0)
   assert.equal((await s.call('report', { ...a, output: 'x'.repeat(4000) })).isError, undefined)
+})
+
+describe('take_over_chat: the owner hands Kage the WhatsApp chat a task came from', () => {
+  const at = { channel: 'whatsapp', thread_ts: '15550000002@c.us' }
+  const withChat = (o: Parameters<typeof setup>[0] = {}) => {
+    const asked: string[] = []
+    return { asked, ...setup({ ...o, waChat: { takeOver: async () => { asked.push('on'); return { text: 'on' } }, stop: () => { asked.push('stop'); return { text: 'off' } } } }) }
+  }
+  test('the owner task in that chat starts it and stops it', async () => {
+    const s = withChat()
+    s.t.onTask(s.task({ ...at, fromOwner: true }))
+    assert.equal((await s.call('take_over_chat', at)).text, 'on')
+    assert.equal((await s.call('take_over_chat', { ...at, stop: true })).text, 'off')
+    assert.deepEqual(s.asked, ['on', 'stop'])
+  })
+  test('no other task, and no other chat, can', async () => {
+    const s = withChat()
+    s.t.onTask(s.task({ ...at, fromOwner: false }))
+    assert.equal((await s.call('take_over_chat', at)).isError, true)
+    const own = withChat()
+    own.t.onTask(own.task({ ...at, fromOwner: true }))
+    for (const other of [{ ...at, thread_ts: '15550000003@c.us' }, { channel: 'C1', thread_ts: '5.5' }]) assert.equal((await own.call('take_over_chat', other)).isError, true)
+    const slack = withChat()
+    slack.t.onTask(slack.task())
+    assert.equal((await slack.call('take_over_chat', { channel: 'C1', thread_ts: '5.5' })).isError, true)
+    assert.deepEqual([s.asked, own.asked, slack.asked], [[], [], []])
+  })
+  test('a session of another chat, a kagelet and a dream do not have the tool', () => {
+    for (const s of [setup(), withChat({ kagelet: 'calls' }), withChat({ dreaming: 'calls' })]) assert.equal(s.t.tools.some(x => x.name === 'take_over_chat'), false)
+  })
 })

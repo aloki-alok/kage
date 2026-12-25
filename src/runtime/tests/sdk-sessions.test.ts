@@ -2200,7 +2200,7 @@ describe('Kage sessions on the Agent SDK', () => {
     t.d.task('C1:5.5', t.task(), 0)
     await tick()
     assert.equal((await t.sdk.runs[0]!.options.canUseTool('mcp__kage__set_model', {}, { signal: signal() })).behavior, 'allow')
-    for (const tool of ['flag_knowledge', 'dream_lessons', 'post_as_owner', 'follow_thread']) assert.equal((await t.sdk.runs[0]!.options.canUseTool(`mcp__kage__${tool}`, {}, { signal: signal() })).behavior, 'allow', tool)
+    for (const tool of ['flag_knowledge', 'dream_lessons', 'post_as_owner', 'follow_thread', 'take_over_chat']) assert.equal((await t.sdk.runs[0]!.options.canUseTool(`mcp__kage__${tool}`, {}, { signal: signal() })).behavior, 'allow', tool)
     const r = await t.call('set_model', { model: 'opus', effort: 'max' })
     assert.deepEqual(t.sdk.runs[0]!.set, [{ model: 'opus' }, { effortLevel: 'max' }])
     assert.match(r.content[0].text, /opus.*max/)
@@ -2588,6 +2588,8 @@ describe('a turn that ends with closing text and nothing posted says so', () => 
       [use('mcp__slack__slack_send_message', undefined, { channel_id: 'UOWNER' }), { result: 'Told you.' }, undefined],
       [use('mcp__kage__post_as_owner', undefined, { channel: 'whatsapp', to: 'DBOT' }), { result: 'Told you.' }, undefined],
       [use('mcp__kage__message_people', undefined, { users: ['UKIM'] }), { result: 'Told you both.' }, undefined],
+      [use('mcp__kage__take_over_chat'), { result: 'I answer there now.' }, undefined],
+      [use('mcp__kage__take_over_chat', undefined, { stop: true }), { result: 'Stopped.' }, [['Task from Sam: friday?'], 'Stopped.']],
       [use('mcp__kage__reply'), { result: 'Done.' }, undefined],
     ]
     for (const [frames, result, want] of cases) {

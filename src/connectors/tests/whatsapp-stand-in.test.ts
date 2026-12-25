@@ -34,7 +34,7 @@ function chat(hearsTaskEnds = true) {
   const dir = join(root, `w${++n}`), sent: string[] = [], told: string[] = [], tasks: { content: string; source?: string }[] = []
   mkdirSync(dir)
   process.env.KAGE_TEST_WORLD = dir
-  const world: { historyFails: boolean; sendFails: boolean; name?: string } = { historyFails: false, sendFails: false }
+  const world: { historyFails: boolean; sendFails: boolean; name?: string; telling?: () => Promise<boolean> } = { historyFails: false, sendFails: false }
   mock.method(globalThis, 'fetch', async (url: string, init?: RequestInit) => {
     const path = new URL(url).pathname
     if (path.endsWith('/messages')) return world.historyFails ? new Response('no', { status: 500 }) : Response.json([{ fromMe: false, body: 'are we on for friday' }])
@@ -50,7 +50,7 @@ function chat(hearsTaskEnds = true) {
     dir, name: 'kage', owner: 'Sam', hearsTaskEnds, memory: join(dir, 'memory'),
     waha: { WHATSAPP_HOOK_HMAC_KEY: 'test-hmac', WAHA_API_KEY: 'test-key' }, whatsapp: { wahaUrl: 'http://waha.test.invalid', hookPort },
     inbox: { take: () => true, handled: () => {}, has: () => false } as never, saved: { load: () => undefined, save: () => {} },
-    onTask: t => void tasks.push(t), notify: async t => { told.push(t); return true },
+    onTask: t => void tasks.push(t), notify: async t => { told.push(t); return world.telling ? world.telling() : true },
   })
   after(() => w.close())
   let id = 0
@@ -209,4 +209,98 @@ test('the owner is told the name of the chat, and no log line holds it', async t
   assert.match(c.told[0]!, /the WhatsApp chat "Sam Lee"/)
   assert.doesNotMatch(c.tasks[0]!.content, /Sam Lee/)
   assert.doesNotMatch(lines.join('\n'), /Sam Lee|15550000002|take over/)
+})
+
+test('a tag alone gets no stand-in: a friend who writes later gets no answer, also while and after the task runs', async () => {
+  const c = chat()
+  await c.ownerSays('@kage check the payment and tell me')
+  await c.friendSays('hello?')
+  c.endTask()
+  await c.friendSays('are you there?')
+  await pause()
+  assert.deepEqual([c.sent, c.told], [[], []])
+})
+
+test('a friend who wrote before the task took the chat over gets an answer when that task sends nothing', async () => {
+  const c = chat()
+  await c.ownerSays('@kage take care of this one')
+  await c.friendSays('so, friday?')
+  await c.handOver()
+  c.endTask()
+  await until(() => c.sent.length > 0, 'the stand-in answered')
+  assert.deepEqual(c.sent, ['stand-in here'])
+})
+
+test('a hand-over ends after its hour', async t => {
+  const c = chat()
+  await c.armed()
+  const now = Date.now()
+  t.mock.method(Date, 'now', () => now + 61 * 60_000)
+  await c.friendSays('so, friday?')
+  await pause()
+  assert.deepEqual(c.sent, [])
+})
+
+test('a chat is not taken over when the owner cannot be told, or types while being told', async () => {
+  const c = chat()
+  await c.ownerSays('@kage take care of this one')
+  c.world.telling = async () => false
+  assert.equal((await c.handOver()).isError, true)
+  c.world.telling = async () => { await c.ownerSays('I am here'); return true }
+  assert.equal((await c.handOver()).isError, true)
+  c.endTask()
+  await c.friendSays('so, friday?')
+  await pause()
+  assert.deepEqual(c.sent, [])
+})
+
+const isWords = /answer new messages in a WhatsApp chat .* as you, for an hour.*type in that chat yourself.*stop/
+
+test('a chat handed over from the owner own task is answered, and the owner is told once how to stop it', async () => {
+  const c = chat()
+  await c.ownerSays('@kage take care of this one')
+  assert.equal((await c.w.takeOver(FRIEND)).isError, undefined)
+  assert.equal((await c.w.takeOver(FRIEND)).isError, undefined)
+  assert.equal(c.told.length, 1)
+  assert.match(c.told[0]!, isWords)
+  c.endTask()
+  await c.friendSays('so, friday?')
+  await until(() => c.sent.length > 0, 'the stand-in answered')
+  await c.ownerSays('@kage keep it short')
+  assert.equal((await c.w.takeOver(FRIEND)).isError, undefined)
+  assert.equal(c.told.length, 1)
+})
+
+test('only a tag whose task runs now can hand a chat over', async () => {
+  const c = chat()
+  assert.equal((await c.w.takeOver(FRIEND)).isError, true)
+  await c.ownerSays('@kage take care of this one')
+  assert.equal((await c.w.takeOver('15550000003@c.us')).isError, true)
+  c.endTask()
+  assert.equal((await c.w.takeOver(FRIEND)).isError, true)
+  await c.ownerSays('@kage take care of this one')
+  await c.ownerSays('never mind, I am here')
+  assert.equal((await c.w.takeOver(FRIEND)).isError, true)
+  await c.w.replay('wa:m9', JSON.stringify({ id: 'm9', from: FRIEND, fromMe: true, body: '@kage take care of this one' }))
+  assert.equal((await c.w.takeOver(FRIEND)).isError, true)
+  await c.w.replay('wa:g1', JSON.stringify({ id: 'g1', from: '120363000000000001@g.us', fromMe: true, body: '@kage take care of this one' }))
+  assert.equal((await c.w.takeOver('120363000000000001@g.us')).isError, true)
+  assert.deepEqual(c.told, [])
+})
+
+test('a hand-over the owner said to stop is over, also for a message already in the guard', async () => {
+  const c = chat()
+  await c.ownerSays('@kage take care of this one')
+  await c.w.takeOver(FRIEND)
+  c.endTask()
+  c.set('guard-waits')
+  await c.friendSays('so, friday?')
+  await until(() => c.has('guard-asked'), 'the guard was asked')
+  assert.match(c.w.stopAnswering(FRIEND).text, /stopped/)
+  c.unset('guard-waits')
+  await pause()
+  await c.friendSays('hello?')
+  await pause()
+  assert.deepEqual(c.sent, [])
+  assert.equal(c.w.stopAnswering(FRIEND).isError, true)
 })

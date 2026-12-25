@@ -1,7 +1,8 @@
 ```mermaid
 flowchart TD
     Event[Signed WhatsApp event] --> Who{Who sent it?}
-    Who -->|Owner tags Kage| Task[Owner task and armed chat]
+    Who -->|Owner tags Kage| Task[Owner task]
+    Task -->|Owner hands the chat over| Armed[Armed chat for one hour]
     Who -->|Other person in armed chat| StandIn[Restricted stand-in]
     Who -->|Anything else| Ignore[Store and ignore]
     Task --> Guard[Outbound guard]
@@ -19,13 +20,15 @@ Only a fresh message the owner typed can start a Kage task. The message must con
 
 Kage answers in the chat only when you ask for something the people there should read. When you ask it to do or check something, the result comes to you in private and the chat gets nothing. When Kage is not sure, it tells you, not the chat.
 
-That tag also arms the chat for one hour. A separate stand-in can answer later messages from that chat. While a task runs for the chat, the stand-in waits. It stays silent about messages that came before the task's reply, and it answers them if the task ends with no reply.
+A tag alone answers nobody else. Kage goes on answering in a chat only when you hand that chat over in your tag, for example "take care of this one". Kage judges that from what you wrote, and when it is not sure, it does not take the chat over. Then the chat is armed for one hour, and a separate stand-in answers new messages there. Kage tells you once in your Slack DM that it answers there and how to stop it. A group chat is never armed.
+
+While a task runs for the chat, the stand-in waits. It stays silent about messages that came before the task's reply, and it answers them if the task ends with no reply.
 
 A tag can miss the webhook, for example while the hub is down. So each time the bridge check finds a working session, Kage reads what you sent since the last check. A missed tag under an hour old runs, and its task says when you sent it. It does not arm the chat. An older one is not run: Kage lists it in your Slack DM with Kage at the next check, so you can send it again. If the read itself keeps failing, Kage says so there once. The same hour applies to a message WhatsApp delivers late. Kage reads back six days at most.
 
 The stand-in reads only its dedicated notes and recent chat history. It has no MCP servers or project settings.
 
-The owner's next untagged message disarms the chat. A reply limit also stops loops with automated accounts.
+The hand-over ends when you type in that chat yourself, when you tag Kage there and say stop, or when the hour ends. A reply limit also stops loops with automated accounts.
 
 Every outgoing message passes a secret check and a guard. Unsafe text is held and sent to the owner's Slack DM.
 
