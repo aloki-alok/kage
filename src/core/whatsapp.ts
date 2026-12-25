@@ -1,16 +1,21 @@
 
-import { noChannelTag, oneLine } from './text.ts'
+import { noChannelTag, oneLine, quotedLine } from './text.ts'
 import { ACT_WITHIN_MS, withoutQuotes } from './task.ts'
 import { findSecret, kageFooter } from './outbound.ts'
 
-export type WaMessage = { chat: string; to?: string; id: string; fromMe: boolean; viaApi?: boolean; text: string; forwarded?: boolean; edited?: boolean }
+export type WaMessage = { chat: string; to?: string; id: string; fromMe: boolean; viaApi?: boolean; text: string; forwarded?: boolean; edited?: boolean; media?: string }
 type Ctx = { contextInfo?: { isForwarded?: boolean } }
 export type WahaPayload = { id?: string; timestamp?: number; from?: string; to?: string | null; fromMe?: boolean; source?: string; body?: string; _data?: { IsEdit?: boolean; Message?: Record<string, unknown> } }
-export const fromWaha = (p: WahaPayload): WaMessage => ({
-  chat: p.from ?? '', ...(p.to && { to: p.to }), id: p.id ?? '', fromMe: !!p.fromMe, viaApi: p.source === 'api', text: p.body ?? '',
-  forwarded: Object.values(p._data?.Message ?? {}).some(v => (v as Ctx | null)?.contextInfo?.isForwarded === true),
-  edited: !!p._data?.IsEdit,
-})
+export function fromWaha(p: WahaPayload): WaMessage {
+  const parts = p._data?.Message ?? {}, media = mediaMark(parts as Record<string, Media>)
+  return {
+    chat: p.from ?? '', ...(p.to && { to: p.to }), id: p.id ?? '', fromMe: !!p.fromMe, viaApi: p.source === 'api', text: p.body ?? '',
+    forwarded: Object.values(parts).some(v => (v as Ctx | null)?.contextInfo?.isForwarded === true),
+    edited: !!p._data?.IsEdit, ...(media && { media }),
+  }
+}
+const MEDIA_CHARS = 100
+export const withMedia = (ask: string, media: string | undefined) => media ? `${ask} (This message came with a ${quotedLine(media).slice(0, MEDIA_CHARS)}. You cannot open it. If the ask needs it, say so.)` : ask
 
 export const waSentAt = (p: WahaPayload, now: number) => p.timestamp ? p.timestamp * 1000 : now
 export const waTooOld = (p: WahaPayload, now: number) => now - waSentAt(p, now) > ACT_WITHIN_MS

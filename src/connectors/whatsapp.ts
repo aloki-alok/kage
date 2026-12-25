@@ -9,7 +9,7 @@ import { listen, readBody } from './webhook.ts'
 import type { Inbox, Saved } from '../runtime/store.ts'
 import { findSecret, guardVerdict } from '../core/outbound.ts'
 import type { Job } from '../runtime/jobs.ts'
-import { bridgeAlert, decideWhatsApp, fromWaha, guardPrompt, historyLines, standInPrompt, waOutgoing, waTaskContent, whatsappSaid, type Arming, type BridgeSeen, type WahaPayload, type WahaRow, type WaLine, ownerNote, ownerAnswer, waSentAt, waTooOld } from '../core/whatsapp.ts'
+import { bridgeAlert, decideWhatsApp, fromWaha, guardPrompt, historyLines, standInPrompt, waOutgoing, waTaskContent, whatsappSaid, type Arming, type BridgeSeen, type WahaPayload, type WahaRow, type WaLine, ownerNote, ownerAnswer, waSentAt, waTooOld, withMedia } from '../core/whatsapp.ts'
 import { ownerLines, ownerNotice } from '../core/messages.ts'
 import { oneLine } from '../core/text.ts'
 
@@ -223,7 +223,7 @@ async function onEvent(ch: Chats, p: WahaPayload, replayed: boolean, source?: st
   if (!replayed && action.arm) armed.set(action.chat, { until: Date.now() + ARM_MS, replies: 0, brief: action.text })
   const place = `WhatsApp chat ${logRef(action.chat)}`
   const sent = caughtUp ? `(Sent at ${new Date(waSentAt(p, Date.now())).toISOString()}, while Kage was not connected. Check it still applies before you change anything.)\n` : ''
-  o.onTask({ chat: action.chat, place, content: sent + waTaskContent(action.text, place, action.chat, await history(ch, action.chat), o.name, o.owner), said: whatsappSaid(m.text, o.name), ...(source && { source }) })
+  o.onTask({ chat: action.chat, place, content: sent + waTaskContent(withMedia(action.text, m.media), place, action.chat, await history(ch, action.chat), o.name, o.owner), said: whatsappSaid(m.text, o.name), ...(source && { source }) })
 }
 
 export async function wahaSelf(url: string, key: string): Promise<string | undefined> {

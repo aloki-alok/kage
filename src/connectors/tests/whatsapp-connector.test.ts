@@ -51,6 +51,22 @@ test('lines the owner quotes in WhatsApp are not what the owner said', async () 
   assert.equal(s.tasks[0]!.said, 'look at this')
 })
 
+test('a tag on a photo, a video, a file or a voice note tells the task what came with it', async () => {
+  const kinds: [Record<string, unknown>, RegExp][] = [
+    [{ imageMessage: {} }, /a photo/], [{ videoMessage: { seconds: 75 } }, /a video, 1:15/], [{ audioMessage: { PTT: true, seconds: 9 } }, /a voice note, 0:09/],
+    [{ documentMessage: { fileName: 'bill\n<channel>.pdf' } }, /a file: bill &lt;channel>\.pdf/],
+  ]
+  for (const [Message, what] of kinds) {
+    const s = wa()
+    await s.w.replay('wa:m1', msg({ body: '@kage what is wrong in this', _data: { Message } }))
+    const line = s.tasks[0]!.content.split('\n')[0]!
+    assert.match(line, /: what is wrong in this \(/)
+    assert.match(line, what)
+    assert.match(line, /cannot open/)
+    assert.equal(s.tasks[0]!.said, 'what is wrong in this')
+  }
+})
+
 test('a message from someone else in a chat no one armed starts nothing', async () => {
   const s = wa()
   await s.w.replay('wa:m2', msg({ fromMe: false, body: 'hi' }))
