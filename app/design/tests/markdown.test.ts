@@ -186,3 +186,15 @@ test('a bullet nests under the bullet above it, even when the list starts indent
   assert.equal(list.items.length, 2)
   assert.equal(list.inner?.[1]?.length, 1)
 })
+
+test('a link keeps the brackets that belong to it and leaves out the one around it', () => {
+  const planet = 'https://x.dev/Mercury_(planet)'
+  const hrefs = (text: string) => markdownSpans(text).flatMap(s => (s.kind === 'link' ? [s.href] : []))
+  assert.deepEqual(hrefs(`See ${planet}, then rest`), [planet])
+  assert.deepEqual(hrefs(`(see ${planet}).`), [planet])
+  assert.deepEqual(hrefs(`[doc](${planet}) and [b](https://x.dev/b)`), [planet, 'https://x.dev/b'])
+  assert.deepEqual(hrefs('(https://x.dev/a) and https://x.dev/a(b and (https://x.dev/c).'), ['https://x.dev/a', 'https://x.dev/a(b', 'https://x.dev/c'])
+  const from = Date.now()
+  markdownSpans(`https://x.dev/${'(.)'.repeat(4000)}`), markdownSpans(`[a](https://x.dev/${'(a)'.repeat(4000)}`)
+  assert.ok(Date.now() - from < 500, `${Date.now() - from} ms`)
+})
