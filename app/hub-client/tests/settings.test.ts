@@ -90,3 +90,7 @@ test('internal tuning stays out of the app until somebody changed it, and everyd
   assert.deepEqual(shown({ ...port, value: 8791 }, { ...lean, value: true }, folder), ['harness.cwd'])
   assert.deepEqual(shown({ ...port, value: 9000 }, { ...lean, value: false }), ['connectors.sms.port', 'harness.leanSessions'])
 })
+
+test('questions that go to WhatsApp are not shown as going to Slack', () => {
+  assert.equal(readSettings({ owner: { channel: 'whatsapp' } }).channel, 'whatsapp')
+})

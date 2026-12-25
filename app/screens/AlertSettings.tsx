@@ -8,7 +8,7 @@ import { usePref } from '../host/use-prefs.ts';
 import { there } from '../hub-client/computer.ts';
 import { throughDoor } from '../hub-client/door.ts';
 import { shownName } from '../hub-client/kage-name.ts';
-import type { Channel, SettingsView } from '../hub-client/settings.ts';
+import { channelName, type Channel, type SettingsView } from '../hub-client/settings.ts';
 import { MailWatch } from './MailWatch.tsx';
 import { OptionRows } from './Options.tsx';
 import { useConnectorOn } from './useConnectorOn.ts';
@@ -18,7 +18,7 @@ import type { SettingsState } from './useSettings.ts';
 type Change = SettingsState['change'];
 type Page = { view: SettingsView; change: Change; onSaved: () => void };
 
-const CHANNELS = [{ value: 'app', label: 'This app' }, { value: 'slack', label: 'Slack DM' }] as const;
+const channelsFor = (now: Channel) => (['app', 'slack', ...(now === 'whatsapp' ? [now] : [])] as const).map(value => ({ value, label: channelName(value) }));
 
 function PhonePermissionRow({ who, phone }: { who: string; phone: boolean }) {
   const check = useNotificationSetup(false, who, phone);
@@ -65,7 +65,7 @@ function ChannelGroup({ view, change }: Page) {
   return (
     <FormGroup>
       <FormRow short label="Questions go to" description={slackOff}>
-        <Segmented label="Questions go to" options={CHANNELS} value={view.channel} onChange={(channel: Channel) => void change({ channel }, v => ({ ...v, channel }))} />
+        <Segmented label="Questions go to" options={channelsFor(view.channel)} value={view.channel} onChange={(channel: Channel) => void change({ channel }, v => ({ ...v, channel }))} />
       </FormRow>
       <NotificationsRow view={view} change={change} />
       {!throughDoor && view.notifications && <PreviewsRow />}

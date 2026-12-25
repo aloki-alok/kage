@@ -4,7 +4,9 @@ import { isUntouchedTuning, readOptions, type OptionRow } from './options.ts';
 import { writeTo, type Wrote } from './write.ts';
 
 export type Fact = { key: string; label: string; value: string; source: string };
-export type Channel = 'app' | 'slack';
+const CHANNEL_NAMES = { app: 'This app', slack: 'Slack DM', whatsapp: 'WhatsApp' } as const;
+export type Channel = keyof typeof CHANNEL_NAMES;
+export const channelName = (channel: Channel): string => CHANNEL_NAMES[channel];
 export type SettingsView = {
   ownerName?: string;
   homeUnset?: boolean;
@@ -50,7 +52,7 @@ export function readSettings(body: unknown): SettingsView {
     ...(name && { ownerName: name }),
     phone: str(owner.phone) ?? '',
     ...(owner.channel == null && { homeUnset: true }),
-    channel: owner.channel === 'app' ? 'app' : 'slack',
+    channel: owner.channel === 'app' || owner.channel === 'whatsapp' ? owner.channel : 'slack',
     kageName: str(isObject(b.kage) ? b.kage.name : undefined) ?? 'kage',
     notifications: b.notifications !== false,
     gmailWatch: b.gmailWatch === true,
