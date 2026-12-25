@@ -27,6 +27,12 @@ Kage hands work over with `tell_kagelet`, on the owner's task. The kagelet runs 
 
 The chat that asked then gets one message. It holds the report, what the kagelet needs, or why the work failed or did not run. A hub restart does not lose the hand-over. If three turns end before the chat has the result, Kage puts it on the waiting list and tells you once.
 
+Kage checks a specialist's draft before the chat gets it. A specialist is a kagelet with a `takes:` line. One call to `kagelets.reviewModel` (default `haiku`) reads its job, its notes, the handed work and the draft. It looks for internal names, teammates, other customers, ticket numbers, file paths, and prices, dates or promises that nothing states.
+
+A flagged draft still comes back, with one line above it that names what looks internal. A draft with a key or secret gets that line without a model call. If the call fails or takes more than 30 seconds, the line says that nobody checked the draft. A clean draft has no line.
+
+The check is a warning, not a guarantee. A model can miss an item. It reads only the result that comes back to a chat, not what the kagelet posts in its own thread.
+
 The message is data at teammate trust. It approves nothing, and it does not carry the owner's tools.
 
 If the turn that reads the result sends nothing, Kage sends the result to you alone, once. It never goes into the chat by itself, because other people may read that chat. A result that looks like it holds a key is not shown.
