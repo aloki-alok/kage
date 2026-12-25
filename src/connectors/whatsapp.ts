@@ -1,11 +1,10 @@
 import { phoneOfJid } from '../core/owner-profile.ts'
-import { createHmac, timingSafeEqual } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
-import type { RequestListener } from 'node:http'
 import { log, logRef } from '../runtime/log.ts'
 import { DEFAULT_MODEL } from '../core/config.ts'
 import { claudeOnce, emptyRoom } from '../runtime/claude-once.ts'
-import { listen, readBody } from './webhook.ts'
+import { listen } from './webhook.ts'
+import { wahaHandler } from './whatsapp-webhook.ts'
 import type { Inbox, Saved } from '../runtime/store.ts'
 import { findSecret, guardVerdict } from '../core/outbound.ts'
 import type { Job } from '../runtime/jobs.ts'
@@ -32,40 +31,6 @@ const FAILS_BEFORE_SAYING = 3
 
 type Untold = { items: { id: string; sent: number; text: string }[]; more: boolean }
 type Failing = { times: number; said: boolean }
-
-const MAX_BODY = 1_000_000
-
-export function wahaIntake(body: string, inbox: Inbox): { source?: string; payload: WahaPayload } | undefined {
-  const e = JSON.parse(body) as { event?: string; payload?: WahaPayload }
-  if (e.event !== 'message.any' || !e.payload) return undefined
-  const source = e.payload.id ? `wa:${e.payload.id}` : undefined
-  if (source && !inbox.take(source, 'whatsapp', JSON.stringify(e.payload))) return undefined
-  return { source, payload: e.payload }
-}
-
-const signed = (hmac: string, body: Buffer, given: string) => {
-  const want = Buffer.from(createHmac('sha512', hmac).update(body).digest('hex'))
-  const got = Buffer.from(given)
-  return want.length === got.length && timingSafeEqual(want, got)
-}
-
-export function wahaHandler(hmac: string, inbox: Inbox, run: (p: WahaPayload, source?: string) => unknown, max = MAX_BODY): RequestListener {
-  if (!hmac) throw new Error('the WAHA webhook needs an HMAC key')
-  return (req, res) => {
-    const given = req.headers['x-webhook-hmac']
-    if (req.method !== 'POST' || req.url !== '/waha') { res.writeHead(404).end(); return }
-    if (typeof given !== 'string' || !given) { res.writeHead(401).end(); return }
-    void (async () => {
-      const body = await readBody(req, max)
-      if (!body) { res.writeHead(413).end(); req.destroy(); return }
-      if (!signed(hmac, body, given)) { res.writeHead(401).end(); return }
-      let got: ReturnType<typeof wahaIntake>
-      try { got = wahaIntake(body.toString(), inbox) } catch (err) { log('whatsapp bad event', err); res.writeHead(400).end(); return }
-      res.writeHead(200).end()
-      if (got) void run(got.payload, got.source)
-    })()
-  }
-}
 
 type Options = { hearsTaskEnds: boolean; ownerSpoke?: (at: number) => void; ownerAnswer?: (a: { code: string; behavior: 'allow' | 'deny' }) => void; dir: string; name: string; owner: string; waha: Record<string, string>; whatsapp: { wahaUrl?: string | null; model?: string | null; hookHost?: string | null; hookPort?: number }; memory: string; inbox: Inbox; saved: Saved; onTask: (t: WaTask) => void; notify: (text: string) => Promise<boolean> }
 type Chats = {
