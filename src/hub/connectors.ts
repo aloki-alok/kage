@@ -71,8 +71,11 @@ export function startConnectors(o: Options) {
   const jobs = startJobEvents({ store, inbox, ping: o.ping, notify: text => void o.say(text), schedules: o.schedules, event: o.event, ledgers: o.ledgers, tripwires: o.tripwires, shared: o.shared })
 
   const replies = {
-    voice: (key: string, text: string) => { if (!meeting?.say(key, text)) voice?.reply(key, text) },
-    wa: (key: string, text: string) => void whatsapp?.send(key, text).catch(e => log('whatsapp send failed in', logRef(key), e)),
+    voice: (key: string, text: string) => { if (!meeting?.say(key, text) && voice?.reply(key, text) === false) void o.say(ownerLines.callOver(text)) },
+    wa: (key: string, text: string) => void whatsapp?.send(key, text).catch(e => {
+      log('whatsapp send failed in', logRef(key), e)
+      void o.say(ownerLines.whatsappSendFailed(placeOf(key), e))
+    }),
     mail: (key: string, text: string) => void email?.send(key, text).catch(e => {
       log('mail reply failed', logRef(key), e)
       void o.say(ownerLines.emailReplyFailed(placeOf(key), e))

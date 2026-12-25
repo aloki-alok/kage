@@ -1,4 +1,5 @@
 import { createSign } from 'node:crypto'
+import { ownerLines } from '../core/messages.ts'
 import { log } from '../runtime/log.ts'
 
 const API = 'https://api.github.com'
@@ -58,6 +59,18 @@ export function appDeliveries(app: { id: number; key: string }, fetchFn: typeof 
 export class GithubRefused extends Error {
   readonly status: number
   constructor(status: number, message: string) { super(message); this.status = status }
+}
+
+const ONCE_MS = 24 * 3_600_000
+export function failureTeller(notify: (text: string) => void, now = Date.now): (e: unknown) => void {
+  const told = new Map<string, number>()
+  return e => {
+    const repo = e instanceof GithubRefused && e.status === 403 ? /\/repos\/([\w.-]+\/[\w.-]+)/.exec(e.message)?.[1] : undefined
+    if (!repo) return notify(ownerLines.githubFailed(e))
+    if (now() - (told.get(repo) ?? -Infinity) < ONCE_MS) return
+    told.set(repo, now())
+    notify(ownerLines.githubNoAccess(repo))
+  }
 }
 
 export type GithubCall = (method: 'GET' | 'POST' | 'PUT' | 'PATCH', path: string, body?: Record<string, unknown>) => Promise<unknown>

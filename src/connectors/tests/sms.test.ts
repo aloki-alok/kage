@@ -407,6 +407,8 @@ describe('a reply to one person', () => {
       t.store.optOut(person)
       assert.equal(await t.sms.reply(`sms:${person}`, 'hi'), false)
       assert.equal(await t.sms.reply('sms:999', 'hi'), false)
+      assert.equal(t.told.length, 2)
+      assert.match(t.told[0]!, /did not go out: they asked for no more texts/)
       assert.equal(t.sent.length, 0)
     } finally { t.sms.close() }
   })

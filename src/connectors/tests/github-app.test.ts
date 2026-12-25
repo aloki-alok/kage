@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createVerify, generateKeyPairSync } from 'node:crypto'
-import { appDeliveries, appInstallations, appJwt, installationCall } from '../github-app.ts'
+import { appDeliveries, appInstallations, appJwt, failureTeller, GithubRefused, installationCall } from '../github-app.ts'
 
 const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048, privateKeyEncoding: { type: 'pkcs1', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } })
 const part = (jwt: string, i: number) => JSON.parse(Buffer.from(jwt.split('.')[i]!, 'base64url').toString())
@@ -81,4 +81,19 @@ test('a GitHub that never answers fails the call instead of holding up every eve
   for (const [name, call] of Object.entries(calls)) assert.equal(await Promise.race([call().then(() => 'answered', e => (e as Error).message), waited]), 'no answer in time', name)
   assert.ok(limits.at(-1)! > limits.at(-3)!, 'a write that GitHub may already have made gets longer than a read')
   assert.ok(limits.every(ms => ms <= 60_000))
+})
+
+test('a repo GitHub will not open is told once a day with what to fix, and any other failure every time', () => {
+  const told: string[] = []
+  let now = 0
+  const tell = failureTeller(t => told.push(t), () => now)
+  const refused = (repo: string, what: string) => new GithubRefused(403, `GitHub answered 403 to GET /repos/${repo}/${what}`)
+  tell(refused('acme/app', 'commits/1')); tell(refused('acme/app', 'rules/branches/main')); tell(refused('acme/web', 'commits/2'))
+  assert.equal(told.length, 2)
+  assert.match(told[0]!, /GitHub refused Kage on acme\/app/)
+  tell(new Error('fetch failed')); tell(new Error('fetch failed'))
+  assert.equal(told.length, 4)
+  now = 25 * 3_600_000
+  tell(refused('acme/app', 'commits/3'))
+  assert.equal(told.length, 5)
 })

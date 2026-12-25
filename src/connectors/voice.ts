@@ -96,12 +96,13 @@ function claim(b: Book, key: string, code: string | undefined) {
   if (until >= b.now()) b.owners.add(key)
 }
 
-function reply(b: Book, key: string, text: string) {
+function reply(b: Book, key: string, text: string): boolean {
   const c = b.calls.get(key)
-  if (!c) return
+  if (!c) return false
   c.answers.push(text)
   c.inflight = false
   for (const w of [...c.wake]) w()
+  return true
 }
 
 const wait = (b: Book, c: Call) => new Promise<void>(res => {
