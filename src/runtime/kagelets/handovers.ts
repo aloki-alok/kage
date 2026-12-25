@@ -8,6 +8,7 @@ import { kageletRows, parseKagelet, type Kagelet } from '../../core/kagelets/kag
 import type { Store } from '../store.ts'
 import type { Ledgers } from '../ledger.ts'
 import { readKagelets } from './files.ts'
+import { draftNotices, type Due, type Notify } from './draft-notices.ts'
 import { kageletPrompt } from './sync.ts'
 import { ownerLines } from '../../core/messages.ts'
 import { noticeBody, UNCHECKED, type Draft } from '../../core/kagelets/draft-check.ts'
@@ -25,11 +26,10 @@ export type Report = { summary: string; needs: string; output: string }
 type Handover = { id: string; name: string; lane: string; from?: AskedFrom; text: string; at: number; handed?: number; starts?: number; unstarted?: string; report?: Report; checks?: Pick<Draft, 'job' | 'notes'>; failure?: string; stopped?: true; result?: string; check?: string; ready?: number; told?: true; turnFailed?: true; tells?: number }
 type Owed = { id: string; name: string; from: AskedFrom; text: string; needs: string; at: number }
 
-type Due = { id: string; text: string }
 type State = { list: Handover[]; owed: Owed[]; due: Due[] }
 
 type Options = {
-  notify: (text: string) => unknown
+  notify: Notify
   dir: string; store: Pick<Store, 'load' | 'save' | 'conversation'>
   ledgers: Pick<Ledgers, 'add' | 'text'>
   deliver: (key: string, task: Task) => Delivery
@@ -43,7 +43,7 @@ type Options = {
   check?: (draft: Draft) => Promise<string>
   newId?: () => string
 }
-type Desk = { o: Options; resumed: number; checking: Set<string>; sending: Set<string> }
+type Desk = { o: Options; resumed: number; checking: Set<string>; flush: (now: number) => void }
 
 const state = (d: Desk) => ({ list: [], owed: [], due: [], ...d.o.store.load(KEY) as Partial<State> | undefined }) as State
 const all = (d: Desk) => state(d).list
@@ -146,17 +146,6 @@ function keepCheck(d: Desk, s: State, n: Handover, line: string) {
   if (line) s.due = [...s.due, { id: n.id, text: ownerLines.draftWarned(n.name, d.o.store.conversation(n.from!.key)?.place ?? '', noticeBody(n.name, line, n.result!)) }]
 }
 
-function send(d: Desk, { id, text }: Due) {
-  if (d.sending.has(id)) return
-  d.sending.add(id)
-  void (async () => d.o.notify(text))()
-    .then(sent => { if (sent !== false) change(d, (_, s) => { s.due = s.due.filter(x => x.id !== id) }) })
-    .catch(e => d.o.log(`hand-over ${id}: its draft notice was not sent: ${(e as Error).message}`))
-    .finally(() => d.sending.delete(id))
-}
-
-const flush = (d: Desk) => state(d).due.forEach(due => send(d, due))
-
 function giveUp(d: Desk, n: Handover) {
   d.o.notify(ownerLines.resultUntold(n.name, MAX_TELLS))
   toWaiting(d, n, `${MAX_TELLS} turns ended without it`)
@@ -180,7 +169,7 @@ function check(d: Desk, id: string, draft: Draft, now: number) {
     d.checking.delete(id)
     if (!read(d, id)?.from) return
     change(d, (list, s) => keepCheck(d, s, list.find(m => m.id === id)!, line))
-    flush(d)
+    d.flush(now)
     if (d.o.paused(now) === undefined) tellBack(d, id, now)
   }).catch(e => d.o.log(`hand-over ${id}: its draft check was not kept: ${(e as Error).message}`))
 }
@@ -190,7 +179,7 @@ function tellBack(d: Desk, id: string, now: number) {
   const draft = draftOf(n)
   if (now - n.ready! > DAY) {
     change(d, (list, s) => { const m = list.find(x => x.id === id)!; if (draft) keepCheck(d, s, m, UNCHECKED); toWaiting(d, m, 'no turn took it within a day') })
-    return flush(d)
+    return d.flush(now)
   }
   if (draft) return check(d, id, draft, now)
   if (n.told || !o.idle(from.key)) return
@@ -200,7 +189,7 @@ function tellBack(d: Desk, id: string, now: number) {
 }
 
 function pump(d: Desk, now: number) {
-  flush(d)
+  d.flush(now)
   const reset = d.o.paused(now)
   if (reset !== undefined) { d.resumed = reset; return }
   for (const { id } of all(d)) {
@@ -284,7 +273,8 @@ function replay(d: Desk, now: number) {
 }
 
 export function kageletHandovers(o: Options) {
-  const d: Desk = { o, resumed: 0, checking: new Set(), sending: new Set() }
+  const flush = draftNotices({ notify: o.notify, log: o.log, due: () => state(d).due, keep: edit => change(d, (_, s) => { s.due = edit(s.due) }) })
+  const d: Desk = { o, resumed: 0, checking: new Set(), flush }
   const onLane = (lane: string, edit: (n: Handover, s: State) => void) => change(d, (list, s) => { const n = list.find(m => m.lane === lane && running(m)); if (n) edit(n, s) })
   return {
     hand: (name: string, text: string, from: AskedFrom | undefined, now: number, need?: string) => hand(d, name, text, from, now, need),

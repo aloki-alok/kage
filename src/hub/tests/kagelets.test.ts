@@ -22,7 +22,7 @@ test('the hub measures an objective on its clock, and each run of the kagelet re
   writeJob(kageletsDir(dir), 'posts', `---\nthread: ${LINK}\nschedule: 0 9 * * *\ntools: WebSearch\nby: owner\nobjective: Two posts a week over 500 views\nmeasure: ${measure}\ntarget: >= 500\n---\nWrite and post.\n`)
   const ledgers = openLedgers(dir)
   const kag = hubKagelets({ dir, kl: { measureMinutes: 60 }, mem: { own: join(dir, 'm1'), owner: join(dir, 'm2') }, store: openStore(':memory:'), ledgers,
-    runs: runEvents(ledgers, () => 't1'), title: 'Kage', notify: () => {}, startError: () => undefined, hasSdk: () => true, runNow: () => undefined, toSession: () => 'sent', lanes: { busy: () => false, last: () => 0, cut: () => {} },
+    runs: runEvents(ledgers, () => 't1'), title: 'Kage', notify: async () => true, startError: () => undefined, hasSdk: () => true, runNow: () => undefined, toSession: () => 'sent', lanes: { busy: () => false, last: () => 0, cut: () => {} },
     idle: () => true, paused: () => undefined, tripwires: () => ({}) })
   const runs: string[] = []
   const deliver = kageletDeliver(kag.notes, (_key, t: Task) => { runs.push(t.content); return 'sent' }, kag.board)
@@ -49,7 +49,7 @@ test('the owner\'s always on a held step\'s card writes one allow line into that
   writeJob(kageletsDir(dir), 'posts', `---\nthread: ${LINK}\nschedule: 0 9 * * *\ntools: all\nby: owner\n---\nDeploy staging.\n`)
   const ledgers = openLedgers(dir)
   const kag = hubKagelets({ dir, kl: {}, mem: { own: join(dir, 'm1'), owner: join(dir, 'm2') }, store: openStore(':memory:'), ledgers,
-    runs: runEvents(ledgers, () => 't1'), title: 'Kage', notify: () => {}, startError: () => undefined, hasSdk: () => true, runNow: () => undefined, toSession: () => 'sent', lanes: { busy: () => false, last: () => 0, cut: () => {} },
+    runs: runEvents(ledgers, () => 't1'), title: 'Kage', notify: async () => true, startError: () => undefined, hasSdk: () => true, runNow: () => undefined, toSession: () => 'sent', lanes: { busy: () => false, last: () => 0, cut: () => {} },
     idle: () => true, paused: () => undefined, tripwires: () => ({}) })
   const job = () => readFileSync(join(kageletsDir(dir), 'posts', 'job.md'), 'utf8')
   kag.alwaysAllow(LANE, 'mcp__x__y', { command: 'kubectl apply -f staging/web.yaml' })
@@ -68,7 +68,7 @@ test('a people ask to a kagelet that runs only after another says when it reads 
   writeJob(kageletsDir(dir), 'b', `---\nthread: ${LINK}\nafter: a\ntools: WebSearch\nby: owner\npeople: UTEST1\n---\nSummarize.\n`)
   const ledgers = openLedgers(dir)
   const kag = hubKagelets({ dir, kl: {}, mem: { own: join(dir, 'm1'), owner: join(dir, 'm2') }, store: openStore(':memory:'), ledgers,
-    runs: runEvents(ledgers, () => 't1'), title: 'Kage', notify: () => {}, startError: () => undefined, hasSdk: () => true, runNow: () => undefined, toSession: () => 'sent', lanes: { busy: () => false, last: () => 0, cut: () => {} },
+    runs: runEvents(ledgers, () => 't1'), title: 'Kage', notify: async () => true, startError: () => undefined, hasSdk: () => true, runNow: () => undefined, toSession: () => 'sent', lanes: { busy: () => false, last: () => 0, cut: () => {} },
     idle: () => true, paused: () => undefined, tripwires: () => ({}) })
   kag.sync(Date.now())
   assert.equal(kag.ask('CTEST1', '1700000000.123456', 'b', 'UTEST1', 'add the totals'), 'Noted for b. It runs after a, and reads this then.')
@@ -79,7 +79,7 @@ test('a kagelet owner may ask it for work in its thread, like a person on its pe
   writeJob(kageletsDir(dir), 'b', `---\nthread: ${LINK}\nschedule: 0 9 * * *\ntools: WebSearch\nby: owner\nowners: UTEST2\n---\nSummarize.\n`)
   const ledgers = openLedgers(dir)
   const kag = hubKagelets({ dir, kl: {}, mem: { own: join(dir, 'm1'), owner: join(dir, 'm2') }, store: openStore(':memory:'), ledgers,
-    runs: runEvents(ledgers, () => 't1'), title: 'Kage', notify: () => {}, startError: () => undefined, hasSdk: () => true, runNow: () => undefined, toSession: () => 'sent', lanes: { busy: () => false, last: () => 0, cut: () => {} },
+    runs: runEvents(ledgers, () => 't1'), title: 'Kage', notify: async () => true, startError: () => undefined, hasSdk: () => true, runNow: () => undefined, toSession: () => 'sent', lanes: { busy: () => false, last: () => 0, cut: () => {} },
     idle: () => true, paused: () => undefined, tripwires: () => ({}) })
   kag.sync(Date.now())
   assert.deepEqual(kag.peopleIn('CTEST1', '1700000000.123456'), [{ name: 'b', people: ['UTEST2'] }])
@@ -91,7 +91,7 @@ test('a sync grants each runnable kagelet its lane, model, allow lines and budge
   const ledgers = openLedgers(dir)
   let sdk = true
   const kag = hubKagelets({ dir, kl: { dailyUsd: 2 }, mem: { own: join(dir, 'm1'), owner: join(dir, 'm2') }, store: openStore(':memory:'), ledgers,
-    runs: runEvents(ledgers, () => 't1'), title: 'Kage', notify: () => {}, startError: () => undefined, hasSdk: () => sdk, runNow: () => undefined, toSession: () => 'sent', lanes: { busy: () => false, last: () => 0, cut: () => {} },
+    runs: runEvents(ledgers, () => 't1'), title: 'Kage', notify: async () => true, startError: () => undefined, hasSdk: () => sdk, runNow: () => undefined, toSession: () => 'sent', lanes: { busy: () => false, last: () => 0, cut: () => {} },
     idle: () => true, paused: () => undefined, tripwires: () => ({}) })
   assert.equal(await kag.tell('posts', 'hi', false), 'no kagelet named "posts" runs here')
   kag.sync(Date.now())
@@ -118,7 +118,7 @@ test('a kagelet past kagelets.max gets no lane, model or allow lines, and one ov
   writeJob(kageletsDir(dir), 'zz', `---\nthread: ${LINK2}\nschedule: 0 9 * * *\ntools: WebSearch\nby: owner\nmodel: opus\nallow: git status\n---\nMore.\n`)
   const ledgers = openLedgers(dir)
   const kag = hubKagelets({ dir, kl: { max: 1, dailyUsd: 1 }, mem: { own: join(dir, 'm1'), owner: join(dir, 'm2') }, store: openStore(':memory:'), ledgers,
-    runs: runEvents(ledgers, () => 't1'), title: 'Kage', notify: () => {}, startError: () => undefined, hasSdk: () => true, runNow: () => undefined, toSession: () => 'sent', lanes: { busy: () => false, last: () => 0, cut: () => {} },
+    runs: runEvents(ledgers, () => 't1'), title: 'Kage', notify: async () => true, startError: () => undefined, hasSdk: () => true, runNow: () => undefined, toSession: () => 'sent', lanes: { busy: () => false, last: () => 0, cut: () => {} },
     idle: () => true, paused: () => undefined, tripwires: () => ({}) })
   kag.sync(Date.now())
   assert.deepEqual([...kag.lanes()], [LANE])
@@ -137,7 +137,7 @@ test('the hub measures a job\'s objective on the same clock, and a removed job l
   const store = openStore(':memory:')
   const ledgers = openLedgers(dir)
   const kag = hubKagelets({ dir, kl: { measureMinutes: 60 }, mem: { own: join(dir, 'm1'), owner: join(dir, 'm2') }, store, ledgers,
-    runs: runEvents(ledgers, () => 't1'), title: 'Kage', notify: () => {}, startError: () => undefined, hasSdk: () => true, runNow: () => undefined, toSession: () => 'sent', lanes: { busy: () => false, last: () => 0, cut: () => {} },
+    runs: runEvents(ledgers, () => 't1'), title: 'Kage', notify: async () => true, startError: () => undefined, hasSdk: () => true, runNow: () => undefined, toSession: () => 'sent', lanes: { busy: () => false, last: () => 0, cut: () => {} },
     idle: () => true, paused: () => undefined, tripwires: () => ({}) })
   const job = (id: string) => ({ id, key: 'CTEST1:1.1', cron: '0 9 * * *', prompt: 'p', recurring: true, fromOwner: true, created: 0, lastFired: 0, objective: { objective: 'No stale items', measure, target: { op: '<=' as const, n: 0 } } })
   for (const id of ['j1', 'j2', 'j3']) { store.addSchedule(job(id)); assert.equal(kag.jobGoals.approve(id, measure), undefined) }
@@ -164,7 +164,7 @@ test('the owner\'s hand-over runs a specialist and its report comes back to the 
   store.seen(CHAT, { connector: 'slack', chat: 'CTEST9', thread: '1700000001.000001', kind: 'channel' }, '#desk', 0)
   const sent: [string, Task][] = []
   const kag = hubKagelets({ dir, kl: {}, mem: { own: join(dir, 'm1'), owner: join(dir, 'm2') }, store, ledgers,
-    runs: runEvents(ledgers, () => 't1'), title: 'Kage', notify: () => {}, startError: () => undefined, hasSdk: () => true, runNow: () => undefined, toSession: (key, task) => { sent.push([key, task]); return 'sent' }, lanes: { busy: () => false, last: () => 0, cut: () => {} },
+    runs: runEvents(ledgers, () => 't1'), title: 'Kage', notify: async () => true, startError: () => undefined, hasSdk: () => true, runNow: () => undefined, toSession: (key, task) => { sent.push([key, task]); return 'sent' }, lanes: { busy: () => false, last: () => 0, cut: () => {} },
     idle: () => true, paused: () => undefined, tripwires: () => ({}), ask: async () => 'SEND' })
   const from = { key: CHAT, channel: 'CTEST9', thread_ts: '1700000001.000001' }
   const run = async (summary: string) => {
@@ -212,7 +212,7 @@ function handHub(dir: string, busy: () => boolean = () => false, store = openSto
   store.seen('CTEST1:1700000000.123456', { connector: 'slack', chat: 'CTEST1', thread: '1700000000.123456', kind: 'channel' }, '#posts', 0)
   const runs = runEvents(ledgers, () => 't1')
   const kag = hubKagelets({ dir, kl: {}, mem: { own: join(dir, 'm1'), owner: join(dir, 'm2') }, store, ledgers,
-    runs, title: 'Kage', notify: () => {}, startError: () => undefined, hasSdk: () => true, runNow: () => undefined, toSession: (key, task) => { sent.push([key, task]); return 'sent' }, lanes: { busy, last: () => 0, cut: k => { cut.push(k) } },
+    runs, title: 'Kage', notify: async () => true, startError: () => undefined, hasSdk: () => true, runNow: () => undefined, toSession: (key, task) => { sent.push([key, task]); return 'sent' }, lanes: { busy, last: () => 0, cut: k => { cut.push(k) } },
     idle: () => true, paused: () => undefined, tripwires: () => ({}), ask: async a => { asked.push(a); return verdict } })
   kag.sync(0)
   return { store, kag, runs, sent, cut, asked, from: { key: CHAT, channel: 'CTEST9', thread_ts: '1700000001.000001' } }

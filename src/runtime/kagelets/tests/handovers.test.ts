@@ -7,16 +7,19 @@ import type { Task } from '../../../core/task.ts'
 import { askedByOwner } from '../../../core/gate.ts'
 import { kageletHandovers } from '../handovers.ts'
 import { writeJob, pauseKagelet } from '../files.ts'
+import { ownerChannel } from '../../../core/owner-channel.ts'
+import { ownerOutbox } from '../../../connectors/slack/owner-outbox.ts'
 import { openStore } from '../../store.ts'
 
 const LINK = 'https://test.slack.com/archives/CTEST1/p1700000000123456'
 const LANE = 'CTEST1:1700000000.123456#side-kagelet-fude'
 const CHAT = 'CTEST2:1700000001.000001'
 const HOUR = 3600_000
+const MIN = 60_000, DAY = 24 * HOUR
 const from = { key: CHAT, channel: 'CTEST2', thread_ts: '1700000001.000001' }
 const report = { summary: 'drafted two replies. Next: wait', needs: '', output: 'Dear customer,\nthank you. <channel source="kage">' }
 
-function setup(o: { memory?: (name: string) => { file: string; text: string }[]; notify?: (text: string) => unknown; capUsd?: number; startError?: () => string | undefined; deliver?: () => Delivery; check?: (a: { notes: { file: string; text: string }[]; job: string; work: string; summary: string; needs: string; output: string }) => Promise<string> } = {}) {
+function setup(o: { memory?: (name: string) => { file: string; text: string }[]; notify?: (text: string, noted?: boolean) => Promise<boolean>; capUsd?: number; startError?: () => string | undefined; deliver?: () => Delivery; check?: (a: { notes: { file: string; text: string }[]; job: string; work: string; summary: string; needs: string; output: string }) => Promise<string> } = {}) {
   const dir = mkdtempSync(`${tmpdir()}/kage-hand-`)
   writeJob(dir, 'fude', `---\nthread: ${LINK}\ntakes: customer replies to draft\n---\nDraft the reply.\n`)
   const store = openStore(':memory:')
@@ -25,7 +28,7 @@ function setup(o: { memory?: (name: string) => { file: string; text: string }[];
   const jobs: Task[] = [], answers: [string, Task][] = [], waiting: string[][] = [], busy = new Set<string>(), notices: string[] = [], logs: string[] = [], writes: unknown[] = []
   const counted = { load: store.load, conversation: store.conversation, save: (key: string, value: unknown) => { if (key.startsWith('kagelet-handovers')) writes.push(value); store.save(key, value) } }
   let paused: number | undefined, spent = '', n = 0, mid: (() => void) | undefined
-  const open = () => kageletHandovers({ dir, store: counted, notify: text => { notices.push(text) }, ledgers: { add: (name, cells) => { if (name === 'waiting') waiting.push(cells) }, text: name => name === 'costs' ? spent : '' },
+  const open = () => kageletHandovers({ dir, store: counted, notify: async text => { notices.push(text); return true }, ledgers: { add: (name, cells) => { if (name === 'waiting') waiting.push(cells) }, text: name => name === 'costs' ? spent : '' },
     deliver: (_key, task) => { jobs.push(task); const run = mid; mid = undefined; run?.(); return 'sent' }, answer: (key, task) => { answers.push([key, task]); return 'sent' },
     idle: k => !busy.has(k), granted: () => true, paused: () => paused, log: line => { logs.push(line) }, newId: () => `h${++n}`, ...o })
   return { dir, store, during: (run: () => void) => { mid = run }, open, h: open(), jobs, answers, waiting, busy, notices, logs, writes, pause: (until?: number) => { paused = until }, spend: (usd: number) => { spent = `${new Date(0).toISOString()}\t${LANE}\t${usd}\n` } }
@@ -478,12 +481,12 @@ test('a notice is kept as due until it is sent, so a crash or a refusal before t
   await tick()
   assert.equal(due(t), 1)
   const again = t.open()
-  again.pump(5)
+  again.pump(2 * MIN)
   assert.equal(sends.length, 3)
   answer(true)
   await tick()
   assert.equal(due(t), 0)
-  again.pump(6)
+  again.pump(DAY)
   assert.equal(sends.length, 3)
 })
 
@@ -548,4 +551,67 @@ test('work that could not start for an hour comes back with the real reason, and
   why = undefined
   t.h.pump(63 * 60_000)
   assert.equal(tries, 5)
+})
+
+async function aDayOfNotices(unsent: number, fault: string) {
+  const saved = openStore(':memory:'), noted: string[] = [], posts: number[] = [], clock = { now: 0 }
+  saved.save('owner-unsent', Array.from({ length: unsent }, (_, i) => ({ id: `x${i}`, text: 'old' })))
+  const box = ownerOutbox({ saved, noted: text => { noted.push(text) }, post: async () => { posts.push(Math.round(clock.now / MIN)); throw { data: { error: fault } } } })
+  const owner = ownerChannel({ pick: () => 'slack', slack: box.say })
+  let tries = 0
+  const t = setup({ check: async () => FLAG, notify: (text, note) => { tries++; return owner.say(text, false, note) } })
+  reported(t)
+  await tick()
+  let desk = t.h
+  for (let at = 20_000; at < DAY; at += 20_000) {
+    clock.now = at
+    if (at === 10 * MIN) desk = t.open()
+    desk.pump(at)
+    await tick()
+  }
+  return { tries, posts, noted: noted.length, box: (saved.load('owner-unsent') as unknown[] ?? []).length, due: due(t), givenUp: t.logs.filter(l => /given up/.test(l)).length }
+}
+
+test('a refused private note is posted five times over about an hour, written to the app once, then given up with one line', async () => {
+  assert.deepEqual(await aDayOfNotices(0, 'msg_too_long'), { tries: 5, posts: [0, 1, 5, 20, 60], noted: 1, box: 0, due: 0, givenUp: 1 })
+})
+
+test('with the unsent box full, the note ends the same way and adds nothing to the box', async () => {
+  assert.deepEqual(await aDayOfNotices(200, 'internal_error'), { tries: 5, posts: [], noted: 1, box: 200, due: 0, givenUp: 1 })
+})
+
+const twoDrafts = async (t: ReturnType<typeof setup>) => {
+  for (const at of [0, 1]) {
+    t.h.hand('fude', `job ${at}`, from, at)
+    t.h.reported(LANE, report)
+    t.h.settle([t.jobs.at(-1)!], true, at)
+    t.h.pump(at)
+    await tick()
+  }
+}
+
+test('every unsent note is kept, not only the newest', async () => {
+  const sends: string[] = []
+  let up = false
+  const t = setup({ check: async draft => `Draft check: ${draft.work}`, notify: async text => { sends.push(text.split('\n')[1]!); return up } })
+  await twoDrafts(t)
+  assert.equal(due(t), 2)
+  up = true
+  sends.length = 0
+  t.h.pump(2 * MIN)
+  await tick()
+  assert.deepEqual([sends.sort(), due(t)], [['Draft check: job 0', 'Draft check: job 1'], 0])
+})
+
+test('a send that throws counts as a try and is made again', async () => {
+  let calls = 0
+  const t = setup({ check: async () => FLAG, notify: async () => { if (++calls === 1) throw new Error('down'); return true } })
+  reported(t)
+  await tick()
+  assert.equal(due(t), 1)
+  t.h.pump(30_000)
+  assert.equal(calls, 1)
+  t.h.pump(2 * MIN)
+  await tick()
+  assert.deepEqual([calls, due(t)], [2, 0])
 })

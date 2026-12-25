@@ -441,6 +441,7 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | `kagelets/files.ts` | The kagelets folder on disk: one folder per kagelet (`<name>/job.md`, ADR 0018), the paused line, and the one-time move from the old `<name>.md` layout. |
 | `kagelets/sync.ts` | The folder synced into schedules and grants each minute (#57), and the prompt each run reads first. |
 | `kagelets/manager.ts` | The manager's tool (save, pause, resume, run, remove, revoke) and which tools each kagelet is granted: read with no card, a write tool on the owner's first yes, which then stands for that tool, act never. |
+| `kagelets/draft-notices.ts` | The owner's private note about a specialist's draft until it is sent: a refused send is tried again after growing waits, five tries in about an hour, then given up with one log line. |
 | `kagelets/handovers.ts` | Work Kage hands to one kagelet: kept in the store until that lane is free, run once at a time, and the report, a need or a failure told back once to the chat that asked, as data at teammate trust. |
 | `kagelets/incidents.ts` | Kagelet incidents on the hub: each run's end from `kagelets/routes.ts`, a lane with no step for `kagelets.turnStallMinutes` cut on the minute sync, the owner's stops, and the state kept in the store across a restart. |
 | `kagelets/cost-cap.ts` | The cost caps on the hub's job loop: a kagelet over a cap is paused and flagged, and the owner is told once a day. |

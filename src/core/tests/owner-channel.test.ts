@@ -74,3 +74,13 @@ test('an open app keeps a deferrable line first, so it is not parked for the wor
   await owner.say('note')
   assert.deepEqual({ kept, parked }, { kept: ['note'], parked: [] })
 })
+
+test('a second try of a notice writes no app note and reports no new post', async () => {
+  const said: unknown[] = []
+  const owner = (pick: 'slack' | 'whatsapp') => ownerChannel({ pick: () => pick, slack: async (_text, noted) => { said.push(['slack', noted]); return true }, whatsapp: async () => true, onWhatsapp: () => { said.push('app note') }, app: { holds: () => true, keep: () => { said.push('app note'); return true } } })
+  await owner('slack').say('x', false, false)
+  await owner('whatsapp').say('x', false, false)
+  assert.deepEqual([...said], [['slack', false]])
+  await ownerChannel({ pick: () => 'app', slack: async (_text, noted) => { said.push(['slack', noted]); return true }, app: { holds: () => true, keep: () => { said.push('app note'); return true } } }).say('x', false, false)
+  assert.deepEqual(said, [['slack', false], ['slack', false]])
+})
