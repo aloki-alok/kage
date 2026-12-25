@@ -28,6 +28,7 @@ export function watchPhones({ look, change, onView, onWhy }: Ways) {
     changes++;
     changing++;
     refused = undefined;
+    troubled = false;
     const got = await change(verb, fields).finally(() => changing--);
     if (got.ok) {
       onView(got.view);

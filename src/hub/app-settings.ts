@@ -2,7 +2,7 @@ import { FACTS, type FactKey, type Profile, type Source } from '../core/owner-pr
 import { parseProfileEdit, parseSettingsPatch, type SettingsPatch } from '../core/app-settings.ts'
 import { optionRows } from '../core/app-options.ts'
 import { TALK_DEFAULTS } from '../core/talk-options.ts'
-import type { Config } from '../core/config.ts'
+import type { Config, Secrets } from '../core/config.ts'
 import { readSettings, updateConfig } from '../runtime/config-files.ts'
 
 type Deps = {
@@ -55,7 +55,7 @@ function talkView(talk: Talk, isMac: boolean) {
 }
 
 export function appSettings(d: Deps) {
-  const onDisk = () => { try { return readSettings(d.envFile) } catch { return { config: d.running(), secrets: {} } } }
+  const onDisk = (): { config: Config; secrets: Secrets } => { try { return readSettings(d.envFile) } catch { return { config: d.running(), secrets: {} } } }
   return {
     read() {
       const { config, secrets } = onDisk(), running = d.running(), facts = d.profile.get().facts
@@ -73,7 +73,7 @@ export function appSettings(d: Deps) {
         fresh: d.fresh?.() ?? false,
         profile: (Object.keys(FACTS) as FactKey[]).flatMap(key => facts[key] ? [{ key, label: FACTS[key], value: facts[key].value, source: facts[key].source }] : []),
         waiting: [...waiting, ...laterOptions(config, running)],
-        calls: Boolean(config.connectors?.call?.command),
+        calls: Boolean(config.connectors?.call?.command && secrets.voiceToken),
         options: optionRows({ config, secrets }),
       }
     },

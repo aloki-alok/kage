@@ -170,5 +170,8 @@ test('a saved limit that is not running yet is listed as waiting by its name on 
 test('the read says whether Kage has a way to call the phone', () => {
   const calls = (start?: object) => (setup(start).s.read() as { calls: boolean }).calls
   assert.equal(calls(), false)
-  assert.equal(calls({ version: 1, connectors: { call: { command: '/bin/dial' } } }), true)
+  const t = setup({ version: 1, connectors: { call: { command: '/bin/dial' } } }), can = () => (t.s.read() as { calls: boolean }).calls
+  assert.equal(can(), false, 'a call also needs the voice token')
+  writeFileSync(join(t.dir, 'secrets.json'), JSON.stringify({ voiceToken: 'test-voice-token-0123456789abcdef' }), { mode: 0o600 })
+  assert.equal(can(), true)
 })

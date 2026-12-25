@@ -33,7 +33,7 @@ export function VoiceChoice({ talk, change }: Choice) {
   return (
     <>
       <VoicePicker voices={VOICES} value={talk.voice} heard={heard.trouble ? undefined : heard.voice} playing={heard.playing === true} onHear={v => void playSample(v, () => voiceSample(v))} onChange={pick} />
-      {refused && !talk.host && <span role="alert">{NAMES[refused]} needs a voice computer. Add one in More options.</span>}
+      {refused && !talk.host && <span role="alert">{NAMES[refused]} needs a voice computer. Add one on your computer, in Settings, Voice.</span>}
       {heard.trouble && <span role="alert">{heard.trouble}</span>}
     </>
   );

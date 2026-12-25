@@ -6,7 +6,7 @@ import { ALERT_PREVIEWS, writePref } from '../host/prefs.ts';
 import { shownName } from '../hub-client/kage-name.ts';
 import { usePref, useTheme } from '../host/use-prefs.ts';
 import { usePhone } from '../design/phone.ts';
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Shell, type SideParts } from '../design/Shell.tsx';
 import { Mark, type MarkKind } from '../design/Mark.tsx';
 import { Button } from '../design/Button.tsx';
@@ -117,8 +117,15 @@ function ChannelGroup({ view, change }: { view: SettingsView; change: Change }) 
   );
 }
 
+const SURE_MS = 5000;
+
 function Forget({ label, onForget }: { label: string; onForget: () => Promise<unknown> }) {
   const [sure, setSure] = useState(false);
+  useEffect(() => {
+    if (!sure) return;
+    const off = setTimeout(() => setSure(false), SURE_MS);
+    return () => clearTimeout(off);
+  }, [sure]);
   return <Button size="small" tone={sure ? 'destructive' : undefined} aria-label={sure ? `Yes, forget ${label}` : `Forget ${label}`} onBlur={() => setSure(false)} onClick={() => (sure ? void onForget() : setSure(true))}>{sure ? 'Yes, forget' : 'Forget'}</Button>;
 }
 
@@ -243,7 +250,7 @@ export function SettingsGate({ settings, children }: { settings: SettingsState; 
       {loaded && loadFailed && <Banner>Could not load your settings. Nothing was changed. <Button size="small" onClick={() => void retry()}>Try again</Button></Banner>}
       {loaded && !loadFailed && view.waiting.length > 0 && <p className={styles.waits} role="status">Starts when {shownName(view.kageName)} is quiet: {view.waiting.map(f => WAITING_LABELS[f] ?? f).join(', ')}.</p>}
       {loaded && !loadFailed && children}
-      {why && <div className={styles.trouble}><Banner>{why}</Banner></div>}
+      {why && <div className={styles.trouble} role="alert"><Banner>{why}</Banner></div>}
     </>
   );
 }

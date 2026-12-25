@@ -96,11 +96,12 @@ function troubleOf(problem: ChatState['problem'], sendProblem: string | undefine
 
 const isArchived = (sidebar: Sidebar, row: SideRow) => row.kind === 'chat' && sidebar.archived.some(r => r.kind === 'chat' && r.key === row.key);
 
-function useLeaves(left: boolean, onLeft: (() => void) | undefined) {
-  const was = useRef(left);
+function useLeaves(left: { key: string } | undefined, key: string, onLeft: (() => void) | undefined) {
+  const seen = useRef(left);
   useEffect(() => {
-    if (left && !was.current) onLeft?.();
-    was.current = left;
+    if (left === seen.current) return;
+    seen.current = left;
+    if (left?.key === key) onLeft?.();
   }, [left]);
 }
 
@@ -134,7 +135,7 @@ export function ChatScreen({ list, side, manage, row, sidebar, asks, cards, note
   const { title, sub } = heading(row, name);
   const signedOut = claude && CLAUDE_MISSING[claude.state];
   const rowMenu = manage.menuFor(row, isArchived(sidebar, row), key);
-  useLeaves(manage.left.has(row.key), onLeft);
+  useLeaves(manage.left, row.key, onLeft);
   const more = rowMenu && <Menu items={rowMenu} trigger={<IconButton label="More"><Icon name="dots" size={18} /></IconButton>} />;
   const runLabel = row.kind === 'job' || row.kind === 'kagelet' ? row.title : undefined;
   const first = useFirstOffer({ offer: !phone && row.kind === 'main' && !asks.length && !cards.length && !signedOut && !offline && !sendProblem, loaded: Boolean(state.log), messages: entries.length, earlier: Boolean(state.log && (state.log.from > 0 || state.log.prev)), sending: sending || Boolean(pending) });

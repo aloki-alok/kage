@@ -52,7 +52,7 @@ export function connectorSetupRows(envFile: string, loaded: { config: Config; se
   }
   const states = liveStates(connectorStates({ config: settings.config, secrets: settings.secrets, trouble }), { boot: connectorStates(loaded), config: settings.config, facts })
   const { bot, user } = settings.secrets.slack ?? {}
-  const create = states.slack.state === 'unset' && !bot && !user && slackTransport(settings) === 'socket' ? slackAppLink(settings.config.name ?? 'kage') : undefined
+  const create = states.slack.state === 'unset' && !(bot && user) && slackTransport(settings) === 'socket' ? slackAppLink(settings.config.name ?? 'kage') : undefined
   const rows = connectorRows(states, settings.secrets, smsProvider(settings.config.connectors?.sms))
   return [...rows.map(row => ({ ...row, ...row.name === 'slack' && create && { create } })), jevRow(settings.config.jev, settings.secrets.jevKey, loaded.secrets.jevKey)]
 }

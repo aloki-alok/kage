@@ -20,10 +20,10 @@ export function useSettings() {
   }, []);
   useEffect(() => { void load(); }, [load]);
   useEffect(() => {
-    if (!loadFailed) return;
+    if (!loadFailed && !view.waiting.length) return;
     const again = setInterval(() => void load(), RETRY_MS);
     return () => clearInterval(again);
-  }, [loadFailed, load]);
+  }, [loadFailed, load, view.waiting.length]);
 
   const change = useCallback((patch: SettingsPatch, apply: (v: SettingsView) => SettingsView) => {
     setSavedNote(undefined);

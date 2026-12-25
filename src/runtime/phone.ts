@@ -111,12 +111,11 @@ export function appPhone(o: Phone) {
   }
 
   async function view(): Promise<PhoneView> {
-    const answered = await within(ANSWER_MS, asked())
+    const [answered, state] = await Promise.all([within(ANSWER_MS, asked()), within(ANSWER_MS, computer.current())])
     const phones = book.list(), words = life.words(phones)
     const seen = answered?.done
     const broken = seen && why(seen)
-    const machine = bin.found() === undefined ? undefined : (await within(ANSWER_MS, computer.current()))?.done
-    const waits = machine && 'reason' in machine ? machine.waits : undefined
+    const machine = seen ?? state?.done, waits = bin.found() !== undefined && machine && 'reason' in machine ? machine.waits : undefined
     const problem = book.problem() ?? broken ?? words.problem ?? (answered ? undefined : WORDS.slow)
     return {
       on: seen !== undefined && broken === undefined, wanted: life.wanted(), pairing: book.look(), phones,

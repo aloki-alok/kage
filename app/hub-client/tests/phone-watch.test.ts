@@ -64,3 +64,16 @@ test('a refusal goes away once the problem behind it is gone', async () => {
   await watch.look();
   assert.equal(why.at(-1), undefined);
 });
+
+test('a refusal after a problem was fixed stays on the next look', async () => {
+  const why: (string | undefined)[] = [];
+  const now = { view: { ...view('a'), problem: 'Tailscale is not running.' } as PhoneView, refuse: false };
+  const watch = watchPhones({ look: async () => ({ ok: true, view: now.view }), change: async () => (now.refuse ? { ok: false, why: 'That name is too long.' } : { ok: true, view: now.view }), onView: () => undefined, onWhy: w => why.push(w) });
+  await watch.look();
+  now.view = view('a');
+  await watch.change('on');
+  now.refuse = true;
+  await watch.change('rename');
+  await watch.look();
+  assert.equal(why.at(-1), 'That name is too long.');
+});

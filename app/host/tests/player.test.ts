@@ -30,11 +30,15 @@ test('a sentence that arrives while the sound went off switches it on again, unl
   asked.length = 0;
   out.state = 'suspended';
   voice.play(second);
-  assert.deepEqual(asked.slice(0, 2), ['resume', 'start']);
+  assert.equal(out.state, 'running');
+  assert.equal(asked.includes('start'), true);
   await voice.pause();
   asked.length = 0;
   voice.play(second);
   assert.equal(asked.includes('resume'), false);
   await voice.resume();
   assert.equal(out.state, 'running');
+  out.state = 'suspended';
+  voice.play(second);
+  assert.equal(out.state, 'running', 'a pause that ended no longer keeps the sound off');
 });
