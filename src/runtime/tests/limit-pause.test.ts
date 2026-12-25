@@ -18,9 +18,9 @@ function hub() {
   const store = openStore(':memory:')
   const notices: string[] = [], events: string[] = [], toldOwner: string[] = [], ended: string[] = [], replayed: string[] = [], redelivered: string[] = [], logged: string[] = []
   let failReplay = false
-  const pendingAtEnd: Task[] = []
+  const pendingAtEnd: Task[] = [], jobs = new Set<string>()
   const p = limitPause({
-    store, time: at => `t+${at / MIN}`,
+    store, scheduled: id => jobs.has(id), time: at => `t+${at / MIN}`,
     notice: (task, text) => notices.push(`${task.meta.channel}:${task.meta.thread_ts} ${text}`),
     end: key => { ended.push(key); return pendingAtEnd.splice(0) },
     replay: async r => { if (failReplay) throw new Error('slack down'); replayed.push(`${r.source} ${r.payload}`) },
@@ -39,7 +39,7 @@ function hub() {
     if (!held && paused && paused.until > now && !paused.draining) { p.turn(key, [t], { kind: 'rate_limit', until: paused.until }, now); return true }
     return held
   }
-  return { store, p, notices, events, toldOwner, ended, replayed, redelivered, logged, hear, pendingAtEnd, failReplays: () => { failReplay = true } }
+  return { store, p, jobs, notices, events, toldOwner, ended, replayed, redelivered, logged, hear, pendingAtEnd, failReplays: () => { failReplay = true } }
 }
 
 describe('a turn that ends on the usage limit', () => {
@@ -380,4 +380,14 @@ test('a scheduled run held by the limit survives a restart and runs once at the 
   const third = after()
   await third.p.tick(56 * MIN)
   assert.deepEqual([third.p.paused(), third.redelivered], [undefined, []])
+})
+
+test('a held run of a job that was paused or removed meanwhile does not run, and a reminder that runs once still does', async () => {
+  const h = hub()
+  for (const id of ['gone', 'stays']) h.jobs.add(id)
+  for (const job of ['gone', 'stays', 'once']) h.p.turn(`C1:${job}`, [run(job, 'C1', job)], { kind: 'rate_limit', until: 55 * MIN }, 1000)
+  h.jobs.delete('gone')
+  await h.p.tick(55 * MIN)
+  assert.deepEqual(h.redelivered, ['C1:stays stays', 'C1:once once'])
+  assert.deepEqual(h.p.paused(), undefined)
 })

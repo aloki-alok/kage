@@ -50,6 +50,7 @@ const lines = {
   followEnded: (where: string, why: string) => `I stopped carrying on the conversation in ${where}: ${why}. Say so if I should go on.`,
   followHeld: (where: string, why: string, text: string) => `I did not post this as you in ${where} (${why}). Send it yourself if it is fine:\n${text}`,
   followMissed: (where: string) => `A message in ${where}, where I carry on for you, reached no session, so nobody answered it.`,
+  noticeRefused: (where: string, text: string) => `Slack did not take this note for ${where}: ${text}`,
   followNote: (where: string, text: string) => `In ${where}, where I carry on for you: ${text}`,
   jobEnded: (job: string, place: string, day: string) => `Job ${job} in ${place} reached its end date (${day}), so it will not run again.`,
   turnUnfinished: (place: string, line: string) => `${place}: ${line}`,
@@ -98,7 +99,7 @@ const KINDS: Record<NoticeId, NoticeKind> = {
   afkP0: 'incident', afkHeld: 'notice', afkReplied: 'result', agentLoopStopped: 'incident', slackDown: 'incident',
   eventJobsPaused: 'setup', jobStillRuns: 'incident', jobsOverBudget: 'notice', jobHookOff: 'setup', cronImportBad: 'setup', settingsUnplaced: 'setup', settingsRejected: 'setup',
   updateNpmFailed: 'setup', releaseHeld: 'update', releaseStopped: 'incident', released: 'update', limitLost: 'incident', turnUnfinished: 'incident', jobEnded: 'result', turnQuiet: 'incident', jobNeverRuns: 'setup', jobsNeverRun: 'setup', jobStepBlocked: 'setup', missedMessages: 'incident', catchUpBlocked: 'setup', whatsappMissed: 'incident', whatsappReadBlocked: 'setup',
-  followEnded: 'result', followHeld: 'notice', followMissed: 'incident', followNote: 'notice',
+  followEnded: 'result', followHeld: 'notice', followMissed: 'incident', followNote: 'notice', noticeRefused: 'incident',
 }
 
 export const ownerNotice = (id: keyof typeof BUILT_ELSEWHERE, text: string) => remember(id, text)

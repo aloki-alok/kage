@@ -315,6 +315,7 @@ const limits = limitPause({
   defers: key => !!sdk && !onPane.has(key),
   notice: (t, text) => postNotice(`${t.meta.channel}:${t.meta.thread_ts}`, t, text, 'limit'),
   replay: r => replayOf(r.connector)?.(r.source, r.payload) ?? Promise.reject(new Error(`no ${r.connector} connector to replay through`)),
+  scheduled: id => store.schedules().some(s => s.id === id),
   redeliver: (key, task) => { if (toSession(key, { ...task, replayed: true }) === 'failed') failed(task) },
 })
 limits.restore()
