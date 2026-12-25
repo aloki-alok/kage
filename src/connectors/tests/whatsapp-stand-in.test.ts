@@ -254,6 +254,24 @@ test('a chat is not taken over when the owner cannot be told, or types while bei
   assert.deepEqual(c.sent, [])
 })
 
+test('a reply to a channel or a broadcast list never goes out, and the owner gets its text', async () => {
+  const c = chat()
+  for (const to of ['120363000000000001@newsletter', '1700000000@broadcast']) await c.w.send(`wa:${to}`, 'friday works')
+  assert.deepEqual(c.sent, [])
+  assert.equal(c.told.length, 2)
+  for (const line of c.told) assert.match(line, /channel or a broadcast list[^]*friday works/)
+})
+
+test('a held message names the chat to the owner, never its number', async () => {
+  const c = chat()
+  c.world.name = 'Sam Lee'
+  await c.ownerSays('@kage tell him')
+  await until(() => c.w.chatWords(FRIEND).includes('Sam Lee'), 'the name was read')
+  await c.w.send(`wa:${FRIEND}`, `the key is ${'AKIA' + 'ABCDEFGHIJKLMNOP'}`)
+  assert.match(c.told[0]!, /Held a WhatsApp message to the WhatsApp chat "Sam Lee"/)
+  assert.doesNotMatch(c.told[0]!.split('\n')[0]!, /15550000002/)
+})
+
 const isWords = /answer new messages in a WhatsApp chat .* as you, for an hour.*type in that chat yourself.*stop/
 
 test('a chat handed over from the owner own task is answered, and the owner is told once how to stop it', async () => {

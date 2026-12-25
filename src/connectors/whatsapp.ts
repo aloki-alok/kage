@@ -8,7 +8,7 @@ import { wahaHandler } from './whatsapp-webhook.ts'
 import type { Inbox, Saved } from '../runtime/store.ts'
 import { findSecret, guardVerdict } from '../core/outbound.ts'
 import type { Job } from '../runtime/jobs.ts'
-import { bridgeAlert, decideWhatsApp, fromWaha, guardPrompt, historyLines, standInPrompt, waChatWords, waOutgoing, waTaskContent, whatsappSaid, type Arming, type BridgeSeen, type WahaPayload, type WahaRow, type WaLine, ownerNote, ownerAnswer, waSentAt, waTooOld, withMedia } from '../core/whatsapp.ts'
+import { bridgeAlert, decideWhatsApp, fromWaha, guardPrompt, historyLines, mayWriteIn, standInPrompt, waChatWords, waOutgoing, waTaskContent, whatsappSaid, type Arming, type BridgeSeen, type WahaPayload, type WahaRow, type WaLine, ownerNote, ownerAnswer, waSentAt, waTooOld, withMedia } from '../core/whatsapp.ts'
 import { noteTag, stopAnswering, takeOver, type Tag } from './whatsapp-takeover.ts'
 import { chatTurns } from '../core/whatsapp-turns.ts'
 import { ownerLines, ownerNotice } from '../core/messages.ts'
@@ -156,17 +156,22 @@ async function noteTagged(ch: Chats, chat: string, ask: string) {
   } catch (e) { log('whatsapp chat name not read in', logRef(chat), e) }
 }
 
+function hold(ch: Chats, chat: string, why: string, text: string) {
+  log('whatsapp message held in', logRef(chat))
+  void ch.o.notify(ownerLines.whatsappHeld(chatWords(ch, chat), why, text))
+  return 'held' as const
+}
+
 async function send(ch: Chats, chat: string, text: string, standIn?: { hist: WaLine[]; stillAsked: () => boolean }) {
   const { o } = ch
+  if (!mayWriteIn(chat)) return hold(ch, chat, 'I never write in a channel or a broadcast list', text)
   if (standIn && !standIn.stillAsked()) return 'dropped'
   const brief = ch.tags.get(chat)?.ask ?? ''
   const { system, prompt } = guardPrompt(brief, standIn?.hist ?? await history(ch, chat).catch(() => []), text, o.owner)
   const verdict = findSecret(text) ? { send: false, reason: 'looks like a key or secret' } : guardVerdict(await claudeOnce({ model: ch.model, system, prompt, cwd: ch.room, tools: '' }))
   if (standIn && !standIn.stillAsked()) return 'dropped'
   if (!verdict.send) {
-    log('whatsapp message held in', logRef(chat))
-    o.notify(ownerLines.whatsappHeld(chat.split('@')[0]!, verdict.reason, text))
-    return 'held'
+    return hold(ch, chat, verdict.reason, text)
   }
   await api(ch, '/api/sendText', { method: 'POST', signal: AbortSignal.timeout(SEND_MS), body: JSON.stringify({ session: 'default', chatId: chat, text: waOutgoing(text, `${o.name[0]!.toUpperCase()}${o.name.slice(1)}`) }) })
   log(`whatsapp ${standIn ? 'stand-in' : 'reply'} sent in`, logRef(chat))

@@ -38,6 +38,10 @@ describe("the owner's tag is the only way in", () => {
     assert.deepEqual(decide(msg({ chat: '120363000000000001@g.us', fromMe: true, text: '@kage sum up this group' })),
       { kind: 'owner-task', chat: '120363000000000001@g.us', text: 'sum up this group', oneToOne: false })
   })
+  test('only a chat with one person is one to one: a group, a channel, a broadcast list or an unknown kind is not', () => {
+    const kinds: [string, boolean][] = [['15550000002@c.us', true], ['15550000002@lid', true], ['15550000002@s.whatsapp.net', true], ['120363000000000001@g.us', false], ['120363000000000001@newsletter', false], ['1700000000@broadcast', false], ['15550000002@else', false], ['15550000002', false]]
+    for (const [chat, oneToOne] of kinds) assert.deepEqual(decide(msg({ chat, fromMe: true, text: '@kage sum up' })), { kind: 'owner-task', chat, text: 'sum up', oneToOne }, chat)
+  })
   test('punctuation around the tag does not hide it', () => {
     const cases: [string, string][] = [['thanks @kage.', 'thanks'], ['@kage. look at this', 'look at this'], ['look at this (@kage)', 'look at this'], ['look at this (@kage).', 'look at this .']]
     for (const [text, ask] of cases) assert.deepEqual(decide(msg({ fromMe: true, text })), { kind: 'owner-task', chat: CHAT, text: ask, oneToOne: true }, text)

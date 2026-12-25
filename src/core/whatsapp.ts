@@ -30,6 +30,8 @@ type WaAction =
   | { kind: 'stand-in'; chat: string }
 
 export const MAX_STAND_IN_REPLIES = 30
+export const oneToOne = (chat: string) => /@(c\.us|s\.whatsapp\.net|lid)$/.test(chat)
+export const mayWriteIn = (chat: string) => oneToOne(chat) || chat.endsWith('@g.us')
 
 const tagFor = (name: string) => new RegExp(`(^|[\\s(])@${name}(?=$|[\\s,:!?)]|\\.(?!\\w))[,:!?.]?`, 'gi')
 const untagged = (text: string, name: string) => text.replace(new RegExp(`(^|\\s)\\(@${name}\\)`, 'gi'), '$1').replace(tagFor(name), '$1')
@@ -40,7 +42,7 @@ export function decideWhatsApp(m: WaMessage, armed: ReadonlyMap<string, Arming>,
   const arming = armed.get(m.chat)
   const live = arming && arming.until > now ? arming : undefined
   if (m.fromMe) {
-    if (!m.forwarded && hasTag(m.text, name)) return { kind: 'owner-task', chat: m.chat, text: oneLine(untagged(m.text, name)), oneToOne: !m.chat.endsWith('@g.us') }
+    if (!m.forwarded && hasTag(m.text, name)) return { kind: 'owner-task', chat: m.chat, text: oneLine(untagged(m.text, name)), oneToOne: oneToOne(m.chat) }
     return live ? { kind: 'disarm', chat: m.chat, why: 'owner typed' } : ignore
   }
   if (!live) return ignore
