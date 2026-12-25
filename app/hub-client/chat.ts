@@ -8,7 +8,7 @@ import { APP_GONE, NOT_RUNNING, SIGNED_OUT, appWords, wentWrong } from './words.
 
 export { fetchText };
 
-export type ChatLog = { session: string; next: number; from: number; entries: ChatEntry[]; walk?: string; prev?: string; files?: Facts };
+export type ChatLog = { session: string; next: number; from: number; entries: ChatEntry[]; walk?: string; walked?: string[]; prev?: string; files?: Facts };
 type Trouble = { kind: 'signed-out' } | { kind: 'hub-down' } | { kind: 'closed' } | { kind: 'failed'; why: string };
 export type CardsRead = { kind: 'cards'; cards: AppCard[] } | Trouble;
 export type NotesRead = { kind: 'notes'; notes: Note[] } | Trouble;
@@ -168,7 +168,7 @@ export function chatItems(all: readonly ChatEntry[], working: boolean, notes: re
 export function joinPage(log: ChatLog | undefined, page: ChatLog): ChatLog | undefined {
   if (!log) return page;
   if (log.session !== page.session) return undefined;
-  return { session: page.session, next: page.next, from: log.from, entries: [...log.entries, ...page.entries], ...(log.walk && { walk: log.walk }), ...(log.prev && { prev: log.prev }), ...withFacts(joinFacts(log.files, page.files)) };
+  return { session: page.session, next: page.next, from: log.from, entries: [...log.entries, ...page.entries], ...(log.walk && { walk: log.walk, walked: log.walked }), ...(log.prev && { prev: log.prev }), ...withFacts(joinFacts(log.files, page.files)) };
 }
 
 export function earlierJoin(log: ChatLog, page: ChatLog): ChatLog | undefined {
@@ -178,7 +178,7 @@ export function earlierJoin(log: ChatLog, page: ChatLog): ChatLog | undefined {
     return { ...log, from: page.from, entries: [...page.entries, ...log.entries], ...(page.prev && { prev: page.prev }), ...withFacts(joinFacts(log.files, page.files)) };
   }
   if (page.session !== log.prev) return undefined;
-  return { session: log.session, next: log.next, from: page.from, walk: page.session, ...(page.prev && { prev: page.prev }), entries: [...page.entries, ...log.entries], ...withFacts(joinFacts(log.files, page.files)) };
+  return { session: log.session, next: log.next, from: page.from, walk: page.session, walked: [...log.walked ?? [], page.session], ...(page.prev && { prev: page.prev }), entries: [...page.entries, ...log.entries], ...withFacts(joinFacts(log.files, page.files)) };
 }
 
 export const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;

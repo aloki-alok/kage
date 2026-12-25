@@ -11,7 +11,7 @@ const GONE_FOR = 5000;
 export function useJump(chat: string, state: ChatState & { earlier: () => void }, items: readonly ChatItem[]): { mark: Mark | undefined; say: string | undefined } {
   const target = useSyncExternalStore(jumps.watch, jumps.get);
   const mine = target?.key === chat ? target : undefined;
-  const spot = mine && findMessage(items, state.log, mine.at);
+  const spot = mine && findMessage(items, state.log, mine.at, mine.session);
   const [mark, setMark] = useState<Mark>();
   useEffect(() => {
     if (!mine || !spot) return;

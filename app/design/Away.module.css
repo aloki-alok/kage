@@ -9,6 +9,5 @@
 .state { flex: none; font: 400 var(--t-sm)/16px var(--ui); color: var(--text-3); }
 .state[data-failed] { color: var(--danger-text); }
 .more { color: var(--text-3); }
-.needs { color: var(--orange-text); }
 @media (hover: hover) and (pointer: fine) { .line:hover { background: var(--fill-strong); } }
 @media (pointer: coarse) { .line { min-height: 44px; } }

@@ -80,7 +80,7 @@ test('an earlier page goes in front of the log and moves its start back, and one
 test('an earlier page from the predecessor session goes in front and becomes the walk', () => {
   const log: ChatLog = { session: 's-new', next: 30, from: 0, prev: 's-old', entries: [asked('late')] }
   assert.deepEqual(earlierJoin(log, { session: 's-old', next: 12, from: 4, prev: 's-older', entries: [asked('old tail')] }),
-    { session: 's-new', next: 30, from: 4, walk: 's-old', prev: 's-older', entries: [asked('old tail'), asked('late')] })
+    { session: 's-new', next: 30, from: 4, walk: 's-old', walked: ['s-old'], prev: 's-older', entries: [asked('old tail'), asked('late')] })
   assert.equal(earlierJoin(log, { session: 's-other', next: 9, from: 0, entries: [asked('other')] }), undefined)
   const atStart: ChatLog = { session: 's-new', next: 30, from: 12, entries: [asked('late')] }
   assert.deepEqual(earlierJoin(atStart, { session: 's-new', next: 12, from: 0, prev: 's-old', entries: [asked('head')] }),

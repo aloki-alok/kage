@@ -3,13 +3,13 @@ import { Icon } from './Icon.tsx';
 import { IconButton } from './Button.tsx';
 import styles from './Away.module.css';
 
-export type AwayLine = { id: string; title: string; state: 'Done' | 'Failed' };
+export type AwayLine = { id: string; title: string; state: string };
 
-type Props = { lines: readonly AwayLine[]; needs?: { label: string; onOpen: () => void } | undefined; onOpen: (id: string) => void; onDismiss: () => void };
+type Props = { lines: readonly AwayLine[]; onOpen: (id: string) => void; onDismiss: () => void };
 
-const SHOWN = 4;
+const SHOWN = 3;
 
-export function Away({ lines, needs, onOpen, onDismiss }: Props) {
+export function Away({ lines, onOpen, onDismiss }: Props) {
   const [all, setAll] = useState(false);
   const shown = all ? lines : lines.slice(0, SHOWN);
   return (
@@ -28,8 +28,7 @@ export function Away({ lines, needs, onOpen, onDismiss }: Props) {
           </li>
         ))}
       </ul>
-      {lines.length > shown.length && <button type="button" className={styles.line} onClick={() => setAll(true)}><span className={styles.more}>{`Show ${lines.length - shown.length} more`}</span></button>}
-      {needs && <button type="button" className={styles.line} onClick={needs.onOpen}><span className={styles.needs}>{needs.label}</span></button>}
+      {lines.length > shown.length && <button type="button" className={styles.line} onClick={() => setAll(true)}><span className={styles.more}>Show all</span></button>}
     </section>
   );
 }

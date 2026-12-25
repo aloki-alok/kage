@@ -1,40 +1,43 @@
 import { useEffect, useState } from 'react';
 import { readPref, watchPrefs, writePref } from '../host/prefs.ts';
-import { awaySince } from '../hub-client/away.ts';
+import { awayWindow, watchActivity, type AwayWindow } from '../hub-client/away.ts';
 
-const LAST_HERE = 'kage.last-here', SINCE = 'kage.away-since';
-const EVERY = 60_000;
+const LAST_HERE = 'kage.last-here', FROM = 'kage.away-from', TO = 'kage.away-to';
 
 const stamp = (key: string) => {
   const at = Number(readPref(key));
   return Number.isFinite(at) && at > 0 ? at : undefined;
 };
 
+function kept(): AwayWindow | undefined {
+  const from = stamp(FROM), to = stamp(TO);
+  return from === undefined || to === undefined ? undefined : { from, to };
+}
+
 function here() {
   if (document.visibilityState !== 'visible') return;
-  const now = Date.now(), since = awaySince(stamp(LAST_HERE), stamp(SINCE), now);
-  if (since !== undefined && stamp(SINCE) === undefined) writePref(SINCE, String(since));
+  const now = Date.now(), before = kept(), next = awayWindow(stamp(LAST_HERE), before, now);
+  if (next && next !== before) {
+    writePref(FROM, String(next.from));
+    writePref(TO, String(next.to));
+  }
   writePref(LAST_HERE, String(now));
 }
 
 export function usePresence() {
-  useEffect(() => {
-    here();
-    const timer = setInterval(here, EVERY);
-    document.addEventListener('visibilitychange', here);
-    return () => {
-      clearInterval(timer);
-      document.removeEventListener('visibilitychange', here);
-    };
-  }, []);
+  useEffect(() => watchActivity(document, here, Date.now), []);
 }
 
 export function useAway() {
-  const [since, setSince] = useState(() => stamp(SINCE));
+  const [window, setWindow] = useState(kept);
   useEffect(() => {
-    const unwatch = watchPrefs(() => setSince(stamp(SINCE)));
-    setSince(stamp(SINCE));
+    const read = () => setWindow(now => {
+      const next = kept();
+      return next?.from === now?.from && next?.to === now?.to ? now : next;
+    });
+    const unwatch = watchPrefs(read);
+    read();
     return () => { unwatch(); };
   }, []);
-  return { since, dismiss: () => writePref(SINCE, undefined) };
+  return { window, dismiss: () => writePref(FROM, undefined) };
 }

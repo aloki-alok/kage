@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { SEARCH_LEAST } from '../../src/core/app-contract.ts';
-import { searchMessages, type Found } from '../hub-client/search.ts';
+import { foundFor, searchMessages, type Found } from '../hub-client/search.ts';
 
 const PAUSE = 250;
 
@@ -20,5 +20,5 @@ export function useMessageSearch(open: boolean) {
   }, [asked, again]);
   const current = answer?.of === asked;
   const retry = () => { setAnswer(undefined); setAgain(n => n + 1); };
-  return { setQuery, asked, pending: Boolean(asked) && !current, found: asked ? answer?.found : undefined, retry };
+  return { setQuery, asked, pending: Boolean(asked) && !current, found: foundFor(answer, asked), retry };
 }

@@ -1,4 +1,4 @@
-export type Jump = { key: string; at: number };
+export type Jump = { key: string; session: string; at: number };
 
 let target: Jump | undefined;
 const listeners = new Set<() => void>();
