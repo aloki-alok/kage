@@ -21,12 +21,13 @@ function setup(o: { capUsd?: number } = {}) {
   const store = openStore(':memory:')
   store.seen(LANE, { connector: 'slack', chat: 'CTEST1', thread: '1700000000.123456', kind: 'channel' }, 'fude (kagelet)', 0)
   store.seen(CHAT, { connector: 'slack', chat: 'CTEST2', thread: '1700000001.000001', kind: 'channel' }, '#desk', 0)
-  const jobs: Task[] = [], answers: [string, Task][] = [], waiting: string[][] = [], busy = new Set<string>()
+  const jobs: Task[] = [], answers: [string, Task][] = [], waiting: string[][] = [], busy = new Set<string>(), notices: string[] = [], logs: string[] = [], writes: unknown[] = []
+  const counted = { load: store.load, conversation: store.conversation, save: (key: string, value: unknown) => { if (key.startsWith('kagelet-handovers')) writes.push(value); store.save(key, value) } }
   let paused: number | undefined, spent = '', n = 0, mid: (() => void) | undefined
-  const open = () => kageletHandovers({ dir, store, ledgers: { add: (name, cells) => { if (name === 'waiting') waiting.push(cells) }, text: name => name === 'costs' ? spent : '' },
+  const open = () => kageletHandovers({ dir, store: counted, notify: text => { notices.push(text) }, ledgers: { add: (name, cells) => { if (name === 'waiting') waiting.push(cells) }, text: name => name === 'costs' ? spent : '' },
     deliver: (_key, task) => { jobs.push(task); const run = mid; mid = undefined; run?.(); return 'sent' }, answer: (key, task) => { answers.push([key, task]); return 'sent' },
-    idle: k => !busy.has(k), granted: () => true, paused: () => paused, log: () => {}, newId: () => `h${++n}`, ...o })
-  return { dir, store, during: (run: () => void) => { mid = run }, open, h: open(), jobs, answers, waiting, busy, pause: (until?: number) => { paused = until }, spend: (usd: number) => { spent = `${new Date(0).toISOString()}\t${LANE}\t${usd}\n` } }
+    idle: k => !busy.has(k), granted: () => true, paused: () => paused, log: line => { logs.push(line) }, newId: () => `h${++n}`, ...o })
+  return { dir, store, during: (run: () => void) => { mid = run }, open, h: open(), jobs, answers, waiting, busy, notices, logs, writes, pause: (until?: number) => { paused = until }, spend: (usd: number) => { spent = `${new Date(0).toISOString()}\t${LANE}\t${usd}\n` } }
 }
 const words = (t: Task) => t.content
 
@@ -275,4 +276,61 @@ test('a long report reaches the chat whole', () => {
   t.h.settle([t.jobs[0]!], true, 1)
   t.h.pump(2)
   assert.match(words(t.answers[0]![1]), /> THE END/)
+})
+
+test('a result whose turns keep dying is told three times, then the owner gets one notice', () => {
+  const t = setup()
+  t.h.hand('fude', 'a', from, 0)
+  t.h.reported(LANE, report)
+  t.h.settle([t.jobs[0]!], true, 1)
+  t.h.pump(2)
+  t.h.replay(3)
+  t.h.settle([t.answers.at(-1)![1]], false, 4)
+  t.h.pump(5)
+  assert.equal(t.answers.length, 3)
+  assert.equal(t.notices.length, 0)
+  t.h.replay(6)
+  t.h.replay(7)
+  t.h.pump(8)
+  assert.equal(t.answers.length, 3)
+  assert.equal(t.waiting.length, 1)
+  assert.equal(t.notices.length, 1)
+  assert.match(t.notices[0]!, /fude.*waiting list/)
+})
+
+test('a later report that solved it beats an earlier one that needed something', () => {
+  const t = setup()
+  t.h.hand('fude', 'a', from, 0)
+  t.h.reported(LANE, { summary: 'stuck', needs: 'needs login', output: '' }, 1)
+  t.h.reported(LANE, { summary: 'solved it', needs: '', output: '' }, 2)
+  t.h.settle([t.jobs[0]!], true, 3)
+  t.h.pump(4)
+  assert.match(words(t.answers[0]![1]), /> solved it/)
+  assert.doesNotMatch(words(t.answers[0]![1]), /needs login/)
+  assert.equal(t.h.owes('fude', 'needs login', 5), false)
+})
+
+test('work with no chat to tell that never runs is logged', () => {
+  const t = setup()
+  t.busy.add(LANE)
+  t.h.hand('fude', 'a', undefined, 0, 'x')
+  t.h.pump(2 * HOUR)
+  assert.equal(t.answers.length, 0)
+  assert.equal(t.logs.filter(l => /h1 to fude.*did not run: it was busy/.test(l)).length, 1)
+})
+
+test('the work, and what is owed on it, change in one write', () => {
+  const t = setup()
+  t.busy.add(LANE)
+  t.h.hand('fude', 'a', from, 0)
+  assert.equal(t.writes.length, 1)
+  t.busy.delete(LANE)
+  t.h.pump(1)
+  t.writes.length = 0
+  t.h.reported(LANE, { summary: 'stuck', needs: 'x', output: '' }, 2)
+  assert.equal(t.writes.length, 1)
+  t.busy.add(LANE)
+  t.writes.length = 0
+  t.h.hand('fude', 'x is 1', undefined, 3, 'x')
+  assert.equal(t.writes.length, 1)
 })
