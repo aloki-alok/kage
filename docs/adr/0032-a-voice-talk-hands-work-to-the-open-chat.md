@@ -9,7 +9,7 @@ Status: Accepted
 3. An approval is answered on screen, never by voice. The talk says that a card is waiting.
 4. The talk runs in the app's own server, behind its signed session and its same-origin check, and it asks the hub the same questions the typed chat asks. (`src/runtime/app-bridge.ts`)
 5. Speech becomes text on the Mac. The voice is the Mac's own, or runs on a computer the owner reaches over ssh. No paid voice service is used.
-6. The talk opens an app or a plain web address by itself, because the owner waits for it on screen. An address with a query or a fragment goes to Kage as a task, so text the talker read cannot send words out in a link. Only a turn the owner spoke can open anything. (`src/core/talk-open.ts`)
+6. The talk opens an app by itself, or the front page of a site whose name the owner just said, because the owner waits for it on screen. Any other address goes to Kage as a task in the owner's own words, without the address, because the talker also reads text from other people. Only a turn the owner spoke can open anything. (`src/core/talk-open.ts`)
 7. A task with no answer after 8 seconds tells which steps are finished. The chat's session can be busy long after the step the owner waits for.
 8. Each talk is written to a file only the owner can read, with the words, the tasks and the times. It is kept 30 days and never sent anywhere. (`src/runtime/talk/log.ts`)
 

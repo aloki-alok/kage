@@ -186,7 +186,7 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | `terminal-words.ts` | Whether a string names a terminal command or a file path, so the app never shows one. |
 | `talk-options.ts` | What a voice talk can be set to: the voices, allowed shapes, limits and every default. The app, the hub and the talk read it from here. |
 | `talk.ts` | The pure half of a voice talk in the app: splitting an answer into spoken sentences and tasks, what counts as a result, what the talker is told, and which voice the settings pick. |
-| `talk-open.ts` | What a talk may open by itself: an app by name, or a plain web address with nothing after a question mark. |
+| `talk-open.ts` | What a talk may open by itself: an app by name, or the front page of a site the owner just named. |
 | `talk-log.ts` | What `kage talks` shows: each line of a talk with its time, how long the first sound and each result took, and sounds that never played. |
 | `registry.ts` | Who is listed besides the owner: people, agents and each agent's owner, as `people` in config.json. |
 | `slack-message.ts` | What a Slack message event is, whether a person typed it, and the `@kage` tag. |

@@ -11,6 +11,7 @@ type Tell = (e: TalkEvent) => void
 type Ask = { prompt: string; lines?: SessionLine[]; tell: Tell; signal: AbortSignal; heard?: string }
 
 const LEAVING_WAIT_MS = 1_000
+const OPEN_AS_SAID = 'Open what I just asked for, on my computer.'
 const unlogged: TalkNote = () => {}
 const shownToCaller = () => undefined
 
@@ -37,16 +38,24 @@ function handing(o: Parts, over: AbortSignal, on: On) {
   }
 
   async function open(what: string, heard: string, tell: Tell) {
-    const target = openTarget(what), asKage = () => hand({ task: `Open ${what} on my computer.` }, heard, tell)
+    const target = openTarget(what, heard)
+    if (!o.open || !target) return hand({ task: OPEN_AS_SAID }, heard, tell)
     state.taskOpen = false
-    if (!o.open || !target) return asKage()
-    on.note('open', { task: `Open ${what}` })
-    tell({ note: `Opening ${target.app ?? new URL(target.url!).hostname}` })
-    void o.open(target).then(text => { if (!over.aborted) on.opened(text) }, (e: Error) => {
+    const name = target.app ?? new URL(target.url!).hostname, began = Date.now()
+    on.note('open', { task: `Open ${name}` })
+    tell({ note: `Opening ${name}` })
+    void o.open(target).then(text => {
+      on.note('opened', { text, ms: Date.now() - began })
+      if (!over.aborted) on.opened(text)
+    }, (e: Error) => {
       on.note('open failed', { why: e.message })
-      if (!over.aborted) return asKage()
+      if (!over.aborted) return openedByKage(name, heard)
     })
   }
+
+  const openedByKage = (name: string, heard: string) => o.desk.hand(`Open ${name} on my computer.`, heard).then(
+    () => on.opened(`${name} did not open, so Kage looks for it now.`),
+    (e: Error) => on.opened(`${name} did not open, and Kage did not take the task: ${e.message}`))
 
   return { state, hand, open }
 }

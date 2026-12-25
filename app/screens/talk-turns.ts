@@ -3,7 +3,7 @@ import type { TalkPhase } from '../design/TalkBar.tsx';
 import type { Sound } from '../host/sound.ts';
 import { joined, listener } from '../host/turns.ts';
 import { cue } from '../host/cues.ts';
-import { markSound, talkStep } from '../hub-client/talk.ts';
+import { markTalk, talkStep } from '../hub-client/talk.ts';
 import type { TalkScreen } from './talk-session.ts';
 
 type Turn = { stop: AbortController; begun?: boolean; failed?: boolean; soundAt?: number; told?: boolean };
@@ -51,11 +51,12 @@ function answered({ sound: { voice }, screen, act }: Room, s: State, turn: Turn,
 }
 
 function tellSound({ id, sound: { voice } }: Room, turn: Turn | undefined, speaking: boolean, now: number) {
-  if (turn?.soundAt === undefined || turn.told || speaking) return;
+  if (turn?.soundAt === undefined || turn.told) return;
+  if (speaking) { turn.told = true; return; }
   const played = voice.aloud(), ms = now - turn.soundAt;
   if (!played && ms < SILENT_MS) return;
   turn.told = true;
-  markSound(id, played ? 'played' : 'silent', ms);
+  markTalk(id, played ? 'played' : 'silent', ms);
 }
 
 function phaseNow({ sound: { voice }, screen }: Room, s: State, speaking: boolean): TalkPhase {
@@ -120,6 +121,7 @@ export function talkTurns(o: Room) {
       return !turn.failed;
     } catch (e) {
       if (screen.over() || turn.stop.signal.aborted) return true;
+      markTalk(id, 'no-answer', 0);
       failed(o, s, turn, whyOf(e));
       return false;
     } finally { s.open.delete(turn); }

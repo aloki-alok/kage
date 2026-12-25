@@ -16,6 +16,7 @@ export function talkTimes(lines: readonly TalkLine[]): { firstSound: number[]; r
   for (const l of lines) {
     const at = Date.parse(l.at)
     if (l.what === 'clip') clip = at
+    if (l.what === 'heard' && l.heard === '') clip = undefined
     if (l.what === 'sound' && clip !== undefined) { firstSound.push(at - clip); clip = undefined }
     if (l.what === 'task' || l.what === 'open') {
       const of: Result = { task: l.task ?? '' }
@@ -39,6 +40,6 @@ export function talkReport(lines: readonly TalkLine[]): string {
   return [
     ...rows, '',
     `Turns with sound: ${firstSound.length}${slowest === undefined ? '' : `, slowest first sound ${secs(slowest)}`}. Sounds that never played: ${silent}.`,
-    ...results.map(r => `"${r.task}": first word ${secs(r.firstWord)}, answer ${secs(r.answer)}`),
+    ...results.map(r => `${JSON.stringify(r.task)}: first word ${secs(r.firstWord)}, answer ${secs(r.answer)}`),
   ].join('\n')
 }

@@ -9,7 +9,7 @@ import type { TalkStep } from '../../../core/talk.ts'
 import { appTalk } from '../index.ts'
 import type { Parts } from '../line.ts'
 
-async function setup(t: TestContext, { newsMs, lostMs, room = mkdtempSync(join(tmpdir(), 'kage-talk-')) }: { newsMs?: number; lostMs?: number; room?: string } = {}) {
+async function setup(t: TestContext, { newsMs, lostMs, room = mkdtempSync(join(tmpdir(), 'kage-talk-')), broken }: { broken?: string; newsMs?: number; lostMs?: number; room?: string } = {}) {
   const log = { opening: 0, mostOpening: 0, forgotten: [] as string[] }
   const parts = (key: string): Parts => ({
     hear: async () => 'hello',
@@ -24,6 +24,7 @@ async function setup(t: TestContext, { newsMs, lostMs, room = mkdtempSync(join(t
       log.mostOpening = Math.max(log.mostOpening, ++log.opening)
       await new Promise(r => setTimeout(r, 20))
       log.opening--
+      if (broken) throw new Error(broken)
       return parts(key)
     },
   })
@@ -34,6 +35,7 @@ async function setup(t: TestContext, { newsMs, lostMs, room = mkdtempSync(join(t
   return { log, step, room }
 }
 const clip = Buffer.alloc(4)
+const logged = (room: string) => { const dir = join(room, 'log'); return readdirSync(dir).sort().flatMap(f => readFileSync(join(dir, f), 'utf8').trim().split('\n').map(l => JSON.parse(l) as Record<string, unknown>)) }
 
 test('a second window takes the talk over, and the first can neither speak in it nor end it', async t => {
   const { step, log } = await setup(t)
@@ -89,8 +91,26 @@ test('a talk is written down as it happens, with what the page heard of it', asy
   await step('mark?talk=talk-0001&what=played&ms=120')
   await step('mark?talk=another-1&what=silent&ms=9')
   await step('end?talk=talk-0001')
-  const dir = join(room, 'log'), lines = readFileSync(join(dir, readdirSync(dir)[0]!), 'utf8').trim().split('\n').map(l => JSON.parse(l) as Record<string, unknown>)
+  const lines = logged(room)
   assert.deepEqual(lines.map(l => l.what), ['start', 'say', 'sound', 'used', 'clip', 'heard', 'say', 'sound', 'used', 'played', 'end'])
   assert.equal(lines.find(l => l.what === 'clip')!.cut, 'early')
   assert.equal(lines.find(l => l.what === 'heard')!.heard, 'hello')
+})
+
+test('a talk that could not start writes down why', async t => {
+  const { step, room } = await setup(t, { broken: 'The microphone program did not build' })
+  await step('start?key=dm&talk=talk-0001')
+  const lines = logged(room)
+  assert.ok(lines.some(l => l.what === 'error' && l.error === 'The microphone program did not build'))
+  assert.equal(lines.find(l => l.what === 'end')!.why, 'did not start')
+})
+
+test('a talk that another window took over says so in its log', async t => {
+  const { step, room } = await setup(t)
+  await step('start?key=a&talk=talk-0001')
+  await step('start?key=b&talk=talk-0002')
+  await step('news?talk=talk-0001')
+  const lines = logged(room)
+  assert.equal(lines.find(l => l.what === 'end')!.why, 'another talk started')
+  assert.ok(lines.some(l => l.what === 'gone'))
 })

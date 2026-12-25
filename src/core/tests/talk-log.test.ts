@@ -16,3 +16,7 @@ test('a task nobody answered and a sound that never played both show', () => {
   const t = talkTimes([{ at: at(0), what: 'task', task: 'Read my mail' }, { at: at(5), what: 'silent' }])
   assert.deepEqual(t, { firstSound: [], results: [{ task: 'Read my mail' }], silent: 1 })
 })
+
+test('a hum is not a turn that waited for sound', () => {
+  assert.deepEqual(talkTimes([{ at: at(0), what: 'clip' }, { at: at(1), what: 'heard', heard: '' }, { at: at(40), what: 'sound' }]).firstSound, [])
+})

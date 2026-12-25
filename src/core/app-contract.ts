@@ -199,7 +199,7 @@ function talkRoute(step: string, params: URLSearchParams): AppRoute {
   if (step === 'sample') return TALK_VOICES.some(v => v === params.get('voice')) ? { kind: 'talk', step, params } : refuse(400, 'say which voice to hear')
   if (step === 'start' && !params.get('key')) return refuse(400, 'say which chat to talk in')
   if (!TALK_ID.test(params.get('talk') ?? '')) return refuse(400, 'say which talk this is')
-  if (step === 'mark' && !(/^(played|silent)$/.test(params.get('what') ?? '') && /^\d{1,6}$/.test(params.get('ms') ?? ''))) return refuse(400, 'say what happened to the sound, and after how long')
+  if (step === 'mark' && !(/^(played|silent|no-answer|mic-lost)$/.test(params.get('what') ?? '') && /^\d{1,6}$/.test(params.get('ms') ?? ''))) return refuse(400, 'say what happened on the page, and after how long')
   if (!TALK_CUT.test(params.get('cut') ?? '')) return refuse(400, 'cut is early or a sentence number')
   return { kind: 'talk', step, params }
 }

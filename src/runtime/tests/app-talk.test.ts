@@ -21,6 +21,9 @@ test('only the signed-in app itself may talk', async t => {
 
 test('a talk step needs a post, a known name, a chat to start in and a sane cut', () => {
   const at = (method: string, path: string) => { const r = appRoute(method, path, '127.0.0.1:1', 1); return r.kind === 'refuse' ? r.status : r.kind }
+  assert.equal(at('POST', '/api/talk/mark?talk=talk-0001&what=played&ms=12'), 'talk')
+  assert.equal(at('POST', '/api/talk/mark?talk=talk-0001&what=anything&ms=12'), 400)
+  assert.equal(at('POST', '/api/talk/mark?talk=talk-0001&what=played&ms=soon'), 400)
   assert.equal(at('POST', '/api/talk/start?key=dm&talk=talk-0001'), 'talk')
   assert.equal(at('POST', '/api/talk/turn?talk=talk-0001&cut=early'), 'talk')
   assert.equal(at('POST', '/api/talk/turn?talk=talk-0001&cut=12'), 'talk')

@@ -33,8 +33,8 @@ export async function voiceSample(voice: string): Promise<ArrayBuffer> {
   return res.arrayBuffer();
 }
 
-export function markSound(talk: string, what: 'played' | 'silent', ms: number): void {
-  fetch(`/api/talk/mark?${new URLSearchParams({ talk, what, ms: String(ms) })}`, { method: 'POST', credentials: 'same-origin' }).catch((e: unknown) => console.error('Kage did not hear how the sound went:', e));
+export function markTalk(talk: string, what: 'played' | 'silent' | 'no-answer' | 'mic-lost', ms: number): void {
+  fetch(`/api/talk/mark?${new URLSearchParams({ talk, what, ms: String(ms) })}`, { method: 'POST', credentials: 'same-origin' }).catch((e: unknown) => console.error('Kage did not hear what happened on the page:', e));
 }
 
 export function endTalk(talk: string): void {

@@ -29,20 +29,37 @@ async function pageOf(ask: AskHub, key: string, after?: number) {
   return got
 }
 
+const sameWords = (a: string, b: string) => a.replace(/\s+/g, ' ').trim() === b.replace(/\s+/g, ' ').trim()
+
 function stepsOf(pace: typeof PROGRESS) {
   const running = new Map<string, string>()
-  let done: string[] = [], due: number | undefined
+  let handed: { heard: string; at: number }[] = [], done: string[] = [], due: number | undefined
+  const clear = () => { running.clear(); done = []; due = undefined }
+
+  function began(e: ChatEntry) {
+    const mine = e.kind === 'asked' ? handed.find(h => sameWords(h.heard, e.text)) : undefined
+    clear()
+    if (!mine) return
+    handed = handed.filter(h => h !== mine)
+    due = mine.at + pace.firstMs
+  }
+
+  function stepped(e: ChatEntry) {
+    if (e.kind === 'step') running.set(e.id, e.title || e.tool)
+    const title = e.kind === 'result' ? running.get(e.of) : undefined
+    if (e.kind !== 'result' || !title) return
+    running.delete(e.of)
+    done.push(`${e.failed ? 'Failed' : 'Finished'}: ${title}`)
+  }
+
   return {
-    asked() { running.clear(); done = []; due = Date.now() + pace.firstMs },
+    handed: (heard: string) => { handed.push({ heard, at: Date.now() }) },
     answered() { done = []; if (due !== undefined) due = Date.now() + pace.againMs },
-    over() { due = undefined },
+    clear,
     see(entries: readonly ChatEntry[]) {
       for (const e of entries) {
-        if (e.kind === 'step') running.set(e.id, e.title || e.tool)
-        const title = e.kind === 'result' ? running.get(e.of) : undefined
-        if (e.kind !== 'result' || !title) continue
-        running.delete(e.of)
-        done.push(`${e.failed ? 'Failed' : 'Finished'}: ${title}`)
+        if (e.kind === 'asked' || e.kind === 'wake') began(e)
+        else if (due !== undefined) stepped(e)
       }
     },
     due: () => due !== undefined && Date.now() >= due && done.length + running.size > 0,
@@ -60,11 +77,11 @@ function watched(ask: AskHub, key: string, o: { since: number; session?: string;
   const steps = stepsOf(o.pace)
   const working = async () => BUSY.has((await rowsOf(ask)).find(r => r.key === key)?.state ?? 'closed')
   return {
-    key, since: o.since, place: o.place, asked: steps.asked,
+    key, since: o.since, place: o.place, handed: steps.handed,
     async progress(): Promise<string[]> {
       if (!steps.due()) return []
       if (await working()) return steps.take()
-      steps.over()
+      steps.clear()
       return []
     },
     async look(): Promise<string[]> {
@@ -162,7 +179,7 @@ export async function openDesk(ask: AskHub, first: string, everyMs = 1_000, sess
       const key = sent.key ?? target
       if (!place && key !== home) { chats.delete(home); home = key }
       if (!chats.has(key)) chats.set(key, watched(ask, key, { since, place, pace }))
-      chats.get(key)!.asked()
+      chats.get(key)!.handed(heard)
       return { key, ...place && { place }, ...sent.held && { held: true } }
     },
     async news(signal) {

@@ -26,6 +26,7 @@ const NEWS_WAIT_MS = 25_000
 const VOICE_RATE = 24_000
 const SAMPLE = 'Hi there. This is how I sound when we talk.'
 const MINUTE_MS = 60_000
+const LOGS_OPEN = 5
 
 function talkParts(o: Options) {
   const ears = earKeeper((language, quit, note) => openEar(o.room, language, quit, note))
@@ -140,25 +141,40 @@ function tellPage(res: ServerResponse, step: TalkStep, to: () => TalkNote | unde
   return { clip: note.clip, event: (e: TalkEvent) => { note.event(e); if (!res.writableEnded && !res.destroyed) res.write(`${JSON.stringify(e)}\n`) } }
 }
 
+async function toTheEnd(step: TalkStep, going: Promise<void>, tell: (e: TalkEvent) => void, gone: AbortSignal) {
+  try { await going } catch (e) {
+    if (!gone.aborted) { console.error(`kage talk: ${step} failed:`, e); tell({ error: whyOf(e) }) }
+  }
+  tell({ end: true })
+}
+
 type Live = { id: string; line?: ReturnType<typeof talkLine>; note: TalkNote }
 
-function newTalk(room: string, id: string, chat: string): Live {
-  const note = openTalkLog(join(room, 'log'), id)
-  note('start', { chat })
-  return { id, note }
+function talkLogs(room: string) {
+  const open = new Map<string, TalkNote>()
+  return {
+    of: (id: string) => () => open.get(id),
+    start(id: string, chat: string): Live {
+      const note = openTalkLog(join(room, 'log'), id)
+      open.set(id, note)
+      for (const old of [...open.keys()].slice(0, -LOGS_OPEN)) open.delete(old)
+      note('start', { chat })
+      return { id, note }
+    },
+  }
 }
 
 export function appTalk(o: Options) {
-  const parts = talkParts(o), open = o.open ?? parts.open
+  const parts = talkParts(o), open = o.open ?? parts.open, logs = talkLogs(o.room)
   let live: Live | undefined
   let opening: Promise<unknown> = Promise.resolve()
 
   const idle = idleClose(() => (o.settings().talk.keepWarm ?? TALK_DEFAULTS.keepWarm) * MINUTE_MS, parts.close)
-  const page = windowWatch({ live: () => live !== undefined, lostMs: o.lostMs ?? LOST_WINDOW_MS, lost: () => end() })
+  const page = windowWatch({ live: () => live !== undefined, lostMs: o.lostMs ?? LOST_WINDOW_MS, lost: () => end('window lost') })
 
-  function end() {
+  function end(why: string) {
     page.clear()
-    live?.note('end')
+    live?.note('end', { why })
     live?.line?.end()
     live = undefined
     parts.stopWaiting()
@@ -166,8 +182,8 @@ export function appTalk(o: Options) {
   }
 
   async function begin(id: string, key: string, tell: (e: TalkEvent) => void, signal: AbortSignal) {
-    end()
-    const mine = newTalk(o.room, id, key)
+    end('another talk started')
+    const mine = logs.start(id, key)
     live = mine
     const opened = opening.then(() => {
       if (live !== mine || signal.aborted) return
@@ -175,9 +191,9 @@ export function appTalk(o: Options) {
       return open(key, note => tell({ note }))
     })
     opening = opened.catch(toldByStart)
-    const made = await opened.then(p => p && talkLine(p, mine.note), (e: unknown) => { if (live === mine) end(); throw e })
+    const made = await opened.then(p => p && talkLine(p, mine.note), (e: unknown) => { if (live === mine) end('did not start'); throw e })
     if (!made) return
-    if (live !== mine || signal.aborted) { made.end(); if (live === mine) end(); return }
+    if (live !== mine || signal.aborted) { made.end(); if (live === mine) end('page left'); return }
     mine.line = made
     return made.start(tell, signal)
   }
@@ -194,17 +210,16 @@ export function appTalk(o: Options) {
     if (res.destroyed) return
     if (step === 'check') return sendJson(res, JSON.stringify(await checkHost(params.get('host')!, o.settings().talk.folder)))
     if (step === 'sample') { await sendSample(res, () => parts.sample(params.get('voice') as TalkVoice)); if (!live) idle.soon(); return }
-    if (step === 'end' || step === 'mark') { if (live?.id === params.get('talk')) step === 'end' ? end() : live?.note(params.get('what')!, { ms: Number(params.get('ms')) }); return sendJson(res, '{}') }
+    const talk = params.get('talk')!, note = logs.of(talk)
+    if (step === 'mark') note()?.(params.get('what')!, { ms: Number(params.get('ms')) })
+    if (step === 'end' && live?.id === talk) end('page ended it')
+    if (step === 'end' || step === 'mark') return sendJson(res, '{}')
     if (step === 'turn' && (!body?.length || body.length % 2)) return res.writeHead(400, { 'content-type': 'application/json' }).end('{"error":"that is not a clip of speech"}')
-    const gone = page.hold(res)
-    const tell = tellPage(res, step, () => live?.id === params.get('talk') ? live?.note : undefined)
+    const gone = page.hold(res), tell = tellPage(res, step, note)
     if (step === 'turn') tell.clip(body!, params.get('cut') ?? '')
-    try { await run(step, params, body ?? Buffer.alloc(0), tell.event, gone) } catch (e) {
-      if (!gone.aborted) { console.error(`kage talk: ${step} failed:`, e); tell.event({ error: whyOf(e) }) }
-    }
-    tell.event({ end: true })
+    await toTheEnd(step, run(step, params, body ?? Buffer.alloc(0), tell.event, gone), tell.event, gone)
     res.end()
   }
-  const stop = (id: string) => { if (live?.id === id) end() }
-  return { handle, stop, close: () => { end(); idle.stop(); parts.close() } }
+  const stop = (id: string) => { if (live?.id === id) end('session ended') }
+  return { handle, stop, close: () => { end('app closed'); idle.stop(); parts.close() } }
 }
