@@ -6,7 +6,7 @@ const WHO: [RegExp, ConnectorName][] = [[/^slack\b/, 'slack'], [/^(mail|email)\b
 const FAILS = /\b(failed|could not|bridge down|bad event|exited)\b/
 const START = /^\w+ on:|^jev checks /
 const JEV_LINE = /^triage [^:]+(?::[^:]+)?: \w+: (.*)$|^(?:answering|dropped) \S+ from app \S+: (.*)$/, JEV_SKIP = /^(no jev call|conversation unavailable|jev does not check)/, JEV_FAIL = /^jev (failed|answered HTTP)|^jev: /
-const OUTGOING = /^(mail (sent|reply)|whatsapp (stand-in|card|send held)|sms (reply|report)|(github|meeting) post failed)\b/
+const OUTGOING = /^(mail (sent|reply)|whatsapp (stand-in|reply|owner note sent|card|send held)|sms (reply|report)|(github|meeting) post failed)\b/
 const SLACK_UP = /^slack (http on|socket connected)\b/
 const SLACK_DOWN = /^slack socket (disconnected|reconnecting|down)\b/
 const POLL_FAILS = /^mail poll failed\b/, POLL_WORKS = /^mail poll works again\b/

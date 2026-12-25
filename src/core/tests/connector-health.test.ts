@@ -72,6 +72,12 @@ test('what Kage sent is not something heard, and a Slack post failure is not the
   assert.equal(h.lines(start + 2 * MIN)[4], 'meetings  on · nothing heard since the hub started 2m ago')
 })
 
+test('a WhatsApp message Kage sent is not something heard', () => {
+  const h = started('whatsapp')
+  for (const line of ['whatsapp reply sent in', 'whatsapp stand-in sent in', 'whatsapp owner note sent']) h.see([line, 'ab12cd34'], start + MIN)
+  assert.equal(h.lines(start + 2 * MIN)[1], 'whatsapp  on · nothing heard since the hub started 2m ago')
+})
+
 test('lines that name no connector, or name one in passing, change nothing', () => {
   const h = started('whatsapp')
   h.see(['tool dm: browser_tabs failed'], start + MIN)

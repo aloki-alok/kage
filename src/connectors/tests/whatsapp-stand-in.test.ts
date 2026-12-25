@@ -171,3 +171,17 @@ test('a stand-in message WhatsApp does not take is told to the owner', async () 
   await until(() => c.told.length > 0, 'the owner was told')
   assert.match(c.told[0]!, /WAHA \/api\/sendText 500/)
 })
+
+test('each message that goes out leaves one log line, with no number and no text in it', async t => {
+  const lines: string[] = []
+  t.mock.method(console, 'error', (...a: unknown[]) => { lines.push(a.map(String).join(' ')) })
+  const c = chat()
+  await c.armed()
+  await c.friendSays('so, friday?')
+  await until(() => c.sent.length > 0, 'the stand-in answered')
+  await c.w.send(`wa:${FRIEND}`, 'friday works')
+  await pause()
+  assert.deepEqual(lines.flatMap(l => /whatsapp (?:reply|stand-in) sent in [0-9a-f]{8}$/.exec(l) ?? []).map(l => l.replace(/ [0-9a-f]{8}$/, '')), ['whatsapp stand-in sent in', 'whatsapp reply sent in'])
+  assert.equal(lines.filter(l => / sent /.test(l)).length, 2)
+  assert.doesNotMatch(lines.join('\n'), /15550000002|friday works|stand-in here/)
+})

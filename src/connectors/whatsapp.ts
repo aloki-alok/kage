@@ -182,6 +182,7 @@ async function send(ch: Chats, chat: string, text: string, standIn?: { hist: WaL
     return 'held'
   }
   await api(ch, '/api/sendText', { method: 'POST', signal: AbortSignal.timeout(SEND_MS), body: JSON.stringify({ session: 'default', chatId: chat, text: waOutgoing(text, `${o.name[0]!.toUpperCase()}${o.name.slice(1)}`) }) })
+  log(`whatsapp ${standIn ? 'stand-in' : 'reply'} sent in`, logRef(chat))
   return 'sent'
 }
 
@@ -206,9 +207,9 @@ async function standIn(ch: Chats, chat: string) {
       const stillAsked = () => armed.get(chat) === a && a.until > Date.now()
       if (!text) continue
       if (stillAsked()) a.replies++
-      const result = await send(ch, chat, text, { hist, stillAsked })
-      log('whatsapp stand-in', result, 'in', logRef(chat), `(${a.replies})`)
-      if (result === 'dropped' && armed.has(chat)) busy.set(chat, true)
+      if (await send(ch, chat, text, { hist, stillAsked }) !== 'dropped') continue
+      log('whatsapp stand-in dropped in', logRef(chat))
+      if (armed.has(chat)) busy.set(chat, true)
     } while (busy.get(chat))
   } catch (e) {
     log('whatsapp stand-in failed in', logRef(chat), e)
@@ -266,7 +267,9 @@ export function wahaToOwner(url: string, key: string, title: string, name: strin
     try {
       const me = ((await (await call('/api/sessions/default/me')).json()) as { id?: string } | null)?.id
       if (!me) return false
-      return (await call('/api/sendText', { method: 'POST', signal: AbortSignal.timeout(SEND_MS), body: JSON.stringify({ session: 'default', chatId: me, text: waOutgoing(note, title) }) })).ok
+      const { ok } = await call('/api/sendText', { method: 'POST', signal: AbortSignal.timeout(SEND_MS), body: JSON.stringify({ session: 'default', chatId: me, text: waOutgoing(note, title) }) })
+      if (ok) log('whatsapp owner note sent')
+      return ok
     } catch (e) { log('whatsapp owner note failed', e); return false }
   }
 }
