@@ -1,4 +1,4 @@
-import { findSecret, guardVerdict, safeReply } from '../outbound.ts'
+import { findSecret } from '../outbound.ts'
 import { quoted, quotedLine } from '../text.ts'
 
 export type Draft = { job: string; notes: { file: string; text: string }[]; work: string; summary: string; needs: string; output: string }
@@ -28,11 +28,18 @@ const promptOf = (d: Draft) => [
   ...partsOf(d),
 ].map(([label, text]) => `${label}:\n${quoted(text!)}`).join('\n\n')
 
+const inert = (text: string) => text
+  .replace(/[<>|]/g, ' ')
+  .replace(/@(?=[\w!])/g, '@ ')
+  .replaceAll('://', ': //')
+  .replaceAll('](', '] (')
+  .replace(/(?<=[\w-])\.(?=[a-z]{2})/gi, '[.]')
+
 function lineOf(out: string) {
-  const v = guardVerdict(out)
-  if (v.send) return ''
-  if (!/^\s*HOLD:[ \t]*\S/i.test(out)) return UNCHECKED
-  return `Draft check: read this before you use it: ${quotedLine(safeReply(v.reason)).slice(0, ITEMS_CHARS)}`
+  const said = out.trim()
+  if (said === 'SEND') return ''
+  const items = /^HOLD:[ \t]*(\S.*)/.exec(said)?.[1]
+  return items ? `Draft check: read this before you use it: ${quotedLine(inert(items)).slice(0, ITEMS_CHARS)}` : UNCHECKED
 }
 
 export async function checkDraft(d: Draft, ask: Ask): Promise<string> {

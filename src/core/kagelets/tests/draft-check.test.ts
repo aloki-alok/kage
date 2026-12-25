@@ -49,3 +49,16 @@ test('text inside a part cannot pass for a label, because every line of it is qu
   assert.deepEqual(labels, ['Job:', 'Notes:', 'Handed work:', 'Draft summary:', 'Draft output:'])
   assert.match(t.asked[0]!.system, /quoted with > /)
 })
+
+test('only an answer that is exactly SEND counts as clean', async () => {
+  assert.equal(await checkDraft(given, answering('  SEND\n').ask), '')
+  for (const out of ['SEND\nHOLD: price of $40', 'SEND.', 'send', 'SEND it', 'Verdict:\nHOLD: a date'])
+    assert.match(await checkDraft(given, answering(out).ask), /^Draft check: it could not run/, out)
+  assert.match(await checkDraft(given, answering('\nHOLD: a date').ask), /^Draft check: read this.*a date$/)
+})
+
+test('a mention, a ping or a link in a flagged item cannot act', async () => {
+  const line = await checkDraft(given, answering('HOLD: <@U0TEST123>; <!channel>; <!subteam^S0TEST|@ops>; <#C0TEST1>; <http://bad.example/x|here>; [here](www.bad.example); bad.example/y').ask)
+  assert.doesNotMatch(line, /[<>|]|:\/\/|\]\(|@[\w!]|[\w-]\.[a-z]{2}/i)
+  assert.match(line, /U0TEST123.*channel.*ops.*bad\[\.\]example/)
+})
