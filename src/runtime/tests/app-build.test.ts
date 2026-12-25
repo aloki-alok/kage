@@ -1,9 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { execFile } from 'node:child_process'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { tmpdir, uptime } from 'node:os'
 import { join } from 'node:path'
-import { codeOf, ensureAppBuilt } from '../app-build.ts'
+import { buildAlone, codeOf, ensureAppBuilt } from '../app-build.ts'
 
 const sourceTree = () => {
   const root = mkdtempSync(join(tmpdir(), 'kage-app-build-')), app = join(root, 'app')
@@ -154,4 +155,42 @@ test('a changed file anywhere behind the server gives new code, and an unrelated
   assert.equal(codeOf(entry), before)
   writeFileSync(join(root, 'src', 'core', 'conversations.ts'), "export const MAIN_CHAT = 'other'")
   assert.notEqual(codeOf(entry), before)
+})
+
+const buildScript = (dir: string, holdMs: number) => `const { buildAlone } = await import('${new URL('../app-build.ts', import.meta.url).href}'); const { appendFileSync } = await import('node:fs')
+await buildAlone(${JSON.stringify(join(dir, 'app.build'))}, () => { appendFileSync(${JSON.stringify(join(dir, 'log'))}, 'in '); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ${holdMs}); appendFileSync(${JSON.stringify(join(dir, 'log'))}, 'out ') }, { everyMs: 5, waiting: () => console.log('waits') })`
+const startBuild = (dir: string, holdMs: number) => new Promise<string>(done => { execFile(process.execPath, ['--input-type=module', '-e', buildScript(dir, holdMs)], (_, out) => done(out)) })
+
+test('starts at the same moment build one after the other, however long a build holds its process', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kage-build-lock-'))
+  const said = await Promise.all([startBuild(dir, 1_500), startBuild(dir, 1_500), startBuild(dir, 1_500)])
+  assert.equal(readFileSync(join(dir, 'log'), 'utf8'), 'in out in out in out ')
+  assert.deepEqual(said.sort(), ['', 'waits\n', 'waits\n'])
+  assert.equal(existsSync(join(dir, 'app.build')), false)
+})
+
+test('a lock whose build was killed, or that is older than the last start of the computer, holds nobody up', async () => {
+  for (const [holder, at] of [['999999', Date.now()], [String(process.pid), Date.now() - uptime() * 1000 - 60_000]] as const) {
+    const dir = mkdtempSync(join(tmpdir(), 'kage-build-stale-')), lock = join(dir, 'app.build')
+    writeFileSync(lock, holder)
+    utimesSync(lock, at / 1000, at / 1000)
+    assert.equal(await startBuild(dir, 1), '')
+    assert.equal(readFileSync(join(dir, 'log'), 'utf8'), 'in out ')
+  }
+})
+
+test('a lock file that was made this moment and is still empty is not taken for an abandoned one', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kage-build-empty-')), lock = join(dir, 'app.build')
+  writeFileSync(lock, '')
+  await assert.rejects(buildAlone(lock, () => 1, { everyMs: 5, waitMs: 60 }), /did not end/)
+  utimesSync(lock, Date.now() / 1000 - 30, Date.now() / 1000 - 30)
+  assert.equal(await buildAlone(lock, () => 1, { everyMs: 5 }), 1)
+})
+
+test('a build that never ends is given up on after the wait, and a folder with no write access builds without a lock', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kage-build-hung-')), lock = join(dir, 'app.build')
+  writeFileSync(lock, String(process.pid))
+  await assert.rejects(buildAlone(lock, () => 1, { everyMs: 5, waitMs: 60 }), /did not end/)
+  chmodSync(dir, 0o500)
+  try { assert.equal(await buildAlone(join(dir, 'other'), () => 'built'), 'built') } finally { chmodSync(dir, 0o700) }
 })
