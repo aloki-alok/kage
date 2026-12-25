@@ -55,3 +55,9 @@ test('a message sent while a session works counts as a user line everywhere, and
     assert.deepEqual([transcriptSteps(queued(other)), chatText([queued(other)]), ownerText([queued(other)])], [[], '', ''])
   }
 })
+
+test('the summary Claude writes when a chat gets long is never shown as something a person typed', () => {
+  const summary = JSON.stringify({ type: 'user', isCompactSummary: true, message: { content: 'This session is being continued. The user asked for a report' } })
+  assert.equal(transcriptLine(summary), undefined)
+  assert.equal(userLineWith(summary, 'asked for a report'), false)
+})

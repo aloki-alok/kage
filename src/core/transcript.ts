@@ -16,12 +16,12 @@ export function stepTime(raw: string): number | undefined {
 export const stepTitle = (i: Record<string, unknown>) => String(i.description ?? i.command ?? i.file_path ?? i.pattern ?? i.prompt ?? i.url ?? '')
 
 type Queued = { type?: string; commandMode?: string; isMeta?: boolean; origin?: { kind?: string }; prompt?: unknown }
-export type SaidLine = { type?: string; attachment?: Queued; message?: { content?: unknown } }
+export type SaidLine = { type?: string; isCompactSummary?: boolean; attachment?: Queued; message?: { content?: unknown } }
 function sentMidTurn({ type, attachment: a }: SaidLine): string | undefined {
   const sent = type === 'attachment' && a?.type === 'queued_command' && a.commandMode === 'prompt' && !a.isMeta && (a.origin?.kind ?? 'human') === 'human'
   return sent && typeof a.prompt === 'string' ? a.prompt : undefined
 }
-export const userContent = (r: SaidLine): unknown => (r.type === 'user' ? r.message?.content : sentMidTurn(r))
+export const userContent = (r: SaidLine): unknown => (r.isCompactSummary ? undefined : r.type === 'user' ? r.message?.content : sentMidTurn(r))
 
 export type Step = { kind: string; text: string }
 
