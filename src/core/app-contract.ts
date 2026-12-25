@@ -47,7 +47,7 @@ export type MessageFound = { hits: MessageHit[]; more: boolean; partial?: true }
 export const SEARCH_LEAST = 2
 const SEARCH_MOST = 200
 
-export type Permission = { id: string; what: string; who?: string; source: string; at?: number; config?: true }
+export type Permission = { id: string; what: string; tool?: string; who?: string; source: string; at?: number; config?: true }
 
 export type ChatWhere = { channel?: string; thread?: string; place: string; link?: string }
 

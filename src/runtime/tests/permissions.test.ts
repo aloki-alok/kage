@@ -96,7 +96,7 @@ test('grants set in a settings file are listed with where to change them, and ca
   const s = setup({ shared: ['mcp__x__read'], teammateDb: ['orders'], claude: ['Bash(npm test)'] })
   const rows = s.hub.list()
   assert.deepEqual(rows.map(p => [p.what, p.source, p.config]), [
-    ['Teammates’ tasks can use mcp__x__read', 'Set in config.json, sharedTools', true],
+    ['Teammates’ tasks can use X: read', 'Set in config.json, sharedTools', true],
     ['Teammates’ tasks can read the orders database', 'Set in config.json, dbRead.teammateRoutes', true],
     ['Claude Code runs Bash(npm test) without asking', 'Set in your Claude Code settings.json, permissions.allow', true],
   ])

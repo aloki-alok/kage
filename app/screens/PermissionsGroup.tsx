@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Permission } from '../../src/core/app-contract.ts';
 import { Button } from '../design/Button.tsx';
-import { FormGroup, FormRow } from '../design/Form.tsx';
+import { ExactName, FormGroup, FormRow } from '../design/Form.tsx';
 import { act } from '../hub-client/chat.ts';
 import { askerName, fetchPeople } from '../hub-client/details.ts';
 import { fetchPermissions, type Permissions } from '../hub-client/permissions.ts';
@@ -46,7 +46,7 @@ export function PermissionsGroup() {
       {read?.kind === 'failed' && <FormRow label={read.why}><Button onClick={() => void load()}>Try again</Button></FormRow>}
       {read?.kind === 'rows' && !rows.length && <FormRow label="Nothing yet. An always you give shows here." />}
       {(all ? rows : rows.slice(0, SHOWN)).map(row => (
-        <FormRow key={row.id} label={row.what} description={about(row, names)}>
+        <FormRow key={row.id} label={row.what} description={about(row, names)} below={row.tool && <ExactName name={row.tool} />} flush>
           {!row.config && <Button aria-label={`Remove: ${row.what}`} busy={removing === row.id} disabled={removing !== undefined} onClick={() => void remove(row.id)}>Remove</Button>}
         </FormRow>
       ))}

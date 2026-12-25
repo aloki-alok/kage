@@ -10,6 +10,11 @@
 .below { flex: 1 0 100%; min-width: 0; padding-left: 40px; }
 .below[data-flush=true] { padding-left: 0; }
 .row[data-tone=trouble] .text > span { color: var(--orange-text); }
+.exact { margin-top: calc(-1 * var(--s-3)); font: 400 var(--t-sm)/16px var(--ui); color: var(--text-3); }
+.exact summary { cursor: pointer; width: fit-content; padding: var(--s-1) 0; }
+.exact summary:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: var(--r-sm); }
+.exact code { font-family: var(--mono); overflow-wrap: anywhere; }
+@media (pointer: coarse) { .exact summary { padding: var(--s-3) 0; } }
 .row[data-info] { min-height: 40px; padding-top: var(--s-2); padding-bottom: var(--s-2); }
 .row[data-info] .text b { font: 400 var(--t-body)/20px var(--ui); color: var(--text-2); }
 .row[data-info] .below { padding-left: 26px; }

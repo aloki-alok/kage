@@ -34,6 +34,15 @@ export function FormRow({ label, description, lead, below, flush, tone, children
   );
 }
 
+export function ExactName({ name }: { name: string }) {
+  return (
+    <details className={styles.exact}>
+      <summary title={name}>Exact name</summary>
+      <code>{name}</code>
+    </details>
+  );
+}
+
 export function InfoRow({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div className={styles.row} data-info>
