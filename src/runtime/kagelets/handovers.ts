@@ -3,7 +3,7 @@ import type { Delivery } from '../../core/sessions.ts'
 import { addressOf } from '../../core/conversations.ts'
 import type { Task } from '../../core/task.ts'
 import { taskAsOther } from '../../core/gate.ts'
-import { noChannelTag, quotedLine } from '../../core/text.ts'
+import { quoted, quotedLine } from '../../core/text.ts'
 import { kageletRows, parseKagelet, type Kagelet } from '../../core/kagelets/kagelet.ts'
 import type { Store } from '../store.ts'
 import type { Ledgers } from '../ledger.ts'
@@ -49,7 +49,6 @@ const all = (d: Desk) => state(d).list
 const running = (n: Handover) => n.handed !== undefined && n.result === undefined
 const sent = (r: Delivery) => r === 'sent' || r === 'starting'
 const checked = (n: Handover) => n.check ? `${n.check}\n${n.result}` : n.result!
-const quoted = (text: string) => noChannelTag(text).split('\n').map(l => `> ${l}`).join('\n')
 
 function change(d: Desk, edit: (list: Handover[], state: State) => void) {
   const now = state(d)
@@ -157,7 +156,7 @@ function draftOf(o: Options, n: Handover): Draft | 'unreadable' | undefined {
   const file = readKagelets(o.dir).find(f => f.name === n.name)
   const sp = file && parseKagelet(n.name, file.text)
   if (!sp || 'error' in sp) return 'unreadable'
-  return sp.takes ? { job: sp.job, notes: o.memory?.(n.name) ?? [], work: n.text, draft: n.report.output || n.report.summary } : undefined
+  return sp.takes ? { job: sp.job, notes: o.memory?.(n.name) ?? [], work: n.text, summary: n.report.summary, needs: n.report.needs, output: n.report.output } : undefined
 }
 
 function check(d: Desk, id: string, draft: Draft | 'unreadable', now: number) {
