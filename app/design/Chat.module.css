@@ -22,7 +22,7 @@
 
 .prose { font: 400 var(--t-chat)/24px var(--ui); text-wrap: pretty; overflow-wrap: break-word; }
 .prose p { margin-bottom: 12px; white-space: pre-line; }
-.prose ul, .prose ol { margin: 0 0 12px; padding-left: var(--s-5); }
+.prose ul, .prose ol { margin: 0 0 12px; padding-inline-start: var(--s-5); }
 .prose li { margin-bottom: 4px; }
 .prose li::marker { color: var(--text-3); }
 .prose strong, .heading { font-weight: 600; }
