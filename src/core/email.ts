@@ -4,7 +4,7 @@ import { noChannelTag, quotedLine } from './text.ts'
 
 export type InboundMail = {
   verdicts: { spam: string; virus: string; dmarc: string }
-  dkim: { domain: string; selector: string; pass: boolean }[]
+  dkim: { domain: string; selector: string; pass: boolean; unread?: true }[]
   from: string
   to: string[]
   cc: string[]
@@ -29,23 +29,36 @@ type MailTask = { key: string; sender: 'owner' | 'teammate'; ask: string; quoted
 const lower = (a: string) => a.trim().toLowerCase()
 const domainOf = (a: string) => lower(a).split('@')[1] ?? ''
 
+export const mailName = (m: InboundMail) => `${quotedLine(m.from).slice(0, 100)}, "${quotedLine(m.subject).slice(0, 100)}"`
+
 export function newPart(text: string): string {
   const cut = text.search(/^On [^\n]*(\n[^\n]*)?wrote:\s*$/m)
   return (cut >= 0 ? text.slice(0, cut) : text)
     .split('\n').filter(l => !/^\s*>/.test(l)).join('\n').trim()
 }
 
-export function mailTask(m: InboundMail, c: MailConfig, known: (key: string) => InboundMail | undefined = () => undefined): MailTask {
+function listedSender(m: InboundMail, c: MailConfig): { sender: 'owner' | 'teammate' } | { drop: string } {
   for (const v of ['spam', 'virus', 'dmarc'] as const) {
     if (m.verdicts[v] !== 'PASS') return { drop: `${v} verdict ${m.verdicts[v]}` }
   }
   const from = lower(m.from)
-  const sender = from === lower(c.owner) ? 'owner' : c.teammates.map(lower).includes(from) ? 'teammate' : undefined
-  if (!sender) return { drop: 'the sender is not listed' }
-  const selector = c.selector ?? 'google'
-  if (!m.dkim.some(s => s.pass && lower(s.domain) === domainOf(from) && s.selector === selector)) {
-    return { drop: `no valid ${selector} signature for ${domainOf(from)}` }
-  }
+  if (from === lower(c.owner)) return { sender: 'owner' }
+  return c.teammates.map(lower).includes(from) ? { sender: 'teammate' } : { drop: 'the sender is not listed' }
+}
+
+const selectorOf = (c: MailConfig) => c.selector ?? 'google'
+const signaturesOf = (m: InboundMail, c: MailConfig) => m.dkim.filter(s => lower(s.domain) === domainOf(m.from) && s.selector === selectorOf(c))
+
+export function signatureUnread(m: InboundMail, c: MailConfig): boolean {
+  const theirs = signaturesOf(m, c)
+  return 'sender' in listedSender(m, c) && theirs.some(s => s.unread) && !theirs.some(s => s.pass)
+}
+
+export function mailTask(m: InboundMail, c: MailConfig, known: (key: string) => InboundMail | undefined = () => undefined): MailTask {
+  const listed = listedSender(m, c)
+  if ('drop' in listed) return listed
+  const { sender } = listed, from = lower(m.from)
+  if (!signaturesOf(m, c).some(s => s.pass)) return { drop: `no valid ${selectorOf(c)} signature for ${domainOf(from)}` }
   const ask = newPart(m.text)
   if (!new RegExp(`@${c.name}\\b`, 'i').test(ask)) return { drop: 'not tagged in the new text' }
   const keyOf = (chat: string) => sessionKey({ connector: 'email', chat, kind: 'mail' })

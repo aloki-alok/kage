@@ -12,7 +12,7 @@ import type { Task } from '../core/task.ts'
 import type { Inbox, Saved } from '../runtime/store.ts'
 import { claudeOnce, emptyRoom } from '../runtime/claude-once.ts'
 import { DEFAULT_MODEL } from '../core/config.ts'
-import { composeReply, emailBody, emailTaskLine, emailVerdict, mailTask, replyTargets, type InboundMail, type MailConfig } from '../core/email.ts'
+import { composeReply, emailBody, emailTaskLine, emailVerdict, mailName, mailTask, replyTargets, signatureUnread, type InboundMail, type MailConfig } from '../core/email.ts'
 import { taskAsOther } from '../core/gate.ts'
 import { ownerLines } from '../core/messages.ts'
 
@@ -83,14 +83,23 @@ function startMailbox(o: MailboxOptions) {
   return (key: string, text: string) => sendReply(box, key, text)
 }
 
-async function readMail(s3: S3Client, n: any): Promise<InboundMail> {
+type Verdict = { status?: string }
+type Received = {
+  notificationType: 'Received'; mail: { messageId: string }
+  receipt: { action: { bucketName: string; objectKey: string }; spamVerdict?: Verdict; virusVerdict?: Verdict; dmarcVerdict?: Verdict }
+}
+type Notice = { notificationType?: string }
+const isReceived = (n: Notice): n is Received => n.notificationType === 'Received'
+const verdictOf = (v: Verdict | undefined) => v?.status ?? 'missing'
+
+async function readMail({ s3, o }: Mailbox, n: Received): Promise<InboundMail> {
   const r = n.receipt
   const res = await s3.send(new GetObjectCommand({ Bucket: r.action.bucketName, Key: r.action.objectKey }))
   const raw = Buffer.from(await res.Body!.transformToByteArray())
   const [dk, p] = await Promise.all([dkimVerify(raw, { resolver: dkimResolver }), simpleParser(raw)])
-  return {
-    verdicts: { spam: r.spamVerdict?.status, virus: r.virusVerdict?.status, dmarc: r.dmarcVerdict?.status },
-    dkim: dk.results.map((x: any) => ({ domain: x.signingDomain ?? '', selector: x.selector ?? '', pass: x.status?.result === 'pass' })),
+  const mail: InboundMail = {
+    verdicts: { spam: verdictOf(r.spamVerdict), virus: verdictOf(r.virusVerdict), dmarc: verdictOf(r.dmarcVerdict) },
+    dkim: dk.results.map(x => ({ domain: x.signingDomain ?? '', selector: x.selector ?? '', pass: x.status?.result === 'pass', ...x.status?.result === 'temperror' && { unread: true as const } })),
     from: addrs(p.from)[0] ?? '',
     to: addrs(p.to),
     cc: addrs(p.cc),
@@ -100,9 +109,15 @@ async function readMail(s3: S3Client, n: any): Promise<InboundMail> {
     subject: p.subject ?? '',
     text: p.text ?? '',
   }
+  if (signatureUnread(mail, o.cfg)) throw new SignatureUnread(mail)
+  return mail
 }
 
-type Notice = { notificationType?: string }
+class SignatureUnread extends Error {
+  mail: InboundMail
+  constructor(mail: InboundMail) { super('the DNS lookup of the signature failed'); this.mail = mail }
+}
+
 const MAIL_TRIES = 50
 async function settle(box: Mailbox, m: Message) {
   if (await settled(box, m)) await box.sqs.send(new DeleteMessageCommand({ QueueUrl: box.o.mail.queue!, ReceiptHandle: m.ReceiptHandle }))
@@ -114,6 +129,7 @@ async function settled(box: Mailbox, m: Message): Promise<boolean> {
   try { await handle(box, notice) } catch (e) {
     const last = Number(m.Attributes?.ApproximateReceiveCount ?? 1) >= MAIL_TRIES
     log(last ? 'mail handling failed for the last time, so the mail is dropped' : 'mail handling failed, and the queue sends it again', e)
+    if (last) box.o.notify(ownerLines.emailGivenUp(MAIL_TRIES, e, e instanceof SignatureUnread ? mailName(e.mail) : undefined))
     return last
   }
   return true
@@ -121,8 +137,8 @@ async function settled(box: Mailbox, m: Message): Promise<boolean> {
 
 async function handle(box: Mailbox, n: Notice) {
   const { o, threads } = box
-  if (n.notificationType !== 'Received') return
-  const mail = await readMail(box.s3, n)
+  if (!isReceived(n)) return
+  const mail = await readMail(box, n)
   const source = `mail:${mail.messageId}`
   if (o.inbox.has(source)) return
   const t = mailTask(mail, o.cfg, k => threads[k]?.mail)

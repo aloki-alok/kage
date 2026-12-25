@@ -3,10 +3,14 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { generateKeyPairSync } from 'node:crypto'
+import { promises as dns } from 'node:dns'
+import { dkimSign } from 'mailauth/lib/dkim/sign.js'
 import { SQSClient } from '@aws-sdk/client-sqs'
 import { S3Client } from '@aws-sdk/client-s3'
 import { SESv2Client } from '@aws-sdk/client-sesv2'
 import { connectEmail } from '../email.ts'
+import type { Task } from '../../core/task.ts'
 
 const SELF = 'kage@example.com', OWNER = 'owner@example.com'
 const parked = new Promise<never>(() => {})
@@ -14,10 +18,20 @@ const settle = async () => { for (let i = 0; i < 30; i++) await new Promise(r =>
 const dirs: string[] = []
 afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }) })
 
+const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048, publicKeyEncoding: { type: 'spki', format: 'der' }, privateKeyEncoding: { type: 'pkcs8', format: 'pem' } })
+const signed = async (raw: string, selector = 'google') => (await dkimSign(raw, { signatureData: [{ signingDomain: 'example.com', selector, privateKey }] })).signatures + raw
+const dnsAnswers = (o: { failsFirst?: number } = {}) => {
+  let fails = o.failsFirst ?? 0
+  mock.method(dns.Resolver.prototype, 'resolve', async () => {
+    if (fails-- > 0) throw Object.assign(new Error('queryTxt ETIMEOUT'), { code: 'ETIMEOUT' })
+    return [[`v=DKIM1; k=rsa; p=${publicKey.toString('base64')}`]]
+  })
+}
+
 function mailbox(o: { messages?: string[]; received?: number; s3Fails?: number; threads?: Record<string, unknown> } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'kage-mail-'))
   dirs.push(dir)
-  const fetched: string[] = [], deleted: string[] = [], taken: string[] = [], sent: string[] = [], delivered: unknown[] = []
+  const fetched: string[] = [], deleted: string[] = [], taken: string[] = [], sent: string[] = [], delivered: Task[] = [], told: string[] = []
   const waiting = [...(o.messages ?? [])]
   let s3Fails = o.s3Fails ?? 0
   mock.method(SQSClient.prototype, 'send', async (cmd: { constructor: { name: string }; input: { ReceiptHandle?: string; MessageSystemAttributeNames?: string[] } }) => {
@@ -31,14 +45,18 @@ function mailbox(o: { messages?: string[]; received?: number; s3Fails?: number; 
   const email = connectEmail({
     mail: { queue: 'https://sqs.test.invalid/q', address: SELF, ownerEmail: OWNER, accessKeyId: 'test', secretAccessKey: 'test' },
     saved: { load: (k: string) => k === 'mail-threads' ? o.threads : undefined, save: () => {} } as never,
-    name: 'kage', nameOf: async id => id, dir, notify: () => {},
+    name: 'kage', nameOf: async id => id, dir, notify: text => { told.push(text) },
     deliver: (_c, task) => { delivered.push(task); return 'sent' }, failed: () => {},
     inbox: { has: (s: string) => seen.has(s), take: (s: string) => { taken.push(s); seen.add(s); return true }, handled: () => {} } as never,
   })
-  return { email: email!, fetched, deleted, taken, sent, delivered }
+  return { email: email!, fetched, deleted, taken, sent, delivered, told }
 }
 
-const received = (raw: string) => JSON.stringify({ notificationType: 'Received', mail: { messageId: 'ses-1' }, receipt: { action: { bucketName: 'b', objectKey: raw } } })
+const PASS = { status: 'PASS' }
+const received = (raw: string) => JSON.stringify({ notificationType: 'Received', mail: { messageId: 'ses-1' }, receipt: { action: { bucketName: 'b', objectKey: raw }, spamVerdict: PASS, virusVerdict: PASS, dmarcVerdict: PASS } })
+const mailFrom = (from: string, o: { id?: string; to?: string; headers?: string; text?: string } = {}) =>
+  `From: ${from}\r\nTo: ${o.to ?? SELF}\r\nSubject: The report\r\nMessage-ID: <${o.id ?? 's1'}@example.com>\r\n${o.headers ?? ''}\r\n${(o.text ?? '@kage please look').replace(/\n/g, '\r\n')}\r\n`
+const waited = () => new Promise(r => setTimeout(r, 200))
 const unsigned = `From: ${OWNER}\r\nTo: ${SELF}\r\nSubject: Hi\r\nMessage-ID: <m1@example.com>\r\n\r\nplease look\r\n`
 
 test('a mail that could not be read stays in the queue and is read on the next try', async () => {
@@ -53,6 +71,29 @@ test('a mail that never reads is given up after many tries, so it cannot block t
   const m = mailbox({ messages: [received(unsigned)], s3Fails: 1, received: 50 })
   await settle()
   assert.deepEqual(m.deleted, ['r1'])
+})
+
+test('a signature that could not be looked up is not a bad one: the mail waits in the queue and runs on the next try', async () => {
+  dnsAnswers({ failsFirst: 1 })
+  const raw = await signed(mailFrom(OWNER)), m = mailbox({ messages: [received(raw), received(raw)] })
+  await waited()
+  assert.equal(m.delivered.length, 1)
+  assert.deepEqual([m.deleted, m.taken, m.told], [['r1'], ['mail:<s1@example.com>'], []])
+})
+
+test('a mail given up on after the last try is told to the owner', async () => {
+  dnsAnswers({ failsFirst: 1 })
+  const m = mailbox({ messages: [received(await signed(mailFrom(OWNER)))], received: 50 })
+  await waited()
+  assert.deepEqual([m.deleted, m.delivered, m.told.length], [['r1'], [], 1])
+  assert.match(m.told[0]!, /mail.*50 tries.*owner@example\.com.*"The report"/)
+})
+
+test('a stranger whose signature cannot be looked up is dropped at once, so they can never reach the owner', async () => {
+  dnsAnswers({ failsFirst: 9 })
+  const m = mailbox({ messages: [received(await signed(mailFrom('eve@example.com')))], received: 50 })
+  await waited()
+  assert.deepEqual([m.deleted, m.taken, m.told], [['r1'], ['mail:<s1@example.com>'], []])
 })
 
 test('an unsigned mail is recorded once and dropped, and every queue message is deleted, even one that is not a mail', async () => {

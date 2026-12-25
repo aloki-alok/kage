@@ -8,6 +8,8 @@ import { startFailedNote } from '../sessions.ts'
 const cases: [string, string][] = [
   [L.emailHeld(['a@x.test', 'b@x.test'], 'outside domain', 'hi\nthere'), 'Held an email reply to a@x.test, b@x.test (outside domain). Send it yourself if it is fine:\nhi\nthere'],
   [L.emailReplyFailed('#ops', new Error('boom')), 'Email reply failed for #ops: Error: boom'],
+  [L.emailGivenUp(50, new Error('S3 timed out')), 'I could not read a mail after 50 tries (Error: S3 timed out), so I did nothing with it. Ask for it again if you expected one.'],
+  [L.emailGivenUp(50, 'no DNS', 'sam@x.test, "Hi"'), 'I could not read a mail after 50 tries (no DNS), so I did nothing with it: sam@x.test, "Hi". Ask for it again if you expected one.'],
   [L.whatsappHeld('15550001', 'secret', 'msg'), 'Held a WhatsApp message to 15550001 (secret). Send it yourself if it is fine:\nmsg'],
   [L.githubOverCap(30, 'repo#1'), 'GitHub sent more than 30 events this hour, so I am skipping them until the hour is up. Latest: repo#1.'],
   [L.githubNoThread('repo#2', ''), 'A GitHub event for repo#2 could not open its thread here: no link'],
