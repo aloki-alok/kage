@@ -17,7 +17,7 @@ const SAVED_MOST = UPLOAD_MOST_BYTES
 
 const askHub = throughRestart()
 
-async function ask(json: Json, res: ServerResponse, sock: string, question: { type: AppQuestion | AppAction | 'chat' | 'cards' | 'notes' | 'kageletInfo' | 'people' | 'settings' | 'oauth'; via?: 'app'; key?: string; after?: number; before?: number; name?: string; redirect?: string } & OAuthReply & ({ readToken: string } | { ownerKey: string })) {
+async function ask(json: Json, res: ServerResponse, sock: string, question: { type: AppQuestion | AppAction | 'chat' | 'search' | 'cards' | 'notes' | 'kageletInfo' | 'people' | 'settings' | 'oauth'; via?: 'app'; key?: string; query?: string; after?: number; before?: number; name?: string; redirect?: string } & OAuthReply & ({ readToken: string } | { ownerKey: string })) {
   try {
     const answer = await askHub<{ refused?: string }>(sock, question)
     json(res, answer.refused ? 403 : 200, answer)
@@ -111,9 +111,10 @@ function asOwner({ json, sock, ownerKey, redirect, files, limits }: Answering, f
     if (site !== undefined && site !== 'same-origin') return front.deny(req, res, 403, 'only the app itself may read this'), true
     return false
   }
-  function read(req: IncomingMessage, res: ServerResponse, route: Extract<AppRoute, { kind: 'chat' | 'cards' | 'notes' | 'kagelet' | 'people' | 'settings' }>) {
+  function read(req: IncomingMessage, res: ServerResponse, route: Extract<AppRoute, { kind: 'chat' | 'search' | 'cards' | 'notes' | 'kagelet' | 'people' | 'settings' }>) {
     if (refusal(req, res)) return
     if (route.kind === 'kagelet') return ask(json, res, sock, { type: 'kageletInfo', name: route.name, ownerKey })
+    if (route.kind === 'search') return ask(json, res, sock, { type: 'search', query: route.query, ownerKey })
     if (route.kind !== 'chat') return ask(json, res, sock, { type: route.kind, ownerKey })
     return ask(json, res, sock, { type: 'chat', key: route.key, ...route.at, ownerKey })
   }
@@ -156,7 +157,7 @@ export function appAnswers(o: Answering, front: Front) {
       case 'ping': return json(res, 200, { app: APP_BRIDGE_MARK, code: o.code })
       case 'ask': return front.signedIn(req) ? ask(json, res, sock, { type: route.question, readToken: o.readToken }) : signedOut(req, res)
       case 'act': return act(req, res, route)
-      case 'chat': case 'cards': case 'notes': case 'kagelet': case 'people': case 'settings': return read(req, res, route)
+      case 'chat': case 'search': case 'cards': case 'notes': case 'kagelet': case 'people': case 'settings': return read(req, res, route)
       case 'events':
         if (!front.signedIn(req)) return signedOut(req, res)
         res.writeHead(200, { ...SAFE_HEADERS, 'content-type': 'text/event-stream', 'cache-control': 'no-store' })

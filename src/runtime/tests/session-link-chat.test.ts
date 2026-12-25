@@ -33,6 +33,7 @@ function hub(t: { after: (f: () => void) => void }) {
     people: () => ({ U0TEST1: 'Bo Test' }),
     verdict: (id, behavior, always) => { verdicts.push([id, behavior, always]); return id === 'abcde' },
     inboxAct: async c => { inboxCalls.push([c.thread, c.when, c.action]); return c.action === 'send' ? { text: 'Posted the draft.' } : { refused: 'gone' } },
+    search: async query => ({ hits: [{ key: 'slack:C1:5.5', session: 's1', at: 1, from: 'you', text: query }], more: false }),
     chat: (key, at) => { asked.push([key, at]); return { session: 's1', entries: [{ kind: 'asked', at: 1, text: 'hi' }], next: 42, from: 0 } },
   })
   t.after(() => server.close())
@@ -116,4 +117,12 @@ test('only the owner key reads the names Kage knows for Slack ids', async t => {
   const h = hub(t)
   assert.deepEqual(await h.ask({ type: 'people', ownerKey: KEY }), { type: 'people', names: { U0TEST1: 'Bo Test' } })
   assert.match((await h.ask({ type: 'people', readToken: readToken(KEY) }))?.refused ?? '', /owner key/)
+})
+
+test('only the owner key searches messages: a session with the read token learns nothing from a search', async t => {
+  const h = hub(t)
+  assert.deepEqual((await h.ask({ type: 'search', ownerKey: KEY, query: 'walnut' }))?.hits.map((x: { text: string }) => x.text), ['walnut'])
+  const refused = await h.ask({ type: 'search', readToken: readToken(KEY), query: 'walnut' })
+  assert.match(refused?.refused ?? '', /owner key/)
+  assert.equal(refused?.hits, undefined)
 })

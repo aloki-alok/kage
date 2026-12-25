@@ -371,3 +371,13 @@ test('a saved token never reaches the page: an answer holding the owner key is r
   const r = await call(port, 'GET', '/api/settings', { cookie: await signIn() })
   assert.equal(r.status, 502)
 })
+
+test('a search reaches the hub with the owner key only for a signed-in page of the app itself', async t => {
+  const h = await setup(t, q => ({ type: q.type, hits: [], more: false }))
+  assert.equal((await call(h.port, 'GET', '/api/search?q=walnut')).status, 401)
+  const cookie = await h.signIn()
+  assert.equal((await call(h.port, 'GET', '/api/search?q=walnut', { cookie, 'sec-fetch-site': 'cross-site' })).status, 403)
+  assert.deepEqual(h.hub.asked.filter(q => q.type === 'search'), [])
+  assert.equal((await call(h.port, 'GET', '/api/search?q=walnut', { cookie })).status, 200)
+  assert.deepEqual(h.hub.asked.filter(q => q.type === 'search'), [{ type: 'search', query: 'walnut', ownerKey: KEY }])
+})
