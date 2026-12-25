@@ -127,7 +127,7 @@ const OFF_SLACK_REPLIES: Record<string, (c: ToolContext, a: ReplyArgs, key: stri
   email(c, a) {
     if (a.private) return undefined
     if (c.o.send({ type: 'mail', text: a.text }) === false) return { isError: true, text: HUB_DOWN }
-    return { text: 'sent by email' }
+    return { text: 'handed to the mail check: it goes to everyone on the thread, or to the owner if the check holds it' }
   },
   github(c, a) {
     if (a.private) return undefined

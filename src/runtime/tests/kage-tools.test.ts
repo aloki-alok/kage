@@ -1029,7 +1029,7 @@ describe("a session's Kage tools", () => {
   test('email and WhatsApp replies are handed to the hub, not posted', async () => {
     const s = setup()
     s.t.onTask(s.task({ channel: 'email', thread_ts: 'mail:<r@x>' }))
-    assert.equal((await s.call('reply', { channel: 'email', thread_ts: 'mail:<r@x>', text: 'hi' })).text, 'sent by email')
+    assert.equal((await s.call('reply', { channel: 'email', thread_ts: 'mail:<r@x>', text: 'hi' })).text, 'handed to the mail check: it goes to everyone on the thread, or to the owner if the check holds it')
     assert.deepEqual(s.out, ['mail hi'])
   })
   test('a pull request reply is handed to the hub as a GitHub comment, and a private one goes to the owner DM instead', async () => {
