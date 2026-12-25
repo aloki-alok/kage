@@ -10,6 +10,7 @@ import { log, logKey } from '../runtime/log.ts'
 type Options = {
   where: (t: Task) => string; title: string; side: () => { bot: WebClient; user: WebClient; off: boolean }
   say: (text: string) => unknown; ledgers: Pick<Ledgers, 'add'>; emit: (key: string, kind: 'refusal', detail: string) => void
+  over: (t: Task, well: boolean) => void
 }
 
 const noThread = (t: Task) => isOffSlack(t.meta.channel) && t.meta.channel !== 'mac'
@@ -26,6 +27,7 @@ export function threadNotices(o: Options) {
     const p = planDrop(turn, reason), t = blockedTask(turn)
     if (p.reply && t) sayInThread(key, t, p.reply)
     if (p.dm && !dropToldOwner.has(key)) { dropToldOwner.add(key); void o.say(p.dm) }
+    turn.forEach(t => o.over(t, false))
   }
   const sayStillOpen = (t: Task, text: string) => postNotice(`${t.meta.channel}:${t.meta.thread_ts}`, t, text, 'quiet', 'hub')
   return { postNotice, sayInThread, sayStillOpen, dropped }
