@@ -4,18 +4,13 @@ import { Button } from '../design/Button.tsx';
 import { FoldRow, FormGroup, FormRow } from '../design/Form.tsx';
 import { act } from '../hub-client/chat.ts';
 import { askerName, fetchPeople } from '../hub-client/details.ts';
-import { fetchPermissions, type Permissions } from '../hub-client/permissions.ts';
+import { fetchPermissions, shortGrant, type Permissions } from '../hub-client/permissions.ts';
 
 const SHOWN = 5;
 
 function day(at: number) {
   const then = new Date(at);
   return then.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(then.getFullYear() !== new Date().getFullYear() && { year: 'numeric' }) });
-}
-
-function from(row: Permission, names: Record<string, string>): string {
-  const who = askerName(row.who, id => names[id]);
-  return `${row.source}${who ? `, for ${who}` : ''}.`;
 }
 
 function usePermissions() {
@@ -44,13 +39,16 @@ export function PermissionsGroup() {
   const [all, setAll] = useState(false);
   const rows = read?.kind === 'rows' ? read.rows : [];
   const given = rows.filter(r => !r.config), filed = rows.filter(r => r.config);
-  const line = (row: Permission) => (
-    <FoldRow key={row.id} label={row.what} aside={row.at ? day(row.at) : undefined}>
-      <FormRow label={row.what} description={from(row, names)} below={row.tool && <code>{row.tool}</code>} flush>
-        {!row.config && <Button size="small" aria-label={`Remove: ${row.what}`} busy={removing === row.id} disabled={removing !== undefined} onClick={() => void remove(row.id)}>Remove</Button>}
-      </FormRow>
-    </FoldRow>
-  );
+  const line = (row: Permission) => {
+    const who = askerName(row.who, id => names[id]), short = shortGrant(row.what, who);
+    return (
+      <FoldRow key={row.id} label={short} aside={row.at ? day(row.at) : undefined}>
+        <FormRow label={row.what} description={`${row.source}${who ? `, for ${who}` : ''}.`} below={row.tool && <code>{row.tool}</code>} flush>
+          {!row.config && <Button size="small" aria-label={`Remove: ${short}`} busy={removing === row.id} disabled={removing !== undefined} onClick={() => void remove(row.id)}>Remove</Button>}
+        </FormRow>
+      </FoldRow>
+    );
+  };
   return (
     <FormGroup title="Always allowed" note={problem}>
       {!read && <FormRow label="Loading…" />}

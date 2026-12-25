@@ -34,13 +34,13 @@ summary + .row::before, :is(.row, .fold) + :is(.row, .fold)::before { content: '
 .nav:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 @media (max-width: 719px) and (pointer: coarse), (pointer: coarse) and (max-height: 500px) { .row[data-info] > .left { flex-basis: auto; } }
 @media (min-width: 720px) and (pointer: fine), (min-width: 720px) and (min-height: 501px) {
-  .page { max-width: 680px; gap: var(--s-6); }
+  .page { max-width: 680px; gap: var(--s-5); padding-bottom: var(--s-5); }
   .page .section { gap: var(--s-2); }
   .page .title { margin: 0; font: 600 var(--t-lg)/24px var(--ui); letter-spacing: -0.01em; }
   .page .group { border-radius: 0; background: none; box-shadow: none; overflow: visible; }
   .page .row { min-height: 52px; padding: var(--s-2) 0; }
   .page summary + .row::before, .page :is(.row, .fold) + :is(.row, .fold)::before { left: 0; }
-  .page .fold > summary { padding-left: 0; padding-right: 0; }
+  .page .fold > summary { min-height: 40px; padding-left: 0; padding-right: 0; }
   .page .row[data-info] { min-height: 48px; padding: var(--s-3) 0; }
   .page .control { margin-left: auto; }
   .page .text { gap: var(--s-1); }

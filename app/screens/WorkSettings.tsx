@@ -6,19 +6,12 @@ import { OptionRows, RunRow } from './Options.tsx';
 type Props = { options: readonly OptionRow[]; onSaved: () => void };
 
 const WORK = ['limits', 'work', 'jobs', 'kagelets'];
-const LIMITS = 'Daily limits';
 
 const pick = (options: readonly OptionRow[], ...groups: string[]) => groups.flatMap(group => options.filter(o => o.group === group));
 
 export function WorkGroups({ options, onSaved }: Props) {
-  const front = pick(options, ...WORK).filter(o => !isRare(o));
-  const limits = front.filter(o => o.group === 'limits'), rest = front.filter(o => o.group !== 'limits');
-  return (
-    <>
-      {limits.length > 0 && <FormGroup title={LIMITS}><OptionRows options={limits} onSaved={onSaved} /></FormGroup>}
-      {rest.length > 0 && <FormGroup><OptionRows options={rest} onSaved={onSaved} /></FormGroup>}
-    </>
-  );
+  const shown = pick(options, ...WORK).filter(o => !isRare(o));
+  return shown.length > 0 && <FormGroup title="Limits"><OptionRows options={shown} onSaved={onSaved} /></FormGroup>;
 }
 
 export function MoreOptions({ options, groups, onSaved, children }: Props & { groups: readonly string[]; children?: ReactNode }) {
