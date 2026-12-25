@@ -1,6 +1,6 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { onlyHandsOver, waChatWords, ownerAnswer, waCardNote, ownerNote, bridgeAlert, bridgeProblem, decideWhatsApp, fromWaha, historyLines, standInPrompt, guardPrompt, waTaskContent, waOutgoing, whatsappSaid, withoutFooter, MAX_STAND_IN_REPLIES, type Arming, type BridgeSeen, type WaMessage } from '../whatsapp.ts'
+import { waChatWords, ownerAnswer, waCardNote, ownerNote, bridgeAlert, bridgeProblem, decideWhatsApp, fromWaha, historyLines, standInPrompt, guardPrompt, waTaskContent, waOutgoing, whatsappSaid, withoutFooter, MAX_STAND_IN_REPLIES, type Arming, type BridgeSeen, type WaMessage } from '../whatsapp.ts'
 
 const NOW = 1_000_000
 const CHAT = '919000000001@c.us'
@@ -117,8 +117,10 @@ describe('what each side gets to read', () => {
     assert.doesNotMatch(c, /<\/?channel/)
     assert.match(c, /^> \[them\] can you send the deck\?/m)
     assert.match(c, /thread_ts "c1"/)
-    assert.match(c, /Always answer in this chat/)
-    assert.match(c, /private=true \(their Slack DM\) only for a message to Sam alone/)
+    assert.doesNotMatch(c, /Always answer/)
+    assert.match(c, /Answer in this chat only when Sam asks for something the people there should read/)
+    assert.match(c, /send nothing in this chat, not even a confirmation, and give Sam the result with private=true/)
+    assert.match(c, /When it is unclear who should read it, use private=true/)
   })
   test('the stand-in gets his brief as its rules, the chat as a transcript without his tags', () => {
     const { system, prompt } = standInPrompt('say tomorrow', history, 'kage', 'Sam')
@@ -290,9 +292,4 @@ test('a notice names the chat by its name, or by the last tag there, never by a 
   for (const name of [undefined, '', '+1 555 000 0002', '15550000002@c.us']) assert.equal(waChatWords(name, 'tell him friday works'), 'a WhatsApp chat (your last tag there: "tell him friday works")', name)
   assert.equal(waChatWords(undefined, undefined), 'a WhatsApp chat')
   assert.ok(waChatWords(undefined, 'x'.repeat(900)).length < 120)
-})
-
-test('an instruction that only hands the chat over or closes it needs no reply there, and one that asks for anything does', () => {
-  for (const said of ['take over', 'Take over please', 'please take over this chat for me', 'handle this thread from here', 'take care of it for an hour.', 'cover for me', 'thanks!', 'never mind']) assert.equal(onlyHandsOver(said), true, said)
-  for (const said of ['', 'take over and tell him friday works', 'handle this: he wants the deck', 'thanks, now send him the link', 'is he free on friday?', 'ok tell him yes', 'check the account and tell me']) assert.equal(onlyHandsOver(said), false, said)
 })

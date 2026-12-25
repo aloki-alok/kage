@@ -6,13 +6,12 @@ import { simpleParser, type AddressObject } from 'mailparser'
 import { promises as dns } from 'node:dns'
 import { log, logRef } from '../runtime/log.ts'
 import { parseSessionKey, type Conversation } from '../core/conversations.ts'
-import { noChannelTag } from '../core/text.ts'
 import type { Delivery } from '../core/sessions.ts'
 import type { Task } from '../core/task.ts'
 import type { Inbox, Saved } from '../runtime/store.ts'
 import { claudeOnce, emptyRoom } from '../runtime/claude-once.ts'
 import { DEFAULT_MODEL } from '../core/config.ts'
-import { attachmentLine, composeReply, earlierLines, emailBody, emailTaskLine, emailVerdict, mailName, mailWords, mailTask, replyTargets, signatureUnread, type InboundMail, type MailConfig } from '../core/email.ts'
+import { attachmentLine, composeReply, earlierLines, emailBody, emailReplyLine, emailTaskLine, emailVerdict, mailName, mailWords, mailTask, replyTargets, signatureUnread, type InboundMail, type MailConfig } from '../core/email.ts'
 import { taskAsOther } from '../core/gate.ts'
 import { ownerLines } from '../core/messages.ts'
 
@@ -41,7 +40,7 @@ export function connectEmail(o: {
       const place = `email thread ${logRef(t.key)}`
       const content = [
         emailTaskLine(t.from, t.sender, t.ask),
-        `Reply with the reply tool, channel "email" and thread_ts "${t.key}": it goes to everyone on the thread, and a reply to anyone outside ${cfg.domains[0]} waits for a check. Subject: ${noChannelTag(t.subject).replace(/\s+/g, ' ')}`,
+        emailReplyLine(t.key, t.sender, cfg.domains[0]!, t.subject),
         attachmentLine(t.attachments ?? []),
         earlierLines(t.quoted),
       ].filter(Boolean).join('\n')

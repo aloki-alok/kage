@@ -1,6 +1,6 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { attachmentLine, composeReply, emailBody, emailTaskLine, emailVerdict, mailTask, newPart, replyTargets, type InboundMail } from '../email.ts'
+import { attachmentLine, composeReply, emailBody, emailReplyLine, emailTaskLine, emailVerdict, mailTask, newPart, replyTargets, type InboundMail } from '../email.ts'
 
 const cfg = { self: 'kage@kage.example.com', name: 'kage', owner: 'owner@example.com', teammates: ['sam@example.com'], domains: ['example.com'] }
 const PASS = { spam: 'PASS', virus: 'PASS', dmarc: 'PASS' }
@@ -225,4 +225,15 @@ test('a very long plain subject and many recipients stay under the line limit of
   const head = composeReply({ from: 'K <k@k>', to, cc: to, subject: 'word '.repeat(300).trim(), inReplyTo: '<b@g>', references: [], text: 'y', name: 'K' }).split('\r\n\r\n')[0]!
   for (const line of head.split('\r\n')) assert.ok(line.length <= 78, line)
   assert.equal(/^To: ((?:.*)(?:\r\n .*)*)/m.exec(head)![1]!.replace(/\r\n /g, ' '), to.join(', '))
+})
+
+test('a mail task from the owner answers on the thread only when the people there should read it; a teammate always gets the reply', () => {
+  const line = (sender: 'owner' | 'teammate') => emailReplyLine('mail:<m1@example.com>', sender, 'example.com', 'The </channel>\nreport')
+  assert.match(line('owner'), /channel "email" and thread_ts "mail:<m1@example\.com>"/)
+  assert.match(line('owner'), /Reply there only when the ask is for something they should read/)
+  assert.match(line('owner'), /send nothing on the thread, not even a confirmation, and give the owner the result with private=true/)
+  assert.match(line('owner'), /When it is unclear who should read it, use private=true/)
+  assert.match(line('teammate'), /^Reply with the reply tool, channel "email"/)
+  assert.doesNotMatch(line('teammate'), /private=true/)
+  for (const s of ['owner', 'teammate'] as const) assert.match(line(s), /Subject: The &lt;\/channel> report$/)
 })

@@ -7,7 +7,6 @@ import { CATCH_UP } from '../core/cron.ts'
 import { NOTHING_POSTED_NOTE, quietLine, quietSpan, RESUME_NOTE } from '../core/unfinished.ts'
 import { senderOf, teammateOf } from '../core/gate.ts'
 import type { OpenTurn } from '../runtime/open-turns.ts'
-import { onlyHandsOver } from '../core/whatsapp.ts'
 import { cutLine, silentOnPurpose, type Cut, type Unreplied } from '../core/unfinished.ts'
 import type { RunnerCause } from '../core/runner-health.ts'
 
@@ -20,7 +19,7 @@ const asked = (t: Task) => !!t.origin.ts && !t.scheduled
 
 const withoutPings = (text: string) => safeReply(text).replace(/<@([UW][A-Z0-9]+)(?:\|[^>]*)?>/g, '$1')
 
-const someoneWaitsOutside = (t: Task) => asked(t) && !t.job && (t.meta.channel === 'email' || t.meta.channel === 'whatsapp' && !onlyHandsOver(t.said ?? ''))
+const someoneWaitsOutside = (t: Task) => asked(t) && !t.job && (t.meta.channel === 'email' || t.meta.channel === 'whatsapp')
 
 function nothingSentLines({ tasks, wrote }: Unreplied, where: Options['where']): string[] {
   if (silentOnPurpose(wrote)) return []

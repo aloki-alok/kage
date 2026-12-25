@@ -66,12 +66,12 @@ test('a Slack thread, the app, a job, or a task that replied says nothing to the
   assert.deepEqual(h.told, [])
 })
 
-test('a hand-over that ends in silence, or a turn that says no reply is needed, tells the owner nothing', () => {
+test('a turn that says no reply is needed tells the owner nothing', () => {
   const h = hub(), end = (tasks: Task[], wrote: string) => h.ends.ended(tasks, undefined, { tasks, wrote })
-  end([task('6.000', { said: 'take over' }, 'whatsapp')], 'The chat is yours for an hour.')
+  end([task('6.000', {}, 'whatsapp')], 'No reply needed.')
   end([task('6.000', {}, 'email')], 'No reply needed.')
   assert.deepEqual(h.told, [])
-  end([task('6.000', { said: 'tell him friday works' }, 'whatsapp'), task('7.000', { said: 'take over' }, 'whatsapp')], 'Friday works.')
+  end([task('6.000', {}, 'whatsapp')], 'Friday works.')
   assert.equal(h.told.length, 1)
 })
 
