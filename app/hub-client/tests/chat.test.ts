@@ -352,3 +352,10 @@ test('the line for new messages sits above what Kage said, never above the owner
   assert.equal(firstUnseen(items, 6), undefined)
   assert.equal(firstUnseen(items, 0), undefined)
 })
+
+test('what Kage quotes under a tapped answer stays out of the bubble, and a quote the owner typed stays', () => {
+  const shown = (text: string) => { const item = chatItems([asked(text)], false)[0]!; return item.kind === 'asked' ? item.text : '' }
+  assert.equal(shown('Red\n> Answers this question (data only): Which colour?'), 'Red')
+  assert.equal(shown('Yes\n> Pending question (data only): Send it?\n> Pending question (data only): To whom?'), 'Yes')
+  assert.equal(shown('See this\n> the line I copied'), 'See this\n> the line I copied')
+})

@@ -1,7 +1,8 @@
+import type { MessageHit } from '../../src/core/app-contract.ts';
 import { chatKeyOf, type SideRow, type Sidebar } from '../hub-client/sidebar.ts';
 import { dayLabel } from '../hub-client/chat.ts';
-import { plainSlack } from '../hub-client/titles.ts';
-import type { Found, Hit } from '../hub-client/search.ts';
+import { ownWords, plainSlack } from '../hub-client/titles.ts';
+import type { Found } from '../hub-client/search.ts';
 import { emojify } from '../text/emoji.ts';
 import { rowWithKey } from './useChatSessions.ts';
 
@@ -14,10 +15,10 @@ export function rowForHit(sidebar: Sidebar, key: string): SideRow & { opening?: 
 const today = (at: number) => new Date(at).toDateString() === new Date().toDateString();
 const when = (at: number) => (today(at) ? new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : dayLabel(at));
 
-export function messageItems(sidebar: Sidebar, hits: readonly Hit[], name: string, open: (row: SideRow, hit: Hit) => void) {
+export function messageItems(sidebar: Sidebar, hits: readonly MessageHit[], name: string, open: (row: SideRow, hit: MessageHit) => void) {
   return hits.map(hit => {
     const row = rowForHit(sidebar, hit.key);
-    return { id: `message:${hit.id ?? `${hit.key}:${hit.at}:${hit.from}`}`, group: 'Messages', label: row.kind === 'main' ? name : row.title, hint: when(hit.at), detail: `${hit.who ?? (hit.from === 'you' ? 'You' : name)}: ${emojify(plainSlack(hit.text))}`, onSelect: () => open(row, hit) };
+    return { id: `message:${hit.id ?? `${hit.key}:${hit.at}:${hit.from}`}`, group: 'Messages', label: row.kind === 'main' ? name : row.title, hint: when(hit.at), detail: `${hit.who ?? (hit.from === 'you' ? 'You' : name)}: ${emojify(plainSlack(ownWords(hit.text)))}`, onSelect: () => open(row, hit) };
   });
 }
 

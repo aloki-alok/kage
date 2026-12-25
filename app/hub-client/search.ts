@@ -3,13 +3,12 @@ import { trouble, whyRefused, type ChatItem } from './chat.ts';
 import { getJson, type Got } from './fetch.ts';
 import { APP_GONE, HUB_DOWN, SIGNED_OUT } from './words.ts';
 
-export type Hit = MessageHit & { id?: string; who?: string };
-export type Found = { kind: 'found'; hits: Hit[]; more: boolean; partial: boolean } | { kind: 'failed'; why: string };
+export type Found = { kind: 'found'; hits: MessageHit[]; more: boolean; partial: boolean } | { kind: 'failed'; why: string };
 export type Spot = { kind: 'found'; key: string } | { kind: 'earlier' | 'wait' | 'missing' };
 type Loaded = { session: string; walked?: string[]; from: number; prev?: string; entries: readonly { at: number }[] };
 
-const isHit = (h: unknown): h is Hit => {
-  const hit = h as Partial<Hit> | null;
+const isHit = (h: unknown): h is MessageHit => {
+  const hit = h as Partial<MessageHit> | null;
   return typeof hit?.key === 'string' && typeof hit.session === 'string' && typeof hit.at === 'number' && typeof hit.text === 'string' && (hit.from === 'you' || hit.from === 'kage');
 };
 
