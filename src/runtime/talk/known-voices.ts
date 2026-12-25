@@ -7,6 +7,7 @@ import type { VoiceModel } from './voice-model.ts'
 const RATE = 16_000
 const LEAST = RATE * 0.4
 const MOST_OTHERS = 10
+const TRIES_A_CALL = 3
 
 const samplesOf = (clip: Buffer) => { const own = Uint8Array.from(clip.subarray(0, clip.length - clip.length % 2)); return new Int16Array(own.buffer) }
 
@@ -63,6 +64,7 @@ export function knownVoices(room: string, model: VoiceModel) {
     return save({ ...book, on })
   }
 
+  let tries = TRIES_A_CALL
   const wake = async () => { if (read().on) await model.ready() }
 
   async function judged(clip: Buffer, book: VoiceBook): Promise<Whose | undefined> {
@@ -73,9 +75,9 @@ export function knownVoices(room: string, model: VoiceModel) {
   return {
     async whose(clip: Buffer) {
       if (model.awake()) return judged(clip, read())
-      wake().catch((e: unknown) => { console.error('kage talk: the voice check did not start:', e) })
+      if (tries-- > 0) wake().catch((e: unknown) => { console.error('kage talk: the voice check did not start:', e) })
     },
-    wake,
+    wake() { tries = TRIES_A_CALL; return wake() },
     async step(step: VoiceStep, params: URLSearchParams, clip: Buffer): Promise<VoicesView | { whose: Whose | null }> {
       if (step === 'teach') return teach(clip, params.get('name'))
       if (step === 'forget') return forget(params.get('name'))

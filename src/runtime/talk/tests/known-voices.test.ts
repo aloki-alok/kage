@@ -85,6 +85,18 @@ test('a call never waits for the voice check to load: everyone is heard until it
   assert.equal(woken(), 2)
 })
 
+test('a check that keeps failing is tried three times in a call, then left alone until the next call', async t => {
+  const { known, step, woken } = setup(t, false)
+  await step('teach', {}, me)
+  await step('only-me', { on: '1' })
+  await known.wake()
+  for (let i = 0; i < 9; i++) assert.equal(await known.whose(someone), undefined)
+  assert.equal(woken(), 4)
+  await known.wake()
+  await known.whose(someone)
+  assert.equal(woken(), 6)
+})
+
 test('a sound too short to judge is let through', async t => {
   const { known, step } = setup(t)
   await step('teach', {}, me)

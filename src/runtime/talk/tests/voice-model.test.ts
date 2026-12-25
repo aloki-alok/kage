@@ -28,6 +28,14 @@ test('a check that never answers is stopped, and the next clip gets a fresh one'
   assert.equal(started().length, 2)
 })
 
+test('a check that answers in time keeps running', async t => {
+  const { model, started } = setup(t)
+  await model.voiceOf(clip(9))
+  await new Promise(r => setTimeout(r, 450))
+  await model.voiceOf(clip(9))
+  assert.equal(started().length, 1)
+})
+
 test('a check that never starts is given up on', async t => {
   const { model } = setup(t, 'setInterval(() => {}, 1000)')
   await assert.rejects(model.ready(), /stopped/)
