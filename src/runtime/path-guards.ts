@@ -167,7 +167,7 @@ const KEY_INSIDE = /(^|[/{,])\.(ssh|aws|gnupg)(\/|$)/i
 const NO_SECRET = /(^|\/)(config|known_hosts|[^/]+\.pub)$|\/config\.d\//i
 const SESSION_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
 const WILD = /[*?[{]/
-const WITH_KEY = /^(\s*(?:cd\s+[^\s'"\\$`;&|<>()]+\s*(?:&&|;)\s*)?(?:GIT_SSH_COMMAND=['"])?(?:ssh|scp|sftp|ssh-add)\b[^|;&\n$`()<>'"\\]*?)\s-i\s*(?:"[^"$`\\]*"|'[^']*'|[^\s'"$`()<>;&|\\]+)/
+const WITH_KEY = /^(\s*(?:cd\s+[^\s'"\\$`;&|<>()]+\s*(?:&&|;)\s*)?(?:GIT_SSH_COMMAND=['"])?(?:ssh|scp|sftp|ssh-add)(?=\s)[^|;&\n$`()<>'"\\]*?)\s-i\s*(?:"[^"$`\\]*"|'[^']*'|[^\s'"$`()<>;&|\\]+)/
 export type Own = { folders?: readonly string[]; session?: string; past?: readonly string[] }
 type Place = Own & { filesDir: string; home?: string; cwd?: string }
 
