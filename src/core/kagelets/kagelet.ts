@@ -63,6 +63,23 @@ export function addAllow(text: string, command: string): string | undefined {
   return `${m[1]}${m[2]}allow: ${rule}\n${text.slice(m[1]!.length + m[2]!.length)}`
 }
 
+export function removeAllow(text: string, command: string): string {
+  const m = /^(---\r?\n)([\s\S]*?\r?\n)(---)/.exec(text)
+  if (!m) return text
+  const head = m[2]!.split(/(?<=\n)/).filter(l => /^allow:\s*(.*)$/.exec(l.trim())?.[1]?.trim() !== command).join('')
+  return `${m[1]}${head}${text.slice(m[1]!.length + m[2]!.length)}`
+}
+
+export function removeListed(text: string, list: 'people' | 'owners', id: string): string {
+  const m = /^(---\r?\n)([\s\S]*?\r?\n)(---)/.exec(text)
+  if (!m) return text
+  const head = m[2]!.replace(new RegExp(`^[ \\t]*${list}:(.*)(\\r?\\n)`, 'm'), (_, ids: string, end: string) => {
+    const left = ids.split(',').map(x => x.trim()).filter(x => x && x !== id)
+    return left.length ? `${list}: ${left.join(', ')}${end}` : ''
+  })
+  return `${m[1]}${head}${text.slice(m[1]!.length + m[2]!.length)}`
+}
+
 export function setPaused(text: string, paused: boolean, now?: number) {
   const m = /^(---\r?\n)([\s\S]*?\r?\n)(---)/.exec(text)
   if (!m) return text
@@ -188,11 +205,11 @@ export function grantRefusal(tool: string, grant: string[], input: Record<string
 
 export type Standing = Record<string, number>
 
-export function revokeStanding(files: { name: string; text: string }[], tool: string): { name: string; text: string }[] {
+export function revokeTool(files: { name: string; text: string }[], tool: string): { name: string; text: string }[] {
   return files.flatMap(f => {
     const k = parseKagelet(f.name, f.text)
-    if ('error' in k || !k.standing?.includes(tool)) return []
-    const left = k.standing.filter(t => t !== tool)
+    if ('error' in k || !k.tools.includes(tool)) return []
+    const left = (k.standing ?? []).filter(t => t !== tool)
     const text = f.text.replace(/^[ \t]*standing:.*\r?\n/m, left.length ? `standing: ${left.join(', ')}\n` : '').replace(/^[ \t]*tools:.*$/m, `tools: ${k.tools.filter(t => t !== tool).join(', ')}`)
     return [{ name: f.name, text }]
   })

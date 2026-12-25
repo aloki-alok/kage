@@ -230,3 +230,11 @@ test('the sign-in redirect is a GET with only a state, a code and an error, each
   assert.equal(at('GET', `/oauth/callback?code=${'x'.repeat(2049)}`).kind, 'refuse')
   assert.equal(at('GET', '/oauth/callback', 'evil.example:18798').kind, 'refuse')
 })
+
+test('a message search is a read of two to two hundred characters', () => {
+  const route = (method: string, path: string) => appRoute(method, path, '127.0.0.1:8798', 8798)
+  assert.deepEqual(route('GET', '/api/search?q=%20walnut%20'), { kind: 'search', query: 'walnut' })
+  assert.equal(route('GET', '/api/search?q=w').kind, 'refuse')
+  assert.equal(route('GET', `/api/search?q=${'w'.repeat(201)}`).kind, 'refuse')
+  assert.equal(route('POST', '/api/search?q=walnut').kind, 'refuse')
+})

@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Icon } from '../design/Icon.tsx';
 import { useName } from '../design/named.ts';
 import { Attachments, Bubble, Markdown, ThreadBefore } from '../design/Chat.tsx';
@@ -13,6 +13,7 @@ import { attachment, fileViews, type FactsOf } from './fileViews.tsx';
 import { seenMark, type SideRow } from '../hub-client/sidebar.ts';
 import type { ChatState } from './useChatLog.ts';
 import { useWorkOpen } from './useWorkOpen.ts';
+import type { Mark } from './useJump.ts';
 import { stepRows } from './step-rows.ts';
 import { writePref } from '../host/prefs.ts';
 import styles from './App.module.css';
@@ -28,9 +29,9 @@ export const PROBLEMS: Record<NonNullable<ChatState['problem']>['kind'], string>
 };
 
 const LONG = 600;
-function Asked({ text, who, files = [], before = [], names, factsOf }: { text: string; who?: string | undefined; files?: readonly SavedFile[]; before?: readonly ThreadLine[]; names: Names; factsOf: FactsOf }) {
+function Asked({ text, who, files = [], before = [], names, factsOf, shown }: { shown?: boolean; text: string; who?: string | undefined; files?: readonly SavedFile[]; before?: readonly ThreadLine[]; names: Names; factsOf: FactsOf }) {
   const [all, setAll] = useState(false);
-  const long = text.length > LONG && !all;
+  const long = text.length > LONG && !all && !shown;
   return (
     <div className={styles.folded}>
       <ThreadBefore lines={before.map(line => ({ ...line, who: askerName(line.who, names) ?? '' }))} />
@@ -64,9 +65,9 @@ function Summary({ text, names }: { text: string; names: Names }) {
   );
 }
 
-function Item({ item, open, runLabel, onOpen, names, onContinue, factsOf }: { item: ChatItem; open: boolean; runLabel?: string | undefined; onOpen: (key: string) => void; names: Names; onContinue?: ((detail: string) => void) | undefined; factsOf: FactsOf }) {
+function Item({ item, open, runLabel, onOpen, names, onContinue, factsOf, shown }: { shown?: boolean; item: ChatItem; open: boolean; runLabel?: string | undefined; onOpen: (key: string) => void; names: Names; onContinue?: ((detail: string) => void) | undefined; factsOf: FactsOf }) {
   switch (item.kind) {
-    case 'asked': return <Asked text={item.text} who={askerName(item.who, names)} files={item.files} before={item.before} names={names} factsOf={factsOf} />;
+    case 'asked': return <Asked text={item.text} who={askerName(item.who, names)} files={item.files} before={item.before} names={names} factsOf={factsOf} shown={shown ?? false} />;
     case 'sent': return <>{fileViews([attachment(item, factsOf)], 'start')}</>;
     case 'wake': return <Wake text={item.text} />;
     case 'summary': return <Summary text={item.text} names={names} />;
@@ -133,6 +134,23 @@ function useStickToEnd(count: number, sent: object | undefined) {
 }
 
 
+function useShowMark(mark: Mark | undefined, atEnd: RefObject<boolean>) {
+  const el = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!mark) return;
+    atEnd.current = false;
+    const frame = requestAnimationFrame(() => {
+      const box = el.current, root = box?.closest('[data-scroller]');
+      if (!box || !root) return;
+      startAgain();
+      box.scrollIntoView({ block: box.offsetHeight > root.clientHeight / 2 ? 'start' : 'center' });
+      box.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [mark]);
+  return el;
+}
+
 function useEarlierOnScroll(state: ChatState & { earlier: () => void }) {
   const top = useRef<HTMLDivElement>(null);
   const fromBottom = useRef<number>(undefined);
@@ -158,12 +176,13 @@ function useEarlierOnScroll(state: ChatState & { earlier: () => void }) {
   return { top, load };
 }
 
-type BodyProps = { state: ChatState & { earlier: () => void }; items: ChatItem[]; working: boolean; pending?: { text: string; held?: true; sending?: true }; who?: string; open?: string | undefined; onOpen: (key: string | undefined) => void; onContinue?: (detail: string) => void; before?: ReactNode; after: ReactNode[]; names: Names; quiet?: ReactNode; waiting?: number; seenAt?: number; seenKey?: string; seenFloor?: number; runLabel?: string | undefined };
+type BodyProps = { state: ChatState & { earlier: () => void }; items: ChatItem[]; working: boolean; pending?: { text: string; held?: true; sending?: true }; who?: string; open?: string | undefined; onOpen: (key: string | undefined) => void; onContinue?: (detail: string) => void; before?: ReactNode; after: ReactNode[]; names: Names; quiet?: ReactNode; waiting?: number; seenAt?: number; seenKey?: string; seenFloor?: number; runLabel?: string | undefined; mark?: Mark | undefined };
 
-export function Body({ state, items, working, pending, open, onOpen, onContinue, before, after, names, quiet, waiting = 0, seenAt = 0, seenKey, seenFloor = 0, runLabel, who = 'Kage' }: BodyProps) {
+export function Body({ state, items, working, pending, open, onOpen, onContinue, before, after, names, quiet, waiting = 0, seenAt = 0, seenKey, seenFloor = 0, runLabel, who = 'Kage', mark }: BodyProps) {
   const busy = Boolean(state.log) && thinking(items, working, pending && !pending.sending ? { held: pending.held === true } : undefined);
   const { end, away, jump, atEnd } = useStickToEnd(items.length + (pending ? 1 : 0) + after.length + (busy ? 1 : 0), pending);
   const earlier = useEarlierOnScroll(state);
+  const marked = useShowMark(mark, atEnd);
   const days = dayDividers(items);
   const factsOf: FactsOf = ref => state.log?.files?.[ref];
   const newKey = firstUnseen(items, seenAt);
@@ -194,7 +213,9 @@ export function Body({ state, items, working, pending, open, onOpen, onContinue,
           <Fragment key={item.key}>
             {day && <div className={styles.day}>{day}</div>}
             {newKey === item.key && <div className={styles.day}>New since you left</div>}
-            <Item item={item} open={view(item).open} runLabel={runLabel} onOpen={onWork} names={names} onContinue={onContinue} factsOf={factsOf} />
+            <div ref={mark?.item === item.key ? marked : undefined} className={mark?.item === item.key ? styles.found : styles.turn} tabIndex={mark?.item === item.key ? -1 : undefined}>
+              <Item item={item} open={view(item).open} runLabel={runLabel} onOpen={onWork} names={names} onContinue={onContinue} factsOf={factsOf} shown={mark?.item === item.key} />
+            </div>
           </Fragment>
         );
       })}

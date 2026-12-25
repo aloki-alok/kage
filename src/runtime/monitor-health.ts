@@ -65,7 +65,7 @@ export function jobRan(store: Store, id: string, ok: boolean, now: number) {
 }
 
 export function jobSkipped(store: Store, id: string, n: number, now: number) {
-  noteRun(store, id, r => ({ ...r, badSince: r.badSince ?? now, badAt: now, skipped: r.skipped + n }))
+  noteRun(store, id, r => ({ ...r, badSince: r.badSince ?? now, badAt: now, missedAt: now, skipped: r.skipped + n }))
 }
 
 function staleJobs(store: Store, now: number) {

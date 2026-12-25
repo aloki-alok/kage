@@ -14,19 +14,8 @@ export type TalkSettings = SettingsView['talk'];
 export type ChangeTalk = (patch: SettingsPatch, next: Partial<TalkSettings>) => void;
 export const talkChanger = (change: SettingsState['change']): ChangeTalk => (patch, next) => void change(patch, v => ({ ...v, talk: { ...v.talk, ...next } }));
 
-const ABOUT: Record<TalkVoice, { label: string; about: string }> = {
-  mac: { label: 'Mac', about: 'Built into macOS' },
-  aiden: { label: 'Aiden', about: 'Sunny and clear' },
-  ryan: { label: 'Ryan', about: 'Lively and quick' },
-  eric: { label: 'Eric', about: 'Bright, a bit husky' },
-  dylan: { label: 'Dylan', about: 'Young and natural' },
-  uncle_fu: { label: 'Uncle Fu', about: 'Low and mellow' },
-  vivian: { label: 'Vivian', about: 'Bright, a bit edgy' },
-  serena: { label: 'Serena', about: 'Warm and gentle' },
-  sohee: { label: 'Sohee', about: 'Warm, expressive' },
-  ono_anna: { label: 'Ono Anna', about: 'Playful and light' },
-};
-const VOICES = TALK_VOICES.map(value => ({ value, ...ABOUT[value] }));
+const NAMES: Record<TalkVoice, string> = { mac: 'Mac', aiden: 'Aiden', ryan: 'Ryan', eric: 'Eric', dylan: 'Dylan', uncle_fu: 'Uncle Fu', vivian: 'Vivian', serena: 'Serena', sohee: 'Sohee', ono_anna: 'Ono Anna' };
+const VOICES = TALK_VOICES.map(value => ({ value, label: NAMES[value] }));
 const LANGUAGES = [
   ['', `Same as ${there('this Mac')}`], ['en_IN', 'English (India)'], ['en_US', 'English (US)'], ['en_GB', 'English (UK)'], ['hi_IN', 'Hindi'], ['es_ES', 'Spanish'], ['fr_FR', 'French'], ['de_DE', 'German'], ['it_IT', 'Italian'], ['pt_BR', 'Portuguese'], ['ja_JP', 'Japanese'], ['ko_KR', 'Korean'], ['zh_CN', 'Chinese'],
 ].map(([value, label]) => ({ value: value!, label: label! }));

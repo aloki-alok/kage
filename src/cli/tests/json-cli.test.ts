@@ -26,7 +26,7 @@ const json = (...args: string[]) => {
 
 test('schedule list --json gives one row per schedule with its fields', () => {
   const [row] = json('schedule', 'list') as Record<string, unknown>[]
-  assert.deepEqual(Object.keys(row!).sort(), ['blocked', 'failedInARow', 'fromOwner', 'id', 'key', 'lastSuccess', 'model', 'next', 'paused', 'place', 'prompt', 'recurring', 'skipped', 'trigger', 'when'])
+  assert.deepEqual(Object.keys(row!).sort(), ['blocked', 'failedInARow', 'fromOwner', 'id', 'key', 'lastFailure', 'lastMissed', 'lastSuccess', 'model', 'next', 'paused', 'place', 'prompt', 'recurring', 'skipped', 'trigger', 'when'])
   assert.equal(row!.id, 'j1')
   assert.equal(row!.prompt, 'check the deploy')
 })

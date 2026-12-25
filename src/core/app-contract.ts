@@ -13,7 +13,7 @@ export const APP_PORT = 8798
 export const APP_STREAMED = ['threads', 'waiting', 'jobs', 'connectors'] as const
 const APP_QUESTIONS = ['board', 'health', 'spend', ...APP_STREAMED] as const
 export type AppQuestion = (typeof APP_QUESTIONS)[number]
-const APP_ACTIONS = ['tell', 'discuss', 'end', 'start', 'verdict', 'kagelet', 'job', 'thread', 'settings-save', 'profile', 'away', 'connect', 'disconnect', 'whatsapp-link', 'inbox', 'connector-key', 'option-set'] as const
+const APP_ACTIONS = ['tell', 'discuss', 'end', 'start', 'verdict', 'kagelet', 'job', 'thread', 'settings-save', 'profile', 'away', 'connect', 'disconnect', 'whatsapp-link', 'inbox', 'connector-key', 'option-set', 'permission-remove'] as const
 const APP_RUNS = ['start', 'restart', 'update', 'check', 'tunnel', 'pair-chrome', 'tailscale', 'claude-status', 'claude-sign-in', 'claude-sign-in-cancel'] as const
 export type AppRun = (typeof APP_RUNS)[number]
 export type AppFix = { run: AppRun } | { url: string; label: string }
@@ -42,6 +42,13 @@ export type FileFacts = { size: number; width?: number; height?: number }
 export const UPLOAD_MOST_BYTES = 25 * 1024 * 1024
 export type ThreadLine = { who: string; text: string }
 
+export type MessageHit = { id?: string; key: string; session: string; at: number; from: 'you' | 'kage'; who?: string; text: string }
+export type MessageFound = { hits: MessageHit[]; more: boolean; partial?: true }
+export const SEARCH_LEAST = 2
+const SEARCH_MOST = 200
+
+export type Permission = { id: string; what: string; tool?: string; who?: string; source: string; at?: number; config?: true }
+
 export type ChatWhere = { channel?: string; thread?: string; place: string; link?: string }
 
 export type ChatEntry =
@@ -66,6 +73,8 @@ export type AppRoute =
   | { kind: 'chat'; key: string; at?: ChatCursor }
   | { kind: 'cards' }
   | { kind: 'notes' }
+  | { kind: 'search'; query: string }
+  | { kind: 'permissions' }
   | { kind: 'kagelet'; name: string }
   | { kind: 'people' }
   | { kind: 'facts' }
@@ -110,6 +119,7 @@ export function actionFields(action: AppAction, body: unknown): Record<string, s
       const plain = typeof value === 'boolean' || typeof value === 'number' || (typeof value === 'string' && value.length <= 4096)
       return typeof key === 'string' && /^[\w.]{1,60}$/.test(key) && plain ? { key, value } : undefined
     }
+    case 'permission-remove': return typeof id === 'string' && id.length > 0 && id.length <= 600 ? { id } : undefined
     case 'whatsapp-link': return (body as { opening?: unknown }).opening === true ? { opening: true } : {}
     case 'job': return typeof id === 'string' && (verb === 'pause' || verb === 'resume' || verb === 'run') ? { id, action: verb } : undefined
     case 'start': return typeof text === 'string' ? { text } : undefined
@@ -196,6 +206,11 @@ function staticPath(pathname: string): AppRoute {
   return { kind: 'file', path: !last || !last.includes('.') ? 'index.html' : parts.join('/') }
 }
 
+function searchRoute(params: URLSearchParams): AppRoute {
+  const query = (params.get('q') ?? '').trim()
+  return query.length >= SEARCH_LEAST && query.length <= SEARCH_MOST ? { kind: 'search', query } : refuse(400, `search for ${SEARCH_LEAST} to ${SEARCH_MOST} characters`)
+}
+
 export function appRoute(method: string, url: string, host: string | undefined, port: number): AppRoute {
   if (!loopbackHost(host, port)) return refuse(421, 'only this computer may open the app')
   const parsed = URL.parse(url, 'http://app.invalid')
@@ -209,6 +224,8 @@ export function appRoute(method: string, url: string, host: string | undefined, 
   if (pathname === '/api/ping') return get ? { kind: 'ping' } : wrongMethod
   if (pathname === '/api/events') return get ? { kind: 'events' } : wrongMethod
   if (pathname === '/api/chat') return get ? chatRoute(searchParams) : wrongMethod
+  if (pathname === '/api/search') return get ? searchRoute(searchParams) : wrongMethod
+  if (pathname === '/api/permissions') return get ? { kind: 'permissions' } : wrongMethod
   if (pathname === '/api/cards') return get ? { kind: 'cards' } : wrongMethod
   if (pathname === '/api/notes') return get ? { kind: 'notes' } : wrongMethod
   if (pathname === '/api/settings') return get ? { kind: 'settings' } : post ? { kind: 'act', action: 'settings-save' } : wrongMethod

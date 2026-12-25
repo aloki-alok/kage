@@ -12,9 +12,9 @@ const at = (group: string, prefix: string) => {
   return { on: add('switch'), count: (key: string, label: string, fallback: number, more: More = {}) => add('number')(key, label, { fallback, min: 1, max: 1_000_000, ...more }), text: add('text'), pick: add('choice'), list: add('list') }
 }
 const secret = (group: string, key: string, label: string, more: More = {}): OptionSpec => ({ key, group, kind: 'secret', label, ...more })
-const made = (group: string, key: string, label: string, hint: string): OptionSpec => ({ key, group, kind: 'made', label, hint })
+const made = (group: string, key: string, label: string, hint?: string): OptionSpec => ({ key, group, kind: 'made', label, ...hint && { hint } })
 const port = { min: 1024, max: 65535 }
-const MODELS = ['haiku', 'sonnet', 'opus', 'fable'] as const
+const MODELS = ['haiku', 'sonnet', 'opus', 'fable'] as const, MODEL_NAMES = 'haiku, sonnet, opus or fable'
 const phone = { shape: /^\+[1-9]\d{6,14}$/, why: 'is a number with a country code, like +14155550100' }
 const address = { shape: /^[^\s@]+@[^\s@]+$/, why: 'is an email address' }
 
@@ -24,38 +24,38 @@ function connectorOptions(): OptionSpec[] {
   const telnyx = { only: ['connectors.sms.provider', 'telnyx'] as [string, string] }, twilio = { only: ['connectors.sms.provider', 'twilio'] as [string, string] }
   return [
     secret('slack', 'slack.bot', 'Bot token', { starts: 'xoxb-' }), secret('slack', 'slack.user', 'User token', { starts: 'xoxp-' }), secret('slack', 'slack.app', 'App-level token', { starts: 'xapp-' }), secret('slack', 'slack.signing', 'Signing secret'),
-    slack.pick('transport', 'How Slack reaches Kage', { choices: ['auto', 'socket', 'http'], fallback: 'auto', hint: 'Auto fits almost everyone.' }),
-    sms.on('on', 'Text messages', { fallback: true }), sms.pick('provider', 'Provider', { choices: ['telnyx', 'twilio'], fallback: 'telnyx' }), sms.text('from', 'Number Kage texts from', phone),
+    slack.pick('transport', 'Connection', { choices: ['auto', 'socket', 'http'], fallback: 'auto' }),
+    sms.on('on', 'Text messages', { fallback: true }), sms.pick('provider', 'Provider', { choices: ['telnyx', 'twilio'], fallback: 'telnyx' }), sms.text('from', 'Sender number', phone),
     sms.text('publicUrl', 'Public address', { shape: /^https:\/\/\S+\/sms$/, why: 'is an https address that ends in /sms' }),
-    sms.text('telnyxPublicKey', 'Telnyx public key', { ...telnyx, hint: 'In Telnyx, under Keys and Credentials.' }), secret('sms', 'telnyxApiKey', 'Telnyx API key', telnyx),
-    sms.text('accountSid', 'Twilio account SID', { ...twilio, hint: 'It starts with AC.' }), secret('sms', 'twilioAuthToken', 'Twilio auth token', twilio),
-    sms.count('perHour', 'Texts answered an hour', 30), sms.count('perMinute', 'Campaign texts a minute', 30), sms.count('port', 'Local port', PORTS.sms, port),
-    email.on('on', 'Email', { fallback: true }), email.text('address', 'Address people write to', address), email.text('ownerEmail', 'Your own address', { ...address, hint: 'Kage replies only to people at its domain.' }),
+    sms.text('telnyxPublicKey', 'Telnyx public key', { ...telnyx, hint: 'Under Keys and Credentials' }), secret('sms', 'telnyxApiKey', 'Telnyx API key', telnyx),
+    sms.text('accountSid', 'Twilio account SID', twilio), secret('sms', 'twilioAuthToken', 'Twilio auth token', twilio),
+    sms.count('perHour', 'Texts answered', 30), sms.count('perMinute', 'Campaign texts', 30), sms.count('port', 'Local port', PORTS.sms, port),
+    email.on('on', 'Email', { fallback: true }), email.text('address', 'Kage\'s address', address), email.text('ownerEmail', 'Your address', { ...address, hint: 'Only its domain gets replies' }),
     email.text('queue', 'Mail queue address'), email.text('region', 'AWS region', { fallback: 'us-west-1' }), secret('email', 'aws.accessKeyId', 'AWS access key ID'), secret('email', 'aws.secretAccessKey', 'AWS secret access key'),
-    voice.on('on', 'Voice calls', { fallback: true }), made('voice', 'voiceToken', 'Voice agent token', 'Your voice agent sends it with each request.'), voice.text('model', 'Model on calls', { choices: MODELS, hint: 'Empty uses the same model as your chats.' }),
-    voice.count('max', 'Calls at a time', 1), voice.count('perHour', 'New calls an hour', 20), voice.count('port', 'Local port', PORTS.voice, port),
-    siri.on('on', 'Siri', { fallback: true }), made('siri', 'siriToken', 'Shortcut token', 'Paste it into your Siri Shortcut.'), siri.count('waitSeconds', 'Seconds Siri waits', 20), siri.count('perHour', 'Requests an hour', 30), siri.count('port', 'Local port', PORTS.siri, port),
-    wa.on('on', 'WhatsApp', { fallback: true }), wa.pick('model', 'Model that answers', { choices: MODELS, fallback: 'sonnet' }), wa.count('checkMinutes', 'Minutes between checks', 5), wa.text('wahaUrl', 'Bridge address', { fallback: 'http://127.0.0.1:3198', shape: /^https?:\/\/[^\s/]+\S*$/, why: 'is a web address that starts with http' }), wa.count('hookPort', 'Local port', 3199, port),
-    github.text('login', 'Your GitHub username'), github.list('accounts', 'Accounts Kage acts on', { hint: 'One a line. Empty means only yours.' }), github.count('perHour', 'Events answered an hour', 20), github.count('port', 'Local port', PORTS.github, port),
-    browser.list('block', 'Sites Kage never reads', { hint: 'One a line, like bank.example.com. Covers their subdomains too.' }), browser.count('port', 'Local port', PORTS.browser, port),
+    voice.on('on', 'Voice calls', { fallback: true }), made('voice', 'voiceToken', 'Voice agent token'), voice.text('model', 'Call model', { choices: MODELS, hint: MODEL_NAMES }),
+    voice.count('max', 'Calls at once', 1), voice.count('perHour', 'New calls', 20), voice.count('port', 'Local port', PORTS.voice, port),
+    siri.on('on', 'Siri', { fallback: true }), made('siri', 'siriToken', 'Shortcut token', 'Paste into your Siri Shortcut'), siri.count('waitSeconds', 'Siri waits', 20), siri.count('perHour', 'Requests', 30), siri.count('port', 'Local port', PORTS.siri, port),
+    wa.on('on', 'WhatsApp', { fallback: true }), wa.pick('model', 'Reply model', { choices: MODELS, fallback: 'sonnet' }), wa.count('checkMinutes', 'Check every', 5), wa.text('wahaUrl', 'Bridge address', { fallback: 'http://127.0.0.1:3198', shape: /^https?:\/\/[^\s/]+\S*$/, why: 'is a web address that starts with http' }), wa.count('hookPort', 'Local port', 3199, port),
+    github.text('login', 'Your GitHub username'), github.list('accounts', 'Accounts Kage acts on', { hint: 'One a line' }), github.count('perHour', 'Events answered', 20), github.count('port', 'Local port', PORTS.github, port),
+    browser.list('block', 'Sites Kage never reads', { hint: 'Subdomains included' }), browser.count('port', 'Local port', PORTS.browser, port),
     secret('jev', 'jevKey', 'TypeSafe API key'),
-    made('meeting', 'meetingToken', 'Transcript token', 'Your note taker sends it with each transcript.'), meeting.count('perHour', 'Transcripts an hour', 10), meeting.count('port', 'Local port', PORTS.meeting, port),
+    made('meeting', 'meetingToken', 'Transcript token', 'For your note taker'), meeting.count('perHour', 'Transcripts', 10), meeting.count('port', 'Local port', PORTS.meeting, port),
   ]
 }
 
 function workOptions(): OptionSpec[] {
   const work = at('work', 'harness'), jobs = at('jobs', 'harness'), kagelets = at('kagelets', 'kagelets'), away = at('away', 'afk'), privacy = at('privacy', ''), limits = at('limits', '')
-  const cap = { min: 0, hint: 'In dollars. Empty means no limit.' }
+  const cap = { min: 0 }
   return [
-    work.count('maxSessions', 'Chats that work at once', 4, { max: 50 }), work.count('idleMinutes', 'Minutes before a quiet chat closes', 30), work.text('cwd', 'Folder work starts in', { hint: 'Empty means your home folder.' }), work.pick('sandbox', 'Keep shell work walled in', { choices: ['teammates', 'true', 'false'], fallback: 'teammates', hint: 'Whose shell work cannot read your keys or change Kage.' }),
-    work.on('leanSessions', 'Lighter chats for other people', { fallback: true, hint: 'Skips your own Claude Code setup in chats you did not start.' }), work.count('rotateTokens', 'Tokens before a fresh session', 200000, { max: 1_000_000, min: 20_000 }),
-    jobs.text('jobModel', 'Model for scheduled work', { choices: MODELS, hint: 'Empty uses the usual model.' }), jobs.count('jobCatchUpHours', 'Hours a missed run can still start', 12, { min: 0 }), jobs.on('jobLaneDefault', 'Run schedules apart from their chat', { fallback: true, hint: 'Cheaper, because a run does not read the chat again.' }), jobs.count('jobFreshEvery', 'Runs before a fresh start', 20, { min: 0 }),
-    kagelets.count('max', 'Kagelets at most', 10), kagelets.count('needsPerDay', 'Questions one may ask a day', 5, { min: 0 }), kagelets.count('incidentsPerHour', 'Failure messages an hour', 5), kagelets.count('turnStallMinutes', 'Minutes before a stuck run ends', 20),
-    { ...limits.count('jobs.dailyUsd', 'Scheduled work, a day', 0, cap), fallback: undefined }, { ...limits.count('kagelets.dailyUsd', 'One kagelet, a day', 0, cap), fallback: undefined }, { ...limits.count('kagelets.totalDailyUsd', 'All kagelets, a day', 0, cap), fallback: undefined },
-    away.on('on', 'Stand in when I step away', { fallback: true, hint: 'Tell Kage you are leaving, and it answers simple things for you.' }), away.pick('model', 'Model that stands in', { choices: MODELS, fallback: 'sonnet' }),
-    privacy.on('telemetry.on', 'Send usage counts', { fallback: true, hint: 'Counts and error codes only, never your words.' }), privacy.on('report.enabled', 'Offer to report Kage bugs', { fallback: true }), privacy.list('report.redact', 'Words to take out of bug reports', { hint: 'One a line.' }),
-    privacy.on('askOtherAgents', 'Ask other people\'s agents', { fallback: true, hint: 'Only agents you listed.' }), privacy.on('autoUpdate', 'Update by itself', { fallback: true }),
-    secret('claude', 'claudeToken', 'Kage\'s own Claude token', { starts: 'sk-ant-oat', hint: 'So its use shows apart from yours.' }),
+    work.count('maxSessions', 'Chats at once', 4, { max: 50 }), work.count('idleMinutes', 'Close quiet chats after', 30), work.text('cwd', 'Work folder'), work.pick('sandbox', 'Protected shell', { choices: ['teammates', 'true', 'false'], fallback: 'teammates', hint: 'Keeps commands away from your keys' }),
+    work.on('leanSessions', 'Lighter guest chats', { fallback: true, hint: 'Skips your Claude Code setup' }), work.count('rotateTokens', 'Fresh session after', 200000, { max: 1_000_000, min: 20_000 }),
+    jobs.text('jobModel', 'Schedule model', { choices: MODELS, hint: MODEL_NAMES }), jobs.count('jobCatchUpHours', 'Run missed jobs within', 12, { min: 0 }), jobs.on('jobLaneDefault', 'Separate schedule chats', { fallback: true }), jobs.count('jobFreshEvery', 'Fresh start every', 20, { min: 0 }),
+    kagelets.count('max', 'Most kagelets', 10), kagelets.count('needsPerDay', 'Kagelet questions', 5, { min: 0 }), kagelets.count('incidentsPerHour', 'Failure messages', 5), kagelets.count('turnStallMinutes', 'Stuck run ends after', 20),
+    { ...limits.count('jobs.dailyUsd', 'Scheduled work', 0, cap), fallback: undefined }, { ...limits.count('kagelets.dailyUsd', 'One kagelet', 0, cap), fallback: undefined }, { ...limits.count('kagelets.totalDailyUsd', 'All kagelets', 0, cap), fallback: undefined },
+    away.on('on', 'Stand in for me', { fallback: true, hint: 'Answers simple things while away' }), away.pick('model', 'Stand-in model', { choices: MODELS, fallback: 'sonnet' }),
+    privacy.on('telemetry.on', 'Send usage counts', { fallback: true, hint: 'Counts and error codes only, never your words.' }), privacy.on('report.enabled', 'Offer bug reports', { fallback: true }), privacy.list('report.redact', 'Words to redact'),
+    privacy.on('askOtherAgents', 'Ask others\' agents', { fallback: true, hint: 'Only agents you listed.' }), privacy.on('autoUpdate', 'Update by itself', { fallback: true }),
+    secret('claude', 'claudeToken', 'Kage\'s Claude token', { starts: 'sk-ant-oat', hint: 'Optional. Else uses your sign-in.' }),
   ]
 }
 

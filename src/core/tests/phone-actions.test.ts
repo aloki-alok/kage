@@ -88,3 +88,15 @@ test('a phone reads and uploads, and cannot run, mint, stop, sign in or reach an
 test('a phone may send a message with its id, so a repeat is known', () => {
   for (const action of ['tell', 'discuss'] as const) assert.deepEqual(phoneMay({ kind: 'act', action }, { key: 'dm', text: 'hi', sendId: 'm1-ab' }), { ok: true, fields: { key: 'dm', text: 'hi', sendId: 'm1-ab' } })
 })
+
+test('a phone searches the messages it may already read, and no other verb on that path', () => {
+  assert.equal(phoneMay(route('GET', '/api/search?q=walnut')).ok, true)
+  assert.equal(phoneMay(route('POST', '/api/search?q=walnut')).ok, false)
+})
+
+test('a phone neither lists nor removes standing permissions', () => {
+  assert.equal(phoneMay(route('GET', '/api/permissions')).ok, false)
+  assert.equal(phoneMay(route('POST', '/api/act/permission-remove'), { id: 'trust:T1' }).ok, false)
+  assert.equal(route('GET', '/api/permissions').kind, 'permissions')
+  assert.equal(route('POST', '/api/act/permission-remove').kind, 'act')
+})

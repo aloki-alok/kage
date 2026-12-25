@@ -17,7 +17,7 @@ export type ChatPage = { entries: ChatEntry[]; next: number; from: number; prev?
 
 const SESSION_ID = /^[\w-]{1,80}$/
 
-function predecessorOf(file: string, session: string): string | undefined {
+export function predecessorOf(file: string, session: string): string | undefined {
   let fd: number | undefined
   try {
     fd = openSync(file, 'r')

@@ -4,6 +4,7 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { openStore } from '../store.ts'
+import { jobRan, jobSkipped } from '../monitor-health.ts'
 import { scheduleRowsIn } from '../schedule-list.ts'
 
 test('jobs report blocked checks without exposing scripts, changing state or running a probe', () => {
@@ -66,5 +67,22 @@ test('a job row carries its last good run, and the failures and skips since', ()
   store.setJobState('r', { fails: 0, runs: { okAt: Date.parse('2026-12-01T09:00:00Z'), failed: 2, skipped: 1 } })
   const [row] = scheduleRowsIn(path, () => 'Main chat', 0)
   assert.deepEqual([row!.lastSuccess, row!.failedInARow, row!.skipped], ['2026-12-01T09:00:00.000Z', 2, 1])
+  assert.equal(row!.lastFailure, null)
+  store.setJobState('r', { fails: 0, runs: { badAt: Date.parse('2026-12-02T09:00:00Z'), failed: 1, skipped: 0 } })
+  assert.equal(scheduleRowsIn(path, () => 'Main chat', 0)[0]!.lastFailure, '2026-12-02T09:00:00.000Z')
+  store.close()
+})
+
+test('a run the computer slept through is listed as missed, and a later failure is not', () => {
+  const path = join(mkdtempSync(join(tmpdir(), 'kage-missed-')), 'hub.db')
+  const store = openStore(path), at = (day: number) => Date.parse(`2026-12-0${day}T09:00:00Z`)
+  store.addSchedule({ id: 'r', key: 'dm', fromOwner: true, cron: '0 9 * * *', prompt: 'report', recurring: true, created: 0, lastFired: 0 })
+  const row = () => { const { lastFailure, lastMissed } = scheduleRowsIn(path, () => 'Main chat', 0)[0]!; return [lastFailure, lastMissed] }
+  jobRan(store, 'r', true, at(1))
+  assert.deepEqual(row(), [null, null])
+  jobSkipped(store, 'r', 3, at(2))
+  assert.deepEqual(row(), ['2026-12-02T09:00:00.000Z', '2026-12-02T09:00:00.000Z'])
+  jobRan(store, 'r', false, at(3))
+  assert.deepEqual(row(), ['2026-12-03T09:00:00.000Z', '2026-12-02T09:00:00.000Z'])
   store.close()
 })

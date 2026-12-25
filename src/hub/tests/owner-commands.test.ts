@@ -54,6 +54,7 @@ function owner(o: { result?: string; paused?: Pause; waiting?: string; dir?: str
       seen: (key: string, c: { connector: string; chat: string; thread?: string; kind: string }, place: string) => { calls.push(`seen ${key} ${place}`); threads[key] = c },
       setRelayAllow: (key: string, on: boolean) => { if (on) relay.add(key); else relay.delete(key) },
       relayAllowed: () => [...relay],
+      load: () => undefined, save: () => {},
       threadsIn: (chat: string) => Object.keys(threads).filter(k => threads[k]!.connector === 'slack' && threads[k]!.chat === chat && !k.includes('#')),
     },
     zone: () => 'UTC',

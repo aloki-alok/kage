@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ReactNode, Ref } from 'react';
 import { Icon } from './Icon.tsx';
 import styles from './Form.module.css';
 
@@ -6,21 +6,21 @@ export function FormPage({ children }: { children: ReactNode }) {
   return <div className={styles.page}>{children}</div>;
 }
 
-type GroupProps = { title?: string; note?: ReactNode; landing?: boolean; children: ReactNode };
+type GroupProps = { title?: string; note?: ReactNode; landing?: boolean; groupRef?: Ref<HTMLDivElement>; children: ReactNode };
 
-export function FormGroup({ title, note, landing = false, children }: GroupProps) {
+export function FormGroup({ title, note, landing = false, groupRef, children }: GroupProps) {
   return (
     <section className={styles.section}>
       {title && <h2 className={styles.title} {...(landing && { tabIndex: -1, 'data-landing': true })}>{title}</h2>}
-      <div className={styles.group}>{children}</div>
+      <div className={styles.group} ref={groupRef} {...(groupRef && { tabIndex: -1, role: 'group', 'aria-label': title })}>{children}</div>
       {note && <p className={styles.note}>{note}</p>}
     </section>
   );
 }
 
-export function FormRow({ label, description, lead, below, flush, tone, children }: { label: string; description?: ReactNode; lead?: ReactNode; below?: ReactNode; flush?: boolean; tone?: 'trouble'; children?: ReactNode }) {
+export function FormRow({ label, description, lead, below, flush, tone, short, children }: { label: string; short?: boolean; description?: ReactNode; lead?: ReactNode; below?: ReactNode; flush?: boolean; tone?: 'trouble'; children?: ReactNode }) {
   return (
-    <div className={styles.row} data-tone={tone}>
+    <div className={styles.row} data-tone={tone} data-short={short || undefined}>
       <div className={styles.left}>
         {lead}
         <span className={styles.text}>
@@ -32,6 +32,19 @@ export function FormRow({ label, description, lead, below, flush, tone, children
       {below && <div className={styles.below} data-flush={flush}>{below}</div>}
     </div>
   );
+}
+
+export function FoldRow({ label, aside, children }: { label: string; aside?: ReactNode; children: ReactNode }) {
+  return (
+    <details className={styles.fold}>
+      <summary><b title={label}>{label}</b>{aside && <span>{aside}</span>}<Icon name="next" size={14} /></summary>
+      {children}
+    </details>
+  );
+}
+
+export function MoreRow({ label, onSelect }: { label: string; onSelect: () => void }) {
+  return <button type="button" className={`${styles.row} ${styles.nav} ${styles.more}`} onClick={onSelect}>{label}</button>;
 }
 
 export function InfoRow({ label, value }: { label: string; value: ReactNode }) {

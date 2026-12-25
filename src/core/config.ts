@@ -99,7 +99,7 @@ export const SecretsFile = secretsOf(z.union([z.string(), z.strictObject({ comma
 export type SecretsFile = z.infer<typeof SecretsFile>
 
 type Agent = { app: string; owner?: string; tag?: string }
-const agentLine = (a: Agent) => [a.app, a.owner, a.tag].filter(x => x !== undefined).join(':')
+export const agentLine = (a: Agent) => [a.app, a.owner, a.tag].filter(x => x !== undefined).join(':')
 
 type Codec = { read: (v: string) => unknown; write: (x: any) => string }
 const str: Codec = { read: v => v, write: String }

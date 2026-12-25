@@ -371,3 +371,54 @@ test('a saved token never reaches the page: an answer holding the owner key is r
   const r = await call(port, 'GET', '/api/settings', { cookie: await signIn() })
   assert.equal(r.status, 502)
 })
+
+test('a search reaches the hub with the owner key only for a signed-in page of the app itself', async t => {
+  const h = await setup(t, q => ({ type: q.type, hits: [], more: false }))
+  assert.equal((await call(h.port, 'GET', '/api/search?q=walnut')).status, 401)
+  const cookie = await h.signIn()
+  assert.equal((await call(h.port, 'GET', '/api/search?q=walnut', { cookie, 'sec-fetch-site': 'cross-site' })).status, 403)
+  assert.deepEqual(h.hub.asked.filter(q => q.type === 'search'), [])
+  assert.equal((await call(h.port, 'GET', '/api/search?q=walnut', { cookie })).status, 200)
+  assert.deepEqual(h.hub.asked.filter(q => q.type === 'search'), [{ type: 'search', query: 'walnut', ownerKey: KEY }])
+})
+
+async function until(done: () => boolean) {
+  for (let i = 0; !done(); i++) {
+    assert.ok(i < 200, 'it did not happen within 2 seconds')
+    await new Promise(next => setTimeout(next, 10))
+  }
+}
+
+test('a newer search from the same app, or a closed page, drops the hub question of the older one', async t => {
+  const dropped: string[] = []
+  const h = await setup(t, (q, gone) => {
+    if (q.query === 'quick') return { type: q.type, hits: [], more: false }
+    gone?.(() => dropped.push(String(q.query)))
+    return undefined
+  })
+  const cookie = await h.signIn()
+  const older = call(h.port, 'GET', '/api/search?q=older', { cookie })
+  await until(() => h.hub.asked.some(q => q.query === 'older'))
+  assert.equal((await call(h.port, 'GET', '/api/search?q=quick', { cookie })).status, 200)
+  await until(() => dropped.includes('older'))
+  assert.equal(JSON.parse((await older).body).partial, true)
+  const page = new AbortController()
+  const closed = fetch(`http://127.0.0.1:${h.port}/api/search?q=closed`, { headers: { cookie }, signal: page.signal }).catch(() => 'closed')
+  await until(() => h.hub.asked.some(q => q.query === 'closed'))
+  page.abort()
+  assert.equal(await closed, 'closed')
+  await until(() => dropped.includes('closed'))
+})
+
+test('permissions are listed and removed only for a signed-in page, with the owner key and an id', async t => {
+  const h = await setup(t, q => ({ type: q.type, rows: [], text: 'removed' }))
+  const host = `127.0.0.1:${h.port}`, post = (cookie: string | undefined, body: object) => call(h.port, 'POST', '/api/act/permission-remove', { ...cookie && { cookie }, origin: `http://${host}`, 'content-type': 'application/json' }, Buffer.from(JSON.stringify(body)))
+  assert.equal((await call(h.port, 'GET', '/api/permissions')).status, 401)
+  assert.equal((await post(undefined, { id: 'trust:T1' })).status, 401)
+  const cookie = await h.signIn()
+  assert.equal((await post(cookie, { id: 7 })).status, 400)
+  assert.equal(h.hub.asked.length, 0)
+  assert.equal((await call(h.port, 'GET', '/api/permissions', { cookie })).status, 200)
+  assert.equal((await post(cookie, { id: 'trust:T1' })).status, 200)
+  assert.deepEqual(h.hub.asked.map(q => [q.type, q.id, q.ownerKey]), [['permissions', undefined, KEY], ['permission-remove', 'trust:T1', KEY]])
+})

@@ -5,9 +5,10 @@ export function scheduleRowsIn(path: string, placeOf: (key: string) => string, n
   const states = jobStatesIn(path)
   const missing = new Map([...states].map(([id, state]) => [id, state.missing ?? []] as const))
   const rows = scheduleRows(schedulesIn(path), pausedJobsIn(path), missing, placeOf, now, runningKeys)
+  const day = (at?: number) => at ? new Date(at).toISOString() : null
   const counted = rows.map(row => {
     const runs = states.get(row.id)?.runs
-    return { ...row, lastSuccess: runs?.okAt ? new Date(runs.okAt).toISOString() : null, failedInARow: runs?.failed ?? 0, skipped: runs?.skipped ?? 0 }
+    return { ...row, lastSuccess: day(runs?.okAt), lastFailure: day(runs?.badAt), lastMissed: day(runs?.missedAt), failedInARow: runs?.failed ?? 0, skipped: runs?.skipped ?? 0 }
   })
   return counted.map((original): typeof original & { issue?: ReturnType<typeof checkIssue> } => {
     const follow = states.get(original.id)?.follow

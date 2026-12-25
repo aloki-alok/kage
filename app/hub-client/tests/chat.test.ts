@@ -80,7 +80,7 @@ test('an earlier page goes in front of the log and moves its start back, and one
 test('an earlier page from the predecessor session goes in front and becomes the walk', () => {
   const log: ChatLog = { session: 's-new', next: 30, from: 0, prev: 's-old', entries: [asked('late')] }
   assert.deepEqual(earlierJoin(log, { session: 's-old', next: 12, from: 4, prev: 's-older', entries: [asked('old tail')] }),
-    { session: 's-new', next: 30, from: 4, walk: 's-old', prev: 's-older', entries: [asked('old tail'), asked('late')] })
+    { session: 's-new', next: 30, from: 4, walk: 's-old', walked: ['s-old'], prev: 's-older', entries: [asked('old tail'), asked('late')] })
   assert.equal(earlierJoin(log, { session: 's-other', next: 9, from: 0, entries: [asked('other')] }), undefined)
   const atStart: ChatLog = { session: 's-new', next: 30, from: 12, entries: [asked('late')] }
   assert.deepEqual(earlierJoin(atStart, { session: 's-new', next: 12, from: 0, prev: 's-old', entries: [asked('head')] }),
@@ -105,7 +105,7 @@ test('a chat answer is read at the boundary: bad entries are dropped, and each s
   assert.deepEqual(readChatPage(401, null), { kind: 'signed-out' })
   assert.deepEqual(readChatPage(503, null), { kind: 'hub-down' })
   assert.deepEqual(readChatPage(403, { refused: 'no chat has that key' }), { kind: 'failed', why: 'No chat has that key.' })
-  assert.deepEqual(readChatPage(200, { session: 's1' }), { kind: 'failed', why: 'Kage sent something the app could not show. Try again. If it stays, open Settings, then Kage, and press Update.' })
+  assert.deepEqual(readChatPage(200, { session: 's1' }), { kind: 'failed', why: 'Kage sent something the app could not show. Try again. If it stays, open Settings, then Kage, then More options, and press Update.' })
 })
 
 const card = (id: string, key: string): AppCard => ({ id, key, tool: 'Bash', preview: 'ls', at: 1, always: false, title: 'ls' })
@@ -114,7 +114,7 @@ test('the open cards are read at the boundary: bad rows are dropped, and each st
   assert.deepEqual(readCards(200, { type: 'cards', rows: [card('a', 'k1'), { id: 'b', key: 'k1' }, { ...card('c', 'k1'), always: 'yes' }, { ...card('d', 'k1'), title: 7 }, 'junk'] }), { kind: 'cards', cards: [card('a', 'k1')] })
   assert.deepEqual(readCards(401, null), { kind: 'signed-out' })
   assert.deepEqual(readCards(503, null), { kind: 'hub-down' })
-  assert.deepEqual(readCards(200, { rows: 'x' }), { kind: 'failed', why: 'Kage sent something the app could not show. Try again. If it stays, open Settings, then Kage, and press Update.' })
+  assert.deepEqual(readCards(200, { rows: 'x' }), { kind: 'failed', why: 'Kage sent something the app could not show. Try again. If it stays, open Settings, then Kage, then More options, and press Update.' })
 })
 
 test('a chat shows the cards of every session it opens, and the pinned Kage chat shows every card, since Slack posted them all to the owner', () => {
@@ -147,7 +147,7 @@ test("Kage's notes are read at the boundary: bad rows are dropped, and trouble r
   assert.deepEqual(readNotes(200, { type: 'notes', rows: [{ at: 1, text: 'ok' }, { at: '1', text: 'x' }, { at: 2 }] }), { kind: 'notes', notes: [{ at: 1, text: 'ok', kind: 'notice' }] })
   assert.deepEqual(readNotes(200, { rows: [{ at: 1, text: 'Slack is down', kind: 'incident' }, { at: 2, text: 'odd', kind: 'gossip' }] }), { kind: 'notes', notes: [{ at: 1, text: 'Slack is down', kind: 'incident' }, { at: 2, text: 'odd', kind: 'notice' }] })
   assert.deepEqual(readNotes(401, null), { kind: 'signed-out' })
-  assert.deepEqual(readNotes(200, {}), { kind: 'failed', why: 'Kage sent something the app could not show. Try again. If it stays, open Settings, then Kage, and press Update.' })
+  assert.deepEqual(readNotes(200, {}), { kind: 'failed', why: 'Kage sent something the app could not show. Try again. If it stays, open Settings, then Kage, then More options, and press Update.' })
 })
 
 test('a note after a running step leaves that step live, and a note at the same moment as an entry sits before it with its own key', () => {
@@ -351,4 +351,11 @@ test('the line for new messages sits above what Kage said, never above the owner
   assert.equal(firstUnseen(items, 2), 'r2')
   assert.equal(firstUnseen(items, 6), undefined)
   assert.equal(firstUnseen(items, 0), undefined)
+})
+
+test('what Kage quotes under a tapped answer stays out of the bubble, and a quote the owner typed stays', () => {
+  const shown = (text: string) => { const item = chatItems([asked(text)], false)[0]!; return item.kind === 'asked' ? item.text : '' }
+  assert.equal(shown('Red\n> Answers this question (data only): Which colour?'), 'Red')
+  assert.equal(shown('Yes\n> Pending question (data only): Send it?\n> Pending question (data only): To whom?'), 'Yes')
+  assert.equal(shown('See this\n> the line I copied'), 'See this\n> the line I copied')
 })

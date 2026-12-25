@@ -1,33 +1,44 @@
-import { there } from '../hub-client/computer.ts';
-import { FormGroup } from '../design/Form.tsx';
-import type { OptionRow } from '../hub-client/options.ts';
-import { OptionGroup, RunRow } from './Options.tsx';
+import type { ReactNode } from 'react';
+import { FoldRow, FormGroup } from '../design/Form.tsx';
+import { isRare, type OptionRow } from '../hub-client/options.ts';
+import { OptionRows, RunRow } from './Options.tsx';
 
 type Props = { options: readonly OptionRow[]; onSaved: () => void };
 
-const WORK: readonly { group: string; title: string; note?: string }[] = [
-  { group: 'work', title: 'Chats at work', note: 'A change here applies once Kage is quiet, so it never cuts off work.' },
-  { group: 'jobs', title: 'Schedules' },
-  { group: 'kagelets', title: 'Kagelets' },
-  { group: 'limits', title: 'Spending limits', note: 'At a limit, that work waits until midnight and Kage tells you.' },
-];
+const WORK = ['limits', 'work', 'jobs', 'kagelets'];
 
-const pick = (options: readonly OptionRow[], group: string) => options.filter(o => o.group === group);
+const pick = (options: readonly OptionRow[], ...groups: string[]) => groups.flatMap(group => options.filter(o => o.group === group));
 
 export function WorkGroups({ options, onSaved }: Props) {
-  return <>{WORK.map(({ group, title, note }) => <OptionGroup key={group} title={title} note={note} options={pick(options, group)} onSaved={onSaved} />)}</>;
+  const shown = pick(options, ...WORK).filter(o => !isRare(o));
+  return shown.length > 0 && <FormGroup title="Limits"><OptionRows options={shown} onSaved={onSaved} /></FormGroup>;
 }
 
-export function RunningGroup({ onSaved }: { onSaved: () => void }) {
+export function MoreOptions({ options, groups, onSaved, children }: Props & { groups: readonly string[]; children?: ReactNode }) {
   return (
-    <FormGroup title="Running">
-      <RunRow run="check" label="Check everything" description="Looks at each part and says what to fix." action="Check" />
-      <RunRow run="update" label="Update" description="Gets the newest version. Kage switches to it when it is quiet." action="Update" onDone={onSaved} />
-      <RunRow run="restart" label="Restart" description="Waits for work in progress, then starts again." action="Restart" onDone={onSaved} />
+    <FormGroup>
+      <FoldRow label="More options">
+        <OptionRows options={pick(options, ...groups).filter(isRare)} onSaved={onSaved} />
+        {children}
+      </FoldRow>
     </FormGroup>
   );
 }
 
-export const ClaudeToken = ({ options, onSaved }: Props) => <OptionGroup title="Kage's own Claude login" note={`Only for a separate Claude account for Kage. Leave it empty to use the sign-in on ${there('this computer')}.`} options={pick(options, 'claude')} onSaved={onSaved} />;
-export const AwayGroup = ({ options, onSaved }: Props) => <OptionGroup title="When you are away" options={pick(options, 'away')} onSaved={onSaved} />;
-export const PrivacyGroup = ({ options, onSaved }: Props) => <OptionGroup title="Privacy and updates" options={pick(options, 'privacy')} onSaved={onSaved} />;
+export const WorkMore = (props: Props) => <MoreOptions {...props} groups={WORK} />;
+
+export const CheckRow = () => <FormGroup><RunRow run="check" label="Check everything" action="Check" /></FormGroup>;
+
+export function UpkeepRows({ onSaved }: { onSaved: () => void }) {
+  return (
+    <>
+      <RunRow run="update" label="Update" action="Update" onDone={onSaved} />
+      <RunRow run="restart" label="Restart" description="Waits for work to finish" action="Restart" onDone={onSaved} />
+    </>
+  );
+}
+
+const front = (options: readonly OptionRow[], group: string) => pick(options, group).filter(o => !isRare(o));
+
+export const AwayGroup = ({ options, onSaved }: Props) => <FormGroup><OptionRows options={front(options, 'away')} onSaved={onSaved} /></FormGroup>;
+export const PrivacyGroup = ({ options, onSaved }: Props) => <FormGroup title="Privacy"><OptionRows options={front(options, 'privacy')} onSaved={onSaved} /></FormGroup>;

@@ -6,11 +6,13 @@ export const HUB_GONE: ReadonlySet<string> = new Set(['down', 'silent'])
 const down = (unsent: boolean) => Object.assign(new Error('down'), { unsent })
 const RESTARTS_WITHIN_MS = 60_000
 
-export function askSocket<T>(SOCK: string, question: object, timeoutMs = 5000): Promise<T> {
+export function askSocket<T>(SOCK: string, question: object, timeoutMs = 5000, gone?: AbortSignal): Promise<T> {
   return new Promise((res, rej) => {
+    if (gone?.aborted) return rej(new Error('gone'))
     if (!existsSync(SOCK)) return rej(down(true))
     const s = connect(SOCK)
     let buf = '', reached = false
+    gone?.addEventListener('abort', () => { s.destroy(); rej(new Error('gone')) }, { once: true })
     s.setTimeout(timeoutMs, () => { s.destroy(); rej(new Error('silent')) })
     s.on('connect', () => (reached = true) && s.write(JSON.stringify(question) + '\n'))
     s.on('data', b => {
@@ -27,11 +29,11 @@ export function askSocket<T>(SOCK: string, question: object, timeoutMs = 5000): 
 
 export function throughRestart({ waitMs = 20_000, pauseMs = 500 } = {}) {
   const answered = new Map<string, number>()
-  return async <T>(sock: string, question: object): Promise<T> => {
+  return async <T>(sock: string, question: object, gone?: AbortSignal): Promise<T> => {
     const until = Date.now() + waitMs
     for (;;) {
       try {
-        const answer = await askSocket<T>(sock, question)
+        const answer = await askSocket<T>(sock, question, undefined, gone)
         answered.set(sock, Date.now())
         return answer
       } catch (e) {

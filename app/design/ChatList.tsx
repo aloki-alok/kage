@@ -8,7 +8,7 @@ import styles from './ChatList.module.css';
 
 export type ListState = { kind: 'ready'; rows: readonly ListRowData[] } | { kind: 'loading' } | { kind: 'failed'; problem: string; retrying?: boolean };
 
-type ChatListProps = { home?: ReactNode; title?: string; state: ListState; current?: string | undefined; empty: string; foot?: ReactNode; onSelect: (id: string) => void; onSearch: () => void; searchKey?: string; onNewChat: () => void; onTalk?: (() => void) | undefined; onRetry: () => void };
+type ChatListProps = { head?: ReactNode; home?: ReactNode; title?: string; state: ListState; current?: string | undefined; empty: string; foot?: ReactNode; onSelect: (id: string) => void; onSearch: () => void; searchKey?: string; onNewChat: () => void; onTalk?: (() => void) | undefined; onRetry: () => void };
 
 function ListBody({ state, current, empty, onSelect, onRetry, onNewChat }: Pick<ChatListProps, 'state' | 'current' | 'empty' | 'onSelect' | 'onRetry'> & { onNewChat?: (() => void) | undefined }) {
   if (state.kind === 'loading') return <div className={styles.bones} aria-busy="true" aria-label="Loading chats">{Array.from({ length: 8 }, (_, i) => <span key={i} className={styles.bone}><i /><i /></span>)}</div>;
@@ -24,7 +24,7 @@ function ListBody({ state, current, empty, onSelect, onRetry, onNewChat }: Pick<
   return <ul className={styles.rows} aria-label="Tasks">{state.rows.map(row => <li key={row.id}><ListRow row={row} current={row.id === current} onSelect={() => onSelect(row.id)} /></li>)}</ul>;
 }
 
-export function ChatList({ home, title, foot, onSearch, searchKey = '⌘K', onNewChat, onTalk, ...body }: ChatListProps) {
+export function ChatList({ head, home, title, foot, onSearch, searchKey = '⌘K', onNewChat, onTalk, ...body }: ChatListProps) {
   const scroller = useKeptScroll('list'), offered = Boolean(title) && body.state.kind === 'ready' && !body.state.rows.length, name = useName();
   return (
     <nav className={styles.side} aria-label="Chats" data-page={title ? true : undefined}>
@@ -35,7 +35,7 @@ export function ChatList({ home, title, foot, onSearch, searchKey = '⌘K', onNe
         {!offered && <IconButton label={title ? 'New chat' : 'New chat, ⌘N'} onClick={onNewChat}><Icon name="plus" size={18} /></IconButton>}
       </div>
       {home && <div className={styles.home}>{home}</div>}
-      <div ref={scroller} className={styles.scroll} data-room><ListBody {...body} {...(offered && { onNewChat })} /></div>
+      <div ref={scroller} className={styles.scroll} data-room>{head}<ListBody {...body} {...(offered && { onNewChat })} /></div>
       {foot && <div className={styles.foot}>{foot}</div>}
     </nav>
   );

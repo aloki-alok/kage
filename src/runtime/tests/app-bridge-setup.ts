@@ -23,20 +23,22 @@ export function call(port: number, method: string, path: string, headers: Record
   })
 }
 
-export function fakeHub(dir: string, answer: (q: Record<string, unknown>) => object | string) {
+type HubAnswer = (q: Record<string, unknown>, gone?: (then: () => void) => void) => object | string | undefined
+
+export function fakeHub(dir: string, answer: HubAnswer) {
   const sock = join(dir, 'hub.sock')
   const asked: Record<string, unknown>[] = []
   const server = createServer(c => c.on('data', b => {
     const q = JSON.parse(String(b).trim()) as Record<string, unknown>
     asked.push(q)
-    const reply = answer(q)
-    c.end((typeof reply === 'string' ? reply : JSON.stringify(reply)) + '\n')
+    const reply = answer(q, then => void c.on('close', then))
+    if (reply !== undefined) c.end((typeof reply === 'string' ? reply : JSON.stringify(reply)) + '\n')
   }))
   server.listen(sock)
   return { sock, asked, close: () => server.close() }
 }
 
-export async function setup(t: { after: (f: () => void) => void }, answer: (q: Record<string, unknown>) => object | string = q => ({ type: q.type, lines: ['ok'] }), now = () => 1_000_000, run?: AppRunner, limits?: Limits) {
+export async function setup(t: { after: (f: () => void) => void }, answer: HubAnswer = q => ({ type: q.type, lines: ['ok'] }), now = () => 1_000_000, run?: AppRunner, limits?: Limits) {
   const dir = mkdtempSync(join(tmpdir(), 'kage-app-'))
   const dist = join(dir, 'dist')
   mkdirSync(dist)

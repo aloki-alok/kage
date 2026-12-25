@@ -20,6 +20,9 @@ import { ChatEmpty } from '../design/Thread.tsx';
 import { usePhone } from '../design/phone.ts';
 import { DetailsBody, detailsTitle } from './Details.tsx';
 import { useChatLog, type ChatState } from './useChatLog.ts';
+import { useJump } from './useJump.ts';
+import { AwaySummary } from './AwaySummary.tsx';
+import { seenAt as readSeen } from './SidebarNav.tsx';
 import { readPref } from '../host/prefs.ts';
 import { CLAUDE_MISSING, ClaudeMissing } from './ClaudeMissing.tsx';
 import { FirstWords, useAccept, useFirstOffer } from './FirstJob.tsx';
@@ -113,6 +116,7 @@ export function ChatScreen({ list, side, manage, row, sidebar, asks, cards, note
   const entries = state.log?.entries ?? [];
   const working = workingOf(row, entries);
   const items = chatItems(entries, working, key === MAIN_CHAT ? notes : []);
+  const found = useJump(key, state, items);
   const asked = entries.filter(e => e.kind === 'asked').length;
   const { draft, write, sending, problem: sendProblem, pending: sentPending, tell, stop, attach } = useTell(key, asked, state.log?.session, onOpen);
   const seenAt = useSeen(key);
@@ -152,12 +156,13 @@ export function ChatScreen({ list, side, manage, row, sidebar, asks, cards, note
       composer={<>
         {claude && <ClaudeMissing claude={claude} name={name} />}
         {troubleLine && !signedOut && !(phone && offline) && <div className={styles.statusbar} role="alert">{troubleLine}{offline === HUB_DOWN && <StartKage onStarted={onStarted} />}</div>}
+        {found.say && <div className={styles.statusbar} role="status">{found.say}</div>}
         {first && <FirstWords mark={mark} offer={first.offer} />}
         {talkBar}
         <Composer onTalk={onTalk && (() => onTalk(key, heading(row, name).title))} value={draft} onChange={write} onSend={() => void tell()} onStop={stop} attach={attach} working={working} busy={sending} hint={!offline && isSlackThreadKey(key) ? 'Only you see this chat. Enter sends.' : undefined} placeholder={waits.questions.length && !pending ? `Answer ${name}` : row.kind === 'main' ? `Message ${name}` : isSlackThreadKey(key) ? `Reply privately to ${name}` : `Reply to ${name}`} offline={offline} focusOn={key} offer={offered} />
       </>}
     >
-      <Body state={state} items={items} working={working} pending={pending} open={openWork} onOpen={toggleWork} before={trouble} onContinue={detail => fill(detail ? `Please continue. The last step failed: ${detail}` : 'Please continue from where you stopped.')} after={[waitsNode]} names={id => names[id]} waiting={waits.mine.length} seenAt={seenAt} seenKey={key} seenFloor={row.at ?? 0} runLabel={runLabel} who={name} quiet={quietLine({ loaded: Boolean(state.log), items: items.length, cards: waits.stack, sending: sending || Boolean(pending), text: quiet })} />
+      <Body state={state} mark={found.mark} items={items} working={working} pending={pending} open={openWork} onOpen={toggleWork} before={trouble} onContinue={detail => fill(detail ? `Please continue. The last step failed: ${detail}` : 'Please continue from where you stopped.')} after={[waitsNode, ...(phone && row.kind === 'main' ? [<AwaySummary key="away" sidebar={sidebar} seen={readSeen} onSelect={onOpen} />] : [])]} names={id => names[id]} waiting={waits.mine.length} seenAt={seenAt} seenKey={key} seenFloor={row.at ?? 0} runLabel={runLabel} who={name} quiet={quietLine({ loaded: Boolean(state.log), items: items.length, cards: waits.stack, sending: sending || Boolean(pending), text: quiet })} />
       <Sheet open={detailsOpen} onOpenChange={setDetailsOpen} title={title} description={detailsTitle(row)}><DetailsBody row={{ ...row, key }} entries={entries} whole={state.log ? state.log.from === 0 : undefined} cards={cards} sidebar={sidebar} needs={asks} onOpen={to => { setDetailsOpen(false); onOpen(to); }} /></Sheet>
     </Shell>
   );

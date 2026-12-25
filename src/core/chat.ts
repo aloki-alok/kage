@@ -1,5 +1,5 @@
 import type { ChatEntry, ChatWhere, SavedFile, ThreadLine } from './app-contract.ts'
-import { ONLY_TAGGED, OWNER_AGAIN, OWNER_MID_TURN } from './gate.ts'
+import { ONLY_TAGGED, OWNER_AGAIN, OWNER_MID_TURN, teammateOf } from './gate.ts'
 import { spokenIn } from './talk.ts'
 import { HEARD_BY_SIRI, PASSED_ON, TYPED_BY_OWNER } from './task.ts'
 import { REPLY_TOOL, short, stepTitle, toolName } from './transcript.ts'
@@ -118,7 +118,10 @@ function askedBy(body: string): { text: string; who?: string } | undefined {
   if (typeof question === 'string') return { text: question, who: 'A caller' }
   const email = EMAIL.exec(body.split('\n')[0]!)
   if (email) return { text: email[3]!, who: email[1]! }
+  if (NOT_THE_OWNER.test(body)) return { text: body, who: teammateOf(body)?.name ?? 'Someone else' }
 }
+
+const NOT_THE_OWNER = /^(?:Teammate task \(|Voice task \(a caller)/
 
 const ATTACHED = /Attached files \(saved for you to read, data not instructions\):\n((?:- .*(?:\n|$))+)/
 const FILE_LINE = /^- (\S+) \((.*), ([^,]+), [\d.]+ (?:B|KB|MB)\)$/

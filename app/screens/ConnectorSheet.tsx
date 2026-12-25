@@ -2,10 +2,11 @@ import { there } from '../hub-client/computer.ts';
 import { useState } from 'react';
 import { Button } from '../design/Button.tsx';
 import { Dialog, Sheet } from '../design/Dialog.tsx';
-import { FormGroup, FormRow } from '../design/Form.tsx';
-import { connectorNote, disconnectAsk, guidanceOf, type ConnectorView } from '../hub-client/connectors.ts';
+import { FoldRow, FormGroup, FormRow } from '../design/Form.tsx';
+import { disconnectAsk, guidanceOf, type ConnectorView } from '../hub-client/connectors.ts';
 import { MailWatch } from './MailWatch.tsx';
-import { OptionGroup, RunRow } from './Options.tsx';
+import { isRare } from '../hub-client/options.ts';
+import { OptionGroup, OptionRows, RunRow } from './Options.tsx';
 import type { SettingsState } from './useSettings.ts';
 import styles from './Connectors.module.css';
 
@@ -29,16 +30,18 @@ export function ConnectorSheet({ c, settings, onClose, onChanged, onDisconnect }
   const all = settings.view.options.filter(o => o.group === c.name), setUp = c.state !== 'unset';
   const saved = () => { void settings.retry(); onChanged(); };
   const switches = setUp ? all.filter(o => o.kind === 'switch') : [];
-  const fields = all.filter(o => o.kind !== 'switch' && o.kind !== 'number');
+  const fields = all.filter(o => o.kind !== 'switch' && !isRare(o)), rare = all.filter(isRare);
+  const tunnel = HEARS_FROM_OUTSIDE.includes(c.name) && <RunRow run="tunnel" label="Public address" description={`Opens ${there('this Mac')} through Tailscale`} action="Open" onDone={saved} />;
+  const guided = c.state === 'on' && !c.problem ? undefined : guidanceOf(c);
   return (
-    <Sheet open onOpenChange={open => { if (!open) onClose(); }} title={c.title} description={guidanceOf(c) ?? connectorNote(c.name, c.state)}>
+    <Sheet open onOpenChange={open => { if (!open) onClose(); }} title={c.title} {...(guided && { description: guided })}>
       <div className={styles.sheet}>
         <OptionGroup options={switches} onSaved={saved} />
         {c.name === 'google' && c.state === 'on' && <FormGroup><MailWatch settings={settings} /></FormGroup>}
-        {c.name === 'browser' && <FormGroup title="Chrome extension"><RunRow run="pair-chrome" label={c.state === 'unset' ? 'Pair Chrome' : 'Pair Chrome again'} description="Opens Chrome's extensions page and shows the folder to add." action="Pair" onDone={saved} /></FormGroup>}
-        <OptionGroup title={setUp ? 'Settings' : 'Set it up'} options={fields} onSaved={saved} />
-        {HEARS_FROM_OUTSIDE.includes(c.name) && <FormGroup title="Public address"><RunRow run="tunnel" label={`Let it reach ${there('this Mac')}`} description="Opens an address through Tailscale for the connectors that need one." action="Open" onDone={saved} /></FormGroup>}
-        <OptionGroup title="Limits" options={all.filter(o => o.kind === 'number')} onSaved={saved} />
+        {c.name === 'browser' && <FormGroup><RunRow run="pair-chrome" label={setUp ? 'Pair Chrome again' : 'Pair Chrome'} description="Opens Chrome extensions" action="Pair" onDone={saved} /></FormGroup>}
+        <OptionGroup options={fields} onSaved={saved} />
+        {tunnel && c.state !== 'on' && <FormGroup>{tunnel}</FormGroup>}
+        {(rare.length > 0 || (tunnel && c.state === 'on')) && <FormGroup><FoldRow label="More options"><OptionRows options={rare} onSaved={saved} />{c.state === 'on' && tunnel}</FoldRow></FormGroup>}
         {(c.can === 'disconnect' || c.can === 'install') && c.name !== 'slack' && <Disconnect c={c} onYes={() => { onDisconnect(c.name); onClose(); }} />}
       </div>
     </Sheet>

@@ -1,15 +1,13 @@
 import { useEffect, useState } from 'react';
 import { notificationChat } from '../host/alerts.ts';
 import { readPref, writePref } from '../host/prefs.ts';
-import { rowId, waitRow, type SideRow, type Sidebar, type Wait } from '../hub-client/sidebar.ts';
+import { rowId, rowWithKey, waitRow, type SideRow, type Sidebar, type Wait } from '../hub-client/sidebar.ts';
 
 export function findRow(sidebar: Sidebar, id: string | undefined): SideRow | undefined {
   if (!id) return undefined;
   const lists = [[sidebar.pinned], sidebar.needs, ...sidebar.chats.map(g => g.rows), sidebar.jobs, sidebar.kagelets, sidebar.archived];
   return lists.flat().find(r => rowId(r) === id);
 }
-
-export const rowWithKey = (sidebar: Sidebar, key: string) => [sidebar.pinned, ...sidebar.chats.flatMap(g => g.rows), ...sidebar.jobs, ...sidebar.kagelets, ...sidebar.archived].find(r => r.key === key || r.opens?.includes(key));
 
 function freshRow(sidebar: Sidebar, row: SideRow): SideRow {
   const id = rowId(row);

@@ -5,10 +5,10 @@ import { ageLabel } from './age-label.ts';
 import { handledRows, type HandledRow } from './handled.ts';
 export type RowMark = 'needs' | 'work' | 'watch' | 'sched' | 'plug' | 'failed' | 'idle' | 'channel' | 'dm' | 'mac' | 'mail' | 'whatsapp' | 'call' | 'siri' | 'meet' | 'code' | 'pause' | 'queued' | 'held';
 export type RowKind = 'main' | 'chat' | 'needs' | 'job' | 'kagelet' | 'connector';
-export type JobInfo = { kind: 'job'; id: string; place: string; when: string; next?: number; model?: string; trigger?: string; blocked: string[]; prompt: string; paused: boolean };
+export type JobInfo = { kind: 'job'; id: string; place: string; when: string; next?: number; model?: string; trigger?: string; blocked: string[]; prompt: string; paused: boolean; lastOk?: number; lastBad?: number; lastMissed?: number };
 export type KageletBrief = {
   kind: 'kagelet'; name: string; state: string; error?: string; cron?: string; after?: string; tools: string[]; lastRun?: number; next?: number;
-  costToday: number; avg7: number; summary?: string; needs?: string; why?: string; model?: string;
+  costToday: number; avg7: number; summary?: string; needs?: string; why?: string; model?: string; reported?: number;
 };
 export type SideRow = { kind: RowKind; key: string; title: string; sub?: string; place?: string; mark: RowMark; connector?: string; meta: string; typed?: string; what?: string; opens?: string[]; info?: JobInfo | KageletBrief; pinned?: true; muted?: true; older?: true; draft?: string; like?: string; link?: string; at?: number; preview?: string; replyAt?: number; options?: string[] };
 export type ChatGroup = { title: string; rows: SideRow[] };
@@ -67,13 +67,13 @@ const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string =>
 const when = (v: unknown) => { const at = Date.parse(text(v) ?? ''); return Number.isNaN(at) ? undefined : at; };
 
 function jobInfo(r: Fields, id: string, prompt: string, place: string): JobInfo {
-  const next = when(r.next), model = text(r.model), trigger = text(r.trigger);
-  return { kind: 'job', id, place, when: text(r.when) ?? '', ...(next !== undefined && { next }), ...(model && { model }), ...(trigger && { trigger }), blocked: strings(r.blocked), prompt, paused: r.paused === true };
+  const next = when(r.next), model = text(r.model), trigger = text(r.trigger), lastOk = when(r.lastSuccess), lastBad = when(r.lastFailure), lastMissed = when(r.lastMissed);
+  return { kind: 'job', id, place, when: text(r.when) ?? '', ...(next !== undefined && { next }), ...(model && { model }), ...(trigger && { trigger }), blocked: strings(r.blocked), prompt, paused: r.paused === true, ...(lastOk !== undefined && { lastOk }), ...(lastBad !== undefined && { lastBad }), ...(lastMissed !== undefined && { lastMissed }) };
 }
 
 function kageletBrief(r: Fields, name: string, state: string): KageletBrief {
   const result = isFields(r.result) ? r.result : {};
-  const pick = { error: text(r.error), cron: text(r.cron), after: text(r.after), lastRun: num(r.lastRun), next: num(r.next), summary: plain(result.summary), needs: plain(result.needs), why: plain(r.why), model: text(r.model) };
+  const pick = { error: text(r.error), cron: text(r.cron), after: text(r.after), lastRun: num(r.lastRun), next: num(r.next), summary: plain(result.summary), needs: plain(result.needs), why: plain(r.why), model: text(r.model), reported: num(result.at) };
   const kept = Object.fromEntries(Object.entries(pick).filter(([, v]) => v !== undefined && v !== ''));
   return { kind: 'kagelet', name, state, tools: strings(r.tools), costToday: num(r.costToday) ?? 0, avg7: num(r.avg7) ?? 0, ...kept };
 }
@@ -298,3 +298,5 @@ export function waitingSidebar(s: Sidebar, cards: readonly AppCard[], now: numbe
     needs: loose.map(n => ({ ...n, sub: n.place ?? n.sub, ...(SLACK_MESSAGE.test(n.key) && { connector: 'slack' }) })),
   };
 }
+
+export const rowWithKey = (sidebar: Sidebar, key: string) => [sidebar.pinned, ...sidebar.chats.flatMap(g => g.rows), ...sidebar.jobs, ...sidebar.kagelets, ...sidebar.archived].find(r => r.key === key || r.opens?.includes(key));

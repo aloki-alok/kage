@@ -36,6 +36,7 @@ export function kageletMeasures(o: {
   }
   return {
     approve,
+    approvals: () => Object.entries(approved()).map(([name, p]) => ({ name, command: p.command })),
     approved: (name: string) => { const p = approved()[name]; return p && !pinsChanged(p.pins, pin(p.command)).length ? p.command : undefined },
     readings: (name: string) => trend(name),
     lastMoved(name: string, measure: string, now: number) {

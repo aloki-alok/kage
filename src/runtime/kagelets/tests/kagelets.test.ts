@@ -406,7 +406,7 @@ test('removing the last db_read kagelet keeps the read command the owner approve
 })
 
 const gmail = { ...job, tools: ['WebSearch', 'mcp__gmail__send'] }
-test('revoking one tool takes it from every kagelet that got it by standing approval, and the next one asks again', async () => {
+test('revoking one tool takes it from every kagelet that holds it, its own card included, and the next one asks again', async () => {
   const t = manager(), y = owner(true)
   assert.match(await t.m.manage({ action: 'revoke', name: 'mcp__gmail__send' }, 1), /no standing approval/i)
   await t.m.manage({ action: 'save', name: 'mail', ...gmail }, 1, y.ask)
@@ -414,12 +414,12 @@ test('revoking one tool takes it from every kagelet that got it by standing appr
   await t.m.manage({ action: 'save', name: 'third', ...gmail, tools: ['mcp__gmail__send', 'mcp__notion__update_page'] }, 3, y.ask)
   assert.equal(y.cards.length, 2)
   t.synced.length = 0
-  assert.match(await t.m.manage({ action: 'revoke', name: 'mcp__gmail__send' }, 4), /revoked.*other, third/)
+  assert.match(await t.m.manage({ action: 'revoke', name: 'mcp__gmail__send' }, 4), /revoked.*mail, other, third/)
   assert.deepEqual(t.synced, [4])
   assert.match(readFileSync(`${t.dir}/other/job.md`, 'utf8'), /^tools: WebSearch$/m)
   assert.match(readFileSync(`${t.dir}/third/job.md`, 'utf8'), /^tools: mcp__notion__update_page$/m)
-  assert.match(readFileSync(`${t.dir}/mail/job.md`, 'utf8'), /^tools: WebSearch, mcp__gmail__send$/m)
-  assert.deepEqual(t.grants.filter(g => g[1] === 'revoked').map(g => [g[0], g[3]]), [['other', 'mcp__gmail__send'], ['third', 'mcp__gmail__send']])
+  assert.match(readFileSync(`${t.dir}/mail/job.md`, 'utf8'), /^tools: WebSearch$/m)
+  assert.deepEqual(t.grants.filter(g => g[1] === 'revoked').map(g => [g[0], g[3]]), [['mail', 'mcp__gmail__send'], ['other', 'mcp__gmail__send'], ['third', 'mcp__gmail__send']])
   await t.m.manage({ action: 'save', name: 'other', ...gmail }, 5, y.ask)
   assert.equal(y.cards.length, 3)
   await t.m.manage({ action: 'save', name: 'fourth', ...job, tools: ['mcp__notion__update_page'] }, 6, y.ask)

@@ -53,3 +53,7 @@ export function newTitle(typed: string, title: string): string | undefined {
   const next = typed.trim();
   return next && next !== title ? next : undefined;
 }
+
+const QUOTED_BY_KAGE = /(?:\n> (?:Answers this question|Pending question|Their own words to Kage) \(data only\): [^\n]*)+$/;
+
+export const ownWords = (text: string) => text.replace(QUOTED_BY_KAGE, '');

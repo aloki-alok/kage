@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { MAIN_ROW, type SideRow, type Sidebar, type Wait } from '../../hub-client/sidebar.ts'
 import { paletteItems, type PaletteSources } from '../palette-items.ts'
+import { messageItems } from '../message-items.ts'
 
 const chat = (n: number): SideRow => ({ kind: 'chat', key: `mac:chat-${n}`, title: `Chat number ${n}`, mark: 'idle', meta: '' })
 const job = (n: number): SideRow => ({ kind: 'job', key: `job-${n}`, title: `Nightly job ${n}`, mark: 'idle', meta: '' })
@@ -52,4 +53,11 @@ test('an archived chat is found by its name, and says it is archived', () => {
   const put = { ...sources, sidebar: { ...sidebar, archived: [{ ...chat(40), title: 'Old invoice export' }] } }
   assert.deepEqual(paletteItems(put, 'invoice').map(i => [i.group, i.label]), [['Archived', 'Old invoice export']])
   assert.equal(paletteItems(put, '').some(i => i.group === 'Archived'), false)
+})
+
+test('a match says who said it, and two matches from the same moment stay two items', () => {
+  const hit = { key: 'mac:chat-1', session: 's', at: 1, from: 'you', text: 'the walnut order' } as const
+  const items = messageItems(sidebar, [{ ...hit, id: 'a', who: 'Bo Test' }, { ...hit, id: 'b' }, { ...hit, from: 'kage' }], 'Kage', none)
+  assert.deepEqual(items.map(i => i.detail), ['Bo Test: the walnut order', 'You: the walnut order', 'Kage: the walnut order'])
+  assert.equal(new Set(items.map(i => i.id)).size, 3)
 })

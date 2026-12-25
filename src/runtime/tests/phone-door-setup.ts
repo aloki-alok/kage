@@ -1,8 +1,9 @@
+import { randomInt } from 'node:crypto'
 import { after } from 'node:test'
 import assert from 'node:assert/strict'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { request, type IncomingMessage } from 'node:http'
-import { createServer, type AddressInfo } from 'node:net'
+import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { appBridge } from '../app-bridge.ts'
@@ -68,12 +69,13 @@ export function soon<T>(work: Promise<T>, what: string): Promise<T> {
   return Promise.race([work, late]).finally(() => clearTimeout(timer))
 }
 
-export async function freePort() {
-  const holder = createServer()
-  await new Promise<void>(done => holder.listen(0, '127.0.0.1', done))
-  const { port } = holder.address() as AddressInfo
-  await new Promise(done => holder.close(done))
-  return port
+const BELOW_OUTGOING_PORTS = { from: 20_000, count: 12_000 }
+export async function freePort(tries = 50): Promise<number> {
+  const port = BELOW_OUTGOING_PORTS.from + randomInt(BELOW_OUTGOING_PORTS.count), holder = createServer()
+  const free = await new Promise<boolean>(done => holder.once('error', () => done(false)).listen(port, '127.0.0.1', () => done(true)))
+  if (free) await new Promise(done => holder.close(done))
+  if (!free && !tries) throw new Error('no free port for the test')
+  return free ? port : freePort(tries - 1)
 }
 
 type Cleanup = { after: (f: () => void) => void }

@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
-import { rowId, type SideRow, type Sidebar } from '../hub-client/sidebar.ts';
+import { rowId, type SideRow, type Sidebar, rowWithKey } from '../hub-client/sidebar.ts';
 import type { Page, PhoneRoutes } from './phone-route.ts';
-import { findRow, rowWithKey } from './useChatSessions.ts';
+import { findRow } from './useChatSessions.ts';
 
 export function usePhoneChats(routes: PhoneRoutes, stack: readonly Page[], sidebar: Sidebar | undefined, complete: boolean) {
   const opened = useRef(new Map<string, SideRow>());

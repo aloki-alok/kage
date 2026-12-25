@@ -24,6 +24,7 @@ export const PHONE_ACTIONS: Record<AppAction, Allowed | 'computer'> = {
   'whatsapp-link': 'computer',
   'connector-key': 'computer',
   'option-set': 'computer',
+  'permission-remove': 'computer',
 }
 
 export const PHONE_QUESTIONS: Record<AppQuestion, boolean> = { board: true, health: true, spend: true, threads: true, waiting: true, jobs: true, connectors: true }
@@ -31,7 +32,7 @@ export const PHONE_QUESTIONS: Record<AppQuestion, boolean> = { board: true, heal
 export const PHONE_TALK: Record<TalkStep, boolean> = { start: true, turn: true, news: true, end: true, sample: true, check: false }
 
 export const PHONE_ROUTES: Record<AppRoute['kind'], boolean> = {
-  ping: true, ask: true, events: true, act: true, chat: true, cards: true, notes: true, kagelet: true, people: true, facts: false,
+  ping: true, ask: true, events: true, act: true, chat: true, search: true, cards: true, notes: true, kagelet: true, people: true, facts: false, permissions: false,
   settings: true, file: true, saved: true, upload: true, talk: true,
   refuse: false, run: false, mint: false, stop: false, open: false, oauth: false, phone: false,
 }

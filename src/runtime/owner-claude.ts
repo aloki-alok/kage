@@ -13,3 +13,16 @@ export function ownerClaude(env: { HOME?: string; CLAUDE_CONFIG_DIR?: string } =
   const mcp = record(state.mcpServers)
   return { model: text(settings.model), effort: text(settings.effortLevel), mcp, permissions: record(settings.permissions) }
 }
+
+const rules = (file: string): string[] => {
+  const allow = record(json(file).permissions).allow
+  return Array.isArray(allow) ? allow.filter((v): v is string => typeof v === 'string') : []
+}
+
+export function claudeAllow(cwd: string, env: { HOME?: string; CLAUDE_CONFIG_DIR?: string } = process.env) {
+  const own = (ownerClaude(env).permissions?.allow ?? []) as unknown[]
+  return [
+    ...own.filter((v): v is string => typeof v === 'string').map(rule => ({ rule, file: 'your Claude Code settings.json' })),
+    ...['.claude/settings.json', '.claude/settings.local.json'].flatMap(file => rules(`${cwd}/${file}`).map(rule => ({ rule, file }))),
+  ]
+}

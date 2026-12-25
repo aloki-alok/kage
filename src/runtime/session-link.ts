@@ -24,6 +24,7 @@ import type { ChannelReply, FromSession, ToSession } from './protocol.ts'
 import type { Updated } from './self-update.ts'
 import { awayCommand, type AfkCommand } from '../core/afk.ts'
 import type { scheduler } from './scheduler.ts'
+import type { permissionHub } from './permissions.ts'
 
 const REPLY_PREFIX: Record<ChannelReply['type'], string> = { mail: 'mail:', wa: 'wa:', voice: 'voice:', sms: 'sms:', gh: 'gh:', ghtag: '' }
 type Reply = (key: string, text: string) => void
@@ -81,6 +82,8 @@ type Options = Replies & {
   spend?: () => { today: number; turns: number; average?: number }
   people?: () => Record<string, string>
   verdict?: (id: string, behavior: 'allow' | 'deny', always?: true) => boolean
+  search?: (query: string, gone: AbortSignal) => Promise<object>
+  permissions?: Pick<ReturnType<typeof permissionHub>, 'list' | 'remove'>
   inboxAct?: (c: InboxAct) => Promise<{ text: string } | { refused: string }>
   end?: (key: string, cut: boolean) => string
   kagelet?: (action: PanelAction, name: string) => Promise<string | { text: string } | { refused: string }>
@@ -101,7 +104,7 @@ type ConnectHandlers = {
 }
 type Link = { d: Dispatcher<ToSession>; o: Options; dir: string; owned: Set<string>; sends: Map<string, object> }
 type Conn = { sock: Socket; key: string; held: string; send: (m: ToSession) => void }
-type Msg = Partial<FromSession> & { behavior?: unknown; always?: unknown; key?: unknown; after?: unknown; before?: unknown; id?: unknown; text?: unknown; pid?: unknown; name?: unknown; title?: unknown; action?: unknown; ownerKey?: unknown; readToken?: unknown; watching?: unknown; linkToken?: unknown; connector?: unknown; opening?: unknown; redirect?: unknown; state?: unknown; code?: unknown; error?: unknown; thread?: unknown; when?: unknown }
+type Msg = Partial<FromSession> & { behavior?: unknown; always?: unknown; key?: unknown; after?: unknown; before?: unknown; id?: unknown; text?: unknown; pid?: unknown; name?: unknown; title?: unknown; action?: unknown; ownerKey?: unknown; readToken?: unknown; watching?: unknown; linkToken?: unknown; connector?: unknown; opening?: unknown; query?: unknown; redirect?: unknown; state?: unknown; code?: unknown; error?: unknown; thread?: unknown; when?: unknown }
 
 export function listenForSessions(path: string, d: Dispatcher<ToSession>, o: Options) {
   try { unlinkSync(path) } catch {}
@@ -201,6 +204,13 @@ const COMMANDS: Record<string, Command> = {
   connectors: read(({ o }, c) => answer(c, 'connectors', { rows: o.connectors?.() ?? [] })),
   chat: owner(({ o }, c, m) => answer(c, 'chat', typeof m.key !== 'string' ? { refused: 'say which chat to read' }
     : o.chat?.(m.key, typeof m.after === 'number' ? { after: m.after } : typeof m.before === 'number' ? { before: m.before } : undefined) ?? { refused: 'this hub cannot show chats' })),
+  search: owner(({ o }, c, m) => {
+    const gone = new AbortController()
+    c.sock.once('close', () => gone.abort())
+    void (o.search && typeof m.query === 'string' ? o.search(m.query, gone.signal) : Promise.resolve({ refused: 'this hub cannot search' })).then(r => answer(c, 'search', r), () => answer(c, 'search', { refused: 'Kage could not search your chats.' }))
+  }),
+  permissions: owner(({ o }, c) => answer(c, 'permissions', o.permissions ? { rows: o.permissions.list() } : { refused: 'this hub cannot list permissions' })),
+  'permission-remove': owner(({ o }, c, m) => void (o.permissions && typeof m.id === 'string' ? o.permissions.remove(m.id) : Promise.resolve({ ok: false as const, why: 'say which permission to remove' })).then(r => answer(c, 'permission-remove', r.ok ? { text: 'removed' } : { refused: r.why }), () => answer(c, 'permission-remove', { refused: 'Kage could not remove it.' }))),
   cards: owner(({ o }, c) => answer(c, 'cards', { rows: o.cards?.() ?? [] })),
   notes: owner(({ o }, c) => answer(c, 'notes', { rows: o.notes?.() ?? [] })),
   kageletInfo: owner(({ o }, c, m) => answer(c, 'kageletInfo', typeof m.name !== 'string' ? { refused: 'say which kagelet' } : o.kageletInfo?.(m.name) ?? { refused: 'this hub cannot show kagelets' })),
