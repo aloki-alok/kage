@@ -229,7 +229,7 @@ test('the hub checks a specialist draft with one call to the cheap model, and it
   await new Promise(resolve => setImmediate(resolve))
   assert.deepEqual(t.asked.map(a => a.model), ['haiku'])
   assert.match(t.asked[0]!.prompt, /db-7 is down/)
-  assert.match(t.sent.at(-1)![1].content, /looks internal.*a server name/)
+  assert.match(t.sent.at(-1)![1].content, /read this before you use it.*a server name/)
 })
 
 test('the session that hands work over gets the result back, also after a hub restart during the result turn', async () => {

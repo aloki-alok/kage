@@ -347,7 +347,7 @@ const checked = (answer: (draft: string) => Promise<string>) => {
   }
   return { ...t, drafts, drafted }
 }
-const FLAG = 'Draft check: this looks internal: server name db-7'
+const FLAG = 'Draft check: read this before you use it: server name db-7'
 
 test('a specialist draft is checked before the chat gets it, and the hub line sits above it, outside its quoted words', async () => {
   const t = checked(async () => FLAG)

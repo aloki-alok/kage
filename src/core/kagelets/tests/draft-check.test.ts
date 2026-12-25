@@ -16,7 +16,7 @@ test('the checker reads the job, the notes, the handed work and the draft, and a
 
 test('what looks internal is named on one plain line, with no channel ping and no endless text', async () => {
   const line = await checkDraft(given, answering('HOLD: server name db-7; <!channel> a price of $40\nmore words').ask)
-  assert.match(line, /^Draft check: this looks internal.*server name db-7; .*\$40$/)
+  assert.match(line, /^Draft check: read this before you use it: .*server name db-7; .*\$40$/)
   assert.doesNotMatch(line, /<!|more words|\n/)
   assert.ok((await checkDraft(given, answering(`HOLD: ${'x'.repeat(2000)}`).ask)).length < 500)
 })
