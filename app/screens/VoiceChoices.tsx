@@ -20,13 +20,13 @@ const LANGUAGES = [
   ['', `Same as ${there('this Mac')}`], ['en_IN', 'English (India)'], ['en_US', 'English (US)'], ['en_GB', 'English (UK)'], ['hi_IN', 'Hindi'], ['es_ES', 'Spanish'], ['fr_FR', 'French'], ['de_DE', 'German'], ['it_IT', 'Italian'], ['pt_BR', 'Portuguese'], ['ja_JP', 'Japanese'], ['ko_KR', 'Korean'], ['zh_CN', 'Chinese'],
 ].map(([value, label]) => ({ value: value!, label: label! }));
 
-type Choice = { talk: TalkSettings; change: ChangeTalk; saving?: boolean | undefined };
+type Choice = { talk: TalkSettings; change: ChangeTalk };
 
-export function VoiceChoice({ talk, change, saving }: Choice) {
+export function VoiceChoice({ talk, change }: Choice) {
   const heard = useSample();
   return (
     <>
-      <VoicePicker voices={VOICES} value={talk.voice} disabled={saving} heard={heard.trouble ? undefined : heard.voice} playing={heard.playing === true} onHear={v => void playSample(v, () => voiceSample(v))} onChange={voice => change({ talkVoice: voice }, { voice })} />
+      <VoicePicker voices={VOICES} value={talk.voice} heard={heard.trouble ? undefined : heard.voice} playing={heard.playing === true} onHear={v => void playSample(v, () => voiceSample(v))} onChange={voice => change({ talkVoice: voice }, { voice })} />
       {heard.trouble && <span role="alert">{heard.trouble}</span>}
     </>
   );

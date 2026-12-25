@@ -21,6 +21,7 @@ import { e164, type Channel, type SettingsView } from '../hub-client/settings.ts
 import type { Runner } from '../hub-client/health.ts';
 import { sinceLabel } from '../hub-client/age-label.ts';
 import { PhoneSection } from './PhoneSection.tsx';
+import { useDraft } from './use-draft.ts';
 import { useSlackOn } from './useSlackOn.ts';
 import { usd, useSpend } from './Details.tsx';
 import type { SettingsState } from './useSettings.ts';
@@ -48,19 +49,19 @@ type Change = SettingsState['change'];
 
 const CHANNELS = [{ value: 'app', label: 'This app' }, { value: 'slack', label: 'Slack DM' }] as const;
 
-function ProfileGroup({ view, change, saving }: { view: SettingsView; change: Change; saving?: boolean }) {
-  const [phone, setPhone] = useState(view.phone);
-  const [name, setName] = useState(view.ownerName ?? '');
+function ProfileGroup({ view, change }: { view: SettingsView; change: Change }) {
+  const [phone, setPhone] = useDraft(view.phone);
+  const [name, setName] = useDraft(view.ownerName ?? '');
   const bad = phoneProblem(phone);
   const saveName = () => { const next = name.trim(); if (next && next !== view.ownerName) void change({ name: next }, v => ({ ...v, ownerName: next })); };
   const savePhone = () => { if (!bad && phone !== view.phone) void change({ phone: e164(phone) }, v => ({ ...v, phone })); };
   return (
     <FormGroup>
       <FormRow label="Your name">
-        <TextField disabled={saving} label="Your name" value={name} maxLength={80} onChange={e => setName(e.target.value)} onBlur={saveName} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
+        <TextField label="Your name" value={name} maxLength={80} onChange={e => setName(e.target.value)} onBlur={saveName} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
       </FormRow>
       <FormRow label="Your phone" description="Called only when something is down" below={bad && <p className={styles.bad} role="alert">{bad}</p>}>
-        <TextField disabled={saving} label="Your phone number" type="tel" inputMode="tel" autoComplete="tel" placeholder="+1 555 010 0000" bad={Boolean(bad)} value={phone} onChange={e => setPhone(cleanPhone(e.target.value))} onBlur={savePhone} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
+        <TextField label="Your phone number" type="tel" inputMode="tel" autoComplete="tel" placeholder="+1 555 010 0000" bad={Boolean(bad)} value={phone} onChange={e => setPhone(cleanPhone(e.target.value))} onBlur={savePhone} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
       </FormRow>
     </FormGroup>
   );
@@ -97,21 +98,21 @@ function DeviceAlerts({ on, who }: { on: boolean; who: string }) {
   );
 }
 
-function ChannelGroup({ view, change, saving }: { view: SettingsView; change: Change; saving?: boolean }) {
+function ChannelGroup({ view, change }: { view: SettingsView; change: Change }) {
   const slackOff = useSlackOn() === false && view.channel === 'slack' && 'Slack is not connected.';
   const waiting = view.waiting.length > 0 && `Applies when quiet: ${view.waiting.map(f => WAITING_LABELS[f] ?? f).join(', ')}.`;
   const awayUntil = view.away.until ? new Date(view.away.until).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' }) : '';
   return (
     <FormGroup>
       <FormRow short label="Questions go to" description={[slackOff, waiting].filter(Boolean).join(' ')}>
-        <Segmented label="Questions go to" options={CHANNELS} value={view.channel} disabled={saving} onChange={(channel: Channel) => void change({ channel }, v => ({ ...v, channel }))} />
+        <Segmented label="Questions go to" options={CHANNELS} value={view.channel} onChange={(channel: Channel) => void change({ channel }, v => ({ ...v, channel }))} />
       </FormRow>
       <FormRow label="Notifications">
-        <Switch label="Notifications" checked={view.notifications} disabled={saving} onChange={notifications => void change({ notifications }, v => ({ ...v, notifications }))} />
+        <Switch label="Notifications" checked={view.notifications} onChange={notifications => void change({ notifications }, v => ({ ...v, notifications }))} />
       </FormRow>
       {!throughDoor && view.notifications && <PreviewsRow />}
       {!throughDoor && <NotifyPermissionRow who={shownName(view.kageName)} />}
-      <MailWatch settings={{ view, change, saving: Boolean(saving) }} />
+      <MailWatch settings={{ view, change }} />
       {view.away.on && <FormRow label="Away" description={awayUntil && `Until ${awayUntil}`} />}
     </FormGroup>
   );
@@ -131,13 +132,13 @@ function FactsGroup({ view, forget }: { view: SettingsView; forget: (key: string
   );
 }
 
-function ShadowGroup({ view, change, saving }: { view: SettingsView; change: Change; saving?: boolean }) {
-  const [name, setName] = useState(view.kageName);
+function ShadowGroup({ view, change }: { view: SettingsView; change: Change }) {
+  const [name, setName] = useDraft(view.kageName);
   const save = () => { if (name && name !== view.kageName) void change({ kageName: name }, v => ({ ...v, kageName: name })); };
   return (
     <FormGroup>
       <FormRow label="Name">
-        <TextField disabled={saving} label="Your shadow's name" value={name} maxLength={NAME_MAX} onChange={e => setName(cleanName(e.target.value))} onBlur={save} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
+        <TextField label="Your shadow's name" value={name} maxLength={NAME_MAX} onChange={e => setName(cleanName(e.target.value))} onBlur={save} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
       </FormRow>
     </FormGroup>
   );
@@ -206,16 +207,16 @@ function WelcomeGroup({ onWelcome }: { onWelcome: NonNullable<SettingsProps['onW
 }
 
 export function SectionPage({ section, settings, runner, checking, onCheck, onWelcome, talkUsed }: Omit<SettingsProps, 'side' | 'talkBar' | 'onSection'>) {
-  const { view, saving, change, forget, retry } = settings, more = { options: view.options, onSaved: () => void retry() };
+  const { view, change, forget, retry } = settings, more = { options: view.options, onSaved: () => void retry() };
   const phone = usePhone(), here = throughDoor && <DeviceAlerts who={shownName(view.kageName)} on={view.notifications} />;
-  const away = <ComputerOnly><ChannelGroup view={view} change={change} saving={saving} /><AwayGroup {...more} /><MoreOptions {...more} groups={['away']} /></ComputerOnly>;
+  const away = <ComputerOnly><ChannelGroup view={view} change={change} /><AwayGroup {...more} /><MoreOptions {...more} groups={['away']} /></ComputerOnly>;
   switch (section) {
-    case 'you': return <ComputerOnly><ProfileGroup key={`p:${view.ownerName}:${view.phone}`} view={view} change={change} saving={saving} /><FactsGroup view={view} forget={forget} /></ComputerOnly>;
-    case 'kage': return <ComputerOnly><ShadowGroup key={`s:${view.kageName}`} view={view} change={change} saving={saving} /><ClaudeGroup view={view} runner={runner} checking={checking} onCheck={onCheck} onSaved={more.onSaved} /><PrivacyGroup {...more} /><CheckRow /><MoreOptions {...more} groups={['claude', 'privacy']}><ClaudeDetails runner={runner} /><UpkeepRows onSaved={more.onSaved} /></MoreOptions></ComputerOnly>;
+    case 'you': return <ComputerOnly><ProfileGroup view={view} change={change} /><FactsGroup view={view} forget={forget} /></ComputerOnly>;
+    case 'kage': return <ComputerOnly><ShadowGroup view={view} change={change} /><ClaudeGroup view={view} runner={runner} checking={checking} onCheck={onCheck} onSaved={more.onSaved} /><PrivacyGroup {...more} /><CheckRow /><MoreOptions {...more} groups={['claude', 'privacy']}><ClaudeDetails runner={runner} /><UpkeepRows onSaved={more.onSaved} /></MoreOptions></ComputerOnly>;
     case 'work': return <ComputerOnly><WorkGroups {...more} />{!throughDoor && <PermissionsGroup />}<WorkMore {...more} /></ComputerOnly>;
     case 'alerts': return throughDoor && phone ? here : <>{here}{away}</>;
     case 'phone': return throughDoor ? null : <PhoneSection />;
-    case 'voice': return <VoiceGroup view={view} change={change} saving={saving} used={talkUsed} />;
+    case 'voice': return <VoiceGroup view={view} change={change} used={talkUsed} />;
     case 'look': return <><AppearanceGroup />{onWelcome && <WelcomeGroup onWelcome={onWelcome} />}</>;
   }
 }
