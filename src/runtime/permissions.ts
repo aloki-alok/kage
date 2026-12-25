@@ -1,5 +1,5 @@
 import type { Permission } from '../core/app-contract.ts'
-import { permissionRows } from '../core/permissions.ts'
+import { permissionRows, type Grants, type Revoke } from '../core/permissions.ts'
 import { STANDING } from './kagelets/manager.ts'
 import type { Store } from './store.ts'
 
@@ -8,8 +8,7 @@ type Times = Record<string, number>
 const timesIn = (store: Pick<Store, 'load'>) => (store.load(TIMES) ?? {}) as Times
 
 export function noteGrant(store: Pick<Store, 'load' | 'save'>, id: string, now: number) {
-  const times = timesIn(store)
-  if (times[id] === undefined) store.save(TIMES, { ...times, [id]: now })
+  store.save(TIMES, { ...timesIn(store), [id]: now })
 }
 
 export function forgetGrant(store: Pick<Store, 'load' | 'save'>, id: string) {
@@ -21,46 +20,51 @@ type Result = { ok: true } | { ok: false; why: string }
 type Options = {
   store: Pick<Store, 'load' | 'save' | 'trustLines' | 'revokeTrust' | 'relayAllowed'>
   kagelets: {
-    allowed: () => { name: string; command: string }[]
+    allowed: () => Grants['allowed']
+    held: () => Grants['held']
+    asks: () => Grants['asks']
+    measured: () => Grants['measured']
     disallow: (name: string, command: string) => boolean
+    unask: (name: string, list: 'people' | 'owners', id: string) => boolean
+    unmeasure: (of: 'kagelet' | 'job', name: string) => void
     manager: { manage: (a: { action: 'revoke'; name: string }, now: number) => Promise<unknown> }
   }
   relay: (action: string, key?: string) => { ok: true } | { refused: string }
   placeOf: (key: string) => string
-  config: () => { shared: readonly string[]; teammateDb: readonly string[]; claude: readonly string[] }
+  config: () => Pick<Grants, 'shared' | 'teammateDb' | 'trusted' | 'apps' | 'claude'>
 }
 
 const GONE = 'That permission is already gone.'
+const done = (ok: boolean): Result => ok ? { ok: true } : { ok: false, why: GONE }
 
 export function permissionHub(o: Options) {
   const standing = () => (o.store.load(STANDING) ?? {}) as Times
-  const list = (): Permission[] => permissionRows({
-    lines: o.store.trustLines(), allowed: o.kagelets.allowed(), standing: standing(), relay: o.store.relayAllowed(), ...o.config(), times: timesIn(o.store), placeOf: o.placeOf,
+  const listed = () => permissionRows({
+    lines: o.store.trustLines(), allowed: o.kagelets.allowed(), held: o.kagelets.held(), asks: o.kagelets.asks(), measured: o.kagelets.measured(),
+    standing: standing(), relay: o.store.relayAllowed(), ...o.config(), times: timesIn(o.store), placeOf: o.placeOf,
   })
-  const removers: Record<string, (rest: string) => Promise<Result>> = {
-    trust: async id => o.store.revokeTrust(id) ? { ok: true } : { ok: false, why: GONE },
-    kagelet: async rest => {
-      const at = rest.indexOf(':'), name = rest.slice(0, at), command = rest.slice(at + 1)
-      return o.kagelets.disallow(name, command) ? { ok: true } : { ok: false, why: GONE }
-    },
-    tool: async tool => {
-      await o.kagelets.manager.manage({ action: 'revoke', name: tool }, Date.now())
-      return { ok: true }
-    },
-    relay: async key => {
-      const said = o.relay('deny', key)
-      return 'refused' in said ? { ok: false, why: said.refused } : { ok: true }
-    },
+  async function revoke(r: Revoke): Promise<Result> {
+    switch (r.kind) {
+      case 'trust': return done(r.ids.filter(id => o.store.revokeTrust(id)).length > 0)
+      case 'allow': return done(o.kagelets.disallow(r.name, r.command))
+      case 'ask': return done(o.kagelets.unask(r.name, r.list, r.id))
+      case 'measure': o.kagelets.unmeasure(r.of, r.name); return { ok: true }
+      case 'tool': await o.kagelets.manager.manage({ action: 'revoke', name: r.tool }, Date.now()); return { ok: true }
+      case 'relay': {
+        const said = o.relay('deny', r.key)
+        return 'refused' in said ? { ok: false, why: said.refused } : { ok: true }
+      }
+    }
   }
   return {
-    list,
+    list: (): Permission[] => listed().map(l => l.row),
     async remove(id: string): Promise<Result> {
-      const row = list().find(p => p.id === id)
-      if (!row) return { ok: false, why: GONE }
-      if (row.config) return { ok: false, why: `${row.source}. Remove it there.` }
-      const at = id.indexOf(':'), done = await removers[id.slice(0, at)]!(id.slice(at + 1))
-      if (done.ok) forgetGrant(o.store, id)
-      return done
+      const found = listed().find(l => l.row.id === id)
+      if (!found) return { ok: false, why: GONE }
+      if (!found.revoke) return { ok: false, why: `${found.row.source}. Remove it there.` }
+      const result = await revoke(found.revoke)
+      if (result.ok && found.noted !== undefined) forgetGrant(o.store, found.noted)
+      return result
     },
   }
 }

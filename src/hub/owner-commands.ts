@@ -166,9 +166,10 @@ function relay(o: Options, action: string, key?: string): { ok: true; keys: stri
     if (action === 'allow' && channel && !threads.length) return { refused: 'Kage has no thread in that channel' }
     if (action === 'allow' && !channel && !store.conversation(key)) return { refused: 'no thread with that key' }
     if (action === 'deny' && listedChannel && store.relayAllowed().includes(listedChannel)) return { refused: `its whole channel ${listedChannel} is listed, so deny the channel instead` }
+    const listed = store.relayAllowed().includes(key)
     store.setRelayAllow(key, action === 'allow')
-    if (action === 'allow') noteGrant(store, `relay:${key}`, Date.now())
-    else forgetGrant(store, `relay:${key}`)
+    if (action === 'deny') forgetGrant(store, `relay:${key}`)
+    else if (!listed) noteGrant(store, `relay:${key}`, Date.now())
     if (action === 'deny') threads.forEach(o.dropRelay)
     log('relay', action, key)
   }

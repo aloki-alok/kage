@@ -1,7 +1,7 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { askable } from '../people.ts'
-import { builtinTools, budgetLeft, capCheck, chainErrors, costFlags, grantRefusal, parseKagelet, resultLine, revokeStanding, rowLine, setPaused, addAllow, kageletFile, kageletRows, starterFile, type Kagelet, type KageletRow } from '../kagelet.ts'
+import { builtinTools, budgetLeft, capCheck, chainErrors, costFlags, grantRefusal, parseKagelet, resultLine, revokeTool, rowLine, setPaused, addAllow, kageletFile, kageletRows, starterFile, type Kagelet, type KageletRow } from '../kagelet.ts'
 
 const file = (head: string, body = 'Post a summary of the deploy log.') => `---\n${head}\n---\n${body}\n`
 const LINK = 'https://test.slack.com/archives/CTEST1/p1700000000123456'
@@ -326,16 +326,16 @@ describe('a standing approval, per write tool', () => {
     assert.equal((parseKagelet('x', kageletFile({ ...f, tools: ['mcp__gmail__send'] }) as string) as Kagelet).standing, undefined)
     assert.equal((parseKagelet('x', file(`thread: ${LINK}\nschedule: 0 9 * * *\ntools: WebSearch\nstanding: mcp__gmail__send`)) as Kagelet).standing, undefined)
   })
-  test('revoking one tool takes it from every kagelet that holds it by standing approval, and leaves the rest', () => {
+  test('revoking one tool takes it from every kagelet that holds it, and leaves the rest', () => {
     const both = kageletFile({ ...f, tools: ['WebSearch', 'mcp__gmail__send', 'mcp__notion__update_page'], standing: ['mcp__gmail__send', 'mcp__notion__update_page'] }) as string
     const card = kageletFile({ ...f, tools: ['mcp__gmail__send'] }) as string
     const one = kageletFile({ ...f, tools: ['mcp__gmail__send'], standing: ['mcp__gmail__send'] }) as string
-    const out = revokeStanding([{ name: 'a', text: both }, { name: 'b', text: card }, { name: 'c', text: one }], 'mcp__gmail__send')
-    assert.deepEqual(out.map(o => o.name), ['a', 'c'])
-    const a = parseKagelet('a', out[0]!.text) as Kagelet, c = parseKagelet('c', out[1]!.text) as Kagelet
+    const out = revokeTool([{ name: 'a', text: both }, { name: 'b', text: card }, { name: 'c', text: one }], 'mcp__gmail__send')
+    assert.deepEqual(out.map(o => o.name), ['a', 'b', 'c'])
+    const a = parseKagelet('a', out[0]!.text) as Kagelet, c = parseKagelet('c', out[2]!.text) as Kagelet
     assert.deepEqual([a.tools, a.standing, a.job], [['WebSearch', 'mcp__notion__update_page'], ['mcp__notion__update_page'], 'Mail the summary.'])
     assert.deepEqual([c.tools, c.standing], [[], undefined])
-    assert.doesNotMatch(out[1]!.text, /standing/)
+    assert.doesNotMatch(out[2]!.text, /standing/)
   })
 })
 

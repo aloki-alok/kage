@@ -1,6 +1,6 @@
 import { readFileSync, unlinkSync } from 'node:fs'
 import { DEFAULT_MODEL } from '../../core/config.ts'
-import { chainErrors, COST_FLAG, DB_READ, NAME, parseKagelet, resultLine, revokeStanding, rowLine, kageletFile, kageletRows, type Kagelet, type Standing } from '../../core/kagelets/kagelet.ts'
+import { chainErrors, COST_FLAG, DB_READ, NAME, parseKagelet, resultLine, revokeTool, rowLine, kageletFile, kageletRows, type Kagelet, type Standing } from '../../core/kagelets/kagelet.ts'
 import { chainLine, chainViews } from '../../core/events.ts'
 import { ALL, kageletTier } from '../../core/access.ts'
 import { objectiveOf } from '../../core/objective.ts'
@@ -91,17 +91,21 @@ function act(o: Options, action: Act, name: string, now: number): Acted {
 
 function revoke(o: Options, tool: string, now: number): string {
   const yes = standings(o.store)
-  const out = revokeStanding(readKagelets(o.dir), tool)
-  if (!out.length && yes[tool] === undefined) return `There is no standing approval for ${tool}.`
+  const out = kageletTier(tool) === 'write' || tool === DB_READ ? revokeTool(readKagelets(o.dir), tool) : []
+  if (!out.length && yes[tool] === undefined) return `No kagelet holds ${tool}, and there is no standing approval for it.`
   for (const f of out) {
     writeJob(o.dir, f.name, f.text)
-    row(o, f.name, 'revoked', 'the owner revoked its standing approval', [tool])
-    o.log(`kagelet ${f.name}: ${tool} revoked with the standing approval`)
+    row(o, f.name, 'revoked', 'the owner revoked it', [tool])
+    o.log(`kagelet ${f.name}: ${tool} revoked`)
+  }
+  if (tool === DB_READ) {
+    const left = Object.fromEntries(Object.entries(commands(o.store)).filter(([name]) => !out.some(f => f.name === name)))
+    o.store.save(READ_COMMANDS, Object.keys(left).length ? left : undefined)
   }
   const { [tool]: _, ...rest } = yes
   o.store.save(STANDING, Object.keys(rest).length ? rest : undefined)
   o.sync(now)
-  return `revoked the standing approval for ${tool}. ${out.length ? `It no longer grants it to ${out.map(f => f.name).join(', ')}.` : 'No kagelet held it by that approval.'} The next kagelet that asks for it asks the owner on a card.`
+  return `revoked ${tool}. ${out.length ? `It no longer grants it to ${out.map(f => f.name).join(', ')}.` : 'No kagelet held it.'}${tool === DB_READ ? '' : ' The next kagelet that asks for it asks the owner on a card.'}`
 }
 
 async function save(o: Options, a: Manage, now: number, ask?: AskOwner): Promise<string> {
