@@ -41,7 +41,7 @@ summary + .row::before, :is(.row, .fold) + :is(.row, .fold)::before { content: '
 .nav:active { background: var(--fill-strong); }
 .nav:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .group > :first-child, .group > .fold:first-child > summary { border-top-left-radius: var(--r-lg); border-top-right-radius: var(--r-lg); }
-.group > :last-child, .group > .fold:last-child:not([open]) > summary { border-bottom-left-radius: var(--r-lg); border-bottom-right-radius: var(--r-lg); }
+.group > :last-child, .group > .fold:last-child:not([open]) > summary, .group > .fold:last-child[open] > .fold:last-child:not([open]) > summary { border-bottom-left-radius: var(--r-lg); border-bottom-right-radius: var(--r-lg); }
 @media (max-width: 719px) and (pointer: coarse), (pointer: coarse) and (max-height: 500px) { .row[data-info] > .left { flex-basis: auto; } }
 @media (min-width: 720px) and (pointer: fine), (min-width: 720px) and (min-height: 501px) {
   .page { max-width: 680px; gap: var(--s-5); padding-bottom: var(--s-5); }
