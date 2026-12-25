@@ -233,13 +233,12 @@ test('after a crash an app chat carries on, one it cannot carry on is told to th
   assert.deepEqual(h.ran, ['j1 false'])
 })
 
-test('a hand-over result nobody was told reaches the chat, or the owner when the chat is not Slack', () => {
+test('a hand-over result the chat said nothing about goes to the owner alone, never into the chat', () => {
   const h = hub()
   const back = (text: string, channel?: string) => task('', { scheduled: true, handover: { id: 'h1', name: 'fude', back: text } }, channel)
   h.ends.ended([], undefined, [back('drafted two replies <!channel> <@U0TEST1>'), back('for a chat', 'whatsapp')])
-  assert.deepEqual(h.said, ['5.000 The fude kagelet finished:\ndrafted two replies channel U0TEST1'])
-  assert.deepEqual(h.told, ['The fude kagelet finished for #ops:\nfor a chat'])
+  assert.deepEqual(h.said, [])
+  assert.deepEqual(h.told, ['The fude kagelet finished for #ops:\ndrafted two replies channel U0TEST1', 'The fude kagelet finished for #ops:\nfor a chat'])
   h.ends.ended([], undefined, [back('key AKIAABCDEFGHIJKLMNOP')])
-  assert.equal(h.said.length, 1)
-  assert.doesNotMatch(h.told[1]!, /AKIA/)
+  assert.doesNotMatch(h.told[2]!, /AKIA/)
 })

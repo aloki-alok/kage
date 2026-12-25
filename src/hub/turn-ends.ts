@@ -1,6 +1,5 @@
 import { answersInThread } from '../core/blocks.ts'
 import { unanswered } from '../core/ledgers.ts'
-import { isOffSlack } from '../core/conversations.ts'
 import { ownerLines } from '../core/messages.ts'
 import type { Task } from '../core/task.ts'
 import { findSecret, safeReply } from '../core/outbound.ts'
@@ -24,11 +23,9 @@ const lostInApp = (t: Task, why: Cut) => t.meta.channel === 'mac' && !t.schedule
 
 const awaitsWords = (t: Task) => asked(t) && answersInThread(t) && !t.nudged && !t.job && !t.need && !t.handoff && !t.asOwner && !(t.agent && !t.agent.person)
 
-function postResult(o: Options, t: Task) {
+function tellResult(o: Options, t: Task) {
   const { name, back } = t.handover!
-  const secret = findSecret(back!)
-  if (!isOffSlack(t.meta.channel) && !secret) o.say(t, ownerLines.handedResult(name, '', withoutPings(back!)))
-  else o.tellOwner(ownerLines.handedResult(name, t.meta.place, secret ? `I did not post it, because it looks like it holds a key or secret. Ask that chat for it.` : back!))
+  o.tellOwner(ownerLines.handedResult(name, t.meta.place, findSecret(back!) ? 'I am not showing it, because it looks like it holds a key or secret. Ask that chat for it.' : withoutPings(back!)))
 }
 
 export function turnEnds(o: Options) {
@@ -78,7 +75,7 @@ export function turnEnds(o: Options) {
       }
     },
     ended(tasks: Task[], unsaid?: string, dropped: Task[] = []) {
-      for (const t of dropped) postResult(o, t)
+      for (const t of dropped) tellResult(o, t)
       jobs(tasks, true)
       const quiet = unanswered(tasks, o.posted()).filter(answersInThread)
       const last = unsaid === undefined ? undefined : quiet.findLast(awaitsWords)

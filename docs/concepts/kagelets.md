@@ -29,7 +29,7 @@ The chat that asked then gets one message. It holds the report, what the kagelet
 
 The message is data at teammate trust. It approves nothing, and it does not carry the owner's tools.
 
-If the turn that reads the result sends nothing, Kage posts the result itself, once. In a Slack chat it goes to the thread. In any other chat it goes to you. A result that looks like it holds a key is not posted.
+If the turn that reads the result sends nothing, Kage sends the result to you alone, once. It never goes into the chat by itself, because other people may read that chat. A result that looks like it holds a key is not shown.
 
 A result can hold a stranger's words, and those words stay in the chat. So the chat is no longer owner-only, and Kage does not give that back:
 
