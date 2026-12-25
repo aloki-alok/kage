@@ -10,7 +10,7 @@ import type { Ledgers } from '../ledger.ts'
 import { readKagelets } from './files.ts'
 import { kageletPrompt } from './sync.ts'
 import { ownerLines } from '../../core/messages.ts'
-import { UNCHECKED, type Draft } from '../../core/kagelets/draft-check.ts'
+import { noticeBody, UNCHECKED, type Draft } from '../../core/kagelets/draft-check.ts'
 
 const KEY = 'kagelet-handovers'
 const HOUR = 3600_000
@@ -142,7 +142,7 @@ function toWaiting(d: Desk, n: Handover, why: string) {
 
 function keepCheck(d: Desk, s: State, n: Handover, line: string) {
   n.check = line
-  if (line) s.due = [...s.due, { id: n.id, text: ownerLines.draftWarned(n.name, d.o.store.conversation(n.from!.key)?.place ?? '', line) }]
+  if (line) s.due = [...s.due, { id: n.id, text: ownerLines.draftWarned(n.name, d.o.store.conversation(n.from!.key)?.place ?? '', noticeBody(n.name, line, n.result!)) }]
 }
 
 function send(d: Desk, { id, text }: Due) {

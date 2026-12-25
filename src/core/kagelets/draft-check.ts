@@ -42,6 +42,10 @@ function lineOf(out: string) {
   return items ? `Draft check: read this before you use it: ${quotedLine(inert(items)).slice(0, ITEMS_CHARS)}` : UNCHECKED
 }
 
+export const noticeBody = (name: string, line: string, result: string) => findSecret(result)
+  ? `${line}\nThe result is not shown here. Ask that chat for it. \`kage logs ${name}\` lists the run.`
+  : `${line}\n${quoted(inert(result))}`
+
 export async function checkDraft(d: Draft, ask: Ask): Promise<string> {
   if (partsOf(d).some(([, text]) => findSecret(text!))) return SECRET
   return ask({ system: SYSTEM, prompt: promptOf(d) }).then(lineOf, () => UNCHECKED)

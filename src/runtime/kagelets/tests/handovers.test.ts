@@ -494,11 +494,22 @@ test('a check that hangs for a day still tells the owner in private', async () =
   assert.match(t.notices[0]!, /it could not run/)
 })
 
-test('the private line names the kagelet and the chat it went to', async () => {
+test('the private note holds the line and, under it, the whole draft with nothing in it that can act', async () => {
   const t = checked(async () => FLAG)
-  t.drafted()
+  t.h.hand('fude', 'a', from, 0)
+  t.h.reported(LANE, { summary: 'drafted <!channel>', needs: 'ask <@U0TEST123>', output: 'see <http://bad.example|here>\nDear customer' })
+  t.h.settle([t.jobs[0]!], true, 1)
+  t.h.pump(2)
   await tick()
-  assert.deepEqual(t.notices, [`The fude kagelet's draft for #desk:\n${FLAG}`])
+  assert.equal(t.notices[0], `The fude kagelet's draft for #desk:\n${FLAG}\n> needs you: ask  @ U0TEST123 \n> see  http: //bad[.]example here \n> Dear customer`)
+})
+
+test('for a key or secret the private note holds the line and where to read the result, never the result', async () => {
+  const key = `AKIA${'A'.repeat(16)}`, line = 'Draft check: it looks like it holds a key or secret. Nothing else in it was checked.'
+  const t = checked(async () => line)
+  t.drafted(`use ${key}`)
+  await tick()
+  assert.equal(t.notices[0], `The fude kagelet's draft for #desk:\n${line}\nThe result is not shown here. Ask that chat for it. \`kage logs fude\` lists the run.`)
 })
 
 test('the check reads the notes of that specialist', async () => {
