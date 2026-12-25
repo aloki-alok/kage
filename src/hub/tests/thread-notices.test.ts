@@ -36,3 +36,12 @@ test('a notice for a chat outside Slack is not reported as refused by Slack', as
   await new Promise(r => setTimeout(r, 5))
   assert.deepEqual(told, [])
 })
+
+test('a notice for an email or a WhatsApp task goes to the owner, never to a Slack channel of that name', async () => {
+  const told: string[] = [], posted: string[] = []
+  const client = { chat: { postMessage: async (m: { channel: string }) => { posted.push(m.channel); return { ts: '8.000' } } } } as never
+  const notices = threadNotices({ title: 'Kage', side: () => ({ bot: client, user: client, off: false }), say: text => { told.push(text) }, ledgers: { add: () => {} }, emit: () => {} })
+  for (const channel of ['whatsapp', 'email']) notices.postNotice(`${channel}:x`, { ...task, meta: { ...task.meta, channel, place: `${channel} chat` } }, 'Paused until 5 pm.', 'limit')
+  await new Promise(r => setTimeout(r, 5))
+  assert.deepEqual([told, posted], [['whatsapp chat: Paused until 5 pm.', 'email chat: Paused until 5 pm.'], []])
+})

@@ -12,8 +12,10 @@ type Options = {
   say: (text: string) => unknown; ledgers: Pick<Ledgers, 'add'>; emit: (key: string, kind: 'refusal', detail: string) => void
 }
 
+const noThread = (t: Task) => isOffSlack(t.meta.channel) && t.meta.channel !== 'mac'
+
 export function threadNotices(o: Options) {
-  const postNotice = (key: string, t: Task, text: string, kind: string, countsAs?: 'hub') => t.asOwner ? void o.say(ownerLines.followNote(t.meta.place, text)) : void postAsKage({ title: o.title, ...o.side() }, t.meta.channel, t.meta.thread_ts || undefined, text).then(
+  const postNotice = (key: string, t: Task, text: string, kind: string, countsAs?: 'hub') => t.asOwner ? void o.say(ownerLines.followNote(t.meta.place, text)) : noThread(t) ? void o.say(ownerLines.turnUnfinished(t.meta.place, text)) : void postAsKage({ title: o.title, ...o.side() }, t.meta.channel, t.meta.thread_ts || undefined, text).then(
     r => o.ledgers.add('posted', [t.meta.channel, r.ts, countsAs ?? r.by, key], `notice:${kind}`),
     e => { log(`could not post the ${kind} notice`, logKey(key), e?.data?.error ?? e); if (o.side().off || !isOffSlack(t.meta.channel)) void o.say(ownerLines.noticeRefused(t.meta.place, text)) })
   const sayInThread = (key: string, t: Task, text: string) => postNotice(key, t, text, 'blocked')
