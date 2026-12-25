@@ -263,7 +263,7 @@ const sdk = sdkLib ? sdkSessions({
   hub: () => d,
   tools: (key, send, approve, turn) => sessionTools({
     profile, google: google.api, title: Title, bot, user, owner: () => slack.ids.owner, botDm: () => slack.ids.botDm, dir: DIR, ledgers, send, memory: MEM, turn, cardOut: waCardsOut.send, cardPosted: upkeep.cardPosted, markHandled: upkeep.mark, slack: !off, appHolds: off ? () => true : appKeep.holds, appLater: off ? () => {} : appKeep.card,
-    schedules: { add: j => jobs.add(key, j, Date.now()), remove: id => jobs.remove(key, id), removeAnywhere: jobs.removeAnywhere, list: () => schedules.list(key), hookUrl: id => jobs.hookUrl(id), tune: (id, t) => schedules.tune(key, id, t, Date.now()), restore: id => jobs.swaps.restore(key, id, Date.now()), move: (id, to) => schedules.move(key, id, to, Date.now()), measures: kag.jobGoals }, ownerChannel: () => off ? undefined : config.owner?.channel,
+    schedules: { add: j => jobs.add(key, j, Date.now()), remove: id => jobs.remove(key, id), removeAnywhere: jobs.removeAnywhere, list: () => schedules.list(key), hookUrl: id => jobs.hookUrl(id), tune: (id, t) => schedules.tune(key, id, t, Date.now()), restore: id => jobs.swaps.restore(key, id, Date.now()), move: (id, to) => schedules.move(key, id, to, Date.now()), measures: kag.jobGoals }, ownerChannel: () => off ? undefined : config.owner?.channel, tellOwner: text => void owner.say(ownerLines.privateNote(turn().length ? whereOf(turn().at(-1)!) : placeOf(key), text)),
     afk: slack.afk?.command,
     follow: slack.follow, waChat: waChat(key),
     settings: { set: (key, value) => setKey(ENV_FILE, key, value) }, app: hands,

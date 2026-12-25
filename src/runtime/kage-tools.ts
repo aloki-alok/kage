@@ -130,7 +130,7 @@ type SessionOptions = {
   follow?: FollowDesk; waChat?: WaChatDesk
   turnSender?: () => Sender | undefined
   turn?: () => Task[]
-  ownerChannel?: () => string | undefined
+  ownerChannel?: () => string | undefined; tellOwner?: (text: string) => void
   kagelet?: string
   dreaming?: string
   dreamLessons?: (a: DreamSend) => string

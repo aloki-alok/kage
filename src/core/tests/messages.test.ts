@@ -28,6 +28,7 @@ const cases: [string, string][] = [
   [L.smsReplyBlocked('the contact', true), 'A text reply to the contact did not go out: they asked for no more texts.'],
   [L.smsReplyBlocked('the contact', false), 'A text reply to the contact did not go out: Kage does not know that number.'],
   [L.whatsappSendFailed('a WhatsApp chat', new Error('500')), 'A WhatsApp message to a WhatsApp chat did not go out (Error: 500). Send it yourself, or ask me again when WhatsApp is back.'],
+  [L.privateNote('the WhatsApp chat "Sam"', 'They paid 120.'), 'the WhatsApp chat "Sam": They paid 120.'],
   [L.whatsappTakenOver('a WhatsApp chat'), 'I now answer new messages in a WhatsApp chat as you, for an hour. To stop me, type in that chat yourself, or tag me there and say stop.'],
   [L.whatsappStandInFailed('a WhatsApp chat', new Error('claude exited 1')), 'I could not answer for you in a WhatsApp chat (Error: claude exited 1), so they wait for a reply. Write to them yourself.'],
   [L.nothingSent('email thread ab12', 'Friday works.', false), 'email thread ab12: I finished and sent nothing there. I wrote:\nFriday works.'],

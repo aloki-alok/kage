@@ -155,7 +155,11 @@ const ownerAsk = (a: ReplyArgs) => a.waiting_on?.trim() === 'owner' ? a.waiting?
 
 function keepPlainAsk(c: ToolContext, a: ReplyArgs, key: string): Result {
   const ask = ownerAsk(a)
-  if (!ask) return { text: IN_APP }
+  if (!ask) {
+    if (!c.o.tellOwner) return { isError: true, text: HUB_DOWN }
+    c.o.tellOwner(a.text)
+    return { text: IN_APP }
+  }
   if (!alreadyWaiting(c, key, ask) && !ownerMayBeAsked(c.ledger('waiting'), key, Date.now(), ask)) return { isError: true, text: ASKED_OWNER_ALREADY }
   if (!alreadyWaiting(c, key, ask)) c.append('waiting', withPull(withOptions(['open', key, c.links.get(key) ?? '', ask], offeredOptions(a)), a))
   return { text: IN_APP }

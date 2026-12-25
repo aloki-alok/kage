@@ -101,7 +101,7 @@ function setup(o: { tag?: { open: boolean }; noHook?: boolean; settings?: { set(
     afk: async c => { out.push(`afk ${JSON.stringify(c)}`); return 'AFK on' }, foreignAgents: o.foreignAgents,
     turn: () => turn, kagelet: o.kagelet, dreaming: o.dreaming, settings: o.settings, flagKnowledge: o.flagKnowledge, dreamLessons: o.dreamLessons, report: o.report, kageletMemory: { propose: (name: string, a: unknown, thread: string) => { out.push(`propose ${name} ${thread} ${JSON.stringify(a)}`); return 'proposed' }, decide: (d: unknown) => { out.push(`decide ${JSON.stringify(d)}`); return 'decided' }, open: () => 'open ones', notes: () => [] } as any, dbRead: o.dbRead, dbRoutes: o.dbRoutes && { routes: () => o.dbRoutes!.routes, teammateRoutes: () => o.dbRoutes!.teammateRoutes ?? [], maxRows: o.dbRoutes.maxRows }, approve: o.approve, trust: o.trust && { mode: () => o.trust!.mode, lines: () => o.trust!.lines }, browser: o.browser, meetbot: o.meetbot, screen: o.screen, event: (kind, detail) => { events.push(`${kind} ${detail}`) },
     phone: o.phone && { people: () => o.phone!.people, ownerJob: id => (o.phone!.ownerJobs ?? []).includes(id), dial: async (who, reason) => { routed.push(`dial ${who}: ${reason}`); return o.phone!.fail ?? '' } },
-    ...o.tag && { tagWaits: () => o.tag!.open && !out.some(l => l.startsWith('ghtag ')) }, follow: o.follow, waChat: o.waChat, issueLinks: o.issueLinks, appHolds: o.appHolds, appLater: o.appLater, ownerChannel: o.ownerChannel,
+    ...o.tag && { tagWaits: () => o.tag!.open && !out.some(l => l.startsWith('ghtag ')) }, follow: o.follow, waChat: o.waChat, issueLinks: o.issueLinks, appHolds: o.appHolds, appLater: o.appLater, ownerChannel: o.ownerChannel, tellOwner: text => { routed.push(`owner ${text}`) },
     markHandled: m => { routed.push(`handled ${m.thread} ${m.what}: ${m.why}`); return { text: 'Moved' } },
     onReport: r => { routed.push(`report ${JSON.stringify(r)}`) }, toManager: text => { routed.push(`manager ${text}`); return 'sent' },
     tellKagelet: (name, text, run, chat, need) => { routed.push(`tell ${name}${run ? ' now' : ''}: ${text}`); if (need) routed.push(`for need ${need}`); if (chat) routed.push(`asked from ${chat.channel}:${chat.thread_ts}`); return `told ${name}` }, message: (to, text) => { routed.push(`message ${to} ${text}`); return `sent to ${to}` },
@@ -156,6 +156,7 @@ describe("a session's Kage tools", () => {
     const noted = await app.call('reply', { channel: 'DBOT', thread_ts: '1797000000.000002', text: 'asking you', private: true })
     assert.equal(noted.text, 'shown in the Kage app')
     assert.equal(app.posts.length, 0)
+    assert.deepEqual(app.routed, ['owner asking you'])
     const slack = setup({ ownerChannel: () => 'slack' })
     slack.deliver(slack.task({ fromOwner: false }))
     await slack.call('reply', { channel: 'DBOT', thread_ts: '1797000000.000002', text: 'asking you', private: true })
@@ -3619,6 +3620,17 @@ describe('take_over_chat: the owner hands Kage the WhatsApp chat a task came fro
     slack.t.onTask(slack.task())
     assert.equal((await slack.call('take_over_chat', { channel: 'C1', thread_ts: '5.5' })).isError, true)
     assert.deepEqual([s.asked, own.asked, slack.asked], [[], [], []])
+  })
+  test('a scheduled run of the owner in that chat cannot, and neither can their task while someone else is in the turn', async () => {
+    const run = withChat()
+    run.deliver({ ...run.task({ ...at, fromOwner: true }), scheduled: true, job: 'j1' })
+    assert.equal((await run.call('take_over_chat', at)).isError, true)
+    const mixed = withChat()
+    mixed.deliver(mixed.task({ ...at, fromOwner: true }))
+    mixed.deliver(mixed.task({ ...at, fromOwner: false }))
+    mixed.t.onTask(mixed.task({ ...at, fromOwner: true }))
+    assert.equal((await mixed.call('take_over_chat', at)).isError, true)
+    assert.deepEqual([run.asked, mixed.asked], [[], []])
   })
   test('a session of another chat, a kagelet and a dream do not have the tool', () => {
     for (const s of [setup(), withChat({ kagelet: 'calls' }), withChat({ dreaming: 'calls' })]) assert.equal(s.t.tools.some(x => x.name === 'take_over_chat'), false)
