@@ -308,6 +308,7 @@ test('with no policy in the repo or the org, Kage approves nothing and tells no 
   const gh = fakeGithub({ orgPolicy: null }), { a, told } = setup(gh)
   await a.handle('pull_request', pushed)
   assert.deepEqual([gh.writes, told], [[], []])
+  assert.deepEqual(gh.reads.filter(p => /check-runs|status|activity|reviews/.test(p)), [], 'a repo Kage does not judge needs no other permission')
 })
 
 test('a broken policy file approves nothing and tells the owner once', async () => {

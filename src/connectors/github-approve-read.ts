@@ -95,8 +95,10 @@ export async function kageApprovals(call: GithubCall, repo: string, n: number, b
   return reviews.all.filter(r => r.user?.login === bot && r.state === 'APPROVED').map(r => ({ id: r.id, sha: r.commit_id }))
 }
 
-export async function readPull(call: GithubCall, repo: string, n: number, slug: string) {
-  const pull = await call('GET', `/repos/${repo}/pulls/${n}`) as Pull
+export const pullOf = async (call: GithubCall, repo: string, n: number) => await call('GET', `/repos/${repo}/pulls/${n}`) as Pull
+
+export async function readPull(call: GithubCall, repo: string, pull: Pull, slug: string) {
+  const n = pull.number
   const sha = pull.head.sha
   const [required, files, checks, approvals, pushes] = await Promise.all([
     requiredChecks(call, repo, pull.base.ref),

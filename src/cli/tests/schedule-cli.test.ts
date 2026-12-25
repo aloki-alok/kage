@@ -44,14 +44,14 @@ function world(t: { after: (f: () => void) => void }, answer: (m: Record<string,
 test('kage schedule add sends the job to the hub: a clock job in a thread, a probe, a channel watch, a webhook, and the DM by default', async t => {
   const w = world(t)
   await w.listening()
-  const clock = await w.kage(['add', '--thread', 'C0TEST1:5.5', '--cron', '0 9 * * 1-5', '--prompt', 'post the standup'])
+  const clock = await w.kage(['add', '--thread', 'C0TEST1:5.5', '--cron', '0 9 * * 1-5', '--until', '2030-01-31', '--prompt', 'post the standup'])
   assert.equal(clock.status, 0, clock.stderr)
   assert.match(clock.stdout, /ab12cd34 set/)
   await w.kage(['add', '--cron', '*/5 * * * *', '--probe', 'gh pr list', '--ignore', '^#', '--ignore', 'ago$', '--reads', 'notes.md', '--once', '--prompt', '-'], 'say what changed\n')
   await w.kage(['add', '--channel', 'C0TEST2', '--match', 'deploy', '--no-bots', '--prompt', 'check the deploy', '--model', 'haiku'])
   await w.kage(['add', '--hook', '--prompt', 'triage the alert', '--needs', 'mcp__linear__create_issue'])
   assert.deepEqual(w.asked, [
-    { action: 'add', key: 'C0TEST1:5.5', spec: { cron: '0 9 * * 1-5', prompt: 'post the standup' } },
+    { action: 'add', key: 'C0TEST1:5.5', spec: { cron: '0 9 * * 1-5', prompt: 'post the standup', until: '2030-01-31' } },
     { action: 'add', key: 'dm', spec: { cron: '*/5 * * * *', prompt: 'say what changed', recurring: false, probe: { command: 'gh pr list', ignore: ['^#', 'ago$'], reads: ['notes.md'] } } },
     { action: 'add', key: 'dm', spec: { on_channel: { channel: 'C0TEST2', match: 'deploy', bots: false }, prompt: 'check the deploy', model: 'haiku' } },
     { action: 'add', key: 'dm', spec: { hook: true, prompt: 'triage the alert', needs: ['mcp__linear__create_issue'] } },

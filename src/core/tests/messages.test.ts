@@ -51,6 +51,7 @@ const cases: [string, string][] = [
   [L.turnQuiet('#ops', '30 minutes', true), '#ops: no progress for 30 minutes, so a run there may be stuck. I said so in its thread. To end it, tag me there with `stop now`.'],
   [L.turnQuiet('#ops', '2 hours', false), '#ops: no progress for 2 hours, so a run there may be stuck. To stop it, run `kage top`, pick it and press x.'],
   [L.onceCut('ab12', '#a'), 'The one-time job ab12 in #a was cut off, so it may not have finished. Look there, and set it again if you still need it.'],
+  [L.runLost('ab12', '#a'), 'Job ab12 in #a missed a run: Claude could not be reached for 12 hours. It runs again at its next time.'],
   [L.turnUnfinished('#a', 'I did not finish this.'), '#a: I did not finish this.'],
   [L.limitLost(['#a']), 'After the usage limit, 1 held message could not be resumed: #a. Ask again in its thread.'],
   [L.limitLost(['#a', '#b']), 'After the usage limit, 2 held messages could not be resumed: #a, #b. Ask again in their threads.'],

@@ -23,6 +23,7 @@ export function cutLine(why: Cut, replied: boolean, cause?: RunnerCause): string
   const lead = replied ? 'The reply above may be incomplete' : 'I did not finish this'
   if (why !== 'failed') return `${lead}: ${WHAT_ENDED[why]}. ${CHECK}`
   if (cause === 'signed-out') return `${lead}: Claude Code is signed out. Sign in to Claude on the computer Kage runs on (run claude, then /login), then ${replied ? 'ask me to check what already ran' : 'send it again'}.`
+  if (cause === 'token-refused') return `${lead}: Claude refused Kage's own Claude token. On the computer Kage runs on, run claude setup-token, then kage login, then ${replied ? 'ask me to check what already ran' : 'send it again'}.`
   if (cause === 'account' || cause === 'model') return `${lead}. ${replied ? `${RUNNER_FIXES[cause].replace(/, then send.*|\. The next.*/, '.')} ${CHECK}` : RUNNER_FIXES[cause]}`
   return `${lead}: the run ended with an error. ${replied ? CHECK : 'Send it again. If it fails again, run kage doctor on the computer Kage runs on.'}`
 }

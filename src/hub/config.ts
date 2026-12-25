@@ -42,6 +42,8 @@ export function load() {
   }
 }
 
+export const slackReached = () => fetch(`${SLACK_API}/api.test`, { signal: AbortSignal.timeout(5_000) }).then(r => r.status < 500, () => false)
+
 export function connectorSetupRows(envFile: string, loaded: { config: Config; secrets: Secrets }, trouble: Parameters<typeof connectorStates>[0]['trouble'] = {}, facts: Parameters<typeof liveStates>[1]['facts'] = {}) {
   let settings = loaded
   try { settings = readSettings(envFile) } catch (error) {

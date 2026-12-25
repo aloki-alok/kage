@@ -50,7 +50,7 @@ Run|stats|[days] [--json]|Spend and tokens per day, per connector, per kind of t
 Run|release|[--dry-run]|Tag the next version on main, publish its notes and move the stable tag that installs follow (repo admin only). --dry-run prints the version and notes and changes nothing|kage release --dry-run
 Run|dream|undo|Put the memory back to how it was before the last weekly dream|kage dream undo
 Watch|schedule list|[--json]|Every schedule and reply watch, in every thread, paused ones too|kage schedule list
-Watch|schedule add|--cron, --channel or --hook, --prompt, [--thread] [--probe] [--once]|Make a job with no model turn: a clock job, a probe, a channel watch or a webhook, in a thread (the DM with Kage by default)|kage schedule add --cron "0 9 * * 1-5" --prompt "post the standup"
+Watch|schedule add|--cron, --channel or --hook, --prompt, [--thread] [--probe] [--once] [--until]|Make a job with no model turn: a clock job, a probe, a channel watch or a webhook, in a thread (the DM with Kage by default)|kage schedule add --cron "0 9 * * 1-5" --prompt "post the standup"
 Watch|schedule view|<id>|One job in full, with its last 10 runs|kage schedule view ab12cd34
 Watch|schedule rm|<id>|Remove a job|kage schedule rm ab12cd34
 Watch|schedule pause|<id>|Stop a job running and keep it, with its state|kage schedule pause ab12cd34

@@ -9,7 +9,7 @@ import { openStore } from '../store.ts'
 
 type Wake = Parameters<typeof probeJobs>[0]['wake']
 
-function setup(wake: Wake, id = 'p1', command?: string) {
+function setup(wake: Wake, id = 'p1', command?: string, offline = () => false) {
   const dir = mkdtempSync(join(tmpdir(), 'kage-pwake-'))
   const data = join(dir, 'data.txt'), script = join(dir, 'probe.sh')
   writeFileSync(data, 'one\n'); writeFileSync(script, `cat ${data}\n`)
@@ -20,7 +20,7 @@ function setup(wake: Wake, id = 'p1', command?: string) {
   store.addSchedule(s)
   store.setJobState(id, { fails: 0, fp: 'before' })
   const events: string[] = [], dms: string[] = []
-  const jobs = probeJobs({ store, settings: () => ({ failPing: 1 }), event: e => { events.push(e.detail) }, ping: async () => true, owner: t => { dms.push(t) }, wake, stateDir: join(dir, 'state') })
+  const jobs = probeJobs({ store, settings: () => ({ failPing: 1 }), event: e => { events.push(e.detail) }, ping: async () => true, owner: t => { dms.push(t) }, wake, offline, stateDir: join(dir, 'state') })
   const run = async () => { jobs.start(s, 0); await jobs.settled() }
   return { dir, store, events, dms, jobs, run, s }
 }
@@ -31,6 +31,16 @@ test('a wake that throws is logged as an error, keeps the old state, and tells n
   assert.ok(t.events.some(e => e.startsWith('wake ') && /reason=error/.test(e)), t.events.join('\n'))
   assert.equal(t.store.jobState('p1').fp, 'before')
   assert.deepEqual(t.dms, [])
+})
+
+test('a probe that fails while Kage is offline does not count, and one that fails after that does', async () => {
+  let offline = true
+  const t = setup(() => 'sent', 'p1', 'exit 3', () => offline)
+  await t.run()
+  assert.deepEqual(t.store.jobState('p1'), { fails: 0, fp: 'before' })
+  offline = false
+  await t.run()
+  assert.equal(t.store.jobState('p1').fails, 1)
 })
 
 test('a busy lane holds the wake: no blocked count, no note to the owner, and the old state stays', async () => {

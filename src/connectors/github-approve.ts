@@ -4,7 +4,7 @@ import type { ApprovePolicy } from '../core/github-policy.ts'
 import { ownerLines } from '../core/messages.ts'
 import { log } from '../runtime/log.ts'
 import { GithubRefused, type GithubCall } from './github-app.ts'
-import { kageApprovals, loadPolicy, pages, readPull, type OwnRun } from './github-approve-read.ts'
+import { kageApprovals, loadPolicy, pages, pullOf, readPull, type OwnRun } from './github-approve-read.ts'
 
 type Seen = Record<string, string>
 type Options = {
@@ -94,11 +94,11 @@ async function merge(ctx: Ctx, call: GithubCall, repo: string, n: number, sha: s
 }
 
 async function checkOne(ctx: Ctx, installation: number, call: GithubCall, repo: string, n: number, mayApprove = true) {
-  const read = await readPull(call, repo, n, ctx.o.slug)
-  const { facts: f } = read, sha = f.sha.slice(0, 7)
-  if (read.moved) return void log(`github approve ${repo}#${n}@${sha}: skip (a newer commit landed while Kage read this one)`)
-  const loaded = await loadPolicy(call, repo, f.base, ctx.o.policyRepo)
+  const pull = await pullOf(call, repo, n), sha = pull.head.sha.slice(0, 7)
+  const loaded = await loadPolicy(call, repo, pull.base.ref, ctx.o.policyRepo)
   if (!loaded) return void log(`github approve ${repo}#${n}@${sha}: skip (no policy file)`)
+  const read = await readPull(call, repo, pull, ctx.o.slug), f = read.facts
+  if (read.moved) return void log(`github approve ${repo}#${n}@${sha}: skip (a newer commit landed while Kage read this one)`)
   ctx.policyChanged(installation, `${loaded.source}@${f.base}`, loaded.text)
   if ('error' in loaded.policy) { log(`github approve: bad policy, ${loaded.policy.error}`); return ctx.tell(loaded.policy.error, ownerLines.githubBadPolicy(loaded.policy.error)) }
   const x = approvalVerdict(loaded.policy, f)

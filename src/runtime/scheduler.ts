@@ -37,6 +37,7 @@ type Options = {
   activeKagelet?: (name: string) => boolean
   board?: (s: Schedule) => string | undefined
   held?: (now: number) => boolean
+  offline?: () => boolean
   tripwires?: () => TripwireSettings
   event?: (e: { kind: 'tripwire'; who: string; trace: string; detail: string }) => void
   ping?: (s: Schedule, text: string) => Promise<boolean>
@@ -185,7 +186,12 @@ function deliverApp(k: Clock, s: Schedule, now: number, content: string) {
 
 function fireOne(k: Clock, s: Schedule, now: number, l: Late | undefined, staggerSeconds: number) {
   const { o, store } = k
-  if (s.trigger?.kind === 'probe' && tripwireCfg(o.tripwires?.() ?? {}).on) { store.fired(s.id, now); k.probes.start(s, now); return }
+  if (s.trigger?.kind === 'probe' && tripwireCfg(o.tripwires?.() ?? {}).on) {
+    if (l && now < k.nextLate) return
+    if (l) k.nextLate = now + staggerSeconds * 1000
+    store.fired(s.id, now); k.probes.start(s, now)
+    return
+  }
   const r = o.held?.(now) ? 'blocked' : o.ready(laneOf(s))
   if (r === 'blocked') { k.dueSince.delete(s.id); return }
   if (s.appReply) {
@@ -234,7 +240,7 @@ function clockOf(o: Options): Clock {
     dueSince: new Map(), heardFor: new Map(), burst: new Map(), retrying: new Set(), woken: new Map(), reading: new Map(), wakeSince: new Map(), nextLate: -Infinity,
   } as Omit<Clock, 'probes'> as Clock
   k.probes = probeJobs({
-    store, stateDir: o.jobStateDir, settings: () => o.tripwires?.() ?? {}, event: e => o.event?.(e), ping: async (s, text) => await o.ping?.(s, text) ?? false, owner: t => o.owner?.(t),
+    store, offline: () => o.offline?.() ?? false, stateDir: o.jobStateDir, settings: () => o.tripwires?.() ?? {}, event: e => o.event?.(e), ping: async (s, text) => await o.ping?.(s, text) ?? false, owner: t => o.owner?.(t),
     wake: (s, text, now) => probeWake(k, s, text, now),
   })
   return k

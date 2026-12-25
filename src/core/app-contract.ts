@@ -11,6 +11,7 @@ export { validName } from './gate.ts'
 export { MAIN_CHAT, isSlackThreadKey } from './conversations.ts'
 export const APP_PORT = 8798
 export const APP_STREAMED = ['threads', 'waiting', 'jobs', 'connectors'] as const
+export const MAX_ATTACHMENTS = 20
 const APP_QUESTIONS = ['board', 'health', 'spend', ...APP_STREAMED] as const
 export type AppQuestion = (typeof APP_QUESTIONS)[number]
 const APP_ACTIONS = ['tell', 'discuss', 'end', 'start', 'verdict', 'kagelet', 'job', 'thread', 'settings-save', 'profile', 'away', 'connect', 'disconnect', 'whatsapp-link', 'inbox', 'connector-key', 'option-set', 'permission-remove'] as const
@@ -137,7 +138,7 @@ export function actionFields(action: AppAction, body: unknown): Record<string, s
       if (sendId !== undefined && !(typeof sendId === 'string' && SEND_ID.test(sendId))) return undefined
       const said = { key, text, ...(sendId !== undefined && { sendId }) }
       if (refs === undefined) return said
-      if (!Array.isArray(refs) || refs.length > 10 || refs.some(r => typeof r !== 'string' || !SAVED_REF.test(r))) return undefined
+      if (!Array.isArray(refs) || refs.length > MAX_ATTACHMENTS || refs.some(r => typeof r !== 'string' || !SAVED_REF.test(r))) return undefined
       return { ...said, ...(refs.length && { files: (refs as string[]).join(',') }) }
     }
     case 'end': return typeof key === 'string' && (cut === undefined || typeof cut === 'boolean') ? { key, cut: cut === true } : undefined

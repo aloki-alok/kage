@@ -1,3 +1,4 @@
+import { MAX_ATTACHMENTS } from '../../core/app-contract.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtempSync } from 'node:fs'
@@ -252,4 +253,10 @@ test('only a connected session acts as one: a holder or a socket with no hello g
   code.say({ type: 'callcode', ownerKey: KEY })
   await until(() => code.got.length > 0)
   assert.deepEqual(JSON.parse(code.got[0]!), { type: 'callcode', refused: 'voice is off' })
+})
+
+test('every file on a message reaches the chat, up to the most a person can attach', async t => {
+  const files = Array.from({ length: MAX_ATTACHMENTS }, (_, i) => `saved/${i}.png`), got: string[][] = []
+  await askHub(t, 'tell', { tell: (_key, _text, _where, saved) => { got.push(saved ?? []); return { ok: true } } }, { ownerKey: KEY, key: 'dm', text: 'look', files: files.join(',') })
+  assert.deepEqual(got, [files])
 })

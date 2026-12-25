@@ -14,17 +14,18 @@ const settle = async () => { for (let i = 0; i < 30; i++) await new Promise(r =>
 const dirs: string[] = []
 afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }) })
 
-function mailbox(o: { messages?: string[]; threads?: Record<string, unknown> } = {}) {
+function mailbox(o: { messages?: string[]; received?: number; s3Fails?: number; threads?: Record<string, unknown> } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'kage-mail-'))
   dirs.push(dir)
   const fetched: string[] = [], deleted: string[] = [], taken: string[] = [], sent: string[] = [], delivered: unknown[] = []
   const waiting = [...(o.messages ?? [])]
-  mock.method(SQSClient.prototype, 'send', async (cmd: { constructor: { name: string }; input: { ReceiptHandle?: string } }) => {
+  let s3Fails = o.s3Fails ?? 0
+  mock.method(SQSClient.prototype, 'send', async (cmd: { constructor: { name: string }; input: { ReceiptHandle?: string; MessageSystemAttributeNames?: string[] } }) => {
     if (cmd.constructor.name === 'DeleteMessageCommand') { deleted.push(cmd.input.ReceiptHandle!); return {} }
     const next = waiting.shift()
-    return next === undefined ? parked : { Messages: [{ Body: next, ReceiptHandle: `r${deleted.length + 1}` }] }
+    return next === undefined ? parked : { Messages: [{ Body: next, ReceiptHandle: `r${deleted.length + 1}`, ...cmd.input.MessageSystemAttributeNames?.includes('ApproximateReceiveCount') && { Attributes: { ApproximateReceiveCount: String(o.received ?? 1) } } }] }
   })
-  mock.method(S3Client.prototype, 'send', async (cmd: { input: { Key: string } }) => (fetched.push(cmd.input.Key), { Body: { transformToByteArray: async () => Buffer.from(cmd.input.Key) } }))
+  mock.method(S3Client.prototype, 'send', async (cmd: { input: { Key: string } }) => { if (s3Fails-- > 0) throw new Error('S3 timed out'); fetched.push(cmd.input.Key); return { Body: { transformToByteArray: async () => Buffer.from(cmd.input.Key) } } })
   mock.method(SESv2Client.prototype, 'send', async (cmd: { input: { Content: { Raw: { Data: Uint8Array } } } }) => { sent.push(Buffer.from(cmd.input.Content.Raw.Data).toString('utf8')); return {} })
   const seen = new Set<string>()
   const email = connectEmail({
@@ -40,7 +41,21 @@ function mailbox(o: { messages?: string[]; threads?: Record<string, unknown> } =
 const received = (raw: string) => JSON.stringify({ notificationType: 'Received', mail: { messageId: 'ses-1' }, receipt: { action: { bucketName: 'b', objectKey: raw } } })
 const unsigned = `From: ${OWNER}\r\nTo: ${SELF}\r\nSubject: Hi\r\nMessage-ID: <m1@example.com>\r\n\r\nplease look\r\n`
 
-test('an unsigned mail is recorded once and dropped, and every queue message is deleted, even one that fails', async () => {
+test('a mail that could not be read stays in the queue and is read on the next try', async () => {
+  const m = mailbox({ messages: [received(unsigned), received(unsigned)], s3Fails: 1 })
+  await settle()
+  await new Promise(r => setTimeout(r, 200))
+  assert.deepEqual(m.taken, ['mail:<m1@example.com>'])
+  assert.deepEqual(m.deleted, ['r1'], 'only the try that read it deletes it')
+})
+
+test('a mail that never reads is given up after many tries, so it cannot block the queue', async () => {
+  const m = mailbox({ messages: [received(unsigned)], s3Fails: 1, received: 50 })
+  await settle()
+  assert.deepEqual(m.deleted, ['r1'])
+})
+
+test('an unsigned mail is recorded once and dropped, and every queue message is deleted, even one that is not a mail', async () => {
   const m = mailbox({ messages: [received(unsigned), received(unsigned), JSON.stringify({ notificationType: 'Bounce' }), 'not json'] })
   await settle()
   await new Promise(r => setTimeout(r, 200))
