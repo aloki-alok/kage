@@ -32,13 +32,13 @@ const lower = (a: string) => a.trim().toLowerCase()
 const domainOf = (a: string) => lower(a).split('@')[1] ?? ''
 
 export const mailWords = (m: InboundMail) => `the email ${m.subject.trim() ? `"${shortPlain(m.subject, 100)}"` : 'with no subject'} from ${shortPlain(m.from, 100)}`
-export const mailName = (m: InboundMail) => `${quotedLine(m.from).slice(0, 100)}, "${quotedLine(m.subject).slice(0, 100)}"`
+export const mailName = (m: InboundMail) => `${shortPlain(quotedLine(m.from), 100)}, "${shortPlain(quotedLine(m.subject), 100)}"`
 
 const OLDER_TEXT_STARTS = [
   /^On [^\n]*(\n[^\n]*)?wrote:\s*$/m,
   /^[ \t]*-{2,}[ \t]*(Original|Forwarded) message[ \t]*-{2,}\s*$/im,
   /^[ \t]*Begin forwarded message:\s*$/im,
-  /^[ \t]*\*?From:\*?[^\n]*\n\s*\*?(Sent|Date):\*?[^\n]*\n\s*\*?To:/im,
+  /^[ \t]*\*?From:\*?[^\n]*\n\s*\*?(Sent|Date):\*?[^\n]*\n(?:[^\n]*\n){0,30}?\s*\*?Subject:/im,
 ]
 const isQuoted = (line: string) => /^\s*>/.test(line)
 

@@ -333,6 +333,8 @@ Email is on when `connectors.email.address`, `connectors.email.queue` and `conne
 | `connectors.email.region` | `us-west-1` | Their region. |
 | `connectors.email.on` | on | `false` is the kill switch. |
 
+If a listed person writes to Kage alone and leaves out its name, Kage does nothing and tells you privately, with the sender and the subject. A mail with other people on it stays silent.
+
 ## Voice and calls
 
 | Setting | Default | Effect |
