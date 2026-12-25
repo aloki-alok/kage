@@ -54,9 +54,14 @@ export function parseKagelet(name: string, text: string): Kagelet | { error: str
 
 const isPaused = (v = '') => !['', 'no', 'false'].includes(v.toLowerCase())
 
+export function canAlwaysAllow(command: string): boolean {
+  const rule = command.trim()
+  return !/[\r\n*'"\\]/.test(rule) && !badRule(rule) && allowedBy([rule], rule) === rule
+}
+
 export function addAllow(text: string, command: string): string | undefined {
   const rule = command.trim()
-  if (/[\r\n*'"\\]/.test(rule) || badRule(rule) || allowedBy([rule], rule) !== rule) return undefined
+  if (!canAlwaysAllow(rule)) return undefined
   const m = /^(---\r?\n)([\s\S]*?\r?\n)(---)/.exec(text)
   if (!m) return undefined
   if (m[2]!.split(/\r?\n/).some(l => l.trim() === `allow: ${rule}`)) return text
