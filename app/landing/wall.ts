@@ -27,7 +27,6 @@ function program(gl: WebGL2RenderingContext) {
 const blend = (a: Rgb, b: Rgb, k: number): Rgb => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
 const ease = (k: number) => 1 - (1 - k) ** 3;
 
-const LEAN = 0.28;
 const spotOf = (sky: Sky) => (innerHeight > innerWidth && sky.tall) || sky.at;
 
 export class Wall {
@@ -101,8 +100,7 @@ export class Wall {
     const rising = now - this.born < RISE_MS, at = spotOf(this.to);
     const wide = Math.max(0, document.documentElement.scrollHeight - innerHeight);
     const sweep = wide ? Math.sin(scrollY / innerHeight * 1.6) * 0.1 : 0;
-    const rest = { x: at.x + sweep, y: at.y }, lean = this.pointer && !rising ? LEAN : 0, to = this.pointer ?? rest;
-    const aim = { x: rest.x + (to.x - rest.x) * lean, y: rest.y + (to.y - rest.y) * lean };
+    const rest = { x: at.x + sweep, y: at.y }, aim = this.pointer && !rising ? this.pointer : rest;
     const response = rising ? 1.9 : this.pointer ? 1.2 : 1.6;
     pull(this.x, aim.x, seconds, response);
     pull(this.y, aim.y, seconds, response);

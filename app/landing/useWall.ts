@@ -22,7 +22,7 @@ export function useWall() {
     wall.current = made;
     const see = () => setSky(skyInView());
     const fit = () => { made?.fit(); see(); };
-    const point = (event: PointerEvent) => { if (event.pointerType === 'mouse') made?.point({ x: event.clientX / innerWidth, y: event.clientY / innerHeight }); };
+    const point = (event: PointerEvent) => { if (event.pointerType === 'mouse') made?.point({ x: event.clientX / canvas.current!.clientWidth, y: event.clientY / canvas.current!.clientHeight }); };
     const leave = () => made?.point(undefined);
     const look = new MutationObserver(() => made?.look());
     look.observe(document.body, { childList: true, subtree: true });
