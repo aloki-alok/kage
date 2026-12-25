@@ -11,7 +11,7 @@ import { MAIN_CHAT, isSlackThreadKey, type AppCard, type ChatEntry } from '../..
 import { act, chatItems, type Note } from '../hub-client/chat.ts';
 import { outbox } from './app-outbox.ts';
 import { stillPending } from './outbox.ts';
-import { chatKeyOf, nothingListed, waitsOf, type SideRow, type Sidebar } from '../hub-client/sidebar.ts';
+import { chatKeyOf, nothingListed, type SideRow, type Sidebar } from '../hub-client/sidebar.ts';
 import { Body, PROBLEMS, TroubleNotes } from './ChatBody.tsx';
 import { Waits } from './WaitCards.tsx';
 import { useWaits } from './useWaits.ts';
@@ -162,7 +162,7 @@ export function ChatScreen({ list, side, manage, row, sidebar, asks, cards, note
         <Composer onTalk={onTalk && (() => onTalk(key, heading(row, name).title))} value={draft} onChange={write} onSend={() => void tell()} onStop={stop} attach={attach} working={working} busy={sending} hint={!offline && isSlackThreadKey(key) ? 'Only you see this chat. Enter sends.' : undefined} placeholder={waits.questions.length && !pending ? `Answer ${name}` : row.kind === 'main' ? `Message ${name}` : isSlackThreadKey(key) ? `Reply privately to ${name}` : `Reply to ${name}`} offline={offline} focusOn={key} offer={offered} />
       </>}
     >
-      <Body state={state} mark={found.mark} items={items} working={working} pending={pending} open={openWork} onOpen={toggleWork} before={trouble} onContinue={detail => fill(detail ? `Please continue. The last step failed: ${detail}` : 'Please continue from where you stopped.')} after={[waitsNode, ...(phone && row.kind === 'main' ? [<AwaySummary key="away" sidebar={sidebar} decisions={waitsOf(sidebar, asks, cards).length} seen={readSeen} onSelect={onOpen} />] : [])]} names={id => names[id]} waiting={waits.mine.length} seenAt={seenAt} seenKey={key} seenFloor={row.at ?? 0} runLabel={runLabel} who={name} quiet={quietLine({ loaded: Boolean(state.log), items: items.length, cards: waits.stack, sending: sending || Boolean(pending), text: quiet })} />
+      <Body state={state} mark={found.mark} items={items} working={working} pending={pending} open={openWork} onOpen={toggleWork} before={trouble} onContinue={detail => fill(detail ? `Please continue. The last step failed: ${detail}` : 'Please continue from where you stopped.')} after={[waitsNode, ...(phone && row.kind === 'main' ? [<AwaySummary key="away" sidebar={sidebar} decisions={0} seen={readSeen} onSelect={onOpen} />] : [])]} names={id => names[id]} waiting={waits.mine.length} seenAt={seenAt} seenKey={key} seenFloor={row.at ?? 0} runLabel={runLabel} who={name} quiet={quietLine({ loaded: Boolean(state.log), items: items.length, cards: waits.stack, sending: sending || Boolean(pending), text: quiet })} />
       <Sheet open={detailsOpen} onOpenChange={setDetailsOpen} title={title} description={detailsTitle(row)}><DetailsBody row={{ ...row, key }} entries={entries} whole={state.log ? state.log.from === 0 : undefined} cards={cards} sidebar={sidebar} needs={asks} onOpen={to => { setDetailsOpen(false); onOpen(to); }} /></Sheet>
     </Shell>
   );
