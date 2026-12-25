@@ -167,8 +167,7 @@ const KEY_INSIDE = /(^|[/{,])\.(ssh|aws|gnupg)(\/|$)/i
 const NO_SECRET = /(^|\/)(config|known_hosts|[^/]+\.pub)$|\/config\.d\//i
 const SESSION_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
 const WILD = /[*?[{]/
-const WITH_KEY = /((?:^|[;&|(\n])\s*(?:\w+=\S*\s+)*|GIT_SSH_COMMAND=['"]?)((?:ssh|scp|sftp|ssh-add)\b[^|;&\n]*?)\s-i\s*(?:"[^"]*"|'[^']*'|[^\s'"]+)/g
-const COMMIT_WORDS = /(\bgit\s+commit\b[^|;&\n]*?\s-\w*m\s*)(?:"[^"$`]*"|'[^']*')/g
+const WITH_KEY = /((?:^|[;&|\n])\s*(?:\w+=[^\s$`(]*\s+)*|GIT_SSH_COMMAND=['"]?)((?:ssh|scp|sftp|ssh-add)\b[^|;&\n$`()<>]*?)\s-i\s*(?:"[^"$`]*"|'[^']*'|[^\s'"$`()<>;&|]+)/g
 export type Own = { folders?: readonly string[]; session?: string; past?: readonly string[] }
 type Place = Own & { filesDir: string; home?: string; cwd?: string }
 
@@ -200,7 +199,7 @@ function isPrivate(full: string, home: string, o: Place, writes: boolean): boole
   return chats ? othersChat(chats, o) : full.toLowerCase() === join(home, '.claude').toLowerCase()
 }
 
-const wordsIn = (command: string) => [...new Set(command.replace(WITH_KEY, '$1$2').replace(COMMIT_WORDS, '$1').split(/[\s'"=:;&|<>()@,`]+/).map(w => w.replace(/^-\w(?=\/)/, '')))].filter(Boolean)
+const wordsIn = (command: string) => [...new Set(command.replace(WITH_KEY, '$1$2').split(/[\s'"=:;&|<>()@`]+|,(?![^{}\s]*\})/).map(w => w.replace(/^-\w(?=\/)/, '')))].filter(Boolean)
 
 export function privateReadRefusal(tool: string, input: Record<string, unknown>, sender: string | undefined, o: Place): string | undefined {
   if (sender === 'owner' || !CONFIG_TOOLS.has(tool)) return undefined

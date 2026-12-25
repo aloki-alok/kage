@@ -1746,6 +1746,12 @@ describe('Kage sessions on the Agent SDK', () => {
     const read = async (file_path: string) => (await t.sdk.runs[0]!.options.hooks.PreToolUse[0].hooks[0]({ hook_event_name: 'PreToolUse', tool_name: 'Read', tool_input: { file_path } }, undefined, { signal: signal() })).hookSpecificOutput?.permissionDecision
     assert.equal(await read('/cfg/files/C1_5.5/a.pdf'), undefined)
     assert.equal(await read('/cfg/files/D9_1.1/a.pdf'), 'deny')
+    const old = '0a1b2c3d-1111-4111-8111-000000000002', chat = `${process.env.HOME}/.claude/projects/-x/${old}.jsonl`
+    assert.equal(await read(chat), 'deny')
+    t.d.task('C1:5.5', { ...t.task({ fromOwner: false }), past: old, meta: { channel: 'D7', thread_ts: '7.7', place: 'x', permalink: '' } }, 1)
+    await tick()
+    assert.equal(await read(chat), undefined)
+    assert.equal(await read('/cfg/files/D7_7.7/a.pdf'), undefined)
     const walls = t.sdk.runs[0]!.options.settings.sandbox?.filesystem
     if (walls) assert.ok(walls.denyRead.includes('/cfg/files') && walls.allowRead.includes('/cfg/files/C1_5.5'))
   })
