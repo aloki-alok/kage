@@ -1,6 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { stepTime, transcriptLine, transcriptSteps } from '../transcript.ts'
+import { chatText } from '../dream.ts'
+import { ownerText } from '../owner-words.ts'
+import { stepTime, transcriptLine, transcriptSteps, userLineWith } from '../transcript.ts'
 
 const line = (o: object) => JSON.stringify(o)
 const assistant = (...content: object[]) => line({ type: 'assistant', message: { content } })
@@ -39,4 +41,16 @@ test('transcriptSteps gives each step its kind and text, so the label can hold s
   assert.deepEqual(transcriptSteps(assistant({ type: 'tool_use', name: 'mcp__claude_ai_Slack__slack_read_thread', input: { channel_id: 'C1' } })), [{ kind: 'slack read thread', text: '' }])
   assert.deepEqual(transcriptSteps(assistant({ type: 'tool_use', name: 'Read', input: { file_path: '/a/b.ts' } })), [{ kind: 'Read', text: '/a/b.ts' }])
   assert.deepEqual(transcriptSteps('not json'), [])
+})
+
+test('a message sent while a session works counts as a user line everywhere, and a note from another agent never does', () => {
+  const queued = (more: object) => JSON.stringify({ type: 'attachment', timestamp: '2026-11-29T10:00:00.000Z', attachment: { type: 'queued_command', commandMode: 'prompt', prompt: 'Task from the owner: please never squash the commits', ...more } })
+  assert.equal(userLineWith(queued({}), 'never squash'), true)
+  assert.deepEqual(transcriptSteps(queued({})), [{ kind: 'input', text: 'Task from the owner: please never squash the commits' }])
+  assert.match(chatText([queued({})]), /never squash/)
+  assert.match(ownerText([queued({})]), /never squash/)
+  for (const other of [{ isMeta: true }, { commandMode: 'task-notification' }]) {
+    assert.equal(userLineWith(queued(other), 'never squash'), false)
+    assert.deepEqual([transcriptSteps(queued(other)), chatText([queued(other)]), ownerText([queued(other)])], [[], '', ''])
+  }
 })

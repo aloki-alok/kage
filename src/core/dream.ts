@@ -1,3 +1,4 @@
+import { userContent, type SaidLine } from './transcript.ts'
 import { isJobLane } from './conversations.ts'
 import { meets, type Objective } from './objective.ts'
 import { quotedLine } from './text.ts'
@@ -143,10 +144,9 @@ export function checkDream(lessons: DreamLesson[], chats: Record<string, string>
 export function chatText(lines: string[]): string {
   const out: string[] = []
   for (const raw of lines) {
-    let r: { type?: string; message?: { content?: unknown } }
+    let r: SaidLine
     try { r = JSON.parse(raw) } catch { continue }
-    const c = r.message?.content
-    if (r.type !== 'user') continue
+    const c = userContent(r)
     if (typeof c === 'string') { out.push(c); continue }
     if (!Array.isArray(c)) continue
     for (const b of c as { type?: string; text?: string }[]) if (b.type === 'text' && b.text) out.push(b.text)
