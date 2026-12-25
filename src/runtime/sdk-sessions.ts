@@ -82,7 +82,7 @@ export type SdkOptions = {
   live?: ReturnType<typeof liveApprovals>
   keys?: { sock: string; issue: (key: string, ownerSession: boolean) => string | undefined; drop: (key: string) => void }
   restartMs?: number
-  lean?: () => Lean | undefined
+  lean?: (ownFacts?: boolean) => Lean | undefined
 }
 export type Hub = { o: SdkOptions; sessions: Map<string, Session>; picks: Map<string, Pick>; spent: Map<string, Record<string, number>> }
 
@@ -121,7 +121,8 @@ function queryOptions(h: Hub, key: string, s: Session, full: boolean, resumed: b
   const compactWindow = compactAt !== '0' && !env.CLAUDE_CODE_AUTO_COMPACT_WINDOW && { CLAUDE_CODE_AUTO_COMPACT_WINDOW: compactAt }
   const budget = o.budgetOf?.(key)
   const grant = o.grantOf?.(key)
-  const owners = !full && !s.connectors ? o.lean?.() : undefined
+  const ownFacts = o.ownFactsOnly(key)
+  const owners = ownFacts || (!full && !s.connectors) ? o.lean?.(ownFacts) : undefined
   const walled = protectConfig(o.envFile, o.codeDir, undefined, shellGrant(grant) ? 'kagelet' : o.sandbox?.(s.ownerThread) === true, s.ownerThread ? undefined : { ...ownOf(key, s), project: o.project })
   const ssmToken = grant ? undefined : o.ssm?.issue(key, s.ownerThread)
   const keysToken = grant ? undefined : o.keys?.issue(key, s.ownerThread)
@@ -129,6 +130,7 @@ function queryOptions(h: Hub, key: string, s: Session, full: boolean, resumed: b
   return {
     ...o.options,
     ...owners && { settingSources: (o.options.settingSources ?? []).filter(x => x !== 'user'), ...owners.model && { model: owners.model }, ...owners.effort && { effort: owners.effort as EffortLevel } },
+    ...ownFacts && { settingSources: [] },
     settings: { ...(o.options.settings as object), ...walled, ...owners?.permissions && !grant && { permissions: { ...owners.permissions, deny: [...Array.isArray(owners.permissions.deny) ? owners.permissions.deny : [], ...walled.permissions.deny] } }, ...!full && !s.connectors && { disableClaudeAiConnectors: true } },
     ...(resumed ? { resume: s.id } : { sessionId: s.id }),
     ...(o.modelOf?.(key) && { model: o.modelOf(key) }),
@@ -138,7 +140,7 @@ function queryOptions(h: Hub, key: string, s: Session, full: boolean, resumed: b
     systemPrompt: { type: 'preset', preset: 'claude_code' },
     mcpServers: { ...o.options.mcpServers, ...owners && grantServers(owners.mcp, grant), kage: server },
     disallowedTools: [...o.options.disallowedTools ?? [], 'CronCreate', 'CronDelete', 'CronList'],
-    env: { ...env, ...o.ownFactsOnly(key) && { CLAUDE_CODE_DISABLE_CLAUDE_MDS: '1', CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' }, ...certFileEnv(), ...longOutput, ...compactWindow, CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS: '1', KAGE_SESSION: '1', ...read, ...o.ssm && { KAGE_SSM_SHIM: o.ssm.shim, PATH: `${o.ssm.shim}:${env.PATH}` }, ...ssmToken && { KAGE_SSM_TOKEN: ssmToken, KAGE_SSM_SOCK: o.ssm!.sock }, ...keysToken && { KAGE_KEYS_TOKEN: keysToken, KAGE_KEYS_SOCK: o.keys!.sock } },
+    env: { ...env, ...ownFacts && { CLAUDE_CODE_DISABLE_CLAUDE_MDS: '1', CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' }, ...certFileEnv(), ...longOutput, ...compactWindow, CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS: '1', KAGE_SESSION: '1', ...read, ...o.ssm && { KAGE_SSM_SHIM: o.ssm.shim, PATH: `${o.ssm.shim}:${env.PATH}` }, ...ssmToken && { KAGE_SSM_TOKEN: ssmToken, KAGE_SSM_SOCK: o.ssm!.sock }, ...keysToken && { KAGE_KEYS_TOKEN: keysToken, KAGE_KEYS_SOCK: o.keys!.sock } },
     canUseTool: canUse(h, key, s),
     hooks: { PreToolUse: [{ onFailure: 'block', hooks: [preToolUse(h, key, s)] }] },
   }

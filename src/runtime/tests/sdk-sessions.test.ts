@@ -20,7 +20,7 @@ import { kageletRoutes } from '../kagelets/routes.ts'
 import { kageletFile } from '../../core/kagelets/kagelet.ts'
 import { scheduler } from '../scheduler.ts'
 import { parseSessionKey } from '../../core/conversations.ts'
-import { sdkSessions } from '../sdk-sessions.ts'
+import { sdkSessions, type Lean } from '../sdk-sessions.ts'
 import { limitPause } from '../limit-pause.ts'
 import { openStore } from '../store.ts'
 import { fakeSdk } from './fake-sdk.ts'
@@ -31,7 +31,7 @@ const tick = (ms = 5) => new Promise(r => setTimeout(r, ms))
 const ID = '11111111-1111-4111-8111-111111111111'
 const signal = () => new AbortController().signal
 
-function setup(o: { profile?: true; saved?: Record<string, string>; transcript?: boolean; silent?: boolean; dmFails?: boolean; grants?: Record<string, string[]>; ownFactsOnly?: string[]; allows?: Record<string, string[]>; review?: boolean | { release: boolean; said?: 'run' | 'hold' }; holdDays?: number; onReview?: () => void; manager?: boolean; schedules?: boolean; budgets?: Record<string, number>; models?: Record<string, string>; trusted?: string[]; deferred?: boolean; browser?: boolean; restartMs?: number; sandbox?: boolean | 'teammates'; onResult?: (key: string, total: number, resumed: boolean, tokens?: Tokens) => void; lean?: { model?: string; effort?: string; mcp: Record<string, unknown>; permissions?: Record<string, unknown> }; onMcp?: (q: unknown) => void; onRun?: (e: RunnerEvent) => void; startFails?: string; interruptFails?: true; trustedPeople?: { ids: string[] }; ownerMemory?: string; commandOutput?: number; compactTokens?: number } = {}) {
+function setup(o: { profile?: true; leanFor?: (ownFacts?: boolean) => Lean | undefined; saved?: Record<string, string>; transcript?: boolean; silent?: boolean; dmFails?: boolean; grants?: Record<string, string[]>; ownFactsOnly?: string[]; allows?: Record<string, string[]>; review?: boolean | { release: boolean; said?: 'run' | 'hold' }; holdDays?: number; onReview?: () => void; manager?: boolean; schedules?: boolean; budgets?: Record<string, number>; models?: Record<string, string>; trusted?: string[]; deferred?: boolean; browser?: boolean; restartMs?: number; sandbox?: boolean | 'teammates'; onResult?: (key: string, total: number, resumed: boolean, tokens?: Tokens) => void; lean?: { model?: string; effort?: string; mcp: Record<string, unknown>; permissions?: Record<string, unknown> }; onMcp?: (q: unknown) => void; onRun?: (e: RunnerEvent) => void; startFails?: string; interruptFails?: true; trustedPeople?: { ids: string[] }; ownerMemory?: string; commandOutput?: number; compactTokens?: number } = {}) {
   const sdk = fakeSdk(o)
   const answers: string[] = []
   const dropped: string[] = []
@@ -72,7 +72,7 @@ function setup(o: { profile?: true; saved?: Record<string, string>; transcript?:
     ...o.trustedPeople && { trustedNow: (id: string) => o.trustedPeople!.ids.includes(id) },
     toHub: (_key, m, read) => { replies.push([m.text, read.map(t => t.content)]) }, ownerIds: ['UOWNER', 'DBOT'],
     options: { cwd: '/home', settingSources: ['user', 'project', 'local'] },
-    ...o.lean && { lean: () => o.lean },
+    ...o.lean && { lean: () => o.lean }, ...o.leanFor && { lean: o.leanFor },
     grantOf: key => o.grants?.[key], ownFactsOnly: key => o.ownFactsOnly?.includes(key) ?? false,
     allowOf: key => o.allows?.[key] ?? [],
     ...o.review !== undefined && { reviewHeld: async () => { o.onReview?.(); return typeof o.review === 'boolean' ? { release: o.review, said: o.review ? 'run' as const : 'hold' as const } : o.review! } },
@@ -1089,6 +1089,24 @@ describe('Kage sessions on the Agent SDK', () => {
     assert.deepEqual(await startsWithout(TAKES), ['1', '1'])
     assert.deepEqual(await startsWithout(CLOCK), [undefined, undefined])
     assert.deepEqual(await startsWithout('C1:5.5'), [undefined, undefined])
+  })
+  test('a kagelet that takes handed work loads no settings file, and still gets the MCP servers its grant names, also with lean sessions off', async () => {
+    const TAKES = 'C1:5.5#side-kagelet-replies', CLOCK = 'C1:5.5#side-kagelet-news', grant = ['mcp__linear__list_issues']
+    const setups = { model: 'opus[1m]', effort: 'high', mcp: { linear: { command: 'linear-mcp' }, notes: { command: 'notes-mcp' } }, permissions: { allow: ['Bash(ls:*)'] } }
+    const starts = async (key: string, leanSessions: boolean, fromOwner = false) => {
+      const t = setup({ leanFor: ownFacts => ownFacts || leanSessions ? setups : undefined, grants: { [TAKES]: grant, [CLOCK]: grant }, ownFactsOnly: [TAKES] })
+      t.d.task(key, t.task({ fromOwner }), 0)
+      await tick()
+      const { settingSources, mcpServers, model, effort, settings } = t.sdk.runs[0]!.options
+      t.s.runner.stop(key)
+      return [settingSources, Object.keys(mcpServers).sort(), model, effort, settings.permissions.allow]
+    }
+    const own = [[], ['kage', 'linear'], 'opus[1m]', 'high', undefined]
+    assert.deepEqual(await starts(TAKES, true), own)
+    assert.deepEqual(await starts(TAKES, false), own)
+    assert.deepEqual(await starts(TAKES, false, true), own)
+    assert.deepEqual(await starts(CLOCK, true), [['project', 'local'], ...own.slice(1)])
+    assert.deepEqual(await starts(CLOCK, false), [['user', 'project', 'local'], ['kage'], undefined, undefined, undefined])
   })
   test("only the owner's and trusted threads load the owner's user setup; others get its model and only the MCP servers their grant names (#506)", async () => {
     const lean = { model: 'opus[1m]', effort: 'high', mcp: { linear: { command: 'linear-mcp' }, notes: { command: 'notes-mcp' } } }

@@ -288,7 +288,7 @@ const sdk = sdkLib ? sdkSessions({
   codeDir: CODE, readToken: readToken(OWNER_KEY), sandbox: owner => sandboxed(config.harness?.sandbox, owner), commandOutput: () => config.harness?.commandOutputChars, compactTokens: () => config.harness?.compactTokens,
   ssm: { sock: SSM_SOCK, shim: SSM_SHIM, issue: (key, owner) => ssm.issue(key, owner), drop: key => ssm.drop(key) }, steps,
   keys: { sock: KEYS_SOCK, issue: (key, owner) => keys.issue(key, owner), drop: key => keys.drop(key) },
-  onStart: () => store.saveSessions(d.saved()), lean: () => harness.leanSessions === false ? undefined : ownerClaude(),
+  onStart: () => store.saveSessions(d.saved()), lean: ownFacts => ownFacts ? ownerClaude(process.env, process.cwd()) : harness.leanSessions === false ? undefined : ownerClaude(),
   onCheckAnswer: (key, id, at) => schedules.answered(key, id, at),
   onResult: (key, total, resumed, limited, error, tokens) => {
     const usd = recordCost(key, total, resumed, tokens, d.idOf(key)), transcript = d.idOf(key) ? `${PROJECT}/${d.idOf(key)}.jsonl` : ''

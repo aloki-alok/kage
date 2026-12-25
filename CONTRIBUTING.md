@@ -321,7 +321,7 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | `approval-card.ts` | The words of an approval card in Slack. |
 | `pull-state.ts` | Whether a GitHub pull request is open, closed or merged, read with the owner's `gh`. |
 | `sdk-stream.ts` | Reading one Agent SDK session's messages: the turn's state, a refusal or a hook that drops a prompt, a usage limit, each result and who the turn was for, and the restart that carries unread tasks into the next process. |
-| `owner-claude.ts` | The owner's own Claude Code setup as a lean session needs it (#506): the model and effort in `~/.claude/settings.json` and the user MCP servers in `~/.claude.json`, read when each session opens. |
+| `owner-claude.ts` | The owner's own Claude Code setup as a lean session needs it (#506): the model and effort in `~/.claude/settings.json` and the user MCP servers in `~/.claude.json`, read when each session opens. A kagelet that takes handed work loads no settings file, so for it the folder's own MCP servers are read here too: the private ones, and the ones in `.mcp.json` that the owner said yes to. |
 | `sdk-inbox.ts` | A session's input on the Agent SDK: the tasks waiting for its process, read as one stream. |
 | `tmux-panes.ts` | The other runner: a Claude Code pane per key. |
 | `job-needs.ts` | The MCP tools jobs need, on the hub's clock: a session with no prompt reads the SDK's MCP server status with no model turn (every 10 minutes, only while a job names `needs`), each owner session adds its own status at start, and the owner gets one DM per miss and one when it is back. The miss shows in `kage schedule list` as `blocked:`. |
