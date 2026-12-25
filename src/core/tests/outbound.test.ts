@@ -163,3 +163,7 @@ describe('a post from the owner account shows it is Kage at its foot', () => {
     assert.ok(sections.every(b => b.text.text.length <= 3000))
   })
 })
+
+test('a very long line is never cut through an emoji', () => {
+  for (let pad = 0; pad < 3; pad++) for (const part of splitForSlack('a'.repeat(pad) + '🙏'.repeat(60), 50)) assert.ok(part.isWellFormed(), `pad ${pad}`)
+})
