@@ -1,5 +1,6 @@
 import type { Tokens } from '../core/ledgers.ts'
 import type { ownFactSessions } from './own-fact-sessions.ts'
+import type { OwnerLimits } from './owner-limits.ts'
 import { VOICE_READS_LINE, voiceToolOptions } from './slack-read-tools.ts'
 import type { createSdkMcpServer, EffortLevel, Options, Query, SDKUserMessage, tool } from '@anthropic-ai/claude-agent-sdk'
 import { randomUUID } from 'node:crypto'
@@ -42,7 +43,7 @@ export type Session = {
   turn: { task: Task; mid: boolean; uuid: string; read?: boolean; waits?: boolean }[]
   state: 'idle' | 'running' | 'requires_action'
   last: number; beat: number; tools: Set<string>; compacting?: boolean; limitUntil?: number
-  allHere?: boolean; ownFacts?: boolean; stopped: boolean; blocked?: boolean; exits?: number; endedBy?: string
+  allHere?: boolean; ownFacts?: boolean; limits?: OwnerLimits | undefined; stopped: boolean; blocked?: boolean; exits?: number; endedBy?: string
   run?: { q: Query; inbox: Inbox; send: (m: ToSession) => void; started: number }
   asks: Map<string, (b: 'allow' | 'deny') => void>
   ownerTools: boolean; ownerThread: boolean; connectors?: true; carry: SDKUserMessage[]; again: Task[]; held: Task[]; work: Work<Task>
@@ -83,7 +84,7 @@ export type SdkOptions = {
   live?: ReturnType<typeof liveApprovals>
   keys?: { sock: string; issue: (key: string, ownerSession: boolean) => string | undefined; drop: (key: string) => void }
   restartMs?: number
-  lean?: (ownFacts?: boolean) => Lean | undefined
+  lean?: (ownFacts?: boolean) => Lean | undefined; ownerLimits: () => OwnerLimits
 }
 export type Hub = { o: SdkOptions; sessions: Map<string, Session>; picks: Map<string, Pick>; spent: Map<string, Record<string, number>> }
 
@@ -124,6 +125,7 @@ function queryOptions(h: Hub, key: string, s: Session, full: boolean, resumed: b
   const grant = o.grantOf?.(key)
   const { ownFacts } = s
   const owners = ownFacts || (!full && !s.connectors) ? o.lean?.(ownFacts) : undefined
+  const limits = s.limits?.[full || s.connectors || !o.lean?.() ? 'all' : 'folder']
   const walled = protectConfig(o.envFile, o.codeDir, undefined, shellGrant(grant) ? 'kagelet' : o.sandbox?.(s.ownerThread) === true, s.ownerThread ? undefined : { ...ownOf(key, s), project: o.project })
   const ssmToken = grant ? undefined : o.ssm?.issue(key, s.ownerThread)
   const keysToken = grant ? undefined : o.keys?.issue(key, s.ownerThread)
@@ -132,7 +134,7 @@ function queryOptions(h: Hub, key: string, s: Session, full: boolean, resumed: b
     ...o.options,
     ...owners && { settingSources: (o.options.settingSources ?? []).filter(x => x !== 'user'), ...owners.model && { model: owners.model }, ...owners.effort && { effort: owners.effort as EffortLevel } },
     ...ownFacts && { settingSources: [] },
-    settings: { ...(o.options.settings as object), ...walled, ...owners?.permissions && !grant && { permissions: { ...owners.permissions, deny: [...Array.isArray(owners.permissions.deny) ? owners.permissions.deny : [], ...walled.permissions.deny] } }, ...!full && !s.connectors && { disableClaudeAiConnectors: true } },
+    settings: { ...(o.options.settings as object), ...limits, ...walled, ...limits?.permissions && { permissions: { ...limits.permissions, deny: [...limits.permissions.deny ?? [], ...walled.permissions.deny] } }, ...owners?.permissions && !grant && { permissions: { ...owners.permissions, deny: [...Array.isArray(owners.permissions.deny) ? owners.permissions.deny : [], ...walled.permissions.deny] } }, ...!full && !s.connectors && { disableClaudeAiConnectors: true } },
     ...(resumed ? { resume: s.id } : { sessionId: s.id }),
     ...(o.modelOf?.(key) && { model: o.modelOf(key) }),
     ...picks.get(key),
@@ -206,7 +208,7 @@ function open(h: Hub, key: string, s: Session, carried: SDKUserMessage[] = []) {
 function ownFactsOf(o: SdkOptions, key: string, id: string) {
   const ownFacts = o.ownFactsOnly(key)
   if (ownFacts && o.hasTranscript(id) && o.ownFactSessions.stale(key, id)) throw new Error("not started: this session holds the owner's notes, and this kagelet writes for other people")
-  return ownFacts
+  return { ownFacts, limits: ownFacts ? o.ownerLimits() : undefined }
 }
 
 export function sdkSessions(o: SdkOptions) {
@@ -218,7 +220,7 @@ export function sdkSessions(o: SdkOptions) {
         id, state: 'idle', last: 0, beat: 0, tools: new Set(), stopped: false, asks: new Map(), turn: [], carry: [], again: [], held: [], work: noWork(), ownerTools: key.startsWith('voice:') || (first?.type === 'task' && senderOf(first) === 'owner'), ownerThread: first?.type === 'task' && senderOf(first) === 'owner', ...first?.type === 'task' && senderOf(first) === 'trusted' && { connectors: true as const },
         kage: o.tools(key, m => o.toHub(key, m, readBy(s)), (tool, description, input) => ask(h, key, s, tool, description, input, new AbortController().signal).then(r => r.behavior === 'allow'), () => s.turn.map(x => x.task)),
       }
-      Object.assign(s, { id, stopped: false, ownFacts: ownFactsOf(o, key, id) })
+      Object.assign(s, { id, stopped: false, ...ownFactsOf(o, key, id) })
       if (first?.type === 'task') keepOwn(s, first)
       try { openOrReport(h, key, s) } catch (e) { sessions.delete(key); throw e }
       sessions.set(key, s)

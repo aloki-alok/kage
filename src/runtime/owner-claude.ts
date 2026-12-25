@@ -1,14 +1,15 @@
 import { readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
+import { folderSettings } from './owner-limits.ts'
 import type { Lean } from './sdk-sessions.ts'
 
 const record = (v: unknown): Record<string, unknown> => v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : {}
 const json = (file: string) => { try { return record(JSON.parse(readFileSync(file, 'utf8'))) } catch { return {} } }
 const text = (v: unknown) => typeof v === 'string' && v ? v : undefined
 
-function folderServers(cwd: string, state: Record<string, unknown>, userSettings: Record<string, unknown>) {
+function folderServers(cwd: string, home: string, state: Record<string, unknown>, userSettings: Record<string, unknown>) {
   const own = record(record(state.projects)[cwd])
-  const said = [userSettings, own, ...['settings.json', 'settings.local.json'].map(f => json(`${cwd}/.claude/${f}`))]
+  const said = [userSettings, own, ...folderSettings(cwd, home).map(json)]
   const named = (list: string) => new Set(said.flatMap(s => Array.isArray(s[list]) ? s[list] as unknown[] : []))
   const all = said.some(s => s.enableAllProjectMcpServers === true), yes = named('enabledMcpjsonServers'), no = named('disabledMcpjsonServers')
   const shared = Object.entries(record(json(`${cwd}/.mcp.json`).mcpServers)).filter(([name]) => (all || yes.has(name)) && !no.has(name))
@@ -19,7 +20,7 @@ export function ownerClaude(env: { HOME?: string; CLAUDE_CONFIG_DIR?: string } =
   const dir = env.CLAUDE_CONFIG_DIR || `${env.HOME || homedir()}/.claude`
   const settings = json(`${dir}/settings.json`)
   const state = json(env.CLAUDE_CONFIG_DIR ? `${dir}/.claude.json` : `${env.HOME || homedir()}/.claude.json`)
-  const mcp = { ...record(state.mcpServers), ...cwd && folderServers(cwd, state, settings) }
+  const mcp = { ...record(state.mcpServers), ...cwd && folderServers(cwd, env.HOME || homedir(), state, settings) }
   return { model: text(settings.model), effort: text(settings.effortLevel), mcp, permissions: record(settings.permissions) }
 }
 
