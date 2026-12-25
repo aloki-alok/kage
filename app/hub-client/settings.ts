@@ -7,6 +7,7 @@ export type Fact = { key: string; label: string; value: string; source: string }
 const CHANNEL_NAMES = { app: 'This app', slack: 'Slack DM', whatsapp: 'WhatsApp' } as const;
 export type Channel = keyof typeof CHANNEL_NAMES;
 export const channelName = (channel: Channel): string => CHANNEL_NAMES[channel];
+export const channelsFor = (now: Channel) => (['app', 'slack', ...(now === 'whatsapp' ? [now] : [])] as const).map(value => ({ value, label: channelName(value) }));
 export type SettingsView = {
   ownerName?: string;
   homeUnset?: boolean;

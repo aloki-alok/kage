@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { e164, forgetFact, readSettings, saveSetting } from '../settings.ts'
+import { channelsFor, e164, forgetFact, readSettings, saveSetting } from '../settings.ts'
 
 const answer = {
   type: 'settings',
@@ -93,4 +93,9 @@ test('internal tuning stays out of the app until somebody changed it, and everyd
 
 test('questions that go to WhatsApp are not shown as going to Slack', () => {
   assert.equal(readSettings({ owner: { channel: 'whatsapp' } }).channel, 'whatsapp')
+})
+
+test('WhatsApp is a place for questions only while it is the saved one', () => {
+  assert.deepEqual(channelsFor('whatsapp').map(c => c.value), ['app', 'slack', 'whatsapp'])
+  assert.deepEqual(channelsFor('slack').map(c => c.value), ['app', 'slack'])
 })

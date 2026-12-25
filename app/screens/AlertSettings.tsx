@@ -8,7 +8,7 @@ import { usePref } from '../host/use-prefs.ts';
 import { there } from '../hub-client/computer.ts';
 import { throughDoor } from '../hub-client/door.ts';
 import { shownName } from '../hub-client/kage-name.ts';
-import { channelName, type Channel, type SettingsView } from '../hub-client/settings.ts';
+import { channelsFor, type Channel, type SettingsView } from '../hub-client/settings.ts';
 import { MailWatch } from './MailWatch.tsx';
 import { OptionRows } from './Options.tsx';
 import { useConnectorOn } from './useConnectorOn.ts';
@@ -18,7 +18,6 @@ import type { SettingsState } from './useSettings.ts';
 type Change = SettingsState['change'];
 type Page = { view: SettingsView; change: Change; onSaved: () => void };
 
-const channelsFor = (now: Channel) => (['app', 'slack', ...(now === 'whatsapp' ? [now] : [])] as const).map(value => ({ value, label: channelName(value) }));
 
 function PhonePermissionRow({ who, phone }: { who: string; phone: boolean }) {
   const check = useNotificationSetup(false, who, phone);
