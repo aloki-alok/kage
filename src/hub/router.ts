@@ -115,7 +115,7 @@ import { answersInThread } from '../core/blocks.ts'
 import { approvalPreview } from '../core/preview.ts'
 import { handledRows } from '../core/handled.ts'
 import { waitingUpkeep } from './waiting-upkeep.ts'
-import { answeredAsk, cardPosted, openWaiting, waitingRows } from '../core/ledgers.ts'
+import { answeredAsk, cardPosted, openWaiting, lately, waitingRows } from '../core/ledgers.ts'
 import { ghIssueLinks, ghWorkResults, issueReporter } from '../runtime/issue-report.ts'
 import { ownerJobs } from './owner-jobs.ts'
 import { jobBudget } from './job-budget.ts'
@@ -150,12 +150,12 @@ const inbox: Inbox = { take: (source, connector, payload) => store.take(source, 
 const starters = new Map<string, string>()
 const deliver = (c: Conversation, task: Task, place: string, lane: Lane = 'main', by?: string) => {
   const key = sessionKey(c, { lane })
-  if (by && !d.saved()[key] && !starters.has(key)) starters.set(key, by)
+  if (by && !d.idOf(key) && !starters.has(key)) starters.set(key, by)
   store.seen(key, c, place, Date.now())
-  if (!store.topic(key)) { const existing = d.saved()[key]; const topic = (existing ? topics(existing) : undefined) ?? topicOf(task.content); if (topic) store.setTopic(key, topic) }
-  const was = d.saved()[key]
+  if (!store.topic(key)) { const existing = d.idOf(key); const topic = (existing ? topics(existing) : undefined) ?? topicOf(task.content); if (topic) store.setTopic(key, topic) }
+  const was = d.idOf(key)
   const r = toSession(key, task)
-  log(`task for ${place} (${logKey(key)}): ${task.fromOwner ? 'from the owner' : 'not from the owner'}${task.scheduled ? ', scheduled' : ''}, ${was && was === d.saved()[key] ? 'resumes its session' : 'new session'}`)
+  log(`task for ${place} (${logKey(key)}): ${task.fromOwner ? 'from the owner' : 'not from the owner'}${task.scheduled ? ', scheduled' : ''}, ${was && was === d.idOf(key) ? 'resumes its session' : 'new session'}`)
   return r
 }
 function stopThread(key: string, cut: boolean): string {
@@ -176,7 +176,7 @@ function stopThread(key: string, cut: boolean): string {
   return stopLine(main, schedules.list(key).map(s => s.prompt.slice(0, 60)), lanes.length)
 }
 const PROJECT = claudeProject(process.cwd()), topics = topicReader(PROJECT), previews = previewReader(PROJECT), faileds = failedReader(PROJECT)
-const rotator = threadRotator({ project: PROJECT, limit: () => config.harness?.rotateTokens ?? 200_000, carry: () => ({ count: config.harness?.jobCarry ?? 5, chars: config.harness?.jobCarryChars ?? 500 }), idOf: k => d.saved()[k], hasTranscript: id => tmux.hasTranscript(id), ready: k => d.hasBackground(k) ? 'busy' : d.ready(k), reset: k => d.reset(k) })
+const rotator = threadRotator({ project: PROJECT, limit: () => config.harness?.rotateTokens ?? 200_000, carry: () => ({ count: config.harness?.jobCarry ?? 5, chars: config.harness?.jobCarryChars ?? 500 }), idOf: k => d.idOf(k), hasTranscript: id => tmux.hasTranscript(id), ready: k => d.hasBackground(k) ? 'busy' : d.ready(k), reset: k => d.reset(k) })
 const stops = (by: string, key: string) => whatStops(by, slack.ids.owner, starters, key, () => !!sdk?.endsOnly(key, by))
 const ends = turnEnds({ mayStop: (by, key) => !!stops(by, key), wake: (key, task) => { if (toSession(key, task) === 'failed') failed(task) }, jobRan: (id, ok) => jobRan(store, id, ok, Date.now()), marks: { seen: t => slack.seen(t), cut: t => slack.cut(t), stopped: t => slack.stopped(t) }, posted: () => ledgers.text('posted'), tellOwner: text => void owner.say(text), note: (t, text) => sayStillOpen(t, text), say: (t, text) => sayInThread(`${t.meta.channel}:${t.meta.thread_ts}`, t, text) })
 const turns = openTurns(store), seeQuiet = quietTurns(ends.quiet)
@@ -240,7 +240,7 @@ const tmux = tmuxPanes({
   settings: () => ({ autoMemoryDirectory: MEM.own, ...protectConfig(ENV_FILE, CODE, undefined, config.harness?.sandbox === true) }),
   ssm: { sock: SSM_SOCK, shim: SSM_SHIM, issue: key => ssm.issue(key), drop: key => ssm.drop(key) },
   ownerKey: OWNER_KEY,
-  idOf: key => d.saved()[key],
+  idOf: key => d.idOf(key),
   placeOf,
   onStart: () => store.saveSessions(d.saved()),
 })
@@ -288,9 +288,9 @@ const sdk = sdkLib ? sdkSessions({
   onStart: () => store.saveSessions(d.saved()), lean: () => harness.leanSessions === false ? undefined : ownerClaude(),
   onCheckAnswer: (key, id, at) => schedules.answered(key, id, at),
   onResult: (key, total, resumed, limited, error, tokens) => {
-    const usd = recordCost(key, total, resumed, tokens, d.saved()[key]), transcript = d.saved()[key] ? `${PROJECT}/${d.saved()[key]}.jsonl` : ''
+    const usd = recordCost(key, total, resumed, tokens, d.idOf(key)), transcript = d.idOf(key) ? `${PROJECT}/${d.idOf(key)}.jsonl` : ''
     kag.routes.ended(key, usd ?? 0, transcript, Date.now(), limited, error)
-    siri?.ended(key, () => turnReplies(transcript))
+    siri?.ended(key, () => turnReplies(transcript), { limited, failed: !!error })
   },
   budgetOf: kag.budgetOf,
   modelOf: key => modelFor(key, config.harness?.jobModel, k => k.includes('#side-kdream-') ? DEFAULT_MODEL : k.startsWith('voice:') && config.connectors?.voice?.model ? config.connectors.voice.model : kag.modelOf(k), id => store.schedules().find(s => s.id === id)?.model),
@@ -309,7 +309,7 @@ const onPane = new Set(Object.keys(saved).filter(k => runningAtStart.has(saved[k
 const runner = !sdk ? tmux.runner : onPane.size ? mixRunners(tmux.runner, sdk.runner, onPane) : sdk.runner
 const d: Dispatcher<ToSession> = new Dispatcher<ToSession>(runner, {
   max: MAX, idleMs: IDLE_MIN * 60_000, connectMs: (CLAUDE.includes('development-channels') ? 30 : 3) * 60_000,
-  evictMs: 2 * 60_000, newId: randomUUID, saved, onSent: (key, m) => { if (m.type === 'task') slack.delivered(m); if (sdk && !onPane.has(key) && m.type === 'task') turns.sent(key, m, Date.now()); if (sdk && !onPane.has(key) && m.type === 'task' && m.scheduled && m.job) sentToKagelet(store, key, m.job, m.replayed); const marks = m.type === 'task' && markDelivered((store.load('threadMarks') ?? {}) as Record<string, ThreadMark>, key, m, d.saved()[key]); if (marks) store.save('threadMarks', marks) }, onAccepted: (_key, m) => { const thread = m.type === 'task' ? answeredAsk(m, ledgers.text('waiting'), slack.ids.botDm) : undefined; if (thread) ledgers.add('waiting', ['answered', thread, '', '']) },
+  evictMs: 2 * 60_000, newId: randomUUID, saved, onSent: (key, m) => { if (m.type === 'task') slack.delivered(m); if (sdk && !onPane.has(key) && m.type === 'task') turns.sent(key, m, Date.now()); if (sdk && !onPane.has(key) && m.type === 'task' && m.scheduled && m.job) sentToKagelet(store, key, m.job, m.replayed); const marks = m.type === 'task' && markDelivered((store.load('threadMarks') ?? {}) as Record<string, ThreadMark>, key, m, d.idOf(key)); if (marks) store.save('threadMarks', marks) }, onAccepted: (_key, m) => { const thread = m.type === 'task' ? answeredAsk(m, ledgers.text('waiting'), slack.ids.botDm) : undefined; if (thread) ledgers.add('waiting', ['answered', thread, '', '']) },
 })
 const scheduled = (id: string) => store.schedules().some(s => s.id === id), redeliver = (key: string, task: Task) => { if (toSession(key, { ...task, replayed: true }) === 'failed') failed(task) }
 const limits = limitPause({
@@ -387,7 +387,7 @@ refreshWaSelf()
 const inThread = (key: string, k: string) => k === key || k.startsWith(`${key}#`)
 const liveKeys = () => { const s = d.status(Date.now()); return [...s.live.map(l => l.key), ...s.waiting, ...s.held] }
 const threadMeta = threadMetaStore({
-  store, ledgers, known: key => !!d.saved()[key], end: key => void stopThread(key, false), ownerChat: () => { refreshWaSelf(); return waSelf },
+  store, ledgers, known: key => !!d.idOf(key), end: key => void stopThread(key, false), ownerChat: () => { refreshWaSelf(); return waSelf },
   live: key => liveKeys().some(k => inThread(key, k)),
   kageletsAt: key => [...kageletListRows(readKagelets(kageletsDir(DIR)), ledgers, Date.now()), ...kageletListRows(readKagelets(kageletsDir(DIR)), ledgers, Date.now(), true)].filter(r => r.key?.startsWith(`${key}#side-kagelet-`)).map(r => r.name),
   erase: key => { for (const k of Object.keys(d.saved()).filter(k => inThread(key, k))) d.reset(k); eraseThread({ store, project: PROJECT, files: `${DIR}/files` }, key) },
@@ -400,13 +400,13 @@ const watcher = configWatcher({
   restartWanted: yes => updates.restartWanted(yes),
 })
 const facts = connectorFacts({ envFile: ENV_FILE, chrome: () => browser?.connected(), github: () => github?.installations(), voiceHeard: () => health.rows(Date.now()).some(r => r.name === 'voice' && 'lastHeardAt' in r && !!r.lastHeardAt), waha: waOn ? { url: wahaUrl(config.connectors?.whatsapp?.wahaUrl), key: secrets.waha!.WAHA_API_KEY! } : undefined })
-const cutTurns = turns.left()
+const cutTurns = turns.left(), waitingSoon = lately(5_000, text => waitingRows(text, placeOf)), handledSoon = lately(5_000, text => handledRows(text, placeOf, Date.now()))
 listenForSessions(HUB.sock, d, { ownerKey: OWNER_KEY, ...off && { note: keepNote }, connect: connectFlow({ envFile: ENV_FILE, github: liveGithubSetup({ envFile: ENV_FILE, code: CODE }), githubInstall: () => github?.installations() === 0 ? `https://github.com/apps/${conn.github?.app?.slug}/installations/new` : undefined, connected: p => { if (p === 'google') google.clearTrouble() }, troubled: p => p === 'google' ? !!google.trouble().google : p === 'slack' && !!slackTrouble(off, ENV_FILE).slack }), thread: threadMeta.command, watched: appOpen.seen, ...replies, failed, health: () => health.lines(Date.now()), healthRows: () => health.rows(Date.now()), runner: runnerNow.now, schedules: jobs, tell: commands.tell, start: commands.start, say: commands.say, away: off ? () => Promise.reject(new Error(SLACK_OFF)) : slack.afk?.command, settings: appSettings({ envFile: ENV_FILE, profile, running: () => config, fresh: () => isNewInstall({ slackOff: !!off, slackTrouble: !!off?.trouble, channel: config.owner?.channel, sessions: sessionKeys().length }), runner: runnerNow.now, away: () => ({ on: !!slack.afk?.away(), until: slack.afk?.until() }) }), jobs: jobHands, ...appSavers({ envFile: ENV_FILE, reload: () => watcher.check(), checkSms: smsCheck, checkSlack: checkSlackToken }), relay: commands.relay, update: stable => fastForward(CODE, stable), trust: trust.command, inboxAct: c => waitingInbox.actOn(c), reload: watcher.check, paused: () => limits.paused(), limitCounts: () => limits.counts,
-  threads: () => { const mask = masker({ ownerKey: OWNER_KEY, secrets }, sessionKeys()); return threadRows(savedThreadsIn(HUB.db), d.status(Date.now()), k => { const id = d.saved()[k]; const topic = id ? topics(id) : undefined; if (topic) store.setTopic(k, topic); return topic }, threadMeta.table(), k => { const id = d.saved()[k]; const raw = id ? previews(id) : undefined; return raw ? { ...raw, preview: mask(raw.preview) } : undefined }, k => { const id = d.saved()[k]; return id ? faileds(id) : undefined }) },
-  waiting: () => waitingRows(ledgers.text('waiting'), placeOf), handled: () => handledRows(ledgers.text('waiting'), placeOf, Date.now()), orders: hands.orders,
+  threads: () => { const mask = masker({ ownerKey: OWNER_KEY, secrets }, sessionKeys()); return threadRows(savedThreadsIn(HUB.db), d.status(Date.now()), k => { const id = d.idOf(k); const topic = id ? topics(id) : undefined; if (topic) store.setTopic(k, topic); return topic }, threadMeta.table(), k => { const id = d.idOf(k); const raw = id ? previews(id) : undefined; return raw ? { ...raw, preview: mask(raw.preview) } : undefined }, k => { const id = d.idOf(k); return id ? faileds(id) : undefined }) },
+  waiting: () => waitingSoon(ledgers.text('waiting')), handled: () => handledSoon(ledgers.text('waiting')), orders: hands.orders,
   jobRows: () => { const now = Date.now(); const running = new Set(d.status(now).live.filter(l => l.state !== 'quiet').map(l => l.key)); return { jobs: scheduleRowsIn(HUB.db, placeOf, now, running), kagelets: kageletListRows(readKagelets(kageletsDir(DIR)), ledgers, now, false, running), archivedKagelets: kageletListRows(readKagelets(kageletsDir(DIR)), ledgers, now, true, running) } },
   whatsappLink: waOn ? whatsappLink({ url: wahaUrl(config.connectors?.whatsapp?.wahaUrl), key: secrets.waha!.WAHA_API_KEY!, onWorking: () => void facts.refreshWhatsapp() }) : undefined,
-  connectors: () => { const f = facts(); return withCan(connectorSetupRows(ENV_FILE, { config, secrets }, { ...google.trouble(), ...slackTrouble(off, ENV_FILE) }, f), f) }, chat: chatReader({ project: PROJECT, shots: `${DIR}/files/shots`, files: `${DIR}/files`, idOf: k => d.saved()[k], keys: sessionKeys, ownerKey: OWNER_KEY, secrets }), search: messageSearch({ project: PROJECT, keys: () => savedThreadsIn(HUB.db).map(t => t.key).filter(k => !k.includes('#side-dream') && !k.includes('#side-kdream-')), idOf: k => d.saved()[k], ownerKey: OWNER_KEY, secrets }), permissions: hubPermissions({ store, kagelets: kag, relay: commands.relay, placeOf, config: () => config, cwd: process.cwd() }), cards: cardList({ open: () => [...deferred.open(Date.now()), ...live.open()], ownerKey: OWNER_KEY, secrets, placeOf }), notes: () => { appKeep.shown(); return noteList({ list: () => notes.list(Date.now()), keys: sessionKeys, ownerKey: OWNER_KEY, secrets })() }, kageletInfo: name => kageletInfo({ dir: kageletsDir(DIR), ledgers: { runs: ledgers.text('runs'), costs: ledgers.text('costs'), reports: ledgers.text('reports') }, mask: masker({ ownerKey: OWNER_KEY, secrets }, sessionKeys()), now: Date.now() })(name), spend: () => spendNow(ledgers.text('costs'), Date.now()), people: () => slack.nameMap?.() ?? {}, verdict: ownerVerdict,
+  connectors: () => { const f = facts(); return withCan(connectorSetupRows(ENV_FILE, { config, secrets }, { ...google.trouble(), ...slackTrouble(off, ENV_FILE) }, f), f) }, chat: chatReader({ project: PROJECT, shots: `${DIR}/files/shots`, files: `${DIR}/files`, idOf: k => d.idOf(k), keys: sessionKeys, ownerKey: OWNER_KEY, secrets }), search: messageSearch({ project: PROJECT, keys: () => savedThreadsIn(HUB.db).map(t => t.key).filter(k => !k.includes('#side-dream') && !k.includes('#side-kdream-')), idOf: k => d.idOf(k), ownerKey: OWNER_KEY, secrets }), permissions: hubPermissions({ store, kagelets: kag, relay: commands.relay, placeOf, config: () => config, cwd: process.cwd() }), cards: cardList({ open: () => [...deferred.open(Date.now()), ...live.open()], ownerKey: OWNER_KEY, secrets, placeOf }), notes: () => { appKeep.shown(); return noteList({ list: () => notes.list(Date.now()), keys: sessionKeys, ownerKey: OWNER_KEY, secrets })() }, kageletInfo: name => kageletInfo({ dir: kageletsDir(DIR), ledgers: { runs: ledgers.text('runs'), costs: ledgers.text('costs'), reports: ledgers.text('reports') }, mask: masker({ ownerKey: OWNER_KEY, secrets }, sessionKeys()), now: Date.now() })(name), spend: () => spendNow(ledgers.text('costs'), Date.now()), people: () => slack.nameMap?.() ?? {}, verdict: ownerVerdict,
   end: (key, cut) => stopThread(key, cut), kagelet: (action, name) => action === 'unhold' ? Promise.resolve(ownerLines.holdsLifted(name, deferred.unhold(name, Date.now()))) : action === 'run' || action === 'archive' || action === 'restore' ? Promise.resolve(kag.manager.act(action, name, Date.now())) : kag.manager.manage({ action, name }, Date.now()),
   quiesce: () => { const now = Date.now(); limits.drain(now); return d.unquiet(now).filter(u => u.why !== 'just active' && u.why !== 'open in a terminal') }, callCode: voice?.issueCode })
 
@@ -416,5 +416,5 @@ startupNotes({ dir: DIR, code: CODE, version: VERSION, envFile: ENV_FILE, store,
 store.prune(Date.now() - 7 * 86_400_000)
 kag.routes.replay(Date.now()); kag.needs.replay(Date.now())
 replayMissed(store, replayOf, Date.now())
-ends.restarted(turns.take(cutTurns), Date.now(), { known: key => !!d.saved()[key] && tmux.hasTranscript(d.saved()[key]!), send: toSession })
+ends.restarted(turns.take(cutTurns), Date.now(), { known: key => !!d.idOf(key) && tmux.hasTranscript(d.idOf(key)!), send: toSession })
 log(off ? `listening as ${slack.botUser} (@${NAME}) in the app, with no Slack; up to ${MAX} sessions` : `listening as ${slack.botUser} (@${NAME}) over ${slackHttp ? 'HTTP' : 'Socket Mode'} for ${slack.ownerName} ${slack.ids.owner}; up to ${MAX} sessions; teammates ${TEAMMATES.join(',') || 'none'}`)

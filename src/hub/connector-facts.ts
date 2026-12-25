@@ -1,5 +1,5 @@
 import { oauthApp } from '../runtime/oauth-apps.ts'
-import { tailscaleBin, tailscaleState } from '../runtime/tailscale.ts'
+import { publicAddressUp } from '../runtime/tailscale.ts'
 import { wahaSeen } from '../connectors/whatsapp.ts'
 
 const STALE_MS = 30_000
@@ -7,9 +7,7 @@ const STALE_MS = 30_000
 type Waha = { url: string; key: string } | undefined
 type Seen = { reached: boolean; code?: number; status?: string }
 
-const tunnelUp = () => { const bin = tailscaleBin(), ts = bin ? tailscaleState(bin) : undefined; return !!(ts?.running && ts.funnel && ts.dns) }
-
-type Live = { tunnelUp?: () => boolean; chrome?: () => boolean | undefined; github?: () => number | undefined; voiceHeard?: () => boolean }
+type Live = { tunnelUp?: () => boolean | Promise<boolean>; chrome?: () => boolean | undefined; github?: () => number | undefined; voiceHeard?: () => boolean }
 
 export function connectorFacts(o: { envFile: string; waha: Waha; now?: () => number } & Live) {
   const now = o.now ?? Date.now
@@ -23,7 +21,7 @@ export function connectorFacts(o: { envFile: string; waha: Waha; now?: () => num
   async function refresh() {
     refreshing = true
     try {
-      tunnel = (o.tunnelUp ?? tunnelUp)()
+      tunnel = await (o.tunnelUp ?? publicAddressUp)()
       await refreshWhatsapp()
       checkedAt = now()
     } finally { refreshing = false }

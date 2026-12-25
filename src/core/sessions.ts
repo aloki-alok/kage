@@ -41,6 +41,7 @@ export class Dispatcher<M> {
   }
 
   saved = () => Object.fromEntries(this.#ids)
+  idOf = (key: string) => this.#ids.get(key)
   connection = (key: string) => this.#conns.get(key)
 
   adopt(keys: string[], now: number) {

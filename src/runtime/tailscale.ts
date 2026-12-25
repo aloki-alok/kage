@@ -22,6 +22,15 @@ export function tailscaleState(bin: string): { running: boolean; funnel: boolean
   return { running: status.BackendState === 'Running', funnel: 'funnel' in (status.Self?.CapMap ?? {}), dns: status.Self?.DNSName, serve: json(['serve', 'status', '--json']) }
 }
 
+export async function publicAddressUp(): Promise<boolean> {
+  const bin = await findTailscale()
+  if (!bin) return false
+  try {
+    const { BackendState, Self } = JSON.parse(await tailscaleAsk(bin, ['status', '--json']) || '{}') as { BackendState?: string; Self?: { DNSName?: string; CapMap?: Record<string, unknown> } }
+    return BackendState === 'Running' && 'funnel' in (Self?.CapMap ?? {}) && !!Self?.DNSName
+  } catch { return false }
+}
+
 export function tunnelUrl(config: Config, path: string) {
   if (config.tunnel?.provider === 'off') return undefined
   const bin = tailscaleBin(), ts = bin ? tailscaleState(bin) : undefined
