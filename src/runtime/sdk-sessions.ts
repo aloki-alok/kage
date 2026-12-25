@@ -140,7 +140,7 @@ function queryOptions(h: Hub, key: string, s: Session, full: boolean, resumed: b
     systemPrompt: { type: 'preset', preset: 'claude_code' },
     mcpServers: { ...o.options.mcpServers, ...owners && grantServers(owners.mcp, grant), kage: server },
     disallowedTools: [...o.options.disallowedTools ?? [], 'CronCreate', 'CronDelete', 'CronList'],
-    env: { ...env, ...ownFacts && { CLAUDE_CODE_DISABLE_CLAUDE_MDS: '1', CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' }, ...certFileEnv(), ...longOutput, ...compactWindow, CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS: '1', KAGE_SESSION: '1', ...read, ...o.ssm && { KAGE_SSM_SHIM: o.ssm.shim, PATH: `${o.ssm.shim}:${env.PATH}` }, ...ssmToken && { KAGE_SSM_TOKEN: ssmToken, KAGE_SSM_SOCK: o.ssm!.sock }, ...keysToken && { KAGE_KEYS_TOKEN: keysToken, KAGE_KEYS_SOCK: o.keys!.sock } },
+    env: { ...env, ...ownFacts && { CLAUDE_CODE_DISABLE_CLAUDE_MDS: '1', CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1', CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS: '1' }, ...certFileEnv(), ...longOutput, ...compactWindow, CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS: '1', KAGE_SESSION: '1', ...read, ...o.ssm && { KAGE_SSM_SHIM: o.ssm.shim, PATH: `${o.ssm.shim}:${env.PATH}` }, ...ssmToken && { KAGE_SSM_TOKEN: ssmToken, KAGE_SSM_SOCK: o.ssm!.sock }, ...keysToken && { KAGE_KEYS_TOKEN: keysToken, KAGE_KEYS_SOCK: o.keys!.sock } },
     canUseTool: canUse(h, key, s),
     hooks: { PreToolUse: [{ onFailure: 'block', hooks: [preToolUse(h, key, s)] }] },
   }
