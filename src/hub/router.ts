@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { lowDiskClock } from '../runtime/low-disk-clock.ts'
+import { computerFacts } from '../runtime/computer-facts.ts'
 import { spawn } from 'node:child_process'
 import { whatsappCards } from './whatsapp-cards.ts'
 import { appPresence } from '../runtime/app-presence.ts'
@@ -369,7 +371,7 @@ runJobs([
   { name: 'app-keep', every: 30_000, run: () => appKeep.sweep() },
   { name: 'dream', every: 10 * 60_000, run: dreaming.dream },
   { name: 'kagelet dreams', every: 10 * 60_000, run: dreaming.kageletDreams },
-  { name: 'retro', every: 10 * 60_000, run: digests.weeklyRetro }, ...clock, ...needs.jobs,
+  { name: 'retro', every: 10 * 60_000, run: digests.weeklyRetro }, ...clock, lowDiskClock({ free: async () => (await computerFacts()).freeBytes, state: store, notify: owner.say }), ...needs.jobs,
   { name: 'kagelet messages', every: 20_000, run: now => { kag.routes.pump(now); kag.needs.pump(now); kag.measure(now) } },
   { name: 'events', every: 3_600_000, run: now => ledgers.pruneEvents(new Date(now - EVENT_DAYS * 86_400_000).toISOString()) }, ...startTelemetry({ config: config.telemetry, dir: DIR, code: CODE, ledgers, state: store, notify: t => owner.say(t), usage: sdk?.usage, shape: () => { const s = store.schedules(); return { email: +!!conn.email?.on, voice: +!!conn.voice?.on, whatsapp: +!!conn.whatsapp?.on, github: +!!conn.github, meeting: +!!conn.meeting, browser: +!!conn.browser, schedules: s.length, tripwires: s.filter(j => j.trigger).length, kagelets: [...kag.lanes()].length, teammates: TEAMMATES.length } } }),
 ])

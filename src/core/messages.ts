@@ -84,7 +84,7 @@ export const ownerLines = Object.fromEntries(Object.entries(lines).map(([id, lin
   [id, (...a: never[]) => remember(id, (line as (...a: never[]) => string)(...a))])) as typeof lines
 
 export type NoticeKind = 'incident' | 'setup' | 'update' | 'result' | 'notice'
-const BUILT_ELSEWHERE = { startFailed: 'incident', failuresRepeat: 'incident', doctorFailing: 'setup', doctorRecovered: 'update', whatsappDown: 'incident', whatsappBack: 'update', scopesMissing: 'setup', updated: 'update' } as const satisfies Record<string, NoticeKind>
+const BUILT_ELSEWHERE = { startFailed: 'incident', failuresRepeat: 'incident', doctorFailing: 'setup', doctorRecovered: 'update', whatsappDown: 'incident', whatsappBack: 'update', scopesMissing: 'setup', updated: 'update', diskLow: 'incident' } as const satisfies Record<string, NoticeKind>
 type NoticeId = keyof typeof lines | keyof typeof BUILT_ELSEWHERE
 
 const KINDS: Record<NoticeId, NoticeKind> = {
