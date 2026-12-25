@@ -187,9 +187,10 @@ describe('the hub checks the bridge on its clock and DMs only on a change', () =
   test('WhatsApp turned off while down, then on: no stray back DM', async () => {
     const first = hub()
     first.set(DOWN); await first.check()
-    first.store.save('whatsapp-heard-up-to', 1)
+    const kept = ['whatsapp-heard-up-to', 'whatsapp-catch-up-failing', 'whatsapp-missed']
+    for (const name of kept) first.store.save(name, 1)
     assert.deepEqual(hub(first.store, { on: false }).jobs, [])
-    assert.equal(first.store.load('whatsapp-heard-up-to'), undefined)
+    assert.deepEqual(kept.map(name => first.store.load(name)), [undefined, undefined, undefined])
     const again = hub(first.store)
     await again.check()
     assert.deepEqual(again.dms, [])

@@ -99,6 +99,16 @@ test('a message the webhook already brought is not caught up again', async () =>
   assert.equal(s.tasks.length, 1)
 })
 
+test('a message the webhook brought in time is never listed as missed, however old it is by the next look', async () => {
+  const p = row('d2', 2 * MIN)
+  const s = await wa({ rows: [p], markAgo: 20 * MIN })
+  await s.hook(p)
+  p.timestamp = Math.floor((Date.now() - 2 * HOUR) / 1000)
+  s.store.save('whatsapp-heard-up-to', Date.now() - 3 * HOUR)
+  await s.w.catchUp()
+  assert.deepEqual([s.tasks.length, s.told], [1, []])
+})
+
 test('a tag more than an hour old is listed for the owner once, and does not run', async () => {
   const p = row('e1', 7 * HOUR), q = row('e2', 6 * HOUR)
   const s = await wa({ rows: [q, p], markAgo: 8 * HOUR })
