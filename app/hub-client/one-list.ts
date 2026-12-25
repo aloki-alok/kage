@@ -57,7 +57,7 @@ export function oneList(sidebar: Sidebar, context: ListContext): OneList {
       working: busy(row),
       needs: row.mark === 'needs',
       pinned: row.pinned === true,
-      unread: row.kind === 'chat' && rowId(row) !== context.selected && (row.at ?? 0) > context.seen(row.key),
+      unread: row.kind === 'chat' && rowId(row) !== context.selected && (row.replyAt ?? row.at ?? 0) > context.seen(row.key),
     }));
   return { decisions: context.decisions, rows };
 }

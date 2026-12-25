@@ -96,3 +96,10 @@ test('a pinned chat stays at the top, above newer chats and work running now', (
   assert.deepEqual(rows.slice(0, 3).map(r => r.row.key), ['kept', 'busy', 'new'])
   assert.deepEqual(rows.slice(0, 3).map(r => r.pinned), [true, false, false])
 })
+
+test('a read chat stays read while its session goes quiet, and only a newer reply makes it unread', () => {
+  const live = { ...chat('a', NOW + 40), replyAt: NOW - 5000 };
+  const unread = (row: SideRow, seenAt: number) => oneList(sidebar([row]), { decisions: 0, now: NOW, seen: () => seenAt }).rows[0]!.unread;
+  assert.equal(unread(live, NOW), false)
+  assert.equal(unread({ ...live, replyAt: NOW + 1 }, NOW), true)
+})
