@@ -24,5 +24,8 @@
 .line b { flex: 1; min-width: 0; overflow-wrap: anywhere; font: 400 var(--t-chat)/20px var(--ui); }
 .line:active { background: var(--fill-strong); }
 .line:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.item:first-child .line { border-top-left-radius: var(--r-lg); border-top-right-radius: var(--r-lg); }
+.item:last-child .line:last-child { border-bottom-left-radius: var(--r-lg); border-bottom-right-radius: var(--r-lg); }
+@media (max-width: 359px) { .line { padding-inline: var(--s-4); gap: var(--s-2); } }
 .more { display: grid; gap: var(--s-2); padding: 0 var(--in-lg) var(--s-4); color: var(--text-3); font: 400 var(--t-body)/20px var(--ui); overflow-wrap: anywhere; }
 .more > div:empty { display: none; }

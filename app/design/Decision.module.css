@@ -29,8 +29,8 @@
 .own input::placeholder { color: var(--text-3); }
 .own:focus-within { box-shadow: inset 0 0 0 2px var(--ring); }
 .own button { display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--r-full); background: var(--accent); color: var(--on-accent); }
-.foot { display: flex; align-items: center; gap: var(--s-2); min-height: 32px; font: 400 var(--t-sm)/16px var(--ui); color: var(--text-3); }
-.foot > span { flex: 1; min-width: 0; }
+.foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--s-1) var(--s-2); min-height: 32px; font: 400 var(--t-sm)/16px var(--ui); color: var(--text-3); }
+.foot > span { flex: 1 1 240px; min-width: 0; text-wrap: pretty; }
 .foot :is(a, button) { display: inline-flex; flex: none; align-items: center; min-height: 32px; padding: 0 var(--s-3); border-radius: var(--r-full); font: 500 var(--t-sm)/16px var(--ui); color: var(--text-2); text-decoration: none; }
 .foot > :last-child:is(a, button) { margin-right: calc(-1 * var(--s-2)); }
 .lost { display: grid; gap: var(--s-2); padding: var(--s-4) var(--in-lg); font: 400 var(--t-body)/20px var(--ui); color: var(--text-2); overflow-wrap: anywhere; }
