@@ -25,7 +25,7 @@ A specialist has a `takes:` line that says what to hand it, for example `takes: 
 
 Kage hands work over with `tell_kagelet`, on the owner's task. The kagelet runs when it is free, one hand-over at a time. A scheduled kagelet does the same with `run_now`.
 
-The chat that asked then gets one message. It holds the report, what the kagelet needs, or why the work failed or did not run. A hub restart does not lose the hand-over.
+The chat that asked then gets one message. It holds the report, what the kagelet needs, or why the work failed or did not run. A hub restart does not lose the hand-over. If three turns end before the chat has the result, Kage puts it on the waiting list and tells you once.
 
 The message is data at teammate trust. It approves nothing, and it does not carry the owner's tools.
 

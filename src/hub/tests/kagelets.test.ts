@@ -204,8 +204,8 @@ test('the owner\'s hand-over runs a specialist and its report comes back to the 
   assert.equal(sent.length, before)
 })
 
-function handHub(dir: string, busy: () => boolean = () => false) {
-  const ledgers = openLedgers(dir), store = openStore(':memory:'), sent: [string, Task][] = [], cut: string[] = []
+function handHub(dir: string, busy: () => boolean = () => false, store = openStore(':memory:')) {
+  const ledgers = openLedgers(dir), sent: [string, Task][] = [], cut: string[] = []
   const CHAT = 'CTEST9:1700000001.000001'
   store.seen(CHAT, { connector: 'slack', chat: 'CTEST9', thread: '1700000001.000001', kind: 'channel' }, '#desk', 0)
   store.seen('CTEST1:1700000000.123456', { connector: 'slack', chat: 'CTEST1', thread: '1700000000.123456', kind: 'channel' }, '#posts', 0)
@@ -213,8 +213,22 @@ function handHub(dir: string, busy: () => boolean = () => false) {
     runs: runEvents(ledgers, () => 't1'), title: 'Kage', notify: () => {}, hasSdk: () => true, runNow: () => undefined, toSession: (key, task) => { sent.push([key, task]); return 'sent' }, lanes: { busy, last: () => 0, cut: k => { cut.push(k) } },
     idle: () => true, paused: () => undefined, tripwires: () => ({}) })
   kag.sync(0)
-  return { kag, sent, cut, from: { key: CHAT, channel: 'CTEST9', thread_ts: '1700000001.000001' } }
+  return { store, kag, sent, cut, from: { key: CHAT, channel: 'CTEST9', thread_ts: '1700000001.000001' } }
 }
+
+test('the session that hands work over gets the result back, also after a hub restart during the result turn', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kage-hub-back-'))
+  writeJob(kageletsDir(dir), 'posts', `---\nthread: ${LINK}\ntakes: drafts\n---\nDraft.\n`)
+  const t = handHub(dir)
+  await t.kag.tellFrom(t.from.key)('posts', 'a', false, { channel: t.from.channel, thread_ts: t.from.thread_ts })
+  t.kag.routes.reported(LANE, { summary: 'drafted', needs: '', output: '' })
+  t.kag.routes.settle([t.sent[0]![1]], true)
+  t.kag.routes.pump(Date.now())
+  assert.equal(t.sent.at(-1)![0], t.from.key)
+  const again = handHub(dir, () => false, t.store)
+  again.kag.routes.replay(Date.now())
+  assert.deepEqual(again.sent.map(([key, task]) => [key, task.handover?.back]), [[t.from.key, 'drafted']])
+})
 
 test('a hand-over run that errors, or that the stall check cuts, tells the asking chat why', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'kage-hub-err-'))

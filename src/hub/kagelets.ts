@@ -215,6 +215,7 @@ export function hubKagelets(o: Options) {
     dir, kmem, manager, routes, sync: syncNow, notes, needs, board, measures, reviewHeld,
     incidents: { ...incidents, stopped: (key: string, trace: string | undefined) => { handovers.stopped(key); incidents.stopped(key, trace) } },
     tell: (name: string, text: string, runNow: boolean, now = Date.now(), from?: AskedFrom, needId?: string) => tell(t, name, text, runNow, now, from, needId),
+    tellFrom: (key: string) => (name: string, text: string, runNow: boolean, chat?: { channel: string; thread_ts: string }, needId?: string) => tell(t, name, text, runNow, Date.now(), chat && { ...chat, key }, needId),
     ask: (chat: string, thread: string, name: string, from: string, text: string, now = Date.now()) => ask(t, chat, thread, name, from, text, now),
     alwaysAllow: (key: string, tool: string, input: Record<string, unknown>) => alwaysAllow(o, dir, key, tool, input),
     ...grantsIn(dir),
