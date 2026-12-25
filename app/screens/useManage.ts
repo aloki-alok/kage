@@ -65,7 +65,7 @@ export function useManage() {
     return [...verbs.flatMap((verb): MenuEntry[] => {
       if (verb === 'delete') {
         const confirming = confirmingDelete === row.key;
-        const item: MenuEntry = { label: confirming ? 'Confirm delete for good' : LABEL.delete, onSelect: () => { if (confirming) { setConfirmingDelete(undefined); void run(row, verb); } else setConfirmingDelete(row.key); } };
+        const item: MenuEntry = { label: confirming ? 'Confirm delete for good' : LABEL.delete, ...(!confirming && { stays: true as const }), onSelect: () => { if (confirming) { setConfirmingDelete(undefined); void run(row, verb); } else setConfirmingDelete(row.key); } };
         return confirming ? [{ kind: 'separator' }, { kind: 'note', text: 'This deletes the chat for good. It cannot be undone.' }, item] : [{ kind: 'separator' }, item];
       }
       const item: MenuEntry = { label: LABEL[verb], onSelect: () => { setConfirmingDelete(undefined); return verb === 'rename' ? setRenaming(row.key) : void run(row, verb); }, ...(verb === 'rename' && { ask: { title: 'Rename chat', value: row.typed ?? row.title, onDone: (typed: string) => rename(row, typed) } }) };

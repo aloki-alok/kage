@@ -11,7 +11,7 @@ import styles from './Menu.module.css';
 
 export type MenuAsk = { title: string; value: string; onDone: (typed: string) => void };
 export type MenuEntry =
-  | { kind?: 'item'; label: string; onSelect: () => void; ask?: MenuAsk; shortcut?: string; disabled?: boolean; checked?: boolean; lead?: ReactNode }
+  | { kind?: 'item'; label: string; onSelect: () => void; stays?: true; ask?: MenuAsk; shortcut?: string; disabled?: boolean; checked?: boolean; lead?: ReactNode }
   | { kind: 'colors'; label: string; value: Accent; onPick: (accent: Accent) => void }
   | { kind: 'icons'; label: string; value: IconName; accent: Accent; onPick: (icon: ChatIcon) => void }
   | { kind: 'more'; label: string; items: readonly MenuEntry[] }
@@ -57,7 +57,7 @@ function Dropdown({ trigger, items, open, onOpenChange, align = 'end' }: MenuPro
             if (entry.kind === 'label') return <DropdownMenu.Label key={i} className={styles.label}>{entry.text}</DropdownMenu.Label>;
             if (entry.kind === 'note') return <p key={i} className={styles.note}>{entry.text}</p>;
             return (
-              <DropdownMenu.Item key={i} className={styles.item} onSelect={entry.onSelect} disabled={entry.disabled} data-checked={entry.checked}>
+              <DropdownMenu.Item key={i} className={styles.item} onSelect={event => { if (entry.stays) event.preventDefault(); entry.onSelect(); }} disabled={entry.disabled} data-checked={entry.checked}>
                 {entry.checked !== undefined && <span className={styles.radio} aria-hidden><i /></span>}
                 {entry.lead}
                 <span className={styles.text}>{entry.label}</span>

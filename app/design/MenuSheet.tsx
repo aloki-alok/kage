@@ -40,7 +40,7 @@ function Entry({ entry, done, onAsk, onMore }: { entry: MenuEntry; done: () => v
       </div>
     );
     default: return (
-      <button type="button" className={styles.item} disabled={entry.disabled} aria-pressed={entry.checked} onClick={() => { if (entry.ask) return onAsk(entry.ask); done(); entry.onSelect(); }}>
+      <button type="button" className={styles.item} disabled={entry.disabled} aria-pressed={entry.checked} onClick={() => { if (entry.ask) return onAsk(entry.ask); if (!entry.stays) done(); entry.onSelect(); }}>
         {entry.lead}
         <span className={styles.text}>{entry.label}</span>
         {entry.checked && <Icon name="done" size={18} />}
