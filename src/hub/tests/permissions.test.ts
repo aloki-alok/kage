@@ -17,7 +17,7 @@ test('the list reads the settings file and every Claude Code settings file a ses
   allowing(HOME, 'settings.json', 'Bash(ls)')
   allowing(cwd, 'settings.json', 'Bash(ls)', 'Bash(make)')
   allowing(cwd, 'settings.local.json', 'Bash(npm test)')
-  const config = { sharedTools: ['mcp__x__read'], dbRead: { teammateRoutes: ['orders'] }, people: { teammates: [{ user: 'UTEST0001', trusted: true }, { user: 'UTEST0002' }], agents: [{ app: 'UTESTAPP1' }] }, connectors: { github: { approve: {}, fix: { mode: 'on' } } } } as unknown as Config
+  const config = { sharedTools: ['mcp__x__read'], dbRead: { teammateRoutes: ['orders'] }, people: { teammates: [{ user: 'UTEST0001', trusted: true }, { user: 'UTEST0002' }], agents: [{ app: 'UTESTAPP1' }] }, connectors: { github: { app: { id: 1, slug: 'kage-test' }, approve: {}, fix: { mode: 'on' } } } } as unknown as Config
   const hub = hubPermissions({ store: openStore(':memory:'), kagelets: { allowed: () => [], held: () => [], asks: () => [], measured: () => [] } as unknown as Parameters<typeof hubPermissions>[0]['kagelets'], relay: () => ({ refused: '' }), placeOf: () => '#ops', config: () => config, cwd, env: { HOME } })
   assert.deepEqual(hub.list().map(p => [p.what, p.source]), [
     ['Teammates’ tasks can use X: read', 'Set in config.json, sharedTools'],
@@ -30,4 +30,11 @@ test('the list reads the settings file and every Claude Code settings file a ses
     ['Claude Code runs Bash(make) without asking', 'Set in .claude/settings.json, permissions.allow'],
     ['Claude Code runs Bash(npm test) without asking', 'Set in .claude/settings.local.json, permissions.allow'],
   ])
+})
+
+test('GitHub settings with no GitHub app behind them allow nothing, so they are not listed', () => {
+  const cwd = mkdtempSync(join(tmpdir(), 'kage-cwd-'))
+  const config = { connectors: { github: { approve: {}, fix: { mode: 'on' } } } } as unknown as Config
+  const hub = hubPermissions({ store: openStore(':memory:'), kagelets: { allowed: () => [], held: () => [], asks: () => [], measured: () => [] } as unknown as Parameters<typeof hubPermissions>[0]['kagelets'], relay: () => ({ refused: '' }), placeOf: k => k, config: () => config, cwd, env: { HOME: cwd } })
+  assert.deepEqual(hub.list(), [])
 })

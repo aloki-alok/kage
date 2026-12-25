@@ -10,7 +10,7 @@ export function hubPermissions({ config, cwd, env, ...o }: Options) {
   return permissionHub({
     ...o,
     config: () => {
-      const c = config(), teammates = c.people?.teammates ?? [], github = c.connectors?.github
+      const c = config(), teammates = c.people?.teammates ?? [], github = c.connectors?.github?.app && c.connectors.github
       return {
         shared: c.sharedTools ?? [], teammateDb: c.dbRead?.teammateRoutes ?? [],
         trusted: teammates.flatMap(t => t.trusted && t.user ? [t.user] : []), apps: (c.people?.agents ?? []).map(agentLine),

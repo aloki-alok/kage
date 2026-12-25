@@ -1,10 +1,10 @@
 import { chatKeyOf, rowId, type RowMark, type SideRow, type Sidebar } from './sidebar.ts';
 
-export type AwayItem = { id: string; row: SideRow; title: string; state: 'Replied' | 'Ran' | 'Reported' | 'Failed' | 'Missed' | 'No reply'; at: number };
+export type AwayItem = { id: string; row: SideRow; title: string; state: 'Replied' | 'Ran' | 'Reported' | 'Failed' | 'Missed' | 'Step failed'; at: number };
 export type AwayWindow = { from: number; to: number };
 
 const AWAY = 3 * 3_600_000;
-const TROUBLE: readonly AwayItem['state'][] = ['Failed', 'Missed', 'No reply'];
+const TROUBLE: readonly AwayItem['state'][] = ['Failed', 'Missed', 'Step failed'];
 const BUSY: readonly RowMark[] = ['work', 'needs', 'queued', 'held'];
 
 export function awayWindow(lastHere: number | undefined, kept: AwayWindow | undefined, now: number): AwayWindow | undefined {
@@ -36,7 +36,7 @@ function outcome(row: SideRow): { state: AwayItem['state']; at: number } | undef
     return row.info.needs ? undefined : { state: 'Reported', at: row.info.reported ?? 0 };
   }
   if (BUSY.includes(row.mark)) return undefined;
-  return row.mark === 'failed' ? { state: 'No reply', at: row.at ?? 0 } : { state: 'Replied', at: row.replyAt ?? 0 };
+  return row.mark === 'failed' ? { state: 'Step failed', at: row.at ?? 0 } : { state: 'Replied', at: row.replyAt ?? 0 };
 }
 
 export function awayItems(sidebar: Sidebar, waiting: readonly string[], { from, to }: AwayWindow, seen: (key: string) => number): AwayItem[] {

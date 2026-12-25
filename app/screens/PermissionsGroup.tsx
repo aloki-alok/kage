@@ -31,7 +31,7 @@ function usePermissions() {
     if (!done.ok) setProblem(done.why);
     await load();
     setRemoving(undefined);
-    if (done.ok) list.current?.focus();
+    list.current?.focus();
   }
   return { list, read, names, removing, problem, remove, load };
 }

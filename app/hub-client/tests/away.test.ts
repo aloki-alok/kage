@@ -42,7 +42,7 @@ test('what happened after the owner came back is not listed', () => {
 
 test('a chat answered or failed while away is listed, failures first, then newest', () => {
   const s = withChats(chat('old', { replyAt: SINCE - 1, at: SINCE - 1 }), chat('answered', { replyAt: NOW - 3 * HOUR }), chat('later'), chat('broke', { mark: 'failed', at: NOW - 5 * HOUR }))
-  assert.deepEqual(items(s), [['broke', 'No reply'], ['later', 'Replied'], ['answered', 'Replied']])
+  assert.deepEqual(items(s), [['broke', 'Step failed'], ['later', 'Replied'], ['answered', 'Replied']])
 })
 
 test('what already needs you, is still working, or was read is not repeated', () => {
