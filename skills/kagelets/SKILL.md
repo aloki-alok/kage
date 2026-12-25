@@ -28,7 +28,7 @@ A kagelet is a teammate for one job. It runs on its own schedule in a thread, at
 
 1. Put the tone for each channel in its job, not in a new file, because the job is what every run reads.
 2. In the text you hand over, name the channel, because the same answer reads differently by email and by chat.
-3. When the result carries a Draft check line, show that line above the draft, because the owner decides what goes out.
+3. When the result carries a Draft check line, say only that the draft needs a look, because the line may name internal details and other people may read the chat. The owner gets the line in private.
 4. Save it with takes, no schedule and no tools. Change this job to fit the owner:
 
 ```

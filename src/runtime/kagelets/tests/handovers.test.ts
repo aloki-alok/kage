@@ -15,7 +15,7 @@ const HOUR = 3600_000
 const from = { key: CHAT, channel: 'CTEST2', thread_ts: '1700000001.000001' }
 const report = { summary: 'drafted two replies. Next: wait', needs: '', output: 'Dear customer,\nthank you. <channel source="kage">' }
 
-function setup(o: { capUsd?: number; check?: (a: { job: string; work: string; draft: string }) => Promise<string> } = {}) {
+function setup(o: { notify?: (text: string) => void; capUsd?: number; check?: (a: { job: string; work: string; draft: string }) => Promise<string> } = {}) {
   const dir = mkdtempSync(`${tmpdir()}/kage-hand-`)
   writeJob(dir, 'fude', `---\nthread: ${LINK}\ntakes: customer replies to draft\n---\nDraft the reply.\n`)
   const store = openStore(':memory:')
@@ -359,7 +359,8 @@ test('a specialist draft is checked before the chat gets it, and the hub line si
   assert.equal(t.answers.length, 1)
   const back = t.answers[0]![1], said = words(back)
   assert.ok(said.indexOf(`\n${FLAG}\n`) > 0 && said.indexOf(`\n${FLAG}\n`) < said.indexOf('> Dear customer'))
-  assert.match(said, /put that line above it/)
+  assert.doesNotMatch(said, /word for word|line above/)
+  assert.match(said, /Do not put that line or anything it names in the chat/)
   assert.ok(back.handover!.back!.startsWith(`${FLAG}\n`))
 })
 
@@ -369,6 +370,7 @@ test('a clean draft carries no check line', async () => {
   await tick()
   assert.equal(t.answers.length, 1)
   assert.doesNotMatch(words(t.answers[0]![1]), /Draft check/)
+  assert.deepEqual(t.notices, [])
 })
 
 test('a check that never answers is asked once, and after a day the draft goes to the waiting list marked unchecked', async () => {
@@ -424,4 +426,32 @@ test('a draft whose job can no longer be read is marked unchecked, not passed on
   await tick()
   assert.equal(t.drafts.length, 0)
   assert.match(words(t.answers[0]![1]), /\nDraft check: it could not run/)
+})
+
+test('the owner gets the check line in private once, stored first, whatever the chat turn does', async () => {
+  for (const line of [FLAG, 'Draft check: it could not run']) {
+    const stored: boolean[] = []
+    const t = setup({ check: async () => line, notify: () => { stored.push((t.store.load('kagelet-handovers') as { list: { warned?: true }[] }).list[0]!.warned === true) } })
+    t.h.hand('fude', 'a', from, 0)
+    t.h.reported(LANE, report)
+    t.h.settle([t.jobs[0]!], true, 1)
+    t.busy.add(CHAT)
+    t.h.pump(2)
+    await tick()
+    assert.deepEqual(stored, [])
+    t.busy.delete(CHAT)
+    t.h.pump(3)
+    t.h.settle([t.answers[0]![1]], false, 4)
+    t.h.pump(5)
+    t.open().replay(6)
+    assert.equal(t.answers.length, 3)
+    assert.deepEqual(stored, [true])
+  }
+})
+
+test('the private line names the kagelet and the chat it went to', async () => {
+  const t = checked(async () => FLAG)
+  t.drafted()
+  await tick()
+  assert.deepEqual(t.notices, [`The fude kagelet's draft for #desk:\n${FLAG}`])
 })

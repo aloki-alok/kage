@@ -94,6 +94,7 @@ const cases: [string, string][] = [
   [L.jobsNeverRun([{ job: 'a1', place: '#ops', tools: ['mcp__x__y', 'mcp__x__z'], wake: false, share: true }]), '1 jobs run no turn and never will, because their runs get a teammate\'s trust, which cannot use the tools they need:\n• Job a1 in #ops needs mcp__x__y, mcp__x__z. To fix it, add mcp__x__y, mcp__x__z to sharedTools, which opens them to every teammate\'s task.'],
   [L.jobStepBlocked('a1b2', '#ops', ['mcp__x__y'], false, false), 'Job a1b2 in #ops needs mcp__x__y, but its runs get a teammate\'s trust (a teammate asked for it, or wrote in its thread), which cannot use mcp__x__y, so its runs cannot do that step. To fix it, set the job up again from your own DM with Kage.'],
   [L.handedResult('fude', '#ops', 'two replies'), 'The fude kagelet finished for #ops:\ntwo replies'],
+  [L.draftWarned('fude', '#ops', 'Draft check: a date'), 'The fude kagelet\'s draft for #ops:\nDraft check: a date'],
   [L.resultUntold('fude', 3), 'The fude kagelet finished, but 3 turns ended before its chat had the result. It is on the waiting list.'],
   [L.smsReplyFailed('SMS contact 7', '21610'), 'A text reply to SMS contact 7 did not go out: the SMS provider said 21610.'],
 ]
