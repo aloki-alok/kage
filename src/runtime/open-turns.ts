@@ -6,7 +6,7 @@ import type { Saved } from './store.ts'
 export type OpenTurn = { key: string; at: number; sent?: true; task: Task }
 const NAME = 'open-turns'
 
-const resumable = (t: Task) => (t.handoff || t.need ? undefined : t.once ? `once:${t.job}` : t.scheduled ? `job:${t.job}`
+const resumable = (t: Task) => (t.handoff || t.need || t.handover ? undefined : t.once ? `once:${t.job}` : t.scheduled ? `job:${t.job}`
   : sourceOf(t) ?? (t.meta.channel === 'mac' ? `app:${t.meta.thread_ts}:${createHash('sha256').update(t.content).digest('hex').slice(0, 16)}` : undefined))
 
 export function openTurns(store: Saved) {

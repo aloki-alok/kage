@@ -237,7 +237,7 @@ function afterEnd({ o }: Hub, live: Live, t: Turn) {
   s.exits = s.carry.length ? s.exits : (s.exits ?? 0) + 1
   if (s.exits === MAX_EXITS) return giveUp(o, key, s)
   tellCut(o, letGo(s.work), 'left')
-  const lost = s.turn.filter(x => x.task.handoff)
+  const lost = s.turn.filter(x => x.task.handoff || x.task.handover)
   if (lost.length) { s.turn = s.turn.filter(x => !x.task.handoff); o.onTurn?.(key, lost.map(x => x.task)) }
   o.hub().disconnect(key, live.send)
   const gone = new Set(lost.map(x => channelTag(x.task)))

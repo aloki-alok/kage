@@ -19,6 +19,16 @@ A kagelet is a named job with one thread, one trigger, and a fixed tool grant.
 
 A schedule starts a run by time. An `after` link or message starts a run from another kagelet's output.
 
+A specialist has a `takes:` line that says what to hand it, for example `takes: customer replies to draft`. It may have no schedule and no `after`. Then it runs only when Kage hands it work. A job file with none of the three is refused.
+
+## Handed work comes back to the chat that asked
+
+Kage hands work over with `tell_kagelet`, on the owner's task. The kagelet runs when it is free, one hand-over at a time. A scheduled kagelet does the same with `run_now`.
+
+The chat that asked then gets one message. It holds the report, what the kagelet needs, or why the work failed or did not run. A hub restart does not lose the hand-over.
+
+The message is data at teammate trust. It approves nothing, and it does not carry the owner's tools.
+
 Every run uses a side lane. The thread's main session remains separate.
 
 Code assigns each tool to read, write, or act. Kage grants read tools without a card.

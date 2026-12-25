@@ -196,7 +196,7 @@ const toSession = (key: string, task: Task) => {
 }
 const { postNotice, sayInThread, sayStillOpen, dropped } = threadNotices({ title: Title, side: () => ({ bot, user, off: !!off }), say: text => owner.say(text), ledgers, emit: (key, kind, detail) => runs.emit(key, kind, detail) })
 const { blocked, closedTo: closedOnly, isClosed } = closedThreads({ store, reset: key => d.reset(key), say: sayInThread, tellOwner: text => void owner.say(text) })
-const noteTrust = (key: string, t: Task) => (trust.heard(key, t), t.need || store.noteTask(key, senderOf(t) === 'owner', key in d.saved()))
+const noteTrust = (key: string, t: Task) => (trust.heard(key, t), t.need || t.handover?.back || store.noteTask(key, senderOf(t) === 'owner', key in d.saved()))
 const jev = jevConfig(config.jev, secrets.jevKey)
 const steps = hubSteps({ mode: () => config.trust?.steps ?? 'off', lines: () => trust.session.lines(), home: process.env.HOME!, ledgers, ...jev && !('error' in jev) && { jev: jevStep(jev) } })
 if (jev && 'error' in jev) log(`jev is off: ${jev.error}`)
@@ -276,7 +276,7 @@ const sdk = sdkLib ? sdkSessions({
     dbRead: { command: () => readCommand(kl.dbRead?.command ?? undefined, store, key.split('#side-kagelet-')[1] ?? ''), maxRows: kl.dbRead?.maxRows || 200 }, ...readRoutesFor(key, config),
     kagelets: { list: () => kag.manager.list(Date.now()), manage: (a, ask) => kag.manager.manage(a, Date.now(), ask) }, approve,
     event: (kind, detail) => runs.emit(key, kind, detail), trust: trust.session,
-    onReport: r => { schedules.reported(key); kag.routes.reported(key, r) }, message: (to, text) => kag.routes.message(key, to, text), toManager: needs => kag.needs.add(key, key.split('#side-kagelet-')[1] ?? '', needs, Date.now()), tellKagelet: (name, text, now) => kag.tell(name, text, now),
+    onReport: r => { schedules.reported(key); kag.routes.reported(key, r) }, message: (to, text) => kag.routes.message(key, to, text), toManager: needs => kag.needs.add(key, key.split('#side-kagelet-')[1] ?? '', needs, Date.now()), tellKagelet: (name, text, now, chat) => kag.tell(name, text, now, Date.now(), chat && { ...chat, key }),
   }),
   hasTranscript: tmux.hasTranscript, project: PROJECT, trustedNow: person => (slack.ids.trusted ?? []).includes(person),
   toHub: (key, m) => routeReply(key, m, replies),

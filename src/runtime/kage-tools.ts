@@ -153,10 +153,10 @@ type SessionOptions = {
   sms?: SmsCampaigns
   screen?: ScreenRecorder
   foreignAgents?: () => readonly string[]
-  onReport?: (r: { needs: string; output: string }) => void
+  onReport?: (r: { needs: string; output: string; summary: string }) => void
   message?: (to: string, text: string) => string
   toManager?: (needs: string) => string
-  tellKagelet?: (name: string, text: string, runNow: boolean) => string | Promise<string>
+  tellKagelet?: (name: string, text: string, runNow: boolean, askedIn?: { channel: string; thread_ts: string }) => string | Promise<string>
 }
 type Thread = {
   o: SessionOptions; Title: string; bot: WebClient; user: WebClient

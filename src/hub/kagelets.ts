@@ -20,6 +20,7 @@ import { kageletMeasures } from '../runtime/kagelets/measures.ts'
 import { kageletNeeds } from '../runtime/kagelets/needs.ts'
 import { kageletRoutes } from '../runtime/kagelets/routes.ts'
 import { kageletReview } from '../runtime/kagelets/review.ts'
+import { kageletHandovers, type AskedFrom, type Report } from '../runtime/kagelets/handovers.ts'
 import { claudeOnce, emptyRoom } from '../runtime/claude-once.ts'
 import { cardVerdicts, reviewEvidence } from '../core/held-review.ts'
 import { syncKagelets } from '../runtime/kagelets/sync.ts'
@@ -43,12 +44,12 @@ const LAST_WORDS_BYTES = 4_000_000
 
 type Granted = { grants: Map<string, string[]>; models: Map<string, string>; allows: Map<string, string[]>; refused: boolean }
 type Caps = { each: ReturnType<typeof dailyCap>; total: ReturnType<typeof totalCap>; chain: ReturnType<typeof chainCap> }
-type Hub = { o: Options; dir: string; max: number; caps: Caps; g: Granted; kmem: ReturnType<typeof kageletMemory>; incidents: ReturnType<typeof kageletIncidents> }
+type Hub = { o: Options; dir: string; max: number; caps: Caps; g: Granted; kmem: ReturnType<typeof kageletMemory>; incidents: ReturnType<typeof kageletIncidents>; onStop: (key: string) => void }
 
 const parsedIn = (dir: string) => readKagelets(dir).map(f => parseKagelet(f.name, f.text)).filter((k): k is Kagelet => !('error' in k))
 const rowsIn = (dir: string, costs: string, now: number) => kageletRows(readKagelets(dir), { runs: '', costs, now })
 
-function incidentsOf(o: Options, dir: string, g: Granted) {
+function incidentsOf(o: Options, dir: string, g: Granted, onStop: (key: string) => void) {
   const { kl, store, ledgers } = o
   return kageletIncidents({
     store, perHour: () => kl.incidentsPerHour || 5, stallMs: () => (kl.turnStallMinutes || 20) * 60_000,
@@ -61,7 +62,7 @@ function incidentsOf(o: Options, dir: string, g: Granted) {
       report: ledgers.text('reports').split('\n').map(l => l.split('\t')).filter(r => r[1] === key.split('#side-kagelet-')[1]).at(-1)?.[2] ?? '',
     }),
     live: () => [...g.grants.keys()].map(key => ({ key, busy: o.lanes.busy(key), last: o.lanes.last(key), trace: o.runs.of(key)?.trace })),
-    cut: o.lanes.cut,
+    cut: key => { onStop(key); o.lanes.cut(key) },
   })
 }
 
@@ -125,11 +126,21 @@ function alwaysAllow(o: Options, dir: string, key: string, tool: string, input: 
   o.runs.emit(key, 'held', `always allowed by the owner: ${heldCommand(command)}`)
 }
 
-type Talk = { h: Hub; notes: ReturnType<typeof ownerNotes>; manager: ReturnType<typeof kageletManager> }
+type Talk = { h: Hub; notes: ReturnType<typeof ownerNotes>; manager: ReturnType<typeof kageletManager>; handovers: ReturnType<typeof kageletHandovers> }
 
-async function tell(t: Talk, name: string, text: string, runNow: boolean, now: number): Promise<string> {
-  const lane = rowsIn(t.h.dir, '', now).find(r => r.name === name)?.key
+function handsOver(r: KageletRow, runNow: boolean, asked: boolean) {
+  if (!r.cron && !r.after) return true
+  if (!runNow || !asked || (!r.cron && !r.takes)) return false
+  return r.state !== 'paused' || !r.cron
+}
+
+async function tell(t: Talk, name: string, text: string, runNow: boolean, now: number, from?: AskedFrom): Promise<string> {
+  const row = rowsIn(t.h.dir, '', now).find(r => r.name === name), lane = row?.key
   if (!lane || !t.h.g.grants.has(lane)) return `no kagelet named "${name}" runs here`
+  if (handsOver(row, runNow, !!from)) {
+    t.h.o.runs.emit(lane, 'owner-note', `${text.length} characters, handed over by Kage`)
+    return t.handovers.hand(name, text, from, now)
+  }
   t.notes.tell(lane, text)
   t.h.o.runs.emit(lane, 'owner-note', `${text.length} characters, from Kage`)
   return runNow ? `told ${name}. ${await t.manager.manage({ action: 'run', name }, now)}` : `told ${name}: its next run reads it`
@@ -142,6 +153,7 @@ function ask(t: Talk, chat: string, thread: string, name: string, from: string, 
   t.notes.asked(k.key, from, text)
   o.runs.emit(k.key, 'people-ask', `${text.length} characters`)
   if (!k.cron && k.after) return `Noted for ${name}. It runs after ${k.after}, and reads this then.`
+  if (!k.cron) return `Noted for ${name}. It reads this when work is next handed to it.`
   if (!t.notes.mayRun(k.key, o.idle(k.key), now, o.kl.askRunsPerHour ?? 4)) return `Noted for ${name}. It reads this on its next run.`
   t.manager.manage({ action: 'run', name }, now).catch(e => log('kagelet ask run failed', e))
   return `Asked ${name}. It answers here.`
@@ -151,8 +163,18 @@ function hubOf(o: Options): Hub {
   const { kl, ledgers } = o
   const dir = kageletsDir(o.dir), g: Granted = { grants: new Map(), models: new Map(), allows: new Map(), refused: false }
   const kmem = kageletMemory({ dir, forbid: () => [o.mem.own, o.mem.owner], event: e => ledgers.event(e), waiting: cells => ledgers.add('waiting', cells) })
-  return { o, dir, g, kmem, max: kl.max || 10, caps: { each: dailyCap(kl), total: totalCap(kl), chain: chainCap(kl) }, incidents: incidentsOf(o, dir, g) }
+  const h: Hub = { o, dir, g, kmem, max: kl.max || 10, caps: { each: dailyCap(kl), total: totalCap(kl), chain: chainCap(kl) }, onStop: () => {}, incidents: incidentsOf(o, dir, g, key => h.onStop(key)) }
+  return h
 }
+
+const withHandovers = (routes: ReturnType<typeof kageletRoutes>, handovers: ReturnType<typeof kageletHandovers>) => ({
+  message: routes.message,
+  pump: (now: number) => { routes.pump(now); handovers.pump(now) },
+  settle: (tasks: Task[], done: boolean) => { routes.settle(tasks, done); handovers.settle(tasks, done) },
+  replay: (now: number) => { routes.replay(now); handovers.replay(now) },
+  reported: (key: string, out: Report) => { routes.reported(key, out); handovers.reported(key, out) },
+  ended: (key: string, usd: number, transcript: string, now?: number, limited = false, error?: string) => { handovers.ended(key, limited, error); routes.ended(key, usd, transcript, now, limited, error) },
+})
 
 function jobMeasures(o: Options) {
   const { kl, store, ledgers } = o
@@ -181,13 +203,16 @@ export function hubKagelets(o: Options) {
   const board = (key: string) => { const k = parsed().find(x => x.key === key); return k && measures.board(k.name, k.objective) }
   const manager = kageletManager({ dir, max: h.max, ledgers, sync: syncNow, runNow: o.runNow, store, envCommand: kl.dbRead?.command ?? undefined, log, measures, ...(o.readRoutes && { routes: o.readRoutes }), ...(kl.ownersMax !== undefined && { ownersMax: kl.ownersMax }), ...(o.openHome && { openHome: o.openHome }) })
   const notes = ownerNotes(store, () => ({ kept: kl.notesKept ?? NOTE_CAP.kept, chars: kl.noteChars ?? NOTE_CAP.chars }))
-  const routes = kageletRoutes({ dir, store, ledgers, runs: o.runs, deliver: kageletDeliver(notes, o.toSession, board),
-    idle: o.idle, granted: key => g.grants.has(key), paused: o.paused, capUsd: h.caps.each, chainUsd: h.caps.chain, log, memory: name => kmem.notes(name), done: incidents.ended })
+  const lanes = { dir, store, ledgers, deliver: kageletDeliver(notes, o.toSession, board), idle: o.idle, granted: (key: string) => g.grants.has(key), paused: o.paused, capUsd: h.caps.each, log, memory: (name: string) => kmem.notes(name) }
+  const handovers = kageletHandovers({ ...lanes, answer: o.toSession })
+  h.onStop = handovers.stopped
+  const routes = withHandovers(kageletRoutes({ ...lanes, runs: o.runs, chainUsd: h.caps.chain, done: incidents.ended }), handovers)
   const needs = kageletNeeds({ store, deliver: o.toSession, idle: o.idle, paused: o.paused, waiting: cells => ledgers.add('waiting', cells), perDay: () => kl.needsPerDay || 5, log })
-  const t: Talk = { h, notes, manager }
+  const t: Talk = { h, notes, manager, handovers }
   return {
-    dir, kmem, manager, routes, sync: syncNow, notes, needs, board, measures, incidents, reviewHeld,
-    tell: (name: string, text: string, runNow: boolean, now = Date.now()) => tell(t, name, text, runNow, now),
+    dir, kmem, manager, routes, sync: syncNow, notes, needs, board, measures, reviewHeld,
+    incidents: { ...incidents, stopped: (key: string, trace: string | undefined) => { handovers.stopped(key); incidents.stopped(key, trace) } },
+    tell: (name: string, text: string, runNow: boolean, now = Date.now(), from?: AskedFrom) => tell(t, name, text, runNow, now, from),
     ask: (chat: string, thread: string, name: string, from: string, text: string, now = Date.now()) => ask(t, chat, thread, name, from, text, now),
     alwaysAllow: (key: string, tool: string, input: Record<string, unknown>) => alwaysAllow(o, dir, key, tool, input),
     ...grantsIn(dir),

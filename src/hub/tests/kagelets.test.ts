@@ -154,3 +154,52 @@ test('the hub measures a job\'s objective on the same clock, and a removed job l
   assert.match(kag.jobGoals.board(job('j2'))!, /Number: 4/)
   assert.match(kag.jobGoals.board(job('j3'))!, /Number: 4/)
 })
+
+test('the owner\'s hand-over runs a specialist and its report comes back to the asking chat; a scheduled kagelet run now does too', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kage-hub-hand-'))
+  writeJob(kageletsDir(dir), 'posts', `---\nthread: ${LINK}\ntakes: customer replies to draft\ntools: WebSearch\n---\nDraft.\n`)
+  const ledgers = openLedgers(dir)
+  const store = openStore(':memory:')
+  const CHAT = 'CTEST9:1700000001.000001'
+  store.seen(CHAT, { connector: 'slack', chat: 'CTEST9', thread: '1700000001.000001', kind: 'channel' }, '#desk', 0)
+  const sent: [string, Task][] = []
+  const kag = hubKagelets({ dir, kl: {}, mem: { own: join(dir, 'm1'), owner: join(dir, 'm2') }, store, ledgers,
+    runs: runEvents(ledgers, () => 't1'), title: 'Kage', notify: () => {}, hasSdk: () => true, runNow: () => undefined, toSession: (key, task) => { sent.push([key, task]); return 'sent' }, lanes: { busy: () => false, last: () => 0, cut: () => {} },
+    idle: () => true, paused: () => undefined, tripwires: () => ({}) })
+  const from = { key: CHAT, channel: 'CTEST9', thread_ts: '1700000001.000001' }
+  const run = (summary: string) => {
+    const [lane, job] = sent.at(-1)!
+    assert.equal(lane, LANE)
+    kag.routes.reported(lane, { summary, needs: '', output: '' })
+    kag.routes.ended(lane, 0, '')
+    kag.routes.settle([job], true)
+    kag.routes.pump(Date.now())
+    const [key, back] = sent.at(-1)!
+    assert.equal(key, CHAT)
+    assert.ok(back.content.includes(`> ${summary}`))
+    kag.routes.settle([back], true)
+  }
+  kag.sync(Date.now())
+  assert.match(await kag.tell('posts', 'refund mail', false, Date.now(), from), /handed to posts.*comes back to this chat/)
+  run('drafted the refund reply')
+  assert.match(await kag.tell('posts', 'another', false, Date.now(), from), /handed to posts/)
+  kag.incidents.stopped(LANE, undefined)
+  kag.routes.settle([sent.at(-1)![1]], false)
+  kag.routes.pump(Date.now())
+  assert.match(sent.at(-1)![1].content, /> failed: it was stopped/)
+  kag.routes.settle([sent.at(-1)![1]], true)
+  writeJob(kageletsDir(dir), 'posts', `---\nthread: ${LINK}\ntakes: customer replies to draft\npeople: U0AAA1\ntools: WebSearch\n---\nDraft.\n`)
+  const asked = sent.length
+  assert.equal(kag.ask('CTEST1', '1700000000.123456', 'posts', 'U0AAA1', 'draft one for me'), 'Noted for posts. It reads this when work is next handed to it.')
+  assert.equal(sent.length, asked)
+
+  writeJob(kageletsDir(dir), 'posts', `---\nthread: ${LINK}\nschedule: 0 9 * * *\ntools: WebSearch\n---\nPost.\n`)
+  kag.sync(Date.now())
+  assert.equal(await kag.tell('posts', 'no hurry', false, Date.now(), from), 'told posts: its next run reads it')
+  assert.match(await kag.tell('posts', 'post now', true, Date.now(), from), /handed to posts/)
+  assert.match(sent.at(-1)![1].content, /> Kage, your manager: no hurry/)
+  run('posted it')
+  const before = sent.length
+  kag.routes.pump(Date.now())
+  assert.equal(sent.length, before)
+})

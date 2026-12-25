@@ -89,7 +89,7 @@ function keep(p: Pause, key: string, t: Task, limit: Limit, now: number): boolea
   const source = sourceOf(t)
   if (source && o.store.hold(source, p.until!)) p.open.add(source)
   else if (t.scheduled && t.job) { p.owed.set(t.job, { key, task: t, repeats: !t.once }); saveOwed(p) }
-  else if (t.handoff || t.need) return false
+  else if (t.handoff || t.need || t.handover) return false
   else { p.owed.set(`task:${randomUUID()}`, { key, task: t }); saveOwed(p) }
   p.counts.held++
   if (p.until! > Math.max(p.drainUntil, now) && p.until! - (p.told[threadOf(key)] ?? -Infinity) > 30 * 60_000) {

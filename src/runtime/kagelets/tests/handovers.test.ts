@@ -22,11 +22,11 @@ function setup(o: { capUsd?: number } = {}) {
   store.seen(LANE, { connector: 'slack', chat: 'CTEST1', thread: '1700000000.123456', kind: 'channel' }, 'fude (kagelet)', 0)
   store.seen(CHAT, { connector: 'slack', chat: 'CTEST2', thread: '1700000001.000001', kind: 'channel' }, '#desk', 0)
   const jobs: Task[] = [], answers: [string, Task][] = [], waiting: string[][] = [], busy = new Set<string>()
-  let paused: number | undefined, spent = '', n = 0
+  let paused: number | undefined, spent = '', n = 0, mid: (() => void) | undefined
   const open = () => kageletHandovers({ dir, store, ledgers: { add: (name, cells) => { if (name === 'waiting') waiting.push(cells) }, text: name => name === 'costs' ? spent : '' },
-    deliver: (_key, task) => { jobs.push(task); return 'sent' }, answer: (key, task) => { answers.push([key, task]); return 'sent' },
+    deliver: (_key, task) => { jobs.push(task); const run = mid; mid = undefined; run?.(); return 'sent' }, answer: (key, task) => { answers.push([key, task]); return 'sent' },
     idle: k => !busy.has(k), granted: () => true, paused: () => paused, log: () => {}, newId: () => `h${++n}`, ...o })
-  return { dir, open, h: open(), jobs, answers, waiting, busy, pause: (until?: number) => { paused = until }, spend: (usd: number) => { spent = `${new Date(0).toISOString()}\t${LANE}\t${usd}\n` } }
+  return { dir, store, during: (run: () => void) => { mid = run }, open, h: open(), jobs, answers, waiting, busy, pause: (until?: number) => { paused = until }, spend: (usd: number) => { spent = `${new Date(0).toISOString()}\t${LANE}\t${usd}\n` } }
 }
 const words = (t: Task) => t.content
 
@@ -148,4 +148,35 @@ test('work handed by a need run has no chat to answer: it runs and nothing is se
   t.h.replay(3)
   assert.equal(t.answers.length, 0)
   assert.equal(t.jobs.length, 1)
+})
+
+test('a run somebody stopped, or the stall check cut, is not run again: the asking chat is told', () => {
+  const t = setup()
+  t.h.hand('fude', 'a', from, 0)
+  t.h.stopped(LANE)
+  t.h.settle([t.jobs[0]!], false, 1)
+  t.h.pump(2)
+  assert.equal(t.jobs.length, 1)
+  assert.match(words(t.answers[0]![1]), /> failed: it was stopped before it reported/)
+})
+
+test('a run cut every time is not restarted without end', () => {
+  const t = setup()
+  t.h.hand('fude', 'a', from, 0)
+  for (let i = 0; i < 8; i++) { const job = t.jobs.at(-1)!; t.h.settle([job], false, i); t.h.pump(i) }
+  assert.equal(t.jobs.length, 5)
+  assert.match(words(t.answers[0]![1]), /> failed: its run was cut 5 times/)
+})
+
+test('a turn that ends while another is being delivered is not overwritten', () => {
+  const t = setup()
+  writeJob(t.dir, 'kane', `---\nthread: https://test.slack.com/archives/CTEST1/p1700000000999999\ntakes: sums\n---\nAdd up.\n`)
+  t.store.seen('CTEST1:1700000000.999999#side-kagelet-kane', { connector: 'slack', chat: 'CTEST1', thread: '1700000000.999999', kind: 'channel' }, 'kane (kagelet)', 0)
+  t.h.hand('fude', 'a', from, 0)
+  const first = t.jobs[0]!
+  t.during(() => { t.h.reported(LANE, report); t.h.settle([first], true, 1) })
+  t.h.hand('kane', 'b', from, 1)
+  t.h.pump(2)
+  assert.equal(t.answers.length, 1)
+  assert.match(words(t.answers[0]![1]), /kagelet "fude"/)
 })
