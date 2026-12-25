@@ -253,6 +253,7 @@ test('a late tag never arms the stand-in', async () => {
   await s.hook(row('q1', 7 * HOUR))
   await s.hook(row('q2', MIN, { fromMe: false, body: 'hello?' }))
   assert.deepEqual(s.chatReads, [])
+  assert.equal((await s.w.takeOver(FRIEND)).isError, true)
 })
 
 test('more of your messages than the read covers says there may be more', async () => {

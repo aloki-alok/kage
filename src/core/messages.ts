@@ -11,6 +11,8 @@ const lines = {
   holdsLifted: (kagelet: string, n: number) => n ? `Lifted ${n} deny ${n === 1 ? 'hold' : 'holds'} on ${kagelet}. It may ask about those steps again.` : `${kagelet} has no deny holds.`,
   emailHeld: (to: string[], reason: string, body: string) => `Held an email reply to ${to.join(', ')} (${reason}). Send it yourself if it is fine:\n${body}`,
   emailReplyFailed: (place: string, e: unknown) => `Email reply failed for ${place}: ${e}`,
+  emailGivenUp: (tries: number, e: unknown, mail?: string) => `I could not read a mail after ${tries} tries (${cut(e)}), so I did nothing with it${mail ? `: ${mail}` : ''}. Ask for it again if you expected one.`,
+  emailUntagged: (mail: string, name: string) => `A mail came to me alone: ${mail}. It was written without @${name} in its new text, so I did nothing and the sender does not know. To have me act, it needs @${name} in the text.`,
   whatsappHeld: (to: string, reason: string, text: string) => `Held a WhatsApp message to ${to} (${reason}). Send it yourself if it is fine:\n${text}`,
   githubOverCap: (perHour: number, latest: string) => `GitHub sent more than ${perHour} events this hour, so I am skipping them until the hour is up. Latest: ${latest}.`,
   githubCommentFailed: (thread: string, e: unknown) => `Kage could not post on ${thread} (${cut(e)}). The fix session's report is in kage logs.`,
@@ -31,6 +33,11 @@ const lines = {
   smsReportUnposted: (tries: number, report: string) => `A campaign report did not post in its thread after ${tries} tries, so I marked the campaign done and put the report here:\n${report}`,
   smsReplyBlocked: (place: string, known: boolean) => `A text reply to ${place} did not go out: ${known ? 'they asked for no more texts' : 'Kage does not know that number'}.`,
   whatsappSendFailed: (place: string, e: unknown) => `A WhatsApp message to ${place} did not go out (${cut(e)}). Send it yourself, or ask me again when WhatsApp is back.`,
+  privateNote: (where: string, text: string) => `${where}: ${text}`,
+  whatsappTakenOver: (where: string) => `I now answer new messages in ${where} as you, for an hour. To stop me, type in that chat yourself, or tag me there and say stop.`,
+  whatsappEnded: (where: string, why: string) => `I stopped answering in ${where}: ${why}. To hand it over again, tag me there and ask me to take care of it.`,
+  whatsappUnanswered: (where: string) => `Someone wrote in ${where} while my reply went out, and I do not answer there on my own. Read it yourself, or tag me there.`,
+  whatsappStandInFailed: (where: string, e: unknown) => `I could not answer for you in ${where} (${cut(e)}), so they wait for a reply. Write to them yourself.`,
   callOver: (text: string) => `A call ended before I could say this:\n${text}`,
   smsReplyFailed: (place: string, code: string) => `A text reply to ${place} did not go out: the SMS provider said ${code}.`,
   afkP0: (who: string, where: string, note: string, callFailed: string | undefined) => `:rotating_light: P0 from ${who} in ${where}: ${note}\n${callFailed ? `Could not phone you (${callFailed}).` : 'Calling you now.'}`,
@@ -64,6 +71,7 @@ const lines = {
   runLost: (job: string, place: string) => `Job ${job} in ${place} missed a run: Claude could not be reached for 12 hours. It runs again at its next time.`,
   handedResult: (name: string, place: string, result: string) => `The ${name} kagelet finished for ${place}:\n${result}`,
   resultUntold: (name: string, tries: number) => `The ${name} kagelet finished, but ${tries} turns ended before its chat had the result. It is on the waiting list.`,
+  nothingSent: (place: string, wrote: string, afterRestart: boolean) => `${place}: I finished and sent nothing there${afterRestart ? ' since the restart' : ''}.${wrote.trim() && ` I wrote:\n${wrote.trim().slice(0, 1500)}`}`,
   turnUnfinished: (place: string, line: string) => `${place}: ${line}`,
   turnQuiet: (place: string, span: string, inThread: boolean) => `${place}: no progress for ${span}, so a run there may be stuck. ${inThread ? 'I said so in its thread. To end it, tag me there with `stop now`.' : 'To stop it, run `kage top`, pick it and press x.'}`,
   missedMessages: (links: string[], count: number, more: boolean) => [
@@ -102,14 +110,14 @@ type NoticeId = keyof typeof lines | keyof typeof BUILT_ELSEWHERE
 
 const KINDS: Record<NoticeId, NoticeKind> = {
   ...BUILT_ELSEWHERE,
-  holdsLifted: 'result', emailHeld: 'notice', emailReplyFailed: 'incident', whatsappHeld: 'notice',
+  holdsLifted: 'result', emailHeld: 'notice', emailReplyFailed: 'incident', emailGivenUp: 'incident', emailUntagged: 'notice', whatsappHeld: 'notice',
   githubOverCap: 'notice', githubCommentFailed: 'incident', githubNoThread: 'incident', githubNeedsPerson: 'notice', githubSweepNeedsPerson: 'notice',
   githubMergeRefused: 'incident', githubBadPolicy: 'setup', githubStillFailing: 'incident', githubFixSpent: 'notice', githubFailed: 'incident',
   meetingOverCap: 'notice', meetingNoThread: 'incident', meetingFailed: 'incident',
-  smsOverCap: 'notice', smsAuthFailed: 'setup', smsReportUnposted: 'incident', smsReplyFailed: 'incident', smsReplyBlocked: 'incident', whatsappSendFailed: 'incident', callOver: 'result', githubNoAccess: 'setup',
+  smsOverCap: 'notice', smsAuthFailed: 'setup', smsReportUnposted: 'incident', smsReplyFailed: 'incident', smsReplyBlocked: 'incident', whatsappSendFailed: 'incident', whatsappStandInFailed: 'incident', whatsappTakenOver: 'notice', whatsappEnded: 'incident', whatsappUnanswered: 'incident', privateNote: 'notice', callOver: 'result', githubNoAccess: 'setup',
   afkP0: 'incident', afkHeld: 'notice', afkReplied: 'result', agentLoopStopped: 'incident', slackDown: 'incident',
   eventJobsPaused: 'setup', jobStillRuns: 'incident', jobsOverBudget: 'notice', jobHookOff: 'setup', cronImportBad: 'setup', settingsUnplaced: 'setup', settingsRejected: 'setup',
-  updateNpmFailed: 'setup', releaseHeld: 'update', releaseStopped: 'incident', released: 'update', limitLost: 'incident', turnUnfinished: 'incident', handedResult: 'result', resultUntold: 'incident', onceCut: 'incident', jobsMissed: 'incident', appCheckFailed: 'incident', kageletBroken: 'setup', runLost: 'incident', jobEnded: 'result', turnQuiet: 'incident', jobNeverRuns: 'setup', jobsNeverRun: 'setup', jobStepBlocked: 'setup', missedMessages: 'incident', catchUpBlocked: 'setup', whatsappMissed: 'incident', whatsappReadBlocked: 'setup',
+  updateNpmFailed: 'setup', releaseHeld: 'update', releaseStopped: 'incident', released: 'update', limitLost: 'incident', turnUnfinished: 'incident', nothingSent: 'notice', handedResult: 'result', resultUntold: 'incident', onceCut: 'incident', jobsMissed: 'incident', appCheckFailed: 'incident', kageletBroken: 'setup', runLost: 'incident', jobEnded: 'result', turnQuiet: 'incident', jobNeverRuns: 'setup', jobsNeverRun: 'setup', jobStepBlocked: 'setup', missedMessages: 'incident', catchUpBlocked: 'setup', whatsappMissed: 'incident', whatsappReadBlocked: 'setup',
   followEnded: 'result', followHeld: 'notice', followMissed: 'incident', followNote: 'notice', noticeRefused: 'incident',
 }
 

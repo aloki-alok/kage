@@ -115,7 +115,7 @@ function limited(p: Pause, key: string, tasks: Task[], limit: Limit, now: number
   p.kind = limit.kind
   const resets = limit.until && limit.until > now ? limit.until : now + RETRY[limit.kind]
   p.until = Math.max(p.until ?? 0, resets)
-  o.log(`${limit.kind === 'overloaded' ? 'overload' : 'usage limit'} hit in ${key}: paused until ${new Date(p.until).toISOString()}, ${tasks.length} task${tasks.length === 1 ? '' : 's'} held`)
+  o.log(`${limit.kind === 'overloaded' ? 'overload' : 'usage limit'} hit in ${logKey(key)}: paused until ${new Date(p.until).toISOString()}, ${tasks.length} task${tasks.length === 1 ? '' : 's'} held`)
   const all = [...tasks, ...o.end(key) ?? []]
   o.event?.(`${limit.kind}${limit.window ? ` window=${limit.window}` : ''} wait_s=${Math.round((resets - now) / 1000)} held=${all.length}`)
   o.settle?.(all, false)
@@ -133,7 +133,7 @@ async function lift(p: Pause) {
     p.open.delete(r.source)
     try { await o.replay(r); p.counts.replays++ } catch (e) {
       p.counts.replayFailures++
-      o.log('replay failed', r.source, e)
+      o.log('replay failed', logKey(r.source), e)
       o.store.handled(r.source)
       lost.push(r.source)
     }

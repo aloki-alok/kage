@@ -5,7 +5,9 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { openStore } from '../../runtime/store.ts'
-import { bridgeClock, wahaHandler, wahaIntake, wahaSeen, wahaToOwner } from '../whatsapp.ts'
+import { bridgeClock, wahaSeen } from '../whatsapp.ts'
+import { wahaToOwner } from '../whatsapp-owner.ts'
+import { wahaHandler, wahaIntake } from '../whatsapp-webhook.ts'
 import type { BridgeSeen } from '../../core/whatsapp.ts'
 
 describe('a WhatsApp webhook reaches the inbox before WAHA hears 200', () => {

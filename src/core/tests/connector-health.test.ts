@@ -23,6 +23,14 @@ test('each connector gets one line: on or off, when it last heard something, and
   ])
 })
 
+test('a mail queue that broke hours ago still shows as failing until it works again', () => {
+  const h = started('email')
+  h.see(['mail poll failed', new Error('ExpiredToken')], start + MIN)
+  assert.match(h.lines(start + 300 * MIN)[0]!, /failed 1x in 1h: mail poll failed: ExpiredToken/)
+  h.see(['mail poll works again'], start + 301 * MIN)
+  assert.equal(h.lines(start + 302 * MIN)[0], 'email     on · nothing heard since the hub started 5h ago')
+})
+
 test('a failure older than an hour drops off the line, and a start line is not an event', () => {
   const h = started('voice')
   h.see(['voice request failed', new Error('boom')], start + MIN)
@@ -62,6 +70,12 @@ test('what Kage sent is not something heard, and a Slack post failure is not the
   h.see(['meeting post failed', new Error('not_in_channel')], start + MIN)
   assert.equal(h.lines(start + 2 * MIN)[0], 'email     on · nothing heard since the hub started 2m ago')
   assert.equal(h.lines(start + 2 * MIN)[4], 'meetings  on · nothing heard since the hub started 2m ago')
+})
+
+test('a WhatsApp message Kage sent is not something heard', () => {
+  const h = started('whatsapp')
+  for (const line of ['whatsapp reply sent in', 'whatsapp stand-in sent in', 'whatsapp owner note sent']) h.see([line, 'ab12cd34'], start + MIN)
+  assert.equal(h.lines(start + 2 * MIN)[1], 'whatsapp  on · nothing heard since the hub started 2m ago')
 })
 
 test('lines that name no connector, or name one in passing, change nothing', () => {

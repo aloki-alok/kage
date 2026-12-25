@@ -14,8 +14,9 @@ function hub(posted = '', stoppers: string[] = []) {
   const mark = (name: string) => (t: Task) => { marks.push(`${name} ${t.origin.ts}`) }
   const ran: string[] = []
   const noted: string[] = []
-  const woken: [string, Task][] = []
+  const woken: [string, Task][] = [], over: string[] = [], well: boolean[] = []
   const ends = turnEnds({
+    over: (t, ok) => { over.push(t.origin.ts); well.push(ok) }, where: t => ({ whatsapp: 'the WhatsApp chat "Sam"', email: 'the email "Invoice" from kim@example.com' })[t.meta.channel] ?? t.meta.place,
     note: (t, text) => noted.push(`${t.meta.thread_ts} ${t.origin.ts} ${text}`),
     mayStop: (by, key) => stoppers.includes(`${by} ${key}`),
     jobRan: (id, ok) => ran.push(`${id} ${ok}`),
@@ -23,13 +24,56 @@ function hub(posted = '', stoppers: string[] = []) {
     marks: { seen: mark('seen'), cut: mark('cut'), stopped: mark('stopped') }, posted: () => posted,
     say: (t, text) => said.push(`${t.meta.thread_ts} ${text}`), tellOwner: text => told.push(text),
   })
-  return { ends, marks, said, told, ran, woken, noted }
+  return { ends, marks, said, told, ran, woken, noted, over, well }
 }
 
 test('a finished turn nobody answered is marked seen', () => {
   const h = hub()
   h.ends.ended([task('6.000')])
   assert.deepEqual(h.marks, ['seen 6.000'])
+})
+
+test('every task that ends, well or badly, is said to be over, so a chat that waits for it goes on', () => {
+  const h = hub()
+  h.ends.ended([task('6.000', {}, 'whatsapp')])
+  h.ends.cut([task('7.000', {}, 'whatsapp')], 'failed')
+  h.ends.cut([task('8.000', {}, 'whatsapp')], 'stopped')
+  assert.deepEqual(h.over, ['6.000', '7.000', '8.000'])
+  assert.deepEqual(h.well, [true, false, false])
+})
+
+test('an email or WhatsApp task that ended with no reply is told to the owner, with what it wrote', () => {
+  const h = hub(), end = (tasks: Task[], wrote: string) => h.ends.ended(tasks, undefined, { tasks, wrote })
+  end([task('6.000', {}, 'whatsapp'), task('7.000', {}, 'whatsapp')], 'Friday works.')
+  end([task('8.000', {}, 'email')], '  ')
+  assert.equal(h.told.length, 2)
+  assert.match(h.told[0]!, /^the WhatsApp chat "Sam": I finished and sent nothing there\. I wrote:\nFriday works\.$/)
+  assert.match(h.told[1]!, /^the email "Invoice" from kim@example\.com: I finished and sent nothing there\.$/)
+  end([task('9.000', {}, 'email')], 'x'.repeat(9000))
+  assert.ok(h.told[2]!.length < 2000)
+  assert.deepEqual([h.said, h.marks], [[], []])
+})
+
+test('a task that went on after a restart does not claim that nothing was sent before it', () => {
+  const h = hub(), tasks = [task('6.000', { resumed: true }, 'whatsapp')]
+  h.ends.ended(tasks, undefined, { tasks, wrote: 'All done.' })
+  assert.match(h.told[0]!, /sent nothing there since the restart/)
+})
+
+test('a Slack thread, the app, a job, or a task that replied says nothing to the owner when it ends', () => {
+  const h = hub()
+  for (const t of [task('6.000'), task('6.000', {}, 'mac'), task('6.000', { job: 'abc' }, 'whatsapp'), task('6.000', { scheduled: true }, 'email')]) h.ends.ended([t], undefined, { tasks: [t], wrote: 'x' })
+  h.ends.ended([task('6.000', {}, 'whatsapp')])
+  assert.deepEqual(h.told, [])
+})
+
+test('a turn that says no reply is needed tells the owner nothing', () => {
+  const h = hub(), end = (tasks: Task[], wrote: string) => h.ends.ended(tasks, undefined, { tasks, wrote })
+  end([task('6.000', {}, 'whatsapp')], 'No reply needed.')
+  end([task('6.000', {}, 'email')], 'No reply needed.')
+  assert.deepEqual(h.told, [])
+  end([task('6.000', {}, 'whatsapp')], 'Friday works.')
+  assert.equal(h.told.length, 1)
 })
 
 test('cut turns get the failure mark each, and one line per thread', () => {
@@ -57,7 +101,14 @@ test('a cut turn from outside Slack reaches the owner, and a scheduled run says 
   h.ends.cut([task('6.000', {}, 'whatsapp'), task('', { scheduled: true, job: 'abc' })], 'failed')
   assert.deepEqual([h.marks, h.said], [[], []])
   assert.equal(h.told.length, 1)
-  assert.match(h.told[0]!, /^#ops: I did not finish this/)
+  assert.match(h.told[0]!, /^the WhatsApp chat "Sam": I did not finish this/)
+})
+
+test('a quiet turn outside Slack names the chat to the owner', () => {
+  const h = hub()
+  h.ends.quiet([task('6.000', {}, 'whatsapp')], 45 * 60_000, 'whatsapp:x')
+  assert.match(h.told[0]!, /the WhatsApp chat "Sam"/)
+  assert.doesNotMatch(h.told[0]!, /#ops/)
 })
 
 const row = (ts: string, o: Partial<Task> = {}, at = 1000, sent = true) => ({ key: `C0TEST1:${ts}`, at, ...sent && { sent: true as const }, task: task(ts, { content: '', ...o }) })
@@ -236,9 +287,9 @@ test('after a crash an app chat carries on, one it cannot carry on is told to th
 test('a hand-over result the chat said nothing about goes to the owner alone, never into the chat', () => {
   const h = hub()
   const back = (text: string, channel?: string) => task('', { scheduled: true, handover: { id: 'h1', name: 'fude', back: text } }, channel)
-  h.ends.ended([], undefined, [back('drafted two replies <!channel> <@U0TEST1>'), back('for a chat', 'whatsapp')])
+  h.ends.ended([], undefined, undefined, [back('drafted two replies <!channel> <@U0TEST1>'), back('for a chat', 'whatsapp')])
   assert.deepEqual(h.said, [])
-  assert.deepEqual(h.told, ['The fude kagelet finished for #ops:\ndrafted two replies channel U0TEST1', 'The fude kagelet finished for #ops:\nfor a chat'])
-  h.ends.ended([], undefined, [back('key AKIAABCDEFGHIJKLMNOP')])
+  assert.deepEqual(h.told, ['The fude kagelet finished for #ops:\ndrafted two replies channel U0TEST1', 'The fude kagelet finished for the WhatsApp chat "Sam":\nfor a chat'])
+  h.ends.ended([], undefined, undefined, [back('key AKIAABCDEFGHIJKLMNOP')])
   assert.doesNotMatch(h.told[2]!, /AKIA/)
 })

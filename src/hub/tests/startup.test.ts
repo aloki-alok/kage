@@ -34,6 +34,16 @@ test('a message the last run heard but never handled replays through its connect
   assert.deepEqual(handled, ['s2'])
 })
 
+test('a replay that fails or has no connector never logs the number of the chat', async t => {
+  const lines: string[] = []
+  t.mock.method(console, 'error', (...a: unknown[]) => { lines.push(a.map(String).join(' ')) })
+  const rows = ['whatsapp', 'off'].map(connector => ({ source: 'wa:true_15550000002@c.us_3EB0', connector, payload: '', at: 0 }))
+  replayMissed({ unhandled: () => rows, handled: () => {} }, c => c === 'whatsapp' ? async () => { throw new Error('no') } : undefined, 1_000_000)
+  await flush()
+  assert.equal(lines.filter(l => /replay/.test(l) && /wa:[0-9a-f]{8}/.test(l)).length, 2)
+  assert.doesNotMatch(lines.join('\n'), /15550000002/)
+})
+
 test('an approval card goes to WhatsApp only when the owner picked it, and a reply code answers that card once', async () => {
   const sent: string[] = [], verdicts: string[] = []
   let channel = 'slack', ok = true

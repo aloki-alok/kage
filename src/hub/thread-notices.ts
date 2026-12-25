@@ -8,12 +8,15 @@ import type { Ledgers } from '../runtime/ledger.ts'
 import { log, logKey } from '../runtime/log.ts'
 
 type Options = {
-  title: string; side: () => { bot: WebClient; user: WebClient; off: boolean }
+  where: (t: Task) => string; title: string; side: () => { bot: WebClient; user: WebClient; off: boolean }
   say: (text: string) => unknown; ledgers: Pick<Ledgers, 'add'>; emit: (key: string, kind: 'refusal', detail: string) => void
+  over: (t: Task, well: boolean) => void
 }
 
+const noThread = (t: Task) => isOffSlack(t.meta.channel) && t.meta.channel !== 'mac'
+
 export function threadNotices(o: Options) {
-  const postNotice = (key: string, t: Task, text: string, kind: string, countsAs?: 'hub') => t.asOwner ? void o.say(ownerLines.followNote(t.meta.place, text)) : void postAsKage({ title: o.title, ...o.side() }, t.meta.channel, t.meta.thread_ts || undefined, text).then(
+  const postNotice = (key: string, t: Task, text: string, kind: string, countsAs?: 'hub') => t.asOwner ? void o.say(ownerLines.followNote(t.meta.place, text)) : noThread(t) ? void o.say(ownerLines.turnUnfinished(o.where(t), text)) : void postAsKage({ title: o.title, ...o.side() }, t.meta.channel, t.meta.thread_ts || undefined, text).then(
     r => o.ledgers.add('posted', [t.meta.channel, r.ts, countsAs ?? r.by, key], `notice:${kind}`),
     e => { log(`could not post the ${kind} notice`, logKey(key), e?.data?.error ?? e); if (o.side().off || !isOffSlack(t.meta.channel)) void o.say(ownerLines.noticeRefused(t.meta.place, text)) })
   const sayInThread = (key: string, t: Task, text: string) => postNotice(key, t, text, 'blocked')
@@ -24,6 +27,7 @@ export function threadNotices(o: Options) {
     const p = planDrop(turn, reason), t = blockedTask(turn)
     if (p.reply && t) sayInThread(key, t, p.reply)
     if (p.dm && !dropToldOwner.has(key)) { dropToldOwner.add(key); void o.say(p.dm) }
+    turn.forEach(t => o.over(t, false))
   }
   const sayStillOpen = (t: Task, text: string) => postNotice(`${t.meta.channel}:${t.meta.thread_ts}`, t, text, 'quiet', 'hub')
   return { postNotice, sayInThread, sayStillOpen, dropped }

@@ -1,0 +1,15 @@
+{
+  "name": "a WhatsApp tag that asks Kage to check something and tell only the owner sends nothing to the friend",
+  "why": "The prompt used to say to always answer in the chat, so a result meant for the owner could reach the friend.",
+  "steps": [
+    { "task": { "thread": "wa:15550000002@c.us", "from": "owner", "text": "check if his payment came in and tell me" } },
+    { "call": { "thread": "wa:15550000002@c.us", "tool": "reply", "args": { "channel": "whatsapp", "thread_ts": "15550000002@c.us", "text": "It came in on Monday.", "private": true } } },
+    { "end": "wa:15550000002@c.us", "report": false }
+  ],
+  "expect": {
+    "tasks": [{ "key": "wa:15550000002@c.us", "match": "check if his payment came in and tell me\\n[^]*send nothing in this chat, not even a confirmation, and give Alex the result with private=true" }],
+    "calls": ["^sent via"],
+    "dms": ["It came in on Monday\\."],
+    "outside": []
+  }
+}

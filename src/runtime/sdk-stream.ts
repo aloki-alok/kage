@@ -9,7 +9,7 @@ import type { ToSession } from './protocol.ts'
 import { denyAll, senderNow } from './sdk-permissions.ts'
 import type { Hub, Session } from './sdk-sessions.ts'
 import { causeOfError, type RunnerCause } from '../core/runner-health.ts'
-import { silentOnPurpose, type Cut } from '../core/unfinished.ts'
+import { silentOnPurpose, type Cut, type Unreplied } from '../core/unfinished.ts'
 import { endTurn, letGo, nowRunning } from '../core/background-work.ts'
 
 export type Live = {
@@ -17,7 +17,7 @@ export type Live = {
   sawState: boolean; unseen: boolean
   send: (m: ToSession) => void; connect: () => void; reopen: (carried: SDKUserMessage[]) => void
 }
-type Turn = { blocked: boolean; posting: Set<string>; spoke?: true; answered: WeakSet<Task>; cause?: RunnerCause; offline?: boolean; acted?: true; started?: string; limit?: Limit['kind']; resetsAt?: number; window?: string }
+type Turn = { blocked: boolean; posting: Map<string, { settles: boolean }>; spoke?: true; heard?: true; answered: WeakSet<Task>; settled: WeakSet<Task>; cause?: RunnerCause; offline?: boolean; acted?: true; started?: string; limit?: Limit['kind']; resetsAt?: number; window?: string }
 
 export const HOOK_ENDINGS = ['blocked_by_hook', 'stopped_by_hook', 'dropped_by_hook', 'not_passed_on', 'no_verdict']
 const MAX_EXITS = 5
@@ -32,7 +32,7 @@ function sendAgain(live: Live) {
 }
 
 export async function follow(h: Hub, live: Live) {
-  const t: Turn = { blocked: false, posting: new Set(), answered: new WeakSet() }
+  const t: Turn = { blocked: false, posting: new Map(), answered: new WeakSet(), settled: new WeakSet() }
   try {
     for await (const m of live.q as AsyncIterable<SDKMessage>) {
       live.s.last = Date.now()
@@ -43,7 +43,7 @@ export async function follow(h: Hub, live: Live) {
       onLimit(t, m)
       onRefused(h, t, m)
       onSteps(h, live, m)
-      onPost(t, m)
+      onPost(h, t, m)
       if (m.type === 'result') onResult(h, live, t, m)
     }
   } catch (e) {
@@ -78,13 +78,23 @@ function onSteps({ o }: Hub, { key, s }: Live, m: SDKMessage) {
   }
 }
 
-const POSTS = /^mcp__.+__(reply|post_as_kage|post_as_owner|message_people|edit_message|send_file|make_canvas|edit_canvas|\w*send_message|\w*add_reaction)$/
+const POSTS = /^mcp__.+__(reply|post_as_kage|post_as_owner|message_people|take_over_chat|edit_message|send_file|make_canvas|edit_canvas|\w*send_message|\w*add_reaction)$/
 
-function onPost(t: Turn, m: SDKMessage) {
+function repliesOrTellsOwner(tool: string, input: unknown, ownerIds: readonly string[]): boolean {
+  const { to, channel_id, stop } = (input ?? {}) as { to?: string; channel_id?: string; stop?: boolean }
+  return /__(reply|message_people)$/.test(tool) || /__take_over_chat$/.test(tool) && !stop || ownerIds.some(id => id === to || id === channel_id)
+}
+
+function onPost({ o }: Hub, t: Turn, m: SDKMessage) {
   if ((m.type !== 'assistant' && m.type !== 'user') || !Array.isArray(m.message.content)) return
   for (const b of m.message.content) {
-    if (b.type === 'tool_use' && POSTS.test(b.name)) t.posting.add(b.id)
-    if (b.type === 'tool_result' && t.posting.delete(b.tool_use_id) && !b.is_error) t.spoke = true
+    if (b.type === 'tool_use' && POSTS.test(b.name)) t.posting.set(b.id, { settles: repliesOrTellsOwner(b.name, b.input, o.ownerIds ?? []) })
+    if (b.type !== 'tool_result') continue
+    const tool = t.posting.get(b.tool_use_id)
+    t.posting.delete(b.tool_use_id)
+    if (!tool || b.is_error) continue
+    t.spoke = true
+    if (tool.settles) t.heard = true
   }
 }
 
@@ -151,7 +161,7 @@ function tellFailed(o: Hub['o'], key: string, t: Turn, done: Task[], waited: Tas
   tellCut(o, [...done.filter(x => !lost.includes(x)), ...waited], 'failed', t.cause)
 }
 
-export function tellEnded(o: Hub['o'], tasks: Task[], unsaid?: string, dropped?: Task[]) { if (tasks.length) o.onEnded?.(tasks, unsaid, dropped) }
+export function tellEnded(o: Hub['o'], tasks: Task[], unsaid?: string, unreplied?: Unreplied, dropped?: Task[]) { if (tasks.length) o.onEnded?.(tasks, unsaid, unreplied?.tasks.length ? unreplied : undefined, dropped) }
 export function tellCut(o: Hub['o'], tasks: Task[], why: Cut, cause?: RunnerCause) { if (tasks.length) o.onCut?.(tasks, why, cause) }
 
 function onResult(h: Hub, live: Live, t: Turn, m: Extract<SDKMessage, { type: 'result' }>) {
@@ -185,11 +195,12 @@ function onResult(h: Hub, live: Live, t: Turn, m: Extract<SDKMessage, { type: 'r
     if (check?.checkAt && check.job && check.meta.channel === 'mac' && !m.is_error && m.subtype === 'success' && m.result?.trim()) o.onCheckAnswer?.(key, check.job, check.checkAt)
     if (done.length) o.onTurn?.(key, done, undefined, true)
     if (t.spoke) for (const x of done) t.answered.add(x)
+    if (t.heard) for (const x of done) t.settled.add(x)
     const over = endTurn(s.work, failed ? [] : done), unposted = !t.spoke && over.some(x => !t.answered.has(x))
     if (failed) tellFailed(o, key, t, done, over)
-    else tellEnded(o, over, m.subtype === 'success' && m.result?.trim() && unposted && !silentOnPurpose(m.result) ? key : undefined, t.spoke || m.is_error ? [] : over.filter(x => x.handover?.back && !t.answered.has(x)))
+    else tellEnded(o, over, m.subtype === 'success' && m.result?.trim() && unposted && !silentOnPurpose(m.result) ? key : undefined, m.subtype === 'success' && !m.is_error && !t.heard ? { tasks: over.filter(x => !t.settled.has(x)), wrote: m.result ?? '' } : undefined, t.spoke || m.is_error ? [] : over.filter(x => x.handover?.back && !t.answered.has(x)))
   }
-  t.cause = t.spoke = t.offline = t.acted = undefined
+  t.cause = t.spoke = t.heard = t.offline = t.acted = undefined
   if (!live.sawState) { s.state = 'idle'; sendAgain(live) }
 }
 

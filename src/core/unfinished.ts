@@ -1,4 +1,5 @@
 import { RUNNER_FIXES, type RunnerCause } from './runner-health.ts'
+import type { Task } from './task.ts'
 
 export type Cut = 'failed' | 'stopped' | 'closed' | 'left' | 'blocked' | 'restarted' | 'unread'
 
@@ -31,3 +32,5 @@ export function cutLine(why: Cut, replied: boolean, cause?: RunnerCause): string
 export const quietSpan = (ms: number) => ms < 3600_000 ? `${Math.floor(ms / 60_000)} minutes` : `${Math.floor(ms / 3600_000)} hour${ms < 2 * 3600_000 ? '' : 's'}`
 
 export const quietLine = (ms: number, mayStop: boolean) => `I have made no progress on this for ${quietSpan(ms)}, so I may be stuck. ${mayStop ? 'I have not ended it. To end it, tag me here with `stop now`, then send your request again.' : 'I have told the owner, who can stop it. I have not ended it.'}`
+
+export type Unreplied = { tasks: Task[]; wrote: string }

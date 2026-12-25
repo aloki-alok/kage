@@ -15,6 +15,7 @@ import type { ThreadAnswer } from './thread-meta.ts'
 import { OWNER_KAGELET_ACTIONS, type PanelAction } from '../core/kagelets/view.ts'
 import type { KageletRow } from '../core/kagelets/kagelet.ts'
 import type { Dispatcher } from '../core/sessions.ts'
+import type { Task } from '../core/task.ts'
 import type { Reloaded } from '../core/settings.ts'
 import { isJobLane } from '../core/conversations.ts'
 import { log } from './log.ts'
@@ -27,12 +28,12 @@ import type { scheduler } from './scheduler.ts'
 import type { permissionHub } from './permissions.ts'
 
 const REPLY_PREFIX: Record<ChannelReply['type'], string> = { mail: 'mail:', wa: 'wa:', voice: 'voice:', sms: 'sms:', gh: 'gh:', ghtag: '' }
-type Reply = (key: string, text: string) => void
+type Reply = (key: string, text: string, read?: Task[]) => void
 type Replies = Record<Exclude<ChannelReply['type'], 'ghtag'>, Reply> & { ghtag?: Reply }
 const isReplyType = (t: unknown): t is ChannelReply['type'] => typeof t === 'string' && Object.hasOwn(REPLY_PREFIX, t)
 
-export function routeReply(key: string, m: ChannelReply, o: Replies) {
-  if (key.startsWith(REPLY_PREFIX[m.type])) o[m.type]?.(key, m.text)
+export function routeReply(key: string, m: ChannelReply, o: Replies, read?: Task[]) {
+  if (key.startsWith(REPLY_PREFIX[m.type])) o[m.type]?.(key, m.text, read)
 }
 
 const holdFile = (dir: string, key: string) => join(dir, 'held', encodeURIComponent(key))

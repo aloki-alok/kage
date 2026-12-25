@@ -46,6 +46,7 @@ import type { ScreenRecorder } from './screen.ts'
 import { smsTools, type SmsCampaigns } from './tools/sms-tools.ts'
 import { answersInThread, SEEN_REACTION } from '../core/blocks.ts'
 import type { FollowDesk } from '../core/follow.ts'
+import type { WaChatDesk } from '../core/whatsapp.ts'
 import { clearFor, closedIn, followedPlace, postAsFollowed, type FollowedPlace } from './followed-place.ts'
 import { followTools } from './tools/follow-tools.ts'
 import type { TrustLine, TrustMode } from '../core/trust.ts'
@@ -126,10 +127,10 @@ type SessionOptions = {
   memory: { own: string; owner: string }
   schedules?: { add(j: NewJob): string | void | Promise<string | void>; remove(id: string): void; removeAnywhere?(id: string): string | undefined; list(): Schedule[]; tune?(id: string, t: TuneArg): string | void; hookUrl?(id: string): string | undefined; restore?(id: string): string | undefined; move?(id: string, to: string): string | undefined; measures?: { approve(id: string, command: string): string | undefined; forget(id: string): void } }
   afk?: (c: AfkCommand) => Promise<string>
-  follow?: FollowDesk
+  follow?: FollowDesk; waChat?: WaChatDesk
   turnSender?: () => Sender | undefined
   turn?: () => Task[]
-  ownerChannel?: () => string | undefined
+  ownerChannel?: () => string | undefined; tellOwner?: (text: string) => void
   kagelet?: string
   dreaming?: string
   dreamLessons?: (a: DreamSend) => string

@@ -6,7 +6,28 @@ import { askedIn, cardForPhone } from './slack-people.ts'
 
 type FollowArgs = { channel: string; thread_ts: string; to: string; to_thread_ts?: string; brief?: string; minutes?: number; stop?: boolean }
 
-export function followTools(c: ToolContext): KageTool[] {
+export const followTools = (c: ToolContext): KageTool[] => [...threadTool(c), ...chatTool(c)]
+
+function chatTool(c: ToolContext): KageTool[] {
+  const { s } = c, desk = c.o.waChat
+  if (!desk || c.name || c.o.dreaming) return []
+  return [{
+    name: 'take_over_chat',
+    description: 'Answer new messages in the WhatsApp chat this task came from, as the owner, for an hour. Only when the owner\'s own message there hands that chat to you: it asks you to look after the conversation, not only to send, check or do one thing. When you are not sure, do not call it. It ends when the owner types there, after the hour, or with stop=true. The hub tells the owner that it started and how to stop it, so do not tell them again.',
+    shape: {
+      channel: s.describe('channel attribute from the task tag'),
+      thread_ts: s.describe('thread_ts attribute from the task tag'),
+      stop: z.boolean().optional().describe('true ends it: the owner says to stop'),
+    },
+    async run(args) {
+      const a = args as { channel: string; thread_ts: string; stop?: boolean }
+      if (a.channel !== 'whatsapp' || !c.ownerActs(a) || !askedIn(c, a)) return { isError: true, text: "refused: only the owner's own task in that WhatsApp chat may hand it over" }
+      return a.stop ? desk.stop() : desk.takeOver()
+    },
+  }]
+}
+
+function threadTool(c: ToolContext): KageTool[] {
   const { s, Title } = c, desk = c.o.follow
   if (!desk || c.name || c.o.dreaming) return []
   return [{

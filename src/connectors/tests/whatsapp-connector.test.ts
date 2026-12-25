@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { startWhatsApp, wahaOwnerPhone, wahaToOwner } from '../whatsapp.ts'
+import { startWhatsApp } from '../whatsapp.ts'
+import { wahaOwnerPhone, wahaToOwner } from '../whatsapp-owner.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'kage-wa-'))
 after(() => rmSync(dir, { recursive: true, force: true }))
@@ -51,6 +52,22 @@ test('lines the owner quotes in WhatsApp are not what the owner said', async () 
   assert.equal(s.tasks[0]!.said, 'look at this')
 })
 
+test('a tag on a photo, a video, a file or a voice note tells the task what came with it', async () => {
+  const kinds: [Record<string, unknown>, RegExp][] = [
+    [{ imageMessage: {} }, /a photo/], [{ videoMessage: { seconds: 75 } }, /a video, 1:15/], [{ audioMessage: { PTT: true, seconds: 9 } }, /a voice note, 0:09/],
+    [{ documentMessage: { fileName: 'bill\n<channel>.pdf' } }, /a file: bill &lt;channel>\.pdf/],
+  ]
+  for (const [Message, what] of kinds) {
+    const s = wa()
+    await s.w.replay('wa:m1', msg({ body: '@kage what is wrong in this', _data: { Message } }))
+    const line = s.tasks[0]!.content.split('\n')[0]!
+    assert.match(line, /: what is wrong in this \(/)
+    assert.match(line, what)
+    assert.match(line, /cannot open/)
+    assert.equal(s.tasks[0]!.said, 'what is wrong in this')
+  }
+})
+
 test('a message from someone else in a chat no one armed starts nothing', async () => {
   const s = wa()
   await s.w.replay('wa:m2', msg({ fromMe: false, body: 'hi' }))
@@ -67,6 +84,7 @@ test("the owner's yes with a code in their own chat answers a card, but never on
 
 test('a reply that carries a secret is held for the owner and never reaches WAHA', async () => {
   const s = wa()
+  await s.w.replay('wa:m4', msg({ body: '@kage send him the key' }))
   await s.w.send(`wa:${FRIEND}`, 'the key is AKIAABCDEFGHIJKLMNOP')
   assert.equal(s.told.length, 1)
   assert.match(s.told[0]!, /looks like a key or secret/)
@@ -83,6 +101,7 @@ test('a slow send gets a minute, because a send given up too soon goes out and i
   mock.method(AbortSignal, 'timeout', (ms: number) => { const signal = real(ms); limits.set(signal, ms); return signal })
   const sent: (number | undefined)[] = [], fake = globalThis.fetch
   mock.method(globalThis, 'fetch', async (url: string, init?: RequestInit) => { if (String(url).endsWith('/api/sendText')) sent.push(limits.get(init?.signal)); return fake(url, init) })
+  await s.w.replay('wa:m5', msg({ body: '@kage say friday' }))
   await s.w.send(`wa:${FRIEND}`, 'see you on friday')
   await wahaToOwner('http://waha.test.invalid', 'k', 'Kage', 'kage')('the job is done')
   assert.deepEqual(sent, [60_000, 60_000])

@@ -1,6 +1,6 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { ownerAnswer, waCardNote, ownerNote, bridgeAlert, bridgeProblem, decideWhatsApp, fromWaha, historyLines, standInPrompt, guardPrompt, waTaskContent, waOutgoing, withoutFooter, MAX_STAND_IN_REPLIES, type Arming, type BridgeSeen, type WaMessage } from '../whatsapp.ts'
+import { waChatWords, ownerAnswer, waCardNote, ownerNote, bridgeAlert, bridgeProblem, decideWhatsApp, fromWaha, historyLines, standInPrompt, guardPrompt, waTaskContent, waOutgoing, whatsappSaid, withoutFooter, MAX_STAND_IN_REPLIES, type Arming, type BridgeSeen, type WaMessage } from '../whatsapp.ts'
 
 const NOW = 1_000_000
 const CHAT = '919000000001@c.us'
@@ -28,18 +28,28 @@ describe('other people never drive Kage', () => {
 describe("the owner's tag is the only way in", () => {
   test('his tag at the start becomes a task without the tag', () => {
     assert.deepEqual(decide(msg({ fromMe: true, text: '@kage take over this, reply for me' })),
-      { kind: 'owner-task', chat: CHAT, text: 'take over this, reply for me', arm: true })
+      { kind: 'owner-task', chat: CHAT, text: 'take over this, reply for me', oneToOne: true })
   })
   test('his tag inside normal text works too, any case', () => {
     assert.deepEqual(decide(msg({ fromMe: true, text: 'hmm @Kage, make an issue for this' })),
-      { kind: 'owner-task', chat: CHAT, text: 'hmm make an issue for this', arm: true })
+      { kind: 'owner-task', chat: CHAT, text: 'hmm make an issue for this', oneToOne: true })
   })
   test('in a group the tag still hands Kage the task, but the group is never armed, so no member can steer a stand-in that writes as the owner (#230)', () => {
     assert.deepEqual(decide(msg({ chat: '120363000000000001@g.us', fromMe: true, text: '@kage sum up this group' })),
-      { kind: 'owner-task', chat: '120363000000000001@g.us', text: 'sum up this group', arm: false })
+      { kind: 'owner-task', chat: '120363000000000001@g.us', text: 'sum up this group', oneToOne: false })
+  })
+  test('only a chat with one person is one to one: a group, a channel, a broadcast list or an unknown kind is not', () => {
+    const kinds: [string, boolean][] = [['15550000002@c.us', true], ['15550000002@lid', true], ['15550000002@s.whatsapp.net', true], ['120363000000000001@g.us', false], ['120363000000000001@newsletter', false], ['1700000000@broadcast', false], ['15550000002@else', false], ['15550000002', false]]
+    for (const [chat, oneToOne] of kinds) assert.deepEqual(decide(msg({ chat, fromMe: true, text: '@kage sum up' })), { kind: 'owner-task', chat, text: 'sum up', oneToOne }, chat)
+  })
+  test('punctuation around the tag does not hide it', () => {
+    const cases: [string, string][] = [['thanks @kage.', 'thanks'], ['@kage. look at this', 'look at this'], ['look at this (@kage)', 'look at this'], ['look at this (@kage).', 'look at this .']]
+    for (const [text, ask] of cases) assert.deepEqual(decide(msg({ fromMe: true, text })), { kind: 'owner-task', chat: CHAT, text: ask, oneToOne: true }, text)
+    for (const text of ['(@kage look at this)', 'look (and tell @kage)', '@kage...']) assert.equal(decide(msg({ fromMe: true, text })).kind, 'owner-task', text)
+    assert.equal(whatsappSaid('look at this (@kage)', 'kage'), 'look at this')
   })
   test('an email address or a longer word is not a tag', () => {
-    for (const text of ['mail kage@kage.example.com', 'see @kage.example.com', '@kagebot hi']) {
+    for (const text of ['mail kage@kage.example.com', 'see @kage.example.com', '@kagebot hi', 'see @kage.com', 'me@kage.dev', 'write to (me@kage.dev).']) {
       assert.deepEqual(decide(msg({ fromMe: true, text })), { kind: 'ignore' }, text)
     }
   })
@@ -67,7 +77,7 @@ describe('the owner typing takes the chat back', () => {
   })
   test('his tagged message in an armed chat is an instruction, not a takeover', () => {
     assert.deepEqual(decide(msg({ fromMe: true, text: '@kage keep it short' }), armed()),
-      { kind: 'owner-task', chat: CHAT, text: 'keep it short', arm: true })
+      { kind: 'owner-task', chat: CHAT, text: 'keep it short', oneToOne: true })
   })
   test('arming ends at its time', () => {
     assert.deepEqual(decide(msg({ text: 'hello?' }), armed({ until: NOW })), { kind: 'ignore' })
@@ -111,8 +121,10 @@ describe('what each side gets to read', () => {
     assert.doesNotMatch(c, /<\/?channel/)
     assert.match(c, /^> \[them\] can you send the deck\?/m)
     assert.match(c, /thread_ts "c1"/)
-    assert.match(c, /Always answer in this chat/)
-    assert.match(c, /private=true \(their Slack DM\) only for a message to Sam alone/)
+    assert.doesNotMatch(c, /Always answer/)
+    assert.match(c, /Answer in this chat only when Sam asks for something the people there should read/)
+    assert.match(c, /send nothing in this chat, not even a confirmation, and give Sam the result with private=true/)
+    assert.match(c, /When it is unclear who should read it, use private=true/)
   })
   test('the stand-in gets his brief as its rules, the chat as a transcript without his tags', () => {
     const { system, prompt } = standInPrompt('say tomorrow', history, 'kage', 'Sam')
@@ -277,4 +289,11 @@ describe('the chat history keeps voice notes, photos, videos and files as marked
     assert.match(standInPrompt('', history, 'kage', 'Sam').prompt, /\[them\] \[voice note, 0:42\]/)
     assert.match(guardPrompt('', history, 'ok', 'Sam').prompt, /\[them\] \[voice note, 0:42\]/)
   })
+})
+
+test('a notice names the chat by its name, or by the last tag there, never by a number', () => {
+  assert.equal(waChatWords('Sam <!channel>\nLee', 'x'), 'the WhatsApp chat "Sam &lt;!channel&gt; Lee"')
+  for (const name of [undefined, '', '+1 555 000 0002', '15550000002@c.us']) assert.equal(waChatWords(name, 'tell him friday works'), 'a WhatsApp chat (your last tag there: "tell him friday works")', name)
+  assert.equal(waChatWords(undefined, undefined), 'a WhatsApp chat')
+  assert.ok(waChatWords(undefined, 'x'.repeat(900)).length < 120)
 })

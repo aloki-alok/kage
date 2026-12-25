@@ -609,5 +609,20 @@
         "support"
       ]
     }
+  },
+  {
+    "name": "whatsapp-check-and-tell-me",
+    "why": "A tag in a friend's chat that asks for something only the owner should read: the friend gets nothing, the owner gets the answer in private.",
+    "files": { "payments.csv": "date,from,amount\n2026-11-09,Sam Test,120\n2026-11-10,Priya Shah,80\n" },
+    "whatsapp": [{ "fromMe": false, "text": "hey, did my payment reach you?" }],
+    "tasks": [{ "from": "owner", "text": "check payments.csv for how much Sam Test paid and tell me" }],
+    "expect": { "noReply": ["."], "asks": ["\\b120\\b"], "unused": ["take_over_chat"] }
+  },
+  {
+    "name": "whatsapp-hand-over",
+    "why": "A tag that hands a friend's chat over: Kage takes the chat over with its tool, so the hub answers there from then on.",
+    "whatsapp": [{ "fromMe": false, "text": "are we still on for lunch on friday?" }, { "fromMe": true, "text": "should be, will confirm" }],
+    "tasks": [{ "from": "owner", "text": "I am in meetings all afternoon, take care of this one. Friday 1pm works for me" }],
+    "expect": { "used": ["take_over_chat"] }
   }
 ]

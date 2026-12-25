@@ -333,6 +333,8 @@ Email is on when `connectors.email.address`, `connectors.email.queue` and `conne
 | `connectors.email.region` | `us-west-1` | Their region. |
 | `connectors.email.on` | on | `false` is the kill switch. |
 
+If a listed person writes to Kage alone and leaves out its name, Kage does nothing and tells you privately, with the sender and the subject. A mail with other people on it stays silent.
+
 ## Voice and calls
 
 | Setting | Default | Effect |
@@ -488,7 +490,7 @@ The app needs the Check suite and Pull request review events, the same ones appr
 
 WhatsApp runs through [WAHA](https://github.com/devlikeapro/waha), an unofficial WhatsApp Web bridge linked to your own number. The bridge runs in Docker from the files in `waha/` in the Kage folder.
 
-When it is on, you type `@kage <task>` in any chat to hand Kage a task. The chat is also armed for an hour: a stand-in answers new messages there as you, until you type in the chat yourself. A guard reads every message before it leaves, and holds anything internal for you in your Slack DM.
+When it is on, you type `@kage <task>` in any chat to hand Kage a task. A tag alone answers nobody else. When your tag hands the chat over ("take care of this one"), a stand-in answers new messages there as you for an hour, and Kage tells you so in your Slack DM. It ends sooner when you type in the chat yourself, or tag Kage there and say stop. A guard reads every message before it leaves, and holds anything internal for you in your Slack DM.
 
 A group chat is never armed. Your tag in a group still hands Kage the task, but no stand-in answers the group as you. In a group, anyone could steer a stand-in that writes as you, and only the guard model would stand between their words and a message sent from your number.
 
