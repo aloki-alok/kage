@@ -7,6 +7,7 @@ precision highp float;
 uniform sampler2D things;
 uniform vec2 size;
 uniform vec3 light;
+uniform float sun;
 uniform vec3 lit;
 uniform vec3 wall;
 uniform vec3 shade;
@@ -48,6 +49,6 @@ void main() {
   vec3 ground = mix(wall, lit, tone);
   vec3 under = mix(shade, wall, tone * 0.35);
   vec3 seen = mix(ground, under, dim * mix(0.6, 0.86, glow));
-  float disc = step(distance(spot, light.xy), clamp(size.x * 0.026, 6.5, 12.5));
+  float disc = step(distance(spot, light.xy), clamp(size.x * 0.026, 6.5, 12.5) * sun);
   color = vec4(mix(seen, mix(lit, vec3(1.0, 0.95, 0.86), 0.62), disc), 1.0);
 }`;

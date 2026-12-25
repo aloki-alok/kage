@@ -3,12 +3,13 @@ import { SKIES, type Rgb, type Sky, type SkyName } from './skies.ts';
 import { FRAGMENT, VERTEX } from './wall-shader.ts';
 
 type Spring = { now: number; speed: number };
-const RISE_MS = 2200, SKY_MS = 900;
+const RISE_MS = 2200, SKY_MS = 900, FOLLOW = 0.12, DOT = 0.32;
 
 function pull(s: Spring, to: number, seconds: number, response: number) {
   const w = (2 * Math.PI) / response;
-  s.speed += (w * w * (to - s.now) - 2 * w * s.speed) * seconds;
-  s.now += s.speed * seconds;
+  const away = s.now - to, drift = s.speed + w * away, fade = Math.exp(-w * seconds);
+  s.now = to + (away + drift * seconds) * fade;
+  s.speed = (s.speed - w * drift * seconds) * fade;
 }
 
 function program(gl: WebGL2RenderingContext) {
@@ -27,7 +28,6 @@ function program(gl: WebGL2RenderingContext) {
 const blend = (a: Rgb, b: Rgb, k: number): Rgb => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
 const ease = (k: number) => 1 - (1 - k) ** 3;
 
-const LEAN = 0.28;
 const spotOf = (sky: Sky) => (innerHeight > innerWidth && sky.tall) || sky.at;
 
 export class Wall {
@@ -45,6 +45,7 @@ export class Wall {
   private readonly x: Spring = { now: 1.05, speed: 0 };
   private readonly y: Spring = { now: 1.1, speed: 0 };
   private readonly z: Spring = { now: 60, speed: 0 };
+  private readonly sun: Spring = { now: 1, speed: 0 };
   private dirty = true;
 
   private readonly canvas: HTMLCanvasElement;
@@ -101,13 +102,13 @@ export class Wall {
     const rising = now - this.born < RISE_MS, at = spotOf(this.to);
     const wide = Math.max(0, document.documentElement.scrollHeight - innerHeight);
     const sweep = wide ? Math.sin(scrollY / innerHeight * 1.6) * 0.1 : 0;
-    const rest = { x: at.x + sweep, y: at.y }, lean = this.pointer && !rising ? LEAN : 0, to = this.pointer ?? rest;
-    const aim = { x: rest.x + (to.x - rest.x) * lean, y: rest.y + (to.y - rest.y) * lean };
-    const response = rising ? 1.9 : this.pointer ? 1.2 : 1.6;
+    const rest = { x: at.x + sweep, y: at.y }, pointer = rising ? undefined : this.pointer, aim = pointer ?? rest;
+    const response = rising ? 1.9 : pointer ? FOLLOW : 1.6;
     pull(this.x, aim.x, seconds, response);
     pull(this.y, aim.y, seconds, response);
     pull(this.z, at.z, seconds, rising ? 2.2 : 1.1);
-    return Math.abs(this.x.speed) + Math.abs(this.y.speed) + Math.abs(this.z.speed) / 200 > 0.0008;
+    pull(this.sun, pointer ? DOT : 1, seconds, pointer ? 0.3 : 1.1);
+    return Math.abs(this.x.speed) + Math.abs(this.y.speed) + Math.abs(this.z.speed) / 200 + Math.abs(this.sun.speed) > 0.0008;
   }
 
   private readonly tick = (now: number) => {
@@ -127,6 +128,7 @@ export class Wall {
     const at = (name: string) => gl.getUniformLocation(made, name);
     gl.uniform2f(at('size'), width, height);
     gl.uniform3f(at('light'), this.x.now * width, this.y.now * height, this.z.now);
+    gl.uniform1f(at('sun'), this.sun.now);
     gl.uniform3f(at('lit'), ...lit);
     gl.uniform3f(at('wall'), ...wall);
     gl.uniform3f(at('shade'), ...shade);
