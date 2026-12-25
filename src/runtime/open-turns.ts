@@ -5,7 +5,7 @@ import type { Saved } from './store.ts'
 export type OpenTurn = { key: string; at: number; sent?: true; task: Task }
 const NAME = 'open-turns'
 
-const resumable = (t: Task) => (t.handoff || t.need ? undefined : sourceOf(t))
+const resumable = (t: Task) => (t.handoff || t.need ? undefined : t.once ? `once:${t.job}` : sourceOf(t))
 
 export function openTurns(store: Saved) {
   const read = () => (store.load(NAME) ?? {}) as Record<string, OpenTurn>

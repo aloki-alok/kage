@@ -18,9 +18,9 @@ function hub() {
   const store = openStore(':memory:')
   const notices: string[] = [], events: string[] = [], toldOwner: string[] = [], ended: string[] = [], replayed: string[] = [], redelivered: string[] = [], logged: string[] = []
   let failReplay = false
-  const pendingAtEnd: Task[] = []
+  const pendingAtEnd: Task[] = [], unscheduled = new Set<string>()
   const p = limitPause({
-    store, time: at => `t+${at / MIN}`,
+    store, scheduled: id => !unscheduled.has(id), time: at => `t+${at / MIN}`,
     notice: (task, text) => notices.push(`${task.meta.channel}:${task.meta.thread_ts} ${text}`),
     end: key => { ended.push(key); return pendingAtEnd.splice(0) },
     replay: async r => { if (failReplay) throw new Error('slack down'); replayed.push(`${r.source} ${r.payload}`) },
@@ -39,7 +39,7 @@ function hub() {
     if (!held && paused && paused.until > now && !paused.draining) { p.turn(key, [t], { kind: 'rate_limit', until: paused.until }, now); return true }
     return held
   }
-  return { store, p, notices, events, toldOwner, ended, replayed, redelivered, logged, hear, pendingAtEnd, failReplays: () => { failReplay = true } }
+  return { store, p, unscheduled, notices, events, toldOwner, ended, replayed, redelivered, logged, hear, pendingAtEnd, failReplays: () => { failReplay = true } }
 }
 
 describe('a turn that ends on the usage limit', () => {
@@ -207,7 +207,7 @@ describe('a turn that ends on the usage limit', () => {
   })
   test('a session whose runner reports no turn end is not waited for: its message is handled at delivery, as before', () => {
     const store = openStore(':memory:')
-    const p = limitPause({ store, notice: () => {}, end: () => {}, replay: async () => {}, redeliver: () => {}, log: () => {}, tellOwner: () => {}, defers: key => key !== 'pane' })
+    const p = limitPause({ scheduled: () => true, store, notice: () => {}, end: () => {}, replay: async () => {}, redeliver: () => {}, log: () => {}, tellOwner: () => {}, defers: key => key !== 'pane' })
     store.take('slack:C1:7.7', 'slack', 'event', 0)
     p.delivered('pane', slackTask('7.7'))
     p.handled('slack:C1:7.7')
@@ -220,7 +220,7 @@ describe('a turn that ends on the usage limit', () => {
     h.hear('C1:5.5', t, 0)
     h.p.turn('C1:5.5', [t], { kind: 'rate_limit', until: 55 * MIN }, 1000)
     const replayed: string[] = []
-    const again = limitPause({ store: h.store, notice: () => {}, end: () => {}, replay: async r => { replayed.push(r.source) }, redeliver: () => {}, log: () => {}, tellOwner: () => {} })
+    const again = limitPause({ scheduled: () => true, store: h.store, notice: () => {}, end: () => {}, replay: async r => { replayed.push(r.source) }, redeliver: () => {}, log: () => {}, tellOwner: () => {} })
     assert.deepEqual(h.store.unhandled(30 * MIN), [])
     again.restore()
     assert.deepEqual(again.paused(), { until: 55 * MIN, held: 1 })
@@ -235,7 +235,7 @@ describe('a turn that ends on the usage limit', () => {
     h.hear('C1:5.5', t, 0)
     h.p.turn('C1:5.5', [t], { kind: 'rate_limit', until: 55 * MIN }, 1000)
     const notices: string[] = []
-    const again = limitPause({ store: h.store, notice: (_, text) => notices.push(text), end: () => {}, replay: async () => {}, redeliver: () => {}, log: () => {}, tellOwner: () => {} })
+    const again = limitPause({ scheduled: () => true, store: h.store, notice: (_, text) => notices.push(text), end: () => {}, replay: async () => {}, redeliver: () => {}, log: () => {}, tellOwner: () => {} })
     again.restore()
     h.store.take('slack:C1:8.8', 'slack', 'event 8.8', 20 * MIN)
     assert.equal(again.hold('C1:5.5', slackTask('8.8'), 20 * MIN), false)
@@ -354,7 +354,7 @@ describe('a drain before kage restart or kage stop', () => {
 test('every task list a turn or a stop ends is settled once: done only for a turn that ended with its result', () => {
   const settled: string[] = []
   const pending = [run('b')]
-  const p = limitPause({ store: openStore(':memory:'), notice: () => {}, end: () => pending.splice(0), replay: async () => {}, redeliver: () => {}, log: () => {}, tellOwner: () => {},
+  const p = limitPause({ scheduled: () => true, store: openStore(':memory:'), notice: () => {}, end: () => pending.splice(0), replay: async () => {}, redeliver: () => {}, log: () => {}, tellOwner: () => {},
     settle: (ts, done) => settled.push(`${ts.map(t => t.job ?? t.origin.ts).join(',')} ${done}`) })
   p.turn('k', [slackTask('1.1')], undefined, 0, true)
   p.turn('k', [slackTask('2.2')], undefined, 0)
@@ -367,7 +367,7 @@ test('a scheduled run held by the limit survives a restart and runs once at the 
   h.p.turn('C1:5.5', [run('a1')], { kind: 'rate_limit', until: 55 * MIN }, 1000)
   const after = () => {
     const redelivered: string[] = []
-    const p = limitPause({ store: h.store, notice: () => {}, end: () => [], replay: async () => {}, redeliver: (key, task) => redelivered.push(`${key} ${task.job}`), log: () => {}, tellOwner: () => {} })
+    const p = limitPause({ scheduled: () => true, store: h.store, notice: () => {}, end: () => [], replay: async () => {}, redeliver: (key, task) => redelivered.push(`${key} ${task.job}`), log: () => {}, tellOwner: () => {} })
     p.restore()
     return { p, redelivered }
   }
@@ -380,4 +380,13 @@ test('a scheduled run held by the limit survives a restart and runs once at the 
   const third = after()
   await third.p.tick(56 * MIN)
   assert.deepEqual([third.p.paused(), third.redelivered], [undefined, []])
+})
+
+test('a held run of a job that was paused or removed meanwhile does not run, and a reminder that runs once always does', async () => {
+  const h = hub()
+  for (const job of ['gone', 'stays', 'once']) h.p.turn(`C1:${job}`, [{ ...run(job, 'C1', job), ...job === 'once' && { once: true as const } }], { kind: 'rate_limit', until: 55 * MIN }, 1000)
+  h.unscheduled.add('gone').add('once')
+  await h.p.tick(55 * MIN)
+  assert.deepEqual(h.redelivered, ['C1:stays stays', 'C1:once once'])
+  assert.deepEqual(h.p.paused(), undefined)
 })

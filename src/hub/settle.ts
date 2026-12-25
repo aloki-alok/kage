@@ -18,6 +18,7 @@ export function waitingSettler(o: { ledgers: Ledgers; pullState: (url: string) =
       const ask = open().find(i => i.what === what && i.thread === thread)
       if (!ask) return { refused: 'that thread has no open question with exactly those words. Copy the question and its thread from the waiting tool' }
       if (ask.kind) return { refused: 'that one asks for a standing permission, so only the owner answers it' }
+      if (ask.stopsJob) return { refused: 'that one decides whether a job stops, so only the owner answers it. With no answer, the job is paused' }
       if (ask.takenBack) return { refused: 'the owner took that one back, so it stays on their list until they answer it' }
       setAside(ask.thread, ask.what, oneLine(why).slice(0, 200), false)
       return { text: 'Moved to the owner\'s Handled list as probably handled. They can take it back.' }

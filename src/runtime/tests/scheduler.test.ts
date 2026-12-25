@@ -93,6 +93,14 @@ test('a run that cannot reach a session is reported, and a one-shot is gone afte
   assert.equal(t.failed.length, 1)
   assert.deepEqual(t.store.schedules(), [])
 })
+test('only a run of a job that runs once says so', () => {
+    for (const [recurring, once] of [[true, undefined], [false, true]] as const) {
+      const t = setup()
+      t.s.add('C1:5.5', { ...job, recurring, cron: '15 10 3 11 *' }, new Date('2026-11-03T10:01:00').getTime())
+      t.s.tick(new Date('2026-11-03T10:15:05').getTime())
+      assert.deepEqual(t.sent.map(x => x[1].once), [once])
+    }
+  })
 test('a schedule is refused for a bad cron, outside Slack, or past 50 per thread; a thread removes only its own', () => {
   const t = setup()
   assert.match(t.s.add('C1:5.5', { ...job, cron: 'nope' }, 0)!, /5 fields/)

@@ -176,8 +176,9 @@ export function askedFrom(tsv: string, dm: string, ts: string): string | undefin
 
 export function expiredWaiting(tsv: string, now: number, ageMs: number) {
   const open = openWaiting(tsv)
-  const fresh = new Set(open.filter(i => !(now - Date.parse(i.takenBack ?? i.when) >= ageMs)).map(i => i.thread))
-  return open.filter(i => !fresh.has(i.thread))
+  const old = (i: Waiting) => now - Date.parse(i.takenBack ?? i.when) >= ageMs
+  const fresh = new Set(open.filter(i => !old(i)).map(i => i.thread))
+  return open.filter(i => i.stopsJob ? old(i) : !fresh.has(i.thread))
 }
 
 export function dailyDue(now: number, lastSent: string | undefined): string | undefined {

@@ -1974,6 +1974,63 @@ describe('Kage sessions on the Agent SDK', () => {
     await tick()
     assert.match(t.sdk.runs[1]!.said.at(-1)!, /again/)
   })
+  test('a Claude that keeps exiting before it answers is given up on, and the request is reported as failed', async () => {
+    const t = setup({ transcript: true, restartMs: 1 })
+    t.d.task('C1:5.5', t.task({ content: 'hello' }), 0)
+    for (let i = 0; i < 12; i++) { await tick(5); t.sdk.runs.at(-1)!.end() }
+    await tick(30)
+    assert.equal(t.sdk.runs.length, 5)
+    assert.deepEqual(t.cuts, [[['hello'], 'failed', undefined]])
+    assert.equal(t.d.task('C1:5.5', t.task({ content: 'again' }), 1), 'starting')
+    await tick()
+    assert.equal(t.sdk.runs.length, 6)
+    assert.match(t.sdk.runs[5]!.said.at(-1)!, /again/)
+    t.s.runner.stop('C1:5.5')
+  })
+  test('a Claude that never connects is given up on too, and a request it never got is reported as failed', async () => {
+    const t = setup({ silent: true, restartMs: 1 })
+    t.d.task('C1:5.5', t.task({ content: 'hello' }), 0)
+    for (let i = 0; i < 12; i++) { await tick(5); t.sdk.runs.at(-1)!.end() }
+    await tick(30)
+    assert.equal(t.sdk.runs.length, 5)
+    assert.deepEqual(t.cuts, [[['hello'], 'failed', 'crashed']])
+    assert.deepEqual(t.d.sweep(10 * 60_000), [])
+  })
+  const fourExits = async (t: ReturnType<typeof setup>) => { for (let i = 0; i < 4; i++) { await tick(8); t.sdk.runs.at(-1)!.end() } await tick(15) }
+  test('the owner joining a session after four exits is not a fifth one', async () => {
+    const t = setup({ transcript: true, restartMs: 1 })
+    t.d.task('C1:5.5', t.task({ fromOwner: false, content: 'Task from Sam: one' }), 0)
+    await fourExits(t)
+    t.d.task('C1:5.5', t.task({ content: 'owner: two' }), 1)
+    await tick(30)
+    assert.equal(t.sdk.runs.length, 6)
+    assert.match(t.sdk.runs[5]!.said.at(-1)!, /owner: two/)
+    t.s.runner.stop('C1:5.5')
+  })
+  test("giving up also reports the owner's message that waited for a woken turn", async () => {
+    const t = setup({ transcript: true, restartMs: 1 })
+    t.d.task('C1:5.5', t.task({ fromOwner: false, content: 'Task from Sam: one' }), 0)
+    await fourExits(t)
+    t.sdk.runs[4]!.emit({ type: 'system', subtype: 'session_state_changed', state: 'running' })
+    await tick()
+    t.d.task('C1:5.5', t.task({ content: 'owner: two' }), 1)
+    t.sdk.runs[4]!.end()
+    await tick(20)
+    assert.deepEqual(t.cuts.at(-1), [['owner: two'], 'failed', 'crashed'])
+    assert.deepEqual(t.turns.at(-1), ['C1:5.5', ['owner: two'], undefined, undefined])
+  })
+  test('an answer between two exits starts the count again', async () => {
+    const t = setup({ transcript: true, restartMs: 1 })
+    t.d.task('C1:5.5', t.task(), 0)
+    for (let i = 0; i < 7; i++) {
+      await tick(5)
+      if (i === 3) { t.sdk.runs.at(-1)!.emit({ type: 'result', total_cost_usd: 1 }); await tick() }
+      t.sdk.runs.at(-1)!.end()
+    }
+    await tick(30)
+    assert.equal(t.sdk.runs.length, 8)
+    t.s.runner.stop('C1:5.5')
+  })
   test('set_model switches the running session, and the thread keeps the pick when its session comes back', async () => {
     const t = setup({ transcript: true })
     t.d.task('C1:5.5', t.task(), 0)
@@ -2034,7 +2091,7 @@ test('the usage limit, whole: no post but the notice, the inbox message kept, an
   const dir = mkdtempSync(join(tmpdir(), 'kage-sdk-'))
   let d!: Dispatcher<ToSession>
   const limits = limitPause({
-    store, log: () => {}, tellOwner: () => {}, time: () => '18:05',
+    scheduled: () => true, store, log: () => {}, tellOwner: () => {}, time: () => '18:05',
     end: key => d.end(key).filter(m => m.type === 'task'),
     notice: (_t, text) => posts.push(text),
     replay: async r => { replayed.push(r.payload) },

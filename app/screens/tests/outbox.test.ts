@@ -6,16 +6,17 @@ import type { UploadRead } from '../../hub-client/upload.ts';
 const photo = () => new File(['pixels'], 'photo.jpg', { type: 'image/jpeg' });
 const context = { asked: 2, session: 's1' };
 
-function setup({ acted = { ok: true } as { ok: true; key?: string; held?: true } | { ok: false; why: string; unreached?: true } } = {}) {
-  const uploads: ((read: UploadRead) => void)[] = [], sent: { action: string; fields: Record<string, unknown> }[] = [], saved = new Map<string, string>();
+type Reply = { ok: true; key?: string; held?: true } | { ok: false; why: string; unreached?: true };
+function setup({ acted = { ok: true } as Reply, replies = [] as Reply[], saved = new Map<string, string>() } = {}) {
+  const uploads: ((read: UploadRead) => void)[] = [], sent: { action: string; fields: Record<string, unknown> }[] = [], ids: unknown[] = [];
   const box = createOutbox({
     most: 1_000_000,
     upload: () => new Promise(done => uploads.push(done)),
-    act: async (action, fields) => { sent.push({ action, fields }); return acted; },
+    act: async (action, { sendId, ...fields }) => { ids.push(sendId); sent.push({ action, fields }); return replies.shift() ?? acted; },
     load: key => saved.get(key),
     save: (key, text) => { if (text) saved.set(key, text); else saved.delete(key); },
   });
-  return { box, uploads, sent, saved };
+  return { box, uploads, sent, saved, ids };
 }
 
 test('a message with a photo is still sent when its chat is left during the upload', async () => {
@@ -202,4 +203,41 @@ test('a chat whose message did not go says so from the list, until it is sent', 
   box.write('b', 'Half a thought');
   box.setProblem('b', 'Could not stop.');
   assert.equal(box.unsent('b'), false);
+});
+
+test('sending the same words again after a lost reply is the same message, and anything else is a new one', async () => {
+  const lost = { ok: false, why: 'No connection.', unreached: true } as const;
+  const { box, ids } = setup({ replies: [lost, lost, { ok: true }, { ok: true }, lost, { ok: true }, { ok: false, why: 'Refused.' }, { ok: true }] });
+  const say = async (text: string) => { box.write('a', text); await box.send('a', context); };
+  for (const text of ['Refund it', 'Refund it', 'Refund it', 'Refund it', 'Ship it', 'Ship it today', 'Stop', 'Stop']) await say(text);
+  assert.equal(typeof ids[0], 'string');
+  assert.deepEqual(ids.map(id => ids.indexOf(id)), [0, 0, 0, 3, 4, 5, 6, 7]);
+});
+
+test('a lost message is sent again as itself only in its own chat', async () => {
+  const { box, ids } = setup({ replies: [{ ok: false, why: 'No connection.', unreached: true }] });
+  for (const chat of ['a', 'b']) { box.write(chat, 'Refund it'); await box.send(chat, context); }
+  assert.notEqual(ids[0], ids[1]);
+});
+
+test('a lost message is still the same message after the page is loaded again', async () => {
+  const lost = { ok: false, why: 'No connection.', unreached: true } as const, saved = new Map<string, string>();
+  const before = setup({ replies: [lost], saved }), after = () => setup({ saved });
+  before.box.write('a', 'Refund it');
+  await before.box.send('a', context);
+  const next = after();
+  assert.equal(next.box.of('a').draft, 'Refund it');
+  await next.box.send('a', context);
+  assert.equal(next.ids[0], before.ids[0]);
+  assert.deepEqual([...saved], []);
+});
+
+test('the same words are a new message once the box was cleared, or ten minutes after the reply was lost', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
+  const lost = { ok: false, why: 'No connection.', unreached: true } as const;
+  const { box, ids } = setup({ replies: [lost, { ok: true }, lost, lost, { ok: true }] });
+  const say = async () => { box.write('a', 'yes'); await box.send('a', context); };
+  await say(); box.write('a', ''); await say();
+  await say(); t.mock.timers.tick(9 * 60_000); await say(); t.mock.timers.tick(9 * 60_000); await say();
+  assert.deepEqual(ids.map(id => ids.indexOf(id)), [0, 1, 2, 2, 4]);
 });

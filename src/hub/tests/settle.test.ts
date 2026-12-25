@@ -70,3 +70,11 @@ test('a mark moves the question of the thread it names, not the same words in an
   s.ledgers.add('waiting', ['open', 'C1:3.3', '', 'May Sam restart it?', 'restart', 'staging', 'U1', 'restart it'])
   assert.match(JSON.stringify(s.settler.mark({ thread: 'C1:3.3', what: 'May Sam restart it?', why: 'x' })), /only the owner answers/)
 })
+
+test('a job cannot settle its own question about stopping it, so silence still pauses the job', () => {
+  const s = setup()
+  s.ledgers.add('waiting', ['open', 'C1:1.1', '', 'Stop the queue check?', '', '', '', '', '', '', '', '', '', 'ab12'])
+  const said = s.settler.mark({ thread: 'C1:1.1', what: 'Stop the queue check?', why: 'no longer needed' })
+  assert.match((said as { refused: string }).refused, /only the owner/)
+  assert.deepEqual(s.open(), ['Stop the queue check?'])
+})

@@ -20,6 +20,7 @@ export type Live = {
 type Turn = { blocked: boolean; posting: Set<string>; spoke?: true; answered: WeakSet<Task>; cause?: RunnerCause; started?: string; limit?: Limit['kind']; resetsAt?: number; window?: string }
 
 export const HOOK_ENDINGS = ['blocked_by_hook', 'stopped_by_hook', 'dropped_by_hook', 'not_passed_on', 'no_verdict']
+const MAX_EXITS = 5
 const ownerAgain = (t: Task): Task => ({ ...t, content: `${OWNER_AGAIN}\n${t.content}` })
 const limitNote = (t: Turn): Limit => ({ kind: t.limit!, ...(t.limit === 'rate_limit' && t.resetsAt && { until: t.resetsAt }), ...(t.limit === 'rate_limit' && t.window && { window: t.window }) })
 
@@ -148,6 +149,7 @@ function onResult(h: Hub, live: Live, t: Turn, m: Extract<SDKMessage, { type: 'r
   o.steps?.ended(key)
   s.tools.clear()
   s.blocked = false
+  s.exits = 0
   const endedBy = m.is_error ? s.endedBy : undefined
   s.endedBy = undefined
   if (endedBy) t.limit = undefined
@@ -205,6 +207,13 @@ function cutRead(o: Hub['o'], s: Session, t: Turn, unread: Set<unknown>) {
   tellCut(o, read.map(x => x.task), 'failed', t.cause)
 }
 
+function giveUp(o: Hub['o'], key: string, s: Session) {
+  log('session given up on', logKey(key), `${MAX_EXITS} exits in a row with no answer`)
+  const open = [...s.turn.splice(0).map(x => x.task), ...s.held.splice(0), ...s.again.splice(0), ...letGo(s.work)]
+  if (open.length) o.onTurn?.(key, open)
+  tellCut(o, [...open, ...o.hub().end(key).filter(m => m.type === 'task')], 'failed', 'crashed')
+}
+
 function afterEnd({ o }: Hub, live: Live, t: Turn) {
   const { key, s } = live
   if (t.limit && (s.turn.length || s.held.length)) o.onTurn?.(key, [...s.turn.splice(0).map(x => x.task), ...s.held.splice(0)], limitNote(t))
@@ -215,6 +224,8 @@ function afterEnd({ o }: Hub, live: Live, t: Turn) {
   s.state = 'idle'
   s.endedBy = undefined
   if (s.stopped) return
+  s.exits = s.carry.length ? s.exits : (s.exits ?? 0) + 1
+  if (s.exits === MAX_EXITS) return giveUp(o, key, s)
   tellCut(o, letGo(s.work), 'left')
   const lost = s.turn.filter(x => x.task.handoff)
   if (lost.length) { s.turn = s.turn.filter(x => !x.task.handoff); o.onTurn?.(key, lost.map(x => x.task)) }

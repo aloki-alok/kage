@@ -186,7 +186,8 @@ test('the console tells a thread something as the owner, and a session cannot', 
   d.task('B', task('b'), 0)
   d.connect('B', () => {})
   const told: [string, string][] = []
-  const tell = (key: string, text: string) => key === 'A' ? (told.push([key, text]), { ok: true as const }) : { refused: 'no thread with that key' }
+  let refuse = false
+  const tell = (key: string, text: string) => refuse ? { refused: 'busy' } : key === 'A' ? (told.push([key, text]), { ok: true as const }) : { refused: 'no thread with that key' }
   const sock = join(mkdtempSync(join(tmpdir(), 'kage-link-')), 's.sock')
   const server = listenForSessions(sock, d, { ownerKey: KEY, mail: () => {}, wa: () => {}, voice: () => {}, sms: () => {}, gh: () => {}, failed: () => {}, schedules: { add: () => undefined, remove: () => {} }, tell })
   await until(() => server.listening)
@@ -206,6 +207,16 @@ test('the console tells a thread something as the owner, and a session cannot', 
   assert.deepEqual(await ask({ type: 'tell', key: 'A', text: '   ' }), { type: 'tell', refused: 'empty message' })
   await ask({ type: 'tell', key: 'A', text: 'from a session' }, 'B')
   assert.deepEqual(told, [['A', 'use the staging db']])
+  for (const sendId of ['m1', 'm1', 'm2']) assert.deepEqual(await ask({ type: 'tell', key: 'A', text: 'refund it', sendId }), { type: 'tell', ok: true })
+  assert.equal(told.length, 3, 'the same message sent twice runs once, and a new one with the same words runs')
+  refuse = true
+  assert.deepEqual(await ask({ type: 'tell', key: 'A', text: 'later', sendId: 'm3' }), { type: 'tell', refused: 'busy' })
+  refuse = false
+  assert.deepEqual(await ask({ type: 'tell', key: 'A', text: 'later', sendId: 'm3' }), { type: 'tell', ok: true })
+  assert.equal(told.length, 4, 'a refused message may be sent again')
+  for (let i = 0; i < 200; i += 20) await Promise.all(Array.from({ length: 20 }, (_, n) => ask({ type: 'tell', key: 'A', text: 'more', sendId: `n${i + n}` })))
+  await ask({ type: 'tell', key: 'A', text: 'refund it', sendId: 'm1' })
+  assert.equal(told.length, 205, 'only the last 200 ids are kept')
   server.close()
 })
 test("kage say: an app on this Mac posts the owner's words, and a session cannot", async () => {

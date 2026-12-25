@@ -84,6 +84,8 @@ const loopbackHost = (host: string | undefined, port: number) => host === `127.0
 const isQuestion = (name: string): name is AppQuestion => (APP_QUESTIONS as readonly string[]).includes(name)
 const isAction = (name: string): name is AppAction => (APP_ACTIONS as readonly string[]).includes(name)
 
+const SEND_ID = /^[\w-]{1,64}$/
+
 export function actionFields(action: AppAction, body: unknown): Record<string, string | number | boolean> | undefined {
   if (typeof body !== 'object' || body === null) return undefined
   const { key, text, cut, id, behavior, always, name, title, connector, action: verb, thread, when } = body as Record<string, unknown>
@@ -121,10 +123,12 @@ export function actionFields(action: AppAction, body: unknown): Record<string, s
     case 'discuss':
     case 'tell': {
       if (typeof key !== 'string' || typeof text !== 'string') return undefined
-      const refs = (body as { refs?: unknown }).refs
-      if (refs === undefined) return { key, text }
+      const { refs, sendId } = body as { refs?: unknown; sendId?: unknown }
+      if (sendId !== undefined && !(typeof sendId === 'string' && SEND_ID.test(sendId))) return undefined
+      const said = { key, text, ...(sendId !== undefined && { sendId }) }
+      if (refs === undefined) return said
       if (!Array.isArray(refs) || refs.length > 10 || refs.some(r => typeof r !== 'string' || !SAVED_REF.test(r))) return undefined
-      return { key, text, ...(refs.length && { files: (refs as string[]).join(',') }) }
+      return { ...said, ...(refs.length && { files: (refs as string[]).join(',') }) }
     }
     case 'end': return typeof key === 'string' && (cut === undefined || typeof cut === 'boolean') ? { key, cut: cut === true } : undefined
   }

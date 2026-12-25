@@ -48,3 +48,11 @@ test('only turns left from before the start are taken, and they stay saved until
   assert.deepEqual(turns.take(left).map(r => r.task.origin.ts), ['6.000'])
   assert.deepEqual(turns.left().map(r => r.task.origin.ts), ['7.000'])
 })
+
+test('a reminder that runs once is remembered until it ends, because its schedule is already gone', () => {
+  const store = openStore(':memory:'), once = task('', { scheduled: true, job: 'abc', once: true })
+  openTurns(store).opened(KEY, once, 100)
+  assert.deepEqual(openTurns(store).left().map(r => r.task.job), ['abc'])
+  openTurns(store).closed([once])
+  assert.deepEqual(openTurns(store).left(), [])
+})

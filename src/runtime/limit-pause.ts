@@ -15,6 +15,7 @@ type Options = {
   end: (key: string) => Task[] | void
   replay: (row: { source: string; connector: string; payload: string }) => Promise<unknown>
   redeliver: (key: string, task: Task) => void
+  scheduled: (job: string) => boolean
   log: (...a: unknown[]) => void
   tellOwner: (text: string) => void
   event?: (detail: string) => void
@@ -24,12 +25,13 @@ type Options = {
 }
 type Pause = {
   o: Options; until?: number; drainUntil: number; open: Set<string>; told: Record<string, number>
-  owed: Map<string, { key: string; task: Task }>; counts: { limitHits: number; held: number; replays: number; replayFailures: number }
+  owed: Map<string, OwedRun>; counts: { limitHits: number; held: number; replays: number; replayFailures: number }
   kind: Limit['kind']; probing?: string
 }
 const TOLD = 'limit-told'
 const OWED = 'limit-owed'
-type Owed = { until: number; runs: [string, { key: string; task: Task }][] }
+type OwedRun = { key: string; task: Task; repeats?: boolean }
+type Owed = { until: number; runs: [string, OwedRun][] }
 const threadOf = (key: string) => key.split('#')[0]!
 
 export function limitPause(o: Options) {
@@ -85,7 +87,7 @@ function keep(p: Pause, key: string, t: Task, limit: Limit, now: number): boolea
   const { o } = p
   const source = sourceOf(t)
   if (source && o.store.hold(source, p.until!)) p.open.add(source)
-  else if (t.scheduled && t.job) { p.owed.set(t.job, { key, task: t }); saveOwed(p) }
+  else if (t.scheduled && t.job) { p.owed.set(t.job, { key, task: t, repeats: !t.once }); saveOwed(p) }
   else return false
   p.counts.held++
   if (p.until! > Math.max(p.drainUntil, now) && p.until! - (p.told[threadOf(key)] ?? -Infinity) > 30 * 60_000) {
@@ -135,5 +137,10 @@ async function lift(p: Pause) {
     }
   }
   if (lost.length) o.tellOwner(ownerLines.limitLost(lost))
-  for (const [job, { key, task }] of [...p.owed]) { p.owed.delete(job); p.counts.replays++; o.redeliver(key, task); saveOwed(p) }
+  for (const [job, { key, task, repeats }] of [...p.owed]) {
+    p.owed.delete(job)
+    if (repeats && !o.scheduled(job)) o.log('a held run was dropped, because its job no longer runs', job)
+    else { p.counts.replays++; o.redeliver(key, task) }
+    saveOwed(p)
+  }
 }

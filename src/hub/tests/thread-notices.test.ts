@@ -15,3 +15,24 @@ test('a note that a turn is quiet does not count as an answer to the request', a
   assert.equal(rows.length, 1)
   assert.equal(unanswered([task], rows.join('\n')).length, 1)
 })
+
+test('a notice Slack refuses goes to the owner, with the place it was for', async () => {
+  const told: string[] = []
+  const client = { chat: { postMessage: async () => { throw Object.assign(new Error('x'), { data: { error: 'is_archived' } }) } } } as never
+  for (const off of [false, true]) {
+    const notices = threadNotices({ title: 'Kage', side: () => ({ bot: client, user: client, off }), say: text => { told.push(text) }, ledgers: { add: () => {} }, emit: () => {} })
+    notices.sayInThread('C0TEST1:5.000', task, 'I could not finish this.')
+    await new Promise(r => setTimeout(r, 5))
+  }
+  assert.equal(told.length, 2)
+  for (const text of told) assert.match(text, /#ops.*I could not finish this\./s)
+})
+
+test('a notice for a chat outside Slack is not reported as refused by Slack', async () => {
+  const told: string[] = []
+  const client = { chat: { postMessage: async () => { throw new Error('channel_not_found') } } } as never
+  const notices = threadNotices({ title: 'Kage', side: () => ({ bot: client, user: client, off: false }), say: text => { told.push(text) }, ledgers: { add: () => {} }, emit: () => {} })
+  notices.sayInThread('mac:m1', { ...task, meta: { ...task.meta, channel: 'mac' } }, 'Paused.')
+  await new Promise(r => setTimeout(r, 5))
+  assert.deepEqual(told, [])
+})

@@ -47,15 +47,17 @@ describe('the daily note drops a question nobody answered in time', () => {
     assert.match(notes[0]!, /Which region\? \(probably: You replied in the thread\)/)
     assert.doesNotMatch(notes[0]!, /Old one/)
   })
-  const pausing = async (o: { sent?: boolean; refuse?: boolean; before?: string[]; during?: (add: (cells: string[]) => void) => void; asks: [thread: string, what: string, job?: string][] }) => {
+  type Ask = [thread: string, what: string, job?: string]
+  const pausing = async (o: { sent?: boolean; refuse?: boolean; before?: string[]; during?: (add: (cells: string[]) => void) => void; asks: Ask[]; later?: Ask[] }) => {
     const dir = mkdtempSync(`${tmpdir()}/digests-`), notes: string[] = [], paused: string[] = []
     const ledgers = openLedgers(dir, () => '2026-11-06T00:00:00Z'), late = openLedgers(dir, () => '2026-11-10T05:09:00Z')
-    for (const [thread, what, job = ''] of o.asks) ledgers.add('waiting', ['open', thread, 'https://x.test/p1', what, '', '', '', '', '', '', '', '', '', job])
+    const put = (to: typeof ledgers, asks: Ask[]) => { for (const [thread, what, job = ''] of asks) to.add('waiting', ['open', thread, 'https://x.test/p1', what, '', '', '', '', '', '', '', '', '', job]) }
+    put(ledgers, o.asks); put(openLedgers(dir, () => '2026-11-09T12:00:00Z'), o.later ?? [])
     if (o.before) ledgers.add('waiting', o.before)
     const store = { ...fakeStore(), schedules: () => [{ id: 'ab12', key: 'dm' }, { id: 'cd34', key: 'C2:2.2' }] } as unknown as Store
     await ownerDigests({ dir, ledgers, store, placeOf: k => k, costTracked: false, expireHours: () => 72, pauseJob: id => { paused.push(id); return !o.refuse },
       notify: async t => { notes.push(t); if (notes.length === 1) o.during?.(cells => void late.add('waiting', cells)); return o.sent ?? true } }).dailyNote(now)
-    return { notes, paused }
+    return { notes, paused, open: openWaiting(ledgers.text('waiting')).map(i => i.what) }
   }
   test('a job whose question to stop it went unanswered is paused once the note is out, also a job of the DM', async () => {
     const asks: [string, string, string?][] = [['D1:', 'Stop the queue check?', 'ab12'], ['C3:3.3', 'Merge it?'], ['C4:4.4', 'Stop a job that is gone?', 'ef56']]
@@ -64,6 +66,11 @@ describe('the daily note drops a question nobody answered in time', () => {
     assert.match(s.notes[0]!, /Kage pauses these now, because you did not say whether to stop them \(1\)\*\n• <https:\/\/x\.test\/p1\|Stop the queue check\?> \(since 2026-11-06\)\. To bring it back: `kage schedule resume ab12`/)
     assert.match(s.notes[0]!, /Dropped after 72 h[\s\S]*Merge it\?[\s\S]*Stop a job that is gone\?/)
     assert.deepEqual((await pausing({ asks, sent: false })).paused, [])
+  })
+  test('a job that asks again in other words every day is still paused when the first question gets old', async () => {
+    const s = await pausing({ asks: [['C2:2.2', 'Stop the export?', 'cd34'], ['C2:2.2', 'Which region?']], later: [['C2:2.2', 'Is the export still of use to you?', 'cd34'], ['C2:2.2', 'Which day?']] })
+    assert.deepEqual(s.paused, ['cd34'])
+    assert.deepEqual(s.open, ['Which region?', 'Which day?'])
   })
   test('two questions about one job pause it once and say nothing false', async () => {
     const s = await pausing({ asks: [['D1:', 'Stop the queue check?', 'ab12'], ['D1:', 'Is the queue check still useful?', 'ab12']] })
