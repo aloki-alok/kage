@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { appWindowCommand, CHROME_MAC } from '../core/app-window.ts'
 import { appRunner } from '../runtime/app-run.ts'
 import { appBridge } from '../runtime/app-bridge.ts'
-import { codeOf, ensureAppBuilt } from '../runtime/app-build.ts'
+import { buildAlone, codeOf, ensureAppBuilt } from '../runtime/app-build.ts'
 import { appCandidates, askBridge, bridgesOf, endBridges, holdControl, portFree, rememberedPort, rememberPort, replaceOthers, type Ask, type Told } from '../runtime/app-control.ts'
 import { askSocket } from '../runtime/hub-client.ts'
 import { appToken, readOwnerKey } from '../runtime/owner-key.ts'
@@ -128,7 +128,7 @@ function buildStep(args: string[]) {
 
 async function signedInUrl() {
   await startHub()
-  const built = ensureAppBuilt(APP, buildStep)
+  const built = await buildAlone(join(DIR, 'app.build'), () => ensureAppBuilt(APP, buildStep)).catch((e: Error) => ({ failed: e.message }))
   if ('failed' in built) die(`I could not build the app page: ${built.failed}. Its output is above.`, 'Kage could not build its screen. Install the newest Kage app.')
   if (!existsSync(join(DIST, 'index.html'))) die('The app page is missing from this install. Run the install line again, then kage app.', 'This copy of Kage is missing its screen. Install the newest Kage app.')
   await ensureBridge()

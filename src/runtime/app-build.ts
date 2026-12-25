@@ -2,6 +2,8 @@ import { createHash, type Hash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { unlinkLinkedPackages } from './hub-log.ts'
+import { setTimeout as sleep } from 'node:timers/promises'
+import { takeLock } from './hub-lock.ts'
 
 type RunNpm = (args: string[]) => boolean
 type AppBuild = { ready: true } | { failed: string }
@@ -64,4 +66,16 @@ export function ensureAppBuilt(appDir: string, npm: RunNpm): AppBuild {
   }
   writeFileSync(stamp, want)
   return { ready: true }
+}
+
+const BUILD_WAIT_MS = 5 * 60_000
+const CANNOT_LOCK = new Set(['EACCES', 'EPERM', 'EROFS'])
+
+export async function buildAlone<T>(lock: string, build: () => T): Promise<T> {
+  for (const until = Date.now() + BUILD_WAIT_MS; Date.now() < until; await sleep(300)) {
+    const held = await takeLock(lock).catch((e: NodeJS.ErrnoException) => { if (CANNOT_LOCK.has(e.code ?? '')) return 'no lock here'; throw e })
+    if (!held) continue
+    try { return build() } finally { if (typeof held !== 'string') held.close() }
+  }
+  throw new Error('another build of the app page did not end')
 }

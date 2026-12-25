@@ -7,6 +7,7 @@ import { appToken } from '../runtime/owner-key.ts'
 import { phoneStore } from '../runtime/phone-store.ts'
 
 const TRIES = 5
+const lastLine = (text: string) => text.trim().split('\n').at(-1)!.slice(0, 200)
 
 export function phonesUp(o: { wanted: () => boolean; answers: () => Promise<boolean>; start: () => Promise<void> }): Job {
   let left = TRIES
@@ -24,6 +25,6 @@ export const startForPhones = (dir: string, code: string, ownerKey: string): Job
   wanted: () => phoneStore(dir).setup.read().wanted,
   answers: async () => { const told = await askBridge(dir, appToken(ownerKey), 'status'); return !!told && told !== 'silent' },
   start: () => new Promise(done => {
-    execFile(process.execPath, [join(code, 'src/cli/app.ts'), 'url'], { timeout: 180_000 }, e => { if (e) log(`the app did not start for phones (exit ${e.code ?? 'by signal'})`); done() })
+    execFile(process.execPath, [join(code, 'src/cli/app.ts'), 'url'], (e, _, errors) => { if (e) log(`the app did not start for phones: ${lastLine(errors) || `exit ${e.code}`}`); done() })
   }),
 })

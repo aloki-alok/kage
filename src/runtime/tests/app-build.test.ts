@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { execFile } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { codeOf, ensureAppBuilt } from '../app-build.ts'
@@ -154,4 +155,14 @@ test('a changed file anywhere behind the server gives new code, and an unrelated
   assert.equal(codeOf(entry), before)
   writeFileSync(join(root, 'src', 'core', 'conversations.ts'), "export const MAIN_CHAT = 'other'")
   assert.notEqual(codeOf(entry), before)
+})
+
+test('two starts at the same moment build one after the other, never in the same folder at once', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kage-build-lock-')), lock = join(dir, 'app.build'), log = join(dir, 'log')
+  const module = new URL('../app-build.ts', import.meta.url).href
+  const script = `const { buildAlone } = await import('${module}'); const { appendFileSync } = await import('node:fs')
+await buildAlone(${JSON.stringify(lock)}, () => { appendFileSync(${JSON.stringify(log)}, 'in '); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 700); appendFileSync(${JSON.stringify(log)}, 'out ') })`
+  const start = () => new Promise(done => { execFile(process.execPath, ['--input-type=module', '-e', script], done) })
+  await Promise.all([start(), start(), start()])
+  assert.equal(readFileSync(log, 'utf8'), 'in out in out in out ')
 })

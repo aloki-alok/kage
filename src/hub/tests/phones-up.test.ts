@@ -1,6 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { phonesUp } from '../phones-up.ts'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { phonesUp, startForPhones } from '../phones-up.ts'
 
 function world(o: { wanted?: boolean; up?: boolean; startWorks?: boolean } = {}) {
   const w = { wanted: true, up: false, startWorks: true, started: 0, ...o }
@@ -36,4 +39,21 @@ test('a start that fails is tried a few times, then left alone', async () => {
   const w = world({ startWorks: false })
   await w.look(20)
   assert.equal(w.started, 5)
+})
+
+test('the real job runs the app command only while phones are on, and says why a start failed without its output link', async t => {
+  const said: string[] = []
+  t.mock.method(process.stderr, 'write', (text: string) => { said.push(String(text)); return true })
+  t.mock.method(console, 'error', (...a: unknown[]) => { said.push(a.join(' ')) })
+  t.mock.method(console, 'log', (...a: unknown[]) => { said.push(a.join(' ')) })
+  const root = mkdtempSync(join(tmpdir(), 'kage-up-')), dir = join(root, 'conf'), ran = join(root, 'ran')
+  mkdirSync(dir); mkdirSync(join(root, 'src/cli'), { recursive: true })
+  writeFileSync(join(root, 'src/cli/app.ts'), `import { appendFileSync } from 'node:fs'\nappendFileSync(${JSON.stringify(ran)}, process.argv[2] + ' ')\nconsole.log('http://private-link')\nconsole.error('first line')\nconsole.error('The app page is missing.')\nprocess.exit(1)\n`)
+  await startForPhones(dir, root, 'k').run(0)
+  assert.equal(existsSync(ran), false)
+  writeFileSync(join(dir, 'phones.on'), '{"wanted":true}')
+  await startForPhones(dir, root, 'k').run(0)
+  assert.equal(readFileSync(ran, 'utf8'), 'url ')
+  assert.match(said.join('\n'), /did not start for phones: The app page is missing\./)
+  assert.doesNotMatch(said.join('\n'), /private-link/)
 })
