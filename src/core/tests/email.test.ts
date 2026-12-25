@@ -179,3 +179,10 @@ test('a reply to a subject outside English, or deep in a long thread, has header
   assert.equal(said.split(/\r\n /).map(w => w.replace(/=\?UTF-8\?B\?(.*?)\?=/g, (_, b: string) => Buffer.from(b, 'base64').toString())).join(''), `Re: ${subject}`)
   assert.equal(head.replace(/\r\n /g, ' ').match(/@mail\.test>/g)!.length, 30)
 })
+
+test('a very long plain subject and many recipients stay under the line limit of mail servers', () => {
+  const to = Array.from({ length: 60 }, (_, i) => `person-${i}@long-domain-name.test`)
+  const head = composeReply({ from: 'K <k@k>', to, cc: to, subject: 'word '.repeat(300).trim(), inReplyTo: '<b@g>', references: [], text: 'y', name: 'K' }).split('\r\n\r\n')[0]!
+  for (const line of head.split('\r\n')) assert.ok(line.length <= 78, line)
+  assert.equal(/^To: ((?:.*)(?:\r\n .*)*)/m.exec(head)![1]!.replace(/\r\n /g, ' '), to.join(', '))
+})
