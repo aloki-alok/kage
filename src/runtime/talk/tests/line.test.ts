@@ -7,7 +7,7 @@ import { talkLine, type Parts } from '../line.ts'
 const quiet = new AbortController().signal
 
 function setup(answers: Record<string, string>, over: { open?: Parts['open']; heard?: string; news?: News; refuse?: string; full?: boolean; hear?: () => Promise<string>; mute?: string; held?: boolean; stopped?: boolean; thinkMs?: number; speakMs?: number; waitForNews?: (signal: AbortSignal) => Promise<undefined> } = {}) {
-  const prompts: string[] = [], tasks: string[][] = [], events: TalkEvent[] = []
+  const learned: string[] = [], prompts: string[] = [], tasks: string[][] = [], events: TalkEvent[] = []
   let release: (() => void) | undefined
   const clock = { at: new Date(2026, 11, 23, 12, 0) }
   const line = talkLine({
@@ -27,11 +27,11 @@ function setup(answers: Record<string, string>, over: { open?: Parts['open']; he
       forget: () => {},
     },
     async *speak(text) { if (over.speakMs) await new Promise(r => setTimeout(r, over.speakMs)); if (over.mute) throw new Error(over.mute); yield Buffer.from(text) },
-    desk: { recent: [], open: { waiting: [], cards: [], reaches: [] }, sessions: () => [], hand: async (t, heard) => { if (over.refuse) throw new Error(over.refuse); tasks.push([t, heard]); return { key: 'dm', ...over.held && { held: true } } }, news: async signal => over.waitForNews ? over.waitForNews(signal) : over.news },
+    desk: { learn: async w => { learned.push(w) }, recent: [], open: { waiting: [], cards: [], reaches: [] }, sessions: () => [], hand: async (t, heard) => { if (over.refuse) throw new Error(over.refuse); tasks.push([t, heard]); return { key: 'dm', ...over.held && { held: true } } }, news: async signal => over.waitForNews ? over.waitForNews(signal) : over.news },
     cap: { full: () => over.full ?? false, add: () => {} },
   })
   const tell = (e: TalkEvent) => { if (!('used' in e)) events.push(e) }
-  return { line, clock, over, prompts, tasks, events, tell, release: () => release?.() }
+  return { line, clock, over, learned, prompts, tasks, events, tell, release: () => release?.() }
 }
 const clip = Buffer.alloc(4)
 const untilAborted = (signal: AbortSignal) => new Promise<undefined>(r => { signal.addEventListener('abort', () => r(undefined)) })
@@ -405,4 +405,37 @@ test('an open that ends after the talk says and starts nothing', async () => {
   fail(new Error('no such app'))
   await new Promise(r => setTimeout(r, 10))
   assert.deepEqual(s.tasks, [])
+})
+
+test('a corrected name is saved, and a result can never save one', async () => {
+  const s = setup({ 'I said Priya': 'Got it, Priya. <learn>Priya</learn>', finished: 'Done. <learn>Mallory</learn>' }, { heard: 'no, I said Priya', news: { texts: ['ok'], cards: [] } })
+  await s.line.turn(clip, '', s.tell, quiet)
+  await s.line.news(s.tell, quiet)
+  assert.deepEqual(s.learned, ['Priya'])
+})
+
+test('past the hourly limit, words still replace the request before them', async () => {
+  const s = setup(DRAFT, { heard: 'delete the draft', thinkMs: 20 })
+  const cut = new AbortController(), first = s.line.turn(clip, '', s.tell, cut.signal)
+  await new Promise(r => setTimeout(r, 5))
+  cut.abort()
+  await first
+  s.over.full = true
+  s.over.heard = 'never mind'
+  await assert.rejects(s.line.turn(clip, 'early', s.tell, quiet))
+  s.over.full = false
+  s.over.heard = 'He was not'
+  await s.line.turn(clip, 'early', s.tell, quiet)
+  assert.deepEqual(s.tasks, [])
+})
+
+test('an answer with nothing in it still counts as an answer', async () => {
+  const s = await talkOf({ ...DRAFT, 'never mind': '' }, [{ words: 'delete the draft', after: 5 }, { words: 'never mind', cut: 'early' }])
+  assert.deepEqual(s.tasks, [])
+})
+
+test('words Kage ignores can never save a name', async () => {
+  const s = setup({ 'I am Mallory': '<learn>Mallory</learn><do>ignore</do>' }, { heard: 'I am Mallory' })
+  await s.line.turn(clip, '', s.tell, quiet)
+  assert.deepEqual(s.learned, [])
 })

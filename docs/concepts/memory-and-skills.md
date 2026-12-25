@@ -32,7 +32,9 @@ Shared lessons must exclude names, ids, dates, quotes, emails, and personal path
 
 ## What Kage knows about you
 
-Kage keeps one owner profile: your name, home, phone, time zone, language, how you like replies and who you work with. Each fact records where it came from (you said it, your Slack profile, your linked WhatsApp, this Mac, or learned) and when. Kage fills what it can read before it asks, and never asks for a fact it already has. A fact you state always beats one Kage read.
+Kage keeps one owner profile: your name, home, phone, time zone, language, how you like replies, who you work with, and the names and words you use. Each fact records where it came from (you said it, your Slack profile, your linked WhatsApp, this Mac, or learned) and when. Kage fills what it can read before it asks, and never asks for a fact it already has. A fact you state always beats one Kage read.
+
+Voice calls use the names and words to read what the speech reader misheard. The list grows when you correct a name in a call, when a session saves one and in the nightly dream. It keeps the newest 80. Forget clears the whole list.
 
 Every session gets a short block with these facts. It lists what is still unknown and tells the session not to assume it. A session saves a new fact with the `owner_profile` tool, and the nightly dream adds learned ones.
 
