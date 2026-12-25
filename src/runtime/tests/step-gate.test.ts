@@ -154,3 +154,18 @@ test("the hub clears a teammate's script in a folder they have a folder yes for,
   assert.equal(await run('C2:1.1', 'prod-odoo-shell ~/plans/cleanup/run.py'), false)
   assert.equal(await run('C3:1.1', 'prod-odoo-shell ~/plans/acme-invoice/run.py', 'U0OTHER'), false)
 })
+
+test('a no on a folder, and a yes that was for one time, never clear a later script there', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'kage-steps-'))
+  mkdirSync(join(home, 'jobs')); writeFileSync(join(home, 'jobs', 'run.py'), 'print(1)')
+  const line = (id: string, more: Partial<TrustLine>): TrustLine => ({ id, who: SAM, kind: 'step', reach: '~/jobs/*.py', answer: 'yes', once: false, link: 'test', at: new Date().toISOString(), state: 'live', ...more })
+  const run = async (lines: TrustLine[]) => {
+    const gate = hubSteps({ mode: () => 'on', lines: () => lines, home, ledgers: openLedgers(home) })
+    gate.started('C1:1.1', 'tu', 'prod-odoo-shell ~/jobs/run.py', SAM)
+    return (await gate.allow('C1:1.1')).ok
+  }
+  assert.equal(await run([line('T1', {})]), true)
+  assert.equal(await run([line('T1', { answer: 'no' })]), false)
+  assert.equal(await run([line('T1', { once: true })]), false)
+  assert.equal(await run([line('T1', {}), line('T2', { answer: 'no', reach: '~/jobs/r*.py' })]), false)
+})
