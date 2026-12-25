@@ -317,7 +317,7 @@ const limits = limitPause({
   tellOwner: text => void owner.say(text),
   end: key => d.end(key).filter(m => m.type === 'task'),
   defers: key => !!sdk && !onPane.has(key),
-  notice: (t, text) => postNotice(`${t.meta.channel}:${t.meta.thread_ts}`, t, text, 'limit'),
+  notice: (t, text) => t.meta.channel === 'mac' ? void owner.say(ownerLines.turnUnfinished(t.meta.place, text)) : postNotice(`${t.meta.channel}:${t.meta.thread_ts}`, t, text, 'limit'),
   replay: r => replayOf(r.connector)?.(r.source, r.payload) ?? Promise.reject(new Error(`no ${r.connector} connector to replay through`)), scheduled, redeliver,
 })
 limits.restore()

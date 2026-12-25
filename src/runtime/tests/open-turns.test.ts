@@ -24,10 +24,9 @@ test('a turn that never ended survives a restart without its text, and is taken 
   assert.deepEqual(openTurns(store).take(), [])
 })
 
-test('a scheduled run and a kagelet hand-off are not turns to resume', () => {
+test('a kagelet hand-off is not a turn to resume', () => {
   const store = openStore(':memory:')
   const turns = openTurns(store)
-  turns.opened(KEY, task('', { scheduled: true, job: 'abc' }), 0)
   turns.opened(KEY, task('6.000', { handoff: { chain: 'c', message: 'm', hops: 1 } }), 0)
   turns.opened(KEY, task('6.000', { need: { name: 'n', id: 'i' } }), 0)
   assert.deepEqual(turns.take(), [])
@@ -54,5 +53,19 @@ test('a reminder that runs once is remembered until it ends, because its schedul
   openTurns(store).opened(KEY, once, 100)
   assert.deepEqual(openTurns(store).left().map(r => r.task.job), ['abc'])
   openTurns(store).closed([once])
+  assert.deepEqual(openTurns(store).left(), [])
+})
+
+test('app messages and scheduled runs left open are found after a crash, and one that ended is not', () => {
+  const store = openStore(':memory:'), before = openTurns(store)
+  const app = (content: string) => task('', { content, meta: { channel: 'mac', thread_ts: 'm1', place: 'the Mac app', permalink: '' }, origin: { channel: 'mac', ts: '' } })
+  before.sent('mac:m1', app('one'), 100)
+  before.opened('mac:m1', app('two'), 100)
+  before.sent('mac:m1', app('three'), 100)
+  before.closed([app('three')])
+  before.sent(KEY, task('', { scheduled: true, job: 'abc' }), 100)
+  const rows = openTurns(store).take()
+  assert.deepEqual(rows.map(r => [r.key, r.task.job, !!r.sent]), [['mac:m1', undefined, true], ['mac:m1', undefined, false], [KEY, 'abc', true]])
+  assert.doesNotMatch(JSON.stringify(rows), /one|two/)
   assert.deepEqual(openTurns(store).left(), [])
 })

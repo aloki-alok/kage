@@ -219,3 +219,16 @@ test('a reminder whose run failed is told to the owner too, and one the owner st
   assert.equal(h.told.length, 1)
   assert.match(h.told[0]!, /abc.*#ops/)
 })
+
+test('after a crash an app chat carries on, one it cannot carry on is told to the owner, and a job run counts as failed and is not repeated', () => {
+  const h = hub(), sent: string[] = []
+  const app = (thread_ts: string) => task('', { fromOwner: true, content: '', meta: { channel: 'mac', thread_ts, place: `chat ${thread_ts}`, permalink: '' }, origin: { channel: 'mac', ts: '' } })
+  const job = task('', { scheduled: true, job: 'j1' })
+  h.ends.restarted([
+    { key: 'mac:m1', at: 1000, sent: true, task: app('m1') }, { key: 'mac:m2', at: 1000, task: app('m2') }, { key: 'C0TEST1:5.000', at: 1000, sent: true, task: job },
+  ], 2000, { known: () => true, send: key => { sent.push(key); return 'sent' } })
+  assert.deepEqual(sent, ['mac:m1'])
+  assert.equal(h.told.length, 1)
+  assert.match(h.told[0]!, /^chat m2: .*restarted before I read it/)
+  assert.deepEqual(h.ran, ['j1 false'])
+})
