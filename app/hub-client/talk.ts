@@ -9,7 +9,7 @@ async function failure(res: Response): Promise<string> {
   return typeof body === 'object' && body !== null && 'error' in body ? String(body.error) : `Kage answered with error ${res.status}.`;
 }
 
-export async function talkStep(step: Exclude<TalkStep, 'end' | 'check' | 'sample'>, params: Record<string, string>, clip: Int16Array<ArrayBuffer> | undefined, signal: AbortSignal, onEvent: (e: TalkEvent) => void): Promise<void> {
+export async function talkStep(step: Exclude<TalkStep, 'end' | 'check' | 'sample' | 'mark'>, params: Record<string, string>, clip: Int16Array<ArrayBuffer> | undefined, signal: AbortSignal, onEvent: (e: TalkEvent) => void): Promise<void> {
   const res = await fetch(`/api/talk/${step}?${new URLSearchParams(params)}`, { method: 'POST', credentials: 'same-origin', signal, ...(clip && { body: clip, headers: { 'content-type': 'application/octet-stream' } }) })
     .catch((e: unknown) => { throw e instanceof TypeError ? new Error(GONE) : e; });
   if (!res.ok || !res.body) throw new Error(await failure(res));
@@ -31,6 +31,10 @@ export async function voiceSample(voice: string): Promise<ArrayBuffer> {
   const res = await fetch(`/api/talk/sample?${new URLSearchParams({ voice })}`, { method: 'POST', credentials: 'same-origin' }).catch((e: unknown) => { throw e instanceof TypeError ? new Error(GONE) : e; });
   if (!res.ok) throw new Error(await failure(res));
   return res.arrayBuffer();
+}
+
+export function markTalk(talk: string, what: 'played' | 'silent' | 'no-answer' | 'mic-lost', ms: number): void {
+  fetch(`/api/talk/mark?${new URLSearchParams({ talk, what, ms: String(ms) })}`, { method: 'POST', credentials: 'same-origin' }).catch((e: unknown) => console.error('Kage did not hear what happened on the page:', e));
 }
 
 export function endTalk(talk: string): void {

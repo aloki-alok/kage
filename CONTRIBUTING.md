@@ -186,6 +186,8 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | `terminal-words.ts` | Whether a string names a terminal command or a file path, so the app never shows one. |
 | `talk-options.ts` | What a voice talk can be set to: the voices, allowed shapes, limits and every default. The app, the hub and the talk read it from here. |
 | `talk.ts` | The pure half of a voice talk in the app: splitting an answer into spoken sentences and tasks, what counts as a result, what the talker is told, and which voice the settings pick. |
+| `talk-open.ts` | What a talk may open by itself: an app by name, or the front page of a site the owner just named. |
+| `talk-log.ts` | What `kage talks` shows: each line of a talk with its time, how long the first sound and each result took, and sounds that never played. |
 | `registry.ts` | Who is listed besides the owner: people, agents and each agent's owner, as `people` in config.json. |
 | `slack-message.ts` | What a Slack message event is, whether a person typed it, and the `@kage` tag. |
 | `conversations.ts` | A conversation and its session key, both ways. |
@@ -383,6 +385,8 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | `talk/index.ts` | A voice talk behind the app's bridge: opens the parts for one chat, streams each turn to the page as lines of JSON, and closes the voice 10 minutes after the last talk. |
 | `talk/line.ts` | One talk: your words in, spoken sentences out, one answer at a time. Only your own words can hand Kage a task. A result is spoken, and a task inside it is ignored. |
 | `talk/newsbox.ts` | Holds each result until you have heard it, so one you talked over is told again. |
+| `talk/open.ts` | Opens an app or a web address on the Mac, and says so once it is in front. |
+| `talk/log.ts` | Writes each talk to a private file under `talk/log`, kept 30 days. Nothing leaves the computer. |
 | `talk/desk.ts` | The talk's link to its chat: hands a task to the hub as the owner, and watches that chat for replies and approval cards. |
 | `talk/brain.ts` | The quick talker: one open `claude` process with no tools, which stops at once when you cut in. |
 | `talk/ear.ts` | Speech to text on the Mac, through a small Swift program built on first use. |

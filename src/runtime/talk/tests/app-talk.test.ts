@@ -1,12 +1,15 @@
 import { test, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
+import { mkdtempSync, readdirSync, readFileSync } from 'node:fs'
 import type { AddressInfo } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import type { TalkStep } from '../../../core/talk.ts'
 import { appTalk } from '../index.ts'
 import type { Parts } from '../line.ts'
 
-async function setup(t: TestContext, { newsMs, lostMs }: { newsMs?: number; lostMs?: number } = {}) {
+async function setup(t: TestContext, { newsMs, lostMs, room = mkdtempSync(join(tmpdir(), 'kage-talk-')), broken }: { broken?: string; newsMs?: number; lostMs?: number; room?: string } = {}) {
   const log = { opening: 0, mostOpening: 0, forgotten: [] as string[] }
   const parts = (key: string): Parts => ({
     hear: async () => 'hello',
@@ -16,11 +19,12 @@ async function setup(t: TestContext, { newsMs, lostMs }: { newsMs?: number; lost
     cap: { full: () => false, add: () => {} },
   })
   const talk = appTalk({
-    room: '/nowhere', lostMs, newsMs, ask: async () => ({}) as never, settings: () => ({ talk: {}, name: 'kage' }),
+    room, lostMs, newsMs, ask: async () => ({}) as never, settings: () => ({ talk: {}, name: 'kage' }),
     open: async key => {
       log.mostOpening = Math.max(log.mostOpening, ++log.opening)
       await new Promise(r => setTimeout(r, 20))
       log.opening--
+      if (broken) throw new Error(broken)
       return parts(key)
     },
   })
@@ -28,9 +32,10 @@ async function setup(t: TestContext, { newsMs, lostMs }: { newsMs?: number; lost
   await new Promise<void>(r => { server.listen(0, '127.0.0.1', r) })
   t.after(() => { talk.close(); server.closeAllConnections(); server.close() })
   const step = async (path: string, body?: Buffer<ArrayBuffer>) => (await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/${path}`, { method: 'POST', ...body && { body } })).text()
-  return { log, step }
+  return { log, step, room }
 }
 const clip = Buffer.alloc(4)
+const logged = (room: string) => { const dir = join(room, 'log'); return readdirSync(dir).sort().flatMap(f => readFileSync(join(dir, f), 'utf8').trim().split('\n').map(l => JSON.parse(l) as Record<string, unknown>)) }
 
 test('a second window takes the talk over, and the first can neither speak in it nor end it', async t => {
   const { step, log } = await setup(t)
@@ -77,4 +82,35 @@ test('a window that disappears without saying so ends its talk', async t => {
   await step('start?key=b&talk=second')
   await new Promise(r => setTimeout(r, 150))
   assert.deepEqual(log.forgotten, ['a', 'b'])
+})
+
+test('a talk is written down as it happens, with what the page heard of it', async t => {
+  const { step, room } = await setup(t)
+  await step('start?key=dm&talk=talk-0001')
+  await step('turn?talk=talk-0001&cut=early', clip)
+  await step('mark?talk=talk-0001&what=played&ms=120')
+  await step('mark?talk=another-1&what=silent&ms=9')
+  await step('end?talk=talk-0001')
+  const lines = logged(room)
+  assert.deepEqual(lines.map(l => l.what), ['start', 'say', 'sound', 'used', 'clip', 'heard', 'say', 'sound', 'used', 'played', 'end'])
+  assert.equal(lines.find(l => l.what === 'clip')!.cut, 'early')
+  assert.equal(lines.find(l => l.what === 'heard')!.heard, 'hello')
+})
+
+test('a talk that could not start writes down why', async t => {
+  const { step, room } = await setup(t, { broken: 'The microphone program did not build' })
+  await step('start?key=dm&talk=talk-0001')
+  const lines = logged(room)
+  assert.ok(lines.some(l => l.what === 'error' && l.error === 'The microphone program did not build'))
+  assert.equal(lines.find(l => l.what === 'end')!.why, 'did not start')
+})
+
+test('a talk that another window took over says so in its log', async t => {
+  const { step, room } = await setup(t)
+  await step('start?key=a&talk=talk-0001')
+  await step('start?key=b&talk=talk-0002')
+  await step('news?talk=talk-0001')
+  const lines = logged(room)
+  assert.equal(lines.find(l => l.what === 'end')!.why, 'another talk started')
+  assert.ok(lines.some(l => l.what === 'gone'))
 })

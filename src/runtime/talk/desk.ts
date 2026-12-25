@@ -5,7 +5,7 @@ import { finished, sessionLine, spokenTask, talkSessions, type SessionLine, type
 
 export type AskHub = <T>(question: object) => Promise<T & { refused?: string }>
 type Page = { session: string; entries: ChatEntry[]; next: number }
-export type News = { texts: string[]; cards: AppCard[]; moved?: string[] }
+export type News = { texts: string[]; cards: AppCard[]; moved?: string[]; progress?: string[] }
 export type Desk = {
   recent: ChatEntry[]
   open: TalkOpen
@@ -18,6 +18,8 @@ const endedWait = (e: Error) => { if (e.name !== 'AbortError') throw e }
 const BUSY = new Set(['asking', 'working', 'starting', 'queued', 'held'])
 const RUNNING = new Set(['working', 'starting', 'queued', 'asking'])
 const SESSIONS_EVERY_MS = 15_000
+const PROGRESS = { firstMs: 8_000, againMs: 40_000 }
+const STEPS_TOLD = 3
 
 const rowsOf = async (ask: AskHub) => (await ask<{ rows?: SessionRow[] }>({ type: 'threads' })).rows ?? []
 
@@ -27,20 +29,73 @@ async function pageOf(ask: AskHub, key: string, after?: number) {
   return got
 }
 
-function watched(ask: AskHub, key: string, o: { since: number; session?: string; next?: number; place?: string }) {
+const sameWords = (a: string, b: string) => a.replace(/\s+/g, ' ').trim() === b.replace(/\s+/g, ' ').trim()
+
+function stepsOf(pace: typeof PROGRESS) {
+  const running = new Map<string, string>()
+  let handed: { heard: string; at: number }[] = [], done: string[] = [], due: number | undefined
+  const clear = () => { running.clear(); done = []; due = undefined }
+
+  function began(e: ChatEntry) {
+    const mine = e.kind === 'asked' ? handed.find(h => sameWords(h.heard, e.text)) : undefined
+    clear()
+    if (!mine) return
+    handed = handed.filter(h => h !== mine)
+    due = mine.at + pace.firstMs
+  }
+
+  function stepped(e: ChatEntry) {
+    if (e.kind === 'step') running.set(e.id, e.title || e.tool)
+    const title = e.kind === 'result' ? running.get(e.of) : undefined
+    if (e.kind !== 'result' || !title) return
+    running.delete(e.of)
+    done.push(`${e.failed ? 'Failed' : 'Finished'}: ${title}`)
+  }
+
+  return {
+    handed: (heard: string) => { handed.push({ heard, at: Date.now() }) },
+    answered() { done = []; if (due !== undefined) due = Date.now() + pace.againMs },
+    clear,
+    see(entries: readonly ChatEntry[]) {
+      for (const e of entries) {
+        if (e.kind === 'asked' || e.kind === 'wake') began(e)
+        else if (due !== undefined) stepped(e)
+      }
+    },
+    due: () => due !== undefined && Date.now() >= due && done.length + running.size > 0,
+    take() {
+      const told = [...done.slice(-STEPS_TOLD), ...[...running.values()].slice(-1).map(t => `Running now: ${t}`)]
+      done = []
+      due = Date.now() + pace.againMs
+      return told
+    },
+  }
+}
+
+function watched(ask: AskHub, key: string, o: { since: number; session?: string; next?: number; place?: string; pace: typeof PROGRESS }) {
   let { session = '', next = 0 } = o, fresh: ChatEntry[] = [], told = false
+  const steps = stepsOf(o.pace)
   const working = async () => BUSY.has((await rowsOf(ask)).find(r => r.key === key)?.state ?? 'closed')
   return {
-    key, since: o.since, place: o.place,
+    key, since: o.since, place: o.place, handed: steps.handed,
+    async progress(): Promise<string[]> {
+      if (!steps.due()) return []
+      if (await working()) return steps.take()
+      steps.clear()
+      return []
+    },
     async look(): Promise<string[]> {
       const seen = await pageOf(ask, key, next), same = seen.session === session
       const got = same ? seen : await pageOf(ask, key, 0)
       session = got.session
       next = got.next
-      fresh.push(...same ? got.entries : got.entries.filter(e => e.at >= o.since))
+      const added = same ? got.entries : got.entries.filter(e => e.at >= o.since)
+      fresh.push(...added)
+      steps.see(added)
       const done = finished(fresh, fresh.length > 0 && await working(), told)
       fresh = done.rest
       told = done.told
+      if (done.texts.length) steps.answered()
       return o.place ? done.texts.map(t => `(from the session "${o.place}") ${t}`) : done.texts
     },
   }
@@ -90,11 +145,11 @@ async function openSessions(ask: AskHub, o: { here: () => string; everyMs: numbe
   }
 }
 
-export async function openDesk(ask: AskHub, first: string, everyMs = 1_000, sessionsMs = SESSIONS_EVERY_MS): Promise<Desk> {
+export async function openDesk(ask: AskHub, first: string, everyMs = 1_000, sessionsMs = SESSIONS_EVERY_MS, pace = PROGRESS): Promise<Desk> {
   const began = Date.now()
   let home = first
   const [now, sessions, open] = await Promise.all([pageOf(ask, first), openSessions(ask, { here: () => home, everyMs: sessionsMs }), whatIsOpen(ask)])
-  const chats = new Map([[first, watched(ask, first, { since: began, session: now.session, next: now.next })]])
+  const chats = new Map([[first, watched(ask, first, { since: began, session: now.session, next: now.next, pace })]])
   const shown = new Set<string>()
   let texts: string[] = []
 
@@ -105,9 +160,11 @@ export async function openDesk(ask: AskHub, first: string, everyMs = 1_000, sess
     const rows = (await ask<{ rows?: AppCard[] }>({ type: 'cards' })).rows ?? []
     const cards = rows.filter(c => !shown.has(c.id) && c.at >= (chats.get(c.key)?.since ?? Infinity))
     for (const c of cards) shown.add(c.id)
-    const moved = sessions.takeMoved(key => chats.has(key)), got = { texts, cards, ...moved.length && { moved } }
+    const quiet = !texts.length && !cards.length
+    const progress = quiet ? (await Promise.all([...chats.values()].map(chat => chat.progress()))).flat() : []
+    const moved = sessions.takeMoved(key => chats.has(key)), got = { texts, cards, ...moved.length && { moved }, ...progress.length && { progress } }
     texts = []
-    return got.texts.length || cards.length || moved.length ? got : undefined
+    return got.texts.length || cards.length || moved.length || progress.length ? got : undefined
   }
 
   return {
@@ -121,7 +178,8 @@ export async function openDesk(ask: AskHub, first: string, everyMs = 1_000, sess
       if (sent.refused) throw new Error(sent.refused)
       const key = sent.key ?? target
       if (!place && key !== home) { chats.delete(home); home = key }
-      if (!chats.has(key)) chats.set(key, watched(ask, key, { since, place }))
+      if (!chats.has(key)) chats.set(key, watched(ask, key, { since, place, pace }))
+      chats.get(key)!.handed(heard)
       return { key, ...place && { place }, ...sent.held && { held: true } }
     },
     async news(signal) {

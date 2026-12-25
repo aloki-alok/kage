@@ -194,11 +194,12 @@ const savedRoute = (ref: string | null): AppRoute => ref && SAVED_REF.test(ref) 
 const TALK_ID = /^[\w-]{8,64}$/
 const TALK_CUT = /^(early|\d{1,3})?$/
 function talkRoute(step: string, params: URLSearchParams): AppRoute {
-  if (step !== 'start' && step !== 'turn' && step !== 'news' && step !== 'end' && step !== 'check' && step !== 'sample') return refuse(404, 'the app may not do that')
+  if (step !== 'start' && step !== 'turn' && step !== 'news' && step !== 'end' && step !== 'check' && step !== 'sample' && step !== 'mark') return refuse(404, 'the app may not do that')
   if (step === 'check') return TALK_HOST.test(params.get('host') ?? '') ? { kind: 'talk', step, params } : refuse(400, 'say which computer to check')
   if (step === 'sample') return TALK_VOICES.some(v => v === params.get('voice')) ? { kind: 'talk', step, params } : refuse(400, 'say which voice to hear')
   if (step === 'start' && !params.get('key')) return refuse(400, 'say which chat to talk in')
   if (!TALK_ID.test(params.get('talk') ?? '')) return refuse(400, 'say which talk this is')
+  if (step === 'mark' && !(/^(played|silent|no-answer|mic-lost)$/.test(params.get('what') ?? '') && /^\d{1,6}$/.test(params.get('ms') ?? ''))) return refuse(400, 'say what happened on the page, and after how long')
   if (!TALK_CUT.test(params.get('cut') ?? '')) return refuse(400, 'cut is early or a sentence number')
   return { kind: 'talk', step, params }
 }

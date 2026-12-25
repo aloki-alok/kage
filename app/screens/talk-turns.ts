@@ -3,14 +3,15 @@ import type { TalkPhase } from '../design/TalkBar.tsx';
 import type { Sound } from '../host/sound.ts';
 import { joined, listener } from '../host/turns.ts';
 import { cue } from '../host/cues.ts';
-import { talkStep } from '../hub-client/talk.ts';
+import { markTalk, talkStep } from '../hub-client/talk.ts';
 import type { TalkScreen } from './talk-session.ts';
 
-type Turn = { stop: AbortController; begun?: boolean; failed?: boolean };
+type Turn = { stop: AbortController; begun?: boolean; failed?: boolean; soundAt?: number; told?: boolean };
 type Room = { id: string; sound: Sound; screen: TalkScreen; end: (why?: string) => void; act: (act: TalkAct) => void };
 type State = { open: Set<Turn>; answering?: Turn; newest?: Turn; thinking: boolean; reading: boolean; cut: string; leaving: boolean };
 
 const RETRY_MS = 3_000;
+const SILENT_MS = 3_000;
 const whyOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 function heard({ sound: { voice }, screen }: Room, s: State, turn: Turn, words: string) {
@@ -41,12 +42,21 @@ function answered({ sound: { voice }, screen, act }: Room, s: State, turn: Turn,
     voice.say(e.n, turn);
     screen.change({ lines: last?.who === 'kage' ? [...lines.slice(0, -1), { who: 'kage', text: `${last.text} ${e.say}` }] : [...lines, { who: 'kage', text: e.say }], note: undefined });
   }
-  if ('pcm' in e) { s.thinking = false; voice.play(e.pcm); }
+  if ('pcm' in e) { turn.soundAt ??= Date.now(); s.thinking = false; voice.play(e.pcm); }
   if ('task' in e) cue('sent');
   if ('task' in e) screen.change({ note: e.held ? 'Waiting: that session is open in your terminal' : e.place ? `Sent to ${e.place}` : 'Kage is on it' });
   if ('act' in e && e.act === 'hangup') s.leaving = true;
   else if ('act' in e) act(e.act);
   if ('end' in e) s.thinking = false;
+}
+
+function tellSound({ id, sound: { voice } }: Room, turn: Turn | undefined, speaking: boolean, now: number) {
+  if (turn?.soundAt === undefined || turn.told) return;
+  if (speaking) { turn.told = true; return; }
+  const played = voice.aloud(), ms = now - turn.soundAt;
+  if (!played && ms < SILENT_MS) return;
+  turn.told = true;
+  markTalk(id, played ? 'played' : 'silent', ms);
 }
 
 function phaseNow({ sound: { voice }, screen }: Room, s: State, speaking: boolean): TalkPhase {
@@ -111,6 +121,7 @@ export function talkTurns(o: Room) {
       return !turn.failed;
     } catch (e) {
       if (screen.over() || turn.stop.signal.aborted) return true;
+      markTalk(id, 'no-answer', 0);
       failed(o, s, turn, whyOf(e));
       return false;
     } finally { s.open.delete(turn); }
@@ -120,7 +131,8 @@ export function talkTurns(o: Room) {
     hear: (frame: Int16Array, like?: number) => ears.push(frame, voice.busy(), like),
     reset: ears.reset,
     stop() { connected.resolve(false); for (const t of s.open) t.stop.abort(); },
-    settle() {
+    settle(now = Date.now()) {
+      tellSound(o, s.answering, ears.speaking() || s.reading, now);
       if (s.leaving && !s.thinking && !s.reading && !voice.busy() && !ears.speaking()) o.act('hangup');
     },
     phase: () => phaseNow(o, s, ears.speaking()),
