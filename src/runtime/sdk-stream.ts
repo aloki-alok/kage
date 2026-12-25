@@ -21,6 +21,7 @@ type Turn = { blocked: boolean; posting: Set<string>; spoke?: true; answered: We
 
 export const HOOK_ENDINGS = ['blocked_by_hook', 'stopped_by_hook', 'dropped_by_hook', 'not_passed_on', 'no_verdict']
 const MAX_EXITS = 5
+const repeat = (s: Session, tasks: Task[]) => { s.again.push(...s.allHere ? tasks : tasks.map(({ onComputer: _, ...t }) => t)) }
 const ownerAgain = (t: Task): Task => ({ ...t, content: `${OWNER_AGAIN}\n${t.content}` })
 const limitNote = (t: Turn): Limit => ({ kind: t.limit!, ...(t.limit === 'rate_limit' && t.resetsAt && { until: t.resetsAt }), ...(t.limit === 'rate_limit' && t.window && { window: t.window }) })
 
@@ -178,7 +179,7 @@ function onResult(h: Hub, live: Live, t: Turn, m: Extract<SDKMessage, { type: 'r
     const failed = m.is_error && !t.blocked
     t.blocked = false
     const again = s.sender === 'owner' ? [] : s.turn.filter(x => (!x.mid || x.read) && senderOf(x.task) === 'owner').map(x => x.task)
-    s.again.push(...again)
+    repeat(s, again)
     const done = s.turn.filter(x => (!x.mid || x.read) && !again.includes(x.task)).map(x => x.task)
     keepUnread(live)
     const check = done.length === 1 ? done[0] : undefined
@@ -203,7 +204,7 @@ function stopEnded(o: Hub['o'], live: Live, by: string) {
   const { key, s } = live
   const read = s.turn.filter(x => !x.mid || x.read).map(x => x.task)
   const owners = read.filter(x => senderOf(x) === 'owner'), ran = read.filter(x => !owners.includes(x))
-  s.again.push(...owners)
+  repeat(s, owners)
   keepUnread(live)
   if (ran.length) o.onTurn?.(key, ran, undefined, true)
   const theirs = ran.filter(x => x.from === by)

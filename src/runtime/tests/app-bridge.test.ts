@@ -186,6 +186,14 @@ function act(port: number, action: string, body: string, headers: Record<string,
   })
 }
 
+test('every message and answer typed in the app here says it came from the computer', async t => {
+  const { port, hub, signIn } = await setup(t, q => ({ type: q.type, ok: true }))
+  const cookie = await signIn()
+  const sent = { tell: { key: 'mac:a1', text: 'go' }, discuss: { key: 'C0TEST1:1.1', text: 'go' }, start: { text: 'go' }, verdict: { id: 'abcde', behavior: 'allow' }, inbox: { thread: 'C0TEST1:1.1', when: '2026-12-09T08:00:00.000Z', action: 'answer', text: 'yes' } }
+  for (const [name, body] of Object.entries(sent)) assert.equal((await act(port, name, JSON.stringify(body), { cookie, origin: `http://127.0.0.1:${port}` })).status, 200, name)
+  assert.deepEqual(hub.asked.map(q => [q.type, (q as { onComputer?: true }).onComputer]), Object.keys(sent).map(name => [name, true]))
+})
+
 test('an action from the app reaches the hub as the owner, with only its own fields', async t => {
   const { port, hub, signIn } = await setup(t, q => ({ type: q.type, ok: true }))
   const cookie = await signIn()

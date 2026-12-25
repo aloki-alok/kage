@@ -6,7 +6,7 @@ function rules(o: { typedHere?: boolean; ownerOnly?: boolean; ownerTurn?: boolea
   const asked: string[] = []
   const r = relayRules({
     ownerOnly: () => o.ownerOnly ?? true,
-    turns: () => o.running === false ? undefined : { computerTurn: () => o.typedHere ?? false, ownerTurn: () => o.ownerTurn ?? false, turnOf: () => 'turn-1' },
+    turns: () => o.running === false ? undefined : { computerTurn: () => o.typedHere ? 'turn-c' : undefined, ownerTurn: () => o.ownerTurn ?? false, turnOf: () => 'turn-1' },
     steps: { allow: async key => { asked.push(key); return { ok: true } }, passOf: () => 'pass-1' },
   })
   return { ...r, asked }
@@ -26,8 +26,9 @@ test('an app chat never falls back to a cleared step, and its refusal says what 
   assert.deepEqual(r.asked, [])
 })
 
-test('a tunnel from an app chat always ends with its turn', () => {
-  assert.equal(rules({ typedHere: true }).turnOf('mac:a1'), 'turn-1')
+test('a tunnel from an app chat ends with its turn, and as soon as something from elsewhere joins', () => {
+  assert.equal(rules({ typedHere: true }).turnOf('mac:a1'), 'turn-c')
+  assert.equal(rules({ typedHere: false, ownerTurn: true }).turnOf('mac:a1'), undefined)
 })
 
 test('Slack threads keep their rules', async () => {

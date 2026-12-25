@@ -13,7 +13,7 @@ import { keepOwn, ownOf, ask, canUse, denyAll, preToolUse } from './sdk-permissi
 import { follow, tellCut, tellEnded, type Live } from './sdk-stream.ts'
 import type { Cut } from '../core/unfinished.ts'
 import type { RunnerCause } from '../core/runner-health.ts'
-import { inBackground, letGo, noWork, ownedByNone, wakesAWaiter, type Work } from '../core/background-work.ts'
+import { inBackground, letGo, nothingRuns, noWork, ownedByNone, wakesAWaiter, type Work } from '../core/background-work.ts'
 import type { Dispatcher, Runner } from '../core/sessions.ts'
 import type { sessionTools } from './kage-tools.ts'
 import type { deferredApprovals, liveApprovals } from './deferred-approvals.ts'
@@ -41,7 +41,7 @@ export type Session = {
   turn: { task: Task; mid: boolean; uuid: string; read?: boolean; waits?: boolean }[]
   state: 'idle' | 'running' | 'requires_action'
   last: number; beat: number; tools: Set<string>; compacting?: boolean; limitUntil?: number
-  yesElsewhere?: string; stopped: boolean; blocked?: boolean; exits?: number; endedBy?: string
+  allHere?: boolean; stopped: boolean; blocked?: boolean; exits?: number; endedBy?: string
   run?: { q: Query; inbox: Inbox; send: (m: ToSession) => void; started: number }
   asks: Map<string, (b: 'allow' | 'deny') => void>
   ownerTools: boolean; ownerThread: boolean; connectors?: true; carry: SDKUserMessage[]; again: Task[]; held: Task[]; work: Work<Task>
@@ -141,11 +141,16 @@ function queryOptions(h: Hub, key: string, s: Session, full: boolean, resumed: b
   }
 }
 
+const WOKEN = 'woken'
+const turnFromHere = (s?: Session) => s?.allHere && !s.stopped && s.state !== 'idle' && s.sender === 'owner' ? s.turn[0]?.uuid ?? WOKEN : undefined
+const typedHere = (m: Task) => !!m.onComputer && !m.replayed && !m.scheduled && !m.job
+
 function sendTo({ o }: Hub, live: Live) {
   return (m: ToSession) => {
     const { key, s, full } = live
-    if (m.type === 'verdict') { if (m.behavior === 'allow' && !m.onComputer) s.yesElsewhere = s.turn[0]?.uuid; s.asks.get(m.request_id)?.(m.behavior); return }
+    if (m.type === 'verdict') { if (m.behavior === 'allow' && !m.onComputer) s.allHere = false; s.asks.get(m.request_id)?.(m.behavior); return }
     const from = senderOf(m), answered = live.sawState && s.state === 'idle' && !live.unseen
+    s.allHere = typedHere(m) && (s.allHere || ((answered || !s.turn.length) && s.state === 'idle' && nothingRuns(s.work)))
     if (from === 'owner' && !full && live.sawState && s.state !== 'idle' && !s.turn.length) { s.ownerTools = s.ownerThread = true; s.held.push(m); return }
     s.ownerTools ||= from === 'owner'; s.ownerThread ||= from === 'owner'; s.sender = answered || !s.turn.length ? from : lowest([lowestSender(s.turn.map(x => x.task)), from])
     const midTurn = from === 'owner' && s.sender !== 'owner' ? { ...m, content: `${OWNER_MID_TURN}\n${m.content}` } : m
@@ -190,8 +195,6 @@ function open(h: Hub, key: string, s: Session, carried: SDKUserMessage[] = []) {
   void follow(h, live)
 }
 
-const allFromComputer = (s: Session) => s.yesElsewhere !== s.turn[0]?.uuid && s.turn.every(x => x.task.onComputer)
-
 export function sdkSessions(o: SdkOptions) {
   const sessions = new Map<string, Session>()
   const h: Hub = { o, sessions, picks: new Map(), spent: new Map() }
@@ -234,7 +237,7 @@ export function sdkSessions(o: SdkOptions) {
   const watched = (): WatchedTurn[] => [...sessions].flatMap(([key, s]) => {
     const tasks = (s.turn.length ? s.turn : s.work.waiting).map(x => x.task)
     if (!tasks.length || s.state === 'idle' || key.includes('#side-kagelet-')) return []
-    return [{ key, turn: s.turn[0]?.uuid ?? 'woken', beat: s.beat, waiting: s.asks.size > 0 || Date.now() < (s.limitUntil ?? 0), working: !!s.compacting || s.tools.size > 0 || s.work.running.length > 0, tasks }]
+    return [{ key, turn: s.turn[0]?.uuid ?? WOKEN, beat: s.beat, waiting: s.asks.size > 0 || Date.now() < (s.limitUntil ?? 0), working: !!s.compacting || s.tools.size > 0 || s.work.running.length > 0, tasks }]
   })
   const soleTurn = (key: string, by: string) => {
     const s = sessions.get(key)
@@ -250,7 +253,7 @@ export function sdkSessions(o: SdkOptions) {
     s.run!.q.interrupt().catch(e => { s.endedBy = undefined; log('could not interrupt a turn', logKey(key), e) })
     return true
   }
-  return { runner, ownerTurn, computerTurn: (key: string) => ownerTurn(key) && allFromComputer(sessions.get(key)!), turnOf, watched, endOwnTurn, endsOnly: (key: string, by: string) => !!soleTurn(key, by), running: () => new Set([...sessions.values()].map(s => s.id)), usage: () => [...sessions.values()].find(s => s.run && !s.stopped)?.run!.q.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET({ skipBehaviors: true }) }
+  return { runner, ownerTurn, computerTurn: (key: string) => turnFromHere(sessions.get(key)), turnOf, watched, endOwnTurn, endsOnly: (key: string, by: string) => !!soleTurn(key, by), running: () => new Set([...sessions.values()].map(s => s.id)), usage: () => [...sessions.values()].find(s => s.run && !s.stopped)?.run!.q.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET({ skipBehaviors: true }) }
 }
 
 

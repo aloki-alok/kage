@@ -1,4 +1,5 @@
 export type Work<T> = { since?: number; running: string[]; before: string[]; waiting: { task: T; on: string[] }[] }
+export const nothingRuns = <T>(w: Work<T>) => !w.running.length && !w.waiting.length
 export const noWork = <T>(): Work<T> => ({ running: [], before: [], waiting: [] })
 
 export function endTurn<T>(w: Work<T>, done: T[]): T[] {
