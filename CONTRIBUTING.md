@@ -251,6 +251,7 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | `unfinished.ts` | A turn that was cut, failed or went quiet: why, and the one line its thread gets. |
 | `quiet-turns.ts` | Which running turns have made no progress for too long, said once each: 30 minutes, or 2 hours with a step still running. A turn on a card, a usage limit pause and time asleep do not count. |
 | `background-work.ts` | Which messages still wait for work their own turn left running, so 👍 comes only once that work and the turn it wakes have ended. |
+| `typed-here.ts` | Whether everything behind a turn was typed or allowed on the computer, for the server relay of app chats |
 | `blocks.ts` | When the safety check stops a turn: the line in the thread, the owner's DM, and whether the thread closes. |
 | `commands.ts` | Local slash commands (`connectors.commands`). |
 | `auto-update.ts` | Whether the hub may move its own checkout to origin's `stable` tag, the link to what changed, and `soakGate`: whether a commit ran long enough on the owner's hub to be released. |

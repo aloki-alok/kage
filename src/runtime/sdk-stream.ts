@@ -11,6 +11,7 @@ import type { Hub, Session } from './sdk-sessions.ts'
 import { causeOfError, type RunnerCause } from '../core/runner-health.ts'
 import { silentOnPurpose, type Cut } from '../core/unfinished.ts'
 import { endTurn, letGo, nowRunning } from '../core/background-work.ts'
+import { backgroundNow, turnEnded } from '../core/typed-here.ts'
 
 export type Live = {
   key: string; s: Session; q: Query; inbox: Inbox; full: boolean; resumed: boolean
@@ -21,7 +22,6 @@ type Turn = { blocked: boolean; posting: Set<string>; spoke?: true; answered: We
 
 export const HOOK_ENDINGS = ['blocked_by_hook', 'stopped_by_hook', 'dropped_by_hook', 'not_passed_on', 'no_verdict']
 const MAX_EXITS = 5
-const repeat = (s: Session, tasks: Task[]) => { s.again.push(...s.allHere ? tasks : tasks.map(({ onComputer: _, ...t }) => t)) }
 const ownerAgain = (t: Task): Task => ({ ...t, content: `${OWNER_AGAIN}\n${t.content}` })
 const limitNote = (t: Turn): Limit => ({ kind: t.limit!, ...(t.limit === 'rate_limit' && t.resetsAt && { until: t.resetsAt }), ...(t.limit === 'rate_limit' && t.window && { window: t.window }) })
 
@@ -91,7 +91,7 @@ function onPost(t: Turn, m: SDKMessage) {
 
 function onState(live: Live, t: Turn, m: SDKMessage) {
   const { s } = live
-  if (m.type === 'system' && m.subtype === 'background_tasks_changed') nowRunning(s.work, m.tasks.filter(x => !x.ambient).map(x => x.task_id), s.last)
+  if (m.type === 'system' && m.subtype === 'background_tasks_changed') { backgroundNow(s.here, m.tasks.map(x => x.task_id)); nowRunning(s.work, m.tasks.filter(x => !x.ambient).map(x => x.task_id), s.last) }
   if (m.type === 'system' && m.subtype === 'session_state_changed') { live.sawState = true; if (m.state === 'idle') { for (const x of s.turn) x.mid = false; s.endedBy = undefined } s.state = m.state; if (m.state === 'running') live.unseen = false; if (m.state === 'idle') sendAgain(live) }
   const life = m as { type: string; command_uuid?: string; state?: string }; if (life.type === 'command_lifecycle' && life.state === 'completed') for (const x of s.turn) if (x.uuid === life.command_uuid) x.read = true
   if (life.type === 'command_lifecycle' && life.state === 'started') for (const x of s.turn) if (x.uuid === life.command_uuid) x.waits = false
@@ -179,7 +179,7 @@ function onResult(h: Hub, live: Live, t: Turn, m: Extract<SDKMessage, { type: 'r
     const failed = m.is_error && !t.blocked
     t.blocked = false
     const again = s.sender === 'owner' ? [] : s.turn.filter(x => (!x.mid || x.read) && senderOf(x.task) === 'owner').map(x => x.task)
-    repeat(s, again)
+    s.again.push(...again)
     const done = s.turn.filter(x => (!x.mid || x.read) && !again.includes(x.task)).map(x => x.task)
     keepUnread(live)
     const check = done.length === 1 ? done[0] : undefined
@@ -191,6 +191,7 @@ function onResult(h: Hub, live: Live, t: Turn, m: Extract<SDKMessage, { type: 'r
     else tellEnded(o, over, m.subtype === 'success' && m.result?.trim() && unposted && !silentOnPurpose(m.result) ? key : undefined)
   }
   t.cause = t.spoke = t.offline = t.acted = undefined
+  turnEnded(s.here, [...s.turn.map(x => x.task), ...s.held, ...s.again])
   if (!live.sawState) { s.state = 'idle'; sendAgain(live) }
 }
 
@@ -204,7 +205,7 @@ function stopEnded(o: Hub['o'], live: Live, by: string) {
   const { key, s } = live
   const read = s.turn.filter(x => !x.mid || x.read).map(x => x.task)
   const owners = read.filter(x => senderOf(x) === 'owner'), ran = read.filter(x => !owners.includes(x))
-  repeat(s, owners)
+  s.again.push(...owners)
   keepUnread(live)
   if (ran.length) o.onTurn?.(key, ran, undefined, true)
   const theirs = ran.filter(x => x.from === by)

@@ -13,7 +13,8 @@ import { keepOwn, ownOf, ask, canUse, denyAll, preToolUse } from './sdk-permissi
 import { follow, tellCut, tellEnded, type Live } from './sdk-stream.ts'
 import type { Cut } from '../core/unfinished.ts'
 import type { RunnerCause } from '../core/runner-health.ts'
-import { inBackground, letGo, nothingRuns, noWork, ownedByNone, wakesAWaiter, type Work } from '../core/background-work.ts'
+import { inBackground, letGo, noWork, ownedByNone, wakesAWaiter, type Work } from '../core/background-work.ts'
+import { messageJoined, newTypedHere, processStarted, saidElsewhere, type TypedHere } from '../core/typed-here.ts'
 import type { Dispatcher, Runner } from '../core/sessions.ts'
 import type { sessionTools } from './kage-tools.ts'
 import type { deferredApprovals, liveApprovals } from './deferred-approvals.ts'
@@ -41,7 +42,7 @@ export type Session = {
   turn: { task: Task; mid: boolean; uuid: string; read?: boolean; waits?: boolean }[]
   state: 'idle' | 'running' | 'requires_action'
   last: number; beat: number; tools: Set<string>; compacting?: boolean; limitUntil?: number
-  allHere?: boolean; stopped: boolean; blocked?: boolean; exits?: number; endedBy?: string
+  here: TypedHere; stopped: boolean; blocked?: boolean; exits?: number; endedBy?: string
   run?: { q: Query; inbox: Inbox; send: (m: ToSession) => void; started: number }
   asks: Map<string, (b: 'allow' | 'deny') => void>
   ownerTools: boolean; ownerThread: boolean; connectors?: true; carry: SDKUserMessage[]; again: Task[]; held: Task[]; work: Work<Task>
@@ -142,15 +143,15 @@ function queryOptions(h: Hub, key: string, s: Session, full: boolean, resumed: b
 }
 
 const WOKEN = 'woken'
-const turnFromHere = (s?: Session) => s?.allHere && !s.stopped && s.state !== 'idle' && s.sender === 'owner' ? s.turn[0]?.uuid ?? WOKEN : undefined
-const typedHere = (m: Task) => !!m.onComputer && !m.replayed && !m.scheduled && !m.job
+const turnFromHere = (s?: Session) => s?.here.all && !s.stopped && s.state !== 'idle' && s.sender === 'owner' ? s.turn[0]?.uuid ?? WOKEN : undefined
 
 function sendTo({ o }: Hub, live: Live) {
+  processStarted(live.s.here)
   return (m: ToSession) => {
     const { key, s, full } = live
-    if (m.type === 'verdict') { if (m.behavior === 'allow' && !m.onComputer) s.allHere = false; s.asks.get(m.request_id)?.(m.behavior); return }
+    if (m.type === 'verdict') { if (m.behavior === 'allow' && !m.onComputer) saidElsewhere(s.here); s.asks.get(m.request_id)?.(m.behavior); return }
     const from = senderOf(m), answered = live.sawState && s.state === 'idle' && !live.unseen
-    s.allHere = typedHere(m) && (s.allHere || ((answered || !s.turn.length) && s.state === 'idle' && nothingRuns(s.work)))
+    messageJoined(s.here, m)
     if (from === 'owner' && !full && live.sawState && s.state !== 'idle' && !s.turn.length) { s.ownerTools = s.ownerThread = true; s.held.push(m); return }
     s.ownerTools ||= from === 'owner'; s.ownerThread ||= from === 'owner'; s.sender = answered || !s.turn.length ? from : lowest([lowestSender(s.turn.map(x => x.task)), from])
     const midTurn = from === 'owner' && s.sender !== 'owner' ? { ...m, content: `${OWNER_MID_TURN}\n${m.content}` } : m
@@ -201,7 +202,7 @@ export function sdkSessions(o: SdkOptions) {
   const runner: Runner<ToSession> = {
     start(key, id, first) {
       const s: Session = sessions.get(key) ?? {
-        id, state: 'idle', last: 0, beat: 0, tools: new Set(), stopped: false, asks: new Map(), turn: [], carry: [], again: [], held: [], work: noWork(), ownerTools: key.startsWith('voice:') || (first?.type === 'task' && senderOf(first) === 'owner'), ownerThread: first?.type === 'task' && senderOf(first) === 'owner', ...first?.type === 'task' && senderOf(first) === 'trusted' && { connectors: true as const },
+        id, state: 'idle', last: 0, beat: 0, tools: new Set(), stopped: false, asks: new Map(), turn: [], carry: [], again: [], held: [], work: noWork(), here: newTypedHere(), ownerTools: key.startsWith('voice:') || (first?.type === 'task' && senderOf(first) === 'owner'), ownerThread: first?.type === 'task' && senderOf(first) === 'owner', ...first?.type === 'task' && senderOf(first) === 'trusted' && { connectors: true as const },
         kage: o.tools(key, m => o.toHub(key, m), (tool, description, input) => ask(h, key, s, tool, description, input, new AbortController().signal).then(r => r.behavior === 'allow'), () => s.turn.map(x => x.task)),
       }
       Object.assign(s, { id, stopped: false })
