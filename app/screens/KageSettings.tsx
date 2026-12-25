@@ -20,7 +20,7 @@ type Change = SettingsState['change'];
 
 type Props = { options: readonly OptionRow[]; onSaved: () => void };
 
-const MORE = [['Updates', 'updates'], ['Chats', 'work'], ['Schedules', 'jobs'], ['Kagelets', 'kagelets'], ['Privacy', 'privacy'], ['Claude', 'claude']] as const;
+const MORE = [['Updates', 'updates'], ['Chats', 'work'], ['Schedules', 'jobs'], ['Kagelets', 'kagelets'], ['Hidden words', 'privacy'], ['Claude', 'claude']] as const;
 
 const pick = (options: readonly OptionRow[], group: string, rare: boolean) => options.filter(o => o.group === group && isRare(o) === rare);
 
@@ -39,9 +39,9 @@ const PrivacyGroup = ({ options, onSaved }: Props) => <FormGroup title="Privacy"
 function UpkeepRows({ options, onSaved }: Props) {
   return (
     <>
-      <RunRow run="update" label="Update" action="Update" onDone={onSaved} />
+      <RunRow run="update" label="Kage version" action="Update" onDone={onSaved} />
       <OptionRows options={pick(options, 'updates', true)} onSaved={onSaved} />
-      <RunRow run="restart" label="Restart" info="Waits for running work to finish first." action="Restart" onDone={onSaved} />
+      <RunRow run="restart" label="Restart Kage" info="Waits for running work to finish first." action="Restart" onDone={onSaved} />
     </>
   );
 }

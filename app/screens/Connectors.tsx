@@ -4,6 +4,7 @@ import { Shell, type SideParts } from '../design/Shell.tsx';
 import { IconTile, LogoTile } from '../design/Avatar.tsx';
 import { glyphForConnector, logoFor } from '../design/logos.ts';
 import { Button } from '../design/Button.tsx';
+import { Icon } from '../design/Icon.tsx';
 import { FormPage } from '../design/Form.tsx';
 import { ConnectorSheet, hasSettings } from './ConnectorSheet.tsx';
 import type { SettingsState } from './useSettings.ts';
@@ -136,7 +137,7 @@ function ConnectorRow(props: CardProps) {
   return (
     <div className={styles.item}>
       <button type="button" className={styles.line} aria-expanded={open} onClick={() => setOpen(!open)}>
-        {tile}<b>{props.c.title}</b><span className={pillClass(pill.tone)}>{pill.text}</span>
+        {tile}<b>{props.c.title}</b><span className={pillClass(pill.tone)}>{pill.text}</span><Icon name="next" size={14} />
       </button>
       {open && <div className={styles.more}>{about && <p>{about}</p>}<div className={styles.cardFoot}><Actions {...props} /></div></div>}
     </div>

@@ -1,7 +1,7 @@
 export const SECTIONS = [
   { id: 'you', label: 'General', icon: 'people' },
   { id: 'kage', label: 'Kage', icon: 'gear' },
-  { id: 'alerts', label: 'Alerts', icon: 'needs' },
+  { id: 'alerts', label: 'Alerts', icon: 'bell' },
   { id: 'voice', label: 'Voice', icon: 'mic' },
   { id: 'phone', label: 'Phone', icon: 'phone' },
   { id: 'connectors', label: 'Connectors', icon: 'plug' },

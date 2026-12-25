@@ -22,6 +22,8 @@
 .item + .item::before { content: ''; position: absolute; top: 0; left: calc(var(--in-lg) + 28px + var(--s-3)); right: var(--in-lg); height: 1px; background: var(--hair); }
 .line { display: flex; align-items: center; gap: var(--s-3); width: 100%; min-height: 60px; padding: var(--s-2) var(--in-lg); border: 0; background: none; color: var(--text); text-align: left; }
 .line b { flex: 1; min-width: 0; overflow-wrap: anywhere; font: 400 var(--t-chat)/20px var(--ui); }
+.line > svg { flex: none; color: var(--text-3); }
+.line[aria-expanded=true] > svg { transform: rotate(90deg); }
 .line:active { background: var(--fill-strong); }
 .line:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .item:first-child .line { border-top-left-radius: var(--r-lg); border-top-right-radius: var(--r-lg); }

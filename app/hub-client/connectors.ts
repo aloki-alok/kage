@@ -94,6 +94,8 @@ const USES: Record<string, string> = {
   browser: 'Reads the pages you allow. Every click needs your yes.',
   mac: 'Records your screen when you ask.',
   screen: 'Records your screen when you ask.',
+  jev: 'Sorts which messages need a reply.',
+  meeting: 'Joins your calls and writes the notes.',
 };
 
 const GROUPS: { title: string; names: string[] }[] = [
