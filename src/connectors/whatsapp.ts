@@ -168,11 +168,13 @@ async function history(ch: Chats, chat: string): Promise<WaLine[]> {
   return historyLines(await api(ch, `/api/default/chats/${encodeURIComponent(chat)}/messages?limit=50&downloadMedia=false`).catch(() => []) as WahaRow[])
 }
 
-async function send(ch: Chats, chat: string, text: string, hist?: WaLine[]) {
+async function send(ch: Chats, chat: string, text: string, standIn?: { hist: WaLine[]; stillAsked: () => boolean }) {
   const { o } = ch
+  if (standIn && !standIn.stillAsked()) return 'dropped'
   const brief = ch.armed.get(chat)?.brief ?? ''
-  const { system, prompt } = guardPrompt(brief, hist ?? await history(ch, chat), text, o.owner)
+  const { system, prompt } = guardPrompt(brief, standIn?.hist ?? await history(ch, chat), text, o.owner)
   const verdict = findSecret(text) ? { send: false, reason: 'looks like a key or secret' } : guardVerdict(await claudeOnce({ model: ch.model, system, prompt, cwd: ch.room, tools: '' }))
+  if (standIn && !standIn.stillAsked()) return 'dropped'
   if (!verdict.send) {
     log('whatsapp message held in', logRef(chat))
     o.notify(ownerLines.whatsappHeld(chat.split('@')[0]!, verdict.reason, text))
@@ -200,9 +202,12 @@ async function standIn(ch: Chats, chat: string) {
       const hist = await history(ch, chat)
       const { system, prompt } = standInPrompt(a.brief, hist, o.name, o.owner)
       const text = await claudeOnce({ model: ch.model, system, prompt, cwd: o.memory, tools: 'Read,Grep,Glob' })
-      if (!text || !armed.has(chat)) continue
-      a.replies++
-      log('whatsapp stand-in', await send(ch, chat, text, hist), 'in', logRef(chat), `(${a.replies})`)
+      const stillAsked = () => armed.get(chat) === a && a.until > Date.now()
+      if (!text) continue
+      if (stillAsked()) a.replies++
+      const result = await send(ch, chat, text, { hist, stillAsked })
+      log('whatsapp stand-in', result, 'in', logRef(chat), `(${a.replies})`)
+      if (result === 'dropped' && armed.has(chat)) busy.set(chat, true)
     } while (busy.get(chat))
   } catch (e) { log('whatsapp stand-in failed in', logRef(chat), e) } finally { busy.delete(chat) }
 }
