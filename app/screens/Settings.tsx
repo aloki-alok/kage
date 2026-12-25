@@ -31,6 +31,7 @@ import { useNotificationSetup } from './useNotificationSetup.ts';
 import { MailWatch } from './MailWatch.tsx';
 import { RunRow } from './Options.tsx';
 import { AwayGroup, ClaudeToken, PrivacyGroup, RunningGroup, WorkGroups } from './WorkSettings.tsx';
+import { PermissionsGroup } from './PermissionsGroup.tsx';
 import { VoiceGroup } from './VoiceSettings.tsx';
 import styles from './Settings.module.css';
 
@@ -211,7 +212,7 @@ export function SectionPage({ section, settings, runner, checking, onCheck, onWe
   switch (section) {
     case 'you': return <ComputerOnly><ProfileGroup key={`p:${view.ownerName}:${view.phone}`} view={view} change={change} saving={saving} /><FactsGroup view={view} forget={forget} /></ComputerOnly>;
     case 'kage': return <ComputerOnly><ShadowGroup key={`s:${view.kageName}`} view={view} change={change} saving={saving} /><ClaudeGroup view={view} runner={runner} checking={checking} onCheck={onCheck} onSaved={more.onSaved} /><ClaudeToken {...more} /><RunningGroup onSaved={more.onSaved} /><PrivacyGroup {...more} /></ComputerOnly>;
-    case 'work': return <ComputerOnly><WorkGroups {...more} /></ComputerOnly>;
+    case 'work': return <ComputerOnly><WorkGroups {...more} /><PermissionsGroup /></ComputerOnly>;
     case 'alerts': return throughDoor && phone ? here : <>{here}{away}</>;
     case 'phone': return throughDoor ? null : <PhoneSection />;
     case 'voice': return <VoiceGroup view={view} change={change} saving={saving} used={talkUsed} />;
