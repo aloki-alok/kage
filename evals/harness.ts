@@ -70,7 +70,7 @@ function world(dir: string, clock: Clock) {
   const s = sdkSessions({
     sdk: { query: sdk.query as any, createSdkMcpServer, tool }, hub: () => d,
     tools: (_key, send, approve, turn) => sessionTools({ title: 'Kage', owner: () => 'UOWNER', bot: slack as never, user: slack as never, botDm: () => 'DBOT', dir, ledgers, send: m => { if (m.type === 'wa') ev.outside.push(m.text); return send(m) }, memory: { own: join(dir, 'own'), owner: join(dir, 'owner') }, approve, turn, settings: { set: () => {} } }),
-    hasTranscript: () => false, toHub: () => {}, options: { cwd: dir, settingSources: [] }, ownerMemory: join(dir, 'owner'), envFile: join(dir, 'env'), codeDir: dir, restartMs: 10,
+    ownFactsOnly: () => false, hasTranscript: () => false, toHub: () => {}, options: { cwd: dir, settingSources: [] }, ownerMemory: join(dir, 'owner'), envFile: join(dir, 'env'), codeDir: dir, restartMs: 10,
     grantOf: key => grants.get(key),
     onResult: (key, _total, _resumed, limited, error) => { last.set(key, clock.now); routes.ended(key, 0, '', clock.now, limited, error) },
   })

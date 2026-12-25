@@ -124,7 +124,7 @@ async function runIn(c: Case, o: { code: string; claude: string; timeoutMs: numb
       report: standInReport(ev), ...c.whatsapp && { waChat: standInChat },
       schedules: { add: j => { jobs.push({ id: j.id, cron: j.cron ?? '', prompt: j.prompt, recurring: j.recurring }); ev.jobs.push({ cron: j.cron ?? '', prompt: j.prompt, ...(j.ends && { ends: j.ends }) }) }, remove: id => { jobs.splice(jobs.findIndex(j => j.id === id), 1) }, list: () => jobs as never },
     }),
-    hasTranscript: () => false, toHub: () => {},
+    ownFactsOnly: () => false, hasTranscript: () => false, toHub: () => {},
     options: { cwd: work, settingSources: [], plugins: [{ type: 'local', path: o.code }], settings: { autoMemoryDirectory: join(config, 'own') }, pathToClaudeCodeExecutable: o.claude, persistSession: false },
     ownerMemory: join(config, 'owner'), envFile: LIVE_ENV_FILE, codeDir: o.code, lean: () => ({ mcp: {} }), sandbox: owner => sandboxed(undefined, owner),
     onTurn: (_key, _tasks, limit, done) => { if (limit) ev.infra = limit.kind; if (done || limit) ended?.() },
