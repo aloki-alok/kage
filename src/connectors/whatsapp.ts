@@ -1,4 +1,3 @@
-import { phoneOfJid } from '../core/owner-profile.ts'
 import { mkdirSync } from 'node:fs'
 import { log, logRef } from '../runtime/log.ts'
 import { DEFAULT_MODEL } from '../core/config.ts'
@@ -8,7 +7,8 @@ import { wahaHandler } from './whatsapp-webhook.ts'
 import type { Inbox, Saved } from '../runtime/store.ts'
 import { findSecret, guardVerdict } from '../core/outbound.ts'
 import type { Job } from '../runtime/jobs.ts'
-import { ARM_MS, MAX_REDRAWS, MAX_STAND_IN_REPLIES, bridgeAlert, decideWhatsApp, fromWaha, guardPrompt, historyLines, mayWriteIn, oneToOne, standInPrompt, waChatWords, waOutgoing, waTaskContent, whatsappSaid, type BridgeSeen, type WahaPayload, type WahaRow, type WaLine, ownerNote, ownerAnswer, waSentAt, waTooOld, withMedia } from '../core/whatsapp.ts'
+import { ARM_MS, MAX_REDRAWS, MAX_STAND_IN_REPLIES, bridgeAlert, decideWhatsApp, fromWaha, guardPrompt, historyLines, mayWriteIn, oneToOne, standInPrompt, waChatWords, waOutgoing, waTaskContent, whatsappSaid, type BridgeSeen, type WahaPayload, type WahaRow, type WaLine, ownerAnswer, waSentAt, waTooOld, withMedia } from '../core/whatsapp.ts'
+import { API_MS, SEND_MS } from './whatsapp-owner.ts'
 import { HANDED_OVER, handOvers, ownerWords, tellRestarted } from './whatsapp-takeover.ts'
 import { chatTurns } from '../core/whatsapp-turns.ts'
 import { ownerLines, ownerNotice } from '../core/messages.ts'
@@ -23,8 +23,6 @@ const OVERLAP_MS = 5 * 60_000
 const OLDEST_MS = 6 * 86_400_000
 const PAGE = 100
 const PAGES = 20
-const API_MS = 5_000
-const SEND_MS = 60_000
 const UNTOLD = 'whatsapp-missed'
 const FAILING = 'whatsapp-catch-up-failing'
 const FAILS_BEFORE_SAYING = 3
@@ -256,28 +254,6 @@ async function onEvent(ch: Chats, p: WahaPayload, replayed: boolean, source?: st
   o.onTask({ chat: action.chat, place, content: sent + waTaskContent(withMedia(action.text, m.media), place, action.chat, hist, o.name, o.owner), said: whatsappSaid(m.text, o.name), ...(source && { source }) })
 }
 
-export async function wahaSelf(url: string, key: string): Promise<string | undefined> {
-  try {
-    const r = await fetch(`${url}/api/sessions/default/me`, { headers: { 'X-Api-Key': key }, signal: AbortSignal.timeout(5_000) })
-    return ((await r.json()) as { id?: string } | null)?.id
-  } catch { return undefined }
-}
-
-export function wahaToOwner(url: string, key: string, title: string, name: string): (text: string) => Promise<boolean> {
-  const call = (path: string, init?: RequestInit) => fetch(url + path, { signal: AbortSignal.timeout(API_MS), ...init, headers: { 'X-Api-Key': key, 'Content-Type': 'application/json' } })
-  return async text => {
-    const note = ownerNote(text, name)
-    if (!note) return false
-    try {
-      const me = ((await (await call('/api/sessions/default/me')).json()) as { id?: string } | null)?.id
-      if (!me) return false
-      const { ok } = await call('/api/sendText', { method: 'POST', signal: AbortSignal.timeout(SEND_MS), body: JSON.stringify({ session: 'default', chatId: me, text: waOutgoing(note, title) }) })
-      if (ok) log('whatsapp owner note sent')
-      return ok
-    } catch (e) { log('whatsapp owner note failed', e); return false }
-  }
-}
-
 export async function wahaSeen(url: string, key: string, ms = 5_000): Promise<BridgeSeen> {
   const get = (path: string) => fetch(url + path, { headers: { 'X-Api-Key': key }, signal: AbortSignal.timeout(ms) })
   try {
@@ -305,11 +281,4 @@ export function bridgeClock(o: { on: boolean; minutes?: number; look: () => Prom
     o.state.save(DOWN, r.down || undefined)
     if (seen.reached && seen.status === 'WORKING') await o.heard?.()
   } }]
-}
-
-export async function wahaOwnerPhone(url: string, key: string): Promise<string | undefined> {
-  try {
-    const r = await fetch(`${url}/api/sessions/default/me`, { headers: { 'X-Api-Key': key }, signal: AbortSignal.timeout(5_000) })
-    return phoneOfJid(((await r.json()) as { id?: string } | null)?.id)
-  } catch (e) { log('whatsapp own number not read', e); return undefined }
 }

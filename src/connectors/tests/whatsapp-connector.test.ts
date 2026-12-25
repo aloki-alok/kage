@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { startWhatsApp, wahaOwnerPhone, wahaToOwner } from '../whatsapp.ts'
+import { startWhatsApp } from '../whatsapp.ts'
+import { wahaOwnerPhone, wahaToOwner } from '../whatsapp-owner.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'kage-wa-'))
 after(() => rmSync(dir, { recursive: true, force: true }))

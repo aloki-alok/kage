@@ -1,6 +1,6 @@
 import type { WebClient } from '@slack/web-api'
 import { log } from '../runtime/log.ts'
-import { wahaOwnerPhone } from '../connectors/whatsapp.ts'
+import { wahaOwnerPhone } from '../connectors/whatsapp-owner.ts'
 import { parkable } from '../core/messages.ts'
 import { ownerChannel } from '../core/owner-channel.ts'
 import { slackFacts, forget, noteReply, ownerZone, parseProfile, prefill, profileBlock, record, waitsForHours, type FactKey, type Profile, type Source } from '../core/owner-profile.ts'
