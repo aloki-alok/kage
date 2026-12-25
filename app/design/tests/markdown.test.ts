@@ -195,6 +195,8 @@ test('a link keeps the brackets that belong to it and leaves out the one around 
   assert.deepEqual(hrefs(`[doc](${planet}) and [b](https://x.dev/b)`), [planet, 'https://x.dev/b'])
   assert.deepEqual(hrefs('(https://x.dev/a) and https://x.dev/a(b and (https://x.dev/c).'), ['https://x.dev/a', 'https://x.dev/a(b', 'https://x.dev/c'])
   for (const whole of ['https://x.dev/d?g=(time:(from:now-15m,to:now))&a=1', 'https://x.dev/a(b(c))-d', 'https://x.dev/a)?b=1', 'https://x.dev/a)b']) assert.deepEqual(hrefs(`see ${whole}, ok`), [whole])
+  for (const mark of ['?', '!', '"', ']', '*']) assert.deepEqual(hrefs(`is it (https://x.dev/a)${mark} ok`), ['https://x.dev/a'], mark)
+  assert.deepEqual(hrefs('https://x.dev/f(a(b)) and [x](https://x.dev/f(a(b))) ok'), ['https://x.dev/f(a(b))', 'https://x.dev/f(a(b))'])
   const from = Date.now()
   markdownSpans(`https://x.dev/${')'.repeat(20_000)}a`), markdownSpans(`https://x.dev/${'((a)'.repeat(5000)}`)
   markdownSpans(`https://x.dev/${'(.)'.repeat(4000)}`), markdownSpans(`[a](https://x.dev/${'(a)'.repeat(4000)}`)

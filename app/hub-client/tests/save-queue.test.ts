@@ -26,3 +26,19 @@ test('two saves that both fail leave what was saved before, and the next try cle
   await t.q.save(v => ({ ...v, name: 'c' }), yes)
   assert.equal(t.why.at(-1), undefined)
 })
+
+test('a save that fails after one that worked goes back only to what was saved', async () => {
+  const t = setup()
+  await Promise.all([t.q.save(v => ({ ...v, name: 'b' }), yes), t.q.save(v => ({ ...v, phone: '2' }), no)])
+  assert.deepEqual(t.shown.at(-1), { name: 'b', phone: '1' })
+})
+
+test('a third save added while another waits does not clear the reason, and a fresh view that came in during a failed save is kept', async () => {
+  const t = setup()
+  const first = t.q.save(v => ({ ...v, name: 'b' }), no), second = t.q.save(v => v, async () => { await first; void t.q.save(v => v, yes); return { ok: true } })
+  await second
+  assert.equal(t.why.at(-1), 'Not saved.')
+  const u = setup()
+  await u.q.save(v => ({ ...v, name: 'b' }), async () => { u.q.put({ name: 'a', phone: '9' }); return { ok: false, why: 'Not saved.' } })
+  assert.deepEqual(u.shown.at(-1), { name: 'a', phone: '9' })
+})

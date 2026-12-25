@@ -8,12 +8,12 @@ export function saveQueue<V>(first: V, screen: Screen<V>) {
     if (waiting === 0) screen.trouble(undefined);
     screen.saving(++waiting);
     const run = async () => {
-      const before = view;
-      put(apply(before));
+      const before = view, tried = apply(before);
+      put(tried);
       try {
         const answer = await send();
         if (answer.ok) return await done?.(answer);
-        put(before);
+        if (view === tried) put(before);
         screen.trouble(answer.why);
       } finally { screen.saving(--waiting); }
     };

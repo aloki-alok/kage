@@ -42,6 +42,6 @@ test('a message sent while a session worked is a person line too, in the order i
   const f = join(mkdtempSync(join(tmpdir(), 'kage-lines-')), 't.jsonl')
   const queued = JSON.stringify({ type: 'attachment', attachment: { type: 'queued_command', commandMode: 'prompt', prompt: 'never squash' } })
   const first = JSON.stringify({ type: 'user', message: { content: 'one' } }), last = JSON.stringify({ type: 'user', message: { content: 'three' } })
-  writeFileSync(f, [first, JSON.stringify({ type: 'assistant' }), queued, last].join('\n'))
+  writeFileSync(f, [first, JSON.stringify({ type: 'assistant' }), queued, last].map(l => `${l}\n`).join(''))
   for (const bytes of [7, 64, undefined]) assert.deepEqual(personLines(f, bytes), [first, queued, last])
 })
