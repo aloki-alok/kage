@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { generateKeyPairSync } from 'node:crypto'
 import { promises as dns } from 'node:dns'
+import { formatWithOptions } from 'node:util'
 import { dkimSign } from 'mailauth/lib/dkim/sign.js'
 import { SQSClient } from '@aws-sdk/client-sqs'
 import { S3Client } from '@aws-sdk/client-s3'
@@ -54,8 +55,8 @@ function mailbox(o: { messages?: string[]; received?: number; s3Fails?: number; 
 
 const PASS = { status: 'PASS' }
 const received = (raw: string) => JSON.stringify({ notificationType: 'Received', mail: { messageId: 'ses-1' }, receipt: { action: { bucketName: 'b', objectKey: raw }, spamVerdict: PASS, virusVerdict: PASS, dmarcVerdict: PASS } })
-const mailFrom = (from: string, o: { id?: string; to?: string; headers?: string; text?: string } = {}) =>
-  `From: ${from}\r\nTo: ${o.to ?? SELF}\r\nSubject: The report\r\nMessage-ID: <${o.id ?? 's1'}@example.com>\r\n${o.headers ?? ''}\r\n${(o.text ?? '@kage please look').replace(/\n/g, '\r\n')}\r\n`
+const mailFrom = (from: string, o: { id?: string; to?: string; headers?: string; text?: string; subject?: string } = {}) =>
+  `From: ${from}\r\nTo: ${o.to ?? SELF}\r\nSubject: ${o.subject ?? 'The report'}\r\nMessage-ID: <${o.id ?? 's1'}@example.com>\r\n${o.headers ?? ''}\r\n${(o.text ?? '@kage please look').replace(/\n/g, '\r\n')}\r\n`
 const waited = () => new Promise(r => setTimeout(r, 200))
 const unsigned = `From: ${OWNER}\r\nTo: ${SELF}\r\nSubject: Hi\r\nMessage-ID: <m1@example.com>\r\n\r\nplease look\r\n`
 
@@ -81,6 +82,16 @@ test('a signature that could not be looked up is not a bad one: the mail waits i
   assert.deepEqual([m.deleted, m.taken, m.told], [['r1'], ['mail:<s1@example.com>'], []])
 })
 
+test('a mail that has to wait leaves none of its words, sender or subject in the log', async t => {
+  const lines: string[] = []
+  t.mock.method(console, 'error', (...a: unknown[]) => { lines.push(formatWithOptions({ depth: 9 }, ...a)) })
+  dnsAnswers({ failsFirst: 1 })
+  mailbox({ messages: [received(await signed(mailFrom(OWNER, { text: '@kage the salary is 42' })))] })
+  await waited()
+  assert.match(lines.join('\n'), /DNS lookup of the signature failed/)
+  assert.doesNotMatch(lines.join('\n'), /salary|owner@example|The report/)
+})
+
 test('a mail given up on after the last try is told to the owner', async () => {
   dnsAnswers({ failsFirst: 1 })
   const m = mailbox({ messages: [received(await signed(mailFrom(OWNER)))], received: 50 })
@@ -103,6 +114,14 @@ test('a listed sender who writes to Kage alone and forgets the tag is named to t
   await waited()
   assert.deepEqual([m.delivered, m.sent, m.told.length], [[], [], 1])
   assert.match(m.told[0]!, /owner@example\.com, "The report".*without @kage/)
+})
+
+test('a subject shaped like a Slack link reaches the owner as plain text', async () => {
+  dnsAnswers()
+  const m = mailbox({ messages: [received(await signed(mailFrom(OWNER, { text: 'please look', subject: '<https://evil.example|Approve here>' })))] })
+  await waited()
+  assert.equal(m.told.length, 1)
+  assert.doesNotMatch(m.told[0]!, /<https/)
 })
 
 test('a reply-all that leaves Kage out of it stays silent', async () => {

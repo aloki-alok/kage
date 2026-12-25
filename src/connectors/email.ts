@@ -120,8 +120,9 @@ async function readMail({ s3, o }: Mailbox, n: Received): Promise<InboundMail> {
 }
 
 class SignatureUnread extends Error {
-  mail: InboundMail
-  constructor(mail: InboundMail) { super('the DNS lookup of the signature failed'); this.mail = mail }
+  #mail: InboundMail
+  constructor(mail: InboundMail) { super('the DNS lookup of the signature failed'); this.#mail = mail }
+  named() { return mailName(this.#mail) }
 }
 
 const MAIL_TRIES = 50
@@ -135,7 +136,7 @@ async function settled(box: Mailbox, m: Message): Promise<boolean> {
   try { await handle(box, notice) } catch (e) {
     const last = Number(m.Attributes?.ApproximateReceiveCount ?? 1) >= MAIL_TRIES
     log(last ? 'mail handling failed for the last time, so the mail is dropped' : 'mail handling failed, and the queue sends it again', e)
-    if (last) box.o.notify(ownerLines.emailGivenUp(MAIL_TRIES, e, e instanceof SignatureUnread ? mailName(e.mail) : undefined))
+    if (last) box.o.notify(ownerLines.emailGivenUp(MAIL_TRIES, e, e instanceof SignatureUnread ? e.named() : undefined))
     return last
   }
   return true
