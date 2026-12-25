@@ -158,7 +158,7 @@ function startWhatsapp(o: Options) {
   const { secrets, conn, slack, DIR, NAME, inbox, deliver, failed, store } = o
   return conn.whatsapp?.on !== false && secrets.waha?.WAHA_API_KEY ? startWhatsApp({
     dir: DIR, name: NAME, owner: slack.ownerName, waha: secrets.waha, whatsapp: conn.whatsapp ?? {}, inbox, saved: store,
-    notify: text => void slack.notifyOwner(text),
+    notify: slack.notifyOwner,
     memory: conn.whatsapp?.memory || `${DIR}/wa-notes`, ownerAnswer: o.ownerAnswer, ownerSpoke: o.ownerSpoke,
     onTask(t) {
       const task = taskAsOwner({
