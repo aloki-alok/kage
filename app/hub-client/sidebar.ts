@@ -298,3 +298,5 @@ export function waitingSidebar(s: Sidebar, cards: readonly AppCard[], now: numbe
     needs: loose.map(n => ({ ...n, sub: n.place ?? n.sub, ...(SLACK_MESSAGE.test(n.key) && { connector: 'slack' }) })),
   };
 }
+
+export const rowWithKey = (sidebar: Sidebar, key: string) => [sidebar.pinned, ...sidebar.chats.flatMap(g => g.rows), ...sidebar.jobs, ...sidebar.kagelets, ...sidebar.archived].find(r => r.key === key || r.opens?.includes(key));

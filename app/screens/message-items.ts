@@ -1,10 +1,9 @@
 import type { MessageHit } from '../../src/core/app-contract.ts';
-import { chatKeyOf, type SideRow, type Sidebar } from '../hub-client/sidebar.ts';
+import { chatKeyOf, type SideRow, type Sidebar, rowWithKey } from '../hub-client/sidebar.ts';
 import { dayLabel } from '../hub-client/chat.ts';
 import { ownWords, plainSlack } from '../hub-client/titles.ts';
 import type { Found } from '../hub-client/search.ts';
 import { emojify } from '../text/emoji.ts';
-import { rowWithKey } from './useChatSessions.ts';
 
 export function rowForHit(sidebar: Sidebar, key: string): SideRow & { opening?: true } {
   const listed = rowWithKey(sidebar, key);

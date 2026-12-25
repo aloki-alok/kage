@@ -1,10 +1,9 @@
 import { MAIN_CHAT } from '../../src/core/app-contract.ts';
 import { usePhone } from '../design/phone.ts';
-import { chatKeyOf, type SideRow } from '../hub-client/sidebar.ts';
+import { chatKeyOf, type SideRow, rowWithKey } from '../hub-client/sidebar.ts';
 import { TalkOptions } from './TalkOptions.tsx';
 import { useTalkDock } from './TalkDock.tsx';
 import type { AppData } from './useAppData.ts';
-import { rowWithKey } from './useChatSessions.ts';
 
 type Here = { visible: SideRow | undefined; showWelcome: boolean; open: (row: SideRow) => void; openVoice: () => void };
 
