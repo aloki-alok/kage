@@ -9,19 +9,18 @@ const THREAD_KEPT = 200, THREAD_PAGES = 25
 type ThreadMessage = NonNullable<Awaited<ReturnType<WebClient['conversations']['replies']>>['messages']>[number]
 
 async function wholeThread(user: WebClient, channel: string, ts: string, since: string | undefined) {
-  const all: ThreadMessage[] = []
+  const seen = new Map<string, ThreadMessage>()
   let cursor: string | undefined, left = THREAD_PAGES, short = false
   do {
     const page = await user.conversations.replies({ channel, ts, limit: THREAD_KEPT, ...(since && { oldest: since }), ...(cursor && { cursor }) }).catch(e => { log('a page of a thread could not be read', e); return null })
-    if (!page && !all.length) return null
+    if (!page && !seen.size) return null
     short = !page
-    all.push(...page?.messages ?? [])
+    for (const m of page?.messages ?? []) seen.set(m.ts ?? '', m)
     cursor = page?.response_metadata?.next_cursor || undefined
   } while (cursor && --left)
-  if (short || cursor) return { messages: all.slice(-THREAD_KEPT), gap: '(The newest messages of this thread could not be read. Read the thread before you rely on it.)', short: true }
-  const out = all.length - THREAD_KEPT
-  if (out <= 0) return { messages: all, gap: '', short }
-  return { messages: [all[0]!, ...all.slice(1 - THREAD_KEPT)], gap: `(${out} messages between the first one and the next are left out.)`, short }
+  const all = [...seen.values()], out = all.length - THREAD_KEPT, kept = out > 0 ? [all[0]!, ...all.slice(1 - THREAD_KEPT)] : all
+  if (short || cursor) return { messages: kept, gap: '(The newest messages of this thread could not be read. Read the thread before you rely on it.)', short: true }
+  return { messages: kept, gap: out > 0 ? `(${out} messages before the next one are left out.)` : '', short }
 }
 
 export type Directory = ReturnType<typeof slackDirectory>
@@ -66,7 +65,7 @@ export function slackDirectory(user: WebClient, ids: Ids, title: string) {
     if (!m.thread_ts) msgs.reverse()
     const lines = msgs.map(x =>
       quoteMessage({ user: x.user, ts: x.ts, text: (x.text ?? '') + filesTag(x), client_msg_id: (x as { client_msg_id?: string }).client_msg_id, blocks: (x as { blocks?: { block_id?: string }[] }).blocks }, ids.owner, { bot: ids.bot, title }))
-    if (res?.gap) lines.splice(res.short ? lines.length : 1, 0, res.gap)
+    if (res?.gap) lines.splice(res.short ? lines.length : msgs[0]?.ts === m.thread_ts ? 1 : 0, 0, res.gap)
     const mentioned = msgs.flatMap(x => [...(x.text ?? '').matchAll(/<@([UW][A-Z0-9]+)>/g)].map(r => r[1]))
     const people = [...new Set([...msgs.map(x => x.user), ...mentioned].filter((u): u is string => !!u && u !== ids.owner && u !== ids.bot))]
     const legend = [`owner:${ids.owner} = ${await nameOf(ids.owner)}`, ...await Promise.all(people.map(async u => `other:${u} = ${await nameOf(u)}`))]
