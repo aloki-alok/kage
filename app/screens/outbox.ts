@@ -4,7 +4,7 @@ import type { ActResult } from '../hub-client/chat.ts';
 import type { UploadRead } from '../hub-client/upload.ts';
 
 export type Pending = { text: string; session?: string | undefined; askedAt: number; held?: true; sending?: true };
-type Lost = { id: string; words: string };
+type Lost = { id: string; at: number; words: string };
 export type Outgoing = { draft: string; held: Held; problem?: string | undefined; unreached?: true | undefined; failed?: true | undefined; pending?: Pending | undefined; lost?: Lost | undefined };
 type Context = { asked: number; session: string | undefined };
 export type Seen = { session: string | undefined; asked: number };
@@ -23,9 +23,10 @@ export function stillPending(sent: Pending | undefined, { session, asked }: Seen
 }
 
 const lostIn = (key: string) => `${key} lost`;
+const SAME_MESSAGE_MS = 10 * 60_000;
 function readLost(saved: string | undefined): Lost | undefined {
-  const [id, words] = saved?.split('\n') ?? [];
-  return id && words ? { id, words } : undefined;
+  const [id, at, words] = saved?.split('\n') ?? [];
+  return id && words ? { id, at: Number(at), words } : undefined;
 }
 
 function outgoingStore({ load, save }: Pick<Ways, 'load' | 'save'>) {
@@ -47,7 +48,7 @@ function outgoingStore({ load, save }: Pick<Ways, 'load' | 'save'>) {
     change(key, { draft });
   }
   function setLost(key: string, lost: Lost | undefined) {
-    save(lostIn(key), lost ? `${lost.id}\n${lost.words}` : '');
+    save(lostIn(key), lost ? `${lost.id}\n${lost.at}\n${lost.words}` : '');
     change(key, { lost });
   }
   const hold = (key: string, next: (held: Held) => Held) => change(key, { held: next(of(key).held) });
@@ -96,9 +97,10 @@ export function createOutbox({ most, upload, act, ...disk }: Ways) {
     change(key, { held: lockFiles(held, true), problem: undefined, unreached: undefined, failed: undefined, ...(words && { pending: { ...words, sending: true }, ...(own && { draft: '' }) }) });
     const refs = own ? await uploadAll(key) : [];
     if (!refs) return undefined;
-    const sending = JSON.stringify([text, refs]), lost = of(key).lost, sendId = lost?.words === sending ? lost.id : newId();
-    const r = await act(isSlackThreadKey(key) ? 'discuss' : 'tell', { key, text, sendId, ...(refs.length && { refs }) });
-    setLost(key, !r.ok && r.unreached ? { id: sendId, words: sending } : undefined);
+    const sending = JSON.stringify([text, refs]), before = of(key).lost, now = Date.now();
+    const same = before?.words === sending && now - before.at < SAME_MESSAGE_MS ? before : { id: newId(), at: now, words: sending };
+    const r = await act(isSlackThreadKey(key) ? 'discuss' : 'tell', { key, text, sendId: same.id, ...(refs.length && { refs }) });
+    setLost(key, !r.ok && r.unreached ? same : undefined);
     if (!r.ok) {
       hold(key, now => lockFiles(now, false));
       change(key, { problem: r.why, unreached: r.unreached, failed: true, ...(words && { pending: earlier }) });
@@ -113,7 +115,8 @@ export function createOutbox({ most, upload, act, ...disk }: Ways) {
   }
 
   return {
-    of, write, send, watch, holdsFiles, reached, unsent,
+    of, send, watch,
+    write: (key: string, draft: string) => { if (!draft.trim()) setLost(key, undefined); write(key, draft); }, holdsFiles, reached, unsent,
     addFiles: (key: string, files: File[]) => hold(key, held => addFiles(held, files, most)),
     removeFile: (key: string, index: number) => hold(key, held => removeFile(held, index)),
     setProblem: (key: string, problem: string | undefined) => change(key, { problem }),

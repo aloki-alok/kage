@@ -231,3 +231,13 @@ test('a lost message is still the same message after the page is loaded again', 
   assert.equal(next.ids[0], before.ids[0]);
   assert.deepEqual([...saved], []);
 });
+
+test('the same words are a new message once the box was cleared, or ten minutes after the reply was lost', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
+  const lost = { ok: false, why: 'No connection.', unreached: true } as const;
+  const { box, ids } = setup({ replies: [lost, { ok: true }, lost, lost, { ok: true }] });
+  const say = async () => { box.write('a', 'yes'); await box.send('a', context); };
+  await say(); box.write('a', ''); await say();
+  await say(); t.mock.timers.tick(9 * 60_000); await say(); t.mock.timers.tick(9 * 60_000); await say();
+  assert.deepEqual(ids.map(id => ids.indexOf(id)), [0, 1, 2, 2, 4]);
+});
