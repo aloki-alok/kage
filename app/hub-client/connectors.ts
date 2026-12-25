@@ -1,4 +1,3 @@
-export { slackAppLink } from '../../src/core/slack-manifest.ts';
 import { isObject, str } from './chat.ts';
 import { getJson } from './fetch.ts';
 import { sourceOf } from './sidebar.ts';
@@ -6,7 +5,7 @@ import { writeTo } from './write.ts';
 
 export type ConnectorState = 'trouble' | 'waiting' | 'off' | 'unset' | 'on';
 export type Can = 'connect' | 'link' | 'disconnect' | 'install';
-export type ConnectorView = { name: string; title: string; state: ConnectorState; failed: number; heard?: number; problem?: string; can?: Can; step?: string; keys?: { key: string; label: string }[] };
+export type ConnectorView = { name: string; title: string; state: ConnectorState; failed: number; heard?: number; problem?: string; can?: Can; step?: string; keys?: { key: string; label: string }[]; create?: string };
 
 const ORDER: ConnectorState[] = ['trouble', 'waiting', 'off', 'unset', 'on'];
 const SAME: Record<string, string> = { meetings: 'meeting' };
@@ -36,6 +35,7 @@ function viewOf(name: string, setup: Record<string, unknown> | undefined, health
     ...(!Number.isNaN(heard) && { heard }),
     ...(problem && { problem }),
     ...(setup?.can === 'connect' || setup?.can === 'link' || setup?.can === 'disconnect' || setup?.can === 'install' ? { can: setup.can } : {}),
+    ...(typeof setup?.create === 'string' && setup.create.startsWith('https://') && { create: setup.create }),
     ...(typeof setup?.step === 'string' && setup.step.trim() ? { step: setup.step } : {}),
     ...(keyFieldsOf(setup?.keys) ? { keys: keyFieldsOf(setup?.keys)! } : {}),
   };
