@@ -47,7 +47,7 @@ function UpkeepRows({ onSaved }: { onSaved: () => void }) {
   return (
     <>
       <RunRow run="update" label="Update" action="Update" onDone={onSaved} />
-      <RunRow run="restart" label="Restart" description="Waits for work to finish" action="Restart" onDone={onSaved} />
+      <RunRow run="restart" label="Restart" info="Waits for running work to finish first." action="Restart" onDone={onSaved} />
     </>
   );
 }
@@ -86,7 +86,7 @@ function ClaudeGroup({ view, runner, checking, onCheck, onSaved }: CodeProps) {
           <Button size="small" busy={checking} onClick={onCheck}>Check again</Button>
         </FormRow>
       )}
-      {canSignIn && <RunRow run="claude-sign-in" label="Claude sign-in" description="Opens your browser" action="Sign in to Claude" onDone={() => { onSaved(); onCheck(); }} />}
+      {canSignIn && <RunRow run="claude-sign-in" label="Claude sign-in" info="Opens your browser. Sign in there, then come back." action="Sign in to Claude" onDone={() => { onSaved(); onCheck(); }} />}
       {spend && <InfoRow label="Spent today" value={usd(spend.today)} />}
     </FormGroup>
   );

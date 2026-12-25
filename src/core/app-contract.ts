@@ -5,7 +5,7 @@ import { TALK_HOST, TALK_VOICES } from './talk-options.ts'
 import type { TalkAct, TalkEvent, TalkStep } from './talk.ts'
 export { TALK_DEFAULTS, TALK_VOICES, type TalkVoice } from './talk-options.ts'
 export { cadence } from './cron.ts'
-export { optionRows, type OptionRow } from './app-options.ts'
+export { MODELS, optionRows, type OptionRow } from './app-options.ts'
 export type { TalkAct, TalkEvent, TalkStep }
 export { validName } from './gate.ts'
 export { MAIN_CHAT, isSlackThreadKey } from './conversations.ts'

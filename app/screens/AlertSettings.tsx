@@ -31,7 +31,7 @@ function NotifyPermissionRow({ who, phone = false }: { who: string; phone?: bool
 function PreviewsRow() {
   const previews = usePref(ALERT_PREVIEWS) === 'on';
   return (
-    <FormRow label="Message previews" description="Shows text on your lock screen">
+    <FormRow label="Message previews" info="Shows the message text in the notification, also on your lock screen.">
       <Switch label="Message previews" checked={previews} onChange={on => writePref(ALERT_PREVIEWS, on ? 'on' : undefined)} />
     </FormRow>
   );

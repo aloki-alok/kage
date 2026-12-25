@@ -4,3 +4,6 @@
 .field[aria-invalid=true] { box-shadow: inset 0 0 0 1.5px var(--orange); }
 @media (pointer: coarse) { .field { font-size: var(--t-lg); } }
 @media (pointer: coarse) { .field:not([data-multi]) { height: 44px; } }
+.measured { position: relative; display: inline-flex; align-items: center; max-width: 100%; }
+.measured > .field { padding-right: 72px; }
+.measured > span { position: absolute; right: var(--s-4); color: var(--text-3); pointer-events: none; }

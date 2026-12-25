@@ -4,8 +4,10 @@ import { useState } from 'react';
 import { TALK_DEFAULTS } from '../../src/core/app-contract.ts';
 import { Button } from '../design/Button.tsx';
 import { FoldRow, FormGroup, FormRow, InfoRow } from '../design/Form.tsx';
+import { Select } from '../design/Select.tsx';
 import { Switch } from '../design/Switch.tsx';
 import { TextField } from '../design/TextField.tsx';
+import { keepWarmChoices, modelChoices } from '../hub-client/options.ts';
 import type { SettingsPatch, SettingsView } from '../hub-client/settings.ts';
 import { checkVoiceHost } from '../hub-client/talk.ts';
 import { cue, setCues } from '../host/cues.ts';
@@ -48,12 +50,10 @@ function VoiceComputer({ view: { talk }, change }: Props) {
   );
 }
 
-type Extra = { label: string; field: 'folder' | 'model' | 'perHour' | 'keepWarm'; save: (text: string) => SettingsPatch; unit?: string; info: string };
+type Extra = { label: string; field: 'folder' | 'perHour'; save: (text: string) => SettingsPatch; unit?: string; info: string };
 const EXTRAS: readonly Extra[] = [
   { label: 'Voice folder', field: 'folder', save: v => ({ talkFolder: v }), info: 'The folder on the voice computer that holds the voices.' },
-  { label: 'Talking model', field: 'model', save: v => ({ talkModel: v }), info: 'The model that answers you in a call: Claude, by Anthropic. Sonnet is the usual one.' },
   { label: 'Hourly limit', field: 'perHour', save: v => ({ talkPerHour: Number(v) }), unit: 'turns', info: 'The most replies Kage gives in one hour of talking. Each reply uses Claude, so this stops a forgotten call or a TV from using a lot. Raise it if you reach it.' },
-  { label: 'Keep voice ready', field: 'keepWarm', save: v => ({ talkKeepWarm: Number(v) }), unit: 'min', info: 'How long the voice stays loaded after a call, so the next call starts faster. After that, the voice computer frees its graphics card.' },
 ];
 
 function ExtraRow({ extra, talk, change }: { extra: Extra; talk: TalkSettings; change: ChangeTalk }) {
@@ -67,8 +67,23 @@ function ExtraRow({ extra, talk, change }: { extra: Extra; talk: TalkSettings; c
   };
   return (
     <FormRow label={label} short={numeric} info={info}>
-      <TextField label={unit ? `${label}, ${unit}` : label} placeholder={String(TALK_DEFAULTS[field])} value={typed ?? String(talk[field])} maxLength={200} inputMode={numeric ? 'numeric' : 'text'} autoCapitalize="none" autoCorrect="off" spellCheck={false} onChange={e => setTyped(e.target.value)} onBlur={save} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
-      {unit && <span aria-hidden="true">{unit}</span>}
+      <TextField label={label} unit={unit} placeholder={String(TALK_DEFAULTS[field])} value={typed ?? String(talk[field])} maxLength={200} inputMode={numeric ? 'numeric' : 'text'} autoCapitalize="none" autoCorrect="off" spellCheck={false} onChange={e => setTyped(e.target.value)} onBlur={save} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
+    </FormRow>
+  );
+}
+
+function ModelRow({ talk, change }: { talk: TalkSettings; change: ChangeTalk }) {
+  return (
+    <FormRow short label="Talking model" info="The model that answers you in a call: Claude, by Anthropic. Sonnet is the usual one.">
+      <Select label="Talking model" options={modelChoices(talk.model)} value={talk.model} onChange={model => change({ talkModel: model }, { model })} />
+    </FormRow>
+  );
+}
+
+function KeepReadyRow({ talk, change }: { talk: TalkSettings; change: ChangeTalk }) {
+  return (
+    <FormRow short label="Keep voice ready" info="How long the voice stays loaded after a call, so the next call starts faster. After that, the voice computer frees its graphics card.">
+      <Select label="Keep voice ready" options={keepWarmChoices(talk.keepWarm)} value={String(talk.keepWarm)} onChange={min => change({ talkKeepWarm: Number(min) }, { keepWarm: Number(min) })} />
     </FormRow>
   );
 }
@@ -85,7 +100,7 @@ export function VoiceGroup({ view, change, used }: Props & { used?: number | und
   const { talk } = view, set = talkChanger(change);
   return (
     <FormGroup>
-      {!throughDoor && <FormRow label="Talk out loud" description={`Transcribed on ${there('this Mac')}`}>
+      {!throughDoor && <FormRow label="Talk out loud" info={`Your speech is turned into text on ${there('this Mac')}. Only the text goes to Claude.`}>
         <Switch label="Talk out loud" checked={talk.on} onChange={on => set({ talkOn: on }, { on })} />
       </FormRow>}
       {talk.on && <>
@@ -96,6 +111,8 @@ export function VoiceGroup({ view, change, used }: Props & { used?: number | und
           <FormRow label="Sound effects"><SoundEffects /></FormRow>
           {!throughDoor && <>
             <VoiceComputer view={view} change={change} />
+            <ModelRow talk={talk} change={set} />
+            <KeepReadyRow talk={talk} change={set} />
             {EXTRAS.map(extra => <ExtraRow key={extra.field} extra={extra} talk={talk} change={set} />)}
             <InfoRow label="Mute shortcut" value={talkKeyLabel('mute', mac)} />
             <InfoRow label="Hang up shortcut" value={talkKeyLabel('hangup', mac)} />

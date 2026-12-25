@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { emptyMeans, isRare, readOptions, saveOption, startingValue, unitOf, type OptionRow } from '../options.ts'
+import { choicesOf, emptyMeans, isRare, keepWarmChoices, modelChoices, readOptions, saveOption, startingValue, unitOf, type OptionRow } from '../options.ts'
 import { runKage } from '../run.ts'
 
 test('only well-formed settings reach the page, so a newer or broken hub cannot break it', () => {
@@ -47,4 +47,19 @@ test('ports, counts and other technical settings wait under More options, and mo
 test('the unit and what an empty field means sit at the field, not in a sentence', () => {
   assert.deepEqual([unitOf('harness.idleMinutes'), unitOf('kagelets.dailyUsd'), unitOf('connectors.voice.perHour'), unitOf('connectors.sms.port')], ['min', '$ a day', 'an hour', undefined])
   assert.deepEqual([emptyMeans(row('jobs.dailyUsd')), emptyMeans(row('harness.cwd', 'text')), emptyMeans({ ...row('harness.maxSessions'), fallback: 4 }), emptyMeans(row('other', 'text'))], ['No limit', 'Home folder', '4', 'Not set'])
+})
+
+test('a model is picked from one list, which keeps a saved model it does not know and says what an empty one means', () => {
+  const schedule: OptionRow = { key: 'harness.jobModel', group: 'jobs', kind: 'text', label: 'Schedule model', choices: ['haiku', 'sonnet'] }
+  assert.deepEqual(choicesOf(schedule), [{ value: '', label: 'Usual model' }, { value: 'haiku', label: 'Haiku' }, { value: 'sonnet', label: 'Sonnet' }])
+  assert.deepEqual(choicesOf({ ...schedule, value: 'claude-test-9' })?.at(-1), { value: 'claude-test-9', label: 'claude-test-9' })
+  assert.deepEqual(choicesOf({ ...schedule, value: 'haiku' })?.length, 3)
+  assert.deepEqual(choicesOf({ ...schedule, kind: 'choice', fallback: 'sonnet' })?.map(c => c.value), ['haiku', 'sonnet'])
+  assert.equal(choicesOf(row('harness.cwd', 'text')), undefined)
+  assert.deepEqual(modelChoices('claude-test-9').map(c => c.label), ['Haiku', 'Sonnet', 'Opus', 'Fable', 'claude-test-9'])
+})
+
+test('how long the voice stays ready is a choice of three, and a time saved by hand stays in its place', () => {
+  assert.deepEqual(keepWarmChoices(10), [{ value: '2', label: '2 min' }, { value: '10', label: '10 min' }, { value: '60', label: '1 hour' }])
+  assert.deepEqual(keepWarmChoices(25).map(c => c.label), ['2 min', '10 min', '25 min', '1 hour'])
 })

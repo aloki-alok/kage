@@ -26,7 +26,7 @@ function ProfileGroup({ view, change }: { view: SettingsView; change: Change }) 
       <FormRow label="Your name">
         <TextField label="Your name" value={name} maxLength={80} onChange={e => setName(e.target.value)} onBlur={saveName} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
       </FormRow>
-      <FormRow label="Your phone" description={view.calls ? 'Called only when something is down' : 'Saved for later. Calls are not set up.'} below={bad && <p className={styles.bad} role="alert">{bad}</p>}>
+      <FormRow label="Your phone" info="You get a call only when something is down." description={!view.calls && 'Calls are not set up'} below={bad && <p className={styles.bad} role="alert">{bad}</p>}>
         <TextField label="Your phone number" type="tel" inputMode="tel" autoComplete="tel" placeholder="+1 555 010 0000" bad={Boolean(bad)} value={phone} onChange={e => setPhone(cleanPhone(e.target.value))} onBlur={savePhone} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
       </FormRow>
     </FormGroup>
