@@ -1739,6 +1739,16 @@ describe('Kage sessions on the Agent SDK', () => {
     const asked = await lane.canUseTool('Bash', { command: 'git push --force' }, { signal: signal() })
     assert.equal(asked.behavior, 'deny')
   })
+  test('a held step that can never be kept as a rule does not offer the owner to reply always', async () => {
+    const key = 'C1:5.5#side-kagelet-ops'
+    const t = setup({ grants: { [key]: ['all'] }, deferred: true })
+    t.d.task(key, t.task({ fromOwner: false }), 0)
+    await tick()
+    await t.sdk.runs[0]!.options.hooks.PreToolUse[0].hooks[0]({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'kubectl apply -f "a b.yaml"' } }, undefined, { signal: signal() })
+    assert.equal(t.posts.length, 1)
+    assert.match(JSON.stringify(t.posts[0]), /one-way step/)
+    assert.doesNotMatch(JSON.stringify(t.posts[0]), /always/)
+  })
   test('a kagelet\'s held step posts the owner\'s card; the yes lets the same command through once, whatever its description', async () => {
     const key = 'C1:5.5#side-kagelet-ops'
     const t = setup({ grants: { [key]: ['all'] }, deferred: true })
