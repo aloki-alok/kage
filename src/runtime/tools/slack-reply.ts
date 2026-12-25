@@ -96,7 +96,9 @@ const finishes = (a: ReplyArgs) => !a.private && !a.waiting?.trim() && a.mark !=
 
 function issueRefusal(c: ToolContext, a: ReplyArgs) {
   if (a.on_issue && !finishes(a)) return 'not sent: only the reply that answers a GitHub tag goes on its issue, never an ack, a question or a private reply. Send this one without on_issue'
-  const waits = !c.followed.task() && !!c.o.tagWaits?.()
+  if (a.on_issue && c.followed.task()) return 'not sent: this conversation is not a GitHub tag. Send it without on_issue'
+  if (!c.o.tagWaits) return undefined
+  const waits = !c.followed.task() && c.o.tagWaits()
   if (a.on_issue && !waits) return 'not sent: no GitHub tag waits for an answer in this thread. Send it without on_issue'
   if (waits && finishes(a) && a.on_issue === undefined) return 'not sent: a GitHub tag in this thread still waits for its answer. Send this again with on_issue true if it answers the tag, which also posts it on the public issue, or with on_issue false to keep it in Slack'
   return undefined

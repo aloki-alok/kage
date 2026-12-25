@@ -1076,6 +1076,10 @@ describe("a session's Kage tools", () => {
     open.t.onTask(open.task())
     for (const more of [{ private: true }, { mark: 'question' }, { mark: 'ack' }, { waiting: 'Which repo?', waiting_on: 'owner' }]) assert.match((await open.call('reply', { ...reply, text: 'Fixed.', ...more })).text, /only the reply that answers/)
     assert.deepEqual([s.out, open.out], [[], []])
+    const pane = setup()
+    pane.t.onTask(pane.task())
+    await pane.call('reply', { ...reply, text: 'Fixed.' })
+    assert.deepEqual(pane.out, ['ghtag Fixed.'])
     const plain = setup()
     plain.t.onTask(plain.task())
     assert.match((await plain.call('reply', { channel: 'C1', thread_ts: '5.5', text: 'Done.' })).text, /^sent via/)
@@ -3352,9 +3356,9 @@ describe('link_issue: a thread and the issue it works on link to each other once
 
 describe('a place Kage carries on for the owner: only guarded replies go there, from the owner\'s account', () => {
   const at = { channel: 'C1', thread_ts: '5.5' }
-  const place = (hold?: string, live: () => boolean = () => true) => {
+  const place = (hold?: string, live: () => boolean = () => true, tag?: { open: boolean }) => {
     const checked: string[] = []
-    const s = setup({ issueLinks: { comment: async () => {}, isPublic: async () => true } as never, follow: { set: async () => ({ text: 'on' }), stop: () => ({ text: 'off' }), clear: async (_t, text) => { checked.push(text); return hold }, live } })
+    const s = setup({ ...tag && { tag }, issueLinks: { comment: async () => {}, isPublic: async () => true } as never, follow: { set: async () => ({ text: 'on' }), stop: () => ({ text: 'off' }), clear: async (_t, text) => { checked.push(text); return hold }, live } })
     const heard = (o: Partial<Task> = {}): Task => ({ ...s.task({ fromOwner: false }), content: 'Message from Gale: hi', origin: { channel: 'C1', ts: '' }, asOwner: 'thread', guest: 'UGUEST1', ...o })
     return { ...s, checked, heard }
   }
@@ -3365,6 +3369,13 @@ describe('a place Kage carries on for the owner: only guarded replies go there, 
     assert.deepEqual(s.checked, ['Friday works.'])
     assert.deepEqual(s.calls.filter(c => c.includes(' post ')), ['owner post C1 Friday works.\n_🥷 Kage_'])
     assert.equal(s.posts[0]!.thread_ts, '5.5')
+  })
+  test('a GitHub tag that waits neither holds a reply here nor lets one out to the issue', async () => {
+    const s = place(undefined, undefined, { open: true })
+    s.deliver(s.heard())
+    assert.match((await s.call('reply', { ...at, text: 'Friday works.', on_issue: true })).text, /not a GitHub tag/)
+    assert.equal((await s.call('reply', { ...at, text: 'Friday works.' })).isError, undefined)
+    assert.deepEqual(s.out, [])
   })
   test('in the open chat of a DM the reply starts no thread', async () => {
     const s = place()
