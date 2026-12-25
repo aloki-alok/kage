@@ -43,7 +43,7 @@ export function startWhatsApp(o: Options) {
   if (!HMAC) throw new Error('secrets.json waha has no WHATSAPP_HOOK_HMAC_KEY: the webhook would have no secret')
   const tagged: Chats['tagged'] = new Map()
   const ch: Chats = { o, url: wahaUrl(o.whatsapp.wahaUrl), model: o.whatsapp.model || DEFAULT_MODEL, room: emptyRoom(o.dir), hand: handOvers({ saved: o.saved, tell: o.notify, where: chat => chatWords({ tagged }, chat) }), words: ownerWords(), busy: new Map(), failureTold: new Map(), tagged, turns: chatTurns({ maxMs: ARM_MS, now: Date.now, answer: (chat, askedMeanwhile) => answer(ch, chat, askedMeanwhile) }) }
-  tellRestarted({ saved: o.saved, tell: o.notify }, Number(o.saved.load(CAUGHT_UP_TO) ?? 0))
+  tellRestarted({ saved: o.saved, tell: o.notify })
   mkdirSync(o.memory, { recursive: true, mode: 0o700 })
   const HOST = o.whatsapp.hookHost || '127.0.0.1'
   const PORT = o.whatsapp.hookPort || 3199

@@ -486,14 +486,14 @@ test('a restart ends a hand-over, and the owner is told once, by the name of the
   assert.deepEqual(chat(c.store).told, [])
 })
 
-test('a restart says nothing about a hand-over that was already over', async () => {
+test('a restart says nothing about a hand-over that was already over', async t => {
   const stopped = chat()
   await stopped.armed()
   await stopped.ownerSays('I am here')
   assert.deepEqual(chat(stopped.store).told, [])
-  const ended = chat()
+  const ended = chat(), now = Date.now()
   await ended.armed()
-  ended.store.set('whatsapp-heard-up-to', Date.now() + 61 * 60_000)
+  t.mock.method(Date, 'now', () => now + 61 * 60_000)
   assert.deepEqual(chat(ended.store).told, [])
 })
 

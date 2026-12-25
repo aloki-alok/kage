@@ -39,8 +39,8 @@ const savedMarks = (saved: Saved) => (chat: string, m?: Marks[string]) => {
   saved.save(HANDED_OVER, Object.keys(next).length ? next : undefined)
 }
 
-export function tellRestarted({ saved, tell }: Pick<Options, 'saved' | 'tell'>, lastUp: number) {
-  for (const m of Object.values(marksIn(saved))) if (m.until > lastUp) void tell(ownerLines.whatsappEnded(m.where, 'Kage restarted')).catch(() => false)
+export function tellRestarted({ saved, tell }: Pick<Options, 'saved' | 'tell'>) {
+  for (const m of Object.values(marksIn(saved))) if (m.until > Date.now()) void tell(ownerLines.whatsappEnded(m.where, 'Kage restarted')).catch(() => false)
   saved.save(HANDED_OVER, undefined)
 }
 
