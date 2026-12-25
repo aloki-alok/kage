@@ -4,7 +4,7 @@ import { log } from './log.ts'
 import { lowestSender, teammateOf, type Sender } from '../core/gate.ts'
 import { DREAM_KEY } from '../core/dream.ts'
 import { dreamNoteRefusal, toolRefusal } from './path-guards.ts'
-import { grantRefusal, shellGrant } from '../core/kagelets/kagelet.ts'
+import { canAlwaysAllow, grantRefusal, shellGrant } from '../core/kagelets/kagelet.ts'
 import { heldCommand } from '../core/held.ts'
 import { approvalPreview } from '../core/preview.ts'
 import { channelReadText, eventNeedsCard } from '../core/tripwire.ts'
@@ -59,7 +59,7 @@ export function preToolUse({ o }: Hub, key: string, s: Session): HookCallback {
     const path = toolRefusal(i.tool_name, i.tool_input ?? {}, neverAsks(s) ?? senderNow(o, s), { ...o, side: key.includes('#side-'), ...i.cwd && { cwd: i.cwd } }) ?? (key === DREAM_KEY && o.ownMemory ? dreamNoteRefusal(i.tool_name, i.tool_input ?? {}, o.ownMemory) : undefined), held = grant && grantRefusal(i.tool_name, grant, i.tool_input ?? {}, o.allowOf?.(key))
     const step = !!held && !path && i.tool_name === 'Bash' && shellGrant(grant!), command = { command: String(i.tool_input?.command ?? '') }
     const taken = step && !!o.deferred?.take(key, 'Bash', command, Date.now()), deniedAt = step && !taken ? o.deferred?.deniedAt(key, 'Bash', command, Date.now()) : undefined, wait = step && !taken && !deniedAt ? o.deferred?.waiting(key, 'Bash', command, Date.now()) : undefined
-    const review = step && !taken && !deniedAt && wait !== 'same' ? await o.reviewHeld?.(key, command.command) : undefined, released = taken || !!review?.release, card = step && !released && !deniedAt && !wait && o.deferred && s.turn.length ? await defer({ o }, key, s, 'Bash', `A kagelet's one-way step: ${heldCommand(command.command)}. Reply \`always\` to run it and let this exact command run with no ask from now on.`, command, review?.said) : undefined
+    const review = step && !taken && !deniedAt && wait !== 'same' ? await o.reviewHeld?.(key, command.command) : undefined, released = taken || !!review?.release, card = step && !released && !deniedAt && !wait && o.deferred && s.turn.length ? await defer({ o }, key, s, 'Bash', `A kagelet's one-way step: ${heldCommand(command.command)}.${canAlwaysAllow(command.command) ? ' Reply `always` to run it and let this exact command run with no ask from now on.' : ''}`, command, review?.said) : undefined
     const reason = released ? undefined : deniedAt ? `Held back: the owner said no to this exact step on ${new Date(deniedAt).toLocaleDateString('en-CA')}. Do not run it or ask again. Tell the thread you stopped.` : card?.interrupt || wait === 'same' ? `Held: ${heldCommand(command.command)} is a one-way step. The owner's card is posted, so it is not in your needs. Go on with the rest of the job; when they answer, a new task says so.` : held || path
     if (grant) o.onTool?.(key, i.tool_name, reason || undefined)
     if (!reason && toolUseID && i.tool_name === 'Bash' && senderNow(o, s) !== 'owner') o.steps?.started(key, toolUseID, command.command, soleTeammate(s.turn), i.tool_input?.run_in_background === true)

@@ -3,6 +3,7 @@ import { closeSync, existsSync, mkdirSync, openSync, readSync, statSync, writeFi
 import { join } from 'node:path'
 import type { AppCard, ChatCursor, ChatEntry, FileFacts } from '../core/app-contract.ts'
 import { chatEntries, maskSecrets } from '../core/chat.ts'
+import { canAlwaysAllow } from '../core/kagelets/kagelet.ts'
 import { approvalPreview, cardTitle } from '../core/preview.ts'
 import { heldCommand } from '../core/held.ts'
 import { appToken, linkToken, readToken } from './owner-key.ts'
@@ -138,7 +139,7 @@ export function cardList(o: Masking & { open: () => OpenCard[]; placeOf?: (key: 
     return open.map(({ input, ...c }) => {
       const kind = c.tool === 'Bash' ? heldCommand(String(input.command ?? '')) : undefined
       const place = o.placeOf?.(c.key)
-      return { ...c, preview: mask(approvalPreview(c.tool, input)), always: c.tool === 'Bash' && c.key.includes('#side-kagelet-'), title: mask(cardTitle(c.tool, input)), ...kind && { kind }, ...place && { place: mask(place) } }
+      return { ...c, preview: mask(approvalPreview(c.tool, input)), always: c.tool === 'Bash' && c.key.includes('#side-kagelet-') && canAlwaysAllow(String(input.command ?? '')), title: mask(cardTitle(c.tool, input)), ...kind && { kind }, ...place && { place: mask(place) } }
     })
   }
 }

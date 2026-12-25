@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import type { MenuEntry } from '../design/Menu.tsx';
 import { manage, manageVerbs, type ManageVerb } from '../hub-client/manage.ts';
 import { newTitle } from '../hub-client/titles.ts';
@@ -26,14 +26,7 @@ export function useManage() {
   const [renaming, setRenaming] = useState<string>();
   const [leaving, setLeaving] = useState<ReadonlySet<string>>(new Set());
   const { toasts, tell, dismiss } = useToasts();
-  const [confirmingDelete, setConfirmingDelete] = useState<string>();
   const [, setMarkTick] = useState(0);
-  useEffect(() => {
-    if (!confirmingDelete) return;
-    const timer = setTimeout(() => setConfirmingDelete(undefined), 6000);
-    return () => clearTimeout(timer);
-  }, [confirmingDelete]);
-
   const run = useCallback(async (row: SideRow, verb: ManageVerb, title?: string) => {
     const hide = verb === 'archive' || verb === 'delete';
     if (hide) {
@@ -63,15 +56,11 @@ export function useManage() {
     const offered = manageVerbs(row, archived), verbs = throughDoor ? phoneVerbs(offered) : offered;
     const unread: MenuEntry[] = row.kind === 'chat' && !archived ? [{ label: 'Mark as unread', onSelect: () => { writePref(`kage.seen.${row.key}`, '0'); setMarkTick(t => t + 1); } }] : [];
     return [...verbs.flatMap((verb): MenuEntry[] => {
-      if (verb === 'delete') {
-        const confirming = confirmingDelete === row.key;
-        const item: MenuEntry = { label: confirming ? 'Confirm delete for good' : LABEL.delete, onSelect: () => { if (confirming) { setConfirmingDelete(undefined); void run(row, verb); } else setConfirmingDelete(row.key); } };
-        return confirming ? [{ kind: 'separator' }, { kind: 'note', text: 'This deletes the chat for good. It cannot be undone.' }, item] : [{ kind: 'separator' }, item];
-      }
-      const item: MenuEntry = { label: LABEL[verb], onSelect: () => { setConfirmingDelete(undefined); return verb === 'rename' ? setRenaming(row.key) : void run(row, verb); }, ...(verb === 'rename' && { ask: { title: 'Rename chat', value: row.typed ?? row.title, onDone: (typed: string) => rename(row, typed) } }) };
+      if (verb === 'delete') return [{ kind: 'separator' }, { label: LABEL.delete, askFirst: { label: 'Confirm delete for good', warning: 'This deletes the chat for good. It cannot be undone.' }, onSelect: () => void run(row, verb) }];
+      const item: MenuEntry = { label: LABEL[verb], onSelect: () => verb === 'rename' ? setRenaming(row.key) : void run(row, verb), ...(verb === 'rename' && { ask: { title: 'Rename chat', value: row.typed ?? row.title, onDone: (typed: string) => rename(row, typed) } }) };
       return [item];
     }), ...unread];
-  }, [available, confirmingDelete, run, rename]);
+  }, [available, run, rename]);
 
   const menuFor = useCallback((row: SideRow, archived: boolean, key: string): MenuEntry[] => {
     const verbs = verbsFor(row, archived);

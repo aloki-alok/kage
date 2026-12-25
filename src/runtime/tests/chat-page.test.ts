@@ -146,10 +146,10 @@ test("the approval cards the app shows carry what the call would do, with the ow
   const owner = 'c3'.repeat(32), secrets = { slack: { bot: 'xyz-bot-secret-1' } }
   const command = `curl -H "x: ${secrets.slack.bot}" -d ${linkToken(owner, 'CTEST1:5.5')} ${readToken(owner)}`
   const kagelet = 'CTEST1:5.5#side-kagelet-dials'
-  const cards = cardList({ open: () => [{ id: 'abcde', key: 'CTEST1:5.5', tool: 'Bash', input: { command, description: 'Post the dials to the webhook' }, at: 7 }, { id: 'fghij', key: kagelet, tool: 'Bash', input: { command: 'ls' }, at: 8 }, { id: 'kmnop', key: kagelet, tool: 'Write', input: { file_path: 'a' }, at: 9 }, { id: 'pqrst', key: 'CTEST1:5.5', tool: 'Bash', input: { command: 'git push origin main --force', description: 'Push the fix' }, at: 10 }], ownerKey: owner, secrets, placeOf: () => '#ops' })
+  const cards = cardList({ open: () => [{ id: 'abcde', key: 'CTEST1:5.5', tool: 'Bash', input: { command, description: 'Post the dials to the webhook' }, at: 7 }, { id: 'fghij', key: kagelet, tool: 'Bash', input: { command: 'kubectl apply -f staging/web.yaml' }, at: 8 }, { id: 'kmnop', key: kagelet, tool: 'Write', input: { file_path: 'a' }, at: 9 }, { id: 'pqrst', key: 'CTEST1:5.5', tool: 'Bash', input: { command: 'git push origin main --force', description: 'Push the fix' }, at: 10 }], ownerKey: owner, secrets, placeOf: () => '#ops' })
   assert.deepEqual(cards(), [
     { id: 'abcde', key: 'CTEST1:5.5', tool: 'Bash', preview: 'curl -H "x: [secret]" -d [secret] [secret]', at: 7, always: false, title: 'Post the dials to the webhook', place: '#ops', kind: 'a web request that sends or changes' },
-    { id: 'fghij', key: kagelet, tool: 'Bash', preview: 'ls', at: 8, always: true, title: 'ls', place: '#ops' },
+    { id: 'fghij', key: kagelet, tool: 'Bash', preview: 'kubectl apply -f staging/web.yaml', at: 8, always: true, title: 'kubectl apply -f staging/web.yaml', place: '#ops', kind: 'a deploy' },
     { id: 'kmnop', key: kagelet, tool: 'Write', preview: 'a\n', at: 9, always: false, title: 'a', place: '#ops' },
     { id: 'pqrst', key: 'CTEST1:5.5', tool: 'Bash', preview: 'git push origin main --force', at: 10, always: false, title: 'Push the fix', place: '#ops', kind: 'a push to a protected branch' },
   ])
@@ -170,4 +170,10 @@ test('a page names every saved file it shows, so the app can size it before it l
     { kind: 'reply', at: 5, text: 'done' },
   ])
   assert.deepEqual(refs, ['C0TEST1_1.1/F0TEST1-a.png', 'C0TEST1_1.1/report.pdf', 'shots/s1.png'])
+})
+
+test('a card offers always only for a command that can be kept as a rule, so the button never does nothing', () => {
+  const always = (command: string) => cardList({ ownerKey: 'k', secrets: {}, open: () => [{ id: 'a', key: 'C1:1#side-kagelet-watch', tool: 'Bash', input: { command }, at: 1 }] })()[0]!.always
+  assert.equal(always('kubectl apply -f staging/web.yaml'), true)
+  for (const command of ['kubectl apply -f "a b.yaml"', 'kubectl apply -f staging/*.yaml', 'sudo reboot', 'git push --force origin main', 'kubectl apply -f a.yaml\nrm a']) assert.equal(always(command), false, command)
 })
