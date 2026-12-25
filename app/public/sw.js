@@ -55,3 +55,15 @@ self.addEventListener('fetch', event => {
 self.addEventListener('message', event => {
   if (event.data?.keep) event.waitUntil(Promise.all(event.data.keep.filter(isAsset).map(keep)).then(() => fetch('/')).then(keepPage));
 });
+
+async function showChat(chat) {
+  const [page] = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+  if (!page) return self.clients.openWindow('/');
+  await page.focus();
+  page.postMessage({ openChat: chat });
+}
+
+self.addEventListener('notificationclick', event => {
+  event.notification.close();
+  event.waitUntil(showChat(event.notification.data?.open));
+});

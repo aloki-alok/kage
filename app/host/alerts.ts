@@ -6,6 +6,13 @@ export type Banner = { title: string; body: string; sound: boolean; buttons: { i
 
 const testBanner = (name: string): Banner => ({ title: `Test from ${name}`, body: `${name} tells you like this when it needs you.`, sound: false, buttons: [], threadId: 'kage' });
 
+async function viaWorker({ title, body, threadId, sound, open }: Banner): Promise<boolean> {
+  const page = await navigator.serviceWorker.getRegistration();
+  if (!page?.active) return false;
+  await page.showNotification(title, { body, tag: threadId, silent: !sound, data: { open } });
+  return true;
+}
+
 async function send(banner: Banner): Promise<boolean> {
   try {
     const invoke = tauriInvoke();
@@ -14,6 +21,7 @@ async function send(banner: Banner): Promise<boolean> {
       return true;
     }
     if (notifyPermission() !== 'granted') return false;
+    if ('serviceWorker' in navigator && await viaWorker(banner)) return true;
     const alert = new Notification(banner.title, { body: banner.body, tag: banner.threadId, silent: !banner.sound });
     alert.onclick = () => {
       window.focus();
