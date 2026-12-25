@@ -22,6 +22,13 @@ const OVERLAP_MS = 5 * 60_000
 const OLDEST_MS = 6 * 86_400_000
 const PAGE = 100
 const PAGES = 20
+const API_MS = 5_000
+const UNTOLD = 'whatsapp-missed'
+const FAILING = 'whatsapp-catch-up-failing'
+const FAILS_BEFORE_SAYING = 3
+
+type Untold = { items: { id: string; sent: number; text: string }[]; more: boolean }
+type Failing = { times: number; said: boolean }
 
 const MAX_BODY = 1_000_000
 
@@ -57,7 +64,7 @@ export function wahaHandler(hmac: string, inbox: Inbox, run: (p: WahaPayload, so
   }
 }
 
-type Options = { ownerSpoke?: (at: number) => void; ownerAnswer?: (a: { code: string; behavior: 'allow' | 'deny' }) => void; dir: string; name: string; owner: string; waha: Record<string, string>; whatsapp: { wahaUrl?: string | null; model?: string | null; hookHost?: string | null; hookPort?: number }; memory: string; inbox: Inbox; saved: Saved; onTask: (t: WaTask) => void; notify: (text: string) => void }
+type Options = { ownerSpoke?: (at: number) => void; ownerAnswer?: (a: { code: string; behavior: 'allow' | 'deny' }) => void; dir: string; name: string; owner: string; waha: Record<string, string>; whatsapp: { wahaUrl?: string | null; model?: string | null; hookHost?: string | null; hookPort?: number }; memory: string; inbox: Inbox; saved: Saved; onTask: (t: WaTask) => void; notify: (text: string) => Promise<boolean> }
 type Chats = {
   o: Options; url: string; model: string; room: string
   armed: Map<string, Arming & { brief: string }>; busy: Map<string, boolean>
@@ -83,8 +90,23 @@ export function startWhatsApp(o: Options) {
 const run = (ch: Chats, p: WahaPayload, source?: string, replayed = false, caughtUp = false) =>
   onEvent(ch, p, replayed, source, caughtUp).then(() => { if (source) ch.o.inbox.handled(source) }, err => log('whatsapp event failed', err))
 
-const tellMissed = (ch: Chats, missed: WahaPayload[], more = false) => ch.o.notify(ownerLines.whatsappMissed(
-  missed.map(p => ({ hours: Math.round((Date.now() - waSentAt(p, Date.now())) / 3_600_000), text: oneLine(p.body ?? '').replace(new RegExp(`@${ch.o.name}[,:!?]?\\s*`, 'i'), '').slice(0, 100) })), more))
+const untold = (ch: Chats) => (ch.o.saved.load(UNTOLD) as Untold | undefined) ?? { items: [], more: false }
+
+function keepForNotice(ch: Chats, missed: WahaPayload[], more = false) {
+  const was = untold(ch)
+  const added = missed.filter(p => !was.items.some(i => i.id === p.id))
+    .map(p => ({ id: p.id ?? '', sent: waSentAt(p, Date.now()), text: oneLine(p.body ?? '').replace(new RegExp(`@${ch.o.name}[,:!?]?\\s*`, 'i'), '').slice(0, 100) }))
+  ch.o.saved.save(UNTOLD, { items: [...was.items, ...added], more: was.more || more })
+}
+
+async function tellMissed(ch: Chats) {
+  const { items, more } = untold(ch)
+  if (!items.length && !more) return
+  const text = ownerLines.whatsappMissed(items.toSorted((a, b) => a.sent - b.sent).map(i => ({ hours: Math.round((Date.now() - i.sent) / 3_600_000), text: i.text })), more)
+  if (!(await ch.o.notify(text))) return
+  const rest = untold(ch).items.filter(i => !items.some(told => told.id === i.id))
+  ch.o.saved.save(UNTOLD, rest.length ? { items: rest, more: false } : undefined)
+}
 
 async function sentByOwnerSince(ch: Chats, since: number) {
   const rows: WahaPayload[] = []
@@ -97,27 +119,44 @@ async function sentByOwnerSince(ch: Chats, since: number) {
 }
 
 async function catchUp(ch: Chats) {
+  try {
+    await readMissed(ch)
+    ch.o.saved.save(FAILING, undefined)
+  } catch (e) {
+    await countFailedRead(ch)
+    throw e
+  } finally { await tellMissed(ch) }
+}
+
+async function countFailedRead(ch: Chats) {
+  const was = (ch.o.saved.load(FAILING) as Failing | undefined) ?? { times: 0, said: false }
+  const times = was.times + 1
+  const said = was.said || times >= FAILS_BEFORE_SAYING && await ch.o.notify(ownerLines.whatsappReadBlocked())
+  ch.o.saved.save(FAILING, { times, said })
+}
+
+async function readMissed(ch: Chats) {
   const { o } = ch
   const mark = o.saved.load(CAUGHT_UP_TO), started = Date.now()
   if (typeof mark === 'number') {
     const from = mark - OVERLAP_MS, oldest = started - OLDEST_MS, since = Math.floor(Math.max(from, oldest) / 1000)
     const { rows, more } = await sentByOwnerSince(ch, since)
-    const missed: WahaPayload[] = []
     for (const p of rows.sort((a, b) => (a.timestamp ?? 0) - (b.timestamp ?? 0))) {
       if (!p.id || !((p.timestamp ?? 0) >= since) || decideWhatsApp(fromWaha(p), ch.armed, o.name, started).kind !== 'owner-task') continue
-      const source = `wa:${p.id}`, old = waTooOld(p, started)
-      if (!o.inbox.take(source, 'whatsapp', old ? null : JSON.stringify(p))) continue
-      if (old) missed.push(p)
-      else await run(ch, p, source, true, true)
+      const source = `wa:${p.id}`
+      if (o.inbox.has(source)) continue
+      if (waTooOld(p, started)) {
+        keepForNotice(ch, [p])
+        o.inbox.take(source, 'whatsapp', null)
+      } else if (o.inbox.take(source, 'whatsapp', JSON.stringify(p))) await run(ch, p, source, true, true)
     }
-    const unread = more || from < oldest
-    if (missed.length || unread) tellMissed(ch, missed, unread)
+    if (more || from < oldest) keepForNotice(ch, [], true)
   }
   o.saved.save(CAUGHT_UP_TO, started)
 }
 
 async function api(ch: Chats, path: string, init?: RequestInit) {
-  const r = await fetch(ch.url + path, { ...init, headers: { 'X-Api-Key': ch.o.waha.WAHA_API_KEY!, 'Content-Type': 'application/json' } })
+  const r = await fetch(ch.url + path, { signal: AbortSignal.timeout(API_MS), ...init, headers: { 'X-Api-Key': ch.o.waha.WAHA_API_KEY!, 'Content-Type': 'application/json' } })
   if (!r.ok) throw new Error(`WAHA ${path} ${r.status}`)
   return r.json() as Promise<any>
 }
@@ -169,7 +208,7 @@ async function onEvent(ch: Chats, p: WahaPayload, replayed: boolean, source?: st
     const me = await api(ch, '/api/sessions/default/me').then(r => r as { id?: string; lid?: string } | null, () => null)
     const a = ownerAnswer(m, [me?.id, me?.lid].filter((x): x is string => !!x))
     if (a) {
-      if (late) tellMissed(ch, [p])
+      if (late) keepForNotice(ch, [p])
       else if (!replayed) o.ownerAnswer(a)
       return
     }
@@ -178,7 +217,7 @@ async function onEvent(ch: Chats, p: WahaPayload, replayed: boolean, source?: st
   if (action.kind === 'ignore') return
   log('whatsapp', action.kind, logRef(m.chat))
   if (action.kind === 'disarm') { armed.delete(action.chat); return }
-  if (late) { if (action.kind === 'owner-task') tellMissed(ch, [p]); return }
+  if (late) { if (action.kind === 'owner-task') keepForNotice(ch, [p]); return }
   if (action.kind === 'stand-in') { void standIn(ch, action.chat); return }
   if (!replayed && action.arm) armed.set(action.chat, { until: Date.now() + ARM_MS, replies: 0, brief: action.text })
   const place = `WhatsApp chat ${logRef(action.chat)}`
@@ -219,7 +258,7 @@ export async function wahaSeen(url: string, key: string, ms = 5_000): Promise<Br
 
 const DOWN = 'whatsapp-bridge-down'
 export function bridgeClock(o: { on: boolean; minutes?: number; look: () => Promise<BridgeSeen>; at: { url: string; qr: string }; state: { load(name: string): unknown; save(name: string, value: unknown): void }; notify: (text: string) => Promise<boolean>; heard?: () => Promise<void> }): Job[] {
-  if (!o.on) { for (const name of [DOWN, CAUGHT_UP_TO]) o.state.save(name, undefined); return [] }
+  if (!o.on) { for (const name of [DOWN, CAUGHT_UP_TO, FAILING]) o.state.save(name, undefined); return [] }
   if (o.state.load(DOWN) === true) log('whatsapp bridge down, as it was before the hub started')
   let starting = false
   return [{ name: 'whatsapp bridge', every: (o.minutes || 5) * 60_000, run: async () => {

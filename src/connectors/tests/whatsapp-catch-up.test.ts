@@ -16,13 +16,16 @@ let port = 43100 + Math.floor(Math.random() * 1500)
 const row = (id: string, ago: number, o: Record<string, unknown> = {}) =>
   ({ id, timestamp: Math.floor((Date.now() - ago) / 1000), from: FRIEND, fromMe: true, source: 'app', body: `@kage job ${id}`, ...o })
 
-async function wa(o: { rows?: object[]; markAgo?: number; fail?: boolean } = {}) {
-  const store = openStore(':memory:')
+async function wa(o: { rows?: object[]; markAgo?: number; fail?: boolean; store?: ReturnType<typeof openStore>; hang?: string; takeThrows?: string } = {}) {
+  const store = o.store ?? openStore(':memory:')
   if (o.markAgo !== undefined) store.save(MARK, Date.now() - o.markAgo)
   const reads: URL[] = [], tasks: { content: string; source?: string }[] = [], told: string[] = [], spoke: number[] = [], answers: unknown[] = []
-  const world = { rows: o.rows ?? [], fail: o.fail ?? false }
-  mock.method(globalThis, 'fetch', async (url: string) => {
+  const world = { rows: o.rows ?? [], fail: o.fail ?? false, slackUp: true }
+  const chatReads: string[] = []
+  mock.method(globalThis, 'fetch', async (url: string, init?: RequestInit) => {
     const at = new URL(url)
+    if (at.pathname.startsWith('/api/default/chats/') && !at.pathname.includes('/all/')) chatReads.push(at.pathname)
+    if (o.hang && at.pathname.includes(o.hang)) return new Promise<Response>((_, fail) => init?.signal?.addEventListener('abort', () => fail(init.signal!.reason)))
     if (at.pathname === '/api/default/chats/all/messages') {
       reads.push(at)
       if (world.fail) return new Response('no', { status: 500 })
@@ -37,8 +40,8 @@ async function wa(o: { rows?: object[]; markAgo?: number; fail?: boolean } = {})
     dir, name: 'kage', owner: 'Ryu', memory: join(dir, 'memory'),
     waha: { WHATSAPP_HOOK_HMAC_KEY: 'test-hmac', WAHA_API_KEY: 'test-key' },
     whatsapp: { wahaUrl: 'http://waha.test.invalid', hookPort },
-    inbox: { take: (s, c, p) => store.take(s, c, p, Date.now()), handled: s => store.handled(s), has: s => store.has(s) }, saved: store,
-    onTask: t => void tasks.push(t), notify: t => void told.push(t),
+    inbox: { take: (s, c, p) => { if (s === o.takeThrows) throw new Error('crashed'); return store.take(s, c, p, Date.now()) }, handled: s => store.handled(s), has: s => store.has(s) }, saved: store,
+    onTask: t => void tasks.push(t), notify: async t => { if (world.slackUp) told.push(t); return world.slackUp },
     ownerSpoke: at => void spoke.push(at), ownerAnswer: a => void answers.push(a),
   })
   after(() => w.close())
@@ -51,7 +54,7 @@ async function wa(o: { rows?: object[]; markAgo?: number; fail?: boolean } = {})
     }
     await new Promise(ok => setTimeout(ok, 50))
   }
-  return { w, store, world, reads, tasks, told, spoke, answers, hook }
+  return { w, store, world, reads, chatReads, tasks, told, spoke, answers, hook }
 }
 
 test('the first look only remembers where to read from', async () => {
@@ -122,6 +125,7 @@ test('what Kage would not have acted on is neither run nor listed', async () => 
 test('a late webhook for an old tag is listed, not run', async () => {
   const s = await wa()
   await s.hook(row('g1', 7 * HOUR))
+  await s.w.catchUp()
   assert.equal(s.tasks.length, 0)
   assert.match(s.told[0]!, /did not act on 1 message of yours.*\n• 7 h ago: job g1/)
 })
@@ -132,6 +136,7 @@ test('a late webhook tells the profile when the owner really wrote, and answers 
   await s.hook(p)
   assert.deepEqual(s.answers, [])
   assert.deepEqual(s.spoke, [p.timestamp * 1000])
+  await s.w.catchUp()
   assert.equal(s.told.length, 1)
 })
 
@@ -163,4 +168,86 @@ test('the read goes on past one page', async () => {
   const s = await wa({ markAgo: 30 * MIN, rows: [...Array.from({ length: 100 }, (_, i) => row(`k${i}`, MIN, { body: 'plain' })), row('kz', 10 * MIN)] })
   await s.w.catchUp()
   assert.deepEqual(s.tasks.map(t => t.source), ['wa:kz'])
+})
+
+test('a backlog of late webhooks makes one notice, at the next check', async () => {
+  const s = await wa()
+  for (const id of ['l1', 'l2', 'l3']) await s.hook(row(id, 7 * HOUR))
+  assert.deepEqual(s.told, [])
+  await s.w.catchUp()
+  await s.w.catchUp()
+  assert.equal(s.told.length, 1)
+  assert.match(s.told[0]!, /did not act on 3 messages/)
+})
+
+test('a late tag heard just before the hub stopped is still listed after it starts again', async () => {
+  const first = await wa()
+  await first.hook(row('m1', 7 * HOUR))
+  const second = await wa({ store: first.store })
+  await second.w.catchUp()
+  assert.match(second.told[0]!, /job m1/)
+})
+
+test('a notice Slack refused is sent at the next check, from a webhook or from the read', async () => {
+  const s = await wa({ rows: [row('n1', 7 * HOUR)], markAgo: 8 * HOUR })
+  await s.hook(row('n2', 6 * HOUR))
+  s.world.slackUp = false
+  await s.w.catchUp()
+  s.world.slackUp = true
+  await s.w.catchUp()
+  await s.w.catchUp()
+  assert.equal(s.told.length, 1)
+  assert.match(s.told[0]!, /job n2[\s\S]*job n1|job n1[\s\S]*job n2/)
+})
+
+test('a crash while a fresh tag runs does not lose the old ones', async () => {
+  const s = await wa({ rows: [row('o1', 7 * HOUR), row('o2', 10 * MIN)], markAgo: 8 * HOUR, takeThrows: 'wa:o2' })
+  await assert.rejects(s.w.catchUp(), /crashed/)
+  assert.match(s.told[0]!, /job o1/)
+})
+
+test('a WAHA that answers nothing does not hold the bridge check', { timeout: 3_000 }, async () => {
+  const real = AbortSignal.timeout.bind(AbortSignal)
+  mock.method(AbortSignal, 'timeout', () => real(20))
+  const s = await wa({ markAgo: 30 * MIN, hang: '/chats/all/' })
+  await assert.rejects(s.w.catchUp(), { name: 'TimeoutError' })
+  mock.restoreAll()
+})
+
+test('a read that keeps failing is said once, and again only after it worked', async () => {
+  const s = await wa({ markAgo: 30 * MIN, fail: true })
+  const fails = async (times: number) => { for (let i = 0; i < times; i++) await assert.rejects(s.w.catchUp(), /500/) }
+  await fails(2)
+  assert.deepEqual(s.told, [])
+  await fails(2)
+  assert.equal(s.told.length, 1)
+  assert.match(s.told[0]!, /could not read WhatsApp/)
+  s.world.fail = false
+  await s.w.catchUp()
+  s.world.fail = true
+  await fails(3)
+  assert.equal(s.told.length, 2)
+})
+
+test("only the owner's requests are listed when late", async () => {
+  const s = await wa()
+  await s.hook(row('p0', MIN))
+  await s.hook(row('p1', 7 * HOUR, { fromMe: false }))
+  await s.hook(row('p2', 7 * HOUR, { body: 'see you then' }))
+  await s.w.catchUp()
+  assert.deepEqual(s.told, [])
+})
+
+test('a late tag never arms the stand-in', async () => {
+  const s = await wa({ hang: '/chats/' })
+  await s.hook(row('q1', 7 * HOUR))
+  await s.hook(row('q2', MIN, { fromMe: false, body: 'hello?' }))
+  assert.deepEqual(s.chatReads, [])
+})
+
+test('more of your messages than the read covers says there may be more', async () => {
+  const s = await wa({ markAgo: 30 * MIN, rows: Array.from({ length: 2100 }, (_, i) => row(`r${i}`, MIN, { body: 'plain' })) })
+  await s.w.catchUp()
+  assert.equal(s.reads.length, 20)
+  assert.match(s.told[0]!, /could not read everything/)
 })

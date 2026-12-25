@@ -59,6 +59,7 @@ const cases: [string, string][] = [
   [L.catchUpBlocked('tags of me', 'missing_scope'), 'I could not look for tags of me sent while I was not connected: Slack said missing_scope. Fix it with `kage slack upgrade` or `kage slack save`. I will not say this again until it has worked.'],
   [L.whatsappMissed([{ hours: 7, text: 'book it' }], false), 'WhatsApp reached me late, so I did not act on 1 message of yours. Send it again if still wanted.\n• 7 h ago: book it'],
   [L.whatsappMissed(Array.from({ length: 21 }, () => ({ hours: 2, text: 'a' })), true), `WhatsApp reached me late, so I did not act on 21 messages of yours. Send them again if still wanted.\n${'• 2 h ago: a\n'.repeat(20)}• and 1 more\nThere may be more that I could not read.`],
+  [L.whatsappReadBlocked(), 'I could not read WhatsApp for tags the webhook may have missed, several checks in a row. Run `docker logs kage-waha` to see why. I will not say this again until it has worked.'],
   [L.whatsappMissed([], true), 'I was not connected to WhatsApp and could not read everything you sent.'],
   [L.smsOverCap(30), 'More than 30 texts came in this hour, so I am storing them without answering until the hour is up. Each one counts in its campaign report.'],
   [L.smsAuthFailed('20003'), "The SMS provider refused Kage's credentials (code 20003), so I paused the campaigns that were sending. Fix the keys in secrets.json, then resume each campaign."],
