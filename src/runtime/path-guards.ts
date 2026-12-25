@@ -173,7 +173,7 @@ type Place = Own & { filesDir: string; home?: string; cwd?: string }
 
 const segments = (p: string) => p.toLowerCase().split('/').filter(Boolean)
 const asRule = (glob: string) => new RegExp(`^${glob.replace(/[.+^$()|\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.').replace(/\{([^}]*)\}/g, (_, any: string) => `(?:${any.replaceAll(',', '|')})`)}$`)
-const fits = (glob: string, name: string) => { if (!WILD.test(glob)) return glob === name; if (name.startsWith('.') && /^[*?]/.test(glob)) return false; try { return asRule(glob).test(name) } catch { return true } }
+const fits = (glob: string, name: string) => { if (!WILD.test(glob)) return glob === name; if (name.startsWith('.') && /^[*?]/.test(glob)) return false; try { return asRule(glob).test(name) } catch { return false } }
 
 function inside(path: string, root: string, home: string): string[] | undefined {
   const asked = segments(path), at = segments(root), from = segments(home).length
@@ -199,14 +199,19 @@ function isPrivate(full: string, home: string, o: Place, writes: boolean): boole
   return chats ? othersChat(chats, o) : full.toLowerCase() === join(home, '.claude').toLowerCase()
 }
 
-const wordsIn = (command: string) => [...new Set(command.replace(WITH_KEY, '$1').split(/[\s'"=:;&|<>()@`]+|,(?![^{}\s]*\})/).map(w => w.replace(/^-\w(?=\/)/, '')))].filter(Boolean)
+function namesPath(word: string, cwd: string): boolean {
+  if (!word || word.startsWith('/') || KEY_INSIDE.test(word)) return !!word
+  if (word.startsWith('.*')) return /^\.\*\/(id|\*)/.test(word)
+  return word.includes('/') || word.startsWith('*') || existsSync(resolve(cwd, word))
+}
+const wordsIn = (command: string) => [...new Set(command.replace(WITH_KEY, '$1').split(/[\s'"=:;&|<>()@`]+|,(?![^{}\s]*\})/).map(w => w.replace(/^-\w(?=\/)/, '')))]
 
 export function privateReadRefusal(tool: string, input: Record<string, unknown>, sender: string | undefined, o: Place): string | undefined {
   if (sender === 'owner' || !CONFIG_TOOLS.has(tool)) return undefined
   const home = o.home ?? process.env.HOME ?? '', base = realish(home), cwd = o.cwd ?? home, writes = CONFIG_WRITES.has(tool)
   const text = (v: unknown) => typeof v === 'string' ? v.replace(/(?<![\w./~])~(?=\/|$)|(?<=\s-\w)~(?=\/)/g, home).replace(/\$\{?HOME\}?/g, home) : ''
   const at = text(input.file_path ?? input.notebook_path ?? input.path), searches = READ_TOOLS.has(tool) && tool !== 'Read'
-  const asked = tool === 'Bash' ? wordsIn(text(input.command)) : [at || (searches ? cwd : ''), ...tool === 'Glob' ? [resolve(cwd, at, text(input.pattern))] : []].filter(Boolean)
+  const asked = tool === 'Bash' ? wordsIn(text(input.command)).filter(w => namesPath(w, cwd)) : [at || (searches ? cwd : ''), ...tool === 'Glob' ? [resolve(cwd, at, text(input.pattern))] : []].filter(Boolean)
   const upward = (p: string) => !p.startsWith('/') && p.includes('/') && KEY_INSIDE.test(p) && !NO_SECRET.test(p)
   const above = (p: string) => searches && realish(resolve(cwd, p)).toLowerCase() === join(base, '.config').toLowerCase()
   const hit = asked.find(p => upward(p) || above(p) || isPrivate(realish(resolve(cwd, p)), base, o, writes)) ?? [input.pattern].map(text).find(p => tool === 'Glob' && KEY_INSIDE.test(p))
