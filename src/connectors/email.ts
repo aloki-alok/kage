@@ -1,4 +1,4 @@
-import { DeleteMessageCommand, ReceiveMessageCommand, SQSClient } from '@aws-sdk/client-sqs'
+import { DeleteMessageCommand, ReceiveMessageCommand, SQSClient, type Message } from '@aws-sdk/client-sqs'
 import { GetObjectCommand, S3Client } from '@aws-sdk/client-s3'
 import { SendEmailCommand, SESv2Client } from '@aws-sdk/client-sesv2'
 import { dkimVerify } from 'mailauth/lib/dkim/verify.js'
@@ -102,9 +102,25 @@ async function readMail(s3: S3Client, n: any): Promise<InboundMail> {
   }
 }
 
-async function handle(box: Mailbox, body: string) {
+type Notice = { notificationType?: string }
+const MAIL_TRIES = 50
+async function settle(box: Mailbox, m: Message) {
+  if (await settled(box, m)) await box.sqs.send(new DeleteMessageCommand({ QueueUrl: box.o.mail.queue!, ReceiptHandle: m.ReceiptHandle }))
+}
+
+async function settled(box: Mailbox, m: Message): Promise<boolean> {
+  let notice: Notice
+  try { notice = JSON.parse(m.Body ?? '{}') as Notice } catch (e) { log('mail handling failed, and it can never be read', e); return true }
+  try { await handle(box, notice) } catch (e) {
+    const last = Number(m.Attributes?.ApproximateReceiveCount ?? 1) >= MAIL_TRIES
+    log(last ? 'mail handling failed for the last time, so the mail is dropped' : 'mail handling failed, and the queue sends it again', e)
+    return last
+  }
+  return true
+}
+
+async function handle(box: Mailbox, n: Notice) {
   const { o, threads } = box
-  const n = JSON.parse(body)
   if (n.notificationType !== 'Received') return
   const mail = await readMail(box.s3, n)
   const source = `mail:${mail.messageId}`
@@ -123,11 +139,8 @@ async function poll(box: Mailbox) {
   const queue = box.o.mail.queue
   for (;;) {
     try {
-      const res = await box.sqs.send(new ReceiveMessageCommand({ QueueUrl: queue, WaitTimeSeconds: 20, MaxNumberOfMessages: 5 }))
-      for (const m of res.Messages ?? []) {
-        await handle(box, m.Body ?? '{}').catch(e => log('mail handling failed', e))
-        await box.sqs.send(new DeleteMessageCommand({ QueueUrl: queue, ReceiptHandle: m.ReceiptHandle }))
-      }
+      const res = await box.sqs.send(new ReceiveMessageCommand({ QueueUrl: queue, WaitTimeSeconds: 20, MessageSystemAttributeNames: ['ApproximateReceiveCount'], MaxNumberOfMessages: 5 }))
+      for (const m of res.Messages ?? []) await settle(box, m)
     } catch (e) {
       log('mail poll failed', e)
       await new Promise(r => setTimeout(r, 30_000))
