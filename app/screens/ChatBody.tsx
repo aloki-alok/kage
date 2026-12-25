@@ -175,11 +175,11 @@ function useEarlierOnScroll(state: ChatState & { earlier: () => void }) {
   return { top, load };
 }
 
-type BodyProps = { state: ChatState & { earlier: () => void }; items: ChatItem[]; working: boolean; pending?: { text: string; held?: true; sending?: true }; who?: string; open?: string | undefined; onOpen: (key: string | undefined) => void; onContinue?: (detail: string) => void; before?: ReactNode; after: ReactNode[]; names: Names; quiet?: ReactNode; waiting?: number; seenAt?: number; seenKey?: string; seenFloor?: number; runLabel?: string | undefined; mark?: Mark | undefined };
+type BodyProps = { state: ChatState & { earlier: () => void }; items: ChatItem[]; working: boolean; pending?: { text: string; held?: true; sending?: true } | undefined; queued?: readonly { text: string }[]; who?: string; open?: string | undefined; onOpen: (key: string | undefined) => void; onContinue?: (detail: string) => void; before?: ReactNode; after: ReactNode[]; names: Names; quiet?: ReactNode; waiting?: number; seenAt?: number; seenKey?: string; seenFloor?: number; runLabel?: string | undefined; mark?: Mark | undefined };
 
-export function Body({ state, items, working, pending, open, onOpen, onContinue, before, after, names, quiet, waiting = 0, seenAt = 0, seenKey, seenFloor = 0, runLabel, who = 'Kage', mark }: BodyProps) {
+export function Body({ state, items, working, pending, queued = [], open, onOpen, onContinue, before, after, names, quiet, waiting = 0, seenAt = 0, seenKey, seenFloor = 0, runLabel, who = 'Kage', mark }: BodyProps) {
   const busy = Boolean(state.log) && thinking(items, working, pending && !pending.sending ? { held: pending.held === true } : undefined);
-  const { end, away, jump, atEnd } = useStickToEnd(items.length + (pending ? 1 : 0) + after.length + (busy ? 1 : 0), pending);
+  const { end, away, jump, atEnd } = useStickToEnd(items.length + (pending ? 1 : 0) + queued.length + after.length + (busy ? 1 : 0), pending);
   const earlier = useEarlierOnScroll(state);
   const marked = useShowMark(mark, atEnd);
   const days = dayDividers(items);
@@ -220,7 +220,8 @@ export function Body({ state, items, working, pending, open, onOpen, onContinue,
       })}
       {quiet}
       {after}
-      {pending && <div className={styles.pending}><Bubble>{emojify(pending.text)}{(pending.sending || working) && <span className={styles.pendingTag}>{pending.sending ? ' · sending' : ' · waiting to send'}</span>}</Bubble></div>}
+      {queued.map((sent, i) => <div key={`queued-${i}`} className={styles.pending}><Bubble>{emojify(sent.text)}<span className={styles.pendingTag}>{' · waiting to send'}</span></Bubble></div>)}
+      {pending && <div className={styles.pending}><Bubble>{emojify(pending.text)}{(pending.sending || working || queued.length > 0) && <span className={styles.pendingTag}>{pending.sending ? ' · sending' : ' · waiting to send'}</span>}</Bubble></div>}
       {busy && <KageTurn><StepsLine summary="Thinking" state="live" steps={[]} /></KageTurn>}
       {pending?.held && <p className={styles.held}>Waiting. This chat is open in your terminal, so Kage reads this when you close it there.</p>}
       <div ref={end} className={styles.end} data-follows-end />

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createOutbox, stillPending } from '../outbox.ts';
+import { createOutbox, stillPending, stillWaiting } from '../outbox.ts';
 import type { UploadRead } from '../../hub-client/upload.ts';
 
 const photo = () => new File(['pixels'], 'photo.jpg', { type: 'image/jpeg' });
@@ -241,3 +241,34 @@ test('the same words are a new message once the box was cleared, or ten minutes 
   await say(); t.mock.timers.tick(9 * 60_000); await say(); t.mock.timers.tick(9 * 60_000); await say();
   assert.deepEqual(ids.map(id => ids.indexOf(id)), [0, 1, 2, 2, 4]);
 });
+
+async function sentAll(box: ReturnType<typeof setup>['box'], ...texts: string[]) {
+  for (const text of texts) { box.write('a', text); await box.send('a', context) }
+  return (...since: string[]) => stillWaiting(box.of('a'), { session: 's1', texts: ['old one', 'old two', ...since] }).map(m => m.text)
+}
+
+test('messages sent one after another while Kage is busy all stay on screen, in order, each until the chat shows it', async () => {
+  const { box } = setup()
+  const seen = await sentAll(box, 'first', 'second')
+  assert.deepEqual(seen(), ['first', 'second'])
+  assert.deepEqual(seen('first'), ['second'])
+  box.write('a', 'third')
+  await box.send('a', { asked: 3, session: 's1' })
+  assert.deepEqual(seen('first'), ['second', 'third'])
+  assert.deepEqual(seen('first', 'second'), ['third'])
+  assert.deepEqual(seen('first', 'second', 'third'), [])
+})
+
+test('messages the chat shows as one leave together, and a short word inside another message is not taken for it', async () => {
+  const seen = await sentAll(setup().box, 'first', 'second', 'ok')
+  assert.deepEqual(seen('first\nsecond'), ['ok'])
+  assert.deepEqual(seen('first\nsecond', 'ok'), [])
+  assert.deepEqual(seen('look here'), ['second', 'ok'])
+})
+
+test('a send that fails takes only its own message off the screen', async () => {
+  const { box } = setup({ replies: [{ ok: true }, { ok: true }, { ok: false, why: 'Not running.' }] })
+  const seen = await sentAll(box, 'first', 'second', 'third')
+  assert.deepEqual(seen(), ['first', 'second'])
+  assert.equal(box.of('a').draft, 'third')
+})

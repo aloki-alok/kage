@@ -3,9 +3,9 @@ import { addFiles, emptyHeld, lockFiles, markSaved, markUpload, removeFile, type
 import type { ActResult } from '../hub-client/chat.ts';
 import type { UploadRead } from '../hub-client/upload.ts';
 
-export type Pending = { text: string; session?: string | undefined; askedAt: number; held?: true; sending?: true };
+export type Pending = { text: string; session?: string | undefined; askedAt: number; behind?: number; held?: true; sending?: true };
 type Lost = { id: string; at: number; words: string };
-export type Outgoing = { draft: string; held: Held; problem?: string | undefined; unreached?: true | undefined; failed?: true | undefined; pending?: Pending | undefined; lost?: Lost | undefined };
+export type Outgoing = { draft: string; held: Held; problem?: string | undefined; unreached?: true | undefined; failed?: true | undefined; pending?: Pending | undefined; earlier?: readonly Pending[] | undefined; lost?: Lost | undefined };
 type Context = { asked: number; session: string | undefined };
 export type Seen = { session: string | undefined; asked: number };
 export type Started = { key: string; held?: true };
@@ -20,6 +20,16 @@ type Ways = {
 export function stillPending(sent: Pending | undefined, { session, asked }: Seen): Pending | undefined {
   if (!sent || asked > sent.askedAt) return undefined;
   return !sent.session || sent.session === session ? sent : undefined;
+}
+
+const holdsLine = (whole: string, line: string) => `\n${whole}\n`.includes(`\n${line}\n`);
+
+export function stillWaiting({ pending, earlier = [] }: Pick<Outgoing, 'pending' | 'earlier'>, { session, texts }: { session: string | undefined; texts: readonly string[] }): Pending[] {
+  return [...earlier, pending].flatMap(sent => {
+    const here = stillPending(sent, { session, asked: texts.length });
+    const since = here ? texts.slice(here.askedAt - (here.behind ?? 0)) : [];
+    return here && !since.some(text => holdsLine(text, here.text)) ? [here] : [];
+  });
 }
 
 const lostIn = (key: string) => `${key} lost`;
@@ -90,27 +100,28 @@ export function createOutbox({ most, upload, act, ...disk }: Ways) {
   }
 
   async function send(key: string, { asked, session }: Context, readyMade?: string): Promise<Started | undefined> {
-    const { draft: raw, held, pending: earlier } = of(key), own = readyMade === undefined, text = (readyMade ?? raw).trim();
+    const { draft: raw, held } = of(key), before = [...of(key).earlier ?? [], of(key).pending].flatMap(sent => stillPending(sent, { session, asked }) ?? []), own = readyMade === undefined, text = (readyMade ?? raw).trim();
     const files = own ? held.files.length : 0;
     if (held.sending || (!text && !files)) return undefined;
-    const words = files ? undefined : { text, session, askedAt: asked };
-    change(key, { held: lockFiles(held, true), problem: undefined, unreached: undefined, failed: undefined, ...(words && { pending: { ...words, sending: true }, ...(own && { draft: '' }) }) });
+    const place = { session, askedAt: asked + before.length, ...(before.length && { behind: before.length }) };
+    const words = files ? undefined : { text, ...place };
+    change(key, { held: lockFiles(held, true), problem: undefined, unreached: undefined, failed: undefined, ...(words && { pending: { ...words, sending: true }, earlier: before, ...(own && { draft: '' }) }) });
     const refs = own ? await uploadAll(key) : [];
     if (!refs) return undefined;
-    const sending = JSON.stringify([text, refs]), before = of(key).lost, now = Date.now();
-    const same = before?.words === sending && now - before.at < SAME_MESSAGE_MS ? before : { id: newId(), at: now, words: sending };
+    const sending = JSON.stringify([text, refs]), last = of(key).lost, now = Date.now();
+    const same = last?.words === sending && now - last.at < SAME_MESSAGE_MS ? last : { id: newId(), at: now, words: sending };
     const r = await act(isSlackThreadKey(key) ? 'discuss' : 'tell', { key, text, sendId: same.id, ...(refs.length && { refs }) });
     setLost(key, !r.ok && r.unreached ? same : undefined);
     if (!r.ok) {
       hold(key, now => lockFiles(now, false));
-      change(key, { problem: r.why, unreached: r.unreached, failed: true, ...(words && { pending: earlier }) });
+      change(key, { problem: r.why, unreached: r.unreached, failed: true, ...(words && { pending: before.at(-1), earlier: before.slice(0, -1) }) });
       if (words) giveBack(key, readyMade ?? raw);
       return undefined;
     }
     if (own && of(key).draft === (words ? '' : raw)) write(key, '');
     const started = r.key && r.key !== key ? { key: r.key, ...(r.held && { held: r.held }) } : undefined;
-    const taken = !started && text ? { text, session, askedAt: asked, ...(r.held && { held: r.held }) } : undefined;
-    change(key, { held: own ? emptyHeld : lockFiles(of(key).held, false), pending: taken });
+    const taken = !started && text ? { text, ...place, ...(r.held && { held: r.held }) } : undefined;
+    change(key, { held: own ? emptyHeld : lockFiles(of(key).held, false), pending: taken, earlier: taken ? before : undefined });
     return started;
   }
 

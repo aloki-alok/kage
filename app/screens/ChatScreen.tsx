@@ -10,7 +10,7 @@ import type { Manage } from './useManage.ts';
 import { MAIN_CHAT, isSlackThreadKey, type AppCard, type ChatEntry } from '../../src/core/app-contract.ts';
 import { act, chatItems, type Note } from '../hub-client/chat.ts';
 import { outbox } from './app-outbox.ts';
-import { stillPending } from './outbox.ts';
+import { stillWaiting } from './outbox.ts';
 import { chatKeyOf, nothingListed, type SideRow, type Sidebar } from '../hub-client/sidebar.ts';
 import { Body, PROBLEMS, TroubleNotes } from './ChatBody.tsx';
 import { Waits } from './WaitCards.tsx';
@@ -58,7 +58,7 @@ function heading(row: SideRow, name: string): { title: string; sub?: string } {
 type Props = { list?: { asked: boolean; show: (on: boolean) => void }; onStarted: () => void; side: SideParts; manage: Manage; row: SideRow; sidebar: Sidebar; asks: readonly SideRow[]; cards: AppCard[]; notes: Note[]; names: Record<string, string>; onOpen: (row: SideRow & { opening?: true }) => void; onConnectors?: () => void; runnerFix?: string; hubOffline?: string; talkBar?: ReactNode; onTalk?: ((key: string, title: string) => void) | undefined; name: string; mark: string; claude?: Claude | undefined; onAdvance?: (row: SideRow) => void; onLeft?: (() => void) | undefined };
 
 function useTell(key: string, asked: number, session: string | undefined, onOpen: Props['onOpen']) {
-  const { draft, held, problem, pending } = useSyncExternalStore(outbox.watch, () => outbox.of(key));
+  const out = useSyncExternalStore(outbox.watch, () => outbox.of(key)), { draft, held, problem } = out;
   const here = useRef<string | undefined>(undefined);
   useEffect(() => {
     here.current = key;
@@ -70,7 +70,7 @@ function useTell(key: string, asked: number, session: string | undefined, onOpen
   }
   const stop = () => void act('end', { key, cut: true }).then(r => outbox.setProblem(key, r.ok ? undefined : r.why));
   const attach = { ...held, add: (files: File[]) => outbox.addFiles(key, files), remove: (index: number) => outbox.removeFile(key, index) };
-  return { draft, write: (text: string) => outbox.write(key, text), sending: held.sending, problem, pending, tell, stop, attach };
+  return { draft, write: (text: string) => outbox.write(key, text), sending: held.sending, problem, out, tell, stop, attach };
 }
 
 function useSeen(key: string) {
@@ -118,13 +118,13 @@ export function ChatScreen({ list, side, manage, row, sidebar, asks, cards, note
   const items = chatItems(entries, working, key === MAIN_CHAT ? notes : []);
   const found = useJump(key, state, items);
   const asked = entries.filter(e => e.kind === 'asked').length;
-  const { draft, write, sending, problem: sendProblem, pending: sentPending, tell, stop, attach } = useTell(key, asked, state.log?.session, onOpen);
+  const { draft, write, sending, problem: sendProblem, out, tell, stop, attach } = useTell(key, asked, state.log?.session, onOpen);
   const seenAt = useSeen(key);
   const [openWork, toggleWork] = useOpenWork(key);
   const phone = usePhone();
   const [detailsOpen, setDetailsOpen] = useState(false);
   useEffect(() => setDetailsOpen(false), [key]);
-  const pending = stillPending(sentPending, { session: state.log?.session, asked });
+  const sent = stillWaiting(out, { session: state.log?.session, texts: entries.flatMap(e => e.kind === 'asked' ? [e.text] : []) }), pending = sent.at(-1);
   useStopKeys(working, stop);
   const waits = useWaits({ sidebar, asks, cards, row, chat: key, pendingSent: Boolean(pending && !pending.sending), onAdvance, phone: side.phone !== undefined });
   const fill = (text: string) => { write(draft.trim() ? `${draft.trimEnd()}\n${text}` : text); requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('[data-composer]')?.focus()); };
@@ -162,7 +162,7 @@ export function ChatScreen({ list, side, manage, row, sidebar, asks, cards, note
         <Composer onTalk={onTalk && (() => onTalk(key, heading(row, name).title))} value={draft} onChange={write} onSend={() => void tell()} onStop={stop} attach={attach} working={working} busy={sending} hint={!offline && isSlackThreadKey(key) ? 'Only you see this chat. Enter sends.' : undefined} placeholder={waits.questions.length && !pending ? `Answer ${name}` : row.kind === 'main' ? `Message ${name}` : isSlackThreadKey(key) ? `Reply privately to ${name}` : `Reply to ${name}`} offline={offline} focusOn={key} offer={offered} />
       </>}
     >
-      <Body state={state} mark={found.mark} items={items} working={working} pending={pending} open={openWork} onOpen={toggleWork} before={trouble} onContinue={detail => fill(detail ? `Please continue. The last step failed: ${detail}` : 'Please continue from where you stopped.')} after={[waitsNode, ...(phone && row.kind === 'main' ? [<AwaySummary key="away" sidebar={sidebar} seen={readSeen} onSelect={onOpen} />] : [])]} names={id => names[id]} waiting={waits.mine.length} seenAt={seenAt} seenKey={key} seenFloor={row.at ?? 0} runLabel={runLabel} who={name} quiet={quietLine({ loaded: Boolean(state.log), items: items.length, cards: waits.stack, sending: sending || Boolean(pending), text: quiet })} />
+      <Body state={state} mark={found.mark} items={items} working={working} pending={pending} queued={sent.slice(0, -1)} open={openWork} onOpen={toggleWork} before={trouble} onContinue={detail => fill(detail ? `Please continue. The last step failed: ${detail}` : 'Please continue from where you stopped.')} after={[waitsNode, ...(phone && row.kind === 'main' ? [<AwaySummary key="away" sidebar={sidebar} seen={readSeen} onSelect={onOpen} />] : [])]} names={id => names[id]} waiting={waits.mine.length} seenAt={seenAt} seenKey={key} seenFloor={row.at ?? 0} runLabel={runLabel} who={name} quiet={quietLine({ loaded: Boolean(state.log), items: items.length, cards: waits.stack, sending: sending || Boolean(pending), text: quiet })} />
       <Sheet open={detailsOpen} onOpenChange={setDetailsOpen} title={title} description={detailsTitle(row)}><DetailsBody row={{ ...row, key }} entries={entries} whole={state.log ? state.log.from === 0 : undefined} cards={cards} sidebar={sidebar} needs={asks} onOpen={to => { setDetailsOpen(false); onOpen(to); }} /></Sheet>
     </Shell>
   );
