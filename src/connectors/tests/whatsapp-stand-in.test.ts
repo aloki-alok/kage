@@ -38,10 +38,11 @@ function chat(store = new Map<string, unknown>()) {
   const dir = join(root, `w${++n}`), sent: string[] = [], told: string[] = [], tasks: { content: string; source?: string }[] = []
   mkdirSync(dir)
   process.env.KAGE_TEST_WORLD = dir
-  const world: { historyFails: boolean; sendFails: boolean; name?: string; telling?: () => Promise<boolean>; missed?: object[] } = { historyFails: false, sendFails: false }
+  const world: { historyFails: boolean; sendFails: boolean; name?: string; telling?: () => Promise<boolean>; reading?: () => Promise<void>; missed?: object[] } = { historyFails: false, sendFails: false }
   mock.method(globalThis, 'fetch', async (url: string, init?: RequestInit) => {
     const path = new URL(url).pathname
     if (path === '/api/default/chats/all/messages') return Response.json(world.missed ?? [])
+    if (path.endsWith('/messages')) await world.reading?.()
     if (path.endsWith('/messages')) return world.historyFails ? new Response('no', { status: 500 }) : Response.json([{ fromMe: false, body: 'are we on for friday' }])
     if (path === '/api/default/chats/overview' && world.name) return Response.json([{ id: '15550000003@c.us', name: 'Wrong chat' }, { id: new URL(url).searchParams.get('ids'), name: world.name }])
     if (path === '/api/sendText') {
@@ -496,6 +497,31 @@ test('two quick messages get one answer, also when the second comes while the fi
     await pause()
     assert.deepEqual(c.sent, ['stand-in here'], step)
   }
+})
+
+test('a friend who never pauses still gets answers, and each time an answer is written counts for the limit', async () => {
+  const c = chat()
+  await c.armed()
+  c.world.reading = () => c.friendSays('and another thing')
+  await c.friendSays('hey')
+  await until(() => c.sent.length > 4, 'the stand-in answered')
+  await until(() => c.told.length > 0, 'the limit was told')
+  await pause()
+  assert.equal(c.asked('guard').split('stand-in here').length - 1, 10)
+  assert.equal(c.sent.length, 10)
+  assert.equal(c.told.length, 1)
+  assert.match(c.told[0]!, /I stopped answering in .*30 answers/)
+})
+
+test('an answer that no longer waits for the friend to pause still does not go out over the owner', async () => {
+  const c = chat()
+  await c.armed()
+  let reads = 0
+  c.world.reading = async () => { if (++reads < 3) await c.friendSays('and another thing'); else await c.ownerSays('I am here') }
+  await c.friendSays('hey')
+  await until(() => reads === 3, 'the third answer was on its way')
+  await pause()
+  assert.deepEqual([c.sent, c.told], [[], []])
 })
 
 test('an empty answer is told to the owner once', async () => {

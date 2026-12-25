@@ -31,6 +31,7 @@ type WaAction =
   | { kind: 'stand-in'; chat: string }
 
 export const MAX_STAND_IN_REPLIES = 30
+export const MAX_REDRAWS = 2
 export const oneToOne = (chat: string) => /@(c\.us|s\.whatsapp\.net|lid)$/.test(chat)
 export const mayWriteIn = (chat: string) => oneToOne(chat) || chat.endsWith('@g.us')
 

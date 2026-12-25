@@ -1,5 +1,5 @@
 import { ownerLines } from '../core/messages.ts'
-import { ARM_MS, type Arming, type WaChatSaid } from '../core/whatsapp.ts'
+import { ARM_MS, MAX_STAND_IN_REPLIES, type Arming, type WaChatSaid } from '../core/whatsapp.ts'
 import { log, logRef } from '../runtime/log.ts'
 import type { Saved } from '../runtime/store.ts'
 
@@ -52,7 +52,8 @@ export function handOvers({ saved, tell, where }: Options) {
   const closeAsks = (chat: string) => { for (const a of asksOf(chat)) a.mayHandOver = false }
 
   return {
-    armed, live, endAndTell,
+    armed, live,
+    endAtLimit: (chat: string) => endAndTell(chat, `I wrote ${MAX_STAND_IN_REPLIES} answers, which is my limit`),
     beganBy: (chat: string, at: number) => (live(chat)?.until ?? Infinity) - ARM_MS <= at,
     told: (chat: string) => asksOf(chat).map(a => a.ask).join('. Then they added: '),
     takeBack(chat: string) { closeAsks(chat); end(chat) },
