@@ -18,8 +18,8 @@ const WORDS_KEPT = 80
 const WORD_LONGEST = 40
 
 function wordList(old: string, more: string): string {
-  const words = `${old}, ${more}`.split(/[,\n]/).map(w => w.trim()).filter(w => w && w.length <= WORD_LONGEST)
-  return words.filter((w, i) => words.findIndex(x => x.toLowerCase() === w.toLowerCase()) === i).slice(-WORDS_KEPT).join(', ')
+  const words = `${old}, ${more}`.split(/[,\n\r\u2028\u2029]/).map(w => w.replace(/[\p{Cc}<>[\]]/gu, ' ').trim()).filter(w => w && w.length <= WORD_LONGEST)
+  return words.filter((w, i) => words.findLastIndex(x => x.toLowerCase() === w.toLowerCase()) === i).slice(-WORDS_KEPT).join(', ')
 }
 
 function addWords(p: Profile, more: string, source: Source, at: number): Profile {

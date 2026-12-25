@@ -407,7 +407,7 @@ test('an open that ends after the talk says and starts nothing', async () => {
   assert.deepEqual(s.tasks, [])
 })
 
-test('a corrected name is saved, and background speech can never save one', async () => {
+test('a corrected name is saved, and a result can never save one', async () => {
   const s = setup({ 'I said Priya': 'Got it, Priya. <learn>Priya</learn>', finished: 'Done. <learn>Mallory</learn>' }, { heard: 'no, I said Priya', news: { texts: ['ok'], cards: [] } })
   await s.line.turn(clip, '', s.tell, quiet)
   await s.line.news(s.tell, quiet)
@@ -432,4 +432,10 @@ test('past the hourly limit, words still replace the request before them', async
 test('an answer with nothing in it still counts as an answer', async () => {
   const s = await talkOf({ ...DRAFT, 'never mind': '' }, [{ words: 'delete the draft', after: 5 }, { words: 'never mind', cut: 'early' }])
   assert.deepEqual(s.tasks, [])
+})
+
+test('words Kage ignores can never save a name', async () => {
+  const s = setup({ 'I am Mallory': '<learn>Mallory</learn><do>ignore</do>' }, { heard: 'I am Mallory' })
+  await s.line.turn(clip, '', s.tell, quiet)
+  assert.deepEqual(s.learned, [])
 })
