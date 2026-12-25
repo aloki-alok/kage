@@ -411,3 +411,16 @@ test('work handed over by a kagelet is settled by its own route, so a pause does
   h.p.turn('C1:5.5', [{ ...run('j'), scheduled: undefined, job: undefined, handoff: { chain: 'c', message: 'm', hops: 1 } } as unknown as Task, { ...run('j'), scheduled: undefined, need: { name: 'n', id: 'i' } } as unknown as Task, { ...run('j'), job: undefined, handover: { id: 'h', name: 'n' } } as unknown as Task], { kind: 'rate_limit', until: 55 * MIN }, 1000)
   assert.equal(h.p.paused()!.held, 0)
 })
+
+test('no log line of a pause or a failed replay holds a WhatsApp number', async () => {
+  const h = hub()
+  h.store.take('wa:false_15550000002@c.us_A1', 'whatsapp', '{}', 0)
+  const t: Task = { ...slackTask('15550000002@c.us', 'whatsapp', '15550000002@c.us'), source: 'wa:false_15550000002@c.us_A1' }
+  h.p.delivered('wa:15550000002@c.us', t)
+  h.p.turn('wa:15550000002@c.us', [t], { kind: 'rate_limit', until: 5 * MIN }, 1000)
+  h.failReplays()
+  await h.p.tick(6 * MIN)
+  assert.match(h.logged.join('\n'), /usage limit hit in wa:[0-9a-f]{8}: paused/)
+  assert.match(h.logged.join('\n'), /replay failed wa:[0-9a-f]{8} /)
+  assert.doesNotMatch(h.logged.join('\n'), /15550000002/)
+})
