@@ -307,6 +307,7 @@ async function deliverTask(k: Slack, m: SlackMessage, t: TaskTrigger, pickedUp?:
     origin: { channel: m.channel, ts: m.ts, ...(m.thread_ts && m.thread_ts !== m.ts && { thread: m.thread_ts }) },
     ...(agent && { agent: { app: agent.app, ...(agent.tag && { tag: agent.tag }), ...(agent.person && { person: agent.person }) } }),
     ...(trusted && { trusted: person }),
+    ...(!agent && m.user && { from: m.user }),
     ...(since && session && { deltaOf: session.id }),
     ...(markKey && { threadMark: markKey }),
     ...(spoken && { asOwner: spoken }),

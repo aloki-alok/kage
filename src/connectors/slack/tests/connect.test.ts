@@ -573,6 +573,11 @@ describe("a listed agent's post runs with its person's trust, never the owner's 
     }
   }
 
+  test("a task carries Slack's sender id only when that person typed it, so an agent's post never asks as them", async () => {
+    assert.equal((await agentTask([], 'UMATE0002')).from, 'UMATE0002')
+    assert.equal((await agentTask(['A0AGENT02:UMATE0002'], 'UMATE0002', 'A0AGENT02')).from, undefined)
+  })
+
   test("a teammate's agent gets that teammate's trust", async () => {
     const t = await agentTask(['A0AGENT02:UMATE0002'], 'UMATE0002', 'A0AGENT02')
     assert.equal(senderOf(t), 'teammate')

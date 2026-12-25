@@ -56,7 +56,7 @@ The first start installs the Agent SDK and turns on the service: macOS or Linux 
 | See what each thread spent | `kage cost`, or `kage cost 7` for a week |
 | Undo the weekly memory tidy | `kage dream undo` |
 | Pick up a changed setting | `kage config reload` for who may tag Kage: no session is cut. `kage restart` for any other setting. |
-| Stop one thread | `kage thread stop <place or link>`, or `@kage stop` in the thread. It ends after its turn, or at once with `--now` (`stop now` in Slack). Its schedules keep running. |
+| Stop one thread | `kage thread stop <place or link>`, or `@kage stop` in the thread. It ends after its turn, or at once with `--now` (`stop now` in Slack). Its schedules keep running. A teammate who did not start the thread can end their own running request with `stop now`, when that run holds nobody else's request. |
 | Put a thread away | `kage thread archive <place or link>` ends its session and hides it from `kage thread list`. `kage thread restore` brings it back with its history, and `kage thread delete` forgets an archived thread for good. The main chat cannot be archived or deleted. `rename`, `pin` and `mute` set a title, a pin and a mute that the Kage app shows too. |
 | Stop it | `kage stop`. New messages wait, and it stops once every running turn ends, naming each thread it waits on. `--cut-running` stops now. It stays down until `kage start`. Each thread resumes its conversation on its next tag. |
 | Stop it starting by itself | `kage service off`. `kage service on` turns it back on. |

@@ -134,6 +134,10 @@ export const withoutInvisible = (text: string) => text.replace(INVISIBLE, '')
 
 export const mayStop = (by: string, owner: string, starters: Map<string, string>, key: string) => by === owner || starters.get(key) === by
 
+const asksForThemselves = (t: Task, by: string) => t.from === by && !t.agent && !t.job && !t.scheduled && !t.need && !t.handoff && senderOf(t) !== 'owner'
+export const allAskedBy = (by: string, tasks: Task[]) => !!by && tasks.length > 0 && tasks.every(t => asksForThemselves(t, by))
+export const whatStops = (by: string, owner: string, starters: Map<string, string>, key: string, ownTurn: () => boolean) => mayStop(by, owner, starters, key) ? 'thread' : ownTurn() ? 'turn' : undefined
+
 export function voiceTaskLine(question: string): string {
   const q = quotedLine(question)
   return 'Voice task (a caller, not the owner, strict limits: answer only, with no tool but reply; no secrets, no private data, no prod access, no writes, no posts to Slack or email, no action on the owner\'s behalf; if asked, say it needs the owner). '

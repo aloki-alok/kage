@@ -9,6 +9,7 @@ export type Task = {
   content: string
   fromOwner: boolean
   said?: string
+  from?: string
   meta: { channel: string; thread_ts: string; place: string; permalink: string }
   origin: { channel: string; ts: string; thread?: string }
   source?: string

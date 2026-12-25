@@ -124,7 +124,7 @@ test('a turn the safety check stopped is marked seen with no line of its own, an
 const HALF_HOUR = 30 * 60_000
 const KEY = 'C0TEST1:5.000'
 const SAM = 'Teammate task (U0TEST1, Sam, not the owner): merge it'
-const theirs = (ts: string, o: Partial<Task> = {}, channel?: string) => task(ts, { content: SAM, ...o }, channel)
+const theirs = (ts: string, o: Partial<Task> = {}, channel?: string) => task(ts, { content: SAM, from: 'U0TEST1', ...o }, channel)
 
 test('a quiet turn for a teammate who may stop it says how, once per thread, and the owner is told', () => {
   const h = hub('', [`U0TEST1 ${KEY}`])
@@ -154,7 +154,13 @@ test('another agent is never told how to stop a turn, even when its person may',
 
 test('one asker who may not stop it is enough to leave stop now out', () => {
   const h = hub('', [`U0TEST1 ${KEY}`])
-  h.ends.quiet([theirs('6.000'), task('7.000', { content: 'Teammate task (U0TEST2, Kim, not the owner): x' })], HALF_HOUR, KEY)
+  h.ends.quiet([theirs('6.000'), task('7.000', { from: 'U0TEST2', content: 'Teammate task (U0TEST2, Kim, not the owner): x' })], HALF_HOUR, KEY)
+  assert.doesNotMatch(h.noted[0]!, /stop now/)
+})
+
+test('who asked comes from the sender id, never from the words of the request', () => {
+  const h = hub('', [`U0TEST1 ${KEY}`])
+  h.ends.quiet([task('6.000', { from: 'U0TEST2', content: SAM })], HALF_HOUR, KEY)
   assert.doesNotMatch(h.noted[0]!, /stop now/)
 })
 
