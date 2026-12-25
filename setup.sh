@@ -160,7 +160,14 @@ kage_name() { NAME="$(cfg_get name)"; NAME="${NAME:-kage}"; }
 running() { kage_name; ./service.sh running 2>/dev/null; }
 LOG="$(dirname "$ENV_FILE")/hub.log"
 
+packages_here() { [[ -e node_modules/zod ]]; }
+install_packages() {
+  [ ! -L node_modules ] || rm node_modules
+  npm ci --no-audit --no-fund --loglevel=error || die "Installing failed. Run npm ci in $PWD, then kage start."
+}
+
 cmd_start() {
+  packages_here || { quietly "Putting my packages back."; install_packages; }
   kage_name
   if ./service.sh installed; then ./service.sh start
   else ./service.sh on || return 1; fi
@@ -190,7 +197,7 @@ cmd_update() {
   git fetch -q --force origin main --tags
   [[ "$(git rev-list --count "$ref..HEAD")" == 0 ]] || die "This checkout has commits that are not on $ref, so it was left as it is."
   old="$(git rev-parse --short HEAD)"
-  [[ "$(git rev-parse HEAD)" != "$(git rev-parse "$ref^{commit}")" ]] || { says "I'm already on the newest version."; return; }
+  [[ "$(git rev-parse HEAD)" != "$(git rev-parse "$ref^{commit}")" ]] || { packages_here || { quietly "Putting my packages back."; install_packages; }; says "I'm already on the newest version."; return; }
   local packages="" up=""
   git diff --quiet HEAD "$ref" -- package-lock.json || packages=1
   running && up=1
@@ -202,8 +209,7 @@ cmd_update() {
   [[ -n $up ]] && return
   if [[ -n $packages ]]; then
     quietly "Installing what the new version needs."
-    [ ! -L node_modules ] || rm node_modules
-    npm ci --no-audit --no-fund --loglevel=error || die "Installing failed. Run npm ci in $PWD, then kage start."
+    install_packages
   fi
   echo; next "I'm not running. Start me:" "kage start"
 }
@@ -377,6 +383,11 @@ cmd_claude_login() {
 [[ "${1:-}" == --version ]] && { cmd_version; exit 0; }
 for a in "$@"; do [[ $a == -h || $a == --help ]] && { [[ $1 == "$a" || $1 == help ]] && cmd_help || help_for "$@"; exit 0; }; done
 
+
+case "${1:-}" in
+  start|update|stop|check|link|service) ;;
+  *) packages_here || die "My packages are missing, so an install was cut off. Run kage update to put them back." ;;
+esac
 
 case "${1:-}" in
   "") if has_settings; then node src/cli/home-screen.ts "$(running && echo up || echo down)"; else node src/cli/setup-flow.ts; fi ;;

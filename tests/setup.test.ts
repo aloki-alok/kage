@@ -320,3 +320,18 @@ test('a config file with a mistake is named by config get and by doctor, not rea
   assert.notEqual(r.code, 0)
   assert.match(r.out, /config\.json.*not valid JSON/)
 })
+
+test('after an install that was cut off, a command says what to run, and kage update and kage start put the packages back', async () => {
+  const w = world()
+  rmSync(join(w.dir, 'node_modules'))
+  mkdirSync(join(w.dir, 'node_modules'))
+  exe(join(w.root, 'bin', 'npm'), `#!/bin/sh\nrmdir node_modules && ln -s "${join(REPO, 'node_modules')}" node_modules\n`)
+  writeFileSync(join(w.conf, 'config.json'), '{ "version": 1 }')
+  const broken = await w.run(['config', 'list'], '')
+  assert.notEqual(broken.code, 0)
+  assert.match(broken.out, /kage update/)
+  assert.doesNotMatch(broken.out, /ERR_MODULE|Cannot find package/)
+  const started = await w.run(['start'], '')
+  assert.equal(started.code, 0, started.out)
+  assert.ok(existsSync(join(w.dir, 'node_modules', 'zod')))
+})
