@@ -29,7 +29,7 @@ The chat that asked then gets one message. It holds the report, what the kagelet
 
 Kage checks a specialist's draft before the chat gets it. A specialist is a kagelet with a `takes:` line. One call to `kagelets.reviewModel` (default `haiku`) reads its job, its notes, the handed work and the draft: its summary, needs and output. It looks for internal names, teammates, other customers, ticket numbers, file paths, and prices, dates or promises that nothing states.
 
-A flagged draft still comes back to the chat. You get one line in private that names what looks internal, when the result goes back. Kage reads the same line, and is told not to put it in the chat, because other people may read it there. A draft with a key or secret gets that line without a model call. If the call fails or takes more than 30 seconds, the line says that nobody checked the draft. A clean draft has no line.
+A flagged draft still comes back to the chat. You get one private message that names what looks internal, as soon as the check ends, even while that chat is busy. It stays due until it is sent, so a restart can repeat it but not lose it. Kage reads the same line, and is told not to put it in the chat, because other people may read it there. A draft with a key or secret gets that line without a model call. If the call fails or takes more than 30 seconds, the line says that nobody checked the draft. A clean draft has no line.
 
 The check is a warning, not a guarantee. A model can miss an item. It reads only the result that comes back to a chat, not what the kagelet posts in its own thread.
 

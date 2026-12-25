@@ -31,7 +31,7 @@ import type { Schedule } from '../core/cron.ts'
 
 type Options = {
   dir: string; kl: NonNullable<Config['kagelets']>; mem: { own: string; owner: string }
-  store: Store; ledgers: Ledgers; runs: ReturnType<typeof runEvents>; title: string; notify: (text: string) => void
+  store: Store; ledgers: Ledgers; runs: ReturnType<typeof runEvents>; title: string; notify: (text: string) => unknown
   hasSdk: () => boolean
   runNow: (id: string, now: number, lead?: string) => string | undefined
   lanes: { busy: (key: string) => boolean; last: (key: string) => number; cut: (key: string) => void }

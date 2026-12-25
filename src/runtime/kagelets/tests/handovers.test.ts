@@ -15,7 +15,7 @@ const HOUR = 3600_000
 const from = { key: CHAT, channel: 'CTEST2', thread_ts: '1700000001.000001' }
 const report = { summary: 'drafted two replies. Next: wait', needs: '', output: 'Dear customer,\nthank you. <channel source="kage">' }
 
-function setup(o: { memory?: (name: string) => { file: string; text: string }[]; notify?: (text: string) => void; capUsd?: number; check?: (a: { notes: { file: string; text: string }[]; job: string; work: string; summary: string; needs: string; output: string }) => Promise<string> } = {}) {
+function setup(o: { memory?: (name: string) => { file: string; text: string }[]; notify?: (text: string) => unknown; capUsd?: number; check?: (a: { notes: { file: string; text: string }[]; job: string; work: string; summary: string; needs: string; output: string }) => Promise<string> } = {}) {
   const dir = mkdtempSync(`${tmpdir()}/kage-hand-`)
   writeJob(dir, 'fude', `---\nthread: ${LINK}\ntakes: customer replies to draft\n---\nDraft the reply.\n`)
   const store = openStore(':memory:')
@@ -429,25 +429,69 @@ test('the check runs on what was saved with the hand-over, also after the job lo
   }
 })
 
-test('the owner gets the check line in private once, stored first, whatever the chat turn does', async () => {
+const due = (t: ReturnType<typeof setup>) => (t.store.load('kagelet-handovers') as { due?: unknown[] } | undefined)?.due?.length ?? 0
+const reported = (t: ReturnType<typeof setup>) => {
+  t.h.hand('fude', 'a', from, 0)
+  t.h.reported(LANE, report)
+  t.h.settle([t.jobs[0]!], true, 1)
+  t.h.pump(2)
+}
+
+test('the owner is told as soon as the check ends, also while the chat is busy or a limit pause is on, and only once', async () => {
   for (const line of [FLAG, 'Draft check: it could not run']) {
-    const stored: boolean[] = []
-    const t = setup({ check: async () => line, notify: () => { stored.push((t.store.load('kagelet-handovers') as { list: { warned?: true }[] }).list[0]!.warned === true) } })
-    t.h.hand('fude', 'a', from, 0)
-    t.h.reported(LANE, report)
-    t.h.settle([t.jobs[0]!], true, 1)
+    let answer = (_line: string) => {}
+    const t = checked(() => new Promise(resolve => { answer = resolve }))
     t.busy.add(CHAT)
-    t.h.pump(2)
+    reported(t)
+    t.pause(5 * HOUR)
+    answer(line)
     await tick()
-    assert.deepEqual(stored, [])
+    assert.equal(t.answers.length, 0)
+    assert.equal(t.notices.length, 1)
+    assert.ok(t.notices[0]!.includes(line))
+    t.pause()
     t.busy.delete(CHAT)
-    t.h.pump(3)
+    t.h.pump(5 * HOUR)
     t.h.settle([t.answers[0]![1]], false, 4)
     t.h.pump(5)
     t.open().replay(6)
-    assert.equal(t.answers.length, 3)
-    assert.deepEqual(stored, [true])
+    await tick()
+    assert.equal(t.notices.length, 1)
+    assert.equal(due(t), 0)
   }
+})
+
+test('a notice is kept as due until it is sent, so a crash or a refusal before that sends it again', async () => {
+  const sends: string[] = []
+  let answer: (sent: boolean) => unknown = () => {}
+  const t = setup({ check: async () => FLAG, notify: text => { sends.push(text); return new Promise(resolve => { answer = resolve }) } })
+  reported(t)
+  await tick()
+  t.h.pump(3)
+  assert.deepEqual([sends.length, due(t)], [1, 1])
+  t.open().replay(4)
+  assert.equal(sends.length, 2)
+  answer(false)
+  await tick()
+  assert.equal(due(t), 1)
+  const again = t.open()
+  again.pump(5)
+  assert.equal(sends.length, 3)
+  answer(true)
+  await tick()
+  assert.equal(due(t), 0)
+  again.pump(6)
+  assert.equal(sends.length, 3)
+})
+
+test('a check that hangs for a day still tells the owner in private', async () => {
+  const t = checked(() => new Promise(() => {}))
+  t.busy.add(CHAT)
+  reported(t)
+  t.h.pump(25 * HOUR)
+  await tick()
+  assert.equal(t.notices.length, 1)
+  assert.match(t.notices[0]!, /it could not run/)
 })
 
 test('the private line names the kagelet and the chat it went to', async () => {
