@@ -1076,7 +1076,7 @@ describe('Kage sessions on the Agent SDK', () => {
     await tick()
     assert.deepEqual(t.results, [['C1:5.5', 1.25, false]])
   })
-  test('a kagelet that takes handed work starts without the owner\'s instructions, Kage\'s memory and the git details; other threads keep them', async () => {
+  test('a kagelet that takes handed work starts without the owner\'s instructions, Kage\'s memory, the git details and the folder path; other threads keep them', async () => {
     const TAKES = 'C1:5.5#side-kagelet-replies', CLOCK = 'C1:5.5#side-kagelet-news'
     const startsWithout = async (key: string) => {
       const t = setup({ grants: { [TAKES]: [], [CLOCK]: [] }, ownFactsOnly: [TAKES] })
@@ -1084,11 +1084,11 @@ describe('Kage sessions on the Agent SDK', () => {
       await tick()
       const env = t.sdk.runs[0]!.options.env
       t.s.runner.stop(key)
-      return ['CLAUDE_MDS', 'AUTO_MEMORY', 'GIT_INSTRUCTIONS'].map(x => env[`CLAUDE_CODE_DISABLE_${x}`])
+      return ['CLAUDE_MDS', 'AUTO_MEMORY', 'GIT_INSTRUCTIONS', 'ENVIRONMENT_INFO'].map(x => env[`CLAUDE_CODE_DISABLE_${x}`])
     }
-    assert.deepEqual(await startsWithout(TAKES), ['1', '1', '1'])
-    assert.deepEqual(await startsWithout(CLOCK), Array(3).fill(undefined))
-    assert.deepEqual(await startsWithout('C1:5.5'), Array(3).fill(undefined))
+    assert.deepEqual(await startsWithout(TAKES), ['1', '1', '1', '1'])
+    assert.deepEqual(await startsWithout(CLOCK), Array(4).fill(undefined))
+    assert.deepEqual(await startsWithout('C1:5.5'), Array(4).fill(undefined))
   })
   test('a kagelet that takes handed work loads no settings file, and still gets the MCP servers its grant names, also with lean sessions off', async () => {
     const TAKES = 'C1:5.5#side-kagelet-replies', CLOCK = 'C1:5.5#side-kagelet-news', grant = ['mcp__linear__list_issues']
