@@ -24,6 +24,8 @@ export const SIGNED_OUT = said.signedOut;
 export const HUB_DOWN = `Kage is not running on ${there('this Mac')}. Your chats are saved.`;
 export const NOT_RUNNING = said.notRunning;
 export const wentWrong = said.wrong;
+export const NO_ANSWER = 'Kage was too slow to answer, so this may already have gone through. Look before you try again.';
+export const unanswered = (status: number, body: unknown) => status === 504 && (body as { code?: unknown } | null)?.code === 'no-answer';
 
 const SIGN_IN = 'open Settings, then Kage, and press Sign in to Claude';
 

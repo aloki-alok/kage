@@ -68,6 +68,14 @@ test('the owner key reads one chat from a cursor, and the answer carries its ent
   assert.deepEqual(h.asked, [['slack:C1:5.5', { after: 7 }], ['slack:C1:5.5', undefined], ['slack:C1:5.5', { before: 3 }]])
 })
 
+test('older messages of a chat that moved to a new session are read from the session they are in', async t => {
+  const h = hub(t)
+  await h.ask({ type: 'chat', ownerKey: KEY, key: 'slack:C1:5.5', tail: 'old-1' })
+  await h.ask({ type: 'chat', ownerKey: KEY, key: 'slack:C1:5.5', before: 900, session: 'old-1' })
+  await h.ask({ type: 'chat', ownerKey: KEY, key: 'slack:C1:5.5', tail: 7 })
+  assert.deepEqual(h.asked, [['slack:C1:5.5', { tail: 'old-1' }], ['slack:C1:5.5', { before: 900, session: 'old-1' }], ['slack:C1:5.5', undefined]])
+})
+
 test("an owner thread's read token cannot read a chat, since a transcript holds every thread's private words", async t => {
   const h = hub(t)
   assert.match((await h.ask({ type: 'chat', readToken: readToken(KEY), key: 'slack:C1:5.5' }))?.refused ?? '', /owner key/)

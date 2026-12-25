@@ -16,13 +16,13 @@ const RUNS_MORE = /\s-(?:delete|exec|ok|fprint|-pre|-compress-program)/
 const onlyLists = (command: string) => !RUNS_MORE.test(command) && command.replace(/ 2>\/dev\/null/g, '').split('|').every(part => LISTS.test(part))
 const PHONE_FILE = /^phones\.[\w.]*$/
 const SIGNING_FILE = /^screen(?:\/signing|\/?$)/ 
-export function configRefusal(tool: string, input: Record<string, unknown>, sender: string | undefined, envFile: string, home = process.env.HOME ?? ''): string | undefined {
+export function configRefusal(tool: string, input: Record<string, unknown>, sender: string | undefined, envFile: string, home = process.env.HOME ?? '', cwd = home): string | undefined {
   if (!CONFIG_TOOLS.has(tool)) return
   const dir = dirname(envFile)
   const forms = [...new Set([dir, realish(dir), dir.startsWith(`${home}/`) ? dir.slice(home.length + 1) : ''])].filter(Boolean)
-  const words = Object.entries(input).filter(([k, v]) => !NOT_PATHS.has(k) && typeof v === 'string').map(([, v]) => v as string)
-    .map(v => v.replace(/(^|[\s'"=:])~(?=\/)/g, `$1${home}`).replace(/\$\{?HOME\}?/g, home))
-    .flatMap(v => v.split(/[\s'"=:;&|<>()]+/)).filter(Boolean).map(w => posix.normalize(w).replace(/\/$/, ''))
+  const said = Object.entries(input).filter(([k, v]) => !NOT_PATHS.has(k) && typeof v === 'string').map(([k, v]) => [k, (v as string).replace(/(^|[\s'"=:])~(?=\/)/g, `$1${home}`).replace(/\$\{?HOME\}?/g, home)] as const)
+  const linked = (w: string) => { const full = resolve(cwd, w), real = realish(full); return real === full ? [] : [real] }
+  const words = said.flatMap(([k, v]) => { const parts = v.split(/[\s'"=:;&|<>()]+/).filter(Boolean); return [...parts, ...tool === 'Bash' ? [...new Set(parts)].flatMap(linked) : k === 'pattern' ? [] : linked(v)] }).filter(Boolean).map(w => posix.normalize(w).replace(/\/$/, ''))
   const inside = (w: string) => { const low = w.toLowerCase(), f = forms.map(f => f.toLowerCase()).find(f => low === f || low.startsWith(`${f}/`)); return f === undefined ? undefined : low.slice(f.length + 1) }
   const at = words.map(inside).filter((x): x is string => x !== undefined)
   const command = tool === 'Bash' ? String(input.command ?? '') : ''
@@ -154,7 +154,7 @@ export function agentReadRefusal(tool: string, input: { file_path?: string; path
     || SECRET_FILE.test(full) || SECRET_GLOB.test(glob)
   return secret ? `${target} may hold secrets, and an agent's task does not read them.` : undefined
 }
-export function toolRefusal(tool: string, input: Record<string, unknown>, sender: string | undefined, o: { ownerMemory: string; envFile: string; sharedTools?: readonly string[]; side?: boolean }): string | undefined {
+export function toolRefusal(tool: string, input: Record<string, unknown>, sender: string | undefined, o: { ownerMemory: string; envFile: string; sharedTools?: readonly string[]; side?: boolean; cwd?: string }): string | undefined {
   return guestToolRefusal(tool, sender) ?? agentToolRefusal(tool, sender) ?? agentReadRefusal(tool, input as { file_path?: string }, sender) ?? privateToolRefusal(tool, sender) ?? voiceToolRefusal(tool, sender) ?? mcpToolRefusal(tool, sender, o.sharedTools) ?? slackSendRefusal(tool)
-    ?? ownerMemoryRefusal(tool, input as { file_path?: string }, o.ownerMemory, sender, undefined, undefined, o.side) ?? kageWriteRefusal(tool, input) ?? coreRefusal(tool, input) ?? secretCommandRefusal(tool, input, o.envFile) ?? configRefusal(tool, input, sender, o.envFile)
+    ?? ownerMemoryRefusal(tool, input as { file_path?: string }, o.ownerMemory, sender, undefined, undefined, o.side) ?? kageWriteRefusal(tool, input) ?? coreRefusal(tool, input) ?? secretCommandRefusal(tool, input, o.envFile) ?? configRefusal(tool, input, sender, o.envFile, undefined, o.cwd)
 }

@@ -135,6 +135,7 @@ type SessionOptions = {
   flagKnowledge?: (f: NewFlag) => void
   report?: SessionReport
   issueLinks?: IssueLinks
+  tagWaits?: () => boolean
   kageletMemory?: ReturnType<typeof kageletMemory>
   dbRead?: { command: () => string | undefined; maxRows: number; timeoutMs?: number }
   dbRoutes?: { routes: () => Record<string, string>; teammateRoutes?: () => string[]; maxRows: number }

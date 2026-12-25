@@ -44,6 +44,8 @@ function activityOf(row: SideRow, now: number): number {
   return row.at ?? 0;
 }
 
+const isNews = (row: SideRow, seen: number) => (row.replyAt || seen > 0 ? row.replyAt ?? row.at ?? 0 : row.at ?? 0) > seen;
+
 export function oneList(sidebar: Sidebar, context: ListContext): OneList {
   const all = [...sidebar.chats.flatMap(g => g.rows), ...sidebar.jobs, ...sidebar.kagelets].filter(r => r.kind !== 'main' && r.kind !== 'needs');
   const byId = new Map<string, SideRow>();
@@ -57,7 +59,7 @@ export function oneList(sidebar: Sidebar, context: ListContext): OneList {
       working: busy(row),
       needs: row.mark === 'needs',
       pinned: row.pinned === true,
-      unread: row.kind === 'chat' && rowId(row) !== context.selected && (row.at ?? 0) > context.seen(row.key),
+      unread: row.kind === 'chat' && rowId(row) !== context.selected && isNews(row, context.seen(row.key)),
     }));
   return { decisions: context.decisions, rows };
 }

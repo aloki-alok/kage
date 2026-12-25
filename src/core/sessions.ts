@@ -275,6 +275,7 @@ export class Dispatcher<M> {
       return false
     }
     this.#startError = undefined
+    this.#waiting = this.#waiting.filter(k => k !== key)
     this.#live.add(key)
     this.#startedAt.set(key, now)
     return true

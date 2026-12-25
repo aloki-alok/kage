@@ -513,3 +513,24 @@ test('the owner may name an open folder only to list or search it, and a teammat
   for (const command of ['cd ~/.config/kage/memory && ls', 'cp report.txt ~/.config/kage/files', 'git -C ~/.config/kage/memory log']) assert.equal(ask('Bash', { command }, 'teammate'), undefined, command)
   for (const [tool, input] of [['Grep', { pattern: 'x', path: '/home/o/.config/kage/memory' }], ['Glob', { pattern: '*.md', path: '~/.config/kage/files' }], ['Read', { file_path: '~/.config/kage/files' }]] as const) for (const sender of ['owner', 'teammate']) assert.equal(ask(tool, input, sender), undefined, `${tool} ${sender}`)
 })
+
+test('a link that points into the config folder is closed like the folder itself', () => {
+  const root = mkdtempSync(join(tmpdir(), 'kage-link-')), cfg = join(root, 'cfg')
+  mkdirSync(join(cfg, 'kagelets'), { recursive: true })
+  symlinkSync(join(cfg, 'kagelets'), join(root, 'link'))
+  const write = (file_path: string) => configRefusal('Write', { file_path, content: 'x' }, undefined, join(cfg, 'env'), root)
+  assert.match(write(join(cfg, 'kagelets', 'me.md')) ?? '', /config folder/)
+  assert.match(write(join(root, 'link', 'me.md')) ?? '', /config folder/)
+  assert.equal(write(join(root, 'notes.md')), undefined)
+})
+
+test('a link into the config folder is followed from a shell word, a relative path and a name with a star or bracket', () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'kage-link-'))), cfg = join(root, 'cfg')
+  mkdirSync(join(cfg, 'kagelets'), { recursive: true }); mkdirSync(join(root, 'work'))
+  symlinkSync(join(cfg, 'kagelets'), join(root, 'link'))
+  const no = (tool: string, input: Record<string, unknown>) => configRefusal(tool, input, 'teammate', join(cfg, 'env'), root, root)
+  for (const command of [`echo x > ${root}/link/me.md`, 'echo x > link/me.md', 'echo x > ~/link/me.md', 'cd link && ls', `cat "${root}/link/*"`]) assert.match(no('Bash', { command }) ?? '', /owner/, command)
+  for (const file_path of [`${root}/link/[x].md`, 'link/me.md', '~/link/me.md']) assert.match(no('Write', { file_path }) ?? '', /owner/, file_path)
+  assert.match(no('Glob', { path: `${root}/link`, pattern: '*' }) ?? '', /owner/)
+  for (const command of ['ls work', `echo x > ${root}/work/me.md`, 'git log --oneline | head -3']) assert.equal(no('Bash', { command }), undefined, command)
+})

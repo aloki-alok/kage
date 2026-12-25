@@ -61,3 +61,16 @@ test('a Siri ask opens its own DM thread under a Kage post, runs the words as th
     assert.equal((await card).state, 'approval')
   } finally { await c.siri!.close() }
 })
+
+test('an answer to a call that is over reaches the owner instead of vanishing', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kage-conn-')), said: string[] = []
+  const slack = { ids: { botDm: 'DTEST1' }, replay: async () => '', nameOf: async () => 'x', ownerName: 'Owner', notifyOwner: async () => true } as unknown as Options['slack']
+  const c = startConnectors({ secrets: { voiceToken: 'tok-test-1234567890' } as Options['secrets'], conn: { voice: { port: 0 } }, store: openStore(':memory:'), slack, bot: {} as Options['bot'], ping: async () => true, say: async t => { said.push(t); return true },
+    ownerAnswer: () => {}, NAME: 'Kage', CODE: dir, DIR: dir, d: { lastStartError: () => undefined, end: () => {}, hasFreeSlot: () => true } as unknown as Options['d'], inbox: { take: () => true, handled: () => {}, has: () => false }, emails: [],
+    deliver: () => 'sent', placeOf: k => k, failed: () => {}, schedules: { add: () => {}, remove: () => {}, wake: () => {} } as unknown as Options['schedules'],
+    event: () => {}, ledgers: openLedgers(dir), tripwires: {}, posted: () => {}, cardOpen: () => false, off: () => false, appChat: () => ({ key: 'mac:x' }) })
+  try {
+    c.replies.voice('voice:gone', 'The order ships Monday.')
+    assert.deepEqual(said, ['A call ended before I could say this:\nThe order ships Monday.'])
+  } finally { await c.voice?.close() }
+})

@@ -1,5 +1,6 @@
 import { typedInApp } from './task.ts'
 import { ownerQuoted, taskBody } from './chat.ts'
+import { userContent, type SaidLine } from './transcript.ts'
 import { ownerWords } from './trust.ts'
 
 const MIN_QUOTE = 12
@@ -15,9 +16,9 @@ function contentText(c: unknown): string | undefined {
 export function ownerMessages(lines: string[]) {
   const out: { text: string; app: boolean }[] = []
   for (const raw of lines) {
-    let r: { type?: string; message?: { content?: unknown } }
+    let r: SaidLine
     try { r = JSON.parse(raw) } catch { continue }
-    const content = r.type === 'user' ? contentText(r.message?.content) : undefined
+    const content = contentText(userContent(r))
     if (content === undefined) continue
     const body = taskBody(content), words = ownerWords(body)
     const app = body.startsWith(typedInApp(''))

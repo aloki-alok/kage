@@ -107,6 +107,28 @@ export function emailBody(text: string, name: string, names: Record<string, stri
   return `${plain.trimEnd()}\n\n${clean(name)}`
 }
 
+const HEADER_LINE = 78, WORD_BYTES = 39
+function encoded(text: string): string {
+  if (/^[\x20-\x7e]*$/.test(text) && text.length <= HEADER_LINE - 'Subject: '.length) return text
+  const words = ['']
+  for (const c of text) {
+    if (Buffer.byteLength(words.at(-1)! + c) > WORD_BYTES) words.push('')
+    words[words.length - 1] += c
+  }
+  return words.map(w => `=?UTF-8?B?${Buffer.from(w).toString('base64')}?=`).join('\r\n ')
+}
+
+const listed = (people: string[]) => people.map((p, i) => (i < people.length - 1 ? `${clean(p)},` : clean(p)))
+
+function folded(name: string, values: string[]): string {
+  const lines = [name]
+  for (const v of values) {
+    if (`${lines.at(-1)} ${v}`.length > HEADER_LINE && lines.at(-1) !== name) lines.push('')
+    lines[lines.length - 1] += ` ${v}`
+  }
+  return lines.join('\r\n')
+}
+
 export function composeReply(r: {
   from: string; to: string[]; cc: string[]; subject: string; inReplyTo: string; references: string[]; text: string
   name: string; names?: Record<string, string>
@@ -114,11 +136,11 @@ export function composeReply(r: {
   const subject = clean(r.subject)
   const headers = [
     `From: ${clean(r.from)}`,
-    `To: ${r.to.map(clean).join(', ')}`,
-    r.cc.length ? `Cc: ${r.cc.map(clean).join(', ')}` : '',
-    `Subject: ${/^re:/i.test(subject) ? subject : `Re: ${subject}`}`,
+    folded('To:', listed(r.to)),
+    r.cc.length ? folded('Cc:', listed(r.cc)) : '',
+    `Subject: ${encoded(/^re:/i.test(subject) ? subject : `Re: ${subject}`)}`,
     `In-Reply-To: ${clean(r.inReplyTo)}`,
-    r.references.length ? `References: ${r.references.map(clean).join(' ')}` : '',
+    r.references.length ? folded('References:', r.references.map(clean)) : '',
     'MIME-Version: 1.0',
     'Content-Type: text/plain; charset=UTF-8',
     'Content-Transfer-Encoding: base64',

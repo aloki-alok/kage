@@ -16,6 +16,8 @@ type Resume = { known: (key: string) => boolean; send: (key: string, t: Task) =>
 
 const asked = (t: Task) => !!t.origin.ts && !t.scheduled
 
+const lostInApp = (t: Task, why: Cut) => t.meta.channel === 'mac' && !t.scheduled && (why === 'restarted' || why === 'unread')
+
 const awaitsWords = (t: Task) => asked(t) && answersInThread(t) && !t.nudged && !t.job && !t.need && !t.handoff && !t.asOwner && !(t.agent && !t.agent.person)
 
 export function turnEnds(o: Options) {
@@ -39,6 +41,7 @@ export function turnEnds(o: Options) {
       jobs(tasks, false)
       for (const t of tasks) if (t.once && t.job) o.tellOwner(ownerLines.onceCut(t.job, t.meta.place))
     }
+    for (const t of tasks) if (lostInApp(t, why)) o.tellOwner(ownerLines.turnUnfinished(t.meta.place, cutLine(why, false, cause)!))
     for (const t of tasks.filter(asked)) {
       if (answersInThread(t)) markCut(t, why)
       tell(t, why, cause, told)
@@ -57,7 +60,7 @@ export function turnEnds(o: Options) {
     },
     restarted(rows: OpenTurn[], now: number, to: Resume) {
       for (const { key, at, sent, task } of rows) {
-        if (task.once) cut([task], 'restarted')
+        if (task.once || task.scheduled) cut([task], 'restarted')
         else if (!sent) cut([task], 'unread')
         else if (task.resumed || !(now - at < CATCH_UP) || !to.known(key)) cut([task], 'restarted')
         else if (to.send(key, { ...task, content: RESUME_NOTE, resumed: true, replayed: true }) === 'failed') cut([task], 'restarted')

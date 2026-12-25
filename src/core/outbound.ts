@@ -71,8 +71,9 @@ function splitLines(text: string, max: number): string[] {
     if (cur) parts.push(cur)
     let rest = line
     while (rest.length > max) {
-      parts.push(rest.slice(0, max))
-      rest = rest.slice(max)
+      const end = max > 1 && /[\ud800-\udbff]/.test(rest[max - 1]!) ? max - 1 : max
+      parts.push(rest.slice(0, end))
+      rest = rest.slice(end)
     }
     cur = rest
   }

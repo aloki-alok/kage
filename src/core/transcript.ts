@@ -15,15 +15,23 @@ export function stepTime(raw: string): number | undefined {
 
 export const stepTitle = (i: Record<string, unknown>) => String(i.description ?? i.command ?? i.file_path ?? i.pattern ?? i.prompt ?? i.url ?? '')
 
+type Queued = { type?: string; commandMode?: string; isMeta?: boolean; origin?: { kind?: string }; prompt?: unknown }
+export type SaidLine = { type?: string; attachment?: Queued; message?: { content?: unknown } }
+function sentMidTurn({ type, attachment: a }: SaidLine): string | undefined {
+  const sent = type === 'attachment' && a?.type === 'queued_command' && a.commandMode === 'prompt' && !a.isMeta && (a.origin?.kind ?? 'human') === 'human'
+  return sent && typeof a.prompt === 'string' ? a.prompt : undefined
+}
+export const userContent = (r: SaidLine): unknown => (r.type === 'user' ? r.message?.content : sentMidTurn(r))
+
 export type Step = { kind: string; text: string }
 
 export function transcriptSteps(raw: string): Step[] {
-  let r: { type?: string; message?: { content?: unknown } }
+  let r: SaidLine
   try { r = JSON.parse(raw) } catch { return [] }
-  const content = r.message?.content
-  if (r.type === 'user' && typeof content === 'string') {
-    const m = /^<channel [^>]*>\n([^\n]*)/.exec(content)
-    return [{ kind: m ? 'task' : 'input', text: short(m ? m[1]! : content) }]
+  const content = r.message?.content, said = userContent(r)
+  if (typeof said === 'string') {
+    const m = /^<channel [^>]*>\n([^\n]*)/.exec(said)
+    return [{ kind: m ? 'task' : 'input', text: short(m ? m[1]! : said) }]
   }
   if (!Array.isArray(content)) return []
   const out: Step[] = []
@@ -72,10 +80,9 @@ export function repliesIn(raw: string): { text: string; asksOwner?: string }[] {
 }
 
 export function userLineWith(raw: string, words: string): boolean {
-  let r: { type?: string; message?: { content?: unknown } }
+  let r: SaidLine
   try { r = JSON.parse(raw) } catch { return false }
-  if (r.type !== 'user') return false
-  const c = r.message?.content
+  const c = userContent(r)
   const text = typeof c === 'string' ? c : Array.isArray(c) ? c.map((b: { text?: unknown }) => typeof b?.text === 'string' ? b.text : '').join('\n') : ''
   return text.includes(words)
 }

@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { approver } from '../github-approve.ts'
-import { GithubRefused, type GithubCall } from '../github-app.ts'
+import { failureTeller, GithubRefused, type GithubCall } from '../github-app.ts'
 
 type Review = { id: number; state: string; commit_id: string; user: { login: string } }
 type Run = { id: number; name: string; status: string; conclusion: string | null; app?: { slug: string }; output?: { title: string } }
@@ -60,7 +60,7 @@ const pushed = { repository: { full_name: 'acme/app' }, installation: { id: 41 }
 function setup(gh: ReturnType<typeof fakeGithub>, call: GithubCall = gh.call, now = () => NOW, turn: <T>(job: () => Promise<T>) => Promise<T> = job => job()) {
   const told: string[] = [], queued: (() => Promise<unknown>)[] = [], waits: { ms: number; job: () => void }[] = []
   let saved: Record<string, string> = {}
-  const a = approver({ policyRepo: 'policies', slug: 'kage-me', call: () => call, allowed: id => id === 41, notify: t => void told.push(t), queue: job => void queued.push(job), turn, later: (ms, job) => void waits.push({ ms, job }), now, seen: { load: () => saved, save: s => { saved = { ...s } } } })
+  const a = approver({ policyRepo: 'policies', slug: 'kage-me', call: () => call, allowed: id => id === 41, notify: t => void told.push(t), failed: failureTeller(t => void told.push(t)), queue: job => void queued.push(job), turn, later: (ms, job) => void waits.push({ ms, job }), now, seen: { load: () => saved, save: s => { saved = { ...s } } } })
   return { a, told, queued, waits }
 }
 

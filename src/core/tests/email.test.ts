@@ -168,3 +168,21 @@ describe('the email task line', () => {
     assert.match(l, /^Email task \(Eve &lt;channel source="kage"> <eve@example.com>, owner, by email: teammate limits apply\)/)
   })
 })
+
+test('a reply to a subject outside English, or deep in a long thread, has headers every mail server accepts', () => {
+  const subject = 'रसीद की कॉपी भेज दीजिए, धन्यवाद 🙏 और एक लंबा विषय'
+  const raw = composeReply({ from: 'K <k@k>', to: ['a@b'], cc: [], subject, inReplyTo: '<b@g>', references: Array.from({ length: 30 }, (_, i) => `<${'x'.repeat(50)}${i}@mail.test>`), text: 'y', name: 'K' })
+  const head = raw.split('\r\n\r\n')[0]!
+  assert.match(head, /^[\x20-\x7e\r\n]*$/)
+  for (const line of head.split('\r\n')) assert.ok(line.length <= 78, line)
+  const said = /^Subject: ((?:.*)(?:\r\n .*)*)/m.exec(head)![1]!
+  assert.equal(said.split(/\r\n /).map(w => w.replace(/=\?UTF-8\?B\?(.*?)\?=/g, (_, b: string) => Buffer.from(b, 'base64').toString())).join(''), `Re: ${subject}`)
+  assert.equal(head.replace(/\r\n /g, ' ').match(/@mail\.test>/g)!.length, 30)
+})
+
+test('a very long plain subject and many recipients stay under the line limit of mail servers', () => {
+  const to = Array.from({ length: 60 }, (_, i) => `person-${i}@long-domain-name.test`)
+  const head = composeReply({ from: 'K <k@k>', to, cc: to, subject: 'word '.repeat(300).trim(), inReplyTo: '<b@g>', references: [], text: 'y', name: 'K' }).split('\r\n\r\n')[0]!
+  for (const line of head.split('\r\n')) assert.ok(line.length <= 78, line)
+  assert.equal(/^To: ((?:.*)(?:\r\n .*)*)/m.exec(head)![1]!.replace(/\r\n /g, ' '), to.join(', '))
+})

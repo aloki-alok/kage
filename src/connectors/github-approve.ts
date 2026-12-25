@@ -9,7 +9,7 @@ import { kageApprovals, loadPolicy, pages, pullOf, readPull, type OwnRun } from 
 type Seen = Record<string, string>
 type Options = {
   policyRepo: string; slug: string; call: (installation: number) => GithubCall; allowed: (installation: number) => boolean
-  notify: (text: string) => void; queue: (job: () => Promise<unknown>) => void; turn: <T>(job: () => Promise<T>) => Promise<T>; later?: (ms: number, job: () => void) => void
+  failed: (e: unknown) => void; notify: (text: string) => void; queue: (job: () => Promise<unknown>) => void; turn: <T>(job: () => Promise<T>) => Promise<T>; later?: (ms: number, job: () => void) => void
   seen?: { load: () => Seen; save: (s: Seen) => void }; now?: () => number
 }
 type Listed = { number: number; draft?: boolean; user: { login: string }; head: { sha: string }; base: { ref: string } }
@@ -113,7 +113,7 @@ async function judge(ctx: Ctx, installation: number, call: GithubCall, repo: str
   try { await checkOne(ctx, installation, call, repo, n) } catch (e) {
     if (!githubDown(e)) {
       ctx.retrying.delete(key)
-      if (tries) return ctx.o.notify(ownerLines.githubFailed(e))
+      if (tries) return ctx.o.failed(e)
       throw e
     }
     log(`github approve ${key}: GitHub is failing, try ${tries + 1} of ${RETRY_MS.length + 1}`, e)

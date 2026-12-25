@@ -390,3 +390,24 @@ test('a held run of a job that was paused or removed meanwhile does not run, and
   assert.deepEqual(h.redelivered, ['C1:stays stays', 'C1:once once'])
   assert.deepEqual(h.p.paused(), undefined)
 })
+
+test('a message from the app or by mail, which no inbox row can replay, is kept through a restart and runs again when the limit lifts', async () => {
+  const app = (content: string): Task => ({ type: 'task', content, fromOwner: true, meta: { channel: 'mac', thread_ts: 'm1', place: 'the Mac app', permalink: '' }, origin: { channel: 'mac', ts: '' } })
+  const mail: Task = { type: 'task', content: 'mail', fromOwner: false, meta: { channel: 'email', thread_ts: 'mail:<r@x>', place: 'email thread', permalink: '' }, origin: { channel: 'email', ts: 'mail:<r@x>' } }
+  const h = hub(), sent: string[] = []
+  h.p.turn('mac:m1', [app('one'), app('two')], { kind: 'rate_limit', until: 55 * MIN }, 1000)
+  h.p.turn('mail:<r@x>', [mail], { kind: 'rate_limit', until: 55 * MIN }, 2000)
+  assert.equal(h.p.paused()!.held, 3)
+  assert.deepEqual(h.notices.map(n => n.split(' ')[0]), ['mac:m1', 'email:mail:<r@x>'])
+  const after = limitPause({ store: h.store, scheduled: () => true, notice: () => {}, end: () => [], replay: async () => {}, redeliver: (key, t) => sent.push(`${key} ${t.content}`), log: () => {}, tellOwner: () => {} })
+  after.restore()
+  await after.tick(55 * MIN)
+  assert.deepEqual(sent, ['mac:m1 one', 'mac:m1 two', 'mail:<r@x> mail'])
+  assert.equal(after.paused(), undefined)
+})
+
+test('work handed over by a kagelet is settled by its own route, so a pause does not keep a second copy', () => {
+  const h = hub()
+  h.p.turn('C1:5.5', [{ ...run('j'), scheduled: undefined, job: undefined, handoff: { chain: 'c', message: 'm', hops: 1 } } as unknown as Task, { ...run('j'), scheduled: undefined, need: { name: 'n', id: 'i' } } as unknown as Task], { kind: 'rate_limit', until: 55 * MIN }, 1000)
+  assert.equal(h.p.paused()!.held, 0)
+})

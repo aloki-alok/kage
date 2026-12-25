@@ -422,3 +422,10 @@ test('permissions are listed and removed only for a signed-in page, with the own
   assert.equal((await post(cookie, { id: 'trust:T1' })).status, 200)
   assert.deepEqual(h.hub.asked.map(q => [q.type, q.id, q.ownerKey]), [['permissions', undefined, KEY], ['permission-remove', 'trust:T1', KEY]])
 })
+
+test('an action the hub takes too long to answer is not called undone: it may have happened', async t => {
+  const { port, signIn } = await setup(t, () => undefined)
+  const cookie = await signIn()
+  const sent = await act(port, 'tell', JSON.stringify({ key: 'dm', text: 'hi' }), { cookie, origin: `http://127.0.0.1:${port}` })
+  assert.deepEqual([sent.status, JSON.parse(sent.body).code], [504, 'no-answer'])
+})

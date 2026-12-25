@@ -29,6 +29,17 @@ describe('one Claude session per thread', () => {
     return { d, started, stopped, activity, busy, watching, behind, broken, panes, inbox, reached, accepted }
   }
 
+  test('a queued thread that starts on a follow-up is not started a second time by the sweep', () => {
+    const { d, started } = setup({ max: 1 })
+    d.task('A', 'a', 0)
+    assert.equal(d.task('E', 'e1', 0), 'queued')
+    d.endThread('A', true)
+    assert.equal(d.task('E', 'e2', 10), 'starting')
+    assert.deepEqual(d.status(10).waiting, [])
+    d.sweep(20)
+    assert.deepEqual(started.map(([k]) => k), ['A', 'E'])
+  })
+
   test('a session with work behind it is never closed for a slot or for being idle, and holds a restart, while new messages and jobs treat it as free', () => {
     const { d, inbox, behind, stopped, busy } = setup({ max: 1 })
     d.task('A', 'a', 0); inbox('A'); behind.add('A')

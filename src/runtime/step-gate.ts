@@ -8,12 +8,12 @@ import { log, logKey } from './log.ts'
 
 export type StepMode = 'off' | 'shadow' | 'on'
 type Running = { command: string; who: string | undefined; verdict?: Promise<Verdict>; cleared?: true }
-type Verdict = { run: boolean; by: 'floor' | 'standing yes' | 'jev' | 'jev unsure' | 'jev failed' | 'no jev'; why: string; reach: string; line?: string }
+type Verdict = { run: boolean; by: 'floor' | 'standing yes' | 'jev' | 'jev unsure' | 'jev failed' | 'no jev' | 'owner no'; why: string; reach: string; line?: string }
 export type JevStep = (masked: string) => Promise<{ run: boolean; routine: number; owner: number } | { error: string }>
 
 type StepGateOptions = {
   mode: () => StepMode
-  covered: (who: string, step: Step, reach: string) => string | undefined
+  covered: (who: string, step: Step, reach: string) => string | false | undefined
   jev?: JevStep
   read: (path: string, dir: string | undefined) => string | undefined
   record: (key: string, who: string, v: Verdict, detail: string) => void
@@ -31,6 +31,7 @@ export function stepGate(o: StepGateOptions) {
     const floor = floorOf(step)
     if (floor) return { run: false, by: 'floor', why: floor, reach }
     const line = o.covered(r.who, step, reach)
+    if (line === false) return { run: false, by: 'owner no', why: 'the owner said no to this step', reach }
     if (line) return { run: true, by: 'standing yes', why: `the owner said yes always to this exact step (line ${line})`, reach, line }
     if (!o.jev) return { run: false, by: 'no jev', why: 'no Jev key is set, so only a standing yes clears a step', reach }
     const t0 = Date.now(), a = await o.jev(maskForJev(r.command))
@@ -88,7 +89,12 @@ export function hubSteps(o: { mode: () => StepMode; lines: () => TrustLine[]; ho
   const at = (p: string) => p.replace(/^~(?=\/|$)/, o.home)
   return stepGate({
     mode: o.mode, read: scriptReader(o.home), ...o.jev && { jev: o.jev },
-    covered: (who, step, reach) => { const d = decide(o.lines(), { who, kind: 'step', reach }); return d.do === 'go' ? d.line.id : o.lines().find(l => l.state === 'live' && l.who === who && l.kind === 'step' && l.reach.includes('*') && folderCovers(step, at(l.reach), (p, dir) => resolve(at(dir ?? '~'), at(p))))?.id },
+    covered: (who, step, reach) => {
+      const exact = decide(o.lines(), { who, kind: 'step', reach })
+      if (exact.do !== 'ask') return exact.do === 'go' && exact.line.id
+      const folders = o.lines().filter(l => l.state === 'live' && l.who === who && l.kind === 'step' && l.reach.includes('*') && folderCovers(step, at(l.reach), (p, dir) => resolve(at(dir ?? '~'), at(p))))
+      return folders.some(l => l.answer === 'no') ? false : folders.find(l => !l.once)?.id
+    },
     record: (key, who, v, mode) => {
       log(`step ${logKey(key)}: ${mode} ${v.run ? 'run' : 'ask'} by ${v.by}, ${v.why}`)
       o.ledgers.event({ kind: 'step', who, trace: key, detail: `${mode} ${v.run ? 'run' : 'ask'} ${v.by}` })

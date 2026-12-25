@@ -184,10 +184,10 @@ const toSession = (key: string, task: Task) => {
   if (closedTo(key, task)) return 'sent'
   if (limits.hold(key, task, Date.now())) return 'held'
   noteTrust(key, task)
-  const r = d.task(key, task.resumed || task.nudged ? task : rotator.before(key, task), Date.now())
+  const sent = task.resumed || task.nudged ? task : rotator.before(key, task), r = d.task(key, sent, Date.now())
   if (r !== 'failed') {
     limits.delivered(key, task)
-    if (sdk && !onPane.has(key)) turns.opened(key, task, Date.now())
+    if (sdk && !onPane.has(key)) turns.opened(key, sent, Date.now())
     if (sdk && !onPane.has(key)) runs.start(key, task.scheduled ? `scheduled ${task.job ?? ''}` : `task from the ${senderOf(task)}`, { fresh: !!task.scheduled, ...(task.handoff && { chain: task.handoff.chain, hops: task.handoff.hops }) })
   }
   return r
@@ -267,7 +267,7 @@ const sdk = sdkLib ? sdkSessions({
     settings: { set: (key, value) => setKey(ENV_FILE, key, value) }, app: hands,
     kagelet: key.split('#side-kagelet-')[1], dreaming: key.split('#side-kdream-')[1], kageletMemory: kag.kmem, ...key === DREAM_KEY ? { dreamLessons: (a: DreamSend) => dreaming.lessons(a) } : !key.includes('#side-') && { flagKnowledge: f => ledgers.add('flags', flagRow(randomUUID().slice(0, 8), key, f)) },
     browser: browser && { call: browser.call, block: BROWSER_BLOCK },
-    ...reporter && { report: reporter }, issueLinks: ghIssueLinks(),
+    ...reporter && { report: reporter }, issueLinks: ghIssueLinks(), tagWaits: () => !!github?.tagWaits(key),
     foreignAgents: () => asksOtherAgents(config) ? [] : foreignAgentTags(slack.ids.apps ?? [], slack.ids.owner),
     meetbot: meeting && { join: meeting.join }, sms: sms?.campaigns, screen: SCREEN,
     ...conn.call?.command && { phone: { people: () => conn.call?.people ?? [], ownerJob: (id: string) => store.schedules().some(j => j.id === id && (j.byOwner || j.fromOwner)), dial: (who: string, reason: string) => callPerson(conn.call?.command, who, reason) } },
@@ -317,7 +317,7 @@ const limits = limitPause({
   tellOwner: text => void owner.say(text),
   end: key => d.end(key).filter(m => m.type === 'task'),
   defers: key => !!sdk && !onPane.has(key),
-  notice: (t, text) => postNotice(`${t.meta.channel}:${t.meta.thread_ts}`, t, text, 'limit'),
+  notice: (t, text) => t.meta.channel === 'mac' ? void owner.say(ownerLines.turnUnfinished(t.meta.place, text)) : postNotice(`${t.meta.channel}:${t.meta.thread_ts}`, t, text, 'limit'),
   replay: r => replayOf(r.connector)?.(r.source, r.payload) ?? Promise.reject(new Error(`no ${r.connector} connector to replay through`)), scheduled, redeliver,
 })
 limits.restore()

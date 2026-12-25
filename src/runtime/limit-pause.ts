@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { clockTime } from '../core/board.ts'
 import type { Task } from '../core/task.ts'
 import type { Store } from './store.ts'
@@ -88,7 +89,8 @@ function keep(p: Pause, key: string, t: Task, limit: Limit, now: number): boolea
   const source = sourceOf(t)
   if (source && o.store.hold(source, p.until!)) p.open.add(source)
   else if (t.scheduled && t.job) { p.owed.set(t.job, { key, task: t, repeats: !t.once }); saveOwed(p) }
-  else return false
+  else if (t.handoff || t.need) return false
+  else { p.owed.set(`task:${randomUUID()}`, { key, task: t }); saveOwed(p) }
   p.counts.held++
   if (p.until! > Math.max(p.drainUntil, now) && p.until! - (p.told[threadOf(key)] ?? -Infinity) > 30 * 60_000) {
     setTold(p, key, p.until!, now)
@@ -117,14 +119,14 @@ function limited(p: Pause, key: string, tasks: Task[], limit: Limit, now: number
   const all = [...tasks, ...o.end(key) ?? []]
   o.event?.(`${limit.kind}${limit.window ? ` window=${limit.window}` : ''} wait_s=${Math.round((resets - now) / 1000)} held=${all.length}`)
   o.settle?.(all, false)
-  for (const t of all) if (!keep(p, key, t, limit, now) && !t.handoff) o.log('cannot hold a task with no inbox message', logKey(key), t.meta.place)
+  for (const t of all) if (!keep(p, key, t, limit, now) && !t.handoff) o.log('left a task to the kagelet that asked for it', logKey(key), t.meta.place)
 }
 
 async function lift(p: Pause) {
   const { o } = p
   p.until = undefined
   const rows = o.store.held()
-  o.log(`the pause is over: replaying ${rows.length} held message${rows.length === 1 ? '' : 's'} and ${p.owed.size} scheduled run${p.owed.size === 1 ? '' : 's'}`)
+  o.log(`the pause is over: replaying ${rows.length} held message${rows.length === 1 ? '' : 's'} and ${p.owed.size} kept task${p.owed.size === 1 ? '' : 's'}`)
   const lost: string[] = []
   for (const r of rows) {
     o.store.release(r.source)

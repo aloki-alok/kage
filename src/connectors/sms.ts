@@ -121,7 +121,11 @@ function replier(o: SmsOptions, sendOne: (to: string, body: string) => Promise<S
     const person = Number(key.slice('sms:'.length))
     const phone = o.store.phoneOf(person)
     const row = phone === undefined ? undefined : o.store.claim(null, person, smsSegments(text).segments)
-    if (phone === undefined || row === undefined) { log('sms reply refused: unknown or opted-out contact', person); return false }
+    if (phone === undefined || row === undefined) {
+      log('sms reply refused: unknown or opted-out contact', person)
+      o.notify(ownerLines.smsReplyBlocked(placeOf(person), phone !== undefined))
+      return false
+    }
     const r = await sendOne(phone, text)
     if ('id' in r) { o.store.accepted(row, r.id); return true }
     o.store.refused(row, r.error)

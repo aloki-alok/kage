@@ -5,7 +5,7 @@ import { fetchText, getJson, postJson } from './fetch.ts';
 import { ownWords } from './titles.ts';
 import { emojify } from '../text/emoji.ts';
 import { nobodyBehind } from './health.ts';
-import { APP_GONE, NOT_RUNNING, SIGNED_OUT, appWords, wentWrong } from './words.ts';
+import { APP_GONE, NOT_RUNNING, NO_ANSWER, SIGNED_OUT, appWords, unanswered, wentWrong } from './words.ts';
 
 export { fetchText };
 
@@ -287,6 +287,7 @@ export function readAct(status: number, body: unknown): ActResult {
 
 export async function act(action: AppAction, fields: Record<string, string | boolean | string[]>, signal?: AbortSignal): Promise<ActResult> {
   const got = await postJson(`/api/act/${action}`, fields, signal);
+  if (got.status !== 'closed' && unanswered(got.status, got.body)) return { ok: false, why: NO_ANSWER, unreached: true };
   return got.status === 'closed' || nobodyBehind(got.status) ? { ok: false, why: CLOSED, unreached: true } : readAct(got.status, got.body);
 }
 

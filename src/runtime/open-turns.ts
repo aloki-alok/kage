@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import type { Task } from '../core/task.ts'
 import { sourceOf } from './limit-pause.ts'
 import type { Saved } from './store.ts'
@@ -5,7 +6,8 @@ import type { Saved } from './store.ts'
 export type OpenTurn = { key: string; at: number; sent?: true; task: Task }
 const NAME = 'open-turns'
 
-const resumable = (t: Task) => (t.handoff || t.need ? undefined : t.once ? `once:${t.job}` : sourceOf(t))
+const resumable = (t: Task) => (t.handoff || t.need ? undefined : t.once ? `once:${t.job}` : t.scheduled ? `job:${t.job}`
+  : sourceOf(t) ?? (t.meta.channel === 'mac' ? `app:${t.meta.thread_ts}:${createHash('sha256').update(t.content).digest('hex').slice(0, 16)}` : undefined))
 
 export function openTurns(store: Saved) {
   const read = () => (store.load(NAME) ?? {}) as Record<string, OpenTurn>
@@ -29,7 +31,8 @@ export function openTurns(store: Saved) {
     },
     left: (): OpenTurn[] => Object.values(read()),
     take(left = Object.values(read())): OpenTurn[] {
-      this.closed(left.map(row => row.task))
+      const taken = new Set(left.map(row => JSON.stringify(row)))
+      write(Object.fromEntries(Object.entries(read()).filter(([, row]) => !taken.has(JSON.stringify(row)))))
       return left
     },
   }
