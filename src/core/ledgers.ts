@@ -284,3 +284,11 @@ export function selfReview(waitingTsv: string, events: KageEvent[], since: strin
     ...repeats.length ? ['Event kinds that repeated:', ...repeats.map(([k, n]) => `- ${k} ${n}`)] : [],
   ].join('\n')
 }
+
+export function lately<T>(ms: number, make: (text: string) => T, now = Date.now) {
+  let kept: { text: string; at: number; made: T } | undefined
+  return (text: string): T => {
+    if (!kept || kept.text !== text || now() - kept.at >= ms) kept = { text, at: now(), made: make(text) }
+    return kept.made
+  }
+}

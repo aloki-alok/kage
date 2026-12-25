@@ -1,6 +1,6 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { cardPosted, silenceLine, ownerMayBeAsked, costRows, threadKind, trailEvent, trailLine, askedFrom, cardAt, dailyDue, expiredWaiting, grantsLine, heldLine, lastTotals, openWaiting, answeredAsk, waitingRows, dailyAverage, postedBy, spendSince, jobSpendSince, unanswered, selfReview, tsvRow, tsvSince, turnCost } from '../ledgers.ts'
+import { cardPosted, silenceLine, ownerMayBeAsked, costRows, threadKind, trailEvent, trailLine, askedFrom, cardAt, dailyDue, expiredWaiting, grantsLine, heldLine, lastTotals, openWaiting, answeredAsk, waitingRows, dailyAverage, postedBy, spendSince, jobSpendSince, unanswered, selfReview, tsvRow, tsvSince, turnCost, lately } from '../ledgers.ts'
 import type { Task } from '../task.ts'
 
 describe('the daily note of what waits on the owner', () => {
@@ -363,4 +363,13 @@ test('an answer typed in the app main chat answers the open ask in the DM with K
   assert.equal(answeredAsk(fromApp, waiting, 'D0TEST1'), 'D0TEST1:')
   assert.equal(answeredAsk({ fromOwner: true, meta: { channel: 'mac', thread_ts: 'm7' } }, waiting, 'D0TEST1'), undefined)
   assert.equal(answeredAsk(fromApp, waiting, 'D0TEST2'), undefined)
+})
+
+test('a list read each second is worked out again only when its ledger changes or it is some seconds old', () => {
+  let made = 0, now = 0
+  const read = lately(5_000, text => { made++; return text.length }, () => now)
+  assert.deepEqual([read('ab'), read('ab'), made], [2, 2, 1])
+  assert.deepEqual([read('abc'), made], [3, 2])
+  now = 5_000
+  assert.deepEqual([read('abc'), made], [3, 3])
 })

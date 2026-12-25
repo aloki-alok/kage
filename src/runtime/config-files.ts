@@ -44,6 +44,7 @@ function checked<T>(schema: { parse: (x: unknown) => T }, name: string, value: u
 
 function write(file: string, data: unknown) {
   const tmp = `${file}.new`
+  mkdirSync(dirname(file), { recursive: true, mode: 0o700 })
   rmSync(tmp, { force: true })
   writeFileSync(tmp, JSON.stringify(data, null, 2) + '\n', { mode: 0o600, flag: 'wx' })
   renameSync(tmp, file)
@@ -107,6 +108,7 @@ export function secretOutput(command: string): string | undefined {
 export function readSettings(envFile: string): { config: Config; secrets: Secrets; failed: () => SecretCommand[] } {
   const f = files(envFile)
   if (!existsSync(f.config)) {
+    if (!existsSync(f.legacy) && existsSync(f.secrets)) { const early = parse(SecretsFile, f.secrets); if (!early.slack) return { config: { version: 1 }, secrets: lazySecrets(early, secretOutput), failed: () => failedSecrets(early, secretOutput) } }
     if (!existsSync(f.legacy)) throw new Error(`No settings at ${f.dir}. Run kage setup first.`)
     return { ...fromEnv(parseEnv(readFileSync(f.legacy, 'utf8'))), failed: () => [] }
   }

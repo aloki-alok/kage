@@ -8,11 +8,14 @@ import { dueSchedules } from '../../core/cron.ts'
 import { hookTokenHash } from '../../core/tripwire.ts'
 import { add, tune } from '../../runtime/schedule-edits.ts'
 import { openStore } from '../../runtime/store.ts'
+import { archiveKagelet, pauseKagelet, readKagelets, writeJob } from '../../runtime/kagelets/files.ts'
+import { syncKagelets } from '../../runtime/kagelets/sync.ts'
 import { ownerJobs } from '../owner-jobs.ts'
 
 const THREAD = 'C0TEST1:5.5'
 function hub() {
-  const store = openStore(join(mkdtempSync(join(tmpdir(), 'kage-jobs-')), 'kage.db'))
+  const dir = mkdtempSync(join(tmpdir(), 'kage-jobs-'))
+  const store = openStore(join(dir, 'kage.db'))
   store.seen(THREAD, parseSessionKey(THREAD)!.conversation, '#general', 0)
   const host = { store, trusted: () => true, job: { laneDefault: () => true } }
   const jobs = {
@@ -22,7 +25,7 @@ function hub() {
     hookUrl: (id: string) => `http://127.0.0.1:1/hook/${id}`,
     runNow: (id: string) => (id === 'missing000' ? 'no schedule missing000' : undefined),
   }
-  return { store, ask: ownerJobs({ store, jobs, tune: (key, id, t, now) => tune(host, key, id, t, now), dir: '/kage' }) }
+  return { store, ask: ownerJobs({ store, jobs, tune: (key, id, t, now) => tune(host, key, id, t, now), dir }), dir }
 }
 const idIn = (text: string) => /schedule ([0-9a-f]{8})/.exec(text)![1]!
 
@@ -55,7 +58,7 @@ test('add refuses a bad cron, a temp path, two triggers, an unknown thread and a
   const h = hub()
   const no = (m: object) => { const r = h.ask({ type: 'job', ...m }); assert.ok('refused' in r, JSON.stringify(r)); return (r as { refused: string }).refused }
   assert.match(no({ action: 'add', key: THREAD, spec: { cron: '61 * * * *', prompt: 'x' } }), /minute/i)
-  assert.match(no({ action: 'add', key: THREAD, spec: { cron: '0 9 * * *', prompt: 'read /tmp/x.csv' } }), /temp folder.*\/kage\/files\/C0TEST1_5\.5/)
+  assert.match(no({ action: 'add', key: THREAD, spec: { cron: '0 9 * * *', prompt: 'read /tmp/x.csv' } }), /temp folder.*\/files\/C0TEST1_5\.5/)
   assert.match(no({ action: 'add', key: THREAD, spec: { cron: '0 9 * * *', hook: true, prompt: 'x' } }), /one trigger/)
   assert.match(no({ action: 'add', key: 'C0NONE:1.1', spec: { cron: '0 9 * * *', prompt: 'x' } }), /no conversation/)
   assert.match(no({ action: 'add', key: THREAD, spec: { cron: 5, prompt: 'x' } }), /cron/)
@@ -156,4 +159,63 @@ test('the time a job was paused does not count as time it kept failing', () => {
   h.ask({ type: 'job', action: 'resume', id })
   const failing = Date.now() - h.store.jobState(id).runs!.badSince!
   assert.ok(Math.abs(failing - DAY) < 60_000, `${failing / DAY} days`)
+})
+
+const KAGELET = '---\ntitle: Deploys\nschedule: 0 9 * * *\ntools: WebFetch\nthread: https://test.slack.com/archives/C0TEST1/p1700000000123456\n---\nSummarise the deploys.'
+function withKagelet() {
+  const h = hub(), dir = `${h.dir}/kagelets`
+  writeJob(dir, 'deploys', KAGELET)
+  const sync = () => { syncKagelets(readKagelets(dir), h.store, Date.now(), l => assert.fail(l)); return h.store.schedules().some(s => s.id === 'kagelet-deploys') }
+  const say = (m: object) => Object.values(h.ask({ type: 'job', ...m }))[0]!
+  return { ...h, sync, say }
+}
+
+test('a paused kagelet stays paused after the next look at its file, until it is resumed', () => {
+  const h = withKagelet()
+  assert.equal(h.sync(), true)
+  assert.match(h.say({ action: 'pause', id: 'kagelet-deploys' }), /paused/)
+  assert.deepEqual(h.store.schedules(), [])
+  assert.equal(h.sync(), false)
+  assert.match(h.say({ action: 'resume', id: 'kagelet-deploys' }), /runs again/)
+  assert.equal(h.sync(), true)
+})
+
+test('pause-all holds kagelets too, and resume-all brings back only the ones it paused', () => {
+  const h = withKagelet()
+  h.sync()
+  assert.match(h.say({ action: 'pause-all' }), /Paused 1 job/)
+  assert.equal(h.sync(), false)
+  assert.match(h.say({ action: 'resume-all' }), /Resumed 1 job/)
+  assert.equal(h.sync(), true)
+  h.say({ action: 'pause', id: 'kagelet-deploys' })
+  assert.match(h.say({ action: 'resume-all' }), /nothing was resumed/)
+  assert.equal(h.sync(), false)
+})
+
+test('a kagelet is not removed as a job, because its file would bring it back', () => {
+  const h = withKagelet()
+  h.sync()
+  assert.match(h.say({ action: 'rm', id: 'kagelet-deploys' }), /kage kagelet archive deploys|pause/)
+  assert.equal(h.store.schedules().length, 1)
+})
+
+test('resume-all leaves alone a kagelet that was started again and then paused on purpose', () => {
+  const h = withKagelet(), dir = `${h.dir}/kagelets`
+  h.sync()
+  h.say({ action: 'pause-all' })
+  pauseKagelet(dir, 'deploys', false)
+  assert.equal(h.sync(), true)
+  pauseKagelet(dir, 'deploys', true)
+  h.sync()
+  assert.match(h.say({ action: 'resume-all' }), /nothing was resumed/)
+  assert.equal(h.sync(), false)
+})
+
+test('resume-all counts only what runs again, and names what stays paused; a name with the word archived is a normal name', () => {
+  const h = withKagelet(), dir = `${h.dir}/kagelets`
+  writeJob(dir, 'archived-mail', KAGELET)
+  h.sync()
+  assert.match(h.say({ action: 'pause-all' }), /^Paused 2 jobs\. (?!.*Not paused)/)
+  archiveKagelet(dir, 'deploys', true)
+  assert.match(h.say({ action: 'resume-all' }), /^Resumed 1 job\. Not resumed: deploys is archived/)
 })

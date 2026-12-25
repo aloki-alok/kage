@@ -15,9 +15,18 @@ export const TOKEN_SHAPES: [RegExp, string][] = [
 const PIECE = 8
 const piecesOf = (value: string) => [value, ...value.split('\n').map(line => line.trim())].filter(v => v.length >= PIECE)
 
+const splitOnce = new WeakMap<readonly string[], string[]>()
+function piecesIn(known: readonly string[]): string[] {
+  const had = splitOnce.get(known)
+  if (had) return had
+  const pieces = [...new Set(known.flatMap(piecesOf))]
+  splitOnce.set(known, pieces)
+  return pieces
+}
+
 function secretSpans(text: string, known: readonly string[]): [number, number][] {
   const spans: [number, number][] = []
-  for (const v of new Set(known.flatMap(piecesOf))) {
+  for (const v of piecesIn(known)) {
     for (let i = text.indexOf(v); i >= 0; i = text.indexOf(v, i + 1)) spans.push([i, i + v.length])
   }
   return spans.sort((a, b) => a[0] - b[0])

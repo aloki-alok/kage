@@ -73,8 +73,9 @@ async function claudeLogin() {
 }
 
 async function name(): Promise<string> {
+  const now = (() => { try { return readSettings(envFilePath()).config.name || 'kage' } catch { return 'kage' } })()
   for (let tries = 0; ; tries++) {
-    const typed = (await ask(`  ${v.you(MARK.you)}  What do you call me in Slack? ${v.dim('[kage]')} `)).toLowerCase() || 'kage'
+    const typed = (await ask(`  ${v.you(MARK.you)}  What do you call me in Slack? ${v.dim(`[${now}]`)} `)).toLowerCase() || now
     erase(1 + Math.min(tries, 1))
     if (validName(typed)) { done('Name', `@${typed}`); return typed }
     needs(`${typed} won't work. Use lowercase letters, digits, dashes.`)

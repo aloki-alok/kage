@@ -53,3 +53,17 @@ test('a preview cut to length never ends in half an emoji name', () => {
   assert.equal(said('b', `${'x'.repeat(78)} :beetle: later words`), `${'x'.repeat(78)} :beetle: la`)
   assert.equal(said('c', `${'x'.repeat(86)} at:30 later words`), `${'x'.repeat(86)} at:`)
 })
+
+test('the first look at many long chats is spread over a few looks, so it never holds the hub', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kage-many-')), ids = Array.from({ length: 12 }, (_, i) => `m${i}`)
+  const boom = JSON.stringify({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 't1', content: 'exit 1', is_error: true }] } })
+  for (const id of ids) writeFileSync(join(dir, `${id}.jsonl`), `\n${boom}\n`)
+  let now = 0
+  const failedOf = failedReader(dir, () => now += 30)
+  const look = () => ids.filter(id => failedOf(id)).length
+  const first = look()
+  assert.ok(first > 0 && first < 12, String(first))
+  for (let i = 0; i < 6; i++) { now += 1_000; look() }
+  now += 1_000
+  assert.equal(look(), 12)
+})

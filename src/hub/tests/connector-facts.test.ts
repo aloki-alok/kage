@@ -42,3 +42,15 @@ test('the hub looks at whether the public address is up, and looks again once th
   await soon()
   assert.equal(facts().tunnelUp, false)
 })
+
+test('asking whether the public address is up never holds the hub: the answer comes later', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kage-facts-'))
+  writeFileSync(join(dir, 'config.json'), JSON.stringify({ version: 1 }))
+  writeFileSync(join(dir, 'secrets.json'), '{}', { mode: 0o600 })
+  let answer: (up: boolean) => void = () => {}
+  const facts = connectorFacts({ envFile: join(dir, 'env'), waha: undefined, tunnelUp: () => new Promise<boolean>(done => { answer = done }) })
+  assert.equal(facts().tunnelUp, undefined)
+  answer(true)
+  await soon()
+  assert.equal(facts().tunnelUp, true)
+})

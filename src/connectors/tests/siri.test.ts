@@ -170,3 +170,16 @@ describe('with no Slack, Siri never says Slack', () => {
     }
   })
 })
+
+test('a turn cut by the usage limit or an error is never called done', async () => {
+  for (const [over, state, say] of [[{ limited: true, failed: false }, 'working', /usage limit.*Slack/], [{ limited: false, failed: true }, 'failed', /did not finish.*Slack/]] as const) {
+    const s = await setup({ waitMs: 2000 })
+    const pending = s.ask({ text: 'send the report' })
+    while (!s.started.length) await tick()
+    await tick()
+    s.s.ended('D1:1', () => [], over)
+    const { json } = await pending
+    assert.equal(json?.state, state)
+    assert.match(json!.say, say)
+  }
+})

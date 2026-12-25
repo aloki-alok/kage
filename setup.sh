@@ -160,7 +160,14 @@ kage_name() { NAME="$(cfg_get name)"; NAME="${NAME:-kage}"; }
 running() { kage_name; ./service.sh running 2>/dev/null; }
 LOG="$(dirname "$ENV_FILE")/hub.log"
 
+packages_here() { [[ -e node_modules/zod ]]; }
+install_packages() {
+  [ ! -L node_modules ] || rm node_modules
+  npm ci --no-audit --no-fund --loglevel=error || die "Installing failed. Run npm ci in $PWD, then kage start."
+}
+
 cmd_start() {
+  packages_here || { quietly "Putting my packages back."; install_packages; }
   kage_name
   if ./service.sh installed; then ./service.sh start
   else ./service.sh on || return 1; fi
@@ -187,6 +194,7 @@ cmd_update() {
   [[ -z "${KAGE_CLAUDE:-}" ]] || { update_by_asking_the_hub "$@"; return; }
   [[ -e .git ]] || die "This install is not a git checkout. Run the install line again to update it."
   [[ -z "$(git status --porcelain --untracked-files=no)" ]] || die "This checkout has local changes, so it was left as it is: $(git status --porcelain --untracked-files=no | awk '{print $2}' | tr '\n' ' ')"
+  packages_here || { quietly "Putting my packages back."; install_packages; }
   git fetch -q --force origin main --tags
   [[ "$(git rev-list --count "$ref..HEAD")" == 0 ]] || die "This checkout has commits that are not on $ref, so it was left as it is."
   old="$(git rev-parse --short HEAD)"
@@ -202,8 +210,7 @@ cmd_update() {
   [[ -n $up ]] && return
   if [[ -n $packages ]]; then
     quietly "Installing what the new version needs."
-    [ ! -L node_modules ] || rm node_modules
-    npm ci --no-audit --no-fund --loglevel=error || die "Installing failed. Run npm ci in $PWD, then kage start."
+    install_packages
   fi
   echo; next "I'm not running. Start me:" "kage start"
 }
@@ -315,8 +322,10 @@ EOF
 slack_check() {
   local api=auth.test; [[ "$1" == xapp-* ]] && api=apps.connections.open
   printf 'header = "Authorization: Bearer %s"\n' "$1" | curl -s -X POST "${KAGE_SLACK_API:-https://slack.com/api}/$api" -K - \
-    | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);if(!r.ok){console.error("Slack says: "+r.error);process.exit(1)}console.log(r.user_id||"ok")})'
+    | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{let r;try{r=JSON.parse(s)}catch{process.exit(2)}if(!r.ok){console.error("Slack says: "+r.error);process.exit(1)}console.log(r.user_id||"ok")})'
 }
+
+slack_refused() { [[ $1 == 2 ]] && die "Could not reach Slack, so nothing was saved. Check the internet connection and try again."; die "$2 rejected."; }
 
 cfg_get() { node src/cli/config.ts get "$1" 2>/dev/null || true; }
 has_settings() { [[ -f "$(dirname "$ENV_FILE")/config.json" || -f "$ENV_FILE" ]]; }
@@ -347,9 +356,9 @@ cmd_save() {
   else
     [[ -n $APP && -n $USR && -n $BOT ]] || die "Need all three tokens on stdin: xapp-..., xoxp-..., xoxb-..."
   fi
-  if [[ -n $APP ]]; then slack_check "$APP" >/dev/null || die "App-level token (xapp-) rejected."; fi
-  local OWNER; OWNER="$(slack_check "$USR")" || die "User token (xoxp-) rejected."
-  slack_check "$BOT" >/dev/null || die "Bot token (xoxb-) rejected."
+  if [[ -n $APP ]]; then slack_check "$APP" >/dev/null || slack_refused $? "App-level token (xapp-)"; fi
+  local OWNER; OWNER="$(slack_check "$USR")" || slack_refused $? "User token (xoxp-)"
+  slack_check "$BOT" >/dev/null || slack_refused $? "Bot token (xoxb-)"
 
   mkdir -p "$(dirname "$ENV_FILE")" && chmod 700 "$(dirname "$ENV_FILE")"
   umask 077
@@ -375,6 +384,11 @@ cmd_claude_login() {
 [[ "${1:-}" == --version ]] && { cmd_version; exit 0; }
 for a in "$@"; do [[ $a == -h || $a == --help ]] && { [[ $1 == "$a" || $1 == help ]] && cmd_help || help_for "$@"; exit 0; }; done
 
+
+case "${1:-}" in
+  start|update|stop|check|link|service|help|logs|completion) ;;
+  *) packages_here || die "My packages are missing, so an install was cut off. Run kage update to put them back." ;;
+esac
 
 case "${1:-}" in
   "") if has_settings; then node src/cli/home-screen.ts "$(running && echo up || echo down)"; else node src/cli/setup-flow.ts; fi ;;

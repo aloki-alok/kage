@@ -92,3 +92,13 @@ test('the test banner speaks as the name the assistant was given', async () => {
   await requestTest('sol')
   assert.deepEqual(sent, [{ title: 'Test from sol', body: 'sol tells you like this when it needs you.' }])
 })
+
+test('where the page has a service worker, the notification goes through it, because a phone refuses the other way', async () => {
+  const shown: unknown[] = [];
+  class Phone { static permission = 'granted'; constructor() { throw new TypeError('Illegal constructor'); } }
+  const had = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { serviceWorker: { getRegistration: async () => ({ active: {}, showNotification: async (...a: unknown[]) => { shown.push(a); } }) } } });
+  Object.assign(globalThis, { window: {}, Notification: Phone });
+  try { assert.equal(await testNotify(), true); } finally { if (had) Object.defineProperty(globalThis, 'navigator', had); }
+  assert.deepEqual(shown, [['Test from Kage', { body: 'Kage tells you like this when it needs you.', tag: 'kage', silent: true, data: { open: undefined } }]]);
+});

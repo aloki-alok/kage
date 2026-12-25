@@ -8,7 +8,7 @@ const page = (hash: string) => `<script type="module" src="/assets/index-${hash}
 type Heard = (event: object) => void;
 type Computer = (path: string) => Promise<Response>;
 
-function worker(computer: Computer) {
+function worker(computer: Computer, pages: object[] = [], opened: string[] = []) {
   const files = new Map<string, string>(), heard = new Map<string, Heard>(), asked: string[] = [];
   const at = (key: string | { url: string }) => new URL(typeof key === 'string' ? key : key.url, HOME).pathname;
   const shell = {
@@ -20,7 +20,7 @@ function worker(computer: Computer) {
   const call = (request: string | { url: string }) => { asked.push(at(request)); return computer(at(request)); };
   vm.runInNewContext(readFileSync(new URL('../../public/sw.js', import.meta.url), 'utf8'), {
     caches: { open: async () => shell }, fetch: call, Response, URL, Set, Promise, setTimeout: (run: () => void) => setTimeout(run, 5),
-    self: { location: { origin: HOME }, clients: { claim() {} }, skipWaiting() {}, addEventListener: (name: string, run: Heard) => heard.set(name, run) },
+    self: { location: { origin: HOME }, clients: { claim() {}, matchAll: async () => pages, openWindow: async (path: string) => { opened.push(path); } }, skipWaiting() {}, addEventListener: (name: string, run: Heard) => heard.set(name, run) },
   });
   async function open(path: string, mode = 'no-cors', method = 'GET') {
     const after: Promise<unknown>[] = [];
@@ -31,7 +31,12 @@ function worker(computer: Computer) {
     await Promise.allSettled(after);
     return { taken: reply !== undefined, status: answer?.status, text };
   }
-  return { files, asked, open };
+  async function tap(chat?: string) {
+    let after: Promise<unknown> | undefined;
+    heard.get('notificationclick')!({ notification: { close() {}, data: { open: chat } }, waitUntil: (p: Promise<unknown>) => { after = p; } });
+    await after;
+  }
+  return { files, asked, open, tap };
 }
 
 const serving = (hash: string): Computer => async path => (path === '/' ? new Response(page(hash)) : path === `/assets/index-${hash}.js` ? new Response(`code ${hash}`) : new Response('no such file', { status: 404 }));
@@ -76,4 +81,13 @@ test('a page that is not Kage, such as a hotel sign-in, is never kept', async ()
   const { open, files } = worker(async () => new Response('<p>Sign in to this network</p>'));
   await open('/', 'navigate');
   assert.deepEqual([...files.keys()], []);
+});
+
+test('a tap on a notification brings the open page forward on its chat, or opens Kage when no page is open', async () => {
+  const did: unknown[] = [], opened: string[] = [];
+  const page = { focus: async () => { did.push('focus'); }, postMessage: (m: { openChat?: string }) => { did.push(m.openChat); } };
+  await worker(serving('a'), [page], opened).tap('mac:test');
+  assert.deepEqual([did, opened], [['focus', 'mac:test'], []]);
+  await worker(serving('a'), [], opened).tap('mac:test');
+  assert.deepEqual(opened, ['/']);
 });

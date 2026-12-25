@@ -30,7 +30,18 @@ function previewCut(line: string) {
   const half = /(?<![\w:]):[a-z0-9_+-]*$/.exec(kept)
   return half && /^[a-z0-9_+-]*:/.test(line.slice(PREVIEW_MOST)) ? kept.slice(0, half.index).trimEnd() : kept
 }
-function tailReader<T>(project: string, maxBytes: number, pick: (entries: ReturnType<typeof chatEntries>) => T | undefined) {
+const LOOK_MS = 100, NEXT_LOOK_MS = 500
+function shareOf(now: () => number) {
+  let from = -Infinity, last = -Infinity
+  return () => {
+    const at = now()
+    if (at - last > NEXT_LOOK_MS) from = at
+    last = at
+    return at - from < LOOK_MS
+  }
+}
+
+function tailReader<T>(project: string, maxBytes: number, pick: (entries: ReturnType<typeof chatEntries>) => T | undefined, mayRead = () => true) {
   const seen = new Map<string, { size: number; value?: T }>()
   return (id: string): T | undefined => {
     let fd: number | undefined
@@ -39,6 +50,7 @@ function tailReader<T>(project: string, maxBytes: number, pick: (entries: Return
       const size = fstatSync(fd).size
       const hit = seen.get(id)
       if (hit && hit.size === size) return hit.value
+      if (!mayRead()) return hit?.value
       const len = Math.min(size, maxBytes)
       const buf = Buffer.alloc(len)
       const tail = buf.subarray(0, readSync(fd, buf, 0, len, size - len)).toString('utf8')
@@ -61,7 +73,7 @@ export function previewReader(project: string) {
   })
 }
 
-export function failedReader(project: string) {
+export function failedReader(project: string, now = Date.now) {
   return tailReader(project, 1_048_576, entries => {
     let failed = false
     for (const e of entries) {
@@ -69,5 +81,5 @@ export function failedReader(project: string) {
       else if (e.kind === 'reply' || e.kind === 'note' || e.kind === 'asked') failed = false
     }
     return failed || undefined
-  })
+  }, shareOf(now))
 }

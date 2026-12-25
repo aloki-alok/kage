@@ -242,3 +242,17 @@ describe('a secret that names a command (#158)', () => {
     assert.equal(JSON.parse(disk).browserToken, 'browser-fake')
   })
 })
+
+test('a new computer with no Kage folder saves the Claude login, and it is still there when setup runs again', () => {
+  const dir = join(mkdtempSync(join(tmpdir(), 'kage-new-')), '.config', 'kage'), env = join(dir, 'env')
+  updateSecrets(env, s => ({ ...s, claudeToken: 'sk-ant-oat01-fake' }))
+  assert.deepEqual([mode(dir), mode(join(dir, 'secrets.json'))], [0o700, 0o600])
+  assert.equal(readSettings(env).secrets.claudeToken, 'sk-ant-oat01-fake')
+  assert.equal(hasSettings(env), false)
+})
+
+test('a config file that went missing next to saved Slack tokens is an error, never an empty config', () => {
+  const w = world('')
+  writeFileSync(join(w.dir, 'secrets.json'), JSON.stringify({ slack: { app: 'xapp-fake', user: 'xoxp-fake', bot: 'xoxb-fake' } }), { mode: 0o600 })
+  assert.throws(() => readSettings(w.env), /No settings/)
+})
