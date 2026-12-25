@@ -10,6 +10,8 @@ import { bearerOk, hourCap, listen, readBody } from './webhook.ts'
 
 export type Siri = { token?: string | null; on?: boolean; port?: number; perHour?: number; waitSeconds?: number }
 type SpokenReply = { text: string; asksOwner?: string }
+type Over = { limited: boolean; failed: boolean }
+type Ended = { replies: SpokenReply[]; over: Over }
 type Options = {
   siri: Siri
   start: (words: string) => Promise<string>
@@ -59,12 +61,18 @@ function outcome(replies: SpokenReply[], app: string): Answer {
   return { status: 200, state: 'answered', say: text.trim() ? spoken(text, app) : `Done. The details are in ${app}.` }
 }
 
+function cutShort({ replies, over }: Ended, words: string, app: string): Answer | undefined {
+  if (replies.length) return undefined
+  if (over.limited) return { status: 200, state: 'working', say: `Claude is at its usage limit. I saved "${siriTitle(words)}" and I'll answer in ${app} once it lifts.` }
+  return over.failed ? { status: 502, state: 'failed', say: `That did not finish. The details are in ${app}.` } : undefined
+}
+
 export function connectSiri(o: Options) {
   const { token, on, port, perHour, waitSeconds } = o.siri
   if (on === false || !token) return undefined
   const waitMs = o.waitMs ?? (waitSeconds || 20) * 1000
   const cap = hourCap(perHour || 30)
-  const waiting = new Map<string, (r: SpokenReply[]) => void>()
+  const waiting = new Map<string, (r: Ended) => void>()
 
   async function ask(words: string): Promise<Answer> {
     if (cap.full(Date.now())) return { status: 429, state: 'busy', say: 'That is a lot of asks this hour. Try again later.' }
@@ -74,13 +82,13 @@ export function connectSiri(o: Options) {
       log('siri could not start', e)
       return { status: 502, state: 'failed', say: 'I could not save that. Try again in a moment.' }
     }
-    const replies = await new Promise<SpokenReply[] | undefined>(done => {
+    const ended = await new Promise<Ended | undefined>(done => {
       const timer = setTimeout(() => { waiting.delete(key); done(undefined) }, waitMs)
       waiting.set(key, r => { clearTimeout(timer); waiting.delete(key); done(r) })
     })
     const app = o.off?.() ? 'the Kage app' : 'Slack'
     return o.asking(key) ? { status: 200, state: 'approval', say: `That needs your approval. The card is in ${app}.` }
-      : replies ? outcome(replies, app)
+      : ended ? cutShort(ended, words, app) ?? outcome(ended.replies, app)
       : { status: 200, state: 'working', say: `I saved "${siriTitle(words)}". I'll reply in ${app}.` }
   }
   const timed = async (words: string) => {
@@ -93,7 +101,7 @@ export function connectSiri(o: Options) {
   void listening.then(p => log(`siri on: 127.0.0.1:${p}/ask`), e => log('siri could not listen', e))
   return {
     listening,
-    ended: (key: string, read: () => SpokenReply[]) => waiting.get(key)?.(read()),
+    ended: (key: string, read: () => SpokenReply[], over: Over = { limited: false, failed: false }) => waiting.get(key)?.({ replies: read(), over }),
     address: () => (server.address() as AddressInfo).address,
     async close() {
       server.closeAllConnections()
