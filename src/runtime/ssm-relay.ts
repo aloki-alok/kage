@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto'
 import { accessSync, chmodSync, constants, realpathSync, unlinkSync } from 'node:fs'
 import { createServer, type Socket } from 'node:net'
 import { delimiter } from 'node:path'
-import { ssmEligible, startSessionCall } from '../core/ssm.ts'
+import { relayEligible, startSessionCall } from '../core/ssm.ts'
 
 const INSTALL_DIRS = ['/opt/homebrew/bin', '/usr/local/bin', '/usr/local/sessionmanagerplugin/bin']
 
@@ -76,7 +76,7 @@ export function ssmRelay(o: { path: string; trusted: (key: string) => boolean; c
   chmodSync(o.path, 0o600)
   return {
     issue(key: string, ownerSession = false) {
-      if (!ssmEligible(key) || !(ownerSession || o.trusted(key) || o.clear)) return
+      if (!relayEligible(key) || !(ownerSession || o.trusted(key) || o.clear)) return
       this.drop(key)
       const t = randomBytes(24).toString('hex')
       tokens.set(t, key); keyOf.set(key, t)

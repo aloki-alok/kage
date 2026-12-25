@@ -2,7 +2,7 @@ import type { PanelAction } from '../core/kagelets/view.ts'
 import type { Task } from '../core/task.ts'
 import type { ProbeArg } from './probe-jobs.ts'
 
-export type Verdict = { type: 'verdict'; request_id: string; behavior: 'allow' | 'deny' }
+export type Verdict = { type: 'verdict'; request_id: string; behavior: 'allow' | 'deny'; onComputer?: true }
 export type ToSession = Task | Verdict
 export type ChannelReply = { type: 'mail' | 'wa' | 'voice' | 'sms' | 'gh' | 'ghtag'; text: string }
 

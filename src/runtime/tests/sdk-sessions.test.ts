@@ -1441,6 +1441,92 @@ describe('Kage sessions on the Agent SDK', () => {
     assert.notEqual(t.s.turnOf('C1:5.5'), turn, 'the turn ended, so its relays are cut')
     t.s.runner.stop('C1:5.5')
   })
+  describe('a chat in the app is on the computer only while everything behind the turn is', () => {
+    const key = 'mac:a1'
+    function chat() {
+      const t = setup({ transcript: true }), run = () => t.sdk.runs.at(-1)!
+      const state = (state: string) => run().emit({ type: 'system', subtype: 'session_state_changed', state })
+      const say = async (onComputer: boolean, o: Partial<Task> = {}) => { t.d.task(key, { ...t.task(), ...onComputer && { onComputer }, ...o }, 0); await tick(30) }
+      const yes = (onComputer: boolean) => { t.d.permission(key, 'r1'); t.d.verdict('r1', { type: 'verdict', request_id: 'r1', behavior: 'allow', ...onComputer && { onComputer } }) }
+      const done = async () => { run().emit({ type: 'result', total_cost_usd: 1 }); await tick(); state('idle'); await tick() }
+      const background = async (...ids: string[]) => { run().emit({ type: 'system', subtype: 'background_tasks_changed', tasks: ids.map(task_id => ({ task_id })) }); await tick() }
+      return { ...t, state, say, yes, done, background, open: () => t.s.computerTurn(key) !== undefined }
+    }
+    test('one message from a phone closes it for the rest of the session, whatever comes after', async () => {
+      const c = chat()
+      await c.say(true)
+      c.state('running')
+      await tick()
+      assert.equal(c.open(), true)
+      await c.say(false)
+      assert.equal(c.open(), false)
+      await c.done()
+      for (let turn = 0; turn < 3; turn++) {
+        await c.say(true)
+        c.state('running')
+        await tick()
+        assert.equal(c.open(), false)
+        await c.done()
+      }
+      c.d.end(key)
+      await c.say(true)
+      assert.equal(c.open(), true, 'a new session starts clean')
+      c.s.runner.stop(key)
+    })
+    test('it stays open over many turns typed on the computer, and closes between them', async () => {
+      const c = chat()
+      for (let turn = 0; turn < 3; turn++) {
+        await c.say(true)
+        c.state('running')
+        await tick()
+        assert.equal(c.open(), true)
+        await c.done()
+        assert.equal(c.open(), false)
+      }
+      c.s.runner.stop(key)
+    })
+    test('a yes from elsewhere closes it, a yes from the computer does not', async () => {
+      for (const onComputer of [true, false]) {
+        const c = chat()
+        await c.say(true)
+        c.yes(onComputer)
+        assert.equal(c.open(), onComputer)
+        c.state('running')
+        await c.done()
+        await c.say(true)
+        assert.equal(c.open(), onComputer)
+        c.s.runner.stop(key)
+      }
+    })
+    test('background work that the computer started may reach servers when it wakes the chat, until a yes from elsewhere', async () => {
+      const c = chat()
+      await c.say(true)
+      c.state('running')
+      await c.background('b1')
+      await c.done()
+      assert.equal(c.open(), false)
+      c.state('running')
+      await tick()
+      assert.equal(c.open(), true)
+      c.yes(false)
+      assert.equal(c.open(), false)
+      await c.say(true)
+      assert.equal(c.open(), false)
+      c.s.runner.stop(key)
+    })
+    test("a job's turn stays closed, also when its card is allowed on the computer", async () => {
+      const c = chat()
+      await c.say(true, { scheduled: true, job: 'j1' })
+      assert.equal(c.open(), false)
+      c.s.runner.stop(key)
+    })
+    test('a turn carried on after a restart is closed, because nobody knows what was behind it', async () => {
+      const c = chat()
+      await c.say(true, { resumed: true, replayed: true })
+      assert.equal(c.open(), false)
+      c.s.runner.stop(key)
+    })
+  })
   test("an owner thread's session gets the read token for kage status, a teammate's does not, and the owner key never enters a session", async () => {
     const t = setup()
     t.d.task('C1:5.5', t.task(), 0)

@@ -1,6 +1,6 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { startSessionCall, ssmEligible } from '../ssm.ts'
+import { relayEligible, startSessionCall, ssmEligible } from '../ssm.ts'
 
 const response = (streamUrl = 'wss://ssmmessages.us-west-1.amazonaws.com/v1/data-channel/sess-1?role=publish_subscribe') =>
   JSON.stringify({ SessionId: 'sess-1', TokenValue: 'tv', StreamUrl: streamUrl })
@@ -63,5 +63,10 @@ describe('which threads may hold a relay token', () => {
   })
   test('email, WhatsApp, voice, another agent and an odd key may not', () => {
     for (const k of ['mail:abc', 'wa:123', 'voice:xyz', 'other/dm', 'other/C0123ABC:1730.55', 'x', '', 'dm#side-dream', 'C0123ABC:1730.55#side-kdream-news']) assert.equal(ssmEligible(k), false, k)
+  })
+  test('a chat in the app may hold a relay token, its jobs and lanes may not', () => {
+    for (const k of ['mac:a1', 'mac:slack-D0123ABC-1730.55', 'dm', 'C0123ABC:1730.55']) assert.equal(relayEligible(k), true, k)
+    for (const k of ['mac:a1#side-job', 'mac:', 'wa:123', 'mail:abc', 'voice:xyz', 'other/mac:a1']) assert.equal(relayEligible(k), false, k)
+    assert.equal(ssmEligible('mac:a1'), false, 'the session keys and the allow list stay for Slack')
   })
 })

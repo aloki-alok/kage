@@ -27,6 +27,15 @@ function setup() {
 describe('an answer from a card', () => {
   const at = (s: ReturnType<typeof setup>, thread: string) => ({ thread, when: openWaiting(s.ledgers.text('waiting')).find(i => i.thread === thread)!.when })
 
+  test('says when it was given on the computer', async () => {
+    const s = setup(), act = { ...at(s, 'C1:1.1'), action: 'answer' as const, text: 'Mumbai' }
+    await s.inbox.actOn(act, undefined, true)
+    assert.equal((s.told[0]![2] as { onComputer?: true }).onComputer, true)
+    const other = setup()
+    await other.inbox.actOn(act)
+    assert.equal((other.told[0]![2] as { onComputer?: true }).onComputer, undefined)
+  })
+
   test('goes to the thread that asked, with its question, and closes only that question', async () => {
     const s = setup()
     s.ledgers.add('waiting', ['open', 'C1:1.1', 'l1', 'Which plan?'])

@@ -78,6 +78,14 @@ describe('approvals that wait outside a session', () => {
     assert.equal(sent.length, 1)
   })
 
+  test('an answer does not inherit where the first message was typed', () => {
+    const a = deferredApprovals(openStore(':memory:'))
+    a.add({ ...call, task: { ...task, onComputer: true } }, 0)
+    const sent: Task[] = []
+    answerDeferred(a, (_, t) => { sent.push(t) }, 'abcde', 'allow', 1)
+    assert.equal(sent[0]!.onComputer, undefined)
+  })
+
   test('an always answer also hands the call to keep as a rule; a plain yes or a no does not', () => {
     const kept: string[] = []
     for (const [id, behavior, always] of [['a1', 'allow', true], ['a2', 'allow', false], ['a3', 'deny', true]] as const) {
