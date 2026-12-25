@@ -54,7 +54,7 @@ function ProfileGroup({ view, change }: { view: SettingsView; change: Change }) 
   const [name, setName] = useDraft(view.ownerName ?? '');
   const bad = phoneProblem(phone);
   const saveName = () => { const next = name.trim(); if (next && next !== view.ownerName) void change({ name: next }, v => ({ ...v, ownerName: next })); };
-  const savePhone = () => { if (!bad && phone !== view.phone) void change({ phone: e164(phone) }, v => ({ ...v, phone })); };
+  const savePhone = () => { if (!bad && phone !== view.phone) void change({ phone: e164(phone) }, v => ({ ...v, phone: e164(phone) })); };
   return (
     <FormGroup>
       <FormRow label="Your name">
