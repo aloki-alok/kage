@@ -10,7 +10,7 @@ import type { Manage } from './useManage.ts';
 import { MAIN_CHAT, isSlackThreadKey, type AppCard, type ChatEntry } from '../../src/core/app-contract.ts';
 import { act, chatItems, type Note } from '../hub-client/chat.ts';
 import { outbox } from './app-outbox.ts';
-import { stillWaiting, type Ask } from './outbox.ts';
+import { placeIn, stillWaiting, type Ask } from './outbox.ts';
 import { chatKeyOf, nothingListed, type SideRow, type Sidebar } from '../hub-client/sidebar.ts';
 import { Body, PROBLEMS, TroubleNotes } from './ChatBody.tsx';
 import { Waits } from './WaitCards.tsx';
@@ -57,7 +57,7 @@ function heading(row: SideRow, name: string): { title: string; sub?: string } {
 
 type Props = { list?: { asked: boolean; show: (on: boolean) => void }; onStarted: () => void; side: SideParts; manage: Manage; row: SideRow; sidebar: Sidebar; asks: readonly SideRow[]; cards: AppCard[]; notes: Note[]; names: Record<string, string>; onOpen: (row: SideRow & { opening?: true }) => void; onConnectors?: () => void; runnerFix?: string; hubOffline?: string; talkBar?: ReactNode; onTalk?: ((key: string, title: string) => void) | undefined; name: string; mark: string; claude?: Claude | undefined; onAdvance?: (row: SideRow) => void; onLeft?: (() => void) | undefined };
 
-function useTell(key: string, asks: readonly Ask[], session: string | undefined, onOpen: Props['onOpen']) {
+function useTell(key: string, asks: readonly Ask[], asked: number, session: string | undefined, onOpen: Props['onOpen']) {
   const out = useSyncExternalStore(outbox.watch, () => outbox.of(key)), { draft, held, problem } = out;
   const here = useRef<string | undefined>(undefined);
   useEffect(() => {
@@ -65,7 +65,7 @@ function useTell(key: string, asks: readonly Ask[], session: string | undefined,
     return () => { here.current = undefined; };
   }, [key]);
   async function tell(readyMade?: string) {
-    const started = await outbox.send(key, { asks, asked: asks.at(-1)?.at ?? 0, session }, readyMade);
+    const started = await outbox.send(key, { asks, asked, session }, readyMade);
     if (started && here.current === key) onOpen({ kind: 'chat', key: started.key, opening: true, title: 'Private chat', connector: 'mac', mark: started.held ? 'held' : 'queued', meta: '' });
   }
   const stop = () => void act('end', { key, cut: true }).then(r => outbox.setProblem(key, r.ok ? undefined : r.why));
@@ -118,7 +118,7 @@ export function ChatScreen({ list, side, manage, row, sidebar, asks, cards, note
   const items = chatItems(entries, working, key === MAIN_CHAT ? notes : []);
   const found = useJump(key, state, items);
   const mine = entries.flatMap(e => (e.kind === 'asked' ? [{ at: e.at, text: e.text }] : []));
-  const { draft, write, sending, problem: sendProblem, out, tell, stop, attach } = useTell(key, mine, state.log?.session, onOpen);
+  const { draft, write, sending, problem: sendProblem, out, tell, stop, attach } = useTell(key, mine, placeIn(entries, mine), state.log?.session, onOpen);
   const seenAt = useSeen(key);
   const [openWork, toggleWork] = useOpenWork(key);
   const phone = usePhone();

@@ -23,6 +23,8 @@ export function stillPending(sent: Pending | undefined, { session, asked }: Seen
   return !sent.session || sent.session === session ? sent : undefined;
 }
 
+export const placeIn = (entries: readonly { at: number }[], asks: readonly Ask[]) => Math.max(0, ...(asks.length ? asks : entries).map(e => e.at));
+
 export function stillWaiting({ pending, earlier = [] }: Pick<Outgoing, 'pending' | 'earlier'>, { session, asks }: { session: string | undefined; asks: readonly Ask[] }): Pending[] {
   const unread = asks.map(({ at, text }) => ({ at, lines: `\n${text}\n` }));
   return [...earlier, pending].flatMap(sent => {
@@ -104,10 +106,11 @@ export function createOutbox({ most, upload, act, ...disk }: Ways) {
   }
 
   async function send(key: string, { asked, session, asks = [] }: Context, readyMade?: string): Promise<Started | undefined> {
-    const { draft: raw, held } = of(key), before = stillWaiting(of(key), { session, asks }).map((sent, behind) => ({ ...sent, askedAt: asked, behind })), own = readyMade === undefined, text = (readyMade ?? raw).trim();
+    const { draft: raw, held } = of(key), kept = stillWaiting(of(key), { session, asks }), own = readyMade === undefined, text = (readyMade ?? raw).trim();
+    const askedAt = Math.max(asked, ...kept.map(sent => sent.askedAt)), before = kept.map((sent, behind) => ({ ...sent, askedAt, behind }));
     const files = own ? held.files.length : 0;
     if (held.sending || (!text && !files)) return undefined;
-    const place = { session, askedAt: asked, ...(before.length && { behind: before.length }) };
+    const place = { session, askedAt, ...(before.length && { behind: before.length }) };
     const words = files ? undefined : { text, ...place };
     change(key, { held: lockFiles(held, true), problem: undefined, unreached: undefined, failed: undefined, ...(words && { pending: { ...words, sending: true }, earlier: before, ...(own && { draft: '' }) }) });
     const refs = own ? await uploadAll(key) : [];

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createOutbox, stillPending, stillWaiting, type Ask } from '../outbox.ts';
+import { createOutbox, placeIn, stillPending, stillWaiting, type Ask } from '../outbox.ts';
 import type { UploadRead } from '../../hub-client/upload.ts';
 
 const photo = () => new File(['pixels'], 'photo.jpg', { type: 'image/jpeg' });
@@ -303,4 +303,17 @@ test('the messages that wait stay while the newest is still going out, and a fai
   await third
   assert.deepEqual(seenIn(box, old), ['first', 'second'])
   assert.equal(box.of('a').draft, 'third')
+})
+
+test('a send made from an older view of the chat does not take a waiting message for one already read', async () => {
+  const { box } = setup()
+  await sentAll(box, ['ok'], chat('ok'))
+  await sentAll(box, ['more'], old)
+  assert.deepEqual(seenIn(box, chat('ok')), ['ok', 'more'])
+})
+
+test('the place in a chat is its newest message, or its newest step when no message is loaded', () => {
+  assert.equal(placeIn([{ at: 5 }, { at: 9 }], [{ at: 7, text: 'b' }, { at: 4, text: 'a' }]), 7)
+  assert.equal(placeIn([{ at: 5 }, { at: 9 }], []), 9)
+  assert.equal(placeIn([], []), 0)
 })
