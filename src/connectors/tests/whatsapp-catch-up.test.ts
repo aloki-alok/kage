@@ -37,7 +37,7 @@ async function wa(o: { rows?: object[]; markAgo?: number; fail?: boolean; store?
   })
   const hookPort = port++
   const w = startWhatsApp({
-    dir, name: 'kage', owner: 'Ryu', memory: join(dir, 'memory'),
+    dir, name: 'kage', owner: 'Ryu', hearsTaskEnds: true, memory: join(dir, 'memory'),
     waha: { WHATSAPP_HOOK_HMAC_KEY: 'test-hmac', WAHA_API_KEY: 'test-key' },
     whatsapp: { wahaUrl: 'http://waha.test.invalid', hookPort },
     inbox: { take: (s, c, p) => { if (s === o.takeThrows) throw new Error('crashed'); return store.take(s, c, p, Date.now()) }, handled: s => store.handled(s), has: s => store.has(s) }, saved: store,

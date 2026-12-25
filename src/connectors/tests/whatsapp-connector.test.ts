@@ -20,7 +20,7 @@ function wa() {
     return Response.json({})
   })
   const w = startWhatsApp({
-    dir, name: 'kage', owner: 'Ryu', memory: join(dir, 'memory'),
+    dir, name: 'kage', owner: 'Ryu', hearsTaskEnds: true, memory: join(dir, 'memory'),
     waha: { WHATSAPP_HOOK_HMAC_KEY: 'test-hmac', WAHA_API_KEY: 'test-key' },
     whatsapp: { wahaUrl: 'http://waha.test.invalid', hookPort: port++ },
     inbox: { handled: (s: string) => void handled.push(s) } as never, saved: { load: () => undefined, save: () => {} },

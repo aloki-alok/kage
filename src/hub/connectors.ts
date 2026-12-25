@@ -40,7 +40,7 @@ type Options = {
   deliver: (c: Conversation, task: Task, place: string, lane?: Lane, by?: string) => Delivery
   placeOf: (key: string) => string; failed: (m: ToSession) => void
   posted: (cells: string[], kind: string) => void; cardOpen: (key: string) => boolean
-  off: () => boolean; appChat: (words: string) => { key: string } | { refused: string }
+  hearsTaskEnds: boolean; off: () => boolean; appChat: (words: string) => { key: string } | { refused: string }
   schedules: Parameters<typeof startJobEvents>[0]['schedules']; event: Parameters<typeof startJobEvents>[0]['event']; ledgers: Parameters<typeof startJobEvents>[0]['ledgers']; tripwires: Config['tripwires']; shared?: () => readonly string[]
 }
 
@@ -88,7 +88,9 @@ export function startConnectors(o: Options) {
     return ({ slack: slack.replay, github: github?.replay, meeting: meeting?.replay, whatsapp: whatsapp?.replay, sms: sms?.connector.replay, hook: jobs.replay } as Record<string, ((source: string, payload: string) => Promise<unknown>) | undefined>)[connector]
   }
 
-  return { github, meeting, email, voice, siri, whatsapp, sms, replies, replayOf, jobs, clock }
+  const taskOver = (t: Task) => { if (t.meta.channel === 'whatsapp') whatsapp?.taskOver(t.meta.thread_ts, t.source ?? '') }
+
+  return { github, meeting, email, voice, siri, whatsapp, sms, replies, replayOf, jobs, clock, taskOver }
 }
 
 function appSiri({ appChat }: Options, words: string): string {
@@ -161,7 +163,7 @@ function startWhatsapp(o: Options) {
   const { secrets, conn, slack, DIR, NAME, inbox, deliver, failed, store } = o
   return conn.whatsapp?.on !== false && secrets.waha?.WAHA_API_KEY ? startWhatsApp({
     dir: DIR, name: NAME, owner: slack.ownerName, waha: secrets.waha, whatsapp: conn.whatsapp ?? {}, inbox, saved: store,
-    notify: slack.notifyOwner,
+    notify: slack.notifyOwner, hearsTaskEnds: o.hearsTaskEnds,
     memory: conn.whatsapp?.memory || `${DIR}/wa-notes`, ownerAnswer: o.ownerAnswer, ownerSpoke: o.ownerSpoke,
     onTask(t) {
       const task = taskAsOwner({

@@ -14,8 +14,9 @@ function hub(posted = '', stoppers: string[] = []) {
   const mark = (name: string) => (t: Task) => { marks.push(`${name} ${t.origin.ts}`) }
   const ran: string[] = []
   const noted: string[] = []
-  const woken: [string, Task][] = []
+  const woken: [string, Task][] = [], over: string[] = []
   const ends = turnEnds({
+    over: t => { over.push(t.origin.ts) },
     note: (t, text) => noted.push(`${t.meta.thread_ts} ${t.origin.ts} ${text}`),
     mayStop: (by, key) => stoppers.includes(`${by} ${key}`),
     jobRan: (id, ok) => ran.push(`${id} ${ok}`),
@@ -23,13 +24,21 @@ function hub(posted = '', stoppers: string[] = []) {
     marks: { seen: mark('seen'), cut: mark('cut'), stopped: mark('stopped') }, posted: () => posted,
     say: (t, text) => said.push(`${t.meta.thread_ts} ${text}`), tellOwner: text => told.push(text),
   })
-  return { ends, marks, said, told, ran, woken, noted }
+  return { ends, marks, said, told, ran, woken, noted, over }
 }
 
 test('a finished turn nobody answered is marked seen', () => {
   const h = hub()
   h.ends.ended([task('6.000')])
   assert.deepEqual(h.marks, ['seen 6.000'])
+})
+
+test('every task that ends, well or badly, is said to be over, so a chat that waits for it goes on', () => {
+  const h = hub()
+  h.ends.ended([task('6.000', {}, 'whatsapp')])
+  h.ends.cut([task('7.000', {}, 'whatsapp')], 'failed')
+  h.ends.cut([task('8.000', {}, 'whatsapp')], 'stopped')
+  assert.deepEqual(h.over, ['6.000', '7.000', '8.000'])
 })
 
 test('cut turns get the failure mark each, and one line per thread', () => {

@@ -15,7 +15,7 @@ export function fromWaha(p: WahaPayload): WaMessage {
   }
 }
 const MEDIA_CHARS = 100
-export const withMedia = (ask: string, media: string | undefined) => media ? `${ask} (This message came with a ${quotedLine(media).slice(0, MEDIA_CHARS)}. You cannot open it. If the ask needs it, say so.)` : ask
+export const withMedia = (ask: string, media: string | undefined) => media ? `${ask} (This message came with ${/^audio/.test(media) ? 'an' : 'a'} ${quotedLine(media).slice(0, MEDIA_CHARS)}. You cannot open it. If the ask needs it, say so.)` : ask
 
 export const waSentAt = (p: WahaPayload, now: number) => p.timestamp ? p.timestamp * 1000 : now
 export const waTooOld = (p: WahaPayload, now: number) => now - waSentAt(p, now) > ACT_WITHIN_MS

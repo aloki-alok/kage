@@ -16,7 +16,7 @@ test('with no connector set up, every connector stays off, and replay reaches on
   const slack = { ids: { botDm: 'DTEST1' }, replay: slackReplay, nameOf: async () => 'x', ownerName: 'Owner', notifyOwner: async () => true } as unknown as Options['slack']
   const d = { lastStartError: () => undefined, end: () => {}, hasFreeSlot: () => true } as unknown as Options['d']
   const said: string[] = []
-  const c = startConnectors({ secrets: {} as Options['secrets'], conn: {}, store, slack, bot: {} as Options['bot'], ping: async () => true, say: async t => { said.push(t); return true },
+  const c = startConnectors({ hearsTaskEnds: true, secrets: {} as Options['secrets'], conn: {}, store, slack, bot: {} as Options['bot'], ping: async () => true, say: async t => { said.push(t); return true },
     ownerAnswer: () => {}, NAME: 'Kage', CODE: dir, DIR: dir, d, inbox: { take: () => true, handled: () => {}, has: () => false }, emails: [],
     deliver: () => 'sent', placeOf: k => k, failed: () => {}, schedules: { add: () => {}, remove: () => {}, wake: () => {} } as unknown as Options['schedules'],
     event: () => {}, ledgers: openLedgers(dir), tripwires: {}, posted: () => {}, cardOpen: () => false, off: () => false, appChat: () => ({ key: 'mac:x' }) })
@@ -39,7 +39,7 @@ test('a Siri ask opens its own DM thread under a Kage post, runs the words as th
     say: async (text: string, at?: { channel: string; thread_ts: string; kind: string }) => { said.push({ text, at }); return { channel: 'DTEST1', ts: '200.1' } } } as unknown as Options['slack']
   const bot = { chat: { postMessage: async (m: { channel: string; text: string }) => { heads.push(m); return { ts: '100.1' } } } } as unknown as Options['bot']
   const d = { lastStartError: () => undefined, end: () => {}, hasFreeSlot: () => true, status: () => ({ live: [] }) } as unknown as Options['d']
-  const c = startConnectors({ secrets: { siriToken: 'siri-tok-1234567890' } as Options['secrets'], conn: { siri: { port: 0, waitSeconds: 5 } }, store: openStore(':memory:'), slack, bot, ping: async () => true, say: async () => true,
+  const c = startConnectors({ hearsTaskEnds: true, secrets: { siriToken: 'siri-tok-1234567890' } as Options['secrets'], conn: { siri: { port: 0, waitSeconds: 5 } }, store: openStore(':memory:'), slack, bot, ping: async () => true, say: async () => true,
     ownerAnswer: () => {}, NAME: 'Kage', CODE: dir, DIR: dir, d, inbox: { take: () => true, handled: () => {}, has: () => false }, emails: [],
     deliver: () => 'sent', placeOf: k => k, failed: () => {}, schedules: { add: () => {}, remove: () => {}, wake: () => {} } as unknown as Options['schedules'],
     event: () => {}, ledgers: openLedgers(dir), tripwires: {}, posted: (cells, kind) => posted.push({ cells, kind }), cardOpen: key => carded.has(key), off: () => false, appChat: () => ({ key: 'mac:x' }) })
@@ -65,7 +65,7 @@ test('a Siri ask opens its own DM thread under a Kage post, runs the words as th
 test('an answer to a call that is over reaches the owner instead of vanishing', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'kage-conn-')), said: string[] = []
   const slack = { ids: { botDm: 'DTEST1' }, replay: async () => '', nameOf: async () => 'x', ownerName: 'Owner', notifyOwner: async () => true } as unknown as Options['slack']
-  const c = startConnectors({ secrets: { voiceToken: 'tok-test-1234567890' } as Options['secrets'], conn: { voice: { port: 0 } }, store: openStore(':memory:'), slack, bot: {} as Options['bot'], ping: async () => true, say: async t => { said.push(t); return true },
+  const c = startConnectors({ hearsTaskEnds: true, secrets: { voiceToken: 'tok-test-1234567890' } as Options['secrets'], conn: { voice: { port: 0 } }, store: openStore(':memory:'), slack, bot: {} as Options['bot'], ping: async () => true, say: async t => { said.push(t); return true },
     ownerAnswer: () => {}, NAME: 'Kage', CODE: dir, DIR: dir, d: { lastStartError: () => undefined, end: () => {}, hasFreeSlot: () => true } as unknown as Options['d'], inbox: { take: () => true, handled: () => {}, has: () => false }, emails: [],
     deliver: () => 'sent', placeOf: k => k, failed: () => {}, schedules: { add: () => {}, remove: () => {}, wake: () => {} } as unknown as Options['schedules'],
     event: () => {}, ledgers: openLedgers(dir), tripwires: {}, posted: () => {}, cardOpen: () => false, off: () => false, appChat: () => ({ key: 'mac:x' }) })
