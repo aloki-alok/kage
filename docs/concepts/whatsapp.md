@@ -19,6 +19,8 @@ Only a fresh message the owner typed can start a Kage task. The message must con
 
 That tag also arms the chat for one hour. A separate stand-in can answer later messages from that chat.
 
+A tag can miss the webhook, for example while the hub is down. So each time the bridge check finds a working session, Kage reads what you sent since the last check. A missed tag under an hour old runs, and its task says when you sent it. It does not arm the chat. An older one is not run: Kage lists it in your Slack DM with Kage at the next check, so you can send it again. If the read itself keeps failing, Kage says so there once. The same hour applies to a message WhatsApp delivers late. Kage reads back six days at most.
+
 The stand-in reads only its dedicated notes and recent chat history. It has no MCP servers or project settings.
 
 The owner's next untagged message disarms the chat. A reply limit also stops loops with automated accounts.

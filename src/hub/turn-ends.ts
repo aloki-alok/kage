@@ -44,7 +44,7 @@ export function turnEnds(o: Options) {
   return {
     cut,
     quiet(tasks: Task[], ms: number, key: string) {
-      const mayEnd = (t: Task) => !t.agent && o.mayStop(teammateOf(t.content)?.id ?? '', key.split('#')[0]!)
+      const mayEnd = (t: Task) => !t.agent && o.mayStop(t.from ?? teammateOf(t.content)?.id ?? '', key)
       for (const group of Map.groupBy(tasks, t => `${t.meta.channel}:${t.meta.thread_ts}`).values()) {
         const theirs = group.filter(t => senderOf(t) !== 'owner'), t = theirs[0] ?? group[0]!
         const inThread = asked(t) && answersInThread(t) && !t.asOwner

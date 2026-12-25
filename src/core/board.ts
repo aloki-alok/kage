@@ -166,6 +166,13 @@ export function nextRuns(all: Schedule[], now: number): Map<string, number> {
   return out
 }
 
+export const OWN_TURN_STOPPED = 'Stopping your request now. The rest of this thread stays as it is. Send it again when you are ready.'
+export const STOP_REFUSED = 'Only the owner, or the teammate whose task started this thread, can stop it. You can end your own running request with `stop now`, while nobody else waits on the same run.'
+export function stopReply(may: 'thread' | 'turn' | undefined, now: boolean, stopThread: () => string, endTurn: () => boolean) {
+  if (may === 'thread') return stopThread()
+  return may === 'turn' && now && endTurn() ? OWN_TURN_STOPPED : STOP_REFUSED
+}
+
 export function stopLine(r: { ok: true; ending?: true; asking?: true; cut?: 'busy' | 'asking'; dropped: number } | { refused: 'closed' }, jobs: string[], lanes = 0) {
   const n = jobs.length
   const kept = !n ? '' : ` ${n === 1 ? 'Its schedule keeps' : `Its ${n} schedules keep`} running: ${jobs.join('; ')}.`

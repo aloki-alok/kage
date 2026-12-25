@@ -64,7 +64,7 @@ export function startConnectors(o: Options) {
 
   const url = wahaUrl(conn.whatsapp?.wahaUrl)
   const clock = bridgeClock({
-    on: !!whatsapp, minutes: conn.whatsapp?.checkMinutes, look: () => wahaSeen(url, secrets.waha!.WAHA_API_KEY!), at: { url, qr: `${CODE}/waha/qr.sh` }, state: store, notify: slack.notifyOwner,
+    on: !!whatsapp, minutes: conn.whatsapp?.checkMinutes, look: () => wahaSeen(url, secrets.waha!.WAHA_API_KEY!), at: { url, qr: `${CODE}/waha/qr.sh` }, state: store, notify: slack.notifyOwner, heard: whatsapp?.catchUp,
   })
 
   const sms = startSms(o)
@@ -155,10 +155,10 @@ function meetbot(o: Options, port: number) {
 }
 
 function startWhatsapp(o: Options) {
-  const { secrets, conn, slack, DIR, NAME, inbox, deliver, failed } = o
+  const { secrets, conn, slack, DIR, NAME, inbox, deliver, failed, store } = o
   return conn.whatsapp?.on !== false && secrets.waha?.WAHA_API_KEY ? startWhatsApp({
-    dir: DIR, name: NAME, owner: slack.ownerName, waha: secrets.waha, whatsapp: conn.whatsapp ?? {}, inbox,
-    notify: text => void slack.notifyOwner(text),
+    dir: DIR, name: NAME, owner: slack.ownerName, waha: secrets.waha, whatsapp: conn.whatsapp ?? {}, inbox, saved: store,
+    notify: slack.notifyOwner,
     memory: conn.whatsapp?.memory || `${DIR}/wa-notes`, ownerAnswer: o.ownerAnswer, ownerSpoke: o.ownerSpoke,
     onTask(t) {
       const task = taskAsOwner({

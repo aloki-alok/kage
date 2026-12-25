@@ -6,14 +6,14 @@ import { z } from 'zod'
 import { log, logKey } from './log.ts'
 import { makeInbox, userMessage, type Inbox } from './sdk-inbox.ts'
 import { ownerOnlyTool } from '../core/guards.ts'
-import { lowest, lowestSender, OWNER_MID_TURN, senderOf, type Sender } from '../core/gate.ts'
+import { allAskedBy, lowest, lowestSender, OWNER_MID_TURN, senderOf, type Sender } from '../core/gate.ts'
 import { certFileEnv, protectConfig } from './path-guards.ts'
 import { grantServers, laneOptions, shellGrant } from '../core/kagelets/kagelet.ts'
 import { ask, canUse, denyAll, preToolUse } from './sdk-permissions.ts'
 import { follow, tellCut, tellEnded, type Live } from './sdk-stream.ts'
 import type { Cut } from '../core/unfinished.ts'
 import type { RunnerCause } from '../core/runner-health.ts'
-import { inBackground, letGo, noWork, type Work } from '../core/background-work.ts'
+import { inBackground, letGo, noWork, ownedByNone, wakesAWaiter, type Work } from '../core/background-work.ts'
 import type { Dispatcher, Runner } from '../core/sessions.ts'
 import type { sessionTools } from './kage-tools.ts'
 import type { deferredApprovals, liveApprovals } from './deferred-approvals.ts'
@@ -40,7 +40,7 @@ export type Session = {
   turn: { task: Task; mid: boolean; uuid: string; read?: boolean; waits?: boolean }[]
   state: 'idle' | 'running' | 'requires_action'
   last: number; beat: number; tools: Set<string>; compacting?: boolean; limitUntil?: number
-  stopped: boolean; blocked?: boolean
+  stopped: boolean; blocked?: boolean; endedBy?: string
   run?: { q: Query; inbox: Inbox; send: (m: ToSession) => void; started: number }
   asks: Map<string, (b: 'allow' | 'deny') => void>
   ownerTools: boolean; ownerThread: boolean; connectors?: true; carry: SDKUserMessage[]; again: Task[]; held: Task[]; work: Work<Task>
@@ -230,7 +230,21 @@ export function sdkSessions(o: SdkOptions) {
     if (!tasks.length || s.state === 'idle' || key.includes('#side-kagelet-')) return []
     return [{ key, turn: s.turn[0]?.uuid ?? 'woken', beat: s.beat, waiting: s.asks.size > 0 || Date.now() < (s.limitUntil ?? 0), working: !!s.compacting || s.tools.size > 0 || s.work.running.length > 0, tasks }]
   })
-  return { runner, ownerTurn, turnOf, watched, running: () => new Set([...sessions.values()].map(s => s.id)), usage: () => [...sessions.values()].find(s => s.run && !s.stopped)?.run!.q.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET({ skipBehaviors: true }) }
+  const soleTurn = (key: string, by: string) => {
+    const s = sessions.get(key)
+    if (!s?.run || s.state === 'idle' || ownedByNone(s.work)) return undefined
+    if (!s.turn.some(x => !x.mid && !x.waits) && !wakesAWaiter(s.work)) return undefined
+    const everyRequest = [...s.turn.map(x => x.task), ...s.work.waiting.map(x => x.task), ...s.held, ...s.again]
+    return allAskedBy(by, everyRequest) ? s : undefined
+  }
+  const endOwnTurn = (key: string, by: string) => {
+    const s = soleTurn(key, by)
+    if (!s) return false
+    s.endedBy = by
+    s.run!.q.interrupt().catch(e => { s.endedBy = undefined; log('could not interrupt a turn', logKey(key), e) })
+    return true
+  }
+  return { runner, ownerTurn, turnOf, watched, endOwnTurn, endsOnly: (key: string, by: string) => !!soleTurn(key, by), running: () => new Set([...sessions.values()].map(s => s.id)), usage: () => [...sessions.values()].find(s => s.run && !s.stopped)?.run!.q.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET({ skipBehaviors: true }) }
 }
 
 

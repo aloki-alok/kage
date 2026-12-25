@@ -1,7 +1,7 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { siriWords } from '../../connectors/siri.ts'
-import { ago, boardAnswer, boardRows, refusedLine, FOLDED, liveThreadLines, topicOf, statusSummary, type Row, nextRuns, watchingNext, whenLabel, type Live, clockTime, limitLine, pauseLine, stopLine, threadRows, scheduleRows } from '../board.ts'
+import { ago, boardAnswer, boardRows, refusedLine, FOLDED, liveThreadLines, topicOf, statusSummary, type Row, nextRuns, watchingNext, whenLabel, type Live, clockTime, limitLine, pauseLine, stopLine, threadRows, scheduleRows, stopReply, OWN_TURN_STOPPED, STOP_REFUSED } from '../board.ts'
 import type { Schedule } from '../cron.ts'
 import { startsSince } from '../boots.ts'
 
@@ -283,4 +283,12 @@ test('a recurring job with an end shows its last day, and one with none says so'
   const [ends, open] = scheduleRows([job, { ...job, id: 'open', ends: undefined }], [], new Map(), () => 'dm', now)
   assert.equal(ends?.when, 'daily at 09:00, next 09:00, until 2026-12-02')
   assert.equal(open?.when, 'daily at 09:00, next 09:00, no end')
+})
+
+test('a plain stop never ends a turn: only stop now does, and only the thread stop is free of it', () => {
+  let ended = 0
+  const reply = (may: 'thread' | 'turn' | undefined, now: boolean) => stopReply(may, now, () => 'thread stopped', () => { ended++; return true })
+  assert.deepEqual([reply('turn', false), reply(undefined, true), reply('thread', false), ended], [STOP_REFUSED, STOP_REFUSED, 'thread stopped', 0])
+  assert.deepEqual([reply('turn', true), ended], [OWN_TURN_STOPPED, 1])
+  assert.equal(stopReply('turn', true, () => '', () => false), STOP_REFUSED)
 })

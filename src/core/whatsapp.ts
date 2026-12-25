@@ -1,16 +1,19 @@
 
 import { noChannelTag, oneLine } from './text.ts'
-import { withoutQuotes } from './task.ts'
+import { ACT_WITHIN_MS, withoutQuotes } from './task.ts'
 import { findSecret, kageFooter } from './outbound.ts'
 
 export type WaMessage = { chat: string; to?: string; id: string; fromMe: boolean; viaApi?: boolean; text: string; forwarded?: boolean; edited?: boolean }
 type Ctx = { contextInfo?: { isForwarded?: boolean } }
-export type WahaPayload = { id?: string; from?: string; to?: string | null; fromMe?: boolean; source?: string; body?: string; _data?: { IsEdit?: boolean; Message?: Record<string, unknown> } }
+export type WahaPayload = { id?: string; timestamp?: number; from?: string; to?: string | null; fromMe?: boolean; source?: string; body?: string; _data?: { IsEdit?: boolean; Message?: Record<string, unknown> } }
 export const fromWaha = (p: WahaPayload): WaMessage => ({
   chat: p.from ?? '', ...(p.to && { to: p.to }), id: p.id ?? '', fromMe: !!p.fromMe, viaApi: p.source === 'api', text: p.body ?? '',
   forwarded: Object.values(p._data?.Message ?? {}).some(v => (v as Ctx | null)?.contextInfo?.isForwarded === true),
   edited: !!p._data?.IsEdit,
 })
+
+export const waSentAt = (p: WahaPayload, now: number) => p.timestamp ? p.timestamp * 1000 : now
+export const waTooOld = (p: WahaPayload, now: number) => now - waSentAt(p, now) > ACT_WITHIN_MS
 
 export type Arming = { until: number; replies: number }
 type WaAction =

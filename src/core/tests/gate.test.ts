@@ -1,6 +1,6 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { askedByOwner, lowestSender, mayStop, classify, findPeople, plainName, quoteMessage, senderOf, taskAsOwner, taskLine, teammateOf, validName, withoutInvisible } from '../gate.ts'
+import { askedByOwner, allAskedBy, lowestSender, mayStop, whatStops, classify, findPeople, plainName, quoteMessage, senderOf, taskAsOwner, taskLine, teammateOf, validName, withoutInvisible } from '../gate.ts'
 import { safeReply } from '../outbound.ts'
 
 const OWNER = 'UOWNER001'
@@ -456,5 +456,34 @@ describe('who may stop a thread', () => {
     assert.equal(mayStop(MATE, OWNER, starters, 'C1:5.5'), true)
     assert.equal(mayStop(MATE, OWNER, starters, 'C1:9.9'), false)
     assert.equal(mayStop('UOTHER001', OWNER, starters, 'C1:5.5'), false)
+  })
+})
+
+describe('a teammate may end a running turn that holds only their own requests', () => {
+  const MATE = 'U0TEST1', OTHER = 'U0TEST2'
+  const theirs = (o: object = {}) => ({ type: 'task' as const, content: 'x', fromOwner: false, from: MATE, meta: { channel: 'C0TEST1', thread_ts: '5.5', place: '#ops', permalink: '' }, origin: { channel: 'C0TEST1', ts: '5.5' }, ...o })
+
+  test('every request is theirs', () => {
+    assert.equal(allAskedBy(MATE, [theirs(), theirs({ trusted: MATE })]), true)
+  })
+  test("one request from someone else, the owner, a job, an agent, a kagelet or an unknown sender is enough to refuse", () => {
+    for (const other of [{ from: OTHER }, { from: 'UOWNER', fromOwner: true }, { job: 'J1' }, { scheduled: true }, { agent: { app: 'A0TEST1', person: MATE } }, { need: { name: 'n', id: '1' } }, { handoff: { chain: 'c', message: 'm', hops: 1 } }, { from: undefined }, { from: undefined, content: `Teammate task (${MATE}, Sam, not the owner): x` }])
+      assert.equal(allAskedBy(MATE, [theirs(), theirs(other)]), false, JSON.stringify(other))
+  })
+  test('no request and no sender are both refused', () => {
+    assert.equal(allAskedBy(MATE, []), false)
+    assert.equal(allAskedBy('', [theirs({ from: '' })]), false)
+  })
+  test('the owner and the teammate who started the thread stop the thread, anyone else at most their own turn', () => {
+    const starters = new Map([['C0TEST1:5.5', MATE]])
+    assert.equal(whatStops('UOWNER', 'UOWNER', starters, 'C0TEST1:5.5', () => false), 'thread')
+    assert.equal(whatStops(MATE, 'UOWNER', starters, 'C0TEST1:5.5', () => false), 'thread')
+    assert.equal(whatStops(OTHER, 'UOWNER', starters, 'C0TEST1:5.5', () => true), 'turn')
+    assert.equal(whatStops(OTHER, 'UOWNER', starters, 'C0TEST1:5.5', () => false), undefined)
+  })
+  test("a stuck side lane offers only a stop of the thread, never of the teammate's own turn in the main lane", () => {
+    const starters = new Map([['C0TEST1:5.5', MATE]])
+    assert.equal(whatStops(OTHER, 'UOWNER', starters, 'C0TEST1:5.5#side-1', () => true), undefined)
+    assert.equal(whatStops(MATE, 'UOWNER', starters, 'C0TEST1:5.5#side-1', () => false), 'thread')
   })
 })

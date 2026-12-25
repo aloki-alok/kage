@@ -26,3 +26,7 @@ export function nowRunning<T>(w: Work<T>, ids: string[], now: number) {
 }
 
 export const inBackground = <T>(w: Work<T>, now: number) => w.since !== undefined && now - w.since < BACKGROUND_MAX_MS
+
+export const ownedByNone = <T>(w: Work<T>) => w.running.some(id => w.before.includes(id) && !w.waiting.some(x => x.on.includes(id)))
+
+export const wakesAWaiter = <T>(w: Work<T>) => w.waiting.some(x => x.on.some(id => !w.running.includes(id)))

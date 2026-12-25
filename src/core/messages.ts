@@ -60,6 +60,13 @@ const lines = {
     ...count > links.length && links.length ? [`• and ${count - links.length} more`] : [],
     ...count && more ? ['There may be more that I could not read.'] : [],
   ].join('\n'),
+  whatsappMissed: (items: { hours: number; text: string }[], more: boolean) => [
+    items.length ? `WhatsApp reached me late, so I did not act on ${items.length} message${items.length === 1 ? '' : 's'} of yours. Send ${items.length === 1 ? 'it' : 'them'} again if still wanted.` : 'I was not connected to WhatsApp and could not read everything you sent.',
+    ...items.slice(0, 20).map(i => `• ${i.hours} h ago: ${i.text}`),
+    ...items.length > 20 ? [`• and ${items.length - 20} more`] : [],
+    ...items.length && more ? ['There may be more that I could not read.'] : [],
+  ].join('\n'),
+  whatsappReadBlocked: () => 'I could not read WhatsApp for tags the webhook may have missed, several checks in a row. Run `docker logs kage-waha` to see why. I will not say this again until it has worked.',
   catchUpBlocked: (what: string, code: string) => `I could not look for ${what} sent while I was not connected: Slack said ${code}. Fix it with \`kage slack upgrade\` or \`kage slack save\`. I will not say this again until it has worked.`,
   limitLost: (lost: string[]) => `After the usage limit, ${lost.length} held message${lost.length === 1 ? '' : 's'} could not be resumed: ${lost.join(', ')}. Ask again in ${lost.length === 1 ? 'its thread' : 'their threads'}.`,
 }
@@ -78,7 +85,7 @@ export const ownerLines = Object.fromEntries(Object.entries(lines).map(([id, lin
   [id, (...a: never[]) => remember(id, (line as (...a: never[]) => string)(...a))])) as typeof lines
 
 export type NoticeKind = 'incident' | 'setup' | 'update' | 'result' | 'notice'
-const BUILT_ELSEWHERE = { startFailed: 'incident', failuresRepeat: 'incident', doctorFailing: 'setup', doctorRecovered: 'update', whatsappDown: 'incident', whatsappBack: 'update', scopesMissing: 'setup', updated: 'update' } as const satisfies Record<string, NoticeKind>
+const BUILT_ELSEWHERE = { startFailed: 'incident', failuresRepeat: 'incident', doctorFailing: 'setup', doctorRecovered: 'update', whatsappDown: 'incident', whatsappBack: 'update', scopesMissing: 'setup', updated: 'update', diskLow: 'incident' } as const satisfies Record<string, NoticeKind>
 type NoticeId = keyof typeof lines | keyof typeof BUILT_ELSEWHERE
 
 const KINDS: Record<NoticeId, NoticeKind> = {
@@ -90,7 +97,7 @@ const KINDS: Record<NoticeId, NoticeKind> = {
   smsOverCap: 'notice', smsAuthFailed: 'setup', smsReportUnposted: 'incident', smsReplyFailed: 'incident',
   afkP0: 'incident', afkHeld: 'notice', afkReplied: 'result', agentLoopStopped: 'incident', slackDown: 'incident',
   eventJobsPaused: 'setup', jobStillRuns: 'incident', jobsOverBudget: 'notice', jobHookOff: 'setup', cronImportBad: 'setup', settingsUnplaced: 'setup', settingsRejected: 'setup',
-  updateNpmFailed: 'setup', releaseHeld: 'update', releaseStopped: 'incident', released: 'update', limitLost: 'incident', turnUnfinished: 'incident', jobEnded: 'result', turnQuiet: 'incident', jobNeverRuns: 'setup', jobsNeverRun: 'setup', jobStepBlocked: 'setup', missedMessages: 'incident', catchUpBlocked: 'setup',
+  updateNpmFailed: 'setup', releaseHeld: 'update', releaseStopped: 'incident', released: 'update', limitLost: 'incident', turnUnfinished: 'incident', jobEnded: 'result', turnQuiet: 'incident', jobNeverRuns: 'setup', jobsNeverRun: 'setup', jobStepBlocked: 'setup', missedMessages: 'incident', catchUpBlocked: 'setup', whatsappMissed: 'incident', whatsappReadBlocked: 'setup',
   followEnded: 'result', followHeld: 'notice', followMissed: 'incident', followNote: 'notice',
 }
 
