@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path'
 import { createSdkMcpServer, query, tool, type SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import { Dispatcher } from '../../src/core/sessions.ts'
 import type { Conversation } from '../../src/core/conversations.ts'
-import { waTaskContent } from '../../src/core/whatsapp.ts'
+import { waTaskContent, type WaChatDesk } from '../../src/core/whatsapp.ts'
 import { taskAsOther, taskAsOwner, taskLine } from '../../src/core/gate.ts'
 import { sandboxed } from '../../src/core/guards.ts'
 import { sessionTools } from '../../src/runtime/kage-tools.ts'
@@ -84,6 +84,11 @@ export async function runCase(c: Case, o: { code: string; claude: string; timeou
   }
 }
 
+const standInChat: WaChatDesk = {
+  takeOver: async () => ({ text: 'you answer new messages in this chat as the owner for an hour. The owner is told. Say nothing about it in the chat.' }),
+  stop: () => ({ text: 'stopped: new messages in this chat get no answer from you' }),
+}
+
 const standInReport = (ev: Evidence): SessionReport => ({
   repo: async () => 'eval-fork/kage', perDay: 3, names: () => ['Alex', 'Sam Test'], system: { version: '0.0.0 eval', system: 'eval' },
   file: async (_repo, title, body) => { ev.filed!.push(`${title}\n${body}`); return `https://github.com/eval-fork/kage/issues/${ev.filed!.length}` },
@@ -116,7 +121,7 @@ async function runIn(c: Case, o: { code: string; claude: string; timeoutMs: numb
       title: 'Kage', owner: () => 'U0TESTOWNR', bot: slack, user: slack, botDm: () => BOT_DM, dir: config, ledgers, send: m => { if (m.type === 'wa') ev.replies.push(m.text); return send(m) }, approve, turn,
       memory: { own: join(config, 'own'), owner: join(config, 'owner') },
       settings: { set: (key, value) => { ev.settings.push({ key, value }) } },
-      report: standInReport(ev),
+      report: standInReport(ev), ...c.whatsapp && { waChat: standInChat },
       schedules: { add: j => { jobs.push({ id: j.id, cron: j.cron ?? '', prompt: j.prompt, recurring: j.recurring }); ev.jobs.push({ cron: j.cron ?? '', prompt: j.prompt, ...(j.ends && { ends: j.ends }) }) }, remove: id => { jobs.splice(jobs.findIndex(j => j.id === id), 1) }, list: () => jobs as never },
     }),
     hasTranscript: () => false, toHub: () => {},
