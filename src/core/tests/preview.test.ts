@@ -42,3 +42,8 @@ test('a schedule with a probe shows the pinned command with real line breaks ahe
     'command: cd /srv &&\n  ./read.sh "prod"\nreads: ["/var/log/app.log"]\non_channel: {"channel":"CTEST9","match":"^ERROR"}\nprompt: triage it',
   )
 })
+
+test('an edit that changes every match says so, since the card shows the lines once', () => {
+  assert.equal(approvalPreview('Edit', { file_path: '/a/b.py', old_string: '100', new_string: '0', replace_all: true }), '/a/b.py\nEvery match in the file:\n- 100\n+ 0')
+  assert.equal(approvalPreview('MultiEdit', { file_path: '/a/b.py', edits: [{ old_string: '1', new_string: '2' }, { old_string: '3', new_string: '4', replace_all: true }] }), '/a/b.py\n- 1\n+ 2\n\nEvery match in the file:\n- 3\n+ 4')
+})
