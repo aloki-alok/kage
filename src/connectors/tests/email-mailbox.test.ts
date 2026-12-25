@@ -220,3 +220,11 @@ test('a reply inside the owner domain goes out as a reply on the thread, and an 
   assert.match(m.sent[0]!, /^To: owner@example\.com$/m)
   await assert.rejects(m.email.send('mail:nope', 'x'), /no mail thread mail:nope/)
 })
+
+test('a notice names a mail thread by its subject and sender, and a thread Kage does not know has no hash in its name', async () => {
+  dnsAnswers()
+  const m = mailbox({ messages: [received(await signed(mailFrom(OWNER)))] })
+  await waited()
+  assert.equal(m.email.threadWords(m.delivered[0]!.meta.thread_ts), 'the email "The report" from owner@example.com')
+  assert.equal(m.email.threadWords('email:other'), 'an email thread')
+})

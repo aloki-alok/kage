@@ -1,7 +1,7 @@
 
 import { noChannelTag, oneLine, quotedLine } from './text.ts'
 import { ACT_WITHIN_MS, withoutQuotes } from './task.ts'
-import { findSecret, kageFooter } from './outbound.ts'
+import { findSecret, kageFooter, shortPlain } from './outbound.ts'
 
 export type WaMessage = { chat: string; to?: string; id: string; fromMe: boolean; viaApi?: boolean; text: string; forwarded?: boolean; edited?: boolean; media?: string }
 type Ctx = { contextInfo?: { isForwarded?: boolean } }
@@ -46,6 +46,12 @@ export function decideWhatsApp(m: WaMessage, armed: ReadonlyMap<string, Arming>,
   return { kind: 'stand-in', chat: m.chat }
 }
 
+const NAME_CHARS = 60
+const BARE_NUMBER = /^[+\d\s()-]*(?:@.*)?$/
+export function waChatWords(name: string | undefined, lastAsk: string | undefined): string {
+  if (name && !BARE_NUMBER.test(name)) return `the WhatsApp chat "${shortPlain(name, NAME_CHARS)}"`
+  return lastAsk ? `a WhatsApp chat (your last tag there: "${shortPlain(lastAsk, NAME_CHARS)}")` : 'a WhatsApp chat'
+}
 export const whatsappSaid = (text: string, name: string) => withoutQuotes(untagged(text, name))
 
 export type WaLine = { fromMe: boolean; text: string }

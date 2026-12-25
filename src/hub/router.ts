@@ -180,7 +180,7 @@ function stopThread(key: string, cut: boolean): string {
 const PROJECT = claudeProject(process.cwd()), topics = topicReader(PROJECT), previews = previewReader(PROJECT), faileds = failedReader(PROJECT)
 const rotator = threadRotator({ project: PROJECT, limit: () => config.harness?.rotateTokens ?? 200_000, carry: () => ({ count: config.harness?.jobCarry ?? 5, chars: config.harness?.jobCarryChars ?? 500 }), idOf: k => d.idOf(k), hasTranscript: id => tmux.hasTranscript(id), ready: k => d.hasBackground(k) ? 'busy' : d.ready(k), reset: k => d.reset(k) })
 const stops = (by: string, key: string) => whatStops(by, slack.ids.owner, starters, key, () => !!sdk?.endsOnly(key, by))
-const ends = turnEnds({ over: t => taskOver(t), mayStop: (by, key) => !!stops(by, key), wake: (key, task) => { if (toSession(key, task) === 'failed') failed(task) }, jobRan: (id, ok) => jobRan(store, id, ok, Date.now()), marks: { seen: t => slack.seen(t), cut: t => slack.cut(t), stopped: t => slack.stopped(t) }, posted: () => ledgers.text('posted'), tellOwner: text => void owner.say(text), note: (t, text) => sayStillOpen(t, text), say: (t, text) => sayInThread(`${t.meta.channel}:${t.meta.thread_ts}`, t, text) })
+const ends = turnEnds({ over: t => taskOver(t), where: t => whereOf(t), mayStop: (by, key) => !!stops(by, key), wake: (key, task) => { if (toSession(key, task) === 'failed') failed(task) }, jobRan: (id, ok) => jobRan(store, id, ok, Date.now()), marks: { seen: t => slack.seen(t), cut: t => slack.cut(t), stopped: t => slack.stopped(t) }, posted: () => ledgers.text('posted'), tellOwner: text => void owner.say(text), note: (t, text) => sayStillOpen(t, text), say: (t, text) => sayInThread(`${t.meta.channel}:${t.meta.thread_ts}`, t, text) })
 const turns = openTurns(store), seeQuiet = quietTurns(ends.quiet)
 const toSession = (key: string, task: Task) => {
   if (closedTo(key, task)) return 'sent'
@@ -194,7 +194,7 @@ const toSession = (key: string, task: Task) => {
   }
   return r
 }
-const { postNotice, sayInThread, sayStillOpen, dropped } = threadNotices({ title: Title, side: () => ({ bot, user, off: !!off }), say: text => owner.say(text), ledgers, emit: (key, kind, detail) => runs.emit(key, kind, detail) })
+const { postNotice, sayInThread, sayStillOpen, dropped } = threadNotices({ where: t => whereOf(t), title: Title, side: () => ({ bot, user, off: !!off }), say: text => owner.say(text), ledgers, emit: (key, kind, detail) => runs.emit(key, kind, detail) })
 const { blocked, closedTo: closedOnly, isClosed } = closedThreads({ store, reset: key => d.reset(key), say: sayInThread, tellOwner: text => void owner.say(text) })
 const noteTrust = (key: string, t: Task) => (trust.heard(key, t), t.need || store.noteTask(key, senderOf(t) === 'owner', key in d.saved()))
 const jev = jevConfig(config.jev, secrets.jevKey)
@@ -337,7 +337,7 @@ const schedules = scheduler({ store, failed, activeKagelet: kag.active, jobState
 })
 importCrons(DIR, runningAtStart.size, schedules, t => void owner.say(t))
 
-const { github, meeting, email, voice, siri, sms, replies, replayOf, jobs, clock, taskOver } = startConnectors({ hearsTaskEnds: !!sdk, off: () => !!off, appChat: words => commands.start(words), posted: (cells, kind) => ledgers.add('posted', cells, kind), cardOpen: key => deferred.pending(key, Date.now()), secrets, conn, store, slack, bot, ping: pingThread, say: owner.say, ownerAnswer: waCardsOut.answer, ownerSpoke: at => profile.spoke(at), NAME, CODE, DIR, d, inbox, deliver, placeOf, failed, emails: TEAMMATE_EMAILS, schedules, event: ledgers.event, ledgers, tripwires: config.tripwires, shared: () => config.sharedTools ?? [] })
+const { github, meeting, email, voice, siri, sms, replies, replayOf, jobs, clock, taskOver, whereOf } = startConnectors({ hearsTaskEnds: !!sdk, off: () => !!off, appChat: words => commands.start(words), posted: (cells, kind) => ledgers.add('posted', cells, kind), cardOpen: key => deferred.pending(key, Date.now()), secrets, conn, store, slack, bot, ping: pingThread, say: owner.say, ownerAnswer: waCardsOut.answer, ownerSpoke: at => profile.spoke(at), NAME, CODE, DIR, d, inbox, deliver, placeOf, failed, emails: TEAMMATE_EMAILS, schedules, event: ledgers.event, ledgers, tripwires: config.tripwires, shared: () => config.sharedTools ?? [] })
 listenForCommands(slack.transport, { user, team: slack.ids.team!, commands: COMMANDS, ledgers })
 
 function failed(m: ToSession) {

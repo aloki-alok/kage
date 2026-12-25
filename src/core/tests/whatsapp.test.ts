@@ -1,6 +1,6 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { ownerAnswer, waCardNote, ownerNote, bridgeAlert, bridgeProblem, decideWhatsApp, fromWaha, historyLines, standInPrompt, guardPrompt, waTaskContent, waOutgoing, whatsappSaid, withoutFooter, MAX_STAND_IN_REPLIES, type Arming, type BridgeSeen, type WaMessage } from '../whatsapp.ts'
+import { waChatWords, ownerAnswer, waCardNote, ownerNote, bridgeAlert, bridgeProblem, decideWhatsApp, fromWaha, historyLines, standInPrompt, guardPrompt, waTaskContent, waOutgoing, whatsappSaid, withoutFooter, MAX_STAND_IN_REPLIES, type Arming, type BridgeSeen, type WaMessage } from '../whatsapp.ts'
 
 const NOW = 1_000_000
 const CHAT = '919000000001@c.us'
@@ -283,4 +283,11 @@ describe('the chat history keeps voice notes, photos, videos and files as marked
     assert.match(standInPrompt('', history, 'kage', 'Sam').prompt, /\[them\] \[voice note, 0:42\]/)
     assert.match(guardPrompt('', history, 'ok', 'Sam').prompt, /\[them\] \[voice note, 0:42\]/)
   })
+})
+
+test('a notice names the chat by its name, or by the last tag there, never by a number', () => {
+  assert.equal(waChatWords('Sam <!channel>\nLee', 'x'), 'the WhatsApp chat "Sam &lt;!channel&gt; Lee"')
+  for (const name of [undefined, '', '+1 555 000 0002', '15550000002@c.us']) assert.equal(waChatWords(name, 'tell him friday works'), 'a WhatsApp chat (your last tag there: "tell him friday works")', name)
+  assert.equal(waChatWords(undefined, undefined), 'a WhatsApp chat')
+  assert.ok(waChatWords(undefined, 'x'.repeat(900)).length < 120)
 })

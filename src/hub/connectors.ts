@@ -88,9 +88,13 @@ export function startConnectors(o: Options) {
     return ({ slack: slack.replay, github: github?.replay, meeting: meeting?.replay, whatsapp: whatsapp?.replay, sms: sms?.connector.replay, hook: jobs.replay } as Record<string, ((source: string, payload: string) => Promise<unknown>) | undefined>)[connector]
   }
 
+  const whereOf = (t: Task) => {
+    if (t.meta.channel === 'whatsapp' && whatsapp) return whatsapp.chatWords(t.meta.thread_ts)
+    return t.meta.channel === 'email' && email ? email.threadWords(t.meta.thread_ts) : t.meta.place
+  }
   const taskOver = (t: Task) => { if (t.meta.channel === 'whatsapp') whatsapp?.taskOver(t.meta.thread_ts, t.source ?? '') }
 
-  return { github, meeting, email, voice, siri, whatsapp, sms, replies, replayOf, jobs, clock, taskOver }
+  return { github, meeting, email, voice, siri, whatsapp, sms, replies, replayOf, jobs, clock, taskOver, whereOf }
 }
 
 function appSiri({ appChat }: Options, words: string): string {

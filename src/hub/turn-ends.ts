@@ -11,7 +11,7 @@ import { cutLine, type Cut, type Unreplied } from '../core/unfinished.ts'
 import type { RunnerCause } from '../core/runner-health.ts'
 
 type Marks = { seen: (t: Task) => void; cut: (t: Task) => void; stopped: (t: Task) => void }
-type Options = { over: (t: Task) => void; wake: (key: string, t: Task) => void; jobRan: (id: string, ok: boolean) => void; marks: Marks; posted: () => string; say: (t: Task, text: string) => void; note: (t: Task, text: string) => void; tellOwner: (text: string) => void; mayStop: (by: string, key: string) => boolean }
+type Options = { over: (t: Task) => void; where: (t: Task) => string; wake: (key: string, t: Task) => void; jobRan: (id: string, ok: boolean) => void; marks: Marks; posted: () => string; say: (t: Task, text: string) => void; note: (t: Task, text: string) => void; tellOwner: (text: string) => void; mayStop: (by: string, key: string) => boolean }
 
 type Resume = { known: (key: string) => boolean; send: (key: string, t: Task) => string }
 
@@ -21,9 +21,9 @@ const withoutPings = (text: string) => safeReply(text).replace(/<@([UW][A-Z0-9]+
 
 const someoneWaitsOutside = (t: Task) => asked(t) && !t.job && (t.meta.channel === 'email' || t.meta.channel === 'whatsapp')
 
-function nothingSentLines({ tasks, wrote }: Unreplied): string[] {
+function nothingSentLines({ tasks, wrote }: Unreplied, where: Options['where']): string[] {
   const perThread = new Map(tasks.filter(someoneWaitsOutside).map(t => [`${t.meta.channel}:${t.meta.thread_ts}`, t]))
-  return [...perThread.values()].map(t => ownerLines.nothingSent(t.meta.place, wrote, !!t.resumed))
+  return [...perThread.values()].map(t => ownerLines.nothingSent(where(t), wrote, !!t.resumed))
 }
 
 const lostInApp = (t: Task, why: Cut) => t.meta.channel === 'mac' && !t.scheduled && (why === 'restarted' || why === 'unread')
@@ -85,7 +85,7 @@ export function turnEnds(o: Options) {
     ended(tasks: Task[], unsaid?: string, unreplied?: Unreplied, dropped: Task[] = []) {
       for (const t of dropped) tellResult(o, t)
       jobs(tasks, true)
-      if (unreplied) nothingSentLines(unreplied).forEach(line => o.tellOwner(line))
+      if (unreplied) nothingSentLines(unreplied, o.where).forEach(line => o.tellOwner(line))
       tasks.forEach(t => o.over(t))
       const quiet = unanswered(tasks, o.posted()).filter(answersInThread)
       const last = unsaid === undefined ? undefined : quiet.findLast(awaitsWords)

@@ -16,7 +16,7 @@ function hub(posted = '', stoppers: string[] = []) {
   const noted: string[] = []
   const woken: [string, Task][] = [], over: string[] = []
   const ends = turnEnds({
-    over: t => { over.push(t.origin.ts) },
+    over: t => { over.push(t.origin.ts) }, where: t => t.meta.channel === 'whatsapp' ? 'the WhatsApp chat "Sam"' : 'the email "Invoice" from kim@example.com',
     note: (t, text) => noted.push(`${t.meta.thread_ts} ${t.origin.ts} ${text}`),
     mayStop: (by, key) => stoppers.includes(`${by} ${key}`),
     jobRan: (id, ok) => ran.push(`${id} ${ok}`),
@@ -46,8 +46,8 @@ test('an email or WhatsApp task that ended with no reply is told to the owner, w
   end([task('6.000', {}, 'whatsapp'), task('7.000', {}, 'whatsapp')], 'Friday works.')
   end([task('8.000', {}, 'email')], '  ')
   assert.equal(h.told.length, 2)
-  assert.match(h.told[0]!, /^#ops: I finished and sent nothing there\. I wrote:\nFriday works\.$/)
-  assert.match(h.told[1]!, /^#ops: I finished and sent nothing there\.$/)
+  assert.match(h.told[0]!, /^the WhatsApp chat "Sam": I finished and sent nothing there\. I wrote:\nFriday works\.$/)
+  assert.match(h.told[1]!, /^the email "Invoice" from kim@example\.com: I finished and sent nothing there\.$/)
   end([task('9.000', {}, 'email')], 'x'.repeat(9000))
   assert.ok(h.told[2]!.length < 2000)
   assert.deepEqual([h.said, h.marks], [[], []])

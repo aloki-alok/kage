@@ -9,7 +9,7 @@ import { listen, readBody } from './webhook.ts'
 import type { Inbox, Saved } from '../runtime/store.ts'
 import { findSecret, guardVerdict } from '../core/outbound.ts'
 import type { Job } from '../runtime/jobs.ts'
-import { bridgeAlert, decideWhatsApp, fromWaha, guardPrompt, historyLines, standInPrompt, waOutgoing, waTaskContent, whatsappSaid, type Arming, type BridgeSeen, type WahaPayload, type WahaRow, type WaLine, ownerNote, ownerAnswer, waSentAt, waTooOld, withMedia } from '../core/whatsapp.ts'
+import { bridgeAlert, decideWhatsApp, fromWaha, guardPrompt, historyLines, standInPrompt, waChatWords, waOutgoing, waTaskContent, whatsappSaid, type Arming, type BridgeSeen, type WahaPayload, type WahaRow, type WaLine, ownerNote, ownerAnswer, waSentAt, waTooOld, withMedia } from '../core/whatsapp.ts'
 import { chatTurns } from '../core/whatsapp-turns.ts'
 import { ownerLines, ownerNotice } from '../core/messages.ts'
 import { oneLine } from '../core/text.ts'
@@ -70,13 +70,13 @@ export function wahaHandler(hmac: string, inbox: Inbox, run: (p: WahaPayload, so
 type Options = { hearsTaskEnds: boolean; ownerSpoke?: (at: number) => void; ownerAnswer?: (a: { code: string; behavior: 'allow' | 'deny' }) => void; dir: string; name: string; owner: string; waha: Record<string, string>; whatsapp: { wahaUrl?: string | null; model?: string | null; hookHost?: string | null; hookPort?: number }; memory: string; inbox: Inbox; saved: Saved; onTask: (t: WaTask) => void; notify: (text: string) => Promise<boolean> }
 type Chats = {
   o: Options; url: string; model: string; room: string
-  armed: Map<string, Arming & { brief: string }>; busy: Map<string, boolean>; turns: ReturnType<typeof chatTurns>; failureTold: Map<string, number>
+  armed: Map<string, Arming & { brief: string }>; busy: Map<string, boolean>; turns: ReturnType<typeof chatTurns>; failureTold: Map<string, number>; tagged: Map<string, { name?: string; ask: string }>
 }
 
 export function startWhatsApp(o: Options) {
   const HMAC = o.waha.WHATSAPP_HOOK_HMAC_KEY
   if (!HMAC) throw new Error('secrets.json waha has no WHATSAPP_HOOK_HMAC_KEY: the webhook would have no secret')
-  const ch: Chats = { o, url: wahaUrl(o.whatsapp.wahaUrl), model: o.whatsapp.model || DEFAULT_MODEL, room: emptyRoom(o.dir), armed: new Map(), busy: new Map(), failureTold: new Map(), turns: chatTurns({ maxMs: ARM_MS, now: Date.now, answer: chat => void standIn(ch, chat) }) }
+  const ch: Chats = { o, url: wahaUrl(o.whatsapp.wahaUrl), model: o.whatsapp.model || DEFAULT_MODEL, room: emptyRoom(o.dir), armed: new Map(), busy: new Map(), failureTold: new Map(), tagged: new Map(), turns: chatTurns({ maxMs: ARM_MS, now: Date.now, answer: chat => void standIn(ch, chat) }) }
   mkdirSync(o.memory, { recursive: true, mode: 0o700 })
   const HOST = o.whatsapp.hookHost || '127.0.0.1'
   const PORT = o.whatsapp.hookPort || 3199
@@ -84,6 +84,7 @@ export function startWhatsApp(o: Options) {
   void hook.listening.then(() => log(`whatsapp on: listening on ${HOST}:${PORT}`), e => log('whatsapp could not listen', e))
   return {
     send: (key: string, text: string) => sendForTask(ch, key.slice('wa:'.length), text),
+    chatWords: (chat: string) => chatWords(ch, chat),
     taskOver: (chat: string, source: string) => ch.turns.over(chat, source),
     replay: async (source: string, payload: string) => run(ch, JSON.parse(payload) as WahaPayload, source, true),
     catchUp: () => catchUp(ch),
@@ -169,6 +170,18 @@ async function history(ch: Chats, chat: string): Promise<WaLine[]> {
   return historyLines(await api(ch, `/api/default/chats/${encodeURIComponent(chat)}/messages?limit=50&downloadMedia=false`) as WahaRow[])
 }
 
+const chatWords = ({ tagged }: Chats, chat: string) => waChatWords(tagged.get(chat)?.name, tagged.get(chat)?.ask)
+
+async function noteTagged(ch: Chats, chat: string, ask: string) {
+  const known = { ...ch.tagged.get(chat), ask }
+  ch.tagged.set(chat, known)
+  try {
+    const rows = await api(ch, `/api/default/chats/overview?limit=1&ids=${encodeURIComponent(chat)}`) as { id?: string; name?: string | null }[]
+    const name = Array.isArray(rows) ? rows.find(r => r.id === chat)?.name : undefined
+    if (name) known.name = name
+  } catch (e) { log('whatsapp chat name not read in', logRef(chat), e) }
+}
+
 async function send(ch: Chats, chat: string, text: string, standIn?: { hist: WaLine[]; stillAsked: () => boolean }) {
   const { o } = ch
   if (standIn && !standIn.stillAsked()) return 'dropped'
@@ -217,10 +230,11 @@ async function standIn(ch: Chats, chat: string) {
   } finally { busy.delete(chat) }
 }
 
-async function tellStandInFailed({ o, failureTold }: Chats, chat: string, e: unknown) {
+async function tellStandInFailed(ch: Chats, chat: string, e: unknown) {
+  const { o, failureTold } = ch
   const now = Date.now()
   if (now - (failureTold.get(chat) ?? -Infinity) < FAILURE_TOLD_EVERY_MS) return
-  if (await o.notify(ownerLines.whatsappStandInFailed(chat.split('@')[0]!, e)).catch(() => false)) failureTold.set(chat, now)
+  if (await o.notify(ownerLines.whatsappStandInFailed(chatWords(ch, chat), e)).catch(() => false)) failureTold.set(chat, now)
 }
 
 async function onEvent(ch: Chats, p: WahaPayload, replayed: boolean, source?: string, caughtUp = false) {
@@ -246,6 +260,7 @@ async function onEvent(ch: Chats, p: WahaPayload, replayed: boolean, source?: st
   if (action.kind === 'stand-in') { void standIn(ch, action.chat); return }
   if (!replayed && action.arm) armed.set(action.chat, { until: Date.now() + ARM_MS, replies: 0, brief: action.text })
   if (o.hearsTaskEnds) ch.turns.started(action.chat, source ?? '')
+  void noteTagged(ch, action.chat, action.text)
   const place = `WhatsApp chat ${logRef(action.chat)}`
   const hist = await history(ch, action.chat).catch(e => { log('whatsapp chat could not be read in', logRef(action.chat), e); return undefined })
   const sent = caughtUp ? `(Sent at ${new Date(waSentAt(p, Date.now())).toISOString()}, while Kage was not connected. Check it still applies before you change anything.)\n` : ''

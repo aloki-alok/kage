@@ -1,5 +1,5 @@
 import { sessionKey } from './conversations.ts'
-import { guardVerdict } from './outbound.ts'
+import { guardVerdict, shortPlain } from './outbound.ts'
 import { noChannelTag, quotedLine } from './text.ts'
 
 export type InboundMail = {
@@ -31,6 +31,7 @@ type MailTask = { key: string; sender: 'owner' | 'teammate'; ask: string; quoted
 const lower = (a: string) => a.trim().toLowerCase()
 const domainOf = (a: string) => lower(a).split('@')[1] ?? ''
 
+export const mailWords = (m: InboundMail) => `the email ${m.subject.trim() ? `"${shortPlain(m.subject, 100)}"` : 'with no subject'} from ${shortPlain(m.from, 100)}`
 export const mailName = (m: InboundMail) => `${quotedLine(m.from).slice(0, 100)}, "${quotedLine(m.subject).slice(0, 100)}"`
 
 const OLDER_TEXT_STARTS = [

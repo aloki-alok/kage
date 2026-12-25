@@ -34,10 +34,11 @@ function chat(hearsTaskEnds = true) {
   const dir = join(root, `w${++n}`), sent: string[] = [], told: string[] = [], tasks: { content: string; source?: string }[] = []
   mkdirSync(dir)
   process.env.KAGE_TEST_WORLD = dir
-  const world = { historyFails: false, sendFails: false }
+  const world: { historyFails: boolean; sendFails: boolean; name?: string } = { historyFails: false, sendFails: false }
   mock.method(globalThis, 'fetch', async (url: string, init?: RequestInit) => {
     const path = new URL(url).pathname
     if (path.endsWith('/messages')) return world.historyFails ? new Response('no', { status: 500 }) : Response.json([{ fromMe: false, body: 'are we on for friday' }])
+    if (path === '/api/default/chats/overview' && world.name) return Response.json([{ id: '15550000003@c.us', name: 'Wrong chat' }, { id: new URL(url).searchParams.get('ids'), name: world.name }])
     if (path === '/api/sendText') {
       if (world.sendFails) return new Response('no', { status: 500 })
       sent.push((JSON.parse(String(init!.body)) as { text: string }).text.split('\n')[0]!)
@@ -152,7 +153,8 @@ test('a stand-in that fails tells the owner whose message waits, once per chat i
   c.set('claude-fails')
   await c.friendSays('so, friday?')
   await until(() => c.told.length > 0, 'the owner was told')
-  assert.match(c.told[0]!, /15550000002.*claude exited 1/)
+  assert.match(c.told[0]!, /a WhatsApp chat \(your last tag there: "take over"\).*claude exited 1/)
+  assert.doesNotMatch(c.told[0]!, /15550000002/)
   await c.friendSays('hello?')
   await pause()
   assert.deepEqual([c.sent, c.told.length], [[], 1])
@@ -184,4 +186,19 @@ test('each message that goes out leaves one log line, with no number and no text
   assert.deepEqual(lines.flatMap(l => /whatsapp (?:reply|stand-in) sent in [0-9a-f]{8}$/.exec(l) ?? []).map(l => l.replace(/ [0-9a-f]{8}$/, '')), ['whatsapp stand-in sent in', 'whatsapp reply sent in'])
   assert.equal(lines.filter(l => / sent /.test(l)).length, 2)
   assert.doesNotMatch(lines.join('\n'), /15550000002|friday works|stand-in here/)
+})
+
+test('the owner is told the name of the chat, and no log line holds it', async t => {
+  const c = chat(), lines: string[] = []
+  t.mock.method(console, 'error', (...a: unknown[]) => { lines.push(a.map(String).join(' ')) })
+  assert.equal(c.w.chatWords(FRIEND), 'a WhatsApp chat')
+  c.world.name = 'Sam Lee'
+  await c.armed()
+  await until(() => c.w.chatWords(FRIEND) === 'the WhatsApp chat "Sam Lee"', 'the name was read')
+  c.set('claude-fails')
+  await c.friendSays('so, friday?')
+  await until(() => c.told.length > 0, 'the owner was told')
+  assert.match(c.told[0]!, /the WhatsApp chat "Sam Lee"/)
+  assert.doesNotMatch(c.tasks[0]!.content, /Sam Lee/)
+  assert.doesNotMatch(lines.join('\n'), /Sam Lee|15550000002|take over/)
 })

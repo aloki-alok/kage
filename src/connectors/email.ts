@@ -12,7 +12,7 @@ import type { Task } from '../core/task.ts'
 import type { Inbox, Saved } from '../runtime/store.ts'
 import { claudeOnce, emptyRoom } from '../runtime/claude-once.ts'
 import { DEFAULT_MODEL } from '../core/config.ts'
-import { attachmentLine, composeReply, earlierLines, emailBody, emailTaskLine, emailVerdict, mailName, mailTask, replyTargets, signatureUnread, type InboundMail, type MailConfig } from '../core/email.ts'
+import { attachmentLine, composeReply, earlierLines, emailBody, emailTaskLine, emailVerdict, mailName, mailWords, mailTask, replyTargets, signatureUnread, type InboundMail, type MailConfig } from '../core/email.ts'
 import { taskAsOther } from '../core/gate.ts'
 import { ownerLines } from '../core/messages.ts'
 
@@ -35,7 +35,7 @@ export function connectEmail(o: {
     teammates: mail.teammateEmails ?? [],
     domains: [mail.ownerEmail.split('@')[1]!.trim().toLowerCase()],
   }
-  const send = startMailbox({
+  const box = startMailbox({
     mail: { ...mail, queue: mail.queue }, saved: o.saved, cfg, inbox: o.inbox, dir: o.dir, notify: o.notify, nameOf: o.nameOf,
     onTask(t) {
       const place = `email thread ${logRef(t.key)}`
@@ -55,7 +55,7 @@ export function connectEmail(o: {
     },
   })
   log(`email on: ${cfg.self}, ${cfg.teammates.length} teammates`)
-  return { send, allow: (emails: string[]) => { cfg.teammates = emails } }
+  return { ...box, allow: (emails: string[]) => { cfg.teammates = emails } }
 }
 
 type Thread = { mail: InboundMail }
@@ -81,7 +81,7 @@ function startMailbox(o: MailboxOptions) {
     threads: (o.saved.load('mail-threads') ?? {}) as Record<string, Thread>,
   }
   void poll(box)
-  return (key: string, text: string) => sendReply(box, key, text)
+  return { send: (key: string, text: string) => sendReply(box, key, text), threadWords: (key: string) => box.threads[key] ? mailWords(box.threads[key].mail) : 'an email thread' }
 }
 
 type Verdict = { status?: string }

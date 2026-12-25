@@ -82,6 +82,7 @@ function splitLines(text: string, max: number): string[] {
 }
 
 export const slackPlain = (t: string) => t.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+export const shortPlain = (t: string, max: number) => slackPlain(t.replace(/\s+/g, ' ').trim().slice(0, max))
 
 export function guardVerdict(out: string): { send: boolean; reason: string } {
   const line = out.trim().split('\n')[0] ?? ''
