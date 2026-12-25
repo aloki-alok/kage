@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { saveQueue } from '../hub-client/save-queue.ts';
 import { fetchSettings, forgetFact, readSettings, saveSetting, type SettingsPatch, type SettingsView } from '../hub-client/settings.ts';
 
@@ -12,16 +12,17 @@ export function useSettings() {
   const [saving, setSaving] = useState(0);
   const [savedNote, setSavedNote] = useState<string>();
   const [queue] = useState(() => saveQueue(view, { show: setView, trouble: setWhy, saving: setSaving }));
+  const shown = useRef(false);
   const load = useCallback(async () => {
     const got = await fetchSettings();
-    if (got) { queue.put(got); setLoadFailed(false); }
-    else setLoadFailed(true);
+    if (got) { shown.current = true; queue.put(got); setLoadFailed(false); }
+    else if (!shown.current) setLoadFailed(true);
     setLoaded(true);
   }, []);
   useEffect(() => { void load(); }, [load]);
   useEffect(() => {
     if (!loadFailed && !view.waiting.length) return;
-    const again = setInterval(() => void load(), RETRY_MS);
+    const again = setInterval(() => { if (!document.hidden) void load(); }, RETRY_MS);
     return () => clearInterval(again);
   }, [loadFailed, load, view.waiting.length]);
 

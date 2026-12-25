@@ -174,4 +174,6 @@ test('the read says whether Kage has a way to call the phone', () => {
   assert.equal(can(), false, 'a call also needs the voice token')
   writeFileSync(join(t.dir, 'secrets.json'), JSON.stringify({ voiceToken: 'test-voice-token-0123456789abcdef' }), { mode: 0o600 })
   assert.equal(can(), true)
+  writeFileSync(join(t.dir, 'config.json'), JSON.stringify({ version: 1 }))
+  assert.equal(can(), false, 'a voice token alone calls nobody')
 })
