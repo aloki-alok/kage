@@ -9,11 +9,12 @@ import { fetchModel } from '../voice-model.ts'
 
 function setup(t: TestContext, awake = true) {
   const room = mkdtempSync(join(tmpdir(), 'kage-voices-'))
-  let woken = 0
+  let woken = 0, loading = Promise.resolve()
   t.after(() => rmSync(room, { recursive: true, force: true }))
-  const known = knownVoices(room, { awake: () => awake, ready: async () => { woken++ }, close: () => {}, voiceOf: async pcm => pcm[0]! > 5000 ? [0, 1, 0] : [1, 0, 0] })
+  const known = knownVoices(room, { awake: () => awake, ready: () => { woken++; return loading }, close: () => {}, voiceOf: async pcm => pcm[0]! > 5000 ? [0, 1, 0] : [1, 0, 0] })
   const step = (name: Parameters<typeof known.step>[0], params = {}, clip = Buffer.alloc(0)) => known.step(name, new URLSearchParams(params), clip)
-  return { room, known, step, woken: () => woken }
+  const hold = () => { const { promise, resolve } = Promise.withResolvers<void>(); loading = promise; return resolve }
+  return { room, known, step, hold, woken: () => woken }
 }
 const spoken = (level: number, seconds = 9) => Buffer.from(new Int16Array(16_000 * seconds).fill(level).buffer)
 const me = spoken(3000), someone = spoken(9000)
@@ -95,6 +96,30 @@ test('a check that keeps failing is tried three times in a call, then left alone
   await known.wake()
   await known.whose(someone)
   assert.equal(woken(), 6)
+})
+
+test('clips heard while the check is off do not use up its tries, so it still starts when turned on in the same call', async t => {
+  const { known, step, woken } = setup(t, false)
+  await step('teach', {}, me)
+  await known.wake()
+  for (let i = 0; i < 9; i++) await known.whose(someone)
+  assert.equal(woken(), 0)
+  await step('only-me', { on: '1' })
+  await known.whose(someone)
+  assert.equal(woken(), 1)
+})
+
+test('clips heard while the check is still loading count as one try', async t => {
+  const { known, step, woken, hold } = setup(t, false)
+  await step('teach', {}, me)
+  await step('only-me', { on: '1' })
+  const loaded = hold()
+  for (let i = 0; i < 9; i++) await known.whose(someone)
+  assert.equal(woken(), 1)
+  loaded()
+  await new Promise(r => setTimeout(r, 5))
+  await known.whose(someone)
+  assert.equal(woken(), 2)
 })
 
 test('a sound too short to judge is let through', async t => {
