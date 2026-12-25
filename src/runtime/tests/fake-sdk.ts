@@ -1,4 +1,4 @@
-export function fakeSdk(o: { silent?: boolean; startFails?: string } = {}) {
+export function fakeSdk(o: { silent?: boolean; startFails?: string; interruptFails?: true } = {}) {
   const runs: { options: any; said: string[]; uuids: (string | undefined)[]; emit: (m: object) => void; end: () => void; closed: boolean; set: object[] }[] = []
   const interrupted: number[] = []
   const crashes: ((why: string) => void)[] = []
@@ -19,7 +19,7 @@ export function fakeSdk(o: { silent?: boolean; startFails?: string } = {}) {
     return {
       initializationResult: () => o.silent ? new Promise(() => {}) : Promise.resolve({}),
       close() { run.closed = true; run.end() },
-      async interrupt() { interrupted.push(runs.indexOf(run)) },
+      async interrupt() { interrupted.push(runs.indexOf(run)); if (o.interruptFails) throw new Error('no') },
       async setModel(model?: string) { run.set.push({ model }) },
       async applyFlagSettings(x: object) { run.set.push(x) },
       async *[Symbol.asyncIterator]() {

@@ -147,12 +147,12 @@ function onResult(h: Hub, live: Live, t: Turn, m: Extract<SDKMessage, { type: 'r
   o.steps?.ended(key)
   s.tools.clear()
   s.blocked = false
-  const endedBy = s.endedBy
+  const endedBy = m.is_error ? s.endedBy : undefined
+  s.endedBy = undefined
   if (endedBy) t.limit = undefined
   if (!m.is_error) o.onRun?.({ kind: 'answered', at: Date.now() })
   o.onResult?.(key, m.total_cost_usd, live.resumed, !!t.limit, m.is_error && !endedBy ? m.subtype : undefined, m.usage && { input: m.usage.input_tokens, cacheWrite: m.usage.cache_creation_input_tokens ?? 0, cacheRead: m.usage.cache_read_input_tokens ?? 0, output: m.usage.output_tokens, who: threadKind(key, senderNow(o, s)), ...turnModel(h, live, m.modelUsage) })
   if (endedBy) {
-    s.endedBy = undefined
     t.blocked = false
     stopEnded(o, live, endedBy)
   } else if (t.limit) {
@@ -212,6 +212,7 @@ function afterEnd({ o }: Hub, live: Live, t: Turn) {
   s.tools.clear()
   forgetWaits(s)
   s.state = 'idle'
+  s.endedBy = undefined
   if (s.stopped) return
   tellCut(o, letGo(s.work), 'left')
   const lost = s.turn.filter(x => x.task.handoff)

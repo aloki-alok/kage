@@ -127,7 +127,7 @@ const SAM = 'Teammate task (U0TEST1, Sam, not the owner): merge it'
 const theirs = (ts: string, o: Partial<Task> = {}, channel?: string) => task(ts, { content: SAM, from: 'U0TEST1', ...o }, channel)
 
 test('a quiet turn for a teammate who may stop it says how, once per thread, and the owner is told', () => {
-  const h = hub('', [`U0TEST1 ${KEY}`])
+  const h = hub('', [`U0TEST1 ${KEY}#side-ops`])
   h.ends.quiet([theirs('6.000'), theirs('7.000')], HALF_HOUR, `${KEY}#side-ops`)
   assert.equal(h.noted.length, 1)
   assert.match(h.noted[0]!, /^5\.000 6\.000 I have made no progress on this for 30 minutes.*tag me here with `stop now`/)
@@ -162,6 +162,12 @@ test('who asked comes from the sender id, never from the words of the request', 
   const h = hub('', [`U0TEST1 ${KEY}`])
   h.ends.quiet([task('6.000', { from: 'U0TEST2', content: SAM })], HALF_HOUR, KEY)
   assert.doesNotMatch(h.noted[0]!, /stop now/)
+})
+
+test('a turn saved before the sender id was kept still offers the stop to its starter', () => {
+  const h = hub('', [`U0TEST1 ${KEY}`])
+  h.ends.quiet([task('6.000', { content: SAM })], HALF_HOUR, KEY)
+  assert.match(h.noted[0]!, /tag me here with `stop now`/)
 })
 
 test('a quiet turn for the owner is said in its thread only', () => {

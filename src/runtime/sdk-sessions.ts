@@ -13,7 +13,7 @@ import { ask, canUse, denyAll, preToolUse } from './sdk-permissions.ts'
 import { follow, tellCut, tellEnded, type Live } from './sdk-stream.ts'
 import type { Cut } from '../core/unfinished.ts'
 import type { RunnerCause } from '../core/runner-health.ts'
-import { inBackground, letGo, noWork, ownedByNone, type Work } from '../core/background-work.ts'
+import { inBackground, letGo, noWork, ownedByNone, wakesAWaiter, type Work } from '../core/background-work.ts'
 import type { Dispatcher, Runner } from '../core/sessions.ts'
 import type { sessionTools } from './kage-tools.ts'
 import type { deferredApprovals, liveApprovals } from './deferred-approvals.ts'
@@ -232,7 +232,8 @@ export function sdkSessions(o: SdkOptions) {
   })
   const soleTurn = (key: string, by: string) => {
     const s = sessions.get(key)
-    if (!s?.run || s.stopped || s.state === 'idle' || ownedByNone(s.work)) return undefined
+    if (!s?.run || s.state === 'idle' || ownedByNone(s.work)) return undefined
+    if (!s.turn.some(x => !x.mid && !x.waits) && !wakesAWaiter(s.work)) return undefined
     const everyRequest = [...s.turn.map(x => x.task), ...s.work.waiting.map(x => x.task), ...s.held, ...s.again]
     return allAskedBy(by, everyRequest) ? s : undefined
   }

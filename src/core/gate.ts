@@ -136,7 +136,10 @@ export const mayStop = (by: string, owner: string, starters: Map<string, string>
 
 const asksForThemselves = (t: Task, by: string) => t.from === by && !t.agent && !t.job && !t.scheduled && !t.need && !t.handoff && senderOf(t) !== 'owner'
 export const allAskedBy = (by: string, tasks: Task[]) => !!by && tasks.length > 0 && tasks.every(t => asksForThemselves(t, by))
-export const whatStops = (by: string, owner: string, starters: Map<string, string>, key: string, ownTurn: () => boolean) => mayStop(by, owner, starters, key) ? 'thread' : ownTurn() ? 'turn' : undefined
+export function whatStops(by: string, owner: string, starters: Map<string, string>, key: string, ownTurn: () => boolean) {
+  const thread = key.split('#')[0]!
+  return mayStop(by, owner, starters, thread) ? 'thread' : key === thread && ownTurn() ? 'turn' : undefined
+}
 
 export function voiceTaskLine(question: string): string {
   const q = quotedLine(question)

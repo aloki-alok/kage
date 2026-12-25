@@ -481,4 +481,9 @@ describe('a teammate may end a running turn that holds only their own requests',
     assert.equal(whatStops(OTHER, 'UOWNER', starters, 'C0TEST1:5.5', () => true), 'turn')
     assert.equal(whatStops(OTHER, 'UOWNER', starters, 'C0TEST1:5.5', () => false), undefined)
   })
+  test("a stuck side lane offers only a stop of the thread, never of the teammate's own turn in the main lane", () => {
+    const starters = new Map([['C0TEST1:5.5', MATE]])
+    assert.equal(whatStops(OTHER, 'UOWNER', starters, 'C0TEST1:5.5#side-1', () => true), undefined)
+    assert.equal(whatStops(MATE, 'UOWNER', starters, 'C0TEST1:5.5#side-1', () => false), 'thread')
+  })
 })

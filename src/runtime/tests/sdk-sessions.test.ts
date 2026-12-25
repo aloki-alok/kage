@@ -31,7 +31,7 @@ const tick = (ms = 5) => new Promise(r => setTimeout(r, ms))
 const ID = '11111111-1111-4111-8111-111111111111'
 const signal = () => new AbortController().signal
 
-function setup(o: { profile?: true; saved?: Record<string, string>; transcript?: boolean; silent?: boolean; dmFails?: boolean; grants?: Record<string, string[]>; allows?: Record<string, string[]>; review?: boolean | { release: boolean; said?: 'run' | 'hold' }; holdDays?: number; onReview?: () => void; manager?: boolean; schedules?: boolean; budgets?: Record<string, number>; models?: Record<string, string>; trusted?: string[]; deferred?: boolean; browser?: boolean; restartMs?: number; sandbox?: boolean | 'teammates'; onResult?: (key: string, total: number, resumed: boolean, tokens?: Tokens) => void; lean?: { model?: string; effort?: string; mcp: Record<string, unknown>; permissions?: Record<string, unknown> }; onMcp?: (q: unknown) => void; onRun?: (e: RunnerEvent) => void; startFails?: string; trustedPeople?: { ids: string[] }; ownerMemory?: string; commandOutput?: number; compactTokens?: number } = {}) {
+function setup(o: { profile?: true; saved?: Record<string, string>; transcript?: boolean; silent?: boolean; dmFails?: boolean; grants?: Record<string, string[]>; allows?: Record<string, string[]>; review?: boolean | { release: boolean; said?: 'run' | 'hold' }; holdDays?: number; onReview?: () => void; manager?: boolean; schedules?: boolean; budgets?: Record<string, number>; models?: Record<string, string>; trusted?: string[]; deferred?: boolean; browser?: boolean; restartMs?: number; sandbox?: boolean | 'teammates'; onResult?: (key: string, total: number, resumed: boolean, tokens?: Tokens) => void; lean?: { model?: string; effort?: string; mcp: Record<string, unknown>; permissions?: Record<string, unknown> }; onMcp?: (q: unknown) => void; onRun?: (e: RunnerEvent) => void; startFails?: string; interruptFails?: true; trustedPeople?: { ids: string[] }; ownerMemory?: string; commandOutput?: number; compactTokens?: number } = {}) {
   const sdk = fakeSdk(o)
   const answers: string[] = []
   const dropped: string[] = []
@@ -2423,8 +2423,10 @@ describe('what the quiet turn watch sees', () => {
 
   const MATE = 'U0TEST1', OTHER = 'U0TEST2', KEY = 'C1:5.5'
   const from = (t: ReturnType<typeof setup>, who: string, content: string, extra: Partial<Task> = {}) => ({ ...t.task({ fromOwner: false, content }), from: who, ...extra })
-  const midTurn = async (first: (t: ReturnType<typeof setup>) => Task = t => from(t, MATE, 'Task from Sam: one')) => {
-    const t = setup()
+  const background = (...ids: string[]) => ({ type: 'system', subtype: 'background_tasks_changed', tasks: ids.map(task_id => ({ task_id })) })
+  const idle = { type: 'system', subtype: 'session_state_changed', state: 'idle' }
+  const midTurn = async (first: (t: ReturnType<typeof setup>) => Task = t => from(t, MATE, 'Task from Sam: one'), o: Parameters<typeof setup>[0] = {}) => {
+    const t = setup(o)
     t.d.task(KEY, first(t), 0)
     await tick()
     const run = t.sdk.runs[0]!
@@ -2484,6 +2486,7 @@ describe('what the quiet turn watch sees', () => {
     const { t, run } = await midTurn(t => from(t, OTHER, 'Task from Kim: tests'))
     run.emit({ type: 'system', subtype: 'background_tasks_changed', tasks: [{ task_id: 'b1' }] })
     run.emit({ type: 'result', subtype: 'error_during_execution', is_error: true, total_cost_usd: 1 })
+    run.emit(idle)
     await tick()
     t.d.task(KEY, from(t, MATE, 'Task from Sam: two'), 1)
     await tick()
@@ -2494,6 +2497,7 @@ describe('what the quiet turn watch sees', () => {
     const { t, run } = await midTurn()
     run.emit({ type: 'system', subtype: 'background_tasks_changed', tasks: [{ task_id: 'b1' }] })
     run.emit({ type: 'result', total_cost_usd: 1 })
+    run.emit(background())
     run.emit({ type: 'system', subtype: 'session_state_changed', state: 'running' })
     await tick()
     assert.equal(t.s.endOwnTurn(KEY, MATE), true)
@@ -2540,6 +2544,89 @@ describe('what the quiet turn watch sees', () => {
     run.emit({ type: 'result', total_cost_usd: 2 })
     await tick()
     assert.deepEqual([t.cuts, t.ended.at(-1)?.at(-1)], [[], 'Task from Kim: two'])
+    t.s.runner.stop(KEY)
+  })
+  test("a message sent into a turn that another command woke is not proof of what runs, so it is refused", async () => {
+    const { t, run } = await midTurn(t => from(t, OTHER, 'Task from Kim: tests'))
+    run.emit(background('b1'))
+    run.emit({ type: 'result', subtype: 'error_during_execution', is_error: true, total_cost_usd: 1 })
+    run.emit(idle)
+    run.emit(background())
+    run.emit({ type: 'system', subtype: 'session_state_changed', state: 'running' })
+    await tick()
+    t.d.task(KEY, from(t, MATE, 'Task from Sam: two'), 1)
+    await tick()
+    assert.equal(t.s.endOwnTurn(KEY, MATE), false)
+    t.s.runner.stop(KEY)
+  })
+  test('a request that waits on a command still running does not prove that the woken turn is theirs', async () => {
+    const { t, run } = await midTurn()
+    run.emit(background('b1'))
+    run.emit({ type: 'result', total_cost_usd: 1 })
+    await tick()
+    assert.equal(t.s.endOwnTurn(KEY, MATE), false)
+    t.s.runner.stop(KEY)
+  })
+  test("the owner's message that waits for a woken turn, or for a rerun, keeps a teammate from ending it", async () => {
+    for (const readInTurn of [false, true]) {
+      const { t, run } = await midTurn()
+      run.emit(background('b1'))
+      if (readInTurn) {
+        t.d.task(KEY, { ...t.task({ content: 'Task from the owner: two' }), from: 'UOWNER' }, 1)
+        await tick()
+        run.emit({ type: 'command_lifecycle', command_uuid: run.uuids[1], state: 'completed' })
+      }
+      run.emit({ type: 'result', total_cost_usd: 1 })
+      run.emit(background())
+      await tick()
+      if (!readInTurn) {
+        assert.equal(t.s.endsOnly(KEY, MATE), true)
+        t.d.task(KEY, { ...t.task({ content: 'Task from the owner: two' }), from: 'UOWNER' }, 1)
+        await tick()
+      }
+      assert.equal(t.s.endOwnTurn(KEY, MATE), false, String(readInTurn))
+      t.s.runner.stop(KEY)
+    }
+  })
+  test('a turn that ends by itself as the stop arrives is done, not stopped', async () => {
+    const { t, run } = await midTurn()
+    t.s.endOwnTurn(KEY, MATE)
+    run.emit({ type: 'result', subtype: 'success', result: 'There are 12.', total_cost_usd: 1 })
+    await tick()
+    assert.deepEqual([t.cuts, t.ended, t.silent], [[], [['Task from Sam: one']], [KEY]])
+    t.s.runner.stop(KEY)
+  })
+  test("a process that dies after the stop does not mark the next request as stopped", async () => {
+    const { t, run } = await midTurn()
+    t.s.endOwnTurn(KEY, MATE)
+    run.end()
+    await tick(30)
+    const next = t.sdk.runs.at(-1)!
+    t.d.task(KEY, from(t, MATE, 'Task from Sam: two'), 1)
+    await tick()
+    next.emit({ type: 'result', subtype: 'error_during_execution', is_error: true, total_cost_usd: 1 })
+    await tick()
+    assert.deepEqual(t.cuts.map(x => x[1]), ['failed', 'failed'])
+    t.s.runner.stop(KEY)
+  })
+  test('an interrupt that fails leaves a later error reported as a failure', async () => {
+    const { t, run } = await midTurn(undefined, { interruptFails: true })
+    t.s.endOwnTurn(KEY, MATE)
+    await tick()
+    run.emit(stoppedResult)
+    await tick()
+    assert.deepEqual(t.cuts, [[['Task from Sam: one'], 'failed', undefined]])
+    t.s.runner.stop(KEY)
+  })
+  test("another person's message that Claude read in the stopped turn is reported failed, not stopped", async () => {
+    const { t, run } = await midTurn()
+    t.s.endOwnTurn(KEY, MATE)
+    t.d.task(KEY, from(t, OTHER, 'Task from Kim: two'), 1)
+    await tick()
+    run.emit({ type: 'command_lifecycle', command_uuid: run.uuids[1], state: 'completed' })
+    run.emit(stoppedResult)
+    await tick()
+    assert.deepEqual(t.cuts, [[['Task from Sam: one'], 'stopped', undefined], [['Task from Kim: two'], 'failed', undefined]])
     t.s.runner.stop(KEY)
   })
   test('a turn stopped while it is rate limited is not sent again at the reset', async () => {
