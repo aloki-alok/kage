@@ -58,14 +58,17 @@ export function appDeliveries(app: { id: number; key: string }, fetchFn: typeof 
 
 export class GithubRefused extends Error {
   readonly status: number
-  constructor(status: number, message: string) { super(message); this.status = status }
+  readonly limited: boolean
+  constructor(status: number, message: string, limited = false) { super(message); this.status = status; this.limited = limited }
 }
+
+const rateLimited = async (r: Response) => r.status === 403 && (r.headers.get('x-ratelimit-remaining') === '0' || r.headers.has('retry-after') || /rate limit/i.test(await r.text()))
 
 const ONCE_MS = 24 * 3_600_000
 export function failureTeller(notify: (text: string) => void, now = Date.now): (e: unknown) => void {
   const told = new Map<string, number>()
   return e => {
-    const repo = e instanceof GithubRefused && e.status === 403 ? /\/repos\/([\w.-]+\/[\w.-]+)/.exec(e.message)?.[1] : undefined
+    const repo = e instanceof GithubRefused && e.status === 403 && !e.limited ? /\/repos\/([\w.-]+\/[\w.-]+)/.exec(e.message)?.[1] : undefined
     if (!repo) return notify(ownerLines.githubFailed(e))
     if (now() - (told.get(repo) ?? -Infinity) < ONCE_MS) return
     told.set(repo, now())
@@ -91,7 +94,7 @@ export function installationCall(app: { id: number; key: string }, fetchFn: type
     const headers: Record<string, string> = { Authorization: `Bearer ${await token(installation)}`, Accept: 'application/vnd.github+json' }
     if (body) headers['Content-Type'] = 'application/json'
     const r = await timed(fetchFn)(`${API}${path}`, { method, headers, ...(body && { body: JSON.stringify(body) }) })
-    if (!r.ok) throw new GithubRefused(r.status, `GitHub answered ${r.status} to ${method} ${path}`)
+    if (!r.ok) throw new GithubRefused(r.status, `GitHub answered ${r.status} to ${method} ${path}`, await rateLimited(r))
     return r.status === 204 ? {} : r.json()
   }
 }

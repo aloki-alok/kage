@@ -93,7 +93,22 @@ test('a repo GitHub will not open is told once a day with what to fix, and any o
   assert.match(told[0]!, /GitHub refused Kage on acme\/app/)
   tell(new Error('fetch failed')); tell(new Error('fetch failed'))
   assert.equal(told.length, 4)
+  tell(new GithubRefused(500, 'GitHub answered 500 to GET /repos/acme/app/x')); tell(new GithubRefused(403, 'GitHub answered 403 to GET /repos/acme/new/x', true))
+  assert.equal(told.length, 6)
+  assert.match(told[5]!, /A GitHub event failed/)
   now = 25 * 3_600_000
   tell(refused('acme/app', 'commits/3'))
-  assert.equal(told.length, 5)
+  assert.equal(told.length, 7)
+})
+
+test('a 403 that is a rate limit is told apart from missing access', async () => {
+  const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
+  const limitedBy = async (answer: () => Response) => {
+    const call = installationCall({ id: 1, key: privateKey.export({ type: 'pkcs1', format: 'pem' }).toString() }, (async (url: string) => String(url).includes('access_tokens') ? Response.json({ token: 't', expires_at: '2099-01-01T00:00:00Z' }) : answer()) as typeof fetch)
+    return call(7)('GET', '/repos/acme/app/commits/1').then(() => undefined, (e: GithubRefused) => e.limited)
+  }
+  assert.equal(await limitedBy(() => new Response('{}', { status: 403, headers: { 'x-ratelimit-remaining': '0' } })), true)
+  assert.equal(await limitedBy(() => new Response('{}', { status: 403, headers: { 'retry-after': '60' } })), true)
+  assert.equal(await limitedBy(() => new Response('{"message":"You have exceeded a secondary rate limit"}', { status: 403 })), true)
+  assert.equal(await limitedBy(() => new Response('{"message":"Resource not accessible by integration"}', { status: 403, headers: { 'x-ratelimit-remaining': '4990' } })), false)
 })
