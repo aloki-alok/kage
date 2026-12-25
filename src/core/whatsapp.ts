@@ -24,7 +24,8 @@ type WaAction =
 
 export const MAX_STAND_IN_REPLIES = 30
 
-const tagFor = (name: string) => new RegExp(`(^|\\s)@${name}(?=$|\\s|[,:!?])[,:!?]?`, 'gi')
+const tagFor = (name: string) => new RegExp(`(^|[\\s(])@${name}(?=$|[\\s,:!?)]|\\.(?!\\w))[,:!?.]?`, 'gi')
+const untagged = (text: string, name: string) => text.replace(new RegExp(`(^|\\s)\\(@${name}\\)`, 'gi'), '$1').replace(tagFor(name), '$1')
 
 export function decideWhatsApp(m: WaMessage, armed: ReadonlyMap<string, Arming>, name: string, now: number): WaAction {
   const ignore = { kind: 'ignore' } as const
@@ -32,8 +33,7 @@ export function decideWhatsApp(m: WaMessage, armed: ReadonlyMap<string, Arming>,
   const arming = armed.get(m.chat)
   const live = arming && arming.until > now ? arming : undefined
   if (m.fromMe) {
-    const tag = tagFor(name)
-    if (!m.forwarded && tag.test(m.text)) return { kind: 'owner-task', chat: m.chat, text: oneLine(m.text.replace(tag, '$1')), arm: !m.chat.endsWith('@g.us') }
+    if (!m.forwarded && hasTag(m.text, name)) return { kind: 'owner-task', chat: m.chat, text: oneLine(untagged(m.text, name)), arm: !m.chat.endsWith('@g.us') }
     return live ? { kind: 'disarm', chat: m.chat, why: 'owner typed' } : ignore
   }
   if (!live) return ignore
@@ -41,7 +41,7 @@ export function decideWhatsApp(m: WaMessage, armed: ReadonlyMap<string, Arming>,
   return { kind: 'stand-in', chat: m.chat }
 }
 
-export const whatsappSaid = (text: string, name: string) => withoutQuotes(text.replace(tagFor(name), '$1'))
+export const whatsappSaid = (text: string, name: string) => withoutQuotes(untagged(text, name))
 
 export type WaLine = { fromMe: boolean; text: string }
 const hasTag = (text: string, name: string) => tagFor(name).test(text)

@@ -1,6 +1,6 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { ownerAnswer, waCardNote, ownerNote, bridgeAlert, bridgeProblem, decideWhatsApp, fromWaha, historyLines, standInPrompt, guardPrompt, waTaskContent, waOutgoing, withoutFooter, MAX_STAND_IN_REPLIES, type Arming, type BridgeSeen, type WaMessage } from '../whatsapp.ts'
+import { ownerAnswer, waCardNote, ownerNote, bridgeAlert, bridgeProblem, decideWhatsApp, fromWaha, historyLines, standInPrompt, guardPrompt, waTaskContent, waOutgoing, whatsappSaid, withoutFooter, MAX_STAND_IN_REPLIES, type Arming, type BridgeSeen, type WaMessage } from '../whatsapp.ts'
 
 const NOW = 1_000_000
 const CHAT = '919000000001@c.us'
@@ -38,8 +38,14 @@ describe("the owner's tag is the only way in", () => {
     assert.deepEqual(decide(msg({ chat: '120363000000000001@g.us', fromMe: true, text: '@kage sum up this group' })),
       { kind: 'owner-task', chat: '120363000000000001@g.us', text: 'sum up this group', arm: false })
   })
+  test('punctuation around the tag does not hide it', () => {
+    const cases: [string, string][] = [['thanks @kage.', 'thanks'], ['@kage. look at this', 'look at this'], ['look at this (@kage)', 'look at this'], ['look at this (@kage).', 'look at this .']]
+    for (const [text, ask] of cases) assert.deepEqual(decide(msg({ fromMe: true, text })), { kind: 'owner-task', chat: CHAT, text: ask, arm: true }, text)
+    for (const text of ['(@kage look at this)', 'look (and tell @kage)', '@kage...']) assert.equal(decide(msg({ fromMe: true, text })).kind, 'owner-task', text)
+    assert.equal(whatsappSaid('look at this (@kage)', 'kage'), 'look at this')
+  })
   test('an email address or a longer word is not a tag', () => {
-    for (const text of ['mail kage@kage.example.com', 'see @kage.example.com', '@kagebot hi']) {
+    for (const text of ['mail kage@kage.example.com', 'see @kage.example.com', '@kagebot hi', 'see @kage.com', 'me@kage.dev', 'write to (me@kage.dev).']) {
       assert.deepEqual(decide(msg({ fromMe: true, text })), { kind: 'ignore' }, text)
     }
   })
