@@ -11,7 +11,6 @@ import type { Hub, Session } from './sdk-sessions.ts'
 import { causeOfError, type RunnerCause } from '../core/runner-health.ts'
 import { silentOnPurpose, type Cut } from '../core/unfinished.ts'
 import { endTurn, letGo, nowRunning } from '../core/background-work.ts'
-import { backgroundNow, turnEnded } from '../core/typed-here.ts'
 
 export type Live = {
   key: string; s: Session; q: Query; inbox: Inbox; full: boolean; resumed: boolean
@@ -91,7 +90,7 @@ function onPost(t: Turn, m: SDKMessage) {
 
 function onState(live: Live, t: Turn, m: SDKMessage) {
   const { s } = live
-  if (m.type === 'system' && m.subtype === 'background_tasks_changed') { backgroundNow(s.here, m.tasks.map(x => x.task_id)); nowRunning(s.work, m.tasks.filter(x => !x.ambient).map(x => x.task_id), s.last) }
+  if (m.type === 'system' && m.subtype === 'background_tasks_changed') nowRunning(s.work, m.tasks.filter(x => !x.ambient).map(x => x.task_id), s.last)
   if (m.type === 'system' && m.subtype === 'session_state_changed') { live.sawState = true; if (m.state === 'idle') { for (const x of s.turn) x.mid = false; s.endedBy = undefined } s.state = m.state; if (m.state === 'running') live.unseen = false; if (m.state === 'idle') sendAgain(live) }
   const life = m as { type: string; command_uuid?: string; state?: string }; if (life.type === 'command_lifecycle' && life.state === 'completed') for (const x of s.turn) if (x.uuid === life.command_uuid) x.read = true
   if (life.type === 'command_lifecycle' && life.state === 'started') for (const x of s.turn) if (x.uuid === life.command_uuid) x.waits = false
@@ -191,7 +190,6 @@ function onResult(h: Hub, live: Live, t: Turn, m: Extract<SDKMessage, { type: 'r
     else tellEnded(o, over, m.subtype === 'success' && m.result?.trim() && unposted && !silentOnPurpose(m.result) ? key : undefined)
   }
   t.cause = t.spoke = t.offline = t.acted = undefined
-  turnEnded(s.here, [...s.turn.map(x => x.task), ...s.held, ...s.again])
   if (!live.sawState) { s.state = 'idle'; sendAgain(live) }
 }
 

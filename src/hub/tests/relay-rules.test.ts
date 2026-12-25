@@ -22,7 +22,7 @@ test('an app chat never falls back to a cleared step, and its refusal says what 
   const r = rules()
   const said = await r.clear('mac:a1')
   assert.equal(said.ok, false)
-  assert.match('why' in said ? said.why : '', /typed.*on the computer/)
+  assert.match('why' in said ? said.why : '', /start a new chat in the app on the computer/)
   assert.deepEqual(r.asked, [])
 })
 
