@@ -148,6 +148,11 @@ export function actionFields(action: AppAction, body: unknown): Record<string, s
 export type ComputerFacts = { freeBytes?: number; totalBytes?: number; upDays?: number }
 export type OAuthReply = { state?: string; code?: string; error?: string }
 export type ChatCursor = { after: number } | { before: number; session?: string } | { tail: string }
+export function chatCursor({ after, before, tail, session }: { after?: unknown; before?: unknown; tail?: unknown; session?: unknown }): ChatCursor | undefined {
+  if (typeof after === 'number') return { after }
+  if (typeof before === 'number') return { before, ...typeof session === 'string' && { session } }
+  return typeof tail === 'string' ? { tail } : undefined
+}
 
 const SESSION_ID = /^[\w-]{1,80}$/
 

@@ -2,7 +2,7 @@ import { chmodSync, mkdirSync, readdirSync, readFileSync, rmSync, unlinkSync, wr
 import { createServer, type Socket } from 'node:net'
 import type { connectorRows } from '../core/connect.ts'
 import type { AppOrder } from '../core/app-orders.ts'
-import { MAX_ATTACHMENTS, type AppCard, type ChatCursor } from '../core/app-contract.ts'
+import { MAX_ATTACHMENTS, chatCursor, type AppCard, type ChatCursor } from '../core/app-contract.ts'
 import type { ChatPage } from './chat-page.ts'
 import type { OwnerNote } from './owner-notes.ts'
 import type { KageletInfo } from './app-details.ts'
@@ -104,7 +104,7 @@ type ConnectHandlers = {
 }
 type Link = { d: Dispatcher<ToSession>; o: Options; dir: string; owned: Set<string>; sends: Map<string, object> }
 type Conn = { sock: Socket; key: string; held: string; send: (m: ToSession) => void }
-type Msg = Partial<FromSession> & { behavior?: unknown; always?: unknown; key?: unknown; after?: unknown; before?: unknown; id?: unknown; text?: unknown; pid?: unknown; name?: unknown; title?: unknown; action?: unknown; ownerKey?: unknown; readToken?: unknown; watching?: unknown; linkToken?: unknown; connector?: unknown; opening?: unknown; query?: unknown; redirect?: unknown; state?: unknown; code?: unknown; error?: unknown; thread?: unknown; when?: unknown }
+type Msg = Partial<FromSession> & { behavior?: unknown; always?: unknown; key?: unknown; after?: unknown; before?: unknown; tail?: unknown; session?: unknown; id?: unknown; text?: unknown; pid?: unknown; name?: unknown; title?: unknown; action?: unknown; ownerKey?: unknown; readToken?: unknown; watching?: unknown; linkToken?: unknown; connector?: unknown; opening?: unknown; query?: unknown; redirect?: unknown; state?: unknown; code?: unknown; error?: unknown; thread?: unknown; when?: unknown }
 
 export function listenForSessions(path: string, d: Dispatcher<ToSession>, o: Options) {
   try { unlinkSync(path) } catch {}
@@ -203,7 +203,7 @@ const COMMANDS: Record<string, Command> = {
   jobs: read(({ o }, c) => answer(c, 'jobs', o.jobRows?.() ?? { jobs: [], kagelets: [] })),
   connectors: read(({ o }, c) => answer(c, 'connectors', { rows: o.connectors?.() ?? [] })),
   chat: owner(({ o }, c, m) => answer(c, 'chat', typeof m.key !== 'string' ? { refused: 'say which chat to read' }
-    : o.chat?.(m.key, typeof m.after === 'number' ? { after: m.after } : typeof m.before === 'number' ? { before: m.before } : undefined) ?? { refused: 'this hub cannot show chats' })),
+    : o.chat?.(m.key, chatCursor(m)) ?? { refused: 'this hub cannot show chats' })),
   search: owner(({ o }, c, m) => {
     const gone = new AbortController()
     c.sock.once('close', () => gone.abort())
