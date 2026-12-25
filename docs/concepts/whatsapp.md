@@ -20,7 +20,7 @@ Only a fresh message the owner typed can start a Kage task. The message must con
 
 Kage answers in the chat only when you ask for something the people there should read. When you ask it to do or check something, the result comes to you in private and the chat gets nothing. When Kage is not sure, it tells you, not the chat.
 
-A tag alone answers nobody else. Kage goes on answering in a chat only when you hand that chat over in your tag, for example "take care of this one". Kage judges that from what you wrote, and when it is not sure, it does not take the chat over. Then the chat is armed for one hour, and a separate stand-in answers new messages there. Kage tells you once in your Slack DM that it answers there and how to stop it. A group chat is never armed.
+A tag alone answers nobody else. Kage goes on answering in a chat only when you hand that chat over in your tag, for example "take care of this one". Kage judges that from what you wrote, and when it is not sure, it does not take the chat over. Then the chat is armed for one hour, and a separate stand-in answers new messages there. Kage tells you once in your Slack DM that it answers there and how to stop it. A group chat is never armed. Kage never writes in a channel or a broadcast list.
 
 While a task runs for the chat, the stand-in waits. It stays silent about messages that came before the task's reply, and it answers them if the task ends with no reply.
 
@@ -28,7 +28,7 @@ A tag can miss the webhook, for example while the hub is down. So each time the 
 
 The stand-in reads only its dedicated notes and recent chat history. It has no MCP servers or project settings.
 
-The hand-over ends when you type in that chat yourself, when you tag Kage there and say stop, or when the hour ends. A reply limit also stops loops with automated accounts.
+The hand-over ends when you type in that chat yourself, when a tag there has the word "stop" in it, or when the hour ends. Any other tag pauses the stand-in until its task is done, and keeps what you asked before: the stand-in and the guard read every ask since the hand-over. Kage also ends the hand-over, and tells you, when a task you gave it there does not finish, and when it restarts. After 30 answers it stops too. It never takes the chat over again by itself.
 
 Every outgoing message passes a secret check and a guard. Unsafe text is held and sent to the owner's Slack DM.
 

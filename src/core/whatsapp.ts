@@ -22,6 +22,7 @@ export const waTooOld = (p: WahaPayload, now: number) => now - waSentAt(p, now) 
 
 export type WaChatSaid = { text: string; isError?: true }
 export type WaChatDesk = { takeOver(): Promise<WaChatSaid>; stop(): WaChatSaid }
+export const ARM_MS = 60 * 60_000
 export type Arming = { until: number; replies: number }
 type WaAction =
   | { kind: 'ignore' }

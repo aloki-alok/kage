@@ -14,9 +14,9 @@ function hub(posted = '', stoppers: string[] = []) {
   const mark = (name: string) => (t: Task) => { marks.push(`${name} ${t.origin.ts}`) }
   const ran: string[] = []
   const noted: string[] = []
-  const woken: [string, Task][] = [], over: string[] = []
+  const woken: [string, Task][] = [], over: string[] = [], well: boolean[] = []
   const ends = turnEnds({
-    over: t => { over.push(t.origin.ts) }, where: t => ({ whatsapp: 'the WhatsApp chat "Sam"', email: 'the email "Invoice" from kim@example.com' })[t.meta.channel] ?? t.meta.place,
+    over: (t, ok) => { over.push(t.origin.ts); well.push(ok) }, where: t => ({ whatsapp: 'the WhatsApp chat "Sam"', email: 'the email "Invoice" from kim@example.com' })[t.meta.channel] ?? t.meta.place,
     note: (t, text) => noted.push(`${t.meta.thread_ts} ${t.origin.ts} ${text}`),
     mayStop: (by, key) => stoppers.includes(`${by} ${key}`),
     jobRan: (id, ok) => ran.push(`${id} ${ok}`),
@@ -24,7 +24,7 @@ function hub(posted = '', stoppers: string[] = []) {
     marks: { seen: mark('seen'), cut: mark('cut'), stopped: mark('stopped') }, posted: () => posted,
     say: (t, text) => said.push(`${t.meta.thread_ts} ${text}`), tellOwner: text => told.push(text),
   })
-  return { ends, marks, said, told, ran, woken, noted, over }
+  return { ends, marks, said, told, ran, woken, noted, over, well }
 }
 
 test('a finished turn nobody answered is marked seen', () => {
@@ -39,6 +39,7 @@ test('every task that ends, well or badly, is said to be over, so a chat that wa
   h.ends.cut([task('7.000', {}, 'whatsapp')], 'failed')
   h.ends.cut([task('8.000', {}, 'whatsapp')], 'stopped')
   assert.deepEqual(h.over, ['6.000', '7.000', '8.000'])
+  assert.deepEqual(h.well, [true, false, false])
 })
 
 test('an email or WhatsApp task that ended with no reply is told to the owner, with what it wrote', () => {

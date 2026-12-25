@@ -11,7 +11,7 @@ import { cutLine, silentOnPurpose, type Cut, type Unreplied } from '../core/unfi
 import type { RunnerCause } from '../core/runner-health.ts'
 
 type Marks = { seen: (t: Task) => void; cut: (t: Task) => void; stopped: (t: Task) => void }
-type Options = { over: (t: Task) => void; where: (t: Task) => string; wake: (key: string, t: Task) => void; jobRan: (id: string, ok: boolean) => void; marks: Marks; posted: () => string; say: (t: Task, text: string) => void; note: (t: Task, text: string) => void; tellOwner: (text: string) => void; mayStop: (by: string, key: string) => boolean }
+type Options = { over: (t: Task, well: boolean) => void; where: (t: Task) => string; wake: (key: string, t: Task) => void; jobRan: (id: string, ok: boolean) => void; marks: Marks; posted: () => string; say: (t: Task, text: string) => void; note: (t: Task, text: string) => void; tellOwner: (text: string) => void; mayStop: (by: string, key: string) => boolean }
 
 type Resume = { known: (key: string) => boolean; send: (key: string, t: Task) => string }
 
@@ -53,7 +53,7 @@ export function turnEnds(o: Options) {
   const jobs = (tasks: Task[], ok: boolean) => { for (const t of tasks) if (t.job) o.jobRan(t.job, ok) }
   const cut = (tasks: Task[], why: Cut, cause?: RunnerCause) => {
     const told = new Set<string>()
-    tasks.forEach(t => o.over(t))
+    tasks.forEach(t => o.over(t, false))
     if (why !== 'stopped') {
       jobs(tasks, false)
       for (const t of tasks) if (t.once && t.job) o.tellOwner(ownerLines.onceCut(t.job, o.where(t)))
@@ -87,7 +87,7 @@ export function turnEnds(o: Options) {
       for (const t of dropped) tellResult(o, t)
       jobs(tasks, true)
       if (unreplied) nothingSentLines(unreplied, o.where).forEach(line => o.tellOwner(line))
-      tasks.forEach(t => o.over(t))
+      tasks.forEach(t => o.over(t, true))
       const quiet = unanswered(tasks, o.posted()).filter(answersInThread)
       const last = unsaid === undefined ? undefined : quiet.findLast(awaitsWords)
       for (const t of quiet) if (t !== last) o.marks.seen(t)
