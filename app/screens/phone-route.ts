@@ -1,8 +1,8 @@
 import { MAIN_ROW, rowId } from '../hub-client/sidebar.ts';
-import { isSection, type Section } from './settings-sections.ts';
+import { settingsPlace, type SettingsPlace } from './settings-sections.ts';
 
 export type Tab = 'kage' | 'chats' | 'needs' | 'settings';
-export type Page = { at: 'chat'; id: string } | { at: 'connectors' } | { at: 'settings'; section: Section };
+export type Page = { at: 'chat'; id: string } | SettingsPlace;
 export type Spot = { tab: Tab; stack: readonly Page[] };
 export type Move = 'push' | 'pop' | 'none';
 export type PhoneNow = { spot: Spot; move: Move };
@@ -14,7 +14,7 @@ const TABS: Record<Tab, true> = { kage: true, chats: true, needs: true, settings
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 const isTab = (value: unknown): value is Tab => typeof value === 'string' && Object.hasOwn(TABS, value);
-const isPage = (value: unknown): value is Page => isObject(value) && (value.at === 'connectors' || (value.at === 'settings' && isSection(value.section)) || (value.at === 'chat' && typeof value.id === 'string' && value.id !== ''));
+const pageOf = (saved: unknown): Page | undefined => !isObject(saved) ? undefined : saved.at === 'chat' && typeof saved.id === 'string' && saved.id !== '' ? { at: 'chat', id: saved.id } : settingsPlace(saved);
 const toEntry = (spot: Spot) => ({ kagePhone: spot });
 const toSheetEntry = (spot: Spot, depth: number) => ({ ...toEntry(spot), kageSheet: depth });
 const sheetDepth = (state: unknown) => (isObject(state) && typeof state.kageSheet === 'number' ? state.kageSheet : 0);
@@ -23,8 +23,9 @@ const same = (a: Page | undefined, b: Page) => JSON.stringify(a) === JSON.string
 
 function fromEntry(state: unknown): Spot {
   const spot = isObject(state) ? state.kagePhone : undefined;
-  if (!isObject(spot) || !isTab(spot.tab) || !Array.isArray(spot.stack) || !spot.stack.every(isPage)) return START;
-  return { tab: spot.tab, stack: spot.stack };
+  if (!isObject(spot) || !isTab(spot.tab) || !Array.isArray(spot.stack)) return START;
+  const stack = spot.stack.map(pageOf).filter(page => page !== undefined);
+  return stack.length === spot.stack.length ? { tab: spot.tab, stack } : START;
 }
 
 function landing(past: Past, link: string | undefined): Spot {

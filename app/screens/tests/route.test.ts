@@ -20,7 +20,14 @@ function setup(state: unknown = null) {
 }
 
 test('every place survives a trip through a history entry', () => {
-  for (const route of [MAIN, chat, voice, { at: 'connectors' }, { at: 'new' }] as const) assert.deepEqual(fromEntry(toEntry(route)), route);
+  for (const route of [MAIN, chat, voice, { at: 'settings', section: 'connectors' }, { at: 'new' }] as const) assert.deepEqual(fromEntry(toEntry(route)), route);
+});
+
+test('a page saved under its old name opens where its settings are now', () => {
+  const opens = (kage: unknown) => fromEntry({ kage });
+  assert.deepEqual(opens({ at: 'settings', section: 'work' }), { at: 'settings', section: 'kage' });
+  assert.deepEqual(opens({ at: 'settings', section: 'look' }), { at: 'settings', section: 'you' });
+  assert.deepEqual(opens({ at: 'connectors' }), { at: 'settings', section: 'connectors' });
 });
 
 test('anything unknown in history.state is the main chat', () => {
@@ -40,9 +47,9 @@ test('a person moving pushes an entry, and staying put does not', () => {
   routes.go(chat);
   routes.go(chat);
   routes.go(voice);
-  routes.go({ at: 'settings', section: 'look' });
+  routes.go({ at: 'settings', section: 'connectors' });
   assert.deepEqual(calls, ['replace', 'push', 'push', 'push']);
-  assert.deepEqual(here(), { at: 'settings', section: 'look' });
+  assert.deepEqual(here(), { at: 'settings', section: 'connectors' });
 });
 
 test('an automatic move replaces the entry', () => {

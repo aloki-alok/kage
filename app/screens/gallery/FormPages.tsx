@@ -7,7 +7,8 @@ import type { SideRow } from '../../hub-client/sidebar.ts';
 import { Body } from '../AppBody.tsx';
 import { ConnectorsView } from '../Connectors.tsx';
 import { DetailsBody, detailsTitle } from '../Details.tsx';
-import { Settings, type Section } from '../Settings.tsx';
+import { Settings } from '../Settings.tsx';
+import type { Section } from '../settings-sections.ts';
 import { chatEntries, chatRow, failingRunner, fullSettings, jobRow, kageletRow, newSettings, settingsState, sidebar, uncheckedRunner } from './fixtures.ts';
 import { useGallerySide } from './side.tsx';
 
@@ -21,7 +22,7 @@ export function SettingsPage({ kind }: { kind: 'full' | 'empty' | 'failed' }) {
 
 export function ConnectorsPage({ list }: { list: ConnectorView[] | 'failed' }) {
   const side = useGallerySide();
-  return <ConnectorsView side={side} settings={settingsState(fullSettings)} list={list} waiting={['github']} timedOut={['browser']} why={undefined} onConnect={none} onDisconnect={none} onCancel={none} onLink={none} onSaved={none} />;
+  return <ConnectorsView frame={{ side }} settings={settingsState(fullSettings)} list={list} waiting={['github']} timedOut={['browser']} why={undefined} onConnect={none} onDisconnect={none} onCancel={none} onLink={none} onSaved={none} />;
 }
 
 function DetailsShell({ row, children }: { row: SideRow; children: ReactNode }) {

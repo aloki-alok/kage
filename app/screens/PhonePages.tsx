@@ -4,7 +4,7 @@ import { rowId, type SideRow } from '../hub-client/sidebar.ts';
 import { DownState } from '../design/DownState.tsx';
 import { Skeleton } from '../design/Feedback.tsx';
 import { ChatScreen } from './ChatScreen.tsx';
-import { Connectors } from './Connectors.tsx';
+import { ConnectorsPage } from './Connectors.tsx';
 import { NeedsYou } from './NeedsYou.tsx';
 import type { Page, Tab } from './phone-route.ts';
 import type { Section } from './settings-sections.ts';
@@ -36,18 +36,15 @@ export function PhoneRoot(props: PhoneHere & { tab: Tab }) {
   if (tab === 'kage') return <PhoneChat {...props} row={sidebar?.pinned} advance={chats.open} />;
   if (!sidebar) return <Starting data={data} />;
   if (tab === 'needs') return <NeedsYou side={PHONE_SIDE} known={complete && data.inbox.cards !== undefined} sidebar={sidebar} asks={data.asks} cards={data.cards} onOpen={chats.open} />;
-  if (tab === 'settings') return <SettingsList side={PHONE_SIDE} talkBar={props.talkBar} settings={settings} runner={data.runner} onOpen={props.onSettingsSection} onConnectors={props.onConnectors} />;
+  if (tab === 'settings') return <SettingsList side={PHONE_SIDE} talkBar={props.talkBar} settings={settings} runner={data.runner} onOpen={props.onSettingsSection} />;
   return <ChatListPage leaving={data.manage.leaving} name={data.name} sidebar={sidebar} decisions={waits.length} complete={complete} onNew={props.onNew} onSearch={props.onSearch} onSelect={chats.open} />;
 }
 
 export function PhonePage({ page, ...here }: PhoneHere & { page: Page }) {
-  if (page.at === 'connectors') {
-    if (!here.data.sidebar) return <Starting data={here.data} back={here.onBack} />;
-    return <Connectors side={{ phone: { back: here.onBack } }} talkBar={here.talkBar} settings={here.data.settings} />;
-  }
   if (page.at === 'settings') {
     const { data } = here;
     if (!data.sidebar) return <Starting data={data} back={here.onBack} />;
+    if (page.section === 'connectors') return <ConnectorsPage side={{ phone: { back: here.onBack } }} talkBar={here.talkBar} settings={data.settings} />;
     return <SettingsPage section={page.section} side={{ phone: { back: here.onBack } }} talkBar={here.talkBar} talkUsed={data.talk.view?.used} settings={data.settings} runner={data.runner} checking={data.checking} onCheck={data.check} />;
   }
   const row = here.chats.rowFor(page.id);

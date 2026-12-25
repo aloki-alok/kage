@@ -24,6 +24,14 @@ function setup({ state = null as unknown, link = undefined as string | undefined
   return { routes, calls, entries, settle, swipe, forward, spot: () => routes.now().spot, move: () => routes.now().move, depth: () => at };
 }
 
+test('a phone left on a page that moved opens the page that holds it now', () => {
+  const left = (page: unknown) => setup({ state: { kagePhone: { tab: 'settings', stack: [page] } } }).spot();
+  assert.deepEqual(left({ at: 'settings', section: 'work' }), { tab: 'settings', stack: [{ at: 'settings', section: 'kage' }] });
+  assert.deepEqual(left({ at: 'settings', section: 'look' }), { tab: 'settings', stack: [{ at: 'settings', section: 'you' }] });
+  assert.deepEqual(left({ at: 'connectors' }), { tab: 'settings', stack: [{ at: 'settings', section: 'connectors' }] });
+  assert.deepEqual(left({ at: 'settings', section: 'nope' }), { tab: 'kage', stack: [] });
+});
+
 test('it opens on the Kage tab with nothing pushed', () => {
   const { spot, depth } = setup();
   assert.deepEqual(spot(), { tab: 'kage', stack: [] });
@@ -124,11 +132,11 @@ test('a tab chosen from a sheet opens, and its page goes back to that tab', () =
   let closed = 0;
   const release = routes.sheet(() => closed++);
   routes.tab('settings');
-  routes.push({ at: 'connectors' });
+  routes.push({ at: 'settings', section: 'connectors' });
   release();
   settle();
   assert.equal(closed, 1);
-  assert.deepEqual(spot(), { tab: 'settings', stack: [{ at: 'connectors' }] });
+  assert.deepEqual(spot(), { tab: 'settings', stack: [{ at: 'settings', section: 'connectors' }] });
   assert.equal(depth(), 1);
   routes.back();
   settle();

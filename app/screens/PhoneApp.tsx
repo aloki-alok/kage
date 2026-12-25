@@ -28,7 +28,7 @@ import styles from './App.module.css';
 
 const BLIP_MS = 1200;
 
-const pageKey = (page: Page) => (page.at === 'chat' ? page.id : page.at === 'settings' ? `settings:${page.section}` : page.at);
+const pageKey = (page: Page) => (page.at === 'chat' ? page.id : `settings:${page.section}`);
 
 export function PhoneApp({ data }: { data: AppData }) {
   const { settings, sidebar, complete, inbox: { cards, notes }, waits, runner, manage, orders } = data;
@@ -47,11 +47,11 @@ export function PhoneApp({ data }: { data: AppData }) {
   const openTab = (tab: Tab) => { if (top) return; routes.tab(tab); };
   const openSection = (section: Section) => routes.push({ at: 'settings', section });
   const openSettings = (section?: Section) => { routes.tab('settings'); if (section) openSection(section); };
-  const openConnectors = () => { routes.tab('settings'); routes.push({ at: 'connectors' }); };
+  const openConnectors = () => openSettings('connectors');
   const { talkBar, floating, onTalk } = useAppTalk(data, { visible, showWelcome: false, open: chats.open, openVoice: () => openSettings('voice') });
   useAlerts(sidebar, complete, cards, notes, waits.length, settings.loaded && !settings.loadFailed && settings.view.notifications, runner, visible?.key ?? '');
   useChatOpener(sidebar, waits, chats.open);
-  useOrders(orders, { openPage: page => (page === 'connectors' ? openConnectors() : openSettings(page)), showList: () => routes.tab('chats') });
+  useOrders(orders, { openPage: openSettings, showList: () => routes.tab('chats') });
   const here: PhoneHere = { data, chats, onSettingsSection: openSection, onConnectors: openConnectors, onBack: routes.back, onNew: () => showSheet('new'), onSearch: () => showSheet('search'), talkBar, onTalk };
   const bar = <TabBar tabs={phoneTabs(waits.length, data.name)} current={spot.tab} onSelect={openTab} />;
   const memory = useMemo(() => new Map<string, { key: string; places: typeof places }>(), [places]);

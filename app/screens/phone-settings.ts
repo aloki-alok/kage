@@ -4,7 +4,7 @@ import { SECTIONS, type Section } from './settings-sections.ts';
 
 export type ComputerRow = { id: string; label: string; value: string; trouble?: boolean };
 
-const HERE: readonly Section[] = ['alerts', 'voice', 'look'];
+const HERE: readonly Section[] = ['you', 'alerts', 'voice', 'connectors'];
 
 export const phoneSections = (talkOn: boolean) => SECTIONS.filter(s => HERE.includes(s.id) && (talkOn || s.id !== 'voice'));
 

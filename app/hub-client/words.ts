@@ -33,7 +33,7 @@ const IN_APP: readonly [RegExp, string][] = [
   [/ Remove meetingToken from secrets\.json to turn it off\./g, ''],
   [/Run claude in a terminal on this computer, sign in with \/login, then send the message again\./g, `${SIGN_IN[0]!.toUpperCase()}${SIGN_IN.slice(1)}. Then send the message again.`],
   [/Run claude setup-token, then kage login, then send the message again\./g, 'Replace the token in Settings, under Kage\'s Claude token. Then send the message again.'],
-  [/Run kage doctor, or pick another model in Kage settings\./g, 'Pick another model in Settings, then Work.'],
+  [/Run kage doctor, or pick another model in Kage settings\./g, 'Pick another model in Settings, then Kage.'],
   [/Run kage doctor(?: in a terminal)?(?: and (?:do the fix it names|read what it says))?\./gi, CHECK],
   [/(?:In a terminal, )?run kage tunnel on(?= and|\.)/gi, 'Open the connector\'s Settings, press Open under Public address,'],
 ];

@@ -4,7 +4,7 @@ Open a chat in the Kage app and press the phone in the message box. Talk as you 
 
 When you ask for work, Kage says it is on it and the work starts in the same chat. The chat shows the words you said. Kage also gets a short written instruction made from the talk. Kage also knows your other open sessions. Ask what is running, or name one, and the task goes into that session. From a Slack thread, the work goes to your private chat about that thread. Kage tells you the result when it arrives. You can open another chat, Settings or Connectors while you talk: the bar stays on screen and names the chat your talk is in. Only one talk runs at a time, so starting one in a second window ends the first. You can also ask for anything the app does, such as "dismiss the alert question", "pin the billing chat" or "open voice settings". An approval card still needs your click on screen.
 
-Your speech is turned into text on this Mac. The text goes to Claude, along with the names and last messages of your recent Kage sessions, so it knows what is going on. It also gets the time where you are and what Kage has saved about you under **Settings > You**, but never your phone number. The talk ends when you hang up, turn voice off in Settings, or close the window.
+Your speech is turned into text on this Mac. The text goes to Claude, along with the names and last messages of your recent Kage sessions, so it knows what is going on. It also gets the time where you are and what Kage has saved about you under **Settings > General**, but never your phone number. The talk ends when you hang up, turn voice off in Settings, or close the window.
 
 ## Control the talk
 

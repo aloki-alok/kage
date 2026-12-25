@@ -5,10 +5,10 @@ import { setPace } from '../host/pace.ts';
 import { ALERT_PREVIEWS, readPref, writePref } from '../host/prefs.ts';
 import { chooseTheme } from '../host/theme.ts';
 import { setLook } from './chat-look.ts';
-import type { Section } from './Settings.tsx';
+import type { Section } from './settings-sections.ts';
 
 const SEEN = 'kage.orders';
-type Moves = { openPage: (page: 'connectors' | Section) => void; showList: (on: boolean) => void };
+type Moves = { openPage: (page: Section) => void; showList: (on: boolean) => void };
 
 function follow(order: AppOrder, to: Moves) {
   switch (order.do) {
