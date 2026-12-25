@@ -273,6 +273,7 @@ test('a kagelet that lives in the app is addressed there: for handed work, for i
   writeJob(kageletsDir(dir), 'news', '---\nthread: kage:app/news\nschedule: 0 9 * * *\n---\nWatch.\n')
   const t = handHub(dir), home = 'mac:kagelet-replies#side-kagelet-replies'
   const last = () => { const [key, task] = t.sent.at(-1)!; return [key, task.meta.channel, task.meta.thread_ts, task.origin.channel] }
+  assert.deepEqual([home, 'mac:kagelet-news#side-kagelet-news', t.from.key].map(t.kag.ownFactsOnly), [true, false, false])
   await t.kag.tellFrom(t.from.key)('replies', 'a', false, { channel: t.from.channel, thread_ts: t.from.thread_ts })
   assert.deepEqual(last(), [home, 'mac', 'kagelet-replies', 'mac'])
   t.kag.needs.add(home, 'replies', 'which day', Date.now())

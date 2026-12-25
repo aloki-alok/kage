@@ -31,7 +31,7 @@ const tick = (ms = 5) => new Promise(r => setTimeout(r, ms))
 const ID = '11111111-1111-4111-8111-111111111111'
 const signal = () => new AbortController().signal
 
-function setup(o: { profile?: true; saved?: Record<string, string>; transcript?: boolean; silent?: boolean; dmFails?: boolean; grants?: Record<string, string[]>; allows?: Record<string, string[]>; review?: boolean | { release: boolean; said?: 'run' | 'hold' }; holdDays?: number; onReview?: () => void; manager?: boolean; schedules?: boolean; budgets?: Record<string, number>; models?: Record<string, string>; trusted?: string[]; deferred?: boolean; browser?: boolean; restartMs?: number; sandbox?: boolean | 'teammates'; onResult?: (key: string, total: number, resumed: boolean, tokens?: Tokens) => void; lean?: { model?: string; effort?: string; mcp: Record<string, unknown>; permissions?: Record<string, unknown> }; onMcp?: (q: unknown) => void; onRun?: (e: RunnerEvent) => void; startFails?: string; interruptFails?: true; trustedPeople?: { ids: string[] }; ownerMemory?: string; commandOutput?: number; compactTokens?: number } = {}) {
+function setup(o: { profile?: true; saved?: Record<string, string>; transcript?: boolean; silent?: boolean; dmFails?: boolean; grants?: Record<string, string[]>; ownFactsOnly?: string[]; allows?: Record<string, string[]>; review?: boolean | { release: boolean; said?: 'run' | 'hold' }; holdDays?: number; onReview?: () => void; manager?: boolean; schedules?: boolean; budgets?: Record<string, number>; models?: Record<string, string>; trusted?: string[]; deferred?: boolean; browser?: boolean; restartMs?: number; sandbox?: boolean | 'teammates'; onResult?: (key: string, total: number, resumed: boolean, tokens?: Tokens) => void; lean?: { model?: string; effort?: string; mcp: Record<string, unknown>; permissions?: Record<string, unknown> }; onMcp?: (q: unknown) => void; onRun?: (e: RunnerEvent) => void; startFails?: string; interruptFails?: true; trustedPeople?: { ids: string[] }; ownerMemory?: string; commandOutput?: number; compactTokens?: number } = {}) {
   const sdk = fakeSdk(o)
   const answers: string[] = []
   const dropped: string[] = []
@@ -73,7 +73,7 @@ function setup(o: { profile?: true; saved?: Record<string, string>; transcript?:
     toHub: (_key, m, read) => { replies.push([m.text, read.map(t => t.content)]) }, ownerIds: ['UOWNER', 'DBOT'],
     options: { cwd: '/home', settingSources: ['user', 'project', 'local'] },
     ...o.lean && { lean: () => o.lean },
-    grantOf: key => o.grants?.[key],
+    grantOf: key => o.grants?.[key], ownFactsOnly: key => o.ownFactsOnly?.includes(key) ?? false,
     allowOf: key => o.allows?.[key] ?? [],
     ...o.review !== undefined && { reviewHeld: async () => { o.onReview?.(); return typeof o.review === 'boolean' ? { release: o.review, said: o.review ? 'run' as const : 'hold' as const } : o.review! } },
     ownerMemory: o.ownerMemory ?? '/owner', ownMemory: '/own-memory',
@@ -1075,6 +1075,20 @@ describe('Kage sessions on the Agent SDK', () => {
     t.sdk.runs[0]!.emit({ type: 'result', total_cost_usd: 1.25, is_error: true })
     await tick()
     assert.deepEqual(t.results, [['C1:5.5', 1.25, false]])
+  })
+  test('a kagelet that takes handed work starts without the owner\'s instructions and without Kage\'s memory; other threads keep both', async () => {
+    const TAKES = 'C1:5.5#side-kagelet-replies', CLOCK = 'C1:5.5#side-kagelet-news'
+    const startsWithout = async (key: string) => {
+      const t = setup({ grants: { [TAKES]: [], [CLOCK]: [] }, ownFactsOnly: [TAKES] })
+      t.d.task(key, t.task({ fromOwner: key === 'C1:5.5' }), 0)
+      await tick()
+      const env = t.sdk.runs[0]!.options.env
+      t.s.runner.stop(key)
+      return [env.CLAUDE_CODE_DISABLE_CLAUDE_MDS, env.CLAUDE_CODE_DISABLE_AUTO_MEMORY]
+    }
+    assert.deepEqual(await startsWithout(TAKES), ['1', '1'])
+    assert.deepEqual(await startsWithout(CLOCK), [undefined, undefined])
+    assert.deepEqual(await startsWithout('C1:5.5'), [undefined, undefined])
   })
   test("only the owner's and trusted threads load the owner's user setup; others get its model and only the MCP servers their grant names (#506)", async () => {
     const lean = { model: 'opus[1m]', effort: 'high', mcp: { linear: { command: 'linear-mcp' }, notes: { command: 'notes-mcp' } } }

@@ -42,7 +42,7 @@ type Options = {
 }
 const LAST_WORDS_BYTES = 4_000_000
 
-type Granted = { grants: Map<string, string[]>; models: Map<string, string>; allows: Map<string, string[]>; refused: boolean }
+type Granted = { grants: Map<string, string[]>; takes: Set<string>; models: Map<string, string>; allows: Map<string, string[]>; refused: boolean }
 type Caps = { each: ReturnType<typeof dailyCap>; total: ReturnType<typeof totalCap>; chain: ReturnType<typeof chainCap> }
 type Hub = { o: Options; dir: string; max: number; caps: Caps; g: Granted; kmem: ReturnType<typeof kageletMemory>; incidents: ReturnType<typeof kageletIncidents>; onStop: (key: string) => void }
 
@@ -84,6 +84,7 @@ function sync(h: Hub, now: number) {
   for (const f of costFlags(rows, { runs: ran, costs, reports: ledgers.text('reports') }, now)) { ledgers.add('reports', [`${COST_FLAG}${f.name}`, f.line, '']); log(`kagelet cost flag: ${f.line}`) }
   if (costCap({ dir, store, title: o.title, tell: o.notify, flag: (name, why) => capPaused(o, rows, name, why) }, rows, h.caps, now).length) files = readKagelets(dir)
   g.grants = syncKagelets(files, store, now, log, h.max, name => h.kmem.notes(name), o.notify)
+  g.takes = new Set(rows.flatMap(r => r.key && r.takes ? [r.key] : []))
   g.models = new Map(rows.filter(r => r.key && r.model && g.grants.has(r.key)).map(r => [r.key!, r.model!]))
   g.allows = new Map(files.map(f => parseKagelet(f.name, f.text)).flatMap(k => 'allow' in k && k.allow && g.grants.has(k.key) ? [[k.key, k.allow] as const] : []))
 }
@@ -163,7 +164,7 @@ function ask(t: Talk, chat: string, thread: string, name: string, from: string, 
 
 function hubOf(o: Options): Hub {
   const { kl, ledgers } = o
-  const dir = kageletsDir(o.dir), g: Granted = { grants: new Map(), models: new Map(), allows: new Map(), refused: false }
+  const dir = kageletsDir(o.dir), g: Granted = { grants: new Map(), takes: new Set(), models: new Map(), allows: new Map(), refused: false }
   const kmem = kageletMemory({ dir, forbid: () => [o.mem.own, o.mem.owner], event: e => ledgers.event(e), waiting: cells => ledgers.add('waiting', cells) })
   const h: Hub = { o, dir, g, kmem, max: kl.max || 10, caps: { each: dailyCap(kl), total: totalCap(kl), chain: chainCap(kl) }, onStop: () => {}, incidents: incidentsOf(o, dir, g, key => h.onStop(key)) }
   return h
@@ -247,6 +248,7 @@ export function hubKagelets(o: Options) {
     active: (name: string) => parsed().some(k => k.name === name && !k.paused && g.grants.has(k.key)),
     lanes: () => g.grants.keys(),
     grantOf: (key: string) => g.grants.get(key) ?? (key.includes('#side-kagelet-') || key.includes('#side-kdream-') ? [] : undefined),
+    ownFactsOnly: (key: string) => g.takes.has(key),
     modelOf: (key: string) => g.models.get(key),
     allowOf: (key: string) => g.allows.get(key) ?? [],
     budgetOf: (key: string) => key.includes('#side-kagelet-') ? budgetLeft(rowsIn(dir, ledgers.text('costs'), Date.now()), key, h.caps) : undefined,
