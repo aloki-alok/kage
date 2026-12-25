@@ -1,5 +1,6 @@
-import type { ReactNode, Ref } from 'react';
+import { useRef, type ReactNode, type Ref } from 'react';
 import { Icon } from './Icon.tsx';
+import { Popover } from './Popover.tsx';
 import styles from './Form.module.css';
 
 export function FormPage({ children }: { children: ReactNode }) {
@@ -18,13 +19,27 @@ export function FormGroup({ title, note, landing = false, groupRef, children }: 
   );
 }
 
-export function FormRow({ label, description, lead, below, flush, tone, short, children }: { label: string; short?: boolean; description?: ReactNode; lead?: ReactNode; below?: ReactNode; flush?: boolean; tone?: 'trouble'; children?: ReactNode }) {
+function About({ label, children }: { label: string; children: ReactNode }) {
+  const at = useRef<HTMLSpanElement>(null);
+  return (
+    <span className={styles.about} ref={at}>
+      <Popover label={label} above={at} align="start" trigger={<button type="button" aria-label={`About ${label}`}><Icon name="info" size={16} /></button>}><p className={styles.aboutText}>{children}</p></Popover>
+    </span>
+  );
+}
+
+function NameWithAbout({ label, info }: { label: string; info: ReactNode }) {
+  const lastWord = label.lastIndexOf(' ') + 1;
+  return <b title={label}>{label.slice(0, lastWord)}<span className={styles.kept}>{label.slice(lastWord)}<About label={label}>{info}</About></span></b>;
+}
+
+export function FormRow({ label, info, description, lead, below, flush, tone, short, children }: { label: string; info?: ReactNode; short?: boolean; description?: ReactNode; lead?: ReactNode; below?: ReactNode; flush?: boolean; tone?: 'trouble'; children?: ReactNode }) {
   return (
     <div className={styles.row} data-tone={tone} data-short={short || undefined}>
       <div className={styles.left}>
         {lead}
         <span className={styles.text}>
-          <b title={label}>{label}</b>
+          {info ? <NameWithAbout label={label} info={info} /> : <b title={label}>{label}</b>}
           {description && <span>{description}</span>}
         </span>
       </div>
