@@ -99,13 +99,13 @@ type ConnectHandlers = {
   finish: (reply: { state?: string; code?: string; error?: string }) => Promise<object>
   off: (connector: string) => { text: string } | { refused: string }
 }
-type Link = { d: Dispatcher<ToSession>; o: Options; dir: string; owned: Set<string> }
+type Link = { d: Dispatcher<ToSession>; o: Options; dir: string; owned: Set<string>; sends: Map<string, object> }
 type Conn = { sock: Socket; key: string; held: string; send: (m: ToSession) => void }
 type Msg = Partial<FromSession> & { behavior?: unknown; always?: unknown; key?: unknown; after?: unknown; before?: unknown; id?: unknown; text?: unknown; pid?: unknown; name?: unknown; title?: unknown; action?: unknown; ownerKey?: unknown; readToken?: unknown; watching?: unknown; linkToken?: unknown; connector?: unknown; opening?: unknown; redirect?: unknown; state?: unknown; code?: unknown; error?: unknown; thread?: unknown; when?: unknown }
 
 export function listenForSessions(path: string, d: Dispatcher<ToSession>, o: Options) {
   try { unlinkSync(path) } catch {}
-  const l: Link = { d, o, dir: dirname(path), owned: new Set() }
+  const l: Link = { d, o, dir: dirname(path), owned: new Set(), sends: new Map() }
   setInterval(() => {
     for (const key of heldKeys(l.dir)) if (!l.owned.has(key) && !alive(holderOf(l.dir, key))) free(l, key)
   }, 5000).unref()
@@ -168,14 +168,23 @@ function command(l: Link, c: Conn, m: Msg) {
   GATES[from].refuse(c, type)
 }
 
-const tell = owner(({ o }, c, m) => {
+const SENDS_KEPT = 200
+
+const tell = owner(({ o, sends }, c, m) => {
   if (typeof m.key !== 'string' || typeof m.text !== 'string') return
   const action = m.type === 'discuss' ? 'discuss' : 'tell'
-  const { files: rawFiles, via } = m as { files?: unknown; via?: unknown }
+  const { files: rawFiles, via, sendId } = m as { files?: unknown; via?: unknown; sendId?: unknown }
+  const before = typeof sendId === 'string' ? sends.get(sendId) : undefined
+  if (before) return answer(c, action, before)
   const files = typeof rawFiles === 'string' ? rawFiles.split(',').filter(f => /^[\w-][\w.-]*\/[\w-][\w. -]*$/.test(f)).slice(0, 10) : undefined
   if (!m.text.trim() && !files?.length) return answer(c, action, { refused: 'empty message' })
   const where = action === 'discuss' || via === 'app' ? 'app' : 'terminal'
-  answer(c, action, o.tell?.(m.key, m.text.trim(), where, files) ?? { refused: 'this hub cannot take messages' })
+  const said = o.tell?.(m.key, m.text.trim(), where, files) ?? { refused: 'this hub cannot take messages' }
+  if (typeof sendId === 'string' && 'ok' in said) {
+    sends.set(sendId, said)
+    if (sends.size > SENDS_KEPT) sends.delete(sends.keys().next().value!)
+  }
+  answer(c, action, said)
 })
 
 const COMMANDS: Record<string, Command> = {

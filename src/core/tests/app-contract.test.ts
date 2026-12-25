@@ -109,6 +109,8 @@ test('the page uploads a file to one chat by POST only, with the chat key named'
 test('a tell may carry saved file refs, and only well-formed ones', () => {
   assert.deepEqual(actionFields('tell', { key: 'dm', text: 'hi', refs: ['C0TEST1_1.1/a.png', 'C0TEST1_1.1/b.txt'] }), { key: 'dm', text: 'hi', files: 'C0TEST1_1.1/a.png,C0TEST1_1.1/b.txt' })
   assert.deepEqual(actionFields('tell', { key: 'dm', text: '', refs: ['C0TEST1_1.1/a.png'] }), { key: 'dm', text: '', files: 'C0TEST1_1.1/a.png' })
+  assert.deepEqual(actionFields('tell', { key: 'dm', text: 'hi', sendId: 'm1-ab' }), { key: 'dm', text: 'hi', sendId: 'm1-ab' })
+  for (const sendId of [7, '', 'a b', 'x'.repeat(65)]) assert.equal(actionFields('tell', { key: 'dm', text: 'hi', sendId }), undefined)
   assert.equal(actionFields('tell', { key: 'dm', text: 'hi', refs: ['../secret'] }), undefined)
   assert.equal(actionFields('tell', { key: 'dm', text: 'hi', refs: ['a/b.png', 7] }), undefined)
   assert.equal(actionFields('tell', { key: 'dm', text: 'hi', refs: Array(11).fill('a/b.png') }), undefined)

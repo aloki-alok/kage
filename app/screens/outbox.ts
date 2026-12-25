@@ -4,7 +4,8 @@ import type { ActResult } from '../hub-client/chat.ts';
 import type { UploadRead } from '../hub-client/upload.ts';
 
 export type Pending = { text: string; session?: string | undefined; askedAt: number; held?: true; sending?: true };
-export type Outgoing = { draft: string; held: Held; problem?: string | undefined; unreached?: true | undefined; failed?: true | undefined; pending?: Pending | undefined };
+type Lost = { id: string; words: string };
+export type Outgoing = { draft: string; held: Held; problem?: string | undefined; unreached?: true | undefined; failed?: true | undefined; pending?: Pending | undefined; lost?: Lost | undefined };
 type Context = { asked: number; session: string | undefined };
 export type Seen = { session: string | undefined; asked: number };
 export type Started = { key: string; held?: true };
@@ -52,6 +53,8 @@ function outgoingStore({ load, save }: Pick<Ways, 'load' | 'save'>) {
   return { of, change, write, hold, watch, holdsFiles, reached, unsent };
 }
 
+const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+
 export function createOutbox({ most, upload, act, ...disk }: Ways) {
   const { of, change, write, hold, watch, holdsFiles, reached, unsent } = outgoingStore(disk);
 
@@ -83,7 +86,9 @@ export function createOutbox({ most, upload, act, ...disk }: Ways) {
     change(key, { held: lockFiles(held, true), problem: undefined, unreached: undefined, failed: undefined, ...(words && { pending: { ...words, sending: true }, ...(own && { draft: '' }) }) });
     const refs = own ? await uploadAll(key) : [];
     if (!refs) return undefined;
-    const r = await act(isSlackThreadKey(key) ? 'discuss' : 'tell', { key, text, ...(refs.length && { refs }) });
+    const sending = JSON.stringify([text, refs]), lost = of(key).lost, sendId = lost?.words === sending ? lost.id : newId();
+    const r = await act(isSlackThreadKey(key) ? 'discuss' : 'tell', { key, text, sendId, ...(refs.length && { refs }) });
+    change(key, { lost: !r.ok && r.unreached ? { id: sendId, words: sending } : undefined });
     if (!r.ok) {
       hold(key, now => lockFiles(now, false));
       change(key, { problem: r.why, unreached: r.unreached, failed: true, ...(words && { pending: earlier }) });

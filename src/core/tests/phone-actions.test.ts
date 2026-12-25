@@ -84,3 +84,7 @@ test('a phone reads and uploads, and cannot run, mint, stop, sign in or reach an
   for (const path of ['/api/phone', '/open?t=x', '/oauth/callback?code=x', '/api/facts']) assert.equal(phoneMay(route('GET', path)).ok, false, path)
   assert.equal(phoneMay(appRoute('GET', '/api/cards', 'evil.example', 8798)).ok, false)
 })
+
+test('a phone may send a message with its id, so a repeat is known', () => {
+  for (const action of ['tell', 'discuss'] as const) assert.deepEqual(phoneMay({ kind: 'act', action }, { key: 'dm', text: 'hi', sendId: 'm1-ab' }), { ok: true, fields: { key: 'dm', text: 'hi', sendId: 'm1-ab' } })
+})

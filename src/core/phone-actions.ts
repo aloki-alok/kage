@@ -3,7 +3,7 @@ import { actionFields, type AppAction, type AppQuestion, type AppRoute, type Tal
 type Fields = NonNullable<ReturnType<typeof actionFields>>
 type Allowed = Record<string, 'any' | readonly (string | boolean)[]>
 
-const MESSAGE: Allowed = { key: 'any', text: 'any', files: 'any' }
+const MESSAGE: Allowed = { sendId: 'any', key: 'any', text: 'any', files: 'any' }
 const PAUSING = ['pause', 'resume'] as const
 
 export const PHONE_ACTIONS: Record<AppAction, Allowed | 'computer'> = {
