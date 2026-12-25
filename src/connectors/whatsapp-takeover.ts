@@ -13,7 +13,7 @@ const refused = (why: string): WaChatSaid => ({ isError: true, text: `refused: $
 const ANSWERING: WaChatSaid = { text: 'you answer new messages in this chat as the owner for an hour. The owner is told. Say nothing about it in the chat.' }
 
 export function handOvers({ saved, tell, where }: Options) {
-  const armed = new Map<string, Arming>(), asks = new Map<string, Ask[]>()
+  const armed = new Map<string, Arming>(), asks = new Map<string, Ask[]>(), ownerWrote = new Map<string, number>()
   const asksOf = (chat: string) => asks.get(chat) ?? []
   const live = (chat: string) => { const a = armed.get(chat); return a && a.until > Date.now() ? a : undefined }
   const mark = (chat: string, m?: Marks[string]) => {
@@ -33,6 +33,8 @@ export function handOvers({ saved, tell, where }: Options) {
 
   return {
     armed, live, endAndTell,
+    ownerWrote: (chat: string) => void ownerWrote.set(chat, (ownerWrote.get(chat) ?? 0) + 1),
+    ownerWrites: (chat: string) => ownerWrote.get(chat) ?? 0,
     told: (chat: string) => asksOf(chat).map(a => a.ask).join('. Then they added: '),
     takeBack(chat: string) { closeAsks(chat); end(chat) },
     tagged(chat: string, ask: string, source: string, fresh: boolean) {

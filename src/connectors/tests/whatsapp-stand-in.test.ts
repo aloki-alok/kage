@@ -372,6 +372,21 @@ test('a task that dies ends the hand-over and tells the owner, and the end of a 
   assert.deepEqual([c.sent, c.told.length], [[], 1])
 })
 
+test('a reply of a task does not go out when the owner typed or tagged in that chat while it was checked, and they get its text', async () => {
+  for (const words of ['never mind, I told him', '@kage wait, not friday']) {
+    const c = chat()
+    await c.ownerSays('@kage tell him friday works')
+    c.set('guard-waits')
+    const sending = c.w.send(`wa:${FRIEND}`, 'friday works')
+    await until(() => c.has('guard-asked'), 'the guard was asked')
+    await c.ownerSays(words)
+    c.unset('guard-waits')
+    await sending
+    assert.deepEqual(c.sent, [], words)
+    assert.match(c.told[0]!, /Held .*you wrote there.*[^]*friday works/)
+  }
+})
+
 test('a restart ends a hand-over, and the owner is told once, by the name of the chat', async () => {
   const c = chat()
   c.world.name = 'Sam Lee'
@@ -397,6 +412,25 @@ test('a restart says nothing about a hand-over that was already over', async () 
   await ended.armed()
   ended.store.set('whatsapp-heard-up-to', Date.now() + 61 * 60_000)
   assert.deepEqual(chat(ended.store).told, [])
+})
+
+test('a question that comes while a reply is checked is answered when the chat is handed over, and told to the owner when it is not', async () => {
+  for (const handed of [true, false]) {
+    const c = chat()
+    if (handed) await c.armed()
+    await c.ownerSays('@kage tell him friday works')
+    c.set('guard-waits')
+    const sending = c.w.send(`wa:${FRIEND}`, 'friday works')
+    await until(() => c.has('guard-asked'), 'the guard was asked')
+    await c.friendSays('and can you bring the car?')
+    c.unset('guard-waits')
+    await sending
+    c.endTask()
+    if (handed) await until(() => c.sent.length > 1, 'the stand-in answered')
+    else await until(() => c.told.length > 0, 'the owner was told')
+    assert.deepEqual(c.sent, handed ? ['friday works', 'stand-in here'] : ['friday works'])
+    if (!handed) assert.match(c.told[0]!, /wrote in a WhatsApp chat .*while my reply went out/)
+  }
 })
 
 test('a second tag while the owner is being told does not turn the hand-over into a refusal', async () => {

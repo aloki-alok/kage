@@ -42,7 +42,7 @@ export function startWhatsApp(o: Options) {
   const HMAC = o.waha.WHATSAPP_HOOK_HMAC_KEY
   if (!HMAC) throw new Error('secrets.json waha has no WHATSAPP_HOOK_HMAC_KEY: the webhook would have no secret')
   const tagged: Chats['tagged'] = new Map()
-  const ch: Chats = { o, url: wahaUrl(o.whatsapp.wahaUrl), model: o.whatsapp.model || DEFAULT_MODEL, room: emptyRoom(o.dir), hand: handOvers({ saved: o.saved, tell: o.notify, where: chat => chatWords({ tagged }, chat) }), busy: new Map(), failureTold: new Map(), tagged, turns: chatTurns({ maxMs: ARM_MS, now: Date.now, answer: chat => void standIn(ch, chat) }) }
+  const ch: Chats = { o, url: wahaUrl(o.whatsapp.wahaUrl), model: o.whatsapp.model || DEFAULT_MODEL, room: emptyRoom(o.dir), hand: handOvers({ saved: o.saved, tell: o.notify, where: chat => chatWords({ tagged }, chat) }), busy: new Map(), failureTold: new Map(), tagged, turns: chatTurns({ maxMs: ARM_MS, now: Date.now, answer: (chat, askedMeanwhile) => answer(ch, chat, askedMeanwhile) }) }
   ch.hand.restarted(Number(o.saved.load(CAUGHT_UP_TO) ?? 0))
   mkdirSync(o.memory, { recursive: true, mode: 0o700 })
   const HOST = o.whatsapp.hookHost || '127.0.0.1'
@@ -138,6 +138,11 @@ async function history(ch: Chats, chat: string): Promise<WaLine[]> {
   return historyLines(await api(ch, `/api/default/chats/${encodeURIComponent(chat)}/messages?limit=50&downloadMedia=false`) as WahaRow[])
 }
 
+function answer(ch: Chats, chat: string, askedMeanwhile: boolean) {
+  if (ch.hand.live(chat)) void standIn(ch, chat)
+  else if (askedMeanwhile) void ch.o.notify(ownerLines.whatsappUnanswered(chatWords(ch, chat)))
+}
+
 const chatWords = ({ tagged }: Pick<Chats, 'tagged'>, chat: string) => waChatWords(tagged.get(chat)?.name, tagged.get(chat)?.ask)
 
 async function noteTagged(ch: Chats, chat: string, ask: string) {
@@ -170,9 +175,10 @@ async function send(ch: Chats, chat: string, text: string, stillAsked: () => boo
 }
 
 async function sendForTask(ch: Chats, chat: string, text: string) {
-  const done = ch.turns.sending(chat)
+  const done = ch.turns.sending(chat), written = ch.hand.ownerWrites(chat)
   let result
-  try { result = await send(ch, chat, text, () => true) } finally { done(result === 'sent') }
+  try { result = await send(ch, chat, text, () => ch.hand.ownerWrites(chat) === written) } finally { done(result === 'sent') }
+  if (result === 'dropped') hold(ch, chat, 'you wrote there while I checked it', text)
 }
 
 async function standIn(ch: Chats, chat: string) {
@@ -210,6 +216,7 @@ async function onEvent(ch: Chats, p: WahaPayload, replayed: boolean, source?: st
   const { o, hand } = ch
   const m = fromWaha(p)
   if (!m.chat) return
+  if (m.fromMe && !m.viaApi) hand.ownerWrote(m.chat)
   const late = !replayed && waTooOld(p, Date.now())
   if (m.fromMe && !m.viaApi && !replayed && m.text) o.ownerSpoke?.(waSentAt(p, Date.now()))
   if (o.ownerAnswer && ownerAnswer(m, [m.chat, ...m.to ? [m.to] : []])) {
