@@ -102,4 +102,6 @@ test('a read chat stays read while its session goes quiet, and only a newer repl
   const unread = (row: SideRow, seenAt: number) => oneList(sidebar([row]), { decisions: 0, now: NOW, seen: () => seenAt }).rows[0]!.unread;
   assert.equal(unread(live, NOW), false)
   assert.equal(unread({ ...live, replyAt: NOW + 1 }, NOW), true)
+  assert.equal(unread({ ...live, replyAt: 0 }, NOW), false)
+  assert.equal(unread({ ...live, replyAt: 0 }, 0), true, 'marked as unread by hand')
 })
