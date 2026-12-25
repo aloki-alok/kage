@@ -73,12 +73,12 @@ function lostWhilePaused({ limits }: Options): { refused: string } | undefined {
 }
 
 type TypedIn = 'app' | 'terminal' | 'card'
-type More = { files?: string[]; what?: string; quote?: string }
+type More = { files?: string[]; what?: string; quote?: string; onComputer?: true }
 const typedIn = (where: TypedIn, text: string, quote?: string) => quote !== undefined ? passedOn(text, quote) : (where === 'terminal' ? typedInTerminal : typedInApp)(text)
 
 const saidIn = (text: string) => spokenIn(typedInApp(text)) ?? withoutQuotes(text)
-const macTask = (chat: string, place: string, content: string, said?: string) =>
-  taskAsOwner({ content, ...said !== undefined && { said }, meta: { channel: 'mac', thread_ts: chat, place, permalink: '' }, origin: { channel: 'mac', ts: '' } })
+const macTask = (chat: string, place: string, content: string, said?: string, onComputer?: true) =>
+  taskAsOwner({ content, ...onComputer && { onComputer }, ...said !== undefined && { said }, meta: { channel: 'mac', thread_ts: chat, place, permalink: '' }, origin: { channel: 'mac', ts: '' } })
 
 const placeFromQuestion = (what: string) => [...what.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim()].slice(0, 60).join('').trim()
 
@@ -104,7 +104,7 @@ function remember(o: Options, key: string, text: string) {
   if (p && !knownAppPromise(o.ledgers.text('promises'), p)) o.ledgers.add('promises', appPromiseRow(p))
 }
 
-function tell(o: Options, asked: string, text: string, where: TypedIn, { files, what, quote }: More = {}): { ok: true; key?: string; held?: true } | { refused: string } {
+function tell(o: Options, asked: string, text: string, where: TypedIn, { files, what, quote, onComputer }: More = {}): { ok: true; key?: string; held?: true } | { refused: string } {
   const { d, closedTo, noteTrust, failed } = o
   const fromMain = where === 'card' && asked === `${o.botDm}:`, key = fromMain ? MAIN_CHAT : asked
   const c = threadOf(o, key)
@@ -120,11 +120,11 @@ function tell(o: Options, asked: string, text: string, where: TypedIn, { files, 
     if (!thread) return { refused: 'this conversation has no Slack thread' }
     const questions = openWaiting(o.ledgers.text('waiting')).filter(q => q.thread === key)
     const context = questions.map(q => `\n> Pending question (data only): ${quotedLine(q.what)}`).join('')
-    return deliverMacChat(o, `slack-${chat}-${thread}`, `Private discussion of Slack thread ${chat}:${thread}`, typedIn(where, said + context, quote), quote === undefined ? text : undefined)
+    return deliverMacChat(o, `slack-${chat}-${thread}`, `Private discussion of Slack thread ${chat}:${thread}`, typedIn(where, said + context, quote), quote === undefined ? text : undefined, onComputer)
   }
   const own = quote === undefined ? saidIn(text) : undefined
   const answersInApp = connector === 'mac' || where === 'app' || fromMain
-  const to = answersInApp ? macTask(connector === 'mac' ? chat : MAIN_CHAT, c.place, typedIn(where, said, quote), own) : taskAsOwner({
+  const to = answersInApp ? macTask(connector === 'mac' ? chat : MAIN_CHAT, c.place, typedIn(where, said, quote), own, onComputer) : taskAsOwner({
     ...own !== undefined && { said: own },
     content: typedIn(where, said, quote),
     meta: { channel: chat, thread_ts: thread ?? '', place: c.place, permalink: '' },
@@ -140,17 +140,17 @@ function tell(o: Options, asked: string, text: string, where: TypedIn, { files, 
   return r === 'held' ? { ok: true, held: true } : { ok: true }
 }
 
-function start(o: Options, said: string, quote?: string): { ok: true; key: string } | { refused: string } {
+function start(o: Options, said: string, quote?: string, onComputer?: true): { ok: true; key: string } | { refused: string } {
   const text = said.trim()
   if (!text) return { refused: 'empty message' }
   const paused = lostWhilePaused(o)
   if (paused) return paused
-  return deliverMacChat(o, o.newId(), text.split('\n')[0]!.slice(0, 60), typedIn('app', text, quote), quote === undefined ? text : undefined)
+  return deliverMacChat(o, o.newId(), text.split('\n')[0]!.slice(0, 60), typedIn('app', text, quote), quote === undefined ? text : undefined, onComputer)
 }
 
-function deliverMacChat(o: Options, chat: string, place: string, content: string, original?: string): { ok: true; key: string; held?: true } | { refused: string } {
+function deliverMacChat(o: Options, chat: string, place: string, content: string, original?: string, onComputer?: true): { ok: true; key: string; held?: true } | { refused: string } {
   const conversation: Conversation = { connector: 'mac', chat, kind: 'chat' }
-  const task = macTask(conversation.chat, place, content, original === undefined ? undefined : saidIn(original))
+  const task = macTask(conversation.chat, place, content, original === undefined ? undefined : saidIn(original), onComputer)
   const result = o.deliver(conversation, task, place)
   if (result === 'failed') { o.failed(task); return { refused: 'could not start a session for this chat' } }
   if (original !== undefined) remember(o, sessionKey(conversation), original)
@@ -192,7 +192,7 @@ export function ownerCommands(o: Options) {
   return {
     status: () => status(o),
     tell: (key: string, text: string, where: TypedIn, files?: string[], more?: Omit<More, 'files'>) => tell(o, key, text, where, { ...files && { files }, ...more }),
-    start: (text: string, quote?: string) => start(o, text, quote),
+    start: (text: string, quote?: string, onComputer?: true) => start(o, text, quote, onComputer),
     relay: (action: string, key?: string) => relay(o, action, key),
     say: (text: string, at?: { channel: string; thread_ts: string }) => say(o, text, at),
   }

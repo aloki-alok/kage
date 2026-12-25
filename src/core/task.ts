@@ -29,6 +29,7 @@ export type Task = {
   handoff?: { chain: string; message: string; hops: number }
   need?: { name: string; id: string }
   oneAnswer?: true
+  onComputer?: true
   answers?: string
   deltaOf?: string
   past?: string

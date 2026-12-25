@@ -1441,6 +1441,32 @@ describe('Kage sessions on the Agent SDK', () => {
     assert.notEqual(t.s.turnOf('C1:5.5'), turn, 'the turn ended, so its relays are cut')
     t.s.runner.stop('C1:5.5')
   })
+  test('an app chat counts as typed on the computer only when every message and yes in the turn was', async () => {
+    const t = setup(), key = 'mac:a1'
+    const say = (onComputer: boolean, at: number) => t.d.task(key, { ...t.task(), ...onComputer && { onComputer } }, at)
+    say(true, 0)
+    await tick()
+    assert.equal(t.s.computerTurn(key), true)
+    say(false, 1)
+    await tick()
+    assert.equal(t.s.computerTurn(key), false, 'a message from a phone joins the turn')
+    say(true, 2)
+    await tick()
+    assert.equal(t.s.computerTurn(key), false, 'a later message from the computer does not lift it')
+    t.s.runner.stop(key)
+    assert.equal(t.s.computerTurn(key), false)
+  })
+  test('a yes given away from the computer closes server access for the rest of that turn', async () => {
+    for (const [onComputer, open] of [[true, true], [undefined, false]] as const) {
+      const t = setup(), key = 'mac:a1'
+      t.d.task(key, { ...t.task(), onComputer: true }, 0)
+      await tick()
+      t.d.permission(key, 'r1')
+      t.d.verdict('r1', { type: 'verdict', request_id: 'r1', behavior: 'allow', ...onComputer && { onComputer } })
+      assert.equal(t.s.computerTurn(key), open)
+      t.s.runner.stop(key)
+    }
+  })
   test("an owner thread's session gets the read token for kage status, a teammate's does not, and the owner key never enters a session", async () => {
     const t = setup()
     t.d.task('C1:5.5', t.task(), 0)

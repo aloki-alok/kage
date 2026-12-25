@@ -277,3 +277,23 @@ test('a card answer carries the question it names, and a spoken request carries 
   assert.equal(card!.answers, 'Which day?')
   assert.equal(voice!.said, 'can you pin billing')
 })
+
+test('a message typed in the app on the computer says so on its task, and one from a phone does not', () => {
+  const threads = { 'mac:a1': { connector: 'mac', chat: 'a1', kind: 'chat' }, 'CTEST1:1.1': { connector: 'slack', chat: 'CTEST1', thread: '1.1', kind: 'channel' } }
+  const marks = (onComputer?: true) => {
+    const t = owner({ threads })
+    const more = onComputer ? { onComputer } : {}
+    t.c.tell('mac:a1', 'run it', 'app', undefined, more)
+    t.c.tell('CTEST1:1.1', 'run it', 'app', undefined, more)
+    t.c.tell('mac:a1', 'yes', 'card', undefined, { what: 'Run it?', ...more })
+    t.c.start('run it', undefined, onComputer)
+    return t.tasks.map(x => (x as { onComputer?: boolean }).onComputer)
+  }
+  assert.deepEqual(marks(true), [true, true, true, true])
+  assert.deepEqual(marks(), [undefined, undefined, undefined, undefined])
+})
+
+test('a chat in the app is never put on the allow list', () => {
+  const t = owner({ threads: { 'mac:a1': { connector: 'mac', chat: 'a1', kind: 'chat' } } })
+  assert.ok('refused' in t.c.relay('allow', 'mac:a1'))
+})

@@ -126,7 +126,7 @@ test('a paired phone cannot do what only the computer may', async t => {
 
 test('extra fields on an allowed action never reach the hub', async t => {
   const { w, cookie } = await paired(t)
-  const reply = await w.phone('POST', '/api/act/tell', { cookie, body: { ...tell, ownerKey: 'x', via: 'terminal', type: 'option-set', redirect: 'http://evil.example' } })
+  const reply = await w.phone('POST', '/api/act/tell', { cookie, body: { ...tell, ownerKey: 'x', via: 'terminal', type: 'option-set', redirect: 'http://evil.example', onComputer: true } })
   assert.equal(reply.status, 200)
   const [{ ownerKey, ...sent } = { ownerKey: '' }] = w.hub.asked
   assert.deepEqual(sent, { type: 'tell', key: 'app:1', text: 'hi', via: 'app' })

@@ -7,7 +7,7 @@ type Item = ReturnType<typeof inboxItems>[number]
 type Answer = { text: string; held?: true } | { refused: string }
 const SLACK_THREAD = /^([A-Z0-9]+):(\d+\.\d+)$/
 
-export function ownerInbox(o: { reopen: (c: { thread: string; what: string }) => Answer; store: Store; ledgers: Ledgers; placeOf: (thread: string) => string; post: (channel: string, thread_ts: string, text: string) => Promise<void>; tell: (key: string, text: string, about: { what: string; quote?: string }) => { ok: true; held?: true } | { refused: string } }) {
+export function ownerInbox(o: { reopen: (c: { thread: string; what: string }) => Answer; store: Store; ledgers: Ledgers; placeOf: (thread: string) => string; post: (channel: string, thread_ts: string, text: string) => Promise<void>; tell: (key: string, text: string, about: { what: string; quote?: string; onComputer?: true }) => { ok: true; held?: true } | { refused: string } }) {
   async function perform(item: Item, action: 'send' | 'skip', label?: string): Promise<Answer> {
     const place = o.placeOf(item.thread)
     if (action === 'skip') {
@@ -23,9 +23,9 @@ export function ownerInbox(o: { reopen: (c: { thread: string; what: string }) =>
     }
     return { text: `Posted the draft in ${place}.` }
   }
-  function answer(item: Item, text: string, quote?: string): Answer {
+  function answer(item: Item, text: string, quote?: string, onComputer?: true): Answer {
     if (quote !== undefined && grantsTrust(item)) return { refused: 'That one asks for a standing permission, so the owner answers it on its card.' }
-    const r = o.tell(item.thread, text, { what: item.what, ...quote !== undefined && { quote } })
+    const r = o.tell(item.thread, text, { what: item.what, ...quote !== undefined && { quote }, ...onComputer && { onComputer } })
     if ('refused' in r) return r
     o.ledgers.add('waiting', ['answered', item.thread, '', item.what])
     return r.held ? { text: `Saved. ${o.placeOf(item.thread)} is open in your terminal, and gets it when you close it there.`, held: true } : { text: `Answered in ${o.placeOf(item.thread)}.` }
@@ -42,12 +42,12 @@ export function ownerInbox(o: { reopen: (c: { thread: string; what: string }) =>
       if (!item) return `Not done: ${refused}.`
       return say(item, c.action, String(c.n))
     },
-    async actOn(c: InboxAct, quote?: string): Promise<Answer> {
+    async actOn(c: InboxAct, quote?: string, onComputer?: true): Promise<Answer> {
       if (c.action === 'reopen') return o.reopen({ thread: c.thread, what: c.what ?? '' })
       const item = inboxItem(o.ledgers.text('waiting'), c.thread, c.when, c.what)
       if (!item) return { refused: 'That item is already answered or gone.' }
       if (c.action === 'send' && !item.draft) return { refused: 'This item has no draft. Answer it in its thread.' }
-      return c.action === 'answer' ? answer(item, c.text, quote) : perform(item, c.action)
+      return c.action === 'answer' ? answer(item, c.text, quote, onComputer) : perform(item, c.action)
     },
   }
 }

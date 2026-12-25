@@ -89,6 +89,7 @@ export function appBridge(o: Bridge) {
   const json = jsonHiding(reveals), limits = o.limits ?? LIMITS
   const answering: Answering = { json, sock: o.sock, ownerKey: o.ownerKey, readToken: read, dist: o.dist, files: o.files, code: o.code, limits, events, talk, redirect: () => `http://127.0.0.1:${port}${REDIRECT_PATH}` }
   const local = appAnswers(answering, {
+    onComputer: true,
     signedIn,
     ownOrigin: req => req.headers.origin === `http://${req.headers.host}`,
     fields: (route, body) => actionFields(route.action, body),

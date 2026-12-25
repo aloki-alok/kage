@@ -16,6 +16,7 @@ const until = async (ok: () => boolean) => { for (let i = 0; i < 100 && !ok(); i
 function hub(t: { after: (f: () => void) => void }) {
   const asked: [string, ChatCursor | undefined][] = []
   const verdicts: unknown[][] = []
+  const typed: unknown[][] = []
   const inboxCalls: unknown[][] = []
   const d = new Dispatcher<ToSession>(
     { start: () => {}, stop: () => {}, lastActivity: () => 0, busy: () => false },
@@ -24,15 +25,15 @@ function hub(t: { after: (f: () => void) => void }) {
   const sock = join(mkdtempSync(join(tmpdir(), 'kage-chat-')), 's.sock')
   const server = listenForSessions(sock, d, {
     ownerKey: KEY, mail: () => {}, wa: () => {}, voice: () => {}, sms: () => {}, gh: () => {}, failed: () => {}, schedules: { add: () => undefined, remove: () => {} },
-    start: text => ({ ok: true, key: `mac:${text.length}` }),
-    tell: (key, _text, where) => where === 'app' ? { ok: true, key: `mac:${key}` } : { refused: 'expected private delivery' },
+    start: (text, _quote, onComputer) => { typed.push(['start', onComputer]); return { ok: true, key: `mac:${text.length}` } },
+    tell: (key, _text, where, _files, more) => { typed.push(['tell', more?.onComputer]); return where === 'app' ? { ok: true, key: `mac:${key}` } : { refused: 'expected private delivery' } },
     cards: () => [{ id: 'abcde', key: 'slack:C1:5.5', tool: 'Bash', preview: 'ls', at: 1, always: false, title: 'ls' }],
     notes: () => [{ at: 2, text: 'Slack is back', kind: 'notice' as const }],
     kageletInfo: name => (name === 'dials' ? { name, job: 'count dials', runs: [] } : { refused: `no kagelet is named ${name}` }),
     spend: () => ({ today: 2, turns: 3 }),
     people: () => ({ U0TEST1: 'Bo Test' }),
-    verdict: (id, behavior, always) => { verdicts.push([id, behavior, always]); return id === 'abcde' },
-    inboxAct: async c => { inboxCalls.push([c.thread, c.when, c.action]); return c.action === 'send' ? { text: 'Posted the draft.' } : { refused: 'gone' } },
+    verdict: (id, behavior, always, onComputer) => { verdicts.push([id, behavior, always]); typed.push(['verdict', onComputer]); return id === 'abcde' },
+    inboxAct: async (c, _quote, onComputer) => { typed.push(['inbox', onComputer]); inboxCalls.push([c.thread, c.when, c.action]); return c.action === 'send' ? { text: 'Posted the draft.' } : { refused: 'gone' } },
     permissions: { list: () => [{ id: 'trust:T1', what: 'Read production: orders', source: 's' }], remove: async id => { asked.push([`removed ${id}`, undefined]); return { ok: true } } },
     search: async (query, gone) => {
       if (query === 'slow') await new Promise<void>(done => gone.addEventListener('abort', () => { asked.push(['search dropped', undefined]); done() }))
@@ -50,7 +51,7 @@ function hub(t: { after: (f: () => void) => void }) {
     await until(() => got.length > 0)
     return got[0] ? JSON.parse(got[0]) : undefined
   }
-  return { sock, asked, verdicts, inboxCalls, ask }
+  return { sock, asked, verdicts, inboxCalls, typed, ask }
 }
 
 test('only the owner can start a private discussion and the socket returns its chat key', async t => {
@@ -158,4 +159,13 @@ test('a search whose asker hangs up is told to stop', async t => {
   const c = connect(h.sock)
   c.write(JSON.stringify({ type: 'search', ownerKey: KEY, query: 'slow' }) + '\n', () => setTimeout(() => c.destroy(), 50))
   await until(() => h.asked.some(a => a[0] === 'search dropped'))
+})
+
+test('the hub hears which messages and answers came from the computer', async t => {
+  const h = hub(t)
+  const sent = [{ type: 'tell', key: 'mac:a1', text: 'go', via: 'app' }, { type: 'start', text: 'go' }, { type: 'verdict', id: 'abcde', behavior: 'allow' }, { type: 'inbox', thread: 'mac:a1', when: 'x', action: 'answer', text: 'yes' }]
+  for (const m of sent) await h.ask({ ...m, onComputer: true, ownerKey: KEY })
+  for (const m of sent) await h.ask({ ...m, ownerKey: KEY })
+  await h.ask({ ...sent[0], onComputer: 'yes', ownerKey: KEY })
+  assert.deepEqual(h.typed, [['tell', true], ['start', true], ['verdict', true], ['inbox', true], ['tell', undefined], ['start', undefined], ['verdict', undefined], ['inbox', undefined], ['tell', undefined]])
 })

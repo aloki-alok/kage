@@ -14,6 +14,7 @@ import type { appTalk } from './talk/index.ts'
 const PAGE_POLICY = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-ancestors 'none'"
 const NO_FILE = new Set(['ENOENT', 'EISDIR', 'ENOTDIR'])
 const PICTURES: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' }
+const SPEAKS = new Set<AppAction>(['tell', 'discuss', 'start', 'verdict', 'inbox'])
 const SAVED_MOST = UPLOAD_MOST_BYTES
 
 const askHub = throughRestart()
@@ -89,6 +90,7 @@ function uniqueName(dir: string, name: string): string {
 }
 
 type Front = {
+  onComputer?: true
   signedIn: (req: IncomingMessage) => boolean
   ownOrigin: (req: IncomingMessage) => boolean
   fields: (route: Extract<AppRoute, { kind: 'act' }>, body: unknown) => Record<string, string | number | boolean> | undefined
@@ -139,7 +141,7 @@ function asOwner({ json, sock, ownerKey, redirect, files, limits }: Answering, f
     const { action } = route, given = parsedJson(body.toString('utf8')), fields = front.fields(route, given), refused = fields ? undefined : whyNotSaved(action, given)
     if (refused) return json(res, 400, { refused })
     if (!fields) return front.deny(req, res, 400, `that is not a valid ${action}`)
-    return ask(json, res, sock, { type: action, ...fields, ...action === 'connect' && { redirect: redirect() }, via: 'app', ownerKey }, undefined, true)
+    return ask(json, res, sock, { type: action, ...fields, ...action === 'connect' && { redirect: redirect() }, ...front.onComputer && SPEAKS.has(action) && { onComputer: true }, via: 'app', ownerKey }, undefined, true)
   }
   async function upload(req: IncomingMessage, res: ServerResponse, clock: Clock, key: string) {
     if (!front.signedIn(req)) return signedOut(req, res)
