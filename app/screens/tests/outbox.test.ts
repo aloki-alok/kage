@@ -7,8 +7,8 @@ const photo = () => new File(['pixels'], 'photo.jpg', { type: 'image/jpeg' });
 const context = { asked: 2, session: 's1' };
 
 type Reply = { ok: true; key?: string; held?: true } | { ok: false; why: string; unreached?: true };
-function setup({ acted = { ok: true } as Reply, replies = [] as Reply[] } = {}) {
-  const uploads: ((read: UploadRead) => void)[] = [], sent: { action: string; fields: Record<string, unknown> }[] = [], saved = new Map<string, string>(), ids: unknown[] = [];
+function setup({ acted = { ok: true } as Reply, replies = [] as Reply[], saved = new Map<string, string>() } = {}) {
+  const uploads: ((read: UploadRead) => void)[] = [], sent: { action: string; fields: Record<string, unknown> }[] = [], ids: unknown[] = [];
   const box = createOutbox({
     most: 1_000_000,
     upload: () => new Promise(done => uploads.push(done)),
@@ -218,4 +218,16 @@ test('a lost message is sent again as itself only in its own chat', async () => 
   const { box, ids } = setup({ replies: [{ ok: false, why: 'No connection.', unreached: true }] });
   for (const chat of ['a', 'b']) { box.write(chat, 'Refund it'); await box.send(chat, context); }
   assert.notEqual(ids[0], ids[1]);
+});
+
+test('a lost message is still the same message after the page is loaded again', async () => {
+  const lost = { ok: false, why: 'No connection.', unreached: true } as const, saved = new Map<string, string>();
+  const before = setup({ replies: [lost], saved }), after = () => setup({ saved });
+  before.box.write('a', 'Refund it');
+  await before.box.send('a', context);
+  const next = after();
+  assert.equal(next.box.of('a').draft, 'Refund it');
+  await next.box.send('a', context);
+  assert.equal(next.ids[0], before.ids[0]);
+  assert.deepEqual([...saved], []);
 });

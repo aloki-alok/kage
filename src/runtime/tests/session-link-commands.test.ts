@@ -214,6 +214,9 @@ test('the console tells a thread something as the owner, and a session cannot', 
   refuse = false
   assert.deepEqual(await ask({ type: 'tell', key: 'A', text: 'later', sendId: 'm3' }), { type: 'tell', ok: true })
   assert.equal(told.length, 4, 'a refused message may be sent again')
+  for (let i = 0; i < 200; i += 20) await Promise.all(Array.from({ length: 20 }, (_, n) => ask({ type: 'tell', key: 'A', text: 'more', sendId: `n${i + n}` })))
+  await ask({ type: 'tell', key: 'A', text: 'refund it', sendId: 'm1' })
+  assert.equal(told.length, 205, 'only the last 200 ids are kept')
   server.close()
 })
 test("kage say: an app on this Mac posts the owner's words, and a session cannot", async () => {

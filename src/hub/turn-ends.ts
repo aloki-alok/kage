@@ -35,7 +35,10 @@ export function turnEnds(o: Options) {
   const jobs = (tasks: Task[], ok: boolean) => { for (const t of tasks) if (t.job) o.jobRan(t.job, ok) }
   const cut = (tasks: Task[], why: Cut, cause?: RunnerCause) => {
     const told = new Set<string>()
-    if (why !== 'stopped') jobs(tasks, false)
+    if (why !== 'stopped') {
+      jobs(tasks, false)
+      for (const t of tasks) if (t.once && t.job) o.tellOwner(ownerLines.onceCut(t.job, t.meta.place))
+    }
     for (const t of tasks.filter(asked)) {
       if (answersInThread(t)) markCut(t, why)
       tell(t, why, cause, told)
@@ -54,7 +57,7 @@ export function turnEnds(o: Options) {
     },
     restarted(rows: OpenTurn[], now: number, to: Resume) {
       for (const { key, at, sent, task } of rows) {
-        if (task.once && task.job) { jobs([task], false); o.tellOwner(ownerLines.onceCut(task.job, task.meta.place)) }
+        if (task.once) cut([task], 'restarted')
         else if (!sent) cut([task], 'unread')
         else if (task.resumed || !(now - at < CATCH_UP) || !to.known(key)) cut([task], 'restarted')
         else if (to.send(key, { ...task, content: RESUME_NOTE, resumed: true, replayed: true }) === 'failed') cut([task], 'restarted')

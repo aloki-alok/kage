@@ -22,13 +22,19 @@ export function stillPending(sent: Pending | undefined, { session, asked }: Seen
   return !sent.session || sent.session === session ? sent : undefined;
 }
 
+const lostIn = (key: string) => `${key} lost`;
+function readLost(saved: string | undefined): Lost | undefined {
+  const [id, words] = saved?.split('\n') ?? [];
+  return id && words ? { id, words } : undefined;
+}
+
 function outgoingStore({ load, save }: Pick<Ways, 'load' | 'save'>) {
   const chats = new Map<string, Outgoing>(), watchers = new Set<() => void>();
 
   function of(key: string): Outgoing {
     const known = chats.get(key);
     if (known) return known;
-    const fresh = { draft: load(key) ?? '', held: emptyHeld };
+    const fresh = { draft: load(key) ?? '', held: emptyHeld, lost: readLost(load(lostIn(key))) };
     chats.set(key, fresh);
     return fresh;
   }
@@ -40,6 +46,10 @@ function outgoingStore({ load, save }: Pick<Ways, 'load' | 'save'>) {
     save(key, draft);
     change(key, { draft });
   }
+  function setLost(key: string, lost: Lost | undefined) {
+    save(lostIn(key), lost ? `${lost.id}\n${lost.words}` : '');
+    change(key, { lost });
+  }
   const hold = (key: string, next: (held: Held) => Held) => change(key, { held: next(of(key).held) });
   const watch = (heard: () => void) => { watchers.add(heard); return () => { watchers.delete(heard); }; };
   function reached() {
@@ -50,13 +60,13 @@ function outgoingStore({ load, save }: Pick<Ways, 'load' | 'save'>) {
     const chat = chats.get(key);
     return chat?.failed === true && (chat.draft.trim() !== '' || chat.held.files.length > 0);
   }
-  return { of, change, write, hold, watch, holdsFiles, reached, unsent };
+  return { of, change, write, setLost, hold, watch, holdsFiles, reached, unsent };
 }
 
 const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 
 export function createOutbox({ most, upload, act, ...disk }: Ways) {
-  const { of, change, write, hold, watch, holdsFiles, reached, unsent } = outgoingStore(disk);
+  const { of, change, write, setLost, hold, watch, holdsFiles, reached, unsent } = outgoingStore(disk);
 
   async function uploadAll(key: string): Promise<string[] | undefined> {
     for (const [index, file] of of(key).held.files.entries()) {
@@ -88,7 +98,7 @@ export function createOutbox({ most, upload, act, ...disk }: Ways) {
     if (!refs) return undefined;
     const sending = JSON.stringify([text, refs]), lost = of(key).lost, sendId = lost?.words === sending ? lost.id : newId();
     const r = await act(isSlackThreadKey(key) ? 'discuss' : 'tell', { key, text, sendId, ...(refs.length && { refs }) });
-    change(key, { lost: !r.ok && r.unreached ? { id: sendId, words: sending } : undefined });
+    setLost(key, !r.ok && r.unreached ? { id: sendId, words: sending } : undefined);
     if (!r.ok) {
       hold(key, now => lockFiles(now, false));
       change(key, { problem: r.why, unreached: r.unreached, failed: true, ...(words && { pending: earlier }) });

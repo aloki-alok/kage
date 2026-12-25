@@ -27,3 +27,12 @@ test('a notice Slack refuses goes to the owner, with the place it was for', asyn
   assert.equal(told.length, 2)
   for (const text of told) assert.match(text, /#ops.*I could not finish this\./s)
 })
+
+test('a notice for a chat outside Slack is not reported as refused by Slack', async () => {
+  const told: string[] = []
+  const client = { chat: { postMessage: async () => { throw new Error('channel_not_found') } } } as never
+  const notices = threadNotices({ title: 'Kage', side: () => ({ bot: client, user: client, off: false }), say: text => { told.push(text) }, ledgers: { add: () => {} }, emit: () => {} })
+  notices.sayInThread('mac:m1', { ...task, meta: { ...task.meta, channel: 'mac' } }, 'Paused.')
+  await new Promise(r => setTimeout(r, 5))
+  assert.deepEqual(told, [])
+})

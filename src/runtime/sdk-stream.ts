@@ -210,6 +210,7 @@ function cutRead(o: Hub['o'], s: Session, t: Turn, unread: Set<unknown>) {
 function giveUp(o: Hub['o'], key: string, s: Session) {
   log('session given up on', logKey(key), `${MAX_EXITS} exits in a row with no answer`)
   const open = [...s.turn.splice(0).map(x => x.task), ...s.held.splice(0), ...s.again.splice(0), ...letGo(s.work)]
+  if (open.length) o.onTurn?.(key, open)
   tellCut(o, [...open, ...o.hub().end(key).filter(m => m.type === 'task')], 'failed', 'crashed')
 }
 
