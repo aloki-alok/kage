@@ -225,7 +225,7 @@ export function appTalk(o: Options) {
     if (res.destroyed) return
     if (step === 'check') return sendJson(res, JSON.stringify(await checkHost(params.get('host')!, o.settings().talk.folder)))
     if (step === 'sample') { await sendSample(res, () => parts.sample(params.get('voice') as TalkVoice)); if (!live) idle.soon(); return }
-    if (isVoiceStep(step)) { await sendVoices(res, () => parts.known.step(step, params, body ?? Buffer.alloc(0))); if (!live) idle.soon(); return }
+    if (isVoiceStep(step)) { await sendVoices(res, async () => { if (!body) throw new Error('That was longer than a minute. Read the three sentences once.'); return parts.known.step(step, params, body) }); if (!live) idle.soon(); return }
     const talk = params.get('talk')!, note = logs.of(talk)
     if (step === 'mark') note()?.(params.get('what')!, { ms: Number(params.get('ms')) })
     if (step === 'end' && live?.id === talk) end('page ended it')

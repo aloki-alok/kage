@@ -22,6 +22,7 @@ const alike = (a: readonly number[], b: readonly number[]) => a.reduce((sum, x, 
 export function whoseVoice(book: VoiceBook, voice: readonly number[], seconds: number): Whose | undefined {
   if (!book.on || !book.owner) return
   const score = alike(voice, book.owner), closest = book.others.map(o => ({ name: o.name, score: alike(voice, o.voice) })).sort((a, b) => b.score - a.score)[0]
+  if (!Number.isFinite(score)) return
   if (closest && closest.score > score && closest.score >= SHORT_LINE) return { mine: false, score, name: closest.name }
   return { mine: score >= (seconds < SHORT_SECONDS ? SHORT_LINE : LINE), score }
 }

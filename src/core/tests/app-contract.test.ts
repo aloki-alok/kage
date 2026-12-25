@@ -239,3 +239,9 @@ test('a message search is a read of two to two hundred characters', () => {
   assert.equal(route('GET', `/api/search?q=${'w'.repeat(201)}`).kind, 'refuse')
   assert.equal(route('POST', '/api/search?q=walnut').kind, 'refuse')
 })
+
+test('the page may teach and forget voices by name, and a bad name or a bad switch is refused', () => {
+  const kind = (step: string) => at('POST', `/api/talk/${step}`).kind
+  for (const good of ['voices', 'whose', 'teach', 'teach?name=Asha', 'forget?name=Asha', 'only-me?on=0']) assert.equal(kind(good), 'talk', good)
+  for (const bad of ['teach?name=', 'teach?name=%3Cb%3E', `forget?name=${'a'.repeat(41)}`, 'only-me', 'only-me?on=yes']) assert.equal(kind(bad), 'refuse', bad)
+})

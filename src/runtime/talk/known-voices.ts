@@ -63,14 +63,19 @@ export function knownVoices(room: string, model: VoiceModel) {
     return save({ ...book, on })
   }
 
+  const wake = async () => { if (read().on) await model.ready() }
+
   async function judged(clip: Buffer, book: VoiceBook): Promise<Whose | undefined> {
     const pcm = samplesOf(clip)
     return book.on && book.owner && pcm.length >= LEAST ? whoseVoice(book, await model.voiceOf(pcm), pcm.length / RATE) : undefined
   }
 
   return {
-    whose: (clip: Buffer) => judged(clip, read()),
-    wake: () => read().on ? model.ready() : Promise.resolve(),
+    async whose(clip: Buffer) {
+      if (model.awake()) return judged(clip, read())
+      wake().catch((e: unknown) => { console.error('kage talk: the voice check did not start:', e) })
+    },
+    wake,
     async step(step: VoiceStep, params: URLSearchParams, clip: Buffer): Promise<VoicesView | { whose: Whose | null }> {
       if (step === 'teach') return teach(clip, params.get('name'))
       if (step === 'forget') return forget(params.get('name'))

@@ -19,7 +19,7 @@ async function setup(t: TestContext, { newsMs, lostMs, room = mkdtempSync(join(t
     cap: { full: () => false, add: () => {} },
   })
   const talk = appTalk({
-    room, lostMs, newsMs, model: { ready: async () => {}, close: () => {}, voiceOf: async () => [1, 0] }, ask: async () => ({}) as never, settings: () => ({ talk: {}, name: 'kage' }),
+    room, lostMs, newsMs, model: { awake: () => true, ready: async () => {}, close: () => {}, voiceOf: async () => [1, 0] }, ask: async () => ({}) as never, settings: () => ({ talk: {}, name: 'kage' }),
     open: async key => {
       log.mostOpening = Math.max(log.mostOpening, ++log.opening)
       await new Promise(r => setTimeout(r, 20))
@@ -119,6 +119,7 @@ test('the page can teach Kage a voice, and a refusal says why', async t => {
   const s = await setup(t), reading = Buffer.from(new Int16Array(16_000 * 9).fill(3000).buffer)
   assert.equal(await s.step('voices'), '{"on":false,"taught":false,"others":[]}')
   assert.match(await s.step('only-me?on=1'), /Teach Kage your voice first/)
+  assert.match(await s.step('teach', Buffer.alloc(63 * 32_000)), /longer than a minute/)
   assert.equal(await s.step('teach', reading), '{"on":false,"taught":true,"others":[]}')
   assert.equal(await s.step('whose', reading), '{"whose":{"mine":true,"score":1}}')
 })

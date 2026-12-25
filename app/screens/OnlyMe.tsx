@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { TEACH_LINES, type VoicesView, type Whose } from '../../src/core/app-contract.ts';
 import { Button } from '../design/Button.tsx';
-import { Sheet } from '../design/Dialog.tsx';
+import { Dialog, Sheet } from '../design/Dialog.tsx';
 import { FormGroup, FormRow } from '../design/Form.tsx';
 import { Switch } from '../design/Switch.tsx';
 import { TalkWave } from '../design/TalkWave.tsx';
@@ -68,7 +68,7 @@ function People({ view, run, onTeach }: { view: VoicesView; run: Voices['run']; 
   return (
     <FormGroup title="Voices Kage knows" note="Adding someone who sounds like you helps Kage tell you apart. Ask them first.">
       <FormRow label="You"><Button size="small" onClick={() => onTeach()}>Teach again</Button></FormRow>
-      {view.others.map(other => <FormRow key={other} label={other}><Button size="small" onClick={() => void run(forgetVoice(other))}>Remove</Button></FormRow>)}
+      {view.others.map(other => <FormRow key={other} label={other}><Button size="small" aria-label={`Remove ${other}`} onClick={() => void run(forgetVoice(other))}>Remove</Button></FormRow>)}
       <FormRow label="Someone else">
         <TextField label="Their name" placeholder="Their name" value={typed} maxLength={40} onChange={e => setTyped(e.target.value)} />
         <Button size="small" disabled={!name} onClick={() => onTeach(name)}>Add</Button>
@@ -78,6 +78,16 @@ function People({ view, run, onTeach }: { view: VoicesView; run: Voices['run']; 
 }
 
 const KEPT = () => `Kept on ${there('this Mac')} only. A recording of you can fool it, so it is never used as a password.`;
+
+function ForgetAll({ others, onYes }: { others: number; onYes: () => void }) {
+  const [asking, setAsking] = useState(false);
+  return (
+    <FormGroup note={KEPT()}>
+      <FormRow label="Forget every voice"><Button size="small" onClick={() => setAsking(true)}>Forget</Button></FormRow>
+      <Dialog open={asking} onOpenChange={setAsking} title="Forget every voice?" description={`Kage deletes your voice${others ? ` and ${others} more` : ''}, and listens to everyone again. You can teach it again later.`} footer={<><Button tone="outline" onClick={() => setAsking(false)}>Cancel</Button><Button tone="destructive" onClick={() => { setAsking(false); onYes(); }}>Forget</Button></>} />
+    </FormGroup>
+  );
+}
 
 function VoicesSheet({ voices: { view, run, trouble }, onClose }: { voices: Voices; onClose: () => void }) {
   const [who, setWho] = useState<{ name?: string | undefined }>(), taught = view?.taught === true;
@@ -89,7 +99,7 @@ function VoicesSheet({ voices: { view, run, trouble }, onClose }: { voices: Voic
           <FormGroup><FormRow label="Only listen to me" description={whoIsKnown(view)}><Switch label="Only listen to me" checked={view.on} onChange={on => void run(onlyMe(on))} /></FormRow></FormGroup>
           <TryIt />
           <People view={view} run={run} onTeach={name => setWho({ name })} />
-          <FormGroup note={KEPT()}><FormRow label="Forget every voice"><Button size="small" onClick={() => void run(forgetVoice())}>Forget</Button></FormRow></FormGroup>
+          <ForgetAll others={view.others.length} onYes={() => void run(forgetVoice())} />
           {trouble && <p role="alert" className={styles.trouble}>{trouble}</p>}
         </>}
       </div>

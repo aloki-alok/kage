@@ -42,3 +42,12 @@ test('a damaged voice file counts as nothing taught, never as someone else', () 
   for (const bad of ['', '{', '[]', '{"on":true,"owner":["x"]}', '{"on":true,"owner":[]}']) assert.deepEqual(readVoiceBook(bad), { on: false, others: [] })
   assert.deepEqual(readVoiceBook(JSON.stringify(book())), book())
 })
+
+test('a score that is not a number judges nobody, so the owner is still heard', () => {
+  assert.equal(whoseVoice(book(), [NaN, 0, 0], 4), undefined)
+})
+
+test('the other people in a voice file are kept, and only the damaged ones are dropped', () => {
+  const asha = { name: 'Asha', voice: [0, 1, 0] }
+  assert.deepEqual(readVoiceBook(JSON.stringify(book({ others: [asha, { name: 'Ben', voice: [] }] }))).others, [asha])
+})
