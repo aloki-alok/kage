@@ -151,7 +151,7 @@ function tellFailed(o: Hub['o'], key: string, t: Turn, done: Task[], waited: Tas
   tellCut(o, [...done.filter(x => !lost.includes(x)), ...waited], 'failed', t.cause)
 }
 
-export function tellEnded(o: Hub['o'], tasks: Task[], unsaid?: string) { if (tasks.length) o.onEnded?.(tasks, unsaid) }
+export function tellEnded(o: Hub['o'], tasks: Task[], unsaid?: string, dropped?: Task[]) { if (tasks.length) o.onEnded?.(tasks, unsaid, dropped) }
 export function tellCut(o: Hub['o'], tasks: Task[], why: Cut, cause?: RunnerCause) { if (tasks.length) o.onCut?.(tasks, why, cause) }
 
 function onResult(h: Hub, live: Live, t: Turn, m: Extract<SDKMessage, { type: 'result' }>) {
@@ -187,7 +187,7 @@ function onResult(h: Hub, live: Live, t: Turn, m: Extract<SDKMessage, { type: 'r
     if (t.spoke) for (const x of done) t.answered.add(x)
     const over = endTurn(s.work, failed ? [] : done), unposted = !t.spoke && over.some(x => !t.answered.has(x))
     if (failed) tellFailed(o, key, t, done, over)
-    else tellEnded(o, over, m.subtype === 'success' && m.result?.trim() && unposted && !silentOnPurpose(m.result) ? key : undefined)
+    else tellEnded(o, over, m.subtype === 'success' && m.result?.trim() && unposted && !silentOnPurpose(m.result) ? key : undefined, t.spoke ? [] : over.filter(x => x.handover?.back && !t.answered.has(x)))
   }
   t.cause = t.spoke = t.offline = t.acted = undefined
   if (!live.sawState) { s.state = 'idle'; sendAgain(live) }

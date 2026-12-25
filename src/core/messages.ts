@@ -62,6 +62,7 @@ const lines = {
   kageletBroken: (name: string, why: string) => `Kagelet ${name} does not run: ${why}. Fix its file, or run \`kage kagelet archive ${name}\`.`,
   onceCut: (job: string, place: string) => `The one-time job ${job} in ${place} was cut off, so it may not have finished. Look there, and set it again if you still need it.`,
   runLost: (job: string, place: string) => `Job ${job} in ${place} missed a run: Claude could not be reached for 12 hours. It runs again at its next time.`,
+  handedResult: (name: string, place: string, result: string) => `The ${name} kagelet finished${place && ` for ${place}`}:\n${result}`,
   turnUnfinished: (place: string, line: string) => `${place}: ${line}`,
   turnQuiet: (place: string, span: string, inThread: boolean) => `${place}: no progress for ${span}, so a run there may be stuck. ${inThread ? 'I said so in its thread. To end it, tag me there with `stop now`.' : 'To stop it, run `kage top`, pick it and press x.'}`,
   missedMessages: (links: string[], count: number, more: boolean) => [
@@ -107,7 +108,7 @@ const KINDS: Record<NoticeId, NoticeKind> = {
   smsOverCap: 'notice', smsAuthFailed: 'setup', smsReportUnposted: 'incident', smsReplyFailed: 'incident', smsReplyBlocked: 'incident', whatsappSendFailed: 'incident', callOver: 'result', githubNoAccess: 'setup',
   afkP0: 'incident', afkHeld: 'notice', afkReplied: 'result', agentLoopStopped: 'incident', slackDown: 'incident',
   eventJobsPaused: 'setup', jobStillRuns: 'incident', jobsOverBudget: 'notice', jobHookOff: 'setup', cronImportBad: 'setup', settingsUnplaced: 'setup', settingsRejected: 'setup',
-  updateNpmFailed: 'setup', releaseHeld: 'update', releaseStopped: 'incident', released: 'update', limitLost: 'incident', turnUnfinished: 'incident', onceCut: 'incident', jobsMissed: 'incident', appCheckFailed: 'incident', kageletBroken: 'setup', runLost: 'incident', jobEnded: 'result', turnQuiet: 'incident', jobNeverRuns: 'setup', jobsNeverRun: 'setup', jobStepBlocked: 'setup', missedMessages: 'incident', catchUpBlocked: 'setup', whatsappMissed: 'incident', whatsappReadBlocked: 'setup',
+  updateNpmFailed: 'setup', releaseHeld: 'update', releaseStopped: 'incident', released: 'update', limitLost: 'incident', turnUnfinished: 'incident', handedResult: 'result', onceCut: 'incident', jobsMissed: 'incident', appCheckFailed: 'incident', kageletBroken: 'setup', runLost: 'incident', jobEnded: 'result', turnQuiet: 'incident', jobNeverRuns: 'setup', jobsNeverRun: 'setup', jobStepBlocked: 'setup', missedMessages: 'incident', catchUpBlocked: 'setup', whatsappMissed: 'incident', whatsappReadBlocked: 'setup',
   followEnded: 'result', followHeld: 'notice', followMissed: 'incident', followNote: 'notice', noticeRefused: 'incident',
 }
 

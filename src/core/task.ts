@@ -28,7 +28,7 @@ export type Task = {
   nudged?: true
   handoff?: { chain: string; message: string; hops: number }
   need?: { name: string; id: string }
-  handover?: { id: string; name: string; back?: true }
+  handover?: { id: string; name: string; back?: string }
   oneAnswer?: true
   onComputer?: true
   answers?: string

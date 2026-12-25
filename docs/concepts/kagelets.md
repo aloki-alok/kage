@@ -27,7 +27,19 @@ Kage hands work over with `tell_kagelet`, on the owner's task. The kagelet runs 
 
 The chat that asked then gets one message. It holds the report, what the kagelet needs, or why the work failed or did not run. A hub restart does not lose the hand-over.
 
-The message is data at teammate trust. It approves nothing, and it does not carry the owner's tools. Like a teammate's message, it leaves the SSM relay and the session keys open in that chat only during the owner's own turns.
+The message is data at teammate trust. It approves nothing, and it does not carry the owner's tools.
+
+If the turn that reads the result sends nothing, Kage posts the result itself, once. In a Slack chat it goes to the thread. In any other chat it goes to you. A result that looks like it holds a key is not posted.
+
+A result can hold a stranger's words, and those words stay in the chat. So the chat is no longer owner-only, and Kage does not give that back:
+
+- The chat opens the SSM relay and the session keys only during your own turns.
+- The scheduled jobs of that chat lose these rights too, because a job takes them from its chat.
+- A chat in the Kage app does not reach servers any more. Start a new chat for that.
+
+A chat on the relay allow list keeps the relay.
+
+A report field holds at most 4000 characters. Kage refuses a longer one and asks for a link, so a result is never cut.
 
 If the kagelet needs something, Kage's answer hands the same work over again, and the result still goes to the chat that asked. If two jobs of one kagelet need the very same thing, the answer carries neither, so hand the work over again.
 

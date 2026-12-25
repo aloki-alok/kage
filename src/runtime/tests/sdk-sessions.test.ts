@@ -45,6 +45,7 @@ function setup(o: { profile?: true; saved?: Record<string, string>; transcript?:
   const ended: string[][] = []
   const lost: [string, (string | undefined)[]][] = []
   const cuts: [string[], string, string | undefined][] = []
+  const backs: string[] = []
   const silent: (string | undefined)[] = []
   const posts: string[] = []
   const steps: string[] = []
@@ -92,7 +93,7 @@ function setup(o: { profile?: true; saved?: Record<string, string>; transcript?:
     onDropped: (key, turn, reason) => { drops.push([key, turn.map(t => t.content), reason]) },
     onCheckAnswer: (key, id, at) => answers.push([key, id, at].join(' ')),
     onTurn: (key, tasks, limit, done) => { turns.push([key, tasks.map(t => t.content), limit, done]) },
-    onEnded: (tasks, unsaid) => { ended.push(tasks.map(t => t.content)); silent.push(unsaid) },
+    onEnded: (tasks, unsaid, dropped) => { ended.push(tasks.map(t => t.content)); silent.push(unsaid); backs.push(...(dropped ?? []).map(t => t.handover!.back!)) },
     onLost: (key, tasks) => { lost.push([key, tasks.map(t => t.job)]) },
     onCut: (tasks, why, cause) => { cuts.push([tasks.map(t => t.content), why, cause]) },
     onTool: (key, tool, refused) => { tools.push([key, tool, refused]) },
@@ -106,7 +107,7 @@ function setup(o: { profile?: true; saved?: Record<string, string>; transcript?:
     origin: { channel: o.channel ?? 'C1', ts: '5.5' },
   })
   const idOf = (text: string) => cardAt(openLedgers(dir).text('posted'), 'DBOT', `9.${posts.lastIndexOf(text) + 1}`)!
-  return { answers, sdk, posts, d, s, task, idOf, approvals, live, results, tokens, blocks, drops, turns, ended, cuts, lost, silent, call, servers, tools, keysDropped, steps }
+  return { backs, answers, sdk, posts, d, s, task, idOf, approvals, live, results, tokens, blocks, drops, turns, ended, cuts, lost, silent, call, servers, tools, keysDropped, steps }
 }
 
 async function kageTools(run: { options: any }) {
@@ -999,6 +1000,22 @@ describe('Kage sessions on the Agent SDK', () => {
     t.sdk.runs.at(-1)!.emit({ type: 'result' })
     await tick()
     assert.deepEqual(t.turns.filter(x => x[1].includes('Task from Sam: handed')).map(x => x[3]), [undefined])
+    t.s.runner.stop('C1:5.5')
+  })
+  test('a hand-over result turn that sent nothing names its result, once; a turn that replied does not', async () => {
+    const t = setup()
+    const back = (name: string) => ({ ...t.task({ fromOwner: false, content: `Task from Sam: ${name}` }), scheduled: true, handover: { id: name, name, back: `${name} result` } }) as Task
+    t.d.task('C1:5.5', back('quiet'), 0)
+    await tick()
+    t.sdk.runs[0]!.emit({ type: 'result', subtype: 'success', result: 'noted' })
+    await tick()
+    t.d.task('C1:5.5', back('spoken'), 1)
+    await tick()
+    t.sdk.runs[0]!.emit({ type: 'assistant', parent_tool_use_id: null, message: { content: [{ type: 'tool_use', id: 'r1', name: 'mcp__kage__reply', input: {} }] } })
+    t.sdk.runs[0]!.emit({ type: 'user', parent_tool_use_id: null, message: { content: [{ type: 'tool_result', tool_use_id: 'r1' }] } })
+    t.sdk.runs[0]!.emit({ type: 'result', subtype: 'success', result: 'done' })
+    await tick()
+    assert.deepEqual(t.backs, ['quiet result'])
     t.s.runner.stop('C1:5.5')
   })
   test('a turn that ends well reports the tasks it read; one sent mid-turn waits for the next turn; a closed session reports the rest', async () => {
