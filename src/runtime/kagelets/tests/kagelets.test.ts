@@ -641,3 +641,17 @@ test('a kagelet\'s approved memory notes ride in its schedule prompt, and a new 
   assert.match(store.schedules()[0]!.prompt, /## b\.md/)
   assert.equal(store.schedules()[0]!.lastFired, 5000)
 })
+
+test('a kagelet that stops on a mistake is told to the owner once, also after a restart, and again for a new mistake', () => {
+  const store = openStore(':memory:')
+  const told: string[] = []
+  const look = (text: string) => syncKagelets([{ name: 'typo', text }], store, 1000, () => {}, 10, () => [], line => told.push(line))
+  look(file('0 9 * * weekdays').text)
+  look(file('0 9 * * weekdays').text)
+  assert.deepEqual([told.length, store.load('broken-kagelets')], [1, { typo: told[0] }])
+  look(file('0 99 * * *').text)
+  assert.equal(told.length, 2)
+  look(file().text)
+  look(file('0 99 * * *').text)
+  assert.equal(told.length, 3)
+})

@@ -37,13 +37,41 @@ export function cronMatches(expr: string | Cron, d: Date): boolean {
   return c.sets[0]!.has(d.getMinutes()) && c.sets[1]!.has(d.getHours()) && dayMatches(c, d)
 }
 
+function skippedMinutes(t: number): number {
+  const offset = new Date(t).getTimezoneOffset()
+  const lost = new Date(t - HOUR).getTimezoneOffset() - offset
+  return lost > 0 && new Date(t - lost * MINUTE).getTimezoneOffset() !== offset ? lost : 0
+}
+
+const secondTime = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes()).getTime() < minuteOf(d.getTime())
+
+function runsAt(c: Cron, t: number): boolean {
+  const d = new Date(t), everyHour = c.sets[1]!.size === 24
+  if (cronMatches(c, d)) return everyHour || !secondTime(d)
+  const lost = everyHour || !dayMatches(c, d) ? 0 : skippedMinutes(t)
+  if (!lost) return false
+  const wall = d.getHours() * 60 + d.getMinutes() - lost
+  return wall >= 0 && c.sets[1]!.has(Math.floor(wall / 60)) && c.sets[0]!.has(wall % 60)
+}
+
 function lastMatch(c: Cron, from: number, floor: number): number | undefined {
   for (let t = from; t > floor;) {
     const d = new Date(t)
     if (!dayMatches(c, d)) { d.setHours(0, 0, 0, 0); t = d.getTime() - MINUTE; continue }
-    if (!c.sets[1]!.has(d.getHours())) { d.setMinutes(0, 0, 0); t = d.getTime() - MINUTE; continue }
-    if (c.sets[0]!.has(d.getMinutes())) return t
+    if (!c.sets[1]!.has(d.getHours()) && !skippedMinutes(t)) { t -= (t % HOUR_PART) + MINUTE; continue }
+    if (runsAt(c, t)) return t
     t -= MINUTE
+  }
+  return undefined
+}
+
+function firstMatch(c: Cron, from: number, to: number): number | undefined {
+  for (let t = from; t <= to;) {
+    const d = new Date(t)
+    if (!dayMatches(c, d)) { d.setHours(24, 0, 0, 0); t = d.getTime(); continue }
+    if (!c.sets[1]!.has(d.getHours()) && !skippedMinutes(t)) { t += HOUR_PART - t % HOUR_PART; continue }
+    if (runsAt(c, t)) return t
+    t += MINUTE
   }
   return undefined
 }
@@ -56,13 +84,15 @@ function countMatches(c: Cron, from: number, floor: number): { newest?: number; 
 }
 
 const MINUTE = 60_000
+const HOUR = 60 * MINUTE
+const HOUR_PART = 15 * MINUTE
 const minuteOf = (t: number) => Math.floor(t / MINUTE) * MINUTE
 
 export function nextRun(expr: string, from: Date, withinMs: number): Date | undefined {
   if (expr === REPLY || expr === EVENT) return undefined
   const c = parseCron(expr)
-  for (let t = minuteOf(from.getTime()) + MINUTE; t <= from.getTime() + withinMs; t += MINUTE) if (cronMatches(c, new Date(t))) return new Date(t)
-  return undefined
+  const t = firstMatch(c, minuteOf(from.getTime()) + MINUTE, from.getTime() + withinMs)
+  return t === undefined ? undefined : new Date(t)
 }
 
 export const REPLY = '@reply'
@@ -125,11 +155,10 @@ export function dueSchedules(all: Schedule[], now: number, catchUp = CATCH_UP): 
     try { c = parseCron(s.cron) } catch { continue }
     if (!s.recurring) {
       if (s.lastFired) { drop.push(s.id); continue }
-      for (let t = minuteOf(s.created) + MINUTE; t <= now; t += MINUTE) {
-        if (!cronMatches(c, new Date(t))) continue
-        fire.push(s); drop.push(s.id)
-        break
-      }
+      const due = firstMatch(c, minuteOf(s.created) + MINUTE, now)
+      if (due === undefined) continue
+      fire.push(s); drop.push(s.id)
+      if (now - due > LATE) late[s.id] = { due, missed: 1 }
       continue
     }
     if (s.lastFired > now && s.lastFired - now < LATE) continue

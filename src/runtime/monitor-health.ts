@@ -1,5 +1,7 @@
 import type { Store } from './store.ts'
-import type { Schedule } from '../core/cron.ts'
+import { parseCron, type Schedule } from '../core/cron.ts'
+import { ownerLines } from '../core/messages.ts'
+import { log } from './log.ts'
 import type { JobRuns, JobState } from '../core/tripwire.ts'
 
 const WEEK = 7 * 86400000
@@ -66,6 +68,20 @@ export function jobRan(store: Store, id: string, ok: boolean, now: number) {
 
 export function jobSkipped(store: Store, id: string, n: number, now: number) {
   noteRun(store, id, r => ({ ...r, badSince: r.badSince ?? now, badAt: now, missedAt: now, skipped: r.skipped + n }))
+}
+
+const atMostDaily = (cron: string) => { const { sets } = parseCron(cron); return sets[0]!.size * sets[1]!.size === 1 }
+
+export function skipOld(store: Store, skipped: Record<string, number>, now: number, hours: number, tell?: (text: string) => void) {
+  const byId = new Map(store.schedules().map(s => [s.id, s])), missed: string[] = []
+  for (const [id, n] of Object.entries(skipped)) {
+    const s = byId.get(id)!
+    store.fired(id, now)
+    jobSkipped(store, id, n, now)
+    log('missed', id, `${n} run${n === 1 ? '' : 's'}`, `older than ${hours} h`)
+    if (atMostDaily(s.cron)) missed.push(`${id} in ${store.conversation(s.key)?.place ?? 'a thread'}`)
+  }
+  if (missed.length) tell?.(ownerLines.jobsMissed(missed, hours))
 }
 
 function staleJobs(store: Store, now: number) {

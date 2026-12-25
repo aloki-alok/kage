@@ -23,7 +23,7 @@ function setup(result: Delivery = 'sent', catchUp?: { hours: number; staggerSeco
   const blocked = new Set<string>()
   const owner = new Set<string>()
   let breakOn = ''
-  const ran: string[] = []
+  const ran: string[] = [], told: string[] = []
   const ended: string[] = []
   const project = mkdtempSync(join(tmpdir(), 'kage-job-'))
   const fresh = { every: 20, carry: 5, chars: 500, posted: '', lanes: true, failing: false }
@@ -38,7 +38,7 @@ function setup(result: Delivery = 'sent', catchUp?: { hours: number; staggerSeco
     ready: key => blocked.has(key) ? 'blocked' : busy.has(key) ? 'busy' : 'ready',
     trusted: key => owner.has(key),
     shared: () => shared,
-    now: () => clock.t,
+    now: () => clock.t, owner: text => told.push(text),
     held: () => hold.on, offline: () => link.offline,
     soon: (fn, ms) => { timers.push({ at: clock.t + ms, fn }) },
     ...(board && { board }),
@@ -47,7 +47,7 @@ function setup(result: Delivery = 'sent', catchUp?: { hours: number; staggerSeco
     clock.t = to
     for (const x of timers.filter(x => x.at <= to)) { timers.splice(timers.indexOf(x), 1); x.fn(to) }
   }
-  return { shared, project, store, s, ended, hold, link, fresh, sent, failed, ran, busy, blocked, owner, breakAt: (k: string) => { breakOn = k }, advance }
+  return { told, shared, project, store, s, ended, hold, link, fresh, sent, failed, ran, busy, blocked, owner, breakAt: (k: string) => { breakOn = k }, advance }
 }
 const job = { id: 'j1', cron: '*/15 * * * *', prompt: 'check the queue', recurring: true }
 const at = (s: string) => new Date(s).getTime()
@@ -1267,6 +1267,7 @@ test('private checks wait out a busy turn, stop retrying after three failures an
   assert.equal(t.sent.length, 3)
   assert.equal(t.failed.length, 0)
   assert.equal(t.store.jobState(job.id).appRetry?.attempts, 3)
+  assert.deepEqual([t.told.length, /j1.*Private.*3 tries/.test(t.told[0] ?? '')], [1, true])
   t.fresh.failing = false
   assert.equal(t.s.runNow(job.id, due + 91 * 60000), undefined)
   t.s.tick(due + 92 * 60000)
@@ -1374,4 +1375,15 @@ test('changes need a successful sample and failure watches ignore a transient er
   t.store.setJobState('monitor', { fails: 0, fp: 'second' })
   t.s.tick(now + 3000)
   assert.deepEqual(t.sent.map(([, task]) => task.job), ['failure', 'change'])
+})
+
+test('a weekly run skipped because Kage was off too long is told to the owner once, and a job that runs often is not', () => {
+  const t = setup()
+  const monday = at('2026-11-02T09:00:00')
+  t.s.add('C1:5.5', { ...job, id: 'weekly', cron: '0 9 * * 1' }, monday - 3600_000)
+  t.s.add('C2:1.1', { ...job, id: 'often', cron: '*/15 1-3 * * *' }, monday - 12 * 3600_000)
+  for (const hours of [13, 14, 15]) t.s.tick(monday + hours * 3600_000)
+  assert.equal(t.told.length, 1)
+  assert.match(t.told[0]!, /weekly in #ops/)
+  assert.doesNotMatch(t.told[0]!, /often/)
 })

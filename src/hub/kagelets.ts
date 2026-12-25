@@ -82,7 +82,7 @@ function sync(h: Hub, now: number) {
   const rows = kageletRows(files, { runs: ran, costs, now })
   for (const f of costFlags(rows, { runs: ran, costs, reports: ledgers.text('reports') }, now)) { ledgers.add('reports', [`${COST_FLAG}${f.name}`, f.line, '']); log(`kagelet cost flag: ${f.line}`) }
   if (costCap({ dir, store, title: o.title, tell: o.notify, flag: (name, why) => capPaused(o, rows, name, why) }, rows, h.caps, now).length) files = readKagelets(dir)
-  g.grants = syncKagelets(files, store, now, log, h.max, name => h.kmem.notes(name))
+  g.grants = syncKagelets(files, store, now, log, h.max, name => h.kmem.notes(name), o.notify)
   g.models = new Map(rows.filter(r => r.key && r.model && g.grants.has(r.key)).map(r => [r.key!, r.model!]))
   g.allows = new Map(files.map(f => parseKagelet(f.name, f.text)).flatMap(k => 'allow' in k && k.allow && g.grants.has(k.key) ? [[k.key, k.allow] as const] : []))
 }

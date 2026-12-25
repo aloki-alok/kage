@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { filesFolderName } from '../core/conversations.ts'
 import { dueSchedules, type Schedule } from '../core/cron.ts'
 import type { JobState } from '../core/tripwire.ts'
+import { kageletsDir, pauseKagelet } from '../runtime/kagelets/files.ts'
 import { jobFromSpec, jobSetLine } from '../runtime/job-spec.ts'
 import type { TuneArg } from '../runtime/probe-jobs.ts'
 import type { NewJob } from '../runtime/schedule-edits.ts'
@@ -31,7 +32,21 @@ type Answer = { text: string } | { refused: string }
 const paused = (d: Deps) => (d.store.load('paused-jobs') ?? {}) as Paused
 const find = (d: Deps, id: string) => d.store.schedules().find(s => s.id === id)
 
+const kageletOf = (id: string) => /^kagelet-(.+)$/.exec(id)?.[1]
+const heldKagelets = (d: Deps) => (d.store.load('paused-kagelets') ?? []) as string[]
+
+function setKagelet(d: Deps, name: string, on: boolean, byPauseAll = false): Answer {
+  const text = pauseKagelet(kageletsDir(d.dir), name, !on), s = find(d, `kagelet-${name}`)
+  const { [`kagelet-${name}`]: _, ...rest } = paused(d)
+  d.store.save('paused-jobs', rest)
+  d.store.save('paused-kagelets', [...heldKagelets(d).filter(n => n !== name), ...byPauseAll ? [name] : []])
+  if (!on && s) d.jobs.remove(s.key, s.id)
+  return text.startsWith('There is no') || text.includes('archived') ? { refused: text } : { text }
+}
+
 function pause(d: Deps, id: string, byPauseAll = false): Answer {
+  const name = kageletOf(id)
+  if (name) return setKagelet(d, name, false, byPauseAll)
   const s = find(d, id)
   if (!s) return { refused: `no job ${id} runs: kage schedule list shows them` }
   const twin = d.store.schedules().find(t => d.store.jobState(t.id).shadow?.of === id)
@@ -42,6 +57,8 @@ function pause(d: Deps, id: string, byPauseAll = false): Answer {
 }
 
 function resume(d: Deps, id: string): Answer {
+  const name = kageletOf(id)
+  if (name) return setKagelet(d, name, true)
   const { [id]: p, ...rest } = paused(d)
   if (!p) return { refused: `no paused job ${id}` }
   const now = Date.now()
@@ -55,6 +72,8 @@ function resume(d: Deps, id: string): Answer {
 }
 
 function rm(d: Deps, id: string): Answer {
+  const name = kageletOf(id)
+  if (name) return { refused: `${name} is a kagelet, and its file would bring it back: run kage kagelet archive ${name}` }
   const { [id]: p, ...rest } = paused(d)
   if (p) { d.store.save('paused-jobs', rest); return { text: `Removed ${id}.` } }
   const s = find(d, id)
@@ -80,7 +99,7 @@ function pauseAll(d: Deps): Answer {
 }
 
 function resumeAll(d: Deps): Answer {
-  const ids = Object.entries(paused(d)).filter(([, p]) => p.byPauseAll).map(([id]) => id)
+  const ids = [...Object.entries(paused(d)).filter(([, p]) => p.byPauseAll).map(([id]) => id), ...heldKagelets(d).map(n => `kagelet-${n}`)]
   if (!ids.length) return { text: 'No job was paused by pause-all, so nothing was resumed.' }
   const gone = ids.map(id => resume(d, id)).flatMap(r => 'text' in r && r.text.startsWith('Removed') ? [r.text] : [])
   const back = ids.length - gone.length

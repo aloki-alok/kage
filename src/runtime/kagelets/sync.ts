@@ -1,13 +1,13 @@
 import { parseSessionKey } from '../../core/conversations.ts'
 import { memoryBlock } from '../../core/kagelets/memory.ts'
 import { chainErrors, parseKagelet, type Kagelet } from '../../core/kagelets/kagelet.ts'
+import { ownerLines } from '../../core/messages.ts'
 import type { Store } from '../store.ts'
 
 export const kageletPrompt = (sp: Pick<Kagelet, 'name' | 'job'>, notes: { file: string; text: string }[] = []) => `Run of the kagelet "${sp.name}". Its rules are in your instructions.\n\n${sp.job}${memoryBlock(notes)}`
 
-const said = new Map<string, string>()
-
-export function syncKagelets(files: { name: string; text: string }[], store: Pick<Store, 'schedules' | 'addSchedule' | 'removeSchedule' | 'seen' | 'conversation'>, now: number, log: (line: string) => void, max = 10, memory: (name: string) => { file: string; text: string }[] = () => []) {
+export function syncKagelets(files: { name: string; text: string }[], store: Pick<Store, 'schedules' | 'addSchedule' | 'removeSchedule' | 'seen' | 'conversation' | 'load' | 'save'>, now: number, log: (line: string) => void, max = 10, memory: (name: string) => { file: string; text: string }[] = () => [], tell: (line: string) => void = () => {}) {
+  const said = (store.load('broken-kagelets') ?? {}) as Record<string, string>, wrong: Record<string, string> = {}
   const grants = new Map<string, string[]>()
   const ids = new Set<string>()
   let running = 0
@@ -18,11 +18,10 @@ export function syncKagelets(files: { name: string; text: string }[], store: Pic
     if (!('error' in sp) && broken.has(sp.name)) sp = { error: broken.get(sp.name)! }
     if (!('error' in sp) && !sp.paused && ++running > max) sp = { error: `this install runs at most ${max} kagelets (kagelets.max)` }
     if ('error' in sp) {
-      if (said.get(f.name) !== sp.error) log(`kagelet ${f.name} does not run: ${sp.error}`)
-      said.set(f.name, sp.error)
+      const line = wrong[f.name] = ownerLines.kageletBroken(f.name, sp.error)
+      if (said[f.name] !== line) { log(`kagelet ${f.name} does not run: ${sp.error}`); tell(line) }
       continue
     }
-    said.delete(f.name)
     const id = `kagelet-${sp.name}`
     grants.set(sp.key, sp.tools)
     if (sp.paused) continue
@@ -36,5 +35,6 @@ export function syncKagelets(files: { name: string; text: string }[], store: Pic
     store.addSchedule({ id, key: sp.key, cron: sp.cron, prompt, recurring: true, fromOwner: false, created: cur?.created ?? now, lastFired: cur?.lastFired ?? 0 })
   }
   for (const s of store.schedules()) if ((s.id.startsWith('kagelet-') && !ids.has(s.id)) || (s.key.includes('#side-kagelet-') && !grants.has(s.key))) store.removeSchedule(s.id)
+  if (JSON.stringify(wrong) !== JSON.stringify(said)) store.save('broken-kagelets', wrong)
   return grants
 }

@@ -1,4 +1,4 @@
-import { describe, test } from 'node:test'
+import { after, before, describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { cadence, promptPreview, cronJobsFromTranscript, cronMatches, liveCronJobs, dueSchedules, nextRun, parseCron, runTrust, EVENT, REPLY, type Schedule } from '../cron.ts'
 
@@ -208,4 +208,35 @@ describe("runTrust: whose trust a job's woken runs get", () => {
     assert.equal(runTrust(probe, on), 'wake')
     assert.equal(runTrust(probe, { ...on, probesOn: false }), 'owner')
   })
+})
+
+describe('jobs on the two days a year the clock moves', () => {
+  const zone = process.env.TZ
+  before(() => { process.env.TZ = 'America/New_York' })
+  after(() => { if (zone === undefined) delete process.env.TZ; else process.env.TZ = zone })
+  const runs = (cron: string, from: string, hours: number) => {
+    const out: string[] = []
+    let last = Date.parse(from)
+    for (let t = last; t <= Date.parse(from) + hours * 3600_000; t += 60_000) {
+      const job: Schedule = { id: 'j', key: 'k', cron, prompt: 'x', recurring: true, fromOwner: true, created: Date.parse(from), lastFired: last }
+      if (dueSchedules([job], t).fire.length) { last = t; out.push(new Date(t).toISOString().slice(11, 16)) }
+    }
+    return out
+  }
+  test('a time that comes twice in autumn runs once, and an hourly job keeps running each hour', () => {
+    assert.deepEqual(runs('30 1 * * *', '2027-11-07T04:00:00Z', 6), ['05:30'])
+    assert.deepEqual(runs('0 * * * *', '2027-11-07T04:30:00Z', 3), ['05:00', '06:00', '07:00'])
+  })
+  test('a time the clock jumps over in spring still runs once, right after the jump', () => {
+    assert.deepEqual(runs('30 2 * * *', '2027-03-14T05:00:00Z', 6), ['07:30'])
+    assert.deepEqual(runs('30 3 * * *', '2027-03-14T05:00:00Z', 6), ['07:30'])
+    assert.equal(nextRun('30 2 * * *', new Date('2027-03-14T05:00:00Z'), 86_400_000)?.toISOString(), '2027-03-14T07:30:00.000Z')
+  })
+})
+
+test('a one-time job that runs days late says when it was due', () => {
+  const due = new Date('2026-12-25T09:00:00').getTime()
+  const once: Schedule = { id: 'j', key: 'k', cron: '0 9 25 12 *', prompt: 'x', recurring: false, fromOwner: true, created: due - 3600_000, lastFired: 0 }
+  assert.deepEqual(dueSchedules([once], due + 3 * 86_400_000).late, { j: { due, missed: 1 } })
+  assert.deepEqual(dueSchedules([once], due + 5 * 60_000).late, {})
 })

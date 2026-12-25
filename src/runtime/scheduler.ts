@@ -1,5 +1,5 @@
 import { collectFollowUps, dispatchApp, recordReport, finishCheck } from './follow-ups.ts'
-import { jobSkipped, reportHint } from './monitor-health.ts'
+import { jobSkipped, reportHint, skipOld } from './monitor-health.ts'
 import { ownerLines } from '../core/messages.ts'
 import { log } from './log.ts'
 import { MAIN_CHAT, jobLane, isJobLane, threadOfJobLane } from '../core/conversations.ts'
@@ -181,6 +181,7 @@ function dropEnded(k: Clock, drop: string[], firing: Set<string>, now: number) {
 function deliverApp(k: Clock, s: Schedule, now: number, content: string) {
   const error = dispatchApp(k.store, s, now, content, (text, at) => run(k, s, text, true, false, at))
   if (!error) k.o.ran?.(s, now)
+  else if (k.store.jobState(s.id).appRetry?.attempts === 3) k.o.owner?.(ownerLines.appCheckFailed(s.id, k.store.conversation(s.key)?.place ?? 'the app'))
   return error
 }
 
@@ -221,7 +222,7 @@ function tick(k: Clock, now: number) {
   const active = store.schedules()
   const { fire, drop, late, skipped } = dueSchedules(active, now, catchUp.hours * 3600_000)
   collectFollowUps(store, active, fire, tripwireCfg(o.tripwires?.() ?? {}).failPing)
-  for (const [id, n] of Object.entries(skipped)) { store.fired(id, now); jobSkipped(store, id, n, now); log('missed', id, `${n} run${n === 1 ? '' : 's'}`, `older than ${catchUp.hours} h`) }
+  skipOld(store, skipped, now, catchUp.hours, o.owner)
   endGoneLanes(k)
   const firing = new Set(fire.map(s => s.id))
   for (const id of k.dueSince.keys()) if (!firing.has(id)) k.dueSince.delete(id)
