@@ -93,3 +93,10 @@ test('a phone searches the messages it may already read, and no other verb on th
   assert.equal(phoneMay(route('GET', '/api/search?q=walnut')).ok, true)
   assert.equal(phoneMay(route('POST', '/api/search?q=walnut')).ok, false)
 })
+
+test('a phone neither lists nor removes standing permissions', () => {
+  assert.equal(phoneMay(route('GET', '/api/permissions')).ok, false)
+  assert.equal(phoneMay(route('POST', '/api/act/permission-remove'), { id: 'trust:T1' }).ok, false)
+  assert.equal(route('GET', '/api/permissions').kind, 'permissions')
+  assert.equal(route('POST', '/api/act/permission-remove').kind, 'act')
+})

@@ -1,12 +1,13 @@
 import type { Delivery } from '../core/sessions.ts'
 import type { Task } from '../core/task.ts'
 import { askable } from '../core/kagelets/people.ts'
-import { addAllow, budgetLeft, COST_FLAG, costFlags, kageletRows, parseKagelet, type Kagelet, type KageletRow } from '../core/kagelets/kagelet.ts'
+import { addAllow, removeAllow, budgetLeft, COST_FLAG, costFlags, kageletRows, parseKagelet, type Kagelet, type KageletRow } from '../core/kagelets/kagelet.ts'
 import { heldCommand } from '../core/held.ts'
 import { chainCap, dailyCap, totalCap } from '../core/kagelets/view.ts'
 import type { Config } from '../core/config.ts'
 import { log } from '../runtime/log.ts'
 import { costCap } from '../runtime/kagelets/cost-cap.ts'
+import { noteGrant } from '../runtime/permissions.ts'
 import { kageletsDir, pauseKagelet, readKagelets, writeJob } from '../runtime/kagelets/files.ts'
 import { kageletIncidents } from '../runtime/kagelets/incidents.ts'
 import { tailLines } from '../runtime/transcript-tail.ts'
@@ -100,11 +101,20 @@ function reviewOf(o: Options, dir: string) {
   })
 }
 
+function disallow(o: Options, dir: string, name: string, command: string): boolean {
+  const f = readKagelets(dir).find(x => x.name === name), next = f && removeAllow(f.text, command)
+  if (!f || next === f.text) return false
+  writeJob(dir, name, next!)
+  o.runs.emit(parsedIn(dir).find(k => k.name === name)?.key ?? name, 'held', 'the owner removed an always allow')
+  return true
+}
+
 function alwaysAllow(o: Options, dir: string, key: string, tool: string, input: Record<string, unknown>) {
   const k = tool === 'Bash' ? parsedIn(dir).find(x => x.key === key) : undefined, f = k && readKagelets(dir).find(x => x.name === k.name)
   const command = String(input.command ?? ''), next = f && addAllow(f.text, command)
   if (!k || !next || next === f!.text) return
   writeJob(dir, k.name, next)
+  noteGrant(o.store, `kagelet:${k.name}:${command}`, Date.now())
   o.runs.emit(key, 'held', `always allowed by the owner: ${heldCommand(command)}`)
 }
 
@@ -173,6 +183,12 @@ export function hubKagelets(o: Options) {
     tell: (name: string, text: string, runNow: boolean, now = Date.now()) => tell(t, name, text, runNow, now),
     ask: (chat: string, thread: string, name: string, from: string, text: string, now = Date.now()) => ask(t, chat, thread, name, from, text, now),
     alwaysAllow: (key: string, tool: string, input: Record<string, unknown>) => alwaysAllow(o, dir, key, tool, input),
+    allowed: () => parsedIn(dir).flatMap(k => (k.allow ?? []).map(command => ({ name: k.name, command }))),
+    disallow: (name: string, command: string, now = Date.now()) => {
+      const done = disallow(o, dir, name, command)
+      if (done) syncNow(now)
+      return done
+    },
     peopleIn: (chat: string, thread: string) => askable(parsed(), chat, thread).map(k => ({ name: k.name, people: [...k.people ?? [], ...k.owners ?? []] })),
     measure: (now: number) => Promise.all([measures.tick(parsed(), now).catch(e => log('kagelet measure failed', e)), jobGoals.tick(now)]),
     jobGoals,

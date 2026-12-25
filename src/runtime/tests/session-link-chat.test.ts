@@ -33,6 +33,7 @@ function hub(t: { after: (f: () => void) => void }) {
     people: () => ({ U0TEST1: 'Bo Test' }),
     verdict: (id, behavior, always) => { verdicts.push([id, behavior, always]); return id === 'abcde' },
     inboxAct: async c => { inboxCalls.push([c.thread, c.when, c.action]); return c.action === 'send' ? { text: 'Posted the draft.' } : { refused: 'gone' } },
+    permissions: { list: () => [{ id: 'trust:T1', what: 'Read production: orders', source: 's' }], remove: async id => { asked.push([`removed ${id}`, undefined]); return { ok: true } } },
     search: async query => ({ hits: [{ key: 'slack:C1:5.5', session: 's1', at: 1, from: 'you', text: query }], more: false }),
     chat: (key, at) => { asked.push([key, at]); return { session: 's1', entries: [{ kind: 'asked', at: 1, text: 'hi' }], next: 42, from: 0 } },
   })
@@ -125,4 +126,17 @@ test('only the owner key searches messages: a session with the read token learns
   const refused = await h.ask({ type: 'search', readToken: readToken(KEY), query: 'walnut' })
   assert.match(refused?.refused ?? '', /owner key/)
   assert.equal(refused?.hits, undefined)
+})
+
+test('only the owner key lists or removes standing permissions', async t => {
+  const h = hub(t)
+  assert.equal((await h.ask({ type: 'permissions', ownerKey: KEY }))?.rows.length, 1)
+  for (const request of [{ type: 'permissions' }, { type: 'permission-remove', id: 'trust:T1' }]) {
+    const refused = await h.ask({ ...request, readToken: readToken(KEY) })
+    assert.match(refused?.refused ?? '', /owner key/)
+    assert.equal(refused?.rows, undefined)
+  }
+  assert.deepEqual(h.asked, [])
+  assert.equal((await h.ask({ type: 'permission-remove', ownerKey: KEY, id: 'trust:T1' }))?.refused, undefined)
+  assert.equal(h.asked.length, 1)
 })

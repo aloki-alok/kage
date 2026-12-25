@@ -12,6 +12,7 @@ const REACH: Record<AppAction, Reach> = {
   'settings-save': { tool: 'set_setting' }, 'option-set': { tool: 'set_setting' }, profile: { tool: 'owner_profile' }, away: { tool: 'away' },
   verdict: { never: 'a permission is the owner\'s own click' }, 'connector-key': { never: 'a secret is typed by the owner' },
   connect: { never: 'a sign-in happens in the owner\'s browser' }, 'whatsapp-link': { never: 'the owner scans the code' },
+  'permission-remove': { never: 'what Kage may do is the owner\'s to change' },
 }
 
 test('every button of the app is in reach of Kage, or left out for a reason, and no action is spare', () => {

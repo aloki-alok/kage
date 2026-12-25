@@ -63,6 +63,13 @@ export function addAllow(text: string, command: string): string | undefined {
   return `${m[1]}${m[2]}allow: ${rule}\n${text.slice(m[1]!.length + m[2]!.length)}`
 }
 
+export function removeAllow(text: string, command: string): string {
+  const m = /^(---\r?\n)([\s\S]*?\r?\n)(---)/.exec(text)
+  if (!m) return text
+  const head = m[2]!.split(/(?<=\n)/).filter(l => /^allow:\s*(.*)$/.exec(l.trim())?.[1]?.trim() !== command).join('')
+  return `${m[1]}${head}${text.slice(m[1]!.length + m[2]!.length)}`
+}
+
 export function setPaused(text: string, paused: boolean, now?: number) {
   const m = /^(---\r?\n)([\s\S]*?\r?\n)(---)/.exec(text)
   if (!m) return text

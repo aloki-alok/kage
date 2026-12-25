@@ -20,6 +20,7 @@ import { spokenIn } from '../core/talk.ts'
 import { openTypedAsks } from '../core/trust.ts'
 import { taskAsOwner } from '../core/gate.ts'
 import { quotedLine } from '../core/text.ts'
+import { forgetGrant, noteGrant } from '../runtime/permissions.ts'
 
 type Options = {
   zone?: () => string
@@ -166,6 +167,8 @@ function relay(o: Options, action: string, key?: string): { ok: true; keys: stri
     if (action === 'allow' && !channel && !store.conversation(key)) return { refused: 'no thread with that key' }
     if (action === 'deny' && listedChannel && store.relayAllowed().includes(listedChannel)) return { refused: `its whole channel ${listedChannel} is listed, so deny the channel instead` }
     store.setRelayAllow(key, action === 'allow')
+    if (action === 'allow') noteGrant(store, `relay:${key}`, Date.now())
+    else forgetGrant(store, `relay:${key}`)
     if (action === 'deny') threads.forEach(o.dropRelay)
     log('relay', action, key)
   }

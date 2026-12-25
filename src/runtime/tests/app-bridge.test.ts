@@ -381,3 +381,16 @@ test('a search reaches the hub with the owner key only for a signed-in page of t
   assert.equal((await call(h.port, 'GET', '/api/search?q=walnut', { cookie })).status, 200)
   assert.deepEqual(h.hub.asked.filter(q => q.type === 'search'), [{ type: 'search', query: 'walnut', ownerKey: KEY }])
 })
+
+test('permissions are listed and removed only for a signed-in page, with the owner key and an id', async t => {
+  const h = await setup(t, q => ({ type: q.type, rows: [], text: 'removed' }))
+  const host = `127.0.0.1:${h.port}`, post = (cookie: string | undefined, body: object) => call(h.port, 'POST', '/api/act/permission-remove', { ...cookie && { cookie }, origin: `http://${host}`, 'content-type': 'application/json' }, Buffer.from(JSON.stringify(body)))
+  assert.equal((await call(h.port, 'GET', '/api/permissions')).status, 401)
+  assert.equal((await post(undefined, { id: 'trust:T1' })).status, 401)
+  const cookie = await h.signIn()
+  assert.equal((await post(cookie, { id: 7 })).status, 400)
+  assert.equal(h.hub.asked.length, 0)
+  assert.equal((await call(h.port, 'GET', '/api/permissions', { cookie })).status, 200)
+  assert.equal((await post(cookie, { id: 'trust:T1' })).status, 200)
+  assert.deepEqual(h.hub.asked.map(q => [q.type, q.id, q.ownerKey]), [['permissions', undefined, KEY], ['permission-remove', 'trust:T1', KEY]])
+})

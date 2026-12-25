@@ -259,6 +259,7 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | `picture-size.ts` | The width and height of a PNG, GIF, JPEG or WebP, read from its first bytes. |
 | `preview.ts` | How an approval shows the call it asks about. |
 | `chat.ts` | One session's transcript as a chat for the app: what was asked, Kage's notes and replies, and each tool step with its full input and its result, every text masked. `maskSecrets` hides known secret values and token shapes. |
+| `permissions.ts` | Each standing permission in plain words, from the places that keep one. |
 | `message-search.ts` | What a search of chats matches: the words of a query and the line shown around the first one. |
 | `transcript.ts` | Turning a Claude Code transcript line into a line a person can follow. `src/runtime/transcript-tail.ts` reads the new lines from disk. |
 | `telemetry.ts` | What an event row may tell the world (ADR 0019): fixed words and numbers per kind, the crash fingerprint, the OTLP body, whether telemetry is on, and the session env that never sends content. |
@@ -345,6 +346,7 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | `owner-key.ts` | The owner key (`owner.key` in the config folder, mode 600): the hub makes it once, the `kage` commands send it, and no session may read it. Each tmux pane's link token is made from it and its thread key, and so are the read token an owner thread's session gets and the app token `kage app` sends to the bridge. Node modules only, because `src/cli/home.ts` imports it. |
 | `terminal-secret.ts` | The hidden token prompt at a terminal: a dot per character and the length while typing, the kind and length once taken, and a retry on the wrong token. Piped input is read whole. |
 | `schedule-list.ts` | Reads active and paused schedules and their missing tools for the socket and `kage schedule list`. |
+| `permissions.ts` | Lists what the owner allowed for good and removes it where it is enforced. A grant from a settings file is listed only. |
 | `chat-page.ts` | One page of a session's chat from a byte cursor, the newest 1 MB at most, with the owner key, the tokens made from it and every saved secret masked. The hub's `chat` question answers with it, and its `cards` question lists the open approval cards with the same masking. |
 | `message-search.ts` | Search of every saved chat and the sessions before it, newest first, on masked text, within a time budget. Owner key only. |
 | `file-facts.ts` | The size of each saved file a chat page shows, and a picture's width and height, so the app can make room before it loads. A ref that leaves the files folder gets nothing. |

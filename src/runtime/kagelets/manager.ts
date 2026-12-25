@@ -10,7 +10,7 @@ import { archiveKagelet, folderFree, hasKagelet, jobPath, pauseKagelet, readKage
 
 const READ_COMMANDS = 'db-read-commands'
 const OLD_READ_COMMAND = 'db-read-command'
-const STANDING = 'standing-approvals'
+export const STANDING = 'standing-approvals'
 const commands = (store: Pick<Store, 'load'>) => (store.load(READ_COMMANDS) ?? {}) as Record<string, string>
 export const readCommand = (envCommand: string | undefined, store: Pick<Store, 'load'>, kagelet: string) =>
   commands(store)[kagelet] || envCommand || (store.load(OLD_READ_COMMAND) as string | undefined)
