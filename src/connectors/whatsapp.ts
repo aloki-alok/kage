@@ -160,19 +160,19 @@ async function readMissed(ch: Chats) {
 
 async function api(ch: Chats, path: string, init?: RequestInit) {
   const r = await fetch(ch.url + path, { signal: AbortSignal.timeout(API_MS), ...init, headers: { 'X-Api-Key': ch.o.waha.WAHA_API_KEY!, 'Content-Type': 'application/json' } })
-  if (!r.ok) throw new Error(`WAHA ${path} ${r.status}`)
+  if (!r.ok) throw new Error(`WAHA ${path.replace(/\/chats\/(?!all\/)[^/]+/, '/chats/<chat>')} ${r.status}`)
   return r.json() as Promise<any>
 }
 
 async function history(ch: Chats, chat: string): Promise<WaLine[]> {
-  return historyLines(await api(ch, `/api/default/chats/${encodeURIComponent(chat)}/messages?limit=50&downloadMedia=false`).catch(() => []) as WahaRow[])
+  return historyLines(await api(ch, `/api/default/chats/${encodeURIComponent(chat)}/messages?limit=50&downloadMedia=false`) as WahaRow[])
 }
 
 async function send(ch: Chats, chat: string, text: string, standIn?: { hist: WaLine[]; stillAsked: () => boolean }) {
   const { o } = ch
   if (standIn && !standIn.stillAsked()) return 'dropped'
   const brief = ch.armed.get(chat)?.brief ?? ''
-  const { system, prompt } = guardPrompt(brief, standIn?.hist ?? await history(ch, chat), text, o.owner)
+  const { system, prompt } = guardPrompt(brief, standIn?.hist ?? await history(ch, chat).catch(() => []), text, o.owner)
   const verdict = findSecret(text) ? { send: false, reason: 'looks like a key or secret' } : guardVerdict(await claudeOnce({ model: ch.model, system, prompt, cwd: ch.room, tools: '' }))
   if (standIn && !standIn.stillAsked()) return 'dropped'
   if (!verdict.send) {
@@ -236,8 +236,9 @@ async function onEvent(ch: Chats, p: WahaPayload, replayed: boolean, source?: st
   if (!replayed && action.arm) armed.set(action.chat, { until: Date.now() + ARM_MS, replies: 0, brief: action.text })
   if (o.hearsTaskEnds) ch.turns.started(action.chat, source ?? '')
   const place = `WhatsApp chat ${logRef(action.chat)}`
+  const hist = await history(ch, action.chat).catch(e => { log('whatsapp chat could not be read in', logRef(action.chat), e); return undefined })
   const sent = caughtUp ? `(Sent at ${new Date(waSentAt(p, Date.now())).toISOString()}, while Kage was not connected. Check it still applies before you change anything.)\n` : ''
-  o.onTask({ chat: action.chat, place, content: sent + waTaskContent(withMedia(action.text, m.media), place, action.chat, await history(ch, action.chat), o.name, o.owner), said: whatsappSaid(m.text, o.name), ...(source && { source }) })
+  o.onTask({ chat: action.chat, place, content: sent + waTaskContent(withMedia(action.text, m.media), place, action.chat, hist, o.name, o.owner), said: whatsappSaid(m.text, o.name), ...(source && { source }) })
 }
 
 export async function wahaSelf(url: string, key: string): Promise<string | undefined> {

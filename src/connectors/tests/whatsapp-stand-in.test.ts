@@ -125,3 +125,23 @@ test('a new tag while the stand-in reply is in the guard drops that reply, and t
   await until(() => c.sent.length > 0, 'the stand-in answered')
   assert.deepEqual(c.sent, ['stand-in here'])
 })
+
+test('a chat that cannot be read gets no stand-in message', async () => {
+  const c = chat()
+  await c.armed()
+  c.world.historyFails = true
+  await c.friendSays('so, friday?')
+  await pause()
+  assert.deepEqual(c.sent, [])
+})
+
+test('a task for a chat that cannot be read says so, in place of an empty chat', async t => {
+  const c = chat(), lines: string[] = []
+  t.mock.method(console, 'error', (...a: unknown[]) => { lines.push(a.map(String).join(' ')) })
+  c.world.historyFails = true
+  await c.ownerSays('@kage sum this up')
+  assert.match(c.tasks[0]!.content, /could not read this chat/)
+  assert.doesNotMatch(c.tasks[0]!.content, /Chat so far/)
+  assert.ok(lines.some(l => /whatsapp chat could not be read/.test(l)))
+  assert.doesNotMatch(lines.join('\n'), /15550000002/)
+})
