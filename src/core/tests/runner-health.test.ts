@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { afterRun, causeOfError, type RunnerHealth } from '../runner-health.ts'
+import { afterRun, causeOfError, runnerLine, runnerRecord, type RunnerHealth } from '../runner-health.ts'
 
 const at = Date.parse('2026-12-09T08:00:00Z'), MIN = 60_000
 const unchecked: RunnerHealth = { state: 'unchecked' }
@@ -47,4 +47,22 @@ test('a long or multi-line detail is cut to one short line', () => {
   assert.ok(h.state === 'failing')
   assert.ok(!h.detail?.includes('\n'))
   assert.ok((h.detail?.length ?? 0) <= 200)
+})
+
+test('a refused saved token names the token, because signing in again does not replace it', () => {
+  assert.equal(causeOfError('authentication_failed', true), 'token-refused')
+  assert.equal(causeOfError('billing_error', true), 'account')
+  const seen = runnerRecord('sdk', () => true)
+  seen.see({ kind: 'refused', at, code: 'authentication_failed' })
+  const now = seen.now()
+  assert.ok(now.state === 'failing')
+  assert.match(now.fix, /claude setup-token, then kage login/)
+  assert.doesNotMatch(now.fix, /\/login/)
+})
+
+test('the doctor fails while Claude refuses the last task, and says nothing about one that crashed or worked', () => {
+  const refused = (code: string) => runnerLine(afterRun(unchecked, { kind: 'refused', at, code }))
+  for (const code of ['authentication_failed', 'billing_error', 'model_not_found']) assert.equal(refused(code)?.kind, 'fail', code)
+  assert.match(refused('authentication_failed')!.text, /signed out.*clears after the next task that works/)
+  for (const h of [unchecked, { state: 'ready', at } as const, afterRun(unchecked, { kind: 'crashed', at, detail: 'exit 1' })]) assert.equal(runnerLine(h), undefined)
 })

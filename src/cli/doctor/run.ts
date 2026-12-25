@@ -17,12 +17,13 @@ import { tunnel } from './tunnel.ts'
 import { connect } from './connect.ts'
 import { runners } from './runners.ts'
 import { claudeLogin } from './claude-login.ts'
+import { runner } from './runner.ts'
 import { disk } from './disk.ts'
 
 const skip = process.argv.find(a => a.startsWith('--skip='))?.slice(7).split(',') ?? []
 const check = async () => {
   const lines: Line[] = []
-  for (const [group, run] of Object.entries({ setup, session, claudeLogin, service, hubKey, slack, update, connect, browser, whatsapp, tunnel, path, scopes, runners, leftovers, disk }).filter(([g]) => !skip.includes(g))) {
+  for (const [group, run] of Object.entries({ setup, session, claudeLogin, runner, service, hubKey, slack, update, connect, browser, whatsapp, tunnel, path, scopes, runners, leftovers, disk }).filter(([g]) => !skip.includes(g))) {
     try { lines.push(...await run()) } catch (e) { lines.push({ kind: 'fail', text: `${group}: the check did not run (${(e as Error).message})`, app: { say: 'One part could not be checked. Try the check again.', fix: { run: 'check' } } }) }
   }
   return lines
