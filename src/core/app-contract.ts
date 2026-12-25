@@ -42,7 +42,7 @@ export type FileFacts = { size: number; width?: number; height?: number }
 export const UPLOAD_MOST_BYTES = 25 * 1024 * 1024
 export type ThreadLine = { who: string; text: string }
 
-export type MessageHit = { key: string; session: string; at: number; from: 'you' | 'kage'; text: string }
+export type MessageHit = { id?: string; key: string; session: string; at: number; from: 'you' | 'kage'; who?: string; text: string }
 export type MessageFound = { hits: MessageHit[]; more: boolean; partial?: true }
 export const SEARCH_LEAST = 2
 const SEARCH_MOST = 200

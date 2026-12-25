@@ -17,11 +17,12 @@ const SAVED_MOST = UPLOAD_MOST_BYTES
 
 const askHub = throughRestart()
 
-async function ask(json: Json, res: ServerResponse, sock: string, question: { type: AppQuestion | AppAction | 'chat' | 'search' | 'permissions' | 'cards' | 'notes' | 'kageletInfo' | 'people' | 'settings' | 'oauth'; via?: 'app'; key?: string; query?: string; after?: number; before?: number; name?: string; redirect?: string } & OAuthReply & ({ readToken: string } | { ownerKey: string })) {
+async function ask(json: Json, res: ServerResponse, sock: string, question: { type: AppQuestion | AppAction | 'chat' | 'search' | 'permissions' | 'cards' | 'notes' | 'kageletInfo' | 'people' | 'settings' | 'oauth'; via?: 'app'; key?: string; query?: string; after?: number; before?: number; name?: string; redirect?: string } & OAuthReply & ({ readToken: string } | { ownerKey: string }), gone?: AbortSignal) {
   try {
-    const answer = await askHub<{ refused?: string }>(sock, question)
+    const answer = await askHub<{ refused?: string }>(sock, question, gone)
     json(res, answer.refused ? 403 : 200, answer)
   } catch (e) {
+    if (gone?.aborted) return json(res, 200, { hits: [], more: false, partial: true })
     if (!HUB_GONE.has((e as Error).message)) throw e
     json(res, 503, { error: 'Kage is not running' })
   }
@@ -111,11 +112,19 @@ function asOwner({ json, sock, ownerKey, redirect, files, limits }: Answering, f
     if (site !== undefined && site !== 'same-origin') return front.deny(req, res, 403, 'only the app itself may read this'), true
     return false
   }
+  const searches = new Map<string, AbortController>()
+  async function search(req: IncomingMessage, res: ServerResponse, query: string) {
+    const app = req.headers.cookie ?? '', mine = new AbortController()
+    searches.get(app)?.abort()
+    searches.set(app, mine)
+    res.on('close', () => mine.abort())
+    try { await ask(json, res, sock, { type: 'search', query, ownerKey }, mine.signal) } finally { if (searches.get(app) === mine) searches.delete(app) }
+  }
   function read(req: IncomingMessage, res: ServerResponse, route: Extract<AppRoute, { kind: 'chat' | 'search' | 'permissions' | 'cards' | 'notes' | 'kagelet' | 'people' | 'settings' }>) {
     if (refusal(req, res)) return
     if (route.kind === 'kagelet') return ask(json, res, sock, { type: 'kageletInfo', name: route.name, ownerKey })
     if (route.kind === 'permissions') return ask(json, res, sock, { type: 'permissions', ownerKey })
-    if (route.kind === 'search') return ask(json, res, sock, { type: 'search', query: route.query, ownerKey })
+    if (route.kind === 'search') return search(req, res, route.query)
     if (route.kind !== 'chat') return ask(json, res, sock, { type: route.kind, ownerKey })
     return ask(json, res, sock, { type: 'chat', key: route.key, ...route.at, ownerKey })
   }
