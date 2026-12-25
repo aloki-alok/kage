@@ -84,6 +84,7 @@ test("the owner's yes with a code in their own chat answers a card, but never on
 
 test('a reply that carries a secret is held for the owner and never reaches WAHA', async () => {
   const s = wa()
+  await s.w.replay('wa:m4', msg({ body: '@kage send him the key' }))
   await s.w.send(`wa:${FRIEND}`, 'the key is AKIAABCDEFGHIJKLMNOP')
   assert.equal(s.told.length, 1)
   assert.match(s.told[0]!, /looks like a key or secret/)
@@ -100,6 +101,7 @@ test('a slow send gets a minute, because a send given up too soon goes out and i
   mock.method(AbortSignal, 'timeout', (ms: number) => { const signal = real(ms); limits.set(signal, ms); return signal })
   const sent: (number | undefined)[] = [], fake = globalThis.fetch
   mock.method(globalThis, 'fetch', async (url: string, init?: RequestInit) => { if (String(url).endsWith('/api/sendText')) sent.push(limits.get(init?.signal)); return fake(url, init) })
+  await s.w.replay('wa:m5', msg({ body: '@kage say friday' }))
   await s.w.send(`wa:${FRIEND}`, 'see you on friday')
   await wahaToOwner('http://waha.test.invalid', 'k', 'Kage', 'kage')('the job is done')
   assert.deepEqual(sent, [60_000, 60_000])

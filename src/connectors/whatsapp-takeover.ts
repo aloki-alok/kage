@@ -6,7 +6,9 @@ import type { Saved } from '../runtime/store.ts'
 export const HANDED_OVER = 'whatsapp-handed-over'
 type Marks = Record<string, { where: string; until: number }>
 type Ask = { ask: string; source: string; running: boolean; mayHandOver: boolean }
-type Tag = { source: string; written: number }
+type Tag = { source: string; written: number; delivered?: true; over?: true }
+const TAGS_KEPT = 50
+export const UNSURE = -1
 type Options = { saved: Saved; tell: (text: string) => Promise<boolean>; where: (chat: string) => string }
 
 const SAYS_STOP = /\bstop\b/i
@@ -24,12 +26,15 @@ export function ownerWords() {
       return written(chat)
     },
     tagBegan(chat: string, tag: Tag) {
-      if (!tagsOf(chat).some(t => t.source === tag.source)) tags.set(chat, [...tagsOf(chat), tag])
+      if (!tagsOf(chat).some(t => t.source === tag.source)) tags.set(chat, [...tagsOf(chat), tag].slice(-TAGS_KEPT))
     },
-    tagOver: (chat: string, source: string) => void tags.set(chat, tagsOf(chat).filter(t => t.source !== source)),
-    writtenAtTag(chat: string, read: string[]) {
-      if (!read.length) return tagsOf(chat)[0]?.written ?? written(chat)
-      return Math.max(0, ...tagsOf(chat).filter(t => read.includes(t.source)).map(t => t.written))
+    tagIs(chat: string, source: string, now: 'delivered' | 'over') {
+      for (const t of tagsOf(chat)) if (t.source === source) t[now] = true
+    },
+    writtenAtTag(chat: string, read?: string[]) {
+      if (!read) return tagsOf(chat).findLast(t => t.delivered)?.written ?? UNSURE
+      if (!read.length) return tagsOf(chat).findLast(t => t.over)?.written ?? UNSURE
+      return Math.max(UNSURE, ...tagsOf(chat).filter(t => read.includes(t.source)).map(t => t.written))
     },
   }
 }

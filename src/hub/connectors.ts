@@ -72,7 +72,7 @@ export function startConnectors(o: Options) {
 
   const replies = {
     voice: (key: string, text: string) => { if (!meeting?.say(key, text) && voice?.reply(key, text) === false) void o.say(ownerLines.callOver(text)) },
-    wa: (key: string, text: string, read: Task[] = []) => void whatsapp?.send(key, text, read.flatMap(t => t.source?.startsWith('wa:') ? [t.source] : [])).catch(e => {
+    wa: (key: string, text: string, read?: Task[]) => void whatsapp?.send(key, text, read?.flatMap(t => t.source?.startsWith('wa:') ? [t.source] : [])).catch(e => {
       log('whatsapp send failed in', logRef(key), e)
       void o.say(ownerLines.whatsappSendFailed(whatsapp?.chatWords(key.slice('wa:'.length)) ?? placeOf(key), e))
     }),

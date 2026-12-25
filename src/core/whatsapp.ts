@@ -119,6 +119,8 @@ export const withoutFooter = (text: string) => text.replace(/\n\n_🥷 [^\n]*_$/
 
 type Media = { seconds?: number; caption?: string; PTT?: boolean; fileName?: string; title?: string } | undefined
 export type WahaRow = { fromMe?: boolean; body?: string; timestamp?: number; _data?: { Message?: Record<string, Media> } }
+export const ownerWroteAfter = (rows: WahaPayload[], tag: WahaPayload) =>
+  rows.some(r => r.id !== tag.id && r.fromMe && r.source !== 'api' && (r.timestamp ?? 0) >= (tag.timestamp ?? 0))
 const length = (m: NonNullable<Media>, s = Math.round(m.seconds ?? 0)) => s ? `, ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : ''
 function mediaMark(m: Record<string, Media>): string | undefined {
   if (m.audioMessage) return `${m.audioMessage.PTT ? 'voice note' : 'audio'}${length(m.audioMessage)}`

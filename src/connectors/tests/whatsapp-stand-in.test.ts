@@ -492,6 +492,71 @@ test('a reply for a tag from before a restart is held when the owner wrote there
   assert.deepEqual([c.sent, c.told.length], [[], 1])
 })
 
+test('after a restart, a reply for a tag this run never heard is held, and a new tag gets its answer', async () => {
+  const c = chat()
+  await c.w.send(`wa:${FRIEND}`, 'friday works', ['wa:from-before'])
+  assert.deepEqual(c.sent, [])
+  assert.match(c.told[0]!, /Held .*may have written there.*[^]*friday works/)
+  await c.w.send(`wa:${FRIEND}`, 'friday works', [])
+  assert.deepEqual([c.sent, c.told.length], [[], 2])
+  await c.ownerSays('@kage tell him saturday works')
+  await c.w.send(`wa:${FRIEND}`, 'saturday works', ['wa:from-before', c.tasks[0]!.source!])
+  assert.deepEqual([c.sent, c.told.length], [['saturday works'], 2])
+})
+
+test('a tag that first runs after a restart is answered only when the chat shows no later words of the owner', async () => {
+  const at = Math.floor(Date.now() / 1000) - 60, p = { id: 'r1', from: FRIEND, fromMe: true, body: '@kage tell him friday works', timestamp: at }
+  const later = { id: 'r2', fromMe: true, source: 'app', body: 'never mind', timestamp: at + 5 }
+  const chats: [string, object[] | undefined, boolean][] = [
+    ['own words after it', [later, p], false], ['own words before it', [p, { ...later, timestamp: at - 5 }], true],
+    ['words Kage sent', [{ ...later, source: 'api' }, p], true], ['words of the friend', [{ ...later, fromMe: false }, p], true], ['a chat that cannot be read', undefined, false],
+  ]
+  for (const missed of [true, false]) for (const [what, rows, goesOut] of chats) {
+    const c = chat()
+    c.world.rows = rows
+    c.world.historyFails = !rows
+    if (missed) {
+      c.store.set('whatsapp-heard-up-to', Date.now() - 120_000)
+      c.world.missed = [p]
+      await c.w.catchUp()
+    } else await c.w.replay('wa:r1', JSON.stringify(p))
+    await c.w.send(`wa:${FRIEND}`, 'friday works', ['wa:r1'])
+    assert.deepEqual([c.sent, c.told.length], goesOut ? [['friday works'], 0] : [[], 1], `${what}, missed: ${missed}`)
+  }
+})
+
+test('a session that cannot say which tags it read counts from the newest tag it was given', async () => {
+  const c = chat()
+  await c.w.send(`wa:${FRIEND}`, 'friday works')
+  assert.deepEqual([c.sent, c.told.length], [[], 1])
+  await c.ownerSays('@kage tell him friday works')
+  await c.ownerSays('@kage and that I bring the car')
+  await c.w.send(`wa:${FRIEND}`, 'friday works')
+  assert.deepEqual([c.sent, c.told.length], [['friday works'], 1])
+  let read = () => {}
+  c.world.reading = () => new Promise(done => { read = done })
+  await c.ownerSays('@kage stop, do not send that')
+  await c.w.send(`wa:${FRIEND}`, 'I bring the car', undefined)
+  assert.deepEqual([c.sent.length, c.told.length], [1, 2])
+  c.world.reading = undefined
+  read()
+  await until(() => c.tasks.length === 3, 'the session was given the tag')
+  await c.ownerSays('never mind')
+  await c.w.send(`wa:${FRIEND}`, 'ok')
+  assert.deepEqual([c.sent.length, c.told.length], [1, 3])
+})
+
+test('the result of work a tag started goes out after its turn is over, unless the owner wrote there since', async () => {
+  const c = chat()
+  await c.ownerSays('@kage ask the helper and tell him')
+  c.endTask()
+  await c.w.send(`wa:${FRIEND}`, 'friday works', [])
+  assert.deepEqual([c.sent, c.told], [['friday works'], []])
+  await c.ownerSays('never mind, I told him')
+  await c.w.send(`wa:${FRIEND}`, 'friday works', [])
+  assert.deepEqual([c.sent.length, c.told.length], [1, 1])
+})
+
 test('a restart ends a hand-over, and the owner is told once, by the name of the chat', async () => {
   const c = chat()
   c.world.name = 'Sam Lee'

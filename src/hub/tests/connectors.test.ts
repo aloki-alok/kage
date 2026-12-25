@@ -130,7 +130,7 @@ test('a WhatsApp session can take its own chat over, only while the hub hears no
   assert.match(told.at(-1)!, /I stopped answering in .*did not finish/)
   assert.equal(desk.stop().isError, true)
   const fourth = await tag('@kage tell him friday works'), fifth = await tag('@kage and that I bring the car')
-  const reasonFor = async (read: Task[]) => {
+  const reasonFor = async (read?: Task[]) => {
     const before = told.length
     c.replies.wa(`wa:${FRIEND}`, `the key is ${'AKIA' + 'IOSFODNN7EXAMPLE'}`, read)
     for (let i = 0; told.length === before && i < 100; i++) await new Promise(r => setTimeout(r, 10))
@@ -138,4 +138,6 @@ test('a WhatsApp session can take its own chat over, only while the hub hears no
   }
   assert.match(await reasonFor([fourth]), /Held .*you wrote there/)
   assert.match(await reasonFor([fourth, fifth]), /Held .*key or secret/)
+  assert.match(await reasonFor(undefined), /Held .*key or secret/)
+  assert.match(await reasonFor([]), /Held .*you wrote there/)
 })

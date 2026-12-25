@@ -7,9 +7,9 @@ import { wahaHandler } from './whatsapp-webhook.ts'
 import type { Inbox, Saved } from '../runtime/store.ts'
 import { findSecret, guardVerdict } from '../core/outbound.ts'
 import type { Job } from '../runtime/jobs.ts'
-import { ARM_MS, MAX_REDRAWS, MAX_STAND_IN_REPLIES, bridgeAlert, decideWhatsApp, fromWaha, guardPrompt, historyLines, mayWriteIn, oneToOne, standInPrompt, waChatWords, waOutgoing, waTaskContent, whatsappSaid, type BridgeSeen, type WahaPayload, type WahaRow, type WaLine, ownerAnswer, waSentAt, waTooOld, withMedia } from '../core/whatsapp.ts'
+import { ARM_MS, MAX_REDRAWS, MAX_STAND_IN_REPLIES, bridgeAlert, decideWhatsApp, fromWaha, guardPrompt, historyLines, mayWriteIn, oneToOne, ownerWroteAfter, standInPrompt, waChatWords, waOutgoing, waTaskContent, whatsappSaid, type BridgeSeen, type WahaPayload, type WahaRow, type WaLine, ownerAnswer, waSentAt, waTooOld, withMedia } from '../core/whatsapp.ts'
 import { API_MS, SEND_MS } from './whatsapp-owner.ts'
-import { HANDED_OVER, handOvers, ownerWords, tellRestarted } from './whatsapp-takeover.ts'
+import { HANDED_OVER, UNSURE, handOvers, ownerWords, tellRestarted } from './whatsapp-takeover.ts'
 import { chatTurns } from '../core/whatsapp-turns.ts'
 import { ownerLines, ownerNotice } from '../core/messages.ts'
 import { oneLine } from '../core/text.ts'
@@ -48,10 +48,10 @@ export function startWhatsApp(o: Options) {
   const hook = listen(wahaHandler(HMAC, o.inbox, (p, source) => run(ch, p, source)), PORT, HOST)
   void hook.listening.then(() => log(`whatsapp on: listening on ${HOST}:${PORT}`), e => log('whatsapp could not listen', e))
   return {
-    send: (key: string, text: string, read: string[] = []) => sendForTask(ch, key.slice('wa:'.length), text, read),
+    send: (key: string, text: string, read?: string[]) => sendForTask(ch, key.slice('wa:'.length), text, read),
     chatWords: (chat: string) => chatWords(ch, chat),
     takeOver: ch.hand.takeOver, stopAnswering: ch.hand.stop,
-    taskOver(chat: string, source: string, well: boolean) { ch.words.tagOver(chat, source); ch.hand.taskOver(chat, source, well); ch.turns.over(chat, source) },
+    taskOver(chat: string, source: string, well: boolean) { ch.words.tagIs(chat, source, 'over'); ch.hand.taskOver(chat, source, well); ch.turns.over(chat, source) },
     replay: async (source: string, payload: string) => run(ch, JSON.parse(payload) as WahaPayload, source, true),
     catchUp: () => catchUp(ch),
     close: hook.close,
@@ -137,9 +137,8 @@ async function api(ch: Chats, path: string, init?: RequestInit) {
   return r.json() as Promise<any>
 }
 
-async function history(ch: Chats, chat: string): Promise<WaLine[]> {
-  return historyLines(await api(ch, `/api/default/chats/${encodeURIComponent(chat)}/messages?limit=50&downloadMedia=false`) as WahaRow[])
-}
+const chatRows = (ch: Chats, chat: string) => api(ch, `/api/default/chats/${encodeURIComponent(chat)}/messages?limit=50&downloadMedia=false`) as Promise<(WahaPayload & WahaRow)[]>
+const history = async (ch: Chats, chat: string) => historyLines(await chatRows(ch, chat))
 
 function answer(ch: Chats, chat: string, askedMeanwhile: boolean) {
   if (ch.hand.live(chat)) void standIn(ch, chat)
@@ -177,11 +176,11 @@ async function send(ch: Chats, chat: string, text: string, stillAsked: () => boo
   return 'sent'
 }
 
-async function sendForTask(ch: Chats, chat: string, text: string, read: string[]) {
+async function sendForTask(ch: Chats, chat: string, text: string, read?: string[]) {
   const done = ch.turns.sending(chat), written = ch.words.writtenAtTag(chat, read)
   let result
   try { result = await send(ch, chat, text, () => ch.words.written(chat) === written) } finally { done(result === 'sent') }
-  if (result === 'dropped') hold(ch, chat, 'you wrote there after you asked for it', text)
+  if (result === 'dropped') hold(ch, chat, `you ${written === UNSURE ? 'may have written' : 'wrote'} there after you asked for it`, text)
 }
 
 async function standIn(ch: Chats, chat: string) {
@@ -244,14 +243,17 @@ async function onEvent(ch: Chats, p: WahaPayload, replayed: boolean, source?: st
   if (action.kind === 'disarm') { hand.endAtLimit(action.chat); return }
   if (late) { if (action.kind === 'owner-task') keepForNotice(ch, [p]); return }
   if (action.kind === 'stand-in') { void standIn(ch, action.chat); return }
-  ch.words.tagBegan(action.chat, { source: source ?? '', written })
+  const tag = { source: source ?? '', written }
+  if (!replayed) ch.words.tagBegan(action.chat, tag)
   if (action.oneToOne) hand.tagged(action.chat, action.text, source ?? '', !replayed)
   ch.turns.started(action.chat, source ?? '')
   void noteTagged(ch, action.chat, action.text)
   const place = `WhatsApp chat ${logRef(action.chat)}`
-  const hist = await history(ch, action.chat).catch(e => { log('whatsapp chat could not be read in', logRef(action.chat), e); return undefined })
+  const rows = await chatRows(ch, action.chat).catch(e => { log('whatsapp chat could not be read in', logRef(action.chat), e); return undefined })
+  ch.words.tagBegan(action.chat, !rows || ownerWroteAfter(rows, p) ? { ...tag, written: UNSURE } : tag)
   const sent = caughtUp ? `(Sent at ${new Date(waSentAt(p, Date.now())).toISOString()}, while Kage was not connected. Check it still applies before you change anything.)\n` : ''
-  o.onTask({ chat: action.chat, place, content: sent + waTaskContent(withMedia(action.text, m.media), place, action.chat, hist, o.name, o.owner), said: whatsappSaid(m.text, o.name), ...(source && { source }) })
+  o.onTask({ chat: action.chat, place, content: sent + waTaskContent(withMedia(action.text, m.media), place, action.chat, rows && historyLines(rows), o.name, o.owner), said: whatsappSaid(m.text, o.name), ...(source && { source }) })
+  ch.words.tagIs(action.chat, tag.source, 'delivered')
 }
 
 export async function wahaSeen(url: string, key: string, ms = 5_000): Promise<BridgeSeen> {
