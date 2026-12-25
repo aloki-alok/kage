@@ -52,6 +52,7 @@ import type { TrustLine, TrustMode } from '../core/trust.ts'
 
 export type Result = { text: string; isError?: true }
 export type KageTool = { name: string; description: string; shape: z.ZodRawShape; run: (args: Record<string, unknown>) => Promise<Result> }
+type IssueTag = { state?: 'open' | 'asked' | undefined }
 export type SentForPeople = { foot: Signer; onlyOnOwnerAsk: boolean }
 export type ToolContext = {
   o: SessionOptions; Title: string; bot: WebClient; user: WebClient; s: z.ZodString
@@ -71,6 +72,7 @@ export type ToolContext = {
   ownerNow: (key: string) => boolean; ownerOnly: (a: Record<string, unknown>) => boolean; ownerActs: (a: Record<string, unknown>) => boolean; pingIn: (channel: string) => boolean
   name: string | undefined
   followed: FollowedPlace
+  issue: IssueTag
   unseenMention: (text: string, also?: readonly string[]) => string | undefined
 }
 
@@ -165,7 +167,7 @@ type Thread = {
   sentForPeople: Map<string, SentForPeople>; footers: Map<string, Signer>; scheduledRun: Map<string, boolean>
   dmThread: Map<string, string>; links: Map<string, string>; asked: Set<string>
   names: Record<string, string>; seenIds: Set<string>; heldOnce: Set<string>
-  followed: FollowedPlace; latest?: Task; job?: string; need?: string; jobThread: string; where: string
+  followed: FollowedPlace; issue: IssueTag; latest?: Task; job?: string; need?: string; jobThread: string; where: string
 }
 
 export function sessionTools(o: SessionOptions) {
@@ -174,7 +176,7 @@ export function sessionTools(o: SessionOptions) {
     filesOf: (channel: string, thread_ts: string) => `${o.dir}/files/${filesFolderName(channel, thread_ts)}`,
     taskChannels: new Set(), ownerTask: new Map(), unanswered: new Map(), askers: new Map(), agents: new Map(),
     sentForPeople: new Map(), footers: new Map(), scheduledRun: new Map(), dmThread: new Map(), links: new Map(), asked: new Set(),
-    names: {}, seenIds: new Set(), heldOnce: new Set(), followed: followedPlace(o.turn, () => o.turnSender?.()), jobThread: '', where: 'a thread',
+    names: {}, seenIds: new Set(), heldOnce: new Set(), followed: followedPlace(o.turn, () => o.turnSender?.()), issue: {}, jobThread: '', where: 'a thread',
   }
   const { Title, bot, user, taskChannels, ownerTask, unanswered, askers, agents, sentForPeople, dmThread, links, names, append, ledger, filesOf } = t
   const turnSender = () => o.turn ? (o.turn().length ? lowestSender(o.turn()) : undefined) : o.turnSender?.()
@@ -190,7 +192,7 @@ export function sessionTools(o: SessionOptions) {
   const c: ToolContext = {
     o, Title, bot, user, s: z.string(), taskChannels, ownerTask, unanswered, askers, agents, sentForPeople, dmThread, links,
     react: (channel, ts, name) => react(t, channel, ts, name), post: (...a) => post(t, ...a), change: async (a, ping) => await changeRefusal(c, a) ?? change(t, a, ping), nameMentions: text => nameMentions(t, text),
-    names, append, ledger, filesOf, ownerAsks, turnIsOwners, jobRun: () => t.job !== undefined || t.need !== undefined, job: () => t.job, need: () => t.need, ownerNow, ownerOnly, ownerActs, pingIn, followed: t.followed, name: o.kagelet, unseenMention: (text, also) => unseenMention(t, text, also),
+    names, append, ledger, filesOf, ownerAsks, turnIsOwners, jobRun: () => t.job !== undefined || t.need !== undefined, job: () => t.job, need: () => t.need, ownerNow, ownerOnly, ownerActs, pingIn, followed: t.followed, issue: t.issue, name: o.kagelet, unseenMention: (text, also) => unseenMention(t, text, also),
   }
   const ownerRead = (a: Record<string, unknown>) => ownerOnly(a) && !agents.get(`${a.channel}:${a.thread_ts}`)
   const reads = o.kagelet || o.dreaming ? [] : slackReadTools(user, ownerRead)
@@ -311,6 +313,7 @@ function onTask(t: Thread, m: Task) {
   for (const [, id] of m.content.matchAll(/\b([UW][A-Z0-9]+)\b/g)) seenIds.add(id!)
   t.latest = m
   t.followed.heard(m)
+  t.issue.state = m.source?.startsWith('github:') ? 'open' : t.issue.state === 'asked' && !m.scheduled ? 'asked' : undefined
   t.job = m.job
   t.need = m.need?.name
   t.jobThread = key

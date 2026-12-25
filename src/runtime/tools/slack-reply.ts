@@ -196,13 +196,20 @@ async function slackReply(c: ToolContext, a: ReplyArgs, key: string): Promise<Re
   if ('held' in posted) return { isError: true, text: posted.held }
   const { via, where: at } = posted
   markTask(c, key, a.mark)
-  if (!ask && !a.private && !c.followed.task() && (a.mark === undefined || a.mark === 'done')) c.o.send({ type: 'ghtag', text: a.text })
+  if (!a.private && !c.followed.task()) tellIssue(c, a, !!ask)
   if (ask && on === 'owner' && !alreadyWaiting(c, key, ask)) {
     const cells = ['open', key, c.links.get(key) ?? '', ask, ...typed ? [typed.kind, typed.reach, typed.who, verdict.would] : draft ? ['', '', '', ''] : [], ...draft ? [draft] : [], ...like ? [like] : []]
     c.append('waiting', withPull(withOptions(cells, offeredOptions(a)), a))
   }
   const unnamed = draft && a.draft_like && !like ? '. draft_like dropped: those are not words of a saved owner reply' : ''
   return { text: `sent via ${via} (${at}; pass these to edit_message or delete_message)${unnamed}` }
+}
+
+function tellIssue(c: ToolContext, a: ReplyArgs, asks: boolean) {
+  if (!c.issue.state || a.mark === 'ack') return
+  if (asks || a.mark === 'question') { c.issue.state = 'asked'; return }
+  c.issue.state = undefined
+  c.o.send({ type: 'ghtag', text: a.text })
 }
 
 function markTask(c: ToolContext, key: string, mark: ReplyArgs['mark']) {

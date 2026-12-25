@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { fixTask, fixVerdict, ownerTagOnly, redVerdict, stuckEvent, type FixSeen, type StuckPull } from '../github-fix.ts'
+import { githubText, fixTask, fixVerdict, ownerTagOnly, redVerdict, stuckEvent, type FixSeen, type StuckPull } from '../github-fix.ts'
 
 const base = { repository: { full_name: 'acme/app' }, installation: { id: 41 } }
 const suite = (o: Record<string, unknown> = {}) => ({ ...base, action: 'completed', check_suite: { conclusion: 'failure', head_sha: 'abc1234def', app: { slug: 'github-actions' }, pull_requests: [{ number: 7 }], ...o } })
@@ -131,4 +131,10 @@ test('a fix comment tags only the owner: any other tag GitHub would ping becomes
     ['```py\n@dataclass\nclass A: ...\n```\nthen @kim', '```py\n@dataclass\nclass A: ...\n```\nthen `@kim`'],
   ]
   for (const [text, want] of cases) assert.equal(ownerTagOnly(text, 'me'), want, text)
+})
+
+test('a Slack reply reads as GitHub text on an issue: links, bold and escaped signs, with code left alone', () => {
+  assert.equal(githubText('Fixed, see <https://x.test/run/1|the run>. *Done*, 3 &lt; 5.'), 'Fixed, see [the run](https://x.test/run/1). **Done**, 3 < 5.')
+  assert.equal(githubText('<https://x.test/a>\n* one\n* two\n**kept** 2*3*4'), 'https://x.test/a\n* one\n* two\n**kept** 2*3*4')
+  assert.equal(githubText('run `echo *a* <b|c>` now'), 'run `echo *a* <b|c>` now')
 })

@@ -64,6 +64,10 @@ export function redVerdict(head: Check[], base: { ref: string; required: string[
 
 const MENTION = /(^|[^\w`/])@([A-Za-z0-9][\w-]*(?:\/[\w.-]+)?)/g
 const CODE = /(```[\s\S]*?```|`[^`\n]*`)/
+export const githubText = (text: string) => text.split(CODE).map((part, i) => (i % 2 ? part
+  : part.replace(/<(https?:\/\/[^\s<>|]+)\|([^<>\n]+)>/g, '[$2]($1)').replace(/<(https?:\/\/[^\s<>|]+)>/g, '$1')
+    .replace(/(^|[\s(])\*([^\s*](?:[^*\n]*[^\s*])?)\*(?=$|[\s).,:;!?])/g, '$1**$2**')
+    .replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&'))).join('')
 export const ownerTagOnly = (text: string, login: string) => text.split(CODE).map((part, i) => (i % 2 ? part
   : part.replace(MENTION, (m, pre: string, name: string) => (name.toLowerCase() === login.toLowerCase() ? m : `${pre}\`@${name}\``)))).join('')
 

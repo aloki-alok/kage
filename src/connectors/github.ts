@@ -6,7 +6,7 @@ import { type appDeliveries, appInstallations, installationCall, type GithubCall
 import { approver } from './github-approve.ts'
 import { fixer, type FixStart } from './github-fix.ts'
 import { missedEvents } from './github-missed.ts'
-import { ownerTagOnly, type FixMode } from '../core/github-fix.ts'
+import { githubText, ownerTagOnly, type FixMode } from '../core/github-fix.ts'
 import { signedSha256 } from '../core/signature.ts'
 import { slackPlain } from '../core/outbound.ts'
 import { hourCap, listen, readBody } from './webhook.ts'
@@ -188,7 +188,7 @@ async function commentTaggedOn(o: Options, st: State, key: string, text: string)
   if (!tag) return
   delete st.tagged[key]
   o.saved.save('github-tagged', st.tagged)
-  await postComment(o, st, tag.chat, tag.installation, text)
+  await postComment(o, st, tag.chat, tag.installation, githubText(text))
 }
 
 function rememberTag(o: Options, st: State, key: string, e: Mention, chat: string) {
