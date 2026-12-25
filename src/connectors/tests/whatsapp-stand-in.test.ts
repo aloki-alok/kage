@@ -26,7 +26,7 @@ while [ -e "$KAGE_TEST_WORLD/stand-in-waits" ]; do sleep 0.02; done
 [ -e "$KAGE_TEST_WORLD/claude-empty" ] && exit 0
 echo "stand-in here"
 `, { mode: 0o755 })
-let port = 43000 + Math.floor(Math.random() * 2000), n = 0
+let port = 47000 + Math.floor(Math.random() * 2000), n = 0
 
 async function until(ok: () => boolean, what: string) {
   for (let i = 0; i < 250; i++) { if (ok()) return; await new Promise(r => setTimeout(r, 20)) }
