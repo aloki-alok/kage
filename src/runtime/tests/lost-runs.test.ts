@@ -54,3 +54,13 @@ test('a retry survives a restart, a removed job is dropped, and a one-time job s
   after.lost.tick(5 * MIN)
   assert.deepEqual(after.sent, ['C1:5.5 j1', 'C1:5.5 once1'])
 })
+
+test('a retry cut short by a restart does not count against a failure days later', () => {
+  const w = world()
+  w.lost.add('C1:5.5', [run('j1')], 0)
+  w.lost.tick(5 * MIN)
+  w.lost.add('C1:5.5', [run('j1')], 48 * HOUR)
+  assert.deepEqual(w.gone, [])
+  w.lost.tick(48 * HOUR + 5 * MIN)
+  assert.equal(w.sent.length, 2)
+})

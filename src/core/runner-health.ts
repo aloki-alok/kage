@@ -1,4 +1,4 @@
-import type { Line } from './doctor.ts'
+import type { AppWords, Line } from './doctor.ts'
 import { oneLine } from './text.ts'
 
 export const RUNNER_FIXES = {
@@ -44,13 +44,19 @@ export function afterRun(h: RunnerHealth, e: RunnerEvent, ownToken = false): Run
   return { state: 'failing', since: h.state === 'failing' ? h.since : e.at, at: e.at, cause, fix: RUNNER_FIXES[cause], ...(detail && { detail }) }
 }
 
-const REFUSALS: ReadonlySet<RunnerCause> = new Set(['signed-out', 'token-refused', 'account', 'model'])
+const REFUSED: Partial<Record<RunnerCause, AppWords>> = {
+  'signed-out': { say: 'Claude Code is signed out, so Kage cannot work.', fix: { run: 'claude-sign-in' } },
+  'token-refused': { say: "Claude refused Kage's own Claude token. Replace it in Settings, under Kage's Claude token." },
+  account: { say: 'Your Claude account needs attention, such as billing or verification. Fix it at claude.ai.' },
+  model: { say: 'Kage asked for a model this account cannot use. Pick another one in Settings, then Work.' },
+}
 const DOCTOR_FIXES: Partial<Record<RunnerCause, string>> = { model: 'Kage asked for a model this account cannot use. Pick another one with kage config.' }
 
 export function runnerLine(h: RunnerHealth): Line | undefined {
-  if (h.state !== 'failing' || !REFUSALS.has(h.cause)) return
+  const app = h.state === 'failing' ? REFUSED[h.cause] : undefined
+  if (h.state !== 'failing' || !app) return
   const text = `Claude refused the last task. ${DOCTOR_FIXES[h.cause] ?? h.fix.replace(/, then send the message again\./, '.')} This line clears after the next task that works`
-  return { kind: 'fail', text, app: { say: h.fix } }
+  return { kind: 'fail', text, app }
 }
 
 export function runnerRecord(via: 'sdk' | 'panes', ownToken: () => boolean = () => false) {

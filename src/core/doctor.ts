@@ -6,7 +6,7 @@ import { bridgeProblem, type BridgeSeen } from './whatsapp.ts'
 import type { SecretCommand } from './secret-commands.ts'
 import type { AppFix } from './app-contract.ts'
 
-type AppWords = { say: string; fix?: AppFix }
+export type AppWords = { say: string; fix?: AppFix }
 export type Line = { kind: 'ok' | 'fail' | 'note' | 'fixed'; text: string; fix?: string[][]; app?: AppWords }
 const ok = (text: string): Line => ({ kind: 'ok', text })
 const fail = (text: string, app?: AppWords, fix?: string[][]): Line => ({ kind: 'fail', text, ...fix && { fix }, ...app && { app } })

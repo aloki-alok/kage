@@ -20,10 +20,10 @@ function mailbox(o: { messages?: string[]; received?: number; s3Fails?: number; 
   const fetched: string[] = [], deleted: string[] = [], taken: string[] = [], sent: string[] = [], delivered: unknown[] = []
   const waiting = [...(o.messages ?? [])]
   let s3Fails = o.s3Fails ?? 0
-  mock.method(SQSClient.prototype, 'send', async (cmd: { constructor: { name: string }; input: { ReceiptHandle?: string } }) => {
+  mock.method(SQSClient.prototype, 'send', async (cmd: { constructor: { name: string }; input: { ReceiptHandle?: string; MessageSystemAttributeNames?: string[] } }) => {
     if (cmd.constructor.name === 'DeleteMessageCommand') { deleted.push(cmd.input.ReceiptHandle!); return {} }
     const next = waiting.shift()
-    return next === undefined ? parked : { Messages: [{ Body: next, ReceiptHandle: `r${deleted.length + 1}`, Attributes: { ApproximateReceiveCount: String(o.received ?? 1) } }] }
+    return next === undefined ? parked : { Messages: [{ Body: next, ReceiptHandle: `r${deleted.length + 1}`, ...cmd.input.MessageSystemAttributeNames?.includes('ApproximateReceiveCount') && { Attributes: { ApproximateReceiveCount: String(o.received ?? 1) } } }] }
   })
   mock.method(S3Client.prototype, 'send', async (cmd: { input: { Key: string } }) => { if (s3Fails-- > 0) throw new Error('S3 timed out'); fetched.push(cmd.input.Key); return { Body: { transformToByteArray: async () => Buffer.from(cmd.input.Key) } } })
   mock.method(SESv2Client.prototype, 'send', async (cmd: { input: { Content: { Raw: { Data: Uint8Array } } } }) => { sent.push(Buffer.from(cmd.input.Content.Raw.Data).toString('utf8')); return {} })

@@ -28,7 +28,7 @@ function setup(result: Delivery = 'sent', catchUp?: { hours: number; staggerSeco
   const project = mkdtempSync(join(tmpdir(), 'kage-job-'))
   const fresh = { every: 20, carry: 5, chars: 500, posted: '', lanes: true, failing: false }
   const clock = { t: 0 }
-  const hold = { on: false }
+  const hold = { on: false }, link = { offline: false }
   const timers: { at: number; fn: (now: number) => void }[] = []
   const s = scheduler({
     job: { end: k => ended.push(k), freshEvery: () => fresh.every, carryCount: () => fresh.carry, carryChars: () => fresh.chars, laneDefault: () => fresh.lanes, posted: () => fresh.posted, project, ...(catchUp && { catchUp: () => catchUp }) },
@@ -39,7 +39,7 @@ function setup(result: Delivery = 'sent', catchUp?: { hours: number; staggerSeco
     trusted: key => owner.has(key),
     shared: () => shared,
     now: () => clock.t,
-    held: () => hold.on,
+    held: () => hold.on, offline: () => link.offline,
     soon: (fn, ms) => { timers.push({ at: clock.t + ms, fn }) },
     ...(board && { board }),
   })
@@ -47,7 +47,7 @@ function setup(result: Delivery = 'sent', catchUp?: { hours: number; staggerSeco
     clock.t = to
     for (const x of timers.filter(x => x.at <= to)) { timers.splice(timers.indexOf(x), 1); x.fn(to) }
   }
-  return { shared, project, store, s, ended, hold, fresh, sent, failed, ran, busy, blocked, owner, breakAt: (k: string) => { breakOn = k }, advance }
+  return { shared, project, store, s, ended, hold, link, fresh, sent, failed, ran, busy, blocked, owner, breakAt: (k: string) => { breakOn = k }, advance }
 }
 const job = { id: 'j1', cron: '*/15 * * * *', prompt: 'check the queue', recurring: true }
 const at = (s: string) => new Date(s).getTime()
@@ -787,6 +787,18 @@ describe('runs missed while the hub was off (#486)', () => {
     t.s.tick(start + 20_000)
     t.s.tick(start + 40_000)
     assert.equal(begun(), 3)
+  })
+  test('a probe that fails while Slack is down is not counted against its job', async () => {
+    const t = setup()
+    t.link.offline = true
+    t.s.add('C1:5.5', { ...daily, id: 'p1', trigger: { kind: 'probe', probe: { command: 'exit 3', ignore: [], reads: [], writes: [], pins: {} } } }, at('2026-11-03T08:00:00'))
+    t.s.tick(at('2026-11-03T09:00:05'))
+    await t.s.settled()
+    assert.equal(t.store.jobState('p1').fails ?? 0, 0)
+    t.link.offline = false
+    t.s.tick(at('2026-11-04T09:00:05'))
+    await t.s.settled()
+    assert.equal(t.store.jobState('p1').fails, 1)
   })
   test('a run on time is not held back by a late one', () => {
     const t = setup('sent', { hours: 12, staggerSeconds: 15 })

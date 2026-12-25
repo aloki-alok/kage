@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { slackReached } from '../config.ts'
 import { slackSide } from '../slack-side.ts'
 import { openStore } from '../../runtime/store.ts'
 import { openLedgers } from '../../runtime/ledger.ts'
@@ -75,6 +76,14 @@ test('while Slack cannot be reached, Kage tries again at a short, steady pace an
   assert.equal(connected, 1, 'it signs in once, after Slack answers')
   assert.equal(waits.length, 200)
   assert.ok(Math.max(...waits) <= 5_000, `the longest wait was ${Math.max(...waits)} ms`)
+})
+
+test('any answer from Slack but a server fault means it can be reached', async t => {
+  let status = 200
+  t.mock.method(globalThis, 'fetch', async () => { if (!status) throw new TypeError('fetch failed'); return new Response('', { status }) })
+  const seen: boolean[] = []
+  for (status of [200, 429, 403, 503, 0]) seen.push(await slackReached())
+  assert.deepEqual(seen, [true, true, true, false, false])
 })
 
 test('adding Slack moves the main chat and its open questions to the real DM, once', async t => {

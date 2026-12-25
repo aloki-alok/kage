@@ -145,10 +145,10 @@ function turnModel({ spent }: Hub, live: Live, used: Record<string, { costUSD: n
 
 const runsAgain = (t: Task) => !!t.scheduled && !!t.job && !t.checkAt && !t.handoff && !t.need
 
-function tellFailed(o: Hub['o'], key: string, t: Turn, tasks: Task[]) {
-  const lost = t.offline && !t.acted && o.onLost ? tasks.filter(runsAgain) : []
+function tellFailed(o: Hub['o'], key: string, t: Turn, done: Task[], waited: Task[]) {
+  const lost = t.offline && !t.acted && o.onLost ? done.filter(runsAgain) : []
   if (lost.length) o.onLost!(key, lost)
-  tellCut(o, tasks.filter(x => !lost.includes(x)), 'failed', t.cause)
+  tellCut(o, [...done.filter(x => !lost.includes(x)), ...waited], 'failed', t.cause)
 }
 
 export function tellEnded(o: Hub['o'], tasks: Task[], unsaid?: string) { if (tasks.length) o.onEnded?.(tasks, unsaid) }
@@ -186,7 +186,7 @@ function onResult(h: Hub, live: Live, t: Turn, m: Extract<SDKMessage, { type: 'r
     if (done.length) o.onTurn?.(key, done, undefined, true)
     if (t.spoke) for (const x of done) t.answered.add(x)
     const over = endTurn(s.work, failed ? [] : done), unposted = !t.spoke && over.some(x => !t.answered.has(x))
-    if (failed) tellFailed(o, key, t, [...done, ...over])
+    if (failed) tellFailed(o, key, t, done, over)
     else tellEnded(o, over, m.subtype === 'success' && m.result?.trim() && unposted && !silentOnPurpose(m.result) ? key : undefined)
   }
   t.cause = t.spoke = t.offline = t.acted = undefined

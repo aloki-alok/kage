@@ -5,9 +5,10 @@ const MIN = 60_000
 const WAITS = [5 * MIN, 10 * MIN, 20 * MIN, 40 * MIN]
 const LONGEST_WAIT = 60 * MIN
 const GIVE_UP_AFTER = 12 * 60 * MIN
+const SAME_OUTAGE = 2 * 60 * MIN
 const SAVED = 'lost-runs'
 
-type Lost = { key: string; task: Task; since: number; tries: number; at?: number }
+type Lost = { key: string; task: Task; since: number; tries: number; at?: number; sent?: number }
 type Options = {
   store: Pick<Store, 'load' | 'save'>
   scheduled: (job: string) => boolean
@@ -23,7 +24,7 @@ export function lostRuns(o: Options) {
   return {
     add(key: string, tasks: Task[], now: number) {
       for (const task of tasks) {
-        const job = task.job!, before = all()[job]
+        const job = task.job!, last = all()[job], before = last && now - (last.sent ?? last.since) < SAME_OUTAGE ? last : undefined
         const since = before?.since ?? now, tries = before?.tries ?? 0
         if (now - since >= GIVE_UP_AFTER) { forget(job); o.gone(task); continue }
         save({ ...all(), [job]: { key, task, since, tries: tries + 1, at: now + (WAITS[tries] ?? LONGEST_WAIT) } })
@@ -36,7 +37,7 @@ export function lostRuns(o: Options) {
         if (run.at === undefined || now < run.at) continue
         if (!run.task.once && !o.scheduled(job)) { forget(job); continue }
         const { at: _, ...sent } = run
-        save({ ...all(), [job]: sent })
+        save({ ...all(), [job]: { ...sent, sent: now } })
         o.redeliver(run.key, run.task)
       }
     },
