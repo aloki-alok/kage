@@ -384,6 +384,7 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | `app-events.ts` | The app's live stream: while a page is open, it asks the hub each app question once a second with the read token, marks each as `watching`, and sends a page only the answers that changed, as server-sent events. |
 | `talk/index.ts` | A voice talk behind the app's bridge: opens the parts for one chat, streams each turn to the page as lines of JSON, and closes the voice 10 minutes after the last talk. |
 | `talk/line.ts` | One talk: your words in, spoken sentences out, one answer at a time. Only your own words can hand Kage a task. A result is spoken, and a task inside it is ignored. |
+| `talk/cut-turns.ts` | What to do with an answer that was cut off by words not meant for Kage: ask the request again in its own words, say the rest, or let it go once you say something new. |
 | `talk/newsbox.ts` | Holds each result until you have heard it, so one you talked over is told again. |
 | `talk/open.ts` | Opens an app or a web address on the Mac, and says so once it is in front. |
 | `talk/log.ts` | Writes each talk to a private file under `talk/log`, kept 30 days. Nothing leaves the computer. |

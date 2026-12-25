@@ -1,0 +1,40 @@
+import { askAgain, cutNote, sayTheRest, TASK_CUT_NOTE } from '../../core/talk.ts'
+
+type Kind = 'owner' | 'again' | 'news' | 'greeting'
+export type Turn = { kind: Kind; words?: string | undefined; asked: number; said: string[]; acted: boolean; bye: boolean; ended: boolean; failed: boolean; notes: string }
+
+const KEEP_MS = 30_000
+const mayStart = (t: Turn): t is Turn & { words: string } => t.words !== undefined && !t.ended && !t.acted
+
+export function cutTurns(now = Date.now) {
+  let last: Turn | undefined, cutOff: { turn: Turn; cut: string } | undefined, kept = ''
+
+  function wasCut(cut: string): typeof cutOff {
+    if (!last || last.failed || (cut === '' && last.ended && !last.bye)) return undefined
+    const newsToldAgain = last.kind === 'news' && cut === 'early'
+    return newsToldAgain ? undefined : { turn: last, cut }
+  }
+
+  return {
+    begin(kind: Kind, words?: string, asked = now()): Turn {
+      last = { kind, words, asked, said: [], acted: false, bye: false, ended: false, failed: false, notes: '' }
+      return last
+    },
+    heard(words: string, cut: string, taskNews: string): { prompt: string; notes: string } {
+      const notes = `${kept}${taskNews}`, before = last
+      kept = ''
+      cutOff = wasCut(cut)
+      return { notes, prompt: `${notes}${cutNote(cut, before?.said ?? [])}${before && !before.failed && mayStart(before) ? TASK_CUT_NOTE : ''}${words}` }
+    },
+    answers() { cutOff = undefined },
+    ignored(turn: Turn) { if (turn.kind === 'owner') kept = turn.notes },
+    takeCutOff(): { prompt: string; words?: string; asked: number } | 'bye' | undefined {
+      const was = cutOff
+      cutOff = undefined
+      if (!was || now() - was.turn.asked > KEEP_MS) return undefined
+      const { turn, cut } = was
+      if (turn.bye) return 'bye'
+      return mayStart(turn) ? { prompt: askAgain(turn.words, cut, turn.said), words: turn.words, asked: turn.asked } : { prompt: sayTheRest(cut, turn.said), asked: turn.asked }
+    },
+  }
+}

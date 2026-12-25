@@ -1,14 +1,15 @@
 import { setTimeout as sleep } from 'node:timers/promises'
-import { TASK_CUT_NOTE, cutNote, greeting, newsPrompt, onlyHum, sessionNews, spokenParts, timeLine, type SessionLine, type TalkEvent } from '../../core/talk.ts'
+import { greeting, newsPrompt, onlyHum, sessionNews, spokenParts, timeLine, type SessionLine, type Spoken, type TalkAct, type TalkEvent } from '../../core/talk.ts'
 import { openTarget, type OpenTarget } from '../../core/talk-open.ts'
 import type { Brain } from './brain.ts'
+import { cutTurns, type Turn } from './cut-turns.ts'
 import type { Desk } from './desk.ts'
 import type { TalkNote } from './log.ts'
 import { newsBox } from './newsbox.ts'
 
 export type Parts = { now?: () => Date; open?: (target: OpenTarget) => Promise<string>; hear: (pcm: Buffer) => Promise<string>; brain: Brain; speak: (text: string, signal: AbortSignal) => AsyncIterable<Buffer>; desk: Desk; cap: { full: (now: number) => boolean; add: (now: number) => void } }
 type Tell = (e: TalkEvent) => void
-type Ask = { prompt: string; lines?: SessionLine[]; tell: Tell; signal: AbortSignal; heard?: string }
+type Ask = { prompt: string; lines?: SessionLine[]; tell: Tell; signal: AbortSignal; heard?: string | undefined; turn: Turn }
 
 const LEAVING_WAIT_MS = 1_000
 const OPEN_AS_SAID = 'Open what I just asked for, on my computer.'
@@ -24,10 +25,9 @@ async function aloud(speak: Parts['speak'], { text, tell, signal }: { text: stri
 type On = { opened: (text: string) => void; note: TalkNote }
 
 function handing(o: Parts, over: AbortSignal, on: On) {
-  const state = { taskNews: '', taskOpen: false }
+  const state = { taskNews: '' }
 
   async function hand({ task, to }: { task: string; to?: number }, heard: string, tell: Tell) {
-    state.taskOpen = false
     await o.desk.hand(task, heard, to).then(({ place, held }) => {
       if (held) state.taskNews = `[The task "${task}" is waiting, because that session is open in a terminal. It starts when they leave it.]\n`
       tell({ task, ...place && { place }, ...held && { held } })
@@ -40,7 +40,6 @@ function handing(o: Parts, over: AbortSignal, on: On) {
   async function open(what: string, heard: string, tell: Tell) {
     const target = openTarget(what, heard)
     if (!o.open || !target) return hand({ task: OPEN_AS_SAID }, heard, tell)
-    state.taskOpen = false
     const name = target.app ?? new URL(target.url!).hostname, began = Date.now()
     on.note('open', { task: `Open ${name}` })
     tell({ note: `Opening ${name}` })
@@ -60,52 +59,79 @@ function handing(o: Parts, over: AbortSignal, on: On) {
   return { state, hand, open }
 }
 
+type Taking = Pick<ReturnType<typeof handing>, 'hand' | 'open'> & { turns: ReturnType<typeof cutTurns>; call: { leaving: boolean } }
+function tagTaker({ turns, hand, open, call }: Taking) {
+  function act(turn: Turn, what: TalkAct, tell: Tell) {
+    turn.bye = call.leaving = what === 'hangup'
+    tell({ act: what })
+  }
+
+  return async function take(part: Exclude<Spoken, { say: string }>, { turn, heard, tell }: Ask) {
+    if ('ignored' in part) { turns.ignored(turn); return tell(part) }
+    if (heard === undefined) return
+    turns.answers()
+    if ('act' in part) return act(turn, part.act, tell)
+    turn.acted = true
+    return 'open' in part ? open(part.open, heard, tell) : hand(part, heard, tell)
+  }
+}
+
 function talker(o: Parts, over: AbortSignal, on: On) {
-  let current: { stop: AbortController; done: Promise<void> } | undefined
-  let said: string[] = []
-  let leaving = false
-  const { state, hand, open } = handing(o, over, on)
+  let current: { stop: AbortController; done: Promise<void> } | undefined, replying: Promise<void> | undefined
+  const { state, hand, open } = handing(o, over, on), turns = cutTurns(), call = { leaving: false }
+  const take = tagTaker({ turns, hand, open, call })
   const known = new Map<number, string>()
 
-  async function answer({ prompt, lines: sessions = [], tell, signal, heard }: Ask) {
-    const lines: string[] = []
+  async function answer(ask: Ask) {
+    const { prompt, lines: sessions = [], tell, signal, turn } = ask
     let toldError = false
-    said = lines
-    state.taskOpen = heard !== undefined
     if (o.brain.fresh()) known.clear()
     for await (const part of spokenParts(o.brain.think(`${timeLine(o.now?.() ?? new Date())}${sessionNews(sessions, known)}${prompt}`, signal))) {
       if (signal.aborted) return
       for (const s of sessions) known.set(s.n, s.text)
-      if ('say' in part) {
-        tell({ say: part.say, n: lines.push(part.say) - 1 })
-        const error = await aloud(o.speak, { text: part.say, tell, signal })
-        if (error && !toldError) { toldError = true; tell({ error }) }
-      } else if (heard === undefined) continue
-      else if ('act' in part) { leaving = part.act === 'hangup'; tell({ act: part.act }) }
-      else if ('open' in part) await open(part.open, heard, tell)
-      else await hand(part, heard, tell)
+      if (!('say' in part)) { await take(part, ask); continue }
+      turns.answers()
+      tell({ say: part.say, n: turn.said.push(part.say) - 1 })
+      const error = await aloud(o.speak, { text: part.say, tell, signal })
+      if (error && !toldError) { toldError = true; tell({ error }) }
     }
-    state.taskOpen = false
+    if (signal.aborted) return
+    turn.ended = true
     const { read, wrote } = o.brain.used()
     tell({ used: read + wrote })
   }
 
+  function say(ask: Ask): Promise<boolean> {
+    current?.stop.abort()
+    const stop = new AbortController(), signal = AbortSignal.any([ask.signal, stop.signal, over])
+    const done = answer({ ...ask, signal }).catch((e: Error) => { if (signal.aborted) return; ask.turn.failed = true; throw e }).then(() => !signal.aborted)
+    const mine = { stop, done: done.then(() => {}, shownToCaller) }
+    current = mine
+    return done.finally(() => { if (current === mine) current = undefined })
+  }
+
+  function wholeReply(reply: Promise<void>): Promise<void> {
+    const mine = reply.catch(shownToCaller).then(() => { if (replying === mine) replying = undefined })
+    replying = mine
+    return reply
+  }
+
+  async function finishCutOff(tell: Tell, signal: AbortSignal) {
+    const rest = turns.takeCutOff()
+    if (rest === 'bye') { call.leaving = true; tell({ act: 'hangup' }) }
+    else if (rest) await say({ prompt: rest.prompt, heard: rest.words, tell, signal, turn: turns.begin('again', rest.words, rest.asked) })
+  }
+
   return {
-    busy: () => current?.done,
-    leaving: () => leaving,
-    promptFor(heard: string, cut: string) {
-      leaving = false
-      const prompt = `${state.taskNews}${cutNote(cut, said)}${state.taskOpen ? TASK_CUT_NOTE : ''}${heard}`
+    busy: () => replying ?? current?.done,
+    leaving: () => call.leaving,
+    tellThem: (kind: 'news' | 'greeting', ask: Omit<Ask, 'turn'>) => say({ ...ask, turn: turns.begin(kind) }),
+    async reply({ heard, cut, ...ask }: { heard: string; cut: string } & Omit<Ask, 'turn' | 'prompt' | 'heard'>) {
+      call.leaving = false
+      const { prompt, notes } = turns.heard(heard, cut, state.taskNews), turn = turns.begin('owner', heard)
+      turn.notes = notes
       state.taskNews = ''
-      return prompt
-    },
-    say(ask: Ask) {
-      current?.stop.abort()
-      const stop = new AbortController(), signal = AbortSignal.any([ask.signal, stop.signal, over])
-      const done = answer({ ...ask, signal }).catch((e: Error) => { if (!signal.aborted) throw e })
-      const mine = { stop, done: done.catch(shownToCaller) }
-      current = mine
-      return done.finally(() => { if (current === mine) current = undefined })
+      await wholeReply(say({ ...ask, prompt, heard, turn }).then(whole => whole ? finishCutOff(ask.tell, ask.signal) : undefined))
     },
   }
 }
@@ -122,7 +148,7 @@ export function talkLine(o: Parts, note = unlogged) {
   }
 
   return {
-    start: (tell: Tell, signal: AbortSignal) => talk.say({ prompt: greeting(o.desk.recent, o.desk.open), lines: o.desk.sessions(), tell, signal }),
+    async start(tell: Tell, signal: AbortSignal) { await talk.tellThem('greeting', { prompt: greeting(o.desk.recent, o.desk.open), lines: o.desk.sessions(), tell, signal }) },
     async turn(clip: Buffer, cut: string, tell: Tell, signal: AbortSignal) {
       const heard = await wordsIn(clip)
       if (signal.aborted || over.signal.aborted) return
@@ -131,7 +157,7 @@ export function talkLine(o: Parts, note = unlogged) {
       box.ownerSpoke({ heardNone: cut === 'early' })
       if (o.cap.full(Date.now())) throw new Error('That is a lot of talking for one hour. Try again later, or raise the hourly limit in Settings, Voice.')
       o.cap.add(Date.now())
-      await talk.say({ prompt: talk.promptFor(heard, cut), lines: o.desk.sessions(), tell, signal, heard })
+      await talk.reply({ heard, cut, lines: o.desk.sessions(), tell, signal })
     },
     async news(tell: Tell, signal: AbortSignal, waitMs = 25_000) {
       if (talk.leaving()) await sleep(Math.min(waitMs, LEAVING_WAIT_MS))
@@ -142,7 +168,7 @@ export function talkLine(o: Parts, note = unlogged) {
       if (!got) return
       note('news', got)
       tell({ news: true })
-      await talk.say({ prompt: newsPrompt(got.texts, got.cards, got), tell, signal }).catch((e: Error) => { box.notTold(); throw e })
+      await talk.tellThem('news', { prompt: newsPrompt(got.texts, got.cards, got), tell, signal }).catch((e: Error) => { box.notTold(); throw e })
     },
     end() {
       over.abort()

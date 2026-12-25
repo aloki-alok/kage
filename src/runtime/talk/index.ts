@@ -17,7 +17,7 @@ import { checkHost } from './voice.ts'
 import { voices } from './voices.ts'
 
 export type TalkSettings = { talk: NonNullable<Config['talk']>; name: string; claudeToken?: string }
-type Options = { room: string; ask: AskHub; settings: () => TalkSettings; lostMs?: number; newsMs?: number; open?: (key: string, note: (text: string) => void) => Promise<Parts> }
+type Options = { room: string; ask: AskHub; settings: () => TalkSettings; lostMs?: number; newsMs?: number; open?: (key: string, note: (text: string) => void, log: TalkNote) => Promise<Parts> }
 
 const LONGEST_CLIP = 62 * MIC_RATE * 2
 const CLAUDE_ENV = ['HOME', 'USER', 'LANG', 'TMPDIR', 'CLAUDE_CONFIG_DIR']
@@ -43,9 +43,13 @@ function talkParts(o: Options) {
     return heard.value
   }
 
-  const speakAs = (talk: TalkSettings['talk']) => (text: string, signal: AbortSignal) => {
-    const { language: _, ...now } = o.settings().talk
-    return spoken.speak(text, signal, talkVoice({ ...now, ...talk.language && { language: talk.language } }))
+  const speakAs = (talk: TalkSettings['talk'], log: TalkNote) => {
+    let last = ''
+    const spokenBy = (voice: string) => { if (voice !== last) log('voice', { voice }); last = voice }
+    return (text: string, signal: AbortSignal) => {
+      const { language: _, ...now } = o.settings().talk
+      return spoken.speak(text, signal, talkVoice({ ...now, ...talk.language && { language: talk.language } }), spokenBy)
+    }
   }
 
   async function sample(voice: TalkVoice): Promise<Buffer> {
@@ -63,7 +67,7 @@ function talkParts(o: Options) {
     return made
   }
 
-  async function open(key: string, note: (text: string) => void): Promise<Parts> {
+  async function open(key: string, note: (text: string) => void, log: TalkNote): Promise<Parts> {
     mkdirSync(o.room, { recursive: true, mode: 0o700 })
     const { talk, name, claudeToken } = o.settings()
     if (talk.on === false) throw new Error('Voice is off. Turn it on in Settings.')
@@ -74,7 +78,7 @@ function talkParts(o: Options) {
     const cap = caps.get(perHour) ?? hourCap(perHour)
     caps.set(perHour, cap)
     const env = { ...Object.fromEntries(CLAUDE_ENV.flatMap(k => process.env[k] ? [[k, process.env[k]]] : [])), PATH: `${process.env.PATH ?? ''}:${process.env.HOME}/.local/bin:/opt/homebrew/bin:/usr/local/bin`, ...claudeToken && { CLAUDE_CODE_OAUTH_TOKEN: claudeToken } }
-    return { ...process.platform === 'darwin' && { open: macOpener() }, hear: ear.hear, speak: speakAs(talk), desk, cap, brain: openBrain({ cwd: o.room, model: () => o.settings().talk.model ?? TALK_DEFAULTS.model, system: persona(name, { owner: profile.owner?.name ?? undefined, language: talk.language, facts: profile.profile }), env }) }
+    return { ...process.platform === 'darwin' && { open: macOpener() }, hear: ear.hear, speak: speakAs(talk, log), desk, cap, brain: openBrain({ cwd: o.room, model: () => o.settings().talk.model ?? TALK_DEFAULTS.model, system: persona(name, { owner: profile.owner?.name ?? undefined, language: talk.language, facts: profile.profile }), env }) }
   }
   return { open, close, sample, stopWaiting() { waiting.abort(); waiting = new AbortController() } }
 }
@@ -188,7 +192,7 @@ export function appTalk(o: Options) {
     const opened = opening.then(() => {
       if (live !== mine || signal.aborted) return
       idle.stop()
-      return open(key, note => tell({ note }))
+      return open(key, note => tell({ note }), mine.note)
     })
     opening = opened.catch(toldByStart)
     const made = await opened.then(p => p && talkLine(p, mine.note), (e: unknown) => { if (live === mine) end('did not start'); throw e })

@@ -28,6 +28,10 @@ test('a control is an action and never spoken, and one Kage does not have is dro
   assert.deepEqual(await partsOf('Sure. <do>reboot</do>'), [{ say: 'Sure.' }])
 })
 
+test('staying silent is its own part, and never reaches the page as a control', async () => {
+  assert.deepEqual(await partsOf('<do>ign', 'ore</do>'), [{ ignored: true }])
+})
+
 test('a task can name another session by its number', async () => {
   assert.deepEqual(await partsOf('Sent. <task to="', '3">Ship it</task>'), [{ say: 'Sent.' }, { task: 'Ship it', to: 3 }])
   assert.deepEqual(await partsOf("Sent. <task to='3' >Ship it</task>"), [{ say: 'Sent.' }, { task: 'Ship it', to: 3 }])
