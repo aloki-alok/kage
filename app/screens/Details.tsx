@@ -147,10 +147,10 @@ function ChatDetails({ row, entries, whole, sidebar, onOpen, onSteps }: { row: S
   );
 }
 
-function Control({ label, run }: { label: string; run: () => Promise<{ ok: boolean; why?: string }> }) {
-  const [busy, setBusy] = useState(false), [why, setWhy] = useState<string>();
-  const go = async () => { setBusy(true); setWhy(undefined); const r = await run(); setBusy(false); if (!r.ok) setWhy(r.why); };
-  return <>{<Button size="small" busy={busy} onClick={() => void go()}>{label}</Button>}{why && <span className={styles.why}>{why}</span>}</>;
+function Control({ label, run, done }: { label: string; done?: string; run: () => Promise<{ ok: boolean; why?: string }> }) {
+  const [busy, setBusy] = useState(false), [why, setWhy] = useState<string>(), [ran, setRan] = useState(false);
+  const go = async () => { setBusy(true); setWhy(undefined); setRan(false); const r = await run(); setBusy(false); if (r.ok) setRan(true); else setWhy(r.why); };
+  return <>{<Button size="small" busy={busy} onClick={() => void go()}>{label}</Button>}{why && <span className={styles.why} role="alert">{why}</span>}{ran && done && <span role="status">{done}</span>}</>;
 }
 
 function JobDetails({ job }: { job: JobInfo }) {
@@ -161,7 +161,7 @@ function JobDetails({ job }: { job: JobInfo }) {
       <PanelSection title="Schedule">
         <PanelLine mark={job.paused ? 'pause' : job.trigger ? 'watch' : 'sched'} took={job.next ? `next ${clock(job.next, now)}` : undefined}>{job.paused ? 'Paused' : job.when.replace(/, next .*$/, '')}</PanelLine>
         {job.trigger && <PanelLine mark="watch">{job.trigger}</PanelLine>}
-        <PanelActions>{!job.paused && !throughDoor && <Control label="Run now" run={() => act('job', { id: job.id, action: 'run' })} />}<Control label={job.paused ? 'Resume' : 'Pause'} run={() => act('job', { id: job.id, action: job.paused ? 'resume' : 'pause' })} /></PanelActions>
+        <PanelActions>{!job.paused && !throughDoor && <Control label="Run now" done="Started" run={() => act('job', { id: job.id, action: 'run' })} />}<Control label={job.paused ? 'Resume' : 'Pause'} run={() => act('job', { id: job.id, action: job.paused ? 'resume' : 'pause' })} /></PanelActions>
       </PanelSection>
       <PanelSection title="What it does"><p className={styles.text}>{job.prompt}</p></PanelSection>
       {job.blocked.length > 0 && <PanelSection title="Tools it cannot use">{job.blocked.map(t => <PanelLine key={t} mark="failed">{t}</PanelLine>)}</PanelSection>}

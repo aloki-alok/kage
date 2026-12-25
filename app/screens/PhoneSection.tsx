@@ -6,6 +6,7 @@ import { useName } from '../design/named.ts';
 import { copyText, readPref, writePref } from '../host/prefs.ts';
 import { bannerFor, flowStep, justStarted, readJoining, runAction, type Local, type Step } from '../hub-client/phone-flow.ts';
 import type { ComputerAction, ComputerScreen, Leave } from '../hub-client/phone-setup.ts';
+import { runKage } from '../hub-client/run.ts';
 import { appWords } from '../hub-client/words.ts';
 import { PhoneList } from './PhoneList.tsx';
 import { PhoneSetup } from './PhoneSetup.tsx';
@@ -62,6 +63,14 @@ function useLanding(place: string) {
   return { ref: box, onClickCapture: arm, onKeyDownCapture: arm };
 }
 
+const NOT_OPENED = 'Tailscale did not open. Open it on the computer Kage runs on. This moves on by itself.';
+
+function useTailscale(at: string | undefined) {
+  const [failedAt, setFailedAt] = useState<string>();
+  const openTailscale = async () => { setFailedAt(undefined); if (!(await runKage('tailscale')).ok) setFailedAt(at); };
+  return { openTailscale, notOpened: failedAt !== undefined && failedAt === at ? NOT_OPENED : undefined };
+}
+
 export function PhoneSection() {
   const { view, why, busy, change } = usePhoneView();
   const [local, setLocal] = useLocal();
@@ -69,10 +78,11 @@ export function PhoneSection() {
   const { copy, shown } = useCopied();
   const step = view && flowStep(view, local, { name });
   const shownOnes = step?.kind === 'setup' ? `${step.screen.id} ${step.screen.number?.phones.length}` : view?.phones.length;
+  const { openTailscale, notOpened } = useTailscale(step?.kind === 'setup' ? step.screen.id : undefined);
   const landing = useLanding(`${step?.kind} ${shownOnes}`);
   if (!view || !step) return why ? <Banner>{why}</Banner> : <Skeleton lines={[60, 80, 70]} />;
-  const banner = bannerFor(step, why);
-  const act = (action: ComputerAction, value?: string) => void runAction(action, { view, local, value, busy, change, set: setLocal, copy, open: url => window.open(url, '_blank', 'noopener') });
+  const banner = notOpened ?? bannerFor(step, why);
+  const act = (action: ComputerAction, value?: string) => void runAction(action, { view, local, value, busy, change, set: setLocal, copy, openTailscale, open: url => window.open(url, '_blank', 'noopener') });
   const leave = (how: Leave) => { setLocal(justStarted); void change(how === 'later' ? 'close' : 'off'); };
   return (
     <div className={styles.section} {...landing}>

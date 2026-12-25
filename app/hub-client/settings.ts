@@ -18,6 +18,7 @@ export type SettingsView = {
   facts: Fact[];
   talk: { on: boolean; voice: TalkVoice; host: string; language: string; folder: string; model: string; perHour: number; keepWarm: number };
   away: { on: boolean; until?: number };
+  calls: boolean;
   waiting: string[];
   options: OptionRow[];
 };
@@ -58,6 +59,7 @@ export function readSettings(body: unknown): SettingsView {
     talk: talkOf(b.talk),
     facts: Array.isArray(b.profile) ? b.profile.flatMap(factOf) : [],
     away: isObject(b.away) && b.away.on === true ? { on: true, ...(typeof b.away.until === 'number' ? { until: b.away.until } : {}) } : { on: false },
+    calls: b.calls === true,
     waiting: Array.isArray(b.waiting) ? b.waiting.filter((x): x is string => typeof x === 'string') : [],
     options: readOptions(b.options),
   };

@@ -5,7 +5,7 @@ import { writeTo } from './write.ts';
 
 export type ConnectorState = 'trouble' | 'waiting' | 'off' | 'unset' | 'on';
 export type Can = 'connect' | 'link' | 'disconnect' | 'install';
-export type ConnectorView = { name: string; title: string; state: ConnectorState; failed: number; heard?: number; problem?: string; can?: Can; step?: string; keys?: { key: string; label: string }[] };
+export type ConnectorView = { name: string; title: string; state: ConnectorState; failed: number; heard?: number; problem?: string; can?: Can; step?: string; keys?: { key: string; label: string }[]; create?: string };
 
 const ORDER: ConnectorState[] = ['trouble', 'waiting', 'off', 'unset', 'on'];
 const SAME: Record<string, string> = { meetings: 'meeting' };
@@ -35,6 +35,7 @@ function viewOf(name: string, setup: Record<string, unknown> | undefined, health
     ...(!Number.isNaN(heard) && { heard }),
     ...(problem && { problem }),
     ...(setup?.can === 'connect' || setup?.can === 'link' || setup?.can === 'disconnect' || setup?.can === 'install' ? { can: setup.can } : {}),
+    ...(typeof setup?.create === 'string' && setup.create.startsWith('https://') && { create: setup.create }),
     ...(typeof setup?.step === 'string' && setup.step.trim() ? { step: setup.step } : {}),
     ...(keyFieldsOf(setup?.keys) ? { keys: keyFieldsOf(setup?.keys)! } : {}),
   };
@@ -117,6 +118,11 @@ export function connectorSections(list: ConnectorView[]): { title: string; rows:
   return sections.filter(s => s.rows.length);
 }
 
+export function connectorCount(list: ConnectorView[]) {
+  const shown = connectorSections(list).flatMap(s => s.rows);
+  return { on: shown.filter(c => c.state === 'on').length, all: shown.length };
+}
+
 const NEED_LABELS: Record<string, string> = {
   telnyxApiKey: 'your Telnyx API key',
   twilioAuthToken: 'your Twilio auth token',
@@ -135,8 +141,17 @@ function wordsOnly(text: string): string {
   return text.replace(/\s*(run )?kage (connector|tunnel|doctor|setup)[^\n]*/gi, '').replace(/\s+/g, ' ').replace(/[\s:]+$/, '').trim();
 }
 
+const FIRST_STEPS: Record<string, string> = {
+  slack: 'Create a Slack app, then paste what it gives you.',
+  whatsapp: 'Needs Docker, and cannot be set up from the app yet.',
+  voice: 'Lets a phone agent talk to Kage. Make a token, then paste it into your agent.',
+  siri: 'Lets you ask Kage from Siri. Make a token, then add it to your Shortcut.',
+  meeting: 'Lets a note taker send its notes. Make a token, then paste it there.',
+};
+
 export function guidanceOf(c: Pick<ConnectorView, 'name' | 'state' | 'step' | 'problem'>): string | undefined {
   if (c.problem) return wordsOnly(c.problem);
+  if (c.state === 'unset' && Object.hasOwn(FIRST_STEPS, c.name)) return FIRST_STEPS[c.name];
   const step = c.step?.trim();
   if (!step) return undefined;
   const needs = /^needs (.+): run kage connector on \w+ in a terminal to be asked/.exec(step);

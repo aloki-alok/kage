@@ -11,19 +11,24 @@ type Ways = {
 };
 
 export function watchPhones({ look, change, onView, onWhy }: Ways) {
-  let changes = 0, changing = 0, refused: string | undefined;
+  let changes = 0, changing = 0, troubled = false, refused: string | undefined;
   async function lookNow() {
     if (changing) return;
     const at = changes;
     const got = await look();
     if (at !== changes) return;
-    if (got.ok) onView(got.view);
+    if (got.ok) {
+      if (troubled && !got.view.problem) refused = undefined;
+      troubled = Boolean(got.view.problem);
+      onView(got.view);
+    }
     onWhy(got.ok ? refused : got.why);
   }
   async function changeNow(verb: PhoneVerb, fields?: object): Promise<PhoneView | undefined> {
     changes++;
     changing++;
     refused = undefined;
+    troubled = false;
     const got = await change(verb, fields).finally(() => changing--);
     if (got.ok) {
       onView(got.view);

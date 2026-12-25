@@ -12,7 +12,7 @@ import styles from './Connectors.module.css';
 
 const HEARS_FROM_OUTSIDE = ['voice', 'siri', 'sms', 'github', 'meeting'];
 
-export const hasSettings = (c: ConnectorView, settings: SettingsState) => settings.view.options.some(o => o.group === c.name) || c.name === 'browser' || (c.name === 'google' && (c.state === 'on' || c.state === 'waiting'));
+export const hasSettings = (c: ConnectorView, settings: SettingsState) => !(c.name === 'whatsapp' && c.state === 'unset') && (settings.view.options.some(o => o.group === c.name) || c.name === 'browser' || (c.name === 'google' && (c.state === 'on' || c.state === 'waiting')));
 
 type Props = { c: ConnectorView; settings: SettingsState; onClose: () => void; onChanged: () => void; onDisconnect: (name: string) => void };
 
@@ -26,11 +26,21 @@ function Disconnect({ c, onYes }: { c: ConnectorView; onYes: () => void }) {
   );
 }
 
+function SlackSteps({ create }: { create: string }) {
+  return (
+    <FormGroup>
+      <FormRow label="1. Create the app" description="Pick your workspace, then Next and Create"><Button size="small" onClick={() => window.open(create, '_blank', 'noopener')}>Open Slack</Button></FormRow>
+      <FormRow label="2. App-level token" description="In Basic Information, make one with connections:write" />
+      <FormRow label="3. Bot and user tokens" description="In Install App, press Install, then copy both" />
+    </FormGroup>
+  );
+}
+
 export function ConnectorSheet({ c, settings, onClose, onChanged, onDisconnect }: Props) {
-  const all = settings.view.options.filter(o => o.group === c.name), setUp = c.state !== 'unset';
+  const [create] = useState(c.create), all = settings.view.options.filter(o => o.group === c.name), setUp = c.state !== 'unset';
   const saved = () => { void settings.retry(); onChanged(); };
   const switches = setUp ? all.filter(o => o.kind === 'switch') : [];
-  const fields = all.filter(o => o.kind !== 'switch' && !isRare(o)), rare = all.filter(isRare);
+  const fields = all.filter(o => o.kind !== 'switch' && !isRare(o) && !(create && o.key === 'slack.signing')), rare = all.filter(isRare);
   const tunnel = HEARS_FROM_OUTSIDE.includes(c.name) && <RunRow run="tunnel" label="Public address" description={`Opens ${there('this Mac')} through Tailscale`} action="Open" onDone={saved} />;
   const guided = c.state === 'on' && !c.problem ? undefined : guidanceOf(c);
   return (
@@ -39,6 +49,7 @@ export function ConnectorSheet({ c, settings, onClose, onChanged, onDisconnect }
         <OptionGroup options={switches} onSaved={saved} />
         {c.name === 'google' && c.state === 'on' && <FormGroup><MailWatch settings={settings} /></FormGroup>}
         {c.name === 'browser' && <FormGroup><RunRow run="pair-chrome" label={setUp ? 'Pair Chrome again' : 'Pair Chrome'} description="Opens Chrome extensions" action="Pair" onDone={saved} /></FormGroup>}
+        {create && !setUp && <SlackSteps create={create} />}
         <OptionGroup options={fields} onSaved={saved} />
         {tunnel && c.state !== 'on' && <FormGroup>{tunnel}</FormGroup>}
         {(rare.length > 0 || (tunnel && c.state === 'on')) && <FormGroup><FoldRow label="More options"><OptionRows options={rare} onSaved={saved} />{c.state === 'on' && tunnel}</FoldRow></FormGroup>}

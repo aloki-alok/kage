@@ -11,7 +11,7 @@ import { Skeleton, Banner } from '../design/Feedback.tsx';
 import { Spinner } from '../design/Mark.tsx';
 import { usePhone } from '../design/phone.ts';
 import { ChatEmpty } from '../design/Thread.tsx';
-import { connectConnector, connectorNote, connectorSections, disconnectConnector, fetchConnectors, guidanceOf, rowEnd, stateWord, type ConnectorState, type ConnectorView } from '../hub-client/connectors.ts';
+import { connectConnector, connectorNote, connectorCount, connectorSections, disconnectConnector, fetchConnectors, guidanceOf, rowEnd, stateWord, type ConnectorState, type ConnectorView } from '../hub-client/connectors.ts';
 import { ageLabel } from '../hub-client/age-label.ts';
 import { WhatsappLink } from './WhatsappLink.tsx';
 import styles from './Connectors.module.css';
@@ -150,7 +150,7 @@ export function ConnectorsView({ side, talkBar, settings, list, waiting, timedOu
   const Row = phone ? ConnectorRow : ConnectorCard;
   const shown = Array.isArray(list) ? list.find(c => c.name === open) : undefined;
   const look = Array.isArray(list) ? list.filter(c => c.state === 'trouble').length : 0;
-  const sub = !Array.isArray(list) ? undefined : look ? `${look} need${look === 1 ? 's' : ''} a look` : `${list.filter(c => c.state === 'on').length} of ${list.length} on`;
+  const sub = !Array.isArray(list) ? undefined : look ? `${look} need${look === 1 ? 's' : ''} a look` : `${connectorCount(list).on} of ${connectorCount(list).all} on`;
   return (
     <Shell side={side} title="Connectors" sub={sub} composer={talkBar}>
       <FormPage>

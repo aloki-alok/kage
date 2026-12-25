@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { appSettings } from '../app-settings.ts'
+import { optionRows } from '../../core/app-options.ts'
 import { ownerProfile } from '../owner-profile.ts'
 import type { Config } from '../../core/config.ts'
 
@@ -26,7 +27,7 @@ delete process.env.KAGE_THREAD
 test('the first-run save writes the profile and the config in one call, and says which part waits for a quiet Kage', () => {
   const t = setup()
   const r = t.s.save({ name: 'Sam', channel: 'app', phone: '+15550100123', notifications: true })
-  assert.deepEqual(r, { ok: true, saved: [{ field: 'name', applies: 'now' }, { field: 'channel', applies: 'when Kage is quiet' }, { field: 'phone', applies: 'now' }, { field: 'notifications', applies: 'when Kage is quiet' }] })
+  assert.deepEqual(r, { ok: true, saved: [{ field: 'name', applies: 'now' }, { field: 'channel', applies: 'when Kage is quiet' }, { field: 'phone', applies: 'now' }, { field: 'notifications', applies: 'now' }] })
   assert.equal(t.profile.get().facts.name?.value, 'Sam')
   assert.equal(t.profile.get().facts.phone?.value, '+15550100123')
   assert.equal(t.profile.get().facts.phone?.source, 'asked')
@@ -157,4 +158,22 @@ test('an install is new only with no Slack, no home channel and no sessions', as
   assert.equal(isNewInstall({ ...nothing, slackTrouble: true }), false)
   assert.equal(isNewInstall({ ...nothing, channel: 'app' }), false)
   assert.equal(isNewInstall({ ...nothing, sessions: 1 }), false)
+})
+
+test('a saved limit that is not running yet is listed as waiting by its name on the screen, and notifications never wait', () => {
+  const t = setup()
+  const label = optionRows({ config: { version: 1 } as Config, secrets: {} }).find(o => o.key === 'jobs.dailyUsd')!.label
+  writeFileSync(join(t.dir, 'config.json'), JSON.stringify({ version: 1, name: 'kage', jobs: { dailyUsd: 2.5 }, app: { notifications: false } }))
+  assert.deepEqual((t.s.read() as { waiting: string[] }).waiting, [label])
+})
+
+test('the read says whether Kage has a way to call the phone', () => {
+  const calls = (start?: object) => (setup(start).s.read() as { calls: boolean }).calls
+  assert.equal(calls(), false)
+  const t = setup({ version: 1, connectors: { call: { command: '/bin/dial' } } }), can = () => (t.s.read() as { calls: boolean }).calls
+  assert.equal(can(), false, 'a call also needs the voice token')
+  writeFileSync(join(t.dir, 'secrets.json'), JSON.stringify({ voiceToken: 'test-voice-token-0123456789abcdef' }), { mode: 0o600 })
+  assert.equal(can(), true)
+  writeFileSync(join(t.dir, 'config.json'), JSON.stringify({ version: 1 }))
+  assert.equal(can(), false, 'a voice token alone calls nobody')
 })

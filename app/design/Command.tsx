@@ -8,13 +8,13 @@ import { BottomSheet } from './BottomSheet.tsx';
 import { usePhone } from './phone.ts';
 import styles from './Command.module.css';
 
-export type CommandItem = CommandEntry & { shortcut?: string; onSelect: () => void };
+export type CommandItem = CommandEntry & { shortcut?: string; fill?: string; onSelect: () => void };
 
 type ListProps = { items: readonly CommandItem[]; filter?: (items: readonly CommandItem[], query: string) => CommandItem[]; placeholder?: string; loading?: boolean; problem?: string; onRetry?: () => void; onCancel?: () => void; onQuery?: (query: string) => void; extra?: readonly CommandItem[]; note?: { say: string; retry?: () => void } | undefined };
 
 const NONE: readonly CommandItem[] = [];
 
-function useCommandKeys(shown: readonly CommandItem[]) {
+function useCommandKeys(shown: readonly CommandItem[], choose: (item: CommandItem) => void) {
   const [active, setActive] = useState(0);
   const list = useRef<HTMLDivElement>(null);
   const activeItem = shown[Math.min(active, shown.length - 1)];
@@ -26,7 +26,7 @@ function useCommandKeys(shown: readonly CommandItem[]) {
     else if (row.offsetTop + row.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTop = row.offsetTop + row.offsetHeight - box.clientHeight;
   }, [activeItem]);
   function onKey(event: KeyboardEvent<HTMLInputElement>) {
-    if (event.key === 'Enter') { event.preventDefault(); activeItem?.onSelect(); return; }
+    if (event.key === 'Enter') { event.preventDefault(); if (activeItem) choose(activeItem); return; }
     const next = moveActive(active, shown.length, event.key);
     if (next !== active || event.key.startsWith('Arrow')) { event.preventDefault(); setActive(next); }
   }
@@ -36,7 +36,9 @@ function useCommandKeys(shown: readonly CommandItem[]) {
 export function CommandList({ items, filter = filterCommands, placeholder = 'Search or run a command', loading = false, problem, onRetry, onCancel, onQuery, extra = NONE, note }: ListProps) {
   const [query, setQuery] = useState('');
   const shown = useMemo(() => [...filter(items, query), ...extra], [filter, items, query, extra]);
-  const keys = useCommandKeys(shown);
+  const ask = (next: string) => { setQuery(next); keys.setActive(0); onQuery?.(next); };
+  const choose = (item: CommandItem) => (item.fill === undefined ? item.onSelect() : ask(item.fill));
+  const keys = useCommandKeys(shown, choose);
   return (
     <div className={styles.command} data-bare={onCancel && true}>
       <div className={styles.search}>
@@ -52,7 +54,7 @@ export function CommandList({ items, filter = filterCommands, placeholder = 'Sea
           <div key={group.group} role="group" aria-label={group.group}>
             <div className={styles.group}>{group.group}</div>
             {group.items.map(item => (
-              <div key={item.id} id={`command-${item.id}`} data-id={item.id} role="option" aria-selected={item === keys.activeItem} className={styles.item} onMouseMove={() => keys.setActive(shown.indexOf(item))} onClick={item.onSelect}>
+              <div key={item.id} id={`command-${item.id}`} data-id={item.id} role="option" aria-selected={item === keys.activeItem} className={styles.item} onMouseMove={() => keys.setActive(shown.indexOf(item))} onClick={() => choose(item)}>
                 {item.detail
                   ? <span className={styles.two}><span className={styles.line}><span className={styles.label} title={item.label}>{item.label}</span>{item.hint && <span className={styles.hint}>{item.hint}</span>}</span><span className={styles.detail}>{item.detail}</span></span>
                   : <><span className={styles.label} title={item.label}>{item.label}</span>{item.hint && <span className={styles.hint}>{item.hint}</span>}</>}

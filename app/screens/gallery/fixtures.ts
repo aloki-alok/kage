@@ -35,11 +35,12 @@ export const fullSettings: SettingsView = {
     { key: 'style', label: 'How you like replies', value: 'Short, with the fix first', source: 'From a chat on this Mac' },
   ],
   away: { on: true, until: now + 26 * HOUR },
+  calls: false,
   waiting: ['channel', 'kageName'],
   options: galleryOptions,
 };
 
-export const newSettings: SettingsView = { phone: '', homeUnset: true, channel: 'slack', kageName: 'kage', notifications: false, gmailWatch: false, talk: { on: true, voice: 'mac', host: '', language: '', ...TALK_DEFAULTS }, signedIn: null, fresh: true, facts: [], away: { on: false }, waiting: [], options: [] };
+export const newSettings: SettingsView = { phone: '', calls: false, homeUnset: true, channel: 'slack', kageName: 'kage', notifications: false, gmailWatch: false, talk: { on: true, voice: 'mac', host: '', language: '', ...TALK_DEFAULTS }, signedIn: null, fresh: true, facts: [], away: { on: false }, waiting: [], options: [] };
 
 export const failingRunner: Runner = { state: 'failing', via: 'sdk', since: now - 3 * HOUR, at: now - 4 * MIN, cause: 'signed-out', fix: 'Claude Code is signed out. Open Settings, then Kage, and press Sign in to Claude. Then send the message again.' };
 export const uncheckedRunner: Runner = { state: 'unchecked', via: 'sdk' };

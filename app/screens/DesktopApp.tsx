@@ -57,7 +57,7 @@ export function DesktopApp({ data }: { data: AppData }) {
   const screen = () => {
     if (showWelcome) return <FirstRun initial={welcome === 'preview' ? undefined : settings.view} ownToken={ownToken} preview={welcome === 'preview'} review={welcome === 'review'} onDone={closeWelcome} />;
     if (ready && view === 'connectors') return <Connectors side={side} talkBar={talkBar} settings={settings} />;
-    if (ready && view === 'settings') return <Settings section={section} onSection={openSettings} talkUsed={talk.view?.used} side={side} talkBar={talkBar} settings={settings} runner={runner} checking={data.checking} onCheck={data.check} onWelcome={setWelcome} />;
+    if (ready && view === 'settings') return <Settings onConnectors={openConnectors} section={section} onSection={openSettings} talkUsed={talk.view?.used} side={side} talkBar={talkBar} settings={settings} runner={runner} checking={data.checking} onCheck={data.check} onWelcome={setWelcome} />;
     if (row && sidebar) return <ChatScreen list={layout} name={name} mark={mark} claude={claudeMissing} onStarted={retry} side={side} manage={manage} row={row} sidebar={sidebar} asks={asks} cards={cards} notes={notes ?? []} names={names} onOpen={open} onConnectors={openConnectors} runnerFix={runnerFix} hubOffline={hubOffline} talkBar={talkBar} onTalk={onTalk} onLeft={() => open(sidebar.pinned)} />;
     return <Shell side={side} composer={talkBar}><Body health={health} trouble={data.trouble} checking={data.checking} onRetry={retry} /></Shell>;
   };

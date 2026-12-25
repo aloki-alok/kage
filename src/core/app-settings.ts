@@ -79,3 +79,15 @@ export function parseProfileEdit(body: unknown): ProfileEdit | string {
   if (key === 'phone' && !PHONE.test(text)) return 'phone is a number with a country code, like +15550100123'
   return { action, key, value: text }
 }
+
+const ON_SCREEN: Record<string, string> = {
+  name: 'Your name', kageName: 'The name', phone: 'The phone', channel: 'Questions go to', talkVoice: 'Voice', talkHost: 'Voice computer',
+  talkLanguage: 'Language', talkFolder: 'Voice folder', talkModel: 'Talking model', talkPerHour: 'Hourly limit', talkKeepWarm: 'Keep voice ready',
+}
+
+export function whyNotSaved(action: string, body: unknown): string | undefined {
+  const why = action === 'settings-save' ? parseSettingsPatch(body) : undefined
+  if (typeof why !== 'string') return undefined
+  const key = why.split(' ', 1)[0]!, label = Object.hasOwn(ON_SCREEN, key) ? ON_SCREEN[key] : undefined
+  return label && `${label}${why.slice(key.length)}`
+}

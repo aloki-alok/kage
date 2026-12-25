@@ -111,16 +111,18 @@ export function appPhone(o: Phone) {
   }
 
   async function view(): Promise<PhoneView> {
-    const answered = await within(ANSWER_MS, asked())
+    const [answered, state] = await Promise.all([within(ANSWER_MS, asked()), within(ANSWER_MS, computer.current())])
     const phones = book.list(), words = life.words(phones)
     const seen = answered?.done
     const broken = seen && why(seen)
+    const machine = seen ?? state?.done, waits = bin.found() !== undefined && machine && 'reason' in machine ? machine.waits : undefined
     const problem = book.problem() ?? broken ?? words.problem ?? (answered ? undefined : WORDS.slow)
     return {
       on: seen !== undefined && broken === undefined, wanted: life.wanted(), pairing: book.look(), phones,
       ...seen && !('reason' in seen) && { address: `https://${seen.name}:${PHONE_HTTPS_PORT}` },
       ...problem !== undefined && { problem },
       ...answered && bin.found() === undefined && { reason: 'no-tailscale-app' as const },
+      ...waits && { tailscale: waits },
       ...words.link !== undefined && { link: words.link },
       ...words.moved && problem === words.problem && { reason: 'moved' as const },
       ...words.heldPort !== undefined && problem === words.problem && { reason: 'route-held' as const, heldPort: words.heldPort },
