@@ -10,7 +10,8 @@ test('an app opens by its name, and a site they named opens at its first page', 
 })
 
 test('an address with anything they did not say in it does not open', () => {
-  for (const no of ['https://evil.example/', 'https://youtube.com/secret-words', 'https://youtube.com/?q=words', 'https://youtube.com/#words', 'https://secret.youtube.com/', 'https://youtube.zip/', 'http://192.168.1.1/', 'http://localhost/', 'https://youtube.com:8443/', 'https://me:pass@youtube.com/']) assert.equal(openTarget(no, 'open youtube 192 168'), undefined, no)
+  for (const no of ['https://you-tube.com/', 'https://a.com/', 'https://_.com/', 'https://tube.com/', 'https://com/', 'https://evil.example/', 'https://youtube.com/secret-words', 'https://youtube.com/?q=words', 'https://youtube.com/#words', 'https://secret.youtube.com/', 'https://youtube.zip/', 'http://192.168.1.1/', 'http://localhost/', 'https://youtube.com:8443/', 'https://me:pass@youtube.com/']) assert.equal(openTarget(no, 'open youtube 192 168'), undefined, no)
+  assert.equal(openTarget('https://youtube.com', ''), undefined)
 })
 
 test('a file, an option or another kind of link is not an app', () => {

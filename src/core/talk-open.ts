@@ -1,16 +1,20 @@
 export type OpenTarget = { app?: string; url?: string }
 
 const APP = /^[\p{L}\p{N}][\p{L}\p{N} .&+']{0,59}$/u
-const onlyLetters = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
+const SITE_NAME = /^[a-z0-9]{3,}$/
+
+function theySaid(name: string, words: readonly string[]): boolean {
+  return words.some((_, from) => words.slice(from).some((_, more) => words.slice(from, from + more + 1).join('') === name))
+}
 
 function siteTheySaid(text: string, heard: string): string | undefined {
   let u: URL
   try { u = new URL(text) } catch { return undefined }
   if (u.protocol !== 'https:' && u.protocol !== 'http:') return undefined
   if (u.username || u.password || u.port || u.pathname !== '/' || u.search || u.hash) return undefined
-  const said = onlyLetters(heard), names = u.hostname.split('.'), ending = names.pop()!
-  if (!names.length || !/^[a-z]+$/.test(ending) || (ending !== 'com' && !said.includes(ending))) return undefined
-  return names.every(n => n === 'www' || said.includes(onlyLetters(n))) ? u.href : undefined
+  const words = heard.toLowerCase().match(/[a-z0-9]+/g) ?? [], names = u.hostname.split('.'), ending = names.pop()!
+  if (!names.length || !/^[a-z]+$/.test(ending) || (ending !== 'com' && !theySaid(ending, words))) return undefined
+  return names.at(-1) !== 'www' && names.every(n => n === 'www' || (SITE_NAME.test(n) && theySaid(n, words))) ? u.href : undefined
 }
 
 export function openTarget(text: string, heard: string): OpenTarget | undefined {

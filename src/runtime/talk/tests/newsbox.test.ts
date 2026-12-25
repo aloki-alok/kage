@@ -24,3 +24,13 @@ test('a word on progress that was not heard is old, so it is not told again', as
   box.ownerSpoke({ heardNone: true })
   assert.equal(await box.arrived(quiet, 1), false)
 })
+
+test('a word on progress that joins a result already waiting is dropped', async () => {
+  let give = (_: News) => {}
+  const box = newsBox(() => new Promise(r => { give = r }))
+  const waiting = box.arrived(quiet, 1_000)
+  box.add('Slack is open.')
+  give({ texts: [], cards: [], progress: ['Finished: a'] })
+  await waiting
+  assert.equal(box.take()?.progress, undefined)
+})

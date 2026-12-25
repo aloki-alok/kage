@@ -190,3 +190,14 @@ test('a task that stopped working tells no progress', async () => {
   h.chats.dm!.entries.push(spoken('open youtube'), step('t1', 'Open it'), result('t1'))
   assert.equal(await desk.news(AbortSignal.timeout(40)), undefined)
 })
+
+test('steps after words that are not theirs are not told, even while their task still waits', async () => {
+  const h = hub({ dm: { session: 's1', entries: [] } })
+  const desk = await openDesk(h.ask, 'dm', 1, 15_000, { firstMs: 5, againMs: 5 })
+  h.state.states.dm = 'working'
+  await desk.hand('Open YouTube', 'open youtube')
+  h.chats.dm!.entries.push(spoken('something else'), step('t1', 'Other work'), result('t1'))
+  assert.equal(await desk.news(AbortSignal.timeout(40)), undefined)
+  h.chats.dm!.entries.push(spoken('open  youtube'), step('t2', 'Open it'), result('t2'))
+  assert.deepEqual((await desk.news(soon()))?.progress, ['Finished: Open it'])
+})
