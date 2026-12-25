@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { request } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { MAX_STAND_IN_REPLIES } from '../../core/whatsapp.ts'
 import { startWhatsApp } from '../whatsapp.ts'
 
 const root = mkdtempSync(join(tmpdir(), 'kage-wa-stand-in-'))
@@ -431,6 +432,48 @@ test('a question that comes while a reply is checked is answered when the chat i
     assert.deepEqual(c.sent, handed ? ['friday works', 'stand-in here'] : ['friday works'])
     if (!handed) assert.match(c.told[0]!, /wrote in a WhatsApp chat .*while my reply went out/)
   }
+})
+
+test('two quick messages get one answer, also when the second comes while the first answer is checked', async () => {
+  for (const step of ['stand-in', 'guard'] as const) {
+    const c = chat()
+    await c.armed()
+    c.set(`${step}-waits`)
+    await c.friendSays('hey')
+    await until(() => c.has(`${step}-asked`), 'the first answer was on its way')
+    await c.friendSays('so, friday?')
+    c.unset(`${step}-waits`)
+    await until(() => c.sent.length > 0, 'the stand-in answered')
+    await pause()
+    assert.deepEqual(c.sent, ['stand-in here'], step)
+  }
+})
+
+test('an empty answer is told to the owner once', async () => {
+  const c = chat()
+  await c.armed()
+  c.set('claude-empty')
+  await c.friendSays('so, friday?')
+  await until(() => c.told.length > 0, 'the owner was told')
+  await c.friendSays('hello?')
+  await pause()
+  assert.match(c.told[0]!, /could not answer for you in .*empty/)
+  assert.deepEqual([c.sent, c.told.length], [[], 1])
+})
+
+test('the message over the limit of answers ends the hand-over, and the owner is told once', async () => {
+  const c = chat()
+  await c.armed()
+  for (let i = 1; i <= MAX_STAND_IN_REPLIES; i++) {
+    await c.friendSays(`ping ${i}`)
+    await until(() => c.sent.length === i, `answer ${i}`)
+  }
+  await c.friendSays('one more')
+  await c.friendSays('and one more')
+  await pause()
+  assert.equal(c.sent.length, MAX_STAND_IN_REPLIES)
+  assert.equal(c.told.length, 1)
+  assert.match(c.told[0]!, /I stopped answering in .*30 answers/)
 })
 
 test('a second tag while the owner is being told does not turn the hand-over into a refusal', async () => {

@@ -8,7 +8,7 @@ import { wahaHandler } from './whatsapp-webhook.ts'
 import type { Inbox, Saved } from '../runtime/store.ts'
 import { findSecret, guardVerdict } from '../core/outbound.ts'
 import type { Job } from '../runtime/jobs.ts'
-import { ARM_MS, bridgeAlert, decideWhatsApp, fromWaha, guardPrompt, historyLines, mayWriteIn, oneToOne, standInPrompt, waChatWords, waOutgoing, waTaskContent, whatsappSaid, type BridgeSeen, type WahaPayload, type WahaRow, type WaLine, ownerNote, ownerAnswer, waSentAt, waTooOld, withMedia } from '../core/whatsapp.ts'
+import { ARM_MS, MAX_STAND_IN_REPLIES, bridgeAlert, decideWhatsApp, fromWaha, guardPrompt, historyLines, mayWriteIn, oneToOne, standInPrompt, waChatWords, waOutgoing, waTaskContent, whatsappSaid, type BridgeSeen, type WahaPayload, type WahaRow, type WaLine, ownerNote, ownerAnswer, waSentAt, waTooOld, withMedia } from '../core/whatsapp.ts'
 import { HANDED_OVER, handOvers } from './whatsapp-takeover.ts'
 import { chatTurns } from '../core/whatsapp-turns.ts'
 import { ownerLines, ownerNotice } from '../core/messages.ts'
@@ -193,8 +193,8 @@ async function standIn(ch: Chats, chat: string) {
       const hist = await history(ch, chat)
       const { system, prompt } = standInPrompt(hand.told(chat), hist, o.name, o.owner)
       const text = await claudeOnce({ model: ch.model, system, prompt, cwd: o.memory, tools: 'Read,Grep,Glob' })
-      const stillAsked = () => hand.live(chat) === a
-      if (!text) continue
+      const stillAsked = () => hand.live(chat) === a && !busy.get(chat)
+      if (!text && stillAsked()) throw new Error('the answer came out empty')
       if (await send(ch, chat, text, stillAsked, { hist }) !== 'dropped') { a.replies++; continue }
       log('whatsapp stand-in dropped in', logRef(chat))
       busy.set(chat, true)
@@ -232,7 +232,7 @@ async function onEvent(ch: Chats, p: WahaPayload, replayed: boolean, source?: st
   if (m.fromMe && !m.viaApi && !m.edited && action.kind !== 'owner-task') hand.takeBack(m.chat)
   if (action.kind === 'ignore') { if (!m.fromMe && !late && oneToOne(m.chat)) ch.turns.mustWait(m.chat); return }
   log('whatsapp', action.kind, logRef(m.chat))
-  if (action.kind === 'disarm') { hand.takeBack(action.chat); return }
+  if (action.kind === 'disarm') { hand.endAndTell(action.chat, `I sent ${MAX_STAND_IN_REPLIES} answers, which is my limit`); return }
   if (late) { if (action.kind === 'owner-task') keepForNotice(ch, [p]); return }
   if (action.kind === 'stand-in') { void standIn(ch, action.chat); return }
   if (action.oneToOne) hand.tagged(action.chat, action.text, source ?? '', !replayed)
