@@ -276,7 +276,7 @@ const sdk = sdkLib ? sdkSessions({
     dbRead: { command: () => readCommand(kl.dbRead?.command ?? undefined, store, key.split('#side-kagelet-')[1] ?? ''), maxRows: kl.dbRead?.maxRows || 200 }, ...readRoutesFor(key, config),
     kagelets: { list: () => kag.manager.list(Date.now()), manage: (a, ask) => kag.manager.manage(a, Date.now(), ask) }, approve,
     event: (kind, detail) => runs.emit(key, kind, detail), trust: trust.session,
-    onReport: r => { schedules.reported(key); kag.routes.reported(key, r) }, message: (to, text) => kag.routes.message(key, to, text), toManager: needs => kag.needs.add(key, key.split('#side-kagelet-')[1] ?? '', needs, Date.now()), tellKagelet: (name, text, now) => kag.tell(name, text, now),
+    onReport: r => { schedules.reported(key); kag.routes.reported(key, r) }, message: (to, text) => kag.routes.message(key, to, text), toManager: needs => kag.needs.add(key, key.split('#side-kagelet-')[1] ?? '', needs, Date.now()), tellKagelet: kag.tellFrom(key),
   }),
   hasTranscript: tmux.hasTranscript, project: PROJECT, trustedNow: person => (slack.ids.trusted ?? []).includes(person),
   toHub: (key, m) => routeReply(key, m, replies),
@@ -297,7 +297,7 @@ const sdk = sdkLib ? sdkSessions({
   budgetOf: kag.budgetOf,
   modelOf: key => modelFor(key, config.harness?.jobModel, k => k.includes('#side-kdream-') ? DEFAULT_MODEL : k.startsWith('voice:') && config.connectors?.voice?.model ? config.connectors.voice.model : kag.modelOf(k), id => store.schedules().find(s => s.id === id)?.model),
   onBlocked: blocked, onDropped: dropped,
-  onTurn: (key, tasks, limit, done) => limits.turn(key, tasks, limit, Date.now(), done), onEnded: (tasks, unsaid) => { turns.closed(tasks); ends.ended(tasks, unsaid); lost.settled(tasks) }, onLost: (key, tasks) => { turns.closed(tasks); lost.add(key, tasks, Date.now()) }, onCut: (tasks, why, cause) => { turns.closed(tasks); lost.settled(tasks); ends.cut(tasks, why, cause) },
+  onTurn: (key, tasks, limit, done) => limits.turn(key, tasks, limit, Date.now(), done), onEnded: (tasks, unsaid, dropped) => { turns.closed(tasks); ends.ended(tasks, unsaid, dropped); lost.settled(tasks) }, onLost: (key, tasks) => { turns.closed(tasks); lost.add(key, tasks, Date.now()) }, onCut: (tasks, why, cause) => { turns.closed(tasks); lost.settled(tasks); ends.cut(tasks, why, cause) },
   grantOf: kag.grantOf, allowOf: kag.allowOf, reviewHeld: kag.reviewHeld,
   onTool: (key, tool, refused) => runs.emit(key, refused ? 'refusal' : 'tool', refused ? `${tool}: ${refused}` : tool),
 }) : undefined

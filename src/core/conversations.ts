@@ -69,6 +69,8 @@ export function placeFor(placeOf: (key: string) => string | undefined, key: stri
 }
 
 const APP_HOME = /^kage:app\/([a-z][a-z0-9-]{0,40})$/
+export const addressOf = (c: Conversation) => c.connector === 'mac' ? { channel: 'mac', thread_ts: c.chat } : { channel: c.chat, thread_ts: c.thread ?? '' }
+
 export const appHomeLink = (name: string) => `kage:app/${name}`
 export const appHomeKey = (link: string) => { const name = APP_HOME.exec(link.trim())?.[1]; return name && `mac:kagelet-${name}` }
 

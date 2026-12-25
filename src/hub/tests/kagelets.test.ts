@@ -154,3 +154,131 @@ test('the hub measures a job\'s objective on the same clock, and a removed job l
   assert.match(kag.jobGoals.board(job('j2'))!, /Number: 4/)
   assert.match(kag.jobGoals.board(job('j3'))!, /Number: 4/)
 })
+
+test('the owner\'s hand-over runs a specialist and its report comes back to the asking chat; a scheduled kagelet run now does too', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kage-hub-hand-'))
+  writeJob(kageletsDir(dir), 'posts', `---\nthread: ${LINK}\ntakes: customer replies to draft\ntools: WebSearch\n---\nDraft.\n`)
+  const ledgers = openLedgers(dir)
+  const store = openStore(':memory:')
+  const CHAT = 'CTEST9:1700000001.000001'
+  store.seen(CHAT, { connector: 'slack', chat: 'CTEST9', thread: '1700000001.000001', kind: 'channel' }, '#desk', 0)
+  const sent: [string, Task][] = []
+  const kag = hubKagelets({ dir, kl: {}, mem: { own: join(dir, 'm1'), owner: join(dir, 'm2') }, store, ledgers,
+    runs: runEvents(ledgers, () => 't1'), title: 'Kage', notify: () => {}, hasSdk: () => true, runNow: () => undefined, toSession: (key, task) => { sent.push([key, task]); return 'sent' }, lanes: { busy: () => false, last: () => 0, cut: () => {} },
+    idle: () => true, paused: () => undefined, tripwires: () => ({}) })
+  const from = { key: CHAT, channel: 'CTEST9', thread_ts: '1700000001.000001' }
+  const run = (summary: string) => {
+    const [lane, job] = sent.at(-1)!
+    assert.equal(lane, LANE)
+    kag.routes.reported(lane, { summary, needs: '', output: '' })
+    kag.routes.ended(lane, 0, '')
+    kag.routes.settle([job], true)
+    kag.routes.pump(Date.now())
+    const [key, back] = sent.at(-1)!
+    assert.equal(key, CHAT)
+    assert.ok(back.content.includes(`> ${summary}`))
+    kag.routes.settle([back], true)
+  }
+  kag.sync(Date.now())
+  assert.match(await kag.tell('posts', 'refund mail', false, Date.now(), from), /handed to posts.*comes back to this chat/)
+  run('drafted the refund reply')
+  assert.match(await kag.tell('posts', 'another', false, Date.now(), from), /handed to posts/)
+  kag.incidents.stopped(LANE, undefined)
+  kag.routes.settle([sent.at(-1)![1]], false)
+  kag.routes.pump(Date.now())
+  assert.match(sent.at(-1)![1].content, /> failed: it was stopped/)
+  kag.routes.settle([sent.at(-1)![1]], true)
+  writeJob(kageletsDir(dir), 'posts', `---\nthread: ${LINK}\ntakes: customer replies to draft\npeople: U0AAA1\ntools: WebSearch\n---\nDraft.\n`)
+  const asked = sent.length
+  assert.equal(kag.ask('CTEST1', '1700000000.123456', 'posts', 'U0AAA1', 'draft one for me'), 'Noted for posts. It reads this when work is next handed to it.')
+  assert.equal(sent.length, asked)
+
+  writeJob(kageletsDir(dir), 'posts', `---\nthread: ${LINK}\nschedule: 0 9 * * *\ntools: WebSearch\n---\nPost.\n`)
+  kag.sync(Date.now())
+  assert.equal(await kag.tell('posts', 'no hurry', false, Date.now(), from), 'told posts: its next run reads it')
+  assert.match(await kag.tell('posts', 'post now', true, Date.now(), from), /handed to posts/)
+  assert.match(sent.at(-1)![1].content, /> Kage, your manager: no hurry/)
+  run('posted it')
+  const before = sent.length
+  kag.routes.pump(Date.now())
+  assert.equal(sent.length, before)
+})
+
+function handHub(dir: string, busy: () => boolean = () => false, store = openStore(':memory:')) {
+  const ledgers = openLedgers(dir), sent: [string, Task][] = [], cut: string[] = []
+  const CHAT = 'CTEST9:1700000001.000001'
+  store.seen(CHAT, { connector: 'slack', chat: 'CTEST9', thread: '1700000001.000001', kind: 'channel' }, '#desk', 0)
+  store.seen('CTEST1:1700000000.123456', { connector: 'slack', chat: 'CTEST1', thread: '1700000000.123456', kind: 'channel' }, '#posts', 0)
+  const runs = runEvents(ledgers, () => 't1')
+  const kag = hubKagelets({ dir, kl: {}, mem: { own: join(dir, 'm1'), owner: join(dir, 'm2') }, store, ledgers,
+    runs, title: 'Kage', notify: () => {}, hasSdk: () => true, runNow: () => undefined, toSession: (key, task) => { sent.push([key, task]); return 'sent' }, lanes: { busy, last: () => 0, cut: k => { cut.push(k) } },
+    idle: () => true, paused: () => undefined, tripwires: () => ({}) })
+  kag.sync(0)
+  return { store, kag, runs, sent, cut, from: { key: CHAT, channel: 'CTEST9', thread_ts: '1700000001.000001' } }
+}
+
+test('the session that hands work over gets the result back, also after a hub restart during the result turn', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kage-hub-back-'))
+  writeJob(kageletsDir(dir), 'posts', `---\nthread: ${LINK}\ntakes: drafts\n---\nDraft.\n`)
+  const t = handHub(dir)
+  await t.kag.tellFrom(t.from.key)('posts', 'a', false, { channel: t.from.channel, thread_ts: t.from.thread_ts })
+  t.kag.routes.reported(LANE, { summary: 'drafted', needs: '', output: '' })
+  t.kag.routes.settle([t.sent[0]![1]], true)
+  t.kag.routes.pump(Date.now())
+  assert.equal(t.sent.at(-1)![0], t.from.key)
+  const again = handHub(dir, () => false, t.store)
+  again.kag.routes.replay(Date.now())
+  assert.deepEqual(again.sent.map(([key, task]) => [key, task.handover?.back]), [[t.from.key, 'drafted']])
+})
+
+test('a hand-over run that errors, or that the stall check cuts, tells the asking chat why', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kage-hub-err-'))
+  writeJob(kageletsDir(dir), 'posts', `---\nthread: ${LINK}\ntakes: drafts\n---\nDraft.\n`)
+  let busy = false
+  const t = handHub(dir, () => busy)
+  const back = () => { t.kag.routes.settle([t.sent.at(-1)![1]], false); t.kag.routes.pump(Date.now()); return t.sent.at(-1)![1].content }
+  await t.kag.tell('posts', 'a', false, Date.now(), t.from)
+  t.kag.routes.ended(LANE, 0, '', Date.now(), false, 'error_during_execution')
+  t.kag.routes.settle([t.sent.at(-1)![1]], true)
+  t.kag.routes.pump(Date.now())
+  assert.match(t.sent.at(-1)![1].content, /> failed: the run stopped with error_during_execution/)
+  t.kag.routes.settle([t.sent.at(-1)![1]], true)
+  await t.kag.tell('posts', 'b', false, Date.now(), t.from)
+  busy = true
+  t.kag.sync(Date.now() + 24 * 3600_000)
+  assert.deepEqual(t.cut, [LANE])
+  assert.match(back(), /> failed: it was stopped before it reported/)
+})
+
+test('a need run hands a scheduled kagelet work only when that kagelet is owed an answer', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kage-hub-need-'))
+  writeJob(kageletsDir(dir), 'posts', `---\nthread: ${LINK}\nschedule: 0 9 * * *\n---\nPost.\n`)
+  const t = handHub(dir)
+  assert.match(await t.kag.tell('posts', 'hi', true), /^told posts/)
+  assert.equal(t.sent.length, 0)
+  await t.kag.tell('posts', 'post the news', true, Date.now(), t.from)
+  t.kag.routes.reported(LANE, { summary: 'stuck', needs: 'which news', output: '' })
+  t.kag.routes.settle([t.sent.at(-1)![1]], true)
+  t.kag.routes.pump(Date.now())
+  t.kag.routes.settle([t.sent.at(-1)![1]], true)
+  t.kag.needs.add(LANE, 'posts', 'which news', Date.now())
+  const need = t.sent.at(-1)![1].need!.id
+  assert.match(await t.kag.tellFrom(t.from.key)('posts', 'the launch', true, undefined, need), /^handed to posts/)
+  assert.match(t.sent.at(-1)![1].content, /> post the news[\s\S]*> the launch/)
+})
+
+test('a kagelet that lives in the app is addressed there: for handed work, for its question, and for a message', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kage-hub-app-'))
+  writeJob(kageletsDir(dir), 'replies', '---\nthread: kage:app/replies\ntakes: drafts\n---\nDraft.\n')
+  writeJob(kageletsDir(dir), 'news', '---\nthread: kage:app/news\nschedule: 0 9 * * *\n---\nWatch.\n')
+  const t = handHub(dir), home = 'mac:kagelet-replies#side-kagelet-replies'
+  const last = () => { const [key, task] = t.sent.at(-1)!; return [key, task.meta.channel, task.meta.thread_ts, task.origin.channel] }
+  await t.kag.tellFrom(t.from.key)('replies', 'a', false, { channel: t.from.channel, thread_ts: t.from.thread_ts })
+  assert.deepEqual(last(), [home, 'mac', 'kagelet-replies', 'mac'])
+  t.kag.needs.add(home, 'replies', 'which day', Date.now())
+  assert.deepEqual(last(), ['mac:kagelet-replies', 'mac', 'kagelet-replies', 'mac'])
+  t.runs.emit(home, 'tool', 'message_kagelet')
+  t.kag.routes.message(home, 'news', 'look at this')
+  t.kag.routes.pump(Date.now())
+  assert.deepEqual(last(), ['mac:kagelet-news#side-kagelet-news', 'mac', 'kagelet-news', 'mac'])
+})

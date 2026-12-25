@@ -2,6 +2,7 @@ import { answersInThread } from '../core/blocks.ts'
 import { unanswered } from '../core/ledgers.ts'
 import { ownerLines } from '../core/messages.ts'
 import type { Task } from '../core/task.ts'
+import { findSecret, safeReply } from '../core/outbound.ts'
 import { CATCH_UP } from '../core/cron.ts'
 import { NOTHING_POSTED_NOTE, quietLine, quietSpan, RESUME_NOTE } from '../core/unfinished.ts'
 import { senderOf, teammateOf } from '../core/gate.ts'
@@ -16,9 +17,16 @@ type Resume = { known: (key: string) => boolean; send: (key: string, t: Task) =>
 
 const asked = (t: Task) => !!t.origin.ts && !t.scheduled
 
+const withoutPings = (text: string) => safeReply(text).replace(/<@([UW][A-Z0-9]+)(?:\|[^>]*)?>/g, '$1')
+
 const lostInApp = (t: Task, why: Cut) => t.meta.channel === 'mac' && !t.scheduled && (why === 'restarted' || why === 'unread')
 
 const awaitsWords = (t: Task) => asked(t) && answersInThread(t) && !t.nudged && !t.job && !t.need && !t.handoff && !t.asOwner && !(t.agent && !t.agent.person)
+
+function tellResult(o: Options, t: Task) {
+  const { name, back } = t.handover!
+  o.tellOwner(ownerLines.handedResult(name, t.meta.place, findSecret(back!) ? 'I am not showing it, because it looks like it holds a key or secret. Ask that chat for it.' : withoutPings(back!)))
+}
 
 export function turnEnds(o: Options) {
   const replied = (t: Task) => !unanswered([t], o.posted()).length
@@ -66,7 +74,8 @@ export function turnEnds(o: Options) {
         else if (to.send(key, { ...task, content: RESUME_NOTE, resumed: true, replayed: true }) === 'failed') cut([task], 'restarted')
       }
     },
-    ended(tasks: Task[], unsaid?: string) {
+    ended(tasks: Task[], unsaid?: string, dropped: Task[] = []) {
+      for (const t of dropped) tellResult(o, t)
       jobs(tasks, true)
       const quiet = unanswered(tasks, o.posted()).filter(answersInThread)
       const last = unsaid === undefined ? undefined : quiet.findLast(awaitsWords)

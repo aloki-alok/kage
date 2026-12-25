@@ -45,6 +45,7 @@ function setup(o: { profile?: true; saved?: Record<string, string>; transcript?:
   const ended: string[][] = []
   const lost: [string, (string | undefined)[]][] = []
   const cuts: [string[], string, string | undefined][] = []
+  const backs: string[] = []
   const silent: (string | undefined)[] = []
   const posts: string[] = []
   const steps: string[] = []
@@ -92,7 +93,7 @@ function setup(o: { profile?: true; saved?: Record<string, string>; transcript?:
     onDropped: (key, turn, reason) => { drops.push([key, turn.map(t => t.content), reason]) },
     onCheckAnswer: (key, id, at) => answers.push([key, id, at].join(' ')),
     onTurn: (key, tasks, limit, done) => { turns.push([key, tasks.map(t => t.content), limit, done]) },
-    onEnded: (tasks, unsaid) => { ended.push(tasks.map(t => t.content)); silent.push(unsaid) },
+    onEnded: (tasks, unsaid, dropped) => { ended.push(tasks.map(t => t.content)); silent.push(unsaid); backs.push(...(dropped ?? []).map(t => t.handover!.back!)) },
     onLost: (key, tasks) => { lost.push([key, tasks.map(t => t.job)]) },
     onCut: (tasks, why, cause) => { cuts.push([tasks.map(t => t.content), why, cause]) },
     onTool: (key, tool, refused) => { tools.push([key, tool, refused]) },
@@ -106,7 +107,7 @@ function setup(o: { profile?: true; saved?: Record<string, string>; transcript?:
     origin: { channel: o.channel ?? 'C1', ts: '5.5' },
   })
   const idOf = (text: string) => cardAt(openLedgers(dir).text('posted'), 'DBOT', `9.${posts.lastIndexOf(text) + 1}`)!
-  return { answers, sdk, posts, d, s, task, idOf, approvals, live, results, tokens, blocks, drops, turns, ended, cuts, lost, silent, call, servers, tools, keysDropped, steps }
+  return { backs, answers, sdk, posts, d, s, task, idOf, approvals, live, results, tokens, blocks, drops, turns, ended, cuts, lost, silent, call, servers, tools, keysDropped, steps }
 }
 
 async function kageTools(run: { options: any }) {
@@ -807,6 +808,19 @@ describe('Kage sessions on the Agent SDK', () => {
     assert.deepEqual(t.turns.map(x => [x[1], x[3]]), [[['Task from Sam: one'], true], [['Task from Sam: handoff'], undefined]])
     t.s.runner.stop('C1:5.5')
   })
+  test("work handed to a kagelet that arrives during the reopen goes back to wait, and is not also run (#317)", async () => {
+    const t = setup({ browser: true, transcript: true })
+    t.d.task('C1:5.5', t.task({ fromOwner: false, content: 'Task from Sam: one' }), 0)
+    await tick()
+    t.sdk.runs[0]!.emit({ type: 'result' })
+    await tick()
+    t.d.task('C1:5.5', t.task({ content: 'Task from the owner: two' }), 1)
+    t.d.task('C1:5.5', { ...t.task({ fromOwner: false, content: 'Task from Sam: handoff' }), handover: { id: 'h', name: 'n' } } as Task, 2)
+    await tick(30)
+    assert.deepEqual(said(t.sdk.runs[1]!), ['owner: two'])
+    assert.deepEqual(t.turns.map(x => [x[1], x[3]]), [[['Task from Sam: one'], true], [['Task from Sam: handoff'], undefined]])
+    t.s.runner.stop('C1:5.5')
+  })
   test("an idle event sent before Claude read the last message does not reopen the session, and a reopened session is busy with what it carries (#317)", async () => {
     const t = setup({ browser: true, transcript: true })
     const state = (x: string) => t.sdk.runs.at(-1)!.emit({ type: 'system', subtype: 'session_state_changed', state: x })
@@ -973,6 +987,42 @@ describe('Kage sessions on the Agent SDK', () => {
     t.sdk.runs[0]!.end()
     await tick()
     assert.deepEqual(t.turns, [['C1:5.5', ['Task from Sam: hi'], { kind: 'rate_limit' }, undefined]])
+  })
+  test('work handed to a kagelet that a dead process never read goes back once, and is not marked done later', async () => {
+    const t = setup({ transcript: true })
+    t.d.task('C1:5.5', t.task({ fromOwner: false, content: 'Task from Sam: one' }), 0)
+    await tick()
+    t.d.task('C1:5.5', { ...t.task({ fromOwner: false, content: 'Task from Sam: handed' }), handover: { id: 'h', name: 'n' } } as Task, 1)
+    t.sdk.runs[0]!.end()
+    await tick(30)
+    t.sdk.runs.at(-1)!.emit({ type: 'result' })
+    await tick()
+    t.sdk.runs.at(-1)!.emit({ type: 'result' })
+    await tick()
+    assert.deepEqual(t.turns.filter(x => x[1].includes('Task from Sam: handed')).map(x => x[3]), [undefined])
+    t.s.runner.stop('C1:5.5')
+  })
+  test('a hand-over result turn that sent nothing names its result, once; a turn that replied does not', async () => {
+    const t = setup()
+    const back = (name: string) => ({ ...t.task({ fromOwner: false, content: `Task from Sam: ${name}` }), scheduled: true, handover: { id: name, name, back: `${name} result` } }) as Task
+    t.d.task('C1:5.5', back('quiet'), 0)
+    await tick()
+    t.sdk.runs[0]!.emit({ type: 'result', subtype: 'success', result: 'noted' })
+    await tick()
+    t.d.task('C1:5.5', back('spoken'), 1)
+    await tick()
+    t.sdk.runs[0]!.emit({ type: 'assistant', parent_tool_use_id: null, message: { content: [{ type: 'tool_use', id: 'r1', name: 'mcp__kage__reply', input: {} }] } })
+    t.sdk.runs[0]!.emit({ type: 'user', parent_tool_use_id: null, message: { content: [{ type: 'tool_result', tool_use_id: 'r1' }] } })
+    t.sdk.runs[0]!.emit({ type: 'result', subtype: 'success', result: 'done' })
+    await tick()
+    assert.deepEqual(t.backs, ['quiet result'])
+    t.d.task('C1:5.5', back('refused'), 2)
+    await tick()
+    t.sdk.runs[0]!.emit({ type: 'system', subtype: 'model_refusal_no_fallback', original_model: 'opus', api_refusal_category: 'cyber' })
+    t.sdk.runs[0]!.emit({ type: 'result', subtype: 'success', is_error: true })
+    await tick()
+    assert.deepEqual(t.backs, ['quiet result'], 'a refused turn is told again, so its result is not given out here too')
+    t.s.runner.stop('C1:5.5')
   })
   test('a turn that ends well reports the tasks it read; one sent mid-turn waits for the next turn; a closed session reports the rest', async () => {
     const t = setup()

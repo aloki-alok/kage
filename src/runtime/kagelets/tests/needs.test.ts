@@ -83,3 +83,11 @@ test('past the daily cap, or a day with no free thread, a need goes on the owner
   u.needs.pump(DAY + 2)
   assert.equal(u.sent.length, 0)
 })
+
+test('a need\'s text can be read back by its id', () => {
+  const t = setup()
+  t.needs.add(LANE, 'fude', '  the order number ', Date.now())
+  const id = t.sent[0]![1].need!.id
+  assert.equal(t.needs.textOf(id), 'the order number')
+  assert.equal(t.needs.textOf('gone'), undefined)
+})

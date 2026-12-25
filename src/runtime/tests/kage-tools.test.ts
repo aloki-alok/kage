@@ -104,7 +104,7 @@ function setup(o: { tag?: { open: boolean }; noHook?: boolean; settings?: { set(
     ...o.tag && { tagWaits: () => o.tag!.open && !out.some(l => l.startsWith('ghtag ')) }, follow: o.follow, issueLinks: o.issueLinks, appHolds: o.appHolds, appLater: o.appLater, ownerChannel: o.ownerChannel,
     markHandled: m => { routed.push(`handled ${m.thread} ${m.what}: ${m.why}`); return { text: 'Moved' } },
     onReport: r => { routed.push(`report ${JSON.stringify(r)}`) }, toManager: text => { routed.push(`manager ${text}`); return 'sent' },
-    tellKagelet: (name, text, run) => { routed.push(`tell ${name}${run ? ' now' : ''}: ${text}`); return `told ${name}` }, message: (to, text) => { routed.push(`message ${to} ${text}`); return `sent to ${to}` },
+    tellKagelet: (name, text, run, chat, need) => { routed.push(`tell ${name}${run ? ' now' : ''}: ${text}`); if (need) routed.push(`for need ${need}`); if (chat) routed.push(`asked from ${chat.channel}:${chat.thread_ts}`); return `told ${name}` }, message: (to, text) => { routed.push(`message ${to} ${text}`); return `sent to ${to}` },
     kagelets: { list: () => 'the list', manage: async (a, ask) => { out.push(`manage ${JSON.stringify(a)}`); return ask ? `asked: ${await ask({ kagelet: a.name, tools: 'mcp__gmail__send', job: 'j' })}` : 'managed' } },
   })
   const call = (name: string, args: Record<string, unknown>) => t.tools.find(x => x.name === name)!.run(args)
@@ -1704,8 +1704,13 @@ describe("a session's Kage tools", () => {
     assert.equal((await s.call('tell_kagelet', { ...a, name: 'fude', text: 'use the drafts folder', run_now: true })).isError, undefined)
     assert.ok(s.routed.includes('tell fude now: use the drafts folder'))
     assert.match((await s.call('tell_kagelet', { ...a, name: 'kane', text: 'x' })).text, /only answer fude/)
+    assert.equal(s.routed.some(l => l.startsWith('asked from')), false)
+    assert.ok(s.routed.includes('for need n1'))
     s.jobs.push({ id: 'j1', key: 'C1:5.5', cron: '*/5 * * * *', prompt: 'p', recurring: true })
     assert.equal((await s.call('unschedule', { ...a, id: 'j1' })).isError, true)
+    const planned = await s.call('schedule', { cron: '0 9 * * *', recurring: false, prompt: 'send the drafts' })
+    assert.match(planned.text, /what a kagelet asks for may not make a job/)
+    assert.deepEqual(s.jobs.map(j => j.id), ['j1'])
     s.t.onTask(s.task({ fromOwner: false }))
     assert.match((await s.call('tell_kagelet', { ...a, name: 'fude', text: 'x' })).text, /only the owner/)
     s.t.onTask({ ...s.task({ fromOwner: true }), scheduled: true, job: 'j1' })
@@ -1713,8 +1718,15 @@ describe("a session's Kage tools", () => {
     s.t.onTask(s.task({ fromOwner: true }))
     assert.equal((await s.call('tell_kagelet', { ...a, name: 'kane', text: 'pause the drafts' })).isError, undefined)
     assert.ok(s.routed.includes('tell kane: pause the drafts'))
+    assert.ok(s.routed.includes('asked from C1:5.5'))
     const k = setup({ kagelet: 'fude' })
     assert.equal(k.t.tools.some(x => x.name === 'tell_kagelet'), false)
+  })
+  test('what a kagelet needs reaches Kage from an app chat, with nothing sent to Slack', async () => {
+    const s = setup({ kagelet: 'replies' })
+    s.t.onTask({ ...s.task({ channel: 'mac', thread_ts: 'kagelet-replies', fromOwner: false }), scheduled: true })
+    assert.match((await s.call('report', { channel: 'mac', thread_ts: 'kagelet-replies', summary: 'stuck', next: 'wait', needs: 'which day' })).text, /Your manager has your need/)
+    assert.deepEqual([s.posts, s.routed.includes('manager which day')], [[], true])
   })
   test('a kagelet reports one line per run; what it needs is posted in its thread and goes to Kage, not the owner', async () => {
     const s = setup({ kagelet: 'status' })
@@ -1730,7 +1742,7 @@ describe("a session's Kage tools", () => {
     assert.doesNotMatch((await s.call('waiting', {})).text, /deploy log/)
     assert.deepEqual(s.events, ['report ok', 'report needs'])
     await s.call('report', { channel: 'C1', thread_ts: '5.5', summary: 'cut', next: 'none', output: 'https://example.com/v' })
-    assert.deepEqual(s.routed.at(-1), 'report {"needs":"","output":"https://example.com/v"}')
+    assert.deepEqual(s.routed.at(-1), 'report {"needs":"","output":"https://example.com/v","summary":"cut"}')
     assert.equal((await s.call('report', { channel: 'COTHER', thread_ts: '1.1', summary: 'x', next: 'y' })).isError, true)
   })
   test('a kagelet report names its next step, and one without it is refused so the run says it (#427)', async () => {
@@ -3568,4 +3580,17 @@ test('only an owner app turn can wait for a signal and the clock is a one-time d
       assert.equal(s.jobs.length, 0)
     }
   }
+})
+
+test('a report field longer than 4000 characters is refused whole, never cut', async () => {
+  const s = setup({ kagelet: 'status' })
+  s.t.onTask({ ...s.task({ fromOwner: false }), scheduled: true })
+  const a = { channel: 'C1', thread_ts: '5.5', summary: 'done', next: 'none' }
+  for (const long of [{ output: 'x'.repeat(4001) }, { summary: 'x'.repeat(4001) }, { needs: 'x'.repeat(4001) }]) {
+    const r = await s.call('report', { ...a, ...long })
+    assert.equal(r.isError, true)
+    assert.match(r.text, /longer than 4000 characters.*link/)
+  }
+  assert.equal(s.routed.length, 0)
+  assert.equal((await s.call('report', { ...a, output: 'x'.repeat(4000) })).isError, undefined)
 })

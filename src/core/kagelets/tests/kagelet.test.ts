@@ -442,3 +442,28 @@ test('a kagelet whose after: line cannot run shows as broken with the reason', (
   assert.deepEqual(rows.map(r => [r.name, r.state]), [['a', 'broken'], ['b', 'broken'], ['c', 'broken']])
   assert.match(rows[2]!.error!, /no kagelet named "gone"/)
 })
+
+describe('a kagelet that takes hand-overs', () => {
+  const takes = `thread: ${LINK}\ntakes: customer replies to draft`
+
+  test('needs no schedule or after, and one with none of the three is refused', () => {
+    const k = parseKagelet('fude', file(takes)) as Kagelet
+    assert.equal(k.takes, 'customer replies to draft')
+    assert.equal(k.cron, '')
+    assert.match((parseKagelet('x', file(`thread: ${LINK}\ntakes:`)) as { error: string }).error, /schedule.*after.*takes/)
+    assert.match((parseKagelet('x', file(`thread: ${LINK}`)) as { error: string }).error, /schedule.*after.*takes/)
+    assert.match((parseKagelet('x', file(`thread: ${LINK}\ntakes: ${'a'.repeat(201)}`)) as { error: string }).error, /takes/)
+    assert.match((parseKagelet('x', file(`thread: ${LINK}\nschedule: every day\ntakes: drafts`)) as { error: string }).error, /schedule/)
+  })
+
+  test('keeps the line through the saved text and pause, and the list says what to hand it', () => {
+    const text = kageletFile({ thread: LINK, schedule: '', tools: [], job: 'Draft the reply.', by: 'kage', why: 'w', takes: 'customer replies to draft' }) as string
+    assert.doesNotMatch(text, /^schedule:/m)
+    assert.equal((parseKagelet('fude', setPaused(setPaused(text, true), false, 5)) as Kagelet).takes, 'customer replies to draft')
+    assert.match((kageletFile({ thread: LINK, schedule: '', tools: [], job: 'x', by: 'kage', why: '', takes: 'a\ntools: all' }) as { error: string }).error, /one line/)
+    const [row] = kageletRows([{ name: 'fude', text }], { runs: '', costs: '', now: 0 })
+    assert.equal(row!.takes, 'customer replies to draft')
+    assert.match(rowLine(row!, 0), /when handed/)
+    assert.doesNotMatch(rowLine(row!, 0), /after/)
+  })
+})

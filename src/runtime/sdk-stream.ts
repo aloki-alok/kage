@@ -151,7 +151,7 @@ function tellFailed(o: Hub['o'], key: string, t: Turn, done: Task[], waited: Tas
   tellCut(o, [...done.filter(x => !lost.includes(x)), ...waited], 'failed', t.cause)
 }
 
-export function tellEnded(o: Hub['o'], tasks: Task[], unsaid?: string) { if (tasks.length) o.onEnded?.(tasks, unsaid) }
+export function tellEnded(o: Hub['o'], tasks: Task[], unsaid?: string, dropped?: Task[]) { if (tasks.length) o.onEnded?.(tasks, unsaid, dropped) }
 export function tellCut(o: Hub['o'], tasks: Task[], why: Cut, cause?: RunnerCause) { if (tasks.length) o.onCut?.(tasks, why, cause) }
 
 function onResult(h: Hub, live: Live, t: Turn, m: Extract<SDKMessage, { type: 'result' }>) {
@@ -187,7 +187,7 @@ function onResult(h: Hub, live: Live, t: Turn, m: Extract<SDKMessage, { type: 'r
     if (t.spoke) for (const x of done) t.answered.add(x)
     const over = endTurn(s.work, failed ? [] : done), unposted = !t.spoke && over.some(x => !t.answered.has(x))
     if (failed) tellFailed(o, key, t, done, over)
-    else tellEnded(o, over, m.subtype === 'success' && m.result?.trim() && unposted && !silentOnPurpose(m.result) ? key : undefined)
+    else tellEnded(o, over, m.subtype === 'success' && m.result?.trim() && unposted && !silentOnPurpose(m.result) ? key : undefined, t.spoke || m.is_error ? [] : over.filter(x => x.handover?.back && !t.answered.has(x)))
   }
   t.cause = t.spoke = t.offline = t.acted = undefined
   if (!live.sawState) { s.state = 'idle'; sendAgain(live) }
@@ -237,8 +237,8 @@ function afterEnd({ o }: Hub, live: Live, t: Turn) {
   s.exits = s.carry.length ? s.exits : (s.exits ?? 0) + 1
   if (s.exits === MAX_EXITS) return giveUp(o, key, s)
   tellCut(o, letGo(s.work), 'left')
-  const lost = s.turn.filter(x => x.task.handoff)
-  if (lost.length) { s.turn = s.turn.filter(x => !x.task.handoff); o.onTurn?.(key, lost.map(x => x.task)) }
+  const lost = s.turn.filter(x => x.task.handoff || x.task.handover)
+  if (lost.length) { s.turn = s.turn.filter(x => !lost.includes(x)); o.onTurn?.(key, lost.map(x => x.task)) }
   o.hub().disconnect(key, live.send)
   const gone = new Set(lost.map(x => channelTag(x.task)))
   const unread = [...live.inbox.drain(), ...s.carry.splice(0)].filter(u => !gone.has(u.message.content as string))

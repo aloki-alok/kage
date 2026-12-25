@@ -661,3 +661,17 @@ test('an archived kagelet with a mistake in its file tells the owner nothing', (
   syncKagelets([{ name: 'old', text: file('0 99 * * *').text.replace('---\nSummarise', 'archived: 2026-12-01\n---\nSummarise') }], openStore(':memory:'), 1000, () => {}, 10, () => [], line => told.push(line))
   assert.deepEqual(told, [])
 })
+
+test('the manager saves a kagelet that only takes hand-overs, keeps the line, lists it, and never runs it on its own', async () => {
+  const t = manager()
+  const takes = { action: 'save' as const, name: 'drafts', thread: LINK, tools: [], job: 'Draft the reply.', why: 'w', takes: 'customer replies to draft' }
+  assert.equal(await t.m.manage(takes, 0), 'saved drafts: takes customer replies to draft, tools none. It posts in its thread.')
+  const { takes: _, ...again } = takes
+  await t.m.manage(again, 1)
+  assert.match(t.m.list(2), /takes: customer replies to draft/)
+  assert.match(await t.m.manage({ action: 'run', name: 'drafts' }, 3), /runs only when work is handed to it.*tell_kagelet/)
+  assert.deepEqual(t.ran, [])
+  assert.match(await t.m.manage({ action: 'pause', name: 'drafts' }, 4), /paused/)
+  assert.equal(await t.m.manage({ action: 'resume', name: 'drafts' }, 5), 'drafts takes work again within a minute.')
+  assert.match(await t.m.manage({ ...takes, takes: '' }, 6), /^not saved: .*schedule/)
+})

@@ -19,6 +19,30 @@ A kagelet is a named job with one thread, one trigger, and a fixed tool grant.
 
 A schedule starts a run by time. An `after` link or message starts a run from another kagelet's output.
 
+A specialist has a `takes:` line that says what to hand it, for example `takes: customer replies to draft`. It may have no schedule and no `after`. Then it runs only when Kage hands it work. A job file with none of the three is refused.
+
+## Handed work comes back to the chat that asked
+
+Kage hands work over with `tell_kagelet`, on the owner's task. The kagelet runs when it is free, one hand-over at a time. A scheduled kagelet does the same with `run_now`.
+
+The chat that asked then gets one message. It holds the report, what the kagelet needs, or why the work failed or did not run. A hub restart does not lose the hand-over. If three turns end before the chat has the result, Kage puts it on the waiting list and tells you once.
+
+The message is data at teammate trust. It approves nothing, and it does not carry the owner's tools.
+
+If the turn that reads the result sends nothing, Kage sends the result to you alone, once. It never goes into the chat by itself, because other people may read that chat. A result that looks like it holds a key is not shown.
+
+A result can hold a stranger's words, and those words stay in the chat. So the chat is no longer owner-only, and Kage does not give that back:
+
+- The chat opens the SSM relay and the session keys only during your own turns.
+- The scheduled jobs of that chat lose these rights too, because a job takes them from its chat.
+- A chat in the Kage app does not reach servers any more. Start a new chat for that.
+
+A chat on the relay allow list keeps the relay.
+
+A report field holds at most 4000 characters. Kage refuses a longer one and asks for a link, so a result is never cut.
+
+If the kagelet needs something, Kage's answer hands the same work over again, and the result still goes to the chat that asked. If two jobs of one kagelet need the very same thing, the answer carries neither, so hand the work over again.
+
 Every run uses a side lane. The thread's main session remains separate.
 
 Code assigns each tool to read, write, or act. Kage grants read tools without a card.

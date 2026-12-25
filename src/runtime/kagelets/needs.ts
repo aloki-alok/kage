@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { Delivery } from '../../core/sessions.ts'
+import { addressOf } from '../../core/conversations.ts'
 import type { Task } from '../../core/task.ts'
 import { quotedLine } from '../../core/text.ts'
 import type { Store } from '../store.ts'
@@ -32,8 +33,9 @@ export function kageletNeeds(o: {
   const hand = (n: Need, now: number): boolean => {
     const c = o.store.conversation(thread(n)) ?? o.store.conversation(n.lane)
     if (!c || o.paused(now) !== undefined || !o.idle(thread(n))) return false
+    const address = addressOf(c.conversation)
     const r = o.deliver(thread(n), taskAsOther({ scheduled: true, need: { name: n.name, id: n.id }, content: needText(n.name, n.text),
-      meta: { channel: c.conversation.chat, thread_ts: c.conversation.thread ?? '', place: c.place, permalink: '' }, origin: { channel: c.conversation.chat, ts: '' } }))
+      meta: { ...address, place: c.place, permalink: '' }, origin: { channel: address.channel, ts: '' } }))
     return r === 'sent' || r === 'starting'
   }
   function pump(now: number) {
@@ -47,6 +49,7 @@ export function kageletNeeds(o: {
   }
   return {
     pump,
+    textOf: (id: string) => ((o.store.load(KEY) ?? []) as Need[]).find(n => n.id === id)?.text,
     add(lane: string, name: string, text: string, now: number): 'sent' | 'queued' | 'folded' | 'capped' {
       const needs = all(now)
       const mine = needs.filter(n => n.name === name)

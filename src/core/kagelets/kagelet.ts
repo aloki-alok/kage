@@ -13,9 +13,10 @@ import { idLine } from './people.ts'
 export { DB_READ }
 
 export const NAME = /^(?!memory$)[a-z][a-z0-9-]{0,30}$/
+const TAKES_CHARS = 200
 
 type Maker = 'owner' | 'kage'
-export type Kagelet = { name: string; key: string; link: string; cron: string; after?: string; tools: string[]; job: string; paused: boolean; by: Maker; why: string; model: string; modelWhy: string; resumed?: number; archived?: number; standing?: string[]; objective?: Objective; allow?: string[]; people?: string[]; owners?: string[] }
+export type Kagelet = { name: string; key: string; link: string; cron: string; after?: string; takes?: string; tools: string[]; job: string; paused: boolean; by: Maker; why: string; model: string; modelWhy: string; resumed?: number; archived?: number; standing?: string[]; objective?: Objective; allow?: string[]; people?: string[]; owners?: string[] }
 
 
 export function parseKagelet(name: string, text: string): Kagelet | { error: string } {
@@ -29,7 +30,9 @@ export function parseKagelet(name: string, text: string): Kagelet | { error: str
   const cron = head.get('schedule') ?? ''
   const after = head.get('after') ?? ''
   if (after && !NAME.test(after)) return { error: `after must name a kagelet, not "${after}"` }
-  if (cron || !after) try { parseCron(cron) } catch { return { error: `schedule must be a cron line like "0 9 * * 1-5", not "${cron}"` } }
+  const takes = head.get('takes') ?? ''
+  if (takes.length > TAKES_CHARS) return { error: `takes is one short line, at most ${TAKES_CHARS} characters` }
+  if (cron || (!after && !takes)) try { parseCron(cron) } catch { return { error: `schedule must be a cron line like "0 9 * * 1-5", not "${cron}"${cron ? '' : ', or left out with after or takes set'}` } }
   const model = head.get('model') || DEFAULT_MODEL
   const badModel = modelRefusal(model)
   if (badModel) return { error: badModel }
@@ -47,7 +50,7 @@ export function parseKagelet(name: string, text: string): Kagelet | { error: str
   const people = idLine(m[1]!, head, 'people'), owners = idLine(m[1]!, head, 'owners')
   if ('error' in people) return people
   if ('error' in owners) return owners
-  return { name, key: `${thread}#side-kagelet-${name}`, link, cron, ...(after && { after }), tools, job, paused: isPaused(head.get('paused')) || Date.parse(head.get('archived') ?? '') >= 0,
+  return { name, key: `${thread}#side-kagelet-${name}`, link, cron, ...(after && { after }), ...(takes && { takes }), tools, job, paused: isPaused(head.get('paused')) || Date.parse(head.get('archived') ?? '') >= 0,
     by: head.get('by') === 'kage' ? 'kage' : 'owner', why: head.get('why') ?? '', model, modelWhy: head.get('model_why') ?? '',
     ...(Date.parse(head.get('resumed') ?? '') >= 0 && { resumed: Date.parse(head.get('resumed')!) }), ...(Date.parse(head.get('archived') ?? '') >= 0 && { archived: Date.parse(head.get('archived')!) }), ...(standing.length && { standing }), ...(objective && { objective }), ...(allow.length && { allow }), ...(people.length && { people }), ...(owners.length && { owners }) }
 }
@@ -112,14 +115,14 @@ paused: yes
 Say what to check, where, and what to post in the thread. For example: every weekday at 9, read https://status.example.com and post a three-line summary.
 `
 
-export function kageletFile(f: { thread: string; schedule: string; after?: string; tools: string[]; job: string; by: Maker; why: string; model?: string; modelWhy?: string; paused?: boolean; resumed?: number; archived?: number; approved?: boolean; standing?: string[]; objective?: Objective; allow?: string[]; people?: string[]; owners?: string[] }): string | { error: string } {
-  for (const [k, v] of Object.entries({ thread: f.thread, schedule: f.schedule, after: f.after ?? '', why: f.why, model: f.model ?? '', model_why: f.modelWhy ?? '', tool: f.tools.join(','), objective: f.objective?.objective ?? '', measure: f.objective?.measure ?? '', allow: (f.allow ?? []).join(''), people: (f.people ?? []).join(','), owners: (f.owners ?? []).join(',') })) if (/[\r\n]/.test(v)) return { error: `the ${k} must be one line` }
+export function kageletFile(f: { thread: string; schedule: string; after?: string; takes?: string; tools: string[]; job: string; by: Maker; why: string; model?: string; modelWhy?: string; paused?: boolean; resumed?: number; archived?: number; approved?: boolean; standing?: string[]; objective?: Objective; allow?: string[]; people?: string[]; owners?: string[] }): string | { error: string } {
+  for (const [k, v] of Object.entries({ thread: f.thread, schedule: f.schedule, after: f.after ?? '', takes: f.takes ?? '', why: f.why, model: f.model ?? '', model_why: f.modelWhy ?? '', tool: f.tools.join(','), objective: f.objective?.objective ?? '', measure: f.objective?.measure ?? '', allow: (f.allow ?? []).join(''), people: (f.people ?? []).join(','), owners: (f.owners ?? []).join(',') })) if (/[\r\n]/.test(v)) return { error: `the ${k} must be one line` }
   const odd = f.tools.find(t => !/^[\w-]+$/.test(t))
   if (odd) return { error: `"${odd}" is not one tool name: letters, digits, _ and - only` }
   const wide = !f.approved && f.tools.find(t => kageletTier(t) === 'write')
   if (wide) return { error: `${wide} needs the owner's yes on Kage's card: it sends or changes something` }
   const standing = (f.standing ?? []).filter(t => f.tools.includes(t))
-  const text = `---\nthread: ${f.thread}\n${f.schedule || !f.after ? `schedule: ${f.schedule}\n` : ''}${f.after ? `after: ${f.after}\n` : ''}tools: ${f.tools.join(', ')}\nby: ${f.by}\nwhy: ${f.why}\n${f.model && f.model !== DEFAULT_MODEL ? `model: ${f.model}\n${f.modelWhy ? `model_why: ${f.modelWhy}\n` : ''}` : ''}${standing.length ? `standing: ${standing.join(', ')}\n` : ''}${f.objective ? `objective: ${f.objective.objective}\nmeasure: ${f.objective.measure}\ntarget: ${f.objective.target.op} ${f.objective.target.n}\n` : ''}${(f.allow ?? []).map(r => `allow: ${r}\n`).join('')}${f.people?.length ? `people: ${f.people.join(', ')}\n` : ''}${f.owners?.length ? `owners: ${f.owners.join(', ')}\n` : ''}${f.archived !== undefined ? `archived: ${new Date(f.archived).toISOString()}\n` : ''}${f.paused ? 'paused: yes\n' : f.resumed !== undefined ? `resumed: ${new Date(f.resumed).toISOString()}\n` : ''}---\n${f.job.trim()}\n`
+  const text = `---\nthread: ${f.thread}\n${f.schedule || (!f.after && !f.takes) ? `schedule: ${f.schedule}\n` : ''}${f.after ? `after: ${f.after}\n` : ''}${f.takes ? `takes: ${f.takes}\n` : ''}tools: ${f.tools.join(', ')}\nby: ${f.by}\nwhy: ${f.why}\n${f.model && f.model !== DEFAULT_MODEL ? `model: ${f.model}\n${f.modelWhy ? `model_why: ${f.modelWhy}\n` : ''}` : ''}${standing.length ? `standing: ${standing.join(', ')}\n` : ''}${f.objective ? `objective: ${f.objective.objective}\nmeasure: ${f.objective.measure}\ntarget: ${f.objective.target.op} ${f.objective.target.n}\n` : ''}${(f.allow ?? []).map(r => `allow: ${r}\n`).join('')}${f.people?.length ? `people: ${f.people.join(', ')}\n` : ''}${f.owners?.length ? `owners: ${f.owners.join(', ')}\n` : ''}${f.archived !== undefined ? `archived: ${new Date(f.archived).toISOString()}\n` : ''}${f.paused ? 'paused: yes\n' : f.resumed !== undefined ? `resumed: ${new Date(f.resumed).toISOString()}\n` : ''}---\n${f.job.trim()}\n`
   const sp = parseKagelet('check', text)
   return 'error' in sp ? sp : text
 }
@@ -146,7 +149,7 @@ export function chainErrors(ks: { name: string; after?: string; tools?: string[]
 }
 
 export type Report = { at: number; summary: string; needs?: string }
-export type KageletRow = { name: string; state: 'runs' | 'paused' | 'broken'; error?: string; archived?: number; key?: string; link?: string; cron?: string; after?: string; tools: string[]; lastRun?: number; next?: number; costToday: number; avg7: number; result?: Report; by?: Maker; why?: string; model?: string; modelWhy?: string; standing?: string[]; running?: true }
+export type KageletRow = { name: string; state: 'runs' | 'paused' | 'broken'; error?: string; archived?: number; key?: string; link?: string; cron?: string; after?: string; takes?: string; tools: string[]; lastRun?: number; next?: number; costToday: number; avg7: number; result?: Report; by?: Maker; why?: string; model?: string; modelWhy?: string; standing?: string[]; running?: true }
 export function kageletRows(files: { name: string; text: string }[], o: { runs: string; costs: string; reports?: string; now: number; archived?: boolean }): KageletRow[] {
   const results = new Map<string, Report>()
   for (const l of (o.reports ?? '').split('\n')) {
@@ -168,7 +171,7 @@ export function kageletRows(files: { name: string; text: string }[], o: { runs: 
     if ('error' in sp) return { name: f.name, state: 'broken', error: sp.error, tools: [], costToday: 0, avg7: 0 }
     const next = sp.paused || !sp.cron ? undefined : nextRun(sp.cron, new Date(o.now), 366 * 24 * 3600_000)?.getTime()
     return {
-      name: sp.name, state: sp.paused ? 'paused' : 'runs', key: sp.key, link: sp.link, cron: sp.cron, ...(sp.after && { after: sp.after }), tools: sp.tools,
+      name: sp.name, state: sp.paused ? 'paused' : 'runs', key: sp.key, link: sp.link, cron: sp.cron, ...(sp.after && { after: sp.after }), ...(sp.takes && { takes: sp.takes }), tools: sp.tools,
       ...(last.has(sp.name) && { lastRun: last.get(sp.name) }), ...(next !== undefined && { next }), costToday: spendSince(o.costs, Math.max(midnight, sp.resumed ?? 0)).find(s => s.key === sp.key)?.usd ?? 0,
       avg7: Math.round(((week.find(s => s.key === sp.key)?.usd ?? 0) - (today.find(s => s.key === sp.key)?.usd ?? 0)) / 7 * 1e6) / 1e6,
       ...(results.has(sp.name) && { result: results.get(sp.name) }), by: sp.by, why: sp.why, model: sp.model, modelWhy: sp.modelWhy, ...(sp.standing && { standing: sp.standing }), ...(sp.archived !== undefined && { archived: sp.archived }),
@@ -178,7 +181,7 @@ export function kageletRows(files: { name: string; text: string }[], o: { runs: 
 
 export function rowLine(r: KageletRow, now: number) {
   if (r.state === 'broken') return `${r.name.padEnd(16)} does not run: ${r.error}`
-  return [r.name.padEnd(16), r.state.padEnd(6), (r.cron || `after ${r.after}`).padEnd(15), `last ${r.lastRun ? clockTime(r.lastRun, now) : 'never'}`.padEnd(14),
+  return [r.name.padEnd(16), r.state.padEnd(6), (r.cron || (r.after ? `after ${r.after}` : 'when handed')).padEnd(15), `last ${r.lastRun ? clockTime(r.lastRun, now) : 'never'}`.padEnd(14),
     `next ${whenLabel(r.next, now)}`.padEnd(14), `$${r.costToday.toFixed(2)} today, avg $${r.avg7.toFixed(2)}`].join(' ')
 }
 

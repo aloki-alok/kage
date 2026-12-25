@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { log } from '../log.ts'
 import { type Manage } from '../kagelets/manager.ts'
+import { isOffSlack } from '../../core/conversations.ts'
 import { DEFAULT_MODEL, MODELS } from '../../core/config.ts'
 import type { KageTool, ToolContext } from '../kage-tools.ts'
 
@@ -33,6 +34,8 @@ export function kageletTools(c: ToolContext): KageTool[] {
   ]
 }
 
+const REPORT_CHARS = 4000
+
 function reportTool(c: ToolContext, name: string): KageTool {
   const { s } = c
   return {
@@ -52,12 +55,14 @@ function reportTool(c: ToolContext, name: string): KageTool {
       if (!c.ownerTask.has(key)) return { isError: true, text: 'refused: report from your own thread only' }
       const next = a.next?.trim()
       if (!next) return { isError: true, text: 'refused: say your next step in next, in one line, then report again' }
+      const long = Object.entries({ summary: a.summary, next, needs: a.needs, output: a.output }).find(([, v]) => (v?.length ?? 0) > REPORT_CHARS)
+      if (long) return { isError: true, text: `refused: ${long[0]} is longer than ${REPORT_CHARS} characters. Put the whole of it in a canvas or a file, give the link with a short answer, then report again` }
       const needs = a.needs?.trim() ?? ''
       c.append('reports', [name, `${a.summary.trim().replace(/\.?\s*$/, '')}${/[!?]$/.test(a.summary.trim()) ? '' : '.'} Next: ${next}`, needs])
       c.o.event?.('report', needs ? 'needs' : 'ok')
-      c.o.onReport?.({ needs, output: a.output?.trim() ?? '' })
+      c.o.onReport?.({ needs, output: a.output?.trim() ?? '', summary: a.summary.trim() })
       if (!needs) return { text: 'reported' }
-      await c.post(key, a.channel, a.thread_ts, `*${name} needs:* ${needs}`)
+      if (!isOffSlack(a.channel)) await c.post(key, a.channel, a.thread_ts, `*${name} needs:* ${needs}`)
       if (c.o.toManager) return { text: `reported. Your manager has your need (${c.o.toManager(needs)}): its answer comes with a later run.` }
       c.append('waiting', ['open', key, c.links.get(key) ?? '', `${name} needs: ${needs}`])
       return { text: 'reported, and what you need is posted in the thread for your manager and the owner' }
@@ -69,18 +74,18 @@ function tellKageletTool(c: ToolContext, tell: NonNullable<Options['tellKagelet'
   const { s } = c
   return {
     name: 'tell_kagelet',
-    description: 'Answer a kagelet as its manager: your words reach its next run. Use it for the need a kagelet sent you, or when the owner asks you to tell one something. run_now starts that run at once.',
+    description: 'Answer a kagelet as its manager, or hand it work. Use it for the need a kagelet sent you, when the owner asks you to tell one something, or for work that matches a kagelet\'s takes line (see kagelets). A kagelet with a schedule reads your words on its next run. With run_now, or for a kagelet that only takes work, it runs as soon as it is free, and on the owner\'s task its result comes back to this chat once, as data.',
     shape: {
       channel: s.describe('channel attribute from the task tag'), thread_ts: s.describe('thread_ts attribute from the task tag'),
       name: s.describe('the kagelet\'s name'), text: s.describe('what it should know or do, within its job'),
       run_now: z.boolean().optional().describe('true runs it now with your words. Default false: its next scheduled run reads them'),
     },
     async run(args) {
-      const a = args as { name: string; text: string; run_now?: boolean }
+      const a = args as { channel: string; thread_ts: string; name: string; text: string; run_now?: boolean }
       const need = c.need()
       if (need !== undefined && a.name !== need) return { isError: true, text: `this run handles ${need}'s need, so it may only answer ${need}` }
       if (need === undefined && (c.jobRun() || !c.ownerOnly(args))) return { isError: true, text: 'only the owner\'s own task, or the run that handles a kagelet\'s need, may tell a kagelet something. A job\'s run puts it in its report' }
-      return { text: await tell(a.name, String(a.text ?? ''), a.run_now === true) }
+      return { text: await tell(a.name, String(a.text ?? ''), a.run_now === true, need === undefined ? { channel: a.channel, thread_ts: a.thread_ts } : undefined, c.needId()) }
     },
   }
 }
@@ -152,7 +157,7 @@ function kageletsTool(c: ToolContext, team: Team): KageTool {
   const { s } = c
   return {
     name: 'kagelets',
-    description: 'List your kagelets: state, schedule, last and next run, cost today, who made each and why, and its last report (with what it needs, if anything). Owner tasks only.',
+    description: 'List your kagelets: state, schedule, what each takes (work you can hand it with tell_kagelet), last and next run, cost today, who made each and why, and its last report (with what it needs, if anything). Owner tasks only.',
     shape: { channel: s.describe('channel attribute from the task tag'), thread_ts: s.describe('thread_ts attribute from the task tag') },
     async run(args) {
       if (!c.ownerOnly(args)) return { isError: true, text: 'only the owner\'s task can see the kagelets' }
@@ -165,7 +170,7 @@ function manageKageletTool(c: ToolContext, team: Team): KageTool {
   const { s } = c
   return {
     name: 'manage_kagelet',
-    description: 'Create or change (save), pause, resume, run now, or remove a kagelet: a recurring job that runs on its own schedule in its thread, with only the tools you grant, and reports to you. save needs name, thread (a Slack message link), schedule (5-field cron) or after (the kagelet whose output starts it), tools, job and why. Read tools (WebSearch, WebFetch, db_read) are yours to grant. Every MCP tool is a write tool unless it is act: it needs the owner\'s yes on a card the first time; that yes stands for later kagelets. An act tool (prod, money, customers, access, deletes) is never a kagelet\'s. revoke with name set to a tool when the owner says to revoke it: it takes that tool from every kagelet that holds it, and ends its standing approval. Owner tasks only.',
+    description: 'Create or change (save), pause, resume, run now, or remove a kagelet: a recurring job that runs on its own schedule in its thread, with only the tools you grant, and reports to you. save needs name, thread (a Slack message link), schedule (5-field cron), after (the kagelet whose output starts it) or takes (what to hand it), tools, job and why. Read tools (WebSearch, WebFetch, db_read) are yours to grant. Every MCP tool is a write tool unless it is act: it needs the owner\'s yes on a card the first time; that yes stands for later kagelets. An act tool (prod, money, customers, access, deletes) is never a kagelet\'s. revoke with name set to a tool when the owner says to revoke it: it takes that tool from every kagelet that holds it, and ends its standing approval. Owner tasks only.',
     shape: {
       channel: s.describe('channel attribute from the task tag'),
       thread_ts: s.describe('thread_ts attribute from the task tag'),
@@ -173,6 +178,7 @@ function manageKageletTool(c: ToolContext, team: Team): KageTool {
       name: s.describe('short lowercase name: letters, digits, dashes. For revoke: the tool, e.g. mcp__gmail__send'),
       thread: s.optional().describe('save: where it posts: a Slack thread link the owner picked, or "owners" to open a new thread in a group DM with you and its owners. Ask the owner which; the file then keeps the link'),
       schedule: s.optional().describe('save: a 5-field cron in local time, e.g. "0 9 * * 1-5"'),
+      takes: s.optional().describe('save: one line on what to hand it, e.g. "customer replies to draft". With it, schedule and after may both be left out, and the kagelet runs only when tell_kagelet hands it work. Leave out to keep its own'),
       after: s.optional().describe('save: the kagelet whose report output starts this one, as a chain step (at most 5 deep, no cycles); schedule may then be left out'),
       tools: z.array(s).optional().describe('save: its grant, by full tool name: WebSearch, WebFetch, db_read, outside MCP tools, or all for every built-in tool (shell, files, web) in a sandbox with one-way steps held; an MCP tool is still named'),
       read_command: s.optional().describe('save with db_read: a dbRead.routes name (prod), or a read command the owner already approved. It wins over kagelets.dbRead.command for this kagelet. Leave out to keep this kagelet\'s own'),

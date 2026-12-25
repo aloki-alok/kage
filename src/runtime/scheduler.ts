@@ -2,7 +2,7 @@ import { collectFollowUps, dispatchApp, recordReport, finishCheck } from './foll
 import { jobSkipped, reportHint, skipOld } from './monitor-health.ts'
 import { ownerLines } from '../core/messages.ts'
 import { log } from './log.ts'
-import { MAIN_CHAT, jobLane, isJobLane, threadOfJobLane } from '../core/conversations.ts'
+import { addressOf, MAIN_CHAT, jobLane, isJobLane, threadOfJobLane } from '../core/conversations.ts'
 import { CATCH_UP, dueSchedules, lastDay, REPLY, type Late, type Schedule } from '../core/cron.ts'
 import { toolless } from '../core/job-needs.ts'
 import { jobCarry } from '../core/ledgers.ts'
@@ -89,11 +89,9 @@ function run(k: Clock, s: Schedule, content: string, clock = true, notify = true
   if (lacks) { jobSkipped(store, s.id, 1, k.clock()); log(lacks); o.event?.({ kind: 'tripwire', who: s.key, trace: '', detail: `skip job=${s.id} reason=no-tools` }); return true }
   const c = store.conversation(s.key)
   if (!c) { log('schedule for an unknown thread', s.id, s.key); return false }
-  const { connector, chat, thread } = c.conversation
+  const { connector } = c.conversation
   if (s.appReply && connector !== 'mac' && s.key !== MAIN_CHAT) return false
-  const app = s.appReply || connector === 'mac'
-  const channel = app ? 'mac' : chat
-  const thread_ts = app ? (connector === 'mac' ? chat : MAIN_CHAT) : thread ?? ''
+  const { channel, thread_ts } = s.appReply && connector !== 'mac' ? { channel: 'mac', thread_ts: MAIN_CHAT } : addressOf(c.conversation)
   const board = o.board?.(s)
   const task = (asOwner(o, s, clock) ? taskAsOwner : taskAsOther)({
     content: reportHint(store, s) + (board ? `${board}\n\n${content}` : content),

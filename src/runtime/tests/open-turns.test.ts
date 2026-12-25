@@ -29,6 +29,8 @@ test('a kagelet hand-off is not a turn to resume', () => {
   const turns = openTurns(store)
   turns.opened(KEY, task('6.000', { handoff: { chain: 'c', message: 'm', hops: 1 } }), 0)
   turns.opened(KEY, task('6.000', { need: { name: 'n', id: 'i' } }), 0)
+  turns.opened(KEY, task('6.000', { scheduled: true, handover: { id: 'h', name: 'n' } }), 0)
+  turns.opened(KEY, task('6.000', { scheduled: true, handover: { id: 'h', name: 'n', back: 'a result' } }), 0)
   assert.deepEqual(turns.take(), [])
 })
 
