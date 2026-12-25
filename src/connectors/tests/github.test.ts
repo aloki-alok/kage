@@ -342,10 +342,12 @@ test('an owner tag ends with one comment on the issue, and a second finishing re
     commented.length = 0
     await t.send(review(80, 'me'))
     const key = t.tasks[0]!.key
-    assert.match(t.tasks[0]!.content, /final reply is also posted on the issue/)
+    assert.match(t.tasks[0]!.content, /on_issue true/)
+    assert.equal(t.gh.tagWaits(key), true)
     assert.doesNotMatch(t.tasks[0]!.content, /Ask before you[^.]*comment on GitHub/)
-    await t.gh.commentTagged(key, 'The call drops because of the retry. Fixed in a1b2c3d.')
-    assert.deepEqual(commented, [{ path: '/repos/acme/app/issues/80/comments', body: { body: 'The call drops because of the retry. Fixed in a1b2c3d.' } }])
+    await t.gh.commentTagged(key, 'The call drops because of <https://x.test/1|the retry>. *Fixed* in a1b2c3d.')
+    assert.deepEqual(commented, [{ path: '/repos/acme/app/issues/80/comments', body: { body: 'The call drops because of [the retry](https://x.test/1). **Fixed** in a1b2c3d.' } }])
+    assert.equal(t.gh.tagWaits(key), false)
     await t.gh.commentTagged(key, 'One more thing.')
     assert.equal(commented.length, 1)
   } finally { t.gh.close() }
@@ -384,6 +386,7 @@ test('the owner tag is remembered across a restart, and a comment that fails tel
   const t = await setup(0, 100, store, 0, 'shadow')
   try {
     commented.length = 0
+    assert.equal(t.gh.tagWaits(key), true)
     await t.send(installed('deleted', 41, 'me'), 'installation')
     await t.gh.commentTagged(key, 'Done.')
     assert.equal(commented.length, 0)

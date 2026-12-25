@@ -75,7 +75,7 @@ function fakeSlack() {
   return { calls, posts, bot: client('bot'), user: client('owner') }
 }
 
-function setup(o: { noHook?: boolean; settings?: { set(key: string, value: unknown): void }; hubDown?: boolean; dir?: string; kagelet?: string; dreaming?: string; dbRead?: { command: () => string | undefined; maxRows: number; timeoutMs?: number }; approve?: (tool: string, description: string, input: Record<string, unknown>) => Promise<boolean>; appHolds?: () => boolean; appLater?: (id: string, post: () => Promise<void>) => void; browser?: { call(op: string, args: Record<string, unknown>): Promise<unknown>; block: string[] }; ownerChannel?: () => string | undefined; meetbot?: { join(link: string): string }; screen?: ScreenRecorder; foreignAgents?: () => readonly string[]; flagKnowledge?: (f: NewFlag) => void; dreamLessons?: (a: DreamSend) => string; report?: SessionReport; trust?: { mode: TrustMode; lines: TrustLine[] }; dbRoutes?: { routes: Record<string, string>; teammateRoutes?: string[]; maxRows: number }; phone?: { people: string[]; ownerJobs?: string[]; fail?: string }; refuseAdd?: string; issueLinks?: Parameters<typeof sessionTools>[0]['issueLinks']; follow?: Parameters<typeof sessionTools>[0]['follow'] } = {}) {
+function setup(o: { tag?: { open: boolean }; noHook?: boolean; settings?: { set(key: string, value: unknown): void }; hubDown?: boolean; dir?: string; kagelet?: string; dreaming?: string; dbRead?: { command: () => string | undefined; maxRows: number; timeoutMs?: number }; approve?: (tool: string, description: string, input: Record<string, unknown>) => Promise<boolean>; appHolds?: () => boolean; appLater?: (id: string, post: () => Promise<void>) => void; browser?: { call(op: string, args: Record<string, unknown>): Promise<unknown>; block: string[] }; ownerChannel?: () => string | undefined; meetbot?: { join(link: string): string }; screen?: ScreenRecorder; foreignAgents?: () => readonly string[]; flagKnowledge?: (f: NewFlag) => void; dreamLessons?: (a: DreamSend) => string; report?: SessionReport; trust?: { mode: TrustMode; lines: TrustLine[] }; dbRoutes?: { routes: Record<string, string>; teammateRoutes?: string[]; maxRows: number }; phone?: { people: string[]; ownerJobs?: string[]; fail?: string }; refuseAdd?: string; issueLinks?: Parameters<typeof sessionTools>[0]['issueLinks']; follow?: Parameters<typeof sessionTools>[0]['follow'] } = {}) {
   const slack = fakeSlack()
   const dir = o.dir ?? mkdtempSync(join(tmpdir(), 'kage-tools-'))
   const ledgers = openLedgers(dir)
@@ -101,7 +101,7 @@ function setup(o: { noHook?: boolean; settings?: { set(key: string, value: unkno
     afk: async c => { out.push(`afk ${JSON.stringify(c)}`); return 'AFK on' }, foreignAgents: o.foreignAgents,
     turn: () => turn, kagelet: o.kagelet, dreaming: o.dreaming, settings: o.settings, flagKnowledge: o.flagKnowledge, dreamLessons: o.dreamLessons, report: o.report, kageletMemory: { propose: (name: string, a: unknown, thread: string) => { out.push(`propose ${name} ${thread} ${JSON.stringify(a)}`); return 'proposed' }, decide: (d: unknown) => { out.push(`decide ${JSON.stringify(d)}`); return 'decided' }, open: () => 'open ones', notes: () => [] } as any, dbRead: o.dbRead, dbRoutes: o.dbRoutes && { routes: () => o.dbRoutes!.routes, teammateRoutes: () => o.dbRoutes!.teammateRoutes ?? [], maxRows: o.dbRoutes.maxRows }, approve: o.approve, trust: o.trust && { mode: () => o.trust!.mode, lines: () => o.trust!.lines }, browser: o.browser, meetbot: o.meetbot, screen: o.screen, event: (kind, detail) => { events.push(`${kind} ${detail}`) },
     phone: o.phone && { people: () => o.phone!.people, ownerJob: id => (o.phone!.ownerJobs ?? []).includes(id), dial: async (who, reason) => { routed.push(`dial ${who}: ${reason}`); return o.phone!.fail ?? '' } },
-    follow: o.follow, issueLinks: o.issueLinks, appHolds: o.appHolds, appLater: o.appLater, ownerChannel: o.ownerChannel,
+    ...o.tag && { tagWaits: () => o.tag!.open && !out.some(l => l.startsWith('ghtag ')) }, follow: o.follow, issueLinks: o.issueLinks, appHolds: o.appHolds, appLater: o.appLater, ownerChannel: o.ownerChannel,
     markHandled: m => { routed.push(`handled ${m.thread} ${m.what}: ${m.why}`); return { text: 'Moved' } },
     onReport: r => { routed.push(`report ${JSON.stringify(r)}`) }, toManager: text => { routed.push(`manager ${text}`); return 'sent' },
     tellKagelet: (name, text, run) => { routed.push(`tell ${name}${run ? ' now' : ''}: ${text}`); return `told ${name}` }, message: (to, text) => { routed.push(`message ${to} ${text}`); return `sent to ${to}` },
@@ -1040,45 +1040,45 @@ describe("a session's Kage tools", () => {
     assert.match((await s.call('reply', { channel: 'github', thread_ts: 'gh:acme/app/7', text: 'only for you', private: true })).text, /^sent via/)
     assert.deepEqual(s.out, ['gh fixed'])
   })
-  test('the reply that finishes a GitHub tag is also handed to the hub for the issue it came from, and an ack, a question or a private reply is not', async () => {
-    const s = setup()
+  test('a GitHub tag gets the one reply Kage marks for the issue, whatever else was said in the thread first', async () => {
+    const tag = { open: true }, s = setup({ tag }), reply = { channel: 'C1', thread_ts: '5.5' }
     s.t.onTask({ ...s.task(), source: 'github:d-1' })
-    await s.call('reply', { channel: 'C1', thread_ts: '5.5', text: 'On it', mark: 'ack' })
-    await s.call('reply', { channel: 'C1', thread_ts: '5.5', text: 'Which repo?', mark: 'question' })
-    await s.call('reply', { channel: 'C1', thread_ts: '5.5', text: 'secret', private: true })
-    await s.call('reply', { channel: 'C1', thread_ts: '5.5', text: 'Deploy it?', waiting: 'Deploy it?', waiting_on: 'owner' })
+    await s.call('reply', { ...reply, text: 'On it', mark: 'ack' })
+    await s.call('reply', { ...reply, text: 'Which repo?', mark: 'question' })
+    await s.call('reply', { ...reply, text: 'Deploy it?', waiting: 'Deploy it?', waiting_on: 'owner' })
+    await s.call('reply', { ...reply, text: 'secret', private: true })
+    s.t.onTask(s.task())
+    await s.call('reply', { ...reply, text: 'We quoted them 40k.', on_issue: false })
     assert.deepEqual(s.out, [])
-    await s.call('reply', { channel: 'C1', thread_ts: '5.5', text: 'Fixed in a1b2c3d.', mark: 'done' })
-    await s.call('reply', { channel: 'C1', thread_ts: '5.5', text: 'Again.' })
+    await s.call('reply', { ...reply, text: 'Fixed in a1b2c3d.', mark: 'done', on_issue: true })
     assert.deepEqual(s.out, ['ghtag Fixed in a1b2c3d.'])
+    const later = setup({ tag: { open: true } })
+    later.t.onTask(later.task())
+    await later.call('reply', { ...reply, text: 'Fixed after the restart.', on_issue: true })
+    assert.deepEqual(later.out, ['ghtag Fixed after the restart.'])
   })
-  test('a quick answer to a GitHub tag goes to the issue too, and nothing said later in that thread does', async () => {
-    const s = setup()
-    s.t.onTask({ ...s.task(), source: 'github:d-1' })
-    await s.call('reply', { channel: 'C1', thread_ts: '5.5', text: 'The retry fails.', mark: 'answer' })
-    s.t.onTask({ ...s.task(), source: 'slack:C1:9.9' })
-    await s.call('reply', { channel: 'C1', thread_ts: '5.5', text: 'We quoted them 40k.' })
-    assert.deepEqual(s.out, ['ghtag The retry fails.'])
+  test('while a GitHub tag waits, a finishing reply that does not say where it belongs is not sent at all', async () => {
+    const s = setup({ tag: { open: true } }), reply = { channel: 'C1', thread_ts: '5.5' }
+    s.t.onTask(s.task())
+    const before = s.calls.length
+    for (const mark of ['answer', 'done', undefined]) {
+      const r = await s.call('reply', { ...reply, text: 'We quoted them 40k.', ...mark && { mark } })
+      assert.equal(r.isError, true)
+      assert.match(r.text, /on_issue true.*on_issue false/)
+    }
+    assert.deepEqual([s.out, s.calls.length], [[], before])
   })
-  test('a new question in the thread of an unanswered GitHub tag is answered in Slack only, unless Kage had asked something first', async () => {
-    const reply = { channel: 'C1', thread_ts: '5.5' }
-    const other = setup()
-    other.t.onTask({ ...other.task(), source: 'github:d-1' })
-    await other.call('reply', { ...reply, text: 'On it', mark: 'ack' })
-    other.t.onTask(other.task())
-    await other.call('reply', { ...reply, text: 'We quoted them 40k.' })
-    assert.deepEqual(other.out, [])
-    const asked = setup()
-    asked.t.onTask({ ...asked.task(), source: 'github:d-1' })
-    await asked.call('reply', { ...reply, text: 'Which repo?', mark: 'question' })
-    asked.t.onTask({ ...asked.task(), scheduled: true, job: 'j1' })
-    await asked.call('reply', { ...reply, text: 'Nightly numbers.' })
-    assert.deepEqual(asked.out, [])
-    asked.t.onTask({ ...asked.task(), source: 'github:d-2' })
-    await asked.call('reply', { ...reply, text: 'Which repo?', mark: 'question' })
-    asked.t.onTask(asked.task())
-    await asked.call('reply', { ...reply, text: 'Fixed in the app repo.' })
-    assert.deepEqual(asked.out, ['ghtag Fixed in the app repo.'])
+  test('a reply marked for an issue is refused when no tag waits, or when it is private or a question, so nothing is lost unseen', async () => {
+    const s = setup({ tag: { open: false } }), reply = { channel: 'C1', thread_ts: '5.5', on_issue: true }
+    s.t.onTask(s.task())
+    assert.match((await s.call('reply', { ...reply, text: 'Fixed.' })).text, /no GitHub tag waits/)
+    const open = setup({ tag: { open: true } })
+    open.t.onTask(open.task())
+    for (const more of [{ private: true }, { mark: 'question' }, { mark: 'ack' }, { waiting: 'Which repo?', waiting_on: 'owner' }]) assert.match((await open.call('reply', { ...reply, text: 'Fixed.', ...more })).text, /only the reply that answers/)
+    assert.deepEqual([s.out, open.out], [[], []])
+    const plain = setup()
+    plain.t.onTask(plain.task())
+    assert.match((await plain.call('reply', { channel: 'C1', thread_ts: '5.5', text: 'Done.' })).text, /^sent via/)
   })
   test('a Mac chat reply stays in the app: nothing is posted to Slack or handed to a connector', async () => {
     const s = setup()
