@@ -12,7 +12,7 @@ export function claudeOnce(o: { model: string; system: string; prompt: string; c
     let out = ''
     p.stdout.on('data', c => { out += c })
     const limit = o.timeoutMs ?? 120_000
-    const timer = setTimeout(() => p.kill(), limit), hard = setTimeout(() => p.kill('SIGKILL'), limit + KILL_AFTER_MS)
+    const timer = setTimeout(() => p.kill(), limit), hard = setTimeout(() => { p.kill('SIGKILL'); p.stdout.destroy(); p.stderr.destroy() }, limit + KILL_AFTER_MS)
     const done = () => { clearTimeout(timer); clearTimeout(hard) }
     p.on('error', e => { done(); reject((e as NodeJS.ErrnoException).code === 'ENOENT' ? new Error(CLAUDE_MISSING) : e) })
     p.on('close', code => { done(); code === 0 ? resolve(out.trim()) : reject(new Error(`claude exited ${code}`)) })
