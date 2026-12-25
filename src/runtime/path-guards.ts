@@ -199,7 +199,7 @@ function isPrivate(full: string, home: string, o: Place, writes: boolean): boole
   return chats ? othersChat(chats, o) : full.toLowerCase() === join(home, '.claude').toLowerCase()
 }
 
-const takesAllHidden = (command: string) => /(?:^|\s)\.\*(?=\s|$|[;&|)])/.test(command.replace(/"[^"]*"|'[^']*'/g, '""'))
+const takesAllHidden = (command: string) => /(?:^|[\s<])\.\*(?=\s|$|[;&|()<>])/.test(command.replace(/"[^"]*"|'[^']*'/g, '""'))
 function namesPath(word: string, cwd: string): boolean {
   if (!word || word.startsWith('/') || KEY_INSIDE.test(word)) return !!word
   if (word.startsWith('.*')) return /^\.\*\/(id|\*)/.test(word)
