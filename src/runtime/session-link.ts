@@ -2,7 +2,7 @@ import { chmodSync, mkdirSync, readdirSync, readFileSync, rmSync, unlinkSync, wr
 import { createServer, type Socket } from 'node:net'
 import type { connectorRows } from '../core/connect.ts'
 import type { AppOrder } from '../core/app-orders.ts'
-import type { AppCard, ChatCursor } from '../core/app-contract.ts'
+import { MAX_ATTACHMENTS, type AppCard, type ChatCursor } from '../core/app-contract.ts'
 import type { ChatPage } from './chat-page.ts'
 import type { OwnerNote } from './owner-notes.ts'
 import type { KageletInfo } from './app-details.ts'
@@ -179,7 +179,7 @@ const tell = owner(({ o, sends }, c, m) => {
   const { files: rawFiles, via, sendId } = m as { files?: unknown; via?: unknown; sendId?: unknown }
   const before = typeof sendId === 'string' ? sends.get(sendId) : undefined
   if (before) return answer(c, action, before)
-  const files = typeof rawFiles === 'string' ? rawFiles.split(',').filter(f => /^[\w-][\w.-]*\/[\w-][\w. -]*$/.test(f)).slice(0, 10) : undefined
+  const files = typeof rawFiles === 'string' ? rawFiles.split(',').filter(f => /^[\w-][\w.-]*\/[\w-][\w. -]*$/.test(f)).slice(0, MAX_ATTACHMENTS) : undefined
   if (!m.text.trim() && !files?.length) return answer(c, action, { refused: 'empty message' })
   const where = action === 'discuss' || via === 'app' ? 'app' : 'terminal'
   const said = o.tell?.(m.key, m.text.trim(), where, files) ?? { refused: 'this hub cannot take messages' }

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { actionFields, appRoute, contentType, cookieValue } from '../app-contract.ts'
+import { MAX_ATTACHMENTS, actionFields, appRoute, contentType, cookieValue } from '../app-contract.ts'
 
 const PORT = 18798
 const at = (method: string, url: string, host = `127.0.0.1:${PORT}`) => appRoute(method, url, host, PORT)
@@ -113,7 +113,8 @@ test('a tell may carry saved file refs, and only well-formed ones', () => {
   for (const sendId of [7, '', 'a b', 'x'.repeat(65)]) assert.equal(actionFields('tell', { key: 'dm', text: 'hi', sendId }), undefined)
   assert.equal(actionFields('tell', { key: 'dm', text: 'hi', refs: ['../secret'] }), undefined)
   assert.equal(actionFields('tell', { key: 'dm', text: 'hi', refs: ['a/b.png', 7] }), undefined)
-  assert.equal(actionFields('tell', { key: 'dm', text: 'hi', refs: Array(11).fill('a/b.png') }), undefined)
+  assert.equal(actionFields('tell', { key: 'dm', text: 'hi', refs: Array(MAX_ATTACHMENTS + 1).fill('a/b.png') }), undefined)
+  assert.ok(actionFields('tell', { key: 'dm', text: 'hi', refs: Array(MAX_ATTACHMENTS).fill('a/b.png') }), 'every file the app lets a person attach')
   assert.equal(actionFields('tell', { key: 'dm', text: 'hi', refs: 'a/b.png' }), undefined)
 })
 
