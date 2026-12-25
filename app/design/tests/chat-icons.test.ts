@@ -12,7 +12,7 @@ test('every icon a chat can have is drawn, named, and offered once', () => {
 
 test('a saved icon is taken only when it is one a chat can have', () => {
   assert.equal(isChatIcon('rocket'), true)
-  assert.equal(isChatIcon('hangup'), false)
+  assert.equal(isChatIcon('siri'), false)
   assert.equal(isChatIcon('toString'), false)
   assert.equal(isChatIcon(undefined), false)
 })

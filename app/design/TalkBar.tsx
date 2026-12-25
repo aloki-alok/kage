@@ -90,7 +90,7 @@ export function TalkBar({ phase, name, mark: wordmark, muted, since, live, lines
   </>;
   const call = <>
     <IconButton label={muted ? 'Unmute' : 'Mute'} pressed={muted} disabled={phase === 'connecting' && !micOpen} onClick={() => onMute(!muted)}><span key={String(muted)} className={styles.pop}>{muted ? <Icon name="micOff" size={18} /> : <Icon name="mic" size={18} />}</span></IconButton>
-    <IconButton label="Hang up" tone="destructive" onClick={onEnd}><span className={styles.down}><Icon name="hangup" size={18} /></span></IconButton>
+    <IconButton label="Hang up" tone="destructive" onClick={onEnd}><span className={styles.down}><Icon name="call" size={18} /></span></IconButton>
   </>;
   return (
     <section ref={bar} className={styles.bar} data-talk-bar data-compact={compact || undefined} data-phase={phase} data-leaving={leaving || undefined} inert={leaving} aria-label={`Voice talk with ${name}`}>
