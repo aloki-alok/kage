@@ -1,6 +1,6 @@
 import { test, mock, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { generateKeyPairSync } from 'node:crypto'
@@ -28,7 +28,7 @@ const dnsAnswers = (o: { failsFirst?: number } = {}) => {
   })
 }
 
-function mailbox(o: { messages?: string[]; received?: number; s3Fails?: number; threads?: Record<string, unknown> } = {}) {
+function mailbox(o: { messages?: string[]; received?: number; s3Fails?: number; threads?: Record<string, unknown>; owner?: string } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'kage-mail-'))
   dirs.push(dir)
   const fetched: string[] = [], deleted: string[] = [], taken: string[] = [], sent: string[] = [], delivered: Task[] = [], told: string[] = []
@@ -43,7 +43,7 @@ function mailbox(o: { messages?: string[]; received?: number; s3Fails?: number; 
   mock.method(SESv2Client.prototype, 'send', async (cmd: { input: { Content: { Raw: { Data: Uint8Array } } } }) => { sent.push(Buffer.from(cmd.input.Content.Raw.Data).toString('utf8')); return {} })
   const seen = new Set<string>()
   const email = connectEmail({
-    mail: { queue: 'https://sqs.test.invalid/q', address: SELF, ownerEmail: OWNER, accessKeyId: 'test', secretAccessKey: 'test' },
+    mail: { queue: 'https://sqs.test.invalid/q', address: SELF, ownerEmail: o.owner ?? OWNER,accessKeyId: 'test', secretAccessKey: 'test' },
     saved: { load: (k: string) => k === 'mail-threads' ? o.threads : undefined, save: () => {} } as never,
     name: 'kage', nameOf: async id => id, dir, notify: text => { told.push(text) },
     deliver: (_c, task) => { delivered.push(task); return 'sent' }, failed: () => {},
@@ -166,6 +166,29 @@ test('an unsigned mail is recorded once and dropped, and every queue message is 
   assert.deepEqual(m.deleted, ['r1', 'r2', 'r3', 'r4'])
   assert.equal(m.fetched.length, 2)
   assert.equal(m.delivered.length, 0)
+})
+
+test("a capital letter in the owner's address does not make the owner an outsider whose mail needs a check", async t => {
+  const bin = mkdtempSync(join(tmpdir(), 'kage-bin-')), was = process.env.PATH
+  dirs.push(bin)
+  writeFileSync(join(bin, 'claude'), '#!/bin/sh\ncat > /dev/null\necho "HOLD: outside"\n', { mode: 0o755 })
+  process.env.PATH = `${bin}:${was}`
+  t.after(() => { process.env.PATH = was })
+  const mail = { verdicts: {}, dkim: [], from: OWNER, to: [SELF], cc: [], messageId: '<m1@example.com>', references: [], subject: 'Hi', text: 'please look' }
+  const m = mailbox({ owner: 'Owner@Example.COM', threads: { 'mail:t1': { mail } } })
+  await m.email.send('mail:t1', 'Done.')
+  assert.deepEqual([m.sent.length, m.told], [1, []])
+})
+
+test('a very long history is cut in the task, which says so', async () => {
+  dnsAnswers()
+  const old = Array.from({ length: 6000 }, (_, i) => `> old line ${i}`).join('\n')
+  const m = mailbox({ messages: [received(await signed(mailFrom(OWNER, { text: `@kage sum up\n\nOn Sun, Nov 1 Sam wrote:\n${old}` })))] })
+  await waited()
+  const { content } = m.delivered[0]!
+  assert.ok(content.length < 25_000, String(content.length))
+  assert.match(content, /> old line 0\n/)
+  assert.match(content, /cut here: \d+ more characters/i)
 })
 
 test('a reply inside the owner domain goes out as a reply on the thread, and an unknown thread is refused', async () => {
