@@ -7,6 +7,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { Dispatcher, type Delivery } from '../src/core/sessions.ts'
 import { taskAsOther, taskAsOwner } from '../src/core/gate.ts'
 import type { Task } from '../src/core/task.ts'
+import { waTaskContent } from '../src/core/whatsapp.ts'
 import { sessionTools } from '../src/runtime/kage-tools.ts'
 import { sdkSessions } from '../src/runtime/sdk-sessions.ts'
 import { openStore } from '../src/runtime/store.ts'
@@ -32,7 +33,7 @@ export type Step =
   | { task: { thread: string; from: 'owner' | 'teammate'; text: string } }
   | { call: { thread: string; tool: string; args: Record<string, unknown> } }
 
-export type Evidence = { tasks: { key: string; text: string }[]; dms: string[]; calls: string[]; cuts: string[] }
+export type Evidence = { tasks: { key: string; text: string }[]; dms: string[]; calls: string[]; cuts: string[]; outside: string[] }
 
 const THREAD = 'https://test.slack.com/archives/CTEST1/p1700000000123456'
 const laneOf = (name: string) => `CTEST1:1700000000.123456#side-kagelet-${name}`
@@ -51,9 +52,9 @@ function world(dir: string, clock: Clock) {
   let n = 0
   const runs = runEvents(ledgers, () => `t${++n}`, () => clock.now)
   const sdk = fakeSdk()
-  const ev: Evidence = { tasks: [], dms: [], calls: [], cuts: [] }
+  const ev: Evidence = { tasks: [], dms: [], calls: [], cuts: [], outside: [] }
   const last = new Map<string, number>()
-  const slack = { chat: { postMessage: async () => ({ ts: '9.1' }) }, reactions: { add: async () => {} }, users: { info: async () => ({}) } }
+  const slack = { chat: { postMessage: async (a: { channel: string; text?: string }) => { if (a.channel === 'DBOT') ev.dms.push(a.text ?? ''); return { ts: '9.1' } } }, reactions: { add: async () => {} }, users: { info: async () => ({}) } }
   let d!: Dispatcher<ToSession>
   let routes!: ReturnType<typeof kageletRoutes>
   let grants = new Map<string, string[]>()
@@ -68,7 +69,7 @@ function world(dir: string, clock: Clock) {
   }
   const s = sdkSessions({
     sdk: { query: sdk.query as any, createSdkMcpServer, tool }, hub: () => d,
-    tools: (_key, send, approve, turn) => sessionTools({ title: 'Kage', owner: () => 'UOWNER', bot: slack as any, user: slack as any, botDm: () => 'DBOT', dir, ledgers, send, memory: { own: join(dir, 'own'), owner: join(dir, 'owner') }, approve, turn, settings: { set: () => {} } }),
+    tools: (_key, send, approve, turn) => sessionTools({ title: 'Kage', owner: () => 'UOWNER', bot: slack as never, user: slack as never, botDm: () => 'DBOT', dir, ledgers, send: m => { if (m.type === 'wa') ev.outside.push(m.text); return send(m) }, memory: { own: join(dir, 'own'), owner: join(dir, 'owner') }, approve, turn, settings: { set: () => {} } }),
     hasTranscript: () => false, toHub: () => {}, options: { cwd: dir, settingSources: [] }, ownerMemory: join(dir, 'owner'), envFile: join(dir, 'env'), codeDir: dir, restartMs: 10,
     grantOf: key => grants.get(key),
     onResult: (key, _total, _resumed, limited, error) => { last.set(key, clock.now); routes.ended(key, 0, '', clock.now, limited, error) },
@@ -93,6 +94,12 @@ function world(dir: string, clock: Clock) {
 }
 type World = ReturnType<typeof world>
 
+function whatsappTask(chat: string, text: string): Task {
+  const place = 'WhatsApp chat 5b56cce2'
+  return taskAsOwner({ content: waTaskContent(text, place, chat, [{ fromMe: false, text: 'did the payment reach you?' }], 'kage', 'Alex'), said: text,
+    meta: { channel: 'whatsapp', thread_ts: chat, place, permalink: '' }, origin: { channel: 'whatsapp', ts: chat } })
+}
+
 async function apply(w: World, st: Step) {
   const { clock, store, runs, ev, schedules, manager, incidents, toSession, proc } = w
   if ('at' in st) clock.now = Date.parse(st.at)
@@ -108,6 +115,7 @@ async function apply(w: World, st: Step) {
     if (st.report) runs.emit(key, 'report', 'ok')
     proc(key)?.emit({ type: 'result', total_cost_usd: 0, ...st.error && { is_error: true, subtype: st.error } })
   } else if ('stalls' in st) incidents.stalls(clock.now)
+  else if ('task' in st && st.task.thread.startsWith('wa:')) toSession(st.task.thread, whatsappTask(st.task.thread.slice('wa:'.length), st.task.text))
   else if ('task' in st) {
     const [chat, thread] = st.task.thread.split(':') as [string, string]
     store.seen(st.task.thread, { connector: 'slack', chat, thread, kind: 'channel' }, `#${chat}`, clock.now)
