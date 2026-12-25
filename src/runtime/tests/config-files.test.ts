@@ -242,3 +242,11 @@ describe('a secret that names a command (#158)', () => {
     assert.equal(JSON.parse(disk).browserToken, 'browser-fake')
   })
 })
+
+test('a new computer with no Kage folder saves the Claude login, and it is still there when setup runs again', () => {
+  const dir = join(mkdtempSync(join(tmpdir(), 'kage-new-')), '.config', 'kage'), env = join(dir, 'env')
+  updateSecrets(env, s => ({ ...s, claudeToken: 'sk-ant-oat01-fake' }))
+  assert.deepEqual([mode(dir), mode(join(dir, 'secrets.json'))], [0o700, 0o600])
+  assert.equal(readSettings(env).secrets.claudeToken, 'sk-ant-oat01-fake')
+  assert.equal(hasSettings(env), false)
+})

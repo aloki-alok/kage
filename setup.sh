@@ -315,8 +315,10 @@ EOF
 slack_check() {
   local api=auth.test; [[ "$1" == xapp-* ]] && api=apps.connections.open
   printf 'header = "Authorization: Bearer %s"\n' "$1" | curl -s -X POST "${KAGE_SLACK_API:-https://slack.com/api}/$api" -K - \
-    | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s);if(!r.ok){console.error("Slack says: "+r.error);process.exit(1)}console.log(r.user_id||"ok")})'
+    | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{let r;try{r=JSON.parse(s)}catch{process.exit(2)}if(!r.ok){console.error("Slack says: "+r.error);process.exit(1)}console.log(r.user_id||"ok")})'
 }
+
+slack_refused() { [[ $1 == 2 ]] && die "Could not reach Slack, so nothing was saved. Check the internet connection and try again."; die "$2 rejected."; }
 
 cfg_get() { node src/cli/config.ts get "$1" 2>/dev/null || true; }
 has_settings() { [[ -f "$(dirname "$ENV_FILE")/config.json" || -f "$ENV_FILE" ]]; }
@@ -347,9 +349,9 @@ cmd_save() {
   else
     [[ -n $APP && -n $USR && -n $BOT ]] || die "Need all three tokens on stdin: xapp-..., xoxp-..., xoxb-..."
   fi
-  if [[ -n $APP ]]; then slack_check "$APP" >/dev/null || die "App-level token (xapp-) rejected."; fi
-  local OWNER; OWNER="$(slack_check "$USR")" || die "User token (xoxp-) rejected."
-  slack_check "$BOT" >/dev/null || die "Bot token (xoxb-) rejected."
+  if [[ -n $APP ]]; then slack_check "$APP" >/dev/null || slack_refused $? "App-level token (xapp-)"; fi
+  local OWNER; OWNER="$(slack_check "$USR")" || slack_refused $? "User token (xoxp-)"
+  slack_check "$BOT" >/dev/null || slack_refused $? "Bot token (xoxb-)"
 
   mkdir -p "$(dirname "$ENV_FILE")" && chmod 700 "$(dirname "$ENV_FILE")"
   umask 077

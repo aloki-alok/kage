@@ -294,3 +294,29 @@ describe('kage update inside a Kage session goes through the hub and prints the 
     assert.match(bad.out, /This checkout has local changes/)
   })
 })
+
+test('setup run again keeps the saved name when the person presses Enter', async () => {
+  const w = world()
+  writeFileSync(join(w.conf, 'config.json'), JSON.stringify({ version: 1, name: 'jarvis' }))
+  const r = await w.run(['setup'], '\n\nxapp-TEST xoxp-TEST xoxb-TEST\n')
+  assert.equal(r.code, 0, r.out)
+  assert.match(r.out, /\[jarvis\]/)
+  assert.equal(JSON.parse(readFileSync(join(w.conf, 'config.json'), 'utf8')).name, 'jarvis')
+})
+
+test('with no network, saving the Slack tokens says so and does not blame a token', async () => {
+  const w = world()
+  exe(join(w.root, 'bin', 'curl'), '#!/bin/sh\ncat >/dev/null\nexit 6\n')
+  const r = await w.run(['slack', 'save', 'kagetest'], 'xapp-TEST xoxp-TEST xoxb-TEST\n')
+  assert.notEqual(r.code, 0)
+  assert.match(r.out, /Could not reach Slack/)
+  assert.doesNotMatch(r.out, /rejected|SyntaxError/)
+})
+
+test('a config file with a mistake is named by config get and by doctor, not read as empty', async () => {
+  const w = world()
+  writeFileSync(join(w.conf, 'config.json'), '{ "version": 1, "harness": { "maxSessions": 6, } }')
+  const r = await w.run(['config', 'get', 'harness.maxSessions'], '')
+  assert.notEqual(r.code, 0)
+  assert.match(r.out, /config\.json.*not valid JSON/)
+})
