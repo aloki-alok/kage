@@ -199,10 +199,11 @@ function isPrivate(full: string, home: string, o: Place, writes: boolean): boole
   return chats ? othersChat(chats, o) : full.toLowerCase() === join(home, '.claude').toLowerCase()
 }
 
+const takesAllHidden = (command: string) => /(?:^|\s)\.\*(?=\s|$|[;&|)])/.test(command.replace(/"[^"]*"|'[^']*'/g, '""'))
 function namesPath(word: string, cwd: string): boolean {
   if (!word || word.startsWith('/') || KEY_INSIDE.test(word)) return !!word
   if (word.startsWith('.*')) return /^\.\*\/(id|\*)/.test(word)
-  return word.includes('/') || word.startsWith('*') || existsSync(resolve(cwd, word))
+  return word.includes('/') || word.startsWith('*') || WILD.test(word) && KEY_DIRS.some(d => fits(word.toLowerCase(), d)) || existsSync(resolve(cwd, word))
 }
 const wordsIn = (command: string) => [...new Set(command.replace(WITH_KEY, '$1').split(/[\s'"=:;&|<>()@`]+|,(?![^{}\s]*\})/).map(w => w.replace(/^-\w(?=\/)/, '')))]
 
@@ -214,7 +215,8 @@ export function privateReadRefusal(tool: string, input: Record<string, unknown>,
   const asked = tool === 'Bash' ? wordsIn(text(input.command)).filter(w => namesPath(w, cwd)) : [at || (searches ? cwd : ''), ...tool === 'Glob' ? [resolve(cwd, at, text(input.pattern))] : []].filter(Boolean)
   const upward = (p: string) => !p.startsWith('/') && p.includes('/') && KEY_INSIDE.test(p) && !NO_SECRET.test(p)
   const above = (p: string) => searches && realish(resolve(cwd, p)).toLowerCase() === join(base, '.config').toLowerCase()
-  const hit = asked.find(p => upward(p) || above(p) || isPrivate(realish(resolve(cwd, p)), base, o, writes)) ?? [input.pattern].map(text).find(p => tool === 'Glob' && KEY_INSIDE.test(p))
+  const hidden = tool === 'Bash' && realish(cwd) === base && takesAllHidden(text(input.command)) ? '.*' : undefined
+  const hit = hidden ?? asked.find(p => upward(p) || above(p) || isPrivate(realish(resolve(cwd, p)), base, o, writes)) ?? [input.pattern].map(text).find(p => tool === 'Glob' && KEY_INSIDE.test(p))
   return hit ? `${hit} is private to the owner, and this task did not come from the owner. Do the task without it, or reply that this part needs the owner.` : undefined
 }
 
