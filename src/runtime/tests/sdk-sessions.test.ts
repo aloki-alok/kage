@@ -70,7 +70,7 @@ function setup(o: { profile?: true; saved?: Record<string, string>; transcript?:
       ...o.manager && { kagelets: { list: () => '', manage: async (a, ask) => `yes: ${await ask!({ kagelet: a.name, tools: 'mcp__gmail__send', job: 'Mail the count.' })}` } } }),
     hasTranscript: () => o.transcript ?? false,
     ...o.trustedPeople && { trustedNow: (id: string) => o.trustedPeople!.ids.includes(id) },
-    toHub: () => {},
+    toHub: () => {}, ownerIds: ['UOWNER', 'DBOT'],
     options: { cwd: '/home', settingSources: ['user', 'project', 'local'] },
     ...o.lean && { lean: () => o.lean },
     grantOf: key => o.grants?.[key],
@@ -2533,8 +2533,8 @@ describe('a turn that failed or was cut is told apart from one that ended', () =
 })
 
 describe('a turn that ends with closing text and nothing posted says so', () => {
-  const use = (name: string, isError?: true) => [
-    { type: 'assistant', parent_tool_use_id: null, message: { content: [{ type: 'tool_use', id: 'u1', name, input: {} }] } },
+  const use = (name: string, isError?: true, input: object = {}) => [
+    { type: 'assistant', parent_tool_use_id: null, message: { content: [{ type: 'tool_use', id: 'u1', name, input }] } },
     { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'u1', ...isError && { is_error: true } }] } },
   ]
   const endsWith = async (frames: object[], result: object) => {
@@ -2577,12 +2577,17 @@ describe('a turn that ends with closing text and nothing posted says so', () => 
     assert.deepEqual([t.ended, t.silent], [[['Task from Sam: which port?']], ['C1:5.5']])
     t.s.runner.stop('C1:5.5')
   })
-  test('an ended turn names the tasks no reply was handed over for, with what it wrote', async () => {
+  test('an ended turn names the tasks that neither got a reply nor told the owner, with what it wrote', async () => {
     const cases: [object[], object, unknown][] = [
       [[], { result: 'Friday works.' }, [['Task from Sam: friday?'], 'Friday works.']],
       [[], { result: 'No reply needed.' }, [['Task from Sam: friday?'], 'No reply needed.']],
       [use('mcp__slack__slack_send_message'), { result: 'Posted in #ops.' }, [['Task from Sam: friday?'], 'Posted in #ops.']],
       [use('mcp__kage__reply', true), { result: 'It failed.' }, [['Task from Sam: friday?'], 'It failed.']],
+      [use('mcp__slack__slack_send_message', undefined, { channel_id: 'C0TEST1' }), { result: 'Posted.' }, [['Task from Sam: friday?'], 'Posted.']],
+      [use('mcp__slack__slack_send_message', true, { channel_id: 'UOWNER' }), { result: 'It failed.' }, [['Task from Sam: friday?'], 'It failed.']],
+      [use('mcp__slack__slack_send_message', undefined, { channel_id: 'UOWNER' }), { result: 'Told you.' }, undefined],
+      [use('mcp__kage__post_as_owner', undefined, { channel: 'whatsapp', to: 'DBOT' }), { result: 'Told you.' }, undefined],
+      [use('mcp__kage__message_people', undefined, { users: ['UKIM'] }), { result: 'Told you both.' }, undefined],
       [use('mcp__kage__reply'), { result: 'Done.' }, undefined],
     ]
     for (const [frames, result, want] of cases) {

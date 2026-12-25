@@ -54,6 +54,7 @@ export type SdkOptions = {
   hasTranscript: (id: string) => boolean; project?: string
   trustedNow?: (person: string) => boolean
   toHub: (key: string, m: ChannelReply) => void
+  ownerIds?: readonly string[]
   options: Options
   ownerMemory: string; ownMemory?: string; sharedTools?: readonly string[]
   readToken?: string

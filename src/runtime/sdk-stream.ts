@@ -17,7 +17,7 @@ export type Live = {
   sawState: boolean; unseen: boolean
   send: (m: ToSession) => void; connect: () => void; reopen: (carried: SDKUserMessage[]) => void
 }
-type Turn = { blocked: boolean; posting: Map<string, string>; spoke?: true; replied?: true; answered: WeakSet<Task>; gotReply: WeakSet<Task>; cause?: RunnerCause; offline?: boolean; acted?: true; started?: string; limit?: Limit['kind']; resetsAt?: number; window?: string }
+type Turn = { blocked: boolean; posting: Map<string, { settles: boolean }>; spoke?: true; heard?: true; answered: WeakSet<Task>; settled: WeakSet<Task>; cause?: RunnerCause; offline?: boolean; acted?: true; started?: string; limit?: Limit['kind']; resetsAt?: number; window?: string }
 
 export const HOOK_ENDINGS = ['blocked_by_hook', 'stopped_by_hook', 'dropped_by_hook', 'not_passed_on', 'no_verdict']
 const MAX_EXITS = 5
@@ -32,7 +32,7 @@ function sendAgain(live: Live) {
 }
 
 export async function follow(h: Hub, live: Live) {
-  const t: Turn = { blocked: false, posting: new Map(), answered: new WeakSet(), gotReply: new WeakSet() }
+  const t: Turn = { blocked: false, posting: new Map(), answered: new WeakSet(), settled: new WeakSet() }
   try {
     for await (const m of live.q as AsyncIterable<SDKMessage>) {
       live.s.last = Date.now()
@@ -43,7 +43,7 @@ export async function follow(h: Hub, live: Live) {
       onLimit(t, m)
       onRefused(h, t, m)
       onSteps(h, live, m)
-      onPost(t, m)
+      onPost(h, t, m)
       if (m.type === 'result') onResult(h, live, t, m)
     }
   } catch (e) {
@@ -80,16 +80,21 @@ function onSteps({ o }: Hub, { key, s }: Live, m: SDKMessage) {
 
 const POSTS = /^mcp__.+__(reply|post_as_kage|post_as_owner|message_people|edit_message|send_file|make_canvas|edit_canvas|\w*send_message|\w*add_reaction)$/
 
-function onPost(t: Turn, m: SDKMessage) {
+function repliesOrTellsOwner(tool: string, input: unknown, ownerIds: readonly string[]): boolean {
+  const { to, channel_id } = (input ?? {}) as { to?: string; channel_id?: string }
+  return /__(reply|message_people)$/.test(tool) || ownerIds.some(id => id === to || id === channel_id)
+}
+
+function onPost({ o }: Hub, t: Turn, m: SDKMessage) {
   if ((m.type !== 'assistant' && m.type !== 'user') || !Array.isArray(m.message.content)) return
   for (const b of m.message.content) {
-    if (b.type === 'tool_use' && POSTS.test(b.name)) t.posting.set(b.id, b.name)
+    if (b.type === 'tool_use' && POSTS.test(b.name)) t.posting.set(b.id, { settles: repliesOrTellsOwner(b.name, b.input, o.ownerIds ?? []) })
     if (b.type !== 'tool_result') continue
     const tool = t.posting.get(b.tool_use_id)
     t.posting.delete(b.tool_use_id)
     if (!tool || b.is_error) continue
     t.spoke = true
-    if (tool.endsWith('__reply')) t.replied = true
+    if (tool.settles) t.heard = true
   }
 }
 
@@ -190,12 +195,12 @@ function onResult(h: Hub, live: Live, t: Turn, m: Extract<SDKMessage, { type: 'r
     if (check?.checkAt && check.job && check.meta.channel === 'mac' && !m.is_error && m.subtype === 'success' && m.result?.trim()) o.onCheckAnswer?.(key, check.job, check.checkAt)
     if (done.length) o.onTurn?.(key, done, undefined, true)
     if (t.spoke) for (const x of done) t.answered.add(x)
-    if (t.replied) for (const x of done) t.gotReply.add(x)
+    if (t.heard) for (const x of done) t.settled.add(x)
     const over = endTurn(s.work, failed ? [] : done), unposted = !t.spoke && over.some(x => !t.answered.has(x))
     if (failed) tellFailed(o, key, t, done, over)
-    else tellEnded(o, over, m.subtype === 'success' && m.result?.trim() && unposted && !silentOnPurpose(m.result) ? key : undefined, m.subtype === 'success' && !m.is_error && !t.replied ? { tasks: over.filter(x => !t.gotReply.has(x)), wrote: m.result ?? '' } : undefined, t.spoke || m.is_error ? [] : over.filter(x => x.handover?.back && !t.answered.has(x)))
+    else tellEnded(o, over, m.subtype === 'success' && m.result?.trim() && unposted && !silentOnPurpose(m.result) ? key : undefined, m.subtype === 'success' && !m.is_error && !t.heard ? { tasks: over.filter(x => !t.settled.has(x)), wrote: m.result ?? '' } : undefined, t.spoke || m.is_error ? [] : over.filter(x => x.handover?.back && !t.answered.has(x)))
   }
-  t.cause = t.spoke = t.replied = t.offline = t.acted = undefined
+  t.cause = t.spoke = t.heard = t.offline = t.acted = undefined
   if (!live.sawState) { s.state = 'idle'; sendAgain(live) }
 }
 

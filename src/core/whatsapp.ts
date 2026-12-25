@@ -46,6 +46,10 @@ export function decideWhatsApp(m: WaMessage, armed: ReadonlyMap<string, Arming>,
   return { kind: 'stand-in', chat: m.chat }
 }
 
+const HAND_OVER = /^(?:please )?(?:take over|cover for me|(?:handle|take care of|look after)(?: (?:this|it)(?= |$))?)(?: (?:this |the )?(?:chat|thread|conversation|group))?(?: (?:for me|from here|now|for now|please|for (?:a while|an hour|\d+ (?:minutes|hours))))*[.!]*$/i
+const CLOSES = /^(?:thanks|thank you|ok|okay|noted|never ?mind)[.!]*$/i
+export const onlyHandsOver = (said: string) => HAND_OVER.test(said.trim()) || CLOSES.test(said.trim())
+
 const NAME_CHARS = 60
 const BARE_NUMBER = /^[+\d\s()-]*(?:@.*)?$/
 export function waChatWords(name: string | undefined, lastAsk: string | undefined): string {

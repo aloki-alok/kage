@@ -279,7 +279,7 @@ const sdk = sdkLib ? sdkSessions({
     onReport: r => { schedules.reported(key); kag.routes.reported(key, r) }, message: (to, text) => kag.routes.message(key, to, text), toManager: needs => kag.needs.add(key, key.split('#side-kagelet-')[1] ?? '', needs, Date.now()), tellKagelet: kag.tellFrom(key),
   }),
   hasTranscript: tmux.hasTranscript, project: PROJECT, trustedNow: person => (slack.ids.trusted ?? []).includes(person),
-  toHub: (key, m) => routeReply(key, m, replies),
+  toHub: (key, m) => routeReply(key, m, replies), ownerIds: [slack.ids.owner, slack.ids.botDm],
   options: sessionOptions(sdkLib.claude),
   onMcp: q => { if (needs.watching()) void mcpStatus(q).then(needs.seen).catch(e => log('mcp status failed', e)) },
   ownerMemory: MEM.owner, ownMemory: MEM.own, sharedTools: config.sharedTools,

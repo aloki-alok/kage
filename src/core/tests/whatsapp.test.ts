@@ -1,6 +1,6 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { waChatWords, ownerAnswer, waCardNote, ownerNote, bridgeAlert, bridgeProblem, decideWhatsApp, fromWaha, historyLines, standInPrompt, guardPrompt, waTaskContent, waOutgoing, whatsappSaid, withoutFooter, MAX_STAND_IN_REPLIES, type Arming, type BridgeSeen, type WaMessage } from '../whatsapp.ts'
+import { onlyHandsOver, waChatWords, ownerAnswer, waCardNote, ownerNote, bridgeAlert, bridgeProblem, decideWhatsApp, fromWaha, historyLines, standInPrompt, guardPrompt, waTaskContent, waOutgoing, whatsappSaid, withoutFooter, MAX_STAND_IN_REPLIES, type Arming, type BridgeSeen, type WaMessage } from '../whatsapp.ts'
 
 const NOW = 1_000_000
 const CHAT = '919000000001@c.us'
@@ -290,4 +290,9 @@ test('a notice names the chat by its name, or by the last tag there, never by a 
   for (const name of [undefined, '', '+1 555 000 0002', '15550000002@c.us']) assert.equal(waChatWords(name, 'tell him friday works'), 'a WhatsApp chat (your last tag there: "tell him friday works")', name)
   assert.equal(waChatWords(undefined, undefined), 'a WhatsApp chat')
   assert.ok(waChatWords(undefined, 'x'.repeat(900)).length < 120)
+})
+
+test('an instruction that only hands the chat over or closes it needs no reply there, and one that asks for anything does', () => {
+  for (const said of ['take over', 'Take over please', 'please take over this chat for me', 'handle this thread from here', 'take care of it for an hour.', 'cover for me', 'thanks!', 'never mind']) assert.equal(onlyHandsOver(said), true, said)
+  for (const said of ['', 'take over and tell him friday works', 'handle this: he wants the deck', 'thanks, now send him the link', 'is he free on friday?', 'ok tell him yes', 'check the account and tell me']) assert.equal(onlyHandsOver(said), false, said)
 })
