@@ -1,6 +1,7 @@
 const HOST_VOICES = ['aiden', 'ryan', 'eric', 'dylan', 'uncle_fu', 'vivian', 'serena', 'sohee', 'ono_anna'] as const
 export const TALK_VOICES = ['mac', ...HOST_VOICES] as const
 export type TalkVoice = (typeof TALK_VOICES)[number]
+export const VOICE_NAMES: Record<TalkVoice, string> = { mac: 'Mac', aiden: 'Aiden', ryan: 'Ryan', eric: 'Eric', dylan: 'Dylan', uncle_fu: 'Uncle Fu', vivian: 'Vivian', serena: 'Serena', sohee: 'Sohee', ono_anna: 'Ono Anna' }
 export const TALK_LANGUAGE = /^[a-z]{2,3}([-_][A-Z]{2})?$/
 export const TALK_HOST = /^[A-Za-z0-9][\w.@-]{0,99}$/
 export const TALK_FOLDER = /^(?!.*\.\.)[A-Za-z0-9][\w./-]{0,199}$/

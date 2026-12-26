@@ -5,7 +5,7 @@ import { TALK_HOST, TALK_VOICES } from './talk-options.ts'
 import { OTHER_NAME, TEACH_LINES, type VoicesView, type Whose } from './owner-voice.ts'
 import type { TalkAct, TalkEvent, TalkStep, VoiceStep } from './talk.ts'
 export { TEACH_LINES, type VoicesView, type Whose }
-export { TALK_DEFAULTS, TALK_VOICES, type TalkVoice } from './talk-options.ts'
+export { TALK_DEFAULTS, TALK_VOICES, VOICE_NAMES, type TalkVoice } from './talk-options.ts'
 export { cadence } from './cron.ts'
 export { MODELS, optionRows, type OptionRow } from './app-options.ts'
 export type { TalkAct, TalkEvent, TalkStep }

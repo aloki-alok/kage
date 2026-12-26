@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { talkVoice, type VoicePick } from '../../../core/talk.ts'
 import type { Voice } from '../voice.ts'
-import { voiceNews, voices } from '../voices.ts'
+import { voiceTold, voices } from '../voices.ts'
 
 const near = talkVoice({}), far = talkVoice({ host: 'box', voice: 'aiden' })
 
@@ -200,13 +200,27 @@ test('when the caller cuts in, the Mac does not take over the sentence', async (
   assert.deepEqual(heard, ['box'])
 })
 
+function told() {
+  const logged: string[] = [], shown: string[] = [], spokenBy = voiceTold((_, facts) => { logged.push(...Object.values(facts ?? {})) })
+  return { logged, says(voice: string, pick: VoicePick) { shown.length = 0; spokenBy(voice, pick, why => { shown.push(why) }); return shown[0] } }
+}
+const studio = { host: 'studio', folder: 'v', speaker: 'aiden', language: 'auto' } as const
+
 test('a caller is told why the voice changed, once, and only when the voice computer caused it', () => {
-  const far = { host: 'studio', folder: 'v', speaker: 'aiden', language: 'auto' } as const, news = voiceNews()
-  assert.equal(news('mac', far), 'studio is late, so the Mac speaks')
-  assert.equal(news('mac', far), undefined)
-  assert.equal(news('aiden on studio', far), 'studio is ready, so Aiden speaks')
-  assert.equal(news('mac', far), 'studio stopped, so the Mac speaks')
-  assert.equal(news('aiden on studio', far), 'studio is ready, so Aiden speaks')
-  assert.equal(news('mac', {}), undefined)
-  assert.equal(voiceNews()('aiden on studio', far), undefined)
+  const { says, logged } = told()
+  assert.equal(says('mac', studio), 'studio is late, so the Mac speaks')
+  assert.equal(says('mac', studio), undefined)
+  assert.equal(says('aiden on studio', studio), 'studio is ready, so Aiden speaks')
+  assert.equal(says('mac', studio), 'studio stopped, so the Mac speaks')
+  assert.equal(says('uncle_fu on studio', { ...studio, speaker: 'uncle_fu' as const }), 'studio is ready, so Uncle Fu speaks')
+  assert.equal(says('ono_anna on studio', { ...studio, speaker: 'ono_anna' as const }), undefined)
+  assert.deepEqual(logged, ['mac', 'aiden on studio', 'mac', 'uncle_fu on studio', 'ono_anna on studio'])
+})
+
+test('a voice the owner picked in Settings during a call is never blamed on a computer', () => {
+  const { says } = told()
+  assert.equal(says('aiden on studio', studio), undefined)
+  assert.equal(says('mac', {}), undefined)
+  assert.equal(says('aiden on studio', studio), undefined)
+  assert.equal(says('mac', { ...studio, host: 'attic' }), 'attic is late, so the Mac speaks')
 })
