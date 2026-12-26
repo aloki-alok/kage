@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { APP_STREAMED, type AppOrder } from '../../src/core/app-contract.ts';
-import { fetchHealth, type Health, type Runner } from '../hub-client/health.ts';
+import { fetchHealth, latestAnswer, type Health, type Runner } from '../hub-client/health.ts';
 import { phoneLink } from '../hub-client/link.ts';
 import { throughDoor } from '../hub-client/door.ts';
 import { checkOwnBuild, holdReload, openLive } from '../hub-client/live.ts';
@@ -43,12 +43,13 @@ function useLiveSidebar({ on, keep }: { on: boolean; keep: boolean }, attempt: n
 
 function useHealth() {
   const [health, setHealth] = useState<Health>();
+  const [look] = useState(() => latestAnswer(fetchHealth, setHealth));
   const [checking, setChecking] = useState(false);
   const [trouble, setTrouble] = useState<string>();
   const check = useCallback(() => {
     setChecking(true);
-    fetchHealth().then(setHealth).finally(() => setChecking(false));
-  }, []);
+    look().finally(() => setChecking(false));
+  }, [look]);
   useEffect(check, [check]);
   const lastTrouble = useRef(0);
   const onTrouble = useCallback((why: string) => {
@@ -62,9 +63,9 @@ function useHealth() {
   const retry = useCallback(() => { setTrouble(undefined); setAttempt(n => n + 1); check(); }, [check]);
   useEffect(() => {
     if (!health) return;
-    const again = setInterval(health.kind === 'ready' ? () => void fetchHealth().then(next => setHealth(next)) : check, health.kind === 'ready' ? READY_RECHECK_MS : DOWN_RECHECK_MS);
+    const again = setInterval(health.kind === 'ready' ? () => void look() : check, health.kind === 'ready' ? READY_RECHECK_MS : DOWN_RECHECK_MS);
     return () => clearInterval(again);
-  }, [health?.kind, check]);
+  }, [health?.kind, check, look]);
   const reached = health?.kind === 'ready';
   useEffect(() => {
     if (!reached) return;
