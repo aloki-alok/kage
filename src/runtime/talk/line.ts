@@ -8,7 +8,7 @@ import type { Desk } from './desk.ts'
 import type { TalkNote } from './log.ts'
 import { newsBox } from './newsbox.ts'
 
-export type Parts = { now?: () => Date; open?: (target: OpenTarget) => Promise<string>; hear: (pcm: Buffer) => Promise<string>; whose?: (pcm: Buffer) => Promise<Whose | undefined>; brain: Brain; speak: (text: string, signal: AbortSignal) => AsyncIterable<Buffer>; desk: Desk; cap: { full: (now: number) => boolean; add: (now: number) => void } }
+export type Parts = { now?: () => Date; open?: (target: OpenTarget) => Promise<string>; hear: (pcm: Buffer) => Promise<string>; whose?: (pcm: Buffer) => Promise<Whose | undefined>; brain: Brain; speak: (text: string, signal: AbortSignal, changed?: (why: string) => void) => AsyncIterable<Buffer>; desk: Desk; cap: { full: (now: number) => boolean; add: (now: number) => void } }
 type Tell = (e: TalkEvent) => void
 type Ask = { prompt: string; lines?: SessionLine[]; tell: Tell; signal: AbortSignal; heard?: string | undefined; turn: Turn }
 
@@ -18,7 +18,7 @@ const unlogged: TalkNote = () => {}
 const shownToCaller = () => undefined
 
 async function aloud(speak: Parts['speak'], { text, tell, signal }: { text: string; tell: Tell; signal: AbortSignal }): Promise<string | undefined> {
-  try { for await (const pcm of speak(text, signal)) tell({ pcm: pcm.toString('base64') }) } catch (e) {
+  try { for await (const pcm of speak(text, signal, why => tell({ note: why, stays: true }))) tell({ pcm: pcm.toString('base64') }) } catch (e) {
     if (!signal.aborted) return e instanceof Error ? e.message : String(e)
   }
 }

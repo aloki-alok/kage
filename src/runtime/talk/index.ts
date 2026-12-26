@@ -3,7 +3,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { join } from 'node:path'
 import { hourCap, readBody } from '../../connectors/webhook.ts'
 import type { Config } from '../../core/config.ts'
-import { persona, talkVoice, wav, type TalkEvent, type TalkFact, type TalkStep } from '../../core/talk.ts'
+import { persona, talkVoice, wav, type TalkEvent, type TalkFact, type TalkStep, type VoicePick } from '../../core/talk.ts'
 import { TALK_DEFAULTS, type TalkVoice } from '../../core/talk-options.ts'
 import { isVoiceStep } from '../../core/app-contract.ts'
 import { HUB_GONE } from '../hub-client.ts'
@@ -18,7 +18,7 @@ import { macOpener } from './open.ts'
 import { nearVoice } from './near-voice.ts'
 import { checkHost, voiceFor } from './voice.ts'
 import { voiceModel, type VoiceModel } from './voice-model.ts'
-import { neverQuiet, voices } from './voices.ts'
+import { neverQuiet, voiceNews, voices } from './voices.ts'
 import { spokenPart } from '../../core/owner-voice.ts'
 
 export type TalkSettings = { talk: NonNullable<Config['talk']>; name: string; claudeToken?: string }
@@ -32,6 +32,17 @@ const VOICE_RATE = 24_000
 const SAMPLE = 'Hi there. This is how I sound when we talk.'
 const MINUTE_MS = 60_000
 const LOGS_OPEN = 5
+
+function voiceTold(log: TalkNote) {
+  const news = voiceNews()
+  let last = ''
+  return (voice: string, pick: VoicePick, changed?: (why: string) => void) => {
+    if (voice !== last) log('voice', { voice })
+    last = voice
+    const why = news(voice, pick)
+    if (why) changed?.(why)
+  }
+}
 
 function talkParts(o: Options) {
   const ears = earKeeper((language, quit, note) => openEar(o.room, language, quit, note))
@@ -49,11 +60,11 @@ function talkParts(o: Options) {
   }
 
   const speakAs = (talk: TalkSettings['talk'], log: TalkNote) => {
-    let last = ''
-    const spokenBy = (voice: string) => { if (voice !== last) log('voice', { voice }); last = voice }
-    return (text: string, signal: AbortSignal) => {
+    const spokenBy = voiceTold(log)
+    return (text: string, signal: AbortSignal, changed?: (why: string) => void) => {
       const { language: _, ...now } = o.settings().talk
-      return spoken.speak(text, signal, talkVoice({ ...now, ...talk.language && { language: talk.language } }), spokenBy)
+      const pick = talkVoice({ ...now, ...talk.language && { language: talk.language } })
+      return spoken.speak(text, signal, pick, voice => spokenBy(voice, pick, changed))
     }
   }
 

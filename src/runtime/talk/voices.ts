@@ -80,3 +80,14 @@ export function voices(wakeOne: WakeOne, { answerMs = ANSWER_MS, quietMs = QUIET
 
   return { wake, forCall, speak, close() { shut(mac); shut(far); mac = undefined; far = undefined } }
 }
+
+export function voiceNews() {
+  let last = ''
+  return (voice: string, pick: VoicePick): string | undefined => {
+    const was = last
+    last = voice
+    if (!pick.host || voice === was) return
+    if (voice === 'mac') return `${pick.host} ${was ? 'stopped' : 'is late'}, so the Mac speaks`
+    if (was === 'mac') return `${pick.host} is ready, so ${pick.speaker[0]!.toUpperCase()}${pick.speaker.slice(1)} speaks`
+  }
+}

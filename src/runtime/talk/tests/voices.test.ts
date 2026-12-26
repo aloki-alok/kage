@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { talkVoice, type VoicePick } from '../../../core/talk.ts'
 import type { Voice } from '../voice.ts'
-import { voices } from '../voices.ts'
+import { voiceNews, voices } from '../voices.ts'
 
 const near = talkVoice({}), far = talkVoice({ host: 'box', voice: 'aiden' })
 
@@ -198,4 +198,15 @@ test('when the caller cuts in, the Mac does not take over the sentence', async (
   const heard: string[] = []
   await assert.rejects(async () => { for await (const c of s.all.speak('hi', stop.signal, far)) { heard.push(c.toString()); stop.abort() } })
   assert.deepEqual(heard, ['box'])
+})
+
+test('a caller is told why the voice changed, once, and only when the voice computer caused it', () => {
+  const far = { host: 'studio', folder: 'v', speaker: 'aiden', language: 'auto' } as const, news = voiceNews()
+  assert.equal(news('mac', far), 'studio is late, so the Mac speaks')
+  assert.equal(news('mac', far), undefined)
+  assert.equal(news('aiden on studio', far), 'studio is ready, so Aiden speaks')
+  assert.equal(news('mac', far), 'studio stopped, so the Mac speaks')
+  assert.equal(news('aiden on studio', far), 'studio is ready, so Aiden speaks')
+  assert.equal(news('mac', {}), undefined)
+  assert.equal(voiceNews()('aiden on studio', far), undefined)
 })

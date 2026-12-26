@@ -18,7 +18,7 @@ export function talkVoice(talk: TalkConfig): VoicePick {
 export type Spoken = { say: string } | { open: string } | { task: string; to?: number } | { act: TalkAct } | { ignored: true } | { learn: string }
 export type TalkStep = 'start' | 'turn' | 'news' | 'end' | 'check' | 'sample' | 'mark' | 'voices' | 'teach' | 'forget' | 'only-me' | 'whose'
 export type VoiceStep = Extract<TalkStep, 'voices' | 'teach' | 'forget' | 'only-me' | 'whose'>
-export type TalkEvent = { heard: string } | { news: true } | { say: string; n: number } | { pcm: string } | { task: string; place?: string; held?: true } | { act: TalkAct } | { ignored: true } | { note: string } | { error: string } | { gone: string } | { used: number } | { end: true }
+export type TalkEvent = { heard: string } | { news: true } | { say: string; n: number } | { pcm: string } | { task: string; place?: string; held?: true } | { act: TalkAct } | { ignored: true } | { note: string; stays?: true } | { error: string } | { gone: string } | { used: number } | { end: true }
 
 const SENTENCE_END = /[.!?।]["')\]]*\s+|[。！？]["'」』）]*\s*/
 const HUM = /^(m+h*m*|h+m+|mhm+|m+-?hm+|uh[ -]?huh|um+|uh+)$/i
