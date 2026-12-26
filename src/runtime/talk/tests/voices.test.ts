@@ -114,7 +114,7 @@ test('a computer that answers late takes over in the same call', async () => {
 })
 
 test('a call waits for a computer that answered and is loading its voice', async () => {
-  const s = setup(), call = s.all.forCall(far)
+  const s = setup(), call = s.all.forCall(far, () => {})
   s.hosts()[0]!.answers()
   assert.equal(await Promise.race([call.then(() => 'started'), sleep(100, 'waiting')]), 'waiting')
   s.hosts()[0]!.ready()
@@ -127,7 +127,7 @@ test('after a computer failed, the next call starts at once and asks it again, a
   s.hosts()[0]!.fails()
   await failed
   s.all.close()
-  const call = s.all.forCall(far)
+  const call = s.all.forCall(far, () => {})
   s.hosts()[1]!.answers()
   assert.equal(await Promise.race([call.then(() => 'started'), sleep(100, 'waiting')]), 'started')
   s.hosts()[1]!.ready()
@@ -143,7 +143,7 @@ test('once the computer is back, calls wait for its voice again', async () => {
   s.hosts()[1]!.ready()
   await back
   s.all.close()
-  const call = s.all.forCall(far)
+  const call = s.all.forCall(far, () => {})
   s.hosts()[2]!.answers()
   assert.equal(await Promise.race([call.then(() => 'started'), sleep(100, 'waiting')]), 'waiting')
   s.hosts()[2]!.ready()
@@ -154,7 +154,7 @@ test('a failure of one computer does not count against another', async () => {
   const s = setup(), failed = s.all.wake(far)
   s.hosts()[0]!.fails()
   await failed
-  const call = s.all.forCall(talkVoice({ host: 'other', voice: 'aiden' }))
+  const call = s.all.forCall(talkVoice({ host: 'other', voice: 'aiden' }), () => {})
   s.hosts()[1]!.answers()
   assert.equal(await Promise.race([call.then(() => 'started'), sleep(100, 'waiting')]), 'waiting')
   s.hosts()[1]!.ready()
