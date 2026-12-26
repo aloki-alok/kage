@@ -8,11 +8,12 @@ type WakeOne = (pick: VoicePick, note: Note) => Promise<Voice>
 const unheard = () => undefined
 const ANSWER_MS = 2_000
 const QUIET_MS = 5_000
+const TRIES_A_CALL = 2
 const nameOf = (pick: VoicePick) => pick.host ? `${pick.host}:${pick.folder}` : ''
 
 class WentQuiet extends Error {}
 
-async function* neverQuiet(voice: Voice, { text, signal, pick }: { text: string; signal: AbortSignal; pick: VoicePick }, quietMs: number, onSound: () => void) {
+export async function* neverQuiet(voice: Voice, { text, signal, pick }: { text: string; signal: AbortSignal; pick: VoicePick }, quietMs = QUIET_MS, onSound: () => void = unheard) {
   const stop = new AbortController(), sound = voice.speak(text, AbortSignal.any([signal, stop.signal]), pick)[Symbol.asyncIterator]()
   try {
     for (let first = true; ; first = false) {
@@ -26,7 +27,7 @@ async function* neverQuiet(voice: Voice, { text, signal, pick }: { text: string;
 }
 
 export function voices(wakeOne: WakeOne, { answerMs = ANSWER_MS, quietMs = QUIET_MS } = {}) {
-  let mac: Awake | undefined, far: Awake | undefined, late = ''
+  let mac: Awake | undefined, far: Awake | undefined, late = '', quiet = 0
   const onMac = new WeakSet<AbortSignal>()
   const shut = (voice?: Awake) => { if (voice?.ready) voice.ready.close(); else voice?.is.then(v => v.close(), unheard) }
   const at = (pick: VoicePick) => pick.host ? far : mac
@@ -44,6 +45,7 @@ export function voices(wakeOne: WakeOne, { answerMs = ANSWER_MS, quietMs = QUIET
   const here = ({ locale }: VoicePick): VoicePick => ({ ...locale && { locale } })
 
   async function forCall(pick: VoicePick, note: Note): Promise<void> {
+    quiet = 0
     const waking = wake(pick, note), name = nameOf(pick)
     if (!pick.host) { await waking; return }
     const inTime = late !== name && await Promise.race([waking.then(() => true), sleep(answerMs, false, { ref: false })])
@@ -56,14 +58,19 @@ export function voices(wakeOne: WakeOne, { answerMs = ANSWER_MS, quietMs = QUIET
 
   async function* speak(text: string, reply: AbortSignal, pick: VoicePick, spokenBy: (voice: string) => void = unheard) {
     const had = at(pick), ready = had?.name === nameOf(pick) && had.ready?.alive() ? had.ready : undefined
-    if (!ready) wake(pick).catch(unheard)
+    if (!ready && quiet < TRIES_A_CALL) wake(pick).catch(unheard)
     if (pick.host && ready && !onMac.has(reply)) {
       try {
         return yield* neverQuiet(ready, { text, signal: reply, pick }, quietMs, () => spokenBy(`${pick.speaker} on ${pick.host}`))
       } catch (e) {
         if (reply.aborted) throw e
         console.error(`kage talk: ${pick.host} could not speak, so the Mac did:`, e)
-        if (e instanceof WentQuiet && far === had) { shut(had); far = undefined }
+        if (e instanceof WentQuiet && far === had) {
+          quiet++
+          late = nameOf(pick)
+          shut(had)
+          far = undefined
+        }
       }
     }
     onMac.add(reply)

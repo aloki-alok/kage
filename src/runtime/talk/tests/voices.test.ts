@@ -175,3 +175,27 @@ test('hanging up and calling again does not wait a second time for a computer th
   assert.equal(await Promise.race([again.then(() => 'started'), sleep(60, 'waiting')]), 'started')
   assert.equal(s.hosts().length, 1)
 })
+
+test('a computer that keeps going quiet is tried twice in a call, then left until the next one', async () => {
+  const s = setup(), first = s.all.wake(far)
+  for (const at of [0, 1]) {
+    s.hosts()[at]!.silent = true
+    s.hosts()[at]!.ready()
+    await (at ? s.all.wake(far) : first)
+    await s.hear(far)
+    await s.hear(far)
+  }
+  assert.equal(s.hosts().length, 2)
+  assert.equal((await s.startsCall()).started, true)
+  assert.equal(s.hosts().length, 3)
+})
+
+test('when the caller cuts in, the Mac does not take over the sentence', async () => {
+  const s = setup(), first = s.all.wake(far), stop = new AbortController()
+  s.hosts()[0]!.ready()
+  await first
+  s.hosts()[0]!.dies = true
+  const heard: string[] = []
+  await assert.rejects(async () => { for await (const c of s.all.speak('hi', stop.signal, far)) { heard.push(c.toString()); stop.abort() } })
+  assert.deepEqual(heard, ['box'])
+})

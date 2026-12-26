@@ -86,12 +86,15 @@ async function hostVoice(host: string, folder: string, quit: AbortSignal): Promi
     const r = await fetch(`http://127.0.0.1:${port}/`, { method: 'POST', body: JSON.stringify({ text, speaker: pick.speaker, language: pick.language }), signal })
       .catch((e: Error) => { throw signal.aborted ? e : new Error(lost) })
     if (!r.ok || !r.body) throw new Error(`The voice on ${host} answered with error ${r.status}.`)
-    let odd = Buffer.alloc(0)
+    let odd = Buffer.alloc(0), sounded = false
     for await (const c of r.body) {
       const all = Buffer.concat([odd, c]), even = all.length & ~1
       odd = all.subarray(even)
-      if (even) yield all.subarray(0, even)
+      if (!even) continue
+      sounded = true
+      yield all.subarray(0, even)
     }
+    if (!sounded) throw new Error(`The voice on ${host} made no sound.`)
   }
   return { speak, alive: () => !gone, close: () => { p.kill() } }
 }

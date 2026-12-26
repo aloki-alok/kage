@@ -18,7 +18,7 @@ import { macOpener } from './open.ts'
 import { nearVoice } from './near-voice.ts'
 import { checkHost, voiceFor } from './voice.ts'
 import { voiceModel, type VoiceModel } from './voice-model.ts'
-import { voices } from './voices.ts'
+import { neverQuiet, voices } from './voices.ts'
 import { spokenPart } from '../../core/owner-voice.ts'
 
 export type TalkSettings = { talk: NonNullable<Config['talk']>; name: string; claudeToken?: string }
@@ -66,7 +66,7 @@ function talkParts(o: Options) {
     const from = await spoken.wake(pick)
     if (!from.alive()) throw new Error(`${pick.host} is not answering. Check that it is on.`)
     const parts: Buffer[] = []
-    for await (const pcm of from.speak(SAMPLE, quit.signal, pick)) parts.push(pcm)
+    for await (const pcm of pick.host ? neverQuiet(from, { text: SAMPLE, signal: quit.signal, pick }) : from.speak(SAMPLE, quit.signal, pick)) parts.push(pcm)
     const made = wav(Buffer.concat(parts), VOICE_RATE)
     if (voice !== 'mac') samples.set(name, made)
     return made
