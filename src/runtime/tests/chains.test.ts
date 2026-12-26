@@ -165,6 +165,14 @@ test('a handed-over output and a message both reach the next run inside the data
   guarded(h.tasks.at(-1)![1].content)
 })
 
+test('the output of a kagelet that runs only when handed work starts no other kagelet, because only the chat that asked gets the checked draft', async () => {
+  const h = await abc()
+  writeJob(`${h.dir}/kagelets`, 'a', `---\nthread: ${LINK}\ntakes: drafts\ntools: WebFetch\n---\nJob of a.\n`)
+  await h.step('a', { output: 'Hi Priya, a draft' })
+  assert.deepEqual(h.tasks.map(([k]) => k), [keyOf('a')])
+  assert.match(await h.save('d', { after: 'a' }), /a only takes handed work/)
+})
+
 test('an output too long for a message stops the chain with why, never a quiet "done"', async () => {
   const h = await abc()
   await h.step('a', { output: 'x'.repeat(4001) })

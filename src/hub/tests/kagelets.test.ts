@@ -191,8 +191,11 @@ test('the owner\'s hand-over runs a specialist and its report comes back to the 
   kag.routes.settle([sent.at(-1)![1]], true)
   writeJob(kageletsDir(dir), 'posts', `---\nthread: ${LINK}\ntakes: customer replies to draft\npeople: U0AAA1\ntools: WebSearch\n---\nDraft.\n`)
   const asked = sent.length
-  assert.equal(kag.ask('CTEST1', '1700000000.123456', 'posts', 'U0AAA1', 'draft one for me'), 'Noted for posts. It reads this when work is next handed to it.')
+  assert.equal(kag.ask('CTEST1', '1700000000.123456', 'posts', 'U0AAA1', 'draft one for me'), 'posts only takes work from Kage, so it cannot answer here.')
   assert.equal(sent.length, asked)
+  assert.match(await kag.tell('posts', 'the refund', false, Date.now(), from), /handed to posts/)
+  assert.doesNotMatch(sent.at(-1)![1].content, /draft one for me/)
+  await run('drafted the refund answer')
 
   writeJob(kageletsDir(dir), 'posts', `---\nthread: ${LINK}\nschedule: 0 9 * * *\ntools: WebSearch\n---\nPost.\n`)
   kag.sync(Date.now())

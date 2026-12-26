@@ -69,7 +69,7 @@ function setup(o: { handedOnly?: string[]; limits?: () => OwnerLimits; profile?:
   const s = sdkSessions({
     sdk: { query: sdk.query as any, createSdkMcpServer: (c => { servers.push(c); return createSdkMcpServer(c) }) as typeof createSdkMcpServer, tool },
     hub: () => d,
-    tools: (_key, send, approve, turn) => sessionTools({ ...o.profile && { profile: { block: () => 'PROFILE-BLOCK', set: () => {}, forget: () => {} } }, title: 'Kage', owner: () => 'UOWNER', bot: slack as never, user: slack as never, botDm: () => 'DBOT', dir, ledgers: openLedgers(dir), send, memory: { own: '/own', owner: '/owner' }, approve, turn, ...o.browser && { browser: { call: async () => [], block: [] } }, ...o.schedules && { schedules: { add: () => {}, remove: () => {}, list: () => [] } },
+    tools: (_key, send, approve, turn) => sessionTools({ handedOnly: false, ...o.profile && { profile: { block: () => 'PROFILE-BLOCK', set: () => {}, forget: () => {} } }, title: 'Kage', owner: () => 'UOWNER', bot: slack as never, user: slack as never, botDm: () => 'DBOT', dir, ledgers: openLedgers(dir), send, memory: { own: '/own', owner: '/owner' }, approve, turn, ...o.browser && { browser: { call: async () => [], block: [] } }, ...o.schedules && { schedules: { add: () => {}, remove: () => {}, list: () => [] } },
       ...o.manager && { kagelets: { list: () => '', manage: async (a, ask) => `yes: ${await ask!({ kagelet: a.name, tools: 'mcp__gmail__send', job: 'Mail the count.' })}` } } }),
     hasTranscript: id => o.onDisk?.has(id) ?? o.transcript ?? false,
     ...o.trustedPeople && { trustedNow: (id: string) => o.trustedPeople!.ids.includes(id) },
@@ -1100,7 +1100,7 @@ describe('Kage sessions on the Agent SDK', () => {
       t.d.task(key, t.task(), 0)
       await tick()
       const run = t.sdk.runs.at(-1)!.options, said: string[] = []
-      for (const tool of ['reply', 'edit_message', 'make_canvas', 'edit_canvas', 'report', 'propose_memory']) {
+      for (const tool of ['reply', 'edit_message', 'make_canvas', 'edit_canvas', 'message_kagelet', 'report', 'propose_memory']) {
         const tool_name = `mcp__kage__${tool}`
         const hook = (await run.hooks.PreToolUse[0].hooks[0]({ hook_event_name: 'PreToolUse', tool_name, tool_input: {} }, undefined, { signal: signal() })).hookSpecificOutput
         const asked = await run.canUseTool(tool_name, {}, { signal: signal() })
@@ -1109,7 +1109,7 @@ describe('Kage sessions on the Agent SDK', () => {
       }
       return said
     }
-    assert.deepEqual(await refusals(TAKES), ['reply', 'edit_message', 'make_canvas', 'edit_canvas'])
+    assert.deepEqual(await refusals(TAKES), ['reply', 'edit_message', 'make_canvas', 'edit_canvas', 'message_kagelet'])
     assert.deepEqual(await refusals(CLOCK), [])
   })
   test('a kagelet that starts to take handed work gets one new session, and a restart in the middle of that work resumes the new one', async () => {
@@ -2391,7 +2391,7 @@ test('the usage limit, whole: no post but the notice, the inbox message kept, an
   })
   const s = sdkSessions({
     sdk: { query: sdk.query as any, createSdkMcpServer, tool }, hub: () => d,
-    tools: (_key, send) => sessionTools({ title: 'Kage', owner: () => 'UOWNER', bot: slack as any, user: slack as any, botDm: () => 'DBOT', dir, ledgers: openLedgers(dir), send, memory: { own: '/own', owner: '/owner' } }),
+    tools: (_key, send) => sessionTools({ handedOnly: false, title: 'Kage', owner: () => 'UOWNER', bot: slack as never, user: slack as never, botDm: () => 'DBOT', dir, ledgers: openLedgers(dir), send, memory: { own: '/own', owner: '/owner' } }),
     ownFactsOnly: () => false, handedOnly: () => false, ownFactSessions: { stale: () => false, opened: () => {} }, ownerLimits: () => ({ folder: {}, all: {} }), hasTranscript: () => false, toHub: () => {}, options: { cwd: '/home' }, ownerMemory: '/owner', envFile: '/cfg/env', codeDir: '/code/kage', restartMs: 10,
     onTurn: (key, tasks, limit) => limits.turn(key, tasks, limit, 1000),
   })

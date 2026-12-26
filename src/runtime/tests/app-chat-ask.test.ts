@@ -19,7 +19,7 @@ function session(dir = mkdtempSync(join(tmpdir(), 'kage-app-ask-')), ownerChanne
   const posts: string[] = []
   const bot = new WebClient()
   bot.chat.postMessage = async a => { posts.push(a.channel); return { ok: true, ts: `9.${posts.length}` } }
-  const tools = sessionTools({
+  const tools = sessionTools({ handedOnly: false,
     ...ownerChannel && { ownerChannel: () => ownerChannel },
     title: 'Kage', owner: () => 'UOWNER001', botDm: () => BOT_DM, dir, ledgers,
     bot, user: new WebClient(), send: () => true, memory: { own: '/own', owner: '/owner' }, turn: () => turn,

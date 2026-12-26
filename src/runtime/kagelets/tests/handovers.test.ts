@@ -144,6 +144,24 @@ test('one job at a time in a lane; a cut run that no turn settles is closed afte
   assert.match(t.waiting[0]![3]!, /fude.*failed/)
 })
 
+test('the text of a kagelet that cannot post, made for no chat, goes to the owner in private; a scheduled one posted it itself', async () => {
+  const told = async (head: string) => {
+    const t = setup()
+    writeJob(t.dir, 'fude', `---\nthread: ${LINK}\n${head}\n---\nDraft the reply.\n`)
+    t.h.hand('fude', 'use the drafts folder', undefined, 0)
+    t.h.reported(LANE, report)
+    t.h.settle([t.jobs[0]!], true, 1)
+    t.h.pump(2)
+    await new Promise(r => setTimeout(r, 5))
+    t.h.pump(3)
+    return t.notices
+  }
+  const [note, ...more] = await told('takes: customer replies to draft')
+  assert.match(note ?? '', /fude[\s\S]*Dear customer/)
+  assert.deepEqual(more, [])
+  assert.deepEqual(await told('takes: customer replies to draft\nschedule: 0 9 * * *'), [])
+})
+
 test('work handed by a need run has no chat to answer: it runs and nothing is sent back', () => {
   const t = setup()
   assert.match(t.h.hand('fude', 'use the drafts folder', undefined, 0), /handed to fude/)

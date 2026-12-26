@@ -1,7 +1,7 @@
 import type { Delivery } from '../core/sessions.ts'
 import type { Task } from '../core/task.ts'
 import { askable } from '../core/kagelets/people.ts'
-import { addAllow, removeAllow, removeListed, budgetLeft, COST_FLAG, costFlags, kageletRows, parseKagelet, type Kagelet, type KageletRow } from '../core/kagelets/kagelet.ts'
+import { addAllow, removeAllow, removeListed, budgetLeft, COST_FLAG, costFlags, kageletRows, onlyHanded, parseKagelet, type Kagelet, type KageletRow } from '../core/kagelets/kagelet.ts'
 import { heldCommand } from '../core/held.ts'
 import { chainCap, dailyCap, totalCap } from '../core/kagelets/view.ts'
 import type { Config } from '../core/config.ts'
@@ -157,10 +157,10 @@ function ask(t: Talk, chat: string, thread: string, name: string, from: string, 
   const { o } = t.h
   const [k] = askable(parsedIn(t.h.dir), chat, thread, name, from)
   if (!k) return ''
+  if (onlyHanded(k)) return `${name} only takes work from Kage, so it cannot answer here.`
   t.notes.asked(k.key, from, text)
   o.runs.emit(k.key, 'people-ask', `${text.length} characters`)
-  if (!k.cron && k.after) return `Noted for ${name}. It runs after ${k.after}, and reads this then.`
-  if (!k.cron) return `Noted for ${name}. It reads this when work is next handed to it.`
+  if (!k.cron) return `Noted for ${name}. It runs after ${k.after}, and reads this then.`
   if (!t.notes.mayRun(k.key, o.idle(k.key), now, o.kl.askRunsPerHour ?? 4)) return `Noted for ${name}. It reads this on its next run.`
   t.manager.manage({ action: 'run', name }, now).catch(e => log('kagelet ask run failed', e))
   return `Asked ${name}. It answers here.`
@@ -202,7 +202,7 @@ const laneRules = (parsed: () => Kagelet[]) => {
   const every = (key: string, is: (k: Kagelet) => boolean) => key.includes('#side-kagelet-') && !parsed().some(k => k.key === key && !is(k))
   return {
     ownFactsOnly: (key: string) => every(key, k => !!k.takes),
-    handedOnly: (key: string) => every(key, k => !!k.takes && !k.cron && !k.after),
+    handedOnly: (key: string) => every(key, onlyHanded),
   }
 }
 

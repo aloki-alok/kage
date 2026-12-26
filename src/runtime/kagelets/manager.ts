@@ -160,7 +160,7 @@ function checkSave(o: Options, a: Manage, tools: string[], had: Had, old: boolea
   if (homePending && !o.openHome) return refuse('this hub cannot open a home: give a Slack thread link')
   if (homePending) a = { ...a, thread: HOME_STANDIN }
   const others = readKagelets(o.dir).filter(f => f.name !== a.name).map(f => parseKagelet(f.name, f.text)).filter((p): p is Kagelet => !('error' in p))
-  const errors = chainErrors([...others, { name: a.name, ...(a.after && { after: a.after }), tools }])
+  const errors = chainErrors([...others, { name: a.name, after: a.after, takes: a.takes ?? had?.takes, cron: a.schedule, tools }])
   const chained = errors.get(a.name) ?? [...errors].find(([n]) => others.some(x => x.name === n && x.after === a.name))?.[1]
   if (chained) return refuse(chained)
   const by = had ? had.by : 'kage'

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { covers, MAX_CHAIN, parseKagelet, kageletRows, type Kagelet } from '../../core/kagelets/kagelet.ts'
+import { covers, MAX_CHAIN, onlyHanded, parseKagelet, kageletRows, type Kagelet } from '../../core/kagelets/kagelet.ts'
 import { handoffDetail, whoOf } from '../../core/events.ts'
 import { loopGuard } from '../../core/agents.ts'
 import { messageInput, parseMessage, type KageletMessage } from '../../core/kagelets/message.ts'
@@ -154,7 +154,8 @@ function ended(r: Routes, key: string, usd: number, transcript: string, now = Da
   if (run && !limited && key.includes('#side-kagelet-')) {
     const name = whoOf(key)
     const why = !run.reported ? 'ended without a report' : out?.needs ? `needs ${out.needs}` : run.refused ? 'a tool call was refused, so it needs approval' : undefined
-    const next = readKagelets(o.dir).map(f => parseKagelet(f.name, f.text)).filter((p): p is Kagelet => !('error' in p) && p.after === name)
+    const team = readKagelets(o.dir).map(f => parseKagelet(f.name, f.text)).filter((p): p is Kagelet => !('error' in p))
+    const next = team.some(k => k.name === name && onlyHanded(k)) ? [] : team.filter(k => k.after === name)
     if (why && run.chain) stop(o, key, run.chain, why)
     else if (!why && out?.output && next.length) {
       if (!run.chain) { run.chain = run.trace; chainOf(r, run.chain, now).usd += usd }

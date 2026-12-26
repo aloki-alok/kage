@@ -1,4 +1,5 @@
 import { describe, test } from 'node:test'
+import { grantRefusal, postRefusal } from '../../core/kagelets/kagelet.ts'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
@@ -99,7 +100,7 @@ function setup(o: { tag?: { open: boolean }; noHook?: boolean; settings?: { set(
       measures: { approve: (id, command) => { if (command.includes('/tmp/')) return 'a temp path'; out.push(`measure ${id} ${command}`) }, forget: id => { out.push(`forget ${id}`) } },
     },
     afk: async c => { out.push(`afk ${JSON.stringify(c)}`); return 'AFK on' }, foreignAgents: o.foreignAgents,
-    handedOnly: o.handedOnly,
+    handedOnly: o.handedOnly ?? false,
     turn: () => turn, kagelet: o.kagelet, dreaming: o.dreaming, settings: o.settings, flagKnowledge: o.flagKnowledge, dreamLessons: o.dreamLessons, report: o.report, kageletMemory: { propose: (name: string, a: unknown, thread: string) => { out.push(`propose ${name} ${thread} ${JSON.stringify(a)}`); return 'proposed' }, decide: (d: unknown) => { out.push(`decide ${JSON.stringify(d)}`); return 'decided' }, open: () => 'open ones', notes: () => [] } as any, dbRead: o.dbRead, dbRoutes: o.dbRoutes && { routes: () => o.dbRoutes!.routes, teammateRoutes: () => o.dbRoutes!.teammateRoutes ?? [], maxRows: o.dbRoutes.maxRows }, approve: o.approve, trust: o.trust && { mode: () => o.trust!.mode, lines: () => o.trust!.lines }, browser: o.browser, meetbot: o.meetbot, screen: o.screen, event: (kind, detail) => { events.push(`${kind} ${detail}`) },
     phone: o.phone && { people: () => o.phone!.people, ownerJob: id => (o.phone!.ownerJobs ?? []).includes(id), dial: async (who, reason) => { routed.push(`dial ${who}: ${reason}`); return o.phone!.fail ?? '' } },
     ...o.tag && { tagWaits: () => o.tag!.open && !out.some(l => l.startsWith('ghtag ')) }, follow: o.follow, waChat: o.waChat, issueLinks: o.issueLinks, appHolds: o.appHolds, appLater: o.appLater, ownerChannel: o.ownerChannel, tellOwner: text => { routed.push(`owner ${text}`) },
@@ -942,6 +943,24 @@ describe("a session's Kage tools", () => {
     const r = await s.call('edit_message', { channel: 'G-UBO000001', ts: '9.1', text: 'key AKIAABCDEFGHIJKLMNOP' })
     assert.equal(r.isError, true)
     assert.match(r.text, /owner_asked/)
+  })
+  test('a kagelet that runs only when handed work has a need that goes to its manager, never into its thread', async () => {
+    const report = { channel: 'C1', thread_ts: '5.5', summary: 'drafted', next: 'none', needs: 'approve this draft: Hi Priya' }
+    const posted = async (handedOnly: boolean) => {
+      const s = setup({ kagelet: 'replies', handedOnly })
+      s.t.onTask(s.task())
+      const { text } = await s.call('report', report)
+      return { text, posts: s.calls.filter(c => c.includes('approve this draft')).length }
+    }
+    assert.equal((await posted(false)).posts, 1)
+    const quiet = await posted(true)
+    assert.equal(quiet.posts, 0)
+    assert.doesNotMatch(quiet.text, /posted/)
+  })
+  test('every Kage tool a kagelet that runs only when handed work can call puts no new text before people', () => {
+    const { tools } = setup({ kagelet: 'replies', handedOnly: true }).t
+    const open = tools.map(x => `mcp__kage__${x.name}`).filter(x => !postRefusal(x) && !grantRefusal(x, []))
+    assert.deepEqual(open.sort(), ['mcp__kage__delete_message', 'mcp__kage__report'])
   })
   test('a kagelet that runs only when handed work is told to report its text, not to post it', () => {
     assert.match(setup({ kagelet: 'replies' }).t.instructions, /Post what you find in this thread/)

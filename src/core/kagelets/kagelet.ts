@@ -128,12 +128,13 @@ export function kageletFile(f: { thread: string; schedule: string; after?: strin
 }
 
 export const MAX_CHAIN = 5
-export function chainErrors(ks: { name: string; after?: string; tools?: string[] }[]): Map<string, string> {
+export function chainErrors(ks: { name: string; after?: string; takes?: string; cron?: string; tools?: string[] }[]): Map<string, string> {
   const after = new Map(ks.map(k => [k.name, k.after]))
   const tools = new Map(ks.map(k => [k.name, k.tools ?? []]))
   const errors = new Map<string, string>()
   for (const k of ks) {
     if (!k.after) continue
+    if (ks.some(x => x.name === k.after && onlyHanded(x))) { errors.set(k.name, `${k.after} only takes handed work, so its result goes back to the chat that asked and nothing runs after it`); continue }
     const before = tools.get(k.after)
     const wider = before && (k.tools ?? []).find(t => !covers(before, t))
     if (wider) { errors.set(k.name, `${k.name} holds ${wider}, which ${k.after} does not: a step holds only tools the one before it holds`); continue }
@@ -189,7 +190,8 @@ export const resultLine = (r: KageletRow, now: number) => !r.result ? 'no report
   : `${clockTime(r.result.at, now)} ${r.result.needs ? `needs: ${r.result.needs} (${r.result.summary})` : r.result.summary}`
 
 const THREAD_TOOLS = [...['reply', 'edit_message', 'delete_message', 'make_canvas', 'edit_canvas', 'report', 'message_kagelet', 'propose_memory'].map(t => `mcp__kage__${t}`), 'ToolSearch']
-const POST_TOOLS = ['reply', 'edit_message', 'make_canvas', 'edit_canvas'].map(t => `mcp__kage__${t}`)
+export const onlyHanded = (k: { takes?: string; cron?: string; after?: string }) => !!k.takes && !k.cron && !k.after
+const POST_TOOLS = ['reply', 'edit_message', 'make_canvas', 'edit_canvas', 'message_kagelet'].map(t => `mcp__kage__${t}`)
 export const postRefusal = (tool: string) => POST_TOOLS.includes(tool)
   ? 'You run only when work is handed to you, so you post nowhere. Put the whole text in the output of your report: it is checked, then goes back to the chat that asked.' : undefined
 const WEB_TOOLS = ['WebFetch', 'WebSearch']

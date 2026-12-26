@@ -131,7 +131,7 @@ type SessionOptions = {
   turnSender?: () => Sender | undefined
   turn?: () => Task[]
   ownerChannel?: () => string | undefined; tellOwner?: (text: string) => void
-  kagelet?: string; handedOnly?: boolean
+  kagelet?: string; handedOnly: boolean
   dreaming?: string
   dreamLessons?: (a: DreamSend) => string
   flagKnowledge?: (f: NewFlag) => void
