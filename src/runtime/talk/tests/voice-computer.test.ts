@@ -7,7 +7,7 @@ import { voiceFor } from '../voice.ts'
 
 const VOICE = join(import.meta.dirname, '..', 'voice.py')
 const SSH = `#!/usr/bin/env python3
-import http.server, os, runpy, sys, types
+import http.server, os, runpy, sys, time, types
 
 class Sound:
     def reshape(self, _): return self
@@ -20,8 +20,11 @@ class Model:
     def from_pretrained(cls, *_, **__): return cls()
     def generate_custom_voice_streaming(self, text, **_):
         if text == 'breaks before sound': raise RuntimeError('out of memory')
+        if text == 'no sound at all': return
         yield Sound(), 24000, None
-        if text == 'breaks inside': raise RuntimeError('out of memory')
+        if text == 'breaks inside':
+            time.sleep(0.2)
+            raise RuntimeError('out of memory')
         if text == 'dies inside': os._exit(1)
         yield Sound(), 24000, None
 
@@ -57,6 +60,7 @@ test('a sentence the voice program could not finish, or not start, is an error a
   const says = await computer(t)
   await assert.rejects(says('breaks before sound'))
   await assert.rejects(says('breaks inside'))
+  await assert.rejects(says('no sound at all'), /no sound/)
   assert.equal(await says('hello'), 'pcm!pcm!')
   await assert.rejects(says('dies inside'))
 })

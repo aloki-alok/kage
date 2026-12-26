@@ -1,5 +1,6 @@
 import { execFile, spawn } from 'node:child_process'
 import { readFile, rm } from 'node:fs/promises'
+import { request, type IncomingMessage } from 'node:http'
 import { createServer, type AddressInfo } from 'node:net'
 import { createInterface } from 'node:readline'
 import { promisify } from 'node:util'
@@ -63,6 +64,10 @@ const freePort = () => new Promise<number>((done, fail) => {
   probe.listen(0, '127.0.0.1', () => { const { port } = probe.address() as AddressInfo; probe.close(() => done(port)) })
 })
 
+const posted = (port: number, body: object, signal: AbortSignal) => new Promise<IncomingMessage>((done, fail) => {
+  request({ host: '127.0.0.1', port, method: 'POST', agent: false, signal }, done).on('error', fail).end(JSON.stringify(body))
+})
+
 async function hostVoice(host: string, folder: string, quit: AbortSignal): Promise<Voice> {
   const lost = `${host} is not answering. Check that it is on, or pick the Mac voice in Settings.`
   await run('scp', ['-q', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=8', '--', `${import.meta.dirname}/voice.py`, `${host}:${folder}/voice.py`], { signal: quit }).catch((e: Error) => { console.error('kage talk:', e.message); throw new Error(lost) })
@@ -83,11 +88,10 @@ async function hostVoice(host: string, folder: string, quit: AbortSignal): Promi
   })
   async function* speak(text: string, signal: AbortSignal, pick: VoicePick) {
     if (!pick.host) throw new Error('This voice needs a speaker.')
-    const r = await fetch(`http://127.0.0.1:${port}/`, { method: 'POST', body: JSON.stringify({ text, speaker: pick.speaker, language: pick.language }), signal })
-      .catch((e: Error) => { throw signal.aborted ? e : new Error(lost) })
-    if (!r.ok || !r.body) throw new Error(`The voice on ${host} answered with error ${r.status}.`)
+    const r = await posted(port, { text, speaker: pick.speaker, language: pick.language }, signal).catch((e: Error) => { throw signal.aborted ? e : new Error(lost) })
+    if (r.statusCode !== 200) { r.resume(); throw new Error(`The voice on ${host} answered with error ${r.statusCode}.`) }
     let odd = Buffer.alloc(0), sounded = false
-    for await (const c of r.body) {
+    for await (const c of r as AsyncIterable<Buffer>) {
       const all = Buffer.concat([odd, c]), even = all.length & ~1
       odd = all.subarray(even)
       if (!even) continue
