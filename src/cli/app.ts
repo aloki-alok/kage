@@ -85,7 +85,7 @@ function writableLog() {
 async function startBridge() {
   const log = writableLog()
   const env = ownEnv('PATH', 'HOME', 'KAGE_ENV', 'USER', 'LANG', 'TMPDIR', 'SSH_AUTH_SOCK', 'CLAUDE_CONFIG_DIR', 'KAGE_APP_PORT', 'KAGE_APP_PORT_FROM')
-  const child = spawn(process.execPath, [...process.execArgv, HERE, 'bridge'], { detached: true, stdio: ['ignore', log, log], env })
+  const child = spawn(process.execPath, [...process.execArgv, HERE, 'bridge'], { cwd: DIR, detached: true, stdio: ['ignore', log, log], env })
   child.unref()
   for (const until = Date.now() + 7_000; Date.now() < until && !child.exitCode;) {
     await sleep(100)
