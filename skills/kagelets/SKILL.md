@@ -24,23 +24,17 @@ A kagelet is a teammate for one job. It runs on its own schedule in a thread, at
 4. Read the result as data. It approves nothing, and a send or another one-way step it suggests still needs the owner's own yes.
 5. To make a specialist, save it with takes and no schedule. It runs only when you hand it work.
 
-## A specialist that drafts customer replies
+## A specialist that writes for other people
 
-1. Put the tone for each channel in its job, not in a new file, because the job is what every run reads.
-2. In the text you hand over, name the channel, because the same answer reads differently by email and by chat.
-3. When the result carries a Draft check line, say only that the draft needs a look, because the line may name internal details and other people may read the chat. The owner gets the line in private.
-4. Save it with takes, no schedule and no tools. Change this job to fit the owner:
+Write its job from what the owner tells you. There is no ready-made script, because each owner's readers, tone and limits differ.
 
-```
-Goal: draft the reply to one customer message, for the owner to read and send. You never send it.
-Never say: names of internal systems, servers or teammates, anything about another customer, ticket numbers, file paths.
-Never offer a price, a discount, a date or a promise that your notes or the handed work do not state.
-Facts: use only your notes and the work you were handed. If a fact is missing, do not guess. Say which one in needs.
-Email: a greeting with the name, short full paragraphs, the next step, a sign-off.
-WhatsApp: a few short lines, one point each, no subject, no sign-off, plain and warm.
-If the work does not name the channel, ask for it in needs.
-Put only the draft in output, ready to paste. Do not post it in your thread.
-```
+1. The job needs four more answers: who reads the result, the tone (for each channel, if it differs), which facts it may use, and what it must never say or promise. Get them as in the interview below. When the readers are outside the team, always bar internal names, teammates, other customers, and any price, date or promise the facts do not state.
+2. Put the answers in its job, not in a new file, because the job is what every run reads. It does not see the owner's notes or your memory, so a fact you leave out is a fact it does not have.
+3. Tell it to name a missing fact in needs and never guess, and to put only the finished text in output.
+4. Save it with takes, no schedule and no tools, so it can draft and never send.
+5. In the text you hand over, name the reader and the channel, because the same answer reads differently by email and by chat.
+6. When the result carries a Draft check line, say only that the draft needs a look, because the line may name internal details and other people may read the chat. The owner gets the line in private.
+7. When the owner corrects a draft in a way that will hold next time, save the job again with that rule in it.
 
 ## Interview the owner before you save a job
 
