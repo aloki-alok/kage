@@ -37,5 +37,5 @@ test('microphone help names the settings of the device in hand', () => {
   assert.match(computer.micBlocked, /System Settings/)
   assert.match(computer.micSilent, /lid.*System Settings/)
   for (const line of [phone.micBlocked, phone.micSilent]) assert.doesNotMatch(line, /System Settings|lid|laptop/)
-  assert.match(phone.micBlocked, /your phone’s settings/)
+  assert.match(phone.micBlocked, /this device’s settings, then try again/)
 })

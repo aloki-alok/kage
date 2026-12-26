@@ -17,7 +17,7 @@ const ON_PHONE: typeof ON_COMPUTER = {
   signedOut: 'This phone is signed out. Add it again in Kage on your computer.',
   notRunning: 'Kage is not running on your computer, so nothing was changed.',
   wrong: status => `Something went wrong (${status}). Try again.`,
-  micBlocked: 'The microphone is blocked. Allow it for Kage in your phone’s settings, then call again.',
+  micBlocked: 'The microphone is blocked. Allow it for Kage in this device’s settings, then try again.',
   micSilent: 'Close other apps that use the microphone, then call again.',
 };
 export const wordsFor = (phone: boolean) => (phone ? ON_PHONE : ON_COMPUTER);

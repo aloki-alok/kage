@@ -67,6 +67,11 @@ function Words({ lines, name, whole }: { lines: readonly TalkWords[]; name: stri
   );
 }
 
+function Reason({ note }: { note: string | undefined }) {
+  const { outer, inner } = useSmoothHeight();
+  return <div ref={outer} className={styles.fold}><div ref={inner} className={styles.reason} role="status">{note && <span key={note} className={styles.swap}>{note}</span>}</div></div>;
+}
+
 const keepTyping = (event: PointerEvent) => event.preventDefault();
 
 export function TalkBar({ phase, name, mark: wordmark, muted, since, live, lines, note, trouble, place, onBack, leaving, level, options, onMute, onEnd, whole, onWhole, compact = false, onType, onShrink }: TalkBarProps) {
@@ -96,7 +101,7 @@ export function TalkBar({ phase, name, mark: wordmark, muted, since, live, lines
     <section ref={bar} className={styles.bar} data-talk-bar data-compact={compact || undefined} data-phase={phase} data-leaving={leaving || undefined} inert={leaving} aria-label={`Voice talk with ${name}`}>
       {compact ? <button type="button" className={styles.lead} aria-expanded={more} aria-label={`Call with ${name}, ${said}`} onPointerDown={keepTyping} onClick={() => setMore(!more)}>{mark}</button> : <div className={styles.lead}>{mark}</div>}
       {compact ? <div className={styles.tools} onPointerDown={keepTyping}>{onType && <button type="button" className={styles.type} onClick={onType}>Type</button>}{call}</div> : <>{state}<div className={styles.tools}>{settings}{call}</div></>}
-      {compact && !more && note && <p className={styles.reason} role="status"><span key={note} className={styles.swap}>{note}</span></p>}
+      {compact && !more && <Reason note={note} />}
       {compact && more && <div className={styles.more}>{state}{settings}</div>}
       {shown && lines.length > 0 && <Words lines={lines} name={name} whole={whole} />}
       {trouble && <p className={styles.trouble} role="alert">{trouble}</p>}
