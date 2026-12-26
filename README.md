@@ -63,6 +63,8 @@ If something is off, run `kage doctor`. It names the fix.
 2. Look up what you see in [Troubleshooting](docs/using-kage.md#troubleshooting).
 3. Still stuck? Ask in [Q&A](https://github.com/aloki-alok/kage/discussions/categories/q-a), or [report a bug](https://github.com/aloki-alok/kage/issues/new/choose). Both are public, so leave out messages, names and tokens.
 
+To take Kage off your computer, follow [Remove Kage](docs/using-kage.md#remove-kage).
+
 To change the code, start with [CONTRIBUTING.md](CONTRIBUTING.md). Everyone here follows the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## License

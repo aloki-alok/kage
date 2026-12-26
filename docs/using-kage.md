@@ -277,3 +277,22 @@ If this computer has under 10 GB free, Kage tells you once, because a full disk 
 | `@kage` isn't suggested when you type | The bot's display name differs. Plain-text `@kage` still works. To rename it: **App Home > App Display Name**, then reinstall the app. |
 | Replies show as you, marked "Kage:" | The bot isn't in that conversation (a DM or private channel), so Kage posts with your token. Invite the bot to the channel to change that. |
 | Hub errors | `kage logs` prints the hub's log. A healthy start prints `listening as ...`. |
+
+Still stuck? Ask in [Q&A](https://github.com/aloki-alok/kage/discussions/categories/q-a), or [report a bug](https://github.com/aloki-alok/kage/issues/new/choose). Both are public. Leave out message text, names, Slack ids and tokens.
+
+## Remove Kage
+
+Your Claude Code, its login and your own files stay. Run these in your own terminal, not in a Kage chat.
+
+1. If you turned on a public address, close it: `kage tunnel off`.
+2. Stop Kage, and stop it from starting by itself: `kage service off`. Running work ends at once.
+3. If you connected WhatsApp, remove its bridge: `docker rm -f kage-waha`. Then unlink the device in WhatsApp, under **Linked devices**.
+4. Delete the program and the command: `rm -rf ~/.local/share/kage ~/.local/bin/kage`. If you installed Kage in another folder, delete that one.
+5. To delete your settings, tokens, memory and history too, run `rm -rf ~/.config/kage`. You cannot undo this. Keep the folder if you may come back.
+6. If you made a Slack app for Kage, delete it at [api.slack.com/apps](https://api.slack.com/apps). Its tokens stop working.
+
+For the Mac app, use these in place of steps 2 and 4:
+
+1. Quit Kage.
+2. Run `bash "$HOME/Library/Application Support/Kage/current/service.sh" off`.
+3. Move Kage from Applications to the Trash, then run `rm -rf "$HOME/Library/Application Support/Kage"`.
