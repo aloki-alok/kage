@@ -4,58 +4,101 @@ import type { Sound } from '../../host/sound.ts';
 import type { TalkScreen, TalkView } from '../talk-session.ts';
 import { talkTurns } from '../talk-turns.ts';
 
+Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: () => 'off' } });
 const loud = () => new Int16Array(1600).fill(9000), quiet = () => new Int16Array(1600);
 const settle = () => new Promise(done => setTimeout(done, 20));
 
 function room(aloud = () => false, busy = () => false) {
-  const steps: string[] = [], sent: { spoken?: string | undefined; cut?: string | undefined; samples: number }[] = [], encoder = new TextEncoder();
+  const steps: string[] = [], sent: { cut?: string | undefined }[] = [], encoder = new TextEncoder();
+  let paused = false, newsHeld = false;
   let startStream: ReadableStreamDefaultController<Uint8Array> | undefined;
-  globalThis.fetch = async (input: string | URL | Request, init?: RequestInit) => {
+  globalThis.fetch = async (input: string | URL | Request) => {
     const step = /talk\/(\w+)/.exec(String(input))?.[1] ?? '';
-    if (step === 'turn') sent.push({ spoken: /spoken=([\d-]+)/.exec(String(input))?.[1], cut: /cut=(\w*)/.exec(String(input))?.[1], samples: ((init?.body as Int16Array | undefined)?.byteLength ?? 0) / 2 });
+    if (step === 'turn') sent.push({ cut: /cut=(\w*)/.exec(String(input))?.[1] });
     steps.push(step === 'mark' ? `mark ${/what=(\w+)/.exec(String(input))?.[1]}` : step);
     return new Response(new ReadableStream<Uint8Array>({ start(c) {
       if (step === 'start') startStream = c;
+      else if (step === 'news' && newsHeld) c.enqueue(encoder.encode('{"news":true}\n'));
       else { c.enqueue(encoder.encode('{"heard":"what time is it"}\n{"end":true}\n')); c.close(); }
     } }), { headers: { 'content-type': 'application/x-ndjson' } });
   };
   let view: TalkView = { phase: 'connecting', muted: false, lines: [] };
-  const voice = { say: () => undefined, play: () => undefined, hush: () => { steps.push('hush'); }, pause: async () => undefined, resume: async () => undefined, busy, aloud, sentence: () => undefined, level: () => 0, close: async () => undefined };
+  const voice = { say: () => undefined, play: () => undefined, hush: () => { steps.push('hush'); }, pause: async () => { paused = true; }, resume: async () => { paused = false; }, busy, aloud, sentence: () => undefined, level: () => 0, close: async () => undefined };
   const screen: TalkScreen = { view: () => view, over: () => false, change: next => { view = { ...view, ...next }; }, close: () => undefined };
   const sound = { voice, close: () => undefined, micLevel: () => 0, mute: () => undefined, silentMic: () => undefined } satisfies Sound;
   const turns = talkTurns({ id: 't1', sound, screen, end: () => undefined, act: () => undefined });
-  const speak = () => { for (let i = 0; i < 8; i++) turns.hear(loud()); for (let i = 0; i < 9; i++) turns.hear(quiet()); };
-  return { steps, sent, turns, speak, view: () => view, finish: () => { startStream?.enqueue(encoder.encode('{"end":true}\n')); startStream?.close(); }, send: (line: object) => startStream?.enqueue(encoder.encode(`${JSON.stringify(line)}\n`)) };
+  const begin = () => { for (let i = 0; i < 8; i++) turns.hear(loud()); }, hush = () => { for (let i = 0; i < 9; i++) turns.hear(quiet()); };
+  const speak = () => { begin(); hush(); };
+  return { steps, sent, turns, begin, hush, paused: () => paused, newsWaits: () => { newsHeld = true; }, speak, view: () => view, finish: () => { startStream?.enqueue(encoder.encode('{"end":true}\n')); startStream?.close(); }, send: (line: object) => startStream?.enqueue(encoder.encode(`${JSON.stringify(line)}\n`)) };
 }
 
-test('words said while Kage connects never stop the greeting, and get one answer after it', async () => {
+const said = (r: { steps: string[] }) => r.steps.filter(step => /^(start|turn|hush)$/.test(step));
+
+test('words said while Kage connects never stop the greeting, and are answered after it', async () => {
   let playing = false;
   const r = room(() => playing, () => playing), started = r.turns.start('dm');
   r.speak();
   r.speak();
   await settle();
-  assert.deepEqual(r.steps, ['start']);
+  assert.deepEqual(said(r), ['start']);
   playing = true;
   r.send({ say: 'Hey.', n: 0 });
   r.send({ pcm: 'AAAA' });
-  r.finish();
   await started;
+  await settle();
+  playing = false;
+  r.turns.settle();
+  await settle();
+  assert.deepEqual(said(r), ['start'], 'the next greeting sentence is still on its way');
+  playing = true;
+  r.finish();
   await settle();
   r.turns.settle();
   await settle();
-  assert.deepEqual(r.steps.filter(s => !s.startsWith('mark')), ['start'], 'the greeting is still playing');
+  assert.deepEqual(said(r), ['start'], 'the greeting is still playing');
   playing = false;
   r.turns.settle();
   await settle();
   r.turns.settle();
   await settle();
-  assert.deepEqual(r.steps.filter(s => !s.startsWith('mark')), ['start', 'turn', 'hush']);
-  assert.deepEqual(r.sent, [{ spoken: '0-40000', cut: '', samples: 51200 }]);
+  assert.deepEqual(said(r).filter(step => step !== 'hush'), ['start', 'turn', 'turn']);
+  assert.deepEqual(r.sent.map(t => t.cut), ['', 'early'], 'the greeting was heard, the first answer was not');
   assert.ok(r.view().lines.some(l => l.who === 'you' && l.text === 'what time is it'));
 });
 
-test('talking over the greeting still stops it, and takes the early words along', async () => {
-  const r = room(() => true, () => true), started = r.turns.start('dm');
+test('words said after the greeting is written but before it sounds wait for it too', async () => {
+  const r = room(), started = r.turns.start('dm');
+  r.send({ say: 'Hey.', n: 0 });
+  await started;
+  r.speak();
+  r.turns.settle();
+  await settle();
+  assert.deepEqual(said(r), ['start']);
+  r.send({ pcm: 'AAAA' });
+  r.finish();
+  await settle();
+  r.turns.settle();
+  await settle();
+  assert.deepEqual(said(r), ['start', 'turn', 'hush']);
+});
+
+test('the greeting is not left paused by words that began before it', async () => {
+  const r = room(), started = r.turns.start('dm');
+  r.begin();
+  assert.equal(r.paused(), true);
+  r.send({ say: 'Hey.', n: 0 });
+  r.send({ pcm: 'AAAA' });
+  await started;
+  await settle();
+  r.hush();
+  await settle();
+  assert.equal(r.paused(), false);
+  assert.deepEqual(said(r), ['start']);
+});
+
+test('a sound over the greeting is sent alone, and the early words follow once Kage is quiet', async () => {
+  let playing = true;
+  const r = room(() => playing, () => playing), started = r.turns.start('dm');
   r.speak();
   r.send({ say: 'Hey.', n: 0 });
   r.send({ pcm: 'AAAA' });
@@ -63,9 +106,30 @@ test('talking over the greeting still stops it, and takes the early words along'
   await settle();
   r.speak();
   await settle();
-  assert.deepEqual(r.steps.filter(s => !s.startsWith('mark')), ['start', 'turn', 'hush']);
+  assert.equal(r.sent.length, 1);
   assert.equal(r.sent[0]?.cut, 'early');
-  assert.equal(r.sent[0]?.samples, 51200);
+  r.finish();
+  await settle();
+  playing = false;
+  r.turns.settle();
+  await settle();
+  assert.equal(r.sent.length, 2);
+});
+
+test('early words wait while Kage tells news, so the news is not lost', async () => {
+  const r = room(), started = r.turns.start('dm');
+  r.speak();
+  r.send({ say: 'Hey.', n: 0 });
+  r.send({ pcm: 'AAAA' });
+  await started;
+  r.finish();
+  await settle();
+  r.newsWaits();
+  void r.turns.watchNews();
+  await settle();
+  r.turns.settle();
+  await settle();
+  assert.deepEqual(said(r), ['start']);
 });
 
 test('words said to a talk that never connects are not sent', async () => {

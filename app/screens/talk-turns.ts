@@ -1,14 +1,15 @@
 import type { TalkAct, TalkEvent } from '../../src/core/app-contract.ts';
 import type { TalkPhase } from '../design/TalkBar.tsx';
 import type { Sound } from '../host/sound.ts';
-import { joined, listener, oneClip, type Clip } from '../host/turns.ts';
+import { joined, listener } from '../host/turns.ts';
 import { cue } from '../host/cues.ts';
 import { markTalk, talkStep } from '../hub-client/talk.ts';
 import type { TalkScreen } from './talk-session.ts';
 
 type Turn = { stop: AbortController; begun?: boolean; failed?: boolean; soundAt?: number; told?: boolean };
 type Room = { id: string; sound: Sound; screen: TalkScreen; end: (why?: string) => void; act: (act: TalkAct) => void };
-type State = { open: Set<Turn>; answering?: Turn; newest?: Turn; thinking: boolean; reading: boolean; cut: string; leaving: boolean; live: boolean; greeted: boolean; clips: Clip[]; staying?: { note: string; until: number } | undefined };
+type Clip = { pcm: Int16Array<ArrayBuffer>; spoken: string };
+type State = { open: Set<Turn>; answering?: Turn; newest?: Turn; thinking: boolean; reading: boolean; cut: string; leaving: boolean; greeting: 'waiting' | 'aloud' | 'over'; early: Clip[]; staying?: { note: string; until: number } | undefined };
 
 const RETRY_MS = 3_000;
 const NOTE_STAYS_MS = 6_000;
@@ -95,36 +96,37 @@ function greet(o: Room, s: State, key: string, speaking: () => boolean): Promise
     talkStep('start', { key, talk: id }, undefined, turn.stop.signal, e => {
       if ('error' in e && screen.view().phase === 'connecting') return done(e.error);
       if ('say' in e) { screen.change({ phase: 'thinking' }); done(undefined); }
+      if ('pcm' in e) s.greeting = 'aloud';
       onEvent(o, s, turn, e, speaking());
       if ('end' in e) done(undefined);
-    }).catch((e: unknown) => done(whyOf(e))).finally(() => { s.open.delete(turn); s.greeted = true; });
+    }).catch((e: unknown) => done(whyOf(e))).finally(() => { s.open.delete(turn); s.greeting = 'over'; });
   });
 }
 
-function openEars(voice: Sound['voice'], s: State, send: () => void) {
+function openEars(voice: Sound['voice'], s: State, send: (clip: Clip, cut: string) => void) {
   let clipIsEarly = false;
   return listener({
     onStart() {
-      clipIsEarly = !s.live;
+      clipIsEarly = s.greeting === 'waiting';
       const now = voice.sentence(), aloud = now?.of === s.answering ? now : undefined;
       s.cut = voice.busy() ? String(aloud?.n ?? 'early') : s.thinking ? 'early' : '';
       void voice.pause();
     },
     onEnd(frames, spoken) {
-      s.clips.push({ pcm: joined(frames), spoken });
-      if (clipIsEarly) return void voice.resume();
-      send();
+      const clip = { pcm: joined(frames), spoken };
+      if (!clipIsEarly) return send(clip, s.cut);
+      s.early.push(clip);
+      void voice.resume();
     },
   });
 }
 
 export function talkTurns(o: Room) {
   const { id, sound: { voice }, screen } = o;
-  const s: State = { open: new Set(), thinking: true, reading: false, cut: '', leaving: false, live: false, greeted: false, clips: [] };
-  const ears = openEars(voice, s, () => sendClips(s.cut));
+  const s: State = { open: new Set(), thinking: true, reading: false, cut: '', leaving: false, greeting: 'waiting', early: [] };
+  const ears = openEars(voice, s, send);
 
-  function sendClips(cut: string) {
-    const { pcm, spoken } = oneClip(s.clips.splice(0));
+  function send({ pcm, spoken }: Clip, cut: string) {
     s.reading = true;
     void take('turn', { cut, spoken }, pcm);
   }
@@ -151,11 +153,12 @@ export function talkTurns(o: Room) {
     settle(now = Date.now()) {
       tellSound(o, s.answering, ears.speaking() || s.reading, now);
       clearNote(o, s, now);
-      if (s.live && s.greeted && s.clips.length && !voice.busy() && !ears.speaking()) sendClips('');
-      if (s.leaving && !s.thinking && !s.reading && !voice.busy() && !ears.speaking()) o.act('hangup');
+      if (s.greeting !== 'over' || s.thinking || s.reading || voice.busy() || ears.speaking()) return;
+      if (s.leaving) return o.act('hangup');
+      s.early.splice(0).forEach((clip, i) => send(clip, i ? 'early' : ''));
     },
     phase: () => phaseNow(o, s, ears.speaking()),
-    start: (key: string) => greet(o, s, key, ears.speaking).then(trouble => { s.live = trouble === undefined; return trouble; }),
+    start: (key: string) => greet(o, s, key, ears.speaking),
     async watchNews() {
       let trouble: string | undefined;
       while (!screen.over()) {
