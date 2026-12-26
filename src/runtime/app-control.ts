@@ -10,7 +10,7 @@ import { takeLock } from './hub-lock.ts'
 import { sameSecret } from './owner-key.ts'
 
 export type Ask = 'status' | 'mint' | 'stop'
-export type Told = { code?: string; port?: number; url?: string; refused?: true }
+export type Told = { code?: string; port?: number; url?: string; refused?: true; talking?: boolean }
 
 const RESERVED = new Set<number>([...Object.values(PORTS), 8443, 8444, 8796, 8799, 8801])
 const FIRST_SPARE = 8810, SPARES = 40

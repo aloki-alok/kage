@@ -60,6 +60,7 @@ async function retire(first: Told | 'silent') {
   const since = Date.now(), suspects = await bridgesOf(DIR, ['bridge'])
   const told = first === 'silent' ? await ask('status', Math.max(QUICK_MS, PATIENCE_MS - (Date.now() - since))) : first
   if (!told) return false
+  if (told !== 'silent' && told.talking && told.port) return true
   if (usable(told)) return told !== 'silent' && Boolean(told.port)
   if (told === 'silent') {
     if (!suspects.length || await endBridges(DIR, ['bridge'], suspects)) stuck()
@@ -197,7 +198,7 @@ async function bridge() {
   async function answer(ask: Ask): Promise<Told> {
     if (ask === 'mint' && serving) return mint(serving.port)
     if (ask === 'stop') setTimeout(quit, 50)
-    return { code: options.code, port: serving?.port }
+    return { code: options.code, port: serving?.port, talking: serving?.app.talking() }
   }
   let control = await holdControl(DIR, TOKEN, answer)
   if (!control) return console.error('kage app: another bridge holds app.sock')

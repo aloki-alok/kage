@@ -129,5 +129,5 @@ export function appBridge(o: Bridge) {
   }
   const server = timedServer(limits, json, (req, res, clock) => answer(req, res, clock, appRoute(req.method ?? 'GET', req.url ?? '/', req.headers.host, port)))
   const listening = listenOn(server, o.port).then(open => port = open)
-  return { listening, phone: phone.ready, close: () => { phone.close(); talk?.close(); events.close(); server.closeAllConnections(); server.close() } }
+  return { listening, phone: phone.ready, talking: () => !!talk?.talking(), close: () => { phone.close(); talk?.close(); events.close(); server.closeAllConnections(); server.close() } }
 }
