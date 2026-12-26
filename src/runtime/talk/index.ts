@@ -41,7 +41,7 @@ function talkParts(o: Options) {
   const close = () => { quit.abort(); quit = new AbortController(); ears.close(); spoken.close(); model.close() }
 
   async function wake(talk: TalkSettings['talk'], note: (text: string) => void) {
-    const [heard, voice] = await Promise.allSettled([ears.open(talk.language, note, waiting.signal), untilStopped(spoken.wake(talkVoice(talk), note), waiting.signal)])
+    const [heard, voice] = await Promise.allSettled([ears.open(talk.language, note, waiting.signal), untilStopped(spoken.forCall(talkVoice(talk), note), waiting.signal)])
     if (heard.status === 'rejected') throw heard.reason
     if (voice.status === 'rejected') throw voice.reason
     return heard.value

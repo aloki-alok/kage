@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { talkVoice, type VoicePick } from '../../../core/talk.ts'
 import type { Voice } from '../voice.ts'
 import { voices } from '../voices.ts'
@@ -7,15 +8,16 @@ import { voices } from '../voices.ts'
 const near = talkVoice({}), far = talkVoice({ host: 'box', voice: 'aiden' }), quiet = new AbortController().signal
 
 function setup() {
-  const made: { pick: VoicePick; closed: boolean; dead: boolean; broken: boolean; beside: number; ready: () => void }[] = []
-  const all = voices('/tmp', () => quiet, pick => new Promise<Voice>(done => {
-    const one = { pick, closed: false, dead: false, broken: false, beside: made.filter(m => m.pick.host && !m.closed).length, ready: () => done({ async *speak() { if (one.broken) throw new Error('box is not answering'); yield Buffer.from(pick.host ?? 'mac') }, alive: () => !one.dead, close: () => { one.closed = true } }) }
+  const made: { pick: VoicePick; closed: boolean; dead: boolean; broken: boolean; beside: number; ready: () => void; answers: () => void; fails: () => void }[] = []
+  const all = voices('/tmp', () => quiet, (pick, _note, answered) => new Promise<Voice>(done => {
+    const one = { answers: answered, fails: () => { one.dead = true; one.ready() }, pick, closed: false, dead: false, broken: false, beside: made.filter(m => m.pick.host && !m.closed).length, ready: () => done({ async *speak() { if (one.broken) throw new Error('box is not answering'); yield Buffer.from(pick.host ?? 'mac') }, alive: () => !one.dead, close: () => { one.closed = true } }) }
     made.push(one)
     if (!pick.host) one.ready()
-  }))
+  }), 20)
   const spoke: string[] = []
   const hear = async (pick: VoicePick) => { let heard = ''; for await (const c of all.speak('hi', quiet, pick, by => { spoke.push(by) })) heard += c.toString(); return heard }
-  return { all, made, spoke, hear, hosts: () => made.filter(m => m.pick.host) }
+  const startsCall = async () => { const notes: string[] = []; const started = await Promise.race([all.forCall(far, t => { notes.push(t) }).then(() => true), sleep(200, false)]); return { started, notes } }
+  return { startsCall, all, made, spoke, hear, hosts: () => made.filter(m => m.pick.host) }
 }
 
 test('while a newly picked computer wakes, the Mac speaks, and the computer takes over when it is ready', async () => {
@@ -92,4 +94,69 @@ test('it tells which voice really spoke, also when the Mac had to step in', asyn
   s.hosts()[0]!.broken = true
   await s.hear(far)
   assert.deepEqual(s.spoke, ['mac', 'aiden on box', 'mac'])
+})
+
+test('a call does not wait for a computer that is not answering: the Mac starts it and the call says so', async () => {
+  const s = setup(), { started, notes } = await s.startsCall()
+  assert.equal(started, true)
+  assert.match(notes.at(-1)!, /box is not ready yet.*Mac voice/)
+  assert.equal(await s.hear(far), 'mac')
+})
+
+test('a computer that answers late takes over in the same call', async () => {
+  const s = setup()
+  await s.startsCall()
+  s.hosts()[0]!.answers()
+  s.hosts()[0]!.ready()
+  await s.all.wake(far)
+  assert.equal(await s.hear(far), 'box')
+  assert.equal(s.hosts().length, 1)
+})
+
+test('a call waits for a computer that answered and is loading its voice', async () => {
+  const s = setup(), call = s.all.forCall(far, () => {})
+  s.hosts()[0]!.answers()
+  assert.equal(await Promise.race([call.then(() => 'started'), sleep(100, 'waiting')]), 'waiting')
+  s.hosts()[0]!.ready()
+  await call
+  assert.equal(await s.hear(far), 'box')
+})
+
+test('after a computer failed, the next call starts at once and asks it again, also when the voices were closed in between', async () => {
+  const s = setup(), failed = s.all.wake(far)
+  s.hosts()[0]!.fails()
+  await failed
+  s.all.close()
+  const call = s.all.forCall(far, () => {})
+  s.hosts()[1]!.answers()
+  assert.equal(await Promise.race([call.then(() => 'started'), sleep(100, 'waiting')]), 'started')
+  s.hosts()[1]!.ready()
+  await s.all.wake(far)
+  assert.equal(await s.hear(far), 'box')
+})
+
+test('once the computer is back, calls wait for its voice again', async () => {
+  const s = setup(), failed = s.all.wake(far)
+  s.hosts()[0]!.fails()
+  await failed
+  const back = s.all.wake(far)
+  s.hosts()[1]!.ready()
+  await back
+  s.all.close()
+  const call = s.all.forCall(far, () => {})
+  s.hosts()[2]!.answers()
+  assert.equal(await Promise.race([call.then(() => 'started'), sleep(100, 'waiting')]), 'waiting')
+  s.hosts()[2]!.ready()
+  await call
+})
+
+test('a failure of one computer does not count against another', async () => {
+  const s = setup(), failed = s.all.wake(far)
+  s.hosts()[0]!.fails()
+  await failed
+  const call = s.all.forCall(talkVoice({ host: 'other', voice: 'aiden' }), () => {})
+  s.hosts()[1]!.answers()
+  assert.equal(await Promise.race([call.then(() => 'started'), sleep(100, 'waiting')]), 'waiting')
+  s.hosts()[1]!.ready()
+  await call
 })
