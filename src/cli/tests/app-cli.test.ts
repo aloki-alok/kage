@@ -1,10 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join, relative } from 'node:path'
 import { appTree } from '../../../tests/app-tree.ts'
 
 const APP = join(appTree(), 'src', 'cli', 'app.ts')
@@ -66,17 +66,18 @@ test('kage app url starts the hub when a dead hub left its socket file behind', 
 })
 
 test('an app opened from a folder that is deleted later can still start Claude', async t => {
-  const dir = mkdtempSync(join(tmpdir(), 'kage-app-home-')), from = mkdtempSync(join(tmpdir(), 'kage-app-from-')), bin = join(dir, 'bin')
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'kage-app-home-'))), from = join(realpathSync(mkdtempSync(join(tmpdir(), 'kage-app-from-'))), 'project'), bin = join(dir, 'bin')
   mkdirSync(bin)
+  mkdirSync(from)
   writeFileSync(join(bin, 'claude'), `#!${process.execPath}\nprocess.cwd()\nconsole.log('{"loggedIn":true}')\n`, { mode: 0o755 })
   writeFileSync(join(dir, 'config.json'), JSON.stringify({ version: 1 }))
   writeFileSync(join(dir, 'owner.key'), 'c3'.repeat(32), { mode: 0o600 })
   const hub = createServer(c => { c.end('{}\n') }).listen(join(dir, 'router.sock'))
   const { KAGE_THREAD: _, KAGE_SESSION: __, KAGE_CLAUDE: ___, ...base } = process.env
-  const env = { ...base, PATH: `${bin}:${base.PATH}`, KAGE_ENV: join(dir, 'env'), KAGE_APP_PORT_FROM: '19150', NO_COLOR: '1' }
-  t.after(async () => { await run(['stop'], env); hub.close(); rmSync(dir, { recursive: true, force: true }) })
+  const env = { ...base, PATH: `${bin}:${base.PATH}`, KAGE_ENV: relative(from, join(dir, 'env')), KAGE_APP_PORT_FROM: '19150', NO_COLOR: '1' }
+  t.after(async () => { await run(['stop'], { ...env, KAGE_ENV: join(dir, 'env') }); hub.close(); rmSync(dir, { recursive: true, force: true }) })
   const opened = await run(['url'], env, from)
-  rmSync(from, { recursive: true })
+  rmSync(dirname(from), { recursive: true })
   const link = new URL(/http:\S+/.exec(opened.out)![0])
   const cookie = (await fetch(link, { redirect: 'manual' })).headers.get('set-cookie')!.split(';')[0]!
   const asked = await fetch(new URL('/api/run/claude-status', link), { method: 'POST', headers: { cookie, origin: link.origin, 'content-type': 'application/json' }, body: '{}' })
