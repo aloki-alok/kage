@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { covers, MAX_CHAIN, parseKagelet, kageletRows, type Kagelet } from '../../core/kagelets/kagelet.ts'
+import { covers, MAX_CHAIN, onlyHanded, parseKagelet, kageletRows, type Kagelet } from '../../core/kagelets/kagelet.ts'
 import { handoffDetail, whoOf } from '../../core/events.ts'
 import { loopGuard } from '../../core/agents.ts'
 import { messageInput, parseMessage, type KageletMessage } from '../../core/kagelets/message.ts'
@@ -70,9 +70,11 @@ function check(r: Routes, m: KageletMessage, now: number): { why: string } | 'wa
   const row = rows.find(r => r.name === m.to), sp = all.find(f => f.name === m.to)
   const from = rows.find(r => r.name === m.from)
   const c = chainOf(r, m.contextId, now)
+  const target = sp && parseKagelet(sp.name, sp.text), handed = target && !('error' in target) && onlyHanded(target)
   const wider = row?.tools.find(t => !covers(from?.tools ?? [], t))
   const why = !row || !sp ? `there is no kagelet named "${m.to}"`
     : row.state === 'broken' ? `${m.to} is broken (${row.error})`
+    : handed ? `${m.to} only takes work from Kage, so no kagelet messages it`
     : wider ? `${m.to} holds ${wider}, which ${m.from} does not. A kagelet messages only one with the same tools or fewer.`
     : o.chainUsd !== undefined && c.usd >= o.chainUsd ? `the chain spent $${c.usd.toFixed(2)}, at or over its cap of $${o.chainUsd.toFixed(2)} (kagelets.chainUsd)`
     : m.hops > MAX_CHAIN - 1 ? `${m.hops} hops with no person or schedule in between (the limit is ${MAX_CHAIN - 1})`
@@ -154,7 +156,8 @@ function ended(r: Routes, key: string, usd: number, transcript: string, now = Da
   if (run && !limited && key.includes('#side-kagelet-')) {
     const name = whoOf(key)
     const why = !run.reported ? 'ended without a report' : out?.needs ? `needs ${out.needs}` : run.refused ? 'a tool call was refused, so it needs approval' : undefined
-    const next = readKagelets(o.dir).map(f => parseKagelet(f.name, f.text)).filter((p): p is Kagelet => !('error' in p) && p.after === name)
+    const team = readKagelets(o.dir).map(f => parseKagelet(f.name, f.text)).filter((p): p is Kagelet => !('error' in p))
+    const next = team.some(k => k.name === name && onlyHanded(k)) ? [] : team.filter(k => k.after === name)
     if (why && run.chain) stop(o, key, run.chain, why)
     else if (!why && out?.output && next.length) {
       if (!run.chain) { run.chain = run.trace; chainOf(r, run.chain, now).usd += usd }

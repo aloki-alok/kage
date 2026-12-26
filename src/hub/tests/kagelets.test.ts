@@ -191,8 +191,11 @@ test('the owner\'s hand-over runs a specialist and its report comes back to the 
   kag.routes.settle([sent.at(-1)![1]], true)
   writeJob(kageletsDir(dir), 'posts', `---\nthread: ${LINK}\ntakes: customer replies to draft\npeople: U0AAA1\ntools: WebSearch\n---\nDraft.\n`)
   const asked = sent.length
-  assert.equal(kag.ask('CTEST1', '1700000000.123456', 'posts', 'U0AAA1', 'draft one for me'), 'Noted for posts. It reads this when work is next handed to it.')
+  assert.equal(kag.ask('CTEST1', '1700000000.123456', 'posts', 'U0AAA1', 'draft one for me'), 'posts only takes work from Kage, so it cannot answer here.')
   assert.equal(sent.length, asked)
+  assert.match(await kag.tell('posts', 'the refund', false, Date.now(), from), /handed to posts/)
+  assert.doesNotMatch(sent.at(-1)![1].content, /draft one for me/)
+  await run('drafted the refund answer')
 
   writeJob(kageletsDir(dir), 'posts', `---\nthread: ${LINK}\nschedule: 0 9 * * *\ntools: WebSearch\n---\nPost.\n`)
   kag.sync(Date.now())
@@ -281,6 +284,18 @@ test('a need run hands a scheduled kagelet work only when that kagelet is owed a
   const need = t.sent.at(-1)![1].need!.id
   assert.match(await t.kag.tellFrom(t.from.key)('posts', 'the launch', true, undefined, need), /^handed to posts/)
   assert.match(t.sent.at(-1)![1].content, /> post the news[\s\S]*> the launch/)
+})
+
+test('only a kagelet that runs just when it is handed work may not post; a schedule or an after link lets it, and no readable file does not', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kage-hub-post-')), { kag } = handHub(dir), LANE = 'mac:kagelet-news#side-kagelet-news'
+  const handedOnly = (head: string) => { writeJob(kageletsDir(dir), 'news', `---\nthread: kage:app/news\n${head}\n---\nWrite.\n`); return kag.handedOnly(LANE) }
+  assert.equal(handedOnly('takes: drafts'), true)
+  assert.equal(handedOnly('takes: drafts\nschedule: 0 9 * * *'), false)
+  assert.equal(handedOnly('takes: drafts\nafter: posts'), false)
+  assert.equal(handedOnly('schedule: 0 9 * * *'), false)
+  writeJob(kageletsDir(dir), 'news', 'no front matter')
+  assert.equal(kag.handedOnly(LANE), true)
+  assert.deepEqual(['mac:kagelet-news#side-kdream-news', 'mac:kagelet-news', 'CTEST1:1700000000.123456'].map(kag.handedOnly), [false, false, false])
 })
 
 test('a kagelet lane with no readable file counts as one that takes handed work, and the file is read at the moment of asking', () => {

@@ -4,7 +4,7 @@ import { addressOf } from '../../core/conversations.ts'
 import type { Task } from '../../core/task.ts'
 import { taskAsOther } from '../../core/gate.ts'
 import { quoted, quotedLine } from '../../core/text.ts'
-import { kageletRows, parseKagelet, type Kagelet } from '../../core/kagelets/kagelet.ts'
+import { kageletRows, onlyHanded, parseKagelet, type Kagelet } from '../../core/kagelets/kagelet.ts'
 import type { Store } from '../store.ts'
 import type { Ledgers } from '../ledger.ts'
 import { readKagelets } from './files.ts'
@@ -23,7 +23,7 @@ const MAX_TELLS = 3
 
 export type AskedFrom = { key: string; channel: string; thread_ts: string }
 export type Report = { summary: string; needs: string; output: string }
-type Handover = { id: string; name: string; lane: string; from?: AskedFrom; text: string; at: number; handed?: number; starts?: number; unstarted?: string; report?: Report; checks?: Pick<Draft, 'job' | 'notes'>; failure?: string; stopped?: true; result?: string; check?: string; ready?: number; told?: true; turnFailed?: true; tells?: number }
+type Handover = { id: string; name: string; lane: string; from?: AskedFrom; alone?: true; text: string; at: number; handed?: number; starts?: number; unstarted?: string; report?: Report; checks?: Pick<Draft, 'job' | 'notes'>; failure?: string; stopped?: true; result?: string; check?: string; ready?: number; told?: true; turnFailed?: true; tells?: number }
 type Owed = { id: string; name: string; from: AskedFrom; text: string; needs: string; at: number }
 
 type State = { list: Handover[]; owed: Owed[]; due: Due[] }
@@ -55,6 +55,7 @@ function change(d: Desk, edit: (list: Handover[], state: State) => void) {
   const now = state(d)
   edit(now.list, now)
   const list = now.list.filter(n => n.from || n.result === undefined)
+  for (const n of now.list) if (!list.includes(n) && n.alone && n.result) now.due.push({ id: n.id, text: ownerLines.handedAlone(n.name, noticeBody(n.name, '', n.result!, '')) })
   for (const n of now.list) if (!list.includes(n) && !n.handed && n.result) d.o.log(`hand-over ${n.id} to ${n.name}, with no chat to tell: ${n.result}`)
   d.o.store.save(KEY, list.length || now.owed.length || now.due.length ? { list, owed: now.owed, due: now.due } : undefined)
 }
@@ -157,6 +158,11 @@ function checksFor(o: Options, name: string): Handover['checks'] {
   return sp && !('error' in sp) && sp.takes ? { job: sp.job, notes: o.memory?.(name) ?? [] } : undefined
 }
 
+function noPosts(o: Options, name: string) {
+  const file = readKagelets(o.dir).find(f => f.name === name), sp = file && parseKagelet(name, file.text)
+  return !!sp && !('error' in sp) && onlyHanded(sp)
+}
+
 function draftOf(n: Handover): Draft | undefined {
   if (!n.checks || !n.report || n.check !== undefined) return undefined
   return { ...n.checks, work: n.text, summary: n.report.summary, needs: n.report.needs, output: n.report.output }
@@ -221,11 +227,11 @@ function hand(d: Desk, name: string, said: string, asked: AskedFrom | undefined,
   change(d, (list, s) => {
     const work = carried(s, name, said, asked, need, now)
     from = work.from
-    list.push({ id, name, lane, ...(from && { from }), ...(checks && { checks }), text: work.text, at: now })
+    list.push({ id, name, lane, ...(from ? { from } : noPosts(o, name) && { alone: true as const }), ...(checks && { checks }), text: work.text, at: now })
   })
   pump(d, now)
   const when = read(d, id)?.handed === undefined ? 'It runs when it is free.' : 'It runs now.'
-  const where = !from ? 'Its report shows in the kagelets list.' : asked ? 'Its result comes back to this chat.' : 'Its result goes back to the chat that asked for the work.'
+  const where = !from ? noPosts(o, name) ? 'Its result goes to the owner in private.' : 'Its report shows in the kagelets list.' : asked ? 'Its result comes back to this chat.' : 'Its result goes back to the chat that asked for the work.'
   return `handed to ${name}. ${when} ${where}`
 }
 

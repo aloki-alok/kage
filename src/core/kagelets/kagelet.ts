@@ -128,12 +128,13 @@ export function kageletFile(f: { thread: string; schedule: string; after?: strin
 }
 
 export const MAX_CHAIN = 5
-export function chainErrors(ks: { name: string; after?: string; tools?: string[] }[]): Map<string, string> {
+export function chainErrors(ks: { name: string; after?: string; takes?: string; cron?: string; tools?: string[] }[]): Map<string, string> {
   const after = new Map(ks.map(k => [k.name, k.after]))
   const tools = new Map(ks.map(k => [k.name, k.tools ?? []]))
   const errors = new Map<string, string>()
   for (const k of ks) {
     if (!k.after) continue
+    if (ks.some(x => x.name === k.after && onlyHanded(x))) { errors.set(k.name, `${k.after} only takes handed work, so its result goes back to the chat that asked and nothing runs after it`); continue }
     const before = tools.get(k.after)
     const wider = before && (k.tools ?? []).find(t => !covers(before, t))
     if (wider) { errors.set(k.name, `${k.name} holds ${wider}, which ${k.after} does not: a step holds only tools the one before it holds`); continue }
@@ -189,6 +190,10 @@ export const resultLine = (r: KageletRow, now: number) => !r.result ? 'no report
   : `${clockTime(r.result.at, now)} ${r.result.needs ? `needs: ${r.result.needs} (${r.result.summary})` : r.result.summary}`
 
 const THREAD_TOOLS = [...['reply', 'edit_message', 'delete_message', 'make_canvas', 'edit_canvas', 'report', 'message_kagelet', 'propose_memory'].map(t => `mcp__kage__${t}`), 'ToolSearch']
+export const onlyHanded = (k: { takes?: string; cron?: string; after?: string }) => !!k.takes && !k.cron && !k.after
+const POST_TOOLS = ['reply', 'edit_message', 'make_canvas', 'edit_canvas', 'message_kagelet'].map(t => `mcp__kage__${t}`)
+export const postRefusal = (tool: string) => POST_TOOLS.includes(tool)
+  ? 'You run only when work is handed to you, so you post nowhere. Put the whole text in the output of your report: it is checked, then goes back to the chat that asked.' : undefined
 const WEB_TOOLS = ['WebFetch', 'WebSearch']
 export const shellGrant = (grant: string[] | undefined) => !!grant?.includes(ALL)
 export const covers = (grant: string[], tool: string) => grant.includes(tool) || (shellGrant(grant) && !tool.startsWith('mcp__') && tool !== DB_READ)
@@ -205,10 +210,10 @@ export function grantRefusal(tool: string, grant: string[], input: Record<string
     const held = tool === 'Bash' && !allowedBy(allow, command) ? heldCommand(command) : undefined
     return held && `Held: ${held} is a one-way step. Do not try it another way. Put the exact step and why in your report's needs: your manager decides.`
   }
-  if (tool === `mcp__kage__${DB_READ}`) return grant.includes(DB_READ) ? undefined : `${DB_READ} is outside this kagelet's grant. Say in the thread what you needed: your manager decides.`
-  if (kageletTier(tool) === 'act') return `A kagelet never holds ${tool}, whatever its grant says. Say in the thread what you needed: your manager asks the owner.`
+  if (tool === `mcp__kage__${DB_READ}`) return grant.includes(DB_READ) ? undefined : `${DB_READ} is outside this kagelet's grant. Put what you needed in the needs of your report: your manager decides.`
+  if (kageletTier(tool) === 'act') return `A kagelet never holds ${tool}, whatever its grant says. Put what you needed in the needs of your report: your manager asks the owner.`
   return grant.includes(tool) ? undefined
-    : `${tool} is outside this kagelet's grant (${grant.join(', ') || 'no tools'}). Say in the thread what you needed: your manager decides.`
+    : `${tool} is outside this kagelet's grant (${grant.join(', ') || 'no tools'}). Put what you needed in the needs of your report: your manager decides.`
 }
 
 export type Standing = Record<string, number>

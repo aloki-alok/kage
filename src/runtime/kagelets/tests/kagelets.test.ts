@@ -665,7 +665,7 @@ test('an archived kagelet with a mistake in its file tells the owner nothing', (
 test('the manager saves a kagelet that only takes hand-overs, keeps the line, lists it, and never runs it on its own', async () => {
   const t = manager()
   const takes = { action: 'save' as const, name: 'drafts', thread: LINK, tools: [], job: 'Draft the reply.', why: 'w', takes: 'customer replies to draft' }
-  assert.equal(await t.m.manage(takes, 0), 'saved drafts: takes customer replies to draft, tools none. It posts in its thread.')
+  assert.equal(await t.m.manage(takes, 0), 'saved drafts: takes customer replies to draft, tools none. It posts nowhere: its result goes back to the chat that asked.')
   const { takes: _, ...again } = takes
   await t.m.manage(again, 1)
   assert.match(t.m.list(2), /takes: customer replies to draft/)

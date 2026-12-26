@@ -117,14 +117,14 @@ async function runIn(c: Case, o: { code: string; claude: string; timeoutMs: numb
       if (m.type === 'result') ev.turns.push({ tokensIn: m.usage.input_tokens + (m.usage.cache_creation_input_tokens ?? 0) + (m.usage.cache_read_input_tokens ?? 0), steps: m.num_turns })
     }), createSdkMcpServer, tool },
     hub: () => d,
-    tools: (_key, send, approve, turn) => sessionTools({
+    tools: (_key, send, approve, turn) => sessionTools({ handedOnly: () => false,
       title: 'Kage', owner: () => 'U0TESTOWNR', bot: slack, user: slack, botDm: () => BOT_DM, dir: config, ledgers, send: m => { if (m.type === 'wa') ev.replies.push(m.text); return send(m) }, approve, turn,
       memory: { own: join(config, 'own'), owner: join(config, 'owner') },
       settings: { set: (key, value) => { ev.settings.push({ key, value }) } },
       report: standInReport(ev), ...c.whatsapp && { waChat: standInChat },
       schedules: { add: j => { jobs.push({ id: j.id, cron: j.cron ?? '', prompt: j.prompt, recurring: j.recurring }); ev.jobs.push({ cron: j.cron ?? '', prompt: j.prompt, ...(j.ends && { ends: j.ends }) }) }, remove: id => { jobs.splice(jobs.findIndex(j => j.id === id), 1) }, list: () => jobs as never },
     }),
-    ownFactsOnly: () => false, ownFactSessions: { stale: () => false, opened: () => {} }, ownerLimits: () => ({ folder: {}, all: {} }), hasTranscript: () => false, toHub: () => {},
+    ownFactsOnly: () => false, handedOnly: () => false, ownFactSessions: { stale: () => false, opened: () => {} }, ownerLimits: () => ({ folder: {}, all: {} }), hasTranscript: () => false, toHub: () => {},
     options: { cwd: work, settingSources: [], plugins: [{ type: 'local', path: o.code }], settings: { autoMemoryDirectory: join(config, 'own') }, pathToClaudeCodeExecutable: o.claude, persistSession: false },
     ownerMemory: join(config, 'owner'), envFile: LIVE_ENV_FILE, codeDir: o.code, lean: () => ({ mcp: {} }), sandbox: owner => sandboxed(undefined, owner),
     onTurn: (_key, _tasks, limit, done) => { if (limit) ev.infra = limit.kind; if (done || limit) ended?.() },

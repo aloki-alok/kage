@@ -1,6 +1,6 @@
 import { readFileSync, unlinkSync } from 'node:fs'
 import { DEFAULT_MODEL } from '../../core/config.ts'
-import { chainErrors, COST_FLAG, DB_READ, NAME, parseKagelet, resultLine, revokeTool, rowLine, kageletFile, kageletRows, type Kagelet, type Standing } from '../../core/kagelets/kagelet.ts'
+import { chainErrors, onlyHanded, COST_FLAG, DB_READ, NAME, parseKagelet, resultLine, revokeTool, rowLine, kageletFile, kageletRows, type Kagelet, type Standing } from '../../core/kagelets/kagelet.ts'
 import { chainLine, chainViews } from '../../core/events.ts'
 import { ALL, kageletTier } from '../../core/access.ts'
 import { objectiveOf } from '../../core/objective.ts'
@@ -146,9 +146,10 @@ async function save(o: Options, a: Manage, now: number, ask?: AskOwner): Promise
   if (covered.length) row(o, a.name, 'standing', `the owner's standing approval covers it`, covered)
   if (fresh.length) o.log(`kagelet ${a.name}: ${fresh.join(', ')} granted`)
   o.sync(now)
-  return `saved ${a.name}: ${startsOn(a, had)}, tools ${tools.join(', ') || 'none'}. It posts in its thread.`
+  return `saved ${a.name}: ${startsOn(a, had)}, tools ${tools.join(', ') || 'none'}. ${postsWhere(a, had)}`
 }
 
+const postsWhere = (a: Manage, had: Had) => onlyHanded({ takes: a.takes ?? had?.takes, cron: a.schedule, after: a.after }) ? 'It posts nowhere: its result goes back to the chat that asked.' : 'It posts in its thread.'
 const startsOn = (a: Manage, had: Had) => a.schedule || (a.after ? `after ${a.after}` : `takes ${a.takes ?? had?.takes}`)
 
 function checkSave(o: Options, a: Manage, tools: string[], had: Had, old: boolean, refuse: Refuse) {
@@ -160,7 +161,7 @@ function checkSave(o: Options, a: Manage, tools: string[], had: Had, old: boolea
   if (homePending && !o.openHome) return refuse('this hub cannot open a home: give a Slack thread link')
   if (homePending) a = { ...a, thread: HOME_STANDIN }
   const others = readKagelets(o.dir).filter(f => f.name !== a.name).map(f => parseKagelet(f.name, f.text)).filter((p): p is Kagelet => !('error' in p))
-  const errors = chainErrors([...others, { name: a.name, ...(a.after && { after: a.after }), tools }])
+  const errors = chainErrors([...others, { name: a.name, after: a.after, takes: a.takes ?? had?.takes, cron: a.schedule, tools }])
   const chained = errors.get(a.name) ?? [...errors].find(([n]) => others.some(x => x.name === n && x.after === a.name))?.[1]
   if (chained) return refuse(chained)
   const by = had ? had.by : 'kage'

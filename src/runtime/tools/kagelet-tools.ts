@@ -27,7 +27,7 @@ export function kageletTools(c: ToolContext): KageTool[] {
   return [
     ...name ? [reportTool(c, name)] : [],
     ...manager && o.tellKagelet ? [tellKageletTool(c, o.tellKagelet)] : [],
-    ...name && o.message ? [messageKageletTool(c, o.message)] : [],
+    ...name && o.message && !o.handedOnly() ? [messageKageletTool(c, o.message)] : [],
     ...o.dreaming && memory ? [proposeMemoryTool(c, memory)] : [],
     ...manager && memory ? [reviewMemoryTool(c, memory)] : [],
     ...manager && team ? [kageletsTool(c, team), manageKageletTool(c, team)] : [],
@@ -40,7 +40,7 @@ function reportTool(c: ToolContext, name: string): KageTool {
   const { s } = c
   return {
     name: 'report',
-    description: 'End every run with this: one line for your manager on what you found or did. If the job needed something you could not do (a tool, an access, a decision), put it in needs: it is posted in this thread and goes to your manager, Kage, who answers or asks the owner.',
+    description: 'End every run with this: one line for your manager on what you found or did. If the job needed something you could not do (a tool, an access, a decision), put it in needs: it ' + (c.o.handedOnly() ? '' : 'is posted in this thread and ') + 'goes to your manager, Kage, who answers or asks the owner.',
     shape: {
       channel: s.describe('channel attribute from the task tag'),
       thread_ts: s.describe('thread_ts attribute from the task tag'),
@@ -62,10 +62,10 @@ function reportTool(c: ToolContext, name: string): KageTool {
       c.o.event?.('report', needs ? 'needs' : 'ok')
       c.o.onReport?.({ needs, output: a.output?.trim() ?? '', summary: a.summary.trim() })
       if (!needs) return { text: 'reported' }
-      if (!isOffSlack(a.channel)) await c.post(key, a.channel, a.thread_ts, `*${name} needs:* ${needs}`)
+      if (!c.o.handedOnly() && !isOffSlack(a.channel)) await c.post(key, a.channel, a.thread_ts, `*${name} needs:* ${needs}`)
       if (c.o.toManager) return { text: `reported. Your manager has your need (${c.o.toManager(needs)}): its answer comes with a later run.` }
       c.append('waiting', ['open', key, c.links.get(key) ?? '', `${name} needs: ${needs}`])
-      return { text: 'reported, and what you need is posted in the thread for your manager and the owner' }
+      return { text: `reported, and what you need is ${c.o.handedOnly() ? 'on the waiting list' : 'posted in the thread'} for your manager and the owner` }
     },
   }
 }

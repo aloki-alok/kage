@@ -31,7 +31,7 @@ Kage checks a specialist's draft before the chat gets it. A specialist is a kage
 
 A flagged draft still comes back to the chat. You get one private message that names what looks internal, with the draft under it, as soon as the check ends, even while that chat is busy. It stays due until it is sent, so a restart can repeat it. A refused send is tried five times in about an hour, then given up, and the note in the app remains. Kage reads the same line, and is told not to put it in the chat, because other people may read it there. A draft with a key or secret gets that line without a model call, and your private message leaves the draft out. If the call fails or takes more than 30 seconds, the line says that nobody checked the draft. A clean draft has no line.
 
-The check is a warning, not a guarantee. A model can miss an item. It reads only the result that comes back to a chat, not what the kagelet posts in its own thread.
+The check is a warning, not a guarantee. A model can miss an item. It reads only the result that comes back to a chat. So a specialist with no schedule and no `after` posts nowhere: the hub refuses its posts, canvas edits and messages to other kagelets, and nothing may run after it. What it needs goes to Kage, and work that no chat waits for goes to you in private. A specialist that also has a schedule or an `after` can post, and those posts are not checked. A send tool that you granted, or `all`, is not checked either.
 
 The message is data at teammate trust. It approves nothing, and it does not carry the owner's tools.
 

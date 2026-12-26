@@ -16,7 +16,7 @@ function setup(o: { yes?: boolean; kagelet?: string } = {}) {
   const sms = openSmsStore(join(dir, 'kage.db'))
   const cards: string[] = []
   const slack = { reactions: { add: async () => {}, remove: async () => {} } }
-  const t = sessionTools({
+  const t = sessionTools({ handedOnly: () => false,
     title: 'Kage', owner: () => 'UOWNER', bot: slack as any, user: slack as any, botDm: () => 'DBOT', dir, ledgers: openLedgers(dir), send: () => {}, memory: { own: '/own', owner: '/owner' },
     kagelet: o.kagelet, sms,
     approve: async (_tool, description) => { cards.push(description); return o.yes ?? true },

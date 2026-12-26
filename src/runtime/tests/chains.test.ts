@@ -58,7 +58,7 @@ async function hub(o: { chainUsd?: number; capUsd?: number; max?: number; memory
     sdk: { query: (x: any) => { if (fail.start) throw new Error('no claude'); return sdk.query(x) as any }, createSdkMcpServer, tool },
     hub: () => d,
     tools: () => ({ tools: [], instructions: '', onTask() {}, askOwner: async () => {} }) as any,
-    ownFactsOnly: () => false, ownFactSessions: { stale: () => false, opened: () => {} }, ownerLimits: () => ({ folder: {}, all: {} }), hasTranscript: () => false, toHub: () => {}, options: { cwd: dir, settingSources: [] }, ownerMemory: '/owner', envFile: '/cfg/env', codeDir: '/code/kage', restartMs: 10,
+    ownFactsOnly: () => false, handedOnly: () => false, ownFactSessions: { stale: () => false, opened: () => {} }, ownerLimits: () => ({ folder: {}, all: {} }), hasTranscript: () => false, toHub: () => {}, options: { cwd: dir, settingSources: [] }, ownerMemory: '/owner', envFile: '/cfg/env', codeDir: '/code/kage', restartMs: 10,
     onResult: (key, total, _resumed, limited, error) => { const usd = total - (totals.get(key) ?? 0); totals.set(key, total); routes.ended(key, usd, '', clock.now, limited, error) },
     onTurn: (key, ts, limit, done) => limits.turn(key, ts, limit, clock.now, done),
   })
@@ -163,6 +163,21 @@ test('a handed-over output and a message both reach the next run inside the data
   guarded(h.tasks[1]![1].content)
   assert.equal(h.routes.message(keyOf('b'), 'c', STEER, NINE), 'sent to c')
   guarded(h.tasks.at(-1)![1].content)
+})
+
+test('the output of a kagelet that runs only when handed work starts no other kagelet, because only the chat that asked gets the checked draft', async () => {
+  const h = await abc()
+  writeJob(`${h.dir}/kagelets`, 'a', `---\nthread: ${LINK}\ntakes: drafts\ntools: WebFetch\n---\nJob of a.\n`)
+  await h.step('a', { output: 'Hi Priya, a draft' })
+  assert.deepEqual(h.tasks.map(([k]) => k), [keyOf('a')])
+  assert.match(await h.save('d', { after: 'a' }), /a only takes handed work/)
+})
+
+test('a kagelet cannot message one that runs only when handed work, because the result would reach nobody', async () => {
+  const h = await ab()
+  writeJob(`${h.dir}/kagelets`, 'b', `---\nthread: ${LINK}\ntakes: drafts\ntools: WebFetch\n---\nJob of b.\n`)
+  assert.match(h.routes.message(keyOf('a'), 'b', 'draft this', NINE), /not sent: b only takes work from Kage/)
+  assert.deepEqual(h.tasks.map(([k]) => k), [keyOf('a')])
 })
 
 test('an output too long for a message stops the chain with why, never a quiet "done"', async () => {

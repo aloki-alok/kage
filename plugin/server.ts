@@ -44,7 +44,7 @@ const turn = paneTurn({
   },
 })
 let ownerId = ''
-const kage = sessionTools({
+const kage = sessionTools({ handedOnly: () => false,
   title: Title, bot, user, owner: () => ownerId, botDm: () => botDm, dir: dirname(ENV_FILE), ledgers: openLedgers(dirname(ENV_FILE)),
   memory: memoryDirs(process.env.HOME!, ENV_FILE, config.harness), ownerChannel: () => pane.off() ? undefined : config.owner?.channel,
   turnSender: turn.sender,
