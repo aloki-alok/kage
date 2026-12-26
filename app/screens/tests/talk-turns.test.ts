@@ -72,3 +72,38 @@ test('sound that was sent and never played is told too', async () => {
   r.turns.settle(Date.now() + 4_000);
   assert.deepEqual(r.steps, ['start', 'mark silent']);
 });
+
+test('why the voice changed stays on the call bar for a few seconds, over the next sentences, then goes', async () => {
+  const r = room(), started = r.turns.start('dm'), note = 'studio stopped, so the Mac speaks';
+  r.send({ say: 'One.', n: 0 });
+  r.send({ note, stays: true });
+  r.send({ say: 'Two.', n: 1 });
+  await started;
+  await settle();
+  assert.equal(r.view().note, note);
+  r.turns.settle(Date.now() + 1_000);
+  assert.equal(r.view().note, note);
+  r.turns.settle(Date.now() + 10_000);
+  assert.equal(r.view().note, undefined);
+});
+
+test('a newer note is not cleared when the time of the voice line is over', async () => {
+  const r = room(), started = r.turns.start('dm');
+  r.send({ say: 'One.', n: 0 });
+  r.send({ note: 'studio stopped, so the Mac speaks', stays: true });
+  r.send({ note: 'Opening Slack' });
+  await started;
+  await settle();
+  r.turns.settle(Date.now() + 10_000);
+  assert.equal(r.view().note, 'Opening Slack');
+});
+
+test('any other note goes with the next sentence, as before', async () => {
+  const r = room(), started = r.turns.start('dm');
+  r.send({ say: 'One.', n: 0 });
+  r.send({ note: 'Opening Slack' });
+  r.send({ say: 'Two.', n: 1 });
+  await started;
+  await settle();
+  assert.equal(r.view().note, undefined);
+});

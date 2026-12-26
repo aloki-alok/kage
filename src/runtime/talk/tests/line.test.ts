@@ -6,7 +6,7 @@ import { talkLine, type Parts } from '../line.ts'
 
 const quiet = new AbortController().signal
 
-function setup(answers: Record<string, string>, over: { whose?: Parts['whose']; open?: Parts['open']; heard?: string; news?: News; refuse?: string; full?: boolean; hear?: (pcm: Buffer) => Promise<string>; mute?: string; held?: boolean; stopped?: boolean; thinkMs?: number; speakMs?: number; waitForNews?: (signal: AbortSignal) => Promise<undefined> } = {}) {
+function setup(answers: Record<string, string>, over: { whose?: Parts['whose']; open?: Parts['open']; heard?: string; changed?: string; news?: News; refuse?: string; full?: boolean; hear?: (pcm: Buffer) => Promise<string>; mute?: string; held?: boolean; stopped?: boolean; thinkMs?: number; speakMs?: number; waitForNews?: (signal: AbortSignal) => Promise<undefined> } = {}) {
   const learned: string[] = [], prompts: string[] = [], tasks: string[][] = [], events: TalkEvent[] = []
   let release: (() => void) | undefined
   const clock = { at: new Date(2026, 11, 23, 12, 0) }
@@ -27,7 +27,7 @@ function setup(answers: Record<string, string>, over: { whose?: Parts['whose']; 
       used: () => ({ answers: 0, read: 0, reused: 0, wrote: 0 }), fresh: () => false,
       forget: () => {},
     },
-    async *speak(text) { if (over.speakMs) await new Promise(r => setTimeout(r, over.speakMs)); if (over.mute) throw new Error(over.mute); yield Buffer.from(text) },
+    async *speak(text, _, changed) { if (over.changed) changed?.(over.changed); if (over.speakMs) await new Promise(r => setTimeout(r, over.speakMs)); if (over.mute) throw new Error(over.mute); yield Buffer.from(text) },
     desk: { learn: async w => { learned.push(w) }, recent: [], open: { waiting: [], cards: [], reaches: [] }, sessions: () => [], hand: async (t, heard) => { if (over.refuse) throw new Error(over.refuse); tasks.push([t, heard]); return { key: 'dm', ...over.held && { held: true } } }, news: async signal => over.waitForNews ? over.waitForNews(signal) : over.news },
     cap: { full: () => over.full ?? false, add: () => {} },
   })
@@ -468,4 +468,10 @@ test('a noise with no words in another voice stays silent', async () => {
   const s = setup({}, { heard: '', whose: async () => ({ mine: false, score: 0 }) })
   await s.line.turn(clip, '', s.tell, quiet)
   assert.deepEqual(s.events, [{ heard: '' }])
+})
+
+test('why the voice changed reaches the screen before the sentence is heard, and stays there', async () => {
+  const s = setup({ mail: 'On it.' }, { heard: 'check my mail', changed: 'the Mac voice speaks' })
+  await s.line.turn(clip, '', s.tell, quiet)
+  assert.deepEqual(s.events.slice(1), [{ say: 'On it.', n: 0 }, { note: 'the Mac voice speaks', stays: true }, { pcm: Buffer.from('On it.').toString('base64') }])
 })

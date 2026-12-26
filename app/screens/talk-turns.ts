@@ -8,9 +8,10 @@ import type { TalkScreen } from './talk-session.ts';
 
 type Turn = { stop: AbortController; begun?: boolean; failed?: boolean; soundAt?: number; told?: boolean };
 type Room = { id: string; sound: Sound; screen: TalkScreen; end: (why?: string) => void; act: (act: TalkAct) => void };
-type State = { open: Set<Turn>; answering?: Turn; newest?: Turn; thinking: boolean; reading: boolean; cut: string; leaving: boolean };
+type State = { open: Set<Turn>; answering?: Turn; newest?: Turn; thinking: boolean; reading: boolean; cut: string; leaving: boolean; staying?: { note: string; until: number } | undefined };
 
 const RETRY_MS = 3_000;
+const NOTE_STAYS_MS = 6_000;
 const SILENT_MS = 3_000;
 const whyOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -40,7 +41,7 @@ function answered({ sound: { voice }, screen, act }: Room, s: State, turn: Turn,
     const { lines } = screen.view(), last = turn.begun ? lines.at(-1) : undefined;
     turn.begun = true;
     voice.say(e.n, turn);
-    screen.change({ lines: last?.who === 'kage' ? [...lines.slice(0, -1), { who: 'kage', text: `${last.text} ${e.say}` }] : [...lines, { who: 'kage', text: e.say }], note: undefined });
+    screen.change({ lines: last?.who === 'kage' ? [...lines.slice(0, -1), { who: 'kage', text: `${last.text} ${e.say}` }] : [...lines, { who: 'kage', text: e.say }], note: s.staying?.note });
   }
   if ('pcm' in e) { turn.soundAt ??= Date.now(); s.thinking = false; voice.play(e.pcm); }
   if ('task' in e) cue('sent');
@@ -59,6 +60,12 @@ function tellSound({ id, sound: { voice } }: Room, turn: Turn | undefined, speak
   markTalk(id, played ? 'played' : 'silent', ms);
 }
 
+function clearNote({ screen }: Room, s: State, now: number) {
+  if (!s.staying || now < s.staying.until) return;
+  if (screen.view().note === s.staying.note) screen.change({ note: undefined });
+  s.staying = undefined;
+}
+
 function phaseNow({ sound: { voice }, screen }: Room, s: State, speaking: boolean): TalkPhase {
   if (speaking) return 'hearing';
   if (voice.aloud()) return 'speaking';
@@ -72,7 +79,7 @@ function onEvent(o: Room, s: State, turn: Turn, e: TalkEvent, speaking: boolean)
   if ('heard' in e) return heard(o, s, turn, e.heard);
   if ('gone' in e) return o.end(e.gone);
   if ('error' in e) return failed(o, s, turn, e.error);
-  if ('note' in e) return screen.change({ note: e.note });
+  if ('note' in e) { if (e.stays) s.staying = { note: e.note, until: Date.now() + NOTE_STAYS_MS }; return screen.change({ note: e.note }); }
   if (!('news' in e)) return answered(o, s, turn, e);
   cue('news');
   s.answering = turn;
@@ -132,6 +139,7 @@ export function talkTurns(o: Room) {
     stop() { connected.resolve(false); for (const t of s.open) t.stop.abort(); },
     settle(now = Date.now()) {
       tellSound(o, s.answering, ears.speaking() || s.reading, now);
+      clearNote(o, s, now);
       if (s.leaving && !s.thinking && !s.reading && !voice.busy() && !ears.speaking()) o.act('hangup');
     },
     phase: () => phaseNow(o, s, ears.speaking()),

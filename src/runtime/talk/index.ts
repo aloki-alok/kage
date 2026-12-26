@@ -18,7 +18,7 @@ import { macOpener } from './open.ts'
 import { nearVoice } from './near-voice.ts'
 import { checkHost, voiceFor } from './voice.ts'
 import { voiceModel, type VoiceModel } from './voice-model.ts'
-import { neverQuiet, voices } from './voices.ts'
+import { neverQuiet, voiceTold, voices } from './voices.ts'
 import { spokenPart } from '../../core/owner-voice.ts'
 
 export type TalkSettings = { talk: NonNullable<Config['talk']>; name: string; claudeToken?: string }
@@ -49,11 +49,11 @@ function talkParts(o: Options) {
   }
 
   const speakAs = (talk: TalkSettings['talk'], log: TalkNote) => {
-    let last = ''
-    const spokenBy = (voice: string) => { if (voice !== last) log('voice', { voice }); last = voice }
-    return (text: string, signal: AbortSignal) => {
+    const spokenBy = voiceTold(log)
+    return (text: string, signal: AbortSignal, changed?: (why: string) => void) => {
       const { language: _, ...now } = o.settings().talk
-      return spoken.speak(text, signal, talkVoice({ ...now, ...talk.language && { language: talk.language } }), spokenBy)
+      const pick = talkVoice({ ...now, ...talk.language && { language: talk.language } })
+      return spoken.speak(text, signal, pick, voice => spokenBy(voice, pick, changed))
     }
   }
 
