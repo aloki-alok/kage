@@ -1,6 +1,8 @@
 import type { Config } from '../core/config.ts'
+import { ownerLines } from '../core/messages.ts'
 import type { Profile } from '../core/owner-profile.ts'
 import { claudeOnce, emptyRoom } from '../runtime/claude-once.ts'
+import { log } from '../runtime/log.ts'
 import { googleApi } from '../runtime/google-api.ts'
 import type { Saved } from '../runtime/store.ts'
 import { gmailWatch, WATCH_SYSTEM } from './gmail-watch.ts'
@@ -14,7 +16,12 @@ export function startGoogle(o: { envFile: string; dir: string; config: Config; c
   const reasonAt = (key: string) => { const v = o.saved.load(key); return typeof v === 'string' && v ? v : undefined }
   const setAt = (key: string) => (next: string | undefined) => { if (next !== reasonAt(key)) o.saved.save(key, next ?? null) }
   const setReason = setAt(TROUBLE), setWatchReason = setAt(WATCH_TROUBLE)
-  const api = googleApi({ envFile: o.envFile, trouble: setReason })
+  const signedOut = (why: string | undefined) => {
+    const news = why && !reasonAt(TROUBLE)
+    setReason(why)
+    if (news) o.say(ownerLines.googleSignedOut(why)).catch((e: Error) => log('google notice not sent:', e.message))
+  }
+  const api = googleApi({ envFile: o.envFile, trouble: signedOut })
   const watch = gmailWatch({
     api, saved: o.saved, profile: o.profile, say: o.say, trouble: setWatchReason, on: () => o.connected && o.config.connectors?.google?.watch === true,
     ask: prompt => claudeOnce({ model: 'haiku', system: WATCH_SYSTEM, prompt, cwd: emptyRoom(o.dir), tools: '', timeoutMs: MODEL_TIMEOUT_MS }),
