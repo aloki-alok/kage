@@ -285,14 +285,17 @@ Still stuck? Ask in [Q&A](https://github.com/aloki-alok/kage/discussions/categor
 Your Claude Code, its login and your own files stay. Run these in your own terminal, not in a Kage chat.
 
 1. If you turned on a public address, close it: `kage tunnel off`.
-2. Stop Kage, and stop it from starting by itself: `kage service off`. Running work ends at once.
-3. If you connected WhatsApp, remove its bridge: `docker rm -f kage-waha`. Then unlink the device in WhatsApp, under **Linked devices**.
+2. Close the app and stop Kage, so it no longer starts by itself: `kage app stop`, then `kage service off`. Running work ends at once. If you started Kage with `kage run` or your own supervisor, stop it there.
+3. If you connected WhatsApp, remove its bridge and its saved login: `docker rm -f kage-waha`, then `docker volume rm kage-waha_sessions`. Then unlink the device in WhatsApp, under **Linked devices**.
 4. Delete the program and the command: `rm -rf ~/.local/share/kage ~/.local/bin/kage`. If you installed Kage in another folder, delete that one.
 5. To delete your settings, tokens, memory and history too, run `rm -rf ~/.config/kage`. You cannot undo this. Keep the folder if you may come back.
 6. If you made a Slack app for Kage, delete it at [api.slack.com/apps](https://api.slack.com/apps). Its tokens stop working.
+7. If you added the Kage plugin to Claude Code for tmux panes, remove it: `claude plugin uninstall kage@kage`, then `claude plugin marketplace remove kage`.
 
-For the Mac app, use these in place of steps 2 and 4:
+For the Mac app, use these in place of steps 1, 2 and 4, all in one terminal window:
 
 1. Quit Kage.
-2. Run `bash "$HOME/Library/Application Support/Kage/current/service.sh" off`.
-3. Move Kage from Applications to the Trash, then run `rm -rf "$HOME/Library/Application Support/Kage"`.
+2. Point the terminal at the app's own copy: `K="$HOME/Library/Application Support/Kage/current"; PATH="$K/node/bin:$PATH"`.
+3. If you turned on a public address, close it: `bash "$K/setup.sh" tunnel off`.
+4. Close the app's server, then stop Kage: `bash "$K/setup.sh" app stop`, then `bash "$K/setup.sh" service off`.
+5. Move Kage from Applications to the Trash, then run `rm -rf "$HOME/Library/Application Support/Kage"`.

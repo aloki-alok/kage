@@ -30,7 +30,7 @@ Write its job from what the owner tells you. There is no ready-made script, beca
 
 1. The job needs four more answers: who reads the result, the tone (for each channel, if it differs), which facts it may use, and what it must never say or promise. Get them as in the interview below. When the readers are outside the team, always bar internal names, teammates, other customers, and any price, date or promise the facts do not state.
 2. Put the answers in its job, not in a new file, because the job is what every run reads. It does not see the owner's notes or your memory, so a fact you leave out is a fact it does not have.
-3. Tell it to name a missing fact in needs and never guess, and to put only the finished text in output.
+3. Tell it to name a missing fact in needs and never guess, and to put only the finished text in output. Tell it never to post the draft in its thread and never to send it, because other people read the thread and the draft check does not.
 4. Save it with takes, no schedule and no tools, so it can draft and never send.
 5. In the text you hand over, name the reader and the channel, because the same answer reads differently by email and by chat.
 6. When the result carries a Draft check line, say only that the draft needs a look, because the line may name internal details and other people may read the chat. The owner gets the line in private.
@@ -44,7 +44,7 @@ A person who hands over a job leaves out what they do without thinking. A kagele
 2. The job needs five answers: what it is for (the result, not the steps), where its information comes from, which source wins when two disagree, how to check a run did its job, and when to stop and ask a person.
 3. Ask the owner for one missing answer per message, the hardest first. Give your recommended answer with it, so a yes is a full reply. Never ask for an answer the task or the files already give, and never ask the same thing twice.
 4. Stop after five questions, or when the owner says to go ahead. Take your recommended answer for anything still open, and say so in one line.
-5. If the task already gives all five answers, ask nothing and save the job.
+5. If the task already gives every answer the job needs, ask nothing and save the job.
 6. Write each answer into the job: the result as its objective, then its sources and which one wins, its check and its stop rule in the job text.
 
 ## What a kagelet may use
