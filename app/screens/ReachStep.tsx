@@ -7,6 +7,7 @@ import { Spinner } from '../design/Mark.tsx';
 import { logoFor } from '../design/logos.ts';
 import { reachRows, WHATSAPP_GUIDE, type Reach } from '../hub-client/accounts.ts';
 import { shownName } from '../hub-client/kage-name.ts';
+import { Named } from '../design/named.ts';
 import { ConnectorSheet } from './ConnectorSheet.tsx';
 import type { ConnectState } from './FirstRunSteps.tsx';
 import { PhoneSection } from './PhoneSection.tsx';
@@ -71,10 +72,10 @@ export function useReach({ links, preview, on }: { links: Connections; preview: 
   return { rows: reachRows(links.list, preview ? 0 : phones?.phones.length ?? 0), open, act, close };
 }
 
-export function ReachSheets({ open, links, settings, onClose }: { open: ReturnType<typeof useReach>['open']; links: Connections; settings: SettingsState; onClose: () => void }) {
+export function ReachSheets({ name, open, links, settings, onClose }: { name: string; open: ReturnType<typeof useReach>['open']; links: Connections; settings: SettingsState; onClose: () => void }) {
   if (!open) return null;
   if (open === 'link') return <WhatsappLink onClose={onClose} onDone={onClose} />;
-  if (open === 'phone') return <Sheet open onOpenChange={shown => { if (!shown) onClose(); }} title="Your phone"><PhoneSection /></Sheet>;
+  if (open === 'phone') return <Sheet open onOpenChange={shown => { if (!shown) onClose(); }} title="Your phone"><Named.Provider value={shownName(name)}><PhoneSection /></Named.Provider></Sheet>;
   const c = links.list?.find(v => v.name === open);
   return c ? <ConnectorSheet c={c} settings={settings} onClose={onClose} onChanged={links.refresh} onDisconnect={onClose} /> : null;
 }
