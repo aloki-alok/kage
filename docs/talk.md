@@ -65,6 +65,6 @@ These voices need a Linux computer with an NVIDIA graphics card and about 3 GB o
    ```
 3. In the app, open **Settings > Voice**, type the computer's ssh name under **Voice computer** and pick a voice. Aiden and Ryan are made for English, and the others have an accent in it. **Check** tells you whether Kage can reach it and finds the voice there.
 
-The first start downloads the voice model and may take longer than the 90 seconds Kage waits. If it does, start the talk again. Kage frees the graphics card 10 minutes after your last talk. Change that under **More options**.
+The first start downloads the voice model and may take longer than the 90 seconds Kage gives it. Kage then tries again at the next answer. Kage frees the graphics card 10 minutes after your last talk. Change that under **More options**.
 
-If that computer does not answer within 2 seconds, the talk starts with the Mac voice. Kage tries again each time it speaks, and your picked voice takes over once the computer is ready. After a failed try, the next talk starts with the Mac voice at once.
+If that computer is not ready within 2 seconds, the talk starts with the voice on this Mac, and your picked voice takes over from the next answer once it is ready. If the computer stops in the middle of an answer, the Mac says the rest. After a failed try, the next talk starts with the Mac voice at once.

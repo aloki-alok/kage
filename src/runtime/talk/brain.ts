@@ -10,7 +10,7 @@ export type Used = { answers: number; read: number; reused: number; wrote: numbe
 
 type Setup = { cwd: string; model: () => string; system: string; env: NodeJS.ProcessEnv; quietMs?: number }
 
-const QUIET_MS = 60_000
+const QUIET_MS = 20_000
 const INTERRUPT_MS = 5_000
 const ARGS = ['-p', '--tools', '', '--strict-mcp-config', '--setting-sources', '', '--no-session-persistence', '--input-format', 'stream-json', '--output-format', 'stream-json', '--include-partial-messages', '--verbose']
 
@@ -20,16 +20,15 @@ function claude(o: Setup, model: string, on: { said: (text: string) => void; don
   const over = () => { clearTimeout(giveUp); on.gone(why) }
   const watch = (ms = o.quietMs ?? QUIET_MS) => {
     clearTimeout(giveUp)
-    giveUp = setTimeout(() => { why = 'Claude took too long. Say that again.'; p.kill('SIGKILL'); over() }, ms)
+    giveUp = setTimeout(() => { why = 'Claude took too long to answer. Check the internet, then say that again.'; p.kill('SIGKILL'); over() }, ms)
   }
   p.stderr.on('data', c => { console.error(`kage talk, claude: ${String(c).trim()}`) })
   p.stdin.on('error', over)
   p.on('error', e => { if ('code' in e && e.code === 'ENOENT') why = CLAUDE_MISSING; over() })
   p.on('close', over)
   createInterface({ input: p.stdout }).on('line', l => {
-    watch()
     const e = parsed(l), said = field(field(field(e, 'event'), 'delta'), 'text')
-    if (field(e, 'type') === 'stream_event' && typeof said === 'string') on.said(said)
+    if (field(e, 'type') === 'stream_event' && typeof said === 'string') { watch(); on.said(said) }
     if (field(e, 'type') !== 'result') return
     clearTimeout(giveUp)
     on.done(field(e, 'is_error') ? `Claude could not answer: ${String(field(e, 'result') ?? field(e, 'subtype'))}` : undefined, field(e, 'usage'))

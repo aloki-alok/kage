@@ -20,6 +20,8 @@ def spoken(text: str, speaker: str, language: str):
 
 
 class Voice(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
     def do_POST(self) -> None:
         body = json.loads(self.rfile.read(min(int(self.headers.get("content-length", 0)), 16384)))
         text, speaker, language = str(body.get("text", "")).strip(), str(body.get("speaker", "")), str(body.get("language", ""))
@@ -27,12 +29,16 @@ class Voice(BaseHTTPRequestHandler):
             self.send_error(400)
             return
         self.send_response(200)
+        self.send_header("Transfer-Encoding", "chunked")
+        self.send_header("Connection", "close")
         self.end_headers()
         pieces = spoken(text, speaker, language)
         try:
             for pcm in pieces:
-                self.wfile.write(pcm)
-                self.wfile.flush()
+                if pcm:
+                    self.wfile.write(b"%x\r\n%s\r\n" % (len(pcm), pcm))
+                    self.wfile.flush()
+            self.wfile.write(b"0\r\n\r\n")
         except (BrokenPipeError, ConnectionResetError):
             print("cut off", flush=True)
         finally:

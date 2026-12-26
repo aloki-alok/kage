@@ -18,7 +18,7 @@ import { macOpener } from './open.ts'
 import { nearVoice } from './near-voice.ts'
 import { checkHost, voiceFor } from './voice.ts'
 import { voiceModel, type VoiceModel } from './voice-model.ts'
-import { voices } from './voices.ts'
+import { neverQuiet, voices } from './voices.ts'
 import { spokenPart } from '../../core/owner-voice.ts'
 
 export type TalkSettings = { talk: NonNullable<Config['talk']>; name: string; claudeToken?: string }
@@ -38,7 +38,7 @@ function talkParts(o: Options) {
   const caps = new Map<number, ReturnType<typeof hourCap>>(), samples = new Map<string, Buffer>()
   let quit = new AbortController()
   let waiting = new AbortController()
-  const near = nearVoice(o.room), spoken = voices((pick, note, answered) => voiceFor(pick, { room: o.room, near, quit: quit.signal, note, answered })), model = o.model ?? voiceModel(o.room), known = knownVoices(o.room, model)
+  const near = nearVoice(o.room), spoken = voices((pick, note) => voiceFor(pick, { room: o.room, near, quit: quit.signal, note })), model = o.model ?? voiceModel(o.room), known = knownVoices(o.room, model)
   const close = () => { quit.abort(); quit = new AbortController(); ears.close(); spoken.close(); model.close() }
 
   async function wake(talk: TalkSettings['talk'], note: (text: string) => void) {
@@ -66,7 +66,7 @@ function talkParts(o: Options) {
     const from = await spoken.wake(pick)
     if (!from.alive()) throw new Error(`${pick.host} is not answering. Check that it is on.`)
     const parts: Buffer[] = []
-    for await (const pcm of from.speak(SAMPLE, quit.signal, pick)) parts.push(pcm)
+    for await (const pcm of pick.host ? neverQuiet(from, { text: SAMPLE, signal: quit.signal, pick }) : from.speak(SAMPLE, quit.signal, pick)) parts.push(pcm)
     const made = wav(Buffer.concat(parts), VOICE_RATE)
     if (voice !== 'mac') samples.set(name, made)
     return made

@@ -17,7 +17,9 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', l 
   const words = m.message.content
   turns++
   if (words === 'silence') return
+  if (words === 'offline') return setInterval(() => say({ type: 'system', subtype: 'api_retry' }), 50)
   if (words === 'mode') { text(model + ' ' + tokens + ' turn ' + turns); return say({ type: 'result', subtype: 'success' }) }
+  if (words === 'slowly') { let n = 0; return void setInterval(() => ++n > 6 ? undefined : n === 6 ? say({ type: 'result', subtype: 'success' }) : text(n + ' '), 150) }
   if (words === 'long') return text('one ')
   if (words === 'counted') { text('ok'); return say({ type: 'result', usage: { input_tokens: 5, cache_read_input_tokens: 100, cache_creation_input_tokens: 20, output_tokens: 7 } }) }
   if (words === 'broken') return say({ type: 'result', is_error: true, result: 'no credit' })
@@ -79,4 +81,13 @@ test('the talk counts the tokens of every answer', async t => {
   await all('counted')
   await all('counted')
   assert.deepEqual(brain.used(), { answers: 2, read: 250, reused: 200, wrote: 14 })
+})
+
+test('a Claude that only retries, with no internet, is given up on', { timeout: 5_000 }, async t => {
+  const { all } = setup(t, { quietMs: 400 })
+  await assert.rejects(all('offline'), /took too long/)
+})
+
+test('a long answer that keeps coming is never cut', { timeout: 5_000 }, async t => {
+  assert.equal(await setup(t, { quietMs: 400 }).all('slowly'), '1 2 3 4 5 ')
 })

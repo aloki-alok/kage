@@ -1,5 +1,6 @@
 import { execFile, spawn } from 'node:child_process'
 import { readFile, rm } from 'node:fs/promises'
+import { request, type IncomingMessage } from 'node:http'
 import { createServer, type AddressInfo } from 'node:net'
 import { createInterface } from 'node:readline'
 import { promisify } from 'node:util'
@@ -63,10 +64,13 @@ const freePort = () => new Promise<number>((done, fail) => {
   probe.listen(0, '127.0.0.1', () => { const { port } = probe.address() as AddressInfo; probe.close(() => done(port)) })
 })
 
-async function hostVoice(host: string, folder: string, quit: AbortSignal, answered: () => void): Promise<Voice> {
+const posted = (port: number, body: object, signal: AbortSignal) => new Promise<IncomingMessage>((done, fail) => {
+  request({ host: '127.0.0.1', port, method: 'POST', agent: false, signal }, done).on('error', fail).end(JSON.stringify(body))
+})
+
+async function hostVoice(host: string, folder: string, quit: AbortSignal): Promise<Voice> {
   const lost = `${host} is not answering. Check that it is on, or pick the Mac voice in Settings.`
   await run('scp', ['-q', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=8', '--', `${import.meta.dirname}/voice.py`, `${host}:${folder}/voice.py`], { signal: quit }).catch((e: Error) => { console.error('kage talk:', e.message); throw new Error(lost) })
-  answered()
   const port = await freePort()
   const p = spawn('ssh', ['-tt', '-o', 'BatchMode=yes', '-o', 'ExitOnForwardFailure=yes', '-o', 'ServerAliveInterval=10', '-L', `127.0.0.1:${port}:127.0.0.1:${REMOTE_PORT}`, '--', host, `cd ${folder} && exec ./start voice.py`], { stdio: ['pipe', 'pipe', 'inherit'], signal: quit })
   let gone = false
@@ -84,25 +88,27 @@ async function hostVoice(host: string, folder: string, quit: AbortSignal, answer
   })
   async function* speak(text: string, signal: AbortSignal, pick: VoicePick) {
     if (!pick.host) throw new Error('This voice needs a speaker.')
-    const r = await fetch(`http://127.0.0.1:${port}/`, { method: 'POST', body: JSON.stringify({ text, speaker: pick.speaker, language: pick.language }), signal })
-      .catch((e: Error) => { throw signal.aborted ? e : new Error(lost) })
-    if (!r.ok || !r.body) throw new Error(`The voice on ${host} answered with error ${r.status}.`)
-    let odd = Buffer.alloc(0)
-    for await (const c of r.body) {
+    const r = await posted(port, { text, speaker: pick.speaker, language: pick.language }, signal).catch((e: Error) => { throw signal.aborted ? e : new Error(lost) })
+    if (r.statusCode !== 200) { r.resume(); throw new Error(`The voice on ${host} answered with error ${r.statusCode}.`) }
+    let odd = Buffer.alloc(0), sounded = false
+    for await (const c of r as AsyncIterable<Buffer>) {
       const all = Buffer.concat([odd, c]), even = all.length & ~1
       odd = all.subarray(even)
-      if (even) yield all.subarray(0, even)
+      if (!even) continue
+      sounded = true
+      yield all.subarray(0, even)
     }
+    if (!sounded) throw new Error(`The voice on ${host} made no sound.`)
   }
   return { speak, alive: () => !gone, close: () => { p.kill() } }
 }
 
-type Waking = { room: string; near: Near; quit: AbortSignal; note: (text: string) => void; answered?: () => void; wake?: typeof hostVoice }
+type Waking = { room: string; near: Near; quit: AbortSignal; note: (text: string) => void; wake?: typeof hostVoice }
 
-export async function voiceFor(pick: VoicePick, { room, near, quit, note, answered = () => {}, wake = hostVoice }: Waking): Promise<Voice> {
+export async function voiceFor(pick: VoicePick, { room, near, quit, note, wake = hostVoice }: Waking): Promise<Voice> {
   if (!pick.host) return macVoice(room, near, pick.locale)
   note(`Waking the voice on ${pick.host}`)
-  try { return await wake(pick.host, pick.folder, quit, answered) } catch (e) {
+  try { return await wake(pick.host, pick.folder, quit) } catch (e) {
     if (quit.aborted) throw e
     note(`No voice from ${pick.host}, so the Mac voice speaks`)
     return { speak: () => { throw new Error(`${pick.host} is not answering.`) }, alive: () => false, close: () => {} }
