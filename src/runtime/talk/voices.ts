@@ -35,5 +35,5 @@ export function voices(room: string, quit: () => AbortSignal, wakeOne: (pick: Vo
     }
   }
 
-  return { wake, speak, close() { shut(mac); shut(far); mac = undefined; far = undefined } }
+  return { wake, forCall: wake, speak, close() { shut(mac); shut(far); mac = undefined; far = undefined } }
 }
