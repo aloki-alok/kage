@@ -5,6 +5,7 @@ import { LOCAL_DM, slackRefusal, slackSetup, type SlackSetup } from '../core/sla
 import { MAIN_CHAT } from '../core/conversations.ts'
 import { appWaitingRow, openWaiting } from '../core/ledgers.ts'
 import { log } from '../runtime/log.ts'
+import { writeSlackStatus } from '../connectors/slack/socket.ts'
 import { readSettings, secretAnswers } from '../runtime/config-files.ts'
 import { retrySecrets } from './secret-retry.ts'
 import type { Ledgers } from '../runtime/ledger.ts'
@@ -65,8 +66,10 @@ function partial(o: Options, { reason, retry }: { reason: string; retry?: string
 const REACH_EVERY_MS = 5_000
 const sleep = (ms: number) => new Promise<void>(done => setTimeout(done, ms))
 
-async function untilReached(reach: () => Promise<boolean>, pause = sleep) {
+async function untilReached(o: Options, reach: () => Promise<boolean>) {
   if (await reach()) return
+  const pause = o.pause ?? sleep
+  writeSlackStatus(o, 'waiting')
   log('Slack cannot be reached from this computer, so Kage waits for it and tries every few seconds')
   do await pause(REACH_EVERY_MS); while (!await reach())
   log('Slack answers again')
@@ -75,7 +78,7 @@ async function untilReached(reach: () => Promise<boolean>, pause = sleep) {
 export async function slackSide(o: Options): Promise<SlackSide> {
   if (o.setup.kind === 'partial') return partial(o, o.setup)
   if (o.setup.kind === 'none') return without(o)
-  if (o.reach) await untilReached(o.reach, o.pause)
+  if (o.reach) await untilReached(o, o.reach)
   try {
     const side = await o.live()
     moveMainChat(o, side.slack.ids.botDm)

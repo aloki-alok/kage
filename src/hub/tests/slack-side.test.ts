@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { slackReached } from '../config.ts'
@@ -70,12 +70,19 @@ test('a network fault is not a reason to drop Slack', async t => {
 
 test('while Slack cannot be reached, Kage tries again at a short, steady pace and connects at the first answer', async t => {
   const w = world(t), waits: number[] = []
-  let tries = 0, connected = 0
-  const got = await w.side({ kind: 'ready' }, async () => { connected++ }, { reach: async () => ++tries > 200, pause: async ms => { waits.push(ms) } })
+  let tries = 0, connected = 0, status = ''
+  const got = await w.side({ kind: 'ready' }, async () => { connected++ }, { reach: async () => ++tries > 200, pause: async ms => { waits.push(ms); status = readFileSync(join(w.dir, 'status'), 'utf8') } })
   assert.equal(got.off, undefined)
   assert.equal(connected, 1, 'it signs in once, after Slack answers')
   assert.equal(waits.length, 200)
+  assert.match(status, new RegExp(`^waiting \\S+ pid ${process.pid} as @kage`))
   assert.ok(Math.max(...waits) <= 5_000, `the longest wait was ${Math.max(...waits)} ms`)
+})
+
+test('a start that reaches Slack at once never says it waits', async t => {
+  const w = world(t)
+  await w.side({ kind: 'ready' }, undefined, { reach: async () => true })
+  assert.equal(existsSync(join(w.dir, 'status')), false)
 })
 
 test('any answer from Slack but a server fault means it can be reached', async t => {

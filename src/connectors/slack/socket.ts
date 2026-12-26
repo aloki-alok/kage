@@ -4,7 +4,7 @@ import { socketWatch } from '../../core/socket-watch.ts'
 import { log } from '../../runtime/log.ts'
 import { ownerLines } from '../../core/messages.ts'
 
-export function writeSlackStatus(o: { dir: string; name: string }, state: 'connected' | 'disconnected') {
+export function writeSlackStatus(o: { dir: string; name: string }, state: 'connected' | 'disconnected' | 'waiting') {
   try { writeFileSync(`${o.dir}/status`, `${state} ${new Date().toISOString()} pid ${process.pid} as @${o.name}\n`, { mode: 0o600 }) } catch {}
 }
 

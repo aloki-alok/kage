@@ -133,6 +133,7 @@ export function offSlackLines(f: { setup: SlackSetup; status: string; alive: boo
   const running = [ok(`runs Kage ${f.version}`)]
   if (f.setup.kind === 'partial') return [fail(`Slack is half set up, so Kage runs without it: ${f.setup.reason}. Run kage slack save, then kage restart`, HALF_SLACK), ...f.alive ? running : []]
   if (f.alive && f.status.startsWith('refused ')) return [fail(`Slack is set up but off: ${f.status.replace(/^.*?: /, '')}. Run kage slack save, then kage restart`, NO_SLACK), ...running]
+  if (f.alive && f.status.startsWith('waiting ')) return [fail('Kage is waiting for Slack, so the app and jobs wait too. Check the internet. Kage starts by itself when Slack answers', { say: 'Kage is waiting for Slack. Check the internet. Kage starts by itself when Slack answers.', fix: { run: 'check' } })]
   if (f.setup.kind === 'ready') return []
   return f.alive ? [ok('Slack is not set up: Kage runs in the app'), ...running] : []
 }
