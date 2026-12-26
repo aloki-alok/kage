@@ -10,7 +10,7 @@ const settle = () => new Promise(done => setTimeout(done, 20));
 
 function room(aloud = () => false, busy = () => false) {
   const steps: string[] = [], sent: { cut?: string | undefined }[] = [], encoder = new TextEncoder();
-  let paused = false, newsHeld = false;
+  let paused = false, newsHeld = false, answerHeld = false, answer: ReadableStreamDefaultController<Uint8Array> | undefined;
   let startStream: ReadableStreamDefaultController<Uint8Array> | undefined;
   globalThis.fetch = async (input: string | URL | Request) => {
     const step = /talk\/(\w+)/.exec(String(input))?.[1] ?? '';
@@ -18,6 +18,7 @@ function room(aloud = () => false, busy = () => false) {
     steps.push(step === 'mark' ? `mark ${/what=(\w+)/.exec(String(input))?.[1]}` : step);
     return new Response(new ReadableStream<Uint8Array>({ start(c) {
       if (step === 'start') startStream = c;
+      else if (step === 'turn' && answerHeld) { answer = c; c.enqueue(encoder.encode('{"heard":"wait"}\n{"say":"Let me look.","n":0}\n{"pcm":"AAAA"}\n')); }
       else if (step === 'news' && newsHeld) c.enqueue(encoder.encode('{"news":true}\n'));
       else { c.enqueue(encoder.encode('{"heard":"what time is it"}\n{"end":true}\n')); c.close(); }
     } }), { headers: { 'content-type': 'application/x-ndjson' } });
@@ -29,7 +30,7 @@ function room(aloud = () => false, busy = () => false) {
   const turns = talkTurns({ id: 't1', sound, screen, end: () => undefined, act: () => undefined });
   const begin = () => { for (let i = 0; i < 8; i++) turns.hear(loud()); }, hush = () => { for (let i = 0; i < 9; i++) turns.hear(quiet()); };
   const speak = () => { begin(); hush(); };
-  return { steps, sent, turns, begin, hush, paused: () => paused, newsWaits: () => { newsHeld = true; }, speak, view: () => view, finish: () => { startStream?.enqueue(encoder.encode('{"end":true}\n')); startStream?.close(); }, send: (line: object) => startStream?.enqueue(encoder.encode(`${JSON.stringify(line)}\n`)) };
+  return { steps, sent, turns, begin, hush, paused: () => paused, holdAnswer: () => { answerHeld = true; }, finishAnswer: () => { answerHeld = false; answer?.enqueue(encoder.encode('{"end":true}\n')); answer?.close(); }, breakOff: () => startStream?.error(new Error('gone')), newsWaits: () => { newsHeld = true; }, speak, view: () => view, finish: () => { startStream?.enqueue(encoder.encode('{"end":true}\n')); startStream?.close(); }, send: (line: object) => startStream?.enqueue(encoder.encode(`${JSON.stringify(line)}\n`)) };
 }
 
 const said = (r: { steps: string[] }) => r.steps.filter(step => /^(start|turn|hush)$/.test(step));
@@ -114,6 +115,39 @@ test('a sound over the greeting is sent alone, and the early words follow once K
   r.turns.settle();
   await settle();
   assert.equal(r.sent.length, 2);
+});
+
+test('early words never cut into an answer that pauses', async () => {
+  const r = room(), started = r.turns.start('dm');
+  r.speak();
+  r.send({ say: 'Hey.', n: 0 });
+  r.send({ pcm: 'AAAA' });
+  await started;
+  await settle();
+  r.holdAnswer();
+  r.speak();
+  r.finish();
+  await settle();
+  r.turns.settle();
+  await settle();
+  assert.equal(r.sent.length, 1, 'the answer is still coming');
+  r.finishAnswer();
+  await settle();
+  r.turns.settle();
+  await settle();
+  assert.equal(r.sent.length, 2);
+});
+
+test('a greeting that breaks off still lets the early words through', async () => {
+  const r = room(), started = r.turns.start('dm');
+  r.speak();
+  r.send({ say: 'Hey.', n: 0 });
+  await started;
+  r.breakOff();
+  await settle();
+  r.turns.settle();
+  await settle();
+  assert.equal(r.sent.length, 1);
 });
 
 test('early words wait while Kage tells news, so the news is not lost', async () => {
