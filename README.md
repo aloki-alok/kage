@@ -31,7 +31,9 @@ Kage runs on your Mac or Linux computer, so your own tools, MCP servers and logi
 
 ## Get started
 
-You need macOS or Linux, Node 22.18 or newer, and [Claude Code](https://code.claude.com/docs/en/quickstart) logged in.
+**On a Mac with an Apple chip,** [download Kage for Mac](https://github.com/aloki-alok/kage/releases/tag/mac-app) (macOS 13 or newer, early build). It brings everything it needs, and you sign in to Claude inside it. macOS warns you the first time, and the download page shows what to click.
+
+**On Linux, an Intel Mac or a server,** use the terminal. You need Node 22.18 or newer, and [Claude Code](https://code.claude.com/docs/en/quickstart) logged in.
 
 1. Install Kage:
    ```sh
@@ -55,9 +57,13 @@ If something is off, run `kage doctor`. It names the fix.
 - [Settings](docs/settings.md): every setting and its default.
 - [Kage on alokranjan.me](https://alokranjan.me/projects/kage/)
 
-## Report a bug
+## Get help
 
-Open a [GitHub issue](https://github.com/aloki-alok/kage/issues). To change the code, start with [CONTRIBUTING.md](CONTRIBUTING.md). Everyone here follows the [code of conduct](CODE_OF_CONDUCT.md).
+1. Run `kage doctor`. It checks your setup and names the fix for each problem.
+2. Look up what you see in [Troubleshooting](docs/using-kage.md#troubleshooting).
+3. Still stuck? Ask in [Q&A](https://github.com/aloki-alok/kage/discussions/categories/q-a), or [report a bug](https://github.com/aloki-alok/kage/issues/new/choose). Both are public, so leave out messages, names and tokens.
+
+To change the code, start with [CONTRIBUTING.md](CONTRIBUTING.md). Everyone here follows the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## License
 

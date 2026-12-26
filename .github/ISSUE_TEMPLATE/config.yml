@@ -1,5 +1,11 @@
 blank_issues_enabled: false
 contact_links:
   - name: Setup trouble
-    url: https://github.com/aloki-alok/kage/blob/main/CLAUDE.md#set-it-up
-    about: Run kage doctor first. Each FAIL line names its fix.
+    url: https://github.com/aloki-alok/kage/blob/main/docs/using-kage.md#troubleshooting
+    about: Run kage doctor first. Each FAIL line names its fix. This page covers the rest.
+  - name: Ask a question
+    url: https://github.com/aloki-alok/kage/discussions/categories/q-a
+    about: How do I do this, or can Kage do that? Ask here.
+  - name: Report a security problem
+    url: https://github.com/aloki-alok/kage/security/advisories/new
+    about: Private. Please do not open a public issue for it.
