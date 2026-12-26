@@ -271,7 +271,7 @@ const sdk = sdkLib ? sdkSessions({
     afk: slack.afk?.command,
     follow: slack.follow, waChat: waChat(key),
     settings: { set: (key, value) => setKey(ENV_FILE, key, value) }, app: hands,
-    kagelet: key.split('#side-kagelet-')[1], handedOnly: kag.handedOnly(key), dreaming: key.split('#side-kdream-')[1], kageletMemory: kag.kmem, ...key === DREAM_KEY ? { dreamLessons: (a: DreamSend) => dreaming.lessons(a) } : !key.includes('#side-') && { flagKnowledge: f => ledgers.add('flags', flagRow(randomUUID().slice(0, 8), key, f)) },
+    kagelet: key.split('#side-kagelet-')[1], handedOnly: () => kag.handedOnly(key), dreaming: key.split('#side-kdream-')[1], kageletMemory: kag.kmem, ...key === DREAM_KEY ? { dreamLessons: (a: DreamSend) => dreaming.lessons(a) } : !key.includes('#side-') && { flagKnowledge: f => ledgers.add('flags', flagRow(randomUUID().slice(0, 8), key, f)) },
     browser: browser && { call: browser.call, block: BROWSER_BLOCK },
     ...reporter && { report: reporter }, issueLinks: ghIssueLinks(), tagWaits: () => !!github?.tagWaits(key),
     foreignAgents: () => asksOtherAgents(config) ? [] : foreignAgentTags(slack.ids.apps ?? [], slack.ids.owner),

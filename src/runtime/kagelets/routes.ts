@@ -70,9 +70,11 @@ function check(r: Routes, m: KageletMessage, now: number): { why: string } | 'wa
   const row = rows.find(r => r.name === m.to), sp = all.find(f => f.name === m.to)
   const from = rows.find(r => r.name === m.from)
   const c = chainOf(r, m.contextId, now)
+  const target = sp && parseKagelet(sp.name, sp.text), handed = target && !('error' in target) && onlyHanded(target)
   const wider = row?.tools.find(t => !covers(from?.tools ?? [], t))
   const why = !row || !sp ? `there is no kagelet named "${m.to}"`
     : row.state === 'broken' ? `${m.to} is broken (${row.error})`
+    : handed ? `${m.to} only takes work from Kage, so no kagelet messages it`
     : wider ? `${m.to} holds ${wider}, which ${m.from} does not. A kagelet messages only one with the same tools or fewer.`
     : o.chainUsd !== undefined && c.usd >= o.chainUsd ? `the chain spent $${c.usd.toFixed(2)}, at or over its cap of $${o.chainUsd.toFixed(2)} (kagelets.chainUsd)`
     : m.hops > MAX_CHAIN - 1 ? `${m.hops} hops with no person or schedule in between (the limit is ${MAX_CHAIN - 1})`

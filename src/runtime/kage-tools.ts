@@ -131,7 +131,7 @@ type SessionOptions = {
   turnSender?: () => Sender | undefined
   turn?: () => Task[]
   ownerChannel?: () => string | undefined; tellOwner?: (text: string) => void
-  kagelet?: string; handedOnly: boolean
+  kagelet?: string; handedOnly: () => boolean
   dreaming?: string
   dreamLessons?: (a: DreamSend) => string
   flagKnowledge?: (f: NewFlag) => void
@@ -200,7 +200,7 @@ export function sessionTools(o: SessionOptions) {
   const tools = [...slackTools(c), ...scheduleTools(c), ...kageletTools(c), ...dbReadTools(c), ...phoneTools(c), ...ownerTools(c), ...smsTools(c), ...browserTools(c), ...screenTools(c), ...dreamTools(c), ...reportTools(c), ...issueLinkTools(c), ...profileTools(c), ...appTools(c), ...googleTools(c), ...followTools(c), ...reads].filter(offered(o.slack !== false)).map(closedIn(t.followed, ownerActs))
   return {
     tools,
-    instructions: instructions(Title, o.memory, !!o.browser, o.kagelet ? { kagelet: o.kagelet, handedOnly: o.handedOnly } : o.dreaming ? { dreaming: o.dreaming } : undefined, o.slack !== false),
+    instructions: instructions(Title, o.memory, !!o.browser, o.kagelet ? { kagelet: o.kagelet, handedOnly: o.handedOnly() } : o.dreaming ? { dreaming: o.dreaming } : undefined, o.slack !== false),
     profile: o.profile && (() => ownerProfileLines(o.profile!.block())),
     onTask: (m: Task) => onTask(t, m),
     askOwner: (p: { id: string; tool: string; description: string; preview: string; thread?: { channel: string; thread_ts: string } }) => askOwner(t, p),

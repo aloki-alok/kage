@@ -55,7 +55,7 @@ function change(d: Desk, edit: (list: Handover[], state: State) => void) {
   const now = state(d)
   edit(now.list, now)
   const list = now.list.filter(n => n.from || n.result === undefined)
-  for (const n of now.list) if (!list.includes(n) && n.alone && n.report) now.due.push({ id: n.id, text: ownerLines.handedAlone(n.name, noticeBody(n.name, '', n.result!)) })
+  for (const n of now.list) if (!list.includes(n) && n.alone && n.result) now.due.push({ id: n.id, text: ownerLines.handedAlone(n.name, noticeBody(n.name, '', n.result!, '')) })
   for (const n of now.list) if (!list.includes(n) && !n.handed && n.result) d.o.log(`hand-over ${n.id} to ${n.name}, with no chat to tell: ${n.result}`)
   d.o.store.save(KEY, list.length || now.owed.length || now.due.length ? { list, owed: now.owed, due: now.due } : undefined)
 }

@@ -173,6 +173,13 @@ test('the output of a kagelet that runs only when handed work starts no other ka
   assert.match(await h.save('d', { after: 'a' }), /a only takes handed work/)
 })
 
+test('a kagelet cannot message one that runs only when handed work, because the result would reach nobody', async () => {
+  const h = await ab()
+  writeJob(`${h.dir}/kagelets`, 'b', `---\nthread: ${LINK}\ntakes: drafts\ntools: WebFetch\n---\nJob of b.\n`)
+  assert.match(h.routes.message(keyOf('a'), 'b', 'draft this', NINE), /not sent: b only takes work from Kage/)
+  assert.deepEqual(h.tasks.map(([k]) => k), [keyOf('a')])
+})
+
 test('an output too long for a message stops the chain with why, never a quiet "done"', async () => {
   const h = await abc()
   await h.step('a', { output: 'x'.repeat(4001) })
