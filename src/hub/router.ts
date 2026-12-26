@@ -271,7 +271,7 @@ const sdk = sdkLib ? sdkSessions({
     afk: slack.afk?.command,
     follow: slack.follow, waChat: waChat(key),
     settings: { set: (key, value) => setKey(ENV_FILE, key, value) }, app: hands,
-    kagelet: key.split('#side-kagelet-')[1], dreaming: key.split('#side-kdream-')[1], kageletMemory: kag.kmem, ...key === DREAM_KEY ? { dreamLessons: (a: DreamSend) => dreaming.lessons(a) } : !key.includes('#side-') && { flagKnowledge: f => ledgers.add('flags', flagRow(randomUUID().slice(0, 8), key, f)) },
+    kagelet: key.split('#side-kagelet-')[1], handedOnly: kag.handedOnly(key), dreaming: key.split('#side-kdream-')[1], kageletMemory: kag.kmem, ...key === DREAM_KEY ? { dreamLessons: (a: DreamSend) => dreaming.lessons(a) } : !key.includes('#side-') && { flagKnowledge: f => ledgers.add('flags', flagRow(randomUUID().slice(0, 8), key, f)) },
     browser: browser && { call: browser.call, block: BROWSER_BLOCK },
     ...reporter && { report: reporter }, issueLinks: ghIssueLinks(), tagWaits: () => !!github?.tagWaits(key),
     foreignAgents: () => asksOtherAgents(config) ? [] : foreignAgentTags(slack.ids.apps ?? [], slack.ids.owner),
@@ -302,7 +302,7 @@ const sdk = sdkLib ? sdkSessions({
   modelOf: key => modelFor(key, config.harness?.jobModel, k => k.includes('#side-kdream-') ? DEFAULT_MODEL : k.startsWith('voice:') && config.connectors?.voice?.model ? config.connectors.voice.model : kag.modelOf(k), id => store.schedules().find(s => s.id === id)?.model),
   onBlocked: blocked, onDropped: dropped,
   onTurn: (key, tasks, limit, done) => limits.turn(key, tasks, limit, Date.now(), done), onEnded: (tasks, unsaid, unreplied, dropped) => { turns.closed(tasks); ends.ended(tasks, unsaid, unreplied, dropped); lost.settled(tasks) }, onLost: (key, tasks) => { turns.closed(tasks); lost.add(key, tasks, Date.now()) }, onCut: (tasks, why, cause) => { turns.closed(tasks); lost.settled(tasks); ends.cut(tasks, why, cause) },
-  grantOf: kag.grantOf, ownFactsOnly: kag.ownFactsOnly, ownFactSessions: ownFacts, allowOf: kag.allowOf, reviewHeld: kag.reviewHeld,
+  grantOf: kag.grantOf, ownFactsOnly: kag.ownFactsOnly, handedOnly: kag.handedOnly, ownFactSessions: ownFacts, allowOf: kag.allowOf, reviewHeld: kag.reviewHeld,
   onTool: (key, tool, refused) => runs.emit(key, refused ? 'refusal' : 'tool', refused ? `${tool}: ${refused}` : tool),
 }) : undefined
 if (sdk) mkdirSync(MEM.own, { recursive: true })

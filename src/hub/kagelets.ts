@@ -198,6 +198,14 @@ function jobMeasures(o: Options) {
   }
 }
 
+const laneRules = (parsed: () => Kagelet[]) => {
+  const every = (key: string, is: (k: Kagelet) => boolean) => key.includes('#side-kagelet-') && !parsed().some(k => k.key === key && !is(k))
+  return {
+    ownFactsOnly: (key: string) => every(key, k => !!k.takes),
+    handedOnly: (key: string) => every(key, k => !!k.takes && !k.cron && !k.after),
+  }
+}
+
 export function hubKagelets(o: Options) {
   const { kl, store, ledgers } = o
   const h = hubOf(o), { dir, g, kmem, incidents } = h
@@ -252,7 +260,7 @@ export function hubKagelets(o: Options) {
     active: (name: string) => parsed().some(k => k.name === name && !k.paused && g.grants.has(k.key)),
     lanes: () => g.grants.keys(),
     grantOf: (key: string) => g.grants.get(key) ?? (key.includes('#side-kagelet-') || key.includes('#side-kdream-') ? [] : undefined),
-    ownFactsOnly: (key: string) => key.includes('#side-kagelet-') && !parsed().some(k => k.key === key && !k.takes),
+    ...laneRules(parsed),
     modelOf: (key: string) => g.models.get(key),
     allowOf: (key: string) => g.allows.get(key) ?? [],
     budgetOf: (key: string) => key.includes('#side-kagelet-') ? budgetLeft(rowsIn(dir, ledgers.text('costs'), Date.now()), key, h.caps) : undefined,

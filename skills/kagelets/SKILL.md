@@ -30,7 +30,7 @@ Write its job from what the owner tells you. There is no ready-made script, beca
 
 1. The job needs four more answers: who reads the result, the tone (for each channel, if it differs), which facts it may use, and what it must never say or promise. Get them as in the interview below. When the readers are outside the team, always bar internal names, teammates, other customers, and any price, date or promise the facts do not state.
 2. Put the answers in its job, not in a new file, because the job is what every run reads. It does not see the owner's notes or your memory, so a fact you leave out is a fact it does not have.
-3. Tell it to name a missing fact in needs and never guess, and to put only the finished text in output. Tell it never to post the draft in its thread and never to send it, because other people read the thread and the draft check does not.
+3. Tell it to name a missing fact in needs and never guess, and to put only the finished text in output. It cannot post: the hub sends its output back to the chat that asked.
 4. Save it with takes, no schedule and no tools, so it can draft and never send.
 5. In the text you hand over, name the reader and the channel, because the same answer reads differently by email and by chat.
 6. When the result carries a Draft check line, say only that the draft needs a look, because the line may name internal details and other people may read the chat. The owner gets the line in private.

@@ -75,7 +75,7 @@ function fakeSlack() {
   return { calls, posts, bot: client('bot'), user: client('owner') }
 }
 
-function setup(o: { tag?: { open: boolean }; noHook?: boolean; settings?: { set(key: string, value: unknown): void }; hubDown?: boolean; dir?: string; kagelet?: string; dreaming?: string; dbRead?: { command: () => string | undefined; maxRows: number; timeoutMs?: number }; approve?: (tool: string, description: string, input: Record<string, unknown>) => Promise<boolean>; appHolds?: () => boolean; appLater?: (id: string, post: () => Promise<void>) => void; browser?: { call(op: string, args: Record<string, unknown>): Promise<unknown>; block: string[] }; ownerChannel?: () => string | undefined; meetbot?: { join(link: string): string }; screen?: ScreenRecorder; foreignAgents?: () => readonly string[]; flagKnowledge?: (f: NewFlag) => void; dreamLessons?: (a: DreamSend) => string; report?: SessionReport; trust?: { mode: TrustMode; lines: TrustLine[] }; dbRoutes?: { routes: Record<string, string>; teammateRoutes?: string[]; maxRows: number }; phone?: { people: string[]; ownerJobs?: string[]; fail?: string }; refuseAdd?: string; issueLinks?: Parameters<typeof sessionTools>[0]['issueLinks']; follow?: Parameters<typeof sessionTools>[0]['follow']; waChat?: Parameters<typeof sessionTools>[0]['waChat'] } = {}) {
+function setup(o: { tag?: { open: boolean }; noHook?: boolean; settings?: { set(key: string, value: unknown): void }; hubDown?: boolean; dir?: string; kagelet?: string; handedOnly?: boolean; dreaming?: string; dbRead?: { command: () => string | undefined; maxRows: number; timeoutMs?: number }; approve?: (tool: string, description: string, input: Record<string, unknown>) => Promise<boolean>; appHolds?: () => boolean; appLater?: (id: string, post: () => Promise<void>) => void; browser?: { call(op: string, args: Record<string, unknown>): Promise<unknown>; block: string[] }; ownerChannel?: () => string | undefined; meetbot?: { join(link: string): string }; screen?: ScreenRecorder; foreignAgents?: () => readonly string[]; flagKnowledge?: (f: NewFlag) => void; dreamLessons?: (a: DreamSend) => string; report?: SessionReport; trust?: { mode: TrustMode; lines: TrustLine[] }; dbRoutes?: { routes: Record<string, string>; teammateRoutes?: string[]; maxRows: number }; phone?: { people: string[]; ownerJobs?: string[]; fail?: string }; refuseAdd?: string; issueLinks?: Parameters<typeof sessionTools>[0]['issueLinks']; follow?: Parameters<typeof sessionTools>[0]['follow']; waChat?: Parameters<typeof sessionTools>[0]['waChat'] } = {}) {
   const slack = fakeSlack()
   const dir = o.dir ?? mkdtempSync(join(tmpdir(), 'kage-tools-'))
   const ledgers = openLedgers(dir)
@@ -99,6 +99,7 @@ function setup(o: { tag?: { open: boolean }; noHook?: boolean; settings?: { set(
       measures: { approve: (id, command) => { if (command.includes('/tmp/')) return 'a temp path'; out.push(`measure ${id} ${command}`) }, forget: id => { out.push(`forget ${id}`) } },
     },
     afk: async c => { out.push(`afk ${JSON.stringify(c)}`); return 'AFK on' }, foreignAgents: o.foreignAgents,
+    handedOnly: o.handedOnly,
     turn: () => turn, kagelet: o.kagelet, dreaming: o.dreaming, settings: o.settings, flagKnowledge: o.flagKnowledge, dreamLessons: o.dreamLessons, report: o.report, kageletMemory: { propose: (name: string, a: unknown, thread: string) => { out.push(`propose ${name} ${thread} ${JSON.stringify(a)}`); return 'proposed' }, decide: (d: unknown) => { out.push(`decide ${JSON.stringify(d)}`); return 'decided' }, open: () => 'open ones', notes: () => [] } as any, dbRead: o.dbRead, dbRoutes: o.dbRoutes && { routes: () => o.dbRoutes!.routes, teammateRoutes: () => o.dbRoutes!.teammateRoutes ?? [], maxRows: o.dbRoutes.maxRows }, approve: o.approve, trust: o.trust && { mode: () => o.trust!.mode, lines: () => o.trust!.lines }, browser: o.browser, meetbot: o.meetbot, screen: o.screen, event: (kind, detail) => { events.push(`${kind} ${detail}`) },
     phone: o.phone && { people: () => o.phone!.people, ownerJob: id => (o.phone!.ownerJobs ?? []).includes(id), dial: async (who, reason) => { routed.push(`dial ${who}: ${reason}`); return o.phone!.fail ?? '' } },
     ...o.tag && { tagWaits: () => o.tag!.open && !out.some(l => l.startsWith('ghtag ')) }, follow: o.follow, waChat: o.waChat, issueLinks: o.issueLinks, appHolds: o.appHolds, appLater: o.appLater, ownerChannel: o.ownerChannel, tellOwner: text => { routed.push(`owner ${text}`) },
@@ -941,6 +942,12 @@ describe("a session's Kage tools", () => {
     const r = await s.call('edit_message', { channel: 'G-UBO000001', ts: '9.1', text: 'key AKIAABCDEFGHIJKLMNOP' })
     assert.equal(r.isError, true)
     assert.match(r.text, /owner_asked/)
+  })
+  test('a kagelet that runs only when handed work is told to report its text, not to post it', () => {
+    assert.match(setup({ kagelet: 'replies' }).t.instructions, /Post what you find in this thread/)
+    const handed = setup({ kagelet: 'replies', handedOnly: true }).t.instructions
+    assert.doesNotMatch(handed, /Post what you find/)
+    assert.match(handed, /You cannot post/)
   })
   test("a kagelet's post names the kagelet in its footer, from the bot too; a plain owner's reply from the bot has none", async () => {
     const lane = setup({ kagelet: 'price-watch' })
