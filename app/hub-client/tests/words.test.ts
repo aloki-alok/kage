@@ -31,3 +31,11 @@ test('a phone is never told to quit an app or press a button that is only on the
   const phone = wordsFor(true)
   for (const said of [phone.gone, phone.signedOut, phone.notRunning, phone.wrong(500)]) assert.doesNotMatch(said, /quit|browser page|press/i, said)
 })
+
+test('microphone help names the settings of the device in hand', () => {
+  const phone = wordsFor(true), computer = wordsFor(false)
+  assert.match(computer.micBlocked, /System Settings/)
+  assert.match(computer.micSilent, /lid.*System Settings/)
+  for (const line of [phone.micBlocked, phone.micSilent]) assert.doesNotMatch(line, /System Settings|lid|laptop/)
+  assert.match(phone.micBlocked, /your phone’s settings/)
+})

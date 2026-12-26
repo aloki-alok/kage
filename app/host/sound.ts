@@ -10,9 +10,9 @@ const DEAD_FRAMES = 50;
 
 export type Sound = Awaited<ReturnType<typeof openSound>>;
 
-export const micTrouble = (e: unknown): string => {
+export const micTrouble = (e: unknown, blocked: string): string => {
   const name = e instanceof DOMException ? e.name : '';
-  if (name === 'NotAllowedError') return 'The microphone is blocked. Allow it for Kage in System Settings, Privacy & Security, Microphone.';
+  if (name === 'NotAllowedError') return blocked;
   if (name === 'NotFoundError') return 'No microphone was found. Connect one, then start again.';
   return e instanceof Error ? e.message : String(e);
 };

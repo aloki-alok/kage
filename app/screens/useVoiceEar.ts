@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { MIC_BLOCKED } from '../hub-client/words.ts';
 import { micTrouble, openSound, type Sound } from '../host/sound.ts';
 import { joined, listener } from '../host/turns.ts';
 
@@ -19,7 +20,7 @@ export function useVoiceEar(onTurn?: (clip: Clip) => void) {
       if (mine !== asked.current) return sound.close();
       ear.current = { sound, stop: () => joined(frames) };
       setOpen(true);
-    } catch (e) { if (mine === asked.current) setTrouble(micTrouble(e)); }
+    } catch (e) { if (mine === asked.current) setTrouble(micTrouble(e, MIC_BLOCKED)); }
   }
   useEffect(() => () => { close(); }, []);
   return { open, trouble, start, stop: close, level: () => (ear.current?.sound.micLevel() ?? 0) * 0.45 };

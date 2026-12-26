@@ -52,6 +52,7 @@
 .bar[data-compact] > .tools { flex: none; margin-left: auto; }
 .bar[data-compact] > :is(.fold, .trouble) { flex: 1 0 100%; }
 .waiting { font: 500 var(--t-body)/20px var(--ui); color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.reason { flex: 1 0 100%; margin: 0; padding: 0 var(--s-2) 6px 0; font: 500 var(--t-sm)/18px var(--ui); color: var(--text-2); overflow-wrap: anywhere; }
 .more { flex: 1 0 100%; display: flex; align-items: center; gap: var(--s-1); min-height: 44px; border-top: 1px solid var(--hair); margin-top: 6px; padding-top: 6px; }
 .more > .state { flex: 1; }
 .type { min-width: 44px; height: 44px; padding: 0 var(--s-2); border: 0; border-radius: var(--r-sm); background: none; color: var(--text-2); font: 500 var(--t-body)/20px var(--ui); }

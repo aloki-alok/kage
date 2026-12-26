@@ -1,5 +1,6 @@
 import type { TalkAct } from '../../src/core/app-contract.ts';
 import type { TalkPhase, TalkWords } from '../design/TalkBar.tsx';
+import { MIC_BLOCKED, MIC_SILENT } from '../hub-client/words.ts';
 import { micTrouble, openSound, type Sound } from '../host/sound.ts';
 import { nudgePace } from '../host/pace.ts';
 import { samplePlaying } from '../host/sample.ts';
@@ -28,7 +29,7 @@ export type TalkScreen = ReturnType<typeof talkScreen>;
 
 function look(screen: TalkScreen, sound: Sound, phase: TalkPhase) {
   const view = screen.view(), silent = phase === 'listening' ? sound.silentMic() : undefined;
-  const trouble = silent ? `${NO_SOUND} ${silent}. If the laptop lid is closed, open it or choose another microphone in System Settings, Sound.` : view.trouble?.startsWith(NO_SOUND) ? undefined : view.trouble;
+  const trouble = silent ? `${NO_SOUND} ${silent}. ${MIC_SILENT}` : view.trouble?.startsWith(NO_SOUND) ? undefined : view.trouble;
   if (phase !== view.phase || trouble !== view.trouble) screen.change({ phase, trouble });
 }
 
@@ -81,7 +82,7 @@ export function startTalk(key: string, show: Show) {
   }
 
   async function open() {
-    const opened = await openMic().catch((e: unknown) => end(micTrouble(e)));
+    const opened = await openMic().catch((e: unknown) => end(micTrouble(e, MIC_BLOCKED)));
     if (!opened || screen.over()) return;
     begin(screen);
     turns = talkTurns({ id, sound: opened, screen, end, act });

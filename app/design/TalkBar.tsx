@@ -96,6 +96,7 @@ export function TalkBar({ phase, name, mark: wordmark, muted, since, live, lines
     <section ref={bar} className={styles.bar} data-talk-bar data-compact={compact || undefined} data-phase={phase} data-leaving={leaving || undefined} inert={leaving} aria-label={`Voice talk with ${name}`}>
       {compact ? <button type="button" className={styles.lead} aria-expanded={more} aria-label={`Call with ${name}, ${said}`} onPointerDown={keepTyping} onClick={() => setMore(!more)}>{mark}</button> : <div className={styles.lead}>{mark}</div>}
       {compact ? <div className={styles.tools} onPointerDown={keepTyping}>{onType && <button type="button" className={styles.type} onClick={onType}>Type</button>}{call}</div> : <>{state}<div className={styles.tools}>{settings}{call}</div></>}
+      {compact && !more && note && <p className={styles.reason} role="status"><span key={note} className={styles.swap}>{note}</span></p>}
       {compact && more && <div className={styles.more}>{state}{settings}</div>}
       {shown && lines.length > 0 && <Words lines={lines} name={name} whole={whole} />}
       {trouble && <p className={styles.trouble} role="alert">{trouble}</p>}
