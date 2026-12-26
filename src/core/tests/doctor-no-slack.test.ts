@@ -25,8 +25,9 @@ test('Slack refused by the running hub fails with its reason', () => {
 })
 
 test('a start that waits for Slack names the cause, and says it goes on by itself', () => {
-  const [line] = offSlackLines({ ...base, status: 'waiting 2026-12-24T00:00:00.000Z pid 7 as @kage', setup: { kind: 'ready' } })
+  const [line, ...rest] = offSlackLines({ ...base, status: 'waiting 2026-12-24T00:00:00.000Z pid 7 as @kage', setup: { kind: 'ready' } })
   assert.equal(line?.kind, 'fail')
+  assert.deepEqual(rest, [], 'the version on file is from the run before')
   assert.match(line!.text, /waiting for Slack.*internet.*by itself/)
   assert.match(line!.app!.say, /waiting for Slack.*internet.*by itself/)
   assert.deepEqual(offSlackLines({ ...base, alive: false, status: 'waiting x pid 7 as @kage', setup: { kind: 'ready' } }), [])
