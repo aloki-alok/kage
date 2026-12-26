@@ -67,3 +67,4 @@
 .source p { font: 400 var(--t-body)/20px var(--ui); color: var(--text-3); margin: 0; }
 @media (min-width: 640px) { .back { margin-left: 64px; } }
 @media (max-width: 400px) { .bar { padding: 0 4px; } .progress { gap: 4px; } .progress i { width: 6px; height: 6px; } .back, .skip { padding: 0 var(--s-1); } }
+@media (max-height: 620px) { .host { padding: 0 0 var(--s-2); } .hero { zoom: 0.55; } .lead { margin-top: var(--s-2); } .acts { margin-top: var(--s-4); } .groupGap { margin-top: var(--s-3); } }

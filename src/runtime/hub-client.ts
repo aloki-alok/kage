@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs'
 import { connect } from 'node:net'
+import { RESTART_WAIT_MS } from '../core/app-contract.ts'
 
 export const HUB_GONE: ReadonlySet<string> = new Set(['down', 'silent'])
 
@@ -27,7 +28,7 @@ export function askSocket<T>(SOCK: string, question: object, timeoutMs = 5000, g
   })
 }
 
-export function throughRestart({ waitMs = 20_000, pauseMs = 500 } = {}) {
+export function throughRestart({ waitMs = RESTART_WAIT_MS, pauseMs = 500 } = {}) {
   const answered = new Map<string, number>()
   return async <T>(sock: string, question: object, gone?: AbortSignal): Promise<T> => {
     const until = Date.now() + waitMs

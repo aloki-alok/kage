@@ -11,7 +11,7 @@ import { appIsBuilt, buildAlone, codeOf, ensureAppBuilt } from '../runtime/app-b
 import { appCandidates, askBridge, bridgesOf, endBridges, holdControl, portFree, rememberedPort, rememberPort, replaceOthers, type Ask, type Told } from '../runtime/app-control.ts'
 import { askSocket } from '../runtime/hub-client.ts'
 import { appToken, readOwnerKey } from '../runtime/owner-key.ts'
-import { DIR, HUB_LOG, SOCK, notRunning, settings } from './home.ts'
+import { DIR, HUB_LOG, SOCK, notRunning, settings, settingsExist } from './home.ts'
 
 const mode = process.argv[2] || 'open'
 const die = (msg: string, inMacApp = msg): never => { console.error(mode === 'url' ? inMacApp : msg); process.exit(1) }
@@ -24,7 +24,8 @@ const DIST = join(APP, 'dist')
 const LOG = join(DIR, 'app.log')
 const CONFIGURED = settings().config.app?.port
 const FROM = Number(process.env.KAGE_APP_PORT_FROM) || undefined
-const KEY = readOwnerKey(DIR) || die('Kage could not read its owner key. Run kage app in your own terminal, not from a Kage session.', 'Kage could not read its key, the file owner.key in your Kage settings folder. Delete that file, then restart this computer.')
+const NO_KEY = settingsExist() ? 'Kage could not read its owner key. If Kage has never run, run kage start first. Inside a Kage session this cannot work: run kage app in your own terminal.' : 'Kage is not set up yet. Run kage setup first. To go without Slack, press s at the Slack step.'
+const KEY = readOwnerKey(DIR) || die(NO_KEY, 'Kage could not read its key, the file owner.key in your Kage settings folder. Delete that file, then restart this computer.')
 const TOKEN = appToken(KEY)
 const PORT_TAKEN = `Another program holds port ${CONFIGURED}. Run kage config set app.port <a free port>, then kage app again.`
 const PORT_TAKEN_IN_APP = `Another program uses port ${CONFIGURED}, which Kage needs. Quit that program, then press Try again.`

@@ -39,6 +39,7 @@ export type PhoneView = {
 }
 export const APP_COOKIE = 'kage_app'
 export const APP_BRIDGE_MARK = 'kage-app-bridge'
+export const RESTART_WAIT_MS = 20_000
 export const OPEN_TOKEN_MS = 60_000
 export const APP_SESSION_MS = 30 * 24 * 3_600_000
 

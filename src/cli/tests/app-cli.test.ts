@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -12,6 +12,29 @@ const APP = join(appTree(), 'src', 'cli', 'app.ts')
 const run = (args: string[], env: NodeJS.ProcessEnv) => new Promise<{ code: number; out: string }>(res =>
   execFile(process.execPath, [APP, ...args], { env, encoding: 'utf8', timeout: 30_000 },
     (e, stdout, stderr) => res({ code: e ? Number(e.code ?? 1) : 0, out: stdout + stderr })))
+
+async function appWithNoKey(t: { after: (fn: () => void) => void }, isSetUp: boolean) {
+  const home = mkdtempSync(join(tmpdir(), 'kage-app-first-')), dir = join(home, '.config', 'kage')
+  t.after(() => { rmSync(home, { recursive: true, force: true }) })
+  mkdirSync(dir, { recursive: true })
+  if (isSetUp) writeFileSync(join(dir, 'config.json'), '{"version":1}')
+  const { KAGE_THREAD: _, KAGE_SESSION: __, KAGE_CLAUDE: ___, XDG_CONFIG_HOME: ____, ...base } = process.env
+  const r = await run([], { ...base, HOME: home, KAGE_ENV: join(dir, 'env') })
+  assert.equal(r.code, 1)
+  return r
+}
+
+test('kage app before the setup says to run the setup', async t => {
+  const r = await appWithNoKey(t, false)
+  assert.match(r.out, /kage setup/)
+  assert.doesNotMatch(r.out, /owner key/)
+})
+
+test('kage app after a setup that never started Kage says to start it', async t => {
+  const r = await appWithNoKey(t, true)
+  assert.match(r.out, /kage start/)
+  assert.doesNotMatch(r.out, /not set up/)
+})
 
 test('kage app stop names the port fix when a program on the port never answers', async t => {
   const silent = createServer(() => {}).listen(0, '127.0.0.1')

@@ -150,7 +150,7 @@ export function FirstRun({ settings, ownToken = false, preview, review, onDone }
   };
 
   return (
-    <FirstRunCard steps={plan} step={Math.max(0, plan.indexOf(step))} dir={dir} out={leaving && { at: leaving, view: view(leaving) }} review={review} preview={preview} finishing={saving.busy} stuck={Boolean(saving.wait)} onBack={() => go(plan, -1)} onSkip={() => onDone(undefined, undefined, true)} aside={<ReachSheets open={reach.open} links={links} settings={settings} onClose={reach.close} />}>
+    <FirstRunCard steps={plan} step={Math.max(0, plan.indexOf(step))} dir={dir} out={leaving && { at: leaving, view: view(leaving) }} review={review} preview={preview} finishing={saving.busy} stuck={Boolean(saving.wait)} onBack={() => go(plan, -1)} onSkip={() => onDone(undefined, undefined, true)} aside={<ReachSheets name={name} open={reach.open} links={links} settings={settings} onClose={reach.close} />}>
       {review ? last : view(step)}
     </FirstRunCard>
   );

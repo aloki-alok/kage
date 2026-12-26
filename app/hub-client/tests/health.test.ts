@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readHealth } from '../health.ts'
+import { fetchHealth, latestAnswer, readHealth } from '../health.ts'
+import { RESTART_WAIT_MS } from '../../../src/core/app-contract.ts'
 
 test('a running hub gives the connectors it reports, and a row of the wrong shape is dropped', () => {
   const body = { type: 'health', lines: ['email on'], rows: [{ name: 'email', on: true }, { name: 'slack', on: false, extra: 1 }, { name: 7 }, null] }
@@ -24,4 +25,25 @@ test('the runner comes from real runs: unchecked, ready or failing with its fix,
   assert.deepEqual(runnerOf(undefined), { state: 'unknown' })
   assert.deepEqual(runnerOf({ via: 'sdk', state: 'failing', at: 2 }), { state: 'unknown' })
   assert.deepEqual(runnerOf({ via: 'cloud', state: 'ready', at: 2 }), { state: 'unknown' })
+})
+
+test('the page keeps waiting for as long as the app waits for a Kage that restarts', async t => {
+  const waits: number[] = [], timeout = AbortSignal.timeout
+  t.mock.method(AbortSignal, 'timeout', (ms: number) => { waits.push(ms); return timeout.call(AbortSignal, ms) })
+  t.mock.method(globalThis, 'fetch', async () => new Response('{}', { status: 503 }))
+  assert.deepEqual(await fetchHealth(), { kind: 'hub-down' })
+  assert.ok(waits[0]! > RESTART_WAIT_MS, `the page gives up after ${waits[0]} ms, the app after ${RESTART_WAIT_MS} ms`)
+})
+
+test('an old question that answers late does not replace the newer answer', async () => {
+  const answers: ((got: string) => void)[] = [], heard: string[] = []
+  const look = latestAnswer(() => new Promise<string>(done => answers.push(done)), got => { heard.push(got) })
+  const old = look(), newer = look(), newest = look()
+  answers[1]!('ready')
+  await newer
+  answers[0]!('closed')
+  await old
+  answers[2]!('hub-down')
+  await newest
+  assert.deepEqual(heard, ['ready', 'hub-down'])
 })
