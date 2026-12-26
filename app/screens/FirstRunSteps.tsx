@@ -11,8 +11,6 @@ import { Cast } from '../design/Cast.tsx';
 import { Icon } from '../design/Icon.tsx';
 import type { IconName } from '../design/icons.ts';
 import { logoFor } from '../design/logos.ts';
-import type { Account } from '../hub-client/accounts.ts';
-import type { RowEnd } from '../hub-client/connectors.ts';
 import { Spinner } from '../design/Mark.tsx';
 import { NAME_MAX, cleanName, heroPieces } from '../design/firstrun.ts';
 import styles from './FirstRun.module.css';
@@ -21,10 +19,6 @@ export type ConnectState = 'off' | 'busy' | 'on';
 
 function Head({ title, lead }: { title: string; lead: string }) {
   return <><h1 className={styles.title}>{title}</h1><p className={styles.lead}>{lead}</p></>;
-}
-
-function Next({ label = 'Continue', onClick }: { label?: string; onClick: () => void }) {
-  return <Button tone="primary" size="large" onClick={onClick}>{label}<Icon name="next" /></Button>;
 }
 
 const PIECES = heroPieces();
@@ -122,37 +116,6 @@ export function NotifyStep({ name, preview, busy, wait, why, onNext }: NotifyPro
 function AccountIcon({ icon }: { icon: string }) {
   const logo = logoFor(icon);
   return logo ? <LogoTile src={logo} size={34} /> : <IconTile name={icon as IconName} size={34} />;
-}
-
-type RowProps = { a: Account; state: ConnectState; end?: RowEnd; onConnect: (id: string) => void; onLink: () => void };
-
-function AccountRow({ a, state, end, onConnect, onLink }: RowProps) {
-  return (
-    <div className={styles.conn}>
-      <AccountIcon icon={a.icon} />
-      <span className={styles.connText}><b>{a.title}</b><span>{a.note}</span></span>
-      <span className={styles.state}>
-        {state === 'on' && <><Icon name="done" />Done</>}
-        {state === 'busy' && <><Spinner cell={3} />Waiting <Button tone="quiet" size="small" onClick={() => onConnect(a.id)}>Cancel</Button></>}
-        {state === 'off' && end && 'button' in end && end.button.action === 'disconnect' && <span>Connected</span>}
-        {state === 'off' && end && 'button' in end && end.button.action !== 'disconnect' && <Button onClick={() => (end.button.action === 'link' ? onLink() : onConnect(a.id))}>{end.button.label}</Button>}
-        {state === 'off' && end && 'word' in end && <span className={styles.soon}>{end.word}</span>}
-      </span>
-    </div>
-  );
-}
-
-type ConnectProps = { name: string; rows: Account[]; states: Record<string, ConnectState>; ends: Record<string, RowEnd>; why?: string | undefined; onConnect: (id: string) => void; onLink: () => void; onNext: () => void };
-
-export function ConnectStep({ name, rows, states, ends, why, onConnect, onLink, onNext }: ConnectProps) {
-  return (
-    <div className={styles.step}>
-      <Head title={`Where else can people reach ${shownName(name)}?`} lead="Optional. You can add these later in Settings." />
-      <div className={`${styles.later} ${styles.groupGap}`}><div className={styles.conns}>{rows.map(a => <AccountRow key={a.id} a={a} state={states[a.id] ?? 'off'} end={ends[a.id]} onConnect={onConnect} onLink={onLink} />)}</div></div>
-      {why && <p className={styles.problem} role="alert">{why}</p>}
-      <div className={styles.acts}><Next onClick={onNext} /></div>
-    </div>
-  );
 }
 
 type TaskProps = { name?: string; connected: string[]; finishing: boolean; wait?: string | undefined; why?: string | undefined; onFinish: (task: string) => void };

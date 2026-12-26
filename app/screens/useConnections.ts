@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { accountEnds, canStartOne, offeredAccounts } from '../hub-client/accounts.ts';
 import { fetchConnectors, type ConnectorView } from '../hub-client/connectors.ts';
-import { firstRun, sources, stillStarting, untilUp } from '../hub-client/first-run.ts';
+import { firstRun, oneAtATime, sources, stillStarting, untilUp } from '../hub-client/first-run.ts';
 import type { ConnectState } from './FirstRunSteps.tsx';
 
 const PREVIEW_MS = 1200;
@@ -14,10 +13,11 @@ const STILL = 'Still waiting for that sign-in. Finish it in the browser tab, the
 export function useConnections(preview: boolean) {
   const [conns, setConns] = useState<Record<string, ConnectState>>({});
   const [why, setWhy] = useState<string>();
-  const [list, setList] = useState<ConnectorView[]>(preview ? [stub('slack'), stub('github')] : []);
+  const [list, setList] = useState<ConnectorView[] | undefined>(preview ? [stub('slack'), stub('whatsapp')] : undefined);
   const cancelled = useRef(new Set<string>());
   const set = (id: string, state: ConnectState) => setConns(c => ({ ...c, [id]: state }));
-  const refresh = useCallback(() => { if (!preview) void untilUp(fetchConnectors, got => !got).then(got => { if (got) setList(got); }); }, [preview]);
+  const [look] = useState(() => oneAtATime(() => untilUp(fetchConnectors, got => !got).then(got => { if (got) setList(got); })));
+  const refresh = useCallback(() => { if (!preview) look(); }, [preview, look]);
   useEffect(refresh, [refresh]);
 
   async function arrived(id: string): Promise<boolean | undefined> {
@@ -48,9 +48,11 @@ export function useConnections(preview: boolean) {
     if (!done) setWhy(STILL);
   }
 
-  const connected = preview ? Object.keys(conns).filter(k => conns[k] === 'on') : list.filter(c => c.state === 'on').map(c => c.name);
+  const connected = preview ? Object.keys(conns).filter(k => conns[k] === 'on') : (list ?? []).filter(c => c.state === 'on').map(c => c.name);
   return {
-    conns, why, connect, refresh, ends: accountEnds(list), offered: offeredAccounts(list), startable: canStartOne(list),
+    conns, why, connect, refresh, list,
     readable: sources.filter(s => connected.includes(s.id)).map(s => s.id),
   };
 }
+
+export type Connections = ReturnType<typeof useConnections>;

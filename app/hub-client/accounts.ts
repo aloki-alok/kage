@@ -1,23 +1,31 @@
-import { rowEnd, type ConnectorView, type RowEnd } from './connectors.ts';
+import type { ConnectorView } from './connectors.ts';
 
-export type Account = { id: string; connector: string; icon: string; title: string; note: string };
+export type ReachEnd = 'done' | 'loading' | 'phone' | 'sheet' | 'connect' | 'link' | 'guide';
+export type Reach = { id: 'phone' | 'slack' | 'whatsapp'; title: string; note: string; end: ReachEnd };
 
-export const ACCOUNTS: Account[] = [
-  { id: 'slack', connector: 'slack', icon: 'slack', title: 'Slack', note: 'Message it in Slack. It answers in the same thread.' },
-  { id: 'whatsapp', connector: 'whatsapp', icon: 'whatsapp', title: 'WhatsApp', note: 'Message it on WhatsApp. It answers in the same chat.' },
-];
+export const WHATSAPP_GUIDE = 'https://github.com/aloki-alok/kage/blob/main/docs/settings.md#set-up-whatsapp';
 
-export function accountEnds(list: ConnectorView[]): Record<string, RowEnd> {
-  return Object.fromEntries(ACCOUNTS.map(a => {
-    const c = list.find(v => v.name === a.connector);
-    return [a.id, rowEnd({ name: a.connector, state: c?.state ?? 'unset', ...(c?.can && { can: c.can }) })];
-  }));
+const isDone = (c: ConnectorView) => c.can !== 'link' && (c.state === 'on' || c.can === 'disconnect');
+
+function endOf(list: ConnectorView[] | undefined, name: 'slack' | 'whatsapp'): ReachEnd {
+  if (!list) return 'loading';
+  const c = list.find(v => v.name === name);
+  if (c && isDone(c)) return 'done';
+  if (c?.can === 'connect' || c?.can === 'link') return c.can;
+  return name === 'whatsapp' && (c?.state ?? 'unset') === 'unset' ? 'guide' : 'sheet';
 }
 
-const startable = (c: ConnectorView | undefined) => c?.can === 'connect' || c?.can === 'link';
+const WHATSAPP_NOTES: Partial<Record<ReachEnd, string>> = {
+  done: 'It answers in the same chat.',
+  loading: 'It answers in the same chat.',
+  guide: 'Needs Docker and a terminal. WhatsApp may ban a number linked this way.',
+};
 
-const connectorOf = (list: ConnectorView[], a: Account) => list.find(v => v.name === a.connector);
-
-export const canStartOne = (list: ConnectorView[]) => ACCOUNTS.some(a => startable(connectorOf(list, a)));
-
-export const offeredAccounts = (list: ConnectorView[]): Account[] => ACCOUNTS.filter(a => startable(connectorOf(list, a)) || connectorOf(list, a)?.state === 'on');
+export function reachRows(list: ConnectorView[] | undefined, phones: number): Reach[] {
+  const whatsapp = endOf(list, 'whatsapp');
+  return [
+    { id: 'phone', title: 'Your phone', note: 'Chat, answer and talk from anywhere.', end: phones ? 'done' : 'phone' },
+    { id: 'slack', title: 'Slack', note: 'It answers in the same thread.', end: endOf(list, 'slack') },
+    { id: 'whatsapp', title: 'WhatsApp', note: WHATSAPP_NOTES[whatsapp] ?? 'WhatsApp may ban a number linked this way.', end: whatsapp },
+  ];
+}

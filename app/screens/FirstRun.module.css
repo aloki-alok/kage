@@ -59,7 +59,6 @@
 .previewNote { flex: none; margin: 0; padding: var(--s-3) 0 var(--s-4); text-align: center; font: 400 var(--t-sm)/16px var(--ui); color: var(--text-3); }
 
 @media (prefers-reduced-motion: reduce) { .in, .out, .word, .piece { animation: none; } .out { display: none; } }
-.soon { font: 400 var(--t-body)/20px var(--ui); color: var(--text-3); white-space: nowrap; }
 
 .review { width: 100%; margin-top: var(--s-5); padding: var(--s-2) var(--s-4); border-radius: var(--r-lg); background: var(--well); text-align: left; }
 .source { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-3) 0; }
