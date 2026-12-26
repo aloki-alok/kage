@@ -1,5 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { checkHost, sayVoice, voiceFor, type Voice } from '../voice.ts'
 
 const pick = { host: 'box', folder: 'f', speaker: 'aiden' as const, language: 'English' }
@@ -20,6 +23,20 @@ test('a computer that cannot be reached does not stop the talk: the Mac speaks, 
 test('a computer that answers is the voice', async () => {
   const s = setup(async () => remote)
   assert.equal(await s.ask(), remote)
+})
+
+test('a computer says it answered before its voice has loaded', async () => {
+  const bin = mkdtempSync(join(tmpdir(), 'kage-ssh-')), path = process.env.PATH, quit = new AbortController(), order: string[] = []
+  writeFileSync(join(bin, 'scp'), '#!/bin/sh\nexit 0\n', { mode: 0o755 })
+  writeFileSync(join(bin, 'ssh'), '#!/bin/sh\nsleep 0.2\necho VOICE READY\nexec cat\n', { mode: 0o755 })
+  process.env.PATH = `${bin}:${path}`
+  try {
+    const voice = await voiceFor(pick, { room: bin, quit: quit.signal, note: () => {}, answered: () => { order.push('answered') } })
+    order.push('ready')
+    assert.equal(voice.alive(), true)
+    voice.close()
+  } finally { process.env.PATH = path; rmSync(bin, { recursive: true, force: true }) }
+  assert.deepEqual(order, ['answered', 'ready'])
 })
 
 test('closing while the computer wakes starts no voice', async () => {

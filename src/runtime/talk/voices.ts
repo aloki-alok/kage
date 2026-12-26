@@ -30,7 +30,7 @@ export function voices(room: string, quit: () => AbortSignal, wakeOne: WakeOne =
     if (!pick.host) { await waking; return }
     const inTime = failed !== name && await Promise.race([at(pick)!.answered.then(() => true), waking.then(() => true), sleep(answerMs, false, { ref: false })])
     if (inTime) await waking
-    else note(`${pick.host} is not answering yet, so the Mac voice starts`)
+    else note(`${pick.host} is not ready yet, so the Mac voice starts`)
   }
 
   async function* speak(text: string, signal: AbortSignal, pick: VoicePick, spokenBy: (voice: string) => void = unheard) {

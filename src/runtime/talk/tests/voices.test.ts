@@ -99,7 +99,7 @@ test('it tells which voice really spoke, also when the Mac had to step in', asyn
 test('a call does not wait for a computer that is not answering: the Mac starts it and the call says so', async () => {
   const s = setup(), { started, notes } = await s.startsCall()
   assert.equal(started, true)
-  assert.match(notes.at(-1)!, /box is not answering.*Mac voice/)
+  assert.match(notes.at(-1)!, /box is not ready yet.*Mac voice/)
   assert.equal(await s.hear(far), 'mac')
 })
 

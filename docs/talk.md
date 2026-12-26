@@ -61,4 +61,4 @@ These voices need a Linux computer with an NVIDIA graphics card and about 3 GB o
 
 The first start downloads the voice model and may take longer than the 90 seconds Kage waits. If it does, start the talk again. Kage frees the graphics card 10 minutes after your last talk. Change that under **More options**.
 
-If that computer does not answer within 2 seconds, the talk starts with the Mac voice. Kage keeps trying, and your picked voice takes over when the computer answers. After a failed try, the next talk starts with the Mac voice at once.
+If that computer does not answer within 2 seconds, the talk starts with the Mac voice. Kage tries again each time it speaks, and your picked voice takes over once the computer is ready. After a failed try, the next talk starts with the Mac voice at once.

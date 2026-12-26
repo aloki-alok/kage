@@ -92,7 +92,7 @@ export async function voiceFor(pick: VoicePick, { room, quit, note, answered = (
   note(`Waking the voice on ${pick.host}`)
   try { return await wake(pick.host, pick.folder, quit, answered) } catch (e) {
     if (quit.aborted) throw e
-    note(`No voice from ${pick.host}, so this talk uses the Mac voice`)
+    note(`No voice from ${pick.host}, so the Mac voice speaks`)
     return { ...macVoice(room), alive: () => false }
   }
 }
