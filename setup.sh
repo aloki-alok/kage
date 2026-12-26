@@ -139,6 +139,7 @@ cmd_help() {
     printf '  %-28s %s\n' "$n${a:+ $a}" "$d"
   done <<<"$COMMANDS"
   printf '\nkage help <command> shows one command with an example, and kage help <group> each command in it. Every list, logs and get takes --json, and --jq <filter>. Settings: docs/settings.md\n'
+  printf 'Stuck? Run kage doctor, then ask at https://github.com/aloki-alok/kage/discussions\n'
 }
 
 unknown() {

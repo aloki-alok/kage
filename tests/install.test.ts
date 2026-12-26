@@ -85,3 +85,19 @@ test('run again on a checkout, it fast-forwards; a checkout with its own edits i
   assert.equal(readFileSync(join(w.dir, 'mine.ts'), 'utf8'), 'local work')
   assert.equal(git(w.dir, 'log', '-1', '--format=%s'), 'mine.ts')
 })
+
+test('a new terminal finds kage in the shell the person uses', () => {
+  const lines: Record<string, [string, RegExp]> = {
+    '/bin/zsh': ['.zshrc', /^export PATH="(.+):\$PATH"$/m],
+    '/usr/bin/fish': ['.config/fish/conf.d/kage.fish', /^set -gx PATH "(.+)" \$PATH$/m],
+  }
+  for (const [shell, [file, line]] of Object.entries(lines)) {
+    const w = world(), bin = join(w.home, '.local/bin')
+    const said = w.install({ SHELL: shell, KAGE_BIN: bin })
+    w.install({ SHELL: shell, KAGE_BIN: bin })
+    const text = readFileSync(join(w.home, file), 'utf8')
+    assert.equal(line.exec(text)?.[1], bin, shell)
+    assert.equal(text.match(/# Kage command/g)?.length, 1, `${shell} gets the line once`)
+    assert.match(said, new RegExp(`~/${file.replaceAll('.', '\\.')}`))
+  }
+})

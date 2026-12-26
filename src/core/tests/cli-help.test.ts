@@ -47,6 +47,9 @@ describe('kage <noun> <verb> runs', () => {
     assert.match(kage('start', 'triage').stderr, /kage start <kagelet> is now kage kagelet start <kagelet>\./)
     assert.match(kage('stop', 'triage').stderr, /kage stop <thread or kagelet> is now kage thread stop or kage kagelet stop\./)
   })
+  test('help ends with where to go when stuck', () => {
+    assert.match(kage('help').stdout.trimEnd().split('\n').at(-1)!, /^Stuck\? Run kage doctor, then ask at https:\/\/github\.com\/aloki-alok\/kage\/discussions$/)
+  })
   test('check and link are no longer listed: doctor names a missing tool, and setup puts kage on the PATH', () => {
     const help = kage('help').stdout
     assert.doesNotMatch(help, /^  check\b|^  link\b/m)
