@@ -84,6 +84,12 @@ export function wav(pcm: Buffer, rate: number): Buffer {
   return Buffer.concat([head, pcm])
 }
 
+const QUIET = 0.012
+export function withoutSilence(samples: Float32Array, rate: number): Float32Array {
+  const loud = (v: number) => Math.abs(v) > QUIET, first = samples.findIndex(loud), last = samples.findLastIndex(loud)
+  return first < 0 ? new Float32Array() : samples.slice(Math.max(0, first - Math.round(rate * 0.05)), last + Math.round(rate * 0.2))
+}
+
 export function pcmIn(file: Buffer): Buffer {
   for (let at = 12; at + 8 <= file.length;) {
     const size = file.readUInt32LE(at + 4)

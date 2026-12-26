@@ -7,10 +7,11 @@ import { checkHost, sayVoice, voiceFor, type Voice } from '../voice.ts'
 
 const pick = { host: 'box', folder: 'f', speaker: 'aiden' as const, language: 'English' }
 const remote: Voice = { async *speak() {}, alive: () => true, close: () => {} }
+const near = { warm: () => {}, say: async () => undefined, close: () => {} }
 
 function setup(wake: () => Promise<Voice>) {
   const notes: string[] = [], quit = new AbortController()
-  return { notes, quit, ask: () => voiceFor(pick, { room: '/tmp', quit: quit.signal, note: t => { notes.push(t) }, wake }) }
+  return { notes, quit, ask: () => voiceFor(pick, { room: '/tmp', near, quit: quit.signal, note: t => { notes.push(t) }, wake }) }
 }
 
 test('a computer that cannot be reached does not stop the talk: the Mac speaks, and the next talk tries again', async () => {
@@ -18,6 +19,19 @@ test('a computer that cannot be reached does not stop the talk: the Mac speaks, 
   const voice = await s.ask()
   assert.equal(voice.alive(), false)
   assert.match(s.notes.at(-1)!, /box.*Mac voice/)
+})
+
+test('the voice on this Mac speaks, and a computer that gave up leaves it running', async () => {
+  const asked: (string | undefined)[] = [], quit = new AbortController().signal, own = { warm: (l?: string) => { asked.push(`warm ${l}`) }, say: async (text: string, l?: string) => Buffer.from(`${text} ${l}`), close: () => { asked.push('close') } }
+  const mac = await voiceFor({ locale: 'hi_IN' }, { room: '/tmp', near: own, quit, note: () => {} })
+  const heard: string[] = []
+  for await (const c of mac.speak('namaste', quit, { locale: 'hi_IN' })) heard.push(c.toString())
+  assert.deepEqual(heard, ['namaste hi_IN'])
+  const gone = await voiceFor(pick, { room: '/tmp', near: own, quit, note: () => {}, wake: async () => { throw new Error('off') } })
+  gone.close()
+  assert.deepEqual(asked, ['warm hi_IN'])
+  mac.close()
+  assert.deepEqual(asked, ['warm hi_IN', 'close'])
 })
 
 test('a computer that answers is the voice', async () => {
@@ -31,7 +45,7 @@ test('a computer says it answered before its voice has loaded', async () => {
   writeFileSync(join(bin, 'ssh'), '#!/bin/sh\nfor i in 1 2 3 4 5 6 7 8 9 10; do [ -f "${0%/*}/answered" ] && echo VOICE READY && exec cat; sleep 0.1; done\n', { mode: 0o755 })
   process.env.PATH = `${bin}:${path}`
   try {
-    const voice = await voiceFor(pick, { room: bin, quit: quit.signal, note: () => {}, answered: () => { writeFileSync(told, '') } })
+    const voice = await voiceFor(pick, { room: bin, near, quit: quit.signal, note: () => {}, answered: () => { writeFileSync(told, '') } })
     assert.ok(existsSync(told))
     assert.equal(voice.alive(), true)
     voice.close()

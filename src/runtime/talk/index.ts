@@ -15,7 +15,8 @@ import { knownVoices } from './known-voices.ts'
 import { talkLine, type Parts } from './line.ts'
 import { openTalkLog, type TalkNote } from './log.ts'
 import { macOpener } from './open.ts'
-import { checkHost } from './voice.ts'
+import { nearVoice } from './near-voice.ts'
+import { checkHost, voiceFor } from './voice.ts'
 import { voiceModel, type VoiceModel } from './voice-model.ts'
 import { voices } from './voices.ts'
 import { spokenPart } from '../../core/owner-voice.ts'
@@ -37,7 +38,7 @@ function talkParts(o: Options) {
   const caps = new Map<number, ReturnType<typeof hourCap>>(), samples = new Map<string, Buffer>()
   let quit = new AbortController()
   let waiting = new AbortController()
-  const spoken = voices(o.room, () => quit.signal), model = o.model ?? voiceModel(o.room), known = knownVoices(o.room, model)
+  const near = nearVoice(o.room), spoken = voices((pick, note, answered) => voiceFor(pick, { room: o.room, near, quit: quit.signal, note, answered })), model = o.model ?? voiceModel(o.room), known = knownVoices(o.room, model)
   const close = () => { quit.abort(); quit = new AbortController(); ears.close(); spoken.close(); model.close() }
 
   async function wake(talk: TalkSettings['talk'], note: (text: string) => void) {
@@ -67,7 +68,7 @@ function talkParts(o: Options) {
     const parts: Buffer[] = []
     for await (const pcm of from.speak(SAMPLE, quit.signal, pick)) parts.push(pcm)
     const made = wav(Buffer.concat(parts), VOICE_RATE)
-    samples.set(name, made)
+    if (voice !== 'mac') samples.set(name, made)
     return made
   }
 
@@ -75,6 +76,7 @@ function talkParts(o: Options) {
     mkdirSync(o.room, { recursive: true, mode: 0o700 })
     const { talk, name, claudeToken } = o.settings()
     if (talk.on === false) throw new Error('Voice is off. Turn it on in Settings.')
+    near.fetch()
     known.wake().catch((e: Error) => { log('voice check failed', { why: e.message }); note('Kage cannot tell voices apart now, so it listens to everyone') })
     const opening = [openDesk(o.ask, key), o.ask<{ owner?: { name?: string | null }; profile?: TalkFact[] }>({ type: 'settings' }), wake(talk, note)] as const
     await Promise.allSettled(opening)

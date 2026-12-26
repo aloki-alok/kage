@@ -5,6 +5,7 @@ import { createInterface } from 'node:readline'
 import { promisify } from 'node:util'
 import { pcmIn, type VoicePick } from '../../core/talk.ts'
 import { TALK_DEFAULTS } from '../../core/talk-options.ts'
+import type { NearVoice } from './near-voice.ts'
 
 export type Voice = { speak: (text: string, signal: AbortSignal, pick: VoicePick) => AsyncIterable<Buffer>; alive: () => boolean; close: () => void }
 
@@ -20,10 +21,17 @@ export function sayVoice(list: string, language: string | undefined): string | u
   return voices.toSorted((a, b) => rank(a) - rank(b))[0]?.name
 }
 
-function macVoice(room: string): Voice {
-  const list = run('/usr/bin/say', ['-v', '?']).then(r => r.stdout, () => '')
+type Near = Pick<NearVoice, 'warm' | 'say' | 'close'>
+const isEnglish = (locale = 'en') => /^en([-_]|$)/.test(locale)
+
+function macVoice(room: string, near: Near, locale: string | undefined): Voice {
+  let list: Promise<string> | undefined
+  const listed = () => list ??= run('/usr/bin/say', ['-v', '?']).then(r => r.stdout, () => '')
+  near.warm(locale)
   async function* speak(text: string, signal: AbortSignal, { locale }: VoicePick) {
-    const named = sayVoice(await list, locale)
+    const spoken = await near.say(text, locale)
+    if (spoken) { yield spoken; return }
+    const named = isEnglish(locale) ? undefined : sayVoice(await listed(), locale)
     const file = `${room}/say-${crypto.randomUUID()}.wav`
     try {
       const saying = run('/usr/bin/say', [...named ? ['-v', named] : [], '--file-format=WAVE', '--data-format=LEI16@24000', '-o', file, '-f', '-'], { signal })
@@ -32,7 +40,7 @@ function macVoice(room: string): Voice {
       yield pcmIn(await readFile(file))
     } finally { await rm(file, { force: true }) }
   }
-  return { speak, alive: () => true, close: () => {} }
+  return { speak, alive: () => true, close: near.close }
 }
 
 const SSH_LOST = 255
@@ -85,14 +93,14 @@ async function hostVoice(host: string, folder: string, quit: AbortSignal, answer
   return { speak, alive: () => !gone, close: () => { p.kill() } }
 }
 
-type Waking = { room: string; quit: AbortSignal; note: (text: string) => void; answered?: () => void; wake?: typeof hostVoice }
+type Waking = { room: string; near: Near; quit: AbortSignal; note: (text: string) => void; answered?: () => void; wake?: typeof hostVoice }
 
-export async function voiceFor(pick: VoicePick, { room, quit, note, answered = () => {}, wake = hostVoice }: Waking): Promise<Voice> {
-  if (!pick.host) return macVoice(room)
+export async function voiceFor(pick: VoicePick, { room, near, quit, note, answered = () => {}, wake = hostVoice }: Waking): Promise<Voice> {
+  if (!pick.host) return macVoice(room, near, pick.locale)
   note(`Waking the voice on ${pick.host}`)
   try { return await wake(pick.host, pick.folder, quit, answered) } catch (e) {
     if (quit.aborted) throw e
     note(`No voice from ${pick.host}, so the Mac voice speaks`)
-    return { ...macVoice(room), alive: () => false }
+    return { speak: () => { throw new Error(`${pick.host} is not answering.`) }, alive: () => false, close: () => {} }
   }
 }

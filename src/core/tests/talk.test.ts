@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { AppCard, ChatEntry } from '../app-contract.ts'
-import { cutNote, finished, greeting, newsPrompt, onlyHum, pcmIn, persona, spokenParts, sessionNews, talkSessions, talkVoice, timeLine, wav, type Spoken } from '../talk.ts'
+import { withoutSilence, cutNote, finished, greeting, newsPrompt, onlyHum, pcmIn, persona, spokenParts, sessionNews, talkSessions, talkVoice, timeLine, wav, type Spoken } from '../talk.ts'
 
 async function partsOf(...deltas: string[]) {
   const got: Spoken[] = []
@@ -156,4 +156,11 @@ test('a call knows every saved name, however long the list is', () => {
 test('a learned word is never spoken', async () => {
   const parts = await Array.fromAsync(spokenParts(async function* () { yield 'Got it. <learn>Priya</learn>' }()))
   assert.deepEqual(parts, [{ say: 'Got it.' }, { learn: 'Priya' }])
+})
+
+test('the silence around a sentence goes, a short breath stays, and a clip with no sound is empty', () => {
+  const clip = (quiet: number, loud: number, after: number) => Float32Array.from([...Array<number>(quiet).fill(0.001), ...Array<number>(loud).fill(-0.3), ...Array<number>(after).fill(0.001)])
+  assert.equal(withoutSilence(clip(500, 1000, 700), 1000).length, 50 + 1000 - 1 + 200)
+  assert.equal(withoutSilence(clip(10, 1000, 20), 1000).length, 1030)
+  assert.equal(withoutSilence(clip(500, 0, 500), 1000).length, 0)
 })

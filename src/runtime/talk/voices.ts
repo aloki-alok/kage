@@ -1,6 +1,6 @@
 import { setTimeout as sleep } from 'node:timers/promises'
 import type { VoicePick } from '../../core/talk.ts'
-import { voiceFor, type Voice } from './voice.ts'
+import type { Voice } from './voice.ts'
 
 type Note = (text: string) => void
 type Awake = { name: string; is: Promise<Voice>; answered: Promise<void>; ready?: Voice }
@@ -9,7 +9,7 @@ const unheard = () => undefined
 const ANSWER_MS = 2_000
 const nameOf = (pick: VoicePick) => pick.host ? `${pick.host}:${pick.folder}` : ''
 
-export function voices(room: string, quit: () => AbortSignal, wakeOne: WakeOne = (pick, note, answered) => voiceFor(pick, { room, quit: quit(), note, answered }), answerMs = ANSWER_MS) {
+export function voices(wakeOne: WakeOne, answerMs = ANSWER_MS) {
   let mac: Awake | undefined, far: Awake | undefined, failed = ''
   const shut = (voice?: Awake) => { if (voice?.ready) voice.ready.close(); else voice?.is.then(v => v.close(), unheard) }
   const at = (pick: VoicePick) => pick.host ? far : mac
@@ -25,12 +25,14 @@ export function voices(room: string, quit: () => AbortSignal, wakeOne: WakeOne =
     return made.is
   }
 
+  const here = ({ locale }: VoicePick): VoicePick => ({ ...locale && { locale } })
+
   async function forCall(pick: VoicePick, note: Note): Promise<void> {
     const waking = wake(pick, note), name = nameOf(pick)
     if (!pick.host) { await waking; return }
     const inTime = failed !== name && await Promise.race([at(pick)!.answered.then(() => true), waking.then(() => true), sleep(answerMs, false, { ref: false })])
     if (inTime) await waking
-    else note(`${pick.host} is not ready yet, so the Mac voice starts`)
+    else { note(`${pick.host} is not ready yet, so the Mac voice starts`); await wake(here(pick)) }
   }
 
   async function* speak(text: string, signal: AbortSignal, pick: VoicePick, spokenBy: (voice: string) => void = unheard) {
@@ -38,12 +40,12 @@ export function voices(room: string, quit: () => AbortSignal, wakeOne: WakeOne =
     if (!ready) wake(pick).catch(unheard)
     let begun = false
     try {
-      for await (const pcm of (ready ?? await wake({})).speak(text, signal, pick)) { if (!begun) spokenBy(ready && pick.host ? `${pick.speaker} on ${pick.host}` : 'mac'); begun = true; yield pcm }
+      for await (const pcm of (ready ?? await wake(here(pick))).speak(text, signal, pick)) { if (!begun) spokenBy(ready && pick.host ? `${pick.speaker} on ${pick.host}` : 'mac'); begun = true; yield pcm }
     } catch (e) {
       if (!ready || !pick.host || begun || signal.aborted) throw e
       console.error(`kage talk: ${pick.host} could not speak, so the Mac did:`, e)
       spokenBy('mac')
-      yield* (await wake({})).speak(text, signal, pick)
+      yield* (await wake(here(pick))).speak(text, signal, pick)
     }
   }
 
