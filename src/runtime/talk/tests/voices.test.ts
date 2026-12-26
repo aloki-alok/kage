@@ -5,7 +5,7 @@ import { talkVoice, type VoicePick } from '../../../core/talk.ts'
 import type { Voice } from '../voice.ts'
 import { voices } from '../voices.ts'
 
-const near = talkVoice({}), far = talkVoice({ host: 'box', voice: 'aiden' }), quiet = new AbortController().signal
+const near = talkVoice({}), far = talkVoice({ host: 'box', voice: 'aiden' })
 
 function setup(answerMs = 20) {
   const made: { pick: VoicePick; closed: boolean; dead: boolean; broken: boolean; silent: boolean; stuck: boolean; dies: boolean; beside: number; ready: () => void; fails: () => void }[] = []
@@ -83,6 +83,8 @@ test('a sentence the voice computer fails to start is spoken by the Mac', async 
   await first
   s.hosts()[0]!.broken = true
   assert.equal(await s.hear(far), 'mac')
+  s.hosts()[0]!.broken = false
+  assert.equal(await s.hear(far), 'box')
 })
 
 test('it tells which voice really spoke, also when the Mac had to step in', async () => {

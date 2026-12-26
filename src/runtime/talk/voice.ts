@@ -63,10 +63,9 @@ const freePort = () => new Promise<number>((done, fail) => {
   probe.listen(0, '127.0.0.1', () => { const { port } = probe.address() as AddressInfo; probe.close(() => done(port)) })
 })
 
-async function hostVoice(host: string, folder: string, quit: AbortSignal, answered: () => void): Promise<Voice> {
+async function hostVoice(host: string, folder: string, quit: AbortSignal): Promise<Voice> {
   const lost = `${host} is not answering. Check that it is on, or pick the Mac voice in Settings.`
   await run('scp', ['-q', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=8', '--', `${import.meta.dirname}/voice.py`, `${host}:${folder}/voice.py`], { signal: quit }).catch((e: Error) => { console.error('kage talk:', e.message); throw new Error(lost) })
-  answered()
   const port = await freePort()
   const p = spawn('ssh', ['-tt', '-o', 'BatchMode=yes', '-o', 'ExitOnForwardFailure=yes', '-o', 'ServerAliveInterval=10', '-L', `127.0.0.1:${port}:127.0.0.1:${REMOTE_PORT}`, '--', host, `cd ${folder} && exec ./start voice.py`], { stdio: ['pipe', 'pipe', 'inherit'], signal: quit })
   let gone = false
@@ -97,12 +96,12 @@ async function hostVoice(host: string, folder: string, quit: AbortSignal, answer
   return { speak, alive: () => !gone, close: () => { p.kill() } }
 }
 
-type Waking = { room: string; near: Near; quit: AbortSignal; note: (text: string) => void; answered?: () => void; wake?: typeof hostVoice }
+type Waking = { room: string; near: Near; quit: AbortSignal; note: (text: string) => void; wake?: typeof hostVoice }
 
-export async function voiceFor(pick: VoicePick, { room, near, quit, note, answered = () => {}, wake = hostVoice }: Waking): Promise<Voice> {
+export async function voiceFor(pick: VoicePick, { room, near, quit, note, wake = hostVoice }: Waking): Promise<Voice> {
   if (!pick.host) return macVoice(room, near, pick.locale)
   note(`Waking the voice on ${pick.host}`)
-  try { return await wake(pick.host, pick.folder, quit, answered) } catch (e) {
+  try { return await wake(pick.host, pick.folder, quit) } catch (e) {
     if (quit.aborted) throw e
     note(`No voice from ${pick.host}, so the Mac voice speaks`)
     return { speak: () => { throw new Error(`${pick.host} is not answering.`) }, alive: () => false, close: () => {} }

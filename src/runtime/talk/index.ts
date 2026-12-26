@@ -38,7 +38,7 @@ function talkParts(o: Options) {
   const caps = new Map<number, ReturnType<typeof hourCap>>(), samples = new Map<string, Buffer>()
   let quit = new AbortController()
   let waiting = new AbortController()
-  const near = nearVoice(o.room), spoken = voices((pick, note, answered) => voiceFor(pick, { room: o.room, near, quit: quit.signal, note, answered })), model = o.model ?? voiceModel(o.room), known = knownVoices(o.room, model)
+  const near = nearVoice(o.room), spoken = voices((pick, note) => voiceFor(pick, { room: o.room, near, quit: quit.signal, note })), model = o.model ?? voiceModel(o.room), known = knownVoices(o.room, model)
   const close = () => { quit.abort(); quit = new AbortController(); ears.close(); spoken.close(); model.close() }
 
   async function wake(talk: TalkSettings['talk'], note: (text: string) => void) {
