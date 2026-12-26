@@ -60,6 +60,7 @@ async function retire(first: Told | 'silent') {
   const since = Date.now(), suspects = await bridgesOf(DIR, ['bridge'])
   const told = first === 'silent' ? await ask('status', Math.max(QUICK_MS, PATIENCE_MS - (Date.now() - since))) : first
   if (!told) return false
+  if (told !== 'silent' && told.talking && told.port) return true
   if (usable(told)) return told !== 'silent' && Boolean(told.port)
   if (told === 'silent') {
     if (!suspects.length || await endBridges(DIR, ['bridge'], suspects)) stuck()
@@ -98,7 +99,6 @@ async function startBridge() {
 
 async function ensureBridge() {
   const told = await running()
-  if (told && told !== 'silent' && told.talking && told.port) return
   if (told && !usable(told)) {
     if (await retire(told)) return
   } else if (told && told !== 'silent' && told.port) return

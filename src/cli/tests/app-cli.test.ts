@@ -67,12 +67,12 @@ test('kage app url starts the hub when a dead hub left its socket file behind', 
   assert.doesNotMatch(r.out, /not running|did not start/)
 })
 
-test('an app on old code is never stopped while a call is going on, also when the call began a moment ago', async t => {
+for (const [how, waitMs] of [['answers at once', 0], ['is slow to answer', 1_600]] as const) test(`an app on old code that ${how} is never stopped while a call is going on`, async t => {
   const dir = mkdtempSync(join(tmpdir(), 'kage-app-call-')), key = 'c3'.repeat(32), asked: Ask[] = []
   writeFileSync(join(dir, 'config.json'), JSON.stringify({ version: 1 }))
   writeFileSync(join(dir, 'owner.key'), key, { mode: 0o600 })
   const hub = createServer(c => { c.end('{}\n') }).listen(join(dir, 'router.sock'))
-  const app = await holdControl(dir, appToken(key), async ask => { asked.push(ask); return ask === 'mint' ? { url: 'http://still-the-same-app' } : { code: 'old', port: 1, talking: true } })
+  const app = await holdControl(dir, appToken(key), async ask => { asked.push(ask); if (asked.length === 1) await new Promise(r => setTimeout(r, waitMs)); return ask === 'mint' ? { url: 'http://still-the-same-app' } : { code: 'old', port: 1, talking: true } })
   t.after(() => { hub.close(); app?.close() })
   const { KAGE_THREAD: _, KAGE_SESSION: __, KAGE_CLAUDE: ___, ...base } = process.env
   const r = await run(['url'], { ...base, KAGE_ENV: join(dir, 'env'), NO_COLOR: '1' })
