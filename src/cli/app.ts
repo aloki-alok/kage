@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { spawn, spawnSync } from 'node:child_process'
 import { accessSync, chmodSync, constants, existsSync, openSync, statSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { appWindowCommand, CHROME_MAC } from '../core/app-window.ts'
@@ -11,7 +11,7 @@ import { appIsBuilt, buildAlone, codeOf, ensureAppBuilt } from '../runtime/app-b
 import { appCandidates, askBridge, bridgesOf, endBridges, holdControl, portFree, rememberedPort, rememberPort, replaceOthers, type Ask, type Told } from '../runtime/app-control.ts'
 import { askSocket } from '../runtime/hub-client.ts'
 import { appToken, readOwnerKey } from '../runtime/owner-key.ts'
-import { DIR, HUB_LOG, SOCK, notRunning, settings } from './home.ts'
+import { DIR, ENV_FILE, HUB_LOG, SOCK, notRunning, settings } from './home.ts'
 
 const mode = process.argv[2] || 'open'
 const die = (msg: string, inMacApp = msg): never => { console.error(mode === 'url' ? inMacApp : msg); process.exit(1) }
@@ -84,8 +84,8 @@ function writableLog() {
 
 async function startBridge() {
   const log = writableLog()
-  const env = ownEnv('PATH', 'HOME', 'KAGE_ENV', 'USER', 'LANG', 'TMPDIR', 'SSH_AUTH_SOCK', 'CLAUDE_CONFIG_DIR', 'KAGE_APP_PORT', 'KAGE_APP_PORT_FROM')
-  const child = spawn(process.execPath, [...process.execArgv, HERE, 'bridge'], { detached: true, stdio: ['ignore', log, log], env })
+  const env = { ...ownEnv('PATH', 'HOME', 'USER', 'LANG', 'TMPDIR', 'SSH_AUTH_SOCK', 'CLAUDE_CONFIG_DIR', 'KAGE_APP_PORT', 'KAGE_APP_PORT_FROM'), KAGE_ENV: resolve(ENV_FILE) }
+  const child = spawn(process.execPath, [...process.execArgv, HERE, 'bridge'], { cwd: DIR, detached: true, stdio: ['ignore', log, log], env })
   child.unref()
   for (const until = Date.now() + 7_000; Date.now() < until && !child.exitCode;) {
     await sleep(100)
