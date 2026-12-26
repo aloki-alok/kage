@@ -41,8 +41,8 @@ export function DesktopApp({ data }: { data: AppData }) {
   useSettingsShortcut(() => openSettings());
   useOrders(orders, { openPage: openSettings, showList: layout.show });
   const { talkBar, floating, onTalk, onHomeTalk } = useAppTalk(data, { visible: view === 'row' ? row : undefined, showWelcome, open, openVoice: () => openSettings('voice') });
-  const ownToken = settings.view.options.some(o => o.key === 'claudeToken' && o.saved), claude = useClaude({ on: ready && !showWelcome, ownToken });
-  const claudeMissing = runner.state === 'ready' ? undefined : claude;
+  const ownToken = settings.view.options.some(o => o.key === 'claudeToken' && o.saved), claude = useClaude({ on: ready && !showWelcome, ownToken, callTrouble: data.talk.why });
+  const claudeMissing = runner.state === 'ready' && !data.talk.why ? undefined : claude;
   const runnerFix = runner.state === 'failing' && !(runner.cause === 'signed-out' && claude.justSignedIn) ? runner.fix : undefined;
   const onPhoneSection = view === 'settings' && section === 'phone', waitingOnSetup = chatWaitsOnSetup(claudeMissing, sidebar, row);
   const phoneNudge = usePhoneNudge({ name, onPhoneSection, waiting: waitingOnSetup, onSetUp: () => openSettings('phone') });

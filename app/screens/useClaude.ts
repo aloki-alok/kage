@@ -5,7 +5,7 @@ import { online } from '../host/online.ts';
 const WAITING_EVERY_MS = 3000;
 const AWAY_EVERY_MS = 10_000;
 
-export function useClaude({ preview = false, on = true, ownToken = false }) {
+export function useClaude({ preview = false, on = true, ownToken = false, callTrouble = '' }) {
   const [claude] = useState(() => liveClaude(preview, online));
   const asked = on && !ownToken && !preview;
   const read = useSyncExternalStore(claude.watch, claude.state);
@@ -19,7 +19,7 @@ export function useClaude({ preview = false, on = true, ownToken = false }) {
     const events = ['focus', 'online', 'offline'];
     events.forEach(e => window.addEventListener(e, check));
     return () => events.forEach(e => window.removeEventListener(e, check));
-  }, [asked, claude]);
+  }, [asked, claude, callTrouble]);
   useEffect(() => {
     if (!asked || state === 'in' || state === 'checking') return;
     const again = setInterval(() => void claude.check(), state === 'waiting' ? WAITING_EVERY_MS : AWAY_EVERY_MS);

@@ -12,10 +12,10 @@ export const RUNNER_FIXES = {
 export type RunnerCause = keyof typeof RUNNER_FIXES
 
 const CALL_FIXES: Partial<Record<RunnerCause, string>> = {
-  'signed-out': 'Claude is signed out. Open Settings, then Kage, and press Sign in to Claude. Then call again.',
-  'token-refused': "Claude refused Kage's own Claude token. Replace it in Settings, under Kage's Claude token. Then call again.",
+  'signed-out': 'Claude is signed out. Sign in to Claude on your computer, then call again.',
+  'token-refused': "Claude refused Kage's own Claude token. Replace it on your computer, in Settings, Kage, More options. Then call again.",
   account: 'Your Claude account needs attention, such as billing or verification. Fix it at claude.ai, then call again.',
-  model: 'This account cannot use the talking model. Pick another one in Settings, under Voice. Then call again.',
+  model: 'This account cannot use the talking model. Pick another one on your computer, in Settings, Voice, More options. Then call again.',
 }
 export function callTrouble(error: string | undefined, ownToken: boolean): string | undefined {
   const cause = causeOfError(error, ownToken)
