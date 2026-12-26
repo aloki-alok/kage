@@ -9,7 +9,7 @@ const near = talkVoice({}), far = talkVoice({ host: 'box', voice: 'aiden' }), qu
 
 function setup() {
   const made: { pick: VoicePick; closed: boolean; dead: boolean; broken: boolean; beside: number; ready: () => void; answers: () => void; fails: () => void }[] = []
-  const all = voices('/tmp', () => quiet, (pick, _note, answered) => new Promise<Voice>(done => {
+  const all = voices((pick, _note, answered) => new Promise<Voice>(done => {
     const one = { answers: answered, fails: () => { one.dead = true; one.ready() }, pick, closed: false, dead: false, broken: false, beside: made.filter(m => m.pick.host && !m.closed).length, ready: () => done({ async *speak() { if (one.broken) throw new Error('box is not answering'); yield Buffer.from(pick.host ?? 'mac') }, alive: () => !one.dead, close: () => { one.closed = true } }) }
     made.push(one)
     if (!pick.host) one.ready()

@@ -45,6 +45,12 @@ It is a filter, not a password. A recording or a copy of your voice can pass, so
 
 The first talk builds a small speech reader, so it starts slower than the next ones.
 
+## The voice on this Mac
+
+Kage speaks with [Supertonic](https://github.com/supertone-inc/supertonic), a small voice model that runs on this Mac and knows 31 languages, Hindi included. It needs no other computer, and what Kage says stays on this Mac.
+
+The first talk downloads it once, about 130 MB, and it takes 145 MB of disk. Until it arrives, or if it cannot run, Apple's built-in voice speaks. Apple's voice also speaks the languages Supertonic does not know, such as Chinese, and a sentence with a number Supertonic could misread. The model comes under the [OpenRAIL-M license](https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE), which lists what it may not be used for.
+
 ## Use Aiden and the other voices
 
 These voices need a Linux computer with an NVIDIA graphics card and about 3 GB of free video memory. This Mac must reach it with `ssh <name>` and no password.

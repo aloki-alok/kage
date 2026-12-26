@@ -84,6 +84,20 @@ export function wav(pcm: Buffer, rate: number): Buffer {
   return Buffer.concat([head, pcm])
 }
 
+const QUIET = 0.012
+export function withoutSilence(samples: Float32Array, rate: number): Float32Array {
+  const loud = (v: number) => Math.abs(v) > QUIET, first = samples.findIndex(loud), last = samples.findLastIndex(loud)
+  return first < 0 ? new Float32Array() : samples.slice(Math.max(0, first - Math.round(rate * 0.05)), last + Math.round(rate * 0.2))
+}
+
+const LONGEST_BREATH = 220
+export function breaths(text: string, most = LONGEST_BREATH): string[] {
+  if (text.length <= most) return [text]
+  const gaps = [...text.slice(0, most + 1).matchAll(/(?<=(?:^|\s)[^\s\d]*\p{L}[^\s\d]*)\s/gu)].map(m => m.index)
+  const end = gaps.findLast(at => text[at - 1] === ',' && at > most / 3) ?? gaps.at(-1)
+  return end ? [text.slice(0, end), ...breaths(text.slice(end + 1), most)] : [text]
+}
+
 export function pcmIn(file: Buffer): Buffer {
   for (let at = 12; at + 8 <= file.length;) {
     const size = file.readUInt32LE(at + 4)

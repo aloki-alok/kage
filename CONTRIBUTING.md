@@ -186,6 +186,7 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | `app-report.ts` | What a run from the app says: the doctor's lines or a command's output turned into a summary, what is fine, and each problem in plain words with the button or link that fixes it. A line with no app words never shows its command. |
 | `terminal-words.ts` | Whether a string names a terminal command or a file path, so the app never shows one. |
 | `talk-options.ts` | What a voice talk can be set to: the voices, allowed shapes, limits and every default. The app, the hub and the talk read it from here. |
+| `spoken-numbers.ts` | Writes the numbers in an English sentence as words, so a voice does not misread an amount or a time. |
 | `talk.ts` | The pure half of a voice talk in the app: splitting an answer into spoken sentences and tasks, what counts as a result, what the talker is told, and which voice the settings pick. |
 | `talk-open.ts` | What a talk may open by itself: an app by name, or the front page of a site the owner just named. |
 | `owner-voice.ts` | Decides whose voice a clip is: how close it must be to the owner, and closer than anyone else Kage knows. |
@@ -398,10 +399,14 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | `talk/brain.ts` | The quick talker: one open `claude` process with no tools, which stops at once when you cut in. |
 | `talk/ear.ts` | Speech to text on the Mac, through a small Swift program built on first use. |
 | `talk/ears.ts` | Keeps one speech reader ready between calls, and starts another for a new language. |
-| `talk/voice.ts` | Text to speech: the Mac's own voice, or the others from `voice.py` on a computer reached over ssh. |
+| `talk/voice.ts` | Text to speech: the voice on this Mac, or the others from `voice.py` on a computer reached over ssh. |
+| `talk/near-voice.ts` | The voice on this Mac: a small model that needs no other computer. When it is missing or fails, or does not speak the language, Apple's built-in voice speaks. |
+| `talk/near-speech.ts` | The process that runs that model: turns a sentence into sound. |
+| `talk/speech-files.ts` | Downloads that model once and keeps it only if every file is whole. |
 | `talk/voices.ts` | Which voices are awake: one on this Mac and at most one computer. The Mac speaks while a newly picked computer wakes. |
 | `talk/known-voices.ts` | The voices Kage knows, in one private file: teach, forget, turn the check on, and say whose voice a clip is. |
-| `talk/voice-model.ts` | Fetches the voice model once, checks it, and runs it in its own process, so a fault in it cannot stop Kage. |
+| `talk/child-model.ts` | Runs a model in its own process, so a fault in it cannot stop Kage: starts it when it is needed, and stops one that hangs. |
+| `talk/voice-model.ts` | Fetches the model that tells voices apart once, checks it, and runs it. |
 | `talk/voice-print.ts` | That process: turns a clip of speech into the numbers that describe the voice. |
 | `talk/json.ts` | Reads one field from a line of JSON that may not be JSON. |
 | `self-update.ts` | The fast-forward behind `kage update` that the hub runs for an owner thread: fetch origin, refuse local changes or commits, merge `--ff-only` origin's `main` or the `stable` tag, and answer with what moved. The caller names no ref. `src/cli/update.ts` asks for it from a session. |
