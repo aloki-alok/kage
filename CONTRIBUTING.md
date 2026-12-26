@@ -63,6 +63,12 @@ KAGE_LIVE_TESTS=1 node --test src/runtime/kagelets/tests/keep-watching-live.test
 tests/upgrade-drill.sh
 ```
 
+`tests/fresh-install.sh` installs your last commit in a clean Linux container, once for a bash user and once for a plain sh user. It checks that a new terminal finds `kage`, and that `kage app` before the setup points to `kage setup`. It needs Docker or Podman. The `install` workflow runs it:
+
+```sh
+tests/fresh-install.sh
+```
+
 `tests/setup-rehearsal.sh` lets you go through a first install and `kage setup` the way a new person does, from your working tree with uncommitted changes. It runs in a throwaway HOME. A stand-in Slack page on 127.0.0.1 hands out fake tokens, and stand-ins for `open`, `launchctl` and `tmux` keep your real Kage, its LaunchAgent and its tmux session untouched. Run it in a terminal on macOS after any change to what setup prints:
 
 ```sh
