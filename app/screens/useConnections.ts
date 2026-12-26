@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { fetchConnectors, type ConnectorView } from '../hub-client/connectors.ts';
-import { firstRun, sources, stillStarting, untilUp } from '../hub-client/first-run.ts';
+import { firstRun, oneAtATime, sources, stillStarting, untilUp } from '../hub-client/first-run.ts';
 import type { ConnectState } from './FirstRunSteps.tsx';
 
 const PREVIEW_MS = 1200;
@@ -16,7 +16,8 @@ export function useConnections(preview: boolean) {
   const [list, setList] = useState<ConnectorView[] | undefined>(preview ? [stub('slack'), stub('whatsapp')] : undefined);
   const cancelled = useRef(new Set<string>());
   const set = (id: string, state: ConnectState) => setConns(c => ({ ...c, [id]: state }));
-  const refresh = useCallback(() => { if (!preview) void untilUp(fetchConnectors, got => !got).then(got => { if (got) setList(got); }); }, [preview]);
+  const [look] = useState(() => oneAtATime(() => untilUp(fetchConnectors, got => !got).then(got => { if (got) setList(got); })));
+  const refresh = useCallback(() => { if (!preview) look(); }, [preview, look]);
   useEffect(refresh, [refresh]);
 
   async function arrived(id: string): Promise<boolean | undefined> {

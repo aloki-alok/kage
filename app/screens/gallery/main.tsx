@@ -18,7 +18,7 @@ const PAGES: Record<string, () => ReactNode> = {
   'firstrun-name': () => <FirstRunPage name="name" />,
   'firstrun-claude': () => <FirstRunPage name="claude" />,
   'firstrun-notify': () => <FirstRunPage name="notify" />,
-  'firstrun-connect': () => <FirstRunPage name="connect" />,
+  'firstrun-reach': () => <FirstRunPage name="reach" />,
   'firstrun-task': () => <FirstRunPage name="task" />,
   newchat: () => <NewChatPage />,
   whatsapp: () => <WhatsappPage />,

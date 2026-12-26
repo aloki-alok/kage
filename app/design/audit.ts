@@ -7,7 +7,7 @@ type Budget = { styles: number; pixelStyles: number; offScale: number; clipped: 
 
 const BASE = process.argv[2] ?? 'http://127.0.0.1:5179';
 const PARTS = ['main', 'thread', 'loading', 'empty', 'failed', 'many', 'files'];
-const PAGES = ['settings', 'settings-empty', 'settings-failed', 'connectors', 'connectors-empty', 'connectors-failed', 'firstrun-name', 'firstrun-claude', 'firstrun-notify', 'firstrun-connect', 'firstrun-task', 'newchat', 'whatsapp', 'whatsapp-failed', 'details-chat', 'details-job', 'details-kagelet', 'details-inbox', 'palette'];
+const PAGES = ['settings', 'settings-empty', 'settings-failed', 'connectors', 'connectors-empty', 'connectors-failed', 'firstrun-name', 'firstrun-claude', 'firstrun-notify', 'firstrun-reach', 'firstrun-task', 'newchat', 'whatsapp', 'whatsapp-failed', 'details-chat', 'details-job', 'details-kagelet', 'details-inbox', 'palette'];
 const ONLY = process.argv[3]?.split(',');
 const SCREENS = [...PARTS, ...PAGES].filter(s => !ONLY || ONLY.includes(s));
 const BUDGET: Budget = { styles: 6, pixelStyles: 2, offScale: 0, clipped: 0, crowded: 0, sideEdges: 2, icons: 10 };

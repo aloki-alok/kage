@@ -58,6 +58,15 @@ export async function untilUp<R>(attempt: () => Promise<R>, starting: (got: R) =
   return got;
 }
 
+export function oneAtATime(work: () => Promise<void>): () => void {
+  let running = false;
+  return () => {
+    if (running) return;
+    running = true;
+    void work().finally(() => { running = false; });
+  };
+}
+
 export const stillStarting = (got: { ok: boolean; why?: string }) => !got.ok && got.why === NOT_RUNNING;
 
 export const firstRun = {

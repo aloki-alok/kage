@@ -5,7 +5,7 @@ export type Reach = { id: 'phone' | 'slack' | 'whatsapp'; title: string; note: s
 
 export const WHATSAPP_GUIDE = 'https://github.com/aloki-alok/kage/blob/main/docs/settings.md#set-up-whatsapp';
 
-const isDone = (c: ConnectorView) => c.state === 'on' || c.can === 'disconnect';
+const isDone = (c: ConnectorView) => c.can !== 'link' && (c.state === 'on' || c.can === 'disconnect');
 
 function endOf(list: ConnectorView[] | undefined, name: 'slack' | 'whatsapp'): ReachEnd {
   if (!list) return 'loading';

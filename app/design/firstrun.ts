@@ -1,4 +1,4 @@
-export const STEPS = ['name', 'claude', 'notify', 'connect', 'task'] as const
+export const STEPS = ['name', 'claude', 'notify', 'reach', 'task'] as const
 export type StepName = (typeof STEPS)[number]
 
 export const NAME_MAX = 21
@@ -9,7 +9,7 @@ export const cleanName = (raw: string) => raw.toLowerCase().replace(/[^a-z0-9-]/
 export const canStep = (now: number, stepAt: number, fromClick: boolean) => !fromClick || now - stepAt >= SETTLE_MS
 
 export const planSteps = (has: { claude: boolean; review: boolean }): StepName[] => {
-  const wanted: Record<StepName, boolean> = { name: true, claude: has.claude, notify: true, connect: true, task: has.review }
+  const wanted: Record<StepName, boolean> = { name: true, claude: has.claude, notify: true, reach: true, task: has.review }
   return STEPS.filter(step => wanted[step])
 }
 

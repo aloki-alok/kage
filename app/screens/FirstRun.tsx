@@ -109,7 +109,7 @@ export function FirstRun({ settings, ownToken = false, preview, review, onDone }
   const [name, setName] = useName(initial?.kageName, preview);
   const claude = useClaude({ preview, ownToken, on: !review });
   const links = useConnections(preview);
-  const reach = useReach({ links, preview, on: step === 'connect' && !review });
+  const reach = useReach({ links, preview, on: step === 'reach' && !review });
   const saving = useSaving(preview);
   const [kept] = useState(() => savedChanges({ name: initial?.kageName, notifications: initial?.notifications }));
   const visitedClaude = useRef(false);
@@ -143,7 +143,7 @@ export function FirstRun({ settings, ownToken = false, preview, review, onDone }
     switch (at) {
       case 'name': return <NameStep name={name} busy={saving.busy} why={saving.why} wait={saving.wait} onName={setName} onNext={() => void saveName()} />;
       case 'claude': return <ClaudeStep name={name} state={claude.state} onSignIn={claude.signIn} onCheck={claude.check} onCancel={claude.cancel} onNext={next} />;
-      case 'connect': return <ReachStepView name={name} rows={reach.rows} states={links.conns} why={links.why} last={plan.at(-1) === 'connect'} onAct={reach.act} onNext={() => (plan.at(-1) === 'connect' ? onDone() : next())} />;
+      case 'reach': return <ReachStepView name={name} rows={reach.rows} states={links.conns} why={links.why} last={plan.at(-1) === 'reach'} onAct={reach.act} onNext={() => (plan.at(-1) === 'reach' ? onDone() : next())} />;
       case 'notify': return <NotifyStep name={name} preview={preview} busy={saving.busy} why={saving.why} wait={saving.wait} onNext={allowed => void saveNotify(allowed)} />;
       default: return last;
     }

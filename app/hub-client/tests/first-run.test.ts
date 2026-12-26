@@ -138,3 +138,24 @@ test('the first offer shows only in a chat that has never had a message', async 
   assert.equal(offersFirstJobs(fresh), true)
   for (const used of [{ loaded: false }, { messages: 1 }, { earlier: true }, { offeredBefore: true }, { sending: true }]) assert.equal(offersFirstJobs({ ...fresh, ...used }), false, JSON.stringify(used))
 })
+
+test('WhatsApp that is set up but not linked yet still offers the link, with its warning', async () => {
+  const { reachRows } = await import('../accounts.ts')
+  const row = reachRows([{ name: 'whatsapp', title: 'WhatsApp', state: 'on', failed: 0, can: 'link' }], 0).find(r => r.id === 'whatsapp')
+  assert.equal(row?.end, 'link')
+  assert.match(row?.note ?? '', /WhatsApp may ban/)
+})
+
+test('asking again while an answer is still on its way starts nothing new', async () => {
+  const { oneAtATime } = await import('../first-run.ts')
+  let started = 0
+  const answers: (() => void)[] = []
+  const look = oneAtATime(() => { started++; return new Promise<void>(done => answers.push(done)) })
+  look()
+  look()
+  assert.equal(started, 1)
+  answers[0]?.()
+  await new Promise(done => setImmediate(done))
+  look()
+  assert.equal(started, 2)
+})

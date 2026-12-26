@@ -40,7 +40,7 @@ function step(name: FirstRunName): ReactNode {
     case 'name': return <NameStep name="alexandria-montgomery" onName={none} onNext={none} />;
     case 'claude': return <ClaudeStep name="kage" state="waiting" onSignIn={none} onCheck={none} onCancel={none} onNext={none} />;
     case 'notify': return <NotifyStep name="kage" preview onNext={none} />;
-    case 'connect': return <ReachStepView name="kage" rows={reachRows([], 0)} states={{}} last onAct={none} onNext={none} />;
+    case 'reach': return <ReachStepView name="kage" rows={reachRows([], 0)} states={{}} last onAct={none} onNext={none} />;
     case 'task': return <TaskStep connected={['slack', 'google', 'github']} finishing={false} why="Could not save your settings. Kage is not answering on this Mac." onFinish={none} />;
   }
 }

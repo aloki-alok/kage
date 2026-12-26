@@ -16,7 +16,7 @@ const params = new URLSearchParams(location.search);
 const hinted = <T extends { hint?: ComputerScreen['hint'] }>(screen: T): T => (params.has('hint') && screen.hint ? { ...screen, hint: { ...screen.hint, afterMs: 0 } } : screen);
 
 function InFirstRun({ children }: { children: ReactNode }) {
-  return <FirstRunCard step={STEPS.indexOf('connect')} dir={1} preview finishing={false} onBack={none} onSkip={none}>{children}</FirstRunCard>;
+  return <FirstRunCard step={STEPS.indexOf('reach')} dir={1} preview finishing={false} onBack={none} onSkip={none}>{children}</FirstRunCard>;
 }
 
 function Computer({ start }: { start: ComputerFacts }) {
