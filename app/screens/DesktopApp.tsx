@@ -54,7 +54,7 @@ export function DesktopApp({ data }: { data: AppData }) {
   });
   const hubOffline = health?.kind === 'signed-out' ? SIGNED_OUT : health?.kind === 'closed' ? APP_GONE : undefined;
   const screen = () => {
-    if (showWelcome) return <FirstRun initial={welcome === 'preview' ? undefined : settings.view} ownToken={ownToken} preview={welcome === 'preview'} review={welcome === 'review'} onDone={closeWelcome} />;
+    if (showWelcome) return <FirstRun settings={settings} ownToken={ownToken} preview={welcome === 'preview'} review={welcome === 'review'} onDone={closeWelcome} />;
     if (ready && view === 'settings') return <Settings section={section} onSection={openSettings} side={side} talkBar={talkBar} settings={settings} runner={runner} checking={data.checking} onCheck={data.check} onWelcome={setWelcome} />;
     if (row && sidebar) return <ChatScreen list={layout} name={name} mark={mark} claude={claudeMissing} onStarted={retry} side={side} manage={manage} row={row} sidebar={sidebar} asks={asks} cards={cards} notes={notes ?? []} names={names} onOpen={open} onConnectors={openConnectors} runnerFix={runnerFix} hubOffline={hubOffline} talkBar={talkBar} onTalk={onTalk} onLeft={() => open(sidebar.pinned)} />;
     return <Shell side={side} composer={talkBar}><Body health={health} trouble={data.trouble} checking={data.checking} onRetry={retry} /></Shell>;

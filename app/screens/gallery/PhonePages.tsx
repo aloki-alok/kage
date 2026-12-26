@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { Dialog } from '../../design/Dialog.tsx';
-import { STEPS_WITH_PHONE } from '../../design/firstrun.ts';
+import { STEPS } from '../../design/firstrun.ts';
 import { phoneScreen, type PhoneFacts } from '../../hub-client/phone-arrive.ts';
 import { computerScreen, type ComputerFacts, type ComputerScreen } from '../../hub-client/phone-setup.ts';
 import { FirstRunCard } from '../FirstRun.tsx';
@@ -16,7 +16,7 @@ const params = new URLSearchParams(location.search);
 const hinted = <T extends { hint?: ComputerScreen['hint'] }>(screen: T): T => (params.has('hint') && screen.hint ? { ...screen, hint: { ...screen.hint, afterMs: 0 } } : screen);
 
 function InFirstRun({ children }: { children: ReactNode }) {
-  return <FirstRunCard steps={STEPS_WITH_PHONE} step={STEPS_WITH_PHONE.indexOf('phone')} dir={1} preview finishing={false} onBack={none} onSkip={none}>{children}</FirstRunCard>;
+  return <FirstRunCard step={STEPS.indexOf('connect')} dir={1} preview finishing={false} onBack={none} onSkip={none}>{children}</FirstRunCard>;
 }
 
 function Computer({ start }: { start: ComputerFacts }) {

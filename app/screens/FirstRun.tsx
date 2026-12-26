@@ -7,8 +7,9 @@ import { NOT_RUNNING } from '../hub-client/words.ts';
 import { fetchSettings } from '../hub-client/settings.ts';
 import { useSlow } from './useSlow.ts';
 import type { ActResult } from '../hub-client/chat.ts';
-import { WhatsappLink } from './WhatsappLink.tsx';
-import { ClaudeStep, ConnectStep, NameStep, NotifyStep, TaskStep } from './FirstRunSteps.tsx';
+import { ReachSheets, ReachStepView, useReach } from './ReachStep.tsx';
+import type { SettingsState } from './useSettings.ts';
+import { ClaudeStep, NameStep, NotifyStep, TaskStep } from './FirstRunSteps.tsx';
 import { useClaude, type Claude } from './useClaude.ts';
 import { useConnections } from './useConnections.ts';
 import styles from './FirstRun.module.css';
@@ -42,12 +43,6 @@ function useStepper(keep: boolean) {
     setStep(next);
   }, []);
   return { step, leaving, dir, go };
-}
-
-function useLinkSheet(refresh: () => void) {
-  const [linking, setLinking] = useState(false);
-  const closeLink = useCallback(() => { setLinking(false); refresh(); }, [refresh]);
-  return { linking, openLink: () => setLinking(true), closeLink };
 }
 
 function useLeft() {
@@ -106,20 +101,20 @@ function useMovesOnOnceSignedIn(claude: Claude, onStep: boolean, next: () => voi
   }, [due, onStep, next]);
 }
 
-type Initial = { kageName: string; homeUnset?: boolean; notifications: boolean };
-type Props = { initial?: Initial | undefined; ownToken?: boolean; preview: boolean; review?: boolean; onDone: (key?: string, held?: boolean, later?: boolean) => void };
+type Props = { settings: SettingsState; ownToken?: boolean; preview: boolean; review?: boolean; onDone: (key?: string, held?: boolean, later?: boolean) => void };
 
-export function FirstRun({ initial, ownToken = false, preview, review, onDone }: Props) {
+export function FirstRun({ settings, ownToken = false, preview, review, onDone }: Props) {
+  const initial = preview ? undefined : settings.view;
   const { step, leaving, dir, go } = useStepper(!preview && !review);
   const [name, setName] = useName(initial?.kageName, preview);
   const claude = useClaude({ preview, ownToken, on: !review });
   const links = useConnections(preview);
-  const sheet = useLinkSheet(links.refresh);
+  const reach = useReach({ links, preview, on: step === 'connect' && !review });
   const saving = useSaving(preview);
   const [kept] = useState(() => savedChanges({ name: initial?.kageName, notifications: initial?.notifications }));
   const visitedClaude = useRef(false);
   visitedClaude.current ||= step === 'claude';
-  const plan = planSteps({ claude: visitedClaude.current || claude.state !== 'in', connect: links.startable || step === 'connect', review: links.readable.length > 0 || step === 'task' });
+  const plan = planSteps({ claude: visitedClaude.current || claude.state !== 'in', review: links.readable.length > 0 || step === 'task' });
   const planned = useRef(plan);
   planned.current = plan;
   const next = useCallback(() => go(planned.current, 1), [go]);
@@ -136,9 +131,7 @@ export function FirstRun({ initial, ownToken = false, preview, review, onDone }:
     if (await save({ name, ...(initial?.homeUnset && { channel: 'app' as const }) })) movesOn();
   }
   async function saveNotify(notifications: boolean) {
-    if (!await save({ notifications })) return;
-    if (plan.at(-1) === 'notify') onDone();
-    else movesOn();
+    if (await save({ notifications })) movesOn();
   }
   async function startTask(task: string) {
     const started = await saving.run({}, task);
@@ -150,14 +143,14 @@ export function FirstRun({ initial, ownToken = false, preview, review, onDone }:
     switch (at) {
       case 'name': return <NameStep name={name} busy={saving.busy} why={saving.why} wait={saving.wait} onName={setName} onNext={() => void saveName()} />;
       case 'claude': return <ClaudeStep name={name} state={claude.state} onSignIn={claude.signIn} onCheck={claude.check} onCancel={claude.cancel} onNext={next} />;
-      case 'connect': return <ConnectStep name={name} rows={links.offered} states={links.conns} ends={links.ends} why={links.why} onConnect={id => void links.connect(id)} onLink={sheet.openLink} onNext={next} />;
+      case 'connect': return <ReachStepView name={name} rows={reach.rows} states={links.conns} why={links.why} last={plan.at(-1) === 'connect'} onAct={reach.act} onNext={() => (plan.at(-1) === 'connect' ? onDone() : next())} />;
       case 'notify': return <NotifyStep name={name} preview={preview} busy={saving.busy} why={saving.why} wait={saving.wait} onNext={allowed => void saveNotify(allowed)} />;
       default: return last;
     }
   };
 
   return (
-    <FirstRunCard steps={plan} step={Math.max(0, plan.indexOf(step))} dir={dir} out={leaving && { at: leaving, view: view(leaving) }} review={review} preview={preview} finishing={saving.busy} stuck={Boolean(saving.wait)} onBack={() => go(plan, -1)} onSkip={() => onDone(undefined, undefined, true)} aside={sheet.linking && <WhatsappLink onClose={sheet.closeLink} onDone={sheet.closeLink} />}>
+    <FirstRunCard steps={plan} step={Math.max(0, plan.indexOf(step))} dir={dir} out={leaving && { at: leaving, view: view(leaving) }} review={review} preview={preview} finishing={saving.busy} stuck={Boolean(saving.wait)} onBack={() => go(plan, -1)} onSkip={() => onDone(undefined, undefined, true)} aside={<ReachSheets open={reach.open} links={links} settings={settings} onClose={reach.close} />}>
       {review ? last : view(step)}
     </FirstRunCard>
   );

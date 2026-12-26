@@ -23,16 +23,22 @@ test('a hub without the settings route refuses with a line the owner can read', 
   } finally { globalThis.fetch = real }
 })
 
-test('setup offers only an account it can really start from that screen', async () => {
-  const { offeredAccounts, canStartOne } = await import('../accounts.ts')
-  const view = (name: string, state: 'on' | 'off' | 'unset' | 'trouble', can?: 'connect' | 'link' | 'disconnect') => ({ name, title: name, state, failed: 0, ...(can && { can }) })
-  const ids = (list: ReturnType<typeof view>[]) => offeredAccounts(list).map(a => a.id)
-  assert.deepEqual(ids([view('slack', 'unset'), view('whatsapp', 'unset'), view('github', 'unset', 'connect'), view('google', 'unset')]), [])
-  assert.deepEqual(ids([view('slack', 'unset', 'connect'), view('whatsapp', 'unset')]), ['slack'])
-  assert.deepEqual(ids([view('slack', 'on', 'disconnect'), view('whatsapp', 'trouble', 'link')]), ['slack', 'whatsapp'])
-  assert.deepEqual(ids([view('slack', 'on', 'disconnect')]), ['slack'])
-  assert.equal(canStartOne([view('slack', 'on', 'disconnect')]), false)
-  assert.equal(canStartOne([view('slack', 'unset', 'connect')]), true)
+test('setup shows the phone, Slack and WhatsApp to everyone, and each button opens what can really be done', async () => {
+  const { reachRows } = await import('../accounts.ts')
+  const view = (name: string, state: 'on' | 'off' | 'unset' | 'trouble' | 'waiting', can?: 'connect' | 'link' | 'disconnect') => ({ name, title: name, state, failed: 0, ...(can && { can }) })
+  const ends = (list: ReturnType<typeof view>[] | undefined, phones = 0) => reachRows(list, phones).map(r => `${r.id} ${r.end}`)
+  assert.deepEqual(ends(undefined), ['phone phone', 'slack loading', 'whatsapp loading'])
+  assert.deepEqual(ends([view('slack', 'unset'), view('whatsapp', 'unset')]), ['phone phone', 'slack sheet', 'whatsapp guide'])
+  assert.deepEqual(ends([view('slack', 'unset', 'connect'), view('whatsapp', 'off', 'link')]), ['phone phone', 'slack connect', 'whatsapp link'])
+  assert.deepEqual(ends([view('slack', 'waiting', 'disconnect'), view('whatsapp', 'on')], 1), ['phone done', 'slack done', 'whatsapp done'])
+  assert.deepEqual(ends([view('slack', 'trouble'), view('whatsapp', 'trouble')]), ['phone phone', 'slack sheet', 'whatsapp sheet'])
+})
+
+test('setup says that WhatsApp may ban the number before anyone links it, and not once it works', async () => {
+  const { reachRows } = await import('../accounts.ts')
+  const note = (state: 'unset' | 'on') => reachRows([{ name: 'whatsapp', title: 'WhatsApp', state, failed: 0 }], 0).find(r => r.id === 'whatsapp')!.note
+  assert.match(note('unset'), /WhatsApp may ban/)
+  assert.doesNotMatch(note('on'), /ban/)
 })
 
 test('a connector that was never set up says so, and does not claim it is coming', async () => {
@@ -95,11 +101,6 @@ test('a setup step saves only what it changed, and nothing at all when nothing c
     assert.deepEqual(bodies, [{ kageName: 'sol' }])
   } finally { globalThis.fetch = real }
 })
-
-test('a first run account says what it gives, not what is missing', async () => {
-  const { ACCOUNTS } = await import('../accounts.ts')
-  assert.deepEqual(ACCOUNTS.map(a => a.note), ['Message it in Slack. It answers in the same thread.', 'Message it on WhatsApp. It answers in the same chat.']);
-});
 
 test('a value changed back during setup is saved again', async () => {
   const { savedChanges } = await import('../first-run.ts')
