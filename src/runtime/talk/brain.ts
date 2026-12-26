@@ -1,6 +1,7 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import { PassThrough } from 'node:stream'
+import { callTrouble } from '../../core/runner-health.ts'
 import { claudeBin } from '../claude-bin.ts'
 import { CLAUDE_MISSING } from '../claude-once.ts'
 import { field, parsed } from './json.ts'
@@ -16,7 +17,8 @@ const ARGS = ['-p', '--tools', '', '--strict-mcp-config', '--setting-sources', '
 
 function claude(o: Setup, model: string, on: { said: (text: string) => void; done: (trouble: string | undefined, usage: unknown) => void; gone: (why: string) => void }) {
   const p: ChildProcessWithoutNullStreams = spawn(claudeBin(o.env), [...ARGS, '--model', model, '--system-prompt', o.system], { cwd: o.cwd, env: o.env })
-  let why = 'Claude stopped. Say that again.', giveUp: ReturnType<typeof setTimeout> | undefined
+  let why = 'Claude stopped. Say that again.', giveUp: ReturnType<typeof setTimeout> | undefined, refusal: string | undefined
+  const troubleIn = (e: unknown) => callTrouble(refusal, !!o.env.CLAUDE_CODE_OAUTH_TOKEN) ?? `Claude could not answer: ${String(field(e, 'result') ?? field(e, 'subtype'))}`
   const over = () => { clearTimeout(giveUp); on.gone(why) }
   const watch = (ms = o.quietMs ?? QUIET_MS) => {
     clearTimeout(giveUp)
@@ -27,11 +29,13 @@ function claude(o: Setup, model: string, on: { said: (text: string) => void; don
   p.on('error', e => { if ('code' in e && e.code === 'ENOENT') why = CLAUDE_MISSING; over() })
   p.on('close', over)
   createInterface({ input: p.stdout }).on('line', l => {
-    const e = parsed(l), said = field(field(field(e, 'event'), 'delta'), 'text')
+    const e = parsed(l), said = field(field(field(e, 'event'), 'delta'), 'text'), refused = field(e, 'type') === 'assistant' && field(e, 'error')
+    if (typeof refused === 'string') refusal = refused
     if (field(e, 'type') === 'stream_event' && typeof said === 'string') { watch(); on.said(said) }
     if (field(e, 'type') !== 'result') return
     clearTimeout(giveUp)
-    on.done(field(e, 'is_error') ? `Claude could not answer: ${String(field(e, 'result') ?? field(e, 'subtype'))}` : undefined, field(e, 'usage'))
+    on.done(field(e, 'is_error') ? troubleIn(e) : undefined, field(e, 'usage'))
+    refusal = undefined
   })
   const send = (message: object) => { p.stdin.write(`${JSON.stringify(message)}\n`) }
   const control = (request: object) => send({ type: 'control_request', request_id: crypto.randomUUID(), request })
