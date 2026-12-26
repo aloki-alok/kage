@@ -3,7 +3,7 @@ import { readFile, rm } from 'node:fs/promises'
 import { createServer, type AddressInfo } from 'node:net'
 import { createInterface } from 'node:readline'
 import { promisify } from 'node:util'
-import { pcmIn, type VoicePick } from '../../core/talk.ts'
+import { breaths, pcmIn, type VoicePick } from '../../core/talk.ts'
 import { TALK_DEFAULTS } from '../../core/talk-options.ts'
 import type { NearVoice } from './near-voice.ts'
 
@@ -27,17 +27,21 @@ const isEnglish = (locale = 'en') => /^en([-_]|$)/.test(locale)
 function macVoice(room: string, near: Near, locale: string | undefined): Voice {
   let list: Promise<string> | undefined
   const listed = () => list ??= run('/usr/bin/say', ['-v', '?']).then(r => r.stdout, () => '')
-  near.warm(locale)
+  void near.warm(locale)
   async function* speak(text: string, signal: AbortSignal, { locale }: VoicePick) {
-    const spoken = await near.say(text, locale)
-    if (spoken) { yield spoken; return }
+    for (const part of breaths(text)) {
+      if (signal.aborted) return
+      yield await near.say(part, locale) ?? await builtIn(part, signal, locale)
+    }
+  }
+  async function builtIn(text: string, signal: AbortSignal, locale: string | undefined) {
     const named = isEnglish(locale) ? undefined : sayVoice(await listed(), locale)
     const file = `${room}/say-${crypto.randomUUID()}.wav`
     try {
       const saying = run('/usr/bin/say', [...named ? ['-v', named] : [], '--file-format=WAVE', '--data-format=LEI16@24000', '-o', file, '-f', '-'], { signal })
       saying.child.stdin?.end(text)
       await saying
-      yield pcmIn(await readFile(file))
+      return pcmIn(await readFile(file))
     } finally { await rm(file, { force: true }) }
   }
   return { speak, alive: () => true, close: near.close }

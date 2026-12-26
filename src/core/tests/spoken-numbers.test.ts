@@ -14,6 +14,11 @@ test('money is said whole, in its own currency', () => says({
   '$2.5M raised': 'two point five million dollars raised',
   '₹3 cr': 'three crore rupees',
   '$3.1415': 'three point one four one five dollars',
+  '$1,234.50, or ₹1,23,456.78': 'one thousand two hundred thirty-four dollars and fifty cents, or one lakh twenty-three thousand four hundred fifty-six rupees and seventy-eight paise',
+  '$5 million and ₹5 lakh.': 'five million dollars and five lakh rupees.',
+  '$5-$10': 'five dollars to ten dollars',
+  'US$20, then -$40': 'twenty US dollars, then minus forty dollars',
+  '($1,000)': '(one thousand dollars)',
 }))
 
 test('counts, decimals, versions and percentages', () => says({
@@ -33,9 +38,15 @@ test('times, dates and years', () => says({
 }))
 
 test('names with digits, issue numbers, codes and long numbers', () => says({
+  'call +91 98765 43210 or 98765-43210': 'call nine one nine eight seven six five four three two one zero or nine eight seven six five four three two one zero',
+  'a 24-hour watch on Q3': 'a twenty-four hour watch on Q three',
   'PR #1016': 'PR number one thousand sixteen',
   'GPT4 took 5s at 3pm': 'GPT four took five s at three pm',
   'code 0042': 'code zero zero four two',
   'call 9812345678': 'call nine eight one two three four five six seven eight',
   'No digits here, only words.': 'No digits here, only words.',
 }))
+
+test('a shape it does not know keeps its digits, so another voice reads the sentence', () => {
+  for (const odd of ['1/2 done', 'on 2026-12-26', 'commit a75a1b2d', 'call 555-1234', '10.0.0.1:80', '$12,50', '24/7', 'the 1990s', '5x5', '3:75', '1,2,3', '12:30:45', '10^6', '5 - 10', '₹10-15 lakh', '₹10-₹15 lakh', '$5-10', '$3MM']) assert.match(numbersAsWords(odd), /\d/, odd)
+})

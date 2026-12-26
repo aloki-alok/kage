@@ -7,7 +7,7 @@ import { checkHost, sayVoice, voiceFor, type Voice } from '../voice.ts'
 
 const pick = { host: 'box', folder: 'f', speaker: 'aiden' as const, language: 'English' }
 const remote: Voice = { async *speak() {}, alive: () => true, close: () => {} }
-const near = { warm: () => {}, say: async () => undefined, close: () => {} }
+const near = { warm: async () => {}, say: async () => undefined, close: () => {} }
 
 function setup(wake: () => Promise<Voice>) {
   const notes: string[] = [], quit = new AbortController()
@@ -22,7 +22,7 @@ test('a computer that cannot be reached does not stop the talk: the Mac speaks, 
 })
 
 test('the voice on this Mac speaks, and a computer that gave up leaves it running', async () => {
-  const asked: (string | undefined)[] = [], quit = new AbortController().signal, own = { warm: (l?: string) => { asked.push(`warm ${l}`) }, say: async (text: string, l?: string) => Buffer.from(`${text} ${l}`), close: () => { asked.push('close') } }
+  const asked: (string | undefined)[] = [], quit = new AbortController().signal, own = { warm: async (l?: string) => { asked.push(`warm ${l}`) }, say: async (text: string, l?: string) => Buffer.from(`${text} ${l}`), close: () => { asked.push('close') } }
   const mac = await voiceFor({ locale: 'hi_IN' }, { room: '/tmp', near: own, quit, note: () => {} })
   const heard: string[] = []
   for await (const c of mac.speak('namaste', quit, { locale: 'hi_IN' })) heard.push(c.toString())

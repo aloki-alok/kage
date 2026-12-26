@@ -2,7 +2,7 @@ import { test, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { nearVoice } from '../near-voice.ts'
 
-function setup(t: TestContext, { here = true, starts = true } = {}) {
+function setup(t: TestContext, { here = true, starts = true, home = 'en' } = {}) {
   t.mock.method(console, 'error', () => {})
   const s = { here, starts, awake: false, loads: 0, fetches: 0, closed: 0, asked: [] as string[], fails: undefined as undefined | (() => void), arrive: () => {}, refuse: () => {} }
   const near = nearVoice('/none', {
@@ -14,6 +14,7 @@ function setup(t: TestContext, { here = true, starts = true } = {}) {
       close: () => { s.awake = false; s.closed++ },
     },
     retryMs: 30,
+    home: async () => home || undefined,
   })
   const speaks = async (text = 'hi', locale?: string) => await near.say(text, locale) !== undefined
   return { near, s, speaks }
@@ -27,6 +28,26 @@ test('it speaks the language of the talk, and leaves one it does not know to the
   assert.equal(await speaks('namaste', 'hi_IN'), true)
   assert.equal(await speaks('hello'), true)
   assert.deepEqual([s.asked, s.loads], [['hi namaste', 'en hello'], 1])
+})
+
+test('with no language set it speaks the language of this Mac, and unknown ones and other scripts go to the built-in voice', async t => {
+  const german = setup(t, { home: 'de' }), chinese = setup(t, { home: 'zh' }), unknown = setup(t, { home: '' }), english = setup(t)
+  assert.equal(await german.speaks('Guten Tag'), true)
+  assert.deepEqual(german.s.asked, ['de Guten Tag'])
+  assert.equal(await german.speaks('Das kostet 500 Euro'), false)
+  for (const { near, s, speaks } of [chinese, unknown]) {
+    await near.warm()
+    assert.equal(await speaks('你好'), false)
+    assert.equal(s.loads, 0)
+  }
+  assert.equal(await english.speaks('Say 你好 to them'), false)
+  assert.equal(await english.speaks('Café is fine'), true)
+})
+
+test('it loads while the talk opens', async t => {
+  const { near, s } = setup(t)
+  await near.warm('en_IN')
+  assert.equal(s.loads, 1)
 })
 
 test('it gets numbers as words, and a language with no words for them leaves digits to the built-in voice', async t => {

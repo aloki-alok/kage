@@ -105,7 +105,7 @@ export function VoiceGroup({ view, change }: Props) {
         <Switch label="Talk out loud" checked={talk.on} onChange={on => set({ talkOn: on }, { on })} />
       </FormRow>}
       {talk.on && <>
-        <FormRow label="Voice" info={`Mac is Supertonic, a small voice model that runs on ${there('this Mac')}. All the others are Qwen3-TTS, a free voice model by Alibaba's Qwen team. They are made on your voice computer, so what Kage says is not sent to a voice company.`} description={!talk.host && 'Others need a voice computer'} flush below={<VoiceChoice talk={talk} change={set} />} />
+        <FormRow label="Voice" info={`Mac is Supertonic, a small voice model that runs on ${there('this Mac')}, with Apple's voice as the backup. All the others are Qwen3-TTS, a free voice model by Alibaba's Qwen team. They are made on your voice computer, so what Kage says is not sent to a voice company.`} description={!talk.host && 'Others need a voice computer'} flush below={<VoiceChoice talk={talk} change={set} />} />
         {!throughDoor && <VoiceComputer view={view} change={change} />}
         <OnlyMeRow />
         <FormRow label="Speaking speed"><PaceChoice /></FormRow>

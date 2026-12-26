@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { AppCard, ChatEntry } from '../app-contract.ts'
-import { withoutSilence, cutNote, finished, greeting, newsPrompt, onlyHum, pcmIn, persona, spokenParts, sessionNews, talkSessions, talkVoice, timeLine, wav, type Spoken } from '../talk.ts'
+import { breaths, withoutSilence, cutNote, finished, greeting, newsPrompt, onlyHum, pcmIn, persona, spokenParts, sessionNews, talkSessions, talkVoice, timeLine, wav, type Spoken } from '../talk.ts'
 
 async function partsOf(...deltas: string[]) {
   const got: Spoken[] = []
@@ -163,4 +163,10 @@ test('the silence around a sentence goes, a short breath stays, and a clip with 
   assert.equal(withoutSilence(clip(500, 1000, 700), 1000).length, 50 + 1000 - 1 + 200)
   assert.equal(withoutSilence(clip(10, 1000, 20), 1000).length, 1030)
   assert.equal(withoutSilence(clip(500, 0, 500), 1000).length, 0)
+})
+
+test('a very long sentence is said in parts, cut after a comma or between words, and loses no word', () => {
+  assert.deepEqual(breaths('Short one.'), ['Short one.'])
+  assert.deepEqual(breaths('one two, three four five', 14), ['one two,', 'three four', 'five'])
+  assert.deepEqual(breaths('x'.repeat(30), 14), ['x'.repeat(30)])
 })
