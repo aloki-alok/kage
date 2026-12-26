@@ -401,7 +401,8 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | `talk/voice.ts` | Text to speech: the Mac's own voice, or the others from `voice.py` on a computer reached over ssh. |
 | `talk/voices.ts` | Which voices are awake: one on this Mac and at most one computer. The Mac speaks while a newly picked computer wakes. |
 | `talk/known-voices.ts` | The voices Kage knows, in one private file: teach, forget, turn the check on, and say whose voice a clip is. |
-| `talk/voice-model.ts` | Fetches the voice model once, checks it, and runs it in its own process, so a fault in it cannot stop Kage. |
+| `talk/child-model.ts` | Runs a model in its own process, so a fault in it cannot stop Kage: starts it when it is needed, and stops one that hangs. |
+| `talk/voice-model.ts` | Fetches the model that tells voices apart once, checks it, and runs it. |
 | `talk/voice-print.ts` | That process: turns a clip of speech into the numbers that describe the voice. |
 | `talk/json.ts` | Reads one field from a line of JSON that may not be JSON. |
 | `self-update.ts` | The fast-forward behind `kage update` that the hub runs for an owner thread: fetch origin, refuse local changes or commits, merge `--ff-only` origin's `main` or the `stable` tag, and answer with what moved. The caller names no ref. `src/cli/update.ts` asks for it from a session. |
