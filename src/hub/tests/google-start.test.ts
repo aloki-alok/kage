@@ -37,7 +37,7 @@ test('when Google takes the access back, the owner is told once, and again only 
   writeFileSync(join(dir, 'secrets.json'), JSON.stringify({ google: { access: 'old', refresh: 'r1' } }), { mode: 0o600 })
   writeFileSync(join(dir, 'oauth-apps.json'), JSON.stringify({ google: { clientId: 'gid' } }), { mode: 0o600 })
   let status = 400
-  mock.method(globalThis, 'fetch', async () => new Response(JSON.stringify(status === 400 ? { error: 'invalid_grant' } : {}), { status }))
+  mock.method(globalThis, 'fetch', async () => new Response(JSON.stringify(status === 400 ? { error: 'invalid_grant' } : status === 200 ? { access_token: 'a' } : {}), { status }))
   t.after(() => { mock.restoreAll(); rmSync(dir, { recursive: true, force: true }) })
   const { g, said } = setup({}, join(dir, 'env')), read = (why = /Sign in to Google again/) => assert.rejects(g.api!.unread(0), why)
   await read()
@@ -51,4 +51,11 @@ test('when Google takes the access back, the owner is told once, and again only 
   status = 503
   await read(/Google answered 503/)
   assert.equal(said.length, 2)
+  status = 200
+  assert.deepEqual(await g.api!.unread(0), [])
+  assert.equal(said.length, 2)
+  const older = setup({ 'google-trouble': 'Sign in to Google again.' }, join(dir, 'env'))
+  status = 400
+  await assert.rejects(older.g.api!.unread(0))
+  assert.equal(older.said.length, 1)
 })

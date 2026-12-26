@@ -8,6 +8,7 @@ import type { Saved } from '../runtime/store.ts'
 import { gmailWatch, WATCH_SYSTEM } from './gmail-watch.ts'
 
 const TROUBLE = 'google-trouble'
+const TOLD = 'google-trouble-told'
 const WATCH_TROUBLE = 'gmail-watch-trouble'
 const EVERY_MS = 10 * 60_000
 const MODEL_TIMEOUT_MS = 60_000
@@ -17,9 +18,10 @@ export function startGoogle(o: { envFile: string; dir: string; config: Config; c
   const setAt = (key: string) => (next: string | undefined) => { if (next !== reasonAt(key)) o.saved.save(key, next ?? null) }
   const setReason = setAt(TROUBLE), setWatchReason = setAt(WATCH_TROUBLE)
   const signedOut = (why: string | undefined) => {
-    const news = why && !reasonAt(TROUBLE)
+    const told = o.saved.load(TOLD) === true
     setReason(why)
-    if (news) o.say(ownerLines.googleSignedOut(why)).catch((e: Error) => log('google notice not sent:', e.message))
+    if (told !== !!why) o.saved.save(TOLD, why ? true : null)
+    if (why && !told) o.say(ownerLines.googleSignedOut(why)).catch((e: Error) => log('google notice not sent:', e.message))
   }
   const api = googleApi({ envFile: o.envFile, trouble: signedOut })
   const watch = gmailWatch({
@@ -29,7 +31,7 @@ export function startGoogle(o: { envFile: string; dir: string; config: Config; c
   return {
     api: o.connected ? api : undefined,
     trouble: () => { const why = reasonAt(TROUBLE) ?? reasonAt(WATCH_TROUBLE); return why ? { google: why } : {} },
-    clearTrouble: () => setReason(undefined),
+    clearTrouble: () => signedOut(undefined),
     job: { name: 'gmail watch', every: EVERY_MS, run: (now: number) => watch.tick(now) },
   }
 }
