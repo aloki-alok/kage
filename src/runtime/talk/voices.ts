@@ -26,7 +26,7 @@ async function* neverQuiet(voice: Voice, { text, signal, pick }: { text: string;
 }
 
 export function voices(wakeOne: WakeOne, { answerMs = ANSWER_MS, quietMs = QUIET_MS } = {}) {
-  let mac: Awake | undefined, far: Awake | undefined, failed = ''
+  let mac: Awake | undefined, far: Awake | undefined, late = ''
   const onMac = new WeakSet<AbortSignal>()
   const shut = (voice?: Awake) => { if (voice?.ready) voice.ready.close(); else voice?.is.then(v => v.close(), unheard) }
   const at = (pick: VoicePick) => pick.host ? far : mac
@@ -37,7 +37,7 @@ export function voices(wakeOne: WakeOne, { answerMs = ANSWER_MS, quietMs = QUIET
     shut(had)
     const made: Awake = { name, is: wakeOne(pick, note) }
     if (pick.host) far = made; else mac = made
-    made.is.then(v => { made.ready = v; if (pick.host) failed = v.alive() ? '' : name }, () => { if (far === made) far = undefined; if (mac === made) mac = undefined })
+    made.is.then(v => { made.ready = v; if (pick.host) late = v.alive() ? '' : name }, () => { if (far === made) far = undefined; if (mac === made) mac = undefined })
     return made.is
   }
 
@@ -46,8 +46,12 @@ export function voices(wakeOne: WakeOne, { answerMs = ANSWER_MS, quietMs = QUIET
   async function forCall(pick: VoicePick, note: Note): Promise<void> {
     const waking = wake(pick, note), name = nameOf(pick)
     if (!pick.host) { await waking; return }
-    const inTime = failed !== name && await Promise.race([waking.then(() => true), sleep(answerMs, false, { ref: false })])
-    if (!inTime) { note(`${pick.host} is not ready yet, so the Mac voice starts`); await wake(here(pick)) }
+    const inTime = late !== name && await Promise.race([waking.then(() => true), sleep(answerMs, false, { ref: false })])
+    if (!inTime) {
+      late = name
+      note(`${pick.host} is not ready yet, so the Mac voice starts`)
+      await wake(here(pick))
+    }
   }
 
   async function* speak(text: string, reply: AbortSignal, pick: VoicePick, spokenBy: (voice: string) => void = unheard) {

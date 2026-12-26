@@ -167,3 +167,11 @@ test('when the computer dies inside a sentence, the Mac says that sentence whole
   s.hosts()[0]!.dies = true
   assert.equal(await s.hear(far), 'boxmac')
 })
+
+test('hanging up and calling again does not wait a second time for a computer that is still not ready', async () => {
+  const s = setup(150)
+  await s.startsCall()
+  const again = s.all.forCall(far, () => {})
+  assert.equal(await Promise.race([again.then(() => 'started'), sleep(60, 'waiting')]), 'started')
+  assert.equal(s.hosts().length, 1)
+})
