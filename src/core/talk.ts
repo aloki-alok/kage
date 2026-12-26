@@ -93,8 +93,9 @@ export function withoutSilence(samples: Float32Array, rate: number): Float32Arra
 const LONGEST_BREATH = 220
 export function breaths(text: string, most = LONGEST_BREATH): string[] {
   if (text.length <= most) return [text]
-  const comma = text.lastIndexOf(', ', most), end = comma > most / 3 ? comma + 1 : text.lastIndexOf(' ', most)
-  return end > 0 ? [text.slice(0, end), ...breaths(text.slice(end + 1), most)] : [text]
+  const gaps = [...text.slice(0, most + 1).matchAll(/(?<=(?:^|\s)[^\s\d]*\p{L}[^\s\d]*)\s/gu)].map(m => m.index)
+  const end = gaps.findLast(at => text[at - 1] === ',' && at > most / 3) ?? gaps.at(-1)
+  return end ? [text.slice(0, end), ...breaths(text.slice(end + 1), most)] : [text]
 }
 
 export function pcmIn(file: Buffer): Buffer {

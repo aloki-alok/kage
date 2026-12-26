@@ -4,7 +4,8 @@ const SCALES: [number, string][] = [[1e12, 'trillion'], [1e9, 'billion'], [1e6, 
 const INDIAN: [number, string][] = [[1e7, 'crore'], [1e5, 'lakh'], [1e3, 'thousand'], [100, 'hundred']]
 const ORDINALS: Record<string, string> = { one: 'first', two: 'second', three: 'third', five: 'fifth', eight: 'eighth', nine: 'ninth', twelve: 'twelfth' }
 const MONEY: Record<string, [string, string, string, string]> = { '$': ['dollar', 'dollars', 'cent', 'cents'], '€': ['euro', 'euros', 'cent', 'cents'], '£': ['pound', 'pounds', 'penny', 'pence'], '₹': ['rupee', 'rupees', 'paisa', 'paise'] }
-const SHORT: Record<string, string> = { k: 'thousand', m: 'million', b: 'billion', bn: 'billion', l: 'lakh', cr: 'crore', thousand: 'thousand', million: 'million', billion: 'billion', trillion: 'trillion', lakh: 'lakh', crore: 'crore' }
+const SHORT: Record<string, string> = { k: 'thousand', grand: 'thousand', m: 'million', mn: 'million', b: 'billion', bn: 'billion', l: 'lakh', cr: 'crore', ...Object.fromEntries(['hundred', 'thousand', 'million', 'billion', 'trillion', 'lakh', 'crore'].flatMap(w => [[w, w], [`${w}s`, w]])) }
+const SCALE = Object.keys(SHORT).join('|')
 const LONGEST_NUMBER = 9
 const COUNT = String.raw`(?:\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})*,\d{3}|\d+)`
 const AMOUNT = String.raw`${COUNT}(?:\.\d+)?`
@@ -57,7 +58,7 @@ function ordinal(text: string): string {
 
 type Shape = [RegExp, (...parts: string[]) => string | undefined]
 const SINGLE: Shape[] = [
-  [shape(String.raw`(US|A|C|HK|S)?([$€£₹])(${AMOUNT})(?:_?(k|m|bn|b|l|cr|thousand|million|billion|trillion|lakh|crore))?`), (land, sign, amount, short) => money(land ?? '', sign!, amount!, short)],
+  [shape(String.raw`(US|A|C|HK|S)?([$€£₹])(${AMOUNT})(?:_?(${SCALE}))?`), (land, sign, amount, short) => money(land ?? '', sign!, amount!, short)],
   [shape(String.raw`([01]?\d|2[0-3]):([0-5]\d)(am|pm)?`), (hour, minute, half) => clock(hour!, minute!) + (half ? ` ${half}` : '')],
   [shape(String.raw`(${COUNT})(?:st|nd|rd|th)`), n => ordinal(n!)],
   [shape(String.raw`(${AMOUNT})%`), n => `${decimal(n!)} percent`],
@@ -87,9 +88,9 @@ function firstShape(shapes: Shape[], text: string): string | undefined {
 }
 const single = (text: string) => firstShape(SINGLE, text)
 
-const SCALE_WORD = new RegExp(String.raw`([$€£₹]${AMOUNT}) (thousand|million|billion|trillion|lakh|crore|cr)\b`, 'giu')
+const SCALE_WORD = new RegExp(String.raw`([$€£₹]${AMOUNT}) (${SCALE})\b`, 'giu')
 const PHONE = /(?<![\p{L}\d.,/$€£₹-])\+?\d[\d ()-]{8,}\d(?![\p{L}\d/%]|[.,-]\d)/gu
-const isPhone = (text: string) => { const n = text.replace(/\D/g, '').length; return n >= 10 && n <= 13 && !/^\d{4}-\d\d-\d\d/.test(text) && text.split(/[ -]+/).every(p => p.replace(/\D/g, '').length > 1) }
+const isPhone = (text: string) => { const n = text.replace(/\D/g, '').length; return n >= 10 && n <= 13 && /^\+|[-(]|^\d+$|^\d{5} \d{5}$/.test(text) && !/^\d{4}-\d\d-\d\d/.test(text) && text.split(/[ -]+/).every(p => p.replace(/\D/g, '').length > 1) }
 
 export function numbersAsWords(text: string): string {
   if (SUM.test(text)) return text

@@ -168,5 +168,7 @@ test('the silence around a sentence goes, a short breath stays, and a clip with 
 test('a very long sentence is said in parts, cut after a comma or between words, and loses no word', () => {
   assert.deepEqual(breaths('Short one.'), ['Short one.'])
   assert.deepEqual(breaths('one two, three four five', 14), ['one two,', 'three four', 'five'])
+  assert.deepEqual(breaths('it now costs 5 lakh in all', 15), ['it now costs', '5 lakh in all'])
+  assert.deepEqual(breaths('call me on 98765 43210 today', 19), ['call me on', '98765 43210 today'])
   assert.deepEqual(breaths('x'.repeat(30), 14), ['x'.repeat(30)])
 })
