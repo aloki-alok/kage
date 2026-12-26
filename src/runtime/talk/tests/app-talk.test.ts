@@ -33,7 +33,7 @@ async function setup(t: TestContext, { newsMs, lostMs, room = mkdtempSync(join(t
   await new Promise<void>(r => { server.listen(0, '127.0.0.1', r) })
   t.after(() => { talk.close(); server.closeAllConnections(); server.close() })
   const step = async (path: string, body?: Buffer<ArrayBuffer>) => (await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/${path}`, { method: 'POST', ...body && { body } })).text()
-  return { log, step, room }
+  return { log, step, room, talk }
 }
 const clip = Buffer.alloc(4)
 const logged = (room: string) => { const dir = join(room, 'log'); return readdirSync(dir).sort().flatMap(f => readFileSync(join(dir, f), 'utf8').trim().split('\n').map(l => JSON.parse(l) as Record<string, unknown>)) }
@@ -47,6 +47,18 @@ test('a second window takes the talk over, and the first can neither speak in it
   assert.match(await step('news?talk=first'), /"gone"/)
   await step('end?talk=first')
   assert.match(await step('turn?talk=second', clip), /This is b\./)
+})
+
+test('a talk counts as going on from the moment it opens until it ends, so an update never cuts it', async t => {
+  const { step, talk } = await setup(t)
+  assert.equal(talk.talking(), false)
+  const starting = step('start?key=a&talk=first')
+  await new Promise(r => setTimeout(r, 10))
+  assert.equal(talk.talking(), true)
+  await starting
+  assert.equal(talk.talking(), true)
+  await step('end?talk=first')
+  assert.equal(talk.talking(), false)
 })
 
 test('two starts at once open their parts one after the other, and only the last one lives', async t => {

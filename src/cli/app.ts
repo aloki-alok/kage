@@ -197,7 +197,7 @@ async function bridge() {
   async function answer(ask: Ask): Promise<Told> {
     if (ask === 'mint' && serving) return mint(serving.port)
     if (ask === 'stop') setTimeout(quit, 50)
-    return { code: options.code, port: serving?.port }
+    return { code: options.code, port: serving?.port, talking: serving?.app.talking() }
   }
   let control = await holdControl(DIR, TOKEN, answer)
   if (!control) return console.error('kage app: another bridge holds app.sock')
