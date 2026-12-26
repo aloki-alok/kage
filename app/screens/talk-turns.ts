@@ -1,14 +1,14 @@
 import type { TalkAct, TalkEvent } from '../../src/core/app-contract.ts';
 import type { TalkPhase } from '../design/TalkBar.tsx';
 import type { Sound } from '../host/sound.ts';
-import { joined, listener } from '../host/turns.ts';
+import { joined, listener, oneClip, type Clip } from '../host/turns.ts';
 import { cue } from '../host/cues.ts';
 import { markTalk, talkStep } from '../hub-client/talk.ts';
 import type { TalkScreen } from './talk-session.ts';
 
 type Turn = { stop: AbortController; begun?: boolean; failed?: boolean; soundAt?: number; told?: boolean };
 type Room = { id: string; sound: Sound; screen: TalkScreen; end: (why?: string) => void; act: (act: TalkAct) => void };
-type State = { open: Set<Turn>; answering?: Turn; newest?: Turn; thinking: boolean; reading: boolean; cut: string; leaving: boolean; staying?: { note: string; until: number } | undefined };
+type State = { open: Set<Turn>; answering?: Turn; newest?: Turn; thinking: boolean; reading: boolean; cut: string; leaving: boolean; live: boolean; greeted: boolean; clips: Clip[]; staying?: { note: string; until: number } | undefined };
 
 const RETRY_MS = 3_000;
 const NOTE_STAYS_MS = 6_000;
@@ -97,26 +97,37 @@ function greet(o: Room, s: State, key: string, speaking: () => boolean): Promise
       if ('say' in e) { screen.change({ phase: 'thinking' }); done(undefined); }
       onEvent(o, s, turn, e, speaking());
       if ('end' in e) done(undefined);
-    }).catch((e: unknown) => done(whyOf(e))).finally(() => s.open.delete(turn));
+    }).catch((e: unknown) => done(whyOf(e))).finally(() => { s.open.delete(turn); s.greeted = true; });
   });
 }
 
-export function talkTurns(o: Room) {
-  const { id, sound: { voice }, screen } = o;
-  const connected = Promise.withResolvers<boolean>();
-  const s: State = { open: new Set(), thinking: true, reading: false, cut: '', leaving: false };
-  const ears = listener({
+function openEars(voice: Sound['voice'], s: State, send: () => void) {
+  let clipIsEarly = false;
+  return listener({
     onStart() {
+      clipIsEarly = !s.live;
       const now = voice.sentence(), aloud = now?.of === s.answering ? now : undefined;
       s.cut = voice.busy() ? String(aloud?.n ?? 'early') : s.thinking ? 'early' : '';
       void voice.pause();
     },
     onEnd(frames, spoken) {
-      const cut = s.cut;
-      s.reading = true;
-      void connected.promise.then(ok => { if (ok) return take('turn', { cut, spoken }, joined(frames)); });
+      s.clips.push({ pcm: joined(frames), spoken });
+      if (clipIsEarly) return void voice.resume();
+      send();
     },
   });
+}
+
+export function talkTurns(o: Room) {
+  const { id, sound: { voice }, screen } = o;
+  const s: State = { open: new Set(), thinking: true, reading: false, cut: '', leaving: false, live: false, greeted: false, clips: [] };
+  const ears = openEars(voice, s, () => sendClips(s.cut));
+
+  function sendClips(cut: string) {
+    const { pcm, spoken } = oneClip(s.clips.splice(0));
+    s.reading = true;
+    void take('turn', { cut, spoken }, pcm);
+  }
 
   async function take(step: 'turn' | 'news', params: Record<string, string>, clip?: Int16Array<ArrayBuffer>): Promise<boolean> {
     const turn: Turn = { stop: new AbortController() };
@@ -136,14 +147,15 @@ export function talkTurns(o: Room) {
   return {
     hear: (frame: Int16Array, like?: number) => ears.push(frame, voice.busy(), like),
     reset: ears.reset,
-    stop() { connected.resolve(false); for (const t of s.open) t.stop.abort(); },
+    stop() { for (const t of s.open) t.stop.abort(); },
     settle(now = Date.now()) {
       tellSound(o, s.answering, ears.speaking() || s.reading, now);
       clearNote(o, s, now);
+      if (s.live && s.greeted && s.clips.length && !voice.busy() && !ears.speaking()) sendClips('');
       if (s.leaving && !s.thinking && !s.reading && !voice.busy() && !ears.speaking()) o.act('hangup');
     },
     phase: () => phaseNow(o, s, ears.speaking()),
-    start: (key: string) => greet(o, s, key, ears.speaking).then(trouble => { connected.resolve(trouble === undefined); return trouble; }),
+    start: (key: string) => greet(o, s, key, ears.speaking).then(trouble => { s.live = trouble === undefined; return trouble; }),
     async watchNews() {
       let trouble: string | undefined;
       while (!screen.over()) {

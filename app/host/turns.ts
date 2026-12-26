@@ -23,6 +23,13 @@ export function joined(frames: readonly Int16Array[]): Int16Array<ArrayBuffer> {
   return all;
 }
 
+export type Clip = { pcm: Int16Array<ArrayBuffer>; spoken: string };
+
+export function oneClip(clips: readonly Clip[]): Clip {
+  const last = clips.at(-1)!, ahead = joined(clips.slice(0, -1).map(c => c.pcm)).length;
+  return { pcm: joined(clips.map(c => c.pcm)), spoken: `${clips[0]!.spoken.split('-')[0]}-${ahead + Number(last.spoken.split('-')[1])}` };
+}
+
 export function listener({ onStart, onEnd }: { onStart: () => void; onEnd: (frames: Int16Array[], spoken: string) => void }) {
   let floor = 0.004, loud = 0, voiced = 0, quiet = 0, before = 0, lead: Int16Array[] = [], clip: Int16Array[] | undefined, levels: number[] = [];
   const reset = () => { loud = 0; voiced = 0; quiet = 0; lead = []; clip = undefined; levels = []; };
