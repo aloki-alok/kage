@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { checkHost, sayVoice, voiceFor, type Voice } from '../voice.ts'
@@ -26,17 +26,16 @@ test('a computer that answers is the voice', async () => {
 })
 
 test('a computer says it answered before its voice has loaded', async () => {
-  const bin = mkdtempSync(join(tmpdir(), 'kage-ssh-')), path = process.env.PATH, quit = new AbortController(), order: string[] = []
+  const bin = mkdtempSync(join(tmpdir(), 'kage-ssh-')), path = process.env.PATH, quit = new AbortController(), told = join(bin, 'answered')
   writeFileSync(join(bin, 'scp'), '#!/bin/sh\nexit 0\n', { mode: 0o755 })
-  writeFileSync(join(bin, 'ssh'), '#!/bin/sh\nsleep 0.2\necho VOICE READY\nexec cat\n', { mode: 0o755 })
+  writeFileSync(join(bin, 'ssh'), '#!/bin/sh\nfor i in 1 2 3 4 5 6 7 8 9 10; do [ -f "${0%/*}/answered" ] && echo VOICE READY && exec cat; sleep 0.1; done\n', { mode: 0o755 })
   process.env.PATH = `${bin}:${path}`
   try {
-    const voice = await voiceFor(pick, { room: bin, quit: quit.signal, note: () => {}, answered: () => { order.push('answered') } })
-    order.push('ready')
+    const voice = await voiceFor(pick, { room: bin, quit: quit.signal, note: () => {}, answered: () => { writeFileSync(told, '') } })
+    assert.ok(existsSync(told))
     assert.equal(voice.alive(), true)
     voice.close()
-  } finally { process.env.PATH = path; rmSync(bin, { recursive: true, force: true }) }
-  assert.deepEqual(order, ['answered', 'ready'])
+  } finally { quit.abort(); process.env.PATH = path; rmSync(bin, { recursive: true, force: true }) }
 })
 
 test('closing while the computer wakes starts no voice', async () => {
