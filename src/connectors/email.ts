@@ -13,6 +13,7 @@ import { claudeOnce, emptyRoom } from '../runtime/claude-once.ts'
 import { DEFAULT_MODEL } from '../core/config.ts'
 import { attachmentLine, composeReply, earlierLines, emailBody, emailReplyLine, emailTaskLine, emailVerdict, mailName, mailWords, mailTask, replyTargets, signatureUnread, type InboundMail, type MailConfig } from '../core/email.ts'
 import { taskAsOther } from '../core/gate.ts'
+import { mailOutage } from './email-outage.ts'
 import { ownerLines } from '../core/messages.ts'
 
 export type Mail = { on?: boolean; address?: string | null; queue?: string | null; ownerEmail?: string | null; region?: string | null; teammateEmails?: string[]; accessKeyId?: string | null; secretAccessKey?: string | null }
@@ -161,17 +162,19 @@ async function handle(box: Mailbox, n: Notice) {
 }
 
 async function poll(box: Mailbox) {
-  const queue = box.o.mail.queue
+  const queue = box.o.mail.queue, outage = mailOutage(box.o)
   let failing = false
   for (;;) {
     try {
       const res = await box.sqs.send(new ReceiveMessageCommand({ QueueUrl: queue, WaitTimeSeconds: 20, MessageSystemAttributeNames: ['ApproximateReceiveCount'], MaxNumberOfMessages: 5 }))
+      outage.works()
       for (const m of res.Messages ?? []) await settle(box, m)
       if (failing) log('mail poll works again')
       failing = false
     } catch (e) {
       if (!failing) log('mail poll failed', e)
       failing = true
+      outage.failed(e)
       await new Promise(r => setTimeout(r, 30_000))
     }
   }

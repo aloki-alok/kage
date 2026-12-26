@@ -12,6 +12,9 @@ const lines = {
   emailHeld: (to: string[], reason: string, body: string) => `Held an email reply to ${to.join(', ')} (${reason}). Send it yourself if it is fine:\n${body}`,
   emailReplyFailed: (place: string, e: unknown) => `Email reply failed for ${place}: ${e}`,
   emailGivenUp: (tries: number, e: unknown, mail?: string) => `I could not read a mail after ${tries} tries (${cut(e)}), so I did nothing with it${mail ? `: ${mail}` : ''}. Ask for it again if you expected one.`,
+  emailRefused: (why: string) => `The mailbox has refused me for 10 minutes (${why}), so I read no new mail. Check Kage's AWS access for email. I keep trying, and I tell you when it works.`,
+  emailWorks: () => 'I can read mail again.',
+  googleSignedOut: (why: string) => `I cannot read your Google mail or calendar. ${why}`,
   emailUntagged: (mail: string, name: string) => `A mail came to me alone: ${mail}. It was written without @${name} in its new text, so I did nothing and the sender does not know. To have me act, it needs @${name} in the text.`,
   whatsappHeld: (to: string, reason: string, text: string) => `Held a WhatsApp message to ${to} (${reason}). Send it yourself if it is fine:\n${text}`,
   githubOverCap: (perHour: number, latest: string) => `GitHub sent more than ${perHour} events this hour, so I am skipping them until the hour is up. Latest: ${latest}.`,
@@ -113,7 +116,7 @@ type NoticeId = keyof typeof lines | keyof typeof BUILT_ELSEWHERE
 
 const KINDS: Record<NoticeId, NoticeKind> = {
   ...BUILT_ELSEWHERE,
-  holdsLifted: 'result', emailHeld: 'notice', emailReplyFailed: 'incident', emailGivenUp: 'incident', emailUntagged: 'notice', whatsappHeld: 'notice',
+  holdsLifted: 'result', emailHeld: 'notice', emailReplyFailed: 'incident', emailGivenUp: 'incident', emailUntagged: 'notice', emailRefused: 'setup', emailWorks: 'update', googleSignedOut: 'setup', whatsappHeld: 'notice',
   githubOverCap: 'notice', githubCommentFailed: 'incident', githubNoThread: 'incident', githubNeedsPerson: 'notice', githubSweepNeedsPerson: 'notice',
   githubMergeRefused: 'incident', githubBadPolicy: 'setup', githubStillFailing: 'incident', githubFixSpent: 'notice', githubFailed: 'incident',
   meetingOverCap: 'notice', meetingNoThread: 'incident', meetingFailed: 'incident',

@@ -29,23 +29,24 @@ const dnsAnswers = (o: { failsFirst?: number } = {}) => {
   })
 }
 
-function mailbox(o: { messages?: string[]; received?: number; s3Fails?: number; threads?: Record<string, unknown>; owner?: string } = {}) {
+function mailbox(o: { messages?: string[]; received?: number; s3Fails?: number; threads?: Record<string, unknown>; owner?: string; refuses?: () => boolean } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'kage-mail-'))
   dirs.push(dir)
   const fetched: string[] = [], deleted: string[] = [], taken: string[] = [], sent: string[] = [], delivered: Task[] = [], told: string[] = []
   const waiting = [...(o.messages ?? [])]
-  let s3Fails = o.s3Fails ?? 0
+  let s3Fails = o.s3Fails ?? 0, answered = 0
   mock.method(SQSClient.prototype, 'send', async (cmd: { constructor: { name: string }; input: { ReceiptHandle?: string; MessageSystemAttributeNames?: string[] } }) => {
     if (cmd.constructor.name === 'DeleteMessageCommand') { deleted.push(cmd.input.ReceiptHandle!); return {} }
+    if (o.refuses) { if (o.refuses()) throw Object.assign(new Error('not authorized'), { name: 'AccessDenied', $metadata: { httpStatusCode: 403 } }); return answered++ ? parked : { Messages: [] } }
     const next = waiting.shift()
     return next === undefined ? parked : { Messages: [{ Body: next, ReceiptHandle: `r${deleted.length + 1}`, ...cmd.input.MessageSystemAttributeNames?.includes('ApproximateReceiveCount') && { Attributes: { ApproximateReceiveCount: String(o.received ?? 1) } } }] }
   })
   mock.method(S3Client.prototype, 'send', async (cmd: { input: { Key: string } }) => { if (s3Fails-- > 0) throw new Error('S3 timed out'); fetched.push(cmd.input.Key); return { Body: { transformToByteArray: async () => Buffer.from(cmd.input.Key) } } })
   mock.method(SESv2Client.prototype, 'send', async (cmd: { input: { Content: { Raw: { Data: Uint8Array } } } }) => { sent.push(Buffer.from(cmd.input.Content.Raw.Data).toString('utf8')); return {} })
-  const seen = new Set<string>()
+  const seen = new Set<string>(), kept = new Map<string, unknown>([['mail-threads', o.threads]])
   const email = connectEmail({
     mail: { queue: 'https://sqs.test.invalid/q', address: SELF, ownerEmail: o.owner ?? OWNER, accessKeyId: 'test', secretAccessKey: 'test' },
-    saved: { load: (k: string) => k === 'mail-threads' ? o.threads : undefined, save: () => {} } as never,
+    saved: { load: (k: string) => kept.get(k) ?? undefined, save: (k: string, v: unknown) => void kept.set(k, v) } as never,
     name: 'kage', nameOf: async id => id, dir, notify: text => { told.push(text) },
     deliver: (_c, task) => { delivered.push(task); return 'sent' }, failed: () => {},
     inbox: { has: (s: string) => seen.has(s), take: (s: string) => { taken.push(s); seen.add(s); return true }, handled: () => {} } as never,
@@ -246,4 +247,17 @@ test('a notice names a mail thread by its subject and sender, and a thread Kage 
   await waited()
   assert.equal(m.email.threadWords(m.delivered[0]!.meta.thread_ts), 'the email "The report" from owner@example.com')
   assert.equal(m.email.threadWords('email:other'), 'an email thread')
+})
+
+test('a mailbox that refuses Kage for 10 minutes reaches the owner, and so does the return', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let refusing = true
+  const { told } = mailbox({ refuses: () => refusing })
+  for (let i = 0; i < 20; i++) { await settle(); t.mock.timers.tick(30_000) }
+  await settle()
+  assert.equal(told.length, 1)
+  refusing = false
+  t.mock.timers.tick(30_000)
+  await settle()
+  assert.equal(told.length, 2)
 })
