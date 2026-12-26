@@ -6,6 +6,8 @@ import { createServer, type AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { appTree } from '../../../tests/app-tree.ts'
+import { holdControl, type Ask } from '../../runtime/app-control.ts'
+import { appToken } from '../../runtime/owner-key.ts'
 
 const APP = join(appTree(), 'src', 'cli', 'app.ts')
 
@@ -63,4 +65,17 @@ test('kage app url starts the hub when a dead hub left its socket file behind', 
   const r = await urlWithStoppedHub(t, 'stale socket file')
   assert.match(r.calls, SERVICE_START)
   assert.doesNotMatch(r.out, /not running|did not start/)
+})
+
+test('an app on old code is never stopped while a call is going on, also when the call began a moment ago', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'kage-app-call-')), key = 'c3'.repeat(32), asked: Ask[] = []
+  writeFileSync(join(dir, 'config.json'), JSON.stringify({ version: 1 }))
+  writeFileSync(join(dir, 'owner.key'), key, { mode: 0o600 })
+  const hub = createServer(c => { c.end('{}\n') }).listen(join(dir, 'router.sock'))
+  const app = await holdControl(dir, appToken(key), async ask => { asked.push(ask); return ask === 'mint' ? { url: 'http://still-the-same-app' } : { code: 'old', port: 1, talking: true } })
+  t.after(() => { hub.close(); app?.close() })
+  const { KAGE_THREAD: _, KAGE_SESSION: __, KAGE_CLAUDE: ___, ...base } = process.env
+  const r = await run(['url'], { ...base, KAGE_ENV: join(dir, 'env'), NO_COLOR: '1' })
+  assert.match(r.out, /still-the-same-app/)
+  assert.ok(!asked.includes('stop'), asked.join(' '))
 })

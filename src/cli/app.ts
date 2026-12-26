@@ -98,6 +98,7 @@ async function startBridge() {
 
 async function ensureBridge() {
   const told = await running()
+  if (told && told !== 'silent' && told.talking && told.port) return
   if (told && !usable(told)) {
     if (await retire(told)) return
   } else if (told && told !== 'silent' && told.port) return
