@@ -18,9 +18,9 @@ export function HomePage({ children }: { children?: ReactNode }) {
   }
   const composer = <Composer placeholder="Ask Kage" value={draft} onChange={write} attach={attach} onTalk={actions.onTalk} onSend={send} />;
   return (
-    <Shell side={side} title={fresh && !phone ? undefined : 'Kage'} icon="kage" composer={fresh && !phone ? undefined : composer}>
+    <Shell side={side} title={fresh && !phone ? undefined : 'Kage'} icon="kage" composer={composer}>
       {fresh ? (
-        <Quiet title="All caught up" composer={phone ? undefined : composer}>
+        <Quiet title="All caught up">
           {busy && <Activity onOpen={() => show('thread')} onStop={() => setBusy(false)}>Telling Mira her refund is in.</Activity>}
         </Quiet>
       ) : sent.map((text, i) => <OwnerTurn key={i}>{text}</OwnerTurn>)}

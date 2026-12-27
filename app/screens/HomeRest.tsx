@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import { Button } from '../design/Button.tsx';
 import { Activity, Quiet } from '../design/Quiet.tsx';
 import type { Sidebar, SideRow } from '../hub-client/sidebar.ts';
@@ -17,16 +17,18 @@ export function useRest({ key, loaded, last, busy }: Asked) {
   return { resting: Boolean(here?.rest) && !busy, wake: () => hold({ key, last, rest: false }) };
 }
 
-type HomeProps = { sidebar: Sidebar; composer?: ReactNode; onOpen: (row: SideRow) => void; onChat?: (() => void) | undefined };
+export const ShowChat = ({ onChat }: { onChat: () => void }) => <Button tone="quiet" size="small" onClick={onChat}>Show the chat</Button>;
 
-export function HomeRest({ sidebar, composer, onOpen, onChat }: HomeProps) {
+type HomeProps = { sidebar: Sidebar; onOpen: (row: SideRow) => void; onChat?: (() => void) | undefined };
+
+export function HomeRest({ sidebar, onOpen, onChat }: HomeProps) {
   const job = jobNow(sidebar), key = job?.key ?? '';
   const { stop, stopping } = useStopping(key, Boolean(job));
   const { problem } = useSyncExternalStore(outbox.watch, () => outbox.of(key));
   return (
-    <Quiet title="All caught up" composer={composer} foot={onChat && <Button tone="quiet" size="small" onClick={onChat}>Show the chat</Button>}>
+    <Quiet title="All caught up" foot={onChat && <ShowChat onChat={onChat} />}>
       {job && <Activity stopping={stopping} onOpen={() => onOpen(job)} onStop={stop}>{job.title}</Activity>}
-      {job && problem}
+      <span role="status">{job && problem}</span>
     </Quiet>
   );
 }

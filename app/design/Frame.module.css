@@ -53,3 +53,4 @@
   .toggle { display: grid; position: absolute; z-index: 1; left: calc(var(--side-w) - 52px); top: calc((var(--bar-h) - var(--ctl-h)) / 2); }
   .frame[data-collapsed] .toggle { left: 20px; }
 }
+@media (min-width: 720px) { .main:has([data-quiet]) { grid-template-rows: var(--bar-h) minmax(0, 1fr) auto minmax(0, 1.14fr); } }

@@ -177,11 +177,11 @@ function useEarlierOnScroll(state: ChatState & { earlier: () => void }) {
   return { top, load };
 }
 
-type BodyProps = { state: ChatState & { earlier: () => void; retry: () => void }; items: ChatItem[]; working: boolean; pending?: { text: string; held?: true; sending?: true } | undefined; queued?: readonly { text: string }[]; who?: string; open?: string | undefined; onOpen: (key: string | undefined) => void; onContinue?: (detail: string) => void; before?: ReactNode; after: ReactNode[]; names: Names; quiet?: ReactNode; waiting?: number; seenAt?: number; seenKey?: string; seenFloor?: number; runLabel?: string | undefined; mark?: Mark | undefined };
+type BodyProps = { state: ChatState & { earlier: () => void; retry: () => void }; items: ChatItem[]; working: boolean; pending?: { text: string; held?: true; sending?: true } | undefined; queued?: readonly { text: string }[]; who?: string; open?: string | undefined; onOpen: (key: string | undefined) => void; onContinue?: (detail: string) => void; before?: ReactNode; after: ReactNode[]; names: Names; quiet?: ReactNode; waiting?: number; seenAt?: number; seenKey?: string; seenFloor?: number; runLabel?: string | undefined; mark?: Mark | undefined; rest?: ReactNode };
 
-export function Body({ state, items, working, pending, queued = [], open, onOpen, onContinue, before, after, names, quiet, waiting = 0, seenAt = 0, seenKey, seenFloor = 0, runLabel, who = 'Kage', mark }: BodyProps) {
+export function Body({ state, items, working, pending, queued = [], open, onOpen, onContinue, before, after, names, quiet, waiting = 0, seenAt = 0, seenKey, seenFloor = 0, runLabel, who = 'Kage', mark, rest }: BodyProps) {
   const busy = Boolean(state.log) && thinking(items, working, pending && !pending.sending ? { held: pending.held === true } : undefined);
-  const { end, away, jump, atEnd } = useStickToEnd(items.length + (pending ? 1 : 0) + queued.length + after.length + (busy ? 1 : 0), pending);
+  const { end, away, jump, atEnd } = useStickToEnd((rest ? 0 : items.length) + (pending ? 1 : 0) + queued.length + after.length + (busy ? 1 : 0), pending);
   const earlier = useEarlierOnScroll(state);
   const marked = useShowMark(mark, atEnd);
   const days = dayDividers(items);
@@ -208,9 +208,9 @@ export function Body({ state, items, working, pending, queued = [], open, onOpen
     <>
       <div aria-live="polite" className={styles.srOnly}>{liveMsg}</div>
       {before}
-      {state.log && (state.log.from > 0 || state.log.prev) && <div ref={earlier.top} className={styles.earlier}><Button tone="quiet" size="small" busy={state.loadingEarlier} onClick={earlier.load}>Show earlier messages</Button></div>}
+      {!rest && state.log && (state.log.from > 0 || state.log.prev) && <div ref={earlier.top} className={styles.earlier}><Button tone="quiet" size="small" busy={state.loadingEarlier} onClick={earlier.load}>Show earlier messages</Button></div>}
       {unread && <ChatProblem text={unread} onRetry={state.retry} retrying={state.retrying ?? false} />}
-      {!state.log && !state.problem ? <TurnSkeleton /> : items.map(item => {
+      {!state.log && !state.problem ? <TurnSkeleton /> : rest ?? items.map(item => {
         const day = days.get(item.key);
         return (
           <Fragment key={item.key}>

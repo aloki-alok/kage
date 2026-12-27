@@ -7,9 +7,11 @@
 .actions:empty { display: none; }
 .troubles { display: grid; gap: var(--s-2); }
 .trouble { display: flex; align-items: center; gap: var(--s-4); padding: var(--s-4); border-radius: 20px; background: var(--well); }
+.about { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--s-4); text-align: start; border-radius: 12px; }
+.about:focus-visible { outline: 2px solid var(--ring); outline-offset: 4px; }
 .words { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .words b { font: 500 15px/20px var(--ui); color: var(--text); }
-.words p { margin: 2px 0 0; font: 400 var(--t-body)/20px var(--ui); color: var(--text-2); text-wrap: pretty; }
+.words > span { display: block; margin-top: 2px; font: 400 var(--t-body)/20px var(--ui); color: var(--text-2); text-wrap: pretty; }
 .shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 104px)); gap: var(--s-5) var(--s-2); margin-inline: -20px; }
 .tile { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; align-content: start; gap: 2px; padding: var(--s-2); border-radius: 20px; color: var(--text); text-align: center; }
 .logo { display: grid; place-items: center; width: 64px; height: 64px; margin-bottom: 6px; border-radius: 18px; background: var(--well); transition: background-color 150ms var(--ease), transform 160ms var(--ease); }

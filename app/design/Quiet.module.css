@@ -1,7 +1,6 @@
 .quiet { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; align-content: center; text-align: center; min-height: min(650px, 68dvh); }
 .quiet h2 { margin: 0; color: var(--text); font: 500 clamp(32px, 4vw, 40px)/1.15 var(--ui); letter-spacing: -0.05em; }
 .line { min-height: 24px; margin-top: 10px; font: 400 15px/22px var(--ui); color: var(--text-2); text-wrap: balance; }
-.composer { width: 100%; margin-top: 32px; text-align: start; }
 .activity { display: flex; align-items: center; gap: 10px; }
 .ripples { flex: none; display: grid; gap: 2px; justify-items: center; width: 16px; }
 .ripples i { width: 16px; height: 2px; background: var(--sun); border-radius: 2px; animation: ripple 2.4s ease-in-out infinite alternate; }
@@ -23,3 +22,4 @@
 @media (hover: hover) { .job:hover { color: var(--text); } }
 @media (pointer: coarse) { .job { min-height: 44px; } }
 .stop:disabled { opacity: 0.5; cursor: default; }
+@media (min-width: 720px) { .quiet { min-height: 0; } }

@@ -1,12 +1,11 @@
 import type { ReactNode } from 'react';
 import styles from './Quiet.module.css';
 
-export function Quiet({ title, children, composer, foot }: { title: string; children?: ReactNode; composer?: ReactNode; foot?: ReactNode }) {
+export function Quiet({ title, children, foot }: { title: string; children?: ReactNode; foot?: ReactNode }) {
   return (
     <section className={styles.quiet} data-quiet>
       <h2>{title}</h2>
-      <div className={styles.line} role="status">{children}</div>
-      {composer && <div className={styles.composer}>{composer}</div>}
+      <div className={styles.line}>{children}</div>
       {foot && <div className={styles.foot}>{foot}</div>}
     </section>
   );

@@ -5,7 +5,8 @@ import { IconTile, LogoTile } from '../design/Avatar.tsx';
 import { glyphForConnector, logoFor } from '../design/logos.ts';
 import { Button } from '../design/Button.tsx';
 import { FormPage } from '../design/Form.tsx';
-import { ConnectorSheet, hasSettings } from './ConnectorSheet.tsx';
+import { Sheet } from '../design/Dialog.tsx';
+import { ConnectorSheet } from './ConnectorSheet.tsx';
 import type { SettingsState } from './useSettings.ts';
 import { Skeleton, Banner } from '../design/Feedback.tsx';
 import { Spinner } from '../design/Mark.tsx';
@@ -38,7 +39,7 @@ function useConnectors(waiting: boolean) {
 function useConnecting(list: ConnectorView[] | 'failed' | undefined) {
   const [started, setStarted] = useState<Record<string, number>>({});
   const [timedOut, setTimedOut] = useState<string[]>([]);
-  const [why, setWhy] = useState<string>();
+  const [why, setWhy] = useState<Refused>();
   useEffect(() => {
     if (!Array.isArray(list)) return;
     setStarted(s => {
@@ -68,12 +69,12 @@ function useConnecting(list: ConnectorView[] | 'failed' | undefined) {
     const got = await connectConnector(name);
     if (got.ok) { window.open(got.url, '_blank', 'noopener'); return; }
     setStarted(s => Object.fromEntries(Object.entries(s).filter(([n]) => n !== name)));
-    setWhy(got.why);
+    setWhy({ name, text: got.why });
   }, []);
   const disconnect = useCallback(async (name: string) => {
     setWhy(undefined);
     const got = await disconnectConnector(name);
-    if (!got.ok) setWhy(got.why);
+    if (!got.ok) setWhy({ name, text: got.why });
   }, []);
   return { waiting: Object.keys(started), timedOut, why, connect, cancel, disconnect };
 }
@@ -98,9 +99,13 @@ function useFacts({ c, now }: Pick<CardProps, 'c' | 'now'>) {
   return { tile, pill: pillOf(c), about: [desc, heard].filter(Boolean).join(' · ') };
 }
 
-function Actions({ c, waiting, timedOut, onConnect, onCancel, onLink, onSettings }: Omit<CardProps, 'now'>) {
+function buttonOf(c: ConnectorView) {
   const end = rowEnd(c);
-  const button = !throughDoor && 'button' in end && end.button.action !== 'disconnect' ? end.button : undefined;
+  return !throughDoor && 'button' in end && end.button.action !== 'disconnect' ? end.button : undefined;
+}
+
+function Actions({ c, waiting, timedOut, onConnect, onCancel, onLink, onSettings }: Omit<CardProps, 'now'>) {
+  const button = buttonOf(c);
   return <>
     {throughDoor && c.state !== 'on' && <span className={styles.state}>Finish this on your computer</span>}
     {button && !waiting && !timedOut && <Button size="small" onClick={() => (button.action === 'link' ? onLink() : onConnect(c.name))}>{c.state === 'trouble' && button.action === 'connect' ? 'Connect again' : button.label}</Button>}
@@ -114,11 +119,9 @@ function Actions({ c, waiting, timedOut, onConnect, onCancel, onLink, onSettings
   </>;
 }
 
-const rowHasButton = (c: ConnectorView) => 'button' in rowEnd(c);
-
-function Trouble(props: CardProps) {
+function Trouble({ onOpen, ...props }: CardProps & { onOpen: () => void }) {
   const { tile, about } = useFacts(props);
-  return <article className={styles.trouble}>{tile}<div className={styles.words}><b>{props.c.title}</b><p>{about}</p></div><div className={styles.actions}><Actions {...props} /></div></article>;
+  return <article className={styles.trouble}><button type="button" className={styles.about} onClick={onOpen}>{tile}<span className={styles.words}><b>{props.c.title}</b><span>{about}</span></span></button><div className={styles.actions}><Actions {...props} /></div></article>;
 }
 
 const tileWord = ({ c, waiting, timedOut }: Pick<CardProps, 'c' | 'waiting' | 'timedOut'>, said: string) => (waiting ? 'Waiting' : timedOut ? 'Timed out' : c.state === 'on' || said === 'Not set up' ? undefined : said);
@@ -132,13 +135,16 @@ function ConnectorTile({ onOpen, ...props }: CardProps & { onOpen: () => void })
   );
 }
 
-function Opened({ onClose, settings, onSaved, onDisconnect, ...props }: CardProps & { settings: SettingsState; onClose: () => void; onSaved: () => void; onDisconnect: (name: string) => void }) {
+function Opened({ why, onClose, settings, onSaved, onDisconnect, ...props }: CardProps & { why: string | undefined; settings: SettingsState; onClose: () => void; onSaved: () => void; onDisconnect: (name: string) => void }) {
   const { about } = useFacts(props);
-  return <ConnectorSheet c={props.c} about={about} settings={settings} onClose={onClose} onChanged={onSaved} onDisconnect={onDisconnect}><div className={styles.actions}><Actions {...props} /></div></ConnectorSheet>;
+  const body = <>{why && <Banner>{why}</Banner>}<div className={styles.actions}><Actions {...props} /></div></>;
+  if (throughDoor || (props.c.name === 'whatsapp' && props.c.state === 'unset')) return <Sheet open onOpenChange={open => { if (!open) onClose(); }} title={props.c.title} description={about}>{body}</Sheet>;
+  return <ConnectorSheet c={props.c} about={about} settings={settings} onClose={onClose} onChanged={onSaved} onDisconnect={onDisconnect}>{body}</ConnectorSheet>;
 }
 
+type Refused = { name: string; text: string };
 type PageFrame = { side: SideParts; composer?: ReactNode };
-type ViewProps = { frame?: PageFrame | undefined; settings: SettingsState; list: ConnectorView[] | 'failed' | undefined; waiting: string[]; timedOut: string[]; why: string | undefined; linking?: ReactNode; onConnect: (name: string) => void; onDisconnect: (name: string) => void; onCancel: (name: string) => void; onLink: () => void; onSaved: () => void };
+type ViewProps = { frame?: PageFrame | undefined; settings: SettingsState; list: ConnectorView[] | 'failed' | undefined; waiting: string[]; timedOut: string[]; why: Refused | undefined; linking?: ReactNode; onConnect: (name: string) => void; onDisconnect: (name: string) => void; onCancel: (name: string) => void; onLink: () => void; onSaved: () => void };
 
 export function ConnectorsView({ frame, settings, list, waiting, timedOut, why, linking, onConnect, onDisconnect, onCancel, onLink, onSaved }: ViewProps) {
   const now = Date.now(), [open, setOpen] = useState<string>();
@@ -149,18 +155,18 @@ export function ConnectorsView({ frame, settings, list, waiting, timedOut, why, 
   const shelves = [{ title: 'Connected', rows: all.filter(c => c.state === 'on') }, { title: 'Add', rows: all.filter(c => c.state !== 'on' && c.state !== 'trouble') }].filter(s => s.rows.length);
   const body = (
     <>
-      {why && <Banner>{why}</Banner>}
+      {why && why.name !== shown?.name && <Banner>{why.text}</Banner>}
       {list === undefined && <Skeleton lines={[70, 60, 75, 55]} />}
       {list === 'failed' && <div className={styles.banner}><Banner>Could not load connectors. Kage tries again in a few seconds.</Banner></div>}
       {Array.isArray(list) && !list.length && <ChatEmpty title="No connectors yet">Kage lists Slack, WhatsApp, GitHub and the rest here once it reports them. If this stays empty, {throughDoor ? 'check Kage on your computer.' : 'open Settings, Kage, and press Check.'}</ChatEmpty>}
-      {trouble.length > 0 && <section className={styles.troubles} aria-label="Needs a look">{trouble.map(c => <Trouble key={c.name} {...card(c)} {...(hasSettings(c, settings) && !rowHasButton(c) && { onSettings: () => setOpen(c.name) })} />)}</section>}
+      {trouble.length > 0 && <section className={styles.troubles} aria-label="Needs a look">{trouble.map(c => <Trouble key={c.name} {...card(c)} onOpen={() => setOpen(c.name)} {...(!buttonOf(c) && { onSettings: () => setOpen(c.name) })} />)}</section>}
       {shelves.map(s => (
         <section key={s.title} className={styles.section}>
           <h2 className={styles.groupTitle}>{s.title}</h2>
           <div className={styles.shelf}>{s.rows.map(c => <ConnectorTile key={c.name} {...card(c)} onOpen={() => setOpen(c.name)} />)}</div>
         </section>
       ))}
-      {shown && <Opened key={shown.name} {...card(shown)} settings={settings} onClose={() => setOpen(undefined)} onSaved={onSaved} onDisconnect={onDisconnect} />}
+      {shown && <Opened key={shown.name} why={why?.name === shown.name ? why.text : undefined} {...card(shown)} settings={settings} onClose={() => setOpen(undefined)} onSaved={onSaved} onDisconnect={onDisconnect} />}
       {linking}
     </>
   );

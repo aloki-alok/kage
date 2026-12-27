@@ -15,8 +15,8 @@ import { chatKeyOf, nothingListed, type SideRow, type Sidebar } from '../hub-cli
 import { Body, PROBLEMS, TroubleNotes, unreadWhy } from './ChatBody.tsx';
 import { Waits } from './WaitCards.tsx';
 import { useWaits } from './useWaits.ts';
-import { quietLine } from './chat-quiet.ts';
-import { HomeRest, useRest } from './HomeRest.tsx';
+import { hasCards, quietLine } from './chat-quiet.ts';
+import { HomeRest, ShowChat, useRest } from './HomeRest.tsx';
 import { ChatEmpty } from '../design/Thread.tsx';
 import { usePhone } from '../design/phone.ts';
 import { DetailsBody, detailsTitle } from './Details.tsx';
@@ -149,8 +149,9 @@ export function ChatScreen({ list, side, manage, row, sidebar, asks, cards, note
   const offered = useAccept(first?.offer?.task, task => void tell(task));
   const quiet = first ? undefined : <Nothing main={row.kind === 'main'} phone={phone} runLabel={runLabel} name={name} />;
   const last = Math.max(0, ...items.map(i => ('at' in i ? i.at : 0)));
-  const { resting, wake } = useRest({ key, loaded: Boolean(state.log), last, busy: Boolean(row.kind !== 'main' || first || working || asks.length || cards.length || sending || pending || offline || sendProblem || signedOut || found.mark) });
+  const { resting, wake } = useRest({ key, loaded: Boolean(state.log), last, busy: Boolean(row.kind !== 'main' || first || working || asks.length || cards.length || sending || pending || offline || sendProblem || signedOut || found.mark || hasCards(waits.stack)) });
   const centred = resting && !phone;
+  const onChat = items.length ? wake : undefined;
   const composer = <>
       {claude && <ClaudeMissing claude={claude} name={name} />}
       {troubleLine && !signedOut && !(phone && offline) && <div className={styles.statusbar} role="alert">{troubleLine}{offline === HUB_DOWN && <StartKage onStarted={onStarted} />}</div>}
@@ -158,6 +159,7 @@ export function ChatScreen({ list, side, manage, row, sidebar, asks, cards, note
       {first && <FirstWords mark={mark} offer={first.offer} />}
       {talkBar}
       <Composer onTalk={onTalk && (() => onTalk(key, heading(row, name).title))} value={draft} onChange={write} onSend={() => void tell()} onStop={stop} stopping={stopping} attach={attach} working={working} busy={sending} hint={!offline && isSlackThreadKey(key) ? 'Only you see this chat. Enter sends.' : undefined} placeholder={waits.questions.length && !pending ? `Answer ${name}` : row.kind === 'main' ? `Message ${name}` : isSlackThreadKey(key) ? `Reply privately to ${name}` : `Reply to ${name}`} offline={offline} focusOn={key} offer={offered} />
+      {centred && onChat && <div className={styles.restFoot}><ShowChat onChat={onChat} /></div>}
   </>;
   return (
     <Shell
@@ -171,9 +173,9 @@ export function ChatScreen({ list, side, manage, row, sidebar, asks, cards, note
       editName={row.typed}
       onRenamed={manage.renaming === row.key ? typed => manage.rename(row, typed) : undefined}
       arriving={first && list && !list.asked && nothingListed(sidebar) ? { onList: () => list.show(true) } : undefined}
-      composer={centred ? undefined : composer}
+      composer={composer}
     >
-      {resting ? <>{trouble}<HomeRest sidebar={sidebar} composer={centred ? composer : undefined} onOpen={onOpen} onChat={items.length ? wake : undefined} />{phone && <AwaySummary sidebar={sidebar} seen={readSeen} onSelect={onOpen} />}</> : <Body state={state} mark={found.mark} items={items} working={working} pending={pending} queued={sent.slice(0, -1)} open={openWork} onOpen={toggleWork} before={trouble} onContinue={detail => fill(detail ? `Please continue. The last step failed: ${detail}` : 'Please continue from where you stopped.')} after={[waitsNode, ...(phone && row.kind === 'main' ? [<AwaySummary key="away" sidebar={sidebar} seen={readSeen} onSelect={onOpen} />] : [])]} names={id => names[id]} waiting={waits.mine.length} seenAt={seenAt} seenKey={key} seenFloor={row.at ?? 0} runLabel={runLabel} who={name} quiet={quietLine({ loaded: Boolean(state.log), items: items.length, cards: waits.stack, sending: sending || Boolean(pending), text: quiet })} />}
+      <Body state={state} mark={found.mark} items={items} working={working} pending={pending} queued={sent.slice(0, -1)} open={openWork} onOpen={toggleWork} before={trouble} onContinue={detail => fill(detail ? `Please continue. The last step failed: ${detail}` : 'Please continue from where you stopped.')} after={[waitsNode, ...(phone && row.kind === 'main' ? [<AwaySummary key="away" sidebar={sidebar} seen={readSeen} onSelect={onOpen} />] : [])]} names={id => names[id]} waiting={waits.mine.length} seenAt={seenAt} seenKey={key} seenFloor={row.at ?? 0} runLabel={runLabel} who={name} quiet={quietLine({ loaded: Boolean(state.log), items: items.length, cards: waits.stack, sending: sending || Boolean(pending), text: quiet })} rest={resting ? <HomeRest sidebar={sidebar} onOpen={onOpen} onChat={centred ? undefined : onChat} /> : undefined} />
       <Sheet open={detailsOpen} onOpenChange={setDetailsOpen} title={title} description={detailsTitle(row)}><DetailsBody row={{ ...row, key }} entries={entries} whole={state.log ? state.log.from === 0 : undefined} cards={cards} sidebar={sidebar} needs={asks} onOpen={to => { setDetailsOpen(false); onOpen(to); }} /></Sheet>
     </Shell>
   );

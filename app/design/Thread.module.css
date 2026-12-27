@@ -73,3 +73,8 @@
   :global([data-side]:not([data-collapsed], [data-side=closed])) .titleButton:has(.details) [data-kage] { display: none; }
   :global([data-side]:not([data-collapsed], [data-side=closed])) .details { display: inline; }
 }
+@media (min-width: 720px) {
+  .scroller:has([data-quiet]) { display: grid; align-content: safe end; }
+  .scroller:has([data-quiet]) .column { width: 100%; padding-bottom: 32px; }
+  .scroller:has([data-quiet]) + .dock::before { display: none; }
+}

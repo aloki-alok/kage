@@ -13,8 +13,6 @@ import styles from './Connectors.module.css';
 
 const HEARS_FROM_OUTSIDE = ['voice', 'siri', 'sms', 'github', 'meeting'];
 
-export const hasSettings = (c: ConnectorView, settings: SettingsState) => !(c.name === 'whatsapp' && c.state === 'unset') && (settings.view.options.some(o => o.group === c.name) || c.name === 'browser' || (c.name === 'google' && (c.can === 'disconnect' || c.state === 'waiting')));
-
 type Props = { c: ConnectorView; about?: string; children?: ReactNode; settings: SettingsState; onClose: () => void; onChanged: () => void; onDisconnect: (name: string) => void };
 
 function Disconnect({ c, onYes }: { c: ConnectorView; onYes: () => void }) {

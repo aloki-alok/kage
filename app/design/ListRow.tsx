@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Icon } from './Icon.tsx';
 import { Tooltip } from './Tooltip.tsx';
-import { Button, IconButton } from './Button.tsx';
+import { IconButton } from './Button.tsx';
 import type { Accent } from './accent.ts';
 import type { IconName } from './icons.ts';
 import styles from './ListRow.module.css';
@@ -50,9 +50,8 @@ export function PhoneNudge({ name, open, onSetUp, onDismiss }: { name: string; o
     <div className={styles.nudge} data-open={open || undefined} inert={!open}>
       <div className={styles.nudgeClip}>
         <section className={styles.nudgeCard} aria-label={`${name} on your phone`}>
-          <span className={styles.nudgeMark}><Icon name="phone" size={20} /></span>
-          <div className={styles.nudgeText}><b>Take {name} with you</b><p>Chat, answer and talk from your phone.</p></div>
-          <div className={styles.nudgeActs}><Button size="sm" tone="primary" onClick={onSetUp}>Set up my phone</Button><Button size="sm" tone="ghost" onClick={onDismiss}>Not now</Button></div>
+          <button type="button" className={styles.nudgeGo} onClick={onSetUp}><Icon name="phone" size={16} />Set up my phone</button>
+          <IconButton label="Not now" onClick={onDismiss}><Icon name="close" size={14} /></IconButton>
         </section>
       </div>
     </div>
