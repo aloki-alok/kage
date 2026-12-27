@@ -16,8 +16,8 @@ import styles from './FirstRun.module.css';
 type Fact = { icon: IconName; title: string; line: string };
 
 const whatItDoes = (who: string, computer: string): Fact[] => [
-  { icon: 'file', title: 'It works as you', line: `${who} runs Claude Code on ${computer}. It can use your files, commands and connected accounts.` },
-  { icon: 'shield', title: 'You choose when it asks', line: 'Commands follow your Claude Code settings. Messages and browser clicks may go without a yes.' },
+  { icon: 'file', title: 'It works as you', line: `${who} runs Claude Code here, with your files, commands and accounts.` },
+  { icon: 'shield', title: 'It does not ask every time', line: 'Commands follow your Claude Code settings. Messages and browser clicks can go ahead without your yes.' },
   { icon: 'globe', title: 'What it reads goes to Claude', line: `It uses your own Claude account. Your chats and keys are saved on ${computer}.` },
 ];
 const howToStop = (computer: string): Fact => ({ icon: 'stop', title: 'You can stop it at any time', line: `Press Stop in Settings, under Privacy. It also stops while ${computer} sleeps.` });
