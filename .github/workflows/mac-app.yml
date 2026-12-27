@@ -37,6 +37,55 @@ jobs:
           compression-level: 0
           retention-days: 14
           if-no-files-found: error
+  install:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-14, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: kage-mac
+      - name: Install it as a person does, on a Mac that never had Kage
+        run: |
+          shasum -a 256 -c Kage.dmg.sha256
+          test ! -e ~/.config/kage
+          test ! -e "$HOME/Library/Application Support/Kage"
+          MOUNT=$(mktemp -d)
+          hdiutil attach -readonly -nobrowse -mountpoint "$MOUNT" Kage.dmg
+          cp -R "$MOUNT/Kage.app" /Applications/
+          hdiutil detach "$MOUNT"
+          codesign --verify --deep --strict /Applications/Kage.app
+      - name: Open it and wait for its own Kage to start
+        run: |
+          open /Applications/Kage.app
+          for _ in $(seq 60); do test -S ~/.config/kage/router.sock && break; sleep 2; done
+          test -S ~/.config/kage/router.sock
+          R=/Applications/Kage.app/Contents/Resources
+          "$R/node/bin/node" "$R/kage/src/cli/desktop.ts" url > url.txt
+          curl -fsS -L -c jar -b jar -o page.html -w 'the app page answers %{http_code}\n' "$(tail -1 url.txt)"
+          grep -q '<div id="root"' page.html
+          pgrep -f Kage.app/Contents/MacOS
+          sleep 5
+          screencapture -x screen.png || true
+      - name: Quit it and open it again
+        run: |
+          pkill -f Kage.app/Contents/MacOS
+          sleep 2
+          open /Applications/Kage.app
+          sleep 8
+          pgrep -f Kage.app/Contents/MacOS
+      - if: always()
+        run: tail -40 ~/.config/kage/hub.log | cut -c1-200
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: seen-${{ matrix.os }}
+          path: screen.png
+          if-no-files-found: ignore
   publish:
     if: ${{ inputs.publish_run && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
