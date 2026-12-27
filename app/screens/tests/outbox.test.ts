@@ -317,3 +317,17 @@ test('the place in a chat is its newest message, or its newest step when no mess
   assert.equal(placeIn([{ at: 5 }, { at: 9 }], []), 9)
   assert.equal(placeIn([], []), 0)
 })
+
+test('a file pasted while a message sends is still there for the next one', async () => {
+  const { box, uploads, sent } = setup();
+  box.write('a', 'First');
+  box.addFiles('a', [photo()]);
+  const sending = box.send('a', context);
+  box.addFiles('a', [new File(['x'], 'second.txt')]);
+  assert.equal(box.holdsFiles(), true);
+  uploads[0]?.({ ref: 'r1' });
+  await sending;
+  assert.deepEqual(sent[0]?.fields.refs, ['r1']);
+  assert.deepEqual(box.of('a').held.files.map(f => f.name), ['second.txt']);
+  assert.equal(box.of('a').held.sending, false);
+});

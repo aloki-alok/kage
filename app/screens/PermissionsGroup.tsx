@@ -20,7 +20,7 @@ function usePermissions() {
   const load = useCallback(async () => setRead(await fetchPermissions()), []);
   useEffect(() => {
     void load();
-    void fetchPeople().then(setNames);
+    void fetchPeople().then(next => next && setNames(next));
   }, [load]);
   async function remove(id: string) {
     setRemoving(id);

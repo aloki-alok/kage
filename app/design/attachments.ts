@@ -1,13 +1,18 @@
 import { capAttachments, refuseOversized } from './guard.ts';
 
 export type Upload = number | 'failed';
-export type Held = { files: File[]; uploads: (Upload | undefined)[]; saved: (string | undefined)[]; sending: boolean; notice?: string };
+export type Held = { files: File[]; uploads: (Upload | undefined)[]; saved: (string | undefined)[]; sending: boolean; notice?: string; later?: File[] };
 
 export const emptyHeld: Held = { files: [], uploads: [], saved: [], sending: false };
 
+const keptLine = (later: File[]) => (!later.length ? undefined : later.length === 1 ? `${later[0]!.name} is kept for your next message.` : `${later.length} files are kept for your next message.`);
+
 export function addFiles(held: Held, incoming: File[], most: number): Held {
-  if (held.sending) return held;
   const sized = refuseOversized(incoming, most);
+  if (held.sending) {
+    const later = [...held.later ?? [], ...sized.files];
+    return { ...held, later, notice: [sized.notice, keptLine(later)].filter(Boolean).join(' ') };
+  }
   const { files, notice } = capAttachments(held.files, sized.files);
   const shown = [sized.notice, notice].filter(Boolean).join(' ');
   const { notice: _old, ...rest } = held;
@@ -33,5 +38,10 @@ export function markSaved(held: Held, index: number, ref: string): Held {
 }
 
 export function lockFiles(held: Held, sending: boolean): Held {
-  return { ...held, sending };
+  const { later, ...rest } = held;
+  if (sending || !later) return { ...held, sending };
+  const { notice: _said, ...open } = rest;
+  return addFiles({ ...open, sending: false }, later, Infinity);
 }
+
+export const sentFiles = ({ later }: Held): Held => lockFiles({ ...emptyHeld, ...(later && { later }) }, false);
