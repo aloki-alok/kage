@@ -56,8 +56,9 @@ function callbackPage(res: ServerResponse, status: number, headline: string, det
 
 async function oauthCallback(o: { sock: string; ownerKey: string }, res: ServerResponse, reply: OAuthReply) {
   try {
-    const answer = await askSocket<{ refused?: string; connector?: string }>(o.sock, { type: 'oauth', ...reply, ownerKey: o.ownerKey }, SIGN_IN_MS)
+    const answer = await askSocket<{ refused?: string; connector?: string; state?: string }>(o.sock, { type: 'oauth', ...reply, ownerKey: o.ownerKey }, SIGN_IN_MS)
     if (answer.refused) return callbackPage(res, 400, 'Kage did not connect this account', answer.refused)
+    if (answer.state === 'unset') return callbackPage(res, 200, 'One key is still missing', 'Go back to Kage and paste the app-level token. It is under More ways to connect.')
     return callbackPage(res, 200, `${PROVIDER_NAMES[answer.connector ?? ''] ?? 'The account'} is connected`, 'You can close this tab and go back to Kage.')
   } catch (e) {
     if (!HUB_GONE.has((e as Error).message)) throw e

@@ -16,8 +16,8 @@ import styles from './FirstRun.module.css';
 type Fact = { icon: IconName; title: string; line: string };
 
 const whatItDoes = (who: string, computer: string): Fact[] => [
-  { icon: 'file', title: 'It works as you', line: `${who} runs Claude Code on ${computer}. It can open your files and run commands.` },
-  { icon: 'shield', title: 'Risky steps wait for your yes', line: 'It asks before a step that your Claude Code settings do not already allow.' },
+  { icon: 'file', title: 'It works as you', line: `${who} runs Claude Code on ${computer}. It can use your files, commands and connected accounts.` },
+  { icon: 'shield', title: 'You choose when it asks', line: 'Commands follow your Claude Code settings. Messages and browser clicks may go without a yes.' },
   { icon: 'globe', title: 'What it reads goes to Claude', line: `It uses your own Claude account. Your chats and keys are saved on ${computer}.` },
 ];
 const howToStop = (computer: string): Fact => ({ icon: 'stop', title: 'You can stop it at any time', line: `Press Stop in Settings, under Privacy. It also stops while ${computer} sleeps.` });
@@ -41,7 +41,7 @@ export function TrustStep({ name, onNext }: { name: string; onNext: () => void }
 
 function StopRow({ who }: { who: string }) {
   const [stopped, setStopped] = useState(false);
-  if (stopped) return <RunRow key="start" run="start" label={`${who} is stopped`} description="It does nothing until you start it or open the app again." action="Start" onDone={r => { if (r.ok) setStopped(false); }} />;
+  if (stopped) return <RunRow key="start" run="start" label={`${who} is stopped`} description="It stays off until you start it, open the app or log in again." action="Start" onDone={r => { if (r.ok) setStopped(false); }} />;
   return <RunRow key="stop" run="stop" label={`Stop ${who}`} description={`Running work finishes first. It also stops while ${there('this Mac')} sleeps.`} action="Stop" onDone={r => { if (r.ok) setStopped(true); }} />;
 }
 

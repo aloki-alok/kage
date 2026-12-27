@@ -38,7 +38,7 @@ function SlackSteps({ create }: { create: string }) {
 }
 
 export function ConnectorSheet({ c, settings, onClose, onChanged, onDisconnect }: Props) {
-  const [create] = useState(c.create), [wasUnset] = useState(c.state === 'unset'), all = settings.view.options.filter(o => o.group === c.name), setUp = c.state !== 'unset', justAdded = c.name === 'slack' && wasUnset && setUp;
+  const [create] = useState(c.create), [wasUnset] = useState(c.state === 'unset'), all = settings.view.options.filter(o => o.group === c.name), setUp = c.state !== 'unset', justAdded = c.name === 'slack' && wasUnset && (c.state === 'on' || c.state === 'waiting'), signIn = c.name === 'slack' && (c.can === 'connect' || (Boolean(create) && !setUp));
   const saved = () => { void settings.retry(); onChanged(); };
   const switches = setUp ? all.filter(o => o.kind === 'switch') : [];
   const fields = all.filter(o => o.kind !== 'switch' && !isRare(o) && !(create && o.key === 'slack.signing')), rare = all.filter(isRare);
@@ -50,11 +50,11 @@ export function ConnectorSheet({ c, settings, onClose, onChanged, onDisconnect }
         <OptionGroup options={switches} onSaved={saved} />
         {c.name === 'browser' && <FormGroup><RunRow run="pair-chrome" label={setUp ? 'Pair Chrome again' : 'Pair Chrome'} info="Opens the extensions page in Chrome, where you finish the pairing." action="Pair" onDone={saved} /></FormGroup>}
         {justAdded && <SlackReady c={c} name={shownName(settings.view.kageName)} onClose={onClose} />}
-        {create && !setUp
-          ? <SlackSetup c={c} onLook={onChanged}><FormPart title="Use my own app"><SlackSteps create={create} /><OptionRows options={fields} onSaved={saved} /></FormPart></SlackSetup>
+        {signIn
+          ? <SlackSetup c={c} onLook={onChanged}><FormPart title="Use my own app">{create && <SlackSteps create={create} />}<OptionRows options={fields} onSaved={saved} /></FormPart></SlackSetup>
           : !justAdded && <OptionGroup options={fields} onSaved={saved} />}
         {tunnel && c.state !== 'on' && <FormGroup>{tunnel}</FormGroup>}
-        {!(create && !setUp) && !justAdded && (rare.length > 0 || (tunnel && c.state === 'on')) && <FormGroup><FoldRow label="More options"><OptionRows options={rare} onSaved={saved} />{c.state === 'on' && tunnel}</FoldRow></FormGroup>}
+        {!signIn && !justAdded && (rare.length > 0 || (tunnel && c.state === 'on')) && <FormGroup><FoldRow label="More options"><OptionRows options={rare} onSaved={saved} />{c.state === 'on' && tunnel}</FoldRow></FormGroup>}
         {(c.can === 'disconnect' || c.can === 'install') && c.name !== 'slack' && <Disconnect c={c} onYes={() => { onDisconnect(c.name); onClose(); }} />}
       </div>
     </Sheet>

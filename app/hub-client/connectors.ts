@@ -144,15 +144,16 @@ function wordsOnly(text: string): string {
 }
 
 const FIRST_STEPS: Record<string, string> = {
-  slack: 'Two short steps in Slack, and one paste here.',
+  slack: 'Create a Slack app, then paste what it gives you.',
   whatsapp: 'Needs Docker, and cannot be set up from the app yet.',
   voice: 'Lets a phone agent talk to Kage. Make a token, then paste it into your agent.',
   siri: 'Lets you ask Kage from Siri. Make a token, then add it to your Shortcut.',
   meeting: 'Lets a note taker send its notes. Make a token, then paste it there.',
 };
 
-export function guidanceOf(c: Pick<ConnectorView, 'name' | 'state' | 'step' | 'problem'>): string | undefined {
+export function guidanceOf(c: Pick<ConnectorView, 'name' | 'state' | 'step' | 'problem' | 'create'>): string | undefined {
   if (c.problem) return wordsOnly(c.problem);
+  if (c.name === 'slack' && c.state === 'unset' && c.create) return 'Two short steps in Slack, and one paste here.';
   if (c.state === 'unset' && Object.hasOwn(FIRST_STEPS, c.name)) return FIRST_STEPS[c.name];
   const step = c.step?.trim();
   if (!step) return undefined;

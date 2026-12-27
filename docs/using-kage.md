@@ -30,7 +30,7 @@ Kage runs with no Slack. At the Slack step of the setup, press `s`. Then run `ka
 
 - Answers, approval cards, questions, automations and reminders show in the app.
 - Kage cannot read or post in Slack, so the Slack tools and `kage say` are off.
-- To add Slack later, run `kage setup` again. Your main chat, open questions and jobs stay.
+- To add Slack later, run `kage app`, open Settings, then Connectors, then Slack. You paste one token and press **Allow**. `kage setup` in a terminal works too. Your main chat, open questions and jobs stay.
 - If Slack refuses a token, Kage runs without Slack and shows the reason in the app and in `kage doctor`.
 
 ## Start it

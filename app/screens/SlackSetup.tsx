@@ -10,7 +10,7 @@ const TOKEN_PAGE = 'https://api.slack.com/apps';
 const LOOK_MS = 2000;
 const open = (url: string) => window.open(url, '_blank', 'noopener');
 
-type Phase = { at: 'paste' } | { at: 'making' } | { at: 'allow'; url: string };
+type Phase = { at: 'paste' | 'making' | 'allow' };
 
 function useSlackSignIn(onLook: () => void) {
   const [phase, setPhase] = useState<Phase>({ at: 'paste' }), [why, setWhy] = useState<string>();
@@ -20,11 +20,11 @@ function useSlackSignIn(onLook: () => void) {
     return () => clearInterval(looks);
   }, [phase.at, onLook]);
   async function start(token?: string) {
-    setPhase({ at: 'making' });
+    if (phase.at !== 'allow') setPhase({ at: 'making' });
     setWhy(undefined);
     const got = await connectConnector('slack', token);
     if (!got.ok) { setPhase({ at: 'paste' }); setWhy(got.why); return; }
-    setPhase({ at: 'allow', url: got.url });
+    setPhase({ at: 'allow' });
     open(got.url);
   }
   return { phase, why, start, back: () => setPhase({ at: 'paste' }) };
@@ -44,11 +44,11 @@ function TokenSteps({ busy, why, onToken }: { busy: boolean; why: string | undef
   );
 }
 
-function AllowStep({ url, onBack }: { url: string; onBack: () => void }) {
+function AllowStep({ onAgain, onBack }: { onAgain: () => void; onBack: () => void }) {
   return (
     <FormGroup note="Slack may ask a workspace admin to approve the app first.">
-      <FormRow lead={<Spinner cell={3} />} label="3. Press Allow in Slack" description="This page moves on by itself">
-        <Button size="small" onClick={() => open(url)}>Open Slack again</Button>
+      <FormRow lead={<Spinner cell={3} />} label="3. Press Allow in Slack" description="This page moves on by itself. If Slack did not open, or you said no there, press Open Slack.">
+        <Button size="small" onClick={onAgain}>Open Slack</Button>
         <Button size="small" tone="quiet" onClick={onBack}>Back</Button>
       </FormRow>
     </FormGroup>
@@ -58,19 +58,19 @@ function AllowStep({ url, onBack }: { url: string; onBack: () => void }) {
 export function SlackSetup({ c, onLook, children }: { c: ConnectorView; onLook: () => void; children: ReactNode }) {
   const { phase, why, start, back } = useSlackSignIn(onLook), made = c.can === 'connect', busy = phase.at === 'making';
   const steps = <TokenSteps busy={busy} why={made ? undefined : why} onToken={token => void start(token)} />;
-  if (phase.at === 'allow') return <AllowStep url={phase.url} onBack={back} />;
+  if (phase.at === 'allow') return <AllowStep onAgain={() => void start()} onBack={back} />;
   return (
     <>
       {made && <FormGroup><FormRow label="Your Slack app is ready" description="Press Allow in Slack to finish" flush below={why && <p className={styles.slackWhy} role="alert">{why}</p>}><Button size="small" tone="primary" busy={busy} onClick={() => void start()}>Continue in Slack</Button></FormRow></FormGroup>}
       {!made && steps}
-      <FormGroup><FoldRow label="More ways to connect">{made && steps}{children}</FoldRow></FormGroup>
+      <FormGroup><FoldRow label="More ways to connect">{made && c.create && steps}{children}</FoldRow></FormGroup>
     </>
   );
 }
 
 export const SlackReady = ({ c, name, onClose }: { c: ConnectorView; name: string; onClose: () => void }) => (
   <FormGroup>
-    <FormRow label="Slack is connected" description={c.state === 'waiting' ? `${name} restarts by itself to start listening. That can take a minute.` : `Tag ${name} in a thread, or send it a message.`}>
+    <FormRow label="Slack is connected" description={c.state === 'waiting' ? `${name} hears Slack after it restarts by itself. It does that once no work is running.` : `Tag ${name} in a thread, or send it a message.`}>
       <Button size="small" tone="primary" onClick={onClose}>Done</Button>
     </FormRow>
   </FormGroup>
