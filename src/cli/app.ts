@@ -59,9 +59,9 @@ async function gone() {
 const stale = (told: Told) => told.refused || told.code !== codeOf(HERE) || Boolean(CONFIGURED && told.port && told.port !== CONFIGURED)
 const usable = (told: Answer) => Boolean(told && told !== 'silent' && !stale(told))
 
-async function retire(first: Told | 'silent') {
+async function retire() {
   const since = Date.now(), suspects = await bridgesOf(DIR, ['bridge'])
-  const told = first === 'silent' ? await ask('status', Math.max(QUICK_MS, PATIENCE_MS - (Date.now() - since))) : first
+  const told = await ask('status', Math.max(QUICK_MS, PATIENCE_MS - (Date.now() - since)))
   if (!told) return false
   if (told !== 'silent' && told.talking && told.port) return true
   if (usable(told)) return told !== 'silent' && Boolean(told.port)
@@ -103,7 +103,7 @@ async function startBridge() {
 async function ensureBridge() {
   const told = await running()
   if (told && !usable(told)) {
-    if (await retire(told)) return
+    if (await retire()) return
   } else if (told && told !== 'silent' && told.port) return
   await startBridge()
 }
@@ -165,7 +165,7 @@ async function reload() {
   await buildPage()
   const told = await running()
   if (!told || told === 'silent' || told.refused || !told.port || usable(told)) return
-  if (await retire(told) || existsSync(CLOSED)) return
+  if (existsSync(CLOSED) || await retire() || existsSync(CLOSED)) return
   await startBridge()
   if (existsSync(CLOSED)) await ask('stop')
 }

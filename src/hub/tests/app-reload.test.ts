@@ -1,7 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { appReload } from '../app-reload.ts'
-import type { Told } from '../../runtime/app-control.ts'
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { appReload, reloadApp } from '../app-reload.ts'
+import { holdControl, type Told } from '../../runtime/app-control.ts'
+import { appToken } from '../../runtime/owner-key.ts'
 
 function world(told: Told | 'silent' | undefined, o: { onDisk?: string; works?: boolean } = {}) {
   const w = { told, onDisk: 'new', works: true, started: 0, ...o }
@@ -42,4 +46,14 @@ test('an app that will not start on the new code is tried a few times, then left
   const w = world({ code: 'old', port: 1, talking: false }, { works: false })
   await w.look(20)
   assert.equal(w.started, 5)
+})
+
+test('the hub asks for a reload, never for an open, so an app closed meanwhile stays closed', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'kage-reload-hub-')), ran = join(dir, 'ran'), key = 'c3'.repeat(32)
+  mkdirSync(join(dir, 'src/cli'), { recursive: true })
+  writeFileSync(join(dir, 'src/cli/app.ts'), `import { writeFileSync } from 'node:fs'\nwriteFileSync(${JSON.stringify(ran)}, process.argv[2])\n`)
+  const app = await holdControl(dir, appToken(key), async () => ({ code: 'old', port: 1, talking: false }))
+  t.after(() => { app?.close() })
+  await reloadApp(dir, dir, key).run(0)
+  assert.equal(readFileSync(ran, 'utf8'), 'reload')
 })

@@ -103,13 +103,13 @@ for (const [how, waitMs] of [['answers at once', 0], ['is slow to answer', 1_600
   assert.ok(!asked.includes('stop'), asked.join(' '))
 })
 
-async function appOnOldCode(t: { after: (fn: () => Promise<void>) => void }, whenStopped: (env: NodeJS.ProcessEnv, close: () => void) => void) {
+async function appOnOldCode(t: { after: (fn: () => Promise<void>) => void }, whenStopped: (env: NodeJS.ProcessEnv, close: () => void) => void, talking = () => false) {
   const dir = mkdtempSync(join(tmpdir(), 'kage-app-reload-')), token = appToken('c3'.repeat(32))
   writeFileSync(join(dir, 'config.json'), JSON.stringify({ version: 1 }))
   writeFileSync(join(dir, 'owner.key'), 'c3'.repeat(32), { mode: 0o600 })
   const { KAGE_THREAD: _, KAGE_SESSION: __, KAGE_CLAUDE: ___, ...base } = process.env
   const env = { ...base, KAGE_ENV: join(dir, 'env'), KAGE_APP_PORT_FROM: '19250', NO_COLOR: '1' }
-  const app = await holdControl(dir, token, async ask => { if (ask === 'stop') whenStopped(env, () => app?.close()); return { code: 'old', port: 1, talking: false } })
+  const app = await holdControl(dir, token, async ask => { if (ask === 'stop') whenStopped(env, () => app?.close()); return { code: 'old', port: 1, talking: talking() } })
   t.after(async () => { app?.close(); await run(['stop'], env); rmSync(dir, { recursive: true, force: true }) })
   const now = () => askBridge(dir, token, 'status')
   const end = async () => { await askBridge(dir, token, 'stop'); while (await now()) await new Promise(r => setTimeout(r, 50)) }
@@ -123,6 +123,14 @@ test('a reload puts the new code in place of an open app', async t => {
   assert.ok(now && now !== 'silent' && now.port && now.code !== 'old', JSON.stringify(now))
 })
 
+test('a call that starts just after a reload looked is not cut', async t => {
+  let looks = 0, stops = 0
+  const app = await appOnOldCode(t, () => { stops++ }, () => ++looks > 1)
+  const r = await run(['reload'], app.env)
+  assert.equal(r.code, 0, r.out)
+  assert.equal(stops, 0)
+})
+
 test('a reload never opens an app that is closed', async t => {
   const app = await appOnOldCode(t, () => {})
   app.close()
@@ -133,7 +141,7 @@ test('a reload never opens an app that is closed', async t => {
 
 test('an app that the person is already closing when a reload starts stays closed', async t => {
   let reloading: ReturnType<typeof run> | undefined
-  const app = await appOnOldCode(t, (env, close) => { if (reloading) close(); else reloading = run(['reload'], env) })
+  const app = await appOnOldCode(t, (env, close) => { reloading ??= run(['reload'], env).then(r => { close(); return r }) })
   assert.match((await run(['stop'], app.env)).out, /Closed the app/)
   assert.equal((await reloading!).code, 0)
   assert.equal(await app.now(), undefined)
