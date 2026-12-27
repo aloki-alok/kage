@@ -20,7 +20,7 @@ const READY_RECHECK_MS = 15_000;
 const UNKNOWN: Runner = { state: 'unknown' };
 export const EMPTY: Sidebar = { pinned: MAIN_ROW, handled: [], needs: [], chats: [], known: [], jobs: [], kagelets: [], connectors: [], archived: [] };
 
-function useLiveSidebar({ on, keep }: { on: boolean; keep: boolean }, attempt: number, onTrouble: (why: string) => void, onFine: () => void): { sidebar?: Sidebar; orders?: AppOrder[]; complete: boolean } {
+function useLiveSidebar(on: boolean, attempt: number, onTrouble: (why: string) => void, onFine: () => void): { sidebar?: Sidebar; orders?: AppOrder[]; complete: boolean } {
   const [answers, setAnswers] = useState<Map<string, unknown>>(new Map());
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
@@ -36,7 +36,7 @@ function useLiveSidebar({ on, keep }: { on: boolean; keep: boolean }, attempt: n
     return () => { clearInterval(tick); close(); };
   }, [on, attempt, onTrouble, onFine]);
   const sidebar = useMemo(() => [...answers.values()].reduce<Sidebar>((s, answer) => readSidebar(s, answer, now), EMPTY), [answers, now]);
-  if ((!on && !keep) || !answers.size) return { complete: false };
+  if (!answers.size) return { complete: false };
   const { orders } = (answers.get('threads') ?? {}) as { orders?: AppOrder[] };
   return { sidebar, ...orders && { orders }, complete: APP_STREAMED.every(t => answers.has(t)) };
 }
@@ -81,9 +81,9 @@ function useHealth() {
   return { health, checking, trouble, check, onTrouble, onFine, retry, attempt };
 }
 
-export function useAppData({ keep = false }: { keep?: boolean } = {}) {
+export function useAppData() {
   const settings = useSettings(), health = useHealth();
-  const live = useLiveSidebar({ on: health.health?.kind === 'ready', keep }, health.attempt, health.onTrouble, health.onFine);
+  const live = useLiveSidebar(health.health?.kind === 'ready', health.attempt, health.onTrouble, health.onFine);
   const ready = health.health?.kind === 'ready';
   const inbox = useInbox(ready);
   const runner = health.health?.kind === 'ready' ? health.health.runner : UNKNOWN;

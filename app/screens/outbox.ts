@@ -1,5 +1,5 @@
 import { isSlackThreadKey, type AppAction } from '../../src/core/app-contract.ts';
-import { addFiles, emptyHeld, lockFiles, markSaved, markUpload, removeFile, type Held } from '../design/attachments.ts';
+import { addFiles, emptyHeld, lockFiles, markSaved, markUpload, removeFile, sentFiles, type Held } from '../design/attachments.ts';
 import type { ActResult } from '../hub-client/chat.ts';
 import type { UploadRead } from '../hub-client/upload.ts';
 
@@ -71,7 +71,7 @@ function outgoingStore({ load, save }: Pick<Ways, 'load' | 'save'>) {
   function reached() {
     for (const [key, chat] of chats) if (chat.unreached) change(key, { problem: undefined, unreached: undefined });
   }
-  const holdsFiles = () => [...chats.values()].some(chat => chat.held.files.length > 0);
+  const holdsFiles = () => [...chats.values()].some(chat => chat.held.files.length > 0 || Boolean(chat.held.later?.length));
   function unsent(key: string) {
     const chat = chats.get(key);
     return chat?.failed === true && (chat.draft.trim() !== '' || chat.held.files.length > 0);
@@ -128,7 +128,7 @@ export function createOutbox({ most, upload, act, ...disk }: Ways) {
     if (own && of(key).draft === (words ? '' : raw)) write(key, '');
     const started = r.key && r.key !== key ? { key: r.key, ...(r.held && { held: r.held }) } : undefined;
     const taken = !started && text ? { text, ...place, ...(r.held && { held: r.held }) } : undefined;
-    change(key, { held: own ? emptyHeld : lockFiles(of(key).held, false), ...(taken || started ? { pending: taken, earlier: taken && before } : waitingOnly(before)) });
+    change(key, { held: own ? sentFiles(of(key).held) : lockFiles(of(key).held, false), ...(taken || started ? { pending: taken, earlier: taken && before } : waitingOnly(before)) });
     return started;
   }
 

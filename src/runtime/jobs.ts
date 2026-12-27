@@ -1,6 +1,6 @@
 import { performance } from 'node:perf_hooks'
 import { log } from './log.ts'
-import { stallWatch } from './stalls.ts'
+import type { stallWatch } from './stalls.ts'
 
 export type Job = { name: string; every: number; run: (now: number) => void | Promise<void> }
 
@@ -31,8 +31,8 @@ export function jobRunner(jobs: Job[], start: number, onError = (name: string, e
   }
 }
 
-export function runJobs(jobs: Job[]) {
+export function runJobs(jobs: Job[], watch: Pick<ReturnType<typeof stallWatch>, 'start'>) {
   const runner = jobRunner(jobs, Date.now())
-  stallWatch().start()
+  watch.start()
   return setInterval(() => runner.tick(Date.now()), 10_000)
 }

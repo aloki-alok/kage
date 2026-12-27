@@ -34,7 +34,7 @@ const tick = (ms = 5) => new Promise(r => setTimeout(r, ms))
 const ID = '11111111-1111-4111-8111-111111111111'
 const signal = () => new AbortController().signal
 
-function setup(o: { handedOnly?: string[]; limits?: () => OwnerLimits; profile?: true; store?: Store; onDisk?: Set<string>; ownFacts?: () => boolean; leanFor?: (ownFacts?: boolean) => Lean | undefined; saved?: Record<string, string>; transcript?: boolean; silent?: boolean; dmFails?: boolean; grants?: Record<string, string[]>; ownFactsOnly?: string[]; allows?: Record<string, string[]>; review?: boolean | { release: boolean; said?: 'run' | 'hold' }; holdDays?: number; onReview?: () => void; manager?: boolean; schedules?: boolean; budgets?: Record<string, number>; models?: Record<string, string>; trusted?: string[]; deferred?: boolean; browser?: boolean; restartMs?: number; sandbox?: boolean | 'teammates'; onResult?: (key: string, total: number, resumed: boolean, tokens?: Tokens) => void; lean?: { model?: string; effort?: string; mcp: Record<string, unknown>; permissions?: Record<string, unknown> }; onMcp?: (q: unknown) => void; onRun?: (e: RunnerEvent) => void; startFails?: string; interruptFails?: true; trustedPeople?: { ids: string[] }; ownerMemory?: string; commandOutput?: number; compactTokens?: number; onTurn?: (tasks: Task[]) => void; onRerun?: SdkOptions['onRerun']; onReached?: SdkOptions['onReached'] } = {}) {
+function setup(o: { handedOnly?: string[]; limits?: () => OwnerLimits; profile?: true; store?: Store; onDisk?: Set<string>; ownFacts?: () => boolean; leanFor?: (ownFacts?: boolean) => Lean | undefined; saved?: Record<string, string>; transcript?: boolean; silent?: boolean; dmFails?: boolean; grants?: Record<string, string[]>; ownFactsOnly?: string[]; allows?: Record<string, string[]>; review?: boolean | { release: boolean; said?: 'run' | 'hold' }; holdDays?: number; onReview?: () => void; manager?: boolean; schedules?: boolean; budgets?: Record<string, number>; models?: Record<string, string>; trusted?: string[]; deferred?: boolean; browser?: boolean; restartMs?: number; sandbox?: boolean | 'teammates'; onResult?: (key: string, total: number, resumed: boolean, tokens?: Tokens) => void; lean?: { model?: string; effort?: string; mcp: Record<string, unknown>; permissions?: Record<string, unknown> }; onMcp?: (q: unknown) => void; onRun?: (e: RunnerEvent) => void; startFails?: string; interruptFails?: true; trustedPeople?: { ids: string[] }; ownerMemory?: string; commandOutput?: number; compactTokens?: number; onTurn?: (tasks: Task[]) => void; onRerun?: SdkOptions['onRerun']; onReached?: SdkOptions['onReached']; silent90?: SdkOptions['silent'] } = {}) {
   const sdk = fakeSdk(o)
   const answers: string[] = []
   const dropped: string[] = []
@@ -88,7 +88,7 @@ function setup(o: { handedOnly?: string[]; limits?: () => OwnerLimits; profile?:
     readToken: 'read-test',
     keys: { sock: '/cfg/keys.sock', issue: (key, owner) => owner || o.trusted?.includes(key) ? `key-${key}` : undefined, drop: key => { keysDropped.push(key) } },
     restartMs: o.restartMs ?? 10,
-    ...o.deferred && { deferred: approvals }, live, ...o.onRerun && { onRerun: o.onRerun }, ...o.onReached && { onReached: o.onReached },
+    ...o.deferred && { deferred: approvals }, live, ...o.onRerun && { onRerun: o.onRerun }, ...o.onReached && { onReached: o.onReached }, ...o.silent90 && { silent: o.silent90 },
     onResult: (key, total, resumed, _limited, _error, used, turn) => { results.push([key, total, resumed]); tokens.push(used); facts.push(turn!); o.onResult?.(key, total, resumed, used) },
     ...o.onMcp && { onMcp: o.onMcp },
     ...o.onRun && { onRun: o.onRun },
@@ -1768,6 +1768,19 @@ describe('Kage sessions on the Agent SDK', () => {
     t.d.task('C1:5.5#side-kagelet-x', t.task(), 0)
     await tick()
     assert.equal(t.sdk.runs[0]!.options.env.KAGE_SSM_TOKEN, undefined)
+  })
+  test('a run that left a person in silence is told to write, on the main thread only, and never on the reply itself', async () => {
+    const asked: string[] = []
+    const t = setup({ silent90: key => { asked.push(key); return true } })
+    t.d.task('C1:5.5', t.task(), 0)
+    await tick()
+    const hook = async (o: object) => (await t.sdk.runs[0]!.options.hooks.PreToolUse[0].hooks[0]({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'ls' }, ...o }, undefined, { signal: signal() })).hookSpecificOutput
+    assert.equal(await hook({ agent_id: 'sub1' }), undefined)
+    assert.equal(await hook({ tool_name: 'mcp__kage__reply', tool_input: {} }), undefined)
+    assert.deepEqual(asked, [])
+    const told = await hook({})
+    assert.match(told.additionalContext, /reply tool/)
+    assert.equal(told.permissionDecision, undefined)
   })
   test('a deferred approval ends the turn at once, holds no slot, and one yes lets one retry through', async () => {
     const t = setup({ deferred: true })
