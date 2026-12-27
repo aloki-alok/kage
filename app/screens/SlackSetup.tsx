@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button } from '../design/Button.tsx';
 import { FoldRow, FormGroup, FormRow } from '../design/Form.tsx';
 import { Spinner } from '../design/Mark.tsx';
@@ -13,21 +13,26 @@ const open = (url: string) => window.open(url, '_blank', 'noopener');
 type Phase = { at: 'paste' | 'making' | 'allow' };
 
 function useSlackSignIn(onLook: () => void) {
-  const [phase, setPhase] = useState<Phase>({ at: 'paste' }), [why, setWhy] = useState<string>();
+  const [phase, setPhase] = useState<Phase>({ at: 'paste' }), [why, setWhy] = useState<string>(), [starting, setStarting] = useState(false), latest = useRef(0);
   useEffect(() => {
     if (phase.at !== 'allow') return;
     const looks = setInterval(onLook, LOOK_MS);
     return () => clearInterval(looks);
   }, [phase.at, onLook]);
   async function start(token?: string) {
+    const mine = ++latest.current;
+    setStarting(true);
     if (phase.at !== 'allow') setPhase({ at: 'making' });
     setWhy(undefined);
     const got = await connectConnector('slack', token);
+    if (mine !== latest.current) return;
+    setStarting(false);
     if (!got.ok) { setPhase({ at: 'paste' }); setWhy(got.why); return; }
     setPhase({ at: 'allow' });
     open(got.url);
   }
-  return { phase, why, start, back: () => setPhase({ at: 'paste' }) };
+  const back = () => { latest.current++; setStarting(false); setPhase({ at: 'paste' }); };
+  return { phase, why, starting, start, back };
 }
 
 function TokenSteps({ busy, why, onToken }: { busy: boolean; why: string | undefined; onToken: (token: string) => void }) {
@@ -44,11 +49,11 @@ function TokenSteps({ busy, why, onToken }: { busy: boolean; why: string | undef
   );
 }
 
-function AllowStep({ onAgain, onBack }: { onAgain: () => void; onBack: () => void }) {
+function AllowStep({ busy, onAgain, onBack }: { busy: boolean; onAgain: () => void; onBack: () => void }) {
   return (
     <FormGroup note="Slack may ask a workspace admin to approve the app first.">
       <FormRow lead={<Spinner cell={3} />} label="3. Press Allow in Slack" description="This page moves on by itself. If Slack did not open, or you said no there, press Open Slack.">
-        <Button size="small" onClick={onAgain}>Open Slack</Button>
+        <Button size="small" busy={busy} onClick={onAgain}>Open Slack</Button>
         <Button size="small" tone="quiet" onClick={onBack}>Back</Button>
       </FormRow>
     </FormGroup>
@@ -56,12 +61,12 @@ function AllowStep({ onAgain, onBack }: { onAgain: () => void; onBack: () => voi
 }
 
 export function SlackSetup({ c, onLook, children }: { c: ConnectorView; onLook: () => void; children: ReactNode }) {
-  const { phase, why, start, back } = useSlackSignIn(onLook), made = c.can === 'connect', busy = phase.at === 'making';
+  const { phase, why, starting, start, back } = useSlackSignIn(onLook), made = c.can === 'connect', busy = phase.at === 'making';
   const steps = <TokenSteps busy={busy} why={made ? undefined : why} onToken={token => void start(token)} />;
-  if (phase.at === 'allow') return <AllowStep onAgain={() => void start()} onBack={back} />;
+  if (phase.at === 'allow') return <AllowStep busy={starting} onAgain={() => void start()} onBack={back} />;
   return (
     <>
-      {made && <FormGroup><FormRow label="Your Slack app is ready" description="Press Allow in Slack to finish" flush below={why && <p className={styles.slackWhy} role="alert">{why}</p>}><Button size="small" tone="primary" busy={busy} onClick={() => void start()}>Continue in Slack</Button></FormRow></FormGroup>}
+      {made && <FormGroup><FormRow label="Your Slack app is ready" description="Next, press Allow in Slack" flush below={why && <p className={styles.slackWhy} role="alert">{why}</p>}><Button size="small" tone="primary" busy={busy} onClick={() => void start()}>Continue in Slack</Button></FormRow></FormGroup>}
       {!made && steps}
       <FormGroup><FoldRow label="More ways to connect">{made && c.create && steps}{children}</FoldRow></FormGroup>
     </>

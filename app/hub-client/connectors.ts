@@ -151,8 +151,9 @@ const FIRST_STEPS: Record<string, string> = {
   meeting: 'Lets a note taker send its notes. Make a token, then paste it there.',
 };
 
-export function guidanceOf(c: Pick<ConnectorView, 'name' | 'state' | 'step' | 'problem' | 'create'>): string | undefined {
+export function guidanceOf(c: Pick<ConnectorView, 'name' | 'state' | 'step' | 'problem' | 'create' | 'can'>): string | undefined {
   if (c.problem) return wordsOnly(c.problem);
+  if (c.name === 'slack' && c.state === 'unset' && c.can === 'connect') return undefined;
   if (c.name === 'slack' && c.state === 'unset' && c.create) return 'Two short steps in Slack, and one paste here.';
   if (c.state === 'unset' && Object.hasOwn(FIRST_STEPS, c.name)) return FIRST_STEPS[c.name];
   const step = c.step?.trim();

@@ -48,7 +48,19 @@ function moveMainChat({ store, ledgers }: Options, dm: string) {
   store.rechat(LOCAL_DM, dm)
 }
 
-export const slackTrouble = (off: SlackSide['off']): { slack?: string } => off?.trouble ? { slack: off.trouble } : {}
+export function slackSignIn(off: SlackSide['off'], restart: () => void) {
+  const atStart: { slack?: string } = off?.trouble ? { slack: off.trouble } : {}
+  let again = false
+  return {
+    atStart,
+    trouble: () => again ? {} : atStart,
+    done(state: 'on' | 'unset') {
+      if (state !== 'on' || !atStart.slack) return
+      again = true
+      restart()
+    },
+  }
+}
 
 const GAVE_UP = 'Slack is still off: its command in secrets.json kept failing. Fix the command, then restart Kage.'
 

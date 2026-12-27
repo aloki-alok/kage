@@ -7,7 +7,7 @@ import { SLACK_RETURN } from '../../core/oauth.ts'
 import { readSettings } from '../../runtime/config-files.ts'
 import { connectorSetupRows } from '../config.ts'
 import { connectFlow } from '../connect-oauth.ts'
-import { slackTrouble } from '../slack-side.ts'
+import { slackSignIn } from '../slack-side.ts'
 
 const REDIRECT = 'http://127.0.0.1:8798/oauth/callback'
 const PASTED = 'xoxe.xoxp-1-fake-config-token'
@@ -15,10 +15,10 @@ const MADE = { ok: true, app_id: 'AFAKE1', app_token: 'xapp-1-fake', credentials
 const GRANT = { ok: true, access_token: 'xoxb-fake', authed_user: { access_token: 'xoxp-fake' } }
 type Call = { method: string; auth: string | null; form: URLSearchParams }
 
-function setup(answers: Record<string, object> = {}, { config = { version: 1 }, apps }: { config?: object; apps?: string } = {}) {
+function setup(answers: Record<string, object> = {}, { config = { version: 1 }, apps, saved = {}, ...more }: { config?: object; apps?: string; saved?: object; troubled?: boolean; connected?: (state: 'on' | 'unset') => void } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'kage-slack-')), envFile = join(dir, 'env'), calls: Call[] = [], heard: string[] = []
   writeFileSync(join(dir, 'config.json'), JSON.stringify(config))
-  writeFileSync(join(dir, 'secrets.json'), '{}', { mode: 0o600 })
+  writeFileSync(join(dir, 'secrets.json'), JSON.stringify(saved), { mode: 0o600 })
   if (apps !== undefined) writeFileSync(join(dir, 'oauth-apps.json'), apps, { mode: 0o600 })
   const reply: Record<string, object> = { 'apps.manifest.create': MADE, 'auth.test': { ok: true, team_id: 'TFAKE1' }, 'oauth.v2.access': GRANT, ...answers }
   const fake: typeof fetch = async (url, init) => {
@@ -26,7 +26,7 @@ function setup(answers: Record<string, object> = {}, { config = { version: 1 }, 
     calls.push({ method, auth: new Headers(init?.headers).get('authorization'), form: new URLSearchParams(String(init?.body ?? '')) })
     return new Response(JSON.stringify(reply[method]), { headers: { 'x-oauth-scopes': '' } })
   }
-  const flow = connectFlow({ envFile, fetch: fake, connected: c => heard.push(c) })
+  const flow = connectFlow({ envFile, fetch: fake, connected: (c, state) => { heard.push(c); more.connected?.(state) }, troubled: () => more.troubled ?? false })
   const sent = (method: string) => calls.filter(c => c.method === method)
   return { dir, envFile, flow, sent, heard, apps: join(dir, 'oauth-apps.json'), secrets: () => JSON.parse(readFileSync(join(dir, 'secrets.json'), 'utf8')), row: () => connectorSetupRows(envFile, readSettings(envFile)).find(r => r.name === 'slack')! }
 }
@@ -130,7 +130,34 @@ test('until Kage restarts by itself, a new Slack is waiting and not in trouble',
   const s = setup(), booted = readSettings(s.envFile)
   const link = linkOf(await s.flow.start('slack', REDIRECT, PASTED))
   await s.flow.finish({ state: link.searchParams.get('state')!, code: 'c' })
-  const row = (off: { trouble?: string }) => connectorSetupRows(s.envFile, booted, slackTrouble(off)).find(r => r.name === 'slack')!.state
+  const row = (off: { trouble?: string }) => { const slack = slackSignIn(off, () => {}); return connectorSetupRows(s.envFile, { ...booted, trouble: slack.atStart }, slack.trouble()).find(r => r.name === 'slack')!.state }
   assert.equal(row({}), 'waiting')
   assert.equal(row({ trouble: 'Slack refused the bot token.' }), 'trouble')
+})
+
+const KEYS = { app: 'xapp-1-fake', bot: 'xoxb-fake', user: 'xoxp-fake' }
+const MADE_APP = JSON.stringify({ slack: { clientId: '11.22', clientSecret: 'made-secret', appToken: 'xapp-1-fake' } })
+
+test('signing in again to a Slack in trouble restarts Kage, even when Slack gives back the same keys', async () => {
+  const restarts: string[] = [], slack = slackSignIn({ trouble: 'Slack refused the bot token.' }, () => restarts.push('restart'))
+  const s = setup({}, { saved: { slack: KEYS }, apps: MADE_APP, troubled: true, connected: state => slack.done(state) }), booted = { ...readSettings(s.envFile), trouble: slack.atStart }
+  const row = () => connectorSetupRows(s.envFile, booted, slack.trouble()).find(r => r.name === 'slack')!.state
+  assert.equal(row(), 'trouble')
+  const link = linkOf(await s.flow.start('slack', REDIRECT))
+  await s.flow.finish({ state: link.searchParams.get('state')!, code: 'c' })
+  assert.deepEqual(s.secrets().slack, KEYS)
+  assert.deepEqual([row(), restarts], ['waiting', ['restart']])
+})
+
+test('a sign-in that still lacks a key leaves Slack in trouble and does not restart', () => {
+  const restarts: string[] = [], slack = slackSignIn({ trouble: 'the app token is missing' }, () => restarts.push('restart'))
+  slack.done('unset')
+  assert.deepEqual([slack.trouble(), restarts], [{ slack: 'the app token is missing' }, []])
+})
+
+test('pressing Open Slack twice leaves both tabs working, until one of them is used', async () => {
+  const s = setup({}, { apps: MADE_APP })
+  const states = [linkOf(await s.flow.start('slack', REDIRECT)), linkOf(await s.flow.start('slack', REDIRECT))].map(l => l.searchParams.get('state')!)
+  assert.deepEqual(await s.flow.finish({ state: states[0]!, code: 'c' }), { connector: 'slack', state: 'on' })
+  assert.match(why(await s.flow.finish({ state: states[1]!, code: 'c' })), /no sign-in waiting/)
 })

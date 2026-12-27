@@ -11,7 +11,7 @@ const NAMES: readonly string[] = ['github', 'browser', 'email', 'voice', 'siri',
 const PROVIDER_NAMES: Record<OAuthProvider, string> = { slack: 'Slack', google: 'Google' }
 const UNKNOWN = { refused: 'Kage has no sign-in waiting for this page, so this page changed nothing. Kage forgets a sign-in when it restarts, after ten minutes, and once it is used. Go back to Kage. If the account is not connected, press Try again.' }
 
-type Flow = { envFile: string; now?: () => number; ttlMs?: number; fetch?: typeof fetch; endpoints?: Record<OAuthProvider, Endpoints & { token: string }>; github?: { start: () => Promise<Started> }; githubInstall?: () => string | undefined; connected?: (provider: OAuthProvider) => void; troubled?: (provider: OAuthProvider) => boolean }
+type Flow = { envFile: string; now?: () => number; ttlMs?: number; fetch?: typeof fetch; endpoints?: Record<OAuthProvider, Endpoints & { token: string }>; github?: { start: () => Promise<Started> }; githubInstall?: () => string | undefined; connected?: (provider: OAuthProvider, state: 'on' | 'unset') => void; troubled?: (provider: OAuthProvider) => boolean }
 type Pending = { provider: OAuthProvider; state: string; verifier: string; redirect: string; until: number }
 type Started = { url: string } | { unsupported: string } | { refused: string }
 type Finished = { connector: OAuthProvider; state: 'on' | 'unset' } | { refused: string }
@@ -38,7 +38,7 @@ export function connectFlow(o: Flow) {
   function signIn(provider: OAuthProvider, redirect: string): Started {
     const app = oauthApp(o.envFile, provider)
     if (!app) return { refused: `Kage has no ${PROVIDER_NAMES[provider]} sign-in app on this Mac yet, so it cannot connect ${PROVIDER_NAMES[provider]}.` }
-    for (const [k, p] of pending) if (p.until <= now() || p.provider === provider) pending.delete(k)
+    for (const [k, p] of pending) if (p.until <= now()) pending.delete(k)
     const back = wayBack(provider, redirect, randomBytes(24).toString('hex')), verifier = randomBytes(32).toString('base64url')
     pending.set(back.state, { provider, ...back, verifier, until: now() + ttl })
     return { url: authorizeUrl({ provider, clientId: app.clientId, ...back, team: app.team, challenge: pkceChallenge(verifier), endpoints: endpoints[provider] }) }
@@ -64,8 +64,10 @@ export function connectFlow(o: Flow) {
       if ('refused' in grant) return grant
       const appToken = oauthApp(o.envFile, p.provider)?.appToken
       updateSecrets(o.envFile, s => ({ ...s, ...grant.secrets, ...grant.secrets.slack && { slack: { ...s.slack, ...appToken && { app: appToken }, ...grant.secrets.slack } } }))
-      o.connected?.(p.provider)
-      return { connector: p.provider, state: connectorStates(readSettings(o.envFile))[p.provider].state === 'on' ? 'on' : 'unset' }
+      for (const [k, x] of pending) if (x.provider === p.provider) pending.delete(k)
+      const state = connectorStates(readSettings(o.envFile))[p.provider].state === 'on' ? 'on' : 'unset'
+      o.connected?.(p.provider, state)
+      return { connector: p.provider, state }
     } catch (e) {
       return { refused: `${PROVIDER_NAMES[p.provider]} could not be reached (${(e as Error).name}). Try again.` }
     }

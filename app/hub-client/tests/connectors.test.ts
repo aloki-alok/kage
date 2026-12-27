@@ -39,6 +39,7 @@ test('guidance says what is missing and what happens next, in words, with no ter
   assert.equal(guidanceOf({ name: 'browser', state: 'unset', step: 'run kage connector on browser' }), 'Pair the Chrome extension once. Kage prepares it for you.')
   assert.equal(guidanceOf({ name: 'slack', state: 'unset', step: 'connect it from the Kage app, or in docs/settings.md, "Slack and identity"' }), 'Create a Slack app, then paste what it gives you.')
   assert.equal(guidanceOf({ name: 'slack', state: 'unset', create: 'https://api.slack.com/apps?new_app=1' }), 'Two short steps in Slack, and one paste here.')
+  assert.equal(guidanceOf({ name: 'slack', state: 'unset', can: 'connect' }), undefined, 'the Slack app is already made, so there is nothing to create or paste')
   assert.equal(guidanceOf({ name: 'sms', state: 'trouble', problem: 'Its bridge is not answering' }), 'Its bridge is not answering')
   assert.equal(guidanceOf({ name: 'voice', state: 'on', step: '' }), undefined)
 })
