@@ -14,11 +14,15 @@ type Call = { key: string; tool: string; input: Record<string, unknown>; task: T
 type Row = Call & { at: number; yes?: number }
 type CardVerdict = { key: string; tool: string; kind: string; fp: string; owner: 'allow' | 'always' | 'deny' | 'expired'; review?: Review }
 
-const same = (r: Call, key: string, tool: string, input: Record<string, unknown>) =>
-  r.key === key && r.tool === tool && JSON.stringify(r.input) === JSON.stringify(input)
+const FLAGS = ['run_in_background', 'dangerouslyDisableSandbox']
+export const actingInput = (tool: string, input: Record<string, unknown>): Record<string, unknown> =>
+  tool === 'Bash' ? Object.fromEntries(['command', ...FLAGS.filter(f => input[f])].map(f => [f, input[f]])) : input
 
-const fingerprint = (tool: string, input: Record<string, unknown>) => createHash('sha256').update(`${tool}\n${JSON.stringify(input)}`).digest('hex').slice(0, 12)
-const holdKey = (key: string, tool: string, input: Record<string, unknown>) => `${key}\n${fingerprint(tool, input)}`
+const same = (r: Call, key: string, tool: string, input: Record<string, unknown>) =>
+  r.key === key && r.tool === tool && JSON.stringify(actingInput(tool, r.input)) === JSON.stringify(actingInput(tool, input))
+
+const fingerprint = (tool: string, input: Record<string, unknown>) => createHash('sha256').update(`${tool}\n${JSON.stringify(actingInput(tool, input))}`).digest('hex').slice(0, 12)
+const holdKey = (key: string, tool: string, input: Record<string, unknown>) => `${key}\n${fingerprint(tool, tool === 'Bash' ? { command: input.command } : input)}`
 
 const verdictOf = (c: Call, owner: CardVerdict['owner']): CardVerdict => ({
   key: c.key, tool: c.tool, kind: (c.tool === 'Bash' && heldCommand(String(c.input.command ?? ''))) || c.tool,
@@ -86,7 +90,8 @@ export function answerDeferred(a: ReturnType<typeof deferredApprovals>, send: (k
   if (!c) return false
   const text = behavior === 'allow' ? `The owner said yes to the card for ${c.tool}. Run that same call again now, with the same input.` : `The owner said no to the card for ${c.tool}. Do not run it. Tell the thread you stopped.`
   const { onComputer: _, ...task } = c.task
-  send(c.key, { ...task, content: `Approval answer: ${text}` })
+  const quoted = behavior === 'allow' && c.tool === 'Bash' ? ` The call: ${JSON.stringify(actingInput(c.tool, c.input))}` : ''
+  send(c.key, { ...task, content: `Approval answer: ${text}${quoted}` })
   if (behavior === 'allow') always?.(c)
   return true
 }

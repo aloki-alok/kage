@@ -43,3 +43,4 @@ Status, Decision, How it is checked. The Decision states the architecture as it 
 | [0033](0033-phones-connect-through-tailscale-to-their-own-listener.md) | Phones connect through Tailscale to a separate listener | Accepted, rules built |
 | [0034](0034-slack-is-one-connector-and-kage-runs-without-it.md) | Slack is one connector, and Kage runs without it | Accepted |
 | [0035](0035-the-mac-app-installs-the-core-outside-itself.md) | The Mac app installs the core outside itself, and never beside a terminal install | Accepted |
+| [0037](0037-one-rule-decides-what-runs-again.md) | One rule decides what runs again after a run is cut | Accepted |

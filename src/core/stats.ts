@@ -1,9 +1,9 @@
 import { ago } from './board.ts'
 import { parseSessionKey } from './conversations.ts'
-import type { KageEvent } from './events.ts'
+import { outcomeOf, TURN_OUTCOMES, type KageEvent } from './events.ts'
 import type { Tokens } from './ledgers.ts'
 
-type Cost = { at: number; key: string; usd: number; tokens?: Tokens }
+type Cost = { at: number; key: string; usd: number; estimated?: boolean; tokens?: Tokens }
 const DAY = 86_400_000
 const money = (n: number) => `$${n.toFixed(2)}`
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
@@ -15,7 +15,7 @@ const sum = <T>(xs: T[], f: (x: T) => number) => xs.reduce((a, x) => a + f(x), 0
 
 type Input = { costs: Cost[]; events: KageEvent[]; boots: number[]; days: number; now: number; reports?: string }
 type Stats = {
-  days: number; usd: number; turns: number
+  days: number; usd: number; turns: number; estimatedCostTurns: number
   perDay: { day: string; usd: number; turns: number; tokensIn: number | null }[]
   byConnector: Record<string, number>
   tokens: { in: number; cacheRead: number; out: number; turns: number; turnsBefore: number; byKind: Record<string, number> } | null
@@ -23,6 +23,7 @@ type Stats = {
   hubStarts24h: number
   runs: { started: number; ended: number; refusals: number }
   turnTimeMs: { p50: number; p90: number } | null
+  outcomes: Record<string, number>
   reports: Record<string, number>
   posts: { byKind: { kind: string; count: number; byToken: Record<string, number>; byChannel: Record<string, number> }[]; edited: number; deleted: number } | null
 }
@@ -44,9 +45,9 @@ function collect(f: Input): { stats: Stats; empty: boolean } {
   const ends = events.filter(e => e.kind === 'run.end')
   const took = ends.flatMap(e => starts.has(e.trace) ? [Date.parse(e.at) - starts.get(e.trace)!] : []).sort((a, b) => a - b)
   const stats: Stats = {
-    days: f.days, usd: sum(costs, c => c.usd), turns: costs.length, perDay, byConnector, tokens: tokenStats(costs), byModel: modelStats(costs), hubStarts24h: boots.length,
+    days: f.days, usd: sum(costs, c => c.usd), turns: costs.length, estimatedCostTurns: costs.filter(c => c.estimated).length, perDay, byConnector, tokens: tokenStats(costs), byModel: modelStats(costs), hubStarts24h: boots.length,
     runs: { started: starts.size, ended: ends.length, refusals: events.filter(e => e.kind === 'refusal').length },
-    turnTimeMs: took.length ? { p50: percentile(took, 0.5), p90: percentile(took, 0.9) } : null, reports, posts: postStats(events),
+    turnTimeMs: took.length ? { p50: percentile(took, 0.5), p90: percentile(took, 0.9) } : null, outcomes: outcomeCounts(ends), reports, posts: postStats(events),
   }
   return { stats, empty: !costs.length && !events.length && !boots.length && !Object.keys(reports).length }
 }
@@ -57,7 +58,8 @@ export function statsLines(f: Input): string[] {
   const { stats: d, empty } = collect(f)
   const span = `Last ${plural(d.days, 'day')}`
   if (empty) return [`${span}: nothing spent, no runs, no hub starts.`]
-  const lines = [`${span}: ${money(d.usd)} over ${plural(d.turns, 'turn')}`, '']
+  const estimated = d.estimatedCostTurns ? ` (${d.estimatedCostTurns} with an estimated cost)` : ''
+  const lines = [`${span}: ${money(d.usd)} over ${plural(d.turns, 'turn')}${estimated}`, '']
   for (const p of d.perDay) lines.push(`${p.day.slice(5)}  ${money(p.usd).padStart(8)}  ${plural(p.turns, 'turn')}${p.tokensIn === null ? '' : `  ${kilo(p.tokensIn)} tokens in`}`)
   const by = Object.entries(d.byConnector)
   if (by.length) lines.push('', `by connector: ${by.map(([k, usd]) => `${k} ${money(usd)}`).join(' · ')}`)
@@ -69,8 +71,19 @@ export function statsLines(f: Input): string[] {
   if (d.byModel.length) lines.push(`by model: ${d.byModel.map(m => `${m.model} ${money(m.usd)} over ${plural(m.turns, 'turn')}`).join(' · ')}`)
   lines.push(`hub: ${plural(d.hubStarts24h, 'start')} in the last 24 h`, `runs: ${d.runs.started} started, ${d.runs.ended} ended, ${plural(d.runs.refusals, 'refusal')}`)
   if (d.turnTimeMs) lines.push(`turn time: p50 ${ago(d.turnTimeMs.p50)}, p90 ${ago(d.turnTimeMs.p90)}`)
+  const ended = TURN_OUTCOMES.flatMap(o => d.outcomes[o] ? [`${d.outcomes[o]} ${o.replace('_', ' ')}`] : [])
+  if (ended.length) lines.push(`turns ended: ${ended.join(', ')}`)
   const counts = OUTCOMES.flatMap(([o, label]) => d.reports[o] ? [`${d.reports[o]} ${label}`] : [])
   return [...lines, ...postLines(d.posts), ...counts.length ? [`reports to the Kage repo: ${counts.join(', ')}`] : []]
+}
+
+function outcomeCounts(ends: KageEvent[]): Record<string, number> {
+  const by: Record<string, number> = {}
+  for (const e of ends) {
+    const o = outcomeOf(e.detail)
+    if (o) by[o] = (by[o] ?? 0) + 1
+  }
+  return by
 }
 
 const LATER = ['edited', 'deleted']

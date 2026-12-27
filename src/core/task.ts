@@ -1,3 +1,4 @@
+import type { Why } from './rerun.ts'
 export const typedInTerminal = (text: string) => `From the owner, typed in the terminal: ${text}`
 export const typedInApp = (text: string) => `From the owner, typed in the Kage app: ${text}`
 export const TYPED_BY_OWNER = 'From the owner, typed in the (?:terminal|Kage app)'
@@ -23,8 +24,10 @@ export type Task = {
   asOwner?: 'thread' | 'chat'
   scheduled?: true
   once?: true
+  due?: true
   replayed?: true
   resumed?: true
+  rerun?: Why
   nudged?: true
   handoff?: { chain: string; message: string; hops: number }
   need?: { name: string; id: string }
@@ -35,4 +38,7 @@ export type Task = {
   deltaOf?: string
   past?: string
   threadMark?: string
+  id?: string
+  reached?: 'claude' | 'tools'
+  since?: number
 }

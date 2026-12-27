@@ -11,8 +11,8 @@ after(() => rmSync(dir, { recursive: true, force: true }))
 const ME = '15550000001@c.us', FRIEND = '15550000002@c.us'
 let port = 41000 + Math.floor(Math.random() * 2000)
 
-function wa() {
-  const calls: string[] = [], tasks: { chat: string; content: string; said: string; source?: string }[] = [], told: string[] = [], answers: unknown[] = [], handled: string[] = []
+function wa(throws = false) {
+  const calls: string[] = [], tasks: { chat: string; content: string; said: string; source?: string }[] = [], told: string[] = [], answers: unknown[] = [], handled: string[] = [], failed: string[] = []
   mock.method(globalThis, 'fetch', async (url: string) => {
     const path = String(url).replace('http://waha.test.invalid', '')
     calls.push(path)
@@ -24,12 +24,12 @@ function wa() {
     dir, name: 'kage', owner: 'Ryu', memory: join(dir, 'memory'),
     waha: { WHATSAPP_HOOK_HMAC_KEY: 'test-hmac', WAHA_API_KEY: 'test-key' },
     whatsapp: { wahaUrl: 'http://waha.test.invalid', hookPort: port++ },
-    inbox: { handled: (s: string) => void handled.push(s) } as never, saved: { load: () => undefined, save: () => {} },
-    onTask: t => void tasks.push(t), notify: async t => { told.push(t); return true },
+    inbox: { handled: (s: string) => void handled.push(s), failed: (s: string) => void failed.push(s) } as never, saved: { load: () => undefined, save: () => {} },
+    onTask: t => { if (throws) throw new Error('runner down'); tasks.push(t) }, notify: async t => { told.push(t); return true },
     ownerAnswer: a => void answers.push(a),
   })
   after(() => w.close())
-  return { w, calls, tasks, told, answers, handled }
+  return { w, calls, tasks, told, answers, handled, failed }
 }
 
 const msg = (o: Record<string, unknown>) => JSON.stringify({ from: FRIEND, id: 'm1', fromMe: true, body: '@kage book it', ...o })
@@ -114,4 +114,10 @@ test('the owner phone is read from the linked WhatsApp id, and a failed read giv
   assert.equal(await wahaOwnerPhone('http://waha.test.invalid', 'k'), undefined)
   mock.method(globalThis, 'fetch', async () => Response.json({ id: '99@lid' }))
   assert.equal(await wahaOwnerPhone('http://waha.test.invalid', 'k'), undefined)
+})
+
+test('a message the hub cannot handle is reported as lost, not marked handled', async () => {
+  const s = wa(true)
+  await s.w.replay('wa:m9', msg({ id: 'm9' }))
+  assert.deepEqual([s.failed, s.handled], [['wa:m9'], []])
 })

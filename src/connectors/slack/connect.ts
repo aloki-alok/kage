@@ -142,11 +142,14 @@ function slackIntake(k: Slack, failed: (task: Task) => Promise<boolean>) {
   transport.on('app_mention', async ({ ack }: { ack: () => Promise<void> }) => { await ack() })
   async function hear(m: SlackMessage, source: string) {
     const key = m.channel ? sessionKey(slackConversation(k.follow?.placed(m) ?? m, ids.botDm)) : ''
-    const next = (queue.get(key) ?? Promise.resolve()).then(() => onMessage(k, m, failed)).catch(e => log('message handling failed', e))
+    let threw = false
+    const next = (queue.get(key) ?? Promise.resolve()).then(() => onMessage(k, m, failed)).catch(e => { log('message handling failed', e); threw = true })
     queue.set(key, next)
     await next
-    if (source) o.hub.handled(source)
     if (queue.get(key) === next) queue.delete(key)
+    if (!source) return
+    if (threw) o.hub.failed(source)
+    o.hub.handled(source)
   }
   const missed = startCatchUp({ saved: o.saved, hub: o.hub, bot: k.bot, user: k.user, ids, notify: k.notifyOwner, card: m => cardOf(k, m), run: m => intake(m, async () => {}, o.hub, hear) })
   transport.on('message', ({ event, ack }: { event: SlackMessage; ack: () => Promise<void> }) => intake(event, ack, o.hub, hear))

@@ -1,17 +1,12 @@
 import type { ChatEntry, ChatWhere, SavedFile, ThreadLine } from './app-contract.ts'
 import { ONLY_TAGGED, OWNER_AGAIN, OWNER_MID_TURN, teammateOf } from './gate.ts'
+import { TOKEN_SHAPES } from './secret-shapes.ts'
 import { spokenIn } from './talk.ts'
 import { HEARD_BY_SIRI, PASSED_ON, TYPED_BY_OWNER } from './task.ts'
 import { REPLY_TOOL, short, stepTitle, toolName, userContent, type SaidLine } from './transcript.ts'
 
 
 const KEEP = 20_000
-export const TOKEN_SHAPES: [RegExp, string][] = [
-  [/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g, '[private key]'],
-  [/\b(?:xox[abposr]-[\w-]+|xapp-[\w-]+|gh[pousr]_\w{20,}|github_pat_\w{20,}|sk-[\w-]{20,}|AKIA[0-9A-Z]{16})/g, '[token]'],
-  [/\bBearer\s+[\w.~+/=-]{8,}/gi, 'Bearer [token]'],
-]
-
 const PIECE = 8
 const piecesOf = (value: string) => [value, ...value.split('\n').map(line => line.trim())].filter(v => v.length >= PIECE)
 
@@ -83,7 +78,7 @@ function fromAssistant(b: Block, at: number, mask: Mask): ChatEntry[] {
 
 const PERSON = new RegExp(String.raw`^(?:Task from [^:\n]{1,60}|[A-Z][A-Za-z]{1,20} task from [^:\n]{1,160}|${TYPED_BY_OWNER}|${PASSED_ON.slice(0, -2)}|Teammate task \([^,)\n]*, ([^,)\n]+), not the owner\)):\s*`)
 
-export const ADDED_BY_KAGE = /(?<!\n)\n+(?=\(Agents you can address:|\(This thread started|\(This is the owner's answer|\(Siri reads your reply aloud|Conversation so far|New in the thread since|Attached files \(saved for you|What Kage knows about the owner\.)/
+export const ADDED_BY_KAGE = /(?<!\n)\n+(?=\(Agents you can address:|\(This thread started|\(This is the owner's answer|\(Siri reads your reply aloud|Conversation so far|New in the thread since|\(Kage, on this rerun:|Attached files \(saved for you|What Kage knows about the owner\.)/
 type Headline = { line: RegExp; says: (m: RegExpExecArray) => string; withTask?: true }
 const WAKE_HEADLINES: Headline[] = [
   { line: /^Scheduled run of job \S+ \([^)]*\), set up earlier in this thread\. Nobody wrote a new message\.$/, says: () => 'Scheduled run', withTask: true },

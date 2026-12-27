@@ -9,7 +9,7 @@ import { connectBrowser } from '../browser.ts'
 import { jobHooks } from '../job-hooks.ts'
 import { openStore } from '../../runtime/store.ts'
 
-const inbox = { take: () => true, handled: () => {}, has: () => false }
+const inbox = { take: () => true, handled: () => {}, failed: () => {}, has: () => false }
 const deliver = () => 'sent' as const
 
 const starts: Record<string, (port: number) => { listening?: Promise<number>; close?: () => unknown } | undefined> = {

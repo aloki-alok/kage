@@ -248,3 +248,67 @@ test('the first turn of a new session counts in full, even when the old session 
   assert.equal(spent('dm#side-dream', 4, false, undefined, 'night-3'), 4)
   assert.equal(spent('dm#side-dream', 4.25, true, undefined, 'night-3'), 0.25)
 })
+
+const used = (input: number) => ({ input, cacheWrite: 0, cacheRead: 0, output: 0, who: 'scheduled' })
+const booked = (l: ReturnType<typeof openLedgers>) => costRows(l.text('costs')).map(r => [r.usd, r.total, r.estimated])
+
+test('after a restart, a resumed session that reports less than before books an estimate from its own tokens', () => {
+  const l = openLedgers(dir())
+  costRecorder(l)('C1:1.1', 30, false, used(1000), 's1')
+  const record = costRecorder(l)
+  assert.deepEqual(record('C1:1.1', 29, true, used(100), 's1'), 3)
+  assert.deepEqual(record('C1:1.1', 31, true, used(100), 's1'), 2)
+  assert.deepEqual(booked(l), [[30, 30, false], [3, 29, true], [2, 31, false]])
+})
+
+test('a new session reopened before its first result books an estimate, whether it reports less or more than the last one', () => {
+  const l = openLedgers(dir())
+  const record = costRecorder(l)
+  record('C1:1.1', 30, false, used(1000), 's1')
+  assert.deepEqual(record('C1:1.1', 2, true, used(70), 's2'), 2)
+  record('C1:2.2', 30, false, used(1000), 's1')
+  assert.deepEqual(record('C1:2.2', 40, true, used(100), 's2'), 3)
+})
+
+test('a resumed thread with no row books its turn at the last rate any thread paid, not its whole history', () => {
+  const l = openLedgers(dir())
+  const record = costRecorder(l)
+  record('C1:1.1', 2, false, used(1000), 's1')
+  assert.equal(record('C1:2.2', 801, true, used(500), 's2'), 1)
+  assert.deepEqual(booked(l).at(-1), [1, 801, true])
+  assert.equal(costRecorder(openLedgers(dir()))('C1:3.3', 801, true, used(500), 's3'), 801)
+})
+
+test("a run end says how the turn ended, how it started and how often it compacted, and whether its cost is an estimate", () => {
+  const l = openLedgers(dir(), () => '2026-11-14T09:00:00.000Z')
+  const runs = runEvents(l, () => 't1', () => 0)
+  runs.start('k', 'task from the owner')
+  runs.result('k', { outcome: 'offline', start: 'resumed', compactions: 2 })
+  runs.end('k', '$0.10')
+  runs.start('k', 'task from the owner')
+  runs.result('k', { outcome: 'ok', start: 'warm', compactions: 0, estimated: true })
+  runs.end('k', '$3.00')
+  runs.result('gone', { outcome: 'ok', start: 'new', compactions: 0 })
+  assert.deepEqual(l.events('2026-11-14').filter(e => e.kind === 'run.end').map(e => e.detail), [
+    '$0.10, no report, ms=0 outcome=offline start=resumed compactions=2',
+    '$3.00, no report, ms=0 outcome=ok start=warm cost=estimated',
+  ])
+})
+
+test('an answer to an approval card is an event with the answer only', () => {
+  const l = openLedgers(dir(), () => '2026-11-14T09:00:00.000Z')
+  l.add('card-verdicts', ['C1:5.5', 'Bash', 'git push', 'fp1', 'deny', ''])
+  assert.deepEqual(l.events('2026-11-14').map(e => [e.kind, e.who, e.detail]), [['card', 'hub', 'answered deny']])
+})
+
+const memory = () => { const l = openLedgers(dir()); return { l, rows: () => l.eventsAfter(0, 100).map(e => [e.kind, e.who, e.detail.replace(/ms=\d+/, 'ms=N')]) } }
+
+test('a scheduled task that reaches a busy thread joins its open run, and on an idle one starts its own', () => {
+  const { l, rows } = memory()
+  const runs = runEvents(l, () => 't', () => 0)
+  runs.started('k', {}, 'owner', false)
+  runs.started('k', { scheduled: true, job: 'j1' }, 'owner', true)
+  assert.deepEqual(rows(), [['run.start', 'k', 'task from the owner']])
+  runs.started('k', { scheduled: true, job: 'j1' }, 'owner', false)
+  assert.deepEqual(rows().slice(1), [['run.end', 'k', 'cut: no result, no report, ms=N'], ['run.start', 'k', 'scheduled j1']])
+})
