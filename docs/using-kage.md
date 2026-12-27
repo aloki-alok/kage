@@ -122,7 +122,7 @@ Run `kage config set harness.runtime tmux`, then `kage stop` and `kage start`, t
    The plugin's server starts in every Claude Code session, but only the panes Kage opens for its threads take tasks. Your other sessions stay idle.
 3. Run `kage config set harness.route plugin`, then run `kage stop`, then `kage start`.
 
-Your laptop must be on, awake and online. The hub stops a Mac from idling to sleep with `caffeinate`, but closing the lid still sleeps it unless the Mac is plugged into a display. Tags sent while it sleeps are not picked up later.
+Your laptop must be on, awake and online. The hub stops a Mac from idling to sleep with `caffeinate`, but closing the lid still sleeps it unless the Mac is plugged into a display. A tag sent while it sleeps waits until the computer wakes, and Kage's reply then says that it came late and why.
 
 ## Use it
 

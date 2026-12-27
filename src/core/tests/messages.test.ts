@@ -51,6 +51,7 @@ const cases: [string, string][] = [
   [L.eventJobsPaused(3), '3 event jobs are paused because tripwires are off. Run `kage config set tripwires.on true` to turn them back on.'],
   [L.jobsOverBudget('$5.20', '$5.00'), 'Jobs are held: they spent $5.20 today, at the daily job budget of $5.00 (jobs.dailyUsd). They run again after midnight, or when you raise the budget. Probes keep checking, and nothing they find is lost.'],
   [L.jobHookOff('deploy-watch'), 'A webhook call for job deploy-watch could not run: job webhooks are off (tripwires.hookPort is 0, or tripwires.on is false). The call was dropped.'],
+  [L.yesLapsed('make deploy', '#test'), 'You said yes to a step in #test, but it did not run and your yes has now expired: “make deploy”. Ask for it again there if you still want it.'],
   [L.holdsLifted('ops', 2), 'Lifted 2 deny holds on ops. It may ask about those steps again.'],
   [L.holdsLifted('ops', 1), 'Lifted 1 deny hold on ops. It may ask about those steps again.'],
   [L.holdsLifted('ops', 0), 'ops has no deny holds.'],

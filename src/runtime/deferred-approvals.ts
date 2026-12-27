@@ -11,13 +11,14 @@ const OPEN_PER_KEY = 5
 
 type Review = 'run' | 'hold'
 type Call = { key: string; tool: string; input: Record<string, unknown>; task: Task; review?: Review }
-type Row = Call & { at: number; yes?: number }
+type Row = Call & { at: number; yes?: number; always?: true }
 type CardVerdict = { key: string; tool: string; kind: string; fp: string; owner: 'allow' | 'always' | 'deny' | 'expired'; review?: Review }
 
 const FLAGS = ['run_in_background', 'dangerouslyDisableSandbox']
 export const actingInput = (tool: string, input: Record<string, unknown>): Record<string, unknown> =>
   tool === 'Bash' ? Object.fromEntries(['command', ...FLAGS.filter(f => input[f])].map(f => [f, input[f]])) : input
 
+const spendable = (r: Row, now: number) => r.yes !== undefined && now - r.at < CARD_TTL && now - r.yes < YES_TTL
 const same = (r: Call, key: string, tool: string, input: Record<string, unknown>) =>
   r.key === key && r.tool === tool && JSON.stringify(actingInput(tool, r.input)) === JSON.stringify(actingInput(tool, input))
 
@@ -38,7 +39,6 @@ export function deferredApprovals(store: Saved, heard: (v: CardVerdict) => void 
   const sweep = (r: Record<string, Row>, now: number) => {
     for (const [i, w] of Object.entries(r)) {
       if (w.yes === undefined && now - w.at >= CARD_TTL) { delete r[i]; heard(verdictOf(w, 'expired')) }
-      else if (w.yes !== undefined && (now - w.at >= CARD_TTL || now - w.yes >= YES_TTL)) delete r[i]
     }
   }
   return {
@@ -48,7 +48,7 @@ export function deferredApprovals(store: Saved, heard: (v: CardVerdict) => void 
       const row = r[id]
       if (row && now - row.at >= CARD_TTL) { sweep(r, now); put(r); return undefined }
       if (!row || row.yes) return undefined
-      if (behavior === 'allow') r[id] = { ...row, yes: now }; else delete r[id]
+      if (behavior === 'allow') r[id] = { ...row, yes: now, ...always && { always: true as const } }; else delete r[id]
       put(r)
       if (behavior === 'deny' && holdMs() > 0) putHolds({ ...holds(now), [holdKey(row.key, row.tool, row.input)]: now })
       heard(verdictOf(row, behavior === 'deny' ? 'deny' : always ? 'always' : 'allow'))
@@ -73,10 +73,16 @@ export function deferredApprovals(store: Saved, heard: (v: CardVerdict) => void 
       putHolds(Object.fromEntries(Object.entries(live).filter(([k]) => !ofKagelet(k))))
       return lifted.length
     },
+    lapsed(now: number): Call[] {
+      const r = rows(), over = Object.entries(r).filter(([, w]) => w.yes !== undefined && !spendable(w, now))
+      for (const [id] of over) delete r[id]
+      if (over.length) put(r)
+      return over.map(([, w]) => w).filter(w => !w.always)
+    },
     take(key: string, tool: string, input: Record<string, unknown>, now: number): boolean {
       const r = rows()
       sweep(r, now)
-      const id = Object.keys(r).find(i => r[i]!.yes !== undefined && same(r[i]!, key, tool, input))
+      const id = Object.keys(r).find(i => spendable(r[i]!, now) && same(r[i]!, key, tool, input))
       if (!id) { put(r); return false }
       delete r[id]
       put(r)

@@ -8,6 +8,7 @@ const ownJobFix = (wake: boolean) => `${wake ? 'make it a clock job' : 'set the 
 export const NAMED_JOBS = 10
 const lines = {
   jobStillRuns: (id: string) => `Job ${id} was not paused, so it still runs. Pause it with \`kage schedule pause ${id}\`.`,
+  yesLapsed: (step: string, place: string) => `You said yes to a step in ${place}, but it did not run and your yes has now expired: “${step}”. Ask for it again there if you still want it.`,
   holdsLifted: (kagelet: string, n: number) => n ? `Lifted ${n} deny ${n === 1 ? 'hold' : 'holds'} on ${kagelet}. It may ask about those steps again.` : `${kagelet} has no deny holds.`,
   emailHeld: (to: string[], reason: string, body: string) => `Held an email reply to ${to.join(', ')} (${reason}). Send it yourself if it is fine:\n${body}`,
   emailReplyFailed: (place: string, e: unknown) => `Email reply failed for ${place}: ${e}`,
@@ -118,7 +119,7 @@ type NoticeId = keyof typeof lines | keyof typeof BUILT_ELSEWHERE
 
 const KINDS: Record<NoticeId, NoticeKind> = {
   ...BUILT_ELSEWHERE,
-  holdsLifted: 'result', emailHeld: 'notice', emailReplyFailed: 'incident', emailGivenUp: 'incident', emailUntagged: 'notice', whatsappHeld: 'notice',
+  yesLapsed: 'notice', holdsLifted: 'result', emailHeld: 'notice', emailReplyFailed: 'incident', emailGivenUp: 'incident', emailUntagged: 'notice', whatsappHeld: 'notice',
   githubOverCap: 'notice', githubCommentFailed: 'incident', githubNoThread: 'incident', githubNeedsPerson: 'notice', githubSweepNeedsPerson: 'notice',
   githubMergeRefused: 'incident', githubBadPolicy: 'setup', githubStillFailing: 'incident', githubFixSpent: 'notice', githubFailed: 'incident',
   meetingOverCap: 'notice', meetingNoThread: 'incident', meetingFailed: 'incident',

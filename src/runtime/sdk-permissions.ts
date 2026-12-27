@@ -14,6 +14,7 @@ import { channelReadText, eventNeedsCard } from '../core/tripwire.ts'
 import { cardInThread } from '../core/thread-answer.ts'
 import type { Review } from './kagelets/review.ts'
 import { actingInput } from './deferred-approvals.ts'
+import { SILENT_NOTE } from '../core/person-waits.ts'
 import type { Task } from '../core/task.ts'
 import type { Hub, Session, SdkOptions } from './sdk-sessions.ts'
 
@@ -68,7 +69,7 @@ export function keepOwn(s: Session, { meta, past }: Task) {
 
 export function preToolUse({ o }: Hub, key: string, s: Session): HookCallback {
   return async (input, toolUseID) => {
-    const i = input as { tool_name: string; tool_input?: Record<string, unknown>; cwd?: string }
+    const i = input as { tool_name: string; tool_input?: Record<string, unknown>; cwd?: string; agent_id?: string }
     const grant = o.grantOf?.(key)
     const path = toolRefusal(i.tool_name, i.tool_input ?? {}, neverAsks(s) ?? senderNow(o, s), { ...o, side: key.includes('#side-'), ...ownOf(key, s), ...i.cwd && { cwd: i.cwd } }) ?? (key === DREAM_KEY && o.ownMemory ? dreamNoteRefusal(i.tool_name, i.tool_input ?? {}, o.ownMemory) : undefined), held = grant && outsideGrant(o, key, grant, i.tool_name, i.tool_input ?? {})
     const step = !!held && !path && i.tool_name === 'Bash' && shellGrant(grant!), command = { ...actingInput('Bash', i.tool_input ?? {}), command: String(i.tool_input?.command ?? '') }
@@ -79,7 +80,8 @@ export function preToolUse({ o }: Hub, key: string, s: Session): HookCallback {
     const marked = reason ? [] : markReached(s.turn, 'tools')
     if (marked.length) o.onReached?.(marked)
     if (!reason && toolUseID && i.tool_name === 'Bash' && senderNow(o, s) !== 'owner') o.steps?.started(key, toolUseID, command.command, soleTeammate(s.turn), i.tool_input?.run_in_background === true)
-    return reason ? { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } } : released ? { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'allow' } } : {}
+    return reason ? { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } } : released ? { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'allow' } }
+      : !i.agent_id && !i.tool_name.startsWith('mcp__kage__') && o.silent?.(key) ? { hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: SILENT_NOTE } } : {}
   }
 }
 

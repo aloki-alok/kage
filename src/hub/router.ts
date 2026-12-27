@@ -54,10 +54,13 @@ import { hubFiles, setKey, sweepKeptCopies } from '../runtime/config-files.ts'
 import { configWatcher } from '../runtime/config-watch.ts'
 import { DEFAULT_MODEL } from '../core/config.ts'
 import type { Task } from '../core/task.ts'
+import { quotedLine } from '../core/text.ts'
 import type { ToSession } from '../runtime/protocol.ts'
 import { homeThread, postAsKage, sessionTools, threadPing } from '../runtime/kage-tools.ts'
 import { scheduler } from '../runtime/scheduler.ts'
 import { runJobs } from '../runtime/jobs.ts'
+import { stallWatch } from '../runtime/stalls.ts'
+import { personWaits, saysLate } from '../core/person-waits.ts'
 import { mcpStatus, needsWatch, sdkLook } from '../runtime/job-needs.ts'
 import { jobRan, monitorHealth, sentToKagelet } from '../runtime/monitor-health.ts'
 import { messageSearch } from '../runtime/message-search.ts'
@@ -157,14 +160,14 @@ const upkeep = waitingUpkeep({ ledgers, saved: store, openCards: () => [...defer
 const lost = lostMessages({ store, say: text => void owner.say(text) })
 const inbox = hubInbox(store, source => limits.handled(source), lost)
 
-const starters = new Map<string, string>()
+const starters = new Map<string, string>(), stalls = stallWatch()
 const deliver = (c: Conversation, task: Task, place: string, lane: Lane = 'main', by?: string) => {
   const key = sessionKey(c, { lane })
   if (by && !d.idOf(key) && !starters.has(key)) starters.set(key, by)
   store.seen(key, c, place, Date.now())
   if (!store.topic(key)) { const existing = d.idOf(key); const topic = (existing ? topics(existing) : undefined) ?? topicOf(task.content); if (topic) store.setTopic(key, topic) }
   const was = d.idOf(key)
-  const r = toSession(key, task)
+  const r = toSession(key, saysLate(task, Date.now(), stalls.asleep))
   log(`task for ${place} (${logKey(key)}): ${task.fromOwner ? 'from the owner' : 'not from the owner'}${task.scheduled ? ', scheduled' : ''}, ${was && was === d.idOf(key) ? 'resumes its session' : 'new session'}`)
   return r
 }
@@ -194,7 +197,7 @@ const turns = openTurns(store), seeQuiet = quietTurns(ends.quiet)
 const handoff = sessionHandoff({
   closedTo: (key, task) => closedTo(key, task), limits: { hold: (...a) => limits.hold(...a), resume: (...a) => limits.resume(...a), delivered: (...a) => limits.delivered(...a) },
   noteTrust: (key, task) => noteTrust(key, task), rotate: (key, task) => rotator.before(key, task), dispatch: (key, task) => d.task(key, task, Date.now()), tracked: key => !!sdk && !onPane.has(key), turns, removeJob: id => { store.removeSchedule(id) },
-  busy: key => d.ready(key) === 'busy', started: (key, task, busy) => runs.started(key, task, senderOf(task), busy),
+  busy: key => d.ready(key) === 'busy', started: (key, task, busy) => runs.started(key, { ...task, waits: personWaits(task) }, senderOf(task), busy),
 }), toSession = handoff.toSession
 const { postNotice, sayInThread, sayStillOpen, dropped } = threadNotices({ where: t => whereOf(t), title: Title, side: () => ({ bot, user, off: !!off }), say: text => owner.say(text), ledgers, emit: (key, kind, detail) => runs.emit(key, kind, detail), over: (t, well) => taskOver(t, well) })
 const { blocked, closedTo: closedOnly, isClosed } = closedThreads({ store, reset: key => d.reset(key), say: sayInThread, tellOwner: text => void owner.say(text) })
@@ -289,7 +292,7 @@ const sdk = sdkLib ? sdkSessions({
   envFile: ENV_FILE,
   codeDir: CODE, readToken: readToken(OWNER_KEY), sandbox: owner => sandboxed(config.harness?.sandbox, owner), commandOutput: () => config.harness?.commandOutputChars, compactTokens: () => config.harness?.compactTokens,
   ssm: { sock: SSM_SOCK, shim: SSM_SHIM, issue: (key, owner) => ssm.issue(key, owner), drop: key => ssm.drop(key) }, steps,
-  keys: { sock: KEYS_SOCK, issue: (key, owner) => keys.issue(key, owner), drop: key => keys.drop(key) },
+  keys: { sock: KEYS_SOCK, issue: (key, owner) => keys.issue(key, owner), drop: key => keys.drop(key) }, silent: runs.silent,
   onStart: () => store.saveSessions(d.saved()), ownerLimits: limitsOrTell(() => ownerLimits(process.cwd()), text => void owner.say(text)), lean: ownFacts => ownFacts ? ownerClaude(process.env, process.cwd()) : harness.leanSessions === false ? undefined : ownerClaude(),
   onCheckAnswer: (key, id, at) => schedules.answered(key, id, at),
   onResult: (key, total, resumed, limited, error, tokens, turn) => {
@@ -381,13 +384,14 @@ runJobs([
   { name: 'hub-log', every: 3_600_000, run: () => rotate(HUB.log) },
   { name: 'kagelets', every: 60_000, run: kag.sync },
   google.job,
+  { name: 'lapsed yes', every: 60_000, run: now => deferred.lapsed(now).forEach(c => void owner.say(ownerLines.yesLapsed(quotedLine(approvalPreview(c.tool, c.input)).slice(0, 300) || c.tool, whereOf(c.task)))) },
   { name: 'app-keep', every: 30_000, run: () => appKeep.sweep() },
   { name: 'dream', every: 10 * 60_000, run: dreaming.dream },
   { name: 'kagelet dreams', every: 10 * 60_000, run: dreaming.kageletDreams },
   { name: 'retro', every: 10 * 60_000, run: digests.weeklyRetro }, ...clock, startForPhones(DIR, CODE, OWNER_KEY), lowDiskClock({ free: async () => (await computerFacts()).freeBytes, state: store, notify: owner.say }), ...needs.jobs,
   { name: 'kagelet messages', every: 20_000, run: now => { kag.routes.pump(now); kag.needs.pump(now); kag.measure(now) } },
   { name: 'events', every: 3_600_000, run: now => ledgers.pruneEvents(new Date(now - EVENT_DAYS * 86_400_000).toISOString()) }, ...startTelemetry({ config: config.telemetry, dir: DIR, code: CODE, ledgers, state: store, notify: t => owner.say(t), usage: sdk?.usage, shape: () => { const s = store.schedules(); return { email: +!!conn.email?.on, voice: +!!conn.voice?.on, whatsapp: +!!conn.whatsapp?.on, github: +!!conn.github, meeting: +!!conn.meeting, browser: +!!conn.browser, schedules: s.length, tripwires: s.filter(j => j.trigger).length, kagelets: [...kag.lanes()].length, teammates: TEAMMATES.length } } }),
-])
+], stalls)
 
 let waSelf: string | undefined
 const refreshWaSelf = () => { if (waOn) void wahaSelf(wahaUrl(config.connectors?.whatsapp?.wahaUrl), secrets.waha!.WAHA_API_KEY!).then(id => { waSelf = id ?? waSelf }) }

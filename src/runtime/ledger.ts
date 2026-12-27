@@ -104,10 +104,11 @@ const endDetail = (cost: string, r: Result | undefined, rest: string) => [
   ...r ? [`outcome=${r.outcome}`, `start=${r.start}`, ...r.compactions ? [`compactions=${r.compactions}`] : [], ...r.estimated ? [`cost=${ESTIMATED}`] : []] : [],
 ].join(' ')
 
-type Started = { scheduled?: boolean; job?: string; resumed?: boolean; rerun?: string; handoff?: { chain: string; hops: number } }
+const SILENT_MS = 90_000
+type Started = { waits?: boolean; scheduled?: boolean; job?: string; resumed?: boolean; rerun?: string; handoff?: { chain: string; hops: number } }
 export function runEvents(l: Pick<Ledgers, 'event'>, newId: () => string, clock = Date.now) {
   const open = new Map<string, { trace: string; chain: string; hops: number; reported: boolean; refused: boolean }>(), results = new Map<string, Result>()
-  const times = new Map<string, { at: number; posted?: number }>()
+  const times = new Map<string, { at: number; posted?: number; waits?: boolean }>()
   const emit = (key: string, kind: EventKind, detail: string, transcript = ''): void => {
     if (!open.has(key) && (kind === 'tool' || kind === 'refusal' || kind === 'report')) start(key, 'next turn')
     const r = open.get(key)
@@ -135,9 +136,17 @@ export function runEvents(l: Pick<Ledgers, 'event'>, newId: () => string, clock 
   const result = (key: string, r: Result) => { if (open.has(key)) results.set(key, r) }
   const started = (key: string, task: Started, sender: string, busy: boolean) => {
     const what = task.scheduled ? `scheduled ${task.job ?? ''}` : `task from the ${sender}`
-    start(key, task.resumed ? `${what} rerun=${task.rerun ?? 'restart'}` : what, { fresh: !!task.scheduled && !busy, ...task.handoff && { chain: task.handoff.chain, hops: task.handoff.hops } })
+    const fresh = !!task.scheduled && !busy, opens = fresh || !open.has(key)
+    start(key, task.resumed ? `${what} rerun=${task.rerun ?? 'restart'}` : what, { fresh, ...task.handoff && { chain: task.handoff.chain, hops: task.handoff.hops } })
+    if (opens && task.waits) times.get(key)!.waits = true
   }
-  return { start, started, emit, end, posted, result, of: (key: string) => open.get(key) }
+  const silent = (key: string) => {
+    const t = times.get(key)
+    if (!t?.waits || t.posted != null || clock() - t.at < SILENT_MS) return false
+    t.waits = false
+    return true
+  }
+  return { start, started, emit, end, posted, silent, result, of: (key: string) => open.get(key) }
 }
 
 export function costRecorder(l: Pick<Ledgers, 'add' | 'text'>) {

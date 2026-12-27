@@ -4,6 +4,7 @@ import { log } from './log.ts'
 const BEAT_MS = 500
 const STALL_MS = 1_000
 const PAUSED_SHARE = 0.05
+const PAUSES_KEPT = 200
 
 type Reading = { ms: number; cpuMs: number; faults: number }
 const readProcess = (): Reading => {
@@ -15,13 +16,19 @@ const stallLine = (ms: number, busy: number, reads: number) => busy < ms * PAUSE
   ? `hub paused ${ms} ms: the Mac slept, was short of memory, or the hub waited for a command (busy ${busy} ms, ${reads} reads from swap or disk)`
   : `hub stalled ${ms} ms: busy ${busy} ms of it, ${reads} reads from swap or disk`
 
-export function stallWatch(o: { read?: () => Reading; say?: (line: string) => void } = {}) {
-  const read = o.read ?? readProcess, say = o.say ?? log
+export function stallWatch(o: { read?: () => Reading; say?: (line: string) => void; clock?: () => number } = {}) {
+  const read = o.read ?? readProcess, say = o.say ?? log, clock = o.clock ?? Date.now
+  const pauses: { from: number; to: number }[] = []
   let last = read()
   const beat = () => {
-    const now = read(), late = Math.round(now.ms - last.ms - BEAT_MS)
-    if (late >= STALL_MS) say(stallLine(late, Math.round(now.cpuMs - last.cpuMs), now.faults - last.faults))
+    const now = read(), late = Math.round(now.ms - last.ms - BEAT_MS), busy = Math.round(now.cpuMs - last.cpuMs)
+    if (late >= STALL_MS) say(stallLine(late, busy, now.faults - last.faults))
+    if (late >= STALL_MS && busy < late * PAUSED_SHARE && pauses.push({ from: clock() - late, to: clock() }) > PAUSES_KEPT) pauses.shift()
     last = now
   }
-  return { beat, start: () => setInterval(beat, BEAT_MS).unref() }
+  const asleep = (from: number, to: number) => {
+    beat()
+    return pauses.reduce((ms, p) => ms + Math.max(0, Math.min(p.to, to) - Math.max(p.from, from)), 0)
+  }
+  return { beat, asleep, start: () => setInterval(beat, BEAT_MS).unref() }
 }
