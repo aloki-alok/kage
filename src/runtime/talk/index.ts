@@ -240,5 +240,5 @@ export function appTalk(o: Options) {
     res.end()
   }
   const stop = (id: string) => { if (live?.id === id) end('session ended') }
-  return { handle, stop, close: () => { end('app closed'); idle.stop(); parts.close() } }
+  return { handle, stop, talking: () => live !== undefined, close: () => { end('app closed'); idle.stop(); parts.close() } }
 }
