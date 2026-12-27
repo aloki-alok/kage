@@ -17,7 +17,7 @@ export const MAX_ATTACHMENTS = 20
 const APP_QUESTIONS = ['board', 'health', 'spend', ...APP_STREAMED] as const
 export type AppQuestion = (typeof APP_QUESTIONS)[number]
 const APP_ACTIONS = ['tell', 'discuss', 'end', 'start', 'verdict', 'kagelet', 'job', 'thread', 'settings-save', 'profile', 'away', 'connect', 'disconnect', 'whatsapp-link', 'inbox', 'connector-key', 'option-set', 'permission-remove'] as const
-const APP_RUNS = ['start', 'restart', 'update', 'check', 'tunnel', 'pair-chrome', 'tailscale', 'claude-status', 'claude-sign-in', 'claude-sign-in-cancel'] as const
+const APP_RUNS = ['start', 'stop', 'restart', 'update', 'check', 'tunnel', 'pair-chrome', 'tailscale', 'claude-status', 'claude-sign-in', 'claude-sign-in-cancel'] as const
 export type AppRun = (typeof APP_RUNS)[number]
 export type AppFix = { run: AppRun } | { url: string; label: string }
 export type AppProblem = { say: string; tone: 'bad' | 'todo'; fix?: AppFix; details?: string }
@@ -115,7 +115,12 @@ export function actionFields(action: AppAction, body: unknown): Record<string, s
     }
     case 'kagelet': return typeof name === 'string' && (verb === 'run' || verb === 'pause' || verb === 'resume' || verb === 'archive' || verb === 'restore') ? { name, action: verb } : undefined
     case 'thread': return typeof key === 'string' && isThreadVerb(verb) && (title === undefined || typeof title === 'string') ? { key, action: verb, ...title !== undefined && { title } } : undefined
-    case 'connect': case 'disconnect': return typeof connector === 'string' && /^[a-z]{2,12}$/.test(connector) ? { connector } : undefined
+    case 'connect': {
+      const { token } = body as { token?: unknown }
+      if (typeof connector !== 'string' || !/^[a-z]{2,12}$/.test(connector)) return undefined
+      return token === undefined ? { connector } : typeof token === 'string' && token.length >= 1 && token.length <= 4096 ? { connector, token } : undefined
+    }
+    case 'disconnect': return typeof connector === 'string' && /^[a-z]{2,12}$/.test(connector) ? { connector } : undefined
     case 'connector-key': {
       const { value } = body as { value?: unknown }
       return typeof connector === 'string' && /^[a-z]{2,12}$/.test(connector) && typeof key === 'string' && /^[\w.]{1,60}$/.test(key) && typeof value === 'string' && value.length >= 1 && value.length <= 4096 ? { connector, key, value } : undefined

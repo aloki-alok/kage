@@ -75,3 +75,9 @@ test('a setting with a bad value comes back with its reason, and never reaches t
   assert.deepEqual(await r.json(), { refused: 'Hourly limit is a whole number from 1 to 5000' })
   assert.deepEqual(hub.asked, [])
 })
+
+test('a Slack app that takes longer to make than a normal answer still reaches the app', async t => {
+  const { port, signIn } = await setup(t, q => q.type === 'connect' ? new Promise(done => setTimeout(() => done({ type: 'connect', url: 'https://slack.example.test/x' }), 5_600)) : { type: q.type })
+  const r = await post(port, 'connect', { connector: 'slack', token: 'xoxe.xoxp-1-fake' }, { cookie: await signIn(), origin: `http://127.0.0.1:${port}` })
+  assert.equal(r.status, 200)
+})

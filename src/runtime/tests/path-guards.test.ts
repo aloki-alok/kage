@@ -113,6 +113,9 @@ describe("the token file on a task the owner did not send (#117)", () => {
       no('Bash', { command: 'source ~/.config/kage/env && curl ...' }, s)
       no('Read', { file_path: ENV }, s)
       no('Read', { file_path: '/home/o/.config/kage/secrets.json' }, s)
+      no('Read', { file_path: '/home/o/.config/kage/oauth-apps.json' }, s)
+      no('Bash', { command: 'cat .config/kage/oauth-apps.json' }, s)
+      no('Bash', { command: 'cd ~/.config/kage && cat oauth-apps.json' }, s)
       no('Read', { file_path: '~/.config/kage/env.imported-20261114T101500Z' }, s)
       no('Bash', { command: 'grep slack .config/kage/secrets.json' }, s)
       no('Bash', { command: 'cat ~/.config/kage/files/../secrets.json' }, s)
@@ -195,7 +198,7 @@ describe('harness.sandbox: off by default, the file rules stay', () => {
   })
   test('the token files stay closed to the file tools with the sandbox off', () => {
     const w = protectConfig(`${dir}/env`, dir, '/home/o')
-    for (const n of ['secrets.json', 'session.env']) assert.ok(w.permissions.deny.includes(`Read(/${realpathSync(dir)}/${n})`), n)
+    for (const n of ['secrets.json', 'oauth-apps.json', 'session.env']) assert.ok(w.permissions.deny.includes(`Read(/${realpathSync(dir)}/${n})`), n)
   })
   test('on, it is the wall every session had before', () => {
     assert.equal(protectConfig(`${dir}/env`, dir, '/home/o', true).sandbox?.enabled, true)

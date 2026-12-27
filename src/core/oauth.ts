@@ -16,13 +16,17 @@ export const ENDPOINTS: Record<OAuthProvider, Endpoints> = {
 }
 
 export const REDIRECT_PATH = '/oauth/callback'
+export const SLACK_RETURN = 'https://aloki-alok.github.io/kage/slack/'
+const portOf = (redirect: string) => new URL(redirect).port
+export const wayBack = (provider: OAuthProvider, redirect: string, random: string) =>
+  provider === 'slack' ? { redirect: SLACK_RETURN, state: `${portOf(redirect)}-${random}` } : { redirect, state: random }
 export const isRedirect = (url: string) => /^http:\/\/127\.0\.0\.1:\d{1,5}\/oauth\/callback$/.test(url)
 
 export const pkceChallenge = (verifier: string) => createHash('sha256').update(verifier).digest('base64url')
 
-type Link = { provider: OAuthProvider; clientId: string; redirect: string; state: string; challenge: string; endpoints?: Endpoints }
+type Link = { provider: OAuthProvider; clientId: string; redirect: string; state: string; challenge: string; team?: string | undefined; endpoints?: Endpoints }
 
-export function authorizeUrl({ provider, clientId, redirect, state, challenge, endpoints = ENDPOINTS[provider] }: Link): string {
+export function authorizeUrl({ provider, clientId, redirect, state, challenge, team, endpoints = ENDPOINTS[provider] }: Link): string {
   const url = new URL(endpoints.authorize)
   const set = (k: string, v: string) => url.searchParams.set(k, v)
   set('client_id', clientId)
@@ -30,6 +34,7 @@ export function authorizeUrl({ provider, clientId, redirect, state, challenge, e
   set('state', state)
   set('scope', OAUTH_SCOPES[provider].join(provider === 'slack' ? ',' : ' '))
   if (provider === 'slack') set('user_scope', USER_SCOPES.join(','))
+  if (team) set('team', team)
   if (provider === 'google') { set('response_type', 'code'); set('access_type', 'offline'); set('prompt', 'consent') }
   if (endpoints.pkce) { set('code_challenge', challenge); set('code_challenge_method', 'S256') }
   return url.toString()

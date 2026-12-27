@@ -4,7 +4,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { dirname } from 'node:path'
 import { APP_COOKIE, APP_SESSION_MS, OPEN_TOKEN_MS, actionFields, appRoute, cookieValue, type AppRoute, type OAuthReply } from '../core/app-contract.ts'
 import { REDIRECT_PATH } from '../core/oauth.ts'
-import { appAnswers, isShared, type Answering } from './app-answers.ts'
+import { appAnswers, isShared, SIGN_IN_MS, type Answering } from './app-answers.ts'
 import { builtStamp } from './app-build.ts'
 import { appEvents } from './app-events.ts'
 import { LIMITS, SAFE_HEADERS, jsonHiding, listenOn, timedServer, type Clock, type Limits } from './app-reply.ts'
@@ -56,7 +56,7 @@ function callbackPage(res: ServerResponse, status: number, headline: string, det
 
 async function oauthCallback(o: { sock: string; ownerKey: string }, res: ServerResponse, reply: OAuthReply) {
   try {
-    const answer = await askSocket<{ refused?: string; connector?: string }>(o.sock, { type: 'oauth', ...reply, ownerKey: o.ownerKey })
+    const answer = await askSocket<{ refused?: string; connector?: string }>(o.sock, { type: 'oauth', ...reply, ownerKey: o.ownerKey }, SIGN_IN_MS)
     if (answer.refused) return callbackPage(res, 400, 'Kage did not connect this account', answer.refused)
     return callbackPage(res, 200, `${PROVIDER_NAMES[answer.connector ?? ''] ?? 'The account'} is connected`, 'You can close this tab and go back to Kage.')
   } catch (e) {

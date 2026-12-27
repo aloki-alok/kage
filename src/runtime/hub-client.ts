@@ -30,11 +30,11 @@ export function askSocket<T>(SOCK: string, question: object, timeoutMs = 5000, g
 
 export function throughRestart({ waitMs = RESTART_WAIT_MS, pauseMs = 500 } = {}) {
   const answered = new Map<string, number>()
-  return async <T>(sock: string, question: object, gone?: AbortSignal): Promise<T> => {
+  return async <T>(sock: string, question: object, gone?: AbortSignal, answerMs?: number): Promise<T> => {
     const until = Date.now() + waitMs
     for (;;) {
       try {
-        const answer = await askSocket<T>(sock, question, undefined, gone)
+        const answer = await askSocket<T>(sock, question, answerMs, gone)
         answered.set(sock, Date.now())
         return answer
       } catch (e) {
