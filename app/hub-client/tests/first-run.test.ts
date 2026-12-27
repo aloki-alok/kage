@@ -29,7 +29,7 @@ test('setup shows the phone, Slack and WhatsApp to everyone, and each button ope
   const ends = (list: ReturnType<typeof view>[] | undefined, phones = 0) => reachRows(list, phones).map(r => `${r.id} ${r.end}`)
   assert.deepEqual(ends(undefined), ['phone phone', 'slack loading', 'whatsapp loading'])
   assert.deepEqual(ends([view('slack', 'unset'), view('whatsapp', 'unset')]), ['phone phone', 'slack sheet', 'whatsapp guide'])
-  assert.deepEqual(ends([view('slack', 'unset', 'connect'), view('whatsapp', 'off', 'link')]), ['phone phone', 'slack connect', 'whatsapp link'])
+  assert.deepEqual(ends([view('slack', 'unset', 'connect'), view('whatsapp', 'off', 'link')]), ['phone phone', 'slack sheet', 'whatsapp link'])
   assert.deepEqual(ends([view('slack', 'waiting', 'disconnect'), view('whatsapp', 'on')], 1), ['phone done', 'slack done', 'whatsapp done'])
   assert.deepEqual(ends([view('slack', 'trouble'), view('whatsapp', 'trouble')]), ['phone phone', 'slack sheet', 'whatsapp sheet'])
 })

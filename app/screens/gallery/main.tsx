@@ -16,6 +16,7 @@ const PAGES: Record<string, () => ReactNode> = {
   'connectors-empty': () => <ConnectorsPage list={[]} />,
   'connectors-failed': () => <ConnectorsPage list="failed" />,
   'firstrun-name': () => <FirstRunPage name="name" />,
+  'firstrun-trust': () => <FirstRunPage name="trust" />,
   'firstrun-claude': () => <FirstRunPage name="claude" />,
   'firstrun-notify': () => <FirstRunPage name="notify" />,
   'firstrun-reach': () => <FirstRunPage name="reach" />,

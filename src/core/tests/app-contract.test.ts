@@ -218,6 +218,8 @@ test('connect and disconnect take one connector name and nothing else, and are P
   assert.deepEqual(at('POST', '/api/act/connect'), { kind: 'act', action: 'connect' })
   assert.deepEqual(at('POST', '/api/act/disconnect'), { kind: 'act', action: 'disconnect' })
   assert.equal(at('GET', '/api/act/connect').kind, 'refuse')
+  assert.deepEqual(actionFields('connect', { connector: 'slack', token: 'xoxe.xoxp-1' }), { connector: 'slack', token: 'xoxe.xoxp-1' })
+  assert.equal(actionFields('connect', { connector: 'slack', token: 7 }), undefined)
   assert.deepEqual(actionFields('connect', { connector: 'google', redirect: 'http://evil.example.test', ownerKey: 'x' }), { connector: 'google' })
   assert.deepEqual(actionFields('disconnect', { connector: 'github' }), { connector: 'github' })
   for (const body of [null, {}, { connector: 4 }, { connector: 'Google' }, { connector: 'google; x' }, { connector: '' }])

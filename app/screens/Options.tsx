@@ -75,9 +75,9 @@ export function OptionGroup({ options, onSaved }: { options: readonly OptionRow[
   return options.length ? <FormGroup><OptionRows options={options} onSaved={onSaved} /></FormGroup> : null;
 }
 
-export function RunRow({ run, label, info, description, action, onDone }: { run: AppRun; label: string; info?: string; description?: string; action: string; onDone?: () => void }) {
+export function RunRow({ run, label, info, description, action, onDone }: { run: AppRun; label: string; info?: string; description?: string; action: string; onDone?: (report: AppReport) => void }) {
   const [busy, setBusy] = useState(false), [report, setReport] = useState<AppReport>();
-  const go = async (next: AppRun) => { setBusy(true); setReport(undefined); setReport(await runKage(next)); setBusy(false); onDone?.(); };
+  const go = async (next: AppRun) => { setBusy(true); setReport(undefined); const got = await runKage(next); setReport(got); setBusy(false); onDone?.(got); };
   return (
     <FormRow label={label} info={info} description={description} below={report && <RunReport report={report} onRun={next => void go(next)} />}>
       <Button size="small" busy={busy} onClick={() => void go(run)}>{action}</Button>

@@ -15,15 +15,15 @@ test('a step button pressed within 280 ms of the last step change does nothing, 
 })
 
 test('setup asks for a name, notifications and where else to answer, and adds only the steps that have something to do', () => {
-  assert.deepEqual(planSteps({ claude: false, review: false }), ['name', 'notify', 'reach'])
-  assert.deepEqual(planSteps({ claude: true, review: false }), ['name', 'claude', 'notify', 'reach'])
+  assert.deepEqual(planSteps({ claude: false, review: false }), ['name', 'trust', 'notify', 'reach'])
+  assert.deepEqual(planSteps({ claude: true, review: false }), ['name', 'trust', 'claude', 'notify', 'reach'])
   assert.deepEqual(planSteps({ claude: true, review: true }), [...STEPS])
 })
 
 test('a step move clamps at both ends of the plan, and a saved step that left the plan starts over', () => {
   const plan = planSteps({ claude: true, review: false })
   assert.equal(stepFrom(plan, 'name', -1), 'name')
-  assert.equal(stepFrom(plan, 'name', 1), 'claude')
+  assert.equal(stepFrom(plan, 'name', 1), 'trust')
   assert.equal(stepFrom(plan, 'reach', 1), 'reach')
   assert.equal(stepFrom(plan, 'task', 1), 'name')
 })

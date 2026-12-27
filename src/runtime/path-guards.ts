@@ -8,9 +8,9 @@ import { phonesMayBeReachable } from './phone-store.ts'
 const CONFIG_TOOLS = new Set(['Read', 'Grep', 'Glob', 'Edit', 'MultiEdit', 'Write', 'NotebookEdit', 'Bash'])
 const CONFIG_WRITES = new Set(['Edit', 'MultiEdit', 'Write', 'NotebookEdit'])
 const NOT_PATHS = new Set(['content', 'old_string', 'new_string', 'new_source', 'description', 'edits'])
-const TOKEN_FILE = /^(?:secrets\.json|owner\.key[\w.-]*|env[\w.-]*|session\.env[\w.-]*|waha)$/
+const TOKEN_FILE = /^(?:secrets\.json|oauth-apps\.json|owner\.key[\w.-]*|env[\w.-]*|session\.env[\w.-]*|waha)$/
 const OPEN_INSIDE = /^(?:files|memory)\//, OPEN_FOLDER = /^(?:files|memory)$/
-const TOKEN_NAME = /\b(?:secrets\.json|owner\.key|session\.env)\b/
+const TOKEN_NAME = /\b(?:secrets\.json|oauth-apps\.json|owner\.key|session\.env)\b/
 const LISTS = /^\s*(?:ls|cat|grep|rg|find|wc|head|tail|du|tree|stat|sort)\b[^;&<>()`$\\{}\n]*$/
 const RUNS_MORE = /\s-(?:delete|exec|ok|fprint|-pre|-compress-program)/
 const onlyLists = (command: string) => !RUNS_MORE.test(command) && command.replace(/ 2>\/dev\/null/g, '').split('|').every(part => LISTS.test(part))
@@ -76,14 +76,14 @@ function othersClosed(dirs: string[], { folders = [], session, past = [], projec
 }
 export function protectConfig(envFile: string, codeDir: string, home = process.env.HOME ?? '', sandbox: boolean | 'kagelet' = false, mine?: Own & { project?: string | undefined }) {
   const dirs = [...new Set([dirname(envFile), realish(dirname(envFile))])]
-  const tokens = dirs.flatMap(d => [`${d}/secrets.json*`, `${d}/owner.key*`, `${d}/env*`, `${d}/session.env*`, `${d}/waha/.env*`])
+  const tokens = dirs.flatMap(d => [`${d}/secrets.json*`, `${d}/oauth-apps.json*`, `${d}/owner.key*`, `${d}/env*`, `${d}/session.env*`, `${d}/waha/.env*`])
   const kept = new Set(['files', 'memory'])
   const folder = dirs.flatMap(d => [...new Set([...CONFIG_NAMES,
     ...(() => { try { return readdirSync(d) } catch { return [] } })().filter(n => !kept.has(n))])].map(n => `${d}/${n}`))
   const deny = (f: string) => [`Edit(/${f})`]
   const logins = [`${home}/Library/LaunchAgents`, `${home}/.config/systemd`]
   const core = appCore(codeDir)
-  const permissions = { deny: [...core.flatMap(d => deny(`${d}/**`)), ...dirs.flatMap(d => [`Read(/${d}/secrets.json)`, `Read(/${d}/owner.key)`, `Read(/${d}/env*)`, `Read(/${d}/session.env)`, `Read(/${d}/waha/.env)`, ...['secrets.json', 'owner.key', 'env*', 'config.json', 'session.env', 'waha/.env', 'phones.json*', 'phones.on*'].flatMap(f => deny(`${d}/${f}`))]),
+  const permissions = { deny: [...core.flatMap(d => deny(`${d}/**`)), ...dirs.flatMap(d => [`Read(/${d}/secrets.json)`, `Read(/${d}/oauth-apps.json)`, `Read(/${d}/owner.key)`, `Read(/${d}/env*)`, `Read(/${d}/session.env)`, `Read(/${d}/waha/.env)`, ...['secrets.json', 'oauth-apps.json', 'owner.key', 'env*', 'config.json', 'session.env', 'waha/.env', 'phones.json*', 'phones.on*'].flatMap(f => deny(`${d}/${f}`))]),
     ...sandbox === 'kagelet' ? [...new Set([codeDir, realish(codeDir), ...logins])].flatMap(d => deny(`${d}/**`)) : []] }
   if (!sandbox) return { permissions }
   const shut = mine ? othersClosed(dirs, mine) : { open: [], closed: [] }

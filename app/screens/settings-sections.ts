@@ -4,6 +4,7 @@ export const SECTIONS = [
   { id: 'alerts', label: 'Alerts', icon: 'bell' },
   { id: 'voice', label: 'Voice', icon: 'mic' },
   { id: 'phone', label: 'Phone', icon: 'phone' },
+  { id: 'privacy', label: 'Privacy', icon: 'shield' },
   { id: 'connectors', label: 'Connectors', icon: 'plug' },
 ] as const;
 
