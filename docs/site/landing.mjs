@@ -24,7 +24,7 @@ const words = renderToString(createElement(Landing)).replace(/\/landing\/media\/
 await server.close()
 
 const facts = [
-  { '@context': 'https://schema.org', '@type': 'SoftwareApplication', name: 'Kage', description: 'Your own Claude Code, reachable from Slack, a call, email or the Kage app. It works on your computer and stops for your yes before a risky step.', applicationCategory: 'DeveloperApplication', operatingSystem: 'macOS, Linux', url: 'https://aloki-alok.github.io/kage/', codeRepository: 'https://github.com/aloki-alok/kage', license: 'https://polyformproject.org/licenses/noncommercial/1.0.0' },
+  { '@context': 'https://schema.org', '@type': 'SoftwareApplication', name: 'Kage', description: 'Your own Claude Code, reachable from Slack, a call, email or the Kage app. It works on your computer. It asks before commands your Claude Code settings don’t allow.', applicationCategory: 'DeveloperApplication', operatingSystem: 'macOS, Linux', url: 'https://aloki-alok.github.io/kage/', codeRepository: 'https://github.com/aloki-alok/kage', license: 'https://polyformproject.org/licenses/noncommercial/1.0.0' },
   { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: QUESTIONS.map(([name, text]) => ({ '@type': 'Question', name, acceptedAnswer: { '@type': 'Answer', text } })) },
 ].map(fact => `<script type="application/ld+json">${JSON.stringify(fact).replaceAll('<', '\\u003c')}</script>`).join('\n')
 
