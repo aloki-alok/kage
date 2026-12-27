@@ -70,7 +70,7 @@ export function SlackSetup({ c, onLook, children }: { c: ConnectorView; onLook: 
 
 export const SlackReady = ({ c, name, onClose }: { c: ConnectorView; name: string; onClose: () => void }) => (
   <FormGroup>
-    <FormRow label="Slack is connected" description={c.state === 'waiting' ? `${name} restarts once to start listening. That takes about 20 seconds.` : `Tag ${name} in a thread, or send it a message.`}>
+    <FormRow label="Slack is connected" description={c.state === 'waiting' ? `${name} restarts by itself to start listening. That can take a minute.` : `Tag ${name} in a thread, or send it a message.`}>
       <Button size="small" tone="primary" onClick={onClose}>Done</Button>
     </FormRow>
   </FormGroup>

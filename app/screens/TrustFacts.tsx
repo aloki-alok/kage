@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { IconTile } from '../design/Avatar.tsx';
 import { Button } from '../design/Button.tsx';
 import { FormGroup, FormRow } from '../design/Form.tsx';
@@ -38,6 +39,12 @@ export function TrustStep({ name, onNext }: { name: string; onNext: () => void }
   );
 }
 
+function StopRow({ who }: { who: string }) {
+  const [stopped, setStopped] = useState(false);
+  if (stopped) return <RunRow key="start" run="start" label={`${who} is stopped`} description="It does nothing until you start it or open the app again." action="Start" onDone={r => { if (r.ok) setStopped(false); }} />;
+  return <RunRow key="stop" run="stop" label={`Stop ${who}`} description={`Running work finishes first. It also stops while ${there('this Mac')} sleeps.`} action="Stop" onDone={r => { if (r.ok) setStopped(true); }} />;
+}
+
 export function PrivacyPage({ settings }: { settings: SettingsState }) {
   const { view, retry } = settings, who = shownName(view.kageName), saved = () => void retry();
   return (
@@ -48,7 +55,7 @@ export function PrivacyPage({ settings }: { settings: SettingsState }) {
       <ComputerOnly><OptionGroup options={view.options.filter(o => o.group === 'privacy' && !isRare(o))} onSaved={saved} /></ComputerOnly>
       {!throughDoor && (
         <FormGroup title="Stop or remove">
-          <RunRow run="stop" label={`Stop ${who}`} description={`Running work finishes first. Opening the app starts it again. It also stops while ${there('this Mac')} sleeps.`} action="Stop" onDone={saved} />
+          <StopRow who={who} />
           <FormRow label={`Remove ${who}`} description="Your own files and your Claude sign-in stay."><Button size="small" onClick={() => window.open(REMOVE_GUIDE, '_blank', 'noopener')}>See steps</Button></FormRow>
         </FormGroup>
       )}
