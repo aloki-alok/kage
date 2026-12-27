@@ -1,6 +1,7 @@
 import { useState, useSyncExternalStore } from 'react';
 import { Button } from '../design/Button.tsx';
 import { Activity, Quiet } from '../design/Quiet.tsx';
+import type { ChatItem } from '../hub-client/chat.ts';
 import type { Sidebar, SideRow } from '../hub-client/sidebar.ts';
 import { readPref } from '../host/prefs.ts';
 import { outbox } from './app-outbox.ts';
@@ -8,9 +9,10 @@ import { atRest, jobNow } from './chat-quiet.ts';
 import { useStopping } from './useStopping.ts';
 
 type Resting = { key: string; last: number; rest: boolean };
-type Asked = { key: string; loaded: boolean; last: number; busy: boolean };
+type Asked = { key: string; loaded: boolean; items: readonly ChatItem[]; busy: boolean };
 
-export function useRest({ key, loaded, last, busy }: Asked) {
+export function useRest({ key, loaded, items, busy }: Asked) {
+  const last = Math.max(0, ...items.map(i => ('at' in i ? i.at : 0)));
   const [held, hold] = useState<Resting>(), here = held?.key === key ? held : undefined;
   if (loaded && !here) hold({ key, last, rest: atRest({ loaded, last, seen: Number(readPref(`kage.seen.${key}`) ?? 0), now: Date.now(), busy }) });
   else if (here?.rest && (busy || last > here.last)) hold({ ...here, rest: false });

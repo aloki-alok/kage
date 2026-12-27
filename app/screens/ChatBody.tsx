@@ -152,10 +152,10 @@ function useShowMark(mark: Mark | undefined, atEnd: RefObject<boolean>) {
   return el;
 }
 
-function useEarlierOnScroll(state: ChatState & { earlier: () => void }) {
+function useEarlierOnScroll(state: ChatState & { earlier: () => void }, hidden: boolean) {
   const top = useRef<HTMLDivElement>(null);
   const fromBottom = useRef<number>(undefined);
-  const from = state.log?.from ?? 0, can = (from > 0 || Boolean(state.log?.prev)) && !state.loadingEarlier, { earlier } = state;
+  const from = state.log?.from ?? 0, can = !hidden && (from > 0 || Boolean(state.log?.prev)) && !state.loadingEarlier, { earlier } = state;
   const load = useCallback(() => {
     const box = top.current?.closest('[data-scroller]');
     if (box) fromBottom.current = box.scrollHeight - box.scrollTop;
@@ -182,7 +182,7 @@ type BodyProps = { state: ChatState & { earlier: () => void; retry: () => void }
 export function Body({ state, items, working, pending, queued = [], open, onOpen, onContinue, before, after, names, quiet, waiting = 0, seenAt = 0, seenKey, seenFloor = 0, runLabel, who = 'Kage', mark, rest }: BodyProps) {
   const busy = Boolean(state.log) && thinking(items, working, pending && !pending.sending ? { held: pending.held === true } : undefined);
   const { end, away, jump, atEnd } = useStickToEnd((rest ? 0 : items.length) + (pending ? 1 : 0) + queued.length + after.length + (busy ? 1 : 0), pending);
-  const earlier = useEarlierOnScroll(state);
+  const earlier = useEarlierOnScroll(state, Boolean(rest));
   const marked = useShowMark(mark, atEnd);
   const days = dayDividers(items);
   const unread = unreadWhy(state);

@@ -117,6 +117,16 @@ function Nothing({ main, phone, runLabel, name }: { main: boolean; phone: boolea
   return phone ? <ChatEmpty title="No messages yet">{runLabel ? line : main ? `Ask ${name} to do something.` : 'Send one to start.'}</ChatEmpty> : <p className={styles.quiet}>{line}</p>;
 }
 
+type NoticesProps = { claude: Claude | undefined; name: string; line: ReactNode; down: boolean; onStarted: () => void; found: string | undefined };
+
+function Notices({ claude, name, line, down, onStarted, found }: NoticesProps) {
+  return <>
+    {claude && <ClaudeMissing claude={claude} name={name} />}
+    {line && <div className={styles.statusbar} role="alert">{line}{down && <StartKage onStarted={onStarted} />}</div>}
+    {found && <div className={styles.statusbar} role="status">{found}</div>}
+  </>;
+}
+
 export function ChatScreen({ list, side, manage, row, sidebar, asks, cards, notes, names, onOpen, onConnectors, runnerFix, hubOffline, onStarted, talkBar, onTalk, name, mark, claude, onAdvance = onOpen, onLeft }: Props) {
   const key = chatKeyOf(row, sidebar.known);
   const state = useChatLog(key, side.phone !== undefined);
@@ -148,14 +158,11 @@ export function ChatScreen({ list, side, manage, row, sidebar, asks, cards, note
   const first = useFirstOffer({ offer: !phone && row.kind === 'main' && !asks.length && !cards.length && !signedOut && !offline && !sendProblem, loaded: Boolean(state.log), messages: entries.length, earlier: Boolean(state.log && (state.log.from > 0 || state.log.prev)), sending: sending || Boolean(pending) });
   const offered = useAccept(first?.offer?.task, task => void tell(task));
   const quiet = first ? undefined : <Nothing main={row.kind === 'main'} phone={phone} runLabel={runLabel} name={name} />;
-  const last = Math.max(0, ...items.map(i => ('at' in i ? i.at : 0)));
-  const { resting, wake } = useRest({ key, loaded: Boolean(state.log), last, busy: Boolean(row.kind !== 'main' || first || working || asks.length || cards.length || sending || pending || offline || sendProblem || signedOut || found.mark || hasCards(waits.stack)) });
+  const { resting, wake } = useRest({ key, loaded: Boolean(state.log), items, busy: Boolean(row.kind !== 'main' || first || working || asks.length || cards.length || sending || pending || offline || sendProblem || signedOut || found.mark || hasCards(waits.stack)) });
   const centred = resting && !phone;
   const onChat = items.length ? wake : undefined;
   const composer = <>
-      {claude && <ClaudeMissing claude={claude} name={name} />}
-      {troubleLine && !signedOut && !(phone && offline) && <div className={styles.statusbar} role="alert">{troubleLine}{offline === HUB_DOWN && <StartKage onStarted={onStarted} />}</div>}
-      {found.say && <div className={styles.statusbar} role="status">{found.say}</div>}
+      <Notices claude={claude} name={name} line={signedOut || (phone && offline) ? undefined : troubleLine} down={offline === HUB_DOWN} onStarted={onStarted} found={found.say} />
       {first && <FirstWords mark={mark} offer={first.offer} />}
       {talkBar}
       <Composer onTalk={onTalk && (() => onTalk(key, heading(row, name).title))} value={draft} onChange={write} onSend={() => void tell()} onStop={stop} stopping={stopping} attach={attach} working={working} busy={sending} hint={!offline && isSlackThreadKey(key) ? 'Only you see this chat. Enter sends.' : undefined} placeholder={waits.questions.length && !pending ? `Answer ${name}` : row.kind === 'main' ? `Message ${name}` : isSlackThreadKey(key) ? `Reply privately to ${name}` : `Reply to ${name}`} offline={offline} focusOn={key} offer={offered} />
