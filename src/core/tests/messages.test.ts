@@ -64,6 +64,8 @@ const cases: [string, string][] = [
   [L.jobEnded('a1', '#ops', '2026-12-17'), 'Job a1 in #ops reached its end date (2026-12-17), so it will not run again.'],
   [L.turnQuiet('#ops', '30 minutes', true), '#ops: no progress for 30 minutes, so a run there may be stuck. I said so in its thread. To end it, tag me there with `stop now`.'],
   [L.turnQuiet('#ops', '2 hours', false), '#ops: no progress for 2 hours, so a run there may be stuck. To stop it, run `kage top`, pick it and press x.'],
+  [L.messagesLost(['a Slack message in #a'], 1), 'I did not act on 1 message I had heard. Ask me again if you still want it done.\n• a Slack message in #a'],
+  [L.messagesLost(['one', 'two'], 5), 'I did not act on 5 messages I had heard. Ask me again if you still want it done.\n• one\n• two\n• and 3 more'],
   [L.onceCut('ab12', '#a'), 'The one-time job ab12 in #a was cut off, so it may not have finished. Look there, and set it again if you still need it.'],
   [L.jobsMissed(['a1 in #ops'], 12), 'Kage was off or busy for more than 12 hours, so this job missed a run: a1 in #ops. It runs again at the next set time. To run one now, use `kage schedule run <job>`.'],
   [L.appCheckFailed('a1', 'the app'), 'Job a1 could not start in the app after 3 tries, so its result is missing. Run `kage schedule run a1` to try again.'],

@@ -1,13 +1,12 @@
 import { collectFollowUps, dispatchApp, recordReport, finishCheck } from './follow-ups.ts'
+import { pauseDeadJobs, retirable } from './dead-jobs.ts'
 import { jobSkipped, reportHint, skipOld } from './monitor-health.ts'
 import { ownerLines } from '../core/messages.ts'
 import { log } from './log.ts'
-import { addressOf, MAIN_CHAT, jobLane, isJobLane, threadOfJobLane } from '../core/conversations.ts'
+import { addressOf, MAIN_CHAT, jobLane, threadOfJobLane } from '../core/conversations.ts'
 import { CATCH_UP, dueSchedules, lastDay, REPLY, type Late, type Schedule } from '../core/cron.ts'
 import { toolless } from '../core/job-needs.ts'
-import { jobCarry } from '../core/ledgers.ts'
-import { sentTexts } from '../core/transcript.ts'
-import { tailLines } from './transcript-tail.ts'
+import { countRun, endGoneLanes, keepPosts, planFresh } from './job-lanes.ts'
 import type { Delivery } from '../core/sessions.ts'
 import type { Task } from '../core/task.ts'
 import { probeJobs, tripwireCfg, type TripwireSettings, type TuneArg } from './probe-jobs.ts'
@@ -18,7 +17,6 @@ import { taskAsOther, taskAsOwner } from '../core/gate.ts'
 
 const BUSY_WAIT = 5 * 60_000
 const QUIET_MS = 4_000
-const CARRY_BYTES = 16_000_000
 const QUIET_CAP_MS = 15_000
 const two = (n: number) => String(n).padStart(2, '0')
 const lateLine = (l: Late) => {
@@ -43,7 +41,9 @@ type Options = {
   ping?: (s: Schedule, text: string) => Promise<boolean>
   now?: () => number
   soon?: (fn: (now: number) => void, ms: number) => void
-  owner?: (text: string) => void
+  owner?: (text: string) => unknown
+  pause?: (id: string) => boolean
+  waiting?: (s: Schedule, what: string) => void
   jobStateDir?: string
   job: { end: (key: string) => void; freshEvery: () => number; carryCount: () => number; carryChars: () => number; laneDefault: () => boolean; posted: () => string; project: string; catchUp?: () => { hours: number; staggerSeconds: number } }
 }
@@ -51,7 +51,7 @@ type Burst = { first: number; last: number }
 type Clock = {
   o: Options; store: Store; clock: () => number; soon: (fn: (now: number) => void, ms: number) => void
   dueSince: Map<string, number>; heardFor: Map<string, string[]>; burst: Map<string, Burst>; retrying: Set<string>
-  woken: Map<string, Woken>; reading: Map<string, Promise<void>>; wakeSince: Map<string, number>; nextLate: number; probes: ReturnType<typeof probeJobs>
+  woken: Map<string, Woken>; handing: Set<string>; reading: Map<string, Promise<void>>; wakeSince: Map<string, number>; nextLate: number; probes: ReturnType<typeof probeJobs>; retiring?: Promise<unknown>
 }
 
 const quietAt = (b: Burst) => Math.min(b.last + QUIET_MS, b.first + QUIET_CAP_MS)
@@ -65,15 +65,6 @@ function arrived(k: Clock, id: string) {
   k.soon(at => wakeSettled(k, at, false), quietAt(next) - t)
 }
 
-function planFresh({ o, store }: Clock, lane: string) {
-  const every = o.job.freshEvery()
-  const n = ((store.load('jobRuns') ?? {}) as Record<string, number>)[lane] ?? 0
-  const reset = every > 0 && n >= every && o.ready(lane) === 'ready'
-  const old = store.sessions()[lane]
-  const texts = reset && old ? sentTexts(tailLines(`${o.job.project}/${old}.jsonl`, CARRY_BYTES)) : []
-  return { reset, carry: reset ? jobCarry(o.job.posted(), lane, o.job.carryCount(), texts, o.job.carryChars()) : '', next: reset ? 1 : n + 1 }
-}
-
 const asOwner = (o: Options, s: Schedule, clock: boolean) => clock && ((s.fromOwner && o.trusted(s.key)) || (!!s.byOwner && !!s.lane))
 
 const lacksAll = (o: Options, s: Schedule, clock: boolean) => {
@@ -82,11 +73,11 @@ const lacksAll = (o: Options, s: Schedule, clock: boolean) => {
   return gone.length ? `job ${s.id} runs at a teammate's trust, which has none of the tools it needs (${gone.join(', ')}), so it runs no turn` : undefined
 }
 
-function run(k: Clock, s: Schedule, content: string, clock = true, notify = true, checkAt?: number): boolean {
+function run(k: Clock, s: Schedule, content: string, clock = true, notify = true, checkAt?: number, due?: true): false | 'sent' | 'waiting' {
   const { o, store } = k
   const lacks = lacksAll(o, s, clock)
   if (lacks && s.appReply) return false
-  if (lacks) { jobSkipped(store, s.id, 1, k.clock()); log(lacks); o.event?.({ kind: 'tripwire', who: s.key, trace: '', detail: `skip job=${s.id} reason=no-tools` }); return true }
+  if (lacks) { jobSkipped(store, s.id, 1, k.clock()); log(lacks); o.event?.({ kind: 'tripwire', who: s.key, trace: '', detail: `skip job=${s.id} reason=no-tools` }); return 'sent' }
   const c = store.conversation(s.key)
   if (!c) { log('schedule for an unknown thread', s.id, s.key); return false }
   const { connector } = c.conversation
@@ -97,19 +88,21 @@ function run(k: Clock, s: Schedule, content: string, clock = true, notify = true
     content: reportHint(store, s) + (board ? `${board}\n\n${content}` : content),
     meta: { channel, thread_ts, place: c.place, permalink: '' },
     origin: { channel, ts: '' },
-    scheduled: true, job: s.id, ...(!s.recurring && { once: true as const }), ...(checkAt && { checkAt }),
+    scheduled: true, job: s.id, ...(!s.recurring && { once: true as const }), ...(due && { due }), ...(checkAt && { checkAt }),
   })
   const key = laneOf(s)
-  const fresh = key !== s.key ? planFresh(k, key) : undefined
+  const fresh = key !== s.key ? planFresh(k, key, s.id) : undefined
   if (fresh) {
     store.seen(key, c.conversation, `${c.place} (job)`, Date.now())
     if (fresh.carry) task.content = `${fresh.carry}\n${task.content}`
+    keepPosts(store, key, fresh)
     if (fresh.reset) o.job.end(key)
   }
-  if (o.deliver(key, task) === 'failed') { if (notify) o.failed(task); return false }
-  if (fresh) store.save('jobRuns', { ...(store.load('jobRuns') as Record<string, number> ?? {}), [key]: fresh.next })
+  const delivery = o.deliver(key, task)
+  if (delivery === 'failed') { if (notify) o.failed(task); return false }
+  if (fresh) countRun(store, key, fresh)
   handOver(store, s)
-  return true
+  return delivery === 'sent' ? 'sent' : 'waiting'
 }
 
 function probeWake(k: Clock, s: Schedule, text: string, now: number) {
@@ -151,17 +144,7 @@ function wakeSettled(k: Clock, now: number, onTick: boolean) {
     const s = byId.get(id)
     if (!s) { for (const f of w.done) f(); continue }
     const probe = s.trigger?.kind === 'channel' && !lacksAll(k.o, s, false) && tripwireCfg(k.o.tripwires?.() ?? {}).on ? s.trigger.probe : undefined
-    runWoken(k, { id, w, s, now }, (live, text, notify) => run(k, live, text, false, notify), probe && (() => k.probes.read(s, probe)), () => wakeSettled(k, k.clock(), false))
-  }
-}
-
-function endGoneLanes({ o, store }: Clock) {
-  const live = new Set(store.schedules().map(s => jobLane(s.key, s.id)))
-  const counts = (store.load('jobRuns') ?? {}) as Record<string, number>
-  for (const k of new Set([...Object.keys(store.sessions()), ...Object.keys(counts)])) {
-    if (!isJobLane(k) || live.has(k) || o.ready(k) !== 'ready') continue
-    o.job.end(k); store.forget(k)
-    delete counts[k]; store.save('jobRuns', counts)
+    runWoken(k, { id, w, s, now }, (live, text, notify) => !!run(k, live, text, false, notify), probe && (() => k.probes.read(s, probe)), () => wakeSettled(k, k.clock(), false))
   }
 }
 
@@ -177,7 +160,7 @@ function dropEnded(k: Clock, drop: string[], firing: Set<string>, now: number) {
 }
 
 function deliverApp(k: Clock, s: Schedule, now: number, content: string) {
-  const error = dispatchApp(k.store, s, now, content, (text, at) => run(k, s, text, true, false, at))
+  const error = dispatchApp(k.store, s, now, content, (text, at) => !!run(k, s, text, true, false, at))
   if (!error) k.o.ran?.(s, now)
   else if (k.store.jobState(s.id).appRetry?.attempts === 3) k.o.owner?.(ownerLines.appCheckFailed(s.id, k.store.conversation(s.key)?.place ?? 'the app'))
   return error
@@ -185,6 +168,7 @@ function deliverApp(k: Clock, s: Schedule, now: number, content: string) {
 
 function fireOne(k: Clock, s: Schedule, now: number, l: Late | undefined, staggerSeconds: number) {
   const { o, store } = k
+  if (k.handing.has(s.id)) return
   if (s.trigger?.kind === 'probe' && tripwireCfg(o.tripwires?.() ?? {}).on) {
     if (l && now < k.nextLate) return
     if (l) k.nextLate = now + staggerSeconds * 1000
@@ -207,16 +191,42 @@ function fireOne(k: Clock, s: Schedule, now: number, l: Late | undefined, stagge
     if (deliverApp(k, s, now, content) && s.recurring) store.fired(s.id, now)
     return
   }
-  store.fired(s.id, now)
+  if (s.recurring) store.fired(s.id, now)
+  else if (!mayFireOnce(k, s)) return
   o.ran?.(s, now)
-  if (!s.recurring) store.removeSchedule(s.id)
-  run(k, s, content)
+  const delivery = run(k, s, content, true, true, undefined, s.recurring ? undefined : true)
+  if (s.recurring) return
+  if (delivery === 'waiting') k.handing.add(s.id)
+  else store.removeSchedule(s.id)
+}
+
+function mayFireOnce({ o, store }: Clock, s: Schedule): boolean {
+  const live = new Set(store.schedules().map(x => x.id))
+  const tries = Object.fromEntries(Object.entries((store.load('once-tries') ?? {}) as Record<string, number>).filter(([id]) => live.has(id)))
+  if ((tries[s.id] ?? 0) >= 2) {
+    store.removeSchedule(s.id)
+    o.owner?.(ownerLines.onceCut(s.id, store.conversation(s.key)?.place ?? 'a thread'))
+    return false
+  }
+  store.save('once-tries', { ...tries, [s.id]: (tries[s.id] ?? 0) + 1 })
+  return true
+}
+
+function retireDead(k: Clock, now: number) {
+  const { o, store } = k, { pause, waiting, owner } = o
+  if (!pause || !waiting || !owner) return
+  const cfg = tripwireCfg(o.tripwires?.() ?? {})
+  k.retiring = pauseDeadJobs({
+    store, owner, pause, waiting, patternMax: cfg.patternMax, probes: cfg.on,
+    lacks: s => lacksAll(o, s, !s.trigger || (s.trigger.kind === 'probe' && !cfg.on)) ? toolless(s.needs, store.jobState(s.id).missing) : [],
+  }, now).catch(e => log('could not pause a job that cannot run', e))
 }
 
 function tick(k: Clock, now: number) {
   const { o, store } = k
   k.probes.tidy(new Set([...store.schedules().map(s => s.id), ...Object.keys((store.load('swapped-out') ?? {}) as object), ...Object.keys((store.load('paused-jobs') ?? {}) as object)]))
   const catchUp = o.job.catchUp?.() ?? { hours: CATCH_UP / 3600_000, staggerSeconds: 15 }
+  retireDead(k, now)
   const active = store.schedules()
   const { fire, drop, late, skipped } = dueSchedules(active, now, catchUp.hours * 3600_000)
   collectFollowUps(store, active, fire, tripwireCfg(o.tripwires?.() ?? {}).failPing)
@@ -236,10 +246,10 @@ function clockOf(o: Options): Clock {
   const { store } = o
   const k = {
     o, store, clock: o.now ?? Date.now, soon: o.soon ?? ((fn, ms) => { setTimeout(() => fn(Date.now()), ms).unref() }),
-    dueSince: new Map(), heardFor: new Map(), burst: new Map(), retrying: new Set(), woken: new Map(), reading: new Map(), wakeSince: new Map(), nextLate: -Infinity,
+    dueSince: new Map(), heardFor: new Map(), burst: new Map(), retrying: new Set(), woken: new Map(), reading: new Map(), wakeSince: new Map(), handing: new Set(), nextLate: -Infinity,
   } as Omit<Clock, 'probes'> as Clock
   k.probes = probeJobs({
-    store, offline: () => o.offline?.() ?? false, stateDir: o.jobStateDir, settings: () => o.tripwires?.() ?? {}, event: e => o.event?.(e), ping: async (s, text) => await o.ping?.(s, text) ?? false, owner: t => o.owner?.(t),
+    store, trusted: o.trusted, pausable: s => !!o.pause && !!o.waiting && !!o.owner && retirable(store, s), offline: () => o.offline?.() ?? false, stateDir: o.jobStateDir, settings: () => o.tripwires?.() ?? {}, event: e => o.event?.(e), ping: async (s, text) => await o.ping?.(s, text) ?? false, owner: t => o.owner?.(t),
     wake: (s, text, now) => probeWake(k, s, text, now),
   })
   return k
@@ -262,12 +272,13 @@ export function scheduler(o: Options) {
         if (o.held?.(now) || o.ready(s.key) !== 'ready') return 'the app chat is not ready'
         return deliverApp(k, s, now, `Run now of job ${id}. Nobody wrote a new message.\n${s.prompt}`)
       }
-      store.fired(id, now)
+      if (s.recurring) store.fired(id, now)
       o.ran?.(s, now)
       run(k, s, `${lead ? `${lead}\n` : ''}Run now of job ${id}, asked for outside its schedule (${s.cron}). Nobody wrote a new message.\n${s.prompt}`)
     },
     tune: (from: string, id: string, t: TuneArg, now: number) => tune(o, from, id, t, now),
-    settled: async () => { while (k.reading.size) await Promise.all(k.reading.values()); await k.probes.settled() },
+    waiting: (id: string) => k.handing.has(id),
+    settled: async () => { while (k.reading.size) await Promise.all(k.reading.values()); await k.probes.settled(); await k.retiring },
     remove(key: string, id: string) { if (store.removeSchedule(id, threadOfJobLane(key))) log('unscheduled', id, 'for', key) },
     list: (key: string) => listOf(store, key),
     move: (from: string, id: string, to: string, now: number) => move(o, from, id, to, now),

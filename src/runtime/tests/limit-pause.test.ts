@@ -18,13 +18,15 @@ function hub() {
   const store = openStore(':memory:')
   const notices: string[] = [], events: string[] = [], toldOwner: string[] = [], ended: string[] = [], replayed: string[] = [], redelivered: string[] = [], logged: string[] = []
   let failReplay = false
-  const pendingAtEnd: Task[] = [], unscheduled = new Set<string>()
+  const pendingAtEnd: Task[] = [], unscheduled = new Set<string>(), stopped: string[] = [], again: Task[] = []
+  let posted = ''
   const p = limitPause({
     store, scheduled: id => !unscheduled.has(id), time: at => `t+${at / MIN}`,
     notice: (task, text) => notices.push(`${task.meta.channel}:${task.meta.thread_ts} ${text}`),
     end: key => { ended.push(key); return pendingAtEnd.splice(0) },
     replay: async r => { if (failReplay) throw new Error('slack down'); replayed.push(`${r.source} ${r.payload}`) },
-    redeliver: (key, task) => redelivered.push(`${key} ${task.job}`),
+    redeliver: (key, task) => { redelivered.push(`${key} ${task.job}`); again.push(task) },
+    posted: () => posted, stop: task => stopped.push(task.origin.ts || task.job!),
     log: (...a) => logged.push(a.join(' ')),
     tellOwner: text => toldOwner.push(text),
     event: d => events.push(d),
@@ -39,7 +41,7 @@ function hub() {
     if (!held && paused && paused.until > now && !paused.draining) { p.turn(key, [t], { kind: 'rate_limit', until: paused.until }, now); return true }
     return held
   }
-  return { store, p, unscheduled, notices, events, toldOwner, ended, replayed, redelivered, logged, hear, pendingAtEnd, failReplays: () => { failReplay = true } }
+  return { store, p, stopped, again, posts: (tsv: string) => { posted = tsv }, unscheduled, notices, events, toldOwner, ended, replayed, redelivered, logged, hear, pendingAtEnd, failReplays: () => { failReplay = true } }
 }
 
 describe('a turn that ends on the usage limit', () => {
@@ -423,4 +425,58 @@ test('no log line of a pause or a failed replay holds a WhatsApp number', async 
   assert.match(h.logged.join('\n'), /usage limit hit in wa:[0-9a-f]{8}: paused/)
   assert.match(h.logged.join('\n'), /replay failed wa:[0-9a-f]{8} /)
   assert.doesNotMatch(h.logged.join('\n'), /15550000002/)
+})
+
+describe('a rerun after the usage limit', () => {
+  const limit = { kind: 'rate_limit' as const, until: 55 * MIN }
+  const row = '1970-01-01T00:00:02.000Z\tC1\t9.9\tbot\tC1:5.5\n'
+  const cut = async (t: Task) => {
+    const h = hub()
+    h.hear('C1:5.5', t, 0)
+    h.posts(row)
+    h.p.turn('C1:5.5', [t], limit, 3000)
+    await h.p.tick(55 * MIN)
+    return h
+  }
+
+  test('a held message whose tools ran comes back with a note of what Kage already posted', async () => {
+    const h = await cut({ ...slackTask('7.7'), reached: 'tools', since: 1000 })
+    const again = h.p.resume(slackTask('7.7'))
+    assert.match(again.content, /^Task from Sam: 7\.7\n\n\(Kage, on this rerun: you were cut off by the usage limit/)
+    assert.match(again.content, /- posted: message 9\.9 in C1 at /)
+    assert.equal(again.resumed, true)
+  })
+
+  test('a held message that never reached Claude, or used no tool, comes back as it was', async () => {
+    const unread = await cut(slackTask('7.7'))
+    assert.deepEqual(unread.p.resume(slackTask('7.7')), slackTask('7.7'))
+    const read = await cut({ ...slackTask('7.7'), reached: 'claude' })
+    assert.deepEqual([read.p.resume(slackTask('7.7')).content, read.p.resume(slackTask('7.7')).resumed], ['Task from Sam: 7.7', true])
+  })
+
+  test('a scheduled run whose tools ran is redelivered with the note', async () => {
+    const h = await cut({ ...run('j1'), reached: 'tools', since: 1000 })
+    assert.match(h.again[0]!.content, /^Scheduled run of job j1\n\n\(Kage, on this rerun: you were cut off by the usage limit[\s\S]*message 9\.9 in C1/)
+    assert.equal(h.again[0]!.resumed, true)
+  })
+
+  test('a task cut again after it ran a second time is not held: it is stopped and its message is done', async () => {
+    const h = await cut({ ...slackTask('7.7'), reached: 'tools', since: 1000 })
+    const again = h.p.resume(slackTask('7.7'))
+    h.p.delivered('C1:5.5', again)
+    h.p.turn('C1:5.5', [{ ...again, reached: 'claude' }], { kind: 'rate_limit', until: 100 * MIN }, 56 * MIN)
+    assert.deepEqual(h.stopped, ['7.7'])
+    assert.deepEqual(h.store.held(), [])
+    assert.deepEqual(h.store.unhandled(0), [])
+    assert.equal(h.p.resume(slackTask('7.7')).resumed, undefined)
+  })
+
+  test('a rerun that hits the limit before it reaches Claude is held again, with its note kept', async () => {
+    const h = await cut({ ...slackTask('7.7'), reached: 'tools', since: 1000 })
+    const again = h.p.resume(slackTask('7.7'))
+    h.p.delivered('C1:5.5', again)
+    h.p.turn('C1:5.5', [again], { kind: 'rate_limit', until: 100 * MIN }, 56 * MIN)
+    assert.deepEqual([h.stopped, h.store.held().map(r => r.source)], [[], ['slack:C1:7.7']])
+    assert.match(h.p.resume(slackTask('7.7')).content, /cut off by the usage limit/)
+  })
 })

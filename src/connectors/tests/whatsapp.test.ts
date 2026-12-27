@@ -11,7 +11,7 @@ import { wahaHandler, wahaIntake } from '../whatsapp-webhook.ts'
 import type { BridgeSeen } from '../../core/whatsapp.ts'
 
 describe('a WhatsApp webhook reaches the inbox before WAHA hears 200', () => {
-  const inboxOf = (s: ReturnType<typeof openStore>) => ({ take: (a: string, c: string, p: string | null) => s.take(a, c, p, 1), handled: (a: string) => s.handled(a), has: (a: string) => s.has(a) })
+  const inboxOf = (s: ReturnType<typeof openStore>) => ({ take: (a: string, c: string, p: string | null) => s.take(a, c, p, 1), handled: (a: string) => s.handled(a), failed: () => {}, has: (a: string) => s.has(a) })
   const store = () => { const s = openStore(':memory:'); return { s, inbox: inboxOf(s) } }
   const event = (id: string) => JSON.stringify({ event: 'message.any', payload: { id, from: '100TEST@c.us', body: 'hi' } })
   test('a message is stored with its id and comes back if never handled', () => {
@@ -40,7 +40,7 @@ describe('the WAHA webhook refuses a caller before it does any work', () => {
   const event = JSON.stringify({ event: 'message.any', payload: { id: 'm9', from: '100TEST@c.us', body: 'hi' } })
   async function up(max?: number) {
     const s = openStore(':memory:')
-    const inbox = { take: (a: string, c: string, p: string | null) => s.take(a, c, p, 1), handled: (a: string) => s.handled(a), has: (a: string) => s.has(a) }
+    const inbox = { take: (a: string, c: string, p: string | null) => s.take(a, c, p, 1), handled: (a: string) => s.handled(a), failed: () => {}, has: (a: string) => s.has(a) }
     const ran: string[] = []
     const server = createServer(wahaHandler(HMAC, inbox, (_p, source) => { ran.push(source ?? '') }, max))
     await new Promise<void>(ok => server.listen(0, '127.0.0.1', ok))
@@ -88,7 +88,7 @@ describe('the WAHA webhook refuses a caller before it does any work', () => {
     t.close()
   })
   test('a handler built with an empty key is refused at build time, so nobody can sign with ""', () => {
-    assert.throws(() => wahaHandler('', { take: () => true, handled: () => {}, has: () => false }, () => {}))
+    assert.throws(() => wahaHandler('', { take: () => true, handled: () => {}, failed: () => {}, has: () => false }, () => {}))
   })
 })
 

@@ -10,7 +10,7 @@ import { listen } from '../webhook.ts'
 import { hookTokenHash } from '../../core/tripwire.ts'
 import { openStore } from '../../runtime/store.ts'
 
-const inbox = { take: () => true, handled: () => {}, has: () => false }
+const inbox = { take: () => true, handled: () => {}, failed: () => {}, has: () => false }
 const deliver = () => 'sent' as const
 type Server = { listening?: Promise<number>; close?: () => unknown }
 

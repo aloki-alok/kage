@@ -37,7 +37,7 @@ Kage then tells the asker in one line what proof it ran and why that was enough.
 
 ## What code fixes, not Kage
 
-Three things are fixed in code and are not Kage's call. Probe scripts are pinned (see below). A Slack channel is read again after a reconnect, so posts missed during the gap are not lost. A job is never stopped silently: Kage never stops one because it looks quiet. A quiet monitor may be working. If a probe command keeps failing, Kage sends one ping to the person who asked, with the error, and keeps trying. Stopping stays a human choice.
+Three things are fixed in code and are not Kage's call. Probe scripts are pinned (see below). A Slack channel is read again after a reconnect, so posts missed during the gap are not lost. A job is never stopped silently: Kage never stops one because it looks quiet. A quiet monitor may be working. If a probe command keeps failing, Kage sends one ping to the person who asked, with the error, and keeps trying. The one job Kage stops itself is a job that cannot run at all: its script changed, or it has none of its tools. After an hour of that, Kage pauses it and puts it on your waiting list.
 
 ## Every number is a setting
 

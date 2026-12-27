@@ -101,7 +101,7 @@ test("Kage's own tools never read as missing: the clock's probe has no kage serv
 
 test("a teammate's job is told missing the owner's tools on the first look, though the owner's sessions have them", async () => {
   const t = setup()
-  t.store.addSchedule({ id: 'e5f6', key: 'C2:6.6', cron: '*/10 * * * *', prompt: 'phone on-call', recurring: true, fromOwner: false, created: 0, lastFired: 0, needs: [DIAL] })
+  t.store.addSchedule({ id: 'e5f6', key: 'C2:6.6', cron: '*/10 * * * *', prompt: 'phone on-call', recurring: false, fromOwner: false, created: 0, lastFired: 0, needs: [DIAL] })
   await t.tick(60_000)
   assert.equal(t.dms.length, 1)
   assert.match(t.dms[0]!, /e5f6 in #alerts needs mcp__claude_ai_Dialer__place_call/)
@@ -111,7 +111,7 @@ test("a teammate's job is told missing the owner's tools on the first look, thou
 
 test("the owner's event job is told missing too, because a wake runs with a teammate's trust", async () => {
   const t = setup()
-  t.store.addSchedule({ id: 'g7h8', key: 'C1:5.5', cron: '@event', prompt: 'phone on-call', recurring: true, fromOwner: true, created: 0, lastFired: 0, trigger: { kind: 'hook', tokenHash: 'x' }, needs: [DIAL] })
+  t.store.addSchedule({ id: 'g7h8', key: 'C1:5.5', cron: '@event', prompt: 'phone on-call', recurring: false, fromOwner: true, created: 0, lastFired: 0, trigger: { kind: 'hook', tokenHash: 'x' }, needs: [DIAL] })
   await t.tick(60_000)
   assert.equal(t.dms.length, 1)
   assert.match(t.dms[0]!, /g7h8 in #alerts .*teammate's trust/)
@@ -119,7 +119,7 @@ test("the owner's event job is told missing too, because a wake runs with a team
 })
 
 test("with tripwires off, the owner's probe job runs on its clock as the owner, so its tool counts as present", async () => {
-  const add = (t: ReturnType<typeof setup>) => t.store.addSchedule({ id: 'p9q0', key: 'C1:5.5', cron: '*/5 * * * *', prompt: 'check', recurring: true, fromOwner: true, created: 0, lastFired: 0, trigger: { kind: 'probe', probe: { command: 'true', ignore: [], reads: [], writes: [], pins: {} } as never }, needs: [DIAL] })
+  const add = (t: ReturnType<typeof setup>) => t.store.addSchedule({ id: 'p9q0', key: 'C1:5.5', cron: '*/5 * * * *', prompt: 'check', recurring: false, fromOwner: true, created: 0, lastFired: 0, trigger: { kind: 'probe', probe: { command: 'true', ignore: [], reads: [], writes: [], pins: {} } as never }, needs: [DIAL] })
   const off = setup({ probesOn: false })
   add(off)
   await off.tick(60_000)
@@ -132,7 +132,7 @@ test("with tripwires off, the owner's probe job runs on its clock as the owner, 
 
 test("a job that was already dead before anyone was told is told once, and not again", async () => {
   const t = setup()
-  t.store.addSchedule({ id: 'e5f6', key: 'C2:6.6', cron: '*/10 * * * *', prompt: 'phone on-call', recurring: true, fromOwner: false, created: 0, lastFired: 0, needs: [DIAL] })
+  t.store.addSchedule({ id: 'e5f6', key: 'C2:6.6', cron: '*/10 * * * *', prompt: 'phone on-call', recurring: false, fromOwner: false, created: 0, lastFired: 0, needs: [DIAL] })
   t.store.setJobState('e5f6', { fails: 0, missing: [DIAL] })
   await t.tick(60_000)
   await t.tick(120_000)
@@ -144,7 +144,7 @@ test("a job that was already dead before anyone was told is told once, and not a
 
 test('many dead jobs are told ten in a message, and each is named once', async () => {
   const t = setup()
-  for (let i = 0; i < 12; i++) t.store.addSchedule({ id: `d${i}`, key: 'C2:6.6', cron: '*/10 * * * *', prompt: 'p', recurring: true, fromOwner: false, created: i + 1, lastFired: 0, needs: [DIAL] })
+  for (let i = 0; i < 12; i++) t.store.addSchedule({ id: `d${i}`, key: 'C2:6.6', cron: '*/10 * * * *', prompt: 'p', recurring: false, fromOwner: false, created: i + 1, lastFired: 0, needs: [DIAL] })
   for (const minute of [1, 2, 3]) await t.tick(minute * 60_000)
   assert.equal(t.dms.length, 2)
   assert.deepEqual([...new Set(t.dms.join().match(/Job d\d+ in/g))].length, 12)

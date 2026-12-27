@@ -47,13 +47,19 @@ export function startupNotes(o: { dir: string; code: string; version: string; en
   }).catch(e => log(`scope check failed: ${e}`))
 }
 
-export function replayMissed(store: Pick<Store, 'unhandled' | 'handled'>, replayOf: (connector: string) => ((source: string, payload: string) => Promise<unknown>) | undefined, now: number) {
-  const missed = store.unhandled(now - 10 * 60_000)
+export const CATCH_UP = 10 * 60_000
+
+type Missed = { keep?: string[]; first?: (source: string) => boolean; failed?: (source: string) => void }
+
+export function replayMissed(store: Pick<Store, 'unhandled' | 'handled'>, replayOf: (connector: string) => ((source: string, payload: string) => Promise<unknown>) | undefined, now: number, o: Missed = {}) {
+  const missed = store.unhandled(now - CATCH_UP, o.keep, o.failed)
+  const drop = o.failed ?? ((source: string) => store.handled(source))
   if (missed.length) log(`replaying ${missed.length} message${missed.length === 1 ? '' : 's'} the last run heard but never handled`)
   for (const r of missed) {
     const replay = replayOf(r.connector)
-    if (replay) void replay(r.source, r.payload).catch(e => log('replay failed', logKey(r.source), e))
-    else { log('cannot replay', logKey(r.source), '(its connector is off)'); store.handled(r.source) }
+    if (o.first && !o.first(r.source)) { log('not replaying', logKey(r.source), 'a second time'); drop(r.source) }
+    else if (replay) void replay(r.source, r.payload).catch(e => { log('replay failed', logKey(r.source), e); o.failed?.(r.source) })
+    else { log('cannot replay', logKey(r.source), '(its connector is off)'); drop(r.source) }
   }
 }
 

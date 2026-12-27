@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { TOKEN_SHAPES } from './chat.ts'
+import { TOKEN_SHAPES } from './secret-shapes.ts'
 
 type IssueKind = 'bug' | 'idea' | 'feedback'
 export type IssueReport = { kind: IssueKind; title: string; what: string; expected: string; steps?: string }

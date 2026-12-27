@@ -6,6 +6,7 @@ import type { JobRuns, JobState } from '../core/tripwire.ts'
 
 const WEEK = 7 * 86400000
 const REPORT_LIMIT = 3
+const RAISE_AGAIN_MS = 86400000
 
 function kagelet(key: string, id: string) {
   const name = key.split('#side-kagelet-')[1]
@@ -25,7 +26,7 @@ export function reportHint(store: Store, s: Schedule) {
 
 type Change = { text: string; mark?: JobState['healthNote'] }
 
-function notice(job: Schedule, state: JobState, threshold: number): Change | undefined {
+function notice(job: Schedule, state: JobState, threshold: number, now: number): Change | undefined {
   const name = kagelet(job.key, job.id)
   const prior = state.healthNote
   if (name) {
@@ -35,10 +36,10 @@ function notice(job: Schedule, state: JobState, threshold: number): Change | und
   }
   if (state.refused) {
     const why = state.refused.startsWith('changed or missing:') ? 'Review its changed or missing files.' : 'Review the probe settings.'
-    if (prior !== 'stopped') return { text: `Job ${job.id} stopped. ${why}`, mark: 'stopped' }
+    if (prior !== 'stopped' && !state.dead) return { text: `Job ${job.id} stopped. ${why}`, mark: 'stopped' }
     return
   }
-  if (state.fails >= threshold * 2 && prior !== 'failing') return { text: `Job ${job.id} failed ${state.fails} times in a row. Check the last error.`, mark: 'failing' }
+  if (state.fails >= threshold * 2 && prior !== 'failing' && now - (state.reported ?? 0) >= RAISE_AGAIN_MS) return { text: `Job ${job.id} failed ${state.fails} times in a row. Check the last error.`, mark: 'failing' }
   if (prior && !state.fails && state.fp && !state.blocked && !state.undelivered) return { text: `Job ${job.id} succeeded on its latest check.` }
 }
 
@@ -48,7 +49,7 @@ export function monitorHealth(store: Store, now: number, threshold: number, save
     if (job.ends && job.ends <= now || !job.lastFired || now - job.lastFired > WEEK) continue
     if (kagelet(job.key, job.id) ? busy(job.key) : job.trigger?.kind !== 'probe' || !threshold) continue
     const state = store.jobState(job.id)
-    const change = notice(job, state, threshold)
+    const change = notice(job, state, threshold, now)
     if (change) changes.push({ id: job.id, state, ...change })
   }
   const stale = staleJobs(store, now), texts = [...changes, ...stale].map(c => c.text)

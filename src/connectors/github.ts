@@ -61,7 +61,7 @@ export function connectGithub(o: Options) {
   const sweeps = setInterval(() => void inst.retry().then(sweepAll), SWEEP_MS)
   sweeps.unref()
   const run = async (type: string, body: string, source?: string) => {
-    const took = await handle(type, body, source)
+    const took = await handle(type, body, source).catch(e => { if (source) o.inbox.failed(source); throw e })
     if (source) o.inbox.handled(source)
     return took
   }

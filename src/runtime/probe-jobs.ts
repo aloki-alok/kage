@@ -38,6 +38,8 @@ type Options = {
   event: (e: { kind: 'tripwire'; who: string; trace: string; detail: string }) => void
   ping: (s: Schedule, text: string) => Promise<boolean>
   owner: (text: string) => void
+  trusted?: (key: string) => boolean
+  pausable?: (s: Schedule) => boolean
   wake: (s: Schedule, text: string, now: number) => 'sent' | 'busy' | 'blocked' | 'failed'
   offline?: () => boolean
   stateDir?: string
@@ -96,7 +98,7 @@ async function check(o: Options, s: Schedule, probe: Probe, now: number) {
   if (!live || JSON.stringify(live.trigger) !== JSON.stringify(s.trigger)) return emit(o, s, 'tick', { job: s.id, outcome: 'discarded', ms: run.ms, kb: 0 })
   if (!run.ok && !run.refused && o.offline?.()) return emit(o, s, 'tick', { job: s.id, outcome: 'failed', ms: run.ms, kb: 0, why: 'offline' })
   const d = decide(o.store.jobState(s.id), run, probe, { failPing: t.failPing, lineMax: t.lineMax })
-  emit(o, s, 'tick', { job: s.id, outcome: run.refused ? 'refused' : !run.ok ? 'failed' : d.wake ? 'changed' : 'same', ms: run.ms, kb: Math.ceil(Buffer.byteLength(run.out) / 1024), ...run.why && { why: run.why } })
+  emit(o, s, 'tick', { job: s.id, outcome: run.refused ? 'refused' : !run.ok ? 'failed' : d.wake ? 'changed' : 'same', ms: run.ms, kb: Math.ceil(Buffer.byteLength(run.out) / 1024), ...run.why && { why: run.why }, ...run.refused?.startsWith('changed or missing:') && { why: 'pin' } })
   if (run.why) log('tripwire probe failed', s.id, run.why, run.err.trim().split('\n').pop() ?? '')
   if (d.wake && !deliver(o, s, d, t, now)) {
     const { pending, refused, ...old } = o.store.jobState(s.id)
@@ -104,6 +106,11 @@ async function check(o: Options, s: Schedule, probe: Probe, now: number) {
     return
   }
   if (d.done && !d.state.shadow) return end(o, s, d.done)
+  if (d.ping && !run.refused) d.state.reported = now
+  if (d.ping && run.refused && o.trusted?.(s.key) && o.pausable?.(s)) {
+    d.state.dead ??= { since: now }
+    delete d.ping
+  }
   if (d.ping) d.state.pending = { text: d.ping, f: run.refused ? { job: s.id, path: /^changed or missing: (\S+?)(,|$)/.exec(run.refused)?.[1] ?? '-' } : { job: s.id, fails: d.state.fails }, tries: 0 }
   o.store.setJobState(s.id, d.state)
   if (d.state.pending) await flush(o, s, t.failPing)

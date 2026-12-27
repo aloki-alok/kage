@@ -12,7 +12,7 @@ function setup(list: Delivered[], lastLook: number | undefined = NOW - 10 * MIN)
   if (lastLook !== undefined) store.save('github-heard-until', lastLook)
   const state = { down: false }
   const missed = missedEvents({
-    saved: store, inbox: { take: (s, c, p) => store.take(s, c, p, NOW), handled: s => store.handled(s), has: s => store.has(s) }, now: () => NOW,
+    saved: store, inbox: { take: (s, c, p) => store.take(s, c, p, NOW), handled: s => store.handled(s), failed: () => {}, has: s => store.has(s) }, now: () => NOW,
     deliveries: {
       since: async t => { asked.push(t); return list.filter(d => Date.parse(d.delivered_at) >= t) },
       payload: async id => { if (state.down) throw new Error('fetch failed'); read.push(id); return { id } },
@@ -55,7 +55,7 @@ test('an event GitHub no longer has is skipped, and one it cannot give now is tr
   const ran: string[] = [], read: string[] = [], state = { status: 503 }
   let relists = 0
   const list = [sent(3, 1), sent(2, 2), sent(1, 3), sent(4, 4, { event: 'installation' })]
-  const missed = missedEvents({ saved: t.store, inbox: { take: (s, c, p) => t.store.take(s, c, p, NOW), handled: s => t.store.handled(s), has: s => t.store.has(s) }, now: () => NOW, relist: () => { relists++ },
+  const missed = missedEvents({ saved: t.store, inbox: { take: (s, c, p) => t.store.take(s, c, p, NOW), handled: s => t.store.handled(s), failed: () => {}, has: s => t.store.has(s) }, now: () => NOW, relist: () => { relists++ },
     deliveries: { since: async () => list, payload: async id => { read.push(id); if (id === '1') throw new GithubRefused(404, 'gone'); if (id === '2' && state.status) throw new GithubRefused(state.status, 'later'); return { id } } },
     run: async (_t, _b, source) => { ran.push(source); return true } })
   for (let i = 0; i < 12; i++) await missed.look()
@@ -68,7 +68,7 @@ test('an event GitHub no longer has is skipped, and one it cannot give now is tr
 test('one event that fails to run does not hold back the ones after it', async () => {
   const t = setup([sent(2, 1), sent(1, 2)])
   const ran: string[] = []
-  const missed = missedEvents({ saved: t.store, inbox: { take: (s, c, p) => t.store.take(s, c, p, NOW), handled: s => t.store.handled(s), has: s => t.store.has(s) }, now: () => NOW,
+  const missed = missedEvents({ saved: t.store, inbox: { take: (s, c, p) => t.store.take(s, c, p, NOW), handled: s => t.store.handled(s), failed: () => {}, has: s => t.store.has(s) }, now: () => NOW,
     deliveries: { since: async () => [sent(2, 1), sent(1, 2)], payload: async id => ({ id }) },
     run: async (_t, _b, source) => { ran.push(source); if (source === 'github:g1') throw new Error('bad event'); return true } })
   await missed.look()

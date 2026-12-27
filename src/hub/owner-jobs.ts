@@ -23,14 +23,17 @@ const ask = z.discriminatedUnion('action', [
 
 type Deps = {
   store: Store; dir: string
-  jobs: { add(key: string, j: NewJob, now: number): string | undefined; remove(key: string, id: string): void; restore(s: Schedule): void; hookUrl(id: string): string | undefined; runNow?(id: string, now: number): string | undefined }
+  jobs: { add(key: string, j: NewJob, now: number): string | undefined; remove(key: string, id: string): void; restore(s: Schedule): void; hookUrl(id: string): string | undefined; runNow?(id: string, now: number): string | undefined; waiting?(id: string): boolean }
   tune: (key: string, id: string, t: TuneArg, now: number) => string | undefined
+  unpaused?: (s: Schedule) => void
 }
 type Paused = Record<string, { job: Schedule; state: JobState; at: number; byPauseAll?: true }>
 type Answer = { text: string } | { refused: string }
 
 const paused = (d: Deps) => (d.store.load('paused-jobs') ?? {}) as Paused
 const find = (d: Deps, id: string) => d.store.schedules().find(s => s.id === id)
+
+const queued = (id: string) => `job ${id} already fired and waits for a session: stop its thread to drop it`
 
 const kageletOf = (id: string) => /^kagelet-(.+)$/.exec(id)?.[1]
 const heldKagelets = (d: Deps) => (d.store.load('paused-kagelets') ?? []) as string[]
@@ -50,6 +53,7 @@ function pause(d: Deps, id: string, byPauseAll = false): Answer {
   if (name) return setKagelet(d, name, false, byPauseAll)
   const s = find(d, id)
   if (!s) return { refused: `no job ${id} runs: kage schedule list shows them` }
+  if (d.jobs.waiting?.(id)) return { refused: queued(id) }
   const twin = d.store.schedules().find(t => d.store.jobState(t.id).shadow?.of === id)
   if (twin) return { refused: `twin ${twin.id} shadows it: remove the twin first, or pause the twin instead` }
   d.store.save('paused-jobs', { ...paused(d), [id]: { job: s, state: d.store.jobState(id), at: Date.now(), ...byPauseAll && { byPauseAll: true as const } } })
@@ -67,8 +71,10 @@ function resume(d: Deps, id: string): Answer {
   if (p.job.ends && now >= p.job.ends) return { text: `Removed ${id}: its end day passed while it was paused.` }
   if (!p.job.recurring && dueSchedules([p.job], now).fire.length) return { text: `Removed ${id}: its time passed while it was paused.` }
   d.jobs.restore(p.job.recurring ? { ...p.job, lastFired: now } : { ...p.job, created: now })
-  const runs = p.state.runs
-  d.store.setJobState(id, runs?.badSince ? { ...p.state, runs: { ...runs, badSince: runs.badSince + now - p.at } } : p.state)
+  const { dead, ...state } = p.state
+  if (dead) { delete state.refused; d.unpaused?.(p.job) }
+  const runs = state.runs
+  d.store.setJobState(id, runs?.badSince ? { ...state, runs: { ...runs, badSince: runs.badSince + now - p.at } } : state)
   return { text: `Resumed ${id}.` }
 }
 
@@ -76,9 +82,14 @@ function rm(d: Deps, id: string): Answer {
   const name = kageletOf(id)
   if (name) return { refused: `${name} is a kagelet, and its file would bring it back: run kage kagelet archive ${name}` }
   const { [id]: p, ...rest } = paused(d)
-  if (p) { d.store.save('paused-jobs', rest); return { text: `Removed ${id}.` } }
+  if (p) {
+    d.store.save('paused-jobs', rest)
+    if (p.state.dead) d.unpaused?.(p.job)
+    return { text: `Removed ${id}.` }
+  }
   const s = find(d, id)
   if (!s) return { refused: `no job ${id}` }
+  if (d.jobs.waiting?.(id)) return { refused: queued(id) }
   d.jobs.remove(s.key, id)
   return { text: `Removed ${id}.` }
 }

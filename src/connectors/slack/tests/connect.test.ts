@@ -411,7 +411,7 @@ test('a post that tags Kage starts its task and never reaches channelPost too, s
     const slack = await connectSlack({
       dir, appToken: 'test', userToken: 'test', bot: client as never, user: client as never,
       name: 'kage', title: 'Kage', teammates: ['UTEST2'], apps: [],
-      hub: { posted: () => '', handled: () => {}, heard: () => {}, deliver: () => { tasks++; return 'sent' }, channelPost: (p: (typeof heard)[number]) => void heard.push(p) } as never,
+      hub: { posted: () => '', handled: () => {}, failed: () => {}, heard: () => {}, deliver: () => { tasks++; return 'sent' }, channelPost: (p: (typeof heard)[number]) => void heard.push(p) } as never,
     })
     await slack.replay('s1', JSON.stringify({ type: 'message', channel: 'CTEST2', ts: '7.8', thread_ts: '7.7', user: 'UTEST2', client_msg_id: 'm1', text: `are you using a kagelet? <@${slack.ids.bot}>` }))
     await slack.replay('s2', JSON.stringify({ type: 'message', channel: 'CTEST2', ts: '7.9', thread_ts: '7.7', user: 'UTEST2', client_msg_id: 'm2', text: 'thanks, looks fine' }))
@@ -853,4 +853,21 @@ test('a queued message loses the hourglass once a session takes it, and a cut tu
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
+})
+
+test('a message whose handler throws is reported as lost before it is marked handled', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kage-slack-lost-'))
+  const done: string[] = []
+  const client = {
+    auth: { test: async () => ({ team_id: 'TTEST', user_id: 'UTEST1' }) },
+    conversations: { open: async () => ({ channel: { id: 'DTEST' } }), history: async () => ({ messages: [] }) },
+    users: { info: async () => ({ user: { real_name: 'Sam Test' } }) },
+  }
+  const slack = await connectSlack({
+    dir, appToken: 'test', userToken: 'test', bot: client as never, user: client as never,
+    name: 'kage', title: 'Kage', teammates: [], apps: [], ackWords: false,
+    hub: { posted: () => '', handled: (s: string) => { done.push(`handled ${s}`) }, failed: (s: string) => { done.push(`failed ${s}`) }, kageletsIn: () => { throw new Error('boom') } } as never,
+  })
+  await slack.replay('slack:CTEST:2.000', JSON.stringify({ type: 'message', channel: 'CTEST', user: 'UTEST2', ts: '2.000', thread_ts: '1.000', text: 'hello' }))
+  assert.deepEqual(done, ['failed slack:CTEST:2.000', 'handled slack:CTEST:2.000'])
 })

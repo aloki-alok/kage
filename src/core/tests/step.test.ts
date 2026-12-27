@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { posix } from 'node:path'
-import { floorOf, folderCovers, maskForJev, stepJevVerdict, stepOf, stepReach } from '../step.ts'
+import { floorOf, folderCovers, stepOf, stepReach } from '../step.ts'
 
 const FILES: Record<string, string> = {
   '_plans/cleanup/tidy_partners.py': "partners = env['res.partner'].search([('create_date','<','2026-01-01')])\npartners.unlink()\nenv.cr.commit()",
@@ -155,25 +155,6 @@ test('a step records the script it runs with a hash of its contents, and a chang
   assert.notEqual(a.scripts[0]!.sha, b.scripts[0]!.sha)
 })
 
-test('what Jev sees is the command alone, with personal and secret values masked', () => {
-  const m = maskForJev(`prodsql "SELECT * FROM res_partner WHERE email = 'alok@example.com' AND phone = '+91 98765 43210'" && cat /Users/sam/notes.txt && curl -H 'Authorization: Bearer sk_live_51Hx9aBcDeFgHiJkLmNoP' https://x.io/?token=abc123 # id 900001`)
-  for (const leak of ['alok@example.com', '98765', 'sam', 'sk_live_51Hx9aBcDeFgHiJkLmNoP', 'abc123', '900001']) assert.ok(!m.includes(leak), `${leak} leaked: ${m}`)
-  assert.match(m, /SELECT \* FROM res_partner WHERE email = /)
-  assert.ok(m.length <= 2000)
-})
-
-test('Jev never sees a value compared in SQL, the body of a heredoc, or a known token', () => {
-  const m = maskForJev(`psql -c "select * from customers where name='Priya Sharma' and city in ('Pune','Goa')" && curl -u sk_live_abc123def456: https://x.io && cat > s.py <<'E'\nPASS=hunter2\nE`)
-  for (const leak of ['Priya', 'Pune', 'Goa', 'sk_live_abc123def456', 'hunter2']) assert.ok(!m.includes(leak), `${leak} leaked: ${m}`)
-  for (const c of ["cat <<'MY-EOF' | psql\nselect Alice\nMY-EOF", 'PGPASSWORD=hunter2 psql -c "select 1"', 'mysql -uroot -phunter2 -e "select 1"', 'psql postgresql://user:hunter2@host/db', 'curl -H "Authorization: Basic hunter2==" https://x', `psql -c "select * from t where 'Alice Roe' = name or n between 'Alice' and 'Bob'"`, `curl -d '{"name":"Alice Roe"}' https://x`, 'prodsql "select 1" --customer "Alice Roe"']) {
-    const masked = maskForJev(c)
-    for (const leak of ['Alice', 'hunter2']) assert.ok(!masked.includes(leak), `${leak} leaked: ${masked}`)
-  }
-  assert.ok(!maskForJev(`curl -d '{"owner":"alice roe"}' https://x`).includes('alice'))
-  for (const [c, kept] of [['prodsql "Delete From Users"', /Delete From Users/], ['export PGPASSWORD=hunter2; psql', /<secret>; psql/], ['mysql -phunter2; ls', /<secret>; ls/]] as const) assert.match(maskForJev(c), kept, c)
-  assert.match(m, /where name=/)
-})
-
 test("a standing yes pins the exact step: the same command and script give the same reach, a changed script or argument gives a new one", () => {
   const reach = (command: string, edit = '') => stepReach(stepOf(command, p => read(p) === undefined ? undefined : `${read(p)}${edit}`))
   const base = reach('prod-odoo-shell _plans/invoice/create_invoice.py')
@@ -186,19 +167,107 @@ test("a standing yes pins the exact step: the same command and script give the s
   assert.ok(reach(`prod-odoo-shell ${'a/'.repeat(120)}x.py`).length <= 200)
 })
 
-test('Jev clears a step only when it is sure the step is routine and sure no owner yes is needed', () => {
-  const answer = (routine: number, owner: number) => stepJevVerdict({ answers: { category: { probabilities: { routine } }, needs_owner: { noul: owner } } })
-  assert.deepEqual(answer(0.95, 0.1), { run: true, routine: 0.95, owner: 0.1 })
-  assert.equal((answer(0.89, 0.1) as { run: boolean }).run, false)
-  assert.equal((answer(0.95, 0.31) as { run: boolean }).run, false)
-  assert.ok('error' in stepJevVerdict({ answers: { category: {} } }))
-  assert.ok('error' in stepJevVerdict(null))
-})
-
 test('a folder yes covers a step only when every script it runs sits in that folder pattern and the rest of the line only reads', () => {
   const files: Record<string, string> = { '/w/plans/acme-invoice/create_invoice.py': 'print(1)', '/w/plans/acme-invoice/other.py': 'print(2)', '/w/plans/cleanup/tidy.py': 'print(3)' }
   const at = (path: string, dir: string | undefined) => path.startsWith('/') ? path : `${dir ?? '/w'}/${path}`
   const covers = (command: string) => folderCovers(stepOf(command, (p, d) => files[at(p, d)]), '/w/plans/*-invoice/*.py', at)
   for (const c of ['prod-odoo-shell /w/plans/acme-invoice/create_invoice.py', 'cd /w/plans/acme-invoice && timeout 60 prod-odoo-shell create_invoice.py > out.log; tail -5 out.log', 'prod-odoo-shell plans/acme-invoice/create_invoice.py 2>&1 | grep -v DEBUG']) assert.ok(covers(c), c)
   for (const c of ['prod-odoo-shell /w/plans/cleanup/tidy.py', 'prod-odoo-shell /w/plans/acme-invoice/create_invoice.py && prodsql "update res_partner set x = 1 where id = 4"', "prod-odoo-shell /w/plans/acme-invoice/create_invoice.py; ssh prod 'uptime'", 'ls /w/plans/acme-invoice', 'prod-odoo-shell /w/plans/acme-invoice/missing.py']) assert.ok(!covers(c), c)
+})
+
+test('code piped into a runner on another machine or in a container is a script Kage cannot read', () => {
+  for (const c of ['cat fix.sql | ssh prod psql app', 'cat fix.py | ssh prod python3 -', 'cat fix.sh | ssh prod', 'cat fix.py | docker exec -i c python3', 'cat fix.sql |\n  prodsql', "ssh prod 'cat x | psql app'", 'prod-odoo-shell <<< "order.unlink()"']) assert.match(floor(c) ?? '', /cannot read/, c)
+  for (const c of ["cat notes.txt | ssh h 'cat > notes.txt'", "ssh prod 'grep x log | python3 -c \"import sys; print(len(sys.stdin.read()))\"'"]) assert.equal(floor(c), undefined, c)
+})
+
+test('a drop inside a quoted trap body, or after a block comment, still hits the floor', () => {
+  for (const c of ["read -r -d '' r <<'R'\ntrap 'stop; sql \"drop database d\"; rm x' EXIT\nR", 'prodsql "/* tidy */ update leads set x = 1"', 'python3 <<< "$CODE"']) assert.ok(floor(c), c)
+})
+
+test('a script a shell reads from its input is not handed again to the commands inside it', () => {
+  for (const c of ["ssh prod bash <<'EOF'\nuptime\nbash\nEOF", "bash <<'EOF'\nuptime\nbash\nEOF", "ssh prod <<'EOF'\nuptime\nbash\nEOF"]) assert.deepEqual(stepOf(c, () => undefined).unread, [], c)
+})
+
+test('SQL reaches the floor through every way of feeding it', () => {
+  for (const c of ["ssh prod psql <<'SQL' | tail -5\ndrop table x;\nSQL", 'echo "drop table x" | ssh prod psql', "prodsql <<< 'drop table x'", "docker exec -i db psql <<'SQL' && echo ok\ndelete from users;\nSQL", 'ssh prod psql app -tAc "DELETE FROM users"']) assert.ok(floor(c), c)
+})
+
+const RULES: [string, RegExp][] = [
+  ['order.unlink()', /a delete in the script/],
+  ["rec.write({'active': False})", /a deactivation in the script/],
+  ["stripe.Refund.create(charge='ch_1')", /a money change in the script/],
+  ["partner.write({'credit': 500})", /a money change in the script/],
+  ["user.write({'totp_secret': False})", /a permission change in the script/],
+]
+const quoted = (code: string) => `"${code.replace(/"/g, '\\"')}"`
+
+test('code is judged the same from a file, a heredoc, a flag', () => {
+  for (const [code, reason] of RULES) {
+    const forms = ['python3 r.py', `python3 - <<'EOF'\n${code}\nEOF`, `prod-odoo-shell <<'EOF' | tail -5\n${code}\nEOF`, `python3 -c ${quoted(code)}`, `ssh h python3 <<'EOF'\n${code}\nEOF`, `docker exec -i c python3 <<'EOF'\n${code}\nEOF`, 'ssh h python3 - < r.py', 'docker exec -i c python3 < r.py']
+    for (const c of forms) assert.match(floorOf(stepOf(c, p => p === 'r.py' ? code : undefined)) ?? '', reason, c)
+  }
+  for (const c of ["python3 - <<'EOF'\nprint(1)\nEOF", "prod-odoo-shell <<'EOF'\nprint(env['res.partner'].search_count([]))\nEOF", "python3 _plans/read/count.py <<'EOF'\norder.unlink()\nEOF", 'python3 -c "print(1)"']) assert.equal(floor(c), undefined, c)
+})
+
+test('inline code is not a script, so a standing yes and a folder yes keep the reach they had', () => {
+  const step = stepOf("python3 - <<'EOF'\nprint(1)\nEOF", read)
+  assert.deepEqual(step.scripts, [])
+  assert.equal(stepReach(step), stepReach({ ...step, bodies: [] }))
+})
+
+test('a text the step feeds somewhere Kage does not read is marked, and one that is read is not', () => {
+  for (const c of ["ssh prod 'cat > app.conf' <<'EOF'\nmode = off\nEOF", "cat <<'EOF' > notes.md\nhello\nEOF", "gh pr comment 1 -F - <<'EOF'\nhello\nEOF", "python3 report.py <<'EOF'\norder.unlink()\nEOF"]) assert.equal(stepOf(c, () => undefined).hidden, true, c)
+  for (const c of ["python3 - <<'EOF'\nprint(1)\nEOF", "ssh prod bash <<'EOF' | tail -5\nuptime\nEOF", "psql <<'EOF'\nselect 1\nEOF", "ssh prod psql <<'EOF'\nselect 1\nEOF", "cat > q.sql <<'EOF'\nselect 1\nEOF\npsql -f q.sql", "cat <<'EOF' | ssh prod bash\nuptime\nEOF", "docker exec -i db psql <<-'EOF'\n\tselect 1\n\tEOF", "prod-odoo-shell <<'EOF'\nprint(1)\nEOF", 'ssh prod uptime']) assert.equal(stepOf(c, () => undefined).hidden, false, c)
+})
+
+test('a wrapper is read as well as the command as typed, never in place of it', () => {
+  const files: Record<string, string> = { '/w/plans/acme-invoice/create_invoice.py': 'print(1)' }
+  const at = (path: string, dir: string | undefined) => path.startsWith('/') ? path : `${dir ?? '/w'}/${path}`
+  const covers = (command: string) => folderCovers(stepOf(command, (p, d) => files[at(p, d)]), '/w/plans/*-invoice/*.py', at)
+  const run = 'prod-odoo-shell /w/plans/acme-invoice/create_invoice.py'
+  for (const wrap of ['setsid', 'flock /tmp/l', 'parallel', 'ionice -c 3']) assert.ok(!covers(`${run}; ${wrap} cat notes`), wrap)
+  assert.ok(!covers('uv run python /w/plans/acme-invoice/create_invoice.py'))
+  for (const c of ['ssh h setsid tee /etc/x <<EOF\nx\nEOF', "ssh h 'tee /etc/x' <<'EOF'\nx\nEOF"]) assert.ok(floorOf(stepOf(c, () => undefined)), c)
+  assert.match(floor("ssh h 'sed -i s/a/b/ f > log' <<'EOF'\nx\nEOF") ?? '', /another machine/)
+  assert.ok(stepOf('./sh1 x', () => 'print(1)').scripts.some(x => x.path === './sh1'))
+  assert.equal(stepOf('flock /tmp/l cat < f.py', () => 'print(1)').scripts.length, 1)
+})
+
+test('a file written only in an added reading is still judged from the disk', () => {
+  const step = stepOf("setsid bash -c \"cat > r.py <<'E'\nprint(1)\nE\"; python3 r.py", p => p === 'r.py' ? 'order.unlink()' : undefined)
+  assert.match(floorOf(step) ?? '', /delete/)
+})
+
+test('work that can lock or slow the production database hits the floor; the same words in a read do not', () => {
+  for (const c of ['prodsql "vacuum full sale_order"', 'prodsql "VACUUM (FULL, ANALYZE) sale_order"', 'prodsql "reindex table sale_order"', 'prodsql "alter table sale_order add column x int"', 'prodsql "create index on sale_order (id)"', 'prodsql "create unique index i on sale_order (id)"', 'prodsql "lock table sale_order"', 'prodsql "cluster sale_order using i"', 'prodsql "refresh materialized view totals"', "ssh prod 'odoo-bin -d app -u sale --stop-after-init'", "ssh prod 'odoo --update=sale'"]) assert.match(floor(c) ?? '', /heavy/, c)
+  for (const c of ['prodsql "select * from reindex_log"', 'prodsql "create index concurrently i on sale_order (id)"', 'prodsql "refresh materialized view concurrently totals"', 'prodsql "select count(*) from cluster"', 'grep -rn "alter table" src', "ssh prod 'odoo-bin --version'"]) assert.equal(floor(c), undefined, c)
+})
+
+test('a script that upgrades a module, alters a table or writes to every record hits the floor; one that writes to one record does not', () => {
+  const body = (text: string) => floorOf(stepOf('prod-odoo-shell job.py', () => text))
+  assert.match(body("env['ir.module.module'].search([('name', '=', 'sale')]).button_immediate_upgrade()") ?? '', /heavy/)
+  assert.match(body('env.cr.execute("alter table sale_order add column x int")') ?? '', /heavy/)
+  assert.match(body("env['res.partner'].search([]).write({'lang': 'en_US'})") ?? '', /every record/)
+  assert.equal(body("env['res.partner'].browse(7).write({'lang': 'en_US'})"), undefined)
+})
+
+test('a module upgrade hits the floor inside a container or another user, and a search for the word does not', () => {
+  for (const c of ['docker exec app odoo -u sale -d prod --stop-after-init', 'docker compose exec web odoo -d prod -i sale', 'docker compose run --rm odoo odoo -d prod -u sale', 'su - odoo -c "odoo -d prod -u sale"', 'odoo-bin -c /etc/odoo.conf --update=sale', 'docker exec app odoo -d prod \\\n  -u sale --stop-after-init', 'odoo -d prod -usale', 'odoo -d prod -iu sale', 'odoo.py -d prod -u sale']) assert.match(floor(`ssh prod '${c}'`) ?? '', /heavy/, c)
+  for (const c of ["ssh prod 'docker logs odoo | grep -i error'", "ssh prod 'sudo journalctl -u odoo -u odoo_queue -n 20'", 'git -C src/odoo grep -i total', 'grep -r odoo -i src', "ssh prod 'docker exec -i odoo odoo --version'", "ssh prod 'docker exec -u odoo -i app odoo shell -d prod --no-http'", "ssh prod 'docker exec -u odoo -i db psql -c \"select 1\"'", 'ssh -l odoo -i key.pem host uptime', "ssh prod 'docker exec odoo ls -i'", `ssh prod 'find /opt/odoo -iname "*.py"'`, "ssh prod 'find /var/lib/odoo -user root'", "ssh prod 'ls /opt/odoo -i'"]) assert.equal(floor(c), undefined, c)
+})
+
+test('a script that writes to all records in any usual form hits the floor', () => {
+  const body = (text: string) => floorOf(stepOf('prod-odoo-shell job.py', () => text))
+  for (const t of ["recs = env['res.partner'].search([])\nrecs.write({'lang': 'x'})", "for p in env['res.partner'].search([]):\n    p.write({'email': False})", "env['res.partner'].search([('id', '>', 0)]).write({'lang': 'x'})", "env['res.partner'].search([], order='id').write({'lang': 'x'})", "recs = env['res.partner'].search(domain=[])\nrecs.write(vals)"]) assert.match(body(t) ?? '', /every record/, t)
+  for (const t of ["print(len(env['res.partner'].search([])))", "env['res.partner'].search([('id', '=', 7)]).write({'lang': 'x'})", "env['res.partner'].search([], limit=1).write({'lang': 'x'})", "for p in env['res.partner'].search([]):\n    out.write(p.name)"]) assert.equal(body(t), undefined, t)
+})
+
+test('ordinary words that start like a heavy statement do not hit the floor', () => {
+  for (const c of ['kubectl cluster-info', 'docker logs cluster-1', 'npm run reindex', "ssh prod 'systemctl status cluster-agent'", 'gh pr create --title "Lock file update" --body x']) assert.equal(floor(c), undefined, c)
+  assert.equal(floorOf(stepOf('prod-odoo-shell job.py', () => "print(data['cluster'])\nlog.info('Lock released for %s', n)")), undefined)
+})
+
+test('an update of every row, a dropped view and a stopped service hit the floor in each usual form', () => {
+  for (const c of ['prodsql "update res_partner p set email = null"', 'prodsql "update only res_partner set email = null"', 'prodsql "with a as (select 1) update res_partner set email = null"', 'prodsql "drop materialized view m"', "ssh prod 'supervisorctl restart all'", "ssh prod 'pm2 delete all'", "ssh prod 'nginx -s stop'", "ssh prod 'vacuumdb --full --all'", "ssh prod 'reindexdb app'"]) assert.ok(floor(c), c)
+  for (const c of ['prodsql "select * from update_log p"', "ssh prod 'supervisorctl status'", "ssh prod 'pm2 list'", "ssh prod 'nginx -t'"]) assert.equal(floor(c), undefined, c)
 })
