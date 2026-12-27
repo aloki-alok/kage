@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { MAIN_CHAT } from '../../../src/core/app-contract.ts';
 import { Bubble, Prose } from '../../design/Chat.tsx';
+import { useAttachments } from '../../design/useAttachments.ts';
 import { Composer } from '../../design/Composer.tsx';
 import { Icon } from '../../design/Icon.tsx';
 import { IconButton } from '../../design/Button.tsx';
@@ -45,6 +46,7 @@ function LatestButton() {
 }
 
 export function TalkPage({ at }: { at: 'home' | 'away' | 'settings' }) {
+  const attach = useAttachments();
   const crowd = new URLSearchParams(location.search).has('crowd');
   const side = useGallerySide(), [draft, setDraft] = useState(crowd ? LONG : ''), [details, setDetails] = useState(false), [muted, setMuted] = useState(false), [on, setOn] = useState(true), [away, setAway] = useState(at !== 'home');
   const key = away ? other : MAIN_CHAT, [, redraw] = useState(0);
@@ -59,13 +61,13 @@ export function TalkPage({ at }: { at: 'home' | 'away' | 'settings' }) {
   if (at === 'settings') return <><SettingsPage kind="full" />{floating}</>;
   return (
     <>
-      <Shell side={side} tools={<Menu items={[...lookMenu(key, away ? icon : undefined, () => redraw(n => n + 1)), ...(away ? [{ label: 'Rename', onSelect: () => setRenaming(true) }] : [])]} trigger={<IconButton label="More"><Icon name="dots" size={18} /></IconButton>} />} title={away ? named : 'Kage'} onRenamed={renaming ? typed => { setRenaming(false); setNamed(newTitle(typed ?? '', named) ?? named); } : undefined} accent={accentOf(key)} icon={away ? icon : 'kage'} onDetails={() => setDetails(true)} composer={<>{docked}<Composer value={draft} placeholder="Message Kage" onChange={setDraft} onSend={() => { setDraft(''); setAway(!away); }} onTalk={on ? undefined : talk.start.bind(undefined, MAIN_CHAT, 'the main chat')} /></>}>
+      <Shell side={side} tools={<Menu items={[...lookMenu(key, away ? icon : undefined, () => redraw(n => n + 1)), ...(away ? [{ label: 'Rename', onSelect: () => setRenaming(true) }] : [])]} trigger={<IconButton label="More"><Icon name="dots" size={18} /></IconButton>} />} title={away ? named : 'Kage'} onRenamed={renaming ? typed => { setRenaming(false); setNamed(newTitle(typed ?? '', named) ?? named); } : undefined} accent={accentOf(key)} icon={away ? icon : 'kage'} onDetails={() => setDetails(true)} composer={<>{docked}<Composer attach={attach} value={draft} placeholder="Message Kage" onChange={setDraft} onSend={() => { setDraft(''); setAway(!away); }} onTalk={on ? undefined : talk.start.bind(undefined, MAIN_CHAT, 'the main chat')} /></>}>
         {crowd && Array.from({ length: 12 }, (_, i) => <Prose key={i}><p>Earlier line {i + 1}. The carrier returned errors, and the dialer gives up after one retry.</p></Prose>)}
         <Bubble>Why did so many calls drop on Tuesday afternoon?</Bubble>
         <Prose><p>The carrier returned errors from 13:50 to 15:10, and the dialer gives up after one retry. Raising the retry count to 3 fixes it.</p><p data-last>Want me to open the change?</p></Prose>
         {new URLSearchParams(location.search).has('waits') && <Waits stack={new URLSearchParams(location.search).has('act') ? stack : { ...stack, onAct: async () => undefined }} row={MAIN_ROW} onOpen={none} />}
-        <LatestButton />
-        {crowd && <Sheet open={details} onOpenChange={setDetails} title={other} description="Details"><p>Started 14 minutes ago.</p></Sheet>}
+        {crowd && <LatestButton />}
+        {<Sheet open={details} onOpenChange={setDetails} title={other} description="Details"><p>Started 14 minutes ago.</p></Sheet>}
       </Shell>
       {floating}
     </>

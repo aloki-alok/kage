@@ -3,6 +3,8 @@ import { leftOf, useRoom } from './room.ts';
 import { useDrawerSwipe } from './useDrawerSwipe.ts';
 import { useEdgeDrag, type Edge } from './useEdgeDrag.ts';
 import { SIDE_NARROWEST, SIDE_WIDEST } from './side-width.ts';
+import { IconButton } from './Button.tsx';
+import { Icon } from './Icon.tsx';
 import { Tooltip } from './Tooltip.tsx';
 import type { Accent } from './accent.ts';
 import styles from './Frame.module.css';
@@ -33,7 +35,12 @@ export function Frame({ side, children, sideOpen, onSideClose, edge, accent, arr
   return (
     <div className={styles.frame} style={style} data-alone={side === undefined || undefined} data-side={sideOpen === undefined ? undefined : sideOpen ? 'open' : 'closed'} data-collapsed={edge?.side.collapsed || undefined} data-arriving={arriving || undefined}>
       {side !== undefined && <div ref={swipe.ref} className={styles.side} data-dragging={swiping || undefined} style={swiping ? { transform: `translateX(${swipe.shift}px)` } : undefined}>{side}</div>}
-      {edge && !arriving && <EdgeHandle edge={edge} />}
+      {edge && !arriving && <>
+        <EdgeHandle edge={edge} />
+        <div className={styles.toggle}>
+          <IconButton label={edge.side.collapsed ? 'Show sidebar' : 'Hide sidebar'} onClick={() => edge.onChange({ ...edge.side, collapsed: !edge.side.collapsed }, true)}><Icon name="side" size={17} /></IconButton>
+        </div>
+      </>}
       {onSideClose && <button type="button" className={styles.backdrop} aria-label="Close the sidebar" tabIndex={-1} onClick={onSideClose} />}
       <main ref={main} className={styles.main} data-accent={accent}>{children}</main>
     </div>

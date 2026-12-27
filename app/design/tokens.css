@@ -2,25 +2,28 @@
 :root {
   color-scheme: light dark;
 
-  --bg: light-dark(#ffffff, #161719);
-  --side: light-dark(#f1f3f6, #0f1011);
+  --bg: light-dark(#fdfdfb, #161b21);
+  --side: light-dark(#f4f5f3, #11161c);
+  --sun: light-dark(#ee5734, #ffb47b);
+  --paper: light-dark(#ffffff, #202830);
+  --float: 0 0 0 1px var(--edge), 0 6px 22px -6px var(--shade-small), 0 2px 4px -2px var(--shade-small);
   --desk: light-dark(#e7e4de, #000000);
-  --text: light-dark(#1c222a, #f3f4f5);
-  --orange: light-dark(#dc4200, #ff4f00);
-  --orange-text: light-dark(#c03b00, #ff7a3d);
-  --orange-badge: light-dark(#c03b00, #cc3d00);
+  --text: light-dark(#1c2732, #f1f2ef);
+  --orange: light-dark(#d64826, #ff9862);
+  --orange-text: light-dark(#b03617, #ffa578);
+  --orange-badge: light-dark(#bb4123, #bd4328);
   --orange-soft: light-dark(rgb(220 66 0 / 0.08), rgb(255 79 0 / 0.1));
 
-  --text-2: light-dark(#414954, #c3c7cd);
-  --text-3: light-dark(#586271, #959ba4);
-  --fill: light-dark(rgb(22 20 15 / 0.05), rgb(255 255 255 / 0.06));
-  --fill-strong: light-dark(rgb(22 20 15 / 0.08), rgb(255 255 255 / 0.1));
-  --hair: light-dark(rgb(22 20 15 / 0.09), rgb(255 255 255 / 0.07));
-  --edge: light-dark(rgb(22 20 15 / 0.13), rgb(255 255 255 / 0.12));
-  --well: light-dark(#e6eaf0, #212326);
-  --bubble: light-dark(#eceef2, #2a2d31);
-  --answer: light-dark(#ffffff, #2f3236);
-  --raised: light-dark(#ffffff, #3a3d42);
+  --text-2: light-dark(#414f5b, #c5cdd5);
+  --text-3: light-dark(#606b75, #a1acb7);
+  --fill: light-dark(rgb(34 49 62 / 0.05), rgb(213 231 253 / 0.06));
+  --fill-strong: light-dark(rgb(34 49 62 / 0.08), rgb(213 231 253 / 0.1));
+  --hair: light-dark(rgb(34 49 62 / 0.09), rgb(213 231 253 / 0.1));
+  --edge: light-dark(rgb(34 49 62 / 0.14), rgb(213 231 253 / 0.16));
+  --well: light-dark(#f5f6f4, #20272f);
+  --bubble: light-dark(#eef1f3, #283440);
+  --answer: light-dark(#ffffff, #29343e);
+  --raised: light-dark(#ffffff, #28323c);
   --switch-off: light-dark(rgb(22 20 15 / 0.16), rgb(255 255 255 / 0.18));
   --primary-hover: color-mix(in oklab, var(--text) 86%, var(--bg));
   --sel-ring: light-dark(rgb(22 20 15 / 0.08), rgb(255 255 255 / 0.08));
@@ -30,13 +33,13 @@
   --pane-drop: light-dark(rgb(22 20 15 / 0.05), transparent);
   --pane-edge: 0 0 0 1px var(--pane-ring), 0 1px 3px var(--pane-drop);
   --material: light-dark(rgb(251 250 248 / 0.78), rgb(24 25 27 / 0.8));
-  --ring: light-dark(#77726a, #8f959e);
+  --ring: light-dark(#697e93, #9cb4ce);
   --presence: #2fa86b;
   --danger: light-dark(#b42318, #d92d20);
   --on-danger: #ffffff;
   --danger-text: light-dark(#b42318, #ff8a80);
 
-  --ember-fill: #d8440b;
+  --ember-fill: #d74a28;
   --ember-ink: light-dark(#b83a00, #ff7a3d);
   --honey-fill: #a96f00;
   --honey-ink: light-dark(#8a5a00, #e3ad45);
@@ -55,6 +58,7 @@
   --on-accent: #ffffff;
   --icon-ground: #12110f;
   --icon-letter: #efe9df;
+  --icon-cast: #807d78;
 
   --avatar-from: #8a8378;
   --avatar-to: #3f3a33;
@@ -63,7 +67,7 @@
   --on-orange: #ffffff;
   --mask: #000000;
 
-  --scrim: light-dark(rgb(0 0 0 / 0.28), rgb(0 0 0 / 0.5));
+  --scrim: light-dark(rgb(23 36 49 / 0.2), rgb(3 7 12 / 0.52));
   --shade-page: light-dark(rgb(0 0 0 / 0.08), rgb(0 0 0 / 0.3));
   --scrim-ink: light-dark(rgb(255 255 255 / 0.9), var(--text-2));
   --scrim-deep: rgb(12 13 15);
@@ -76,7 +80,7 @@
   --shade-small: light-dark(rgb(0 0 0 / 0.06), rgb(0 0 0 / 0.2));
   --shade-btn: rgb(0 0 0 / 0.12);
   --shade-knob: rgb(0 0 0 / 0.2);
-  --lift: 0 0 0 1px var(--edge), 0 24px 60px -12px var(--shade-far), 0 8px 20px -8px var(--shade-near);
+  --lift: 0 0 0 1px var(--hair), 0 24px 80px -24px var(--shade-far);
   --menu-shadow: 0 0 0 1px var(--edge), 0 18px 40px -12px var(--shade-menu);
   --toast-shadow: 0 18px 40px -12px var(--shade-toast);
   --box-shadow: 0 0 0 1px var(--edge), 0 8px 24px -12px var(--shade-box);
@@ -99,12 +103,12 @@
   --press: 90ms cubic-bezier(0.3, 0, 0.6, 1);
   --shift: 8px;
 
-  --r-sm: 16px;
-  --r-md: 22px;
-  --r-lg: 26px;
-  --r-in: calc(var(--r-sm) - var(--s-1));
-  --r-pop: 32px;
-  --r-dock: calc(var(--ctl-h) / 2 + var(--s-2));
+  --r-sm: 9px;
+  --r-md: 12px;
+  --r-lg: 16px;
+  --r-in: 6px;
+  --r-pop: 18px;
+  --r-dock: 22px;
   --r-full: 999px;
   --in-lg: 20px;
   --presence-text: light-dark(#2c6e44, #7bc79a);
@@ -121,15 +125,15 @@
   --t-xl: 20px;
 
   --r-win: var(--r-lg);
-  --bar-h: 52px;
+  --bar-h: 68px;
   --r-card: var(--r-lg);
   --r-ctl: var(--r-sm);
-  --h-ctl: 32px;
-  --side-w: 300px;
+  --h-ctl: 36px;
+  --side-w: 296px;
   --panel-w: 352px;
-  --col-w: 720px;
+  --col-w: 680px;
   --turn-gap: 32px;
-  --t-chat: 15px;
+  --t-chat: 16px;
   --ctl-h: 36px;
   --row-icon: 18px;
 
@@ -173,3 +177,8 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: def
 }
 
 @media (pointer: coarse) { :root { --ui: -apple-system, system-ui, Roboto, sans-serif; } }
+
+@media (max-width: 719px) { :root { --bar-h: 60px; } }
+button:not(:disabled), summary, [role=option] { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+:root { --reflection: linear-gradient(currentColor 0 0) center top / 100% 2px no-repeat, linear-gradient(currentColor 0 0) center / 74% 2px no-repeat, linear-gradient(currentColor 0 0) center bottom / 44% 2px no-repeat; }

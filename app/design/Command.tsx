@@ -10,7 +10,7 @@ import styles from './Command.module.css';
 
 export type CommandItem = CommandEntry & { shortcut?: string; fill?: string; onSelect: () => void };
 
-type ListProps = { items: readonly CommandItem[]; filter?: (items: readonly CommandItem[], query: string) => CommandItem[]; placeholder?: string; loading?: boolean; problem?: string; onRetry?: () => void; onCancel?: () => void; onQuery?: (query: string) => void; extra?: readonly CommandItem[]; note?: { say: string; retry?: () => void } | undefined };
+type ListProps = { close?: () => void; items: readonly CommandItem[]; filter?: (items: readonly CommandItem[], query: string) => CommandItem[]; placeholder?: string; loading?: boolean; problem?: string; onRetry?: () => void; onCancel?: () => void; onQuery?: (query: string) => void; extra?: readonly CommandItem[]; note?: { say: string; retry?: () => void } | undefined };
 
 const NONE: readonly CommandItem[] = [];
 
@@ -33,7 +33,7 @@ function useCommandKeys(shown: readonly CommandItem[], choose: (item: CommandIte
   return { list, activeItem, setActive, onKey };
 }
 
-export function CommandList({ items, filter = filterCommands, placeholder = 'Search or run a command', loading = false, problem, onRetry, onCancel, onQuery, extra = NONE, note }: ListProps) {
+export function CommandList({ close, items, filter = filterCommands, placeholder = 'Search or run a command', loading = false, problem, onRetry, onCancel, onQuery, extra = NONE, note }: ListProps) {
   const [query, setQuery] = useState('');
   const shown = useMemo(() => [...filter(items, query), ...extra], [filter, items, query, extra]);
   const ask = (next: string) => { setQuery(next); keys.setActive(0); onQuery?.(next); };
@@ -42,8 +42,9 @@ export function CommandList({ items, filter = filterCommands, placeholder = 'Sea
   return (
     <div className={styles.command} data-bare={onCancel && true}>
       <div className={styles.search}>
-        <Icon name="search" size={16} />
+        <Icon name="search" size={20} />
         <input className={styles.input} value={query} placeholder={placeholder} aria-label={placeholder} role="combobox" aria-expanded="true" aria-controls="command-list" aria-activedescendant={keys.activeItem && `command-${keys.activeItem.id}`} onChange={event => { setQuery(event.target.value); keys.setActive(0); onQuery?.(event.target.value); }} onKeyDown={keys.onKey} />
+        {close && <button className={styles.close} type="button" aria-label="Close search" onClick={close}><Icon name="close" size={16} /></button>}
         {onCancel && <button type="button" className={styles.cancel} onClick={onCancel}>Cancel</button>}
       </div>
       <div className={styles.list} id="command-list" role="listbox" aria-label="Results" ref={keys.list} aria-busy={loading || undefined}>
@@ -86,7 +87,7 @@ function DeskCommand({ open, onOpenChange, ...list }: CommandDialogProps) {
         <Dialog.Overlay className={styles.scrim} />
         <Dialog.Content className={styles.dialog} {...manners} aria-describedby={undefined}>
           <Dialog.Title className={styles.hidden}>Search</Dialog.Title>
-          <CommandList {...list} />
+          <CommandList {...list} close={() => onOpenChange(false)} />
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

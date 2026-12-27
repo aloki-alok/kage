@@ -94,7 +94,7 @@ export function useTalkDock(talk: Talk, { name, mark, phone, chat, archived, mus
   const accent = accentOf(shown.key);
   const small = !opened && !here && !phone;
   const bar = small ? <TalkMini phase={shown.view.phase} muted={shown.view.muted} since={shown.view.since} name={name} leaving={shown.leaving} level={talk.level} /> : (
-    <TalkBar {...shown.view} name={phone ? name : name.toLowerCase()} mark={mark ?? name.toLowerCase()} compact={phone} onType={here && phone ? typeHere : undefined} level={talk.level} leaving={shown.leaving} onMute={talk.mute} onEnd={() => thenType(end)} whole={whole} onWhole={setWhole}
+    <TalkBar {...shown.view} name={phone ? name : name.toLowerCase()} mark={mark ?? name.toLowerCase()} compact={phone || here} onType={here ? typeHere : undefined} level={talk.level} leaving={shown.leaving} onMute={talk.mute} onEnd={() => thenType(end)} whole={whole} onWhole={setWhole}
       options={options} {...(!here && { onShrink: phone ? undefined : () => resize(false), place: shown.place, onBack: () => thenType(() => onBack(shown.key)) })} />
   );
   if (here) return { docked: <>{why}<TalkDocked accent={accent} last={spot} moved={moved}>{bar}</TalkDocked></>, floating: undefined };

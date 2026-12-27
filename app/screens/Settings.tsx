@@ -4,6 +4,7 @@ import { Banner, Skeleton } from '../design/Feedback.tsx';
 import { FormPage } from '../design/Form.tsx';
 import { usePhone } from '../design/phone.ts';
 import { Shell, type SideParts } from '../design/Shell.tsx';
+import { Select } from '../design/Select.tsx';
 import { Tabs } from '../design/Tabs.tsx';
 import { there } from '../hub-client/computer.ts';
 import { throughDoor } from '../hub-client/door.ts';
@@ -67,6 +68,9 @@ export function Settings({ side, talkBar, section, onSection, ...page }: Setting
         <SettingsGate settings={page.settings}>
           <div ref={top} className={styles.tabBar}>
             <Tabs label="Settings sections" tabs={tabs} current={section} onChange={show} focused={byKeys} />
+            <div className={styles.choose}>
+              <Select label="Settings section" value={section} options={tabs.map(t => ({ value: t.id, label: t.count ? `${t.label} (${t.count})` : t.label }))} onChange={next => show(next, false)} />
+            </div>
             <SavedNote settings={page.settings} />
           </div>
           <div key={section} role="tabpanel" aria-label={tabs.find(t => t.id === section)?.label} className={styles.pane} data-way={way}>

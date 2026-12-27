@@ -91,7 +91,7 @@ export function Composer({ value, placeholder, onChange, onSend, onStop, stoppin
       <div className={styles.row}>
         {working && onStop && <button type="button" className={styles.stop} onClick={onStop} aria-label={stopping ? 'Stopping work' : 'Stop work'} aria-busy={stopping || undefined} aria-disabled={stopping || undefined} aria-keyshortcuts="Meta+." title="Stop work (⌘.)"><Icon name="stop" size={14} />{stopping ? 'Stopping' : 'Stop'}</button>}
         {offered ? <button type="button" className={styles.offer} onClick={() => offered.onAccept({ held: false })} aria-label={`Return, send: ${offered.text}`}>Return<Icon name="up" size={16} /></button> :
-        onTalk && !filled && !offline ? <button type="button" className={styles.talk} onClick={onTalk} aria-label={call} title={call}><Icon name="call" size={18} /></button> :
+        onTalk && !filled && !offline ? <button type="button" className={styles.talk} onClick={onTalk} aria-label={call} title={call}><Icon name="voice" size={20} /></button> :
         <button type="button" className={styles.send} onClick={onSend} disabled={!canSend} data-hidden={!filled || Boolean(offline) || undefined} aria-label="Send" title={onTouch() ? 'Send' : 'Send (Enter)'} aria-busy={busy || undefined}><Icon name="up" size={16} /></button>}
       </div>
       </div>

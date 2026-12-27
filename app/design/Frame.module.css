@@ -4,6 +4,8 @@
 .backdrop { display: none; }
 .edge { display: none; }
 @media (min-width: 720px) {
+  .frame:not([data-alone]) .main { box-shadow: -1px 0 var(--hair); overflow: hidden; }
+
   .frame { transition: grid-template-columns var(--spring-ms) var(--spring); }
   .frame:has(.edge[data-resizing]) { transition: none; }
   .frame:has(.edge[data-dragging]) { cursor: col-resize; user-select: none; }
@@ -46,3 +48,9 @@
   .side { transform: none; opacity: 0; transition: opacity var(--move) var(--ease), visibility 0s linear var(--move); }
   .frame[data-side=open] .side { opacity: 1; transition: opacity var(--move) var(--ease); }
 }
+.toggle { display: none; }
+@media (min-width: 720px) {
+  .toggle { display: grid; position: absolute; z-index: 1; left: calc(var(--side-w) - 52px); top: calc((var(--bar-h) - var(--ctl-h)) / 2); }
+  .frame[data-collapsed] .toggle { left: 20px; }
+}
+@media (min-width: 720px) { .main:has([data-quiet]) { grid-template-rows: var(--bar-h) minmax(0, 1fr) auto minmax(0, 1.14fr); } }

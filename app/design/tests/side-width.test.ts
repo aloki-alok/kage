@@ -28,10 +28,10 @@ test('the shortcut flips the list and keeps its width', () => {
   assert.deepEqual(toggleSide({ width: 300, collapsed: true }), open)
 })
 
-test('the saved width survives a reload, and anything unreadable falls back to 300 open', () => {
+test('the saved width survives a reload, and anything unreadable falls back to 296 open', () => {
   assert.deepEqual(readSide(writeSide({ width: 344, collapsed: true })), { width: 344, collapsed: true })
   assert.deepEqual(readSide(writeSide(open)), open)
-  for (const bad of [undefined, '', 'wide', '{"width":"big"}', '{"width":9000,"collapsed":false}', 'null', '[]']) assert.deepEqual(readSide(bad), bad === '{"width":9000,"collapsed":false}' ? { width: 400, collapsed: false } : open, String(bad))
+  for (const bad of [undefined, '', 'wide', '{"width":"big"}', '{"width":9000,"collapsed":false}', 'null', '[]']) assert.deepEqual(readSide(bad), bad === '{"width":9000,"collapsed":false}' ? { width: 400, collapsed: false } : { width: 296, collapsed: false }, String(bad))
 })
 
 test('the width is always even, so anything centered in the list lands on whole pixels', () => {

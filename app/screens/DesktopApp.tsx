@@ -40,7 +40,7 @@ export function DesktopApp({ data }: { data: AppData }) {
   useChatOpener(sidebar, waits, target => { setWelcome('closed'); open(target); });
   useSettingsShortcut(() => openSettings());
   useOrders(orders, { openPage: openSettings, showList: layout.show });
-  const { talkBar, floating, onTalk, onHomeTalk } = useAppTalk(data, { visible: view === 'row' ? row : undefined, showWelcome, open, openVoice: () => openSettings('voice') });
+  const { talkBar, floating, onTalk } = useAppTalk(data, { visible: view === 'row' ? row : undefined, showWelcome, open, openVoice: () => openSettings('voice') });
   const ownToken = settings.view.options.some(o => o.key === 'claudeToken' && o.saved), claude = useClaude({ on: ready && !showWelcome, ownToken });
   const claudeMissing = runner.state === 'ready' ? undefined : claude;
   const runnerFix = runner.state === 'failing' && !(runner.cause === 'signed-out' && claude.justSignedIn) ? runner.fix : undefined;
@@ -48,7 +48,7 @@ export function DesktopApp({ data }: { data: AppData }) {
   const phoneNudge = usePhoneNudge({ name, onPhoneSection, waiting: waitingOnSetup, onSetUp: () => openSettings('phone') });
   const side = sideParts({
     ...phoneNudge, leaving: manage.leaving,
-    sidebar: sidebar ?? EMPTY, decisions: waits.length, complete: Boolean(sidebar) && complete, onNew: newChat, ...(ready && onHomeTalk && !showWelcome && { onTalk: onHomeTalk }), onSearch: () => setPaletteOpen(true),
+    sidebar: sidebar ?? EMPTY, decisions: waits.length, complete: Boolean(sidebar) && complete, onNew: newChat, onConnectors: openConnectors, connectedPage: view === 'settings' && section === 'connectors', onSearch: () => setPaletteOpen(true),
     awayLabel: settings.view.away.on ? 'Away' : undefined, selected: view !== 'row' || !row ? undefined : rowId(row), onSelect: open,
     ownerName: settings.view.ownerName, name, mark, onSettings: () => openSettings(), hidden: layout.hidden, onShow: () => layout.setHidden(false), onHide: () => layout.setHidden(true), edge: layout.edge,
   });

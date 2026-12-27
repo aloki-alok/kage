@@ -3,7 +3,7 @@ export type Side = { width: number; collapsed: boolean };
 export const SIDE_NARROWEST = 240;
 export const SIDE_WIDEST = 400;
 const COLLAPSE_BELOW = 180;
-const START: Side = { width: 300, collapsed: false };
+const START: Side = { width: 296, collapsed: false };
 
 const clampWidth = (width: number) => 2 * Math.round(Math.min(SIDE_WIDEST, Math.max(SIDE_NARROWEST, width)) / 2);
 
