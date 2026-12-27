@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { spawn, spawnSync } from 'node:child_process'
-import { accessSync, chmodSync, constants, existsSync, openSync, statSync } from 'node:fs'
+import { accessSync, chmodSync, constants, existsSync, openSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
@@ -15,7 +15,7 @@ import { DIR, HUB_LOG, SOCK, notRunning, settings, settingsExist } from './home.
 
 const mode = process.argv[2] || 'open'
 const die = (msg: string, inMacApp = msg): never => { console.error(mode === 'url' ? inMacApp : msg); process.exit(1) }
-if (!['open', 'url', 'stop', 'bridge'].includes(mode)) die('Usage: kage app [stop]')
+if (!['open', 'url', 'stop', 'reload', 'bridge'].includes(mode)) die('Usage: kage app [stop]')
 
 const HERE = fileURLToPath(import.meta.url)
 const ROOT = dirname(dirname(dirname(HERE)))
@@ -128,11 +128,15 @@ function buildStep(args: string[]) {
   return spawnSync('npm', args, { cwd: APP, stdio: ['ignore', 2, 2] }).status === 0
 }
 
-async function signedInUrl() {
-  await startHub()
+async function buildPage() {
   const built = appIsBuilt(APP) ? { ready: true } : await buildAlone(join(DIR, 'app.build'), () => ensureAppBuilt(APP, buildStep), { waiting: () => console.error('Another start is building the app page. This one waits for it.') }).catch((e: Error) => ({ failed: e.message }))
   if ('failed' in built) die(`I could not build the app page: ${built.failed}. Its output is above.`, 'Kage could not build its screen. Install the newest Kage app.')
   if (!existsSync(join(DIST, 'index.html'))) die('The app page is missing from this install. Run the install line again, then kage app.', 'This copy of Kage is missing its screen. Install the newest Kage app.')
+}
+
+async function signedInUrl() {
+  await startHub()
+  await buildPage()
   await ensureBridge()
   const minted = await ask('mint', 4_000)
   return (minted !== 'silent' && minted?.url) || die(`The app did not answer as expected. Its log is ${LOG}.`, 'Kage did not answer as expected. Press Try again.')
@@ -150,7 +154,25 @@ async function open() {
   else console.log(`Open this link in your browser within a minute: ${url}`)
 }
 
+const CLOSED = join(DIR, 'app.closed')
+const lastClosed = () => statSync(CLOSED, { throwIfNoEntry: false })?.mtimeMs
+
+function noteClosed() {
+  try { writeFileSync(CLOSED, '', { mode: 0o600 }) } catch (e) { console.error(`kage app: could not note that the app was closed: ${(e as Error).message}`) }
+}
+
+async function reload() {
+  const before = lastClosed(), closedSince = () => lastClosed() !== before
+  await buildPage()
+  const told = await running()
+  if (!told || told === 'silent' || told.refused || !told.port || usable(told)) return
+  if (await retire(told) || closedSince()) return
+  await startBridge()
+  if (closedSince()) await ask('stop')
+}
+
 async function stop() {
+  noteClosed()
   const suspects = await bridgesOf(DIR, ['serve', 'bridge'])
   const told = await running()
   if (told && told !== 'silent' && !told.refused) {
@@ -215,5 +237,6 @@ async function bridge() {
 }
 
 if (mode === 'bridge') await bridge()
+else if (mode === 'reload') await reload()
 else if (mode === 'url') console.log(await signedInUrl())
 else await (mode === 'stop' ? stop() : open())

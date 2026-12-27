@@ -22,12 +22,12 @@ export function phonesUp(o: { wanted: () => boolean; answers: () => Promise<bool
 }
 
 export const askApp = (dir: string, ownerKey: string) => askBridge(dir, appToken(ownerKey), 'status')
-export const startApp = (code: string, why: string) => new Promise<void>(done => {
-  execFile(process.execPath, [join(code, 'src/cli/app.ts'), 'url'], (e, _, errors) => { if (e) log(`the app did not start ${why}: ${lastLine(errors) || `exit ${e.code}`}`); done() })
+export const startApp = (code: string, mode: 'url' | 'reload', why: string) => new Promise<void>(done => {
+  execFile(process.execPath, [join(code, 'src/cli/app.ts'), mode], (e, _, errors) => { if (e) log(`the app did not start ${why}: ${lastLine(errors) || `exit ${e.code}`}`); done() })
 })
 
 export const startForPhones = (dir: string, code: string, ownerKey: string): Job => phonesUp({
   wanted: () => phoneStore(dir).setup.read().wanted,
   answers: async () => { const told = await askApp(dir, ownerKey); return !!told && told !== 'silent' },
-  start: () => startApp(code, 'for phones'),
+  start: () => startApp(code, 'url', 'for phones'),
 })

@@ -108,7 +108,9 @@ test('speech from a slow phone arrives whole, although it takes longer than any 
   } as unknown as Parts
   const bridge = await setup(t, undefined, undefined, undefined, limits, { room: mkdtempSync(join(tmpdir(), 'kage-talk-')), settings: () => ({ talk: {}, name: 'kage' }), open: async () => parts })
   const headers = { cookie: await bridge.signIn(), origin: `http://127.0.0.1:${bridge.port}` }
+  assert.equal(bridge.talking(), false)
   assert.equal((await call(bridge.port, 'POST', '/api/talk/start?key=app:1&talk=talk-0001', headers)).status, 200)
+  assert.equal(bridge.talking(), true, 'an update waits for this call')
   const r = await trickle(bridge.port, { path: '/api/talk/turn?key=app:1&talk=talk-0001', headers, bytes: 10, everyMs: 100 })
   assert.equal(r.status, 200, r.body)
   assert.deepEqual(heard, [10])

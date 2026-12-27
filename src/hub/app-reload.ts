@@ -23,5 +23,5 @@ export function appReload(o: { hub: string; onDisk: () => string; app: () => Pro
 
 export function reloadApp(dir: string, code: string, ownerKey: string): Job {
   const entry = join(code, 'src/cli/app.ts'), onDisk = () => codeOf(entry)
-  return appReload({ hub: onDisk(), onDisk, app: () => askApp(dir, ownerKey), start: () => startApp(code, 'after an update') })
+  return appReload({ hub: onDisk(), onDisk, app: () => askApp(dir, ownerKey), start: () => startApp(code, 'reload', 'after an update') })
 }
