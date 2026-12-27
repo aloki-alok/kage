@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { spawn, spawnSync } from 'node:child_process'
-import { accessSync, chmodSync, constants, existsSync, openSync, statSync, writeFileSync } from 'node:fs'
+import { accessSync, chmodSync, constants, existsSync, openSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
@@ -40,6 +40,8 @@ function closeFolder() {
   }
 }
 closeFolder()
+
+const CLOSED = join(DIR, 'app.closed')
 
 const ownEnv = (...keys: string[]) => Object.fromEntries(keys.flatMap(k => (process.env[k] ? [[k, process.env[k]]] : [])))
 
@@ -137,6 +139,7 @@ async function buildPage() {
 async function signedInUrl() {
   await startHub()
   await buildPage()
+  rmSync(CLOSED, { force: true })
   await ensureBridge()
   const minted = await ask('mint', 4_000)
   return (minted !== 'silent' && minted?.url) || die(`The app did not answer as expected. Its log is ${LOG}.`, 'Kage did not answer as expected. Press Try again.')
@@ -154,21 +157,17 @@ async function open() {
   else console.log(`Open this link in your browser within a minute: ${url}`)
 }
 
-const CLOSED = join(DIR, 'app.closed')
-const lastClosed = () => statSync(CLOSED, { throwIfNoEntry: false })?.mtimeMs
-
 function noteClosed() {
   try { writeFileSync(CLOSED, '', { mode: 0o600 }) } catch (e) { console.error(`kage app: could not note that the app was closed: ${(e as Error).message}`) }
 }
 
 async function reload() {
-  const before = lastClosed(), closedSince = () => lastClosed() !== before
   await buildPage()
   const told = await running()
   if (!told || told === 'silent' || told.refused || !told.port || usable(told)) return
-  if (await retire(told) || closedSince()) return
+  if (await retire(told) || existsSync(CLOSED)) return
   await startBridge()
-  if (closedSince()) await ask('stop')
+  if (existsSync(CLOSED)) await ask('stop')
 }
 
 async function stop() {

@@ -111,7 +111,9 @@ async function appOnOldCode(t: { after: (fn: () => Promise<void>) => void }, whe
   const env = { ...base, KAGE_ENV: join(dir, 'env'), KAGE_APP_PORT_FROM: '19250', NO_COLOR: '1' }
   const app = await holdControl(dir, token, async ask => { if (ask === 'stop') whenStopped(env, () => app?.close()); return { code: 'old', port: 1, talking: false } })
   t.after(async () => { app?.close(); await run(['stop'], env); rmSync(dir, { recursive: true, force: true }) })
-  return { env, close: () => app?.close(), now: () => askBridge(dir, token, 'status') }
+  const now = () => askBridge(dir, token, 'status')
+  const end = async () => { await askBridge(dir, token, 'stop'); while (await now()) await new Promise(r => setTimeout(r, 50)) }
+  return { dir, token, env, close: () => app?.close(), now, end }
 }
 
 test('a reload puts the new code in place of an open app', async t => {
@@ -127,6 +129,26 @@ test('a reload never opens an app that is closed', async t => {
   const r = await run(['reload'], app.env)
   assert.equal(r.code, 0, r.out)
   assert.equal(await app.now(), undefined)
+})
+
+test('an app that the person is already closing when a reload starts stays closed', async t => {
+  let reloading: ReturnType<typeof run> | undefined
+  const app = await appOnOldCode(t, (env, close) => { if (reloading) close(); else reloading = run(['reload'], env) })
+  assert.match((await run(['stop'], app.env)).out, /Closed the app/)
+  assert.equal((await reloading!).code, 0)
+  assert.equal(await app.now(), undefined)
+})
+
+test('an app that was closed and opened again is reloaded like any other', async t => {
+  const first = await appOnOldCode(t, (_, close) => { close() }), hub = createServer(c => { c.end('{}\n') }).listen(join(first.dir, 'router.sock'))
+  t.after(() => { hub.close() })
+  await run(['stop'], first.env)
+  assert.equal((await run(['url'], first.env)).code, 0)
+  await first.end()
+  const old = await holdControl(first.dir, first.token, async ask => { if (ask === 'stop') old?.close(); return { code: 'old', port: 1, talking: false } })
+  await run(['reload'], first.env)
+  const now = await first.now()
+  assert.ok(now && now !== 'silent' && now.code !== 'old', JSON.stringify(now))
 })
 
 test('an app that the person closes in the middle of a reload stays closed', async t => {
