@@ -23,7 +23,7 @@ async function setup(postMs = 0, perHour = 100, store: Store = openStore(':memor
   const tasks: { key: string; content: string; fromOwner: boolean; outsider?: string }[] = []
   const installs = [{ id: 41, account: { login: 'me' } }, { id: 77, account: { login: 'stranger' } }]
   let listed = 0
-  const told: string[] = [], sources: (string | undefined)[] = []
+  const told: string[] = [], sources: (string | undefined)[] = [], lost: string[] = []
   let ts = 100
   let failing = () => false
   let throwing = false
@@ -31,7 +31,7 @@ async function setup(postMs = 0, perHour = 100, store: Store = openStore(':memor
     saved: store, ownerId: 1, ownerLogin: 'me', accounts: ['me'], app: { id: 1, slug: 'kage-me', key: 'k' }, secret: SECRET, port: 0, installations: async () => { listed++; if (listed <= listFails) throw new Error('GitHub down'); return installs },
     botDm: 'DB', perHour, notify: (t: string) => void told.push(t), ...(answerMs && { answerMs }), ...(missed && { missed }),
     ...(fixMode && { fix: { mode: fixMode, perPr: 3, call: () => fixCall } }),
-    inbox: { take: (s, c, p) => store.take(s, c, p, Date.now()), handled: s => store.handled(s), has: s => store.has(s) },
+    inbox: { take: (s, c, p) => store.take(s, c, p, Date.now()), handled: s => store.handled(s), failed: s => void lost.push(s), has: s => store.has(s) },
     post: async (text, thread) => { await new Promise(r => setTimeout(r, postMs)); if (failing()) return undefined; posts.push({ text, ...(thread && { thread }) }); return String(ts++) },
     deliver: (c, task) => { if (throwing) throw new Error('runner down'); tasks.push({ key: c.connector === 'slack' ? `${c.chat}:${c.thread}` : `${c.connector}:${c.chat}`, content: task.content, fromOwner: task.fromOwner === true, ...(task.outsider && { outsider: task.outsider }) }); sources.push(task.source); return 'sent' },
   })
@@ -41,7 +41,7 @@ async function setup(postMs = 0, perHour = 100, store: Store = openStore(':memor
     if (id) headers['x-github-delivery'] = id
     return fetch(`http://127.0.0.1:${port}/github`, { method: 'POST', body, headers })
   }
-  return { gh, store, posts, tasks, told, sources, send, installs, listed: () => listed, failPosts: (f: () => boolean) => { failing = f }, throwOnDeliver: () => { throwing = true } }
+  return { gh, store, posts, tasks, told, sources, lost, send, installs, listed: () => listed, failPosts: (f: () => boolean) => { failing = f }, throwOnDeliver: () => { throwing = true } }
 }
 test('a signed tag of the app opens one DM thread per issue, and a tagger who is not the owner may only read and answer', async () => {
   const t = await setup()
@@ -123,6 +123,16 @@ test('a redelivery after a restart still runs once: the delivery id is kept in t
     assert.equal(a.tasks.length + b.tasks.length, 1)
   } finally { b.gh.close() }
 })
+test('a delivery the hub cannot handle is reported as lost', async () => {
+  const t = await setup()
+  try {
+    t.throwOnDeliver()
+    await t.send(review(42), 'issue_comment', undefined, 'd-9')
+    await new Promise(r => setTimeout(r, 20))
+    assert.deepEqual(t.lost, ['github:d-9'])
+  } finally { t.gh.close() }
+})
+
 test('a delivery stored but never handled, because the hub died, runs on the next start and is then done', async () => {
   const t = await setup()
   try {
@@ -222,7 +232,7 @@ test('with approve set, Kage checks the open pull requests at start, a signed pu
   const gh = connectGithub({
     saved: store, ownerId: 1, ownerLogin: 'me', accounts: ['me'], app: { id: 1, slug: 'kage-me', key: 'k' }, secret: SECRET, port: 0,
     installations: async () => [{ id: 41, account: { login: 'me' } }], botDm: 'DB', perHour: 100, notify: () => {},
-    inbox: { take: (s, c, p) => store.take(s, c, p, Date.now()), handled: s => store.handled(s), has: s => store.has(s) },
+    inbox: { take: (s, c, p) => store.take(s, c, p, Date.now()), handled: s => store.handled(s), failed: () => {}, has: s => store.has(s) },
     post: async text => { posts.push(text); return '100' }, deliver: () => 'sent',
     approve: { policyRepo: 'policies', call: () => async (method, path) => { asked.push(`${method} ${path}`); throw new Error('stop after the first read') } },
   })
@@ -445,7 +455,7 @@ test('a tag that arrives while Kage checks the open pull requests waits for the 
   const gh = connectGithub({
     saved: store, ownerId: 1, ownerLogin: 'me', accounts: ['me'], app: { id: 1, slug: 'kage-me', key: 'k' }, secret: SECRET, port: 0, installations: async () => [{ id: 41, account: { login: 'me' } }],
     botDm: 'DB', perHour: 9, notify: () => {}, post: async () => '100', approve: { policyRepo: 'policies', call: () => call },
-    inbox: { take: (s, c, p) => store.take(s, c, p, Date.now()), handled: s => store.handled(s), has: s => store.has(s) },
+    inbox: { take: (s, c, p) => store.take(s, c, p, Date.now()), handled: s => store.handled(s), failed: () => {}, has: s => store.has(s) },
     deliver: () => { order.push('tag'); return undefined as never },
   })
   try {

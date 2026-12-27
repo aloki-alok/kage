@@ -22,7 +22,7 @@ test('with no connector set up, every connector stays off, and replay reaches on
   const d = { lastStartError: () => undefined, end: () => {}, hasFreeSlot: () => true } as unknown as Options['d']
   const said: string[] = []
   const c = startConnectors({ secrets: {} as Options['secrets'], conn: {}, store, slack, bot: {} as Options['bot'], ping: async () => true, say: async t => { said.push(t); return true },
-    ownerAnswer: () => {}, NAME: 'Kage', CODE: dir, DIR: dir, d, inbox: { take: () => true, handled: () => {}, has: () => false }, emails: [],
+    ownerAnswer: () => {}, NAME: 'Kage', CODE: dir, DIR: dir, d, inbox: { take: () => true, handled: () => {}, failed: () => {}, has: () => false }, emails: [],
     deliver: () => 'sent', placeOf: k => k, failed: () => {}, schedules: { add: () => {}, remove: () => {}, wake: () => {} } as unknown as Options['schedules'],
     event: () => {}, ledgers: openLedgers(dir), tripwires: {}, posted: () => {}, cardOpen: () => false, off: () => false, appChat: () => ({ key: 'mac:x' }) })
   assert.deepEqual([c.github, c.meeting, c.email, c.voice, c.siri, c.whatsapp, c.sms], [undefined, undefined, undefined, undefined, undefined, undefined, undefined])
@@ -45,7 +45,7 @@ test('a Siri ask opens its own DM thread under a Kage post, runs the words as th
   const bot = { chat: { postMessage: async (m: { channel: string; text: string }) => { heads.push(m); return { ts: '100.1' } } } } as unknown as Options['bot']
   const d = { lastStartError: () => undefined, end: () => {}, hasFreeSlot: () => true, status: () => ({ live: [] }) } as unknown as Options['d']
   const c = startConnectors({ secrets: { siriToken: 'siri-tok-1234567890' } as Options['secrets'], conn: { siri: { port: 0, waitSeconds: 5 } }, store: openStore(':memory:'), slack, bot, ping: async () => true, say: async () => true,
-    ownerAnswer: () => {}, NAME: 'Kage', CODE: dir, DIR: dir, d, inbox: { take: () => true, handled: () => {}, has: () => false }, emails: [],
+    ownerAnswer: () => {}, NAME: 'Kage', CODE: dir, DIR: dir, d, inbox: { take: () => true, handled: () => {}, failed: () => {}, has: () => false }, emails: [],
     deliver: () => 'sent', placeOf: k => k, failed: () => {}, schedules: { add: () => {}, remove: () => {}, wake: () => {} } as unknown as Options['schedules'],
     event: () => {}, ledgers: openLedgers(dir), tripwires: {}, posted: (cells, kind) => posted.push({ cells, kind }), cardOpen: key => carded.has(key), off: () => false, appChat: () => ({ key: 'mac:x' }) })
   try {
@@ -71,7 +71,7 @@ test('an answer to a call that is over reaches the owner instead of vanishing', 
   const dir = mkdtempSync(join(tmpdir(), 'kage-conn-')), said: string[] = []
   const slack = { ids: { botDm: 'DTEST1' }, replay: async () => '', nameOf: async () => 'x', ownerName: 'Owner', notifyOwner: async () => true } as unknown as Options['slack']
   const c = startConnectors({ secrets: { voiceToken: 'tok-test-1234567890' } as Options['secrets'], conn: { voice: { port: 0 } }, store: openStore(':memory:'), slack, bot: {} as Options['bot'], ping: async () => true, say: async t => { said.push(t); return true },
-    ownerAnswer: () => {}, NAME: 'Kage', CODE: dir, DIR: dir, d: { lastStartError: () => undefined, end: () => {}, hasFreeSlot: () => true } as unknown as Options['d'], inbox: { take: () => true, handled: () => {}, has: () => false }, emails: [],
+    ownerAnswer: () => {}, NAME: 'Kage', CODE: dir, DIR: dir, d: { lastStartError: () => undefined, end: () => {}, hasFreeSlot: () => true } as unknown as Options['d'], inbox: { take: () => true, handled: () => {}, failed: () => {}, has: () => false }, emails: [],
     deliver: () => 'sent', placeOf: k => k, failed: () => {}, schedules: { add: () => {}, remove: () => {}, wake: () => {} } as unknown as Options['schedules'],
     event: () => {}, ledgers: openLedgers(dir), tripwires: {}, posted: () => {}, cardOpen: () => false, off: () => false, appChat: () => ({ key: 'mac:x' }) })
   try {
@@ -89,7 +89,7 @@ test('a mail reply that could not go out names the mail to the owner, and a Slac
   const slack = { ids: { botDm: 'DTEST1' }, replay: async () => '', nameOf: async () => 'x', ownerName: 'Owner', notifyOwner: async () => true } as unknown as Options['slack']
   const d = { lastStartError: () => undefined, end: () => {}, hasFreeSlot: () => true } as unknown as Options['d']
   const c = startConnectors({ secrets: { aws: { accessKeyId: 'test', secretAccessKey: 'test' } } as Options['secrets'], conn: { email: { queue: 'https://sqs.test.invalid/q', address: 'kage@example.com', ownerEmail: 'owner@example.com' } }, store, slack, bot: {} as Options['bot'], ping: async () => true, say: async x => { said.push(x); return true },
-    ownerAnswer: () => {}, NAME: 'Kage', CODE: dir, DIR: dir, d, inbox: { take: () => true, handled: () => {}, has: () => false }, emails: [],
+    ownerAnswer: () => {}, NAME: 'Kage', CODE: dir, DIR: dir, d, inbox: { take: () => true, handled: () => {}, failed: () => {}, has: () => false }, emails: [],
     deliver: () => 'sent', placeOf: () => 'email thread 5b56cce2', failed: () => {}, schedules: { add: () => {}, remove: () => {}, wake: () => {} } as unknown as Options['schedules'],
     event: () => {}, ledgers: openLedgers(dir), tripwires: {}, posted: () => {}, cardOpen: () => false, off: () => false, appChat: () => ({ key: 'mac:x' }) })
   c.replies.mail(key, 'hi')
@@ -106,7 +106,7 @@ test('a WhatsApp session can take its own chat over, only while the hub hears no
   const slack = { ids: { botDm: 'DTEST1' }, replay: async () => '', nameOf: async () => 'x', ownerName: 'Owner', notifyOwner: async (x: string) => { told.push(x); return true } } as unknown as Options['slack']
   const d = { lastStartError: () => undefined, end: () => {}, hasFreeSlot: () => true } as unknown as Options['d']
   const c = startConnectors({ secrets: { waha: { WAHA_API_KEY: 'test-key', WHATSAPP_HOOK_HMAC_KEY: 'test-hmac' } } as unknown as Options['secrets'], conn: { whatsapp: { wahaUrl: 'http://waha.test.invalid', hookPort: port } }, store: openStore(':memory:'), slack, bot: {} as Options['bot'], ping: async () => true, say: async () => true,
-    ownerAnswer: () => {}, NAME: 'kage', CODE: dir, DIR: dir, d, inbox: { take: () => true, handled: () => {}, has: () => false }, emails: [],
+    ownerAnswer: () => {}, NAME: 'kage', CODE: dir, DIR: dir, d, inbox: { take: () => true, handled: () => {}, failed: () => {}, has: () => false }, emails: [],
     deliver: (_c, task) => { tasks.push(task); return 'sent' }, placeOf: k => k, failed: () => {}, schedules: { add: () => {}, remove: () => {}, wake: () => {} } as unknown as Options['schedules'],
     event: () => {}, ledgers: openLedgers(dir), tripwires: {}, posted: () => {}, cardOpen: () => false, off: () => false, appChat: () => ({ key: 'mac:x' }) })
   t.after(() => c.whatsapp!.close())

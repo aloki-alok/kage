@@ -97,7 +97,7 @@ test('a clean home goes from nothing to a real hub that answers, with no claude 
     assert.equal(intact(join(support, 'current')), true)
     t.diagnostic(`checking the installed core took ${Math.round(performance.now() - started)} ms`)
     const config = join(dirname(envFile), 'config.json')
-    assert.deepEqual(JSON.parse(readFileSync(config, 'utf8')), { version: 1 })
+    assert.deepEqual(JSON.parse(readFileSync(config, 'utf8')), { version: 1, askOtherAgents: false, afk: { on: false }, telemetry: { on: false } })
     writeFileSync(config, JSON.stringify({ version: 1, app: { port: await freePort() } }))
     const settled = () => [readFileSync(config, 'utf8'), readFileSync(join(home, 'service-calls'), 'utf8'), readlinkSync(join(support, 'current')), statSync(join(support, 'current', 'hub.ts')).mtimeMs, readFileSync(join(home, 'hub.pid'), 'utf8')]
     const before = settled()

@@ -45,6 +45,7 @@ test('a command that hangs is stopped with everything it started, and says so', 
   await new Promise(r => setTimeout(r, 700))
   assert.equal(existsSync(mark), false)
   assert.match((await run('restart')).summary, /still working, so it did not restart/)
+  assert.match((await run('stop')).summary, /still working, so it did not stop/)
 })
 
 test('only the signed-in app itself may run a command, and only one on the list', async t => {
@@ -55,7 +56,7 @@ test('only the signed-in app itself may run a command, and only one on the list'
   assert.equal((await call(port, 'POST', '/api/run/start', { cookie, origin: 'https://evil.example.com' })).status, 403)
   assert.equal((await call(port, 'POST', '/api/run/start', { cookie })).status, 403)
   assert.equal((await call(port, 'GET', '/api/run/start', { cookie, origin })).status, 405)
-  assert.equal((await call(port, 'POST', '/api/run/stop', { cookie, origin })).status, 404)
+  assert.equal((await call(port, 'POST', '/api/run/uninstall', { cookie, origin })).status, 404)
   assert.deepEqual(ran, [])
   const good = await call(port, 'POST', '/api/run/start', { cookie, origin })
   assert.deepEqual(ran, ['start'])

@@ -5,6 +5,7 @@ import { reachRows } from '../../hub-client/accounts.ts';
 import { waitsOf } from '../../hub-client/sidebar.ts';
 import { FirstRunCard } from '../FirstRun.tsx';
 import { ClaudeStep, NameStep, NotifyStep, TaskStep } from '../FirstRunSteps.tsx';
+import { TrustStep } from '../TrustFacts.tsx';
 import { ReachStepView } from '../ReachStep.tsx';
 import { NewChatView } from '../NewChat.tsx';
 import { Palette } from '../Palette.tsx';
@@ -38,6 +39,7 @@ export type FirstRunName = StepName;
 function step(name: FirstRunName): ReactNode {
   switch (name) {
     case 'name': return <NameStep name="alexandria-montgomery" onName={none} onNext={none} />;
+    case 'trust': return <TrustStep name="kage" onNext={none} />;
     case 'claude': return <ClaudeStep name="kage" state="waiting" onSignIn={none} onCheck={none} onCancel={none} onNext={none} />;
     case 'notify': return <NotifyStep name="kage" preview onNext={none} />;
     case 'reach': return <ReachStepView name="kage" rows={reachRows([], 0)} states={{}} last onAct={none} onNext={none} />;

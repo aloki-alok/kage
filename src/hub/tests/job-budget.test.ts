@@ -1,6 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { tsvRow } from '../../core/ledgers.ts'
+import { costRecorder, openLedgers } from '../../runtime/ledger.ts'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { openStore } from '../../runtime/store.ts'
 import { jobBudget } from '../job-budget.ts'
 
@@ -47,4 +50,27 @@ test('the day\'s job spend is read at most once a minute, and a raised budget le
   t.o.cap = 5
   assert.equal(t.b.held(at('2026-11-06T10:01:10')), false)
   assert.equal(t.b.spent(at('2026-11-06T10:01:10')), 1.1)
+})
+
+const JOB = 'C0TEST1:5.5#side-job-ab12cd34'
+const spent = (input: number) => ({ input, cacheWrite: 0, cacheRead: 0, output: 0, who: 'scheduled' })
+
+function capped(cap: number) {
+  const l = openLedgers(mkdtempSync(`${tmpdir()}/kage-cap-`))
+  const b = jobBudget({ cap: () => cap, costs: since => l.text('costs', new Date(since).toISOString()), tell: () => {}, store: openStore(':memory:') })
+  return { record: costRecorder(l), held: () => b.held(Date.now()) }
+}
+
+test('a job cannot pass its cap through a resume that reports less than its last row', () => {
+  const t = capped(50)
+  t.record(JOB, 30, false, spent(3000), 's1')
+  t.record(JOB, 25, true, spent(2500), 's1')
+  assert.equal(t.held(), true)
+})
+
+test('a job cannot pass its cap through a new session reopened before its first result', () => {
+  const t = capped(31)
+  t.record(JOB, 30, false, spent(3000), 's1')
+  t.record(JOB, 2, true, spent(200), 's2')
+  assert.equal(t.held(), true)
 })

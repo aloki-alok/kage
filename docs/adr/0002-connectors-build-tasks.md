@@ -14,7 +14,7 @@ A connector turns a message into a `Task` (`src/core/task.ts`) with `taskAsOwner
 
 - A connector writes each message to the inbox before it acks. A failed write throws before the ack, so the sender resends. (`src/connectors/slack/connect.ts`, `src/connectors/github.ts`, `src/connectors/whatsapp.ts`, `src/connectors/job-hooks.ts`, `src/connectors/meeting.ts`)
 - A source that resends by itself until handled (SQS mail) records its id only after handling, so a crash replays it. (`src/runtime/store.ts`, `src/connectors/email.ts`)
-- A failed event stays unhandled, so the next start retries it. A mail that fails to process is logged and dropped. (`src/connectors/github.ts`, `src/connectors/whatsapp.ts`, `src/connectors/email.ts`)
+- A message the handler throws on, or that is older than the replay window at a start, is not retried. The owner gets one notice with its link. A mail that fails to process is logged and dropped. (`src/runtime/lost-messages.ts`, `src/connectors/email.ts`)
 - A replay after a restart or a usage-limit pause runs the task but never arms the WhatsApp stand-in. (`src/connectors/whatsapp.ts`)
 - A webhook handler checks method, path and signature before it reads one byte of body. The HMAC is the only gate when the port faces a container. (`src/connectors/whatsapp.ts`)
 - A connector reads the body as bytes and decodes once, so a split character cannot break a signature. (`src/connectors/webhook.ts`)

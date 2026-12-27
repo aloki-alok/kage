@@ -64,7 +64,7 @@ create table if not exists relay_allow (
 
 export type Store = ReturnType<typeof openStore>
 export type Saved = { load(name: string): unknown; save(name: string, value: unknown): void }
-export type Inbox = { take(source: string, connector: string, payload: string | null): boolean; handled(source: string): void; has(source: string): boolean }
+export type Inbox = { take(source: string, connector: string, payload: string | null): boolean; handled(source: string): void; failed(source: string): void; has(source: string): boolean }
 
 const objectiveLines = (o: Objective) => ({ objective: o.objective, measure: o.measure, target: `${o.target.op} ${o.target.n}` })
 function objectiveRow(text: unknown): { objective?: Objective } {
@@ -192,7 +192,7 @@ function schedulesOf(db: DatabaseSync) {
       return
     }
     const { fp: _f, last: _l, ...kept } = this.jobState(id)
-    const { pending, refused, healthNote, blocked, undelivered, ...rest } = kept
+    const { pending, refused, healthNote, blocked, undelivered, dead, reported, ...rest } = kept
     const state = reset === 'command' ? { ...rest, fails: 0 } : kept
     db.prepare('update schedules set cron = ?, trigger = ?, job_state = ? where id = ?').run(cron, JSON.stringify(trigger), JSON.stringify(state), id)
   },
@@ -240,6 +240,7 @@ function trustOf(db: DatabaseSync) {
   }
 }
 
+type Held = { source: string; connector: string; payload: string; at: number; until: number }
 function inboxOf(db: DatabaseSync) {
   return {
   take(source: string, connector: string, payload: string | null, now: number): boolean {
@@ -250,15 +251,14 @@ function inboxOf(db: DatabaseSync) {
   untake(source: string) { db.prepare('delete from inbox where source = ?').run(source) },
   delivered: (source: string) => Number(db.prepare('update inbox set delivered = 1 where source = ? and payload is not null').run(source).changes) > 0,
   hold: (source: string, until: number) => Number(db.prepare('update inbox set held_until = ? where source = ? and payload is not null').run(until, source).changes) > 0,
-  held(): { source: string; connector: string; payload: string; at: number; until: number }[] {
-    return (db.prepare('select source, connector, payload, at, held_until from inbox where payload is not null and held_until is not null order by at').all() as Record<string, any>[])
-      .map(r => ({ source: r.source, connector: r.connector, payload: r.payload, at: Number(r.at), until: Number(r.held_until) }))
-  },
-  release(source: string) { db.prepare('update inbox set held_until = null, delivered = 0 where source = ?').run(source) },
-  unhandled(since: number): { source: string; connector: string; payload: string; at: number }[] {
-    db.prepare('update inbox set payload = null where payload is not null and held_until is null and (at < ? or delivered = 1)').run(since)
-    return (db.prepare('select source, connector, payload, at from inbox where payload is not null and held_until is null order by at').all() as Record<string, any>[])
-      .map(r => ({ source: r.source, connector: r.connector, payload: r.payload, at: Number(r.at) }))
+  held: (): Held[] => (db.prepare('select source, connector, payload, at, held_until as until from inbox where payload is not null and held_until is not null order by at').all() as Held[]).map(r => ({ source: r.source, connector: r.connector, payload: r.payload, at: Number(r.at), until: Number(r.until) })),
+  release(source: string, now?: number) { db.prepare('update inbox set held_until = null, delivered = 0, at = coalesce(?, at) where source = ?').run(now ?? null, source) },
+  raw: (source: string) => db.prepare('select connector, payload, at from inbox where source = ? and payload is not null').get(source) as Omit<Held, 'source' | 'until'> | undefined,
+  unhandled(since: number, keep: string[] = [], old?: (source: string) => void): Omit<Held, 'until'>[] {
+    const kept = JSON.stringify(keep), open = 'payload is not null and held_until is null and source not in (select value from json_each(?))'
+    if (old) for (const r of db.prepare(`select source from inbox where ${open} and delivered = 0 and at < ? order by at`).all(kept, since) as { source: string }[]) old(r.source)
+    db.prepare(`update inbox set payload = null where ${open} and (at < ? or delivered = 1)`).run(kept, since)
+    return (db.prepare(`select source, connector, payload, at from inbox where ${open} order by at`).all(kept) as Held[]).map(r => ({ source: r.source, connector: r.connector, payload: r.payload, at: Number(r.at) }))
   },
   prune(before: number) {
     db.prepare('delete from inbox where payload is null and at < ?').run(before)

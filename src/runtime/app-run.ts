@@ -6,7 +6,7 @@ import { claudeBin } from './claude-bin.ts'
 
 export type AppRunner = (name: AppRun) => Promise<AppReport>
 
-export const ARGS: Record<AppRun, string[]> = { start: ['start'], restart: ['restart'], update: ['update'], check: ['doctor'], tunnel: ['tunnel', 'on'], 'pair-chrome': ['connector', 'on', 'browser', '--reinstall'], tailscale: [], 'claude-status': [], 'claude-sign-in': [], 'claude-sign-in-cancel': [] }
+export const ARGS: Record<AppRun, string[]> = { start: ['start'], stop: ['stop'], restart: ['restart'], update: ['update'], check: ['doctor'], tunnel: ['tunnel', 'on'], 'pair-chrome': ['connector', 'on', 'browser', '--reinstall'], tailscale: [], 'claude-status': [], 'claude-sign-in': [], 'claude-sign-in-cancel': [] }
 
 type Others = Partial<Record<AppRun, [string, string[]]>>
 const others = (env: NodeJS.ProcessEnv): Others => ({ tailscale: ['open', ['-a', 'Tailscale']], 'claude-status': [claudeBin(env), ['auth', 'status', '--json']], 'claude-sign-in': [claudeBin(env), ['auth', 'login']] })

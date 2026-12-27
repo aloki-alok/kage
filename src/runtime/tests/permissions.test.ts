@@ -45,7 +45,7 @@ test('a standing yes to a step stops clearing it as soon as it is removed', asyn
   assert.deepEqual(s.hub.list().map(p => p.id), [`trust:${id}`])
   const gate = async (run: string) => {
     const g = hubSteps({ mode: () => 'on', lines: () => s.store.trustLines(), home: s.dir, ledgers: s.ledgers })
-    g.started(`K:${run}`, run, 'make report', WHO)
+    g.started(`K:${run}`, run, "cat > notes.md <<'EOF'\nhello\nEOF", WHO)
     return g.allow(`K:${run}`)
   }
   const asked = await gate('first')

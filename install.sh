@@ -39,6 +39,7 @@ mkdir -p "$BIN" && ln -sf "$DIR/setup.sh" "$BIN/kage"
 case ":$PATH:" in
   *":$BIN:"*) ;;
   *) shell="$(basename "${SHELL:-bash}")" rc="$HOME/.${shell}rc" line="export PATH=\"$BIN:\$PATH\""
+     if [[ $shell == sh || $shell == dash ]]; then rc="$HOME/.profile"; fi
      if [[ $shell == fish ]]; then rc="$HOME/.config/fish/conf.d/kage.fish" line="set -gx PATH \"$BIN\" \$PATH"; mkdir -p "$(dirname "$rc")"; fi
      if ! grep -qs "$BIN" "$rc"; then
        printf '\n# Kage command\n%s\n' "$line" >> "$rc"

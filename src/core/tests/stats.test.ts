@@ -64,6 +64,21 @@ test('spend by model over turns that named one, and no line when none did (#283)
   assert.doesNotMatch(statsLines({ days: 1, now, events: [], boots: [], costs: [costs[3]!] }).join('\n'), /by model/)
 })
 
+test('turns whose cost is an estimate are counted in the total and said to be estimates', () => {
+  const costs = [{ at: now - 1000, key: 'C0TEST1:1.1', usd: 1 }, { at: now - 2000, key: 'C0TEST1:1.1', usd: 2, estimated: true }]
+  assert.match(statsLines({ days: 1, now, events: [], boots: [], costs }).join('\n'), /^Last 1 day: \$3\.00 over 2 turns \(1 with an estimated cost\)$/m)
+  assert.equal(statsData({ days: 1, now, events: [], boots: [], costs }).estimatedCostTurns, 1)
+})
+
+test('how turns ended is counted over the window, a cut turn too, and rows with no outcome are left out', () => {
+  const end = (detail: string): KageEvent => ({ ...ev(now - 1000, 'run.end', 't'), detail })
+  const events = [end('$0.10, no report, ms=1 outcome=ok start=new'), end('$0.10, no report, ms=1 outcome=ok'), end('$0.10, no report, ms=1 outcome=api_error'),
+    end('cut: no result, no report, ms=0'), end('$0.10, no report, ms=1 outcome=nothing_posted'), end('$0.10, no report')]
+  assert.match(statsLines({ days: 1, now, events, boots: [], costs: [] }).join('\n'), /^turns ended: 2 ok, 1 api error, 1 nothing posted, 1 cut$/m)
+  assert.deepEqual(statsData({ days: 1, now, events, boots: [], costs: [] }).outcomes, { ok: 2, api_error: 1, cut: 1, nothing_posted: 1 })
+  assert.doesNotMatch(statsLines({ days: 1, now, events: [end('$0.10, no report')], boots: [], costs: [] }).join('\n'), /turns ended/)
+})
+
 test('nothing recorded says so', () => {
   assert.deepEqual(statsLines({ days: 7, now, costs: [], events: [], boots: [] }), ['Last 7 days: nothing spent, no runs, no hub starts.'])
 })

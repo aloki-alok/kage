@@ -9,10 +9,10 @@ const MARK = 'kage-app-lines '
 const UNKNOWN = 'Something here needs attention. Press Copy details to share what Kage saw.'
 export const FAILED = 'Kage could not do that. Try again.'
 export const BUSY = 'Kage is still busy with the last one. Try again in a moment.'
-const TOO_LONG: Partial<Record<AppRun, string>> = { restart: 'Kage is still working, so it did not restart. Press Restart again when it is quiet.' }
+const TOO_LONG: Partial<Record<AppRun, string>> = { stop: 'Kage is still working, so it did not stop. Press Stop again when it is quiet.', restart: 'Kage is still working, so it did not restart. Press Restart again when it is quiet.' }
 const TOOK_TOO_LONG = 'That took too long, so it was stopped.'
 const DONE: Record<AppRun, string> = {
-  start: 'Kage is starting.', restart: 'Kage is restarting.', update: 'The update is done.', check: 'Everything is working.',
+  start: 'Kage is starting.', stop: 'Kage is stopped.', restart: 'Kage is restarting.', update: 'The update is done.', check: 'Everything is working.',
   tunnel: 'Tailscale is ready.', 'pair-chrome': 'Chrome is ready to pair.',
   tailscale: 'Tailscale is open.',
   'claude-status': 'You are signed in to Claude.',

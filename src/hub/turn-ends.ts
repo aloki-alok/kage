@@ -9,11 +9,17 @@ import { senderOf, teammateOf } from '../core/gate.ts'
 import type { OpenTurn } from '../runtime/open-turns.ts'
 import { cutLine, silentOnPurpose, type Cut, type Unreplied } from '../core/unfinished.ts'
 import type { RunnerCause } from '../core/runner-health.ts'
+import { rerunOf } from '../core/rerun.ts'
 
 type Marks = { seen: (t: Task) => void; cut: (t: Task) => void; stopped: (t: Task) => void }
-type Options = { over: (t: Task, well: boolean) => void; where: (t: Task) => string; wake: (key: string, t: Task) => void; jobRan: (id: string, ok: boolean) => void; marks: Marks; posted: () => string; say: (t: Task, text: string) => void; note: (t: Task, text: string) => void; tellOwner: (text: string) => void; mayStop: (by: string, key: string) => boolean }
+type Options = { over: (t: Task, well: boolean) => void; where: (t: Task) => string; wake: (key: string, t: Task) => void; jobRan: (id: string, ok: boolean) => void; handed: (t: Task) => void; marks: Marks; posted: () => string; say: (t: Task, text: string) => void; note: (t: Task, text: string) => void; tellOwner: (text: string) => void; mayStop: (by: string, key: string) => boolean }
 
-type Resume = { known: (key: string) => boolean; send: (key: string, t: Task) => string }
+type Resume<R extends OpenTurn> = {
+  known: (key: string) => boolean; send: (key: string, t: Task) => string
+  note?: (key: string, t: Task, since: number) => string
+  held?: (t: Task) => boolean; handed?: (t: Task) => void; scheduled?: (job: string) => boolean
+  first?: (row: R) => boolean; replay?: (row: R) => boolean; drop?: (row: R) => void
+}
 
 const asked = (t: Task) => !!t.origin.ts && !t.scheduled
 
@@ -27,7 +33,8 @@ function nothingSentLines({ tasks, wrote }: Unreplied, where: Options['where']):
   return [...perThread.values()].map(t => ownerLines.nothingSent(where(t), wrote, !!t.resumed))
 }
 
-const lostInApp = (t: Task, why: Cut) => t.meta.channel === 'mac' && !t.scheduled && (why === 'restarted' || why === 'unread')
+const ranBefore = (t: Task) => t.reached === 'tools' || !!t.resumed
+const lostInApp = (t: Task, why: Cut) => t.meta.channel === 'mac' && !t.scheduled && (why === 'restarted' || why === 'unread' || why === 'limit' || why === 'failed')
 
 const awaitsWords = (t: Task) => asked(t) && answersInThread(t) && !t.nudged && !t.job && !t.need && !t.handoff && !t.asOwner && !(t.agent && !t.agent.person)
 
@@ -37,6 +44,25 @@ function tellResult(o: Options, t: Task) {
   o.tellOwner(ownerLines.handedResult(name, o.where(t), findSecret(back!) ? 'I am not showing it, because it looks like it holds a key or secret. Ask that chat for it.' : withoutPings(back!)))
 }
 
+function leftToSchedule<R extends OpenTurn>(row: R, to: Resume<R>): boolean {
+  const { sent, task } = row
+  if (sent && task.due) to.handed?.(task)
+  if (sent || !task.due || !to.scheduled?.(task.job!)) return false
+  to.drop?.(row)
+  return true
+}
+
+function runAgain<R extends OpenTurn>(row: R, now: number, to: Resume<R>): boolean {
+  const { key, at, sent, unread, task } = row
+  const never = !sent || (unread && !task.reached)
+  const reached = !never && (to.known(key) || task.reached === 'tools') ? task.reached ?? 'claude' : undefined
+  if (!(now - at < CATCH_UP) || rerunOf(reached, !!task.resumed || to.first?.(row) === false) === 'stop') return false
+  if (!reached && to.replay?.(row)) return true
+  if (!sent || !to.known(key)) return false
+  const content = RESUME_NOTE + (to.note?.(key, task, task.since ?? at) ?? '')
+  return to.send(key, { ...task, content, resumed: true, rerun: 'restart', replayed: true }) !== 'failed'
+}
+
 export function turnEnds(o: Options) {
   const replied = (t: Task) => !unanswered([t], o.posted()).length
   const markCut = (t: Task, why: Cut) => {
@@ -44,7 +70,7 @@ export function turnEnds(o: Options) {
     o.marks[why === 'stopped' ? 'stopped' : why === 'blocked' ? 'seen' : 'cut'](t)
   }
   const tell = (t: Task, why: Cut, cause: RunnerCause | undefined, told: Set<string>) => {
-    const line = cutLine(why, replied(t), cause)
+    const line = cutLine(why, replied(t), cause, ranBefore(t))
     const thread = `${t.meta.channel}:${t.meta.thread_ts}`
     if (!line || told.has(thread)) return
     told.add(thread)
@@ -55,11 +81,12 @@ export function turnEnds(o: Options) {
   const cut = (tasks: Task[], why: Cut, cause?: RunnerCause) => {
     const told = new Set<string>()
     tasks.forEach(t => o.over(t, false))
+    tasks.forEach(t => o.handed(t))
     if (why !== 'stopped') {
       jobs(tasks, false)
       for (const t of tasks) if (t.once && t.job) o.tellOwner(ownerLines.onceCut(t.job, o.where(t)))
     }
-    for (const t of tasks) if (lostInApp(t, why)) o.tellOwner(ownerLines.turnUnfinished(t.meta.place, cutLine(why, false, cause)!))
+    for (const t of tasks) if (lostInApp(t, why)) o.tellOwner(ownerLines.turnUnfinished(t.meta.place, cutLine(why, false, cause, ranBefore(t))!))
     for (const t of tasks.filter(asked)) {
       if (answersInThread(t)) markCut(t, why)
       tell(t, why, cause, told)
@@ -76,12 +103,10 @@ export function turnEnds(o: Options) {
         if (theirs.length || !inThread) o.tellOwner(ownerLines.turnQuiet(o.where(t), quietSpan(ms), inThread))
       }
     },
-    restarted(rows: OpenTurn[], now: number, to: Resume) {
-      for (const { key, at, sent, task } of rows) {
-        if (task.once || task.scheduled) cut([task], 'restarted')
-        else if (!sent) cut([task], 'unread')
-        else if (task.resumed || !(now - at < CATCH_UP) || !to.known(key)) cut([task], 'restarted')
-        else if (to.send(key, { ...task, content: RESUME_NOTE, resumed: true, replayed: true }) === 'failed') cut([task], 'restarted')
+    restarted<R extends OpenTurn>(rows: R[], now: number, to: Resume<R>) {
+      for (const row of rows) if (!to.held?.(row.task) && !leftToSchedule(row, to) && !runAgain(row, now, to)) {
+        cut([row.task], row.sent ? 'restarted' : 'unread')
+        to.drop?.(row)
       }
     },
     ended(tasks: Task[], unsaid?: string, unreplied?: Unreplied, dropped: Task[] = []) {

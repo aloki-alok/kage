@@ -349,3 +349,14 @@ test('after an install that was cut off, a command says what to run, and kage up
   assert.equal(started.code, 0, started.out)
   assert.ok(existsSync(join(w.dir, 'node_modules', 'zod')))
 })
+
+test('kage stop never says it stopped a Kage that a terminal still runs', async t => {
+  const w = world(), sock = join(w.conf, 'router.sock')
+  const idle = await w.run(['stop'], '')
+  assert.deepEqual([idle.code, /not running/.test(idle.out)], [0, true], idle.out)
+  const hub = createServer().listen(sock)
+  t.after(() => hub.close())
+  const r = await w.run(['stop'], '')
+  assert.equal(r.code, 1, r.out)
+  assert.match(r.out, /still running/)
+})

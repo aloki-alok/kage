@@ -22,6 +22,7 @@ Three kinds of thing, kept apart:
    - A probe command is fixed when the job is made, and every script it runs is pinned by its content hash. A changed script stops the probe until a new yes.
    - After a Slack reconnect, each watched channel is re-read from the last post seen.
    - A job is never stopped silently: a probe that keeps failing pings the asker and keeps trying.
+   - A job that cannot run at all (refused, or none of its tools) is not left scheduled. If that holds an hour later, it is paused and put on the owner's waiting list, with one message and no model turn. A job whose target is only down is never paused.
    - A run the job woke may never change or remove its own trigger, cron included. It suggests the change in its report, and a person's task applies it.
    - A clock run does not see its thread's history, so a job's prompt stands on its own.
 
@@ -31,6 +32,7 @@ Every number is a setting with a default (`tripwires.*`, `harness.jobModel`, doc
 
 - `src/core/tests/tripwire.test.ts`: normalize, fingerprint, the wake decision, and the failure ping.
 - `src/runtime/tests/probes.test.ts`: an edited pinned script is refused, a timeout kills the probe, output is capped, and only the listed environment names reach it.
+- `src/runtime/tests/watch-notes.test.ts`: the second raise of a long streak, and the pause of a job that cannot run. `tests/watch-wiring.test.ts`: the hub wires both.
 - `src/runtime/tests/channel-watch.test.ts`: matching (bots, regex), attachment text, the catch-up after a gap, and dedupe by ts.
 - `src/runtime/tests/scheduler.test.ts`: a clock run lands on its job lane, and a watch stays in its thread.
 

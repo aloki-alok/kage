@@ -23,15 +23,15 @@ export function call(port: number, method: string, path: string, headers: Record
   })
 }
 
-type HubAnswer = (q: Record<string, unknown>, gone?: (then: () => void) => void) => object | string | undefined
+type HubAnswer = (q: Record<string, unknown>, gone?: (then: () => void) => void) => object | string | undefined | Promise<object>
 
 export function fakeHub(dir: string, answer: HubAnswer) {
   const sock = join(dir, 'hub.sock')
   const asked: Record<string, unknown>[] = []
-  const server = createServer(c => c.on('data', b => {
+  const server = createServer(c => c.on('data', async b => {
     const q = JSON.parse(String(b).trim()) as Record<string, unknown>
     asked.push(q)
-    const reply = answer(q, then => void c.on('close', then))
+    const reply = await answer(q, then => void c.on('close', then))
     if (reply !== undefined) c.end((typeof reply === 'string' ? reply : JSON.stringify(reply)) + '\n')
   }))
   server.listen(sock)
