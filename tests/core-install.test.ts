@@ -87,7 +87,7 @@ describe('a clean computer', () => {
     assert.equal(readFileSync(join(current(w), 'hub.ts'), 'utf8'), 'hub')
     assert.ok(statSync(join(current(w), 'node', 'bin', 'node')).isFile())
     const config = w.envFile.replace(/env$/, 'config.json')
-    assert.deepEqual(JSON.parse(readFileSync(config, 'utf8')), { version: 1 })
+    assert.deepEqual(JSON.parse(readFileSync(config, 'utf8')), { version: 1, askOtherAgents: false, afk: { on: false }, telemetry: { on: false } })
     assert.equal(statSync(config).mode & 0o777, 0o600)
     assert.ok(serviceText(w).includes(join(current(w), 'hub.ts')), serviceText(w))
     assert.ok(serviceText(w).includes(join(current(w), 'node', 'bin', 'node')), serviceText(w))
