@@ -35,3 +35,11 @@
 @keyframes slide { from { transform: translateX(100%); } }
 @keyframes leave { to { transform: translateX(100%); } }
 @media (prefers-reduced-motion: reduce) { .content[data-side] { animation-name: fade; } .content[data-side][data-state=closed] { animation-name: gone; } }
+@media (prefers-reduced-transparency: no-preference) { .scrim { backdrop-filter: blur(6px); } }
+.content { grid-template-columns: minmax(0, 1fr); }
+.title { font-size: 20px; letter-spacing: -.03em; }
+@media (max-width: 520px) {
+  .content { padding: 20px; }
+  .content[data-side=right] { width: 100%; }
+  .close { width: 40px; height: 40px; top: 12px; right: 12px; }
+}

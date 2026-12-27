@@ -26,8 +26,8 @@ export function ChatHead({ title, icon, sub, onDetails, tools, lead, onRenamed, 
       <div className={styles.start}>{lead}</div>
       <div className={styles.center}>
         {title && (onRenamed ? <RenameField title={editName ?? title} onDone={onRenamed} /> : onDetails
-          ? <button type="button" className={styles.titleButton} onClick={onDetails} title={title} aria-label={`${title}, open details`}>{icon === 'kage' ? <KageAvatar size={22} /> : icon && <AccentIcon name={icon} />}<span className={styles.title}>{title}</span>{!phone && <Icon name="down" size={14} />}</button>
-          : <h1 className={styles.title} title={title}>{title}</h1>)}
+          ? <button type="button" className={styles.titleButton} onClick={onDetails} title={title} aria-label={`${title}, open details`}>{icon === 'kage' ? <><KageAvatar size={28} /><span className={styles.details}>Details</span></> : <>{icon && <AccentIcon name={icon} />}<span className={styles.title}>{title}</span></>}{!phone && <Icon name="down" size={14} />}</button>
+          : <h1 className={styles.title} title={title} aria-label={title}>{icon === 'kage' ? <KageAvatar size={28} /> : title}</h1>)}
         {sub && <span className={styles.sub}>{sub}</span>}
       </div>
       <div className={styles.tools}>{tools}</div>

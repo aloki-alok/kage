@@ -28,13 +28,18 @@ export function ChatList({ head, home, title, foot, onSearch, searchKey = '⌘K'
   const scroller = useKeptScroll('list'), offered = Boolean(title) && body.state.kind === 'ready' && !body.state.rows.length, name = useName();
   return (
     <nav className={styles.side} aria-label="Chats" data-page={title ? true : undefined}>
-      <div className={styles.top} data-tauri-drag-region>
+      {home ? <>
+        <div className={styles.bar} data-tauri-drag-region>
+          <IconButton label={`Search, ${searchKey}`} aria-keyshortcuts={searchKey === '⌘K' ? 'Meta+K' : 'Control+K'} onClick={onSearch}><Icon name="search" size={18} /></IconButton>
+          <IconButton label="New chat" onClick={onNewChat}><Icon name="plus" size={18} /></IconButton>
+        </div>
+        <div className={styles.home}>{home}</div>
+      </> : <div className={styles.top} data-tauri-drag-region>
         {title && <h1 className={styles.title}>{title}</h1>}
         {onTalk && <IconButton label={`Call ${name}`} onClick={onTalk}><Icon name="call" size={18} /></IconButton>}
         <IconButton label={title ? 'Search' : `Search, ${searchKey}`} aria-keyshortcuts={searchKey === '⌘K' ? 'Meta+K' : 'Control+K'} onClick={onSearch}><Icon name="search" size={18} /></IconButton>
         {!offered && <IconButton label={title ? 'New chat' : 'New chat, ⌘N'} onClick={onNewChat}><Icon name="plus" size={18} /></IconButton>}
-      </div>
-      {home && <div className={styles.home}>{home}</div>}
+      </div>}
       <div ref={scroller} className={styles.scroll} data-room>{head}<ListBody {...body} {...(offered && { onNewChat })} /></div>
       {foot && <div className={styles.foot}>{foot}</div>}
     </nav>

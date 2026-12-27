@@ -1,5 +1,5 @@
 import { there } from '../hub-client/computer.ts';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Button } from '../design/Button.tsx';
 import { Dialog, Sheet } from '../design/Dialog.tsx';
 import { FoldRow, FormGroup, FormPart, FormRow } from '../design/Form.tsx';
@@ -15,7 +15,7 @@ const HEARS_FROM_OUTSIDE = ['voice', 'siri', 'sms', 'github', 'meeting'];
 
 export const hasSettings = (c: ConnectorView, settings: SettingsState) => !(c.name === 'whatsapp' && c.state === 'unset') && (settings.view.options.some(o => o.group === c.name) || c.name === 'browser' || (c.name === 'google' && (c.can === 'disconnect' || c.state === 'waiting')));
 
-type Props = { c: ConnectorView; settings: SettingsState; onClose: () => void; onChanged: () => void; onDisconnect: (name: string) => void };
+type Props = { c: ConnectorView; about?: string; children?: ReactNode; settings: SettingsState; onClose: () => void; onChanged: () => void; onDisconnect: (name: string) => void };
 
 function Disconnect({ c, onYes }: { c: ConnectorView; onYes: () => void }) {
   const [asking, setAsking] = useState(false), ask = disconnectAsk(c);
@@ -37,16 +37,17 @@ function SlackSteps({ create }: { create: string }) {
   );
 }
 
-export function ConnectorSheet({ c, settings, onClose, onChanged, onDisconnect }: Props) {
+export function ConnectorSheet({ c, about = c.state === 'on' && !c.problem ? undefined : guidanceOf(c), children, settings, onClose, onChanged, onDisconnect }: Props) {
   const [create] = useState(c.create), [wasDown] = useState(c.state === 'unset' || c.state === 'trouble'), all = settings.view.options.filter(o => o.group === c.name), setUp = c.state !== 'unset', justAdded = c.name === 'slack' && wasDown && (c.state === 'on' || c.state === 'waiting'), signIn = c.name === 'slack' && (c.can === 'connect' || (Boolean(create) && !setUp));
   const saved = () => { void settings.retry(); onChanged(); };
   const switches = setUp ? all.filter(o => o.kind === 'switch') : [];
   const fields = all.filter(o => o.kind !== 'switch' && !isRare(o) && !(create && o.key === 'slack.signing')), rare = all.filter(isRare);
   const tunnel = HEARS_FROM_OUTSIDE.includes(c.name) && <RunRow run="tunnel" label="Public address" info={`Lets this connector reach ${there('this Mac')} from the internet, through Tailscale.`} action="Open" onDone={saved} />;
-  const guided = justAdded || c.state === 'on' && !c.problem ? undefined : guidanceOf(c);
+  const shownAbout = justAdded ? undefined : about;
   return (
-    <Sheet open onOpenChange={open => { if (!open) onClose(); }} title={c.title} {...(guided && { description: guided })}>
+    <Sheet open onOpenChange={open => { if (!open) onClose(); }} title={c.title} {...(shownAbout && { description: shownAbout })}>
       <div className={styles.sheet}>
+        {!signIn && !justAdded && children}
         <OptionGroup options={switches} onSaved={saved} />
         {c.name === 'browser' && <FormGroup><RunRow run="pair-chrome" label={setUp ? 'Pair Chrome again' : 'Pair Chrome'} info="Opens the extensions page in Chrome, where you finish the pairing." action="Pair" onDone={saved} /></FormGroup>}
         {justAdded && <SlackReady c={c} name={shownName(settings.view.kageName)} onClose={onClose} />}

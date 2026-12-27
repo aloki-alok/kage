@@ -1,4 +1,4 @@
-.head { display: grid; grid-template-columns: 1fr minmax(0, auto) 1fr; align-items: center; gap: var(--s-2); padding: 0 var(--s-4); min-width: 0; }
+.head { display: grid; grid-template-columns: minmax(36px, 1fr) minmax(0, auto) minmax(36px, 1fr); align-items: center; gap: var(--s-2); padding: 0 var(--s-4); min-width: 0; }
 .start { display: flex; align-items: center; }
 .center { display: grid; justify-items: center; min-width: 0; max-width: 100%; }
 .title { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 var(--t-chat)/24px var(--ui); letter-spacing: -0.01em; }
@@ -13,9 +13,9 @@
 @media (hover: hover) and (pointer: fine) { .titleButton:hover { background: var(--fill); } }
 
 .scroller { overflow: auto; min-height: 0; overscroll-behavior: contain; }
-.column { display: grid; gap: var(--turn-gap); max-width: calc(var(--col-w) + 2 * var(--s-5)); margin: 0 auto; padding: var(--s-5) var(--s-5) var(--s-7); font: 400 var(--t-chat)/1.6 var(--ui); min-width: 0; }
+.column { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--turn-gap); max-width: calc(var(--col-w) + 2 * var(--s-5)); margin: 0 auto; padding: var(--s-5) var(--s-5) var(--s-7); font: 400 var(--t-chat)/1.6 var(--ui); min-width: 0; }
 .owner { display: flex; justify-content: flex-end; }
-.bubble { max-width: 80%; padding: var(--s-3) var(--s-4); border-radius: var(--r-md); background: var(--bubble); color: var(--text); overflow-wrap: anywhere; white-space: pre-wrap; }
+.bubble { max-width: 80%; padding: var(--s-3) var(--s-4); border-radius: 20px 20px 5px 20px; background: var(--bubble); color: var(--text); overflow-wrap: anywhere; white-space: pre-wrap; }
 .kage { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-3); min-width: 0; overflow-wrap: anywhere; }
 .kage p { text-wrap: pretty; }
 .kage:empty { display: none; }
@@ -29,7 +29,7 @@
 .problem p { flex: 1; min-width: 200px; color: var(--text-2); }
 .empty { display: grid; gap: var(--s-1); justify-items: center; text-align: center; text-wrap: balance; padding: var(--s-7) var(--s-4); color: var(--text-2); font: 400 var(--t-body)/20px var(--ui); }
 .emptyTitle { color: var(--text); font: 600 var(--t-chat)/24px var(--ui); }
-.dock { position: relative; padding: 0 var(--s-5) calc(var(--s-4) + var(--safe-b, 0px)); min-width: 0; }
+.dock { position: relative; padding: 0 var(--s-5) calc(var(--s-6) + var(--safe-b, 0px)); min-width: 0; }
 .dock::before { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: var(--s-6); background: linear-gradient(to bottom, transparent, var(--bg)); pointer-events: none; }
 @media (max-width: 719px) {
   .column { padding: var(--s-4) var(--s-4) var(--s-6); }
@@ -48,4 +48,28 @@
 }
 @media (prefers-reduced-transparency: reduce) and (max-width: 719px) and (pointer: coarse), (prefers-reduced-transparency: reduce) and (pointer: coarse) and (max-height: 500px) {
   .head::after, .dock::before { height: 1px; background: var(--hair); }
+}
+@media (min-width: 720px) {
+  .head { padding-inline: 24px; }
+  .head:has(+ .scroller [data-quiet]) .center:has(h1) { visibility: hidden; }
+}
+@media (max-width: 719px) {
+  .dock { padding: 0 16px calc(20px + var(--safe-b, 0px)); }
+  .head { padding-inline: 12px; }
+}
+.head:has(+ .scroller [data-form-page]) { width: 100%; }
+@media (min-width: 720px) {
+  .head:has(+ .scroller [data-form-page]) { max-width: calc(var(--col-w) + 48px); margin-inline: auto; gap: 0; align-items: end; }
+  .head:has(+ .scroller [data-form-page]) .title { font: 500 30px/38px var(--ui); letter-spacing: -.04em; }
+  .head:has(+ .scroller [data-form-page]) .center { justify-content: space-between; align-items: center; }
+}
+.empty { align-content: center; min-height: 54dvh; }
+.emptyTitle { font: 500 24px/32px var(--ui); letter-spacing: -.03em; }
+.empty p { max-width: 44ch; }
+.head:has(+ .scroller [data-form-page]) .sub { display: flex; gap: 8px; align-items: center; }
+.head:has(+ .scroller [data-form-page]) .sub::before { content: ''; width: 14px; height: 10px; background: var(--reflection); color: var(--sun); }
+.details { display: none; font: 400 var(--t-body)/20px var(--ui); color: var(--text-3); }
+@media (min-width: 720px) {
+  :global([data-side]:not([data-collapsed], [data-side=closed])) .titleButton:has(.details) [data-kage] { display: none; }
+  :global([data-side]:not([data-collapsed], [data-side=closed])) .details { display: inline; }
 }

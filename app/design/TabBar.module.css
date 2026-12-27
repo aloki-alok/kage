@@ -21,3 +21,6 @@
   .tab:active .icon { transform: none; }
   @starting-style { .count { transform: none; } }
 }
+.lit { background: none; box-shadow: none; display: grid; justify-items: center; align-items: end; }
+.lit::after { content: ''; width: 14px; height: 3px; border-radius: 4px; background: var(--sun); }
+.tab:not([aria-current]) .icon > span[data-kage] { box-shadow: none; }

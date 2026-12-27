@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from 'react';
 import type { Accent } from './accent.ts';
-import { AccentTile } from './Avatar.tsx';
+import { AccentTile, KageAvatar } from './Avatar.tsx';
 import { Button } from './Button.tsx';
 import { Icon } from './Icon.tsx';
 import type { IconName } from './icons.ts';
@@ -106,7 +106,7 @@ export function DecisionStack({ decisions, done = [], lost = [], replacing = fal
       {lost.map(l => <LostWords key={l.id} lost={l} counts={counts} />)}
       {held.map(({ item: d, leaving }) => {
         const on = phone || d.id === open, body = `${group}-${d.id}`;
-        const head = <><AccentTile name={d.icon} size={32} /><span className={styles.words}><b data-shown dir="auto">{d.question}</b><span><bdi>{d.from}</bdi>{d.age && <> <time>{d.age}</time></>}</span></span></>;
+        const head = <>{d.icon === 'words' ? <KageAvatar size={32} /> : <AccentTile name={d.icon} size={32} />}<span className={styles.words}><b data-shown dir="auto">{d.question}</b><span><bdi>{d.from}</bdi>{d.age && <> <time>{d.age}</time></>}</span></span></>;
         return (
           <article key={d.id} className={styles.decision} data-card={d.id} tabIndex={-1} data-accent={d.accent} data-open={on || undefined} data-leaving={leaving || undefined} inert={leaving}>
             {phone || (alone && on) ? <div className={styles.head}>{head}</div> : <button type="button" className={styles.head} aria-expanded={on} aria-controls={on ? body : undefined} onClick={() => pick(d.id)}>{head}</button>}

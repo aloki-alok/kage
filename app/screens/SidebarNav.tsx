@@ -14,11 +14,11 @@ import { onMac, shortcutLabel } from '../host/keys.ts';
 
 type SideProps = {
   leaving: ReadonlySet<string>; sidebar: Sidebar; decisions: number; complete: boolean; ownerName?: string | undefined; name: string; mark?: string | undefined; awayLabel?: string | undefined;
-  selected?: string | undefined; nudge?: ReactNode; onPhone?: (() => void) | undefined; onSelect: (row: SideRow) => void; onSearch: () => void; onNew: () => void; onTalk?: () => void; onSettings: () => void;
+  selected?: string | undefined; nudge?: ReactNode; onPhone?: (() => void) | undefined; onSelect: (row: SideRow) => void; onSearch: () => void; onNew: () => void; onConnectors?: () => void; connectedPage?: boolean; onSettings: () => void;
   hidden: boolean; onShow: () => void; onHide: () => void; edge: Edge;
 };
 
-export type ListProps = Omit<SideProps, 'hidden' | 'onShow' | 'onHide' | 'edge' | 'onSettings' | 'ownerName' | 'awayLabel' | 'onTalk'>;
+export type ListProps = Omit<SideProps, 'hidden' | 'onShow' | 'onHide' | 'edge' | 'onSettings' | 'ownerName' | 'awayLabel'>;
 
 const FIRST_OPENED = 'kage.first-opened';
 function firstOpened() {
@@ -32,20 +32,20 @@ function firstOpened() {
 export const seenAt = (key: string) => { const seen = Number(readPref(`kage.seen.${key}`) ?? firstOpened()); return Number.isFinite(seen) ? seen : 0; };
 const decisionLabel = (count: number) => (count === 1 ? '1 decision' : `${count} decisions`);
 
-function SidebarBody({ leaving, sidebar, decisions, complete, ownerName, name, mark, awayLabel, selected, onSelect, onSearch, onNew, onTalk, onSettings, nudge, onPhone, title }: ListProps & Partial<SideProps> & { title?: string }) {
+function SidebarBody({ leaving, sidebar, decisions, complete, ownerName, name, awayLabel, selected, onSelect, onSearch, onNew, onConnectors, connectedPage, onSettings, nudge, onPhone, title }: ListProps & Partial<SideProps> & { title?: string }) {
   const keyOf = (row: SideRow) => chatKeyOf(row, sidebar.known);
   const unsent = useUnsent();
   const list = oneList(sidebar, { decisions, now: Date.now(), seen: seenAt, ...(selected && { selected }), phone: Boolean(title) });
   const state: ListState = complete ? { kind: 'ready', rows: list.rows.filter(r => !leaving.has(r.row.key)).map(r => ({ id: r.id, title: r.title, time: r.time, place: r.place, icon: chatIcon(r.row, keyOf(r.row)), accent: accentOf(keyOf(r.row)), unread: r.unread, needs: r.needs, working: r.working, pinned: r.pinned, unsent: unsent(keyOf(r.row)) })) } : { kind: 'loading' };
   const rowOf = (id: string) => list.rows.find(r => r.id === id)?.row;
-  const home = <HomeTile mark={<KageAvatar size={48} radius={12} />} name={name} word={mark ?? name} accent={accentOf(sidebar.pinned.key)} count={decisions} countLabel={decisionLabel(decisions)} current={selected === rowId(sidebar.pinned)} onSelect={() => onSelect(sidebar.pinned)} />;
+  const home = <HomeTile mark={<KageAvatar size={20} radius={5} />} name={name} accent={accentOf(sidebar.pinned.key)} count={decisions} countLabel={decisionLabel(decisions)} current={selected === rowId(sidebar.pinned)} onSelect={() => onSelect(sidebar.pinned)} />;
   return (
     <ChatList
       head={complete && !title && <AwaySummary sidebar={sidebar} seen={seenAt} onSelect={onSelect} />}
-      {...(title ? { title } : { home, foot: <>{nudge}<OwnerRow name={ownerName ?? 'You'} note={awayLabel} onSettings={onSettings ?? (() => undefined)} onPhone={onPhone} /></> })} state={state} current={selected}
+      {...(title ? { title } : { home, foot: <>{nudge}<OwnerRow name={ownerName ?? 'You'} note={awayLabel} onSettings={onSettings ?? (() => undefined)} onConnectors={onConnectors} connectedPage={connectedPage} onPhone={onPhone} /></> })} state={state} current={selected}
       empty={title ? 'Chats, threads and checks show up here.' : `Nothing here yet. Chats, threads and checks show up here as ${name} works.`}
       onSelect={id => { const row = rowOf(id); if (row) onSelect(row); }}
-      onSearch={onSearch} searchKey={shortcutLabel('k', onMac(navigator))} onNewChat={onNew} onTalk={onTalk} onRetry={() => location.reload()}
+      onSearch={onSearch} searchKey={shortcutLabel('k', onMac(navigator))} onNewChat={onNew} onRetry={() => location.reload()}
     />
   );
 }

@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react';
-import { Shell } from '../../design/Shell.tsx';
+import { useState, type ReactNode } from 'react';
+import { HomePage } from './HomePage.tsx';
 import { STEPS, type StepName } from '../../design/firstrun.ts';
 import { reachRows } from '../../hub-client/accounts.ts';
 import { waitsOf } from '../../hub-client/sidebar.ts';
@@ -11,27 +11,26 @@ import { NewChatView } from '../NewChat.tsx';
 import { Palette } from '../Palette.tsx';
 import { WhatsappLinkView } from '../WhatsappLink.tsx';
 import { chatRow, qr, sidebar } from './fixtures.ts';
-import { useGallerySide } from './side.tsx';
+import { actions, show } from '../../design/gallery/navigate.ts';
 
 const none = () => undefined;
 
 function Behind({ children }: { children: ReactNode }) {
-  const side = useGallerySide();
-  return <Shell side={side} title="Kage"><p>Something sits on top of this chat.</p>{children}</Shell>;
+  return <HomePage>{children}</HomePage>;
 }
 
 export function NewChatPage() {
-  const draft = 'Find out why the dialer dropped about thirty percent of Tuesday afternoon calls across every carrier, and draft a note for the team.';
-  return <Behind><NewChatView show draft={draft} busy={false} problem="Kage is not answering on this Mac. Check your threads before trying again." onDraft={none} onSend={none} onOpenChange={none} /></Behind>;
+  const [draft, setDraft] = useState('Find out why the dialer dropped about thirty percent of Tuesday afternoon calls across every carrier, and draft a note for the team.');
+  return <Behind><NewChatView show draft={draft} busy={false} problem="Kage is not answering on this Mac. Check your threads before trying again." onDraft={setDraft} onSend={() => show('chat')} onOpenChange={open => { if (!open) show('home'); }} /></Behind>;
 }
 
 export function WhatsappPage({ failed }: { failed?: boolean }) {
   const link = failed ? { phase: 'failed' as const, why: 'WhatsApp could not start. Press Try again.' } : { phase: 'scan' as const, qr };
-  return <Behind><WhatsappLinkView link={link} onClose={none} /></Behind>;
+  return <Behind><WhatsappLinkView link={link} onClose={() => show('home')} /></Behind>;
 }
 
 export function PalettePage() {
-  return <Behind><Palette open onClose={none} sidebar={sidebar} waits={waitsOf(sidebar, sidebar.needs, [])} current={chatRow} onOpen={none} onNextWaiting={none} onNewChat={none} onConnectors={none} onSettings={none} onMarkUnread={none} /></Behind>;
+  return <Behind><Palette open onClose={() => show('home')} sidebar={sidebar} waits={waitsOf(sidebar, sidebar.needs, [])} current={chatRow} onOpen={() => show('thread')} onNextWaiting={() => show('chat')} onNewChat={actions.onNewChat} onConnectors={actions.onConnectors} onSettings={() => show('settings')} onMarkUnread={none} /></Behind>;
 }
 
 export type FirstRunName = StepName;

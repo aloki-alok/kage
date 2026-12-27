@@ -4,11 +4,24 @@ import '../../design/tokens.css';
 import { TooltipProvider } from '../../design/Tooltip.tsx';
 import { connectorList } from './fixtures.ts';
 import { ConnectorsPage, DownPage, StoppedPage, DetailsPage, SettingsPage } from './FormPages.tsx';
+import { Screen } from '../../design/gallery/Screens.tsx';
+import { HomePage } from './HomePage.tsx';
 import { TalkPage } from './TalkPage.tsx';
 import { PHONE_PAGES } from './PhonePages.tsx';
 import { FirstRunPage, NewChatPage, PalettePage, WhatsappPage } from './OverlayPages.tsx';
 
 const PAGES: Record<string, () => ReactNode> = {
+  home: () => <HomePage />,
+  chat: () => <Screen name="jobs" />,
+  main: () => <Screen name="main" />,
+  thread: () => <Screen name="thread" />,
+  empty: () => <Screen name="empty" />,
+  loading: () => <Screen name="loading" />,
+  many: () => <Screen name="many" />,
+  failed: () => <Screen name="failed" />,
+  files: () => <Screen name="files" />,
+  call: () => <TalkPage at="home" />,
+  search: () => <PalettePage />,
   settings: () => <SettingsPage kind="full" />,
   'settings-empty': () => <SettingsPage kind="empty" />,
   'settings-failed': () => <SettingsPage kind="failed" />,
