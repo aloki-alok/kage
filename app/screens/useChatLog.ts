@@ -3,7 +3,7 @@ import { earlierJoin, fetchChatPage, joinPage, type ChatLog, type ChatRead } fro
 import { onReached } from '../hub-client/reached.ts';
 import { forChat, keepAsking } from './chat-poll.ts';
 
-export type ChatState = { log?: ChatLog; problem?: Exclude<ChatRead, { kind: 'page' }>; loadingEarlier?: boolean };
+export type ChatState = { log?: ChatLog; problem?: Exclude<ChatRead, { kind: 'page' }>; loadingEarlier?: boolean; retrying?: boolean };
 
 const kept = new Map<string, ChatLog>();
 const keptState = (key: string, keep: boolean): ChatState & { of: string } => {
@@ -27,9 +27,9 @@ function useEarlier(key: string, log: RefObject<ChatLog | undefined>, loading: b
   }, [key, loading]);
 }
 
-export function useChatLog(key: string, keep = false): ChatState & { earlier: () => void } {
+export function useChatLog(key: string, keep = false): ChatState & { earlier: () => void; retry: () => void } {
   const [state, setState] = useState<Held>(() => keptState(key, keep));
-  const log = useRef<ChatLog>(undefined);
+  const log = useRef<ChatLog>(undefined), again = useRef<() => void>(undefined);
   useEffect(() => {
     let failures = 0;
     const start = keptState(key, keep);
@@ -39,7 +39,7 @@ export function useChatLog(key: string, keep = false): ChatState & { earlier: ()
       const read = await fetchChatPage(key, log.current && { after: log.current.next });
       if (stopped()) return failures;
       if (read.kind !== 'page') {
-        setState(s => ({ ...s, log: log.current, problem: read }));
+        setState(s => ({ ...s, log: log.current, problem: read, retrying: false }));
         return ++failures;
       }
       const joined = joinPage(log.current, read.page);
@@ -55,6 +55,7 @@ export function useChatLog(key: string, keep = false): ChatState & { earlier: ()
       return failures;
     }
     const asking = keepAsking(pull), unwatch = onReached(asking.now);
+    again.current = asking.now;
     document.addEventListener('visibilitychange', asking.now);
     return () => {
       asking.stop();
@@ -62,5 +63,9 @@ export function useChatLog(key: string, keep = false): ChatState & { earlier: ()
       unwatch();
     };
   }, [key, keep]);
-  return { ...forChat(state, key), earlier: useEarlier(key, log, state.loadingEarlier, setState) };
+  const retry = useCallback(() => {
+    setState(s => ({ ...s, retrying: true }));
+    again.current?.();
+  }, []);
+  return { ...forChat(state, key), retry, earlier: useEarlier(key, log, state.loadingEarlier, setState) };
 }

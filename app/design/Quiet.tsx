@@ -12,12 +12,12 @@ export function Quiet({ title, children, composer, foot }: { title: string; chil
   );
 }
 
-export function Activity({ children, onStop, onOpen }: { children: string; onStop: () => void; onOpen: () => void }) {
+export function Activity({ children, stopping = false, onStop, onOpen }: { children: string; stopping?: boolean; onStop: () => void; onOpen: () => void }) {
   return (
     <div className={styles.activity}>
       <span className={styles.ripples} aria-hidden><i /><i /><i /></span>
-      <button type="button" className={styles.job} title={children} onClick={onOpen}>{children}</button>
-      <button type="button" className={styles.stop} onClick={onStop} title="Stop work" aria-label={`Stop work: ${children}`}><span /></button>
+      <button type="button" className={styles.job} title={children} onClick={onOpen}>{stopping ? 'Stopping' : children}</button>
+      <button type="button" className={styles.stop} onClick={onStop} disabled={stopping} title="Stop work" aria-label={`Stop work: ${children}`}><span /></button>
     </div>
   );
 }

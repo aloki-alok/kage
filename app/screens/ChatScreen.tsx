@@ -8,11 +8,11 @@ import { IconButton } from '../design/Button.tsx';
 import { Menu } from '../design/Menu.tsx';
 import type { Manage } from './useManage.ts';
 import { MAIN_CHAT, isSlackThreadKey, type AppCard, type ChatEntry } from '../../src/core/app-contract.ts';
-import { act, chatItems, type Note } from '../hub-client/chat.ts';
+import { chatItems, type Note } from '../hub-client/chat.ts';
 import { outbox } from './app-outbox.ts';
 import { placeIn, stillWaiting, type Ask } from './outbox.ts';
 import { chatKeyOf, nothingListed, type SideRow, type Sidebar } from '../hub-client/sidebar.ts';
-import { Body, PROBLEMS, TroubleNotes } from './ChatBody.tsx';
+import { Body, PROBLEMS, TroubleNotes, unreadWhy } from './ChatBody.tsx';
 import { Waits } from './WaitCards.tsx';
 import { useWaits } from './useWaits.ts';
 import { quietLine } from './chat-quiet.ts';
@@ -28,6 +28,7 @@ import { readPref } from '../host/prefs.ts';
 import { CLAUDE_MISSING, ClaudeMissing } from './ClaudeMissing.tsx';
 import { FirstWords, useAccept, useFirstOffer } from './FirstJob.tsx';
 import type { Claude } from './useClaude.ts';
+import { useStopping } from './useStopping.ts';
 import styles from './App.module.css';
 import { HUB_DOWN } from '../hub-client/words.ts';
 import { StartKage } from './StartKage.tsx';
@@ -69,9 +70,8 @@ function useTell(key: string, asks: readonly Ask[], asked: number, session: stri
     const started = await outbox.send(key, { asks, asked, session }, readyMade);
     if (started && here.current === key) onOpen({ kind: 'chat', key: started.key, opening: true, title: 'Private chat', connector: 'mac', mark: started.held ? 'held' : 'queued', meta: '' });
   }
-  const stop = () => void act('end', { key, cut: true }).then(r => outbox.setProblem(key, r.ok ? undefined : r.why));
   const attach = { ...held, add: (files: File[]) => outbox.addFiles(key, files), remove: (index: number) => outbox.removeFile(key, index) };
-  return { draft, write: (text: string) => outbox.write(key, text), sending: held.sending, problem, out, tell, stop, attach };
+  return { draft, write: (text: string) => outbox.write(key, text), sending: held.sending, problem, out, tell, attach };
 }
 
 function useSeen(key: string) {
@@ -125,19 +125,20 @@ export function ChatScreen({ list, side, manage, row, sidebar, asks, cards, note
   const items = chatItems(entries, working, key === MAIN_CHAT ? notes : []);
   const found = useJump(key, state, items);
   const mine = entries.flatMap(e => (e.kind === 'asked' ? [{ at: e.at, text: e.text }] : []));
-  const { draft, write, sending, problem: sendProblem, out, tell, stop, attach } = useTell(key, mine, placeIn(entries, mine), state.log?.session, onOpen);
+  const { draft, write, sending, problem: sendProblem, out, tell, attach } = useTell(key, mine, placeIn(entries, mine), state.log?.session, onOpen);
   const seenAt = useSeen(key);
   const [openWork, toggleWork] = useOpenWork(key);
   const phone = usePhone();
   const [detailsOpen, setDetailsOpen] = useState(false);
   useEffect(() => setDetailsOpen(false), [key]);
   const sent = stillWaiting(out, { session: state.log?.session, asks: mine }), pending = sent.at(-1);
+  const { stop, stopping } = useStopping(key, working);
   useStopKeys(working, stop);
   const waits = useWaits({ sidebar, asks, cards, row, chat: key, pendingSent: Boolean(pending && !pending.sending), onAdvance, phone: side.phone !== undefined });
   const fill = (text: string) => { write(draft.trim() ? `${draft.trimEnd()}\n${text}` : text); requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('[data-composer]')?.focus()); };
   const waitsNode = <Waits key="waits" stack={waits.stack} row={row} onOpen={onOpen} />;
   const trouble = row.kind === 'main' ? <TroubleNotes rows={sidebar.connectors.filter(c => c.meta === 'trouble')} onConnectors={onConnectors} /> : undefined;
-  const [offline, troubleLine] = troubleOf(state.problem, sendProblem, runnerFix, hubOffline, name);
+  const [offline, troubleLine] = troubleOf(unreadWhy(state) ? undefined : state.problem, sendProblem, runnerFix, hubOffline, name);
   const { title, sub } = heading(row, name);
   const signedOut = claude && CLAUDE_MISSING[claude.state];
   const rowMenu = manage.menuFor(row, isArchived(sidebar, row), key);
@@ -156,7 +157,7 @@ export function ChatScreen({ list, side, manage, row, sidebar, asks, cards, note
       {found.say && <div className={styles.statusbar} role="status">{found.say}</div>}
       {first && <FirstWords mark={mark} offer={first.offer} />}
       {talkBar}
-      <Composer onTalk={onTalk && (() => onTalk(key, heading(row, name).title))} value={draft} onChange={write} onSend={() => void tell()} onStop={stop} attach={attach} working={working} busy={sending} hint={!offline && isSlackThreadKey(key) ? 'Only you see this chat. Enter sends.' : undefined} placeholder={waits.questions.length && !pending ? `Answer ${name}` : row.kind === 'main' ? `Message ${name}` : isSlackThreadKey(key) ? `Reply privately to ${name}` : `Reply to ${name}`} offline={offline} focusOn={key} offer={offered} />
+      <Composer onTalk={onTalk && (() => onTalk(key, heading(row, name).title))} value={draft} onChange={write} onSend={() => void tell()} onStop={stop} stopping={stopping} attach={attach} working={working} busy={sending} hint={!offline && isSlackThreadKey(key) ? 'Only you see this chat. Enter sends.' : undefined} placeholder={waits.questions.length && !pending ? `Answer ${name}` : row.kind === 'main' ? `Message ${name}` : isSlackThreadKey(key) ? `Reply privately to ${name}` : `Reply to ${name}`} offline={offline} focusOn={key} offer={offered} />
   </>;
   return (
     <Shell

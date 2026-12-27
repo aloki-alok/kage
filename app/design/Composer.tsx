@@ -13,6 +13,7 @@ type ComposerProps = {
   onChange: (value: string) => void;
   onSend: () => void;
   onStop?: () => void;
+  stopping?: boolean;
   onTalk?: (() => void) | undefined;
   attach?: Attachments;
   hint?: string;
@@ -48,13 +49,13 @@ function useFitHeight(field: RefObject<HTMLTextAreaElement | null>, value: strin
   }, [field, value, words]);
 }
 
-export function Composer({ value, placeholder, onChange, onSend, onStop, onTalk, attach, hint, working = false, busy = false, offline, focusOn, offer }: ComposerProps) {
+export function Composer({ value, placeholder, onChange, onSend, onStop, stopping = false, onTalk, attach, hint, working = false, busy = false, offline, focusOn, offer }: ComposerProps) {
   const field = useRef<HTMLTextAreaElement>(null), call = `Call ${useName()}`;
   useEffect(() => { if (focusOn !== undefined && !onTouch()) field.current?.focus(); }, [focusOn]);
   const filled = value.trim().length > 0 || (attach?.files.length ?? 0) > 0;
   const offered = value || filled || busy || offline ? undefined : offer;
   const canSend = !offline && !busy && filled;
-  const dragging = useDropFiles(attach, Boolean(offline) || busy);
+  const dragging = useDropFiles(attach, Boolean(offline));
 
   useFitHeight(field, value, offered?.text);
 
@@ -88,7 +89,7 @@ export function Composer({ value, placeholder, onChange, onSend, onStop, onTalk,
         onPaste={pasteFiles(attach)}
       />
       <div className={styles.row}>
-        {working && onStop && <button type="button" className={styles.stop} onClick={onStop} aria-label="Stop work" aria-keyshortcuts="Meta+." title="Stop work (⌘.)"><Icon name="stop" size={14} />Stop</button>}
+        {working && onStop && <button type="button" className={styles.stop} onClick={onStop} aria-label={stopping ? 'Stopping work' : 'Stop work'} aria-busy={stopping || undefined} aria-disabled={stopping || undefined} aria-keyshortcuts="Meta+." title="Stop work (⌘.)"><Icon name="stop" size={14} />{stopping ? 'Stopping' : 'Stop'}</button>}
         {offered ? <button type="button" className={styles.offer} onClick={() => offered.onAccept({ held: false })} aria-label={`Return, send: ${offered.text}`}>Return<Icon name="up" size={16} /></button> :
         onTalk && !filled && !offline ? <button type="button" className={styles.talk} onClick={onTalk} aria-label={call} title={call}><Icon name="voice" size={20} /></button> :
         <button type="button" className={styles.send} onClick={onSend} disabled={!canSend} data-hidden={!filled || Boolean(offline) || undefined} aria-label="Send" title={onTouch() ? 'Send' : 'Send (Enter)'} aria-busy={busy || undefined}><Icon name="up" size={16} /></button>}

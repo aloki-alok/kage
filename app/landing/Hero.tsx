@@ -20,7 +20,7 @@ export function Hero() {
     <section className={styles.hero} data-sky="morning">
       <div className={styles.opening}>
         <PlayfulTitle>Step away and Kage keeps working</PlayfulTitle>
-        <p className={styles.lede}>Call it, message it or tag it in Slack. Your own Claude Code does the work on your computer while it is awake, and stops for your yes before a risky step.</p>
+        <p className={styles.lede}>Call it, message it or tag it in Slack. Your own Claude Code does the work on your computer while it is awake. It asks before commands your Claude Code settings don’t allow.</p>
         <GetKage />
       </div>
       <div className={styles.stage}>

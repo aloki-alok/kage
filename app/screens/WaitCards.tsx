@@ -16,7 +16,7 @@ type Stack = ReturnType<typeof useWaits>['stack'];
 
 function approval(card: AppCard, phone: boolean): Pick<Decision, 'answers' | 'buttons' | 'detail' | 'note'> {
   const answers: DecisionAnswer[] = [{ label: ALLOW }, ...(card.always && !throughDoor ? [{ label: ALWAYS }] : []), { label: DENY }];
-  return { answers, buttons: true, detail: <CodeBlock code={card.preview} />, note: card.kind ? `This is ${card.kind}.` : phone ? undefined : 'Kage waits for your yes.' };
+  return { answers, buttons: true, detail: <CodeBlock code={card.preview} wrap />, note: card.kind ? `This is ${card.kind}.` : phone ? undefined : 'Kage waits for your yes.' };
 }
 
 function question(w: Wait, stack: Stack): Pick<Decision, 'answers' | 'detail' | 'note' | 'ownWords' | 'where'> {

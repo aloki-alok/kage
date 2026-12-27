@@ -155,6 +155,19 @@ describe('approvals that wait outside a session', () => {
     assert.deepEqual(seen.map(v => v.owner), ['allow', 'expired'])
   })
 
+  test('a yes that was never used is told once, and a used, unanswered or standing one is not', () => {
+    const a = deferredApprovals(openStore(':memory:'))
+    for (const [id, command] of [['unused', 'make deploy'], ['used', 'ls'], ['standing', 'pwd'], ['waiting', 'date']] as const) a.add({ ...call, id, input: { command } }, 0)
+    a.answer('unused', 'allow', 1)
+    a.answer('used', 'allow', 1)
+    a.answer('standing', 'allow', 1, true)
+    a.take('CTEST1:5.5', 'Bash', { command: 'ls' }, 2)
+    assert.deepEqual(a.lapsed(HOUR), [])
+    assert.equal(a.take('CTEST1:5.5', 'Bash', { command: 'make deploy' }, HOUR + 2), false)
+    assert.deepEqual(a.lapsed(HOUR + 3).map(c => c.input.command), ['make deploy'])
+    assert.deepEqual(a.lapsed(HOUR + 4), [])
+  })
+
   test('a stale card seen by a wait check and then by a new card is reported expired once', () => {
     const seen: { owner: string }[] = []
     const a = deferredApprovals(openStore(':memory:'), v => { seen.push(v) })

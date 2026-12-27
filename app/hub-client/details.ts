@@ -104,14 +104,19 @@ export async function fetchSpend(): Promise<Spend | undefined> {
 
 const SLACK_ID = /^[UW][A-Z0-9]{2,}$/;
 
-export function readPeople(status: number, body: unknown): Record<string, string> {
-  if (status !== 200 || !isObject(body) || !isObject(body.names)) return {};
+export function readPeople(status: number, body: unknown): Record<string, string> | undefined {
+  if (status !== 200 || !isObject(body) || !isObject(body.names)) return undefined;
   return Object.fromEntries(Object.entries(body.names).filter((e): e is [string, string] => SLACK_ID.test(e[0]) && typeof e[1] === 'string'));
 }
 
-export async function fetchPeople(): Promise<Record<string, string>> {
+export async function fetchPeople(): Promise<Record<string, string> | undefined> {
   const got = await getJson('/api/people');
-  return got.status === 'closed' ? {} : readPeople(got.status, got.body);
+  return got.status === 'closed' ? undefined : readPeople(got.status, got.body);
+}
+
+export function newerNames(before: Record<string, string>, next: Record<string, string> | undefined): Record<string, string> {
+  const same = !next || (Object.keys(next).length === Object.keys(before).length && Object.entries(next).every(([id, name]) => before[id] === name));
+  return same ? before : next;
 }
 
 export function askerName(who: string | undefined, nameOf: (id: string) => string | undefined): string | undefined {

@@ -82,7 +82,7 @@ export type SdkOptions = {
   budgetOf?: (key: string) => number | undefined
   modelOf?: (key: string) => string | undefined
   ssm?: { sock: string; shim: string; issue: (key: string, ownerSession: boolean) => string | undefined; drop: (key: string) => void }
-  onReached?: (tasks: Task[]) => void
+  onReached?: (tasks: Task[]) => void; silent?: (key: string) => boolean
   steps?: { started: (key: string, id: string, command: string, who: string | undefined, background?: boolean) => void; ended: (key: string, id?: string) => void }
   deferred?: ReturnType<typeof deferredApprovals>
   live?: ReturnType<typeof liveApprovals>

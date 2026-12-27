@@ -197,6 +197,25 @@ describe('runs: each event lands on the trace of the run its session is in', () 
     runs.posted('C9:1.1')
     assert.equal(l.events('2026-11-14').at(-1)!.detail, '$0.19, no report, ms=30000 first_post_ms=4200')
   })
+  test('a run is silent once: 90 seconds after a person asked, with nothing posted', () => {
+    let now = 0
+    const runs = runEvents(openLedgers(dir(), () => '2026-11-14T09:00:00.000Z'), () => 't1', () => now)
+    const ask = (key: string, waits: boolean) => { now = 0; runs.started(key, { waits }, 'owner', false) }
+    ask('C1:1.1', true)
+    now = 89_999
+    assert.equal(runs.silent('C1:1.1'), false)
+    now = 90_000
+    assert.deepEqual([runs.silent('C1:1.1'), runs.silent('C1:1.1')], [true, false])
+    ask('C1:2.2', true)
+    runs.posted('C1:2.2')
+    ask('C1:3.3', false)
+    now = 600_000
+    assert.deepEqual(['C1:2.2', 'C1:3.3', 'C9:9.9'].map(runs.silent), [false, false, false])
+    runs.end('C1:1.1', '$0.01')
+    ask('C1:1.1', true)
+    now = 90_000
+    assert.equal(runs.silent('C1:1.1'), true)
+  })
   test('a scheduled run starts fresh: a run left open (its session cut) ends as cut first', () => {
     const l = openLedgers(dir(), () => '2026-11-14T09:00:00.000Z')
     let n = 0
