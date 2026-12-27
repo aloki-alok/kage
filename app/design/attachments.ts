@@ -10,8 +10,8 @@ const keptLine = (later: File[]) => (!later.length ? undefined : later.length ==
 export function addFiles(held: Held, incoming: File[], most: number): Held {
   const sized = refuseOversized(incoming, most);
   if (held.sending) {
-    const later = [...held.later ?? [], ...sized.files];
-    return { ...held, later, notice: [sized.notice, keptLine(later)].filter(Boolean).join(' ') };
+    const { files: later, notice: over } = capAttachments(held.later ?? [], sized.files);
+    return { ...held, later, notice: [sized.notice, over, keptLine(later)].filter(Boolean).join(' ') };
   }
   const { files, notice } = capAttachments(held.files, sized.files);
   const shown = [sized.notice, notice].filter(Boolean).join(' ');

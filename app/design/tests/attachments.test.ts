@@ -53,3 +53,12 @@ test('adding a file keeps the progress and saved refs of the files already held'
   assert.deepEqual([0, 3].map(i => more.uploads[i]), [1, undefined])
   assert.deepEqual([0, 3].map(i => more.saved[i]), ['files/a.txt', undefined])
 })
+
+test('files added while a send runs stop at the limit at once, so none goes missing later', () => {
+  const many = Array.from({ length: 25 }, (_, i) => new File(['x'], `${i}.txt`));
+  const held = addFiles(lockFiles(emptyHeld, true), many, 1000);
+  const next = sentFiles(held);
+  assert.equal(held.later?.length, next.files.length);
+  assert.match(held.notice ?? '', new RegExp(`${next.files.length} files are kept`));
+  assert.match(held.notice ?? '', /20/);
+});

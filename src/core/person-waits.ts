@@ -5,10 +5,10 @@ import type { Task } from './task.ts'
 const LATE_MS = 5 * 60_000
 const PEOPLE = new Set(['owner', 'trusted', 'teammate'])
 
-export const personWaits = (t: Task) => answersInThread(t) && PEOPLE.has(senderOf(t))
+export const personWaits = (t: Task) => !!t.from && answersInThread(t) && PEOPLE.has(senderOf(t))
   && !(t.agent || t.asOwner || t.scheduled || t.job || t.need || t.handoff || t.handover || t.resumed || t.nudged)
 
-export const SILENT_NOTE = '(Kage: the person has waited 90 seconds and seen no word from you. Post one line now with the reply tool that says what you are doing, then go on with the work.)'
+export const SILENT_NOTE = '(Kage: the person has seen no word from you for 90 seconds. Send one short line now with the reply tool that says what you are doing. This note comes once: after that line, post nothing more until you have the answer, then post the answer once.)'
 
 function lateNote({ sentAt, now, asleepMs }: { sentAt: number; now: number; asleepMs: number }): string | undefined {
   const late = now - sentAt
