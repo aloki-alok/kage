@@ -38,6 +38,8 @@ test('guidance says what is missing and what happens next, in words, with no ter
   assert.equal(guidanceOf({ name: 'github', state: 'unset', step: 'run kage connector on github' }), 'Create the GitHub app once. Kage opens GitHub for you and saves its keys itself.')
   assert.equal(guidanceOf({ name: 'browser', state: 'unset', step: 'run kage connector on browser' }), 'Pair the Chrome extension once. Kage prepares it for you.')
   assert.equal(guidanceOf({ name: 'slack', state: 'unset', step: 'connect it from the Kage app, or in docs/settings.md, "Slack and identity"' }), 'Create a Slack app, then paste what it gives you.')
+  assert.equal(guidanceOf({ name: 'slack', state: 'unset', create: 'https://api.slack.com/apps?new_app=1' }), 'Two short steps in Slack, and one paste here.')
+  assert.equal(guidanceOf({ name: 'slack', state: 'unset', can: 'connect' }), undefined, 'the Slack app is already made, so there is nothing to create or paste')
   assert.equal(guidanceOf({ name: 'sms', state: 'trouble', problem: 'Its bridge is not answering' }), 'Its bridge is not answering')
   assert.equal(guidanceOf({ name: 'voice', state: 'on', step: '' }), undefined)
 })
@@ -111,7 +113,7 @@ test('a connector the hub says has trouble shows Having trouble with the hub rea
 test('a row shows a button only when the hub says its setup can finish, and otherwise shows its state', () => {
   const view = (name: string, state: 'on' | 'off' | 'unset' | 'trouble', can?: 'connect' | 'link' | 'disconnect') => ({ name, title: name, state, failed: 0, ...(can && { can }) })
   const end = (v: ReturnType<typeof view>) => rowEnd(v)
-  assert.deepEqual(end(view('slack', 'unset', 'connect')), { button: { label: 'Add to Slack', action: 'connect' } })
+  assert.deepEqual(end(view('slack', 'unset', 'connect')), { word: 'Not set up' })
   assert.deepEqual(end(view('github', 'unset', 'connect')), { button: { label: 'Set up GitHub', action: 'connect' } })
   assert.deepEqual(end(view('whatsapp', 'trouble', 'link')), { button: { label: 'Link again', action: 'link' } })
   assert.deepEqual(end(view('google', 'trouble', 'connect')), { button: { label: 'Sign in with Google', action: 'connect' } })

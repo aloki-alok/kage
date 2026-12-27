@@ -59,7 +59,7 @@ export function startWhatsApp(o: Options) {
 }
 
 const run = (ch: Chats, p: WahaPayload, source?: string, replayed = false, caughtUp = false) =>
-  onEvent(ch, p, replayed, source, caughtUp).then(() => { if (source) ch.o.inbox.handled(source) }, err => log('whatsapp event failed', err))
+  onEvent(ch, p, replayed, source, caughtUp).then(() => { if (source) ch.o.inbox.handled(source) }, err => { log('whatsapp event failed', err); if (source) ch.o.inbox.failed(source) })
 
 const untold = (ch: Chats) => (ch.o.saved.load(UNTOLD) as Untold | undefined) ?? { items: [], more: false }
 

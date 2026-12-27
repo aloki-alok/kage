@@ -89,6 +89,8 @@ test('run again on a checkout, it fast-forwards; a checkout with its own edits i
 test('a new terminal finds kage in the shell the person uses', () => {
   const lines: Record<string, [string, RegExp]> = {
     '/bin/zsh': ['.zshrc', /^export PATH="(.+):\$PATH"$/m],
+    '/bin/sh': ['.profile', /^export PATH="(.+):\$PATH"$/m],
+    '/bin/dash': ['.profile', /^export PATH="(.+):\$PATH"$/m],
     '/usr/bin/fish': ['.config/fish/conf.d/kage.fish', /^set -gx PATH "(.+)" \$PATH$/m],
   }
   for (const [shell, [file, line]] of Object.entries(lines)) {

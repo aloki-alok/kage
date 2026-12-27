@@ -1,4 +1,4 @@
-import type { AppQuestion } from '../../src/core/app-contract.ts';
+import { RESTART_WAIT_MS, type AppQuestion } from '../../src/core/app-contract.ts';
 import { unreached } from './fetch.ts';
 import { appWords } from './words.ts';
 
@@ -49,7 +49,18 @@ export function readHealth(status: number, body: unknown): Health {
 }
 
 const HEALTH: AppQuestion = 'health';
-const ANSWER_MS = 10_000;
+const ANSWER_MS = RESTART_WAIT_MS + 5_000;
+
+export function latestAnswer<T>(ask: () => Promise<T>, heard: (got: T) => void) {
+  let asked = 0, last = 0;
+  return async () => {
+    const mine = ++asked;
+    const got = await ask();
+    if (mine < last) return;
+    last = mine;
+    heard(got);
+  };
+}
 
 export async function fetchHealth(): Promise<Health> {
   try {

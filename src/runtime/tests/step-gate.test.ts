@@ -10,73 +10,68 @@ import { stepOf, stepReach } from '../../core/step.ts'
 
 const FILES: Record<string, string> = { '_plans/invoice/create_invoice.py': "env['account.move'].create({'move_type': 'out_invoice'})" }
 
-function setup(o: { mode?: StepMode; jev?: { routine: number; owner: number } | { error: string } | 'none'; lines?: [string, string][] } = {}) {
+const fed = (command: string) => `${command} <<'EOF'\nhello\nEOF`
+
+function setup(o: { mode?: StepMode; lines?: [string, string][] } = {}) {
   const records: string[] = []
-  const asked: string[] = []
-  const answer = o.jev ?? { routine: 0.97, owner: 0.05 }
   const gate = stepGate({
     mode: () => o.mode ?? 'on',
     covered: (who, _step, reach) => (o.lines ?? []).some(([w, r]) => w === who && r === reach) ? 'T7' : undefined,
-    ...answer !== 'none' && { jev: async (masked: string) => { asked.push(masked); return 'error' in answer ? answer : { run: answer.routine >= 0.9 && answer.owner <= 0.3, ...answer } } },
     read: path => FILES[path],
     record: (_key, who, v, mode) => records.push(`${who} ${v.by} ${v.run ? 'run' : 'ask'} ${mode}`),
   })
-  return { gate, records, asked }
+  return { gate, records }
 }
 const SAM = 'U0SAM'
+const FEEDS = "ssh prod 'cat > app.conf' <<'EOF'\nmode = off\nEOF"
 
-test('with trust.steps off, no step is cleared and Jev is never asked', async () => {
+test('with trust.steps off, no step is cleared', async () => {
   const t = setup({ mode: 'off' })
   t.gate.started('C1:1.1', 'tu1', "ssh prod 'tail -5 /var/log/odoo/odoo.log'", SAM)
   assert.deepEqual(await t.gate.allow('C1:1.1'), { ok: false, why: 'no relay for this session' })
-  assert.deepEqual(t.asked, [])
 })
 
 test('a relay with no shell step running in that thread is refused', async () => {
   const t = setup()
   assert.equal((await t.gate.allow('C1:1.1')).ok, false)
-  assert.deepEqual(t.asked, [])
 })
 
-test('a floor step is refused without asking Jev, and the refusal names a kind that never learns', async () => {
+test('a floor step is refused, and the refusal names a kind that never learns', async () => {
   const t = setup()
   t.gate.started('C1:1.1', 'tu1', 'prodsql "DELETE FROM queue_job"', SAM)
   const r = await t.gate.allow('C1:1.1')
   assert.equal(r.ok, false)
   assert.match((r as { why: string }).why, /a database delete.*kind prod-shell/)
-  assert.deepEqual(t.asked, [])
   assert.deepEqual(t.records, ['U0SAM floor ask on'])
 })
 
-test('a standing yes for this teammate and this exact step runs it with no Jev call; another teammate or a changed step is not covered', async () => {
-  const command = 'prod-odoo-shell _plans/invoice/create_invoice.py'
-  const reach = stepReach(stepOf(command, p => FILES[p]))
-  const t = setup({ lines: [[SAM, reach]], jev: { routine: 0.2, owner: 0.9 } })
-  t.gate.started('C1:1.1', 'tu1', command, SAM)
-  assert.deepEqual(await t.gate.allow('C1:1.1'), { ok: true })
-  assert.deepEqual(t.asked, [])
-  t.gate.started('C2:1.1', 'tu2', command, 'U0OTHER')
-  assert.equal((await t.gate.allow('C2:1.1')).ok, false)
-  t.gate.started('C3:1.1', 'tu3', `${command} --post`, SAM)
-  assert.equal((await t.gate.allow('C3:1.1')).ok, false)
-})
-
-test('Jev clears a step it is sure is routine, and sees only the masked command', async () => {
-  const t = setup()
-  t.gate.started('C1:1.1', 'tu1', "ssh prod 'grep alok@example.com /var/log/odoo/odoo.log'", SAM)
-  assert.deepEqual(await t.gate.allow('C1:1.1'), { ok: true })
-  assert.equal(t.asked.length, 1)
-  assert.ok(!t.asked[0]!.includes('alok@example.com'))
-})
-
-test('a step Jev is unsure about, or one asked while Jev is down, is refused with the reach a yes always would save', async () => {
-  for (const jev of [{ routine: 0.85, owner: 0.1 }, { error: 'timeout' }, 'none'] as const) {
-    const t = setup({ jev })
-    t.gate.started('C1:1.1', 'tu1', "ssh prod 'tail -5 /var/log/odoo/odoo.log'", SAM)
-    const r = await t.gate.allow('C1:1.1')
-    assert.equal(r.ok, false)
-    assert.match((r as { why: string }).why, /kind step and reach "ssh@[0-9a-f]{12}"/)
+test("a teammate's usual work runs with no ask: a read, a script that adds a record, a test mail, a change to one record", async () => {
+  const bodies = { 'inv.py': "env['account.move'].create({'move_type': 'out_invoice'})", 'mail.py': "env['mail.template'].browse(7).send_mail(3)", 'one.py': "env['res.partner'].browse(7).write({'lang': 'en_US'})" }
+  Object.assign(FILES, bodies)
+  for (const c of ["ssh prod 'tail -5 /var/log/odoo/odoo.log'", 'prodsql "select 1"', ...Object.keys(bodies).map(f => `prod-odoo-shell ${f} 2>&1 | tail -5`)]) {
+    const t = setup()
+    t.gate.started('C1:1.1', 'tu1', c, SAM)
+    assert.deepEqual(await t.gate.allow('C1:1.1'), { ok: true }, c)
+    assert.deepEqual(t.records, ['U0SAM usual work run on'])
   }
+})
+
+test('a step that destroys something or loads production asks the owner', async () => {
+  for (const c of ['prodsql "drop table x"', 'prodsql "alter table sale_order add column x int"', "ssh prod 'rm -rf /srv/x'", "ssh prod 'systemctl restart odoo'", 'prod-odoo-shell missing.py']) {
+    const t = setup()
+    t.gate.started('C1:1.1', 'tu1', c, SAM)
+    assert.match((await t.gate.allow('C1:1.1') as { why: string }).why, /only the owner approves/, c)
+  }
+})
+
+test('text a step feeds to a command Kage does not read asks, until the owner says yes always to that teammate and exact step', async () => {
+  const t = setup({ lines: [[SAM, stepReach(stepOf(FEEDS, () => undefined))]] })
+  t.gate.started('C1:1.1', 'tu1', FEEDS, SAM)
+  assert.deepEqual(await t.gate.allow('C1:1.1'), { ok: true })
+  t.gate.started('C2:1.1', 'tu2', FEEDS, 'U0OTHER')
+  assert.match((await t.gate.allow('C2:1.1') as { why: string }).why, /text Kage does not read.*kind step and reach "[^"]+@[0-9a-f]{12}"/)
+  t.gate.started('C3:1.1', 'tu3', FEEDS.replace('off', 'on'), SAM)
+  assert.equal((await t.gate.allow('C3:1.1')).ok, false)
 })
 
 test('in shadow mode the gate decides and records, but never clears a step', async () => {
@@ -85,7 +80,7 @@ test('in shadow mode the gate decides and records, but never clears a step', asy
   const r = await t.gate.allow('C1:1.1')
   assert.equal(r.ok, false)
   assert.match((r as { why: string }).why, /would have run/)
-  assert.deepEqual(t.records, ['U0SAM jev run shadow'])
+  assert.deepEqual(t.records, ['U0SAM usual work run shadow'])
 })
 
 test('two shell steps at once, a turn with no single listed teammate, or an ended step: nothing is cleared', async () => {
@@ -98,7 +93,6 @@ test('two shell steps at once, a turn with no single listed teammate, or an ende
   t.gate.started('C3:1.1', 'tu4', "ssh prod 'uptime'", SAM)
   t.gate.ended('C3:1.1', 'tu4')
   assert.equal((await t.gate.allow('C3:1.1')).ok, false)
-  assert.deepEqual(t.asked, [])
 })
 
 test('one step that opens several relays is judged once', async () => {
@@ -106,7 +100,6 @@ test('one step that opens several relays is judged once', async () => {
   t.gate.started('C1:1.1', 'tu1', "ssh prod 'uptime' && ssh prod 'df -h'", SAM)
   await t.gate.allow('C1:1.1')
   await t.gate.allow('C1:1.1')
-  assert.equal(t.asked.length, 1)
   assert.equal(t.records.length, 1)
 })
 
@@ -119,10 +112,9 @@ test('a cleared step holds its relay only while that tool call runs, so a later 
   assert.equal(t.gate.passOf('C1:1.1'), 'tu1')
   t.gate.ended('C1:1.1', 'tu1')
   assert.equal(t.gate.passOf('C1:1.1'), undefined)
-  const unsure = setup({ jev: { routine: 0.5, owner: 0.5 } })
-  unsure.gate.started('C1:1.1', 'tu2', "ssh prod 'uptime'", SAM)
-  await unsure.gate.allow('C1:1.1')
-  assert.equal(unsure.gate.passOf('C1:1.1'), undefined)
+  t.gate.started('C1:1.1', 'tu2', FEEDS, SAM)
+  await t.gate.allow('C1:1.1')
+  assert.equal(t.gate.passOf('C1:1.1'), undefined)
 })
 
 test('once a step starts in the background, no later step in that thread is cleared, because its process may still open a relay', async () => {
@@ -144,13 +136,13 @@ test('once a step starts in the background, no later step in that thread is clea
   }
 })
 
-test("the hub clears a teammate's script in a folder they have a folder yes for, with no Jev, and nothing outside it or for anyone else", async () => {
+test("the hub clears a script fed unread text in a folder the teammate has a folder yes for, and nothing outside it or for anyone else", async () => {
   const home = mkdtempSync(join(tmpdir(), 'kage-steps-'))
   for (const [dir, body] of [['plans/acme-invoice', 'print(1)'], ['plans/cleanup', 'print(2)']] as const) { mkdirSync(join(home, dir), { recursive: true }); writeFileSync(join(home, dir, 'run.py'), body) }
   const line: TrustLine = { id: 'T9', who: SAM, kind: 'step', reach: '~/plans/*-invoice/*.py', answer: 'yes', once: false, link: 'test', at: new Date().toISOString(), state: 'live' }
   const gate = hubSteps({ mode: () => 'on', lines: () => [line], home, ledgers: openLedgers(home) })
-  const run = async (key: string, command: string, who = SAM) => { gate.started(key, 'tu', command, who); return (await gate.allow(key)).ok }
-  assert.equal(await run('C1:1.1', 'cd ~/plans/acme-invoice && prod-odoo-shell run.py 2>&1 | tail -3'), true)
+  const run = async (key: string, command: string, who = SAM) => { gate.started(key, 'tu', fed(command), who); return (await gate.allow(key)).ok }
+  assert.equal(await run('C1:1.1', 'cd ~/plans/acme-invoice && prod-odoo-shell run.py'), true)
   assert.equal(await run('C2:1.1', 'prod-odoo-shell ~/plans/cleanup/run.py'), false)
   assert.equal(await run('C3:1.1', 'prod-odoo-shell ~/plans/acme-invoice/run.py', 'U0OTHER'), false)
 })
@@ -161,7 +153,7 @@ test('a no on a folder, and a yes that was for one time, never clear a later scr
   const line = (id: string, more: Partial<TrustLine>): TrustLine => ({ id, who: SAM, kind: 'step', reach: '~/jobs/*.py', answer: 'yes', once: false, link: 'test', at: new Date().toISOString(), state: 'live', ...more })
   const run = async (lines: TrustLine[]) => {
     const gate = hubSteps({ mode: () => 'on', lines: () => lines, home, ledgers: openLedgers(home) })
-    gate.started('C1:1.1', 'tu', 'prod-odoo-shell ~/jobs/run.py', SAM)
+    gate.started('C1:1.1', 'tu', fed('prod-odoo-shell ~/jobs/run.py'), SAM)
     return (await gate.allow('C1:1.1')).ok
   }
   assert.equal(await run([line('T1', {})]), true)
@@ -170,28 +162,32 @@ test('a no on a folder, and a yes that was for one time, never clear a later scr
   assert.equal(await run([line('T1', {}), line('T2', { answer: 'no', reach: '~/jobs/r*.py' })]), false)
 })
 
-test("the owner's no holds when Jev would run the step: for the exact step, for its folder, and for a step a wider yes also covers", async () => {
+test("the owner's no holds for usual work: for the exact step, for its folder, and for a step a wider yes also covers", async () => {
   const home = mkdtempSync(join(tmpdir(), 'kage-steps-'))
   mkdirSync(join(home, 'jobs')); writeFileSync(join(home, 'jobs', 'run.py'), 'print(1)')
   const command = 'prod-odoo-shell ~/jobs/run.py'
   const line = (id: string, more: Partial<TrustLine>): TrustLine => ({ id, who: SAM, kind: 'step', reach: '~/jobs/*.py', answer: 'yes', once: false, link: 'test', at: new Date().toISOString(), state: 'live', ...more })
-  let asked = 0
-  const run = async (lines: TrustLine[]) => {
-    const gate = hubSteps({ mode: () => 'on', lines: () => lines, home, ledgers: openLedgers(home), jev: async () => { asked++; return { run: true, routine: 1, owner: 0 } } })
-    gate.started('C1:1.1', 'tu', command, SAM)
+  const run = async (lines: TrustLine[], step = command) => {
+    const gate = hubSteps({ mode: () => 'on', lines: () => lines, home, ledgers: openLedgers(home) })
+    gate.started('C1:1.1', 'tu', step, SAM)
     return gate.allow('C1:1.1')
   }
-  const exact = /reach "([^"]+)"/.exec((await hubNo(home, command)).why)![1]!
+  const exact = stepReach(stepOf(command, () => 'print(1)'))
   assert.equal((await run([])).ok, true)
-  assert.equal(asked, 1)
   for (const lines of [[line('T1', { answer: 'no' })], [line('T1', { answer: 'no', reach: exact })], [line('T1', { answer: 'no', reach: exact }), line('T2', {})]]) {
     const r = await run(lines)
     assert.match((r as { why: string }).why, /the owner said no/)
   }
-  assert.equal(asked, 1)
+  for (const around of ['prod-odoo-shell ~/jobs/run.py | sed -n 1,5p', 'ssh prod uptime; prod-odoo-shell ~/jobs/run.py', 'cd ~/jobs && git pull && prod-odoo-shell run.py']) assert.match((await run([line('T1', { answer: 'no' })], around) as { why: string }).why, /the owner said no/, around)
 })
-async function hubNo(home: string, command: string) {
-  const gate = hubSteps({ mode: () => 'on', lines: () => [], home, ledgers: openLedgers(home) })
-  gate.started('C9:1.1', 'tu', command, SAM)
-  return await gate.allow('C9:1.1') as { ok: false; why: string }
-}
+
+test('usual work stays out of the daily receipt, and a step that ran on a standing yes is in it', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'kage-steps-')), ledgers = openLedgers(home), command = fed('cat > app.conf')
+  const line: TrustLine = { id: 'T3', who: SAM, kind: 'step', reach: stepReach(stepOf(command, () => undefined)), answer: 'yes', once: false, link: 'test', at: new Date().toISOString(), state: 'live' }
+  const gate = hubSteps({ mode: () => 'on', lines: () => [line], home, ledgers })
+  gate.started('C1:1.1', 'tu', 'prodsql "select 1"', SAM)
+  assert.equal((await gate.allow('C1:1.1')).ok, true)
+  gate.started('C2:1.1', 'tu', command, SAM)
+  assert.equal((await gate.allow('C2:1.1')).ok, true)
+  assert.deepEqual(ledgers.text('trust-steps').trim().split('\n').map(l => l.split('\t').at(-1)), ['T3'])
+})

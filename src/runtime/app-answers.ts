@@ -18,10 +18,11 @@ const SPEAKS = new Set<AppAction>(['tell', 'discuss', 'start', 'verdict', 'inbox
 const SAVED_MOST = UPLOAD_MOST_BYTES
 
 const askHub = throughRestart()
+export const SIGN_IN_MS = 30_000
 
 async function ask(json: Json, res: ServerResponse, sock: string, question: { type: AppQuestion | AppAction | 'chat' | 'search' | 'permissions' | 'cards' | 'notes' | 'kageletInfo' | 'people' | 'settings' | 'oauth'; via?: 'app'; key?: string; query?: string; after?: number; before?: number; name?: string; redirect?: string } & OAuthReply & ({ readToken: string } | { ownerKey: string }), gone?: AbortSignal, acts = false) {
   try {
-    const answer = await askHub<{ refused?: string }>(sock, question, gone)
+    const answer = await askHub<{ refused?: string }>(sock, question, gone, question.type === 'connect' ? SIGN_IN_MS : undefined)
     json(res, answer.refused ? 403 : 200, answer)
   } catch (e) {
     if (gone?.aborted) return json(res, 200, { hits: [], more: false, partial: true })

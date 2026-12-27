@@ -34,8 +34,6 @@ function SpendingGroup({ options, onSaved }: Props) {
   );
 }
 
-const PrivacyGroup = ({ options, onSaved }: Props) => <FormGroup title="Privacy"><OptionRows options={pick(options, 'privacy', false)} onSaved={onSaved} /></FormGroup>;
-
 function UpkeepRows({ options, onSaved }: Props) {
   return (
     <>
@@ -116,7 +114,6 @@ export function KagePage({ options, onSaved, view, change, runner, checking, onC
       <ClaudeGroup view={view} runner={runner} checking={checking} onCheck={onCheck} onSaved={onSaved} />
       <SpendingGroup {...more} />
       {!throughDoor && <PermissionsGroup><OptionRows options={pick(options, 'work', false)} onSaved={onSaved} /></PermissionsGroup>}
-      <PrivacyGroup {...more} />
       <FormGroup><RunRow run="check" label="Check everything" action="Check" /></FormGroup>
       <MoreOptions {...more} runner={runner} />
     </>

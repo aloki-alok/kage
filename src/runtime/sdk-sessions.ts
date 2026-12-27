@@ -1,7 +1,8 @@
 import type { Tokens } from '../core/ledgers.ts'
+import type { TurnFacts } from '../core/events.ts'
 import type { ownFactSessions } from './own-fact-sessions.ts'
 import type { OwnerLimits } from './owner-limits.ts'
-import { VOICE_READS_LINE, voiceToolOptions } from './slack-read-tools.ts'
+import { loadOptions, VOICE_READS_LINE } from './slack-read-tools.ts'
 import type { createSdkMcpServer, EffortLevel, Options, Query, SDKUserMessage, tool } from '@anthropic-ai/claude-agent-sdk'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
@@ -40,7 +41,7 @@ export type Session = {
   kage: Kage
   sender?: Sender
   folders?: Set<string>; past?: Set<string>
-  turn: { task: Task; mid: boolean; uuid: string; read?: boolean; waits?: boolean }[]
+  turn: { task: Task; mid: boolean; uuid: string; read?: boolean; waits?: boolean; begun?: boolean }[]
   state: 'idle' | 'running' | 'requires_action'
   last: number; beat: number; tools: Set<string>; compacting?: boolean; limitUntil?: number
   allHere?: boolean; ownFacts?: boolean; limits?: OwnerLimits | undefined; stopped: boolean; blocked?: boolean; exits?: number; endedBy?: string
@@ -67,18 +68,21 @@ export type SdkOptions = {
   onStart?: () => void; onMcp?: (q: Query) => void
   onRun?: (e: RunnerEvent) => void; ownToken?: () => boolean
   onCheckAnswer?: (key: string, job: string, at: number) => void
-  onResult?: (key: string, totalUsd: number, resumed: boolean, limited: boolean, error?: string, tokens?: Tokens) => void
+  onResult?: (key: string, totalUsd: number, resumed: boolean, limited: boolean, error?: string, tokens?: Tokens, turn?: TurnFacts) => void
   onBlocked?: (key: string, turn: Task[], category: string | null) => void
   onDropped?: (key: string, turn: Task[], reason: string, kind: string) => void
   onTurn?: (key: string, tasks: Task[], limit?: Limit, done?: true) => void
   onEnded?: (tasks: Task[], unsaid?: string, unreplied?: Unreplied, dropped?: Task[]) => void
   onLost?: (key: string, tasks: Task[]) => void
+  onRerun?: (key: string, tasks: Task[]) => void
+  onExit?: (key: string) => void
   onCut?: (tasks: Task[], why: Cut, cause?: RunnerCause) => void
   grantOf?: (key: string) => string[] | undefined; ownFactsOnly: (key: string) => boolean; handedOnly: (key: string) => boolean; ownFactSessions: Omit<ReturnType<typeof ownFactSessions>, 'held'>; allowOf?: (key: string) => string[]; reviewHeld?: (key: string, command: string) => Promise<Review>
   onTool?: (key: string, tool: string, refused?: string) => void
   budgetOf?: (key: string) => number | undefined
   modelOf?: (key: string) => string | undefined
   ssm?: { sock: string; shim: string; issue: (key: string, ownerSession: boolean) => string | undefined; drop: (key: string) => void }
+  onReached?: (tasks: Task[]) => void
   steps?: { started: (key: string, id: string, command: string, who: string | undefined, background?: boolean) => void; ended: (key: string, id?: string) => void }
   deferred?: ReturnType<typeof deferredApprovals>
   live?: ReturnType<typeof liveApprovals>
@@ -89,12 +93,13 @@ export type SdkOptions = {
 export type Hub = { o: SdkOptions; sessions: Map<string, Session>; picks: Map<string, Pick>; spent: Map<string, Record<string, number>> }
 
 function kageServer({ o, picks }: Hub, key: string, s: Session, full: boolean, voice: boolean, q: () => Query) {
+  const posts = !o.handedOnly(key)
   return o.sdk.createSdkMcpServer({
     name: 'kage', instructions: s.kage.instructions + (voice ? VOICE_READS_LINE : ''),
     tools: [...s.kage.tools.filter(t => full || !ownerOnlyTool(`mcp__kage__${t.name}`)).map(t => o.sdk.tool(t.name, t.description, t.shape, async args => {
       const r = await t.run(args)
       return { isError: r.isError, content: [{ type: 'text' as const, text: r.text }] }
-    }, voiceToolOptions(voice, t.name))), o.sdk.tool('set_model', SET_MODEL, {
+    }, loadOptions(voice, posts, t.name))), o.sdk.tool('set_model', SET_MODEL, {
       model: z.enum([...MODELS, 'default']).optional(),
       effort: z.enum(['low', 'medium', 'high', 'xhigh', 'max', 'default']).optional().describe('reasoning effort; maximum or ultra means max'),
     }, async a => {

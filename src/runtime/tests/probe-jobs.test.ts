@@ -265,6 +265,7 @@ test('an edited pinned script is refused with one ping, no repeat, and a re-appr
   assert.equal(t.pings.length, 1)
   assert.match(t.pings[0]!, /stopped: sh .*probe\.sh\nchanged or missing/)
   assert.deepEqual(t.tw('tick').slice(1).map(e => /outcome=(\w+)/.exec(e.detail)![1]), ['refused', 'refused'])
+  assert.ok(t.tw('tick').slice(1).every(e => / why=pin$/.test(e.detail)), 'a refused tick says the pinned file changed')
   assert.match(t.tw('ping')[0]!.detail, /^ping job=p1 path=\S*probe\.sh$/)
   assert.equal(t.sent.length, 0)
   assert.equal(t.s.tune(KEY, 'p1', { command: t.command }, minute(3)), undefined)

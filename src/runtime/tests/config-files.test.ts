@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process'
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { hasSettings, importLegacy, setKey, readSettings, sweepKeptCopies, syncWaha, updateConfig, updateSecrets } from '../config-files.ts'
 
 const ENV = 'KAGE_NAME=kagetest\nKAGE_MAX_SESSIONS=6\nKAGE_TEAMMATES=UTEST0001\nSLACK_APP_TOKEN=xapp-fake\nSLACK_USER_TOKEN=xoxp-fake\nSLACK_BOT_TOKEN=xoxb-fake\nKAGE_ODD_TOKEN=xoxb-secret-fake\n'
@@ -255,4 +255,18 @@ test('a config file that went missing next to saved Slack tokens is an error, ne
   const w = world('')
   writeFileSync(join(w.dir, 'secrets.json'), JSON.stringify({ slack: { app: 'xapp-fake', user: 'xoxp-fake', bot: 'xoxb-fake' } }), { mode: 0o600 })
   assert.throws(() => readSettings(w.env), /No settings/)
+})
+
+test('a new install starts with the stand-in, usage counts and other people\'s agents off, and says so in its file', () => {
+  const envFile = join(mkdtempSync(join(tmpdir(), 'kage-new-')), 'env')
+  updateConfig(envFile, c => ({ ...c, name: 'sable' }))
+  const { config } = readSettings(envFile)
+  assert.deepEqual([config.name, config.afk?.on, config.telemetry?.on, config.askOtherAgents], ['sable', false, false, false])
+})
+
+test('an install that already has settings keeps its switches as they were', () => {
+  const envFile = join(mkdtempSync(join(tmpdir(), 'kage-old-')), 'env')
+  writeFileSync(join(dirname(envFile), 'config.json'), JSON.stringify({ version: 1 }))
+  updateConfig(envFile, c => ({ ...c, name: 'sable' }))
+  assert.deepEqual(readSettings(envFile).config, { version: 1, name: 'sable' })
 })

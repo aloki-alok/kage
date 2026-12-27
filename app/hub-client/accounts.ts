@@ -11,8 +11,9 @@ function endOf(list: ConnectorView[] | undefined, name: 'slack' | 'whatsapp'): R
   if (!list) return 'loading';
   const c = list.find(v => v.name === name);
   if (c && isDone(c)) return 'done';
+  if (name === 'slack') return 'sheet';
   if (c?.can === 'connect' || c?.can === 'link') return c.can;
-  return name === 'whatsapp' && (c?.state ?? 'unset') === 'unset' ? 'guide' : 'sheet';
+  return (c?.state ?? 'unset') === 'unset' ? 'guide' : 'sheet';
 }
 
 const WHATSAPP_NOTES: Partial<Record<ReachEnd, string>> = {

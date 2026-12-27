@@ -12,8 +12,9 @@ const run = (job: string, o: Partial<Task> = {}): Task => ({
 
 function world(store = openStore(':memory:')) {
   const sent: string[] = [], gone: string[] = [], jobs = new Set(['j1', 'j2'])
-  const lost = lostRuns({ store, scheduled: id => jobs.has(id), redeliver: (key, t) => sent.push(`${key} ${t.job}`), gone: t => gone.push(t.job!), log: () => {} })
-  return { store, sent, gone, jobs, lost }
+  const out: Task[] = []
+  const lost = lostRuns({ store, scheduled: id => jobs.has(id), redeliver: (key, t) => { sent.push(`${key} ${t.job}`); out.push(t) }, gone: t => gone.push(t.job!), log: () => {}, note: () => 'NOTE' })
+  return { store, sent, out, gone, jobs, lost }
 }
 
 test('a lost run goes out again after 5 minutes, once', () => {
@@ -77,4 +78,30 @@ test('a job that keeps coming due in one long outage is given up too, however of
     }
     assert.deepEqual(w.gone, ['j1'], `every ${every / MIN} minutes`)
   }
+})
+
+test("a person's lost message goes out again after 5 minutes, marked as run again, and a finished one is forgotten", () => {
+  const w = world()
+  const ask = (ts: string, o: Partial<Task> = {}): Task => ({ ...run('x', o), content: `Task from Sam: ${ts}`, scheduled: undefined, job: undefined, origin: { channel: 'C1', ts } })
+  w.lost.add('C1:5.5', [ask('6.0'), ask('7.0', { reached: 'tools' })], 0)
+  w.lost.tick(5 * MIN)
+  assert.deepEqual(w.out.map(t => [t.content, t.resumed]), [['Task from Sam: 6.0', true], ['Task from Sam: 7.0\n\nNOTE', true]])
+  w.lost.settled(w.out)
+  w.lost.tick(60 * MIN)
+  assert.equal(w.out.length, 2)
+})
+
+test('a scheduled run whose tools ran goes out with the note, and one that never reached Claude goes out as it was', () => {
+  const w = world()
+  w.lost.add('C1:5.5', [run('j1', { reached: 'tools' }), run('j2')], 0)
+  w.lost.tick(5 * MIN)
+  assert.deepEqual(w.out.map(t => [t.content, t.resumed]), [['Scheduled run of job j1\n\nNOTE', true], ['Scheduled run of job j2', undefined]])
+})
+
+test('an app message with no inbox row is forgotten once its rerun has finished', () => {
+  const w = world()
+  w.lost.add('mac:m1', [{ ...run('x'), scheduled: undefined, job: undefined, content: 'typed', since: 42, meta: { channel: 'mac', thread_ts: 'm1', place: 'the app', permalink: '' }, origin: { channel: 'mac', ts: '' } }], 0)
+  w.lost.tick(5 * MIN)
+  w.lost.settled(w.out)
+  assert.equal(w.store.load('lost-runs'), undefined)
 })

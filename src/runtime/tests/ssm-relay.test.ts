@@ -175,6 +175,26 @@ describe('the SSM relay', () => {
     for (let i = 0; i < 100 && !closed; i++) await new Promise(r => setTimeout(r, 20))
     assert.ok(closed, 'the next turn finds the relay gone')
   })
+  test('a relay whose cleared step ended while the gate answered never starts the plugin', async () => {
+    const t = setup({ trusted: () => false, turnOf: () => undefined, clear: async () => ({ ok: true }) })
+    const c = await client(t.sock, header(t.relay.issue('C9:1.1')!))
+    const said = await c.until(/\n/)
+    c.s.destroy()
+    assert.match(said, /^error: no relay for this session: the step that was cleared has ended/)
+    assert.deepEqual(t.args(), [])
+  })
+  test('a client that left while the gate answered never gets a plugin', async () => {
+    let answer = () => {}
+    const t = setup({ trusted: () => false, clear: () => new Promise(done => { answer = () => done({ ok: true }) }) })
+    const c = await client(t.sock, header(t.relay.issue('C7:7.7')!))
+    await new Promise(r => setTimeout(r, 50))
+    c.s.destroy()
+    await new Promise(r => setTimeout(r, 50))
+    answer()
+    await new Promise(r => setTimeout(r, 500))
+    assert.deepEqual(logs.filter(l => l.includes('C7:7.7')), [])
+    assert.deepEqual(t.args(), [])
+  })
   test('a dropped session token stops working', async () => {
     const t = setup()
     const token = t.relay.issue('C1:5.5')!

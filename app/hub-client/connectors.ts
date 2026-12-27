@@ -65,15 +65,15 @@ export type RowEnd = { button: { label: string; action: Can } } | { word: string
 const WORDS: Record<ConnectorState, string> = { trouble: 'Having trouble', waiting: 'Not live yet', off: 'Off', unset: 'Not set up', on: 'On' };
 
 export function rowEnd(c: Pick<ConnectorView, 'name' | 'state' | 'can' | 'keys'>): RowEnd {
-  if (c.can) return { button: { label: c.can === 'link' && c.state !== 'unset' ? 'Link again' : c.can === 'disconnect' ? 'Disconnect' : c.can === 'install' ? 'Install on GitHub' : connectLabel(c.name), action: c.can } };
+  if (c.can && !(c.name === 'slack' && c.can === 'connect')) return { button: { label: c.can === 'link' && c.state !== 'unset' ? 'Link again' : c.can === 'disconnect' ? 'Disconnect' : c.can === 'install' ? 'Install on GitHub' : connectLabel(c.name), action: c.can } };
   if (c.keys?.length) return { word: 'Not set up' };
   return { word: stateWord(c.name, c.state, WORDS[c.state]) };
 }
 
 export const connectLabel = (name: string) => CONNECT_LABELS[name] ?? 'Connect';
 
-export async function connectConnector(connector: string): Promise<{ ok: true; url: string } | { ok: false; why: string }> {
-  const got = await writeTo('/api/act/connect', { connector });
+export async function connectConnector(connector: string, token?: string): Promise<{ ok: true; url: string } | { ok: false; why: string }> {
+  const got = await writeTo('/api/act/connect', { connector, ...(token !== undefined && { token }) });
   if (!got.ok) return got;
   const url = isObject(got.body) && typeof got.body.url === 'string' ? got.body.url : undefined;
   const unsupported = isObject(got.body) && typeof got.body.unsupported === 'string' ? got.body.unsupported : undefined;
@@ -151,8 +151,10 @@ const FIRST_STEPS: Record<string, string> = {
   meeting: 'Lets a note taker send its notes. Make a token, then paste it there.',
 };
 
-export function guidanceOf(c: Pick<ConnectorView, 'name' | 'state' | 'step' | 'problem'>): string | undefined {
+export function guidanceOf(c: Pick<ConnectorView, 'name' | 'state' | 'step' | 'problem' | 'create' | 'can'>): string | undefined {
   if (c.problem) return wordsOnly(c.problem);
+  if (c.name === 'slack' && c.state === 'unset' && c.can === 'connect') return undefined;
+  if (c.name === 'slack' && c.state === 'unset' && c.create) return 'Two short steps in Slack, and one paste here.';
   if (c.state === 'unset' && Object.hasOwn(FIRST_STEPS, c.name)) return FIRST_STEPS[c.name];
   const step = c.step?.trim();
   if (!step) return undefined;

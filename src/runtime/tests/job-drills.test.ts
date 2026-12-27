@@ -36,7 +36,7 @@ async function hub(o: { store?: ReturnType<typeof openStore>; hookPerHour?: numb
     job: { end: () => {}, freshEvery: () => 0, carryCount: () => 0, carryChars: () => 0, laneDefault: () => true, posted: () => '', project: '/nowhere' },
     now: () => 0, soon: () => {},
   })
-  const inbox = { take: (s: string, c: string, p: string | null) => store.take(s, c, p, Date.now()), handled: (s: string) => store.handled(s), has: (s: string) => store.has(s) }
+  const inbox = { take: (s: string, c: string, p: string | null) => store.take(s, c, p, Date.now()), handled: (s: string) => store.handled(s), failed: () => {}, has: (s: string) => store.has(s) }
   const pings: string[] = []
   const port = o.hookPort ?? await freePort()
   const j = startJobEvents({

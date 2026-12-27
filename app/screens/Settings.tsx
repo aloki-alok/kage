@@ -17,6 +17,7 @@ import { KagePage } from './KageSettings.tsx';
 import { PhoneSection } from './PhoneSection.tsx';
 import { claudeTrouble } from './runner-state.ts';
 import { SECTIONS, type Section } from './settings-sections.ts';
+import { PrivacyPage } from './TrustFacts.tsx';
 import type { SettingsState } from './useSettings.ts';
 import { VoiceGroup } from './VoiceSettings.tsx';
 import styles from './Settings.module.css';
@@ -47,6 +48,7 @@ export function SectionPage({ section, settings, runner, checking, onCheck, onWe
     case 'alerts': return <>{here}{!(throughDoor && phone) && <ComputerOnly><AlertsPage view={view} change={change} onSaved={more.onSaved} /></ComputerOnly>}</>;
     case 'phone': return throughDoor ? null : <PhoneSection />;
     case 'voice': return <VoiceGroup view={view} change={change} />;
+    case 'privacy': return <PrivacyPage settings={settings} />;
     case 'connectors': return <Connectors settings={settings} />;
   }
 }

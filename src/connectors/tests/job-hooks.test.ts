@@ -7,7 +7,7 @@ import { openStore } from '../../runtime/store.ts'
 const TOKEN = 't0k-test'
 function setup(o: { perHour?: number; maxKb?: number; crash?: boolean; throwOnDeliver?: boolean } = {}) {
   const store = openStore(':memory:')
-  const inbox = { take: (s: string, c: string, p: string | null) => store.take(s, c, p, Date.now()), handled: (s: string) => store.handled(s), has: (s: string) => store.has(s) }
+  const inbox = { take: (s: string, c: string, p: string | null) => store.take(s, c, p, Date.now()), handled: (s: string) => store.handled(s), failed: () => {}, has: (s: string) => store.has(s) }
   const delivered: { job: string; quote: string }[] = []
   const rows: string[] = []
   const live = new Set(['j1'])

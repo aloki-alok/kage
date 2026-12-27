@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
-import type { KageEvent } from './events.ts'
+import { outcomeOf, SESSION_STARTS, type KageEvent } from './events.ts'
+import { ESTIMATED } from './ledgers.ts'
 
 type Attrs = Record<string, string | number>
 type TelemetryRecord = { at: string; name: string; attrs: Attrs }
@@ -9,6 +10,11 @@ const num = (s: string | undefined) => { const n = Number(s); return s != null &
 const field = (detail: string, k: string) => detail.match(new RegExp(`(?:^| )${k}=([^ ]+)`))?.[1]
 
 const WINDOWS = ['five_hour', 'seven_day', 'seven_day_opus', 'seven_day_sonnet', 'seven_day_overage_included', 'overage']
+
+const ANSWERS = ['allow', 'always', 'deny', 'expired']
+const EXIT_CLASSES: Record<string, string> = { 'exit-126': 'not_executable', 'exit-127': 'not_found', 'exit-signal': 'signal' }
+const PROBE_WHYS = ['timeout', 'offline', 'spawn', 'pin']
+const probeWhy = (w: string) => PROBE_WHYS.includes(w) ? w : EXIT_CLASSES[w] ?? (/^exit-\d+$/.test(w) ? 'exit' : 'other')
 
 const BOOT_WHYS = ['update', 'settings', 'stop', 'crash', 'duplicate', 'killed', 'first']
 const ENDINGS: [RegExp, string][] = [
@@ -40,19 +46,25 @@ const SHAPE = ['email', 'voice', 'whatsapp', 'github', 'meeting', 'browser', 'sc
 const ATTRS: Partial<Record<KageEvent['kind'], (d: string) => Attrs>> = {
   'run.start': d => {
     const from = d.match(/^task from the (\w+)/)?.[1]
-    return { trigger: oneOf(d.split(' ')[0], ['scheduled', 'task', 'next']), ...from && { from: oneOf(from, ['owner', 'teammate', 'voice']) } }
+    const rerun = field(d, 'rerun')
+    return { trigger: oneOf(d.split(' ')[0], ['scheduled', 'task', 'next']), ...from && { from: oneOf(from, ['owner', 'teammate', 'voice']) }, ...rerun && { rerun: oneOf(rerun, ['restart', 'limit', 'offline', 'exit']) } }
   },
   'run.end': d => {
     const cost = num(d.match(/^\$(\d+(?:\.\d+)?),/)?.[1])
     const ms = num(field(d, 'ms')), first = num(field(d, 'first_post_ms'))
-    return { ...cost != null && { cost_usd: cost }, report: /no report/.test(d) ? 'no' : 'yes', ...ms != null && { ms }, ...first != null && { first_post_ms: first } }
+    const outcome = outcomeOf(d), start = field(d, 'start'), compactions = num(field(d, 'compactions'))
+    return { ...cost != null && { cost_usd: cost }, ...field(d, 'cost') && { cost: oneOf(field(d, 'cost'), [ESTIMATED]) }, report: /no report/.test(d) ? 'no' : 'yes', ...ms != null && { ms }, ...first != null && { first_post_ms: first }, ...outcome && { outcome }, ...start && { start: oneOf(start, SESSION_STARTS) }, ...compactions != null && { compactions } }
   },
   tool: d => ({ outcome: /\brefused\b/.test(d) ? 'refused' : /\bfailed\b/.test(d) ? 'failed' : 'ok' }),
   report: d => ({ outcome: oneOf(d.split(' ')[0], ['ok', 'needs', 'failed']) }),
   tripwire: d => {
     const ms = num(field(d, 'ms'))
-    const outcome = field(d, 'outcome')
-    return { action: oneOf(d.split(' ')[0], ['tick', 'wake', 'ping', 'match', 'catchup', 'hook', 'decision', 'skip']), ...outcome && { outcome: oneOf(outcome, ['same', 'changed', 'failed', 'refused']) }, ...ms != null && { ms } }
+    const outcome = field(d, 'outcome'), why = field(d, 'why')
+    return { action: oneOf(d.split(' ')[0], ['tick', 'wake', 'ping', 'match', 'catchup', 'hook', 'decision', 'skip']), ...outcome && { outcome: oneOf(outcome, ['same', 'changed', 'failed', 'refused']) }, ...ms != null && { ms }, ...why && { why: probeWhy(why) } }
+  },
+  card: (d): Attrs => {
+    const [state, answer] = d.split(' ')
+    return { state: oneOf(state, ['asked', 'answered']), ...state === 'answered' && { answer: oneOf(answer, ANSWERS) } }
   },
   limit: d => {
     const wait = num(field(d, 'wait_s')), held = num(field(d, 'held'))
@@ -80,7 +92,8 @@ export function planDetail(u: { subscription_type: string | null; rate_limits: {
 export const toTelemetry = (e: KageEvent): TelemetryRecord => ({ at: e.at, name: `kage.${e.kind}`, attrs: ATTRS[e.kind]?.(e.detail) ?? {} })
 
 const LOCAL_ONLY: KageEvent['kind'][] = ['post']
-export const telemetryRecords = (events: KageEvent[]) => events.filter(e => !LOCAL_ONLY.includes(e.kind)).map(toTelemetry)
+const askedCard = (e: KageEvent): KageEvent => e.kind === 'post' && e.detail.startsWith('card ') ? { ...e, kind: 'card', detail: 'asked' } : e
+export const telemetryRecords = (events: KageEvent[]) => events.map(askedCard).filter(e => !LOCAL_ONLY.includes(e.kind)).map(toTelemetry)
 
 export function crashFingerprint(err: unknown, root: string): string {
   const name = err instanceof Error ? err.name : typeof err

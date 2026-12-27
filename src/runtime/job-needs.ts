@@ -2,6 +2,7 @@ import { runTrust } from '../core/cron.ts'
 import { liveTools, needsChanges } from '../core/job-needs.ts'
 import { NAMED_JOBS as NAMED, ownerLines } from '../core/messages.ts'
 import type { Job } from './jobs.ts'
+import { retirable } from './dead-jobs.ts'
 import { log } from './log.ts'
 import type { Store } from './store.ts'
 
@@ -43,7 +44,8 @@ export function needsWatch(o: {
   const check = async (servers: Servers) => {
     const live = liveTools(servers)
     const jobs = needing().map(s => ({ id: s.id, place: o.placeOf(s.key), needs: s.needs!, missing: o.store.jobState(s.id).missing, notedAt: o.store.jobState(s.id).notedAt, toldNeverRuns: o.store.jobState(s.id).toldNeverRuns, runs: runTrust(s, { ownerThread: o.store.trust(s.key) === true, probesOn: o.probesOn() }) }))
-    const changes = needsChanges(jobs, live, Date.now(), o.shared?.())
+    const paused = (id: string) => o.store.schedules().some(s => s.id === id && retirable(o.store, s))
+    const changes = needsChanges(jobs, live, Date.now(), o.shared?.()).map(c => c.never && paused(c.id) ? { ...c, never: undefined, dm: undefined } : c)
     const dead = changes.flatMap(c => c.never ?? [])
     const listed = dead.length > 1 && await o.notify(ownerLines.jobsNeverRun(dead))
     for (const c of changes) {

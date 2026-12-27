@@ -75,3 +75,19 @@ test('a setting with a bad value comes back with its reason, and never reaches t
   assert.deepEqual(await r.json(), { refused: 'Hourly limit is a whole number from 1 to 5000' })
   assert.deepEqual(hub.asked, [])
 })
+
+test('Slack may take longer than a normal answer, both to make the app and to swap the code', async t => {
+  const slow = (answer: object) => new Promise<object>(done => setTimeout(() => done(answer), 5_600))
+  const { port, signIn } = await setup(t, q => slow(q.type === 'connect' ? { type: 'connect', url: 'https://slack.example.test/x' } : { type: 'oauth', connector: 'slack', state: 'on' }))
+  const cookie = await signIn()
+  const [made, back] = await Promise.all([post(port, 'connect', { connector: 'slack', token: 'xoxe.xoxp-1-fake' }, { cookie, origin: `http://127.0.0.1:${port}` }), call(port, 'GET', '/oauth/callback?state=s1&code=c1')])
+  assert.deepEqual([made.status, back.status], [200, 200])
+  assert.match(back.body, /Slack is connected/)
+})
+
+test('a Slack sign-in that still lacks a key never says it is connected', async t => {
+  const { port } = await setup(t, () => ({ type: 'oauth', connector: 'slack', state: 'unset' }))
+  const r = await call(port, 'GET', '/oauth/callback?state=s1&code=c1')
+  assert.match(r.body, /still missing/)
+  assert.doesNotMatch(r.body, /is connected/)
+})

@@ -1,3 +1,4 @@
+import { SLACK_RETURN } from './oauth.ts'
 import { BOT_SCOPES, USER_SCOPES } from './slack-scopes.ts'
 
 type ManifestFor = { name: string; transport: 'socket' } | { name: string; transport: 'http'; url: string; commands: string[] }
@@ -16,7 +17,7 @@ export function slackManifest(o: ManifestFor) {
       bot_user: { display_name: o.name, always_online: true },
       ...commands?.length && { slash_commands: commands },
     },
-    oauth_config: { scopes: { bot: BOT_SCOPES, user: USER_SCOPES } },
+    oauth_config: { redirect_urls: [SLACK_RETURN], scopes: { bot: BOT_SCOPES, user: USER_SCOPES } },
     settings: {
       event_subscriptions: { ...http && { request_url: http.url }, user_events: ['message.channels', 'message.groups', 'message.im', 'message.mpim'] },
       interactivity: { is_enabled: false },
