@@ -131,6 +131,15 @@ test('a call that starts just after a reload looked is not cut', async t => {
   assert.equal(stops, 0)
 })
 
+test('a reload does not stop an app that is marked closed but still answers', async t => {
+  let stops = 0
+  const app = await appOnOldCode(t, () => { stops++ })
+  writeFileSync(join(app.dir, 'app.closed'), '')
+  const r = await run(['reload'], app.env)
+  assert.equal(r.code, 0, r.out)
+  assert.equal(stops, 0)
+})
+
 test('a reload never opens an app that is closed', async t => {
   const app = await appOnOldCode(t, () => {})
   app.close()
