@@ -8,14 +8,14 @@ import { Body } from '../AppBody.tsx';
 import { ConnectorsView } from '../Connectors.tsx';
 import { DetailsBody, detailsTitle } from '../Details.tsx';
 import { Settings } from '../Settings.tsx';
-import type { Section } from '../settings-sections.ts';
+import { settingsPlace, type Section } from '../settings-sections.ts';
 import { chatEntries, chatRow, failingRunner, fullSettings, jobRow, kageletRow, newSettings, settingsState, sidebar, uncheckedRunner } from './fixtures.ts';
 import { useGallerySide } from './side.tsx';
 
 const none = () => undefined;
 
 export function SettingsPage({ kind }: { kind: 'full' | 'empty' | 'failed' }) {
-  const side = useGallerySide(), [section, setSection] = useState<Section>(new URLSearchParams(location.search).has('voice') ? 'voice' : 'you');
+  const side = useGallerySide(), [section, setSection] = useState<Section>(settingsPlace({ at: 'settings', section: new URLSearchParams(location.search).get('section') })?.section ?? 'you');
   const state = kind === 'full' ? settingsState(fullSettings) : kind === 'empty' ? settingsState(newSettings) : settingsState(newSettings, { loaded: true, loadFailed: true });
   return <Settings section={section} onSection={setSection} side={side} settings={state} runner={kind === 'full' ? failingRunner : uncheckedRunner} checking={false} onCheck={none} onWelcome={none} />;
 }

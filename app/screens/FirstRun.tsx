@@ -10,6 +10,7 @@ import type { ActResult } from '../hub-client/chat.ts';
 import { ReachSheets, ReachStepView, useReach } from './ReachStep.tsx';
 import type { SettingsState } from './useSettings.ts';
 import { ClaudeStep, NameStep, NotifyStep, TaskStep } from './FirstRunSteps.tsx';
+import { TrustStep } from './TrustFacts.tsx';
 import { useClaude, type Claude } from './useClaude.ts';
 import { useConnections } from './useConnections.ts';
 import styles from './FirstRun.module.css';
@@ -142,6 +143,7 @@ export function FirstRun({ settings, ownToken = false, preview, review, onDone }
   const view = (at: StepName) => {
     switch (at) {
       case 'name': return <NameStep name={name} busy={saving.busy} why={saving.why} wait={saving.wait} onName={setName} onNext={() => void saveName()} />;
+      case 'trust': return <TrustStep name={name} onNext={next} />;
       case 'claude': return <ClaudeStep name={name} state={claude.state} onSignIn={claude.signIn} onCheck={claude.check} onCancel={claude.cancel} onNext={next} />;
       case 'reach': return <ReachStepView name={name} rows={reach.rows} states={links.conns} why={links.why} last={plan.at(-1) === 'reach'} onAct={reach.act} onNext={() => (plan.at(-1) === 'reach' ? onDone() : next())} />;
       case 'notify': return <NotifyStep name={name} preview={preview} busy={saving.busy} why={saving.why} wait={saving.wait} onNext={allowed => void saveNotify(allowed)} />;
