@@ -10,14 +10,14 @@ const sent = (id: number, minutesAgo: number, over: Partial<Delivered> = {}): De
 function setup(list: Delivered[], lastLook: number | undefined = NOW - 10 * MIN) {
   const store = openStore(':memory:'), ran: string[] = [], read: string[] = [], asked: number[] = []
   if (lastLook !== undefined) store.save('github-heard-until', lastLook)
-  const state = { down: false }
+  const state = { down: false, back: false }
   const missed = missedEvents({
     saved: store, inbox: { take: (s, c, p) => store.take(s, c, p, NOW), handled: s => store.handled(s), failed: () => {}, has: s => store.has(s) }, now: () => NOW,
     deliveries: {
       since: async t => { asked.push(t); return list.filter(d => Date.parse(d.delivered_at) >= t) },
       payload: async id => { if (state.down) throw new Error('fetch failed'); read.push(id); return { id } },
     },
-    run: async (type, body, source) => { ran.push(`${type} ${body} ${source}`); return true },
+    run: async (type, body, source) => { if (state.back) { store.untake(source); throw new Error('not now') } ran.push(`${type} ${body} ${source}`); return true },
   })
   return { store, ran, read, asked, state, missed }
 }
@@ -64,6 +64,15 @@ test('an event GitHub no longer has is skipped, and one it cannot give now is tr
   await missed.look()
   assert.deepEqual([ran, t.store.load('github-heard-until')], [['github:g3', 'github:g2'], NOW])
   assert.equal(relists, 1)
+})
+test('an event given back while it ran is looked for again from the same time', async () => {
+  const t = setup([sent(1, 3)])
+  t.state.back = true
+  await t.missed.look()
+  assert.equal(t.store.load('github-heard-until'), NOW - 10 * MIN)
+  t.state.back = false
+  await t.missed.look()
+  assert.deepEqual([t.ran.length, t.store.load('github-heard-until')], [1, NOW])
 })
 test('one event that fails to run does not hold back the ones after it', async () => {
   const t = setup([sent(2, 1), sent(1, 2)])
