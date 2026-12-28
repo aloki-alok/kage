@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { instructions } from '../instructions.ts'
-import { offered } from '../../runtime/tools/offered.ts'
+import { offered } from '../tool-table.ts'
 
 const MEM = { own: '/m/own', owner: '/m/owner' }
 

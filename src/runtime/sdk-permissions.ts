@@ -1,7 +1,7 @@
 import { filesFolderName, ownFolders } from '../core/conversations.ts'
 import type { Own } from './path-guards.ts'
 import type { CanUseTool, HookCallback } from '@anthropic-ai/claude-agent-sdk'
-import { SLACK_READS } from './slack-read-tools.ts'
+import { runsWithoutCard } from '../core/tool-table.ts'
 import { log } from './log.ts'
 import { lowestSender, teammateOf, type Sender } from '../core/gate.ts'
 import { DREAM_KEY } from '../core/dream.ts'
@@ -17,8 +17,6 @@ import { actingInput } from './deferred-approvals.ts'
 import { SILENT_NOTE } from '../core/person-waits.ts'
 import type { Task } from '../core/task.ts'
 import type { Hub, Session, SdkOptions } from './sdk-sessions.ts'
-
-const ALLOWED = ['reply', 'mark_handled', 'edit_message', 'delete_message', 'send_file', 'make_canvas', 'edit_canvas', 'message_people', 'post_as_owner', 'follow_thread', 'take_over_chat', 'schedule', 'unschedule', 'schedules', 'set_model', 'kagelets', 'review_kagelet_memory', 'browser_tabs', 'browser_read', 'browser_take_screenshot', 'browser_snapshot', 'browser_click', 'browser_type', 'browser_press_key', 'browser_navigate', 'computer_look', 'computer_act', 'computer_record', 'set_setting', 'meeting_join', 'flag_knowledge', 'last_roundup', 'dream_lessons', 'report_issue', 'db_read', 'phone'].map(t => `mcp__kage__${t}`)
 
 export const senderNow = (o: Pick<SdkOptions, 'trustedNow'>, s: { sender?: Sender; turn: { task: Task }[] }): Sender | undefined =>
   s.sender !== 'trusted' ? s.sender : s.turn.some(x => x.task.trusted) && s.turn.every(x => !x.task.trusted || (o.trustedNow?.(x.task.trusted) ?? true)) ? 'trusted' : 'teammate'
@@ -51,7 +49,7 @@ export function canUse({ o }: Hub, key: string, s: Session): CanUseTool {
     return o.grantOf?.(key)
       ? Promise.resolve(outsideGrant(o, key, o.grantOf(key)!, name, input) ? { behavior: 'deny' as const, message: 'A kagelet approves nothing. Put what you needed and why in the needs of your report: your manager decides.' }
         : { behavior: 'allow' as const, updatedInput: input })
-      : (ALLOWED.includes(name) && !eventNeedsCard(name, input, senderNow(o, s))) || SLACK_READS.includes(name) || (name === 'mcp__kage__manage_kagelet' && (input.action === 'save' || input.action === 'revoke')) ? Promise.resolve({ behavior: 'allow' as const, updatedInput: input })
+      : runsWithoutCard(name, input) && !eventNeedsCard(name, input, senderNow(o, s)) ? Promise.resolve({ behavior: 'allow' as const, updatedInput: input })
       : neverAsks(s) ? Promise.resolve({ behavior: 'deny' as const, message: 'This task may only answer: no card goes to the owner.' }) : o.deferred?.take(key, name, input, Date.now()) ? allowDeferred(s, name, input)
       : o.deferred && s.turn.length ? defer({ o }, key, s, name, saysWhat(name, input, x), input)
       : ask({ o }, key, s, name, saysWhat(name, input, x), input, x.signal)

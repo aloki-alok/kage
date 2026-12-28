@@ -25,7 +25,7 @@ import type { EventKind } from '../core/events.ts'
 import { slackPlain } from '../core/outbound.ts'
 import { changeRefusal } from './tools/slack-people.ts'
 import { slackTools } from './tools/slack-tools.ts'
-import { offered } from './tools/offered.ts'
+import { offered, type ToolName } from '../core/tool-table.ts'
 import { scheduleTools } from './tools/schedule-tools.ts'
 import { kageletTools } from './tools/kagelet-tools.ts'
 import { dbReadTools } from './tools/db-read-tools.ts'
@@ -52,7 +52,7 @@ import { followTools } from './tools/follow-tools.ts'
 import type { TrustLine, TrustMode } from '../core/trust.ts'
 
 export type Result = { text: string; isError?: true }
-export type KageTool = { name: string; description: string; shape: z.ZodRawShape; run: (args: Record<string, unknown>) => Promise<Result> }
+export type KageTool = { name: ToolName; description: string; shape: z.ZodRawShape; run: (args: Record<string, unknown>) => Promise<Result> }
 export type SentForPeople = { foot: Signer; onlyOnOwnerAsk: boolean }
 export type ToolContext = {
   o: SessionOptions; Title: string; bot: WebClient; user: WebClient; s: z.ZodString

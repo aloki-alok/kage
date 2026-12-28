@@ -211,6 +211,7 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | `sessions.ts` | The dispatcher: one session per key, the slot limit, idle close, eviction, holds for `kage thread attach`. |
 | `secret-shapes.ts` | The one list of what a key, token or password looks like. `outbound.ts` refuses it in a post, `chat.ts` masks it in the app's chat reader, and `issue-report.ts` masks it in a report. |
 | `outbound.ts` | What may go out: no crowd pings, no secrets in a thread, Slack-sized parts, code blocks narrow enough for the thread panel, and a guard's SEND or HOLD on a message leaving as the owner. |
+| `tool-table.ts` | One row per Kage tool, with every rule that depends on its name: runs without a card, needs Slack, owner only, counts as a post, loads first, open to a kagelet, a caller, an agent or a guest. A new tool needs a row here, or it does not compile. |
 | `guards.ts` | Hook rules that need only the tool name and the sender: private sources, voice calls, agents' tasks (read and answer only), Slack posts only through Kage's tools. Where the two memory folders are. |
 | `ask-report.ts` | `kage trust asks`: the asks that reached the owner in 14 days, by teammate and kind, and how many came after a yes to the same thing. |
 | `owner-words.ts` | The owner's own words in a session transcript (`ownerText`): their tasks and the thread lines Kage marked as theirs, never a teammate's, and the check that a quote is one of them. |
@@ -435,7 +436,6 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | `self-update.ts` | The fast-forward behind `kage update` that the hub runs for an owner thread: fetch origin, refuse local changes or commits, merge `--ff-only` origin's `main` or the `stable` tag, and answer with what moved. The caller names no ref. `src/cli/update.ts` asks for it from a session. |
 | `protocol.ts` | The messages on that socket. |
 | `slack-read-tools.ts` | The two Slack read tools the owner's own task gets (`slack_search`, `slack_read`): a Slack task, or an owner-verified voice call, where they load up front so a live call skips tool discovery. |
-| `src/runtime/tools/offered.ts` | Which tools a session gets when there is no Slack: the ones that only work in Slack are left out. |
 | `followed-place.ts` | A place Kage carries on for the owner, as one session sees it: which turn is there, the tools closed there, and the guarded post from the owner's account. |
 | `claude-once.ts` | One isolated `claude -p` answer for the guards and stand-ins (WhatsApp, Slack AFK): no MCP, no settings, nothing saved, run in an empty folder. |
 | `claude-bin.ts` | The one place that finds Claude Code: a `claude` on the PATH, else the program that ships inside the Agent SDK packages. |

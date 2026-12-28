@@ -1627,7 +1627,7 @@ describe("a session's Kage tools", () => {
   test('a kagelet\'s dream session has propose_memory for its own kagelet and nothing of the manager\'s; the manager reviews and never proposes', async () => {
     const dream = setup({ dreaming: 'status' })
     dream.t.onTask(dream.task({ fromOwner: false }))
-    const names = dream.t.tools.map(x => x.name)
+    const names: string[] = dream.t.tools.map(x => x.name)
     assert.ok(names.includes('propose_memory'))
     for (const n of ['kagelets', 'manage_kagelet', 'review_kagelet_memory', 'report', 'post_as_kage', 'post_as_owner']) assert.equal(names.includes(n), false, n)
     assert.equal(names.some(n => n.startsWith('browser_')), false)

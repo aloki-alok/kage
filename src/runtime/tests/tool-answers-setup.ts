@@ -156,3 +156,13 @@ export async function toolAnswers(labels: string[]): Promise<Record<string, Answ
   s.stop()
   return all
 }
+
+export async function offeredTools(): Promise<string[]> {
+  const names = new Set<string>()
+  for (const r of Object.values(RUNS)) {
+    const s = await open(r)
+    for (const t of s.server.tools!) names.add(t.name)
+    s.stop()
+  }
+  return [...names].sort()
+}
