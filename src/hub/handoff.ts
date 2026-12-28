@@ -53,6 +53,7 @@ export function hubInbox(store: Pick<Store, 'take' | 'has'>, handled: (source: s
 }
 
 type Restart = {
+  started: number
   store: Pick<Store, 'unhandled' | 'handled' | 'raw' | 'release' | 'schedules' | 'removeSchedule'>
   turns: Pick<ReturnType<typeof openTurns>, 'left' | 'take' | 'text' | 'first'>
   limits: Pick<ReturnType<typeof limitPause>, 'holds' | 'owed'>
@@ -79,9 +80,9 @@ function replay(o: Restart, row: LeftTurn): boolean {
 }
 
 export function recover(o: Restart) {
-  const rows = o.turns.left()
-  const keep = [...rows.map(r => r.id), ...o.limits.owed()]
-  replayMissed(o.store, o.replayOf, o.now, { keep, first: o.turns.first, failed: o.lost.failed })
+  const left = o.turns.left(), rows = left.filter(r => r.at < o.started)
+  const keep = [...left.map(r => r.id), ...o.limits.owed()]
+  replayMissed(o.store, o.replayOf, o.now, { keep, before: o.started, first: o.turns.first, failed: o.lost.failed })
   o.ends.restarted(rows, o.now, {
     known: o.known, send: o.send, note: o.note, held: t => o.limits.holds(t) || o.retries.holds(t),
     handed: t => { o.store.removeSchedule(t.job!) },

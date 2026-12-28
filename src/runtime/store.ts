@@ -254,11 +254,11 @@ function inboxOf(db: DatabaseSync) {
   held: (): Held[] => (db.prepare('select source, connector, payload, at, held_until as until from inbox where payload is not null and held_until is not null order by at').all() as Held[]).map(r => ({ source: r.source, connector: r.connector, payload: r.payload, at: Number(r.at), until: Number(r.until) })),
   release(source: string, now?: number) { db.prepare('update inbox set held_until = null, delivered = 0, at = coalesce(?, at) where source = ?').run(now ?? null, source) },
   raw: (source: string) => db.prepare('select connector, payload, at from inbox where source = ? and payload is not null').get(source) as Omit<Held, 'source' | 'until'> | undefined,
-  unhandled(since: number, keep: string[] = [], old?: (source: string) => void): Omit<Held, 'until'>[] {
-    const kept = JSON.stringify(keep), open = 'payload is not null and held_until is null and source not in (select value from json_each(?))'
-    if (old) for (const r of db.prepare(`select source from inbox where ${open} and delivered = 0 and at < ? order by at`).all(kept, since) as { source: string }[]) old(r.source)
-    db.prepare(`update inbox set payload = null where ${open} and (at < ? or delivered = 1)`).run(kept, since)
-    return (db.prepare(`select source, connector, payload, at from inbox where ${open} order by at`).all(kept) as Held[]).map(r => ({ source: r.source, connector: r.connector, payload: r.payload, at: Number(r.at) }))
+  unhandled(since: number, keep: string[] = [], old?: (source: string) => void, before = Number.MAX_SAFE_INTEGER): Omit<Held, 'until'>[] {
+    const kept = JSON.stringify(keep), open = 'payload is not null and held_until is null and at < ? and source not in (select value from json_each(?))'
+    if (old) for (const r of db.prepare(`select source from inbox where ${open} and delivered = 0 and at < ? order by at`).all(before, kept, since) as { source: string }[]) old(r.source)
+    db.prepare(`update inbox set payload = null where ${open} and (at < ? or delivered = 1)`).run(before, kept, since)
+    return (db.prepare(`select source, connector, payload, at from inbox where ${open} order by at`).all(before, kept) as Held[]).map(r => ({ source: r.source, connector: r.connector, payload: r.payload, at: Number(r.at) }))
   },
   prune(before: number) {
     db.prepare('delete from inbox where payload is null and at < ?').run(before)

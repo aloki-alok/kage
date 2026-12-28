@@ -143,7 +143,7 @@ const health = connectorHealth(Date.now())
 tapLog(a => health.see(a, Date.now()))
 const DIR = dirname(ENV_FILE), HUB = hubFiles(DIR)
 const CODE = dirname(dirname(dirname(fileURLToPath(import.meta.url))))
-await claimHub(DIR, HUB.sock)
+const STARTED = await claimHub(DIR, HUB.sock)
 const CLAUDE = process.env.KAGE_CLAUDE || (log('KAGE_CLAUDE is not set: start Kage with kage start'), process.exit(1))
 if (process.platform === 'darwin') spawn('caffeinate', ['-i', '-w', String(process.pid)], { stdio: 'ignore' }).on('error', () => {}).unref()
 const MAX = harness.maxSessions || 4
@@ -176,7 +176,7 @@ const deliver = (c: Conversation, task: Task, place: string, lane: Lane = 'main'
   return r
 }
 function stopThread(key: string, cut: boolean): string {
-  const now = Date.now()
+  const now = Date.now(), held = limits.drop(key)
   const end = (k: string) => {
     kag.incidents.stopped(k, runs.of(k)?.trace); const r = d.endThread(k, cut)
     if ('ok' in r) runs.end(k, 'cut: stopped')
@@ -186,11 +186,11 @@ function stopThread(key: string, cut: boolean): string {
     return { r: retrying.length && !('ok' in r) ? { ok: true as const, dropped: [] } : r, dropped: dropped.length }
   }
   const lanes = d.lanesOf(key).map(end).filter(l => 'ok' in l.r)
-  const { r, dropped } = end(key)
-  const let_go = dropped + lanes.reduce((n, l) => n + l.dropped, 0)
+  const { r, dropped } = end(key); ends.cut(held, 'stopped')
+  const let_go = dropped + held.length + lanes.reduce((n, l) => n + l.dropped, 0)
   const laneEnding = lanes.some(l => 'ok' in l.r && l.r.ending)
   const main = 'ok' in r ? { ...r, ...(laneEnding && { ending: true as const }), dropped: let_go }
-    : lanes.length ? { ok: true as const, ...(laneEnding && { ending: true as const }), dropped: let_go } : r
+    : lanes.length || held.length ? { ok: true as const, ...(laneEnding && { ending: true as const }), dropped: let_go } : r
   return stopLine(main, schedules.list(key).map(s => s.prompt.slice(0, 60)), lanes.length)
 }
 const PROJECT = claudeProject(process.cwd()), topics = topicReader(PROJECT), previews = previewReader(PROJECT), faileds = failedReader(PROJECT)
@@ -308,7 +308,7 @@ const progress = progressLines({ on: calm.on, now: Date.now, edit: (channel, ts,
   budgetOf: kag.budgetOf,
   modelOf: key => modelFor(key, config.harness?.jobModel, k => k.includes('#side-kdream-') ? DEFAULT_MODEL : k.startsWith('voice:') && config.connectors?.voice?.model ? config.connectors.voice.model : kag.modelOf(k), id => store.schedules().find(s => s.id === id)?.model),
   onBlocked: blocked, onDropped: dropped,
-  onTurn: (key, tasks, limit, done) => limits.turn(key, tasks, limit, Date.now(), done), onEnded: (tasks, unsaid, unreplied, dropped) => { turns.closed(tasks); ends.ended(tasks, unsaid, unreplied, dropped); retries.settled(tasks) }, onLost: (key, tasks) => { retries.add(key, tasks, Date.now()); turns.closed(tasks) }, onExit: key => (runs.end(key, 'cut: the process ended'), void progress.ended(key)), onRerun: (key, tasks) => handoff.handBack(key, tasks.map(t => asCounted(t, noteOf('exit', t), 'exit'))).forEach(failed), onCut: (tasks, why, cause) => { turns.closed(tasks); retries.settled(tasks); ends.cut(tasks, why, cause) },
+  onTurn: (key, tasks, limit, done) => limits.turn(key, tasks, limit, Date.now(), done), onEnded: (tasks, unsaid, unreplied, dropped) => { turns.closed(tasks); ends.ended(tasks, unsaid, unreplied, dropped); retries.settled(tasks) }, onLost: (key, tasks) => { retries.add(key, tasks, Date.now()); turns.closed(tasks) }, onExit: key => (runs.end(key, 'cut: the process ended'), void progress.ended(key)), onRerun: (key, cut, unread) => handoff.handBack(key, [...cut.map(t => asCounted(t, noteOf('exit', t), 'exit')), ...unread]).forEach(failed), onCut: (tasks, why, cause) => { turns.closed(tasks); retries.settled(tasks); ends.cut(tasks, why, cause) },
   grantOf: kag.grantOf, ownFactsOnly: kag.ownFactsOnly, handedOnly: kag.handedOnly, ownFactSessions: ownFacts, allowOf: kag.allowOf, reviewHeld: kag.reviewHeld,
   onTool: (key, tool, refused) => (progress.tool(key, tool), runs.emit(key, refused ? 'refusal' : 'tool', refused ? `${tool}: ${refused}` : tool)),
 }) : undefined
@@ -433,5 +433,5 @@ try { for (const f of sweepKeptCopies(ENV_FILE)) log(`deleted ${f}, 7 days after
 startupNotes({ dir: DIR, code: CODE, version: VERSION, envFile: ENV_FILE, store, say: owner.say, tokens: off ? {} : { user: secrets.slack?.user, bot: secrets.slack?.bot } })
 store.prune(Date.now() - INBOX_KEPT_MS)
 kag.routes.replay(Date.now()); kag.needs.replay(Date.now())
-recover({ store, turns, limits, retries, ends, lost, replayOf, send: toSession, now: Date.now(), known: key => !!d.resumable(key) && tmux.hasTranscript(d.idOf(key)!), note: (_, t, since) => listed(postedSince(ledgers.text('posted'), t, since)) })
+recover({ started: STARTED, store, turns, limits, retries, ends, lost, replayOf, send: toSession, now: Date.now(), known: key => !!d.resumable(key) && tmux.hasTranscript(d.idOf(key)!), note: (_, t, since) => listed(postedSince(ledgers.text('posted'), t, since)) })
 log(off ? `listening as ${slack.botUser} (@${NAME}) in the app, with no Slack; up to ${MAX} sessions` : `listening as ${slack.botUser} (@${NAME}) over ${slackHttp ? 'HTTP' : 'Socket Mode'} for ${slack.ownerName} ${slack.ids.owner}; up to ${MAX} sessions; teammates ${TEAMMATES.join(',') || 'none'}`)

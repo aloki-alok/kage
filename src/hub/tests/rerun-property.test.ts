@@ -128,7 +128,7 @@ function world(shared: Omit<State, 'runs'>) {
     },
     async boot() {
       limits.restore()
-      recover({ store, turns, limits, retries, ends, lost, replayOf: () => replay, send: handoff.toSession, known: () => true, now: Date.now(), note: () => '' })
+      recover({ started: Infinity, store, turns, limits, retries, ends, lost, replayOf: () => replay, send: handoff.toSession, known: () => true, now: Date.now(), note: () => '' })
       await settle()
     },
   }

@@ -253,14 +253,18 @@ function stopEnded(o: Hub['o'], live: Live, by: string) {
   tellCut(o, ran.filter(x => !theirs.includes(x)), 'failed')
 }
 
-function cutRead(o: Hub['o'], key: string, s: Session, t: Turn, unread: Set<unknown>) {
-  const read = s.turn.filter(x => !unread.has(x.uuid) && (x.uuid === t.started || x.read || (!x.mid && !x.waits)))
+function cutRead(o: Hub['o'], key: string, s: Session, t: Turn, queued: SDKUserMessage[]): SDKUserMessage[] {
+  const gone = s.turn.filter(x => !queued.some(q => q.uuid === x.uuid))
+  const read = gone.filter(x => x.uuid === t.started || x.read || x.begun || (!x.mid && !x.waits))
   s.turn = s.turn.filter(x => !read.includes(x))
   const tasks = read.map(x => x.task)
   if (tasks.length) o.onExit?.(key)
   const again = o.onRerun && !t.cause && !s.blocked ? tasks.filter(mayRerun) : []
-  if (again.length) o.onRerun!(key, again)
+  const behind = again.length ? gone.filter(x => !read.includes(x)) : []
+  s.turn = s.turn.filter(x => !behind.includes(x))
+  if (again.length) o.onRerun!(key, again, behind.map(x => x.task))
   tellCut(o, tasks.filter(x => !again.includes(x)), 'failed', t.cause)
+  return [...gone.filter(x => s.turn.includes(x)).map(x => x.said), ...queued]
 }
 
 function giveUp(o: Hub['o'], key: string, s: Session) {
@@ -288,7 +292,7 @@ function afterEnd({ o }: Hub, live: Live, t: Turn) {
   if (lost.length) { s.turn = s.turn.filter(x => !lost.includes(x)); o.onTurn?.(key, lost.map(x => x.task)) }
   o.hub().disconnect(key, live.send)
   const gone = new Set(lost.map(x => channelTag(x.task)))
-  const unread = [...live.inbox.drain(), ...s.carry.splice(0)].filter(u => !gone.has(u.message.content as string))
-  cutRead(o, key, s, t, new Set(unread.map(u => u.uuid)))
+  const queued = [...live.inbox.drain(), ...s.carry.splice(0)].filter(u => !gone.has(u.message.content as string))
+  const unread = cutRead(o, key, s, t, queued)
   setTimeout(() => { if (s.stopped) return; live.reopen(unread); for (const m of s.held.splice(0)) s.run!.send(m); if (s.turn.every(x => senderOf(x.task) === 'owner')) for (const a of s.again.splice(0)) s.run!.send(ownerAgain(a)) }, s.ownerTools && !live.full ? 0 : o.restartMs ?? 3000)
 }
