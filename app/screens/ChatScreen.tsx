@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Shell, type SideParts } from '../design/Shell.tsx';
 import { accentOf, chatIcon } from './chat-look.ts';
 import { Icon } from '../design/Icon.tsx';
@@ -89,6 +89,9 @@ function workingOf(row: SideRow, entries: readonly ChatEntry[]) {
   return row.mark === 'needs' && entries.some(e => e.kind === 'step' && !resultIds.has(e.id));
 }
 
+const useItems = (entries: readonly ChatEntry[] | undefined, working: boolean, notes: Note[] | undefined) =>
+  useMemo(() => chatItems(entries ?? [], working, notes), [entries, working, notes]);
+
 function troubleOf(problem: ChatState['problem'], sendProblem: string | undefined, runnerFix: string | undefined, hubOffline: string | undefined, name: string): [string | undefined, string | undefined] {
   const offline = hubOffline ?? (problem && problem.kind !== 'failed' ? PROBLEMS[problem.kind] : undefined);
   const failedWhy = problem?.kind === 'failed' ? problem.why : undefined;
@@ -132,7 +135,7 @@ export function ChatScreen({ list, side, manage, row, sidebar, asks, cards, note
   const state = useChatLog(key, side.phone !== undefined);
   const entries = state.log?.entries ?? [];
   const working = workingOf(row, entries);
-  const items = chatItems(entries, working, key === MAIN_CHAT ? notes : []);
+  const items = useItems(state.log?.entries, working, key === MAIN_CHAT ? notes : undefined);
   const found = useJump(key, state, items);
   const mine = entries.flatMap(e => (e.kind === 'asked' ? [{ at: e.at, text: e.text }] : []));
   const { draft, write, sending, problem: sendProblem, out, tell, attach } = useTell(key, mine, placeIn(entries, mine), state.log?.session, onOpen);
