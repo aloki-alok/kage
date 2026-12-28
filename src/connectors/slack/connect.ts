@@ -31,6 +31,7 @@ import { seenUpTo, type SessionNow, type ThreadMark } from '../../core/thread-de
 import { slackDirectory, type Directory } from './directory.ts'
 import { agentOf, taskText } from './task-text.ts'
 import { FAILED, PICKED_UP, turnMarks } from './marks.ts'
+import { stageClock } from './stages.ts'
 
 export type Hub = {
   deliver(c: Conversation, task: Task, place: string, lane?: Lane, by?: string): Delivery
@@ -142,8 +143,9 @@ function slackIntake(k: Slack, failed: (task: Task) => Promise<boolean>) {
   transport.on('app_mention', async ({ ack }: { ack: () => Promise<void> }) => { await ack() })
   async function hear(m: SlackMessage, source: string) {
     const key = m.channel ? sessionKey(slackConversation(k.follow?.placed(m) ?? m, ids.botDm)) : ''
+    const heardAt = performance.now()
     let threw = false
-    const next = (queue.get(key) ?? Promise.resolve()).then(() => onMessage(k, m, failed)).catch(e => { log('message handling failed', e); threw = true })
+    const next = (queue.get(key) ?? Promise.resolve()).then(() => onMessage(k, m, failed, heardAt)).catch(e => { log('message handling failed', e); threw = true })
     queue.set(key, next)
     await next
     if (queue.get(key) === next) queue.delete(key)
@@ -169,7 +171,7 @@ function cardOf({ o, ids }: Slack, m: SlackMessage): string | undefined {
 const postHeard = (k: Slack, m: SlackMessage, said: string) =>
   void heardLine(said, k.o.heard ?? writeHeard(emptyRoom(k.o.dir))).then(text => k.bot.chat.postMessage({ channel: m.channel, thread_ts: m.thread_ts ?? m.ts, text })).then(() => k.o.hub.sent?.('heard', m.channel)).catch(e => log('could not post the heard line', e?.data?.error ?? e))
 
-async function onMessage(k: Slack, m: SlackMessage, failed: (task: Task) => Promise<boolean>) {
+async function onMessage(k: Slack, m: SlackMessage, failed: (task: Task) => Promise<boolean>, heardAt: number) {
   const { o, ids } = k
   if (isChannelPost(k, m)) try { o.hub.channelPost?.(postOf(k, m)) } catch (e) { log('channel post hook failed', e) }
   const t = classify(m, ids, cardOf(k, m), m.thread_ts ? o.hub.kageletsIn?.(m.channel, m.thread_ts) ?? [] : [])
@@ -188,7 +190,7 @@ async function onMessage(k: Slack, m: SlackMessage, failed: (task: Task) => Prom
   if (await agentSkipped(k, m, t, thread)) return
   const { pickedUp, answered } = await triaged(k, m, t, thread)
   if (answered) return
-  const task = await deliverTask(k, m, t, pickedUp)
+  const task = await deliverTask(k, m, t, pickedUp, heardAt)
   if (task) failed(task)
 }
 
@@ -279,8 +281,9 @@ async function awayHandOff(k: Slack, m: SlackMessage, brief: string): Promise<bo
   }
 }
 
-async function deliverTask(k: Slack, m: SlackMessage, t: TaskTrigger, pickedUp?: Promise<boolean>): Promise<Task | undefined> {
+async function deliverTask(k: Slack, m: SlackMessage, t: TaskTrigger, pickedUp?: Promise<boolean>, heardAt?: number): Promise<Task | undefined> {
   const { o, ids, dir } = k
+  const stages = stageClock(heardAt)
   const agent = agentOf(ids, m, t.agent)
   if (!pickedUp) k.react(m.channel, m.ts, PICKED_UP)
   const askedKey = m.channel === ids.botDm && m.thread_ts && m.thread_ts !== m.ts
@@ -296,11 +299,13 @@ async function deliverTask(k: Slack, m: SlackMessage, t: TaskTrigger, pickedUp?:
     m.channel === ids.botDm && !m.thread_ts ? Promise.resolve({ text: '', files: [] as SlackFile[] }) : dir.contextOf(m, false, since),
     k.user.chat.getPermalink({ channel: m.channel, message_ts: m.ts }).then(r => r.permalink ?? '').catch(() => ''),
   ])
+  stages.done('place and context')
   const meta = asked
     ? { channel: asked.chat, thread_ts: asked.thread!, place, permalink: link }
     : { channel: m.channel, thread_ts: m.thread_ts ?? m.ts, place, permalink: link }
   const saved = await saveFiles([...((m as { files?: SlackFile[] }).files ?? []), ...ctx.files],
     { folder: `${o.dir}/files/${filesFolderName(meta.channel, meta.thread_ts)}`, token: o.userToken })
+  stages.done('files')
   const person = agent ? agent.person : m.user !== ids.owner ? m.user : undefined
   const trusted = !!person && (ids.trusted ?? []).includes(person)
   const content = await taskText({ ids, dir, ownerName: k.ownerName, askOtherAgents: k.o.askOtherAgents }, m, t.text, { agent, person, trusted, asked: !!asked, saved, context: ctx.text, since })
@@ -316,9 +321,12 @@ async function deliverTask(k: Slack, m: SlackMessage, t: TaskTrigger, pickedUp?:
     ...(spoken && { asOwner: spoken }),
     ...(m.user === ids.owner && !agent && { said: slackSaid(m.text ?? '', { id: ids.bot, name: ids.name }) }),
   })
+  stages.done('text')
   const r = asked
     ? o.hub.deliver(asked, task, place)
     : o.hub.deliver(conv, task, t.side ? `${place} (side)` : place, t.side ? `side-${m.ts}` : 'main', m.user)
+  stages.done('handoff')
+  log(stages.line())
   if (r === 'queued' || r === 'held') k.marks.queued(m.channel, m.ts)
   else if (r === 'sent' && k.replaying.has(m.ts)) k.marks.started(m.channel, m.ts)
   else if (k.replaying.has(m.ts)) k.marks.expect(m.channel, m.ts)

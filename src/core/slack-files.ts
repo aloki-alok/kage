@@ -1,5 +1,5 @@
 
-export type SlackFile = { id?: string; name?: string; filetype?: string; mimetype?: string; size?: number; url_private?: string; url_private_download?: string }
+export type SlackFile = { id?: string; name?: string; filetype?: string; mimetype?: string; size?: number; url_private?: string; url_private_download?: string; updated?: number; edit_timestamp?: number }
 export type Saved = { path: string; name: string; type: string; size: number }
 
 export const MAX_FILE_BYTES = 25 * 1024 * 1024
