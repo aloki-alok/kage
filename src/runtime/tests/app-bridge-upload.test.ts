@@ -60,9 +60,12 @@ test('an upload that stops moving is dropped, and nothing is saved', { timeout: 
 
 test('an upload that drips past the whole upload limit is dropped', { timeout: 8_000 }, async t => {
   const { port, headers } = await signedIn(t)
+  let limitPassed = false
+  setTimeout(() => { limitPassed = true }, limits.uploadMs).unref()
   const r = await trickle(port, { path: UPLOAD, headers, bytes: 1_000, everyMs: 100 })
   assert.equal(r.status, 408, r.body)
-  assert.ok(r.afterMs >= limits.uploadMs && r.afterMs < limits.uploadMs + 1_000, `took ${r.afterMs}ms`)
+  assert.ok(limitPassed, `cut before the upload limit, after ${r.afterMs}ms`)
+  assert.ok(r.afterMs < limits.uploadMs + 1_000, `took ${r.afterMs}ms`)
 })
 
 test('a slow action is still cut at the short limit, and the hub is never asked', { timeout: 8_000 }, async t => {
