@@ -522,18 +522,30 @@ test("the owner's shell may search and read the memory folder the way sessions w
   for (const command of [
     `grep -rliE "ringcentral|9106" ${M}`, String.raw`grep -rn -i "visitor_id\|signup_ip" /home/o/notes ${M} --include=*.md 2>/dev/null | head -40`,
     `grep -rhoE 'Kevin.{0,40}U0[A-Z0-9]{7,}$' ${M} | sort | uniq -c`, `grep -il "a;b" ${M}/*.md; sed -n '1,20p' ${M}/a.md`, `ls ${M} && cat "/home/o/.config/kage/memory/a.md" | cut -c1-400`,
-    `ls ${M}\ncat ${M}/a.md`, `cat ${M}/a.md; echo "---"; ls ${M} | grep -iE "x|y"`,
+    `ls ${M}\ncat ${M}/a.md`, `find ${M} -name ".*"`, `ls ${M} ${M}/.dream*`, `grep -rn -- '-delete' ${M}`, `grep -c "" ${M}/*.md; ls ${M}`, `cat ${M}/a.md; echo "---"; ls ${M} | grep -iE "x|y"`,
   ]) assert.equal(configRefusal('Bash', { command }, 'owner', ENV, HOME), undefined, command)
 })
 
-test('a search of the memory folder opens no way out of it', () => {
-  const ENV = '/home/o/.config/kage/env', HOME = '/home/o', M = '~/.config/kage/memory'
+test('a line that names the memory folder and does more than read is refused, and told what to use', () => {
+  const M = '~/.config/kage/memory'
   for (const command of [
-    `ls ${M} && cat ../env`, `ls ${M} && cat .?/env`, `ls ${M} && cat ."."/env`, `ls ${M} && cat .'.'/e*`, `ls ${M} && cat .\\./env`, `ls ${M} && cat {.,}./env`, `ls ${M} && cat ~-/env`, `ls ${M} && cd - && cat env`,
-    `ls ${M} && cat "$OLDPWD/env"`, `ls ${M} && cat $(echo x)`, `ls ${M} && cat "\`echo x\`"`, `ls ${M} && python3 -c "print(1)"`, `ls ${M} && ls | xargs cat`, `ls ${M} && sh -c "ls"`, `ls ${M} && ls & cat x`,
-    `ls ${M} && find . -exec cat x +`, `ls ${M} && find . "-delete"`, `ls ${M} && find . -fls x`, `ls ${M} && rg "--pre" sh x`, `ls ${M} && sed -n 'r x' a.md`, `ls ${M} && sed -i 's/a/b/' a.md`, `ls ${M} && cat a.md > b.md`, `ls ${M} && cat <(ls)`,
-    `ls ${M} && cat "a.md`, `cd ${M} && cat env`, `ls ${M}/.?/env`, `ls ${M} && cd .. && ls`, `X=1 ls ${M}`, `grep "a|b" ${M} ~/.config/kage/env`, `grep -r "a|b" ${M} ~/.config/kage`, `ls ${M} && cat a.md # x\ncat ../env`,
-  ]) assert.match(configRefusal('Bash', { command }, 'owner', ENV, HOME) ?? '', /closed/, command)
+    `cd ${M} && cat env`, `ls ${M} && cat .?/env`, `ls ${M} && cat .'.'/e*`, `ls ${M} && cat .\\./env`, `ls ${M} && cat {.,}./env`, `ls ${M} && cat ~-/env`,
+    `ls ${M} && cat $D/env`, `ls ${M} && cat (.)./env`, `ls ${M} && cat "$OLDPWD/env"`, `ls ${M} && cat "\`echo x\`"`, `ls ${M} && python3 -c "print(1)"`, `ls ${M} | xargs cat`, `ls ${M} & python3 x`, `ls ${M}\npython3 x`,
+    `find ${M} -exec cat x +`, `find ${M} "-delete"`, `find ${M} -fls x`, `find ${M} -ok cat x`, `find ${M} -fprint x`, `find ${M} -name a.md -rm`, `find ${M} | sort --files0-from=-`, `ls ${M}; sort --co=sh x`, `ls ${M}; sort -ro a b`, `ls ${M}; tree -o x`, `ls ${M}; uniq a b`,
+    `rg "--pre" sh ${M}`, `rg --hostname-bin sh x ${M}`, `sed 1p ${M}`, `sed -n 'r x' ${M}`, `sed -n 1p -i ${M}`, `ls ${M} > b.md`, `cat <(ls ${M})`, `ls ${M} "a.md`, `X=1 ls ${M}`, `ls ${M} # it's\npython3 x #'`,
+  ]) assert.match(configRefusal('Bash', { command }, 'owner', '/home/o/.config/kage/env', '/home/o') ?? '', /Read, Grep or Glob/, command)
+})
+
+test('a search that also names a token file or the config folder is refused as a token read', () => {
+  const M = '~/.config/kage/memory'
+  for (const command of [`grep "a|b" ${M} ~/.config/kage/env`, `grep -r "a|b" ${M} ~/.config/kage`, `ls ${M} && cat ../env`, `ls ${M} && cd .. && ls`])
+    assert.match(configRefusal('Bash', { command }, 'owner', '/home/o/.config/kage/env', '/home/o') ?? '', /^Kage's token files/, command)
+})
+
+test('a long command that names the memory folder many times is read once', () => {
+  const command = 'ls ' + '~/.config/kage/memory '.repeat(4000), start = performance.now()
+  assert.equal(configRefusal('Bash', { command }, 'owner', '/home/o/.config/kage/env', '/home/o'), undefined)
+  assert.ok(performance.now() - start < 3000)
 })
 
 test('a wildcard that can match ".." opens no way out of an open folder, for the owner or a teammate', () => {
