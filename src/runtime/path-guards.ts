@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs'
 import { basename, dirname, join, posix, resolve } from 'node:path'
 import { SecretsFile } from '../core/config.ts'
+import { onlyLists } from '../core/list-command.ts'
 import { secretCommands } from '../core/secret-commands.ts'
 import { agentToolRefusal, guestToolRefusal, mcpToolRefusal, SECRET_DIRS, SECRET_FILE, SECRET_GLOB, privateToolRefusal, slackSendRefusal, voiceToolRefusal } from '../core/guards.ts'
 import { phonesMayBeReachable } from './phone-store.ts'
@@ -10,10 +11,9 @@ const CONFIG_WRITES = new Set(['Edit', 'MultiEdit', 'Write', 'NotebookEdit'])
 const NOT_PATHS = new Set(['content', 'old_string', 'new_string', 'new_source', 'description', 'edits'])
 const TOKEN_FILE = /^(?:secrets\.json|oauth-apps\.json|owner\.key[\w.-]*|env[\w.-]*|session\.env[\w.-]*|waha)$/
 const OPEN_INSIDE = /^(?:files|memory)\//, OPEN_FOLDER = /^(?:files|memory)$/
+const HIDDEN_WILDCARD = /(?:^|\/)\.[^/]*[*?[]/
 const TOKEN_NAME = /\b(?:secrets\.json|oauth-apps\.json|owner\.key|session\.env)\b/
-const LISTS = /^\s*(?:ls|cat|grep|rg|find|wc|head|tail|du|tree|stat|sort)\b[^;&<>()`$\\{}\n]*$/
-const RUNS_MORE = /\s-(?:delete|exec|ok|fprint|-pre|-compress-program)/
-const onlyLists = (command: string) => !RUNS_MORE.test(command) && command.replace(/ 2>\/dev\/null/g, '').split('|').every(part => LISTS.test(part))
+const OPEN_FOLDER_USE = `You may read Kage's memory and files folders, but this command is closed, because a shell that starts there can reach Kage's token files. Use Read, Grep or Glob, or ls, cat, grep and head with full paths, with no cd, variable or script.`
 const PHONE_FILE = /^phones\.[\w.]*$/
 const SIGNING_FILE = /^screen(?:\/signing|\/?$)/ 
 export function configRefusal(tool: string, input: Record<string, unknown>, sender: string | undefined, envFile: string, home = process.env.HOME ?? '', cwd = home): string | undefined {
@@ -27,11 +27,11 @@ export function configRefusal(tool: string, input: Record<string, unknown>, send
   const at = words.map(inside).filter((x): x is string => x !== undefined)
   const command = tool === 'Bash' ? String(input.command ?? '') : ''
   const strays = tool === 'Bash' && (words.some(w => w === '..' || w.startsWith('../') || w.startsWith('/../')) || TOKEN_NAME.test(command))
-  const beyond = (r: string) => strays || !(OPEN_INSIDE.test(r) || OPEN_FOLDER.test(r) && (tool !== 'Bash' || sender !== 'owner' || onlyLists(command)))
+  const beyond = (r: string) => strays || HIDDEN_WILDCARD.test(r) || !(OPEN_INSIDE.test(r) || OPEN_FOLDER.test(r) && (tool !== 'Bash' || sender !== 'owner' || onlyLists(command)))
   if (sender === 'owner') {
     const first = (r: string) => r.split('/')[0]!
     const closed = `Kage's token files (secrets.json and the env files) are closed to every session, the owner's too. Kage's own tools post as Kage, so no session needs a token. Use the reply or message_people tool.`
-    if (tool === 'Bash') return at.some(beyond) ? closed : undefined
+    if (tool === 'Bash') return !at.some(beyond) ? undefined : !strays && at.every(r => !HIDDEN_WILDCARD.test(r) && (OPEN_INSIDE.test(r) || OPEN_FOLDER.test(r))) ? OPEN_FOLDER_USE : closed
     if (CONFIG_WRITES.has(tool)) return at.some(r => first(r) === 'config.json' || PHONE_FILE.test(first(r)) || TOKEN_FILE.test(first(r)) || SIGNING_FILE.test(r)) ? CLOSED_WRITE : undefined
     return at.some(r => r === '' || r === '.' || /[*?[{]/.test(r) || TOKEN_FILE.test(first(r)) || SIGNING_FILE.test(r)) ? closed : undefined
   }

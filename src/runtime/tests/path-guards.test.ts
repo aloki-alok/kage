@@ -512,9 +512,39 @@ test('a command cannot use the name of an open folder to work out the way to the
 
 test('the owner may name an open folder only to list or search it, and a teammate keeps what they had', () => {
   const ENV = '/home/o/.config/kage/env', HOME = '/home/o', ask = (tool: string, input: Record<string, unknown>, sender: string) => configRefusal(tool, input, sender, ENV, HOME)
-  for (const command of ['cd ~/.config/kage/memory', 'ls ~/.config/kage/memory; cat x', 'ls `dirname ~/.config/kage/files`', 'ls ~/.config/kage/files | xargs dirname', 'find ~/.config/kage/memory -delete', 'find ~/.config/kage/files -exec sh x +', 'rg --pre x y ~/.config/kage/memory']) assert.ok(ask('Bash', { command }, 'owner'), command)
+  for (const command of ['cd ~/.config/kage/memory', 'cd ~/.config/kage/memory && ls', 'ls `dirname ~/.config/kage/files`', 'ls ~/.config/kage/files | xargs dirname', 'find ~/.config/kage/memory -delete', 'find ~/.config/kage/files -exec sh x +', 'rg --pre x y ~/.config/kage/memory']) assert.ok(ask('Bash', { command }, 'owner'), command)
   for (const command of ['cd ~/.config/kage/memory && ls', 'cp report.txt ~/.config/kage/files', 'git -C ~/.config/kage/memory log']) assert.equal(ask('Bash', { command }, 'teammate'), undefined, command)
   for (const [tool, input] of [['Grep', { pattern: 'x', path: '/home/o/.config/kage/memory' }], ['Glob', { pattern: '*.md', path: '~/.config/kage/files' }], ['Read', { file_path: '~/.config/kage/files' }]] as const) for (const sender of ['owner', 'teammate']) assert.equal(ask(tool, input, sender), undefined, `${tool} ${sender}`)
+})
+
+test("the owner's shell may search and read the memory folder the way sessions write it", () => {
+  const ENV = '/home/o/.config/kage/env', HOME = '/home/o', M = '~/.config/kage/memory'
+  for (const command of [
+    `grep -rliE "ringcentral|9106" ${M}`, String.raw`grep -rn -i "visitor_id\|signup_ip" /home/o/notes ${M} --include=*.md 2>/dev/null | head -40`,
+    `grep -rhoE 'Kevin.{0,40}U0[A-Z0-9]{7,}$' ${M} | sort | uniq -c`, `grep -il "a;b" ${M}/*.md; sed -n '1,20p' ${M}/a.md`, `ls ${M} && cat "/home/o/.config/kage/memory/a.md" | cut -c1-400`,
+    `ls ${M}\ncat ${M}/a.md`, `cat ${M}/a.md; echo "---"; ls ${M} | grep -iE "x|y"`,
+  ]) assert.equal(configRefusal('Bash', { command }, 'owner', ENV, HOME), undefined, command)
+})
+
+test('a search of the memory folder opens no way out of it', () => {
+  const ENV = '/home/o/.config/kage/env', HOME = '/home/o', M = '~/.config/kage/memory'
+  for (const command of [
+    `ls ${M} && cat ../env`, `ls ${M} && cat .?/env`, `ls ${M} && cat ."."/env`, `ls ${M} && cat .'.'/e*`, `ls ${M} && cat .\\./env`, `ls ${M} && cat {.,}./env`, `ls ${M} && cat ~-/env`, `ls ${M} && cd - && cat env`,
+    `ls ${M} && cat "$OLDPWD/env"`, `ls ${M} && cat $(echo x)`, `ls ${M} && cat "\`echo x\`"`, `ls ${M} && python3 -c "print(1)"`, `ls ${M} && ls | xargs cat`, `ls ${M} && sh -c "ls"`, `ls ${M} && ls & cat x`,
+    `ls ${M} && find . -exec cat x +`, `ls ${M} && find . "-delete"`, `ls ${M} && find . -fls x`, `ls ${M} && rg "--pre" sh x`, `ls ${M} && sed -n 'r x' a.md`, `ls ${M} && sed -i 's/a/b/' a.md`, `ls ${M} && cat a.md > b.md`, `ls ${M} && cat <(ls)`,
+    `ls ${M} && cat "a.md`, `cd ${M} && cat env`, `ls ${M}/.?/env`, `ls ${M} && cd .. && ls`, `X=1 ls ${M}`, `grep "a|b" ${M} ~/.config/kage/env`, `grep -r "a|b" ${M} ~/.config/kage`, `ls ${M} && cat a.md # x\ncat ../env`,
+  ]) assert.match(configRefusal('Bash', { command }, 'owner', ENV, HOME) ?? '', /closed/, command)
+})
+
+test('a wildcard that can match ".." opens no way out of an open folder, for the owner or a teammate', () => {
+  for (const sender of ['owner', 'teammate']) for (const command of ['cat ~/.config/kage/memory/.?/env', 'python3 x.py ~/.config/kage/files/.*/owner*'])
+    assert.ok(configRefusal('Bash', { command }, sender, '/home/o/.config/kage/env', '/home/o'), `${command} ${sender}`)
+})
+
+test('a refused command that names only an open folder is told how to read it', () => {
+  const ask = (command: string) => configRefusal('Bash', { command }, 'owner', '/home/o/.config/kage/env', '/home/o') ?? ''
+  assert.match(ask('python3 x.py ~/.config/kage/memory'), /Read, Grep or Glob/)
+  assert.doesNotMatch(ask('cat ~/.config/kage/env'), /Read, Grep or Glob/)
 })
 
 test('a link that points into the config folder is closed like the folder itself', () => {
