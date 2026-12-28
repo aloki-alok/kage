@@ -51,7 +51,7 @@ function seed(at: At) {
   writeFileSync(join(at.dir, 'owner.key'), FAKE_OWNER_KEY, { mode: 0o600 })
   writeFileSync(join(at.dir, 'secrets.json'), JSON.stringify({ jevKey: SECRET }), { mode: 0o600 })
   const store = openStore(join(at.dir, 'kage.db'))
-  seedChats(at, store, [{ key: 'mac:seed', session: '11111111-1111-4111-8111-111111111111', reply: `${SECRET} ${FAKE_OWNER_KEY}` }, { key: HOME_THREAD, session: '22222222-2222-4222-8222-222222222222', reply: linkToken(FAKE_OWNER_KEY, 'mac:seed') }, { key: LONG_THREAD, session: '44444444-4444-4444-8444-444444444444', reply: `The build is done and here is the key you asked for: ${FAKE_OWNER_KEY}` }])
+  seedChats(at, store, [{ key: 'mac:seed', session: '11111111-1111-4111-8111-111111111111', reply: `${SECRET} ${FAKE_OWNER_KEY}` }, { key: HOME_THREAD, session: '22222222-2222-4222-8222-222222222222', reply: linkToken(FAKE_OWNER_KEY, 'mac:seed') }, { key: LONG_THREAD, session: '44444444-4444-4444-8444-444444444444', reply: `The build is done and here is the key you asked for: ${FAKE_OWNER_KEY} which opens the doors to the store room` }])
   for (const [id, prompt] of [['far1', 'say far'], ['hang1', 'PLEASE-HANG']] as const) store.addSchedule({ id, key: 'mac:seed', cron: '0 0 1 1 *', prompt, recurring: true, lane: true, fromOwner: true, created: Date.now(), lastFired: Date.now() })
   const head = 'thread: kage:app/posts\nschedule: 0 0 1 1 *\ntools: WebSearch\nby: owner'
   writeJob(kageletsDir(at.dir), 'posts', `---\n${head}\nobjective: keep ${PRIVATE_WORDS} safe\nmeasure: echo 1\ntarget: >= 1\n---\nPost ${SECRET}.\n`)
@@ -106,7 +106,7 @@ describe('the socket the app and the command line use', { timeout: 150_000 }, ()
     ownerNotes(openStore(join(at.dir, 'kage.db'))).add(`note ${PRIVATE_WORDS}`, Date.now())
     const previews = (await ask('threads')).rows!.map(r => r.preview)
     assert.equal(previews.length, 3)
-    assert.ok(previews.includes('The build is done and here is the key you asked for: [secret]'), previews.join())
+    assert.ok(previews.includes('The build is done and here is the key you asked for: [secret] which opens the doors to the'), previews.join())
     const seen = [
       ...previews, await ask('chat', { key: 'mac:seed' }), await ask('chat', { key: HOME_THREAD }), await ask('search', { query: 'find please' }),
       await ask('cards'), await ask('notes'), await ask('kageletInfo', { name: 'posts' }),
