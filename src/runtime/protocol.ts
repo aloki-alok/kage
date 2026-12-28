@@ -1,10 +1,11 @@
 import type { PanelAction } from '../core/kagelets/view.ts'
 import type { Task } from '../core/task.ts'
+import type { ConnectorReply } from '../core/connector-table.ts'
 import type { ProbeArg } from './probe-jobs.ts'
 
 export type Verdict = { type: 'verdict'; request_id: string; behavior: 'allow' | 'deny'; onComputer?: true }
 export type ToSession = Task | Verdict
-export type ChannelReply = { type: 'mail' | 'wa' | 'voice' | 'sms' | 'gh' | 'ghtag'; text: string }
+export type ChannelReply = { type: ConnectorReply | 'ghtag'; text: string }
 
 export type FromSession =
   | { type: 'board' }

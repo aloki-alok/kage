@@ -1,3 +1,4 @@
+import type { ConnectorsWith } from './connector-table.ts'
 
 const OFF_SLACK = {
   email: { prefix: 'mail:', kind: 'mail' },
@@ -6,8 +7,8 @@ const OFF_SLACK = {
   sms: { prefix: 'sms:', kind: 'chat' },
   github: { prefix: 'gh:', kind: 'chat' },
   mac: { prefix: 'mac:', kind: 'chat', ownerOnly: true, ownerTypes: true },
-} as const
-type OffSlack = keyof typeof OFF_SLACK
+} as const satisfies Record<ConnectorsWith<{ reply: string }> | 'mac', { prefix: string; kind: 'mail' | 'chat'; ownerOnly?: true; ownerTypes?: true }>
+export type OffSlack = keyof typeof OFF_SLACK
 export const isOffSlack = (connector: string): connector is OffSlack => Object.hasOwn(OFF_SLACK, connector)
 export const ownerTypesIn = (connector: string) => !isOffSlack(connector) || 'ownerTypes' in OFF_SLACK[connector]
 export const onlyOwnerSpeaks = (connector: string) => isOffSlack(connector) && 'ownerOnly' in OFF_SLACK[connector]

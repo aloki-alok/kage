@@ -180,7 +180,7 @@ test('a fixed value has one home, so changing it is one edit', () => {
     [/router\.sock/, ['src/runtime/config-files.ts', 'src/runtime/path-guards.ts']],
     [/kage\.db/, ['src/runtime/config-files.ts', 'src/runtime/path-guards.ts']],
     [/['/]hub\.log/, ['src/runtime/config-files.ts', 'src/runtime/path-guards.ts', 'hub.ts']],
-    [/\b87(87|89|90|91|93|94)\b/, ['src/core/connect.ts']],
+    [/\b87(87|89|90|91|93|94)\b/, ['src/core/connector-table.ts']],
     [/slack\.com\/api/, ['src/runtime/config-files.ts', 'hub.ts']],
   ]
   const ownPackage = /^(extension|meetbot|metabot)\//

@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto'
-import { connectorStates, type ConnectorName } from '../core/connect.ts'
+import { connectorStates } from '../core/connect.ts'
+import { isConnectorName } from '../core/connector-table.ts'
 import { authorizeUrl, callbackVerdict, ENDPOINTS, grantFrom, OAUTH_PROVIDERS, type Endpoints, isRedirect, pkceChallenge, unsupportedReason, wayBack, type OAuthProvider } from '../core/oauth.ts'
 import { turnOff } from '../runtime/connector-switch.ts'
 import { oauthApp, providerOf, TOKEN_URLS } from '../runtime/oauth-apps.ts'
@@ -7,7 +8,6 @@ import { slackAppMaker } from './slack-app-maker.ts'
 import { readSettings, updateSecrets } from '../runtime/config-files.ts'
 
 const TEN_MINUTES = 600_000
-const NAMES: readonly string[] = ['github', 'browser', 'email', 'voice', 'siri', 'whatsapp', 'meeting', 'sms', 'slack', 'google']
 const PROVIDER_NAMES: Record<OAuthProvider, string> = { slack: 'Slack', google: 'Google' }
 const UNKNOWN = { refused: 'Kage has no sign-in waiting for this page, so this page changed nothing. Kage forgets a sign-in when it restarts, after ten minutes, and once it is used. Go back to Kage. If the account is not connected, press Try again.' }
 
@@ -22,7 +22,7 @@ export function connectFlow(o: Flow) {
   const pending = new Map<string, Pending>(), makeSlackApp = slackAppMaker(o.envFile, call)
 
   function start(connector: unknown, redirect: unknown, pasted?: unknown): Started | Promise<Started> {
-    if (typeof connector !== 'string' || !NAMES.includes(connector)) return { refused: `Kage cannot connect ${String(connector)}.` }
+    if (typeof connector !== 'string' || !isConnectorName(connector)) return { refused: `Kage cannot connect ${String(connector)}.` }
     if (connector === 'github') {
       const install = o.githubInstall?.()
       return install ? { url: install } : o.github ? o.github.start() : { refused: 'this hub cannot set up GitHub' }
@@ -73,6 +73,6 @@ export function connectFlow(o: Flow) {
     }
   }
 
-  const off = (connector: string) => NAMES.includes(connector) ? turnOff(o.envFile, connector as ConnectorName) : { refused: `Kage cannot disconnect ${connector}.` }
+  const off = (connector: string) => isConnectorName(connector) ? turnOff(o.envFile, connector) : { refused: `Kage cannot disconnect ${connector}.` }
   return { start, finish, off }
 }

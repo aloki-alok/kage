@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { BOT_SCOPES, USER_SCOPES } from './slack-scopes.ts'
+import { CONNECTORS, isConnectorName } from './connector-table.ts'
 
 export type OAuthProvider = 'slack' | 'google'
 export const OAUTH_PROVIDERS: readonly OAuthProvider[] = ['slack', 'google']
@@ -68,13 +69,4 @@ export function grantFrom(provider: OAuthProvider, body: Json): { secrets: Secre
   return refresh ? { secrets: { google: { access, refresh } } } : refused('Google sent no refresh token, so nothing was connected. Sign in again.')
 }
 
-const NO_SIGN_IN: Record<string, string> = {
-  whatsapp: 'WhatsApp links by scanning a QR code from the WhatsApp bridge, and the app cannot show that code yet.',
-  voice: 'Voice has no sign-in. It uses a token Kage makes for your voice agent.',
-  siri: 'Siri has no sign-in. It uses a token Kage makes for your Shortcut.',
-  browser: 'The browser links by installing the Kage extension in Chrome.',
-  meeting: 'The meeting bot uses a token Kage makes, and has no sign-in.',
-  email: 'Email uses an Amazon SES address, and has no sign-in.',
-  sms: 'SMS uses your Twilio or Telnyx account keys, and has no sign-in.',
-}
-export const unsupportedReason = (connector: string) => NO_SIGN_IN[connector]
+export const unsupportedReason = (connector: string) => isConnectorName(connector) ? CONNECTORS[connector].noSignIn ?? undefined : undefined

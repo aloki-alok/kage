@@ -9,6 +9,7 @@ import { pullLink } from '../../core/handled.ts'
 import { isLearnable, savedLine } from '../../core/trust.ts'
 import { trustVerdict, typedAsk } from './trust-ask.ts'
 import { keptForRoundup, ownerReplyTooLong } from './owner-reply.ts'
+import { isOffSlack, type OffSlack } from '../../core/conversations.ts'
 
 type ReplyArgs = { alert?: string; detail?: boolean; on_issue?: boolean; channel: string; thread_ts: string; text: string; private?: boolean; owner_asked?: boolean; waiting?: string; waiting_on?: string; draft?: string; draft_like?: string; kind?: string; reach?: string; mark?: keyof typeof MARKS; wide?: boolean; tag_agent?: boolean; options?: string[]; waits_on_pr?: string; stops_job?: string }
 
@@ -113,7 +114,7 @@ function issueRefusal(c: ToolContext, a: ReplyArgs) {
   return undefined
 }
 
-const OFF_SLACK_REPLIES: Record<string, (c: ToolContext, a: ReplyArgs, key: string) => Promise<Result | undefined> | Result | undefined> = {
+const OFF_SLACK_REPLIES: Record<OffSlack, (c: ToolContext, a: ReplyArgs, key: string) => Promise<Result | undefined> | Result | undefined> = {
   mac: (c, a) => appReply(c, a),
   voice(c, a) {
     if (a.private) return { isError: true, text: 'refused: a voice call has no private reply' }
@@ -146,7 +147,7 @@ const OFF_SLACK_REPLIES: Record<string, (c: ToolContext, a: ReplyArgs, key: stri
 }
 
 function offSlackReply(c: ToolContext, a: ReplyArgs, key: string) {
-  return Object.hasOwn(OFF_SLACK_REPLIES, a.channel) ? OFF_SLACK_REPLIES[a.channel]!(c, a, key) : undefined
+  return isOffSlack(a.channel) ? OFF_SLACK_REPLIES[a.channel]!(c, a, key) : undefined
 }
 
 function appReply(c: ToolContext, a: ReplyArgs): Result {
