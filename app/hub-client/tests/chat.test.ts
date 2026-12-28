@@ -373,7 +373,9 @@ test('a hub that was too slow to answer is never called not running, and the sam
 
 test('a start that gets no answer in time does not say the app stopped', async t => {
   t.mock.method(globalThis, 'fetch', (_: string, { signal }: { signal: AbortSignal }) => new Promise((_done, fail) => signal.addEventListener('abort', () => fail(signal.reason))));
-  assert.deepEqual(await act('start', { text: 'hello' }, AbortSignal.timeout(5)), { ok: false, why: NO_ANSWER, unreached: true });
+  const late = new AbortController();
+  setTimeout(() => late.abort(new DOMException('too late', 'TimeoutError')), 5);
+  assert.deepEqual(await act('start', { text: 'hello' }, late.signal), { ok: false, why: NO_ANSWER, unreached: true });
   t.mock.method(globalThis, 'fetch', () => Promise.reject(new TypeError('Failed to fetch')));
   const gone = await act('start', { text: 'hello' });
   assert.ok(!gone.ok && gone.unreached && gone.why !== NO_ANSWER);
