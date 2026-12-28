@@ -5,7 +5,8 @@ import { whoOf } from '../core/events.ts'
 import { typedInTerminal } from '../core/task.ts'
 import { repliesIn, stepTime, userLineWith } from '../core/transcript.ts'
 import { newLines } from '../runtime/transcript-tail.ts'
-import { askHub, DB, needHub, notRunning, TRANSCRIPTS } from './home.ts'
+import { DB, needHub, TRANSCRIPTS } from './home.ts'
+import { askOrDie, ownerOnly } from './hub-ask.ts'
 import { pickThread } from './pick-thread.ts'
 
 const USAGE = 'Usage: kage thread send [--wait] [--timeout 30m] <place> <message, or - to read it from stdin>'
@@ -17,7 +18,7 @@ const span = at >= 0 ? /^(\d+)([smh])$/.exec(args[at + 1] ?? '') : ['30m', '30',
 if (!span) { console.error(`${USAGE}\n--timeout takes a number and s, m or h, like 90s or 30m.`); process.exit(2) }
 const timeoutMs = Number(span[1]) * UNIT[span[2]!]!
 const [arg = '', ...words] = args.filter((a, i) => a !== '--wait' && (at < 0 || (i !== at && i !== at + 1)))
-if (process.env.KAGE_CLAUDE) { console.error('This shell runs inside Kage: a session cannot speak as the owner.'); process.exit(1) }
+ownerOnly('a session cannot speak as the owner.')
 needHub(DB)
 const text = (words.length === 1 && words[0] === '-' ? readFileSync(0, 'utf8') : words.join(' ')).trim()
 if (!arg || !text) { console.error(USAGE); process.exit(2) }
@@ -31,9 +32,7 @@ const read = new Map<string, number>()
 const first = fileOf()
 if (first) read.set(first, sizeOf(first))
 
-type Answer = { ok?: true; held?: true; refused?: string }
-const r: Answer = await askHub<Answer>({ type: 'tell', key, text }).catch((e: Error) => e.message === 'down' ? notRunning() : { refused: e.message })
-if (!r.ok) { console.error(`Could not tell ${place}: ${r.refused}.`); process.exit(1) }
+const r = await askOrDie<{ ok?: true; held?: true; refused?: string }>({ type: 'tell', key, text }, `Could not tell ${place}`, r => r.ok, e => e.message)
 console.error(r.held ? `Told ${place}. It is open in kage thread attach, so it reads this when you quit there.` : `Told ${place}.`)
 if (!wait) process.exit(0)
 

@@ -5,6 +5,7 @@ import { trustTable } from '../core/trust.ts'
 import { openLedgers } from '../runtime/ledger.ts'
 import { trustLinesIn } from '../runtime/trust-store.ts'
 import { askHub, DB, DIR, needHub, notRunning } from './home.ts'
+import { ownerOnly } from './hub-ask.ts'
 import { outputFlags, printJson } from './output.ts'
 
 const USAGE = 'Usage: kage trust list | asks | add <teammate id> <kind> <reach> | revoke <id>'
@@ -24,7 +25,7 @@ if (action === 'list') {
   if (out.json) printJson(report, out.jq)
   else console.log(askReportText(report))
 } else if ((action === 'revoke' || action === 'add') && arg) {
-  if (process.env.KAGE_CLAUDE) { console.error('This shell runs inside Kage: a session cannot change the trust record.'); process.exit(1) }
+  ownerOnly('a session cannot change the trust record.')
   needHub()
   try {
     const r = await askHub<{ ok?: true; text?: string; refused?: string }>({ type: 'trust', action, id: arg })
