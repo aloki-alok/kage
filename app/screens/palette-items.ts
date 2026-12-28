@@ -1,4 +1,4 @@
-import { rowId, waitRow, type SideRow, type Sidebar, type Wait } from '../hub-client/sidebar.ts';
+import { nextWait, rowId, waitRow, waitTargetId, type SideRow, type Sidebar, type Wait } from '../hub-client/sidebar.ts';
 
 export type PaletteItem = { id: string; group: string; label: string; hint?: string; shortcut?: string; fill?: string; run: () => void };
 
@@ -34,9 +34,11 @@ export function allPaletteItems(p: PaletteSources): PaletteItem[] {
   const chats = p.sidebar.chats.flatMap(g => g.rows);
   const somewhere = (row: SideRow, place: string | undefined) => row.connector !== undefined && row.connector !== 'mac' && place !== row.title;
   const hint = (row: SideRow, place: string | undefined) => (!p.phone || somewhere(row, place) ? place : undefined);
+  const here = p.current && rowId(p.current), next = nextWait(p.waits, here);
+  const elsewhere = next !== undefined && waitRow(next) !== undefined && waitTargetId(next) !== here;
   return [
     ...(p.current && p.current.kind === 'chat' ? [{ id: 'this-chat-unread', group: 'This chat', label: 'Mark as unread', run: () => { p.onMarkUnread(p.current!); p.onClose(); } } satisfies PaletteItem] : []),
-    ...(p.phone ? [] : [{ id: 'act:next-waiting', group: 'This chat', label: 'Next waiting item', shortcut: '⌘J', run: () => { p.onNextWaiting(); p.onClose(); } }]),
+    ...(p.phone || !elsewhere ? [] : [{ id: 'act:next-waiting', group: 'This chat', label: 'Next waiting item', shortcut: '⌘J', run: () => { p.onNextWaiting(); p.onClose(); } }]),
     ...p.waits.flatMap(w => { const row = waitRow(w); return row ? [{ id: `wait:${w.id}`, group: 'Needs you', label: w.headline, hint: hint(row, w.place), run: open(row) } satisfies PaletteItem] : []; }),
     { id: `chat:${rowId(p.sidebar.pinned)}`, group: 'Main chat', label: p.sidebar.pinned.title, run: open(p.sidebar.pinned) },
     ...chats.map(row => ({ id: `chat:${rowId(row)}`, group: 'Chats', label: row.title, hint: hint(row, row.place), run: open(row) })),
