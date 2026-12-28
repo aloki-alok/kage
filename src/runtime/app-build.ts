@@ -56,9 +56,13 @@ export function builtStamp(dist: string): string | undefined {
   }
 }
 
-export function appIsBuilt(appDir: string): boolean {
-  return !existsSync(join(appDir, 'package.json')) || builtStamp(join(appDir, 'dist')) === sourceHash(appDir)
+export function unbuiltSource(appDir: string): string | undefined {
+  if (!existsSync(join(appDir, 'package.json'))) return undefined
+  const source = sourceHash(appDir)
+  return builtStamp(join(appDir, 'dist')) === source ? undefined : source
 }
+
+export const appIsBuilt = (appDir: string): boolean => !unbuiltSource(appDir)
 
 export function ensureAppBuilt(appDir: string, npm: RunNpm): AppBuild {
   if (appIsBuilt(appDir)) return { ready: true }
