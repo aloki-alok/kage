@@ -45,6 +45,19 @@ describe('saveFiles', () => {
   })
 })
 
+describe('saveFiles with files that have no id', () => {
+  test('two with the same name are each saved, and keep their own path on a later look', async () => {
+    const dir = mkdtempSync(`${tmpdir()}/kage-files-`), calls: { url: string; auth: string | null }[] = []
+    const same = (at: string) => ({ ...file('F1'), id: undefined, name: 'report.txt', size: `body of ${at}.txt`.length, url_private: `https://files.slack.com/files-pri/T1/${at}.txt` })
+    const o = { folder: dir, token: 't', fetch: serve(calls) }
+    const first = await saveFiles([same('one'), same('two')], o)
+    const paths = [...first.matchAll(/^- (\S+) /gm)].map(m => m[1]!)
+    assert.deepEqual(paths.map(p => readFileSync(p, 'utf8')), ['body of one.txt', 'body of two.txt'])
+    assert.equal(await saveFiles([same('one'), same('two')], o), first)
+    assert.equal(calls.length, 2)
+  })
+})
+
 describe('saveFiles with files saved before', () => {
   const folder = () => mkdtempSync(`${tmpdir()}/kage-files-`)
   const exact = (id: string, over: Partial<SlackFile> = {}) => file(id, { size: `body of ${id}.txt`.length, ...over })

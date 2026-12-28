@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 
 export type SlackFile = { id?: string; name?: string; filetype?: string; mimetype?: string; size?: number; url_private?: string; url_private_download?: string; updated?: number; edit_timestamp?: number }
 export type Saved = { path: string; name: string; type: string; size: number }
@@ -25,7 +26,9 @@ export function planFiles(files: SlackFile[]): { fetch: SlackFile[]; skipped: st
 
 export const downloadUrl = (f: SlackFile) => slackUrl(f)!
 
-export const savedName = (f: SlackFile) => `${f.id ?? 'file'}-${nameOf(f)}`.replace(/[^\w.-]/g, '_').replace(/^\.+/, '_')
+const tagOf = (f: SlackFile) => f.id ?? `file-${createHash('sha256').update(slackUrl(f)!).digest('hex').slice(0, 8)}`
+
+export const savedName = (f: SlackFile) => `${tagOf(f)}-${nameOf(f)}`.replace(/[^\w.-]/g, '_').replace(/^\.+/, '_')
 
 const sizeText = (n: number) => n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`
 
