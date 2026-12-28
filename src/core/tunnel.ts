@@ -1,9 +1,11 @@
 import type { Config, Secrets } from './config.ts'
 import type { Line } from './doctor.ts'
 import { connectorStates, PORTS } from './connect.ts'
-import { SLACK_PATH, SLACK_PORT, slackHttpUsable } from './slack-transport.ts'
+import { CONNECTORS, type ConnectorsWith } from './connector-table.ts'
+import { SLACK_PORT, slackHttpUsable } from './slack-transport.ts'
 
-type TunnelRoute = { name: 'github' | 'voice' | 'hooks' | 'meeting' | 'siri' | 'sms' | 'slack'; port: number; paths: string[]; reach: 'internet' | 'tailnet' }
+type Tunnelled = ConnectorsWith<{ tunnel: object }>
+type TunnelRoute = { name: Tunnelled | 'hooks'; port: number; paths: string[]; reach: 'internet' | 'tailnet' }
 type RouteState = 'internet' | 'tailnet' | 'closed'
 type ServeStatus = {
   TCP?: Record<string, { TCPForward?: string }>
@@ -18,24 +20,29 @@ const target = (port: number, path: string) => `http://${local(port)}${path}`
 const kageWeb = (s: ServeStatus) => Object.entries(s.Web ?? {}).find(([host]) => host.endsWith(`:${PUBLIC_PORT}`))
 const funnelled = (s: ServeStatus) => { const web = kageWeb(s); return !!web && s.AllowFunnel?.[web[0]] === true }
 
+const route = (name: Tunnelled, port: number): TunnelRoute => ({ name, port, paths: [...CONNECTORS[name].tunnel.paths], reach: CONNECTORS[name].tunnel.reach })
+
 export function tunnelRoutes({ config, secrets }: { config: Config; secrets: Secrets }): TunnelRoute[] {
   const c = config.connectors, t = config.tripwires, on = connectorStates({ config, secrets })
-  const routes: (TunnelRoute | false)[] = [
-    on.github.state === 'on' && { name: 'github', port: c?.github?.port || PORTS.github, paths: ['/github'], reach: 'internet' },
-    on.voice.state === 'on' && { name: 'voice', port: c?.voice?.port || PORTS.voice, paths: ['/mcp', '/voice'], reach: 'internet' },
-    !!t?.hookPort && t.on !== false && { name: 'hooks', port: t.hookPort, paths: ['/hook'], reach: 'internet' },
-    on.meeting.state === 'on' && { name: 'meeting', port: c?.meeting?.port || PORTS.meeting, paths: [], reach: 'tailnet' },
-    on.siri.state === 'on' && { name: 'siri', port: c?.siri?.port || PORTS.siri, paths: [], reach: 'tailnet' },
-    on.sms.state === 'on' && { name: 'sms', port: c?.sms?.port || PORTS.sms, paths: ['/sms'], reach: 'internet' },
-    slackHttpUsable({ config, secrets }) && { name: 'slack', port: SLACK_PORT, paths: [SLACK_PATH], reach: 'internet' },
-  ]
-  return routes.filter(r => r !== false)
+  const routes: Record<Tunnelled | 'hooks', TunnelRoute | false> = {
+    github: on.github.state === 'on' && route('github', c?.github?.port || PORTS.github),
+    voice: on.voice.state === 'on' && route('voice', c?.voice?.port || PORTS.voice),
+    hooks: !!t?.hookPort && t.on !== false && { name: 'hooks', port: t.hookPort, paths: ['/hook'], reach: 'internet' },
+    meeting: on.meeting.state === 'on' && route('meeting', c?.meeting?.port || PORTS.meeting),
+    siri: on.siri.state === 'on' && route('siri', c?.siri?.port || PORTS.siri),
+    sms: on.sms.state === 'on' && route('sms', c?.sms?.port || PORTS.sms),
+    slack: slackHttpUsable({ config, secrets }) && route('slack', SLACK_PORT),
+  }
+  return Object.values(routes).filter(r => r !== false)
 }
 
-const tailnetPorts = (config: Config) => [
-  { name: 'meeting', port: config.connectors?.meeting?.port || PORTS.meeting },
-  { name: 'siri', port: config.connectors?.siri?.port || PORTS.siri },
-]
+function tailnetPorts(config: Config) {
+  const ports: Record<ConnectorsWith<{ tunnel: { reach: 'tailnet' } }>, number> = {
+    meeting: config.connectors?.meeting?.port || PORTS.meeting,
+    siri: config.connectors?.siri?.port || PORTS.siri,
+  }
+  return Object.entries(ports).map(([name, port]) => ({ name, port }))
+}
 
 const TAILNET_PATH: Partial<Record<TunnelRoute['name'], string>> = { siri: '/ask', meeting: '/meeting' }
 

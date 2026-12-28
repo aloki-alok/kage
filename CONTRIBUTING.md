@@ -306,7 +306,8 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | `setting-docs.ts` | What `kage config set` says with no value: every setting from `docs/settings.md` by section with its value and default, one setting in full, and the closest key to a typo. |
 | `cli-help.ts` | The closest real `kage` command to a mistyped one. |
 | `dream.ts` | The nightly dream job: what it reads for lessons, how it tidies Kage's memory, which lessons may leave this machine, and `checkDream`, the check a lesson passes before it reaches memory (#488): two threads or more with exact quotes, enough confidence, a nightly cap. A knowledge flag (`flags` ledger) from a working session lets one thread prove a lesson, quoted from that thread or the flag, and the dream closes each flag as fixed, merged or dismissed (#541). |
-| `connect.ts` | Each connector's default port (`PORTS`), and whether each connector is on (#551): one table, from the settings, that `kage connector`, the tunnel and the doctor read. A connector is on, turned off by the owner, or unset with the settings it still needs, and the one step left for each. `src/cli/connect.ts` is `kage connector`: the list, the Chrome extension's pairing, and on or off for the connectors with an on setting. `kage connector on github` makes the Kage GitHub App (`src/runtime/github-app.ts`), adds an org with `--org`, and turns it off. |
+| `connector-table.ts` | The one row per connector: its docs heading, how it is set up, whether it has an on setting, its reply type, its name in health, its tunnel paths, its off note and why it has no sign-in. Also the default ports (`PORTS`). The connector names and the lists of them come from here. |
+| `connect.ts` | Whether each connector is on (#551): one check per connector, from the settings, that `kage connector`, the tunnel and the doctor read. A connector is on, turned off by the owner, or unset with the settings it still needs, and the one step left for each. `src/cli/connect.ts` is `kage connector`: the list, the Chrome extension's pairing, and on or off for the connectors with an on setting. `kage connector on github` makes the Kage GitHub App (`src/runtime/github-app.ts`), adds an org with `--org`, and turns it off. |
 | `oauth.ts` | The pure part of an OAuth sign-in (#868): each provider's authorize link and scopes, the PKCE challenge, what a redirect means (a code, a decline, or a state Kage never made), and what each provider's token answer gives. Google asks only for sign-in, Gmail read and Calendar read. |
 | `tunnel.ts` | One tunnel for every Kage port another machine needs (#492): the route each connector that is on gets (public by path on Kage's own port 8443 for what the internet calls, the tailnet for the meeting bot and Siri), the Tailscale commands that open and close only the routes Kage recorded as its own, each route's state read back from `tailscale serve status`, and the doctor's lines. `src/cli/tunnel.ts` is `kage tunnel`, `src/runtime/tailscale.ts` finds and asks Tailscale, and `src/cli/doctor/tunnel.ts` is the doctor line. |
 | `sms.ts` | Texts (SMS) to US numbers: the STOP, START and HELP keywords, the 2pm to 8pm Eastern send window, billed segments, a US number in E.164, the order a text's status moves in, a campaign's legal steps and its report, and the task line for a stranger's text. |
@@ -513,13 +514,29 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 
 ## Add a connector
 
-A connector touches more places than it should today. Copy `src/connectors/email.ts`, then update:
+Copy `src/connectors/email.ts`. Build its `Task` with `taskAsOther()` from `src/core/gate.ts`. Use `taskAsOwner()` only when a core rule proves the owner sent it, and name that rule in the PR.
 
-Build its `Task` with `taskAsOther()` from `src/core/gate.ts`. Use `taskAsOwner()` only when a core rule proves the owner sent it, and name that rule in the PR.
+Add its row to `CONNECTORS` in `src/core/connector-table.ts`, and its port to `PORTS` there if it listens on one. The row order is the order that commands and screens list connectors. The names in `kage connector`, the app's connect and disconnect, the on and off setting, the reply type and the sign-in reason follow from the row.
 
-1. Its key prefix and kind in `OFF_SLACK` in `src/core/conversations.ts`. The connector type, session keys both ways, `answersInThread` and the `kage top` counts follow from it.
-2. `senderOf` in `src/core/gate.ts`, if its sender is not plainly the owner or a teammate.
-3. The reply type in `src/runtime/protocol.ts`, `routeReply` in `src/runtime/session-link.ts`, and the `reply` tool in `src/runtime/kage-tools.ts`.
-4. `replies` in `src/hub/connectors.ts`, and its row in `OFF_SLACK_REPLIES` in `src/runtime/tools/slack-reply.ts`.
+Then run `npm run typecheck`. It fails until each of these has an entry that the row asks for:
+
+| When the row has | Add | In |
+|---|---|---|
+| any row | its on check | `connectorStatesOf` in `src/core/connect.ts` |
+| any row | its app settings, or `[]` | `connectorOptions` in `src/core/app-options.ts` |
+| a `health` name | the log prefix that names it | `WHO` in `src/core/connector-health.ts` |
+| a `tunnel` | its route and port, and its forward if it is tailnet only | `tunnelRoutes` and `tailnetPorts` in `src/core/tunnel.ts` |
+| a `reply` | its session key prefix and owner flags | `OFF_SLACK` in `src/core/conversations.ts` |
+| a `reply` | where the reply goes | `REPLY_PREFIX` in `src/runtime/session-link.ts`, `replies` in `src/hub/connectors.ts`, `OFF_SLACK_REPLIES` in `src/runtime/tools/slack-reply.ts` |
+| `switched: true` | its `on` setting | the schema in `src/core/config.ts` |
+
+The type check does not find these, so check each one:
+
+1. Its settings and secrets in `src/core/config.ts`, and the question for each missing one in `ASKS` in `src/core/connect.ts`. A pasted key also goes in `KEY_FIELDS` there.
+2. Its wiring in `src/hub/connectors.ts` and `src/hub/router.ts`, including the telemetry `shape`, and `SHAPE` and `ERRORS` in `src/core/telemetry.ts`.
+3. `senderOf` in `src/core/gate.ts`, if its sender is not plainly the owner or a teammate.
+4. If turning it off removes a secret, `switchOff` in `src/runtime/connector-switch.ts`.
 5. If it listens on a port, use `listen()` in `src/connectors/webhook.ts`: a taken port then turns off this connector, not the hub.
 6. The inbox (`Inbox` in `src/runtime/store.ts`): `take` each message with a unique source id before you acknowledge it, and `handled` after. If the source does not resend by itself, add its `replay` to `replayOf` in `src/hub/connectors.ts`.
+7. Its name, icon and text in `app/hub-client/sidebar.ts`, `one-list.ts`, `connectors.ts` and `app/design/`.
+8. Its settings in `docs/settings.md`, and the frozen lists in `src/core/tests/connector-lists.test.ts` and `src/cli/tests/connector-names.test.ts`.
