@@ -89,6 +89,16 @@ test('an app that starts and dies again every time is told to the owner once, af
   assert.deepEqual([w.started, w.told], [5, 1])
 })
 
+test('when the last try fails after earlier ones worked, the owner still hears it once', async () => {
+  const w = world({ up: true })
+  await w.look()
+  for (let i = 0; i < 4; i++) { w.up = false; await w.look(2) }
+  w.startWorks = false
+  w.up = false
+  await w.look(20)
+  assert.deepEqual([w.started, w.told], [5, 1])
+})
+
 test('after the last try, an app the owner closed, a slow answer or phones turned off tell the owner nothing', async () => {
   const spent = async () => {
     const w = world({ up: true })
