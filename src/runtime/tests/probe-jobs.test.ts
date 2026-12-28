@@ -264,7 +264,7 @@ test('two alarms a script raised while the lane was busy are both told, in one w
 test('an alarm of a daily check that met a busy lane is told when the lane is free, not the next day', async () => {
   const t = setup()
   assert.equal(add(t, { command: t.command }, { cron: '2 10 * * *' }), undefined)
-  t.store.setJobState('p1', { fp: 'old', last: 'zero' })
+  t.store.setJobState('p1', { fails: 0, fp: 'old', last: 'zero' })
   t.busy.add(`${KEY}#side-job-p1`)
   await tick(t, 2)
   await tick(t, 3)
