@@ -44,7 +44,8 @@ describe('the daily note carries the roundup', () => {
   })
   test('news kept before the owner turned the setting to all still goes out', async () => {
     const s = await note({ on: false })
-    assert.match(s.notes.join(), /Two releases went out/)
+    assert.match(s.notes.join(), /Two releases went out\.\nfull text/)
+    assert.doesNotMatch(s.notes.join(), /more 1/)
     assert.equal(s.calm.note(), undefined)
   })
 })

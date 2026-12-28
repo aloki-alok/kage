@@ -1,6 +1,6 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { cardPosted, silenceLine, ownerMayBeAsked, costRows, threadKind, trailEvent, trailLine, askedFrom, cardAt, dailyDue, expiredWaiting, grantsLine, heldLine, lastTotals, openWaiting, answeredAsk, waitingRows, dailyAverage, postedBy, spendSince, jobSpendSince, unanswered, selfReview, tsvRow, tsvSince, turnCost, lately, type Tokens } from '../ledgers.ts'
+import { CONNECTOR_ASKS, cardPosted, silenceLine, ownerMayBeAsked, costRows, threadKind, trailEvent, trailLine, askedFrom, cardAt, dailyDue, expiredWaiting, grantsLine, heldLine, lastTotals, openWaiting, answeredAsk, waitingRows, dailyAverage, postedBy, spendSince, jobSpendSince, unanswered, selfReview, tsvRow, tsvSince, turnCost, lately, type Tokens } from '../ledgers.ts'
 import { priceBook, weighted } from '../price-book.ts'
 import type { Task } from '../task.ts'
 
@@ -67,6 +67,9 @@ describe('the ledgers', () => {
   test('a question whose time does not parse never expires its thread', () => {
     const rows = tsvRow(['not a time', 'open', 'C1:1.1', 'l', 'odd'])
     assert.deepEqual(expiredWaiting(rows, Date.parse('2026-11-10T05:00:00Z'), 3600_000), [])
+  })
+  test('a sign-in request never expires: it stays until the connector is back or the owner skips it', () => {
+    assert.deepEqual(expiredWaiting(`2026-11-01T05:00:00Z\topen\t${CONNECTOR_ASKS}\t\tSign in to mail.`, Date.parse('2026-11-10T05:00:00Z'), 3600_000), [])
   })
   test('a new question after an answer opens again', () => {
     const rows = [

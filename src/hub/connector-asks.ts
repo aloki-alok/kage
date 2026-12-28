@@ -1,16 +1,16 @@
-import { openWaiting } from '../core/ledgers.ts'
+import { CONNECTOR_ASKS, openWaiting } from '../core/ledgers.ts'
 import { oneLine } from '../core/text.ts'
 import type { Saved } from '../runtime/store.ts'
 
-const ASKS = 'connector-asks', PLACE = 'Connectors'
+const ASKS = 'connector-asks'
 type Ledger = { add: (name: 'waiting', cells: string[]) => void; text: (name: 'waiting') => string }
 
 export type ConnectorAsks = ReturnType<typeof connectorAsks>
 
 export function connectorAsks(o: { ledgers: Ledger; saved: Saved; say: (text: string) => Promise<boolean> }) {
   const asks = () => (o.saved.load(ASKS) ?? {}) as Record<string, string>
-  const waits = (what: string | undefined) => openWaiting(o.ledgers.text('waiting')).some(i => i.thread === PLACE && i.what === what)
-  const close = (what: string) => { if (waits(what)) o.ledgers.add('waiting', ['expired', PLACE, '', what]) }
+  const waits = (what: string | undefined) => openWaiting(o.ledgers.text('waiting')).some(i => i.thread === CONNECTOR_ASKS && i.what === what)
+  const close = (what: string) => { if (waits(what)) o.ledgers.add('waiting', ['expired', CONNECTOR_ASKS, '', what]) }
   return {
     async need(connectors: string[], text: string): Promise<boolean> {
       const fresh = connectors.filter(c => !waits(asks()[c]))
@@ -18,7 +18,7 @@ export function connectorAsks(o: { ledgers: Ledger; saved: Saved; say: (text: st
       if (!await o.say(text)) return false
       const what = oneLine(text)
       o.saved.save(ASKS, { ...asks(), ...Object.fromEntries(fresh.map(c => [c, what])) })
-      o.ledgers.add('waiting', ['open', PLACE, '', what])
+      o.ledgers.add('waiting', ['open', CONNECTOR_ASKS, '', what])
       return true
     },
     back(connectors: string[]) {

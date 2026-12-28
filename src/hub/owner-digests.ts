@@ -61,7 +61,7 @@ export function ownerDigests(o: { app?: PrivateNotes; dir: string; ledgers: Ledg
       const pausing = list('Kage pauses these now, because you did not say whether to stop them', toPause.map(i => ({ ...i, then: `. To bring it back: \`kage schedule resume ${i.stopsJob}\`` })))
       const did = [...block(noCard), ...block(released), ...block(steps)]
       const roundup = o.calm?.note(calm ? [...happened, ...did].map((text, n) => ({ at: now, from: `daily ${n}`, text })) : [])
-      const parts = calm ? [...needsOwner, ...pausing, ...block(propose), ...block(roundup?.text)] : [...needsOwner, ...happened, ...pausing, ...did, ...block(propose), ...block(roundup?.text)]
+      const parts = calm ? [...needsOwner, ...pausing, ...block(propose), ...block(roundup?.text)] : [...needsOwner, ...happened, ...pausing, ...did, ...block(propose), ...(roundup?.of ?? []).map(k => k.text)]
       const sent = !parts.length || await o.notify(ownerNotice('dailyRoundup', parts.join('\n\n')))
       if (!sent) return
       if (roundup) o.calm!.sent(roundup)
