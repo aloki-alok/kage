@@ -20,6 +20,7 @@ import { syncKagelets } from '../kagelets/sync.ts'
 import type { Task } from '../../core/task.ts'
 import type { ToSession } from '../protocol.ts'
 import { kageletIncidents } from '../kagelets/incidents.ts'
+import { until } from './phone-door-setup.ts'
 
 const LINK = 'https://test.slack.com/archives/CTEST1/p1700000000123456'
 const keyOf = (name: string) => `CTEST1:1700000000.123456#side-kagelet-${name}`
@@ -95,8 +96,9 @@ async function hub(o: { chainUsd?: number; capUsd?: number; max?: number; memory
   const chains = () => chainViews(ledgers.events('2026-11-14')).map(chainLine)
   const states = () => store.unread().map(u => `${u.message.from}>${u.message.to} ${u.message.contextId} ${u.state}`)
   const pump = async (at = clock.now) => { clock.now = at; routes.pump(at); await tick() }
+  const idle = (name: string) => d.ready(keyOf(name)) === 'ready' && d.startsNow(keyOf(name), Date.now())
   const tasksOf = (name: string) => tasks.filter(([k]) => k === keyOf(name)).map(([, t]) => t)
-  return { sync, proc, fail, dir, store, ledgers, runs, tasks, tasksOf, schedules, get routes() { return routes }, routesOn, step, limitHit, save, chains, states, pump, work, own, manager, limits, clock, d,
+  return { sync, proc, idle, fail, dir, store, ledgers, runs, tasks, tasksOf, schedules, get routes() { return routes }, routesOn, step, limitHit, save, chains, states, pump, work, own, manager, limits, clock, d,
     restart() { routes = routesOn() } }
 }
 
@@ -434,8 +436,9 @@ test('a restart delivers a waiting message, and again one no turn finished; read
   await tick()
   await h.pump(NINE + 100_000)
   assert.equal(h.tasksOf('b').length, 3)
+  assert.equal(h.idle('b'), false)
   h.proc('b').end()
-  await new Promise(r => setTimeout(r, 40))
+  await until(() => h.idle('b'))
   assert.deepEqual(h.states(), ['a>b t1 queued'])
   await h.pump(NINE + 120_000)
   assert.equal(h.tasksOf('b').length, 4)
