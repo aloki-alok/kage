@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { atRest, jobNow, quietLine } from '../chat-quiet.ts';
+import { atRest, homeHeldBy, jobNow, quietLine } from '../chat-quiet.ts';
 import { MAIN_ROW, type Sidebar, type SideRow } from '../../hub-client/sidebar.ts';
 
 const nothing = { full: [], done: [], lost: [] };
@@ -41,4 +41,15 @@ test('the job shown on the quiet page is the chat Kage worked in last', () => {
 
 test('a chat that only waits its turn, or that the owner holds in a terminal, is not shown as work', () => {
   assert.equal(jobNow(listed(row('a', { mark: 'queued' }), row('b', { mark: 'held' }))), undefined);
+});
+
+test('home cannot say all is done while Kage cannot run, is limited, has a waiting chat or a failed job', () => {
+  const fine = { sidebar: listed(row('a', { mark: 'work' }), row('b')), runnerFix: undefined, notice: undefined };
+  assert.equal(homeHeldBy(fine), false);
+  assert.equal(homeHeldBy({ ...fine, runnerFix: 'Sign in again.' }), true);
+  assert.equal(homeHeldBy({ ...fine, notice: 'At the usage limit until 15:00.' }), true);
+  for (const mark of ['queued', 'held'] as const) assert.equal(homeHeldBy({ ...fine, sidebar: listed(row('a', { mark })) }), true, mark);
+  const job = row('j', { kind: 'job', mark: 'failed' }), kagelet = row('k', { kind: 'kagelet', mark: 'failed' });
+  assert.equal(homeHeldBy({ ...fine, sidebar: { ...fine.sidebar, jobs: [job] } }), true);
+  assert.equal(homeHeldBy({ ...fine, sidebar: { ...fine.sidebar, kagelets: [kagelet] } }), true);
 });

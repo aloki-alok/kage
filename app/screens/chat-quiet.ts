@@ -12,4 +12,10 @@ type Rest = { loaded: boolean; last: number; seen: number; now: number; busy: bo
 
 export const atRest = ({ loaded, last, seen, now, busy }: Rest) => loaded && !busy && last <= seen && now - last >= REST_MS;
 
+type Standing = { sidebar: Sidebar; runnerFix: string | undefined; notice: string | undefined };
+
+export const homeHeldBy = ({ sidebar, runnerFix, notice }: Standing) => Boolean(runnerFix || notice)
+  || sidebar.chats.some(g => g.rows.some(r => r.mark === 'queued' || r.mark === 'held'))
+  || [...sidebar.jobs, ...sidebar.kagelets].some(r => r.mark === 'failed');
+
 export const jobNow = (sidebar: Sidebar): SideRow | undefined => sidebar.chats.flatMap(g => g.rows).filter(r => r.kind === 'chat' && r.mark === 'work').sort((a, b) => (b.at ?? 0) - (a.at ?? 0))[0];

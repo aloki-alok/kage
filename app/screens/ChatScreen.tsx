@@ -15,7 +15,7 @@ import { chatKeyOf, nothingListed, type SideRow, type Sidebar } from '../hub-cli
 import { Body, PROBLEMS, TroubleNotes, unreadWhy } from './ChatBody.tsx';
 import { Waits } from './WaitCards.tsx';
 import { useWaits } from './useWaits.ts';
-import { hasCards, quietLine } from './chat-quiet.ts';
+import { hasCards, homeHeldBy, quietLine } from './chat-quiet.ts';
 import { HomeRest, ShowChat, useRest } from './HomeRest.tsx';
 import { ChatEmpty } from '../design/Thread.tsx';
 import { usePhone } from '../design/phone.ts';
@@ -161,7 +161,7 @@ export function ChatScreen({ list, side, manage, row, sidebar, asks, cards, note
   const first = useFirstOffer({ offer: !phone && row.kind === 'main' && !asks.length && !cards.length && !signedOut && !offline && !sendProblem, loaded: Boolean(state.log), messages: entries.length, earlier: Boolean(state.log && (state.log.from > 0 || state.log.prev)), sending: sending || Boolean(pending) });
   const offered = useAccept(first?.offer?.task, task => void tell(task));
   const quiet = first ? undefined : <Nothing main={row.kind === 'main'} phone={phone} runLabel={runLabel} name={name} />;
-  const { resting, wake } = useRest({ key, loaded: Boolean(state.log), items, busy: Boolean(row.kind !== 'main' || first || working || asks.length || cards.length || sending || pending || offline || sendProblem || signedOut || found.mark || hasCards(waits.stack)) });
+  const { resting, wake } = useRest({ key, loaded: Boolean(state.log), items, busy: Boolean(row.kind !== 'main' || first || working || asks.length || cards.length || sending || pending || offline || sendProblem || signedOut || homeHeldBy({ sidebar, runnerFix, notice }) || found.mark || hasCards(waits.stack)) });
   const centred = resting && !phone;
   const onChat = items.length ? wake : undefined;
   const composer = <>
