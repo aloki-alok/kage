@@ -473,7 +473,7 @@ test('a tag that arrives while Kage checks the open pull requests waits for the 
   const gh = connectGithub({
     saved: store, ownerId: 1, ownerLogin: 'me', accounts: ['me'], app: { id: 1, slug: 'kage-me', key: 'k' }, secret: SECRET, port: 0, installations: async () => [{ id: 41, account: { login: 'me' } }],
     botDm: 'DB', perHour: 9, notify: () => {}, post: async () => '100', approve: { policyRepo: 'policies', call: () => call },
-    inbox: { take: (s, c, p) => store.take(s, c, p, Date.now()), handled: s => store.handled(s), failed: () => {}, has: s => store.has(s) },
+    inbox: { take: (s, c, p) => store.take(s, c, p, Date.now()), handled: s => store.handled(s), failed: () => {}, has: s => store.has(s) }, untake: s => store.untake(s),
     deliver: () => { order.push('tag'); return undefined as never },
   })
   try {
