@@ -522,7 +522,7 @@ test("the owner's shell may search and read the memory folder the way sessions w
   for (const command of [
     `grep -rliE "ringcentral|9106" ${M}`, String.raw`grep -rn -i "visitor_id\|signup_ip" /home/o/notes ${M} --include=*.md 2>/dev/null | head -40`,
     `grep -rhoE 'Kevin.{0,40}U0[A-Z0-9]{7,}$' ${M} | sort | uniq -c`, `grep -il "a;b" ${M}/*.md; sed -n '1,20p' ${M}/a.md`, `ls ${M} && cat "/home/o/.config/kage/memory/a.md" | cut -c1-400`,
-    `ls ${M}\ncat ${M}/a.md`, `find ${M} -name ".*"`, `ls ${M} ${M}/.dream*`, `grep -rn -- '-delete' ${M}`, `grep -c "" ${M}/*.md; ls ${M}`, `cat ${M}/a.md; echo "---"; ls ${M} | grep -iE "x|y"`,
+    `ls ${M}\ncat ${M}/a.md`, `find ${M} -name ".*"`, `ls ${M} ${M}/.dream*`, `grep -rn -- '-delete' ${M}`, `ls ${M} | sort --field-separator=, -k2 | uniq -c`, `grep -c "" ${M}/*.md; ls ${M}`, `cat ${M}/a.md; echo "---"; ls ${M} | grep -iE "x|y"`,
   ]) assert.equal(configRefusal('Bash', { command }, 'owner', ENV, HOME), undefined, command)
 })
 
@@ -531,7 +531,7 @@ test('a line that names the memory folder and does more than read is refused, an
   for (const command of [
     `cd ${M} && cat env`, `ls ${M} && cat .?/env`, `ls ${M} && cat .'.'/e*`, `ls ${M} && cat .\\./env`, `ls ${M} && cat {.,}./env`, `ls ${M} && cat ~-/env`,
     `ls ${M} && cat $D/env`, `ls ${M} && cat (.)./env`, `ls ${M} && cat "$OLDPWD/env"`, `ls ${M} && cat "\`echo x\`"`, `ls ${M} && python3 -c "print(1)"`, `ls ${M} | xargs cat`, `ls ${M} & python3 x`, `ls ${M}\npython3 x`,
-    `find ${M} -exec cat x +`, `find ${M} "-delete"`, `find ${M} -fls x`, `find ${M} -ok cat x`, `find ${M} -fprint x`, `find ${M} -name a.md -rm`, `find ${M} | sort --files0-from=-`, `ls ${M}; sort --co=sh x`, `ls ${M}; sort -ro a b`, `ls ${M}; tree -o x`, `ls ${M}; uniq a b`,
+    `find ${M} -exec cat x +`, `find ${M} "-delete"`, `find ${M} -fls x`, `find ${M} -ok cat x`, `find ${M} -fprint x`, `find ${M} -name a.md -rm`, `find ${M} | sort --files0-from=-`, `ls ${M}; sort --co=sh x`, `ls ${M}; sort -ro a b`, `ls ${M}; tree -o x`, `ls ${M}; uniq a b`, `ls ${M} | uniq - out`, `ls ${M} | uniq -c -- - out`, `find ${M} -files0-from x`, `ls ${M}; wc --files0-from=x`, `ls ${M}; du --files0-from=x`, `ls ${M}; sort --output=a b`, `ls ${M}; tree --output=x`, `ls ${M} && cat ..*/env`,
     `rg "--pre" sh ${M}`, `rg --hostname-bin sh x ${M}`, `sed 1p ${M}`, `sed -n 'r x' ${M}`, `sed -n 1p -i ${M}`, `ls ${M} > b.md`, `cat <(ls ${M})`, `ls ${M} "a.md`, `X=1 ls ${M}`, `ls ${M} # it's\npython3 x #'`,
   ]) assert.match(configRefusal('Bash', { command }, 'owner', '/home/o/.config/kage/env', '/home/o') ?? '', /Read, Grep or Glob/, command)
 })
