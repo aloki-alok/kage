@@ -37,7 +37,7 @@ Done when you can name each binding ADR and the line of your change that obeys i
 | Sessions, the store, the hub's state, file or process I/O | `src/runtime/` |
 | A `kage <command>` | `src/cli/` (doctor checks go in `src/cli/doctor/`, one check per file) |
 
-Copy the nearest sibling before you write anything new. `CONTRIBUTING.md` has the "Where things are" table.
+Copy the nearest sibling before you write anything new. `CONTRIBUTING.md` lists the folders. `src/core/MAP.md`, `src/runtime/MAP.md` and `src/hub/MAP.md` say what each file holds: search them for a word from your task.
 
 ## 3. Keep it clean
 
@@ -126,4 +126,4 @@ When the change taught you something a future session would trip on, record it b
 - A mechanical mistake that could happen again becomes a rule in `tests/structure.test.ts` (with its debt), not a sentence.
 - A judgment rule or a trap goes in step 3 above, or in the binding ADR.
 - A new shared helper goes in the shared homes table.
-- A new file goes in the CONTRIBUTING code map (the test fails without it).
+- A new file goes in the `MAP.md` of its folder (the test fails without it).

@@ -24,7 +24,6 @@ const DEBT = {
   impureCore: [] as string[],
   rootImports: [] as string[],
   longFiles: {} as Record<string, number>,
-  unmapped: [] as string[],
   unusedExports: [] as string[],
 }
 
@@ -103,11 +102,13 @@ test(`a source file is ${MAX_LINES} lines or fewer, imports aside, and a long on
   assert.deepEqual(grew, [], 'longFiles: these grew. Split them instead')
 })
 
-test('every core/, runtime/, runtime/tools/, hub/ and plugin/ file is in the CONTRIBUTING.md code map', () => {
-  const map = readFileSync(`${root}/CONTRIBUTING.md`, 'utf8')
-  const inLayer = (f: string) => f.split('/').slice(2).join('/')
-  check('unmapped', [...under('src/core'), ...under('src/runtime').filter(f => !f.startsWith('src/runtime/tools/'))].filter(f => !map.includes(`\`${inLayer(f)}\``)), DEBT.unmapped)
-  assert.deepEqual([...inDir('src/hub'), ...inDir('plugin'), ...inDir('src/runtime/tools')].filter(f => !map.includes(`\`${f}\``)), [], 'add a row for each to the code map')
+test('each folder map has a row for every file, and no row for a file that is gone', () => {
+  const rowsOf = (page: string, folder: string) => readFileSync(`${root}/${page}`, 'utf8').split('\n').filter(l => l.startsWith('| `'))
+    .flatMap(l => [...l.split(' | ')[0]!.matchAll(/`([^`]+)`/g)].filter(m => m[1]!.endsWith('.ts')).map(m => posix.join(folder, m[1]!)))
+  for (const [folder, held] of [['src/core', under('src/core')], ['src/runtime', under('src/runtime')], ['src/hub', under('src/hub')]] as const)
+    assert.deepEqual(rowsOf(`${folder}/MAP.md`, folder).sort(), [...held].sort(), `give each file one row in ${folder}/MAP.md`)
+  const listed = rowsOf('CONTRIBUTING.md', '')
+  assert.deepEqual(inDir('plugin').filter(f => !listed.includes(f)), [], 'add a row for each to CONTRIBUTING.md')
 })
 
 test('an export is used outside its file: by another source file, or by its own file and a test', () => {
