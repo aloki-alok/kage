@@ -6,6 +6,7 @@ import { typedInTerminal } from '../src/core/task.ts'
 import { CHAT, keyOf, MATE, OTHER, OWNER, task, threadHub } from './thread-control-hub.ts'
 
 type Hub = Awaited<ReturnType<typeof threadHub>>
+const NEVER = '0 0 30 2 *'
 const STOPPED = 'Stopped now: the turn in progress was cut. The next tag starts it again.'
 const lostRuns = (hub: Hub) => Object.values((hub.store().load('lost-runs') ?? {}) as Record<string, { key: string }>).map(r => r.key)
 const closedThreads = (hub: Hub) => (hub.store().load('closed-threads') ?? []) as string[]
@@ -62,7 +63,7 @@ describe('thread control in a booted hub', () => {
   })
 
   test('a stop ends the side lanes, names the schedules that keep running and records the cut run', { timeout: 90_000 }, async () => {
-    hub.store().addSchedule({ id: 'keeps', key: keyOf('200.1'), cron: '0 0 1 1 *', prompt: 'water the plants', recurring: true, fromOwner: true, created: Date.now(), lastFired: Date.now() })
+    hub.store().addSchedule({ id: 'keeps', key: keyOf('200.1'), cron: NEVER, prompt: 'water the plants', recurring: true, fromOwner: true, created: Date.now(), lastFired: Date.now() })
     await hangs(hub, '200.1', OWNER)
     await hangs(hub, '200.1', OWNER, 'side-1')
     assert.equal(await hub.stop('200.1', OWNER, false), 'Stopping after the current turn. Its side lane stops too. Its schedule keeps running: water the plants. The next tag starts it again.')
@@ -79,16 +80,6 @@ describe('thread control in a booted hub', () => {
     assert.match(await hub.stop('201.1', OWNER), / 1 waiting message was let go\. /)
     assert.deepEqual(lostRuns(hub), [])
     await hub.until('the stop mark', () => hub.reactions(dropped.origin.ts).includes('octagonal_sign'))
-  })
-
-  test('a stop lets go of work the usage limit holds', { timeout: 90_000 }, async () => {
-    const held = task('202.1', OWNER, 'say held'), source = `slack:${CHAT}:${held.origin.ts}`
-    await hub.take(source)
-    await hub.drain()
-    assert.equal(await hub.deliver('202.1', held, OWNER), 'held')
-    assert.equal(hub.store().trust(keyOf('202.1')), undefined)
-    assert.equal(await hub.stop('202.1', OWNER), 'Stopped. 1 waiting message was let go. The next tag starts it again.')
-    assert.deepEqual([hub.store().held(), hub.store().raw(source)], [[], undefined])
   })
 
   test('a task for a closed thread is dropped with one line, and the owner opens it again', { timeout: 90_000 }, async () => {
@@ -155,11 +146,28 @@ describe('thread control in a booted hub', () => {
   })
 
   test('a failed delivery takes a due one-time job off the schedule, and counts against a job that stays', { timeout: 90_000 }, async () => {
-    for (const id of ['due1', 'stays1']) hub.store().addSchedule({ id, key: keyOf('704.1'), cron: '0 0 1 1 *', prompt: 'say due', recurring: id === 'stays1', fromOwner: true, created: Date.now(), lastFired: Date.now() })
+    for (const id of ['due1', 'stays1']) hub.store().addSchedule({ id, key: keyOf('704.1'), cron: NEVER, prompt: 'say due', recurring: id === 'stays1', fromOwner: true, created: Date.now(), lastFired: 0 })
     await hub.failed(task('704.1', OWNER, 'say due', { job: 'due1', due: true, scheduled: true, once: true }))
     await hub.failed(task('704.1', OWNER, 'say due', { job: 'stays1', scheduled: true }))
     assert.deepEqual(hub.store().schedules().map(s => s.id).filter(id => ['due1', 'stays1'].includes(id)), ['stays1'])
     assert.equal(hub.store().jobState('stays1').runs?.failed, 1)
+  })
+})
+
+describe('a thread while the usage limit holds work', () => {
+  test('lets go of the held work when it is stopped', { timeout: 120_000 }, async () => {
+    const hub = await threadHub()
+    try {
+      const held = task('202.1', OWNER, 'say held'), source = `slack:${CHAT}:${held.origin.ts}`
+      await hub.take(source)
+      await hub.drain()
+      assert.equal(await hub.deliver('202.1', held, OWNER), 'held')
+      assert.equal(hub.store().trust(keyOf('202.1')), undefined)
+      assert.equal(await hub.stop('202.1', OWNER), 'Stopped. 1 waiting message was let go. The next tag starts it again.')
+      assert.deepEqual([hub.store().held(), hub.store().raw(source)], [[], undefined])
+    } finally {
+      await hub.close()
+    }
   })
 })
 
@@ -168,7 +176,7 @@ describe('a run the hub gives up on', () => {
     const quiet = lost('800.1'), job = lost('801.1', { job: 'every', scheduled: true })
     const hub = await threadHub(store => {
       store.save('lost-runs', { a: quiet, b: job })
-      store.addSchedule({ id: 'every', key: keyOf('801.1'), cron: '0 0 1 1 *', prompt: 'say again', recurring: true, fromOwner: true, created: Date.now(), lastFired: Date.now() })
+      store.addSchedule({ id: 'every', key: keyOf('801.1'), cron: NEVER, prompt: 'say again', recurring: true, fromOwner: true, created: Date.now(), lastFired: Date.now() })
     })
     try {
       await hub.retry()
