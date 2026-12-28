@@ -130,7 +130,7 @@ type SessionOptions = {
   follow?: FollowDesk; waChat?: WaChatDesk
   turnSender?: () => Sender | undefined
   turn?: () => Task[]
-  onAck?: (channel: string, ts: string, text: string) => void; calm?: { on: () => boolean; keep: (from: string, text: string) => boolean; more: (line?: number) => string }; onChange?: (channel: string, ts: string) => void
+  onAck?: (channel: string, ts: string, text: string) => void; calm?: { on: () => boolean; keep: (from: string, text: string) => boolean; more: (line?: number) => string }; onChange?: (channel: string, ts: string) => void; waSelf?: () => string | undefined
   ownerChannel?: () => string | undefined; tellOwner?: (text: string) => void
   kagelet?: string; handedOnly: () => boolean
   dreaming?: string

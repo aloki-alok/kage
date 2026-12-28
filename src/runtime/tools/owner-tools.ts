@@ -85,7 +85,7 @@ function roundupTool(c: ToolContext): KageTool | undefined {
       line: z.number().int().positive().optional().describe('the number of the roundup line'),
     },
     async run(args) {
-      const alone = [c.o.botDm(), 'mac', 'whatsapp'].includes(String(args.channel))
+      const alone = args.channel === 'whatsapp' ? args.thread_ts === c.o.waSelf?.() : [c.o.botDm(), 'mac'].includes(String(args.channel))
       return alone && c.ownerActs(args) ? { text: calm.more(args.line as number | undefined) } : { isError: true, text: "refused: only the owner's own task reads the owner's roundup, and only in their own chat with you" }
     },
   }

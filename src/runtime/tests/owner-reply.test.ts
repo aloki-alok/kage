@@ -14,7 +14,7 @@ function setup(on = true, ownerChannel: 'slack' | 'app' = 'slack') {
   const t = sessionTools({
     title: 'Kage', owner: () => 'UOWNER001', bot: slack as never, user: slack as never, botDm: () => 'DBOT', dir: mkdtempSync(`${tmpdir()}/owner-reply-`), ledgers: openLedgers(mkdtempSync(`${tmpdir()}/owner-reply-`)),
     send: () => true, memory: { own: '/own', owner: '/owner' }, handedOnly: () => false, turn: () => turn, ownerChannel: () => ownerChannel,
-    calm: { on: () => on, keep: (from, text) => !!kept.push([from, text]), more: n => `line ${n ?? 'all'}` }, onChange: (channel, ts) => void changed.push(`${channel} ${ts}`),
+    calm: { on: () => on, keep: (from, text) => !!kept.push([from, text]), more: n => `line ${n ?? 'all'}` }, waSelf: () => '15550001@c.us', onChange: (channel, ts) => void changed.push(`${channel} ${ts}`),
   })
   const arrive = (o: Partial<Task> & { channel?: string }) => {
     const channel = o.channel ?? 'DBOT', m = { type: 'task', content: 'Task from Sam: hi', fromOwner: true, meta: { channel, thread_ts: '5.5', place: 'DM' }, origin: { channel, ts: '5.5' }, ...o } as Task
@@ -134,4 +134,13 @@ test('a message the session edits or deletes is reported, so its progress line s
   await s.call('edit_message', { channel: 'DBOT', ts: '9.1', text: 'Done.' })
   await s.call('delete_message', { channel: 'DBOT', ts: '9.1' })
   assert.deepEqual(s.changed, ['DBOT 9.1', 'DBOT 9.1'])
+})
+
+test('the roundup is read in the app and in the owner\'s own WhatsApp chat, never in a group or another person\'s chat', async () => {
+  const read = async (channel: string, thread_ts: string) => {
+    const s = setup()
+    s.arrive({ channel, meta: { channel, thread_ts, place: 'x', permalink: '' }, origin: { channel, ts: thread_ts } })
+    return !(await s.call('last_roundup', { channel, thread_ts, line: 1 })).isError
+  }
+  assert.deepEqual([await read('mac', 'm1'), await read('whatsapp', '15550001@c.us'), await read('whatsapp', '1203@g.us'), await read('whatsapp', '15550002@c.us')], [true, true, false, false])
 })
