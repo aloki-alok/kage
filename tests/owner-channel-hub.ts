@@ -20,6 +20,7 @@ const SPIES = {
     const ops = p => ({
       say: ({ text, notice, force, noted }) => p.owner.say(notice ? ownerNotice(notice, text) : text, force, noted),
       channel: ({ channel }) => { p.config.owner = { ...p.config.owner, channel } },
+      notices: ({ notices }) => { p.config.owner = { ...p.config.owner, notices } },
       window: () => globalThis.spied.presence.seen(),
       away: () => { globalThis.spied.slack.afk.away = () => true },
       sweep: () => p.appKeep.sweep(),
@@ -35,7 +36,9 @@ const SPIES = {
       }),
     })
     export function hubClocks(parts) {
-      process.on('message', async ({ id, op, args }) => process.send({ id, value: await ops(parts)[op](args) }))
+      process.on('message', async ({ id, op, args }) => {
+        try { process.send({ id, value: await ops(parts)[op](args) }) } catch (e) { process.send({ id, failed: op + ': ' + e.message }) }
+      })
       return real(parts)
     }`),
   [PRESENCE]: asData(`
@@ -108,22 +111,24 @@ export function install() {
 }
 
 type State = { notes: string[]; kept: string[]; unsent: string[]; held: string[]; phone?: string; posted: string; events: string[] }
+type Reply = { id: number; value?: unknown; failed?: string }
 type Said = { text: string; notice?: string; force?: boolean; noted?: boolean }
 
 export async function boot(home: ReturnType<typeof install>, env: Record<string, string> = {}) {
   let out = '', asked = 0
-  const waiting = new Map<number, (value: unknown) => void>()
-  const hub = spawn(process.execPath, ['--import', PRELOAD, ROUTER], { cwd: home.home, detached: true, stdio: ['ignore', 'pipe', 'pipe', 'ipc'], env: { ...home.env, KAGE_CLAUDE: '/bin/false', ...env } })
+  const waiting = new Map<number, (m: Reply) => void>()
+  const hub = spawn(process.execPath, ['--import', PRELOAD, ROUTER], { cwd: home.home, detached: true, stdio: ['ignore', 'pipe', 'pipe', 'ipc'], env: { ...home.env, ...process.env.TZ && { TZ: process.env.TZ }, KAGE_CLAUDE: '/bin/false', ...env } })
   const exited = new Promise(ok => hub.on('exit', ok))
   for (const stream of [hub.stdout, hub.stderr]) stream?.on('data', b => { out += b })
-  hub.on('message', (m: { id: number; value: unknown }) => waiting.get(m.id)?.(m.value))
+  hub.on('message', (m: Reply) => waiting.get(m.id)?.(m))
   const stop = async () => { try { process.kill(-hub.pid!, 'SIGKILL') } catch (e) { if (!(e instanceof Error && 'code' in e && e.code === 'ESRCH')) throw e } await exited }
   try { await until('listening hub', 45_000, async () => out.includes('[kage] listening as '), () => out) } catch (e) { await stop(); throw e }
-  const ask = (op: string, args: object = {}) => new Promise<unknown>(ok => { waiting.set(++asked, ok); hub.send({ id: asked, op, args }) })
+  const ask = (op: string, args: object = {}) => new Promise<unknown>((ok, fail) => { waiting.set(++asked, m => m.failed ? fail(new Error(m.failed)) : ok(m.value)); hub.send({ id: asked, op, args }) })
   return {
     stop,
     say: (said: Said) => ask('say', said),
     channel: (channel: string | undefined) => ask('channel', { channel }),
+    notices: (notices: 'all' | undefined) => ask('notices', { notices }),
     window: () => ask('window'),
     away: () => ask('away'),
     sweep: () => ask('sweep'),

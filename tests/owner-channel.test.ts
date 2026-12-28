@@ -10,7 +10,7 @@ import { boot, fakeSlack, fakeWaha, install } from './owner-channel-hub.ts'
 const TOKENS = { user: 'xoxp-FAKE-user', bot: 'xoxb-FAKE-bot', app: 'xapp-FAKE-app', signing: '0123456789abcdef0123456789abcdef' }
 const WAHA_KEYS = { WAHA_API_KEY: 'FAKE-waha-key', WHATSAPP_HOOK_HMAC_KEY: 'FAKE-hmac-key' }
 
-type Setup = { slackOn: boolean; whatsappOn: boolean; channel?: string }
+type Setup = { slackOn: boolean; whatsappOn: boolean; whatsappSwitch?: false; channel?: string }
 
 async function world(t: TestContext, o: Setup) {
   const slack = await fakeSlack(), waha = await fakeWaha(), home = install()
@@ -19,7 +19,7 @@ async function world(t: TestContext, o: Setup) {
   const hookPort = await freePort()
   const configure = (channel = o.channel) => home.write('config.json', {
     version: 1, autoUpdate: false, report: { enabled: false }, slack: { transport: 'socket' },
-    ...channel && { owner: { channel } }, connectors: { whatsapp: { wahaUrl: waha.url, hookPort } },
+    ...channel && { owner: { channel } }, connectors: { whatsapp: { ...o.whatsappSwitch === false && { on: false }, wahaUrl: waha.url, hookPort } },
   })
   configure()
   home.write('secrets.json', { ...o.slackOn && { slack: TOKENS }, ...o.whatsappOn && { waha: WAHA_KEYS } })
@@ -77,6 +77,14 @@ test('calm mode holds a log notice back, and force sends it', { timeout: 60_000 
   await hub.say({ text: 'bridge is back', notice: 'whatsappBack', force: true })
   assert.deepEqual(await went(w, hub, 'bridge is back'), SLACK)
   assert.deepEqual(await sentOn(w, hub, 'whatsapp', 'whatsapp with no WhatsApp'), SLACK)
+  await hub.notices('all')
+  assert.equal(await hub.say({ text: 'bridge is back again', notice: 'whatsappBack' }), true)
+  assert.deepEqual(await went(w, hub, 'bridge is back again'), SLACK, 'every notice is sent when the owner asks for all')
+})
+
+test('with the WhatsApp connector switched off, its keys alone send nothing there', { timeout: 60_000 }, async t => {
+  const w = await world(t, { slackOn: true, whatsappOn: true, whatsappSwitch: false })
+  assert.deepEqual(await sentOn(w, await w.start(), 'whatsapp', 'switched off'), SLACK)
 })
 
 test('with Slack off, WhatsApp is used only when set, and the rest is kept in the app', { timeout: 60_000 }, async t => {
