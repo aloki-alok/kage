@@ -107,7 +107,7 @@ test('bad arguments that are only read once the hub is there', async t => {
   assert.deepEqual(w.asked, [])
 })
 
-const VERBS = ['away on', 'post dm hi', 'schedule rm j1', 'stop C1:5.5', 'tell C1:5.5 hi', 'thread-meta pin C1:5.5', 'kagelet-act run watcher', 'trust revoke T1', 'relay list', 'update', 'call']
+const VERBS = ['away on', 'post dm hi', 'schedule rm j1', 'stop C1:5.5', 'tell C1:5.5 hi', 'thread-meta pin C1:5.5', 'kagelet-act run watcher', 'trust revoke T1', 'trust add U1 step x', 'relay list', 'update', 'call']
 
 test('with no hub socket every verb but update says Kage is not running', async () => {
   const w = folder()
@@ -117,14 +117,7 @@ test('with no hub socket every verb but update says Kage is not running', async 
 test('a socket nothing answers on', async () => {
   const w = folder()
   writeFileSync(join(w.dir, 'router.sock'), '')
-  await Promise.all(VERBS.map(async line => {
-    const r = await w.run(line)
-    if (line === 'trust revoke T1' || line === 'update') assert.deepEqual(r, fail('Kage did not answer: down'), line)
-    else if (line === 'relay list') {
-      assert.equal(r.code, 1)
-      assert.match(r.err, /^Kage did not answer: connect E\w+ .*router\.sock\n$/)
-    } else assert.deepEqual(r, NOT_RUNNING, line)
-  }))
+  await Promise.all(VERBS.map(async line => assert.deepEqual(await w.run(line), NOT_RUNNING, line)))
 })
 
 const GONE: Record<string, [hangup: Ran, silent: Ran]> = {
@@ -136,21 +129,22 @@ const GONE: Record<string, [hangup: Ran, silent: Ran]> = {
   'thread-meta pin C1:5.5': [NOT_RUNNING, unanswering('kage thread pin')],
   'kagelet-act run watcher': [NOT_RUNNING, unanswering('kage kagelet run')],
   'trust revoke T1': [fail('Kage did not answer: down'), fail('Kage did not answer: silent')],
-  'call': [NOT_RUNNING, NOT_RUNNING],
+  'call': [NOT_RUNNING, fail('No call: Kage did not answer.')],
 }
 
 test('a hub that hangs up', async t => {
   const w = await hub(t, 'hangup')
   await Promise.all(Object.entries(GONE).map(async ([line, [want]]) => assert.deepEqual(await w.run(line), want, line)))
   assert.deepEqual(await w.run('update'), fail('Kage did not answer: down'))
-  assert.deepEqual(await w.run('relay list'), ok(''))
+  assert.deepEqual(await w.run('relay list'), NOT_RUNNING)
 })
 
 test('a hub that stays silent', async t => {
   const w = await hub(t, 'silent')
   await Promise.all([
     ...Object.entries(GONE).map(async ([line, [, want]]) => assert.deepEqual(await w.run(line), want, line)),
-    w.run('relay list', {}, 8000).then(r => assert.deepEqual(r, { code: 'killed', out: '', err: '' })),
+    w.run('relay list', {}, 8000).then(r => assert.deepEqual(r, fail('Kage did not answer.'))),
+    w.run('relay allow C1:5.5', {}, 8000).then(r => assert.deepEqual(r, fail('Kage did not answer. kage relay list shows whether it was saved.'))),
   ])
 })
 
@@ -175,15 +169,19 @@ test('a hub that refuses', async t => {
 test('an answer that carries nothing', async t => {
   const w = await hub(t, {})
   const want: [string, Ran][] = [
-    ['away on', fail('Not changed: undefined.')],
-    ['post dm hi', fail('Not posted: undefined.')],
-    ['schedule rm j1', fail('Not done: undefined.')],
+    ['away on', fail('Not changed: the hub gave no answer.')],
+    ['post dm hi', fail('Not posted: the hub gave no answer.')],
+    ['schedule rm j1', fail('Not done: the hub gave no answer.')],
     ['stop C1:5.5', older('kage thread stop <thread>')],
-    ['tell C1:5.5 hi', fail('Could not tell C1:5.5: undefined.')],
+    ['tell C1:5.5 hi', fail('Could not tell C1:5.5: the hub gave no answer.')],
     ['thread-meta pin C1:5.5', older('kage thread pin')],
     ['kagelet-act run watcher', older('kage kagelet run')],
-    ['trust revoke T1', fail('Refused: undefined.')],
+    ['trust revoke T1', fail('Not done: the hub gave no answer.')],
     ['call', fail('No call: the hub gave no code. Set voiceToken in secrets.json and restart.')],
+    ['trust add U1 step x', fail('Not done: the hub gave no answer.')],
+    ['relay list', fail('Not done: the hub gave no answer.')],
+    ['update', fail('Not done: the hub gave no answer.')],
+    ['reload', fail('The hub gave no answer. It may run older code: kage restart applies the file.')],
   ]
   await Promise.all(want.map(async ([line, r]) => assert.deepEqual(await w.run(line), r, line)))
 })
