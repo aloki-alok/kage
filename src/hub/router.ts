@@ -2,13 +2,12 @@
 import { spawn } from 'node:child_process'
 import { whatsappCards } from './whatsapp-cards.ts'
 import { appPresence } from '../runtime/app-presence.ts'
-import { callOwner, callPerson } from './phone-owner.ts'
+import { callOwner } from './phone-owner.ts'
 import { offHours, ownerZone } from '../core/owner-profile.ts'
 import { ownerProfile, prefillOwnerProfile } from './owner-profile.ts'
 import { claimHub, exitOnSignals, importCrons, importThreadsFile, nameUnnamed, startupNotes } from './startup.ts'
 import { wahaSelf } from '../connectors/whatsapp-owner.ts'
 import { randomUUID } from 'node:crypto'
-import { mkdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname } from 'node:path'
 import { load, slackReached } from './config.ts'
@@ -23,28 +22,22 @@ import { appHomeLink } from '../core/conversations.ts'
 import { jevAfk, jevCheck, jevTriage } from '../connectors/jev.ts'
 import { jevConfig } from '../core/jev.ts'
 import { hubSteps } from '../runtime/step-gate.ts'
-import { memoryDirs, sandboxed } from '../core/guards.ts'
-import { protectConfig } from '../runtime/path-guards.ts'
-import { modelFor, placeFor, sessionKey } from '../core/conversations.ts'
-import { markDelivered, type ThreadMark } from '../core/thread-delta.ts'
+import { memoryDirs } from '../core/guards.ts'
+import { placeFor, sessionKey } from '../core/conversations.ts'
 import { senderOf } from '../core/gate.ts'
-import { readRoutesFor } from './read-routes.ts'
-import { asksOtherAgents, foreignAgentTags } from '../core/agents.ts'
-import { Dispatcher, mixRunners } from '../core/sessions.ts'
+import { asksOtherAgents } from '../core/agents.ts'
 import { savedThreadsIn } from '../runtime/thread-list.ts'
-import { hubFiles, setKey, sweepKeptCopies } from '../runtime/config-files.ts'
+import { hubFiles, sweepKeptCopies } from '../runtime/config-files.ts'
 import { DEFAULT_MODEL } from '../core/config.ts'
 import type { Task } from '../core/task.ts'
-import type { ToSession } from '../runtime/protocol.ts'
-import { homeThread, postAsKage, sessionTools, threadPing } from '../runtime/kage-tools.ts'
+import { homeThread, postAsKage, threadPing } from '../runtime/kage-tools.ts'
 import { scheduler } from '../runtime/scheduler.ts'
 import { runJobs } from '../runtime/jobs.ts'
 import { stallWatch } from '../runtime/stalls.ts'
 import { personWaits } from '../core/person-waits.ts'
-import { mcpStatus, needsWatch, sdkLook } from '../runtime/job-needs.ts'
-import { jobRan, sentToKagelet } from '../runtime/monitor-health.ts'
+import { needsWatch, sdkLook } from '../runtime/job-needs.ts'
+import { jobRan } from '../runtime/monitor-health.ts'
 import { tripwireCfg } from '../runtime/probe-jobs.ts'
-import { sdkSessions } from '../runtime/sdk-sessions.ts'
 import { answerDeferred, deferredApprovals, liveApprovals } from '../runtime/deferred-approvals.ts'
 import { ownerNotes } from '../runtime/owner-notes.ts'
 import { runnerRecord } from '../core/runner-health.ts'
@@ -52,29 +45,24 @@ import { failedReader, previewReader, topicReader } from '../runtime/topics.ts'
 import { cardVerdictCells } from '../core/held-review.ts'
 import { threadVerdicts } from '../core/thread-answer.ts'
 import { limitPause } from '../runtime/limit-pause.ts'
-import { asCounted, listed, postedSince, rerunNote, type Why } from '../core/rerun.ts'
+import { listed, postedSince, rerunNote, type Why } from '../core/rerun.ts'
 import { hubInbox, recover, sessionHandoff } from './handoff.ts'
 import { lostMessages, lostRuns } from '../runtime/lost-runs.ts'
 import { findPlugin, ssmRelay } from '../runtime/ssm-relay.ts'
 import { keyProxy } from '../runtime/key-proxy.ts'
 import { trustFor } from './trust.ts'
-import { restoreHolds, routeReply } from '../runtime/session-link.ts'
-import { ownerKey, readToken } from '../runtime/owner-key.ts'
+import { ownerKey } from '../runtime/owner-key.ts'
 import { openStore } from '../runtime/store.ts'
 import { costRecorder, openLedgers, runEvents } from '../runtime/ledger.ts'
 import { ownFactSessions } from '../runtime/own-fact-sessions.ts'
-import { ownerClaude } from '../runtime/owner-claude.ts'
-import { limitsOrTell, ownerLimits } from '../runtime/owner-limits.ts'
 import { readClaudeLogin } from '../runtime/claude-login.ts'
-import { claudeProject, tmuxPanes } from '../runtime/tmux-panes.ts'
-import { readCommand } from '../runtime/kagelets/manager.ts'
+import { claudeProject } from '../runtime/tmux-panes.ts'
 import { kageletDeliver } from '../runtime/kagelets/notes.ts'
 import { hubKagelets } from './kagelets.ts'
 import { startBrowser } from './browser-start.ts'
 import { loadSdk, sdkSessionOptions } from './sdk-setup.ts'
 import { ownerCommands } from './owner-commands.ts'
 import { relayRules } from './relay-rules.ts'
-import { turnReplies } from '../connectors/siri.ts'
 import { startConnectors } from './connectors.ts'
 import { hubUpdates } from './updates.ts'
 import { ownerDigests } from './owner-digests.ts'
@@ -87,7 +75,7 @@ import { progressLines } from './progress.ts'
 import { safeReply } from '../core/outbound.ts'
 import { dreams } from './dreams.ts'
 import { mentionToKeep } from '../core/mentions.ts'
-import { DREAM_KEY, DREAM_LIMITS, flagRow, type DreamSend } from '../core/dream.ts'
+import { DREAM_LIMITS } from '../core/dream.ts'
 import { INBOX_KEPT_MS, openTurns } from '../runtime/open-turns.ts'
 import { quietTurns } from '../core/quiet-turns.ts'
 import { threadNotices } from './thread-notices.ts'
@@ -97,8 +85,8 @@ import { threadRotator } from '../runtime/thread-rotate.ts'
 import { ownerLines } from '../core/messages.ts'
 import { postEvent } from '../core/post-kinds.ts'
 import { waitingUpkeep } from './waiting-upkeep.ts'
-import { answeredAsk, openWaiting } from '../core/ledgers.ts'
-import { ghIssueLinks, ghWorkResults, issueReporter } from '../runtime/issue-report.ts'
+import { openWaiting } from '../core/ledgers.ts'
+import { ghWorkResults, issueReporter } from '../runtime/issue-report.ts'
 import { ownerJobs } from './owner-jobs.ts'
 import { askPausedJob, closePausedJob } from './paused-job-asks.ts'
 import { jobBudget } from './job-budget.ts'
@@ -108,6 +96,7 @@ import { masker, oncePerRun } from '../runtime/chat-page.ts'
 import { hubThreadMeta, openAppSocket } from './app-socket.ts'
 import { threadControl } from './thread-control.ts'
 
+import { paneRunner, sdkRunner, sessionDispatcher } from './session-wiring.ts'
 const { ENV_FILE, NAME, Title, TEAMMATES, TRUSTED_PEOPLE, TEAMMATE_EMAILS, TRUSTED_APPS, config, secrets, slack: setup, slackHttp, liveClients } = load()
 const { harness = {}, kagelets: kl = {}, afk = {}, connectors: conn = {} } = config
 const health = connectorHealth(Date.now())
@@ -183,15 +172,7 @@ importThreadsFile(store, `${DIR}/threads.json`, slack.ids.botDm)
 void nameUnnamed(store, slack.placeOf)
 
 const { key: OWNER_KEY, made: OWNER_KEY_IS_NEW } = ownerKey(DIR)
-const tmux = tmuxPanes({
-  name: NAME, envFile: ENV_FILE, claude: CLAUDE,
-  settings: () => ({ autoMemoryDirectory: MEM.own, ...protectConfig(ENV_FILE, CODE, undefined, config.harness?.sandbox === true) }),
-  ssm: { sock: SSM_SOCK, shim: SSM_SHIM, issue: key => ssm.issue(key), drop: key => ssm.drop(key) },
-  ownerKey: OWNER_KEY,
-  idOf: key => d.idOf(key),
-  placeOf,
-  onStart: () => store.saveSessions(d.saved()),
-})
+const tmux = paneRunner({ NAME, ENV_FILE, CLAUDE, CODE, config, ssm, SSM_SOCK, SSM_SHIM, OWNER_KEY, d: () => d, mem: () => MEM, placeOf, store })
 const MEM = memoryDirs(process.env.HOME!, ENV_FILE, harness)
 const recordCost = costRecorder(ledgers)
 const { browser, BROWSER_BLOCK, SCREEN } = startBrowser({ dir: DIR, code: CODE, token: secrets.browserToken, browser: conn.browser, screen: config.screen })
@@ -204,61 +185,17 @@ const asks = { on: calm.on, ...connectorAsks({ ledgers, saved: store, say: text 
 const reporter = config.report?.enabled !== false ? issueReporter({ code: CODE, repo: config.report?.repo ?? undefined, version: () => VERSION, perDay: config.report?.perDay ?? 3, names: slack.knownNames, redact: config.report?.redact }) : undefined
 const ownFacts = ownFactSessions(store, kag.ownFactsOnly)
 const ownToken = () => !!process.env.CLAUDE_CODE_OAUTH_TOKEN, runnerNow = runnerRecord(sdkLib ? 'sdk' : 'panes', ownToken)
-const progress = progressLines({ on: calm.on, now: Date.now, edit: (channel, ts, text) => bot.chat.update({ channel, ts, text }), background: key => d.hasBackground(key) }), sdk = sdkLib ? sdkSessions({
-  sdk: sdkLib.lib, onRun: runnerNow.see, ownToken,
-  deferred, live, onReached: tasks => turns.reached(tasks),
-  hub: () => d,
-  tools: (key, send, approve, turn) => sessionTools({
-    calm, onAck: (channel, ts, text) => progress.acked(key, channel, ts, text), onChange: progress.changed, waSelf: () => waSelf, profile, google: google.api, title: Title, bot, user, owner: () => slack.ids.owner, botDm: () => slack.ids.botDm, dir: DIR, ledgers, send, memory: MEM, turn, cardOut: waCardsOut.send, cardPosted: upkeep.cardPosted, markHandled: upkeep.mark, slack: !off, appHolds: off ? () => true : appKeep.holds, appLater: off ? () => {} : appKeep.card,
-    schedules: { add: j => jobs.add(key, j, Date.now()), remove: id => jobs.remove(key, id), removeAnywhere: jobs.removeAnywhere, list: () => schedules.list(key), hookUrl: id => jobs.hookUrl(id), tune: (id, t) => schedules.tune(key, id, t, Date.now()), restore: id => jobs.swaps.restore(key, id, Date.now()), move: (id, to) => schedules.move(key, id, to, Date.now()), measures: kag.jobGoals }, ownerChannel: () => off ? undefined : config.owner?.channel, tellOwner: text => void owner.say(ownerLines.privateNote(turn().length ? whereOf(turn().at(-1)!) : placeOf(key), text)),
-    afk: slack.afk?.command,
-    follow: slack.follow, waChat: waChat(key),
-    settings: { set: (key, value) => setKey(ENV_FILE, key, value) }, app: hands,
-    kagelet: key.split('#side-kagelet-')[1], handedOnly: () => kag.handedOnly(key), dreaming: key.split('#side-kdream-')[1], kageletMemory: kag.kmem, ...key === DREAM_KEY ? { dreamLessons: (a: DreamSend) => dreaming.lessons(a) } : !key.includes('#side-') && { flagKnowledge: f => ledgers.add('flags', flagRow(randomUUID().slice(0, 8), key, f)) },
-    browser: browser && { call: browser.call, block: BROWSER_BLOCK },
-    ...reporter && { report: reporter }, issueLinks: ghIssueLinks(), tagWaits: () => !!github?.tagWaits(key),
-    foreignAgents: () => asksOtherAgents(config) ? [] : foreignAgentTags(slack.ids.apps ?? [], slack.ids.owner),
-    meetbot: meeting && { join: meeting.join }, sms: sms?.campaigns, screen: SCREEN,
-    ...conn.call?.command && { phone: { people: () => conn.call?.people ?? [], ownerJob: (id: string) => store.schedules().some(j => j.id === id && (j.byOwner || j.fromOwner)), dial: (who: string, reason: string) => callPerson(conn.call?.command, who, reason) } },
-    dbRead: { command: () => readCommand(kl.dbRead?.command ?? undefined, store, key.split('#side-kagelet-')[1] ?? ''), maxRows: kl.dbRead?.maxRows || 200 }, ...readRoutesFor(key, config),
-    kagelets: { list: () => kag.manager.list(Date.now()), manage: (a, ask) => kag.manager.manage(a, Date.now(), ask) }, approve,
-    event: (kind, detail) => runs.emit(key, kind, detail), trust: trust.session,
-    onReport: r => { schedules.reported(key); kag.routes.reported(key, r) }, message: (to, text) => kag.routes.message(key, to, text), toManager: needs => kag.needs.add(key, key.split('#side-kagelet-')[1] ?? '', needs, Date.now()), tellKagelet: kag.tellFrom(key),
-  }),
-  hasTranscript: tmux.hasTranscript, project: PROJECT, trustedNow: person => (slack.ids.trusted ?? []).includes(person),
-  toHub: (key, m, read) => routeReply(key, m, replies, read), ownerIds: [slack.ids.owner, slack.ids.botDm],
-  options: sessionOptions(sdkLib.claude),
-  onMcp: q => { if (needs.watching()) void mcpStatus(q).then(needs.seen).catch(e => log('mcp status failed', e)) },
-  ownerMemory: MEM.owner, ownMemory: MEM.own, sharedTools: config.sharedTools,
-  envFile: ENV_FILE,
-  codeDir: CODE, readToken: readToken(OWNER_KEY), sandbox: owner => sandboxed(config.harness?.sandbox, owner), commandOutput: () => config.harness?.commandOutputChars, compactTokens: () => config.harness?.compactTokens,
-  ssm: { sock: SSM_SOCK, shim: SSM_SHIM, issue: (key, owner) => ssm.issue(key, owner), drop: key => ssm.drop(key) }, steps,
-  keys: { sock: KEYS_SOCK, issue: (key, owner) => keys.issue(key, owner), drop: key => keys.drop(key) }, silent: runs.silent,
-  onStart: () => store.saveSessions(d.saved()), ownerLimits: limitsOrTell(() => ownerLimits(process.cwd()), text => void owner.say(text)), lean: ownFacts => ownFacts ? ownerClaude(process.env, process.cwd()) : harness.leanSessions === false ? undefined : ownerClaude(),
-  onCheckAnswer: (key, id, at) => schedules.answered(key, id, at),
-  onResult: (key, total, resumed, limited, error, tokens, turn) => {
-    let estimated = false; const usd = recordCost(key, total, resumed, tokens, d.idOf(key), () => { estimated = true }) ?? 0, transcript = d.idOf(key) ? `${PROJECT}/${d.idOf(key)}.jsonl` : ''
-    if (turn) runs.result(key, { ...turn, estimated }); kag.routes.ended(key, usd, transcript, Date.now(), limited, error)
-    void progress.ended(key); siri?.ended(key, () => turnReplies(transcript), { limited, failed: !!error })
-  },
-  budgetOf: kag.budgetOf,
-  modelOf: key => modelFor(key, config.harness?.jobModel, k => k.includes('#side-kdream-') ? DEFAULT_MODEL : k.startsWith('voice:') && config.connectors?.voice?.model ? config.connectors.voice.model : kag.modelOf(k), id => store.schedules().find(s => s.id === id)?.model),
-  onBlocked: blocked, onDropped: dropped,
-  onTurn: (key, tasks, limit, done) => limits.turn(key, tasks, limit, Date.now(), done), onEnded: (tasks, unsaid, unreplied, dropped) => { turns.closed(tasks); ends.ended(tasks, unsaid, unreplied, dropped); retries.settled(tasks) }, onLost: (key, tasks) => { retries.add(key, tasks, Date.now()); turns.closed(tasks) }, onExit: key => (runs.end(key, 'cut: the process ended'), void progress.ended(key)), onRerun: (key, cut, unread) => handoff.handBack(key, [...cut.map(t => asCounted(t, noteOf('exit', t), 'exit')), ...unread]).forEach(failed), onCut: (tasks, why, cause) => { turns.closed(tasks); retries.settled(tasks); ends.cut(tasks, why, cause) },
-  grantOf: kag.grantOf, ownFactsOnly: kag.ownFactsOnly, handedOnly: kag.handedOnly, ownFactSessions: ownFacts, allowOf: kag.allowOf, reviewHeld: kag.reviewHeld,
-  onTool: (key, tool, refused) => (progress.tool(key, tool), runs.emit(key, refused ? 'refusal' : 'tool', refused ? `${tool}: ${refused}` : tool)),
-}) : undefined
-if (sdk) mkdirSync(MEM.own, { recursive: true })
+const progress = progressLines({ on: calm.on, now: Date.now, edit: (channel, ts, text) => bot.chat.update({ channel, ts, text }), background: key => d.hasBackground(key) })
+const sdk = sdkRunner({
+  NAME, Title, DIR, CODE, ENV_FILE, PROJECT, OWNER_KEY, config, harness, kl, conn, store, ledgers, runs, trust, placeOf, deferred, live, ssm, SSM_SOCK, SSM_SHIM, keys, KEYS_SOCK, steps,
+  slack, bot, user, off, MEM, kag, needs, ownFacts, ownToken, runnerNow, progress, calm, profile, google, upkeep, appKeep, owner, waCardsOut, hands, tmux, reporter, browser, BROWSER_BLOCK, SCREEN, recordCost,
+  turns, ends, handoff, blocked, dropped, failed, noteOf: (why, t) => noteOf(why, t), sessionOptions, sdkLib, waSelf: () => waSelf,
+  connectors: () => ({ github, meeting, sms, siri, replies, jobs, whereOf, waChat }), d: () => d, schedules: () => schedules, limits: () => limits, retries: () => retries, dreaming: () => dreaming,
+})
 kag.sync(Date.now())
 
-const saved = store.sessions()
-const runningAtStart = tmux.adoptable(OWNER_KEY_IS_NEW)
-for (const [k, id] of Object.entries(saved)) if (!tmux.hasTranscript(id) && !runningAtStart.has(id)) { delete saved[k]; store.forget(k) }
-const onPane = new Set(Object.keys(saved).filter(k => runningAtStart.has(saved[k]!)))
-const runner = !sdk ? tmux.runner : onPane.size ? mixRunners(tmux.runner, sdk.runner, onPane) : sdk.runner
-const d: Dispatcher<ToSession> = new Dispatcher<ToSession>(runner, {
-  max: MAX, idleMs: IDLE_MIN * 60_000, connectMs: (CLAUDE.includes('development-channels') ? 30 : 3) * 60_000,
-  evictMs: 2 * 60_000, newId: randomUUID, saved, stale: ownFacts.stale, onHeld: ownFacts.held, onSent: (key, m) => { if (m.type === 'task') slack.delivered(m); if (m.type === 'task') handoff.sent(key, m); if (sdk && !onPane.has(key) && m.type === 'task' && m.scheduled && m.job) sentToKagelet(store, key, m.job, m.replayed); const marks = m.type === 'task' && markDelivered((store.load('threadMarks') ?? {}) as Record<string, ThreadMark>, key, m, d.idOf(key)); if (marks) store.save('threadMarks', marks) }, onAccepted: (_key, m) => { const thread = m.type === 'task' ? answeredAsk(m, ledgers.text('waiting'), slack.ids.botDm) : undefined; if (thread) ledgers.add('waiting', ['answered', thread, '', '']) },
+const { runningAtStart, onPane, runner, d, adopt } = sessionDispatcher({
+  DIR, CLAUDE, MAX, IDLE_MIN, OWNER_KEY_IS_NEW, store, ledgers, slack, handoff, sdk, tmux, ownFacts,
 })
 const noteOf = (why: Why, t: Task) => rerunNote(why, postedSince(ledgers.text('posted'), t, t.since ?? 0))
 const scheduled = (id: string) => store.schedules().some(s => s.id === id), redeliver = (key: string, task: Task) => { const r = toSession(key, { ...task, replayed: true }); if (r === 'failed') failed(task); return r }
@@ -272,8 +209,7 @@ const limits = limitPause({
 })
 limits.restore()
 const retries = lostRuns({ store, log, scheduled, redeliver, note: (_, t) => noteOf('offline', t), gone: (task, crashed) => { if (crashed) return gaveUp(task); ends.cut([task], 'failed'); if (task.job && !task.once) void owner.say(ownerLines.runLost(task.job, task.meta.place)) } })
-d.adopt(Object.keys(saved).filter(k => runningAtStart.has(saved[k]!)), Date.now())
-restoreHolds(DIR, d)
+adopt()
 const pingThread = threadPing({ title: Title, bot, user, thread: key => store.conversation(key)?.conversation, posted: cells => ledgers.add('posted', cells, 'notice:ping') })
 const inOwnerDm = (key: string) => store.conversation(key)?.conversation.chat === slack.ids.botDm, schedules = scheduler({ hide, store, failed, activeKagelet: kag.active, jobStateDir: `${DIR}/job-state`,
   soon: (fn, ms) => { setTimeout(() => { const now = Date.now(); if (!limits.draining(now)) fn(now) }, ms).unref() },
