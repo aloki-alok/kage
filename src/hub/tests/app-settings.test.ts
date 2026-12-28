@@ -139,7 +139,8 @@ test('every voice setting can be changed from the app, and emptying one brings b
 })
 
 test('voice is off where Kage does not run on a Mac, so the app shows no call button', () => {
-  assert.equal((setup(undefined, undefined, 'linux').s.read() as { talk: { on: boolean } }).talk.on, false)
+  const onLinux = setup(undefined, undefined, 'linux').s.read() as { talk: { on: boolean; needsMac?: boolean } }
+  assert.deepEqual([onLinux.talk.on, onLinux.talk.needsMac], [false, true])
 })
 
 test('the settings say whether nobody has used this Kage yet', () => {

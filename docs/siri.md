@@ -7,7 +7,7 @@ You need Tailscale on the Mac that runs Kage and on your iPhone, both signed in 
 ## Turn it on
 
 1. On the Mac, run `kage connector on siri`. It prints the token once. Keep the window open.
-2. Run `kage tunnel on`. Check: its output has `ok siri is on your tailnet at <machine>.<tailnet>.ts.net:8794`.
+2. Run `kage tunnel on`. Check: its output has `ok siri is on your tailnet at http://<machine>.<tailnet>.ts.net:8794/ask`.
 3. Run `kage doctor`. Check: the last line is `All good`.
 
 ## Make the Shortcut
@@ -16,7 +16,7 @@ On the iPhone, open Shortcuts and tap **+**. Name the Shortcut `Ask Kage`, becau
 
 1. **Dictate Text.** Set **Stop Listening** to **After Pause**.
 2. **Get Contents of URL.**
-   - URL: `http://<machine>.<tailnet>.ts.net:8794/ask`, with the host from step 2 above.
+   - URL: `http://<machine>.<tailnet>.ts.net:8794/ask`.
    - Method: **POST**.
    - Headers: add `Authorization` with the value `Bearer <token>`, using the token from step 1 above.
    - Request Body: **JSON**. Add a field `text` of type **Text**, and set it to the **Dictated Text** variable.

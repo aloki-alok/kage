@@ -25,6 +25,7 @@ fn main() {
                 .min_inner_size(720.0, 480.0)
                 .title_bar_style(TitleBarStyle::Overlay)
                 .hidden_title(true)
+                .disable_drag_drop_handler()
                 .traffic_light_position(LogicalPosition::new(18.0, 28.0))
                 .on_navigation(move |url| stays_in_kage(url, &allowed) || open_in_browser(url))
                 .on_new_window(|url, _| {

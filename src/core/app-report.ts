@@ -38,11 +38,18 @@ function problemOf(l: Line): AppProblem {
 
 const attention = (n: number) => n === 1 ? '1 thing needs attention.' : `${n} things need attention.`
 
+const worthALook = (n: number) => `Kage works. ${n === 1 ? '1 thing is' : `${n} things are`} worth a look.`
+
+function summaryOf(run: AppRun, ok: boolean, problems: AppProblem[]) {
+  if (problems.some(p => p.tone === 'bad')) return attention(problems.length)
+  if (!ok) return FAILED
+  return run === 'check' && problems.length ? worthALook(problems.length) : DONE[run]
+}
+
 function fromLines(run: AppRun, ok: boolean, lines: Line[]): AppReport {
   const problems = lines.filter(l => l.kind !== 'ok' && l.kind !== 'fixed').map(problemOf)
   const fine = lines.filter(l => l.kind === 'ok' || l.kind === 'fixed').map(l => l.app?.say ?? l.text).filter(plain)
-  const bad = problems.filter(p => p.tone === 'bad').length
-  return { ok: ok && !bad, summary: bad ? attention(bad) : ok ? DONE[run] : FAILED, fine, problems }
+  return { ok: ok && !problems.some(p => p.tone === 'bad'), summary: summaryOf(run, ok, problems), fine, problems }
 }
 
 export const failedReport = (say: string, text?: string, fix?: AppFix): AppReport =>

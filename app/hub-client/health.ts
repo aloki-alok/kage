@@ -10,7 +10,7 @@ export type Runner =
   | { state: 'ready'; via: Via; at: number }
   | { state: 'failing'; via: Via; since: number; at: number; cause: string; fix: string; detail?: string };
 export type Health =
-  | { kind: 'ready'; connectors: Connector[]; runner: Runner }
+  | { kind: 'ready'; connectors: Connector[]; runner: Runner; pausedUntil?: number }
   | { kind: 'signed-out' }
   | { kind: 'hub-down' }
   | { kind: 'closed' }
@@ -35,6 +35,12 @@ function readRunner(raw: unknown): Runner {
   return { state: 'unknown' };
 }
 
+function readPause(raw: unknown): number | undefined {
+  if (typeof raw !== 'object' || raw === null) return undefined;
+  const { until, draining } = raw as Record<string, unknown>;
+  return num(until) && draining !== true ? until : undefined;
+}
+
 export const isShut = (health: Health | undefined) => health?.kind === 'hub-down' || (health?.kind === 'failed' && health.status === 403);
 
 export const nobodyBehind = (status: number) => status === 502 || status === 504;
@@ -43,9 +49,10 @@ export function readHealth(status: number, body: unknown): Health {
   if (status === 401) return { kind: 'signed-out' };
   if (status === 503) return { kind: 'hub-down' };
   if (nobodyBehind(status)) return { kind: 'stopped' };
-  const answer = typeof body === 'object' && body !== null ? (body as { rows?: unknown; runner?: unknown }) : undefined;
+  const answer = typeof body === 'object' && body !== null ? (body as { rows?: unknown; runner?: unknown; paused?: unknown }) : undefined;
   if (status !== 200 || !Array.isArray(answer?.rows)) return { kind: 'failed', status };
-  return { kind: 'ready', connectors: answer.rows.filter(isConnector).map(({ name, on }) => ({ name, on })), runner: readRunner(answer.runner) };
+  const pausedUntil = readPause(answer.paused);
+  return { kind: 'ready', connectors: answer.rows.filter(isConnector).map(({ name, on }) => ({ name, on })), runner: readRunner(answer.runner), ...(pausedUntil !== undefined && { pausedUntil }) };
 }
 
 const HEALTH: AppQuestion = 'health';

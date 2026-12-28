@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { connectConnector, connectLabel, connectorNote, connectorSections, disconnectAsk, guidanceOf, readConnectors, rowEnd, stateWord, connectorCount } from '../connectors.ts'
+import { connectConnector, connectLabel, connectorNote, connectorSections, disconnectAsk, guidanceOf, readConnectors, rowEnd, stateWord, connectorCount, guideFor, stillConnecting } from '../connectors.ts'
 
 test('each connector shows one state from its setup and its health, carrying the hub next step when a row needs one', () => {
   const setup = { rows: [
@@ -92,7 +92,7 @@ test('a way people reach kage says whether messages arrive and where Kage answer
   assert.equal(connectorNote('google', 'on'), 'Reads mail and calendar. Never sends.')
   assert.equal(connectorNote('jev', 'on'), 'Checks if posts from agents you listed need a reply.')
   assert.equal(connectorNote('meeting', 'on'), 'Writes notes from your meeting transcripts.')
-  assert.equal(connectorNote('browser', 'on'), 'Reads the pages you allow. Every click needs your yes.')
+  assert.match(connectorNote('browser', 'on') ?? '', /sends and posts on its own/i)
   assert.equal(connectorNote('something-new', 'on'), undefined)
 })
 
@@ -171,10 +171,29 @@ test('a connector nobody set up says the next step in plain words, never a key n
     assert.ok(said, name)
     assert.doesNotMatch(said, /docs|_|token:|hmac|key/i, name)
   }
-  assert.match(guidanceOf({ name: 'whatsapp', state: 'unset', step: steps.whatsapp })!, /cannot be set up from the app yet/)
+  assert.match(guidanceOf({ name: 'whatsapp', state: 'unset', step: steps.whatsapp })!, /The guide has each step/)
 })
 
 test('the count on the page counts the cards on the page', () => {
   const view = (name: string, state: 'on' | 'unset') => ({ name, title: name, state, failed: 0 })
   assert.deepEqual(connectorCount([view('slack', 'on'), view('email', 'on'), view('sms', 'unset')]), { on: 1, all: 2 })
+})
+
+test('a log line of a failed connector becomes words a person can act on, and a sentence stays as it is', () => {
+  const said = (name: string, problem: string) => guidanceOf({ name, state: 'trouble', problem })
+  assert.equal(said('email', 'mail poll failed: The security token included in the request is invalid.'), 'Kage cannot read its mailbox. Check the email settings here.')
+  assert.equal(said('sms', 'sms send failed: ref-4f2a fetch failed'), 'A text could not be handled. Check the SMS settings here.')
+  assert.equal(said('siri', 'siri could not listen: port in use'), 'Another program uses the port this needs. Change Local port here, or close that program.')
+  assert.equal(said('google', 'Google no longer accepts the access you gave Kage.'), 'Google no longer accepts the access you gave Kage.')
+})
+
+test('a connector that connects stops counting as one that is still being connected', () => {
+  const list = readConnectors({ rows: [{ name: 'github', state: 'on' }, { name: 'google', state: 'waiting' }, { name: 'browser', state: 'unset' }] }, { rows: [] })
+  assert.deepEqual(['github', 'google', 'browser', 'gone'].filter(name => stillConnecting(list, name)), ['browser', 'gone'])
+})
+
+test('a connector with setup outside the app has a guide, and one finished in the app has none', () => {
+  assert.match(guideFor('whatsapp') ?? '', /docs\/settings\.md#set-up-whatsapp$/)
+  assert.match(guideFor('siri') ?? '', /docs\/siri\.md$/)
+  assert.equal(guideFor('github'), undefined)
 })

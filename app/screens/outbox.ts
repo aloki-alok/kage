@@ -76,14 +76,15 @@ function outgoingStore({ load, save }: Pick<Ways, 'load' | 'save'>) {
     const chat = chats.get(key);
     return chat?.failed === true && (chat.draft.trim() !== '' || chat.held.files.length > 0);
   }
-  return { of, change, write, setLost, hold, watch, holdsFiles, reached, unsent };
+  const unsentKeys = () => [...chats.keys()].filter(unsent).sort().join('\n');
+  return { of, change, write, setLost, hold, watch, holdsFiles, reached, unsent, unsentKeys };
 }
 
 const waitingOnly = (waiting: readonly Pending[]) => ({ pending: waiting.at(-1), earlier: waiting.slice(0, -1) });
 const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 
 export function createOutbox({ most, upload, act, ...disk }: Ways) {
-  const { of, change, write, setLost, hold, watch, holdsFiles, reached, unsent } = outgoingStore(disk);
+  const { of, change, write, setLost, hold, watch, holdsFiles, reached, unsent, unsentKeys } = outgoingStore(disk);
 
   async function uploadAll(key: string): Promise<string[] | undefined> {
     for (const [index, file] of of(key).held.files.entries()) {
@@ -134,9 +135,9 @@ export function createOutbox({ most, upload, act, ...disk }: Ways) {
 
   return {
     of, send, watch,
-    write: (key: string, draft: string) => { if (!draft.trim()) setLost(key, undefined); write(key, draft); }, holdsFiles, reached, unsent,
+    write: (key: string, draft: string) => { if (!draft.trim()) setLost(key, undefined); write(key, draft); }, holdsFiles, reached, unsent, unsentKeys,
     addFiles: (key: string, files: File[]) => hold(key, held => addFiles(held, files, most)),
-    removeFile: (key: string, index: number) => hold(key, held => removeFile(held, index)),
+    removeFile: (key: string, index: number) => { if (of(key).held.uploads[index] === 'failed') change(key, { problem: undefined, failed: undefined }); hold(key, held => removeFile(held, index)); },
     setProblem: (key: string, problem: string | undefined) => change(key, { problem }),
   };
 }

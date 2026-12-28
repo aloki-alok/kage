@@ -199,7 +199,7 @@ const COMMANDS: Record<string, Command> = {
     const limitCounts = o.limitCounts?.()
     answer(c, 'board', { ...d.status(Date.now()), ...(paused && { paused }), ...(limitCounts && { limitCounts }) })
   }),
-  health: read(({ o }, c) => answer(c, 'health', { lines: o.health?.() ?? [], rows: o.healthRows?.() ?? [], ...o.runner && { runner: o.runner() } })),
+  health: read(({ o }, c) => answer(c, 'health', { lines: o.health?.() ?? [], rows: o.healthRows?.() ?? [], ...o.runner && { runner: o.runner() }, ...o.paused?.() && { paused: o.paused() } })),
   threads: read(({ o }, c) => answer(c, 'threads', { rows: o.threads?.() ?? [], ...o.orders && { orders: o.orders() } })),
   waiting: read(({ o }, c) => answer(c, 'waiting', { rows: o.waiting?.() ?? [], handled: o.handled?.() ?? [] })),
   jobs: read(({ o }, c) => answer(c, 'jobs', o.jobRows?.() ?? { jobs: [], kagelets: [] })),

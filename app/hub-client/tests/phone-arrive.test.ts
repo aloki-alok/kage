@@ -67,3 +67,15 @@ test('phones off says it once: the title says it, the line under it says what to
   assert.equal(screen.title, 'Phones are off');
   assert.equal(screen.lead, 'Turn them on in Kage on your computer.');
 });
+
+test('a phone on another account hears it before it is sent to add Kage to the home screen', () => {
+  const here = { os: 'iphone', online: true, reach: 'ok', onHomeScreen: false, alerts: 'skipped' } as const;
+  assert.equal(phoneScreen({ ...here, pairing: { kind: 'other-account' } }).id, 'other-account');
+  assert.equal(phoneScreen({ ...here, pairing: { kind: 'none' } }).id, 'add');
+});
+
+test('a phone that is never let in is told what to check', () => {
+  const shut = phoneScreen({ os: 'iphone', online: true, reach: 'ok', onHomeScreen: true, alerts: 'skipped', pairing: { kind: 'shut' } });
+  assert.match(shut.hint?.text ?? '', /Settings, then Phone/);
+  assert.match(shut.hint?.text ?? '', /tag in Tailscale cannot be added/);
+});

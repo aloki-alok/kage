@@ -1,6 +1,7 @@
 .text { margin: 0; font: 400 var(--t-body)/20px var(--ui); color: var(--text-2); overflow-wrap: anywhere; }
 .ext { display: block; padding: var(--s-1) 0; font: 400 var(--t-body)/20px var(--ui); color: var(--text); text-decoration: underline; text-decoration-color: var(--text-3); text-underline-offset: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .libSearch { width: 100%; height: var(--h-ctl); padding: 0 var(--s-3); border: 0; border-radius: var(--r-sm); background: var(--well); font: 400 var(--t-body) var(--ui); color: var(--text); outline: none; margin-bottom: var(--s-2); }
+.libSearch::placeholder { color: var(--text-3); opacity: 1; }
 .libSearch:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 @media (pointer: coarse) { .libSearch { font-size: var(--t-lg); } }
 .libGroup { font: 400 var(--t-sm)/16px var(--ui); color: var(--text-3); margin: var(--s-3) 0 var(--s-1); }

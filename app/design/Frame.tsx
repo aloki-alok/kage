@@ -1,5 +1,6 @@
 import { useRef, type CSSProperties, type ReactNode } from 'react';
 import { leftOf, useRoom } from './room.ts';
+import { useDrawerFocus } from './useDrawerFocus.ts';
 import { useDrawerSwipe } from './useDrawerSwipe.ts';
 import { useEdgeDrag, type Edge } from './useEdgeDrag.ts';
 import { SIDE_NARROWEST, SIDE_WIDEST } from './side-width.ts';
@@ -29,6 +30,7 @@ function EdgeHandle({ edge }: { edge: Edge }) {
 export function Frame({ side, children, sideOpen, onSideClose, edge, accent, arriving }: FrameProps) {
   const swipe = useDrawerSwipe(sideOpen ? onSideClose : undefined);
   const main = useRef<HTMLElement>(null);
+  useDrawerFocus(Boolean(sideOpen), swipe.ref, main);
   useRoom(main, '--main-left', leftOf);
   const swiping = swipe.shift !== undefined;
   const style = edge && ({ '--side-w': `${edge.side.width}px` } as CSSProperties);

@@ -59,4 +59,9 @@ export function waitsHere(left: readonly Wait[], { main, phone, inChat }: { main
   return main && !phone ? [...left] : left.filter(inChat);
 }
 
+export function typedAnswer(waits: readonly Wait[], { inChat, sent }: { inChat: (w: Wait) => boolean; sent: boolean }) {
+  const questions = waits.filter(w => w.kind === 'question' && inChat(w));
+  return { questions, shown: sent ? waits.filter(w => !questions.includes(w)) : [...waits] };
+}
+
 export const askedIn = (headline: string, chat: string | undefined, place: string | undefined) => [chat, place].find(name => name && name !== headline);

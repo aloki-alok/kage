@@ -6,12 +6,12 @@ import { glyphForConnector, logoFor } from '../design/logos.ts';
 import { Button } from '../design/Button.tsx';
 import { FormPage } from '../design/Form.tsx';
 import { Sheet } from '../design/Dialog.tsx';
-import { ConnectorSheet } from './ConnectorSheet.tsx';
+import { ConnectorSheet, GuideRow } from './ConnectorSheet.tsx';
 import type { SettingsState } from './useSettings.ts';
 import { Skeleton, Banner } from '../design/Feedback.tsx';
 import { Spinner } from '../design/Mark.tsx';
 import { ChatEmpty } from '../design/Thread.tsx';
-import { connectConnector, connectorNote, connectorSections, disconnectConnector, fetchConnectors, guidanceOf, rowEnd, stateWord, type ConnectorState, type ConnectorView } from '../hub-client/connectors.ts';
+import { connectConnector, connectorNote, connectorSections, disconnectConnector, fetchConnectors, guidanceOf, rowEnd, stateWord, stillConnecting, type ConnectorState, type ConnectorView } from '../hub-client/connectors.ts';
 import { ageLabel } from '../hub-client/age-label.ts';
 import { WhatsappLink } from './WhatsappLink.tsx';
 import styles from './Connectors.module.css';
@@ -27,7 +27,7 @@ function useConnectors(waiting: boolean) {
   useEffect(() => {
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const pull = () => void fetchConnectors().then(got => { if (!stopped) setList(got ?? 'failed'); }).finally(() => {
+    const pull = () => void fetchConnectors().then(got => { if (!stopped) setList(was => got ?? (Array.isArray(was) ? was : 'failed')); }).finally(() => {
       if (!stopped) timer = setTimeout(pull, waiting ? WAITING_EVERY_MS : EVERY_MS);
     });
     pull();
@@ -43,9 +43,10 @@ function useConnecting(list: ConnectorView[] | 'failed' | undefined) {
   useEffect(() => {
     if (!Array.isArray(list)) return;
     setStarted(s => {
-      const keep = Object.entries(s).filter(([name]) => !['on', 'waiting'].includes(list.find(c => c.name === name)?.state ?? ''));
+      const keep = Object.entries(s).filter(([name]) => stillConnecting(list, name));
       return keep.length === Object.keys(s).length ? s : Object.fromEntries(keep);
     });
+    setTimedOut(t => (t.every(name => stillConnecting(list, name)) ? t : t.filter(name => stillConnecting(list, name))));
   }, [list]);
   useEffect(() => {
     const names = Object.keys(started);
@@ -138,7 +139,7 @@ function ConnectorTile({ onOpen, ...props }: CardProps & { onOpen: () => void })
 function Opened({ why, onClose, settings, onSaved, onDisconnect, ...props }: CardProps & { why: string | undefined; settings: SettingsState; onClose: () => void; onSaved: () => void; onDisconnect: (name: string) => void }) {
   const { about } = useFacts(props);
   const body = <>{why && <Banner>{why}</Banner>}<div className={styles.actions}><Actions {...props} /></div></>;
-  if (throughDoor || (props.c.name === 'whatsapp' && props.c.state === 'unset')) return <Sheet open onOpenChange={open => { if (!open) onClose(); }} title={props.c.title} description={about}>{body}</Sheet>;
+  if (throughDoor || (props.c.name === 'whatsapp' && props.c.state === 'unset')) return <Sheet open onOpenChange={open => { if (!open) onClose(); }} title={props.c.title} description={about}>{body}{!throughDoor && <GuideRow name={props.c.name} />}</Sheet>;
   return <ConnectorSheet c={props.c} about={about} settings={settings} onClose={onClose} onChanged={onSaved} onDisconnect={onDisconnect}>{body}</ConnectorSheet>;
 }
 
@@ -180,7 +181,7 @@ export function Connectors({ frame, settings }: Pick<ViewProps, 'frame' | 'setti
   const [linking, setLinking] = useState(false);
   const closeLink = useCallback(() => setLinking(false), []);
   useEffect(() => setAnyWaiting(waiting.length > 0), [waiting.length]);
-  return <ConnectorsView frame={frame} settings={settings} list={list} waiting={waiting} timedOut={timedOut} why={why} linking={linking && <WhatsappLink onClose={closeLink} onDone={closeLink} />} onConnect={name => void connect(name)} onDisconnect={name => void disconnect(name)} onCancel={cancel} onLink={() => setLinking(true)} onSaved={refresh} />;
+  return <ConnectorsView frame={frame} settings={settings} list={list} waiting={waiting} timedOut={timedOut} why={why} linking={linking && <WhatsappLink onClose={closeLink} onDone={closeLink} />} onConnect={name => void connect(name)} onDisconnect={name => void disconnect(name).then(refresh)} onCancel={cancel} onLink={() => setLinking(true)} onSaved={refresh} />;
 }
 
 export const ConnectorsPage = ({ settings, side, talkBar }: { side: SideParts; talkBar?: ReactNode } & Pick<ViewProps, 'settings'>) => <Connectors frame={{ side, composer: talkBar }} settings={settings} />;

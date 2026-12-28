@@ -1,5 +1,3 @@
-import { there } from '../hub-client/computer.ts';
-import { throughDoor } from '../hub-client/door.ts';
 import { rowId, waitRow, type SideRow, type Sidebar, type Wait } from '../hub-client/sidebar.ts';
 
 export type PaletteItem = { id: string; group: string; label: string; hint?: string; shortcut?: string; fill?: string; run: () => void };
@@ -44,7 +42,7 @@ export function allPaletteItems(p: PaletteSources): PaletteItem[] {
     ...chats.map(row => ({ id: `chat:${rowId(row)}`, group: 'Chats', label: row.title, hint: hint(row, row.place), run: open(row) })),
     ...p.sidebar.archived.filter(row => row.kind === 'chat').map(row => ({ id: `archived:${rowId(row)}`, group: 'Archived', label: row.title, run: open(row) })),
     ...[...p.sidebar.kagelets, ...p.sidebar.jobs].map(row => ({ id: `auto:${rowId(row)}`, group: 'Automations', label: row.title, hint: row.kind === 'kagelet' ? 'Kagelet' : 'Job', run: open(row) })),
-    act(throughDoor ? 'New chat' : `New chat in ${there('this Mac')}`, '⌘N', p.onNewChat),
+    act('New chat', '⌘N', p.onNewChat),
     ...(p.sidebar.archived.some(row => row.kind === 'chat') ? [{ id: 'act:archived', group: 'Actions', label: 'Archived chats', fill: 'archived', run: () => undefined } satisfies PaletteItem] : []),
     act('Open Connectors', undefined, p.onConnectors),
     ...(p.phone ? [] : [act('Open Settings', '⌘,', p.onSettings)]),

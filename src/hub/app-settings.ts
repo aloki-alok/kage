@@ -49,7 +49,7 @@ function laterOptions(saved: Config, running: Config) {
 function talkView(talk: Talk, isMac: boolean) {
   const { folder, model, perHour, keepWarm } = talk
   return {
-    on: isMac && talk.on !== false, voice: talk.voice ?? (talk.host ? 'aiden' : 'mac'), host: talk.host ?? null, language: talk.language ?? '',
+    on: isMac && talk.on !== false, ...!isMac && { needsMac: true }, voice: talk.voice ?? (talk.host ? 'aiden' : 'mac'), host: talk.host ?? null, language: talk.language ?? '',
     folder: folder ?? TALK_DEFAULTS.folder, model: model ?? TALK_DEFAULTS.model, perHour: perHour ?? TALK_DEFAULTS.perHour, keepWarm: keepWarm ?? TALK_DEFAULTS.keepWarm,
   }
 }

@@ -1,4 +1,4 @@
-import { useReducer, useEffect } from 'react';
+import { useSyncExternalStore } from 'react';
 import { UPLOAD_MOST_BYTES } from '../../src/core/app-contract.ts';
 import { readPref, writePref } from '../host/prefs.ts';
 import { act } from '../hub-client/chat.ts';
@@ -12,7 +12,6 @@ holdReloadWhile(outbox.holdsFiles);
 onReached(outbox.reached);
 
 export function useUnsent() {
-  const [, redraw] = useReducer((n: number) => n + 1, 0);
-  useEffect(() => outbox.watch(redraw), []);
+  useSyncExternalStore(outbox.watch, outbox.unsentKeys);
   return outbox.unsent;
 }

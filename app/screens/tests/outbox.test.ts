@@ -331,3 +331,30 @@ test('a file pasted while a message sends is still there for the next one', asyn
   assert.deepEqual(box.of('a').held.files.map(f => f.name), ['second.txt']);
   assert.equal(box.of('a').held.sending, false);
 });
+
+test('removing the file that could not attach takes its error away, and removing another file keeps it', async () => {
+  const { box, uploads } = setup();
+  box.write('a', 'Look');
+  box.addFiles('a', [photo(), photo()]);
+  const sending = box.send('a', context);
+  uploads[0]?.({ why: 'It broke.' });
+  await sending;
+  box.removeFile('a', 1);
+  assert.match(box.of('a').problem ?? '', /Could not attach/);
+  assert.equal(box.unsent('a'), true);
+  box.removeFile('a', 0);
+  assert.equal(box.of('a').problem, undefined);
+  assert.equal(box.unsent('a'), false);
+});
+
+test('the chats that have something unsent stay the same value while a person types', async () => {
+  const { box } = setup({ acted: { ok: false, why: 'No.' } });
+  box.write('a', 'One');
+  assert.equal(box.unsentKeys(), '');
+  await box.send('a', context);
+  const failed = box.unsentKeys();
+  assert.equal(failed, 'a');
+  box.write('b', 'typing');
+  box.write('a', 'One more');
+  assert.equal(box.unsentKeys(), failed);
+});
