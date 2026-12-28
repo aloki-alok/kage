@@ -168,7 +168,7 @@ export function chatItems(all: readonly ChatEntry[], working: boolean, notes: re
 
 export function joinPage(log: ChatLog | undefined, page: ChatLog): ChatLog | undefined {
   if (!log) return page;
-  if (log.session !== page.session) return undefined;
+  if (log.session !== page.session || log.next !== page.from) return undefined;
   return { session: page.session, next: page.next, from: log.from, entries: [...log.entries, ...page.entries], ...(log.walk && { walk: log.walk, walked: log.walked }), ...(log.prev && { prev: log.prev }), ...withFacts(joinFacts(log.files, page.files)) };
 }
 

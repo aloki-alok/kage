@@ -68,6 +68,7 @@ test('a page joins the log it follows, and a page from another session starts th
   const log: ChatLog = { session: 's1', next: 10, from: 4, entries: [asked('one')] }
   assert.deepEqual(joinPage(log, { session: 's1', next: 20, from: 10, entries: [asked('two')] }), { session: 's1', next: 20, from: 4, entries: [asked('one'), asked('two')] })
   assert.equal(joinPage(log, { session: 's2', next: 5, from: 0, entries: [asked('new')] }), undefined)
+  assert.equal(joinPage(log, { session: 's1', next: 90, from: 60, entries: [asked('far')] }), undefined, 'a page that skips ahead would leave a hole')
   assert.deepEqual(joinPage(undefined, { session: 's2', next: 5, from: 0, entries: [asked('new')] }), { session: 's2', next: 5, from: 0, entries: [asked('new')] })
 })
 
