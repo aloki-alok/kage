@@ -5,7 +5,7 @@ import type { SlackFile } from '../../core/slack-files.ts'
 import { tsAfter } from '../../core/thread-delta.ts'
 import { log } from '../../runtime/log.ts'
 
-const THREAD_KEPT = 200, THREAD_PAGES = 25
+const THREAD_KEPT = 200, THREAD_PAGES = 25, LOOK_UP_AGAIN_MS = 10 * 60_000
 type ThreadMessage = NonNullable<Awaited<ReturnType<WebClient['conversations']['replies']>>['messages']>[number]
 
 async function wholeThread(user: WebClient, channel: string, ts: string, since: string | undefined) {
@@ -28,20 +28,26 @@ export type Directory = ReturnType<typeof slackDirectory>
 export function slackDirectory(user: WebClient, ids: Ids, title: string) {
   const names = new Map<string, string>()
   const groupNames = new Map<string, string>()
+  const retryAt = new Map<string, number>()
+  const wanted = (known: Map<string, string>, id: string) => !known.has(id) || Date.now() >= (retryAt.get(id) ?? Infinity)
+  const answered = (id: string, sure: boolean) => sure ? retryAt.delete(id) : retryAt.set(id, Date.now() + LOOK_UP_AGAIN_MS)
 
   async function nameOf(id?: string): Promise<string> {
     if (!id) return 'unknown'
-    if (!names.has(id)) {
+    if (wanted(names, id)) {
       const u = await user.users.info({ user: id }).catch(() => null)
+      answered(id, !!u)
       names.set(id, plainName(u?.user?.real_name || u?.user?.name || id))
     }
     return names.get(id)!
   }
 
   async function groupName(channel: string) {
-    if (!groupNames.has(channel)) {
-      const others = ((await user.conversations.members({ channel }).catch(() => null))?.members ?? []).filter(u => u !== ids.owner && u !== ids.bot)
+    if (wanted(groupNames, channel)) {
+      const listed = await user.conversations.members({ channel }).catch(e => { log('a group DM could not be listed', e); return null })
+      const others = (listed?.members ?? []).filter(u => u !== ids.owner && u !== ids.bot)
       const firstNames = await Promise.all(others.slice(0, 4).map(async u => (await nameOf(u)).split(' ')[0]))
+      answered(channel, !!listed && !others.slice(0, 4).some(u => retryAt.has(u)))
       groupNames.set(channel, firstNames.length ? `group DM: ${firstNames.join(', ')}${others.length > 4 ? ` +${others.length - 4}` : ''}` : 'group DM')
     }
     return groupNames.get(channel)!
