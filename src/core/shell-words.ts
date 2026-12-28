@@ -176,7 +176,8 @@ export function commandWords(line: string, depth = 0): string[] {
   return depth >= DEPTH ? words : [...words, ...subs.flatMap(x => [x, ...commandWords(x, depth + 1)])]
 }
 
-type Executed = { also?: true } & ({ file: string; dir: string | undefined; remote: boolean; how: 'runner' | 'command' } | { unknown: string } | { written: string; dir: string | undefined; text: string } | { ran: string; args: string[]; remote: boolean; background: boolean } | { code: string } | { read: string })
+export const TOO_DEEP = 'a command nested too deep to read'
+type Executed = { also?: true } & ({ file: string; dir: string | undefined; remote: boolean; how: 'runner' | 'command' } | { unknown: string } | { written: string; dir: string | undefined; text: string } | { ran: string; args: string[]; remote: boolean; background: boolean; typed: string[] } | { code: string } | { read: string })
 type At = { remote: boolean; depth: number; dir: string | undefined; vars: Map<string, string>; fromText: boolean }
 
 const SOURCES = new Set(['source', '.'])
@@ -195,7 +196,7 @@ const TEXT_SOURCES = new Set(['echo', 'printf'])
 const expand = (word: string, vars: Map<string, string>) => word.replace(/\$\{?(\w+)\}?/g, (m, name: string) => vars.get(name) ?? m)
 
 export function executedFiles(line: string, remote = false, depth = 0, vars = new Map<string, string>(), from?: Cmd): Executed[] {
-  if (depth >= DEPTH) return [{ unknown: 'a command nested too deep to read' }]
+  if (depth >= DEPTH) return [{ unknown: TOO_DEEP }]
   const subs: string[] = []
   let dir: string | undefined, before = ''
   const found = commands(line, subs).flatMap(c => {
@@ -215,12 +216,12 @@ export function executedFiles(line: string, remote = false, depth = 0, vars = ne
 function typedBy(c: Cmd, at: At, fed: Cmd): Executed[] {
   const { tool, rest } = unwrap(c.argv)
   const nests = tool === 'ssh' || tool === 'eval' || (SHELLS.has(tool) && (c.heredoc !== undefined || rest.some(a => /^-[a-z]*c[a-z]*$/.test(a))))
-  return [{ ran: tool, args: nests ? [] : [...rest, ...c.heredoc === undefined ? [] : [c.heredoc]], remote: at.remote, background: !!c.bg || detaches(c.argv) }, ...filesBy(c, at, fed)]
+  return [{ ran: tool, args: nests ? [] : [...rest, ...c.heredoc === undefined ? [] : [c.heredoc]], remote: at.remote, background: !!c.bg || detaches(c.argv), typed: rest }, ...filesBy(c, at, fed)]
 }
 
 function alsoBy(c: Cmd, at: At, from: Cmd | undefined): Executed[] {
   const all = readings(c, from)
-  if (!all) return [{ unknown: 'a command nested too deep to read' }]
+  if (!all) return [{ unknown: TOO_DEEP }]
   return all.flatMap((r, i) => [...i ? typedBy(r, at, r) : [], ...unseenBy(r, at.fromText), ...typedIn(r), ...insideExec(r, at)]).map(e => ({ ...e, also: true as const }))
 }
 
@@ -250,7 +251,7 @@ function filesBy(c: Cmd, at: At, from: Cmd): Executed[] {
   if (tool === 'ssh') {
     let r = after(after(rest, SSH_VALUED).slice(1), SSH_VALUED)
     if (r[0] === '--') r = r.slice(1)
-    const fedRemote: Executed[] = heredoc !== undefined && r.length && !SHELLS.has(base(r[0]!)) ? [{ ran: unwrap(r).tool, args: [heredoc], remote: true, background: false }] : []
+    const fedRemote: Executed[] = heredoc !== undefined && r.length && !SHELLS.has(base(r[0]!)) ? [{ ran: unwrap(r).tool, args: [heredoc], remote: true, background: false, typed: [] }] : []
     return [...fed, ...fedRemote, ...r.length ? nested(r.join(' '), true, from) : [], ...heredoc === undefined ? [] : nested(heredoc, true)]
   }
   if (tool === 'eval') return [...fed, ...nested(rest.join(' '), at.remote, from)]

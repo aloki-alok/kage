@@ -4,6 +4,7 @@ import { SecretsFile } from '../core/config.ts'
 import { MAY_MATCH_PARENT, onlyLists } from '../core/list-command.ts'
 import { secretCommands } from '../core/secret-commands.ts'
 import { agentToolRefusal, guestToolRefusal, mcpToolRefusal, SECRET_DIRS, SECRET_FILE, SECRET_GLOB, privateToolRefusal, slackSendRefusal, voiceToolRefusal } from '../core/guards.ts'
+import { AT_COMMAND, kageWriteRefusal, plainShell } from './kage-command-guard.ts'
 import { phonesMayBeReachable } from './phone-store.ts'
 
 const CONFIG_TOOLS = new Set(['Read', 'Grep', 'Glob', 'Edit', 'MultiEdit', 'Write', 'NotebookEdit', 'Bash'])
@@ -38,14 +39,9 @@ export function configRefusal(tool: string, input: Record<string, unknown>, send
   if (!at.some(beyond)) return
   return `Kage's config folder holds its tokens, and this task did not come from the owner. Reply that this needs the owner, and stop.`
 }
-const AT_COMMAND = String.raw`(?:^|[;&|(\x60]|\$\(|\b(?:sh|bash|zsh|eval|exec|env|xargs|sudo|command|nohup|time)\s+(?:-\S+\s+)*)\s*(?:\w+=\S*\s+)*`
 const SECRET_HELPER = new RegExp(AT_COMMAND + String.raw`(?:security\s+(?:-\S+\s+)*(?:find-(?:generic|internet)-password|dump-keychain)|op\s+(?:--?[\w-]+(?:[= ]\S+)?\s+)*(?:read|inject|run|item|document)|(?:go)?pass\s+(?:-\S+\s+)*(?:show|otp|\S+\/)|lpass\s+show|secret-tool\s+lookup|bw\s+get)\b`)
-const plainShell = (s: string) => s.replace(/\\\n/g, ' ').replace(/['"]/g, '').replace(/\s+/g, ' ').trim()
 const escaped = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const asCommand = (c: string) => new RegExp(String.raw`(?:^|[\s;&|(\x60])${escaped(c)}(?=$|[\s;&|)\x60])`)
-const OWNER_WRITE_COMMAND = new RegExp(AT_COMMAND + String.raw`(?:(?:-u|--unset)\s+\S+\s+|\w+=\S*\s+|-\S+\s+)*(?:(?:\S*\/)?(?:kage|setup\.sh)\s+(?:tell|relay|stop|attach|call|reload|restart|add|remove|trust\s+revoke|thread\s+(?:send|attach|stop)|kagelet\s+(?:start|stop|add)|config\s+reload|person\s+(?:add|rm)|post|away|schedule\s+(?:add|rm|pause-all|resume-all|pause|resume|tune))|(?:\S*\/)?node\s+(?:-\S+\s+)*\S*src\/cli\/(?:(?:tell|relay|stop|attach|call|reload|quiet|registry|post|away|schedule)\.ts|trust\.ts\s+revoke))(?=$|[\s;&|)\x60])`)
-const kageWriteRefusal = (tool: string, input: Record<string, unknown>) => tool === 'Bash' && typeof input.command === 'string' && OWNER_WRITE_COMMAND.test(plainShell(input.command))
-  ? "The kage commands that act as the owner (thread send, thread attach, thread stop, kagelet start, kagelet stop, kagelet add, person add, person rm, config reload, post, away, schedule add, rm, pause, resume and tune, relay, stop, call, restart, trust revoke, and their old names) run only in the owner's own terminal. Say what you wanted done, and the owner runs it." : undefined
 const INSTALLED_CORE = /(?:~|\$\{?HOME\}?|\/(?:Users|home)\/[^/\n]+)\/Library\/Application Support\/Kage(?![\w-])/i
 const CORE_CLOSED = `The installed copy of Kage, in Application Support, is closed to every session, the owner's too: it is the code Kage runs. Only the Mac app changes it.`
 function coreRefusal(tool: string, input: Record<string, unknown>): string | undefined {
