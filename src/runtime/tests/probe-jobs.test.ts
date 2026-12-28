@@ -19,7 +19,7 @@ function setup(o: { repairs?: boolean; tripwires?: Record<string, unknown>; stor
   const sent: [string, Task][] = [], events: { kind: string; who: string; detail: string }[] = [], pings: string[] = [], failed: Task[] = []
   const ran: string[] = [], busy = new Set<string>(), blocked = new Set<string>(), dms: string[] = [], hold = { on: false }
   const conf = { on: true, timeoutSec: 5, failPing: 3, ...o.tripwires }
-  const state = { pingOk: true, ownerOk: true, duringPing: undefined as (() => void) | undefined, delivery: 'sent' as Delivery | 'throw', seenState: [] as (string | undefined)[] }
+  const state = { offline: false, pingOk: true, ownerOk: true, duringPing: undefined as (() => void) | undefined, delivery: 'sent' as Delivery | 'throw', seenState: [] as (string | undefined)[] }
   const make = () => scheduler({
     jobStateDir: join(dir, 'job-state'),
     job: { end: () => {}, freshEvery: () => 0, carryCount: () => 0, carryChars: () => 0, laneDefault: () => true, posted: () => '', project: dir },
@@ -31,7 +31,7 @@ function setup(o: { repairs?: boolean; tripwires?: Record<string, unknown>; stor
       return state.delivery
     },
     ready: key => blocked.has(key) ? 'blocked' : busy.has(key) ? 'busy' : 'ready',
-    trusted: () => true, held: () => hold.on,
+    trusted: () => true, offline: () => state.offline, held: () => hold.on,
     tripwires: () => conf, event: e => events.push(e), ping: async (s, text) => { state.duringPing?.(); if (!state.pingOk) return false; pings.push(`${s.id}: ${text}`); return true }, owner: text => state.ownerOk && !!dms.push(text), repairs: () => o.repairs === true,
   })
   const data = join(dir, 'data.txt'), script = join(dir, 'probe.sh')
@@ -227,6 +227,141 @@ test('a busy job lane holds the wake without losing it', async () => {
   t.busy.clear()
   await tick(t, 3)
   assert.equal(t.sent.length, 1)
+})
+
+test('an alarm that clears while the lane is busy is still told once the lane is free', async () => {
+  const t = setup()
+  await baseline(t)
+  writeFileSync(t.data, 'disk full\n')
+  t.busy.add(`${KEY}#side-job-p1`)
+  await tick(t, 2)
+  writeFileSync(t.data, 'one\n')
+  await tick(t, 3)
+  assert.equal(t.sent.length, 0)
+  t.busy.clear()
+  const restarted = t.make()
+  restarted.tick(minute(4)); await restarted.settled()
+  assert.equal(t.sent.length, 1)
+  assert.match(t.sent[0]![1].content, /disk full/)
+  restarted.tick(minute(5)); await restarted.settled()
+  assert.equal(t.sent.length, 1)
+})
+
+test('two alarms a script raised while the lane was busy are both told, in one wake', async () => {
+  const t = setup()
+  await baseline(t)
+  const raise = (n: number) => writeFileSync(t.data, `{"wake":true,"context":{"order":${n}}}\n`)
+  t.busy.add(`${KEY}#side-job-p1`)
+  raise(7); await tick(t, 2)
+  raise(8); await tick(t, 3)
+  writeFileSync(t.data, '{"wake":false}\n')
+  t.busy.clear()
+  await tick(t, 4)
+  assert.equal(t.sent.length, 1)
+  assert.match(t.sent[0]![1].content, /order.*7[^]*order.*8/)
+})
+
+test('an alarm of a daily check that met a busy lane is told when the lane is free, not the next day', async () => {
+  const t = setup()
+  assert.equal(add(t, { command: t.command }, { cron: '2 10 * * *' }), undefined)
+  t.store.setJobState('p1', { fails: 0, fp: 'old', last: 'zero' })
+  t.busy.add(`${KEY}#side-job-p1`)
+  await tick(t, 2)
+  await tick(t, 3)
+  assert.equal(t.tw('tick').length, 1)
+  t.busy.clear()
+  await tick(t, 4)
+  assert.equal(t.sent.length, 1)
+  await tick(t, 5)
+  assert.equal(t.sent.length, 1)
+})
+
+test('an owed alarm says the problem cleared only when a check that worked no longer shows it', async () => {
+  const t = setup()
+  await baseline(t)
+  writeFileSync(t.data, 'disk full\n')
+  t.busy.add(`${KEY}#side-job-p1`)
+  await tick(t, 2)
+  t.busy.clear()
+  rmSync(t.data)
+  await tick(t, 3)
+  assert.match(t.sent[0]![1].content, /disk full/)
+  assert.doesNotMatch(t.sent[0]![1].content, /no longer shows/)
+})
+
+test('many large alarms that wait are cut short, and the wake says how many came', async () => {
+  const t = setup()
+  await baseline(t)
+  t.hold.on = true
+  for (let n = 2; n < 16; n++) { writeFileSync(t.data, `${n} ${'x'.repeat(20_000)}\n`); await tick(t, n) }
+  t.hold.on = false
+  writeFileSync(t.data, 'one\n')
+  await tick(t, 16)
+  assert.equal(t.sent.length, 1)
+  assert.match(t.sent[0]![1].content, /raised 14 alarms/)
+  assert.ok(t.sent[0]![1].content.length < 60_000)
+})
+
+test('alarms added at the end of a long log are each told, with the line that raised them', async () => {
+  const t = setup(), log = 'all fine here\n'.repeat(400)
+  writeFileSync(t.data, log)
+  await baseline(t)
+  t.hold.on = true
+  writeFileSync(t.data, `${log}DISK FULL\n`); await tick(t, 2)
+  writeFileSync(t.data, `${log}DISK FULL\nDATABASE DOWN\n`); await tick(t, 3)
+  writeFileSync(t.data, log)
+  t.hold.on = false
+  await tick(t, 4)
+  assert.equal(t.sent.length, 1)
+  assert.match(t.sent[0]![1].content, /raised 2 alarms[^]*DISK FULL[^]*DISK FULL[^]*DATABASE DOWN/)
+})
+
+test('an alarm that waits through many tries is saved the same each time', async () => {
+  const t = setup(), log = 'all fine here\n'.repeat(400)
+  writeFileSync(t.data, log)
+  await baseline(t)
+  t.hold.on = true
+  writeFileSync(t.data, `${log}${'bad line\n'.repeat(600)}`); await tick(t, 2)
+  const saved = t.store.load('owed-wakes')
+  for (const n of [3, 4, 5]) await tick(t, n)
+  assert.deepEqual(t.store.load('owed-wakes'), saved)
+})
+
+test('a job added again under the same id does not get the alarm of the one removed', async () => {
+  const t = setup()
+  await baseline(t)
+  t.hold.on = true
+  writeFileSync(t.data, 'disk full\n'); await tick(t, 2)
+  t.store.removeSchedule('p1')
+  t.hold.on = false
+  assert.equal(t.s.add(KEY, { id: 'p1', cron: '* * * * *', prompt: 'say what changed', recurring: true, probe: { command: t.command } } as never, minute(2) + 1), undefined)
+  await tick(t, 3)
+  assert.equal(t.sent.length, 0)
+})
+
+test('an owed alarm starts one early check, not one every tick, while the check itself cannot run', async () => {
+  const t = setup()
+  assert.equal(add(t, { command: t.command }, { cron: '2 10 * * *' }), undefined)
+  t.store.setJobState('p1', { fails: 0, fp: 'old', last: 'zero' })
+  t.busy.add(`${KEY}#side-job-p1`)
+  await tick(t, 2)
+  t.busy.clear()
+  t.state.offline = true
+  rmSync(t.data)
+  for (const n of [3, 4, 5, 6]) await tick(t, n)
+  assert.equal(t.tw('tick').length, 2)
+})
+
+test('a check whose probe was changed forgets the alarm its old probe raised', async () => {
+  const t = setup()
+  await baseline(t)
+  writeFileSync(t.data, 'noise\n')
+  t.busy.add(`${KEY}#side-job-p1`)
+  await tick(t, 2)
+  assert.equal(t.s.tune(KEY, 'p1', { ignore: ['noise'] }, minute(2)), undefined)
+  t.busy.clear()
+  await tick(t, 3)
+  assert.equal(t.sent.length, 0)
 })
 
 test('a budget hold keeps a probe wake for after the hold, and never tells the owner the thread is held', async () => {

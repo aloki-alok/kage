@@ -201,6 +201,11 @@ function fireOne(k: Clock, s: Schedule, now: number, l: Late | undefined, stagge
   else store.removeSchedule(s.id)
 }
 
+function tellOwed(k: Clock, active: Schedule[], firing: Set<string>, now: number) {
+  if (k.o.held?.(now) || !tripwireCfg(k.o.tripwires?.() ?? {}).on) return
+  for (const s of active) if (!firing.has(s.id) && k.o.ready(laneOf(s)) === 'ready') k.probes.retell(s, now)
+}
+
 function mayFireOnce({ o, store }: Clock, s: Schedule): boolean {
   const live = new Set(store.schedules().map(x => x.id))
   const tries = Object.fromEntries(Object.entries((store.load('once-tries') ?? {}) as Record<string, number>).filter(([id]) => live.has(id)))
@@ -237,6 +242,7 @@ function tick(k: Clock, now: number) {
   for (const id of k.dueSince.keys()) if (!firing.has(id)) k.dueSince.delete(id)
   dropEnded(k, drop, firing, now)
   wakeSettled(k, now, true)
+  tellOwed(k, active, firing, now)
   for (const s of fire) {
     if (!store.schedules().some(x => x.id === s.id)) continue
     try { fireOne(k, s, now, late[s.id], catchUp.staggerSeconds) } catch (e) { log('schedule run failed', s.id, e) }
