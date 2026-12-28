@@ -122,7 +122,7 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | `src/hub/connector-facts.ts` | The facts `connector-can.ts` reads: whether a client exists, whether the tunnel and a GitHub login are present, and what the WhatsApp bridge says. It refreshes them in the background every 30 seconds, so the connectors question never waits. |
 | `src/hub/whatsapp-link.ts` | `whatsapp-link` from the app: starts or restarts the WhatsApp bridge session when needed and returns its status, and the QR as a picture while the session waits for a scan. |
 | `src/hub/connect-github.ts` | `connect github` from the app: starts the GitHub app setup page and returns its address. With no public address or no GitHub account name it returns the steps instead. It saves the app's key and secret when GitHub hands them over. |
-| `src/hub/connectors.ts` | The connectors the hub starts beside Slack (GitHub, meetings and the meeting bot, email, voice, Siri, WhatsApp, SMS), how a reply reaches each, and how a stored message replays through its own connector. |
+| `src/hub/connectors.ts` | The connectors the hub starts beside Slack (GitHub, meetings and the meeting bot, email, voice, Siri, WhatsApp, SMS), and one function per connector for how a reply reaches it, how a stored message replays, how it names a task's place and what it does when a task ends. |
 | `src/hub/job-events.ts` | Jobs that an event wakes: it builds the channel watches and the job webhook server (`src/connectors/job-hooks.ts`) from the `tripwires.*` settings, rebuilds every watch from the stored triggers at start, and gives the router one place for `schedule`, `unschedule`, the Slack hooks and the webhook replay. |
 | `src/hub/kagelets.ts` | Kagelets in the hub: the minute sync of their files into schedules and grants, the cost flags and caps, their memory, the manager's side, the owner's notes to one, and the chains between them. |
 | `src/hub/telemetry.ts` | Telemetry in the hub (ADR 0019): the install id, the minute export job, Claude Code's telemetry env for every session, and the crash code written before exit. |
@@ -524,9 +524,9 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 
 Copy `src/connectors/email.ts`. Build its `Task` with `taskAsOther()` from `src/core/gate.ts`. Use `taskAsOwner()` only when a core rule proves the owner sent it, and name that rule in the PR.
 
-Add its row to `CONNECTORS` in `src/core/connector-table.ts`, and its port to `PORTS` there if it listens on one. The row order is the order that commands and screens list connectors. The names in `kage connector`, the app's connect and disconnect, the on and off setting, the reply type and the sign-in reason follow from the row.
+Add its row to `CONNECTORS` in `src/core/connector-table.ts`, and its port to `PORTS` there if it listens on one. `kage connector` and the screens list connectors in the order of `connectorStatesOf` in `src/core/connect.ts`, not in row order. The names in `kage connector`, the app's connect and disconnect, the on and off setting, the reply type and the sign-in reason follow from the row.
 
-Then run `npm run typecheck`. It fails until each of these has an entry that the row asks for:
+Then run `npm run typecheck`. A new `reply` fails in the tests that build a full set of fake replies, so add its key there too. It also fails until each of these has an entry that the row asks for:
 
 | When the row has | Add | In |
 |---|---|---|
@@ -535,16 +535,27 @@ Then run `npm run typecheck`. It fails until each of these has an entry that the
 | a `health` name | the log prefix that names it | `WHO` in `src/core/connector-health.ts` |
 | a `tunnel` | its route and port, and its forward if it is tailnet only | `tunnelRoutes` and `tailnetPorts` in `src/core/tunnel.ts` |
 | a `reply` | its session key prefix and owner flags | `OFF_SLACK` in `src/core/conversations.ts` |
-| a `reply` | where the reply goes | `REPLY_PREFIX` in `src/runtime/session-link.ts`, `replies` in `src/hub/connectors.ts`, `OFF_SLACK_REPLIES` in `src/runtime/tools/slack-reply.ts` |
+| a `reply` | where the reply goes | `REPLY_PREFIX` in `src/runtime/session-link.ts`, the `replies` of its start function in `src/hub/connectors.ts`, `OFF_SLACK_REPLIES` in `src/runtime/tools/slack-reply.ts` |
 | `switched: true` | its `on` setting | the schema in `src/core/config.ts` |
 
 The type check does not find these, so check each one:
 
 1. Its settings and secrets in `src/core/config.ts`, and the question for each missing one in `ASKS` in `src/core/connect.ts`. A pasted key also goes in `KEY_FIELDS` there.
-2. Its wiring in `src/hub/connectors.ts` and `src/hub/router.ts`, including the telemetry `shape`, and `SHAPE` and `ERRORS` in `src/core/telemetry.ts`.
-3. `senderOf` in `src/core/gate.ts`, if its sender is not plainly the owner or a teammate.
-4. If turning it off removes a secret, `switchOff` in `src/runtime/connector-switch.ts`.
-5. If it listens on a port, use `listen()` in `src/connectors/webhook.ts`: a taken port then turns off this connector, not the hub.
-6. The inbox (`Inbox` in `src/runtime/store.ts`): `take` each message with a unique source id before you acknowledge it, and `handled` after. If the source does not resend by itself, add its `replay` to `replayOf` in `src/hub/connectors.ts`.
-7. Its name, icon and text in `app/hub-client/sidebar.ts`, `one-list.ts`, `connectors.ts` and `app/design/`.
-8. Its settings in `docs/settings.md`, and the frozen lists in `src/core/tests/connector-lists.test.ts` and `src/cli/tests/connector-names.test.ts`.
+2. Its hub wiring, in one `start<Name>` function in `src/hub/connectors.ts`. The function returns the connector as `on` and only the parts it has:
+
+   | Part | What it does |
+   |---|---|
+   | `replies` | sends an answer back, by reply type |
+   | `replay` | runs a stored message again after a restart |
+   | `where` | names a task's place from its thread |
+   | `over` | hears that a task ended, well or not |
+
+   Then, in `startConnectors` in the same file, call the function, add it to `hooks` under the name its tasks and inbox rows carry, spread its `replies`, and return `on`.
+3. Its session tools and trust flags in `src/hub/router.ts`.
+4. Its telemetry count in `shape` in `src/hub/clocks.ts`, and `SHAPE` and `ERRORS` in `src/core/telemetry.ts`.
+5. `senderOf` in `src/core/gate.ts`, if its sender is not plainly the owner or a teammate.
+6. If turning it off removes a secret, `switchOff` in `src/runtime/connector-switch.ts`.
+7. If it listens on a port, use `listen()` in `src/connectors/webhook.ts`: a taken port then turns off this connector, not the hub.
+8. The inbox (`Inbox` in `src/runtime/store.ts`): `take` each message with a unique source id before you acknowledge it, and `handled` after. If the source does not resend by itself, give it a `replay`.
+9. Its name, icon and text in `app/hub-client/sidebar.ts`, `one-list.ts`, `connectors.ts` and `app/design/`.
+10. Its settings in `docs/settings.md`, and the frozen lists in `src/core/tests/connector-lists.test.ts` and `src/cli/tests/connector-names.test.ts`.
