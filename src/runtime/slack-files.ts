@@ -1,4 +1,4 @@
-import { lstatSync, mkdirSync, writeFileSync } from 'node:fs'
+import { lstatSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { log } from './log.ts'
 import { MAX_FILE_BYTES, downloadUrl, fileLines, planFiles, savedName, type Saved, type SlackFile } from '../core/slack-files.ts'
 
@@ -24,7 +24,8 @@ async function saveOne(f: SlackFile, o: Options): Promise<Saved | undefined> {
     const r = await (o.fetch ?? fetch)(downloadUrl(f), { headers: { Authorization: `Bearer ${o.token}` }, redirect: 'error', signal: AbortSignal.timeout(60_000) })
     const body = Buffer.from(await r.arrayBuffer())
     if (!r.ok || (r.headers.get('content-type')?.startsWith('text/html') && f.mimetype !== 'text/html') || body.length > MAX_FILE_BYTES) throw new Error(`status ${r.status}, ${body.length} bytes`)
-    writeFileSync(path, body, { mode: 0o600 })
+    rmSync(path, { force: true })
+    writeFileSync(path, body, { mode: 0o600, flag: 'wx' })
     savedAs.set(path, stampOf(path, f) ?? '')
     return listed(path, body.length)
   } catch (e) {
