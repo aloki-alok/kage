@@ -480,3 +480,32 @@ describe('a rerun after the usage limit', () => {
     assert.match(h.p.resume(slackTask('7.7')).content, /cut off by the usage limit/)
   })
 })
+
+describe('a stop during the pause', () => {
+  const pause = { kind: 'rate_limit' as const, until: 60 * MIN }
+  const ids = (tasks: Task[]) => tasks.map(t => t.origin.ts || t.job || t.content)
+
+  test('lets go what that thread and its side lanes wait with, and leaves other threads and scheduled runs', async () => {
+    const h = hub(), app: Task = { ...slackTask(''), content: 'from the app' }
+    for (const [key, t] of [['C1:5.5', slackTask('7.7')], ['C1:5.5#side-1', slackTask('7.8')], ['C1:5.50', slackTask('8.8', 'C1', '5.50')]] as const) {
+      h.store.take(`slack:C1:${t.origin.ts}`, 'slack', `event ${t.origin.ts}`, 0)
+      h.p.turn(key, [t], pause, 0)
+    }
+    h.p.turn('C1:5.5', [app, run('j1')], pause, 0)
+    assert.deepEqual(ids(h.p.drop('C1:5.5')).sort(), ['7.7', '7.8', 'from the app'])
+    await h.p.tick(61 * MIN)
+    assert.deepEqual([h.replayed, h.redelivered], [['slack:C1:8.8 event 8.8'], ['C1:5.5 j1']])
+  })
+
+  test('works after a restart, and a second stop finds nothing', async () => {
+    const h = hub(), t = slackTask('7.7')
+    h.store.take('slack:C1:7.7', 'slack', 'event 7.7', 0)
+    h.p.turn('C1:5.5', [t], pause, 0)
+    const replayed: string[] = []
+    const next = limitPause({ store: h.store, scheduled: () => true, notice: () => {}, end: () => [], replay: async r => { replayed.push(r.source) }, redeliver: () => {}, log: () => {}, tellOwner: () => {} })
+    next.restore()
+    assert.deepEqual([ids(next.drop('C1:5.5')), ids(next.drop('C1:5.5'))], [['7.7'], []])
+    await next.tick(61 * MIN)
+    assert.deepEqual(replayed, [])
+  })
+})
