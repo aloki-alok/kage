@@ -6,7 +6,6 @@ import { callOwner, callPerson } from './phone-owner.ts'
 import { offHours, ownerZone } from '../core/owner-profile.ts'
 import { ownerProfile, prefillOwnerProfile } from './owner-profile.ts'
 import { claimHub, exitOnSignals, importCrons, importThreadsFile, nameUnnamed, startupNotes } from './startup.ts'
-import { wahaUrl } from '../connectors/whatsapp.ts'
 import { wahaSelf } from '../connectors/whatsapp-owner.ts'
 import { randomUUID } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
@@ -201,7 +200,7 @@ return { bot, user, slack: await connectSlack({
   afk: afk.on === false ? undefined : { memory: memoryDirs(process.env.HOME!, ENV_FILE, harness).owner, model: afk.model || DEFAULT_MODEL, saved: store, zone: () => ownerZone(profile.get()), call: (reason: string) => callOwner(conn.call?.command, voice, reason, profile.get().facts.phone?.value), jev: jev && !('error' in jev) ? jevAfk(jev) : undefined },
 }) } } })
 const appOpen = appPresence(), hands = appHands({ ask: q => askSocket(HUB.sock, { ...q, ownerKey: OWNER_KEY }), inbox: (c, quote) => waitingInbox.actOn(c, quote), saved: store, present: appOpen.present, tell: (key, text, quote) => commands.tell(key, text, 'app', undefined, { quote }), start: (text, quote) => commands.start(text, quote) })
-const { waOn, waha, waSay, appKeep, owner } = ownerOutlets({ config, secrets, Title, NAME, store, ledgers, notes, deferred, live, upkeep, appOpen, profile, slack, bot, off, keepNote, calm })
+const { waha, waSay, appKeep, owner } = ownerOutlets({ config, secrets, Title, NAME, store, ledgers, notes, deferred, live, upkeep, appOpen, profile, slack, bot, off, keepNote, calm })
 void prefillOwnerProfile(profile, { user, ownerId: slack.ids.owner, whatsapp: waha() })
 setInterval(() => { profile.flush().catch(e => log('owner held lines not sent', e)) }, 60_000).unref()
 function ownerVerdict(id: string, behavior: 'allow' | 'deny', always?: true, onComputer?: true): boolean {
@@ -344,13 +343,13 @@ runJobs(hubClocks({
 }), stalls)
 
 let waSelf: string | undefined
-const refreshWaSelf = () => { if (waOn) void wahaSelf(wahaUrl(config.connectors?.whatsapp?.wahaUrl), secrets.waha!.WAHA_API_KEY!).then(id => { waSelf = id ?? waSelf }) }
+const refreshWaSelf = () => { const at = waha(); if (at) void wahaSelf(at.url, at.key).then(id => { waSelf = id ?? waSelf }) }
 refreshWaSelf()
 const threadMeta = hubThreadMeta({ DIR, PROJECT, store, ledgers, d, stopThread, ownerChat: () => { refreshWaSelf(); return waSelf } })
 const closedTo = (key: string, t: Task) => { threadMeta.reopen(key); return closedOnly(key, t) }
 const commands = ownerCommands({ zone: () => ownerZone(profile.get()), d, store, ledgers, limits, MAX, placeOf, closedTo, noteTrust, failed, dropRelay: key => { ssm.drop(key); keys.drop(key) }, botDm: slack.ids.botDm, post: slack.say, deliver, newId: randomUUID, mainPlace: `DM with ${Title}`, dir: DIR })
 openAppSocket({
-  HUB, DIR, CODE, ENV_FILE, PROJECT, OWNER_KEY, config, secrets, conn, waOn, slack, off, health, d, store, ledgers, deferred, live, notes, keepNote, owner, appKeep, appOpen, hands, waitingInbox,
+  HUB, DIR, CODE, ENV_FILE, PROJECT, OWNER_KEY, config, secrets, conn, waha, slack, off, health, d, store, ledgers, deferred, live, notes, keepNote, owner, appKeep, appOpen, hands, waitingInbox,
   commands, threadMeta, stopThread, failed, topics, previews, faileds, sessionKeys, placeOf, ownerVerdict, google, profile, browser, kag, github, voice, email, jobs, replies, jobHands, limits, runnerNow, trust, updates,
 })
 

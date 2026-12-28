@@ -6,7 +6,6 @@ import type { runnerRecord } from '../core/runner-health.ts'
 import type { Dispatcher } from '../core/sessions.ts'
 import { SLACK_OFF } from '../core/slack-setup.ts'
 import { smsCheck } from '../connectors/sms-send.ts'
-import { wahaUrl } from '../connectors/whatsapp.ts'
 import type { appPresence } from '../runtime/app-presence.ts'
 import { configWatcher } from '../runtime/config-watch.ts'
 import type { limitPause } from '../runtime/limit-pause.ts'
@@ -29,6 +28,7 @@ import type { startConnectors } from './connectors.ts'
 import type { startGoogle } from './google-start.ts'
 import type { ownerInbox } from './inbox.ts'
 import { appSavers } from './option-save.ts'
+import type { ownerOutlets } from './owner-channel.ts'
 import type { ownerJobs } from './owner-jobs.ts'
 import type { ownerLine, ownerProfile } from './owner-profile.ts'
 import { slackSignIn, type slackSide } from './slack-side.ts'
@@ -78,7 +78,7 @@ type Parts = Parameters<typeof rowHands>[0] &
     CODE: string
     ENV_FILE: string
     conn: NonNullable<Config['connectors']>
-    waOn: boolean
+    waha: ReturnType<typeof ownerOutlets>['waha']
     health: ReturnType<typeof connectorHealth>
     keepNote: (text: string) => void
     owner: ReturnType<typeof ownerLine>
@@ -146,18 +146,17 @@ function settingsHands({ ENV_FILE, config, off, slack, profile, runnerNow, sessi
 }
 
 function connectorHands(parts: Wired) {
-  const { ENV_FILE, config, secrets, waOn, browser, github, health, google, slackLogin } = parts
+  const { ENV_FILE, config, secrets, browser, github, health, google, slackLogin } = parts
+  const waha = parts.waha()
   const facts = connectorFacts({
     envFile: ENV_FILE,
     chrome: () => browser?.connected(),
     github: () => github?.installations(),
     voiceHeard: () => health.rows(Date.now()).some(r => r.name === 'voice' && 'lastHeardAt' in r && !!r.lastHeardAt),
-    waha: waOn ? { url: wahaUrl(config.connectors?.whatsapp?.wahaUrl), key: secrets.waha!.WAHA_API_KEY! } : undefined,
+    waha,
   })
   return {
-    whatsappLink: waOn
-      ? whatsappLink({ url: wahaUrl(config.connectors?.whatsapp?.wahaUrl), key: secrets.waha!.WAHA_API_KEY!, onWorking: () => void facts.refreshWhatsapp() })
-      : undefined,
+    whatsappLink: waha && whatsappLink({ ...waha, onWorking: () => void facts.refreshWhatsapp() }),
     connectors: () => {
       const f = facts()
       return withCan(connectorSetupRows(ENV_FILE, { config, secrets, trouble: slackLogin.atStart }, { ...google.trouble(), ...slackLogin.trouble() }, f), f)
