@@ -58,7 +58,7 @@ export function canUse({ o }: Hub, key: string, s: Session): CanUseTool {
   }
 }
 
-const soleTeammate = (turn: { task: Task }[]) => { const ids = new Set(turn.map(x => teammateOf(x.task.content)?.id)); return ids.size === 1 ? [...ids][0] : undefined }
+const soleTeammate = (turn: { task: Task }[]) => { const ids = new Set(turn.map(x => x.task.agent ? undefined : teammateOf(x.task.content)?.id)); return ids.size === 1 ? [...ids][0] : undefined }
 
 export const ownOf = (key: string, s: Session): Own => ({ folders: [...ownFolders(key), ...s.folders ?? []], session: s.id, past: [...s.past ?? []] })
 

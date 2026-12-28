@@ -27,6 +27,7 @@ const lines = {
   githubStillFailing: (prs: string[], e: unknown) => `GitHub kept failing for 15 minutes (${cut(e)}), so Kage has not approved ${prs.join(', ')}. The next push or finished check tries again.`,
   githubFixSpent: (login: string, tries: number) => `@${login} Kage tried ${tries} fixes and this pull request is still stuck, so Kage stopped. It needs you.`,
   githubNoAccess: (repo: string) => `GitHub refused Kage on ${repo} (403), so Kage cannot check its pull requests. On GitHub, open the Kage app's settings, give it access to that repo and accept any new permissions. A private repo on a free plan may also hide its branch rules.`,
+  phonesDown: () => 'Your phone cannot reach Kage: the app on your computer stopped and did not start again after 5 tries. Open Kage on the computer.',
   githubFailed: (e: unknown) => `A GitHub event failed here (${cut(e)}). It runs again if Kage restarts within 10 minutes; otherwise redeliver it from the app's Advanced page on GitHub.`,
   meetingOverCap: (perHour: number, title: string) => `More than ${perHour} meeting transcripts came in this hour, so I am skipping them. Send "${title}" again after the hour is up.`,
   meetingNoThread: (title: string) => `Notes for the meeting "${title}" could not open a thread here. Send it again.`,
@@ -123,7 +124,7 @@ type NoticeId = keyof typeof lines | keyof typeof BUILT_ELSEWHERE
 
 const KINDS: Record<NoticeId, NoticeKind> = {
   ...BUILT_ELSEWHERE,
-  yesLapsed: 'notice', holdsLifted: 'result', emailHeld: 'notice', emailReplyFailed: 'incident', emailGivenUp: 'incident', emailUntagged: 'notice', whatsappHeld: 'notice',
+  phonesDown: 'incident', yesLapsed: 'notice', holdsLifted: 'result', emailHeld: 'notice', emailReplyFailed: 'incident', emailGivenUp: 'incident', emailUntagged: 'notice', whatsappHeld: 'notice',
   githubOverCap: 'notice', githubCommentFailed: 'incident', githubNoThread: 'incident', githubNeedsPerson: 'notice', githubSweepNeedsPerson: 'notice',
   githubMergeRefused: 'incident', githubBadPolicy: 'setup', githubStillFailing: 'incident', githubFixSpent: 'notice', githubFailed: 'incident',
   meetingOverCap: 'notice', meetingNoThread: 'incident', meetingFailed: 'incident',

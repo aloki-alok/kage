@@ -1,5 +1,7 @@
 import { execFile } from 'node:child_process'
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
+import { ownerLines } from '../core/messages.ts'
 import { askBridge } from '../runtime/app-control.ts'
 import type { Job } from '../runtime/jobs.ts'
 import { log } from '../runtime/log.ts'
@@ -9,15 +11,19 @@ import { phoneStore } from '../runtime/phone-store.ts'
 const TRIES = 5
 const lastLine = (text: string) => text.trim().split('\n').at(-1)!.slice(0, 200)
 
-export function phonesUp(o: { wanted: () => boolean; answers: () => Promise<boolean>; start: () => Promise<void> }): Job {
-  let left = TRIES
+type Phones = { wanted: () => boolean; closed: () => boolean; answers: () => Promise<boolean>; start: () => Promise<void>; gaveUp: () => void }
+
+export function phonesUp(o: Phones): Job {
+  let left = TRIES, seen = false
   return { name: 'phones up', every: 60_000, run: async () => {
-    if (!left) return
-    if (!o.wanted() || await o.answers()) { left = 0; return }
+    if (!o.wanted()) { left = 0; return }
+    if (await o.answers()) { left = TRIES; seen = true; return }
+    if (!left || (seen && o.closed())) return
     left--
     log('phones are on and the app is not running, so I start it')
     await o.start()
-    if (await o.answers()) left = 0
+    if (await o.answers()) seen = true
+    else if (!left) o.gaveUp()
   } }
 }
 
@@ -26,7 +32,9 @@ export const startApp = (code: string, mode: 'url' | 'reload' | 'build', why: st
   execFile(process.execPath, [join(code, 'src/cli/app.ts'), mode], (e, _, errors) => { if (e) log(`the app did not start ${why}: ${lastLine(errors) || `exit ${e.code}`}`); done() })
 })
 
-export const startForPhones = (dir: string, code: string, ownerKey: string): Job => phonesUp({
+export const startForPhones = (dir: string, code: string, ownerKey: string, notify: (text: string) => void): Job => phonesUp({
+  closed: () => existsSync(join(dir, 'app.closed')),
+  gaveUp: () => notify(ownerLines.phonesDown()),
   wanted: () => phoneStore(dir).setup.read().wanted,
   answers: async () => { const told = await askApp(dir, ownerKey); return !!told && told !== 'silent' },
   start: () => startApp(code, 'url', 'for phones'),

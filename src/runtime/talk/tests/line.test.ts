@@ -70,7 +70,10 @@ test('news whose connection dropped while it was told is told again on the next 
   await first
   assert.equal(s.prompts.length, 1)
   s.over.news = undefined
-  await s.line.news(s.tell, quiet, 50)
+  const second = s.line.news(s.tell, quiet, 50)
+  await new Promise(r => setTimeout(r, 20))
+  s.release()
+  await second
   assert.equal(s.prompts.length, 2)
   assert.match(s.prompts[1]!, /the slow build is green/)
 })

@@ -249,7 +249,9 @@ describe('Kage sessions on the Agent SDK', () => {
   })
   test("a shell step of a teammate's agent names no teammate, so the step gate never clears it", async () => {
     const t = setup({ transcript: true })
-    t.d.task('C1:5.5', t.task({ fromOwner: false, agent: { app: 'A0BOT1', person: 'U0SAM1' }, content: 'Teammate task (U0SAM1, Sam, not the owner): Task from Sam: check prod' }), 0)
+    const task = t.task({ fromOwner: false, content: "Teammate task (U0SAM1, Sam's agent, not the owner): check prod" })
+    task.agent = { app: 'A0AGENT01', person: 'U0SAM1' }
+    t.d.task('C1:5.5', task, 0)
     await tick()
     const run = t.sdk.runs[0]!
     run.emit({ type: 'system', subtype: 'session_state_changed', state: 'running' })

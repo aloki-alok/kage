@@ -191,7 +191,8 @@ export function talkLine(o: Parts, note = unlogged) {
       if (!got) return
       note('news', got)
       tell({ news: true })
-      await talk.tellThem('news', { prompt: newsPrompt(got.texts, got.cards, got), tell, signal }).catch((e: Error) => { box.notTold(); throw e })
+      const whole = await talk.tellThem('news', { prompt: newsPrompt(got.texts, got.cards, got), tell, signal }).catch((e: Error) => { box.notTold(); throw e })
+      if (!whole && signal.aborted) box.notTold()
     },
     end() {
       over.abort()
