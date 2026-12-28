@@ -103,7 +103,7 @@ import { ownerDigests } from './owner-digests.ts'
 import { appHands } from './app-hands.ts'
 import { askSocket } from '../runtime/hub-client.ts'
 import { ownerInbox } from './inbox.ts'
-import { calmNotices } from './calm.ts'
+import { appNotices } from './owner-channel.ts'
 import { connectorAsks } from './connector-asks.ts'
 import { progressLines } from './progress.ts'
 import { safeReply } from '../core/outbound.ts'
@@ -206,8 +206,7 @@ else if (jev) log(`jev checks ${jev.agents === 'all' ? 'every listed agent' : je
 
 const profile = ownerProfile({ saved: store, say: (text, force) => owner.say(text, force) })
 const google = startGoogle({ envFile: ENV_FILE, dir: DIR, config, connected: !!secrets.google?.refresh, saved: store, profile, say: text => owner.say(text) })
-const keepNote = (text: string) => { const kept = notes.add(text, Date.now()); if (kept) ledgers.event(postEvent(`notice:${noticeOf(text)}`, 'owner', 'app')); return kept }
-const calm = calmNotices({ saved: store, on: () => config.owner?.notices !== 'all', now: Date.now, logged: (what, reach) => ledgers.event(postEvent(`notice:${what}`, reach, 'quiet')) })
+const { keepNote, calm } = appNotices({ config, store, notes, ledgers })
 const slackLink = { up: true }, { slack, bot, user, off } = await slackSide({ reach: slackReached, back: () => updates.restartToConnect(), setup, store, ledgers, dir: DIR, name: NAME, keep: keepNote, live: async () => { const { app, bot, user } = liveClients(() => store.hasChat(LOCAL_DM) ? keepNote : undefined); if (!slackHttp) await app.apps.connections.open()
 return { bot, user, slack: await connectSlack({
   saved: store, catchUpMax: () => config.tripwires?.catchUpMax || 1000, dir: DIR, appToken: secrets.slack?.app ?? undefined, http: slackHttp, userToken: secrets.slack!.user!, bot, user, name: NAME, title: Title, askOtherAgents: asksOtherAgents(config), teammates: TEAMMATES, trusted: TRUSTED_PEOPLE, apps: TRUSTED_APPS,
