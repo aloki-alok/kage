@@ -302,6 +302,43 @@ test('many large alarms that wait are cut short, and the wake says how many came
   assert.ok(t.sent[0]![1].content.length < 60_000)
 })
 
+test('alarms added at the end of a long log are each told, with the line that raised them', async () => {
+  const t = setup(), log = 'all fine here\n'.repeat(400)
+  writeFileSync(t.data, log)
+  await baseline(t)
+  t.hold.on = true
+  writeFileSync(t.data, `${log}DISK FULL\n`); await tick(t, 2)
+  writeFileSync(t.data, `${log}DISK FULL\nDATABASE DOWN\n`); await tick(t, 3)
+  writeFileSync(t.data, log)
+  t.hold.on = false
+  await tick(t, 4)
+  assert.equal(t.sent.length, 1)
+  assert.match(t.sent[0]![1].content, /raised 2 alarms[^]*DISK FULL[^]*DISK FULL[^]*DATABASE DOWN/)
+})
+
+test('an alarm that waits through many tries is saved the same each time', async () => {
+  const t = setup(), log = 'all fine here\n'.repeat(400)
+  writeFileSync(t.data, log)
+  await baseline(t)
+  t.hold.on = true
+  writeFileSync(t.data, `${log}${'bad line\n'.repeat(600)}`); await tick(t, 2)
+  const saved = t.store.load('owed-wakes')
+  for (const n of [3, 4, 5]) await tick(t, n)
+  assert.deepEqual(t.store.load('owed-wakes'), saved)
+})
+
+test('a job added again under the same id does not get the alarm of the one removed', async () => {
+  const t = setup()
+  await baseline(t)
+  t.hold.on = true
+  writeFileSync(t.data, 'disk full\n'); await tick(t, 2)
+  t.store.removeSchedule('p1')
+  t.hold.on = false
+  assert.equal(t.s.add(KEY, { id: 'p1', cron: '* * * * *', prompt: 'say what changed', recurring: true, probe: { command: t.command } } as never, minute(2) + 1), undefined)
+  await tick(t, 3)
+  assert.equal(t.sent.length, 0)
+})
+
 test('an owed alarm starts one early check, not one every tick, while the check itself cannot run', async () => {
   const t = setup()
   assert.equal(add(t, { command: t.command }, { cron: '2 10 * * *' }), undefined)

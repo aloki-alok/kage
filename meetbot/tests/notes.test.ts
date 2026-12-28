@@ -10,15 +10,17 @@ const answers = (...list: (number | Error)[]) => {
 }
 
 test('notes the hub cannot take now, or cannot be reached for, are sent again until it takes them', async () => {
-  const t = answers(503, new Error('fetch failed'), 500, 202)
+  const t = answers(503, new Error('fetch failed'), 503, 202)
   await t.send()
   assert.deepEqual([t.asked(), t.waits.length], [4, 3])
 })
 
-test('notes the hub refuses for good are not sent again', async () => {
-  const t = answers(400)
-  await assert.rejects(t.send(), /400/)
-  assert.equal(t.asked(), 1)
+test('notes the hub refuses, or fails on after it may have posted, are not sent again', async () => {
+  for (const status of [400, 500]) {
+    const t = answers(status)
+    await assert.rejects(t.send(), new RegExp(String(status)))
+    assert.equal(t.asked(), 1)
+  }
 })
 
 test('the bot keeps trying for longer than the hourly limit lasts, then gives up', async () => {

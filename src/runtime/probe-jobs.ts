@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tripwireDetail } from '../core/events.ts'
@@ -44,11 +45,20 @@ function wakeText(s: Schedule, { wakes, came, cleared }: Due) {
 }
 
 const OWED = 'owed-wakes', OWED_MAX = 10, OWED_CHARS = 2000
-type Due = { wakes: Wake[]; came: number; cleared: boolean }
-type Owed = Record<string, { probe: string; wakes: Wake[]; came: number; busy: boolean }>
+type Due = { wakes: Wake[]; saved: Wake[]; seen: string[]; came: number; cleared: boolean }
+type Owed = Record<string, { probe: string; wakes: Wake[]; seen: string[]; came: number; busy: boolean }>
 const probeKey = (s: Schedule, p: Probe) => JSON.stringify([s.created, p.command, p.ignore])
-const short = (t: string) => t.length > OWED_CHARS ? `${t.slice(0, OWED_CHARS)}... (cut)` : t
-const shortWake = (w: Wake): Wake => 'context' in w ? { context: short(w.context) } : { ...w.before !== undefined && { before: short(w.before) }, after: short(w.after) }
+const short = (t: string) => t.length > OWED_CHARS ? `${t.slice(0, OWED_CHARS / 2)}\n... (cut) ...\n${t.slice(-OWED_CHARS / 2)}` : t
+
+function shortWake(w: Wake): Wake {
+  if ('context' in w) return { context: short(w.context) }
+  const before = w.before?.split('\n') ?? [], after = w.after.split('\n')
+  const differs = after.findIndex((l, i) => l !== before[i]), same = w.after.length > OWED_CHARS ? Math.max(differs, 0) : 0
+  const part = (lines: string[]) => short(`${same ? `(${same} lines that did not change)\n` : ''}${lines.slice(same).join('\n')}`)
+  return { ...w.before !== undefined && { before: part(before) }, after: part(after) }
+}
+
+const wakeHash = (w: Wake) => createHash('sha256').update(JSON.stringify(w)).digest('hex')
 const owedOf = (store: Pick<Store, 'load'>) => (store.load(OWED) ?? {}) as Owed
 
 function owe(store: Pick<Store, 'load' | 'save'>, id: string, owed: Owed[string] | undefined) {
@@ -58,10 +68,11 @@ function owe(store: Pick<Store, 'load' | 'save'>, id: string, owed: Owed[string]
 
 function dueWakes(o: Options, s: Schedule, probe: Probe, wake: Wake | undefined, ok: boolean): Due {
   const had = owedOf(o.store)[s.id]
-  const { wakes, came } = had?.probe === probeKey(s, probe) ? had : { wakes: [], came: 0 }
+  const { wakes, seen, came } = had?.probe === probeKey(s, probe) ? had : { wakes: [], seen: [], came: 0 }
   const cleared = !wake && ok
-  if (!wake || wakes.some(w => JSON.stringify(w) === JSON.stringify(shortWake(wake)))) return { wakes, came, cleared }
-  return { wakes: [...wakes, wakes.length ? shortWake(wake) : wake].slice(-OWED_MAX), came: came + 1, cleared }
+  if (!wake || seen.includes(wakeHash(wake))) return { wakes, saved: wakes, seen, came, cleared }
+  const saved = [...wakes, shortWake(wake)].slice(-OWED_MAX)
+  return { wakes: wakes.length ? saved : [wake], saved, seen: [...seen, wakeHash(wake)].slice(-OWED_MAX), came: came + 1, cleared }
 }
 
 type Options = {
@@ -100,7 +111,7 @@ function deliver(o: Options, s: Schedule, probe: Probe, d: Decision, due: Due, t
   let res: 'sent' | 'busy' | 'blocked' | 'failed' = 'failed', threw = false
   try { res = o.wake(s, wakeText(s, due), now) } catch (e) { threw = true; log('tripwire wake failed', s.id, e) }
   emit(o, s, 'wake', { job: s.id, reason: res === 'sent' ? 'changed' : threw ? 'error' : res === 'failed' ? 'undelivered' : res })
-  owe(o.store, s.id, res === 'sent' ? undefined : { probe: probeKey(s, probe), wakes: due.wakes.map(shortWake), came: due.came, busy: res === 'busy' })
+  owe(o.store, s.id, res === 'sent' ? undefined : { probe: probeKey(s, probe), wakes: due.saved, seen: due.seen, came: due.came, busy: res === 'busy' })
   if (res === 'sent') { delete d.state.undelivered; delete d.state.blocked; return true }
   if (threw || res === 'busy') return false
   const st = o.store.jobState(s.id)

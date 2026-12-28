@@ -4,7 +4,7 @@ export async function sendNotes(post: () => Promise<number>, wait: (ms: number) 
   for (let left = TRIES; ; left--) {
     const status = await post().catch((e: unknown) => String(e))
     if (typeof status === 'number' && status < 400) return
-    if (left === 0 || (typeof status === 'number' && status < 500)) throw new Error(`hub said ${status} to the transcript`)
+    if (left === 0 || (typeof status === 'number' && status !== 503)) throw new Error(`hub said ${status} to the transcript`)
     await wait(AGAIN_MS)
   }
 }
