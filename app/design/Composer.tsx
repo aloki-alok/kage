@@ -76,6 +76,7 @@ export function Composer({ value, placeholder, onChange, onSend, onStop, stoppin
       <textarea
         ref={field}
         data-composer={true}
+        dir="auto"
         className={styles.field}
         rows={1}
         value={value}

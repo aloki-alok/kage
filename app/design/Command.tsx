@@ -57,8 +57,8 @@ export function CommandList({ close, items, filter = filterCommands, placeholder
             {group.items.map(item => (
               <div key={item.id} id={`command-${item.id}`} data-id={item.id} role="option" aria-selected={item === keys.activeItem} className={styles.item} onMouseMove={() => keys.setActive(shown.indexOf(item))} onClick={() => choose(item)}>
                 {item.detail
-                  ? <span className={styles.two}><span className={styles.line}><span className={styles.label} title={item.label}>{item.label}</span>{item.hint && <span className={styles.hint}>{item.hint}</span>}</span><span className={styles.detail}>{item.detail}</span></span>
-                  : <><span className={styles.label} title={item.label}>{item.label}</span>{item.hint && <span className={styles.hint}>{item.hint}</span>}</>}
+                  ? <span className={styles.two}><span className={styles.line}><span className={styles.label} dir="auto" title={item.label}>{item.label}</span>{item.hint && <span className={styles.hint}>{item.hint}</span>}</span><span className={styles.detail}>{item.detail}</span></span>
+                  : <><span className={styles.label} dir="auto" title={item.label}>{item.label}</span>{item.hint && <span className={styles.hint}>{item.hint}</span>}</>}
                 {item.shortcut && <Kbd>{item.shortcut}</Kbd>}
               </div>
             ))}

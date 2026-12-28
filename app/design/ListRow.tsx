@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Icon } from './Icon.tsx';
 import { Tooltip } from './Tooltip.tsx';
 import { IconButton } from './Button.tsx';
+import { initials } from './initials.ts';
 import type { Accent } from './accent.ts';
 import type { IconName } from './icons.ts';
 import styles from './ListRow.module.css';
@@ -15,9 +16,9 @@ export function ListRow({ row, current = false, onSelect }: RowProps) {
     <Tooltip text={[row.title, row.place, row.time].filter(Boolean).join(' · ')} side="right">
       <button type="button" className={styles.row} data-focus={row.id} data-accent={row.accent} aria-current={current || undefined} data-single={(!row.place && !row.needs && !row.unsent) || undefined} data-unsent={row.unsent || undefined} data-unread={row.unread || undefined} data-needs={row.needs || undefined} onClick={onSelect}>
         <span className={styles.face}><Icon name={row.icon} size={16} />{row.working && <i className={styles.pulse} aria-hidden="true" />}</span>
-        <span className={styles.title}>{row.title}{row.pinned && <span className={styles.pin}><Icon name="pin" size={14} /><span className={styles.hidden}>Pinned</span></span>}</span>
+        <span className={styles.title} dir="auto">{row.title}{row.pinned && <span className={styles.pin} dir="ltr"><Icon name="pin" size={14} /><span className={styles.hidden}>Pinned</span></span>}</span>
         <time className={styles.time} data-working={row.working || undefined}>{row.time}</time>
-        <span className={styles.place}>{row.unsent && <span className={styles.unsent}>Not sent<span className={styles.hidden}>. </span></span>}{row.needs && <span className={styles.needs}>Needs you<span className={styles.hidden}>. </span></span>}{row.unread && <span className={styles.hidden}>Unread. </span>}{row.place}</span>
+        <span className={styles.place} dir="auto">{row.unsent && <span className={styles.unsent} dir="ltr">Not sent<span className={styles.hidden}>. </span></span>}{row.needs && <span className={styles.needs} dir="ltr">Needs you<span className={styles.hidden}>. </span></span>}{row.unread && <span className={styles.hidden} dir="ltr">Unread. </span>}{row.place}</span>
       </button>
     </Tooltip>
   );
@@ -37,7 +38,7 @@ type OwnerProps = { name: string; note?: string | undefined; onSettings: () => v
 export function OwnerRow({ name, note, onSettings, onConnectors, connectedPage, onPhone }: OwnerProps) {
   return (
     <div className={styles.owner}>
-      <button type="button" className={styles.initial} title={[name, note].filter(Boolean).join(' · ')} aria-label={[name, note, 'settings'].filter(Boolean).join(', ')} onClick={onSettings} data-note={note || undefined}>{name.trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase()}</button>
+      <button type="button" className={styles.initial} title={[name, note].filter(Boolean).join(' · ')} aria-label={[name, note, 'settings'].filter(Boolean).join(', ')} onClick={onSettings} data-note={note || undefined}>{initials(name)}</button>
       {onConnectors ? <button type="button" className={styles.connectors} aria-current={connectedPage || undefined} onClick={onConnectors}>Connectors</button> : <span className={styles.ownerName}>{name}</span>}
       {onPhone && <span className={styles.phoneIcon}><IconButton label="Set up my phone" onClick={onPhone}><Icon name="phone" size={18} /></IconButton></span>}
       <IconButton label="Settings (⌘,)" onClick={onSettings}><Icon name="gear" size={18} /></IconButton>

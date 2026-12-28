@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Icon } from './Icon.tsx';
+import { initials } from './initials.ts';
 import type { IconName } from './icons.ts';
 import styles from './Avatar.module.css';
 
@@ -36,7 +37,7 @@ export function AccentIcon({ name, size = 18 }: { name: IconName; size?: number 
 type OwnerProps = { name: string; image?: string; color?: string; away?: boolean; present?: boolean; size?: number };
 
 export function OwnerAvatar({ name, image, color, away = false, present = true, size = 32 }: OwnerProps): ReactNode {
-  const initial = [...name.trim()][0]?.toUpperCase() ?? '?';
+  const initial = initials(name, 1) || '?';
   return (
     <span className={styles.av} style={{ width: size, height: size, borderRadius: size / 2, fontSize: Math.round(size * 0.4), ...(image ? {} : color ? { background: color } : {}) }}>
       {image ? <img src={image} alt="" /> : <span aria-hidden="true">{initial}</span>}

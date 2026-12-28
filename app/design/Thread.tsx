@@ -12,7 +12,7 @@ export type HeadIcon = IconName | 'kage';
 
 function RenameField({ title, onDone }: { title: string; onDone: (typed?: string) => void }) {
   const [value, setValue] = useState(title);
-  return <input className={styles.rename} aria-label="Chat name" enterKeyHint="done" value={value} autoFocus onFocus={event => event.target.select()} onChange={event => setValue(event.target.value)} onBlur={() => onDone(value)} onKeyDown={event => { if (event.nativeEvent.isComposing) return; if (event.key === 'Enter') onDone(value); if (event.key === 'Escape') onDone(); }} />;
+  return <input className={styles.rename} dir="auto" aria-label="Chat name" enterKeyHint="done" value={value} autoFocus onFocus={event => event.target.select()} onChange={event => setValue(event.target.value)} onBlur={() => onDone(value)} onKeyDown={event => { if (event.nativeEvent.isComposing) return; if (event.key === 'Enter') onDone(value); if (event.key === 'Escape') onDone(); }} />;
 }
 
 export function DrawerOnly({ children }: { children: ReactNode }) {
@@ -26,8 +26,8 @@ export function ChatHead({ title, icon, sub, onDetails, tools, lead, onRenamed, 
       <div className={styles.start}>{lead}</div>
       <div className={styles.center}>
         {title && (onRenamed ? <RenameField title={editName ?? title} onDone={onRenamed} /> : onDetails
-          ? <button type="button" className={styles.titleButton} onClick={onDetails} title={title} aria-label={`${title}, open details`}>{icon === 'kage' ? <><KageAvatar size={28} /><span className={styles.details}>Details</span></> : <>{icon && <AccentIcon name={icon} />}<span className={styles.title}>{title}</span></>}{!phone && <Icon name="down" size={14} />}</button>
-          : <h1 className={styles.title} title={title} aria-label={title}>{icon === 'kage' ? <KageAvatar size={28} /> : title}</h1>)}
+          ? <button type="button" className={styles.titleButton} onClick={onDetails} title={title} aria-label={`${title}, open details`}>{icon === 'kage' ? <><KageAvatar size={28} /><span className={styles.details}>Details</span></> : <>{icon && <AccentIcon name={icon} />}<span className={styles.title} dir="auto">{title}</span></>}{!phone && <Icon name="down" size={14} />}</button>
+          : <h1 className={styles.title} dir="auto" title={title} aria-label={title}>{icon === 'kage' ? <KageAvatar size={28} /> : title}</h1>)}
         {sub && <span className={styles.sub}>{sub}</span>}
       </div>
       <div className={styles.tools}>{tools}</div>
