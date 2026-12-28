@@ -258,6 +258,17 @@ test('when GitHub will not list the installations for an hour, the owner hears i
     assert.equal(t.told.length, 1)
   } finally { t.gh.close() }
 })
+test('the owner hears of a refused tag after an hour even when nothing brings it back, and hears nothing when no tag waits', async ctx => {
+  ctx.mock.timers.enable({ apis: ['setInterval'] })
+  const waits = await setup(0, 100, openStore(':memory:'), 99), idle = await setup(0, 100, openStore(':memory:'), 99)
+  try {
+    await waits.send(review(12), 'issue_comment', undefined, 'd1')
+    for (const t of [waits, idle]) t.later(3_600_001)
+    ctx.mock.timers.tick(3_600_000)
+    for (let i = 0; i < 50 && !waits.told.length; i++) await new Promise(r => setTimeout(r, 10))
+    assert.deepEqual([waits.told.length, idle.told.length], [1, 0])
+  } finally { waits.gh.close(); idle.gh.close() }
+})
 test('a saved tag that Kage cannot check after a restart is reported, because GitHub will not send it again', async () => {
   const t = await setup(0, 100, openStore(':memory:'), 2)
   try {

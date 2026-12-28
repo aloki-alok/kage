@@ -62,7 +62,7 @@ export function connectGithub(o: Options) {
   const handle = (type: string, body: string, source?: string) => queue(() => handleOne(o, st, type, body, source))
   const sweepAll = () => { if (st.approver) for (const id of inst.ids()) void st.approver.sweep(id) }
   void inst.listed().then(sweepAll)
-  const sweeps = setInterval(() => void inst.retry().then(sweepAll), SWEEP_MS)
+  const sweeps = setInterval(() => void inst.retry().then(() => { inst.tellDown(); sweepAll() }), SWEEP_MS)
   sweeps.unref()
   const run: Run = async (type, body, source, comesBack) => {
     const took = await handle(type, body, source).catch(e => {
@@ -102,7 +102,7 @@ function installs(o: Options) {
   const list = o.installations ?? (() => appInstallations(o.app))
   let allowed: Set<number> = new Set()
   const now = o.now ?? Date.now
-  let known = false, askedAt = Date.now(), downSince = now(), told = false
+  let known = false, askedAt = Date.now(), downSince = now(), told = false, refused = false
   const refresh = () => list().then(all => { allowed = installedOn(all, o.accounts); known = true; log(`github on: @${o.app.slug}, ${allowed.size} installation${allowed.size === 1 ? '' : 's'} on ${o.accounts.join(', ')}`); return true },
     e => { log('github could not list the app installations', e); return false })
   let listed = refresh()
@@ -115,8 +115,9 @@ function installs(o: Options) {
       return known ? allowed.size : undefined
     },
     known: () => known,
+    refuse() { refused = true; this.tellDown() },
     tellDown() {
-      if (known || told || now() - downSince < UNLISTED_MS) return
+      if (known || told || !refused || now() - downSince < UNLISTED_MS) return
       told = true
       o.notify(ownerLines.githubUnlisted())
     },
@@ -142,7 +143,7 @@ async function handleOne(o: Options, st: State, type: string, body: string, sour
   if (!e) return approved || fixing
   await st.inst.listed()
   if (!st.inst.known()) {
-    st.inst.tellDown()
+    st.inst.refuse()
     throw new NotListed(`GitHub would not list the app's installations, so ${e.thread} cannot be checked yet`)
   }
   if (e.installation === undefined || !st.inst.has(e.installation)) { log(`github dropped ${e.thread}: installation ${e.installation ?? 'none'} is not on ${o.accounts.join(', ')}`); return false }
