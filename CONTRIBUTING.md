@@ -20,6 +20,8 @@ npm run eval:live -- --compare before.json after.json
 
 `npm test` runs each test file in its own process and kills one still running after 5 minutes (`tests/run.ts`). A fake that a loop calls (`ask`, `sleep`) throws after a fixed number of calls, so a loop that never ends fails its test instead of hanging the run (#277).
 
+CI splits the suite into 4 shards (`npm test -- --shard=1/4`), and the required check `test` passes only when every shard passed. The files in `SLOW_FIRST` (`tests/shard.ts`) start first, which spreads them over the shards. A file left off that list still runs.
+
 Tests live in a `tests/` folder inside the folder of the code they test: `src/core/gate.ts` is tested by `src/core/tests/gate.test.ts`.
 
 `tests/structure.test.ts` checks the layout itself (ADR 0014): `src/core/` stays pure, nothing below the root imports a root file, no source file passes 300 lines, every `src/core/` and `src/runtime/` file is in the tables below, and no export goes unneeded. Each rule lists today's breaks as debt that may only shrink. The `ks` CI job ([kagestack](https://github.com/aloki-alok/kagestack), pinned in `.github/workflows/ks.yml`) fails a pull request that adds a comment or a skipped test, or that pushes a function past 60 lines. Run it locally with `uvx --from git+https://github.com/aloki-alok/kagestack ks check`. Claude Code offers the kagestack plugin when you open this folder. Its playbooks set the steps for a feature, a bug fix or a refactor, and its hook asks for a fresh review when a turn ends with new commits. The skill `.claude/skills/kage-change-code` has the rest of the clean-code rules.
