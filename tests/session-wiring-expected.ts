@@ -1,5 +1,6 @@
 export const ORDER = ['connectSlack', 'tmuxPanes', 'startBrowser', 'loadSdk', 'hubKagelets', 'sdkSessions', 'adoptable', 'limits.restore', 'scheduler', 'importCrons', 'startConnectors', 'hubClocks', 'openAppSocket', 'slack.start']
-export const OWNER_TOOLS = ['app_do', 'app_look', 'away', 'back', 'computer_act', 'computer_look', 'computer_record', 'db_read', 'delete_message', 'edit_canvas', 'edit_message', 'flag_knowledge', 'follow_thread', 'kagelets', 'last_roundup', 'link_issue', 'log_prod_write', 'make_canvas', 'manage_kagelet', 'mark_handled', 'meeting_join', 'message_people', 'move_job', 'owner_profile', 'phone', 'post_as_kage', 'post_as_owner', 'reply', 'restore_job', 'review_kagelet_memory', 'schedule', 'schedules', 'send_file', 'set_model', 'set_setting', 'shadow_verdict', 'slack_read', 'slack_search', 'tell_kagelet', 'tune_job', 'unschedule', 'waiting']
+const SCREEN_TOOLS = process.platform === 'darwin' ? ['computer_act', 'computer_look', 'computer_record'] : []
+export const OWNER_TOOLS = ['app_do', 'app_look', 'away', 'back', ...SCREEN_TOOLS, 'db_read', 'delete_message', 'edit_canvas', 'edit_message', 'flag_knowledge', 'follow_thread', 'kagelets', 'last_roundup', 'link_issue', 'log_prod_write', 'make_canvas', 'manage_kagelet', 'mark_handled', 'meeting_join', 'message_people', 'move_job', 'owner_profile', 'phone', 'post_as_kage', 'post_as_owner', 'reply', 'restore_job', 'review_kagelet_memory', 'schedule', 'schedules', 'send_file', 'set_model', 'set_setting', 'shadow_verdict', 'slack_read', 'slack_search', 'tell_kagelet', 'tune_job', 'unschedule', 'waiting']
 
 const flags = {
   settingSources: ['user', 'project', 'local'],
@@ -41,7 +42,7 @@ const given = {
   tagWaits: 'fn',
   foreignAgents: 'fn',
   meetbot: ['join'],
-  screen: ['act', 'look', 'shot', 'start', 'stop'],
+  ...process.platform === 'darwin' && { screen: ['act', 'look', 'shot', 'start', 'stop'] },
   phone: ['dial', 'ownerJob', 'people'],
   dbRead: ['command', 'maxRows'],
   dbRoutes: ['maxRows', 'routes', 'teammateRoutes'],
