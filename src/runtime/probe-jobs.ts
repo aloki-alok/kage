@@ -42,7 +42,7 @@ type Options = {
   settings: () => TripwireSettings
   event: (e: { kind: 'tripwire'; who: string; trace: string; detail: string }) => void
   ping: (s: Schedule, text: string) => Promise<boolean>
-  owner: (text: string) => void
+  owner: (text: string) => unknown
   trusted?: (key: string) => boolean
   pausable?: (s: Schedule) => boolean
   repairs?: (s: Schedule) => boolean
@@ -122,7 +122,10 @@ async function check(o: Options, s: Schedule, probe: Probe, now: number) {
   if (d.ping) d.state.pending = { text: d.ping, f: run.refused ? { job: s.id, path: /^changed or missing: (\S+?)(,|$)/.exec(run.refused)?.[1] ?? '-' } : { job: s.id, fails: d.state.fails }, tries: 0 }
   o.store.setJobState(s.id, d.state)
   if (d.state.pending) await flush(o, s, t.failPing)
-  if (blind.tell) o.owner(ownerLines.watchBlind(s.prompt, blind.tell))
+  if (blind.tell && await o.owner(ownerLines.watchBlind(s.prompt, blind.tell)) === false) {
+    const { blindTold: _untold, ...rest } = o.store.jobState(s.id)
+    o.store.setJobState(s.id, rest)
+  }
   if (blind.repair) emit(o, s, 'repair', { job: s.id, reason: o.wake(s, repairText(s, d.state.fails, run.err.trim() || run.why || 'no error text'), now) })
 }
 

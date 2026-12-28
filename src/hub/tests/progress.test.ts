@@ -54,3 +54,13 @@ test('with the setting on all, nothing is edited', async () => {
   await s.at(9)
   assert.deepEqual(s.edits, [])
 })
+
+test('a line the session changed itself is never written over', async () => {
+  const s = setup()
+  s.p.acked('D1:1.1', 'D1', '2.2', 'On it.')
+  await s.at(4)
+  s.p.changed('D1', '2.2')
+  await s.at(9)
+  await s.p.ended('D1:1.1')
+  assert.equal(s.edits.length, 1)
+})

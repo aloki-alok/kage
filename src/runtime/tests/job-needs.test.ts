@@ -175,3 +175,11 @@ test('a connector still gone on a later look is one request, however many jobs u
   assert.match(t.asked[0]!, /sign in to Dialer again.*2 jobs wait/)
   assert.doesNotMatch(t.asked[0]!, /mcp__/)
 })
+
+test('a connector with one tool back and one still missing is not called back', async () => {
+  const t = setup({ calm: true })
+  t.store.addSchedule({ id: 'e5f6', key: 'C1:5.5', cron: '0 9 * * *', prompt: 'hang up', recurring: true, fromOwner: true, created: 0, lastFired: 0, needs: ['mcp__claude_ai_Dialer__end_call'] })
+  for (const at of [60_000, 660_000]) await t.tick(at)
+  assert.equal(t.asked.length, 1)
+  assert.deepEqual(t.back.flat(), [])
+})

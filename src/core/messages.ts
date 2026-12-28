@@ -136,9 +136,9 @@ const KINDS: Record<NoticeId, NoticeKind> = {
 
 export type Reach = 'now' | 'roundup' | 'log'
 const REACH: Partial<Record<NoticeId, Reach>> = {
-  failuresRepeat: 'log', doctorRecovered: 'log', whatsappBack: 'log', githubFailed: 'log', githubCommentFailed: 'log',
+  failuresRepeat: 'log', doctorRecovered: 'log', whatsappBack: 'log',
   githubNeedsPerson: 'roundup', githubSweepNeedsPerson: 'roundup', githubOverCap: 'roundup', githubStillFailing: 'roundup', released: 'roundup', releaseHeld: 'roundup', updated: 'roundup',
-  probeFailing: 'log', probeRefused: 'log', watchDone: 'roundup', jobEnded: 'roundup', runLost: 'roundup', jobsMissed: 'roundup', weeklyRetro: 'roundup',
+  probeFailing: 'log', watchDone: 'roundup', jobEnded: 'roundup', runLost: 'roundup', jobsMissed: 'roundup', weeklyRetro: 'roundup',
 }
 export const reachOf = (text: string): Reach => REACH[said.get(text) as NoticeId] ?? 'now'
 

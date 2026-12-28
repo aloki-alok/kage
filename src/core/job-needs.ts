@@ -54,7 +54,10 @@ export function needsChanges(jobs: NeedsJob[], live: Live, now = Date.now(), sha
 }
 
 const connectorsOf = (tools: string[]) => [...new Set(tools.map(t => t.split('__')[1] ?? t).map(n => n.replace(/^claude_ai_/, '').replaceAll('_', ' ')))]
-export const liveConnectors = (live: Live) => connectorsOf([...live.tools])
+export function connectorsBack(live: Live, needs: string[]): string[] {
+  const gone = connectorsOf(needs.filter(t => !live.tools.has(t)))
+  return connectorsOf([...live.tools]).filter(c => !gone.includes(c))
+}
 
 export function toolless(needs: string[] | undefined, missing: string[] | undefined): string[] {
   const outside = (needs ?? []).filter(t => !teammateHas(t))

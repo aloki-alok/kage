@@ -1,6 +1,3 @@
-import { execFile } from 'node:child_process'
-import { promisify } from 'node:util'
-import type { BridgeSeen } from '../core/whatsapp.ts'
 import { wahaSeen } from '../connectors/whatsapp.ts'
 
 type Linked = { status: string; qr?: string } | { refused: string }
@@ -28,9 +25,4 @@ export function whatsappLink(o: { url: string; key: string; onWorking?: () => vo
     if (!qr.ok) return { status: 'STARTING' }
     return { status: 'SCAN_QR_CODE', qr: `data:image/png;base64,${Buffer.from(await qr.arrayBuffer()).toString('base64')}` }
   }
-}
-
-export const repairBridge = (code: string, link: (opening?: boolean) => Promise<Linked>) => async (seen: BridgeSeen) => {
-  if (!seen.reached) await promisify(execFile)(`${code}/waha/up.sh`, { timeout: 120_000 })
-  else await link(true)
 }

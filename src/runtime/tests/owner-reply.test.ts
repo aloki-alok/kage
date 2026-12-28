@@ -10,11 +10,11 @@ const LONG = Array.from({ length: 90 }, (_, i) => `word${i}`).join(' ')
 
 function setup(on = true, ownerChannel: 'slack' | 'app' = 'slack') {
   const posts: string[] = [], kept: string[][] = [], turn: Task[] = []
-  const slack = { chat: { postMessage: async (a: { channel: string; text: string }) => { posts.push(a.text); return { ts: `9.${posts.length}` } } }, reactions: { add: async () => ({}), remove: async () => ({}) } }
+  const slack = { chat: { postMessage: async (a: { channel: string; text: string }) => { posts.push(a.text); return { ts: `9.${posts.length}` } }, update: async () => ({}), delete: async () => ({}) }, reactions: { add: async () => ({}), remove: async () => ({}) } }, changed: string[] = []
   const t = sessionTools({
     title: 'Kage', owner: () => 'UOWNER001', bot: slack as never, user: slack as never, botDm: () => 'DBOT', dir: mkdtempSync(`${tmpdir()}/owner-reply-`), ledgers: openLedgers(mkdtempSync(`${tmpdir()}/owner-reply-`)),
     send: () => true, memory: { own: '/own', owner: '/owner' }, handedOnly: () => false, turn: () => turn, ownerChannel: () => ownerChannel,
-    calm: { on: () => on, keep: (from, text) => !!kept.push([from, text]) },
+    calm: { on: () => on, keep: (from, text) => !!kept.push([from, text]), more: n => `line ${n ?? 'all'}` }, onChange: (channel, ts) => void changed.push(`${channel} ${ts}`),
   })
   const arrive = (o: Partial<Task> & { channel?: string }) => {
     const channel = o.channel ?? 'DBOT', m = { type: 'task', content: 'Task from Sam: hi', fromOwner: true, meta: { channel, thread_ts: '5.5', place: 'DM' }, origin: { channel, ts: '5.5' }, ...o } as Task
@@ -22,7 +22,8 @@ function setup(on = true, ownerChannel: 'slack' | 'app' = 'slack') {
     t.onTask(m)
   }
   const reply = (a: Record<string, unknown>) => t.tools.find(x => x.name === 'reply')!.run({ channel: 'DBOT', thread_ts: '5.5', ...a })
-  return { posts, kept, arrive, reply }
+  const call = (name: string, a: Record<string, unknown>) => t.tools.find(x => x.name === name)!.run(a)
+  return { t, changed, call, posts, kept, arrive, reply }
 }
 
 test('news from a repeating job waits for the roundup, and the session is told how to alert', async () => {
@@ -106,4 +107,29 @@ test('a handover from another agent is not held as news', async () => {
   s.arrive({ scheduled: true, handover: { id: 'h1', name: 'helper' } } as Partial<Task>)
   await s.reply({ text: 'The draft is done.' })
   assert.equal(s.posts.length, 1)
+})
+
+test('the owner asks for more about a roundup line and the session can read it, a teammate cannot', async () => {
+  const s = setup()
+  s.arrive({})
+  assert.equal((await s.call('last_roundup', { channel: 'DBOT', thread_ts: '5.5', line: 2 })).text, 'line 2')
+  assert.equal((await s.call('last_roundup', { channel: 'DBOT', thread_ts: '5.5' })).text, 'line all')
+  const mate = setup()
+  mate.arrive({ fromOwner: false, channel: 'C1' })
+  assert.equal((await mate.call('last_roundup', { channel: 'C1', thread_ts: '5.5' })).isError, true)
+})
+
+test('with the setting on all, the tools and the reply fields are the old ones', () => {
+  const tools = (on: boolean) => { const { tools } = setup(on).t; return { names: tools.map(t => t.name), fields: Object.keys(tools.find(t => t.name === 'reply')!.shape) } }
+  assert.deepEqual([tools(false).names.includes('last_roundup'), tools(false).fields.some(f => f === 'alert' || f === 'detail')], [false, false])
+  assert.deepEqual([tools(true).names.includes('last_roundup'), tools(true).fields.filter(f => f === 'alert' || f === 'detail')], [true, ['alert', 'detail']])
+})
+
+test('a message the session edits or deletes is reported, so its progress line stops', async () => {
+  const s = setup()
+  s.arrive({})
+  await s.reply({ text: 'On it: find the bug.', mark: 'ack' })
+  await s.call('edit_message', { channel: 'DBOT', ts: '9.1', text: 'Done.' })
+  await s.call('delete_message', { channel: 'DBOT', ts: '9.1' })
+  assert.deepEqual(s.changed, ['DBOT 9.1', 'DBOT 9.1'])
 })

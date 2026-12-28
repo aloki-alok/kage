@@ -37,8 +37,10 @@ export function replyTool(c: ToolContext): KageTool {
       waits_on_pr: s.optional().describe('With waiting and waiting_on "owner", when the ask is done once one GitHub pull request is merged ("Merge the login fix?"): its full link. Kage then closes the ask by itself after the merge. Leave it out when the owner must still answer something after the merge.'),
       stops_job: s.optional().describe('With waiting and waiting_on "owner", when you ask whether to stop one scheduled job of this thread: its id. If the owner never answers, Kage pauses that job and tells them how to bring it back.'),
       on_issue: z.boolean().optional().describe('Only while a GitHub tag waits in this thread. true on the one reply that answers it: Kage also posts that reply on the public issue. false on any other reply that finishes something: it stays in Slack.'),
-      alert: s.optional().describe('Only on a scheduled run that posts in the owner\'s DM. Such a post waits for the daily roundup unless this says, in a few words, what the owner must do now or what is broken for customers now, or that this very post is what they asked to get at this time (a lesson, a reminder). A daily report, a check that passed, a number that moved and trouble you can fix yourself are never alerts.'),
-      detail: z.boolean().optional().describe('In the owner\'s DM: true only when the owner\'s own message asked for the detail, a list, a draft or a document. Without it a reply there is about 40 words, and one over 60 is not sent.'),
+      ...c.o.calm?.on() && {
+        alert: s.optional().describe('Only on a scheduled run that posts in the owner\'s DM. Such a post waits for the daily roundup unless this says, in a few words, what the owner must do now or what is broken for customers now, or that this very post is what they asked to get at this time (a lesson, a reminder). A daily report, a check that passed, a number that moved and trouble you can fix yourself are never alerts.'),
+        detail: z.boolean().optional().describe('In the owner\'s DM: true only when the owner\'s own message asked for the detail, a list, a draft or a document. Without it a reply there is about 40 words, and one over 60 is not sent.'),
+      },
       wide: z.boolean().optional().describe('true only for a log or code where wrapped lines are fine. Never for a table.'),
       tag_agent: z.boolean().optional().describe('On a task another agent posted: true only when that agent must read this post (the answer to its ask, or a question to it). An agent hears only posts that tag it, so acks, progress and thanks stay untagged.'),
       kind: s.optional().describe('With waiting and waiting_on owner, when a teammate\'s task needs the owner\'s yes: what kind of step it is (prod-read, site-read, repo-read, or one that always asks: ssm-relay, money, delete, send-outside, prod-deploy, prod-write, prod-shell, secret, product, owner-shell). With reach. Once the owner said yes to this kind and reach for that teammate, Kage does not ask again.'),
@@ -56,7 +58,7 @@ export function replyTool(c: ToolContext): KageTool {
       if (toDm && origin === 'mac') return appReply(c, a)
       if (a.private && origin && origin !== 'mac' && origin !== c.o.botDm() && c.o.ownerChannel?.() === 'app') return keptForRoundup(c, a) ?? keepPlainAsk(c, a, key)
       if (!a.private && !c.taskChannels.has(a.channel)) return { isError: true, text: 'refused: no task came from that channel; use private=true' }
-      const refusal = replyRefusal(c, a, key, dmLinkHeld) 
+      const refusal = replyRefusal(c, a, key, dmLinkHeld)
       if (refusal) return { isError: true, text: refusal }
       const kept = toDm ? keptForRoundup(c, a) : undefined
       if (kept) return kept

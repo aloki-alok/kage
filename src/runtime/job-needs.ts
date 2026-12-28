@@ -1,5 +1,5 @@
 import { runTrust } from '../core/cron.ts'
-import { liveConnectors, liveTools, needsChanges } from '../core/job-needs.ts'
+import { connectorsBack, liveTools, needsChanges } from '../core/job-needs.ts'
 import { NAMED_JOBS as NAMED, ownerLines } from '../core/messages.ts'
 import type { Job } from './jobs.ts'
 import { retirable } from './dead-jobs.ts'
@@ -64,7 +64,7 @@ export function needsWatch(o: {
     const dead = changes.flatMap(c => c.never ?? [])
     const listed = dead.length > 1 && await o.notify(ownerLines.jobsNeverRun(dead))
     const asking = o.asks?.on() ? changes.filter(c => c.signIn) : []
-    if (o.asks?.on()) { o.asks.back(liveConnectors(live)); await askSignIn(asking) }
+    if (o.asks?.on()) { o.asks.back(connectorsBack(live, jobs.flatMap(j => j.needs))); await askSignIn(asking) }
     for (const c of changes) {
       if (asking.includes(c)) continue
       if (c.never && dead.length > 1 ? !listed || !dead.slice(0, NAMED).includes(c.never) : c.dm && !(await o.notify(c.dm))) continue

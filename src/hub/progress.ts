@@ -17,6 +17,7 @@ export function progressLines(o: { on: () => boolean; now: () => number; edit: (
     acked(key: string, channel: string, ts: string, text: string) {
       if (o.on()) lines.set(key, { channel, ts, text, from: o.now(), shownAt: o.now(), edited: false, doing: 'thinking' })
     },
+    changed(channel: string, ts: string) { for (const [key, l] of lines) if (l.channel === channel && l.ts === ts) lines.delete(key) },
     tool(key: string, tool: string) { const l = lines.get(key); if (l) l.doing = doingOf(tool) },
     async tick() {
       for (const l of lines.values()) {

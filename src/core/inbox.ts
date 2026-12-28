@@ -3,8 +3,6 @@ import { oneLine } from './text.ts'
 
 type Item = { thread: string; link: string; what: string; draft: string; like?: string; when: string }
 type Command = { action: 'send' | 'skip'; n: number }
-type More = { action: 'more'; n?: number }
-export type InboxCommand = Command | More
 
 export function inboxItems(waitingTsv: string): Item[] {
   return openWaiting(waitingTsv).sort((a, b) => b.when.localeCompare(a.when))
@@ -22,9 +20,7 @@ export function inboxNote(items: Item[], placeOf: (thread: string) => string, mo
   return [`*Waiting on you (${items.length})*`, ...lines, ...items.length > most ? [`and ${items.length - most} older`] : [], `Reply here: ${how}.`].join('\n')
 }
 
-export function inboxCommand(text: string): InboxCommand | undefined {
-  const more = /^more(?: ([1-9]\d?))?\.?$/i.exec(text.trim())
-  if (more) return { action: 'more', ...more[1] && { n: Number(more[1]) } }
+export function inboxCommand(text: string): Command | undefined {
   const m = /^(send|skip) ([1-9]\d?)\.?$/i.exec(text.trim())
   return m ? { action: m[1]!.toLowerCase() as Command['action'], n: Number(m[2]) } : undefined
 }

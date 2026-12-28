@@ -19,7 +19,7 @@ function setup(o: { repairs?: boolean; tripwires?: Record<string, unknown>; stor
   const sent: [string, Task][] = [], events: { kind: string; who: string; detail: string }[] = [], pings: string[] = [], failed: Task[] = []
   const ran: string[] = [], busy = new Set<string>(), blocked = new Set<string>(), dms: string[] = [], hold = { on: false }
   const conf = { on: true, timeoutSec: 5, failPing: 3, ...o.tripwires }
-  const state = { pingOk: true, duringPing: undefined as (() => void) | undefined, delivery: 'sent' as Delivery | 'throw', seenState: [] as (string | undefined)[] }
+  const state = { pingOk: true, ownerOk: true, duringPing: undefined as (() => void) | undefined, delivery: 'sent' as Delivery | 'throw', seenState: [] as (string | undefined)[] }
   const make = () => scheduler({
     jobStateDir: join(dir, 'job-state'),
     job: { end: () => {}, freshEvery: () => 0, carryCount: () => 0, carryChars: () => 0, laneDefault: () => true, posted: () => '', project: dir },
@@ -32,7 +32,7 @@ function setup(o: { repairs?: boolean; tripwires?: Record<string, unknown>; stor
     },
     ready: key => blocked.has(key) ? 'blocked' : busy.has(key) ? 'busy' : 'ready',
     trusted: () => true, held: () => hold.on,
-    tripwires: () => conf, event: e => events.push(e), ping: async (s, text) => { state.duringPing?.(); if (!state.pingOk) return false; pings.push(`${s.id}: ${text}`); return true }, owner: text => dms.push(text), repairs: () => o.repairs === true,
+    tripwires: () => conf, event: e => events.push(e), ping: async (s, text) => { state.duringPing?.(); if (!state.pingOk) return false; pings.push(`${s.id}: ${text}`); return true }, owner: text => state.ownerOk && !!dms.push(text), repairs: () => o.repairs === true,
   })
   const data = join(dir, 'data.txt'), script = join(dir, 'probe.sh')
   writeFileSync(data, 'one\n'); writeFileSync(script, `cat ${data}\n`)
@@ -508,6 +508,14 @@ describe('a watch whose probe keeps failing repairs itself before it tells the o
     for (const n of [2, 3, 4, 5, 6, 7, 8, 370, 371, 372]) await tick(t, n)
     assert.equal(t.dms.length, 1)
     assert.match(t.dms[0]!, /say what changed/)
+  })
+  test('when the message about a blind watch does not reach the owner, the next look sends it again', async () => {
+    const t = await broken({ repairs: true })
+    t.state.ownerOk = false
+    for (const n of [2, 3, 4, 370]) await tick(t, n)
+    t.state.ownerOk = true
+    for (const n of [371, 372]) await tick(t, n)
+    assert.equal(t.dms.length, 1)
   })
   test('a watch outside the owner DM is not repaired this way', async () => {
     const t = await broken({ repairs: false })

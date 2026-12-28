@@ -1,5 +1,6 @@
-import { spawn, type ChildProcess } from 'node:child_process'
+import { execFile, spawn, type ChildProcess } from 'node:child_process'
 import { existsSync } from 'node:fs'
+import { promisify } from 'node:util'
 import type { WebClient } from '@slack/web-api'
 import { log, logRef } from '../runtime/log.ts'
 import { connectEmail } from '../connectors/email.ts'
@@ -20,6 +21,7 @@ import type { connectSlack } from '../connectors/slack/connect.ts'
 import { startJobEvents } from './job-events.ts'
 import { meetCall } from '../core/meetbot.ts'
 import type { Config, Secrets } from '../core/config.ts'
+import type { BridgeSeen } from '../core/whatsapp.ts'
 import { PORTS } from '../core/connect.ts'
 import type { Conversation, Lane } from '../core/conversations.ts'
 import { startFailedNote, type Delivery, type Dispatcher } from '../core/sessions.ts'
@@ -29,7 +31,7 @@ import type { Inbox, Store } from '../runtime/store.ts'
 import { taskAsOwner } from '../core/gate.ts'
 import { noticeOf, ownerLines } from '../core/messages.ts'
 import type { ConnectorAsks } from './connector-asks.ts'
-import { repairBridge, whatsappLink } from './whatsapp-link.ts'
+import { whatsappLink } from './whatsapp-link.ts'
 import { safeReply } from '../core/outbound.ts'
 
 type Options = {
@@ -67,6 +69,7 @@ export function startConnectors(o: Options) {
 
   const url = wahaUrl(conn.whatsapp?.wahaUrl)
   const asks = o.asks?.on() ? o.asks : undefined
+  if (!whatsapp) asks?.back(['whatsapp'])
   const clock = bridgeClock({
     on: !!whatsapp, minutes: conn.whatsapp?.checkMinutes, look: () => wahaSeen(url, secrets.waha!.WAHA_API_KEY!), at: { url, qr: `${CODE}/waha/qr.sh` }, state: store, heard: whatsapp?.catchUp,
     notify: text => !asks ? slack.notifyOwner(text) : noticeOf(text) === 'whatsappBack' ? (asks.back(['whatsapp']), Promise.resolve(true)) : asks.need(['whatsapp'], text),
@@ -102,6 +105,11 @@ export function startConnectors(o: Options) {
   const taskOver = (t: Task, well: boolean) => { if (t.meta.channel === 'whatsapp') whatsapp?.taskOver(t.meta.thread_ts, t.source ?? '', well) }
 
   return { github, meeting, email, voice, siri, whatsapp, sms, replies, replayOf, jobs, clock, taskOver, whereOf, waChat }
+}
+
+const repairBridge = (code: string, link: ReturnType<typeof whatsappLink>) => async (seen: BridgeSeen) => {
+  if (!seen.reached) await promisify(execFile)(`${code}/waha/up.sh`, { timeout: 120_000 })
+  else await link(true)
 }
 
 function appSiri({ appChat }: Options, words: string): string {

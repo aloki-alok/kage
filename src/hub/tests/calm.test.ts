@@ -45,3 +45,15 @@ test('once a roundup is sent, more reads it, and only news that came later is in
   assert.match(s.calm.note()!.text, /1\. Second\./)
   assert.doesNotMatch(s.calm.note()!.text, /First/)
 })
+
+test('a refused probe and a failed GitHub event reach the owner, because nothing repairs them', () => {
+  const s = setup()
+  for (const text of [ownerNotice('probeRefused', 'Job a1 stopped.'), ownerLines.githubFailed('x'), ownerLines.githubCommentFailed('acme/app/7', 'x')]) assert.equal(s.calm.quiet(text), false, text)
+})
+
+test('a full store sends the next news out now and drops nothing', () => {
+  const s = setup()
+  for (let i = 0; i < 300; i++) assert.equal(s.calm.keep('job a', `n${i}`), true)
+  assert.equal(s.calm.keep('job a', 'one more'), false)
+  assert.equal(s.calm.note()!.of[0]!.text, 'n0')
+})

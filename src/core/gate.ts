@@ -1,7 +1,7 @@
 import { saidAlways, saidUnderCard } from './yes-words.ts'
 import { ownerTypesIn } from './conversations.ts'
 import { noChannelTag, oneLine, quotedLine } from './text.ts'
-import { inboxCommand, type InboxCommand } from './inbox.ts'
+import { inboxCommand } from './inbox.ts'
 import { FOOTER_ID } from './outbound.ts'
 import { agentTag, filesTag, postedAsItself, postedByTrustedApp, SIDE_RE, typedByPerson, type SlackMessage } from './slack-message.ts'
 import type { Task } from './task.ts'
@@ -18,7 +18,7 @@ type Trigger =
   | { kind: 'verdict'; request_id: string; behavior: 'allow' | 'deny'; always?: true }
   | { kind: 'drop'; reason: Drop }
   | { kind: 'kagelet-ask'; name: string; text: string }
-  | ({ kind: 'inbox' } & InboxCommand)
+  | { kind: 'inbox'; action: 'send' | 'skip'; n: number }
 
 export const DROPS = {
   'not-tagged': 'it does not tag Kage',

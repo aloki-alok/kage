@@ -105,7 +105,7 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | `src/hub/card-marks.ts` | Changes a posted approval card to what happened to it, wherever it was answered, and what a late answer is told. |
 | `src/hub/waiting-upkeep.ts` | Runs `settle.ts` and `card-marks.ts` in the hub: when they look, and where their edits go. |
 | `src/hub/updates.ts` | The hub's own code: the version it runs, the restart into newer code or changed settings, the auto-update to origin's stable tag, and the release the owner's hub makes. |
-| `src/hub/calm.ts` | The gate on what reaches the owner unasked (`owner.notices`): it holds a notice for the daily roundup or only logs it, by the table in `src/core/messages.ts`, keeps what waits, and answers `more`. |
+| `src/hub/calm.ts` | The gate on what reaches the owner unasked (`owner.notices`): it holds a notice for the daily roundup or only logs it, by the table in `src/core/messages.ts`, keeps what waits, and holds the full text of the last roundup. |
 | `src/hub/connector-asks.ts` | One waiting request per connector only the owner can fix. It closes by itself when the connector is back. |
 | `src/hub/progress.ts` | The "On it" line of long work in the owner's DM, edited in place with the time and the current step. |
 | `src/hub/owner-digests.ts` | What the owner gets on a clock: the daily note (questions waiting a day, grants with no card) and the Monday retro. |
@@ -177,7 +177,7 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | File | Rule |
 |---|---|
 | `gate.ts` | Who may start a task, the task line Claude reads, quoting the thread, teammates. |
-| `roundup.ts` | The daily roundup: one line per source with its newest headline, five lines at most, and what `more` shows. |
+| `roundup.ts` | The daily roundup: one line per source with its newest headline, five lines at most, and the full text behind each line. |
 | `agents.ts` | Talking to another agent: the tag on every part of a post that must reach it (only with `tag_agent`), and the loop guard. |
 | `leftovers.ts` | What a session left running (#276): a process whose folder is gone, a test run past 10 minutes, a container its restart policy restarted within the hour, and the line that names the command that stops each. `src/runtime/host.ts` reads `ps` and the working folders, `src/cli/doctor/leftovers.ts` adds Docker or Podman, and `src/cli/top-leftovers.ts` counts them each minute for the `kage top` banner. Kage only reports, and the owner decides. |
 | `host.ts` | The host snapshot (#728): every metric with its unit and source or the reason it is missing, rates from two samples on one boot (none across a restart, a counter reset, a sleep or a clock jump), the pressure level from OS pressure, paging and CPU (never from used swap alone), and ok, partial or unavailable. `src/runtime/host.ts` reads the machine. |

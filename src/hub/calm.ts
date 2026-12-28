@@ -13,7 +13,8 @@ export function calmNotices(o: { saved: Saved; on: () => boolean; now: () => num
   const kept = () => (o.saved.load(KEPT) ?? []) as Kept[]
   const idOf = (k: Kept) => JSON.stringify(k)
   function keep(from: string, text: string): boolean {
-    try { o.saved.save(KEPT, [...kept(), { at: o.now(), from, text }].slice(-MOST_KEPT)); return true } catch (e) { log('roundup line not kept', (e as Error).message); return false }
+    if (kept().length >= MOST_KEPT) return false
+    try { o.saved.save(KEPT, [...kept(), { at: o.now(), from, text }]); return true } catch (e) { log('roundup line not kept', (e as Error).message); return false }
   }
   return {
     on: o.on,
