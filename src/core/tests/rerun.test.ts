@@ -86,3 +86,9 @@ test('a message queued behind a running turn and not read yet is not marked as r
   assert.equal(markReached(turn, 'tools').length, 2)
   assert.deepEqual(turn.map(x => x.task.reached), ['tools', undefined, 'tools', undefined])
 })
+
+test('the note leaves out what only the app showed', () => {
+  const row = '2026-11-03T10:05:00.000Z\tmac\t1.5\tapp\tmac:m1\n'
+  const asked = task({ meta: { channel: 'mac', thread_ts: 'm1', place: 'the app', permalink: '' } })
+  assert.deepEqual(postedSince(row, asked, Date.parse('2026-11-03T10:04:00Z')), [])
+})

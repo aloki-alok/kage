@@ -30,14 +30,18 @@ export function slackDirectory(user: WebClient, ids: Ids, title: string) {
   const groupNames = new Map<string, string>()
   const retryAt = new Map<string, number>()
   const wanted = (known: Map<string, string>, id: string) => !known.has(id) || Date.now() >= (retryAt.get(id) ?? Infinity)
-  const answered = (id: string, sure: boolean) => sure ? retryAt.delete(id) : retryAt.set(id, Date.now() + LOOK_UP_AGAIN_MS)
+  function keep(known: Map<string, string>, id: string, name: string, sure: boolean) {
+    if (!sure && known.has(id) && !retryAt.has(id)) return
+    if (sure) retryAt.delete(id)
+    else retryAt.set(id, Date.now() + LOOK_UP_AGAIN_MS)
+    known.set(id, name)
+  }
 
   async function nameOf(id?: string): Promise<string> {
     if (!id) return 'unknown'
     if (wanted(names, id)) {
       const u = await user.users.info({ user: id }).catch(() => null)
-      answered(id, !!u)
-      names.set(id, plainName(u?.user?.real_name || u?.user?.name || id))
+      keep(names, id, plainName(u?.user?.real_name || u?.user?.name || id), !!u)
     }
     return names.get(id)!
   }
@@ -47,8 +51,8 @@ export function slackDirectory(user: WebClient, ids: Ids, title: string) {
       const listed = await user.conversations.members({ channel }).catch(e => { log('a group DM could not be listed', e); return null })
       const others = (listed?.members ?? []).filter(u => u !== ids.owner && u !== ids.bot)
       const firstNames = await Promise.all(others.slice(0, 4).map(async u => (await nameOf(u)).split(' ')[0]))
-      answered(channel, !!listed && !others.slice(0, 4).some(u => retryAt.has(u)))
-      groupNames.set(channel, firstNames.length ? `group DM: ${firstNames.join(', ')}${others.length > 4 ? ` +${others.length - 4}` : ''}` : 'group DM')
+      const name = firstNames.length ? `group DM: ${firstNames.join(', ')}${others.length > 4 ? ` +${others.length - 4}` : ''}` : 'group DM'
+      keep(groupNames, channel, name, !!listed && !others.slice(0, 4).some(u => retryAt.has(u)))
     }
     return groupNames.get(channel)!
   }

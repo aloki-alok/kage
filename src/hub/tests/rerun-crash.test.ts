@@ -487,3 +487,47 @@ test('a repeating job whose rerun could not be delivered is still due', async ()
   await second.boot(undefined, Date.now())
   assert.equal(second.store.schedules()[0]!.lastFired, due)
 })
+
+const trigger = { kind: 'probe' as const, probe: { command: 'true', expect: 'change' as const } }
+function cutRun(cron: string, extra: object = {}) {
+  const path = disk(), first = life(path)
+  first.store.seen(KEY, { connector: 'slack', chat: 'C0TEST1', thread: '5.000', kind: 'channel' }, '#ops', 0)
+  first.store.addSchedule({ id: 'j1', key: KEY, cron, prompt: 'check', recurring: true, fromOwner: false, created: 1, lastFired: 5, ...extra })
+  first.handoff.toSession(KEY, job())
+  first.turns.reached([{ ...first.sent[0]!, reached: 'claude' }])
+  return path
+}
+const lastFired = (l: Life) => l.store.schedules()[0]!.lastFired
+
+test('a cut probe wake runs again though its probe started meanwhile, and leaves the next check due', async () => {
+  const second = life(cutRun('* * * * *', { trigger }))
+  await second.boot(() => second.store.fired('j1', Date.now()), Date.now())
+  assert.equal(second.sent.length, 1)
+  const third = life(cutRun('* * * * *', { trigger }))
+  await third.boot(undefined, Date.now())
+  assert.deepEqual([third.sent.length, lastFired(third)], [1, 5])
+})
+
+test('a cut event wake is not dropped when a new event arrives during the start', async () => {
+  const second = life(cutRun('@event'))
+  await second.boot(() => { second.store.fired('j1', Date.now()); second.handoff.toSession(KEY, job()) }, Date.now())
+  assert.equal(second.sent.length, 2)
+  assert.match(second.sent[1]!.content, /^You were cut off/)
+})
+
+test('a cut run still runs when the schedule marked the job fired and handed nothing over', async () => {
+  const second = life(cutRun('* * * * *'))
+  await second.boot(() => second.store.fired('j1', Date.now()), Date.now())
+  assert.equal(second.sent.length, 1)
+})
+
+test('a cut app check counts as the due one, unless its own retry is still owed', async () => {
+  const plain = life(cutRun('* * * * *', { appReply: true }))
+  await plain.boot(undefined, Date.now())
+  assert.ok(lastFired(plain) > 5)
+  const path = cutRun('* * * * *', { appReply: true })
+  const owed = life(path)
+  owed.store.setJobState('j1', { fails: 0, appRetry: { attempts: 1, after: 1 } })
+  await owed.boot(undefined, Date.now())
+  assert.deepEqual([owed.sent.length, lastFired(owed)], [1, 5])
+})
