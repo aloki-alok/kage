@@ -15,7 +15,7 @@ import { DIR, ENV_FILE, HUB_LOG, SOCK, notRunning, settings, settingsExist } fro
 
 const mode = process.argv[2] || 'open'
 const die = (msg: string, inMacApp = msg): never => { console.error(mode === 'url' ? inMacApp : msg); process.exit(1) }
-if (!['open', 'url', 'stop', 'reload', 'bridge'].includes(mode)) die('Usage: kage app [stop]')
+if (!['open', 'url', 'stop', 'reload', 'build', 'bridge'].includes(mode)) die('Usage: kage app [stop]')
 
 const HERE = fileURLToPath(import.meta.url)
 const ROOT = dirname(dirname(dirname(HERE)))
@@ -237,5 +237,6 @@ async function bridge() {
 
 if (mode === 'bridge') await bridge()
 else if (mode === 'reload') await reload()
+else if (mode === 'build') await buildPage()
 else if (mode === 'url') console.log(await signedInUrl())
 else await (mode === 'stop' ? stop() : open())

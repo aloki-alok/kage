@@ -1,6 +1,6 @@
-import { test } from 'node:test'
+import { test, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { appReload, pageRebuild, rebuildPage, reloadApp } from '../app-reload.ts'
@@ -91,7 +91,7 @@ test('screens that will not build are tried a few times, then again after the ne
   assert.equal(w.builds, 6)
 })
 
-test('the hub sees changed screens on disk and asks the app to reload', async t => {
+async function updatedOnDisk(t: TestContext) {
   const dir = mkdtempSync(join(tmpdir(), 'kage-page-hub-')), ran = join(dir, 'ran'), key = 'c3'.repeat(32), entry = join(dir, 'src/cli/app.ts')
   mkdirSync(join(dir, 'src/cli'), { recursive: true })
   mkdirSync(join(dir, 'app'))
@@ -99,6 +99,18 @@ test('the hub sees changed screens on disk and asks the app to reload', async t 
   writeFileSync(entry, `import { writeFileSync } from 'node:fs'\nwriteFileSync(${JSON.stringify(ran)}, process.argv[2])\n`)
   const app = await holdControl(dir, appToken(key), async () => ({ code: codeOf(entry), port: 1, talking: false }))
   t.after(() => { app?.close() })
-  await rebuildPage(dir, dir, key).run(0)
-  assert.equal(readFileSync(ran, 'utf8'), 'reload')
+  return { dir, ran, job: rebuildPage(dir, dir, key) }
+}
+
+test('the hub sees changed screens on disk and only builds them, so the app keeps running', async t => {
+  const { ran, job } = await updatedOnDisk(t)
+  await job.run(0)
+  assert.equal(readFileSync(ran, 'utf8'), 'build')
+})
+
+test('an update that also changed the hub builds no screens until the hub restarts', async t => {
+  const { dir, ran, job } = await updatedOnDisk(t)
+  writeFileSync(join(dir, 'hub.ts'), '')
+  await job.run(0)
+  assert.equal(existsSync(ran), false)
 })
