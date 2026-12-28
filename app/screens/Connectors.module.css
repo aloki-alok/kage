@@ -29,4 +29,4 @@
 @media (prefers-color-scheme: dark) { :global(:root:not([data-theme=light])) .logo img[src$="/github.svg"][src] { filter: invert(1) !important; } }
 @media (max-width: 520px) { .shelf { grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); margin-inline: -8px; } .trouble { flex-wrap: wrap; } .trouble .actions { flex: 1 0 100%; } }
 @media (prefers-reduced-motion: reduce) { .logo { transition: none; } .tile:active .logo { transform: none; } }
-.slackWhy { margin: 0; color: var(--orange-text); }
+.slackWhy { margin: 0; color: var(--danger-text); }
