@@ -4,7 +4,6 @@ import { whatsappCards } from './whatsapp-cards.ts'
 import { appPresence } from '../runtime/app-presence.ts'
 import { callOwner, callPerson } from './phone-owner.ts'
 import { offHours, ownerZone } from '../core/owner-profile.ts'
-import { appSettings, isNewInstall } from './app-settings.ts'
 import { ownerProfile, prefillOwnerProfile } from './owner-profile.ts'
 import { claimHub, exitOnSignals, importCrons, importThreadsFile, nameUnnamed, startupNotes } from './startup.ts'
 import { wahaUrl } from '../connectors/whatsapp.ts'
@@ -13,40 +12,29 @@ import { randomUUID } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname } from 'node:path'
-import { connectorSetupRows, load, slackReached } from './config.ts'
-import { connectFlow } from './connect-oauth.ts'
-import { appSavers } from './option-save.ts'
-import { smsCheck } from '../connectors/sms-send.ts'
-import { checkSlackToken } from '../runtime/slack-scopes.ts'
-import { connectorFacts } from './connector-facts.ts'
-import { withCan } from './connector-can.ts'
-import { whatsappLink } from './whatsapp-link.ts'
-import { liveGithubSetup } from './connect-github.ts'
+import { load, slackReached } from './config.ts'
 import { startGoogle } from './google-start.ts'
 import { log, logKey, tapLog } from '../runtime/log.ts'
 import { connectorHealth } from '../core/connector-health.ts'
 import { listenForCommands } from '../connectors/slack/commands.ts'
 import { connectSlack } from '../connectors/slack/connect.ts'
-import { slackSide, slackSignIn } from './slack-side.ts'
-import { LOCAL_DM, SLACK_OFF } from '../core/slack-setup.ts'
+import { slackSide } from './slack-side.ts'
+import { LOCAL_DM } from '../core/slack-setup.ts'
 import { appHomeLink } from '../core/conversations.ts'
 import { jevAfk, jevCheck, jevTriage } from '../connectors/jev.ts'
 import { jevConfig } from '../core/jev.ts'
 import { hubSteps } from '../runtime/step-gate.ts'
 import { memoryDirs, sandboxed } from '../core/guards.ts'
 import { protectConfig } from '../runtime/path-guards.ts'
-import { stopLine, stopReply, threadRows, topicOf } from '../core/board.ts'
+import { stopLine, stopReply, topicOf } from '../core/board.ts'
 import { modelFor, placeFor, sessionKey, type Conversation, type Lane } from '../core/conversations.ts'
 import { markDelivered, type ThreadMark } from '../core/thread-delta.ts'
 import { senderOf, whatStops } from '../core/gate.ts'
 import { readRoutesFor } from './read-routes.ts'
 import { asksOtherAgents, foreignAgentTags } from '../core/agents.ts'
 import { Dispatcher, mixRunners, startFailedNote } from '../core/sessions.ts'
-import { scheduleRowsIn } from '../runtime/schedule-list.ts'
-import { kageletsDir } from '../runtime/kagelets/files.ts'
 import { savedThreadsIn } from '../runtime/thread-list.ts'
 import { hubFiles, setKey, sweepKeptCopies } from '../runtime/config-files.ts'
-import { configWatcher } from '../runtime/config-watch.ts'
 import { DEFAULT_MODEL } from '../core/config.ts'
 import type { Task } from '../core/task.ts'
 import type { ToSession } from '../runtime/protocol.ts'
@@ -57,8 +45,6 @@ import { stallWatch } from '../runtime/stalls.ts'
 import { personWaits, saysLate } from '../core/person-waits.ts'
 import { mcpStatus, needsWatch, sdkLook } from '../runtime/job-needs.ts'
 import { jobRan, sentToKagelet } from '../runtime/monitor-health.ts'
-import { messageSearch } from '../runtime/message-search.ts'
-import { hubPermissions } from './permissions.ts'
 import { tripwireCfg } from '../runtime/probe-jobs.ts'
 import { sdkSessions } from '../runtime/sdk-sessions.ts'
 import { answerDeferred, deferredApprovals, liveApprovals } from '../runtime/deferred-approvals.ts'
@@ -75,11 +61,8 @@ import { lostMessages, lostRuns } from '../runtime/lost-runs.ts'
 import { findPlugin, ssmRelay } from '../runtime/ssm-relay.ts'
 import { keyProxy } from '../runtime/key-proxy.ts'
 import { trustFor } from './trust.ts'
-import { listenForSessions, restoreHolds, routeReply } from '../runtime/session-link.ts'
-import { fastForward } from '../runtime/self-update.ts'
+import { restoreHolds, routeReply } from '../runtime/session-link.ts'
 import { ownerKey, readToken } from '../runtime/owner-key.ts'
-import { cardList, chatReader, masker, noteList } from '../runtime/chat-page.ts'
-import { kageletInfo, spendNow } from '../runtime/app-details.ts'
 import { openStore } from '../runtime/store.ts'
 import { costRecorder, openLedgers, runEvents } from '../runtime/ledger.ts'
 import { ownFactSessions } from '../runtime/own-fact-sessions.ts'
@@ -117,17 +100,15 @@ import { threadRotator } from '../runtime/thread-rotate.ts'
 import { ownerLines } from '../core/messages.ts'
 import { postEvent } from '../core/post-kinds.ts'
 import { answersInThread } from '../core/blocks.ts'
-import { handledRows } from '../core/handled.ts'
 import { waitingUpkeep } from './waiting-upkeep.ts'
-import { answeredAsk, openWaiting, lately, waitingRows } from '../core/ledgers.ts'
+import { answeredAsk, openWaiting } from '../core/ledgers.ts'
 import { ghIssueLinks, ghWorkResults, issueReporter } from '../runtime/issue-report.ts'
 import { ownerJobs } from './owner-jobs.ts'
 import { askPausedJob, closePausedJob } from './paused-job-asks.ts'
 import { jobBudget } from './job-budget.ts'
 import { selfCheck } from './self-check.ts'
 import { hubClocks } from './clocks.ts'
-import { hubThreadMeta } from './app-socket.ts'
-import { kageletShelves } from './app-reads.ts'
+import { hubThreadMeta, openAppSocket } from './app-socket.ts'
 
 const { ENV_FILE, NAME, Title, TEAMMATES, TRUSTED_PEOPLE, TEAMMATE_EMAILS, TRUSTED_APPS, config, secrets, slack: setup, slackHttp, liveClients } = load()
 const { harness = {}, kagelets: kl = {}, afk = {}, connectors: conn = {} } = config
@@ -368,22 +349,10 @@ refreshWaSelf()
 const threadMeta = hubThreadMeta({ DIR, PROJECT, store, ledgers, d, stopThread, ownerChat: () => { refreshWaSelf(); return waSelf } })
 const closedTo = (key: string, t: Task) => { threadMeta.reopen(key); return closedOnly(key, t) }
 const commands = ownerCommands({ zone: () => ownerZone(profile.get()), d, store, ledgers, limits, MAX, placeOf, closedTo, noteTrust, failed, dropRelay: key => { ssm.drop(key); keys.drop(key) }, botDm: slack.ids.botDm, post: slack.say, deliver, newId: randomUUID, mainPlace: `DM with ${Title}`, dir: DIR })
-const watcher = configWatcher({
-  envFile: ENV_FILE, boot: { config, secrets }, log, apply: l => { slack.allow(l); email?.allow(l.emails) }, tell: text => void owner.say(text),
-  event: (kind, keys) => ledgers.event({ kind, who: 'config', trace: '', detail: keys.join(', ') }),
-  restartWanted: yes => updates.restartWanted(yes),
+openAppSocket({
+  HUB, DIR, CODE, ENV_FILE, PROJECT, OWNER_KEY, config, secrets, conn, waOn, slack, off, health, d, store, ledgers, deferred, live, notes, keepNote, owner, appKeep, appOpen, hands, waitingInbox,
+  commands, threadMeta, stopThread, failed, topics, previews, faileds, sessionKeys, placeOf, ownerVerdict, google, profile, browser, kag, github, voice, email, jobs, replies, jobHands, limits, runnerNow, trust, updates,
 })
-const slackLogin = slackSignIn(off, () => updates.restartToConnect())
-const facts = connectorFacts({ envFile: ENV_FILE, chrome: () => browser?.connected(), github: () => github?.installations(), voiceHeard: () => health.rows(Date.now()).some(r => r.name === 'voice' && 'lastHeardAt' in r && !!r.lastHeardAt), waha: waOn ? { url: wahaUrl(config.connectors?.whatsapp?.wahaUrl), key: secrets.waha!.WAHA_API_KEY! } : undefined })
-const waitingSoon = lately(5_000, text => waitingRows(text, placeOf)), handledSoon = lately(5_000, text => handledRows(text, placeOf, Date.now()))
-listenForSessions(HUB.sock, d, { ownerKey: OWNER_KEY, ...off && { note: keepNote }, connect: connectFlow({ envFile: ENV_FILE, github: liveGithubSetup({ envFile: ENV_FILE, code: CODE }), githubInstall: () => github?.installations() === 0 ? `https://github.com/apps/${conn.github?.app?.slug}/installations/new` : undefined, connected: (p, state) => { if (p === 'google') google.clearTrouble(); else { slackLogin.done(state); watcher.check() } }, troubled: p => p === 'google' ? !!google.trouble().google : p === 'slack' && !!slackLogin.trouble().slack }), thread: threadMeta.command, watched: appOpen.seen, ...replies, failed, health: () => health.lines(Date.now()), healthRows: () => health.rows(Date.now()), runner: runnerNow.now, schedules: jobs, tell: commands.tell, start: commands.start, say: commands.say, away: off ? () => Promise.reject(new Error(SLACK_OFF)) : slack.afk?.command, settings: appSettings({ envFile: ENV_FILE, profile, running: () => config, fresh: () => isNewInstall({ slackOff: !!off, slackTrouble: !!off?.trouble, channel: config.owner?.channel, sessions: sessionKeys().length }), runner: runnerNow.now, away: () => ({ on: !!slack.afk?.away(), until: slack.afk?.until() }) }), jobs: jobHands, ...appSavers({ envFile: ENV_FILE, reload: () => watcher.check(), checkSms: smsCheck, checkSlack: checkSlackToken }), relay: commands.relay, update: stable => fastForward(CODE, stable), trust: trust.command, inboxAct: waitingInbox.actOn, reload: watcher.check, paused: () => limits.paused(), limitCounts: () => limits.counts,
-  threads: () => { const mask = masker({ ownerKey: OWNER_KEY, secrets }, sessionKeys()); return threadRows(savedThreadsIn(HUB.db), d.status(Date.now()), k => { const id = d.idOf(k); const topic = id ? topics(id) : undefined; if (topic) store.setTopic(k, topic); return topic }, threadMeta.table(), k => { const id = d.idOf(k); const raw = id ? previews(id) : undefined; return raw ? { ...raw, preview: mask(raw.preview) } : undefined }, k => { const id = d.idOf(k); return id ? faileds(id) : undefined }) },
-  waiting: () => waitingSoon(ledgers.text('waiting')), handled: () => handledSoon(ledgers.text('waiting')), orders: hands.orders,
-  jobRows: () => { const now = Date.now(); const running = new Set(d.status(now).live.filter(l => l.state !== 'quiet').map(l => l.key)); return { jobs: scheduleRowsIn(HUB.db, placeOf, now, running), ...kageletShelves({ DIR, ledgers }, now, running) } },
-  whatsappLink: waOn ? whatsappLink({ url: wahaUrl(config.connectors?.whatsapp?.wahaUrl), key: secrets.waha!.WAHA_API_KEY!, onWorking: () => void facts.refreshWhatsapp() }) : undefined,
-  connectors: () => { const f = facts(); return withCan(connectorSetupRows(ENV_FILE, { config, secrets, trouble: slackLogin.atStart }, { ...google.trouble(), ...slackLogin.trouble() }, f), f) }, chat: chatReader({ project: PROJECT, shots: `${DIR}/files/shots`, files: `${DIR}/files`, idOf: k => d.idOf(k), keys: sessionKeys, ownerKey: OWNER_KEY, secrets }), search: messageSearch({ project: PROJECT, keys: () => savedThreadsIn(HUB.db).map(t => t.key).filter(k => !k.includes('#side-dream') && !k.includes('#side-kdream-')), idOf: k => d.idOf(k), ownerKey: OWNER_KEY, secrets }), permissions: hubPermissions({ store, kagelets: kag, relay: commands.relay, placeOf, config: () => config, cwd: process.cwd() }), cards: cardList({ open: () => [...deferred.open(Date.now()), ...live.open()], ownerKey: OWNER_KEY, secrets, placeOf }), notes: () => { appKeep.shown(); return noteList({ list: () => notes.list(Date.now()), keys: sessionKeys, ownerKey: OWNER_KEY, secrets })() }, kageletInfo: name => kageletInfo({ dir: kageletsDir(DIR), ledgers: { runs: ledgers.text('runs'), costs: ledgers.text('costs'), reports: ledgers.text('reports') }, mask: masker({ ownerKey: OWNER_KEY, secrets }, sessionKeys()), now: Date.now() })(name), spend: () => spendNow(ledgers.text('costs'), Date.now()), people: () => slack.nameMap?.() ?? {}, verdict: ownerVerdict,
-  end: (key, cut) => stopThread(key, cut), kagelet: (action, name) => action === 'unhold' ? Promise.resolve(ownerLines.holdsLifted(name, deferred.unhold(name, Date.now()))) : action === 'run' || action === 'archive' || action === 'restore' ? Promise.resolve(kag.manager.act(action, name, Date.now())) : kag.manager.manage({ action, name }, Date.now()),
-  quiesce: () => { const now = Date.now(); limits.drain(now); return d.unquiet(now).filter(u => u.why !== 'just active' && u.why !== 'open in a terminal') }, callCode: voice?.issueCode })
 
 await slack.start()
 try { for (const f of sweepKeptCopies(ENV_FILE)) log(`deleted ${f}, 7 days after it was kept`) } catch (e) { log(`could not sweep old settings files: ${e}`) }
