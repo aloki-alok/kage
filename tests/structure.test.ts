@@ -48,6 +48,10 @@ test('a connector listens only through listen() in connectors/webhook.ts, so a t
   assert.deepEqual(under('src/connectors').filter(f => f !== 'src/connectors/webhook.ts' && /\bcreateServer\(/.test(code(f))), [])
 })
 
+test('kage.db is opened only in runtime/sqlite.ts, so every reader and writer waits for a busy file', () => {
+  assert.deepEqual(files.filter(f => f !== 'src/runtime/sqlite.ts' && /\bnew DatabaseSync\(/.test(code(f))), [])
+})
+
 test('only core/ builds a Task, so who counts as the owner is decided in one place (ADR 0002, #273)', () => {
   const built = files.filter(f => !f.startsWith('src/core/') && f.endsWith('.ts') && /type:\s*['"`]task['"`]|\bas Task\b|fromOwner:\s*true/.test(code(f)))
   assert.deepEqual(built, [], 'build it with taskAsOwner(), taskAsOther() or taskFrom() from core/gate.ts')

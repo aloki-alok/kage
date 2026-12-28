@@ -8,6 +8,8 @@ export function openDb(path: string) {
   return db
 }
 
+export const openReadOnly = (path: string) => new DatabaseSync(path, { readOnly: true })
+
 export function readDb<T>(path: string, empty: T, read: (db: DatabaseSync) => T): T {
   try {
     const db = new DatabaseSync(path, { readOnly: true, timeout: BUSY_WAIT_MS })
