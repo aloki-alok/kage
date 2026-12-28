@@ -37,6 +37,8 @@ const tailnetPorts = (config: Config) => [
   { name: 'siri', port: config.connectors?.siri?.port || PORTS.siri },
 ]
 
+const TAILNET_PATH: Partial<Record<TunnelRoute['name'], string>> = { siri: '/ask', meeting: '/meeting' }
+
 const CHECK_PATH = '/kage-funnel-check'
 const GET_TAILSCALE = { url: 'https://tailscale.com/download', label: 'Get Tailscale' }
 
@@ -95,7 +97,7 @@ export function tunnelLines(f: { provider?: 'tailscale' | 'off'; installed: bool
   return [...exposed, ...routeStates(f.routes, f.status).map(({ route: r, state }): Line =>
     state === 'closed' && r.reach === 'internet' && !f.funnel ? { kind: 'fail', text: `${r.name} is closed: Funnel is not allowed for this machine. Run kage tunnel on for the link that allows it.`, app: { say: `Tailscale does not allow a public address for this computer yet, so ${r.name} is closed.`, fix: { run: 'tunnel' } } }
     : state === 'closed' ? { kind: 'fail', text: `${r.name} is closed. Run kage tunnel on.`, app: { say: `The public address for ${r.name} is closed.`, fix: { run: 'tunnel' } } }
-    : r.reach === 'tailnet' ? { kind: 'ok', text: `${r.name} is on your tailnet at ${host}:${r.port}` }
+    : r.reach === 'tailnet' ? { kind: 'ok', text: `${r.name} is on your tailnet at http://${host}:${r.port}${TAILNET_PATH[r.name] ?? ''}` }
     : state === 'tailnet' ? { kind: 'fail', text: `${r.name} is on your tailnet only, and ${r.name === 'github' ? 'GitHub calls it' : 'its caller is'} from the internet. Allow Funnel for this machine in the Tailscale admin page, then run kage tunnel on.`, app: { say: `${r.name} is reachable only from your own devices. Tailscale must allow a public address for this computer.`, fix: { run: 'tunnel' } } }
     : { kind: 'ok', text: `${r.name} is public at https://${host}:${PUBLIC_PORT}${r.paths[0]}` })]
 }

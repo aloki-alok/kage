@@ -3,7 +3,7 @@ import { useState, type ReactNode } from 'react';
 import { Button } from '../design/Button.tsx';
 import { Dialog, Sheet } from '../design/Dialog.tsx';
 import { FoldRow, FormGroup, FormPart, FormRow } from '../design/Form.tsx';
-import { disconnectAsk, guidanceOf, type ConnectorView } from '../hub-client/connectors.ts';
+import { disconnectAsk, guidanceOf, guideFor, type ConnectorView } from '../hub-client/connectors.ts';
 import { isRare } from '../hub-client/options.ts';
 import { shownName } from '../hub-client/kage-name.ts';
 import { OptionGroup, OptionRows, RunRow } from './Options.tsx';
@@ -23,6 +23,11 @@ function Disconnect({ c, onYes }: { c: ConnectorView; onYes: () => void }) {
       <Dialog open={asking} onOpenChange={setAsking} title={ask.title} description={ask.lose} footer={<><Button tone="outline" onClick={() => setAsking(false)}>Cancel</Button><Button tone="destructive" onClick={onYes}>Disconnect</Button></>} />
     </FormGroup>
   );
+}
+
+export function GuideRow({ name }: { name: string }) {
+  const guide = guideFor(name);
+  return guide ? <FormGroup><FormRow label="Setup guide"><Button size="small" onClick={() => window.open(guide, '_blank', 'noopener')}>Open the guide</Button></FormRow></FormGroup> : null;
 }
 
 function SlackSteps({ create }: { create: string }) {
@@ -54,6 +59,7 @@ export function ConnectorSheet({ c, about = c.state === 'on' && !c.problem ? und
           : !justAdded && <OptionGroup options={fields} onSaved={saved} />}
         {tunnel && c.state !== 'on' && <FormGroup>{tunnel}</FormGroup>}
         {(!signIn || setUp) && !justAdded && (rare.length > 0 || (tunnel && c.state === 'on')) && <FormGroup><FoldRow label="More options"><OptionRows options={rare} onSaved={saved} />{c.state === 'on' && tunnel}</FoldRow></FormGroup>}
+        {c.state !== 'on' && <GuideRow name={c.name} />}
         {(c.can === 'disconnect' || c.can === 'install') && c.name !== 'slack' && <Disconnect c={c} onYes={() => { onDisconnect(c.name); onClose(); }} />}
       </div>
     </Sheet>

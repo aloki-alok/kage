@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { AppCard } from '../../src/core/app-contract.ts';
-import { advanceTo, leavesChat, lostDrafts, waitsHere, type Choice } from '../hub-client/answer-place.ts';
+import { advanceTo, leavesChat, lostDrafts, typedAnswer, waitsHere, type Choice } from '../hub-client/answer-place.ts';
 import { act } from '../hub-client/chat.ts';
 import { holdReloadWhile } from '../hub-client/live.ts';
 import { onReached } from '../hub-client/reached.ts';
@@ -58,7 +58,6 @@ export function useWaits({ sidebar, asks, cards, row, chat, pendingSent, onAdvan
     onAdvance(next);
   }
 
-  const questions = mine.filter(w => w.kind === 'question');
-  const full = pendingSent && questions.length ? mine.filter(w => w.kind === 'card') : mine;
+  const { questions, shown: full } = typedAnswer(mine, { inChat, sent: pendingSent });
   return { mine, questions, stack: { full, done: answers.done(chat), tried: answers.tried(), drafts, onAct, replacing, undo: answers.undo, lost: lostDrafts(answers.shown(), list ?? here, present, drafts.of) } };
 }

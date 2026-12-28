@@ -13,7 +13,7 @@ test('a check says what is fine, what is wrong in plain words, and the button th
     { kind: 'note', text: 'auto-update is off (autoUpdate is false)' },
   ])
   assert.equal(got.ok, false)
-  assert.equal(got.summary, '1 thing needs attention.')
+  assert.equal(got.summary, '2 things need attention.')
   assert.deepEqual(got.fine, ['connected to Slack by Socket Mode: connected'])
   assert.deepEqual(got.problems, [
     { say: 'Kage is not running.', tone: 'bad', fix: { run: 'start' }, details: 'not running: kage start' },
@@ -44,4 +44,12 @@ test('a command with no lines of its own keeps its commands out of what is shown
   assert.match(failed.problems[0]!.details!, /npm ci/)
   const done = readReport('update', { ok: true, late: false, out: "✦ I'm already on the newest version.\nStart me: kage start\n" })
   assert.deepEqual([done.ok, done.fine], [true, ["I'm already on the newest version."]])
+})
+
+test('a check that only found things to do counts them, and never says everything is working above a list', () => {
+  const todo = (text: string): Line => ({ kind: 'note', text })
+  assert.deepEqual([report([todo('Add a phone number.')], true).ok, report([todo('Add a phone number.')], true).summary], [true, 'Kage works. 1 thing is worth a look.'])
+  assert.equal(report([todo('One.'), todo('Two.')], true).summary, 'Kage works. 2 things are worth a look.')
+  assert.equal(report([{ kind: 'fail', text: 'Broken.' }, todo('One.')]).summary, '2 things need attention.')
+  assert.equal(report([{ kind: 'ok', text: 'Fine.' }], true).summary, 'Everything is working.')
 })

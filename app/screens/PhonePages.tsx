@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
 import { Shell } from '../design/Shell.tsx';
+import { chatNotice } from '../hub-client/list-trouble.ts';
+import { NO_CHATS } from '../hub-client/words.ts';
 import { rowId, type SideRow } from '../hub-client/sidebar.ts';
 import { DownState } from '../design/DownState.tsx';
 import { Skeleton } from '../design/Feedback.tsx';
@@ -27,7 +29,7 @@ function Starting({ data, back }: { data: AppData; back?: () => void }) {
 function PhoneChat({ row, back, advance, data, chats, onConnectors, talkBar, onTalk }: PhoneHere & { row: SideRow | undefined; back?: () => void; advance: (row: SideRow) => void }) {
   const { sidebar, manage, asks, cards, runner, link } = data;
   if (!row || !sidebar) return <Starting data={data} {...(back && { back })} />;
-  return <ChatScreen name={data.name} mark={data.mark} onStarted={data.retry} side={{ phone: back ? { back } : {} }} manage={manage} row={row} sidebar={sidebar} asks={asks} cards={cards} notes={data.inbox.notes ?? []} names={data.inbox.names} onOpen={chats.open} onAdvance={advance} onConnectors={onConnectors} runnerFix={runner.state === 'failing' ? runner.fix : undefined} hubOffline={link?.title} talkBar={talkBar} onTalk={onTalk} onLeft={back} />;
+  return <ChatScreen name={data.name} mark={data.mark} onStarted={data.retry} side={{ phone: back ? { back } : {} }} manage={manage} row={row} sidebar={sidebar} asks={asks} cards={cards} notes={data.inbox.notes ?? []} names={data.inbox.names} onOpen={chats.open} onAdvance={advance} onConnectors={onConnectors} runnerFix={runner.state === 'failing' ? runner.fix : undefined} hubOffline={link?.title} notice={chatNotice({ health: data.health, trouble: data.lasting, now: Date.now(), name: data.name })} talkBar={talkBar} onTalk={onTalk} onLeft={back} />;
 }
 
 export function PhoneRoot(props: PhoneHere & { tab: Tab }) {
@@ -37,7 +39,7 @@ export function PhoneRoot(props: PhoneHere & { tab: Tab }) {
   if (!sidebar) return <Starting data={data} />;
   if (tab === 'needs') return <NeedsYou side={PHONE_SIDE} known={complete && data.inbox.cards !== undefined} sidebar={sidebar} asks={data.asks} cards={data.cards} onOpen={chats.open} />;
   if (tab === 'settings') return <SettingsList side={PHONE_SIDE} talkBar={props.talkBar} settings={settings} runner={data.runner} onOpen={props.onSettingsSection} />;
-  return <ChatListPage leaving={data.manage.leaving} name={data.name} sidebar={sidebar} decisions={waits.length} complete={complete} onNew={props.onNew} onSearch={props.onSearch} onSelect={chats.open} />;
+  return <ChatListPage leaving={data.manage.leaving} name={data.name} sidebar={sidebar} decisions={waits.length} complete={complete} problem={data.link?.line ?? (data.lasting && NO_CHATS)} heardChats={data.heardChats} onRetry={data.retry} retrying={data.checking} onNew={props.onNew} onSearch={props.onSearch} onSelect={chats.open} />;
 }
 
 export function PhonePage({ page, ...here }: PhoneHere & { page: Page }) {

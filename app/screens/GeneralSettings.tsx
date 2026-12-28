@@ -6,6 +6,7 @@ import { TextField } from '../design/TextField.tsx';
 import { cleanPhone, phoneProblem } from '../design/firstrun.ts';
 import { chooseTheme } from '../host/theme.ts';
 import { useTheme } from '../host/use-prefs.ts';
+import { CALLS_GUIDE } from '../hub-client/connectors.ts';
 import { throughDoor } from '../hub-client/door.ts';
 import { shownName } from '../hub-client/kage-name.ts';
 import { e164, type SettingsView } from '../hub-client/settings.ts';
@@ -26,7 +27,7 @@ function ProfileGroup({ view, change }: { view: SettingsView; change: Change }) 
       <FormRow label="Your name">
         <TextField label="Your name" value={name} maxLength={80} onChange={e => setName(e.target.value)} onBlur={saveName} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
       </FormRow>
-      <FormRow label="Your phone" info="You get a call only when something is down." description={!view.calls && 'Calls are not set up'} below={bad && <p className={styles.bad} role="alert">{bad}</p>}>
+      <FormRow label="Your phone" info="You get a call only when something is down." description={!view.calls && <>Calls are not set up. <a href={CALLS_GUIDE} target="_blank" rel="noopener">See how</a></>} below={bad && <p className={styles.bad} role="alert">{bad}</p>}>
         <TextField label="Your phone number" type="tel" inputMode="tel" autoComplete="tel" placeholder="+1 555 010 0000" bad={Boolean(bad)} value={phone} onChange={e => setPhone(cleanPhone(e.target.value))} onBlur={savePhone} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
       </FormRow>
     </FormGroup>

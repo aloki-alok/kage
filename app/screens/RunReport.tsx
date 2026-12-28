@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { copyText } from '../host/prefs.ts';
 import { Button } from '../design/Button.tsx';
+import { titleOf } from '../hub-client/connectors.ts';
+import { CopyText } from './CopyText.tsx';
 import type { AppFix, AppProblem, AppReport, AppRun } from '../hub-client/run.ts';
 import styles from './Options.module.css';
 
@@ -25,12 +27,20 @@ function Problem({ problem, onRun }: { problem: AppProblem; onRun: (run: AppRun)
   );
 }
 
+const ADDRESS = /^(\S+) is .* at (https?:\/\/\S+)$/;
+
+function addressesIn(fine: string[]) {
+  return fine.flatMap(line => { const [, name, url] = ADDRESS.exec(line) ?? []; return name && url ? [{ name, url }] : []; });
+}
+
 export function RunReport({ report, onRun }: { report: AppReport; onRun: (run: AppRun) => void }) {
-  const { ok, summary, fine, problems } = report;
+  const { ok, summary, problems } = report;
+  const addresses = addressesIn(report.fine), fine = report.fine.filter(line => !ADDRESS.test(line));
   return (
     <div className={styles.report}>
       {(ok || problems.length !== 1) && <span className={ok ? styles.said : styles.bad} role={ok ? 'status' : 'alert'}>{summary}</span>}
       {problems.length > 0 && <ul className={styles.problems}>{problems.map((p, i) => <Problem key={`${i}:${p.say}`} problem={p} onRun={onRun} />)}</ul>}
+      {addresses.map(({ name, url }) => <div key={url} className={styles.said}>Address for {titleOf(name)}<CopyText text={url} /></div>)}
       {fine.length > 0 && <details className={styles.fine}>
         <summary>{fine.length === 1 ? '1 part is fine' : `${fine.length} parts are fine`}</summary>
         <ul>{fine.map((line, i) => <li key={`${i}:${line}`}>{line}</li>)}</ul>

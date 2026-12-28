@@ -57,7 +57,7 @@ function heading(row: SideRow, name: string): { title: string; sub?: string } {
   }
 }
 
-type Props = { list?: { asked: boolean; show: (on: boolean) => void }; onStarted: () => void; side: SideParts; manage: Manage; row: SideRow; sidebar: Sidebar; asks: readonly SideRow[]; cards: AppCard[]; notes: Note[]; names: Record<string, string>; onOpen: (row: SideRow & { opening?: true }) => void; onConnectors?: () => void; runnerFix?: string; hubOffline?: string; talkBar?: ReactNode; onTalk?: ((key: string, title: string) => void) | undefined; name: string; mark: string; claude?: Claude | undefined; onAdvance?: (row: SideRow) => void; onLeft?: (() => void) | undefined };
+type Props = { list?: { asked: boolean; show: (on: boolean) => void }; onStarted: () => void; side: SideParts; manage: Manage; row: SideRow; sidebar: Sidebar; asks: readonly SideRow[]; cards: AppCard[]; notes: Note[]; names: Record<string, string>; onOpen: (row: SideRow & { opening?: true }) => void; onConnectors?: () => void; runnerFix?: string; hubOffline?: string; notice?: string | undefined; talkBar?: ReactNode; onTalk?: ((key: string, title: string) => void) | undefined; name: string; mark: string; claude?: Claude | undefined; onAdvance?: (row: SideRow) => void; onLeft?: (() => void) | undefined };
 
 function useTell(key: string, asks: readonly Ask[], asked: number, session: string | undefined, onOpen: Props['onOpen']) {
   const out = useSyncExternalStore(outbox.watch, () => outbox.of(key)), { draft, held, problem } = out;
@@ -127,7 +127,7 @@ function Notices({ claude, name, line, down, onStarted, found }: NoticesProps) {
   </>;
 }
 
-export function ChatScreen({ list, side, manage, row, sidebar, asks, cards, notes, names, onOpen, onConnectors, runnerFix, hubOffline, onStarted, talkBar, onTalk, name, mark, claude, onAdvance = onOpen, onLeft }: Props) {
+export function ChatScreen({ list, side, manage, row, sidebar, asks, cards, notes, names, onOpen, onConnectors, runnerFix, hubOffline, notice, onStarted, talkBar, onTalk, name, mark, claude, onAdvance = onOpen, onLeft }: Props) {
   const key = chatKeyOf(row, sidebar.known);
   const state = useChatLog(key, side.phone !== undefined);
   const entries = state.log?.entries ?? [];
@@ -162,7 +162,7 @@ export function ChatScreen({ list, side, manage, row, sidebar, asks, cards, note
   const centred = resting && !phone;
   const onChat = items.length ? wake : undefined;
   const composer = <>
-      <Notices claude={claude} name={name} line={signedOut || (phone && offline) ? undefined : troubleLine} down={offline === HUB_DOWN} onStarted={onStarted} found={found.say} />
+      <Notices claude={claude} name={name} line={signedOut || (phone && offline) ? undefined : troubleLine ?? notice} down={offline === HUB_DOWN} onStarted={onStarted} found={found.say} />
       {first && <FirstWords mark={mark} offer={first.offer} />}
       {talkBar}
       <Composer onTalk={onTalk && (() => onTalk(key, heading(row, name).title))} value={draft} onChange={write} onSend={() => void tell()} onStop={stop} stopping={stopping} attach={attach} working={working} busy={sending} hint={!offline && isSlackThreadKey(key) ? 'Only you see this chat. Enter sends.' : undefined} placeholder={waits.questions.length && !pending ? `Answer ${name}` : row.kind === 'main' ? `Message ${name}` : isSlackThreadKey(key) ? `Reply privately to ${name}` : `Reply to ${name}`} offline={offline} focusOn={key} offer={offered} />

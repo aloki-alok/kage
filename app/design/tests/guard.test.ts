@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { MAX_ATTACHMENTS, capAttachments, ignoreRepeat, once, refuseOversized } from '../guard.ts'
+import { MAX_ATTACHMENTS, capAttachments, ignoreRepeat, once, refuseUnsendable } from '../guard.ts'
 
 function clock(start = 1000) {
   let t = start
@@ -68,7 +68,13 @@ test('attachments stop at 20 per message and say how many fit', () => {
 test('a file over the upload limit is refused before it uploads, and the rest are kept', () => {
   const most = 25 * 1024 * 1024
   const small = { name: 'notes.txt', size: 1200 }, huge = { name: 'screen-recording.mov', size: most + 1 }, edge = { name: 'edge.bin', size: most }
-  assert.deepEqual(refuseOversized([small, huge, edge], most), { files: [small, edge], notice: 'screen-recording.mov is over the 25 MB limit, so it was not attached.' })
-  assert.deepEqual(refuseOversized([huge, { name: 'b.mov', size: most + 5 }], most), { files: [], notice: '2 files are over the 25 MB limit, so they were not attached.' })
-  assert.deepEqual(refuseOversized([small], most), { files: [small], notice: undefined })
+  assert.deepEqual(refuseUnsendable([small, huge, edge], most), { files: [small, edge], notice: 'screen-recording.mov is over the 25 MB limit, so it was not attached.' })
+  assert.deepEqual(refuseUnsendable([huge, { name: 'b.mov', size: most + 5 }], most), { files: [], notice: '2 files are over the 25 MB limit, so they were not attached.' })
+  assert.deepEqual(refuseUnsendable([small], most), { files: [small], notice: undefined })
+})
+
+test('an empty file is not attached, and the rest still are', () => {
+  const note = { name: 'note.txt', size: 4 }, empty = { name: '.gitkeep', size: 0 }, most = 25 * 1024 * 1024
+  assert.deepEqual(refuseUnsendable([note, empty], most), { files: [note], notice: '.gitkeep is empty, so it was not attached.' })
+  assert.deepEqual(refuseUnsendable([empty, { ...empty, name: 'b' }, { name: 'c.mov', size: most + 1 }], most), { files: [], notice: 'c.mov is over the 25 MB limit, so it was not attached. 2 files are empty, so they were not attached.' })
 })

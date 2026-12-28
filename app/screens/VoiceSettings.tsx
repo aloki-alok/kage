@@ -101,7 +101,7 @@ export function VoiceGroup({ view, change }: Props) {
   const { talk } = view, set = talkChanger(change);
   return (
     <FormGroup>
-      {!throughDoor && <FormRow label="Talk out loud" info={`Your speech is turned into text on ${there('this Mac')}. Only the text goes to Claude.`}>
+      {talk.needsMac ? <InfoRow label="Talk out loud" value="Needs a Mac" /> : !throughDoor && <FormRow label="Talk out loud" info={`Your speech is turned into text on ${there('this Mac')}. Only the text goes to Claude.`}>
         <Switch label="Talk out loud" checked={talk.on} onChange={on => set({ talkOn: on }, { on })} />
       </FormRow>}
       {talk.on && <>

@@ -24,6 +24,10 @@ export function claudeSignIn({ run, online }: ClaudeWays) {
     if (state !== before || state === 'waiting' || state === 'failed') return;
     set(!saysSignedOut(got) ? 'unknown' : online() ? 'out' : 'offline');
   }
+  function recheck() {
+    set('checking');
+    return check();
+  }
   async function start() {
     if (!online()) return set('offline');
     const mine = ++attempt;
@@ -36,7 +40,7 @@ export function claudeSignIn({ run, online }: ClaudeWays) {
     set('out');
   }
   const watch = (heard: () => void) => { watchers.add(heard); return () => { watchers.delete(heard); }; };
-  return { state: () => state, watch, check, start, cancel };
+  return { state: () => state, watch, check, recheck, start, cancel };
 }
 
 export type ClaudeSignIn = ReturnType<typeof claudeSignIn>;

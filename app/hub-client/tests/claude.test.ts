@@ -118,3 +118,16 @@ test('a status check that answers after the sign-in ended does not sign the pers
   await checking
   assert.equal(claude.state(), 'in')
 })
+
+test('trying again after a check that could not tell says it is checking, then says what it found', async () => {
+  const { claude, at } = fake({ status: cannotTell })
+  await claude.check()
+  assert.equal(claude.state(), 'unknown')
+  const again = claude.recheck()
+  assert.equal(claude.state(), 'checking')
+  await again
+  assert.equal(claude.state(), 'unknown')
+  at.status = signedIn
+  await claude.recheck()
+  assert.equal(claude.state(), 'in')
+})

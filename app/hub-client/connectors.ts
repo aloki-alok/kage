@@ -11,6 +11,8 @@ const ORDER: ConnectorState[] = ['trouble', 'waiting', 'off', 'unset', 'on'];
 const SAME: Record<string, string> = { meetings: 'meeting' };
 const TITLES: Record<string, string> = { browser: 'Chrome', voice: 'Voice calls', mac: 'Screen', screen: 'Screen' };
 
+export const titleOf = (name: string) => TITLES[name] ?? sourceOf(name);
+
 const rowsOf = (answer: unknown): Record<string, unknown>[] =>
   isObject(answer) && Array.isArray(answer.rows) ? answer.rows.filter((r): r is Record<string, unknown> => isObject(r) && str(r.name)) : [];
 
@@ -31,7 +33,7 @@ function viewOf(name: string, setup: Record<string, unknown> | undefined, health
   const state: ConnectorState = set === 'on' && (down || failed > 0) ? 'trouble' : set;
   const problem = state !== 'trouble' ? undefined : hubTrouble ?? lastFailure ?? (down ? 'Its bridge is not answering' : undefined);
   return {
-    name, title: TITLES[name] ?? sourceOf(name), state, failed,
+    name, title: titleOf(name), state, failed,
     ...(!Number.isNaN(heard) && { heard }),
     ...(problem && { problem }),
     ...(setup?.can === 'connect' || setup?.can === 'link' || setup?.can === 'disconnect' || setup?.can === 'install' ? { can: setup.can } : {}),
@@ -91,7 +93,7 @@ const REACH: Record<string, { on: string; off: string }> = {
 const USES: Record<string, string> = {
   google: 'Reads mail and calendar. Never sends.',
   github: 'Reads pull requests and answers when tagged.',
-  browser: 'Reads the pages you allow. Every click needs your yes.',
+  browser: 'Works in the pages you allow, and sends and posts on its own. Asks first before it pays, deletes or does something else it cannot undo.',
   mac: 'Records your screen when you ask.',
   screen: 'Records your screen when you ask.',
   jev: 'Checks if posts from agents you listed need a reply.',
@@ -145,14 +147,37 @@ function wordsOnly(text: string): string {
 
 const FIRST_STEPS: Record<string, string> = {
   slack: 'Create a Slack app, then paste what it gives you.',
-  whatsapp: 'Needs Docker, and cannot be set up from the app yet.',
-  voice: 'Lets a phone agent talk to Kage. Make a token, then paste it into your agent.',
-  siri: 'Lets you ask Kage from Siri. Make a token, then add it to your Shortcut.',
-  meeting: 'Lets a note taker send its notes. Make a token, then paste it there.',
+  whatsapp: 'Needs Docker and a few typed commands. The guide has each step.',
+  voice: 'Lets a phone agent talk to Kage. Make a token and open the public address, then paste both into your agent.',
+  siri: 'Lets you ask Kage from Siri. Make a token and open the address, then add both to your Shortcut.',
+  meeting: 'Lets a note taker send its notes. Make a token and open the address, then paste both there.',
 };
 
+const DOCS = 'https://github.com/aloki-alok/kage/blob/main/docs/';
+const GUIDES: Record<string, string> = {
+  whatsapp: `${DOCS}settings.md#set-up-whatsapp`,
+  voice: `${DOCS}settings.md#voice-and-calls`,
+  siri: `${DOCS}siri.md`,
+  meeting: `${DOCS}settings.md#voice-and-calls`,
+  sms: `${DOCS}settings.md#sms`,
+  email: `${DOCS}settings.md#email`,
+};
+export const guideFor = (name: string): string | undefined => (Object.hasOwn(GUIDES, name) ? GUIDES[name] : undefined);
+export const CALLS_GUIDE = `${DOCS}settings.md#voice-and-calls`;
+
+const LOG_WORDS: [RegExp, string][] = [
+  [/could not listen/, 'Another program uses the port this needs. Change Local port here, or close that program.'],
+  [/^mail poll failed\b/, 'Kage cannot read its mailbox. Check the email settings here.'],
+  [/^sms\b.*\bfailed\b/, 'A text could not be handled. Check the SMS settings here.'],
+];
+
+export function stillConnecting(list: ConnectorView[], name: string): boolean {
+  const state = list.find(c => c.name === name)?.state;
+  return state !== 'on' && state !== 'waiting';
+}
+
 export function guidanceOf(c: Pick<ConnectorView, 'name' | 'state' | 'step' | 'problem' | 'create' | 'can'>): string | undefined {
-  if (c.problem) return wordsOnly(c.problem);
+  if (c.problem) return LOG_WORDS.find(([line]) => line.test(c.problem!))?.[1] ?? wordsOnly(c.problem);
   if (c.name === 'slack' && c.state === 'unset' && c.can === 'connect') return undefined;
   if (c.name === 'slack' && c.state === 'unset' && c.create) return 'Two short steps in Slack, and one paste here.';
   if (c.state === 'unset' && Object.hasOwn(FIRST_STEPS, c.name)) return FIRST_STEPS[c.name];

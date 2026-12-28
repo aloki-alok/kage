@@ -44,6 +44,7 @@ type NameProps = { name: string; busy?: boolean; wait?: string | undefined; why?
 
 export function NameStep({ name, busy, wait, why, onName, onNext }: NameProps) {
   const [typed, setTyped] = useState(false);
+  const [dropped, setDropped] = useState(false);
   const valid = !name || validName(name);
   const next = () => { if (valid && !busy) onNext(); };
   return (
@@ -52,9 +53,10 @@ export function NameStep({ name, busy, wait, why, onName, onNext }: NameProps) {
       <Head title="Name your shadow" lead="It does your work on your computer. Keep this name, or type your own." />
       <label className={styles.field}>
         <span>Name</span>
-        <input autoFocus onFocus={event => event.target.select()} maxLength={NAME_MAX} autoComplete="off" spellCheck={false} readOnly={busy} value={typed ? name : shownName(name)} onChange={event => { setTyped(true); onName(cleanName(event.target.value)); }} onKeyDown={event => { if (event.key === 'Enter') next(); }} />
+        <input autoFocus onFocus={event => event.target.select()} maxLength={NAME_MAX} autoComplete="off" spellCheck={false} readOnly={busy} value={typed ? name : shownName(name)} onChange={event => { const raw = event.target.value; setTyped(true); setDropped(cleanName(raw) !== raw.toLowerCase()); onName(cleanName(raw)); }} onKeyDown={event => { if (event.key === 'Enter') next(); }} />
       </label>
       {!valid && <p className={styles.problem} role="alert">Start with a letter and use at least two characters.</p>}
+      {valid && dropped && <p className={styles.note} role="status">A name has only English letters, numbers and hyphens.</p>}
       <Said why={why} wait={wait} />
       <div className={styles.acts}><Button tone="primary" size="large" busy={busy} onClick={next}>Continue<Icon name="next" /></Button></div>
     </div>
@@ -91,9 +93,9 @@ export function ClaudeStep({ name, state, onSignIn, onCheck, onCancel, onNext }:
   );
 }
 
-type NotifyProps = { name: string; preview: boolean; busy?: boolean; wait?: string | undefined; why?: string | undefined; onNext: (allowed: boolean) => void };
+type NotifyProps = { name: string; preview: boolean; busy?: boolean; wait?: string | undefined; why?: string | undefined; onSeen: () => void; onLater: () => void };
 
-export function NotifyStep({ name, preview, busy, wait, why, onNext }: NotifyProps) {
+export function NotifyStep({ name, preview, busy, wait, why, onSeen, onLater }: NotifyProps) {
   const check = useNotificationSetup(preview, shownName(name));
   const sent = check.test === 'sent';
   return (
@@ -104,11 +106,11 @@ export function NotifyStep({ name, preview, busy, wait, why, onNext }: NotifyPro
       </div>
       <Said why={why} wait={wait} />
       <div className={styles.acts}>
-        {sent && <Button tone="primary" size="large" busy={busy} onClick={() => onNext(true)}>I saw it</Button>}
+        {sent && <Button tone="primary" size="large" busy={busy} onClick={onSeen}>I saw it</Button>}
         {check.showSettings && <Button tone={check.blocked ? 'primary' : 'plain'} size="large" onClick={check.settings}>Open Settings</Button>}
         {!check.blocked && <Button tone={sent ? 'plain' : 'primary'} size="large" busy={check.test === 'busy'} onClick={check.send}>{check.label}</Button>}
       </div>
-      <Button tone="quiet" disabled={busy || check.test === 'busy'} onClick={() => onNext(false)}>Continue without notifications</Button>
+      <Button tone="quiet" disabled={busy || check.test === 'busy'} onClick={onLater}>Not now</Button>
     </div>
   );
 }
@@ -130,7 +132,7 @@ export function TaskStep({ name = '', connected, finishing, wait, why, onFinish 
   const start = () => onFinish(custom ? task : reviewRequest(connected, selected, drafts));
   return (
     <div className={styles.step}>
-      <Head title={custom ? 'Start a private chat' : 'What’s still open?'} lead={custom ? `Give ${who} a task in the app.` : `${who} will check the past week and bring up to five items to a private chat. You decide what to keep, change or skip.`} />
+      <Head title={custom ? 'Start a private chat' : 'What’s still open?'} lead={custom ? `Give ${who} a task in the app.` : `${options.length ? `Turn on what ${who} may read. It` : who} checks the past week and brings up to five open items to a private chat.`} />
       {custom ? <label className={styles.field}>
         <span>Your task</span>
         <input autoFocus autoComplete="off" value={task} onChange={event => setTask(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && task.trim() && !event.nativeEvent.isComposing) start(); }} />

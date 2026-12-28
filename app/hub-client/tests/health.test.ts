@@ -47,3 +47,11 @@ test('an old question that answers late does not replace the newer answer', asyn
   await newest
   assert.deepEqual(heard, ['ready', 'hub-down'])
 })
+
+test('a usage limit pause is read with its end, and a restart is not a pause', () => {
+  const until = (paused: unknown) => { const h = readHealth(200, { rows: [], paused }); return h.kind === 'ready' ? h.pausedUntil : 'not ready' }
+  assert.equal(until({ until: 5_000, held: 1 }), 5_000)
+  assert.equal(until({ until: 5_000, held: 1, draining: true }), undefined)
+  assert.equal(until({ until: 'soon' }), undefined)
+  assert.equal(until(undefined), undefined)
+})

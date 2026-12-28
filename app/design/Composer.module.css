@@ -30,6 +30,7 @@
 .stop + .send { margin-left: 0; }
 
 .box[data-offline] { background: var(--well); box-shadow: none; }
+.box[data-offline]:focus-within { box-shadow: 0 0 0 1px var(--ring); }
 
 .box { position: relative; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; padding: var(--s-1) var(--s-1) var(--s-3) 0; max-height: 30dvh; overflow-y: auto; overscroll-behavior: contain; }

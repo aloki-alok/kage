@@ -131,8 +131,8 @@ export function FirstRun({ settings, ownToken = false, preview, review, onDone }
   async function saveName() {
     if (await save({ name, ...(initial?.homeUnset && { channel: 'app' as const }) })) movesOn();
   }
-  async function saveNotify(notifications: boolean) {
-    if (await save({ notifications })) movesOn();
+  async function saveNotify() {
+    if (await save({ notifications: true })) movesOn();
   }
   async function startTask(task: string) {
     const started = await saving.run({}, task);
@@ -144,9 +144,9 @@ export function FirstRun({ settings, ownToken = false, preview, review, onDone }
     switch (at) {
       case 'name': return <NameStep name={name} busy={saving.busy} why={saving.why} wait={saving.wait} onName={setName} onNext={() => void saveName()} />;
       case 'trust': return <TrustStep name={name} onNext={next} />;
-      case 'claude': return <ClaudeStep name={name} state={claude.state} onSignIn={claude.signIn} onCheck={claude.check} onCancel={claude.cancel} onNext={next} />;
+      case 'claude': return <ClaudeStep name={name} state={claude.state} onSignIn={claude.signIn} onCheck={claude.recheck} onCancel={claude.cancel} onNext={next} />;
       case 'reach': return <ReachStepView name={name} rows={reach.rows} states={links.conns} why={links.why} last={plan.at(-1) === 'reach'} onAct={reach.act} onNext={() => (plan.at(-1) === 'reach' ? onDone() : next())} />;
-      case 'notify': return <NotifyStep name={name} preview={preview} busy={saving.busy} why={saving.why} wait={saving.wait} onNext={allowed => void saveNotify(allowed)} />;
+      case 'notify': return <NotifyStep name={name} preview={preview} busy={saving.busy} why={saving.why} wait={saving.wait} onSeen={() => void saveNotify()} onLater={next} />;
       default: return last;
     }
   };

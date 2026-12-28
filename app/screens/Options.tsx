@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { copyText } from '../host/prefs.ts';
 import { Button } from '../design/Button.tsx';
 import { FormGroup, FormRow } from '../design/Form.tsx';
 import { Select } from '../design/Select.tsx';
@@ -7,6 +6,7 @@ import { Switch } from '../design/Switch.tsx';
 import { TextArea, TextField } from '../design/TextField.tsx';
 import { choicesOf, emptyMeans, saveOption, startingValue, unitOf, type OptionRow } from '../hub-client/options.ts';
 import { runKage, type AppReport, type AppRun } from '../hub-client/run.ts';
+import { CopyText } from './CopyText.tsx';
 import { RunReport } from './RunReport.tsx';
 import styles from './Options.module.css';
 
@@ -58,14 +58,9 @@ function Control({ option, busy, note, save }: { option: OptionRow; busy: boolea
   }
 }
 
-function MadeToken({ token }: { token: string }) {
-  const [copied, setCopied] = useState(false);
-  return <span className={styles.made}><code>{token}</code><Button size="small" onClick={() => void copyText(token).then(setCopied)}>{copied ? 'Copied' : 'Copy'}</Button></span>;
-}
-
 function OptionRowView({ option, onSaved }: RowProps) {
   const { busy, note, save } = useSave(option, onSaved);
-  const said = note && <div className={note.bad ? styles.bad : styles.said} role={note.bad ? 'alert' : 'status'}>{note.text}{note.made && <MadeToken token={note.made} />}</div>;
+  const said = note && <div className={note.bad ? styles.bad : styles.said} role={note.bad ? 'alert' : 'status'}>{note.text}{note.made && <CopyText text={note.made} />}</div>;
   return <FormRow label={option.label} info={option.hint} below={said} short={option.kind === 'number' || Boolean(option.choices)}><Control option={option} busy={busy} note={note} save={save} /></FormRow>;
 }
 

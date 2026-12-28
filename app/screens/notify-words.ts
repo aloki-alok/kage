@@ -4,13 +4,15 @@ const ON_PHONE: Record<string, string> = {
   denied: 'Allow notifications for Kage in your phone’s settings.',
   quiet: 'Allow notifications for Kage in your phone’s settings.',
   unsupported: 'This phone cannot show notifications here.',
-  granted: 'Notifications are allowed. Send a test to check that one arrives.',
 };
+
+const onlyOpen = (who: string) => `Notifications arrive only while ${who} is open on this phone.`;
 
 function onPhone(status: string, test: Notified['test'], who: string) {
   if (status === 'denied' || status === 'quiet' || status === 'unsupported') return ON_PHONE[status];
   if (test === 'failed') return undefined;
-  if (test === 'sent') return `Look for a test notification from ${who}. If it’s missing, check Focus and notification settings.`;
+  if (test === 'sent') return `Look for a test notification from ${who}. If it’s missing, check Focus and notification settings. ${onlyOpen(who)}`;
+  if (status === 'granted') return `${onlyOpen(who)} Send a test to check that one arrives.`;
   return status === 'default' ? `Allow notifications when asked. ${who} will send one test notification.` : ON_PHONE[status];
 }
 

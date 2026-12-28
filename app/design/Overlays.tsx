@@ -1,8 +1,9 @@
-import type { ComponentProps, ReactNode } from 'react';
+import { useContext, useEffect, useState, type ComponentProps, type ReactNode } from 'react';
 import { Dialog as RadixDialog, Toast } from 'radix-ui';
 import { Mark } from './Mark.tsx';
 import { Button } from './Button.tsx';
 import { useDialogManners } from './dialog-manners.ts';
+import { SheetBack } from './sheet-back.ts';
 import styles from './Overlays.module.css';
 
 type ToastItem = { id: string; text: string; mark?: ComponentProps<typeof Mark>['kind']; action?: { label: string; onClick: () => void } };
@@ -27,9 +28,11 @@ export function Toasts({ items, onDismiss }: { items: ToastItem[]; onDismiss: (i
 }
 
 export function Lightbox({ src, name, children }: { src: string; name: string; children: ReactNode }) {
-  const manners = useDialogManners();
+  const manners = useDialogManners(), sheetBack = useContext(SheetBack);
+  const [open, setOpen] = useState(false);
+  useEffect(() => (open && sheetBack ? sheetBack(() => setOpen(false)) : undefined), [open, sheetBack]);
   return (
-    <RadixDialog.Root>
+    <RadixDialog.Root open={open} onOpenChange={setOpen}>
       <RadixDialog.Trigger asChild>{children}</RadixDialog.Trigger>
       <RadixDialog.Portal>
         <RadixDialog.Overlay className={`${styles.scrim} ${styles.deep}`} />
