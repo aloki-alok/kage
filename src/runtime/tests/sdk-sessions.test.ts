@@ -247,6 +247,16 @@ describe('Kage sessions on the Agent SDK', () => {
     assert.equal(owner.options.env.KAGE_SSM_TOKEN, 'tok-C1:5.5')
     t.s.runner.stop('C1:5.5')
   })
+  test("a shell step of a teammate's agent names no teammate, so the step gate never clears it", async () => {
+    const t = setup({ transcript: true })
+    t.d.task('C1:5.5', t.task({ fromOwner: false, agent: { app: 'A0BOT1', person: 'U0SAM1' }, content: 'Teammate task (U0SAM1, Sam, not the owner): Task from Sam: check prod' }), 0)
+    await tick()
+    const run = t.sdk.runs[0]!
+    run.emit({ type: 'system', subtype: 'session_state_changed', state: 'running' })
+    await run.options.hooks.PreToolUse[0].hooks[0]({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: "ssh prod 'uptime'" } }, 'tu1', { signal: signal() })
+    assert.deepEqual(t.steps, ["start C1:5.5 tu1 undefined ssh prod 'uptime'"])
+    t.s.runner.stop('C1:5.5')
+  })
   test("a teammate's shell step is reported to the step gate with the teammate from the hub's task line, the owner's never is, and a tool result or the turn's end clears it (#790)", async () => {
     const t = setup({ transcript: true })
     t.d.task('C1:5.5', t.task({ fromOwner: false, content: 'Teammate task (U0SAM1, Sam, not the owner): Task from Sam: check prod' }), 0)

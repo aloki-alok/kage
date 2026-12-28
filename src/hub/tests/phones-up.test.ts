@@ -5,9 +5,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { phonesUp, startForPhones } from '../phones-up.ts'
 
-function world(o: { wanted?: boolean; up?: boolean; startWorks?: boolean } = {}) {
-  const w = { wanted: true, up: false, startWorks: true, started: 0, ...o }
-  const job = phonesUp({ wanted: () => w.wanted, answers: async () => w.up, start: async () => { w.started++; w.up = w.startWorks } })
+function world(o: { wanted?: boolean; up?: boolean; startWorks?: boolean; closed?: boolean } = {}) {
+  const w = { wanted: true, up: false, startWorks: true, closed: false, started: 0, told: 0, ...o }
+  const job = phonesUp({ closed: () => w.closed, gaveUp: () => { w.told++ }, wanted: () => w.wanted, answers: async () => w.up, start: async () => { w.started++; w.up = w.startWorks } })
   return Object.assign(w, { look: async (times = 1) => { for (let i = 0; i < times; i++) await job.run(0) } })
 }
 
@@ -26,19 +26,31 @@ test('it stays closed when phones are off, and when the person closes it later',
   const open = world({ up: true })
   await open.look()
   open.up = false
+  open.closed = true
   await open.look(3)
   assert.equal(open.started, 0)
   const early = world()
   await early.look()
   early.up = false
+  early.closed = true
   await early.look(3)
   assert.equal(early.started, 1)
 })
 
-test('a start that fails is tried a few times, then left alone', async () => {
+test('an app that stops by itself comes back, so a phone away from home is not locked out', async () => {
+  const w = world({ up: true })
+  await w.look()
+  for (const n of [1, 2]) {
+    w.up = false
+    await w.look(3)
+    assert.deepEqual([w.started, w.up], [n, true])
+  }
+})
+
+test('a start that fails is tried a few times, then left alone, and the owner hears it once', async () => {
   const w = world({ startWorks: false })
   await w.look(20)
-  assert.equal(w.started, 5)
+  assert.deepEqual([w.started, w.told], [5, 1])
 })
 
 test('the real job runs the app command only while phones are on, and says why a start failed without its output link', async t => {
@@ -49,10 +61,10 @@ test('the real job runs the app command only while phones are on, and says why a
   const root = mkdtempSync(join(tmpdir(), 'kage-up-')), dir = join(root, 'conf'), ran = join(root, 'ran')
   mkdirSync(dir); mkdirSync(join(root, 'src/cli'), { recursive: true })
   writeFileSync(join(root, 'src/cli/app.ts'), `import { appendFileSync } from 'node:fs'\nappendFileSync(${JSON.stringify(ran)}, process.argv[2] + ' ')\nconsole.log('http://private-link')\nconsole.error('first line')\nconsole.error('The app page is missing.')\nprocess.exit(1)\n`)
-  await startForPhones(dir, root, 'k').run(0)
+  await startForPhones(dir, root, 'k', () => {}).run(0)
   assert.equal(existsSync(ran), false)
   writeFileSync(join(dir, 'phones.on'), '{"wanted":true}')
-  await startForPhones(dir, root, 'k').run(0)
+  await startForPhones(dir, root, 'k', () => {}).run(0)
   assert.equal(readFileSync(ran, 'utf8'), 'url ')
   assert.match(said.join('\n'), /did not start for phones: The app page is missing\./)
   assert.doesNotMatch(said.join('\n'), /private-link/)
