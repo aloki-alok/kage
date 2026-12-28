@@ -144,6 +144,7 @@ test('a hub that stays silent', async t => {
   await Promise.all([
     ...Object.entries(GONE).map(async ([line, [, want]]) => assert.deepEqual(await w.run(line), want, line)),
     w.run('relay list', {}, 8000).then(r => assert.deepEqual(r, fail('Kage did not answer.'))),
+    w.run('relay allow C1:5.5', {}, 8000).then(r => assert.deepEqual(r, fail('Kage did not answer. kage relay list shows whether it was saved.'))),
   ])
 })
 

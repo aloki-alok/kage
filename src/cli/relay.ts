@@ -16,7 +16,7 @@ if (!['allow', 'deny', 'list'].includes(action) || (action !== 'list' && !arg) |
 
 const key = action === 'list' ? undefined : wholeChannel ? pickChannel(channelArg) : (await pickThread(arg, false)).key
 
-const r = await askRunning<{ ok?: true; keys?: string[]; refused?: string }>({ type: 'relay', action, key }, () => die('Kage did not answer.'))
+const r = await askRunning<{ ok?: true; keys?: string[]; refused?: string }>({ type: 'relay', action, key }, () => die(`Kage did not answer.${action === 'list' ? '' : ' kage relay list shows whether it was saved.'}`))
 if (!r.ok) die(refusal(r.refused))
 if (action !== 'list') console.error(`${action === 'allow' ? 'Allowed' : 'Denied'} ${wholeChannel ? `every thread in ${key}` : key}.`)
 if (out.json) printJson(r.keys, out.jq)
