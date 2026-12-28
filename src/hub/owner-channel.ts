@@ -99,5 +99,5 @@ export function ownerOutlets(parts: Parts) {
       ledgers.event(postEvent(`notice:${noticeOf(text)}`, 'owner', 'whatsapp'))
     },
   })
-  return { waOn, waha, waSay, appKeep, owner }
+  return { waha, waSay, appKeep, owner }
 }
