@@ -1,6 +1,7 @@
 import { describe, test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFile, spawn } from 'node:child_process'
+import { once } from 'node:events'
 import { chmodSync, closeSync, openSync, copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, realpathSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import { tmpdir } from 'node:os'
@@ -295,9 +296,23 @@ describe('the hub: one per machine', () => {
 })
 
 describe('the hub lock: one hub even when two start at the same moment', () => {
-  const race = (lock: string, n: number) => Promise.all(Array.from({ length: n }, () => new Promise<string>(res =>
-    execFile(process.execPath, ['-e', `import('${join(REPO, 'src/runtime/hub-lock.ts')}').then(async m => { console.log(await m.hubLock(process.argv[1]) ? 'got' : 'busy'); setTimeout(() => process.exit(0), 1500) })`, lock],
-      (_e, so, se) => res(so.trim() || `error: ${se.trim().split('\n')[0]}`)))))
+  const race = async (lock: string, n: number) => {
+    const starters = Array.from({ length: n }, () => {
+      const child = spawn(process.execPath, ['-e', `import('${join(REPO, 'src/runtime/hub-lock.ts')}').then(async m => { console.log(await m.hubLock(process.argv[1]) ? 'got' : 'busy'); process.stdin.resume().on('end', () => process.exit(0)) })`, lock])
+      let out = '', err = ''
+      child.stderr.on('data', d => { err += d })
+      const gone = once(child, 'close')
+      const said = new Promise<string>(res => {
+        child.stdout.on('data', d => { out += d; if (out.includes('\n')) res(out.trim()) })
+        void gone.then(() => res(out.trim() || `error: ${err.trim().split('\n')[0]}`))
+      })
+      return { child, said, gone }
+    })
+    const said = await Promise.all(starters.map(s => s.said))
+    for (const s of starters) s.child.stdin.end()
+    await Promise.all(starters.map(s => s.gone))
+    return said
+  }
   test('of four started together, exactly one gets it', async () => {
     const k = kageCopy()
     const got = await race(join(k.conf, 'hub.lock'), 4)
