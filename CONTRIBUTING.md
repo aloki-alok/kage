@@ -92,7 +92,7 @@ The type check does not find these, so check each one:
    | `over` | hears that a task ended, well or not |
 
    Then, in `startConnectors` in the same file, call the function, add it to `hooks` under the name its tasks and inbox rows carry, spread its `replies`, and return `on`.
-3. Its session tools and trust flags in `src/hub/router.ts`.
+3. Its session tools and trust flags in `src/hub/session-wiring.ts`.
 4. Its telemetry count in `shape` in `src/hub/clocks.ts`, and `SHAPE` and `ERRORS` in `src/core/telemetry.ts`.
 5. `senderOf` in `src/core/gate.ts`, if its sender is not plainly the owner or a teammate.
 6. If turning it off removes a secret, `switchOff` in `src/runtime/connector-switch.ts`.
