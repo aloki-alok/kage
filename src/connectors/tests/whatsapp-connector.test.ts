@@ -9,7 +9,7 @@ import { wahaOwnerPhone, wahaToOwner } from '../whatsapp-owner.ts'
 const dir = mkdtempSync(join(tmpdir(), 'kage-wa-'))
 after(() => rmSync(dir, { recursive: true, force: true }))
 const ME = '15550000001@c.us', FRIEND = '15550000002@c.us'
-let port = 41000 + Math.floor(Math.random() * 2000)
+let port = 21000 + Math.floor(Math.random() * 2000)
 
 function wa(throws = false) {
   const calls: string[] = [], tasks: { chat: string; content: string; said: string; source?: string }[] = [], told: string[] = [], answers: unknown[] = [], handled: string[] = [], failed: string[] = []

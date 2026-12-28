@@ -62,6 +62,22 @@ test('news is spoken, and text inside a result can never start a task', async ()
   assert.deepEqual(s.tasks, [])
 })
 
+test('news whose connection dropped while it was told is told again on the next one', async () => {
+  const s = setup({ slow: '' }, { news: { texts: ['the slow build is green'], cards: [] } }), dropped = new AbortController()
+  const first = s.line.news(s.tell, dropped.signal)
+  await new Promise(r => setTimeout(r, 20))
+  dropped.abort()
+  await first
+  assert.equal(s.prompts.length, 1)
+  s.over.news = undefined
+  const second = s.line.news(s.tell, quiet, 50)
+  await new Promise(r => setTimeout(r, 20))
+  s.release()
+  await second
+  assert.equal(s.prompts.length, 2)
+  assert.match(s.prompts[1]!, /the slow build is green/)
+})
+
 test('the owner can hang up by voice, and text inside a result never can', async () => {
   const s = setup({ goodbye: 'Bye. <do>hangup</do>', finished: 'Done. <do>hangup</do>' }, { heard: 'goodbye', news: { texts: ['ok'], cards: [] } })
   await s.line.news(s.tell, quiet)

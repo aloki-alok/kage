@@ -1,10 +1,10 @@
 {
   "hooks": {
     "PreToolUse": [
-      { "matcher": "*", "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/plugin/private-data-guard.ts\" || { echo \"Kage private-data guard failed to run, so this call is blocked. Restart the Claude Code session so it loads the current hook path.\" >&2; exit 2; }" }] }
+      { "matcher": "*", "hooks": [{ "type": "command", "command": "[ -z \"$KAGE_THREAD\" ] || node \"${CLAUDE_PLUGIN_ROOT}/plugin/private-data-guard.ts\" || { echo \"Kage private-data guard failed to run, so this call is blocked. Restart the Claude Code session so it loads the current hook path.\" >&2; exit 2; }" }] }
     ],
     "Stop": [
-      { "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/plugin/turn-end.ts\"" }] }
+      { "hooks": [{ "type": "command", "command": "[ -z \"$KAGE_THREAD\" ] || node \"${CLAUDE_PLUGIN_ROOT}/plugin/turn-end.ts\"" }] }
     ]
   }
 }

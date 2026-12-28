@@ -101,7 +101,7 @@ test('a mail reply that could not go out names the mail to the owner, and a Slac
 })
 
 test('a WhatsApp session can take its own chat over, only while the hub hears no end of its task, and a bad end gives the chat back', async t => {
-  const dir = mkdtempSync(join(tmpdir(), 'kage-conn-')), told: string[] = [], tasks: Task[] = [], FRIEND = '15550000002@c.us', port = 45000 + Math.floor(Math.random() * 2000)
+  const dir = mkdtempSync(join(tmpdir(), 'kage-conn-')), told: string[] = [], tasks: Task[] = [], FRIEND = '15550000002@c.us', port = 29500 + Math.floor(Math.random() * 2000)
   t.mock.method(globalThis, 'fetch', async () => Response.json([]))
   const slack = { ids: { botDm: 'DTEST1' }, replay: async () => '', nameOf: async () => 'x', ownerName: 'Owner', notifyOwner: async (x: string) => { told.push(x); return true } } as unknown as Options['slack']
   const d = { lastStartError: () => undefined, end: () => {}, hasFreeSlot: () => true } as unknown as Options['d']
