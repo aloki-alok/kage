@@ -25,7 +25,7 @@ test('a guard that crashes on bad input blocks with exit 2 and a restart hint', 
   assert.match(r.stderr, /restart the Claude Code session/i)
 })
 test('a real allow exits 0 with no output', () => {
-  const r = run(ROOT, call('Write'))
+  const r = run(ROOT, call('Write'), { KAGE_THREAD: 't1', HOME: tmpdir() })
   assert.equal(r.status, 0)
   assert.equal(r.stdout, '')
 })
