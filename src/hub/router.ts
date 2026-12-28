@@ -1,8 +1,4 @@
 #!/usr/bin/env node
-import { lowDiskClock } from '../runtime/low-disk-clock.ts'
-import { startForPhones } from './phones-up.ts'
-import { rebuildPage, reloadApp } from './app-reload.ts'
-import { computerFacts } from '../runtime/computer-facts.ts'
 import { spawn } from 'node:child_process'
 import { whatsappCards } from './whatsapp-cards.ts'
 import { appPresence } from '../runtime/app-presence.ts'
@@ -55,7 +51,6 @@ import { hubFiles, setKey, sweepKeptCopies } from '../runtime/config-files.ts'
 import { configWatcher } from '../runtime/config-watch.ts'
 import { DEFAULT_MODEL } from '../core/config.ts'
 import type { Task } from '../core/task.ts'
-import { quotedLine } from '../core/text.ts'
 import type { ToSession } from '../runtime/protocol.ts'
 import { homeThread, postAsKage, sessionTools, threadPing } from '../runtime/kage-tools.ts'
 import { scheduler } from '../runtime/scheduler.ts'
@@ -63,7 +58,7 @@ import { runJobs } from '../runtime/jobs.ts'
 import { stallWatch } from '../runtime/stalls.ts'
 import { personWaits, saysLate } from '../core/person-waits.ts'
 import { mcpStatus, needsWatch, sdkLook } from '../runtime/job-needs.ts'
-import { jobRan, monitorHealth, sentToKagelet } from '../runtime/monitor-health.ts'
+import { jobRan, sentToKagelet } from '../runtime/monitor-health.ts'
 import { messageSearch } from '../runtime/message-search.ts'
 import { hubPermissions } from './permissions.ts'
 import { tripwireCfg } from '../runtime/probe-jobs.ts'
@@ -93,11 +88,9 @@ import { ownFactSessions } from '../runtime/own-fact-sessions.ts'
 import { ownerClaude } from '../runtime/owner-claude.ts'
 import { limitsOrTell, ownerLimits } from '../runtime/owner-limits.ts'
 import { readClaudeLogin } from '../runtime/claude-login.ts'
-import { EVENT_DAYS } from '../core/events.ts'
 import { claudeProject, tmuxPanes } from '../runtime/tmux-panes.ts'
 import { readCommand } from '../runtime/kagelets/manager.ts'
 import { kageletDeliver } from '../runtime/kagelets/notes.ts'
-import { rotate } from '../runtime/hub-log.ts'
 import { hubKagelets } from './kagelets.ts'
 import { startBrowser } from './browser-start.ts'
 import { loadSdk, sdkSessionOptions } from './sdk-setup.ts'
@@ -123,7 +116,6 @@ import { threadNotices } from './thread-notices.ts'
 import { turnEnds } from './turn-ends.ts'
 import { closedThreads } from '../runtime/closed-threads.ts'
 import { threadRotator } from '../runtime/thread-rotate.ts'
-import { startTelemetry } from './telemetry.ts'
 import { noticeOf, ownerLines } from '../core/messages.ts'
 import { postEvent } from '../core/post-kinds.ts'
 import { answersInThread } from '../core/blocks.ts'
@@ -136,6 +128,7 @@ import { ownerJobs } from './owner-jobs.ts'
 import { askPausedJob, closePausedJob } from './paused-job-asks.ts'
 import { jobBudget } from './job-budget.ts'
 import { selfCheck } from './self-check.ts'
+import { hubClocks } from './clocks.ts'
 
 const { ENV_FILE, NAME, Title, TEAMMATES, TRUSTED_PEOPLE, TEAMMATE_EMAILS, TRUSTED_APPS, config, secrets, slack: setup, slackHttp, liveClients } = load()
 const { harness = {}, kagelets: kl = {}, afk = {}, connectors: conn = {} } = config
@@ -372,31 +365,10 @@ const updates = hubUpdates({ code: CODE, dir: DIR, ledgers, quiet: now => d.quie
 const VERSION = updates.VERSION
 
 const doctor = selfCheck({ code: CODE, store, ledgers, say: t => owner.say(t), reporter, failureRepeats: config.report?.failureRepeats ?? 3 })
-runJobs([
-  { name: 'doctor', every: 3_600_000, run: doctor },
-  { name: 'schedules', every: 20_000, run: now => { if (!limits.draining(now)) schedules.tick(now); jobs.swaps.tick(now) } },
-  { name: 'sweep', every: 60_000, run: now => d.sweep(now).forEach(failed) },
-  { name: 'quiet turns', every: 60_000, run: now => seeQuiet(sdk?.watched() ?? [], now, !!limits.paused(now)) },
-  { name: 'limit pause', every: 20_000, run: now => { retries.tick(now); return limits.tick(now) } },
-  { name: 'monitor health', every: 10 * 60_000, run: now => {
-    const t = tripwireCfg(config.tripwires ?? {})
-    if (!limits.paused(now)) monitorHealth(store, now, t.on ? t.failPing : 0, notes.add, key => !sdk || onPane.has(key) || d.ready(key) !== 'ready')
-  } },
-  { name: 'daily note', every: 10 * 60_000, run: digests.dailyNote },
-  { name: 'self-update', every: 60_000, run: updates.selfUpdate },
-  ...config.autoUpdate === false ? [] : [{ name: 'auto-update', every: 6 * 3_600_000, run: updates.autoUpdate }],
-  { name: 'auto-release', every: 3_600_000, run: updates.autoRelease },
-  { name: 'hub-log', every: 3_600_000, run: () => rotate(HUB.log) },
-  { name: 'kagelets', every: 60_000, run: kag.sync },
-  google.job,
-  { name: 'lapsed yes', every: 60_000, run: now => deferred.lapsed(now).forEach(c => void owner.say(ownerLines.yesLapsed(quotedLine(approvalPreview(c.tool, c.input)).slice(0, 300) || c.tool, whereOf(c.task)))) },
-  { name: 'app-keep', every: 30_000, run: () => appKeep.sweep() },
-  { name: 'dream', every: 10 * 60_000, run: dreaming.dream },
-  { name: 'kagelet dreams', every: 10 * 60_000, run: dreaming.kageletDreams },
-  { name: 'progress', every: 60_000, run: progress.tick }, { name: 'retro', every: 10 * 60_000, run: digests.weeklyRetro }, ...clock, startForPhones(DIR, CODE, OWNER_KEY, owner.say), rebuildPage(DIR, CODE, OWNER_KEY), ...process.platform === 'darwin' ? [reloadApp(DIR, CODE, OWNER_KEY)] : [], lowDiskClock({ free: async () => (await computerFacts()).freeBytes, state: store, notify: owner.say }), ...needs.jobs,
-  { name: 'kagelet messages', every: 20_000, run: now => { kag.routes.pump(now); kag.needs.pump(now); kag.measure(now) } },
-  { name: 'events', every: 3_600_000, run: now => ledgers.pruneEvents(new Date(now - EVENT_DAYS * 86_400_000).toISOString()) }, ...startTelemetry({ config: config.telemetry, dir: DIR, code: CODE, ledgers, state: store, notify: t => owner.say(t), usage: sdk?.usage, shape: () => { const s = store.schedules(); return { email: +!!conn.email?.on, voice: +!!conn.voice?.on, whatsapp: +!!conn.whatsapp?.on, github: +!!conn.github, meeting: +!!conn.meeting, browser: +!!conn.browser, schedules: s.length, tripwires: s.filter(j => j.trigger).length, kagelets: [...kag.lanes()].length, teammates: TEAMMATES.length } } }),
-], stalls)
+runJobs(hubClocks({
+  HUB, DIR, CODE, OWNER_KEY, TEAMMATES, config, conn, store, ledgers, notes, deferred, owner, appKeep, google, kag, needs, d, onPane, sdk, progress,
+  seeQuiet, limits, retries, schedules, jobs, clock, whereOf, failed, digests, dreaming, updates, doctor,
+}), stalls)
 
 let waSelf: string | undefined
 const refreshWaSelf = () => { if (waOn) void wahaSelf(wahaUrl(config.connectors?.whatsapp?.wahaUrl), secrets.waha!.WAHA_API_KEY!).then(id => { waSelf = id ?? waSelf }) }
