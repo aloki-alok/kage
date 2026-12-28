@@ -47,6 +47,7 @@ export async function follow(h: Hub, live: Live) {
       onLimit(t, m)
       onRefused(h, t, m)
       onSteps(h, live, m)
+      onFirstOutput(live, t, m)
       onPost(h, t, m)
       if (m.type === 'result') onResult(h, live, t, m)
     }
@@ -73,6 +74,14 @@ function forgetWaits(s: Session) {
   s.compacting = false
   s.limitUntil = undefined
 }
+
+function onFirstOutput({ key, s, resumed }: Live, t: Turn, m: SDKMessage) {
+  if (!s.asked || m.type !== 'assistant' || m.parent_tool_use_id || m.error) return
+  log('first output', logKey(key), `${Date.now() - s.asked} ms, ${startOf(t, resumed)} session`)
+  s.asked = undefined
+}
+
+const startOf = (t: Turn, resumed: boolean) => t.ran ? 'warm' : resumed ? 'resumed' : 'new'
 
 const tellReached = (o: Hub['o'], marked: Task[]) => { if (marked.length) o.onReached?.(marked) }
 
@@ -191,13 +200,14 @@ function turnFacts(live: Live, t: Turn, m: Extract<SDKMessage, { type: 'result' 
     stopped, failed: m.is_error, refused: t.blocked, limit: t.limit, apiError: t.apiError, compactFailed: t.compactFailed,
     status: 'api_error_status' in m ? m.api_error_status : undefined, terminal: m.terminal_reason, unposted: saidNothing(live.s, t, m),
   })
-  return { outcome, start: t.ran ? 'warm' : live.resumed ? 'resumed' : 'new', compactions: t.compactions }
+  return { outcome, start: startOf(t, live.resumed), compactions: t.compactions }
 }
 
 function onResult(h: Hub, live: Live, t: Turn, m: Extract<SDKMessage, { type: 'result' }>) {
   const { key, s } = live, { o } = h
   o.steps?.ended(key)
   s.tools.clear()
+  s.asked = undefined
   s.blocked = false
   s.exits = 0
   const endedBy = m.is_error ? s.endedBy : undefined
