@@ -260,9 +260,9 @@ function cutRead(o: Hub['o'], key: string, s: Session, t: Turn, queued: SDKUserM
   const tasks = read.map(x => x.task)
   if (tasks.length) o.onExit?.(key)
   const again = o.onRerun && !t.cause && !s.blocked ? tasks.filter(mayRerun) : []
-  const behind = again.length ? gone.filter(x => !read.includes(x) && mayRerun(x.task)) : []
+  const behind = again.length ? gone.filter(x => !read.includes(x)) : []
   s.turn = s.turn.filter(x => !behind.includes(x))
-  if (again.length) o.onRerun!(key, [...again, ...behind.map(x => x.task)])
+  if (again.length) o.onRerun!(key, again, behind.map(x => x.task))
   tellCut(o, tasks.filter(x => !again.includes(x)), 'failed', t.cause)
   return [...gone.filter(x => s.turn.includes(x)).map(x => x.said), ...queued]
 }

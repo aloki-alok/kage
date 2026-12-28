@@ -59,6 +59,7 @@ function life(path: string, o: { delivery?: Delivery; dies?: 'before-send' | 'af
   const retries = lostRuns({ store, scheduled: () => true, redeliver: (key, t) => handoff.toSession(key, t), gone: t => { told.push(`gone ${t.job ?? t.origin.ts}`) }, log: () => {} })
   const boot = async (during?: () => void) => {
     limits.restore()
+    await new Promise(r => setTimeout(r, 2))
     const started = Date.now()
     during?.()
     recover({ started, store, turns, limits, retries, ends, lost, replayOf, send: handoff.toSession, known: () => o.known ?? true, now: NOW + 1000, note: (_, t, since) => listed(postedSince('', t, since)) })
@@ -428,9 +429,11 @@ test('a message that arrives while Kage starts runs once, and the one left from 
   dies(() => life(path, { dies: 'before-send' }).hear('6.000'))
   const second = life(path)
   await second.boot(() => {
+    second.store.take('slack:C0TEST1:8.000', 'slack', '8.000', late)
     second.store.take('slack:C0TEST1:7.000', 'slack', '7.000', late)
     second.handoff.toSession(KEY, task('7.000'))
     second.handoff.toSession('mac:chat1', task('', { content: 'from the app', meta: { channel: 'mac', thread_ts: 'chat1', place: 'app', permalink: '' }, origin: { channel: 'mac', ts: '' } }))
   })
   assert.deepEqual(texts(second.sent).sort(), ['Task from Sam: 6.000', 'Task from Sam: 7.000', 'from the app'])
+  assert.ok(second.store.raw('slack:C0TEST1:8.000'))
 })

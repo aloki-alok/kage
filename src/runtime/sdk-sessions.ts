@@ -74,7 +74,7 @@ export type SdkOptions = {
   onTurn?: (key: string, tasks: Task[], limit?: Limit, done?: true) => void
   onEnded?: (tasks: Task[], unsaid?: string, unreplied?: Unreplied, dropped?: Task[]) => void
   onLost?: (key: string, tasks: Task[]) => void
-  onRerun?: (key: string, tasks: Task[]) => void
+  onRerun?: (key: string, cut: Task[], unread: Task[]) => void
   onExit?: (key: string) => void
   onCut?: (tasks: Task[], why: Cut, cause?: RunnerCause) => void
   grantOf?: (key: string) => string[] | undefined; ownFactsOnly: (key: string) => boolean; handedOnly: (key: string) => boolean; ownFactSessions: Omit<ReturnType<typeof ownFactSessions>, 'held'>; allowOf?: (key: string) => string[]; reviewHeld?: (key: string, command: string) => Promise<Review>

@@ -209,8 +209,9 @@ async function lift(p: Pause) {
   const rows = o.store.held()
   o.log(`the pause is over: replaying ${rows.length} held message${rows.length === 1 ? '' : 's'} and ${p.owed.size} kept task${p.owed.size === 1 ? '' : 's'}`)
   const lost: string[] = []
-  o.store.save(HELD, undefined)
   for (const r of rows) {
+    if (!o.store.held().some(h => h.source === r.source)) continue
+    noteHeld(p, all => { delete all[r.source] })
     o.store.release(r.source, Date.now())
     p.open.delete(r.source)
     try { await o.replay(r); p.counts.replays++ } catch (e) {

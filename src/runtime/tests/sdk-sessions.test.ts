@@ -2702,17 +2702,17 @@ describe('a turn that failed or was cut is told apart from one that ended', () =
   })
   test('a process that dies mid-turn also hands back a message sent during that turn, after the one it was on', async () => {
     const rerun: string[] = []
-    const t = setup({ transcript: true, onRerun: (_key, tasks) => rerun.push(...tasks.map(x => x.content)) })
+    const t = setup({ transcript: true, onRerun: (_key, cut, unread) => rerun.push(...cut.map(x => x.content), ...unread.map(x => `unread ${x.content}`)) })
     t.d.task('C1:5.5', t.task({ content: 'Task from Sam: deploy it' }), 0)
     await tick()
     t.sdk.runs[0]!.emit({ type: 'system', subtype: 'session_state_changed', state: 'running' })
     await tick()
-    t.d.task('C1:5.5', t.task({ content: 'Task from Sam: wait, not yet' }), 1)
+    t.d.task('C1:5.5', { ...t.task({ content: 'Task from Sam: wait, not yet' }), resumed: true }, 1)
     await tick()
     t.sdk.runs[0]!.end()
     await tick(30)
     const givenAgain = t.sdk.runs.slice(1).flatMap(r => said(r))
-    assert.deepEqual([rerun, givenAgain, t.cuts], [['Task from Sam: deploy it', 'Task from Sam: wait, not yet'], [], []])
+    assert.deepEqual([rerun, givenAgain, t.cuts], [['Task from Sam: deploy it', 'unread Task from Sam: wait, not yet'], [], []])
     t.s.runner.stop('C1:5.5')
   })
   test('a message sent during a turn that is not run again still reaches the next process, once', async () => {

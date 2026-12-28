@@ -508,4 +508,17 @@ describe('a stop during the pause', () => {
     await next.tick(61 * MIN)
     assert.deepEqual(replayed, [])
   })
+
+  test('a stop while held messages replay keeps the ones still waiting from running', async () => {
+    const store = openStore(':memory:'), replayed: string[] = []
+    let first = true
+    const p = limitPause({ store, scheduled: () => true, notice: () => {}, end: () => [], redeliver: () => {}, log: () => {}, tellOwner: () => {}, replay: async r => {
+      replayed.push(r.source)
+      if (first) { first = false; assert.deepEqual(ids(p.drop('C1:5.5')), ['7.8']) }
+    } })
+    for (const ts of ['7.7', '7.8']) store.take(`slack:C1:${ts}`, 'slack', ts, Number(ts) * 10)
+    p.turn('C1:5.5', [slackTask('7.7'), slackTask('7.8')], pause, 0)
+    await p.tick(61 * MIN)
+    assert.deepEqual(replayed, ['slack:C1:7.7'])
+  })
 })
