@@ -38,7 +38,7 @@ function VoiceComputer({ view: { talk }, change }: Props) {
     setTyped(undefined);
     if (next === undefined || next === talk.host) return;
     clear();
-    void change({ talkHost: next }, v => ({ ...v, talk: { ...v.talk, host: next } }));
+    void change({ talkHost: next }, v => ({ ...v, talk: { ...v.talk, host: next } })).then(ok => { if (!ok) setTyped(now => now ?? next); });
     if (next) run(next);
   };
   const checking = check !== undefined && check.ready === undefined;

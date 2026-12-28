@@ -60,8 +60,8 @@ function MoreOptions({ options, onSaved, runner }: Props & { runner: Runner }) {
 }
 
 function ShadowGroup({ view, change }: { view: SettingsView; change: Change }) {
-  const [name, setName] = useDraft(view.kageName);
-  const save = () => { if (!name) return setName(view.kageName); if (name !== view.kageName) void change({ kageName: name }, v => ({ ...v, kageName: name })); };
+  const [name, setName, sendingName] = useDraft(view.kageName);
+  const save = () => { if (!name) return setName(view.kageName); if (name !== view.kageName) sendingName(name, change({ kageName: name }, v => ({ ...v, kageName: name }))); };
   return (
     <FormGroup>
       <FormRow label="Name">

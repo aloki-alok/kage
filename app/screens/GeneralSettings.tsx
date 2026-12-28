@@ -17,11 +17,11 @@ import styles from './Settings.module.css';
 type Change = SettingsState['change'];
 
 function ProfileGroup({ view, change }: { view: SettingsView; change: Change }) {
-  const [phone, setPhone] = useDraft(view.phone);
-  const [name, setName] = useDraft(view.ownerName ?? '');
+  const [phone, setPhone, sendingPhone] = useDraft(view.phone);
+  const [name, setName, sendingName] = useDraft(view.ownerName ?? '');
   const bad = phoneProblem(phone);
-  const saveName = () => { const next = name.trim(); if (!next) return setName(view.ownerName ?? ''); if (next && next !== view.ownerName) void change({ name: next }, v => ({ ...v, ownerName: next })); };
-  const savePhone = () => { if (!bad && phone !== view.phone) void change({ phone: e164(phone) }, v => ({ ...v, phone: e164(phone) })); };
+  const saveName = () => { const next = name.trim(); if (!next) return setName(view.ownerName ?? ''); if (next !== view.ownerName) sendingName(next, change({ name: next }, v => ({ ...v, ownerName: next }))); };
+  const savePhone = () => { if (!bad && phone !== view.phone) sendingPhone(phone, change({ phone: e164(phone) }, v => ({ ...v, phone: e164(phone) }))); };
   return (
     <FormGroup>
       <FormRow label="Your name">
