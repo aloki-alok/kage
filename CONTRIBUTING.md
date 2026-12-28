@@ -137,7 +137,7 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | `src/hub/phone-owner.ts` | Calling the owner: runs `connectors.call.command` with a one-time voice code and the reason, and says why when it cannot. |
 | `src/hub/owner-profile.ts` | The owner profile in the hub: loads and saves it, prefills it at start from this Mac, the Slack profile and the linked WhatsApp number, learns working hours from the owner's replies, and parks non-incident owner lines until those hours. |
 | `src/hub/clocks.ts` | Every repeating job of the hub in one list, in the order they run: its name, its period and what it calls. `src/hub/router.ts` hands the list to `runJobs`. |
-| `src/hub/owner-channel.ts` | How the hub tells its owner something. |
+| `src/hub/owner-channel.ts` | How the hub tells its owner something: the app's kept notes, calm mode, the cards a restart restores, the WhatsApp copy and the channel each setting picks. |
 | `src/hub/google-start.ts` | Builds the Google reader, the watch job and the saved trouble reason the connector list shows. |
 | `src/hub/gmail-watch.ts` | The Gmail watch (`connectors.google.watch`): every 10 minutes inside the owner's working hours it reads new unread inbox mail, asks a small model which mail needs the owner, and posts a note for each. A saved cursor stops a restart from posting twice. |
 | `src/hub/self-check.ts` | The hourly doctor run (`src/runtime/doctor-watch.ts`) wired to the owner DM, the event ledger and, on a hub whose gh login can push to the Kage repo (checked at each filing), `fileFound` for a check that did not run, inside `report.perDay`. |

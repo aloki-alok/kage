@@ -2,14 +2,13 @@
 import { spawn } from 'node:child_process'
 import { whatsappCards } from './whatsapp-cards.ts'
 import { appPresence } from '../runtime/app-presence.ts'
-import { appKept } from './app-keep.ts'
 import { callOwner, callPerson } from './phone-owner.ts'
 import { offHours, ownerZone } from '../core/owner-profile.ts'
 import { appSettings, isNewInstall } from './app-settings.ts'
-import { ownerLine, ownerProfile, prefillOwnerProfile } from './owner-profile.ts'
+import { ownerProfile, prefillOwnerProfile } from './owner-profile.ts'
 import { claimHub, exitOnSignals, importCrons, importThreadsFile, nameUnnamed, startupNotes } from './startup.ts'
 import { wahaUrl } from '../connectors/whatsapp.ts'
-import { wahaSelf, wahaToOwner } from '../connectors/whatsapp-owner.ts'
+import { wahaSelf } from '../connectors/whatsapp-owner.ts'
 import { randomUUID } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
@@ -103,7 +102,7 @@ import { ownerDigests } from './owner-digests.ts'
 import { appHands } from './app-hands.ts'
 import { askSocket } from '../runtime/hub-client.ts'
 import { ownerInbox } from './inbox.ts'
-import { appNotices } from './owner-channel.ts'
+import { appNotices, ownerOutlets } from './owner-channel.ts'
 import { connectorAsks } from './connector-asks.ts'
 import { progressLines } from './progress.ts'
 import { safeReply } from '../core/outbound.ts'
@@ -116,13 +115,12 @@ import { threadNotices } from './thread-notices.ts'
 import { turnEnds } from './turn-ends.ts'
 import { closedThreads } from '../runtime/closed-threads.ts'
 import { threadRotator } from '../runtime/thread-rotate.ts'
-import { noticeOf, ownerLines } from '../core/messages.ts'
+import { ownerLines } from '../core/messages.ts'
 import { postEvent } from '../core/post-kinds.ts'
 import { answersInThread } from '../core/blocks.ts'
-import { approvalPreview } from '../core/preview.ts'
 import { handledRows } from '../core/handled.ts'
 import { waitingUpkeep } from './waiting-upkeep.ts'
-import { answeredAsk, cardPosted, openWaiting, lately, waitingRows } from '../core/ledgers.ts'
+import { answeredAsk, openWaiting, lately, waitingRows } from '../core/ledgers.ts'
 import { ghIssueLinks, ghWorkResults, issueReporter } from '../runtime/issue-report.ts'
 import { ownerJobs } from './owner-jobs.ts'
 import { askPausedJob, closePausedJob } from './paused-job-asks.ts'
@@ -220,15 +218,9 @@ return { bot, user, slack: await connectSlack({
   follow: { model: afk.model || DEFAULT_MODEL, saved: store },
   afk: afk.on === false ? undefined : { memory: memoryDirs(process.env.HOME!, ENV_FILE, harness).owner, model: afk.model || DEFAULT_MODEL, saved: store, zone: () => ownerZone(profile.get()), call: (reason: string) => callOwner(conn.call?.command, voice, reason, profile.get().facts.phone?.value), jev: jev && !('error' in jev) ? jevAfk(jev) : undefined },
 }) } } })
-const waOn = config.connectors?.whatsapp?.on !== false && !!secrets.waha?.WAHA_API_KEY, waSay = waOn ? wahaToOwner(wahaUrl(config.connectors?.whatsapp?.wahaUrl), secrets.waha!.WAHA_API_KEY!, Title, NAME) : undefined
 const appOpen = appPresence(), hands = appHands({ ask: q => askSocket(HUB.sock, { ...q, ownerKey: OWNER_KEY }), inbox: (c, quote) => waitingInbox.actOn(c, quote), saved: store, present: appOpen.present, tell: (key, text, quote) => commands.tell(key, text, 'app', undefined, { quote }), start: (text, quote) => commands.start(text, quote) })
-const appKeep = appKept({ channel: () => config.owner?.channel, present: appOpen.present, away: () => !!slack.afk?.away(), now: Date.now, open: id => [...deferred.open(Date.now()), ...live.open()].some(c => c.id === id), post: text => slack.notifyOwner(text, false), pending: { load: () => (store.load('app-kept-notes') ?? []) as { at: number; text: string }[], save: list => store.save('app-kept-notes', list.length ? list : undefined) },
-  save: keepNote })
-appKeep.restore(config.owner?.channel !== 'app' || off ? [] : deferred.open(Date.now()).filter(c => !cardPosted(ledgers.text('posted'), c.id)).map(c => ({ id: c.id, post: async () => {
-  await upkeep.postKept({ id: c.id, tool: c.tool, preview: approvalPreview(c.tool, c.input) }, slack.ids.botDm, text => bot.chat.postMessage({ channel: slack.ids.botDm, text }))
-} })))
-const owner = ownerLine(profile, { quiet: calm.quiet, pick: () => !off ? config.owner?.channel : config.owner?.channel === 'whatsapp' && waSay ? 'whatsapp' : 'app', slack: slack.notifyOwner, app: off ? { holds: () => true, keep: keepNote } : { holds: appKeep.holds, keep: appKeep.note }, ...waSay && { whatsapp: waSay }, onWhatsapp: text => { notes.add(text, Date.now()); ledgers.event(postEvent(`notice:${noticeOf(text)}`, 'owner', 'whatsapp')) } })
-void prefillOwnerProfile(profile, { user, ownerId: slack.ids.owner, whatsapp: waOn ? { url: wahaUrl(config.connectors?.whatsapp?.wahaUrl), key: secrets.waha!.WAHA_API_KEY! } : undefined })
+const { waOn, waha, waSay, appKeep, owner } = ownerOutlets({ config, secrets, Title, NAME, store, ledgers, notes, deferred, live, upkeep, appOpen, profile, slack, bot, off, keepNote, calm })
+void prefillOwnerProfile(profile, { user, ownerId: slack.ids.owner, whatsapp: waha() })
 setInterval(() => { profile.flush().catch(e => log('owner held lines not sent', e)) }, 60_000).unref()
 function ownerVerdict(id: string, behavior: 'allow' | 'deny', always?: true, onComputer?: true): boolean {
   return upkeep.cardHeard(id, behavior, d.verdict(id, { type: 'verdict', request_id: id, behavior, ...onComputer && { onComputer } }) || answerCard(id, behavior, always, onComputer))
