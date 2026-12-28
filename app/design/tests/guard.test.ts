@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { MAX_ATTACHMENTS, capAttachments, ignoreRepeat, once, refuseUnsendable } from '../guard.ts'
+import { MAX_ATTACHMENTS, capAttachments, ignoreRepeat, once, refuseUnsendable, unlessBusy } from '../guard.ts'
 
 function clock(start = 1000) {
   let t = start
@@ -77,4 +77,13 @@ test('an empty file is not attached, and the rest still are', () => {
   const note = { name: 'note.txt', size: 4 }, empty = { name: '.gitkeep', size: 0 }, most = 25 * 1024 * 1024
   assert.deepEqual(refuseUnsendable([note, empty], most), { files: [note], notice: '.gitkeep is empty, so it was not attached.' })
   assert.deepEqual(refuseUnsendable([empty, { ...empty, name: 'b' }, { name: 'c.mov', size: most + 1 }], most), { files: [], notice: 'c.mov is over the 25 MB limit, so it was not attached. 2 files are empty, so they were not attached.' })
+})
+
+test('a busy button ignores a click and does not submit its form', () => {
+  let runs = 0, prevented = 0
+  const event = { preventDefault: () => { prevented++ } }
+  unlessBusy(true, () => { runs++ })!(event)
+  assert.deepEqual([runs, prevented], [0, 1])
+  unlessBusy(false, () => { runs++ })!(event)
+  assert.deepEqual([runs, prevented], [1, 1])
 })

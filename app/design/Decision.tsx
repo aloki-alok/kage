@@ -34,7 +34,7 @@ function OwnWords({ words: { hint, text, onText, onSend }, busy, acting, counts 
   return (
     <form className={styles.own} onSubmit={send}>
       <input ref={field} value={text} readOnly={busy} placeholder={hint} aria-label={hint} maxLength={2000} enterKeyHint="send" onChange={event => onText(event.target.value)} />
-      {text.trim() && <button type="submit" {...answerOf('send')} disabled={busy} aria-label="Send this answer" title="Send this answer" onClick={event => { if (!counts(event)) event.preventDefault(); }}><Icon name="up" size={16} /></button>}
+      {text.trim() && <button type="submit" {...answerOf('send')} aria-disabled={busy || undefined} aria-label="Send this answer" title="Send this answer" onClick={event => { if (busy || !counts(event)) event.preventDefault(); }}><Icon name="up" size={16} /></button>}
     </form>
   );
 }
@@ -45,7 +45,7 @@ function Answers({ d, acting, counts }: { d: Decision } & Guard) {
   if (d.buttons) return <div className={styles.buttons}>{d.answers.map((a, i) => <Button key={a.label} tone={a.tone ?? (i === 0 ? 'default' : 'outline')} size="sm" busy={d.busy === a.label} disabled={waiting && d.busy !== a.label} {...answerOf(a.label)} onClick={event => { if (counts(event)) answer(a.label); }}>{a.label}</Button>)}</div>;
   return (
     <div className={styles.choices}>
-      {d.answers.map(a => <button key={a.label} type="button" {...answerOf(a.label)} className={styles.choice} disabled={waiting} aria-busy={d.busy === a.label || undefined} onClick={event => { if (counts(event)) answer(a.label); }}><span>{a.label}</span>{d.busy === a.label && <i>Sending</i>}</button>)}
+      {d.answers.map(a => <button key={a.label} type="button" {...answerOf(a.label)} className={styles.choice} disabled={waiting && d.busy !== a.label} aria-disabled={d.busy === a.label || undefined} aria-busy={d.busy === a.label || undefined} onClick={event => { if (!waiting && counts(event)) answer(a.label); }}><span>{a.label}</span>{d.busy === a.label && <i>Sending</i>}</button>)}
       {d.ownWords && <OwnWords words={d.ownWords} busy={waiting} acting={acting} counts={counts} />}
     </div>
   );

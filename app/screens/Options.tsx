@@ -51,7 +51,7 @@ function Control({ option, busy, note, save }: { option: OptionRow; busy: boolea
   const [sure, setSure] = useState(false), choices = choicesOf(option);
   if (choices) return <Select label={option.label} value={startingValue(option)} options={choices} onChange={value => void save(value)} />;
   switch (option.kind) {
-    case 'switch': return <Switch label={option.label} checked={(option.value ?? option.fallback) === true} disabled={busy} onChange={on => void save(on)} />;
+    case 'switch': return <Switch label={option.label} checked={(option.value ?? option.fallback) === true} busy={busy} onChange={on => void save(on)} />;
     case 'secret': return <Secret option={option} busy={busy} save={save} />;
     case 'made': return <Button size="small" busy={busy} onClick={() => { if (option.saved && !sure) return setSure(true); setSure(false); void save(true); }}>{sure ? 'The old one stops. Make it?' : option.saved ? 'Make a new one' : 'Make one'}</Button>;
     default: return <Typed key={startingValue(option)} option={option} busy={busy} bad={note?.bad} save={save} />;

@@ -25,6 +25,10 @@ export function ignoreRepeat<E extends { repeat: boolean, preventDefault: () => 
   }
 }
 
+export function unlessBusy<E extends { preventDefault: () => void }>(busy: boolean, handle: ((event: E) => void) | undefined): ((event: E) => void) | undefined {
+  return busy ? event => event.preventDefault() : handle
+}
+
 export function capAttachments<T>(have: readonly T[], incoming: readonly T[]): { files: T[], dropped: number, notice: string | undefined } {
   const room = Math.max(0, MAX_ATTACHMENTS - have.length)
   const taken = incoming.slice(0, room)
