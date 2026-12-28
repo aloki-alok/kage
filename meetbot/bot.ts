@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { sendNotes } from './notes.ts'
 import { chromium, type Page } from 'playwright-core'
 import { bridge, type Pipeline } from './voice-agent.ts'
 
@@ -150,8 +151,8 @@ export function hub(s: Pick<Settings, 'hub' | 'token'>) {
     ended: async (call: string, link: string, segments: Seg[]) => {
       await fetch(`${s.hub}/meetbot/ended`, { method: 'POST', headers: auth, body: JSON.stringify({ call }) }).catch(() => {})
       if (!segments.length) return
-      const r = await fetch(`${s.hub}/meeting`, { method: 'POST', headers: auth, body: JSON.stringify({ title: `Meet ${call}`, link, segments }) })
-      if (!r.ok) throw new Error(`hub said ${r.status} to the transcript`)
+      const body = JSON.stringify({ title: `Meet ${call}`, link, segments })
+      await sendNotes(async () => (await fetch(`${s.hub}/meeting`, { method: 'POST', headers: auth, body })).status, sleep)
     },
   }
 }
@@ -210,7 +211,7 @@ async function runCall(s: Settings, h: ReturnType<typeof hub>, link: string, cal
     const p = pipeline()
     all = await attend(page, link, { voice: p && ((pg, ended) => bridge(pg, p, log, ended)), name: s.name, consent: s.consent, said: call.said, speak: s.speak ? speaker(s.speak) : undefined, heard: segs => h.lines(call.call, segs) })
   } catch (e) { log('call failed:', String(e)) } finally { await ctx.close().catch(() => {}) }
-  await h.ended(call.call, link, all).catch(e => log('notes not sent:', String(e)))
+  void h.ended(call.call, link, all).catch(e => log('notes not sent:', String(e)))
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) void main()

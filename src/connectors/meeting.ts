@@ -72,6 +72,7 @@ export function connectMeeting(o: Options) {
 
 function transcripts(o: Options, now: () => number) {
   const cap = hourCap(o.perHour)
+  const told = new Set<string>()
   let chain: Promise<unknown> = Promise.resolve()
 
   async function handle(body: string, source: string): Promise<'done' | 'bad' | 'retry'> {
@@ -85,7 +86,12 @@ function transcripts(o: Options, now: () => number) {
       return 'retry'
     }
     const thread = await o.post(`*Meeting:* ${slackPlain(m.title)}${m.link ? ` <${m.link}|open>` : ''}`)
-    if (!thread) { o.notify(ownerLines.meetingNoThread(m.title)); return 'retry' }
+    if (!thread) {
+      if (!told.has(source)) o.notify(ownerLines.meetingNoThread(m.title))
+      told.add(source)
+      return 'retry'
+    }
+    told.delete(source)
     const place = `Meeting ${m.title}`
     const task = taskAsOther({
       content: meetingTask(m),

@@ -292,9 +292,9 @@ test('an owed alarm says the problem cleared only when a check that worked no lo
 test('many large alarms that wait are cut short, and the wake says how many came', async () => {
   const t = setup()
   await baseline(t)
-  t.busy.add(`${KEY}#side-job-p1`)
+  t.hold.on = true
   for (let n = 2; n < 16; n++) { writeFileSync(t.data, `${n} ${'x'.repeat(20_000)}\n`); await tick(t, n) }
-  t.busy.clear()
+  t.hold.on = false
   writeFileSync(t.data, 'one\n')
   await tick(t, 16)
   assert.equal(t.sent.length, 1)

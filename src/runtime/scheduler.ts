@@ -203,8 +203,7 @@ function fireOne(k: Clock, s: Schedule, now: number, l: Late | undefined, stagge
 
 function tellOwed(k: Clock, active: Schedule[], firing: Set<string>, now: number) {
   if (k.o.held?.(now) || !tripwireCfg(k.o.tripwires?.() ?? {}).on) return
-  const owing = k.probes.owing()
-  for (const s of active) if (owing.has(s.id) && !firing.has(s.id) && k.o.ready(laneOf(s)) === 'ready') k.probes.start(s, now)
+  for (const s of active) if (!firing.has(s.id) && k.o.ready(laneOf(s)) === 'ready') k.probes.retell(s, now)
 }
 
 function mayFireOnce({ o, store }: Clock, s: Schedule): boolean {
