@@ -13,7 +13,7 @@ export function Body({ health, trouble, checking, onRetry }: { health: Health | 
     case 'hub-down':
     case 'closed':
       return health.kind === 'hub-down'
-        ? <DownState title="Kage isn't running" line="Your chats are saved. Press Start Kage to carry on." chip={<StartKage onStarted={onRetry} />} checking={checking} onRetry={onRetry} />
+        ? <DownState title="Kage is not running" line="Your chats are saved. Press Start Kage to carry on." chip={<StartKage onStarted={onRetry} />} checking={checking} onRetry={onRetry} />
         : <DownState title="Kage stopped" line={REOPEN} checking={checking} onRetry={onRetry} />;
     case 'failed':
       return <div className={styles.banner}><Banner onRetry={onRetry} retrying={checking}>{wentWrong(health.status)}</Banner></div>;

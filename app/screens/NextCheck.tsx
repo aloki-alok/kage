@@ -1,5 +1,6 @@
 import { useId } from 'react';
 import { Icon } from '../design/Icon.tsx';
+import { clockTime } from '../hub-client/age-label.ts';
 import styles from './Details.module.css';
 
 export function NextCheck({ at, title, open }: { at: number; title?: string; open?: () => void }) {
@@ -12,7 +13,7 @@ export function NextCheck({ at, title, open }: { at: number; title?: string; ope
   const tomorrow = new Date(today);
   tomorrow.setDate(today.getDate() + 1);
   const day = date.toDateString() === today.toDateString() ? 'Today' : date.toDateString() === tomorrow.toDateString() ? 'Tomorrow' : date.toLocaleDateString([], { month: 'short', day: 'numeric' });
-  const time = date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const time = clockTime(date);
   const content = <>
     <svg viewBox="0 0 290 112" className={styles.horizon} aria-hidden="true">
       <defs><radialGradient id={id}><stop stopColor="#ffcb77" stopOpacity=".62"/><stop offset="1" stopColor="#ffcd85" stopOpacity="0"/></radialGradient></defs>

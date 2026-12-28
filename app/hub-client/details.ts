@@ -1,7 +1,15 @@
 import { isObject, num, PLUMBING, str, UNREADABLE, whyRefused } from './chat.ts';
 import { getJson } from './fetch.ts';
 import { emojify } from '../text/emoji.ts';
-import type { ChatEntry } from '../../src/core/app-contract.ts';
+import { cadence, type ChatEntry } from '../../src/core/app-contract.ts';
+import type { KageletBrief } from './sidebar.ts';
+
+export function kageletLines(k: Pick<KageletBrief, 'state' | 'error' | 'cron' | 'after'>): { state: string; schedule?: string } {
+  const schedule = k.after ? `Runs after ${k.after}` : k.cron ? `Runs ${cadence(k.cron)}` : undefined;
+  const stopped = k.state === 'broken' ? `Broken: ${k.error ?? 'Kage cannot read its file'}` : k.state === 'paused' ? 'Paused' : undefined;
+  if (!stopped) return { state: schedule ?? 'Runs on schedule' };
+  return { state: stopped, ...(schedule && { schedule }) };
+}
 
 export type Link = { href: string; label: string };
 export type ChatOutcome = { replies: number; files: string[]; links: Link[]; moreLinks: number; scheduled: number; failed: number; steps: number };
