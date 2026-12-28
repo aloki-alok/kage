@@ -10,6 +10,7 @@ import { openTurns } from '../../runtime/open-turns.ts'
 import { limitPause } from '../../runtime/limit-pause.ts'
 import { lostMessages, lostRuns } from '../../runtime/lost-runs.ts'
 import { asCounted, listed, postedSince } from '../../core/rerun.ts'
+import { scheduler } from '../../runtime/scheduler.ts'
 import { turnEnds } from '../turn-ends.ts'
 import { hubInbox, recover, sessionHandoff } from '../handoff.ts'
 
@@ -57,12 +58,12 @@ function life(path: string, o: { delivery?: Delivery; dies?: 'before-send' | 'af
     limits.handled(`slack:C0TEST1:${ts}`)
   }
   const retries = lostRuns({ store, scheduled: () => true, redeliver: (key, t) => handoff.toSession(key, t), gone: t => { told.push(`gone ${t.job ?? t.origin.ts}`) }, log: () => {} })
-  const boot = async (during?: () => void) => {
+  const boot = async (during?: () => void, now = NOW + 1000) => {
     limits.restore()
     await new Promise(r => setTimeout(r, 2))
     const started = Date.now()
     during?.()
-    recover({ started, store, turns, limits, retries, ends, lost, replayOf, send: handoff.toSession, known: () => o.known ?? true, now: NOW + 1000, note: (_, t, since) => listed(postedSince('', t, since)) })
+    recover({ started, store, turns, limits, retries, ends, lost, replayOf, send: handoff.toSession, known: () => o.known ?? true, now, note: (_, t, since) => listed(postedSince('', t, since)) })
     await flush()
   }
   return { store, turns, limits, ends, handoff, retries, lost, lostTimers, sent, told, hear, boot }
@@ -436,4 +437,53 @@ test('a message that arrives while Kage starts runs once, and the one left from 
   })
   assert.deepEqual(texts(second.sent).sort(), ['Task from Sam: 6.000', 'Task from Sam: 7.000', 'from the app'])
   assert.ok(second.store.raw('slack:C0TEST1:8.000'))
+})
+
+const MINUTE = 60_000
+type Life = ReturnType<typeof life>
+function everyMinute(l: Life) {
+  l.store.seen(KEY, { connector: 'slack', chat: 'C0TEST1', thread: '5.000', kind: 'channel' }, '#ops', 0)
+  l.store.addSchedule({ id: 'j1', key: KEY, cron: '* * * * *', prompt: 'check', recurring: true, fromOwner: false, created: 1, lastFired: Date.now() - 10 * MINUTE })
+}
+const tick = (l: Life) => scheduler({
+  store: l.store, deliver: l.handoff.toSession, failed: () => {}, ready: () => 'ready', trusted: () => false,
+  job: { end: () => {}, freshEvery: () => 20, carryCount: () => 0, carryChars: () => 0, laneDefault: () => false, posted: () => '', project: tmpdir() },
+}).tick(Date.now())
+
+test('a repeating job cut off by a restart and due again while Kage starts runs once, whichever comes first', async () => {
+  for (const reached of ['claude', undefined] as const) {
+    for (const dueFirst of [false, true]) {
+      const path = disk(), first = life(path)
+      everyMinute(first)
+      first.handoff.toSession(KEY, job())
+      if (reached) first.turns.reached([{ ...first.sent[0]!, reached }])
+      const second = life(path)
+      await second.boot(dueFirst ? () => tick(second) : undefined, Date.now())
+      if (!dueFirst) tick(second)
+      assert.equal(second.sent.length, 1, `reached ${reached}, due first ${dueFirst}`)
+      assert.equal(second.turns.left().length, 1)
+    }
+  }
+})
+
+test('a repeating job whose cut run cannot be run again still runs when it is due', async () => {
+  const path = disk(), first = life(path)
+  everyMinute(first)
+  first.handoff.toSession(KEY, job({ reached: 'claude', resumed: true }))
+  const second = life(path)
+  await second.boot()
+  assert.deepEqual(second.sent, [])
+  tick(second)
+  assert.equal(second.sent.length, 1)
+})
+
+test('a repeating job whose rerun could not be delivered is still due', async () => {
+  const path = disk(), first = life(path)
+  everyMinute(first)
+  first.handoff.toSession(KEY, job())
+  first.turns.reached([{ ...first.sent[0]!, reached: 'claude' }])
+  const due = first.store.schedules()[0]!.lastFired
+  const second = life(path, { delivery: 'failed' })
+  await second.boot(undefined, Date.now())
+  assert.equal(second.store.schedules()[0]!.lastFired, due)
 })
