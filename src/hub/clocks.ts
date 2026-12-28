@@ -119,7 +119,7 @@ function appClocks({ DIR, CODE, OWNER_KEY, owner }: Parts): Job[] {
 }
 
 export function hubClocks(parts: Parts): Job[] {
-  const { HUB, config, store, ledgers, deferred, owner, appKeep, google, kag, needs, d, sdk, progress } = parts
+  const { HUB, store, ledgers, deferred, owner, appKeep, google, kag, needs, d, sdk, progress } = parts
   const { seeQuiet, limits, retries, schedules, jobs, clock, whereOf, failed, digests, dreaming, doctor } = parts
   return [
     { name: 'doctor', every: 3_600_000, run: doctor },
