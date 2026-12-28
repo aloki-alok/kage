@@ -23,9 +23,10 @@ test('slow files start first, and different shards take them', () => {
   assert.equal(pick(files, '2/2')[0], SLOW_FIRST[1])
 })
 
-test('every file named slow exists', () => {
+test('every file named slow exists and is named once', () => {
   assert.ok(SLOW_FIRST.length > 0)
   assert.deepEqual(SLOW_FIRST.filter(f => !existsSync(`${ROOT}${f}`)), [])
+  assert.equal(new Set(SLOW_FIRST).size, SLOW_FIRST.length)
 })
 
 test('a shard that does not exist stops the run instead of passing with nothing', () => {
@@ -41,8 +42,10 @@ test('ci runs one shard for each entry of its matrix', () => {
   assert.deepEqual(shards, shards.map((_, i) => i + 1))
   assert.match(job('shard'), /- run: npm test -- --shard=\$\{\{ matrix\.shard \}\}\/\$\{\{ strategy\.job-total \}\}\n/)
   assert.match(job('shard'), /fail-fast: false/)
-  assert.match(job('shard'), /- run: npm run typecheck\n/)
-  assert.match(job('shard'), /- run: npm run eval\n/)
+  assert.match(job('shard'), /- run: npm run typecheck\n        if: matrix\.shard == 1\n/)
+  assert.match(job('shard'), /- run: npm run eval\n        if: matrix\.shard == 1\n/)
+  assert.doesNotMatch(job('shard'), /--shard=.*\n        if:/, 'every shard runs its tests')
+  assert.doesNotMatch(job('shard'), /continue-on-error/, 'a failed step fails its shard')
 })
 
 test('the required check named test passes only when every shard passed', () => {
