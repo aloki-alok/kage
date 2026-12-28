@@ -39,7 +39,7 @@ type State = { store: Store; items: Item[]; told: Set<number>; pick: (n: number)
 function endsFor({ told }: State) {
   const tell = (t: Task) => { told.add(idOf(t)) }
   const named = (text: string) => { for (const m of text.matchAll(/#T(\d+)#|job j(\d+)/g)) told.add(Number(m[1] ?? m[2])) }
-  const ends = turnEnds({ over: () => {}, where: t => t.meta.place, note: tell, say: tell, tellOwner: named, mayStop: () => false, handed: () => {}, jobRan: (job, ok) => { if (!ok) told.add(Number(job.slice(1))) }, wake: () => {}, posted: () => '', marks: { seen: () => {}, cut: () => {}, stopped: () => {} } })
+  const ends = turnEnds({ hide: (s: string) => s, over: () => {}, where: t => t.meta.place, note: tell, say: tell, tellOwner: named, mayStop: () => false, handed: () => {}, jobRan: (job, ok) => { if (!ok) told.add(Number(job.slice(1))) }, wake: () => {}, posted: () => '', marks: { seen: () => {}, cut: () => {}, stopped: () => {} } })
   return { ends, tell }
 }
 

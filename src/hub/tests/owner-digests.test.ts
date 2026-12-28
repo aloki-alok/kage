@@ -28,7 +28,7 @@ function setup(sent: boolean) {
 describe('the daily note carries the roundup', () => {
   const note = async (o: { on?: boolean; sent?: boolean } = {}) => {
     const dir = mkdtempSync(`${tmpdir()}/digests-`), notes: string[] = [], saved = new Map<string, unknown>(), mode = { on: true }
-    const calm = calmNotices({ saved: { load: k => saved.get(k), save: (k, v) => void saved.set(k, v) }, on: () => mode.on, now: () => now, logged: () => {} })
+    const calm = calmNotices({ hide: (s: string) => s, saved: { load: k => saved.get(k), save: (k, v) => void saved.set(k, v) }, on: () => mode.on, now: () => now, logged: () => {} })
     calm.keep('job a', 'Two releases went out.\nfull text')
     mode.on = o.on ?? true
     await ownerDigests({ calm, dir, ledgers: openLedgers(dir, () => '2026-11-06T00:00:00Z'), store: fakeStore(), placeOf: k => k, costTracked: false, expireHours: () => 72, pauseJob: () => true, notify: async t => { notes.push(t); return o.sent ?? true } }).dailyNote(now)

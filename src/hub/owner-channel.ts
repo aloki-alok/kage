@@ -37,13 +37,14 @@ type Parts = Noting & {
   calm: Calm
 }
 
-export function appNotices({ config, store, notes, ledgers }: Noting) {
+export function appNotices({ config, store, notes, ledgers, hide }: Noting & { hide: (s: string) => string }) {
   const keepNote = (text: string) => {
     const kept = notes.add(text, Date.now())
     if (kept) ledgers.event(postEvent(`notice:${noticeOf(text)}`, 'owner', 'app'))
     return kept
   }
   const calm = calmNotices({
+    hide,
     saved: store,
     on: () => config.owner?.notices !== 'all',
     now: Date.now,

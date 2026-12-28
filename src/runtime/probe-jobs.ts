@@ -88,6 +88,7 @@ type Options = {
   wake: (s: Schedule, text: string, now: number) => 'sent' | 'busy' | 'blocked' | 'failed'
   offline?: () => boolean
   stateDir?: string
+  hide: (s: string) => string
 }
 type Cfg = ReturnType<typeof tripwireCfg>
 type Decision = ReturnType<typeof decide>
@@ -169,7 +170,7 @@ async function check(o: Options, s: Schedule, probe: Probe, now: number) {
   if (d.ping) d.state.pending = { text: d.ping, f: run.refused ? { job: s.id, path: /^changed or missing: (\S+?)(,|$)/.exec(run.refused)?.[1] ?? '-' } : { job: s.id, fails: d.state.fails }, tries: 0 }
   o.store.setJobState(s.id, d.state)
   if (d.state.pending) await flush(o, s, t.failPing)
-  if (blind.tell && await o.owner(ownerLines.watchBlind(s.prompt, blind.tell)) === false) {
+  if (blind.tell && await o.owner(ownerLines.watchBlind(o.hide(s.prompt), blind.tell)) === false) {
     const { blindTold: _untold, ...rest } = o.store.jobState(s.id)
     o.store.setJobState(s.id, rest)
   }

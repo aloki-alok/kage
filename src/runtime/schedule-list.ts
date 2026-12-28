@@ -1,10 +1,10 @@
 import { checkIssue, scheduleRows } from '../core/board.ts'
 import { jobStatesIn, pausedJobsIn, schedulesIn } from './store.ts'
 
-export function scheduleRowsIn(path: string, placeOf: (key: string) => string, now: number, runningKeys?: ReadonlySet<string>) {
+export function scheduleRowsIn(path: string, placeOf: (key: string) => string, now: number, runningKeys?: ReadonlySet<string>, hide?: (s: string) => string) {
   const states = jobStatesIn(path)
   const missing = new Map([...states].map(([id, state]) => [id, state.missing ?? []] as const))
-  const rows = scheduleRows(schedulesIn(path), pausedJobsIn(path), missing, placeOf, now, runningKeys)
+  const rows = scheduleRows(schedulesIn(path), pausedJobsIn(path), missing, placeOf, now, runningKeys, hide)
   const day = (at?: number) => at ? new Date(at).toISOString() : null
   const counted = rows.map(row => {
     const runs = states.get(row.id)?.runs

@@ -31,7 +31,7 @@ function setup(result: Delivery = 'sent', catchUp?: { hours: number; staggerSeco
   const clock = { t: 0 }
   const hold = { on: false }, link = { offline: false }
   const timers: { at: number; fn: (now: number) => void }[] = []
-  const s = scheduler({
+  const s = scheduler({ hide: (s: string) => s,
     job: { end: k => ended.push(k), freshEvery: () => fresh.every, carryCount: () => fresh.carry, carryChars: () => fresh.chars, laneDefault: () => fresh.lanes, posted: () => fresh.posted, project, ...(catchUp && { catchUp: () => catchUp }) },
     activeKagelet: name => name === 'queue',
     store, failed: t => failed.push(t), ran: j => ran.push(j.id),
@@ -925,7 +925,7 @@ function channelReadSetup(tripwires: Record<string, unknown> = {}) {
   store.seen('C1:5.5', { connector: 'slack', chat: 'C1', thread: '5.5', kind: 'channel' }, '#ops', 0)
   const sent: [string, Task][] = [], events: { kind: string; who: string; detail: string }[] = [], owner = new Set<string>()
   const clock = { t: 0 }, hold = { on: false }, down = { on: false }, pings: string[] = [], timers: { at: number; fn: (now: number) => void }[] = []
-  const s = scheduler({
+  const s = scheduler({ hide: (s: string) => s,
     held: () => hold.on,
     jobStateDir: join(dir, 'job-state'),
     job: { end: () => {}, freshEvery: () => 20, carryCount: () => 5, carryChars: () => 500, laneDefault: () => true, posted: () => '', project: dir },

@@ -11,8 +11,8 @@ const field = ([k, v]: [string, unknown]) =>
   typeof v === 'string' ? `${k}: ${v.replaceAll('\n', '\n  ')}` : `${k}: ${JSON.stringify(v)}`
 const plain = (v: unknown): v is Input => !!v && typeof v === 'object' && !Array.isArray(v)
 
-const text = (v: unknown) => typeof v === 'string' ? v.trim() : ''
-export function cardTitle(tool: string, input: Input): string {
+export function cardTitle(tool: string, input: Input, hide: (s: string) => string = s => s): string {
+  const text = (v: unknown) => typeof v === 'string' ? hide(v).trim() : ''
   const description = text(input.description)
   if (description) return description.split('\n')[0]!.trim()
   if (tool === 'Bash') return text(input.command).split('\n')[0]!.trim()

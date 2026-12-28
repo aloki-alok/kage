@@ -21,6 +21,7 @@ import type { hubKagelets } from './kagelets.ts'
 import type { turnEnds } from './turn-ends.ts'
 
 type Parts = {
+  hide: (s: string) => string
   NAME: string
   store: Store
   runs: ReturnType<typeof runEvents>
@@ -62,7 +63,7 @@ function stopping(o: Parts, starters: Map<string, string>) {
     const laneEnding = lanes.some(l => 'ok' in l.r && l.r.ending)
     const main = 'ok' in r ? { ...r, ...(laneEnding && { ending: true as const }), dropped: let_go }
       : lanes.length || held.length ? { ok: true as const, ...(laneEnding && { ending: true as const }), dropped: let_go } : r
-    return stopLine(main, o.schedules().list(key).map(s => s.prompt.slice(0, 60)), lanes.length)
+    return stopLine(main, o.schedules().list(key).map(s => o.hide(s.prompt).slice(0, 60)), lanes.length)
   }
   const stops = (by: string, key: string) => whatStops(by, o.ownerId(), starters, key, () => !!o.sdk()?.endsOnly(key, by))
   const stop = (c: Conversation, cut: boolean, by: string) => {
@@ -77,7 +78,7 @@ function delivering(o: Parts, starters: Map<string, string>) {
     const key = sessionKey(c, { lane })
     if (by && !o.d().idOf(key) && !starters.has(key)) starters.set(key, by)
     o.store.seen(key, c, place, Date.now())
-    if (!o.store.topic(key)) { const existing = o.d().idOf(key); const topic = (existing ? o.topics(existing) : undefined) ?? topicOf(task.content); if (topic) o.store.setTopic(key, topic) }
+    if (!o.store.topic(key)) { const existing = o.d().idOf(key); const topic = (existing ? o.topics(existing) : undefined) ?? topicOf(o.hide(task.content)); if (topic) o.store.setTopic(key, topic) }
     const was = o.d().idOf(key)
     const r = o.toSession(key, saysLate(task, Date.now(), o.stalls.asleep))
     log(`task for ${place} (${logKey(key)}): ${task.fromOwner ? 'from the owner' : 'not from the owner'}${task.scheduled ? ', scheduled' : ''}, ${was && was === o.d().idOf(key) ? 'resumes its session' : 'new session'}`)

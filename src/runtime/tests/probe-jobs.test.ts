@@ -12,7 +12,7 @@ const T0 = new Date('2026-11-03T10:00:30').getTime()
 const minute = (n: number) => T0 + n * 60_000 + 5_000
 const KEY = 'C1:5.5'
 
-function setup(o: { repairs?: boolean; tripwires?: Record<string, unknown>; store?: ReturnType<typeof openStore> } = {}) {
+function setup(o: { repairs?: boolean; tripwires?: Record<string, unknown>; store?: ReturnType<typeof openStore>; hide?: (s: string) => string } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'kage-probe-'))
   const store = o.store ?? openStore(':memory:')
   store.seen(KEY, { connector: 'slack', chat: 'C1', thread: '5.5', kind: 'channel' }, '#ops', 0)
@@ -32,7 +32,7 @@ function setup(o: { repairs?: boolean; tripwires?: Record<string, unknown>; stor
     },
     ready: key => blocked.has(key) ? 'blocked' : busy.has(key) ? 'busy' : 'ready',
     trusted: () => true, offline: () => state.offline, held: () => hold.on,
-    tripwires: () => conf, event: e => events.push(e), ping: async (s, text) => { state.duringPing?.(); if (!state.pingOk) return false; pings.push(`${s.id}: ${text}`); return true }, owner: text => state.ownerOk && !!dms.push(text), repairs: () => o.repairs === true,
+    tripwires: () => conf, event: e => events.push(e), ping: async (s, text) => { state.duringPing?.(); if (!state.pingOk) return false; pings.push(`${s.id}: ${text}`); return true }, owner: text => state.ownerOk && !!dms.push(text), repairs: () => o.repairs === true, hide: o.hide ?? (s => s),
   })
   const data = join(dir, 'data.txt'), script = join(dir, 'probe.sh')
   writeFileSync(data, 'one\n'); writeFileSync(script, `cat ${data}\n`)
@@ -629,7 +629,7 @@ test('replacing a command retires its failures even when its old alert is still 
 })
 
 describe('a watch whose probe keeps failing repairs itself before it tells the owner', () => {
-  const broken = async (o: { repairs: boolean }) => { const t = setup(o); await baseline(t); rmSync(t.data); return t }
+  const broken = async (o: { repairs: boolean; hide?: (s: string) => string; prompt?: string }) => { const t = setup(o); assert.equal(add(t, { command: t.command }, o.prompt ? { prompt: o.prompt } : {}), undefined); await tick(t, 1); rmSync(t.data); return t }
   test('the third failure in a row wakes the job once to find the cause, with the error in the task', async () => {
     const t = await broken({ repairs: true })
     for (let n = 2; n <= 8; n++) await tick(t, n)
@@ -643,6 +643,14 @@ describe('a watch whose probe keeps failing repairs itself before it tells the o
     for (const n of [2, 3, 4, 5, 6, 7, 8, 370, 371, 372]) await tick(t, n)
     assert.equal(t.dms.length, 1)
     assert.match(t.dms[0]!, /say what changed/)
+  })
+  test('the message about a blind watch hides a private value before the prompt is cut', async () => {
+    const value = 'one value to keep hidden'
+    const t = await broken({ repairs: true, prompt: `${'word '.repeat(22)}${value}`, hide: s => s.replaceAll(value, '[secret]') })
+    for (const n of [2, 3, 4, 370]) await tick(t, n)
+    assert.equal(t.dms.length, 1)
+    assert.doesNotMatch(t.dms[0]!, /one va/)
+    assert.match(t.dms[0]!, /\[secret\]/)
   })
   test('when the message about a blind watch does not reach the owner, the next look sends it again', async () => {
     const t = await broken({ repairs: true })

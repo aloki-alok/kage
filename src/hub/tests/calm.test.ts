@@ -6,7 +6,7 @@ import { ownerLines, ownerNotice } from '../../core/messages.ts'
 function setup(on = true, saves = true) {
   const kept = new Map<string, unknown>(), logged: string[] = []
   const saved = { load: (k: string) => kept.get(k), save: (k: string, v: unknown) => { if (!saves) throw new Error('disk full'); kept.set(k, v) } }
-  return { logged, calm: calmNotices({ saved, on: () => on, now: () => 1000, logged: (what, reach) => void logged.push(`${reach} ${what}`) }) }
+  return { logged, calm: calmNotices({ hide: (s: string) => s, saved, on: () => on, now: () => 1000, logged: (what, reach) => void logged.push(`${reach} ${what}`) }) }
 }
 
 test('a notice the owner must act on is not quiet', () => {
@@ -56,4 +56,14 @@ test('a full store sends the next news out now and drops nothing', () => {
   for (let i = 0; i < 300; i++) assert.equal(s.calm.keep('job a', `n${i}`), true)
   assert.equal(s.calm.keep('job a', 'one more'), false)
   assert.equal(s.calm.note()!.of[0]!.text, 'n0')
+})
+
+test('a roundup headline has a private value hidden before it is cut', () => {
+  const kept = new Map<string, unknown>(), value = 'one value to keep hidden'
+  const calm = calmNotices({ saved: { load: k => kept.get(k), save: (k, v) => void kept.set(k, v) }, on: () => true, now: () => 1000, logged: () => {}, hide: s => s.replaceAll(value, '[secret]') })
+  calm.keep('job p1', `${'word '.repeat(26)}${value} and more`)
+  const note = calm.note()!
+  assert.doesNotMatch(note.text, /one va/)
+  calm.sent(note)
+  assert.equal(calm.note(), undefined)
 })

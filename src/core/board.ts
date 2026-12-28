@@ -128,7 +128,7 @@ export function checkIssue(state: JobState | undefined, recurring: boolean) {
   if (state?.pending) return { kind: 'notice-pending', message: 'A notice is waiting for delivery.' }
 }
 
-export function scheduleRows(active: Schedule[], pausedJobs: Schedule[], missing: ReadonlyMap<string, string[]>, placeOf: (key: string) => string, now: number, runningKeys?: ReadonlySet<string>) {
+export function scheduleRows(active: Schedule[], pausedJobs: Schedule[], missing: ReadonlyMap<string, string[]>, placeOf: (key: string) => string, now: number, runningKeys?: ReadonlySet<string>, hide: (s: string) => string = s => s) {
   const jobs = [...active.map(job => ({ job, paused: false })), ...pausedJobs.map(job => ({ job, paused: true }))]
   return jobs.map(({ job, paused }) => {
     const next = paused || job.cron === REPLY ? undefined : nextRun(job.cron, new Date(now), 8 * DAY)
@@ -138,7 +138,7 @@ export function scheduleRows(active: Schedule[], pausedJobs: Schedule[], missing
     return {
       id: job.id, paused, place: placeOf(job.key), key: job.key, fromOwner: job.fromOwner, recurring: job.recurring,
       when, next: next?.toISOString() ?? null, model: job.model ?? null, trigger: job.trigger ? triggerLine(job.trigger) : null,
-      blocked: missing.get(job.id) ?? [], prompt: promptPreview(job.prompt), ...(runningKeys?.has(jobLane(job.key, job.id)) && { running: true as const }),
+      blocked: missing.get(job.id) ?? [], prompt: promptPreview(hide(job.prompt)), ...(runningKeys?.has(jobLane(job.key, job.id)) && { running: true as const }),
     }
   })
 }

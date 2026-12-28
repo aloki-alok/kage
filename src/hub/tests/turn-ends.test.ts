@@ -9,7 +9,7 @@ const task = (ts: string, o: Partial<Task> = {}, channel = 'C0TEST1'): Task => (
   meta: { channel, thread_ts: '5.000', place: '#ops', permalink: '' }, origin: { channel, ts }, ...o,
 })
 
-function hub(posted = '', stoppers: string[] = []) {
+function hub(posted = '', stoppers: string[] = [], hide?: (s: string) => string) {
   const marks: string[] = [], said: string[] = [], told: string[] = []
   const mark = (name: string) => (t: Task) => { marks.push(`${name} ${t.origin.ts}`) }
   const ran: string[] = []
@@ -22,7 +22,7 @@ function hub(posted = '', stoppers: string[] = []) {
     handed: () => {}, jobRan: (id, ok) => ran.push(`${id} ${ok}`),
     wake: (key, t) => { woken.push([key, t]) },
     marks: { seen: mark('seen'), cut: mark('cut'), stopped: mark('stopped') }, posted: () => posted,
-    say: (t, text) => said.push(`${t.meta.thread_ts} ${text}`), tellOwner: text => told.push(text),
+    say: (t, text) => said.push(`${t.meta.thread_ts} ${text}`), tellOwner: text => told.push(text), hide: hide ?? (s => s),
   })
   return { ends, marks, said, told, ran, woken, noted, over, well }
 }
@@ -333,4 +333,11 @@ test('a failed turn that had already run tools asks to check what ran, not to se
     assert.match(line, /did not finish this: .*Ask me to check what already ran\./)
     assert.doesNotMatch(line, /send it again/i)
   }
+})
+
+test('what a silent run wrote has a private value hidden before it is cut', () => {
+  const value = 'one value to keep hidden', h = hub('', [], s => s.replaceAll(value, '[secret]')), tasks = [task('6.000', {}, 'whatsapp')]
+  h.ends.ended(tasks, undefined, { tasks, wrote: `${'x'.repeat(1490)} ${value}` })
+  assert.equal(h.told.length, 1)
+  assert.doesNotMatch(h.told[0]!, /one va/)
 })

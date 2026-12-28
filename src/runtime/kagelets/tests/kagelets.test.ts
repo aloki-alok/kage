@@ -127,7 +127,7 @@ test('no more than the cap run: past it, a kagelet is logged and gets no schedul
   assert.match(logs.join('\n'), /c does not run: .*2 kagelets/)
 })
 
-function manager(max = 10, envCommand?: string, openHome?: (owners: string[], name: string) => Promise<string>, ownersMax?: number, routes?: Record<string, string>) {
+function manager(max = 10, envCommand?: string, openHome?: (owners: string[], name: string) => Promise<string>, ownersMax?: number, routes?: Record<string, string>, hide?: (s: string) => string) {
   const dir = mkdtempSync(`${tmpdir()}/spec-`)
   const ran: string[] = [], synced: number[] = [], logs: string[] = [], grants: string[][] = []
   const reports: string[] = []
@@ -135,7 +135,7 @@ function manager(max = 10, envCommand?: string, openHome?: (owners: string[], na
   const measured: Record<string, string> = {}
   const m = kageletManager({
     dir, max, ledgers: { events: () => [], text: (n: string) => n === 'reports' ? reports.join('') : '', add: (n, cells) => { if (n === 'grants') grants.push(cells) } },
-    sync: now => { synced.push(now) },
+    sync: now => { synced.push(now) }, hide: hide ?? (s => s),
     runNow: id => { ran.push(id); return undefined },
     store, envCommand, log: l => logs.push(l), ...(openHome && { openHome }), ...(ownersMax !== undefined && { ownersMax }), ...(routes && { routes: () => routes }),
     measures: { approved: n => measured[n], approve: (n, c) => c.includes('changed-under-pin') ? 'the file changed' : void (measured[n] = c), forget: n => { delete measured[n] } },
@@ -144,6 +144,13 @@ function manager(max = 10, envCommand?: string, openHome?: (owners: string[], na
 }
 const job = { thread: LINK, schedule: '0 9 * * *', tools: ['WebSearch'], job: 'Check the status page.', why: 'a daily check the owner asked for twice' }
 
+test('the grant card shows the job with a private value hidden before the line is cut', async () => {
+  const value = 'one value to keep hidden', cards: string[] = []
+  const t = manager(10, undefined, undefined, undefined, undefined, s => s.replaceAll(value, '[secret]'))
+  await t.m.manage({ action: 'save', name: 'status', ...job, job: `${'word '.repeat(58)}${value}`, people: ['U0AAA1'] }, 5000, async c => { cards.push(c.job); return false })
+  assert.equal(cards.length, 1)
+  assert.doesNotMatch(cards[0]!, /one va/)
+})
 test('a new person on a people line takes the owner\'s card; one already there, or none added, takes none', async () => {
   const cards: { people?: string }[] = []
   const yes = manager()
@@ -440,7 +447,7 @@ test('an install from before tiers: its db_read standing approval goes once, and
   t.store.save('standing-approvals', { tool: 'db_read', command: 'hash-a', at: 1 })
   t.store.save('db-read-commands', { calls: '~/bin/read-sql --ro' })
   put(`${t.dir}`, 'calls', `---\nthread: ${LINK}\nschedule: 0 9 * * *\ntools: WebSearch, db_read\nby: kage\nwhy: w\ngranted: db_read by standing approval, 2026-01-02T00:00:00.000Z\n---\nCount.\n`)
-  kageletManager({ dir: t.dir, max: 10, ledgers: { text: () => '', add: () => {}, events: () => [] }, sync: () => {}, runNow: () => undefined, store: t.store, log: () => {} })
+  kageletManager({ hide: (s: string) => s, dir: t.dir, max: 10, ledgers: { text: () => '', add: () => {}, events: () => [] }, sync: () => {}, runNow: () => undefined, store: t.store, log: () => {} })
   assert.equal(t.store.load('standing-approvals'), undefined)
   assert.match(t.m.list(1), /calls\s+runs/)
   await t.m.manage({ action: 'save', name: 'mail', ...gmail }, 2, y.ask)

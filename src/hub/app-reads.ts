@@ -58,22 +58,49 @@ type ReadParts = Shelves & {
   placeOf: (key: string) => string
 }
 
+type Hide = (s: string) => string
+type KageletRows = ReturnType<typeof kageletListRows>
+
+const hiddenKagelets = (rows: KageletRows, hide: Hide): KageletRows => rows.map(r => ({
+  ...r,
+  ...r.error && { error: hide(r.error) },
+  ...r.why && { why: hide(r.why) },
+  ...r.takes && { takes: hide(r.takes) },
+  ...r.modelWhy && { modelWhy: hide(r.modelWhy) },
+  ...r.result && { result: { ...r.result, summary: hide(r.result.summary), ...r.result.needs && { needs: hide(r.result.needs) } } },
+}))
+
+function jobList(parts: ReadParts) {
+  const { HUB, OWNER_KEY, secrets, sessionKeys, d, placeOf } = parts
+  const mask = masker({ ownerKey: OWNER_KEY, secrets }, sessionKeys())
+  const now = Date.now()
+  const running = new Set(
+    d
+      .status(now)
+      .live.filter(l => l.state !== 'quiet')
+      .map(l => l.key),
+  )
+  const jobs = scheduleRowsIn(HUB.db, placeOf, now, running, mask).map(j => ({ ...j, place: mask(j.place), model: j.model && mask(j.model), trigger: j.trigger && mask(j.trigger), blocked: j.blocked.map(mask) }))
+  const { kagelets, archivedKagelets } = kageletShelves(parts, now, running)
+  return { jobs, kagelets: hiddenKagelets(kagelets, mask), archivedKagelets: hiddenKagelets(archivedKagelets, mask) }
+}
+
 function threadList({ HUB, OWNER_KEY, secrets, sessionKeys, d, store, threadMeta, topics, previews, faileds }: ReadParts) {
   const mask = masker({ ownerKey: OWNER_KEY, secrets }, sessionKeys())
   return threadRows(
-    savedThreadsIn(HUB.db),
+    savedThreadsIn(HUB.db).map(t => ({ ...t, place: mask(t.place), topic: t.topic && mask(t.topic) })),
     d.status(Date.now()),
     k => {
       const id = d.idOf(k)
-      const topic = id ? topics(id) : undefined
+      const topic = id ? topics(id, Date.now(), mask) : undefined
       if (topic) store.setTopic(k, topic)
       return topic
     },
-    threadMeta.table(),
+    Object.fromEntries(Object.entries(threadMeta.table()).map(([k, m]) => [k, { ...m, ...m.title && { title: mask(m.title) } }])),
     k => {
       const id = d.idOf(k)
       const raw = id ? previews(id) : undefined
-      return raw ? { preview: previewCut(mask(raw.line)), replyAt: raw.replyAt } : undefined
+      return raw ? { preview: previewCut(mask(raw.line).split('\n')[0]!.trim()), replyAt: raw.replyAt } : undefined
     },
     k => {
       const id = d.idOf(k)
@@ -83,7 +110,7 @@ function threadList({ HUB, OWNER_KEY, secrets, sessionKeys, d, store, threadMeta
 }
 
 export function rowHands(parts: ReadParts) {
-  const { HUB, d, ledgers, placeOf, hands } = parts
+  const { ledgers, placeOf, hands } = parts
   const waitingSoon = lately(5_000, text => waitingRows(text, placeOf)),
     handledSoon = lately(5_000, text => handledRows(text, placeOf, Date.now()))
   return {
@@ -91,16 +118,7 @@ export function rowHands(parts: ReadParts) {
     waiting: () => waitingSoon(ledgers.text('waiting')),
     handled: () => handledSoon(ledgers.text('waiting')),
     orders: hands.orders,
-    jobRows: () => {
-      const now = Date.now()
-      const running = new Set(
-        d
-          .status(now)
-          .live.filter(l => l.state !== 'quiet')
-          .map(l => l.key),
-      )
-      return { jobs: scheduleRowsIn(HUB.db, placeOf, now, running), ...kageletShelves(parts, now, running) }
-    },
+    jobRows: () => jobList(parts),
   } satisfies Hands
 }
 

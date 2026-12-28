@@ -72,8 +72,8 @@ async function hub(o: { chainUsd?: number; capUsd?: number; max?: number; memory
   })
   let grants = new Map<string, string[]>()
   const sync = (now: number) => (grants = syncKagelets(readKagelets(kagelets), store, now, () => {}))
-  const schedules = scheduler({ store, deliver: toSession, failed: m => limits.turn('', [m], undefined, clock.now), ready: key => d.ready(key), trusted: () => false, job: { end: () => {}, freshEvery: () => 0, carryCount: () => 0, carryChars: () => 0, laneDefault: () => false, posted: () => '', project: '' }, ran: j => ledgers.add('runs', [j.id, j.key]) })
-  const manager = kageletManager({ dir: kagelets, max: 10, ledgers, sync, runNow: (id, now) => schedules.runNow(id, now), store, log: () => {} })
+  const schedules = scheduler({ hide: (s: string) => s, store, deliver: toSession, failed: m => limits.turn('', [m], undefined, clock.now), ready: key => d.ready(key), trusted: () => false, job: { end: () => {}, freshEvery: () => 0, carryCount: () => 0, carryChars: () => 0, laneDefault: () => false, posted: () => '', project: '' }, ran: j => ledgers.add('runs', [j.id, j.key]) })
+  const manager = kageletManager({ hide: (s: string) => s, dir: kagelets, max: 10, ledgers, sync, runNow: (id, now) => schedules.runNow(id, now), store, log: () => {} })
   const routesOn = () => kageletRoutes({ dir: kagelets, store, ledgers, runs, deliver: toSession, granted: key => grants.has(key),
     idle: key => d.ready(key) === 'ready' && d.startsNow(key, Date.now()), paused: now => limits.paused(now)?.until, capUsd: o.capUsd ?? 2, chainUsd: o.chainUsd, log: () => {}, memory: o.memory, ...(o.done && { done: o.done }) })
   routes = routesOn()

@@ -20,7 +20,7 @@ function setup(wake: Wake, id = 'p1', command?: string, offline = () => false) {
   store.addSchedule(s)
   store.setJobState(id, { fails: 0, fp: 'before' })
   const events: string[] = [], dms: string[] = []
-  const jobs = probeJobs({ store, settings: () => ({ failPing: 1 }), event: e => { events.push(e.detail) }, ping: async () => true, owner: t => { dms.push(t) }, wake, offline, stateDir: join(dir, 'state') })
+  const jobs = probeJobs({ hide: (s: string) => s, store, settings: () => ({ failPing: 1 }), event: e => { events.push(e.detail) }, ping: async () => true, owner: t => { dms.push(t) }, wake, offline, stateDir: join(dir, 'state') })
   const run = async () => { jobs.start(s, 0); await jobs.settled() }
   return { dir, store, events, dms, jobs, run, s }
 }

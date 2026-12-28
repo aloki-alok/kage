@@ -9,7 +9,7 @@ const MOST_KEPT = 300
 type Note = { text: string; shown: Line[]; of: Kept[] }
 export type Calm = ReturnType<typeof calmNotices>
 
-export function calmNotices(o: { saved: Saved; on: () => boolean; now: () => number; logged: (what: string, reach: Reach) => void }) {
+export function calmNotices(o: { saved: Saved; on: () => boolean; now: () => number; logged: (what: string, reach: Reach) => void; hide: (s: string) => string }) {
   const kept = () => (o.saved.load(KEPT) ?? []) as Kept[]
   const idOf = (k: Kept) => JSON.stringify(k)
   function keep(from: string, text: string): boolean {
@@ -27,7 +27,7 @@ export function calmNotices(o: { saved: Saved; on: () => boolean; now: () => num
       return true
     },
     note(also: Kept[] = []): Note | undefined {
-      const of = [...kept(), ...also], note = roundupNote(of)
+      const of = [...kept(), ...also], note = roundupNote(of.map(k => ({ ...k, text: o.hide(k.text) })))
       return note && { ...note, of }
     },
     sent(note: Note) {
