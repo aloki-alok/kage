@@ -18,6 +18,7 @@ The hub: the long-running process that owns Slack, the dispatcher and the store.
 | `waiting-upkeep.ts` | Runs `settle.ts` and `card-marks.ts` in the hub: when they look, and where their edits go. |
 | `updates.ts` | The hub's own code: the version it runs, the restart into newer code or changed settings, the auto-update to origin's stable tag, and the release the owner's hub makes. |
 | `calm.ts` | The gate on what reaches the owner unasked (`owner.notices`): it holds a notice for the daily roundup or only logs it, by the table in `src/core/messages.ts`, keeps what waits, and holds the full text of the last roundup. |
+| `morning-edit.ts` | Has one read-only Claude call read the held news again before the daily note goes out. If it fails, the plain roundup goes out. |
 | `connector-asks.ts` | One waiting request per connector only the owner can fix. It closes by itself when the connector is back. |
 | `progress.ts` | The "On it" line of long work in the owner's DM, edited in place with the time and the current step. |
 | `owner-digests.ts` | What the owner gets on a clock: the daily note (questions waiting a day, grants with no card) and the Monday retro. |

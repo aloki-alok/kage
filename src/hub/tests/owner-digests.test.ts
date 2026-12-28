@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { openLedgers } from '../../runtime/ledger.ts'
 import { openWaiting } from '../../core/ledgers.ts'
 import { calmNotices } from '../calm.ts'
+import { morningEdit } from '../morning-edit.ts'
 import { ownerDigests } from '../owner-digests.ts'
 import { duePromises, promiseRow } from '../../core/promises.ts'
 import type { Store } from '../../runtime/store.ts'
@@ -47,6 +48,47 @@ describe('the daily note carries the roundup', () => {
     assert.match(s.notes.join(), /Two releases went out\.\nfull text/)
     assert.doesNotMatch(s.notes.join(), /more 1/)
     assert.equal(s.calm.note(), undefined)
+  })
+})
+
+describe('the daily note is read again before it goes out', () => {
+  const fine = { lines: [{ kind: 'needs', items: [2], text: 'Orders fail at checkout.' }, { kind: 'settled', items: [1], text: 'The monitor works again.' }] }
+  const note = async (ask: () => Promise<string>, during?: (calm: ReturnType<typeof calmNotices>, ledgers: ReturnType<typeof openLedgers>) => void) => {
+    const dir = mkdtempSync(`${tmpdir()}/digests-`), notes: string[] = [], saved = new Map<string, unknown>(), store = fakeStore()
+    const calm = calmNotices({ hide: s => s, saved: { load: k => saved.get(k), save: (k, v) => void saved.set(k, v) }, on: () => true, now: () => now, logged: () => {} })
+    calm.keep('job a', 'The monitor failed.\nfull monitor story')
+    calm.keep('job b', 'Orders fail at checkout.')
+    const ledgers = openLedgers(dir, () => '2026-11-09T12:00:00Z')
+    ledgers.add('waiting', ['open', 'C1:1.1', 'l1', 'The catalog watch is paused, restart it? Run `kage schedule resume b1`'])
+    const edit = morningEdit({ dir, ledgers, store, zone: () => 'UTC', hide: s => s, ask: async () => { during?.(calm, ledgers); return ask() } })
+    const send = (at: number) => ownerDigests({ calm, edit, dir, ledgers, store, placeOf: k => k, costTracked: false, expireHours: () => 72, pauseJob: () => true, notify: async t => { notes.push(t); return true } }).dailyNote(at)
+    await send(now)
+    return { notes, calm, store, send }
+  }
+  test('trouble comes first, the waiting question keeps its own words, and more still reads what was settled', async () => {
+    const s = await note(async () => JSON.stringify(fine)), n = s.notes[0]!
+    assert.ok(n.indexOf('1. Orders fail at checkout.') < n.indexOf('The catalog watch is paused, restart it?'))
+    assert.doesNotMatch(n, /The monitor failed/)
+    assert.equal(n.split('Orders fail at checkout').length, 2)
+    assert.match(s.calm.more(), /Settled: The monitor works again\./)
+    assert.equal(s.calm.more(2), 'The monitor failed.\nfull monitor story')
+  })
+  test('a question answered during the rewrite is not in the note', async () => {
+    const s = await note(async () => JSON.stringify(fine), (_calm, ledgers) => void ledgers.add('waiting', ['answered', 'C1:1.1', '', '']))
+    assert.doesNotMatch(s.notes[0]!, /catalog watch/)
+    assert.deepEqual(s.store.load('inbox'), [])
+  })
+  test('when the rewrite fails or answers badly, the plain roundup goes out with every item', async () => {
+    for (const ask of [async () => { throw new Error('claude exited 1') }, async () => 'Here is your note!', async () => JSON.stringify({ lines: [{ kind: 'settled', items: [7], text: 'x' }] })]) {
+      const s = await note(ask)
+      assert.equal(s.notes.length, 1)
+      for (const said of [/\*Roundup\*/, /Orders fail at checkout\./, /The monitor failed\./, /kage schedule resume b1/]) assert.match(s.notes[0]!, said)
+    }
+  })
+  test('news that comes in during the rewrite waits for the next note', async () => {
+    const s = await note(async () => JSON.stringify(fine), calm => void calm.keep('job c', 'Late news.'))
+    assert.doesNotMatch(s.notes[0]!, /Late news/)
+    assert.match(s.calm.note()!.text, /Late news/)
   })
 })
 
