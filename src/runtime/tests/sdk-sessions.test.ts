@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { createSdkMcpServer, tool } from '@anthropic-ai/claude-agent-sdk'
+import { createSdkMcpServer, query, tool, type Options } from '@anthropic-ai/claude-agent-sdk'
 import { z } from 'zod'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
@@ -21,20 +21,22 @@ import { kageletRoutes } from '../kagelets/routes.ts'
 import { kageletFile } from '../../core/kagelets/kagelet.ts'
 import { scheduler } from '../scheduler.ts'
 import { parseSessionKey } from '../../core/conversations.ts'
-import type { OwnerLimits } from '../owner-limits.ts'
+import { onlyTheseRules, type OwnerLimits } from '../owner-limits.ts'
 import { ownFactSessions } from '../own-fact-sessions.ts'
 import { sdkSessions, type Lean, type SdkOptions } from '../sdk-sessions.ts'
 import { limitPause } from '../limit-pause.ts'
 import { openStore, type Store } from '../store.ts'
 import { fakeSdk } from './fake-sdk.ts'
 import { deferredApprovals, liveApprovals } from '../deferred-approvals.ts'
+import { ownerClaude } from '../owner-claude.ts'
+import { freePort } from './phone-door-setup.ts'
 
 import type { RunnerEvent } from '../../core/runner-health.ts'
 const tick = (ms = 5) => new Promise(r => setTimeout(r, ms))
 const ID = '11111111-1111-4111-8111-111111111111'
 const signal = () => new AbortController().signal
 
-function setup(o: { handedOnly?: string[]; limits?: () => OwnerLimits; profile?: true; store?: Store; onDisk?: Set<string>; ownFacts?: () => boolean; leanFor?: (ownFacts?: boolean) => Lean | undefined; saved?: Record<string, string>; transcript?: boolean; silent?: boolean; dmFails?: boolean; grants?: Record<string, string[]>; ownFactsOnly?: string[]; allows?: Record<string, string[]>; review?: boolean | { release: boolean; said?: 'run' | 'hold' }; holdDays?: number; onReview?: () => void; manager?: boolean; schedules?: boolean; budgets?: Record<string, number>; models?: Record<string, string>; trusted?: string[]; deferred?: boolean; browser?: boolean; restartMs?: number; sandbox?: boolean | 'teammates'; onResult?: (key: string, total: number, resumed: boolean, tokens?: Tokens) => void; lean?: { model?: string; effort?: string; mcp: Record<string, unknown>; permissions?: Record<string, unknown> }; onMcp?: (q: unknown) => void; onRun?: (e: RunnerEvent) => void; startFails?: string; interruptFails?: true; trustedPeople?: { ids: string[] }; ownerMemory?: string; commandOutput?: number; compactTokens?: number; onTurn?: (tasks: Task[]) => void; onRerun?: SdkOptions['onRerun']; onReached?: SdkOptions['onReached']; silent90?: SdkOptions['silent'] } = {}) {
+function setup(o: { handedOnly?: string[]; limits?: () => OwnerLimits; profile?: true; store?: Store; onDisk?: Set<string>; ownFacts?: () => boolean; leanFor?: (ownFacts?: boolean) => Lean | undefined; saved?: Record<string, string>; transcript?: boolean; silent?: boolean; dmFails?: boolean; grants?: Record<string, string[]>; ownFactsOnly?: string[]; allows?: Record<string, string[]>; review?: boolean | { release: boolean; said?: 'run' | 'hold' }; holdDays?: number; onReview?: () => void; manager?: boolean; schedules?: boolean; budgets?: Record<string, number>; models?: Record<string, string>; trusted?: string[]; deferred?: boolean; browser?: boolean; restartMs?: number; sandbox?: boolean | 'teammates'; onResult?: (key: string, total: number, resumed: boolean, tokens?: Tokens) => void; lean?: { model?: string; effort?: string; mcp: Record<string, unknown>; permissions?: Record<string, unknown> }; onMcp?: (q: unknown) => void; onRun?: (e: RunnerEvent) => void; startFails?: string; interruptFails?: true; trustedPeople?: { ids: string[] }; ownerMemory?: string; commandOutput?: number; compactTokens?: number; onTurn?: (tasks: Task[]) => void; onRerun?: SdkOptions['onRerun']; onReached?: SdkOptions['onReached']; silent90?: SdkOptions['silent']; cwd?: string } = {}) {
   const sdk = fakeSdk(o)
   const answers: string[] = []
   const dropped: string[] = []
@@ -76,7 +78,7 @@ function setup(o: { handedOnly?: string[]; limits?: () => OwnerLimits; profile?:
     hasTranscript: id => o.onDisk?.has(id) ?? o.transcript ?? false,
     ...o.trustedPeople && { trustedNow: (id: string) => o.trustedPeople!.ids.includes(id) },
     toHub: (_key, m, read) => { replies.push([m.text, read.map(t => t.content)]) }, ownerIds: ['UOWNER', 'DBOT'],
-    options: { cwd: '/home', settingSources: ['user', 'project', 'local'] },
+    options: { cwd: o.cwd ?? '/home', settingSources: ['user', 'project', 'local'] },
     ...o.lean && { lean: () => o.lean }, ...o.leanFor && { lean: o.leanFor },
     grantOf: key => o.grants?.[key], ownFactsOnly, handedOnly: key => o.handedOnly?.includes(key) ?? false, ownFactSessions: kept, ownerLimits: o.limits ?? (() => ({ folder: {}, all: {} })),
     allowOf: key => o.allows?.[key] ?? [],
@@ -138,6 +140,43 @@ async function callKage(run: { options: any }, name: string, args: Record<string
 }
 const owners = async (run: { options: any }) => ({ connectors: run.options.settings.disableClaudeAiConnectors !== true, browser: (await kageTools(run)).some(x => x.name.startsWith('browser_')) })
 const said = (run: { said: string[] }) => run.said.map(x => x.match(/(Sam|owner): \w+/)![0])
+
+const Listed = z.object({ state: z.object({ rules: z.array(z.object({ behavior: z.string(), rule: z.string(), notInEffect: z.boolean().optional() })) }) })
+const Held = z.object({ permissions: z.object({ allow: z.array(z.string()).optional(), defaultMode: z.string().optional() }) })
+function ruleFiles(t: { after: (f: () => unknown) => void }) {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'kage-rules-'))), home = join(root, 'home'), work = join(root, 'work'), claude = join(home, '.claude')
+  const before = { HOME: process.env.HOME, CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR }
+  for (const dir of [claude, join(work, '.claude')]) mkdirSync(dir, { recursive: true })
+  const put = (file: string, permissions: object) => writeFileSync(file, JSON.stringify({ permissions }))
+  put(join(claude, 'settings.json'), { defaultMode: 'auto', allow: ['Bash(user-allow:*)'], deny: ['Bash(user-deny:*)'], ask: ['Bash(user-ask:*)'] })
+  put(join(work, '.claude/settings.json'), { allow: ['Bash(project-allow:*)'], deny: ['Bash(project-deny:*)', 'Read(/notes/**)'] })
+  put(join(work, '.claude/settings.local.json'), { allow: ['Bash(local-allow:*)'], deny: ['Bash(local-deny:*)'], ask: ['Bash(local-ask:*)'] })
+  Object.assign(process.env, { HOME: home, CLAUDE_CONFIG_DIR: claude })
+  t.after(() => { for (const [name, value] of Object.entries(before)) if (value === undefined) delete process.env[name]; else process.env[name] = value })
+  const opened = async (key: string, o: { leanSessions: boolean; fromOwner: boolean; trusted?: string | undefined; grants?: Record<string, string[]> }) => {
+    const s = setup({ cwd: work, sandbox: false, leanFor: () => o.leanSessions ? ownerClaude() : undefined, ...o.grants && { grants: o.grants }, ...o.trusted && { trustedPeople: { ids: [o.trusted] } } })
+    s.d.task(key, { ...s.task({ fromOwner: o.fromOwner }), ...o.trusted && { trusted: o.trusted } }, 0)
+    await tick()
+    const { options } = s.sdk.runs[0]!
+    s.s.runner.stop(key)
+    return options as Options
+  }
+  const inEffect = async ({ settingSources, settings, managedSettings }: Options) => {
+    let done = () => {}
+    const held = new Promise<void>(resolve => { done = resolve })
+    const q = query({ prompt: (async function* () { await held })(), options: {
+      cwd: work, settingSources: settingSources!, settings: settings!, ...managedSettings && { managedSettings },
+      env: { PATH: process.env.PATH, HOME: home, CLAUDE_CONFIG_DIR: claude, ANTHROPIC_API_KEY: 'test', ANTHROPIC_BASE_URL: `http://127.0.0.1:${await freePort()}`, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' },
+    } })
+    try {
+      const rules = Listed.parse(await Reflect.get(q, 'listPermissionRules').call(q)).state.rules.filter(r => !r.notInEffect)
+      const of = (behavior: string) => rules.filter(r => r.behavior === behavior).map(r => r.rule).sort()
+      const deny = of('deny')
+      return { allow: of('allow'), deny: ['Bash(user-deny:*)', 'Bash(project-deny:*)', 'Bash(local-deny:*)'].every(r => deny.includes(r)), ask: of('ask') }
+    } finally { done(); q.close() }
+  }
+  return { work, opened, inEffect }
+}
 
 describe('Kage sessions on the Agent SDK', () => {
   test("a teammate's turn makes and edits its thread's canvas with no card to the owner", async () => {
@@ -1258,18 +1297,41 @@ describe('Kage sessions on the Agent SDK', () => {
     assert.deepEqual([kagelet.settingSources, kagelet.model, Object.keys(kagelet.mcpServers).sort()], [['project', 'local'], 'sonnet', ['kage', 'linear']])
     t.s.runner.stop('C3:5.5'); t.s.runner.stop(LANE)
   })
-  test("a thread without the owner's user setup still runs with the owner's permission rules, so allowed commands raise no card", async () => {
-    const permissions = { defaultMode: 'auto', allow: ['Bash(aws ssm describe-instance-information:*)'], deny: ['Bash(rm -rf /:*)'] }
-    const t = setup({ lean: { mcp: {}, permissions } })
-    t.d.task('C2:5.5', t.task({ fromOwner: false, channel: 'C2' }), 0)
-    await tick()
-    const mate = t.sdk.runs[0]!.options
-    assert.deepEqual(mate.settingSources, ['project', 'local'])
-    assert.equal(mate.settings.permissions.defaultMode, 'auto')
-    assert.deepEqual(mate.settings.permissions.allow, permissions.allow)
-    assert.ok(mate.settings.permissions.deny.includes('Bash(rm -rf /:*)'), "the owner's deny rules stay")
-    assert.ok(mate.settings.permissions.deny.some((r: string) => r.includes('secrets.json')), "Kage's own deny rules stay")
-    t.s.runner.stop('C2:5.5')
+  test("a session opened for someone else gets no allow rule from any settings file, and keeps deny, ask and the mode", async t => {
+    const w = ruleFiles(t), ASKED = ['Bash(local-ask:*)', 'Bash(user-ask:*)']
+    for (const leanSessions of [true, false]) {
+      const run = await w.opened('C2:5.5', { leanSessions, fromOwner: false })
+      assert.equal(run.managedSettings?.allowManagedPermissionRulesOnly, true, String(leanSessions))
+      const { deny, ask } = run.managedSettings!.permissions!
+      for (const rule of ['Bash(user-deny:*)', 'Bash(project-deny:*)', 'Bash(local-deny:*)', `Read(/${w.work}/notes/**)`, 'Read(//cfg/secrets.json)']) assert.ok(deny!.includes(rule), rule)
+      assert.deepEqual([...ask!].sort(), ASKED)
+      const { permissions } = Held.parse(run.settings)
+      assert.equal(permissions.allow, undefined)
+      if (leanSessions) assert.equal(permissions.defaultMode, 'auto')
+      assert.deepEqual(await w.inEffect(run), { allow: [], deny: true, ask: ASKED })
+    }
+  })
+  test("a kagelet's session is left alone: its grant checks every step, so the owner's ask rules never stop an approved one", async t => {
+    const w = ruleFiles(t), LANE = 'C1:5.5#side-kagelet-x'
+    for (const fromOwner of [true, false]) assert.equal((await w.opened(LANE, { leanSessions: true, fromOwner, grants: { [LANE]: ['all'] } })).managedSettings, undefined)
+  })
+  test('a settings file with rules of the wrong shape, or that is not JSON, adds none and the lock stays', t => {
+    const { work } = ruleFiles(t)
+    writeFileSync(join(work, '.claude/settings.json'), 'not json')
+    const wrong: unknown = { deny: {}, ask: 'Bash(x)' }
+    const got = onlyTheseRules(work, wrong as { deny?: string[]; ask?: string[] })
+    assert.equal(got.allowManagedPermissionRulesOnly, true)
+    assert.deepEqual(got.permissions, { deny: ['Bash(user-deny:*)', 'Bash(local-deny:*)'], ask: ['Bash(user-ask:*)', 'Bash(local-ask:*)'] })
+  })
+  test("the owner's own task and a trusted teammate keep every allow rule, so nothing new asks", async t => {
+    const w = ruleFiles(t)
+    for (const [leanSessions, trusted] of [[true, undefined], [false, undefined], [true, 'UTESTTRUST1']] as const) {
+      const run = await w.opened('C1:5.5', { leanSessions, fromOwner: !trusted, trusted })
+      assert.equal(run.managedSettings, undefined)
+      assert.equal(Held.parse(run.settings).permissions.allow, undefined)
+      const { allow } = await w.inEffect(run)
+      assert.ok(allow.includes('Bash(local-allow:*)'), String(allow))
+    }
   })
   test("a kagelet lane never gets the owner's permission rules, so every step it takes still meets its grant check", async () => {
     const LANE = 'C1:5.5#side-kagelet-x'
