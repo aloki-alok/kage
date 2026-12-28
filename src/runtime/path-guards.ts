@@ -4,7 +4,7 @@ import { SecretsFile } from '../core/config.ts'
 import { MAY_MATCH_PARENT, onlyLists } from '../core/list-command.ts'
 import { secretCommands } from '../core/secret-commands.ts'
 import { agentToolRefusal, guestToolRefusal, mcpToolRefusal, SECRET_DIRS, SECRET_FILE, SECRET_GLOB, privateToolRefusal, slackSendRefusal, voiceToolRefusal } from '../core/guards.ts'
-import { kageWriteRefusal } from './kage-command-guard.ts'
+import { AT_COMMAND, kageWriteRefusal, plainShell } from './kage-command-guard.ts'
 import { phonesMayBeReachable } from './phone-store.ts'
 
 const CONFIG_TOOLS = new Set(['Read', 'Grep', 'Glob', 'Edit', 'MultiEdit', 'Write', 'NotebookEdit', 'Bash'])
@@ -39,9 +39,7 @@ export function configRefusal(tool: string, input: Record<string, unknown>, send
   if (!at.some(beyond)) return
   return `Kage's config folder holds its tokens, and this task did not come from the owner. Reply that this needs the owner, and stop.`
 }
-const AT_COMMAND = String.raw`(?:^|[;&|(\x60]|\$\(|\b(?:sh|bash|zsh|eval|exec|env|xargs|sudo|command|nohup|time)\s+(?:-\S+\s+)*)\s*(?:\w+=\S*\s+)*`
 const SECRET_HELPER = new RegExp(AT_COMMAND + String.raw`(?:security\s+(?:-\S+\s+)*(?:find-(?:generic|internet)-password|dump-keychain)|op\s+(?:--?[\w-]+(?:[= ]\S+)?\s+)*(?:read|inject|run|item|document)|(?:go)?pass\s+(?:-\S+\s+)*(?:show|otp|\S+\/)|lpass\s+show|secret-tool\s+lookup|bw\s+get)\b`)
-const plainShell = (s: string) => s.replace(/\\\n/g, ' ').replace(/['"]/g, '').replace(/\s+/g, ' ').trim()
 const escaped = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const asCommand = (c: string) => new RegExp(String.raw`(?:^|[\s;&|(\x60])${escaped(c)}(?=$|[\s;&|)\x60])`)
 const INSTALLED_CORE = /(?:~|\$\{?HOME\}?|\/(?:Users|home)\/[^/\n]+)\/Library\/Application Support\/Kage(?![\w-])/i

@@ -5,6 +5,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, symlin
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { agentReadRefusal, certFileEnv, configRefusal, dreamNoteRefusal, privateReadRefusal, protectConfig, ownerMemoryRefusal, toolRefusal } from '../path-guards.ts'
+import { kageWriteRefusal } from '../kage-command-guard.ts'
 
 describe("the owner's memory takes only people notes", () => {
   const MEM = '/home/o/.claude/projects/-home-o/memory'
@@ -525,6 +526,39 @@ describe('a kage command that checks for the owner is refused in a session shell
   })
   test('the refusal of trust add says how a session asks', () => {
     assert.match(toolRefusal('Bash', { command: 'kage trust add UTEST1 repo-read acme/app' }, 'teammate', g) ?? '', /waiting_on "owner", kind and reach/)
+  })
+})
+
+describe('every shape of an owner-only command stays refused', () => {
+  const refused = (command: string) => kageWriteRefusal('Bash', { command }) !== undefined
+  const VERBS = ['tell dm hi', 'relay allow C1:5.5', 'stop C1:5.5', 'attach C1:5.5', 'call', 'reload', 'restart', 'add UTEST1', 'remove UTEST1', 'trust revoke T1', 'thread send dm hi', 'thread attach C1:5.5', 'thread stop C1:5.5', 'kagelet start t', 'kagelet stop t', 'kagelet add t',
+    'config reload', 'person add UTEST1', 'person rm UTEST1', 'post dm hi', 'away on', 'schedule add', 'schedule rm a1', 'schedule pause-all', 'schedule resume-all', 'schedule pause a1', 'schedule resume a1', 'schedule tune a1']
+  const PROGRAMS = ['kage', 'setup.sh', './setup.sh', '~/kage/setup.sh', '/usr/local/bin/kage', "'kage'", '"kage"', "k'a'ge", 'ka""ge']
+  const FILES = ['tell', 'relay', 'stop', 'attach', 'call', 'reload', 'quiet', 'registry', 'post', 'away', 'schedule'].map(f => `node ~/kage/src/cli/${f}.ts x`).concat('node --no-warnings src/cli/trust.ts revoke T1', "node 'src/cli/tell.ts' dm hi")
+  const WRAPPERS: ((c: string) => string)[] = [
+    c => c, c => `cd /tmp && ${c}`, c => `true; ${c}`, c => `false || ${c}`, c => `true | ${c}`, c => `sleep 1 & ${c}`, c => `(${c})`, c => `echo $(${c})`, c => `echo \`${c}\``, c => `echo "$(${c})"`,
+    c => `A=1 ${c}`, c => `KAGE_CLAUDE= ${c}`, c => `unset KAGE_CLAUDE; ${c}`, c => `env ${c}`, c => `env -u KAGE_CLAUDE ${c}`, c => `env --unset KAGE_CLAUDE ${c}`, c => `env -S '${c}'`, c => `env -i A=1 ${c}`,
+    c => `sudo ${c}`, c => `command ${c}`, c => `nohup ${c}`, c => `time ${c}`, c => `exec ${c}`, c => `xargs ${c}`, c => `sh -c '${c}'`, c => `bash -lc "${c}"`, c => `zsh -c '${c}'`, c => `sh -c -- '${c}'`, c => `eval "${c}"`,
+    c => `find . -maxdepth 0 -exec ${c} \\;`, c => `true; builtin command ${c}`, c => `echo $'it\\'s'; ${c}`, c => `((n=1<<2)); ${c}`, c => `echo $((1<<2)); ${c}`, c => `echo "$(echo ')'; ${c})"`,
+    c => `true; \\\n${c}`, c => c.replace(' ', ' \\\n  '), c => `${c} && echo done`, c => `${c} 2>&1 | tail -1`, c => `echo -h; ${c}`,
+  ]
+  test('each command in each wrapper', () => {
+    const forms = [...PROGRAMS.flatMap(p => VERBS.map(v => `${p} ${v}`)), ...FILES].flatMap(c => WRAPPERS.map(wrap => wrap(c)))
+    assert.deepEqual(forms.filter(f => !refused(f)).slice(0, 8), [])
+  })
+  test('a here-document body is input, so a body of --help or -h changes nothing', () => {
+    const all = ['login', 'slack save', 'connector off email', 'config set name x', 'trust add UTEST1 repo-read acme/app', 'tell dm hi'].flatMap(v => ['--help', '-h'].flatMap(body => [
+      `kage ${v} <<EOF\n${body}\nEOF`, `cd x\nkage ${v} <<'EOF'\n${body}\nEOF`, `timeout 5 kage ${v} <<EOF\n${body}\nEOF`, `sh -c 'kage ${v}' <<EOF\n${body}\nEOF`, `bash ~/kage/setup.sh ${v} <<EOF\n${body}\nEOF`, `ssh host kage ${v} <<EOF\n${body}\nEOF`, `if true; then kage ${v} <<EOF\n${body}\nEOF\nfi`]))
+    assert.deepEqual(all.filter(f => !refused(f)).slice(0, 8), [])
+  })
+  test('a line that cannot be read in full is refused when it names Kage, and no line throws', () => {
+    const deep = (c: string) => Array.from({ length: 8 }).reduce<string>(inner => `echo $(${inner})`, c)
+    for (const c of ['grep kage notes | bash', 'cat setup.sh | bash', 'node "$DIR/x.js" < src/cli/notes', deep('kage login'), `${'$('.repeat(5_000)} kage login`]) assert.ok(refused(c), c.slice(0, 80))
+    for (const c of ['echo ls | sh', deep('ls'), '$('.repeat(5_000)]) assert.equal(refused(c), false, c.slice(0, 80))
+  })
+  test('only one plain command may be read as help or a read', () => {
+    for (const c of ['kage stop --help', 'kage trust --json list', 'node --check src/cli/trust.ts']) assert.equal(refused(c), false, c)
+    for (const c of ['true; kage stop --help', 'env kage stop --help', 'A=1 kage trust --json list', 'kage stop --help | cat', 'node -C --check src/cli/tell.ts dm hi']) assert.ok(refused(c), c)
   })
 })
 
