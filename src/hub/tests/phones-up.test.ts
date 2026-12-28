@@ -47,10 +47,33 @@ test('an app that stops by itself comes back, so a phone away from home is not l
   }
 })
 
+test('an app that is slow to answer once is left running, so a call on it is not cut', async () => {
+  const w = world({ up: true })
+  await w.look()
+  for (let i = 0; i < 3; i++) {
+    w.up = false
+    await w.look()
+    w.up = true
+    await w.look()
+  }
+  assert.equal(w.started, 0)
+})
+
 test('a start that fails is tried a few times, then left alone, and the owner hears it once', async () => {
   const w = world({ startWorks: false })
   await w.look(20)
   assert.deepEqual([w.started, w.told], [5, 1])
+})
+
+test('the real job tells the owner in plain words once every start has failed', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'kage-up-')), dir = join(root, 'conf'), told: string[] = []
+  mkdirSync(dir); mkdirSync(join(root, 'src/cli'), { recursive: true })
+  writeFileSync(join(root, 'src/cli/app.ts'), 'process.exit(1)')
+  writeFileSync(join(dir, 'phones.on'), '{"wanted":true}')
+  const job = startForPhones(dir, root, 'k', text => { told.push(text) })
+  for (let i = 0; i < 7; i++) await job.run(0)
+  assert.equal(told.length, 1)
+  assert.match(told[0]!, /Open Kage on the computer/)
 })
 
 test('the real job runs the app command only while phones are on, and says why a start failed without its output link', async t => {
