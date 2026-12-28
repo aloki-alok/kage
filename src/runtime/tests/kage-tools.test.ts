@@ -1127,6 +1127,17 @@ describe("a session's Kage tools", () => {
     assert.deepEqual(s.out, [])
     assert.deepEqual(s.posts, [])
   })
+  test('a reply shown in the app is counted as a post of its chat, and of the job that sent it, and as no Slack post', async () => {
+    const s = setup({ ownerChannel: () => 'app' })
+    s.deliver(s.task({ channel: 'mac', thread_ts: 'm1' }))
+    await s.call('reply', { channel: 'mac', thread_ts: 'm1', text: 'done' })
+    s.turn.length = 0
+    s.deliver({ ...s.task(), scheduled: true, job: 'j1' })
+    await s.call('reply', { channel: 'DBOT', thread_ts: '1797000000.000001', text: 'news for you', private: true })
+    const rows = s.ledgers.text('posted').trim().split('\n').map(l => l.split('\t').slice(1))
+    assert.deepEqual(rows.map(([channel, , by, key, job]) => [channel, by, key, job ?? '']), [['mac', 'app', 'mac:m1', ''], ['mac', 'app', 'DBOT:1797000000.000001', 'j1']])
+    assert.equal(s.posts.length, 0)
+  })
   test('a reply the hub cannot take (it is restarting) fails, so the session tries again instead of believing it went', async () => {
     const s = setup({ hubDown: true })
     s.t.onTask(s.task({ channel: 'email', thread_ts: 'mail:<r@x>' }))

@@ -153,12 +153,18 @@ function offSlackReply(c: ToolContext, a: ReplyArgs, key: string) {
 function appReply(c: ToolContext, a: ReplyArgs): Result {
   const chat = c.o.turn?.().findLast(t => t.meta.channel === 'mac')?.meta.thread_ts ?? (a.channel === 'mac' ? a.thread_ts : undefined)
   const ask = ownerAsk(a)
+  if (chat) countAppPost(c, `mac:${chat}`)
   if (!chat || !ask) return { text: IN_APP }
   const key = askThread({ channel: 'mac', thread_ts: chat }, c.o.botDm())
   if (alreadyWaiting(c, key, ask)) return { text: IN_APP }
   for (const old of openWaiting(c.ledger('waiting')).filter(i => i.thread === key && i.app)) c.append('waiting', appWaitingRow('expired', key, old.what))
   c.append('waiting', withPull(appWaitingRow('open', key, ask, offeredOptions(a)), a))
   return { text: IN_APP }
+}
+
+function countAppPost(c: ToolContext, key: string) {
+  const job = c.job()
+  c.append('posted', ['mac', String(Date.now() / 1000), 'app', key, ...job ? [job] : []])
 }
 
 const ownerAsk = (a: ReplyArgs) => a.waiting_on?.trim() === 'owner' ? a.waiting?.trim() : undefined
@@ -168,10 +174,12 @@ function keepPlainAsk(c: ToolContext, a: ReplyArgs, key: string): Result {
   if (!ask) {
     if (!c.o.tellOwner) return { isError: true, text: HUB_DOWN }
     c.o.tellOwner(a.text)
+    countAppPost(c, key)
     return { text: IN_APP }
   }
   if (!alreadyWaiting(c, key, ask) && !ownerMayBeAsked(c.ledger('waiting'), key, Date.now(), ask)) return { isError: true, text: ASKED_OWNER_ALREADY }
   if (!alreadyWaiting(c, key, ask)) c.append('waiting', withPull(withOptions(['open', key, c.links.get(key) ?? '', ask], offeredOptions(a)), a))
+  countAppPost(c, key)
   return { text: IN_APP }
 }
 
