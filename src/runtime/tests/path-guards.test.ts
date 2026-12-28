@@ -1,7 +1,7 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { agentReadRefusal, certFileEnv, configRefusal, dreamNoteRefusal, privateReadRefusal, protectConfig, ownerMemoryRefusal, toolRefusal } from '../path-guards.ts'
@@ -453,6 +453,45 @@ describe("a session's shell cannot run a kage command that acts as the owner", (
   })
   test('the read commands and words that only mention them still run', () => {
     for (const c of ['kage status', 'kage list', 'kage person list', 'kage kagelet list', 'kage kagelet logs triage', 'kage thread follow', 'kage waiting list', 'kage schedule list', 'kage schedule view ab12', 'kage schedules', 'kage logs 200', 'kage stats 7', 'kage cost', 'kage doctor', 'kage help tell', 'kage trust list', 'node ~/kage/src/cli/trust.ts list', 'git commit -m "kage tell is owner only"', 'grep -rn "kage stop" docs']) yes(c)
+  })
+})
+
+describe('a kage command that checks for the owner is refused in a session shell', () => {
+  const root = new URL('../../../', import.meta.url)
+  const g = { ownerMemory: '/home/o/.claude/projects/-home-o/memory', envFile: '/home/o/.config/kage/env' }
+  const refused = (command: string, sender = 'owner') => /owner's own terminal/.test(toolRefusal('Bash', { command }, sender, g) ?? '')
+  const open = ['schedule view', 'trust list', 'trust asks', 'kagelet archive', 'kagelet restore', 'person list', 'kagelet list']
+  const checksOwner = (file: string) => /\bownerOnly\(|process\.env\.KAGE_CLAUDE\) die/.test(readFileSync(new URL(`src/cli/${file}`, root), 'utf8'))
+  const gated = readdirSync(new URL('src/cli/', root)).filter(f => f.endsWith('.ts') && f !== 'hub-ask.ts' && checksOwner(f))
+  const forms = () => {
+    const setup = readFileSync(new URL('setup.sh', root), 'utf8')
+    let verb = ''
+    return setup.slice(setup.lastIndexOf('case "${1:-}" in')).split('\n').flatMap(line => {
+      verb = /^  ([a-z-]+)\)/.exec(line)?.[1] ?? verb
+      const subs = /^      ([a-z|-]+)\)/.exec(line)?.[1]?.split('|') ?? ['']
+      const files = [...line.matchAll(/node src\/cli\/([\w-]+\.ts)/g)].map(m => m[1]!).filter(f => gated.includes(f))
+      return files.length ? subs.map(sub => ({ verb, sub })) : []
+    })
+  }
+  test('every such command in setup.sh, and every new action of its verb, for the owner and a teammate', () => {
+    assert.ok(gated.length >= 8 && forms().length >= 15, `${gated} ${forms().length}`)
+    for (const { verb, sub } of forms()) for (const sender of ['owner', 'teammate']) {
+      const command = ['kage', verb, sub || 'a-new-action', 'x'].filter(Boolean).join(' ')
+      if (!open.includes(`${verb} ${sub}`)) assert.ok(refused(command, sender), `${sender}: ${command}`)
+    }
+  })
+  test('every such file run with node', () => {
+    for (const file of gated) assert.ok(refused(`node ~/kage/src/cli/${file} add x`), file)
+  })
+  test('trust add, a kagelet run, pause or resume and the old start form, with flags or an env prefix', () => {
+    for (const c of ['kage trust add UTEST1 repo-read acme/app', 'KAGE_CLAUDE= kage trust add UTEST1 repo-read acme/app', 'env -u KAGE_CLAUDE ~/kage/setup.sh trust add UTEST1 repo-read acme/app', 'kage trust --json add UTEST1 repo-read acme/app', 'node ~/kage/src/cli/trust.ts add UTEST1 repo-read acme/app', 'kage kagelet run triage', 'kage kagelet pause triage', 'kage kagelet resume triage', 'kage start triage'])
+      assert.ok(refused(c), c)
+  })
+  test('the reads and the plain start still run', () => {
+    for (const c of [...open.map(o => `kage ${o} x`), 'kage trust list --json', 'kage schedules', 'kage start', 'kage start 2>&1', 'kage kagelet logs triage']) assert.equal(toolRefusal('Bash', { command: c }, 'owner', g), undefined, c)
+  })
+  test('the refusal of trust add says how a session asks', () => {
+    assert.match(toolRefusal('Bash', { command: 'kage trust add UTEST1 repo-read acme/app' }, 'teammate', g) ?? '', /waiting_on "owner", kind and reach/)
   })
 })
 
