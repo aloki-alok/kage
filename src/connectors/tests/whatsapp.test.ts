@@ -146,6 +146,7 @@ describe('the hub checks the bridge on its clock and DMs only on a change', () =
   test('the job runs every connectors.whatsapp.checkMinutes, 5 when unset', () => {
     assert.equal(hub(undefined, { minutes: 2 }).jobs[0]!.every, 2 * 60_000)
     assert.equal(hub().jobs[0]!.every, 5 * 60_000)
+    assert.equal(hub().jobs[0]!.settled, true)
   })
   test('each look at a working session catches up, and a look that finds it down does not', async () => {
     let caught = 0
