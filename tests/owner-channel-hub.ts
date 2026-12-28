@@ -11,7 +11,7 @@ const at = (path: string) => new URL(path, import.meta.url).href
 const ROUTER = new URL('../src/hub/router.ts', import.meta.url).pathname
 const [CLOCKS, PRESENCE, CONNECT, MESSAGES] = [at('../src/hub/clocks.ts'), at('../src/runtime/app-presence.ts'), at('../src/connectors/slack/connect.ts'), at('../src/core/messages.ts')]
 
-const asData = (source: string) => `data:text/javascript;base64,${Buffer.from(source).toString('base64')}`
+export const asData = (source: string) => `data:text/javascript;base64,${Buffer.from(source).toString('base64')}`
 const SPIES = {
   [CLOCKS]: asData(`
     import { hubClocks as real } from '${CLOCKS}'
@@ -49,13 +49,14 @@ const SPIES = {
     export * from '${CONNECT}'
     export async function connectSlack(o) { return (globalThis.spied ??= {}).slack = await real(o) }`),
 }
-const PRELOAD = asData(`
+export const preloadOf = (spies: Record<string, string>) => asData(`
   import { registerHooks } from 'node:module'
-  const spies = ${JSON.stringify(SPIES)}
+  const spies = ${JSON.stringify(spies)}
   registerHooks({ resolve(specifier, context, next) {
     const found = next(specifier, context)
     return spies[found.url] && !context.parentURL.startsWith('data:') ? { url: spies[found.url], shortCircuit: true } : found
   } })`)
+const PRELOAD = preloadOf(SPIES)
 
 type Answer = (path: string, body: string, res: ServerResponse) => void
 
@@ -80,15 +81,16 @@ function sayHello(req: IncomingMessage, socket: Duplex) {
 }
 
 export async function fakeSlack() {
-  const posts: string[] = [], refusal: { error?: string } = {}
+  const posts: string[] = [], calls: { method: string; form: URLSearchParams }[] = [], refusal: { error?: string } = {}
   const server = await serve((path, body, res) => {
     if (path.endsWith('/apps.connections.open')) return void res.end(JSON.stringify({ ok: true, url: `${server.url.replace('http', 'ws')}/socket` }))
     const post = path.endsWith('/chat.postMessage')
+    calls.push({ method: path.split('/').at(-1) ?? '', form: new URLSearchParams(body) })
     if (post) posts.push(new URLSearchParams(body).get('text') ?? '')
     if (post && refusal.error) return void res.end(JSON.stringify({ ok: false, error: refusal.error }))
     res.end(JSON.stringify({ ok: true, user_id: 'U0TESTBOT1', user: 'kage', team_id: 'T0TEST1', channel: { id: 'D0TESTDM1' }, ts: '1700000000.000001', members: [], messages: [], channels: [] }))
   }, sayHello)
-  return { ...server, posts, refusal }
+  return { ...server, posts, calls, refusal }
 }
 
 export async function fakeWaha() {
