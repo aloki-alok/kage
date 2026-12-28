@@ -49,10 +49,10 @@ export function startupNotes(o: { dir: string; code: string; version: string; en
 
 export const CATCH_UP = 10 * 60_000
 
-type Missed = { keep?: string[]; first?: (source: string) => boolean; failed?: (source: string) => void }
+type Missed = { keep?: string[]; before?: number; first?: (source: string) => boolean; failed?: (source: string) => void }
 
 export function replayMissed(store: Pick<Store, 'unhandled' | 'handled'>, replayOf: (connector: string) => ((source: string, payload: string) => Promise<unknown>) | undefined, now: number, o: Missed = {}) {
-  const missed = store.unhandled(now - CATCH_UP, o.keep, o.failed)
+  const missed = store.unhandled(now - CATCH_UP, o.keep, o.failed, o.before)
   const drop = o.failed ?? ((source: string) => store.handled(source))
   if (missed.length) log(`replaying ${missed.length} message${missed.length === 1 ? '' : 's'} the last run heard but never handled`)
   for (const r of missed) {
@@ -63,7 +63,7 @@ export function replayMissed(store: Pick<Store, 'unhandled' | 'handled'>, replay
   }
 }
 
-export async function claimHub(dir: string, sock: string) {
+export async function claimHub(dir: string, sock: string): Promise<number> {
   if (await askSocket(sock, { type: 'board' }, 2000).then(() => true, () => false)) {
     log('another hub is running and answers on its socket, so this one exits')
     process.exit(0)
@@ -72,6 +72,7 @@ export async function claimHub(dir: string, sock: string) {
     log('another hub holds the hub lock, so this one exits')
     process.exit(0)
   }
+  return Date.now()
 }
 
 export function exitOnSignals(dir: string) {

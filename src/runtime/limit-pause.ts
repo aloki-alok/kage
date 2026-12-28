@@ -38,6 +38,8 @@ const TOLD = 'limit-told'
 const OWED = 'limit-owed'
 type OwedRun = { key: string; task: Task; repeats?: boolean; starts?: number }
 type Owed = { until: number; runs: [string, OwedRun][] }
+const HELD = 'limit-held-tasks'
+type HeldTasks = Record<string, { key: string; task: Task }>
 const CUT = 'limit-reruns'
 type Earlier = { reached: Reached; since: number }
 const earlier = ({ o }: Pause) => (o.store.load(CUT) ?? {}) as Record<string, Earlier>
@@ -52,6 +54,12 @@ const noteFor = ({ o }: Pause, t: Task, since: number) => rerunNote('limit', pos
 const again = (p: Pause, t: Task) => (t.reached ? asRerun(t, noteFor(p, t, t.since ?? 0), 'limit') : t)
 const kagelets = (t: Task) => !!(t.handoff || t.need || t.handover)
 const threadOf = (key: string) => key.split('#')[0]!
+const heldTasks = ({ o }: Pause) => (o.store.load(HELD) ?? {}) as HeldTasks
+function noteHeld(p: Pause, change: (all: HeldTasks) => void) {
+  const all = heldTasks(p)
+  change(all)
+  p.o.store.save(HELD, Object.keys(all).length ? all : undefined)
+}
 
 export function limitPause(o: Options) {
   const p: Pause = { o, drainUntil: 0, open: new Set(), told: (o.store.load(TOLD) ?? {}) as Record<string, number>, owed: new Map(), counts: { limitHits: 0, held: 0, replays: 0, replayFailures: 0 }, kind: 'rate_limit' }
@@ -88,6 +96,7 @@ export function limitPause(o: Options) {
       const source = sourceOf(t)
       return (!!t.job && p.owed.has(t.job)) || (!!source && (o.store.held().some(r => r.source === source) || [...p.owed.values()].some(r => sourceOf(r.task) === source)))
     },
+    drop: (key: string) => drop(p, key),
     owed: () => [...p.owed.values()].flatMap(r => sourceOf(r.task) ?? []),
     handled(source: string) { if (!p.open.has(source)) o.store.handled(source) },
     resume(t: Task): Task {
@@ -115,7 +124,10 @@ function keep(p: Pause, key: string, t: Task, limit: Limit, now: number): boolea
   const { o } = p
   const source = sourceOf(t)
   if (source && t.reached) remember(p, source, { reached: t.reached, since: t.since ?? now })
-  if (source && !t.content.startsWith(RESUME_NOTE) && (!t.resumed || earlier(p)[source]?.reached === 'tools') && o.store.hold(source, p.until!)) p.open.add(source)
+  if (source && !t.content.startsWith(RESUME_NOTE) && (!t.resumed || earlier(p)[source]?.reached === 'tools') && o.store.hold(source, p.until!)) {
+    p.open.add(source)
+    noteHeld(p, all => { all[source] = { key, task: { ...t, content: '' } } })
+  }
   else if (t.scheduled && t.job) { p.owed.set(t.job, { key, task: t, repeats: !t.once }); saveOwed(p); o.handed?.(t) }
   else if (kagelets(t)) return false
   else { p.owed.set(`task:${randomUUID()}`, { key, task: t }); saveOwed(p) }
@@ -126,6 +138,24 @@ function keep(p: Pause, key: string, t: Task, limit: Limit, now: number): boolea
     o.notice(t, limit.kind === 'overloaded' ? `Paused: Claude is overloaded. I'll try again at ${at}.` : `Paused by the usage limit until ${at}. I'll pick this up then.`)
   }
   return true
+}
+
+function drop(p: Pause, key: string): Task[] {
+  const { o } = p, here = (k: string) => k === key || k.startsWith(`${key}#`)
+  const waiting = new Set(o.store.held().map(r => r.source))
+  const rows = Object.entries(heldTasks(p)).filter(([source, h]) => waiting.has(source) && here(h.key))
+  const kept = [...p.owed].filter(([, run]) => here(run.key) && !run.task.scheduled)
+  for (const [source] of rows) {
+    p.open.delete(source)
+    remember(p, source, undefined)
+    o.store.handled(source)
+  }
+  for (const [job] of kept) p.owed.delete(job)
+  if (rows.length) noteHeld(p, all => { for (const [source] of rows) delete all[source] })
+  if (kept.length) saveOwed(p)
+  const tasks = [...rows.map(([, h]) => h.task), ...kept.map(([, run]) => run.task)]
+  if (tasks.length) o.settle?.(tasks, false)
+  return tasks
 }
 
 function cleared(p: Pause, key: string, tasks: Task[], now: number, done: boolean) {
@@ -179,6 +209,7 @@ async function lift(p: Pause) {
   const rows = o.store.held()
   o.log(`the pause is over: replaying ${rows.length} held message${rows.length === 1 ? '' : 's'} and ${p.owed.size} kept task${p.owed.size === 1 ? '' : 's'}`)
   const lost: string[] = []
+  o.store.save(HELD, undefined)
   for (const r of rows) {
     o.store.release(r.source, Date.now())
     p.open.delete(r.source)

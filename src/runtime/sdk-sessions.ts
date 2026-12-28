@@ -41,7 +41,7 @@ export type Session = {
   kage: Kage
   sender?: Sender
   folders?: Set<string>; past?: Set<string>
-  turn: { task: Task; mid: boolean; uuid: string; read?: boolean; waits?: boolean; begun?: boolean }[]
+  turn: { task: Task; mid: boolean; uuid: string; said: SDKUserMessage; read?: boolean; waits?: boolean; begun?: boolean }[]
   state: 'idle' | 'running' | 'requires_action'
   last: number; beat: number; tools: Set<string>; compacting?: boolean; limitUntil?: number
   allHere?: boolean; ownFacts?: boolean; limits?: OwnerLimits | undefined; stopped: boolean; blocked?: boolean; exits?: number; endedBy?: string
@@ -172,11 +172,11 @@ function sendTo({ o }: Hub, live: Live) {
     const shown = profile ? { ...midTurn, content: `${midTurn.content}\n\n${profile}` } : midTurn
     const reopen = s.ownerTools && !full && s.state === 'idle' && (live.sawState ? !live.unseen : !s.turn.length)
     if (reopen && s.turn.length) { const over = s.turn.splice(0).map(x => x.task); o.onTurn?.(key, over, undefined, true); tellEnded(o, over) }
-    const uuid = randomUUID(); s.turn.push({ task: m, mid: s.state !== 'idle', uuid })
+    const uuid = randomUUID(), said = userMessage(shown, uuid); s.turn.push({ task: m, mid: s.state !== 'idle', uuid, said })
     keepOwn(s, m)
     s.kage.onTask(m)
     s.state = 'running'; s.last = Date.now()
-    if (reopen || s.carry.length) { s.carry.push(userMessage(shown, uuid)); live.q.close() } else { live.inbox.push(userMessage(shown, uuid)); live.unseen = true }
+    if (reopen || s.carry.length) { s.carry.push(said); live.q.close() } else { live.inbox.push(said); live.unseen = true }
   }
 }
 
