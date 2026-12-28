@@ -20,7 +20,7 @@ function folder(config = CALL) {
   openStore(join(dir, 'kage.db')).saveSessions({ 'C1:5.5': 'id1', 'mail:abc': 'id2' })
   openLedgers(dir).close()
   const { KAGE_THREAD: _, KAGE_SESSION: __, KAGE_CLAUDE: ___, KAGE_READ_TOKEN: ____, ...base } = process.env
-  const env: NodeJS.ProcessEnv = { ...base, HOME: dir, KAGE_ENV: join(dir, 'env'), NO_COLOR: '1' }
+  const env: NodeJS.ProcessEnv = { ...base, HOME: dir, KAGE_ENV: join(dir, 'env'), NO_COLOR: '1', NODE_OPTIONS: '--disable-warning=ExperimentalWarning' }
   const run = (line: string, extra: NodeJS.ProcessEnv = {}, timeout = 30_000) => new Promise<Ran>(res => {
     const [cli, ...args] = line.split(' ')
     execFile(process.execPath, [new URL(`../${cli}.ts`, import.meta.url).pathname, ...args], { env: { ...env, ...extra }, encoding: 'utf8', timeout },
