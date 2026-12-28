@@ -20,7 +20,7 @@ const KINDS: [string, Conversation, Task, Lane][] = [
   ['owner', thread('1.000001'), task('C0TEST1', '1.000001', true), 'main'],
   ['teammate', thread('2.000001'), task('C0TEST1', '2.000001', false), 'main'],
   ['agent', thread('3.000001'), task('C0TEST1', '3.000001', false, { agent: { app: 'A0AGENT001' } }), 'main'],
-  ['kagelet', thread('4.000001'), task('C0TEST1', '4.000001', true), 'side-kagelet-posts'],
+  ['kagelet', thread('1700000000.123456'), task('C0TEST1', '1700000000.123456', true), 'side-kagelet-posts'],
   ['voice', call, task('voice', 'call1', false), 'main'],
   ['side', thread('6.000001'), task('C0TEST1', '6.000001', true), 'side-job-j1'],
   ['dream', { connector: 'slack', chat: 'D0TESTDM1', kind: 'dm', agentDm: true }, task('D0TESTDM1', '7.000001', true), 'side-dream'],

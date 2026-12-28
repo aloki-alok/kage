@@ -88,9 +88,9 @@ export const expected: Record<string, { without: string[]; with: string[]; flags
     ctx: { ...reads, given: given },
   },
   kagelet: {
-    without: ['app_do', 'app_look', 'computer_act', 'computer_look', 'computer_record', 'flag_knowledge', 'follow_thread', 'kagelets', 'last_roundup', 'manage_kagelet', 'meeting_join', 'owner_profile', 'phone', 'post_as_kage', 'post_as_owner', 'review_kagelet_memory', 'set_setting', 'slack_read', 'slack_search', 'tell_kagelet'], with: ['report'],
-    flags: { ...flags, settingSources: [], budget: 3, builtins: ['ToolSearch'], env: ['KAGE_SESSION', 'CLAUDE_CODE_DISABLE_CLAUDE_MDS'] },
-    ctx: { ...reads, handedOnly: true, given: without({ ...given, kagelet: 'posts' }, ['flagKnowledge']) },
+    without: ['app_do', 'app_look', 'computer_act', 'computer_look', 'computer_record', 'flag_knowledge', 'follow_thread', 'kagelets', 'last_roundup', 'manage_kagelet', 'meeting_join', 'owner_profile', 'phone', 'post_as_kage', 'post_as_owner', 'review_kagelet_memory', 'set_setting', 'slack_read', 'slack_search', 'tell_kagelet'], with: ['message_kagelet', 'report'],
+    flags: { ...flags, model: 'sonnet', budget: 3, builtins: ['WebSearch', 'ToolSearch'], env: ['KAGE_SESSION'] },
+    ctx: { ...reads, given: without({ ...given, kagelet: 'posts' }, ['flagKnowledge']) },
   },
   voice: {
     without: ['db_read'], with: [],

@@ -21,13 +21,25 @@ const STARTUP = at('../src/hub/startup.ts')
 const CONNECTORS = at('../src/hub/connectors.ts')
 const APP = at('../src/hub/app-socket.ts')
 const LIMITS = at('../src/runtime/limit-pause.ts')
+const RELAY = at('../src/runtime/ssm-relay.ts')
+const KEYS = at('../src/runtime/key-proxy.ts')
 
 const noted = (url: string, name: string, step: string) => asData(`
   import { ${name} as real } from '${url}'
   export * from '${url}'
   export function ${name}(...a) { ((globalThis.spied ??= {}).order ??= []).push('${step}'); return real(...a) }`)
 
+const issuing = (url: string, name: string, kind: string) => asData(`
+  import { ${name} as real } from '${url}'
+  export * from '${url}'
+  export function ${name}(o) {
+    const made = real(o)
+    return { ...made, issue: (key, owner) => { (((globalThis.spied ??= {}).issued ??= {})[key] ??= {}).${kind} = owner; return made.issue(key, owner) } }
+  }`)
+
 const PRELOAD = preloadOf({
+  [RELAY]: issuing(RELAY, 'ssmRelay', 'ssm'),
+  [KEYS]: issuing(KEYS, 'keyProxy', 'keys'),
   [PANES]: asData(`
     import { tmuxPanes as real } from '${PANES}'
     export * from '${PANES}'
@@ -64,9 +76,9 @@ const PRELOAD = preloadOf({
       spied.order.push('sdkSessions')
       let now
       return real({ ...o,
-        tools: (key, ...a) => { const made = o.tools(key, ...a); now = key; seen[key] = { ctx: spied.ctx }; return made },
+        tools: (key, send, approve, turn) => { const made = o.tools(key, send, approve, turn); now = key; seen[key] = { ctx: spied.ctx, turn }; return made },
         sdk: { ...o.sdk,
-          createSdkMcpServer: s => { seen[now].tools = s.tools.map(t => t.name).sort(); return o.sdk.createSdkMcpServer(s) },
+          createSdkMcpServer: s => { seen[now].tools = s.tools.map(t => t.name).sort(); seen[now].server = s.tools; return o.sdk.createSdkMcpServer(s) },
           query: p => { seen[now].options = p.options; return o.sdk.query(p) } } })
     }`),
   [CONNECT]: asData(`
@@ -107,6 +119,16 @@ const PRELOAD = preloadOf({
           readToken: o.readToken?.length, ownerLimits: typeof o.ownerLimits, lean: [typeof o.lean(true), typeof o.lean(false)],
         } },
         live: () => parts.d.status(Date.now()).live.map(l => l.key),
+        open: a => spied.seen?.[a.key]?.turn().length ?? 0,
+        use: async a => { const r = await spied.seen[a.key].server.find(t => t.name === a.tool).handler(a.args, {}); return { refused: !!r.isError, text: r.content[0].text } },
+        step: async a => {
+          const hook = spied.seen[a.key].options.hooks.PreToolUse[0].hooks[0]
+          const said = await hook({ hook_event_name: 'PreToolUse', tool_name: a.tool, tool_input: a.input }, 'toolu_test', { signal: new AbortController().signal })
+          return said.hookSpecificOutput?.permissionDecision ?? 'runs'
+        },
+        options: a => { const o = spied.seen[a.key].options; return { env: o.env, settings: o.settings, settingSources: o.settingSources } },
+        issued: a => spied.issued?.[a.key] ?? {},
+        quiet: a => { parts.kag.sync(Date.now() + a.ms) },
         panes: () => [...parts.onPane],
       }
       process.on('message', async ({ id, op, args }) => {
@@ -132,14 +154,14 @@ export function paneFor(env: Record<string, string>, id: string) {
 
 type Reply = { id: number; value?: unknown; failed?: string }
 
-export async function wiringHub(config: object, secrets: object, seed: (home: ReturnType<typeof install>) => void = () => {}) {
+export async function wiringHub(config: object, secrets: object, seed: (home: ReturnType<typeof install>) => void = () => {}, env: (home: ReturnType<typeof install>) => Record<string, string> = () => ({})) {
   const slack = await fakeSlack(), home = install()
   home.write('config.json', { version: 1, autoUpdate: false, report: { enabled: false }, ...config })
   home.write('secrets.json', { slack: { user: 'xoxp-FAKE-user', bot: 'xoxb-FAKE-bot', app: 'xapp-FAKE-app', signing: '0123456789abcdef0123456789abcdef' }, ...secrets })
   seed(home)
   let out = '', asked = 0
   const waiting = new Map<number, (m: Reply) => void>()
-  const hub = spawn(process.execPath, ['--import', PRELOAD, ROUTER], { cwd: home.home, detached: true, stdio: ['ignore', 'pipe', 'pipe', 'ipc'], env: { ...home.env, KAGE_CLAUDE: '/bin/false', KAGE_SLACK_API: `${slack.url}/api` } })
+  const hub = spawn(process.execPath, ['--import', PRELOAD, ROUTER], { cwd: home.home, detached: true, stdio: ['ignore', 'pipe', 'pipe', 'ipc'], env: { ...home.env, KAGE_CLAUDE: '/bin/false', KAGE_SLACK_API: `${slack.url}/api`, ...env(home) } })
   const exited = new Promise(ok => hub.on('exit', ok))
   for (const stream of [hub.stdout, hub.stderr]) stream?.on('data', b => { out += b })
   hub.on('message', (m: Reply) => waiting.get(m.id)?.(m))
@@ -149,7 +171,7 @@ export async function wiringHub(config: object, secrets: object, seed: (home: Re
   try { await until('listening hub', 45_000, async () => out.includes('[kage] listening as '), log) } catch (e) { await close(); throw e }
   const ask = <T>(op: string, args: object = {}) => new Promise<T>((ok, fail) => { waiting.set(++asked, m => m.failed ? fail(new Error(m.failed)) : ok(m.value as T)); hub.send({ id: asked, op, args }) })
   return {
-    close, log, ask, dir: home.dir,
+    close, log, ask, dir: home.dir, home: home.home, env: home.env,
     store: () => openStore(`${home.dir}/kage.db`),
     deliver: (c: Conversation, task: Task, lane: Lane = 'main') => ask('deliver', { c, task, lane }),
     session: (key: string) => until(`session ${key}`, 30_000, () => ask<Seen | undefined>('session', { key }), log),
