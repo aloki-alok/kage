@@ -49,62 +49,66 @@ type Options = {
   schedules: Parameters<typeof startJobEvents>[0]['schedules']; event: Parameters<typeof startJobEvents>[0]['event']; ledgers: Parameters<typeof startJobEvents>[0]['ledgers']; tripwires: Config['tripwires']; shared?: () => readonly string[]
 }
 
+type Hooks = {
+  replay?: () => ((source: string, payload: string) => Promise<unknown>) | undefined
+  where?: (thread: string) => string
+  over?: (t: Task, well: boolean) => void
+}
+
 export function startConnectors(o: Options) {
-  const { secrets, conn, store, slack, NAME, CODE, DIR, d, inbox, deliver, placeOf } = o
+  const { secrets, conn, store, slack, CODE, inbox } = o
   const github = startGithub(o)
   const meeting = startMeeting(o)
+  const email = startEmail(o, task => whereOf(task))
+  const voice = startVoice(o, meeting.on)
+  const whatsapp = startWhatsapp(o)
+  const siri = startSiri(o)
+
+  const url = wahaUrl(conn.whatsapp?.wahaUrl)
+  const asks = o.asks?.on() ? o.asks : undefined
+  if (!whatsapp.on) asks?.back(['whatsapp'])
+  const clock = bridgeClock({
+    on: !!whatsapp.on, minutes: conn.whatsapp?.checkMinutes, look: () => wahaSeen(url, secrets.waha!.WAHA_API_KEY!), at: { url, qr: `${CODE}/waha/qr.sh` }, state: store, heard: whatsapp.on?.catchUp,
+    notify: text => !asks ? slack.notifyOwner(text) : noticeOf(text) === 'whatsappBack' ? (asks.back(['whatsapp']), Promise.resolve(true)) : asks.need(['whatsapp'], text),
+    ...asks && whatsapp.on && { repair: repairBridge(CODE, whatsappLink({ url, key: secrets.waha!.WAHA_API_KEY! })) },
+  })
+
+  const sms = startSms(o)
+  const jobs = startJobEvents({ store, inbox, ping: o.ping, notify: text => void o.say(text), schedules: o.schedules, event: o.event, ledgers: o.ledgers, tripwires: o.tripwires, shared: o.shared })
+
+  const hooks = new Map<string, Hooks>(Object.entries({ slack: { replay: () => slack.replay }, github, meeting, email, whatsapp, sms, hook: { replay: () => jobs.replay } }))
+  const replies = { ...voice.replies, ...whatsapp.replies, ...email.replies, ...sms.replies, ...github.replies }
+  const replayOf = (connector: string) => hooks.get(connector)?.replay?.()
+  const whereOf = (t: Task) => hooks.get(t.meta.channel)?.where?.(t.meta.thread_ts) ?? t.meta.place
+  const taskOver = (t: Task, well: boolean) => hooks.get(t.meta.channel)?.over?.(t, well)
+
+  return { github: github.on, meeting: meeting.on, email: email.on, voice: voice.on, siri, whatsapp: whatsapp.on, sms: sms.on, replies, replayOf, jobs, clock, taskOver, whereOf, waChat: whatsapp.chat }
+}
+
+function startEmail(o: Options, whereOf: (t: Task) => string) {
+  const { secrets, conn, store, slack, NAME, DIR, d, inbox, deliver, placeOf } = o
   const email = connectEmail({
     mail: { ...conn.email, teammateEmails: o.emails, accessKeyId: secrets.aws?.accessKeyId, secretAccessKey: secrets.aws?.secretAccessKey }, saved: store, name: NAME, nameOf: slack.nameOf, deliver, inbox, dir: DIR,
     notify: text => void o.say(text),
     failed: task => void o.say(startFailedNote(whereOf(task), d.lastStartError())),
   })
+  const mail = (key: string, text: string) => void email?.send(key, text).catch(e => {
+    log('mail reply failed', logRef(key), e)
+    void o.say(ownerLines.emailReplyFailed(email?.threadWords(key) ?? placeOf(key), e))
+  })
+  return { on: email, replies: { mail }, where: email && ((thread: string) => email.threadWords(thread)) }
+}
+
+function startVoice(o: Options, meeting: ReturnType<typeof startMeeting>['on']) {
+  const { secrets, conn, NAME, d, deliver } = o
   const voice = connectVoice({
     voice: { ...conn.voice, token: secrets.voiceToken }, name: NAME, deliver,
     end: key => { if (key.startsWith('voice:')) d.end(key) },
     slot: key => d.hasFreeSlot(key),
     failed: task => void o.say(startFailedNote(task.meta.place, d.lastStartError())),
   })
-  const whatsapp = startWhatsapp(o)
-  const siri = startSiri(o)
-
-  const url = wahaUrl(conn.whatsapp?.wahaUrl)
-  const asks = o.asks?.on() ? o.asks : undefined
-  if (!whatsapp) asks?.back(['whatsapp'])
-  const clock = bridgeClock({
-    on: !!whatsapp, minutes: conn.whatsapp?.checkMinutes, look: () => wahaSeen(url, secrets.waha!.WAHA_API_KEY!), at: { url, qr: `${CODE}/waha/qr.sh` }, state: store, heard: whatsapp?.catchUp,
-    notify: text => !asks ? slack.notifyOwner(text) : noticeOf(text) === 'whatsappBack' ? (asks.back(['whatsapp']), Promise.resolve(true)) : asks.need(['whatsapp'], text),
-    ...asks && whatsapp && { repair: repairBridge(CODE, whatsappLink({ url, key: secrets.waha!.WAHA_API_KEY! })) },
-  })
-
-  const sms = startSms(o)
-  const jobs = startJobEvents({ store, inbox, ping: o.ping, notify: text => void o.say(text), schedules: o.schedules, event: o.event, ledgers: o.ledgers, tripwires: o.tripwires, shared: o.shared })
-
-  const replies = {
-    voice: (key: string, text: string) => { if (!meeting?.say(key, text) && voice?.reply(key, text) === false) void o.say(ownerLines.callOver(text)) },
-    wa: (key: string, text: string, read?: Task[]) => void whatsapp?.send(key, text, read?.flatMap(t => t.source?.startsWith('wa:') ? [t.source] : [])).catch(e => {
-      log('whatsapp send failed in', logRef(key), e)
-      void o.say(ownerLines.whatsappSendFailed(whatsapp?.chatWords(key.slice('wa:'.length)) ?? placeOf(key), e))
-    }),
-    mail: (key: string, text: string) => void email?.send(key, text).catch(e => {
-      log('mail reply failed', logRef(key), e)
-      void o.say(ownerLines.emailReplyFailed(email?.threadWords(key) ?? placeOf(key), e))
-    }),
-    sms: (key: string, text: string) => void sms?.connector.reply(key, text),
-    gh: (key: string, text: string) => void github?.comment(key, text),
-    ghtag: (key: string, text: string) => void github?.commentTagged(key, text),
-  }
-  function replayOf(connector: string): ((source: string, payload: string) => Promise<unknown>) | undefined {
-    return ({ slack: slack.replay, github: github?.replay, meeting: meeting?.replay, whatsapp: whatsapp?.replay, sms: sms?.connector.replay, hook: jobs.replay } as Record<string, ((source: string, payload: string) => Promise<unknown>) | undefined>)[connector]
-  }
-
-  const whereOf = (t: Task) => {
-    if (t.meta.channel === 'whatsapp' && whatsapp) return whatsapp.chatWords(t.meta.thread_ts)
-    return t.meta.channel === 'email' && email ? email.threadWords(t.meta.thread_ts) : t.meta.place
-  }
-  const waChat = (key: string) => whatsapp && key.startsWith('wa:') ? { takeOver: () => whatsapp.takeOver(key.slice('wa:'.length)), stop: () => whatsapp.stopAnswering(key.slice('wa:'.length)) } : undefined
-  const taskOver = (t: Task, well: boolean) => { if (t.meta.channel === 'whatsapp') whatsapp?.taskOver(t.meta.thread_ts, t.source ?? '', well) }
-
-  return { github, meeting, email, voice, siri, whatsapp, sms, replies, replayOf, jobs, clock, taskOver, whereOf, waChat }
+  const reply = (key: string, text: string) => { if (!meeting?.say(key, text) && voice?.reply(key, text) === false) void o.say(ownerLines.callOver(text)) }
+  return { on: voice, replies: { voice: reply } }
 }
 
 const repairBridge = (code: string, link: ReturnType<typeof whatsappLink>) => async (seen: BridgeSeen) => {
@@ -150,7 +154,11 @@ function startGithub(o: Options) {
     ...(fix && { fix }),
   }) : undefined
   void github?.listening.then(port => log(`github listening: 127.0.0.1:${port}/github`), e => log('github could not listen', e))
-  return github
+  const replies = {
+    gh: (key: string, text: string) => void github?.comment(key, text),
+    ghtag: (key: string, text: string) => void github?.commentTagged(key, text),
+  }
+  return { on: github, replies, replay: () => github?.replay }
 }
 
 function startMeeting(o: Options) {
@@ -164,7 +172,7 @@ function startMeeting(o: Options) {
     end: key => { if (meetCall(key)) d.end(key) },
   }) : undefined
   void meeting?.listening.then(port => { log(`meetings on: 127.0.0.1:${port}/meeting`); if (existsSync(`${CODE}/meetbot/node_modules`)) meetbot(o, port) }, e => log('meetings could not listen', e))
-  return meeting
+  return { on: meeting, replay: () => meeting?.replay }
 }
 
 function meetbot(o: Options, port: number) {
@@ -179,8 +187,8 @@ function meetbot(o: Options, port: number) {
 }
 
 function startWhatsapp(o: Options) {
-  const { secrets, conn, slack, DIR, NAME, inbox, deliver, failed, store } = o
-  return conn.whatsapp?.on !== false && secrets.waha?.WAHA_API_KEY ? startWhatsApp({
+  const { secrets, conn, slack, DIR, NAME, inbox, deliver, failed, store, placeOf } = o
+  const whatsapp = conn.whatsapp?.on !== false && secrets.waha?.WAHA_API_KEY ? startWhatsApp({
     dir: DIR, name: NAME, owner: slack.ownerName, waha: secrets.waha, whatsapp: conn.whatsapp ?? {}, inbox, saved: store,
     notify: slack.notifyOwner,
     memory: conn.whatsapp?.memory || `${DIR}/wa-notes`, ownerAnswer: o.ownerAnswer, ownerSpoke: o.ownerSpoke,
@@ -194,9 +202,25 @@ function startWhatsapp(o: Options) {
       if (deliver({ connector: 'whatsapp', chat: t.chat, kind: 'chat' }, task, t.place) === 'failed') failed(task)
     },
   }) : undefined
+  const wa = (key: string, text: string, read?: Task[]) => void whatsapp?.send(key, text, read?.flatMap(t => t.source?.startsWith('wa:') ? [t.source] : [])).catch(e => {
+    log('whatsapp send failed in', logRef(key), e)
+    void o.say(ownerLines.whatsappSendFailed(whatsapp?.chatWords(key.slice('wa:'.length)) ?? placeOf(key), e))
+  })
+  return {
+    on: whatsapp, replies: { wa }, replay: () => whatsapp?.replay,
+    where: whatsapp && ((thread: string) => whatsapp.chatWords(thread)),
+    over: (t: Task, well: boolean) => { whatsapp?.taskOver(t.meta.thread_ts, t.source ?? '', well) },
+    chat: (key: string) => whatsapp && key.startsWith('wa:') ? { takeOver: () => whatsapp.takeOver(key.slice('wa:'.length)), stop: () => whatsapp.stopAnswering(key.slice('wa:'.length)) } : undefined,
+  }
 }
 
 function startSms(o: Options) {
+  const sms = openSms(o)
+  const reply = (key: string, text: string) => void sms?.connector.reply(key, text)
+  return { on: sms, replies: { sms: reply }, replay: () => sms?.connector.replay }
+}
+
+function openSms(o: Options) {
   const { conn, secrets, bot, d, DIR } = o
   const c = conn.sms
   const provider = smsProvider(c)
