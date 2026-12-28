@@ -36,7 +36,6 @@ import { hubSteps } from '../runtime/step-gate.ts'
 import { memoryDirs, sandboxed } from '../core/guards.ts'
 import { protectConfig } from '../runtime/path-guards.ts'
 import { stopLine, stopReply, threadRows, topicOf } from '../core/board.ts'
-import { eraseThread, threadMeta as threadMetaStore } from '../runtime/thread-meta.ts'
 import { modelFor, placeFor, sessionKey, type Conversation, type Lane } from '../core/conversations.ts'
 import { markDelivered, type ThreadMark } from '../core/thread-delta.ts'
 import { senderOf, whatStops } from '../core/gate.ts'
@@ -44,7 +43,7 @@ import { readRoutesFor } from './read-routes.ts'
 import { asksOtherAgents, foreignAgentTags } from '../core/agents.ts'
 import { Dispatcher, mixRunners, startFailedNote } from '../core/sessions.ts'
 import { scheduleRowsIn } from '../runtime/schedule-list.ts'
-import { kageletListRows, kageletsDir, readKagelets } from '../runtime/kagelets/files.ts'
+import { kageletsDir } from '../runtime/kagelets/files.ts'
 import { savedThreadsIn } from '../runtime/thread-list.ts'
 import { hubFiles, setKey, sweepKeptCopies } from '../runtime/config-files.ts'
 import { configWatcher } from '../runtime/config-watch.ts'
@@ -127,6 +126,8 @@ import { askPausedJob, closePausedJob } from './paused-job-asks.ts'
 import { jobBudget } from './job-budget.ts'
 import { selfCheck } from './self-check.ts'
 import { hubClocks } from './clocks.ts'
+import { hubThreadMeta } from './app-socket.ts'
+import { kageletShelves } from './app-reads.ts'
 
 const { ENV_FILE, NAME, Title, TEAMMATES, TRUSTED_PEOPLE, TEAMMATE_EMAILS, TRUSTED_APPS, config, secrets, slack: setup, slackHttp, liveClients } = load()
 const { harness = {}, kagelets: kl = {}, afk = {}, connectors: conn = {} } = config
@@ -364,15 +365,7 @@ runJobs(hubClocks({
 let waSelf: string | undefined
 const refreshWaSelf = () => { if (waOn) void wahaSelf(wahaUrl(config.connectors?.whatsapp?.wahaUrl), secrets.waha!.WAHA_API_KEY!).then(id => { waSelf = id ?? waSelf }) }
 refreshWaSelf()
-const kageletShelves = (now: number, running?: ReadonlySet<string>) => { const files = readKagelets(kageletsDir(DIR)); return { kagelets: kageletListRows(files, ledgers, now, false, running), archivedKagelets: kageletListRows(files, ledgers, now, true, running) } }
-const inThread = (key: string, k: string) => k === key || k.startsWith(`${key}#`)
-const liveKeys = () => { const s = d.status(Date.now()); return [...s.live.map(l => l.key), ...s.waiting, ...s.held] }
-const threadMeta = threadMetaStore({
-  store, ledgers, known: key => !!d.idOf(key), end: key => void stopThread(key, false), ownerChat: () => { refreshWaSelf(); return waSelf },
-  live: key => liveKeys().some(k => inThread(key, k)),
-  kageletsAt: key => Object.values(kageletShelves(Date.now())).flat().filter(r => r.key?.startsWith(`${key}#side-kagelet-`)).map(r => r.name),
-  erase: key => { for (const k of Object.keys(d.saved()).filter(k => inThread(key, k))) d.reset(k); eraseThread({ store, project: PROJECT, files: `${DIR}/files` }, key) },
-})
+const threadMeta = hubThreadMeta({ DIR, PROJECT, store, ledgers, d, stopThread, ownerChat: () => { refreshWaSelf(); return waSelf } })
 const closedTo = (key: string, t: Task) => { threadMeta.reopen(key); return closedOnly(key, t) }
 const commands = ownerCommands({ zone: () => ownerZone(profile.get()), d, store, ledgers, limits, MAX, placeOf, closedTo, noteTrust, failed, dropRelay: key => { ssm.drop(key); keys.drop(key) }, botDm: slack.ids.botDm, post: slack.say, deliver, newId: randomUUID, mainPlace: `DM with ${Title}`, dir: DIR })
 const watcher = configWatcher({
@@ -386,7 +379,7 @@ const waitingSoon = lately(5_000, text => waitingRows(text, placeOf)), handledSo
 listenForSessions(HUB.sock, d, { ownerKey: OWNER_KEY, ...off && { note: keepNote }, connect: connectFlow({ envFile: ENV_FILE, github: liveGithubSetup({ envFile: ENV_FILE, code: CODE }), githubInstall: () => github?.installations() === 0 ? `https://github.com/apps/${conn.github?.app?.slug}/installations/new` : undefined, connected: (p, state) => { if (p === 'google') google.clearTrouble(); else { slackLogin.done(state); watcher.check() } }, troubled: p => p === 'google' ? !!google.trouble().google : p === 'slack' && !!slackLogin.trouble().slack }), thread: threadMeta.command, watched: appOpen.seen, ...replies, failed, health: () => health.lines(Date.now()), healthRows: () => health.rows(Date.now()), runner: runnerNow.now, schedules: jobs, tell: commands.tell, start: commands.start, say: commands.say, away: off ? () => Promise.reject(new Error(SLACK_OFF)) : slack.afk?.command, settings: appSettings({ envFile: ENV_FILE, profile, running: () => config, fresh: () => isNewInstall({ slackOff: !!off, slackTrouble: !!off?.trouble, channel: config.owner?.channel, sessions: sessionKeys().length }), runner: runnerNow.now, away: () => ({ on: !!slack.afk?.away(), until: slack.afk?.until() }) }), jobs: jobHands, ...appSavers({ envFile: ENV_FILE, reload: () => watcher.check(), checkSms: smsCheck, checkSlack: checkSlackToken }), relay: commands.relay, update: stable => fastForward(CODE, stable), trust: trust.command, inboxAct: waitingInbox.actOn, reload: watcher.check, paused: () => limits.paused(), limitCounts: () => limits.counts,
   threads: () => { const mask = masker({ ownerKey: OWNER_KEY, secrets }, sessionKeys()); return threadRows(savedThreadsIn(HUB.db), d.status(Date.now()), k => { const id = d.idOf(k); const topic = id ? topics(id) : undefined; if (topic) store.setTopic(k, topic); return topic }, threadMeta.table(), k => { const id = d.idOf(k); const raw = id ? previews(id) : undefined; return raw ? { ...raw, preview: mask(raw.preview) } : undefined }, k => { const id = d.idOf(k); return id ? faileds(id) : undefined }) },
   waiting: () => waitingSoon(ledgers.text('waiting')), handled: () => handledSoon(ledgers.text('waiting')), orders: hands.orders,
-  jobRows: () => { const now = Date.now(); const running = new Set(d.status(now).live.filter(l => l.state !== 'quiet').map(l => l.key)); return { jobs: scheduleRowsIn(HUB.db, placeOf, now, running), ...kageletShelves(now, running) } },
+  jobRows: () => { const now = Date.now(); const running = new Set(d.status(now).live.filter(l => l.state !== 'quiet').map(l => l.key)); return { jobs: scheduleRowsIn(HUB.db, placeOf, now, running), ...kageletShelves({ DIR, ledgers }, now, running) } },
   whatsappLink: waOn ? whatsappLink({ url: wahaUrl(config.connectors?.whatsapp?.wahaUrl), key: secrets.waha!.WAHA_API_KEY!, onWorking: () => void facts.refreshWhatsapp() }) : undefined,
   connectors: () => { const f = facts(); return withCan(connectorSetupRows(ENV_FILE, { config, secrets, trouble: slackLogin.atStart }, { ...google.trouble(), ...slackLogin.trouble() }, f), f) }, chat: chatReader({ project: PROJECT, shots: `${DIR}/files/shots`, files: `${DIR}/files`, idOf: k => d.idOf(k), keys: sessionKeys, ownerKey: OWNER_KEY, secrets }), search: messageSearch({ project: PROJECT, keys: () => savedThreadsIn(HUB.db).map(t => t.key).filter(k => !k.includes('#side-dream') && !k.includes('#side-kdream-')), idOf: k => d.idOf(k), ownerKey: OWNER_KEY, secrets }), permissions: hubPermissions({ store, kagelets: kag, relay: commands.relay, placeOf, config: () => config, cwd: process.cwd() }), cards: cardList({ open: () => [...deferred.open(Date.now()), ...live.open()], ownerKey: OWNER_KEY, secrets, placeOf }), notes: () => { appKeep.shown(); return noteList({ list: () => notes.list(Date.now()), keys: sessionKeys, ownerKey: OWNER_KEY, secrets })() }, kageletInfo: name => kageletInfo({ dir: kageletsDir(DIR), ledgers: { runs: ledgers.text('runs'), costs: ledgers.text('costs'), reports: ledgers.text('reports') }, mask: masker({ ownerKey: OWNER_KEY, secrets }, sessionKeys()), now: Date.now() })(name), spend: () => spendNow(ledgers.text('costs'), Date.now()), people: () => slack.nameMap?.() ?? {}, verdict: ownerVerdict,
   end: (key, cut) => stopThread(key, cut), kagelet: (action, name) => action === 'unhold' ? Promise.resolve(ownerLines.holdsLifted(name, deferred.unhold(name, Date.now()))) : action === 'run' || action === 'archive' || action === 'restore' ? Promise.resolve(kag.manager.act(action, name, Date.now())) : kag.manager.manage({ action, name }, Date.now()),

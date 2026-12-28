@@ -101,6 +101,8 @@ There is no build. Node runs the TypeScript files as they are, so write only syn
 | `src/hub/connector-key.ts` | Saves a key pasted in the app into `secrets.json`, for the fields `src/core/connect.ts` allows. |
 | `src/hub/option-save.ts` | Saves one setting from the app: a config key, a pasted secret, or a token Kage makes and shows once. It takes only the keys in `src/core/app-options.ts`. |
 | `src/hub/app-hands.ts` | Does an app action for a session over the same socket the app uses, and keeps the orders the app window follows. |
+| `src/hub/app-socket.ts` | Builds the hub's store of thread names, pins and archives, for the socket the app and the command line use. |
+| `src/hub/app-reads.ts` | What that socket shows. Today, the current and archived kagelet rows. |
 | `src/hub/settle.ts` | Moves a question that waits on the owner to their Handled list: they replied in its thread, its pull request ended, or Kage found it done elsewhere. Only a merged pull request recorded on the question closes it for sure, and the owner can take any of them back. |
 | `src/hub/card-marks.ts` | Changes a posted approval card to what happened to it, wherever it was answered, and what a late answer is told. |
 | `src/hub/waiting-upkeep.ts` | Runs `settle.ts` and `card-marks.ts` in the hub: when they look, and where their edits go. |
