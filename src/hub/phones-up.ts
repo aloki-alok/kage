@@ -23,7 +23,7 @@ export function phonesUp(o: Phones): Job {
     left--
     log('phones are on and the app is not running, so I start it')
     await o.start()
-    if (await o.answers()) seen = true
+    if (await o.answers()) { seen = true; missed = 0 }
     else if (!left) o.gaveUp()
   } }
 }
