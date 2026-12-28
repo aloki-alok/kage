@@ -15,15 +15,20 @@ const lastLine = (text: string) => text.trim().split('\n').at(-1)!.slice(0, 200)
 type Phones = { wanted: () => boolean; closed: () => boolean; answers: () => Promise<boolean>; start: () => Promise<void>; gaveUp: () => void }
 
 export function phonesUp(o: Phones): Job {
-  let left = TRIES, seen = false, missed = 0
+  let left = TRIES, seen = false, missed = 0, untold = false
   return { name: 'phones up', every: 60_000, run: async () => {
-    if (!o.wanted()) { left = 0; return }
-    if (await o.answers()) { left = TRIES; seen = true; missed = 0; return }
-    if (!left || (seen && (o.closed() || ++missed < MISSES_BEFORE_RESTART))) return
+    if (!o.wanted()) { left = 0; untold = false; return }
+    if (await o.answers()) { left = TRIES; seen = true; missed = 0; untold = false; return }
+    if (seen && (o.closed() || ++missed < MISSES_BEFORE_RESTART)) return
+    if (!left) {
+      if (untold) o.gaveUp()
+      untold = false
+      return
+    }
     left--
     log('phones are on and the app is not running, so I start it')
     await o.start()
-    if (await o.answers()) { seen = true; missed = 0 }
+    if (await o.answers()) { seen = true; missed = 0; untold = !left }
     else if (!left) o.gaveUp()
   } }
 }

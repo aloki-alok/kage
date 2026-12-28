@@ -76,6 +76,44 @@ test('a start that fails is tried a few times, then left alone, and the owner he
   assert.deepEqual([w.started, w.told], [5, 1])
 })
 
+test('an app that starts and dies again every time is told to the owner once, after the last try', async () => {
+  const w = world({ up: true })
+  await w.look()
+  const die = async () => { w.up = false; await w.look(2) }
+  for (let i = 0; i < 5; i++) await die()
+  assert.deepEqual([w.started, w.told], [5, 0])
+  w.up = false
+  await w.look()
+  assert.equal(w.told, 0)
+  await w.look(10)
+  assert.deepEqual([w.started, w.told], [5, 1])
+})
+
+test('after the last try, an app the owner closed, a slow answer or phones turned off tell the owner nothing', async () => {
+  const spent = async () => {
+    const w = world({ up: true })
+    await w.look()
+    for (let i = 0; i < 5; i++) { w.up = false; await w.look(2) }
+    return w
+  }
+  const closed = await spent()
+  closed.up = false
+  closed.closed = true
+  await closed.look(5)
+  const slow = await spent()
+  slow.up = false
+  await slow.look()
+  slow.up = true
+  await slow.look(5)
+  const off = await spent()
+  off.wanted = false
+  await off.look()
+  off.wanted = true
+  off.up = false
+  await off.look(5)
+  assert.deepEqual([closed.told, slow.told, off.told], [0, 0, 0])
+})
+
 test('the real job tells the owner in plain words once every start has failed', async () => {
   const root = mkdtempSync(join(tmpdir(), 'kage-up-')), dir = join(root, 'conf'), told: string[] = []
   mkdirSync(dir); mkdirSync(join(root, 'src/cli'), { recursive: true })
