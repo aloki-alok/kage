@@ -129,7 +129,7 @@ const GONE: Record<string, [hangup: Ran, silent: Ran]> = {
   'thread-meta pin C1:5.5': [NOT_RUNNING, unanswering('kage thread pin')],
   'kagelet-act run watcher': [NOT_RUNNING, unanswering('kage kagelet run')],
   'trust revoke T1': [fail('Kage did not answer: down'), fail('Kage did not answer: silent')],
-  'call': [NOT_RUNNING, NOT_RUNNING],
+  'call': [NOT_RUNNING, fail('No call: Kage did not answer.')],
 }
 
 test('a hub that hangs up', async t => {
