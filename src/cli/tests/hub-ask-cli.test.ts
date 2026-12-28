@@ -168,15 +168,19 @@ test('a hub that refuses', async t => {
 test('an answer that carries nothing', async t => {
   const w = await hub(t, {})
   const want: [string, Ran][] = [
-    ['away on', fail('Not changed: undefined.')],
-    ['post dm hi', fail('Not posted: undefined.')],
-    ['schedule rm j1', fail('Not done: undefined.')],
+    ['away on', fail('Not changed: the hub gave no answer.')],
+    ['post dm hi', fail('Not posted: the hub gave no answer.')],
+    ['schedule rm j1', fail('Not done: the hub gave no answer.')],
     ['stop C1:5.5', older('kage thread stop <thread>')],
-    ['tell C1:5.5 hi', fail('Could not tell C1:5.5: undefined.')],
+    ['tell C1:5.5 hi', fail('Could not tell C1:5.5: the hub gave no answer.')],
     ['thread-meta pin C1:5.5', older('kage thread pin')],
     ['kagelet-act run watcher', older('kage kagelet run')],
-    ['trust revoke T1', fail('Refused: undefined.')],
+    ['trust revoke T1', fail('Not done: the hub gave no answer.')],
     ['call', fail('No call: the hub gave no code. Set voiceToken in secrets.json and restart.')],
+    ['trust add U1 step x', fail('Not done: the hub gave no answer.')],
+    ['relay list', fail('Not done: the hub gave no answer.')],
+    ['update', fail('Not done: the hub gave no answer.')],
+    ['reload', fail('The hub gave no answer. It may run older code: kage restart applies the file.')],
   ]
   await Promise.all(want.map(async ([line, r]) => assert.deepEqual(await w.run(line), r, line)))
 })

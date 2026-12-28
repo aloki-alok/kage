@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { DB, needHub } from './home.ts'
+import { DB, needHub, refusal } from './home.ts'
 import { askRunning, die, ownerOnly } from './hub-ask.ts'
 import { pickChannel, pickThread } from './pick-thread.ts'
 import { outputFlags, printJson } from './output.ts'
@@ -17,7 +17,7 @@ if (!['allow', 'deny', 'list'].includes(action) || (action !== 'list' && !arg) |
 const key = action === 'list' ? undefined : wholeChannel ? pickChannel(channelArg) : (await pickThread(arg, false)).key
 
 const r = await askRunning<{ ok?: true; keys?: string[]; refused?: string }>({ type: 'relay', action, key }, () => die('Kage did not answer.'))
-if (!r.ok) die(`Refused: ${r.refused}.`)
+if (!r.ok) die(refusal(r.refused))
 if (action !== 'list') console.error(`${action === 'allow' ? 'Allowed' : 'Denied'} ${wholeChannel ? `every thread in ${key}` : key}.`)
 if (out.json) printJson(r.keys, out.jq)
 else console.log(r.keys!.length ? r.keys!.join('\n') : '(nothing is listed)')

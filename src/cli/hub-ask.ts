@@ -1,5 +1,5 @@
 import { refusedLine } from '../core/board.ts'
-import { askHub, inTerminal, notRunning } from './home.ts'
+import { askHub, inTerminal, NO_ANSWER, notRunning } from './home.ts'
 import { errVoice } from './voice.ts'
 
 export function die(line: string): never { console.error(line); process.exit(1) }
@@ -9,7 +9,7 @@ export const askRunning = <R>(question: object, unanswered: (e: Error) => R) => 
 
 export async function askOrDie<R extends { refused?: string }>(question: object, failed: string, done: (r: R) => unknown, why = (_: Error) => 'Kage did not answer'): Promise<R> {
   const r = await askRunning<R>(question, e => ({ refused: why(e) }) as R)
-  return done(r) ? r : die(`${failed}: ${r.refused}.`)
+  return done(r) ? r : die(`${failed}: ${r.refused ?? NO_ANSWER}.`)
 }
 
 export async function askForText(question: object, command: string) {
