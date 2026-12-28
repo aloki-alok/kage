@@ -10,6 +10,7 @@ const ownJobFix = (wake: boolean) => `${wake ? 'make it a clock job' : 'set the 
 export const NAMED_JOBS = 10
 const lines = {
   jobStillRuns: (id: string) => `Job ${id} was not paused, so it still runs. Pause it with \`kage schedule pause ${id}\`.`,
+  phonesDown: () => 'Your phone cannot reach Kage: the app on your computer stopped and did not start again after 5 tries. Open Kage on the computer.',
   yesLapsed: (step: string, place: string) => `You said yes to a step in ${place}, but that yes was not used and has now expired: “${step}”. If the step is still open, ask for it again there.`,
   holdsLifted: (kagelet: string, n: number) => n ? `Lifted ${n} deny ${n === 1 ? 'hold' : 'holds'} on ${kagelet}. It may ask about those steps again.` : `${kagelet} has no deny holds.`,
   emailHeld: (to: string[], reason: string, body: string) => `Held an email reply to ${to.join(', ')} (${reason}). Send it yourself if it is fine:\n${body}`,
@@ -27,7 +28,6 @@ const lines = {
   githubStillFailing: (prs: string[], e: unknown) => `GitHub kept failing for 15 minutes (${cut(e)}), so Kage has not approved ${prs.join(', ')}. The next push or finished check tries again.`,
   githubFixSpent: (login: string, tries: number) => `@${login} Kage tried ${tries} fixes and this pull request is still stuck, so Kage stopped. It needs you.`,
   githubNoAccess: (repo: string) => `GitHub refused Kage on ${repo} (403), so Kage cannot check its pull requests. On GitHub, open the Kage app's settings, give it access to that repo and accept any new permissions. A private repo on a free plan may also hide its branch rules.`,
-  phonesDown: () => 'Your phone cannot reach Kage: the app on your computer stopped and did not start again after 5 tries. Open Kage on the computer.',
   githubFailed: (e: unknown) => `A GitHub event failed here (${cut(e)}). It runs again if Kage restarts within 10 minutes; otherwise redeliver it from the app's Advanced page on GitHub.`,
   meetingOverCap: (perHour: number, title: string) => `More than ${perHour} meeting transcripts came in this hour, so I am skipping them. Send "${title}" again after the hour is up.`,
   meetingNoThread: (title: string) => `Notes for the meeting "${title}" could not open a thread here. Send it again.`,

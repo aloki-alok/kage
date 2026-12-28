@@ -11,7 +11,7 @@ import { openStore } from '../../runtime/store.ts'
 const dir = mkdtempSync(join(tmpdir(), 'kage-wa-missed-'))
 after(() => rmSync(dir, { recursive: true, force: true }))
 const FRIEND = '15550000002@c.us', MARK = 'whatsapp-heard-up-to', MIN = 60_000, HOUR = 60 * MIN
-let port = 43100 + Math.floor(Math.random() * 1500)
+let port = 24000 + Math.floor(Math.random() * 1500)
 
 const row = (id: string, ago: number, o: Record<string, unknown> = {}) =>
   ({ id, timestamp: Math.floor((Date.now() - ago) / 1000), from: FRIEND, fromMe: true, source: 'app', body: `@kage job ${id}`, ...o })
