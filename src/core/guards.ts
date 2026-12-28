@@ -1,5 +1,5 @@
 import { dirname } from 'node:path'
-import { KAGE_PREFIX, toolsThat } from './tool-table.ts'
+import { OWN_PREFIX, toolsThat } from './tool-table.ts'
 
 const OWNER_ONLY = new RegExp(`^mcp__.*(gmail|google_drive|google_calendar|calendar_upcoming|granola|fireflies|kage_?_(browser|computer)_|kage_?_(${toolsThat(r => !!r.ownerOnly).join('|')})$)`, 'i')
 export const ownerOnlyTool = (tool: string) => OWNER_ONLY.test(tool)
@@ -15,7 +15,7 @@ export function mcpToolRefusal(tool: string, sender: string | undefined, shared:
   if (shared.some(p => tool.startsWith(p))) return undefined
   return `${tool} is not among the tools the owner shares with other people's tasks (sharedTools). Reply that this needs the owner, and stop.`
 }
-const openTo = (who: 'voice' | 'agent' | 'guest') => [KAGE_PREFIX, 'mcp__plugin_kage_kage__'].flatMap(p => toolsThat(r => !!r.openTo?.includes(who)).map(t => p + t))
+const openTo = (who: 'voice' | 'agent' | 'guest') => [OWN_PREFIX, 'mcp__plugin_kage_kage__'].flatMap(p => toolsThat(r => !!r.openTo?.includes(who)).map(t => p + t))
 const VOICE_OK = new Set(['ToolSearch', ...openTo('voice')])
 const GUEST_OK = new Set(['ToolSearch', ...openTo('guest')])
 export function voiceToolRefusal(tool: string, sender: string | undefined): string | undefined {

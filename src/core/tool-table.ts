@@ -81,13 +81,13 @@ const TOOLS = {
 export type ToolName = keyof typeof TOOLS
 const rules: Record<string, ToolRule> = TOOLS
 export const TOOL_NAMES = Object.keys(TOOLS)
-export const KAGE_PREFIX = 'mcp__kage__'
+export const OWN_PREFIX = 'mcp__kage__'
 
 export const toolsThat = (are: (rule: ToolRule) => boolean) => TOOL_NAMES.filter(name => are(rules[name]!))
 export const ruleOf = (name: string): ToolRule | undefined => Object.hasOwn(rules, name) ? rules[name] : undefined
 
 export function runsWithoutCard(tool: string, input: Record<string, unknown>): boolean {
-  const card = tool.startsWith(KAGE_PREFIX) ? ruleOf(tool.slice(KAGE_PREFIX.length))?.card ?? true : true
+  const card = tool.startsWith(OWN_PREFIX) ? ruleOf(tool.slice(OWN_PREFIX.length))?.card ?? true : true
   return typeof card === 'boolean' ? !card : card.notFor.some(action => action === input.action)
 }
 
