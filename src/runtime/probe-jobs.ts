@@ -59,6 +59,7 @@ function shortWake(w: Wake): Wake {
 }
 
 const wakeHash = (w: Wake) => createHash('sha256').update(JSON.stringify(w)).digest('hex')
+const NOTHING_OWED: Omit<Owed[string], 'probe' | 'busy'> = { wakes: [], seen: [], came: 0 }
 const owedOf = (store: Pick<Store, 'load'>) => (store.load(OWED) ?? {}) as Owed
 
 function owe(store: Pick<Store, 'load' | 'save'>, id: string, owed: Owed[string] | undefined) {
@@ -68,7 +69,7 @@ function owe(store: Pick<Store, 'load' | 'save'>, id: string, owed: Owed[string]
 
 function dueWakes(o: Options, s: Schedule, probe: Probe, wake: Wake | undefined, ok: boolean): Due {
   const had = owedOf(o.store)[s.id]
-  const { wakes, seen, came } = had?.probe === probeKey(s, probe) ? had : { wakes: [], seen: [], came: 0 }
+  const { wakes, seen, came } = had?.probe === probeKey(s, probe) ? had : NOTHING_OWED
   const cleared = !wake && ok
   if (!wake || seen.includes(wakeHash(wake))) return { wakes, saved: wakes, seen, came, cleared }
   const saved = [...wakes, shortWake(wake)].slice(-OWED_MAX)
