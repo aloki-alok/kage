@@ -526,7 +526,7 @@ Copy `src/connectors/email.ts`. Build its `Task` with `taskAsOther()` from `src/
 
 Add its row to `CONNECTORS` in `src/core/connector-table.ts`, and its port to `PORTS` there if it listens on one. `kage connector` and the screens list connectors in the order of `connectorStatesOf` in `src/core/connect.ts`, not in row order. The names in `kage connector`, the app's connect and disconnect, the on and off setting, the reply type and the sign-in reason follow from the row.
 
-Then run `npm run typecheck`. It fails until each of these has an entry that the row asks for:
+Then run `npm run typecheck`. A new `reply` fails in the tests that build a full set of fake replies, so add its key there too. It also fails until each of these has an entry that the row asks for:
 
 | When the row has | Add | In |
 |---|---|---|
