@@ -36,7 +36,7 @@ const FIRST_WORDS = 120
 const LONGEST_QUOTE = 1_500
 
 function everyPost(past: Post[], tsv: string, lane: string, job: string): Post[] {
-  const rows = tsv.split('\n').map(l => l.split('\t')).filter(c => c[5] === job || c[4] === lane).map(([at, channel, ts]) => ({ at: at!, channel: channel!, ts: ts!, words: '' }))
+  const rows = tsv.split('\n').map(l => l.split('\t')).filter(c => c[3] !== 'app' && (c[5] === job || c[4] === lane)).map(([at, channel, ts]) => ({ at: at!, channel: channel!, ts: ts!, words: '' }))
   const seen = new Set<string>()
   return [...past, ...rows].filter(p => {
     const ids = p.ts ? p.ts.split(', ').map(ts => `${p.channel} ${ts}`) : [`${p.at} ${p.words}`]

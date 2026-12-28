@@ -1,5 +1,6 @@
 import type { Delivery } from '../core/sessions.ts'
 import type { Task } from '../core/task.ts'
+import { runsOnClock } from '../core/cron.ts'
 import { freshRun } from '../core/rerun.ts'
 import type { limitPause } from '../runtime/limit-pause.ts'
 import { type openTurns, rerunId, type LeftTurn } from '../runtime/open-turns.ts'
@@ -54,7 +55,7 @@ export function hubInbox(store: Pick<Store, 'take' | 'has'>, handled: (source: s
 
 type Restart = {
   started: number
-  store: Pick<Store, 'unhandled' | 'handled' | 'raw' | 'release' | 'schedules' | 'removeSchedule'>
+  store: Pick<Store, 'unhandled' | 'handled' | 'raw' | 'release' | 'schedules' | 'removeSchedule' | 'fired' | 'jobState'>
   turns: Pick<ReturnType<typeof openTurns>, 'left' | 'take' | 'text' | 'first'>
   limits: Pick<ReturnType<typeof limitPause>, 'holds' | 'owed'>
   retries: Pick<ReturnType<typeof lostRuns>, 'holds' | 'settled'>
@@ -79,16 +80,32 @@ function replay(o: Restart, row: LeftTurn): boolean {
   return !!content && o.send(row.key, { ...row.task, content, replayed: true }) !== 'failed'
 }
 
+function clockRuns(o: Restart) {
+  const plain = (t: Task) => {
+    const s = t.scheduled && !t.once ? o.store.schedules().find(x => x.id === t.job) : undefined
+    return !!s && s.recurring && runsOnClock(s, true) && !(s.appReply && o.store.jobState(s.id).appRetry)
+  }
+  return {
+    handedSinceStart: (t: Task) => plain(t) && (t.since ?? 0) >= o.started,
+    send: (key: string, task: Task) => {
+      const delivery = o.send(key, task)
+      if (delivery !== 'failed' && plain(task)) o.store.fired(task.job!, o.now)
+      return delivery
+    },
+  }
+}
+
 export function recover(o: Restart) {
   const left = o.turns.left(), rows = left.filter(r => r.at < o.started)
   const keep = [...left.map(r => r.id), ...o.limits.owed()]
   replayMissed(o.store, o.replayOf, o.now, { keep, before: o.started, first: o.turns.first, failed: o.lost.failed })
+  const runs = clockRuns(o)
   o.ends.restarted(rows, o.now, {
-    known: o.known, send: o.send, note: o.note, held: t => o.limits.holds(t) || o.retries.holds(t),
+    known: o.known, send: runs.send, note: o.note, held: t => o.limits.holds(t) || o.retries.holds(t) || runs.handedSinceStart(t),
     handed: t => { o.store.removeSchedule(t.job!) },
     scheduled: id => o.store.schedules().some(s => s.id === id),
     first: row => o.turns.first(rerunId(row)),
-    replay: row => replay(o, row),
+    replay: row => replay({ ...o, send: runs.send }, row),
     drop: row => { o.turns.take([row]); o.retries.settled([row.task]) },
   })
 }

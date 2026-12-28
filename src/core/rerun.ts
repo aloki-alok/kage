@@ -32,7 +32,7 @@ export const asCounted = (task: Task, note: string, why?: Why): Task => ({ ...wh
 
 export const mayRerun = (t: Task) => !t.checkAt && !t.handoff && !t.need && !t.handover && rerunOf(t.reached, !!t.resumed) !== 'stop'
 
-const NOT_A_POST = new Set(['card', 'card-line', 'deleted'])
+const NOT_A_POST = new Set(['card', 'card-line', 'deleted', 'app'])
 
 export function postedSince(tsv: string, task: Task, since: number): string[] {
   const thread = `${task.meta.channel}:${task.meta.thread_ts}`
