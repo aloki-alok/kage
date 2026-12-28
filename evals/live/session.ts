@@ -101,6 +101,8 @@ function startTask(ev: Evidence, ledgers: ReturnType<typeof openLedgers>, thread
   if (openWaiting(ledgers.text('waiting')).some(i => i.thread === thread)) ledgers.add('waiting', ['answered', thread])
 }
 
+const ROUNDUP = ['Two releases went out.\nBoth are live and no check failed.', 'A new teammate asked for access.\nSam asked for read access to the billing sheet on Tuesday. Nobody has answered.']
+
 async function runIn(c: Case, o: { code: string; claude: string; timeoutMs: number; trace?: string }, work: string, config: string): Promise<Evidence> {
   const fixture = writeFixture(work, c.files), home = c.whatsapp ? WHATSAPP : c.dm ? DM : SLACK
   const ev: Evidence = { replies: [], asks: [], tools: [], cards: [], settings: [], jobs: [], files: {}, commands: {}, turns: [], fixture, filed: [], kept: [] }
@@ -118,7 +120,7 @@ async function runIn(c: Case, o: { code: string; claude: string; timeoutMs: numb
     }), createSdkMcpServer, tool },
     hub: () => d,
     tools: (_key, send, approve, turn) => sessionTools({ handedOnly: () => false,
-      title: 'Kage', ...c.dm && { calm: { on: () => true, keep: (_from: string, text: string) => !!ev.kept!.push(text) } }, owner: () => 'U0TESTOWNR', bot: slack, user: slack, botDm: () => BOT_DM, dir: config, ledgers, send: m => { if (m.type === 'wa') ev.replies.push(m.text); return send(m) }, approve, turn,
+      title: 'Kage', ...c.dm && { calm: { on: () => true, keep: (_from: string, text: string) => !!ev.kept!.push(text), more: (n?: number) => n ? ROUNDUP[n - 1] ?? 'no such line' : ROUNDUP.map(l => l.split('\n')[0]).join('\n') } }, owner: () => 'U0TESTOWNR', bot: slack, user: slack, botDm: () => BOT_DM, dir: config, ledgers, send: m => { if (m.type === 'wa') ev.replies.push(m.text); return send(m) }, approve, turn,
       memory: { own: join(config, 'own'), owner: join(config, 'owner') },
       settings: { set: (key, value) => { ev.settings.push({ key, value }) } },
       report: standInReport(ev), ...c.whatsapp && { waChat: standInChat },
